@@ -179,9 +179,10 @@ instance [inst : DecodeJson α] : DecodeJson (Option α) where
 instance [DecodeJson ε] [DecodeJson α] : DecodeJson (Except ε α) where
   decodeJson j path := do
     let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
+    -- exactly one of the two (docs/design.md §3.5), as every generated decoder
     match o.getObjVal? "ok", o.getObjVal? "error" with
-    | .ok v, _ => .ok <$> decodeJson v (fieldPath path "ok")
-    | _, .ok e => .error <$> decodeJson e (fieldPath path "error")
+    | .ok v, .error _ => .ok <$> decodeJson v (fieldPath path "ok")
+    | .error _, .ok e => .error <$> decodeJson e (fieldPath path "error")
     | _, _ => expected path "an object {\"ok\": ...} or {\"error\": ...}" j
 
 instance {α β : Type} [DecodeJson α] [DecodeJson β] : DecodeJson (α × β) where
@@ -210,7 +211,7 @@ instance {κ ν : Type} {cmp : κ → κ → Ordering} [DecodeJson κ] [DecodeJs
     for h : i in [0:kvs.size] do
       let (k, v) := kvs[i]
       if let some p := prev then
-        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing: this key is not after the one before it"
       prev := some k
       m := m.insert k v
     return m
@@ -222,7 +223,7 @@ instance {α : Type} {cmp : α → α → Ordering} [DecodeJson α] : DecodeJson
     let mut prev : Option α := none
     for h : i in [0:xs.size] do
       if let some p := prev then
-        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing: this key is not after the one before it"
       prev := some xs[i]
       s := s.insert xs[i]
     return s
@@ -285,8 +286,13 @@ open DecodeJson (fail expected describe object fieldPath enumTag tag ctorsOf)
 `4e0` are; `4.5` and `1e-400` are not. (A `JsonNumber` is
 `mantissa / 10^exponent`, so this is exact at any size.) -/
 def integerOf (n : Lean.JsonNumber) : Option Int :=
-  let d : Int := 10 ^ n.exponent
-  if n.mantissa % d == 0 then some (n.mantissa / d) else none
+  if n.mantissa == 0 then some 0
+  -- a nonzero multiple of `10^e` has more than `e` digits: decided without
+  -- computing `10^e`, which for `0e-30000000000` would not fit in memory
+  else if n.exponent ≥ (toString n.mantissa.natAbs).length then none
+  else
+    let d : Int := 10 ^ n.exponent
+    if n.mantissa % d == 0 then some (n.mantissa / d) else none
 
 /-- An integer in `[lo, hi]`, from a JSON number. The message names the type
 and the range, not the number: a number's text is not kept by every
@@ -349,9 +355,10 @@ instance [inst : DecodeApiJson α] : DecodeApiJson (Option α) where
 instance [DecodeApiJson ε] [DecodeApiJson α] : DecodeApiJson (Except ε α) where
   decodeApiJson j path := do
     let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
+    -- exactly one of the two (docs/design.md §3.5), as every generated decoder
     match o.getObjVal? "ok", o.getObjVal? "error" with
-    | .ok v, _ => .ok <$> decodeApiJson v (fieldPath path "ok")
-    | _, .ok e => .error <$> decodeApiJson e (fieldPath path "error")
+    | .ok v, .error _ => .ok <$> decodeApiJson v (fieldPath path "ok")
+    | .error _, .ok e => .error <$> decodeApiJson e (fieldPath path "error")
     | _, _ => expected path "an object {\"ok\": ...} or {\"error\": ...}" j
 
 instance {α β : Type} [DecodeApiJson α] [DecodeApiJson β] : DecodeApiJson (α × β) where
@@ -398,7 +405,7 @@ instance {κ ν : Type} {cmp : κ → κ → Ordering} [DecodeApiJson κ] [Decod
     for h : i in [0:kvs.size] do
       let (k, v) := kvs[i]
       if let some p := prev then
-        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing: this key is not after the one before it"
       prev := some k
       m := m.insert k v
     return m
@@ -410,7 +417,7 @@ instance {α : Type} {cmp : α → α → Ordering} [DecodeApiJson α] : DecodeA
     let mut prev : Option α := none
     for h : i in [0:xs.size] do
       if let some p := prev then
-        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing: this key is not after the one before it"
       prev := some xs[i]
       s := s.insert xs[i]
     return s

@@ -132,6 +132,7 @@ class ApiCodecTest {
       case "event" -> reencode(ApiJson.Event.API_CODEC, json);
       case "stock" -> reencode(ApiJson.Stock.API_CODEC, json);
       case "mixed" -> reencode(ApiJson.Mixed.API_CODEC, json);
+      case "labels" -> reencode(ApiJson.Labels.API_CODEC, json);
       default -> throw new AssertionError("no Java codec for " + type);
     };
   }

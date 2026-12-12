@@ -2343,9 +2343,13 @@ class WorkflowRecorder[I, S, P, T]:
         if not self._steps:
             raise RuntimeError(f"{self._name}: resume before start")
         r = self._response.encode_value(response)
+        # written with the step `resume` returns for it: a `resume` that raises
+        # leaves the request unanswered (a response with no step after it
+        # diverges in `leanto replay`)
+        nxt = self._resume(state, response)
         # Lean's `Option` of the response: boxed when the response can be null
         self._steps[-1]["response"] = {"some": r} if self._response.nullable else r
-        return self._record(self._resume(state, response))
+        return self._record(nxt)
 
     def _record(self, step: T) -> T:
         self._steps.append({"step": self._step.encode_value(step), "response": None})
@@ -2725,7 +2729,7 @@ def option_codec[A](a: Codec[A]) -> Codec[A | None]:
     return Codec(enc, dec, nullable=True)
 
 
-_EXCEPT = '{"ok": ...} or {"error": ...}'
+_EXCEPT = 'an object {"ok": ...} or {"error": ...}'
 
 
 def boxed_option_codec[A](a: Codec[A]) -> Codec[Some[A] | None]:

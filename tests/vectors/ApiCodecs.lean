@@ -24,8 +24,8 @@ key takes its last value. -/
 open Lean (Json)
 open Leanto Fixtures.ApiJson
 
-deriving instance EncodeApiJson for Bytes, Counts, Dict, Level, Stock, Event, Mixed
-deriving instance DecodeApiJson for Bytes, Counts, Dict, Level, Stock, Event, Mixed
+deriving instance EncodeApiJson for Bytes, Counts, Dict, Labels, Level, Stock, Event, Mixed
+deriving instance DecodeApiJson for Bytes, Counts, Dict, Labels, Level, Stock, Event, Mixed
 
 def sampleStock (i : Nat) : Stock :=
   if i == 0 then
@@ -134,6 +134,24 @@ def decodeCases : List Json :=
    -- {"some": ...}` for a boxed option, `null` for Unit)
    decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":\"x\",\"list\":[]}",
    decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":{\"some\":\"x\"},\"list\":[]}",
+   -- tree map keys out of order inside a field: the path is the field's, then the index
+   decCase (α := Stock) "stock" "{\"sku\":\"\",\"qty\":0,\"total\":0,\"wide\":0,\"big\":\"0\",\"tags\":{},\"byId\":[],\"levels\":[[\"b\",1],[\"a\",0]],\"note\":null,\"lvl\":\"low\"}",
+   -- a set of strings: decoded as an array, and a number in its place named
+   -- in Lean's text (the API number rule), as for any other set
+   decCase (α := Labels) "labels" "{\"s\":[\"b\",\"a\"]}",
+   decCase (α := Labels) "labels" "{\"s\":[\"a\",\"a\"]}",
+   decCase (α := Labels) "labels" "{\"s\":1e-400}",
+   decCase (α := Labels) "labels" "{\"s\":12345678901234567890123}",
+   -- a zero or nonzero mantissa over an exponent far too large to raise 10 to
+   decCase (α := Bytes) "bytes" "{\"a\":0e-30000000000,\"b\":0,\"c\":0}",
+   decCase (α := Bytes) "bytes" "{\"a\":1e-30000000000,\"b\":0,\"c\":0}",
+   -- an `Except` is exactly one of {"ok": …} and {"error": …} (docs/design.md
+   -- §3.5): both keys, in either order, or neither, or not an object, is rejected
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":1,\"error\":\"x\"},\"opt\":null,\"units\":null,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"error\":\"x\",\"ok\":1},\"opt\":null,\"units\":null,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{},\"opt\":null,\"units\":null,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":5,\"opt\":null,\"units\":null,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":\"x\",\"opt\":null,\"units\":null,\"list\":[]}",
    -- an exponent of 5000 digits: Lean prints it exactly (the exponent in
    -- `0.0000000001e-…` is the number itself minus 10, digit for digit)
    decCase (α := Dict) "dict"

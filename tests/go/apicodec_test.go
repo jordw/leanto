@@ -73,6 +73,8 @@ func apiDecodeAs(typ, text string) (string, error) {
 		return apiReencode(apijson.StockApiCodec(), text)
 	case "mixed":
 		return apiReencode(apijson.MixedApiCodec(), text)
+	case "labels":
+		return apiReencode(apijson.LabelsApiCodec(), text)
 	}
 	return "", fmt.Errorf("no Go codec for %s", typ)
 }

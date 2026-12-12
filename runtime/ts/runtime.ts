@@ -2435,22 +2435,22 @@ export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>>
       encode: (v): Json => inCodec ? ("ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) }) : encodeOutermost(c, v),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+        const o = decodeObject(j, path, `an object {"ok": ...} or {"error": ...}`);
         // exactly one of the two (docs/design.md §3.5)
-        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
+        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `an object {"ok": ...} or {"error": ...}`, j);
         if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
         if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+        return fail(path, `an object {"ok": ...} or {"error": ...}`, j);
       },
       *encodeSteps(v): Steps<Json> {
         return "ok" in v ? { ok: yield* encodeStep(a, v.ok) } : { error: yield* encodeStep(e, v.error) };
       },
       *decodeSteps(j, path) {
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
+        const o = decodeObject(j, path, `an object {"ok": ...} or {"error": ...}`);
+        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `an object {"ok": ...} or {"error": ...}`, j);
         if (Object.hasOwn(o, "ok")) return { ok: yield* decodeStep(a, o["ok"], keyPath(path, "ok")) };
         if (Object.hasOwn(o, "error")) return { error: yield* decodeStep(e, o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+        return fail(path, `an object {"ok": ...} or {"error": ...}`, j);
       },
     };
     return c;
@@ -2731,9 +2731,13 @@ export class WorkflowRecorder<I, S, R, P, A> {
     const last = this.#steps[this.#steps.length - 1];
     if (last === undefined) throw new Error(`${this.#name}: resume before start`);
     const r = this.#codecs.response.encode(response);
+    // the response is written with the step `resume` returns for it, so a
+    // `resume` that throws leaves the request unanswered in the trace (a
+    // response with no step after it is a divergence to `leanto replay`)
+    const next = this.#workflow.resume(state, response);
     // Lean's `Option` of the response: boxed when the response can be null
     last.response = this.#codecs.response.nullable ? { some: r } : r;
-    return this.#record(this.#workflow.resume(state, response));
+    return this.#record(next);
   }
 
   #record(step: Step<S, R, A>): Step<S, R, A> {

@@ -1350,13 +1350,13 @@ module Leanto
         @input = input
         @step = step
         @response = response
-        @trace_input = nil
+        @trace_input = "null"
         @steps = []
       end
 
       # The workflow's `start`, beginning a new trace.
       def start(input)
-        @trace_input = @input.encode_value(input)
+        @trace_input = Rt.json_text(@input.encode_value(input))
         @steps = []
         record(@start.call(input))
       end
@@ -1367,31 +1367,42 @@ module Leanto
 
         r = @response.encode_value(response)
         # Lean's `Option` of the response: boxed when the response can be null
-        @steps.last["response"] = @response.nullable ? { "some" => r } : r
-        record(@resume.call(state, response))
+        r = Rt.json_text(@response.nullable ? { "some" => r } : r)
+        # written with the step `resume` returns for it: a `resume` that raises
+        # leaves the request unanswered (a response with no step after it
+        # diverges in `leanto replay`)
+        nxt = @resume.call(state, response)
+        @steps.last[:response] = r
+        record(nxt)
       end
 
       # The trace so far, as JSON data.
       def trace
-        { "workflow" => @name, "input" => @trace_input, "steps" => @steps.map(&:dup) }
+        JSON.parse(text, max_nesting: false)
       end
 
       # The trace so far as JSON text, the file `leanto replay` reads.
       def text
-        data = trace
-        begin
-          JSON.generate(data, max_nesting: false)
-        rescue SystemStackError
-          Rt.generate_deep(data)
-        end
+        steps = @steps.map { |s| "{\"step\":#{s[:step]},\"response\":#{s[:response] || "null"}}" }
+        "{\"workflow\":#{JSON.generate(@name)},\"input\":#{@trace_input},\"steps\":[#{steps.join(",")}]}"
       end
 
       private
 
+      # Each value is written as text when it is recorded: the encoded data
+      # shares the host's strings, which the host may change afterwards
       def record(step)
-        @steps << { "step" => @step.encode_value(step), "response" => nil }
+        @steps << { step: Rt.json_text(@step.encode_value(step)), response: nil }
         step
       end
+    end
+
+    # `data` as JSON text, as `JSON.generate` writes it (`generate_deep` for
+    # data nested deeper than the stack allows).
+    def self.json_text(data)
+      JSON.generate(data, max_nesting: false)
+    rescue SystemStackError
+      generate_deep(data)
     end
 
     # What `JSON.generate` writes of `data` (arrays, string-keyed hashes and
@@ -1760,7 +1771,7 @@ module Leanto
       )
     end
 
-    EXCEPT_SHAPE = '{"ok": ...} or {"error": ...}'
+    EXCEPT_SHAPE = 'an object {"ok": ...} or {"error": ...}'
 
     # `Except ε α`: `{"ok": v}` or `{"error": e}`.
     def except_codec(e, a)

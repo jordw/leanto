@@ -1005,7 +1005,7 @@ func OptionCodec[A any](a Codec[A]) Codec[Option[A]] {
 
 // ExceptCodec is the codec of Except ε α: {"ok": v} or {"error": e}.
 func ExceptCodec[E, A any](e Codec[E], a Codec[A]) Codec[Except[E, A]] {
-	const what = `{"ok": ...} or {"error": ...}`
+	const what = `an object {"ok": ...} or {"error": ...}`
 	return Codec[Except[E, A]]{
 		Enc: func(v Except[E, A], out *[]byte) {
 			*out = append(*out, '{')
@@ -1327,8 +1327,11 @@ func (r *WorkflowRecorder[I, S, P, T]) Resume(state S, response P) T {
 	if r.response.Nullable {
 		text = `{"some":` + text + `}`
 	}
+	// written with the step resume returns: a resume that panics leaves the
+	// request unanswered (a response with no step after it diverges in replay)
+	next := r.resume(state, response)
 	r.steps[len(r.steps)-1].response = &text
-	return r.record(r.resume(state, response))
+	return r.record(next)
 }
 
 func (r *WorkflowRecorder[I, S, P, T]) record(step T) T {

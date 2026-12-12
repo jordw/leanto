@@ -3211,10 +3211,13 @@ impl<I: 'static, S: 'static, P: 'static, T: 'static> WorkflowRecorder<I, S, P, T
         let text = self.response.encode(&response);
         // Lean's `Option` of the response: boxed when the response can be null
         let boxed = if self.response.nullable { format!("{{\"some\":{text}}}") } else { text };
+        // written with the step `resume` returns for it: a `resume` that panics
+        // leaves the request unanswered (a response with no step after it
+        // diverges in `leanto replay`)
+        let step = (self.resume_fn)(state, response);
         if let Some(last) = self.steps.last_mut() {
             last.response = Some(boxed);
         }
-        let step = (self.resume_fn)(state, response);
         self.record(step)
     }
 
@@ -3612,7 +3615,7 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
             out.push('}');
         },
         move |j: &JsonValue, path: &Path<'_>| {
-            let what = "{\"ok\": ...} or {\"error\": ...}";
+            let what = "an object {\"ok\": ...} or {\"error\": ...}";
             let o = decode_object(j, path, what)?;
             // exactly one of the two (docs/design.md §3.5)
             if member_of(o, "ok").is_some() && member_of(o, "error").is_some() {

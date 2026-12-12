@@ -22,6 +22,7 @@ class ApiCodecTest < Minitest::Test
     "bytes" => A.bytes_api_codec,
     "counts" => A.counts_api_codec,
     "dict" => A.dict_api_codec,
+    "labels" => A.labels_api_codec,
     "event" => A.event_api_codec,
     "mixed" => A.mixed_api_codec,
     "stock" => A.stock_api_codec,

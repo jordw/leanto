@@ -423,7 +423,7 @@ public final class Codecs {
 
   /** {@code Except ε α}: {@code {"ok": v}} or {@code {"error": e}}. */
   public static <E, A> Codec<Result<E, A>> except(Codec<E> e, Codec<A> a) {
-    String what = "{\"ok\": ...} or {\"error\": ...}";
+    String what = "an object {\"ok\": ...} or {\"error\": ...}";
     return Codec.of(
         (v, out) -> {
           out.append('{');
@@ -578,7 +578,10 @@ public final class Codecs {
     Comparator<K> cmp = TreeMap.comparatorOf(kind);
     for (int i = 1; i < kvs.size(); i++) {
       if (cmp.compare(kvs.get(i - 1).fst(), kvs.get(i).fst()) >= 0) {
-        throw new DecodeError(path + "[" + i + "]", "keys must be strictly increasing: this key is not after the one before it");
+        // `[i]` is a step below `path`: the enclosing fields are added after it
+        // as the error leaves them, so it must not be part of the base path
+        throw new DecodeError(path, "keys must be strictly increasing: this key is not after the one before it")
+            .within("[" + i + "]");
       }
     }
     return TreeMap.of(kind, kvs);

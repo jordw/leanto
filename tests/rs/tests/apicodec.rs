@@ -11,7 +11,7 @@
 use fixtures_api_json::rt::{Codec, DecodeError, Map, Nat, TreeMap, api_decode};
 use fixtures_api_json::{
     Bytes, Counts, Dict, Event, Level, Mixed, Stock, bytes_api_codec, counts_api_codec, dict_api_codec,
-    event_api_codec, mixed_api_codec, stock_api_codec,
+    event_api_codec, labels_api_codec, mixed_api_codec, stock_api_codec,
 };
 use leanto_rs_tests::vectors;
 use serde_json::Value;
@@ -36,6 +36,7 @@ fn decode_as(typ: &str, text: &str) -> Result<String, DecodeError> {
         "bytes" => reencode(&bytes_api_codec(), text),
         "counts" => reencode(&counts_api_codec(), text),
         "dict" => reencode(&dict_api_codec(), text),
+        "labels" => reencode(&labels_api_codec(), text),
         "event" => reencode(&event_api_codec(), text),
         "stock" => reencode(&stock_api_codec(), text),
         "mixed" => reencode(&mixed_api_codec(), text),
