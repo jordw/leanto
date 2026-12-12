@@ -184,7 +184,7 @@ python "$root/bin/crates-upload" "$packed" --sha256sums "$d/SHA256SUMS" \
   || fail "bin/crates-upload --dry-run failed"
 check_body "$d/body.bin" || fail "the --dry-run body does not match the packed .crate and cargo metadata"
 echo "packaging-rs: bin/crates-upload --dry-run: framing, exact packed bytes and cargo-metadata fields validated, no network"
-# 6a'. a category crates.io does not have (0.7.0's, refused with HTTP 400 at
+# 6a'. a category crates.io does not have (a released crate's, refused with HTTP 400 at
 # the real upload) fails the dry run, naming it
 if python -I - "$root/bin/crates-upload" 2> "$d/cat.log" <<'PY'
 import runpy, sys
