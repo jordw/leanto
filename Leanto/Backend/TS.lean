@@ -1286,7 +1286,7 @@ def fnDecl (f : FnDecl) : PM String := do
       else s!"Lean: `{f.name}`{src}"
     | _, _ => s!"Lean: `{f.name}`{src}"
   -- the contract block (`gen --proofs`), one comment line per line of it
-  let doc := match Common.contractLines f with
+  let doc := match Common.docLines f with
     | [] => s!"/** {lean} */\n"
     | ls => "/**\n" ++ String.join ((lean :: ls).map fun (l : String) => s!" * {l.replace "*/" "* /"}\n") ++ " */\n"
   return s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"

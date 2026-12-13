@@ -1447,7 +1447,7 @@ def fnDecl (f : FnDecl) : PM String := do
   let esc (s : String) := s.replace "\\" "\\\\" |>.replace "\"" "\\\""
   let doc := esc s!"Lean: `{lean}`{src}{more}."
   -- the contract block (`gen --proofs`): after a blank line, the closing quotes on their own line
-  let doc := match Common.contractLines f with
+  let doc := match Common.docLines f with
     | [] => doc
     | ls => doc ++ "\n\n" ++ "\n".intercalate (ls.map fun l => "    " ++ esc l) ++ "\n    "
   -- an exported function checks what host code passes (runtime/py, "Host
