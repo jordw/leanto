@@ -1291,4 +1291,31 @@ theorem runs_callFn (lay : Layouts) (dec : FnDecl) (args : List Val) (T : Nat) (
   rw [hT]
   exact this
 
+
+/-! ## Inversions: what a successful run of the evaluator says -/
+
+theorem callFn_inv (d : Nat) (dec : FnDecl) (args : List Val) (p : Program) (s : EvalState)
+    (v : Val) (s1 : EvalState) (h : runM (callFnD d dec args) p s = .ok (v, s1)) :
+    ∃ d', d = d' + 1 ∧ 1 ≤ s.fuel ∧ dec.params.length = args.length ∧
+      runM (runBodyD d' (bindParams dec.params args) dec.ret dec.body) p { s with fuel := s.fuel - 1 } =
+        .ok (v, s1) := by
+  cases d with
+  | zero =>
+    unfold callFnD depthExhausted failWith at h
+    rw [runM_throw] at h
+    cases h
+  | succ d' =>
+    refine ⟨d', rfl, ?_⟩
+    unfold callFnD at h
+    obtain ⟨u, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    obtain ⟨hf, rfl⟩ := runM_tick_inv p s s2 u h1
+    by_cases hl : (dec.params.length != args.length) = true
+    · simp only [hl, ite_true] at h2
+      rw [runM_bind_error _ _ p _ _ rfl] at h2
+      cases h2
+    · simp only [hl, ite_false] at h2
+      have hl' : dec.params.length = args.length := by simpa using hl
+      refine ⟨hf, hl', ?_⟩
+      exact runM_try_rethrow _ _ p _ _ h2
+
 end Correctness.Passes
