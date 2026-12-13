@@ -48,123 +48,214 @@ namespace Leanto.IR
 
 open Lean (Name)
 
+/-! Every function of this pass is total (structural recursion on the syntax),
+so that proofs can unfold it. Each is the same
+computation as before the change: a list is folded left to right, a short-circuit
+`none` stops at the same point, and a `while` over candidate names is the bounded
+search `firstFree`. -/
+
 mutual
 /-- Self calls in `e`, not counting lambdas; `none` if one is in a lambda or
 under a lazy operator (where moving it would change when it runs). -/
-partial def selfCallsExpr (f : Name) : Expr → Option Nat
+def selfCallsExpr (f : Name) : Expr → Option Nat
   | .call g as => do
-    let n ← as.foldlM (fun n a => (n + ·) <$> selfCallsExpr f a) 0
+    let n ← selfCallsExprs f as 0
     return if g == f then n + 1 else n
   | .prim op as =>
-    if (op == .bool_and || op == .bool_or) && as.any (fun a => selfCallsExpr f a != some 0) then none
-    else as.foldlM (fun n a => (n + ·) <$> selfCallsExpr f a) 0
+    if (op == .bool_and || op == .bool_or) && anyLazyCall f as then none
+    else selfCallsExprs f as 0
   | .apply g as => do
     let n ← selfCallsExpr f g
-    as.foldlM (fun n a => (n + ·) <$> selfCallsExpr f a) n
+    selfCallsExprs f as n
   | .field e _ => selfCallsExpr f e
-  | .construct _ _ as => as.foldlM (fun n (_, a) => (n + ·) <$> selfCallsExpr f a) 0
+  | .construct _ _ as => selfCallsFields f as 0
   | .lambda _ _ b => if (selfCallsBlock f b).getD 1 > 0 then none else some 0
   | _ => some 0
 
-/-- Self calls in a block (any path), `none` as for expressions. -/
-partial def selfCallsBlock (f : Name) (b : List Stmt) : Option Nat :=
-  b.foldlM (fun n s => (n + ·) <$> selfCallsStmt f s) 0
+/-- Whether some argument has a self call that is not `some 0`. -/
+def anyLazyCall (f : Name) : List Expr → Bool
+  | [] => false
+  | a :: as => selfCallsExpr f a != some 0 || anyLazyCall f as
 
-partial def selfCallsStmt (f : Name) : Stmt → Option Nat
+/-- The self calls of each expression of a list, added to `n`. -/
+def selfCallsExprs (f : Name) : List Expr → Nat → Option Nat
+  | [], n => some n
+  | a :: as, n => match selfCallsExpr f a with
+    | some k => selfCallsExprs f as (n + k)
+    | none => none
+
+def selfCallsFields (f : Name) : List (String × Expr) → Nat → Option Nat
+  | [], n => some n
+  | (_, a) :: as, n => match selfCallsExpr f a with
+    | some k => selfCallsFields f as (n + k)
+    | none => none
+
+/-- Self calls in a block (any path), `none` as for expressions. -/
+def selfCallsBlock (f : Name) (b : List Stmt) : Option Nat := selfCallsStmts f b 0
+
+def selfCallsStmts (f : Name) : List Stmt → Nat → Option Nat
+  | [], n => some n
+  | s :: rest, n => match selfCallsStmt f s with
+    | some k => selfCallsStmts f rest (n + k)
+    | none => none
+
+def selfCallsStmt (f : Name) : Stmt → Option Nat
   | .let_ _ _ e | .var_ _ _ e | .return_ e => selfCallsExpr f e
-  | .assign ts => ts.foldlM (fun n (_, e) => (n + ·) <$> selfCallsExpr f e) 0
+  | .assign ts => selfCallsFields f ts 0
   | .match_ s _ arms d => do
     let n ← selfCallsExpr f s
-    let n ← arms.foldlM (fun n (.mk _ _ b) => (n + ·) <$> selfCallsBlock f b) n
+    let n ← selfCallsArms f arms n
     match d with | some b => (n + ·) <$> selfCallsBlock f b | none => pure n
   | .if_ c t e => do return (← selfCallsExpr f c) + (← selfCallsBlock f t) + (← selfCallsBlock f e)
   | .loop b => selfCallsBlock f b
   | _ => some 0
+
+def selfCallsArms (f : Name) : List Arm → Nat → Option Nat
+  | [], n => some n
+  | .mk _ _ b :: arms, n => match selfCallsBlock f b with
+    | some k => selfCallsArms f arms (n + k)
+    | none => none
 end
 
+mutual
 /-- `e` with its one self call replaced by `.var rv`, and that call's arguments. -/
-partial def holeSelf (f : Name) (rv : String) : Expr → Expr × Option (List Expr)
+def holeSelf (f : Name) (rv : String) : Expr → Expr × Option (List Expr)
   | .call g as =>
     if g == f then (.var rv, some as) else
-    let (as, found) := holes as
+    let (as, found) := holesOf f rv as
     (.call g as, found)
-  | .prim op as => let (as, found) := holes as; (.prim op as, found)
+  | .prim op as => let (as, found) := holesOf f rv as; (.prim op as, found)
   | .apply g as =>
     let (g, f1) := holeSelf f rv g
-    let (as, f2) := holes as
+    let (as, f2) := holesOf f rv as
     (.apply g as, f1 <|> f2)
   | .field e x => let (e, found) := holeSelf f rv e; (.field e x, found)
   | .construct t c as =>
-    let (es, found) := holes (as.map (·.2))
-    (.construct t c (as.zip es |>.map fun ((n, _), e) => (n, e)), found)
+    let (as', found) := holeFields f rv as
+    (.construct t c as', found)
   | e => (e, none)
-where
-  holes (as : List Expr) : List Expr × Option (List Expr) :=
-    as.foldl (fun (out, found) a =>
-      match found with
-      | some _ => (out ++ [a], found)
-      | none => let (a, found) := holeSelf f rv a; (out ++ [a], found)) ([], none)
+
+/-- The first self call in a list of expressions is replaced; the rest are left. -/
+def holesOf (f : Name) (rv : String) : List Expr → List Expr × Option (List Expr)
+  | [] => ([], none)
+  | a :: as =>
+    match holeSelf f rv a with
+    | (a', some args) => (a' :: as, some args)
+    | (a', none) => let (as', found) := holesOf f rv as; (a' :: as', found)
+
+def holeFields (f : Name) (rv : String) : List (String × Expr) → List (String × Expr) × Option (List Expr)
+  | [] => ([], none)
+  | (n, a) :: as =>
+    match holeSelf f rv a with
+    | (a', some args) => ((n, a') :: as, some args)
+    | (a', none) => let (as', found) := holeFields f rv as; ((n, a') :: as', found)
+end
 
 mutual
 /-- Every variable a block reads (lambdas included). -/
-partial def usesBlock (acc : Std.HashSet String) (b : List Stmt) : Std.HashSet String :=
-  b.foldl usesStmt acc
+def usesBlock (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => usesBlock (usesStmt acc st) rest
 
-partial def usesStmt (acc : Std.HashSet String) : Stmt → Std.HashSet String
+def usesStmt (acc : Std.HashSet String) : Stmt → Std.HashSet String
   | .let_ _ _ e | .var_ _ _ e | .return_ e => usesExpr acc e
-  | .assign ts => ts.foldl (fun a (n, e) => usesExpr (a.insert n) e) acc
+  | .assign ts => usesAssigns acc ts
   | .match_ s _ arms d =>
-    let acc := arms.foldl (fun a (.mk _ _ b) => usesBlock a b) (usesExpr acc s)
+    let acc := usesArms (usesExpr acc s) arms
     match d with | some b => usesBlock acc b | none => acc
   | .if_ c t e => usesBlock (usesBlock (usesExpr acc c) t) e
   | .loop b => usesBlock acc b
   | _ => acc
 
-partial def usesExpr (acc : Std.HashSet String) : Expr → Std.HashSet String
+/-- The targets of an assignment are read too (as they always were: `usesStmt`). -/
+def usesAssigns (acc : Std.HashSet String) : List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (n, e) :: ts => usesAssigns (usesExpr (acc.insert n) e) ts
+
+def usesArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => usesArms (usesBlock acc b) arms
+
+def usesExpr (acc : Std.HashSet String) : Expr → Std.HashSet String
   | .var n => acc.insert n
-  | .call _ as | .prim _ as => as.foldl usesExpr acc
-  | .apply g as => as.foldl usesExpr (usesExpr acc g)
+  | .call _ as | .prim _ as => usesExprs acc as
+  | .apply g as => usesExprs (usesExpr acc g) as
   | .field e _ => usesExpr acc e
-  | .construct _ _ as => as.foldl (fun a (_, e) => usesExpr a e) acc
+  | .construct _ _ as => usesFields acc as
   | .lambda _ _ b => usesBlock acc b
   | _ => acc
+
+def usesExprs (acc : Std.HashSet String) : List Expr → Std.HashSet String
+  | [] => acc
+  | e :: es => usesExprs (usesExpr acc e) es
+
+def usesFields (acc : Std.HashSet String) : List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (_, e) :: es => usesFields (usesExpr acc e) es
 end
 
-/-- Every path of `b` ends in `return`, `continue` or `unreachable`. -/
-partial def ends : List Stmt → Bool
+mutual
+/-- Every path of `b` ends in `return`, `continue` or `unreachable`. (The last
+statement decides: `ends` of a list looks at its last element.) -/
+def ends : List Stmt → Bool
   | [] => false
-  | ss => match ss.getLast! with
-    | .return_ _ | .continue_ | .unreachable_ => true
-    | .if_ _ t e => ends t && ends e
-    | .match_ _ _ arms d => arms.all (fun (.mk _ _ b) => ends b) && (d.map ends |>.getD true)
-    | _ => false
+  | [s] => endsStmt s
+  | _ :: s2 :: rest => ends (s2 :: rest)
 
+def endsStmt : Stmt → Bool
+  | .return_ _ | .continue_ | .unreachable_ => true
+  | .if_ _ t e => ends t && ends e
+  | .match_ _ _ arms d => endsArms arms && (match d with | some b => ends b | none => true)
+  | _ => false
+
+def endsArms : List Arm → Bool
+  | [] => true
+  | .mk _ _ b :: arms => ends b && endsArms arms
+end
+
+mutual
 /-- `return v` as `result := v; continue` (not inside lambdas, whose returns
 are their own). -/
-partial def returnsTo (result : String) (extra : List Stmt) : List Stmt → List Stmt
+def returnsTo (result : String) (extra : List Stmt) : List Stmt → List Stmt
   | [] => []
-  | s :: rest =>
-    let s' : List Stmt := match s with
-      | .return_ v => [.assign [(result, v)]] ++ extra ++ [.continue_]
-      | .if_ c t e => [.if_ c (returnsTo result extra t) (returnsTo result extra e)]
-      | .match_ sc ty arms d =>
-        [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (returnsTo result extra b))
-          (d.map (returnsTo result extra))]
-      | s => [s]
-    s' ++ returnsTo result extra rest
+  | s :: rest => returnsToStmt result extra s ++ returnsTo result extra rest
 
+def returnsToStmt (result : String) (extra : List Stmt) : Stmt → List Stmt
+  | .return_ v => [.assign [(result, v)]] ++ extra ++ [.continue_]
+  | .if_ c t e => [.if_ c (returnsTo result extra t) (returnsTo result extra e)]
+  | .match_ sc ty arms d => [.match_ sc ty (returnsToArms result extra arms) (returnsToOpt result extra d)]
+  | s => [s]
+
+def returnsToArms (result : String) (extra : List Stmt) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (returnsTo result extra b) :: returnsToArms result extra arms
+
+def returnsToOpt (result : String) (extra : List Stmt) : Option (List Stmt) → Option (List Stmt)
+  | none => none
+  | some b => some (returnsTo result extra b)
+end
+
+mutual
 /-- Every `return v` in `b` (not inside lambdas) as a base case, to be
 replaced by an unwinding loop (`atBases`). -/
-partial def markBases : List Stmt → List Stmt
+def markBases : List Stmt → List Stmt
   | [] => []
-  | s :: rest =>
-    let s' : List Stmt := match s with
-      | .return_ v => [.return_ (.prim .«unwind·» [v])]
-      | .if_ c t e => [.if_ c (markBases t) (markBases e)]
-      | .match_ sc ty arms d =>
-        [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (markBases b)) (d.map markBases)]
-      | s => [s]
-    s' ++ markBases rest
+  | s :: rest => markStmt s ++ markBases rest
+
+def markStmt : Stmt → List Stmt
+  | .return_ v => [.return_ (.prim .«unwind·» [v])]
+  | .if_ c t e => [.if_ c (markBases t) (markBases e)]
+  | .match_ sc ty arms d => [.match_ sc ty (markArms arms) (markOpt d)]
+  | s => [s]
+
+def markArms : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (markBases b) :: markArms arms
+
+def markOpt : Option (List Stmt) → Option (List Stmt)
+  | none => none
+  | some b => some (markBases b)
+end
 
 /-- One recursive call site, found while rewriting the body. -/
 structure Site where
@@ -181,13 +272,12 @@ structure UState where
 
 abbrev UM := StateM UState
 
+/-- A fresh local name: `base` if unused, else `base2`, `base3`, … (the first
+unused one). There are at most `used.size` names taken, so `used.size + 1`
+candidates always contain a free one: the bound changes nothing. -/
 def freshName (base : String) : UM String := do
   let s ← get
-  let mut n := base
-  let mut k := 2
-  while s.used.contains n do
-    n := s!"{base}{k}"
-    k := k + 1
+  let n := firstFree (s.used.contains ·) base (s.used.size + 1) 0
   modify fun s => { s with used := s.used.insert n }
   return n
 
@@ -202,37 +292,44 @@ def siteExpr? (f : Name) : Stmt → Option (Expr × (Expr → Stmt))
   | .assign [(n, e)] => if selfCallsExpr f e == some 1 then some (e, fun e => .assign [(n, e)]) else none
   | _ => none
 
+/-- A statement holding one self call: record the site, and return the code
+that saves the live variables, sets the parameters and jumps back to the top
+of the loop (or, for a tail call, just jumps). -/
+def rewriteSite (f : Name) (params : List String) (depth : String)
+    (bound : Std.HashSet String) (rest : List Stmt) (e : Expr) (rebuild : Expr → Stmt) : UM (List Stmt) := do
+  let rv ← freshName "r"
+  let (e', args?) := holeSelf f rv e
+  let some args := args? | modify ({ · with ok := false }); return []
+  let cont := rebuild e' :: rest
+  -- the continuation must finish the function and not recurse again
+  unless ends cont && selfCallsBlock f cont == some 0 do
+    modify ({ · with ok := false }); return []
+  -- parameters passed on unchanged need no assignment
+  let moved := (params.zip args).filter fun (p, a) => match a with
+    | .var q => q != p
+    | _ => true
+  let rebind := if moved.isEmpty then [] else [Stmt.assign moved]
+  -- a tail call (`return f a`) saves nothing: the loop just goes on
+  if let [.return_ (.var r)] := cont then
+    if r == rv then return rebind ++ [.continue_]
+  let saved := ((usesBlock {} cont).toList.filter fun v => bound.contains v && v != rv)
+    |>.mergeSort (· < ·)
+  let i := (← get).sites.size
+  modify fun st => { st with sites := st.sites.push { saved, cont, rv } }
+  let pushes := saved.map fun v => Stmt.assign [(s!"{v}·stack", .prim .stack_push [.var s!"{v}·stack", .var v])]
+  let site := [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]]
+  return pushes ++ site ++
+    [.assign [(depth, .prim .nat_add [.var depth, nat 1])]] ++ rebind ++ [.continue_]
+
+mutual
 /-- Rewrite a block of the body (see the module doc). `bound` are the names
 bound so far on this path, which a continuation may need saved. -/
-partial def rewrite (f : Name) (params : List String) (depth : String)
+def rewrite (f : Name) (params : List String) (depth : String)
     (bound : Std.HashSet String) : List Stmt → UM (List Stmt)
   | [] => return []
   | s :: rest => do
     match siteExpr? f s with
-    | some (e, rebuild) =>
-      let rv ← freshName "r"
-      let (e', args?) := holeSelf f rv e
-      let some args := args? | modify ({ · with ok := false }); return []
-      let cont := rebuild e' :: rest
-      -- the continuation must finish the function and not recurse again
-      unless ends cont && selfCallsBlock f cont == some 0 do
-        modify ({ · with ok := false }); return []
-      -- parameters passed on unchanged need no assignment
-      let moved := (params.zip args).filter fun (p, a) => match a with
-        | .var q => q != p
-        | _ => true
-      let rebind := if moved.isEmpty then [] else [Stmt.assign moved]
-      -- a tail call (`return f a`) saves nothing: the loop just goes on
-      if let [.return_ (.var r)] := cont then
-        if r == rv then return rebind ++ [.continue_]
-      let saved := ((usesBlock {} cont).toList.filter fun v => bound.contains v && v != rv)
-        |>.mergeSort (· < ·)
-      let i := (← get).sites.size
-      modify fun st => { st with sites := st.sites.push { saved, cont, rv } }
-      let pushes := saved.map fun v => Stmt.assign [(s!"{v}·stack", .prim .stack_push [.var s!"{v}·stack", .var v])]
-      let site := [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]]
-      return pushes ++ site ++
-        [.assign [(depth, .prim .nat_add [.var depth, nat 1])]] ++ rebind ++ [.continue_]
+    | some (e, rebuild) => rewriteSite f params depth bound rest e rebuild
     | none =>
       if selfCallsStmt f s != some 0 then
         match s with
@@ -243,10 +340,8 @@ partial def rewrite (f : Name) (params : List String) (depth : String)
           return [.if_ c t e] ++ (← rewrite f params depth bound rest)
         | .match_ sc ty arms d =>
           if selfCallsExpr f sc != some 0 then modify ({ · with ok := false }); return []
-          let arms ← arms.mapM fun (.mk c bs b) => do
-            let bound := bs.foldl (fun a (_, l) => a.insert l) bound
-            return Arm.mk c bs (← rewrite f params depth bound b)
-          let d ← d.mapM (rewrite f params depth bound)
+          let arms ← rewriteArms f params depth bound arms
+          let d ← rewriteOpt f params depth bound d
           return [.match_ sc ty arms d] ++ (← rewrite f params depth bound rest)
         | _ => modify ({ · with ok := false }); return []
       else
@@ -259,32 +354,66 @@ partial def rewrite (f : Name) (params : List String) (depth : String)
         -- statements after a base `return` are dead; keep walking for the rest
         return s' ++ (← rewrite f params depth bound rest)
 
+def rewriteArms (f : Name) (params : List String) (depth : String)
+    (bound : Std.HashSet String) : List Arm → UM (List Arm)
+  | [] => return []
+  | .mk c bs b :: arms => do
+    let bound' := bs.foldl (fun a (_, l) => a.insert l) bound
+    let b' ← rewrite f params depth bound' b
+    return .mk c bs b' :: (← rewriteArms f params depth bound arms)
+
+def rewriteOpt (f : Name) (params : List String) (depth : String)
+    (bound : Std.HashSet String) : Option (List Stmt) → UM (Option (List Stmt))
+  | none => return none
+  | some b => do return some (← rewrite f params depth bound b)
+end
+
+mutual
 /-- Replace each `return (unwind· v)` the rewrite left at a base case by
 `mk v`, not looking into lambdas. -/
-partial def atBases (mk : Expr → UM (List Stmt)) : List Stmt → UM (List Stmt)
+def atBases (mk : Expr → UM (List Stmt)) : List Stmt → UM (List Stmt)
   | [] => return []
   | s :: rest => do
-    let s' ← match s with
-      | .return_ (.prim .«unwind·» [v]) => mk v
-      -- `pure`, not `return`: inside this `match`, `return` would end `atBases`
-      | .if_ c t e => pure [.if_ c (← atBases mk t) (← atBases mk e)]
-      | .match_ sc ty arms d =>
-        pure [.match_ sc ty (← arms.mapM fun (.mk c bs b) => do return .mk c bs (← atBases mk b))
-          (← d.mapM (atBases mk))]
-      | s => pure [s]
+    let s' ← atBasesStmt mk s
     return s' ++ (← atBases mk rest)
 
+def atBasesStmt (mk : Expr → UM (List Stmt)) : Stmt → UM (List Stmt)
+  | .return_ (.prim .«unwind·» [v]) => mk v
+  | .if_ c t e => do return [.if_ c (← atBases mk t) (← atBases mk e)]
+  | .match_ sc ty arms d => do return [.match_ sc ty (← atBasesArms mk arms) (← atBasesOpt mk d)]
+  | s => return [s]
+
+def atBasesArms (mk : Expr → UM (List Stmt)) : List Arm → UM (List Arm)
+  | [] => return []
+  | .mk c bs b :: arms => do
+    let b' ← atBases mk b
+    return .mk c bs b' :: (← atBasesArms mk arms)
+
+def atBasesOpt (mk : Expr → UM (List Stmt)) : Option (List Stmt) → UM (Option (List Stmt))
+  | none => return none
+  | some b => do return some (← atBases mk b)
+end
+
+mutual
 /-- Remove the site-number pushes (for a function with one site). -/
-partial def dropSitePushes : List Stmt → List Stmt
+def dropSitePushes : List Stmt → List Stmt
   | [] => []
-  | s :: rest =>
-    let s' : List Stmt := match s with
-      | .assign [("site·stack", _)] => []
-      | .if_ c t e => [.if_ c (dropSitePushes t) (dropSitePushes e)]
-      | .match_ sc ty arms d =>
-        [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (dropSitePushes b)) (d.map dropSitePushes)]
-      | s => [s]
-    s' ++ dropSitePushes rest
+  | s :: rest => dropSiteStmt s ++ dropSitePushes rest
+
+def dropSiteStmt : Stmt → List Stmt
+  | .assign [("site·stack", _)] => []
+  | .if_ c t e => [.if_ c (dropSitePushes t) (dropSitePushes e)]
+  | .match_ sc ty arms d => [.match_ sc ty (dropSiteArms arms) (dropSiteOpt d)]
+  | s => [s]
+
+def dropSiteArms : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (dropSitePushes b) :: dropSiteArms arms
+
+def dropSiteOpt : Option (List Stmt) → Option (List Stmt)
+  | none => none
+  | some b => some (dropSitePushes b)
+end
 
 /-- `f` without non-tail self recursion, or `none` if it has none or this
 pass cannot handle it. `tys` gives the type of every local of `f`. -/
