@@ -1126,4 +1126,118 @@ theorem machine_base (L : Lin) (lay : Layouts) (hw : L.WF) (as : List Val) (x : 
   simp only [trimFlow] at hs2
   exact runs_loop_ret lay E L.loopBody _ w2 (by exact hs2)
 
+
+theorem Lin.K'_pe (L : Lin) (hw : L.WF) (lay : Layouts) (r' sv x : Val) (hr' : r' ≠ .undef)
+    (hsv : sv ≠ .undef) (hK : PE lay [(L.rv, r'), (L.v, sv)] L.e' x) :
+    PE lay [(L.rv', r'), (L.v', sv)] L.K' x := by
+  obtain ⟨hDS, hDR, hDv, hDrv, hSR, hSv, hSrv, hRv, hRrv, hvrv⟩ := hw.ne
+  have hrv : L.rv ≠ L.v := fun h => hw.rv_fresh (h ▸ hw.v_mem)
+  refine PE_ren lay _ L.rn _ _ _ x (L.e'_simple hw) ?_ hK
+  intro n hn
+  rcases hn with rfl | rfl
+  · refine ⟨sv, hsv, ?_, ?_⟩
+    · simp only [lookup_ne _ _ (Ne.symm hrv), lookup_eq]
+    · simp only [Lin.rn, if_true, lookup_ne _ _ hvrv, lookup_eq]
+  · refine ⟨r', hr', ?_, ?_⟩
+    · simp only [lookup_eq]
+    · simp only [Lin.rn, hrv, if_false, if_true, lookup_eq]
+
+theorem machine_step (L : Lin) (lay : Layouts) (hw : L.WF) (as as' : List Val) (r' x sv : Val)
+    (S : List Val) (out : Val)
+    (h1 : as.length = L.names.length)
+    (hc : PE lay (bindParams L.fd.params as) L.c (.bool false))
+    (hargs : PEL lay (bindParams L.fd.params as) L.args as')
+    (h5 : as'.length = L.names.length)
+    (hfix : bindParams L.fd.params as' = L.names.zip as')
+    (hlook : (bindParams L.fd.params as).lookup L.v = some sv) (hsv0 : sv ≠ .undef)
+    (hsv : coerce L.tyv sv = sv) (hr' : r' ≠ .undef)
+    (hK : PE lay [(L.rv, r'), (L.v, sv)] L.e' x) (hx : x ≠ .undef)
+    (hS : ∀ s ∈ S, coerce L.tyv s = s) (hU : UnwR L lay S (coerce L.fd.ret x) out)
+    (IH : ∀ (S' : List Val) (out' : Val), (∀ s ∈ S', coerce L.tyv s = s) → UnwR L lay S' r' out' →
+      ∃ w2, coerce L.fd.ret w2 = out' ∧ ∃ T,
+        Runs lay (fun d => runLoopD d (L.menv S' (bindParams L.fd.params as')) L.loopBody) T (.ret w2)) :
+    ∃ w2, coerce L.fd.ret w2 = out ∧ ∃ T,
+      Runs lay (fun d => runLoopD d (L.menv S (bindParams L.fd.params as)) L.loopBody) T (.ret w2) := by
+  obtain ⟨hDS, hDR, hDv, hDrv, hSR, hSv, hSrv, hRv, hRrv, hvrv⟩ := hw.ne
+  have hSD : L.SK ≠ L.D := hDS.symm
+  let P := bindParams L.fd.params as
+  have hlenN : L.names.length = L.fd.params.length := by simp [Lin.names]
+  have hkeys : P.map (·.1) = L.names := by
+    simp only [P, Lin.names]
+    exact bindParams_keys _ _ (by rw [h1]; exact hlenN)
+  have hPlen : P.length = L.names.length := by
+    have := congrArg List.length hkeys
+    simpa using this
+  let E := L.menv S P
+  let E1 : Env := (L.D, .nat S.length) :: (L.SK, .list (sv :: S)) :: P
+  let E2 := L.menv (sv :: S) P
+  let E3 := L.menv (sv :: S) (bindParams L.fd.params as')
+  -- the new frame is saved
+  have s1 : Runs lay (fun d => execStmtD d E (.assign [(L.SK, .prim .stack_push [.var L.SK, .var L.v])]))
+      1 (.next E1) := by
+    have hA : assignAll E [(L.SK, .list (sv :: S))] = E1 := by
+      simp [assignAll, E, Lin.menv, E1, assignGo_cons, hDS, hSD]
+    have hv : E.lookup L.v = some sv := by
+      rw [lookup_menv L hw L.v hw.v_mem]; exact hlook
+    have := runs_assign lay E _ [(L.SK, .list (sv :: S))] [L.SK]
+      [.prim .stack_push [.var L.SK, .var L.v]] [.list (sv :: S)] rfl rfl rfl
+      (PEL_cons _ _ _ _ _ _ (pe_push L lay E sv S (by
+        simp only [E, Lin.menv, lookup_ne _ _ hSD, lookup_eq]) hv hsv0) (PEL_nil _ _))
+      (by intro nv hnv; simp at hnv; subst hnv; simp [E, Lin.menv])
+    rwa [hA] at this
+  -- the depth goes up
+  have s2 : Runs lay (fun d => execStmtD d E1 (.assign [(L.D, .prim .nat_add [.var L.D, Lin.lit1])]))
+      1 (.next E2) := by
+    have hA : assignAll E1 [(L.D, .nat (S.length + 1))] = E2 := by
+      simp [assignAll, E1, E2, Lin.menv, assignGo_cons]
+    have := runs_assign lay E1 _ [(L.D, .nat (S.length + 1))] [L.D]
+      [.prim .nat_add [.var L.D, Lin.lit1]] [.nat (S.length + 1)] rfl rfl rfl
+      (PEL_cons _ _ _ _ _ _ (pe_D_succ L lay E1 S.length (by simp only [E1, lookup_eq])) (PEL_nil _ _))
+      (by intro nv hnv; simp at hnv; subst hnv; simp [E1])
+    rwa [hA] at this
+  -- the arguments become the parameters
+  have s3 : Runs lay (fun d => execStmtD d E2 (.assign (L.names.zip L.args))) 1 (.next E3) := by
+    have hX : ∀ n ∈ L.names, n ∉ [(L.D, Val.nat (sv :: S).length), (L.SK, Val.list (sv :: S))].map (·.1) := by
+      intro n hn
+      simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or]
+      exact ⟨fun h => hw.D_fresh (h ▸ hn), fun h => hw.SK_fresh (h ▸ hn)⟩
+    have hA : assignAll E2 (L.names.zip as') = E3 := by
+      have := assignAll_zip L.names as' [(L.D, .nat (sv :: S).length), (L.SK, .list (sv :: S))] P
+        hw.nodup hX hkeys h5
+      simp only [E2, E3, Lin.menv, hfix, List.length_cons]
+      simpa using this
+    have hpel : PEL lay E2 L.args as' :=
+      PEL_cong lay (· ∈ L.names) P E2 _ _ hw.simpArgs
+        (fun n hn => (lookup_menv L hw n hn (sv :: S) P).symm) hargs
+    have := runs_assign lay E2 _ (L.names.zip as') L.names L.args as' rfl hw.arity rfl hpel (by
+      intro nv hnv
+      have hm : nv.1 ∈ L.names := (List.of_mem_zip hnv).1
+      rw [← hkeys] at hm
+      simp only [E2, Lin.menv, List.map_cons, List.mem_cons]
+      exact Or.inr (Or.inr hm))
+    rwa [hA] at this
+  have b4 : Runs lay (fun d => execBlockD d E3 [.continue_]) 0 (.cont E3) :=
+    runs_cons_stop lay E3 .continue_ [] 0 _ (by intro e h; cases h) (runs_continue lay E3)
+  have b3 := runs_cons_next lay E2 E3 (.assign (L.names.zip L.args)) [.continue_] 1 0 _ s3 b4
+  have b2 := runs_cons_next lay E1 E2 (.assign [(L.D, .prim .nat_add [.var L.D, Lin.lit1])]) _ 1 _ _ s2 b3
+  have b1 := runs_cons_next lay E E1 (.assign [(L.SK, .prim .stack_push [.var L.SK, .var L.v])]) _ 1 _ _ s1 b2
+  have hlen : E3.length - E.length = 0 := by
+    have : (bindParams L.fd.params as').length = L.names.length := by
+      rw [hfix, List.length_zip, h5, Nat.min_self]
+    simp only [E3, E, Lin.menv, List.length_cons, this, hPlen]; omega
+  have hel := runs_scoped lay E E _ _ _ b1
+  have hT : trimFlow E (.cont E3) = .cont E3 := by simp only [trimFlow, hlen]; rfl
+  rw [hT] at hel
+  have hif := runs_if_false lay E L.c L.baseCode _ _ _ (PE_menv L hw lay _ _ S P hw.simpC hc) hel
+  have hb := runs_cons_stop lay E (.if_ L.c L.baseCode L.siteCode) [] _ _ (by intro e h; cases h) hif
+  have hs := runs_scoped lay E E _ _ _ hb
+  rw [hT] at hs
+  -- the recursion
+  have hU' : UnwR L lay (sv :: S) r' out := ⟨x, hx, L.K'_pe hw lay r' sv x hr' hsv0 hK, hU⟩
+  obtain ⟨w2, hw2, T2, hT2⟩ := IH (sv :: S) out (by
+    intro s hs; rcases List.mem_cons.mp hs with rfl | h
+    · exact hsv
+    · exact hS s h) hU'
+  exact ⟨w2, hw2, 1 + (1 + (1 + (1 + 0) + 1)) + T2, runs_loop_cont lay E E3 L.loopBody _ T2 _ hs hT2⟩
+
 end Correctness.Passes
