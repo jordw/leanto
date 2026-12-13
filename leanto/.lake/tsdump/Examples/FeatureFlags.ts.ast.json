@@ -1,0 +1,1 @@
+[{"body":[{"e":{"a":{"args":[{"k":"id","n":"flag"},{"k":"id","n":"userId"}],"f":{"k":"id","n":"bucket"},"k":"call"},"b":{"k":"id","n":"percent"},"k":"bin","op":"<"},"k":"ret"}],"name":"inRollout","params":["flag: string","userId: string","percent: bigint"],"ret":"boolean"}]

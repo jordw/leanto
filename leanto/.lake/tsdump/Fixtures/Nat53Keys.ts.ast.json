@@ -1,0 +1,1 @@
+[{"body":[{"e":{"args":[{"args":[{"k":"id","n":"s"}],"f":{"k":"id","n":"build"},"k":"call"},{"k":"id","n":"k"}],"f":{"k":"id","n":"query"},"k":"call"},"k":"ret"}],"name":"summary","params":["s: string","k: number"],"ret":"string"}]

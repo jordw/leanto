@@ -1491,7 +1491,8 @@ def fnDecl (f : FnDecl) : PM String := do
   let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← bodyP}}\n"
   if ctx.dump then
     if let some tf := lowered then
-      let j := Lean.Json.mkObj [("name", name), ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
+      let j := Lean.Json.mkObj [("name", name), ("ir", f.name.toString), ("exported", f.exported),
+        ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
         ("ret", ← ty f.ret), ("body", ← dBlock tf.body)]
       modify fun st => { st with dumps := st.dumps.push (name, j) }
   return text

@@ -42,6 +42,60 @@ def firstDiff (a b : String) : String :=
     | [], y :: _ => s!"line {i + 1}: new has more: {y}"
   go 0 la lb
 
+open Leanto.IR Leanto.Backend.TS.Ast in
+mutual
+/-- The user functions a tree calls. -/
+partial def callsE : TExpr → List Name
+  | .call f as => f :: as.flatMap callsE
+  | .rt _ as => as.flatMap callsE
+  | .paren e | .un _ e | .member e _ | .prop e _ | .cast e _ | .asConst e | .kv1 _ e
+  | .inn _ e | .tagOf e | .bigintOf e => callsE e
+  | .bin _ a b | .index a b => callsE a ++ callsE b
+  | .method e _ as => callsE e ++ as.flatMap callsE
+  | .arr xs => xs.flatMap callsE
+  | .obj _ ps => ps.flatMap (callsE ·.2)
+  | _ => []
+partial def callsEl : TElse → List Name
+  | .none => []
+  | .blk b => b.flatMap callsS
+  | .elif c t e => callsE c ++ t.flatMap callsS ++ callsEl e
+partial def callsS : TStmt → List Name
+  | .const _ _ _ e | .letI _ _ e | .assign _ e | .ret e => callsE e
+  | .assignMany _ es => es.flatMap callsE
+  | .loop b => b.flatMap callsS
+  | .ifS c t e => callsE c ++ t.flatMap callsS ++ callsEl e
+  | .switch d cs df => callsE d ++ cs.flatMap (·.2.flatMap callsS) ++
+      (match df with | .none => [] | .blk b => b.flatMap callsS | .bad _ x => callsE x)
+  | _ => []
+end
+
+open Leanto.IR Leanto.Backend.TS in
+mutual
+/-- The first reason a body is outside the subset that is visible without running the translator. -/
+partial def blockerE (p : Leanto.IR.Prim → Bool) : Expr → Option String
+  | .lambda .. => some "a local function value (lambda)"
+  | .apply .. => some "a local function value (apply)"
+  | .prim op as => if p op then as.findSome? (blockerE p) else some s!"primitive {repr op}"
+  | .call _ as => as.findSome? (blockerE p)
+  | .field e _ => blockerE p e
+  | .construct _ _ as => as.findSome? (blockerE p ·.2)
+  | _ => none
+partial def blockerS (p : Leanto.IR.Prim → Bool) : Stmt → Option String
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => blockerE p e
+  | .assign ts => ts.findSome? (blockerE p ·.2)
+  | .match_ e _ arms d =>
+    blockerE p e <|> arms.findSome? (fun | .mk _ _ b => b.findSome? (blockerS p)) <|>
+      (d.bind (·.findSome? (blockerS p)))
+  | .if_ c t e => blockerE p c <|> t.findSome? (blockerS p) <|> e.findSome? (blockerS p)
+  | .loop b => b.findSome? (blockerS p)
+  | _ => none
+end
+
+/-- The primitives the translator knows (at some arity). -/
+def primKnown (op : Leanto.IR.Prim) : Bool :=
+  (List.range 4).any fun n =>
+    (Leanto.Backend.TS.Lower.primTpl op (List.replicate n (.id "x", 20))).isSome
+
 end TargetTS
 
 open TargetTS in
@@ -69,6 +123,46 @@ unsafe def main (args : List String) : IO UInt32 := do
       IO.FS.writeFile path t
       IO.FS.writeFile (path.toString ++ ".ast.json") (Json.arr (ds.map (·.2))).compress
     return 0
+  | "coverage" :: mods =>
+    let some ms ← lowerAll mods | return 1
+    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
+      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    let all := ms.foldl (fun acc m => acc ++ m.fns.toArray) #[]
+    let trees : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := all.foldl (init := {}) fun acc f =>
+      match Leanto.Backend.TS.Lower.lowerFn types f with
+      | some tf => acc.insert f.name tf
+      | none => acc
+    -- the greatest set of translated functions all of whose callees are in it
+    let calls : Std.HashMap Name (List Name) := trees.fold (init := {}) fun acc n tf =>
+      acc.insert n (tf.body.flatMap callsS)
+    let mut closed : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
+    let mut changed := true
+    while changed do
+      changed := false
+      for (n, cs) in calls.toList do
+        if closed.contains n && !(cs.all closed.contains) then
+          closed := closed.erase n
+          changed := true
+    let mut reasons : Std.HashMap String Nat := {}
+    let bump (k : String) (m : Std.HashMap String Nat) := m.insert k (m.getD k 0 + 1)
+    for f in all do
+      if closed.contains f.name then reasons := bump "covered: translated, and every function it calls is" reasons
+      else if trees.contains f.name then
+        let missing := (calls.getD f.name []).filter (!closed.contains ·)
+        let why := if missing.all (fun g => !trees.contains g) then "translated, calls a function outside the subset (or a runtime-less callee)" else "translated, calls a function that is itself not closed"
+        reasons := bump why reasons
+      else
+        let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
+        let why :=
+          if sig then "not translated: a uintN/sintN/Float/function/string-buffer type in the signature"
+          else match f.body.findSome? (blockerS primKnown) with
+            | some r => s!"not translated: {r}"
+            | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
+        reasons := bump why reasons
+    IO.println s!"{all.size} functions in {ms.size} modules: {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
+      IO.println s!"  {n}  {r}"
+    return 0
   | _ =>
-    IO.eprintln "usage: leanto-target-ts compare <Module>... | dump <out> <Module>..."
+    IO.eprintln "usage: leanto-target-ts compare|coverage <Module>... | dump <out> <Module>..."
     return 2

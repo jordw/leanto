@@ -1,4 +1,5 @@
 import Leanto.Backend.TSAst
+import Leanto.Backend.Common
 import Correctness.Runtime.TS
 import Std.Data.HashMap
 
@@ -200,7 +201,7 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       let vs ← evalEs tp d env args
       callF tp d f vs
     | .rt f args => do rtCall f (← evalEs tp d env args)
-    | .member e f => do memberOf (← evalE tp d env e) f
+    | .member e f => do memberOf (← evalE tp d env e) (Leanto.Backend.Common.fieldId f)
     | .prop e f => do propOf (← evalE tp d env e) f
     | .method e m args => do
       let r ← evalE tp d env e
@@ -232,7 +233,7 @@ def evalProps (tp : TProg) : Nat → Env → List (String × TExpr) → Option (
   | d + 1, env, (n, e) :: ps => do
     let v ← evalE tp d env e
     let vs ← evalProps tp d env ps
-    some ((n, v) :: vs)
+    some ((Leanto.Backend.Common.fieldId n, v) :: vs)
 
 /-- A call of a function of the program: a body that falls off its end returns
 `undefined`. -/

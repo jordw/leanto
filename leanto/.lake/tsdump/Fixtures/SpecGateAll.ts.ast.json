@@ -1,0 +1,1 @@
+[{"body":[{"e":{"a":{"k":"big","v":"2"},"b":{"k":"id","n":"n"},"k":"bin","op":"*"},"k":"ret"}],"name":"double","params":["n: bigint"],"ret":"bigint"}]

@@ -1,0 +1,1 @@
+[{"body":[{"e":{"args":[{"k":"id","n":"n"},{"e":{"k":"arr","xs":[{"k":"arr","xs":[]},{"k":"arr","xs":[]}]},"k":"as","t":"const"}],"f":{"k":"id","n":"loopGo"},"k":"call"},"k":"ret"}],"name":"loop","params":["n: bigint"],"ret":"readonly [readonly bigint[], readonly bigint[]]"}]
