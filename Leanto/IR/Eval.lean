@@ -19,6 +19,10 @@ or a loop variable) is seen by the code after it.
 or by `continue_` (`cont`), which goes to the start of the innermost `loop`.
 A `loop` whose body falls off its end repeats, as `while (true)` does.
 
+**Short-circuit.** `bool_and` and `bool_or` on two operands are evaluated
+lazily, as Lean's `and` and `or` are: the second operand runs only when the
+first does not decide the result. The rest of the primitives are strict.
+
 **Calls.** A call spends one unit of fuel, and so does a `let`, a `var`, a
 `declare`, an `assign`, an `if`, a `match` and a loop iteration, so a
 non-terminating evaluation fails with `fuel exhausted` rather than hanging.
@@ -136,6 +140,16 @@ def evalExprD : Nat → Env → Expr → EvalM Val
       match p.fns[f]? with
       | some dec => callFnD d dec vs
       | none => refuse s!"call of {f.toString}" "no function of that name in the program"
+    | .prim .bool_and [a, b] => do
+      -- Lean's `and` and `or` are lazy in their second argument (`x && y`
+      -- is `match x with | true => y | false => false`), and the backends
+      -- emit the short-circuit operators: `b` runs only when `a` asks for it.
+      if (← boolOf (← evalExprD d env a)) then
+        pure (.bool (← boolOf (← evalExprD d env b)))
+      else pure (.bool false)
+    | .prim .bool_or [a, b] => do
+      if (← boolOf (← evalExprD d env a)) then pure (.bool true)
+      else pure (.bool (← boolOf (← evalExprD d env b)))
     | .prim op args => do
       let vs ← args.mapM (evalExprD d env)
       evalPrim (applyValD d) op vs

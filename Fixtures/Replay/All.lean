@@ -17,6 +17,7 @@ import Fixtures.Replay.Classes
 import Fixtures.Replay.Updates
 import Fixtures.Replay.Aliasing
 import Fixtures.Replay.BorrowMove
+import Fixtures.Replay.LazyBool
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -47,6 +48,7 @@ namespace Fixtures.Replay
   ⟨"updates", Updates.cases⟩ ::
   ⟨"aliasing", Aliasing.cases⟩ ::
   ⟨"borrowMove", BorrowMove.cases⟩ ::
+  ⟨"lazyBool", LazyBool.cases⟩ ::
   []
 
 end Fixtures.Replay

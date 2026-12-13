@@ -138,6 +138,67 @@ def Inv (n : Nat) : Prop :=
   (∀ (env : Env) (st : Stmt), GoodAt (fun d => execStmtD d env st) n) ∧
   (∀ (outer : Env) (body : List Stmt), GoodAt (fun d => runLoopD d outer body) n)
 
+/-- A primitive with its operands evaluated first, then the primitive (the
+strict case of `evalExprD`). -/
+theorem goodAt_prim_gen (hZ : ProbeZero) {n : Nat}
+    (hE : ∀ (env : Env) (e : Expr), GoodAt (fun d => evalExprD d env e) n)
+    (hA : ∀ (f : Val) (xs : List Val), GoodAt (fun j => applyValD j f xs) n)
+    (env : Env) (op : Prim) (args : List Expr) :
+    GoodAt (fun j => do
+      let vs ← args.mapM (evalExprD j env)
+      evalPrim (applyValD j) op vs) n :=
+  goodAt_bind (goodAt_mapM (fun a => hE env a) args) (fun vs => evalPrim_good hZ hA op vs)
+
+/-- Lean's `&&` on two operands: the second runs only when the first is `true`
+(`evalExprD`'s `bool_and` arm). -/
+theorem goodAt_prim_and {n : Nat}
+    (hE : ∀ (env : Env) (e : Expr), GoodAt (fun d => evalExprD d env e) n) (env : Env) (a b : Expr) :
+    GoodAt (fun j => evalExprD (j + 1) env (.prim .bool_and [a, b])) n := by
+  have e : (fun j => evalExprD (j + 1) env (.prim .bool_and [a, b])) = (fun j : Nat => (do
+      if (← boolOf (← evalExprD j env a)) then pure (Val.bool (← boolOf (← evalExprD j env b)))
+      else pure (Val.bool false)) : Nat → EvalM Val) := rfl
+  rw [e]
+  refine goodAt_bind (hE env a) (fun va => ?_)
+  refine goodAt_bind (goodAt_const (equiv_boolOf va) n) (fun t => ?_)
+  cases t with
+  | false => exact goodAt_const (equiv_pure _) n
+  | true =>
+    exact goodAt_bind (hE env b) (fun vb =>
+      goodAt_bind (goodAt_const (equiv_boolOf vb) n) (fun _ => goodAt_const (equiv_pure _) n))
+
+/-- Lean's `||` on two operands: the second runs only when the first is `false`
+(`evalExprD`'s `bool_or` arm). -/
+theorem goodAt_prim_or {n : Nat}
+    (hE : ∀ (env : Env) (e : Expr), GoodAt (fun d => evalExprD d env e) n) (env : Env) (a b : Expr) :
+    GoodAt (fun j => evalExprD (j + 1) env (.prim .bool_or [a, b])) n := by
+  have e : (fun j => evalExprD (j + 1) env (.prim .bool_or [a, b])) = (fun j : Nat => (do
+      if (← boolOf (← evalExprD j env a)) then pure (Val.bool true)
+      else pure (Val.bool (← boolOf (← evalExprD j env b)))) : Nat → EvalM Val) := rfl
+  rw [e]
+  refine goodAt_bind (hE env a) (fun va => ?_)
+  refine goodAt_bind (goodAt_const (equiv_boolOf va) n) (fun t => ?_)
+  cases t with
+  | true => exact goodAt_const (equiv_pure _) n
+  | false =>
+    exact goodAt_bind (hE env b) (fun vb =>
+      goodAt_bind (goodAt_const (equiv_boolOf vb) n) (fun _ => goodAt_const (equiv_pure _) n))
+
+/-- A primitive application: `evalExprD`'s `prim` case, in every case of the
+primitive (the two short-circuit ones, and the strict rest). -/
+theorem goodAt_prim_expr (hZ : ProbeZero) {n : Nat}
+    (hE : ∀ (env : Env) (e : Expr), GoodAt (fun d => evalExprD d env e) n)
+    (hA : ∀ (f : Val) (xs : List Val), GoodAt (fun j => applyValD j f xs) n)
+    (env : Env) (op : Prim) (args : List Expr) :
+    GoodAt (fun j => evalExprD (j + 1) env (.prim op args)) n := by
+  cases op
+  all_goals first
+    | exact goodAt_prim_gen hZ hE hA env _ args
+    | (rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
+        first
+        | exact goodAt_prim_and hE env a b
+        | exact goodAt_prim_or hE env a b
+        | exact goodAt_prim_gen hZ hE hA env _ _)
+
 /-- The depth-`n+1` body of an expression: `evalExprD (j+1)` is `GoodAt n`. -/
 theorem step_expr (hZ : ProbeZero) {n : Nat} (h : Inv n) (env : Env) (e : Expr) :
     GoodAt (fun j => evalExprD (j + 1) env e) n := by
@@ -157,9 +218,7 @@ theorem step_expr (hZ : ProbeZero) {n : Nat} (h : Inv n) (env : Env) (e : Expr) 
     cases o with
     | some dec => exact hC dec vs
     | none => exact goodAt_const (equiv_throw _) n
-  | prim op args =>
-    simp only [evalExprD]
-    exact goodAt_bind (goodAt_mapM (fun a => hE env a) args) (fun vs => evalPrim_good hZ hA op vs)
+  | prim op args => exact goodAt_prim_expr hZ hE hA env op args
   | apply f args =>
     simp only [evalExprD]
     exact goodAt_bind (hE env f) (fun fv =>

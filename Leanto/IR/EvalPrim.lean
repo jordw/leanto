@@ -462,6 +462,8 @@ arguments are of the wrong kind all end in the same refusal;
 def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Val) : EvalM Val := do
   match p, args with
   -- Bool
+  -- (`evalExprD` evaluates `bool_and`/`bool_or` lazily and never reaches these
+  -- two arms with their operands: see Leanto/IR/Eval.lean, "Short-circuit")
   | .bool_and, [a, b] => return .bool ((← boolOf a) && (← boolOf b))
   | .bool_or, [a, b] => return .bool ((← boolOf a) || (← boolOf b))
   | .bool_not, [a] => return .bool !(← boolOf a)
