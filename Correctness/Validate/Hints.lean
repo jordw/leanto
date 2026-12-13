@@ -56,3 +56,11 @@ end Correctness.Validate.Hints
 /-- info: 'Correctness.Validate.Hints.forIn_array_foldl' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms Correctness.Validate.Hints.forIn_array_foldl
+
+/-- info: 'Correctness.Validate.Hints.int_sub_eq' does not depend on any axioms -/
+#guard_msgs in
+#print axioms Correctness.Validate.Hints.int_sub_eq
+
+/-- info: 'Correctness.Validate.Hints.negSucc_eq' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Validate.Hints.negSucc_eq
