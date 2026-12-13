@@ -129,7 +129,9 @@ and by hand (`gh workflow run slow.yml -f what=suite`), never on the push
 path. Nightly: the full suite as CI jobs (a build job, then one job per
 lane, `--full` but perf), the generated tree as the `gen` artifact (the
 demo site, `pages.yml`, deploys from it) with its diff against the previous
-night's, and about 40 minutes of fuzzing from a random seed. Weekly: perf,
+night's, about 40 minutes of fuzzing from a random seed, and the Kani proofs
+of the Rust runtime's arithmetic islands (job `kani`, `tests/kani/README.md`:
+what is proved, what is still open, and what stays tested only). Weekly: perf,
 the corpus and the hard corpus (jobs `corpus` and `corpus-hard`,
 `what=corpus` and `what=corpus-hard`), and the release rehearsal (job `release`, `what=release`: the
 `bin/release` of [docs/releasing.md](docs/releasing.md), step 4, on a fresh
