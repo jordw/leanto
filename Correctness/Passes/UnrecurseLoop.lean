@@ -1240,4 +1240,55 @@ theorem machine_step (L : Lin) (lay : Layouts) (hw : L.WF) (as as' : List Val) (
     · exact hS s h) hU'
   exact ⟨w2, hw2, 1 + (1 + (1 + (1 + 0) + 1)) + T2, runs_loop_cont lay E E3 L.loopBody _ T2 _ hs hT2⟩
 
+
+/-- The machine's loop over a derivation of the recursion. -/
+theorem machine_runs (L : Lin) (lay : Layouts) (hw : L.WF) :
+    ∀ (as : List Val) (r : Val), L.Spec lay as r → ∀ (S : List Val) (out : Val),
+    (∀ s ∈ S, coerce L.tyv s = s) → UnwR L lay S r out →
+    ∃ w2, coerce L.fd.ret w2 = out ∧ ∃ T,
+      Runs lay (fun d => runLoopD d (L.menv S (bindParams L.fd.params as)) L.loopBody) T (.ret w2) := by
+  intro as r h
+  induction h with
+  | base as x h1 hdef hc hb hx =>
+    intro S out hS hU
+    exact machine_base L lay hw as x S out hc hb hx hS hU
+  | step as as' r' x sv h1 hdef hc hargs h5 hfix hlook hsv0 hsv hspec hK hx ih =>
+    intro S out hS hU
+    exact machine_step L lay hw as as' r' x sv S out h1 hc hargs h5 hfix hlook hsv0 hsv hspec.ne_undef
+      hK hx hS hU ih
+
+theorem runs_runBody (lay : Layouts) (env : Env) (ret : Ty) (body : List Stmt) (T : Nat) (v : Val)
+    (h : Runs lay (fun d => execBlockD d env body) T (.ret v)) :
+    Runs lay (fun d => runBodyD d env ret body) T (coerce ret v) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  show runM (runBodyD (d' + 1) env ret body) q (wf s0 t) = _
+  have e : runBodyD (d' + 1) env ret body = (execBlockD d' env body >>= fun fl =>
+      match fl with
+      | .ret v => pure (coerce ret v)
+      | .next _ => failWith "a body ended without returning"
+      | .cont _ => failWith "continue outside a loop") := rfl
+  rw [e, runM_bind_ok _ _ q _ _ _ (hD d' (by omega) q s0 t hq ht)]
+  rfl
+
+theorem runs_callFn (lay : Layouts) (dec : FnDecl) (args : List Val) (T : Nat) (r : Val)
+    (hlen : dec.params.length = args.length)
+    (h : Runs lay (fun d => runBodyD d (bindParams dec.params args) dec.ret dec.body) T r) :
+    Runs lay (fun d => callFnD d dec args) (1 + T) r := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have hb := hD d' (by omega) q s0 (t - 1) hq (by omega)
+  have hlen' : (dec.params.length != args.length) = false := by simp [hlen]
+  show runM (callFnD (d' + 1) dec args) q (wf s0 t) = _
+  unfold callFnD
+  rw [runM_bind_ok _ _ q _ () _ (runM_tick_wf q s0 t (by omega))]
+  simp only [hlen', Bool.false_eq_true, ite_false]
+  have := runM_try_ok (runBodyD d' (bindParams dec.params args) dec.ret dec.body)
+    (fun e => throw { kind := e.kind, msg := e.msg, path := e.path ++ [dec.name.toString] }) q _ _ hb
+  have hT : t - (1 + T) = t - 1 - T := by omega
+  rw [hT]
+  exact this
+
 end Correctness.Passes
