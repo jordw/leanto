@@ -799,16 +799,17 @@ theorem SimpleOn_rename (S : String → Prop) (r : String → String) :
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
     exact SimpleOn_rename S r (has b hb)
 
+theorem Lin.e'_simple (L : Lin) (hw : L.WF) : SimpleOn (fun n => n = L.v ∨ n = L.rv) L.e' := by
+  refine .prim _ _ (fun a ha => ?_)
+  rcases List.mem_append.mp ha with h | h
+  · exact (hw.simpPP a (List.mem_append.mpr (Or.inl h))).mono (fun n hn => Or.inl hn)
+  · rcases List.mem_cons.mp h with rfl | h
+    · exact .var _ (Or.inr rfl)
+    · exact (hw.simpPP a (List.mem_append.mpr (Or.inr h))).mono (fun n hn => Or.inl hn)
+
 theorem Lin.K'_simple (L : Lin) (hw : L.WF) : SimpleOn (fun n => n = L.rv' ∨ n = L.v') L.K' := by
   have hrv : L.rv ≠ L.v := fun h => hw.rv_fresh (h ▸ hw.v_mem)
-  have he : SimpleOn (fun n => n = L.v ∨ n = L.rv) L.e' := by
-    refine .prim _ _ (fun a ha => ?_)
-    rcases List.mem_append.mp ha with h | h
-    · exact (hw.simpPP a (List.mem_append.mpr (Or.inl h))).mono (fun n hn => Or.inl hn)
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact .var _ (Or.inr rfl)
-      · exact (hw.simpPP a (List.mem_append.mpr (Or.inr h))).mono (fun n hn => Or.inl hn)
-  refine (SimpleOn_rename _ L.rn he).mono ?_
+  refine (SimpleOn_rename _ L.rn (L.e'_simple hw)).mono ?_
   rintro n ⟨m, hm | hm, rfl⟩
   · right; simp [Lin.rn, hm]
   · left; simp [Lin.rn, hm, hrv]
@@ -1062,5 +1063,67 @@ theorem assignAll_zip : ∀ (names : List String) (as' : List Val) (X Q : Env),
         simp only [assignAll] at this
         rw [List.append_assoc] at this
         simpa using this
+
+
+inductive Lin.Spec (L : Lin) (lay : Layouts) : List Val → Val → Prop
+  | base (as : List Val) (x : Val) :
+      as.length = L.names.length → (∀ a ∈ as, a ≠ .undef) →
+      PE lay (bindParams L.fd.params as) L.c (.bool true) →
+      PE lay (bindParams L.fd.params as) L.b x → x ≠ .undef →
+      Lin.Spec L lay as (coerce L.fd.ret x)
+  | step (as as' : List Val) (r' x sv : Val) :
+      as.length = L.names.length → (∀ a ∈ as, a ≠ .undef) →
+      PE lay (bindParams L.fd.params as) L.c (.bool false) →
+      PEL lay (bindParams L.fd.params as) L.args as' →
+      as'.length = L.names.length →
+      bindParams L.fd.params as' = L.names.zip as' →
+      (bindParams L.fd.params as).lookup L.v = some sv → sv ≠ .undef → coerce L.tyv sv = sv →
+      Lin.Spec L lay as' r' →
+      PE lay [(L.rv, r'), (L.v, sv)] L.e' x → x ≠ .undef →
+      Lin.Spec L lay as (coerce L.fd.ret x)
+
+theorem Lin.Spec.ne_undef {L : Lin} {lay : Layouts} {as : List Val} {r : Val}
+    (h : L.Spec lay as r) : r ≠ .undef := by
+  cases h with
+  | base _ x _ _ _ _ hx => exact coerce_ne_undef _ _ hx
+  | step as as' r' x sv h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 hx => exact coerce_ne_undef _ _ hx
+
+theorem lookup_menv (L : Lin) (hw : L.WF) (n : String) (hn : n ∈ L.names) (S : List Val) (P : Env) :
+    (L.menv S P).lookup n = P.lookup n := by
+  have h1 : n ≠ L.D := fun h => hw.D_fresh (h ▸ hn)
+  have h2 : n ≠ L.SK := fun h => hw.SK_fresh (h ▸ hn)
+  simp only [Lin.menv, lookup_ne _ _ h1, lookup_ne _ _ h2]
+
+
+theorem PE_menv (L : Lin) (hw : L.WF) (lay : Layouts) (e : Expr) (x : Val) (S : List Val) (P : Env)
+    (hs : SimpleOn (· ∈ L.names) e) (h : PE lay P e x) : PE lay (L.menv S P) e x :=
+  PE_cong lay _ P _ e x hs (fun n hn => (lookup_menv L hw n hn S P).symm) h
+
+/-- A base case of the recursion: the machine computes the value, and the unwinding loop applies
+the saved continuations. -/
+theorem machine_base (L : Lin) (lay : Layouts) (hw : L.WF) (as : List Val) (x : Val)
+    (S : List Val) (out : Val)
+    (hc : PE lay (bindParams L.fd.params as) L.c (.bool true))
+    (hb : PE lay (bindParams L.fd.params as) L.b x) (hx : x ≠ .undef)
+    (hS : ∀ sv ∈ S, coerce L.tyv sv = sv) (hU : UnwR L lay S (coerce L.fd.ret x) out) :
+    ∃ w2, coerce L.fd.ret w2 = out ∧ ∃ T,
+      Runs lay (fun d => runLoopD d (L.menv S (bindParams L.fd.params as)) L.loopBody) T (.ret w2) := by
+  let P := bindParams L.fd.params as
+  let E := L.menv S P
+  have hxc : coerce L.fd.ret x ≠ .undef := coerce_ne_undef _ _ hx
+  obtain ⟨w2, hw2, Tu, hTu⟩ := unwind_runs L lay hw P S (coerce L.fd.ret x) out hxc hS
+    (by rw [coerce_idem]; exact hU)
+  refine ⟨w2, hw2, 1 + (1 + Tu + 1), ?_⟩
+  have hv := runs_var lay E L.RES L.fd.ret L.b x (PE_menv L hw lay _ _ S P hw.simpB hb)
+  have hl := runs_cons_stop lay ((L.RES, coerce L.fd.ret x) :: E) (.loop L.unwindBody) [] Tu
+    (.ret w2) (by intro e h; cases h) (runs_loop_stmt lay _ _ _ _ hTu)
+  have hbase := runs_cons_next lay E _ (.var_ L.RES L.fd.ret L.b) [.loop L.unwindBody] 1 Tu _ hv hl
+  have hs1 := runs_scoped lay E E _ _ _ hbase
+  simp only [trimFlow] at hs1
+  have hif := runs_if_true lay E L.c L.baseCode L.siteCode _ _ (PE_menv L hw lay _ _ S P hw.simpC hc) hs1
+  have hb2 := runs_cons_stop lay E (.if_ L.c L.baseCode L.siteCode) [] _ _ (by intro e h; cases h) hif
+  have hs2 := runs_scoped lay E E _ _ _ hb2
+  simp only [trimFlow] at hs2
+  exact runs_loop_ret lay E L.loopBody _ w2 (by exact hs2)
 
 end Correctness.Passes
