@@ -3858,7 +3858,7 @@ end
 `chkFn` accepts it against the function's IR, and it is the very text
 `block` printed (`legacy`); else `legacy`. Builds in a state of its own, so a
 refused build leaves no import behind. -/
-def astBody (orig f : FnDecl) (body : List Stmt) (legacy : String) : PM String := do
+def astBody (orig f : FnDecl) (rname : String) (body : List Stmt) (legacy : String) : PM String := do
   let st0 ← get
   let r ← (bStmts body true 1).run
   set st0
@@ -3883,7 +3883,7 @@ def astBody (orig f : FnDecl) (body : List Stmt) (legacy : String) : PM String :
       return legacy
     let same := (Ast.eraseB body).map (fun st => (Stmt.toJson st).compress) ==
       orig.body.map (fun st => (Stmt.toJson st).compress)
-    modify fun st => { st with astLog := st.astLog.push s!"{name}\taccepted\t{if same then "original" else "prepared"}" }
+    modify fun st => { st with astLog := st.astLog.push s!"{name}\taccepted\t{if same then "original" else "prepared"}\t{rname}\t{Ast.canonB rs}" }
     return Ast.pBlock rs 1
 
 def fnDecl (f : FnDecl) : PM String := do
@@ -3951,7 +3951,7 @@ def fnDecl (f : FnDecl) : PM String := do
       String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
     -- the contract block (`gen --proofs`)
     let contract := String.join ((Common.docLines f).map fun l => s!"/// {l}\n")
-    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{contract}{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← astBody orig f body (← block body 1 .tail)}}\n"
+    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{contract}{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← astBody orig f name body (← block body 1 .tail)}}\n"
 
 /-- The first line after a generated file's `//!` header: rustfmt leaves
 the file as leanto wrote it (`cargo fmt`, or an editor formatting on save,
@@ -4188,7 +4188,7 @@ def generateLog (root : Name) (mods : Array Module) (codecs : Bool := true) (bor
                        staticFns := statics, traits, lacks, borrowed, typeIdents, apiCodecs := apiOn,
                        codecNames, apiCodecNames }
     let (txt, lg) := printModuleLog m ctx
-    log := log ++ lg.map (s!"{m.name}\t" ++ ·)
+    log := log ++ lg.map (s!"{m.name}\t{modFile m.name}\t" ++ ·)
     files := files.push (modFile m.name, txt ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

@@ -72,6 +72,12 @@ done
 for d in "$S/gen/money_val" "$S/gen/money_ref" "$S/gen/validators_val" "$S/gen/validators_ref"; do
   (cd "$d" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated Examples crate under $d fails clippy"; exit 1; }
 done
+step "rust: the printed function bodies parse back (syn) to the trees they were printed from (tests/rs-ast, Leanto/Backend/RustAst.lean)"
+# generate Fixtures once more with the tree log on (LEANTO_RS_AST_LOG: no effect on the output), then
+# parse every printed body of a function the proved link accepted and compare its canonical form
+astd="$S/rs-ast"; rm -rf "$astd"; mkdir -p "$astd"
+(cd /work/dev && LEANTO_RS_AST_LOG="$astd/ast.log" lake exe leanto gen Fixtures --to rs --out "$astd/gen" --borrow-params >/dev/null)
+(cd tests/rs-ast && CARGO_TARGET_DIR=/work/.lake/rs-ast-target cargo run -q --release --locked -- "$astd/ast.log" "$astd/gen/src")
 step "rust: cargo test"
 rs "cargo test -q --locked"
 step "the Rust runtime's crates.io package: packaged exactly, built from the .crate, used by generated code (tests/packaging/crates.sh)"

@@ -235,4 +235,78 @@ partial def pBlock (b : List RStmt) (ind : Nat) : String :=
   String.join (b.map (pStmt · ind))
 end
 
+/-! ## The canonical form
+
+`canonE`/`canonB` write a tree as one line of Rust with every compound
+expression (an operator, a cast, a `&`, a `*`) in parentheses and no
+whitespace, by the tree's own structure and not by the printer's rules. The
+check in `tests/rs-ast` parses the printed file with `syn`, writes each
+function's body in the same form from the syntax tree, and compares: so a
+precedence the printer got wrong, a parenthesis it dropped or an operand it
+swapped makes the two differ. -/
+
+def noWs (s : String) : String := String.ofList (s.toList.filter fun c => !c.isWhitespace)
+
+mutual
+partial def canonE : RExpr → String
+  | .var _ id => id
+  | .lit _ txt _ => noWs txt
+  | .clone e => s!"{canonE e}.clone()"
+  | .borrow e => s!"(&{canonE e})"
+  | .deref e => s!"(*{canonE e})"
+  | .call _ id as => s!"{noWs id}({",".intercalate (canonEs as)})"
+  | .prim _ form as =>
+    match form, as with
+    | .infix sym _ _ _ false, [a, b] => s!"({canonE a}{sym}{canonE b})"
+    | .infix sym _ _ _ true, [a, b] => s!"({canonE b}{sym}{canonE a})"
+    | .id, [a] => canonE a
+    | .method name, r :: rest => s!"{canonE r}.{name}({",".intercalate (canonEs rest)})"
+    | .func path, as => s!"{noWs path}({",".intercalate (canonEs as)})"
+    | .cast ty, [a] => s!"({canonE a}as{noWs ty})"
+    | .prefix sym, [a] => s!"({sym}{canonE a})"
+    | .postfix sfx, [a] => s!"{canonE a}{sfx}"
+    | .index, [a, i] => s!"{canonE a}[{canonE i}]"
+    | .tuple, [a, b] => s!"({canonE a},{canonE b})"
+    | .tmpl ps own, as =>
+      let txt := String.join (ps.map fun
+        | .s t => noWs t
+        | .a i _ => match as.toArray[i]? with | some a => canonE a | none => "?")
+      if own < 19 then s!"({txt})" else txt
+    | _, _ => "?"
+  | .field e _ txt => s!"{canonE e}.{txt}"
+  | .construct _ _ head braces fs =>
+    if fs.isEmpty then (if braces then s!"{noWs head}\{}" else noWs head)
+    else
+      s!"{noWs head}\{{",".intercalate (fs.map fun
+        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}")}}"
+
+partial def canonEs : List RExpr → List String
+  | [] => []
+  | e :: es => canonE e :: canonEs es
+end
+
+mutual
+partial def canonS : RStmt → String
+  | .let_ _ id _ m annot e => s!"let{if m then "mut" else ""}{id}{noWs annot}={canonE e};"
+  | .declare _ id _ m tyTxt => s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
+  | .assign [t] => s!"{t.id}={canonE t.e};"
+  | .assign ts => s!"({",".intercalate (ts.map (·.id))})=({",".intercalate (ts.map (canonE ·.e))});"
+  | .addAssign _ id k => s!"{id}+={canonE k};"
+  | .if_ _ c t e => s!"{canonIf c t e}"
+  | .loop b => s!"loop\{{canonB b}}"
+  | .continue_ => "continue;"
+  | .ret true e => canonE e
+  | .ret false e => s!"return{canonE e};"
+  | .unreachable true => "unreachable!()"
+  | .unreachable false => "unreachable!();"
+
+partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
+  if e.isEmpty then s!"if{canonE c}\{{canonB t}}"
+  else match e with
+    | [.if_ _ c2 t2 e2] => s!"if{canonE c}\{{canonB t}}else{canonIf c2 t2 e2}"
+    | _ => s!"if{canonE c}\{{canonB t}}else\{{canonB e}}"
+
+partial def canonB (b : List RStmt) : String := String.join (b.map canonS)
+end
+
 end Leanto.Backend.Rust.Ast
