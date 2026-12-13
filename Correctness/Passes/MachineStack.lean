@@ -438,4 +438,74 @@ theorem args_roundtrip (names : List String) (args : List Arg) (env : Env) (s : 
 
 end Lists
 
+/-! ## `Machine.push` and `Machine.pop` emit these statements, with one name per type
+
+The stack of a type is found by `stackFor`, which looks the type up in the table
+`GState.stacks` and adds a fresh name when there is none. Types are compared with the
+derived `BEq` of `Ty`, which is reflexive (every `t == t` is `true`); `deriving ReflBEq`
+does not support nested inductives, so that is the hypothesis `hrefl`, not proved here. -/
+
+open Leanto.IR.Machine
+
+/-- The name of the stack of type `t` in the table. -/
+def stackLookup (st : GState) (t : Ty) : Option String :=
+  (st.stacks.find? (·.1 == t)).map (·.2)
+
+/-- `st'` has every stack `st` has, under the same name. -/
+def Ext (st st' : GState) : Prop := ∀ t n, stackLookup st t = some n → stackLookup st' t = some n
+
+theorem Ext.refl (st : GState) : Ext st st := fun _ _ h => h
+
+theorem Ext.trans {a b c : GState} (h1 : Ext a b) (h2 : Ext b c) : Ext a c := fun t n h => h2 t n (h1 t n h)
+
+theorem fresh_stacks (b : String) (st : GState) : ((fresh b).run st).2.stacks = st.stacks := by
+  simp [fresh, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure,
+    StateT.run, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet]
+
+theorem stackFor_run (hrefl : ∀ t : Ty, (t == t) = true) (st : GState) (t : Ty) :
+    ∃ n st', (stackFor t).run st = (n, st') ∧ stackLookup st' t = some n ∧ Ext st st' := by
+  by_cases hf : stackLookup st t = none
+  · have hfind : st.stacks.find? (·.1 == t) = none := by unfold stackLookup at hf; simpa using hf
+    unfold stackFor
+    simp only [bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure,
+      StateT.run, hfind]
+    have hs := fresh_stacks (toString (tyLabel t) ++ toString "Stack") st
+    rcases hfr : fresh (toString (tyLabel t) ++ toString "Stack") st with ⟨n, st1⟩
+    have hs1 : st1.stacks = st.stacks := by
+      have := hs; simp only [StateT.run] at this; rw [hfr] at this; exact this
+    refine ⟨n, { st1 with stacks := st1.stacks.push (t, n) }, ?_, ?_, ?_⟩
+    · simp only [modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, pure]
+    · simp [stackLookup, hs1, Array.find?_push, hfind, hrefl]
+    · intro u m hu
+      unfold stackLookup at hu ⊢
+      cases hfu : st.stacks.find? (·.1 == u) with
+      | none => simp [hfu] at hu
+      | some x => simp [hfu] at hu; simp [hs1, Array.find?_push, hfu, hu]
+  · obtain ⟨n, hn⟩ := Option.ne_none_iff_exists'.mp hf
+    have hfound : (stackFor t).run st = (n, st) := by
+      unfold stackLookup at hn
+      unfold stackFor
+      cases hf2 : st.stacks.find? (·.1 == t) with
+      | none => simp [hf2] at hn
+      | some x =>
+        rw [hf2] at hn
+        simp at hn
+        simp [hf2, hn]
+        rfl
+    exact ⟨n, st, hfound, hn, Ext.refl st⟩
+
+theorem push_run (hrefl : ∀ t : Ty, (t == t) = true) (st : GState) (t : Ty) (e : Expr) :
+    ∃ n st', (push t e).run st = (pushStmt n e, st') ∧ stackLookup st' t = some n ∧ Ext st st' := by
+  obtain ⟨n, st', hr, hl, hx⟩ := stackFor_run hrefl st t
+  refine ⟨n, st', ?_, hl, hx⟩
+  simp only [push, bind, StateT.bind, pure, StateT.pure, StateT.run] at hr ⊢
+  rw [hr]; rfl
+
+theorem pop_run (hrefl : ∀ t : Ty, (t == t) = true) (st : GState) (v : String) (t : Ty) (m : Bool) :
+    ∃ n st', (pop v t m).run st = (popStmts n v t m, st') ∧ stackLookup st' t = some n ∧ Ext st st' := by
+  obtain ⟨n, st', hr, hl, hx⟩ := stackFor_run hrefl st t
+  refine ⟨n, st', ?_, hl, hx⟩
+  simp only [pop, bind, StateT.bind, pure, StateT.pure, StateT.run] at hr ⊢
+  rw [hr]; rfl
+
 end Correctness.Passes
