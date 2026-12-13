@@ -177,6 +177,172 @@ theorem run_pop {env : Env} {n v : String} {t : Ty} {m : Bool} {x : Val} {L : Li
   rw [setVar_cons_ne env v n _ _ hv] at h2
   exact RunB.cons hM h1 (RunB.last h2)
 
+omit hM in
+theorem tickS_fuel (s : EvalState) : (tickS s).fuel = s.fuel - 1 := rfl
+
+/-- `k` ticks. -/
+def tickN (k : Nat) (s : EvalState) : EvalState := { s with fuel := s.fuel - k }
+
+omit hM in
+theorem tickN_succ (k : Nat) (s : EvalState) : tickN (k + 1) s = tickN k (tickS s) := by
+  simp only [tickN, tickS]; congr 1; omega
+
+omit hM in
+theorem tickN_zero (s : EvalState) : tickN 0 s = s := by simp [tickN]
+
+omit hM in
+theorem ok_flow_eq {a b : Flow} {s s' : EvalState} (h : (Except.ok (a, s) : Res Flow) = .ok (b, s')) :
+    a = b ∧ s = s' := by
+  injection h with h
+  injection h with h1 h2
+  exact ⟨h1, h2⟩
+
+/-- Appending: a block that ends `next` can be followed by another. -/
+theorem RunB.append {env env1 : Env} {b1 b2 : List Stmt} {s s1 s2 : EvalState} {fl : Flow}
+    (h1 : RunB p env b1 s (.next env1) s1) (h2 : RunB p env1 b2 s1 fl s2) :
+    RunB p env (b1 ++ b2) s fl s2 := by
+  induction b1 generalizing env s with
+  | nil =>
+    obtain ⟨d, hd⟩ := h1
+    rw [execBlockD_nil] at hd
+    have hd' : (Except.ok (Flow.next env, s) : Res Flow) = .ok (Flow.next env1, s1) := hd
+    obtain ⟨h1', rfl⟩ := ok_flow_eq hd'
+    injection h1' with h1'
+    subst h1'
+    simpa using h2
+  | cons st rest ih =>
+    obtain ⟨d, hd⟩ := h1
+    cases d with
+    | zero => exact absurd hd (by simp [execBlockD, runM, depthExhausted, failWith]; intro; contradiction)
+    | succ d =>
+      have hx : execBlockD (d + 1) env (st :: rest) = (execStmtD d env st >>= fun fl => match fl with
+          | .next env' => execBlockD d env' rest
+          | fl => pure fl) := rfl
+      rw [hx] at hd
+      obtain ⟨fl1, s', hs1, hd2⟩ := runM_bind_inv _ _ p s _ hd
+      cases fl1 with
+      | next e' =>
+        exact RunB.cons hM ⟨d, hs1⟩ (ih ⟨d, hd2⟩)
+      | ret v =>
+        have hd2' : (Except.ok (Flow.ret v, s') : Res Flow) = .ok (Flow.next env1, s1) := hd2
+        have := (ok_flow_eq hd2').1
+        cases this
+      | cont e' =>
+        have hd2' : (Except.ok (Flow.cont e', s') : Res Flow) = .ok (Flow.next env1, s1) := hd2
+        have := (ok_flow_eq hd2').1
+        cases this
+
+omit hM in
+theorem tickN_add (a b : Nat) (s : EvalState) : tickN a (tickN b s) = tickN (b + a) s := by
+  simp only [tickN]; congr 1; omega
+
+omit hM in
+theorem tickN_two (s : EvalState) : tickS (tickS s) = tickN 2 s := by
+  simp only [tickS, tickN]; congr 1
+
+omit hM in
+theorem tickN_one (s : EvalState) : tickS s = tickN 1 s := rfl
+
 end Steps
+
+/-! ## Lists of pushes and pops: the nesting invariant -/
+
+/-- An argument of a call: the stack variable of its type, the parameter that pops
+it, that parameter's type, the argument expression, and its value. -/
+structure Arg where
+  stk : String
+  param : String
+  ty : Ty
+  e : Expr
+  v : Val
+
+/-- The list a stack variable holds. -/
+def listAt (env : Env) (n : String) : List Val :=
+  match env.lookup n with
+  | some (.list L) => L
+  | _ => []
+
+/-- The environment after pushing the arguments in order. -/
+def pushEnv : List Arg → Env → Env
+  | [], env => env
+  | a :: rest, env => pushEnv rest (setVar env a.stk (.list (a.v :: listAt env a.stk)))
+
+/-- What `jump` emits for the arguments (`Machine.push`, in order). -/
+def pushesOf (args : List Arg) : List Stmt := args.map fun a => pushStmt a.stk a.e
+
+/-- What the entry state emits for the parameters (`Machine.pop`, last parameter first). -/
+def popsOf (args : List Arg) : List Stmt :=
+  args.reverse.flatMap fun a => popStmts a.stk a.param a.ty false
+
+/-- The parameters, bound to their arguments. -/
+def bindsOf (args : List Arg) : Env := args.map fun a => (a.param, coerce a.ty a.v)
+
+/-- Every stack variable of `names` holds a list. -/
+def Bound (names : List String) (env : Env) : Prop :=
+  ∀ n ∈ names, ∃ L, env.lookup n = some (.list L)
+
+theorem bound_set {names : List String} {env : Env} (h : Bound names env) (n : String) (x : List Val) :
+    Bound names (setVar env n (.list x)) := by
+  intro m hm
+  by_cases hmn : m = n
+  · subst hmn
+    obtain ⟨L, hL⟩ := h m hm
+    exact ⟨x, lookup_setVar_same env m _ _ hL⟩
+  · obtain ⟨L, hL⟩ := h m hm
+    exact ⟨L, by rw [lookup_setVar_ne env n m _ hmn]; exact hL⟩
+
+theorem pushEnv_bound (names : List String) :
+    ∀ (args : List Arg) (env : Env), Bound names env → Bound names (pushEnv args env)
+  | [], env, h => h
+  | a :: rest, env, h => pushEnv_bound names rest _ (bound_set h _ _)
+
+theorem pushEnv_agree (names : List String) :
+    ∀ (args : List Arg) (env : Env), (∀ a ∈ args, a.stk ∈ names) →
+      ∀ m, m ∉ names → (pushEnv args env).lookup m = env.lookup m
+  | [], env, _, m, _ => rfl
+  | a :: rest, env, hall, m, hm => by
+    have hne : m ≠ a.stk := fun h => hm (h ▸ hall a (by simp))
+    simp only [pushEnv]
+    rw [pushEnv_agree names rest _ (fun b hb => hall b (by simp [hb])) m hm, lookup_setVar_ne env _ m _ hne]
+
+theorem pushEnv_append (args : List Arg) (a : Arg) (env : Env) :
+    pushEnv (args ++ [a]) env =
+      setVar (pushEnv args env) a.stk (.list (a.v :: listAt (pushEnv args env) a.stk)) := by
+  induction args generalizing env with
+  | nil => rfl
+  | cons b rest ih => simp only [List.cons_append, pushEnv]; exact ih _
+
+section Lists
+
+variable {p : Program} (hM : DepthMono)
+include hM
+
+theorem run_pushes (names : List String) (env0 : Env) :
+    ∀ (args : List Arg) (env : Env) (s : EvalState),
+      (∀ a ∈ args, a.stk ∈ names) → Bound names env →
+      (∀ m, m ∉ names → env.lookup m = env0.lookup m) →
+      (∀ a ∈ args, ∀ env', (∀ m, m ∉ names → env'.lookup m = env0.lookup m) → PureR p env' a.e a.v) →
+      args.length ≤ s.fuel →
+      RunB p env (pushesOf args) s (.next (pushEnv args env)) (tickN args.length s)
+  | [], env, s, _, _, _, _, _ => by
+    have h0 : tickN ([] : List Arg).length s = s := tickN_zero s
+    rw [h0]; exact RunB.nil env s
+  | a :: rest, env, s, hall, hb, hag, hpure, hf => by
+    obtain ⟨L, hL⟩ := hb a.stk (hall a (by simp))
+    have hstep := run_push hM (s := s) hL (by simp at hf; omega) (hpure a (by simp) env hag)
+    have hlist : listAt env a.stk = L := by simp [listAt, hL]
+    have hb' := bound_set hb a.stk (a.v :: L)
+    have hag' : ∀ m, m ∉ names → (setVar env a.stk (.list (a.v :: L))).lookup m = env0.lookup m := by
+      intro m hm
+      have hne : m ≠ a.stk := fun h => hm (h ▸ hall a (by simp))
+      rw [lookup_setVar_ne env _ m _ hne]; exact hag m hm
+    have hrest := run_pushes names env0 rest _ (tickS s) (fun b hb => hall b (by simp [hb])) hb' hag'
+      (fun b hb => hpure b (by simp [hb])) (by rw [tickS_fuel]; simp at hf; omega)
+    have := RunB.cons hM hstep hrest
+    simp only [pushesOf, List.map_cons, pushEnv, hlist, List.length_cons]
+    rw [tickN_succ]
+    exact this
+
+end Lists
 
 end Correctness.Passes
