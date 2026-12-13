@@ -475,4 +475,114 @@ theorem treeMapMaxKey_std (n : TNode V) (hs : Sorted (ino n)) :
   rw [treeMapMaxKey_eq, Std.TreeMap.maxKey?_eq_getLast?_keys, ← Std.TreeMap.map_fst_toList_eq_keys,
     std_toList_ofList _ hs]
 
+/-! ## `treeFromSorted`, `treeMapFilter`, `treeSetFilter` -/
+
+/- source: runtime/ts/runtime.ts
+function treeFromSorted<K, V>(es: (readonly [K, V])[], cmp: (a: K, b: K) => number): TreeMap<K, V> {
+  return new TreeMap(treeBuild(es, 0, es.length), cmp);
+}
+-/
+def treeFromSorted [Inhabited V] (es : List (Int × V)) : TNode V := tBuild es 0 es.length
+
+/- source: runtime/ts/runtime.ts
+export function treeMapFilter<K, V>(f: (k: K, v: V) => boolean, m: TreeMap<K, V>): TreeMap<K, V> {
+  return treeFromSorted(treeMapToList(m).filter(([k, v]) => f(k, v)), m.cmp);
+}
+-/
+def treeMapFilter [Inhabited V] (f : Int → V → Bool) (n : TNode V) : TNode V :=
+  treeFromSorted ((treeMapToList n).filter (fun e => f e.1 e.2))
+
+/- source: runtime/ts/runtime.ts
+export function treeSetFilter<K>(f: (k: K) => boolean, m: TreeMap<K, undefined>): TreeMap<K, undefined> {
+  return treeFromSorted(treeMapToList(m).filter(([k]) => f(k)), m.cmp);
+}
+-/
+def treeSetFilter [Inhabited V] (f : Int → Bool) (n : TNode V) : TNode V :=
+  treeFromSorted ((treeMapToList n).filter (fun e => f e.1))
+
+theorem treeFromSorted_ino [Inhabited V] (es : List (Int × V)) : ino (treeFromSorted es) = es := by
+  unfold treeFromSorted; rw [tBuild_ino es 0 es.length (Nat.le_refl _)]; simp
+
+theorem treeFromSorted_sizeOk [Inhabited V] (es : List (Int × V)) : SizeOk (treeFromSorted es) :=
+  sizeOk_build es 0 es.length
+
+theorem sorted_filter (L : List (Int × V)) (p : Int × V → Bool) (hs : Sorted L) :
+    Sorted (L.filter p) := List.Pairwise.sublist (List.filter_sublist) hs
+
+theorem treeMapFilter_ino [Inhabited V] (f : Int → V → Bool) (n : TNode V) :
+    ino (treeMapFilter f n) = (ino n).filter (fun e => f e.1 e.2) := by
+  unfold treeMapFilter; rw [treeFromSorted_ino, treeMapToList_eq]
+
+theorem treeSetFilter_ino [Inhabited V] (f : Int → Bool) (n : TNode V) :
+    ino (treeSetFilter f n) = (ino n).filter (fun e => f e.1) := by
+  unfold treeSetFilter; rw [treeFromSorted_ino, treeMapToList_eq]
+
+/-- `treeMapFilter` is `Std.TreeMap.filter` on the entry list, and its result is sorted and
+has a correct `size` field. -/
+theorem treeMapFilter_std [Inhabited V] (f : Int → V → Bool) (n : TNode V) (hs : Sorted (ino n)) :
+    Sorted (ino (treeMapFilter f n)) ∧ SizeOk (treeMapFilter f n) ∧
+    (Std.TreeMap.ofList (ino (treeMapFilter f n)) compare).toList
+      = ((Std.TreeMap.ofList (ino n) compare).filter f).toList := by
+  refine ⟨?_, treeFromSorted_sizeOk _, ?_⟩
+  · rw [treeMapFilter_ino]; exact sorted_filter _ _ hs
+  · rw [Std.TreeMap.toList_filter, std_toList_ofList _ hs,
+      std_toList_ofList _ (by rw [treeMapFilter_ino]; exact sorted_filter _ _ hs),
+      treeMapFilter_ino]
+
+/-! ## `treeMapOf`, `treeSetOf` -/
+
+/-- The `for (const [k, v] of entries) m = treeMapInsert(m, k, v)` loop. -/
+def ofLoop : List (Int × V) → TNode V → TNode V
+  | [], m => m
+  | (k, v) :: es, m => ofLoop es (tIns m k v)
+
+/- source: runtime/ts/runtime.ts
+export function treeMapOf<K, V>(entries: Iterable<readonly [K, V]>, _kind?: string): TreeMap<K, V> {
+  let m = treeMapEmpty<K, V>();
+  for (const [k, v] of entries) m = treeMapInsert(m, k, v);
+  return m;
+}
+-/
+def treeMapOf (es : List (Int × V)) : TNode V := ofLoop es .nil
+
+/-- Loop invariant: the tree agrees with a `Std.TreeMap` `tm` on every key; after inserting
+the entries into both, they still do, the tree stays sorted and its size fields stay right. -/
+theorem ofLoop_std (es : List (Int × V)) :
+    ∀ (m : TNode V) (tm : Std.TreeMap Int V compare), Sorted (ino m) → SizeOk m →
+      (∀ a, tm[a]? = lookupKV (ino m) a) →
+      Sorted (ino (ofLoop es m)) ∧ SizeOk (ofLoop es m) ∧
+      ∀ a, (tm.insertMany es)[a]? = lookupKV (ino (ofLoop es m)) a := by
+  induction es with
+  | nil =>
+    intro m tm hs hz h
+    refine ⟨hs, hz, fun a => ?_⟩
+    simp only [ofLoop]
+    simpa using h a
+  | cons e es ih =>
+    obtain ⟨k, v⟩ := e
+    intro m tm hs hz h
+    have hs' : Sorted (ino (tIns m k v)) := by
+      rw [tIns_ino m k v hs]; exact insertKV_sorted _ k v hs
+    have hz' := sizeOk_ins m k v hz
+    have h' : ∀ a, (tm.insert k v)[a]? = lookupKV (ino (tIns m k v)) a := by
+      intro a
+      rw [Std.TreeMap.getElem?_insert, tIns_ino m k v hs, lookupKV_insertKV _ k v a hs, h a]
+      by_cases hka : a = k
+      · subst hka; simp
+      · have : compare k a ≠ .eq := fun e => hka (Int.compare_eq_eq.mp e).symm
+        simp [this, hka]
+    obtain ⟨r1, r2, r3⟩ := ih (tIns m k v) (tm.insert k v) hs' hz' h'
+    refine ⟨r1, r2, fun a => ?_⟩
+    rw [Std.TreeMap.insertMany_cons]
+    exact r3 a
+
+/-- `treeMapOf` is `Std.TreeMap.ofList` (a later pair for a key replaces an earlier one):
+the tree is sorted, its size field is right, and it answers `get?` as Std's does. -/
+theorem treeMapOf_std (es : List (Int × V)) :
+    Sorted (ino (treeMapOf es)) ∧ SizeOk (treeMapOf es) ∧
+    ∀ a, (Std.TreeMap.ofList es compare)[a]? = lookupKV (ino (treeMapOf es)) a := by
+  have := ofLoop_std es (.nil : TNode V) (∅ : Std.TreeMap Int V compare)
+    (by simp [ino, Sorted]) trivial (by intro a; simp [ino, lookupKV])
+  exact this
+
 end Correctness.Runtime.TSTreeMap
