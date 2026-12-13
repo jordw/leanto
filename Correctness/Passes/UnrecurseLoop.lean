@@ -1443,4 +1443,111 @@ theorem call_inv (d : Nat) (E : Env) (f : Lean.Name) (args : List Expr) (p : Pro
       rw [hf] at h4
       exact ⟨d', vs, s3, dec, rfl, h1, rfl, h4⟩
 
+
+/-! ## Pure lists -/
+
+inductive F2 (lay : Layouts) (E : Env) : List Expr → List Val → Prop
+  | nil : F2 lay E [] []
+  | cons {e x es xs} : PE lay E e x → F2 lay E es xs → F2 lay E (e :: es) (x :: xs)
+
+theorem PEL_of_forall2 (lay : Layouts) (E : Env) {es : List Expr} {xs : List Val}
+    (h : F2 lay E es xs) : PEL lay E es xs := by
+  induction h with
+  | nil => exact PEL_nil _ _
+  | cons h1 _ ih => exact PEL_cons _ _ _ _ _ _ h1 ih
+
+theorem forall2_cong (lay : Layouts) (S : String → Prop) (E E' : Env) {es : List Expr} {xs : List Val}
+    (hs : ∀ a ∈ es, SimpleOn S a) (hl : ∀ n, S n → E.lookup n = E'.lookup n)
+    (h : F2 lay E es xs) : F2 lay E' es xs := by
+  induction h with
+  | nil => exact F2.nil
+  | cons h1 _ ih =>
+    exact F2.cons (PE_cong lay S E E' _ _ (hs _ (by simp)) hl h1) (ih (fun a ha => hs a (by simp [ha])))
+
+theorem mapM_append_inv {α β : Type} (f : α → EvalM β) (p : Program) :
+    ∀ (l1 l2 : List α) (s : EvalState) (vs : List β) (s2 : EvalState),
+    runM ((l1 ++ l2).mapM f) p s = .ok (vs, s2) →
+    ∃ vs1 s1 vs2, runM (l1.mapM f) p s = .ok (vs1, s1) ∧ runM (l2.mapM f) p s1 = .ok (vs2, s2) ∧
+      vs = vs1 ++ vs2 := by
+  intro l1
+  induction l1 with
+  | nil =>
+    intro l2 s vs s2 h
+    exact ⟨[], s, vs, by rw [List.mapM_nil]; rfl, by simpa using h, rfl⟩
+  | cons a l1 ih =>
+    intro l2 s vs s2 h
+    rw [List.cons_append] at h
+    obtain ⟨b, bs, s1, h1, h2, rfl⟩ := runM_mapM_cons_inv _ _ _ p s vs s2 h
+    obtain ⟨vs1, s3, vs2, h3, h4, rfl⟩ := ih l2 s1 bs s2 h2
+    exact ⟨b :: vs1, s3, vs2, runM_mapM_cons_ok _ a l1 p s s1 s3 b vs1 h1 h3, h4, rfl⟩
+
+/-- A list of pure expressions: the state is unchanged, each has a denotation. -/
+theorem forall2_of_pure (lay : Layouts) (E : Env) (d : Nat) (p : Program) (hp : p.layouts = lay) :
+    ∀ (es : List Expr) (s : EvalState) (xs : List Val) (s' : EvalState),
+    (∀ a ∈ es, PureE lay a) → runM (es.mapM (evalExprD d E)) p s = .ok (xs, s') →
+    s' = s ∧ F2 lay E es xs ∧ ∀ x ∈ xs, x ≠ .undef := by
+  intro es
+  induction es with
+  | nil =>
+    intro s xs s' _ h
+    rw [List.mapM_nil, runM_pure] at h
+    cases h
+    exact ⟨rfl, F2.nil, by simp⟩
+  | cons a es ih =>
+    intro s xs s' hpure h
+    obtain ⟨b, bs, s1, h1, h2, rfl⟩ := runM_mapM_cons_inv _ _ _ p s xs s' h
+    obtain ⟨hs1, hb, hpe⟩ := hpure a (by simp) p E d s b s1 hp h1
+    rw [hs1] at h2
+    obtain ⟨hs2, hrest, hdef⟩ := ih s bs s' (fun a ha => hpure a (by simp [ha])) h2
+    exact ⟨hs2, F2.cons hpe hrest, by intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exact hb; exact hdef x hx⟩
+
+theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
+    (hargs : PEL lay E as xs)
+    (hop : ∃ D, ∀ d, D ≤ d → ∀ (q : Program) (s : EvalState), q.layouts = lay →
+      runM (evalPrim (applyValD d) op xs) q s = .ok (x, s)) :
+    PE lay E (.prim op as) x := by
+  obtain ⟨D, hD⟩ := hargs
+  obtain ⟨D2, hD2⟩ := hop
+  refine ⟨max D D2 + 1, fun d hd q s hq => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have e : evalExprD (d' + 1) E (.prim op as) =
+      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
+  exact hD2 d' (by omega) q s hq
+
+/-- A primitive that is state-free: wherever it succeeds it leaves the state alone, has a defined
+value, and succeeds the same way from every state at every larger depth. The hypothesis on the
+operator of the recursive case (see `PureE`). -/
+def PureOp (lay : Layouts) (op : Prim) : Prop :=
+  ∀ (q : Program) (d : Nat) (xs : List Val) (s : EvalState) (x : Val) (s' : EvalState),
+    q.layouts = lay → runM (evalPrim (applyValD d) op xs) q s = .ok (x, s') →
+    s' = s ∧ x ≠ .undef ∧ ∃ D, ∀ d', D ≤ d' → ∀ (q' : Program) (s2 : EvalState), q'.layouts = lay →
+      runM (evalPrim (applyValD d') op xs) q' s2 = .ok (x, s2)
+
+theorem bindParams_lookup : ∀ (ps : List (String × Ty)) (as : List Val) (n : String) (sv : Val),
+    (bindParams ps as).lookup n = some sv →
+    ∃ a ∈ as, ∃ t, ps.lookup n = some t ∧ sv = coerce t a
+  | [], _, n, sv, h => by simp [bindParams] at h
+  | _ :: _, [], n, sv, h => by simp [bindParams] at h
+  | (m, t) :: ps, a :: as, n, sv, h => by
+    simp only [bindParams, List.zip_cons_cons, List.map_cons, List.lookup] at h
+    by_cases hn : n == m
+    · simp only [hn, ite_true] at h
+      cases h
+      exact ⟨a, by simp, t, by simp [List.lookup, hn], rfl⟩
+    · simp only [hn, Bool.false_eq_true, ite_false] at h
+      obtain ⟨a', ha', t', ht', hsv⟩ := bindParams_lookup ps as n sv h
+      exact ⟨a', by simp [ha'], t', by simp [List.lookup, hn, ht'], hsv⟩
+
+theorem lookup_of_mem_keys (P : Env) (n : String) (h : n ∈ P.map (·.1)) : ∃ x, P.lookup n = some x := by
+  induction P with
+  | nil => simp at h
+  | cons b P ih =>
+    obtain ⟨k, w⟩ := b
+    by_cases hk : n = k
+    · subst hk; exact ⟨w, lookup_eq _ _ _⟩
+    · have : n ∈ P.map (·.1) := by simpa [hk] using h
+      obtain ⟨x, hx⟩ := ih this
+      exact ⟨x, by rw [lookup_ne _ _ hk]; exact hx⟩
+
 end Correctness.Passes
