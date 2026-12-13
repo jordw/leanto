@@ -2021,10 +2021,12 @@ def fnDocLine0 (goName : String) (f : FnDecl) : String := Id.run do
 leaves a doc comment: a paragraph, then an indented (tab) block after a
 blank `//` line. -/
 def fnDocLine (goName : String) (f : FnDecl) : String :=
+  -- the translation label (`gen --validate`): a paragraph of its own
+  let label := String.join ((Common.validationLines f).map fun l => s!"//\n// {l}\n")
   match Common.contractLines f with
-  | [] => fnDocLine0 goName f
+  | [] => fnDocLine0 goName f ++ label
   | head :: rest =>
-    fnDocLine0 goName f ++ s!"//\n// {head}\n//\n" ++ String.join (rest.map fun l => s!"//\t{l.trimAscii}\n")
+    fnDocLine0 goName f ++ label ++ s!"//\n// {head}\n//\n" ++ String.join (rest.map fun l => s!"//\t{l.trimAscii}\n")
 
 /-- `name  type  tag` lines of a struct (the tag `""` for none), aligned
 like gofmt does. -/

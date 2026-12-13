@@ -311,6 +311,10 @@ def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
   let k := explicitArity ci.type
   if k != f.params.length then
     return some s!"signature: {k} explicit Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
+  -- `USize` and `UInt64` are one IR type (`uint 64`, Lower/Basic.lean): a
+  -- signature with a `USize` would print as a `UInt64` one, and not typecheck
+  if (ci.type.find? (·.isConstOf ``USize)).isSome then
+    return some "signature: USize is lowered as uint 64, which the printer does not tell from UInt64"
   return none
 
 /-- The definition of `f_ir`, with the names of `env`. -/
@@ -323,10 +327,10 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let body ← blockText env 0 f.body
   pure s!"def {g}{binders} : {ret} :=\n  {body}"
 
-/-- The printed file for the functions `fns` of `mod`: each one transcribed,
-or refused with its reason. Refused functions are dropped from the names
-other functions may call, until every call goes to one that is printed. -/
-def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
+/-- Each function of `fns`, in order, with its printed definition or the reason
+it is refused. Refused functions are dropped from the names other functions
+may call, until every call goes to one that is printed. -/
+def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) := do
   let prims ← primFns.run'
   let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
   let mkEnv (live : Array IR.FnDecl) : Env :=
@@ -357,21 +361,35 @@ def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
   let mut texts : Std.HashMap Name String := {}
   for f in live do
     if let .ok t := defText env f then texts := texts.insert f.name t
+  pure <| fns.map fun f =>
+    match texts[f.name]? with
+    | some t => (f, .ok t)
+    | none => (f, .error (refused.getD f.name "not transcribed"))
+
+/-- The printed file for `mod`'s functions, from `transcribeParts`: each one's
+definition, or a refusal line. A refusal's reason is one line: a comment that
+wraps would leave code behind. -/
+def renderModule (mod : Name) (parts : Array (IR.FnDecl × Except String String)) : String := Id.run do
+  let live := parts.filter (·.2.isOk) |>.size
   let mut body := ""
-  for f in fns do
-    if let some t := texts[f.name]? then
-      body := body ++ t ++ "\n\n"
-    else
-      -- a reason is one line: a comment that wraps would leave code behind
-      let why := (refused.getD f.name "not transcribed").map (fun c => if c == '\n' then ' ' else c)
+  for (f, r) in parts do
+    match r with
+    | .ok t => body := body ++ t ++ "\n\n"
+    | .error why =>
+      let why := why.map (fun c => if c == '\n' then ' ' else c)
       body := body ++ s!"-- refused {f.name}: {why}\n"
   let head := s!"-- Typed transcription of {mod}'s plain IR (leanto dump-ir --lean {mod}).\n" ++
     "-- Generated: do not edit. Each `_ir` has its function's Lean signature; a refused\n" ++
     "-- function has no definition, and the line above it says why.\n" ++
-    s!"-- transcribed: {live.size}, refused: {fns.size - live.size}\n" ++
+    s!"-- transcribed: {live}, refused: {parts.size - live}\n" ++
     s!"import {mod}\n\n" ++
     "-- The printer names every `if` hypothesis and match variable, used or not.\n" ++
     "set_option linter.unusedVariables false\n\n"
   pure (head ++ body)
+
+/-- The printed file for the functions `fns` of `mod`: each one transcribed,
+or refused with its reason (`renderModule` of `transcribeParts`). -/
+def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
+  pure (renderModule mod (← transcribeParts fns))
 
 end Leanto.Transcribe

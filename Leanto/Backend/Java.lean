@@ -1938,7 +1938,7 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     let more := (more.replace "an array" "a list").replace "arrays" "lists"
     let head := s!"Lean: `{lean}`{src}{more}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type)."
     -- the contract block (`gen --proofs`): a multi-line comment, one line per line of it
-    let doc := match Common.contractLines f with
+    let doc := match Common.docLines f with
       | [] => s!"{pad}/** {head} */\n"
       | ls => s!"{pad}/**\n" ++ String.join ((head :: ls).map fun (l : String) => s!"{pad} * {l.replace "*/" "* /"}\n") ++ s!"{pad} */\n"
     if f.curried > 0 then

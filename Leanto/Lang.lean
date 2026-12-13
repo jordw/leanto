@@ -52,6 +52,11 @@ structure GenOptions where
   /-- `--check`: write nothing; fail when a contract block already in `--out`
   differs from the one that would be generated. -/
   checkBlocks : Bool := false
+  /-- `--validate`: prove each exported function's translation (the plain IR's
+  typed transcription equals the function, Leanto/Validate.lean) and print the
+  verdict as a line of its doc comment: `leanto: translation proved …` or
+  `leanto: translation tested only (…)`. Without it the output is unchanged. -/
+  validate : Bool := false
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/

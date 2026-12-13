@@ -236,6 +236,12 @@ structure FnDecl where
   through `Leanto.Backend.Common.contractLines`. `none` otherwise: output
   without `--proofs` is unchanged. -/
   contract : Option Leanto.Contract.FnContract := none
+  /-- The translation label, set by `gen --validate` (Leanto/Validate.lean):
+  `leanto: translation proved (…)` or `leanto: translation tested only (…)`,
+  printed as a line of the doc comment by every backend through
+  `Leanto.Backend.Common.validationLines`. `none` otherwise: output without
+  `--validate` is unchanged. -/
+  validated : Option String := none
   deriving Inhabited
 
 /-- A proposition a decoder checks on the decoded fields of a constructor:

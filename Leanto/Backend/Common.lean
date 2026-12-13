@@ -125,6 +125,18 @@ def contractLines (f : FnDecl) : List String :=
   | some c => if f.exported then contractLinesOf c else []
   | none => []
 
+/-- The translation label of `f` (`gen --validate`, Leanto/Validate.lean): one
+doc line, before the contract block. Empty without `--validate`. -/
+def validationLines (f : FnDecl) : List String :=
+  match f.validated with
+  | some l => [l]
+  | none => []
+
+/-- The doc lines a backend prints for `f` beyond its Lean docstring: the
+translation label, then the contract block. -/
+def docLines (f : FnDecl) : List String :=
+  validationLines f ++ contractLines f
+
 /-- The contract blocks of a generated file's text: each a list of lines
 with the comment syntax (`///`, `//`, `#`, `*`, `/**`, quotes) and
 indentation stripped, from `Contract:` to the translation line. What

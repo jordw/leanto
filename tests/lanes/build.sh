@@ -63,6 +63,9 @@ if $checks; then
   step "Correctness/Validate: the printed typed transcriptions regenerate unchanged (leanto dump-ir --lean)"
   bash tests/correctness/transcribe.sh
 
+  step "Translation labels (gen --validate): proved and tested-only doc lines in six languages; a wrong transcription is not proved"
+  bash tests/validate/run.sh
+
   step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
   for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 fi
