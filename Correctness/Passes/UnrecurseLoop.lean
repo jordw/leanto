@@ -722,4 +722,230 @@ theorem runs_loop_cont (lay : Layouts) (outer e : Env) (body : List Stmt) (T1 T2
   rw [h3]
   exact this
 
+
+/-! ## Facts about values -/
+
+theorem coerce_idem (t : Ty) (v : Val) : coerce t (coerce t v) = coerce t v := by
+  cases t <;> cases v <;> simp [coerce]
+
+theorem coerce_ne_undef (t : Ty) (v : Val) (h : v ≠ .undef) : coerce t v ≠ .undef := by
+  cases t <;> cases v <;> simp [coerce] at h ⊢
+
+theorem SimpleOn.mono {S S' : String → Prop} (h : ∀ n, S n → S' n) :
+    ∀ {e : Expr}, SimpleOn S e → SimpleOn S' e
+  | _, .var n hn => .var n (h n hn)
+  | _, .lit l => .lit l
+  | _, .prim op as has => .prim op as (fun a ha => SimpleOn.mono h (has a ha))
+
+/-! ## The unwinding of the frames -/
+
+/-- What the frames do to a call's result `r` (the coerced value): each applies the
+continuation, in the environment of its saved `v`; the last result is `out`. -/
+def UnwR (L : Lin) (lay : Layouts) : List Val → Val → Val → Prop
+  | [], r, out => out = r
+  | sv :: S, r, out =>
+    ∃ x, x ≠ .undef ∧ PE lay [(L.rv', r), (L.v', sv)] L.K' x ∧
+      UnwR L lay S (coerce L.fd.ret x) out
+
+structure Lin.WF (L : Lin) : Prop where
+  nodup : L.names.Nodup
+  v_mem : L.v ∈ L.names
+  tyv_eq : L.fd.params.lookup L.v = some L.tyv
+  D_fresh : L.D ∉ L.names
+  SK_fresh : L.SK ∉ L.names
+  RES_fresh : L.RES ∉ L.names
+  rv_fresh : L.rv ∉ L.names
+  distinct : [L.D, L.SK, L.RES, L.v', L.rv'].Nodup
+  simpC : SimpleOn (· ∈ L.names) L.c
+  simpB : SimpleOn (· ∈ L.names) L.b
+  simpArgs : ∀ a ∈ L.args, SimpleOn (· ∈ L.names) a
+  simpPP : ∀ a ∈ L.pre ++ L.post, SimpleOn (· = L.v) a
+  arity : L.args.length = L.names.length
+
+theorem PE_nat_eq_D (L : Lin) (lay : Layouts) (E : Env) (k : Nat) (hD : E.lookup L.D = some (.nat k)) :
+    PE lay E (.prim .nat_eq [.var L.D, Lin.lit0]) (.bool (decide (k = 0))) := by
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 0] _ ?_ (fun ap => arms_nat_eq ap k 0)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hD (by simp))
+    (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 0)) (PEL_nil _ _))
+
+theorem lookup_ne (n k : String) (h : n ≠ k) (v : Val) (rest : Env) :
+    List.lookup n ((k, v) :: rest) = List.lookup n rest := by
+  simp [List.lookup, beq_false_of_ne h]
+
+theorem lookup_eq (n : String) (v : Val) (rest : Env) :
+    List.lookup n ((n, v) :: rest) = some v := by
+  simp [List.lookup]
+
+theorem Lin.WF.ne (L : Lin) (hw : L.WF) :
+    L.D ≠ L.SK ∧ L.D ≠ L.RES ∧ L.D ≠ L.v' ∧ L.D ≠ L.rv' ∧ L.SK ≠ L.RES ∧ L.SK ≠ L.v' ∧
+    L.SK ≠ L.rv' ∧ L.RES ≠ L.v' ∧ L.RES ≠ L.rv' ∧ L.v' ≠ L.rv' := by
+  have := hw.distinct
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or, List.nodup_nil,
+    and_true] at this
+  obtain ⟨⟨h1, h2, h3, h4⟩, ⟨h5, h6, h7⟩, ⟨h8, h9⟩, h10, _⟩ := this
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
+
+theorem SimpleOn_rename (S : String → Prop) (r : String → String) :
+    ∀ {e : Expr}, SimpleOn S e → SimpleOn (fun n => ∃ m, S m ∧ r m = n) (renameExpr r e)
+  | _, .var n hn => by
+    simp only [renameExpr]
+    exact .var _ ⟨n, hn, rfl⟩
+  | _, .lit l => by
+    simp only [renameExpr]
+    exact .lit l
+  | _, .prim op as has => by
+    simp only [renameExpr, renameExprs_eq]
+    refine .prim _ _ (fun a ha => ?_)
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    exact SimpleOn_rename S r (has b hb)
+
+theorem Lin.K'_simple (L : Lin) (hw : L.WF) : SimpleOn (fun n => n = L.rv' ∨ n = L.v') L.K' := by
+  have hrv : L.rv ≠ L.v := fun h => hw.rv_fresh (h ▸ hw.v_mem)
+  have he : SimpleOn (fun n => n = L.v ∨ n = L.rv) L.e' := by
+    refine .prim _ _ (fun a ha => ?_)
+    rcases List.mem_append.mp ha with h | h
+    · exact (hw.simpPP a (List.mem_append.mpr (Or.inl h))).mono (fun n hn => Or.inl hn)
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact .var _ (Or.inr rfl)
+      · exact (hw.simpPP a (List.mem_append.mpr (Or.inr h))).mono (fun n hn => Or.inl hn)
+  refine (SimpleOn_rename _ L.rn he).mono ?_
+  rintro n ⟨m, hm | hm, rfl⟩
+  · right; simp [Lin.rn, hm]
+  · left; simp [Lin.rn, hm, hrv]
+
+theorem pe_D_pred (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
+    (h : E.lookup L.D = some (.nat (k + 1))) :
+    PE lay E (.prim .nat_sub [.var L.D, Lin.lit1]) (.nat k) := by
+  refine PE_prim_arms lay E _ _ [.nat (k + 1), .nat 1] _ ?_ (fun ap => by rw [arms_nat_sub]; simp)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
+    (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
+
+theorem pe_D_succ (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
+    (h : E.lookup L.D = some (.nat k)) :
+    PE lay E (.prim .nat_add [.var L.D, Lin.lit1]) (.nat (k + 1)) := by
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 1] _ ?_ (fun ap => arms_nat_add ap k 1)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
+    (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
+
+theorem pe_top (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
+    (h : E.lookup L.SK = some (.list (sv :: S0))) :
+    PE lay E (.prim .stack_top [.var L.SK]) sv := by
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_top ap sv S0)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
+
+theorem pe_pop (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
+    (h : E.lookup L.SK = some (.list (sv :: S0))) :
+    PE lay E (.prim .stack_pop [.var L.SK]) (.list S0) := by
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_pop ap sv S0)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
+
+theorem pe_push (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S : List Val)
+    (h : E.lookup L.SK = some (.list S)) (hv : E.lookup L.v = some sv) (hsv : sv ≠ .undef) :
+    PE lay E (.prim .stack_push [.var L.SK, .var L.v]) (.list (sv :: S)) := by
+  refine PE_prim_arms lay E _ _ [.list S, sv] _ ?_ (fun ap => arms_stack_push ap S sv)
+  exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
+    (PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hv hsv) (PEL_nil _ _))
+
+/-- One round of the unwinding loop, from the frame `sv`. -/
+theorem unwind_step (L : Lin) (lay : Layouts) (hw : L.WF) (P : Env) (sv w x : Val) (S0 : List Val)
+    (hw0 : w ≠ .undef) (hsv : coerce L.tyv sv = sv) (hx : x ≠ .undef)
+    (hK : PE lay [(L.rv', coerce L.fd.ret w), (L.v', sv)] L.K' x) :
+    Runs lay (fun d => scopedBlockD d ((L.RES, w) :: L.menv (sv :: S0) P)
+        ((L.RES, w) :: L.menv (sv :: S0) P) L.unwindBody) 6
+      (.cont ((L.RES, x) :: L.menv S0 P)) := by
+  obtain ⟨hDS, hDR, hDv, hDrv, hSR, hSv, hSrv, hRv, hRrv, hvrv⟩ := hw.ne
+  have hSD : L.SK ≠ L.D := hDS.symm
+  -- the environments along the round
+  let E0 : Env := (L.RES, w) :: L.menv (sv :: S0) P
+  let E1 : Env := (L.RES, w) :: (L.D, .nat S0.length) :: (L.SK, .list (sv :: S0)) :: P
+  let E2 : Env := (L.v', sv) :: E1
+  let E3 : Env := (L.v', sv) :: (L.RES, w) :: (L.D, .nat S0.length) :: (L.SK, .list S0) :: P
+  let E4 : Env := (L.rv', coerce L.fd.ret w) :: E3
+  let E5 : Env := (L.rv', coerce L.fd.ret w) :: (L.v', sv) :: (L.RES, x) :: (L.D, .nat S0.length) ::
+    (L.SK, .list S0) :: P
+  -- the condition is false: the depth is a successor
+  have hcond : PE lay E0 (.prim .nat_eq [.var L.D, Lin.lit0]) (.bool false) := by
+    have := PE_nat_eq_D L lay E0 (S0.length + 1) (by
+      simp only [E0, Lin.menv, lookup_ne _ _ hDR, lookup_eq, List.length_cons])
+    simpa using this
+  -- 1. the depth goes down
+  have s1 : Runs lay (fun d => execStmtD d E0 (.assign [(L.D, .prim .nat_sub [.var L.D, Lin.lit1])])) 1
+      (.next E1) := by
+    have hA : assignAll E0 [(L.D, .nat S0.length)] = E1 := by
+      simp [assignAll, E0, E1, Lin.menv, assignGo_cons, beq_false_of_ne hDR, beq_false_of_ne hDR.symm]
+    have := runs_assign lay E0 _ [(L.D, .nat S0.length)] [L.D] [.prim .nat_sub [.var L.D, Lin.lit1]]
+      [.nat S0.length] rfl rfl rfl
+      (PEL_cons _ _ _ _ _ _ (pe_D_pred L lay E0 S0.length (by
+        simp only [E0, Lin.menv, lookup_ne _ _ hDR, lookup_eq, List.length_cons])) (PEL_nil _ _))
+      (by intro nv hnv; simp at hnv; subst hnv; simp [E0, Lin.menv])
+    rwa [hA] at this
+  -- 2. the frame's saved value
+  have s2 : Runs lay (fun d => execStmtD d E1 (.let_ L.v' L.tyv (.prim .stack_top [.var L.SK]))) 1
+      (.next E2) := by
+    have := runs_let lay E1 L.v' L.tyv _ sv (pe_top L lay E1 sv S0 (by
+      simp only [E1, lookup_ne _ _ hSR, lookup_ne _ _ hSD, lookup_eq]))
+    rwa [hsv] at this
+  -- 3. the frame is popped
+  have s3 : Runs lay (fun d => execStmtD d E2 (.assign [(L.SK, .prim .stack_pop [.var L.SK])])) 1
+      (.next E3) := by
+    have hA : assignAll E2 [(L.SK, .list S0)] = E3 := by
+      simp [assignAll, E2, E1, E3, assignGo_cons, hSv, hSv.symm, hSR, hSR.symm, hSD, hSD.symm]
+    have := runs_assign lay E2 _ [(L.SK, .list S0)] [L.SK] [.prim .stack_pop [.var L.SK]]
+      [.list S0] rfl rfl rfl
+      (PEL_cons _ _ _ _ _ _ (pe_pop L lay E2 sv S0 (by
+        simp only [E2, E1, lookup_ne _ _ hSv, lookup_ne _ _ hSR, lookup_ne _ _ hSD, lookup_eq]))
+        (PEL_nil _ _))
+      (by intro nv hnv; simp at hnv; subst hnv; simp [E2, E1])
+    rwa [hA] at this
+  -- 4. the result's copy
+  have s4 : Runs lay (fun d => execStmtD d E3 (.let_ L.rv' L.fd.ret (.var L.RES))) 1
+      (.next E4) :=
+    runs_let lay E3 L.rv' L.fd.ret _ w (PE_var lay E3 _ _ (by
+      simp only [E3, lookup_ne _ _ hRv, lookup_eq]) hw0)
+  -- 5. the continuation's value
+  have hK' : PE lay E4 L.K' x := by
+    refine PE_cong lay _ _ _ _ _ (L.K'_simple hw) ?_ hK
+    intro n hn
+    rcases hn with rfl | rfl
+    · simp only [E4, lookup_eq]
+    · simp only [E4, E3, lookup_ne _ _ hvrv, lookup_eq]
+  have s5 : Runs lay (fun d => execStmtD d E4 (.assign [(L.RES, L.K')])) 1 (.next E5) := by
+    have hA : assignAll E4 [(L.RES, x)] = E5 := by
+      simp [assignAll, E4, E3, E5, assignGo_cons, hRrv, hRrv.symm, hRv, hRv.symm]
+    have := runs_assign lay E4 _ [(L.RES, x)] [L.RES] [L.K'] [x] rfl rfl rfl
+      (PEL_cons _ _ _ _ _ _ hK' (PEL_nil _ _))
+      (by intro nv hnv; simp at hnv; subst hnv; simp [E4, E3])
+    rwa [hA] at this
+  -- the round
+  have b6 : Runs lay (fun d => execBlockD d E5 [.continue_]) 0 (.cont E5) :=
+    runs_cons_stop lay E5 .continue_ [] 0 _ (by intro e h; cases h) (runs_continue lay E5)
+  have b5 := runs_cons_next lay E4 E5 (.assign [(L.RES, L.K')]) [.continue_] 1 0 _ s5 b6
+  have b4 := runs_cons_next lay E3 E4 (.let_ L.rv' L.fd.ret (.var L.RES)) _ 1 _ _ s4 b5
+  have b3 := runs_cons_next lay E2 E3 (.assign [(L.SK, .prim .stack_pop [.var L.SK])]) _ 1 _ _ s3 b4
+  have b2 := runs_cons_next lay E1 E2 (.let_ L.v' L.tyv (.prim .stack_top [.var L.SK])) _ 1 _ _ s2 b3
+  have b1 := runs_cons_next lay E0 E1 (.assign [(L.D, .prim .nat_sub [.var L.D, Lin.lit1])]) _ 1 _ _ s1 b2
+  have hlen : E5.length - E0.length = 2 := by
+    simp only [E5, E0, Lin.menv, List.length_cons]; omega
+  have hX : trimFlow E0 (.cont E5) = .cont ((L.RES, x) :: L.menv S0 P) := by
+    simp only [trimFlow, hlen]
+    rfl
+  have hel := runs_scoped lay E0 E0 _ _ _ b1
+  rw [hX] at hel
+  have hif := runs_if_false lay E0 (.prim .nat_eq [.var L.D, Lin.lit0]) [.return_ (.var L.RES)] _ _ _ hcond hel
+  have hb := runs_cons_stop lay E0 (.if_ (.prim .nat_eq [.var L.D, Lin.lit0]) [.return_ (.var L.RES)]
+    [.assign [(L.D, .prim .nat_sub [.var L.D, Lin.lit1])],
+     .let_ L.v' L.tyv (.prim .stack_top [.var L.SK]),
+     .assign [(L.SK, .prim .stack_pop [.var L.SK])],
+     .let_ L.rv' L.fd.ret (.var L.RES),
+     .assign [(L.RES, L.K')],
+     .continue_]) [] _ _ (by intro e h; cases h) hif
+  have hs := runs_scoped lay E0 E0 _ _ _ hb
+  have hlen2 : ((L.RES, x) :: L.menv S0 P).length - E0.length = 0 := by
+    simp only [E0, Lin.menv, List.length_cons]; omega
+  have hY : trimFlow E0 (.cont ((L.RES, x) :: L.menv S0 P)) = .cont ((L.RES, x) :: L.menv S0 P) := by
+    simp only [trimFlow, hlen2]
+    rfl
+  rw [hY] at hs
+  exact hs
+
 end Correctness.Passes
