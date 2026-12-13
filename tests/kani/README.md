@@ -133,8 +133,9 @@ nowhere here, so the bigint-only code is off in these harnesses).
 
 ## Running it
 
-On any Linux x86_64 or aarch64 machine with glibc 2.39 or newer (or in Docker,
-`rust:slim-trixie`, with the Kani bundle in a volume):
+Verified here on aarch64 Linux, in Docker (`rust:slim-trixie`, the Kani bundle in
+a volume). The CI runner is x86_64 (ubuntu-24.04): that job has not run yet. The bundle
+needs glibc 2.39 or newer.
 
 ```sh
 cargo install --locked kani-verifier --version 0.68.0
