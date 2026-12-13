@@ -1,4 +1,5 @@
 import Leanto.Bounded
+import Correctness.Runtime.FixedWidth
 
 /-!
 # Runtime/Ruby: the arithmetic core of `runtime/rb/lib/leanto/runtime.rb` equals Lean's
@@ -857,5 +858,778 @@ theorem rb_int_to_nat_eq (a : Int) : rb_int_to_nat a = (a.toNat : Int) := by
   by_cases h : a < 0
   · simp [rb_int_to_nat, h, Int.toNat_of_nonpos (show a ≤ 0 by omega)]
   · simp only [rb_int_to_nat, h, ↓reduceIte, Int.toNat_of_nonneg (show 0 ≤ a by omega)]
+
+/-! ## Inline operators: the printers in `Leanto/Backend/Ruby.lean`
+
+`uintPrim` prints each unsigned operation as Ruby integer arithmetic masked to its width
+(`& (2^w - 1)`); `sintPrim` sign-wraps each signed result (`backendWrapRb`, the printer's
+`((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
+H8-H11) and proved equal to the `UIntN` / `IntN` operation that `Leanto/IR/EvalPrim.lean`
+evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
+`Correctness/Runtime/FixedWidth.lean`.
+
+Scope: the operator semantics are modelled. The operand precedences and parentheses the
+printer inserts are not modelled: the printed text is taken to parse as the arithmetic it
+stands for. Not covered here: the `sint<s>_to_sint<t>` wrap (`to_sint<t>`), `of_bool`, the
+`sint` `of_nat` / `of_uint` printers (they print the same wrap as `of_int`, which is proved, but
+are not stated separately), the `uint` `to_nat` printer (the identity), floats, repr, and the
+JSON codecs.
+
+-/
+
+
+
+/- source: Leanto/Backend/Ruby.lean
+  let wrap (e : String) : String := s!"({e}) & {mask bits}"
+-/
+
+/- source: Leanto/Backend/Ruby.lean
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 14), 12)
+  | "sub", _ => return some (wrap (← bin "-" 14), 12)
+  | "mul", _ => return some (wrap (← bin "*" 15), 12)
+  | "div", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_div)}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_mod)}({← args [a, b]})", 19)
+  | "and", _ => return some (← bit "&", 12)
+  | "or", _ => return some (← bit "|", 11)
+  | "xor", _ => return some (← bit "^", 11)
+  -- Lean shifts by the amount modulo the width
+  | "shl", [a, b] => return some (wrap s!"{← bitOperand a} << {← shiftBy b bits}", 12)
+  | "shr", [a, b] => return some (s!"{← bitOperand a} >> {← shiftBy b bits}", 13)
+  | "not", [a] => return some (s!"~{← expr a 17} & {mask bits}", 12)
+  | "eq", _ => return some (← bin "==" 10, 9)
+  | "lt", _ => return some (← bin "<" 11, 10)
+  | "le", _ => return some (← bin "<=" 11, 10)
+  | "to_nat", [a] => return some (← exprP a)
+  | "of_nat", [a] => return some (s!"{← bitOperand a} & {mask bits}", 12)
+  | _, _ => return none
+-/
+
+/- source: Leanto/Backend/Ruby.lean
+  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+-/
+
+/- source: Leanto/Backend/Ruby.lean
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 14), 12)
+  | "sub", _ => return some (wrap (← bin "-" 14), 12)
+  | "mul", _ => return some (wrap (← bin "*" 15), 12)
+  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 19)
+  | "and", _ => return some (wrap (← bin "&" 12), 8)
+  | "or", _ => return some (wrap (← bin "|" 11), 7)
+  | "xor", _ => return some (wrap (← bin "^" 11), 7)
+  | "shl", [a, b] => return some (wrap s!"{← expr a 16} << {← shiftBy b}", 12)
+  | "shr", [a, b] => return some (wrap s!"{← expr a 16} >> {← shiftBy b}", 13)
+  | "not", [a] => return some (wrap s!"~{← expr a 17}", 12)
+  | "neg", [a] => do
+    let s ← expr a 16
+    return some (wrap s!"-{if s.startsWith "-" then s!"({s})" else s}", 12)
+  | "abs", [a] => return some (wrap s!"{← expr a 19}.abs", 12)
+  | "pow", [a, b] => return some (wrap s!"{← rt "sint_pow"}({bits}, {← args [a, b]})", 19)
+  | "eq", _ => return some (← bin "==" 10, 9)
+  | "lt", _ => return some (← bin "<" 11, 10)
+  | "le", _ => return some (← bin "<=" 11, 10)
+  | "to_nat", [a] => return some (s!"[0, {← expr a 1}].max", 19)
+  | "to_int", [a] => return some (← exprP a)
+  | "to_uint", [a] => return some (s!"({← expr a 1}) & {m}", 12)
+  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 12)
+  | "of_int", [a] => return some (wrap (← expr a 1), 12)
+  | "of_bool", [a] => return some (s!"{← expr a 1} ? 1 : 0", 3)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      let toBits := (name'.drop 7).toNat!
+      let th2 := 2 ^ (toBits - 1)
+      let tm := mask toBits
+      return some (s!"(({← expr a 1} + {th2}) & {tm}) - {th2}", 12)
+    else return none
+  | _, _ => return none
+-/
+
+/-- H8: `&`, `|`, `^` on nonnegative `int`s are the bitwise operations on their binary digits. -/
+-- model: Ruby reference, "Binary bitwise operations" (nonnegative operands).
+def HostRbAndNat (a b : Nat) : Nat := a &&& b
+def HostRbOrNat (a b : Nat) : Nat := a ||| b
+def HostRbXorNat (a b : Nat) : Nat := a ^^^ b
+
+/-- H9: `&`, `|`, `^` on signed `int`s are infinite two's complement. On `w`-bit operands the
+result is the `w`-bit two's-complement result. Trusted: Lean 4.36 has no `Int` bitwise
+operation to derive it from; the Lean side is the `BitVec` operation itself. -/
+-- model: Ruby reference, "Binary bitwise operations" (infinite two's complement, in range).
+def HostRbSigned {w : Nat} (f : BitVec w → BitVec w → BitVec w) (a b : Int) : Int :=
+  (f (BitVec.ofInt w a) (BitVec.ofInt w b)).toInt
+
+/-- H10: `a << k` for a nonnegative count `k` is `a * 2^k`. -/
+-- model: Ruby reference, "Shifting operations".
+def HostRbShl (a : Int) (k : Nat) : Int := a * 2 ^ k
+
+/-- H2 applied to `>>`: `a >> k` is floor division by `2^k`. -/
+-- model: Ruby reference, "Shifting operations": `a >> k` is `a // 2**k`.
+def HostRbShr (a : Int) (k : Nat) : Int := HostRbFloorDiv a (2 ^ k)
+
+/-- H11: `~a` is `-a - 1` (two's complement). -/
+-- model: Ruby reference, "Unary arithmetic and bitwise operations".
+def HostRbNot (a : Int) : Int := -a - 1
+
+/-- The masked `&` with `2^w - 1` is the residue mod `2^w` (H4). -/
+theorem rb_mask (w : Nat) (a : Int) : HostRbBitAnd a (2 ^ w - 1) = a % (2:Int) ^ w := by
+  unfold HostRbBitAnd
+  rw [show (2:Int) ^ w - 1 + 1 = 2 ^ w by omega]
+
+/-- The printed `uint` shift amount: `b % w`, read as a `Nat` (`b` is nonnegative). -/
+def rb_uint_amt (w : Nat) (b : Int) : Nat := (HostRbFloorMod b (w : Int)).toNat
+
+theorem rb_uint_amt_eq (w y : Nat) : rb_uint_amt w (y : Int) = y % w := by
+  unfold rb_uint_amt HostRbFloorMod
+  rw [Int.fmod_eq_emod_of_nonneg _ (Int.natCast_nonneg _), ← Int.natCast_emod, Int.toNat_natCast]
+
+/-- The printed `sint` shift amount for a literal `k` is `k % w`, the same value `rb_sint_shift`
+gives (so one model covers both printed branches). -/
+theorem rb_sint_amt_lit (k : Int) (w : Nat) :
+    rb_sint_shift k w = k % (w : Int) := by
+  unfold rb_sint_shift HostRbFloorMod
+  rw [Int.fmod_eq_emod_of_nonneg _ (Int.natCast_nonneg _),
+    Int.fmod_eq_emod_of_nonneg _ (Int.natCast_nonneg _)]
+  rw [show k % (w : Int) + (w : Int) = k % (w : Int) + (w : Int) * 1 by rw [Int.mul_one],
+    Int.add_mul_emod_self_left, Int.emod_emod]
+
+/-! ### Unsigned operators: printed `Int` forms, each equal to the `BitVec` value -/
+
+def rb_u_add (w : Nat) (a b : Int) : Int := HostRbBitAnd (a + b) (2 ^ w - 1)
+def rb_u_sub (w : Nat) (a b : Int) : Int := HostRbBitAnd (a - b) (2 ^ w - 1)
+def rb_u_mul (w : Nat) (a b : Int) : Int := HostRbBitAnd (a * b) (2 ^ w - 1)
+def rb_u_div (a b : Int) : Int := rb_nat_div a b
+def rb_u_mod (a b : Int) : Int := rb_nat_mod a b
+def rb_u_and (a b : Int) : Int := ((HostRbAndNat a.toNat b.toNat : Nat) : Int)
+def rb_u_or (a b : Int) : Int := ((HostRbOrNat a.toNat b.toNat : Nat) : Int)
+def rb_u_xor (a b : Int) : Int := ((HostRbXorNat a.toNat b.toNat : Nat) : Int)
+def rb_u_shl (w : Nat) (a b : Int) : Int := HostRbBitAnd (HostRbShl a (rb_uint_amt w b)) (2 ^ w - 1)
+def rb_u_shr (w : Nat) (a b : Int) : Int := HostRbShr a (rb_uint_amt w b)
+def rb_u_not (w : Nat) (a : Int) : Int := HostRbBitAnd (HostRbNot a) (2 ^ w - 1)
+def rb_u_of_nat (w : Nat) (a : Int) : Int := HostRbBitAnd a (2 ^ w - 1)
+
+theorem rb_u_add_eq (w : Nat) (x y : BitVec w) :
+    rb_u_add w (x.toNat : Int) (y.toNat : Int) = ((x + y).toNat : Int) := by
+  unfold rb_u_add; rw [rb_mask]; exact (FixedWidth.uint_add w x y).symm
+
+theorem rb_u_sub_eq (w : Nat) (x y : BitVec w) :
+    rb_u_sub w (x.toNat : Int) (y.toNat : Int) = ((x - y).toNat : Int) := by
+  unfold rb_u_sub; rw [rb_mask]; exact (FixedWidth.uint_sub w x y).symm
+
+theorem rb_u_mul_eq (w : Nat) (x y : BitVec w) :
+    rb_u_mul w (x.toNat : Int) (y.toNat : Int) = ((x * y).toNat : Int) := by
+  unfold rb_u_mul; rw [rb_mask]; exact (FixedWidth.uint_mul w x y).symm
+
+theorem rb_u_div_eq (w : Nat) (x y : BitVec w) :
+    rb_u_div (x.toNat : Int) (y.toNat : Int) = ((x.udiv y).toNat : Int) := by
+  unfold rb_u_div; rw [rb_nat_div_eq]; exact congrArg (fun n : Nat => (n : Int)) BitVec.toNat_udiv.symm
+
+theorem rb_u_mod_eq (w : Nat) (x y : BitVec w) :
+    rb_u_mod (x.toNat : Int) (y.toNat : Int) = ((x.umod y).toNat : Int) := by
+  unfold rb_u_mod; rw [rb_nat_mod_eq]; exact congrArg (fun n : Nat => (n : Int)) BitVec.toNat_umod.symm
+
+theorem rb_u_and_eq (w : Nat) (x y : BitVec w) :
+    rb_u_and (x.toNat : Int) (y.toNat : Int) = ((x &&& y).toNat : Int) := by
+  unfold rb_u_and HostRbAndNat
+  rw [Int.toNat_natCast, Int.toNat_natCast, ← BitVec.toNat_and]
+
+theorem rb_u_or_eq (w : Nat) (x y : BitVec w) :
+    rb_u_or (x.toNat : Int) (y.toNat : Int) = ((x ||| y).toNat : Int) := by
+  unfold rb_u_or HostRbOrNat
+  rw [Int.toNat_natCast, Int.toNat_natCast, ← BitVec.toNat_or]
+
+theorem rb_u_xor_eq (w : Nat) (x y : BitVec w) :
+    rb_u_xor (x.toNat : Int) (y.toNat : Int) = ((x ^^^ y).toNat : Int) := by
+  unfold rb_u_xor HostRbXorNat
+  rw [Int.toNat_natCast, Int.toNat_natCast, ← BitVec.toNat_xor]
+
+theorem rb_u_shl_eq (w : Nat) (x s : BitVec w) (y : Nat) (hs : s.toNat = y % w) :
+    rb_u_shl w (x.toNat : Int) (y : Int) = ((x <<< s).toNat : Int) := by
+  unfold rb_u_shl HostRbShl
+  rw [rb_uint_amt_eq, rb_mask, FixedWidth.uint_shl w x s (y % w) hs]
+
+theorem rb_u_shr_eq (w : Nat) (x s : BitVec w) (y : Nat) (hs : s.toNat = y % w) :
+    rb_u_shr w (x.toNat : Int) (y : Int) = ((x >>> s).toNat : Int) := by
+  unfold rb_u_shr HostRbShr HostRbFloorDiv
+  rw [rb_uint_amt_eq, FixedWidth.uint_shr w x s (y % w) hs]
+
+theorem rb_u_not_eq (w : Nat) (x : BitVec w) :
+    rb_u_not w (x.toNat : Int) = ((~~~x).toNat : Int) := by
+  unfold rb_u_not HostRbNot; rw [rb_mask]; exact (FixedWidth.uint_not w x).symm
+
+theorem rb_u_of_nat_eq (w n : Nat) :
+    rb_u_of_nat w (n : Int) = (((BitVec.ofNat w n).toNat : Nat) : Int) := by
+  unfold rb_u_of_nat
+  rw [rb_mask, BitVec.toNat_ofNat, FixedWidth.pow_cast_nat w, Int.natCast_emod]
+
+theorem rb_u_lt_iff (w : Nat) (x y : BitVec w) :
+    (x.toNat : Int) < (y.toNat : Int) ↔ x < y := by
+  rw [BitVec.lt_def]; omega
+
+theorem rb_u_le_iff (w : Nat) (x y : BitVec w) :
+    (x.toNat : Int) ≤ (y.toNat : Int) ↔ x ≤ y := by
+  rw [BitVec.le_def]; omega
+
+theorem rb_u_eq_iff (w : Nat) (x y : BitVec w) :
+    (x.toNat : Int) = (y.toNat : Int) ↔ x = y := by
+  rw [← BitVec.toNat_inj]; omega
+
+/-! ### Signed operators: printed sign wrap over `Int`, each equal to the `BitVec` value -/
+
+def rb_s_add (w : Nat) (a b : Int) : Int := backendWrapRb w (a + b)
+def rb_s_sub (w : Nat) (a b : Int) : Int := backendWrapRb w (a - b)
+def rb_s_mul (w : Nat) (a b : Int) : Int := backendWrapRb w (a * b)
+def rb_s_div (w : Nat) (a b : Int) : Int := backendWrapRb w (rb_sint_div a b)
+def rb_s_mod (w : Nat) (a b : Int) : Int := backendWrapRb w (rb_sint_mod a b)
+def rb_s_and (w : Nat) (a b : Int) : Int := backendWrapRb w (HostRbSigned (w := w) (· &&& ·) a b)
+def rb_s_or (w : Nat) (a b : Int) : Int := backendWrapRb w (HostRbSigned (w := w) (· ||| ·) a b)
+def rb_s_xor (w : Nat) (a b : Int) : Int := backendWrapRb w (HostRbSigned (w := w) (· ^^^ ·) a b)
+def rb_s_shl (w : Nat) (a b : Int) : Int := backendWrapRb w (HostRbShl a (rb_sint_shift b w).toNat)
+def rb_s_shr (w : Nat) (a b : Int) : Int := backendWrapRb w (HostRbShr a (rb_sint_shift b w).toNat)
+def rb_s_not (w : Nat) (a : Int) : Int := backendWrapRb w (HostRbNot a)
+def rb_s_neg (w : Nat) (a : Int) : Int := backendWrapRb w (-a)
+def rb_s_abs (w : Nat) (a : Int) : Int := backendWrapRb w (HostRbAbs a)
+def rb_s_pow (w : Nat) (a : Int) (n : Nat) : Int := backendWrapRb w (rb_sint_pow w a n)
+def rb_s_to_nat (a : Int) : Int := max a 0
+def rb_s_of_int (w : Nat) (a : Int) : Int := backendWrapRb w a
+
+theorem rb_wrap_eq (w : Nat) (e : Int) : backendWrapRb w e = FixedWidth.sintWrap w e := by
+  unfold backendWrapRb HostRbBitAnd FixedWidth.sintWrap
+  rw [show (2:Int) ^ w - 1 + 1 = 2 ^ w by omega]
+
+theorem rb_wrap_toInt (w : Nat) (hw : 1 ≤ w) (v : BitVec w) : backendWrapRb w v.toInt = v.toInt := by
+  rw [rb_wrap_eq]
+  exact FixedWidth.sintWrap_id w hw _ (BitVec.le_toInt v) (BitVec.toInt_lt (x := v))
+
+theorem rb_s_add_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_add w x.toInt y.toInt = (x + y).toInt := by
+  unfold rb_s_add; rw [rb_wrap_eq]; exact FixedWidth.sint_add w hw x y
+
+theorem rb_s_sub_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_sub w x.toInt y.toInt = (x - y).toInt := by
+  unfold rb_s_sub; rw [rb_wrap_eq]; exact FixedWidth.sint_sub w hw x y
+
+theorem rb_s_mul_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_mul w x.toInt y.toInt = (x * y).toInt := by
+  unfold rb_s_mul; rw [rb_wrap_eq]; exact FixedWidth.sint_mul w hw x y
+
+theorem rb_s_neg_eq (w : Nat) (hw : 1 ≤ w) (x : BitVec w) :
+    rb_s_neg w x.toInt = (-x).toInt := by
+  unfold rb_s_neg; rw [rb_wrap_eq]; exact FixedWidth.sint_neg w hw x
+
+theorem rb_s_not_eq (w : Nat) (hw : 1 ≤ w) (x : BitVec w) :
+    rb_s_not w x.toInt = (~~~x).toInt := by
+  unfold rb_s_not HostRbNot; rw [rb_wrap_eq]; exact FixedWidth.sint_not w hw x
+
+theorem rb_s_abs_eq (w : Nat) (hw : 1 ≤ w) (x : BitVec w) :
+    rb_s_abs w x.toInt = x.abs.toInt := by
+  unfold rb_s_abs HostRbAbs; rw [rb_wrap_eq]; exact FixedWidth.sint_abs w hw x
+
+theorem rb_s_and_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_and w x.toInt y.toInt = (x &&& y).toInt := by
+  unfold rb_s_and HostRbSigned; rw [rb_wrap_eq]; exact FixedWidth.sint_bitop w hw (· &&& ·) x y
+
+theorem rb_s_or_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_or w x.toInt y.toInt = (x ||| y).toInt := by
+  unfold rb_s_or HostRbSigned; rw [rb_wrap_eq]; exact FixedWidth.sint_bitop w hw (· ||| ·) x y
+
+theorem rb_s_xor_eq (w : Nat) (hw : 1 ≤ w) (x y : BitVec w) :
+    rb_s_xor w x.toInt y.toInt = (x ^^^ y).toInt := by
+  unfold rb_s_xor HostRbSigned; rw [rb_wrap_eq]; exact FixedWidth.sint_bitop w hw (· ^^^ ·) x y
+
+theorem rb_s_shl_eq (w : Nat) (hw : 1 ≤ w) (hk : (BitVec.ofNat w w).toInt = (w : Int))
+    (hk0 : 0 < w) (hkr : (w : Int) < 2 ^ (w - 1)) (x y : BitVec w) :
+    rb_s_shl w x.toInt y.toInt = (x <<< (y.smod (BitVec.ofNat w w))).toInt := by
+  unfold rb_s_shl HostRbShl
+  rw [rb_wrap_eq, sint_shift_gen (w := w) (k := w) y hk hk0,
+    FixedWidth.smod_toNat_eq_toInt w w hw hk hk0 hkr y]
+  exact FixedWidth.sint_shl w hw x _ _ rfl
+
+theorem rb_s_shr_eq (w : Nat) (hw : 1 ≤ w) (hk : (BitVec.ofNat w w).toInt = (w : Int))
+    (hk0 : 0 < w) (hkr : (w : Int) < 2 ^ (w - 1)) (x y : BitVec w) :
+    rb_s_shr w x.toInt y.toInt = (x.sshiftRight' (y.smod (BitVec.ofNat w w))).toInt := by
+  unfold rb_s_shr HostRbShr HostRbFloorDiv
+  rw [rb_wrap_eq, sint_shift_gen (w := w) (k := w) y hk hk0,
+    FixedWidth.smod_toNat_eq_toInt w w hw hk hk0 hkr y]
+  exact FixedWidth.sint_shr w hw x _ _ rfl
+
+theorem rb_s_to_nat_eq (a : Int) : rb_s_to_nat a = ((a.toNat : Nat) : Int) := by
+  unfold rb_s_to_nat
+  by_cases h : a < 0
+  · rw [Int.toNat_of_nonpos (Int.le_of_lt h)]
+    omega
+  · rw [Int.toNat_of_nonneg (by omega)]
+    omega
+
+theorem rb_s_of_int_eq (w : Nat) (hw : 1 ≤ w) (a : Int) :
+    rb_s_of_int w a = (BitVec.ofInt w a).toInt := by
+  unfold rb_s_of_int; rw [rb_wrap_eq]; exact FixedWidth.sintWrap_eq_ofInt w hw a
+
+theorem rb_s_eq_iff (w : Nat) (x y : BitVec w) :
+    x.toInt = y.toInt ↔ x = y := BitVec.toInt_inj
+
+theorem rb_s_lt_iff (w : Nat) (x y : BitVec w) :
+    x.toInt < y.toInt ↔ x.slt y := BitVec.slt_iff_toInt_lt.symm
+
+theorem rb_s_le_iff (w : Nat) (x y : BitVec w) :
+    x.toInt ≤ y.toInt ↔ x.sle y := by
+  rw [BitVec.sle_iff_toInt_le]
+
+/-! ### Width 8: `UInt8` and `Int8` (Lean's primitives, as `EvalPrim` evaluates them) -/
+
+theorem rb_uint8_add (x y : UInt8) :
+    rb_u_add 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.add x y).toNat :=
+  rb_u_add_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_sub (x y : UInt8) :
+    rb_u_sub 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.sub x y).toNat :=
+  rb_u_sub_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_mul (x y : UInt8) :
+    rb_u_mul 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.mul x y).toNat :=
+  rb_u_mul_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_div (x y : UInt8) :
+    rb_u_div (x.toNat : Int) (y.toNat : Int) = (UInt8.div x y).toNat :=
+  rb_u_div_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_mod (x y : UInt8) :
+    rb_u_mod (x.toNat : Int) (y.toNat : Int) = (UInt8.mod x y).toNat :=
+  rb_u_mod_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_and (x y : UInt8) :
+    rb_u_and (x.toNat : Int) (y.toNat : Int) = (UInt8.land x y).toNat :=
+  rb_u_and_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_or (x y : UInt8) :
+    rb_u_or (x.toNat : Int) (y.toNat : Int) = (UInt8.lor x y).toNat :=
+  rb_u_or_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_xor (x y : UInt8) :
+    rb_u_xor (x.toNat : Int) (y.toNat : Int) = (UInt8.xor x y).toNat :=
+  rb_u_xor_eq 8 x.toBitVec y.toBitVec
+theorem rb_uint8_shl (x y : UInt8) :
+    rb_u_shl 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.shiftLeft x y).toNat :=
+  rb_u_shl_eq 8 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 8).toBitVec.toNat = (y.mod 8).toNat from rfl]
+    exact UInt8.toNat_mod y 8)
+theorem rb_uint8_shr (x y : UInt8) :
+    rb_u_shr 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.shiftRight x y).toNat :=
+  rb_u_shr_eq 8 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 8).toBitVec.toNat = (y.mod 8).toNat from rfl]
+    exact UInt8.toNat_mod y 8)
+theorem rb_uint8_not (x : UInt8) :
+    rb_u_not 8 (x.toNat : Int) = (UInt8.complement x).toNat :=
+  rb_u_not_eq 8 x.toBitVec
+theorem rb_uint8_of_nat (n : Nat) :
+    rb_u_of_nat 8 (n : Int) = (UInt8.ofNat n).toNat :=
+  rb_u_of_nat_eq 8 n
+theorem rb_uint8_eq (x y : UInt8) :
+    (x.toNat : Int) = (y.toNat : Int) ↔ x = y := by
+  constructor
+  · intro h
+    exact UInt8.toNat_inj.mp (by exact_mod_cast h)
+  · intro h; rw [h]
+theorem rb_uint8_lt (x y : UInt8) :
+    (x.toNat : Int) < (y.toNat : Int) ↔ x < y := rb_u_lt_iff 8 x.toBitVec y.toBitVec
+theorem rb_uint8_le (x y : UInt8) :
+    (x.toNat : Int) ≤ (y.toNat : Int) ↔ x ≤ y := rb_u_le_iff 8 x.toBitVec y.toBitVec
+
+theorem rb_sint8_add (x y : Int8) :
+    rb_s_add 8 x.toInt y.toInt = (Int8.add x y).toInt :=
+  rb_s_add_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_sub (x y : Int8) :
+    rb_s_sub 8 x.toInt y.toInt = (Int8.sub x y).toInt :=
+  rb_s_sub_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_mul (x y : Int8) :
+    rb_s_mul 8 x.toInt y.toInt = (Int8.mul x y).toInt :=
+  rb_s_mul_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_div (x y : Int8) :
+    rb_s_div 8 x.toInt y.toInt = (Int8.div x y).toInt := by
+  unfold rb_s_div; rw [rb_sint_div_wrap_int8]
+theorem rb_sint8_mod (x y : Int8) :
+    rb_s_mod 8 x.toInt y.toInt = (Int8.mod x y).toInt := by
+  unfold rb_s_mod; rw [rb_sint_mod_eq_int8]
+  exact rb_wrap_toInt 8 (by decide) (Int8.mod x y).toBitVec
+theorem rb_sint8_pow (x : Int8) (n : Nat) :
+    rb_s_pow 8 x.toInt n = (Int8.pow x n).toInt := by
+  unfold rb_s_pow; rw [rb_sint_pow_eq_int8]
+  exact rb_wrap_toInt 8 (by decide) (Int8.pow x n).toBitVec
+theorem rb_sint8_neg (x : Int8) :
+    rb_s_neg 8 x.toInt = (Int8.neg x).toInt :=
+  rb_s_neg_eq 8 (by decide) x.toBitVec
+theorem rb_sint8_abs (x : Int8) :
+    rb_s_abs 8 x.toInt = (Int8.abs x).toInt :=
+  rb_s_abs_eq 8 (by decide) x.toBitVec
+theorem rb_sint8_not (x : Int8) :
+    rb_s_not 8 x.toInt = (Int8.complement x).toInt :=
+  rb_s_not_eq 8 (by decide) x.toBitVec
+theorem rb_sint8_and (x y : Int8) :
+    rb_s_and 8 x.toInt y.toInt = (Int8.land x y).toInt :=
+  rb_s_and_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_or (x y : Int8) :
+    rb_s_or 8 x.toInt y.toInt = (Int8.lor x y).toInt :=
+  rb_s_or_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_xor (x y : Int8) :
+    rb_s_xor 8 x.toInt y.toInt = (Int8.xor x y).toInt :=
+  rb_s_xor_eq 8 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_shl (x y : Int8) :
+    rb_s_shl 8 x.toInt y.toInt = (Int8.shiftLeft x y).toInt :=
+  rb_s_shl_eq 8 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_shr (x y : Int8) :
+    rb_s_shr 8 x.toInt y.toInt = (Int8.shiftRight x y).toInt :=
+  rb_s_shr_eq 8 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint8_to_nat (x : Int8) :
+    rb_s_to_nat x.toInt = ((Int8.toNatClampNeg x : Nat) : Int) := by
+  rw [rb_s_to_nat_eq]; rfl
+theorem rb_sint8_of_int (a : Int) :
+    rb_s_of_int 8 a = (Int8.ofInt a).toInt := by
+  rw [rb_s_of_int_eq 8 (by decide)]; rfl
+theorem rb_sint8_eq (x y : Int8) :
+    x.toInt = y.toInt ↔ x = y := by
+  constructor
+  · intro h
+    exact Int8.toInt_inj.mp h
+  · intro h; rw [h]
+theorem rb_sint8_lt (x y : Int8) :
+    x.toInt < y.toInt ↔ x < y := rb_s_lt_iff 8 x.toBitVec y.toBitVec
+theorem rb_sint8_le (x y : Int8) :
+    x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 8 x.toBitVec y.toBitVec
+
+/-! ### Width 16: `UInt16` and `Int16` (Lean's primitives, as `EvalPrim` evaluates them) -/
+
+theorem rb_uint16_add (x y : UInt16) :
+    rb_u_add 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.add x y).toNat :=
+  rb_u_add_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_sub (x y : UInt16) :
+    rb_u_sub 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.sub x y).toNat :=
+  rb_u_sub_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_mul (x y : UInt16) :
+    rb_u_mul 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.mul x y).toNat :=
+  rb_u_mul_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_div (x y : UInt16) :
+    rb_u_div (x.toNat : Int) (y.toNat : Int) = (UInt16.div x y).toNat :=
+  rb_u_div_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_mod (x y : UInt16) :
+    rb_u_mod (x.toNat : Int) (y.toNat : Int) = (UInt16.mod x y).toNat :=
+  rb_u_mod_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_and (x y : UInt16) :
+    rb_u_and (x.toNat : Int) (y.toNat : Int) = (UInt16.land x y).toNat :=
+  rb_u_and_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_or (x y : UInt16) :
+    rb_u_or (x.toNat : Int) (y.toNat : Int) = (UInt16.lor x y).toNat :=
+  rb_u_or_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_xor (x y : UInt16) :
+    rb_u_xor (x.toNat : Int) (y.toNat : Int) = (UInt16.xor x y).toNat :=
+  rb_u_xor_eq 16 x.toBitVec y.toBitVec
+theorem rb_uint16_shl (x y : UInt16) :
+    rb_u_shl 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.shiftLeft x y).toNat :=
+  rb_u_shl_eq 16 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 16).toBitVec.toNat = (y.mod 16).toNat from rfl]
+    exact UInt16.toNat_mod y 16)
+theorem rb_uint16_shr (x y : UInt16) :
+    rb_u_shr 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.shiftRight x y).toNat :=
+  rb_u_shr_eq 16 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 16).toBitVec.toNat = (y.mod 16).toNat from rfl]
+    exact UInt16.toNat_mod y 16)
+theorem rb_uint16_not (x : UInt16) :
+    rb_u_not 16 (x.toNat : Int) = (UInt16.complement x).toNat :=
+  rb_u_not_eq 16 x.toBitVec
+theorem rb_uint16_of_nat (n : Nat) :
+    rb_u_of_nat 16 (n : Int) = (UInt16.ofNat n).toNat :=
+  rb_u_of_nat_eq 16 n
+theorem rb_uint16_eq (x y : UInt16) :
+    (x.toNat : Int) = (y.toNat : Int) ↔ x = y := by
+  constructor
+  · intro h
+    exact UInt16.toNat_inj.mp (by exact_mod_cast h)
+  · intro h; rw [h]
+theorem rb_uint16_lt (x y : UInt16) :
+    (x.toNat : Int) < (y.toNat : Int) ↔ x < y := rb_u_lt_iff 16 x.toBitVec y.toBitVec
+theorem rb_uint16_le (x y : UInt16) :
+    (x.toNat : Int) ≤ (y.toNat : Int) ↔ x ≤ y := rb_u_le_iff 16 x.toBitVec y.toBitVec
+
+theorem rb_sint16_add (x y : Int16) :
+    rb_s_add 16 x.toInt y.toInt = (Int16.add x y).toInt :=
+  rb_s_add_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_sub (x y : Int16) :
+    rb_s_sub 16 x.toInt y.toInt = (Int16.sub x y).toInt :=
+  rb_s_sub_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_mul (x y : Int16) :
+    rb_s_mul 16 x.toInt y.toInt = (Int16.mul x y).toInt :=
+  rb_s_mul_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_div (x y : Int16) :
+    rb_s_div 16 x.toInt y.toInt = (Int16.div x y).toInt := by
+  unfold rb_s_div; rw [rb_sint_div_wrap_int16]
+theorem rb_sint16_mod (x y : Int16) :
+    rb_s_mod 16 x.toInt y.toInt = (Int16.mod x y).toInt := by
+  unfold rb_s_mod; rw [rb_sint_mod_eq_int16]
+  exact rb_wrap_toInt 16 (by decide) (Int16.mod x y).toBitVec
+theorem rb_sint16_pow (x : Int16) (n : Nat) :
+    rb_s_pow 16 x.toInt n = (Int16.pow x n).toInt := by
+  unfold rb_s_pow; rw [rb_sint_pow_eq_int16]
+  exact rb_wrap_toInt 16 (by decide) (Int16.pow x n).toBitVec
+theorem rb_sint16_neg (x : Int16) :
+    rb_s_neg 16 x.toInt = (Int16.neg x).toInt :=
+  rb_s_neg_eq 16 (by decide) x.toBitVec
+theorem rb_sint16_abs (x : Int16) :
+    rb_s_abs 16 x.toInt = (Int16.abs x).toInt :=
+  rb_s_abs_eq 16 (by decide) x.toBitVec
+theorem rb_sint16_not (x : Int16) :
+    rb_s_not 16 x.toInt = (Int16.complement x).toInt :=
+  rb_s_not_eq 16 (by decide) x.toBitVec
+theorem rb_sint16_and (x y : Int16) :
+    rb_s_and 16 x.toInt y.toInt = (Int16.land x y).toInt :=
+  rb_s_and_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_or (x y : Int16) :
+    rb_s_or 16 x.toInt y.toInt = (Int16.lor x y).toInt :=
+  rb_s_or_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_xor (x y : Int16) :
+    rb_s_xor 16 x.toInt y.toInt = (Int16.xor x y).toInt :=
+  rb_s_xor_eq 16 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_shl (x y : Int16) :
+    rb_s_shl 16 x.toInt y.toInt = (Int16.shiftLeft x y).toInt :=
+  rb_s_shl_eq 16 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_shr (x y : Int16) :
+    rb_s_shr 16 x.toInt y.toInt = (Int16.shiftRight x y).toInt :=
+  rb_s_shr_eq 16 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint16_to_nat (x : Int16) :
+    rb_s_to_nat x.toInt = ((Int16.toNatClampNeg x : Nat) : Int) := by
+  rw [rb_s_to_nat_eq]; rfl
+theorem rb_sint16_of_int (a : Int) :
+    rb_s_of_int 16 a = (Int16.ofInt a).toInt := by
+  rw [rb_s_of_int_eq 16 (by decide)]; rfl
+theorem rb_sint16_eq (x y : Int16) :
+    x.toInt = y.toInt ↔ x = y := by
+  constructor
+  · intro h
+    exact Int16.toInt_inj.mp h
+  · intro h; rw [h]
+theorem rb_sint16_lt (x y : Int16) :
+    x.toInt < y.toInt ↔ x < y := rb_s_lt_iff 16 x.toBitVec y.toBitVec
+theorem rb_sint16_le (x y : Int16) :
+    x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 16 x.toBitVec y.toBitVec
+
+/-! ### Width 32: `UInt32` and `Int32` (Lean's primitives, as `EvalPrim` evaluates them) -/
+
+theorem rb_uint32_add (x y : UInt32) :
+    rb_u_add 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.add x y).toNat :=
+  rb_u_add_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_sub (x y : UInt32) :
+    rb_u_sub 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.sub x y).toNat :=
+  rb_u_sub_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_mul (x y : UInt32) :
+    rb_u_mul 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.mul x y).toNat :=
+  rb_u_mul_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_div (x y : UInt32) :
+    rb_u_div (x.toNat : Int) (y.toNat : Int) = (UInt32.div x y).toNat :=
+  rb_u_div_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_mod (x y : UInt32) :
+    rb_u_mod (x.toNat : Int) (y.toNat : Int) = (UInt32.mod x y).toNat :=
+  rb_u_mod_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_and (x y : UInt32) :
+    rb_u_and (x.toNat : Int) (y.toNat : Int) = (UInt32.land x y).toNat :=
+  rb_u_and_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_or (x y : UInt32) :
+    rb_u_or (x.toNat : Int) (y.toNat : Int) = (UInt32.lor x y).toNat :=
+  rb_u_or_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_xor (x y : UInt32) :
+    rb_u_xor (x.toNat : Int) (y.toNat : Int) = (UInt32.xor x y).toNat :=
+  rb_u_xor_eq 32 x.toBitVec y.toBitVec
+theorem rb_uint32_shl (x y : UInt32) :
+    rb_u_shl 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.shiftLeft x y).toNat :=
+  rb_u_shl_eq 32 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 32).toBitVec.toNat = (y.mod 32).toNat from rfl]
+    exact UInt32.toNat_mod y 32)
+theorem rb_uint32_shr (x y : UInt32) :
+    rb_u_shr 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.shiftRight x y).toNat :=
+  rb_u_shr_eq 32 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 32).toBitVec.toNat = (y.mod 32).toNat from rfl]
+    exact UInt32.toNat_mod y 32)
+theorem rb_uint32_not (x : UInt32) :
+    rb_u_not 32 (x.toNat : Int) = (UInt32.complement x).toNat :=
+  rb_u_not_eq 32 x.toBitVec
+theorem rb_uint32_of_nat (n : Nat) :
+    rb_u_of_nat 32 (n : Int) = (UInt32.ofNat n).toNat :=
+  rb_u_of_nat_eq 32 n
+theorem rb_uint32_eq (x y : UInt32) :
+    (x.toNat : Int) = (y.toNat : Int) ↔ x = y := by
+  constructor
+  · intro h
+    exact UInt32.toNat_inj.mp (by exact_mod_cast h)
+  · intro h; rw [h]
+theorem rb_uint32_lt (x y : UInt32) :
+    (x.toNat : Int) < (y.toNat : Int) ↔ x < y := rb_u_lt_iff 32 x.toBitVec y.toBitVec
+theorem rb_uint32_le (x y : UInt32) :
+    (x.toNat : Int) ≤ (y.toNat : Int) ↔ x ≤ y := rb_u_le_iff 32 x.toBitVec y.toBitVec
+
+theorem rb_sint32_add (x y : Int32) :
+    rb_s_add 32 x.toInt y.toInt = (Int32.add x y).toInt :=
+  rb_s_add_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_sub (x y : Int32) :
+    rb_s_sub 32 x.toInt y.toInt = (Int32.sub x y).toInt :=
+  rb_s_sub_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_mul (x y : Int32) :
+    rb_s_mul 32 x.toInt y.toInt = (Int32.mul x y).toInt :=
+  rb_s_mul_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_div (x y : Int32) :
+    rb_s_div 32 x.toInt y.toInt = (Int32.div x y).toInt := by
+  unfold rb_s_div; rw [rb_sint_div_wrap_int32]
+theorem rb_sint32_mod (x y : Int32) :
+    rb_s_mod 32 x.toInt y.toInt = (Int32.mod x y).toInt := by
+  unfold rb_s_mod; rw [rb_sint_mod_eq_int32]
+  exact rb_wrap_toInt 32 (by decide) (Int32.mod x y).toBitVec
+theorem rb_sint32_pow (x : Int32) (n : Nat) :
+    rb_s_pow 32 x.toInt n = (Int32.pow x n).toInt := by
+  unfold rb_s_pow; rw [rb_sint_pow_eq_int32]
+  exact rb_wrap_toInt 32 (by decide) (Int32.pow x n).toBitVec
+theorem rb_sint32_neg (x : Int32) :
+    rb_s_neg 32 x.toInt = (Int32.neg x).toInt :=
+  rb_s_neg_eq 32 (by decide) x.toBitVec
+theorem rb_sint32_abs (x : Int32) :
+    rb_s_abs 32 x.toInt = (Int32.abs x).toInt :=
+  rb_s_abs_eq 32 (by decide) x.toBitVec
+theorem rb_sint32_not (x : Int32) :
+    rb_s_not 32 x.toInt = (Int32.complement x).toInt :=
+  rb_s_not_eq 32 (by decide) x.toBitVec
+theorem rb_sint32_and (x y : Int32) :
+    rb_s_and 32 x.toInt y.toInt = (Int32.land x y).toInt :=
+  rb_s_and_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_or (x y : Int32) :
+    rb_s_or 32 x.toInt y.toInt = (Int32.lor x y).toInt :=
+  rb_s_or_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_xor (x y : Int32) :
+    rb_s_xor 32 x.toInt y.toInt = (Int32.xor x y).toInt :=
+  rb_s_xor_eq 32 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_shl (x y : Int32) :
+    rb_s_shl 32 x.toInt y.toInt = (Int32.shiftLeft x y).toInt :=
+  rb_s_shl_eq 32 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_shr (x y : Int32) :
+    rb_s_shr 32 x.toInt y.toInt = (Int32.shiftRight x y).toInt :=
+  rb_s_shr_eq 32 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint32_to_nat (x : Int32) :
+    rb_s_to_nat x.toInt = ((Int32.toNatClampNeg x : Nat) : Int) := by
+  rw [rb_s_to_nat_eq]; rfl
+theorem rb_sint32_of_int (a : Int) :
+    rb_s_of_int 32 a = (Int32.ofInt a).toInt := by
+  rw [rb_s_of_int_eq 32 (by decide)]; rfl
+theorem rb_sint32_eq (x y : Int32) :
+    x.toInt = y.toInt ↔ x = y := by
+  constructor
+  · intro h
+    exact Int32.toInt_inj.mp h
+  · intro h; rw [h]
+theorem rb_sint32_lt (x y : Int32) :
+    x.toInt < y.toInt ↔ x < y := rb_s_lt_iff 32 x.toBitVec y.toBitVec
+theorem rb_sint32_le (x y : Int32) :
+    x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 32 x.toBitVec y.toBitVec
+
+/-! ### Width 64: `UInt64` and `Int64` (Lean's primitives, as `EvalPrim` evaluates them) -/
+
+theorem rb_uint64_add (x y : UInt64) :
+    rb_u_add 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.add x y).toNat :=
+  rb_u_add_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_sub (x y : UInt64) :
+    rb_u_sub 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.sub x y).toNat :=
+  rb_u_sub_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_mul (x y : UInt64) :
+    rb_u_mul 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.mul x y).toNat :=
+  rb_u_mul_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_div (x y : UInt64) :
+    rb_u_div (x.toNat : Int) (y.toNat : Int) = (UInt64.div x y).toNat :=
+  rb_u_div_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_mod (x y : UInt64) :
+    rb_u_mod (x.toNat : Int) (y.toNat : Int) = (UInt64.mod x y).toNat :=
+  rb_u_mod_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_and (x y : UInt64) :
+    rb_u_and (x.toNat : Int) (y.toNat : Int) = (UInt64.land x y).toNat :=
+  rb_u_and_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_or (x y : UInt64) :
+    rb_u_or (x.toNat : Int) (y.toNat : Int) = (UInt64.lor x y).toNat :=
+  rb_u_or_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_xor (x y : UInt64) :
+    rb_u_xor (x.toNat : Int) (y.toNat : Int) = (UInt64.xor x y).toNat :=
+  rb_u_xor_eq 64 x.toBitVec y.toBitVec
+theorem rb_uint64_shl (x y : UInt64) :
+    rb_u_shl 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.shiftLeft x y).toNat :=
+  rb_u_shl_eq 64 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 64).toBitVec.toNat = (y.mod 64).toNat from rfl]
+    exact UInt64.toNat_mod y 64)
+theorem rb_uint64_shr (x y : UInt64) :
+    rb_u_shr 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.shiftRight x y).toNat :=
+  rb_u_shr_eq 64 x.toBitVec _ y.toNat (by
+    rw [show (y.mod 64).toBitVec.toNat = (y.mod 64).toNat from rfl]
+    exact UInt64.toNat_mod y 64)
+theorem rb_uint64_not (x : UInt64) :
+    rb_u_not 64 (x.toNat : Int) = (UInt64.complement x).toNat :=
+  rb_u_not_eq 64 x.toBitVec
+theorem rb_uint64_of_nat (n : Nat) :
+    rb_u_of_nat 64 (n : Int) = (UInt64.ofNat n).toNat :=
+  rb_u_of_nat_eq 64 n
+theorem rb_uint64_eq (x y : UInt64) :
+    (x.toNat : Int) = (y.toNat : Int) ↔ x = y := by
+  constructor
+  · intro h
+    exact UInt64.toNat_inj.mp (by exact_mod_cast h)
+  · intro h; rw [h]
+theorem rb_uint64_lt (x y : UInt64) :
+    (x.toNat : Int) < (y.toNat : Int) ↔ x < y := rb_u_lt_iff 64 x.toBitVec y.toBitVec
+theorem rb_uint64_le (x y : UInt64) :
+    (x.toNat : Int) ≤ (y.toNat : Int) ↔ x ≤ y := rb_u_le_iff 64 x.toBitVec y.toBitVec
+
+theorem rb_sint64_add (x y : Int64) :
+    rb_s_add 64 x.toInt y.toInt = (Int64.add x y).toInt :=
+  rb_s_add_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_sub (x y : Int64) :
+    rb_s_sub 64 x.toInt y.toInt = (Int64.sub x y).toInt :=
+  rb_s_sub_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_mul (x y : Int64) :
+    rb_s_mul 64 x.toInt y.toInt = (Int64.mul x y).toInt :=
+  rb_s_mul_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_div (x y : Int64) :
+    rb_s_div 64 x.toInt y.toInt = (Int64.div x y).toInt := by
+  unfold rb_s_div; rw [rb_sint_div_wrap_int64]
+theorem rb_sint64_mod (x y : Int64) :
+    rb_s_mod 64 x.toInt y.toInt = (Int64.mod x y).toInt := by
+  unfold rb_s_mod; rw [rb_sint_mod_eq_int64]
+  exact rb_wrap_toInt 64 (by decide) (Int64.mod x y).toBitVec
+theorem rb_sint64_pow (x : Int64) (n : Nat) :
+    rb_s_pow 64 x.toInt n = (Int64.pow x n).toInt := by
+  unfold rb_s_pow; rw [rb_sint_pow_eq_int64]
+  exact rb_wrap_toInt 64 (by decide) (Int64.pow x n).toBitVec
+theorem rb_sint64_neg (x : Int64) :
+    rb_s_neg 64 x.toInt = (Int64.neg x).toInt :=
+  rb_s_neg_eq 64 (by decide) x.toBitVec
+theorem rb_sint64_abs (x : Int64) :
+    rb_s_abs 64 x.toInt = (Int64.abs x).toInt :=
+  rb_s_abs_eq 64 (by decide) x.toBitVec
+theorem rb_sint64_not (x : Int64) :
+    rb_s_not 64 x.toInt = (Int64.complement x).toInt :=
+  rb_s_not_eq 64 (by decide) x.toBitVec
+theorem rb_sint64_and (x y : Int64) :
+    rb_s_and 64 x.toInt y.toInt = (Int64.land x y).toInt :=
+  rb_s_and_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_or (x y : Int64) :
+    rb_s_or 64 x.toInt y.toInt = (Int64.lor x y).toInt :=
+  rb_s_or_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_xor (x y : Int64) :
+    rb_s_xor 64 x.toInt y.toInt = (Int64.xor x y).toInt :=
+  rb_s_xor_eq 64 (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_shl (x y : Int64) :
+    rb_s_shl 64 x.toInt y.toInt = (Int64.shiftLeft x y).toInt :=
+  rb_s_shl_eq 64 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_shr (x y : Int64) :
+    rb_s_shr 64 x.toInt y.toInt = (Int64.shiftRight x y).toInt :=
+  rb_s_shr_eq 64 (by decide) (by decide) (by decide) (by decide) x.toBitVec y.toBitVec
+theorem rb_sint64_to_nat (x : Int64) :
+    rb_s_to_nat x.toInt = ((Int64.toNatClampNeg x : Nat) : Int) := by
+  rw [rb_s_to_nat_eq]; rfl
+theorem rb_sint64_of_int (a : Int) :
+    rb_s_of_int 64 a = (Int64.ofInt a).toInt := by
+  rw [rb_s_of_int_eq 64 (by decide)]; rfl
+theorem rb_sint64_eq (x y : Int64) :
+    x.toInt = y.toInt ↔ x = y := by
+  constructor
+  · intro h
+    exact Int64.toInt_inj.mp h
+  · intro h; rw [h]
+theorem rb_sint64_lt (x y : Int64) :
+    x.toInt < y.toInt ↔ x < y := rb_s_lt_iff 64 x.toBitVec y.toBitVec
+theorem rb_sint64_le (x y : Int64) :
+    x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 64 x.toBitVec y.toBitVec
 
 end Correctness.Runtime.Ruby
