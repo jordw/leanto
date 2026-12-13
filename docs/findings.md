@@ -1566,3 +1566,19 @@ file in `archive/` covering their period, and update the links above.
   `Proxy` cannot be cloned) instead of returning `{}`. Measured with 100k
   `mapInsert`s (median of 5): overwriting 10 keys 23.8 → 25.8 ms, a
   growing map 68 → 82 ms (noisy: 71–94), lookups unchanged.
+- **Go arithmetic core proved against Lean (2026-12-12).** `Correctness/Runtime/Go.lean`
+  models the dual small/big representation of `Nat` and `Int` in
+  `runtime/go/rt/rt.go` (quoted verbatim, checked by tests/correctness/run.sh)
+  and proves each operation keeps its representation invariant and denotes
+  Lean's primitive: add, truncating sub, mul, `/` and `%` (b = 0 gives 0 and
+  a), pow, shifts, comparisons, Int `/` and `%` (Lean's are Euclidean, `ediv`
+  and `emod`, not Go's truncating ones), `UDiv`/`UMod`, and the int64
+  `SDiv`/`SMod`/`SintOfNat`/`SintOfInt`. Host behaviour is trusted only as the
+  `-- model:` definitions in `HostGoSpec.lean` and `HostGoBig.lean`.
+  Finding: `Nat.Shr` (rt.go:549-551) returns 0 for any shift count above
+  2^32-1, whatever the value; Lean's `n >>> m` is `n / 2^m`, which differs
+  when n has more than 2^32 bits (`natShr_divergence`). Not fixed here.
+  Lean 4.36 core only, no Mathlib: `norm_num` and `split_ifs` are not
+  available; `omega` and `decide` cover most goals, and a literal such as
+  `2^(2^32+10)` must never be evaluated by the kernel (state the claim for
+  every exponent, then rewrite with `Nat.pow_div`).
