@@ -3,10 +3,12 @@
 # exported function says whether its translation is proved, in every language, and a
 # wrong transcription is not proved. Checks:
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
-#      generated code, four functions are labelled proved and one (a lambda, which the
-#      printer refuses) tested only; without --validate, no label is written;
-#   2. tests/validate/Mutant.lean: the printed transcription of `gap` is proved, and
-#      with its `-` written as `+` it is tested only.
+#      generated code, five functions are labelled proved and one (a USize signature, which
+#      the printer refuses) tested only; without --validate, no label is written;
+#   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
+#      Fixtures/ValidateMore.lean, and gap), the printed transcription is proved, and with
+#      one piece of its text replaced it is tested only (the case count is fixed at 13, so a
+#      dropped case is noticed).
 # Run from the repository root, after the dev package is built (the build lane).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -22,8 +24,8 @@ for lang in ts rb py java go rs; do
   (cd dev && lake exe leanto gen Fixtures.Validate --to "$lang" --out "$out" --validate > /dev/null)
   p="$(grep -rF "$proved" "$out" | wc -l)"
   t="$(grep -rF "$tested" "$out" | wc -l)"
-  if [ "$p" != 4 ] || [ "$t" != 1 ]; then
-    echo "$lang: --validate labelled $p proved and $t tested only; Fixtures/Validate.lean has 4 proved and 1 refused" >&2
+  if [ "$p" != 5 ] || [ "$t" != 1 ]; then
+    echo "$lang: --validate labelled $p proved and $t tested only; Fixtures/Validate.lean has 5 proved and 1 refused" >&2
     status=1
   fi
   if grep -rF "$tested" "$out" | grep -qv "(not transcribed: "; then
@@ -37,19 +39,26 @@ for lang in ts rb py java go rs; do
   fi
 done
 
-(cd dev && lake env lean --run "$root/tests/validate/Mutant.lean") > "$work/mutant.txt"
-expect() {
-  if ! grep -qxF "$1" "$work/mutant.txt"; then
-    echo "tests/validate/Mutant.lean: expected the line: $1" >&2
-    cat "$work/mutant.txt" >&2
+mutant="$work/mutant.txt"
+: > "$mutant"
+for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore; do
+  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant"
+done
+check() { # $1: what is counted, $2: the count, $3: the expected count
+  if [ "$2" != "$3" ]; then
+    echo "tests/validate/Mutant.lean: $1: $2, expected $3" >&2
+    cat "$mutant" >&2
     status=1
   fi
 }
-expect "mutant: made"
-expect "right Fixtures.Validate.gap $proved"
-expect "wrong Fixtures.Validate.gap ${tested}no proof of the transcription by the automation)"
+n="$(grep -c '^mutant ' "$mutant" || true)"
+check "cases" "$n" 13
+check "cases made (their text replaced)" "$(grep -c '^mutant .*: made$' "$mutant" || true)" "$n"
+check "right transcriptions proved" "$(grep -c '^right .*: translation proved (' "$mutant" || true)" "$n"
+check "wrong transcriptions tested only, not proved" \
+  "$(grep -c '^wrong .*: translation tested only (no proof of the transcription by the automation)$' "$mutant" || true)" "$n"
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (4 proved, 1 tested only; none without --validate); a wrong transcription is tested only"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; none without --validate); $n wrong transcriptions are tested only"
 fi
 exit "$status"

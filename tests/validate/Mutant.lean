@@ -1,44 +1,90 @@
 import Leanto.Cli
 import Leanto.Validate
 import Fixtures.Validate
+import Fixtures.ValidateForms
+import Fixtures.ValidateMore
 
 /-!
 # A wrong transcription is not proved (tests/validate/run.sh)
 
-`Fixtures.Validate.gap` is `a - b`. Its printed transcription is taken from
-the printer, and then a wrong one is made by replacing its `-` with `+`: the
-mistake a wrong primitive mapping would make. The label of the right
-transcription must be proved, and the label of the wrong one must be tested
-only: a proof of a false equation does not exist, so the automation cannot
-close it. Prints one line per check; the script compares them.
+Each case takes the printed transcription of one function from the printer and
+replaces a piece of its text: the mistake a wrong field, constructor, operator,
+literal or primitive mapping would make. The right transcription must be proved,
+and the wrong one tested only: a proof of a false equation does not exist, so the
+automation cannot close it. There is one case per form of proofs-0.8 M2 (the
+first set, `gap`; field access and construction, `match`, a helper call and a
+function value; the literals, `Except`, `Option` and the list primitives).
+
+Prints, per case, `mutant <fn>: made` (or `NOT MADE`), then `right <fn> <label>`
+and `wrong <fn> <label>`; tests/validate/run.sh compares them.
 -/
 
 open Lean
 
-unsafe def main : IO UInt32 := do
-  enableInitializersExecution
-  Leanto.Cli.validateRef.set true
-  let mod := `Fixtures.Validate
-  let some mods ← Leanto.Cli.lowerModule mod (plain := true) | return 1
+/-- Each case: the module, the function, the text to replace, its replacement. -/
+def cases : List (Name × Name × String × String) := [
+  (`Fixtures.Validate, `Fixtures.Validate.gap, " - ", " + "),
+  -- field access: the second field read as the first
+  (`Fixtures.ValidateForms, `Fixtures.ValidateForms.Point.sum, "(p).y", "(p).x"),
+  -- construction: a field given the other field's value
+  (`Fixtures.ValidateForms, `Fixtures.ValidateForms.swapPoint, "(x := ((p).y))", "(x := ((p).x))"),
+  -- match: an arm's arithmetic
+  (`Fixtures.ValidateForms, `Fixtures.ValidateForms.Shape.area, "(3 * r)", "(3 + r)"),
+  -- a helper that is not exported: its transcription is proved before its callers
+  (`Fixtures.ValidateForms, `Fixtures.ValidateForms.double, "(n + n)", "(n * n)"),
+  -- a lambda: its body
+  (`Fixtures.ValidateForms, `Fixtures.ValidateForms.addOne, "(k + 1)", "(k + 2)"),
+  -- a character literal: its code point
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.bang, "Char.ofNat 33", "Char.ofNat 34"),
+  -- a signed literal: its sign
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.minusOne, "(-1)", "(1)"),
+  -- a Float literal: its mantissa
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.half, "Float.ofScientific (5)", "Float.ofScientific (6)"),
+  -- Except: the value of the `ok` arm
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.safeDiv, "(a / b)", "(a + b)"),
+  -- Option: the comparison in the condition
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.positive, "0 < n", "1 < n"),
+  -- a list primitive: `List.sum` written as `List.length`
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.total, "List.sum (xs)", "List.length (xs)"),
+  -- a list primitive: the element `contains` looks for
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.hasOne, "(1)", "(2)")
+]
+
+/-- The cases of `mod`, with their function, text and replacement. -/
+def casesOf (mod : Name) : List (Name × String × String) :=
+  (cases.filter (·.1 == mod)).map fun (_, fn, a, b) => (fn, a, b)
+
+unsafe def checkModule (mod : Name) : IO Unit := do
+  let cs := casesOf mod
+  if cs.isEmpty then return
+  let some mods ← Leanto.Cli.lowerModule mod (plain := true) | do
+    IO.println s!"{mod}: does not lower"
+    return
   let env ← Leanto.Cli.loadEnv mod
-  let tagged := Leanto.exportedDecls env
-  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns.filter (tagged.contains ·.name)
+  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   let (parts, _) ← (Leanto.Transcribe.transcribeParts fns).toIO
     { fileName := "<validate-test>", fileMap := default } { env }
-  let gap := `Fixtures.Validate.gap
-  -- the printed text of `gap`, with its `-` written as `+`
-  let mutate : Except String String → Except String String
-    | .ok t => .ok (t.replace " - " " + ")
-    | .error e => .error e
-  let wrong := parts.map fun (f, r) => if f.name == gap then (f, mutate r) else (f, r)
-  let text : Except String String → String
-    | .ok t => t
-    | .error e => e
-  let printedText (ps : Array (Leanto.IR.FnDecl × Except String String)) : String :=
-    ps.foldl (fun acc (f, r) => if f.name == gap then text r else acc) ""
-  let changed := printedText wrong != printedText parts
-  IO.println s!"mutant: {if changed then "made" else "NOT MADE"}"
-  for (label, ps) in [("right", parts), ("wrong", wrong)] do
-    for v in ← Leanto.Validate.verdictsOf env fns ps do
-      if v.fn == gap then IO.println s!"{label} {v.fn} {v.label}"
+  let text := fun (ps : Array (Leanto.IR.FnDecl × Except String String)) (fn : Name) =>
+    ps.foldl (fun acc (f, r) =>
+      if f.name == fn then (match r with | .ok t => t | .error e => e) else acc) ""
+  for (fn, a, b) in cs do
+    let mutate : Except String String → Except String String
+      | .ok t => .ok (t.replace a b)
+      | .error e => .error e
+    let wrong := parts.map fun (f, r) => if f.name == fn then (f, mutate r) else (f, r)
+    IO.println s!"mutant {fn}: {if text wrong fn != text parts fn then "made" else "NOT MADE"}"
+    for (label, ps) in [("right", parts), ("wrong", wrong)] do
+      for v in ← Leanto.Validate.verdictsOf env fns ps do
+        if v.fn == fn then IO.println s!"{label} {v.fn} {v.label}"
+
+-- one module per process (`lake env lean --run … <Module>`): a second import in the
+-- same process is refused by Lean's initialization check
+unsafe def main (args : List String) : IO UInt32 := do
+  enableInitializersExecution
+  Leanto.Cli.validateRef.set true
+  match args with
+  | [m] => checkModule m.toName
+  | _ =>
+    IO.eprintln "usage: Mutant.lean <Module>"
+    return 2
   return 0
