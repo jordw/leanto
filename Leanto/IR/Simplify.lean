@@ -160,18 +160,140 @@ end
 def effectLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
   effectLetsB acc b
 
+/-! The names an `assign` changes, and the `let`s whose read of one of them
+would move past an `assign` to it. Inlining such a `let` moves its read to the
+use; if an `assign` to the name lies between, the read sees the new value.
+`dropDead` drops a `let` whose name is assigned, which then faults at the
+`assign`. Both are guarded by these sets (`useCounts`, `inlineUnsafe`), so the
+rules never fire on them. A lambda's body is scanned wherever the lambda is. -/
+mutual
+/-- The targets of the `assign`s in `b` (including nested blocks and lambdas). -/
+def assignedB (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => assignedB (assignedS acc st) rest
+
+def assignedS (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .assign ts => assignedFields (ts.foldl (fun a (n, _) => a.insert n) acc) ts
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => assignedE acc e
+  | .match_ sc _ arms d =>
+    let acc := assignedArms (assignedE acc sc) arms
+    match d with | some b => assignedB acc b | none => acc
+  | .if_ c t e => assignedB (assignedB (assignedE acc c) t) e
+  | .loop b => assignedB acc b
+  | _ => acc
+
+def assignedArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => assignedArms (assignedB acc b) arms
+
+def assignedE (acc : Std.HashSet String) : Expr → Std.HashSet String
+  | .lambda _ _ b => assignedB acc b
+  | .call _ as | .prim _ as => assignedEs acc as
+  | .apply f as => assignedEs (assignedE acc f) as
+  | .field e _ => assignedE acc e
+  | .construct _ _ as => assignedFields acc as
+  | .var _ | .lit _ => acc
+
+def assignedEs (acc : Std.HashSet String) : List Expr → Std.HashSet String
+  | [] => acc
+  | e :: es => assignedEs (assignedE acc e) es
+
+def assignedFields (acc : Std.HashSet String) : List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (_, e) :: es => assignedFields (assignedE acc e) es
+end
+
+/-- Whether inlining `let n := e` would move its read of a name `e` reads past a
+write to that name. The use of `n` is the first statement of `rest` (the
+statements after the `let`) that mentions it. A write in a statement before it
+moves the read past the write. A write in the use's own statement does too,
+unless that statement is a single-target `assign`: its value is evaluated before
+the write. -/
+def readMovesPastWrite (asg : Std.HashSet String) (n : String) (e : Expr) (rest : List Stmt) : Bool :=
+  let reads := asg.toList.filter (fun a => usedIn a e)
+  if reads.isEmpty then false else
+  match rest.findIdx? (fun st => (countBlock none {} [st]).getD n 0 > 0) with
+  | none => false
+  | some j =>
+    let before := assignedB {} (rest.take j)
+    let here := assignedB {} ((rest.drop j).take 1)
+    let single := match rest.drop j with | .assign [_] :: _ => true | _ => false
+    reads.any (fun a => before.contains a || (here.contains a && !single))
+
+mutual
+/-- The `let`s, in `b` and in the blocks nested in it (statements and lambdas),
+whose inlining `readMovesPastWrite` refuses. -/
+def inlineUnsafeB (asg : Std.HashSet String) (acc : Std.HashSet String) :
+    List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest =>
+    let acc := match st with
+      | .let_ n _ e => if readMovesPastWrite asg n e rest then acc.insert n else acc
+      | _ => acc
+    inlineUnsafeB asg (inlineUnsafeS asg acc st) rest
+
+def inlineUnsafeS (asg : Std.HashSet String) (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => inlineUnsafeE asg acc e
+  | .assign ts => inlineUnsafeFields asg acc ts
+  | .match_ sc _ arms d =>
+    let acc := inlineUnsafeArms asg (inlineUnsafeE asg acc sc) arms
+    match d with | some b => inlineUnsafeB asg acc b | none => acc
+  | .if_ c t e => inlineUnsafeB asg (inlineUnsafeB asg (inlineUnsafeE asg acc c) t) e
+  | .loop b => inlineUnsafeB asg acc b
+  | _ => acc
+
+def inlineUnsafeArms (asg : Std.HashSet String) (acc : Std.HashSet String) :
+    List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => inlineUnsafeArms asg (inlineUnsafeB asg acc b) arms
+
+def inlineUnsafeE (asg : Std.HashSet String) (acc : Std.HashSet String) : Expr → Std.HashSet String
+  | .lambda _ _ b => inlineUnsafeB asg acc b
+  | .call _ as | .prim _ as => inlineUnsafeEs asg acc as
+  | .apply f as => inlineUnsafeEs asg (inlineUnsafeE asg acc f) as
+  | .field e _ => inlineUnsafeE asg acc e
+  | .construct _ _ as => inlineUnsafeFields asg acc as
+  | .var _ | .lit _ => acc
+
+def inlineUnsafeEs (asg : Std.HashSet String) (acc : Std.HashSet String) :
+    List Expr → Std.HashSet String
+  | [] => acc
+  | e :: es => inlineUnsafeEs asg (inlineUnsafeE asg acc e) es
+
+def inlineUnsafeFields (asg : Std.HashSet String) (acc : Std.HashSet String) :
+    List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (_, e) :: es => inlineUnsafeFields asg (inlineUnsafeE asg acc e) es
+end
+
+/-- The names a block assigns: an `assign` target anywhere in it. -/
+def assignedNames (b : List Stmt) : Std.HashSet String := assignedB {} b
+
+/-- The use counts of `inlineTemps` and `dropDead`: the uses of `countBlock`, and
+one more for each name the block assigns, so that a `let` of such a name is
+neither inlined nor dropped. -/
+def useCounts (b : List Stmt) : Std.HashMap String Nat :=
+  (assignedNames b).fold (init := countBlock none {} b) fun m a => m.insert a (m.getD a 0 + 1)
+
+/-- The `let`s of `b` that must not be inlined: `readMovesPastWrite` says the
+read would move past a write. Nothing is refused when the block assigns nothing. -/
+def inlineUnsafe (b : List Stmt) : Std.HashSet String :=
+  let asg := assignedNames b
+  if asg.isEmpty then {} else inlineUnsafeB asg {} b
+
 /-- Inline the temporaries in `temps` that are used exactly once, or bound to
 a literal. One with an effect (`panic`) only where that keeps the effect in
 place (`effectInlinable`): Lean prints a panic's message when it evaluates
 it, so moving it into a branch, or past another one, would change the
 output. -/
 def inlineTemps (temps : Std.HashSet String) (body : List Stmt) : List Stmt :=
-  let counts := countBlock none {} body
+  let counts := useCounts body
   let lits := literalLets body
   let eff := effectLets body
   let effOk := effectInlinable body
+  let blocked := inlineUnsafe body
   let inl := temps.fold (init := {}) fun acc n =>
-    if (counts.getD n 0 == 1 || lits.contains n) && (!eff.contains n || effOk.contains n) then acc.insert n
+    if (counts.getD n 0 == 1 || lits.contains n) && (!eff.contains n || effOk.contains n) && !blocked.contains n then acc.insert n
     else acc
   substBlock inl {} body
 
@@ -221,16 +343,16 @@ name from the use counts. -/
 def dropDeadFuel : Nat → List Stmt → List Stmt
   | 0, body => body
   | n + 1, body =>
-    let counts := countBlock none {} body
+    let counts := useCounts body
     let body' := dropDeadBlock counts body
-    if (countBlock none {} body').size == counts.size then body' else dropDeadFuel n body'
+    if (useCounts body').size == counts.size then body' else dropDeadFuel n body'
 
 /-- Drop `let`s whose variable is never used (and whose value has no effect),
 until none are left. Each round that does not stop it removes a name from the
 use counts, and there are at most `counts.size` such names, so `counts.size + 1`
 rounds reach the fixed point. -/
 def dropDead (body : List Stmt) : List Stmt :=
-  dropDeadFuel ((countBlock none {} body).size + 1) body
+  dropDeadFuel ((useCounts body).size + 1) body
 
 mutual
 /-- Boolean shapes that LCNF produces from `&&`, `||` (macro-inlined into
