@@ -65,6 +65,9 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
       let vs ← args.mapM (evalRE rp d env)
       evalPrim (applyValD d) op vs
     | .field e f _ => do fieldOf (← evalRE rp d env e) f
+    | .construct ty c _ _ fs => do
+      let vs ← fs.mapM fun (.mk f _ _ e) => do pure (f, ← evalRE rp d env e)
+      pure (.rec_ ty c vs)
     | _ => failWith "a decoration is not an expression"
 
 def callR (rp : RP) : Nat → RFn → List Val → EvalM Val

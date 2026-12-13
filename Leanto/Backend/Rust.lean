@@ -2,6 +2,7 @@ import Lean
 import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.Common
+import Leanto.Backend.RustCheck
 
 /-!
 # Rust backend
@@ -955,6 +956,8 @@ structure Ctx where
   refLocals : VSet := {}
 
 structure St where
+  /-- One line per function the tree builder saw: `name<TAB>outcome<TAB>why`. -/
+  astLog : Array String := #[]
   rtNames : Std.HashSet String := {}
   usesArc : Bool := false
   imports : Std.HashMap Name (Std.HashSet String) := {}
@@ -1199,7 +1202,7 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
     | none => return none
   | .call f as => do
     let some d := (← read).sigs[f]? | return none
-    let ats ← as.mapM typeOf
+    let ats ← as.mapM fun a => typeOf a
     let s := (d.params.zip ats).foldl (fun s ((_, p), a) => match a with
       | some a => unify s p a
       | none => s) []
@@ -1426,7 +1429,7 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
   let id ← useSymbol f
   let (pts, fish) ← match (← read).sigs[f]? with
     | some d => do
-      let ats ← as.mapM typeOf
+      let ats ← as.mapM fun a => typeOf a
       -- the expected result type first: an argument's own type may be a
       -- literal's guess (`gen 3` at `List UInt8` is not at `Nat`)
       let s0 := match exp with | some e => unify [] d.ret e | none => []
@@ -3419,7 +3422,472 @@ def nameTemps (fnIdents : Std.HashSet String) (ps : List (String × Ty)) (b : Li
   if ren.isEmpty then return b
   return IR.renameBlock (fun n => ren.getD n n) b
 
+/-! ## The tree of a function body (Leanto/Backend/RustAst.lean)
+
+`buildBlock` mirrors `block`/`stmt`/`useP`/`primP` for the part of the IR it
+covers and produces a tree (`Ast.RStmt`) instead of text; whatever it does not
+cover it refuses, with a reason. Nothing here is trusted: `fnDecl` accepts the
+tree only when `Ast.chkFn` (proved sound, Correctness/Target/Rust/Check.lean)
+accepts it against the function's IR and its printed text is exactly what
+`block` printed, so the file a user gets is the same either way and a
+function printed from its tree has the tree's proof. -/
+
+abbrev BM := ExceptT String PM
+
+def refuseB {α : Type} (why : String) : BM α := throw why
+
+/-- The path `x.f.g` of a read, as a tree (`pathStrB`'s text); a boxed or
+recursive field is refused. -/
+partial def bPath (e : Expr) : BM Ast.RExpr := do
+  let some (x, fs) := pathOf? e | refuseB "not a path"
+  let ctx ← read
+  let mut t := ctx.env[x]?
+  let mut boxed := false
+  for f in fs do
+    boxed := match t with
+      | some (.named n _) => ctx.boxed.contains (boxKey n "" f)
+      | _ => false
+    t := ← match t with | some ft => fieldTy ft f | none => pure none
+  if boxed then refuseB "a boxed field"
+  let rec go : Expr → BM Ast.RExpr
+    | .var x => do return .var x (← localId x)
+    | .field b f => do return .field (← go b) f (if f == "0" || f == "1" then f else member f)
+    | .prim .prod_fst [b] => do return .prim .prod_fst (.postfix ".0") [← go b]
+    | .prim .prod_snd [b] => do return .prim .prod_snd (.postfix ".1") [← go b]
+    | _ => refuseB "not a path"
+  go e
+
+/-- A literal (`litP`). -/
+def bLit (l : Lit) (m : Mode) (exp : Option Ty) : BM Ast.RExpr := do
+  let lit (txt : String) (p : Nat) : Ast.RExpr := .lit l txt p
+  let amp (r : Ast.RExpr) : Ast.RExpr := if m == .ref then .borrow r else r
+  match l with
+  | .nat n =>
+    match exp with
+    | some .int =>
+      if n < 2 ^ 63 && (m == .opnd || m == .cmp) then return lit (toString n) 20
+      let i ← useRt "Int"
+      if n ≥ 2 ^ 63 then return amp (lit s!"{i}::lit(\"{n}\")" 19)
+      match m with
+      | .opnd | .cmp => return lit (toString n) 20
+      | .ref => return .borrow (lit s!"{i}::from({n})" 19)
+      | _ => return lit s!"{i}::from({n})" 19
+    | some (.uint _) | some .index => return amp (lit (toString n) 20)
+    | _ =>
+      if n < 2 ^ 64 && (m == .opnd || m == .cmp) then return lit (toString n) 20
+      let t ← useRt "Nat"
+      if n ≥ 2 ^ 64 then return amp (lit s!"{t}::lit(\"{n}\")" 19)
+      match m with
+      | .opnd | .cmp => return lit (toString n) 20
+      | .ref => return .borrow (lit s!"{t}::from({n})" 19)
+      | _ => return lit s!"{t}::from({n})" 19
+  | .char c => return amp (lit (charLit c) 20)
+  | .str s =>
+    match m with
+    | .val => return lit s!"String::from({strLit s})" 19
+    | .ref => return .borrow (lit s!"String::from({strLit s})" 19)
+    | _ => return lit (strLit s) 20
+  | .bool b => return lit (toString b) 20
+  | .unit => return lit "()" 20
+  | .float _ => refuseB "a Float literal"
+  | .sint b n => return lit s!"{n}i{b}" 20
+
+/-- `rt::name`, importing the runtime module. -/
+def rtFn (n : String) : BM String := do
+  let _ ← useRt "self"
+  return s!"rt::{n}"
+
+/-- `n` as an `Int` (`useP`'s `int_of_nat` of a literal). -/
+def bIntLit (n : Nat) (m : Mode) : BM Ast.RExpr := do
+  let l : Ast.RExpr := .lit (.nat n) (toString n) 20
+  if n < 2 ^ 63 && (m == .opnd || m == .cmp) then return .prim .int_of_nat .id [l]
+  let i ← useRt "Int"
+  if n ≥ 2 ^ 63 then
+    let r : Ast.RExpr := .prim .int_of_nat (.func s!"{i}::lit") [.lit (.nat n) s!"\"{n}\"" 20]
+    return if m == .ref then .borrow r else r
+  match m with
+  | .opnd | .cmp => return .prim .int_of_nat .id [l]
+  | .ref => return .borrow (.prim .int_of_nat (.func s!"{i}::from") [l])
+  | _ => return .prim .int_of_nat (.func s!"{i}::from") [l]
+
+mutual
+/-- `useP`: an expression in a mode. -/
+partial def bUse (e : Expr) (m : Mode) (exp : Option Ty) : BM Ast.RExpr := do
+  match e with
+  | .prim .«&keep» [p] =>
+    let path ← bPath p
+    let copy ← match ← typeOf p with
+      | some t => isCopy t
+      | none => pure false
+    if let .var x := p then
+      if (← read).refLocals.contains x then
+        match m with
+        | .val => return if copy then .deref path else .clone path
+        | .opnd => return if copy then .deref path else path
+        | .cmp => return .deref path
+        | .place | .ref => return path
+    match m with
+    | .val => return if copy then path else .clone path
+    | .opnd => return if copy then path else .borrow path
+    | .place | .cmp => return path
+    | .ref => return if (← isRefParam p) then path else .borrow path
+  | .lit l => bLit l m exp
+  | .prim .int_of_nat [.lit (.nat n)] => bIntLit n m
+  | _ =>
+    if (pathOf? e).isSome then
+      let r ← bPath e
+      return if m == .ref && !(← isRefParam e) then .borrow r else r
+    let r ← bExpr e exp
+    return if m == .ref then .borrow r else r
+
+/-- `exprP`. -/
+partial def bExpr (e : Expr) (exp : Option Ty) : BM Ast.RExpr := do
+  match e with
+  | .call f as => bCall f as exp
+  | .field b f => return .field (← bUse b .place none) f (member f)
+  | .prim op as => bPrim op as exp
+  | .construct t c fs => bConstruct t c fs exp
+  | _ => refuseB "an expression form (apply, lambda)"
+
+/-- `constructP`, without the `..base` form. -/
+partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp : Option Ty) : BM Ast.RExpr := do
+  let tn ← useSymbol t
+  let decl := (← read).types[t]?
+  let args := match exp with | some (.named n as) => if n == t then as else [] | _ => []
+  let ps := (decl.map declParams).getD []
+  let s := ps.zip args
+  let ind := (← read).ind
+  let field (n : String) (e : Expr) (ft : Option Ty) (boxed : Bool) : BM Ast.RField := do
+    if boxed then refuseB "a boxed field"
+    let r ← withReader ({ · with ind := ind + 1 }) (bArg e ft)
+    return .mk n (member n) (Ast.exprText (ind + 1) r == member n) r
+  match decl with
+  | some (.enum ..) =>
+    if !fs.isEmpty then refuseB "an enum with fields"
+    return .construct t c s!"{tn}::{ctorName c}" false []
+  | some (.union _ _ cs) =>
+    let dfs := ((cs.find? (·.name == c)).map (·.fields)).getD []
+    if dfs.isEmpty then
+      if !fs.isEmpty then refuseB "fields of a constructor without any"
+      return .construct t c s!"{tn}::{ctorName c}" false []
+    let inits ← fs.mapM fun (n, e) => do
+      field n e ((dfs.find? (·.name == n)).map fun f => subst s f.ty) (← isBoxed t c n)
+    return .construct t c s!"{tn}::{ctorName c}" false inits
+  | _ =>
+    let dfs := match decl with | some (.struct _ _ fs) => fs | _ => []
+    let fty (n : String) : Option Ty := (dfs.find? (·.name == n)).map fun f => subst s f.ty
+    let env := (← read).env
+    let copiedFrom (x : String) (n : String) (e : Expr) : Bool :=
+      match unkeep e with | .field (.var y) f => y == x && f == n | _ => false
+    let bases := (fs.filterMap fun (_, e) => match unkeep e with
+      | .field (.var y) _ => some y
+      | _ => none).eraseDups.filter fun x => match (env[x]? : Option Ty) with
+        | some (Ty.named n _) => n == t
+        | _ => false
+    let k := bases.foldl (init := 0) fun best x => max best (fs.filter fun (n, e) => copiedFrom x n e).length
+    if k >= 2 && 2 * k >= fs.length then refuseB "a structure update (..base)"
+    let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
+    return .construct t c tn true inits
+
+/-- An argument of declared type `t` (`argStr`). -/
+partial def bArg (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
+  match a with
+  | .prim .«&lam» _ => refuseB "a closure"
+  | .lambda .. => refuseB "a closure"
+  | _ => bUse a .val t
+
+partial def bCall (f : Name) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
+  let id ← useSymbol f
+  let (pts, fish) ← match (← read).sigs[f]? with
+    | some d => do
+      let ats ← as.mapM fun a => typeOf a
+      let s0 := match exp with | some e => unify [] d.ret e | none => []
+      let s := (d.params.zip ats).foldl (fun s ((_, p), a) => match a with
+        | some a => unify s p a
+        | none => s) s0
+      let emptyArg : Expr → Bool
+        | .prim .option_none [] | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty [] | .prim (IR.Prim.tmap .empty) _ => true
+        | _ => false
+      let mentions (v : String) (t : Ty) : Bool := subst [(v, .unit)] t != t
+      let free := d.typeParams.filter fun v =>
+        let uses := (d.params.zip as).filter fun ((_, p), _) => mentions v p
+        (s.lookup v).isNone && !uses.isEmpty && uses.all (emptyArg ·.2) && !mentions v d.ret
+      let s := free.map (·, Ty.unit) ++ s
+      let fish := if free.isEmpty then "" else
+        s!"::<{", ".intercalate (d.typeParams.map fun v => if free.contains v then "()" else "_")}>"
+      pure (d.params.map (fun (_, p) => some (subst s p)), fish)
+    | none => pure ([], "")
+  let bs := (← read).borrowed.getD f []
+  let args ← as.mapIdxM fun i a =>
+    if bs.contains i then
+      match a, pts[i]?.getD none with
+      | .lit (.str s), _ => pure (Ast.RExpr.lit (.str s) (strLit s) 20)
+      | _, some .string => bUse a .ref (some .string)
+      | _, t => bUse a .ref t
+    else bArg a (pts[i]?.getD none)
+  return .call f s!"{id}{fish}" args
+
+/-- An element of a list literal (`elemStr`). -/
+partial def bElem (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
+  match a, t with
+  | .lit (.nat n), some (.uint bits) => return .lit (.nat n) s!"{n}_u{bits}" 20
+  | _, _ => bArg a t
+
+/-- A `uN` receiver: a literal gets its type suffix (`uRecv`). -/
+partial def bURecv (e : Expr) (bits : Nat) : BM Ast.RExpr := do
+  match e with
+  | .lit (.nat n) => return .lit (.nat n) s!"{n}_u{bits}" 20
+  | _ => bUse e .val (some (.uint bits))
+
+/-- The unsigned fixed-width primitives (`uintPrim`), those of them that are simple. -/
+partial def bUint (op : IR.Prim) (bits : Nat) (name : String) (as : List Expr) : BM (Option Ast.RExpr) := do
+  let t := Ty.uint bits
+  let bitOp (sym : String) (p : Nat) (a b : Expr) : BM (Option Ast.RExpr) := do
+    return some (.prim op (.infix sym p 16 16) [← bUse a .val (some t), ← bUse b .val (some t)])
+  match name, as with
+  | "add", [a, b] => return some (.prim op (.method "wrapping_add") [← bURecv a bits, ← bUse b .val (some t)])
+  | "sub", [a, b] => return some (.prim op (.method "wrapping_sub") [← bURecv a bits, ← bUse b .val (some t)])
+  | "mul", [a, b] => return some (.prim op (.method "wrapping_mul") [← bURecv a bits, ← bUse b .val (some t)])
+  | "div", [a, b] =>
+    return some (.prim op (.tmpl [.a 0 19, .s ".checked_div(", .a 1 1, .s ").unwrap_or(0)"] 19)
+      [← bURecv a bits, ← bUse b .val (some t)])
+  | "and", [a, b] => bitOp "&" 12 a b
+  | "or", [a, b] => bitOp "|" 10 a b
+  | "xor", [a, b] => bitOp "^" 11 a b
+  | "shl", [a, .lit (.nat k)] =>
+    return some (.prim op (.infix "<<" 13 16 16) [← bUse a .val (some t), .lit (.nat k) (toString (k % bits)) 20])
+  | "shr", [a, .lit (.nat k)] =>
+    return some (.prim op (.infix ">>" 13 16 16) [← bUse a .val (some t), .lit (.nat k) (toString (k % bits)) 20])
+  | "not", [a] => return some (.prim op (.prefix "!") [← bUse a .val (some t)])
+  | "eq", [a, b] => return some (← bCmp op "==" (some t) a b)
+  | "lt", [a, b] => return some (← bCmp op "<" (some t) a b)
+  | "le", [a, b] => return some (← bCmp op "<=" (some t) a b)
+  | "to_nat", [a] =>
+    let n ← useRt "Nat"
+    if bits == 64 then
+      return some (.prim op (.func s!"{n}::from") [← bUse a .val (some t)])
+    return some (.prim op (.tmpl [.s s!"{n}::from(u64::from(", .a 0 1, .s "))"] 19) [← bUse a .val (some t)])
+  | "of_nat", [a] =>
+    return some (.prim op (.tmpl [.a 0 19, .s s!".to_u{bits}_wrapping()"] 19) [← bUse a .place none])
+  | _, _ => return none
+
+/-- `arith`. -/
+partial def bArith (op : IR.Prim) (o : String) (p : Nat) (t : Ty) (a b : Expr) : BM Ast.RExpr := do
+  let sh := o == "<<" || o == ">>"
+  let l ← if isLit a && isLit b then bUse a .val (some t) else bUse a .opnd (some t)
+  let r ← bUse b .opnd (some t)
+  return .prim op (.infix o p (if sh then 16 else p) (if sh then 16 else p + 1)) [l, r]
+
+/-- `cmpOp`, without the cases that compare a `uN` as a `u64`. -/
+partial def bCmp (op : IR.Prim) (o : String) (t : Option Ty) (a b : Expr) : BM Ast.RExpr := do
+  let asU64 (e : Expr) : Bool := match e with
+    | .prim .char_to_nat _ => true
+    | .prim op [_] => [8, 16, 32, 64].any (op.name == s!"uint{·}_to_nat")
+    | _ => false
+  if asU64 a || asU64 b then refuseB "a comparison of a uN as a u64"
+  let l ← if isLit a && isLit b then bUse a .val t else bUse a .cmp t
+  let r ← bUse b .cmp t
+  return .prim op (.infix o 9 10 10) [l, r]
+
+partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
+  if let some (bits, name) := uintOp? op then
+    if let some r ← bUint op bits name as then return r
+    refuseB s!"the fixed-width primitive {op.name}"
+  if (Common.sintOpAny? op).isSome then refuseB "a signed fixed-width primitive"
+  match op, as with
+  | .nat_add, [a, b] => bArith op "+" 14 .nat a b
+  | .nat_sub, [a, b] => bArith op "-" 14 .nat a b
+  | .nat_mul, [a, b] => bArith op "*" 15 .nat a b
+  | .nat_div, [a, b] => bArith op "/" 15 .nat a b
+  | .nat_mod, [a, b] => bArith op "%" 15 .nat a b
+  | .nat_eq, [a, b] => bCmp op "==" (some .nat) a b
+  | .nat_lt, [a, b] => bCmp op "<" (some .nat) a b
+  | .nat_le, [a, b] => bCmp op "<=" (some .nat) a b
+  | .int_add, [a, b] => bArith op "+" 14 .int a b
+  | .int_sub, [a, b] => bArith op "-" 14 .int a b
+  | .int_mul, [a, b] => bArith op "*" 15 .int a b
+  | .int_div, [a, b] => bArith op "/" 15 .int a b
+  | .int_mod, [a, b] => bArith op "%" 15 .int a b
+  | .int_eq, [a, b] => bCmp op "==" (some .int) a b
+  | .int_lt, [a, b] => bCmp op "<" (some .int) a b
+  | .int_le, [a, b] => bCmp op "<=" (some .int) a b
+  | .bool_and, [a, b] => return .prim op (.infix "&&" 8 8 9) [← bUse a .val (some .bool), ← bUse b .val (some .bool)]
+  | .bool_or, [a, b] => return .prim op (.infix "||" 7 7 8) [← bUse a .val (some .bool), ← bUse b .val (some .bool)]
+  | .bool_eq, [a, b] => bCmp op "==" (some .bool) a b
+  | .enum_eq, [a, b] => bCmp op "==" none a b
+  | .char_eq, [a, b] => bCmp op "==" (some .char) a b
+  | .bool_not, [.prim eq [a, b]] =>
+    match eq with
+    | .nat_eq | .int_eq | .char_eq | .bool_eq | .enum_eq => refuseB "a negated comparison"
+    | .string_eq => refuseB "a negated comparison"
+    | _ => return .prim op (.prefix "!") [← bUse (.prim eq [a, b]) .val (some .bool)]
+  | .bool_not, [a] => return .prim op (.prefix "!") [← bUse a .val (some .bool)]
+  | .index_add, [i, k] => return .prim op (.infix "+" 14 14 15) [← bUse i .val (some .index), ← bUse k .val (some .index)]
+  | .index_lt, [i, k] => return .prim op (.infix "<" 9 10 10) [← bUse i .val (some .index), ← bUse k .val (some .index)]
+  | .list_done, [xs, i] =>
+    return .prim op (.tmpl [.a 1 10, .s " >= ", .a 0 19, .s ".len()"] 9) [← bUse xs .place none, ← bUse i .val (some .index)]
+  | .nat_shr, [a, b] => bArith op ">>" 13 .nat a b
+  | .nat_shl, [a, b] => bArith op "<<" 13 .nat a b
+  | .nat_land, [a, b] => bArith op "&" 12 .nat a b
+  | .nat_xor, [a, b] => bArith op "^" 11 .nat a b
+  | .nat_lor, [a, b] => bArith op "|" 10 .nat a b
+  | .nat_pow, [a, b] => return .prim op (.method "pow") [← bUse a .val (some .nat), ← bUse b .ref (some .nat)]
+  | .nat_max, [a, b] => return .prim op (.method "max") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
+  | .nat_min, [a, b] => return .prim op (.method "min") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
+  | .nat_repr, [n] | .int_repr, [n] => return .prim op (.method "to_string") [← bUse n .place none]
+  | .int_neg, [.prim .int_of_nat [.lit (.nat _)]] => refuseB "the negation of a literal"
+  | .int_neg, [a] => return .prim op (.prefix "-") [← bUse a .opnd (some .int)]
+  | .int_of_nat, [a] => do
+    let i ← useRt "Int"
+    return .prim op (.func s!"{i}::from") [← bUse a .val (some .nat)]
+  | .int_to_nat, [a] => return .prim op (.method "to_nat") [← bUse a .place none]
+  | .int_nat_abs, [a] => return .prim op (.method "nat_abs") [← bUse a .place none]
+  | .string_append, [a, b] =>
+    let r ← match b with
+      | .lit (.str s) => pure (Ast.RExpr.lit (.str s) (strLit s) 20)
+      | _ => bUse b .ref (some .string)
+    return .prim op (.infix "+" 14 14 15) [← bUse a .val (some .string), r]
+  | .string_eq, [a, b] =>
+    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a comparison with the empty string"
+    bCmp op "==" (some .string) a b
+  | .string_lt, [a, b] => bCmp op "<" (some .string) a b
+  | .char_lt, [a, b] => bCmp op "<" (some .char) a b
+  | .char_le, [a, b] => bCmp op "<=" (some .char) a b
+  | .index_zero, [] => return .prim op (.tmpl [.s "0"] 20) []
+  | .stack_new, [] => return .prim op (.func s!"{← useRt "List"}::new") []
+  | .stack_push, [a, x] => return .prim op (.method "push") [← bUse a .val none, ← bArg x (← elemTy a)]
+  | .stack_top, [a] => return .prim op (.tmpl [.a 0 19, .s ".last().unwrap()"] 19) [← bUse a .place none]
+  | .stack_take, [a] => return .prim op (.tmpl [.a 0 19, .s ".take_last()"] 19) [← bUse a .place none]
+  | .stack_pop, [a] => return .prim op (.method "pop") [← bUse a .val none]
+  | .list_nil, [] | .array_empty, [] => return .prim op (.func s!"{← useRt "List"}::new") []
+  | .list_at, [xs, i] =>
+    let r : Ast.RExpr := .prim op .index [← bUse xs .place none, ← bUse i .val (some .index)]
+    let copy ← match ← elemTy xs with
+      | some t => isCopy t
+      | none => pure false
+    return if copy then r else .clone r
+  | .list_append, [a, b] => return .prim op (.method "append") [← bUse a .val none, ← bUse b .val none]
+  | .list_reverse, [xs] => return .prim op (.method "reverse") [← bUse xs .val none]
+  | .list_length, [.prim .list_nil []] | .array_size, [.prim .array_empty _] => refuseB "the length of an empty list"
+  | .list_is_empty, [.prim .list_nil []] | .list_is_empty, [.prim .array_empty _] => refuseB "an empty list is empty"
+  | .list_length, [xs] | .array_size, [xs] => return .prim op (.tmpl [.a 0 19, .s ".length()"] 19) [← bUse xs .place none]
+  | .list_is_empty, [xs] => return .prim op (.tmpl [.a 0 19, .s ".is_empty()"] 19) [← bUse xs .place none]
+  | .option_none, [] => return .prim op (.tmpl [.s "None"] 20) []
+  | .prod_fst, [p] => return .prim op (.postfix ".0") [← bUse p .val none]
+  | .prod_snd, [p] => return .prim op (.postfix ".1") [← bUse p .val none]
+  | .prod_mk, [a, b] =>
+    let (ta, tb) := match exp with | some (.prod a b) => (some a, some b) | _ => (none, none)
+    let ind := (← read).ind
+    let (ra, rb) ← withReader ({ · with ind := ind + 1 }) do pure (← bArg a ta, ← bArg b tb)
+    return .prim op .tuple [ra, rb]
+  | .option_some, [x] =>
+    let it := match exp with | some (.option t) => some t | _ => none
+    return .prim op (.func "Some") [← bArg x it]
+  | .list_cons, [h, t] =>
+    let et ← match exp with
+      | some (.list et) | some (.array et) => pure (some et)
+      | _ => match ← typeOf t with
+        | some (.list et) => pure (some et)
+        | _ => pure none
+    let h ← bElem h et
+    return .prim op (.func s!"{← useRt "List"}::cons") [h, ← bUse t .val (et.map .list)]
+  | .array_push, [a, x] =>
+    let et ← match exp with
+      | some (.list et) | some (.array et) => pure (some et)
+      | _ => elemTy a
+    return .prim op (.method "push") [← bUse a .val (et.map .array), ← bElem x et]
+  | .n53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}u64" 20]
+  | .i53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}i64" 20]
+  | .string_length, [x] => return .prim op (.func (← rtFn "str_length")) [← bUse x .ref none]
+  | .string_utf8_size, [x] => return .prim op (.func (← rtFn "str_utf8_size")) [← bUse x .ref none]
+  | .string_to_list, [x] => return .prim op (.func (← rtFn "str_chars")) [← bUse x .ref none]
+  | .string_of_list, [x] => return .prim op (.tmpl [.a 0 19, .s ".iter().collect::<String>()"] 19) [← bUse x .place none]
+  | .string_push, [x, c] => return .prim op (.func (← rtFn "str_push")) [← bUse x .val (some .string), ← bUse c .val (some .char)]
+  | .string_contains, [x, p] => return .prim op (.func (← rtFn "str_contains")) [← bUse x .ref none, ← bUse p .ref none]
+  | .string_split_on, [x, p] => return .prim op (.func (← rtFn "str_split_on")) [← bUse x .ref none, ← bUse p .ref none]
+  | _, _ => refuseB s!"the primitive {op.name}"
+end
+
+mutual
+/-- A block's statements (`block`, `stmt`); `tail`: its last statement is its value. -/
+partial def bStmts (b : List Stmt) (tail : Bool) (ind : Nat) : BM (List Ast.RStmt) := do
+  let n := b.length
+  -- shapes `block` rewrites before it prints them
+  if b.any (fun | .declare .. | .match_ .. => true | _ => false) then
+    refuseB "a join point or a match"
+  if tail then
+    match b.reverse with
+    | .return_ (.var x) :: .let_ y _ _ :: _ => if x == y then refuseB "a let that is returned" else pure ()
+    | _ => pure ()
+  let mut out : Array Ast.RStmt := #[]
+  for (s, i) in b.zipIdx do
+    out := out.push (← withReader ({ · with ind }) (bStmt s (tail && i + 1 == n) ind))
+  return out.toList
+
+partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
+  match s with
+  | .let_ n t e =>
+    if (← read).localFns.contains n then refuseB "a local function"
+    let id ← localId n
+    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    return .let_ n id t false annot (← bArg e (some t))
+  | .var_ n t e =>
+    let id ← localId n
+    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    return .let_ n id t true annot (← bArg e (some t))
+  | .declare .. | .match_ .. => refuseB "a join point or a match"
+  | .assign ts =>
+    let env := (← read).env
+    match ts with
+    | [(n, .prim .index_add [i, k])] =>
+      if (match unkeep i with | .var x => x == n | _ => false) then
+        return .addAssign n (← localId n) (← bUse k .val (some .index))
+      return .assign [⟨n, ← localId n, ← bUse (.prim .index_add [i, k]) .val (some .index)⟩]
+    | [(n, e)] => return .assign [⟨n, ← localId n, ← bArg e env[n]?⟩]
+    | _ => return .assign (← ts.mapM fun (n, e) => do pure ⟨n, ← localId n, ← bArg e env[n]?⟩)
+  | .continue_ => return .continue_
+  | .return_ e => return .ret tail (← bArg e (← read).retTy)
+  | .unreachable_ => return .unreachable tail
+  | .loop b => return .loop (← bStmts b false (ind + 1))
+  | .if_ c t e =>
+    if t.isEmpty then refuseB "an empty then-branch"
+    return .if_ tail (← bUse c .val (some .bool)) (← bStmts t tail (ind + 1)) (← bStmts e tail (ind + 1))
+end
+
+/-- The text of a function body printed from its tree when there is a tree,
+`chkFn` accepts it against the function's IR, and it is the very text
+`block` printed (`legacy`); else `legacy`. Builds in a state of its own, so a
+refused build leaves no import behind. -/
+def astBody (orig f : FnDecl) (body : List Stmt) (legacy : String) : PM String := do
+  let st0 ← get
+  let r ← (bStmts body true 1).run
+  set st0
+  let name := f.name.toString
+  match r with
+  | .error why =>
+    modify fun st => { st with astLog := st.astLog.push s!"{name}\trefused\t{why}" }
+    return legacy
+  | .ok rs =>
+    let rf : Ast.RFn := ⟨f.name, f.params, f.ret, rs⟩
+    if !Ast.chkFn rf { f with body } then
+      modify fun st => { st with astLog := st.astLog.push s!"{name}\trejected\tchkFn" }
+      return legacy
+    if Ast.pBlock rs 1 != legacy then
+      let a := (Ast.pBlock rs 1).splitOn "\n"
+      let b := legacy.splitOn "\n"
+      let d := (a.zip b).find? (fun (x, y) => x != y)
+      let note := match d with
+        | some (x, y) => s!"tree: {x.trimAscii} | block: {y.trimAscii}"
+        | none => s!"{a.length} lines against {b.length}"
+      modify fun st => { st with astLog := st.astLog.push s!"{name}\ttext\t{note}" }
+      return legacy
+    let same := (Ast.eraseB body).map (fun st => (Stmt.toJson st).compress) ==
+      orig.body.map (fun st => (Stmt.toJson st).compress)
+    modify fun st => { st with astLog := st.astLog.push s!"{name}\taccepted\t{if same then "original" else "prepared"}" }
+    return Ast.pBlock rs 1
+
 def fnDecl (f : FnDecl) : PM String := do
+  let orig := f
   -- `N` and `n` are both `n` in Rust
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
   let body0 := normB (inlineProjections (rebuildNullary (← read).types f.body))
@@ -3483,7 +3951,7 @@ def fnDecl (f : FnDecl) : PM String := do
       String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
     -- the contract block (`gen --proofs`)
     let contract := String.join ((Common.docLines f).map fun l => s!"/// {l}\n")
-    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{contract}{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
+    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{contract}{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← astBody orig f body (← block body 1 .tail)}}\n"
 
 /-- The first line after a generated file's `//!` header: rustfmt leaves
 the file as leanto wrote it (`cargo fmt`, or an editor formatting on save,
@@ -3513,7 +3981,8 @@ def recorderDecl (f : FnDecl) (args : List Ty) : PM String := do
     s!"    {recorderT}::new({strLit f.name.toString}, w.start, w.resume, {← codecOf [] true i}, {← codecOf [] true step}, {← codecOf [] true p})\n" ++
     "}\n"
 
-def printModule (m : Module) (ctx : Ctx) : String :=
+/-- The text of a module, and the tree builder's log (`St.astLog`). -/
+def printModuleLog (m : Module) (ctx : Ctx) : String × Array String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let cs ← (m.types.filter ((← read).codable.contains ·.name)).mapM codecDecl
@@ -3540,7 +4009,9 @@ def printModule (m : Module) (ctx : Ctx) : String :=
     | _ => s!"use {modRust mod}::\{{", ".intercalate ids}};"
   let uses := arcUse ++ rtUse ++ imports
   let header := s!"//! @generated by leanto from `{m.name}`. Do not edit.\n{rustfmtSkip}"
-  header ++ (if uses.isEmpty then "" else "\n" ++ "\n".intercalate uses ++ "\n") ++ "\n" ++ body
+  (header ++ (if uses.isEmpty then "" else "\n" ++ "\n".intercalate uses ++ "\n") ++ "\n" ++ body, st.astLog)
+
+def printModule (m : Module) (ctx : Ctx) : String := (printModuleLog m ctx).1
 
 /-- `pub mod` declarations for a set of module paths, nested. A module that
 has a file and submodules (`Foo` and `Foo.Bar`) is `pub mod foo;` here, and
@@ -3594,8 +4065,8 @@ did not opt into does not expect: leanto's own calling convention is by value
 global to a generation, computed by `borrowedParams` and carried in `Ctx.borrowed`
 (`refParams`/`refLocals` in `fnDecl`) — and is thereby IR-visible at the printer:
 no parameter is `&`-borrowed unless `borrow` is set. -/
-def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false)
-    (api : Bool := false) : Array (String × String) := Id.run do
+def generateLog (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false)
+    (api : Bool := false) : Array (String × String) × Array String := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
@@ -3709,13 +4180,16 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
             used := used.insert api
             apiCodecNames := apiCodecNames.insert t.name api
   let mut files := #[]
+  let mut log : Array String := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
     let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
                        staticFns := statics, traits, lacks, borrowed, typeIdents, apiCodecs := apiOn,
                        codecNames, apiCodecNames }
-    files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
+    let (txt, lg) := printModuleLog m ctx
+    log := log ++ lg.map (s!"{m.name}\t" ++ ·)
+    files := files.push (modFile m.name, txt ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures
   -- spell out every type (no aliases), and the rest mirror the shape of the user's Lean source (identical
@@ -3761,6 +4235,10 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
   let rtLines := rt.splitOn "\n"
   let docs := rtLines.takeWhile (·.startsWith "//!")
   let rt := "\n".intercalate (docs ++ [rustfmtSkip.trimAsciiEnd.toString] ++ rtLines.drop docs.length)
-  return files ++ #[("src/lib.rs", lib), ("src/rt.rs", rt), ("Cargo.toml", cargo)]
+  return (files ++ #[("src/lib.rs", lib), ("src/rt.rs", rt), ("Cargo.toml", cargo)], log)
+
+def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false)
+    (api : Bool := false) : Array (String × String) :=
+  (generateLog root mods codecs borrow api).1
 
 end Leanto.Backend.Rust

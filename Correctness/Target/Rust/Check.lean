@@ -74,15 +74,16 @@ def NoDeco : RExpr → Prop
 
 theorem stripR_nodeco : ∀ r, NoDeco (stripR r)
   | .clone e | .borrow e | .deref e => stripR_nodeco e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. => trivial
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => trivial
 
 theorem stripR_idem : ∀ r, stripR (stripR r) = stripR r
   | .clone e | .borrow e | .deref e => stripR_idem e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. => rfl
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => rfl
 
 theorem chkE_strip : ∀ (r : RExpr) (e : Expr), chkE r e = true → chkE (stripR r) e = true
   | .clone r, e, h | .borrow r, e, h | .deref r, e, h => chkE_strip r e (by simpa [chkE] using h)
-  | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h => h
+  | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h
+  | .construct .., _, h => h
 
 theorem evalRE_strip (rp : RP) (n : Nat) (env : Env) (r : RExpr) :
     evalRE rp n env r = evalRE rp n env (stripR r) := by
@@ -98,6 +99,13 @@ theorem chkEs_FA : ∀ (rs : List RExpr) (es : List Expr), chkEs rs es = true �
   | r :: rs, e :: es, h => by
     simp only [chkEs, Bool.and_eq_true] at h
     exact .cons h.1 (chkEs_FA rs es h.2)
+
+theorem chkFs_FA : ∀ (fs : List RField) (es : List (String × Expr)), chkFs fs es = true →
+    FA (fun (t : RField) (u : String × Expr) => (match t with | .mk f _ _ r => f = u.1 ∧ chkE r u.2 = true)) fs es
+  | [], [], _ => .nil
+  | .mk f _ _ r :: fs, (n, e) :: es, h => by
+    simp only [chkFs, Bool.and_eq_true] at h
+    exact .cons ⟨by simpa using h.1.1, h.1.2⟩ (chkFs_FA fs es h.2)
 
 theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chkAssign ts us = true →
     FA (fun (t : RAssign) (u : String × Expr) => t.x = u.1 ∧ chkE t.e u.2 = true) ts us
@@ -177,6 +185,21 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p
       rw [hdec]
+  | construct ty c head br fs =>
+    cases e <;> simp [chkE] at h'
+    rename_i t' c' as
+    obtain ⟨⟨ht, hc⟩, h1⟩ := h'
+    subst ht; subst hc
+    simp only [evalRE, evalExprD, stripR]
+    apply bind_congr
+    · apply mapM_congr (rel := fun (t : RField) (u : String × Expr) => (match t with | .mk f _ _ r => f = u.1 ∧ chkE r u.2 = true))
+      · rintro ⟨f, txt, sh, r⟩ ⟨n, e⟩ ⟨hf, he⟩
+        simp only at hf
+        subst hf
+        apply bind_congr (hE _ _ _ he)
+        intro v; rfl
+      · exact chkFs_FA _ _ h1
+    · intro vs; rfl
   | clone _ | borrow _ | deref _ => exact hnd.elim
 
 theorem addR_eq {rp : RP} {p : Program} {d : Nat} (IH : ∀ k ≤ d, Sound rp p k) (env : Env)

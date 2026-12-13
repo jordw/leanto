@@ -116,11 +116,17 @@ def chkE : RExpr → Expr → Bool
   | .call f _ as, .call g bs => f == g && chkEs as bs
   | .prim op _ as, .prim op' bs => decide (op = op') && chkEs as bs
   | .field r f _, .field e g => f == g && chkE r e
+  | .construct t c _ _ fs, .construct t' c' as => t == t' && c == c' && chkFs fs as
   | _, _ => false
 
 def chkEs : List RExpr → List Expr → Bool
   | [], [] => true
   | r :: rs, e :: es => chkE r e && chkEs rs es
+  | _, _ => false
+
+def chkFs : List RField → List (String × Expr) → Bool
+  | [], [] => true
+  | .mk f _ _ r :: rs, (n, e) :: es => f == n && chkE r e && chkFs rs es
   | _, _ => false
 end
 

@@ -25,13 +25,23 @@ namespace Leanto.Backend.Rust.Ast
 open Leanto.IR
 open Lean (Name)
 
+/-- A piece of a template: text, or argument `i` printed at least at `min`. -/
+inductive Piece where
+  | s (txt : String)
+  | a (i min : Nat)
+  deriving Inhabited, BEq, Repr
+
 /-- How a primitive is written. Every form prints all of its arguments, in
 order. The numbers are leanto's precedence levels (`Rust.paren`): a call or
 a path is 19, a unary operator 17, `*` 15, `+` 14, comparisons 9. -/
 inductive Form where
   /-- `a sym b`: its own precedence, and the least precedence each operand
-  may have without parentheses. -/
-  | infix (sym : String) (own lmin rmin : Nat)
+  may have without parentheses; `swap`: the operands are written in the
+  other order (`i >= xs.len()` for `list_done xs i`). -/
+  | infix (sym : String) (own lmin rmin : Nat) (swap : Bool := false)
+  /-- The one argument, with nothing around it: a literal `Int::from(5)` is
+  written `5` where an operator takes it (Rust types the literal). -/
+  | id
   /-- `a.name(b, …)` -/
   | method (name : String)
   /-- `path(a, b, …)` -/
@@ -44,6 +54,12 @@ inductive Form where
   | postfix (sfx : String)
   /-- `a[b]` -/
   | index
+  /-- Pieces of text and arguments (by position, with the least precedence
+  each may have unparenthesized), for the few primitives whose spelling reorders
+  or repeats its arguments (`i >= xs.len()` for `list_done xs i`). -/
+  | tmpl (pieces : List Piece) (own : Nat)
+  /-- `(a, b)`; on one line when it fits in 100 columns, else one element per line. -/
+  | tuple
   deriving Inhabited, BEq, Repr
 
 mutual
@@ -64,6 +80,13 @@ inductive RExpr where
   | prim (op : IR.Prim) (form : Form) (args : List RExpr)
   /-- A field read: `e.txt`; `f` is the IR field. -/
   | field (e : RExpr) (f : String) (txt : String)
+  /-- A structure value or a constructor: `head { a: x, b, … }` (`head` alone with no
+  fields, and `head {}` for a structure without any when `braces`); a field whose
+  value is the local of its own name is written bare (`short`). -/
+  | construct (ty : Name) (ctor : String) (head : String) (braces : Bool) (fs : List RField)
+/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
+inductive RField where
+  | mk (f txt : String) (short : Bool) (e : RExpr)
 end
 
 /-- A tuple of names and the expressions they are assigned: `(a, b) = (e, g)`. -/
@@ -105,40 +128,72 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
 
 mutual
-/-- The text of an expression and its precedence level. -/
-partial def pE : RExpr → String × Nat
+/-- The text of an expression at indentation `ind` (the column of the statement it
+is in) and its precedence level. -/
+partial def pE (ind : Nat) : RExpr → String × Nat
   | .var _ id => (id, 19)
   | .lit _ txt p => (txt, p)
-  | .clone e => let (s, p) := pE e; (s!"{paren p 19 s}.clone()", 19)
-  | .borrow e => let (s, p) := pE e; (s!"&{paren p 17 s}", 17)
-  | .deref e => let (s, p) := pE e; (s!"*{paren p 17 s}", 17)
-  | .call _ id as => (s!"{id}({", ".intercalate (pEs as)})", 19)
+  | .clone e => let (s, p) := pE ind e; (s!"{paren p 19 s}.clone()", 19)
+  | .borrow e => let (s, p) := pE ind e; (s!"&{paren p 17 s}", 17)
+  | .deref e => let (s, p) := pE ind e; (s!"*{paren p 17 s}", 17)
+  | .call _ id as => (s!"{id}({", ".intercalate (pEs ind as)})", 19)
   | .prim _ form as =>
     match form, as with
-    | .infix sym own lmin rmin, [a, b] =>
-      let (sa, pa) := pE a
-      let (sb, pb) := pE b
+    | .infix sym own lmin rmin false, [a, b] =>
+      let (sa, pa) := pE ind a
+      let (sb, pb) := pE ind b
       (s!"{paren pa lmin sa} {sym} {paren pb rmin sb}", own)
+    | .infix sym own lmin rmin true, [a, b] =>
+      let (sa, pa) := pE ind a
+      let (sb, pb) := pE ind b
+      (s!"{paren pb lmin sb} {sym} {paren pa rmin sa}", own)
+    | .id, [a] => pE ind a
     | .method name, r :: rest =>
-      let (s, p) := pE r
-      (s!"{paren p 19 s}.{name}({", ".intercalate (pEs rest)})", 19)
-    | .func path, as => (s!"{path}({", ".intercalate (pEs as)})", 19)
-    | .cast ty, [a] => (s!"{(pE a).1} as {ty}", 19)
+      let (s, p) := pE ind r
+      (s!"{paren p 19 s}.{name}({", ".intercalate (pEs ind rest)})", 19)
+    | .func path, as => (s!"{path}({", ".intercalate (pEs ind as)})", 19)
+    | .cast ty, [a] => (s!"{(pE ind a).1} as {ty}", 19)
     | .prefix sym, [a] =>
-      let (s, p) := pE a
+      let (s, p) := pE ind a
       let s := paren p 17 s
       (s!"{sym}{if s.startsWith sym then s!"({s})" else s}", 17)
-    | .postfix sfx, [a] => let (s, p) := pE a; (s!"{paren p 19 s}{sfx}", 19)
-    | .index, [a, i] => let (s, p) := pE a; (s!"{paren p 19 s}[{(pE i).1}]", 19)
+    | .postfix sfx, [a] => let (s, p) := pE ind a; (s!"{paren p 19 s}{sfx}", 19)
+    | .index, [a, i] => let (s, p) := pE ind a; (s!"{paren p 19 s}[{(pE ind i).1}]", 19)
+    | .tmpl ps own, as =>
+      let ps := ps.map fun
+        | .s t => t
+        | .a i m => match as.toArray[i]? with
+          | some a => let (s, p) := pE ind a; paren p m s
+          | none => "?"
+      (String.join ps, own)
+    | .tuple, [a, b] =>
+      let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
+      let one := s!"({sa}, {sb})"
+      if (padOf ind).length + one.length <= 100 then (one, 20)
+      else
+        let pad1 := padOf (ind + 1)
+        (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
     | _, _ => ("?", 19)
-  | .field e _ txt => let (s, p) := pE e; (s!"{paren p 19 s}.{txt}", 19)
+  | .field e _ txt => let (s, p) := pE ind e; (s!"{paren p 19 s}.{txt}", 19)
+  | .construct _ _ head braces fs =>
+    if fs.isEmpty then (if braces then s!"{head} \{}" else head, 20)
+    else
+      let parts := fs.map fun
+        | .mk _ txt short e =>
+          let s := (pE (ind + 1) e).1
+          if short then s else s!"{txt}: {s}"
+      let one := s!"{head} \{ {", ".intercalate parts} }"
+      if (padOf ind).length + one.length <= 100 || parts.length < 2 then (one, 20)
+      else
+        let pad1 := padOf (ind + 1)
+        (s!"{head} \{\n{String.join (parts.map (s!"{pad1}{·},\n"))}{padOf ind}}", 20)
 
-partial def pEs : List RExpr → List String
+partial def pEs (ind : Nat) : List RExpr → List String
   | [] => []
-  | e :: es => (pE e).1 :: pEs es
+  | e :: es => (pE ind e).1 :: pEs ind es
 end
 
-def exprText (e : RExpr) : String := (pE e).1
+def exprText (ind : Nat) (e : RExpr) : String := (pE ind e).1
 
 mutual
 /-- A branch of an `if`: `{ s }` when it is one tail value that fits on a
@@ -146,7 +201,7 @@ line, else the lines of its statements, one level in. -/
 partial def pBlockBody (b : List RStmt) (ind : Nat) : String :=
   match b with
   | [.ret true e] =>
-    let s := exprText e
+    let s := exprText ind e
     if !s.contains '\n' && s.length ≤ 60 then s!"\{ {s} }"
     else s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
   | _ => s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
@@ -154,25 +209,25 @@ partial def pBlockBody (b : List RStmt) (ind : Nat) : String :=
 /-- An `if` as text starting at the current column. -/
 partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
   let tb := pBlockBody t ind
-  if e.isEmpty then s!"if {exprText c} {tb}"
+  if e.isEmpty then s!"if {exprText ind c} {tb}"
   else match e with
-    | [.if_ _ c2 t2 e2] => s!"if {exprText c} {tb} else {pIf c2 t2 e2 ind}"
-    | _ => s!"if {exprText c} {tb} else {pBlockBody e ind}"
+    | [.if_ _ c2 t2 e2] => s!"if {exprText ind c} {tb} else {pIf c2 t2 e2 ind}"
+    | _ => s!"if {exprText ind c} {tb} else {pBlockBody e ind}"
 
 partial def pStmt (s : RStmt) (ind : Nat) : String :=
   let pad := padOf ind
   match s with
-  | .let_ _ id _ m annot e => s!"{pad}let {if m then "mut " else ""}{id}{annot} = {exprText e};\n"
+  | .let_ _ id _ m annot e => s!"{pad}let {if m then "mut " else ""}{id}{annot} = {exprText ind e};\n"
   | .declare _ id _ m tyTxt => s!"{pad}let {if m then "mut " else ""}{id}: {tyTxt};\n"
-  | .assign [t] => s!"{pad}{t.id} = {exprText t.e};\n"
+  | .assign [t] => s!"{pad}{t.id} = {exprText ind t.e};\n"
   | .assign ts =>
-    s!"{pad}({", ".intercalate (ts.map (·.id))}) = ({", ".intercalate (ts.map (exprText ·.e))});\n"
-  | .addAssign _ id k => s!"{pad}{id} += {exprText k};\n"
+    s!"{pad}({", ".intercalate (ts.map (·.id))}) = ({", ".intercalate (ts.map (exprText ind ·.e))});\n"
+  | .addAssign _ id k => s!"{pad}{id} += {exprText ind k};\n"
   | .if_ _ c t e => s!"{pad}{pIf c t e ind}\n"
   | .loop b => s!"{pad}loop \{\n{pBlock b (ind + 1)}{pad}}\n"
   | .continue_ => s!"{pad}continue;\n"
-  | .ret true e => s!"{pad}{exprText e}\n"
-  | .ret false e => s!"{pad}return {exprText e};\n"
+  | .ret true e => s!"{pad}{exprText ind e}\n"
+  | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
 
