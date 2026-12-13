@@ -948,4 +948,119 @@ theorem unwind_step (L : Lin) (lay : Layouts) (hw : L.WF) (P : Env) (sv w x : Va
   rw [hY] at hs
   exact hs
 
+
+/-- The unwinding loop, run over the frames `S`: it ends with the result of applying the
+continuations (`UnwR`). -/
+theorem unwind_runs (L : Lin) (lay : Layouts) (hw : L.WF) (P : Env) :
+    ∀ (S : List Val) (w out : Val), w ≠ .undef → (∀ sv ∈ S, coerce L.tyv sv = sv) →
+    UnwR L lay S (coerce L.fd.ret w) out →
+    ∃ w2, coerce L.fd.ret w2 = out ∧ ∃ T,
+      Runs lay (fun d => runLoopD d ((L.RES, w) :: L.menv S P) L.unwindBody) T (.ret w2) := by
+  obtain ⟨hDS, hDR, hDv, hDrv, hSR, hSv, hSrv, hRv, hRrv, hvrv⟩ := hw.ne
+  intro S
+  induction S with
+  | nil =>
+    intro w out hw0 _ hU
+    refine ⟨w, hU.symm, 2, ?_⟩
+    let E0 : Env := (L.RES, w) :: L.menv [] P
+    have hcond : PE lay E0 (.prim .nat_eq [.var L.D, Lin.lit0]) (.bool true) := by
+      have := PE_nat_eq_D L lay E0 0 (by simp only [E0, Lin.menv, lookup_ne _ _ hDR, lookup_eq, List.length_nil])
+      simpa using this
+    have hret : Runs lay (fun d => execBlockD d E0 [.return_ (.var L.RES)]) 0 (.ret w) :=
+      runs_cons_stop lay E0 _ [] 0 _ (by intro e h; cases h)
+        (runs_return lay E0 _ w (PE_var lay E0 _ _ (by simp only [E0, lookup_eq]) hw0))
+    have hs1 := runs_scoped lay E0 E0 _ _ _ hret
+    have hif := runs_if_true lay E0 (.prim .nat_eq [.var L.D, Lin.lit0]) [.return_ (.var L.RES)]
+      [.assign [(L.D, .prim .nat_sub [.var L.D, Lin.lit1])],
+       .let_ L.v' L.tyv (.prim .stack_top [.var L.SK]),
+       .assign [(L.SK, .prim .stack_pop [.var L.SK])],
+       .let_ L.rv' L.fd.ret (.var L.RES),
+       .assign [(L.RES, L.K')],
+       .continue_] _ _ hcond hs1
+    have hb := runs_cons_stop lay E0 (.if_ (.prim .nat_eq [.var L.D, Lin.lit0]) [.return_ (.var L.RES)]
+      [.assign [(L.D, .prim .nat_sub [.var L.D, Lin.lit1])],
+       .let_ L.v' L.tyv (.prim .stack_top [.var L.SK]),
+       .assign [(L.SK, .prim .stack_pop [.var L.SK])],
+       .let_ L.rv' L.fd.ret (.var L.RES),
+       .assign [(L.RES, L.K')],
+       .continue_]) [] _ _ (by intro e h; cases h) hif
+    have hs2 := runs_scoped lay E0 E0 _ _ _ hb
+    exact runs_loop_ret lay E0 L.unwindBody _ w hs2
+  | cons sv S0 ih =>
+    intro w out hw0 hS hU
+    obtain ⟨x, hx, hK, hrest⟩ := hU
+    have hsv : coerce L.tyv sv = sv := hS sv (by simp)
+    obtain ⟨w2, hw2, T2, hT2⟩ := ih x out hx (fun a ha => hS a (by simp [ha])) hrest
+    refine ⟨w2, hw2, 1 + 6 + T2, ?_⟩
+    exact runs_loop_cont lay _ _ L.unwindBody 6 T2 _ (unwind_step L lay hw P sv w x S0 hw0 hsv hx hK) hT2
+
+
+/-! ## The recursion, as a relation, and the machine over it -/
+
+theorem PEL_cong (lay : Layouts) (S : String → Prop) (E E' : Env) (es : List Expr) (xs : List Val)
+    (hs : ∀ a ∈ es, SimpleOn S a) (hl : ∀ n, S n → E.lookup n = E'.lookup n) (h : PEL lay E es xs) :
+    PEL lay E' es xs := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D, fun d hd q s hq => ?_⟩
+  rw [← mapM_congr es (evalExprD d E) (evalExprD d E') (fun a ha => eval_cong S d a E E' (hs a ha) hl)]
+  exact hD d hd q s hq
+
+theorem bindParams_keys : ∀ (ps : List (String × Ty)) (as : List Val), as.length = ps.length →
+    (bindParams ps as).map (·.1) = ps.map (·.1)
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | (n, t) :: ps, a :: as, h => by
+    have := bindParams_keys ps as (by simpa using h)
+    simp only [bindParams, List.zip_cons_cons, List.map_cons] at this ⊢
+    rw [this]
+
+theorem assignGo_append (n : String) (v : Val) : ∀ (X l : Env), n ∉ X.map (·.1) →
+    assignVar.go n v (X ++ l) = X ++ assignVar.go n v l
+  | [], l, _ => rfl
+  | (k, w) :: X, l, h => by
+    simp only [List.map_cons, List.mem_cons, not_or] at h
+    rw [List.cons_append, assignGo_cons]
+    have : (k == n) = false := beq_false_of_ne (Ne.symm h.1)
+    simp only [this]
+    rw [assignGo_append n v X l h.2]
+    rfl
+
+theorem assignAll_zip : ∀ (names : List String) (as' : List Val) (X Q : Env),
+    names.Nodup → (∀ n ∈ names, n ∉ X.map (·.1)) → Q.map (·.1) = names → as'.length = names.length →
+    assignAll (X ++ Q) (names.zip as') = X ++ names.zip as' := by
+  intro names
+  induction names with
+  | nil =>
+    intro as' X Q _ _ hQ hl
+    have : as' = [] := by simpa using hl
+    subst this
+    have : Q = [] := by simpa using hQ
+    subst this
+    simp [assignAll]
+  | cons n ns ih =>
+    intro as' X Q hnd hX hQ hl
+    cases as' with
+    | nil => simp at hl
+    | cons a as0 =>
+      cases Q with
+      | nil => simp at hQ
+      | cons q Q0 =>
+        obtain ⟨k, q0⟩ := q
+        simp only [List.map_cons, List.cons.injEq] at hQ
+        obtain ⟨rfl, hQ0⟩ := hQ
+        have hnX : k ∉ X.map (·.1) := hX k (by simp)
+        have hnd' := List.nodup_cons.mp hnd
+        simp only [List.zip_cons_cons, assignAll, List.foldl_cons]
+        rw [assignGo_append k a X _ hnX, assignGo_cons]
+        simp only [beq_self_eq_true, ite_true]
+        have := ih as0 (X ++ [(k, a)]) Q0 hnd'.2 (by
+          intro m hm
+          simp only [List.map_append, List.map_cons, List.map_nil, List.mem_append, List.mem_singleton,
+            not_or]
+          exact ⟨hX m (by simp [hm]), fun h => hnd'.1 (h ▸ hm)⟩) hQ0 (by simpa using hl)
+        simp only [assignAll] at this
+        rw [List.append_assoc] at this
+        simpa using this
+
 end Correctness.Passes
