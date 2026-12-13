@@ -1330,44 +1330,44 @@ call names its function by the identifier the printer wrote. -/
 open Lean (Json) in
 mutual
 partial def dE : Ast.TExpr → PM Json
-  | .id n => return Json.mkObj [("k", "id"), ("n", n)]
-  | .big n => return Json.mkObj [("k", "big"), ("v", toString n)]
-  | .num n => return Json.mkObj [("k", "num"), ("v", toString n)]
-  | .str s => return Json.mkObj [("k", "str"), ("v", s)]
-  | .bool b => return Json.mkObj [("k", "bool"), ("v", b)]
-  | .undef => return Json.mkObj [("k", "undef")]
-  | .null => return Json.mkObj [("k", "null")]
-  | .paren e => return Json.mkObj [("k", "paren"), ("e", ← dE e)]
-  | .bin op a b => return Json.mkObj [("k", "bin"), ("op", binSym op), ("a", ← dE a), ("b", ← dE b)]
-  | .un .not a => return Json.mkObj [("k", "un"), ("op", "!"), ("a", ← dE a)]
-  | .un .neg a => return Json.mkObj [("k", "un"), ("op", "-"), ("a", ← dE a)]
+  | .id n => return Json.mkObj [("k", Json.str "id"), ("n", n)]
+  | .big n => return Json.mkObj [("k", Json.str "big"), ("v", toString n)]
+  | .num n => return Json.mkObj [("k", Json.str "num"), ("v", toString n)]
+  | .str s => return Json.mkObj [("k", Json.str "str"), ("v", s)]
+  | .bool b => return Json.mkObj [("k", Json.str "bool"), ("v", b)]
+  | .undef => return Json.mkObj [("k", Json.str "undef")]
+  | .null => return Json.mkObj [("k", Json.str "null")]
+  | .paren e => return Json.mkObj [("k", Json.str "paren"), ("e", ← dE e)]
+  | .bin op a b => return Json.mkObj [("k", Json.str "bin"), ("op", binSym op), ("a", ← dE a), ("b", ← dE b)]
+  | .un .not a => return Json.mkObj [("k", Json.str "un"), ("op", Json.str "!"), ("a", ← dE a)]
+  | .un .neg a => return Json.mkObj [("k", Json.str "un"), ("op", Json.str "-"), ("a", ← dE a)]
   | .call f as => do
-    let callee := Json.mkObj [("k", "id"), ("n", ← useSymbol f)]
-    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+    let callee := Json.mkObj [("k", Json.str "id"), ("n", ← useSymbol f)]
+    return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
   | .rt f as => do
-    let callee := Json.mkObj [("k", "mem"), ("e", Json.mkObj [("k", "id"), ("n", "rt")]), ("p", f)]
-    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
-  | .member e f => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", fieldId f)]
-  | .prop e n => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", n)]
+    let callee := Json.mkObj [("k", Json.str "mem"), ("e", Json.mkObj [("k", Json.str "id"), ("n", Json.str "rt")]), ("p", f)]
+    return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .member e f => return Json.mkObj [("k", Json.str "mem"), ("e", ← dE e), ("p", fieldId f)]
+  | .prop e n => return Json.mkObj [("k", Json.str "mem"), ("e", ← dE e), ("p", n)]
   | .method e n as => do
-    let callee := Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", n)]
-    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
-  | .index e i => return Json.mkObj [("k", "idx"), ("e", ← dE e), ("i", ← dE i)]
-  | .arr xs => return Json.mkObj [("k", "arr"), ("xs", Json.arr (← xs.mapM dE).toArray)]
-  | .cast e t => return Json.mkObj [("k", "as"), ("e", ← dE e), ("t", ← ty t)]
-  | .asConst e => return Json.mkObj [("k", "as"), ("e", ← dE e), ("t", "const")]
+    let callee := Json.mkObj [("k", Json.str "mem"), ("e", ← dE e), ("p", n)]
+    return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .index e i => return Json.mkObj [("k", Json.str "idx"), ("e", ← dE e), ("i", ← dE i)]
+  | .arr xs => return Json.mkObj [("k", Json.str "arr"), ("xs", Json.arr (← xs.mapM dE).toArray)]
+  | .cast e t => return Json.mkObj [("k", Json.str "as"), ("e", ← dE e), ("t", ← ty t)]
+  | .asConst e => return Json.mkObj [("k", Json.str "as"), ("e", ← dE e), ("t", Json.str "const")]
   | .obj tag ps => do
     let fs ← ps.mapM fun (n, e) => return Json.mkObj [("n", fieldId n), ("v", ← dE e)]
     let fs := match tag with
-      | some t => Json.mkObj [("n", "tag"), ("v", Json.mkObj [("k", "str"), ("v", t)])] :: fs
+      | some t => Json.mkObj [("n", Json.str "tag"), ("v", Json.mkObj [("k", Json.str "str"), ("v", t)])] :: fs
       | none => fs
-    return Json.mkObj [("k", "obj"), ("props", Json.arr fs.toArray)]
-  | .kv1 k e => return Json.mkObj [("k", "obj"), ("props", Json.arr #[Json.mkObj [("n", k), ("v", ← dE e)]])]
-  | .inn k e => return Json.mkObj [("k", "in"), ("n", k), ("e", ← dE e)]
-  | .tagOf e => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", "tag")]
+    return Json.mkObj [("k", Json.str "obj"), ("props", Json.arr fs.toArray)]
+  | .kv1 k e => return Json.mkObj [("k", Json.str "obj"), ("props", Json.arr #[Json.mkObj [("n", k), ("v", ← dE e)]])]
+  | .inn k e => return Json.mkObj [("k", Json.str "in"), ("n", k), ("e", ← dE e)]
+  | .tagOf e => return Json.mkObj [("k", Json.str "mem"), ("e", ← dE e), ("p", Json.str "tag")]
   | .bigintOf e => do
-    let callee := Json.mkObj [("k", "id"), ("n", "BigInt")]
-    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr #[← dE e])]
+    let callee := Json.mkObj [("k", Json.str "id"), ("n", Json.str "BigInt")]
+    return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr #[← dE e])]
 
 partial def dBlock (b : List Ast.TStmt) : PM Json := do
   let mut out : Array Json := #[]
@@ -1378,9 +1378,9 @@ partial def dBlock (b : List Ast.TStmt) : PM Json := do
 partial def dIf (c : Ast.TExpr) (t : List Ast.TStmt) (e : Ast.TElse) : PM Json := do
   let els ← match e with
     | .none => pure Json.null
-    | .blk b => pure (Json.mkObj [("k", "blk"), ("b", ← dBlock b)])
+    | .blk b => pure (Json.mkObj [("k", Json.str "blk"), ("b", ← dBlock b)])
     | .elif c t e => dIf c t e
-  return Json.mkObj [("k", "if"), ("c", ← dE c), ("t", ← dBlock t), ("e", els)]
+  return Json.mkObj [("k", Json.str "if"), ("c", ← dE c), ("t", ← dBlock t), ("e", els)]
 
 /-- `none` for a statement the printer leaves out (a binding nothing reads). -/
 partial def dStmt (s : Ast.TStmt) : PM (Option Json) := do
@@ -1388,25 +1388,25 @@ partial def dStmt (s : Ast.TStmt) : PM (Option Json) := do
   | .const n used annot e =>
     if !used then return none else
     let t ← match annot with | some t => pure (Json.str (← ty t)) | none => pure Json.null
-    return some (Json.mkObj [("k", "const"), ("n", n), ("t", t), ("e", ← dE e)])
-  | .letD n t => return some (Json.mkObj [("k", "let"), ("n", n), ("t", ← ty t), ("e", Json.null)])
-  | .letI n t e => return some (Json.mkObj [("k", "let"), ("n", n), ("t", ← ty t), ("e", ← dE e)])
-  | .assign n e => return some (Json.mkObj [("k", "assign"), ("n", n), ("e", ← dE e)])
+    return some (Json.mkObj [("k", Json.str "const"), ("n", n), ("t", t), ("e", ← dE e)])
+  | .letD n t => return some (Json.mkObj [("k", Json.str "let"), ("n", n), ("t", ← ty t), ("e", Json.null)])
+  | .letI n t e => return some (Json.mkObj [("k", Json.str "let"), ("n", n), ("t", ← ty t), ("e", ← dE e)])
+  | .assign n e => return some (Json.mkObj [("k", Json.str "assign"), ("n", n), ("e", ← dE e)])
   | .assignMany ns es =>
-    return some (Json.mkObj [("k", "assignm"), ("ns", Json.arr (ns.map Json.str).toArray),
+    return some (Json.mkObj [("k", Json.str "assignm"), ("ns", Json.arr (ns.map Json.str).toArray),
       ("es", Json.arr (← es.mapM dE).toArray)])
-  | .ret e => return some (Json.mkObj [("k", "ret"), ("e", ← dE e)])
-  | .cont => return some (Json.mkObj [("k", "cont")])
-  | .brk => return some (Json.mkObj [("k", "brk")])
-  | .loop b => return some (Json.mkObj [("k", "while"), ("b", ← dBlock b)])
+  | .ret e => return some (Json.mkObj [("k", Json.str "ret"), ("e", ← dE e)])
+  | .cont => return some (Json.mkObj [("k", Json.str "cont")])
+  | .brk => return some (Json.mkObj [("k", Json.str "brk")])
+  | .loop b => return some (Json.mkObj [("k", Json.str "while"), ("b", ← dBlock b)])
   | .ifS c t e => return some (← dIf c t e)
   | .switch d cases dflt =>
     let cs ← cases.mapM fun (l, b) => return Json.mkObj [("l", l), ("b", ← dBlock b)]
     let df ← match dflt with
       | .none => pure Json.null
-      | .blk b => pure (Json.mkObj [("k", "blk"), ("b", ← dBlock b)])
-      | .bad t v => pure (Json.mkObj [("k", "bad"), ("ty", t), ("x", ← dE v)])
-    return some (Json.mkObj [("k", "switch"), ("d", ← dE d), ("cases", Json.arr cs.toArray), ("dflt", df)])
+      | .blk b => pure (Json.mkObj [("k", Json.str "blk"), ("b", ← dBlock b)])
+      | .bad t v => pure (Json.mkObj [("k", Json.str "bad"), ("ty", t), ("x", ← dE v)])
+    return some (Json.mkObj [("k", Json.str "switch"), ("d", ← dE d), ("cases", Json.arr cs.toArray), ("dflt", df)])
 end
 
 /-! ## Declarations -/
