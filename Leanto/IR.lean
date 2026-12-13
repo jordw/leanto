@@ -416,50 +416,81 @@ What the simplifier (Leanto/IR/Simplify.lean) and the backends build on: the
 names a block binds, how often each variable is used, and substitution (which
 rebuilds primitives through `peephole`). -/
 
+/-! Structural (total) versions: the simplifier is proved about these
+(Correctness/Passes/Simplify.lean), so none of them may be `partial`. -/
+
+mutual
+/-- Names bound in a block, not looking into nested lambdas. -/
+def boundInB (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => boundInB (boundInS acc st) rest
+
+def boundInS (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ n .. | .declare n _ | .var_ n .. => acc.insert n
+  | .match_ _ _ arms d =>
+    let acc := boundInArms acc arms
+    match d with | some b => boundInB acc b | none => acc
+  | .if_ _ t e => boundInB (boundInB acc t) e
+  | .loop b => boundInB acc b
+  | _ => acc
+
+def boundInArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ bs b :: arms => boundInArms (boundInB (bs.foldl (fun a (_, l) => a.insert l) acc) b) arms
+end
+
 /-- Names bound in `b`, not looking into nested lambdas. -/
-partial def boundIn (b : List Stmt) : Std.HashSet String :=
-  b.foldl (init := {}) fun acc st => match st with
-    | .let_ n .. | .declare n _ | .var_ n .. => acc.insert n
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun acc arm => match arm with
-        | .mk _ bs b => (bs.foldl (fun a (_, l) => a.insert l) acc).union (boundIn b)) acc
-      match d with | some b => acc.union (boundIn b) | none => acc
-    | .if_ _ t e => (acc.union (boundIn t)).union (boundIn e)
-    | .loop b => acc.union (boundIn b)
-    | _ => acc
+def boundIn (b : List Stmt) : Std.HashSet String := boundInB {} b
 
 /- Use counts. `scope` holds the names bound inside the innermost enclosing
 lambda or loop (`none` at top level); a use of a name bound outside it counts 2. -/
 mutual
-partial def countExpr (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
+def countExpr (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
     Expr → Std.HashMap String Nat
   | .var n =>
     let w := match scope with | some sc => if sc.contains n then 1 else 2 | none => 1
     m.insert n (m.getD n 0 + w)
   | .lit _ => m
-  | .call _ as | .prim _ as => as.foldl (countExpr scope) m
-  | .apply f as => as.foldl (countExpr scope) (countExpr scope m f)
+  | .call _ as | .prim _ as => countExprs scope m as
+  | .apply f as => countExprs scope (countExpr scope m f) as
   | .field e _ => countExpr scope m e
-  | .construct _ _ as => as.foldl (fun m (_, e) => countExpr scope m e) m
+  | .construct _ _ as => countFields scope m as
   | .lambda ps _ b => countBlock (some ((boundIn b).insertMany (ps.map (·.1)))) m b
 
-partial def countStmt (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
+def countExprs (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
+    List Expr → Std.HashMap String Nat
+  | [] => m
+  | e :: es => countExprs scope (countExpr scope m e) es
+
+def countFields (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
+    List (String × Expr) → Std.HashMap String Nat
+  | [] => m
+  | (_, e) :: es => countFields scope (countExpr scope m e) es
+
+def countStmt (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
     Stmt → Std.HashMap String Nat
   | .let_ _ _ e | .var_ _ _ e => countExpr scope m e
   | .declare .. | .continue_ | .unreachable_ => m
-  | .assign ts => ts.foldl (fun m (_, e) => countExpr scope m e) m
+  | .assign ts => countFields scope m ts
   | .match_ s _ arms d =>
     -- a scrutinee is read again by each arm's bindings: never inline into it
     let m := countExpr scope (countExpr scope m s) s
-    let m := arms.foldl (fun m arm => match arm with | .mk _ _ b => countBlock scope m b) m
+    let m := countArms scope m arms
     match d with | some b => countBlock scope m b | none => m
   | .if_ c t e => countBlock scope (countBlock scope (countExpr scope m c) t) e
   | .loop b => countBlock (some (boundIn b)) m b
   | .return_ e => countExpr scope m e
 
-partial def countBlock (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat)
+def countArms (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat) :
+    List Arm → Std.HashMap String Nat
+  | [] => m
+  | .mk _ _ b :: arms => countArms scope (countBlock scope m b) arms
+
+def countBlock (scope : Option (Std.HashSet String)) (m : Std.HashMap String Nat)
     (b : List Stmt) : Std.HashMap String Nat :=
-  b.foldl (countStmt scope) m
+  match b with
+  | [] => m
+  | st :: rest => countBlock scope (countStmt scope m st) rest
 end
 
 /-- Local simplifications of primitive calls. -/
@@ -526,43 +557,73 @@ def peephole : IR.Prim → List Expr → Expr
     | _, _ => .prim op as
 
 mutual
-partial def substExpr (inl : Std.HashSet String) (s : Std.HashMap String Expr) : Expr → Expr
+def substExpr (inl : Std.HashSet String) (s : Std.HashMap String Expr) : Expr → Expr
   | .var n => s.getD n (.var n)
   | .lit l => .lit l
-  | .call f as => .call f (as.map (substExpr inl s))
-  | .prim op as => peephole op (as.map (substExpr inl s))
-  | .apply f as => .apply (substExpr inl s f) (as.map (substExpr inl s))
+  | .call f as => .call f (substExprs inl s as)
+  | .prim op as => peephole op (substExprs inl s as)
+  | .apply f as => .apply (substExpr inl s f) (substExprs inl s as)
   | .field e f => .field (substExpr inl s e) f
-  | .construct t c as => .construct t c (as.map fun (n, e) => (n, substExpr inl s e))
-  | .lambda ps r b => .lambda ps r (substBlock inl s b)
+  | .construct t c as => .construct t c (substFields inl s as)
+  | .lambda ps r b => .lambda ps r (substBlockM inl s b).1
 
-/-- `inl`: the temporaries to inline. -/
-partial def substBlock (inl : Std.HashSet String) (s : Std.HashMap String Expr) :
-    List Stmt → List Stmt
+def substExprs (inl : Std.HashSet String) (s : Std.HashMap String Expr) : List Expr → List Expr
   | [] => []
+  | e :: es => substExpr inl s e :: substExprs inl s es
+
+def substFields (inl : Std.HashSet String) (s : Std.HashMap String Expr) :
+    List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: es => (n, substExpr inl s e) :: substFields inl s es
+
+/-- `substBlockM`: the statements of a block, and the map of inlined
+temporaries at its end. A flattened `if` (a literal condition) hands its
+branch's map on to the statements after it, as the flat list would. -/
+def substBlockM (inl : Std.HashSet String) (s : Std.HashMap String Expr) :
+    List Stmt → List Stmt × Std.HashMap String Expr
+  | [] => ([], s)
   | .let_ n t e :: rest =>
     let e := substExpr inl s e
-    if inl.contains n then substBlock inl (s.insert n e) rest
-    else .let_ n t e :: substBlock inl s rest
+    if inl.contains n then substBlockM inl (s.insert n e) rest
+    else
+      let (r, s') := substBlockM inl s rest
+      (.let_ n t e :: r, s')
   | .if_ c t e :: rest =>
     -- a condition that folded to a literal (`if "+" == ""`) keeps one branch
     match substExpr inl s c with
-    | .lit (.bool true) => substBlock inl s (t ++ rest)
-    | .lit (.bool false) => substBlock inl s (e ++ rest)
-    | c => .if_ c (substBlock inl s t) (substBlock inl s e) :: substBlock inl s rest
+    | .lit (.bool true) =>
+      let (r1, s1) := substBlockM inl s t
+      let (r2, s2) := substBlockM inl s1 rest
+      (r1 ++ r2, s2)
+    | .lit (.bool false) =>
+      let (r1, s1) := substBlockM inl s e
+      let (r2, s2) := substBlockM inl s1 rest
+      (r1 ++ r2, s2)
+    | c =>
+      let (r, s') := substBlockM inl s rest
+      (.if_ c (substBlockM inl s t).1 (substBlockM inl s e).1 :: r, s')
   | st :: rest =>
     let st := match st with
-      | .assign ts => .assign (ts.map fun (n, e) => (n, substExpr inl s e))
+      | .assign ts => .assign (substFields inl s ts)
       | .var_ n t e => .var_ n t (substExpr inl s e)
       | .match_ sc t arms d => .match_ (substExpr inl s sc) t
-          (arms.map fun | .mk c bs b => .mk c bs (substBlock inl s b))
-          (d.map (substBlock inl s))
-      | .if_ c t e => .if_ (substExpr inl s c) (substBlock inl s t) (substBlock inl s e)
-      | .loop b => .loop (substBlock inl s b)
+          (substArms inl s arms) (match d with | some b => some (substBlockM inl s b).1 | none => none)
+      | .if_ c t e => .if_ (substExpr inl s c) (substBlockM inl s t).1 (substBlockM inl s e).1
+      | .loop b => .loop (substBlockM inl s b).1
       | .return_ e => .return_ (substExpr inl s e)
       | st => st
-    st :: substBlock inl s rest
+    let (r, s') := substBlockM inl s rest
+    (st :: r, s')
+
+def substArms (inl : Std.HashSet String) (s : Std.HashMap String Expr) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (substBlockM inl s b).1 :: substArms inl s arms
 end
+
+/-- `inl`: the temporaries to inline. -/
+def substBlock (inl : Std.HashSet String) (s : Std.HashMap String Expr) (b : List Stmt) :
+    List Stmt :=
+  (substBlockM inl s b).1
 
 /-! ## Generic traversals -/
 
