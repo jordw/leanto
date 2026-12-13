@@ -11,6 +11,7 @@ import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
 import Leanto.Transcribe
+import Leanto.Validate
 
 /-!
 # The `leanto` command line
@@ -34,6 +35,8 @@ def usage : String :=
        leanto dump-ir --lean <Module>             each @[leanto] function as a Lean definition <f>_ir
                                                   from its plain IR, primitives as Lower/Prims.lean maps
                                                   them; refused functions say why (Leanto/Transcribe.lean)
+       leanto validate <Module>                   the translation check of each exported function (`gen --validate`):
+                                                  proved, or tested only and why (Leanto/Validate.lean)
        leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs] [--json api]
                                                   generate TypeScript, Ruby, Python, Java, Go or Rust into <dir>;
                                                   --runtime package imports the runtime installed from
@@ -47,6 +50,8 @@ def usage : String :=
                                                   cost lint's severity (Leanto/CostLint.lean):
                                                   warnings for accidentally superlinear Lean source,
                                                   errors (exit 1, nothing written) with =error
+                                                  --validate: each exported function's doc comment says
+                                                  whether its plain IR's transcription is proved equal to it
        leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
@@ -148,6 +153,11 @@ never re-checked by `importModules`, at any trust level: `leanto check`
 trusts the `.olean` files `lake build` wrote.) -/
 def trustLevel : UInt32 := 0
 
+/-- Set by `gen --validate` and `validate`: the environment also imports the
+hint lemmas of Correctness/Validate/Hints.lean, when the search path has them
+(a host project does not), and is kept for the second lowering. -/
+initialize validateRef : IO.Ref Bool ← IO.mkRef false
+
 /-- Import `mod` with environment extensions loaded: without `loadExts`, the
 `@[leanto]` attribute, matcher info, instances and equation lemmas are missing. -/
 def loadEnv (mod : Name) : IO Environment := do
@@ -155,8 +165,16 @@ def loadEnv (mod : Name) : IO Environment := do
     if m == mod then return env
   let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
   initSearchPath sysroot sp
-  let env ← importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
-  if ← batchRef.get then envCache.set (some (mod, env))
+  let validate ← validateRef.get
+  -- the hint module, if this search path has it (its `.olean`)
+  let hints : Array Import ← if !validate then pure #[] else
+    try
+      if ← (← findOLean Leanto.Validate.hintModule).pathExists then
+        pure #[{ module := Leanto.Validate.hintModule }]
+      else pure #[]
+    catch _ => pure #[]
+  let env ← importModules (#[{ module := mod }] ++ hints) {} (trustLevel := trustLevel) (loadExts := true)
+  if (← batchRef.get) || validate then envCache.set (some (mod, env))
   return env
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
@@ -186,6 +204,27 @@ def lowerModule (mod : Name) (traits := false) (plain := false) : IO (Option (Ar
 def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   let some mods ← lowerModule mod (plain := plain) | return 1
   IO.println (Lean.toJson mods).pretty
+  return 0
+
+/-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
+their plain IR, transcribed and proved equal to the functions in the
+environment (Leanto/Validate.lean). `none` if the module does not lower. -/
+def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict)) := do
+  let some mods ← lowerModule mod (plain := true) | return none
+  let env ← loadEnv mod
+  let tagged := Leanto.exportedDecls env
+  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns.filter (tagged.contains ·.name)
+  return some (← Leanto.Validate.verdicts env fns)
+
+/-- `leanto validate [--verbose] <Module>`: one line per exported function, its
+verdict; `--verbose` adds the first error of each failed proof. -/
+def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
+  validateRef.set true
+  let some vs ← validateModule mod | return 1
+  for v in vs do
+    IO.println s!"{v.fn} {if v.proved then "proved" else s!"tested only: {v.why}"}"
+    if verbose && !v.detail.isEmpty then IO.println s!"  {v.detail}"
+  IO.println s!"{vs.filter (·.proved) |>.size} of {vs.size} exported functions proved"
   return 0
 
 /-- `leanto dump-ir --lean <Module>` (proofs-0.8 M0): the typed transcription of
@@ -472,7 +511,16 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   let langCode := lang.code
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
+  if o.validate then validateRef.set true
   let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
+  -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
+  -- in its doc comment; without it nothing changes
+  let mods ← if !o.validate then pure mods else
+    match ← validateModule mod with
+    | none => return 1
+    | some vs =>
+      IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"
+      pure (Leanto.Validate.attach mods vs)
   -- `--proofs`: each public function's contract, printed in its doc comment
   -- by every backend (one renderer: Backend/Common.lean). Without it
   -- nothing changes.
@@ -618,6 +666,7 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
   | "--borrow-params" :: rest, o =>
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | "--validate" :: rest, o => if o.validate then none else genOptions lang rest { o with validate := true }
   | "--cost-lint" :: v :: rest, o =>
     if o.costLint != "warn" || !["warn", "error", "off"].contains v then none
     else genOptions lang rest { o with costLint := v }
@@ -1305,6 +1354,8 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
   | ["dump-ir", "--lean", mod] => dumpLean mod.toName
+  | ["validate", mod] => validateCmd mod.toName false
+  | ["validate", "--verbose", mod] => validateCmd mod.toName true
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
     match findLang langs code, genOptions code opts {} with
     | .ok lang, some o =>
