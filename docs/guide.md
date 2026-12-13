@@ -242,6 +242,7 @@ The other commands:
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
 | `leanto dump-ir --plain <Module>` | the same IR before `Machine` (the stack-and-loop rewrite of deep recursion): the bodies lowering passes to the passes after it, as JSON; the input of translation validation (`Correctness/Validate/`) |
 | `leanto dump-ir --lean <Module>` | a Lean definition `<f>_ir` for each `@[leanto]` function, from its plain IR, with each primitive written as the Lean function `Lower/Prims.lean` maps it to (`Leanto/Transcribe.lean`); a function it cannot transcribe is printed as `-- refused <f>: <reason>` and has no definition |
+| `leanto validate [--verbose] <Module>` | each public function, proved or tested only and why: the check `gen --validate` labels its doc comments with ([Translation labels](#translation-labels-gen---validate)) |
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise); a proved spec whose statement says nothing (`True`, `x = x`, `P → P`) is a warning, not a failure ([vacuous specs](#contracts-what-a-generated-function-guarantees)) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms (per function, not per module: `leanto contract`, [Contracts](#contracts-what-a-generated-function-guarantees)) |
@@ -1541,6 +1542,45 @@ within one version, does not make a record stale.
 Specs about `Billing` can be anywhere: `--proofs Specs Proofs` names the
 directories (or modules) holding both the specs and their proofs, as `leanto
 check` does.
+
+## Translation labels: `gen --validate`
+
+`leanto gen --validate` checks, for each public function, that the Lean
+function equals a typed transcription of its plain IR (the IR before leanto's
+stack and loop rewrite), and says so in the function's doc comment, in every
+language, in one of two words:
+
+```sh
+leanto gen Billing --to ts --out src/gen --validate
+leanto validate Billing          # one line per public function: proved, or tested only and why
+leanto validate --verbose Billing   # and the first Lean error of each failed proof
+```
+
+```
+/**
+ * Lean: `Billing.renew` (Billing.lean:42)
+ * leanto: translation proved (pre-pass IR = source, mechanically checked)
+ */
+```
+
+A function is **proved** when Lean's automation proves its transcription equal
+to it (`funext`, `rfl`, `fun_induction` with `simp_all`, and a few more
+tactics, in order, `Leanto/Validate.lean`), using only Lean's classical axioms.
+It is **tested only** otherwise, and the label says why: the printer refuses it
+(a construct, a type or a primitive it does not transcribe yet, which
+`leanto dump-ir --lean <Module>` names), or the proof does not go through. A
+failed proof is never read as a wrong translation, and a proof is never
+written by hand: the label is what the checker found, and nothing more.
+
+**What the label says, and what it does not.** It is about the plain IR, not
+the generated code: the printer, the primitive table and the backends are
+trusted, and a bug in any of them can make a proved function's generated code
+wrong. It is not a claim about the functions your code calls, unless they carry
+their own label. Without `--validate` the output is unchanged. Hint lemmas
+(`Correctness/Validate/Hints.lean`) are used when leanto runs from its own
+repository, which has them; a host project gets the proofs that need none of
+them. The numbers for leanto's own fixtures and examples are in
+[findings.md](findings.md).
 
 ## Appendix: setting up by hand
 
