@@ -801,4 +801,57 @@ theorem sintShiftCount_correct (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bit
   rw [sintShiftCount_eq a bits (by omega), BitVec.toInt_smod, toInt_ofInt_range bits hw a hx1 hx2, hw8,
     Int.fmod_eq_emod, if_pos (Or.inl (by omega)), Int.add_zero]
 
+/-! ## `sintPow` (Java): the same loop with `sintMul` for each product
+
+`sintMulJ` is the `long` product narrowed to `bits` (`sintSignExtend`), so the
+loop's products equal the TS loop's `asIntN` products (`sintMulJ_eq`). -/
+
+theorem sintMulJ_eq (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64) (x y : Int) :
+    sintMulJ x y bits = asIntN bits (x * y) := by
+  unfold sintMulJ
+  rw [sintSignExtend_eq bits hb _ (jlong_mem _), asIntN_jlong bits hb]
+
+/-- The loop of Java `sintPow`, with `sintMulJ` for each product. -/
+def sintPowLoopJ (bits : Nat) (acc base : Int) (n : Nat) : Int :=
+  if h : n = 0 then acc
+  else
+    sintPowLoopJ bits (if n % 2 = 1 then sintMulJ acc base bits else acc)
+      (sintMulJ base base bits) (n / 2)
+termination_by n
+decreasing_by omega
+
+theorem sintPowLoopJ_eq (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64) (n : Nat) :
+    ∀ acc base : Int, sintPowLoopJ bits acc base n = Correctness.Runtime.TS.sintPowLoop bits acc base n := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro acc base
+    by_cases h0 : n = 0
+    · subst h0
+      rw [sintPowLoopJ, dif_pos rfl, Correctness.Runtime.TS.sintPowLoop_zero]
+    · rw [sintPowLoopJ, dif_neg h0, Correctness.Runtime.TS.sintPowLoop_ne bits acc base n h0]
+      simp only [sintMulJ_eq bits hb]
+      exact ih (n / 2) (by omega) _ _
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static long sintPow(long a, BigInteger n, int bits) {
+    long acc = 1, base = a;
+    BigInteger e = n;
+    while (e.signum() != 0) {
+      if (e.testBit(0)) acc = sintMul(acc, base, bits);
+      base = sintMul(base, base, bits);
+      e = e.shiftRight(1);
+    }
+    return acc;
+  }
+-/
+/-- `IntN.pow` (Java): `sintPow(long a, BigInteger n, int bits)`. -/
+def sintPowJ (a : Int) (n : Nat) (bits : Nat) : Int := sintPowLoopJ bits 1 a n
+
+theorem sintPow_correct (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64)
+    (a : Int) (n : Nat) :
+    sintPowJ a n bits = (BitVec.ofInt bits a ^ n).toInt := by
+  unfold sintPowJ
+  rw [sintPowLoopJ_eq bits hb n 1 a]
+  exact Correctness.Runtime.TS.sintPow_correct bits hb a n
+
 end Correctness.Runtime.Java
