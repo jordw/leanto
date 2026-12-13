@@ -46,7 +46,7 @@ Not trusted: the transcriptions (checked by run.sh) and Lean's own `Nat`, `Int`,
 Proved (`#print axioms` shows only propext, Classical.choice, Quot.sound):
 `natCmp_correct`, `natAdd_correct`, `natSub_correct`, `natMul_correct`,
 `natDiv_correct`, `natMod_correct`, `natPow_correct`, `natShl_correct`,
-`natShr_correct`, `intAdd_correct`, `intSub_correct`, `intMul_correct`,
+`natShr_correct` (every input, see Fixed below), `intAdd_correct`, `intSub_correct`, `intMul_correct`,
 `intNeg_correct`, `intDiv_correct` (Lean's `/`, Euclidean), `intMod_correct`
 (Lean's `%`), `intCmp_correct`, `intToNat_correct`, `intNatAbs_correct`,
 `natToInt_correct`, `uDiv_correct`, `uMod_correct` (any width w),
@@ -57,10 +57,12 @@ Refused, not wrong: `natShl` returns `none` where Go panics (a shift above
 2^32-1 or a big shift count), and `natPow` returns `none` where Go panics (a big
 exponent for a base above 1). The theorems on `some` results say what the value is.
 
-Found: `natShr_divergence`. For a shift count above 2^32-1 with a big
-left operand, `natShr` returns 0 (rt.go:549-551), but Lean's `n / 2^m` is not
-0. The statement gives the witness for every K >= 2^32+5, so the kernel does
-not evaluate the power. Reachable only with a Nat of more than 2^32 bits.
+Fixed (rt.go:549, `Nat.Shr`): a shift count above 2^32-1 of a big value
+returned 0 whatever the value, but Lean's `n / 2^m` is not 0 when n has more
+than 2^32 bits. `Shr` now returns 0 only when the shift count is at least the
+value's bit length (`BitLen`), and shifts otherwise. `natShr_correct` holds
+for every input the runtime can hold: its hypothesis is only that a big
+value's `BitLen` is below 2^63 (H-size: BitLen is an int).
 
 Not covered: `And`, `Or`, `Xor` (rt.go:576-594), `UNat`, `SIntAbs`,
 `SIntToNat` and `SPow` (rt.go:850-915), the `Panic` helpers, and the
@@ -268,26 +270,30 @@ def natShl (n m : GoNat) : Option GoNat :=
     some ⟨n.small * 2 ^ m.small, none⟩
   else some (natOwned (bigShl n.view m.small))
 
-/-- rt.go:549 `Shr`. -/
+/-- rt.go:549 `Shr`: n / 2^m, with a big n shifted by at most its bit length. -/
 /- source: runtime/go/rt/rt.go
 func (n Nat) Shr(m Nat) Nat {
-	if m.big != "" || m.small > math.MaxUint32 {
-		return Nat{}
-	}
 	if n.big == "" {
-		if m.small >= 64 {
+		if m.big != "" || m.small >= 64 {
 			return Nat{}
 		}
 		return Nat{small: n.small >> m.small}
 	}
 	var x, z big.Int
-	return natOwned(z.Rsh(n.view(&x), uint(m.small)))
+	v := n.view(&x)
+	// n < 2^BitLen, so n / 2^m is 0 when m >= BitLen. BitLen is an int, so
+	// it is below 2^63: a big m is at least 2^64 and is never above it.
+	// Otherwise m < BitLen, a shift the value's own size allows.
+	if m.big != "" || m.small >= uint64(v.BitLen()) {
+		return Nat{}
+	}
+	return natOwned(z.Rsh(v, uint(m.small)))
 }
 -/
 def natShr (n m : GoNat) : GoNat :=
-  if m.big ≠ none ∨ m.small > 2 ^ 32 - 1 then ⟨0, none⟩
-  else if n.big = none then
-    if m.small ≥ 64 then ⟨0, none⟩ else ⟨n.small / 2 ^ m.small, none⟩
+  if n.big = none then
+    if m.big ≠ none ∨ 64 ≤ m.small then ⟨0, none⟩ else ⟨n.small / 2 ^ m.small, none⟩
+  else if m.big ≠ none ∨ bigBitLen n.val ≤ m.small then ⟨0, none⟩
   else natOwned (bigRsh n.view m.small)
 
 /-! ## Nat: the proofs -/
@@ -1268,57 +1274,74 @@ theorem natShl_correct (n m : GoNat) (hn : n.Ok) (hm0 : m.big = none)
         rw [e, natOwned_nat]
         exact natOf_spec _
 
-theorem natShr_correct (n m : GoNat) (hn : n.Ok) (hm0 : m.big = none)
-    (hms : m.small ≤ 2 ^ 32 - 1) :
+/-- A natural below 2^j whenever its bit length (`bigBitLen`) is at most j. -/
+theorem lt_pow_of_bigBitLen {x j : Nat} (h : bigBitLen x ≤ j) : x < 2 ^ j := by
+  unfold bigBitLen at h
+  by_cases hx : x = 0
+  · subst hx; exact Nat.two_pow_pos j
+  · rw [if_neg hx] at h
+    exact Nat.lt_of_lt_of_le Nat.lt_log2_self (Nat.pow_le_pow_right (by decide) h)
+
+/-- rt.go:549 `Shr` is Lean's `n >>> m` = `n / 2^m`, for every input. The only
+hypothesis is H-size: a big value's bit length is below 2^63 (`BitLen` is an
+int), which holds for every value a Go program can hold. -/
+theorem natShr_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok)
+    (hsz : n.big ≠ none → bigBitLen n.val < 2 ^ 63) :
     (natShr n m).Ok ∧ (natShr n m).val = n.val / 2 ^ m.val := by
   unfold natShr
-  have hvm := val_none_nat hm0
-  have hc : ¬(m.big ≠ none ∨ m.small > 2 ^ 32 - 1) := by
-    rintro (h1 | h1)
-    · exact h1 hm0
-    · omega
-  rw [if_neg hc, hvm]
+  -- a big m is at least 2^64
+  have hbig : m.big ≠ none → 2 ^ 64 ≤ m.val := by
+    intro h
+    cases hb : m.big with
+    | none => exact absurd hb h
+    | some k =>
+      have hv : m.val = k := by unfold GoNat.val; rw [hb]; rfl
+      rw [hv]; exact big_val_ge hm hb
   by_cases hn0 : n.big = none
   · rw [if_pos hn0]
     have hsn : n.small < 2 ^ 64 := (ok_none_nat hn0).mp hn
-    have hvn := val_none_nat hn0
-    by_cases hk : m.small ≥ 64
+    by_cases hk : m.big ≠ none ∨ 64 ≤ m.small
     · rw [if_pos hk]
-      have hlt : n.small < 2 ^ m.small :=
-        Nat.lt_of_lt_of_le hsn (Nat.pow_le_pow_right (by decide) hk)
-      exact ⟨ok_mk_none (by decide), by rw [val_mk_none, hvn, Nat.div_eq_of_lt hlt]⟩
+      have hmv : 64 ≤ m.val := by
+        by_cases hmn : m.big = none
+        · rw [val_none_nat hmn]
+          rcases hk with h | h
+          · exact absurd hmn h
+          · exact h
+        · have := hbig hmn; omega
+      have h64 : 2 ^ 64 ≤ 2 ^ m.val := Nat.pow_le_pow_right (by decide) hmv
+      have hlt : n.val < 2 ^ m.val := by
+        rw [val_none_nat hn0]
+        exact Nat.lt_of_lt_of_le hsn h64
+      exact ⟨ok_mk_none (by decide), by rw [val_mk_none, Nat.div_eq_of_lt hlt]⟩
     · rw [if_neg hk]
-      exact ⟨ok_mk_none (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) hsn),
-        by rw [val_mk_none, hvn]⟩
+      have hmn : m.big = none := Classical.byContradiction fun h => hk (Or.inl h)
+      have hmv := val_none_nat hmn
+      have hvn := val_none_nat hn0
+      have hsn' : n.small < 2 ^ 64 := hsn
+      exact ⟨ok_mk_none (Nat.lt_of_le_of_lt (Nat.div_le_self n.small (2 ^ m.small)) hsn'),
+        by rw [val_mk_none, hvn, hmv]⟩
   · rw [if_neg hn0]
-    have e : bigRsh n.view m.small = ((n.val / 2 ^ m.small : Nat) : Int) := by
-      unfold bigRsh GoNat.view
-      push_cast
-      rfl
-    rw [e, natOwned_nat]
-    exact natOf_spec _
-
-/-- rt.go:549 `Shr` returns 0 for a shift above 2^32-1, whatever the value. -/
-theorem natShr_big_shift (n m : GoNat) (hm : 2 ^ 32 - 1 < m.small) :
-    (natShr n m).val = 0 := by
-  unfold natShr
-  rw [if_pos (Or.inr hm)]
-  rfl
-
-/-- DIVERGENCE (a finding, not a theorem that the runtime is right): for a shift
-above 2^32-1, rt.go:549-551 returns 0 whatever the value, while Lean's `n >>> m`
-is `n / 2^m`. Witness with K = 2^32+10: n = 2^K (a Nat of 2^32+11 bits, 512 MiB),
-m = 2^32+5. Go: 0. Lean: 2^5 = 32. Reachable only with a Nat of over 2^32 bits.
-Stated for every K, so the kernel never evaluates the power. -/
-theorem natShr_divergence (K : Nat) (hK : 2 ^ 32 + 5 ≤ K) :
-    ∃ n m : GoNat, n.Ok ∧ m.Ok ∧ (natShr n m).val ≠ n.val / 2 ^ m.val := by
-  refine ⟨⟨0, some (2 ^ K)⟩, ⟨2 ^ 32 + 5, none⟩,
-    ⟨Nat.pow_le_pow_right (by decide) (by omega), rfl⟩, ok_mk_none (by decide), ?_⟩
-  have e1 : (⟨0, some (2 ^ K)⟩ : GoNat).val = 2 ^ K := rfl
-  have e2 : (⟨2 ^ 32 + 5, none⟩ : GoNat).val = 2 ^ 32 + 5 := rfl
-  rw [natShr_big_shift _ _ (by decide : 2 ^ 32 - 1 < 2 ^ 32 + 5), e1, e2,
-    Nat.pow_div hK (by decide)]
-  exact Nat.ne_of_lt (Nat.two_pow_pos _)
+    have hsz' := hsz hn0
+    by_cases hk : m.big ≠ none ∨ bigBitLen n.val ≤ m.small
+    · rw [if_pos hk]
+      have hbl : bigBitLen n.val ≤ m.val := by
+        by_cases hmn : m.big = none
+        · rw [val_none_nat hmn]
+          rcases hk with h | h
+          · exact absurd hmn h
+          · exact h
+        · have := hbig hmn; omega
+      exact ⟨ok_mk_none (by decide),
+        by rw [val_mk_none, Nat.div_eq_of_lt (lt_pow_of_bigBitLen hbl)]⟩
+    · rw [if_neg hk]
+      have hmn : m.big = none := Classical.byContradiction fun h => hk (Or.inl h)
+      have e : bigRsh n.view m.small = ((n.val / 2 ^ m.small : Nat) : Int) := by
+        unfold bigRsh GoNat.view
+        push_cast
+        rfl
+      rw [val_none_nat hmn, e, natOwned_nat]
+      exact natOf_spec _
 
 /-! ## Fixed width (rt.go:834-868) and int64 conversions (rt.go:892-904) -/
 
