@@ -1318,4 +1318,129 @@ theorem callFn_inv (d : Nat) (dec : FnDecl) (args : List Val) (p : Program) (s :
       refine ⟨hf, hl', ?_⟩
       exact runM_try_rethrow _ _ p _ _ h2
 
+
+theorem depthExhausted_not_ok {α : Type} (p : Program) (s : EvalState) (a : α) (s1 : EvalState)
+    (h : runM (depthExhausted : EvalM α) p s = .ok (a, s1)) : False := by
+  unfold depthExhausted failWith at h
+  rw [runM_throw] at h
+  cases h
+
+theorem runBody_inv (d : Nat) (env : Env) (ret : Ty) (body : List Stmt) (p : Program) (s : EvalState)
+    (v : Val) (s1 : EvalState) (h : runM (runBodyD d env ret body) p s = .ok (v, s1)) :
+    ∃ d' v0, d = d' + 1 ∧ runM (execBlockD d' env body) p s = .ok (.ret v0, s1) ∧ v = coerce ret v0 := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s v s1 (by unfold runBodyD at h; exact h)).elim
+  | succ d' =>
+    unfold runBodyD at h
+    obtain ⟨fl, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    cases fl with
+    | ret v0 =>
+      rw [runM_pure] at h2
+      cases h2
+      exact ⟨d', v0, rfl, h1, rfl⟩
+    | next e => unfold failWith at h2; rw [runM_throw] at h2; cases h2
+    | cont e => unfold failWith at h2; rw [runM_throw] at h2; cases h2
+
+theorem execBlock_cons_inv (d : Nat) (env : Env) (st : Stmt) (rest : List Stmt) (p : Program)
+    (s : EvalState) (fl : Flow) (s1 : EvalState)
+    (h : runM (execBlockD d env (st :: rest)) p s = .ok (fl, s1)) :
+    ∃ d', d = d' + 1 ∧ ∃ fl1 s2, runM (execStmtD d' env st) p s = .ok (fl1, s2) ∧
+      ((∃ env', fl1 = .next env' ∧ runM (execBlockD d' env' rest) p s2 = .ok (fl, s1)) ∨
+        ((∀ e, fl1 ≠ .next e) ∧ fl = fl1 ∧ s1 = s2)) := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s fl s1 (by unfold execBlockD at h; exact h)).elim
+  | succ d' =>
+    unfold execBlockD at h
+    obtain ⟨fl1, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    refine ⟨d', rfl, fl1, s2, h1, ?_⟩
+    cases fl1 with
+    | next env' => exact Or.inl ⟨env', rfl, h2⟩
+    | ret v =>
+      rw [runM_pure] at h2; cases h2
+      exact Or.inr ⟨(by intro e h; cases h), rfl, rfl⟩
+    | cont e =>
+      rw [runM_pure] at h2; cases h2
+      exact Or.inr ⟨(by intro e h; cases h), rfl, rfl⟩
+
+theorem scoped_inv (d : Nat) (outer inner : Env) (b : List Stmt) (p : Program) (s : EvalState)
+    (fl' : Flow) (s1 : EvalState) (h : runM (scopedBlockD d outer inner b) p s = .ok (fl', s1)) :
+    ∃ d' fl, d = d' + 1 ∧ runM (execBlockD d' inner b) p s = .ok (fl, s1) ∧ fl' = trimFlow outer fl := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s fl' s1 (by unfold scopedBlockD at h; exact h)).elim
+  | succ d' =>
+    unfold scopedBlockD at h
+    obtain ⟨fl, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    cases fl with
+    | next e => rw [runM_pure] at h2; cases h2; exact ⟨d', .next e, rfl, h1, rfl⟩
+    | cont e => rw [runM_pure] at h2; cases h2; exact ⟨d', .cont e, rfl, h1, rfl⟩
+    | ret v => rw [runM_pure] at h2; cases h2; exact ⟨d', .ret v, rfl, h1, rfl⟩
+
+theorem return_inv (d : Nat) (env : Env) (e : Expr) (p : Program) (s : EvalState) (fl : Flow)
+    (s1 : EvalState) (h : runM (execStmtD d env (.return_ e)) p s = .ok (fl, s1)) :
+    ∃ d' x, d = d' + 1 ∧ runM (evalExprD d' env e) p s = .ok (x, s1) ∧ fl = .ret x := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s fl s1 (by unfold execStmtD at h; exact h)).elim
+  | succ d' =>
+    unfold execStmtD at h
+    obtain ⟨x, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    rw [runM_pure] at h2
+    cases h2
+    exact ⟨d', x, rfl, h1, rfl⟩
+
+theorem if_inv (d : Nat) (env : Env) (c : Expr) (tb eb : List Stmt) (p : Program) (s : EvalState)
+    (fl : Flow) (s1 : EvalState) (h : runM (execStmtD d env (.if_ c tb eb)) p s = .ok (fl, s1)) :
+    ∃ d', d = d' + 1 ∧ 1 ≤ s.fuel ∧ ∃ cv s2,
+      runM (evalExprD d' env c) p { s with fuel := s.fuel - 1 } = .ok (cv, s2) ∧
+      ((cv = .bool true ∧ runM (scopedBlockD d' env env tb) p s2 = .ok (fl, s1)) ∨
+       (cv = .bool false ∧ runM (scopedBlockD d' env env eb) p s2 = .ok (fl, s1))) := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s fl s1 (by unfold execStmtD at h; exact h)).elim
+  | succ d' =>
+    unfold execStmtD at h
+    obtain ⟨u, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    obtain ⟨hf, rfl⟩ := runM_tick_inv p s s2 u h1
+    obtain ⟨cv, s3, h3, h4⟩ := runM_bind_inv _ _ p _ _ _ h2
+    refine ⟨d', rfl, hf, cv, s3, h3, ?_⟩
+    cases cv with
+    | bool b =>
+      cases b
+      · exact Or.inr ⟨rfl, h4⟩
+      · exact Or.inl ⟨rfl, h4⟩
+    | _ => all_goals (unfold failWith at h4; rw [runM_throw] at h4; cases h4)
+
+theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (p : Program) (s : EvalState)
+    (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
+    ∃ d' xs s2, d = d' + 1 ∧ runM (as.mapM (evalExprD d' E)) p s = .ok (xs, s2) ∧
+      runM (evalPrim (applyValD d') op xs) p s2 = .ok (x, s1) := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s x s1 (by unfold evalExprD at h; exact h)).elim
+  | succ d' =>
+    unfold evalExprD at h
+    obtain ⟨xs, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    exact ⟨d', xs, s2, rfl, h1, h2⟩
+
+theorem call_inv (d : Nat) (E : Env) (f : Lean.Name) (args : List Expr) (p : Program) (s : EvalState)
+    (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.call f args)) p s = .ok (x, s1)) :
+    ∃ d' vs s2 dec, d = d' + 1 ∧ runM (args.mapM (evalExprD d' E)) p s = .ok (vs, s2) ∧
+      p.fns[f]? = some dec ∧ runM (callFnD d' dec vs) p s2 = .ok (x, s1) := by
+  cases d with
+  | zero => exact (depthExhausted_not_ok p s x s1 (by unfold evalExprD at h; exact h)).elim
+  | succ d' =>
+    unfold evalExprD at h
+    obtain ⟨vs, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
+    obtain ⟨pp, s3, h3, h4⟩ := runM_bind_inv _ _ p s2 _ _ h2
+    have hp : pp = p ∧ s3 = s2 := by
+      have : runM (read : EvalM Program) p s2 = .ok (p, s2) := rfl
+      rw [this] at h3; cases h3; exact ⟨rfl, rfl⟩
+    obtain ⟨rfl, rfl⟩ := hp
+    cases hf : pp.fns[f]? with
+    | none =>
+      rw [hf] at h4
+      unfold refuse at h4
+      rw [runM_throw] at h4
+      cases h4
+    | some dec =>
+      rw [hf] at h4
+      exact ⟨d', vs, s3, dec, rfl, h1, rfl, h4⟩
+
 end Correctness.Passes
