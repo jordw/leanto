@@ -1550,4 +1550,8 @@ theorem lookup_of_mem_keys (P : Env) (n : String) (h : n ∈ P.map (·.1)) : ∃
       obtain ⟨x, hx⟩ := ih this
       exact ⟨x, by rw [lookup_ne _ _ hk]; exact hx⟩
 
+
+#print axioms machine_runs
+#print axioms unwind_runs
+
 end Correctness.Passes

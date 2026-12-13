@@ -1633,3 +1633,26 @@ file in `archive/` covering their period, and update the links above.
   instances rest on the same BitVec-generic lemmas, which cite the
   `sint*_correct` theorems of `TS.lean` and `Java.lean`. Still not covered:
   `sintShift` at the `Int8` level (`a <<< b`), and `toNat`.
+
+## 2026-12-12: the unrecursion loop, machine side (partial)
+
+`Correctness/Passes/UnrecurseLoop.lean` models the loop `Leanto.IR.unrecurse`
+builds for a non-tail self-recursive function of one site and one saved
+variable (shape `Lin`: body `if c then return b else return op(pre ++ [f args]
+++ post)`), and proves the machine half against the total IR evaluator:
+`unwind_runs` (the unwinding loop applies any stack of saved frames in order),
+`machine_base`, `machine_step`, and `machine_runs` (a derivation `Lin.Spec`
+of the recursion makes the loop return a value whose coercion is the
+recursion's result, at some fuel and depth). Fuel and depth are carried by
+`Runs`. Axioms: propext, Classical.choice, Quot.sound only.
+
+Not proved: (O), that a successful run of the original function yields a
+`Lin.Spec` derivation (needs inversion of the body and purity of `c`, `b`,
+`args`, `pre`, `post`; the inversions `callFn_inv`, `runBody_inv`, `if_inv`,
+`call_inv` are in place); the final program-level statement; cursorize and
+the placeholder rename; several sites, several saved variables, match arms;
+the converse. Purity of the expressions (`PureE`, `PureOp`) is a hypothesis,
+not proved of primitives. The template was compared with the real pass output
+on one function (`triangle`) only. Possible precondition gap, not
+confirmed as a bug: the pass excludes a top-level `loop` in the body, but a
+nested one is not obviously excluded.
