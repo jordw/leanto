@@ -22,7 +22,56 @@ archive.
 ## Adding an entry
 
 Add one entry at the top of the entries below (newest first), in the
-same form: `- **<title> (<YYYY-MM-DD>).**` followed by the finding, with
+same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the semantics of the tree, and what is not yet proved (2026-12-12).**
+  Link 3 of proposals/proofs-0.8.md, for TypeScript. `Leanto/Backend/TSAst.lean`
+  is the tree of the subset the backend writes for a body, `TSLower.lean` the
+  pure translator IR -> tree (structural recursion, so the proofs can unfold
+  it; `none` for what is outside the subset), and `TS.lean` prints a tree by
+  concatenation (parentheses are explicit `paren` nodes the translator put
+  where the old printer's precedence would). `Correctness/Target/TS/Sem.lean`
+  evaluates the tree (depth-indexed, `Option`-valued; host operators are
+  definitions marked `-- model:`; the runtime calls are the Lean functions of
+  `Correctness/Runtime/TS.lean`), `Mono.lean` proves a result at some depth
+  stays at every greater one, `Rep.lean` relates IR values to host values.
+  - Byte-identity: `leanto-target-ts compare Fixtures` prints every module twice
+    (old printer, tree printer): 114 files, 266 of 1564 functions come from a
+    tree, 0 files differ. `bin/gen-diff origin/main` is the check on the whole
+    generated output.
+  - Round trip: `tests/target-ts/check.mjs` parses the printed text with
+    `ts.createSourceFile` and converts each body back to the dumped tree:
+    266 functions, 0 differ (negative control: a tampered tree is caught).
+  - Conformance: `leanto-target-ts-conform` draws arguments for the translated
+    functions with scalar/string/list/array/pair parameters and runs each call
+    through the IR evaluator and the tree evaluator (506 agree, 198 results of
+    struct/option type not compared, 0 differ), and `conform.mjs` runs the
+    printed function in node against the tree evaluator's result: 578 calls
+    compared, 578 agree. This found one thing the model had wrong: the host
+    names a field `tag` as `tag_` (`Common.fieldId`), so the tree's semantics
+    applies `fieldId` to member and object property names, and the translator
+    refuses a field named `tag_` (the only collision).
+  - Coverage (`leanto-target-ts coverage Fixtures`): 199 of 1564 functions are
+    translated with every callee translated (what a simulation theorem would
+    cover). The rest: 266 have a uintN/sintN/Float/function type in their
+    signature, then list_cons 91, index_zero 85, lambdas 79, stack_new 74,
+    list_foldl 54, other 53, list_map 39, nat_repr 38, map_empty 30, ...
+    (the command prints the list); 63 are translated but call a function
+    outside the subset.
+  - **Not proved: the simulation theorem** (for every function the translator
+    takes, the tree evaluates to the value the IR evaluator gives). Not
+    finished: the statement is set up (`Rep`, `REnv`), the IR evaluator's
+    monadic inversion lemmas and the per-primitive soundness are not written.
+    So the end-to-end claim "the printed TypeScript means what the IR means" is
+    tested (round trip, 578 node calls), not proved.
+  - Trusted/modelled: the host operators (`strictEq`, `+`, `<`, member, `in`,
+    the tag), `fieldId`, the exported functions' argument checks (`rt.ck*`, printed
+    outside the tree), identifier resolution (`useSymbol`), that a `const` is
+    never assigned (the translator guarantees it), `uniqueLocals` (the identity
+    here), and the printer being a plain concatenation.
+  - If proofs-m3-lazy-bool lands, `bool_and`/`bool_or` become lazy in the IR
+    evaluator and the tree's `&&`/`||` already is; the tree evaluator
+    short-circuits.
+
+- **<title> (<YYYY-MM-DD>).**` followed by the finding, with
 paths and measurements as they are now. Write the entry when the work
 lands, from what the repo shows. When this file passes about 1,500
 lines, move the oldest entries, at an entry boundary, verbatim to a new

@@ -212,7 +212,7 @@ def lowerE (cx : Cx) : IR.Expr → Option (TExpr × Nat)
     let rs ← lowerEs cx as
     some (.call f (rs.map (wrapP · 1)), 19)
   | .field e f =>
-    if f == "fst" || f == "snd" || f == "val" then none
+    if f == "fst" || f == "snd" || f == "val" || f == "tag_" then none
     else do
       let r ← lowerE cx e
       some (.member (wrapP r 19) f, 19)
@@ -237,6 +237,8 @@ def lowerEs (cx : Cx) : List IR.Expr → Option (List (TExpr × Nat))
 def lowerFields (cx : Cx) : List (String × IR.Expr) → Option (List (String × TExpr))
   | [] => some []
   | (n, e) :: fs => do
+    -- `fieldId` writes the field `tag` as `tag_`: a field named `tag_` could collide
+    if n == "tag_" then none
     let x ← lowerE cx e
     let xs ← lowerFields cx fs
     some ((n, wrapP x 1) :: xs)
