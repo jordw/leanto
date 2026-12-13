@@ -332,12 +332,15 @@ jobs:
             ~/.cargo/bin/kani
             ~/.kani
           key: kani-${{ env.KANI_VERSION }}-${{ runner.os }}-${{ runner.arch }}
-      - name: Install Kani and fetch its bundle (on a cache miss)
+      - name: Install Kani (on a cache miss)
         if: steps.kani-cache.outputs.cache-hit != 'true'
         timeout-minutes: 30
-        run: |
-          cargo install --locked kani-verifier --version "$KANI_VERSION"
-          cargo kani setup
+        run: cargo install --locked kani-verifier --version "$KANI_VERSION"
+      # Every run, not only on a miss: setup also installs the pinned nightly
+      # toolchain into ~/.rustup, which the cache does not hold.
+      - name: Kani's setup (its bundle and toolchain)
+        timeout-minutes: 20
+        run: cargo kani setup
       # tests/kani/run.sh: every harness in proved.txt must verify; those in
       # open.txt (division and remainder, not proved yet) run under a 30-minute
       # budget, and a counterexample fails the job while a timeout is only reported.
