@@ -644,4 +644,135 @@ theorem sintToNat_correct (w : Nat) (hw : 1 ≤ w) (x : Int)
   unfold sintToNat
   split <;> omega
 
+/-! ## `sintPow`: square-and-multiply, every product wrapped
+
+`sintPowLoop` transcribes the `while` loop of `sintPow` (runtime/ts/runtime.ts):
+`n & 1n` is `n % 2`, `n >>= 1n` is `n / 2`, and both products are wrapped.
+The BitVec image of the loop is `acc * base ^ n`; `BitVec.pow` is the wrapping
+power that Lean's `IntN.pow` (`x ^ (n+1) = x ^ n * x`) reduces to. -/
+
+/-- One loop state per call: `acc`, `base`, and the remaining exponent `n`. -/
+def sintPowLoop (bits : Nat) (acc base : Int) (n : Nat) : Int :=
+  if h : n = 0 then acc
+  else
+    sintPowLoop bits (if n % 2 = 1 then asIntN bits (acc * base) else acc)
+      (asIntN bits (base * base)) (n / 2)
+termination_by n
+decreasing_by omega
+
+theorem sintPowLoop_zero (bits : Nat) (acc base : Int) : sintPowLoop bits acc base 0 = acc := by
+  rw [sintPowLoop, dif_pos rfl]
+
+theorem sintPowLoop_ne (bits : Nat) (acc base : Int) (n : Nat) (h : n ≠ 0) :
+    sintPowLoop bits acc base n =
+      sintPowLoop bits (if n % 2 = 1 then asIntN bits (acc * base) else acc)
+        (asIntN bits (base * base)) (n / 2) := by
+  rw [sintPowLoop, dif_neg h]
+
+theorem asIntN_range (w : Nat) (hw : 1 ≤ w) (x : Int) :
+    -(2:Int) ^ (w - 1) ≤ asIntN w x ∧ asIntN w x < 2 ^ (w - 1) := by
+  have h := bmod_eq_asIntN w hw x
+  have h1 := BitVec.le_toInt (BitVec.ofInt w x)
+  have h2 := BitVec.toInt_lt (x := BitVec.ofInt w x)
+  rw [BitVec.toInt_ofInt, h] at h1 h2
+  exact ⟨h1, h2⟩
+
+theorem asIntN_idem (w : Nat) (hw : 1 ≤ w) (x : Int) : asIntN w (asIntN w x) = asIntN w x :=
+  asIntN_of_range w hw _ (asIntN_range w hw x).1 (asIntN_range w hw x).2
+
+theorem ofInt_asIntN (w : Nat) (hw : 1 ≤ w) (x : Int) :
+    BitVec.ofInt w (asIntN w x) = BitVec.ofInt w x := by
+  apply BitVec.eq_of_toInt_eq
+  rw [BitVec.toInt_ofInt, BitVec.toInt_ofInt, bmod_eq_asIntN w hw (asIntN w x),
+    bmod_eq_asIntN w hw x, asIntN_idem w hw]
+
+/-- The loop's window: an in-window `acc` stays in the window, and so does the result. -/
+theorem sintPowLoop_window (w : Nat) (hw : 1 ≤ w) (n : Nat) :
+    ∀ acc base : Int, asIntN w acc = acc →
+      asIntN w (sintPowLoop w acc base n) = sintPowLoop w acc base n := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro acc base hacc
+    by_cases h0 : n = 0
+    · subst h0
+      rw [sintPowLoop_zero]
+      exact hacc
+    · rw [sintPowLoop_ne w acc base n h0]
+      apply ih (n / 2) (by omega)
+      split
+      · exact asIntN_idem w hw _
+      · exact hacc
+
+theorem bv_pow_double {w : Nat} (B : BitVec w) (k : Nat) : (B * B) ^ k = B ^ (2 * k) := by
+  induction k with
+  | zero => rw [Nat.mul_zero, BitVec.pow_zero, BitVec.pow_zero]
+  | succ k ih =>
+    rw [BitVec.pow_succ, ih, show 2 * (k + 1) = 2 * k + 1 + 1 by omega, BitVec.pow_succ,
+      BitVec.pow_succ, BitVec.mul_assoc]
+
+/-- The loop's BitVec image: `acc * base ^ n`. -/
+theorem sintPowLoop_bv (w : Nat) (hw : 1 ≤ w) (n : Nat) :
+    ∀ acc base : Int, BitVec.ofInt w (sintPowLoop w acc base n) =
+      BitVec.ofInt w acc * (BitVec.ofInt w base) ^ n := by
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro acc base
+    by_cases h0 : n = 0
+    · subst h0
+      rw [sintPowLoop_zero, BitVec.pow_zero, BitVec.mul_one]
+    · rw [sintPowLoop_ne w acc base n h0, ih (n / 2) (by omega)]
+      have hA : BitVec.ofInt w (if n % 2 = 1 then asIntN w (acc * base) else acc) =
+          if n % 2 = 1 then BitVec.ofInt w acc * BitVec.ofInt w base else BitVec.ofInt w acc := by
+        split
+        · rw [ofInt_asIntN w hw, BitVec.ofInt_mul]
+        · rfl
+      have hB : BitVec.ofInt w (asIntN w (base * base)) = BitVec.ofInt w base * BitVec.ofInt w base := by
+        rw [ofInt_asIntN w hw, BitVec.ofInt_mul]
+      rw [hA, hB, bv_pow_double]
+      by_cases hodd : n % 2 = 1
+      · rw [if_pos hodd]
+        have hn : n = 2 * (n / 2) + 1 := by omega
+        have key : BitVec.ofInt w base ^ n =
+            BitVec.ofInt w base * BitVec.ofInt w base ^ (2 * (n / 2)) := by
+          calc BitVec.ofInt w base ^ n
+              = BitVec.ofInt w base ^ (2 * (n / 2) + 1) := by rw [← hn]
+            _ = BitVec.ofInt w base ^ (2 * (n / 2)) * BitVec.ofInt w base := BitVec.pow_succ
+            _ = BitVec.ofInt w base * BitVec.ofInt w base ^ (2 * (n / 2)) := BitVec.mul_comm _ _
+        rw [key, BitVec.mul_assoc]
+      · rw [if_neg hodd]
+        have he : 2 * (n / 2) = n := by omega
+        rw [he]
+
+theorem sintPow_correct (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64)
+    (a : Int) (n : Nat) :
+    sintPowLoop bits 1 a n = (BitVec.ofInt bits a ^ n).toInt := by
+  have hw : 1 ≤ bits := by omega
+  have hone : asIntN bits 1 = 1 :=
+    asIntN_of_range bits hw 1 (by rcases hb with rfl | rfl | rfl | rfl <;> decide)
+      (by rcases hb with rfl | rfl | rfl | rfl <;> decide)
+  have hwin := sintPowLoop_window bits hw n 1 a hone
+  have hbv := sintPowLoop_bv bits hw n 1 a
+  have h1 : BitVec.ofInt bits (1 : Int) = 1#bits := by
+    rcases hb with rfl | rfl | rfl | rfl <;> rfl
+  rw [h1, BitVec.one_mul] at hbv
+  calc sintPowLoop bits 1 a n
+      = (BitVec.ofInt bits (sintPowLoop bits 1 a n)).toInt := by
+        rw [BitVec.toInt_ofInt, bmod_eq_asIntN bits hw, hwin]
+    _ = (BitVec.ofInt bits a ^ n).toInt := by rw [hbv]
+
+/-- `IntN.pow` as the runtime computes it: the loop from `acc = 1`. -/
+/- source: runtime/ts/runtime.ts
+export function sintPow(bits: number, a: bigint, n: bigint): bigint {
+  let acc = 1n;
+  let base = a;
+  while (n > 0n) {
+    if (n & 1n) acc = BigInt.asIntN(bits, acc * base);
+    base = BigInt.asIntN(bits, base * base);
+    n >>= 1n;
+  }
+  return acc;
+}
+-/
+def sintPow (bits : Nat) (a : Int) (n : Nat) : Int := sintPowLoop bits 1 a n
+
 end Correctness.Runtime.TS
