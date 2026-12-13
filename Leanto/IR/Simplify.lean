@@ -6,6 +6,9 @@ import Leanto.IR
 The passes `Lower` runs on each function it lowers (`lowerFnAt`,
 Leanto/Lower/Driver.lean): `inlineTemps`, `simpBool`, `inlineTemps` again,
 then `dropDead`. They build on IR.lean's use counts and substitution.
+
+Every function here is structural (no `partial`): Correctness/Passes/Simplify.lean
+proves the passes preserve meaning, which needs their definitions to unfold.
 -/
 
 namespace Leanto.IR
@@ -18,80 +21,144 @@ t2 = acc + t1; return t2` into `return acc + a * b`. Values are pure, so this
 never changes meaning; a use inside a lambda counts as many uses, so work is
 never moved into a function that may run repeatedly. -/
 
+mutual
+/-- Temporaries bound to a literal (free to duplicate), added to `acc`. -/
+def literalLetsB (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => literalLetsB (literalLetsS acc st) rest
+
+def literalLetsS (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ n _ (.lit _) => acc.insert n
+  | .let_ _ _ (.lambda _ _ b) => literalLetsB acc b
+  | .match_ _ _ arms d =>
+    let acc := literalLetsArms acc arms
+    match d with | some b => literalLetsB acc b | none => acc
+  | .if_ _ t e => literalLetsB (literalLetsB acc t) e
+  | .loop b => literalLetsB acc b
+  | _ => acc
+
+def literalLetsArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => literalLetsArms (literalLetsB acc b) arms
+end
+
 /-- Temporaries bound to a literal (free to duplicate). -/
-partial def literalLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
-  b.foldl (init := acc) fun acc st => match st with
-    | .let_ n _ (.lit _) => acc.insert n
-    | .let_ _ _ (.lambda _ _ b) => literalLets b acc
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => literalLets b a) acc
-      match d with | some b => literalLets b acc | none => acc
-    | .if_ _ t e => literalLets e (literalLets t acc)
-    | .loop b => literalLets b acc
-    | _ => acc
+def literalLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  literalLetsB acc b
 
 /-- Primitives with an effect: they print Lean's panic message. -/
 def effectPrims : List IR.Prim := [.panic, .panic_unless]
 
+mutual
 /-- Does evaluating `e` have an effect (a panic message)? A lambda is a
 value: its body runs when it is called. -/
-partial def hasEffect : Expr → Bool
-  | .prim op as => effectPrims.contains op || as.any hasEffect
-  | .call _ as => as.any hasEffect
-  | .apply f as => hasEffect f || as.any hasEffect
+def hasEffect : Expr → Bool
+  | .prim op as => effectPrims.contains op || hasEffectExprs as
+  | .call _ as => hasEffectExprs as
+  | .apply f as => hasEffect f || hasEffectExprs as
   | .field e _ => hasEffect e
-  | .construct _ _ as => as.any (hasEffect ·.2)
+  | .construct _ _ as => hasEffectFields as
   | .var _ | .lit _ | .lambda .. => false
 
+def hasEffectExprs : List Expr → Bool
+  | [] => false
+  | e :: es => hasEffect e || hasEffectExprs es
+
+def hasEffectFields : List (String × Expr) → Bool
+  | [] => false
+  | (_, e) :: es => hasEffect e || hasEffectFields es
+end
+
+mutual
 /-- Is `n` used in `e`, outside lambdas? -/
-partial def usedIn (n : String) : Expr → Bool
+def usedIn (n : String) : Expr → Bool
   | .var m => m == n
   | .lit _ | .lambda .. => false
-  | .call _ as | .prim _ as => as.any (usedIn n)
-  | .apply f as => usedIn n f || as.any (usedIn n)
+  | .call _ as | .prim _ as => usedInExprs n as
+  | .apply f as => usedIn n f || usedInExprs n as
   | .field e _ => usedIn n e
-  | .construct _ _ as => as.any (usedIn n ·.2)
+  | .construct _ _ as => usedInFields n as
 
-/-- Temporaries with an effect that may still be inlined: used once, in the
+def usedInExprs (n : String) : List Expr → Bool
+  | [] => false
+  | e :: es => usedIn n e || usedInExprs n es
+
+def usedInFields (n : String) : List (String × Expr) → Bool
+  | [] => false
+  | (_, e) :: es => usedIn n e || usedInFields n es
+end
+
+/-! Temporaries with an effect that may still be inlined: used once, in the
 statement right after them (its value, or an `if`'s condition), which has no
 effect of its own. The effect then happens at the same point, in the same
 order; anywhere else (into a branch, a loop, after another effect) it would
 not. -/
-partial def effectInlinable (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
-  match b with
+mutual
+def effectInlinableB (acc : Std.HashSet String) : List Stmt → Std.HashSet String
   | [] => acc
   | st :: rest =>
-    let acc := match st, rest with
-      | .let_ n _ e, next :: _ =>
-        if !hasEffect e then acc else
-        let ok := match next with
-          | .let_ _ _ e' | .return_ e' | .var_ _ _ e' | .if_ e' .. => usedIn n e' && !hasEffect e'
-          | .assign ts => ts.any (usedIn n ·.2) && !ts.any (hasEffect ·.2)
-          | _ => false
-        if ok then acc.insert n else acc
-      | _, _ => acc
-    let acc := match st with
-      | .let_ _ _ (.lambda _ _ b) => effectInlinable b acc
-      | .match_ _ _ arms d =>
-        let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => effectInlinable b a) acc
-        match d with | some b => effectInlinable b acc | none => acc
-      | .if_ _ t e => effectInlinable e (effectInlinable t acc)
-      | .loop b => effectInlinable b acc
-      | _ => acc
-    effectInlinable rest acc
+    let acc := effectInlinableAt acc st rest
+    let acc := effectInlinableSub acc st
+    effectInlinableB acc rest
+
+/-- The statement `st` (followed by `rest`) as the candidate of its own `let`. -/
+def effectInlinableAt (acc : Std.HashSet String) (st : Stmt) (rest : List Stmt) :
+    Std.HashSet String :=
+  match st, rest with
+  | .let_ n _ e, next :: _ =>
+    if !hasEffect e then acc else
+    let ok := match next with
+      | .let_ _ _ e' | .return_ e' | .var_ _ _ e' | .if_ e' .. => usedIn n e' && !hasEffect e'
+      | .assign ts => usedInFields n ts && !hasEffectFields ts
+      | _ => false
+    if ok then acc.insert n else acc
+  | _, _ => acc
+
+/-- The blocks nested in `st`. -/
+def effectInlinableSub (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ _ _ (.lambda _ _ b) => effectInlinableB acc b
+  | .match_ _ _ arms d =>
+    let acc := effectInlinableArms acc arms
+    match d with | some b => effectInlinableB acc b | none => acc
+  | .if_ _ t e => effectInlinableB (effectInlinableB acc t) e
+  | .loop b => effectInlinableB acc b
+  | _ => acc
+
+def effectInlinableArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => effectInlinableArms (effectInlinableB acc b) arms
+end
+
+/-- Temporaries with an effect that may still be inlined, from `acc` (the
+default: none). -/
+def effectInlinable (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  effectInlinableB acc b
+
+mutual
+/-- Temporaries bound to a value with an effect, anywhere in `b`. -/
+def effectLetsB (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => effectLetsB (effectLetsS acc st) rest
+
+def effectLetsS (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ n _ e =>
+    let acc := if hasEffect e then acc.insert n else acc
+    match e with | .lambda _ _ b => effectLetsB acc b | _ => acc
+  | .match_ _ _ arms d =>
+    let acc := effectLetsArms acc arms
+    match d with | some b => effectLetsB acc b | none => acc
+  | .if_ _ t e => effectLetsB (effectLetsB acc t) e
+  | .loop b => effectLetsB acc b
+  | _ => acc
+
+def effectLetsArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => effectLetsArms (effectLetsB acc b) arms
+end
 
 /-- Temporaries bound to a value with an effect, anywhere in `b`. -/
-partial def effectLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
-  b.foldl (init := acc) fun acc st => match st with
-    | .let_ n _ e =>
-      let acc := if hasEffect e then acc.insert n else acc
-      match e with | .lambda _ _ b => effectLets b acc | _ => acc
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => effectLets b a) acc
-      match d with | some b => effectLets b acc | none => acc
-    | .if_ _ t e => effectLets e (effectLets t acc)
-    | .loop b => effectLets b acc
-    | _ => acc
+def effectLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  effectLetsB acc b
 
 /-- Inline the temporaries in `temps` that are used exactly once, or bound to
 a literal. One with an effect (`panic`) only where that keeps the effect in
@@ -109,74 +176,108 @@ def inlineTemps (temps : Std.HashSet String) (body : List Stmt) : List Stmt :=
   substBlock inl {} body
 
 mutual
-partial def dropDeadBlock (counts : Std.HashMap String Nat) : List Stmt → List Stmt
+def dropDeadBlock (counts : Std.HashMap String Nat) : List Stmt → List Stmt
+  -- (a `let` with an effect stays: Lean prints a panic's message even when
+  -- its value is not used)
   | [] => []
   | .let_ n t e :: rest =>
-    -- (a `let` with an effect stays: Lean prints a panic's message even when
-    -- its value is not used)
     if counts.contains n || hasEffect e then .let_ n t (dropDeadExpr counts e) :: dropDeadBlock counts rest
     else dropDeadBlock counts rest
-  | st :: rest =>
-    let go := dropDeadBlock counts
-    let goE := dropDeadExpr counts
-    let st := match st with
-      | .match_ sc ty arms d => .match_ sc ty (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
-      | .if_ c t e => .if_ c (go t) (go e)
-      | .loop b => .loop (go b)
-      | .var_ n t e => .var_ n t (goE e)
-      | .assign ts => .assign (ts.map fun (n, e) => (n, goE e))
-      | .return_ e => .return_ (goE e)
-      | st => st
-    st :: go rest
+  | st :: rest => dropDeadStmt counts st :: dropDeadBlock counts rest
 
-partial def dropDeadExpr (counts : Std.HashMap String Nat) : Expr → Expr
+def dropDeadStmt (counts : Std.HashMap String Nat) : Stmt → Stmt
+  | .match_ sc ty arms d => .match_ sc ty (dropDeadArms counts arms) (match d with | some b => some (dropDeadBlock counts b) | none => none)
+  | .if_ c t e => .if_ c (dropDeadBlock counts t) (dropDeadBlock counts e)
+  | .loop b => .loop (dropDeadBlock counts b)
+  | .var_ n t e => .var_ n t (dropDeadExpr counts e)
+  | .assign ts => .assign (dropDeadFields counts ts)
+  | .return_ e => .return_ (dropDeadExpr counts e)
+  | st => st
+
+def dropDeadArms (counts : Std.HashMap String Nat) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (dropDeadBlock counts b) :: dropDeadArms counts arms
+
+def dropDeadFields (counts : Std.HashMap String Nat) : List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: es => (n, dropDeadExpr counts e) :: dropDeadFields counts es
+
+def dropDeadExpr (counts : Std.HashMap String Nat) : Expr → Expr
   | .lambda ps r b => .lambda ps r (dropDeadBlock counts b)
-  | .call f as => .call f (as.map (dropDeadExpr counts))
-  | .prim op as => .prim op (as.map (dropDeadExpr counts))
-  | .apply f as => .apply (dropDeadExpr counts f) (as.map (dropDeadExpr counts))
-  | .construct t c as => .construct t c (as.map fun (n, e) => (n, dropDeadExpr counts e))
+  | .call f as => .call f (dropDeadExprs counts as)
+  | .prim op as => .prim op (dropDeadExprs counts as)
+  | .apply f as => .apply (dropDeadExpr counts f) (dropDeadExprs counts as)
+  | .construct t c as => .construct t c (dropDeadFields counts as)
   | .field e f => .field (dropDeadExpr counts e) f
   | e => e
+
+def dropDeadExprs (counts : Std.HashMap String Nat) : List Expr → List Expr
+  | [] => []
+  | e :: es => dropDeadExpr counts e :: dropDeadExprs counts es
 end
 
+/-- Up to `n` rounds of `dropDead`, stopping at the first round that drops no
+name from the use counts. -/
+def dropDeadFuel : Nat → List Stmt → List Stmt
+  | 0, body => body
+  | n + 1, body =>
+    let counts := countBlock none {} body
+    let body' := dropDeadBlock counts body
+    if (countBlock none {} body').size == counts.size then body' else dropDeadFuel n body'
+
 /-- Drop `let`s whose variable is never used (and whose value has no effect),
-until none are left. -/
-partial def dropDead (body : List Stmt) : List Stmt :=
-  let counts := countBlock none {} body
-  let body' := dropDeadBlock counts body
-  if (countBlock none {} body').size == counts.size then body' else dropDead body'
+until none are left. Each round that does not stop it removes a name from the
+use counts, and there are at most `counts.size` such names, so `counts.size + 1`
+rounds reach the fixed point. -/
+def dropDead (body : List Stmt) : List Stmt :=
+  dropDeadFuel ((countBlock none {} body).size + 1) body
 
 mutual
 /-- Boolean shapes that LCNF produces from `&&`, `||` (macro-inlined into
 `match`) and `if c then true else false`, turned back into operators. Runs
 between two `inlineTemps` passes. -/
-partial def simpBool (b : List Stmt) : List Stmt :=
-  b.map fun st => match st with
-    | .if_ c t e =>
-      let c := simpBoolE c
-      match c, simpBool t, simpBool e with
-      | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim .bool_and [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
-      | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim .bool_or [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
-      | _, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
-      | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim .bool_not [c])
-      | _, t, e => .if_ c t e
-    | .match_ sc ty arms d => .match_ (simpBoolE sc) ty (arms.map fun | .mk c bs b => .mk c bs (simpBool b)) (d.map simpBool)
-    | .loop b => .loop (simpBool b)
-    | .let_ n t e => .let_ n t (simpBoolE e)
-    | .var_ n t e => .var_ n t (simpBoolE e)
-    | .assign ts => .assign (ts.map fun (n, e) => (n, simpBoolE e))
-    | .return_ e => .return_ (simpBoolE e)
-    | st => st
+def simpBool : List Stmt → List Stmt
+  | [] => []
+  | st :: rest => simpBoolStmt st :: simpBool rest
+
+def simpBoolStmt : Stmt → Stmt
+  | .if_ c t e =>
+    let c := simpBoolE c
+    match c, simpBool t, simpBool e with
+    | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim .bool_and [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
+    | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim .bool_or [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
+    | _, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
+    | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim .bool_not [c])
+    | _, t, e => .if_ c t e
+  | .match_ sc ty arms d => .match_ (simpBoolE sc) ty (simpBoolArms arms) (match d with | some b => some (simpBool b) | none => none)
+  | .loop b => .loop (simpBool b)
+  | .let_ n t e => .let_ n t (simpBoolE e)
+  | .var_ n t e => .var_ n t (simpBoolE e)
+  | .assign ts => .assign (simpBoolFields ts)
+  | .return_ e => .return_ (simpBoolE e)
+  | st => st
+
+def simpBoolArms : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (simpBool b) :: simpBoolArms arms
+
+def simpBoolFields : List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: es => (n, simpBoolE e) :: simpBoolFields es
 
 /-- `simpBool` in the body of every lambda in `e` (`m.any fun x => …`). -/
-partial def simpBoolE : Expr → Expr
+def simpBoolE : Expr → Expr
   | .lambda ps r b => .lambda ps r (simpBool b)
-  | .call f as => .call f (as.map simpBoolE)
-  | .prim op as => .prim op (as.map simpBoolE)
-  | .apply f as => .apply (simpBoolE f) (as.map simpBoolE)
+  | .call f as => .call f (simpBoolExprs as)
+  | .prim op as => .prim op (simpBoolExprs as)
+  | .apply f as => .apply (simpBoolE f) (simpBoolExprs as)
   | .field e f => .field (simpBoolE e) f
-  | .construct t c as => .construct t c (as.map fun (n, e) => (n, simpBoolE e))
+  | .construct t c as => .construct t c (simpBoolFields as)
   | e => e
+
+def simpBoolExprs : List Expr → List Expr
+  | [] => []
+  | e :: es => simpBoolE e :: simpBoolExprs es
 end
 
 end Leanto.IR
