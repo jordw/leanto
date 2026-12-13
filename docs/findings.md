@@ -50,18 +50,30 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     applies `fieldId` to member and object property names, and the translator
     refuses a field named `tag_` (the only collision).
   - Coverage (`leanto-target-ts coverage Fixtures`): 199 of 1564 functions are
-    translated with every callee translated (what a simulation theorem would
-    cover). The rest: 266 have a uintN/sintN/Float/function type in their
+    translated with every callee translated (the functions a full simulation
+    theorem would cover; 49 of them are proved today). The rest: 266 have a uintN/sintN/Float/function type in their
     signature, then list_cons 91, index_zero 85, lambdas 79, stack_new 74,
     list_foldl 54, other 53, list_map 39, nat_repr 38, map_empty 30, ...
     (the command prints the list); 63 are translated but call a function
     outside the subset.
-  - **Not proved: the simulation theorem** (for every function the translator
-    takes, the tree evaluates to the value the IR evaluator gives). Not
-    finished: the statement is set up (`Rep`, `REnv`), the IR evaluator's
-    monadic inversion lemmas and the per-primitive soundness are not written.
-    So the end-to-end claim "the printed TypeScript means what the IR means" is
-    tested (round trip, 578 node calls), not proved.
+  - **Proved** (`Correctness/Target/TS/Sim.lean`, `IRInv.lean`; `#print axioms`:
+    propext, Classical.choice, Quot.sound): `sim_pure` (a variable, a `Nat`/`String`/
+    `Bool` literal, or `nat_add/mul/eq/lt/le`, `string_append/eq` of two such: if the
+    IR evaluator returns `v`, the tree evaluates at some depth to a host value
+    representing `v`), `sim_straight` (lets of such, then a return) and `sim_call`
+    (for a function whose body is that and which `lowerFn` takes: if
+    `evalCall p f args fuel = .ok v`, then `tsCall tp n f targs = some tv` with
+    `Rep ty v tv`, for representing arguments). 49 of the 1564 Fixtures functions
+    are of that shape (`leanto-target-ts coverage`).
+  - **Not proved**: the simulation for everything else the translator accepts
+    (the remaining 150 of the 199 closed ones and the 67 other translated): `if`,
+    `match`, `loop`, `var_`/assignment, calls in expressions, the other
+    primitives, structures/enums/unions (`Rep` has them, no lemma uses them). For
+    those the claim "the printed TypeScript means what the IR means" is tested
+    (round trip, 578 node calls), not proved. The proof is by the per-primitive
+    inversion lemmas (`arms_*` in IRInv.lean) and a per-statement lemma; each
+    further primitive and statement is a lemma of the same shape as `arms_nat_add`
+    and `sim_straight`'s two cases.
   - Trusted/modelled: the host operators (`strictEq`, `+`, `<`, member, `in`,
     the tag), `fieldId`, the exported functions' argument checks (`rt.ck*`, printed
     outside the tree), identifier resolution (`useSymbol`), that a `const` is
