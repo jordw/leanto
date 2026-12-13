@@ -342,16 +342,17 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
     c.heads.contains h || !(c.heads.any containerNames.contains)
   -- `List.mapTR` and `List.map` are one function: the plain name
   let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
-  match fits.toList with
-  | [f] =>
-    -- the Nat operations, as their notation: the same functions (`instHAdd`,
-    -- `instDivNat`, …), and the form `omega` proves termination with
-    if let [a, b] := args then
-      if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
-        return s!"({← valText env a} {sym} {← valText env b})"
-    return s!"({root (toString f.fn)}{← argsText env args})"
-  | [] => throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
-  | _ => throw s!"prim {name}: {fits.size} Lean functions take these arguments, and the IR does not say which"
+  let some f := fits[0]? |
+    throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
+  -- the Nat operations, as their notation: the same functions (`instHAdd`,
+  -- `instDivNat`, …), and the form `omega` proves termination with
+  if let [a, b] := args then
+    if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
+      return s!"({← valText env a} {sym} {← valText env b})"
+  -- still several candidates (the IR gives no container): the first, in the table's
+  -- order, which is what lowering maps the primitive to by default. A wrong one is
+  -- not proved (the label says tested only), so this is a guess the proof checks
+  return s!"({root (toString f.fn)}{← argsText env args})"
 
 partial def argsText (env : Env) (args : List IR.Expr) : Except String String := do
   let mut s := ""
