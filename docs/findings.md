@@ -1580,3 +1580,16 @@ file in `archive/` covering their period, and update the links above.
   covered: `sintPow` (both runtimes) and the `Int8` `Int8.toInt`-level
   bridge. Every quoted function is copied verbatim from its runtime file and
   `tests/correctness/run.sh` checks each quote is still present.
+- **IntN pow and width bridges closed (2026-12-13).** The two gaps in the
+  2026-12-12 entry are now proved. `sintPow` in TS and Java equals
+  `(BitVec.ofInt w a ^ n).toInt` for `w` in {8, 16, 32, 64}, by induction on
+  the loop (`sintPowLoop_window`, `sintPowLoop_bv`; `pow_double` for the
+  square). Lean's `IntN.pow` recurses on `n` and is not definitionally
+  `BitVec` pow, so each width proves `(a ^ n).toBitVec = a.toBitVec ^ n`
+  first. `Correctness/Runtime/IntN.lean` states, for each of `Int8`, `Int16`,
+  `Int32`, `Int64`, the Lean result's `toInt` equal to the runtime function
+  applied to `a.toInt`: div, mod, mul, abs, pow for TS and Java, and
+  ofInt, ofNat for Java (TS has no runtime function for those). All
+  instances rest on the same BitVec-generic lemmas, which cite the
+  `sint*_correct` theorems of `TS.lean` and `Java.lean`. Still not covered:
+  `sintShift` at the `Int8` level (`a <<< b`), and `toNat`.
