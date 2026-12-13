@@ -6,7 +6,9 @@
 #             job per lane), the generated tree as the `gen` artifact (pages.yml
 #             deploys the demo from it) with its diff against the previous
 #             night's in the job summary, and ~40 minutes of differential
-#             fuzzing from a new random seed (bin/fuzz)
+#             fuzzing from a new random seed (bin/fuzz), and the Kani proofs
+#             of the Rust runtime's Nat53/Int53 arithmetic (job kani,
+#             tests/kani/README.md)
 #   weekly    the scaling benchmarks (bin/test --perf), the vendored corpus
 #             (bin/corpus, 4 shards; informational: its report is kept as an
 #             artifact and in the summary, to compare with corpus/REPORT.md),
@@ -30,7 +32,7 @@ on:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, fuzz, perf, corpus, corpus-hard, release, nightly, weekly, all]
+        options: [suite, fuzz, kani, perf, corpus, corpus-hard, release, nightly, weekly, all]
         default: suite
       seconds:
         description: "fuzz: how long (seconds)"
@@ -301,6 +303,64 @@ jobs:
             fuzz.log
             .lake/fuzz/failures.jsonl
             .lake/fuzz/cases.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # --- Kani: the Rust runtime's safe arithmetic islands (tests/kani/README.md) ---
+  # Each proved harness is a proof over its input range (a counterexample fails
+  # the job), not a sample. Division and remainder are open (tests/kani/README.md,
+  # "Open"): a timeout there is reported, never a proof. Kani and its CBMC bundle
+  # are pinned to KANI_VERSION and cached on it: a bump is one edit here, and a
+  # cache miss reinstalls. ubuntu-24.04 (glibc 2.39): the Kani bundle needs 2.39.
+  kani:
+    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["kani","nightly","all"]'), inputs.what)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      KANI_VERSION: "0.68.0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Put cargo's bin directory on the PATH
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Kani and its bundle (cached on the version)
+        id: kani-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+            ~/.kani
+          key: kani-${{ env.KANI_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install Kani and fetch its bundle (on a cache miss)
+        if: steps.kani-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          cargo install --locked kani-verifier --version "$KANI_VERSION"
+          cargo kani setup
+      # tests/kani/run.sh: every harness in proved.txt must verify; those in
+      # open.txt (division and remainder, not proved yet) run under a 30-minute
+      # budget, and a counterexample fails the job while a timeout is only reported.
+      - name: tests/kani/run.sh (proved harnesses, then the open ones under a 30-minute budget)
+        timeout-minutes: 45
+        env:
+          KANI_LOG_DIR: ${{ runner.temp }}/kani-logs
+        run: |
+          set -o pipefail
+          tests/kani/run.sh 1800 2>&1 | tee "$RUNNER_TEMP/kani-summary.txt"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/kani-summary.txt" ]; then
+            { echo '### Kani (tests/kani/run.sh, Kani '"$KANI_VERSION"')'; echo '```'; cat "$RUNNER_TEMP/kani-summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: The Kani logs (one per list)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
+        with:
+          name: kani-logs
+          path: ${{ runner.temp }}/kani-logs
           if-no-files-found: ignore
           retention-days: 30
 
