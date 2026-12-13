@@ -1,4 +1,4 @@
-import Correctness.Eval.Combinators
+import Correctness.Eval.PrimsEvalPrim
 
 /-!
 # Fuel monotonicity of the Core IR evaluator (proposals/proofs-0.8.md, M1)
@@ -13,30 +13,23 @@ function is `GoodAt` up to index `n`. The step `n` to `n+1` unfolds one level
 (`goodAt_succ_of`) and reduces each arm to the combinators, using `Inv n` for
 every call one level down.
 
-Open part (a hypothesis here, not proved): `PrimsMono`, that every primitive
-(`evalPrim`, `Leanto/IR/EvalPrim.lean`, 296 arms) is `GoodAt` in the depth index
-of its closure calls. The evaluator's own arms are proved with no such
-assumption.
+The primitives (`evalPrim`, `Leanto/IR/EvalPrim.lean`, 296 arms) are `GoodAt`
+in the depth index of their closure calls: `evalPrim_good`
+(`PrimsArms*.lean`, `PrimsDispatch.lean`, `PrimsEvalPrim.lean`). The one
+hypothesis left is `ProbeZero` (`PrimsEvalPrim.lean`): on placeholder arguments,
+the arms at depth zero do not run out of depth (the probes of `evalPrim`'s
+handler). Every other step is proved.
 -/
 
 namespace Correctness.Eval
 
 open Leanto.IR Leanto.IR.Eval
 
-/-- Hypothesis: every primitive, applied to its arguments, is `GoodAt` in the
-depth index of its closure calls. Not proved here (see the module comment). -/
-def PrimsMono : Prop :=
-  ∀ (n : Nat) (op : Prim) (args : List Val), GoodAt (fun j => evalPrim (applyValD j) op args) n
-
 /-! ## Helper actions: fuel-free -/
 
 theorem runM_depthExhausted {α : Type} (p : Program) (s : EvalState) :
     runM (depthExhausted : EvalM α) p s = .error
       { kind := .failed, msg := "fuel exhausted (a non-terminating evaluation, or a budget too small)" } :=
-  rfl
-
-theorem equiv_read : Equiv (read : EvalM Program) := by
-  intro p s k _
   rfl
 
 theorem equiv_lookupVar {env : Env} {n : String} : Equiv (lookupVar env n) := by
@@ -146,7 +139,7 @@ def Inv (n : Nat) : Prop :=
   (∀ (outer : Env) (body : List Stmt), GoodAt (fun d => runLoopD d outer body) n)
 
 /-- The depth-`n+1` body of an expression: `evalExprD (j+1)` is `GoodAt n`. -/
-theorem step_expr (hprim : PrimsMono) {n : Nat} (h : Inv n) (env : Env) (e : Expr) :
+theorem step_expr (hZ : ProbeZero) {n : Nat} (h : Inv n) (env : Env) (e : Expr) :
     GoodAt (fun j => evalExprD (j + 1) env e) n := by
   obtain ⟨hE, hC, hA, _, _, _, _, _⟩ := h
   cases e with
@@ -166,7 +159,7 @@ theorem step_expr (hprim : PrimsMono) {n : Nat} (h : Inv n) (env : Env) (e : Exp
     | none => exact goodAt_const (equiv_throw _) n
   | prim op args =>
     simp only [evalExprD]
-    exact goodAt_bind (goodAt_mapM (fun a => hE env a) args) (fun vs => hprim n op vs)
+    exact goodAt_bind (goodAt_mapM (fun a => hE env a) args) (fun vs => evalPrim_good hZ hA op vs)
   | apply f args =>
     simp only [evalExprD]
     exact goodAt_bind (hE env f) (fun fv =>
@@ -320,8 +313,8 @@ theorem inv_zero : Inv 0 := by
   | cons st rest => exact goodAt_zero_fuel rfl
 
 /-- The step: every family is `GoodAt` up to `n+1`, from `Inv n`. -/
-theorem inv_succ (hprim : PrimsMono) {n : Nat} (h : Inv n) : Inv (n + 1) := by
-  refine ⟨fun env e => goodAt_succ_of (goodAt_zero_fuel rfl) (step_expr hprim h env e) (fun j => rfl),
+theorem inv_succ (hZ : ProbeZero) {n : Nat} (h : Inv n) : Inv (n + 1) := by
+  refine ⟨fun env e => goodAt_succ_of (goodAt_zero_fuel rfl) (step_expr hZ h env e) (fun j => rfl),
     fun dec args => goodAt_succ_of (goodAt_zero_fuel rfl) (step_call h dec args) (fun j => rfl),
     fun fv args => goodAt_succ_of (goodAt_zero_fuel rfl) (step_apply h fv args) (fun j => rfl),
     fun env ret body => goodAt_succ_of (goodAt_zero_fuel rfl) (step_runBody h env ret body) (fun j => rfl),
@@ -339,9 +332,9 @@ theorem inv_succ (hprim : PrimsMono) {n : Nat} (h : Inv n) : Inv (n + 1) := by
     exact goodAt_succ_of (goodAt_zero_fuel rfl) (step_execBlock h env (st :: rest)) (fun j => rfl)
 
 /-- Every depth index: the induction. -/
-theorem inv_all (hprim : PrimsMono) : ∀ n, Inv n
+theorem inv_all (hZ : ProbeZero) : ∀ n, Inv n
   | 0 => inv_zero
-  | n + 1 => inv_succ hprim (inv_all hprim n)
+  | n + 1 => inv_succ hZ (inv_all hZ n)
 
 /-! ## The entry point -/
 
@@ -356,15 +349,15 @@ theorem depthBound_mono (p : Program) {f g : Nat} (h : f ≤ g) : depthBound p f
 
 /-- Fuel monotonicity of a call of the entry point, from a state (heap included):
 a run that does not run out of fuel gives the same result and final heap with
-`k` more fuel. (Conditional on `PrimsMono`, see the module comment.) -/
-theorem fuel_mono_state (hprim : PrimsMono) (d : FnDecl) (args : List Val) (p : Program)
+`k` more fuel. (Conditional on `ProbeZero`, see the module comment.) -/
+theorem fuel_mono_state (hZ : ProbeZero) (d : FnDecl) (args : List Val) (p : Program)
     (s : EvalState) (k : Nat) (hNF : NF (runM (callFn d args) p s)) :
     runM (callFn d args) p (shiftS s k) = shiftR (runM (callFn d args) p s) k := by
   rw [runM_callFn] at hNF ⊢
   have hle : depthBound p s.fuel ≤ depthBound p (shiftS s k).fuel := by
     simp only [shiftS]
     exact depthBound_mono p (by omega)
-  exact (inv_all hprim (depthBound p s.fuel)).2.1 d args (depthBound p s.fuel)
+  exact (inv_all hZ (depthBound p s.fuel)).2.1 d args (depthBound p s.fuel)
     (depthBound p (shiftS s k).fuel) p s k (Nat.le_refl _) hle hNF
 
 /-- The value `evalCall` returns from a run: the final state is dropped. -/
@@ -390,11 +383,11 @@ theorem evalCall_none (p : Program) (f : Lean.Name) (args : List Val) (fuel : Na
   rw [hf]
 
 /-- A run at fuel `m ≥ n` is the run at `n`, with its final fuel shifted by `m - n`. -/
-theorem callRun_mono (hprim : PrimsMono) (d : FnDecl) (args : List Val) (p : Program) {n m : Nat}
+theorem callRun_mono (hZ : ProbeZero) (d : FnDecl) (args : List Val) (p : Program) {n m : Nat}
     (hnm : n ≤ m) (hNFn : NF (runM (callFnD (depthBound p n) d args) p { fuel := n })) :
     runM (callFnD (depthBound p m) d args) p { fuel := m } =
       shiftR (runM (callFnD (depthBound p n) d args) p { fuel := n }) (m - n) := by
-  have hG := (inv_all hprim (depthBound p n)).2.1 d args (depthBound p n) (depthBound p m)
+  have hG := (inv_all hZ (depthBound p n)).2.1 d args (depthBound p n) (depthBound p m)
     p { fuel := n } (m - n) (Nat.le_refl _) (depthBound_mono p hnm) hNFn
   have hs : shiftS ({ fuel := n } : EvalState) (m - n) = { fuel := m } := by
     simp only [shiftS]
@@ -404,8 +397,8 @@ theorem callRun_mono (hprim : PrimsMono) (d : FnDecl) (args : List Val) (p : Pro
 
 /-- Fuel monotonicity of the entry point `evalCall` (the ir lane's call): a result
 that is not out of fuel at fuel `n` is the same result at any fuel `m ≥ n`.
-Conditional on `PrimsMono` (see the module comment). -/
-theorem evalCall_mono (hprim : PrimsMono) (p : Program) (f : Lean.Name) (args : List Val) (n m : Nat)
+Conditional on `ProbeZero` (see the module comment). -/
+theorem evalCall_mono (hZ : ProbeZero) (p : Program) (f : Lean.Name) (args : List Val) (n m : Nat)
     (hnm : n ≤ m) (r : Except Fault Val) (hr : evalCall p f args n = r)
     (hNF : ∀ e, r = .error e → ¬ IsFuelFault e) :
     evalCall p f args m = r := by
@@ -419,6 +412,6 @@ theorem evalCall_mono (hprim : PrimsMono) (p : Program) (f : Lean.Name) (args : 
       apply hNF e
       rw [evalCall_some p f args n d hf, he]
       rfl
-    rw [callRun_mono hprim d args p hnm hNFn, projV_shiftR]
+    rw [callRun_mono hZ d args p hnm hNFn, projV_shiftR]
 
 end Correctness.Eval
