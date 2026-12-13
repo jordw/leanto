@@ -1,0 +1,143 @@
+import Correctness.Eval.Prims
+
+/-!
+# Inversion lemmas for the IR evaluator (proofs-0.8, link 3)
+
+What an *ok* run of the IR evaluator says: the first action of a bind ran, and
+a primitive that returned did so by its arm (the arity probe that follows a
+fault never returns).
+-/
+
+namespace Correctness.Eval
+
+open Leanto.IR Leanto.IR.Eval
+
+theorem runM_bind_inv {α β : Type} (x : EvalM α) (f : α → EvalM β) (p : Program) (s : EvalState)
+    (b : β) (s2 : EvalState) (h : runM (x >>= f) p s = .ok (b, s2)) :
+    ∃ a s1, runM x p s = .ok (a, s1) ∧ runM (f a) p s1 = .ok (b, s2) := by
+  unfold runM at *
+  rw [bind_run_eq] at h
+  cases hx : (x.run p).run s with
+  | error e => rw [hx] at h; cases h
+  | ok r => rw [hx] at h; exact ⟨r.1, r.2, rfl, h⟩
+
+theorem runM_pure {α : Type} (a : α) (p : Program) (s : EvalState) :
+    runM (pure a : EvalM α) p s = .ok (a, s) := rfl
+
+theorem runM_throw_ne {α : Type} {e : Fault} {p : Program} {s s' : EvalState} {v : α}
+    (h : runM (throw e : EvalM α) p s = .ok (v, s')) : False := by
+  cases h
+
+theorem runM_failWith_ne {α : Type} {m : String} {p : Program} {s s' : EvalState} {v : α}
+    (h : runM (failWith m : EvalM α) p s = .ok (v, s')) : False := by
+  cases h
+
+theorem evalPrim_ok (ap : Val → List Val → EvalM Val) (op : Prim) (args : List Val)
+    (p : Program) (s s' : EvalState) (v : Val)
+    (h : runM (evalPrim ap op args) p s = .ok (v, s')) :
+    runM (evalPrimArms ap op args) p s = .ok (v, s') := by
+  unfold evalPrim at h
+  cases hx : runM (evalPrimArms ap op args) p s with
+  | ok r => rw [runM_try_ok _ _ p s r hx] at h; exact h
+  | error e =>
+    rw [runM_try_error _ _ p s e hx] at h
+    exfalso
+    by_cases hn : isNoMeaningFault e = true
+    · have hc : (!isNoMeaningFault e) = false := by simp [hn]
+      rw [if_neg (by simp [hc])] at h
+      obtain ⟨found, s1, _, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      cases found with
+      | none => exact runM_throw_ne h2
+      | some k =>
+        simp only at h2
+        split at h2
+        · exact runM_throw_ne h2
+        · exact runM_failWith_ne h2
+    · have hc : (!isNoMeaningFault e) = true := by simpa using hn
+      rw [if_pos hc] at h
+      exact runM_throw_ne h
+
+/-! ### The arms of the primitives the tree translator takes at the binary operators -/
+
+section arms
+variable {ap : Val → List Val → EvalM Val} {p : Program} {s s' s1 s2 : EvalState} {a b v : Val}
+
+theorem natOf_ok {n : Nat} (h : runM (natOf a) p s = .ok (n, s1)) : a = .nat n ∧ s1 = s := by
+  cases a <;> simp only [natOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem strOf_ok {n : String} (h : runM (strOf a) p s = .ok (n, s1)) : a = .str n ∧ s1 = s := by
+  cases a <;> simp only [strOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+/-- An arm `return mk (← xOf a) (← yOf b)`, run to a value. -/
+theorem bin_arm {α β : Type} {xOf : Val → EvalM α} {yOf : Val → EvalM β} {mk : α → β → Val}
+    (h : runM (do let x ← xOf a; let y ← yOf b; pure (mk x y) : EvalM Val) p s = .ok (v, s')) :
+    ∃ x y s1 s2, runM (xOf a) p s = .ok (x, s1) ∧ runM (yOf b) p s1 = .ok (y, s2) ∧ v = mk x y ∧ s' = s2 := by
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨y, s2, hy, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have h4 : (Except.ok (mk x y, s2) : Res Val) = .ok (v, s') := h3
+  have h5 := Except.ok.inj h4
+  exact ⟨x, y, s1, s2, hx, hy, (congrArg Prod.fst h5).symm, (congrArg Prod.snd h5).symm⟩
+
+theorem arms_nat_add (h : runM (evalPrimArms ap .nat_add [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x + y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+
+theorem arms_nat_mul (h : runM (evalPrimArms ap .nat_mul [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x * y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_nat_eq (h : runM (evalPrimArms ap .nat_eq [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .bool (decide (x = y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_nat_lt (h : runM (evalPrimArms ap .nat_lt [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .bool (decide (x < y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_nat_le (h : runM (evalPrimArms ap .nat_le [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .bool (decide (x ≤ y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_string_append (h : runM (evalPrimArms ap .string_append [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .str x ∧ b = .str y ∧ v = .str (x ++ y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := strOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_string_eq (h : runM (evalPrimArms ap .string_eq [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .str x ∧ b = .str y ∧ v = .bool (decide (x = y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := strOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+end arms
+end Correctness.Eval

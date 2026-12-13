@@ -1,0 +1,469 @@
+import Correctness.Target.TS.Rep
+import Correctness.Target.TS.IRInv
+
+/-!
+# Link 3, TypeScript: the tree means what the IR means (proofs-0.8)
+
+What is proved here is a *fragment*, not the whole translator:
+
+* `sim_pure`: an IR expression that is a variable, a literal (`Nat`, `String`,
+  `Bool`) or a binary primitive among `nat_add`, `nat_mul`, `nat_eq`, `nat_lt`,
+  `nat_le`, `string_append`, `string_eq` of two such (`Pure`): if the IR
+  evaluator returns `v`, the tree the translator wrote evaluates, at some depth,
+  to a host value that represents `v` (`Rep`), and the IR run left its state as
+  it was.
+* `sim_straight`: the same for a block of `let`s of pure expressions ended by a
+  `return` of one (`Straight`).
+* `sim_call`: for a function of the program whose body is `Straight`, and which
+  `lowerFn` takes: if `evalCall` (the entry point of the IR evaluator,
+  `Leanto/IR/Eval.lean`) returns `v` on `args`, `tsCall` (the call of the tree
+  evaluator, `Sem.lean`) returns a host value representing `v` on the
+  representing arguments.
+
+Not proved: statements other than `let` and `return` (`if`, `match`, `loop`,
+assignments), calls inside expressions, the primitives outside the fragment
+(subtraction, division, lists, pairs, `Except`, ...), structures, enums and unions
+(`Rep` has them, no lemma uses them yet). The translator accepts all of those, so
+the end-to-end claim for them is tested (tests/target-ts), not proved
+(docs/findings.md, 2026-12-12).
+-/
+
+namespace Correctness.Target.TS
+
+open Leanto.IR Leanto.IR.Eval Correctness.Eval
+open Leanto.Backend.TS.Ast Leanto.Backend.TS.Lower
+open Lean (Name)
+
+/-- The binary primitives of the proved fragment, and the operator the tree has for each. -/
+def binOf : Prim → Option BinOp
+  | .nat_add => some .add | .nat_mul => some .mul | .nat_eq => some .eqq
+  | .nat_lt => some .lt | .nat_le => some .le
+  | .string_append => some .add | .string_eq => some .eqq
+  | _ => none
+
+/-- The expressions of the proved fragment. -/
+inductive Pure : Expr → Prop
+  | var (n : String) : Pure (.var n)
+  | nat (n : Nat) : Pure (.lit (.nat n))
+  | str (s : String) : Pure (.lit (.str s))
+  | bool (b : Bool) : Pure (.lit (.bool b))
+  | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
+      Pure a → Pure b → Pure (.prim op [a, b])
+
+theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : t = .big n := by
+  cases h; rfl
+
+theorem Rep.inv_str {ty : Types} {n : String} {t : TVal} (h : Rep ty (.str n) t) : t = .str n := by
+  cases h; rfl
+
+/-- A wrapped tree evaluates as the tree does, one level deeper at most. -/
+theorem evalE_wrap {tp : TProg} {env : Env} {e : TExpr} {t : TVal} {n : Nat}
+    (h : evalE tp n env e = some t) (p m : Nat) : ∃ n', evalE tp n' env (wrap p m e) = some t := by
+  unfold wrap
+  split
+  · exact ⟨n + 1, by simpa [evalE] using h⟩
+  · exact ⟨n, h⟩
+
+theorem lowerE_prim2 {cx : Cx} {op : Prim} {a b : Expr} {r : TExpr × Nat}
+    (h : lowerE cx (.prim op [a, b]) = some r) :
+    ∃ ra rb, lowerE cx a = some ra ∧ lowerE cx b = some rb ∧ primTpl op [ra, rb] = some r := by
+  simp only [lowerE, lowerEs] at h
+  cases ha : lowerE cx a with
+  | none => simp [ha] at h
+  | some ra =>
+    cases hb : lowerE cx b with
+    | none => simp [ha, hb] at h
+    | some rb =>
+      simp [ha, hb] at h
+      exact ⟨ra, rb, rfl, rfl, h⟩
+
+theorem primTpl_nat_add (ra rb : TExpr × Nat) :
+    primTpl .nat_add [ra, rb] = some (.bin .add (wrapP ra 11) (wrapP rb 12), 11) := rfl
+
+theorem primTpl_nat_mul (ra rb : TExpr × Nat) :
+    primTpl .nat_mul [ra, rb] = some (.bin .mul (wrapP ra 12) (wrapP rb 13), 12) := rfl
+
+theorem primTpl_nat_eq (ra rb : TExpr × Nat) :
+    primTpl .nat_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
+
+theorem primTpl_nat_lt (ra rb : TExpr × Nat) :
+    primTpl .nat_lt [ra, rb] = some (.bin .lt (wrapP ra 9) (wrapP rb 10), 9) := rfl
+
+theorem primTpl_nat_le (ra rb : TExpr × Nat) :
+    primTpl .nat_le [ra, rb] = some (.bin .le (wrapP ra 9) (wrapP rb 10), 9) := rfl
+
+theorem primTpl_string_append (ra rb : TExpr × Nat) :
+    primTpl .string_append [ra, rb] = some (.bin .add (wrapP ra 11) (wrapP rb 12), 11) := rfl
+
+theorem primTpl_string_eq (ra rb : TExpr × Nat) :
+    primTpl .string_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
+
+theorem primTpl_bin {op : Prim} {o : BinOp} (ho : binOf op = some o) {ra rb r : TExpr × Nat}
+    (h : primTpl op [ra, rb] = some r) :
+    ∃ pr, r = (.bin o (wrapP ra pr) (wrapP rb (pr + 1)), pr) := by
+  cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at ho <;> subst ho <;>
+    first
+    | (rw [primTpl_nat_add] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_nat_mul] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_nat_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_nat_lt] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_nat_le] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_string_append] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_string_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+
+/-- What a binary primitive of the fragment gives, and the host operator on the
+representing values gives the representing value. -/
+theorem prim_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} {o : BinOp}
+    (ho : binOf op = some o) {p : Program} {s s' : EvalState} {a b v : Val} {ta tb : TVal}
+    (ha : Rep ty a ta) (hb : Rep ty b tb)
+    (h : runM (evalPrimArms ap op [a, b]) p s = .ok (v, s')) :
+    ∃ tv, binOp o ta tb = some tv ∧ Rep ty v tv ∧ s' = s := by
+  cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at ho <;> subst ho
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_add h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨(.big ((x + y : Nat) : Int)), by simp [binOp], Rep.nat _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_eq h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨(.bool (decide (x = y))), by simp [binOp, strictEq, Int.natCast_inj], Rep.bool _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_le h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨(.bool (decide (x ≤ y))), by simp [binOp], Rep.bool _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_lt h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨(.bool (decide (x < y))), by simp [binOp], Rep.bool _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_mul h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨(.big ((x * y : Nat) : Int)), by simp [binOp], Rep.nat _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_append h
+    rw [ha.inv_str, hb.inv_str]
+    exact ⟨(.str (x ++ y)), by simp [binOp], Rep.str _, rfl⟩
+  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_eq h
+    rw [ha.inv_str, hb.inv_str]
+    exact ⟨(.bool (decide (x = y))), by simp [binOp, strictEq]; exact Bool.eq_iff_iff.mpr (by simp), Rep.bool _, rfl⟩
+
+theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
+  cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
+
+theorem evalE_bin_ok {tp : TProg} {o : BinOp} (ho : o ≠ .and ∧ o ≠ .or) {n : Nat} {env : Env}
+    {x y : TExpr} {tx ty tv : TVal} (hx : evalE tp n env x = some tx) (hy : evalE tp n env y = some ty)
+    (hb : binOp o tx ty = some tv) : evalE tp (n + 1) env (.bin o x y) = some tv := by
+  cases o <;> simp_all [evalE]
+
+theorem runM_pure_ok {α : Type} {a v : α} {p : Program} {s s' : EvalState}
+    (h : runM (pure a : EvalM α) p s = .ok (v, s')) : v = a ∧ s' = s := by
+  have h5 := Except.ok.inj h
+  exact ⟨(congrArg Prod.fst h5).symm, (congrArg Prod.snd h5).symm⟩
+
+theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
+    ∀ {te : TExpr} {pr : Nat}, lowerE cx e = some (te, pr) →
+    ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {v : Val},
+      REnv ty env tenv → runM (evalExprD d env e) p s = .ok (v, s') →
+      ∃ n tv, evalE tp n tenv te = some tv ∧ Rep ty v tv ∧ s' = s := by
+  induction hp with
+  | var n =>
+    intro te pr hl d env tenv p s s' v hr h
+    simp only [lowerE, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD, lookupVar] at h
+      cases hl : env.lookup n with
+      | none => rw [hl] at h; exact (runM_failWith_ne h).elim
+      | some w =>
+        rw [hl] at h
+        cases w <;> first
+          | (exact (runM_failWith_ne h).elim)
+          | (obtain ⟨t, ht, hw⟩ := hr.lookup hl
+             have h' : (Except.ok (_, s) : Res Val) = .ok (v, s') := h
+             have h5 := Except.ok.inj h'
+             obtain ⟨rfl, rfl⟩ := Prod.mk.inj h5
+             exact ⟨1, t, by simpa [evalE] using ht, hw, rfl⟩)
+  | nat n =>
+    intro te pr hl d env tenv p s s' v hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .big n, by simp [evalE], Rep.nat n, rfl⟩
+  | str x =>
+    intro te pr hl d env tenv p s s' v hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .str x, by simp [evalE], Rep.str x, rfl⟩
+  | bool x =>
+    intro te pr hl d env tenv p s s' v hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .bool x, by simp [evalE], Rep.bool x, rfl⟩
+  | @prim op a b o ho _ _ iha ihb =>
+    intro te pr hl d env tenv p s s' v hr h
+    obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl
+    obtain ⟨pp, hr'⟩ := primTpl_bin ho hpt
+    have hte : te = .bin o (wrapP ra pp) (wrapP rb (pp + 1)) := by
+      have := congrArg Prod.fst hr'
+      exact this
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD, List.mapM_cons, List.mapM_nil] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
+      obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2
+      obtain ⟨vb, sc, hvb, hm4⟩ := runM_bind_inv _ _ _ _ _ _ hl1
+      have hm4' : runM (pure [vb] : EvalM (List Val)) p sc = .ok (l1, sb) := hm4
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm4'
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm3
+      obtain ⟨na, tva, hea, hra, rfl⟩ := iha hla hr hva
+      obtain ⟨nb, tvb, heb, hrb, rfl⟩ := ihb hlb hr hvb
+      have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+      obtain ⟨tv, hbin, hrv, rfl⟩ := prim_sem ho hra hrb h3
+      obtain ⟨na', hea'⟩ := evalE_wrap hea ra.2 pp
+      obtain ⟨nb', heb'⟩ := evalE_wrap heb rb.2 (pp + 1)
+      have hx := evalE_mono (Nat.le_max_left na' nb') hea'
+      have hy := evalE_mono (Nat.le_max_right na' nb') heb'
+      refine ⟨max na' nb' + 1, tv, ?_, hrv, rfl⟩
+      rw [hte]
+      exact evalE_bin_ok (binOf_strict ho) hx hy hbin
+
+/-! ## Straight-line bodies: lets, then a return -/
+
+/-- The bodies of the proved fragment: `let`s of pure expressions, then a `return` of one. -/
+inductive Straight : List Stmt → Prop
+  | ret {e : Expr} : Pure e → Straight [.return_ e]
+  | let_ {n : String} {t : Ty} {e : Expr} {rest : List Stmt} :
+      Pure e → Ty.safe t = true → Straight rest → Straight (.let_ n t e :: rest)
+
+theorem ir_let_inv {d : Nat} {env : Eval.Env} {n : String} {t : Ty} {e : Expr} {p : Program}
+    {s s' : EvalState} {fl : Eval.Flow}
+    (h : runM (execStmtD (d + 1) env (.let_ n t e)) p s = .ok (fl, s')) :
+    ∃ v s0 s1, runM (evalExprD d env e) p s0 = .ok (v, s1) ∧
+      fl = .next ((n, Eval.coerce t v) :: env) := by
+  simp only [execStmtD] at h
+  obtain ⟨u, s0, htick, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨v, s1, hv, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have h4 : runM (pure (Eval.Flow.next ((n, Eval.coerce t v) :: env)) : EvalM Eval.Flow) p s1 = .ok (fl, s') := h3
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok h4
+  exact ⟨v, s0, _, hv, rfl⟩
+
+theorem ir_return_inv {d : Nat} {env : Eval.Env} {e : Expr} {p : Program}
+    {s s' : EvalState} {fl : Eval.Flow}
+    (h : runM (execStmtD (d + 1) env (.return_ e)) p s = .ok (fl, s')) :
+    ∃ v s1, runM (evalExprD d env e) p s = .ok (v, s1) ∧ fl = .ret v := by
+  simp only [execStmtD] at h
+  obtain ⟨v, s1, hv, h3⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h4 : runM (pure (Eval.Flow.ret v) : EvalM Eval.Flow) p s1 = .ok (fl, s') := h3
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok h4
+  exact ⟨v, _, hv, rfl⟩
+
+theorem execBlock_cons_next {tp : TProg} {n : Nat} {env env' : Env} {st : TStmt} {rest : List TStmt}
+    (h : execStmt tp n env st = some (.next env')) :
+    execBlock tp (n + 1) env (st :: rest) = execBlock tp n env' rest := by
+  simp [execBlock, h]
+
+theorem execBlock_cons_other {tp : TProg} {n : Nat} {env : Env} {st : TStmt} {rest : List TStmt}
+    {fl : Flow} (h : execStmt tp n env st = some fl) (hn : ∀ e, fl ≠ .next e) :
+    execBlock tp (n + 1) env (st :: rest) = some fl := by
+  cases fl <;> simp_all [execBlock, h]
+
+theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hm : cx.muts = []) {b : List Stmt}
+    (hs : Straight b) :
+    ∀ {tb : List TStmt}, lowerB cx b = some tb →
+    ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {fl : Eval.Flow},
+      REnv ty env tenv → runM (execBlockD d env b) p s = .ok (fl, s') →
+      ∃ n tfl, execBlock tp n tenv tb = some tfl ∧ RFlow ty fl tfl := by
+  induction hs with
+  | @ret e he =>
+    intro tb hl d env tenv p s s' fl hr h
+    simp only [lowerB, lowerS] at hl
+    cases hle : lowerE cx e with
+    | none => simp [hle] at hl
+    | some re =>
+      have hl' : tb = [TStmt.ret (wrapP re 0)] := by
+        simp [hle] at hl
+        exact hl.symm
+      subst hl'
+      clear hl
+      cases d with
+      | zero => exact (runM_failWith_ne (by simpa [execBlockD, depthExhausted] using h)).elim
+      | succ d =>
+        simp only [execBlockD] at h
+        obtain ⟨fl0, s1, hst, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+        cases d with
+        | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using hst)).elim
+        | succ d =>
+          obtain ⟨v, s2, hv, rfl⟩ := ir_return_inv hst
+          have h3 : runM (pure (Eval.Flow.ret v) : EvalM Eval.Flow) p s1 = .ok (fl, s') := h2
+          obtain ⟨rfl, rfl⟩ := runM_pure_ok h3
+          obtain ⟨n, tv, hen, hrv, -⟩ := sim_pure (tp := tp) he hle hr hv
+          obtain ⟨n', hen'⟩ := evalE_wrap hen re.2 0
+          refine ⟨n' + 2, .ret tv, ?_, RFlow.ret hrv⟩
+          have hst' : execStmt tp (n' + 1) tenv (.ret (wrapP re 0)) = some (.ret tv) := by
+            simp [execStmt, wrapP, hen']
+          rw [execBlock_cons_other (n := n' + 1) hst' (by intro e h; cases h)]
+  | @let_ n t e rest he hsafe hrest ih =>
+    intro tb hl d env tenv p s s' fl hr h
+    simp only [lowerB, lowerS] at hl
+    cases hle : lowerE cx e with
+    | none => simp [hle, hsafe, hm] at hl
+    | some re =>
+      cases hlr : lowerB cx rest with
+      | none => simp [hle, hlr, hsafe, hm] at hl
+      | some tb' =>
+        simp [hle, hlr, hsafe, hm, annotFor] at hl
+        obtain ⟨a, x, rfl, hx⟩ : ∃ a x, tb = TStmt.const n true a x :: tb' ∧
+            (x = wrapP re 1 ∨ x = TExpr.cast (wrapP re 1) t) :=
+          ⟨_, _, hl.symm, by split <;> simp⟩
+        clear hl
+        cases d with
+        | zero => exact (runM_failWith_ne (by simpa [execBlockD, depthExhausted] using h)).elim
+        | succ d =>
+          simp only [execBlockD] at h
+          obtain ⟨fl0, s1, hst, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+          cases d with
+          | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using hst)).elim
+          | succ d =>
+            obtain ⟨v, s0, s2, hv, rfl⟩ := ir_let_inv hst
+            simp only at h2
+            obtain ⟨n1, tv, hen, hrv, -⟩ := sim_pure (tp := tp) he hle hr hv
+            have hx' : ∃ n2, evalE tp n2 tenv x = some tv := by
+              obtain ⟨n', hen'⟩ := evalE_wrap hen re.2 1
+              rcases hx with rfl | rfl
+              · exact ⟨n', hen'⟩
+              · exact ⟨n' + 1, by simpa [evalE, wrapP] using hen'⟩
+            obtain ⟨n2, hx2⟩ := hx'
+            have hr' : REnv ty ((n, Eval.coerce t v) :: env) ((n, tv) :: tenv) :=
+              REnv.cons (Rep.coerce hsafe hrv) hr
+            obtain ⟨n3, tfl, hb, hrf⟩ := ih hlr hr' h2
+            have hs : execStmt tp (n2 + 1) tenv (.const n true a x) = some (.next ((n, tv) :: tenv)) := by
+              simp [execStmt, hx2]
+            refine ⟨max (n2 + 1) n3 + 1, tfl, ?_, hrf⟩
+            rw [execBlock_cons_next (execStmt_mono (Nat.le_max_left _ _) hs)]
+            exact execBlock_mono (Nat.le_max_right _ _) hb
+
+theorem muts_straight {b : List Stmt} (h : Straight b) : mutsB [] b = [] := by
+  induction h with
+  | ret _ => simp [mutsB, mutsS]
+  | let_ _ _ _ ih => simpa [mutsB, mutsS] using ih
+
+theorem lowerFn_inv {types : Types} {f : FnDecl} {tf : TFn} (h : lowerFn types f = some tf) :
+    tf.decl = f ∧ lowerB { types, muts := mutsB [] f.body } f.body = some tf.body ∧
+    (∀ pt ∈ f.params, Ty.safe pt.2 = true) ∧ Ty.safe f.ret = true := by
+  unfold lowerFn at h
+  dsimp only at h
+  by_cases hc : ((!f.params.all fun x => Ty.safe x.2) || !Ty.safe f.ret ||
+      !((localsOfBlock (f.params.map (·.1)).toArray f.body).toList.eraseDups.length ==
+        (localsOfBlock (f.params.map (·.1)).toArray f.body).toList.length)) = true
+  · rw [if_pos hc] at h; cases h
+  · rw [if_neg hc] at h
+    simp only [Bool.not_eq_true, Bool.or_eq_false_iff, Bool.not_eq_false'] at hc
+    cases hb : lowerB { types := types, muts := mutsB [] f.body } f.body with
+    | none => simp [hb] at h
+    | some b =>
+      simp only [hb, Option.some.injEq] at h
+      subst h
+      refine ⟨rfl, rfl, ?_, ?_⟩
+      · intro pt hpt
+        have := hc.1.1
+        simp only [List.all_eq_true] at this
+        exact this pt hpt
+      · exact hc.1.2
+
+theorem runM_try_inv {α : Type} {x : EvalM α} {h : Fault → EvalM α} {p : Program} {s : EvalState}
+    {r : α × EvalState}
+    (hr : runM (tryCatch x h) p s = .ok r) (hne : ∀ e s1 r', runM (h e) p s1 ≠ .ok r') :
+    runM x p s = .ok r := by
+  cases hx : runM x p s with
+  | ok r' => rw [runM_try_ok _ _ p s r' hx] at hr; cases hr; rfl
+  | error e => rw [runM_try_error _ _ p s e hx] at hr; exact (hne e s r hr).elim
+
+theorem renv_params {ty : Types} :
+    ∀ (ps : List (String × Ty)) (args : List Val) (targs : List TVal),
+      (∀ pt ∈ ps, Ty.safe pt.2 = true) → RepL ty args targs → args.length = ps.length →
+      REnv ty ((ps.zip args).map fun x => (x.1.1, Eval.coerce x.1.2 x.2))
+        ((ps.map (·.1)).zip targs)
+  | [], args, targs, _, hr, hl => by
+    cases args with
+    | nil => cases hr; exact REnv.nil
+    | cons _ _ => simp at hl
+  | (n, t) :: ps, args, targs, hs, hr, hl => by
+    cases hr with
+    | nil => simp at hl
+    | cons hv hrest =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+      exact REnv.cons (Rep.coerce (hs (n, t) (by simp)) hv)
+        (renv_params ps _ _ (fun pt hpt => hs pt (List.mem_cons_of_mem _ hpt)) hrest hl)
+
+/-- **The simulation, for the straight-line functions.** A function of the IR program
+whose body is `let`s of pure expressions and a `return`, which the translator takes:
+if the IR evaluator returns `v` on `args`, the tree evaluator returns a host value
+representing `v` on the representing arguments. -/
+theorem sim_call {ty : Types} {tp : TProg} {p : Program} {f : FnDecl} {tf : TFn}
+    (hpf : p.fns[f.name]? = some f) (hlow : lowerFn ty f = some tf)
+    (htp : tp.fns[f.name]? = some tf) (hS : Straight f.body)
+    {args : List Val} {targs : List TVal} (hr : RepL ty args targs) {fuel : Nat} {v : Val}
+    (h : evalCall p f.name args fuel = .ok v) :
+    ∃ n tv, tsCall tp n f.name targs = some tv ∧ Rep ty v tv := by
+  obtain ⟨hdecl, hlb, hsafe, hret⟩ := lowerFn_inv hlow
+  unfold evalCall at h
+  rw [hpf] at h
+  dsimp only at h
+  cases hres : ((callFnD (depthBound p fuel) f args).run p).run { fuel := fuel } with
+  | error e => rw [hres] at h; cases h
+  | ok r =>
+    rw [hres] at h
+    have hv : r.1 = v := Except.ok.inj h
+    obtain ⟨D, hD⟩ : ∃ D, depthBound p fuel = D + 1 :=
+      Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp (Nat.mul_pos (Nat.succ_pos _) (by omega)))
+    rw [hD] at hres
+    have hres' : runM (callFnD (D + 1) f args) p { fuel := fuel } = .ok r := hres
+    simp only [callFnD] at hres'
+    obtain ⟨u, s0, ht, h2⟩ := runM_bind_inv _ _ _ _ _ _ hres'
+    by_cases hcnd : (f.params.length != args.length) = true
+    · rw [if_pos hcnd] at h2
+      obtain ⟨u2, s1, hc, -⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      exact (runM_failWith_ne hc).elim
+    have hlen : f.params.length = args.length := by simpa using hcnd
+    rw [if_neg hcnd] at h2
+    have h4 := runM_try_inv h2 (fun e s1 r' hh => runM_throw_ne hh)
+    cases D with
+    | zero => exact (runM_failWith_ne (by simpa [runBodyD, depthExhausted] using h4)).elim
+    | succ D =>
+      simp only [runBodyD] at h4
+      obtain ⟨fl, s2, hb, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+      cases fl with
+      | next e => exact (runM_failWith_ne h5).elim
+      | cont e => exact (runM_failWith_ne h5).elim
+      | ret v0 =>
+        have h6 : runM (pure (Eval.coerce f.ret v0) : EvalM Val) p s2 = .ok r := h5
+        obtain ⟨hr0, -⟩ := runM_pure_ok h6
+        have hlenT : targs.length = args.length := hr.length_eq.symm
+        have henv := renv_params f.params args targs hsafe hr hlen.symm
+        have hm : ({ types := ty, muts := mutsB [] f.body } : Cx).muts = [] := muts_straight hS
+        obtain ⟨n, tfl, hex, hrf⟩ := sim_straight (tp := tp) hm hS hlb henv hb
+        cases hrf with
+        | @ret _ tv0 hrv =>
+          refine ⟨n + 1, tv0, ?_, ?_⟩
+          · simp only [tsCall, callF, htp, hdecl]
+            have : (f.params.map (·.1)).length = targs.length := by simp [hlen, hlenT]
+            simp [this, hex]
+          · rw [← hv, hr0]; exact Rep.coerce hret hrv
+
+end Correctness.Target.TS
+
+#print axioms Correctness.Target.TS.sim_pure
+#print axioms Correctness.Target.TS.sim_straight
+#print axioms Correctness.Target.TS.sim_call

@@ -336,20 +336,26 @@ def lowerArms (cx : Cx) (d : TypeDecl) (x : String) : List Arm → Option (List 
 
 end
 
+mutual
 /-- The names bound by `var_` and `declare` in a block (not looking into lambdas,
 which this subset refuses). -/
-partial def mutsB (acc : List String) : List Stmt → List String
+def mutsB (acc : List String) : List Stmt → List String
   | [] => acc
   | st :: rest => mutsB (mutsS acc st) rest
-where
-  mutsS (acc : List String) : Stmt → List String
-    | .var_ n _ _ | .declare n _ => n :: acc
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => mutsB a b) acc
-      match d with | some b => mutsB acc b | none => acc
-    | .if_ _ t e => mutsB (mutsB acc t) e
-    | .loop b => mutsB acc b
-    | _ => acc
+
+def mutsS (acc : List String) : Stmt → List String
+  | .var_ n _ _ | .declare n _ => n :: acc
+  | .match_ _ _ arms d =>
+    let acc := mutsArms acc arms
+    match d with | some b => mutsB acc b | none => acc
+  | .if_ _ t e => mutsB (mutsB acc t) e
+  | .loop b => mutsB acc b
+  | .let_ .. | .assign _ | .continue_ | .return_ _ | .unreachable_ => acc
+
+def mutsArms (acc : List String) : List Arm → List String
+  | [] => acc
+  | .mk _ _ b :: arms => mutsArms (mutsB acc b) arms
+end
 
 /-- Lower a function; `none` for a function outside the subset. -/
 def lowerFn (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=

@@ -91,6 +91,23 @@ partial def blockerS (p : Leanto.IR.Prim → Bool) : Stmt → Option String
   | _ => none
 end
 
+open Leanto.IR in
+/-- `Correctness/Target/TS/Sim.lean`'s `Pure`, as a check. -/
+def pureE : Expr → Bool
+  | .var _ => true
+  | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => true
+  | .prim op [a, b] =>
+    [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op &&
+      pureE a && pureE b
+  | _ => false
+
+open Leanto.IR in
+/-- `Straight`, as a check: lets of pure expressions at safe types, then a return of one. -/
+def straightB : List Stmt → Bool
+  | [.return_ e] => pureE e
+  | .let_ _ t e :: rest => Leanto.Backend.TS.Lower.Ty.safe t && pureE e && straightB rest
+  | _ => false
+
 /-- The primitives the translator knows (at some arity). -/
 def primKnown (op : Leanto.IR.Prim) : Bool :=
   (List.range 4).any fun n =>
@@ -159,7 +176,9 @@ unsafe def main (args : List String) : IO UInt32 := do
             | some r => s!"not translated: {r}"
             | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
         reasons := bump why reasons
-    IO.println s!"{all.size} functions in {ms.size} modules: {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    let proved := all.filter fun f =>
+      straightB f.body && (Leanto.Backend.TS.Lower.lowerFn types f).isSome
+    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Sim.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
     return 0
