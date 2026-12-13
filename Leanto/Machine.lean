@@ -671,6 +671,12 @@ end
 code using them went to a continuation). -/
 def dropUnusedDeclares (b : List Stmt) : List Stmt := dropDeclares (usesBlock {} b) b
 
+/-- The states as one block: `if pc == 0 then state 0 else if pc == 1 then … else` the last
+state, from state number `k`. -/
+def dispatchOf (pc : String) (states : List (List Stmt)) (k : Nat := 0) : List Stmt :=
+  ((states.zipIdx k).reverse).foldl (init := ([] : List Stmt)) fun els (b, i) =>
+    if els.isEmpty then b else [.if_ (.prim .n53_eq [.var pc, lit i]) b els]
+
 /-- Member `entry` of the group as a machine (see the module doc). -/
 def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) := Id.run do
   let names := members.toList.flatMap fun m =>
@@ -711,8 +717,7 @@ def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) 
       let single := members.size == 1
       c := { members := ← rename single, entry, frames, pc, noFrames := true, single }
       states ← run c
-    let dispatch := (states.toList.zipIdx.reverse).foldl (init := ([] : List Stmt)) fun els (b, i) =>
-      if els.isEmpty then b else [.if_ (.prim .n53_eq [.var pc, lit i]) b els]
+    let dispatch := dispatchOf pc states.toList
     -- the entry's own arguments, when it takes them from the stacks
     let args ← if c.single then pure [] else e.params.mapM fun (p, t) => push t (.var p)
     let stacks := (← get).stacks.toList.map fun (t, n) => Stmt.var_ n (.list t) (.prim .stack_new [])
