@@ -1,0 +1,136 @@
+import Leanto.IR
+
+/-!
+# The TypeScript subset leanto emits for function bodies: its syntax tree
+
+`proposals/proofs-0.8.md`, link 3 (the IR becomes a TypeScript program). A
+function body goes IR → this tree (`Leanto.Backend.TS.Lower`, a function the
+proofs in `Correctness/Target/TS/` are about) → text (`Leanto.Backend.TS.printFn`,
+which only concatenates). `tests/target-ts/` parses the printed text with the
+real TypeScript parser and checks that it is this tree again, so the printer is
+not trusted.
+
+The tree is exactly what the printer writes, parentheses included (`paren`):
+the translator puts them where the precedence table of the old printer did, so
+the text is byte for byte what it was, and the round trip catches a missing one.
+Type annotations (`Ty`) are carried for the printer and mean nothing to the
+semantics (TypeScript erases them).
+
+Names: a call names the Lean function (`Name`), which the printer turns into
+the identifier it imports or declares; a member names the IR field, which the
+printer turns into a property (`fieldId`). The tree itself never mentions the
+printed spelling, so the semantics (`Correctness/Target/TS/Sem.lean`) and the
+proof need not know it.
+-/
+
+namespace Leanto.Backend.TS.Ast
+
+open Lean (Name)
+open Leanto.IR
+
+/-- The binary operators of the subset (printed with the precedence of
+`binOps` in the printer: `*` 12, `+ -` 11, `< <=` 9, `=== !==` 8, `&&` 4, `||` 3). -/
+inductive BinOp where
+  | add | sub | mul
+  | eqq | neq
+  | lt | le
+  | and | or
+  deriving BEq, Repr, Inhabited
+
+inductive UnOp where
+  | not
+  | neg
+  deriving BEq, Repr, Inhabited
+
+/-- An expression. -/
+inductive TExpr where
+  | id (n : String)
+  /-- A `bigint` literal, `5n`. -/
+  | big (n : Nat)
+  /-- A `number` literal, `0`. -/
+  | num (n : Nat)
+  | str (s : String)
+  | bool (b : Bool)
+  | undef
+  | null
+  | paren (e : TExpr)
+  | bin (op : BinOp) (a b : TExpr)
+  | un (op : UnOp) (a : TExpr)
+  /-- A call of a function of the program. -/
+  | call (f : Name) (args : List TExpr)
+  /-- A call of a runtime function, `rt.f(args)`. -/
+  | rt (f : String) (args : List TExpr)
+  /-- `e.prop`: the property of the IR field `prop`. -/
+  | member (e : TExpr) (prop : String)
+  /-- `e.length`, `e.slice(1)`, ...: a built-in property or method of an array. -/
+  | prop (e : TExpr) (name : String)
+  | method (e : TExpr) (name : String) (args : List TExpr)
+  /-- `e[i]`. -/
+  | index (e : TExpr) (i : TExpr)
+  /-- `[a, b]`. -/
+  | arr (items : List TExpr)
+  /-- `e as T` (erased). -/
+  | cast (e : TExpr) (t : Ty)
+  /-- `e as const` (erased). -/
+  | asConst (e : TExpr)
+  /-- `{ tag: "c", f: e, ... }`: a tag, then properties by IR field name
+  (`f` alone where `e` is the variable `f`). -/
+  | obj (tag : Option String) (props : List (String × TExpr))
+  /-- `{ k: e }`, always written out (`Except`'s `ok` and `error`). -/
+  | kv1 (k : String) (e : TExpr)
+  /-- `"k" in e`. -/
+  | inn (k : String) (e : TExpr)
+  /-- `e.tag`: the tag of a union value. -/
+  | tagOf (e : TExpr)
+  /-- `BigInt(e)`: a `number` as a `bigint`. -/
+  | bigintOf (e : TExpr)
+
+mutual
+/-- The `else` of an `if`. -/
+inductive TElse where
+  | none
+  | blk (b : List TStmt)
+  | elif (c : TExpr) (t : List TStmt) (e : TElse)
+
+/-- The `default` of a `switch`. -/
+inductive TDefault where
+  /-- None written. -/
+  | none
+  /-- `default: { body }`. -/
+  | blk (b : List TStmt)
+  /-- `default: return rt.badTag("T", x);`: a tag no constructor has. -/
+  | bad (ty : String) (x : TExpr)
+
+/-- A statement. -/
+inductive TStmt where
+  /-- `const n: annot = e;`. `used` false: the binding of a field nothing
+  reads, which the printer leaves out. -/
+  | const (n : String) (used : Bool) (annot : Option Ty) (e : TExpr)
+  /-- `let n: T;` -/
+  | letD (n : String) (t : Ty)
+  /-- `let n: T = e;` -/
+  | letI (n : String) (t : Ty) (e : TExpr)
+  /-- `n = e;` -/
+  | assign (n : String) (e : TExpr)
+  /-- `[a, b] = [e, f];` -/
+  | assignMany (ns : List String) (es : List TExpr)
+  | ret (e : TExpr)
+  | cont
+  | brk
+  /-- `while (true) { body }` -/
+  | loop (body : List TStmt)
+  | ifS (c : TExpr) (t : List TStmt) (e : TElse)
+  /-- `switch (d) { case "k": { body } ... default ... }`: a case ends in `brk`
+  unless its body does not fall through. -/
+  | switch (d : TExpr) (cases : List (String × List TStmt)) (dflt : TDefault)
+end
+
+/-- A translated function: the declaration it came from (its signature is
+printed from it) and the statements of its body. -/
+structure TFn where
+  decl : FnDecl
+  /-- The parameters the body reads (the others are printed `_`-prefixed). -/
+  used : List String
+  body : List TStmt
+
+end Leanto.Backend.TS.Ast

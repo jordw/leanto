@@ -2,6 +2,8 @@ import Lean
 import Leanto.IR
 import Leanto.Backend.Common
 import Leanto.Backend.TyVars
+import Leanto.Backend.TSAst
+import Leanto.Backend.TSLower
 
 /-!
 # TypeScript backend
@@ -47,6 +49,12 @@ structure Ctx where
   own : Std.HashSet String := {}
   /-- Every function's type parameters, parameter types and result type. -/
   sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
+  /-- Print a function body from its syntax tree where the translator takes it
+  (`TSLower.lean`); `false` prints every body as it was before the tree. -/
+  useAst : Bool := true
+  /-- Record each tree-printed function's tree (`St.dumps`), for the round-trip
+  test (`tests/target-ts/`). -/
+  dump : Bool := false
 
 structure St where
   imports : Std.HashMap Name (Array String) := {}
@@ -64,18 +72,15 @@ structure St where
   code, and each one's identifier by what it is for. -/
   helpers : Array String := #[]
   helperNames : List (String × String) := []
+  /-- The trees of the functions printed from one (`Ctx.dump`): name, JSON. -/
+  dumps : Array (String × Lean.Json) := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
 /-! ## Names -/
 
-/-- The string an enum value or a union's `tag` is in TypeScript: the
-constructor's JSON string, Lean's name (`mk'`), as the codecs write it. -/
-def ctorStr (d : TypeDecl) (c : String) : String :=
-  match d with
-  | .enum _ cs ts => enumTag cs ts c
-  | .union _ _ cs => ((cs.find? (·.name == c)).map (·.jsonTag)).getD c
-  | .struct .. => c
+/-- The string an enum value or a union's `tag` is in TypeScript (the translator's). -/
+def ctorStr (d : TypeDecl) (c : String) : String := Lower.ctorStr d c
 
 /-- The TS file of a Lean module, relative to the output root. -/
 def modulePath (m : Name) : String :=
@@ -1217,6 +1222,193 @@ partial def needsAnnot : IR.Expr → Bool
   | _ => false
 end
 
+
+/-! ## Printing the syntax tree
+
+`Leanto/Backend/TSAst.lean` is what is printed, so this only concatenates:
+the old printer's text, from a tree. `tests/target-ts/` parses the text back and
+checks it is the tree. -/
+
+def binSym : Ast.BinOp → String
+  | .add => "+" | .sub => "-" | .mul => "*" | .eqq => "===" | .neq => "!=="
+  | .lt => "<" | .le => "<=" | .and => "&&" | .or => "||"
+
+mutual
+partial def pE : Ast.TExpr → PM String
+  | .id n => return n
+  | .big n => return s!"{n}n"
+  | .num n => return toString n
+  | .str s => return jsonString s
+  | .bool b => return toString b
+  | .undef => return "undefined"
+  | .null => return "null"
+  | .paren e => return s!"({← pE e})"
+  | .bin op a b => return s!"{← pE a} {binSym op} {← pE b}"
+  | .un .not a => return s!"!{← pE a}"
+  | .un .neg a => return s!"-{← pE a}"
+  | .call f as => return s!"{← useSymbol f}({← pEs as})"
+  | .rt f as => return s!"{← rt f}({← pEs as})"
+  | .member e f => return s!"{← pE e}.{fieldId f}"
+  | .prop e n => return s!"{← pE e}.{n}"
+  | .method e n as => return s!"{← pE e}.{n}({← pEs as})"
+  | .index e i => return s!"{← pE e}[{← pE i}]"
+  | .arr xs => return s!"[{← pEs xs}]"
+  | .cast e t => return s!"{← pE e} as {← ty t}"
+  | .asConst e => return s!"{← pE e} as const"
+  | .obj tag ps => do
+    let fs ← ps.mapM fun (n, e) => do
+      let v ← pE e
+      let n := fieldId n
+      return if v == n then n else s!"{n}: {v}"
+    match tag with
+    | some t => return s!"\{ {", ".intercalate (s!"tag: {jsonString t}" :: fs)} }"
+    | none => return if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
+  | .kv1 k e => return s!"\{ {k}: {← pE e} }"
+  | .inn k e => return s!"{jsonString k} in {← pE e}"
+  | .tagOf e => return s!"{← pE e}.tag"
+  | .bigintOf e => return s!"BigInt({← pE e})"
+
+partial def pEs (as : List Ast.TExpr) : PM String := do
+  return ", ".intercalate (← as.mapM pE)
+
+partial def pBlock (b : List Ast.TStmt) (ind : Nat) : PM String := do
+  let mut out := ""
+  for s in b do
+    out := out ++ (← pStmt s ind)
+  return out
+
+partial def pElse (e : Ast.TElse) (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  match e with
+  | .none => return ""
+  | .blk b => return s!" else \{\n{← pBlock b (ind + 1)}{pad}}"
+  | .elif c t e => return s!" else {← pIf c t e ind}"
+
+partial def pIf (c : Ast.TExpr) (t : List Ast.TStmt) (e : Ast.TElse) (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  let cs ← pE c
+  let tb ← pBlock t (ind + 1)
+  return s!"if ({cs}) \{\n{tb}{pad}}{← pElse e ind}"
+
+partial def pStmt (s : Ast.TStmt) (ind : Nat) : PM String := do
+  let pad := String.join (List.replicate ind "  ")
+  match s with
+  | .const n used annot e =>
+    if !used then return "" else
+    let a ← match annot with | some t => pure s!": {← ty t}" | none => pure ""
+    return s!"{pad}const {n}{a} = {← pE e};\n"
+  | .letD n t => return s!"{pad}let {n}: {← ty t};\n"
+  | .letI n t e => return s!"{pad}let {n}: {← ty t} = {← pE e};\n"
+  | .assign n e => return s!"{pad}{n} = {← pE e};\n"
+  | .assignMany ns es => return s!"{pad}[{", ".intercalate ns}] = [{← pEs es}];\n"
+  | .ret e => return s!"{pad}return {← pE e};\n"
+  | .cont => return s!"{pad}continue;\n"
+  | .brk => return s!"{pad}break;\n"
+  | .loop b => return s!"{pad}while (true) \{\n{← pBlock b (ind + 1)}{pad}}\n"
+  | .ifS c t e => return s!"{pad}{← pIf c t e ind}\n"
+  | .switch d cases dflt =>
+    let pad1 := pad ++ "  "
+    let x ← pE d
+    let mut out := s!"{pad}switch ({x}) \{\n"
+    for (label, b) in cases do
+      out := out ++ s!"{pad1}case {jsonString label}: \{\n{← pBlock b (ind + 2)}{pad1}}\n"
+    match dflt with
+    | .none => pure ()
+    | .blk b => out := out ++ s!"{pad1}default: \{\n{← pBlock b (ind + 2)}{pad1}}\n"
+    | .bad t v => out := out ++ s!"{pad1}default:\n{pad1}  return {← rt "badTag"}({jsonString t}, {← pE v});\n"
+    return out ++ s!"{pad}}\n"
+end
+
+
+/-! ### The tree as JSON, for the round-trip test
+
+`tests/target-ts/` parses the printed text with TypeScript's own parser and
+converts that parse to this shape (parentheses kept, shorthand properties
+spelled out, `undefined` and `null` as literals): the two must be equal. A
+call names its function by the identifier the printer wrote. -/
+
+open Lean (Json) in
+mutual
+partial def dE : Ast.TExpr → PM Json
+  | .id n => return Json.mkObj [("k", "id"), ("n", n)]
+  | .big n => return Json.mkObj [("k", "big"), ("v", toString n)]
+  | .num n => return Json.mkObj [("k", "num"), ("v", toString n)]
+  | .str s => return Json.mkObj [("k", "str"), ("v", s)]
+  | .bool b => return Json.mkObj [("k", "bool"), ("v", b)]
+  | .undef => return Json.mkObj [("k", "undef")]
+  | .null => return Json.mkObj [("k", "null")]
+  | .paren e => return Json.mkObj [("k", "paren"), ("e", ← dE e)]
+  | .bin op a b => return Json.mkObj [("k", "bin"), ("op", binSym op), ("a", ← dE a), ("b", ← dE b)]
+  | .un .not a => return Json.mkObj [("k", "un"), ("op", "!"), ("a", ← dE a)]
+  | .un .neg a => return Json.mkObj [("k", "un"), ("op", "-"), ("a", ← dE a)]
+  | .call f as => do
+    let callee := Json.mkObj [("k", "id"), ("n", ← useSymbol f)]
+    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .rt f as => do
+    let callee := Json.mkObj [("k", "mem"), ("e", Json.mkObj [("k", "id"), ("n", "rt")]), ("p", f)]
+    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .member e f => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", fieldId f)]
+  | .prop e n => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", n)]
+  | .method e n as => do
+    let callee := Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", n)]
+    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .index e i => return Json.mkObj [("k", "idx"), ("e", ← dE e), ("i", ← dE i)]
+  | .arr xs => return Json.mkObj [("k", "arr"), ("xs", Json.arr (← xs.mapM dE).toArray)]
+  | .cast e t => return Json.mkObj [("k", "as"), ("e", ← dE e), ("t", ← ty t)]
+  | .asConst e => return Json.mkObj [("k", "as"), ("e", ← dE e), ("t", "const")]
+  | .obj tag ps => do
+    let fs ← ps.mapM fun (n, e) => return Json.mkObj [("n", fieldId n), ("v", ← dE e)]
+    let fs := match tag with
+      | some t => Json.mkObj [("n", "tag"), ("v", Json.mkObj [("k", "str"), ("v", t)])] :: fs
+      | none => fs
+    return Json.mkObj [("k", "obj"), ("props", Json.arr fs.toArray)]
+  | .kv1 k e => return Json.mkObj [("k", "obj"), ("props", Json.arr #[Json.mkObj [("n", k), ("v", ← dE e)]])]
+  | .inn k e => return Json.mkObj [("k", "in"), ("n", k), ("e", ← dE e)]
+  | .tagOf e => return Json.mkObj [("k", "mem"), ("e", ← dE e), ("p", "tag")]
+  | .bigintOf e => do
+    let callee := Json.mkObj [("k", "id"), ("n", "BigInt")]
+    return Json.mkObj [("k", "call"), ("f", callee), ("args", Json.arr #[← dE e])]
+
+partial def dBlock (b : List Ast.TStmt) : PM Json := do
+  let mut out : Array Json := #[]
+  for s in b do
+    if let some j ← dStmt s then out := out.push j
+  return Json.arr out
+
+partial def dIf (c : Ast.TExpr) (t : List Ast.TStmt) (e : Ast.TElse) : PM Json := do
+  let els ← match e with
+    | .none => pure Json.null
+    | .blk b => pure (Json.mkObj [("k", "blk"), ("b", ← dBlock b)])
+    | .elif c t e => dIf c t e
+  return Json.mkObj [("k", "if"), ("c", ← dE c), ("t", ← dBlock t), ("e", els)]
+
+/-- `none` for a statement the printer leaves out (a binding nothing reads). -/
+partial def dStmt (s : Ast.TStmt) : PM (Option Json) := do
+  match s with
+  | .const n used annot e =>
+    if !used then return none else
+    let t ← match annot with | some t => pure (Json.str (← ty t)) | none => pure Json.null
+    return some (Json.mkObj [("k", "const"), ("n", n), ("t", t), ("e", ← dE e)])
+  | .letD n t => return some (Json.mkObj [("k", "let"), ("n", n), ("t", ← ty t), ("e", Json.null)])
+  | .letI n t e => return some (Json.mkObj [("k", "let"), ("n", n), ("t", ← ty t), ("e", ← dE e)])
+  | .assign n e => return some (Json.mkObj [("k", "assign"), ("n", n), ("e", ← dE e)])
+  | .assignMany ns es =>
+    return some (Json.mkObj [("k", "assignm"), ("ns", Json.arr (ns.map Json.str).toArray),
+      ("es", Json.arr (← es.mapM dE).toArray)])
+  | .ret e => return some (Json.mkObj [("k", "ret"), ("e", ← dE e)])
+  | .cont => return some (Json.mkObj [("k", "cont")])
+  | .brk => return some (Json.mkObj [("k", "brk")])
+  | .loop b => return some (Json.mkObj [("k", "while"), ("b", ← dBlock b)])
+  | .ifS c t e => return some (← dIf c t e)
+  | .switch d cases dflt =>
+    let cs ← cases.mapM fun (l, b) => return Json.mkObj [("l", l), ("b", ← dBlock b)]
+    let df ← match dflt with
+      | .none => pure Json.null
+      | .blk b => pure (Json.mkObj [("k", "blk"), ("b", ← dBlock b)])
+      | .bad t v => pure (Json.mkObj [("k", "bad"), ("ty", t), ("x", ← dE v)])
+    return some (Json.mkObj [("k", "switch"), ("d", ← dE d), ("cases", Json.arr cs.toArray), ("dflt", df)])
+end
+
 /-! ## Declarations -/
 
 def typeParams (ps : List String) : String :=
@@ -1289,17 +1481,31 @@ def fnDecl (f : FnDecl) : PM String := do
   let doc := match Common.docLines f with
     | [] => s!"/** {lean} */\n"
     | ls => "/**\n" ++ String.join ((lean :: ls).map fun (l : String) => s!" * {l.replace "*/" "* /"}\n") ++ " */\n"
-  return s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
+  -- the body: from the syntax tree where the translator takes the function
+  -- (`TSLower.lean`, the subset the proof covers), else as it always was
+  let ctx ← read
+  let lowered := if ctx.useAst then Lower.lowerFn ctx.types f else none
+  let bodyP : PM String := match lowered with
+    | some tf => pBlock tf.body 1
+    | none => block f.body 1
+  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← bodyP}}\n"
+  if ctx.dump then
+    if let some tf := lowered then
+      let j := Lean.Json.mkObj [("name", name), ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
+        ("ret", ← ty f.ret), ("body", ← dBlock tf.body)]
+      modify fun st => { st with dumps := st.dumps.push (name, j) }
+  return text
 
 /-- Print one module. -/
-def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (sigs : Std.HashMap Name (List String × List Ty × Ty)) : String :=
+def printModuleWith (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
+    (sigs : Std.HashMap Name (List String × List Ty × Ty)) (useAst dump : Bool) :
+    String × Array (String × Lean.Json) :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     return "\n".intercalate (ts ++ fs ++ (← get).helpers.toList)
   let own := symbols.fold (fun acc _ s => if s.module == m.name then acc.insert s.ident else acc) {}
-  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own, sigs }).run {}
+  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own, sigs, useAst, dump }).run {}
   let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
   let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
     let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i
@@ -1307,7 +1513,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     s!"import \{ {", ".intercalate ids} } from \"{relImport m.name (modulePath mod)}\";"
   let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\n"
   let imps := rtImport ++ imports
-  header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body
+  (header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body, st.dumps)
 
 /-- Type parameters renamed apart for every language (Leanto/Backend/TyVars.lean). -/
 def renameTyVars (mods : Array Module) : Array Module := TyVars.renameTyVars mods
@@ -1319,8 +1525,11 @@ def fnIdents (m : Module) : Std.HashMap Name String :=
   let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
   IR.declIdents (declIdent m.name) id (order.map (·.name))
 
-/-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) : Array (String × String) := Id.run do
+/-- All generated files: (root-relative path, contents, the trees of the
+functions printed from one when `dump`). `useAst` false prints every body the
+old way (the round-trip test compares the two). -/
+def generateWith (mods : Array Module) (useAst dump : Bool) :
+    Array (String × String × Array (String × Lean.Json)) := Id.run do
   let mods := renameTyVars mods
   let tids := typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
@@ -1334,7 +1543,13 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
       symbols := symbols.insert f.name { module := m.name, ident := ids.getD f.name (declIdent m.name f.name), isType := false }
   let sigs : Std.HashMap Name (List String × List Ty × Ty) :=
     mods.foldl (fun acc m => m.fns.foldl (fun acc f => acc.insert f.name (f.typeParams, f.params.map (·.2), f.ret)) acc) {}
-  let files := mods.map fun m => (modulePath m.name, printModule m symbols types sigs)
-  return files.push ("runtime.ts", runtimeCanonical)
+  let files := mods.map fun m =>
+    let (text, dumps) := printModuleWith m symbols types sigs useAst dump
+    (modulePath m.name, text, dumps)
+  return files.push ("runtime.ts", runtimeCanonical, #[])
+
+/-- All generated files: (root-relative path, contents). -/
+def generate (mods : Array Module) : Array (String × String) :=
+  (generateWith mods true false).map fun (p, t, _) => (p, t)
 
 end Leanto.Backend.TS

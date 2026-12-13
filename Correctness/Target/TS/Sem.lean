@@ -1,0 +1,348 @@
+import Leanto.Backend.TSAst
+import Correctness.Runtime.TS
+import Std.Data.HashMap
+
+/-!
+# A semantics of the TypeScript subset leanto emits (proofs-0.8, link 3)
+
+An evaluator for the tree of `Leanto/Backend/TSAst.lean`, in the style of the
+IR evaluator (`Leanto/IR/Eval.lean`): every function takes a depth index first
+and recurses structurally on it (`0` is the out-of-budget case), so the whole
+mutual block is total. A fault (a `TypeError`, a `throw`, an unbound name, the
+budget) is `none`; the evaluator is executable (`tests/target-ts/` runs it).
+
+Values (`TVal`) are those of the host: `bigint` (`big`), `number` (`num`; array
+lengths and indices only), booleans, strings, `undefined`, `null`, arrays and
+objects. An object is its optional union `tag` and its properties by name.
+
+What is *modelled* (trusted, each marked `-- model:`):
+* the host's operators on values (`binOp`, `strictEq`, `unOp`): ECMAScript
+  `+ - *` on `bigint` and string `+`, `===` on primitives (and `false`
+  between values of different types), `<`/`<=` on `bigint`;
+* runtime calls (`rtCall`): each is the Lean function
+  `Correctness/Runtime/TS.lean` proves equal to the Lean primitive it stands
+  for; a runtime function not modelled there is a fault, so a program that
+  calls one is outside every theorem;
+* block scoping: `const`/`let` bind in the block, a block's bindings end with
+  it, `switch` falls through without `break`, `continue` goes to the loop's
+  start (ECMAScript, block statements, `switch`, `while`);
+* assignment to a `const` is not checked here: the translator never assigns to
+  a name it binds with `const` (its own check), and `tsc` rejects it besides.
+-/
+
+namespace Correctness.Target.TS
+
+open Leanto.Backend.TS.Ast
+open Lean (Name)
+
+/-- A value of the host. -/
+inductive TVal where
+  | big (i : Int)
+  | num (n : Nat)
+  | bool (b : Bool)
+  | str (s : String)
+  | undef
+  | null
+  | arr (xs : List TVal)
+  | obj (tag : Option String) (fs : List (String × TVal))
+  deriving Inhabited
+
+/-- The bindings in scope, innermost first. -/
+abbrev Env := List (String × TVal)
+
+/-- How a statement ends. -/
+inductive Flow where
+  | next (env : Env)
+  | ret (v : TVal)
+  | cont (env : Env)
+  | brk (env : Env)
+
+/-- A program: its translated functions by name. -/
+structure TProg where
+  fns : Std.HashMap Name TFn
+
+/-! ## Host operators -/
+
+-- model: ECMAScript `===` (IsStrictlyEqual): equal primitives of one type are equal,
+-- values of different types are not; two arrays or two objects compare by identity,
+-- which the model does not have, so it is a fault.
+def strictEq : TVal → TVal → Option Bool
+  | .big a, .big b => some (decide (a = b))
+  | .num a, .num b => some (decide (a = b))
+  | .bool a, .bool b => some (a == b)
+  | .str a, .str b => some (a == b)
+  | .undef, .undef => some true
+  | .null, .null => some true
+  | .arr _, .arr _ | .arr _, .obj _ _ | .obj _ _, .arr _ | .obj _ _, .obj _ _ => none
+  | _, _ => some false
+
+-- model: ECMAScript binary operators on the types the subset uses: `+ - *` on `bigint`
+-- are exact (H1, Correctness/Runtime/HostTS.lean), `+` on strings concatenates, `+` on
+-- `number` adds, `<` and `<=` on `bigint` are the order of the integers.
+def binOp : BinOp → TVal → TVal → Option TVal
+  | .add, .big a, .big b => some (.big (a + b))
+  | .add, .str a, .str b => some (.str (a ++ b))
+  | .add, .num a, .num b => some (.num (a + b))
+  | .sub, .big a, .big b => some (.big (a - b))
+  | .mul, .big a, .big b => some (.big (a * b))
+  | .eqq, a, b => (strictEq a b).map .bool
+  | .neq, a, b => (strictEq a b).map (.bool ∘ not)
+  | .lt, .big a, .big b => some (.bool (decide (a < b)))
+  | .le, .big a, .big b => some (.bool (decide (a ≤ b)))
+  | _, _, _ => none
+
+-- model: ECMAScript unary `!` on a boolean and unary `-` on a `bigint`.
+def unOp : UnOp → TVal → Option TVal
+  | .not, .bool b => some (.bool !b)
+  | .neg, .big a => some (.big (-a))
+  | _, _ => none
+
+/-- Runtime calls: the Lean functions `Correctness/Runtime/TS.lean` transcribes from
+`runtime/ts/runtime.ts` and proves equal to Lean's primitives. Any other runtime
+function, and `rt.unreachable`/`rt.badTag` (which throw), is a fault. -/
+def rtCall : String → List TVal → Option TVal
+  | "natSub", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natSub a b))
+  | "natDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natDiv a b))
+  | "natMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natMod a b))
+  | "intDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.intDiv a b))
+  | "intMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.intMod a b))
+  | "intToNat", [.big a] => some (.big (Correctness.Runtime.TS.intToNat a))
+  | "intNatAbs", [.big a] => some (.big (Correctness.Runtime.TS.intNatAbs a))
+  | _, _ => none
+
+-- model: ECMAScript property reads: an own property of an object by name, `length` of an
+-- array (a `number`), the `tag` of a tagged object, `slice(k)` of an array (the elements
+-- from `k` on), `a[i]` of an array (`undefined` out of range), and `k in o`.
+def memberOf : TVal → String → Option TVal
+  | .obj _ fs, f => fs.lookup f
+  | _, _ => none
+
+def propOf : TVal → String → Option TVal
+  | .arr xs, "length" => some (.num xs.length)
+  | _, _ => none
+
+def methodOf : TVal → String → List TVal → Option TVal
+  | .arr xs, "slice", [.num k] => some (.arr (xs.drop k))
+  | _, _, _ => none
+
+def indexOf : TVal → TVal → Option TVal
+  | .arr xs, .num i => some (xs[i]?.getD .undef)
+  | _, _ => none
+
+def tagOfV : TVal → Option TVal
+  | .obj (some t) _ => some (.str t)
+  | _ => none
+
+def inV (k : String) : TVal → Option TVal
+  | .obj _ fs => some (.bool (fs.any (·.1 == k)))
+  | _ => none
+
+/-- `env` with the first binding of `n` replaced by `v`; `none` if `n` is unbound. -/
+def setVar (env : Env) (n : String) (v : TVal) : Option Env :=
+  if env.any (·.1 == n) then
+    some (go env)
+  else none
+where
+  go : Env → Env
+    | [] => []
+    | (k, w) :: rest => if k == n then (k, v) :: rest else (k, w) :: go rest
+
+/-- The bodies a `default` adds to the end of a `switch`: the error arm is a
+`return rt.badTag(..)`, which throws. -/
+def dfltBodies : TDefault → List (List TStmt)
+  | .none => []
+  | .blk b => [b]
+  | .bad ty x => [[.ret (.rt "badTag" [.str ty, x])]]
+
+/-- The first `case` whose label is `s` and everything from it on. -/
+def fromCase (s : String) : List (String × List TStmt) → Option (List (String × List TStmt))
+  | [] => none
+  | c :: cs => if c.1 == s then some (c :: cs) else fromCase s cs
+
+mutual
+/-- The value of an expression. -/
+def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
+  | 0, _, _ => none
+  | d + 1, env, e =>
+    match e with
+    | .id n => env.lookup n
+    | .big n => some (.big n)
+    | .num n => some (.num n)
+    | .str s => some (.str s)
+    | .bool b => some (.bool b)
+    | .undef => some .undef
+    | .null => some .null
+    | .paren e => evalE tp d env e
+    | .cast e _ => evalE tp d env e
+    | .asConst e => evalE tp d env e
+    | .bin .and a b => do
+      match ← evalE tp d env a with
+      | .bool false => some (.bool false)
+      | .bool true =>
+        match ← evalE tp d env b with
+        | .bool y => some (.bool y)
+        | _ => none
+      | _ => none
+    | .bin .or a b => do
+      match ← evalE tp d env a with
+      | .bool true => some (.bool true)
+      | .bool false =>
+        match ← evalE tp d env b with
+        | .bool y => some (.bool y)
+        | _ => none
+      | _ => none
+    | .bin op a b => do
+      let x ← evalE tp d env a
+      let y ← evalE tp d env b
+      binOp op x y
+    | .un op a => do unOp op (← evalE tp d env a)
+    | .call f args => do
+      let vs ← evalEs tp d env args
+      callF tp d f vs
+    | .rt f args => do rtCall f (← evalEs tp d env args)
+    | .member e f => do memberOf (← evalE tp d env e) f
+    | .prop e f => do propOf (← evalE tp d env e) f
+    | .method e m args => do
+      let r ← evalE tp d env e
+      methodOf r m (← evalEs tp d env args)
+    | .index e i => do indexOf (← evalE tp d env e) (← evalE tp d env i)
+    | .arr items => do some (.arr (← evalEs tp d env items))
+    | .obj tag props => do some (.obj tag (← evalProps tp d env props))
+    | .kv1 k e => do some (.obj none [(k, ← evalE tp d env e)])
+    | .inn k e => do inV k (← evalE tp d env e)
+    | .tagOf e => do tagOfV (← evalE tp d env e)
+    | .bigintOf e => do
+      match ← evalE tp d env e with
+      | .num n => some (.big n)
+      | _ => none
+
+/-- The values of a list of expressions, in order. -/
+def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)
+  | 0, _, _ => none
+  | _ + 1, _, [] => some []
+  | d + 1, env, e :: es => do
+    let v ← evalE tp d env e
+    let vs ← evalEs tp d env es
+    some (v :: vs)
+
+/-- The properties of an object literal, in order. -/
+def evalProps (tp : TProg) : Nat → Env → List (String × TExpr) → Option (List (String × TVal))
+  | 0, _, _ => none
+  | _ + 1, _, [] => some []
+  | d + 1, env, (n, e) :: ps => do
+    let v ← evalE tp d env e
+    let vs ← evalProps tp d env ps
+    some ((n, v) :: vs)
+
+/-- A call of a function of the program: a body that falls off its end returns
+`undefined`. -/
+def callF (tp : TProg) : Nat → Name → List TVal → Option TVal
+  | 0, _, _ => none
+  | d + 1, f, args =>
+    match tp.fns[f]? with
+    | none => none
+    | some tf =>
+      let ps := tf.decl.params.map (·.1)
+      if ps.length != args.length then none
+      else
+        do
+          match ← execBlock tp d (ps.zip args) tf.body with
+          | .ret v => some v
+          | .next _ => some .undef
+          | _ => none
+
+/-- Run a block whose bindings end with it (`outer` is the scope it starts in). -/
+def scopedB (tp : TProg) : Nat → Env → Env → List TStmt → Option Flow
+  | 0, _, _, _ => none
+  | d + 1, outer, inner, b =>
+    do
+      match ← execBlock tp d inner b with
+      | .next e => some (.next (e.drop (e.length - outer.length)))
+      | .cont e => some (.cont (e.drop (e.length - outer.length)))
+      | .brk e => some (.brk (e.drop (e.length - outer.length)))
+      | .ret v => some (.ret v)
+
+/-- Run statements in order, stopping at the first that does not fall through. -/
+def execBlock (tp : TProg) : Nat → Env → List TStmt → Option Flow
+  | _, env, [] => some (.next env)
+  | 0, _, _ :: _ => none
+  | d + 1, env, s :: rest =>
+    do
+      match ← execStmt tp d env s with
+      | .next env' => execBlock tp d env' rest
+      | fl => some fl
+
+def execStmt (tp : TProg) : Nat → Env → TStmt → Option Flow
+  | 0, _, _ => none
+  | d + 1, env, st =>
+    match st with
+    | .const n _ _ e => do some (.next ((n, ← evalE tp d env e) :: env))
+    | .letD n _ => some (.next ((n, .undef) :: env))
+    | .letI n _ e => do some (.next ((n, ← evalE tp d env e) :: env))
+    | .assign n e => do
+      let v ← evalE tp d env e
+      some (.next (← setVar env n v))
+    | .assignMany ns es => do
+      let vs ← evalEs tp d env es
+      if ns.length != vs.length then none
+      else
+        let env' ← (ns.zip vs).foldlM (fun env (n, v) => setVar env n v) env
+        some (.next env')
+    | .ret e => do some (.ret (← evalE tp d env e))
+    | .cont => some (.cont env)
+    | .brk => some (.brk env)
+    | .loop body => runLoop tp d env body
+    | .ifS c t e => do
+      match ← evalE tp d env c with
+      | .bool true => scopedB tp d env env t
+      | .bool false => execElse tp d env e
+      | _ => none
+    | .switch disc cases dflt => do
+      match ← evalE tp d env disc with
+      | .str s =>
+        let bodies := match fromCase s cases with
+          | some cs => cs.map (·.2) ++ dfltBodies dflt
+          | none => dfltBodies dflt
+        match ← runCases tp d env bodies with
+        | .brk e => some (.next e)
+        | fl => some fl
+      | _ => none
+
+/-- The `else` of an `if` whose condition was false. -/
+def execElse (tp : TProg) : Nat → Env → TElse → Option Flow
+  | 0, _, _ => none
+  | _ + 1, env, .none => some (.next env)
+  | d + 1, env, .blk b => scopedB tp d env env b
+  | d + 1, env, .elif c t e => do
+    match ← evalE tp d env c with
+    | .bool true => scopedB tp d env env t
+    | .bool false => execElse tp d env e
+    | _ => none
+
+/-- The bodies of a `switch` from the matching case on: one that does not end the
+statement (`next`) runs into the next, as in ECMAScript. -/
+def runCases (tp : TProg) : Nat → Env → List (List TStmt) → Option Flow
+  | 0, _, _ => none
+  | _ + 1, env, [] => some (.next env)
+  | d + 1, env, b :: bs =>
+    do
+      match ← scopedB tp d env env b with
+      | .next e => runCases tp d e bs
+      | fl => some fl
+
+/-- `while (true) { body }`: each pass starts from the environment the last left. -/
+def runLoop (tp : TProg) : Nat → Env → List TStmt → Option Flow
+  | 0, _, _ => none
+  | d + 1, outer, body =>
+    do
+      match ← scopedB tp d outer outer body with
+      | .ret v => some (.ret v)
+      | .next e | .cont e => runLoop tp d e body
+      | .brk e => some (.next e)
+end
+
+/-- The value of the call `f args` of the program, with budget `d`. -/
+def tsCall (tp : TProg) (d : Nat) (f : Name) (args : List TVal) : Option TVal :=
+  callF tp d f args
+
+end Correctness.Target.TS
