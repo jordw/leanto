@@ -1632,3 +1632,42 @@ file in `archive/` covering their period, and update the links above.
   instances rest on the same BitVec-generic lemmas, which cite the
   `sint*_correct` theorems of `TS.lean` and `Java.lean`. Still not covered:
   `sintShift` at the `Int8` level (`a <<< b`), and `toNat`.
+- **Rust backend: function bodies go IR → tree → text, and a checked tree evaluates as its IR (2026-12-12).**
+  Link 3 of the end-to-end proofs, for Rust. `Leanto/Backend/RustAst.lean` is an AST for the
+  Rust leanto emits in function bodies, with a printer; `Leanto/Backend/Rust.lean` builds one
+  tree per body (`bStmts`, beside the old `block`), and `RustCheck.lean`'s `chkFn` compares
+  the tree with the IR. A body is printed from its tree only when `chkFn` accepts it and the
+  printed text is exactly what `block` printed, so the output is byte-identical by
+  construction (`bin/gen-diff origin/main`). `Correctness/Target/Rust/Sem.lean` gives the
+  trees a value semantics in lockstep with `Leanto/IR/Eval.lean` (clone, borrow and move
+  denote the value; `x += k` and the in-place array/list primitives denote the functional
+  update; rustc's borrow checker is trusted to reject invalid moves) and
+  `Correctness/Target/Rust/Check.lean` proves `rust_eval_eq_ir`: for a program in which every
+  translated function has a tree that `chkFn` accepts, calling it in the Rust semantics gives
+  the IR evaluator's result, for every fuel and every argument list. The checker is the only
+  trusted-by-construction piece besides the builder being free to be wrong: a wrong tree is
+  rejected, never emitted. What the theorem does not cover: (1) the spelling table, `Form`
+  (which Rust text a primitive prints as) is trusted and checked by tests, not proved: the
+  `syn` parse-back (`tests/rs-ast`, rs lane) parses the printed text and compares each body
+  with the tree it was printed from (564 bodies, 0 differ; a deliberately wrong log fails),
+  and `leanto-ir-eval --rust-ast` runs the conformance vectors through the Rust-tree
+  semantics (507 functions as trees, 9411 cases, all agree with Lean; stubbing the tree path
+  fails cases); the compiled crate's own `cargo test` is what ties the spelling to rustc's
+  meaning. (2) The theorem is relative to the Rust *prepared* IR: `normB`, `inlineProjections`,
+  `rebuildNullary`, `nameTemps`, `hoistB`, `uniqueLocals`, `markRecursionOnly`, `liveBlock`
+  and the rs-only passes `eraseOptionBoxes`, `dropUnitLets`, `dropEmptyMatches`, `tailLoops`
+  are not proved here (523 of the 564 accepted bodies are the original IR unchanged, 41 are
+  the prepared one). (3) `&keep`/`&lam` ownership annotations must be absent from the checked
+  body or erased (`eraseB`); the theorem takes `eraseB body = body`.
+  **Own and InPlace are not run for Rust** (`Leanto/Cli.lean`, where `langCode == "rs"` skips
+  both): Rust's by-value arguments and `Arc::make_mut` do the uniqueness work in the runtime,
+  so there is no Own/InPlace rewrite to prove for this target, and nothing here proves them
+  for the other languages. For Rust the ownership model is the erasure of `&keep`/`&lam`
+  plus "clone and move denote the value"; that erasure is a definition in the checker, not a
+  theorem about the Own pass. **Coverage** over Fixtures (1635 functions through the
+  CLI path, `--borrow-params`): 564 accepted (34%); refused, by reason: join points and
+  matches 233, closures 148, `list_foldl` 70, signed fixed-width primitives 68, `list_map` 44,
+  `n53_eq` 34, `map_empty` 30, apply/lambda 22, `panic_unless` 19, `..base` structure updates 19,
+  boxed fields 15, and a tail of single primitives. 0 trees rejected by the checker, 0 text
+  mismatches. Join points/matches and closures (the biggest refusals) need a denotation of
+  `Val.fn` and of `declare`/jump that the evaluator in lockstep does not have yet.
