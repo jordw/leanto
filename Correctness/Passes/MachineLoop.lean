@@ -138,6 +138,35 @@ theorem run_chain (pc : String) (env : Env) :
             (by simp [tickS]; rw [hticks] at hf; omega) hrun'
         exact RunB.last (RunS.if_ hM (b := false) hs0 hcond hbr)
 
+/-- One trip of the loop: from environment `env` and state `s`, with `pc` holding the number of
+state `j`, state `j` runs (after the `if`s above it) to the flow `fl`, ending in `s1`. -/
+def TripAt (p : Program) (pc : String) (bs : List (List Stmt)) (i : Nat) (env : Env) (s : EvalState)
+    (fl : Flow) (s1 : EvalState) : Prop :=
+  (∀ b ∈ bs, b ≠ []) ∧ i + bs.length ≤ Leanto.max53 ∧ s.fuel ≠ 0 ∧
+    ∃ (j : Nat) (hj : j < bs.length), env.lookup pc = some (.nat (i + j)) ∧
+      chainTicks bs.length j ≤ (tickS s).fuel ∧
+      RunB p env (bs[j]) (tickN (chainTicks bs.length j) (tickS s)) fl s1
+
+theorem TripAt.scoped {pc : String} {bs : List (List Stmt)} {i : Nat} {env : Env} {s s1 : EvalState}
+    {fl : Flow} (h : TripAt p pc bs i env s fl s1) :
+    RunScoped p env env (chain pc bs i) (tickS s) (trimFlow env fl) s1 := by
+  obtain ⟨hne, hmax, _, j, hj, hpc, hf, hrun⟩ := h
+  exact run_chain hM pc env bs i j (tickS s) s1 fl hne hj hmax hpc hf hrun
+
+/-- A trip that returns ends the loop with the value. -/
+theorem loop_ret {pc : String} {bs : List (List Stmt)} {i : Nat} {env : Env} {s s1 : EvalState}
+    {v : Val} (h : TripAt p pc bs i env s (.ret v) s1) :
+    RunLoop p env (chain pc bs i) s (.ret v) s1 :=
+  RunLoop.ret h.2.2.1 (by simpa [trimFlow] using TripAt.scoped hM h)
+
+/-- A trip that continues starts the next from the environment it left, without what the state
+bound. -/
+theorem loop_cont {pc : String} {bs : List (List Stmt)} {i : Nat} {env e : Env} {s s1 s2 : EvalState}
+    {fl : Flow} (h : TripAt p pc bs i env s (.cont e) s1)
+    (hrest : RunLoop p (e.drop (e.length - env.length)) (chain pc bs i) s1 fl s2) :
+    RunLoop p env (chain pc bs i) s fl s2 :=
+  RunLoop.cont hM h.2.2.1 (by simpa [trimFlow] using TripAt.scoped hM h) hrest
+
 end Chain
 
 end Correctness.Passes
