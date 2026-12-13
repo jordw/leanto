@@ -1,0 +1,377 @@
+import Lean
+import Leanto.IR
+import Leanto.Lower.Prims
+
+/-!
+# Typed transcription (`leanto dump-ir --lean`, proofs-0.8 M0)
+
+For each `@[leanto]` function of a module, print a Lean definition `<f>_ir`
+with f's signature, whose body is f's plain IR (`dump-ir --plain`, before
+`Machine`), each primitive replaced by the Lean function `Lower/Prims.lean`
+maps it to. Correctness/Validate proves `f = f_ir` (see
+proposals/proofs-0.8.md, B.1: typed transcription, not a value relation).
+
+Refusing is the default. A function is printed only if
+* every primitive has a Lean function in `Lower.primTable` (or
+  `Lower.constructorPrims`) taking as many explicit arguments as the IR gives
+  it. These are read from the tables at run time, so the printer and lowering
+  cannot disagree. A comparison (`…_lt`, `…_le`, `…_eq`) whose table entry is a
+  `Decidable` instance prints as the proposition it decides; the five Nat
+  operations print as their notation (the same functions);
+* every form is one the printer knows: `let`, `return`, `if`, a `match` on a
+  `List` or an `Option`, a call of another printed function, a literal of Nat,
+  Bool, String or unit, a variable;
+* its Lean signature has the IR's parameters: no type parameters, and as many
+  explicit arguments as the IR has parameters (erased arguments are refused);
+* it is not in a mutual recursion, and every call goes to a function that is
+  printed too (a callee that is refused refuses its callers).
+Anything else is refused with a reason (`-- refused f: <category>: <detail>`),
+and nothing approximate is printed. The printed file is checked by Lean (the
+build of `Correctness`); a printed definition Lean rejects is a printer bug.
+-/
+
+namespace Leanto.Transcribe
+
+open Lean Meta
+
+/-- A Lean function a primitive is transcribed to: from `Lower/Prims.lean`. -/
+structure PrimFn where
+  fn : Name
+  /-- its explicit arguments -/
+  arity : Nat
+  /-- whether its result is a `Decidable` instance (then it is used as a proposition) -/
+  decidable : Bool
+
+/-- Every primitive's Lean functions, read from `Lower/Prims.lean`'s tables
+(`primTable`, `constructorPrims`) in this environment. -/
+def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
+  let mut m : Std.HashMap String (Array PrimFn) := {}
+  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims do
+    let some ci := (← getEnv).find? n | continue
+    let (arity, decidable) ← forallTelescopeReducing ci.type fun xs body => do
+      let mut k := 0
+      for x in xs do
+        if (← x.fvarId!.getDecl).binderInfo.isExplicit then k := k + 1
+      pure (k, body.getAppFn.isConstOf ``Decidable)
+    m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable })
+  return m
+
+/-- What a transcription reads: the primitives' functions, and the functions
+printed in this run (a call of any other function is refused). -/
+structure Env where
+  prims : Std.HashMap String (Array PrimFn)
+  /-- the functions printed in this run -/
+  names : Std.HashMap Name Unit
+  /-- every function the module lowered: a call of one that is not printed
+  is a callee refused, a call of any other is a helper outside the set -/
+  known : Std.HashMap Name Unit
+
+/-- Words Lean reserves; a variable with one of them is written `«name»`. -/
+def keywords : List String := [
+  "fun", "let", "have", "show", "if", "then", "else", "match", "with", "do", "return",
+  "for", "in", "by", "from", "at", "where", "end", "open", "namespace", "section", "def",
+  "theorem", "example", "unless", "mut", "calc", "suffices", "try", "catch", "finally",
+  "instance", "class", "structure", "inductive", "universe", "variable", "deriving",
+  "partial", "private", "protected", "noncomputable", "unsafe", "macro", "syntax", "notation"]
+
+/-- A local name as Lean reads it. -/
+def ident (s : String) : String :=
+  let plain := !s.isEmpty && !s.front.isDigit && s.all (fun c => c.isAlphanum || c == '_' || c == '\'')
+    && !keywords.contains s
+  if plain then s else "«" ++ s ++ "»"
+
+/-- The name of the printed definition of `f`: `f_ir`. A private declaration
+(`_private.M.0.f`) has a numeric component Lean does not let a file name. -/
+def irName : Name → Except String Name
+  | f@(.str p s) =>
+    if f.hasNum then throw s!"name {f}: a private declaration (not printed)"
+    else pure (.str p (s ++ "_ir"))
+  | f => throw s!"name {f}: not a plain name"
+
+/-- A Lean constant, written from the root: the printed definition is in the
+namespace of its source name, and a local name there could shadow `Int8`, `Nat`… -/
+def root (n : String) : String := "_root_." ++ n
+
+/-- The Lean spelling of an IR type; a type with none is refused, by its constructor. -/
+def tyText : IR.Ty → Except String String
+  | .nat => pure (root "Nat")
+  | .int => pure (root "Int")
+  | .bool => pure (root "Bool")
+  | .string => pure (root "String")
+  | .unit => pure (root "Unit")
+  | .char => pure (root "Char")
+  | .float => pure (root "Float")
+  | .uint 8 => pure (root "UInt8")
+  | .uint 16 => pure (root "UInt16")
+  | .uint 32 => pure (root "UInt32")
+  | .uint 64 => pure (root "UInt64")
+  | .named n [] => pure (root (toString n))
+  | .sint 8 => pure (root "Int8")
+  | .sint 16 => pure (root "Int16")
+  | .sint 32 => pure (root "Int32")
+  | .sint 64 => pure (root "Int64")
+  | .list t => do pure s!"({root "List"} {← tyText t})"
+  | .option t => do pure s!"({root "Option"} {← tyText t})"
+  | .prod a b => do pure s!"({← tyText a} × {← tyText b})"
+  | t => throw s!"type {((repr t).pretty.takeWhile (fun c => c != ' ' && c != '\n'))} has no transcription yet"
+
+def litText : IR.Lit → Except String String
+  | .nat n => pure (toString n)
+  | .str s => pure s.quote
+  | .bool b => pure (if b then "true" else "false")
+  | .unit => pure "()"
+  | .char _ => throw "literal char has no transcription yet"
+  | .sint _ _ => throw "literal sint has no transcription yet"
+  | .float _ => throw "literal float has no transcription yet"
+
+/-- The proposition a comparison primitive stands for, if it is one: a
+primitive named `…_lt`, `…_le` or `…_eq` whose table entry is a `Decidable`
+instance on two arguments (`Nat.decLt`, `UInt64.decEq`, `Float.decLt`, …). That
+instance decides `a < b`, `a ≤ b` or `a = b`, so the proposition is printed and
+the instance is not. A comparison whose table entry is Bool-valued (`Float.beq`:
+NaN is not equal to itself) is not a proposition and is printed as a function. -/
+def propForm? (env : Env) (op : String) : Option (Name × String) :=
+  let sym? : Option String :=
+    if op.endsWith "_lt" then some "<" else if op.endsWith "_le" then some "≤"
+    else if op.endsWith "_eq" then some "=" else none
+  match sym?, (env.prims.getD op #[]).find? (fun e => e.decidable && e.arity == 2) with
+  | some sym, some e => some (e.fn, sym)
+  | _, _ => none
+
+/-- The Nat operations written as their notation (the same functions). -/
+def infixNat : List (Name × String) := [
+  (``Nat.add, "+"), (``Nat.sub, "-"), (``Nat.mul, "*"), (``Nat.div, "/"), (``Nat.mod, "%")]
+
+/-- The statement kinds the printer does not transcribe (for a reason). -/
+def stmtKind : IR.Stmt → String
+  | .let_ .. => "let"
+  | .declare .. => "declare"
+  | .var_ .. => "var"
+  | .assign .. => "assign"
+  | .match_ .. => "match"
+  | .if_ .. => "if"
+  | .loop .. => "loop"
+  | .continue_ => "continue"
+  | .return_ .. => "return"
+  | .unreachable_ => "unreachable"
+
+def exprKind : IR.Expr → String
+  | .var .. => "var"
+  | .lit .. => "lit"
+  | .call .. => "call"
+  | .prim .. => "prim"
+  | .apply .. => "apply"
+  | .field .. => "field"
+  | .construct .. => "construct"
+  | .lambda .. => "lambda"
+
+mutual
+
+/-- A value, as a Lean term (parenthesised where it is compound). -/
+partial def valText (env : Env) : IR.Expr → Except String String
+  | .var n => pure (ident n)
+  | .lit l => litText l
+  | .call f args => do
+    unless env.names.contains f do
+      if env.known.contains f then throw s!"callee refused: {f}"
+      throw s!"call helper: {f} (not @[leanto]; not printed)"
+    let g ← irName f
+    pure s!"({g}{← argsText env args})"
+  | .prim op args => primText env op.name args
+  | e => throw s!"form {exprKind e}: no transcription yet"
+
+partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except String String := do
+  if let some (_, sym) := propForm? env name then
+    let [a, b] := args | throw s!"prim {name}: expects 2 arguments"
+    return s!"(decide ({← valText env a} {sym} {← valText env b}))"
+  let fns := (env.prims.getD name #[]).filter (!·.decidable)
+  if let some f := fns.toList.find? (·.arity == args.length) then
+    -- the Nat operations, as their notation: the same functions (`instHAdd`,
+    -- `instDivNat`, …), and the form `omega` proves termination with
+    if let [a, b] := args then
+      if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
+        return s!"({← valText env a} {sym} {← valText env b})"
+    return s!"({root (toString f.fn)}{← argsText env args})"
+  if fns.isEmpty then throw s!"prim {name}: no Lean function in Lower/Prims.lean"
+  throw s!"prim {name}: no Lean function of {args.length} arguments in Lower/Prims.lean"
+
+partial def argsText (env : Env) (args : List IR.Expr) : Except String String := do
+  let mut s := ""
+  for a in args do
+    s := s ++ " (" ++ (← valText env a) ++ ")"
+  return s
+
+/-- A Bool condition, as a proposition. -/
+partial def condText (env : Env) (c : IR.Expr) : Except String String := do
+  if let .prim op [a, b] := c then
+    if let some (_, sym) := propForm? env op.name then
+      return s!"{← valText env a} {sym} {← valText env b}"
+  pure s!"({← valText env c}) = true"
+
+/-- A block of statements, as one Lean term. A block ends in a `return`, or in
+an `if` or `match` whose arms do. -/
+partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String String
+  | [] => throw "block: no return at its end"
+  | [.return_ e] => valText env e
+  | [.if_ c t e] => do
+    let tb ← blockText env (depth + 1) t
+    let eb ← blockText env (depth + 1) e
+    pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
+  | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
+  | .let_ n ty e :: rest => do
+    let rhs ← valText env e
+    pure s!"(let {ident n} : {← tyText ty} := {rhs}; {← blockText env depth rest})"
+  | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
+
+partial def matchText (env : Env) (depth : Nat) (s : IR.Expr) (ty : IR.Ty)
+    (arms : List IR.Arm) (dflt : Option (List IR.Stmt)) : Except String String := do
+  let scrut ← valText env s
+  let mut alts : List String := []
+  for arm in arms do
+    match arm with
+    | .mk ctor binds body =>
+      let local? (fld : String) : String :=
+        ((binds.find? (·.1 == fld)).map (ident ·.2)).getD "_"
+      let rhs ← blockText env (depth + 1) body
+      match ty, ctor with
+      | .list _, "nil" => alts := alts ++ [s!"[] => ({rhs})"]
+      | .list _, "cons" => alts := alts ++ [s!"({local? "head"} :: {local? "tail"}) => ({rhs})"]
+      | .option _, "none" => alts := alts ++ [s!"none => ({rhs})"]
+      | .option _, "some" =>
+        let v := ((binds.head?).map (ident ·.2)).getD "_"
+        alts := alts ++ [s!"(some {v}) => ({rhs})"]
+      | _, _ => throw s!"form match: arm {ctor} is not transcribed here"
+  if let some d := dflt then
+    alts := alts ++ [s!"_ => ({← blockText env (depth + 1) d})"]
+  pure s!"(match {scrut} with | {" | ".intercalate alts})"
+
+end
+
+mutual
+
+/-- The functions an expression calls, directly. -/
+partial def callsE : IR.Expr → List Name
+  | .call f args => f :: args.flatMap callsE
+  | .prim _ args => args.flatMap callsE
+  | .apply f args => callsE f ++ args.flatMap callsE
+  | .field e _ => callsE e
+  | .construct _ _ args => args.flatMap (fun a => callsE a.2)
+  | .lambda _ _ body => callsS body
+  | _ => []
+
+partial def callsS (ss : List IR.Stmt) : List Name := ss.flatMap callsStmt
+
+partial def callsStmt : IR.Stmt → List Name
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => callsE e
+  | .assign ts => ts.flatMap (fun t => callsE t.2)
+  | .match_ s _ arms d =>
+    callsE s ++ arms.flatMap (fun a => match a with | .mk _ _ b => callsS b) ++ (d.map callsS).getD []
+  | .if_ c t e => callsE c ++ callsS t ++ callsS e
+  | .loop b => callsS b
+  | _ => []
+
+end
+
+/-- The functions of `fns` that are in a recursion of two or more (mutual):
+each one calls another from which it is reached again. -/
+def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
+  let calls : Std.HashMap Name (List Name) :=
+    fns.foldl (fun m f => m.insert f.name ((callsS f.body).eraseDups)) {}
+  -- the first function of `fns` reached from `g` that calls `f`, if `f` is reached from `g`
+  let reaches (g f : Name) : Bool := Id.run do
+    let mut seen : Std.HashMap Name Unit := {}
+    let mut todo := [g]
+    while !todo.isEmpty do
+      let h := todo.head!
+      todo := todo.tail!
+      if h == f then return true
+      if seen.contains h then continue
+      seen := seen.insert h ()
+      todo := (calls.getD h []) ++ todo
+    return false
+  let mut out : Std.HashMap Name Name := {}
+  for f in fns do
+    for g in calls.getD f.name [] do
+      if g != f.name && reaches g f.name then
+        out := out.insert f.name g
+        break
+  return out
+
+/-- The explicit arguments of a Lean type (its syntactic `→` binders). -/
+def explicitArity : Expr → Nat
+  | .forallE _ _ b bi => (if bi.isExplicit then 1 else 0) + explicitArity b
+  | _ => 0
+
+/-- Why the Lean signature of `f` is not the IR's, if it is not. -/
+def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
+  unless f.typeParams.isEmpty do
+    return some "signature: type parameters are not transcribed yet"
+  let some ci := (← getEnv).find? f.name
+    | return some s!"signature: {f.name} is not in the environment"
+  let k := explicitArity ci.type
+  if k != f.params.length then
+    return some s!"signature: {k} explicit Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
+  return none
+
+/-- The definition of `f_ir`, with the names of `env`. -/
+def defText (env : Env) (f : IR.FnDecl) : Except String String := do
+  let g ← irName f.name
+  let mut binders := ""
+  for (p, t) in f.params do
+    binders := binders ++ s!" ({ident p} : {← tyText t})"
+  let ret ← tyText f.ret
+  let body ← blockText env 0 f.body
+  pure s!"def {g}{binders} : {ret} :=\n  {body}"
+
+/-- The printed file for the functions `fns` of `mod`: each one transcribed,
+or refused with its reason. Refused functions are dropped from the names
+other functions may call, until every call goes to one that is printed. -/
+def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
+  let prims ← primFns.run'
+  let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
+  let mkEnv (live : Array IR.FnDecl) : Env :=
+    { prims, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
+  let mut refused : Std.HashMap Name String := {}
+  let mut live : Array IR.FnDecl := #[]
+  let cyclic := mutualRecursion fns
+  for f in fns do
+    if let some g := cyclic[f.name]? then
+      refused := refused.insert f.name s!"recursion mutual: {f.name} and {g} call each other (not printed)"
+    else
+      match ← signatureWhy f with
+      | some why => refused := refused.insert f.name why
+      | none => live := live.push f
+  let mut changed := true
+  while changed do
+    changed := false
+    let env := mkEnv live
+    let mut next : Array IR.FnDecl := #[]
+    for f in live do
+      match defText env f with
+      | .ok _ => next := next.push f
+      | .error why =>
+        refused := refused.insert f.name why
+        changed := true
+    live := next
+  let env := mkEnv live
+  let mut texts : Std.HashMap Name String := {}
+  for f in live do
+    if let .ok t := defText env f then texts := texts.insert f.name t
+  let mut body := ""
+  for f in fns do
+    if let some t := texts[f.name]? then
+      body := body ++ t ++ "\n\n"
+    else
+      -- a reason is one line: a comment that wraps would leave code behind
+      let why := (refused.getD f.name "not transcribed").map (fun c => if c == '\n' then ' ' else c)
+      body := body ++ s!"-- refused {f.name}: {why}\n"
+  let head := s!"-- Typed transcription of {mod}'s plain IR (leanto dump-ir --lean {mod}).\n" ++
+    "-- Generated: do not edit. Each `_ir` has its function's Lean signature; a refused\n" ++
+    "-- function has no definition, and the line above it says why.\n" ++
+    s!"-- transcribed: {live.size}, refused: {fns.size - live.size}\n" ++
+    s!"import {mod}\n\n" ++
+    "-- The printer names every `if` hypothesis and match variable, used or not.\n" ++
+    "set_option linter.unusedVariables false\n\n"
+  pure (head ++ body)
+
+end Leanto.Transcribe

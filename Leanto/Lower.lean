@@ -14,8 +14,10 @@ namespace Leanto.Lower
 open Lean Meta
 
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
-grouped by the Lean module that defines it (modules sorted by name). -/
-def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerError) := MetaM.run' do
+grouped by the Lean module that defines it (modules sorted by name). `plain`:
+the bodies before `Machine` (`plainPass`), for `leanto dump-ir --plain`. -/
+def lowerAll (traits : Bool := false) (plain : Bool := false) :
+    CoreM (Array IR.Module × Array LowerError) := MetaM.run' do
   let env ← getEnv
   let tagged := Leanto.exportedDecls env
   let go : M (List (Name × String × Option Name)) := do
@@ -31,7 +33,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
       impls := impls ++ (← traitImpls todo tagged.contains)
     -- tree and mutual recursion off the host stack (Leanto/Machine.lean),
     -- over everything lowered, the instances above included
-    machinePass
+    if plain then plainPass else machinePass
     return impls
   let (impls, s) ← go.run {}
   let ((), s) ← lowerChecks.run s

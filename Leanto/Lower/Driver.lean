@@ -253,6 +253,15 @@ def machinePass : M Unit := do
                                        params := f.params ++ [(depth, .index)] }
   set { (← get) with fns := out ++ extra }
 
+/-- `leanto dump-ir --plain` (proofs-0.8 M0): the bodies `machinePass` reads
+(`plainOf`: the body before `Unrecurse` and `Machine`, with loops compiled to
+self-calls where `Lower/Expr.lean` kept a plain copy), in place of the final
+ones. Nothing else changes: the passes after `machinePass` still run. -/
+def plainPass : M Unit := do
+  let s ← get
+  let fns := s.fns.map fun f => { f with body := ((s.plain[f.name]?).getD (f.body, {})).1 }
+  set { s with fns := fns }
+
 /-! ## Host traits of user types (Rust, audit/rs R8)
 
 The Rust backend derives `PartialEq`, `Ord` and `Hash` field by field. A Lean

@@ -60,6 +60,9 @@ if $checks; then
   step "Correctness/ (proofs about leanto itself): no sorry or axiom, runtime quotes current"
   bash tests/correctness/run.sh
 
+  step "Correctness/Validate: the printed typed transcriptions regenerate unchanged (leanto dump-ir --lean)"
+  bash tests/correctness/transcribe.sh
+
   step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
   for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 fi
