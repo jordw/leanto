@@ -508,4 +508,93 @@ theorem pop_run (hrefl : ∀ t : Ty, (t == t) = true) (st : GState) (v : String)
   simp only [pop, bind, StateT.bind, pure, StateT.pure, StateT.run] at hr ⊢
   rw [hr]; rfl
 
+section Jump
+
+variable {p : Program} (hM : DepthMono)
+include hM
+
+omit hM in
+/-- `lit k` (`n53_lit`) evaluates to `k`, saturated at `2^53 - 1`. -/
+theorem run_lit (env : Env) (k : Nat) (s : EvalState) :
+    RunE p env (lit k) s (.nat (Leanto.Nat53.ofNat k).val) s :=
+  RunE.prim1 (RunE.lit env (.nat k) s) (fun apply => rfl)
+
+/-- Running the statements of a jump (`Machine.jump`): the arguments pushed in order, then
+`pc := g`, then `continue`. The loop restarts with the stacks holding the arguments and `pc`
+holding `g`. -/
+theorem run_jump (names : List String) (args : List Arg) (pc : String) (g : Nat) (env : Env)
+    (s : EvalState) (hall : ∀ a ∈ args, a.stk ∈ names) (hb : Bound names env)
+    (hpcn : pc ∉ names) (hpc : ∃ w, env.lookup pc = some w)
+    (hpure : ∀ a ∈ args, ∀ env', (∀ m, m ∉ names → env'.lookup m = env.lookup m) → PureR p env' a.e a.v)
+    (hf : args.length + 1 ≤ s.fuel) :
+    RunB p env (pushesOf args ++ [Stmt.assign [(pc, lit g)], .continue_]) s
+      (.cont (setVar (pushEnv args env) pc (.nat (Leanto.Nat53.ofNat g).val)))
+      (tickN (args.length + 1) s) := by
+  have h1 := run_pushes hM names env args env s hall hb (fun _ _ => rfl) hpure (by omega)
+  obtain ⟨w, hw⟩ := hpc
+  have hpcE : (pushEnv args env).lookup pc = some w := by
+    rw [pushEnv_agree names args env hall pc hpcn]; exact hw
+  have hf2 : (tickN args.length s).fuel ≠ 0 := by simp [tickN]; omega
+  have h2 : RunS p (pushEnv args env) (.assign [(pc, lit g)]) (tickN args.length s)
+      (.next (setVar (pushEnv args env) pc (.nat (Leanto.Nat53.ofNat g).val)))
+      (tickS (tickN args.length s)) :=
+    RunS.assign1 hf2 (any_of_lookup _ _ _ hpcE) (run_lit _ g _)
+  have h3 := RunB.cons hM h2 (RunB.last (RunS.continue_ (p := p) (setVar (pushEnv args env) pc _) _))
+  have h4 := RunB.append hM h1 h3
+  have hs : tickS (tickN args.length s) = tickN (args.length + 1) s := by
+    simp [tickS, tickN, Nat.sub_sub]
+  rw [hs] at h4
+  exact h4
+
+end Jump
+
+/-- The name `stackLookup` gives (`""` for a type with no stack yet). -/
+def nameOf (st : GState) (t : Ty) : String := (stackLookup st t).getD ""
+
+theorem nameOf_ext {st st' : GState} (h : Ext st st') {t : Ty} {n : String}
+    (hl : stackLookup st t = some n) : nameOf st' t = n := by
+  simp [nameOf, h t n hl]
+
+/-- The pushes `jump` emits: `push t a` for each parameter's type and argument, in order. Their
+names are the final table's, whatever the intermediate tables were. -/
+def pushOf : (String × Ty) × Expr → GM Stmt
+  | ((_, t), a) => push t a
+
+theorem mapM_push_run (hrefl : ∀ t : Ty, (t == t) = true) :
+    ∀ (xs : List ((String × Ty) × Expr)) (st : GState),
+      ∃ st', (xs.mapM pushOf).run st =
+          (xs.map (fun x => pushStmt (nameOf st' x.1.2) x.2), st') ∧ Ext st st' ∧
+        ∀ x ∈ xs, ∃ n, stackLookup st' x.1.2 = some n
+  | [], st => ⟨st, rfl, Ext.refl st, by simp⟩
+  | ((q, t), a) :: rest, st => by
+    obtain ⟨n, st1, hr1, hl1, hx1⟩ := push_run hrefl st t a
+    obtain ⟨st', hr2, hx2, hall⟩ := mapM_push_run hrefl rest st1
+    refine ⟨st', ?_, hx1.trans hx2, ?_⟩
+    · simp only [List.mapM_cons, pushOf, bind, StateT.bind, pure, StateT.pure, StateT.run] at hr1 hr2 ⊢
+      rw [hr1]
+      simp only []
+      rw [hr2]
+      simp only [List.map_cons, nameOf_ext hx2 hl1]
+    · intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact ⟨n, hx2 _ _ hl1⟩
+      · exact hall x hx
+
+/-- A jump to a member, in a machine with a `pc`: push the arguments (each on the stack of its
+parameter's type), set `pc`, go round the loop. -/
+theorem jump_run (hrefl : ∀ t : Ty, (t == t) = true) (c : Ctx) (g : Nat) (args : List Expr)
+    (st : GState) (hs : c.single = false) :
+    ∃ st', (jump c g args).run st =
+      (((c.members[g]!.params.zip args).map fun x => pushStmt (nameOf st' x.1.2) x.2) ++
+        [Stmt.assign [(c.pc, lit g)], .continue_], st') ∧ Ext st st' := by
+  obtain ⟨st', hr, hx, _⟩ := mapM_push_run hrefl (c.members[g]!.params.zip args) st
+  refine ⟨st', ?_, hx⟩
+  have hj : jump c g args = ((c.members[g]!.params.zip args).mapM pushOf >>= fun pushes =>
+      pure (pushes ++ [Stmt.assign [(c.pc, lit g)], Stmt.continue_])) := by
+    simp [jump, hs]
+    rfl
+  rw [hj]
+  simp only [bind, StateT.bind, pure, StateT.pure, StateT.run] at hr ⊢
+  rw [hr]
+
 end Correctness.Passes
