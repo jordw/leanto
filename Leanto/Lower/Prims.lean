@@ -243,6 +243,17 @@ Not in `primTable`, so lookups do not see them; the typed transcription
 (Leanto/Transcribe.lean) reads both tables. -/
 def constructorPrims : List (Name × IR.Prim) := [(``List.nil, .list_nil), (``List.cons, .list_cons)]
 
+/-- Lean functions the typed transcription (Leanto/Transcribe.lean) reads for
+primitives that lowering builds without a `primTable` entry (`Option.some` and
+`none` are built by the `do` lowering, `List.sum` and `List.contains` are the
+library functions a `Prim` stands for). Lowering does not read this table, so
+generated code does not change. The printer skips an entry whose name is in
+`primTable` (that entry is the one it reads), so the two tables cannot disagree
+about a function. -/
+def transcribeOnlyPrims : List (Name × IR.Prim) := [
+  (``Option.some, .option_some), (``Option.none, .option_none),
+  (``List.sum, .list_sum), (``List.contains, .list_contains)]
+
 /-- Look up a plain runtime primitive for `n`. -/
 def lookupPrim? (n : Name) : Option IR.Prim :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n <|> sintPrims.lookup n

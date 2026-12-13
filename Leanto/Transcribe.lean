@@ -1,6 +1,7 @@
 import Lean
 import Leanto.IR
 import Leanto.Lower.Prims
+import Leanto.Lower.Basic
 
 /-!
 # Typed transcription (`leanto dump-ir --lean`, proofs-0.8 M0)
@@ -19,8 +20,11 @@ Refusing is the default. A function is printed only if
   `Decidable` instance prints as the proposition it decides; the five Nat
   operations print as their notation (the same functions);
 * every form is one the printer knows: `let`, `return`, `if`, a `match` on a
-  `List` or an `Option`, a call of another printed function, a literal of Nat,
-  Bool, String or unit, a variable;
+  `List`, an `Option` or a user inductive or structure, a field access, a
+  constructor application (its fields by name, all of them, so a proof field
+  the IR erases refuses it), a lambda, an application of a local function
+  value, a call of another printed function, a literal of Nat, Bool, String
+  or unit, a variable;
 * its Lean signature has the IR's parameters: no type parameters, and as many
   explicit arguments as the IR has parameters (erased arguments are refused);
 * it is not in a mutual recursion, and every call goes to a function that is
@@ -28,6 +32,10 @@ Refusing is the default. A function is printed only if
 Anything else is refused with a reason (`-- refused f: <category>: <detail>`),
 and nothing approximate is printed. The printed file is checked by Lean (the
 build of `Correctness`); a printed definition Lean rejects is a printer bug.
+
+The user types a function mentions (a constructor's or a `match`'s type, a
+`named` type with arguments) are read from the Lean environment (`userType?`):
+the constructor's Lean name, its fields in order, and which of them are proofs.
 -/
 
 namespace Leanto.Transcribe
@@ -46,7 +54,10 @@ structure PrimFn where
 (`primTable`, `constructorPrims`) in this environment. -/
 def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
   let mut m : Std.HashMap String (Array PrimFn) := {}
-  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims do
+  -- a transcribe-only entry whose name lowering maps is the table's entry, read once
+  let transcribeOnly := Leanto.Lower.transcribeOnlyPrims.filter fun e =>
+    !(Leanto.Lower.primTable.any (·.1 == e.1))
+  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly do
     let some ci := (← getEnv).find? n | continue
     let (arity, decidable) ← forallTelescopeReducing ci.type fun xs body => do
       let mut k := 0
@@ -56,10 +67,39 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
     m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable })
   return m
 
-/-- What a transcription reads: the primitives' functions, and the functions
-printed in this run (a call of any other function is refused). -/
+/-- One constructor of a user type, as Lean declares it: its Lean name, and its
+fields in order (Lean's name, and whether it is a proof, which the IR erases). -/
+structure CtorShape where
+  lean : Name
+  fields : List (String × Bool)
+
+/-- A user inductive or structure: its number of type parameters, and its
+constructors by the IR's name (`Lower.sanitizeField` of the Lean name). -/
+structure UserType where
+  numParams : Nat
+  ctors : List (String × CtorShape)
+
+/-- The user inductive `tn` as Lean declares it, if it is one. -/
+def userType? (tn : Name) : MetaM (Option UserType) := do
+  let some (.inductInfo iv) := (← getEnv).find? tn | return none
+  let mut ctors : List (String × CtorShape) := []
+  for c in iv.ctors do
+    let some (.ctorInfo cv) := (← getEnv).find? c | return none
+    let fields ← forallTelescopeReducing cv.type fun xs _ => do
+      let mut out : List (String × Bool) := []
+      for x in xs.extract cv.numParams xs.size do
+        let d ← x.fvarId!.getDecl
+        out := out ++ [(toString d.userName, ← isProp d.type)]
+      pure out
+    ctors := ctors ++ [(Leanto.Lower.sanitizeField c, { lean := c, fields })]
+  return some { numParams := iv.numParams, ctors }
+
+/-- What a transcription reads: the primitives' functions, the user types, and
+the functions printed in this run (a call of any other function is refused). -/
 structure Env where
   prims : Std.HashMap String (Array PrimFn)
+  /-- the user inductives and structures the functions mention -/
+  types : Std.HashMap Name UserType
   /-- the functions printed in this run -/
   names : Std.HashMap Name Unit
   /-- every function the module lowered: a call of one that is not printed
@@ -93,7 +133,7 @@ namespace of its source name, and a local name there could shadow `Int8`, `Nat`�
 def root (n : String) : String := "_root_." ++ n
 
 /-- The Lean spelling of an IR type; a type with none is refused, by its constructor. -/
-def tyText : IR.Ty → Except String String
+def tyText (env : Env) : IR.Ty → Except String String
   | .nat => pure (root "Nat")
   | .int => pure (root "Int")
   | .bool => pure (root "Bool")
@@ -106,13 +146,30 @@ def tyText : IR.Ty → Except String String
   | .uint 32 => pure (root "UInt32")
   | .uint 64 => pure (root "UInt64")
   | .named n [] => pure (root (toString n))
+  | .named n args => do
+    let some ut := env.types[n]? | throw s!"type {n}: not a Lean structure or inductive"
+    unless ut.numParams == args.length do
+      throw s!"type {n}: {args.length} type arguments, {ut.numParams} parameters"
+    let mut s := root (toString n)
+    for a in args do
+      s := s ++ " " ++ (← tyText env a)
+    pure s!"({s})"
   | .sint 8 => pure (root "Int8")
   | .sint 16 => pure (root "Int16")
   | .sint 32 => pure (root "Int32")
   | .sint 64 => pure (root "Int64")
-  | .list t => do pure s!"({root "List"} {← tyText t})"
-  | .option t => do pure s!"({root "Option"} {← tyText t})"
-  | .prod a b => do pure s!"({← tyText a} × {← tyText b})"
+  | .list t => do pure s!"({root "List"} {← tyText env t})"
+  | .array t => do pure s!"({root "Array"} {← tyText env t})"
+  | .option t => do pure s!"({root "Option"} {← tyText env t})"
+  | .prod a b => do pure s!"({← tyText env a} × {← tyText env b})"
+  | .except e a => do pure s!"({root "Except"} {← tyText env e} {← tyText env a})"
+  -- `Leanto.Nat53` and `Leanto.Int53`: the bounded numbers the prims `n53_*` and `i53_*` are of
+  | .bounded false => pure (root "Leanto.Nat53")
+  | .bounded true => pure (root "Leanto.Int53")
+  | .fn [] _ => throw "type fn: no argument types"
+  | .fn args ret => do
+    let as ← args.mapM (tyText env)
+    pure s!"({" → ".intercalate as} → {← tyText env ret})"
   | t => throw s!"type {((repr t).pretty.takeWhile (fun c => c != ' ' && c != '\n'))} has no transcription yet"
 
 def litText : IR.Lit → Except String String
@@ -120,9 +177,16 @@ def litText : IR.Lit → Except String String
   | .str s => pure s.quote
   | .bool b => pure (if b then "true" else "false")
   | .unit => pure "()"
-  | .char _ => throw "literal char has no transcription yet"
-  | .sint _ _ => throw "literal sint has no transcription yet"
-  | .float _ => throw "literal float has no transcription yet"
+  -- a `Char` is its code point: `Char.ofNat` of it (the value the literal is)
+  | .char c => pure s!"({root "Char.ofNat"} {c.toNat})"
+  -- `Int8.ofInt` and the wider ones: the signed value, wrapped as the type does
+  | .sint 8 n => pure s!"({root "Int8.ofInt"} ({n}))"
+  | .sint 16 n => pure s!"({root "Int16.ofInt"} ({n}))"
+  | .sint 32 n => pure s!"({root "Int32.ofInt"} ({n}))"
+  | .sint 64 n => pure s!"({root "Int64.ofInt"} ({n}))"
+  | .sint _ _ => throw "literal sint of this width has no transcription yet"
+  -- a `Float` by its IEEE-754 bits, through `Float.ofBits` (the lowering's own fold)
+  | .float bits => pure s!"({root "Float.ofBits"} ({bits} : {root "UInt64"}))"
 
 /-- The proposition a comparison primitive stands for, if it is one: a
 primitive named `…_lt`, `…_le` or `…_eq` whose table entry is a `Decidable`
@@ -178,7 +242,29 @@ partial def valText (env : Env) : IR.Expr → Except String String
     let g ← irName f
     pure s!"({g}{← argsText env args})"
   | .prim op args => primText env op.name args
-  | e => throw s!"form {exprKind e}: no transcription yet"
+  | .field e f => do pure s!"(({← valText env e}).{ident f})"
+  | .construct tn ctor args => do
+    let some ut := env.types[tn]? | throw s!"construct {tn}: not a Lean structure or inductive"
+    let some cs := ut.ctors.lookup ctor | throw s!"construct {tn}: no constructor {ctor}"
+    -- every field by name, once: the IR has no proof field (erased), so one the
+    -- constructor takes refuses the value
+    let want := cs.fields.map (·.1)
+    let got := args.map (·.1)
+    unless want.length == got.length && want.all (got.contains ·) && got.eraseDups.length == got.length do
+      throw s!"construct {tn}.{ctor}: its fields are not the constructor's (a proof field is erased)"
+    let mut s := root (toString cs.lean)
+    for (f, e) in args do
+      s := s ++ s!" ({ident f} := {← valText env e})"
+    pure s!"({s})"
+  | .lambda ps ret body => do
+    if ps.isEmpty then throw "form lambda: no parameters"
+    let mut binders := ""
+    for (p, t) in ps do
+      binders := binders ++ s!" ({ident p} : {← tyText env t})"
+    pure s!"(fun{binders} => (({← blockText env 0 body}) : {← tyText env ret}))"
+  | .apply f args => do
+    if args.isEmpty then throw "form apply: no arguments"
+    pure s!"({← valText env f}{← argsText env args})"
 
 partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except String String := do
   if let some (_, sym) := propForm? env name then
@@ -220,8 +306,29 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
   | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
   | .let_ n ty e :: rest => do
     let rhs ← valText env e
-    pure s!"(let {ident n} : {← tyText ty} := {rhs}; {← blockText env depth rest})"
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
+
+/-- The pattern of an arm of a `match` on `ty`: a list, an option, or a user
+type's constructor applied to every field (`_` for a field the arm does not bind). -/
+partial def armPattern (env : Env) (ty : IR.Ty) (ctor : String) (binds : List (String × String)) :
+    Except String String := do
+  let local? (fld : String) : String := ((binds.find? (·.1 == fld)).map (ident ·.2)).getD "_"
+  match ty, ctor with
+  | .list _, "nil" => pure "[]"
+  | .list _, "cons" => pure s!"({local? "head"} :: {local? "tail"})"
+  | .option _, "none" => pure "none"
+  | .option _, "some" => pure s!"(some {((binds.head?).map (ident ·.2)).getD "_"})"
+  | .named n _, _ => do
+    let some ut := env.types[n]? | throw s!"form match: {n} is not a Lean structure or inductive"
+    let some cs := ut.ctors.lookup ctor | throw s!"form match: arm {ctor} is not a constructor of {n}"
+    unless binds.all (fun b => cs.fields.any (·.1 == b.1)) do
+      throw s!"form match: arm {ctor} binds a field {n} does not have"
+    let mut s := root (toString cs.lean)
+    for (f, _) in cs.fields do
+      s := s ++ s!" {local? f}"
+    pure s!"({s})"
+  | _, _ => throw s!"form match: arm {ctor} is not transcribed here"
 
 partial def matchText (env : Env) (depth : Nat) (s : IR.Expr) (ty : IR.Ty)
     (arms : List IR.Arm) (dflt : Option (List IR.Stmt)) : Except String String := do
@@ -230,17 +337,9 @@ partial def matchText (env : Env) (depth : Nat) (s : IR.Expr) (ty : IR.Ty)
   for arm in arms do
     match arm with
     | .mk ctor binds body =>
-      let local? (fld : String) : String :=
-        ((binds.find? (·.1 == fld)).map (ident ·.2)).getD "_"
+      let pat ← armPattern env ty ctor binds
       let rhs ← blockText env (depth + 1) body
-      match ty, ctor with
-      | .list _, "nil" => alts := alts ++ [s!"[] => ({rhs})"]
-      | .list _, "cons" => alts := alts ++ [s!"({local? "head"} :: {local? "tail"}) => ({rhs})"]
-      | .option _, "none" => alts := alts ++ [s!"none => ({rhs})"]
-      | .option _, "some" =>
-        let v := ((binds.head?).map (ident ·.2)).getD "_"
-        alts := alts ++ [s!"(some {v}) => ({rhs})"]
-      | _, _ => throw s!"form match: arm {ctor} is not transcribed here"
+      alts := alts ++ [s!"{pat} => ({rhs})"]
   if let some d := dflt then
     alts := alts ++ [s!"_ => ({← blockText env (depth + 1) d})"]
   pure s!"(match {scrut} with | {" | ".intercalate alts})"
@@ -272,6 +371,55 @@ partial def callsStmt : IR.Stmt → List Name
 
 end
 
+/-- The user types a type mentions. -/
+partial def tyRefs : IR.Ty → List Name
+  | .named n args => n :: args.flatMap tyRefs
+  | .list t | .array t | .option t => tyRefs t
+  | .except a b | .prod a b | .map a b | .tmap a b => tyRefs a ++ tyRefs b
+  | .fn args r => args.flatMap tyRefs ++ tyRefs r
+  | _ => []
+
+mutual
+
+/-- The user types an expression mentions (its constructors, its lambdas' types). -/
+partial def typeRefsE : IR.Expr → List Name
+  | .call _ args | .prim _ args => args.flatMap typeRefsE
+  | .apply f args => typeRefsE f ++ args.flatMap typeRefsE
+  | .field e _ => typeRefsE e
+  | .construct tn _ args => tn :: args.flatMap (fun a => typeRefsE a.2)
+  | .lambda ps ret body => ps.flatMap (fun p => tyRefs p.2) ++ tyRefs ret ++ typeRefsS body
+  | _ => []
+
+partial def typeRefsS (ss : List IR.Stmt) : List Name := ss.flatMap typeRefsStmt
+
+partial def typeRefsStmt : IR.Stmt → List Name
+  | .let_ _ ty e | .var_ _ ty e => tyRefs ty ++ typeRefsE e
+  | .declare _ ty => tyRefs ty
+  | .assign ts => ts.flatMap (fun t => typeRefsE t.2)
+  | .match_ s ty arms d =>
+    typeRefsE s ++ tyRefs ty ++ arms.flatMap (fun a => match a with | .mk _ _ b => typeRefsS b)
+      ++ (d.map typeRefsS).getD []
+  | .if_ c t e => typeRefsE c ++ typeRefsS t ++ typeRefsS e
+  | .loop b => typeRefsS b
+  | .return_ e => typeRefsE e
+  | _ => []
+
+end
+
+/-- The user inductive `n`, if it is one (`userType?`), by name. -/
+def userTypes (names : List Name) : MetaM (Std.HashMap Name UserType) := do
+  let mut m : Std.HashMap Name UserType := {}
+  for n in names.eraseDups do
+    match ← userType? n with
+    | some ut => m := m.insert n ut
+    | none => pure ()
+  return m
+
+/-- The explicit arguments of a Lean type (its syntactic `→` binders). -/
+def explicitArity : Expr → Nat
+  | .forallE _ _ b bi => (if bi.isExplicit then 1 else 0) + explicitArity b
+  | _ => 0
+
 /-- The functions of `fns` that are in a recursion of two or more (mutual):
 each one calls another from which it is reached again. -/
 def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
@@ -297,11 +445,6 @@ def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
         break
   return out
 
-/-- The explicit arguments of a Lean type (its syntactic `→` binders). -/
-def explicitArity : Expr → Nat
-  | .forallE _ _ b bi => (if bi.isExplicit then 1 else 0) + explicitArity b
-  | _ => 0
-
 /-- Why the Lean signature of `f` is not the IR's, if it is not. -/
 def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
   unless f.typeParams.isEmpty do
@@ -322,8 +465,8 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let g ← irName f.name
   let mut binders := ""
   for (p, t) in f.params do
-    binders := binders ++ s!" ({ident p} : {← tyText t})"
-  let ret ← tyText f.ret
+    binders := binders ++ s!" ({ident p} : {← tyText env t})"
+  let ret ← tyText env f.ret
   let body ← blockText env 0 f.body
   pure s!"def {g}{binders} : {ret} :=\n  {body}"
 
@@ -332,9 +475,12 @@ it is refused. Refused functions are dropped from the names other functions
 may call, until every call goes to one that is printed. -/
 def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) := do
   let prims ← primFns.run'
+  let refs := fns.foldl (fun acc f =>
+    acc ++ f.params.flatMap (fun p => tyRefs p.2) ++ tyRefs f.ret ++ typeRefsS f.body) ([] : List Name)
+  let types ← (userTypes refs).run'
   let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
+    { prims, types, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns
