@@ -1,1 +1,0 @@
-[{"body":[{"c":{"a":{"k":"id","n":"n"},"b":{"k":"big","v":"10"},"k":"bin","op":"<"},"e":{"b":[{"e":{"k":"id","n":"n"},"k":"ret"}],"k":"blk"},"k":"if","t":[{"e":{"k":"big","v":"10"},"k":"ret"}]}],"name":"clamp","params":["n: bigint"],"ret":"bigint"}]

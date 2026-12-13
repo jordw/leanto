@@ -1,1 +1,0 @@
-[{"body":[{"e":{"a":{"a":{"args":[{"k":"id","n":"n"}],"f":{"k":"id","n":"labelOf"},"k":"call"},"b":{"k":"str","v":"/"},"k":"bin","op":"+"},"b":{"args":[{"k":"obj","props":[{"n":"n","v":{"k":"id","n":"n"}}]}],"f":{"k":"id","n":"Pkg_labelOf"},"k":"call"},"k":"bin","op":"+"},"k":"ret"}],"name":"bothLabels","params":["n: bigint"],"ret":"string"}]

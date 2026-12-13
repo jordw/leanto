@@ -1,1 +1,0 @@
-[{"body":[{"e":{"args":[{"k":"obj","props":[{"n":"tag","v":{"k":"str","v":"item"}},{"n":"tag_","v":{"k":"str","v":"p"}},{"n":"n","v":{"args":[{"k":"id","n":"n"}],"f":{"k":"id","n":"fooBoth"},"k":"call"}}]}],"f":{"k":"id","n":"labelOf"},"k":"call"},"k":"ret"}],"name":"viaParent","params":["n: bigint"],"ret":"string"}]

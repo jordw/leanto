@@ -1,1 +1,0 @@
-[{"body":[{"e":{"a":{"a":{"k":"id","n":"s1"},"b":{"k":"id","n":"e2"},"k":"bin","op":"<"},"b":{"a":{"k":"id","n":"s2"},"b":{"k":"id","n":"e1"},"k":"bin","op":"<"},"k":"bin","op":"&&"},"k":"ret"}],"name":"overlap","params":["s1: bigint","e1: bigint","s2: bigint","e2: bigint"],"ret":"boolean"}]

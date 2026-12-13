@@ -1,1 +1,0 @@
-[{"body":[{"cases":[{"b":[{"e":{"k":"bool","v":true},"k":"ret"}],"l":"stop"},{"b":[{"e":{"k":"bool","v":false},"k":"ret"}],"l":"step"}],"d":{"e":{"k":"id","n":"spine"},"k":"mem","p":"tag"},"dflt":{"k":"bad","ty":"Fixtures.Perf.Spine","x":{"k":"id","n":"spine"}},"k":"switch"}],"name":"spineIsStop","params":["spine: Spine"],"ret":"boolean"}]

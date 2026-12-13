@@ -1,1 +1,0 @@
-[{"body":[{"cases":[{"b":[{"e":{"k":"big","v":"0"},"k":"ret"}],"l":"basic"},{"b":[{"e":{"k":"big","v":"5"},"k":"ret"}],"l":"silver"},{"b":[{"e":{"k":"big","v":"15"},"k":"ret"}],"l":"gold"}],"d":{"k":"id","n":"tier"},"dflt":{"k":"bad","ty":"Examples.Cart.Tier","x":{"k":"id","n":"tier"}},"k":"switch"}],"name":"tierPct","params":["tier: Tier"],"ret":"bigint"}]

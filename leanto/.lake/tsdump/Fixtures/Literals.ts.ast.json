@@ -1,1 +1,0 @@
-[{"body":[{"e":{"args":[{"k":"big","v":"3"}],"f":{"k":"id","n":"twice"},"k":"call"},"k":"ret"}],"name":"twiceAt","params":[],"ret":"readonly bigint[]"}]
