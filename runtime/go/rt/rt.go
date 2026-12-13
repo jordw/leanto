@@ -547,17 +547,21 @@ func (n Nat) Shl(m Nat) Nat {
 
 // Shr is n / 2^m.
 func (n Nat) Shr(m Nat) Nat {
-	if m.big != "" || m.small > math.MaxUint32 {
-		return Nat{}
-	}
 	if n.big == "" {
-		if m.small >= 64 {
+		if m.big != "" || m.small >= 64 {
 			return Nat{}
 		}
 		return Nat{small: n.small >> m.small}
 	}
 	var x, z big.Int
-	return natOwned(z.Rsh(n.view(&x), uint(m.small)))
+	v := n.view(&x)
+	// n < 2^BitLen, so n / 2^m is 0 when m >= BitLen. BitLen is an int, so
+	// it is below 2^63: a big m is at least 2^64 and is never above it.
+	// Otherwise m < BitLen, a shift the value's own size allows.
+	if m.big != "" || m.small >= uint64(v.BitLen()) {
+		return Nat{}
+	}
+	return natOwned(z.Rsh(v, uint(m.small)))
 }
 
 // Pow is n^m (0^0 = 1).
