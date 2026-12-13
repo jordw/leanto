@@ -526,4 +526,200 @@ theorem mapM_pairs (d : Nat) (env : Env) (q : Program) :
         rfl
       exact runM_mapM_cons_ok _ (n, e) _ q s s1 s' _ _ h1' (ih names bs s1 s' (by simpa using hl) h2)
 
+
+/-! ## Building denotations -/
+
+theorem PEL_nil (lay : Layouts) (E : Env) : PEL lay E [] [] :=
+  ⟨0, fun d _ q s _ => by rw [List.mapM_nil]; rfl⟩
+
+theorem PEL_cons (lay : Layouts) (E : Env) (e : Expr) (es : List Expr) (x : Val) (xs : List Val)
+    (hx : PE lay E e x) (hxs : PEL lay E es xs) : PEL lay E (e :: es) (x :: xs) := by
+  obtain ⟨D1, h1⟩ := hx
+  obtain ⟨D2, h2⟩ := hxs
+  refine ⟨max D1 D2, fun d hd q s hq => ?_⟩
+  exact runM_mapM_cons_ok _ e es q s s s x xs (h1 d (Nat.le_trans (Nat.le_max_left _ _) hd) q s hq)
+    (h2 d (Nat.le_trans (Nat.le_max_right _ _) hd) q s hq)
+
+theorem PE_lit (lay : Layouts) (E : Env) (l : Lit) : PE lay E (.lit l) (litVal l) :=
+  ⟨1, fun d hd q s _ => by
+    obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+    rfl⟩
+
+theorem PE_prim_arms (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
+    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x) :
+    PE lay E (.prim op as) x := by
+  obtain ⟨D, hD⟩ := hargs
+  refine ⟨D + 1, fun d hd q s hq => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have e : evalExprD (d' + 1) E (.prim op as) =
+      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
+  exact runM_evalPrim_pure _ _ _ _ (harm _) q s
+
+
+/-! ## A calculus of runs
+
+`Runs lay X T r`: the action `X d` returns `r` and spends exactly `T` units of fuel, from every
+state with at least `T`, in every program of the layouts `lay`, at every depth from some
+depth on. Each evaluator rule is a lemma that composes two such facts. -/
+
+def Runs {α : Type} (lay : Layouts) (X : Nat → EvalM α) (T : Nat) (r : α) : Prop :=
+  ∃ D, ∀ d, D ≤ d → ∀ (q : Program) (s0 : EvalState) (t : Nat), q.layouts = lay → T ≤ t →
+    runM (X d) q (wf s0 t) = .ok (r, wf s0 (t - T))
+
+theorem runs_pe (lay : Layouts) (E : Env) (e : Expr) (x : Val) (h : PE lay E e x) :
+    Runs lay (fun d => evalExprD d E e) 0 x := by
+  obtain ⟨D, hD⟩ := h
+  exact ⟨D, fun d hd q s0 t hq _ => by simpa using hD d hd q (wf s0 t) hq⟩
+
+theorem runs_cons_next (lay : Layouts) (env env' : Env) (st : Stmt) (rest : List Stmt)
+    (T1 T2 : Nat) (r : Flow)
+    (h1 : Runs lay (fun d => execStmtD d env st) T1 (.next env'))
+    (h2 : Runs lay (fun d => execBlockD d env' rest) T2 r) :
+    Runs lay (fun d => execBlockD d env (st :: rest)) (T1 + T2) r := by
+  obtain ⟨D1, hD1⟩ := h1
+  obtain ⟨D2, hD2⟩ := h2
+  refine ⟨max D1 D2 + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have a := hD1 d' (by omega) q s0 t hq (by omega)
+  have b := hD2 d' (by omega) q s0 (t - T1) hq (by omega)
+  have : t - (T1 + T2) = t - T1 - T2 := by omega
+  rw [this]
+  exact exec_cons_next d' env env' st rest q _ _ _ a b
+
+theorem runs_cons_stop (lay : Layouts) (env : Env) (st : Stmt) (rest : List Stmt) (T : Nat)
+    (fl : Flow) (hn : ∀ e, fl ≠ .next e) (h : Runs lay (fun d => execStmtD d env st) T fl) :
+    Runs lay (fun d => execBlockD d env (st :: rest)) T fl := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact exec_cons_stop d' env st rest q _ _ fl hn (hD d' (by omega) q s0 t hq ht)
+
+theorem runs_nil (lay : Layouts) (env : Env) : Runs lay (fun d => execBlockD d env []) 0 (.next env) :=
+  ⟨0, fun d _ q s0 t _ _ => by simpa using exec_nil d env q (wf s0 t)⟩
+
+theorem runs_scoped (lay : Layouts) (outer inner : Env) (b : List Stmt) (T : Nat) (fl : Flow)
+    (h : Runs lay (fun d => execBlockD d inner b) T fl) :
+    Runs lay (fun d => scopedBlockD d outer inner b) T (trimFlow outer fl) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact scoped_ok d' outer inner b q _ _ fl (hD d' (by omega) q s0 t hq ht)
+
+theorem runs_if_true (lay : Layouts) (env : Env) (c : Expr) (tb eb : List Stmt) (T : Nat) (r : Flow)
+    (hc : PE lay env c (.bool true))
+    (h : Runs lay (fun d => scopedBlockD d env env tb) T r) :
+    Runs lay (fun d => execStmtD d env (.if_ c tb eb)) (T + 1) r := by
+  obtain ⟨D1, hD1⟩ := hc
+  obtain ⟨D, hD⟩ := h
+  refine ⟨max D1 D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  rw [exec_if_true d' env c tb eb q s0 t (by omega) (by
+    simpa using hD1 d' (by omega) q (wf s0 (t - 1)) hq)]
+  have := hD d' (by omega) q s0 (t - 1) hq (by omega)
+  rw [this]
+  have : t - (T + 1) = t - 1 - T := by omega
+  rw [this]
+
+theorem runs_if_false (lay : Layouts) (env : Env) (c : Expr) (tb eb : List Stmt) (T : Nat) (r : Flow)
+    (hc : PE lay env c (.bool false))
+    (h : Runs lay (fun d => scopedBlockD d env env eb) T r) :
+    Runs lay (fun d => execStmtD d env (.if_ c tb eb)) (T + 1) r := by
+  obtain ⟨D1, hD1⟩ := hc
+  obtain ⟨D, hD⟩ := h
+  refine ⟨max D1 D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  rw [exec_if_false d' env c tb eb q s0 t (by omega) (by
+    simpa using hD1 d' (by omega) q (wf s0 (t - 1)) hq)]
+  have := hD d' (by omega) q s0 (t - 1) hq (by omega)
+  rw [this]
+  have : t - (T + 1) = t - 1 - T := by omega
+  rw [this]
+
+theorem runs_return (lay : Layouts) (env : Env) (e : Expr) (x : Val) (h : PE lay env e x) :
+    Runs lay (fun d => execStmtD d env (.return_ e)) 0 (.ret x) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  simpa using exec_return d' env e q (wf s0 t) (wf s0 t) x (hD d' (by omega) q (wf s0 t) hq)
+
+theorem runs_continue (lay : Layouts) (env : Env) :
+    Runs lay (fun d => execStmtD d env .continue_) 0 (.cont env) :=
+  ⟨1, fun d hd q s0 t _ _ => by
+    obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+    simpa using exec_continue d' env q (wf s0 t)⟩
+
+theorem runs_let (lay : Layouts) (env : Env) (n : String) (ty : Ty) (e : Expr) (x : Val)
+    (h : PE lay env e x) :
+    Runs lay (fun d => execStmtD d env (.let_ n ty e)) 1 (.next ((n, coerce ty x) :: env)) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact exec_let d' n ty env e q s0 t ht x (by simpa using hD d' (by omega) q (wf s0 (t - 1)) hq)
+
+theorem runs_var (lay : Layouts) (env : Env) (n : String) (ty : Ty) (e : Expr) (x : Val)
+    (h : PE lay env e x) :
+    Runs lay (fun d => execStmtD d env (.var_ n ty e)) 1 (.next ((n, coerce ty x) :: env)) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact exec_var d' n ty env e q s0 t ht x (by simpa using hD d' (by omega) q (wf s0 (t - 1)) hq)
+
+theorem runs_assign (lay : Layouts) (env : Env) (ts : List (String × Expr)) (vs : List (String × Val))
+    (names : List String) (es : List Expr) (xs : List Val)
+    (hts : ts = names.zip es) (hl : es.length = names.length) (hvs : vs = names.zip xs)
+    (hpel : PEL lay env es xs) (hn : ∀ nv ∈ vs, nv.1 ∈ env.map (·.1)) :
+    Runs lay (fun d => execStmtD d env (.assign ts)) 1 (.next (assignAll env vs)) := by
+  subst hts hvs
+  obtain ⟨D, hD⟩ := hpel
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact exec_assign d' env _ q s0 t ht _
+    (mapM_pairs d' env q es names xs _ _ hl (hD d' (by omega) q _ hq)) hn
+
+theorem runs_loop_stmt (lay : Layouts) (env : Env) (body : List Stmt) (T : Nat) (r : Flow)
+    (h : Runs lay (fun d => runLoopD d env body) T r) :
+    Runs lay (fun d => execStmtD d env (.loop body)) T r := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  exact hD d' (by omega) q s0 t hq ht
+
+theorem runs_loop_ret (lay : Layouts) (outer : Env) (body : List Stmt) (T : Nat) (v : Val)
+    (h : Runs lay (fun d => scopedBlockD d outer outer body) T (.ret v)) :
+    Runs lay (fun d => runLoopD d outer body) (1 + T) (.ret v) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨D + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have e : runLoopD (d' + 1) outer body = (tick >>= fun _ => scopedBlockD d' outer outer body >>= fun fl =>
+      match fl with
+      | .ret v => pure (Flow.ret v)
+      | .next e | .cont e => runLoopD d' e body) := rfl
+  show runM (runLoopD (d' + 1) outer body) q (wf s0 t) = _
+  rw [e, runM_bind_ok _ _ q _ () _ (runM_tick_wf q s0 t (by omega)),
+    runM_bind_ok _ _ q _ _ _ (hD d' (by omega) q s0 (t - 1) hq (by omega))]
+  have : t - (1 + T) = t - 1 - T := by omega
+  rw [this]
+  rfl
+
+theorem runs_loop_cont (lay : Layouts) (outer e : Env) (body : List Stmt) (T1 T2 : Nat) (r : Flow)
+    (h1 : Runs lay (fun d => scopedBlockD d outer outer body) T1 (.cont e))
+    (h2 : Runs lay (fun d => runLoopD d e body) T2 r) :
+    Runs lay (fun d => runLoopD d outer body) (1 + T1 + T2) r := by
+  obtain ⟨D1, hD1⟩ := h1
+  obtain ⟨D2, hD2⟩ := h2
+  refine ⟨max D1 D2 + 1, fun d hd q s0 t hq ht => ?_⟩
+  obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
+  have e' : runLoopD (d' + 1) outer body = (tick >>= fun _ => scopedBlockD d' outer outer body >>= fun fl =>
+      match fl with
+      | .ret v => pure (Flow.ret v)
+      | .next e | .cont e => runLoopD d' e body) := rfl
+  show runM (runLoopD (d' + 1) outer body) q (wf s0 t) = _
+  rw [e', runM_bind_ok _ _ q _ () _ (runM_tick_wf q s0 t (by omega)),
+    runM_bind_ok _ _ q _ _ _ (hD1 d' (by omega) q s0 (t - 1) hq (by omega))]
+  have := hD2 d' (by omega) q s0 (t - 1 - T1) hq (by omega)
+  have h3 : t - (1 + T1 + T2) = t - 1 - T1 - T2 := by omega
+  rw [h3]
+  exact this
+
 end Correctness.Passes
