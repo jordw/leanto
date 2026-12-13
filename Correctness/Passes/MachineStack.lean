@@ -343,6 +343,99 @@ theorem run_pushes (names : List String) (env0 : Env) :
     rw [tickN_succ]
     exact this
 
+omit hM in
+theorem popsOf_append (args : List Arg) (a : Arg) :
+    popsOf (args ++ [a]) = popStmts a.stk a.param a.ty false ++ popsOf args := by
+  simp [popsOf]
+
+omit hM in
+theorem bindsOf_append (args : List Arg) (a : Arg) :
+    bindsOf (args ++ [a]) = bindsOf args ++ [(a.param, coerce a.ty a.v)] := by
+  simp [bindsOf]
+
+/-- Popping the parameters of the arguments just pushed, last first, binds each parameter
+to its argument and puts every stack back as it was. `front` are bindings made since
+(by earlier pops). -/
+theorem run_pops_aux (names : List String) :
+    ∀ (n : Nat) (args : List Arg) (front env : Env) (s : EvalState), args.length = n →
+      (∀ a ∈ args, a.stk ∈ names ∧ a.param ∉ names) →
+      (∀ x ∈ front, x.1 ∉ names) → Bound names env →
+      2 * args.length ≤ s.fuel →
+      RunB p (front ++ pushEnv args env) (popsOf args) s (.next (bindsOf args ++ front ++ env))
+        (tickN (2 * args.length) s) := by
+  intro n
+  induction n with
+  | zero =>
+    intro args front env s hn _ _ _ _
+    have hnil : args = [] := List.length_eq_zero_iff.mp hn
+    subst hnil
+    have h0 : tickN (2 * ([] : List Arg).length) s = s := tickN_zero s
+    rw [h0]
+    simpa [popsOf, pushEnv, bindsOf] using RunB.nil (front ++ env) s
+  | succ n ih =>
+    intro args front env s hn hall hfront hb hf
+    obtain ⟨args, a, rfl⟩ : ∃ L b, args = L ++ [b] := by
+      rcases List.eq_nil_or_concat args with h | ⟨L, b, h⟩
+      · subst h; simp at hn
+      · exact ⟨L, b, by simpa using h⟩
+    have hlen : (args ++ [a]).length = args.length + 1 := by simp
+    have hargs : args.length = n := by omega
+    have hastk : a.stk ∈ names := (hall a (by simp)).1
+    have hapar : a.param ∉ names := (hall a (by simp)).2
+    have hbE := pushEnv_bound names args env hb
+    obtain ⟨L, hL⟩ := hbE a.stk hastk
+    have hlist : listAt (pushEnv args env) a.stk = L := by simp [listAt, hL]
+    have hfk : ∀ x ∈ front, x.1 ≠ a.stk := fun x hx h => hfront x hx (h ▸ hastk)
+    have hcur : (front ++ pushEnv (args ++ [a]) env).lookup a.stk = some (.list (a.v :: L)) := by
+      rw [pushEnv_append, hlist, lookup_append_right front _ _ hfk]
+      exact lookup_setVar_same _ _ _ _ hL
+    have hf2 : 2 ≤ s.fuel := by rw [hlen] at hf; omega
+    have hpop := run_pop hM (p := p) (n := a.stk) (v := a.param) (t := a.ty) (m := false) (x := a.v) (L := L) (s := s) hcur
+      (fun h => hapar (by rw [h]; exact hastk)) hf2
+    have henv : setVar (front ++ pushEnv (args ++ [a]) env) a.stk (.list L) = front ++ pushEnv args env := by
+      rw [pushEnv_append, hlist, setVar_append_right front _ _ _ hfk, setVar_setVar,
+        setVar_self _ _ _ hL]
+    rw [henv] at hpop
+    have hfront' : ∀ x ∈ (a.param, coerce a.ty a.v) :: front, x.1 ∉ names := by
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hapar
+      · exact hfront x hx
+    have hrest := ih args ((a.param, coerce a.ty a.v) :: front) env (tickN 2 s) hargs
+      (fun b hb => hall b (by simp [hb])) hfront' hb (by simp [tickN]; rw [hlen] at hf; omega)
+    have hpop' : RunB p (front ++ pushEnv (args ++ [a]) env) (popStmts a.stk a.param a.ty false) s
+        (.next ((a.param, coerce a.ty a.v) :: (front ++ pushEnv args env))) (tickN 2 s) := by
+      rw [← tickN_two]; exact hpop
+    have hcomb := RunB.append hM hpop' (by simpa using hrest)
+    rw [popsOf_append, bindsOf_append]
+    have hfin : tickN (2 * args.length) (tickN 2 s) = tickN (2 * (args ++ [a]).length) s := by
+      rw [tickN_add]; congr 1 <;> simp [hlen] <;> omega
+    rw [← hfin]
+    simpa [List.append_assoc] using hcomb
+
+/-- The nesting invariant of the stacks (`Leanto/Machine.lean`, "one stack per type"): pushing
+the arguments of a call in order and popping its parameters in reverse, on stack variables
+`names` that the parameters are not among, binds each parameter to its (coerced) argument and
+leaves every stack, and every other variable, as it was. Whatever the types of the arguments:
+two of one type share a stack, and the last pushed is the first popped.
+
+Hypotheses: `DepthMono`; the argument expressions are state-free in any environment that agrees
+with `env` outside the stack variables; the fuel covers the `3 * n` statements. -/
+theorem args_roundtrip (names : List String) (args : List Arg) (env : Env) (s : EvalState)
+    (hall : ∀ a ∈ args, a.stk ∈ names ∧ a.param ∉ names) (hb : Bound names env)
+    (hpure : ∀ a ∈ args, ∀ env', (∀ m, m ∉ names → env'.lookup m = env.lookup m) → PureR p env' a.e a.v)
+    (hf : 3 * args.length ≤ s.fuel) :
+    RunB p env (pushesOf args ++ popsOf args) s (.next (bindsOf args ++ env)) (tickN (3 * args.length) s) := by
+  have h1 := run_pushes hM names env args env s (fun a ha => (hall a ha).1) hb (fun _ _ => rfl) hpure
+    (by omega)
+  have h2 := run_pops_aux hM (p := p) names _ args [] env (tickN args.length s) rfl hall (by simp) hb
+    (by simp [tickN]; omega)
+  have h3 := RunB.append hM h1 (by simpa using h2)
+  rw [tickN_add] at h3
+  have : args.length + 2 * args.length = 3 * args.length := by omega
+  rw [this] at h3
+  simpa using h3
+
 end Lists
 
 end Correctness.Passes
