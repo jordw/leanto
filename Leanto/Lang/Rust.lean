@@ -23,7 +23,7 @@ def rs : Lang where
     if o.jsonApi && o.runtime.getD .file == .package then
       IO.eprintln "error: Rust: --json api needs the runtime as a file (--runtime file): the leanto-runtime crate has no API JSON helpers (rt::api_decode and the api codecs)"
       return .error 1
-    let (files, log) := Rust.generateLog mod mods (codecs := !o.noCodecs) (borrow := o.borrowParams)
+    let (files, log, _) := Rust.generateLog mod mods (codecs := !o.noCodecs) (borrow := o.borrowParams)
       (api := o.jsonApi)
     -- `LEANTO_RS_AST_LOG=<file>`: append what the tree builder did with each function
     -- (tests/rs-ast, docs/findings.md); no effect on the output

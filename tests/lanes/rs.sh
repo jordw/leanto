@@ -78,6 +78,13 @@ step "rust: the printed function bodies parse back (syn) to the trees they were 
 astd="$S/rs-ast"; rm -rf "$astd"; mkdir -p "$astd"
 (cd /work/dev && LEANTO_RS_AST_LOG="$astd/ast.log" lake exe leanto gen Fixtures --to rs --out "$astd/gen" --borrow-params >/dev/null)
 (cd tests/rs-ast && CARGO_TARGET_DIR=/work/.lake/rs-ast-target cargo run -q --release --locked -- "$astd/ast.log" "$astd/gen/src")
+step "rust: the conformance vectors through the Rust trees' semantics (leanto-ir-eval --rust-ast; Correctness/Target/Rust/Sem.lean)"
+# every function the backend built and checked a tree for runs as that tree, the rest as the IR; Lean's own
+# results (tests/vectors/replay.json, cases.json) must come out the same. (The compiled crate gives the same
+# results in this lane's `cargo test`, which is what ties the printed spelling to the trees' meaning.)
+need_file tests/vectors/replay.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+need_file tests/vectors/cases.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+(cd /work/dev && lake exe leanto-ir-eval --arg-limit=1000 --rust-ast /work/tests/vectors/replay.json /work/tests/vectors/cases.json)
 step "rust: cargo test"
 rs "cargo test -q --locked"
 step "the Rust runtime's crates.io package: packaged exactly, built from the .crate, used by generated code (tests/packaging/crates.sh)"
