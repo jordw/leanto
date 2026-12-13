@@ -1581,3 +1581,12 @@ file in `archive/` covering their period, and update the links above.
   available; `omega` and `decide` cover most goals, and a literal such as
   `2^(2^32+10)` must never be evaluated by the kernel (state the claim for
   every exponent, then rewrite with `Nat.pow_div`).
+- **Nat.Shr fixed for large shift counts (2026-12-13).** rt.go's `Nat.Shr`
+  returned 0 for any shift count above 2^32-1, whatever the value; Lean's
+  `n >>> m` is `n / 2^m`, which is not 0 for a value of more than 2^32 bits.
+  The guard now is the value's bit length: a count at least `BitLen` gives 0,
+  and a shorter count shifts (`BitLen` is an int, so a big count is above it).
+  `natShr_correct` proves this for every input, with the one hypothesis that a
+  big value's bit length is below 2^63. The old divergence (`natShr_divergence`)
+  is replaced by that theorem. A Go unit test (tests/go/natshr_test.go) pins the
+  feasible boundary; the divergence itself needs a 512 MiB value.
