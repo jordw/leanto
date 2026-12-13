@@ -546,6 +546,54 @@ theorem run_jump (names : List String) (args : List Arg) (pc : String) (g : Nat)
   rw [hs] at h4
   exact h4
 
+/-- The statements `ret` emits to go back to the continuation on top of `frames`: push the
+value on the stack of the return type, `pc := top frames`, pop `frames`, go round the loop. -/
+theorem run_back (n frames pc : String) (v : Expr) (val x : Val) (F L : List Val) (w : Val)
+    (env : Env) (s : EvalState)
+    (hn : env.lookup n = some (.list L)) (hfr : env.lookup frames = some (.list (x :: F)))
+    (hpc : env.lookup pc = some w) (hnf : n ≠ frames) (hnp : n ≠ pc) (hfp : frames ≠ pc)
+    (hv : PureR p env v val) (hfuel : 3 ≤ s.fuel) :
+    RunB p env [pushStmt n v, .assign [(pc, .prim .stack_top [.var frames])],
+        .assign [(frames, .prim .stack_pop [.var frames])], .continue_] s
+      (.cont (setVar (setVar (setVar env n (.list (val :: L))) pc x) frames (.list F))) (tickN 3 s) := by
+  have h1 := run_push hM (s := s) hn (by omega) hv
+  generalize henv1 : setVar env n (.list (val :: L)) = env1 at h1
+  have hfr1 : env1.lookup frames = some (.list (x :: F)) := by
+    rw [← henv1, lookup_setVar_ne env n frames _ (Ne.symm hnf)]; exact hfr
+  have hpc1 : env1.lookup pc = some w := by
+    rw [← henv1, lookup_setVar_ne env n pc _ (Ne.symm hnp)]; exact hpc
+  have htop : RunE p env1 (.prim .stack_top [.var frames]) (tickS (tickS s)) x (tickS (tickS s)) :=
+    RunE.prim1 (RunE.var _ hfr1 (by simp)) (fun apply => rfl)
+  have h2 : RunS p env1 (.assign [(pc, .prim .stack_top [.var frames])]) (tickS s)
+      (.next (setVar env1 pc x)) (tickS (tickS s)) :=
+    RunS.assign1 (by simp [tickS]; omega) (any_of_lookup _ _ _ hpc1) htop
+  have hfr2 : (setVar env1 pc x).lookup frames = some (.list (x :: F)) := by
+    rw [lookup_setVar_ne env1 pc frames _ hfp]; exact hfr1
+  have hpop : RunE p (setVar env1 pc x) (.prim .stack_pop [.var frames]) (tickS (tickS (tickS s))) (.list F) (tickS (tickS (tickS s))) :=
+    RunE.prim1 (RunE.var _ hfr2 (by simp)) (fun apply => rfl)
+  have h3 : RunS p (setVar env1 pc x) (.assign [(frames, .prim .stack_pop [.var frames])]) (tickS (tickS s))
+      (.next (setVar (setVar env1 pc x) frames (.list F))) (tickS (tickS (tickS s))) :=
+    RunS.assign1 (by simp [tickS]; omega) (any_of_lookup _ _ _ hfr2) hpop
+  have h4 := RunB.cons hM h1 (RunB.cons hM h2 (RunB.cons hM h3
+    (RunB.last (RunS.continue_ (p := p) (setVar (setVar env1 pc x) frames (.list F)) _))))
+  have hs : tickS (tickS (tickS s)) = tickN 3 s := by simp [tickS, tickN, Nat.sub_sub]
+  rw [hs] at h4
+  subst henv1
+  exact h4
+
+/-- `return v` when no continuation is pending: `if frames is empty then return v else back`
+returns `v` (and spends the tick of the `if`). -/
+theorem run_ret_empty (frames : String) (v : Expr) (val : Val) (back : List Stmt) (env : Env)
+    (s : EvalState) (hfr : env.lookup frames = some (.list [])) (hv : PureR p env v val)
+    (hfuel : 1 ≤ s.fuel) :
+    RunB p env [.if_ (.prim .list_is_empty [.var frames]) [.return_ v] back] s (.ret val) (tickN 1 s) := by
+  have hc : RunE p env (.prim .list_is_empty [.var frames]) (tickS s) (.bool true) (tickS s) :=
+    RunE.prim1 (RunE.var _ hfr (by simp)) (fun apply => rfl)
+  have hbr : RunScoped p env env [.return_ v] (tickS s) (.ret val) (tickS s) := by
+    have := RunScoped.of_block (outer := env) (RunB.last (RunS.return_ (hv (tickS s))))
+    simpa [trimFlow] using this
+  exact RunB.last (RunS.if_ hM (b := true) (by omega) hc hbr)
+
 end Jump
 
 /-- The name `stackLookup` gives (`""` for a type with no stack yet). -/
