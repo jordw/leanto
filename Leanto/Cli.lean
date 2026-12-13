@@ -78,7 +78,7 @@ def usage : String :=
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
                                                   (per function, not per module: leanto contract)
        leanto contract <Module> --proofs <Module|Dir>... [--md] [--records <File|Dir>...]
-                      [--require-spec[=any]] [--check <contract.json>]
+                      [--require-spec[=any|all]] [--check <contract.json>]
                                                   each public function's contract: the checks its
                                                   entry point runs, the specs that mention it (with
                                                   where: result, or only a hypothesis) and whether
@@ -88,7 +88,7 @@ def usage : String :=
                                                   proved spec (=any: tested-only counts); --check
                                                   fails when the JSON file is stale
        leanto gen <Module> --to <lang> --out <dir> --proofs <Module|Dir>... [--records <File|Dir>...]
-                      [--require-spec[=any]] [--check]
+                      [--require-spec[=any|all]] [--check]
                                                   print the contract in each public function's doc
                                                   comment (every language, one text); --check writes
                                                   nothing and fails when the blocks already in <dir>
@@ -348,6 +348,8 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOpt
     let a ← Leanto.Contract.analyze r fns proofMods.contains
     let refined ← (Leanto.Contract.refinedParams fns.toArray).run'
     pure (a, refined)
+  -- warnings (Leanto.Vacuous): a proved spec that says nothing; never a failure
+  for w in a.warnings do IO.eprintln w
   unless a.problems.isEmpty do
     for p in a.problems do IO.eprintln p
     return .error 1
@@ -357,16 +359,26 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOpt
   for n in notes do IO.eprintln n
   return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps))
 
-/-- `--require-spec`: the public functions with no spec of the required
-strength, as an error text, or `none`. -/
+/-- `--require-spec`: the public functions that do not meet the gate, as an
+error text, or `none`. `=all` also names each spec of such a function that is
+not a proof (tested only, proved under assumptions, or vacuous). -/
 def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : GenOptions) : Option String :=
-  o.requireSpec.bind fun any =>
-    let bad := Leanto.Contract.lacking cs any
+  o.requireSpec.bind fun gate =>
+    let bad := Leanto.Contract.lacking cs gate
     if bad.isEmpty then none else
-      let need := if any then "a spec (proved, or tested only)" else "a proved spec"
-      some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
-        String.join (bad.toList.map fun c =>
-          s!"  {c.fn}{if c.source.isEmpty then "" else s!" ({c.source})"}: {c.statusLabel}\n")
+      let src (c : Leanto.Contract.FnContract) := if c.source.isEmpty then "" else s!" ({c.source})"
+      match gate with
+      | .all =>
+        some <| s!"error: --require-spec=all: {bad.size} public function(s) not meeting it (every spec proved):\n" ++
+          String.join (bad.toList.map fun c =>
+            s!"  {c.fn}{src c}: {c.statusLabel}\n" ++
+            String.join ((c.specs.filter (!·.isProof)).toList.map fun s =>
+              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n"))
+      | _ =>
+        let any := gate == .any
+        let need := if any then "a spec (proved, or tested only)" else "a proved spec"
+        some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
+          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n")
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
 ones already in `out`. Prints each stale block's first differing line. A
@@ -608,9 +620,13 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
     let (ms, rest) := rest.span (!·.startsWith "--")
     if ms.isEmpty || !o.explored.isEmpty then none else genOptions lang rest { o with explored := ms }
   | "--require-spec" :: rest, o =>
-    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some false }
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some .one }
+  | "--require-spec=one" :: rest, o =>
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some .one }
   | "--require-spec=any" :: rest, o =>
-    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some true }
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some .any }
+  | "--require-spec=all" :: rest, o =>
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some .all }
   | "--check" :: rest, o =>
     if o.checkBlocks then none else genOptions lang rest { o with checkBlocks := true }
   | "--json" :: "api" :: rest, o =>
@@ -619,10 +635,11 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
   | _, _ => none
 
 /-- `leanto contract <Module> --proofs <Module|Dir>... [--md] [--records <File|Dir>...]
-[--require-spec[=any]] [--check <contract.json>]`: each public function's
+[--require-spec[=any|all]] [--check <contract.json>]`: each public function's
 contract (Leanto/Contract.lean) as JSON, or Markdown with `--md`. `--check`
 compares it with a JSON file and fails when they differ; `--require-spec`
-fails (after printing) when a function has no spec of the required strength. -/
+fails (after printing) when a function does not meet `--require-spec` (one, any
+or all: docs/guide.md). -/
 unsafe def contractCmd : List String → IO UInt32
   | mod :: rest => do
     let mut md := false

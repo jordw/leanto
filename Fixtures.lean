@@ -57,6 +57,9 @@ import Fixtures.OrderedMap
 import Fixtures.UIntFloat
 import Fixtures.Recorder
 import Fixtures.BorrowMove
+import Fixtures.SpecGateAll
+import Fixtures.SpecGateTested
+import Fixtures.VacuousSpec
 
 /-!
 # Fixtures: every test input

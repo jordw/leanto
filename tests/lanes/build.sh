@@ -234,6 +234,10 @@ bash tests/contract/kits.sh "$ct"
 bash tests/contract/positions.sh "$ct"
 # the five-line cap says what it leaves out
 bash tests/contract/cap.sh "$ct"
+# --require-spec=all (every spec proved) and the vacuous-spec warning
+# (proofs in Leanto/Vacuous.lean): tests/contract/spec-gate.sh, vacuous.sh
+bash tests/contract/spec-gate.sh "$ct"
+bash tests/contract/vacuous.sh "$ct"
 check "$ct/kits" tests/contract/kits-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees

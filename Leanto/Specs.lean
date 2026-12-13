@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Vacuous
 
 /-!
 # Specs ↔ Proofs (docs/design.md §2, M5)
@@ -14,6 +15,9 @@ missing. A spec deliberately left unproved (checked by tests only, the
 "tested" tier) is marked `@[leanto_unproved]` in the spec file: it is listed,
 not an error. Theorems in the checked proof modules that use `sorryAx` or
 non-standard axioms are errors too.
+
+A proved spec whose statement says nothing (`Leanto.Vacuous`: `True`, `x = x`,
+`P → P`) is a warning: listed under `warning`, never a failure.
 
 Used by `leanto check`, `leanto summary` and `#leanto_check_specs`
 (Proofs/Axioms.lean, so `lake build` fails on a `sorry`).
@@ -56,6 +60,8 @@ structure SpecInfo where
   proof : Option Name
   axioms : Array Name
   status : Status
+  /-- Why a proved statement says nothing (Leanto.Vacuous), if it does: a warning. -/
+  vacuous : Option String := none
   deriving Inhabited
 
 structure Report where
@@ -86,6 +92,13 @@ def statusOf (axs : Array Name) : Status :=
 is used at full generality. -/
 def generalLevels (ls : List Level) : Bool :=
   ls.all (·.isParam) && (ls.eraseDups.length == ls.length)
+
+/-- The vacuity of a spec's statement (`Leanto.Vacuous.reason`), if the
+spec is defined here. -/
+def vacuousOf (n : Name) : CoreM (Option String) := do
+  match (← getEnv).find? n with
+  | some (.defnInfo d) => (Vacuous.reason d.value).run'
+  | _ => pure none
 
 /-- Pair the specs of `specModule`s with theorems anywhere in the environment;
 check the axioms of those and of every theorem in `proofModule`s. -/
@@ -123,8 +136,13 @@ def check (specModule proofModule : Name → Bool) : CoreM Report := do
       if best.isNone || (st.ok && !(best.map (·.2.2.ok)).getD false) then
         best := some (p, axs, st)
     if let some (p, _) := best then proofs := proofs.insert p
+    let vacuous : Option String ← match best with
+      | some (_, _, .proved) => vacuousOf s
+      | _ => pure none
     let info : SpecInfo := match best with
-      | some (p, axs, st) => { name := s, module := moduleOf env s, proof := p, axioms := axs, status := st }
+      | some (p, axs, st) =>
+        { name := s, module := moduleOf env s, proof := p, axioms := axs, status := st,
+          vacuous }
       | none =>
         { name := s, module := moduleOf env s, proof := none, axioms := #[],
           status := if unprovedAttr.hasTag env s then .unproved else .missing }
@@ -159,6 +177,10 @@ def Report.render (r : Report) : String := Id.run do
   let count (p : Status → Bool) := (r.specs.filter (p ·.status)).size
   out := out ++ s!"{r.specs.size} specs: {count (· == .proved)} proved, {count (· == .unproved)} not proved (tested only), " ++
     s!"{count (· == .sorry)} sorry, {count (· matches .badAxioms _)} non-standard axioms, {count (· == .missing)} missing\n"
+  -- warnings: a proved spec that says nothing (not a problem: `ok` is unchanged)
+  let warns := r.specs.filterMap fun s => s.vacuous.map fun why => s!"{s.name}: proved, but vacuous: {why}"
+  unless warns.isEmpty do
+    out := out ++ s!"\n{warns.size} warning(s):\n" ++ "\n".intercalate (warns.toList.map ("  warning: " ++ ·)) ++ "\n"
   let probs := r.problems
   unless probs.isEmpty do
     out := out ++ s!"\n{probs.size} problem(s):\n" ++ "\n".intercalate (probs.toList.map ("  " ++ ·)) ++ "\n"
