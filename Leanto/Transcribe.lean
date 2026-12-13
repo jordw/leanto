@@ -49,6 +49,19 @@ structure PrimFn where
   arity : Nat
   /-- whether its result is a `Decidable` instance (then it is used as a proposition) -/
   decidable : Bool
+  /-- the head constant of each explicit argument's type (`→` for a function, `?` for
+  a type variable): which container a primitive's variable argument is, picks one of
+  the functions a primitive stands for (`list_map` is `List.map` and `Array.map`) -/
+  heads : List String := []
+
+/-- The head constant of a type: its name, `→` for a function type, `?` for a
+type variable or anything else. -/
+def headName (e : Expr) : String :=
+  -- `@&` (a borrowed argument, `ByteArray.size`) is metadata around the type
+  match e.consumeMData.getAppFn with
+  | .const n _ => toString n
+  | .forallE .. => "→"
+  | _ => "?"
 
 /-- Every primitive's Lean functions, read from `Lower/Prims.lean`'s tables
 (`primTable`, `constructorPrims`) in this environment. -/
@@ -59,12 +72,16 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
     !(Leanto.Lower.primTable.any (·.1 == e.1))
   for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly do
     let some ci := (← getEnv).find? n | continue
-    let (arity, decidable) ← forallTelescopeReducing ci.type fun xs body => do
+    let (arity, decidable, heads) ← forallTelescopeReducing ci.type fun xs body => do
       let mut k := 0
+      let mut hs : List String := []
       for x in xs do
-        if (← x.fvarId!.getDecl).binderInfo.isExplicit then k := k + 1
-      pure (k, body.getAppFn.isConstOf ``Decidable)
-    m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable })
+        let d ← x.fvarId!.getDecl
+        if d.binderInfo.isExplicit then
+          k := k + 1
+          hs := hs ++ [headName d.type]
+      pure (k, body.getAppFn.isConstOf ``Decidable, hs)
+    m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable, heads })
   return m
 
 /-- One constructor of a user type, as Lean declares it: its Lean name, and its
@@ -100,11 +117,51 @@ structure Env where
   prims : Std.HashMap String (Array PrimFn)
   /-- the user inductives and structures the functions mention -/
   types : Std.HashMap Name UserType
+  /-- the IR type of each local of the function being printed (`none`: bound at two
+  types, or not a parameter or `let`): a primitive's variable argument has one -/
+  vars : Std.HashMap String (Option IR.Ty) := {}
   /-- the functions printed in this run -/
   names : Std.HashMap Name Unit
   /-- every function the module lowered: a call of one that is not printed
   is a callee refused, a call of any other is a helper outside the set -/
   known : Std.HashMap Name Unit
+
+/-- The containers a primitive's Lean functions are told apart by. -/
+def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
+
+/-- The container an IR type is, if it is one (`array` is `Array`: an IR array
+is never a `ByteArray` here, so a `ByteArray` function is not chosen for one). -/
+def containerHead? : IR.Ty → Option String
+  | .array _ => some "Array"
+  | .list _ => some "List"
+  | .option _ => some "Option"
+  | .string => some "String"
+  | _ => none
+
+/-- Add a local of type `t` named `n`: a name bound at two types is `none`. -/
+def addLocal (m : Std.HashMap String (Option IR.Ty)) (n : String) (t : IR.Ty) :
+    Std.HashMap String (Option IR.Ty) :=
+  match m[n]? with
+  | some (some t') => if t' == t then m else m.insert n none
+  | some none => m
+  | none => m.insert n (some t)
+
+/-- The `let`, `var` and `declare` locals of a statement list, at any depth. -/
+partial def stmtLocals (m : Std.HashMap String (Option IR.Ty)) (ss : List IR.Stmt) :
+    Std.HashMap String (Option IR.Ty) :=
+  ss.foldl stmtLocal m
+where
+  stmtLocal (m : Std.HashMap String (Option IR.Ty)) : IR.Stmt → Std.HashMap String (Option IR.Ty)
+    | .let_ n t _ | .var_ n t _ => addLocal m n t
+    | .declare n t => addLocal m n t
+    | .if_ _ t e => stmtLocals (stmtLocals m t) e
+    | .match_ _ _ arms d =>
+      let m := arms.foldl (fun m a => match a with | .mk _ _ b => stmtLocals m b) m
+      match d with
+      | some b => stmtLocals m b
+      | none => m
+    | .loop b => stmtLocals m b
+    | _ => m
 
 /-- Words Lean reserves; a variable with one of them is written `«name»`. -/
 def keywords : List String := [
@@ -271,15 +328,30 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
     let [a, b] := args | throw s!"prim {name}: expects 2 arguments"
     return s!"(decide ({← valText env a} {sym} {← valText env b}))"
   let fns := (env.prims.getD name #[]).filter (!·.decidable)
-  if let some f := fns.toList.find? (·.arity == args.length) then
+  let sized := fns.filter (·.arity == args.length)
+  if sized.isEmpty then
+    if fns.isEmpty then throw s!"prim {name}: no Lean function in Lower/Prims.lean"
+    throw s!"prim {name}: no Lean function of {args.length} arguments in Lower/Prims.lean"
+  -- one primitive stands for several Lean functions by container (`list_map` is
+  -- `List.map` and `Array.map`, and `ByteArray.foldl`): the containers of the
+  -- variable arguments pick the ones they fit; a container-less candidate fits any
+  let argContainers : List String := args.filterMap fun a => match a with
+    | .var n => (env.vars.getD n none).bind containerHead?
+    | _ => none
+  let fits := sized.filter fun c => argContainers.all fun h =>
+    c.heads.contains h || !(c.heads.any containerNames.contains)
+  -- `List.mapTR` and `List.map` are one function: the plain name
+  let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
+  match fits.toList with
+  | [f] =>
     -- the Nat operations, as their notation: the same functions (`instHAdd`,
     -- `instDivNat`, …), and the form `omega` proves termination with
     if let [a, b] := args then
       if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
         return s!"({← valText env a} {sym} {← valText env b})"
     return s!"({root (toString f.fn)}{← argsText env args})"
-  if fns.isEmpty then throw s!"prim {name}: no Lean function in Lower/Prims.lean"
-  throw s!"prim {name}: no Lean function of {args.length} arguments in Lower/Prims.lean"
+  | [] => throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
+  | _ => throw s!"prim {name}: {fits.size} Lean functions take these arguments, and the IR does not say which"
 
 partial def argsText (env : Env) (args : List IR.Expr) : Except String String := do
   let mut s := ""
@@ -462,6 +534,7 @@ def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
 
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
+  let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body }
   let g ← irName f.name
   let mut binders := ""
   for (p, t) in f.params do
@@ -480,7 +553,7 @@ def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except 
   let types ← (userTypes refs).run'
   let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, types, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
+    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns

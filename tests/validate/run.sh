@@ -7,7 +7,7 @@
 #      the printer refuses) tested only; without --validate, no label is written;
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
 #      Fixtures/ValidateMore.lean, and gap), the printed transcription is proved, and with
-#      one piece of its text replaced it is tested only (the case count is fixed at 13, so a
+#      one piece of its text replaced it is tested only (the case count is fixed at 15, so a
 #      dropped case is noticed).
 # Run from the repository root, after the dev package is built (the build lane).
 set -euo pipefail
@@ -16,6 +16,9 @@ root="$PWD"
 work="$(mktemp -d -t leanto-validate.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 status=0
+
+# the fixtures the mutants load are built here (`lake env lean` does not build them)
+(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore > /dev/null)
 
 proved='leanto: translation proved (pre-pass IR = source, mechanically checked)'
 tested='leanto: translation tested only ('
@@ -52,7 +55,7 @@ check() { # $1: what is counted, $2: the count, $3: the expected count
   fi
 }
 n="$(grep -c '^mutant ' "$mutant" || true)"
-check "cases" "$n" 13
+check "cases" "$n" 15
 check "cases made (their text replaced)" "$(grep -c '^mutant .*: made$' "$mutant" || true)" "$n"
 check "right transcriptions proved" "$(grep -c '^right .*: translation proved (' "$mutant" || true)" "$n"
 check "wrong transcriptions tested only, not proved" \

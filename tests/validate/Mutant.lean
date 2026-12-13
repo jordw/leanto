@@ -47,7 +47,11 @@ def cases : List (Name × Name × String × String) := [
   -- a list primitive: `List.sum` written as `List.length`
   (`Fixtures.ValidateMore, `Fixtures.ValidateMore.total, "List.sum (xs)", "List.length (xs)"),
   -- a list primitive: the element `contains` looks for
-  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.hasOne, "(1)", "(2)")
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.hasOne, "(1)", "(2)"),
+  -- an array primitive: its size, plus one
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.arrSize, "Array.size (xs)", "Array.size (xs) + 1"),
+  -- an array fold: the lambda's operator
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.arrSum, "acc + x", "acc * x")
 ]
 
 /-- The cases of `mod`, with their function, text and replacement. -/
