@@ -34,13 +34,18 @@ open Leanto.IR.Eval (Val)
 /-- The declarations of the program's types. -/
 abbrev Types := Std.HashMap Name TypeDecl
 
+/-- Whether a declaration is an enum (its values are strings) and not a union (objects with a tag). -/
+def isEnumB : TypeDecl → Bool
+  | .enum .. => true
+  | _ => false
+
 /-- Every constructor of an enum or a union of the program, with the string the generated code
-gives it (`ctorStr`). -/
-def ctorLabels (ty : Types) : List (String × String) :=
-  ty.toList.flatMap fun (_, d) => (ctorNames d).map fun c => (c, ctorStr d c)
+gives it (`ctorStr`) and whether it is an enum's. -/
+def ctorLabels (ty : Types) : List (String × String × Bool) :=
+  ty.toList.flatMap fun (_, d) => (ctorNames d).map fun c => (c, ctorStr d c, isEnumB d)
 
 theorem mem_ctorLabels {ty : Types} {n : Name} {d : TypeDecl} (h : ty.get? n = some d) {c : String}
-    (hc : c ∈ ctorNames d) : (c, ctorStr d c) ∈ ctorLabels ty := by
+    (hc : c ∈ ctorNames d) : (c, ctorStr d c, isEnumB d) ∈ ctorLabels ty := by
   unfold ctorLabels
   have : (n, d) ∈ ty.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr (by simpa using h)
   simp only [List.mem_flatMap, List.mem_map]

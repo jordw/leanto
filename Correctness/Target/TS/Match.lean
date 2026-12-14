@@ -171,4 +171,146 @@ theorem term_block : ∀ (b : List Stmt), terminates b = true →
       | ret v => obtain ⟨rfl, rfl⟩ := hother (by intro e h; cases h); intro e h; cases h
 end
 
+/-! ## The translator on a `match` -/
+
+/-- The names the evaluator's `ctorOf` gives to the values that are not user records. -/
+def builtinCtors : List String := ["none", "some", "nil", "cons", "error", "ok", "mk", "true", "false"]
+
+/-- The arms of a `match` of the enum or union `d` cannot be taken by any other value of the
+program: no arm is named like a built-in value's or a structure's constructor, and every arm's
+name and string agree with every constructor of the program that has that name (the same string
+and kind) or a different string. -/
+def armsCoherent (ty : Types) (d : TypeDecl) (arms : List Arm) : Bool :=
+  arms.all fun
+    | .mk c _ _ =>
+      !(builtinCtors.contains c) &&
+      (ctorLabels ty).all fun (c', l', k') =>
+        ((c == c') == (ctorStr d c == l')) && (!(c == c') || k' == isEnumB d)
+
+/-- The first expression of a `switch` on a value of `d`. -/
+def discOf (d : TypeDecl) (x : String) : TExpr :=
+  match d with | .enum .. => .id x | _ => .tagOf (.id x)
+
+theorem lowerS_match {cx : Cx} {scrut : Expr} {ty : Ty} {arms : List Arm} {r : List TStmt}
+    (h : lowerS cx (.match_ scrut ty arms none) = some r) :
+    ∃ x n as d cs, scrut = .var x ∧ ty = .named n as ∧ cx.types.get? n = some d ∧
+      (∀ nm ps fl, d ≠ .struct nm ps fl) ∧ tagsDistinct d = true ∧ armsOk d x arms = true ∧
+      lowerArms cx d x arms = some cs ∧
+      r = [.switch (discOf d x) cs (.bad n.toString (.id x))] := by
+  unfold lowerS at h
+  split at h
+  next x n as =>
+    split at h
+    next d hd =>
+      split at h
+      next nm ps fl => simp at h
+      next hns =>
+        by_cases hc : (!tagsDistinct d || !armsOk d x arms) = true
+        · rw [if_pos hc] at h; cases h
+        · rw [if_neg hc] at h
+          have hc' : (!tagsDistinct d || !armsOk d x arms) = false := by simpa using hc
+          simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hc'
+          cases hcs : lowerArms cx d x arms with
+          | none => simp [hcs] at h
+          | some cs =>
+            simp only [hcs] at h
+            dsimp only [Bind.bind, Option.bind, Pure.pure] at h
+            refine ⟨x, n, as, d, cs, rfl, rfl, hd, ?_, hc'.1, hc'.2, hcs, ?_⟩
+            · intro nm ps fl hh; exact hns nm ps fl hh
+            · cases d <;> simp_all [discOf]
+    next hnone => simp at h
+  next => simp at h
+
+/-! ## The arms of a `switch` -/
+
+/-- Each arm's block is simulated, and the cases are what `lowerArms` builds from them. -/
+inductive ArmsSim (ty : Types) (tp : TProg) (p : Program) (ok : Name → Prop) (x : String)
+    (d : TypeDecl) : List Arm → List (String × List TStmt) → Prop
+  | nil : ArmsSim ty tp p ok x d [] []
+  | cons {c : String} {bs : List (String × String)} {b : List Stmt} {tb : List TStmt}
+      {arms : List Arm} {cs : List (String × List TStmt)}
+      (hb : BlockSim ty tp p ok b tb) (hr : ArmsSim ty tp p ok x d arms cs) :
+      ArmsSim ty tp p ok x d (.mk c bs b :: arms)
+        ((ctorStr d c, lowerBinds x b bs ++ tb ++ (if terminates b then [] else [.brk])) :: cs)
+
+theorem ArmsSim.find {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {x : String}
+    {d : TypeDecl} {arms : List Arm} {cs : List (String × List TStmt)}
+    (h : ArmsSim ty tp p ok x d arms cs) {c : String} {lab : String}
+    (hcoh : ∀ c0 bs0 b0, Arm.mk c0 bs0 b0 ∈ arms → (c0 == c) = (ctorStr d c0 == lab))
+    {c' : String} {bs : List (String × String)} {b : List Stmt}
+    (hf : arms.find? (fun | .mk ctor _ _ => ctor == c) = some (.mk c' bs b)) :
+    ∃ tb rest, BlockSim ty tp p ok b tb ∧ c' = c ∧
+      fromCase lab cs = some ((ctorStr d c', lowerBinds x b bs ++ tb ++
+        (if terminates b then [] else [.brk])) :: rest) := by
+  induction h with
+  | nil => simp at hf
+  | @cons c0 bs0 b0 tb0 arms0 cs0 hb hr ih =>
+    simp only [List.find?_cons] at hf
+    by_cases hc0 : (c0 == c) = true
+    · simp only [hc0] at hf
+      obtain ⟨e1, e2, e3⟩ := Arm.mk.inj (Option.some.inj hf)
+      subst e1 e2 e3
+      have hl : (ctorStr d c0 == lab) = true := by
+        rw [← hcoh c0 bs0 b0 (by simp)]; exact hc0
+      refine ⟨tb0, cs0, hb, by simpa using hc0, ?_⟩
+      simp [fromCase, hl]
+    · have hc0' : (c0 == c) = false := by simpa using hc0
+      simp only [hc0', Bool.false_eq_true] at hf
+      have hl : (ctorStr d c0 == lab) = false := by
+        rw [← hcoh c0 bs0 b0 (by simp)]; exact hc0'
+      obtain ⟨tb, rest, hb', hce, hfc⟩ := ih (fun c1 bs1 b1 hm => hcoh c1 bs1 b1 (List.mem_cons_of_mem _ hm)) hf
+      refine ⟨tb, rest, hb', hce, ?_⟩
+      simp [fromCase, hl, hfc]
+
+/-! ### Binding the fields of an arm -/
+
+theorem RepF.ne_tag {ty : Types} {fs : List (String × Val)} {tfs : List (String × TVal)}
+    (h : RepF ty fs tfs) {f : String} {w : Val} (hw : fs.lookup f = some w) : f ≠ "tag_" := by
+  induction fs generalizing tfs with
+  | nil => simp [List.lookup] at hw
+  | cons q fs ih =>
+    obtain ⟨m, v⟩ := q
+    cases h with
+    | @cons _ _ t _ ts hm hv h' =>
+      by_cases hmf : m = f
+      · subst hmf; exact hm
+      · rw [lookup_cons_ne hmf] at hw; exact ih h' hw
+
+theorem sim_binds {ty : Types} {tp : TProg} {x : String} {u : String → Bool} {tag : Option String}
+    {fs : List (String × Val)} {tfs : List (String × TVal)} (hrf : RepF ty fs tfs) :
+    ∀ (bs : List (String × String)) {env env' : Eval.Env} {tenv : Env} {p : Program}
+      {s s' : EvalState} {c : String},
+      (∀ b ∈ bs, b.2 ≠ x) → tenv.lookup x = some (.obj tag tfs) → REnv ty env tenv →
+      runM (bs.foldlM (init := env) fun env (f, l) =>
+        match fs.lookup f with
+        | some v => pure ((l, v) :: env)
+        | none => failWith s!"a match on {c} binds {f}, which it does not have") p s = .ok (env', s') →
+      ∃ n tenv', execBlock tp n tenv (bs.map fun (f, l) => TStmt.const l (u l) none (.member (.id x) f)) =
+        some (.next tenv') ∧ REnv ty env' tenv'
+  | [], env, env', tenv, p, s, s', c, _, _, hr, h => by
+    simp only [List.foldlM_nil] at h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+    exact ⟨0, tenv, by simp [execBlock_nil], hr⟩
+  | (f, l) :: rest, env, env', tenv, p, s, s', c, hne, hx, hr, h => by
+    simp only [List.foldlM_cons] at h
+    obtain ⟨env1, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    cases hl : fs.lookup f with
+    | none => rw [hl] at h1; exact (runM_failWith_ne h1).elim
+    | some v =>
+      rw [hl] at h1
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h1
+      obtain ⟨tw, htw, hrv⟩ := hrf.lookup (hrf.ne_tag hl) hl
+      have hlx : l ≠ x := hne (f, l) (by simp)
+      have hx' : ((l, tw) :: tenv).lookup x = some (.obj tag tfs) := by
+        rw [lookup_cons_ne hlx]; exact hx
+      obtain ⟨n, tenv', hex, hr'⟩ := sim_binds hrf rest (fun b hb => hne b (List.mem_cons_of_mem _ hb))
+        hx' (REnv.cons hrv hr) h2
+      have hst : execStmt tp 3 tenv (.const l (u l) none (.member (.id x) f)) =
+          some (.next ((l, tw) :: tenv)) := by
+        simp only [execStmt, evalE, hx, memberOf, htw]
+        simp [htw]
+      refine ⟨max 3 n + 1, tenv', ?_, hr'⟩
+      rw [List.map_cons, execBlock_cons_next (execStmt_mono (Nat.le_max_left 3 n) hst)]
+      exact execBlock_mono (Nat.le_max_right 3 n) hex
+
 end Correctness.Target.TS
