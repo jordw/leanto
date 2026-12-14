@@ -51,6 +51,7 @@ def toIRS : RStmt → Stmt
   | .declare x _ ty _ _ => .declare x ty
   | .assign ts => .assign (toIRAs ts)
   | .assignVal ts => .assign (toIRAs ts)
+  | .assignJoin _ ts => .assign (toIRAs ts)
   | .addAssign x _ k => .assign [(x, .prim .index_add [.var x, toIRE k])]
   | .if_ _ c t e => .if_ (toIRE c) (toIRB t) (toIRB e)
   | .loop b => .loop (toIRB b)
@@ -190,6 +191,9 @@ theorem chkS_toIR : ∀ (s : RStmt) (st : Stmt), chkS s st = true → toIRS s = 
     cases st <;> simp [chkS] at h
     simp [toIRS, chkAssign_toIR ts _ h]
   | .assignVal ts, st, h => by
+    cases st <;> simp [chkS] at h
+    simp [toIRS, chkAssign_toIR ts _ h]
+  | .assignJoin _ ts, st, h => by
     cases st <;> simp [chkS] at h
     simp [toIRS, chkAssign_toIR ts _ h]
   | .addAssign x _ k, st, h => by

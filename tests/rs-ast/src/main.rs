@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use syn::{BinOp, Expr, FieldValue, Member, Pat, Stmt, UnOp};
 
 fn strip(s: &str) -> String {
-    s.chars().filter(|c| !c.is_whitespace()).collect()
+    s.chars().filter(|c| !matches!(c, ' ' | '\t' | '\r' | '\n')).collect()
 }
 
 fn flat<T: ToTokens>(t: &T) -> String {

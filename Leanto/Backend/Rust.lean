@@ -4276,7 +4276,10 @@ partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt)
           | .if_ _ c t e => .if_ (some pat) c t e
           | .match_ _ sc ty arms d => .match_ (some pat) sc ty arms d
           | r => r)
-      | _ => refuseB "a join point initialised by an assignment"
+      | .assign ats =>
+        let env := (← read).env
+        out := out.push (.assignJoin pat (← ats.mapM fun (nm, e) => do pure ⟨nm, ← localId nm, ← bArg e env[nm]?⟩))
+      | _ => refuseB "a join point initialised by something else"
     | none =>
       match st with
       | .declare nm t =>
@@ -4340,6 +4343,28 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
       | some b => do pure (some (← bStmts b m (ind + 2)))
       | none => pure none
     return .match_ none scrut mty rarms.toList dflt'
+  | .match_ d mty@(.option et) arms dflt =>
+    -- `matchExpr`'s plain form for an option: `match o { None => …, Some(x) => … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (_, noneB) := armOf' "none"
+    let (sbs, someB) := armOf' "some"
+    match usedBinds sbs someB with
+    | [] => refuseB "a match on an option that binds nothing"
+    | (_, l) :: _ =>
+      if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
+      let lid ← localId l
+      let scrut ← bUse d .val none
+      let nonePat := "None"
+      let somePat := s!"Some({lid})"
+      let rarms ← arms.mapM fun (a : Arm) => match a with
+        | .mk c bs b => do pure (Ast.RArm.mk c bs (if c == "none" then nonePat else somePat) [] (← bStmts b m (ind + 2)))
+      -- the arms in the order `None`, `Some`
+      let rarms := (rarms.filter fun | .mk c .. => c == "none") ++ (rarms.filter fun | .mk c .. => c != "none")
+      let _ := noneB
+      return .match_ none scrut mty rarms none
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env

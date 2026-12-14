@@ -133,6 +133,9 @@ inductive RStmt where
   /-- The same assignment as the last statement of a branch that initialises a `let`: written as the
   value `e`, or `(e, g)`. -/
   | assignVal (ts : List RAssign)
+  /-- The same assignment initialising its own join point: `let pat = e;` (the declaration it
+  assigns is folded into it). -/
+  | assignJoin (pat : String) (ts : List RAssign)
   /-- `id += k;`, the index step: `id = id + k` -/
   | addAssign (x id : String) (k : RExpr)
   /-- `if c { t } else { e }`; `join`: `let pat = if c { … } else { … };`, the branches end in
@@ -309,6 +312,7 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .let_ _ id _ m annot e => s!"{pad}let {if m then "mut " else ""}{id}{annot} = {exprText ind e};\n"
   | .declare _ id _ m tyTxt => if tyTxt.isEmpty then "" else s!"{pad}let {if m then "mut " else ""}{id}: {tyTxt};\n"
   | .assignVal ts => s!"{pad}{valueText ind ts}\n"
+  | .assignJoin pat ts => s!"{pad}let {pat} = {valueText ind ts};\n"
   | .assign [t] => s!"{pad}{t.id} = {exprText ind t.e};\n"
   | .assign ts =>
     s!"{pad}({", ".intercalate (ts.map (·.id))}) = ({", ".intercalate (ts.map (exprText ind ·.e))});\n"
@@ -436,6 +440,7 @@ partial def canonEs : List RExpr → List String
 partial def canonS : RStmt → String
   | .let_ _ id _ m annot e => s!"let{if m then "mut" else ""}{id}{noWs annot}={canonE e};"
   | .declare _ id _ m tyTxt => if tyTxt.isEmpty then "" else s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
+  | .assignJoin pat ts => s!"let{noWs pat}={canonS (.assignVal ts)};"
   | .assignVal [t] => canonE t.e
   | .assignVal ts => s!"({",".intercalate (ts.map (canonE ·.e))})"
   | .assign [t] => s!"{t.id}={canonE t.e};"
