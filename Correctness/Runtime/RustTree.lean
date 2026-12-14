@@ -360,4 +360,89 @@ theorem rFind_eq (t : TNode V) (k : Int) : rFind t k = tFind t k := by
       have hn2 : ¬ treeCompareBig k nk < 0 := by omega
       simp [hn, hn2, ihr]
 
+
+/-! ## build, and the in-order walk -/
+
+-- model: `es[mid]` is the `mid`th element (`mid = len / 2 < len`, so it exists); `&es[..mid]` and `&es[mid + 1..]` are `take` and `drop`.
+/- source: runtime/rs/rt.rs
+fn tree_build<K: Clone, V: Clone>(es: &[(K, V)]) -> TreeLink<K, V> {
+    if es.is_empty() {
+        return None;
+    }
+    let mid = es.len() / 2;
+    tree_node(es[mid].0.clone(), es[mid].1.clone(), tree_build(&es[..mid]), tree_build(&es[mid + 1..]))
+}
+-/
+def rBuild (es : List (Int × V)) : TNode V :=
+  if h : es.isEmpty then .nil
+  else
+    match es.drop (es.length / 2) with
+    | [] => .nil
+    | e :: _ => rNode e.1 e.2 (rBuild (es.take (es.length / 2))) (rBuild (es.drop (es.length / 2 + 1)))
+termination_by es.length
+decreasing_by
+  all_goals
+    have : 0 < es.length := List.length_pos_iff.2 (by simpa [List.isEmpty_iff] using h)
+    simp only [List.length_take, List.length_drop]
+    omega
+
+theorem rBuild_spec : ∀ (n : Nat) (es : List (Int × V)), es.length = n →
+    ino (rBuild es) = es ∧ SizeOk (rBuild es) := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+  intro es hn
+  by_cases h : es.isEmpty
+  · have : es = [] := List.isEmpty_iff.1 h
+    subst this; simp [rBuild, ino, SizeOk]
+  · have hpos : 0 < es.length := List.length_pos_iff.2 (by simpa [List.isEmpty_iff] using h)
+    have hmid : es.length / 2 < es.length := by omega
+    obtain ⟨e, rest, hdr⟩ : ∃ e rest, es.drop (es.length / 2) = e :: rest := by
+      cases hd : es.drop (es.length / 2) with
+      | nil => simp [List.drop_eq_nil_iff] at hd; omega
+      | cons e rest => exact ⟨e, rest, rfl⟩
+    have hr : rBuild es = rNode e.1 e.2 (rBuild (es.take (es.length / 2)))
+        (rBuild (es.drop (es.length / 2 + 1))) := by
+      rw [rBuild, dif_neg h]; simp only [hdr]
+    have hdr2 : es.drop (es.length / 2 + 1) = rest := by
+      rw [← List.drop_drop]; simp [hdr]
+    obtain ⟨a1, a2⟩ := ih _ (by simp; omega) (es.take (es.length / 2)) rfl
+    obtain ⟨b1, b2⟩ := ih _ (by simp; omega) (es.drop (es.length / 2 + 1)) rfl
+    rw [hr, rNode_eq]
+    refine ⟨?_, sizeOk_mk _ _ _ _ a2 b2⟩
+    rw [tMk_ino, a1, b1, hdr2]
+    have h1 := List.take_append_drop (es.length / 2) es
+    rw [hdr] at h1
+    simpa using h1
+
+/- source: runtime/rs/rt.rs
+fn tree_collect<'a, K, V>(t: &'a TreeLink<K, V>, out: &mut Vec<&'a TreeNode<K, V>>) {
+    if let Some(n) = t {
+        tree_collect(&n.left, out);
+        out.push(n);
+        tree_collect(&n.right, out);
+    }
+}
+-/
+def rCollect : TNode V → List (Int × V) → List (Int × V)
+  | .nil, out => out
+  | .node l k v r _ _, out => rCollect r (rCollect l out ++ [(k, v)])
+
+theorem rCollect_eq : ∀ (t : TNode V) (out : List (Int × V)), rCollect t out = out ++ ino t
+  | .nil, out => by simp [rCollect, ino]
+  | .node l k v r _ _, out => by
+    rw [rCollect, rCollect_eq r, rCollect_eq l]; simp [ino]
+
+/- source: runtime/rs/rt.rs
+fn tree_nodes<K, V>(t: &TreeLink<K, V>) -> Vec<&TreeNode<K, V>> {
+    let mut out = Vec::with_capacity(tree_size(t));
+    tree_collect(t, &mut out);
+    out
+}
+-/
+def rNodes (t : TNode V) : List (Int × V) := rCollect t []
+
+theorem rNodes_eq (t : TNode V) : rNodes t = ino t := by
+  unfold rNodes; rw [rCollect_eq]; simp
+
 end Correctness.Runtime.RustTree
