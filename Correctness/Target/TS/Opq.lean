@@ -369,6 +369,78 @@ theorem hostGood_list_head_d (ty : Types) : HostGood ty .list_head_d := by
           | nil => exact ⟨_, by simp [hostOf], hb⟩
           | cons h1 h2 => exact ⟨_, by simp [hostOf], h1⟩
 
+theorem RepL.nats (ty : Types) : ∀ l : List Nat,
+    RepL ty (l.map .nat) (l.map fun (i : Nat) => TVal.big (i : Int))
+  | [] => .nil
+  | n :: l => .cons (Rep.nat n) (RepL.nats ty l)
+
+theorem RepL.strs (ty : Types) : ∀ l : List String,
+    RepL ty (l.map .str) (l.map .str)
+  | [] => .nil
+  | n :: l => .cons (Rep.str n) (RepL.strs ty l)
+
+theorem hostGood_list_range (ty : Types) : HostGood ty .list_range := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, s1, hx, rfl, rfl⟩ := un_arm h3
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | nil =>
+      rw [ha.inv_nat]
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.nats ty _)⟩
+
+theorem hostGood_string_lt (ty : Types) : HostGood ty .string_lt := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := strOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_str]
+      exact ⟨_, by simp [hostOf], Rep.bool _⟩
+
+theorem hostGood_string_split_on (ty : Types) : HostGood ty .string_split_on := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := strOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_str]
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.strs ty _)⟩
+
+theorem hostGood_string_get (ty : Types) : HostGood ty .string_get := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_nat]
+      exact ⟨_, by simp [hostOf, posOf], Rep.char _⟩
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -382,6 +454,8 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_char_to_nat ty | exact hostGood_list_cons ty | exact hostGood_array_push ty
     | exact hostGood_char_lt ty | exact hostGood_char_le ty | exact hostGood_string_to_list ty
     | exact hostGood_list_reverse ty | exact hostGood_list_head_d ty
+    | exact hostGood_list_range ty | exact hostGood_string_lt ty
+    | exact hostGood_string_split_on ty | exact hostGood_string_get ty
 
 /-- **Link 3, TypeScript, outright.** `sim_call` for the functions that use no primitive of
 `opqOps` outside `provenOps`: no hypothesis about the host. -/
