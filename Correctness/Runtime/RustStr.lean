@@ -1108,4 +1108,131 @@ theorem strRevFind_spec (s : String) (pr : Char → Bool) (q : N) (hq : q.Ok)
     simp only [sz] at *
     omega
 
+
+open String.Slice.Pattern.Model in
+theorem sw_iff (s p : String) : s.startsWith p = true ↔ ∃ t, s = p ++ t := by
+  show s.toSlice.startsWith p = true ↔ _
+  rw [String.Slice.Pattern.Model.startsWith_iff]
+  rw [String.Slice.Pattern.Model.ForwardStringSearcher.matchesAt_iff_splits]
+  simp only [String.Slice.splits_startPos_iff]
+  simp
+  exact ⟨fun ⟨x, h⟩ => ⟨x, h.symm⟩, fun ⟨x, h⟩ => ⟨x, h.symm⟩⟩
+
+theorem sw_list (s p : String) : s.startsWith p = true ↔ p.toList <+: s.toList := by
+  rw [sw_iff]
+  constructor
+  · rintro ⟨t, rfl⟩
+    exact ⟨t.toList, by simp⟩
+  · rintro ⟨t, h⟩
+    refine ⟨String.ofList t, ?_⟩
+    apply String.toList_injective
+    simp [h]
+
+
+/-! ### `str_find_str` -/
+
+theorem extract_end (s : String) (pre rest : List Char) (h : s.toList = pre ++ rest) :
+    String.Pos.Raw.extract s ⟨sz pre⟩ s.rawEndPos = String.ofList rest := by
+  have hsz : sz s.toList = s.utf8ByteSize := (size_str s).symm
+  have hall : sz s.toList = sz pre + sz rest := by rw [h, sz_append]
+  show (if (⟨sz pre⟩ : String.Pos.Raw).byteIdx ≥ s.rawEndPos.byteIdx then "" else
+    String.ofList (String.Pos.Raw.extract.go₁ s.toList ⟨0⟩ ⟨sz pre⟩ s.rawEndPos)) = _
+  simp only [String.byteIdx_rawEndPos]
+  by_cases h1 : sz pre ≥ s.utf8ByteSize
+  · have : rest = [] := by
+      cases rest with
+      | nil => rfl
+      | cons c cs => have := Char.utf8Size_pos c; simp [sz_cons] at hall; omega
+    simp [h1, this]
+  · have h2 : sz pre < s.utf8ByteSize := by omega
+    have g1 := go1 s.toList 0 (sz pre) s.utf8ByteSize h2
+    simp only [Nat.zero_add] at g1
+    have e : s.rawEndPos = ⟨s.utf8ByteSize⟩ := rfl
+    rw [if_neg h1, e, g1]
+    have hb : bdy s.toList (sz pre) = true := by
+      rw [bdy_iff]; refine ⟨pre.length, ?_⟩; rw [h, List.take_left']; rfl
+    have hd : dropB s.toList (sz pre) = rest := by rw [h]; exact dropB_append pre rest
+    simp only [hb, show sz pre < sz s.toList by omega, and_self, if_true]
+    have g2 := go2 (dropB s.toList (sz pre)) (sz pre) (s.utf8ByteSize - sz pre)
+    have e2 : sz pre + (s.utf8ByteSize - sz pre) = s.utf8ByteSize := by omega
+    rw [e2] at g2
+    rw [hd] at g2 ⊢
+    have hbr : bdy rest (s.utf8ByteSize - sz pre) = true := by
+      have : s.utf8ByteSize - sz pre = sz rest := by omega
+      rw [this]; exact bdy_sz rest
+    have hsr : s.utf8ByteSize - sz pre ≤ sz rest := by omega
+    rw [g2, if_pos ⟨hbr, hsr⟩]
+    have : s.utf8ByteSize - sz pre = sz rest := by omega
+    rw [this, takeB_sz]
+
+
+def hlocS (pat : List Char) (rest : List Char) : Bool := decide (pat <+: rest)
+
+theorem scanF_shift (hloc : List Char → Bool) (cs : List Char) (i : Nat) :
+    (scanF hloc cs 0).map (fun j => i + j) = scanF hloc cs i := by
+  have key : ∀ (cs : List Char) (d : Nat), (scanF hloc cs d).map (fun j => i + j) = scanF hloc cs (i + d) := by
+    intro cs
+    induction cs with
+    | nil => intro d; simp only [scanF]; split <;> simp
+    | cons c cs ih =>
+      intro d
+      simp only [scanF]
+      split
+      · simp
+      · rw [ih, Nat.add_assoc]
+  simpa using key cs 0
+
+-- model: Rust `str::find(&str)` (`&str` pattern): the byte offset of the first occurrence of `pat` in the string (the end counts for the empty pattern, which occurs everywhere), `None` if it does not occur. UTF-8 is self-synchronising, so a byte-level occurrence is a character-boundary one.
+def hFindStr (t pat : String) : Option Nat := scanF (hlocS pat.toList) t.toList 0
+
+/- source: runtime/rs/rt.rs
+pub fn str_find_str(s: &str, pat: &str, q: &Nat) -> Option<Nat> {
+    let i = valid_pos(s, q)?;
+    s[i..].find(pat).map(|j| Nat::from_usize(i + j))
+}
+-/
+def strFindStr (s pat : String) (q : N) : Option N :=
+  match validPos s q with
+  | none => none
+  | some i => (hFindStr (hSliceFrom s i) pat).map (fun j => natOfUsize (i + j))
+
+theorem strFindStr_spec (s pat : String) (q : N) (hq : q.Ok)
+    (hv : String.Pos.Raw.isValid s ⟨q.val⟩ = true) (hs : s.utf8ByteSize < 2 ^ 63)
+    (hit : Nat → EvalM Bool)
+    (hh : ∀ x, hit x = pure (decide ((String.Pos.Raw.extract s ⟨x⟩ s.rawEndPos).startsWith pat = true))) :
+    searchFwd s q.val hit = (pure ((strFindStr s pat q).map N.val) : EvalM (Option Nat)) ∧
+    ∀ r, strFindStr s pat q = some r → r.Ok := by
+  obtain ⟨pre, rest, hsplit, hsz, hd⟩ := split_at s q.val hv
+  have hvp := validPos_spec s q hq hv hs
+  have hfun : hit = fun x => (pure (decide ((String.Pos.Raw.extract s ⟨x⟩ s.rawEndPos).startsWith pat = true)) : EvalM Bool) :=
+    funext hh
+  have key := searchFwdGo_scan s (fun x => decide ((String.Pos.Raw.extract s ⟨x⟩ s.rawEndPos).startsWith pat = true))
+    (hlocS pat.toList) (by
+      intro pre' rest' h'
+      rw [extract_end s pre' rest' h']
+      simp only [hlocS, sw_list, String.toList_ofList]) rest pre hsplit
+  have key' : searchFwdGo s (fun x => (pure (decide ((String.Pos.Raw.extract s ⟨x⟩ s.rawEndPos).startsWith pat = true)) : EvalM Bool)) q.val
+      = (pure (scanF (hlocS pat.toList) rest q.val) : EvalM (Option Nat)) := by
+    rw [← hsz]; exact key
+  have hsr : String.Pos.Raw.isValid s ⟨q.val⟩ = true := hv
+  have e1 : searchFwd s q.val hit = searchFwdGo s hit q.val := by
+    unfold searchFwd
+    simp [posOf, hsr]
+  have e2 : strFindStr s pat q = (scanF (hlocS pat.toList) rest q.val).map natOfUsize := by
+    simp only [strFindStr, hvp, hSliceFrom, hFindStr, String.toList_ofList, hd]
+    rw [← scanF_shift (hlocS pat.toList) rest q.val]
+    simp [Option.map_map, Function.comp_def]
+  constructor
+  · rw [e1, hfun, key', e2]
+    simp [Option.map_map, Function.comp_def, natOfUsize, N.val]
+  · intro r hr
+    rw [e2] at hr
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hr
+    have := scanF_le _ _ _ _ hx
+    have hall : sz s.toList = sz pre + sz rest := by rw [hsplit, sz_append]
+    have := (size_str s).symm
+    show x < 2 ^ 64
+    simp only [sz] at *
+    omega
+
 end Correctness.Runtime.RustStr
