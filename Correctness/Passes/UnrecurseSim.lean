@@ -1,4 +1,4 @@
-import Correctness.Passes.UnrecurseSimInv
+import Correctness.Passes.UnrecurseCoe
 
 /-!
 # Unrecurse: the loop does what the recursion did
@@ -29,12 +29,18 @@ structure SimHyp (c : Ctx) (Mk : List String) : Prop where
   mkm : ∀ k ∈ Mk, k = c.depth ∨ k = "site·stack" ∨ ∃ v, k = stackOf v
   pOn : ∀ p ∈ c.P, c.On p = true
   pNd : c.P.Nodup
-  /-- The parameters' types do not change their arguments (the loop assigns them, the
-  original binds them with `coerce`). -/
-  coeP : ∀ pt ∈ c.fd.params, ∀ v, coerce pt.2 v = v
-  /-- Nor do the saved variables' types (the unwinding loop pops them with `let`). -/
-  coeS : ∀ st ∈ c.sites, ∀ v ∈ st.saved, ∀ a, coerce (c.tyOf v).get! a = a
   rv : ∀ st ∈ c.sites, c.On st.rv = false
+
+/-- The check self calls' arguments pass. -/
+abbrev CoeK.P (K : CoeK) (c : Ctx) : List Expr → Bool := argsOk c.fd.params K.LV K.SL
+
+/-- What the analysis of values assumes (`UnrecurseCoe.lean`): the parameters' and the saved
+variables' types leave the values `Inv` describes alone. -/
+structure CoeHyp (c : Ctx) (K : CoeK) : Prop where
+  pSL : ∀ pt ∈ c.fd.params, ∀ t, (pt.1, t) ∈ K.SL → cls t = cls pt.2 ∨ stableAt K.LV t pt.1 = true
+  pLV : ∀ pt ∈ c.fd.params, pt.1 ∈ K.LV → isListTy pt.2 = true
+  sSL : ∀ st ∈ c.sites, ∀ y ∈ st.saved,
+    (y, (c.tyOf y).get!) ∈ K.SL ∨ stableAt K.LV (c.tyOf y).get! y = true
 
 theorem SimHyp.mkOff {c : Ctx} {Mk : List String} (sh : SimHyp c Mk) : ∀ k ∈ Mk, c.On k = false := by
   intro k hk
@@ -45,14 +51,17 @@ theorem SimHyp.mkOff {c : Ctx} {Mk : List String} (sh : SimHyp c Mk) : ∀ k ∈
 
 /-- The loop's environment at the top of a trip: the machine's variables and the
 parameters, the parameters holding `vs`, the stacks holding the frames `Fs`. -/
-def TopInv (c : Ctx) (Mk : List String) (T : Env) (vs : List Val) (Fs : List Frame) : Prop :=
+def TopInv (c : Ctx) (K : CoeK) (Mk : List String) (T : Env) (vs : List Val) (Fs : List Frame) :
+    Prop :=
   keys T = Mk ++ c.P ∧ (keys T).Nodup ∧ LkRel id c.On (bindParams c.fd.params vs) T ∧
   Holds c.sites c.single c.depth T Fs ∧ (∀ fr ∈ Fs, FrameOk c.tyOf c.sites c.OnR fr) ∧
-  (∀ x ∈ vs, DD x) ∧ vs.length = c.fd.params.length
+  (∀ x ∈ vs, DD x) ∧ vs.length = c.fd.params.length ∧
+  (∀ (j : Nat) (pt : String × Ty) (v : Val), c.fd.params[j]? = some pt → vs[j]? = some v →
+    pt.1 ∈ K.LV → ∃ xs, coerce pt.2 v = .list xs)
 
 /-- The statement proved by induction on the recursion's depth `n`. -/
-def LoopGoal (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (n : Nat) : Prop :=
-  ∀ vs w, Rec lay c.fd n vs w → ∀ T Fs R, TopInv c Mk T vs Fs →
+def LoopGoal (lay : Layouts) (c : Ctx) (K : CoeK) (B : List Stmt) (Mk : List String) (n : Nat) : Prop :=
+  ∀ vs w, Rec lay c.fd n vs w → ∀ T Fs R, TopInv c K Mk T vs Fs →
     UnwRel lay c.fd.ret c.sites w Fs R →
     ∃ R', Ex lay (.lp T B) (.fl (.ret R')) ∧ coerce c.fd.ret R' = coerce c.fd.ret R
 
@@ -81,7 +90,7 @@ theorem fin_nn {lay : Layouts} {c : Ctx} {B : List Stmt} {Mk : List String} {R :
   rcases h with ⟨R', rfl, _⟩ | ⟨U2, rfl, _⟩ <;> simp
 
 /-- What holds of a block of the original function and the loop's environment, before it. -/
-structure BInv (c : Ctx) (Mk : List String) (bound : List String) (E U : Env) (bl : List Stmt) :
+structure BInv (c : Ctx) (K : CoeK) (Mk : List String) (bound : List String) (E U : Env) (bl : List Stmt) :
     Prop where
   pre : ren_Pre id c.On E U (bindersB bl) (refsB bl)
   shape : ∃ kP, keys E = kP ++ c.P ∧ keys U = kP ++ (Mk ++ c.P)
@@ -92,30 +101,32 @@ structure BInv (c : Ctx) (Mk : List String) (bound : List String) (E U : Env) (b
   nc : noContB bl = true
   sf : selfB c.fd.name bl = true
   nd : noDeclB bl = true
-  dd : EnvDD E
+  iok : invOkB K.LV K.SL bl = true
+  cok : callsOkB (K.P c) c.fd.name bl = true
+  dd : EnvOK K E
 
 /-- What the simulation of a block concludes. -/
-def BRes (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (E U : Env)
+def BRes (lay : Layouts) (c : Ctx) (K : CoeK) (B : List Stmt) (Mk : List String) (E U : Env)
     (bl bl' : List Stmt) (fl : Flow) : Prop :=
   (∀ E1, fl = .next E1 → ∃ U1, Ex lay (.b U bl') (.fl (.next U1)) ∧
-    ren_Rel id c.On (bindersB bl) E U E1 U1 ∧ EnvDD E1) ∧
+    ren_Rel id c.On (bindersB bl) E U E1 U1 ∧ EnvOK K E1) ∧
   (∀ v, fl = .ret v → ∀ (Fs : List Frame) (R : Val), (∀ fr ∈ Fs, FrameOk c.tyOf c.sites c.OnR fr) →
     UnwRel lay c.fd.ret c.sites v Fs R → Holds c.sites c.single c.depth U Fs →
     ∃ fl', Ex lay (.b U bl') (.fl fl') ∧ Fin lay c B Mk R fl')
 
 /-- The motive of the induction on `Rewrites`. -/
-def Mot (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (n : Nat)
+def Mot (lay : Layouts) (c : Ctx) (K : CoeK) (B : List Stmt) (Mk : List String) (n : Nat)
     (bound : List String) (bl bl' : List Stmt) : Prop :=
-  ∀ E fl, ExS lay c.fd (Rec lay c.fd n) (.b E bl) (.fl fl) → ∀ U, BInv c Mk bound E U bl →
-    BRes lay c B Mk E U bl bl' fl
+  ∀ E fl, ExS lay c.fd (Rec lay c.fd n) (.b E bl) (.fl fl) → ∀ U, BInv c K Mk bound E U bl →
+    BRes lay c K B Mk E U bl bl' fl
 
 /-! ## The invariant -/
 
 section
-variable {c : Ctx} {Mk : List String}
+variable {c : Ctx} {K : CoeK} {Mk : List String}
 
 theorem BInv.mach (sh : SimHyp c Mk) {bound : List String} {E U : Env} {bl : List Stmt}
-    (h : BInv c Mk bound E U bl) : MachKeys c U := by
+    (h : BInv c K Mk bound E U bl) : MachKeys c U := by
   intro k hk
   obtain ⟨kP, hE, hU⟩ := h.shape
   rw [hU] at hk
@@ -128,7 +139,7 @@ theorem BInv.mach (sh : SimHyp c Mk) {bound : List String} {E U : Env} {bl : Lis
       · exact .inr (.inr (.inr h1))
     · exact .inl (sh.pOn k hk)
 
-theorem BInv.len {bound : List String} {E U : Env} {bl : List Stmt} (h : BInv c Mk bound E U bl) :
+theorem BInv.len {bound : List String} {E U : Env} {bl : List Stmt} (h : BInv c K Mk bound E U bl) :
     (Mk ++ c.P).length ≤ U.length := by
   obtain ⟨kP, _, hU⟩ := h.shape
   have := congrArg List.length hU
@@ -137,17 +148,19 @@ theorem BInv.len {bound : List String} {E U : Env} {bl : List Stmt} (h : BInv c 
 
 /-- The invariant for a part of the block, in the same environments. -/
 theorem BInv.sub {bound : List String} {E U : Env} {bl bl2 : List Stmt}
-    (h : BInv c Mk bound E U bl) (hB : (bindersB bl2).Sublist (bindersB bl))
+    (h : BInv c K Mk bound E U bl) (hB : (bindersB bl2).Sublist (bindersB bl))
     (hR : ∀ x ∈ refsB bl2, x ∈ refsB bl) (hlf : loopFreeB bl2 = true) (hnc : noContB bl2 = true)
-    (hsf : selfB c.fd.name bl2 = true) (hnd : noDeclB bl2 = true) : BInv c Mk bound E U bl2 :=
+    (hsf : selfB c.fd.name bl2 = true) (hnd : noDeclB bl2 = true)
+    (hio : invOkB K.LV K.SL bl2 = true) (hco : callsOkB (K.P c) c.fd.name bl2 = true) :
+    BInv c K Mk bound E U bl2 :=
   ⟨ren_Pre_sub h.pre hB hR, h.shape, h.kon, h.bnd, fun x hx => h.ron x (hR x hx), hlf, hnc, hsf, hnd,
-    h.dd⟩
+    hio, hco, h.dd⟩
 
 /-- The invariant for the rest of a block, after its first statement went on. -/
 theorem BInv.next {bound : List String} {E U E1 U1 : Env} {s : Stmt} {rest : List Stmt}
-    {B1 : List String} (h : BInv c Mk bound E U (s :: rest)) (hr : ren_Rel id c.On B1 E U E1 U1)
+    {B1 : List String} (h : BInv c K Mk bound E U (s :: rest)) (hr : ren_Rel id c.On B1 E U E1 U1)
     (hB1 : ∀ x ∈ B1, x ∈ bindersS s) (hk : ∀ kQ, keys E1 = kQ ++ keys E → kQ = bindsOf s)
-    (hdd : EnvDD E1) : BInv c Mk (bindsOf s ++ bound) E1 U1 rest := by
+    (hdd : EnvOK K E1) : BInv c K Mk (bindsOf s ++ bound) E1 U1 rest := by
   have hnd : (bindersS s ++ bindersB rest).Nodup := by
     have := h.pre.2.2.2.2.1; simpa [bindersB] using this
   obtain ⟨kQ, hkE, hkU, hkQ⟩ := hr.2.2.2.2
@@ -158,26 +171,50 @@ theorem BInv.next {bound : List String} {E U E1 U1 : Env} {s : Stmt} {rest : Lis
     have h1 := h.lf; have h2 := h.nc; have h3 := h.sf; have h4 := h.nd
     simp only [loopFreeB, noContB, selfB, noDeclB, Bool.and_eq_true] at h1 h2 h3 h4
     exact ⟨h1.2, h2.2, h3.2, h4.2⟩
+  have hio : invOkB K.LV K.SL rest = true := by
+    have := h.iok; simp only [invOkB, Bool.and_eq_true] at this; exact this.2
+  have hco : callsOkB (K.P c) c.fd.name rest = true := by
+    have := h.cok; simp only [callsOkB, Bool.and_eq_true] at this; exact this.2
   refine ⟨ren_Pre_next h.pre hr (by simp [bindersB]) (fun x hx => by simp [refsB, hx])
       (fun x hx => by simp [bindersB, hB1 x hx])
       (fun x hx hx' => (List.nodup_append.mp hnd).2.2 x (hB1 x hx) x hx' rfl),
     ⟨kQ ++ kP, by rw [hkE, hE, List.append_assoc], by rw [hkU, hU, List.map_id, List.append_assoc]⟩,
     fun k hk' => ?_, fun x => ?_, fun x hx => h.ron x (by simp [refsB, hx]),
-    flags.1, flags.2.1, flags.2.2.1, flags.2.2.2, hdd⟩
+    flags.1, flags.2.1, flags.2.2.1, flags.2.2.2, hio, hco, hdd⟩
   · rw [hkE] at hk'
     rcases List.mem_append.mp hk' with hk' | hk'
     · exact (h.pre.2.2.2.1 k (by simp [bindersB, hB1 k (hkQ k hk')])).1
     · exact h.kon k hk'
   · rw [hkE, ← hkQs, List.mem_append, List.mem_append, h.bnd x]
 
+theorem BInv.head {bound : List String} {E U : Env} {s : Stmt} {rest : List Stmt}
+    (h : BInv c K Mk bound E U (s :: rest)) :
+    invOkS K.LV K.SL s = true ∧ callsOkS (K.P c) c.fd.name s = true := by
+  have h1 := h.iok; have h2 := h.cok
+  simp only [invOkB, callsOkB, Bool.and_eq_true] at h1 h2
+  exact ⟨h1.1, h2.1⟩
+
+theorem BInv.headOk {bound : List String} {E U : Env} {s : Stmt} {rest : List Stmt}
+    (h : BInv c K Mk bound E U (s :: rest)) :
+    invOkB K.LV K.SL [s] = true ∧ callsOkB (K.P c) c.fd.name [s] = true := by
+  obtain ⟨a, b⟩ := h.head
+  simp [invOkB, callsOkB, a, b]
+
+/-- The invariant after the block's first statement went on. -/
+theorem BInv.envS {lay : Layouts} {C : List Val → Val → Prop} {bound : List String} {E U E1 : Env}
+    {s : Stmt} {rest : List Stmt} (h : BInv c K Mk bound E U (s :: rest))
+    (hx : ExS lay c.fd C (.s E s) (.fl (.next E1))) : Inv K.LV K.SL E1 := by
+  have := exs_inv (LV := K.LV) (SL := K.SL) hx
+  exact this h.dd.2 h.head.1
+
 end
 
 /-! ## The cases of `Rewrites` -/
 
 section
-variable {lay : Layouts} {c : Ctx} {B : List Stmt} {Mk : List String} {n : Nat}
+variable {lay : Layouts} {c : Ctx} {K : CoeK} {B : List Stmt} {Mk : List String} {n : Nat}
 
-theorem sim_nil {bound : List String} : Mot lay c B Mk n bound [] [] := by
+theorem sim_nil {bound : List String} : Mot lay c K B Mk n bound [] [] := by
   intro E fl hex U hI
   rw [si_nil hex]
   exact ⟨fun E1 h => by
@@ -202,15 +239,16 @@ theorem sim_ex_one {E E1 : Env} {s : Stmt} (h : Ex lay (.b E [s]) (.fl (.next E1
 /-- A statement with no self call. -/
 theorem sim_plain (sh : SimHyp c Mk) {bound : List String} {s : Stmt} {s' rest rest' : List Stmt}
     (h0 : selfCallsStmt c.fd.name s = some 0) (hs : BaseS c s s')
-    (ih : Mot lay c B Mk n (bindsOf s ++ bound) rest rest') :
-    Mot lay c B Mk n bound (s :: rest) (s' ++ rest') := by
+    (ih : Mot lay c K B Mk n (bindsOf s ++ bound) rest rest') :
+    Mot lay c K B Mk n bound (s :: rest) (s' ++ rest') := by
   intro E fl hex U hI
   have h1 := hI.lf; have h2 := hI.nc; have h3 := hI.sf; have h4 := hI.nd
   simp only [loopFreeB, noContB, selfB, noDeclB, Bool.and_eq_true] at h1 h2 h3 h4
   have hcl : cleanS (fun _ => true) s = true := sa_cleanS _ s h3.1 h0
-  have hIs : BInv c Mk bound E U [s] := hI.sub (by simp [bindersB])
+  have hIs : BInv c K Mk bound E U [s] := hI.sub (by simp [bindersB])
     (fun x hx => by simp [refsB] at hx ⊢; exact .inl hx) (by simp [loopFreeB, h1.1])
-    (by simp [noContB, h2.1]) (by simp [selfB, h3.1]) (by simp [noDeclB, h4.1])
+    (by simp [noContB, h2.1]) (by simp [selfB, h3.1]) (by simp [noDeclB, h4.1]) hI.headOk.1
+    hI.headOk.2
   have hbs : BaseB c [s] (s' ++ []) := BaseB.cons hs BaseB.nil
   have run := fun fl1 (hb : Ex lay (.b E [s]) (.fl fl1)) =>
     base_sim c sh.sv sh.mach E [s] fl1 hb (s' ++ []) hbs U hIs.pre.1 hIs.pre.2.1 hIs.pre.2.2.1
@@ -225,9 +263,9 @@ theorem sim_plain (sh : SimHyp c Mk) {bound : List String} {s : Stmt} {s' rest r
     | cont _ => exact hfr.elim
     | next U1 =>
       have hs1 := sim_ex_one hb1
-      have hI1 : BInv c Mk (bindsOf s ++ bound) E1 U1 rest :=
+      have hI1 : BInv c K Mk (bindsOf s ++ bound) E1 U1 rest :=
         hI.next hfr (fun x hx => by simpa [bindersB] using hx) (sa_keys_stmt hs1 h1.1)
-          (sa_dd hs1 hI.dd h4.1)
+          ⟨sa_dd hs1 hI.dd.1 h4.1, hI.envS hx1⟩
       obtain ⟨r1, r2⟩ := ih E1 fl hx2 U1 hI1
       rw [List.append_nil] at hx1'
       refine ⟨fun E2 hE2 => ?_, fun v hv Fs R hF hU hH => ?_⟩
@@ -248,10 +286,10 @@ theorem sim_plain (sh : SimHyp c Mk) {bound : List String} {s : Stmt} {s' rest r
 
 /-- What the simulation of a statement with self calls inside (an `if` or a `match`)
 concludes. -/
-def SRes (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (E U : Env) (s'' : Stmt)
+def SRes (lay : Layouts) (c : Ctx) (K : CoeK) (B : List Stmt) (Mk : List String) (E U : Env) (s'' : Stmt)
     (fl : Flow) : Prop :=
   (∀ E1, fl = .next E1 → ∃ U1, Ex lay (.s U s'') (.fl (.next U1)) ∧
-    ren_Rel id c.On [] E U E1 U1 ∧ EnvDD E1) ∧
+    ren_Rel id c.On [] E U E1 U1 ∧ EnvOK K E1) ∧
   (∀ v, fl = .ret v → ∀ (Fs : List Frame) (R : Val), (∀ fr ∈ Fs, FrameOk c.tyOf c.sites c.OnR fr) →
     UnwRel lay c.fd.ret c.sites v Fs R → Holds c.sites c.single c.depth U Fs →
     ∃ fl', Ex lay (.s U s'') (.fl fl') ∧ Fin lay c B Mk R fl')
@@ -259,14 +297,14 @@ def SRes (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (E U : Env
 /-- A statement simulated by `SRes`, then the rest of the block. -/
 theorem sim_seq (sh : SimHyp c Mk) {bound : List String} {s s'' : Stmt} {rest rest' : List Stmt}
     (hb : bindsOf s = [])
-    (hstep : ∀ E U fl, BInv c Mk bound E U (s :: rest) →
-      ExS lay c.fd (Rec lay c.fd n) (.s E s) (.fl fl) → SRes lay c B Mk E U s'' fl)
-    (ih : Mot lay c B Mk n bound rest rest') :
-    Mot lay c B Mk n bound (s :: rest) (s'' :: rest') := by
+    (hstep : ∀ E U fl, BInv c K Mk bound E U (s :: rest) →
+      ExS lay c.fd (Rec lay c.fd n) (.s E s) (.fl fl) → SRes lay c K B Mk E U s'' fl)
+    (ih : Mot lay c K B Mk n bound rest rest') :
+    Mot lay c K B Mk n bound (s :: rest) (s'' :: rest') := by
   intro E fl hex U hI
   rcases si_cons hex with ⟨E1, hx1, hx2⟩ | ⟨hx1, hne⟩
   · obtain ⟨U1, hs1, hr1, hdd1⟩ := (hstep E U _ hI hx1).1 E1 rfl
-    have hI1 : BInv c Mk (bindsOf s ++ bound) E1 U1 rest :=
+    have hI1 : BInv c K Mk (bindsOf s ++ bound) E1 U1 rest :=
       hI.next hr1 (fun x hx => by simp at hx) (fun kQ hk => by
         have := (ren_Rel_nil hr1).1
         rw [this] at hk
@@ -300,15 +338,15 @@ theorem sim_trim_next {E E1 : Env} {fl : Flow} (h : trimFlow E fl = .next E1) :
 /-- A branch of an `if` or an arm of a `match`, its result trimmed to the statement's scope. -/
 theorem sim_branch (sh : SimHyp c Mk) {E U E' U' : Env} {bl bl' : List Stmt} {fl : Flow}
     {s'' : Stmt} {Bs : List String}
-    (hres : BRes lay c B Mk E' U' bl bl' fl)
+    (hres : BRes lay c K B Mk E' U' bl bl' fl)
     (hrel : ren_Rel id c.On Bs E U E' U') (hBs : ∀ x ∈ Bs ++ bindersB bl, c.On x = true)
     (hl0 : LkRel id c.On E U) (hlen : (Mk ++ c.P).length ≤ U.length)
     (hrun : ∀ fl', Ex lay (.b U' bl') (.fl fl') → Ex lay (.s U s'') (.fl (trimFlow U fl'))) :
-    SRes lay c B Mk E U s'' (trimFlow E fl) := by
+    SRes lay c K B Mk E U s'' (trimFlow E fl) := by
   refine ⟨fun E1 hE1 => ?_, fun v hv Fs R hF hU hH => ?_⟩
   · obtain ⟨E1', rfl, rfl⟩ := sim_trim_next hE1
     obtain ⟨U1', hx, hr, hdd⟩ := hres.1 E1' rfl
-    refine ⟨_, hrun _ hx, ?_, sa_dd_drop _ hdd⟩
+    refine ⟨_, hrun _ hx, ?_, sa_dd_drop _ hdd.1, inv_drop _ hdd.2⟩
     exact ren_Rel_trim (fun _ _ _ _ h => h) (ren_Rel_trans hrel hr) hl0
       (fun x hx => hBs x (by simp only [List.mem_append] at hx ⊢; exact hx.symm))
   · have := sim_trim_ret hv
@@ -318,9 +356,9 @@ theorem sim_branch (sh : SimHyp c Mk) {E U E' U' : Env} {bl bl' : List Stmt} {fl
 /-- An `if` with self calls in its branches. -/
 theorem sim_if (sh : SimHyp c Mk) {bound : List String} {x : Expr} {t t' e e' rest rest' : List Stmt}
     (h0 : selfCallsExpr c.fd.name x = some 0)
-    (iht : Mot lay c B Mk n bound t t') (ihe : Mot lay c B Mk n bound e e')
-    (ihr : Mot lay c B Mk n bound rest rest') :
-    Mot lay c B Mk n bound (.if_ x t e :: rest) (.if_ x t' e' :: rest') := by
+    (iht : Mot lay c K B Mk n bound t t') (ihe : Mot lay c K B Mk n bound e e')
+    (ihr : Mot lay c K B Mk n bound rest rest') :
+    Mot lay c K B Mk n bound (.if_ x t e :: rest) (.if_ x t' e' :: rest') := by
   refine sim_seq sh rfl (fun E U fl hI hx => ?_) ihr
   have h1 := hI.lf; have h2 := hI.nc; have h3 := hI.sf; have h4 := hI.nd
   simp only [loopFreeB, noContB, selfB, noDeclB, loopFreeS, noContS, selfS, noDeclS,
@@ -335,16 +373,18 @@ theorem sim_if (sh : SimHyp c Mk) {bound : List String} {x : Expr} {t t' e e' re
     exact (List.sublist_append_left (bindersB e) _).trans (List.sublist_append_right (bindersB t) _)
   have hBon : ∀ y ∈ bindersB (.if_ x t e :: rest), c.On y = true := fun y hy =>
     (hI.pre.2.2.2.1 y hy).1
+  obtain ⟨hio, hco⟩ := hI.head
+  simp only [invOkS, callsOkS, Bool.and_eq_true] at hio hco
   rcases si_if hx with ⟨fl1, hc, hb, rfl⟩ | ⟨fl1, hc, hb, rfl⟩
   · have hc' := bse_e (slf_zero_ex hc h3.1.1.1 h0) hI.pre.1 hxr
     have hIt := hI.sub hsubT (fun y hy => by simp [refsB, refsS, hy]) h1.1.1 h2.1.1 h3.1.1.2
-      h4.1.1
+      h4.1.1 hio.1 hco.1.2
     exact sim_branch sh (iht E fl1 hb U hIt) (ren_Rel_refl (B := []) hI.pre.1 hI.pre.2.1 hI.pre.2.2.1)
       (fun y hy => hBon y (hsubT.subset (by simpa using hy))) hI.pre.1 hI.len
       (fun fl' hx' => Ex.if_t hc' hx')
   · have hc' := bse_e (slf_zero_ex hc h3.1.1.1 h0) hI.pre.1 hxr
     have hIe := hI.sub hsubE (fun y hy => by simp [refsB, refsS, hy]) h1.1.2 h2.1.2 h3.1.2
-      h4.1.2
+      h4.1.2 hio.2 hco.2
     exact sim_branch sh (ihe E fl1 hb U hIe) (ren_Rel_refl (B := []) hI.pre.1 hI.pre.2.1 hI.pre.2.2.1)
       (fun y hy => hBon y (hsubE.subset (by simpa using hy))) hI.pre.1 hI.len
       (fun fl' hx' => Ex.if_f hc' hx')
@@ -413,12 +453,15 @@ theorem sim_topinv (sh : SimHyp c Mk) {U2 : Env} {kP : List String} {vs : List V
     (hpar : ∀ (j : Nat) (p : String) (v : Val), c.P[j]? = some p → vs[j]? = some v →
       U2.lookup p = some v)
     (hH : Holds c.sites c.single c.depth U2 Fs) (hF : ∀ fr ∈ Fs, FrameOk c.tyOf c.sites c.OnR fr)
-    (hdd : ∀ x ∈ vs, DD x) (hlen : vs.length = c.fd.params.length) :
-    TopInv c Mk (U2.drop (U2.length - (Mk ++ c.P).length)) vs Fs := by
+    (hdd : ∀ x ∈ vs, DD x) (hlen : vs.length = c.fd.params.length)
+    (hca : ∀ (j : Nat) (pt : String × Ty) (v : Val), c.fd.params[j]? = some pt → vs[j]? = some v →
+      coerce pt.2 v = v ∧ (pt.1 ∈ K.LV → ∃ xs, v = .list xs)) :
+    TopInv c K Mk (U2.drop (U2.length - (Mk ++ c.P).length)) vs Fs := by
   obtain ⟨hkD, hndD, hlk⟩ := sim_top hk hnd
   have hoff : ∀ k, c.On k = false → (U2.drop (U2.length - (Mk ++ c.P).length)).lookup k = U2.lookup k :=
     fun k hk' => hlk k (fun hm => by rw [hkP k hm] at hk'; cases hk')
-  refine ⟨hkD, hndD, fun x hx => ?_, ⟨?_, fun i st v hi hv => ?_, fun hs => ?_⟩, hF, hdd, hlen⟩
+  refine ⟨hkD, hndD, fun x hx => ?_, ⟨?_, fun i st v hi hv => ?_, fun hs => ?_⟩, hF, hdd, hlen,
+    fun j pt v hp hv hn => ?_⟩
   · show (U2.drop _).lookup x = _
     by_cases hxP : x ∈ c.P
     · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hxP
@@ -436,7 +479,7 @@ theorem sim_topinv (sh : SimHyp c Mk) {U2 : Env} {kP : List String} {vs : List V
         have hPj : c.P[j]? = some p := by simp [Ctx.P, List.getElem?_map, hpj]
         rw [hlk p (fun hm => ?_), hpar j p v hPj hv,
           si_bindParams_lookup c.fd.params vs sh.pNd j p t v hpj hv,
-          sh.coeP (p, t) (List.mem_of_getElem? hpj) v]
+          (hca j (p, t) v hpj hv).1]
         have hnd' := hnd; rw [hk] at hnd'
         exact (List.nodup_append.mp hnd').2.2 p hm p (List.mem_append_right _ hxP) rfl
     · have h1 : (bindParams c.fd.params vs).lookup x = none := by
@@ -450,15 +493,18 @@ theorem sim_topinv (sh : SimHyp c Mk) {U2 : Env} {kP : List String} {vs : List V
   · rw [hoff _ sh.mach.1]; exact hH.1
   · rw [hoff _ (sh.mach.2.2 v)]; exact hH.2.1 i st v hi hv
   · rw [hoff _ sh.mach.2.1]; exact hH.2.2 hs
+  · obtain ⟨xs, hxs⟩ := (hca j pt v hp hv).2 hn
+    exact ⟨xs, by rw [(hca j pt v hp hv).1, hxs]⟩
 
 /-- A tail call: assign the arguments and start the next trip, with the same frames. -/
-theorem sim_tail (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List String} {s : Stmt}
+theorem sim_tail (sh : SimHyp c Mk) (IH : LoopGoal lay c K B Mk n) {bound : List String} {s : Stmt}
     {e : Expr} {rebuild : Expr → Stmt} {rv : String} {args : List Expr}
     (hse : siteExpr? c.fd.name s = some (e, rebuild))
     (hh : holeSelf c.fd.name rv e = (.var rv, some args))
     (hrb : rebuild (.var rv) = .return_ (.var rv)) :
-    Mot lay c B Mk n bound [s] (rebind c.P args ++ [.continue_]) := by
+    Mot lay c K B Mk n bound [s] (rebind c.P args ++ [.continue_]) := by
   intro E fl hex U hI
+  have hPa := ci_site_args hse hh hI.head.2
   obtain ⟨hcnt, hshape⟩ := sa_site_shape hse
   have he := sa_hole_var hh
   subst he
@@ -483,7 +529,8 @@ theorem sim_tail (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
     · exact si_ret h1
   obtain ⟨vs, w, _, hargs, hlen, hrec, rfl⟩ := sim_call_inv hx
   have hargs' : Ex lay (.l E args) (.vs vs) := slf_zero_ex hargs hsf hk
-  have hvdd : ∀ y ∈ vs, DD y := (ex_dd hargs') (sa_envDU hI.dd)
+  have hvdd : ∀ y ∈ vs, DD y := (ex_dd hargs') (sa_envDU hI.dd.1)
+  have hca := args_sem hI.dd.2 c.fd.params args vs hPa hargs
   have hwdd : DD w := rec_dd n vs w hrec hvdd
   refine ⟨fun E1 hE1 => (by cases hE1), fun v hv Fs R hF hU hH => ?_⟩
   cases hv
@@ -502,7 +549,7 @@ theorem sim_tail (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
     · rw [hrest _ (hPoff _ (sh.mach.2.2 v))]; exact hH.2.1 i st v hi hv
     · rw [hrest _ (hPoff _ sh.mach.2.1)]; exact hH.2.2 hs
   have hkP : ∀ k ∈ kP, c.On k = true := fun k hk' => hI.kon k (by rw [hE]; exact List.mem_append_left _ hk')
-  have hT := sim_topinv sh (hk2.trans hUk) hnd2 hkP hpar hH2 hF hvdd hlen
+  have hT := sim_topinv sh (hk2.trans hUk) hnd2 hkP hpar hH2 hF hvdd hlen hca
   obtain ⟨R', hlp, hc⟩ := IH vs w hrec _ Fs R hT hU'
   refine ⟨.cont U2, hx2, .inr ⟨U2, rfl, ?_, R', hlp, hc⟩⟩
   have := congrArg List.length (hk2.trans hUk)
@@ -545,7 +592,7 @@ theorem sim_lookup_some {E : Env} {x : String} (h : x ∈ keys E) : ∃ a, E.loo
 
 /-- A site: push the frame and start the next trip with the call's arguments; the loop
 returns what the original's continuation, then the older frames, make of the call's value. -/
-theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List String}
+theorem sim_site (sh : SimHyp c Mk) (ch : CoeHyp c K) (IH : LoopGoal lay c K B Mk n) {bound : List String}
     {s : Stmt} {rest : List Stmt} {e e' : Expr} {rebuild : Expr → Stmt} {args : List Expr}
     {i : Nat} {st : Site}
     (hse : siteExpr? c.fd.name s = some (e, rebuild)) (hh : holeSelf c.fd.name st.rv e = (e', some args))
@@ -553,8 +600,9 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
     (hsv : ∀ x ∈ refsB st.cont, x ∈ bound → x ≠ st.rv → x ∈ st.saved)
     (hsb : ∀ x ∈ st.saved, x ∈ bound) (hends : ends st.cont = true)
     (h0 : selfCallsBlock c.fd.name st.cont = some 0) :
-    Mot lay c B Mk n bound (s :: rest) (siteCode c i st args) := by
+    Mot lay c K B Mk n bound (s :: rest) (siteCode c i st args) := by
   intro E fl hex U hI
+  have hPa := ci_site_args hse hh hI.head.2
   obtain ⟨hcnt, hshape⟩ := sa_site_shape hse
   obtain ⟨fB, fE, fLF, fR, fS, fA, fNC, fND⟩ := sim_site_facts hse hh
   have h1 := hI.lf; have h2 := hI.nc; have h3 := hI.sf; have h4 := hI.nd
@@ -657,7 +705,8 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
       · obtain ⟨_, _, _, h⟩ := si_assign1 hs1; exact absurd h (hne _)
   -- the callee
   obtain ⟨vs, w, hargs, hlen, hrec, hP⟩ := hole_expr st.rv E e x hxe hselfE hcnt e' args hh hrvE hrvR
-  have hvdd : ∀ y ∈ vs, DD y := (ex_dd hargs) (sa_envDU hI.dd)
+  have hvdd : ∀ y ∈ vs, DD y := (ex_dd hargs) (sa_envDU hI.dd.1)
+  have hca := args_sem hI.dd.2 c.fd.params args vs hPa (exs_of_ex (fd := c.fd) (C := Rec lay c.fd n) hargs)
   have hwdd : DD w := rec_dd n vs w hrec hvdd
   have hu : coerce c.fd.ret w ≠ .undef := sim_dd_ne (coerce_DD _ _ hwdd)
   have hcontEx := hcont _ (hP _ rfl hu)
@@ -690,14 +739,17 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
     · rw [hc]; simp [loopFreeB, fLF, h1.2]
     · intro y hy
       obtain ⟨a, ha⟩ := sim_lookup_some ((hI.bnd y).mpr (hsb y hy))
-      exact ⟨a, ha, sim_dd_ne (hI.dd _ (ddv_lookup_mem ha)), sh.coeS st hst y hy a⟩
+      refine ⟨a, ha, sim_dd_ne (hI.dd.1 _ (ddv_lookup_mem ha)), ?_⟩
+      rcases ch.sSL st hst y hy with h | h
+      · exact (inv_lookup hI.dd.2 ha).2 _ h
+      · exact stable_val h (inv_lookup hI.dd.2 ha).1
   -- the site's code
   obtain ⟨kP, hE, hUk⟩ := hI.shape
   have hsaved : ∀ y ∈ st.saved, c.On y = true ∧ ∃ a, E.lookup y = some a ∧ a ≠ .undef := by
     intro y hy
     have hk := (hI.bnd y).mpr (hsb y hy)
     obtain ⟨a, ha⟩ := sim_lookup_some hk
-    exact ⟨hI.kon y hk, a, ha, sim_dd_ne (hI.dd _ (ddv_lookup_mem ha))⟩
+    exact ⟨hI.kon y hk, a, ha, sim_dd_ne (hI.dd.1 _ (ddv_lookup_mem ha))⟩
   obtain ⟨U2, hx2, hk2, hH2, hpar, _⟩ := sr_site (lay := lay) c i st args vs E U Fs hi sh.sv sh.mach
     sh.dep hH hI.pre.1 hsaved sh.pNd sh.pOn
     (fun p hp => by rw [hUk]; exact List.mem_append_right _ (List.mem_append_right _ hp))
@@ -708,7 +760,7 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
     (fun fr hfr => by
       rcases List.mem_cons.mp hfr with rfl | hfr
       · exact hFr
-      · exact hF fr hfr) hvdd hlen
+      · exact hF fr hfr) hvdd hlen hca
   obtain ⟨R', hlp, hcR⟩ := IH vs w hrec _ _ R hT hUnw
   refine ⟨.cont U2, hx2, .inr ⟨U2, rfl, ?_, R', hlp, hcR⟩⟩
   have := congrArg List.length (hk2.trans hUk)
@@ -750,19 +802,19 @@ theorem sim_selfArm {f : Lean.Name} {cc c' : String} {bs : List (String × Strin
     · exact sim_selfArm hl.2 hf
 
 /-- The motive for a `match`'s arms. -/
-def ArmsMot (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (n : Nat)
+def ArmsMot (lay : Layouts) (c : Ctx) (K : CoeK) (B : List Stmt) (Mk : List String) (n : Nat)
     (bound : List String) (arms arms' : List Arm) : Prop :=
   (∀ cc c' bs b, findArm arms cc = some (.mk c' bs b) →
-    ∃ b', findArm arms' cc = some (.mk c' bs b') ∧ Mot lay c B Mk n (bs.map (·.2) ++ bound) b b') ∧
+    ∃ b', findArm arms' cc = some (.mk c' bs b') ∧ Mot lay c K B Mk n (bs.map (·.2) ++ bound) b b') ∧
   (∀ cc, findArm arms cc = none → findArm arms' cc = none)
 
-theorem armsMot_nil {bound : List String} : ArmsMot lay c B Mk n bound [] [] :=
+theorem armsMot_nil {bound : List String} : ArmsMot lay c K B Mk n bound [] [] :=
   ⟨fun _ _ _ _ h => by simp [findArm] at h, fun _ _ => rfl⟩
 
 theorem armsMot_cons {bound : List String} {k : String} {bs : List (String × String)}
-    {b b' : List Stmt} {arms arms' : List Arm} (hb : Mot lay c B Mk n (bs.map (·.2) ++ bound) b b')
-    (ha : ArmsMot lay c B Mk n bound arms arms') :
-    ArmsMot lay c B Mk n bound (.mk k bs b :: arms) (.mk k bs b' :: arms') := by
+    {b b' : List Stmt} {arms arms' : List Arm} (hb : Mot lay c K B Mk n (bs.map (·.2) ++ bound) b b')
+    (ha : ArmsMot lay c K B Mk n bound arms arms') :
+    ArmsMot lay c K B Mk n bound (.mk k bs b :: arms) (.mk k bs b' :: arms') := by
   refine ⟨fun cc c' bs1 b1 hf => ?_, fun cc hf => ?_⟩
   · by_cases hk : k = cc
     · subst hk
@@ -781,10 +833,10 @@ theorem armsMot_cons {bound : List String} {k : String} {bs : List (String × St
 /-- A `match` with self calls in its arms or its default. -/
 theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
     {arms arms' : List Arm} {d d' : Option (List Stmt)} {rest rest' : List Stmt}
-    (h0 : selfCallsExpr c.fd.name sc = some 0) (iha : ArmsMot lay c B Mk n bound arms arms')
-    (ihd : ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c B Mk n bound b b')
-    (ihr : Mot lay c B Mk n bound rest rest') :
-    Mot lay c B Mk n bound (.match_ sc ty arms d :: rest) (.match_ sc ty arms' d' :: rest') := by
+    (h0 : selfCallsExpr c.fd.name sc = some 0) (iha : ArmsMot lay c K B Mk n bound arms arms')
+    (ihd : ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c K B Mk n bound b b')
+    (ihr : Mot lay c K B Mk n bound rest rest') :
+    Mot lay c K B Mk n bound (.match_ sc ty arms d :: rest) (.match_ sc ty arms' d' :: rest') := by
   refine sim_seq sh (by cases d <;> rfl) (fun E U fl hI hx => ?_) ihr
   have h1 := hI.lf; have h2 := hI.nc; have h3 := hI.sf; have h4 := hI.nd
   simp only [loopFreeB, noContB, selfB, noDeclB, Bool.and_eq_true] at h1 h2 h3 h4
@@ -798,6 +850,7 @@ theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
   have hsc' := fun {v} (hsc : ExS lay c.fd (Rec lay c.fd n) (.e E sc) (.v v)) =>
     bse_e (slf_zero_ex hsc hselfSc h0) hI.pre.1
       (fun y hy => .inl (hRon y (ren_match_refs sc ty arms d y (.inl hy))))
+  obtain ⟨hio, hco⟩ := hI.head
   rcases si_match hx with ⟨v, cc, c', fs, binds, body, E', fl1, hsc, hctor, hfind, hbind, hbody, rfl⟩ |
     ⟨v, cc, fs, b, fl1, rfl, hsc, hctor, hfind, hbody, rfl⟩
   · obtain ⟨body', hfind', hmot⟩ := iha.1 cc c' binds body hfind
@@ -834,14 +887,17 @@ theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
       cases d <;> simp_all [noDeclS]
     obtain ⟨kQ, hkE, hkU, hkQ⟩ := hrel.2.2.2.2
     obtain ⟨kP, hE, hUk⟩ := hI.shape
-    have hvdd : DD v := (ex_dd (slf_zero_ex hsc hselfSc h0)) (sa_envDU hI.dd)
-    have hI' : BInv c Mk (binds.map (·.2) ++ bound) E' U' body := by
+    have hvdd : DD v := (ex_dd (slf_zero_ex hsc hselfSc h0)) (sa_envDU hI.dd.1)
+    obtain ⟨haOk, hbOk⟩ := ci_arm_ok (ci_match_ok hio).1 hfind
+    have hI' : BInv c K Mk (binds.map (·.2) ++ bound) E' U' body := by
       refine ⟨hPb, ⟨kQ ++ kP, by rw [hkE, hE, List.append_assoc],
           by rw [hkU, hUk]; simp⟩, fun k hk => ?_, fun y => ?_,
         fun y hy => hRon y (hRs y hy), bse_lf_arm hlfA hfind,
         slf_noContArms (slf_noContS_match hncS).1 (slf_arm_mem hfind),
-        sim_selfArm hselfA hfind, sa_arm_noDecl hndA hfind,
-        sa_dd_bindArms fs (ddv_ctorOf hvdd hctor) binds E E' hI.dd hbind⟩
+        sim_selfArm hselfA hfind, sa_arm_noDecl hndA hfind, hbOk,
+        ci_arm_calls (ci_match_calls hco).2.1 hfind,
+        sa_dd_bindArms fs (ddv_ctorOf hvdd hctor) binds E E' hI.dd.1 hbind,
+        inv_arm hI.dd.2 hsc hctor haOk hbind⟩
       · rw [hkE] at hk
         rcases List.mem_append.mp hk with hk | hk
         · have := hkQ k hk; simp only [List.append_nil] at this
@@ -862,6 +918,7 @@ theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
       ((slf_noContS_match hncS).2 b rfl)
       (by simp only [selfS, Bool.and_eq_true] at hsfS; exact hsfS.2)
       (by simp only [noDeclS, Bool.and_eq_true] at hndS; exact hndS.2)
+      ((ci_match_ok hio).2 b rfl) ((ci_match_calls hco).2.2 b rfl)
     exact sim_branch sh (hmot E fl1 hbody U hI') (ren_Rel_refl (B := []) hI.pre.1 hI.pre.2.1 hI.pre.2.2.1)
       (fun y hy => (hI.pre.2.2.2.1 y (hsubB.subset (by simpa using hy))).1) hI.pre.1 hI.len
       (fun fl' hx' => Ex.match_dflt (hsc' hsc) hctor ((iha.2 cc hfind)) hx')
@@ -870,14 +927,14 @@ theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
 
 /-- The simulation of a block, by induction on `Rewrites` (the depth `n` of the recursion
 fixed, the loop's runs for shallower calls given by `IH`). -/
-theorem sim_blk (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List String}
-    {bl bl' : List Stmt} (h : Rewrites c bound bl bl') : Mot lay c B Mk n bound bl bl' :=
-  @Rewrites.rec c (fun bound bl bl' _ => Mot lay c B Mk n bound bl bl')
-    (fun bound arms arms' _ => ArmsMot lay c B Mk n bound arms arms')
-    (fun bound d d' _ => ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c B Mk n bound b b')
+theorem sim_blk (sh : SimHyp c Mk) (ch : CoeHyp c K) (IH : LoopGoal lay c K B Mk n) {bound : List String}
+    {bl bl' : List Stmt} (h : Rewrites c bound bl bl') : Mot lay c K B Mk n bound bl bl' :=
+  @Rewrites.rec c (fun bound bl bl' _ => Mot lay c K B Mk n bound bl bl')
+    (fun bound arms arms' _ => ArmsMot lay c K B Mk n bound arms arms')
+    (fun bound d d' _ => ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c K B Mk n bound b b')
     (fun {_} => sim_nil)
     (fun {_ _ _ _ _ _ _ _ _} hse hh hi hc hsv hsb _ hends h0 =>
-      sim_site sh IH hse hh hi hc hsv hsb hends h0)
+      sim_site sh ch IH hse hh hi hc hsv hsb hends h0)
     (fun {_ _ _ _ _ _} hse hh hrb => sim_tail sh IH hse hh hrb)
     (fun {_ _ _ _ _ _ _ _} h0 _ _ _ iht ihe ihr => sim_if sh h0 iht ihe ihr)
     (fun {_ _ _ _ _ _ _ _ _} h0 _ _ _ iha ihd ihr => sim_match sh h0 iha ihd ihr)
@@ -903,7 +960,7 @@ theorem sim_bindParams_dd : ∀ (ps : List (String × Ty)) (vs : List Val), (∀
     · exact sim_bindParams_dd ps vs (fun x hx => h x (List.mem_cons_of_mem _ hx)) p hp
 
 /-- What the simulation assumes of the original body. -/
-structure BodyOk (c : Ctx) : Prop where
+structure BodyOk (c : Ctx) (K : CoeK) : Prop where
   lf : loopFreeB c.fd.body = true
   nc : noContB c.fd.body = true
   sf : selfB c.fd.name c.fd.body = true
@@ -911,26 +968,29 @@ structure BodyOk (c : Ctx) : Prop where
   uniq : (c.P ++ bindersB c.fd.body).Nodup
   bon : ∀ x ∈ bindersB c.fd.body, c.On x = true
   ron : ∀ x ∈ refsB c.fd.body, c.On x = true
+  iok : invOkB K.LV K.SL c.fd.body = true
+  cok : callsOkB (K.P c) c.fd.name c.fd.body = true
 
 /-- The loop: from the top of a trip for the arguments `vs`, with frames `Fs` pending, it
 returns what the frames owe on the original's result for `vs`. -/
-theorem loop_sim {lay : Layouts} {c : Ctx} {B : List Stmt} {Mk : List String} (sh : SimHyp c Mk)
-    (hb : BodyOk c) (hR : Rewrites c c.P c.fd.body B) : ∀ n, LoopGoal lay c B Mk n := by
+theorem loop_sim {lay : Layouts} {c : Ctx} {K : CoeK} {B : List Stmt} {Mk : List String}
+    (sh : SimHyp c Mk) (ch : CoeHyp c K) (hb : BodyOk c K) (hR : Rewrites c c.P c.fd.body B) : ∀ n, LoopGoal lay c K B Mk n := by
   intro n
   induction n with
   | zero => intro vs w h; exact h.elim
   | succ n IH =>
     intro vs w hrec T Fs R hT hU
-    obtain ⟨hkT, hndT, hlk, hH, hF, hdd, hlen⟩ := hT
+    obtain ⟨hkT, hndT, hlk, hH, hF, hdd, hlen, hLV⟩ := hT
     have hkE : keys (bindParams c.fd.params vs) = c.P := si_bindParams_keys _ _ hlen
-    have hI : BInv c Mk c.P (bindParams c.fd.params vs) T c.fd.body := by
+    have hI : BInv c K Mk c.P (bindParams c.fd.params vs) T c.fd.body := by
       refine ⟨⟨hlk, by rw [hkE]; exact sh.pNd, hndT, fun x hx => ⟨hb.bon x hx, ?_⟩,
           (List.nodup_append.mp hb.uniq).2.1, fun x hx => .inl (hb.ron x hx)⟩,
         ⟨[], by rw [hkE]; rfl, by rw [hkT]; rfl⟩, fun k hk => sh.pOn k (by rw [← hkE]; exact hk),
-        fun x => by rw [hkE], hb.ron, hb.lf, hb.nc, hb.sf, hb.nd, sim_bindParams_dd _ _ hdd⟩
+        fun x => by rw [hkE], hb.ron, hb.lf, hb.nc, hb.sf, hb.nd, hb.iok, hb.cok,
+        sim_bindParams_dd _ _ hdd, inv_bindParams _ _ ch.pSL hLV⟩
       rw [hkE]; intro hm
       exact (List.nodup_append.mp hb.uniq).2.2 x hm x hx rfl
-    obtain ⟨fl', hx, hfin⟩ := (sim_blk sh IH hR _ _ hrec T hI).2 w rfl Fs R hF hU hH
+    obtain ⟨fl', hx, hfin⟩ := (sim_blk sh ch IH hR _ _ hrec T hI).2 w rfl Fs R hF hU hH
     have hTl : T.length = (Mk ++ c.P).length := by
       have := congrArg List.length hkT; simpa [keys] using this
     rcases hfin with ⟨R', rfl, hc⟩ | ⟨U2, rfl, _, R', hlp, hc⟩
