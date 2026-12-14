@@ -340,4 +340,147 @@ theorem strFind_correct (xs : List Char) (P : Char → Bool) (P' : Units → Boo
   unfold strFind
   rw [findLoop_eq P P' hP cs pre]
 
+/-! ## `strRevFind` -/
+
+def revGo (s : String) (hit : Nat → Bool) (cur : Nat) : Option Nat :=
+  if h : cur = 0 then none
+  else
+    let p := (String.Pos.Raw.prev s (posOf cur)).byteIdx
+    if hit p then some p else revGo s hit p
+termination_by cur
+decreasing_by
+  have hne : (posOf cur) ≠ 0 := by
+    intro e
+    exact h (congrArg String.Pos.Raw.byteIdx e)
+  have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur := String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
+  omega
+
+theorem searchRevGo_pure (s : String) (hit : Nat → Bool) :
+    ∀ (N cur : Nat), cur ≤ N →
+      searchRevGo s (fun p => (pure (hit p) : EvalM Bool)) cur = (pure (revGo s hit cur) : EvalM (Option Nat))
+  | N, cur, h => by
+    rw [searchRevGo, revGo]
+    by_cases hc : cur = 0
+    · simp [hc]
+    · cases N with
+      | zero => omega
+      | succ M =>
+        have hne : posOf cur ≠ 0 := by
+          intro e
+          exact hc (congrArg String.Pos.Raw.byteIdx e)
+        have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur :=
+          String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
+        by_cases hh : hit (String.Pos.Raw.prev s (posOf cur)).byteIdx = true
+        · simp [hc, hh]
+        · simp only [hc, hh, pure_bind, Bool.false_eq_true, ↓reduceIte, dite_false]
+          exact searchRevGo_pure s hit M _ (by omega)
+termination_by N => N
+
+theorem prevLoopB_le (B : List Nat) (i : Nat) : prevLoopB B i ≤ i := by
+  induction i with
+  | zero => simp [prevLoopB]
+  | succ i ih => unfold prevLoopB; split <;> omega
+
+theorem prevLoopB_start (B : List Nat) (h0 : charStartB B 0 = true) (i : Nat) :
+    charStartB B (prevLoopB B i) = true := by
+  induction i with
+  | zero => simpa [prevLoopB] using h0
+  | succ i ih => unfold prevLoopB; split <;> simp_all
+
+theorem charAtU_get (xs : List Char) (j : Nat) (hj : j < (bytesL xs).length)
+    (hs : charStartB (bytesL xs) j = true) :
+    charAtU (enc xs) j = enc [String.Pos.Raw.get (String.ofList xs) ⟨j⟩] := by
+  have hs' : ¬ cont (byteAt (bytesL xs) j) := by
+    unfold charStartB at hs; simpa [cont] using hs
+  rw [charAtU_eq xs j hj hs']
+  have := getAux xs 0 j
+  rw [Nat.zero_add] at this
+  rw [← this]
+  unfold String.Pos.Raw.get
+  rw [String.toList_ofList]
+  rfl
+
+theorem prevLoop_le (u : Option (List Nat)) (i : Nat) : prevLoop u i ≤ i := by
+  induction i with
+  | zero => simp [prevLoop]
+  | succ i ih => unfold prevLoop; split <;> omega
+
+/- source: runtime/ts/runtime.ts
+export function strRevFind(s: string, p: (c: string) => boolean, q: bigint): bigint | null {
+  const u = utf8Of(s);
+  for (let i = Number(q); i > 0;) {
+    i--;
+    while (i > 0 && !charStart(u, i)) i--;
+    if (p(charAt(s, u, i))) return BigInt(i);
+  }
+  return null;
+}
+-/
+/-- The `for` loop of `strRevFind` with its variable `i`: `i--` then the `while` loop (`prevLoop`). -/
+def revLoop (A : Units) (p : Units → Bool) (i : Nat) : Option Nat :=
+  if h : i > 0 then
+    let j := prevLoop (utf8Of A) (i - 1)
+    if p (charAtU A j) then some j else revLoop A p j
+  else none
+termination_by i
+decreasing_by
+  have := prevLoop_le (utf8Of A) (i - 1)
+  omega
+
+def strRevFind (A : Units) (p : Units → Bool) (q : Nat) : Option Nat := revLoop A p q
+
+theorem strPrev_pos (xs : List Char) (cur : Nat) (h0 : 0 < cur) (hle : cur ≤ (bytesL xs).length) :
+    strPrev (enc xs) cur = prevLoopB (bytesL xs) (cur - 1) := by
+  have hv := prevLoop_view xs (cur - 1)
+  have hne : cur ≠ 0 := by omega
+  have hnl : ¬ ((bytesL xs).length < cur) := by omega
+  unfold strPrev
+  rcases utf8Of_cases xs with ⟨hu, hA, hlt⟩ | hu <;> simp only [hu] at hv ⊢
+  · rw [hA]; simp only [hne, hnl, ↓reduceIte]; exact hv
+  · simp only [hne, hnl, ↓reduceIte]; exact hv
+
+theorem revLoop_eq (xs : List Char) (P : Char → Bool) (P' : Units → Bool) (hP : ∀ c, P' (enc [c]) = P c) :
+    ∀ cur, cur ≤ (bytesL xs).length →
+      revLoop (enc xs) P' cur = revGo (String.ofList xs) (fun p => P (String.Pos.Raw.get (String.ofList xs) ⟨p⟩)) cur
+  | cur, hcur => by
+    rw [revLoop, revGo]
+    by_cases hc : cur = 0
+    · simp [hc]
+    · have hpos : cur > 0 := by omega
+      have hj : prevLoop (utf8Of (enc xs)) (cur - 1) = (String.Pos.Raw.prev (String.ofList xs) (posOf cur)).byteIdx := by
+        rw [prevLoop_view, ← strPrev_pos xs cur hpos hcur, strPrev_correct]; rfl
+      have hjB : prevLoop (utf8Of (enc xs)) (cur - 1) = prevLoopB (bytesL xs) (cur - 1) := prevLoop_view xs _
+      have hjle := prevLoopB_le (bytesL xs) (cur - 1)
+      have hstart : charStartB (bytesL xs) (prevLoopB (bytesL xs) (cur - 1)) = true :=
+        prevLoopB_start _ (charStartB_zero xs) _
+      have hat := charAtU_get xs _ (by omega) hstart
+      rw [← hjB] at hat
+      simp only [hj] at hat ⊢
+      have hlt : (String.Pos.Raw.prev (String.ofList xs) (posOf cur)).byteIdx < cur := by omega
+      simp only [hpos, hc, ↓reduceDIte, hat, hP]
+      by_cases hh : P (String.Pos.Raw.get (String.ofList xs) ⟨(String.Pos.Raw.prev (String.ofList xs) (posOf cur)).byteIdx⟩) = true
+      · simp [hh]
+      · simp only [hh, Bool.false_eq_true, ↓reduceIte]
+        exact revLoop_eq xs P P' hP _ (by omega)
+termination_by cur => cur
+decreasing_by all_goals (first | omega | (simp_wf; omega))
+
+/-- `strRevFind` is Lean's backward search (`Pos.revFind?`, the IR evaluator's `searchRev`) with
+the character predicate `P` (as `strFind_correct`); `q` must be a character boundary. -/
+theorem strRevFind_correct (xs : List Char) (P : Char → Bool) (P' : Units → Bool)
+    (hP : ∀ c, P' (enc [c]) = P c) (q : Nat)
+    (hq : String.Pos.Raw.isValid (String.ofList xs) ⟨q⟩ = true) :
+    searchRev (String.ofList xs) q
+        (fun p => (pure (P (String.Pos.Raw.get (String.ofList xs) ⟨p⟩)) : EvalM Bool)) =
+      (pure (strRevFind (enc xs) P' q) : EvalM (Option Nat)) := by
+  obtain ⟨pre, cs, hxs, hqe⟩ := valid_decomp' xs q hq
+  have hqle : q ≤ (bytesL xs).length := by
+    rw [hxs, bytesL_append] at *; rw [← hqe]; simp
+  have hq' : String.Pos.Raw.isValid (String.ofList xs) (posOf q) = true := hq
+  unfold searchRev
+  simp only [hq', ↓reduceIte]
+  rw [searchRevGo_pure _ _ q _ (Nat.le_refl _)]
+  unfold strRevFind
+  rw [revLoop_eq xs P P' hP q hqle]
+
 end Correctness.Runtime.TSString
