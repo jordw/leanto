@@ -4365,6 +4365,33 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
       let rarms := (rarms.filter fun | .mk c .. => c == "none") ++ (rarms.filter fun | .mk c .. => c != "none")
       let _ := noneB
       return .match_ none scrut mty rarms none
+  | .match_ d (.list et) arms dflt =>
+    -- `matchExpr`'s list form: `if xs.is_empty() { nil } else { let head = xs[0].clone(); … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (_, nilB) := armOf' "nil"
+    let (cbs, consB) := armOf' "cons"
+    let used := usedBinds cbs consB
+    let some dx := (match unkeep d with | .var x => some x | _ => none) | refuseB "a match on a list that is not a variable"
+    if arms.length != 2 || dflt.isSome then refuseB "a match on a list with a default arm"
+    match used, consB, m with
+    | [("head", h)], [.return_ e], .tail | [("head", h)], [.assign [(_, e)]], .value [_] =>
+      if (match unkeep e with | .var x => x == h | _ => false) then refuseB "a match on a list that takes its head"
+    | _, _, _ => pure ()
+    let mut pre : List String := []
+    for (f, l) in used do
+      let lid ← localId l
+      if f == "head" then
+        let copy ← isCopy et
+        pre := pre ++ [s!"let {lid} = {← localId dx}[0]{if copy then "" else ".clone()"};"]
+      else
+        pre := pre ++ [s!"let {lid} = {← v d none 19}.skip(1);"]
+    let scrut ← bUse d .place none
+    let nilA ← bStmts nilB m (ind + 1)
+    let consA ← bStmts consB m (ind + 1)
+    return .match_ none scrut (.list et) [.mk "nil" [] "nil" [] nilA, .mk "cons" cbs "cons" pre consA] none
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env

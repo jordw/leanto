@@ -298,6 +298,20 @@ partial def valueText (ind : Nat) (ts : List RAssign) : String :=
   | [t] => exprText ind t.e
   | _ => s!"({", ".intercalate (ts.map (exprText ind ·.e))})"
 
+/-- A match on a list, written `if xs.is_empty() { nil } else { pre; cons }`: the arms by constructor. -/
+partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) : String :=
+  let (s, p) := pE ind sc
+  let nilB := match arms.find? (fun | .mk c .. => c == "nil") with | some (.mk _ _ _ _ b) => b | none => []
+  let (pre, consB) := match arms.find? (fun | .mk c .. => c == "cons") with
+    | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
+  let tb := pBlockBody nilB ind
+  let eb := if pre.isEmpty then
+      (match consB with
+        | [.if_ none c2 t2 e2] => pIf c2 t2 e2 ind
+        | _ => pBlockBody consB ind)
+    else s!"\{\n{String.join (pre.map fun l => s!"{padOf (ind + 1)}{l}\n")}{pBlock consB (ind + 1)}{padOf ind}}"
+  s!"if {paren p 19 s}.is_empty() {tb} else {eb}"
+
 /-- An `if` as text starting at the current column. -/
 partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
   let tb := pBlockBody t ind
@@ -325,6 +339,10 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
+  | .match_ join sc (.list _) arms _ =>
+    match join with
+    | none => s!"{pad}{pListIf sc arms ind}\n"
+    | some pat => s!"{pad}let {pat} = {pListIf sc arms ind};\n"
   | .match_ join sc _ arms d =>
     let one := fun (pat : String) (pre : List String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
@@ -454,6 +472,19 @@ partial def canonS : RStmt → String
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
+  | .match_ join sc (.list _) arms _ =>
+    let nilB := match arms.find? (fun | .mk c .. => c == "nil") with | some (.mk _ _ _ _ b) => b | none => []
+    let (pre, consB) := match arms.find? (fun | .mk c .. => c == "cons") with
+      | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
+    let eb := if pre.isEmpty then
+        (match consB with
+          | [.if_ none c2 t2 e2] => canonIf c2 t2 e2
+          | _ => s!"\{{canonB consB}}")
+      else s!"\{{String.join (pre.map noWs)}{canonB consB}}"
+    let m := s!"if{canonE sc}.is_empty()\{{canonB nilB}}else{eb}"
+    match join with
+    | none => m
+    | some pat => s!"let{noWs pat}={m};"
   | .match_ join sc _ arms d =>
     let m := s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
     match join with
