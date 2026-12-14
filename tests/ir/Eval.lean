@@ -1,6 +1,8 @@
 import Leanto
 import Leanto.Cli
 import Leanto.IR.Eval
+import Leanto.Backend.Rust
+import Correctness.Target.Rust.Sem
 import Lean.Data.Json
 
 /-!
@@ -320,6 +322,9 @@ structure Ctx where
   suiteMod : String := ""
   fns : Std.HashMap String FnDecl
   types : Std.HashMap String TypeDecl
+  /-- how a function of the program is called: `callFn`, or (`--rust-ast`) the Rust tree
+  of the function when the backend built and checked one -/
+  call : FnDecl → List Val → EvalM Val := callFn
 
 /-- A function named in a case: `name` in the fixture module, in the suite's
 module, or as written. -/
@@ -454,10 +459,10 @@ partial def elabTm (c : Ctx) (ty : Ty) (tm : Tm) : EvalM Val := do
         | some k => if k.fields.isEmpty then pure (.rec_ n ctor []) else unread s!"the constructor {ctor} takes fields"
         | none => unread s!"the name {s} at {n}"
       | _ => match resolveFn c s with
-        | some d => callFn d []
+        | some d => c.call d []
         | none => unread s!"the name {s} at {repr ty}"
     | _, _ => match resolveFn c s with
-      | some d => callFn d []
+      | some d => c.call d []
       | none => unread s!"the name {s}"
   | .app (.ident "some") [a] =>
     match ty with
@@ -494,7 +499,7 @@ partial def elabTm (c : Ctx) (ty : Ty) (tm : Tm) : EvalM Val := do
     | some d => do
       if d.params.length != args.length then unread s!"{f} with {args.length} arguments"
       let vs ← (d.params.zip args).mapM fun ((_, pt), a) => elabTm c pt a
-      callFn d vs
+      c.call d vs
     | none => unread s!"the call of {f}"
   | .app _ _ => unread "a call whose head is not a name"
   | .tuple [] => match ty with
@@ -753,10 +758,10 @@ def runCase (prog : Program) (ctx : Ctx) (text lean : String) : Outcome :=
           else if !d.typeParams.isEmpty then unread s!"{f} is polymorphic"
           else
             let vs ← (d.params.zip args).mapM fun ((_, pt), a) => elabTm ctx pt a
-            enc d.ret (← callFn d vs)
+            enc d.ret (← ctx.call d vs)
         | none => unread s!"the call of {f}"
       | .ident f => match resolveFn ctx f with
-        | some d => do enc d.ret (← callFn d [])
+        | some d => do enc d.ret (← ctx.call d [])
         | none => unread s!"the name {f}"
       | .method recv name args => do encDyn (← methodVal ctx recv name args)
       | _ => unread "a case that is not a call"
@@ -788,9 +793,9 @@ def outcomeOf (lean : String) : Except Fault String → Outcome
 /-- Run one named case (`tests/vectors/cases.json`): `run which arg` is a
 `String → String → String` in `Fixtures.Cases`; its result is Lean's string,
 compared directly. -/
-def runNamed (prog : Program) (d : FnDecl) (which arg lean : String) : Outcome :=
+def runNamed (prog : Program) (call : FnDecl → List Val → EvalM Val) (d : FnDecl) (which arg lean : String) : Outcome :=
   let run : EvalM String := do
-    match ← callFn d [.str which, .str arg] with
+    match ← call d [.str which, .str arg] with
     | .str s => pure s
     | v => refuse s!"{d.name} {which} {arg}" s!"a result of {v.describe}, not a String"
   match (run.run prog).run { fuel := 100000000 } with
@@ -818,7 +823,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- shape) for a saving only the full/nightly run would see.
   let argLimit : Option Nat :=
     (args.filterMap (fun a => (a.stripPrefix "--arg-limit="))).head?.bind String.toNat?
-  let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=")
+  let rustAst := args.contains "--rust-ast"
+  let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=" && a != "--rust-ast")
     if ps.isEmpty then ["../tests/vectors/replay.json", "../tests/vectors/cases.json"] else ps
   Lean.enableInitializersExecution
   let t0 ← IO.monoMsNow
@@ -830,6 +836,21 @@ unsafe def main (args : List String) : IO UInt32 := do
     return 1
   let t1 ← IO.monoMsNow
   let prog := Program.ofModules mods
+  -- `--rust-ast`: a function the Rust backend built and checked a tree for (Leanto/Backend/Rust.lean,
+  -- the trees `chkFn` accepts) runs as that tree (Correctness/Target/Rust/Sem.lean); the rest as the IR.
+  -- The vectors then check the tree's meaning against Lean's own results: the semantics of the spelling
+  -- table (`Form`), which the proof takes as given.
+  let trees : Std.HashMap Lean.Name Leanto.Backend.Rust.Ast.RFn :=
+    if rustAst then
+      (Leanto.Backend.Rust.generateLog `Fixtures mods (borrow := true)).2.2.foldl
+        (fun m rf => m.insert rf.name rf) {}
+    else {}
+  let rp : Correctness.Target.Rust.RP := fun n => trees[n]?
+  let call : FnDecl → List Val → EvalM Val := fun d args => do
+    match rp d.name with
+    | some rf => Correctness.Target.Rust.callR rp (depthBound (← read) (← get).fuel) rf args
+    | none => callFn d args
+  if rustAst then IO.println s!"rust-ast: {trees.size} functions run as their Rust trees, the rest as the IR"
   let fns : Std.HashMap String FnDecl := mods.foldl (init := {}) fun acc m =>
     m.fns.foldl (init := acc) fun acc f => acc.insert f.name.toString f
   let types : Std.HashMap String TypeDecl := mods.foldl (init := {}) fun acc m =>
@@ -868,13 +889,13 @@ unsafe def main (args : List String) : IO UInt32 := do
             let some d := fns["Fixtures.Cases.run"]?
               | throw (IO.userError "no Fixtures.Cases.run in the Fixtures IR")
             let label := "cases:" ++ (which.splitOn ".").headD which
-            pure (label, s!"{which} {arg}", runNamed prog d which arg lean)
+            pure (label, s!"{which} {arg}", runNamed prog call d which arg lean)
           | .error _ =>
             let suite ← IO.ofExcept (j.getObjValAs? String "suite")
             let text ← IO.ofExcept (j.getObjValAs? String "case")
             let lean ← IO.ofExcept (j.getObjValAs? String "result")
             let some m := suiteModule suite | throw (IO.userError s!"no module for suite {suite}")
-            let ctx : Ctx := { mod := m, suiteMod := s!"Fixtures.Replay.{suite.capitalize}", fns, types }
+            let ctx : Ctx := { mod := m, suiteMod := s!"Fixtures.Replay.{suite.capitalize}", fns, types, call }
             pure (suite, s!"{suite}: {text}", runCase prog ctx text lean)
         unless labels.contains label do
           labels := labels.push label

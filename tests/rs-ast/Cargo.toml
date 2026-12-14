@@ -1,0 +1,15 @@
+[package]
+name = "rs-ast"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Parses the Rust leanto printed from its function-body trees back with syn and compares (Leanto/Backend/RustAst.lean, canonical form)"
+
+# its own workspace: not a member of tests/rs, so the generated crates' lockfile and
+# build are untouched
+[workspace]
+
+[dependencies]
+syn = { version = "2", features = ["full", "extra-traits"] }
+quote = "1"
+proc-macro2 = "1"

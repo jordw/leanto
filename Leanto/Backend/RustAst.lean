@@ -1,0 +1,312 @@
+import Leanto.IR
+
+/-!
+# A Lean AST for the Rust leanto emits in function bodies, and its printer
+
+`Leanto/Backend/Rust.lean` builds this tree from the Core IR (`buildBody`),
+`Correctness/Target/Rust/` gives it a value semantics and proves a checker
+(`Leanto.Backend.Rust.Ast.chkBlock`) sound against the IR evaluator, and the
+printer below turns it into text. The printer is deliberately dumb: it adds
+parentheses by operator precedence, indentation, and line breaks, and never
+looks at a type or at what a primitive means.
+
+**Shape.** The tree is IR-shaped: one `RStmt` for each IR statement (plus the
+two sugars Rust has, `x += k` and a tail expression), one `RExpr` for each IR
+expression, wrapped in the decorations Rust adds (`.clone()`, `&`, `*`). What
+an operation *means* is carried by the IR primitive it implements (`op`), what
+it *looks like* by its `Form`: the spelling is the trust boundary between the
+Lean primitive and the runtime function that implements it (`runtime/rs/rt.rs`,
+Correctness/Runtime), and the check that the text is the tree's spelling is
+`tests/rs-ast` (the text parsed back with `syn`).
+-/
+
+namespace Leanto.Backend.Rust.Ast
+
+open Leanto.IR
+open Lean (Name)
+
+/-- A piece of a template: text, or argument `i` printed at least at `min`. -/
+inductive Piece where
+  | s (txt : String)
+  | a (i min : Nat)
+  deriving Inhabited, BEq, Repr
+
+/-- How a primitive is written. Every form prints all of its arguments, in
+order. The numbers are leanto's precedence levels (`Rust.paren`): a call or
+a path is 19, a unary operator 17, `*` 15, `+` 14, comparisons 9. -/
+inductive Form where
+  /-- `a sym b`: its own precedence, and the least precedence each operand
+  may have without parentheses; `swap`: the operands are written in the
+  other order (`i >= xs.len()` for `list_done xs i`). -/
+  | infix (sym : String) (own lmin rmin : Nat) (swap : Bool := false)
+  /-- The one argument, with nothing around it: a literal `Int::from(5)` is
+  written `5` where an operator takes it (Rust types the literal). -/
+  | id
+  /-- `a.name(b, …)` -/
+  | method (name : String)
+  /-- `path(a, b, …)` -/
+  | func (path : String)
+  /-- `a as ty` -/
+  | cast (ty : String)
+  /-- `sym a` -/
+  | prefix (sym : String)
+  /-- `a` followed by `sfx` (`.0`, `.len()`, `[i]` is `index`) -/
+  | postfix (sfx : String)
+  /-- `a[b]` -/
+  | index
+  /-- Pieces of text and arguments (by position, with the least precedence
+  each may have unparenthesized), for the few primitives whose spelling reorders
+  or repeats its arguments (`i >= xs.len()` for `list_done xs i`). -/
+  | tmpl (pieces : List Piece) (own : Nat)
+  /-- `(a, b)`; on one line when it fits in 100 columns, else one element per line. -/
+  | tuple
+  deriving Inhabited, BEq, Repr
+
+mutual
+/-- A Rust expression. `var x id`: the IR local `x`, written `id`. -/
+inductive RExpr where
+  | var (x id : String)
+  /-- A literal: `l` is its value, `txt` how it is written, `prec` its level. -/
+  | lit (l : Lit) (txt : String) (prec : Nat)
+  /-- `e.clone()`: a value is immutable, so a clone denotes the value itself. -/
+  | clone (e : RExpr)
+  /-- `&e` -/
+  | borrow (e : RExpr)
+  /-- `*e` -/
+  | deref (e : RExpr)
+  /-- A call of a user function, written `id(args)`. -/
+  | call (f : Name) (id : String) (args : List RExpr)
+  /-- A runtime function, method or operator that implements `op`. -/
+  | prim (op : IR.Prim) (form : Form) (args : List RExpr)
+  /-- A field read: `e.txt`; `f` is the IR field. -/
+  | field (e : RExpr) (f : String) (txt : String)
+  /-- A structure value or a constructor: `head { a: x, b, … }` (`head` alone with no
+  fields, and `head {}` for a structure without any when `braces`); a field whose
+  value is the local of its own name is written bare (`short`). -/
+  | construct (ty : Name) (ctor : String) (head : String) (braces : Bool) (fs : List RField)
+/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
+inductive RField where
+  | mk (f txt : String) (short : Bool) (e : RExpr)
+end
+
+/-- A tuple of names and the expressions they are assigned: `(a, b) = (e, g)`. -/
+structure RAssign where
+  x : String
+  id : String
+  e : RExpr
+
+mutual
+inductive RStmt where
+  /-- `let [mut] id[: T] = e;` -/
+  | let_ (x id : String) (ty : Ty) (mut_ : Bool) (annot : String) (e : RExpr)
+  /-- `let [mut] id: T;` -/
+  | declare (x id : String) (ty : Ty) (mut_ : Bool) (tyTxt : String)
+  /-- `id = e;`, or `(a, b) = (e, g);` -/
+  | assign (ts : List RAssign)
+  /-- `id += k;`, the index step: `id = id + k` -/
+  | addAssign (x id : String) (k : RExpr)
+  /-- `if c { t } else { e }`; `tail`: the branches are the function's value. -/
+  | if_ (tail : Bool) (c : RExpr) (t e : List RStmt)
+  | loop (body : List RStmt)
+  | continue_
+  /-- `return e;`, or `e` when `tail`. -/
+  | ret (tail : Bool) (e : RExpr)
+  /-- `unreachable!()` -/
+  | unreachable (tail : Bool)
+end
+
+structure RFn where
+  name : Name
+  params : List (String × Ty)
+  ret : Ty
+  body : List RStmt
+
+/-! ## The printer -/
+
+def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
+
+def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+mutual
+/-- The text of an expression at indentation `ind` (the column of the statement it
+is in) and its precedence level. -/
+partial def pE (ind : Nat) : RExpr → String × Nat
+  | .var _ id => (id, 19)
+  | .lit _ txt p => (txt, p)
+  | .clone e => let (s, p) := pE ind e; (s!"{paren p 19 s}.clone()", 19)
+  | .borrow e => let (s, p) := pE ind e; (s!"&{paren p 17 s}", 17)
+  | .deref e => let (s, p) := pE ind e; (s!"*{paren p 17 s}", 17)
+  | .call _ id as => (s!"{id}({", ".intercalate (pEs ind as)})", 19)
+  | .prim _ form as =>
+    match form, as with
+    | .infix sym own lmin rmin false, [a, b] =>
+      let (sa, pa) := pE ind a
+      let (sb, pb) := pE ind b
+      (s!"{paren pa lmin sa} {sym} {paren pb rmin sb}", own)
+    | .infix sym own lmin rmin true, [a, b] =>
+      let (sa, pa) := pE ind a
+      let (sb, pb) := pE ind b
+      (s!"{paren pb lmin sb} {sym} {paren pa rmin sa}", own)
+    | .id, [a] => pE ind a
+    | .method name, r :: rest =>
+      let (s, p) := pE ind r
+      (s!"{paren p 19 s}.{name}({", ".intercalate (pEs ind rest)})", 19)
+    | .func path, as => (s!"{path}({", ".intercalate (pEs ind as)})", 19)
+    | .cast ty, [a] => (s!"{(pE ind a).1} as {ty}", 19)
+    | .prefix sym, [a] =>
+      let (s, p) := pE ind a
+      let s := paren p 17 s
+      (s!"{sym}{if s.startsWith sym then s!"({s})" else s}", 17)
+    | .postfix sfx, [a] => let (s, p) := pE ind a; (s!"{paren p 19 s}{sfx}", 19)
+    | .index, [a, i] => let (s, p) := pE ind a; (s!"{paren p 19 s}[{(pE ind i).1}]", 19)
+    | .tmpl ps own, as =>
+      let ps := ps.map fun
+        | .s t => t
+        | .a i m => match as.toArray[i]? with
+          | some a => let (s, p) := pE ind a; paren p m s
+          | none => "?"
+      (String.join ps, own)
+    | .tuple, [a, b] =>
+      let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
+      let one := s!"({sa}, {sb})"
+      if (padOf ind).length + one.length <= 100 then (one, 20)
+      else
+        let pad1 := padOf (ind + 1)
+        (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
+    | _, _ => ("?", 19)
+  | .field e _ txt => let (s, p) := pE ind e; (s!"{paren p 19 s}.{txt}", 19)
+  | .construct _ _ head braces fs =>
+    if fs.isEmpty then (if braces then s!"{head} \{}" else head, 20)
+    else
+      let parts := fs.map fun
+        | .mk _ txt short e =>
+          let s := (pE (ind + 1) e).1
+          if short then s else s!"{txt}: {s}"
+      let one := s!"{head} \{ {", ".intercalate parts} }"
+      if (padOf ind).length + one.length <= 100 || parts.length < 2 then (one, 20)
+      else
+        let pad1 := padOf (ind + 1)
+        (s!"{head} \{\n{String.join (parts.map (s!"{pad1}{·},\n"))}{padOf ind}}", 20)
+
+partial def pEs (ind : Nat) : List RExpr → List String
+  | [] => []
+  | e :: es => (pE ind e).1 :: pEs ind es
+end
+
+def exprText (ind : Nat) (e : RExpr) : String := (pE ind e).1
+
+mutual
+/-- A branch of an `if`: `{ s }` when it is one tail value that fits on a
+line, else the lines of its statements, one level in. -/
+partial def pBlockBody (b : List RStmt) (ind : Nat) : String :=
+  match b with
+  | [.ret true e] =>
+    let s := exprText ind e
+    if !s.contains '\n' && s.length ≤ 60 then s!"\{ {s} }"
+    else s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
+  | _ => s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
+
+/-- An `if` as text starting at the current column. -/
+partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
+  let tb := pBlockBody t ind
+  if e.isEmpty then s!"if {exprText ind c} {tb}"
+  else match e with
+    | [.if_ _ c2 t2 e2] => s!"if {exprText ind c} {tb} else {pIf c2 t2 e2 ind}"
+    | _ => s!"if {exprText ind c} {tb} else {pBlockBody e ind}"
+
+partial def pStmt (s : RStmt) (ind : Nat) : String :=
+  let pad := padOf ind
+  match s with
+  | .let_ _ id _ m annot e => s!"{pad}let {if m then "mut " else ""}{id}{annot} = {exprText ind e};\n"
+  | .declare _ id _ m tyTxt => s!"{pad}let {if m then "mut " else ""}{id}: {tyTxt};\n"
+  | .assign [t] => s!"{pad}{t.id} = {exprText ind t.e};\n"
+  | .assign ts =>
+    s!"{pad}({", ".intercalate (ts.map (·.id))}) = ({", ".intercalate (ts.map (exprText ind ·.e))});\n"
+  | .addAssign _ id k => s!"{pad}{id} += {exprText ind k};\n"
+  | .if_ _ c t e => s!"{pad}{pIf c t e ind}\n"
+  | .loop b => s!"{pad}loop \{\n{pBlock b (ind + 1)}{pad}}\n"
+  | .continue_ => s!"{pad}continue;\n"
+  | .ret true e => s!"{pad}{exprText ind e}\n"
+  | .ret false e => s!"{pad}return {exprText ind e};\n"
+  | .unreachable true => s!"{pad}unreachable!()\n"
+  | .unreachable false => s!"{pad}unreachable!();\n"
+
+partial def pBlock (b : List RStmt) (ind : Nat) : String :=
+  String.join (b.map (pStmt · ind))
+end
+
+/-! ## The canonical form
+
+`canonE`/`canonB` write a tree as one line of Rust with every compound
+expression (an operator, a cast, a `&`, a `*`) in parentheses and no
+whitespace, by the tree's own structure and not by the printer's rules. The
+check in `tests/rs-ast` parses the printed file with `syn`, writes each
+function's body in the same form from the syntax tree, and compares: so a
+precedence the printer got wrong, a parenthesis it dropped or an operand it
+swapped makes the two differ. -/
+
+def noWs (s : String) : String := String.ofList (s.toList.filter fun c => !c.isWhitespace)
+
+mutual
+partial def canonE : RExpr → String
+  | .var _ id => id
+  | .lit _ txt _ => noWs txt
+  | .clone e => s!"{canonE e}.clone()"
+  | .borrow e => s!"(&{canonE e})"
+  | .deref e => s!"(*{canonE e})"
+  | .call _ id as => s!"{noWs id}({",".intercalate (canonEs as)})"
+  | .prim _ form as =>
+    match form, as with
+    | .infix sym _ _ _ false, [a, b] => s!"({canonE a}{sym}{canonE b})"
+    | .infix sym _ _ _ true, [a, b] => s!"({canonE b}{sym}{canonE a})"
+    | .id, [a] => canonE a
+    | .method name, r :: rest => s!"{canonE r}.{name}({",".intercalate (canonEs rest)})"
+    | .func path, as => s!"{noWs path}({",".intercalate (canonEs as)})"
+    | .cast ty, [a] => s!"({canonE a}as{noWs ty})"
+    | .prefix sym, [a] => s!"({sym}{canonE a})"
+    | .postfix sfx, [a] => s!"{canonE a}{sfx}"
+    | .index, [a, i] => s!"{canonE a}[{canonE i}]"
+    | .tuple, [a, b] => s!"({canonE a},{canonE b})"
+    | .tmpl ps own, as =>
+      let txt := String.join (ps.map fun
+        | .s t => noWs t
+        | .a i _ => match as.toArray[i]? with | some a => canonE a | none => "?")
+      if own < 19 then s!"({txt})" else txt
+    | _, _ => "?"
+  | .field e _ txt => s!"{canonE e}.{txt}"
+  | .construct _ _ head braces fs =>
+    if fs.isEmpty then (if braces then s!"{noWs head}\{}" else noWs head)
+    else
+      s!"{noWs head}\{{",".intercalate (fs.map fun
+        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}")}}"
+
+partial def canonEs : List RExpr → List String
+  | [] => []
+  | e :: es => canonE e :: canonEs es
+end
+
+mutual
+partial def canonS : RStmt → String
+  | .let_ _ id _ m annot e => s!"let{if m then "mut" else ""}{id}{noWs annot}={canonE e};"
+  | .declare _ id _ m tyTxt => s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
+  | .assign [t] => s!"{t.id}={canonE t.e};"
+  | .assign ts => s!"({",".intercalate (ts.map (·.id))})=({",".intercalate (ts.map (canonE ·.e))});"
+  | .addAssign _ id k => s!"{id}+={canonE k};"
+  | .if_ _ c t e => s!"{canonIf c t e}"
+  | .loop b => s!"loop\{{canonB b}}"
+  | .continue_ => "continue;"
+  | .ret true e => canonE e
+  | .ret false e => s!"return{canonE e};"
+  | .unreachable true => "unreachable!()"
+  | .unreachable false => "unreachable!();"
+
+partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
+  if e.isEmpty then s!"if{canonE c}\{{canonB t}}"
+  else match e with
+    | [.if_ _ c2 t2 e2] => s!"if{canonE c}\{{canonB t}}else{canonIf c2 t2 e2}"
+    | _ => s!"if{canonE c}\{{canonB t}}else\{{canonB e}}"
+
+partial def canonB (b : List RStmt) : String := String.join (b.map canonS)
+end
+
+end Leanto.Backend.Rust.Ast

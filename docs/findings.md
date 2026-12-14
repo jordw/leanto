@@ -1742,3 +1742,42 @@ on one function (`triangle`) only. Possible precondition gap, not
 confirmed as a bug: the pass excludes a top-level `loop` in the body, but a
 nested one is not obviously excluded.
 - **Machine is total; its stack discipline is proved, the pass is not (2026-12-12).** M3 of proposals/proofs-0.8.md, last pass. `Leanto/Machine.lean` had 16 `partial def`s and a `while`; all are now structural recursion on the syntax (`callsExpr`, `pathCalls`, `hoist`, `normalize`, `reads*`, `targets*`, `assignedAfter`, `viaDepth`, `dropDeclares`), except two that are not recursion on a tree: `gen` takes a fuel `blockSize body + 1` (each step takes a statement apart, or moves the code after a branch into the branch, which is smaller than both together) and fails the group (`ok := false`, group left as it was) when it runs out, and the continuation states are generated at most `contFuel = 100000` at a time and fail the same way; `fresh` is `firstFree` with the bound `used.size + reserved.length + 1`, exact by `cursor_name_exact` (Correctness/Passes/Unrecurse.lean, which this branch merges from proofs-m3-unrecurse for the total IR helpers). The dispatch chain is named `dispatchOf` so a proof can state it. Neither fuel can be reached by a body that terminates in the old code unless it has 100000 continuations; `blockSize` is not proved to be enough (not proved, checked by the byte-identical run). **Proved** (Correctness/Passes/Machine*.lean, against the total evaluator, under `DepthMono`, which `MachineMono.lean` derives from `Correctness.Eval.Fuel` and its `ProbeZero`): (1) `MachineEval`: big-step runs `RunE/RunS/RunB/RunScoped/RunLoop` with the introduction rules the glue needs (`let`, `var`, one-target `assign`, `if`, `return`, `continue`, blocks, scopes, loop trips, primitives of arity 0 to 2), exact in fuel. (2) `MachineStack`: `run_push`, `run_pop`; `run_pushes`, `run_pops`, and `args_roundtrip`: pushing a call's arguments in order on the stack variables of their types and popping the parameters in reverse binds each parameter to its coerced argument and leaves every stack and every other variable as it was, whatever types share a stack (the invariant the module doc calls "strict nesting"); `run_jump` (pushes, `pc := g`, `continue`); `run_back` (push the result, `pc := top frames`, pop `frames`, `continue`); `run_ret_empty` (`if frames is empty then return v else …` returns `v`). The GM side: `Machine.push`/`pop` emit exactly `pushStmt`/`popStmts` with one name per type (`push_run`, `pop_run`, `mapM_push_run`, `jump_run`), under `hrefl`, that `Ty`'s derived `==` is reflexive (`deriving ReflBEq` does not support nested inductives; not proved here). (3) `MachineLoop`: `dispatchOf` is the `if pc == k` chain (`dispatchOf_eq`); `run_chain` runs state `j` after `min (j+1) (n-1)` ticks of `if`; `TripAt`, `loop_ret`, `loop_cont`: a trip that returns ends the loop with the value, a trip that continues starts the next from the environment it left with the state's bindings dropped. **Not proved:** that `Machine.transform` preserves meaning for any function. What is missing is the induction that relates a trip's code (a copy of the body after a call, renamed by `freshCopy`, with `saved` locals popped into fresh names) to the rest of the pending call in the plain evaluation: the frame-and-stack invariant itself (what `frames`, the type stacks and `pc` hold at each trip, in terms of the pending calls of the recursive evaluation), `renameBlock`'s semantics (an injective rename of locals commutes with `execStmtD`), `gen`'s output on a body (it is the body with calls replaced by jumps, as a function of the state monad's name table), and the hybrid layer (`viaDepth`: `f.rec` and `f.loop` agree with `f`). Also not proved: the evaluator is not parametric in the program (`evalPrim` takes the closure callback and reads layouts), so a congruence "replacing the bodies of a group preserves the meaning of everything that calls it" is a separate piece of work. Coverage: of 36 loops the pass makes in the TypeScript fixtures (32 with `frames` and a `.rec` partner, 4 tail-only), none is proved end to end; the glue lemmas apply to all. **Hypotheses:** argument expressions are state-free (`PureR`: they compute and allocate no map); a parameter's declared type does not change its argument (`coerce`, kept in `bindsOf`); stack variables are not parameters; `pc` is below `2^53 - 1`. **Byte-identical:** `bin/gen-diff origin/main` prints "generated code is byte-identical (1193 files)". Checks: `bin/dev --dev lake build Correctness` and `bin/dev lake build` succeed; `bash tests/correctness/run.sh` passes.
+- **Rust backend: function bodies go IR → tree → text, and a checked tree evaluates as its IR (2026-12-12).**
+  Link 3 of the end-to-end proofs, for Rust. `Leanto/Backend/RustAst.lean` is an AST for the
+  Rust leanto emits in function bodies, with a printer; `Leanto/Backend/Rust.lean` builds one
+  tree per body (`bStmts`, beside the old `block`), and `RustCheck.lean`'s `chkFn` compares
+  the tree with the IR. A body is printed from its tree only when `chkFn` accepts it and the
+  printed text is exactly what `block` printed, so the output is byte-identical by
+  construction (`bin/gen-diff origin/main`). `Correctness/Target/Rust/Sem.lean` gives the
+  trees a value semantics in lockstep with `Leanto/IR/Eval.lean` (clone, borrow and move
+  denote the value; `x += k` and the in-place array/list primitives denote the functional
+  update; rustc's borrow checker is trusted to reject invalid moves) and
+  `Correctness/Target/Rust/Check.lean` proves `rust_eval_eq_ir`: for a program in which every
+  translated function has a tree that `chkFn` accepts, calling it in the Rust semantics gives
+  the IR evaluator's result, for every fuel and every argument list. The checker is the only
+  trusted-by-construction piece besides the builder being free to be wrong: a wrong tree is
+  rejected, never emitted. What the theorem does not cover: (1) the spelling table, `Form`
+  (which Rust text a primitive prints as) is trusted and checked by tests, not proved: the
+  `syn` parse-back (`tests/rs-ast`, rs lane) parses the printed text and compares each body
+  with the tree it was printed from (564 bodies, 0 differ; a deliberately wrong log fails),
+  and `leanto-ir-eval --rust-ast` runs the conformance vectors through the Rust-tree
+  semantics (507 functions as trees, 9411 cases, all agree with Lean; stubbing the tree path
+  fails cases); the compiled crate's own `cargo test` is what ties the spelling to rustc's
+  meaning. (2) The theorem is relative to the Rust *prepared* IR: `normB`, `inlineProjections`,
+  `rebuildNullary`, `nameTemps`, `hoistB`, `uniqueLocals`, `markRecursionOnly`, `liveBlock`
+  and the rs-only passes `eraseOptionBoxes`, `dropUnitLets`, `dropEmptyMatches`, `tailLoops`
+  are not proved here (523 of the 564 accepted bodies are the original IR unchanged, 41 are
+  the prepared one). (3) `&keep`/`&lam` ownership annotations must be absent from the checked
+  body or erased (`eraseB`); the theorem takes `eraseB body = body`.
+  **Own and InPlace are not run for Rust** (`Leanto/Cli.lean`, where `langCode == "rs"` skips
+  both): Rust's by-value arguments and `Arc::make_mut` do the uniqueness work in the runtime,
+  so there is no Own/InPlace rewrite to prove for this target, and nothing here proves them
+  for the other languages. For Rust the ownership model is the erasure of `&keep`/`&lam`
+  plus "clone and move denote the value"; that erasure is a definition in the checker, not a
+  theorem about the Own pass. **Coverage** over Fixtures (1635 functions through the
+  CLI path, `--borrow-params`): 564 accepted (34%); refused, by reason: join points and
+  matches 233, closures 148, `list_foldl` 70, signed fixed-width primitives 68, `list_map` 44,
+  `n53_eq` 34, `map_empty` 30, apply/lambda 22, `panic_unless` 19, `..base` structure updates 19,
+  boxed fields 15, and a tail of single primitives. 0 trees rejected by the checker, 0 text
+  mismatches. Join points/matches and closures (the biggest refusals) need a denotation of
+  `Val.fn` and of `declare`/jump that the evaluator in lockstep does not have yet.
