@@ -1781,3 +1781,39 @@ nested one is not obviously excluded.
   boxed fields 15, and a tail of single primitives. 0 trees rejected by the checker, 0 text
   mismatches. Join points/matches and closures (the biggest refusals) need a denotation of
   `Val.fn` and of `declare`/jump that the evaluator in lockstep does not have yet.
+- **Rust trees, second pass: lazy `&&`/`||`, `match` on a user type, 37 more primitives, and what Own and InPlace mean for Rust (2026-12-12).**
+  After merging `integration-0.8` (lazy `bool_and`/`bool_or` in `Leanto/IR/Eval.lean`) `Check.lean` no longer
+  built: the Rust evaluator (`Sem.lean`) evaluated both operands. It now short-circuits like the IR evaluator
+  (Rust's `&&`/`||` are lazy), and the primitive case of `E_step` splits the two lazy operators from the rest
+  (`evalExprD_prim_gen`, `evalRE_prim_gen`). **New:** `RStmt.match_`/`RArm` (`Leanto/Backend/RustAst.lean`), checked by
+  `chkArms` against the IR's arms (same constructor, same binds, related bodies, default present on both or neither),
+  evaluated in `Sem.lean` as the IR does (scrutinee, first arm for the constructor, binds, scoped body), and proved
+  in `S_step` (`find_rel`: the arm the tree takes is the arm the IR takes; `execStmtD_match`). The builder takes
+  only the plain form of `matchExpr` for a user type: a partial match, a default arm after every constructor, an
+  unboxed field, and the `matches!` rewrite fall back (4 text mismatches = `matches!`). The builder also covers
+  `n53/i53 eq lt le`, `map_empty/size/is_empty/contains/get/get_present/erase/union/inter/diff`, `panic`,
+  `panic_unless`, `list_head/last/sum/head_d/contains/take/dropn/drop/range`, `array_get/get_d/extract`,
+  `option_is_some/none`, `string_singleton/intercalate/get/is_valid/prev/extract`, `char_val/of_nat`. Two of these
+  first printed their arguments in the wrong order and `chkFn` rejected them (`list_take`, `list_dropn`: the IR takes
+  `n` first), which is the checker doing its job. `stack_take` (from the Rust-only `tailLoops` pass) is refused: the
+  IR evaluator has no meaning for it (`leanto-ir-eval --rust-ast` reported a refused case before that).
+  **Coverage** (`LEANTO_RS_AST_LOG`, Fixtures with `--borrow-params`): 540 of 1303 Fixtures functions have a tree
+  that `chkFn` accepts and whose text is the old text (41%; 466 before); all modules 686 of 1639 (566 before);
+  0 rejected by `chkFn`. Of the accepted, 648 are the original IR and 38 the prepared one. Refused in Fixtures, by first
+  reason: closures 129, `list_foldl` 78, `stack_take` 67, signed fixed-width primitives 58, `list_map` 53, join points
+  (`declare`) 48, `match` on an option 31, boxed fields 29, `match` on a list 19, `option_get_d` 15, `map_get_d` 12,
+  `array_set` 12, a tail of single primitives. Closures need a value for `Val.fn` whose body is a tree (the
+  evaluator's closure holds IR); option and list matches are printed as `unwrap_or`, `?`, `.is_empty()` and `[0]` by
+  `matchExpr`, which needs a lemma per rewrite; join points are printed as `let x = if …`. **Checks:**
+  `bin/dev --dev lake build Correctness.Target.Rust.Check` and `leanto-ir-eval` succeed, `rust_eval_eq_ir` still
+  shows only propext, Classical.choice, Quot.sound; `bash tests/correctness/run.sh` reports no sorry/axiom; the `syn`
+  parse-back compared 714 bodies, 0 differ; `leanto-ir-eval --rust-ast` ran 625 functions as trees, every case agrees;
+  generated Rust for Fixtures and Examples (133 files) is byte-identical to the commit before (`diff -r` of the two
+  generations; `bin/gen-diff` could not run: the dev build fails in `Correctness.Passes.UnrecurseLoop` and
+  `Correctness.Target.TS.Sim`, which are other branches' files). **Own and InPlace: not proved, and not run for Rust.**
+  `Leanto/Cli.lean` skips `Own.run` and `InPlace.inPlace` when the language is Rust, so no Rust output depends on
+  them, and the TypeScript/Ruby/Java/Go link proofs are other branches. For Rust the model is: a value is
+  immutable; `.clone()`, `&`, a move and `Arc::make_mut` denote the value; `array_push`/`x += k` denote the
+  functional update. The uniqueness an in-place update needs (the old value is not used afterwards) is
+  enforced by rustc's borrow checker, which is trusted to reject a use after a move: a wrong move is a compile error,
+  never a wrong value. That is a stated assumption, not a theorem about leanto's own passes.
