@@ -866,6 +866,76 @@ theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
       (fun y hy => (hI.pre.2.2.2.1 y (hsubB.subset (by simpa using hy))).1) hI.pre.1 hI.len
       (fun fl' hx' => Ex.match_dflt (hsc' hsc) hctor ((iha.2 cc hfind)) hx')
 
+/-! ## The whole body, and the loop -/
+
+/-- The simulation of a block, by induction on `Rewrites` (the depth `n` of the recursion
+fixed, the loop's runs for shallower calls given by `IH`). -/
+theorem sim_blk (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List String}
+    {bl bl' : List Stmt} (h : Rewrites c bound bl bl') : Mot lay c B Mk n bound bl bl' :=
+  @Rewrites.rec c (fun bound bl bl' _ => Mot lay c B Mk n bound bl bl')
+    (fun bound arms arms' _ => ArmsMot lay c B Mk n bound arms arms')
+    (fun bound d d' _ => ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c B Mk n bound b b')
+    (fun {_} => sim_nil)
+    (fun {_ _ _ _ _ _ _ _ _} hse hh hi hc hsv hsb _ hends h0 =>
+      sim_site sh IH hse hh hi hc hsv hsb hends h0)
+    (fun {_ _ _ _ _ _} hse hh hrb => sim_tail sh IH hse hh hrb)
+    (fun {_ _ _ _ _ _ _ _} h0 _ _ _ iht ihe ihr => sim_if sh h0 iht ihe ihr)
+    (fun {_ _ _ _ _ _ _ _ _} h0 _ _ _ iha ihd ihr => sim_match sh h0 iha ihd ihr)
+    (fun {_ _ _ _ _} h0 hs _ ih => sim_plain sh h0 hs ih)
+    (fun {_} => armsMot_nil)
+    (fun {_ _ _ _ _ _ _} _ _ ihb iha => armsMot_cons ihb iha)
+    (fun {_} b hb => by cases hb)
+    (fun {_ _ _} _ ih b hb => by cases hb; exact ⟨_, rfl, ih⟩)
+    bound bl bl' h
+
 end
+
+theorem sim_bindParams_dd : ∀ (ps : List (String × Ty)) (vs : List Val), (∀ x ∈ vs, DD x) →
+    EnvDD (bindParams ps vs)
+  | [], _, _ => by intro p hp; simp [bindParams] at hp
+  | _ :: _, [], _ => by intro p hp; simp [bindParams] at hp
+  | (n, t) :: ps, v :: vs, h => by
+    have : bindParams ((n, t) :: ps) (v :: vs) = (n, coerce t v) :: bindParams ps vs := rfl
+    rw [this]
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | hp
+    · exact coerce_DD t v (h v List.mem_cons_self)
+    · exact sim_bindParams_dd ps vs (fun x hx => h x (List.mem_cons_of_mem _ hx)) p hp
+
+/-- What the simulation assumes of the original body. -/
+structure BodyOk (c : Ctx) : Prop where
+  lf : loopFreeB c.fd.body = true
+  nc : noContB c.fd.body = true
+  sf : selfB c.fd.name c.fd.body = true
+  nd : noDeclB c.fd.body = true
+  uniq : (c.P ++ bindersB c.fd.body).Nodup
+  bon : ∀ x ∈ bindersB c.fd.body, c.On x = true
+  ron : ∀ x ∈ refsB c.fd.body, c.On x = true
+
+/-- The loop: from the top of a trip for the arguments `vs`, with frames `Fs` pending, it
+returns what the frames owe on the original's result for `vs`. -/
+theorem loop_sim {lay : Layouts} {c : Ctx} {B : List Stmt} {Mk : List String} (sh : SimHyp c Mk)
+    (hb : BodyOk c) (hR : Rewrites c c.P c.fd.body B) : ∀ n, LoopGoal lay c B Mk n := by
+  intro n
+  induction n with
+  | zero => intro vs w h; exact h.elim
+  | succ n IH =>
+    intro vs w hrec T Fs R hT hU
+    obtain ⟨hkT, hndT, hlk, hH, hF, hdd, hlen⟩ := hT
+    have hkE : keys (bindParams c.fd.params vs) = c.P := si_bindParams_keys _ _ hlen
+    have hI : BInv c Mk c.P (bindParams c.fd.params vs) T c.fd.body := by
+      refine ⟨⟨hlk, by rw [hkE]; exact sh.pNd, hndT, fun x hx => ⟨hb.bon x hx, ?_⟩,
+          (List.nodup_append.mp hb.uniq).2.1, fun x hx => .inl (hb.ron x hx)⟩,
+        ⟨[], by rw [hkE]; rfl, by rw [hkT]; rfl⟩, fun k hk => sh.pOn k (by rw [← hkE]; exact hk),
+        fun x => by rw [hkE], hb.ron, hb.lf, hb.nc, hb.sf, hb.nd, sim_bindParams_dd _ _ hdd⟩
+      rw [hkE]; intro hm
+      exact (List.nodup_append.mp hb.uniq).2.2 x hm x hx rfl
+    obtain ⟨fl', hx, hfin⟩ := (sim_blk sh IH hR _ _ hrec T hI).2 w rfl Fs R hF hU hH
+    have hTl : T.length = (Mk ++ c.P).length := by
+      have := congrArg List.length hkT; simpa [keys] using this
+    rcases hfin with ⟨R', rfl, hc⟩ | ⟨U2, rfl, _, R', hlp, hc⟩
+    · exact ⟨R', Ex.lp_ret hx rfl, hc⟩
+    · refine ⟨R', Ex.lp_next hx (.inr ?_) hlp, hc⟩
+      simp only [trimFlow, hTl]
 
 end Correctness.Passes.UR
