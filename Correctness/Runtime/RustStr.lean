@@ -979,4 +979,133 @@ theorem strFind_spec (s : String) (pr : Char → Bool) (q : N) (hq : q.Ok)
     simp only [sz] at *
     omega
 
+
+/-! ### `str_rev_find` -/
+
+theorem takeB_append (pre rest : List Char) : takeB (pre ++ rest) (sz pre) = pre := by
+  induction pre with
+  | nil => cases rest <;> simp [takeB]
+  | cons c pre ih =>
+    have := Char.utf8Size_pos c
+    simp only [List.cons_append, sz_cons, takeB]
+    rw [if_neg (by omega)]
+    have e : c.utf8Size + sz pre - c.utf8Size = sz pre := by omega
+    rw [e, ih]
+
+theorem charIdx_snoc (l : List Char) (c : Char) (o : Nat) :
+    charIdx (l ++ [c]) o = charIdx l o ++ [(o + sz l, c)] := by
+  induction l generalizing o with
+  | nil => simp [charIdx]
+  | cons d l ih =>
+    simp only [List.cons_append, charIdx, sz_cons]
+    rw [ih]
+    simp [Nat.add_assoc]
+
+theorem prevAt (pre : List Char) (c : Char) (rest : List Char) (o : Nat) :
+    String.Pos.Raw.utf8PrevAux (pre ++ c :: rest) ⟨o⟩ ⟨o + (sz pre + c.utf8Size)⟩ = ⟨o + sz pre⟩ := by
+  induction pre generalizing o with
+  | nil =>
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [List.nil_append, String.Pos.Raw.utf8PrevAux, e2, sz_nil, Nat.zero_add]
+    rw [if_pos (by simp [String.Pos.Raw.le_iff])]
+    rfl
+  | cons d pre ih =>
+    have hd := Char.utf8Size_pos d
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + d = ⟨o + d.utf8Size⟩ := rfl
+    simp only [List.cons_append, String.Pos.Raw.utf8PrevAux, e2, sz_cons]
+    rw [if_neg (by simp [String.Pos.Raw.le_iff]; omega)]
+    have e : (⟨o + (d.utf8Size + sz pre + c.utf8Size)⟩ : String.Pos.Raw) = ⟨(o + d.utf8Size) + (sz pre + c.utf8Size)⟩ := by
+      congr 1; omega
+    rw [e, ih]
+    congr 1; omega
+
+theorem searchRevGo_scan (s : String) (pr : Char → Bool) :
+    ∀ (rpre rest : List Char), s.toList = rpre.reverse ++ rest →
+      searchRevGo s (fun x => (pure (pr (String.Pos.Raw.get s ⟨x⟩)) : EvalM Bool)) (sz rpre.reverse) =
+        (pure (((charIdx rpre.reverse 0).reverse.find? (fun x => pr x.2)).map Prod.fst) : EvalM (Option Nat)) := by
+  intro rpre
+  induction rpre with
+  | nil => intro rest h; rw [searchRevGo]; simp [sz, charIdx]
+  | cons d rpre ih =>
+    intro rest h
+    rw [searchRevGo]
+    have hd := Char.utf8Size_pos d
+    have hpre : (d :: rpre).reverse = rpre.reverse ++ [d] := by simp
+    rw [hpre] at h ⊢
+    have h' : s.toList = rpre.reverse ++ d :: rest := by rw [h]; simp
+    have hpos : sz (rpre.reverse ++ [d]) ≠ 0 := by simp [sz_append]; omega
+    rw [dif_neg (by simpa using hpos)]
+    have hp : (String.Pos.Raw.prev s (posOf (sz (rpre.reverse ++ [d])))).byteIdx = sz rpre.reverse := by
+      have := prevAt rpre.reverse d rest 0
+      have e : String.Pos.Raw.prev s (posOf (sz (rpre.reverse ++ [d]))) =
+          String.Pos.Raw.utf8PrevAux s.toList ⟨0⟩ ⟨0 + (sz rpre.reverse + d.utf8Size)⟩ := by
+        simp [String.Pos.Raw.prev, posOf, sz_append, Nat.add_comm]
+      rw [e, h', this]; simp
+    have hg := get_at s rpre.reverse (d :: rest) h' (by simp)
+    simp only [hp, hg, List.head_cons, pure_bind]
+    rw [charIdx_snoc]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append, List.find?_cons]
+    by_cases hpd : pr d = true
+    · simp [hpd]
+    · simp only [Bool.not_eq_true] at hpd
+      simp only [hpd]
+      simp
+      exact ih (d :: rest) h'
+
+
+theorem charIdx_lt (l : List Char) (o : Nat) : ∀ x ∈ charIdx l o, x.1 < o + sz l := by
+  induction l generalizing o with
+  | nil => simp [charIdx]
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    intro x hx
+    simp only [charIdx, List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · simp [sz_cons]; omega
+    · have := ih _ x hx; simp [sz_cons]; omega
+
+/- source: runtime/rs/rt.rs
+pub fn str_rev_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
+    let i = valid_pos(s, q)?;
+    s[..i].char_indices().rev().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(j))
+}
+-/
+def strRevFind (s : String) (p : Char → Bool) (q : N) : Option N :=
+  match validPos s q with
+  | none => none
+  | some i => ((charIdx (hSliceTo s i).toList 0).reverse.find? (fun x => p x.2)).map (fun x => natOfUsize x.1)
+
+theorem strRevFind_spec (s : String) (pr : Char → Bool) (q : N) (hq : q.Ok)
+    (hv : String.Pos.Raw.isValid s ⟨q.val⟩ = true) (hs : s.utf8ByteSize < 2 ^ 63)
+    (hit : Nat → EvalM Bool)
+    (hh : ∀ x, hit x = pure (pr (String.Pos.Raw.get s ⟨x⟩))) :
+    searchRev s q.val hit = (pure ((strRevFind s pr q).map N.val) : EvalM (Option Nat)) ∧
+    ∀ r, strRevFind s pr q = some r → r.Ok := by
+  obtain ⟨pre, rest, hsplit, hsz, hd⟩ := split_at s q.val hv
+  have hvp := validPos_spec s q hq hv hs
+  have hfun : hit = fun x => (pure (pr (String.Pos.Raw.get s ⟨x⟩)) : EvalM Bool) := funext hh
+  have key := searchRevGo_scan s pr pre.reverse rest (by simpa using hsplit)
+  simp only [List.reverse_reverse] at key
+  have hsr : String.Pos.Raw.isValid s ⟨q.val⟩ = true := hv
+  have e1 : searchRev s q.val hit = searchRevGo s hit q.val := by
+    unfold searchRev
+    simp [posOf, hsr]
+  have e2 : strRevFind s pr q = ((charIdx pre 0).reverse.find? (fun x => pr x.2)).map (fun x => natOfUsize x.1) := by
+    have : takeB s.toList q.val = pre := by rw [← hsz, hsplit]; exact takeB_append _ _
+    simp only [strRevFind, hvp, hSliceTo, String.toList_ofList, this]
+  constructor
+  · rw [e1, hfun, ← hsz, key, e2]
+    simp [Option.map_map, Function.comp_def, natOfUsize, N.val]
+  · intro r hr
+    rw [e2] at hr
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hr
+    have hmem := List.mem_of_find?_eq_some hx
+    have := charIdx_lt pre 0 x (by simpa using hmem)
+    have hall : sz s.toList = sz pre + sz rest := by rw [hsplit, sz_append]
+    have := (size_str s).symm
+    show x.1 < 2 ^ 64
+    simp only [sz] at *
+    omega
+
 end Correctness.Runtime.RustStr
