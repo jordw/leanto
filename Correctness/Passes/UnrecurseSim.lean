@@ -607,7 +607,7 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
           (ex_of_exs_clean.2 _ _ _ hs2 hclR) (sim_lk_insert st.rv u [(nm, coerce t x)] E) ?_ ?_
           (fun y hy => ⟨hBrv y hy, ?_⟩) (List.nodup_append.mp hnd).2.1 hRrv)⟩
         · simp only [keys, List.map_cons, List.nodup_cons]; exact ⟨hnm, hI.pre.2.1⟩
-        · simp only [keys, List.map_cons, List.cons_append, List.nil_append, List.nodup_cons,
+        · simp only [keys, List.map_cons, List.nodup_cons,
             List.mem_cons, not_or]
           exact ⟨⟨hnmrv, hnm⟩, hrvE, hI.pre.2.1⟩
         · simp only [keys, List.map_cons, List.mem_cons, not_or]
@@ -623,7 +623,7 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
           (ex_of_exs_clean.2 _ _ _ hs2 hclR) (sim_lk_insert st.rv u [(nm, coerce t x)] E) ?_ ?_
           (fun y hy => ⟨hBrv y hy, ?_⟩) (List.nodup_append.mp hnd).2.1 hRrv)⟩
         · simp only [keys, List.map_cons, List.nodup_cons]; exact ⟨hnm, hI.pre.2.1⟩
-        · simp only [keys, List.map_cons, List.cons_append, List.nil_append, List.nodup_cons,
+        · simp only [keys, List.map_cons, List.nodup_cons,
             List.mem_cons, not_or]
           exact ⟨⟨hnmrv, hnm⟩, hrvE, hI.pre.2.1⟩
         · simp only [keys, List.map_cons, List.mem_cons, not_or]
@@ -714,6 +714,157 @@ theorem sim_site (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List S
   have := congrArg List.length (hk2.trans hUk)
   simp only [keys, List.length_map, List.length_append] at this ⊢
   omega
+
+/-! ## `match` -/
+
+theorem sim_bindArms_mem (fs : List (String × Val)) : ∀ (bs : List (String × String)) (E E' : Env),
+    bindArms fs bs E = some E' → ∀ x, x ∈ keys E' ↔ x ∈ bs.map (·.2) ∨ x ∈ keys E
+  | [], E, E', h, x => by
+    simp only [bindArms, Option.some.injEq] at h; subst h; simp
+  | (f, l) :: bs, E, E', h, x => by
+    simp only [bindArms] at h
+    split at h
+    · rename_i v _
+      rw [sim_bindArms_mem fs bs _ E' h x]
+      simp only [keys, List.map_cons, List.mem_cons]
+      constructor
+      · rintro (h | h | h)
+        · exact .inl (.inr h)
+        · exact .inl (.inl h)
+        · exact .inr h
+      · rintro ((h | h) | h)
+        · exact .inr (.inl h)
+        · exact .inl h
+        · exact .inr (.inr h)
+    · cases h
+
+theorem sim_selfArm {f : Lean.Name} {cc c' : String} {bs : List (String × String)} {b : List Stmt} :
+    ∀ {arms : List Arm}, selfArms f arms = true → findArm arms cc = some (.mk c' bs b) →
+      selfB f b = true
+  | [], _, h => by simp [findArm] at h
+  | .mk k bs0 b0 :: arms, hl, hf => by
+    simp only [selfArms, Bool.and_eq_true] at hl
+    simp only [findArm, List.find?_cons] at hf
+    split at hf
+    · cases hf; exact hl.1
+    · exact sim_selfArm hl.2 hf
+
+/-- The motive for a `match`'s arms. -/
+def ArmsMot (lay : Layouts) (c : Ctx) (B : List Stmt) (Mk : List String) (n : Nat)
+    (bound : List String) (arms arms' : List Arm) : Prop :=
+  (∀ cc c' bs b, findArm arms cc = some (.mk c' bs b) →
+    ∃ b', findArm arms' cc = some (.mk c' bs b') ∧ Mot lay c B Mk n (bs.map (·.2) ++ bound) b b') ∧
+  (∀ cc, findArm arms cc = none → findArm arms' cc = none)
+
+theorem armsMot_nil {bound : List String} : ArmsMot lay c B Mk n bound [] [] :=
+  ⟨fun _ _ _ _ h => by simp [findArm] at h, fun _ _ => rfl⟩
+
+theorem armsMot_cons {bound : List String} {k : String} {bs : List (String × String)}
+    {b b' : List Stmt} {arms arms' : List Arm} (hb : Mot lay c B Mk n (bs.map (·.2) ++ bound) b b')
+    (ha : ArmsMot lay c B Mk n bound arms arms') :
+    ArmsMot lay c B Mk n bound (.mk k bs b :: arms) (.mk k bs b' :: arms') := by
+  refine ⟨fun cc c' bs1 b1 hf => ?_, fun cc hf => ?_⟩
+  · by_cases hk : k = cc
+    · subst hk
+      simp [findArm] at hf ⊢
+      obtain ⟨rfl, rfl, rfl⟩ := hf
+      exact ⟨_, ⟨rfl, rfl, rfl⟩, hb⟩
+    · have e1 : findArm (.mk k bs b :: arms) cc = findArm arms cc := by simp [findArm, hk]
+      have e2 : findArm (.mk k bs b' :: arms') cc = findArm arms' cc := by simp [findArm, hk]
+      rw [e1] at hf; rw [e2]; exact ha.1 cc c' bs1 b1 hf
+  · by_cases hk : k = cc
+    · subst hk; simp [findArm] at hf
+    · have e1 : findArm (.mk k bs b :: arms) cc = findArm arms cc := by simp [findArm, hk]
+      have e2 : findArm (.mk k bs b' :: arms') cc = findArm arms' cc := by simp [findArm, hk]
+      rw [e1] at hf; rw [e2]; exact ha.2 cc hf
+
+/-- A `match` with self calls in its arms or its default. -/
+theorem sim_match (sh : SimHyp c Mk) {bound : List String} {sc : Expr} {ty : Ty}
+    {arms arms' : List Arm} {d d' : Option (List Stmt)} {rest rest' : List Stmt}
+    (h0 : selfCallsExpr c.fd.name sc = some 0) (iha : ArmsMot lay c B Mk n bound arms arms')
+    (ihd : ∀ b, d = some b → ∃ b', d' = some b' ∧ Mot lay c B Mk n bound b b')
+    (ihr : Mot lay c B Mk n bound rest rest') :
+    Mot lay c B Mk n bound (.match_ sc ty arms d :: rest) (.match_ sc ty arms' d' :: rest') := by
+  refine sim_seq sh (by cases d <;> rfl) (fun E U fl hI hx => ?_) ihr
+  have h1 := hI.lf; have h2 := hI.nc; have h3 := hI.sf; have h4 := hI.nd
+  simp only [loopFreeB, noContB, selfB, noDeclB, Bool.and_eq_true] at h1 h2 h3 h4
+  have hsfS := h3.1; have hlfS := h1.1; have hncS := h2.1; have hndS := h4.1
+  have hselfSc : selfE c.fd.name sc = true := by
+    cases d <;> simp_all [selfS]
+  have hBon : ∀ y ∈ bindersS (.match_ sc ty arms d), c.On y = true ∧ y ∉ keys E := fun y hy =>
+    hI.pre.2.2.2.1 y (by simp [bindersB, hy])
+  have hRon : ∀ y ∈ refsS (.match_ sc ty arms d), c.On y = true := fun y hy =>
+    hI.ron y (by simp [refsB, hy])
+  have hsc' := fun {v} (hsc : ExS lay c.fd (Rec lay c.fd n) (.e E sc) (.v v)) =>
+    bse_e (slf_zero_ex hsc hselfSc h0) hI.pre.1
+      (fun y hy => .inl (hRon y (ren_match_refs sc ty arms d y (.inl hy))))
+  rcases si_match hx with ⟨v, cc, c', fs, binds, body, E', fl1, hsc, hctor, hfind, hbind, hbody, rfl⟩ |
+    ⟨v, cc, fs, b, fl1, rfl, hsc, hctor, hfind, hbody, rfl⟩
+  · obtain ⟨body', hfind', hmot⟩ := iha.1 cc c' binds body hfind
+    obtain ⟨hsub, hrsub⟩ := ren_arm_sub arms hfind
+    have hsubS : (binds.map (·.2) ++ bindersB body).Sublist (bindersS (.match_ sc ty arms d)) :=
+      hsub.trans (ren_match_binders sc ty arms d)
+    have hsubB : (bindersS (.match_ sc ty arms d)).Sublist
+        (bindersB (.match_ sc ty arms d :: rest)) := by
+      simp only [bindersB]; exact List.sublist_append_left _ _
+    have hP : ren_Pre id c.On E U (bindersS (.match_ sc ty arms d)) (refsS (.match_ sc ty arms d)) :=
+      ren_Pre_sub hI.pre hsubB (fun y hy => by simp [refsB, hy])
+    have hnd := hP.2.2.2.2.1.sublist hsubS
+    obtain ⟨U', hbind', hrel⟩ := ren_bind (B := []) (fun _ _ _ _ h => h) fs binds E U E'
+      (ren_Rel_refl hP.1 hP.2.1 hP.2.2.1)
+      (fun y hy => hP.2.2.2.1 y (hsubS.subset (List.mem_append_left _ hy)))
+      (List.nodup_append.mp hnd).1 hbind
+    erw [bse_map_id binds] at hbind'
+    have hRs : ∀ y ∈ refsB body, y ∈ refsS (.match_ sc ty arms d) := fun y hy =>
+      ren_match_refs sc ty arms d y (.inr (hrsub y hy))
+    have hPb : ren_Pre id c.On E' U' (bindersB body) (refsB body) :=
+      ren_Pre_next hP hrel ((List.sublist_append_right _ _).trans hsubS) hRs
+        (fun y hy => by
+          simp only [List.append_nil] at hy
+          exact hsubS.subset (List.mem_append_left _ hy))
+        (fun y hy hy' => by
+          simp only [List.append_nil] at hy
+          exact (List.nodup_append.mp hnd).2.2 y hy y hy' rfl)
+    have hlfA : loopFreeArms arms = true := by
+      cases d <;> simp only [loopFreeS, Bool.and_eq_true, Bool.and_true] at hlfS <;>
+        first | exact hlfS | exact hlfS.1
+    have hselfA : selfArms c.fd.name arms = true := by
+      cases d <;> simp_all [selfS]
+    have hndA : noDeclArms arms = true := by
+      cases d <;> simp_all [noDeclS]
+    obtain ⟨kQ, hkE, hkU, hkQ⟩ := hrel.2.2.2.2
+    obtain ⟨kP, hE, hUk⟩ := hI.shape
+    have hvdd : DD v := (ex_dd (slf_zero_ex hsc hselfSc h0)) (sa_envDU hI.dd)
+    have hI' : BInv c Mk (binds.map (·.2) ++ bound) E' U' body := by
+      refine ⟨hPb, ⟨kQ ++ kP, by rw [hkE, hE, List.append_assoc],
+          by rw [hkU, hUk]; simp⟩, fun k hk => ?_, fun y => ?_,
+        fun y hy => hRon y (hRs y hy), bse_lf_arm hlfA hfind,
+        slf_noContArms (slf_noContS_match hncS).1 (slf_arm_mem hfind),
+        sim_selfArm hselfA hfind, sa_arm_noDecl hndA hfind,
+        sa_dd_bindArms fs (ddv_ctorOf hvdd hctor) binds E E' hI.dd hbind⟩
+      · rw [hkE] at hk
+        rcases List.mem_append.mp hk with hk | hk
+        · have := hkQ k hk; simp only [List.append_nil] at this
+          exact (hP.2.2.2.1 k (hsubS.subset (List.mem_append_left _ this))).1
+        · exact hI.kon k hk
+      · rw [sim_bindArms_mem fs binds E E' hbind y, hI.bnd y, List.mem_append]
+    exact sim_branch sh (hmot E' fl1 hbody U' hI') hrel
+      (fun y hy => by
+        simp only [List.append_nil] at hy
+        exact (hP.2.2.2.1 y (hsubS.subset hy)).1)
+      hI.pre.1 hI.len (fun fl' hx' => Ex.match_arm (hsc' hsc) hctor hfind' hbind' hx')
+  · obtain ⟨b', rfl, hmot⟩ := ihd b rfl
+    have hsubB : (bindersB b).Sublist (bindersB (.match_ sc ty arms (some b) :: rest)) := by
+      simp only [bindersB, bindersS]
+      exact (List.sublist_append_right _ _).trans (List.sublist_append_left _ _)
+    have hI' := hI.sub hsubB (fun y hy => by simp [refsB, refsS, hy])
+      (by simp only [loopFreeS, Bool.and_eq_true] at hlfS; exact hlfS.2)
+      ((slf_noContS_match hncS).2 b rfl)
+      (by simp only [selfS, Bool.and_eq_true] at hsfS; exact hsfS.2)
+      (by simp only [noDeclS, Bool.and_eq_true] at hndS; exact hndS.2)
+    exact sim_branch sh (hmot E fl1 hbody U hI') (ren_Rel_refl (B := []) hI.pre.1 hI.pre.2.1 hI.pre.2.2.1)
+      (fun y hy => (hI.pre.2.2.2.1 y (hsubB.subset (by simpa using hy))).1) hI.pre.1 hI.len
+      (fun fl' hx' => Ex.match_dflt (hsc' hsc) hctor ((iha.2 cc hfind)) hx')
 
 end
 
