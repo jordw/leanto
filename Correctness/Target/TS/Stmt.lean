@@ -541,6 +541,10 @@ theorem structOk_sound {ty : Types} {t : Name} {c : String} (h : structOk ty t c
   simp only [structOk, Std.HashMap.get?_eq_getElem?, hg'] at h
   simpa using h
 
+/-- The primitives of `opqOps` whose host model is proved to represent them
+(`Correctness/Target/TS/Opq.lean`: `hostGood_proven`); the others are hypotheses. -/
+def provenOps : List Prim := []
+
 /-- A primitive written as an `opq` node whose host model `ok` covers. -/
 def opqB (ok : Name → Bool) (op : Prim) : Bool := decide (OpqOp op) && ok (opName op)
 
