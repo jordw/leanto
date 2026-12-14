@@ -74,16 +74,16 @@ def NoDeco : RExpr → Prop
 
 theorem stripR_nodeco : ∀ r, NoDeco (stripR r)
   | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_nodeco e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => trivial
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. => trivial
 
 theorem stripR_idem : ∀ r, stripR (stripR r) = stripR r
   | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_idem e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => rfl
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. => rfl
 
 theorem chkE_strip : ∀ (r : RExpr) (e : Expr), chkE r e = true → chkE (stripR r) e = true
   | .clone r, e, h | .borrow r, e, h | .deref r, e, h | .parenDeref r, e, h | .recCall _ r, e, h => chkE_strip r e (by simpa [chkE] using h)
   | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h
-  | .construct .., _, h => h
+  | .construct .., _, h | .lam .., _, h => h
 
 theorem evalRE_strip (rp : RP) (n : Nat) (env : Env) (r : RExpr) :
     evalRE rp n env r = evalRE rp n env (stripR r) := by
@@ -99,6 +99,7 @@ theorem chkEs_FA : ∀ (rs : List RExpr) (es : List Expr), chkEs rs es = true �
   | r :: rs, e :: es, h => by
     simp only [chkEs, Bool.and_eq_true] at h
     exact .cons h.1 (chkEs_FA rs es h.2)
+  | [], _ :: _, h | _ :: _, [], h => by simp [chkEs] at h
 
 theorem chkFs_FA : ∀ (fs : List RField) (es : List (String × Expr)), chkFs fs es = true →
     FA (fun (t : RField) (u : String × Expr) => (match t with | .mk f _ _ r => f = u.1 ∧ chkE r u.2 = true)) fs es
@@ -106,6 +107,7 @@ theorem chkFs_FA : ∀ (fs : List RField) (es : List (String × Expr)), chkFs fs
   | .mk f _ _ r :: fs, (n, e) :: es, h => by
     simp only [chkFs, Bool.and_eq_true] at h
     exact .cons ⟨by simpa using h.1.1, h.1.2⟩ (chkFs_FA fs es h.2)
+  | [], _ :: _, h | _ :: _, [], h => by simp [chkFs] at h
 
 theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chkAssign ts us = true →
     FA (fun (t : RAssign) (u : String × Expr) => t.x = u.1 ∧ chkE t.e u.2 = true) ts us
@@ -113,6 +115,7 @@ theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chk
   | t :: ts, (n, e) :: us, h => by
     simp only [chkAssign, Bool.and_eq_true] at h
     exact .cons ⟨by simpa using h.1.1, h.1.2⟩ (chkAssign_FA ts us h.2)
+  | [], _ :: _, h | _ :: _, [], h => by simp [chkAssign] at h
 
 theorem chkArms_FA : ∀ (rs : List RArm) (es : List Arm), chkArms rs es = true →
     FA (fun (a : RArm) (b : Arm) => match a, b with
@@ -121,6 +124,7 @@ theorem chkArms_FA : ∀ (rs : List RArm) (es : List Arm), chkArms rs es = true 
   | .mk c bs pat b :: rs, .mk c' bs' b' :: es, h => by
     simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
     exact .cons ⟨h.1.1.1, h.1.1.2, h.1.2⟩ (chkArms_FA rs es h.2)
+  | [], _ :: _, h | _ :: _, [], h => by simp [chkArms] at h
 
 theorem find_rel {α β : Type} (rel : α → β → Prop) (pa : α → Bool) (pb : β → Bool)
     (hp : ∀ a b, rel a b → pa a = pb b) :
@@ -279,6 +283,15 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p
       rw [hdec]
+  | lam ps r b hd =>
+    cases e <;> simp [chkE] at h'
+    rename_i ps' r' b'
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h'
+    have e1 := paramsEq_eq _ _ h1
+    have e2 := tyEq_eq _ _ h2
+    have e3 := chkB_toIR b _ h3
+    subst e1; subst e2; subst e3
+    simp [evalRE, evalExprD, stripR]
   | construct ty c head br fs =>
     cases e <;> simp [chkE] at h'
     rename_i t' c' as
@@ -314,12 +327,8 @@ theorem chkS_addAssign {x id : String} {k : RExpr} {st : Stmt} (h : chkS (.addAs
     ∃ k', st = .assign [(x, .prim .index_add [.var x, k'])] ∧ chkE k k' = true := by
   cases st with
   | assign ts =>
-    match ts, h with
-    | [(n, .prim .index_add [.var m, k'])], h =>
-      simp only [chkS, Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨h1, h2⟩, h3⟩ := h
-      subst h1; subst h2
-      exact ⟨k', rfl, h3⟩
+    obtain ⟨k', h1, h2⟩ := addAssign_inv x id k ts h
+    exact ⟨k', by rw [h1], h2⟩
   | _ => simp [chkS] at h
 
 /-- Whether an IR arm is for constructor `k`. -/
@@ -352,13 +361,14 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
   intro env s st h
   cases s with
   | let_ x id ty m annot e =>
-    cases st <;> simp [chkS] at h <;> obtain ⟨⟨hx, hty⟩, h1⟩ := h <;> subst hx <;>
+    cases st <;> simp [chkS] at h <;> obtain ⟨⟨⟨hm, hx⟩, hty⟩, h1⟩ := h <;> subst hm <;> subst hx <;>
       (have hty := tyEq_eq _ _ hty; subst hty) <;>
       simp only [execStmtR, execStmtD] <;>
       (apply bind_congr rfl; intro _; apply bind_congr (hE _ _ _ h1); intro v; rfl)
   | declare x id ty m tt =>
     cases st <;> simp [chkS] at h
-    subst h
+    obtain ⟨h1, -⟩ := h
+    subst h1
     rfl
   | assign ts =>
     cases st <;> simp [chkS] at h
@@ -400,10 +410,10 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
     | .bool false => exact hSc _ _ _ _ h3
     | .nat _ | .int _ | .uint .. | .sint .. | .float _ | .str _ | .char _ | .unit | .list _ | .array _
     | .opt _ | .exc _ | .prod .. | .map _ | .tmap _ | .rec_ .. | .fn .. | .undef => rfl
-  | match_ tl sc arms dflt =>
+  | match_ tl sc mty arms dflt =>
     cases st <;> simp [chkS] at h
-    rename_i e arms' d'
-    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    rename_i e mty' arms' d'
+    obtain ⟨⟨⟨h1, -⟩, h2⟩, h3⟩ := h
     rw [execStmtD_match]
     simp only [execStmtR]
     apply bind_congr rfl; intro _

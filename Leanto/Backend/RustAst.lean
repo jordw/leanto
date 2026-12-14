@@ -67,6 +67,17 @@ inductive Form where
   | tuple
   deriving Inhabited, BEq, Repr
 
+/-- How a closure is written. -/
+inductive LamHead where
+  /-- `|a, b| body`: a closure the runtime calls in place; the parameter names as written. -/
+  | bar (ids : List String)
+  /-- Only its text: a function named instead of a closure that calls it (`fun x => g x` is `g`). -/
+  | name (txt : String)
+  /-- `Arc::new(move |a: T, b: U| body)`, or `Arc::new(callee)`, `as cast`, after the `lets` that
+  clone what it captures (`{ let x = x.clone(); … }`, or `let x = *x;` for a `Copy` one): a function value. -/
+  | arc (lets : List (String × Bool)) (callee : Option String) (params : List String) (cast : Option String)
+  deriving Inhabited, BEq, Repr
+
 mutual
 /-- A Rust expression. `var x id`: the IR local `x`, written `id`. -/
 inductive RExpr where
@@ -94,18 +105,17 @@ inductive RExpr where
   fields, and `head {}` for a structure without any when `braces`); a field whose
   value is the local of its own name is written bare (`short`). -/
   | construct (ty : Name) (ctor : String) (head : String) (braces : Bool) (fs : List RField)
+  /-- A function value (`Val.fn`): a closure of the IR parameters `ps` (name, type) and result `ret`
+  whose body is the tree `body`; `head` is how it is written. -/
+  | lam (ps : List (String × Ty)) (ret : Ty) (body : List RStmt) (head : LamHead)
 /-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
 inductive RField where
   | mk (f txt : String) (short : Bool) (e : RExpr)
-end
 
 /-- A tuple of names and the expressions they are assigned: `(a, b) = (e, g)`. -/
-structure RAssign where
-  x : String
-  id : String
-  e : RExpr
+inductive RAssign where
+  | mk (x id : String) (e : RExpr)
 
-mutual
 inductive RStmt where
   /-- `let [mut] id[: T] = e;` -/
   | let_ (x id : String) (ty : Ty) (mut_ : Bool) (annot : String) (e : RExpr)
@@ -125,13 +135,17 @@ inductive RStmt where
   | unreachable (tail : Bool)
   /-- `match scrut { pat => body, … }`; `tail`: the arms are the function's value.
   `dflt` is the `_ => …` arm. -/
-  | match_ (tail : Bool) (scrut : RExpr) (arms : List RArm) (dflt : Option (List RStmt))
+  | match_ (tail : Bool) (scrut : RExpr) (ty : Ty) (arms : List RArm) (dflt : Option (List RStmt))
 
 /-- One arm: the IR arm for constructor `ctor` binding `binds` (field, local), and the
 pattern text `pat` (it lists only the bindings the body uses). -/
 inductive RArm where
   | mk (ctor : String) (binds : List (String × String)) (pat : String) (body : List RStmt)
 end
+
+def RAssign.x : RAssign → String | .mk x _ _ => x
+def RAssign.id : RAssign → String | .mk _ id _ => id
+def RAssign.e : RAssign → RExpr | .mk _ _ e => e
 
 structure RFn where
   name : Name
@@ -189,6 +203,24 @@ partial def pE (ind : Nat) : RExpr → String × Nat
         (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
     | _, _ => ("?", 19)
   | .field e _ txt => let (s, p) := pE ind e; (s!"{paren p 19 s}.{txt}", 19)
+  | .lam _ _ body head =>
+    let bodyTxt := match body with
+      | [.ret _ e] => (pE ind e).1
+      | _ => s!"\{\n{pBlock body (ind + 1)}{padOf ind}}"
+    match head with
+    | .name txt => (txt, 19)
+    | .bar ids => (s!"|{", ".intercalate ids}| {bodyTxt}", 1)
+    | .arc lets callee params cast =>
+      let core := match callee with
+        | some g => s!"Arc::new({g})"
+        | none => s!"Arc::new(move |{", ".intercalate params}| {bodyTxt})"
+      let (core, p) := match cast with
+        | some ty => (s!"{core} as {ty}", 16)
+        | none => (core, 19)
+      if lets.isEmpty then (core, p)
+      else
+        let ls := lets.map fun (id, copy) => if copy then s!"let {id} = *{id};" else s!"let {id} = {id}.clone();"
+        (s!"\{ {" ".intercalate ls} {core} }", 20)
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{head} \{}" else head, 20)
     else
@@ -211,14 +243,12 @@ partial def pPieces (ind : Nat) (as : Array RExpr) (ps : List Piece) : String :=
     | .grp qs => pPieces ind as qs
     | .par qs => s!"({pPieces ind as qs})")
 
+partial def exprText (ind : Nat) (e : RExpr) : String := (pE ind e).1
+
 partial def pEs (ind : Nat) : List RExpr → List String
   | [] => []
   | e :: es => (pE ind e).1 :: pEs ind es
-end
 
-def exprText (ind : Nat) (e : RExpr) : String := (pE ind e).1
-
-mutual
 /-- A branch of an `if`: `{ s }` when it is one tail value that fits on a
 line, else the lines of its statements, one level in. -/
 partial def pBlockBody (b : List RStmt) (ind : Nat) : String :=
@@ -253,7 +283,7 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
-  | .match_ _ sc arms d =>
+  | .match_ _ sc _ arms d =>
     let one := fun (pat : String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
       match b with
@@ -316,6 +346,22 @@ partial def canonE : RExpr → String
       if own < 19 then s!"({txt})" else txt
     | _, _ => "?"
   | .field e _ txt => s!"{canonE e}.{txt}"
+  | .lam _ _ body head =>
+    let bodyC := match body with
+      | [.ret _ e] => canonE e
+      | _ => s!"\{{canonB body}}"
+    match head with
+    | .name txt => noWs txt
+    | .bar ids => s!"|{",".intercalate (ids.map noWs)}|{bodyC}"
+    | .arc lets callee params cast =>
+      let core := match callee with
+        | some g => s!"Arc::new({noWs g})"
+        | none => s!"Arc::new(move|{",".intercalate (params.map noWs)}|{bodyC})"
+      let core := match cast with
+        | some ty => s!"({core}as{noWs ty})"
+        | none => core
+      if lets.isEmpty then core
+      else s!"\{{String.join (lets.map fun (id, copy) => if copy then s!"let{id}=(*{id});" else s!"let{id}={id}.clone();")}{core}}"
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{noWs head}\{}" else noWs head)
     else
@@ -332,9 +378,7 @@ partial def canonPieces (as : Array RExpr) (ps : List Piece) : String :=
 partial def canonEs : List RExpr → List String
   | [] => []
   | e :: es => canonE e :: canonEs es
-end
 
-mutual
 partial def canonS : RStmt → String
   | .let_ _ id _ m annot e => s!"let{if m then "mut" else ""}{id}{noWs annot}={canonE e};"
   | .declare _ id _ m tyTxt => s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
@@ -348,7 +392,7 @@ partial def canonS : RStmt → String
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
-  | .match_ _ sc arms d =>
+  | .match_ _ sc _ arms d =>
     s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
 
 partial def canonArms : List RArm → List String

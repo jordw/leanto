@@ -56,6 +56,11 @@ def litEq : Lit → Lit → Bool
   | .float a, .float b => a == b
   | _, _ => false
 
+def paramsEq : List (String × Ty) → List (String × Ty) → Bool
+  | [], [] => true
+  | (a, s) :: as, (b, t) :: bs => a == b && tyEq s t && paramsEq as bs
+  | _, _ => false
+
 /-! ## The IR without ownership annotations -/
 
 mutual
@@ -117,6 +122,7 @@ def chkE : RExpr → Expr → Bool
   | .prim op _ as, .prim op' bs => decide (op = op') && chkEs as bs
   | .field r f _, .field e g => f == g && chkE r e
   | .construct t c _ _ fs, .construct t' c' as => t == t' && c == c' && chkFs fs as
+  | .lam ps r b _, .lambda ps' r' b' => paramsEq ps ps' && tyEq r r' && chkB b b'
   | _, _ => false
 
 def chkEs : List RExpr → List Expr → Bool
@@ -128,19 +134,17 @@ def chkFs : List RField → List (String × Expr) → Bool
   | [], [] => true
   | .mk f _ _ r :: rs, (n, e) :: es => f == n && chkE r e && chkFs rs es
   | _, _ => false
-end
 
 def chkAssign : List RAssign → List (String × Expr) → Bool
   | [], [] => true
   | t :: ts, (n, e) :: us => t.x == n && chkE t.e e && chkAssign ts us
   | _, _ => false
 
-mutual
 /-- The statement `s` is the IR statement `st`. -/
 def chkS : RStmt → Stmt → Bool
-  | .let_ x _ ty _ _ e, .let_ n ty' e' => x == n && tyEq ty ty' && chkE e e'
-  | .let_ x _ ty _ _ e, .var_ n ty' e' => x == n && tyEq ty ty' && chkE e e'
-  | .declare x _ _ _ _, .declare n _ => x == n
+  | .let_ x _ ty m _ e, .let_ n ty' e' => !m && x == n && tyEq ty ty' && chkE e e'
+  | .let_ x _ ty m _ e, .var_ n ty' e' => m && x == n && tyEq ty ty' && chkE e e'
+  | .declare x _ ty _ _, .declare n ty' => x == n && tyEq ty ty'
   | .assign ts, .assign us => chkAssign ts us
   | .addAssign x _ k, .assign [(n, .prim .index_add [.var m, k'])] =>
     x == n && x == m && chkE k k'
@@ -149,7 +153,7 @@ def chkS : RStmt → Stmt → Bool
   | .continue_, .continue_ => true
   | .ret _ e, .return_ e' => chkE e e'
   | .unreachable _, .unreachable_ => true
-  | .match_ _ r arms d, .match_ e _ arms' d' => chkE r e && chkArms arms arms' && chkD d d'
+  | .match_ _ r ty arms d, .match_ e ty' arms' d' => chkE r e && tyEq ty ty' && chkArms arms arms' && chkD d d'
   | _, _ => false
 
 def chkArms : List RArm → List Arm → Bool

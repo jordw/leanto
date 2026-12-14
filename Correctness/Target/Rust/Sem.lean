@@ -1,5 +1,5 @@
 import Leanto.IR.Eval
-import Leanto.Backend.RustCheck
+import Correctness.Target.Rust.ToIR
 
 /-!
 # A value semantics for the Rust AST (`Leanto/Backend/RustAst.lean`)
@@ -77,6 +77,8 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
       let vs ← args.mapM (evalRE rp d env)
       evalPrim (applyValD d) op vs
     | .field e f _ => do fieldOf (← evalRE rp d env e) f
+    -- a closure runs as the IR it was checked against (`chkE_toIR`): its tree body erased
+    | .lam ps ret body _ => pure (.fn ps ret (toIRB body) env)
     | .construct ty c _ _ fs => do
       let vs ← fs.mapM fun (.mk f _ _ e) => do pure (f, ← evalRE rp d env e)
       pure (.rec_ ty c vs)
@@ -147,7 +149,7 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
       | .bool true => scopedBlockR rp d env env t
       | .bool false => scopedBlockR rp d env env e
       | v => failWith s!"an if on {v.describe}"
-    | .match_ _ scrut arms dflt => do
+    | .match_ _ scrut _ arms dflt => do
       tick
       let (c, fs) ← ctorOf (← evalRE rp d env scrut)
       match arms.find? (RArm.isCtor c) with
