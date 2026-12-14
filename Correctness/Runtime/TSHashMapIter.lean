@@ -181,6 +181,13 @@ theorem mapFilter_correct {m : M K V} {hm : HashMap K V} (r : Rep m hm) {es} (h 
         rw [hk] at this; cases this; exact hf hm2
       rw [(setAll_spec _ hnd _ k).2 this]; simp [Option.filter, hf]
 
+/- source: runtime/ts/runtime.ts
+export function mapInter<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(b, kf);
+  return mapFilter((k: K) => b.has(k), a, kf);
+}
+-/
+
 /-- `mapInter` is `mapFilter` with `b.has`: `a.filter (fun k _ => b.contains k)`. -/
 theorem mapInter_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
     {es} (h : Enum ma es) :
@@ -189,6 +196,13 @@ theorem mapInter_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) 
   have e : (fun (k : K) (_ : V) => mhas mb k) = fun k _ => hb.contains k := by
     funext k _; exact mapHas_correct rb k
   rw [e] at this ⊢; exact this
+
+/- source: runtime/ts/runtime.ts
+export function mapDiff<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(b, kf);
+  return mapFilter((k: K) => !b.has(k), a, kf);
+}
+-/
 
 /-- `mapDiff`: `a.filter (fun k _ => !b.contains k)`. -/
 theorem mapDiff_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
