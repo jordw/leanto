@@ -3608,10 +3608,44 @@ partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp
       | _ => none).eraseDups.filter fun x => match (env[x]? : Option Ty) with
         | some (Ty.named n _) => n == t
         | _ => false
-    let k := bases.foldl (init := 0) fun best x => max best (fs.filter fun (n, e) => copiedFrom x n e).length
-    if k >= 2 && 2 * k >= fs.length then refuseB "a structure update (..base)"
-    let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
-    return .construct t c tn true inits
+    let best := bases.foldl (init := (none : Option (String × Nat))) fun best x =>
+      let k := (fs.filter fun (n, e) => copiedFrom x n e).length
+      match best with
+      | some (_, kb) => if k > kb then some (x, k) else best
+      | none => some (x, k)
+    match best with
+    | some (x, k') =>
+      if k' >= 2 && 2 * k' >= fs.length then
+        let copied := fs.filter fun (n, e) => copiedFrom x n e
+        let rest := fs.filter fun (n, e) => !copiedFrom x n e
+        let clean ← copied.allM fun (_, e) => do
+          match e with
+          | .prim .«&keep» [p] => match ← typeOf p with
+            | some ty => isCopy ty
+            | none => pure false
+          | _ => pure true
+        let xid ← localId x
+        let mut skipped : List String := copied.map (·.1)
+        let mut base := if clean then xid else s!"{xid}.clone()"
+        if !clean && rest.any (fun (_, e) => movesFrom x e) then
+          let explicit ← copied.filterM fun (_, e) => do
+            match e with
+            | .prim .«&keep» [p] => match ← typeOf p with
+              | some ty => return !(← isCopy ty)
+              | none => return true
+            | _ => return false
+          skipped := skipped.filter fun n => !explicit.any (·.1 == n)
+          base := xid
+        let inits ← fs.mapM fun (n, e) => do
+          let f ← field n e (fty n) (← isBoxed t "" n)
+          pure (if skipped.contains n then (match f with | .mk a _ _ r => Ast.RField.mk a s!"..{base}" false r) else f)
+        return .construct t c tn true inits
+      else
+        let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
+        return .construct t c tn true inits
+    | none =>
+      let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
+      return .construct t c tn true inits
 
 /-- An argument of declared type `t` (`argStr`). -/
 partial def bArg (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
@@ -4233,13 +4267,6 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
 /-- A block's statements (`block`, `stmt`); in `.tail`/`.value` mode its last statement is its value. -/
 partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt) := do
   let n := b.length
-  -- shapes `block` rewrites before it prints them
-  match m, (b.reverse : List Stmt) with
-  | .tail, Stmt.return_ (.var x) :: Stmt.let_ y _ _ :: _ =>
-    if x == y then refuseB "a let that is returned"
-  | .value [_], Stmt.assign [(_, .var x)] :: Stmt.let_ y _ _ :: _ =>
-    if x == y then refuseB "a let that is returned"
-  | _, _ => pure ()
   -- join point variables initialised by the statement that assigns them (`block`)
   let arr := b.toArray
   let mut inits : Std.HashMap Nat (List String) := {}

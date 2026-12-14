@@ -114,7 +114,8 @@ inductive RExpr where
   /-- A call of a function value: `f(args)`, `(f)(args)` when `paren`. -/
   | apply (f : RExpr) (paren : Bool) (args : List RExpr)
   deriving Inhabited
-/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
+/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. A field whose `txt` starts with `..` is not written: the literal's
+`..base` supplies it, `base` being the rest of `txt`. -/
 inductive RField where
   | mk (f txt : String) (short : Bool) (e : RExpr)
 
@@ -172,6 +173,16 @@ structure RFn where
 def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+/-- A block that ends `let x = e; x` is written as ending in `e`: the printer fuses the two statements
+(the IR keeps both). -/
+def fuseRet (b : List RStmt) : List RStmt :=
+  match b.reverse with
+  | .ret true (.var _ x) :: .let_ _ y _ false _ e :: rest =>
+    if x == y then (RStmt.ret true e :: rest).reverse else b
+  | .assignVal [.mk t id (.var _ x)] :: .let_ _ y _ false _ e :: rest =>
+    if x == y then (RStmt.assignVal [.mk t id e] :: rest).reverse else b
+  | _ => b
 
 /-- `let v = s.last().unwrap(); s = s.pop();` (the IR's `stack_top` then `stack_pop` of one local) is
 written `let v = s.take_last();`, which moves the value out instead of cloning it: the printer
@@ -253,15 +264,20 @@ partial def pE (ind : Nat) : RExpr → String × Nat
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{head} \{}" else head, 20)
     else
-      let parts := fs.map fun
+      let omitted := fs.filter fun | .mk _ txt _ _ => txt.startsWith ".."
+      let fs := fs.filter fun | .mk _ txt _ _ => !txt.startsWith ".."
+      let base := match omitted with | .mk _ txt _ _ :: _ => [txt] | [] => []
+      let parts := (fs.map fun
         | .mk _ txt short e =>
           let s := (pE (ind + 1) e).1
-          if short then s else s!"{txt}: {s}"
+          if short then s else s!"{txt}: {s}") ++ base
+      if fs.isEmpty && !base.isEmpty then ((base.head!.drop 2).toString, 19) else
       let one := s!"{head} \{ {", ".intercalate parts} }"
       if (padOf ind).length + one.length <= 100 || parts.length < 2 then (one, 20)
       else
         let pad1 := padOf (ind + 1)
-        (s!"{head} \{\n{String.join (parts.map (s!"{pad1}{·},\n"))}{padOf ind}}", 20)
+        let lines := (parts.take (parts.length - base.length)).map (s!"{pad1}{·},\n") ++ base.map (s!"{pad1}{·}\n")
+        (s!"{head} \{\n{String.join lines}{padOf ind}}", 20)
 
 partial def pPieces (ind : Nat) (as : Array RExpr) (ps : List Piece) : String :=
   String.join (ps.map fun
@@ -373,7 +389,7 @@ partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List String �
   | .mk _ _ pat pre b :: rest => arm pat pre b :: pArms rest ind arm
 
 partial def pBlock (b : List RStmt) (ind : Nat) : String :=
-  match b with
+  match fuseRet b with
   | s :: rest =>
     match takeLet? s rest with
     | some (id, m, sid, rest') => s!"{padOf ind}let {if m then "mut " else ""}{id} = {sid}.take_last();\n{pBlock rest' ind}"
@@ -441,8 +457,12 @@ partial def canonE : RExpr → String
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{noWs head}\{}" else noWs head)
     else
-      s!"{noWs head}\{{",".intercalate (fs.map fun
-        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}")}}"
+      let omitted := fs.filter fun | .mk _ txt _ _ => txt.startsWith ".."
+      let fs := fs.filter fun | .mk _ txt _ _ => !txt.startsWith ".."
+      let base := match omitted with | .mk _ txt _ _ :: _ => [noWs txt] | [] => []
+      if fs.isEmpty && !base.isEmpty then ((base.head!.drop 2).toString) else
+      s!"{noWs head}\{{",".intercalate ((fs.map fun
+        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}") ++ base)}}"
 
 partial def canonPieces (as : Array RExpr) (ps : List Piece) : String :=
   String.join (ps.map fun
@@ -502,7 +522,7 @@ partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
     | _ => s!"if{canonE c}\{{canonB t}}else\{{canonB e}}"
 
 partial def canonB (b : List RStmt) : String :=
-  match b with
+  match fuseRet b with
   | s :: rest =>
     match takeLet? s rest with
     | some (id, m, sid, rest') => s!"let{if m then "mut" else ""}{id}={sid}.take_last();{canonB rest'}"
