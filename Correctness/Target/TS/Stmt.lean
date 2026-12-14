@@ -545,7 +545,7 @@ theorem structOk_sound {ty : Types} {t : Name} {c : String} (h : structOk ty t c
 (`Correctness/Target/TS/Opq.lean`: `hostGood_proven`); the others are hypotheses. -/
 def provenOps : List Prim :=
   [.nat_repr, .int_repr, .int_neg, .nat_max, .nat_min, .string_length, .string_utf8_size,
-   .string_singleton, .string_push, .char_of_nat, .char_to_nat]
+   .string_singleton, .string_push, .char_of_nat, .char_to_nat, .list_cons, .array_push]
 
 /-- A primitive written as an `opq` node whose host model `ok` covers. -/
 def opqB (ok : Name → Bool) (op : Prim) : Bool := decide (OpqOp op) && ok (opName op)
