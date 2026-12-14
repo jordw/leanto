@@ -629,21 +629,29 @@ def substBlock (inl : Std.HashSet String) (s : Std.HashMap String Expr) (b : Lis
 
 mutual
 /-- Rewrite every expression in a block, bottom-up. Does not enter lambdas
-unless `f` does. -/
-partial def mapExprs (f : Expr → Expr) : List Stmt → List Stmt
+unless `f` does. (Structural, so that proofs can unfold it.) -/
+def mapExprs (f : Expr → Expr) : List Stmt → List Stmt
   | [] => []
   | st :: rest => mapStmt f st :: mapExprs f rest
 
-partial def mapStmt (f : Expr → Expr) : Stmt → Stmt
+def mapStmt (f : Expr → Expr) : Stmt → Stmt
   | .let_ n t e => .let_ n t (f e)
   | .var_ n t e => .var_ n t (f e)
-  | .assign ts => .assign (ts.map fun (n, e) => (n, f e))
-  | .match_ sc t arms d => .match_ (f sc) t (arms.map fun | .mk c bs b => .mk c bs (mapExprs f b))
-      (d.map (mapExprs f))
+  | .assign ts => .assign (mapAssigns f ts)
+  | .match_ sc t arms d => .match_ (f sc) t (mapArms f arms)
+      (match d with | some b => some (mapExprs f b) | none => none)
   | .if_ c t e => .if_ (f c) (mapExprs f t) (mapExprs f e)
   | .loop b => .loop (mapExprs f b)
   | .return_ e => .return_ (f e)
   | st => st
+
+def mapArms (f : Expr → Expr) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (mapExprs f b) :: mapArms f arms
+
+def mapAssigns (f : Expr → Expr) : List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: ts => (n, f e) :: mapAssigns f ts
 end
 
 /-- Lean's own `Array.modify` (`modifyMUnsafe`, inlined into a loop's
@@ -662,27 +670,41 @@ partial def dropUnitStoresE : Expr → Expr
   | e => e
 
 mutual
-/-- Variables referenced from inside lambda bodies. -/
-partial def lambdaRefsExpr (inLam : Bool) (acc : Std.HashSet String) : Expr → Std.HashSet String
+/-- Variables referenced from inside lambda bodies. (Structural, as `mapExprs`.) -/
+def lambdaRefsExpr (inLam : Bool) (acc : Std.HashSet String) : Expr → Std.HashSet String
   | .var n => if inLam then acc.insert n else acc
   | .lit _ => acc
-  | .call _ as | .prim _ as => as.foldl (lambdaRefsExpr inLam) acc
-  | .apply f as => as.foldl (lambdaRefsExpr inLam) (lambdaRefsExpr inLam acc f)
+  | .call _ as | .prim _ as => lambdaRefsExprs inLam acc as
+  | .apply f as => lambdaRefsExprs inLam (lambdaRefsExpr inLam acc f) as
   | .field e _ => lambdaRefsExpr inLam acc e
-  | .construct _ _ as => as.foldl (fun a (_, e) => lambdaRefsExpr inLam a e) acc
+  | .construct _ _ as => lambdaRefsFields inLam acc as
   | .lambda _ _ b => lambdaRefsBlock true acc b
 
-partial def lambdaRefsBlock (inLam : Bool) (acc : Std.HashSet String) (b : List Stmt) : Std.HashSet String :=
-  b.foldl (init := acc) fun acc st => match st with
-    | .let_ _ _ e | .var_ _ _ e | .return_ e => lambdaRefsExpr inLam acc e
-    | .assign ts => ts.foldl (fun a (_, e) => lambdaRefsExpr inLam a e) acc
-    | .match_ sc _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => lambdaRefsBlock inLam a b)
-        (lambdaRefsExpr inLam acc sc)
-      match d with | some b => lambdaRefsBlock inLam acc b | none => acc
-    | .if_ c t e => lambdaRefsBlock inLam (lambdaRefsBlock inLam (lambdaRefsExpr inLam acc c) t) e
-    | .loop b => lambdaRefsBlock inLam acc b
-    | _ => acc
+def lambdaRefsExprs (inLam : Bool) (acc : Std.HashSet String) : List Expr → Std.HashSet String
+  | [] => acc
+  | e :: es => lambdaRefsExprs inLam (lambdaRefsExpr inLam acc e) es
+
+def lambdaRefsFields (inLam : Bool) (acc : Std.HashSet String) : List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (_, e) :: es => lambdaRefsFields inLam (lambdaRefsExpr inLam acc e) es
+
+def lambdaRefsBlock (inLam : Bool) (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | st :: rest => lambdaRefsBlock inLam (lambdaRefsStmt inLam acc st) rest
+
+def lambdaRefsStmt (inLam : Bool) (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => lambdaRefsExpr inLam acc e
+  | .assign ts => lambdaRefsFields inLam acc ts
+  | .match_ sc _ arms d =>
+    let acc := lambdaRefsArms inLam (lambdaRefsExpr inLam acc sc) arms
+    match d with | some b => lambdaRefsBlock inLam acc b | none => acc
+  | .if_ c t e => lambdaRefsBlock inLam (lambdaRefsBlock inLam (lambdaRefsExpr inLam acc c) t) e
+  | .loop b => lambdaRefsBlock inLam acc b
+  | _ => acc
+
+def lambdaRefsArms (inLam : Bool) (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => lambdaRefsArms inLam (lambdaRefsBlock inLam acc b) arms
 end
 
 /-! ## List cursors
@@ -699,77 +721,128 @@ advances `i`. A list used any other way is materialised (`list_drop`).
 Primitives introduced: `index_zero`, `index_add i k`, `list_done xs i`,
 `list_at xs i`, `list_drop xs i`. -/
 
+mutual
 /-- Lists derived from `p` by matching, with their offsets from `p`'s cursor
 (`p` itself is 0). Names are unique within a function, so one pass suffices
 when matches are visited outside-in. -/
-partial def offsetsOf (p : String) (b : List Stmt) (acc : Std.HashMap String Nat) : Std.HashMap String Nat :=
-  b.foldl (init := acc) fun acc st => match st with
-    | .match_ (.var x) (.list _) arms d =>
-      let acc := match acc[x]? with
-        | some k => arms.foldl (init := acc) fun acc arm => match arm with
-          | .mk "cons" bs _ => match bs.lookup "tail" with
-            | some t => acc.insert t (k + 1)
-            | none => acc
-          | _ => acc
-        | none => acc
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => offsetsOf p b a) acc
-      match d with | some b => offsetsOf p b acc | none => acc
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => offsetsOf p b a) acc
-      match d with | some b => offsetsOf p b acc | none => acc
-    | .if_ _ t e => offsetsOf p e (offsetsOf p t acc)
-    | .loop b => offsetsOf p b acc
-    | _ => acc
+def offsetsOf (p : String) (b : List Stmt) (acc : Std.HashMap String Nat) : Std.HashMap String Nat :=
+  match b with
+  | [] => acc
+  | st :: rest => offsetsOf p rest (offsetsStmt p acc st)
 
+def offsetsStmt (p : String) (acc : Std.HashMap String Nat) : Stmt → Std.HashMap String Nat
+  | .match_ (.var x) (.list _) arms d =>
+    let acc := match acc[x]? with
+      | some k => arms.foldl (init := acc) fun acc arm => match arm with
+        | .mk "cons" bs _ => match bs.lookup "tail" with
+          | some t => acc.insert t (k + 1)
+          | none => acc
+        | _ => acc
+      | none => acc
+    let acc := offsetsArms p acc arms
+    match d with | some b => offsetsOf p b acc | none => acc
+  | .match_ _ _ arms d =>
+    let acc := offsetsArms p acc arms
+    match d with | some b => offsetsOf p b acc | none => acc
+  | .if_ _ t e => offsetsOf p e (offsetsOf p t acc)
+  | .loop b => offsetsOf p b acc
+  | _ => acc
+
+def offsetsArms (p : String) (acc : Std.HashMap String Nat) : List Arm → Std.HashMap String Nat
+  | [] => acc
+  | .mk _ _ b :: arms => offsetsArms p (offsetsOf p b acc) arms
+end
+
+mutual
 /-- Does some `assign` pass a derived list (offset > 0) back as `p`? -/
-partial def advances (p : String) (offs : Std.HashMap String Nat) (b : List Stmt) : Bool :=
-  b.any fun st => match st with
-    | .assign ts => ts.any fun (n, e) => n == p && match e with
-      | .var v => (offs[v]?.getD 0) > 0
-      | _ => false
-    | .match_ _ _ arms d => arms.any (fun | .mk _ _ b => advances p offs b) || (d.map (advances p offs)).getD false
-    | .if_ _ t e => advances p offs t || advances p offs e
-    | .loop b => advances p offs b
-    | _ => false
+def advances (p : String) (offs : Std.HashMap String Nat) : List Stmt → Bool
+  | [] => false
+  | st :: rest => advancesStmt p offs st || advances p offs rest
 
-/-- Rewrite list parameter `p` (element type `t`) with cursor `i`. -/
-partial def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) (b : List Stmt) : List Stmt :=
-  let idx (k : Nat) : Expr := if k == 0 then .var i else .prim .index_add [.var i, .lit (.nat k)]
-  let fix (e : Expr) : Expr :=
-    -- any other use of a derived list materialises it
-    substExpr {} (offs.fold (init := {}) fun m v k => m.insert v (.prim .list_drop [.var p, idx k])) e
-  let go := cursorBlock p i t offs
-  b.map fun st => match st with
-    | .match_ (.var x) (.list et) arms d =>
-      match offs[x]? with
-      | none => .match_ (.var x) (.list et) (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
-      | some k =>
-        let arm (c : String) : List (String × String) × List Stmt :=
-          match arms.find? (fun | .mk n _ _ => n == c) with
-          | some (.mk _ bs b) => (bs, b)
-          | none => ([], d.getD [.unreachable_])
-        let (_, nilB) := arm "nil"
-        let (bs, consB) := arm "cons"
-        let consB := go consB
-        let used := countBlock none {} consB
-        let head := match bs.lookup "head" with
-          | some h => if used.contains h then [Stmt.let_ h t (.prim .list_at [.var p, idx k])] else []
-          | none => []
-        .if_ (.prim .list_done [.var p, idx k]) (go nilB) (head ++ consB)
-    | .assign ts =>
-      .assign (ts.foldr (init := []) fun (n, e) acc =>
-        if n == p then
-          match e with
-          | .var v => match offs[v]? with
-            | some 0 => acc
-            | some k => (i, idx k) :: acc
-            | none => (p, fix e) :: (i, .prim .index_zero []) :: acc
-          | _ => (p, fix e) :: (i, .prim .index_zero []) :: acc
-        else (n, fix e) :: acc)
-    | .match_ sc ty arms d => .match_ (fix sc) ty (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
-    | .if_ c th el => .if_ (fix c) (go th) (go el)
-    | .loop b => .loop (go b)
-    | st => mapStmt fix st
+def advancesStmt (p : String) (offs : Std.HashMap String Nat) : Stmt → Bool
+  | .assign ts => ts.any fun (n, e) => n == p && match e with
+    | .var v => (offs[v]?.getD 0) > 0
+    | _ => false
+  | .match_ _ _ arms d =>
+    advancesArms p offs arms || (match d with | some b => advances p offs b | none => false)
+  | .if_ _ t e => advances p offs t || advances p offs e
+  | .loop b => advances p offs b
+  | _ => false
+
+def advancesArms (p : String) (offs : Std.HashMap String Nat) : List Arm → Bool
+  | [] => false
+  | .mk _ _ b :: arms => advances p offs b || advancesArms p offs arms
+end
+
+/-- The index expression of cursor `i` at offset `k`. -/
+def cursorIdx (i : String) (k : Nat) : Expr :=
+  if k == 0 then .var i else .prim .index_add [.var i, .lit (.nat k)]
+
+/-- Any other use of a derived list, in `e`, materialises it (`list_drop`). -/
+def cursorFix (p i : String) (offs : Std.HashMap String Nat) (e : Expr) : Expr :=
+  substExpr {} (offs.fold (init := {}) fun m v k => m.insert v (.prim .list_drop [.var p, cursorIdx i k])) e
+
+mutual
+/-- Rewrite list parameter `p` (element type `t`) with cursor `i`. The arms of a
+match are rewritten first, and the nil and cons arms are then picked from them:
+the same bodies `cursorBlock` would give the picked arms, so the result is the
+same, and the recursion stays structural. -/
+def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) : List Stmt → List Stmt
+  | [] => []
+  | st :: rest => cursorStmt p i t offs st :: cursorBlock p i t offs rest
+
+def cursorStmt (p i : String) (t : Ty) (offs : Std.HashMap String Nat) : Stmt → Stmt
+  | .match_ (.var x) (.list et) arms d =>
+    let arms' := cursorArms p i t offs arms
+    let d' := cursorOpt p i t offs d
+    match offs[x]? with
+    | none => .match_ (.var x) (.list et) arms' d'
+    | some k =>
+      let arm (c : String) : List (String × String) × List Stmt :=
+        match arms'.find? (fun | .mk n _ _ => n == c) with
+        | some (.mk _ bs b) => (bs, b)
+        | none => ([], d'.getD [.unreachable_])
+      let (_, nilB) := arm "nil"
+      let (bs, consB) := arm "cons"
+      let used := countBlock none {} consB
+      let head := match bs.lookup "head" with
+        | some h => if used.contains h then [Stmt.let_ h t (.prim .list_at [.var p, cursorIdx i k])] else []
+        | none => []
+      .if_ (.prim .list_done [.var p, cursorIdx i k]) nilB (head ++ consB)
+  | .assign ts =>
+    .assign (ts.foldr (init := []) fun (n, e) acc =>
+      if n == p then
+        match e with
+        | .var v => match offs[v]? with
+          | some 0 => acc
+          | some k => (i, cursorIdx i k) :: acc
+          | none => (p, cursorFix p i offs e) :: (i, .prim .index_zero []) :: acc
+        | _ => (p, cursorFix p i offs e) :: (i, .prim .index_zero []) :: acc
+      else (n, cursorFix p i offs e) :: acc)
+  | .match_ sc ty arms d =>
+    .match_ (cursorFix p i offs sc) ty (cursorArms p i t offs arms) (cursorOpt p i t offs d)
+  | .if_ c th el => .if_ (cursorFix p i offs c) (cursorBlock p i t offs th) (cursorBlock p i t offs el)
+  | .loop b => .loop (cursorBlock p i t offs b)
+  | st => mapStmt (cursorFix p i offs) st
+
+def cursorArms (p i : String) (t : Ty) (offs : Std.HashMap String Nat) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c bs (cursorBlock p i t offs b) :: cursorArms p i t offs arms
+
+def cursorOpt (p i : String) (t : Ty) (offs : Std.HashMap String Nat) : Option (List Stmt) → Option (List Stmt)
+  | some b => some (cursorBlock p i t offs b)
+  | none => none
+end
+
+/-- The first of `base`, `base2`, `base3`, … that `taken` does not hold: the
+search of a `while` loop over such names, as a bounded recursion. It tries
+`fuel` candidates from index `k`. With `fuel` above the number of names taken,
+the first free one is found within the bound, so the bound changes nothing. -/
+def firstFree (taken : String → Bool) (base : String) : Nat → Nat → String
+  | 0, _ => base
+  | fuel + 1, k =>
+    let n := if k == 0 then base else s!"{base}{k + 1}"
+    if taken n then firstFree taken base fuel (k + 1) else n
 
 /-- Add list cursors to a loop function (see above). `used` are names already
 taken in the function. -/
@@ -784,11 +857,9 @@ def cursorize (params : List (String × Ty)) (used : Std.HashSet String) (body :
     let offs := offsetsOf p b (({} : Std.HashMap String Nat).insert p 0)
     if !advances p offs b then continue
     if offs.toList.any (captured.contains ·.1) then continue
-    let mut i := "i"
-    let mut k := 2
-    while used.contains i || reserved.contains i do
-      i := s!"i{k}"
-      k := k + 1
+    -- the names taken are in `used` or `reserved`: enough candidates to find a free one
+    let i := firstFree (fun n => used.contains n || reserved.contains n) "i"
+      (used.size + reserved.length + 1) 0
     used := used.insert i
     b := cursorBlock p i t offs b
     inits := inits.push (Stmt.var_ i .index (.prim .index_zero []))
@@ -1230,60 +1301,91 @@ def declIdents (ident : Name → String) (conv : String → String) (names : Lis
   return out
 
 mutual
-/-- Local names bound in a block (lambdas included), in order of binding. -/
-partial def localsOfBlock (acc : Array String) : List Stmt → Array String
+/-- Local names bound in a block (lambdas included), in order of binding.
+(Structural, so that proofs can unfold it.) -/
+def localsOfBlock (acc : Array String) : List Stmt → Array String
   | [] => acc
   | st :: rest => localsOfBlock (localsOfStmt acc st) rest
 
-partial def localsOfStmt (acc : Array String) : Stmt → Array String
+def localsOfStmt (acc : Array String) : Stmt → Array String
   | .let_ n _ e | .var_ n _ e => localsOfExpr (acc.push n) e
   | .declare n _ => acc.push n
-  | .assign ts => ts.foldl (fun a (_, e) => localsOfExpr a e) acc
+  | .assign ts => localsOfFields acc ts
   | .match_ s _ arms d =>
-    let acc := arms.foldl (fun a arm => match arm with
-      | .mk _ bs b => localsOfBlock (bs.foldl (fun a (_, l) => a.push l) a) b) (localsOfExpr acc s)
+    let acc := localsOfArms (localsOfExpr acc s) arms
     match d with | some b => localsOfBlock acc b | none => acc
   | .if_ c t e => localsOfBlock (localsOfBlock (localsOfExpr acc c) t) e
   | .loop b => localsOfBlock acc b
   | .return_ e => localsOfExpr acc e
   | _ => acc
 
-partial def localsOfExpr (acc : Array String) : Expr → Array String
+def localsOfArms (acc : Array String) : List Arm → Array String
+  | [] => acc
+  | .mk _ bs b :: arms => localsOfArms (localsOfBlock (bs.foldl (fun a (_, l) => a.push l) acc) b) arms
+
+def localsOfExpr (acc : Array String) : Expr → Array String
   | .lambda ps _ b => localsOfBlock (ps.foldl (fun a (n, _) => a.push n) acc) b
-  | .call _ as | .prim _ as => as.foldl localsOfExpr acc
-  | .apply f as => as.foldl localsOfExpr (localsOfExpr acc f)
+  | .call _ as | .prim _ as => localsOfExprs acc as
+  | .apply f as => localsOfExprs (localsOfExpr acc f) as
   | .field e _ => localsOfExpr acc e
-  | .construct _ _ as => as.foldl (fun a (_, e) => localsOfExpr a e) acc
+  | .construct _ _ as => localsOfFields acc as
   | _ => acc
+
+def localsOfExprs (acc : Array String) : List Expr → Array String
+  | [] => acc
+  | e :: es => localsOfExprs (localsOfExpr acc e) es
+
+def localsOfFields (acc : Array String) : List (String × Expr) → Array String
+  | [] => acc
+  | (_, e) :: es => localsOfFields (localsOfExpr acc e) es
 end
 
 mutual
 /-- Rename every local (binding and use) by `r`. Lowering makes the locals of a
 function unique, so a uniform renaming needs no scoping. -/
-partial def renameBlock (r : String → String) (b : List Stmt) : List Stmt := b.map (renameStmt r)
+def renameBlock (r : String → String) : List Stmt → List Stmt
+  | [] => []
+  | st :: rest => renameStmt r st :: renameBlock r rest
 
-partial def renameStmt (r : String → String) : Stmt → Stmt
+def renameStmt (r : String → String) : Stmt → Stmt
   | .let_ n t e => .let_ (r n) t (renameExpr r e)
   | .var_ n t e => .var_ (r n) t (renameExpr r e)
   | .declare n t => .declare (r n) t
-  | .assign ts => .assign (ts.map fun (n, e) => (r n, renameExpr r e))
-  | .match_ s t arms d => .match_ (renameExpr r s) t
-      (arms.map fun | .mk c bs b => .mk c (bs.map fun (f, l) => (f, r l)) (renameBlock r b))
-      (d.map (renameBlock r))
+  | .assign ts => .assign (renameTargets r ts)
+  | .match_ s t arms d => .match_ (renameExpr r s) t (renameArms r arms)
+      (match d with | some b => some (renameBlock r b) | none => none)
   | .if_ c t e => .if_ (renameExpr r c) (renameBlock r t) (renameBlock r e)
   | .loop b => .loop (renameBlock r b)
   | .return_ e => .return_ (renameExpr r e)
   | st => st
 
-partial def renameExpr (r : String → String) : Expr → Expr
+def renameArms (r : String → String) : List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms => .mk c (bs.map fun (f, l) => (f, r l)) (renameBlock r b) :: renameArms r arms
+
+/-- Assignment targets are locals, so they are renamed too. -/
+def renameTargets (r : String → String) : List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: ts => (r n, renameExpr r e) :: renameTargets r ts
+
+def renameExpr (r : String → String) : Expr → Expr
   | .var n => .var (r n)
   | .lambda ps t b => .lambda (ps.map fun (n, ty) => (r n, ty)) t (renameBlock r b)
-  | .call f as => .call f (as.map (renameExpr r))
-  | .prim op as => .prim op (as.map (renameExpr r))
-  | .apply f as => .apply (renameExpr r f) (as.map (renameExpr r))
+  | .call f as => .call f (renameExprs r as)
+  | .prim op as => .prim op (renameExprs r as)
+  | .apply f as => .apply (renameExpr r f) (renameExprs r as)
   | .field e f => .field (renameExpr r e) f
-  | .construct t c as => .construct t c (as.map fun (n, e) => (n, renameExpr r e))
+  | .construct t c as => .construct t c (renameFields r as)
   | e => e
+
+def renameExprs (r : String → String) : List Expr → List Expr
+  | [] => []
+  | e :: es => renameExpr r e :: renameExprs r es
+
+/-- Field values are not locals: only their expressions are renamed. -/
+def renameFields (r : String → String) : List (String × Expr) → List (String × Expr)
+  | [] => []
+  | (n, e) :: es => (n, renameExpr r e) :: renameFields r es
 end
 
 /-- Rename the parameters and locals of `f` so that `conv` (a backend's
