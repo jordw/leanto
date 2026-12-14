@@ -1,5 +1,6 @@
 import Correctness.Target.TS.Rep
 import Correctness.Target.TS.IRInv
+import Correctness.Eval.PrimEager
 
 /-!
 # Link 3, TypeScript: the tree means what the IR means (proofs-0.8)
@@ -97,6 +98,9 @@ theorem primTpl_string_append (ra rb : TExpr × Nat) :
 
 theorem primTpl_string_eq (ra rb : TExpr × Nat) :
     primTpl .string_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
+
+theorem binOf_eager {op : Prim} {o : BinOp} (ho : binOf op = some o) : Correctness.Eval.Eager op := by
+  cases op <;> simp_all [binOf, Correctness.Eval.Eager]
 
 theorem primTpl_bin {op : Prim} {o : BinOp} (ho : binOf op = some o) {ra rb r : TExpr × Nat}
     (h : primTpl op [ra, rb] = some r) :
@@ -219,7 +223,8 @@ theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
     cases d with
     | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
     | succ d =>
-      simp only [evalExprD, List.mapM_cons, List.mapM_nil] at h
+      rw [Correctness.Eval.evalExprD_prim _ _ _ _ (Or.inl (binOf_eager ho))] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
       obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
       obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
       obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2

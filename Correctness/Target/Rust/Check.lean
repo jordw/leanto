@@ -1,4 +1,5 @@
 import Correctness.Target.Rust.Sem
+import Correctness.Eval.PrimEager
 
 /-!
 # The Rust tree checker is sound against the IR evaluator
@@ -49,6 +50,22 @@ theorem mapM_congr {α β γ : Type} {f : α → EvalM γ} {g : β → EvalM γ}
     apply bind_congr (mapM_congr hrel hrest)
     intro vs
     rfl
+
+theorem FA.length {α β : Type} {r : α → β → Prop} : ∀ {as : List α} {bs : List β}, FA r as bs → as.length = bs.length
+  | _, _, .nil => rfl
+  | _, _, .cons _ h => by simp [FA.length h]
+
+/-- As `evalExprD_prim`, for the Rust tree. -/
+theorem evalRE_prim (rp : RP) (d : Nat) (env : Env) (op : Prim) (form : _) (args : List RExpr)
+    (h : Correctness.Eval.Eager op ∨ args.length ≠ 2) :
+    evalRE rp (d+1) env (.prim op form args) =
+      (args.mapM (evalRE rp d env) >>= fun vs => evalPrim (applyValD d) op vs) := by
+  rcases h with h | h
+  · cases op <;> first | rfl | (exfalso; simp_all [Correctness.Eval.Eager])
+  · match args, h with
+    | [], _ => cases op <;> rfl
+    | [_], _ => cases op <;> rfl
+    | _ :: _ :: _ :: _, _ => cases op <;> rfl
 
 /-! ## The check, as relations -/
 
@@ -165,9 +182,50 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     rename_i op' bs
     obtain ⟨ho, h1⟩ := h'
     subst ho
-    simp only [evalRE, evalExprD, stripR]
-    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
-    intro vs; rfl
+    have hfa := chkEs_FA _ _ h1
+    by_cases hl : Correctness.Eval.Eager op ∨ args.length ≠ 2
+    · rw [evalRE_prim _ _ _ _ _ _ hl,
+        Correctness.Eval.evalExprD_prim _ _ _ _ (by rcases hl with h | h; exact Or.inl h; exact Or.inr (by rwa [← FA.length hfa]))]
+      apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hfa)
+      intro vs; rfl
+    · have hl' : (op = .bool_and ∨ op = .bool_or) ∧ args.length = 2 := by
+        refine ⟨?_, Classical.byContradiction fun h => hl (Or.inr h)⟩
+        by_cases h1' : op = .bool_and
+        · exact Or.inl h1'
+        · by_cases h2' : op = .bool_or
+          · exact Or.inr h2'
+          · exact (hl (Or.inl ⟨h1', h2'⟩)).elim
+      obtain ⟨hop, hlen⟩ := hl'
+      cases hfa with
+      | nil => simp at hlen
+      | cons ha hrest =>
+        cases hrest with
+        | nil => simp at hlen
+        | cons hb hrest2 =>
+          cases hrest2 with
+          | cons => simp at hlen
+          | nil =>
+            have ha' := hE env _ _ ha
+            have hb' := hE env _ _ hb
+            rcases hop with rfl | rfl
+            · simp only [evalRE, evalExprD, stripR]
+              apply bind_congr ha'
+              intro va
+              apply bind_congr rfl
+              intro ba
+              cases ba
+              · rfl
+              · apply bind_congr hb'
+                intro vb; rfl
+            · simp only [evalRE, evalExprD, stripR]
+              apply bind_congr ha'
+              intro va
+              apply bind_congr rfl
+              intro ba
+              cases ba
+              · apply bind_congr hb'
+                intro vb; rfl
+              · rfl
   | call f id args =>
     cases e <;> simp [chkE] at h'
     rename_i g bs
