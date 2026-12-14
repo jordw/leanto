@@ -471,7 +471,7 @@ theorem lowerS_if' {cx : Cx} {c : Expr} {t e : List Stmt} {ts : List TStmt}
 /-- An `if` of a pure condition, with the branches simulated. -/
 theorem sim_if_stmt {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx}
     (hT : cx.types = ty) {c : Expr}
-    (hc : Pure ok c) {rc : TExpr × Nat} (hlc : lowerE cx c = some rc) {t e : List Stmt}
+    (hc : Pure ty ok c) {rc : TExpr × Nat} (hlc : lowerE cx c = some rc) {t e : List Stmt}
     {tt : List TStmt} {te : TElse} (hth : ScopedSim ty tp p ok t tt) (hel : ElseSim ty tp p ok e te)
     {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {fl : Eval.Flow}
     (hk : CallsOK ty tp p ok d) (hr : REnv ty env tenv)
@@ -500,7 +500,7 @@ theorem sim_if_stmt {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop}
 /-- The negated shape: `if (!(c)) { e }` where the then-branch of the IR lowers to nothing. -/
 theorem sim_if_neg {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx}
     (hT : cx.types = ty) {c : Expr}
-    (hc : Pure ok c) {rc : TExpr × Nat} (hlc : lowerE cx c = some rc) {t e : List Stmt}
+    (hc : Pure ty ok c) {rc : TExpr × Nat} (hlc : lowerE cx c = some rc) {t e : List Stmt}
     {ee : List TStmt} (hth : ElseSim ty tp p ok t .none) (hel : ScopedSim ty tp p ok e ee)
     {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {fl : Eval.Flow}
     (hk : CallsOK ty tp p ok d) (hr : REnv ty env tenv)
@@ -531,27 +531,40 @@ theorem sim_if_neg {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} 
 
 /-! ## The checker: which statements the proof covers -/
 
+/-- A structure's constructor is named `mk` (see `Rep`), as a check. -/
+def structOk (ty : Types) (t : Name) (c : String) : Bool :=
+  match ty.get? t with
+  | some (.struct ..) => c == "mk"
+  | _ => true
+
+theorem structOk_sound {ty : Types} {t : Name} {c : String} (h : structOk ty t c = true) :
+    ∀ nm ps fl, ty.get? t = some (.struct nm ps fl) → c = "mk" := by
+  intro nm ps fl hg
+  have hg' : ty[t]? = some (.struct nm ps fl) := hg
+  simp only [structOk, Std.HashMap.get?_eq_getElem?, hg'] at h
+  simpa using h
+
 mutual
 /-- The expressions of `Pure`, as a check (`ok f`: the call of `f` is covered). -/
-def pureB (ok : Name → Bool) : Expr → Bool
+def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .var _ => true
   | .lit (.nat _) => true
   | .lit (.str _) => true
   | .lit (.bool _) => true
   | .lit _ => false
-  | .prim op [a, b] => (binOf op).isSome && pureB ok a && pureB ok b
+  | .prim op [a, b] => (binOf op).isSome && pureB ty ok a && pureB ty ok b
   | .prim _ _ => false
-  | .field e _ => pureB ok e
-  | .construct _ _ fs => pureFs ok fs
-  | .call f as => ok f && pureEs ok as
+  | .field e _ => pureB ty ok e
+  | .construct t c fs => structOk ty t c && pureFs ty ok fs
+  | .call f as => ok f && pureEs ty ok as
   | .apply .. => false
   | .lambda .. => false
-def pureEs (ok : Name → Bool) : List Expr → Bool
+def pureEs (ty : Types) (ok : Name → Bool) : List Expr → Bool
   | [] => true
-  | e :: es => pureB ok e && pureEs ok es
-def pureFs (ok : Name → Bool) : List (String × Expr) → Bool
+  | e :: es => pureB ty ok e && pureEs ty ok es
+def pureFs (ty : Types) (ok : Name → Bool) : List (String × Expr) → Bool
   | [] => true
-  | (_, e) :: es => pureB ok e && pureFs ok es
+  | (_, e) :: es => pureB ty ok e && pureFs ty ok es
 end
 
 /-- `Pure` of every expression of a list. -/
@@ -579,8 +592,8 @@ theorem PureAllF.mem {P : Expr → Prop} : ∀ {fs : List (String × Expr)}, Pur
     · exact PureAllF.mem h.2 q hq
 
 mutual
-theorem pureB_sound (ok : Name → Bool) : ∀ e : Expr, pureB ok e = true →
-    Pure (fun f => ok f = true) e
+theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty ok e = true →
+    Pure ty (fun f => ok f = true) e
   | .var n, _ => .var n
   | .lit (.nat n), _ => .nat n
   | .lit (.str s), _ => .str s
@@ -595,40 +608,41 @@ theorem pureB_sound (ok : Name → Bool) : ∀ e : Expr, pureB ok e = true →
     simp only [pureB, Bool.and_eq_true] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
     obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp h1
-    exact Pure.prim ho (pureB_sound ok a h2) (pureB_sound ok b h3)
+    exact Pure.prim ho (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
   | .prim op (a :: b :: c :: rest), h => by simp [pureB] at h
-  | .field e f, h => Pure.field e f (pureB_sound ok e (by simpa [pureB] using h))
-  | .construct t c fs, h =>
-    Pure.construct t c fs (PureAllF.mem (pureFs_sound ok fs (by simpa [pureB] using h)))
+  | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
+  | .construct t c fs, h => by
+    simp only [pureB, Bool.and_eq_true] at h
+    exact Pure.construct t c fs (structOk_sound h.1) (PureAllF.mem (pureFs_sound ty ok fs h.2))
   | .call f as, h => by
     simp only [pureB, Bool.and_eq_true] at h
-    exact Pure.call f as h.1 (PureAll.mem (pureEs_sound ok as h.2))
+    exact Pure.call f as h.1 (PureAll.mem (pureEs_sound ty ok as h.2))
   | .apply .., h => by simp [pureB] at h
   | .lambda .., h => by simp [pureB] at h
-theorem pureEs_sound (ok : Name → Bool) : ∀ es : List Expr, pureEs ok es = true →
-    PureAll (Pure (fun f => ok f = true)) es
+theorem pureEs_sound (ty : Types) (ok : Name → Bool) : ∀ es : List Expr, pureEs ty ok es = true →
+    PureAll (Pure ty (fun f => ok f = true)) es
   | [], _ => trivial
   | e :: es, h => by
     simp only [pureEs, Bool.and_eq_true] at h
-    exact ⟨pureB_sound ok e h.1, pureEs_sound ok es h.2⟩
-theorem pureFs_sound (ok : Name → Bool) : ∀ fs : List (String × Expr), pureFs ok fs = true →
-    PureAllF (Pure (fun f => ok f = true)) fs
+    exact ⟨pureB_sound ty ok e h.1, pureEs_sound ty ok es h.2⟩
+theorem pureFs_sound (ty : Types) (ok : Name → Bool) : ∀ fs : List (String × Expr), pureFs ty ok fs = true →
+    PureAllF (Pure ty (fun f => ok f = true)) fs
   | [], _ => trivial
   | (n, e) :: fs, h => by
     simp only [pureFs, Bool.and_eq_true] at h
-    exact ⟨pureB_sound ok e h.1, pureFs_sound ok fs h.2⟩
+    exact ⟨pureB_sound ty ok e h.1, pureFs_sound ty ok fs h.2⟩
 end
 
 mutual
 /-- The statements of the proved fragment, as a check. -/
-def goodS (ok : Name → Bool) : Stmt → Bool
-  | .let_ _ _ e => pureB ok e
-  | .return_ e => pureB ok e
-  | .if_ c t e => pureB ok c && goodB ok t && goodB ok e
+def goodS (ty : Types) (ok : Name → Bool) : Stmt → Bool
+  | .let_ _ _ e => pureB ty ok e
+  | .return_ e => pureB ty ok e
+  | .if_ c t e => pureB ty ok c && goodB ty ok t && goodB ty ok e
   | _ => false
-def goodB (ok : Name → Bool) : List Stmt → Bool
+def goodB (ty : Types) (ok : Name → Bool) : List Stmt → Bool
   | [] => true
-  | s :: ss => goodS ok s && goodB ok ss
+  | s :: ss => goodS ty ok s && goodB ty ok ss
 end
 
 /-! ## Scopes: an `if`'s flow is already trimmed -/
@@ -769,12 +783,12 @@ theorem StmtSim.single {ty : Types} {tp : TProg} {p : Program} {ok : Name → Pr
 mutual
 theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
     (hT : cx.types = ty) :
-    ∀ (st : Stmt), goodS okB st = true → ∀ {ts : List TStmt}, lowerS cx st = some ts →
+    ∀ (st : Stmt), goodS ty okB st = true → ∀ {ts : List TStmt}, lowerS cx st = some ts →
       StmtSim ty tp p (fun f => okB f = true) st ts
   | .let_ n t e, hg, ts, hl => by
     simp only [goodS] at hg
     obtain ⟨hsafe, re, a, x, hle, rfl, hx⟩ := lowerS_let hl
-    have he := pureB_sound okB e hg
+    have he := pureB_sound ty okB e hg
     refine StmtSim.single ?_
     intro d env tenv s s' fl hk hr h
     cases d with
@@ -792,7 +806,7 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
   | .return_ e, hg, ts, hl => by
     simp only [goodS] at hg
     obtain ⟨re, hle, rfl⟩ := lowerS_return hl
-    have he := pureB_sound okB e hg
+    have he := pureB_sound ty okB e hg
     refine StmtSim.single ?_
     intro d env tenv s s' fl hk hr h
     cases d with
@@ -808,7 +822,7 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
     obtain ⟨rc, tt, ee, hlc, hlt, hle, hshape⟩ := lowerS_if' hl
     have hth : BlockSim ty tp p (fun f => okB f = true) t tt := sim_block hT t ht hlt
     have hel : BlockSim ty tp p (fun f => okB f = true) e ee := sim_block hT e he hle
-    have hpure := pureB_sound okB c hc
+    have hpure := pureB_sound ty okB c hc
     rcases hshape with ⟨rfl, rfl, rfl⟩ | ⟨rfl, hne, rfl⟩ | ⟨hne, rfl, rfl⟩ | ⟨hne, hne2, rfl⟩ |
       ⟨c'', t'', e'', rfl, rfl⟩
     · rename_i d env tenv s s' fl
@@ -842,7 +856,7 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
 
 theorem sim_block {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
     (hT : cx.types = ty) :
-    ∀ (b : List Stmt), goodB okB b = true → ∀ {tb : List TStmt}, lowerB cx b = some tb →
+    ∀ (b : List Stmt), goodB ty okB b = true → ∀ {tb : List TStmt}, lowerB cx b = some tb →
       BlockSim ty tp p (fun f => okB f = true) b tb
   | [], _, tb, hl => by
     simp only [lowerB, Option.some.injEq] at hl
@@ -861,7 +875,7 @@ translated by `lowerFn`, its tree is `tp`'s, and its body is in the covered frag
 calls are to functions `okB` names too). -/
 def Covered (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
   ∀ f, okB f = true → ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
-    lowerFn ty dec = some tf ∧ goodB okB dec.body = true
+    lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true
 
 theorem sim_calls {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
     (hS : Covered ty tp p okB) :

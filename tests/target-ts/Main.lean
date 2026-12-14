@@ -196,7 +196,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     while again do
       again := false
       for f in all do
-        if cov.contains f.name && !(Correctness.Target.TS.goodB (cov.contains ·) f.body) then
+        if cov.contains f.name && !(Correctness.Target.TS.goodB types (cov.contains ·) f.body) then
           cov := cov.erase f.name
           again := true
     let proved := all.filter fun f => cov.contains f.name

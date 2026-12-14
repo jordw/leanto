@@ -45,18 +45,20 @@ def binOf : Prim → Option BinOp
   | _ => none
 
 /-- The expressions of the proved fragment. -/
-inductive Pure (ok : Name → Prop) : Expr → Prop
-  | var (n : String) : Pure ok (.var n)
-  | nat (n : Nat) : Pure ok (.lit (.nat n))
-  | str (s : String) : Pure ok (.lit (.str s))
-  | bool (b : Bool) : Pure ok (.lit (.bool b))
+inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
+  | var (n : String) : Pure ty ok (.var n)
+  | nat (n : Nat) : Pure ty ok (.lit (.nat n))
+  | str (s : String) : Pure ty ok (.lit (.str s))
+  | bool (b : Bool) : Pure ty ok (.lit (.bool b))
   | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
-      Pure ok a → Pure ok b → Pure ok (.prim op [a, b])
-  | field (e : Expr) (f : String) : Pure ok e → Pure ok (.field e f)
+      Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
+  | field (e : Expr) (f : String) : Pure ty ok e → Pure ty ok (.field e f)
+  /-- A structure's constructor is named `mk` (see `Rep`). -/
   | construct (t : Name) (c : String) (fs : List (String × Expr)) :
-      (∀ q ∈ fs, Pure ok q.2) → Pure ok (.construct t c fs)
+      (∀ nm ps fl, ty.get? t = some (.struct nm ps fl) → c = "mk") →
+      (∀ q ∈ fs, Pure ty ok q.2) → Pure ty ok (.construct t c fs)
   /-- A call of a function the proof has already covered (`ok`), on pure arguments. -/
-  | call (f : Name) (as : List Expr) : ok f → (∀ a ∈ as, Pure ok a) → Pure ok (.call f as)
+  | call (f : Name) (as : List Expr) : ok f → (∀ a ∈ as, Pure ty ok a) → Pure ty ok (.call f as)
 
 theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : t = .big n := by
   cases h; rfl
@@ -347,12 +349,12 @@ theorem Rep.rec_inv {ty : Types} {n : Name} {c : String} {fs : List (String × V
     (h : Rep ty (.rec_ n c fs) t) {f : String} {w : Val} (hw : fs.lookup f = some w) (hf : f ≠ "tag_") :
     ∃ tag tfs tw, t = .obj tag tfs ∧ tfs.lookup (Leanto.Backend.Common.fieldId f) = some tw ∧ Rep ty w tw := by
   cases h with
-  | struct _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
+  | struct _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
   | enum => simp [List.lookup] at hw
   | union _ _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
 
 theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx}
-    (hT : cx.types = ty) {e : Expr} (hp : Pure ok e) : SimE ty tp p ok cx e := by
+    (hT : cx.types = ty) {e : Expr} (hp : Pure ty ok e) : SimE ty tp p ok cx e := by
   induction hp with
   | var n =>
     intro te pr hl d env tenv s s' v hk hr h
@@ -420,7 +422,7 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       show (do let r ← evalE tp n1' tenv (wrapP x 19); memberOf r (Leanto.Backend.Common.fieldId f)) = _
       rw [show evalE tp n1' tenv (wrapP x 19) = some (.obj tag tfs) from he1']
       simpa [memberOf] using hlk'
-  | construct t c fs hfs ih =>
+  | construct t c fs hsc hfs ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨ps, hlf, hct⟩ := lowerE_construct hl
     cases d with
@@ -468,7 +470,7 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
           · rw [if_pos hc] at hct; cases hct
           · rw [if_neg hc] at hct
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hct)
-            exact ⟨n + 1, _, by simp [evalE, hev], Rep.struct hd hrf⟩
+            exact ⟨n + 1, _, by simp [evalE, hev], Rep.struct hd (hsc _ _ _ hd) hrf⟩
   | call f as hf hargs ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨rs, hrs, hr'⟩ := lowerE_call hl
