@@ -1701,8 +1701,73 @@ theorem orig_spec (L : Lin) (lay : Layouts) (hw : L.WF) (hp : L.Pure lay) :
     exact Lin.Spec.step as vs r' v0 sv hasl hdef hpc (PEL_of_forall2 lay (bindParams L.fd.params as) hFa) hlenA
       (hp.typed (bindParams L.fd.params as) vs hpelA) hsv hsvd hsvf hspec hPEe hxn
 
+/-! ## The function, rewritten -/
+
+/-- The rewritten function: the same declaration with the machine's body. -/
+def Lin.coreFn (L : Lin) : FnDecl := { L.fd with body := L.coreBody }
+
+/-- The program with the function replaced by its rewrite. -/
+def Lin.rewrite (L : Lin) (p : Program) : Program :=
+  { p with fns := p.fns.insert L.fd.name L.coreFn }
+
+theorem PE_stack_new (lay : Layouts) (E : Env) : PE lay E (.prim .stack_new []) (.list []) :=
+  PE_prim_arms lay E _ _ [] _ (PEL_nil _ _) (fun ap => arms_stack_new ap) (by simp [Strict])
+
+/-- The theorem, for the recursions of the shape `Lin`: if the original function returns `v` at
+some fuel, the rewritten one returns `v` at some fuel. -/
+theorem unrecurse_lin (L : Lin) (lay : Layouts) (hw : L.WF) (hp : L.Pure lay) (p : Program)
+    (hlay : p.layouts = lay) (hfn : p.fns[L.fd.name]? = some L.fd) (hbody : L.fd.body = L.origBody)
+    (as : List Val) (hdef : ∀ a ∈ as, a ≠ .undef) (v : Val) (fuel : Nat)
+    (h : evalCall p L.fd.name as fuel = .ok v) :
+    ∃ fuel', evalCall (L.rewrite p) L.fd.name as fuel' = .ok v := by
+  rw [evalCall_some p _ as fuel L.fd hfn] at h
+  obtain ⟨s1, hrun⟩ : ∃ s1, runM (callFnD (depthBound p fuel) L.fd as) p { fuel := fuel } = .ok (v, s1) := by
+    cases hr : runM (callFnD (depthBound p fuel) L.fd as) p { fuel := fuel } with
+    | error e => rw [hr] at h; simp [projV] at h
+    | ok x =>
+      obtain ⟨v', s'⟩ := x
+      rw [hr] at h
+      simp only [projV, Except.ok.injEq] at h
+      subst h
+      exact ⟨s', rfl⟩
+  obtain ⟨_, _, _, hlen, _⟩ := callFn_inv _ _ _ p _ v s1 hrun
+  have hspec := orig_spec L lay hw hp _ p _ as v s1 hlay hfn hbody hdef hrun
+  obtain ⟨w2, hw2, T, hT⟩ := machine_runs L lay hw as v hspec [] v (by simp) (by simp [UnwR])
+  have hP := bindParams L.fd.params as
+  have h1 := runs_var lay (bindParams L.fd.params as) L.SK (.list L.tyv) (.prim .stack_new [])
+    (.list []) (PE_stack_new lay _)
+  have h2 := runs_var lay ((L.SK, coerce (.list L.tyv) (.list [])) :: bindParams L.fd.params as)
+    L.D .nat Lin.lit0 (.nat 0) (PE_lit lay _ (.nat 0))
+  have hmenv : (L.D, coerce .nat (.nat 0)) :: (L.SK, coerce (.list L.tyv) (.list [])) ::
+      bindParams L.fd.params as = L.menv [] (bindParams L.fd.params as) := rfl
+  rw [hmenv] at h2
+  have h3 := runs_cons_stop lay (L.menv [] (bindParams L.fd.params as)) (.loop L.loopBody) [] T
+    (.ret w2) (by intro e h; cases h) (runs_loop_stmt lay _ _ _ _ hT)
+  have h4 := runs_cons_next lay _ _ _ _ _ _ _ h2 h3
+  have h5 := runs_cons_next lay _ _ _ _ _ _ _ h1 h4
+  have h6 : Runs lay (fun d => execBlockD d (bindParams L.fd.params as) L.coreBody) _ (.ret w2) := h5
+  have h7 := runs_runBody lay _ L.fd.ret L.coreBody _ w2 h6
+  have h8 := runs_callFn lay L.coreFn as _ _ hlen h7
+  obtain ⟨T', hrun'⟩ : ∃ T', Runs lay (fun d => callFnD d L.coreFn as) T' (coerce L.fd.ret w2) := ⟨_, h8⟩
+  obtain ⟨Dd, hD⟩ := hrun'
+  have hlay' : (L.rewrite p).layouts = lay := hlay
+  have hfn' : (L.rewrite p).fns[L.fd.name]? = some L.coreFn := by
+    simp [Lin.rewrite]
+  refine ⟨max Dd T', ?_⟩
+  rw [evalCall_some _ _ as _ L.coreFn hfn']
+  have hdep : Dd ≤ depthBound (L.rewrite p) (max Dd T') := by
+    unfold depthBound
+    have : max Dd T' + 1 ≤ (max Dd T' + 1) * ((L.rewrite p).nodes + 8) :=
+      Nat.le_mul_of_pos_right _ (by omega)
+    have := Nat.le_max_left Dd T'
+    omega
+  have hres := hD _ hdep (L.rewrite p) { fuel := max Dd T' } (max Dd T') hlay' (Nat.le_max_right _ _)
+  have hres' : runM (callFnD (depthBound (L.rewrite p) (max Dd T')) L.coreFn as) (L.rewrite p)
+      { fuel := max Dd T' } = .ok (coerce L.fd.ret w2, wf { fuel := max Dd T' } (max Dd T' - T')) := hres
+  rw [hres']
+  simp only [projV, hw2]
+
 #print axioms orig_spec
-#print axioms machine_runs
-#print axioms unwind_runs
+#print axioms unrecurse_lin
 
 end Correctness.Passes
