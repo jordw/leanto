@@ -282,4 +282,569 @@ theorem i53ToN53_correct (a : Leanto.Int53) : i53ToN53 a.val = (Leanto.Int53.toN
   show _ = a.val.toNat
   split <;> omega
 
+
+/-! ## List (`VecDeque` behind an `Arc`)
+
+`List<T>` is a `VecDeque<T>`; `Arc::make_mut` copies it when shared, so every
+method is a function on the sequence. The model is Lean's `List T` and the
+`VecDeque`/iterator operations are the H-vec clauses below. The length of a
+`VecDeque` is at most `isize::MAX` (H-len), so every theorem that converts a
+length or an index takes `hlen : xs.length < 2^63`. -/
+
+/-- `usize::MAX` on the 64-bit target. -/
+def USIZE_MAX : Nat := 2 ^ 64 - 1
+
+-- model: std `VecDeque::len`, `push_back`, `push_front`, `pop_back`, `front`, `back`, `get`, `truncate`, `drain(..i)`, `remove`, `IndexMut`, `swap`, `swap_remove_back`: the sequence operations of the same names; `len` is at most `isize::MAX` (H-len).
+def vdLen {α : Type} (xs : List α) : Nat := xs.length
+def vdPushBack {α : Type} (xs : List α) (x : α) : List α := xs ++ [x]
+def vdPushFront {α : Type} (xs : List α) (x : α) : List α := x :: xs
+def vdPopBack {α : Type} (xs : List α) : List α := xs.dropLast
+def vdFront {α : Type} (xs : List α) : Option α := xs.head?
+def vdBack {α : Type} (xs : List α) : Option α := xs.getLast?
+def vdGet {α : Type} (xs : List α) (i : Nat) : Option α := xs[i]?
+def vdTruncate {α : Type} (xs : List α) (n : Nat) : List α := xs.take n
+def vdDrainTo {α : Type} (xs : List α) (i : Nat) : List α := xs.drop i
+def vdRemove {α : Type} (xs : List α) (i : Nat) : List α := xs.eraseIdx i
+def vdSetAt {α : Type} (xs : List α) (i : Nat) (v : α) : List α := xs.set i v
+def vdSwap {α : Type} [Inhabited α] (xs : List α) (i j : Nat) : List α :=
+  (xs.set i (xs.getD j default)).set j (xs.getD i default)
+/-- `swap_remove_back(i)`: remove element `i` and put the last one in its place. -/
+def vdSwapRemoveBack {α : Type} [Inhabited α] (xs : List α) (i : Nat) : Option (α × List α) :=
+  if i < xs.length then some (xs.getD i default, (xs.set i (xs.getD (xs.length - 1) default)).dropLast) else none
+-- model: std `Iterator` adapters `map`, `filter`, `filter_map`, `fold`, `any`, `all`, `find`, `zip`, `enumerate`, `skip`, `take`, `rev`, `partition`, `sum`, `repeat_n`, and `Range`: the sequence operations of the same names, left to right.
+def itSkipTake {α : Type} (xs : List α) (s n : Nat) : List α := (xs.drop s).take n
+
+/-- `.to_usize().unwrap_or(usize::MAX)`. -/
+def usizeOrMax (n : N) : Nat := (n.toUsize).getD USIZE_MAX
+
+theorem usizeOrMax_spec {n : N} (hn : n.Ok) :
+    (n.val < 2 ^ 64 → usizeOrMax n = n.val) ∧ (2 ^ 64 ≤ n.val → usizeOrMax n = USIZE_MAX) := by
+  have h := N.toUsize_spec hn
+  unfold usizeOrMax
+  exact ⟨fun h1 => by rw [h.1 h1]; rfl, fun h1 => by rw [h.2 h1]; rfl⟩
+
+theorem usizeOrMax_take {α : Type} {n : N} (hn : n.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    xs.take (usizeOrMax n) = xs.take n.val ∧ xs.drop (usizeOrMax n) = xs.drop n.val := by
+  have h := usizeOrMax_spec hn
+  by_cases h1 : n.val < 2 ^ 64
+  · rw [h.1 h1]; exact ⟨rfl, rfl⟩
+  · rw [h.2 (by omega)]
+    unfold USIZE_MAX
+    refine ⟨?_, ?_⟩
+    · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+    · rw [List.drop_of_length_le (by omega), List.drop_of_length_le (by omega)]
+
+variable {α β γ : Type}
+
+/- source: runtime/rs/rt.rs
+    pub fn length(&self) -> Nat {
+        Nat::from_usize(self.0.len())
+    }
+-/
+def listLength (xs : List α) : N := .small (vdLen xs)
+
+theorem listLength_spec (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    (listLength xs).Ok ∧ (listLength xs).val = xs.length :=
+  ⟨by show xs.length < 2 ^ 64; omega, rfl⟩
+
+/- source: runtime/rs/rt.rs
+    pub fn cons(head: T, mut tail: List<T>) -> List<T> {
+        tail.make_mut().push_front(head);
+        tail
+    }
+-/
+def listCons (head : α) (tail : List α) : List α := vdPushFront tail head
+
+/- source: runtime/rs/rt.rs
+    pub fn push(mut self, x: T) -> List<T> {
+        self.make_mut().push_back(x);
+        self
+    }
+-/
+def listPush (self : List α) (x : α) : List α := vdPushBack self x
+
+/- source: runtime/rs/rt.rs
+    pub fn pop(mut self) -> List<T> {
+        self.make_mut().pop_back();
+        self
+    }
+-/
+def listPop (self : List α) : List α := vdPopBack self
+
+/- source: runtime/rs/rt.rs
+    pub fn take_last(&mut self) -> T {
+        self.make_mut().pop_back().unwrap()
+    }
+-/
+/-- `none` is the `unwrap` panic on an empty list; otherwise the element and the rest. -/
+def listTakeLast (self : List α) : Option (α × List α) :=
+  (vdBack self).map (fun x => (x, vdPopBack self))
+
+/- source: runtime/rs/rt.rs
+    pub fn append(mut self, ys: List<T>) -> List<T> {
+        if self.is_empty() {
+            return ys;
+        }
+        self.make_mut().extend(ys);
+        self
+    }
+-/
+def listAppend (self ys : List α) : List α :=
+  if self.isEmpty then ys else self ++ ys
+
+/- source: runtime/rs/rt.rs
+    pub fn reverse(mut self) -> List<T> {
+        let v = self.make_mut();
+        v.make_contiguous().reverse();
+        self
+    }
+-/
+def listReverse (self : List α) : List α := self.reverse
+
+theorem listCons_correct (h : α) (t : List α) : listCons h t = h :: t := rfl
+theorem listPush_correct (xs : List α) (x : α) : listPush xs x = xs ++ [x] := rfl
+theorem listPop_correct (xs : List α) : listPop xs = xs.dropLast := rfl
+theorem listTakeLast_correct (xs : List α) :
+    listTakeLast xs = xs.getLast?.map (fun x => (x, xs.dropLast)) := rfl
+theorem listAppend_correct (xs ys : List α) : listAppend xs ys = xs ++ ys := by
+  unfold listAppend; split
+  · rename_i h; rw [List.isEmpty_iff.mp h]; rfl
+  · rfl
+theorem listReverse_correct (xs : List α) : listReverse xs = xs.reverse := rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn map<U>(self, f: impl FnMut(T) -> U) -> List<U> {
+        self.into_iter().map(f).collect()
+    }
+-/
+def listMap (self : List α) (f : α → β) : List β := self.map f
+
+/- source: runtime/rs/rt.rs
+    pub fn filter(self, mut p: impl FnMut(&T) -> bool) -> List<T> {
+        self.into_iter().filter(|x| p(x)).collect()
+    }
+-/
+def listFilter (self : List α) (p : α → Bool) : List α := self.filter p
+
+/- source: runtime/rs/rt.rs
+    pub fn filter_map<U>(self, f: impl FnMut(T) -> Option<U>) -> List<U> {
+        self.into_iter().filter_map(f).collect()
+    }
+-/
+def listFilterMap (self : List α) (f : α → Option β) : List β := self.filterMap f
+
+/- source: runtime/rs/rt.rs
+    pub fn fold<B>(self, init: B, f: impl FnMut(B, T) -> B) -> B {
+        self.into_iter().fold(init, f)
+    }
+-/
+def listFold (self : List α) (init : β) (f : β → α → β) : β := self.foldl f init
+
+/- source: runtime/rs/rt.rs
+    pub fn any(&self, p: impl FnMut(&T) -> bool) -> bool {
+        self.iter().any(p)
+    }
+-/
+def listAny (self : List α) (p : α → Bool) : Bool := self.any p
+
+/- source: runtime/rs/rt.rs
+    pub fn all(&self, p: impl FnMut(&T) -> bool) -> bool {
+        self.iter().all(p)
+    }
+-/
+def listAll (self : List α) (p : α → Bool) : Bool := self.all p
+
+/- source: runtime/rs/rt.rs
+    pub fn find(&self, mut p: impl FnMut(&T) -> bool) -> Option<T> {
+        self.iter().find(|x| p(x)).cloned()
+    }
+-/
+def listFind (self : List α) (p : α → Bool) : Option α := self.find? p
+
+/- source: runtime/rs/rt.rs
+    pub fn partition(self, mut p: impl FnMut(&T) -> bool) -> (List<T>, List<T>) {
+        let (yes, no): (Vec<T>, Vec<T>) = self.into_iter().partition(|x| p(x));
+        (List::from(yes), List::from(no))
+    }
+-/
+def listPartition (self : List α) (p : α → Bool) : List α × List α := self.partition p
+
+/- source: runtime/rs/rt.rs
+    pub fn zip<U: Clone>(self, ys: List<U>) -> List<(T, U)> {
+        self.into_iter().zip(ys).collect()
+    }
+-/
+def listZip (self : List α) (ys : List β) : List (α × β) := self.zip ys
+
+/- source: runtime/rs/rt.rs
+    pub fn foldr<B>(self, init: B, mut f: impl FnMut(T, B) -> B) -> B {
+        let xs: Vec<T> = self.into_iter().collect();
+        xs.into_iter().rev().fold(init, |acc, x| f(x, acc))
+    }
+-/
+def listFoldr (self : List α) (init : β) (f : α → β → β) : β :=
+  self.reverse.foldl (fun acc x => f x acc) init
+
+/- source: runtime/rs/rt.rs
+    pub fn zip_with<U: Clone, V>(self, ys: List<U>, mut f: impl FnMut(T, U) -> V) -> List<V> {
+        self.into_iter().zip(ys).map(|(x, y)| f(x, y)).collect()
+    }
+-/
+def listZipWith (self : List α) (ys : List β) (f : α → β → γ) : List γ :=
+  (self.zip ys).map (fun (x, y) => f x y)
+
+theorem listMap_correct (xs : List α) (f : α → β) : listMap xs f = xs.map f := rfl
+theorem listFilter_correct (xs : List α) (p : α → Bool) : listFilter xs p = xs.filter p := rfl
+theorem listFilterMap_correct (xs : List α) (f : α → Option β) : listFilterMap xs f = xs.filterMap f := rfl
+theorem listFold_correct (xs : List α) (i : β) (f : β → α → β) : listFold xs i f = xs.foldl f i := rfl
+theorem listAny_correct (xs : List α) (p : α → Bool) : listAny xs p = xs.any p := rfl
+theorem listAll_correct (xs : List α) (p : α → Bool) : listAll xs p = xs.all p := rfl
+theorem listFind_correct (xs : List α) (p : α → Bool) : listFind xs p = xs.find? p := rfl
+theorem listPartition_correct (xs : List α) (p : α → Bool) :
+    listPartition xs p = (xs.filter p, xs.filter (fun x => !p x)) := by
+  unfold listPartition; rw [List.partition_eq_filter_filter]; rfl
+theorem listZip_correct (xs : List α) (ys : List β) : listZip xs ys = xs.zip ys := rfl
+theorem listFoldr_correct (xs : List α) (i : β) (f : α → β → β) : listFoldr xs i f = xs.foldr f i := by
+  unfold listFoldr; rw [List.foldr_eq_foldl_reverse]
+theorem listZipWith_correct (xs : List α) (ys : List β) (f : α → β → γ) :
+    listZipWith xs ys f = List.zipWith f xs ys := by
+  unfold listZipWith
+  induction xs generalizing ys with
+  | nil => rfl
+  | cons x xs ih => cases ys with
+    | nil => rfl
+    | cons y ys => simp only [List.zip_cons_cons, List.map_cons, List.zipWith_cons_cons, ih]
+
+
+/-! ### Indexing and slicing: `Nat` positions against `usize` -/
+
+/- source: runtime/rs/rt.rs
+    pub fn head(&self) -> Option<T> {
+        self.front().cloned()
+    }
+-/
+def listHead (self : List α) : Option α := vdFront self
+
+/- source: runtime/rs/rt.rs
+    pub fn last(&self) -> Option<T> {
+        self.back().cloned()
+    }
+-/
+def listLast (self : List α) : Option α := vdBack self
+
+/- source: runtime/rs/rt.rs
+    pub fn head_d(&self, d: T) -> T {
+        self.head().unwrap_or(d)
+    }
+-/
+def listHeadD (self : List α) (d : α) : α := (listHead self).getD d
+
+theorem listHead_correct (xs : List α) : listHead xs = xs.head? := rfl
+theorem listLast_correct (xs : List α) : listLast xs = xs.getLast? := rfl
+theorem listHeadD_correct (xs : List α) (d : α) : listHeadD xs d = xs.headD d := by
+  unfold listHeadD listHead vdFront; cases xs <;> rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn get_nat(&self, i: &Nat) -> Option<T> {
+        i.to_usize().and_then(|i| self.get(i)).cloned()
+    }
+-/
+def listGetNat (self : List α) (i : N) : Option α := (i.toUsize).bind (fun i => vdGet self i)
+
+/- source: runtime/rs/rt.rs
+    pub fn get_d(&self, i: &Nat, d: T) -> T {
+        self.get_nat(i).unwrap_or(d)
+    }
+-/
+def listGetD (self : List α) (i : N) (d : α) : α := (listGetNat self i).getD d
+
+/- source: runtime/rs/rt.rs
+    pub fn at(&self, i: &Nat) -> T {
+        self.get_nat(i).expect("leanto: index in range")
+    }
+-/
+/-- `none` is the `expect` panic. -/
+def listAt (self : List α) (i : N) : Option α := listGetNat self i
+
+theorem listGetNat_correct {i : N} (hi : i.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    listGetNat xs i = xs[i.val]? := by
+  have h := N.toUsize_spec hi
+  unfold listGetNat
+  by_cases h1 : i.val < 2 ^ 64
+  · rw [h.1 h1]; rfl
+  · rw [h.2 (by omega)]
+    simp only [Option.bind_none]
+    symm
+    exact List.getElem?_eq_none (by omega)
+
+theorem listGetD_correct {i : N} (hi : i.Ok) (xs : List α) (d : α) (hlen : xs.length < 2 ^ 63) :
+    listGetD xs i d = xs.getD i.val d := by
+  unfold listGetD; rw [listGetNat_correct hi xs hlen, List.getD_eq_getElem?_getD]
+
+/- source: runtime/rs/rt.rs
+    pub fn take(self, n: &Nat) -> List<T> {
+        let n = n.to_usize().unwrap_or(usize::MAX);
+        if n >= self.len() {
+            return self;
+        }
+        let mut v = self.into_deque();
+        v.truncate(n);
+        List::wrap(v)
+    }
+-/
+def listTake (self : List α) (n : N) : List α :=
+  let n := usizeOrMax n
+  if n ≥ vdLen self then self else vdTruncate self n
+
+/- source: runtime/rs/rt.rs
+    pub fn skip(self, i: usize) -> List<T> {
+        if i == 0 {
+            return self;
+        }
+        if i >= self.len() {
+            return List::new();
+        }
+        let mut v = self.into_deque();
+        v.drain(..i);
+        List::wrap(v)
+    }
+-/
+def listSkip (self : List α) (i : Nat) : List α :=
+  if i = 0 then self
+  else if i ≥ vdLen self then []
+  else vdDrainTo self i
+
+/- source: runtime/rs/rt.rs
+    pub fn drop(self, n: &Nat) -> List<T> {
+        self.skip(n.to_usize().unwrap_or(usize::MAX))
+    }
+-/
+def listDrop (self : List α) (n : N) : List α := listSkip self (usizeOrMax n)
+
+theorem listTake_correct {n : N} (hn : n.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    listTake xs n = xs.take n.val := by
+  have := (usizeOrMax_take hn xs hlen).1
+  unfold listTake vdLen vdTruncate
+  dsimp only
+  split
+  · rename_i h; rw [← this, List.take_of_length_le h]
+  · rw [this]
+
+theorem listSkip_correct (xs : List α) (i : Nat) : listSkip xs i = xs.drop i := by
+  unfold listSkip vdLen vdDrainTo
+  split
+  · rename_i h; subst h; rfl
+  · split
+    · rename_i h h2; exact (List.drop_of_length_le h2).symm
+    · rfl
+
+theorem listDrop_correct {n : N} (hn : n.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    listDrop xs n = xs.drop n.val := by
+  unfold listDrop; rw [listSkip_correct, (usizeOrMax_take hn xs hlen).2]
+
+/- source: runtime/rs/rt.rs
+fn range_of(len: usize, start: &Nat, stop: &Nat) -> std::ops::Range<usize> {
+    let stop = stop.to_usize().unwrap_or(usize::MAX).min(len);
+    let start = start.to_usize().unwrap_or(usize::MAX).min(stop);
+    start..stop
+}
+-/
+/-- A range as (start, end). -/
+def rangeOf (len : Nat) (start stop : N) : Nat × Nat :=
+  let stop := hostMin (usizeOrMax stop) len
+  let start := hostMin (usizeOrMax start) stop
+  (start, stop)
+
+/- source: runtime/rs/rt.rs
+    pub fn extract(self, start: &Nat, stop: &Nat) -> List<T> {
+        let r = range_of(self.len(), start, stop);
+        if r.start == 0 && r.end == self.len() {
+            return self;
+        }
+        self.iter().skip(r.start).take(r.len()).cloned().collect()
+    }
+-/
+def listExtract (self : List α) (start stop : N) : List α :=
+  let r := rangeOf (vdLen self) start stop
+  if r.1 = 0 ∧ r.2 = vdLen self then self
+  else itSkipTake self r.1 (r.2 - r.1)
+
+theorem usizeOrMax_eq {n : N} (hn : n.Ok) :
+    usizeOrMax n = if n.val < 2 ^ 64 then n.val else USIZE_MAX := by
+  have h := usizeOrMax_spec hn
+  by_cases h1 : n.val < 2 ^ 64
+  · rw [if_pos h1, h.1 h1]
+  · rw [if_neg h1, h.2 (by omega)]
+
+theorem slice_eq (xs : List α) (L sv tv : Nat) (hL : xs.length = L) :
+    (xs.drop (min sv (min tv L))).take (min tv L - min sv (min tv L)) = (xs.drop sv).take (tv - sv) := by
+  by_cases hs : sv ≤ min tv L
+  · have e1 : min sv (min tv L) = sv := by omega
+    rw [e1]
+    by_cases htl : tv ≤ L
+    · have : min tv L = tv := by omega
+      rw [this]
+    · have : min tv L = L := by omega
+      rw [this, List.take_of_length_le (by simp; omega), List.take_of_length_le (by simp; omega)]
+  · have e1 : min sv (min tv L) = min tv L := by omega
+    rw [e1, Nat.sub_self, List.take_zero]
+    by_cases htl : tv ≤ L
+    · have : tv - sv = 0 := by omega
+      rw [this, List.take_zero]
+    · rw [List.drop_of_length_le (by omega)]; simp
+
+theorem hostMin_usz {n : N} (hn : n.Ok) (L : Nat) (hL : L < 2 ^ 63) :
+    hostMin (usizeOrMax n) L = min n.val L := by
+  rw [usizeOrMax_eq hn]; unfold hostMin USIZE_MAX
+  split <;> split <;> omega
+
+/-- `Array.extract xs start stop`, as lists: `(xs.drop start).take (stop - start)`. -/
+theorem listExtract_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) :
+    listExtract xs start stop = (xs.drop start.val).take (stop.val - start.val) := by
+  unfold listExtract rangeOf vdLen itSkipTake
+  dsimp only
+  have e2 := hostMin_usz h2 xs.length hlen
+  have e1 := hostMin_usz h1 (min stop.val xs.length) (by omega)
+  rw [e2, e1]
+  rw [← slice_eq xs xs.length start.val stop.val rfl]
+  split
+  · rename_i h
+    rw [h.1, h.2, List.drop_zero, Nat.sub_zero, List.take_of_length_le (by omega)]
+  · rfl
+
+
+/-- `i.to_usize().filter(|i| *i < len)`. -/
+def idxBelow (len : Nat) (i : N) : Option Nat := (i.toUsize).filter (fun i => i < len)
+
+theorem idxBelow_spec {i : N} (hi : i.Ok) (len : Nat) (hlen : len < 2 ^ 63) :
+    (idxBelow len i = some i.val ∧ i.val < len) ∨ (idxBelow len i = none ∧ len ≤ i.val) := by
+  have h := N.toUsize_spec hi
+  unfold idxBelow
+  by_cases h1 : i.val < 2 ^ 64
+  · rw [h.1 h1]
+    by_cases h2 : i.val < len
+    · left; exact ⟨by simp [h2], h2⟩
+    · right; exact ⟨by simp; omega, by omega⟩
+  · rw [h.2 (by omega)]; right; exact ⟨rfl, by omega⟩
+
+/- source: runtime/rs/rt.rs
+    pub fn erase_idx(mut self, i: &Nat) -> List<T> {
+        if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
+            self.make_mut().remove(i);
+        }
+        self
+    }
+-/
+def listEraseIdx (self : List α) (i : N) : List α :=
+  match idxBelow (vdLen self) i with
+  | some i => vdRemove self i
+  | none => self
+
+/- source: runtime/rs/rt.rs
+    pub fn erase_idx_bang(self, i: &Nat) -> List<T> {
+        match i.to_usize().filter(|i| *i < self.len()) {
+            Some(_) => self.erase_idx(i),
+            None => List::new(),
+        }
+    }
+-/
+def listEraseIdxBang (self : List α) (i : N) : List α :=
+  match idxBelow (vdLen self) i with
+  | some _ => listEraseIdx self i
+  | none => []
+
+/- source: runtime/rs/rt.rs
+    pub fn set(mut self, i: &Nat, v: T) -> List<T> {
+        if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
+            self.make_mut()[i] = v;
+        }
+        self
+    }
+-/
+def listSet (self : List α) (i : N) (v : α) : List α :=
+  match idxBelow (vdLen self) i with
+  | some i => vdSetAt self i v
+  | none => self
+
+theorem listEraseIdx_correct {i : N} (hi : i.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    listEraseIdx xs i = xs.eraseIdx i.val := by
+  unfold listEraseIdx vdLen
+  rcases idxBelow_spec hi xs.length hlen with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1]; rfl
+  · rw [h1]; exact (List.eraseIdx_of_length_le h2).symm
+
+/-- `Array.eraseIdx!`: out of range gives the empty array (Lean's `default`). -/
+theorem listEraseIdxBang_correct {i : N} (hi : i.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    listEraseIdxBang xs i = if i.val < xs.length then xs.eraseIdx i.val else [] := by
+  unfold listEraseIdxBang vdLen
+  rcases idxBelow_spec hi xs.length hlen with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1, if_pos h2]; exact listEraseIdx_correct hi xs hlen
+  · rw [h1, if_neg (by omega)]
+
+/-- `Array.set!`: out of range leaves the array unchanged. -/
+theorem listSet_correct {i : N} (hi : i.Ok) (xs : List α) (v : α) (hlen : xs.length < 2 ^ 63) :
+    listSet xs i v = xs.set i.val v := by
+  unfold listSet vdLen
+  rcases idxBelow_spec hi xs.length hlen with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1]; rfl
+  · rw [h1]; exact (List.set_eq_of_length_le h2).symm
+
+/- source: runtime/rs/rt.rs
+    pub fn modify(mut self, i: &Nat, f: impl FnOnce(T) -> T) -> List<T> {
+        if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
+            // take the element out (the last one fills its slot), so that
+            // `f` gets it unshared when this list is: cloning it instead
+            // would make `f` copy it to update it
+            let v = self.make_mut();
+            let x = v.swap_remove_back(i).expect("i < len");
+            v.push_back(f(x));
+            let last = v.len() - 1;
+            v.swap(i, last);
+        }
+        self
+    }
+-/
+def listModify [Inhabited α] (self : List α) (i : N) (f : α → α) : List α :=
+  match idxBelow (vdLen self) i with
+  | some i =>
+    match vdSwapRemoveBack self i with
+    | some (x, v) =>
+      let v := vdPushBack v (f x)
+      let last := vdLen v - 1
+      vdSwap v i last
+    | none => self
+  | none => self
+
+theorem modify_core [Inhabited α] (xs : List α) (i : Nat) (hi : i < xs.length) (fx : α) :
+    vdSwap (((xs.set i (xs.getD (xs.length - 1) default)).dropLast) ++ [fx]) i
+      (((xs.set i (xs.getD (xs.length - 1) default)).dropLast ++ [fx]).length - 1) = xs.set i fx := by
+  apply List.ext_getElem?
+  intro j
+  unfold vdSwap
+  have hl : ((xs.set i (xs.getD (xs.length - 1) default)).dropLast ++ [fx]).length = xs.length := by
+    simp; omega
+  rw [hl]
+  simp only [List.getElem?_set, List.getD_eq_getElem?_getD, List.getElem?_append, List.getElem?_dropLast,
+    List.length_dropLast, List.length_set]
+  have hn : 0 < xs.length := by omega
+  by_cases h1 : xs.length - 1 = j <;> by_cases h2 : i = j <;> by_cases h3 : i < xs.length - 1 <;>
+    by_cases h4 : j < xs.length - 1 <;> by_cases h5 : j < xs.length <;> by_cases h6 : i < j <;>
+    simp [h1, h2, h3, h4, h5, h6, hl, hi, List.getElem?_eq_none_iff, List.getElem?_cons] <;> (try omega)
+
+theorem listModify_correct [Inhabited α] {i : N} (hi : i.Ok) (xs : List α) (f : α → α)
+    (hlen : xs.length < 2 ^ 63) :
+    listModify xs i f = if h : i.val < xs.length then xs.set i.val (f xs[i.val]) else xs := by
+  unfold listModify vdLen
+  rcases idxBelow_spec hi xs.length hlen with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1, dif_pos h2]
+    dsimp only
+    unfold vdSwapRemoveBack
+    rw [if_pos h2]
+    dsimp only
+    have hg : xs.getD i.val default = xs[i.val] := by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]; rfl
+    rw [hg]
+    exact modify_core xs i.val h2 _
+  · rw [h1, dif_neg (by omega)]
+
 end Correctness.Runtime.RustStd
