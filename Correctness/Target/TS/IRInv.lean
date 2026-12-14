@@ -139,5 +139,102 @@ theorem arms_string_eq (h : runM (evalPrimArms ap .string_eq [a, b]) p s = .ok (
   obtain ⟨rfl, rfl⟩ := strOf_ok hy
   exact ⟨x, y, rfl, rfl, rfl, rfl⟩
 
+/-- `a` is an integer value of value `x`: an `Int`, or a `Nat` (which `intOf` accepts). -/
+def IntV (a : Val) (x : Int) : Prop := a = .int x ∨ ∃ n : Nat, a = .nat n ∧ x = n
+
+theorem intOf_ok {n : Int} (h : runM (intOf a) p s = .ok (n, s1)) : IntV a n ∧ s1 = s := by
+  cases a <;> simp only [intOf] at h <;> first
+    | (cases h; exact ⟨Or.inl rfl, rfl⟩)
+    | (cases h; exact ⟨Or.inr ⟨_, rfl, rfl⟩, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem arms_nat_sub (h : runM (evalPrimArms ap .nat_sub [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x - y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_nat_div (h : runM (evalPrimArms ap .nat_div [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x / y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_nat_mod (h : runM (evalPrimArms ap .nat_mod [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x % y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem arms_int_add (h : runM (evalPrimArms ap .int_add [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (x + y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_sub (h : runM (evalPrimArms ap .int_sub [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (x - y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_mul (h : runM (evalPrimArms ap .int_mul [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (x * y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_div (h : runM (evalPrimArms ap .int_div [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (Int.ediv x y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_mod (h : runM (evalPrimArms ap .int_mod [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (Int.emod x y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_eq (h : runM (evalPrimArms ap .int_eq [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .bool (decide (x = y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_lt (h : runM (evalPrimArms ap .int_lt [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .bool (decide (x < y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
+theorem arms_int_le (h : runM (evalPrimArms ap .int_le [a, b]) p s = .ok (v, s')) :
+    ∃ x y, IntV a x ∧ IntV b y ∧ v = .bool (decide (x ≤ y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  obtain ⟨hb, rfl⟩ := intOf_ok hy
+  exact ⟨x, y, ha, hb, rfl, rfl⟩
+
 end arms
 end Correctness.Eval
