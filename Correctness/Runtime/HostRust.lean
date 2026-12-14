@@ -47,7 +47,7 @@ def i64CheckedDivEuclid (x y : Int) : Option Int :=
   if y = 0 then none else if I64 (x / y) then some (x / y) else none
 -- model: Rust `i64::checked_rem_euclid`: `None` when y = 0 or MIN % -1 overflows, else the Euclidean remainder in [0, |b|).
 def i64CheckedRemEuclid (x y : Int) : Option Int :=
-  if y = 0 then none else some (x % y)
+  if y = 0 ∨ ¬ I64 (x / y) then none else some (x % y)
 -- model: Rust `i64::unsigned_abs`: |x| as a u64.
 def i64UnsignedAbs (x : Int) : Nat := x.natAbs
 
