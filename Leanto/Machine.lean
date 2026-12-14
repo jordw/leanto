@@ -70,12 +70,29 @@ it never gets deep; it stays as it was.
 
 namespace Leanto.IR
 
+/-! Every function of this pass is total (structural recursion on the syntax, or on
+a fuel argument where the recursion is not on the syntax), so that proofs can
+unfold it. Each computes what the `partial` definition it replaces computed: a
+list is folded left to right, a `none` stops at the same point, and a `while`
+over candidate names is the bounded search `firstFree`. -/
+
+mutual
 /-- Does `b` loop (not counting lambdas)? -/
-partial def hasLoop (b : List Stmt) : Bool := b.any fun s => match s with
+def hasLoop : List Stmt → Bool
+  | [] => false
+  | s :: rest => hasLoopStmt s || hasLoop rest
+
+def hasLoopStmt : Stmt → Bool
   | .loop _ => true
   | .if_ _ t e => hasLoop t || hasLoop e
-  | .match_ _ _ arms d => arms.any (fun (.mk _ _ b) => hasLoop b) || (d.map hasLoop).getD false
+  | .match_ _ _ arms d =>
+    hasLoopArms arms || (match d with | some b => hasLoop b | none => false)
   | _ => false
+
+def hasLoopArms : List Arm → Bool
+  | [] => false
+  | .mk _ _ b :: arms => hasLoop b || hasLoopArms arms
+end
 
 end Leanto.IR
 
@@ -89,48 +106,87 @@ open Lean (Name)
 mutual
 /-- Calls of a member in `e`, not counting lambdas; `none` if one is in a
 lambda or under a lazy operator. -/
-partial def callsExpr (isM : Name → Bool) : Expr → Option Nat
+def callsExpr (isM : Name → Bool) : Expr → Option Nat
   | .call g as => do
-    let n ← as.foldlM (fun n a => (n + ·) <$> callsExpr isM a) 0
+    let n ← callsExprs isM as 0
     return if isM g then n + 1 else n
   | .prim op as =>
-    if (op == .bool_and || op == .bool_or) && as.any (fun a => callsExpr isM a != some 0) then none
-    else as.foldlM (fun n a => (n + ·) <$> callsExpr isM a) 0
+    if (op == .bool_and || op == .bool_or) && anyLazyCalls isM as then none
+    else callsExprs isM as 0
   | .apply g as => do
     let n ← callsExpr isM g
-    as.foldlM (fun n a => (n + ·) <$> callsExpr isM a) n
+    callsExprs isM as n
   | .field e _ => callsExpr isM e
-  | .construct _ _ as => as.foldlM (fun n (_, a) => (n + ·) <$> callsExpr isM a) 0
+  | .construct _ _ as => callsFields isM as 0
   | .lambda _ _ b => if (callsBlock isM b).getD 1 > 0 then none else some 0
   | _ => some 0
 
-partial def callsBlock (isM : Name → Bool) (b : List Stmt) : Option Nat :=
-  b.foldlM (fun n s => (n + ·) <$> callsStmt isM s) 0
+/-- Whether some argument has a call that is not `some 0`. -/
+def anyLazyCalls (isM : Name → Bool) : List Expr → Bool
+  | [] => false
+  | a :: as => callsExpr isM a != some 0 || anyLazyCalls isM as
 
-partial def callsStmt (isM : Name → Bool) : Stmt → Option Nat
+/-- The calls of each expression of a list, added to `n`. -/
+def callsExprs (isM : Name → Bool) : List Expr → Nat → Option Nat
+  | [], n => some n
+  | a :: as, n => match callsExpr isM a with
+    | some k => callsExprs isM as (n + k)
+    | none => none
+
+def callsFields (isM : Name → Bool) : List (String × Expr) → Nat → Option Nat
+  | [], n => some n
+  | (_, a) :: as, n => match callsExpr isM a with
+    | some k => callsFields isM as (n + k)
+    | none => none
+
+def callsBlock (isM : Name → Bool) (b : List Stmt) : Option Nat := callsStmts isM b 0
+
+def callsStmts (isM : Name → Bool) : List Stmt → Nat → Option Nat
+  | [], n => some n
+  | s :: rest, n => match callsStmt isM s with
+    | some k => callsStmts isM rest (n + k)
+    | none => none
+
+def callsStmt (isM : Name → Bool) : Stmt → Option Nat
   | .let_ _ _ e | .var_ _ _ e | .return_ e => callsExpr isM e
-  | .assign ts => ts.foldlM (fun n (_, e) => (n + ·) <$> callsExpr isM e) 0
+  | .assign ts => callsFields isM ts 0
   | .match_ s _ arms d => do
     let n ← callsExpr isM s
-    let n ← arms.foldlM (fun n (.mk _ _ b) => (n + ·) <$> callsBlock isM b) n
+    let n ← callsArms isM arms n
     match d with | some b => (n + ·) <$> callsBlock isM b | none => pure n
   | .if_ c t e => do return (← callsExpr isM c) + (← callsBlock isM t) + (← callsBlock isM e)
   | .loop b => callsBlock isM b
   | _ => some 0
+
+def callsArms (isM : Name → Bool) : List Arm → Nat → Option Nat
+  | [], n => some n
+  | .mk _ _ b :: arms, n => match callsBlock isM b with
+    | some k => callsArms isM arms (n + k)
+    | none => none
 end
 
+mutual
 /-- The most calls of a member on one path through `b` (`none` as above). -/
-partial def pathCalls (isM : Name → Bool) : List Stmt → Option Nat
+def pathCalls (isM : Name → Bool) : List Stmt → Option Nat
   | [] => some 0
   | s :: rest => do
-    let here ← match s with
-      | .if_ c t e => do return (← callsExpr isM c) + max (← pathCalls isM t) (← pathCalls isM e)
-      | .match_ sc _ arms d => do
-        let a ← arms.foldlM (fun m (.mk _ _ b) => (max m ·) <$> pathCalls isM b) 0
-        let a ← match d with | some b => (max a ·) <$> pathCalls isM b | none => pure a
-        return (← callsExpr isM sc) + a
-      | s => callsStmt isM s
+    let here ← pathStmt isM s
     return here + (← pathCalls isM rest)
+
+def pathStmt (isM : Name → Bool) : Stmt → Option Nat
+  | .if_ c t e => do return (← callsExpr isM c) + max (← pathCalls isM t) (← pathCalls isM e)
+  | .match_ sc _ arms d => do
+    let a ← pathArms isM arms 0
+    let a ← match d with | some b => (max a ·) <$> pathCalls isM b | none => pure a
+    return (← callsExpr isM sc) + a
+  | s => callsStmt isM s
+
+def pathArms (isM : Name → Bool) : List Arm → Nat → Option Nat
+  | [], m => some m
+  | .mk _ _ b :: arms, m => match pathCalls isM b with
+    | some k => pathArms isM arms (max m k)
+    | none => none
+end
 
 /-! ## The machine -/
 
@@ -174,11 +230,10 @@ def fresh (base : String) : GM String := do
   -- `r2` copied again is `r3`, not `r22`
   let stem := (base.toList.reverse.dropWhile Char.isDigit).reverse
   let base := if stem.isEmpty then base else String.ofList stem
-  let mut n := base
-  let mut k := 2
-  while s.used.contains n || reserved.contains n do
-    n := s!"{base}{k}"
-    k := k + 1
+  -- the first of `base`, `base2`, `base3`, … that is free (a bounded search: with
+  -- more candidates than names taken, one is free)
+  let n := firstFree (fun n => s.used.contains n || reserved.contains n) base
+    (s.used.size + reserved.length + 1) 0
   modify fun s => { s with used := s.used.insert n }
   return n
 
@@ -187,7 +242,7 @@ def fail : GM Unit := modify ({ · with ok := false })
 def tyOf (v : String) : GM (Option Ty) := return (← get).tys[v]?
 
 /-- A short name for a stack of `t`s. -/
-partial def tyLabel : Ty → String
+def tyLabel : Ty → String
   | .nat => "nat" | .int => "int" | .bool => "bool" | .string => "str" | .unit => "unit"
   | .float => "float"
   | .char => "char" | .uint b => s!"u{b}" | .sint b => s!"i{b}" | .index => "idx" | .bounded false => "n53"
@@ -220,12 +275,33 @@ def pop (v : String) (t : Ty) (mutable : Bool := false) : GM (List Stmt) := do
 
 def lit (k : Nat) : Expr := .prim .n53_lit [.lit (.nat k)]
 
+mutual
+/-- The number of statements of a block, nested ones included: the fuel `gen`
+needs (each step of it takes apart a statement, or moves the code after a branch into
+it, which is smaller than the branch and the code together). -/
+def blockSize : List Stmt → Nat
+  | [] => 0
+  | s :: rest => stmtSize s + blockSize rest
+
+def stmtSize : Stmt → Nat
+  | .if_ _ t e => 1 + blockSize t + blockSize e
+  | .match_ _ _ arms d =>
+    1 + armsSize arms + (match d with | some b => blockSize b | none => 0)
+  | .loop b => 1 + blockSize b
+  | _ => 1
+
+def armsSize : List Arm → Nat
+  | [] => 0
+  | .mk _ _ b :: arms => blockSize b + armsSize arms
+end
+
+
 /-! ### Calls bound to locals -/
 
 mutual
 /-- `e` with every call of a member bound to a fresh local before it, in
 evaluation order (arguments first). -/
-partial def hoist (isM : Name → Bool) (retOf : Name → Ty) : Expr → GM (List Stmt × Expr)
+def hoist (isM : Name → Bool) (retOf : Name → Ty) : Expr → GM (List Stmt × Expr)
   | .call g as => do
     let (ls, as) ← hoistAll isM retOf as
     if isM g then
@@ -244,19 +320,26 @@ partial def hoist (isM : Name → Bool) (retOf : Name → Ty) : Expr → GM (Lis
     return (l1 ++ l2, .apply f as)
   | .field e x => do let (ls, e) ← hoist isM retOf e; return (ls, .field e x)
   | .construct t c as => do
-    let (ls, es) ← hoistAll isM retOf (as.map (·.2))
-    return (ls, .construct t c (as.zip es |>.map fun ((n, _), e) => (n, e)))
+    let (ls, es) ← hoistFields isM retOf as
+    return (ls, .construct t c es)
   | e => return ([], e)
 
-partial def hoistAll (isM : Name → Bool) (retOf : Name → Ty) (as : List Expr) :
-    GM (List Stmt × List Expr) := do
-  let mut ls := []
-  let mut out := []
-  for a in as do
+/-- `hoist` of each expression of a list, in order. -/
+def hoistAll (isM : Name → Bool) (retOf : Name → Ty) : List Expr → GM (List Stmt × List Expr)
+  | [] => return ([], [])
+  | a :: as => do
     let (l, a) ← hoist isM retOf a
-    ls := ls ++ l
-    out := out ++ [a]
-  return (ls, out)
+    let (ls, as) ← hoistAll isM retOf as
+    return (l ++ ls, a :: as)
+
+/-- `hoist` of the expression of each field or target, in order (names kept). -/
+def hoistFields (isM : Name → Bool) (retOf : Name → Ty) :
+    List (String × Expr) → GM (List Stmt × List (String × Expr))
+  | [] => return ([], [])
+  | (n, a) :: as => do
+    let (l, a) ← hoist isM retOf a
+    let (ls, as) ← hoistFields isM retOf as
+    return (l ++ ls, (n, a) :: as)
 end
 
 /-- A call of a member whose arguments call none. -/
@@ -264,80 +347,130 @@ def directCall? (isM : Name → Bool) : Expr → Option (Name × List Expr)
   | .call g as => if isM g && as.all (callsExpr isM · == some 0) then some (g, as) else none
   | _ => none
 
+mutual
 /-- Bind every call of a member to a local of its own (`let r := g a`),
 except a tail call (`return g a`). -/
-partial def normalize (isM : Name → Bool) (retOf : Name → Ty) : List Stmt → GM (List Stmt)
+def normalize (isM : Name → Bool) (retOf : Name → Ty) : List Stmt → GM (List Stmt)
   | [] => return []
   | s :: rest => do
-    let s' ← match s with
-      | .let_ n t (.call g as) =>
-        if !isM g then do let (ls, e) ← hoist isM retOf (.call g as); pure (ls ++ [.let_ n t e]) else
-        let (ls, as) ← hoistAll isM retOf as; pure (ls ++ [.let_ n t (.call g as)])
-      | .let_ n t e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.let_ n t e])
-      | .var_ n t e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.var_ n t e])
-      | .return_ (.call g as) =>
-        if !isM g then do let (ls, e) ← hoist isM retOf (.call g as); pure (ls ++ [.return_ e]) else
-        let (ls, as) ← hoistAll isM retOf as; pure (ls ++ [.return_ (.call g as)])
-      | .return_ e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.return_ e])
-      | .assign ts => do
-        let (ls, es) ← hoistAll isM retOf (ts.map (·.2))
-        pure (ls ++ [.assign (ts.zip es |>.map fun ((n, _), e) => (n, e))])
-      | .if_ c t e => do
-        let (ls, c) ← hoist isM retOf c
-        pure (ls ++ [.if_ c (← normalize isM retOf t) (← normalize isM retOf e)])
-      | .match_ sc ty arms d => do
-        let (ls, sc) ← hoist isM retOf sc
-        let arms ← arms.mapM fun (.mk c bs b) => return Arm.mk c bs (← normalize isM retOf b)
-        pure (ls ++ [.match_ sc ty arms (← d.mapM (normalize isM retOf))])
-      | .loop _ | .continue_ => do fail; pure [s]
-      | s => pure [s]
+    let s' ← normalizeStmt isM retOf s
     return s' ++ (← normalize isM retOf rest)
+
+def normalizeStmt (isM : Name → Bool) (retOf : Name → Ty) : Stmt → GM (List Stmt)
+  | .let_ n t (.call g as) =>
+    if !isM g then do let (ls, e) ← hoist isM retOf (.call g as); pure (ls ++ [.let_ n t e]) else
+    do let (ls, as) ← hoistAll isM retOf as; pure (ls ++ [.let_ n t (.call g as)])
+  | .let_ n t e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.let_ n t e])
+  | .var_ n t e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.var_ n t e])
+  | .return_ (.call g as) =>
+    if !isM g then do let (ls, e) ← hoist isM retOf (.call g as); pure (ls ++ [.return_ e]) else
+    do let (ls, as) ← hoistAll isM retOf as; pure (ls ++ [.return_ (.call g as)])
+  | .return_ e => do let (ls, e) ← hoist isM retOf e; pure (ls ++ [.return_ e])
+  | .assign ts => do
+    let (ls, ts) ← hoistFields isM retOf ts
+    pure (ls ++ [.assign ts])
+  | .if_ c t e => do
+    let (ls, c) ← hoist isM retOf c
+    let t ← normalize isM retOf t
+    let e ← normalize isM retOf e
+    pure (ls ++ [.if_ c t e])
+  | .match_ sc ty arms d => do
+    let (ls, sc) ← hoist isM retOf sc
+    let arms ← normalizeArms isM retOf arms
+    let d ← match d with
+      | some b => do pure (some (← normalize isM retOf b))
+      | none => pure none
+    pure (ls ++ [.match_ sc ty arms d])
+  | s@(.loop _) | s@.continue_ => do fail; pure [s]
+  | s => pure [s]
+
+def normalizeArms (isM : Name → Bool) (retOf : Name → Ty) : List Arm → GM (List Arm)
+  | [] => return []
+  | .mk c bs b :: arms => do
+    let b ← normalize isM retOf b
+    let arms ← normalizeArms isM retOf arms
+    return Arm.mk c bs b :: arms
+end
 
 /-! ### Reads, assignments and copies -/
 
 mutual
 /-- Variables a block reads (lambdas included); assignment targets are not reads. -/
-partial def readsBlock (acc : Std.HashSet String) (b : List Stmt) : Std.HashSet String :=
-  b.foldl readsStmt acc
+def readsBlock (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | s :: rest => readsBlock (readsStmt acc s) rest
 
-partial def readsStmt (acc : Std.HashSet String) : Stmt → Std.HashSet String
+def readsStmt (acc : Std.HashSet String) : Stmt → Std.HashSet String
   | .let_ _ _ e | .var_ _ _ e | .return_ e => usesExpr acc e
-  | .assign ts => ts.foldl (fun a (_, e) => usesExpr a e) acc
+  | .assign ts => readsAssigns acc ts
   | .match_ s _ arms d =>
-    let acc := arms.foldl (fun a (.mk _ _ b) => readsBlock a b) (usesExpr acc s)
+    let acc := readsArms (usesExpr acc s) arms
     match d with | some b => readsBlock acc b | none => acc
   | .if_ c t e => readsBlock (readsBlock (usesExpr acc c) t) e
   | .loop b => readsBlock acc b
   | _ => acc
+
+def readsAssigns (acc : Std.HashSet String) : List (String × Expr) → Std.HashSet String
+  | [] => acc
+  | (_, e) :: ts => readsAssigns (usesExpr acc e) ts
+
+def readsArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => readsArms (readsBlock acc b) arms
 end
 
+mutual
 /-- Variables a block assigns. -/
-partial def targetsBlock (acc : Std.HashSet String) (b : List Stmt) : Std.HashSet String :=
-  b.foldl (init := acc) fun acc s => match s with
-    | .assign ts => ts.foldl (fun a (n, _) => a.insert n) acc
-    | .match_ _ _ arms d =>
-      let acc := arms.foldl (fun a (.mk _ _ b) => targetsBlock a b) acc
-      match d with | some b => targetsBlock acc b | none => acc
-    | .if_ _ t e => targetsBlock (targetsBlock acc t) e
-    | .loop b => targetsBlock acc b
-    | _ => acc
+def targetsBlock (acc : Std.HashSet String) : List Stmt → Std.HashSet String
+  | [] => acc
+  | s :: rest => targetsBlock (targetsStmt acc s) rest
 
+def targetsStmt (acc : Std.HashSet String) : Stmt → Std.HashSet String
+  | .assign ts => ts.foldl (fun a (n, _) => a.insert n) acc
+  | .match_ _ _ arms d =>
+    let acc := targetsArms acc arms
+    match d with | some b => targetsBlock acc b | none => acc
+  | .if_ _ t e => targetsBlock (targetsBlock acc t) e
+  | .loop b => targetsBlock acc b
+  | _ => acc
+
+def targetsArms (acc : Std.HashSet String) : List Arm → Std.HashSet String
+  | [] => acc
+  | .mk _ _ b :: arms => targetsArms (targetsBlock acc b) arms
+end
+
+/-- The certainly assigned variables after the paths `bs` that fall through
+(`none`: none does), added to `acc`. -/
+def joinAssigned (acc : Std.HashSet String) (bs : List (Option (Std.HashSet String))) :
+    Option (Std.HashSet String) :=
+  let live := bs.filterMap id
+  match live with
+  | [] => none
+  | b :: bs => some (acc.union (bs.foldl (fun m x => m.filter x.contains) b))
+
+mutual
 /-- The variables certainly assigned when `b` falls through (`none`: it never
 does). -/
-partial def assignedAfter (b : List Stmt) : Option (Std.HashSet String) :=
-  b.foldlM (init := {}) fun acc s => match s with
-    | .assign ts => some (ts.foldl (fun a (n, _) => a.insert n) acc)
-    | .return_ _ | .continue_ | .unreachable_ => none
-    | .if_ _ t e => join acc [assignedAfter t, assignedAfter e]
-    | .match_ _ _ arms d =>
-      join acc ((arms.map fun (.mk _ _ b) => assignedAfter b) ++ (d.map assignedAfter |>.toList))
-    | _ => some acc
-where
-  join (acc : Std.HashSet String) (bs : List (Option (Std.HashSet String))) : Option (Std.HashSet String) :=
-    let live := bs.filterMap id
-    match live with
-    | [] => none
-    | b :: bs => some (acc.union (bs.foldl (fun m x => m.filter x.contains) b))
+def assignedAfter (b : List Stmt) : Option (Std.HashSet String) := assignedFrom {} b
+
+def assignedFrom (acc : Std.HashSet String) : List Stmt → Option (Std.HashSet String)
+  | [] => some acc
+  | s :: rest => match assignedStmt acc s with
+    | some acc => assignedFrom acc rest
+    | none => none
+
+def assignedStmt (acc : Std.HashSet String) : Stmt → Option (Std.HashSet String)
+  | .assign ts => some (ts.foldl (fun a (n, _) => a.insert n) acc)
+  | .return_ _ | .continue_ | .unreachable_ => none
+  | .if_ _ t e => joinAssigned acc [assignedAfter t, assignedAfter e]
+  | .match_ _ _ arms d =>
+    joinAssigned acc (assignedArms arms ++ (match d with | some b => [assignedAfter b] | none => []))
+  | _ => some acc
+
+def assignedArms : List Arm → List (Option (Std.HashSet String))
+  | [] => []
+  | .mk _ _ b :: arms => assignedAfter b :: assignedArms arms
+end
 
 /-- `b` with every local it binds renamed to a fresh one (types follow);
 `extra` renames free variables too. -/
@@ -400,10 +533,11 @@ def ret (c : Ctx) (i : Nat) (v : Expr) : GM (List Stmt) := do
 /-- The code of a state of member `i`: `bound` are the locals in scope,
 `assigned` the ones certainly assigned so far, `declared` the join-point
 variables declared before (see the module doc). -/
-partial def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : Std.HashSet String) :
-    List Stmt → GM (List Stmt)
-  | [] => return []
-  | s :: rest => do
+def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : Std.HashSet String) :
+    Nat → List Stmt → GM (List Stmt)
+  | _, [] => return []
+  | 0, _ :: _ => do fail; return []
+  | fuel + 1, s :: rest => do
     let isM (g : Name) := (c.index? g).isSome
     match s with
     | .let_ r t e =>
@@ -425,7 +559,7 @@ partial def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : S
         let pushes ← saved.mapM fun v => do push (← tyOf v).get! (.var v)
         let frame := Stmt.assign [(c.frames, .prim .stack_push [.var c.frames, lit k])]
         return pushes ++ [frame] ++ (← jump c gi args)
-      | none => return s :: (← gen c i (bound ++ [r]) assigned declared rest)
+      | none => return s :: (← gen c i (bound ++ [r]) assigned declared fuel rest)
     | .return_ e =>
       match directCall? isM e with
       | some (g, args) => jump c (c.index? g).get! args
@@ -436,11 +570,11 @@ partial def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : S
           -- the code after the `if` goes into each branch that reaches it
           let t ← if ends t then pure t else do pure (t ++ (← freshCopy rest))
           let e ← if ends e then pure e else do pure (e ++ (← freshCopy rest))
-          return [.if_ cnd (← gen c i bound assigned declared t) (← gen c i bound assigned declared e)]
-      let t' ← gen c i bound assigned declared t
-      let e' ← gen c i bound assigned declared e
+          return [.if_ cnd (← gen c i bound assigned declared fuel t) (← gen c i bound assigned declared fuel e)]
+      let t' ← gen c i bound assigned declared fuel t
+      let e' ← gen c i bound assigned declared fuel e
       let assigned := match assignedAfter [s] with | some a => assigned.union a | none => assigned
-      return .if_ cnd t' e' :: (← gen c i bound assigned declared rest)
+      return .if_ cnd t' e' :: (← gen c i bound assigned declared fuel rest)
     | .match_ sc ty arms d =>
       let blocks := arms.map (fun (.mk _ _ b) => b) ++ d.toList
       let withCalls := blocks.any fun b => (callsBlock isM b).getD 1 > 0
@@ -454,18 +588,18 @@ partial def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : S
           pure (arms, d, [])
         else pure (arms, d, rest)
       let arms' ← arms.mapM fun (.mk cn bs b) => do
-        return Arm.mk cn bs (← gen c i (bound ++ bs.map (·.2)) assigned declared b)
-      let d' ← d.mapM (gen c i bound assigned declared)
+        return Arm.mk cn bs (← gen c i (bound ++ bs.map (·.2)) assigned declared fuel b)
+      let d' ← d.mapM (gen c i bound assigned declared fuel)
       let assigned := match assignedAfter [.match_ sc ty arms d] with
         | some a => assigned.union a | none => assigned
-      return .match_ sc ty arms' d' :: (← gen c i bound assigned declared rest)
-    | .var_ n _ _ => return s :: (← gen c i (bound ++ [n]) (assigned.insert n) declared rest)
-    | .declare n _ => return s :: (← gen c i (bound ++ [n]) assigned (declared.insert n) rest)
+      return .match_ sc ty arms' d' :: (← gen c i bound assigned declared fuel rest)
+    | .var_ n _ _ => return s :: (← gen c i (bound ++ [n]) (assigned.insert n) declared fuel rest)
+    | .declare n _ => return s :: (← gen c i (bound ++ [n]) assigned (declared.insert n) fuel rest)
     | .assign ts =>
       let assigned := ts.foldl (fun a (n, _) => a.insert n) assigned
-      return s :: (← gen c i bound assigned declared rest)
+      return s :: (← gen c i bound assigned declared fuel rest)
     | .loop _ | .continue_ => fail; return []
-    | s => return s :: (← gen c i bound assigned declared rest)
+    | s => return s :: (← gen c i bound assigned declared fuel rest)
 
 /-- The entry state of member `i`. -/
 def entryState (c : Ctx) (i : Nat) : GM (List Stmt) := do
@@ -475,7 +609,7 @@ def entryState (c : Ctx) (i : Nat) : GM (List Stmt) := do
   -- locals already have names of their own: `machine`)
   let pops ← if i == c.entry && c.single then pure [] else
     (m.params.reverse.mapM fun (p, t) => pop p t)
-  return pops.flatten ++ (← gen c i params (params.foldl (·.insert ·) {}) {} m.body)
+  return pops.flatten ++ (← gen c i params (params.foldl (·.insert ·) {}) {} (blockSize m.body + 1) m.body)
 
 /-- The state of continuation `k`. -/
 def contState (c : Ctx) (k : Cont) : GM (List Stmt) := do
@@ -499,20 +633,49 @@ def contState (c : Ctx) (k : Cont) : GM (List Stmt) := do
   let bound := [r k.rv] ++ k.saved.map r ++ k.redeclared.map r
   let assigned := (k.saved.map r).foldl (·.insert ·) {}
   let declared := (k.redeclared.map r).foldl (·.insert ·) {}
-  return popResult ++ pops ++ decls ++ (← gen c k.member bound assigned declared code)
+  return popResult ++ pops ++ decls ++ (← gen c k.member bound assigned declared (blockSize code + 1) code)
+
+/-- The most continuation states a group may have: past it the pass gives up
+(`ok` is cleared and the group stays as it was), where it used to loop on. The
+code of a group that needed more would not fit in a function anyway. -/
+def contFuel : Nat := 100000
+
+/-- The states of the continuations from number `k` on, after `states`, as many as
+there are (the states of the first ones add more), at most `fuel`. -/
+def contStates (c : Ctx) : Nat → Nat → Array (List Stmt) → GM (Array (List Stmt))
+  | 0, _, states => do fail; return states
+  | fuel + 1, k, states => do
+    if k < (← get).conts.size then
+      if !(← get).ok then return states
+      let st ← contState c (← get).conts[k]!
+      contStates c fuel (k + 1) (states.push st)
+    else return states
+
+mutual
+/-- `b` without the `declare`s of variables not in `used`. -/
+def dropDeclares (used : Std.HashSet String) : List Stmt → List Stmt
+  | [] => []
+  | .declare n t :: rest => if used.contains n then .declare n t :: dropDeclares used rest else dropDeclares used rest
+  | .if_ c t e :: rest => .if_ c (dropDeclares used t) (dropDeclares used e) :: dropDeclares used rest
+  | .match_ sc ty arms d :: rest =>
+    .match_ sc ty (dropDeclaresArms used arms)
+      (match d with | some b => some (dropDeclares used b) | none => none) :: dropDeclares used rest
+  | s :: rest => s :: dropDeclares used rest
+
+def dropDeclaresArms (used : Std.HashSet String) : List Arm → List Arm
+  | [] => []
+  | .mk cn bs b :: arms => .mk cn bs (dropDeclares used b) :: dropDeclaresArms used arms
+end
 
 /-- Without the join-point variables a state declares but never uses (the
 code using them went to a continuation). -/
-partial def dropUnusedDeclares (b : List Stmt) : List Stmt :=
-  let used := usesBlock {} b
-  let rec go : List Stmt → List Stmt
-    | [] => []
-    | .declare n t :: rest => if used.contains n then .declare n t :: go rest else go rest
-    | .if_ c t e :: rest => .if_ c (go t) (go e) :: go rest
-    | .match_ sc ty arms d :: rest =>
-      .match_ sc ty (arms.map fun (.mk cn bs b) => .mk cn bs (go b)) (d.map go) :: go rest
-    | s :: rest => s :: go rest
-  go b
+def dropUnusedDeclares (b : List Stmt) : List Stmt := dropDeclares (usesBlock {} b) b
+
+/-- The states as one block: `if pc == 0 then state 0 else if pc == 1 then … else` the last
+state, from state number `k`. -/
+def dispatchOf (pc : String) (states : List (List Stmt)) (k : Nat := 0) : List Stmt :=
+  ((states.zipIdx k).reverse).foldl (init := ([] : List Stmt)) fun els (b, i) =>
+    if els.isEmpty then b else [.if_ (.prim .n53_eq [.var pc, lit i]) b els]
 
 /-- Member `entry` of the group as a machine (see the module doc). -/
 def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) := Id.run do
@@ -544,11 +707,7 @@ def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) 
       let mut states : Array (List Stmt) := #[]
       for i in [0:c.members.size] do
         states := states.push (← entryState c i)
-      let mut k := 0
-      while k < (← get).conts.size do
-        if !(← get).ok then break
-        states := states.push (← contState c (← get).conts[k]!)
-        k := k + 1
+      states ← contStates c contFuel 0 states
       return states.map dropUnusedDeclares
     let mut c : Ctx := { members := ← rename false, entry, frames, pc }
     let mut states ← run c
@@ -558,8 +717,7 @@ def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) 
       let single := members.size == 1
       c := { members := ← rename single, entry, frames, pc, noFrames := true, single }
       states ← run c
-    let dispatch := (states.toList.zipIdx.reverse).foldl (init := ([] : List Stmt)) fun els (b, i) =>
-      if els.isEmpty then b else [.if_ (.prim .n53_eq [.var pc, lit i]) b els]
+    let dispatch := dispatchOf pc states.toList
     -- the entry's own arguments, when it takes them from the stacks
     let args ← if c.single then pure [] else e.params.mapM fun (p, t) => push t (.var p)
     let stacks := (← get).stacks.toList.map fun (t, n) => Stmt.var_ n (.list t) (.prim .stack_new [])
@@ -602,15 +760,15 @@ structure Out where
   loop itself). -/
   hybrid : Option (List Stmt × String × List Stmt) := none
 
+mutual
 /-- A member's body with every call `g a` of the group as
 `if depth < hostDepth then g.rec a (depth + 1) else g.loop a`. -/
-partial def viaDepth (isM : Name → Bool) (recOf loopOf : Name → Name) (depth : String) :
+def viaDepth (isM : Name → Bool) (recOf loopOf : Name → Name) (depth : String) :
     List Stmt → List Stmt
   | [] => []
   | s :: rest =>
     let shallow := Expr.prim .index_lt [.var depth, .lit (.nat hostDepth)]
     let deeper := Expr.prim .index_add [.var depth, .lit (.nat 1)]
-    let go := viaDepth isM recOf loopOf depth
     let s' : List Stmt := match s with
       | .let_ r t (.call g as) =>
         if isM g then
@@ -621,10 +779,19 @@ partial def viaDepth (isM : Name → Bool) (recOf loopOf : Name → Name) (depth
         if isM g then
           [.if_ shallow [.return_ (.call (recOf g) (as ++ [deeper]))] [.return_ (.call (loopOf g) as)]]
         else [s]
-      | .if_ c t e => [.if_ c (go t) (go e)]
-      | .match_ sc ty arms d => [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (go b)) (d.map go)]
+      | .if_ c t e => [.if_ c (viaDepth isM recOf loopOf depth t) (viaDepth isM recOf loopOf depth e)]
+      | .match_ sc ty arms d =>
+        [.match_ sc ty (viaDepthArms isM recOf loopOf depth arms)
+          (match d with | some b => some (viaDepth isM recOf loopOf depth b) | none => none)]
       | s => [s]
-    s' ++ go rest
+    s' ++ viaDepth isM recOf loopOf depth rest
+
+def viaDepthArms (isM : Name → Bool) (recOf loopOf : Name → Name) (depth : String) :
+    List Arm → List Arm
+  | [] => []
+  | .mk c bs b :: arms =>
+    .mk c bs (viaDepth isM recOf loopOf depth b) :: viaDepthArms isM recOf loopOf depth arms
+end
 
 /-- The group `members` (a strongly connected component of the call graph,
 in a fixed order), or `none` if this pass cannot handle it. A group whose
