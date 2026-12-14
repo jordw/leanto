@@ -61,6 +61,14 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
         match p.fns[f]? with
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program"
+    | .prim .bool_and form [a, b] => do
+      -- Rust's `&&` and `||` are lazy, as the IR evaluator's are.
+      if (← boolOf (← evalRE rp d env a)) then
+        pure (.bool (← boolOf (← evalRE rp d env b)))
+      else pure (.bool false)
+    | .prim .bool_or form [a, b] => do
+      if (← boolOf (← evalRE rp d env a)) then pure (.bool true)
+      else pure (.bool (← boolOf (← evalRE rp d env b)))
     | .prim op _ args => do
       let vs ← args.mapM (evalRE rp d env)
       evalPrim (applyValD d) op vs

@@ -114,6 +114,32 @@ theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chk
     simp only [chkAssign, Bool.and_eq_true] at h
     exact .cons ⟨by simpa using h.1.1, h.1.2⟩ (chkAssign_FA ts us h.2)
 
+/-! ## Primitives other than the lazy `&&` and `||` -/
+
+theorem evalExprD_prim_gen (d : Nat) (env : Env) (op : Prim) (args : List Expr)
+    (h1 : ∀ a b, ¬ (op = .bool_and ∧ args = [a, b]))
+    (h2 : ∀ a b, ¬ (op = .bool_or ∧ args = [a, b])) :
+    evalExprD (d+1) env (.prim op args) = (do
+      let vs ← args.mapM (evalExprD d env)
+      evalPrim (applyValD d) op vs) := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, r⟩⟩⟩
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+  · cases op <;> first | (rw [evalExprD] <;> (intro _ _ ha _; cases ha)) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+
+theorem evalRE_prim_gen (rp : RP) (d : Nat) (env : Env) (op : Prim) (form) (args : List RExpr)
+    (h1 : ∀ a b, ¬ (op = .bool_and ∧ args = [a, b]))
+    (h2 : ∀ a b, ¬ (op = .bool_or ∧ args = [a, b])) :
+    evalRE rp (d+1) env (.prim op form args) = (do
+      let vs ← args.mapM (evalRE rp d env)
+      evalPrim (applyValD d) op vs) := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, r⟩⟩⟩
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+  · cases op <;> first | (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ ha _; cases ha)); done) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+
 /-- The functions that have a tree are the program's, checked. -/
 def Valid (rp : RP) (p : Program) : Prop :=
   ∀ f rf, rp f = some rf →
@@ -165,8 +191,56 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     rename_i op' bs
     obtain ⟨ho, h1⟩ := h'
     subst ho
-    simp only [evalRE, evalExprD, stripR]
-    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
+    have hfa := chkEs_FA _ _ h1
+    by_cases hA : ∃ a b, op = .bool_and ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hA
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR]
+      apply bind_congr (hE env a a' ha)
+      intro v
+      apply bind_congr rfl
+      intro c
+      cases c
+      · rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        apply bind_congr (hE env b b' hb)
+        intro w; rfl
+    by_cases hO : ∃ a b, op = .bool_or ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hO
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR]
+      apply bind_congr (hE env a a' ha)
+      intro v
+      apply bind_congr rfl
+      intro c
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        apply bind_congr (hE env b b' hb)
+        intro w; rfl
+      · rfl
+    have hbs : ∀ a b, ¬ (op = .bool_and ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hA ⟨_, _, rfl, rfl⟩
+    have hbs' : ∀ a b, ¬ (op = .bool_or ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hO ⟨_, _, rfl, rfl⟩
+    rw [evalRE_prim_gen _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
+      evalExprD_prim_gen _ _ _ _ hbs hbs']
+    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hfa)
     intro vs; rfl
   | call f id args =>
     cases e <;> simp [chkE] at h'
