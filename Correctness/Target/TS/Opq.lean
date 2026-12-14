@@ -16,12 +16,6 @@ open Leanto.IR Leanto.IR.Eval Correctness.Eval
 open Lean (Name)
 open Leanto.Backend.TS.Ast Leanto.Backend.TS.Lower
 
-theorem charOf_ok {a : Val} {c : Char} {p : Program} {s s1 : EvalState}
-    (h : runM (charOf a) p s = .ok (c, s1)) : a = .char c ∧ s1 = s := by
-  cases a <;> simp only [charOf] at h <;> first
-    | (cases h; exact ⟨rfl, rfl⟩)
-    | exact (runM_failWith_ne h).elim
-
 theorem hostGood_nat_repr (ty : Types) : HostGood ty .nat_repr := by
   intro ap p s s' vs ts v hlen hr h
   have h3 := evalPrim_ok _ _ _ _ _ _ _ h
@@ -123,10 +117,6 @@ theorem hostGood_string_utf8_size (ty : Types) : HostGood ty .string_utf8_size :
     | nil =>
       rw [ha.inv_str]
       exact ⟨_, by simp [hostOf], Rep.nat _⟩
-
-theorem Rep.inv_char {ty : Types} {c : Char} {t : TVal} (h : Rep ty (.char c) t) :
-    t = .str (String.singleton c) := by
-  cases h; rfl
 
 theorem hostGood_string_singleton (ty : Types) : HostGood ty .string_singleton := by
   intro ap p s s' vs ts v hlen hr h

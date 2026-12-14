@@ -42,7 +42,7 @@ open Lean (Name)
 def binOf : Prim → Option BinOp
   | .nat_add => some .add | .nat_mul => some .mul | .nat_eq => some .eqq
   | .nat_lt => some .lt | .nat_le => some .le
-  | .string_append => some .add | .string_eq => some .eqq
+  | .string_append => some .add | .string_eq => some .eqq | .char_eq => some .eqq
   | .int_add => some .add | .int_sub => some .sub | .int_mul => some .mul
   | .int_eq => some .eqq | .int_lt => some .lt | .int_le => some .le
   | _ => none
@@ -128,6 +128,10 @@ theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : 
 theorem Rep.inv_bool {ty : Types} {b : Bool} {t : TVal} (h : Rep ty (.bool b) t) : t = .bool b := by
   cases h; rfl
 
+theorem Rep.inv_char {ty : Types} {c : Char} {t : TVal} (h : Rep ty (.char c) t) :
+    t = .str (String.singleton c) := by
+  cases h; rfl
+
 theorem Rep.inv_str {ty : Types} {n : String} {t : TVal} (h : Rep ty (.str n) t) : t = .str n := by
   cases h; rfl
 
@@ -169,6 +173,9 @@ theorem primTpl_nat_le (ra rb : TExpr × Nat) :
 
 theorem primTpl_string_append (ra rb : TExpr × Nat) :
     primTpl .string_append [ra, rb] = some (.bin .add (wrapP ra 11) (wrapP rb 12), 11) := rfl
+
+theorem primTpl_char_eq (ra rb : TExpr × Nat) :
+    primTpl .char_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
 
 theorem primTpl_string_eq (ra rb : TExpr × Nat) :
     primTpl .string_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
@@ -214,6 +221,7 @@ theorem primTpl_bin {op : Prim} {o : BinOp} (ho : binOf op = some o) {ra rb r : 
     | (rw [primTpl_nat_le] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_string_append] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_string_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_char_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_int_add] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_int_sub] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_int_mul] at h; exact ⟨_, (Option.some.inj h).symm⟩)
@@ -257,6 +265,16 @@ theorem prim_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} 
     obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_eq h
     rw [ha.inv_str, hb.inv_str]
     exact ⟨(.bool (decide (x = y))), by simp [binOp, strictEq]; exact Bool.eq_iff_iff.mpr (by simp), Rep.bool _, rfl⟩
+  case char_eq =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_char_eq h
+    rw [ha.inv_char, hb.inv_char]
+    have hs : (String.singleton x == String.singleton y) = decide (x = y) := by
+      by_cases hxy : x = y
+      · subst hxy; simp
+      · have hne : String.singleton x ≠ String.singleton y := fun h =>
+          hxy (by simpa using congrArg String.toList h)
+        simp [hxy, hne]
+    exact ⟨.bool (decide (x = y)), by simp [binOp, strictEq, hs], Rep.bool _, rfl⟩
   case int_add =>
     obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_add h
     rw [ha.big_of_intV hx, hb.big_of_intV hy]
