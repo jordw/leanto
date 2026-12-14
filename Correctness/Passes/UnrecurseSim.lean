@@ -349,6 +349,166 @@ theorem sim_if (sh : SimHyp c Mk) {bound : List String} {x : Expr} {t t' e e' re
       (fun y hy => hBon y (hsubE.subset (by simpa using hy))) hI.pre.1 hI.len
       (fun fl' hx' => Ex.if_f hc' hx')
 
+/-! ## Call sites -/
+
+theorem sim_dd_ne {v : Val} (h : DD v) : v ≠ .undef := by
+  intro e; subst e; cases h
+
+theorem sim_call_inv {fd : FnDecl} {C : List Val → Val → Prop} {E : Env} {g : Lean.Name}
+    {as : List Expr} {x : Val} (h : ExS lay fd C (.e E (.call g as)) (.v x)) :
+    ∃ vs w, g = fd.name ∧ ExS lay fd C (.l E as) (.vs vs) ∧ vs.length = fd.params.length ∧
+      C vs w ∧ x = coerce fd.ret w := by
+  generalize hg : G.e E (.call g as) = g' at h
+  generalize ho : O.v x = o at h
+  cases h with
+  | call h1 h2 h3 h4 => cases hg; cases ho; exact ⟨_, _, h1, h2, h3, h4, rfl⟩
+  | _ => cases hg
+
+/-- What a site statement and its rebuilt form share. -/
+theorem sim_site_facts {f : Lean.Name} {s : Stmt} {e e' : Expr} {rebuild : Expr → Stmt} {rv : String}
+    {args : List Expr} (hse : siteExpr? f s = some (e, rebuild))
+    (hh : holeSelf f rv e = (e', some args)) :
+    bindersS (rebuild e') = bindersS s ∧ endsStmt (rebuild e') = endsStmt s ∧
+      loopFreeS (rebuild e') = true ∧ (∀ x ∈ refsS (rebuild e'), x = rv ∨ x ∈ refsS s) ∧
+      (selfS f s = true → selfS f (rebuild e') = true ∧ selfEs f args = true) ∧
+      (∀ x ∈ refsEs args, x ∈ refsS s) ∧ noContS (rebuild e') = true ∧
+      noDeclS (rebuild e') = true := by
+  obtain ⟨_, hshape⟩ := sa_site_shape hse
+  obtain ⟨h1, h2, h3⟩ := sa_hole_e f rv e e' (some args) hh
+  rcases hshape with ⟨rfl, rfl⟩ | ⟨n, t, rfl, rfl⟩ | ⟨n, t, rfl, rfl⟩ | ⟨n, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, fun x hx => h1 x hx, fun hs => ⟨(h3 hs).1, (h3 hs).2 _ rfl⟩,
+      fun x hx => h2 _ rfl x hx, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, fun x hx => h1 x hx, fun hs => ⟨(h3 hs).1, (h3 hs).2 _ rfl⟩,
+      fun x hx => h2 _ rfl x hx, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, fun x hx => h1 x hx, fun hs => ⟨(h3 hs).1, (h3 hs).2 _ rfl⟩,
+      fun x hx => h2 _ rfl x hx, rfl, rfl⟩
+  · refine ⟨rfl, rfl, rfl, fun x hx => ?_, fun hs => ?_, fun x hx => ?_, rfl, rfl⟩
+    · simp only [refsS, List.map_cons, List.map_nil, refsFs, List.append_nil, List.cons_append,
+        List.nil_append, List.mem_cons] at hx ⊢
+      rcases hx with hx | hx
+      · exact .inr (.inl hx)
+      · rcases h1 x hx with h | h
+        · exact .inl h
+        · exact .inr (.inr h)
+    · simp only [selfS, selfFs, Bool.and_true] at hs ⊢
+      exact ⟨(h3 hs).1, (h3 hs).2 _ rfl⟩
+    · simp only [refsS, List.map_cons, List.map_nil, refsFs, List.append_nil, List.cons_append,
+        List.nil_append, List.mem_cons]
+      exact .inr (h2 _ rfl x hx)
+
+/-- The loop's environment, cut to the top of a trip: its machine variables and parameters. -/
+theorem sim_top {U2 : Env} {kP K : List String} (hk : keys U2 = kP ++ K) (hnd : (keys U2).Nodup) :
+    keys (U2.drop (U2.length - K.length)) = K ∧ (keys (U2.drop (U2.length - K.length))).Nodup ∧
+      ∀ k, k ∉ kP → (U2.drop (U2.length - K.length)).lookup k = U2.lookup k := by
+  obtain ⟨A, D, rfl, hA, hD, hdrop⟩ := ren_split kP K U2 hk
+  rw [hdrop]
+  refine ⟨hD, ?_, fun k hkA => ?_⟩
+  · rw [hk] at hnd; rw [hD]; exact (List.nodup_append.mp hnd).2.1
+  · rw [ren_lookup_app k A D (by rw [hA]; exact hkA)]
+
+/-- The top of the next trip satisfies `TopInv` for the call's arguments. -/
+theorem sim_topinv (sh : SimHyp c Mk) {U2 : Env} {kP : List String} {vs : List Val}
+    {Fs : List Frame} (hk : keys U2 = kP ++ (Mk ++ c.P)) (hnd : (keys U2).Nodup)
+    (hkP : ∀ k ∈ kP, c.On k = true)
+    (hpar : ∀ (j : Nat) (p : String) (v : Val), c.P[j]? = some p → vs[j]? = some v →
+      U2.lookup p = some v)
+    (hH : Holds c.sites c.single c.depth U2 Fs) (hF : ∀ fr ∈ Fs, FrameOk c.tyOf c.sites c.OnR fr)
+    (hdd : ∀ x ∈ vs, DD x) (hlen : vs.length = c.fd.params.length) :
+    TopInv c Mk (U2.drop (U2.length - (Mk ++ c.P).length)) vs Fs := by
+  obtain ⟨hkD, hndD, hlk⟩ := sim_top hk hnd
+  have hoff : ∀ k, c.On k = false → (U2.drop (U2.length - (Mk ++ c.P).length)).lookup k = U2.lookup k :=
+    fun k hk' => hlk k (fun hm => by rw [hkP k hm] at hk'; cases hk')
+  refine ⟨hkD, hndD, fun x hx => ?_, ⟨?_, fun i st v hi hv => ?_, fun hs => ?_⟩, hF, hdd, hlen⟩
+  · show (U2.drop _).lookup x = _
+    by_cases hxP : x ∈ c.P
+    · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hxP
+      simp only [List.getElem?_map] at hj
+      cases hpj : c.fd.params[j]? with
+      | none => rw [hpj] at hj; cases hj
+      | some pt =>
+        rw [hpj] at hj
+        simp only [Option.map_some, Option.some.injEq] at hj
+        obtain ⟨p, t⟩ := pt
+        simp only at hj; subst hj
+        have hjl : j < vs.length := by
+          rw [hlen]; exact (List.getElem?_eq_some_iff.mp hpj).1
+        obtain ⟨v, hv⟩ : ∃ v, vs[j]? = some v := ⟨vs[j], List.getElem?_eq_getElem hjl⟩
+        have hPj : c.P[j]? = some p := by simp [Ctx.P, List.getElem?_map, hpj]
+        rw [hlk p (fun hm => ?_), hpar j p v hPj hv,
+          si_bindParams_lookup c.fd.params vs sh.pNd j p t v hpj hv,
+          sh.coeP (p, t) (List.mem_of_getElem? hpj) v]
+        have hnd' := hnd; rw [hk] at hnd'
+        exact (List.nodup_append.mp hnd').2.2 p hm p (List.mem_append_right _ hxP) rfl
+    · have h1 : (bindParams c.fd.params vs).lookup x = none := by
+        rw [ren_lookup_none, si_bindParams_keys _ _ hlen]; exact hxP
+      have h2 : x ∉ keys (U2.drop (U2.length - (Mk ++ c.P).length)) := by
+        rw [hkD]; intro hm
+        rcases List.mem_append.mp hm with hm | hm
+        · rw [sh.mkOff x hm] at hx; cases hx
+        · exact hxP hm
+      rw [h1]; exact (ren_lookup_none x _).mpr h2
+  · rw [hoff _ sh.mach.1]; exact hH.1
+  · rw [hoff _ (sh.mach.2.2 v)]; exact hH.2.1 i st v hi hv
+  · rw [hoff _ sh.mach.2.1]; exact hH.2.2 hs
+
+/-- A tail call: assign the arguments and start the next trip, with the same frames. -/
+theorem sim_tail (sh : SimHyp c Mk) (IH : LoopGoal lay c B Mk n) {bound : List String} {s : Stmt}
+    {e : Expr} {rebuild : Expr → Stmt} {rv : String} {args : List Expr}
+    (hse : siteExpr? c.fd.name s = some (e, rebuild))
+    (hh : holeSelf c.fd.name rv e = (.var rv, some args))
+    (hrb : rebuild (.var rv) = .return_ (.var rv)) :
+    Mot lay c B Mk n bound [s] (rebind c.P args ++ [.continue_]) := by
+  intro E fl hex U hI
+  obtain ⟨hcnt, hshape⟩ := sa_site_shape hse
+  have he := sa_hole_var hh
+  subst he
+  have hs : s = .return_ (.call c.fd.name args) := by
+    rcases hshape with ⟨h1, _⟩ | ⟨n, t, _, rfl⟩ | ⟨n, t, _, rfl⟩ | ⟨n, _, rfl⟩
+    · exact h1
+    · cases hrb
+    · cases hrb
+    · cases hrb
+  subst hs
+  have hsf := hI.sf
+  simp only [selfB, selfS, selfE, beq_self_eq_true, Bool.true_and, Bool.and_true] at hsf
+  obtain ⟨k, hk, hk1⟩ := slf_call_cnt hcnt
+  simp only [ite_true] at hk1
+  have hk0 : k = 0 := by omega
+  subst hk0
+  -- the original: the call's value
+  obtain ⟨x, hx, rfl⟩ : ∃ x, ExS lay c.fd (Rec lay c.fd n) (.e E (.call c.fd.name args)) (.v x) ∧
+      fl = .ret x := by
+    rcases si_cons hex with ⟨E1, h1, _⟩ | ⟨h1, _⟩
+    · obtain ⟨x, _, hx⟩ := si_ret h1; cases hx
+    · exact si_ret h1
+  obtain ⟨vs, w, _, hargs, hlen, hrec, rfl⟩ := sim_call_inv hx
+  have hargs' : Ex lay (.l E args) (.vs vs) := slf_zero_ex hargs hsf hk
+  have hvdd : ∀ y ∈ vs, DD y := (ex_dd hargs') (sa_envDU hI.dd)
+  have hwdd : DD w := rec_dd n vs w hrec hvdd
+  refine ⟨fun E1 hE1 => (by cases hE1), fun v hv Fs R hF hU hH => ?_⟩
+  cases hv
+  have hU' := sa_unw_coerce (sim_dd_ne hwdd) hU
+  obtain ⟨kP, hE, hUk⟩ := hI.shape
+  have hrefs : ∀ y ∈ refsEs args, c.On y = true := fun y hy =>
+    hI.ron y (by simp [refsB, refsS, refsE, hy])
+  obtain ⟨U2, hx2, hk2, hpar, hrest⟩ := sr_tail (lay := lay) c.P args vs c.On E U hI.pre.1 sh.pNd
+    (fun p hp => by rw [hUk]; exact List.mem_append_right _ (List.mem_append_right _ hp))
+    hargs' hrefs (by rw [← sr_len hargs', hlen]; simp [Ctx.P])
+  have hnd2 : (keys U2).Nodup := by rw [hk2]; exact hI.pre.2.2.1
+  have hPoff : ∀ k, c.On k = false → k ∉ c.P := fun k hk' hm => by rw [sh.pOn k hm] at hk'; cases hk'
+  have hH2 : Holds c.sites c.single c.depth U2 Fs := by
+    refine ⟨?_, fun i st v hi hv => ?_, fun hs => ?_⟩
+    · rw [hrest _ (hPoff _ sh.mach.1)]; exact hH.1
+    · rw [hrest _ (hPoff _ (sh.mach.2.2 v))]; exact hH.2.1 i st v hi hv
+    · rw [hrest _ (hPoff _ sh.mach.2.1)]; exact hH.2.2 hs
+  have hkP : ∀ k ∈ kP, c.On k = true := fun k hk' => hI.kon k (by rw [hE]; exact List.mem_append_left _ hk')
+  have hT := sim_topinv sh (hk2.trans hUk) hnd2 hkP hpar hH2 hF hvdd hlen
+  obtain ⟨R', hlp, hc⟩ := IH vs w hrec _ Fs R hT hU'
+  refine ⟨.cont U2, hx2, .inr ⟨U2, rfl, ?_, R', hlp, hc⟩⟩
+  have := congrArg List.length (hk2.trans hUk)
+  simp only [keys, List.length_map, List.length_append] at this ⊢
+  omega
+
 end
 
 end Correctness.Passes.UR
