@@ -42,6 +42,8 @@ def binOf : Prim → Option BinOp
   | .nat_add => some .add | .nat_mul => some .mul | .nat_eq => some .eqq
   | .nat_lt => some .lt | .nat_le => some .le
   | .string_append => some .add | .string_eq => some .eqq
+  | .int_add => some .add | .int_sub => some .sub | .int_mul => some .mul
+  | .int_eq => some .eqq | .int_lt => some .lt | .int_le => some .le
   | _ => none
 
 /-- The expressions of the proved fragment. -/
@@ -108,6 +110,25 @@ theorem primTpl_string_append (ra rb : TExpr × Nat) :
 theorem primTpl_string_eq (ra rb : TExpr × Nat) :
     primTpl .string_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
 
+theorem primTpl_int_add (ra rb : TExpr × Nat) :
+    primTpl .int_add [ra, rb] = some (.bin .add (wrapP ra 11) (wrapP rb 12), 11) := rfl
+theorem primTpl_int_sub (ra rb : TExpr × Nat) :
+    primTpl .int_sub [ra, rb] = some (.bin .sub (wrapP ra 11) (wrapP rb 12), 11) := rfl
+theorem primTpl_int_mul (ra rb : TExpr × Nat) :
+    primTpl .int_mul [ra, rb] = some (.bin .mul (wrapP ra 12) (wrapP rb 13), 12) := rfl
+theorem primTpl_int_eq (ra rb : TExpr × Nat) :
+    primTpl .int_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
+theorem primTpl_int_lt (ra rb : TExpr × Nat) :
+    primTpl .int_lt [ra, rb] = some (.bin .lt (wrapP ra 9) (wrapP rb 10), 9) := rfl
+theorem primTpl_int_le (ra rb : TExpr × Nat) :
+    primTpl .int_le [ra, rb] = some (.bin .le (wrapP ra 9) (wrapP rb 10), 9) := rfl
+
+theorem Rep.big_of_intV {ty : Types} {a : Val} {x : Int} {ta : TVal} (hr : Rep ty a ta)
+    (hi : IntV a x) : ta = .big x := by
+  rcases hi with rfl | ⟨n, rfl, rfl⟩
+  · cases hr; rfl
+  · cases hr; rfl
+
 theorem binOf_not_bool {op : Prim} {o : BinOp} (ho : binOf op = some o) :
     op ≠ .bool_and ∧ op ≠ .bool_or := by
   cases op <;> simp [binOf] at ho ⊢
@@ -130,6 +151,12 @@ theorem primTpl_bin {op : Prim} {o : BinOp} (ho : binOf op = some o) {ra rb r : 
     | (rw [primTpl_nat_le] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_string_append] at h; exact ⟨_, (Option.some.inj h).symm⟩)
     | (rw [primTpl_string_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_add] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_sub] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_mul] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_eq] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_lt] at h; exact ⟨_, (Option.some.inj h).symm⟩)
+    | (rw [primTpl_int_le] at h; exact ⟨_, (Option.some.inj h).symm⟩)
 
 /-- What a binary primitive of the fragment gives, and the host operator on the
 representing values gives the representing value. -/
@@ -139,27 +166,58 @@ theorem prim_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} 
     (h : runM (evalPrimArms ap op [a, b]) p s = .ok (v, s')) :
     ∃ tv, binOp o ta tb = some tv ∧ Rep ty v tv ∧ s' = s := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at ho <;> subst ho
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_add h
+  case nat_add =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_add h
     rw [ha.inv_nat, hb.inv_nat]
     exact ⟨(.big ((x + y : Nat) : Int)), by simp [binOp], Rep.nat _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_eq h
+  case nat_eq =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_eq h
     rw [ha.inv_nat, hb.inv_nat]
     exact ⟨(.bool (decide (x = y))), by simp [binOp, strictEq, Int.natCast_inj], Rep.bool _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_le h
+  case nat_le =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_le h
     rw [ha.inv_nat, hb.inv_nat]
     exact ⟨(.bool (decide (x ≤ y))), by simp [binOp], Rep.bool _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_lt h
+  case nat_lt =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_lt h
     rw [ha.inv_nat, hb.inv_nat]
     exact ⟨(.bool (decide (x < y))), by simp [binOp], Rep.bool _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_mul h
+  case nat_mul =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_mul h
     rw [ha.inv_nat, hb.inv_nat]
     exact ⟨(.big ((x * y : Nat) : Int)), by simp [binOp], Rep.nat _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_append h
+  case string_append =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_append h
     rw [ha.inv_str, hb.inv_str]
     exact ⟨(.str (x ++ y)), by simp [binOp], Rep.str _, rfl⟩
-  · obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_eq h
+  case string_eq =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_string_eq h
     rw [ha.inv_str, hb.inv_str]
     exact ⟨(.bool (decide (x = y))), by simp [binOp, strictEq]; exact Bool.eq_iff_iff.mpr (by simp), Rep.bool _, rfl⟩
+  case int_add =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_add h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.big (x + y), by simp [binOp], Rep.int _, rfl⟩
+  case int_sub =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_sub h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.big (x - y), by simp [binOp], Rep.int _, rfl⟩
+  case int_mul =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_mul h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.big (x * y), by simp [binOp], Rep.int _, rfl⟩
+  case int_eq =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_eq h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.bool (decide (x = y)), by simp [binOp, strictEq], Rep.bool _, rfl⟩
+  case int_lt =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_lt h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.bool (decide (x < y)), by simp [binOp], Rep.bool _, rfl⟩
+  case int_le =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_le h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.bool (decide (x ≤ y)), by simp [binOp], Rep.bool _, rfl⟩
 
 theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
