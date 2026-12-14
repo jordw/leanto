@@ -577,4 +577,47 @@ theorem strFindStr_correct (xs ps : List Char) (q : Nat)
   rw [searchFwdGo_pure _ _ (String.utf8ByteSize (String.ofList (pre ++ cs))) _ (Nat.sub_le _ _)]
   rw [fwdGo_str ps cs pre, strFindStr_eq]
 
+/-! ## `strContains` -/
+
+theorem splitFirst_isSome (ps : List Char) : ∀ cs : List Char, (splitFirst ps cs).isSome = true ↔ ps <:+: cs
+  | [] => by
+    simp only [splitFirst]
+    by_cases h : ps = []
+    · simp [h]
+    · simp only [h, ↓reduceIte]
+      simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+      intro ⟨s, t, hst⟩
+      simp at hst
+      exact h hst.2.1
+  | c :: cs => by
+    simp only [splitFirst]
+    by_cases h : ps.isPrefixOf (c :: cs) = true
+    · simp only [h, ↓reduceIte, Option.isSome_some, true_iff]
+      exact (List.isPrefixOf_iff_prefix.1 h).isInfix
+    · simp only [h, Bool.false_eq_true, ↓reduceIte, Option.isSome_map]
+      rw [splitFirst_isSome ps cs, List.infix_cons_iff]
+      have : ¬ ps <+: c :: cs := fun hp => h (List.isPrefixOf_iff_prefix.2 hp)
+      simp [this]
+
+/- source: runtime/ts/runtime.ts
+export function strContains(s: string, p: string): boolean {
+  return s.includes(p);
+}
+-/
+/-- -- model: `s.includes(p)` (ECMA-262 `String.prototype.includes`): `StringIndexOf(s, p, 0)`
+is not `-1`, the same search as `indexOf` from `0`. -/
+def strContains (A p : Units) : Bool := (jsIndexOf A p 0).isSome
+
+/-- `strContains` is `String.contains` with a `String` pattern. -/
+theorem strContains_correct (xs ps : List Char) :
+    strContains (enc xs) (enc ps) = (String.ofList xs).contains (String.ofList ps) := by
+  have hscan := scan_eq ps xs [] ((enc ([] ++ xs)).length + 1 - (enc []).length) rfl
+  unfold strContains jsIndexOf
+  simp only [Nat.zero_min, Nat.sub_zero]
+  have hs : jsScanF ((enc xs).length + 1) (enc xs) (enc ps) 0 =
+      (splitFirst ps xs).map (fun mid => 0 + (enc mid).length) := by
+    simpa [enc] using hscan
+  rw [hs, Option.isSome_map, Bool.eq_iff_iff, splitFirst_isSome, String.contains_string_iff]
+  simp
+
 end Correctness.Runtime.TSString
