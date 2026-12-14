@@ -99,7 +99,10 @@ mutual
 partial def featE (ok : Name → Bool) : Expr → List String
   | .var _ | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => []
   | .prim op as =>
-    (if (Correctness.Target.TS.binOf op).isSome && as.length == 2 then [] else [s!"prim {repr op}"]) ++
+    (if (as.length == 2 && ((Correctness.Target.TS.binOf op).isSome || (Correctness.Target.TS.rtOf op).isSome ||
+          Correctness.Target.TS.isAndOr op || Correctness.Target.TS.isProdMk op)) ||
+        (as.length == 1 && Correctness.Target.TS.isPrim1 op) ||
+        (as.length == 0 && (op == .list_nil || op == .array_empty)) then [] else [s!"prim {repr op}"]) ++
       as.flatMap (featE ok)
   | .call f as => (if ok f then [] else ["call of a function not covered"]) ++ as.flatMap (featE ok)
   | .field e _ => featE ok e
@@ -109,15 +112,18 @@ partial def featE (ok : Name → Bool) : Expr → List String
   | _ => ["other literal"]
 partial def featS (ok : Name → Bool) : Stmt → List String
   | .let_ _ _ e | .return_ e => featE ok e
-  | .var_ _ _ e => "var" :: featE ok e
-  | .declare .. => ["declare"]
-  | .assign ts => "assign" :: ts.flatMap (featE ok ·.2)
+  | .var_ _ _ e => featE ok e
+  | .declare .. => []
+  | .assign ts => ts.flatMap (featE ok ·.2)
   | .match_ e _ arms d =>
-    "match" :: featE ok e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (featS ok)) ++
+    (match e, d with
+     | .var _, none => []
+     | _, _ => ["match with a default or on a non-variable (the scrutinee's type is not checked)"]) ++
+      featE ok e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (featS ok)) ++
       (d.map (·.flatMap (featS ok))).getD []
   | .if_ c t e => featE ok c ++ t.flatMap (featS ok) ++ e.flatMap (featS ok)
-  | .loop b => "loop" :: b.flatMap (featS ok)
-  | .continue_ => ["continue"]
+  | .loop b => b.flatMap (featS ok)
+  | .continue_ => []
   | .unreachable_ => ["unreachable"]
 end
 
