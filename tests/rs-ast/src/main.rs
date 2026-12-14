@@ -109,6 +109,21 @@ fn expr(e: &Expr) -> String {
             s
         }
         Expr::Loop(l) => format!("loop{{{}}}", block_stmts(&l.body.stmts)),
+        Expr::Match(m) => {
+            let arms: String = m
+                .arms
+                .iter()
+                .map(|a| {
+                    let body = match &*a.body {
+                        Expr::Block(b) => block_stmts(&b.block.stmts),
+                        Expr::Return(_) => format!("{};", expr(&a.body)),
+                        other => expr(other),
+                    };
+                    format!("{}=>{{{}}}", flat(&a.pat), body)
+                })
+                .collect();
+            format!("match{}{{{}}}", expr(&m.expr), arms)
+        }
         Expr::Continue(_) => "continue".to_string(),
         other => format!("<<{}>>", flat(other)),
     }
@@ -159,7 +174,7 @@ fn stmt(s: &Stmt) -> String {
             let t = expr(e);
             // `x += k;` and `x = e;` are statements; an `if` or `loop` has no `;`
             match (e, semi.is_some()) {
-                (Expr::If(_) | Expr::Loop(_), _) => t,
+                (Expr::If(_) | Expr::Loop(_) | Expr::Match(_), _) => t,
                 (_, true) => format!("{};", t),
                 (_, false) => t,
             }

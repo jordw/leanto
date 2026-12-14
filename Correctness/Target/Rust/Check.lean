@@ -114,6 +114,52 @@ theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chk
     simp only [chkAssign, Bool.and_eq_true] at h
     exact .cons ⟨by simpa using h.1.1, h.1.2⟩ (chkAssign_FA ts us h.2)
 
+theorem chkArms_FA : ∀ (rs : List RArm) (es : List Arm), chkArms rs es = true →
+    FA (fun (a : RArm) (b : Arm) => match a, b with
+      | .mk c bs _ body, .mk c' bs' body' => c = c' ∧ bs = bs' ∧ chkB body body' = true) rs es
+  | [], [], _ => .nil
+  | .mk c bs pat b :: rs, .mk c' bs' b' :: es, h => by
+    simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
+    exact .cons ⟨h.1.1.1, h.1.1.2, h.1.2⟩ (chkArms_FA rs es h.2)
+
+theorem find_rel {α β : Type} (rel : α → β → Prop) (pa : α → Bool) (pb : β → Bool)
+    (hp : ∀ a b, rel a b → pa a = pb b) :
+    ∀ {as : List α} {bs : List β}, FA rel as bs →
+      (as.find? pa = none ∧ bs.find? pb = none) ∨
+      ∃ a b, as.find? pa = some a ∧ bs.find? pb = some b ∧ rel a b
+  | _, _, .nil => Or.inl ⟨rfl, rfl⟩
+  | _, _, .cons (a := a) (b := b) hab hrest => by
+    simp only [List.find?_cons, hp a b hab]
+    cases hb : pb b
+    · exact find_rel rel pa pb hp hrest
+    · exact Or.inr ⟨a, b, rfl, rfl, hab⟩
+
+/-! ## Primitives other than the lazy `&&` and `||` -/
+
+theorem evalExprD_prim_gen (d : Nat) (env : Env) (op : Prim) (args : List Expr)
+    (h1 : ∀ a b, ¬ (op = .bool_and ∧ args = [a, b]))
+    (h2 : ∀ a b, ¬ (op = .bool_or ∧ args = [a, b])) :
+    evalExprD (d+1) env (.prim op args) = (do
+      let vs ← args.mapM (evalExprD d env)
+      evalPrim (applyValD d) op vs) := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, r⟩⟩⟩
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+  · cases op <;> first | (rw [evalExprD] <;> (intro _ _ ha _; cases ha)) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
+  · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
+
+theorem evalRE_prim_gen (rp : RP) (d : Nat) (env : Env) (op : Prim) (form) (args : List RExpr)
+    (h1 : ∀ a b, ¬ (op = .bool_and ∧ args = [a, b]))
+    (h2 : ∀ a b, ¬ (op = .bool_or ∧ args = [a, b])) :
+    evalRE rp (d+1) env (.prim op form args) = (do
+      let vs ← args.mapM (evalRE rp d env)
+      evalPrim (applyValD d) op vs) := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, r⟩⟩⟩
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+  · cases op <;> first | (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ ha _; cases ha)); done) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
+  · (rw [evalRE]; all_goals (try simp only [stripR]); all_goals (try (intro _ _ _ hb; simp at hb)))
+
 /-- The functions that have a tree are the program's, checked. -/
 def Valid (rp : RP) (p : Program) : Prop :=
   ∀ f rf, rp f = some rf →
@@ -165,8 +211,56 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     rename_i op' bs
     obtain ⟨ho, h1⟩ := h'
     subst ho
-    simp only [evalRE, evalExprD, stripR]
-    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
+    have hfa := chkEs_FA _ _ h1
+    by_cases hA : ∃ a b, op = .bool_and ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hA
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR]
+      apply bind_congr (hE env a a' ha)
+      intro v
+      apply bind_congr rfl
+      intro c
+      cases c
+      · rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        apply bind_congr (hE env b b' hb)
+        intro w; rfl
+    by_cases hO : ∃ a b, op = .bool_or ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hO
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR]
+      apply bind_congr (hE env a a' ha)
+      intro v
+      apply bind_congr rfl
+      intro c
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        apply bind_congr (hE env b b' hb)
+        intro w; rfl
+      · rfl
+    have hbs : ∀ a b, ¬ (op = .bool_and ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hA ⟨_, _, rfl, rfl⟩
+    have hbs' : ∀ a b, ¬ (op = .bool_or ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hO ⟨_, _, rfl, rfl⟩
+    rw [evalRE_prim_gen _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
+      evalExprD_prim_gen _ _ _ _ hbs hbs']
+    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hfa)
     intro vs; rfl
   | call f id args =>
     cases e <;> simp [chkE] at h'
@@ -228,6 +322,29 @@ theorem chkS_addAssign {x id : String} {k : RExpr} {st : Stmt} (h : chkS (.addAs
       exact ⟨k', rfl, h3⟩
   | _ => simp [chkS] at h
 
+/-- Whether an IR arm is for constructor `k`. -/
+def ictor (k : String) : Arm → Bool
+  | .mk c .. => c == k
+
+/-- What the IR evaluator does with a `match`, with the arm search as a plain function. -/
+theorem execStmtD_match (d : Nat) (env : Env) (sc : Expr) (ty : Ty) (arms : List Arm) (dflt : Option (List Stmt)) :
+    execStmtD (d + 1) env (.match_ sc ty arms dflt) = (do
+      tick
+      let (c, fs) ← ctorOf (← evalExprD d env sc)
+      match arms.find? (ictor c) with
+      | some (.mk _ binds body) => do
+        let env' ← binds.foldlM (init := env) fun env (f, l) =>
+          match fs.lookup f with
+          | some v => pure ((l, v) :: env)
+          | none => failWith s!"a match on {c} binds {f}, which it does not have"
+        scopedBlockD d env env' body
+      | none =>
+        match dflt with
+        | some b => scopedBlockD d env env b
+        | none => failWith s!"no arm of the match matches {c}") := by
+  simp only [execStmtD]
+  rfl
+
 theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k ≤ d, Sound rp p k) :
     ∀ env s st, chkS s st = true →
       (execStmtR rp (d + 1) env s).run p = (execStmtD (d + 1) env st).run p := by
@@ -283,6 +400,37 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
     | .bool false => exact hSc _ _ _ _ h3
     | .nat _ | .int _ | .uint .. | .sint .. | .float _ | .str _ | .char _ | .unit | .list _ | .array _
     | .opt _ | .exc _ | .prod .. | .map _ | .tmap _ | .rec_ .. | .fn .. | .undef => rfl
+  | match_ tl sc arms dflt =>
+    cases st <;> simp [chkS] at h
+    rename_i e arms' d'
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    rw [execStmtD_match]
+    simp only [execStmtR]
+    apply bind_congr rfl; intro _
+    apply bind_congr (hE _ _ _ h1)
+    intro v
+    apply bind_congr rfl
+    rintro ⟨c, fs⟩
+    dsimp only
+    rcases find_rel _ (RArm.isCtor c) (ictor c)
+        (by rintro ⟨c1, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, RArm.isCtor, ictor]) (chkArms_FA _ _ h2) with
+      ⟨hn1, hn2⟩ | ⟨a, b, hf1, hf2, hab⟩
+    · rw [hn1, hn2]
+      cases dflt with
+      | none => cases d' with
+        | none => rfl
+        | some _ => simp [chkD] at h3
+      | some b => cases d' with
+        | none => simp [chkD] at h3
+        | some b' => exact hSc _ _ _ _ (by simpa [chkD] using h3)
+    · rw [hf1, hf2]
+      obtain ⟨c1, bs, pat, body⟩ := a
+      obtain ⟨c2, bs', body'⟩ := b
+      obtain ⟨-, rfl, hb⟩ := hab
+      simp only
+      apply bind_congr rfl
+      intro env'
+      exact hSc _ _ _ _ hb
   | loop b =>
     cases st <;> simp [chkS] at h
     simp only [execStmtR, execStmtD]

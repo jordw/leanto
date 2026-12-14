@@ -39,6 +39,10 @@ open Lean (Name)
 /-- The functions that have a tree. -/
 abbrev RP := Name → Option RFn
 
+/-- Whether an arm is for constructor `k`. -/
+def _root_.Leanto.Backend.Rust.Ast.RArm.isCtor (k : String) : RArm → Bool
+  | .mk c .. => c == k
+
 /-- A tree without its outermost decorations. -/
 def stripR : RExpr → RExpr
   | .clone e | .borrow e | .deref e => stripR e
@@ -61,6 +65,14 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
         match p.fns[f]? with
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program"
+    | .prim .bool_and form [a, b] => do
+      -- Rust's `&&` and `||` are lazy, as the IR evaluator's are.
+      if (← boolOf (← evalRE rp d env a)) then
+        pure (.bool (← boolOf (← evalRE rp d env b)))
+      else pure (.bool false)
+    | .prim .bool_or form [a, b] => do
+      if (← boolOf (← evalRE rp d env a)) then pure (.bool true)
+      else pure (.bool (← boolOf (← evalRE rp d env b)))
     | .prim op _ args => do
       let vs ← args.mapM (evalRE rp d env)
       evalPrim (applyValD d) op vs
@@ -135,6 +147,20 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
       | .bool true => scopedBlockR rp d env env t
       | .bool false => scopedBlockR rp d env env e
       | v => failWith s!"an if on {v.describe}"
+    | .match_ _ scrut arms dflt => do
+      tick
+      let (c, fs) ← ctorOf (← evalRE rp d env scrut)
+      match arms.find? (RArm.isCtor c) with
+      | some (.mk _ binds _ body) =>
+        let env' ← binds.foldlM (init := env) fun env (f, l) =>
+          match fs.lookup f with
+          | some v => pure ((l, v) :: env)
+          | none => failWith s!"a match on {c} binds {f}, which it does not have"
+        scopedBlockR rp d env env' body
+      | none =>
+        match dflt with
+        | some b => scopedBlockR rp d env env b
+        | none => failWith s!"no arm of the match matches {c}"
     | .loop body => runLoopR rp d env body
     | .continue_ => pure (.cont env)
     | .ret _ e => do pure (.ret (← evalRE rp d env e))
