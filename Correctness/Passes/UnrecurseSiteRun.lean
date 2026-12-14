@@ -179,4 +179,119 @@ theorem sr_moved_ex {lay : Layouts} {M : Env} : ∀ (P : List String) (as : List
     · exact Ex.fcons h1 ih
     · exact ih
 
+theorem sr_mv_sub : ∀ (P : List String) (as : List Expr) (vs : List Val),
+    ((movedVals P as vs).map (·.1)).Sublist P
+  | [], _, _ => by simp [movedVals]
+  | p :: P, [], _ => by simp [movedVals]
+  | p :: P, a :: as, [] => by simp [movedVals]
+  | p :: P, a :: as, v :: vs => by
+    simp only [movedVals]
+    split
+    · simp only [List.map_cons]; exact (sr_mv_sub P as vs).cons_cons p
+    · exact (sr_mv_sub P as vs).cons p
+
+theorem sr_lookup_none_of {vals : List (String × Val)} {k : String} (h : k ∉ vals.map (·.1)) :
+    vals.lookup k = none := by
+  induction vals with
+  | nil => rfl
+  | cons nv vals ih =>
+    obtain ⟨n, v⟩ := nv
+    have hk : k ≠ n := fun e => h (by simp [e])
+    have : (k == n) = false := beq_false_of_ne hk
+    simp only [List.lookup, this]
+    exact ih (fun hm => h (List.mem_cons_of_mem _ hm))
+
+/-- The assignments, one target at a time: a target gets its value, the rest keep theirs. -/
+theorem sr_assignAll_lookup : ∀ (vals : List (String × Val)) (M : Env) (k : String),
+    (vals.map (·.1)).Nodup → (∀ p ∈ vals, p.1 ∈ keys M) →
+    (assignAll M vals).lookup k = (match vals.lookup k with | some v => some v | none => M.lookup k)
+  | [], M, k, _, _ => rfl
+  | (n, v) :: rest, M, k, hnd, hk => by
+    show (assignAll (assignVar.go n v M) rest).lookup k = _
+    have hnd' := List.nodup_cons.mp hnd
+    rw [sr_assignAll_lookup rest _ k hnd'.2 (fun p hp => by
+      unfold keys; rw [assignGo_keys]; exact hk p (List.mem_cons_of_mem _ hp))]
+    rw [ren_lookup_go]
+    by_cases hkn : k = n
+    · subst hkn
+      have hnone := sr_lookup_none_of (vals := rest) hnd'.1
+      obtain ⟨w, hw⟩ : ∃ w, M.lookup k = some w := by
+        cases h : M.lookup k with
+        | some w => exact ⟨w, rfl⟩
+        | none => exact absurd (hk _ List.mem_cons_self) ((ren_lookup_none k M).mp h)
+      simp [hnone, hw, List.lookup]
+    · have : (k == n) = false := beq_false_of_ne hkn
+      simp only [List.lookup, this, hkn, ite_false]
+
+theorem sr_mv_lookup {lay : Layouts} {M : Env} : ∀ (P : List String) (as : List Expr) (vs : List Val),
+    Ex lay (.l M as) (.vs vs) → P.length = as.length → P.Nodup →
+    ∀ (j : Nat) (p : String) (v : Val), P[j]? = some p → vs[j]? = some v →
+      (match (movedVals P as vs).lookup p with | some w => some w | none => M.lookup p) = some v
+  | [], _, _, _, _, _, j, p, v, hp, _ => by simp at hp
+  | p0 :: P, [], _, _, hl, _, _, _, _, _, _ => by simp at hl
+  | p0 :: P, a :: as, vs, h, hl, hnd, j, p, v, hp, hv => by
+    obtain ⟨v0, vs', rfl, h1, h2⟩ := sr_lcons_inv h
+    have hnd' := List.nodup_cons.mp hnd
+    cases j with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hp hv
+      subst hp hv
+      simp only [movedVals]
+      by_cases hkeep : keepArg p0 a = true
+      · rw [if_pos hkeep]; simp [List.lookup]
+      · rw [if_neg hkeep]
+        rw [sr_lookup_none_of (fun hm => hnd'.1 ((sr_mv_sub P as vs').subset hm))]
+        cases a with
+        | var q =>
+          simp only [keepArg, bne_iff_ne, ne_eq, Decidable.not_not] at hkeep
+          subst hkeep
+          exact (sr_var_inv h1).1
+        | _ => simp [keepArg] at hkeep
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at hp hv
+      have hpP : p ∈ P := List.mem_of_getElem? hp
+      have hne : p ≠ p0 := fun e => hnd'.1 (e ▸ hpP)
+      have ih := sr_mv_lookup P as vs' h2 (by simpa using hl) hnd'.2 j p v hp hv
+      simp only [movedVals]
+      by_cases hkeep : keepArg p0 a = true
+      · rw [if_pos hkeep]
+        have : (p == p0) = false := beq_false_of_ne hne
+        simp only [List.lookup, this]
+        exact ih
+      · rw [if_neg hkeep]; exact ih
+
+theorem sr_fnil_inv {lay : Layouts} {E : Env} {vs : List (String × Val)}
+    (h : Ex lay (.f E []) (.fs vs)) : vs = [] := by
+  generalize hg : G.f E [] = g at h
+  generalize ho : O.fs vs = o at h
+  cases h <;> cases hg
+  cases ho; rfl
+
+/-- The assignment of the moved parameters: each parameter holds its argument's value. -/
+theorem sr_rebind {lay : Layouts} {M : Env} (P : List String) (as : List Expr) (vs : List Val)
+    (hP : P.Nodup) (hex : Ex lay (.l M as) (.vs vs)) (hl : P.length = as.length)
+    (hk : ∀ p ∈ P, p ∈ keys M) :
+    ∃ M', Ex lay (.b M (rebind P as)) (.fl (.next M')) ∧ keys M' = keys M ∧
+      (∀ k, k ∉ P → M'.lookup k = M.lookup k) ∧
+      ∀ (j : Nat) (p : String) (v : Val), P[j]? = some p → vs[j]? = some v → M'.lookup p = some v := by
+  have hmv := sr_moved_ex P as vs hex hl
+  have hsub := sr_mv_sub P as vs
+  have hnd : ((movedVals P as vs).map (·.1)).Nodup := hsub.nodup hP
+  have hin : ∀ q ∈ movedVals P as vs, q.1 ∈ keys M :=
+    fun q hq => hk _ (hsub.subset (List.mem_map_of_mem hq))
+  refine ⟨assignAll M (movedVals P as vs), ?_, sa_keys_assignAll _ _, fun k hkP => ?_,
+    fun j p v hp hv => ?_⟩
+  · unfold rebind
+    split
+    · rename_i hemp
+      have h0 : moved P as = [] := List.isEmpty_iff.mp hemp
+      rw [h0] at hmv
+      rw [sr_fnil_inv hmv]
+      exact Ex.bnil
+    · exact Ex.bnext (Ex.assign hmv (fun nv hnv => hin nv hnv)) Ex.bnil
+  · rw [sr_assignAll_lookup _ M k hnd hin,
+      sr_lookup_none_of (fun hm => hkP (hsub.subset hm))]
+  · rw [sr_assignAll_lookup _ M p hnd hin]
+    exact sr_mv_lookup P as vs hex hl hP j p v hp hv
+
 end Correctness.Passes.UR
