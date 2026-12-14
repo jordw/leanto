@@ -10,3 +10,7 @@ section: Added
   `HashMap` wrappers `mapEmpty`, `mapInsertIfNew`, `mapGetIn`, `mapAlterBoxed`, `mapOfList`,
   `setInsertMany` are proved equal to Lean's (`TSStringSplit.lean`, `TSTreeMapErase.lean`,
   `TSHashMapMore.lean`). `strReplace` and the entry-iterating map functions are not.
+- Correctness: `strReplace`, the entry-iterating map functions (`mapAny`, `mapAll`, `mapUnion`,
+  `mapFilter`, `mapInter`, `mapDiff`, `setEq`) and the numeric and string argument checks (`ckNat`,
+  `ckFin`, `ckInt`, `ckUint`, `ckSint`, `ckN53`, and the loop behind `ckStr`) are proved against Lean
+  (`TSStringReplace.lean`, `TSHashMapIter.lean`, `TSChecks.lean`).
