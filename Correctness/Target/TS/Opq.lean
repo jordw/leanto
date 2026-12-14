@@ -678,6 +678,87 @@ theorem hostGood_list_append (ty : Types) : HostGood ty .list_append := by
   · cases ha with | @array _ t1 hl => cases hb with | @array _ t2 hl2 =>
       exact ⟨.arr (t1 ++ t2), by simp [hostOf], Rep.array (by simpa using RepL.append hl hl2)⟩
 
+theorem RepL.replicate {ty : Types} {a : Val} {t : TVal} (h : Rep ty a t) :
+    ∀ n : Nat, RepL ty (List.replicate n a) (List.replicate n t)
+  | 0 => .nil
+  | n + 1 => .cons h (RepL.replicate h n)
+
+theorem hostGood_list_replicate (ty : Types) : HostGood ty .list_replicate := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨k, s1, hk, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s1) : Res Val) = .ok (v, s') from h4))
+  obtain ⟨rfl, -⟩ := natOf_ok hk
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
+  cases hr2
+  rw [← hv, ha.inv_nat]
+  exact ⟨.arr (List.replicate k tb), by simp [hostOf], Rep.list (RepL.replicate hb k)⟩
+
+theorem hostGood_panic_unless (ty : Types) : HostGood ty .panic_unless := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, vs⟩⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨k, s1, hk, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s1) : Res Val) = .ok (v, s') from h4))
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
+  rcases hr2 with _ | @⟨_, tc, _, _, hc, hr3⟩
+  cases hr3
+  rw [← hv]
+  exact ⟨tc, by simp [hostOf], hc⟩
+
+theorem hostGood_string_contains (ty : Types) : HostGood ty .string_contains := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := strOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_str]
+      exact ⟨_, by simp [hostOf], Rep.bool _⟩
+
+theorem hostGood_string_is_valid (ty : Types) : HostGood ty .string_is_valid := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_nat]
+      exact ⟨_, by simp [hostOf, posOf], Rep.bool _⟩
+
+theorem hostGood_string_prev (ty : Types) : HostGood ty .string_prev := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_str, hb.inv_nat]
+      exact ⟨_, by simp [hostOf, posOf], Rep.nat _⟩
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -696,6 +777,25 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_string_extract ty | exact hostGood_string_of_list ty
     | exact hostGood_string_intercalate ty | exact hostGood_array_get_d ty
     | exact hostGood_array_set ty | exact hostGood_list_append ty
+    | exact hostGood_list_replicate ty | exact hostGood_panic_unless ty
+    | exact hostGood_string_contains ty | exact hostGood_string_is_valid ty
+    | exact hostGood_string_prev ty
+
+/-- Every primitive written as an `opq` node is represented by its host model. -/
+theorem hostGood_opq (ty : Types) {op : Prim} (h : OpqOp op) : HostGood ty op := by
+  apply hostGood_proven
+  unfold OpqOp at h
+  cases op <;> first | (exfalso; cases h; done) | decide
+
+/-- **Link 3, TypeScript, with no hypothesis about the host.** `sim_call` for every function
+the translator covers: all its `opq` primitives are proved (`hostGood_opq`). -/
+theorem sim_call_covered {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
+    (hS : CoveredFns ty tp p okB)
+    {f : Name} (hf : okB f = true)
+    {args : List Val} {targs : List TVal} (hr : RepL ty args targs) {fuel : Nat} {v : Val}
+    (h : evalCall p f args fuel = .ok v) :
+    ∃ n tv, tsCall tp n f targs = some tv ∧ Rep ty v tv :=
+  sim_call ⟨hS, fun _ hop _ => hostGood_opq ty hop⟩ hf hr h
 
 /-- **Link 3, TypeScript, outright.** `sim_call` for the functions that use no primitive of
 `opqOps` outside `provenOps`: no hypothesis about the host. -/
@@ -711,3 +811,4 @@ theorem sim_call_outright {ty : Types} {tp : TProg} {p : Program} {okB : Name �
 end Correctness.Target.TS
 
 #print axioms Correctness.Target.TS.sim_call_outright
+#print axioms Correctness.Target.TS.sim_call_covered
