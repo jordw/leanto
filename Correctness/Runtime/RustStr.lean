@@ -842,4 +842,141 @@ theorem searchFwdGo_scan (s : String) (hp : Nat → Bool) (hloc : List Char → 
       rw [hsc]
       exact ih'
 
+
+-- model: Rust `str::char_indices()`: the pairs of the byte offset of each character (from `o`) and the character.
+def charIdx : List Char → Nat → List (Nat × Char)
+  | [], _ => []
+  | c :: cs, o => (o, c) :: charIdx cs (o + c.utf8Size)
+
+theorem charIdx_shift (cs : List Char) (d : Nat) :
+    charIdx cs d = (charIdx cs 0).map (fun x => (d + x.1, x.2)) := by
+  induction cs generalizing d with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [charIdx, List.map_cons, Nat.add_zero, Nat.zero_add]
+    rw [ih (d + c.utf8Size), ih c.utf8Size]
+    simp [List.map_map, Function.comp_def, Nat.add_assoc]
+
+def hlocC (p : Char → Bool) : List Char → Bool
+  | [] => false
+  | c :: _ => p c
+
+theorem scanF_char (p : Char → Bool) (cs : List Char) (d : Nat) :
+    scanF (hlocC p) cs d = ((charIdx cs d).find? (fun x => p x.2)).map Prod.fst := by
+  induction cs generalizing d with
+  | nil => simp [scanF, hlocC, charIdx]
+  | cons c cs ih =>
+    simp only [scanF, hlocC, charIdx]
+    by_cases h : p c = true
+    · simp [h, List.find?_cons]
+    · simp only [Bool.not_eq_true] at h
+      simp [h, List.find?_cons, ih]
+
+theorem find_shift (p : Char → Bool) (cs : List Char) (i : Nat) :
+    ((charIdx cs 0).find? (fun x => p x.2)).map (fun x => i + x.1) = scanF (hlocC p) cs i := by
+  rw [scanF_char, charIdx_shift cs i, List.find?_map]
+  simp [Option.map_map, Function.comp_def]
+
+
+/- source: runtime/rs/rt.rs
+fn valid_pos(s: &str, p: &Nat) -> Option<usize> {
+    p.to_usize().filter(|&i| i <= s.len() && s.is_char_boundary(i))
+}
+-/
+def validPos (s : String) (p : N) : Option Nat :=
+  (p.toUsize).filter (fun i => decide (i ≤ hLen s) && hIsCharBoundary s i)
+
+theorem validPos_spec (s : String) (p : N) (hp : p.Ok) (h : String.Pos.Raw.isValid s ⟨p.val⟩ = true)
+    (hs : s.utf8ByteSize < 2 ^ 63) : validPos s p = some p.val := by
+  have hle : p.val ≤ s.utf8ByteSize := by
+    refine Decidable.byContradiction fun hc => ?_
+    unfold String.Pos.Raw.isValid at h
+    rw [dif_neg (by simp only [String.Pos.Raw.lt_iff, String.byteIdx_rawEndPos]; omega)] at h
+    simp [String.Pos.Raw.ext_iff] at h
+    omega
+  have hu := N.toUsize_spec hp
+  have h2 : p.val < 2 ^ 64 := by omega
+  have hb : hIsCharBoundary s p.val = true := by rw [ibc]; exact h
+  simp only [validPos, hu.1 h2, Option.filter_some, hLen, hb]
+  simp [hle]
+
+
+/-- At a valid position, the string is the characters before and after it. -/
+theorem split_at (s : String) (i : Nat) (h : String.Pos.Raw.isValid s ⟨i⟩ = true) :
+    ∃ pre rest, s.toList = pre ++ rest ∧ sz pre = i ∧ dropB s.toList i = rest := by
+  have hb : bdy s.toList i = true := by rw [bdy_valid]; exact h
+  obtain ⟨k, hk⟩ := (bdy_iff _ _).1 hb
+  refine ⟨s.toList.take k, s.toList.drop k, (List.take_append_drop k _).symm, hk.symm, ?_⟩
+  rw [hk]
+  have := dropB_append (s.toList.take k) (s.toList.drop k)
+  rwa [List.take_append_drop] at this
+
+/- source: runtime/rs/rt.rs
+pub fn str_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
+    let i = valid_pos(s, q)?;
+    s[i..].char_indices().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(i + j))
+}
+-/
+def strFind (s : String) (p : Char → Bool) (q : N) : Option N :=
+  match validPos s q with
+  | none => none
+  | some i => ((charIdx (hSliceFrom s i).toList 0).find? (fun x => p x.2)).map (fun x => natOfUsize (i + x.1))
+
+theorem scanF_le (hloc : List Char → Bool) (cs : List Char) (o x : Nat) (h : scanF hloc cs o = some x) :
+    x ≤ o + sz cs := by
+  induction cs generalizing o with
+  | nil => simp [scanF] at h; simp [sz]; omega
+  | cons c cs ih =>
+    simp only [scanF] at h
+    split at h
+    · simp at h; subst h; simp [sz_cons]
+    · have := ih _ h; simp [sz_cons]; omega
+
+theorem strFind_spec (s : String) (pr : Char → Bool) (q : N) (hq : q.Ok)
+    (hv : String.Pos.Raw.isValid s ⟨q.val⟩ = true) (hs : s.utf8ByteSize < 2 ^ 63)
+    (hit : Nat → EvalM Bool)
+    (hh : ∀ x, hit x = pure (if x ≥ s.utf8ByteSize then false else pr (String.Pos.Raw.get s ⟨x⟩))) :
+    searchFwd s q.val hit = (pure ((strFind s pr q).map N.val) : EvalM (Option Nat)) ∧
+    ∀ r, strFind s pr q = some r → r.Ok := by
+  obtain ⟨pre, rest, hsplit, hsz, hd⟩ := split_at s q.val hv
+  have hvp := validPos_spec s q hq hv hs
+  have hfun : hit = fun x => (pure (if x ≥ s.utf8ByteSize then false else pr (String.Pos.Raw.get s ⟨x⟩)) : EvalM Bool) :=
+    funext hh
+  have key := searchFwdGo_scan s (fun x => if x ≥ s.utf8ByteSize then false else pr (String.Pos.Raw.get s ⟨x⟩))
+    (hlocC pr) (by
+      intro pre' rest' h'
+      cases rest' with
+      | nil =>
+        have : sz pre' = s.utf8ByteSize := by rw [size_str, h']; simp [sz, List.map_append]
+        simp [this, hlocC]
+      | cons c cs =>
+        have hlt : ¬ sz pre' ≥ s.utf8ByteSize := by
+          rw [size_str, h']; simp only [sz, List.map_append, List.map_cons, List.sum_append, List.sum_cons]
+          have := Char.utf8Size_pos c; omega
+        have := get_at s pre' (c :: cs) h' (by simp)
+        simp [hlt, this, hlocC]) rest pre hsplit
+  have key' : searchFwdGo s (fun x => (pure (if x ≥ s.utf8ByteSize then false else pr (String.Pos.Raw.get s ⟨x⟩)) : EvalM Bool)) q.val
+      = (pure (scanF (hlocC pr) rest q.val) : EvalM (Option Nat)) := by
+    rw [← hsz]; exact key
+  have hsr : String.Pos.Raw.isValid s ⟨q.val⟩ = true := hv
+  have e1 : searchFwd s q.val hit = searchFwdGo s hit q.val := by
+    unfold searchFwd
+    simp [posOf, hsr]
+  have e2 : strFind s pr q = (scanF (hlocC pr) rest q.val).map natOfUsize := by
+    simp only [strFind, hvp, hSliceFrom, String.toList_ofList, hd]
+    rw [← hsz, ← find_shift]
+    simp [Option.map_map, Function.comp_def]
+  constructor
+  · rw [e1, hfun, key', e2]
+    simp [Option.map_map, Function.comp_def, natOfUsize, N.val]
+  · intro r hr
+    rw [e2] at hr
+    obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hr
+    have := scanF_le _ _ _ _ hx
+    have hall : sz s.toList = sz pre + sz rest := by rw [hsplit, sz_append]
+    have := (size_str s).symm
+    show x < 2 ^ 64
+    simp only [sz] at *
+    omega
+
 end Correctness.Runtime.RustStr
