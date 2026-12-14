@@ -245,4 +245,62 @@ theorem strSplitOn_spec (s sep : String) : strSplitOn s sep = String.splitOn s s
     rw [this]
     simp [hSplit]
 
+
+/-! ### The pieces of a split, and `replace` as their interleaving -/
+
+/-- The pieces' first element absorbs the accumulator. -/
+theorem spGo_acc (pat : List Char) (hp : pat ≠ []) : ∀ (n : Nat) (l : List Char), l.length = n →
+    ∀ (acc : List Char), ∃ p ps, spGo pat hp [] l = p :: ps ∧ spGo pat hp acc l = (acc.reverse ++ p) :: ps := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+  intro l hl acc
+  by_cases h : pat <+: l
+  · refine ⟨[], spGo pat hp [] (l.drop pat.length), ?_, ?_⟩
+    · rw [spGo_match pat hp [] l h]; rfl
+    · rw [spGo_match pat hp acc l h]; simp
+  · cases l with
+    | nil => exact ⟨[], [], by rw [spGo_nil_noprefix]; rfl, by rw [spGo_nil_noprefix]; simp⟩
+    | cons c u =>
+      obtain ⟨p, ps, h0, h1⟩ := ih u.length (by simp at hl; omega) u rfl [c]
+      obtain ⟨q, qs, h2, h3⟩ := ih u.length (by simp at hl; omega) u rfl (c :: acc)
+      rw [h0] at h2
+      obtain ⟨rfl, rfl⟩ := List.cons.inj h2
+      refine ⟨c :: p, ps, ?_, ?_⟩
+      · rw [spGo_step pat hp [] c u h, h1]; simp
+      · rw [spGo_step pat hp acc c u h, h3]; simp
+
+theorem spGo_ne_nil (pat : List Char) (hp : pat ≠ []) (l : List Char) : spGo pat hp [] l ≠ [] := by
+  obtain ⟨p, ps, h, _⟩ := spGo_acc pat hp _ l rfl []
+  rw [h]; simp
+
+/-- `str::replace` with a nonempty pattern: the pieces joined with the replacement. -/
+def Rs (pat rep : String) (hp : pat.toList ≠ []) (t : String) : String :=
+  String.intercalate rep ((spGo pat.toList hp [] t.toList).map String.ofList)
+
+theorem Rs_cons (pat rep : String) (hp : pat.toList ≠ []) (c : Char) (u : String)
+    (h : ¬ pat.toList <+: c :: u.toList) :
+    Rs pat rep hp (String.singleton c ++ u) = String.singleton c ++ Rs pat rep hp u := by
+  obtain ⟨p, ps, h0, h1⟩ := spGo_acc pat.toList hp _ u.toList rfl [c]
+  obtain ⟨p', ps', h2, h3⟩ := spGo_acc pat.toList hp _ u.toList rfl []
+  rw [h2] at h0
+  obtain ⟨rfl, rfl⟩ := List.cons.inj h0
+  unfold Rs
+  have e : (String.singleton c ++ u).toList = c :: u.toList := by simp
+  rw [e, spGo_step _ hp [] c _ h, h1, h2]
+  simp only [List.map_cons, intercalate_J, List.reverse_cons, List.reverse_nil, List.nil_append,
+    List.singleton_append, String.ofList_cons, String.append_assoc]
+
+theorem Rs_match (pat rep : String) (hp : pat.toList ≠ []) (u : String) :
+    Rs pat rep hp (pat ++ u) = rep ++ Rs pat rep hp u := by
+  unfold Rs
+  have e : (pat ++ u).toList = pat.toList ++ u.toList := by simp
+  rw [e, spGo_match _ hp [] _ (List.prefix_append _ _)]
+  have : (pat.toList ++ u.toList).drop pat.toList.length = u.toList := by simp
+  rw [this]
+  obtain ⟨p, ps, h0, _⟩ := spGo_acc pat.toList hp _ u.toList rfl []
+  rw [h0]
+  simp only [List.reverse_nil, List.map_cons, intercalate_J, icJ, List.foldr_cons]
+  simp [String.append_assoc]
+
 end Correctness.Runtime.RustStrSplit
