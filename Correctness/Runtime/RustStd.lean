@@ -847,4 +847,341 @@ theorem listModify_correct [Inhabited α] {i : N} (hi : i.Ok) (xs : List α) (f 
     exact modify_core xs i.val h2 _
   · rw [h1, dif_neg (by omega)]
 
+
+/-! ### Range forms, `replicate`, `range`, `sum`, indices -/
+
+/-- The elements `range_of` selects: `skip(r.start).take(r.len())`. -/
+def listRangeSlice (self : List α) (start stop : N) : List α :=
+  let r := rangeOf (vdLen self) start stop
+  itSkipTake self r.1 (r.2 - r.1)
+
+theorem listRangeSlice_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) :
+    listRangeSlice xs start stop = (xs.drop start.val).take (stop.val - start.val) := by
+  unfold listRangeSlice rangeOf vdLen itSkipTake
+  dsimp only
+  have e2 := hostMin_usz h2 xs.length hlen
+  have e1 := hostMin_usz h1 (min stop.val xs.length) (by omega)
+  rw [e2, e1, ← slice_eq xs xs.length start.val stop.val rfl]
+
+/- source: runtime/rs/rt.rs
+    pub fn fold_range<B>(self, init: B, f: impl FnMut(B, T) -> B, start: &Nat, stop: &Nat) -> B {
+        let r = range_of(self.len(), start, stop);
+        self.into_iter().skip(r.start).take(r.len()).fold(init, f)
+    }
+-/
+def listFoldRange (self : List α) (init : β) (f : β → α → β) (start stop : N) : β :=
+  (listRangeSlice self start stop).foldl f init
+
+/- source: runtime/rs/rt.rs
+    pub fn any_range(&self, p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> bool {
+        let r = range_of(self.len(), start, stop);
+        self.range(r).any(p)
+    }
+-/
+def listAnyRange (self : List α) (p : α → Bool) (start stop : N) : Bool :=
+  (listRangeSlice self start stop).any p
+
+/- source: runtime/rs/rt.rs
+    pub fn all_range(&self, p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> bool {
+        let r = range_of(self.len(), start, stop);
+        self.range(r).all(p)
+    }
+-/
+def listAllRange (self : List α) (p : α → Bool) (start stop : N) : Bool :=
+  (listRangeSlice self start stop).all p
+
+/- source: runtime/rs/rt.rs
+    pub fn filter_range(self, mut p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> List<T> {
+        let r = range_of(self.len(), start, stop);
+        self.range(r).filter(|x| p(x)).cloned().collect()
+    }
+-/
+def listFilterRange (self : List α) (p : α → Bool) (start stop : N) : List α :=
+  (listRangeSlice self start stop).filter p
+
+/-- `Array.foldl f init xs start stop`, `Array.any`, `Array.all`, `Array.filter`: each over
+the elements from `start` to `stop` (clamped to the size). -/
+theorem listFoldRange_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) (init : β) (f : β → α → β) :
+    listFoldRange xs init f start stop = ((xs.drop start.val).take (stop.val - start.val)).foldl f init := by
+  unfold listFoldRange; rw [listRangeSlice_correct h1 h2 xs hlen]
+theorem listAnyRange_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) (p : α → Bool) :
+    listAnyRange xs p start stop = ((xs.drop start.val).take (stop.val - start.val)).any p := by
+  unfold listAnyRange; rw [listRangeSlice_correct h1 h2 xs hlen]
+theorem listAllRange_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) (p : α → Bool) :
+    listAllRange xs p start stop = ((xs.drop start.val).take (stop.val - start.val)).all p := by
+  unfold listAllRange; rw [listRangeSlice_correct h1 h2 xs hlen]
+theorem listFilterRange_correct {start stop : N} (h1 : start.Ok) (h2 : stop.Ok) (xs : List α)
+    (hlen : xs.length < 2 ^ 63) (p : α → Bool) :
+    listFilterRange xs p start stop = ((xs.drop start.val).take (stop.val - start.val)).filter p := by
+  unfold listFilterRange; rw [listRangeSlice_correct h1 h2 xs hlen]
+
+/- source: runtime/rs/rt.rs
+    pub fn replicate(n: &Nat, a: T) -> List<T> {
+        let n = n.to_usize().expect("leanto: length out of range");
+        List::wrap(std::iter::repeat_n(a, n).collect())
+    }
+-/
+/-- `none` is the `expect` panic (a length that is not a `usize`). -/
+def listReplicate (n : N) (a : α) : Option (List α) :=
+  (n.toUsize).map (fun n => List.replicate n a)
+
+theorem listReplicate_correct {n : N} (hn : n.Ok) (a : α) :
+    (n.val < 2 ^ 64 → listReplicate n a = some (List.replicate n.val a)) ∧
+    (2 ^ 64 ≤ n.val → listReplicate n a = none) := by
+  have h := N.toUsize_spec hn
+  exact ⟨fun h1 => by unfold listReplicate; rw [h.1 h1]; rfl,
+         fun h1 => by unfold listReplicate; rw [h.2 h1]; rfl⟩
+
+/- source: runtime/rs/rt.rs
+    pub fn range(n: &Nat) -> List<Nat> {
+        let n = n.to_u64().expect("leanto: length out of range");
+        (0..n).map(Nat::from).collect()
+    }
+-/
+/-- `none` is the `expect` panic (a length that is not a `u64`). -/
+def listRange (n : N) : Option (List N) :=
+  (n.toU64).map (fun n => (List.range n).map N.small)
+
+theorem listRange_correct {n : N} (hn : n.Ok) :
+    (n.val < 2 ^ 64 → ∃ r, listRange n = some r ∧ r.map N.val = List.range n.val ∧ ∀ x ∈ r, x.Ok) ∧
+    (2 ^ 64 ≤ n.val → listRange n = none) := by
+  have h := N.toU64_spec hn
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · refine ⟨fun _ => ⟨(List.range n.val).map N.small, ?_, ?_, ?_⟩, fun h => by omega⟩
+    · unfold listRange; rw [h1]; rfl
+    · rw [List.map_map]; exact List.map_id' _
+    · intro x hx
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+      show k < 2 ^ 64
+      have := List.mem_range.mp hk
+      omega
+  · exact ⟨fun h => by omega, fun _ => by unfold listRange; rw [h1]; rfl⟩
+
+/- source: runtime/rs/rt.rs
+    pub fn sum(&self) -> Nat {
+        self.iter().fold(Nat::ZERO, |a, b| a + b)
+    }
+-/
+def listSumNat (self : List N) : N := self.foldl natAdd (.small 0)
+
+theorem listSumNat_correct (xs : List N) (hxs : ∀ x ∈ xs, x.Ok) :
+    (listSumNat xs).Ok ∧ (listSumNat xs).val = (xs.map N.val).foldl (· + ·) 0 := by
+  unfold listSumNat
+  suffices ∀ (acc : N), acc.Ok → ∀ ys : List N, (∀ y ∈ ys, y.Ok) →
+      (ys.foldl natAdd acc).Ok ∧ (ys.foldl natAdd acc).val = (ys.map N.val).foldl (· + ·) acc.val by
+    exact this (.small 0) (by show 0 < 2 ^ 64; omega) xs hxs
+  intro acc hacc ys
+  induction ys generalizing acc with
+  | nil => intro _; exact ⟨hacc, rfl⟩
+  | cons y ys ih =>
+    intro hy
+    have hs := natAdd_spec hacc (hy y (List.mem_cons_self ..))
+    have := ih (natAdd acc y) hs.1 (fun z hz => hy z (List.mem_cons_of_mem _ hz))
+    simp only [List.foldl_cons, List.map_cons]
+    rw [← hs.2]
+    exact this
+
+/- source: runtime/rs/rt.rs
+    pub fn map_idx<U>(self, mut f: impl FnMut(Nat, T) -> U) -> List<U> {
+        self.into_iter().enumerate().map(|(i, x)| f(Nat::from_usize(i), x)).collect()
+    }
+-/
+def listMapIdx (self : List α) (f : N → α → β) : List β :=
+  (self.zipIdx 0).map (fun (x, i) => f (N.small i) x)
+
+/-- `List.mapIdx`: the closure sees each element's index as a `Nat`. -/
+theorem listMapIdx_correct (xs : List α) (f : N → α → β) (g : Nat → α → β)
+    (hf : ∀ i x, f (N.small i) x = g i x) : listMapIdx xs f = xs.mapIdx g := by
+  unfold listMapIdx
+  rw [List.mapIdx_eq_zipIdx_map]
+  simp only [hf]
+
+/- source: runtime/rs/rt.rs
+    pub fn zip_idx(self, n: &Nat) -> List<(T, Nat)> {
+        self.into_iter().enumerate().map(|(i, x)| (x, n.clone() + Nat::from_usize(i))).collect()
+    }
+-/
+def listZipIdx (self : List α) (n : N) : List (α × N) :=
+  (self.zipIdx 0).map (fun (x, i) => (x, natAdd n (N.small i)))
+
+theorem zipIdx_shift (xs : List α) (n : Nat) :
+    xs.zipIdx n = (xs.zipIdx 0).map (fun (x, i) => (x, n + i)) := by
+  induction xs generalizing n with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.zipIdx_cons, ih (n + 1), ih 1, List.map_cons, List.map_map, Nat.zero_add, Nat.add_zero]
+    congr 1
+    apply List.map_congr_left
+    intro a _
+    simp [Function.comp, Nat.add_assoc, Nat.add_comm 1]
+
+/-- `List.zipIdx xs n`: each element with its index plus `n`. -/
+theorem listZipIdx_correct {n : N} (hn : n.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    (listZipIdx xs n).map (fun (x, k) => (x, k.val)) = xs.zipIdx n.val := by
+  unfold listZipIdx
+  rw [zipIdx_shift xs n.val, List.map_map]
+  apply List.map_congr_left
+  intro p hp
+  have hi : p.2 < xs.length := by
+    have := List.snd_lt_of_mem_zipIdx hp; omega
+  have hs := natAdd_spec hn (show (N.small p.2).Ok from by show p.2 < 2 ^ 64; omega)
+  simp only [Function.comp]
+  rw [hs.2]
+  rfl
+
+theorem listZipIdx_ok {n : N} (hn : n.Ok) (xs : List α) (hlen : xs.length < 2 ^ 63) :
+    ∀ p ∈ listZipIdx xs n, p.2.Ok := by
+  intro p hp
+  unfold listZipIdx at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have hi : q.2 < xs.length := by
+    have := List.snd_lt_of_mem_zipIdx hq; omega
+  exact (natAdd_spec hn (show (N.small q.2).Ok from by show q.2 < 2 ^ 64; omega)).1
+
+
+/-! ### `merge_sort` against `List.mergeSort` -/
+
+/-- The `while i < l.len() && j < r.len()` loop of `sort`, then the two `extend_from_slice`
+calls. `fuel` bounds the iterations (each takes one element); it is never exhausted. -/
+def mergeLoop (le : α → α → Bool) [Inhabited α] (l r : List α) : Nat → Nat → List α → Nat → List α
+  | i, j, out, 0 => out ++ l.drop i ++ r.drop j
+  | i, j, out, f + 1 =>
+    if i < l.length ∧ j < r.length then
+      if le (l.getD i default) (r.getD j default) then
+        mergeLoop le l r (i + 1) j (out ++ [l.getD i default]) f
+      else mergeLoop le l r i (j + 1) (out ++ [r.getD j default]) f
+    else out ++ l.drop i ++ r.drop j
+
+/- source: runtime/rs/rt.rs
+        fn sort<T: Clone>(xs: Vec<T>, le: &mut impl FnMut(T, T) -> bool) -> Vec<T> {
+            if xs.len() < 2 {
+                return xs;
+            }
+            let mut l = xs;
+            let r = l.split_off(l.len().div_ceil(2));
+            let (l, r) = (sort(l, le), sort(r, le));
+            let mut out = Vec::with_capacity(l.len() + r.len());
+            let (mut i, mut j) = (0, 0);
+            while i < l.len() && j < r.len() {
+                if le(l[i].clone(), r[j].clone()) {
+                    out.push(l[i].clone());
+                    i += 1;
+                } else {
+                    out.push(r[j].clone());
+                    j += 1;
+                }
+            }
+            out.extend_from_slice(&l[i..]);
+            out.extend_from_slice(&r[j..]);
+            out
+        }
+-/
+def rustSort (le : α → α → Bool) [Inhabited α] (xs : List α) : List α :=
+  if h : xs.length < 2 then xs
+  else
+    let l := xs.take ((xs.length + 1) / 2)   -- `split_off(div_ceil(len, 2))` keeps this prefix in `l`
+    let r := xs.drop ((xs.length + 1) / 2)   -- and returns the rest
+    let l := rustSort le l
+    let r := rustSort le r
+    mergeLoop le l r 0 0 [] (l.length + r.length)
+termination_by xs.length
+decreasing_by
+  all_goals (simp only [List.length_take, List.length_drop]; omega)
+
+theorem mergeLoop_eq (le : α → α → Bool) [Inhabited α] (l r : List α) :
+    ∀ f i j out, (l.length - i) + (r.length - j) ≤ f →
+      mergeLoop le l r i j out f = out ++ List.merge (l.drop i) (r.drop j) le := by
+  intro f
+  induction f with
+  | zero =>
+    intro i j out hf
+    have h1 : l.length ≤ i := by omega
+    have h2 : r.length ≤ j := by omega
+    simp [mergeLoop, List.drop_of_length_le h1, List.drop_of_length_le h2, List.nil_merge]
+  | succ f ih =>
+    intro i j out hf
+    unfold mergeLoop
+    by_cases hc : i < l.length ∧ j < r.length
+    · rw [if_pos hc]
+      have hli : l.drop i = l[i] :: l.drop (i + 1) := List.drop_eq_getElem_cons hc.1
+      have hrj : r.drop j = r[j] :: r.drop (j + 1) := List.drop_eq_getElem_cons hc.2
+      have gl : l.getD i default = l[i] := by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc.1]; rfl
+      have gr : r.getD j default = r[j] := by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc.2]; rfl
+      rw [gl, gr]
+      split
+      · rename_i hle
+        rw [ih _ _ _ (by omega), hli, hrj, List.cons_merge_cons, if_pos hle]
+        simp [List.append_assoc]
+      · rename_i hle
+        rw [ih _ _ _ (by omega), hli, hrj, List.cons_merge_cons, if_neg hle]
+        simp [List.append_assoc]
+    · rw [if_neg hc]
+      rcases Nat.lt_or_ge i l.length with h1 | h1
+      · have h2 : r.length ≤ j := by omega
+        simp [List.drop_of_length_le h2, List.merge]
+      · simp [List.drop_of_length_le h1, List.nil_merge]
+
+
+/-- `merge_sort` is `List.mergeSort` (Lean's, stable, the same split and merge), for every `le`,
+total preorder or not. -/
+theorem rustSort_eq (le : α → α → Bool) [Inhabited α] :
+    ∀ n (xs : List α), xs.length = n → rustSort le xs = xs.mergeSort le := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro xs hn
+    rcases xs with _ | ⟨a, _ | ⟨b, ys⟩⟩
+    · rw [rustSort, List.mergeSort.eq_def]; simp
+    · rw [rustSort, List.mergeSort.eq_def]; simp
+    · rw [rustSort, List.mergeSort.eq_def]
+      have hlen : (a :: b :: ys).length = n := hn
+      rw [dif_neg (by simp)]
+      simp only [List.MergeSort.Internal.splitInTwo_fst, List.MergeSort.Internal.splitInTwo_snd]
+      have e1 := ih (((a :: b :: ys).take (((a :: b :: ys).length + 1) / 2)).length)
+        (by simp only [List.length_take, List.length_cons] at *; omega) _ rfl
+      have e2 := ih (((a :: b :: ys).drop (((a :: b :: ys).length + 1) / 2)).length)
+        (by simp only [List.length_drop, List.length_cons] at *; omega) _ rfl
+      rw [e1, e2]
+      have key : ∀ L R : List α, mergeLoop le L R 0 0 [] (L.length + R.length) = L.merge R le := by
+        intro L R
+        have := mergeLoop_eq le L R (L.length + R.length) 0 0 [] (by omega)
+        simpa using this
+      exact key _ _
+
+/- source: runtime/rs/rt.rs
+    pub fn merge_sort(self, mut le: impl FnMut(T, T) -> bool) -> List<T> {
+        fn sort<T: Clone>(xs: Vec<T>, le: &mut impl FnMut(T, T) -> bool) -> Vec<T> {
+            if xs.len() < 2 {
+                return xs;
+            }
+            let mut l = xs;
+            let r = l.split_off(l.len().div_ceil(2));
+            let (l, r) = (sort(l, le), sort(r, le));
+            let mut out = Vec::with_capacity(l.len() + r.len());
+            let (mut i, mut j) = (0, 0);
+            while i < l.len() && j < r.len() {
+                if le(l[i].clone(), r[j].clone()) {
+                    out.push(l[i].clone());
+                    i += 1;
+                } else {
+                    out.push(r[j].clone());
+                    j += 1;
+                }
+            }
+            out.extend_from_slice(&l[i..]);
+            out.extend_from_slice(&r[j..]);
+            out
+        }
+        List::from(sort(Vec::from(self.into_deque()), &mut le))
+    }
+-/
+def listMergeSort [Inhabited α] (self : List α) (le : α → α → Bool) : List α := rustSort le self
+
+theorem listMergeSort_correct [Inhabited α] (xs : List α) (le : α → α → Bool) :
+    listMergeSort xs le = xs.mergeSort le := rustSort_eq le _ xs rfl
+
 end Correctness.Runtime.RustStd
