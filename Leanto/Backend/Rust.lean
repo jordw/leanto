@@ -4343,7 +4343,7 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
       | some b => do pure (some (← bStmts b m (ind + 2)))
       | none => pure none
     return .match_ none scrut mty rarms.toList dflt'
-  | .match_ d mty@(.option et) arms dflt =>
+  | .match_ d mty@(.option _et) arms dflt =>
     -- `matchExpr`'s plain form for an option: `match o { None => …, Some(x) => … }`
     let armOf' (c : String) : List (String × String) × List Stmt :=
       match arms.find? (fun | .mk n _ _ => n == c) with
