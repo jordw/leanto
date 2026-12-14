@@ -51,7 +51,7 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     refuses a field named `tag_` (the only collision).
   - Coverage (`leanto-target-ts coverage Fixtures`): 199 of 1564 functions are
     translated with every callee translated (the functions a full simulation
-    theorem would cover; 49 of them are proved today). The rest: 266 have a uintN/sintN/Float/function type in their
+    theorem would cover; 87 of them are proved today, 2026-12-14). The rest: 266 have a uintN/sintN/Float/function type in their
     signature, then list_cons 91, index_zero 85, lambdas 79, stack_new 74,
     list_foldl 54, other 53, list_map 39, nat_repr 38, map_empty 30, ...
     (the command prints the list); 63 are translated but call a function
@@ -63,11 +63,15 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     representing `v`), `sim_straight` (lets of such, then a return) and `sim_call`
     (for a function whose body is that and which `lowerFn` takes: if
     `evalCall p f args fuel = .ok v`, then `tsCall tp n f targs = some tv` with
-    `Rep ty v tv`, for representing arguments). 49 of the 1564 Fixtures functions
-    are of that shape (`leanto-target-ts coverage`).
+    `Rep ty v tv`, for representing arguments). 2026-12-14 the fragment grew by
+    structure/enum/union constructors and field reads (in `sim_pure`) and by `if`
+    (both branches returning, not an `else if` chain; and a guard `if c then ...`
+    followed by the rest, in `sim_straight`): 87 of the 1568 Fixtures functions are
+    of that shape (`leanto-target-ts coverage`; 49 before). An enum construct is now
+    refused when its tags collide, as a union already was.
   - **Not proved**: the simulation for everything else the translator accepts
-    (the remaining 150 of the 199 closed ones and the 67 other translated): `if`,
-    `match`, `loop`, `var_`/assignment, calls in expressions, the other
+    (the remaining 112 of the 199 closed ones and the 67 other translated): `else if`
+    chains, `match`, `loop`, `var_`/assignment, calls in expressions, the other
     primitives, structures/enums/unions (`Rep` has them, no lemma uses them). For
     those the claim "the printed TypeScript means what the IR means" is tested
     (round trip, 578 node calls), not proved. The proof is by the per-primitive

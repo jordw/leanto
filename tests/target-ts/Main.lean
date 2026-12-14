@@ -130,8 +130,10 @@ end
 
 open Leanto.IR in
 /-- `Straight`, as a check: lets of pure expressions at safe types, then a return of one. -/
-def straightB : List Stmt → Bool
+partial def straightB : List Stmt → Bool
   | [.return_ e] => pureE e
+  | [.if_ c t e] => pureE c && straightB t && straightB e && !(e matches [.if_ ..])
+  | .if_ c t [] :: rest => pureE c && straightB t && straightB rest
   | .let_ _ t e :: rest => Leanto.Backend.TS.Lower.Ty.safe t && pureE e && straightB rest
   | _ => false
 
