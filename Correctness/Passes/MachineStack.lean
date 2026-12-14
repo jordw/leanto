@@ -153,7 +153,7 @@ theorem run_push {env : Env} {n : String} {L : List Val} {e : Expr} {v : Val} {s
     RunS p env (pushStmt n e) s (.next (setVar env n (.list (v :: L)))) (tickS s) := by
   unfold pushStmt
   refine RunS.assign1 hf (any_of_lookup env n _ hn) ?_
-  exact RunE.prim2 hM (RunE.var (tickS s) hn (by simp)) (he (tickS s)) (fun apply => rfl)
+  exact RunE.prim2 (op := .stack_push) hM (RunE.var (tickS s) hn (by simp)) (he (tickS s)) (hop := fun apply => rfl)
 
 theorem run_pop {env : Env} {n v : String} {t : Ty} {m : Bool} {x : Val} {L : List Val} {s : EvalState}
     (hn : env.lookup n = some (.list (x :: L))) (hv : v ≠ n) (hf : 2 ≤ s.fuel) :
