@@ -736,4 +736,61 @@ theorem mValueList_spec (t : TNode V) (hs : Sorted (ino t)) :
     mValueList t = (tmOf t).toList.map Prod.snd := by
   unfold mValueList; rw [rNodes_eq, tmOf_toList t hs]
 
+
+/- source: runtime/rs/rt.rs
+    pub fn of_list(xs: List<(K, V)>) -> TreeMap<K, V> {
+        xs.into_iter().fold(TreeMap::new(), |m, (k, v)| m.insert(k, v))
+    }
+-/
+/-- The `fold` of inserts; `none` only if an insert hit an `expect` (it never does). -/
+def mOfList (xs : List (Int × V)) : Option (TNode V) :=
+  xs.foldlM (fun m p => rInsert m p.1 p.2) .nil
+
+theorem foldlM_insert (xs : List (Int × V)) : ∀ m : TNode V,
+    xs.foldlM (fun m p => rInsert m p.1 p.2) m = some (ofLoop xs m) := by
+  induction xs with
+  | nil => intro m; rfl
+  | cons p xs ih =>
+    intro m; obtain ⟨k, v⟩ := p
+    rw [List.foldlM_cons]
+    have h1 : rInsert m k v = some (tIns m k v) := rInsert_eq m k v
+    simp only [h1]
+    exact ih _
+
+theorem mOfList_spec (xs : List (Int × V)) :
+    ∃ t', mOfList xs = some t' ∧ Sorted (ino t') ∧ SizeOk t' ∧
+      (tmOf t').toList = (Std.TreeMap.ofList xs compare).toList := by
+  obtain ⟨h1, h2, h3⟩ := treeMapOf_std xs
+  refine ⟨treeMapOf xs, foldlM_insert xs .nil, h1, h2, ?_⟩
+  apply toList_eq_of_get
+  intro a
+  unfold tmOf
+  rw [std_get_ofList _ _ h1, h3 a]
+
+/- source: runtime/rs/rt.rs
+impl<K: Ord + Clone> TreeMap<K, ()> {
+    /// `Std.TreeSet.ofList`.
+    pub fn of_keys(xs: List<K>) -> TreeMap<K, ()> {
+        xs.into_iter().fold(TreeMap::new(), |m, k| m.insert(k, ()))
+    }
+}
+-/
+
+def mOfKeys (xs : List Int) : Option (TNode Unit) :=
+  xs.foldlM (fun m k => rInsert m k ()) .nil
+
+theorem foldlM_keys (xs : List Int) : ∀ m : TNode Unit,
+    xs.foldlM (fun m k => rInsert m k ()) m =
+      (xs.map (fun k => (k, ()))).foldlM (fun m p => rInsert m p.1 p.2) m := by
+  induction xs with
+  | nil => intro m; rfl
+  | cons k xs ih => intro m; simp only [List.foldlM_cons, List.map_cons, ih]
+
+/-- A `TreeSet` is a `TreeMap` with `()` values: `of_keys` is `ofList` of the keys paired with `()`. -/
+theorem mOfKeys_spec (xs : List Int) :
+    ∃ t', mOfKeys xs = some t' ∧ Sorted (ino t') ∧ SizeOk t' ∧
+      (tmOf t').toList = (Std.TreeMap.ofList (xs.map fun k => (k, ())) compare).toList := by
+  obtain ⟨t', h1, h2, h3, h4⟩ := mOfList_spec (xs.map fun k => (k, ()))
+  exact ⟨t', by unfold mOfKeys; rw [foldlM_keys]; exact h1, h2, h3, h4⟩
+
 end Correctness.Runtime.RustTree
