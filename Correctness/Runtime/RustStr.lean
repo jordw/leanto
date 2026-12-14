@@ -1235,4 +1235,21 @@ theorem strFindStr_spec (s pat : String) (q : N) (hq : q.Ok)
     simp only [sz] at *
     omega
 
+
+/-! ### `str_contains` -/
+
+-- model: Rust `str::contains(&str)`: true iff the pattern occurs as a substring (the empty pattern occurs everywhere). UTF-8 is self-synchronising, so a byte-level occurrence is a character-level one.
+def hContains (s p : String) : Bool := decide (p.toList <:+: s.toList)
+
+/- source: runtime/rs/rt.rs
+pub fn str_contains(s: &str, p: &str) -> bool {
+    s.contains(p)
+}
+-/
+def strContains (s p : String) : Bool := hContains s p
+
+theorem strContains_spec (s p : String) : strContains s p = String.contains s p := by
+  apply Bool.eq_iff_iff.2
+  simp [strContains, hContains]
+
 end Correctness.Runtime.RustStr
