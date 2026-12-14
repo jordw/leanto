@@ -1883,3 +1883,17 @@ unfolded `evalExprD` on a `prim` as strict: `Correctness/Passes/MachineEval`,
 `Correctness/Eval/Strict.lean` (`Strict`, `eval_prim_strict`: every primitive but a
 two-operand `&&` / `||` is strict). The Rust tree model `evalRE` gained the same lazy cases,
 and its checker proof handles them with the IR's.
+
+## 2026-12-12: Rust trees cover 1214 of 1299 Fixtures functions
+
+`chkFn` accepted 540 Fixtures functions at the start of this pass and accepts 1214 now (generated Rust
+byte-identical, syn parse-back of 1478 bodies: 0 differ, 1390 functions run as trees in the vector check).
+Added to the trees, semantics, checker and proofs: decorations (clone/borrow/deref/recCall), closures
+(`lam`, proved by `chkE_toIR`: an accepted tree erases to exactly the IR), calls of function values
+(`apply`), join points (`declare` plus an `if`/`match` ending in `assignVal`, written `let x = if …`),
+option matches, negated comparisons (`negOf`), and about 60 more primitives. A syn-side whitespace
+filter that was wider than Lean's `isWhitespace` hid nothing but produced one false difference (U+0085
+inside a string literal); it now matches. Left out (refused, with reasons, in `LEANTO_RS_AST_LOG`):
+list matches 33, `..base` updates 8, `uN` comparisons 7, local functions 5, except matches 3,
+a returned `let` 3, empty-string comparisons 5, a few primitives; 9 more are `matches!`/`?`/`unwrap_or_default`
+rewrites whose printed text differs from the tree's, so they keep the legacy text.
