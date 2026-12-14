@@ -1,8 +1,10 @@
 ---
 section: Added
 ---
-
-- A partial proof about the unrecursion pass: for a single-site, single-saved-variable
-recursion, the loop it builds computes the recursion's result against the IR
-evaluator (`Correctness/Passes/UnrecurseLoop.lean`). The step from the original
-function to that derivation is not proved yet.
+- Proved: for a non-tail recursion of one self call and one saved variable
+  (`if c then return b else return op(pre ++ [f args] ++ post)`), the loop
+  `unrecurse` builds returns what the original does, against the total IR
+  evaluator (`unrecurse_lin`, `Correctness/Passes/UnrecurseLoop.lean`). The shape
+  covers 2 of the 46 functions the pass rewrites in Fixtures. The proofs about the
+  machine, the TS simulation and the Rust checker now follow the lazy `&&` / `||`
+  (`Correctness/Eval/Strict.lean`).

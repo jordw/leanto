@@ -1820,3 +1820,43 @@ nested one is not obviously excluded.
   enforced by rustc's borrow checker, which is trusted to reject a use after a move: a wrong move is a compile error,
   never a wrong value. That is a stated assumption, not a theorem about leanto's own passes.
 - **Lazy `&&`/`||` broke the proofs that read `evalExprD (.prim ..)`; the whole-pass Machine theorem is still open (2026-12-14).** Merging integration-0.8 (the evaluator short-circuits `bool_and`/`bool_or` of two operands) made `evalExprD d env (.prim op args) = args.mapM … >>= evalPrim` false for those two primitives, so every proof that unfolded it by `rfl` failed: MachineEval (3), UnrecurseLoop (5), TS/Sim (1), Rust/Check (1, its tree evaluator `evalRE` had the eager rule). Repair: `Correctness/Eval/PrimEager.lean` proves the equation under `Eager op` (`op` is neither) or an argument count other than 2, and the proofs carry that side condition: `RunE.prim2 hn`; `SimpleOn.prim` has an `Eager op` field and `Lin.WF` an `eager : Eager L.op` field, which is exactly what `Unrecurse.selfCallsExpr` establishes (it refuses a lazy operator with a self call among its operands); TS/Sim derives it from `binOf op = some _`; the Rust tree evaluator now short-circuits as the IR does (Rust's own `&&` does) and its check theorem `rust_eval_eq_ir` is re-proved with the lazy case. `bin/dev --dev lake build Correctness` (205 jobs) and `tests/correctness/run.sh` pass. **Machine, what is stated and what is not.** `MachineGoal.lean` states the stack invariant (`Pend`, `stackOf`, `StackInv`: `frames` holds the pending calls' return states innermost on top, each stack their saved values last pushed first) and the whole-pass statement (`Sim P P'`, with `refl` and `trans`); no theorem says `transform` gives a `P'` with `Sim P P'`. Not proved, in the order they would be needed: (1) `gen` on a body, as a function of the name table (it uses `freshCopy` whenever code after an `if`/`match` with calls is copied into the branches, and `renameBlock`'s semantics is not proved); (2) unwinding `machine` (an `Id.run do` with `for` loops over ranges, a rerun for the tail-only layout) to `[frames, stacks, args, pc, loop dispatch]`; (3) the trip-by-trip simulation against the pending-call list with `StackInv`, whose pieces are the proved `args_roundtrip`, `run_jump`, `run_back`, `run_ret_empty`, `run_chain`; (4) `prepare`'s `normalize` (hoisting calls into locals) as a meaning-preserving rewrite; (5) the hybrid layer; (6) a program-level congruence: `Sim` for a program with some bodies replaced needs every unchanged function to evaluate the same in both (the evaluator is not parametric in the program: `evalPrim` reads `layouts`, `depthBound` reads `nodes`), by induction on depth over all of `evalExprD`/`applyValD`/`callFnD`/`execStmtD`. The smallest class with content, one self tail call (no frames, no `pc`: `jump` is a parameter rebind and `continue`), needs (1), (2), (4) and (6) and not the invariant; I did not start it, because (6) alone is as large as `Correctness/Eval/Fuel.lean`. **Coverage** of what the Machine pass produces in the generated TypeScript (`tests/ts/gen`, 2692 functions): 32 `*_loop` functions, 30 frames machines with `pc` (self non-tail recursion and mutual groups: Tree, BTree, Term/Cmd, Expr/Stmt, Even/Odd, Peano, Value, …) and 2 tail-only single loops (`SquareRoot_loop`, `substrEq_loop`). Proved for none of the 32 end to end; the stack discipline lemmas apply to the 30. The other ~2650 functions are in no group the pass changes; their preservation also depends on (6).
+
+## 2026-12-14: unrecursion, the whole statement for one shape; the lazy `&&` and `||`
+
+`unrecurse_lin` (`Correctness/Passes/UnrecurseLoop.lean`) closes the statement for
+the shape `Lin` (one self call, one saved variable, body `if c then return b else
+return op(pre ++ [f args] ++ post)`): if `evalCall p f args fuel = ok v`, the
+program with `f`'s body replaced by `Lin.coreBody` returns `v` at some fuel.
+`orig_spec` is the missing half (a run of the original yields the recursion's
+derivation `Lin.Spec`, by induction on the depth index); `machine_runs` is the
+other. Axioms: propext, Classical.choice, Quot.sound. Hypotheses, all in
+`Lin.WF` and `Lin.Pure`: the expressions `c`, `b`, `args`, `pre`, `post` are
+state-free (`PureE`), the operator is (`PureOp`), `op` is not a two-operand
+`&&` / `||`, and the arguments are already of the parameter types (binding
+coerces; the machine assigns without coercing). The last one is an
+assumption about the program, not a theorem about the pass.
+
+`UnrecurseLoopCheck.lean` runs the real pass on two functions of the shape
+(call on the right, and on the left) and checks its output is `Lin.coreBody`
+statement for statement. That is a test of the pass, not a proof.
+
+Coverage, measured by a temporary trace in `unrecurse` over `Fixtures` (not
+committed): the pass rewrites 46 functions. 2 have the shape (`Examples.Money.digits`,
+`groupThousands`). 25 bodies are a lone `match`; 19 are a lone `if` of another
+form: most have a `let` before the return, which includes `Fixtures.Deep.triangle`
+itself (lowering binds the call's arguments first), and nested `if`s. So the
+proved class is 2 of 46 functions. Lets before the return, `match` bodies and
+several saved variables are the next shapes to prove.
+
+Not proved: the converse (a run of the rewritten function gives a run of the
+original), `cursorize` and the placeholder rename (they are no-ops on the shapes
+checked, which is not a proof), and that the pass produces `Lin.coreBody` on all
+inputs of the shape. `TailLoop.block` and `TailLoop.stmt` stay `partial`: they
+belong to `tailLoop` (Rust), not to `unrecurse`, so they are not on this proof's path.
+
+The IR evaluator's lazy `&&` / `||` (integration-0.8) broke four proofs that
+unfolded `evalExprD` on a `prim` as strict: `Correctness/Passes/MachineEval`,
+`MachineLoop`, `MachineStack`, `Target/TS/Sim`, `Target/Rust/Check`. They now use
+`Correctness/Eval/Strict.lean` (`Strict`, `eval_prim_strict`: every primitive but a
+two-operand `&&` / `||` is strict). The Rust tree model `evalRE` gained the same lazy cases,
+and its checker proof handles them with the IR's.

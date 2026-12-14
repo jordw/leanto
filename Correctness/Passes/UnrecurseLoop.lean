@@ -1,4 +1,5 @@
 import Correctness.Eval.Fuel
+import Correctness.Eval.Strict
 
 /-!
 # Unrecurse: the stack machine against the recursion (proofs-0.8 M3, second part)
@@ -127,21 +128,6 @@ theorem mapM_map' {α β γ : Type} (l : List α) (g : α → β) (f : β → Ev
   | nil => rfl
   | cons a l ih => rw [List.map_cons, List.mapM_cons, List.mapM_cons, ih]
 
-/-- The operators the evaluator runs lazily (`&&`, `||` on two operands) are the exception to
-"evaluate every argument, then apply the primitive". -/
-def NSC (op : Prim) (as : List Expr) : Prop :=
-  ¬ ∃ a b, as = [a, b] ∧ (op = .bool_and ∨ op = .bool_or)
-
-theorem NSC_of_ne {op : Prim} (as : List Expr) (h1 : op ≠ .bool_and) (h2 : op ≠ .bool_or) :
-    NSC op as := by
-  rintro ⟨a, b, -, h | h⟩ <;> contradiction
-
-theorem evalExprD_prim_gen (op : Prim) (as : List Expr) (hn : NSC op as) (d : Nat) (E : Env) :
-    evalExprD (d + 1) E (.prim op as) =
-      (as.mapM (evalExprD d E) >>= fun vs => evalPrim (applyValD d) op vs) := by
-  cases op <;> first | rfl | (
-    rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, t⟩⟩⟩ <;> first | rfl | (exfalso; exact hn ⟨a, b, rfl, by simp⟩))
-
 /-- An expression of `SimpleOn S` is evaluated by the values of the names in `S` alone. -/
 theorem eval_cong (S : String → Prop) : ∀ (d : Nat) (e : Expr) (E E' : Env),
     SimpleOn S e → (∀ n, S n → E.lookup n = E'.lookup n) → evalExprD d E e = evalExprD d E' e := by
@@ -154,11 +140,15 @@ theorem eval_cong (S : String → Prop) : ∀ (d : Nat) (e : Expr) (E E' : Env),
     | var n hn => simp only [evalExprD, lookupVar, hl n hn]
     | lit l => simp only [evalExprD]
     | prim op as has =>
-      by_cases hn : NSC op as
-      · rw [evalExprD_prim_gen op as hn, evalExprD_prim_gen op as hn]
-        rw [mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
-      · obtain ⟨a, b, rfl, h | h⟩ := Classical.not_not.mp hn <;> subst h <;>
-          (simp only [evalExprD]; rw [ih a E E' (has a (by simp)) hl, ih b E E' (has b (by simp)) hl])
+      by_cases hst : Strict op as
+      · rw [eval_prim_strict _ _ _ _ hst, eval_prim_strict _ _ _ _ hst,
+          mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
+      · unfold Strict at hst
+        obtain ⟨hop, hlen⟩ := Classical.not_not.mp hst
+        rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> simp at hlen
+        have ha := ih a E E' (has a (by simp)) hl
+        have hb := ih b E E' (has b (by simp)) hl
+        rcases hop with rfl | rfl <;> simp only [evalExprD, ha, hb]
 
 theorem renameExprs_eq (r : String → String) (as : List Expr) :
     renameExprs r as = as.map (renameExpr r) := by
@@ -184,18 +174,18 @@ theorem eval_ren (S : String → Prop) (r : String → String) : ∀ (d : Nat) (
       simp only [renameExpr, evalExprD, lookupVar, h1, h2]
     | lit l => simp only [renameExpr, evalExprD]
     | prim op as has =>
-      by_cases hn : NSC op as
-      · have hn' : NSC op (as.map (renameExpr r)) := by
-          rintro ⟨a, b, h, h2⟩
-          apply hn
-          match as, h with
-          | [x, y], _ => exact ⟨x, y, rfl, h2⟩
-        simp only [renameExpr, renameExprs_eq]
-        rw [evalExprD_prim_gen op _ hn', evalExprD_prim_gen op as hn, mapM_map']
+      by_cases hst : Strict op as
+      · have hst' : Strict op (renameExprs r as) := by
+          unfold Strict at hst ⊢; rw [renameExprs_eq, List.length_map]; exact hst
+        simp only [renameExpr]
+        rw [eval_prim_strict _ _ _ _ hst', eval_prim_strict _ _ _ _ hst, renameExprs_eq, mapM_map']
         rw [mapM_congr as _ (evalExprD d E) (fun a ha => ih a E E' (has a ha) hl)]
-      · obtain ⟨a, b, rfl, h | h⟩ := Classical.not_not.mp hn <;> subst h <;>
-          (simp only [renameExpr, renameExprs_eq, List.map_cons, List.map_nil, evalExprD]
-           rw [ih a E E' (has a (by simp)) hl, ih b E E' (has b (by simp)) hl])
+      · unfold Strict at hst
+        obtain ⟨hop, hlen⟩ := Classical.not_not.mp hst
+        rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> simp at hlen
+        have ha := ih a E E' (has a (by simp)) hl
+        have hb := ih b E E' (has b (by simp)) hl
+        rcases hop with rfl | rfl <;> simp only [renameExpr, renameExprs_eq, List.map, evalExprD, ha, hb]
 
 /-- `e` has the value `x` in `E`, from every state and every program with these layouts, at
 every depth from some depth on: the denotation of a state-free expression. -/
@@ -574,13 +564,12 @@ theorem PE_lit (lay : Layouts) (E : Env) (l : Lit) : PE lay E (.lit l) (litVal l
     rfl⟩
 
 theorem PE_prim_arms (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x)
-    (hn : NSC op as := by rintro ⟨a, b, -, h | h⟩ <;> cases h) :
+    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x) (hst : Strict op as) :
     PE lay E (.prim op as) x := by
   obtain ⟨D, hD⟩ := hargs
   refine ⟨D + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e := evalExprD_prim_gen op as hn d' E
+  have e := eval_prim_strict d' E op as hst
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact runM_evalPrim_pure _ _ _ _ (harm _) q s
 
@@ -792,7 +781,7 @@ structure Lin.WF (L : Lin) : Prop where
 
 theorem PE_nat_eq_D (L : Lin) (lay : Layouts) (E : Env) (k : Nat) (hD : E.lookup L.D = some (.nat k)) :
     PE lay E (.prim .nat_eq [.var L.D, Lin.lit0]) (.bool (decide (k = 0))) := by
-  refine PE_prim_arms lay E _ _ [.nat k, .nat 0] _ ?_ (fun ap => arms_nat_eq ap k 0)
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 0] _ ?_ (fun ap => arms_nat_eq ap k 0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hD (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 0)) (PEL_nil _ _))
 
@@ -845,33 +834,33 @@ theorem Lin.K'_simple (L : Lin) (hw : L.WF) : SimpleOn (fun n => n = L.rv' ∨ n
 theorem pe_D_pred (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
     (h : E.lookup L.D = some (.nat (k + 1))) :
     PE lay E (.prim .nat_sub [.var L.D, Lin.lit1]) (.nat k) := by
-  refine PE_prim_arms lay E _ _ [.nat (k + 1), .nat 1] _ ?_ (fun ap => by rw [arms_nat_sub]; simp)
+  refine PE_prim_arms lay E _ _ [.nat (k + 1), .nat 1] _ ?_ (fun ap => by rw [arms_nat_sub]; simp) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
 
 theorem pe_D_succ (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
     (h : E.lookup L.D = some (.nat k)) :
     PE lay E (.prim .nat_add [.var L.D, Lin.lit1]) (.nat (k + 1)) := by
-  refine PE_prim_arms lay E _ _ [.nat k, .nat 1] _ ?_ (fun ap => arms_nat_add ap k 1)
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 1] _ ?_ (fun ap => arms_nat_add ap k 1) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
 
 theorem pe_top (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
     (h : E.lookup L.SK = some (.list (sv :: S0))) :
     PE lay E (.prim .stack_top [.var L.SK]) sv := by
-  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_top ap sv S0)
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_top ap sv S0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
 
 theorem pe_pop (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
     (h : E.lookup L.SK = some (.list (sv :: S0))) :
     PE lay E (.prim .stack_pop [.var L.SK]) (.list S0) := by
-  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_pop ap sv S0)
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_pop ap sv S0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
 
 theorem pe_push (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S : List Val)
     (h : E.lookup L.SK = some (.list S)) (hv : E.lookup L.v = some sv) (hsv : sv ≠ .undef) :
     PE lay E (.prim .stack_push [.var L.SK, .var L.v]) (.list (sv :: S)) := by
-  refine PE_prim_arms lay E _ _ [.list S, sv] _ ?_ (fun ap => arms_stack_push ap S sv)
+  refine PE_prim_arms lay E _ _ [.list S, sv] _ ?_ (fun ap => arms_stack_push ap S sv) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hv hsv) (PEL_nil _ _))
 
@@ -1436,14 +1425,14 @@ theorem if_inv (d : Nat) (env : Env) (c : Expr) (tb eb : List Stmt) (p : Program
       · exact Or.inl ⟨rfl, h4⟩
     | _ => all_goals (unfold failWith at h4; rw [runM_throw] at h4; cases h4)
 
-theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (p : Program) (s : EvalState)
-    (hn : NSC op as) (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
+theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (hst : Strict op as) (p : Program) (s : EvalState)
+    (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
     ∃ d' xs s2, d = d' + 1 ∧ runM (as.mapM (evalExprD d' E)) p s = .ok (xs, s2) ∧
       runM (evalPrim (applyValD d') op xs) p s2 = .ok (x, s1) := by
   cases d with
   | zero => exact (depthExhausted_not_ok p s x s1 (by unfold evalExprD at h; exact h)).elim
   | succ d' =>
-    rw [evalExprD_prim_gen op as hn] at h
+    rw [eval_prim_strict d' E op as hst] at h
     obtain ⟨xs, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
     exact ⟨d', xs, s2, rfl, h1, h2⟩
 
@@ -1530,7 +1519,7 @@ theorem forall2_of_pure (lay : Layouts) (E : Env) (d : Nat) (p : Program) (hp : 
     exact ⟨hs2, F2.cons hpe hrest, by intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exact hb; exact hdef x hx⟩
 
 theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs) (hn : NSC op as)
+    (hargs : PEL lay E as xs) (hst : Strict op as)
     (hop : ∃ D, ∀ d, D ≤ d → ∀ (q : Program) (s : EvalState), q.layouts = lay →
       runM (evalPrim (applyValD d) op xs) q s = .ok (x, s)) :
     PE lay E (.prim op as) x := by
@@ -1538,7 +1527,7 @@ theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : 
   obtain ⟨D2, hD2⟩ := hop
   refine ⟨max D D2 + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e := evalExprD_prim_gen op as hn d' E
+  have e := eval_prim_strict d' E op as hst
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact hD2 d' (by omega) q s hq
 
@@ -1578,7 +1567,207 @@ theorem lookup_of_mem_keys (P : Env) (n : String) (h : n ∈ P.map (·.1)) : ∃
       exact ⟨x, by rw [lookup_ne _ _ hk]; exact hx⟩
 
 
-#print axioms machine_runs
-#print axioms unwind_runs
+/-! ## The original run -/
+
+theorem F2.append {lay : Layouts} {E : Env} {es1 es2 : List Expr} {xs1 xs2 : List Val}
+    (h1 : F2 lay E es1 xs1) (h2 : F2 lay E es2 xs2) : F2 lay E (es1 ++ es2) (xs1 ++ xs2) := by
+  induction h1 with
+  | nil => simpa using h2
+  | cons h _ ih => exact F2.cons h ih
+
+theorem F2.length_eq {lay : Layouts} {E : Env} {es : List Expr} {xs : List Val}
+    (h : F2 lay E es xs) : xs.length = es.length := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+theorem execBlock_nil_inv (d : Nat) (env : Env) (p : Program) (s : EvalState) (fl : Flow)
+    (s1 : EvalState) (h : runM (execBlockD d env []) p s = .ok (fl, s1)) : fl = .next env := by
+  cases d <;> (unfold execBlockD at h; rw [runM_pure] at h; cases h; rfl)
+
+theorem trimFlow_ret (outer : Env) (fl : Flow) (v : Val) (h : trimFlow outer fl = .ret v) :
+    fl = .ret v := by
+  cases fl <;> simp [trimFlow] at h ⊢ <;> exact h
+
+/-- A block of one statement that returns: the statement returns. -/
+theorem block_single_ret (d : Nat) (env : Env) (st : Stmt) (p : Program) (s : EvalState) (v : Val)
+    (s1 : EvalState) (h : runM (execBlockD d env [st]) p s = .ok (.ret v, s1)) :
+    ∃ d', d = d' + 1 ∧ runM (execStmtD d' env st) p s = .ok (.ret v, s1) := by
+  obtain ⟨d', rfl, fl1, s2, hs, hc⟩ := execBlock_cons_inv d env st [] p s _ s1 h
+  refine ⟨d', rfl, ?_⟩
+  rcases hc with ⟨env', rfl, hr⟩ | ⟨_, rfl, rfl⟩
+  · have := execBlock_nil_inv _ _ _ _ _ _ hr
+    cases this
+  · exact hs
+
+theorem scoped_ret (d : Nat) (env : Env) (b : List Stmt) (p : Program) (s : EvalState) (v : Val)
+    (s1 : EvalState) (h : runM (scopedBlockD d env env b) p s = .ok (.ret v, s1)) :
+    ∃ d', d = d' + 1 ∧ runM (execBlockD d' env b) p s = .ok (.ret v, s1) := by
+  obtain ⟨d', fl, rfl, h1, h2⟩ := scoped_inv d env env b p s _ s1 h
+  have := trimFlow_ret _ _ _ h2.symm
+  subst this
+  exact ⟨d', rfl, h1⟩
+
+structure Lin.Pure (L : Lin) (lay : Layouts) : Prop where
+  c : PureE lay L.c
+  b : PureE lay L.b
+  args : ∀ a ∈ L.args, PureE lay a
+  pp : ∀ a ∈ L.pre ++ L.post, PureE lay a
+  op : PureOp lay L.op
+  strict : ∀ e : Expr, Strict L.op (L.pre ++ e :: L.post)
+  /-- The arguments of the recursive call are already of the parameter types, so binding them
+  (which coerces) changes nothing. -/
+  typed : ∀ (P : Env) (as' : List Val), PEL lay P L.args as' →
+    bindParams L.fd.params as' = L.names.zip as'
+
+theorem orig_spec (L : Lin) (lay : Layouts) (hw : L.WF) (hp : L.Pure lay) :
+    ∀ (d : Nat) (p : Program) (s : EvalState) (as : List Val) (v : Val) (s1 : EvalState),
+    p.layouts = lay → p.fns[L.fd.name]? = some L.fd → L.fd.body = L.origBody →
+    (∀ a ∈ as, a ≠ .undef) → runM (callFnD d L.fd as) p s = .ok (v, s1) → L.Spec lay as v := by
+  intro d
+  induction d using Nat.strongRecOn with
+  | _ d ih =>
+  intro p s as v s1 hlay hfn hbody hdef h
+  obtain ⟨d1, rfl, hf, hlen, hb⟩ := callFn_inv _ _ _ p s v s1 h
+  rw [hbody] at hb
+  unfold Lin.origBody at hb
+  obtain ⟨d2, v0, rfl, hex, rfl⟩ := runBody_inv _ _ _ _ _ _ _ _ hb
+  have hlenN : L.names.length = L.fd.params.length := by simp [Lin.names]
+  have hasl : as.length = L.names.length := by omega
+  obtain ⟨d3, hd3, hif⟩ := block_single_ret _ _ _ _ _ _ _ hex
+  subst hd3
+  obtain ⟨d4, hd4, hf2, cv, s3, hc, hcases⟩ := if_inv _ _ _ _ _ _ _ _ _ hif
+  subst hd4
+  obtain ⟨hs3, hcn, hpc⟩ := hp.c p (bindParams L.fd.params as) d4 _ cv s3 hlay hc
+  rcases hcases with ⟨rfl, hbr⟩ | ⟨rfl, hbr⟩
+  · -- the base case
+    obtain ⟨d5, hd5, hblk⟩ := scoped_ret _ _ _ _ _ _ _ hbr
+    obtain ⟨d6, hd6, hst⟩ := block_single_ret _ _ _ _ _ _ _ hblk
+    obtain ⟨d7, x, hd7, hev, hfl⟩ := return_inv _ _ _ _ _ _ _ hst
+    cases hfl
+    obtain ⟨_, hxn, hpb⟩ := hp.b p (bindParams L.fd.params as) d7 _ v0 _ hlay hev
+    exact Lin.Spec.base as v0 hasl hdef hpc hpb hxn
+  · -- the recursive case
+    obtain ⟨d5, hd5, hblk⟩ := scoped_ret _ _ _ _ _ _ _ hbr
+    obtain ⟨d6, hd6, hst⟩ := block_single_ret _ _ _ _ _ _ _ hblk
+    obtain ⟨d7, x, hd7, hev, hfl⟩ := return_inv _ _ _ _ _ _ _ hst
+    cases hfl
+    obtain ⟨d8, xs, s4, hd8, hmap, hprim⟩ := prim_inv _ _ _ _ (hp.strict _) _ _ _ _ hev
+    obtain ⟨xs1, s5, xs2, hm1, hm2, rfl⟩ := mapM_append_inv _ p _ _ _ _ _ hmap
+    obtain ⟨hs5, hF1, hd1⟩ := forall2_of_pure lay (bindParams L.fd.params as) d8 p hlay _ _ _ _
+      (fun a ha => hp.pp a (List.mem_append.mpr (Or.inl ha))) hm1
+    obtain ⟨r', bs, s6, hcall, hm3, rfl⟩ := runM_mapM_cons_inv _ _ _ p _ _ _ hm2
+    obtain ⟨d9, vs, s7, dec, hd9, hargs, hdec, hrun⟩ := call_inv _ _ _ _ p _ _ _ hcall
+    rw [hfn] at hdec
+    cases hdec
+    obtain ⟨hs7, hFa, hda⟩ := forall2_of_pure lay (bindParams L.fd.params as) d9 p hlay _ _ _ _ hp.args hargs
+    have hspec := ih d9 (by omega) p s7 vs r' _ hlay hfn hbody hda hrun
+    obtain ⟨hs8, hF3, hd3'⟩ := forall2_of_pure lay (bindParams L.fd.params as) d8 p hlay _ _ _ _
+      (fun a ha => hp.pp a (List.mem_append.mpr (Or.inr ha))) hm3
+    obtain ⟨_, hxn, D0, hD0⟩ := hp.op p d8 _ _ _ _ hlay hprim
+    -- the saved value
+    have hkeys : (bindParams L.fd.params as).map (·.1) = L.names := by
+      simp only [Lin.names]
+      exact bindParams_keys _ _ (by rw [hasl]; exact hlenN)
+    obtain ⟨sv, hsv⟩ := lookup_of_mem_keys (bindParams L.fd.params as) L.v (by rw [hkeys]; exact hw.v_mem)
+    obtain ⟨a0, ha0, t0, ht0, hsvc⟩ := bindParams_lookup _ _ _ _ hsv
+    have hsvd : sv ≠ .undef := by rw [hsvc]; exact coerce_ne_undef _ _ (hdef a0 ha0)
+    have ht : t0 = L.tyv := by rw [hw.tyv_eq] at ht0; exact (Option.some.inj ht0).symm
+    subst ht
+    have hsvf : coerce L.tyv sv = sv := by rw [hsvc, coerce_idem]
+    have hr' := hspec.ne_undef
+    have hlenA : vs.length = L.names.length := by
+      rw [hFa.length_eq]; exact hw.arity
+    have hpelA : PEL lay (bindParams L.fd.params as) L.args vs := PEL_of_forall2 lay (bindParams L.fd.params as) hFa
+    -- the value of the recursive case in the small environment
+    let E' : Env := [(L.rv, r'), (L.v, sv)]
+    have hlk : ∀ n, n = L.v → (bindParams L.fd.params as).lookup n = E'.lookup n := by
+      intro n hn
+      subst hn
+      have : L.v ≠ L.rv := fun h => hw.rv_fresh (h ▸ hw.v_mem)
+      simp only [E', lookup_ne _ _ this, lookup_eq]
+      exact hsv
+    have hFpre : F2 lay E' L.pre xs1 :=
+      forall2_cong lay (· = L.v) (bindParams L.fd.params as) E' (fun a ha => hw.simpPP a (by simp [ha]))
+        (fun n hn => hlk n hn) hF1
+    have hFpost : F2 lay E' L.post bs :=
+      forall2_cong lay (· = L.v) (bindParams L.fd.params as) E' (fun a ha => hw.simpPP a (by simp [ha]))
+        (fun n hn => hlk n hn) hF3
+    have hFrv : F2 lay E' (.var L.rv :: L.post) (r' :: bs) :=
+      F2.cons (PE_var lay E' L.rv r' (by simp [E', lookup_eq]) hr') hFpost
+    have hPEe : PE lay E' L.e' v0 := by
+      refine PE_prim_op lay E' L.op _ _ v0 (PEL_of_forall2 lay E' (F2.append hFpre hFrv))
+        (hp.strict _) ⟨D0, hD0⟩
+    exact Lin.Spec.step as vs r' v0 sv hasl hdef hpc (PEL_of_forall2 lay (bindParams L.fd.params as) hFa) hlenA
+      (hp.typed (bindParams L.fd.params as) vs hpelA) hsv hsvd hsvf hspec hPEe hxn
+
+/-! ## The function, rewritten -/
+
+/-- The rewritten function: the same declaration with the machine's body. -/
+def Lin.coreFn (L : Lin) : FnDecl := { L.fd with body := L.coreBody }
+
+/-- The program with the function replaced by its rewrite. -/
+def Lin.rewrite (L : Lin) (p : Program) : Program :=
+  { p with fns := p.fns.insert L.fd.name L.coreFn }
+
+theorem PE_stack_new (lay : Layouts) (E : Env) : PE lay E (.prim .stack_new []) (.list []) :=
+  PE_prim_arms lay E _ _ [] _ (PEL_nil _ _) (fun ap => arms_stack_new ap) (by simp [Strict])
+
+/-- The theorem, for the recursions of the shape `Lin`: if the original function returns `v` at
+some fuel, the rewritten one returns `v` at some fuel. -/
+theorem unrecurse_lin (L : Lin) (lay : Layouts) (hw : L.WF) (hp : L.Pure lay) (p : Program)
+    (hlay : p.layouts = lay) (hfn : p.fns[L.fd.name]? = some L.fd) (hbody : L.fd.body = L.origBody)
+    (as : List Val) (hdef : ∀ a ∈ as, a ≠ .undef) (v : Val) (fuel : Nat)
+    (h : evalCall p L.fd.name as fuel = .ok v) :
+    ∃ fuel', evalCall (L.rewrite p) L.fd.name as fuel' = .ok v := by
+  rw [evalCall_some p _ as fuel L.fd hfn] at h
+  obtain ⟨s1, hrun⟩ : ∃ s1, runM (callFnD (depthBound p fuel) L.fd as) p { fuel := fuel } = .ok (v, s1) := by
+    cases hr : runM (callFnD (depthBound p fuel) L.fd as) p { fuel := fuel } with
+    | error e => rw [hr] at h; simp [projV] at h
+    | ok x =>
+      obtain ⟨v', s'⟩ := x
+      rw [hr] at h
+      simp only [projV, Except.ok.injEq] at h
+      subst h
+      exact ⟨s', rfl⟩
+  obtain ⟨_, _, _, hlen, _⟩ := callFn_inv _ _ _ p _ v s1 hrun
+  have hspec := orig_spec L lay hw hp _ p _ as v s1 hlay hfn hbody hdef hrun
+  obtain ⟨w2, hw2, T, hT⟩ := machine_runs L lay hw as v hspec [] v (by simp) (by simp [UnwR])
+  have hP := bindParams L.fd.params as
+  have h1 := runs_var lay (bindParams L.fd.params as) L.SK (.list L.tyv) (.prim .stack_new [])
+    (.list []) (PE_stack_new lay _)
+  have h2 := runs_var lay ((L.SK, coerce (.list L.tyv) (.list [])) :: bindParams L.fd.params as)
+    L.D .nat Lin.lit0 (.nat 0) (PE_lit lay _ (.nat 0))
+  have hmenv : (L.D, coerce .nat (.nat 0)) :: (L.SK, coerce (.list L.tyv) (.list [])) ::
+      bindParams L.fd.params as = L.menv [] (bindParams L.fd.params as) := rfl
+  rw [hmenv] at h2
+  have h3 := runs_cons_stop lay (L.menv [] (bindParams L.fd.params as)) (.loop L.loopBody) [] T
+    (.ret w2) (by intro e h; cases h) (runs_loop_stmt lay _ _ _ _ hT)
+  have h4 := runs_cons_next lay _ _ _ _ _ _ _ h2 h3
+  have h5 := runs_cons_next lay _ _ _ _ _ _ _ h1 h4
+  have h6 : Runs lay (fun d => execBlockD d (bindParams L.fd.params as) L.coreBody) _ (.ret w2) := h5
+  have h7 := runs_runBody lay _ L.fd.ret L.coreBody _ w2 h6
+  have h8 := runs_callFn lay L.coreFn as _ _ hlen h7
+  obtain ⟨T', hrun'⟩ : ∃ T', Runs lay (fun d => callFnD d L.coreFn as) T' (coerce L.fd.ret w2) := ⟨_, h8⟩
+  obtain ⟨Dd, hD⟩ := hrun'
+  have hlay' : (L.rewrite p).layouts = lay := hlay
+  have hfn' : (L.rewrite p).fns[L.fd.name]? = some L.coreFn := by
+    simp [Lin.rewrite]
+  refine ⟨max Dd T', ?_⟩
+  rw [evalCall_some _ _ as _ L.coreFn hfn']
+  have hdep : Dd ≤ depthBound (L.rewrite p) (max Dd T') := by
+    unfold depthBound
+    have : max Dd T' + 1 ≤ (max Dd T' + 1) * ((L.rewrite p).nodes + 8) :=
+      Nat.le_mul_of_pos_right _ (by omega)
+    have := Nat.le_max_left Dd T'
+    omega
+  have hres := hD _ hdep (L.rewrite p) { fuel := max Dd T' } (max Dd T') hlay' (Nat.le_max_right _ _)
+  have hres' : runM (callFnD (depthBound (L.rewrite p) (max Dd T')) L.coreFn as) (L.rewrite p)
+      { fuel := max Dd T' } = .ok (coerce L.fd.ret w2, wf { fuel := max Dd T' } (max Dd T' - T')) := hres
+  rw [hres']
+  simp only [projV, hw2]
+
+#print axioms orig_spec
+#print axioms unrecurse_lin
 
 end Correctness.Passes
