@@ -88,6 +88,100 @@ def rtPrims : List (IR.Prim × String × Nat) := [
   (.int_div, "intDiv", 2), (.int_mod, "intMod", 2),
   (.int_to_nat, "intToNat", 1), (.int_nat_abs, "intNatAbs", 1)]
 
+/-- Does the text of the tree start with `-`? (A negation, whose operand the printer
+parenthesizes: `-(-x)`.) -/
+def startsNeg : TExpr → Bool
+  | .un .neg _ => true
+  | .opq _ _ f => startsNeg f
+  | _ => false
+
+/-- A spread element of an array literal. -/
+def isSpread : TExpr → Bool
+  | .spread _ => true
+  | _ => false
+
+/-- A char literal below the surrogates, which compares the same as UTF-16. -/
+def bmpTree : TExpr → Bool
+  | .str s => match s.toList with
+    | [c] => c.toNat < 0xD800
+    | _ => false
+  | _ => false
+
+/-- The primitives written as an `opq` node: the node holds the operands as the printer
+prints them (`args`) and the TypeScript written (`form`), which contains them. Context-free
+spellings only: what is written depends on the operands' text and precedence, not on how
+they were built. -/
+def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  let mk (args : List TExpr) (form : TExpr) (p : Nat) : Option (TExpr × Nat) :=
+    some (.opq op args form, p)
+  let rt1 (f : String) : Option (TExpr × Nat) :=
+    let xs := rs.map (wrapP · 1)
+    mk xs (.rt f xs) 19
+  match op, rs with
+  | .nat_repr, [a] | .int_repr, [a] => let x := wrapP a 1; mk [x] (.gcall "String" [x]) 19
+  | .panic_unless, [_, _, _] => rt1 "panicUnless"
+  | .string_length, [_] => rt1 "strLength"
+  | .char_to_nat, [c] =>
+    let x := wrapP c 19
+    mk [x] (.bigintOf (.nonnull (.method x "codePointAt" [.num 0]))) 19
+  | .char_of_nat, [_] => rt1 "charOfNat"
+  | .int_neg, [a] =>
+    let x := wrapP a 15
+    let x := if startsNeg x then .paren x else x
+    mk [x] (.un .neg x) 15
+  | .string_utf8_size, [_] => rt1 "strUtf8Size"
+  | .string_get, [_, _] => rt1 "strGet"
+  | .string_is_valid, [_, _] => rt1 "strIsValid"
+  | .string_prev, [_, _] => rt1 "strPrev"
+  | .string_extract, [_, _, _] => rt1 "strExtract"
+  | .string_push, [s, c] =>
+    let x := wrapP s 11
+    let y := wrapP c 12
+    mk [x, y] (.bin .add x y) 11
+  | .string_singleton, [c] => mk [c.1] c.1 c.2
+  | .string_to_list, [s] => let x := wrapP s 19; mk [x] (.arr [.spread x]) 20
+  | .string_of_list, [cs] => let x := wrapP cs 19; mk [x] (.method x "join" [.str ""]) 19
+  | .char_lt, [a, b] | .char_le, [a, b] =>
+    if bmpTree a.1 || bmpTree b.1 then
+      let x := wrapP a 9
+      let y := wrapP b 10
+      mk [x, y] (.bin (if op == .char_lt then .lt else .le) x y) 9
+    else rt1 (if op == .char_lt then "charLt" else "charLe")
+  | .nat_max, [_, _] => rt1 "max"
+  | .nat_min, [_, _] => rt1 "min"
+  | .string_lt, [_, _] => rt1 "stringLt"
+  | .string_contains, [_, _] => rt1 "strContains"
+  | .string_split_on, [_, _] => rt1 "splitOn"
+  | .list_reverse, [xs] =>
+    let x := wrapP xs 19
+    mk [x] (.method (.arr [.spread x]) "reverse" []) 19
+  -- `[a, b, ...t]`: a cons onto a cons chain (or onto `[]`) is written as one literal
+  | .list_cons, [h, t] =>
+    let x := wrapP h 1
+    let y := wrapP t 19
+    let items : List TExpr := match t.1 with
+      | .arr [] => [x]
+      | .opq .list_cons _ (.arr is) => x :: is
+      | _ => [x, .spread y]
+    mk [x, y] (.arr items) 20
+  -- `[a, b]` for pushes onto `#[]`, else `[...xs, x]`
+  | .array_push, [a, v] =>
+    let y := wrapP v 1
+    let x := wrapP a 19
+    let items : List TExpr := match a.1 with
+      | .arr [] => [y]
+      | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
+      | _ => [.spread x, y]
+    mk [x, y] (.arr items) 20
+  | .list_head_d, [_, _] => rt1 "headD"
+  | .list_replicate, [_, _] => rt1 "replicate"
+  | .list_range, [_] => rt1 "range"
+  | .string_intercalate, [sep, xs] =>
+    let x := wrapP xs 19
+    let s := wrapP sep 1
+    mk [s, x] (.method x "join" [s]) 19
+  | _, _ => none
+
 /-- The primitive `op` on operands already lowered (each with its precedence):
 the printer's `prim` for the primitives of the subset. -/
 def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
@@ -114,7 +208,7 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .list_length, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
   | .array_size, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
   | .list_is_empty, [xs] => some (.bin .eqq (.prop (wrapP xs 19) "length") (.num 0), 8)
-  | _, _ => none
+  | _, _ => opqTpl op rs
 
 mutual
 /-- Does control never fall off the end of this statement? (A `loop` leaves only by a

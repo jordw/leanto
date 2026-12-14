@@ -1,5 +1,6 @@
 import Correctness.Target.TS.Rep
 import Correctness.Target.TS.IRInv
+import Correctness.Target.TS.OpqLower
 
 /-!
 # Link 3, TypeScript: the tree means what the IR means (proofs-0.8)
@@ -79,12 +80,28 @@ def isAndOr : Prim → Bool
   | .bool_and | .bool_or => true
   | _ => false
 
+/-- The name under which `ok` says that the primitive `op`, written as an `opq` node, is
+covered: the host model `hostOf op` represents it (`HostGood`). It is not a function of the
+program: no function has this name (`Covered`). -/
+def opName (op : Prim) : Name := Name.mkStr (Name.mkSimple "$opq") op.name
+
+/-- The host model of the primitive `op` represents it: on represented arguments, if the IR
+primitive returns `v`, `hostOf op` returns a value that represents `v`. Proved for some
+primitives (`Opq.lean`); for the others a hypothesis of the theorem that covers a function
+using it. -/
+def HostGood (ty : Types) (op : Prim) : Prop :=
+  ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (vs : List Val)
+    (ts : List TVal) (v : Val), vs.length = opArity op → RepL ty vs ts → runM (evalPrim ap op vs) p s = .ok (v, s') →
+    ∃ t, hostOf op ts = some t ∧ Rep ty v t
+
 /-- The expressions of the proved fragment. -/
 inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | var (n : String) : Pure ty ok (.var n)
   | nat (n : Nat) : Pure ty ok (.lit (.nat n))
   | str (s : String) : Pure ty ok (.lit (.str s))
   | bool (b : Bool) : Pure ty ok (.lit (.bool b))
+  | char (c : Char) : Pure ty ok (.lit (.char c))
+  | unit : Pure ty ok (.lit .unit)
   | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | rt2 {op : Prim} {a b : Expr} {f : String} (h : rtOf op = some f) :
@@ -101,6 +118,9 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
       (∀ q ∈ fs, Pure ty ok q.2) → Pure ty ok (.construct t c fs)
   /-- A call of a function the proof has already covered (`ok`), on pure arguments. -/
   | call (f : Name) (as : List Expr) : ok f → (∀ a ∈ as, Pure ty ok a) → Pure ty ok (.call f as)
+  /-- A primitive written as an `opq` node whose host model is covered (`ok (opName op)`). -/
+  | opq {op : Prim} {as : List Expr} : OpqOp op → ok (opName op) →
+      (∀ a ∈ as, Pure ty ok a) → Pure ty ok (.prim op as)
 
 theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : t = .big n := by
   cases h; rfl
@@ -425,13 +445,19 @@ def CalleeSim (ty : Types) (tp : TProg) (p : Program) (f : Name) (k : Nat) : Pro
     p.fns[f]? = some dec → RepL ty args targs → runM (callFnD k dec args) p s = .ok (v, s') →
     ∃ n tv, callF tp n f targs = some tv ∧ Rep ty v tv
 
-/-- Every function of `ok` is simulated at every call depth below `d`. -/
-def CallsOK (ty : Types) (tp : TProg) (p : Program) (ok : Name → Prop) (d : Nat) : Prop :=
-  ∀ k, k < d → ∀ f, ok f → CalleeSim ty tp p f k
+/-- Every function of `ok` is simulated at every call depth below `d`, and the primitives
+`ok` names (`opName`) are represented by their host model. -/
+structure CallsOK (ty : Types) (tp : TProg) (p : Program) (ok : Name → Prop) (d : Nat) : Prop where
+  calls : ∀ k, k < d → ∀ f, ok f → CalleeSim ty tp p f k
+  host : ∀ op, OpqOp op → ok (opName op) → HostGood ty op
+
+instance {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {d : Nat} :
+    CoeFun (CallsOK ty tp p ok d) (fun _ => ∀ k, k < d → ∀ f, ok f → CalleeSim ty tp p f k) :=
+  ⟨CallsOK.calls⟩
 
 theorem CallsOK.mono {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {d d' : Nat}
     (h : CallsOK ty tp p ok d) (hd : d' ≤ d) : CallsOK ty tp p ok d' :=
-  fun k hk f hf => h k (Nat.lt_of_lt_of_le hk hd) f hf
+  ⟨fun k hk f hf => h.calls k (Nat.lt_of_lt_of_le hk hd) f hf, h.host⟩
 
 /-- The statement `sim_pure` proves of one expression. -/
 def SimE (ty : Types) (tp : TProg) (p : Program) (ok : Name → Prop) (cx : Cx) (e : Expr) : Prop :=
@@ -541,6 +567,69 @@ theorem sim_args {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
              some (v :: vs)) = _
     rw [a1, a2]; rfl
 
+theorem evalE_argOf {tp : TProg} {env : Env} {r : TExpr × Nat} {a : TExpr} (ha : ArgOf r a)
+    {n : Nat} {t : TVal} (h : evalE tp n env r.1 = some t) : ∃ n', evalE tp n' env a = some t := by
+  obtain ⟨m, rfl | rfl⟩ := ha
+  · exact evalE_wrap h r.2 m
+  · obtain ⟨n', h'⟩ := evalE_wrap h r.2 m
+    exact ⟨n' + 1, by simpa [evalE, wrapP] using h'⟩
+
+/-- The operands of a primitive written as an `opq` node: each simulated, the trees the node
+holds (the lowered operands in their parentheses) evaluate to the values that represent them. -/
+theorem sim_argsOf {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx} :
+    ∀ (as : List Expr), (∀ a ∈ as, SimE ty tp p ok cx a) →
+    ∀ {rs : List (TExpr × Nat)} {args : List TExpr}, lowerEs cx as = some rs → ArgsOf rs args →
+    ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {vs : List Val},
+      CallsOK ty tp p ok d → REnv ty env tenv →
+      runM (as.mapM (evalExprD d env)) p s = .ok (vs, s') →
+      ∃ n tvs, evalEs tp n tenv args = some tvs ∧ RepL ty vs tvs
+  | [], _, rs, args, hl, hA, d, env, tenv, s, s', vs, hk, hr, h => by
+    simp only [lowerEs, Option.some.injEq] at hl
+    subst hl
+    cases args with
+    | cons _ _ => exact hA.elim
+    | nil =>
+      simp only [List.mapM_nil] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, [], rfl, RepL.nil⟩
+  | a :: as, hS, rs, args, hl, hA, d, env, tenv, s, s', vs, hk, hr, h => by
+    obtain ⟨x, xs, hx, hxs, rfl⟩ := lowerEs_cons hl
+    cases args with
+    | nil => exact hA.elim
+    | cons t ts =>
+      obtain ⟨hAx, hAs⟩ := hA
+      simp only [List.mapM_cons] at h
+      obtain ⟨va, s1, hva, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨rest, s2, hrest, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h3
+      obtain ⟨n1, tv, he1, hrv⟩ := hS a (by simp) hx hk hr hva
+      obtain ⟨n2, tvs, hes, hrs⟩ := sim_argsOf as (fun q hq => hS q (by simp [hq])) hxs hAs hk hr hrest
+      obtain ⟨n1', he1'⟩ := evalE_argOf hAx he1
+      have a1 : evalE tp (max n1' n2) tenv t = some tv := evalE_mono (Nat.le_max_left n1' n2) he1'
+      have a2 := evalEs_mono (Nat.le_max_right n1' n2) hes
+      refine ⟨max n1' n2 + 1, tv :: tvs, ?_, RepL.cons hrv hrs⟩
+      show (do let v ← evalE tp (max n1' n2) tenv t
+               let vs ← evalEs tp (max n1' n2) tenv ts
+               some (v :: vs)) = _
+      rw [a1, a2]; rfl
+
+theorem mapM_eval_length {f : Expr → EvalM Val} {p : Program} :
+    ∀ {as : List Expr} {s s' : EvalState} {vs : List Val},
+    runM (as.mapM f) p s = .ok (vs, s') → vs.length = as.length
+  | [], s, s', vs, h => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok h
+    rfl
+  | a :: as, s, s', vs, h => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨va, s1, hva, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rest, s2, hrest, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    simp [mapM_eval_length hrest]
+
+theorem opq_eager {op : Prim} (h : OpqOp op) : op ≠ .bool_and ∧ op ≠ .bool_or := by
+  constructor <;> (rintro rfl; revert h; decide)
+
 theorem lowerE_call {cx : Cx} {f : Name} {as : List Expr} {r : TExpr × Nat}
     (h : lowerE cx (.call f as) = some r) :
     ∃ rs, lowerEs cx as = some rs ∧ r = (.call f (rs.map (wrapP · 1)), 19) := by
@@ -648,6 +737,26 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       simp only [evalExprD] at h
       obtain ⟨rfl, rfl⟩ := runM_pure_ok h
       exact ⟨1, .bool x, by simp [evalE], Rep.bool x⟩
+  | char x =>
+    intro te pr hl d env tenv s s' v hk hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .str (String.singleton x), by simp [evalE], Rep.char x⟩
+  | unit =>
+    intro te pr hl d env tenv s s' v hk hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .undef, by simp [evalE], Rep.unit⟩
   | field e f hp ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨hf1, hf2, hf3, hf4, x, hx, hte⟩ := lowerE_field hl
@@ -1005,6 +1114,24 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       have e2 : evalEs tp (max na' nb' + 2) tenv [wrapP ra 1, wrapP rb 1] = some [tva, tvb] :=
         evalEs_two hx hy
       simp [evalE, e2]
+  | @opq op as hop hok hargs ih =>
+    intro te pr hl d env tenv s s' v hk hr h
+    obtain ⟨rs, hrs, hopq⟩ := lowerE_opq hop hl
+    obtain ⟨args, form, p0, hr0, hA, hlen⟩ := opqTpl_shape hopq
+    have hte : te = .opq op args form := (Prod.mk.inj hr0).1
+    subst hte
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      have hb := opq_eager hop
+      rw [evalExprD_prim_gen hb.1 hb.2] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨n, tvs, hev, hrep⟩ := sim_argsOf as (fun q hq => ih q hq) hrs hA
+        (hk.mono (Nat.le_succ _)) hr hm
+      have hvl : vs.length = opArity op := by
+        rw [mapM_eval_length hm, ← lowerEs_length hrs]; exact hlen
+      obtain ⟨t, hhost, hrt⟩ := hk.host op hop hok _ p s1 s' vs tvs v hvl hrep h2
+      exact ⟨n + 1, t, by simp [evalE, hev, hhost], hrt⟩
   | @nil0 op ho =>
     intro te pr hl d env tenv s s' v hk hr h
     have hte := lowerE_prim0 ho hl

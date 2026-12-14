@@ -1,0 +1,111 @@
+import Leanto.Backend.TSAst
+
+/-!
+# The host's meaning of the primitives written as `opq` nodes (proofs-0.8, link 3)
+
+An `opq op args form` node (`Leanto/Backend/TSAst.lean`) is an IR primitive the
+translator writes as the TypeScript `form`. Its meaning in the tree evaluator is `hostOf op`
+on the values of `args`: one executable function per primitive, each a statement of what
+the written TypeScript computes in terms of the values `Rep` relates to the IR's. Each is
+a **model** (`-- model:`): `tests/target-ts` runs the tree evaluator and node on drawn
+arguments and compares (`conform.mjs`), and `Sim.lean`'s `HostGood op` is the statement
+that the model represents the IR primitive: proved for some primitives, and for the others
+a hypothesis of the theorem that uses them (named by the primitive).
+-/
+
+namespace Correctness.Target.TS
+
+open Leanto.IR
+
+/-- A value of the host. -/
+inductive TVal where
+  | big (i : Int)
+  | num (n : Nat)
+  | bool (b : Bool)
+  | str (s : String)
+  | undef
+  | null
+  | arr (xs : List TVal)
+  | obj (tag : Option String) (fs : List (String × TVal))
+  deriving Inhabited
+
+/-- The primitives the translator writes as `opq` nodes. -/
+def opqOps : List Prim :=
+  [.nat_repr, .int_repr, .panic_unless, .string_length, .char_to_nat, .char_of_nat, .int_neg,
+   .string_utf8_size, .string_get, .string_is_valid, .string_prev, .string_extract,
+   .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
+   .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
+   .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push]
+
+/-- How many operands each primitive of `opqOps` takes. -/
+def opArity : Prim → Nat
+  | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
+  | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
+  | .list_reverse | .list_range => 1
+  | .panic_unless | .string_extract => 3
+  | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
+  | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
+  | .list_replicate | .string_intercalate | .list_cons | .array_push => 2
+  | _ => 0
+
+/-- `op` is one of `opqOps` (by the derived `==` of `Prim`, so it computes). -/
+def OpqOp (op : Prim) : Prop := opqOps.any (· == op) = true
+
+instance (op : Prim) : Decidable (OpqOp op) := inferInstanceAs (Decidable (_ = true))
+
+def strOfT : TVal → Option String
+  | .str s => some s
+  | _ => none
+
+def strsOfT : List TVal → Option (List String)
+  | [] => some []
+  | .str s :: rest => (strsOfT rest).map (s :: ·)
+  | _ => none
+
+-- model: what the TypeScript the translator writes for each primitive computes (ECMAScript:
+-- `String(n)` of a `bigint`, string `+`, `s.join(sep)`, `[...xs].reverse()`; the runtime
+-- functions are `runtime/ts/runtime.ts`'s, which `Correctness/Runtime/TS*.lean` proves
+-- equal to Lean's: the strings are Lean strings, read as JS strings by their code points).
+def hostOf : Prim → List TVal → Option TVal
+  | .nat_repr, [.big n] => some (.str (toString n))
+  | .int_repr, [.big n] => some (.str (toString n))
+  | .panic_unless, [_, _, v] => some v
+  | .string_length, [.str s] => some (.big s.length)
+  | .char_to_nat, [.str s] => match s.toList with
+    | c :: _ => some (.big c.toNat)
+    | [] => none
+  | .char_of_nat, [.big n] => some (.str (String.singleton (Char.ofNat n.toNat)))
+  | .int_neg, [.big a] => some (.big (-a))
+  | .string_utf8_size, [.str s] => some (.big s.utf8ByteSize)
+  | .string_get, [.str s, .big p] =>
+    some (.str (String.singleton (String.Pos.Raw.get s ⟨p.toNat⟩)))
+  | .string_is_valid, [.str s, .big p] => some (.bool (String.Pos.Raw.isValid s ⟨p.toNat⟩))
+  | .string_prev, [.str s, .big p] => some (.big (String.Pos.Raw.prev s ⟨p.toNat⟩).byteIdx)
+  | .string_extract, [.str s, .big b, .big e] =>
+    some (.str (String.Pos.Raw.extract s ⟨b.toNat⟩ ⟨e.toNat⟩))
+  | .string_push, [.str s, .str c] => some (.str (s ++ c))
+  | .string_singleton, [.str c] => some (.str c)
+  | .string_to_list, [.str s] => some (.arr (s.toList.map fun c => .str (String.singleton c)))
+  | .string_of_list, [.arr xs] => (strsOfT xs).map fun ss => .str (String.join ss)
+  | .char_lt, [.str a, .str b] => match a.toList, b.toList with
+    | x :: _, y :: _ => some (.bool (decide (x < y)))
+    | _, _ => none
+  | .char_le, [.str a, .str b] => match a.toList, b.toList with
+    | x :: _, y :: _ => some (.bool (decide (x ≤ y)))
+    | _, _ => none
+  | .nat_max, [.big a, .big b] => some (.big (max a b))
+  | .nat_min, [.big a, .big b] => some (.big (min a b))
+  | .string_lt, [.str a, .str b] => some (.bool (decide (a < b)))
+  | .string_contains, [.str s, .str p] => some (.bool (String.contains s p))
+  | .string_split_on, [.str s, .str sep] => some (.arr ((String.splitOn s sep).map .str))
+  | .list_reverse, [.arr xs] => some (.arr xs.reverse)
+  | .list_head_d, [.arr xs, d] => some (xs.headD d)
+  | .list_cons, [h, .arr xs] => some (.arr (h :: xs))
+  | .array_push, [.arr xs, v] => some (.arr (xs ++ [v]))
+  | .list_replicate, [.big n, a] => some (.arr (List.replicate n.toNat a))
+  | .list_range, [.big n] => some (.arr ((List.range n.toNat).map fun (i : Nat) => .big (i : Int)))
+  | .string_intercalate, [.str sep, .arr xs] =>
+    (strsOfT xs).map fun ss => .str (sep.intercalate ss)
+  | _, _ => none
+
+end Correctness.Target.TS

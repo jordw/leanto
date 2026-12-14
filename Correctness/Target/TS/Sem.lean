@@ -1,6 +1,7 @@
 import Leanto.Backend.TSAst
 import Leanto.Backend.Common
 import Correctness.Runtime.TS
+import Correctness.Target.TS.Host
 import Std.Data.HashMap
 
 /-!
@@ -35,18 +36,6 @@ namespace Correctness.Target.TS
 
 open Leanto.Backend.TS.Ast
 open Lean (Name)
-
-/-- A value of the host. -/
-inductive TVal where
-  | big (i : Int)
-  | num (n : Nat)
-  | bool (b : Bool)
-  | str (s : String)
-  | undef
-  | null
-  | arr (xs : List TVal)
-  | obj (tag : Option String) (fs : List (String × TVal))
-  deriving Inhabited
 
 /-- The bindings in scope, innermost first. -/
 abbrev Env := List (String × TVal)
@@ -216,6 +205,8 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       match ← evalE tp d env e with
       | .num n => some (.big n)
       | _ => none
+    | .opq op args _ => do hostOf op (← evalEs tp d env args)
+    | .gcall .. | .spread _ | .nonnull _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

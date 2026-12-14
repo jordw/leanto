@@ -197,9 +197,16 @@ end
 /-- The program `p` and the tree program `tp` agree on the functions `okB` names: each is
 translated by `lowerFn`, its tree is `tp`'s, and its body is in the covered fragment (whose
 calls are to functions `okB` names too). -/
+def CoveredFns (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
+  ∀ f, okB f = true →
+    (∃ op, OpqOp op ∧ f = opName op ∧ p.fns[f]? = none) ∨
+    ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
+      lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true
+
+/-- `CoveredFns`, and the primitives written as `opq` nodes that `okB` names (`opName`) have
+their host model representing them (`HostGood`). -/
 def Covered (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
-  ∀ f, okB f = true → ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
-    lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true
+  CoveredFns ty tp p okB ∧ (∀ op, OpqOp op → okB (opName op) = true → HostGood ty op)
 
 theorem sim_calls {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
     (hS : Covered ty tp p okB) :
@@ -208,12 +215,16 @@ theorem sim_calls {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
   induction d using Nat.strongRecOn with
   | _ d ih =>
     intro f hf dec args targs s s' v hdec hr h
-    obtain ⟨dec', tf, hp, ht, hlow, hg⟩ := hS f hf
+    obtain ⟨dec', tf, hp, ht, hlow, hg⟩ : ∃ dec' tf, p.fns[f]? = some dec' ∧ tp.fns[f]? = some tf ∧
+        lowerFn ty dec' = some tf ∧ goodB ty okB dec'.body = true := by
+      rcases hS.1 f hf with ⟨op, _, _, hn⟩ | h
+      · rw [hn] at hdec; cases hdec
+      · exact h
     rw [hdec] at hp
     cases hp
     obtain ⟨hdecl, hlb, hsafe, hret⟩ := lowerFn_inv hlow
     have hk : ∀ D, D ≤ d → CallsOK ty tp p (fun f => okB f = true) D :=
-      fun D hD k hk' f' hf' => ih k (Nat.lt_of_lt_of_le hk' hD) f' hf'
+      fun D hD => ⟨fun k hk' f' hf' => ih k (Nat.lt_of_lt_of_le hk' hD) f' hf', hS.2⟩
     cases d with
     | zero => exact (runM_failWith_ne (by simpa [callFnD, depthExhausted] using h)).elim
     | succ d =>
@@ -258,7 +269,11 @@ theorem sim_call {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
     {args : List Val} {targs : List TVal} (hr : RepL ty args targs) {fuel : Nat} {v : Val}
     (h : evalCall p f args fuel = .ok v) :
     ∃ n tv, tsCall tp n f targs = some tv ∧ Rep ty v tv := by
-  obtain ⟨dec, tf, hp, -, -, -⟩ := hS f hf
+  obtain ⟨dec, tf, hp, -, -, -⟩ : ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
+      lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true := by
+    rcases hS.1 f hf with ⟨op, _, _, hn⟩ | h
+    · simp [evalCall, hn] at h
+    · exact h
   unfold evalCall at h
   rw [hp] at h
   dsimp only at h

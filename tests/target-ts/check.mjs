@@ -42,6 +42,8 @@ function expr(sf, n) {
     case K.ElementAccessExpression:
       return { k: "idx", e: expr(sf, n.expression), i: expr(sf, n.argumentExpression) };
     case K.ArrayLiteralExpression: return { k: "arr", xs: n.elements.map(a => expr(sf, a)) };
+    case K.SpreadElement: return { k: "spread", e: expr(sf, n.expression) };
+    case K.NonNullExpression: return { k: "nn", e: expr(sf, n.expression) };
     case K.AsExpression:
       return { k: "as", e: expr(sf, n.expression), t: n.type.getText(sf) };
     case K.ObjectLiteralExpression:

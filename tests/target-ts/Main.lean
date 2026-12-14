@@ -51,6 +51,9 @@ partial def callsE : TExpr → List Name
   | .rt _ as => as.flatMap callsE
   | .paren e | .un _ e | .member e _ | .prop e _ | .cast e _ | .asConst e | .kv1 _ e
   | .inn _ e | .tagOf e | .bigintOf e => callsE e
+  | .opq _ as _ => as.flatMap callsE
+  | .gcall _ as => as.flatMap callsE
+  | .spread e | .nonnull e => callsE e
   | .bin _ a b | .index a b => callsE a ++ callsE b
   | .method e _ as => callsE e ++ as.flatMap callsE
   | .arr xs => xs.flatMap callsE
@@ -127,6 +130,26 @@ partial def featS (ok : Name → Bool) : Stmt → List String
   | .unreachable_ => ["unreachable"]
 end
 
+open Leanto.IR in
+mutual
+/-- The primitives of `opqOps` an expression uses. -/
+partial def opsE : Expr → List Prim
+  | .prim op as => (if (Correctness.Target.TS.opqOps.any (· == op)) then [op] else []) ++ as.flatMap opsE
+  | .call _ as => as.flatMap opsE
+  | .apply f as => opsE f ++ as.flatMap opsE
+  | .field e _ => opsE e
+  | .construct _ _ as => as.flatMap (opsE ·.2)
+  | _ => []
+partial def opsS : Stmt → List Prim
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => opsE e
+  | .assign ts => ts.flatMap (opsE ·.2)
+  | .match_ e _ arms d =>
+    opsE e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap opsS) ++ (d.map (·.flatMap opsS)).getD []
+  | .if_ c t e => opsE c ++ t.flatMap opsS ++ e.flatMap opsS
+  | .loop b => b.flatMap opsS
+  | _ => []
+end
+
 /-- The primitives the translator knows (at some arity). -/
 def primKnown (op : Leanto.IR.Prim) : Bool :=
   (List.range 4).any fun n =>
@@ -197,15 +220,30 @@ unsafe def main (args : List String) : IO UInt32 := do
         reasons := bump why reasons
     -- the greatest set of translated functions whose bodies the checker `goodB`
     -- (Correctness/Target/TS/Stmt.lean) takes, calling only members of the set
-    let mut cov : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
-    let mut again := true
-    while again do
-      again := false
-      for f in all do
-        if cov.contains f.name && !(Correctness.Target.TS.goodB types (cov.contains ·) f.body) then
-          cov := cov.erase f.name
-          again := true
+    -- the markers `opName op` of the primitives written as `opq` nodes: tier 1 names those
+    -- whose host model is proved (`Correctness.Target.TS.provenOps`), tier 2 all of them
+    let marker (ops : List Leanto.IR.Prim) (f : Name) : Bool := ops.any fun op => Correctness.Target.TS.opName op == f
+    let fixpoint (ops : List Leanto.IR.Prim) : Std.HashSet Name := Id.run do
+      let mut cov : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
+      let mut again := true
+      while again do
+        again := false
+        for f in all do
+          if cov.contains f.name && !(Correctness.Target.TS.goodB types (fun g => cov.contains g || marker ops g) f.body) then
+            cov := cov.erase f.name
+            again := true
+      return cov
+    let cov := fixpoint Correctness.Target.TS.provenOps
+    let cov2 := fixpoint Correctness.Target.TS.opqOps
     let proved := all.filter fun f => cov.contains f.name
+    let proved2 := all.filter fun f => cov2.contains f.name && !cov.contains f.name
+    -- which primitives the tier-2 functions assume
+    let mut assumed : Std.HashMap String Nat := {}
+    for f in proved2 do
+      let ps := (f.body.flatMap opsS).eraseDups
+      for q in ps do
+        if !Correctness.Target.TS.provenOps.any (· == q) then
+          assumed := assumed.insert q.name (assumed.getD q.name 0 + 1)
     let mut feats : Std.HashMap String Nat := {}
     let mut only : Std.HashMap String Nat := {}
     for f in all do
@@ -216,9 +254,44 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println "closed, not yet proved: constructs used (functions) / functions needing only it"
     for (t, n) in (feats.toList.toArray.qsort fun a b => a.2 > b.2).toList.take 25 do
       IO.println s!"  {n}  {only.getD t 0}  {t}"
-    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Calls.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call outright (Correctness/Target/TS/Calls.lean), {proved2.size} more proved assuming the host model of the primitives they use (HostGood: below), {closed.size} translated with every callee translated"
+    IO.println "primitives assumed (functions using each; HostGood is a hypothesis for them):"
+    for (q, n) in (assumed.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList do
+      IO.println s!"  {n}  {q}"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
+    return 0
+  | "blockers" :: mods =>
+    -- one line per function: every reason it is not translated (signature types, primitives
+    -- the translator lacks, lambdas), for choosing what to add next
+    let some ms ← lowerAll mods | return 1
+    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
+      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    let rec allE (p : Leanto.IR.Prim → Bool) : Leanto.IR.Expr → List String
+      | .lambda .. => ["lambda"]
+      | .apply f as => "apply" :: (allE p f ++ as.flatMap (allE p))
+      | .prim op as => (if p op then [] else [s!"{repr op}"]) ++ as.flatMap (allE p)
+      | .call f as => s!"call {f}" :: as.flatMap (allE p)
+      | .field e _ => allE p e
+      | .construct _ _ as => as.flatMap (fun a => allE p a.2)
+      | _ => []
+    let rec allS (p : Leanto.IR.Prim → Bool) : Leanto.IR.Stmt → List String
+      | .let_ _ _ e | .var_ _ _ e | .return_ e => allE p e
+      | .assign ts => ts.flatMap (fun t => allE p t.2)
+      | .match_ e _ arms d =>
+        allE p e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (allS p)) ++ (d.map (·.flatMap (allS p))).getD []
+      | .if_ c t e => allE p c ++ t.flatMap (allS p) ++ e.flatMap (allS p)
+      | .loop b => b.flatMap (allS p)
+      | _ => []
+    for m in ms do
+      for f in m.fns do
+        match Leanto.Backend.TS.Lower.lowerFn types f with
+        | some _ => IO.println s!"{f.name}\tOK\t"
+        | none =>
+          let sig := (f.params.map (·.2) ++ [f.ret]).filter (!Leanto.Backend.TS.Lower.Ty.safe ·)
+          let sigs := sig.map fun t => s!"ty:{repr t}"
+          let bs := (f.body.flatMap (allS primKnown)).eraseDups
+          IO.println s!"{f.name}\tNO\t{String.intercalate " " ((sigs ++ bs).map (·.replace " " "_"))}"
     return 0
   | _ =>
     IO.eprintln "usage: leanto-target-ts compare|coverage <Module>... | dump <out> <Module>..."
