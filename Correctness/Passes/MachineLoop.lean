@@ -109,7 +109,7 @@ theorem run_chain (pc : String) (env : Env) :
       cases j with
       | zero =>
         have hcond : RunE p env (.prim .n53_eq [.var pc, lit i]) (tickS s) (.bool true) (tickS s) :=
-          RunE.prim2 hM (by simpa using hvar) hlit (fun apply => by rw [eval_n53_eq]; simp)
+          RunE.prim2 hM (by simp) (by simpa using hvar) hlit (fun apply => by rw [eval_n53_eq]; simp)
         have hbr : RunScoped p env env b (tickS s) (trimFlow env fl) s2 := by
           have h1 : tickN (chainTicks (b :: rest).length 0) s = tickS s := by
             have hct : chainTicks (b :: rest).length 0 = 1 := by unfold chainTicks; split <;> omega
@@ -122,7 +122,7 @@ theorem run_chain (pc : String) (env : Env) :
       | succ j' =>
         have hne' : i + (j' + 1) ≠ i := by omega
         have hcond : RunE p env (.prim .n53_eq [.var pc, lit i]) (tickS s) (.bool false) (tickS s) :=
-          RunE.prim2 hM (by simpa [Nat.add_assoc] using hvar) hlit
+          RunE.prim2 hM (by simp) (by simpa [Nat.add_assoc] using hvar) hlit
             (fun apply => by rw [eval_n53_eq]; simp)
         have hbr : RunScoped p env env (chain pc rest (i + 1)) (tickS s) (trimFlow env fl) s2 := by
           have hj' : j' < rest.length := by simp at hj; omega
