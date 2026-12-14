@@ -168,4 +168,70 @@ theorem view_charStart (xs : List Char) (i : Nat) :
       exact this
     rw [e]
 
+/-! ## `strIsValid` -/
+
+theorem getD_map (a : Array UInt8) (p : Nat) (h : p < a.size) :
+    (a.toList.map UInt8.toNat).getD p 0 = a[p].toNat := by
+  simp [List.getD_eq_getElem?_getD, h]
+
+/-- The byte Lean stores at `p` is the one the view reads. -/
+theorem byteAt_getUTF8Byte (xs : List Char) (p : Nat) (h' : (⟨p⟩ : String.Pos.Raw) < (String.ofList xs).rawEndPos) :
+    byteAt (bytesL xs) p = ((String.ofList xs).getUTF8Byte ⟨p⟩ h').toNat := by
+  have h : p < (String.ofList xs).toByteArray.data.size := by
+    have h1 : p < (String.ofList xs).utf8ByteSize := by simpa [String.Pos.Raw.lt_iff] using h'
+    rw [← String.size_toByteArray] at h1
+    exact h1
+  unfold byteAt bytesL
+  rw [String.getUTF8Byte_eq_getElem]
+  exact getD_map _ _ h
+
+private theorem first_iff : ∀ b : UInt8, b.toNat < 0xF8 →
+    (b.IsUTF8FirstByte ↔ ¬ (b.toNat &&& 0xC0 = 0x80)) := by
+  unfold UInt8.IsUTF8FirstByte; decide
+
+/- source: runtime/ts/runtime.ts
+export function strIsValid(s: string, p: bigint): boolean {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  return p === BigInt(n) || (p < BigInt(n) && charStart(u, Number(p)));
+}
+-/
+def strIsValid (A : Units) (p : Nat) : Bool :=
+  let u := utf8Of A
+  let n := match u with | none => A.length | some u => u.length
+  decide (p = n) || (decide (p < n) && charStart u p)
+
+/-- `strIsValid` is `String.Pos.Raw.isValid`. -/
+theorem strIsValid_correct (xs : List Char) (p : Nat) :
+    strIsValid (enc xs) p = String.Pos.Raw.isValid (String.ofList xs) ⟨p⟩ := by
+  have hn : (match utf8Of (enc xs) with | none => (enc xs).length | some u => u.length) =
+      (String.ofList xs).utf8ByteSize := by
+    have := strUtf8Size_correct xs
+    unfold strUtf8Size at this
+    exact this
+  unfold strIsValid
+  simp only [hn, view_charStart]
+  have hlt : ((⟨p⟩ : String.Pos.Raw) < (String.ofList xs).rawEndPos) ↔ p < (String.ofList xs).utf8ByteSize := by
+    simp [String.Pos.Raw.lt_iff]
+  unfold String.Pos.Raw.isValid
+  by_cases h : p < (String.ofList xs).utf8ByteSize
+  · have h' := hlt.2 h
+    simp only [h', ↓reduceDIte]
+    have hb := byteAt_getUTF8Byte xs p h'
+    have hb8 : ((String.ofList xs).getUTF8Byte ⟨p⟩ h').toNat < 0xF8 := by
+      rw [← hb]
+      unfold byteAt
+      exact getD_lt_of_lt _ 0xF8 (bytesL_lt xs) (by omega) p
+    have := first_iff _ hb8
+    rw [← hb] at this
+    have hne : p ≠ (String.ofList xs).utf8ByteSize := by omega
+    simp only [hne, decide_false, h, decide_true, Bool.true_and, Bool.false_or]
+    unfold charStartB
+    rw [← decide_not]
+    exact (decide_eq_decide.2 this).symm
+  · have h' : ¬ ((⟨p⟩ : String.Pos.Raw) < (String.ofList xs).rawEndPos) := fun x => h (hlt.1 x)
+    simp only [h', ↓reduceDIte]
+    simp only [h, decide_false, Bool.false_and, Bool.or_false]
+    simp [String.Pos.Raw.ext_iff]
+
 end Correctness.Runtime.TSString
