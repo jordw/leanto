@@ -275,11 +275,13 @@ theorem mn_pre_nodup (c : Ctx) (L : List String) (hdot : '·' ∉ c.depth.toList
     · simpa using hst
 
 /-- The loop's environment at its first trip is a `TopInv` with no frame. -/
-theorem mn_topinv {c : Ctx} {L : List String} (sh : SimHyp c (keys (preEnv c L)))
+theorem mn_topinv {c : Ctx} {K : CoeK} {L : List String} (sh : SimHyp c (keys (preEnv c L)))
     (hnd : (keys (preEnv c L)).Nodup) (hLs : ∀ (i : Nat) (st : Site) (v : String), c.sites[i]? = some st → v ∈ st.saved → v ∈ L)
     (hsite : "site" ∉ L) (hdot : '·' ∉ c.depth.toList)
-    (vs : List Val) (hdd : ∀ x ∈ vs, DD x) (hlen : vs.length = c.fd.params.length) :
-    TopInv c (keys (preEnv c L)) (preEnv c L ++ bindParams c.fd.params vs) vs [] := by
+    (vs : List Val) (hdd : ∀ x ∈ vs, DD x) (hlen : vs.length = c.fd.params.length)
+    (hL : ∀ (j : Nat) (pt : String × Ty) (v : Val), c.fd.params[j]? = some pt → vs[j]? = some v →
+      pt.1 ∈ K.LV → ∃ xs, coerce pt.2 v = .list xs) :
+    TopInv c K (keys (preEnv c L)) (preEnv c L ++ bindParams c.fd.params vs) vs [] := by
   have hkE : keys (bindParams c.fd.params vs) = c.P := si_bindParams_keys _ _ hlen
   have hOff : ∀ x, c.On x = true → x ∉ keys (preEnv c L) := fun x hx hm => by
     rw [sh.mkOff x hm] at hx; cases hx
@@ -303,7 +305,7 @@ theorem mn_topinv {c : Ctx} {L : List String} (sh : SimHyp c (keys (preEnv c L))
     · simp only [preEnv, hs, Bool.false_eq_true, ↓reduceIte, List.cons_append]
       rw [lookup_ne _ _ hdS.symm, lookup_eq]; rfl
   refine ⟨by rw [rt_keys_append, hkE], ?_, fun x hx => ?_, hH,
-    fun _ h => absurd h List.not_mem_nil, hdd, hlen⟩
+    fun _ h => absurd h List.not_mem_nil, hdd, hlen, hL⟩
   · rw [rt_keys_append, hkE]
     refine List.nodup_append.mpr ⟨hnd, sh.pNd, fun a ha b hb e => ?_⟩
     subst e; exact hOff a (sh.pOn a hb) ha
@@ -325,11 +327,20 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
     (hdot : ∀ n ∈ origNames f, '·' ∉ n.toList)
     (hsite : ∀ st ∈ passSites f, "site" ∉ st.saved)
     (hsnd : ∀ st ∈ passSites f, st.saved.Nodup)
-    (hcoeP : ∀ pt ∈ f.params, ∀ v, coerce pt.2 v = v)
-    (hcoeS : ∀ st ∈ passSites f, ∀ v ∈ st.saved, ∀ a, coerce (tyOfFn f tys v).get! a = a)
+    (hlist : ∀ p t, (p, Ty.list t) ∈ f.params → ∃ st ∈ passSites f, p ∈ st.saved)
+    (K : CoeK)
+    (hpSL : ∀ pt ∈ f.params, ∀ t, (pt.1, t) ∈ K.SL → cls t = cls pt.2 ∨ stableAt K.LV t pt.1 = true)
+    (hsSL : ∀ st ∈ passSites f, ∀ y ∈ st.saved,
+      (∃ t, (y, t) ∈ K.SL ∧ cls t = cls (tyOfFn f tys y).get!) ∨
+        stableAt K.LV (tyOfFn f tys y).get! y = true)
+    (hiok : invOkB K.LV K.SL f.body = true)
+    (hcok : callsOkB (argsOk f.params K.LV K.SL) f.name f.body = true)
     (p q : Program) (hfn : p.fns[f.name]? = some f) (hq : q.fns[f.name]? = some f')
     (hlay : q.layouts = p.layouts)
-    (as : List Val) (hdd : ∀ a ∈ as, DD a) (v : Val) (fuel : Nat)
+    (as : List Val) (hdd : ∀ a ∈ as, DD a)
+    (hargL : ∀ (j : Nat) (pt : String × Ty) (a : Val), f.params[j]? = some pt → as[j]? = some a →
+      pt.1 ∈ K.LV → ∃ xs, coerce pt.2 a = .list xs)
+    (v : Val) (fuel : Nat)
     (hrun : evalCall p f.name as fuel = .ok v) :
     ∃ fuel', evalCall q f.name as fuel' = .ok v := by
   -- the original's run, as a derivation
@@ -348,11 +359,11 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
   obtain ⟨c, B, used, renames, hfd, htyOf, hsites, hOn, _, hR, hrv, hdepOn, hdepDot, _, hused, hrest⟩ :=
     unrecurse_spec f f' tys h hself hloop hcont huniq hclosed hdot (fun st hst => hsite st hst)
   subst hfd
-  have hlist : ∀ p t, (p, Ty.list t) ∈ c.fd.params → p ∈ (c.sites.flatMap (·.saved)).eraseDups := by
+  have hlist' : ∀ p t, (p, Ty.list t) ∈ c.fd.params → p ∈ (c.sites.flatMap (·.saved)).eraseDups := by
     intro p t hm
-    have := hcoeP _ hm (.array #[])
-    simp [coerce] at this
-  obtain ⟨hf', _, hvnd, hvu, hno, hdot2⟩ := hrest hlist
+    obtain ⟨st, hst, hp⟩ := hlist p t hm
+    exact List.mem_eraseDups.mpr (List.mem_flatMap.mpr ⟨st, hsites ▸ hst, hp⟩)
+  obtain ⟨hf', _, hvnd, hvu, hno, hdot2⟩ := hrest hlist'
   have hOnI : ∀ x, x ∈ origNames c.fd → c.On x = true := fun x hx => by rw [hOn]; simpa using hx
   have hOnE : ∀ x, c.On x = true → x ∈ origNames c.fd := fun x hx => by rw [hOn] at hx; simpa using hx
   have hPorig : ∀ x ∈ c.P, x ∈ origNames c.fd := fun x hx => by
@@ -376,8 +387,7 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
         hsite st (hsites ▸ List.mem_of_getElem? hi) hm⟩,
       ⟨hdepth, hoff _ mn_dot_site, fun v => hoff _ (spec_dot_stack v)⟩,
       fun v e => hdepDot (by rw [e]; exact spec_dot_stack v), fun k hk => ?_,
-      fun x hx => hOnI x (hPorig x hx), (List.nodup_append.mp huniq).1, hcoeP,
-      fun st hst v hv a => by rw [htyOf]; exact hcoeS st (hsites ▸ hst) v hv a,
+      fun x hx => hOnI x (hPorig x hx), (List.nodup_append.mp huniq).1,
       fun st hst => by simpa using (hrv st hst).1⟩
     rw [mn_keys_pre] at hk
     cases hs : c.single <;> simp only [hs, ↓reduceIte, Bool.false_eq_true, List.nil_append,
@@ -389,13 +399,15 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
     · rcases hk with hk | ⟨v, _, hv⟩
       · exact .inl hk
       · exact .inr (.inr ⟨v, hv.symm⟩)
-  have hb : BodyOk c := ⟨hloop, hcont, hself, hdecl, huniq,
-    fun x hx => hOnI x (mn_bB _ _ x hx), fun x hx => hOnI x (hclosed x hx)⟩
+  have hb : BodyOk c K := ⟨hloop, hcont, hself, hdecl, huniq,
+    fun x hx => hOnI x (mn_bB _ _ x hx), fun x hx => hOnI x (hclosed x hx), hiok, hcok⟩
+  have ch : CoeHyp c K := ⟨hpSL, fun st hst y hy => by
+    rw [htyOf]; exact hsSL st (hsites ▸ hst) y hy⟩
   -- the loop
   have hnd := mn_pre_nodup c L hdepDot hLnd hsiteL
-  have hT := mn_topinv sh hnd hLs hsiteL hdepDot as hdd hlen
+  have hT := mn_topinv (K := K) sh hnd hLs hsiteL hdepDot as hdd hlen hargL
   have hwdd : DD w := rec_dd n as w hrec hdd
-  obtain ⟨R', hlp, hcR⟩ := loop_sim sh hb hR n as w hrec _ [] w hT
+  obtain ⟨R', hlp, hcR⟩ := loop_sim sh ch hb hR n as w hrec _ [] w hT
     (UnwRel.nil (sim_dd_ne hwdd) rfl)
   have hbody := mn_pre c L _ B R' hlp
   -- the renaming
@@ -446,39 +458,127 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
 
 /-! ## The shape, as one check -/
 
-/-- The types on which `coerce` is the identity. -/
-def coerceIdTy : Ty → Bool
-  | .list _ | .array _ | .uint _ | .sint _ => false
-  | _ => true
+/-! ### The names the analysis tracks, computed -/
 
-theorem coerceIdTy_eq {t : Ty} (h : coerceIdTy t = true) (v : Val) : coerce t v = v := by
-  cases t <;> simp [coerceIdTy] at h <;> rfl
+mutual
+/-- The `let`s and `var`s of a block, with their types and values. -/
+def letsB : List Stmt → List (String × Ty × Expr)
+  | [] => []
+  | s :: r => letsS s ++ letsB r
+
+def letsS : Stmt → List (String × Ty × Expr)
+  | .let_ n t e | .var_ n t e => [(n, t, e)]
+  | .if_ _ t e => letsB t ++ letsB e
+  | .match_ _ _ arms d => letsArms arms ++ (match d with | some b => letsB b | none => [])
+  | .loop b => letsB b
+  | _ => []
+
+def letsArms : List Arm → List (String × Ty × Expr)
+  | [] => []
+  | .mk _ _ b :: arms => letsB b ++ letsArms arms
+end
+
+mutual
+/-- The names `match` arms bind to the field `tail` of a variable, with the variable. -/
+def tailsB : List Stmt → List (String × String)
+  | [] => []
+  | s :: r => tailsS s ++ tailsB r
+
+def tailsS : Stmt → List (String × String)
+  | .if_ _ t e => tailsB t ++ tailsB e
+  | .match_ sc _ arms d =>
+    (match sc with
+      | .var y => arms.flatMap fun a => match a with
+        | .mk _ bs _ => (bs.filter (·.1 == "tail")).map fun b => (y, b.2)
+      | _ => []) ++
+    tailsArms arms ++ (match d with | some b => tailsB b | none => [])
+  | .loop b => tailsB b
+  | _ => []
+
+def tailsArms : List Arm → List (String × String)
+  | [] => []
+  | .mk _ _ b :: arms => tailsB b ++ tailsArms arms
+end
+
+/-- One round of adding names that hold lists. -/
+def lvStep (f : FnDecl) (LV : List String) : List String :=
+  LV ++ ((letsB f.body).filter (fun q => listy LV q.2.2 && notArrTy q.2.1 && !LV.contains q.1)).map (·.1) ++
+    ((tailsB f.body).filter (fun q => LV.contains q.1 && !LV.contains q.2)).map (·.2)
+
+/-- The analysis' names: the list parameters, and what holds lists because of them. -/
+def coeK (f : FnDecl) : CoeK :=
+  let lv0 := (f.params.filter (fun pt => isListTy pt.2)).map (·.1)
+  { LV := (List.range ((letsB f.body).length + (tailsB f.body).length + 1)).foldl
+      (fun LV _ => lvStep f LV) lv0
+    SL := f.params ++ (letsB f.body).map (fun q => (q.1, q.2.1)) }
 
 /-- The functions `unrecurse_sound` covers, as a computable check. -/
 def shapeOk (f : FnDecl) (tys : Std.HashMap String Ty) : Bool :=
+  let K := coeK f
   selfB f.name f.body && loopFreeB f.body && noContB f.body && noDeclB f.body &&
   cleanSelfB pureW f.name f.body && decide ((f.params.map (·.1) ++ bindersB f.body).Nodup) &&
   (refsB f.body).all (fun x => decide (x ∈ origNames f)) &&
   (origNames f).all (fun n => decide ('·' ∉ n.toList)) &&
   (passSites f).all (fun st => decide ("site" ∉ st.saved) && decide st.saved.Nodup &&
-    st.saved.all fun v => coerceIdTy (tyOfFn f tys v).get!) &&
-  f.params.all (fun pt => coerceIdTy pt.2)
+    st.saved.all fun y =>
+      K.SL.any (fun q => q.1 == y && cls q.2 == cls (tyOfFn f tys y).get!) ||
+      stableAt K.LV (tyOfFn f tys y).get! y) &&
+  f.params.all (fun pt => !isListTy pt.2 || (passSites f).any (fun st => st.saved.contains pt.1)) &&
+  f.params.all (fun pt => !K.LV.contains pt.1 || isListTy pt.2) &&
+  f.params.all (fun pt => K.SL.all (fun q => q.1 != pt.1 || cls q.2 == cls pt.2 ||
+    stableAt K.LV q.2 pt.1)) &&
+  invOkB K.LV K.SL f.body && callsOkB (argsOk f.params K.LV K.SL) f.name f.body
 
-/-- `unrecurse_sound` for a function that passes `shapeOk`. -/
+theorem mn_list_arg {t : Ty} {a : Val} (ht : isListTy t = true)
+    (ha : (∃ xs, a = .list xs) ∨ ∃ arr, a = .array arr) : ∃ xs, coerce t a = .list xs := by
+  cases t <;> simp [isListTy] at ht
+  rcases ha with ⟨xs, rfl⟩ | ⟨arr, rfl⟩
+  · exact ⟨xs, rfl⟩
+  · exact ⟨arr.toList, rfl⟩
+
+/-- `unrecurse_sound` for a function that passes `shapeOk`, called with lists or arrays for its
+list parameters. -/
 theorem unrecurse_sound_of_shapeOk (f f' : FnDecl) (tys : Std.HashMap String Ty)
     (h : unrecurse f tys = some f') (hok : shapeOk f tys = true)
     (p q : Program) (hfn : p.fns[f.name]? = some f) (hq : q.fns[f.name]? = some f')
     (hlay : q.layouts = p.layouts)
-    (as : List Val) (hdd : ∀ a ∈ as, DD a) (v : Val) (fuel : Nat)
+    (as : List Val) (hdd : ∀ a ∈ as, DD a)
+    (hargL : ∀ (j : Nat) (pt : String × Ty) (a : Val), f.params[j]? = some pt → as[j]? = some a →
+      isListTy pt.2 = true → (∃ xs, a = .list xs) ∨ ∃ arr, a = .array arr)
+    (v : Val) (fuel : Nat)
     (hrun : evalCall p f.name as fuel = .ok v) :
     ∃ fuel', evalCall q f.name as fuel' = .ok v := by
   simp only [shapeOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hok
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hself, hloop⟩, hcont⟩, hdecl⟩, hclean⟩, huniq⟩, hclosed⟩, hdot⟩, hsites⟩, hpar⟩ := hok
-  exact unrecurse_sound f f' tys h hself hloop hcont hdecl hclean huniq hclosed hdot
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hself, hloop⟩, hcont⟩, hdecl⟩, hclean⟩, huniq⟩, hclosed⟩, hdot⟩, hsites⟩,
+    hlist⟩, hpLV⟩, hpSL⟩, hiok⟩, hcok⟩ := hok
+  refine unrecurse_sound f f' tys h hself hloop hcont hdecl hclean huniq hclosed hdot
     (fun st hst => (hsites st hst).1.1) (fun st hst => (hsites st hst).1.2)
-    (fun pt hpt v => coerceIdTy_eq (hpar pt hpt) v)
-    (fun st hst v hv a => coerceIdTy_eq ((hsites st hst).2 v hv) a)
-    p q hfn hq hlay as hdd v fuel hrun
+    (fun p t hm => ?_) (coeK f)
+    (fun pt hpt t ht => ?_) (fun st hst y hy => ?_) hiok hcok
+    p q hfn hq hlay as hdd (fun j pt a hj ha hn => ?_) v fuel hrun
+  · have := hlist _ hm
+    simp only [isListTy, Bool.not_true, Bool.false_or, List.any_eq_true,
+      List.contains_iff_mem] at this
+    obtain ⟨st, hst, hp⟩ := this
+    exact ⟨st, hst, hp⟩
+  · have := hpSL pt hpt _ ht
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at this
+    rcases this with (h1 | h1) | h1
+    · exact absurd trivial h1
+    · exact .inl h1
+    · exact .inr h1
+  · have := (hsites st hst).2 y hy
+    simp only [Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at this
+    rcases this with ⟨⟨y', t⟩, hm, rfl, hc⟩ | h1
+    · exact .inl ⟨t, hm, hc⟩
+    · exact .inr h1
+  · have hl := hpLV pt (List.mem_of_getElem? hj)
+    simp only [Bool.or_eq_true, Bool.not_eq_true'] at hl
+    have ht : isListTy pt.2 = true := by
+      rcases hl with h1 | h1
+      · rw [List.contains_iff_mem.mpr hn] at h1; cases h1
+      · exact h1
+    exact mn_list_arg ht (hargL j pt a hj ha ht)
 
 #print axioms unrecurse_sound_of_shapeOk
 

@@ -38,9 +38,8 @@ abbrev CoeK.P (K : CoeK) (c : Ctx) : List Expr → Bool := argsOk c.fd.params K.
 variables' types leave the values `Inv` describes alone. -/
 structure CoeHyp (c : Ctx) (K : CoeK) : Prop where
   pSL : ∀ pt ∈ c.fd.params, ∀ t, (pt.1, t) ∈ K.SL → cls t = cls pt.2 ∨ stableAt K.LV t pt.1 = true
-  pLV : ∀ pt ∈ c.fd.params, pt.1 ∈ K.LV → isListTy pt.2 = true
   sSL : ∀ st ∈ c.sites, ∀ y ∈ st.saved,
-    (y, (c.tyOf y).get!) ∈ K.SL ∨ stableAt K.LV (c.tyOf y).get! y = true
+    (∃ t, (y, t) ∈ K.SL ∧ cls t = cls (c.tyOf y).get!) ∨ stableAt K.LV (c.tyOf y).get! y = true
 
 theorem SimHyp.mkOff {c : Ctx} {Mk : List String} (sh : SimHyp c Mk) : ∀ k ∈ Mk, c.On k = false := by
   intro k hk
@@ -741,7 +740,8 @@ theorem sim_site (sh : SimHyp c Mk) (ch : CoeHyp c K) (IH : LoopGoal lay c K B M
       obtain ⟨a, ha⟩ := sim_lookup_some ((hI.bnd y).mpr (hsb y hy))
       refine ⟨a, ha, sim_dd_ne (hI.dd.1 _ (ddv_lookup_mem ha)), ?_⟩
       rcases ch.sSL st hst y hy with h | h
-      · exact (inv_lookup hI.dd.2 ha).2 _ h
+      · obtain ⟨t', hm, hcl⟩ := h
+        rw [← cls_coerce hcl]; exact (inv_lookup hI.dd.2 ha).2 _ hm
       · exact stable_val h (inv_lookup hI.dd.2 ha).1
   -- the site's code
   obtain ⟨kP, hE, hUk⟩ := hI.shape
