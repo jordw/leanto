@@ -1896,3 +1896,20 @@ inside a string literal); it now matches. Left out (refused, with reasons, in `L
 list matches 33, `..base` updates 8, `uN` comparisons 7, local functions 5, except matches 3,
 a returned `let` 3, empty-string comparisons 5, a few primitives; 9 more are `matches!`/`?`/`unwrap_or_default`
 rewrites whose printed text differs from the tree's, so they keep the legacy text.
+
+## 2026-12-14: Rust trees cover 1281 of 1299 Fixtures functions
+
+Second pass over the rejected buckets (1214 → 1281; generated Rust byte-identical, syn parse-back of 1599
+bodies 0 differ, 1511 functions run as trees with every vector agreeing). New tree forms: list matches
+(printed as `if xs.is_empty() { … } else { let head = …; … }`, the cons arm's binding lines being its
+`pre`), option matches that bind nothing (`is_none`), plain except matches, `..base` struct updates
+(fields the base supplies keep their IR initialisers, marked by a `..base` spelling the printer skips),
+a block ending `let x = e; x` (printed as ending in `e`, the IR keeps both), empty-string comparisons
+(`is_empty`), `uN`/`char` against a literal as `u64` (`cmpU`), local functions, string search/replace,
+`set_eq`. None of this changed a proof: every form erases to the IR statement or expression it
+stands for, so `chkE_toIR`/`chkB_toIR` and `rust_eval_eq_ir` needed only new cases.
+Left: 13 accepted trees whose text differs from the legacy rewrite (`matches!`, `?`, `.ok()`,
+`unwrap_or_default`, a reordered struct literal), which keep the legacy text, and 5 refused: 3 function
+values passed to the runtime that are not closures (`GenericOption.pickMapped`, `GoHost.mapNames`,
+`Partial.curry3`), the negation of a literal past `i64` (`Replay.IntN.cases`) and a `uN` compared with a
+literal past `u64` (`UIntCompare.huge`).
