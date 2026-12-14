@@ -445,4 +445,295 @@ def rNodes (t : TNode V) : List (Int × V) := rCollect t []
 theorem rNodes_eq (t : TNode V) : rNodes t = ino t := by
   unfold rNodes; rw [rCollect_eq]; simp
 
+
+/-! ## The `TreeMap` methods against `Std.TreeMap` -/
+
+/-- The `Std.TreeMap` a search tree stands for: the one built from its entries. -/
+def tmOf (t : TNode V) : Std.TreeMap Int V compare := Std.TreeMap.ofList (ino t) compare
+
+/-- Two `Std.TreeMap`s on `Int` keys that answer every `get?` alike have the same entry list. -/
+theorem toList_eq_of_get (m1 m2 : Std.TreeMap Int V compare) (h : ∀ a : Int, m1[a]? = m2[a]?) :
+    m1.toList = m2.toList := by
+  have hmem : ∀ p : Int × V, p ∈ m1.toList ↔ p ∈ m2.toList := by
+    intro p
+    obtain ⟨a, v⟩ := p
+    rw [Std.TreeMap.mem_toList_iff_getElem?_eq_some, Std.TreeMap.mem_toList_iff_getElem?_eq_some, h a]
+  have hp1 : m1.toList.Pairwise (fun a b => a.1 < b.1) :=
+    (Std.TreeMap.ordered_keys_toList (t := m1)).imp (fun {x y} h => Int.compare_eq_lt.mp h)
+  have hp2 : m2.toList.Pairwise (fun a b => a.1 < b.1) :=
+    (Std.TreeMap.ordered_keys_toList (t := m2)).imp (fun {x y} h => Int.compare_eq_lt.mp h)
+  have nd1 : m1.toList.Nodup := hp1.imp (fun {x y} (h : x.1 < y.1) e => by rw [e] at h; omega)
+  have nd2 : m2.toList.Nodup := hp2.imp (fun {x y} (h : x.1 < y.1) e => by rw [e] at h; omega)
+  have hperm := (List.perm_ext_iff_of_nodup nd1 nd2).mpr hmem
+  exact List.Perm.eq_of_pairwise (fun a b _ _ h1 h2 => by omega) hp1 hp2 hperm
+
+theorem tmOf_toList (t : TNode V) (hs : Sorted (ino t)) : (tmOf t).toList = ino t :=
+  std_toList_ofList _ hs
+
+/- source: runtime/rs/rt.rs
+    pub fn insert(self, k: K, v: V) -> TreeMap<K, V> {
+        TreeMap(tree_insert(&self.0, k, v))
+    }
+-/
+def mInsert (t : TNode V) (k : Int) (v : V) : Option (TNode V) := rInsert t k v
+
+theorem mInsert_spec (t : TNode V) (k : Int) (v : V) (hs : Sorted (ino t)) (hz : SizeOk t) :
+    ∃ t', mInsert t k v = some t' ∧ Sorted (ino t') ∧ SizeOk t' ∧
+      (tmOf t').toList = ((tmOf t).insert k v).toList := by
+  refine ⟨tIns t k v, rInsert_eq t k v, (tree_insert_std t k v k hs).1, sizeOk_ins t k v hz, ?_⟩
+  apply toList_eq_of_get
+  intro a
+  rw [Std.TreeMap.getElem?_insert]
+  unfold tmOf
+  rw [(tree_insert_std t k v a hs).2]
+  by_cases hka : a = k
+  · subst hka; simp
+  · have : compare k a ≠ .eq := fun e => hka (Int.compare_eq_eq.mp e).symm
+    simp [this, hka]
+
+/- source: runtime/rs/rt.rs
+    pub fn erase(self, k: &K) -> TreeMap<K, V> {
+        TreeMap(tree_erase(&self.0, k))
+    }
+-/
+def mErase (t : TNode V) (k : Int) : Option (TNode V) := rErase t k
+
+theorem mErase_spec (t : TNode V) (k : Int) (hs : Sorted (ino t)) (hz : SizeOk t) :
+    ∃ t', mErase t k = some t' ∧ Sorted (ino t') ∧ SizeOk t' ∧
+      (tmOf t').toList = ((tmOf t).erase k).toList := by
+  obtain ⟨t', h1, h2, h3⟩ := rErase_spec t k hs
+  have hs' : Sorted (ino t') := by rw [h2]; exact eraseKV_sorted _ k hs
+  refine ⟨t', h1, hs', h3 hz, ?_⟩
+  apply toList_eq_of_get
+  intro a
+  rw [Std.TreeMap.getElem?_erase]
+  unfold tmOf
+  rw [h2, std_erase_ofList _ k a hs]
+  by_cases hka : a = k
+  · subst hka; simp
+  · have : compare k a ≠ .eq := fun e => hka (Int.compare_eq_eq.mp e).symm
+    simp [this, hka]
+
+/- source: runtime/rs/rt.rs
+    pub fn get_opt(&self, k: &K) -> Option<V> {
+        tree_find(&self.0, k).map(|n| n.value.clone())
+    }
+-/
+def mGetOpt (t : TNode V) (k : Int) : Option V := rFind t k
+
+theorem mGetOpt_spec (t : TNode V) (k : Int) (hs : Sorted (ino t)) :
+    mGetOpt t k = (tmOf t)[k]? := by
+  unfold mGetOpt tmOf; rw [rFind_eq]; exact tree_get_std t k hs
+
+/- source: runtime/rs/rt.rs
+    pub fn get_d(&self, k: &K, d: V) -> V {
+        self.get_opt(k).unwrap_or(d)
+    }
+-/
+def mGetD (t : TNode V) (k : Int) (d : V) : V := (mGetOpt t k).getD d
+
+theorem mGetD_spec (t : TNode V) (k : Int) (d : V) (hs : Sorted (ino t)) :
+    mGetD t k d = (tmOf t).getD k d := by
+  rw [Std.TreeMap.getD_eq_getD_getElem?, ← mGetOpt_spec t k hs]; rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn contains_key(&self, k: &K) -> bool {
+        tree_find(&self.0, k).is_some()
+    }
+-/
+def mContainsKey (t : TNode V) (k : Int) : Bool := (rFind t k).isSome
+
+theorem mContainsKey_spec (t : TNode V) (k : Int) (hs : Sorted (ino t)) :
+    mContainsKey t k = (tmOf t).contains k := by
+  rw [Std.TreeMap.contains_eq_isSome_getElem?, ← mGetOpt_spec t k hs]
+  unfold mContainsKey mGetOpt; rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+-/
+def mIsEmpty : TNode V → Bool
+  | .nil => true
+  | .node .. => false
+
+theorem mIsEmpty_spec (t : TNode V) (hs : Sorted (ino t)) : mIsEmpty t = (tmOf t).isEmpty := by
+  have h1 : (tmOf t).isEmpty = (tmOf t).toList.isEmpty := Std.TreeMap.isEmpty_toList.symm
+  rw [h1, tmOf_toList t hs]
+  cases t <;> simp [mIsEmpty, ino]
+
+/- source: runtime/rs/rt.rs
+    pub fn size(&self) -> Nat {
+        Nat::from_usize(tree_size(&self.0))
+    }
+-/
+def mSize (t : TNode V) : Nat := rSz t
+
+theorem mSize_spec (t : TNode V) (hs : Sorted (ino t)) (hz : SizeOk t) : mSize t = (tmOf t).size := by
+  unfold mSize tmOf; rw [rSz_eq]; exact tree_size_std t hs hz
+
+/- source: runtime/rs/rt.rs
+    pub fn filter(self, mut f: impl FnMut(&K, &V) -> bool) -> TreeMap<K, V> {
+        let kept: Vec<(K, V)> = tree_nodes(&self.0).into_iter().filter(|n| f(&n.key, &n.value)).map(|n| (n.key.clone(), n.value.clone())).collect();
+        TreeMap(tree_build(&kept))
+    }
+-/
+def mFilter (t : TNode V) (f : Int → V → Bool) : TNode V :=
+  rBuild ((rNodes t).filter (fun p => f p.1 p.2))
+
+theorem mFilter_spec (t : TNode V) (f : Int → V → Bool) (hs : Sorted (ino t)) :
+    Sorted (ino (mFilter t f)) ∧ SizeOk (mFilter t f) ∧
+      (tmOf (mFilter t f)).toList = ((tmOf t).filter f).toList := by
+  have hb := rBuild_spec _ ((rNodes t).filter (fun p => f p.1 p.2)) rfl
+  have hino : ino (mFilter t f) = (ino t).filter (fun p => f p.1 p.2) := by
+    unfold mFilter; rw [hb.1, rNodes_eq]
+  have hs' : Sorted (ino (mFilter t f)) := by rw [hino]; exact sorted_filter _ _ hs
+  refine ⟨hs', hb.2, ?_⟩
+  unfold tmOf
+  rw [Std.TreeMap.toList_filter, std_toList_ofList _ hs', std_toList_ofList _ hs, hino]
+
+/- source: runtime/rs/rt.rs
+    pub fn filter_keys(self, mut f: impl FnMut(&K) -> bool) -> TreeMap<K, V> {
+        self.filter(|k, _| f(k))
+    }
+-/
+def mFilterKeys (t : TNode V) (f : Int → Bool) : TNode V := mFilter t (fun k _ => f k)
+
+theorem mFilterKeys_spec (t : TNode V) (f : Int → Bool) (hs : Sorted (ino t)) :
+    Sorted (ino (mFilterKeys t f)) ∧ SizeOk (mFilterKeys t f) ∧
+      (tmOf (mFilterKeys t f)).toList = ((tmOf t).filter (fun k _ => f k)).toList :=
+  mFilter_spec t (fun k _ => f k) hs
+
+/- source: runtime/rs/rt.rs
+    pub fn all(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().all(|n| f(&n.key, &n.value))
+    }
+-/
+def mAll (t : TNode V) (f : Int → V → Bool) : Bool := (rNodes t).all (fun p => f p.1 p.2)
+
+theorem mAll_spec (t : TNode V) (f : Int → V → Bool) (hs : Sorted (ino t)) :
+    mAll t f = (tmOf t).toList.all (fun e => f e.1 e.2) := by
+  unfold mAll; rw [rNodes_eq, tmOf_toList t hs]
+
+/- source: runtime/rs/rt.rs
+    pub fn any(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().any(|n| f(&n.key, &n.value))
+    }
+-/
+def mAny (t : TNode V) (f : Int → V → Bool) : Bool := (rNodes t).any (fun p => f p.1 p.2)
+
+theorem mAny_spec (t : TNode V) (f : Int → V → Bool) (hs : Sorted (ino t)) :
+    mAny t f = (tmOf t).toList.any (fun e => f e.1 e.2) := by
+  unfold mAny; rw [rNodes_eq, tmOf_toList t hs]
+
+/- source: runtime/rs/rt.rs
+    pub fn all_keys(&self, mut f: impl FnMut(&K) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().all(|n| f(&n.key))
+    }
+-/
+def mAllKeys (t : TNode V) (f : Int → Bool) : Bool := (rNodes t).all (fun p => f p.1)
+
+theorem mAllKeys_spec (t : TNode V) (f : Int → Bool) (hs : Sorted (ino t)) :
+    mAllKeys t f = (tmOf t).keys.all f := by
+  unfold mAllKeys; rw [rNodes_eq, ← Std.TreeMap.map_fst_toList_eq_keys, tmOf_toList t hs, List.all_map]; rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn any_keys(&self, mut f: impl FnMut(&K) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().any(|n| f(&n.key))
+    }
+-/
+def mAnyKeys (t : TNode V) (f : Int → Bool) : Bool := (rNodes t).any (fun p => f p.1)
+
+theorem mAnyKeys_spec (t : TNode V) (f : Int → Bool) (hs : Sorted (ino t)) :
+    mAnyKeys t f = (tmOf t).keys.any f := by
+  unfold mAnyKeys; rw [rNodes_eq, ← Std.TreeMap.map_fst_toList_eq_keys, tmOf_toList t hs, List.any_map]; rfl
+
+/- source: runtime/rs/rt.rs
+    pub fn foldl<D>(&self, init: D, mut f: impl FnMut(D, &K, &V) -> D) -> D {
+        tree_nodes(&self.0).into_iter().fold(init, |acc, n| f(acc, &n.key, &n.value))
+    }
+-/
+def mFoldl {D : Type} (t : TNode V) (init : D) (f : D → Int → V → D) : D :=
+  (rNodes t).foldl (fun acc p => f acc p.1 p.2) init
+
+theorem mFoldl_spec {D : Type} (t : TNode V) (init : D) (f : D → Int → V → D) (hs : Sorted (ino t)) :
+    mFoldl t init f = (tmOf t).foldl f init := by
+  unfold mFoldl
+  rw [Std.TreeMap.foldl_eq_foldl_toList, tmOf_toList t hs, rNodes_eq]
+
+/- source: runtime/rs/rt.rs
+    pub fn foldl_keys<D>(&self, init: D, mut f: impl FnMut(D, &K) -> D) -> D {
+        tree_nodes(&self.0).into_iter().fold(init, |acc, n| f(acc, &n.key))
+    }
+-/
+def mFoldlKeys {D : Type} (t : TNode V) (init : D) (f : D → Int → D) : D :=
+  (rNodes t).foldl (fun acc p => f acc p.1) init
+
+theorem mFoldlKeys_spec {D : Type} (t : TNode V) (init : D) (f : D → Int → D) (hs : Sorted (ino t)) :
+    mFoldlKeys t init f = (tmOf t).foldl (fun acc k _ => f acc k) init := by
+  unfold mFoldlKeys
+  rw [Std.TreeMap.foldl_eq_foldl_toList, tmOf_toList t hs, rNodes_eq]
+
+/- source: runtime/rs/rt.rs
+    pub fn min_key(&self) -> Option<K> {
+        let mut t = self.0.as_ref()?;
+        while let Some(l) = &t.left {
+            t = l;
+        }
+        Some(t.key.clone())
+    }
+-/
+def mMinKey (t : TNode V) : Option Int := (rMin t).map Prod.fst
+
+theorem mMinKey_spec (t : TNode V) (hs : Sorted (ino t)) : mMinKey t = (tmOf t).minKey? :=
+  treeMapMinKey_std t hs
+
+/- source: runtime/rs/rt.rs
+    pub fn max_key(&self) -> Option<K> {
+        let mut t = self.0.as_ref()?;
+        while let Some(r) = &t.right {
+            t = r;
+        }
+        Some(t.key.clone())
+    }
+-/
+/-- The rightmost entry (`while let Some(r) = &t.right`). -/
+def rMax : TNode V → Option (Int × V) := tMaxKV
+
+def mMaxKey (t : TNode V) : Option Int := (rMax t).map Prod.fst
+
+theorem mMaxKey_spec (t : TNode V) (hs : Sorted (ino t)) : mMaxKey t = (tmOf t).maxKey? :=
+  treeMapMaxKey_std t hs
+
+/- source: runtime/rs/rt.rs
+    pub fn key_list(&self) -> List<K> {
+        tree_nodes(&self.0).into_iter().map(|n| n.key.clone()).collect()
+    }
+-/
+def mKeyList (t : TNode V) : List Int := (rNodes t).map Prod.fst
+
+theorem mKeyList_spec (t : TNode V) (hs : Sorted (ino t)) : mKeyList t = (tmOf t).keys := by
+  unfold mKeyList; rw [rNodes_eq, ← Std.TreeMap.map_fst_toList_eq_keys, tmOf_toList t hs]
+
+/- source: runtime/rs/rt.rs
+    pub fn to_list(&self) -> List<(K, V)> {
+        tree_nodes(&self.0).into_iter().map(|n| (n.key.clone(), n.value.clone())).collect()
+    }
+-/
+def mToList (t : TNode V) : List (Int × V) := rNodes t
+
+theorem mToList_spec (t : TNode V) (hs : Sorted (ino t)) : mToList t = (tmOf t).toList := by
+  unfold mToList; rw [rNodes_eq, tmOf_toList t hs]
+
+/- source: runtime/rs/rt.rs
+    pub fn value_list(&self) -> List<V> {
+        tree_nodes(&self.0).into_iter().map(|n| n.value.clone()).collect()
+    }
+-/
+def mValueList (t : TNode V) : List V := (rNodes t).map Prod.snd
+
+theorem mValueList_spec (t : TNode V) (hs : Sorted (ino t)) :
+    mValueList t = (tmOf t).toList.map Prod.snd := by
+  unfold mValueList; rw [rNodes_eq, tmOf_toList t hs]
+
 end Correctness.Runtime.RustTree
