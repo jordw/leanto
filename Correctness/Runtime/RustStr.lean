@@ -505,4 +505,218 @@ theorem strPrev_spec (s : String) (p : N) (hp : p.Ok) (h : s.utf8ByteSize < 2 ^ 
         · simp only [strPrev, hu.2 (by omega)]
       rw [e]; exact big hlt
 
+
+/-! ### `str_extract` -/
+
+theorem takeB_sz (xs : List Char) : takeB xs (sz xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    simp only [takeB, sz_cons]
+    rw [if_neg (by omega)]
+    have e : c.utf8Size + sz cs - c.utf8Size = sz cs := by omega
+    rw [e, ih]
+
+theorem bdy_dropB (cs : List Char) (k : Nat) (h : bdy cs k = true) (j : Nat) :
+    bdy (dropB cs k) j = bdy cs (k + j) := by
+  induction cs generalizing k with
+  | nil => simp [bdy] at h; subst h; simp [dropB]
+  | cons c cs ih =>
+    by_cases hk : k = 0
+    · subst hk; simp [dropB]
+    · have hc := Char.utf8Size_pos c
+      simp only [bdy, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
+      rcases h with h | ⟨h1, h2⟩
+      · exact absurd h hk
+      · simp only [dropB, hk, ite_false]
+        rw [ih _ h2]
+        simp only [bdy]
+        have e : k + j - c.utf8Size = k - c.utf8Size + j := by omega
+        rw [e]
+        have : decide (c.utf8Size ≤ k + j) = true := by simp; omega
+        simp [this]
+        intro h; omega
+
+theorem sz_dropB (cs : List Char) (k : Nat) (h : bdy cs k = true) (hk : k ≤ sz cs) :
+    sz (dropB cs k) = sz cs - k := by
+  induction cs generalizing k with
+  | nil => simp [bdy] at h; subst h; simp [dropB]
+  | cons c cs ih =>
+    by_cases hk0 : k = 0
+    · subst hk0; simp [dropB]
+    · have hc := Char.utf8Size_pos c
+      simp only [bdy, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
+      rcases h with h | ⟨h1, h2⟩
+      · exact absurd h hk0
+      · simp only [dropB, hk0, ite_false]
+        simp only [sz_cons] at hk ⊢
+        rw [ih _ h2 (by omega)]
+        omega
+
+theorem go2_lt (cs : List Char) (o p : Nat) (h : p < o) :
+    String.Pos.Raw.extract.go₂ cs ⟨o⟩ ⟨p⟩ = cs := by
+  induction cs generalizing o with
+  | nil => rfl
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.extract.go₂, e2]
+    rw [if_neg (by intro h'; injection h' with h'; omega), ih _ (by omega)]
+
+theorem go2 (cs : List Char) (o m : Nat) :
+    String.Pos.Raw.extract.go₂ cs ⟨o⟩ ⟨o + m⟩ = if bdy cs m = true ∧ m ≤ sz cs then takeB cs m else cs := by
+  induction cs generalizing o m with
+  | nil => simp [String.Pos.Raw.extract.go₂, bdy, takeB]
+  | cons c cs ih =>
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.extract.go₂, e2]
+    by_cases hm : m = 0
+    · subst hm; simp [takeB, bdy]
+    · rw [if_neg (by intro h'; injection h' with h'; omega)]
+      by_cases h2 : c.utf8Size ≤ m
+      · have e : (⟨o + m⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (m - c.utf8Size)⟩ := by
+          congr 1; omega
+        rw [e, ih]
+        simp only [bdy, takeB, sz_cons, hm, ite_false]
+        have : (m - c.utf8Size ≤ sz cs) ↔ (m ≤ c.utf8Size + sz cs) := by omega
+        simp [h2, this]
+        split <;> simp
+      · have := go2_lt cs (o + c.utf8Size) (o + m) (by omega)
+        rw [this]
+        have hb : bdy (c :: cs) m = false := by
+          simp only [bdy]; simp [hm]; omega
+        simp [hb]
+
+
+theorem go1_lt (cs : List Char) (o b e : Nat) (h : b < o) :
+    String.Pos.Raw.extract.go₁ cs ⟨o⟩ ⟨b⟩ ⟨e⟩ = [] := by
+  induction cs generalizing o with
+  | nil => rfl
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.extract.go₁, e2]
+    rw [if_neg (by intro h'; injection h' with h'; omega), ih _ (by omega)]
+
+theorem go1 (cs : List Char) (o k m : Nat) (hkm : k < m) :
+    String.Pos.Raw.extract.go₁ cs ⟨o⟩ ⟨o + k⟩ ⟨o + m⟩ =
+      if bdy cs k = true ∧ k < sz cs then String.Pos.Raw.extract.go₂ (dropB cs k) ⟨o + k⟩ ⟨o + m⟩ else [] := by
+  induction cs generalizing o k m with
+  | nil => simp [String.Pos.Raw.extract.go₁, bdy]
+  | cons c cs ih =>
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.extract.go₁]
+    by_cases hk : k = 0
+    · subst hk; simp [bdy, dropB, sz_cons, Nat.pos_iff_ne_zero.1 hc]
+    · rw [if_neg (by intro h'; injection h' with h'; omega)]
+      by_cases h2 : c.utf8Size ≤ k
+      · have ek : (⟨o + k⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (k - c.utf8Size)⟩ := by
+          congr 1; omega
+        have em : (⟨o + m⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (m - c.utf8Size)⟩ := by
+          congr 1; omega
+        rw [e2, ek, em, ih _ _ _ (by omega)]
+        simp only [bdy, dropB, sz_cons, hk, ite_false]
+        have hl : (k - c.utf8Size < sz cs) ↔ (k < c.utf8Size + sz cs) := by omega
+        simp [hk, h2, hl]
+      · have := go1_lt cs (o + c.utf8Size) (o + k) (o + m) (by omega)
+        rw [e2, this]
+        have hb : bdy (c :: cs) k = false := by
+          simp only [bdy]; simp [hk]; omega
+        simp [hb]
+
+
+theorem hib (s : String) (i : Nat) : hIsCharBoundary s i = bdy s.toList i := by
+  rw [ibc, bdy_valid]
+
+/- source: runtime/rs/rt.rs
+pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
+    match below(b, s.len()) {
+        Some(i) if b < e && s.is_char_boundary(i) => {
+            let end = below(e, s.len()).filter(|&j| s.is_char_boundary(j)).unwrap_or(s.len());
+            s[i..end].to_string()
+        }
+        _ => String::new(),
+    }
+}
+-/
+def strExtract (s : String) (b e : N) : String :=
+  match below b (hLen s) with
+  | some i =>
+    if natCmp b e = .lt ∧ hIsCharBoundary s i = true then
+      let end_ := ((below e (hLen s)).filter (fun j => hIsCharBoundary s j)).getD (hLen s)
+      hSlice s i end_
+    else ""
+  | none => ""
+
+theorem bdy_sz (cs : List Char) : bdy cs (sz cs) = true := by
+  induction cs with
+  | nil => simp [bdy]
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    simp only [bdy, sz_cons]
+    have e : c.utf8Size + sz cs - c.utf8Size = sz cs := by omega
+    simp [e, ih]
+
+theorem strExtract_spec (s : String) (b e : N) (hb : b.Ok) (he : e.Ok) (h : s.utf8ByteSize < 2 ^ 63) :
+    strExtract s b e = String.Pos.Raw.extract s ⟨b.val⟩ ⟨e.val⟩ := by
+  have hbb := below_spec hb s.utf8ByteSize h
+  have heb := below_spec he s.utf8ByteSize h
+  have hc := natCmp_spec hb he
+  have hsz : sz s.toList = s.utf8ByteSize := (size_str s).symm
+  have hlen : hLen s = s.utf8ByteSize := rfl
+  show _ = (if (⟨b.val⟩ : String.Pos.Raw).byteIdx ≥ (⟨e.val⟩ : String.Pos.Raw).byteIdx then "" else
+    String.ofList (String.Pos.Raw.extract.go₁ s.toList ⟨0⟩ ⟨b.val⟩ ⟨e.val⟩))
+  by_cases h1 : b.val < s.utf8ByteSize
+  · simp only [strExtract, hlen, hbb.1 h1]
+    by_cases h2 : b.val < e.val
+    · have hlt : natCmp b e = .lt := by rw [hc]; exact Nat.compare_eq_lt.2 h2
+      simp only [hlt, true_and, hib]
+      have h3 : ¬ (b.val ≥ e.val) := by omega
+      simp only [h3, ite_false]
+      have g1 := go1 s.toList 0 b.val e.val h2
+      simp only [Nat.zero_add] at g1
+      rw [g1]
+      by_cases h4 : bdy s.toList b.val = true
+      · have h5 : b.val < sz s.toList := by omega
+        simp only [h4, h5, and_self, if_true]
+        have e1 : (⟨e.val⟩ : String.Pos.Raw) = ⟨b.val + (e.val - b.val)⟩ := by congr 1; omega
+        rw [e1]
+        have g2 := go2 (dropB s.toList b.val) b.val (e.val - b.val)
+        rw [g2, bdy_dropB _ _ h4, sz_dropB _ _ h4 (by omega)]
+        have e2 : b.val + (e.val - b.val) = e.val := by omega
+        rw [e2]
+        simp only [hSlice]
+        have hX : takeB (dropB s.toList b.val) (s.utf8ByteSize - b.val) = dropB s.toList b.val := by
+          have := takeB_sz (dropB s.toList b.val)
+          rwa [sz_dropB _ _ h4 (by omega), hsz] at this
+        by_cases h6 : e.val < s.utf8ByteSize
+        · rw [heb.1 h6]
+          by_cases h7 : bdy s.toList e.val = true
+          · have : e.val - b.val ≤ sz s.toList - b.val := by omega
+            simp [Option.filter_some, h7, this]
+          · simp [Option.filter_some, h7, hX]
+        · rw [heb.2 (by omega)]
+          simp only [Option.filter_none, Option.getD_none]
+          by_cases h7 : bdy s.toList e.val = true ∧ e.val - b.val ≤ sz s.toList - b.val
+          · have : e.val = s.utf8ByteSize := by omega
+            rw [if_pos h7, hX, this, hX]
+          · rw [if_neg h7, hX]
+      · simp [h4]
+    · have h3 : b.val ≥ e.val := by omega
+      have : ¬ natCmp b e = .lt := by rw [hc]; intro h'; have := Nat.compare_eq_lt.1 h'; omega
+      simp [this, h3]
+  · simp only [strExtract, hlen, hbb.2 (by omega)]
+    by_cases h2 : b.val ≥ e.val
+    · simp [h2]
+    · have h2' : b.val < e.val := by omega
+      have g1 := go1 s.toList 0 b.val e.val h2'
+      simp only [Nat.zero_add] at g1
+      rw [if_neg h2, g1]
+      have : ¬ (bdy s.toList b.val = true ∧ b.val < sz s.toList) := by
+        intro h'; omega
+      simp [this]
+
 end Correctness.Runtime.RustStr
