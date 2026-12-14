@@ -1781,3 +1781,43 @@ nested one is not obviously excluded.
   boxed fields 15, and a tail of single primitives. 0 trees rejected by the checker, 0 text
   mismatches. Join points/matches and closures (the biggest refusals) need a denotation of
   `Val.fn` and of `declare`/jump that the evaluator in lockstep does not have yet.
+
+## 2026-12-14: unrecursion, the whole statement for one shape; the lazy `&&` and `||`
+
+`unrecurse_lin` (`Correctness/Passes/UnrecurseLoop.lean`) closes the statement for
+the shape `Lin` (one self call, one saved variable, body `if c then return b else
+return op(pre ++ [f args] ++ post)`): if `evalCall p f args fuel = ok v`, the
+program with `f`'s body replaced by `Lin.coreBody` returns `v` at some fuel.
+`orig_spec` is the missing half (a run of the original yields the recursion's
+derivation `Lin.Spec`, by induction on the depth index); `machine_runs` is the
+other. Axioms: propext, Classical.choice, Quot.sound. Hypotheses, all in
+`Lin.WF` and `Lin.Pure`: the expressions `c`, `b`, `args`, `pre`, `post` are
+state-free (`PureE`), the operator is (`PureOp`), `op` is not a two-operand
+`&&` / `||`, and the arguments are already of the parameter types (binding
+coerces; the machine assigns without coercing). The last one is an
+assumption about the program, not a theorem about the pass.
+
+`UnrecurseLoopCheck.lean` runs the real pass on two functions of the shape
+(call on the right, and on the left) and checks its output is `Lin.coreBody`
+statement for statement. That is a test of the pass, not a proof.
+
+Coverage, measured by a temporary trace in `unrecurse` over `Fixtures` (not
+committed): the pass rewrites 46 functions. 2 have the shape (`Examples.Money.digits`,
+`groupThousands`). 25 bodies are a lone `match`; 19 are a lone `if` of another
+form: most have a `let` before the return, which includes `Fixtures.Deep.triangle`
+itself (lowering binds the call's arguments first), and nested `if`s. So the
+proved class is 2 of 46 functions. Lets before the return, `match` bodies and
+several saved variables are the next shapes to prove.
+
+Not proved: the converse (a run of the rewritten function gives a run of the
+original), `cursorize` and the placeholder rename (they are no-ops on the shapes
+checked, which is not a proof), and that the pass produces `Lin.coreBody` on all
+inputs of the shape. `TailLoop.block` and `TailLoop.stmt` stay `partial`: they
+belong to `tailLoop` (Rust), not to `unrecurse`, so they are not on this proof's path.
+
+The IR evaluator's lazy `&&` / `||` (integration-0.8) broke four proofs that
+unfolded `evalExprD` on a `prim` as strict: `Correctness/Passes/MachineEval`,
+`MachineLoop`, `MachineStack`, `Target/TS/Sim`, `Target/Rust/Check`. They now use
+`Correctness/Eval/Strict.lean` (`Strict`, `eval_prim_strict`: every primitive but a
+two-operand `&&` / `||` is strict). The Rust tree model `evalRE` gained the same lazy cases,
+and its checker proof handles them with the IR's.
