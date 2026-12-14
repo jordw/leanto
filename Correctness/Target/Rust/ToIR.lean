@@ -59,7 +59,7 @@ def toIRS : RStmt → Stmt
 
 def toIRArms : List RArm → List Arm
   | [] => []
-  | .mk c bs _ b :: as => .mk c bs (toIRB b) :: toIRArms as
+  | .mk c bs _ _ b :: as => .mk c bs (toIRB b) :: toIRArms as
 
 def toIRD : Option (List RStmt) → Option (List Stmt)
   | none => none
@@ -208,7 +208,7 @@ theorem chkS_toIR : ∀ (s : RStmt) (st : Stmt), chkS s st = true → toIRS s = 
 
 theorem chkArms_toIR : ∀ (rs : List RArm) (es : List Arm), chkArms rs es = true → toIRArms rs = es
   | [], [], _ => rfl
-  | .mk c bs _ b :: rs, .mk c' bs' b' :: es, h => by
+  | .mk c bs _ _ b :: rs, .mk c' bs' b' :: es, h => by
     simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
     simp [toIRArms, h.1.1.1, h.1.1.2, chkB_toIR b b' h.1.2, chkArms_toIR rs es h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [chkArms] at h

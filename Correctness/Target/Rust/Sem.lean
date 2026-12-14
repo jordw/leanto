@@ -153,7 +153,7 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
       tick
       let (c, fs) ← ctorOf (← evalRE rp d env scrut)
       match arms.find? (RArm.isCtor c) with
-      | some (.mk _ binds _ body) =>
+      | some (.mk _ binds _ _ body) =>
         let env' ← binds.foldlM (init := env) fun env (f, l) =>
           match fs.lookup f with
           | some v => pure ((l, v) :: env)

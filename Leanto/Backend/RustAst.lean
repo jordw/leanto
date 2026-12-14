@@ -138,9 +138,10 @@ inductive RStmt where
   | match_ (tail : Bool) (scrut : RExpr) (ty : Ty) (arms : List RArm) (dflt : Option (List RStmt))
 
 /-- One arm: the IR arm for constructor `ctor` binding `binds` (field, local), and the
-pattern text `pat` (it lists only the bindings the body uses). -/
+pattern text `pat` (it lists only the bindings the body uses). `pre`: the lines written first in the
+arm, `let l = Rec::unwrap_or_clone(l);` for a boxed field it binds (the value itself again). -/
 inductive RArm where
-  | mk (ctor : String) (binds : List (String × String)) (pat : String) (body : List RStmt)
+  | mk (ctor : String) (binds : List (String × String)) (pat : String) (pre : List String) (body : List RStmt)
 end
 
 def RAssign.x : RAssign → String | .mk x _ _ => x
@@ -158,6 +159,14 @@ structure RFn where
 def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+/-- `let v = s.last().unwrap(); s = s.pop();` (the IR's `stack_top` then `stack_pop` of one local) is
+written `let v = s.take_last();`, which moves the value out instead of cloning it: the printer
+writes the two statements of the tree as one line. -/
+def takeLet? : RStmt → List RStmt → Option (String × Bool × String × List RStmt)
+  | .let_ _ id _ m _ (.prim .stack_top _ [.var _ s]), .assign [.mk _ s' (.prim .stack_pop _ [.var _ s''])] :: rest =>
+    if s == s' && s == s'' then some (id, m, s, rest) else none
+  | _, _ => none
 
 mutual
 /-- The text of an expression at indentation `ind` (the column of the statement it
@@ -284,27 +293,35 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
   | .match_ _ sc _ arms d =>
-    let one := fun (pat : String) (b : List RStmt) =>
+    let one := fun (pat : String) (pre : List String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
+      if !pre.isEmpty then none else
       match b with
       | [.ret true e] =>
         let s := exprText ind e
         if !s.contains '\n' then some s!"{pad1}{pat} => {s},\n" else none
       | [.ret false e] => some s!"{pad1}{pat} => return {exprText ind e},\n"
       | _ => none
-    let arm := fun (pat : String) (b : List RStmt) =>
-      match one pat b with
+    let arm := fun (pat : String) (pre : List String) (b : List RStmt) =>
+      match one pat pre b with
       | some t => t
-      | none => s!"{padOf (ind + 1)}{pat} => \{\n{pBlock b (ind + 2)}{padOf (ind + 1)}}\n"
-    s!"{pad}match {exprText ind sc} \{\n{String.join (pArms arms ind arm)}{match d with | some b => arm "_" b | none => ""}{pad}}\n"
+      | none =>
+        let lines := String.join (pre.map fun l => s!"{padOf (ind + 2)}{l}\n")
+        s!"{padOf (ind + 1)}{pat} => \{\n{lines}{pBlock b (ind + 2)}{padOf (ind + 1)}}\n"
+    s!"{pad}match {exprText ind sc} \{\n{String.join (pArms arms ind arm)}{match d with | some b => arm "_" [] b | none => ""}{pad}}\n"
 
-partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List RStmt → String) : List String :=
+partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List String → List RStmt → String) : List String :=
   match arms with
   | [] => []
-  | .mk _ _ pat b :: rest => arm pat b :: pArms rest ind arm
+  | .mk _ _ pat pre b :: rest => arm pat pre b :: pArms rest ind arm
 
 partial def pBlock (b : List RStmt) (ind : Nat) : String :=
-  String.join (b.map (pStmt · ind))
+  match b with
+  | s :: rest =>
+    match takeLet? s rest with
+    | some (id, m, sid, rest') => s!"{padOf ind}let {if m then "mut " else ""}{id} = {sid}.take_last();\n{pBlock rest' ind}"
+    | none => pStmt s ind ++ pBlock rest ind
+  | [] => ""
 end
 
 /-! ## The canonical form
@@ -397,7 +414,7 @@ partial def canonS : RStmt → String
 
 partial def canonArms : List RArm → List String
   | [] => []
-  | .mk _ _ pat b :: rest => s!"{noWs pat}=>\{{canonB b}}" :: canonArms rest
+  | .mk _ _ pat pre b :: rest => s!"{noWs pat}=>\{{String.join (pre.map noWs)}{canonB b}}" :: canonArms rest
 
 partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
   if e.isEmpty then s!"if{canonE c}\{{canonB t}}"
@@ -405,7 +422,13 @@ partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
     | [.if_ _ c2 t2 e2] => s!"if{canonE c}\{{canonB t}}else{canonIf c2 t2 e2}"
     | _ => s!"if{canonE c}\{{canonB t}}else\{{canonB e}}"
 
-partial def canonB (b : List RStmt) : String := String.join (b.map canonS)
+partial def canonB (b : List RStmt) : String :=
+  match b with
+  | s :: rest =>
+    match takeLet? s rest with
+    | some (id, m, sid, rest') => s!"let{if m then "mut" else ""}{id}={sid}.take_last();{canonB rest'}"
+    | none => canonS s ++ canonB rest
+  | [] => ""
 end
 
 end Leanto.Backend.Rust.Ast

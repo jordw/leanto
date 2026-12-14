@@ -3974,7 +3974,7 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .stack_new, [] => return .prim op (.func s!"{← useRt "List"}::new") []
   | .stack_push, [a, x] => return .prim op (.method "push") [← bUse a .val none, ← bArg x (← elemTy a)]
   | .stack_top, [a] => return .prim op (.tmpl [.a 0 19, .s ".last().unwrap()"] 19) [← bUse a .place none]
-  | .stack_take, [_] => refuseB "the primitive stack_take (the IR evaluator has no meaning for it)"
+  | .stack_take, [_] => refuseB "the primitive stack_take (a take of a non-local)"
   | .stack_pop, [a] => return .prim op (.method "pop") [← bUse a .val none]
   | .list_nil, [] | .array_empty, [] => return .prim op (.func s!"{← useRt "List"}::new") []
   | .list_at, [xs, i] =>
@@ -4214,8 +4214,12 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     let scrut ← if anyBind then bUse d .val none else bUse d .place none
     let mut rarms : Array Ast.RArm := #[]
     for .mk c bs b in arms do
-      for (f, _) in usedBinds bs b do
-        if ← isBoxed n c f then refuseB "a boxed field"
+      -- a `Box`ed field is unboxed where it is bound
+      let mut pre : List String := []
+      for (f, l) in usedBinds bs b do
+        if ← isBoxed n c f then
+          let lid ← localId l
+          pre := pre ++ [s!"let {lid} = {← useRt "Rec"}::unwrap_or_clone({lid});"]
       let fs := ((ctors.find? (·.1 == c)).map (·.2)).getD []
       let used := usedBinds bs b
       let pat ← if fs.isEmpty then pure s!"{tn}::{ctorName c}"
@@ -4226,7 +4230,7 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
             pure (if lid == member f then lid else s!"{member f}: {lid}")
           let rest := if used.length < fs.length then [".."] else []
           pure s!"{tn}::{ctorName c} \{ {", ".intercalate (parts ++ rest)} }"
-      rarms := rarms.push (.mk c bs pat (← bStmts b tail (ind + 2)))
+      rarms := rarms.push (.mk c bs pat pre (← bStmts b tail (ind + 2)))
     let dflt' ← match dflt with
       | some b => do pure (some (← bStmts b tail (ind + 2)))
       | none => pure none
@@ -4250,12 +4254,50 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     return .if_ tail (← bUse c .val (some .bool)) (← bStmts t tail (ind + 1)) (← bStmts e tail (ind + 1))
 end
 
+mutual
+/-- `stack_take s` (the fused `stack_top` and `stack_pop` of `takeTops`) as the two statements again:
+the tree is built from, and checked against, the IR before the fusion, and its printer writes the
+two as `s.take_last()`. -/
+partial def untakeE : Expr → Expr
+  | .prim op as => .prim op (as.map untakeE)
+  | .call f as => .call f (as.map untakeE)
+  | .apply f as => .apply (untakeE f) (as.map untakeE)
+  | .field e f => .field (untakeE e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, untakeE e))
+  | .lambda ps r b => .lambda ps r (untakeB b)
+  | e => e
+
+partial def untakeB : List Stmt → List Stmt
+  | [] => []
+  | .let_ v t (.prim .stack_take [a]) :: rest =>
+    match unkeep a with
+    | .var s => .let_ v t (.prim .stack_top [a]) :: .assign [(s, .prim .stack_pop [.var s])] :: untakeB rest
+    | _ => .let_ v t (.prim .stack_take [a]) :: untakeB rest
+  | .var_ v t (.prim .stack_take [a]) :: rest =>
+    match unkeep a with
+    | .var s => .var_ v t (.prim .stack_top [a]) :: .assign [(s, .prim .stack_pop [.var s])] :: untakeB rest
+    | _ => .var_ v t (.prim .stack_take [a]) :: untakeB rest
+  | st :: rest => untakeS st :: untakeB rest
+
+partial def untakeS : Stmt → Stmt
+  | .let_ n t e => .let_ n t (untakeE e)
+  | .var_ n t e => .var_ n t (untakeE e)
+  | .assign ts => .assign (ts.map fun (n, e) => (n, untakeE e))
+  | .match_ sc t arms d =>
+    .match_ (untakeE sc) t (arms.map fun (a : Arm) => match a with | .mk c bs b => .mk c bs (untakeB b)) (d.map untakeB)
+  | .if_ c t e => .if_ (untakeE c) (untakeB t) (untakeB e)
+  | .loop b => .loop (untakeB b)
+  | .return_ e => .return_ (untakeE e)
+  | st => st
+end
+
 /-- The text of a function body printed from its tree when there is a tree,
 `chkFn` accepts it against the function's IR, and it is the very text
 `block` printed (`legacy`); else `legacy`. Builds in a state of its own, so a
 refused build leaves no import behind. -/
 def astBody (orig f : FnDecl) (rname : String) (body : List Stmt) (legacy : String) : PM String := do
   let st0 ← get
+  let body := untakeB body
   let r ← (bStmts body true 1).run
   set st0
   let name := f.name.toString

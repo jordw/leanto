@@ -119,9 +119,9 @@ theorem chkAssign_FA : ∀ (ts : List RAssign) (us : List (String × Expr)), chk
 
 theorem chkArms_FA : ∀ (rs : List RArm) (es : List Arm), chkArms rs es = true →
     FA (fun (a : RArm) (b : Arm) => match a, b with
-      | .mk c bs _ body, .mk c' bs' body' => c = c' ∧ bs = bs' ∧ chkB body body' = true) rs es
+      | .mk c bs _ _ body, .mk c' bs' body' => c = c' ∧ bs = bs' ∧ chkB body body' = true) rs es
   | [], [], _ => .nil
-  | .mk c bs pat b :: rs, .mk c' bs' b' :: es, h => by
+  | .mk c bs pat pre b :: rs, .mk c' bs' b' :: es, h => by
     simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
     exact .cons ⟨h.1.1.1, h.1.1.2, h.1.2⟩ (chkArms_FA rs es h.2)
   | [], _ :: _, h | _ :: _, [], h => by simp [chkArms] at h
@@ -423,7 +423,7 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
     rintro ⟨c, fs⟩
     dsimp only
     rcases find_rel _ (RArm.isCtor c) (ictor c)
-        (by rintro ⟨c1, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, RArm.isCtor, ictor]) (chkArms_FA _ _ h2) with
+        (by rintro ⟨c1, _, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, RArm.isCtor, ictor]) (chkArms_FA _ _ h2) with
       ⟨hn1, hn2⟩ | ⟨a, b, hf1, hf2, hab⟩
     · rw [hn1, hn2]
       cases dflt with
@@ -434,7 +434,7 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
         | none => simp [chkD] at h3
         | some b' => exact hSc _ _ _ _ (by simpa [chkD] using h3)
     · rw [hf1, hf2]
-      obtain ⟨c1, bs, pat, body⟩ := a
+      obtain ⟨c1, bs, pat, pre, body⟩ := a
       obtain ⟨c2, bs', body'⟩ := b
       obtain ⟨-, rfl, hb⟩ := hab
       simp only

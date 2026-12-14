@@ -158,7 +158,7 @@ def chkS : RStmt → Stmt → Bool
 
 def chkArms : List RArm → List Arm → Bool
   | [], [] => true
-  | .mk c bs _ b :: rs, .mk c' bs' b' :: es => c == c' && bs == bs' && chkB b b' && chkArms rs es
+  | .mk c bs _ _ b :: rs, .mk c' bs' b' :: es => c == c' && bs == bs' && chkB b b' && chkArms rs es
   | _, _ => false
 
 def chkD : Option (List RStmt) → Option (List Stmt) → Bool
