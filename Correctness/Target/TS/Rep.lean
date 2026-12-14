@@ -68,7 +68,8 @@ inductive RepL (ty : Types) : List Val → List TVal → Prop
 
 inductive RepF (ty : Types) : List (String × Val) → List (String × TVal) → Prop
   | nil : RepF ty [] []
-  | cons {n : String} {v : Val} {t : TVal} {vs : List (String × Val)} {ts : List (String × TVal)} :
+  | cons {n : String} {v : Val} {t : TVal} {vs : List (String × Val)} {ts : List (String × TVal)}
+      (hn : n ≠ "tag_") :
       Rep ty v t → RepF ty vs ts → RepF ty ((n, v) :: vs) ((Leanto.Backend.Common.fieldId n, t) :: ts)
 end
 
@@ -147,34 +148,37 @@ theorem lookup_mem {α : Type} {f : String} {w : α} :
       obtain ⟨w', hw'⟩ := lookup_mem h
       exact ⟨w', List.mem_cons_of_mem _ hw'⟩
 
+theorem fieldId_inj {a b : String} (ha : a ≠ "tag_") (hb : b ≠ "tag_")
+    (h : Leanto.Backend.Common.fieldId a = Leanto.Backend.Common.fieldId b) : a = b := by
+  unfold Leanto.Backend.Common.fieldId at h
+  by_cases h1 : (a == "tag") = true <;> by_cases h2 : (b == "tag") = true <;> simp only [h1, h2, ite_true, ite_false, Bool.false_eq_true] at h
+  · simp at h1 h2; rw [h1, h2]
+  · simp at h1; subst h1; exact absurd h.symm hb
+  · simp at h2; subst h2; exact absurd h ha
+  · exact h
+
 /-- A field of a represented structure or union value, found under the name the
-host gives it (`fieldId`: the field `tag` is written `tag_`, so a value whose fields
-`fieldId` maps to one name has no such field; the translator refuses those). -/
+host gives it (`fieldId`: the field `tag` is written `tag_`; no represented value
+has a field named `tag_`, and the translator refuses to read one). -/
 theorem RepF.lookup {ty : Types} {fs : List (String × Val)} {tfs : List (String × TVal)}
-    (h : RepF ty fs tfs) (hnd : (fs.map fun p => Leanto.Backend.Common.fieldId p.1).Nodup)
-    {f : String} {w : Val} (hw : fs.lookup f = some w) :
+    (h : RepF ty fs tfs) {f : String} (hf : f ≠ "tag_") {w : Val} (hw : fs.lookup f = some w) :
     ∃ tw, tfs.lookup (Leanto.Backend.Common.fieldId f) = some tw ∧ Rep ty w tw := by
   induction fs generalizing tfs with
   | nil => simp [List.lookup] at hw
   | cons p fs ih =>
     obtain ⟨m, v⟩ := p
     cases h with
-    | @cons _ _ t _ ts hv h' =>
+    | @cons _ _ t _ ts hm hv h' =>
       by_cases hnm : m = f
       · subst hnm
         rw [lookup_cons_eq] at hw
         cases hw
         exact ⟨t, lookup_cons_eq _ _ _, hv⟩
       · rw [lookup_cons_ne hnm] at hw
-        have hne : ¬ Leanto.Backend.Common.fieldId m = Leanto.Backend.Common.fieldId f := by
-          intro heq
-          obtain ⟨w', hk⟩ := lookup_mem hw
-          have hmem : Leanto.Backend.Common.fieldId m ∈
-              fs.map fun p => Leanto.Backend.Common.fieldId p.1 :=
-            List.mem_map.mpr ⟨(f, w'), hk, heq.symm⟩
-          exact (List.nodup_cons.mp hnd).1 hmem
+        have hne : ¬ Leanto.Backend.Common.fieldId m = Leanto.Backend.Common.fieldId f :=
+          fun heq => hnm (fieldId_inj hm hf heq)
         rw [lookup_cons_ne hne]
-        exact ih h' (List.nodup_cons.mp hnd).2 hw
+        exact ih h' hw
 
 /-- The binding of a value at a type: the IR converts a list to an array and back
 at a binding of the other kind, and widens a numeral at a fixed width. Both are the
