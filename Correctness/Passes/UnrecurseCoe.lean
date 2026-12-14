@@ -339,6 +339,317 @@ theorem ci_ctor_list {l : List Val} {c : String} {fs : List (String × Val)}
     simp [List.lookup] at hw
     exact ⟨t, hw.symm⟩
 
+
+theorem ci_match_ok {sc : Expr} {ty : Ty} {arms : List Arm} {d : Option (List Stmt)}
+    (h : invOkS LV SL (.match_ sc ty arms d) = true) :
+    invOkArms LV SL sc arms = true ∧ ∀ b, d = some b → invOkB LV SL b = true := by
+  cases d with
+  | none => exact ⟨by simpa [invOkS] using h, fun _ h => by cases h⟩
+  | some b =>
+    have h' : invOkArms LV SL sc arms = true ∧ invOkB LV SL b = true := by simpa [invOkS] using h
+    exact ⟨h'.1, fun b' hb => by cases hb; exact h'.2⟩
+
+theorem inv_bind {lay : Layouts} {fd : FnDecl} {C : List Val → Val → Prop} {E : Env} {n : String}
+    {t : Ty} {e : Expr} {x : Val} (hE : Inv LV SL E) (hok : bindOk LV SL n t e = true)
+    (h1 : ExS lay fd C (.e E e) (.v x)) : Inv LV SL ((n, coerce t x) :: E) := by
+  simp only [bindOk, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true] at hok
+  have hlv : n ∈ LV → ∃ xs, coerce t x = .list xs := by
+    intro hn
+    rcases hok.1 with h | ⟨hl, ha⟩
+    · rw [List.contains_iff_mem.mpr hn] at h; cases h
+    · obtain ⟨xs, rfl⟩ := inv_listy h1 hE hl
+      exact ⟨xs, coerce_notArr_list ha xs⟩
+  refine inv_cons hE hlv (fun t' ht' => ?_)
+  rcases hok.2 _ ht' with (h | h) | h
+  · simp at h
+  · rw [cls_coerce (by simpa using h)]; exact coerce_idem t x
+  · exact stable_val h hlv
+
+theorem exs_inv {lay : Layouts} {fd : FnDecl} {C : List Val → Val → Prop} {g : G} {o : O}
+    (h : ExS lay fd C g o) : InvMot LV SL g o := by
+  induction h with
+  | var => trivial
+  | lit => trivial
+  | prim => trivial
+  | and_t => trivial
+  | and_f => trivial
+  | or_t => trivial
+  | or_f => trivial
+  | field => trivial
+  | construct => trivial
+  | lnil => trivial
+  | lcons => trivial
+  | fnil => trivial
+  | fcons => trivial
+  | call => trivial
+  | let_ h1 _ => intro hE hok; exact inv_bind hE hok h1
+  | var_ h1 _ => intro hE hok; exact inv_bind hE hok h1
+  | declare =>
+    intro hE hok
+    obtain ⟨h1, h2⟩ := free_of hok
+    exact inv_cons hE (fun h => (h1 h).elim) (fun t ht => (h2 t ht).elim)
+  | @assign E ts vs h1 _ _ =>
+    intro hE hok
+    simp only [invOkS, List.all_eq_true] at hok
+    refine inv_assignAll vs hE (fun p hp => ?_)
+    have : p.1 ∈ ts.map (·.1) := by rw [← ci_fnames h1]; exact List.mem_map_of_mem hp
+    obtain ⟨q, hq, he⟩ := List.mem_map.mp this
+    rw [← he]; exact hok q hq
+  | if_t _ _ _ ih2 =>
+    intro hE hok
+    simp only [invOkS, Bool.and_eq_true] at hok
+    exact inv_trim _ (ih2 hE hok.1)
+  | if_f _ _ _ ih2 =>
+    intro hE hok
+    simp only [invOkS, Bool.and_eq_true] at hok
+    exact inv_trim _ (ih2 hE hok.2)
+  | @match_arm E sc ty arms d v c c' fs binds body E' fl h1 hc hf hb _ _ ih2 =>
+    intro hE hok
+    obtain ⟨ha, hbo⟩ := ci_arm_ok (ci_match_ok hok).1 hf
+    refine inv_trim _ (ih2 (inv_bindArms fs binds hE (fun b hbm w hw => ?_) hb) hbo)
+    simp only [armOk, List.all_eq_true, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+      beq_iff_eq] at ha
+    obtain ⟨hA, hB⟩ := ha b hbm
+    have hlv : b.2 ∈ LV → ∃ xs, w = .list xs := by
+      intro hn
+      rcases hA with h | ⟨h3, h4⟩
+      · rw [List.contains_iff_mem.mpr hn] at h; cases h
+      · cases sc with
+        | var y =>
+          simp only [List.contains_iff_mem] at h4
+          obtain ⟨l, rfl⟩ := (inv_lookup hE (si_var_e h1)).1 h4
+          rw [h3] at hw
+          exact ci_ctor_list hc w hw
+        | _ => simp at h4
+    refine ⟨hlv, fun t ht => ?_⟩
+    rcases hB _ ht with h | h
+    · simp at h
+    · exact stable_val h hlv
+  | match_dflt _ _ _ _ _ ih2 =>
+    intro hE hok
+    exact inv_trim _ (ih2 hE ((ci_match_ok hok).2 _ rfl))
+  | loop _ ih => intro hE hok; exact ih hE hok
+  | cont => intro hE _; exact hE
+  | ret => intro _ _; trivial
+  | bnil => intro hE _; exact hE
+  | bnext _ _ ih1 ih2 =>
+    intro hE hok
+    simp only [invOkB, Bool.and_eq_true] at hok
+    exact ih2 (ih1 hE hok.1) hok.2
+  | bstop _ _ ih =>
+    intro hE hok
+    simp only [invOkB, Bool.and_eq_true] at hok
+    exact ih hE hok.1
+  | lp_ret => intro _ _; trivial
+  | @lp_next E0 _ _ _ _ _ ht _ ih1 ih2 =>
+    intro hE hok
+    apply ih2 _ hok
+    have := inv_trim E0 (ih1 hE hok)
+    rcases ht with ht | ht <;> rw [ht] at this <;> exact this
+
+/-! ## Self calls and their arguments -/
+
+mutual
+/-- Every self call in an expression passes `P`. -/
+def callsOkE (P : List Expr → Bool) (f : Lean.Name) : Expr → Bool
+  | .call g as => (g != f || P as) && callsOkEs P f as
+  | .prim _ as => callsOkEs P f as
+  | .apply g as => callsOkE P f g && callsOkEs P f as
+  | .field e _ => callsOkE P f e
+  | .construct _ _ as => callsOkFs P f as
+  | _ => true
+
+def callsOkEs (P : List Expr → Bool) (f : Lean.Name) : List Expr → Bool
+  | [] => true
+  | a :: as => callsOkE P f a && callsOkEs P f as
+
+def callsOkFs (P : List Expr → Bool) (f : Lean.Name) : List (String × Expr) → Bool
+  | [] => true
+  | (_, a) :: as => callsOkE P f a && callsOkFs P f as
+end
+
+mutual
+def callsOkB (P : List Expr → Bool) (f : Lean.Name) : List Stmt → Bool
+  | [] => true
+  | s :: r => callsOkS P f s && callsOkB P f r
+
+def callsOkS (P : List Expr → Bool) (f : Lean.Name) : Stmt → Bool
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => callsOkE P f e
+  | .assign ts => callsOkFs P f ts
+  | .if_ c t e => callsOkE P f c && callsOkB P f t && callsOkB P f e
+  | .match_ sc _ arms d => callsOkE P f sc && callsOkArms P f arms &&
+      (match d with | some b => callsOkB P f b | none => true)
+  | .loop b => callsOkB P f b
+  | _ => true
+
+def callsOkArms (P : List Expr → Bool) (f : Lean.Name) : List Arm → Bool
+  | [] => true
+  | .mk _ _ b :: arms => callsOkB P f b && callsOkArms P f arms
+end
+
+mutual
+theorem ci_hole_e (P : List Expr → Bool) (f : Lean.Name) (rv : String) : ∀ (e e' : Expr)
+    (args : List Expr), holeSelf f rv e = (e', some args) → callsOkE P f e = true → P args = true
+  | .call g as, e', args, h, hc => by
+    simp only [callsOkE, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at hc
+    by_cases hg : g = f
+    · subst hg
+      simp only [holeSelf, beq_self_eq_true, ite_true, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      exact hc.1.resolve_left (fun h => h rfl)
+    · have hb : (g == f) = false := beq_false_of_ne hg
+      cases hh : holesOf f rv as with
+      | mk as' found =>
+        simp only [holeSelf, hb, Bool.false_eq_true, ite_false, hh, Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        exact ci_hole_es P f rv as as' args hh hc.2
+  | .prim op as, e', args, h, hc => by
+    cases hh : holesOf f rv as with
+    | mk as' found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      exact ci_hole_es P f rv as as' args hh hc
+  | .apply g as, e', args, h, hc => by
+    simp only [callsOkE, Bool.and_eq_true] at hc
+    cases hg : holeSelf f rv g with
+    | mk g' f1 =>
+      cases hh : holesOf f rv as with
+      | mk as' f2 =>
+        simp only [holeSelf, hg, hh, Prod.mk.injEq] at h
+        obtain ⟨_, h2⟩ := h
+        cases f1 with
+        | some a1 =>
+          have e1 : (some a1 <|> f2) = some a1 := rfl
+          rw [e1] at h2; cases h2
+          exact ci_hole_e P f rv g g' _ hg hc.1
+        | none =>
+          have e1 : (none <|> f2) = f2 := rfl
+          rw [e1] at h2; subst h2
+          exact ci_hole_es P f rv as as' args hh hc.2
+  | .field e0 x, e', args, h, hc => by
+    cases hh : holeSelf f rv e0 with
+    | mk e1 found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      exact ci_hole_e P f rv e0 e1 args hh hc
+  | .construct t c as, e', args, h, hc => by
+    cases hh : holeFields f rv as with
+    | mk as' found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      exact ci_hole_fs P f rv as as' args hh hc
+  | .var n, _, _, h, _ => by
+    have e1 : holeSelf f rv (.var n) = (.var n, none) := rfl
+    rw [e1] at h; cases h
+  | .lit l, _, _, h, _ => by
+    have e1 : holeSelf f rv (.lit l) = (.lit l, none) := rfl
+    rw [e1] at h; cases h
+  | .lambda a b c, _, _, h, _ => by
+    have e1 : holeSelf f rv (.lambda a b c) = (.lambda a b c, none) := rfl
+    rw [e1] at h; cases h
+
+theorem ci_hole_es (P : List Expr → Bool) (f : Lean.Name) (rv : String) : ∀ (as as' : List Expr)
+    (args : List Expr), holesOf f rv as = (as', some args) → callsOkEs P f as = true → P args = true
+  | [], _, _, h, _ => by simp [holesOf] at h
+  | e :: as, as', args, h, hc => by
+    simp only [callsOkEs, Bool.and_eq_true] at hc
+    cases he : holeSelf f rv e with
+    | mk e1 found =>
+      cases found with
+      | some a0 =>
+        simp only [holesOf, he, Prod.mk.injEq, Option.some.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        exact ci_hole_e P f rv e e1 a0 he hc.1
+      | none =>
+        cases hh : holesOf f rv as with
+        | mk as2 f2 =>
+          simp only [holesOf, he, hh, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          exact ci_hole_es P f rv as as2 args hh hc.2
+
+theorem ci_hole_fs (P : List Expr → Bool) (f : Lean.Name) (rv : String) :
+    ∀ (as as' : List (String × Expr)) (args : List Expr),
+      holeFields f rv as = (as', some args) → callsOkFs P f as = true → P args = true
+  | [], _, _, h, _ => by simp [holeFields] at h
+  | (n, e) :: as, as', args, h, hc => by
+    simp only [callsOkFs, Bool.and_eq_true] at hc
+    cases he : holeSelf f rv e with
+    | mk e1 found =>
+      cases found with
+      | some a0 =>
+        simp only [holeFields, he, Prod.mk.injEq, Option.some.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        exact ci_hole_e P f rv e e1 a0 he hc.1
+      | none =>
+        cases hh : holeFields f rv as with
+        | mk as2 f2 =>
+          simp only [holeFields, he, hh, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          exact ci_hole_fs P f rv as as2 args hh hc.2
+end
+
+/-- The self call of a site passes `P`. -/
+theorem ci_site_args {P : List Expr → Bool} {f : Lean.Name} {s : Stmt} {e e' : Expr}
+    {rebuild : Expr → Stmt} {rv : String} {args : List Expr}
+    (hse : siteExpr? f s = some (e, rebuild)) (hh : holeSelf f rv e = (e', some args))
+    (hc : callsOkS P f s = true) : P args = true := by
+  obtain ⟨_, hshape⟩ := sa_site_shape hse
+  refine ci_hole_e P f rv e e' args hh ?_
+  rcases hshape with ⟨rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, _, rfl, _⟩ | ⟨_, rfl, _⟩ <;>
+    simpa [callsOkS, callsOkFs] using hc
+
+/-- An argument for parameter `p` of type `t` that the call's coercion leaves alone. -/
+def argOk (LV : List String) (SL : List (String × Ty)) (p : String) (t : Ty) (e : Expr) : Bool :=
+  (coerceIdTy t ||
+    (match e with | .var y => SL.any (fun q => q.1 == y && cls q.2 == cls t) | _ => false) ||
+    (isListTy t && listy LV e)) &&
+  (!LV.contains p || listy LV e)
+
+def argsOk (ps : List (String × Ty)) (LV : List String) (SL : List (String × Ty))
+    (as : List Expr) : Bool :=
+  as.length == ps.length && (ps.zip as).all (fun q => argOk LV SL q.1.1 q.1.2 q.2)
+
+/-- The values of arguments that pass `argsOk`: their parameters' coercions leave them alone,
+and those for parameters of `LV` are lists. -/
+theorem args_sem {lay : Layouts} {fd : FnDecl} {C : List Val → Val → Prop} {E : Env}
+    (hE : Inv LV SL E) : ∀ (ps : List (String × Ty)) (as : List Expr) (vs : List Val),
+    argsOk ps LV SL as = true → ExS lay fd C (.l E as) (.vs vs) →
+    ∀ (j : Nat) (pt : String × Ty) (v : Val), ps[j]? = some pt → vs[j]? = some v →
+      coerce pt.2 v = v ∧ (pt.1 ∈ LV → ∃ xs, v = .list xs)
+  | [], _, _, _, _, j, _, _, hp, _ => by simp at hp
+  | _ :: _, [], _, ha, _, _, _, _, _, _ => by simp [argsOk] at ha
+  | (p, t) :: ps, e :: as, vs, ha, hx, j, pt, v, hp, hv => by
+    obtain ⟨x, xs, rfl, h1, h2⟩ := ci_lcons_inv hx
+    simp only [argsOk, List.length_cons, beq_iff_eq, Nat.add_right_cancel_iff, List.zip_cons_cons,
+      List.all_cons, Bool.and_eq_true] at ha
+    cases j with
+    | succ j =>
+      simp only [List.getElem?_cons_succ] at hp hv
+      exact args_sem hE ps as xs (by simp [argsOk, ha.1, ha.2.2]) h2 j pt v hp hv
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hp hv
+      subst hp hv
+      have hok := ha.2.1
+      simp only [argOk, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hok
+      obtain ⟨hA, hB⟩ := hok
+      have hlv : p ∈ LV → ∃ xs, x = .list xs := by
+        intro hn
+        rcases hB with h | h
+        · rw [List.contains_iff_mem.mpr hn] at h; cases h
+        · exact inv_listy h1 hE h
+      refine ⟨?_, hlv⟩
+      rcases hA with (h | h) | h
+      · exact coerceIdTy_eq h x
+      · cases e with
+        | var y =>
+          simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+          obtain ⟨⟨y', t'⟩, hm, rfl, hc⟩ := h
+          rw [← cls_coerce hc]
+          exact (inv_lookup hE (si_var_e h1)).2 t' hm
+        | _ => exact Bool.noConfusion h
+      · obtain ⟨xs, rfl⟩ := inv_listy h1 hE h.2
+        exact coerce_list_list h.1 xs
+
 end
 
 end Correctness.Passes.UR
