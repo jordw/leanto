@@ -95,6 +95,11 @@ def startsNeg : TExpr → Bool
   | .opq _ _ f => startsNeg f
   | _ => false
 
+/-- A spread element of an array literal. -/
+def isSpread : TExpr → Bool
+  | .spread _ => true
+  | _ => false
+
 /-- A char literal below the surrogates, which compares the same as UTF-16. -/
 def bmpTree : TExpr → Bool
   | .str s => match s.toList with
@@ -150,6 +155,24 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .list_reverse, [xs] =>
     let x := wrapP xs 19
     mk [x] (.method (.arr [.spread x]) "reverse" []) 19
+  -- `[a, b, ...t]`: a cons onto a cons chain (or onto `[]`) is written as one literal
+  | .list_cons, [h, t] =>
+    let x := wrapP h 1
+    let y := wrapP t 19
+    let items : List TExpr := match t.1 with
+      | .arr [] => [x]
+      | .opq .list_cons _ (.arr is) => x :: is
+      | _ => [x, .spread y]
+    mk [x, y] (.arr items) 20
+  -- `[a, b]` for pushes onto `#[]`, else `[...xs, x]`
+  | .array_push, [a, v] =>
+    let y := wrapP v 1
+    let x := wrapP a 19
+    let items : List TExpr := match a.1 with
+      | .arr [] => [y]
+      | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
+      | _ => [.spread x, y]
+    mk [x, y] (.arr items) 20
   | .list_head_d, [_, _] => rt1 "headD"
   | .list_replicate, [_, _] => rt1 "replicate"
   | .list_range, [_] => rt1 "range"
