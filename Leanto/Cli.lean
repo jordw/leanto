@@ -31,7 +31,7 @@ def usage : String :=
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-ir <Module>                    print Core IR as JSON
-       leanto dump-ir --plain <Module>            the same, before Machine: the bodies Lower reads
+       leanto dump-ir --plain <Module>            the same, before the self tail call loop (Leanto/TailLoop.lean)
        leanto dump-ir --lean <Module>             each @[leanto] function as a Lean definition <f>_ir
                                                   from its plain IR, primitives as Lower/Prims.lean maps
                                                   them; refused functions say why (Leanto/Transcribe.lean)
@@ -558,7 +558,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   let mods := if ["java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
   -- tail recursion `Lower` kept because a closure captures a parameter: a
-  -- loop in Rust, whose closures capture clones (Leanto/Unrecurse.lean)
+  -- loop in Rust, whose closures capture clones (Leanto/TailLoop.lean)
   let mods := if langCode == "rs" then Leanto.IR.tailLoops mods else mods
   -- arrays nothing else holds, in variables, structure fields and across
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and

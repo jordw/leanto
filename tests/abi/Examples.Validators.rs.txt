@@ -1,7 +1,7 @@
 pub fn digit_val(c: char) -> Nat
 pub fn digit_char(d: Nat) -> char
 pub fn luhn_double(d: Nat) -> Nat
-pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat
+pub fn luhn_sum(x: List<Nat>, x2: bool) -> Nat
 pub fn luhn_valid(s: String) -> bool
 pub fn luhn_check_digit(s: String) -> char
 pub fn iban_value(c: char) -> Nat

@@ -169,8 +169,7 @@ structure Ctx where
   recursive : Bool := false
   /-- Functions in a cycle of the call graph (they recurse on the host stack). -/
   cyclic : Std.HashSet Name := {}
-  /-- Functions whose calls may recurse (they reach a cycle): an exported one
-  runs in `with rt.deep:`. -/
+  /-- Functions whose calls may recurse (they reach a cycle). -/
   deepFns : Std.HashSet Name := {}
   /-- Exported functions with a `<name>_unchecked` twin that generated code
   calls: the exported one checks its arguments first. -/
@@ -1339,13 +1338,9 @@ def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool 
     let err ← rt "InvalidValueError"
     let checks := s!"        try:\n{String.join calls}        except {err} as e:\n" ++
       s!"            {← rt "in_field"}(e, self, {spec})\n            raise\n"
-    let deepFns := (← read).deepFns
     let invLines ← invs.mapM fun (i, f, as) => do
       let args := ", ".intercalate (as.map fun a => s!"self.{member a}")
       let fail := s!"raise {← rt "InvalidValueError"}({strLit s!"a {name}: it {i.message}"}, self)"
-      -- (a check that can recurse runs as an exported function would)
-      if deepFns.contains f then
-        return s!"        with {← rt "deep"}:\n            ok = {← callee f}({args})\n        if not ok:\n            {fail}\n"
       return s!"        if not {← callee f}({args}):\n            {fail}\n"
     pure (s!"\n    def __post_init__(self) -> None:\n{checks}" ++ String.join invLines)
   -- generated code constructing one: no checks (its values are Lean's)
@@ -1451,12 +1446,10 @@ def fnDecl (f : FnDecl) : PM String := do
     | [] => doc
     | ls => doc ++ "\n\n" ++ "\n".intercalate (ls.map fun l => "    " ++ esc l) ++ "\n    "
   -- an exported function checks what host code passes (runtime/py, "Host
-  -- values"), and one whose calls may recurse raises the recursion limit
-  -- while it runs (`rt.deep`); generated code calling it calls
-  -- `<name>_unchecked` when it has one (`split`), which skips both
-  -- (a `@[leanto]` function host code does not see is not an entry point)
+  -- values"); generated code calling it calls `<name>_unchecked` when it
+  -- has one (`split`), which skips the checks (a `@[leanto]` function host
+  -- code does not see is not an entry point)
   let entry := f.exported && !ctx.mod.isHidden f.name
-  let deep := entry && ctx.deepFns.contains f.name
   let split := entry && ctx.split.contains f.name
   let checked ← if !entry then pure [] else f.params.filterMapM fun (n, t) => do
     if t matches .unit then return none
@@ -1479,8 +1472,7 @@ def fnDecl (f : FnDecl) : PM String := do
     pure [s!"    try:\n{String.join calls}    except {← rt "InvalidValueError"} as {e}:\n" ++
       s!"        {← rt "in_argument"}({e}, {strLit name}, {args})\n        raise\n"]
   let recursive := ctx.cyclic.contains f.name
-  let inline := deep && !split
-  let body ← withReader ({ · with recursive }) (block f.body (if inline then 2 else 1))
+  let body ← withReader ({ · with recursive }) (block f.body 1)
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument
@@ -1495,15 +1487,14 @@ def fnDecl (f : FnDecl) : PM String := do
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
   let sig (n : String) : PM String := do
     return s!"def {n}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n"
-  let withDeep ← if deep then (do pure s!"    with {← rt "deep"}:\n") else pure ""
   if split then
     let impl ← useSymbol (uncheckedSym f.name)
     let args ← f.params.mapM (localId ·.1)
     let callI := s!"{impl}({", ".intercalate args})"
-    let ret := if deep then s!"{withDeep}        return {callI}\n" else s!"    return {callI}\n"
+    let ret := s!"    return {callI}\n"
     return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++
       s!"{← sig impl}    \"\"\"`{name}` without checking its arguments (generated code calls this).\"\"\"\n{body}"
-  return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{withDeep}{body}"
+  return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{body}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 

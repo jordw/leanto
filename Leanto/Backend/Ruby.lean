@@ -1,7 +1,7 @@
 import Lean
 import Leanto.Article
 import Leanto.IR
-import Leanto.Unrecurse
+import Leanto.TailLoop
 import Leanto.Backend.Common
 import Leanto.Backend.RubyConsts
 
@@ -280,10 +280,6 @@ structure Ctx where
   mod : Module := default
   /-- Printing a function of the module's `LeanImpl`. -/
   inner : Bool := false
-  /-- The function being printed and its depth parameter, when it calls
-  itself inside a lambda (`selfInLambda`): its self calls count the depth
-  and move to a fresh stack every `Leanto::Rt::STACK_LEVELS` levels. -/
-  deep : Option (Name × String) := none
   /-- The structures and constructors (`"<type>/<ctor>"`, `""` for a
   structure) whose classes check what host code builds (`guarded`):
   generated code builds them with `lean_new`. -/
@@ -474,16 +470,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit .unit => return ("nil", 20)
   | .lit (.float b) => return (s!"{← rt "f64_from_bits"}(0x{bitsHex b})", 20)
   | .lit (.sint _ n) => return (toString n, 20)
-  | .call f as => do
-    match (← read).deep with
-    | some (g, d) =>
-      if f == g then
-        let name ← useSymbol f
-        let a ← args as
-        let withDepth := if as.isEmpty then s!"{d} + 1" else s!"{a}, {d} + 1"
-        return (s!"{d} < {← rtConst "STACK_LEVELS"} ? {name}({withDepth}) : {← rt "on_fresh_stack"} \{ {name}({a}) }", 5)
-      return (s!"{← useSymbol f}({← args as})", 19)
-    | none => return (s!"{← useSymbol f}({← args as})", 19)
+  | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}.({← args as})", 19)
   | .field e f => return (s!"{← expr e 19}.{member f}", 19)
   | .construct t c fs => do
@@ -1089,31 +1076,6 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
       return s!"{pad}  {cn} = {define c.fields} do\n{pad}    include {self}\n\n{← guardBody n c.name s!"{name}::{cn}" c.fields (ind + 1)}{pad}  end\n"
     return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
 
-mutual
-/-- Does `e` call `f` inside a lambda (`inLam`: `e` is in one)? -/
-partial def callsInLambda (f : Name) (inLam : Bool) : IR.Expr → Bool
-  | .call g as => (inLam && g == f) || as.any (callsInLambda f inLam)
-  | .lambda _ _ b => callsInLambdaBlock f true b
-  | .prim _ as => as.any (callsInLambda f inLam)
-  | .apply g as => callsInLambda f inLam g || as.any (callsInLambda f inLam)
-  | .field e _ => callsInLambda f inLam e
-  | .construct _ _ fs => fs.any (callsInLambda f inLam ·.2)
-  | _ => false
-
-partial def callsInLambdaBlock (f : Name) (inLam : Bool) (b : List Stmt) : Bool := b.any fun
-  | .let_ _ _ e | .var_ _ _ e | .return_ e => callsInLambda f inLam e
-  | .assign ts => ts.any (callsInLambda f inLam ·.2)
-  | .if_ c t e => callsInLambda f inLam c || callsInLambdaBlock f inLam t || callsInLambdaBlock f inLam e
-  | .match_ x _ arms d => callsInLambda f inLam x || arms.any (fun (.mk _ _ b) => callsInLambdaBlock f inLam b) ||
-      (d.map (callsInLambdaBlock f inLam)).getD false
-  | .loop b => callsInLambdaBlock f inLam b
-  | _ => false
-end
-
-/-- Does `f` call itself inside a lambda (`xs.map fun x => f x`)? Such a
-recursion stays on the host's stack (Leanto/Machine.lean leaves it). -/
-def selfInLambda (f : FnDecl) : Bool := callsInLambdaBlock f.name false f.body
-
 /-- A function host code calls: `@[leanto]`, not `@[leanto private]` or
 Lean `private`. -/
 def isPublic (m : Module) (f : FnDecl) : Bool := f.exported && !m.isHidden f.name
@@ -1125,16 +1087,7 @@ body. Generated code calls the body. -/
 def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String) := do
   -- `N` and `n` are both `n` in Ruby
   let f := f.uniqueLocals localId
-  -- recursion through a lambda stays on Ruby's stack: count its depth
-  let deep := if selfInLambda f then
-      let names := localsOfBlock (f.params.map (·.1)).toArray f.body
-      let taken (d : String) : Bool := names.any (localId · == d)
-      some (f.name, Id.run do
-        let mut d := "depth"
-        while taken d do d := d ++ "_"
-        return d)
-    else none
-  withReader ({ · with inner, deep }) do
+  withReader ({ · with inner }) do
   modify fun st => { st with locals := {} }
   let pad := padOf ind
   let name ← useSymbol f.name
@@ -1142,10 +1095,7 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
   let ps ← f.params.mapM fun (n, t) => do
     addLocal n t
     return if used.contains n then localId n else "_" ++ localId n
-  -- the body's own parameter (`depth = 0`), not the public method's
-  let psBody := match deep with
-    | some (_, d) => ps ++ [s!"{d} = 0"]
-    | none => ps
+  let psBody := ps
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""

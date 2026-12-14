@@ -2,8 +2,7 @@ import Leanto.Lower.Basic
 import Leanto.Lower.Prims
 import Leanto.Lower.Do
 import Leanto.IR.Simplify
-import Leanto.Unrecurse
-import Leanto.Machine
+import Leanto.TailLoop
 
 /-!
 # Lowering: expression and function lowering
@@ -1524,34 +1523,8 @@ partial def lowerValueArgs (args : Array Expr) : FnM (List Stmt × List Leanto.I
     vs := vs ++ [v]
   return (pre, vs)
 
-/-- Check if `e` is a self-tail-call of `ctx.self` (accounting for `_boxed` instances). -/
-partial def selfTailCall? (e : Expr) : FnM (Option (List Stmt × List Leanto.IR.Expr)) := do
-  let ctx ← read
-  if ctx.inLambda || ctx.noLoop then return none
-  let some c := e.getAppFn.constName? | return none
-  let args := e.getAppArgs
-  let (target, specKey) ← match (← getThe State).insts.find? ctx.self with
-    | some (base, key) =>
-      if c == base then
-        let t := (← instCall? c args).getD c
-        pure (t, if t == ctx.self then key else #[])
-      else pure (c, #[])
-    | none => pure (c, #[])
-  if target != ctx.self then return none
-  let keptArgs := args.zipIdx.filterMap fun (a, i) => if (specKey[i]?.join).isSome then none else some a
-  let (pre, vs) ← lowerValueArgs keptArgs
-  if vs.length == ctx.selfParams.length then return some (pre, vs)
-  return none
-
 partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
   let e ← normHead e
-  if dest matches .ret then
-    if let some (pre, vs) ← selfTailCall? e then
-      let ctx ← read
-      modify fun s => { s with loops := true }
-      let targets := (ctx.selfParams.zip vs).filter fun (p, v) =>
-        match v with | .var x => x != p | _ => true
-      return pre ++ [.assign targets, .continue_]
   if let .letE nm t v body _ := e then
     if ← isErasedType t then
       return ← lowerTo (body.instantiate1 v) dest
@@ -1625,8 +1598,19 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
       let isAnd := c == ``Bool.and || c == ``and
       let (preA, va) ← lowerVal args[0]!
       let rhsStmts ← lowerTo args[1]! dest
+      -- a self call on the right stays a tail call (`if a then return f(…)
+      -- else return false`, as Lean's `and` is a `match`): the self tail
+      -- call loop (Leanto/TailLoop.lean) takes it
+      let ctx ← read
+      let selfTail := match rhsStmts with
+        | [.return_ (.call g _)] => g == ctx.self && !ctx.inLambda
+        | _ => false
       match dest, rhsStmts with
       | .ret, [.return_ vb] =>
+        if selfTail then
+          let tS := if isAnd then rhsStmts else deliver dest (.lit (.bool true))
+          let fS := if isAnd then deliver dest (.lit (.bool false)) else rhsStmts
+          return preA ++ [.if_ va tS fS]
         return preA ++ [.return_ (.prim (if isAnd then .bool_and else .bool_or) [va, vb])]
       | .assign n [], [.assign [(n', vb)]] =>
         if n == n' then
@@ -2285,6 +2269,17 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     let ret ← tyOfExpr body
     let irBody ← withReader (fun c => { c with selfParams := vps.map (·.1), noLoop }) (lowerTo body .ret)
     let st ← get
+    -- self tail calls as a loop (Leanto/TailLoop.lean), before the
+    -- simplifications below (which would fold `if c then return f(…) else
+    -- return false` into `return c && f(…)`); list parameters are then
+    -- walked by index (`cursorize`). Not where a lambda captures a parameter
+    -- (in most hosts it would see the loop's later values), nor in the plain
+    -- copy `dump-ir --plain` prints.
+    let captured := Leanto.IR.lambdaRefsBlock false {} irBody
+    let (irBody, looped) := if plain || vps.any (captured.contains ·.1) then (irBody, false) else
+      match Leanto.IR.tailLoopBody.tailLoopInner n (vps.map (·.1)) irBody with
+      | some b => (b, true)
+      | none => (irBody, false)
     let irBody := cseFieldLets (reuseListCons irBody)
     let irBody := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps irBody))
     let rec simpKnownMatch (b : List Stmt) : List Stmt :=
@@ -2336,7 +2331,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
       | .loop lb :: rest => .loop (simpKnownMatch lb) :: simpKnownMatch rest
       | st :: rest => st :: simpKnownMatch rest
     let irBody := Leanto.IR.dropDead (simpKnownMatch (Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE irBody)))
-    let irBody := if st.loops then Leanto.IR.cursorize vps st.used [.loop irBody] else irBody
+    let irBody := if looped then Leanto.IR.cursorize vps st.used [.loop irBody] else irBody
     let doc ← Lean.findDocString? (← getEnv) src
     let requires ← if exported && !hasInst then erasedRequirements src else pure []
     let curried ← if exported && !hasInst then curriedArity src else pure 0
@@ -2357,8 +2352,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m
     let tys := collectStmtTys tys irBody
-    if plain then return (f, tys)
-    return ((Leanto.IR.unrecurse f tys).getD f, tys)
+    return (f, tys)
 
 /-- Lower one function `n` (or a `_boxed` monomorphized instance of `src`) into a `FnDecl`. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
@@ -2422,16 +2416,6 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
         let fn := src.componentsRev.headD .anonymous
         throwError "`{src}` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.{fn} …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)"
       throw e
-  -- Keep recursive if a lambda captures a loop parameter
-  let captured := Leanto.IR.lambdaRefsBlock false {} f.body
-  let (f, tys) ←
-    if f.params.any (captured.contains ·.1) && f.body.any (· matches .loop _ | .var_ ..) then
-      (go (noLoop := true)).run { self := n, selfParams := [], noLoop := true } |>.run' {}
-    -- Mixed tail + non-tail recursion: re-lower without loop so `Unrecurse` turns both into one loop
-    else if f.body.any (· matches .loop _) && (Leanto.IR.selfCallsBlock n f.body).getD 0 > 0 then
-      let (g, gtys) ← (go (noLoop := true)).run { self := n, selfParams := [], noLoop := true } |>.run' {}
-      pure <| if (Leanto.IR.selfCallsBlock n g.body).getD 1 == 0 then (g, gtys) else (f, tys)
-    else pure (f, tys)
   let plain ← if Leanto.IR.hasLoop f.body then
       (go (noLoop := true) (plain := true)).run { self := n, selfParams := [], noLoop := true } |>.run' {}
     else pure (f, tys)

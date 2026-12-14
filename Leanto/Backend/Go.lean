@@ -23,8 +23,7 @@ package `rt` (`runtime/go/rt/rt.go`, and `rt/json.go` for the JSON codecs:
 - An exported function checks its arguments (`enterE`: strings, runes,
   `nil` unions, nested too) without copying them: generated code never
   updates a slice it did not make, so the result may share the argument's
-  slices (docs/go.md). A function in a cycle of the call graph counts its
-  depth (`deep`).
+  slices (docs/go.md).
 - `Option`/`Except`/`Prod`/`Std.HashMap` are `rt.Option[T]`, `rt.Except[E, A]`,
   `rt.Pair[A, B]`, `rt.HashMap[K, V]`; `List`/`Array` are slices that are never
   modified.
@@ -330,11 +329,6 @@ structure Ctx where
   calls an unexported implementation: the implementation's identifier,
   which calls from the same package use. -/
   impls : Std.HashMap Name String := {}
-  /-- Functions that recurse on the goroutine's stack (in a cycle of the
-  call graph): they take the recursion depth as a last parameter. -/
-  deep : Std.HashSet Name := {}
-  /-- The depth parameter of the (deep) function being printed. -/
-  depthVar : Option String := none
 
 structure St where
   imports : Std.HashSet Name := {}
@@ -377,23 +371,17 @@ def ctorOf (t : Name) (c : String) : PM String := do
   let m := (ctx.symbols[t]?.map (·.module)).getD ctx.module
   qualify m ((ctx.ctors[(t, c)]?).getD (exportName c))
 
-/-- How to call function `f` from here: the Go function, and the depth
-argument it takes (a deep function: one more than this function's depth,
-or 0 from a function that does not count). Within its package an exported
-function with a wrapper (`impls`) is called through its implementation,
-which skips the argument checks. -/
-def callTarget (f : Name) : PM (String × Option String) := do
+/-- How to call function `f` from here: the Go function. Within its package
+an exported function with a wrapper (`impls`) is called through its
+implementation, which skips the argument checks. -/
+def callTarget (f : Name) : PM String := do
   let ctx ← read
   let viaImpl := match ctx.impls[f]?, ctx.symbols[f]? with
     | some i, some s => if s.module == ctx.module then some i else none
     | _, _ => none
-  let depthArg := if !ctx.deep.contains f then none else
-    match ctx.impls[f]?, viaImpl with
-    | some _, none => none  -- the exported wrapper, from another package
-    | _, _ => some (match ctx.depthVar with | some d => s!"{d}+1" | none => "0")
   match viaImpl with
-  | some i => return (i, depthArg)
-  | none => return (← symbolOf f, depthArg)
+  | some i => return i
+  | none => symbolOf f
 
 def lname (n : String) : PM String := do
   return ((← read).names[n]?).getD (localBase n [])
@@ -676,9 +664,8 @@ partial def natLit (k : Nat) (exp : Option Ty) (exact : Bool) : PM GoE := do
 
 partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
   let ctx ← read
-  let (fe, extra) ← callTarget f
-  let fe := GoE.atom fe
-  let callR (fe : GoE) (args : List GoE) : GoE := .call fe (args ++ extra.toList.map GoE.atom)
+  let fe := GoE.atom (← callTarget f)
+  let callR (fe : GoE) (args : List GoE) : GoE := .call fe args
   match ctx.fns[f]? with
   | none => return callR fe (← as.mapM (gexpr · none))
   | some d =>
@@ -1699,8 +1686,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let checked (c : String) (e : String) : PM (List String) := do
     let chk ← (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
       let args := ", ".intercalate (as.map fun a => s!"v.{exportName a}")
-      let (fe, extra) ← callTarget f
-      let args := ", ".intercalate ((if args.isEmpty then [] else [args]) ++ extra.toList)
+      let fe ← callTarget f
       return [s!"if !{fe}({args}) \{",
         s!"\tpanic(&{← rtName "DecodeError"}\{Path: path.String(), Message: {strLit i.message}})", "}"]
     if chk.isEmpty then return [s!"return {e}"]
@@ -2162,17 +2148,7 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
   let names := localNames (f.params.map (·.1)) locals
     (aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module ++ ctx.impls.toList.map (·.2))
   modify fun st => { st with freshUsed := [] }
-  let deep := ctx.deep.contains f.name
-  -- the depth parameter of a deep function: a name no local has
-  let depthVar := Id.run do
-    let taken := names.toList.map (·.2) ++ aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module
-    let mut d := "depth"
-    let mut k := 2
-    while taken.contains d do
-      d := s!"depth{k}"
-      k := k + 1
-    return d
-  withReader (fun c => { c with locals, names, ret := f.ret, depthVar := if deep then some depthVar else none }) do
+  withReader (fun c => { c with locals, names, ret := f.ret }) do
     let name ← symbolOf f.name
     let impl := ctx.impls[f.name]?
     let ps ← f.params.mapM fun (n, t) => return s!"{← lname n} {← ty t}"
@@ -2181,16 +2157,8 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
     let tps := typeParams f.typeParams
     let inst := if f.typeParams.isEmpty then "" else s!"[{", ".intercalate (f.typeParams.map typeVar)}]"
     let implName := impl.getD name
-    -- a deep function continues on a new goroutine every rt.StackChunk
-    -- calls, and panics with an *rt.DepthError past rt.MaxDepth
-    let prologue ← if !deep then pure "" else do
-      let chunk ← rtName "StackChunk"
-      let args := ", ".intercalate (pnames ++ [s!"{depthVar}+1"])
-      pure (s!"\tif {depthVar}%{chunk} == {chunk}-1 \{\n" ++
-        s!"\t\treturn {← rtName "Deeper"}({depthVar}, func() {retTy} \{\n\t\t\treturn {implName}{inst}({args})\n\t\t})\n\t}\n")
     let body ← block f.body 1
-    let ps' := ps ++ (if deep then [s!"{depthVar} int"] else [])
-    let implDecl := s!"func {implName}{tps}({", ".intercalate ps'}) {retTy} \{\n{prologue}{body}}\n"
+    let implDecl := s!"func {implName}{tps}({", ".intercalate ps}) {retTy} \{\n{body}}\n"
     match impl with
     | none => return fnDocLine name f ++ implDecl
     | some i =>
@@ -2198,7 +2166,7 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
       -- implementation
       let checks ← (f.params.zip pnames).filterMapM fun ((_, t), p) => do
         return (← enterE t p (strLit p)).map fun e => s!"\t{p} = {e}\n"
-      let call := s!"{i}{inst}({", ".intercalate (pnames ++ (if deep then ["0"] else []))})"
+      let call := s!"{i}{inst}({", ".intercalate pnames})"
       return fnDocLine name f ++
         s!"func {name}{tps}({", ".intercalate ps}) {retTy} \{\n{String.join checks}\treturn {call}\n}\n\n" ++
         s!"// {i} is {name} without the argument checks.\n" ++ implDecl
@@ -2484,15 +2452,8 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
   for m in mods do
     for t in m.types do types := types.insert t.name t
     for f in m.fns do fns := fns.insert f.name f
-  -- functions in a cycle of the call graph (lambdas included): what
-  -- Unrecurse and Machine leave recursive runs on the goroutine's stack
-  let callees (f : FnDecl) : List Name := (callsOfBlock #[] f.body).toList.eraseDups
-  let graph : Std.HashMap Name (List Name) := fns.fold (fun g n f => g.insert n (callees f)) {}
-  let mut deep : Std.HashSet Name := {}
-  for (n, cs) in graph.toList do
-    if reachesFn graph {} cs n then deep := deep.insert n
-  -- exported functions that check their arguments or count the depth: a
-  -- wrapper, and the implementation under an unexported name
+  -- exported functions that check their arguments: a wrapper, and the
+  -- implementation under an unexported name
   let mut impls : Std.HashMap Name String := {}
   let mut recorders : Std.HashMap Name String := {}
   for m in mods do
@@ -2506,7 +2467,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
       if let some c := apiCodecNames[t.name]? then used := used.insert c
     for f in m.fns do
       if !f.exported then continue
-      if !(deep.contains f.name || f.params.any fun (_, t) => enterWork types t) then continue
+      if !(f.params.any fun (_, t) => enterWork types t) then continue
       let base := unexport ((symbols[f.name]?.map (·.ident)).getD "f")
       let mut i := base
       let mut k := 2
@@ -2523,7 +2484,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
       recorders := recorders.insert f.name i
   let files := mods.map fun m =>
     let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m,
-                       impls, deep, recorders, apiCodecNames }
+                       impls, recorders, apiCodecNames }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
   if runtime == .package then
     -- the runtime module at leanto's version (its tag `runtime/go/v<version>`)

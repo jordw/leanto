@@ -15,7 +15,8 @@ open Lean Meta
 
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). `plain`:
-the bodies before `Machine` (`plainPass`), for `leanto dump-ir --plain`. -/
+the bodies before the self tail call loop (`plainPass`), for `leanto dump-ir
+--plain`. -/
 def lowerAll (traits : Bool := false) (plain : Bool := false) :
     CoreM (Array IR.Module × Array LowerError) := MetaM.run' do
   let env ← getEnv
@@ -31,9 +32,8 @@ def lowerAll (traits : Bool := false) (plain : Bool := false) :
       if todo.isEmpty || !traits then break
       done := todo.foldl (·.insert ·) done
       impls := impls ++ (← traitImpls todo tagged.contains)
-    -- tree and mutual recursion off the host stack (Leanto/Machine.lean),
-    -- over everything lowered, the instances above included
-    if plain then plainPass else machinePass
+    -- `dump-ir --plain`: the bodies before the self tail call loop
+    if plain then plainPass
     return impls
   let (impls, s) ← go.run {}
   let ((), s) ← lowerChecks.run s
@@ -97,7 +97,7 @@ def lowerAll (traits : Bool := false) (plain : Bool := false) :
   let lib := libraryModule env
   let modIdx (n : Name) : Nat := (env.getModuleIdxFor? ((boxedBase? n).getD n)).map (·.toNat) |>.getD 0
   let line (n : Name) : CoreM Nat := do
-    -- `f.loop*` and `f.rec` (Leanto/Machine.lean, Leanto/Lower/Do.lean): after `f`
+    -- `f.loop*` (Leanto/Lower/Do.lean): after `f`
     let n := match n with
       | .str p s => if isHelperSuffix s && (env.find? n).isNone then p else n
       | n => n

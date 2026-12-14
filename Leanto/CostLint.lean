@@ -313,10 +313,18 @@ def checkPrim (c : Ctx) (loc : Option SourceLoc) (op : Prim) (args : List Expr) 
   let isVar : Expr → Bool
     | .var _ => true
     | _ => false
+  -- in a plain self-recursion, appending to the end of the recursive call's
+  -- result (`f xs ++ [x]`) copies the part built so far once per level
+  let selfResult : Expr → Bool
+    | .call g _ => g == c.fn
+    | .var v => match c.defs[v]? with
+      | some (.call g _) => g == c.fn
+      | _ => false
+    | _ => false
   let c := match op, args with
     | .list_append, first :: _ =>
-      if isVar first && (reps.any fun r => meets c r.assigned first || meets c r.captured first) &&
-          hasContainerTy c first then
+      if (isVar first && (reps.any fun r => meets c r.assigned first || meets c r.captured first) &&
+          hasContainerTy c first) || (c.selfRec && selfResult first) then
         c.hit "append"
           s!"{fn} appends to the end of a list or array (`list_append`) inside a loop, fold or recursion over it: each append copies the part built so far, so building n elements this way is O(n²). Cheaper: cons onto the front (`x :: acc`) and reverse once at the end, or push onto an Array. {opt}" loc
       else c
