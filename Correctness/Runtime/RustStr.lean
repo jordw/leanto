@@ -1,6 +1,19 @@
 import Correctness.Runtime.RustStd
 
 namespace Correctness.Runtime.RustStr
+open HostRust Correctness.Runtime.Rust Correctness.Runtime.RustStd
+
+theorem size_list (cs : List Char) : (String.ofList cs).utf8ByteSize = (cs.map Char.utf8Size).sum := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    have : c :: cs = [c] ++ cs := rfl
+    rw [this, String.ofList_append]
+    simp [ih]
+
+theorem size_str (s : String) : s.utf8ByteSize = (s.toList.map Char.utf8Size).sum := by
+  have := size_list s.toList
+  simpa using this
 
 theorem enc_lt (c : Char) : ∀ b ∈ String.utf8EncodeChar c, b.toNat < 0xF8 := by
   intro b hb
@@ -91,5 +104,405 @@ theorem ibc (s : String) (i : Nat) : hIsCharBoundary s i = String.Pos.Raw.isVali
     · have h' : ¬ (⟨i⟩ : String.Pos.Raw) < s.rawEndPos := by simpa [String.Pos.Raw.lt_iff] using h
       simp only [h0, ite_false, h, h', dite_false]
       simp [String.Pos.Raw.ext_iff]
+
+
+/-! ## Boundaries, slices and scans at the character level -/
+
+/-- The UTF-8 length of a character list. -/
+def sz (cs : List Char) : Nat := (cs.map Char.utf8Size).sum
+
+@[simp] theorem sz_nil : sz [] = 0 := rfl
+@[simp] theorem sz_cons (c : Char) (cs : List Char) : sz (c :: cs) = c.utf8Size + sz cs := by
+  simp [sz]
+theorem sz_append (a b : List Char) : sz (a ++ b) = sz a + sz b := by
+  simp [sz, List.sum_append]
+
+/-- `i` is a character boundary of `cs` (an offset of a character start, or the end). -/
+def bdy : List Char → Nat → Bool
+  | [], i => decide (i = 0)
+  | c :: cs, i => decide (i = 0) || (decide (c.utf8Size ≤ i) && bdy cs (i - c.utf8Size))
+
+theorem bdy_iff (cs : List Char) (i : Nat) : bdy cs i = true ↔ ∃ k, i = sz (cs.take k) := by
+  induction cs generalizing i with
+  | nil => simp [bdy]
+  | cons c cs ih =>
+    simp only [bdy, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, ih]
+    constructor
+    · rintro (h | ⟨h1, k, h2⟩)
+      · exact ⟨0, by simp [h]⟩
+      · exact ⟨k + 1, by simp [sz_cons]; omega⟩
+    · rintro ⟨k, h⟩
+      cases k with
+      | zero => left; simpa using h
+      | succ k => right; simp [sz_cons] at h; exact ⟨by omega, k, by omega⟩
+
+theorem bdy_valid (s : String) (i : Nat) : bdy s.toList i = String.Pos.Raw.isValid s ⟨i⟩ := by
+  apply Bool.eq_iff_iff.2
+  rw [bdy_iff, String.Pos.Raw.isValid_eq_true_iff, String.Pos.Raw.isValid_iff_exists_take_toList]
+  simp only [sz, size_list]
+
+
+-- model: `&s[i..]` for a character boundary `i`: the characters whose bytes start at or after byte `i` (UTF-8 is a concatenation of its characters' encodings; the standard library panics at a non-boundary, which no use here reaches).
+def dropB : List Char → Nat → List Char
+  | [], _ => []
+  | c :: cs, i => if i = 0 then c :: cs else dropB cs (i - c.utf8Size)
+-- model: the first `j` bytes of a string, `&s[..j]`, for a character boundary `j`.
+def takeB : List Char → Nat → List Char
+  | [], _ => []
+  | c :: cs, j => if j = 0 then [] else c :: takeB cs (j - c.utf8Size)
+-- model: `&s[i..]`, `&s[i..j]` and `&s[..j]` of a string at character boundaries.
+def hSliceFrom (s : String) (i : Nat) : String := String.ofList (dropB s.toList i)
+def hSlice (s : String) (i j : Nat) : String := String.ofList (takeB (dropB s.toList i) (j - i))
+def hSliceTo (s : String) (j : Nat) : String := String.ofList (takeB s.toList j)
+
+/-- `p` as an index if it is below `n`. -/
+def below (p : N) (n : Nat) : Option Nat := (p.toUsize).filter (fun i => decide (i < n))
+
+theorem below_spec {p : N} (hp : p.Ok) (n : Nat) (hn : n < 2 ^ 63) :
+    (p.val < n → below p n = some p.val) ∧ (n ≤ p.val → below p n = none) := by
+  have h := N.toUsize_spec hp
+  constructor
+  · intro h1
+    have := h.1 (by omega)
+    simp [below, this, h1]
+  · intro h1
+    by_cases h2 : p.val < 2 ^ 64
+    · have := h.1 h2
+      simp [below, this]; omega
+    · simp [below, h.2 (by omega)]
+
+theorem dropB_append (pre rest : List Char) : dropB (pre ++ rest) (sz pre) = rest := by
+  induction pre with
+  | nil => cases rest <;> simp [dropB]
+  | cons c pre ih =>
+    have := Char.utf8Size_pos c
+    simp only [List.cons_append, sz_cons, dropB]
+    rw [if_neg (by omega)]
+    have e : c.utf8Size + sz pre - c.utf8Size = sz pre := by omega
+    rw [e]; exact ih
+
+theorem getAux_lt (cs : List Char) (o p : Nat) (h : p < o) : String.Pos.Raw.utf8GetAux cs ⟨o⟩ ⟨p⟩ = default := by
+  induction cs generalizing o with
+  | nil => rfl
+  | cons c cs ih =>
+    have := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.utf8GetAux]
+    rw [if_neg (by intro h'; injection h' with h'; omega), e2]
+    exact ih _ (by omega)
+
+theorem getAux (cs : List Char) (o k : Nat) :
+    String.Pos.Raw.utf8GetAux cs ⟨o⟩ ⟨o + k⟩ = if bdy cs k = true ∧ k < sz cs then (dropB cs k).headD 'A' else 'A' := by
+  induction cs generalizing o k with
+  | nil => simp [String.Pos.Raw.utf8GetAux, bdy]
+  | cons c cs ih =>
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.utf8GetAux]
+    by_cases hk : k = 0
+    · subst hk; simp [bdy, dropB, sz_cons, Nat.pos_iff_ne_zero.1 hc]
+    · rw [if_neg (by intro h'; injection h' with h'; omega)]
+      by_cases h2 : c.utf8Size ≤ k
+      · have e : (⟨o + k⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (k - c.utf8Size)⟩ := by
+          congr 1; omega
+        rw [e2, e, ih]
+        simp [bdy, dropB, sz_cons, hk, h2]
+        have : (k - c.utf8Size < sz cs) ↔ (k < c.utf8Size + sz cs) := by omega
+        simp only [this]
+      · have := getAux_lt cs (o + c.utf8Size) (o + k) (by omega)
+        rw [e2, this]
+        simp [bdy, hk, h2]
+
+
+/-! ## The functions -/
+
+-- model: Rust `str::chars()` (the code points in order), `str::len()` (the number of UTF-8 bytes), `str::bytes()` (the UTF-8 bytes), `String::push` and `String::push_str` (append a `char` / a `&str`).
+def hChars (s : String) : List Char := s.toList
+def hLen (s : String) : Nat := s.utf8ByteSize
+def hBytes (s : String) : List UInt8 := s.toUTF8.toList
+def hPush (s : String) (c : Char) : String := s.push c
+def hPushStr (s t : String) : String := s ++ t
+
+/-- `Nat::from_usize`. -/
+def natOfUsize (n : Nat) : N := .small n
+
+/- source: runtime/rs/rt.rs
+pub fn str_length(s: &str) -> Nat {
+    Nat::from_usize(s.chars().count())
+}
+-/
+def strLength (s : String) : N := natOfUsize (hChars s).length
+
+theorem len_le (s : String) : s.length ≤ s.utf8ByteSize := by
+  rw [size_str, ← String.length_toList]
+  generalize s.toList = cs
+  induction cs with
+  | nil => simp
+  | cons c cs ih => simp; have := Char.utf8Size_pos c; omega
+
+theorem strLength_spec (s : String) (h : s.utf8ByteSize < 2 ^ 63) :
+    (strLength s).Ok ∧ (strLength s).val = s.length := by
+  have h1 := len_le s
+  exact ⟨by show s.length < 2 ^ 64; omega, rfl⟩
+
+/- source: runtime/rs/rt.rs
+pub fn str_chars(s: &str) -> List<char> {
+    s.chars().collect()
+}
+-/
+def strChars (s : String) : List Char := hChars s
+
+theorem strChars_spec (s : String) : strChars s = s.toList := rfl
+
+/- source: runtime/rs/rt.rs
+pub fn str_utf8(s: &str) -> List<u8> {
+    s.bytes().collect()
+}
+-/
+def strUtf8 (s : String) : List UInt8 := hBytes s
+
+theorem strUtf8_spec (s : String) : strUtf8 s = s.toUTF8.toList := rfl
+
+/- source: runtime/rs/rt.rs
+pub fn str_push(mut s: String, c: char) -> String {
+    s.push(c);
+    s
+}
+-/
+def strPush (s : String) (c : Char) : String := hPush s c
+
+theorem strPush_spec (s : String) (c : Char) : strPush s c = s.push c := rfl
+
+/- source: runtime/rs/rt.rs
+pub fn str_utf8_size(s: &str) -> Nat {
+    Nat::from_usize(s.len())
+}
+-/
+def strUtf8Size (s : String) : N := natOfUsize (hLen s)
+
+theorem strUtf8Size_spec (s : String) (h : s.utf8ByteSize < 2 ^ 63) :
+    (strUtf8Size s).Ok ∧ (strUtf8Size s).val = s.utf8ByteSize :=
+  ⟨by show s.utf8ByteSize < 2 ^ 64; omega, rfl⟩
+
+/- source: runtime/rs/rt.rs
+pub fn str_is_valid(s: &str, p: &Nat) -> bool {
+    match below(p, s.len()) {
+        Some(i) => s.is_char_boundary(i),
+        None => p.to_usize() == Some(s.len()),
+    }
+}
+-/
+def strIsValid (s : String) (p : N) : Bool :=
+  match below p (hLen s) with
+  | some i => hIsCharBoundary s i
+  | none => decide (p.toUsize = some (hLen s))
+
+theorem strIsValid_spec (s : String) (p : N) (hp : p.Ok) (h : s.utf8ByteSize < 2 ^ 63) :
+    strIsValid s p = String.Pos.Raw.isValid s ⟨p.val⟩ := by
+  have hb := below_spec hp s.utf8ByteSize h
+  have hu := N.toUsize_spec hp
+  by_cases h1 : p.val < s.utf8ByteSize
+  · simp only [strIsValid, hLen, hb.1 h1]
+    exact ibc s _
+  · simp only [strIsValid, hLen, hb.2 (by omega)]
+    have hn : ¬ (⟨p.val⟩ : String.Pos.Raw) < s.rawEndPos := by
+      simp only [String.Pos.Raw.lt_iff, String.byteIdx_rawEndPos]; omega
+    unfold String.Pos.Raw.isValid
+    rw [dif_neg hn]
+    apply Bool.eq_iff_iff.2
+    simp only [decide_eq_true_eq, String.Pos.Raw.ext_iff, String.byteIdx_rawEndPos]
+    by_cases h2 : p.val < 2 ^ 64
+    · rw [hu.1 h2]; simp
+    · rw [hu.2 (by omega)]; simp; omega
+
+/- source: runtime/rs/rt.rs
+pub fn str_get(s: &str, p: &Nat) -> char {
+    match below(p, s.len()) {
+        Some(i) if s.is_char_boundary(i) => s[i..].chars().next().unwrap_or('A'),
+        _ => 'A',
+    }
+}
+-/
+def strGet (s : String) (p : N) : Char :=
+  match below p (hLen s) with
+  | some i => if hIsCharBoundary s i then (hChars (hSliceFrom s i)).head?.getD 'A' else 'A'
+  | none => 'A'
+
+theorem strGet_spec (s : String) (p : N) (hp : p.Ok) (h : s.utf8ByteSize < 2 ^ 63) :
+    strGet s p = String.Pos.Raw.get s ⟨p.val⟩ := by
+  have hb := below_spec hp s.utf8ByteSize h
+  have ga := getAux s.toList 0 p.val
+  rw [Nat.zero_add] at ga
+  have gg : String.Pos.Raw.get s ⟨p.val⟩ = String.Pos.Raw.utf8GetAux s.toList ⟨0⟩ ⟨p.val⟩ := rfl
+  rw [gg, ga]
+  have hs := size_str s
+  by_cases h1 : p.val < s.utf8ByteSize
+  · simp only [strGet, hLen, hb.1 h1]
+    rw [ibc, ← bdy_valid]
+    by_cases h2 : bdy s.toList p.val = true
+    · have hlt : p.val < sz s.toList := by simp only [sz]; omega
+      simp [h2, hlt, hSliceFrom, hChars, List.headD_eq_head?_getD]
+    · simp [h2]
+  · simp only [strGet, hLen, hb.2 (by omega)]
+    have : ¬ p.val < sz s.toList := by simp only [sz]; omega
+    simp [this]
+
+
+/-! ### `str_prev` -/
+
+/-- The Rust loop `while j > 0 && !s.is_char_boundary(j) { j -= 1; }`, as a recursion on `j`, over any boundary test. -/
+def scanDown (b : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | j + 1 => if !b (j + 1) then scanDown b j else j + 1
+
+theorem bdy_zero (cs : List Char) : bdy cs 0 = true := by cases cs <;> simp [bdy]
+
+theorem scanDown_cons_lt (c : Char) (cs : List Char) (j : Nat) (h : j < c.utf8Size) :
+    scanDown (bdy (c :: cs)) j = 0 := by
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+    have : bdy (c :: cs) (j + 1) = false := by
+      simp only [bdy]; simp; omega
+    simp [scanDown, this, ih (by omega)]
+
+theorem scanDown_cons_ge (c : Char) (cs : List Char) (j : Nat) (h : c.utf8Size ≤ j) :
+    scanDown (bdy (c :: cs)) j = c.utf8Size + scanDown (bdy cs) (j - c.utf8Size) := by
+  have hc := Char.utf8Size_pos c
+  induction j with
+  | zero => omega
+  | succ j ih =>
+    by_cases h1 : c.utf8Size = j + 1
+    · have : bdy (c :: cs) (j + 1) = true := by simp [bdy, ← h1, bdy_zero]
+      have e0 : j + 1 - c.utf8Size = 0 := by omega
+      simp only [scanDown, this, e0]
+      simp [← h1]
+    · have h2 := ih (by omega)
+      have e : j + 1 - c.utf8Size = (j - c.utf8Size) + 1 := by omega
+      have hb : bdy (c :: cs) (j + 1) = bdy cs ((j - c.utf8Size) + 1) := by
+        simp only [bdy]; simp [h, e]
+      rw [e]
+      simp only [scanDown, hb, h2]
+      split <;> simp_all <;> omega
+
+theorem prevAux (cs : List Char) (o m : Nat) (h1 : 1 ≤ m) (h2 : m ≤ sz cs) :
+    String.Pos.Raw.utf8PrevAux cs ⟨o⟩ ⟨o + m⟩ = ⟨o + scanDown (bdy cs) (m - 1)⟩ := by
+  induction cs generalizing o m with
+  | nil => simp at h2; omega
+  | cons c cs ih =>
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [String.Pos.Raw.utf8PrevAux, e2]
+    by_cases h3 : m ≤ c.utf8Size
+    · rw [if_pos (by simp [String.Pos.Raw.le_iff]; omega), scanDown_cons_lt c cs (m - 1) (by omega)]
+      rfl
+    · rw [if_neg (by simp [String.Pos.Raw.le_iff]; omega)]
+      have e : (⟨o + m⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (m - c.utf8Size)⟩ := by
+        congr 1; omega
+      rw [e, ih _ _ (by omega) (by simp [sz_cons] at h2; omega), scanDown_cons_ge c cs (m - 1) (by omega)]
+      have : m - 1 - c.utf8Size = m - c.utf8Size - 1 := by omega
+      rw [this]
+      congr 1; omega
+
+theorem prevAux_big (cs : List Char) (o m : Nat) (h : sz cs < m) :
+    String.Pos.Raw.utf8PrevAux cs ⟨o⟩ ⟨o + m⟩ = ⟨o + m - 1⟩ := by
+  induction cs generalizing o m with
+  | nil => rfl
+  | cons c cs ih =>
+    have hc := Char.utf8Size_pos c
+    have e2 : (⟨o⟩ : String.Pos.Raw) + c = ⟨o + c.utf8Size⟩ := rfl
+    simp only [sz_cons] at h
+    simp only [String.Pos.Raw.utf8PrevAux, e2]
+    rw [if_neg (by simp [String.Pos.Raw.le_iff]; omega)]
+    have e : (⟨o + m⟩ : String.Pos.Raw) = ⟨(o + c.utf8Size) + (m - c.utf8Size)⟩ := by
+      congr 1; omega
+    rw [e, ih _ _ (by omega)]
+    congr 1; omega
+
+
+theorem scanDown_le (b : Nat → Bool) (j : Nat) : scanDown b j ≤ j := by
+  induction j with
+  | zero => exact Nat.le_refl _
+  | succ j ih => simp only [scanDown]; split <;> omega
+
+theorem scanDown_ext (b b' : Nat → Bool) (h : ∀ i, b i = b' i) (j : Nat) : scanDown b j = scanDown b' j := by
+  induction j with
+  | zero => rfl
+  | succ j ih => simp [scanDown, h, ih]
+
+/- source: runtime/rs/rt.rs
+pub fn str_prev(s: &str, p: &Nat) -> Nat {
+    match p.to_usize() {
+        Some(0) => Nat::from_usize(0),
+        Some(i) if i <= s.len() => {
+            let mut j = i - 1;
+            while j > 0 && !s.is_char_boundary(j) {
+                j -= 1;
+            }
+            Nat::from_usize(j)
+        }
+        _ => p.clone() - Nat::from_usize(1),
+    }
+}
+-/
+def strPrev (s : String) (p : N) : N :=
+  match p.toUsize with
+  | some 0 => natOfUsize 0
+  | some i =>
+    if i ≤ hLen s then natOfUsize (scanDown (hIsCharBoundary s) (i - 1))
+    else natSub p (natOfUsize 1)
+  | none => natSub p (natOfUsize 1)
+
+theorem strPrev_spec (s : String) (p : N) (hp : p.Ok) (h : s.utf8ByteSize < 2 ^ 63) :
+    (strPrev s p).Ok ∧ (strPrev s p).val = (String.Pos.Raw.prev s ⟨p.val⟩).byteIdx := by
+  have hu := N.toUsize_spec hp
+  have hpv : String.Pos.Raw.prev s ⟨p.val⟩ = String.Pos.Raw.utf8PrevAux s.toList ⟨0⟩ ⟨p.val⟩ := rfl
+  have hsz : sz s.toList = s.utf8ByteSize := (size_str s).symm
+  have hok1 : (natOfUsize 1).Ok ∧ (natOfUsize 1).val = 1 := ⟨by show 1 < 2 ^ 64; omega, rfl⟩
+  have big : s.utf8ByteSize < p.val → (natSub p (natOfUsize 1)).Ok ∧
+      (natSub p (natOfUsize 1)).val = (String.Pos.Raw.prev s ⟨p.val⟩).byteIdx := by
+    intro hlt
+    have := natSub_spec hp hok1.1
+    rw [hok1.2] at this
+    have e := prevAux_big s.toList 0 p.val (by omega)
+    rw [Nat.zero_add] at e
+    rw [hpv, e]
+    exact ⟨this.1, by rw [this.2]⟩
+  by_cases h0 : p.val = 0
+  · have h2 : p.val < 2 ^ 64 := by have : p.val = 0 := h0; omega
+    have : strPrev s p = natOfUsize 0 := by
+      simp only [strPrev, hu.1 h2, h0]
+    rw [this]
+    have e : (⟨p.val⟩ : String.Pos.Raw) = 0 := by ext; simp [h0]
+    rw [e, String.Pos.Raw.prev_zero]
+    exact ⟨by show 0 < 2 ^ 64; omega, rfl⟩
+  · by_cases hle : p.val ≤ s.utf8ByteSize
+    · have h2 : p.val < 2 ^ 64 := by omega
+      obtain ⟨k, hk⟩ : ∃ k, p.val = k + 1 := ⟨p.val - 1, by omega⟩
+      have : strPrev s p = natOfUsize (scanDown (hIsCharBoundary s) k) := by
+        have hh := hu.1 h2
+        rw [hk] at hh
+        simp only [strPrev, hh]
+        rw [if_pos (show k + 1 ≤ hLen s by unfold hLen; omega)]
+        simp
+      rw [this, hpv]
+      have e := prevAux s.toList 0 p.val (by omega) (by omega)
+      rw [Nat.zero_add] at e
+      rw [e]
+      have : scanDown (hIsCharBoundary s) k = scanDown (bdy s.toList) k :=
+        scanDown_ext _ _ (fun i => by rw [ibc, bdy_valid]) k
+      refine ⟨by have := scanDown_le (hIsCharBoundary s) k; show _ < 2 ^ 64; omega, ?_⟩
+      show scanDown (hIsCharBoundary s) k = _
+      rw [this]; simp [hk]
+    · have hlt : s.utf8ByteSize < p.val := by omega
+      have e : strPrev s p = natSub p (natOfUsize 1) := by
+        by_cases h2 : p.val < 2 ^ 64
+        · have hh := hu.1 h2
+          obtain ⟨k, hk⟩ : ∃ k, p.val = k + 1 := ⟨p.val - 1, by omega⟩
+          rw [hk] at hh
+          simp only [strPrev, hh]
+          rw [if_neg (show ¬ k + 1 ≤ hLen s by unfold hLen; omega)]
+        · simp only [strPrev, hu.2 (by omega)]
+      rw [e]; exact big hlt
 
 end Correctness.Runtime.RustStr
