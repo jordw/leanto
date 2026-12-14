@@ -4288,6 +4288,10 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
     return .prim op (.method "max") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
   | _, _ => refuseB s!"the primitive {op.name}"
 
+/-- The tree arms `ts` in the order of the IR's `arms` (the tree is checked arm by arm). -/
+partial def inIrOrder (arms : List Arm) (ts : List Ast.RArm) : List Ast.RArm :=
+  arms.filterMap fun | .mk n _ _ => ts.find? fun | .mk c .. => c == n
+
 /-- A block's statements (`block`, `stmt`); in `.tail`/`.value` mode its last statement is its value. -/
 partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt) := do
   let n := b.length
@@ -4403,7 +4407,12 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
     let (_, noneB) := armOf' "none"
     let (sbs, someB) := armOf' "some"
     match usedBinds sbs someB with
-    | [] => refuseB "a match on an option that binds nothing"
+    | [] =>
+      if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
+      let scrut ← bUse d .place none
+      let noneA ← bStmts noneB m (ind + 1)
+      let someA ← bStmts someB m (ind + 1)
+      return .match_ none scrut mty (inIrOrder arms [Ast.RArm.mk "none" [] "" [] noneA, .mk "some" sbs "" [] someA]) none
     | (_, l) :: _ =>
       if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
       let lid ← localId l
@@ -4413,9 +4422,29 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
       let rarms ← arms.mapM fun (a : Arm) => match a with
         | .mk c bs b => do pure (Ast.RArm.mk c bs (if c == "none" then nonePat else somePat) [] (← bStmts b m (ind + 2)))
       -- the arms in the order `None`, `Some`
-      let rarms := (rarms.filter fun | .mk c .. => c == "none") ++ (rarms.filter fun | .mk c .. => c != "none")
       let _ := noneB
       return .match_ none scrut mty rarms none
+  | .match_ d mty@(.except ..) arms dflt =>
+    -- `matchExpr`'s plain form for an except: `match r { Ok(a) => …, Err(e) => … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (obs, okB) := armOf' "ok"
+    let (ebs, errB) := armOf' "error"
+    if arms.length != 2 || dflt.isSome then refuseB "a match on an except with a default arm"
+    let okU := usedBinds obs okB
+    let errU := usedBinds ebs errB
+    let pat (c : String) (u : List (String × String)) : BM String := do
+      match u with
+      | (_, l) :: _ => return s!"{c}({← localId l})"
+      | [] => return s!"{c}(_)"
+    let scrut ← if okU.isEmpty && errU.isEmpty then bUse d .place none else bUse d .val none
+    let okA ← bStmts okB m (ind + 2)
+    let errA ← bStmts errB m (ind + 2)
+    let okP ← pat "Ok" okU
+    let errP ← pat "Err" errU
+    return .match_ none scrut mty (inIrOrder arms [Ast.RArm.mk "ok" obs okP [] okA, .mk "error" ebs errP [] errA]) none
   | .match_ d (.list et) arms dflt =>
     -- `matchExpr`'s list form: `if xs.is_empty() { nil } else { let head = xs[0].clone(); … }`
     let armOf' (c : String) : List (String × String) × List Stmt :=

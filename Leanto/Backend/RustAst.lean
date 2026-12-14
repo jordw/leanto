@@ -196,6 +196,13 @@ def takeLet? : RStmt → List RStmt → Option (String × Bool × String × List
     if s == s' && s == s'' then some (id, m, s, rest) else none
   | _, _ => none
 
+/-- The arms of an option or except match in the order the printer writes them: `None`/`Ok` first. -/
+def armOrder (ty : Ty) (arms : List RArm) : List RArm :=
+  match ty with
+  | .option _ => (arms.filter fun | .mk c .. => c == "none") ++ (arms.filter fun | .mk c .. => c != "none")
+  | .except .. => (arms.filter fun | .mk c .. => c == "ok") ++ (arms.filter fun | .mk c .. => c != "ok")
+  | _ => arms
+
 mutual
 /-- The text of an expression at indentation `ind` (the column of the statement it
 is in) and its precedence level. -/
@@ -326,10 +333,11 @@ partial def valueText (ind : Nat) (ts : List RAssign) : String :=
   | _ => s!"({", ".intercalate (ts.map (exprText ind ·.e))})"
 
 /-- A match on a list, written `if xs.is_empty() { nil } else { pre; cons }`: the arms by constructor. -/
-partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) : String :=
+partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) (n1 n2 sfx : String := "") : String :=
+  let (n1, n2, sfx) := if n1.isEmpty then ("nil", "cons", ".is_empty()") else (n1, n2, sfx)
   let (s, p) := pE ind sc
-  let nilB := match arms.find? (fun | .mk c .. => c == "nil") with | some (.mk _ _ _ _ b) => b | none => []
-  let (pre, consB) := match arms.find? (fun | .mk c .. => c == "cons") with
+  let nilB := match arms.find? (fun | .mk c .. => c == n1) with | some (.mk _ _ _ _ b) => b | none => []
+  let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
     | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
   let tb := pBlockBody nilB ind
   let eb := if pre.isEmpty then
@@ -337,7 +345,7 @@ partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) : String :=
         | [.if_ none c2 t2 e2] => pIf c2 t2 e2 ind
         | _ => pBlockBody consB ind)
     else s!"\{\n{String.join (pre.map fun l => s!"{padOf (ind + 1)}{l}\n")}{pBlock consB (ind + 1)}{padOf ind}}"
-  s!"if {paren p 19 s}.is_empty() {tb} else {eb}"
+  s!"if {paren p 19 s}{sfx} {tb} else {eb}"
 
 /-- An `if` as text starting at the current column. -/
 partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
@@ -370,7 +378,14 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
     match join with
     | none => s!"{pad}{pListIf sc arms ind}\n"
     | some pat => s!"{pad}let {pat} = {pListIf sc arms ind};\n"
-  | .match_ join sc _ arms d =>
+  | .match_ join sc ty arms0 d =>
+    let arms := armOrder ty arms0
+    if (match ty with | .option _ => d.isNone && !arms.any (fun | .mk c _ pat _ _ => c == "some" && !pat.isEmpty) | _ => false) then
+      let t := pListIf sc arms ind "none" "some" ".is_none()"
+      match join with
+      | none => s!"{pad}{t}\n"
+      | some pat => s!"{pad}let {pat} = {t};\n"
+    else
     let one := fun (pat : String) (pre : List String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
       if !pre.isEmpty then none else
@@ -508,20 +523,28 @@ partial def canonS : RStmt → String
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
-  | .match_ join sc (.list _) arms _ =>
-    let nilB := match arms.find? (fun | .mk c .. => c == "nil") with | some (.mk _ _ _ _ b) => b | none => []
-    let (pre, consB) := match arms.find? (fun | .mk c .. => c == "cons") with
+  | .match_ join sc (.list _) arms _ => canonListIf join sc arms "nil" "cons" ".is_empty()"
+  | .match_ join sc ty arms0 d =>
+    let arms := armOrder ty arms0
+    if (match ty with | .option _ => d.isNone && !arms.any (fun | .mk c _ pat _ _ => c == "some" && !pat.isEmpty) | _ => false)
+    then canonListIf join sc arms "none" "some" ".is_none()"
+    else canonMatch join sc arms d
+
+partial def canonListIf (join : Option String) (sc : RExpr) (arms : List RArm) (n1 n2 sfx : String) : String :=
+    let nilB := match arms.find? (fun | .mk c .. => c == n1) with | some (.mk _ _ _ _ b) => b | none => []
+    let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
       | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
     let eb := if pre.isEmpty then
         (match consB with
           | [.if_ none c2 t2 e2] => canonIf c2 t2 e2
           | _ => s!"\{{canonB consB}}")
       else s!"\{{String.join (pre.map noWs)}{canonB consB}}"
-    let m := s!"if{canonE sc}.is_empty()\{{canonB nilB}}else{eb}"
+    let m := s!"if{canonE sc}{sfx}\{{canonB nilB}}else{eb}"
     match join with
     | none => m
     | some pat => s!"let{noWs pat}={m};"
-  | .match_ join sc _ arms d =>
+
+partial def canonMatch (join : Option String) (sc : RExpr) (arms : List RArm) (d : Option (List RStmt)) : String :=
     let m := s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
     match join with
     | none => m
