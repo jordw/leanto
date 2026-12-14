@@ -106,4 +106,206 @@ theorem spl_miss (ps : List Char) (c : Char) (w acc : List Char)
     spl ps acc (c :: w) = spl ps (c :: acc) w := by
   rw [spl]; simp only [h, ↓reduceDIte]
 
+/-! ## Lean's `String.splitOnAux` is `spl` -/
+
+theorem ofList_extract_mid (pre mid rest : List Char) :
+    String.Pos.Raw.extract (String.ofList (pre ++ mid ++ rest)) ⟨(bytesL pre).length⟩
+      ⟨(bytesL pre).length + (bytesL mid).length⟩ = String.ofList mid := by
+  have := extract_mid pre mid rest
+  exact String.ofList_toList.symm.trans (congrArg String.ofList this)
+
+theorem bl_snoc (X : List Char) (c : Char) : (bytesL (X ++ [c])).length = (bytesL X).length + c.utf8Size := by
+  rw [bytesL_append, List.length_append, bytesL_cons', bytesL_nil, List.append_nil, encBytes_length]
+
+theorem bl_pos (xs : List Char) (h : xs ≠ []) : 0 < (bytesL xs).length := by
+  cases xs with
+  | nil => exact absurd rfl h
+  | cons c cs => rw [bytesL_cons', List.length_append, encBytes_length]; have := Char.utf8Size_pos c; omega
+
+theorem splitAux (ps : List Char) (hps : ps ≠ []) : ∀ (n : Nat) (A u m m' t : List Char) (r : List String),
+    ps = m ++ m' → m' ≠ [] →
+    (m.length + t.length) * (ps.length + 1) + (ps.length - m.length) < n →
+    String.splitOnAux (String.ofList (A ++ u ++ m ++ t)) (String.ofList ps) ⟨(bytesL A).length⟩
+      ⟨(bytesL (A ++ u ++ m)).length⟩ ⟨(bytesL m).length⟩ r =
+    r.reverse ++ (spl ps u.reverse (m ++ t)).map String.ofList := by
+  intro n
+  induction n with
+  | zero => intro A u m m' t r _ _ h; omega
+  | succ n ih =>
+    intro A u m m' t r hps' hm' hn
+    rw [String.splitOnAux]
+    cases t with
+    | nil =>
+      have hend : (⟨(bytesL (A ++ u ++ m)).length⟩ : String.Pos.Raw).atEnd (String.ofList (A ++ u ++ m ++ [])) = true := by
+        show decide _ = true
+        simp [size_ofList, bytesL_append]
+      rw [hend]
+      simp only [↓reduceIte]
+      have hlen : m.length < ps.length := by
+        rw [hps']; cases m' with
+        | nil => exact absurd rfl hm'
+        | cons => simp
+      simp only [List.append_nil]
+      rw [spl_short ps m u.reverse hlen]
+      have := ofList_extract_mid A (u ++ m) []
+      simp only [List.append_nil, List.append_assoc] at this ⊢
+      have e1 : (bytesL (A ++ (u ++ m))).length = (bytesL A).length + (bytesL (u ++ m)).length := by
+        rw [bytesL_append, List.length_append]
+      rw [e1, this]
+      simp
+    | cons c t' =>
+      obtain ⟨x, m1, hm1⟩ : ∃ x m1, m' = x :: m1 := by
+        cases m' with
+        | nil => exact absurd rfl hm'
+        | cons x m1 => exact ⟨x, m1, rfl⟩
+      subst hm1
+      have hcs := char_at_boundary (A ++ u ++ m) c t'
+      have hcx := char_at_boundary m x m1
+      have hsz : (String.ofList (A ++ u ++ m ++ c :: t')).utf8ByteSize = (bytesL (A ++ u ++ m)).length + (bytesL (c :: t')).length := by
+        rw [size_ofList, bytesL_append, List.length_append]
+      have hnend : (⟨(bytesL (A ++ u ++ m)).length⟩ : String.Pos.Raw).atEnd (String.ofList (A ++ u ++ m ++ c :: t')) = false := by
+        show decide _ = false
+        rw [hsz]
+        have : 0 < (bytesL (c :: t')).length := by
+          rw [bytesL_cons', List.length_append, encBytes_length]; have := Char.utf8Size_pos c; omega
+        simp; omega
+      rw [hnend]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have hgs : String.Pos.Raw.get (String.ofList (A ++ u ++ m ++ c :: t')) ⟨(bytesL (A ++ u ++ m)).length⟩ = c := hcs.2.2
+      have hgp : String.Pos.Raw.get (String.ofList ps) ⟨(bytesL m).length⟩ = x := by
+        rw [hps']; exact hcx.2.2
+      rw [hgs, hgp]
+      by_cases hcx' : c = x
+      · subst hcx'
+        simp only [beq_self_eq_true, ↓reduceIte]
+        have hn1 : String.Pos.Raw.next (String.ofList (A ++ u ++ m ++ c :: t')) ⟨(bytesL (A ++ u ++ m)).length⟩
+            = ⟨(bytesL (A ++ u ++ (m ++ [c]))).length⟩ := by
+          unfold String.Pos.Raw.next
+          rw [hgs, ← List.append_assoc (A ++ u), bl_snoc]; rfl
+        have hn2 : String.Pos.Raw.next (String.ofList ps) ⟨(bytesL m).length⟩ = ⟨(bytesL (m ++ [c])).length⟩ := by
+          unfold String.Pos.Raw.next
+          rw [hgp, bl_snoc]; rfl
+        rw [hn1, hn2]
+        have hxs : A ++ u ++ m ++ c :: t' = A ++ u ++ (m ++ [c]) ++ t' := by simp
+        by_cases hm1 : m1 = []
+        · subst hm1
+          have hat : String.Pos.Raw.atEnd (String.ofList ps) ⟨(bytesL (m ++ [c])).length⟩ = true := by
+            show decide _ = true
+            rw [size_ofList, hps']; simp
+          rw [hat]
+          simp only [↓reduceIte]
+          have hpl : (bytesL (m ++ [c])).length = (bytesL ps).length := by rw [hps']
+          have hne : ps ≠ [] := hps
+          -- the part before the match
+          have hex := ofList_extract_mid A u (m ++ [c] ++ t')
+          have hun : (⟨(bytesL (A ++ u ++ (m ++ [c]))).length⟩ : String.Pos.Raw).unoffsetBy ⟨(bytesL (m ++ [c])).length⟩
+              = ⟨(bytesL A).length + (bytesL u).length⟩ := by
+            show (⟨_ - _⟩ : String.Pos.Raw) = _
+            congr 1
+            simp only [bytesL_append, List.length_append]; omega
+          rw [hun]
+          have hxs' : A ++ u ++ m ++ c :: t' = (A ++ u ++ ps) ++ [] ++ [] ++ t' := by
+            rw [hps']; simp
+          have hxs'' : A ++ u ++ m ++ c :: t' = A ++ u ++ (m ++ c :: t') := by simp
+          rw [hxs'']
+          have hex2 : String.Pos.Raw.extract (String.ofList (A ++ u ++ (m ++ c :: t'))) ⟨(bytesL A).length⟩
+              ⟨(bytesL A).length + (bytesL u).length⟩ = String.ofList u := by
+            have e : A ++ u ++ (m ++ [c] ++ t') = A ++ u ++ (m ++ c :: t') := by simp
+            rw [e] at hex
+            exact hex
+          rw [hex2]
+          have hA : A ++ u ++ ps = A ++ u ++ (m ++ [c]) := by rw [hps']
+          have hl : ps.length = m.length + 1 := by rw [hps']; simp
+          have key := ih (A ++ u ++ ps) [] [] ps t' (String.ofList u :: r) (by simp) hps (by
+            simp only [List.length_nil, Nat.zero_add, Nat.sub_zero]
+            simp only [List.length_cons] at hn
+            have h3 : t'.length * (ps.length + 1) + (ps.length) < (m.length + (t'.length + 1)) * (ps.length + 1) + (ps.length - m.length) := by
+              have : (m.length + (t'.length + 1)) * (ps.length + 1) = t'.length * (ps.length + 1) + (m.length + 1) * (ps.length + 1) := by
+                rw [← Nat.add_mul]; congr 1; omega
+              rw [this]
+              have : (m.length + 1) * (ps.length + 1) ≥ ps.length + 1 := Nat.le_mul_of_pos_left _ (by omega)
+              omega
+            omega)
+          have e1 : A ++ u ++ ps ++ [] ++ [] ++ t' = A ++ u ++ (m ++ c :: t') := by rw [hps']; simp
+          rw [e1, hA, List.append_nil, List.append_nil] at key
+          rw [bytesL_nil, List.length_nil] at key
+          have hsp : m ++ c :: t' = ps ++ t' := by rw [hps']; simp
+          have hspl : spl ps u.reverse (m ++ c :: t') = u :: spl ps [] t' := by
+            rw [hsp, spl_hit ps t' _ hps, List.reverse_reverse]
+          rw [hspl]
+          show String.splitOnAux _ _ _ _ ⟨0⟩ _ = _
+          rw [key]
+          simp
+        · have hat : String.Pos.Raw.atEnd (String.ofList ps) ⟨(bytesL (m ++ [c])).length⟩ = false := by
+            show decide _ = false
+            have := bl_pos m1 hm1
+            rw [bl_snoc, size_ofList, hps', bytesL_append, bytesL_cons', List.length_append, List.length_append, encBytes_length]
+            have h2 : 0 < (bytesL m1).length := this
+            simp only [ge_iff_le, decide_eq_false_iff_not, Nat.not_le]
+            omega
+          rw [hat]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          rw [hxs]
+          have := ih A u (m ++ [c]) m1 t' r (by rw [hps']; simp) hm1 (by
+            have e : ((m ++ [c]).length + t'.length) = (m.length + (c :: t').length) := by simp; omega
+            have hl : ps.length = m.length + 1 + m1.length := by rw [hps']; simp; omega
+            have h1 : 0 < m1.length := List.length_pos_iff.2 hm1
+            rw [e]
+            simp only [List.length_append, List.length_cons, List.length_nil]
+            simp only [List.length_cons] at hn
+            omega)
+          rw [this]
+          have : m ++ c :: t' = (m ++ [c]) ++ t' := by simp
+          rw [this]
+      · have hne : (c == x) = false := by simpa using hcx'
+        simp only [hne, Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨x0, w', hw⟩ : ∃ x0 w', m ++ c :: t' = x0 :: w' ∧ (m = [] ∨ ∃ m2, m = x0 :: m2) := by
+          cases m with
+          | nil => exact ⟨c, t', rfl, Or.inl rfl⟩
+          | cons y m2 => exact ⟨y, m2 ++ c :: t', rfl, Or.inr ⟨m2, rfl⟩⟩
+        obtain ⟨hw1, hw2⟩ := hw
+        have hxs : A ++ u ++ m ++ c :: t' = A ++ u ++ x0 :: w' := by
+          rw [← hw1]; simp
+        have hch := char_at_boundary (A ++ u) x0 w'
+        have hun : (⟨(bytesL (A ++ u ++ m)).length⟩ : String.Pos.Raw).unoffsetBy ⟨(bytesL m).length⟩
+            = ⟨(bytesL (A ++ u)).length⟩ := by
+          show (⟨_ - _⟩ : String.Pos.Raw) = _
+          congr 1
+          simp only [bytesL_append, List.length_append]; omega
+        rw [hun]
+        have hnx : String.Pos.Raw.next (String.ofList (A ++ u ++ m ++ c :: t')) ⟨(bytesL (A ++ u)).length⟩
+            = ⟨(bytesL (A ++ (u ++ [x0]) ++ [])).length⟩ := by
+          unfold String.Pos.Raw.next
+          rw [hxs, hch.2.2]
+          rw [List.append_nil, ← List.append_assoc, bl_snoc]; rfl
+        rw [hnx]
+        have hnp : ¬ (ps ≠ [] ∧ ps.isPrefixOf (x0 :: w') = true) := by
+          rintro ⟨-, hp⟩
+          have hpre := List.isPrefixOf_iff_prefix.1 hp
+          rw [← hw1, hps'] at hpre
+          have := (List.prefix_append_right_inj m).1 hpre
+          rw [List.cons_prefix_cons] at this
+          exact hcx' this.1.symm
+        have hspl : spl ps u.reverse (m ++ c :: t') = spl ps (u ++ [x0]).reverse ([] ++ w') := by
+          rw [hw1, spl_miss ps x0 w' _ hnp]; simp
+        rw [hspl]
+        have hl : ps.length = m.length + 1 + m1.length := by rw [hps']; simp; omega
+        have key := ih A (u ++ [x0]) [] ps w' r (by simp) hps (by
+          have hlw : w'.length = m.length + t'.length := by
+            have := congrArg List.length hw1
+            simp only [List.length_append, List.length_cons] at this; omega
+          have e : (m.length + (t'.length + 1)) * (ps.length + 1) =
+              (m.length + t'.length) * (ps.length + 1) + (ps.length + 1) := by
+            rw [show m.length + (t'.length + 1) = (m.length + t'.length) + 1 by omega, Nat.add_mul, Nat.one_mul]
+          simp only [List.length_cons] at hn
+          rw [e] at hn
+          simp only [List.length_nil, Nat.zero_add, Nat.sub_zero, hlw]
+          omega)
+        have e1 : A ++ (u ++ [x0]) ++ [] ++ w' = A ++ u ++ x0 :: w' := by simp
+        rw [e1, bytesL_nil, List.length_nil] at key
+        rw [hxs]
+        show String.splitOnAux _ _ _ _ ⟨0⟩ _ = _
+        rw [key]
+
+
 end Correctness.Runtime.TSString
