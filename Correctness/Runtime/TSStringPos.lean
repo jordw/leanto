@@ -434,4 +434,163 @@ theorem strGet_correct (xs : List Char) (p : Nat) :
   rw [String.toList_ofList]
   rfl
 
+/-! ## `strPrev` -/
+
+/-- The loop `while (i > 0 && !charStart(u, i)) i--`: the index it stops at. -/
+def prevLoop (u : Option (List Nat)) : Nat → Nat
+  | 0 => 0
+  | i + 1 => if charStart u (i + 1) then i + 1 else prevLoop u i
+
+def prevLoopB (B : List Nat) : Nat → Nat
+  | 0 => 0
+  | i + 1 => if charStartB B (i + 1) then i + 1 else prevLoopB B i
+
+theorem prevLoop_view (xs : List Char) (i : Nat) :
+    prevLoop (utf8Of (enc xs)) i = prevLoopB (bytesL xs) i := by
+  induction i with
+  | zero => rfl
+  | succ i ih => simp only [prevLoop, prevLoopB, view_charStart, ih]
+
+theorem charStartB_nil (i : Nat) : charStartB [] i = true := by
+  simp [charStartB, byteAt]
+
+theorem charStartB_zero (cs : List Char) : charStartB (bytesL cs) 0 = true := by
+  cases cs with
+  | nil => rw [bytesL_nil]; exact charStartB_nil 0
+  | cons c cs =>
+    obtain ⟨l, t, hE, hl, -⟩ := encShape c
+    rw [bytesL_cons', hE]
+    unfold charStartB byteAt
+    simp only [List.cons_append, List.getD_cons_zero]
+    simpa [cont] using hl
+
+theorem charStartB_append_right (E B : List Nat) (j : Nat) :
+    charStartB (E ++ B) (E.length + j) = charStartB B j := by
+  unfold charStartB; rw [byteAt_append_right]
+
+theorem prevLoopB_shift (E B : List Nat) (h0 : charStartB B 0 = true) (j : Nat) :
+    prevLoopB (E ++ B) (E.length + j) = E.length + prevLoopB B j := by
+  induction j with
+  | zero =>
+    obtain h | ⟨e, he⟩ : E.length = 0 ∨ ∃ e, E.length = e + 1 := by
+      cases hh : E.length with
+      | zero => exact Or.inl rfl
+      | succ e => exact Or.inr ⟨e, rfl⟩
+    · rw [h]; simp [prevLoopB]
+    · have hc := charStartB_append_right E B 0
+      rw [h0, Nat.add_zero, he] at hc
+      rw [Nat.add_zero, he]
+      simp [prevLoopB, hc]
+  | succ j ih =>
+    have e : E.length + (j + 1) = (E.length + j) + 1 := by omega
+    rw [e]
+    unfold prevLoopB
+    have hc := charStartB_append_right E B (j + 1)
+    rw [e] at hc
+    rw [hc]
+    by_cases h : charStartB B (j + 1) = true
+    · simp [h]; omega
+    · simp only [h, ↓reduceIte]
+      rw [ih]
+      simp [prevLoopB, h]
+
+theorem prevLoopB_lead (c : Char) (B : List Nat) (j : Nat) (hj : j < c.utf8Size) :
+    prevLoopB (encBytes c ++ B) j = 0 := by
+  obtain ⟨l, t, hE, hl, -, ht, hlen, -⟩ := encShape c
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+    unfold prevLoopB
+    have hcont : charStartB (encBytes c ++ B) (j + 1) = false := by
+      rw [hE]
+      unfold charStartB
+      rw [byteAt_cons_tail _ _ _ _ (by omega) (by omega)]
+      have hmem : byteAt t j ∈ t := by
+        unfold byteAt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+        simp
+      simp [(ht _ hmem).1]
+      exact (ht _ hmem).1
+    simp only [hcont, Bool.false_eq_true, ↓reduceIte]
+    exact ih (by omega)
+
+def prevR (B : List Nat) (p : Nat) : Nat :=
+  if B.length < p then p - 1 else prevLoopB B (p - 1)
+
+theorem prevAux_eq (xs : List Char) : ∀ (i p : Nat), 0 < p →
+    (String.Pos.Raw.utf8PrevAux xs ⟨i⟩ ⟨i + p⟩).byteIdx = i + prevR (bytesL xs) p := by
+  induction xs with
+  | nil =>
+    intro i p hp
+    simp [String.Pos.Raw.utf8PrevAux, bytesL_nil, prevR, hp]
+    omega
+  | cons c cs ih =>
+    intro i p hp
+    simp only [String.Pos.Raw.utf8PrevAux]
+    by_cases hs : p ≤ c.utf8Size
+    · have : (⟨i + p⟩ : String.Pos.Raw) ≤ (⟨i⟩ : String.Pos.Raw) + c := by
+        simp [String.Pos.Raw.le_iff]; omega
+      simp only [this, ↓reduceIte]
+      have hnl : ¬ ((bytesL (c :: cs)).length < p) := by
+        rw [bytesL_cons', List.length_append, encBytes_length]; omega
+      unfold prevR
+      simp only [hnl, ↓reduceIte]
+      rw [bytesL_cons', prevLoopB_lead c _ (p - 1) (by omega)]
+      rfl
+    · have hn : ¬ ((⟨i + p⟩ : String.Pos.Raw) ≤ (⟨i⟩ : String.Pos.Raw) + c) := by
+        simp [String.Pos.Raw.le_iff]; omega
+      simp only [hn, ↓reduceIte]
+      obtain ⟨q, rfl⟩ : ∃ q, p = c.utf8Size + q := ⟨p - c.utf8Size, by omega⟩
+      have e : i + (c.utf8Size + q) = (i + c.utf8Size) + q := by omega
+      rw [e]
+      show (String.Pos.Raw.utf8PrevAux cs ⟨i + c.utf8Size⟩ ⟨i + c.utf8Size + q⟩).byteIdx = _
+      rw [ih _ _ (by omega)]
+      unfold prevR
+      rw [bytesL_cons', List.length_append, encBytes_length]
+      by_cases h : (bytesL cs).length < q
+      · have h2 : c.utf8Size + (bytesL cs).length < c.utf8Size + q := by omega
+        simp only [h, h2, ↓reduceIte]; omega
+      · have h2 : ¬ (c.utf8Size + (bytesL cs).length < c.utf8Size + q) := by omega
+        simp only [h, h2, ↓reduceIte]
+        have e2 : c.utf8Size + q - 1 = (encBytes c).length + (q - 1) := by rw [encBytes_length]; omega
+        rw [e2, prevLoopB_shift _ _ (charStartB_zero cs), encBytes_length]
+        omega
+
+/- source: runtime/ts/runtime.ts
+export function strPrev(s: string, p: bigint): bigint {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (p === 0n) return 0n;
+  if (p > BigInt(n)) return p - 1n;
+  let i = Number(p) - 1;
+  while (i > 0 && !charStart(u, i)) i--;
+  return BigInt(i);
+}
+-/
+def strPrev (A : Units) (p : Nat) : Nat :=
+  let u := utf8Of A
+  let n := match u with | none => A.length | some u => u.length
+  if p = 0 then 0
+  else if n < p then p - 1
+  else prevLoop u (p - 1)
+
+/-- `strPrev` is `String.Pos.Raw.prev`. -/
+theorem strPrev_correct (xs : List Char) (p : Nat) :
+    strPrev (enc xs) p = (String.Pos.Raw.prev (String.ofList xs) ⟨p⟩).byteIdx := by
+  have hn : (match utf8Of (enc xs) with | none => (enc xs).length | some u => u.length) =
+      (bytesL xs).length := view_size xs
+  unfold strPrev
+  simp only [hn]
+  by_cases hp : p = 0
+  · subst hp
+    simp
+  · simp only [hp, ↓reduceIte]
+    have := prevAux_eq xs 0 p (by omega)
+    rw [Nat.zero_add] at this
+    show _ = (String.Pos.Raw.utf8PrevAux (String.ofList xs).toList ⟨0⟩ ⟨p⟩).byteIdx
+    rw [String.toList_ofList, this, Nat.zero_add, prevR]
+    by_cases h : (bytesL xs).length < p
+    · simp [h]
+    · simp only [h, ↓reduceIte, prevLoop_view]
+
 end Correctness.Runtime.TSString
