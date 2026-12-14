@@ -1188,4 +1188,408 @@ theorem intRem_spec {a b : Z} (ha : a.Ok) (hb : b.Ok) :
         refine ⟨⟨?_, ?_⟩, rfl⟩ <;> omega
     all_goals (rw [hbig]; exact key _)
 
+
+/-! ### Conversions between `Nat` and `Int` -/
+
+/- source: runtime/rs/rt.rs
+    pub fn to_nat(&self) -> Nat {
+        match &self.0 {
+            I::Small(n) => Nat::from(u64::try_from(*n).unwrap_or(0)),
+            I::Big(b) => b.to_biguint().map(Nat::of_big).unwrap_or(Nat::ZERO),
+        }
+    }
+-/
+def Z.toNat (n : Z) : N :=
+  match n with
+  | .small n => .small ((u64TryFromI64 n).getD 0)
+  | .big b => (bigToBigUint b).map N.ofBig |>.getD (.small 0)
+
+theorem Z.toNat_spec {a : Z} (ha : a.Ok) : (Z.toNat a).Ok ∧ (Z.toNat a).val = a.val.toNat := by
+  have key := N.ofBig_spec
+  cases a with
+  | small x =>
+    have hx : I64 x := ha
+    simp only [I64] at hx
+    unfold Z.toNat u64TryFromI64
+    by_cases h : 0 ≤ x
+    · simp only [h, if_true, Option.getD_some]
+      exact ⟨by show x.toNat < 2 ^ 64; omega, by show x.toNat = x.toNat; rfl⟩
+    · simp only [h, if_false, Option.getD_none]
+      exact ⟨by show 0 < 2 ^ 64; omega, by show 0 = x.toNat; omega⟩
+  | big b =>
+    unfold Z.toNat bigToBigUint
+    by_cases h : 0 ≤ b
+    · simp only [h, if_true, Option.map_some, Option.getD_some]
+      have := key b.toNat
+      exact ⟨this.1, by rw [this.2]; rfl⟩
+    · simp only [h, if_false, Option.map_none, Option.getD_none]
+      exact ⟨by show 0 < 2 ^ 64; omega, by show 0 = b.toNat; omega⟩
+
+/- source: runtime/rs/rt.rs
+    pub fn nat_abs(&self) -> Nat {
+        match &self.0 {
+            I::Small(n) => Nat::from(n.unsigned_abs()),
+            I::Big(b) => Nat::of_big(b.magnitude().clone()),
+        }
+    }
+-/
+def Z.natAbs (n : Z) : N :=
+  match n with
+  | .small n => .small (i64UnsignedAbs n)
+  | .big b => N.ofBig (bigMagnitude b)
+
+theorem Z.natAbs_spec {a : Z} (ha : a.Ok) : (Z.natAbs a).Ok ∧ (Z.natAbs a).val = a.val.natAbs := by
+  have key := N.ofBig_spec
+  cases a with
+  | small x =>
+    have hx : I64 x := ha
+    simp only [I64] at hx
+    exact ⟨by show x.natAbs < 2 ^ 64; omega, rfl⟩
+  | big b => exact key _
+
+/- source: runtime/rs/rt.rs
+    fn from(n: Nat) -> Int {
+        match n.0 {
+            N::Small(x) => match i64::try_from(x) {
+                Ok(y) => Int(I::Small(y)),
+                Err(_) => Int(I::Big(Arc::new(BigInt::from(x)))),
+            },
+            N::Big(b) => Int(I::Big(Arc::new(BigInt::from((*b).clone())))),
+        }
+    }
+-/
+def Z.ofNat (n : N) : Z :=
+  match n with
+  | .small x =>
+    match i64TryFromU64 x with
+    | some y => .small y
+    | none => .big x
+  | .big b => .big b
+
+theorem Z.ofNat_spec {n : N} (hn : n.Ok) : (Z.ofNat n).Ok ∧ (Z.ofNat n).val = (n.val : Int) := by
+  cases n with
+  | small x =>
+    have hx : x < 2 ^ 64 := hn
+    unfold Z.ofNat i64TryFromU64
+    dsimp only
+    by_cases h : x < 2 ^ 63
+    · rw [if_pos h]; exact ⟨by show I64 x; simp only [I64]; omega, rfl⟩
+    · rw [if_neg h]; exact ⟨by show ¬ I64 x; simp only [I64]; omega, rfl⟩
+  | big b =>
+    have hb : 2 ^ 64 ≤ b := hn
+    exact ⟨by show ¬ I64 b; simp only [I64]; omega, rfl⟩
+
+/-! ### `IntN.ofInt` and `IntN.pow` -/
+
+/- source: runtime/rs/rt.rs
+fn sint_from_big(bits: u32, b: &BigInt) -> i64 {
+    let mask = (BigInt::one() << bits) - BigInt::one();
+    let masked = b & mask; // the low `bits` bits, twos-complement
+    if bits >= 64 {
+        return masked.to_u64().unwrap_or(0) as i64;
+    }
+    let v = masked.to_u64().unwrap_or(0);
+    let half = 1i64 << (bits - 1);
+    if v >= half as u64 { (v as i64) - (1i64 << bits) } else { v as i64 }
+}
+-/
+def sintFromBig (bits : Nat) (b : Int) : Int :=
+  let mask := (2 ^ bits : Int) - 1
+  let masked := bigAndLowMask b mask
+  if bits ≥ 64 then u64AsIN 64 ((bigToU64 masked).getD 0)
+  else
+    let v := (bigToU64 masked).getD 0
+    let half : Int := 2 ^ (bits - 1)
+    if (v : Int) ≥ half then (v : Int) - 2 ^ bits else v
+
+theorem bmod_pow_def (w : Nat) (x : Int) :
+    x.bmod (2 ^ w) = if x % (2 ^ w : Int) < (2 ^ w + 1) / 2 then x % (2 ^ w : Int) else x % (2 ^ w : Int) - 2 ^ w := by
+  rw [Int.bmod_def]; push_cast; rfl
+
+theorem sintFromBig_lt (bits : Nat) (hb : 1 ≤ bits) (hb' : bits < 64) (b : Int) :
+    sintFromBig bits b = b.bmod (2 ^ bits) := by
+  unfold sintFromBig bigAndLowMask bigToU64
+  have hM : (2 : Int) ^ bits = 2 * 2 ^ (bits - 1) := by
+    rw [← Int.pow_succ']; congr 1; omega
+  have hlt : (2 : Int) ^ bits < 2 ^ 64 := by
+    have : 2 ^ bits < 2 ^ 64 := Nat.pow_lt_pow_right (by omega) hb'
+    exact_mod_cast this
+  have hpos : (0 : Int) < 2 ^ bits := by exact_mod_cast Nat.two_pow_pos bits
+  have h1 := Int.emod_nonneg b (by omega : (2 : Int) ^ bits ≠ 0)
+  have h2 := Int.emod_lt_of_pos b hpos
+  simp only [Int.sub_add_cancel, bmod_pow_def]
+  have hc : 0 ≤ b % 2 ^ bits ∧ b % 2 ^ bits < 2 ^ 64 := ⟨h1, by omega⟩
+  have hn : ¬ (bits ≥ 64) := by omega
+  simp only [hc, hn, and_self, ↓reduceIte, Option.getD_some, Int.toNat_of_nonneg h1]
+  generalize (2 : Int) ^ bits = M at *
+  generalize (2 : Int) ^ (bits - 1) = H at *
+  split <;> split <;> omega
+
+theorem sintFromBig_64 (b : Int) : sintFromBig 64 b = b.bmod (2 ^ 64) := by
+  unfold sintFromBig bigAndLowMask bigToU64 u64AsIN
+  have h1 := Int.emod_nonneg b (by decide : (2 : Int) ^ 64 ≠ 0)
+  have h2 := Int.emod_lt_of_pos b (by decide : (0 : Int) < 2 ^ 64)
+  simp only [Int.sub_add_cancel]
+  have hc : 0 ≤ b % 2 ^ 64 ∧ b % 2 ^ 64 < 2 ^ 64 := ⟨h1, h2⟩
+  simp only [hc, and_self, ↓reduceIte, Option.getD_some, Int.toNat_of_nonneg h1, Nat.le_refl]
+  apply bmod_congr
+  simp
+
+/-- `IntN.ofInt`: `sint_from_big` is `Int.bmod` by `2^bits` (the signed residue). -/
+theorem sintFromBig_spec (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64) (b : Int) :
+    sintFromBig bits b = b.bmod (2 ^ bits) := by
+  rcases hb with rfl | rfl | rfl | rfl
+  · exact sintFromBig_lt 8 (by omega) (by omega) b
+  · exact sintFromBig_lt 16 (by omega) (by omega) b
+  · exact sintFromBig_lt 32 (by omega) (by omega) b
+  · exact sintFromBig_64 b
+
+
+/- source: runtime/rs/rt.rs
+pub fn sint_of_int8(i: &Int) -> i8 { sint_from_big(8, &i.to_big()) as i8 }
+-/
+def sintOfInt8 (i : Z) : Int := i64AsIN 8 (sintFromBig 8 i.toBig)
+
+/- source: runtime/rs/rt.rs
+pub fn sint_of_int16(i: &Int) -> i16 { sint_from_big(16, &i.to_big()) as i16 }
+-/
+def sintOfInt16 (i : Z) : Int := i64AsIN 16 (sintFromBig 16 i.toBig)
+
+/- source: runtime/rs/rt.rs
+pub fn sint_of_int32(i: &Int) -> i32 { sint_from_big(32, &i.to_big()) as i32 }
+-/
+def sintOfInt32 (i : Z) : Int := i64AsIN 32 (sintFromBig 32 i.toBig)
+
+/- source: runtime/rs/rt.rs
+pub fn sint_of_int64(i: &Int) -> i64 { sint_from_big(64, &i.to_big()) }
+-/
+def sintOfInt64 (i : Z) : Int := sintFromBig 64 i.toBig
+
+/-- `x.bmod m` is already in range, so a second `as iN` does not change it. -/
+theorem bmod_bmod (x : Int) (m : Nat) : (x.bmod m).bmod m = x.bmod m := by
+  exact bmod_congr Int.bmod_emod
+
+theorem sintOfInt8_spec (i : Z) : sintOfInt8 i = (Int8.ofInt i.val).toInt := by
+  unfold sintOfInt8 i64AsIN; rw [sintFromBig_spec 8 (by omega), Z.toBig_val, bmod_bmod]; exact Int8.toInt_ofInt.symm
+theorem sintOfInt16_spec (i : Z) : sintOfInt16 i = (Int16.ofInt i.val).toInt := by
+  unfold sintOfInt16 i64AsIN; rw [sintFromBig_spec 16 (by omega), Z.toBig_val, bmod_bmod]; exact Int16.toInt_ofInt.symm
+theorem sintOfInt32_spec (i : Z) : sintOfInt32 i = (Int32.ofInt i.val).toInt := by
+  unfold sintOfInt32 i64AsIN; rw [sintFromBig_spec 32 (by omega), Z.toBig_val, bmod_bmod]; exact Int32.toInt_ofInt.symm
+theorem sintOfInt64_spec (i : Z) : sintOfInt64 i = (Int64.ofInt i.val).toInt := by
+  unfold sintOfInt64; rw [sintFromBig_spec 64 (by omega), Z.toBig_val]; exact Int64.toInt_ofInt.symm
+
+
+/- source: runtime/rs/rt.rs
+fn sint_mul_by(a: i64, b: i64, bits: u32) -> i64 {
+    match bits {
+        8 => (a as i8).wrapping_mul(b as i8) as i64,
+        16 => (a as i16).wrapping_mul(b as i16) as i64,
+        32 => (a as i32).wrapping_mul(b as i32) as i64,
+        _ => a.wrapping_mul(b),
+    }
+}
+-/
+def sintMulBy (a b : Int) (bits : Nat) : Int :=
+  match bits with
+  | 8 => wrappingMulN 8 (i64AsIN 8 a) (i64AsIN 8 b)
+  | 16 => wrappingMulN 16 (i64AsIN 16 a) (i64AsIN 16 b)
+  | 32 => wrappingMulN 32 (i64AsIN 32 a) (i64AsIN 32 b)
+  | _ => wrappingMulN 64 a b
+
+theorem sintMulBy_spec (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64) (a b : Int) :
+    sintMulBy a b bits = (a * b).bmod (2 ^ bits) := by
+  have gen : ∀ w : Nat, wrappingMulN w (i64AsIN w a) (i64AsIN w b) = (a * b).bmod (2 ^ w) := by
+    intro w
+    unfold wrappingMulN i64AsIN
+    apply bmod_congr
+    rw [Int.mul_emod, Int.bmod_emod, Int.bmod_emod, ← Int.mul_emod]
+  rcases hb with rfl | rfl | rfl | rfl
+  · exact gen 8
+  · exact gen 16
+  · exact gen 32
+  · rfl
+
+/-- The loop of `sint_pow_generic`: `for i in 0..e.bits()`, `i` the bit index, `k` the bits left. -/
+def powLoop (bits : Nat) (e : Nat) : Nat → Nat → Int → Int → Int
+  | _, 0, acc, _ => acc
+  | i, k + 1, acc, base =>
+    powLoop bits e (i + 1) k (if bigUBit e i then sintMulBy acc base bits else acc)
+      (sintMulBy base base bits)
+
+/- source: runtime/rs/rt.rs
+fn sint_pow_generic(bits: u32, a: i64, n: &Nat) -> i64 {
+    let mut acc = sint_from_big(bits, &BigInt::from(1));
+    let mut base = a;
+    let e = n.to_big();
+    for i in 0..e.bits() {
+        if e.bit(i) { acc = sint_mul_by(acc, base, bits); }
+        base = sint_mul_by(base, base, bits);
+    }
+    acc
+}
+-/
+def sintPowGeneric (bits : Nat) (a : Int) (n : N) : Int :=
+  let acc := sintFromBig bits 1
+  let e := n.toBig
+  powLoop bits e 0 (bigUBits e) acc a
+
+open Correctness.Runtime.TS in
+theorem powLoop_eq (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64) (e : Nat) :
+    ∀ k i : Nat, ∀ acc base : Int, e / 2 ^ i < 2 ^ k →
+      powLoop bits e i k acc base = sintPowLoop bits acc base (e / 2 ^ i) := by
+  have hw : 1 ≤ bits := by omega
+  have hm : ∀ x y : Int, sintMulBy x y bits = asIntN bits (x * y) := by
+    intro x y; rw [sintMulBy_spec bits hb, bmod_eq_asIntN bits hw]
+  intro k
+  induction k with
+  | zero =>
+    intro i acc base h
+    have : e / 2 ^ i = 0 := by simpa using h
+    rw [this, sintPowLoop_zero]; rfl
+  | succ k ih =>
+    intro i acc base h
+    have hdiv : e / 2 ^ (i + 1) = e / 2 ^ i / 2 := by rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
+    have hbit : bigUBit e i = decide (e / 2 ^ i % 2 = 1) := by
+      unfold bigUBit
+      rw [Nat.testBit_eq_decide_div_mod_eq]
+    unfold powLoop
+    by_cases h0 : e / 2 ^ i = 0
+    · have hf : bigUBit e i = false := by rw [hbit, h0]; rfl
+      rw [hf, h0, sintPowLoop_zero]
+      simp only [Bool.false_eq_true, if_false]
+      rw [ih (i + 1) acc _ (by rw [hdiv, h0]; simpa using Nat.two_pow_pos k), hdiv, h0]
+      simp [sintPowLoop_zero]
+    · rw [sintPowLoop_ne bits acc base _ h0, hbit, ← hdiv]
+      have hlt : e / 2 ^ (i + 1) < 2 ^ k := by
+        rw [hdiv]; rw [Nat.pow_succ] at h; omega
+      have := ih (i + 1) (if decide (e / 2 ^ i % 2 = 1) = true then sintMulBy acc base bits else acc)
+        (sintMulBy base base bits) hlt
+      rw [this, hm base base]
+      congr 1
+      by_cases hp : e / 2 ^ i % 2 = 1
+      · simp [hp, hm]
+      · simp [hp]
+
+
+theorem i64AsIN_toInt {w : Nat} (hw : 1 ≤ w) (v : BitVec w) : i64AsIN w v.toInt = v.toInt := by
+  unfold i64AsIN
+  have h1 := BitVec.le_toInt v
+  have h2 := BitVec.toInt_lt (x := v)
+  have hM : (2 : Int) ^ w = 2 * 2 ^ (w - 1) := by
+    rw [← Int.pow_succ']; congr 1; omega
+  apply Int.bmod_eq_of_le_mul_two
+  · push_cast; omega
+  · push_cast; omega
+
+theorem bigUBits_spec (e : Nat) : e / 2 ^ 0 < 2 ^ (bigUBits e) := by
+  unfold bigUBits
+  rw [Nat.pow_zero, Nat.div_one]
+  by_cases h : e = 0
+  · simp [h]
+  · rw [if_neg h]; exact Nat.lt_log2_self
+
+/-- `IntN.pow` as the runtime computes it: the bit loop over `n`, every product wrapped. -/
+theorem sintPowGeneric_spec (bits : Nat) (hb : bits = 8 ∨ bits = 16 ∨ bits = 32 ∨ bits = 64)
+    (a : Int) (n : N) :
+    sintPowGeneric bits a n = (BitVec.ofInt bits a ^ n.val).toInt := by
+  have h1 : sintFromBig bits 1 = 1 := by
+    rw [sintFromBig_spec bits hb]
+    rcases hb with rfl | rfl | rfl | rfl <;> decide
+  unfold sintPowGeneric
+  simp only [h1, N.toBig_val]
+  rw [powLoop_eq bits hb n.val _ 0 _ _ (bigUBits_spec n.val), Nat.pow_zero, Nat.div_one]
+  exact Correctness.Runtime.TS.sintPow_correct bits hb a n.val
+
+/- source: runtime/rs/rt.rs
+pub fn sint_pow8(a: i8, n: &Nat) -> i8 { sint_pow_generic(8, a as i64, n) as i8 }
+-/
+def sintPow8 (a : Int) (n : N) : Int := i64AsIN 8 (sintPowGeneric 8 a n)
+
+theorem int8_pow_bv (x : Int8) (n : Nat) : (Int8.pow x n).toBitVec = x.toBitVec ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (Int8.pow x n).toBitVec * x.toBitVec = x.toBitVec ^ (n + 1)
+    rw [ih, BitVec.pow_succ]
+
+/-- `Int8.pow`: `sint_pow8` on the value of an `Int8`, for any `Nat` exponent. -/
+theorem sintPow8_spec (x : Int8) (n : N) :
+    sintPow8 x.toInt n = (Int8.pow x n.val).toInt := by
+  have hx : BitVec.ofInt 8 x.toInt = x.toBitVec := by
+    show BitVec.ofInt 8 x.toBitVec.toInt = _
+    exact BitVec.ofInt_toInt
+  unfold sintPow8
+  rw [sintPowGeneric_spec 8 (by omega), hx, i64AsIN_toInt (by omega)]
+  show _ = (Int8.pow x n.val).toBitVec.toInt
+  rw [int8_pow_bv]
+
+/- source: runtime/rs/rt.rs
+pub fn sint_pow16(a: i16, n: &Nat) -> i16 { sint_pow_generic(16, a as i64, n) as i16 }
+-/
+def sintPow16 (a : Int) (n : N) : Int := i64AsIN 16 (sintPowGeneric 16 a n)
+
+theorem int16_pow_bv (x : Int16) (n : Nat) : (Int16.pow x n).toBitVec = x.toBitVec ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (Int16.pow x n).toBitVec * x.toBitVec = x.toBitVec ^ (n + 1)
+    rw [ih, BitVec.pow_succ]
+
+/-- `Int16.pow`: `sint_pow16` on the value of an `Int16`, for any `Nat` exponent. -/
+theorem sintPow16_spec (x : Int16) (n : N) :
+    sintPow16 x.toInt n = (Int16.pow x n.val).toInt := by
+  have hx : BitVec.ofInt 16 x.toInt = x.toBitVec := by
+    show BitVec.ofInt 16 x.toBitVec.toInt = _
+    exact BitVec.ofInt_toInt
+  unfold sintPow16
+  rw [sintPowGeneric_spec 16 (by omega), hx, i64AsIN_toInt (by omega)]
+  show _ = (Int16.pow x n.val).toBitVec.toInt
+  rw [int16_pow_bv]
+
+/- source: runtime/rs/rt.rs
+pub fn sint_pow32(a: i32, n: &Nat) -> i32 { sint_pow_generic(32, a as i64, n) as i32 }
+-/
+def sintPow32 (a : Int) (n : N) : Int := i64AsIN 32 (sintPowGeneric 32 a n)
+
+theorem int32_pow_bv (x : Int32) (n : Nat) : (Int32.pow x n).toBitVec = x.toBitVec ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (Int32.pow x n).toBitVec * x.toBitVec = x.toBitVec ^ (n + 1)
+    rw [ih, BitVec.pow_succ]
+
+/-- `Int32.pow`: `sint_pow32` on the value of an `Int32`, for any `Nat` exponent. -/
+theorem sintPow32_spec (x : Int32) (n : N) :
+    sintPow32 x.toInt n = (Int32.pow x n.val).toInt := by
+  have hx : BitVec.ofInt 32 x.toInt = x.toBitVec := by
+    show BitVec.ofInt 32 x.toBitVec.toInt = _
+    exact BitVec.ofInt_toInt
+  unfold sintPow32
+  rw [sintPowGeneric_spec 32 (by omega), hx, i64AsIN_toInt (by omega)]
+  show _ = (Int32.pow x n.val).toBitVec.toInt
+  rw [int32_pow_bv]
+
+/- source: runtime/rs/rt.rs
+pub fn sint_pow64(a: i64, n: &Nat) -> i64 { sint_pow_generic(64, a, n) }
+-/
+def sintPow64 (a : Int) (n : N) : Int := sintPowGeneric 64 a n
+
+theorem int64_pow_bv (x : Int64) (n : Nat) : (Int64.pow x n).toBitVec = x.toBitVec ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (Int64.pow x n).toBitVec * x.toBitVec = x.toBitVec ^ (n + 1)
+    rw [ih, BitVec.pow_succ]
+
+/-- `Int64.pow`: `sint_pow64` on the value of an `Int64`, for any `Nat` exponent. -/
+theorem sintPow64_spec (x : Int64) (n : N) :
+    sintPow64 x.toInt n = (Int64.pow x n.val).toInt := by
+  have hx : BitVec.ofInt 64 x.toInt = x.toBitVec := by
+    show BitVec.ofInt 64 x.toBitVec.toInt = _
+    exact BitVec.ofInt_toInt
+  unfold sintPow64
+  rw [sintPowGeneric_spec 64 (by omega), hx]
+  show _ = (Int64.pow x n.val).toBitVec.toInt
+  rw [int64_pow_bv]
+
 end Correctness.Runtime.Rust

@@ -58,6 +58,9 @@ def u64AsIN (w : Nat) (x : Nat) : Int := (x : Int).bmod (2 ^ w)
 -- model: Rust reference `x as i8/i16/i32` from an i64: truncation to the low N bits, two's complement.
 def i64AsIN (w : Nat) (x : Int) : Int := x.bmod (2 ^ w)
 
+-- model: Rust `i8/i16/i32/i64::wrapping_mul`: the exact product reduced two's complement into the type (the residue modulo 2^N in [-2^(N-1), 2^(N-1))).
+def wrappingMulN (w : Nat) (x y : Int) : Int := (x * y).bmod (2 ^ w)
+
 -- model: Rust `u64` `>>` and `<<` by a shift s < 64: `>>` is x / 2^s, `<<` is x * 2^s reduced modulo 2^64.
 def u64Shr (x s : Nat) : Nat := x / 2 ^ s
 def u64Shl (x s : Nat) : Nat := (x * 2 ^ s) % 2 ^ 64
