@@ -608,7 +608,7 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
     · exact Pure.nil0 (Or.inl rfl)
   | .prim op [a], h => by
     simp only [pureB, Bool.and_eq_true] at h
-    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs
+    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
     exact Pure.un1 h5 (pureB_sound ty ok a h.2)
   | .prim op [a, b], h => by
     simp only [pureB, Bool.and_eq_true] at h

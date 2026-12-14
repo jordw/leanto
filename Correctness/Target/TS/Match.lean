@@ -430,6 +430,42 @@ theorem armsCoherent_arm {ty : Types} {d : TypeDecl} {arms : List Arm}
   have h2 := List.all_eq_true.mp h1.2 (c', l', k') hmem
   simpa [Bool.and_eq_true] using h2
 
+/-- The body of a case: what runs before the block (`pre`, which binds), the block, and the
+`break;` that ends the case when the block falls through. -/
+theorem body_run {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop}
+    {pre tb : List TStmt} {b : List Stmt} {env env' : Eval.Env} {tenv : Env}
+    (hbs : BlockSim ty tp p ok b tb)
+    (hbinds : ∃ k tenv', execBlock tp k tenv pre = some (.next tenv') ∧ REnv ty env' tenv')
+    {D : Nat} (hk : CallsOK ty tp p ok (D + 1)) {s3 s' : EvalState} {fl : Eval.Flow}
+    (hs : runM (scopedBlockD (D + 1) env env' b) p s3 = .ok (fl, s')) :
+    ∃ fl0 tfl, (∃ k2, execBlock tp k2 tenv (pre ++ tb ++ (if terminates b then [] else [.brk])) =
+      some (toBrk tfl)) ∧ RFlow ty fl0 tfl ∧ fl = trimF env fl0 := by
+  obtain ⟨fl0, h1, rfl⟩ := scopedBlock_inv2 hs
+  obtain ⟨k, tenv', hbk, hr'⟩ := hbinds
+  obtain ⟨n1, tfl, hex, hrf⟩ := hbs (hk.mono (Nat.le_succ _)) hr' h1
+  refine ⟨fl0, tfl, ?_, hrf, rfl⟩
+  rw [List.append_assoc]
+  have hmid : ∃ k3, execBlock tp k3 tenv' (tb ++ (if terminates b then [] else [.brk])) =
+      some (toBrk tfl) := by
+    cases hrf with
+    | @next e te hre =>
+      have hT : terminates b = false := by
+        cases hT : terminates b
+        · rfl
+        · exact (term_block b hT h1 e rfl).elim
+      simp only [hT, Bool.false_eq_true, ite_false]
+      have hbrk : execBlock tp 2 te [.brk] = some (.brk te) := rfl
+      obtain ⟨k4, hk4⟩ := execBlock_append_next tb hex hbrk
+      exact ⟨k4, by simpa [toBrk] using hk4⟩
+    | @cont e te hre =>
+      exact ⟨n1, by
+        rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+    | @ret v tv hv =>
+      exact ⟨n1, by
+        rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+  obtain ⟨k3, h3⟩ := hmid
+  exact execBlock_append_next _ hbk h3
+
 theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {x : String}
     {d : TypeDecl} {arms : List Arm} {cs : List (String × List TStmt)}
     (hcs : ArmsSim ty tp p ok x d arms cs) {c : String} {lab : String}
@@ -447,33 +483,7 @@ theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop
   cases D with
   | zero => exact (runM_failWith_ne (by simpa [scopedBlockD, depthExhausted] using hs)).elim
   | succ D =>
-  obtain ⟨fl0, h1, rfl⟩ := scopedBlock_inv2 hs
-  obtain ⟨k, tenv', hbk, hr'⟩ := hbinds
-  obtain ⟨n1, tfl, hex, hrf⟩ := hbs (hk.mono (Nat.le_succ _)) hr' h1
-  have hbody : ∃ k2, execBlock tp k2 tenv
-      (lowerBinds x b bs ++ tb ++ (if terminates b then [] else [.brk])) = some (toBrk tfl) := by
-    rw [List.append_assoc]
-    have hmid : ∃ k3, execBlock tp k3 tenv' (tb ++ (if terminates b then [] else [.brk])) =
-        some (toBrk tfl) := by
-      cases hrf with
-      | @next e te hre =>
-        have hT : terminates b = false := by
-          cases hT : terminates b
-          · rfl
-          · exact (term_block b hT h1 e rfl).elim
-        simp only [hT, Bool.false_eq_true, ite_false]
-        have hbrk : execBlock tp 2 te [.brk] = some (.brk te) := rfl
-        obtain ⟨k4, hk4⟩ := execBlock_append_next tb hex hbrk
-        exact ⟨k4, by simpa [toBrk] using hk4⟩
-      | @cont e te hre =>
-        exact ⟨n1, by
-          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
-      | @ret v tv hv =>
-        exact ⟨n1, by
-          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
-    obtain ⟨k3, h3⟩ := hmid
-    exact execBlock_append_next _ hbk h3
-  obtain ⟨k2, hk2⟩ := hbody
+  obtain ⟨fl0, tfl, ⟨k2, hk2⟩, hrf, rfl⟩ := body_run hbs hbinds hk hs
   have hsc := scopedB_ok hk2
   obtain ⟨nd, hnd⟩ := hdisc
   have hsw := switch_sel (df := df) hnd hfc hsc (trim_toBrk_not_next tenv tfl)

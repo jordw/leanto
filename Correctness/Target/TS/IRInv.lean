@@ -351,5 +351,17 @@ theorem arms_array_empty (h : runM (evalPrimArms ap .array_empty [] ) p s = .ok 
   obtain ⟨rfl, rfl⟩ := runM_pure_ok' h
   exact ⟨rfl, rfl⟩
 
+theorem arms_except_ok (h : runM (evalPrimArms ap .except_ok [a]) p s = .ok (v, s')) :
+    v = .exc (.ok a) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨hv, hs⟩ := runM_pure_ok' h
+  exact ⟨hv, hs⟩
+
+theorem arms_except_error (h : runM (evalPrimArms ap .except_error [a]) p s = .ok (v, s')) :
+    v = .exc (.error a) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨hv, hs⟩ := runM_pure_ok' h
+  exact ⟨hv, hs⟩
+
 end arms
 end Correctness.Eval

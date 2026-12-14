@@ -62,6 +62,8 @@ inductive Prim1 : Prim → Prop
   | snd : Prim1 .prod_snd
   | toNat : Prim1 .int_to_nat
   | natAbs : Prim1 .int_nat_abs
+  | eok : Prim1 .except_ok
+  | eerr : Prim1 .except_error
 
 def isProdMk : Prim → Bool
   | .prod_mk => true
@@ -69,7 +71,7 @@ def isProdMk : Prim → Bool
 
 def isPrim1 : Prim → Bool
   | .bool_not | .int_of_nat | .list_length | .array_size | .prod_fst | .prod_snd
-  | .int_to_nat | .int_nat_abs => true
+  | .int_to_nat | .int_nat_abs | .except_ok | .except_error => true
   | _ => false
 
 /-- The lazy boolean operators. -/
@@ -950,6 +952,20 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
         show (do let vs ← evalEs tp (n' + 2) tenv [wrapP ra 1]; rtCall "intNatAbs" vs) = _
         rw [e1]
         simp [rtCall, Correctness.Runtime.TS.intNatAbs_correct]
+      | eok =>
+        obtain ⟨rfl, -⟩ := arms_except_ok h3
+        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 1
+        have hte : te = .kv1 "ok" (wrapP ra 1) := congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨n' + 1, _, ?_, Rep.exOk hra⟩
+        rw [hte]
+        simp [evalE, wrapP, hea']
+      | eerr =>
+        obtain ⟨rfl, -⟩ := arms_except_error h3
+        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 1
+        have hte : te = .kv1 "error" (wrapP ra 1) := congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨n' + 1, _, ?_, Rep.exErr hra⟩
+        rw [hte]
+        simp [evalE, wrapP, hea']
       | size =>
         obtain ⟨l, hv, rfl, -⟩ := arms_array_size h3
         obtain ⟨ts, rfl, hlen⟩ := hra.seq_len hv
