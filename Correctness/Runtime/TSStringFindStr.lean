@@ -333,4 +333,248 @@ theorem scan_eq (ps : List Char) (cs : List Char) : ∀ (pre : List Char) (f : N
         rw [show (enc pre).length + 1 + 1 = (enc pre).length + 2 by omega, hk2]
         exact this
 
+/-! ## `strFindStr` -/
+
+/-- -- model: `for (let k = lo; k < lo + n; k++) acc += g(k)`: the sum of `g` over the indices
+`lo, …, lo + n - 1` (ECMA-262, the `for` statement with `k++`). -/
+def sumFrom (g : Nat → Nat) (lo n : Nat) : Nat := ((List.range' lo n).map g).sum
+
+theorem sumFrom_getD (L : List Nat) (g : Nat → Nat) : ∀ (n lo : Nat), lo + n ≤ L.length →
+    sumFrom (fun k => g (L.getD k 0)) lo n = (((L.drop lo).take n).map g).sum := by
+  intro n
+  induction n with
+  | zero => intro lo _; simp [sumFrom]
+  | succ n ih =>
+    intro lo h
+    have hlo : lo < L.length := by omega
+    have e : (L.drop lo).take (n + 1) = L[lo] :: (L.drop (lo + 1)).take n := by
+      rw [List.drop_eq_getElem_cons hlo, List.take_succ_cons]
+    rw [e, List.map_cons, List.sum_cons]
+    have := ih (lo + 1) (by omega)
+    unfold sumFrom at this ⊢
+    rw [List.range'_succ, List.map_cons, List.sum_cons, this]
+    congr 1
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlo]; rfl
+
+/-- The unit's contribution to the UTF-8 size: `c < 0x80 ? 1 : c < 0x800 ? 2 :
+c >= 0xD800 && c < 0xDC00 ? 4 : c >= 0xDC00 && c < 0xE000 ? 0 : 3`. -/
+def unitBytes (c : Nat) : Nat :=
+  if c < 0x80 then 1 else if c < 0x800 then 2
+  else if 0xD800 ≤ c ∧ c < 0xDC00 then 4 else if 0xDC00 ≤ c ∧ c < 0xE000 then 0 else 3
+
+theorem unitBytes_bmp (n : Nat) (hv : n < 0xD800 ∨ (0xDFFF < n ∧ n < 0x110000)) (hb : n < 0x10000) :
+    ((encCP n).map unitBytes).sum = if n < 0x80 then 1 else if n < 0x800 then 2 else 3 := by
+  unfold encCP
+  simp only [hb, ↓reduceIte, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  unfold unitBytes
+  by_cases h1 : n < 0x80
+  · simp only [h1, ↓reduceIte]; rfl
+  · by_cases h2 : n < 0x800
+    · simp only [h1, h2, ↓reduceIte]; rfl
+    · have h3 : ¬ (0xD800 ≤ n ∧ n < 0xDC00) := by omega
+      have h4 : ¬ (0xDC00 ≤ n ∧ n < 0xE000) := by omega
+      simp only [h1, h2, h3, h4, ↓reduceIte]
+      rfl
+
+theorem unitBytes_astral (n : Nat) (hv : n < 0xD800 ∨ (0xDFFF < n ∧ n < 0x110000)) (hb : ¬ n < 0x10000) :
+    ((encCP n).map unitBytes).sum = 4 := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 0x10000 := ⟨n - 0x10000, by omega⟩
+  have hm : m < 0x100000 := by omega
+  unfold encCP
+  simp only [hb, ↓reduceIte, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+    Nat.add_sub_cancel]
+  unfold unitBytes
+  have hq : m / 0x400 < 0x400 := Nat.div_lt_of_lt_mul (by omega)
+  have hr : m % 0x400 < 0x400 := Nat.mod_lt _ (by omega)
+  generalize m / 0x400 = q at hq ⊢
+  generalize m % 0x400 = r at hr ⊢
+  have a1 : ¬ (0xD800 + q < 0x80) := by omega
+  have a2 : ¬ (0xD800 + q < 0x800) := by omega
+  have a3 : (0xD800 ≤ 0xD800 + q ∧ 0xD800 + q < 0xDC00) := by omega
+  have b1 : ¬ (0xDC00 + r < 0x80) := by omega
+  have b2 : ¬ (0xDC00 + r < 0x800) := by omega
+  have b3 : ¬ (0xD800 ≤ 0xDC00 + r ∧ 0xDC00 + r < 0xDC00) := by omega
+  have b4 : (0xDC00 ≤ 0xDC00 + r ∧ 0xDC00 + r < 0xE000) := by omega
+  simp only [a1, a2, a3, b1, b2, b3, b4, and_self, ↓reduceIte]
+  rfl
+
+theorem unitBytes_encCP (c : Char) : ((encCP c.val.toNat).map unitBytes).sum = c.utf8Size := by
+  rw [utf8Size_nat]
+  by_cases hb : c.val.toNat < 0x10000
+  · rw [unitBytes_bmp _ (char_valid c) hb]
+    by_cases h1 : c.val.toNat < 0x80
+    · simp only [h1, ↓reduceIte, hb]
+    · by_cases h2 : c.val.toNat < 0x800
+      · simp only [h1, h2, ↓reduceIte, hb]
+      · simp only [h1, h2, ↓reduceIte, hb]
+  · rw [unitBytes_astral _ (char_valid c) hb]
+    have c1 : ¬ c.val.toNat < 0x80 := by omega
+    have c2 : ¬ c.val.toNat < 0x800 := by omega
+    simp only [c1, c2, hb, ↓reduceIte]
+
+theorem unitBytes_sum (mid : List Char) : ((enc mid).map unitBytes).sum = (bytesL mid).length := by
+  induction mid with
+  | nil => simp [enc, bytesL_nil]
+  | cons c cs ih =>
+    rw [enc_cons, List.map_append, List.sum_append, unitBytes_encCP, ih, bytesL_cons', List.length_append,
+      encBytes_length]
+
+/-- The `i16 += x >= 0xF0 ? 2 : 1` step, `0` on a continuation byte. -/
+def unitsOfByte (x : Nat) : Nat := if cont x then 0 else if 0xF0 ≤ x then 2 else 1
+
+theorem unitsOfByte_enc (c : Char) : ((encBytes c).map unitsOfByte).sum = (encCP c.val.toNat).length := by
+  obtain ⟨l, t, hE, hl, -, ht, hlen, hw⟩ := encShape c
+  have h0 : (t.map unitsOfByte).sum = 0 := by
+    have : t.map unitsOfByte = t.map (fun _ => 0) := by
+      apply List.map_congr_left
+      intro x hx
+      unfold unitsOfByte
+      simp [(ht x hx).1]
+    rw [this]
+    have hz : ∀ t : List Nat, (t.map (fun _ : Nat => 0)).sum = 0 := by
+      intro t; induction t with
+      | nil => rfl
+      | cons a t ih => simp [ih]
+    exact hz t
+  rw [hE, List.map_cons, List.sum_cons, h0, Nat.add_zero]
+  have hsz := utf8Size_nat c
+  have hlen2 := encCP_length c.val.toNat
+  have hv := char_valid c
+  rw [hsz] at hw
+  unfold width at hw
+  have e : unitsOfByte l = if 0xF0 ≤ l then 2 else 1 := by
+    unfold unitsOfByte; simp [hl]
+  rw [e, hlen2]
+  split <;> split <;> (repeat' split at hw) <;> omega
+
+theorem unitsOfByte_sum (pre : List Char) : ((bytesL pre).map unitsOfByte).sum = (enc pre).length := by
+  induction pre with
+  | nil => simp [enc, bytesL_nil]
+  | cons c cs ih =>
+    rw [bytesL_cons', List.map_append, List.sum_append, unitsOfByte_enc, ih, enc_cons, List.length_append]
+
+theorem splitFirst_app (ps : List Char) : ∀ (cs mid : List Char), splitFirst ps cs = some mid →
+    ∃ rest, cs = mid ++ rest
+  | [], mid, h => by
+    simp only [splitFirst] at h
+    split at h
+    · simp at h; exact ⟨[], by simp [h]⟩
+    · simp at h
+  | c :: cs, mid, h => by
+    simp only [splitFirst] at h
+    split at h
+    · simp at h; exact ⟨c :: cs, by simp [← h]⟩
+    · cases hs : splitFirst ps cs with
+      | none => simp [hs] at h
+      | some m =>
+        simp [hs] at h
+        obtain ⟨rest, hr⟩ := splitFirst_app ps cs m hs
+        exact ⟨rest, by rw [← h, hr]; rfl⟩
+
+/- source: runtime/ts/runtime.ts
+export function strFindStr(s: string, pat: string, q: bigint): bigint | null {
+  const u = utf8Of(s);
+  const from = Number(q);
+  if (u === null) {
+    const i = s.indexOf(pat, from);
+    return i < 0 ? null : BigInt(i);
+  }
+  // UTF-16 index of byte `from` (a character start): a 4-byte character is
+  // two UTF-16 units, any other one
+  let i16 = 0;
+  for (let b = 0; b < from; b++) {
+    const x = u[b]!;
+    if ((x & 0xC0) !== 0x80) i16 += x >= 0xF0 ? 2 : 1;
+  }
+  const j16 = s.indexOf(pat, i16);
+  if (j16 < 0) return null;
+  // back to bytes: the UTF-8 size of the units from i16 to j16
+  let at = from;
+  for (let k = i16; k < j16; k++) {
+    const c = s.charCodeAt(k);
+    at += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xD800 && c < 0xDC00 ? 4 : c >= 0xDC00 && c < 0xE000 ? 0 : 3;
+  }
+  return BigInt(at);
+}
+-/
+def strFindStr (A pat : Units) (q : Nat) : Option Nat :=
+  match utf8Of A with
+  | none => jsIndexOf A pat q
+  | some B =>
+    let i16 := sumFrom (fun b => unitsOfByte (byteAt B b)) 0 q
+    match jsIndexOf A pat i16 with
+    | none => none
+    | some j16 => some (q + sumFrom (fun k => unitBytes (A.getD k 0)) i16 (j16 - i16))
+
+theorem strFindStr_eq (ps pre cs : List Char) :
+    strFindStr (enc (pre ++ cs)) (enc ps) (bytesL pre).length =
+      (splitFirst ps cs).map (fun mid => (bytesL pre).length + (bytesL mid).length) := by
+  have hlenA : (enc (pre ++ cs)).length = (enc pre).length + (enc cs).length := by rw [enc_append, List.length_append]
+  have hscan := scan_eq ps cs pre ((enc (pre ++ cs)).length + 1 - (enc pre).length) rfl
+  unfold strFindStr
+  rcases utf8Of_cases (pre ++ cs) with ⟨hu, hA, hlt⟩ | hu <;> simp only [hu]
+  · -- an ASCII string: units are bytes
+    have hpre : enc pre = bytesL pre := by
+      apply ascii_bytes'
+      intro b hb
+      exact hlt b (by rw [bytesL_append]; exact List.mem_append_left _ hb)
+    unfold jsIndexOf
+    rw [hpre] at hlenA hscan
+    have hmin : min (bytesL pre).length (enc (pre ++ cs)).length = (bytesL pre).length := by
+      have : (bytesL pre).length ≤ (enc (pre ++ cs)).length := by rw [hlenA]; omega
+      omega
+    rw [hmin, hscan]
+    cases hs : splitFirst ps cs with
+    | none => rfl
+    | some mid =>
+      obtain ⟨rest, hrest⟩ := splitFirst_app ps cs mid hs
+      have hm : enc mid = bytesL mid := by
+        apply ascii_bytes'
+        intro b hb
+        exact hlt b (by rw [hrest, bytesL_append, bytesL_append]; simp [hb])
+      simp [hm]
+  · -- a non-ASCII string
+    have hq : sumFrom (fun b => unitsOfByte (byteAt (bytesL (pre ++ cs)) b)) 0 (bytesL pre).length =
+        (enc pre).length := by
+      have := sumFrom_getD (bytesL (pre ++ cs)) unitsOfByte (bytesL pre).length 0 (by
+        rw [bytesL_append, List.length_append]; omega)
+      unfold byteAt
+      rw [this, List.drop_zero, bytesL_append, List.take_left' rfl, unitsOfByte_sum]
+    simp only [hq]
+    unfold jsIndexOf
+    have hmin : min (enc pre).length (enc (pre ++ cs)).length = (enc pre).length := by
+      have : (enc pre).length ≤ (enc (pre ++ cs)).length := by rw [hlenA]; omega
+      omega
+    rw [hmin, hscan]
+    cases hs : splitFirst ps cs with
+    | none => rfl
+    | some mid =>
+      obtain ⟨rest, hrest⟩ := splitFirst_app ps cs mid hs
+      simp only [Option.map_some]
+      congr 1
+      have hd : sumFrom (fun k => unitBytes ((enc (pre ++ cs)).getD k 0)) (enc pre).length
+          ((enc pre).length + (enc mid).length - (enc pre).length) = (bytesL mid).length := by
+        rw [Nat.add_sub_cancel_left]
+        rw [sumFrom_getD (enc (pre ++ cs)) unitBytes _ _ (by rw [hrest, enc_append, enc_append]; simp [List.length_append])]
+        have : ((enc (pre ++ cs)).drop (enc pre).length).take (enc mid).length = enc mid := by
+          rw [hrest, enc_append pre (mid ++ rest), enc_append mid rest, List.drop_left' rfl, List.take_left' rfl]
+        rw [this, unitBytes_sum]
+      rw [hd]
+
+/-- `strFindStr` is Lean's forward search with a `String` pattern (`Pos.find?`, the IR evaluator's
+`string_find_str`): the first character boundary at or after `q` (the end included) where the rest
+of the string starts with the pattern. `q` must be a character boundary. -/
+theorem strFindStr_correct (xs ps : List Char) (q : Nat)
+    (hq : String.Pos.Raw.isValid (String.ofList xs) ⟨q⟩ = true) :
+    searchFwd (String.ofList xs) q
+        (fun p => (pure ((String.Pos.Raw.extract (String.ofList xs) ⟨p⟩
+          (String.ofList xs).rawEndPos).startsWith (String.ofList ps)) : EvalM Bool)) =
+      (pure (strFindStr (enc xs) (enc ps) q) : EvalM (Option Nat)) := by
+  obtain ⟨pre, cs, rfl, rfl⟩ := valid_decomp' xs q hq
+  have hq' : String.Pos.Raw.isValid (String.ofList (pre ++ cs)) (posOf (bytesL pre).length) = true := hq
+  unfold searchFwd
+  simp only [hq', ↓reduceIte]
+  rw [searchFwdGo_pure _ _ (String.utf8ByteSize (String.ofList (pre ++ cs))) _ (Nat.sub_le _ _)]
+  rw [fwdGo_str ps cs pre, strFindStr_eq]
+
 end Correctness.Runtime.TSString
