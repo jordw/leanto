@@ -234,4 +234,204 @@ theorem strIsValid_correct (xs : List Char) (p : Nat) :
     simp only [h, decide_false, Bool.false_and, Bool.or_false]
     simp [String.Pos.Raw.ext_iff]
 
+/-! ## `strGet` -/
+
+/-- -- model: `new TextDecoder("utf-8", { ignoreBOM: true }).decode(u)` on the bytes `bs`
+(WHATWG Encoding, UTF-8 decoder), as `String.fromUTF8Lossy` (see the file header). -/
+def utf8DecodeM (bs : List Nat) : Units :=
+  enc (String.fromUTF8Lossy ⟨(bs.map UInt8.ofNat).toArray⟩).toList
+
+theorem utf8DecodeM_bytesL (xs : List Char) : utf8DecodeM (bytesL xs) = enc xs := by
+  unfold utf8DecodeM bytesL
+  have : ((((String.ofList xs).toByteArray.data.toList.map UInt8.toNat)).map UInt8.ofNat).toArray
+      = (String.ofList xs).toByteArray.data := by
+    simp [List.map_map, Function.comp_def]
+  rw [this]
+  have h2 : (⟨(String.ofList xs).toByteArray.data⟩ : ByteArray) = (String.ofList xs).toByteArray := rfl
+  rw [h2, String.fromUTF8Lossy_toByteArray]
+  simp
+
+instance : DecidablePred cont := fun b => inferInstanceAs (Decidable (b &&& 0xC0 = 0x80))
+
+def strGetB (B : List Nat) (p : Nat) : Units :=
+  if B.length ≤ p then enc ['A']
+  else if cont (byteAt B p) then enc ['A']
+  else utf8DecodeM ((B.drop p).take (width (byteAt B p)))
+
+theorem byteAt_append_right (E B : List Nat) (p : Nat) : byteAt (E ++ B) (E.length + p) = byteAt B p := by
+  unfold byteAt
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
+  simp
+
+theorem byteAt_append_left (E B : List Nat) (p : Nat) (h : p < E.length) : byteAt (E ++ B) p = byteAt E p := by
+  unfold byteAt
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_left h]
+
+theorem strGetB_append (E B : List Nat) (p : Nat) : strGetB (E ++ B) (E.length + p) = strGetB B p := by
+  unfold strGetB
+  rw [byteAt_append_right]
+  have e1 : (E ++ B).length ≤ E.length + p ↔ B.length ≤ p := by simp
+  have e2 : (E ++ B).drop (E.length + p) = B.drop p := by
+    rw [List.drop_append, List.drop_of_length_le (by omega)]; simp
+  rw [e2]
+  simp only [e1]
+
+theorem gu_lt (xs : List Char) (i p : Nat) (h : p < i) :
+    String.Pos.Raw.utf8GetAux xs ⟨i⟩ ⟨p⟩ = default := by
+  induction xs generalizing i with
+  | nil => simp [String.Pos.Raw.utf8GetAux]
+  | cons c cs ih =>
+    simp only [String.Pos.Raw.utf8GetAux]
+    have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨p⟩) := by intro h'; cases h'; omega
+    simp only [hne, ↓reduceIte]
+    exact ih (i + c.utf8Size) (by omega)
+
+theorem byteAt_cons_tail (l : Nat) (t B : List Nat) (p : Nat) (h : 0 < p) (hp : p < t.length + 1) :
+    byteAt (l :: t ++ B) p = byteAt t (p - 1) := by
+  obtain ⟨q, rfl⟩ : ∃ q, p = q + 1 := ⟨p - 1, by omega⟩
+  unfold byteAt
+  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left (show q < t.length by omega)]
+
+theorem getAux (xs : List Char) : ∀ (i p : Nat),
+    enc [String.Pos.Raw.utf8GetAux xs ⟨i⟩ ⟨i + p⟩] = strGetB (bytesL xs) p := by
+  induction xs with
+  | nil =>
+    intro i p
+    simp [String.Pos.Raw.utf8GetAux, bytesL_nil, strGetB]
+  | cons c cs ih =>
+    intro i p
+    obtain ⟨l, t, hE, hl, -, ht, hlen, hw⟩ := encShape c
+    have hB : bytesL (c :: cs) = (l :: t) ++ bytesL cs := by rw [bytesL_cons', hE]
+    have hlen' : (l :: t).length = c.utf8Size := by simp [hlen]
+    simp only [String.Pos.Raw.utf8GetAux]
+    by_cases hp0 : p = 0
+    · subst hp0
+      simp only [Nat.add_zero, ↓reduceIte]
+      rw [hB]
+      unfold strGetB
+      have hne : ¬ ((l :: t) ++ bytesL cs).length ≤ 0 := by simp
+      have h0 : byteAt ((l :: t) ++ bytesL cs) 0 = l := by simp [byteAt]
+      simp only [hne, h0, hl, hw, ↓reduceIte]
+      have : (((l :: t) ++ bytesL cs).drop 0).take c.utf8Size = bytesL [c] := by
+        rw [← hlen']
+        simp [bytesL_cons', bytesL_nil, hE]
+      rw [this, utf8DecodeM_bytesL]
+    · have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨i + p⟩) := by intro h'; have := congrArg String.Pos.Raw.byteIdx h'; simp at this; omega
+      simp only [hne, ↓reduceIte]
+      by_cases hs : p < c.utf8Size
+      · rw [gu_lt cs _ _ (by show i + p < i + c.utf8Size; omega)]
+        rw [hB]
+        unfold strGetB
+        have hlt : ¬ ((l :: t) ++ bytesL cs).length ≤ p := by simp; omega
+        simp only [hlt, ↓reduceIte]
+        rw [byteAt_cons_tail _ _ _ _ (by omega) (by omega)]
+        have hmem : byteAt t (p - 1) ∈ t := by
+          unfold byteAt
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp at hlen'; omega)]
+          simp
+        simp only [(ht _ hmem).1, ↓reduceIte]
+        rfl
+      · obtain ⟨q, rfl⟩ : ∃ q, p = c.utf8Size + q := ⟨p - c.utf8Size, by omega⟩
+        have e : i + (c.utf8Size + q) = (i + c.utf8Size) + q := by omega
+        rw [e]
+        show enc [String.Pos.Raw.utf8GetAux cs ⟨i + c.utf8Size⟩ ⟨i + c.utf8Size + q⟩] = _
+        rw [ih, hB, ← hlen', strGetB_append]
+
+theorem utf8Of_cases (xs : List Char) :
+    (utf8Of (enc xs) = none ∧ enc xs = bytesL xs ∧ ∀ b ∈ bytesL xs, b < 0x80) ∨
+    utf8Of (enc xs) = some (bytesL xs) := by
+  by_cases h : (enc xs).all (fun x => decide (x < 0x80)) = true
+  · left
+    exact ⟨by unfold utf8Of; simp [h], ascii_bytes xs h, ascii_lt xs h⟩
+  · right
+    have hu : utf8Of (enc xs) = some (utf8Encode (enc xs)) := by unfold utf8Of; simp [h]
+    have := bytesOf_enc xs
+    unfold bytesOf at this
+    rw [hu] at this
+    have e : utf8Encode (enc xs) = bytesL xs := this
+    rw [hu, e]
+
+theorem decode_ascii (b : Nat) (hb : b < 0x80) : utf8DecodeM [b] = [b] := by
+  obtain ⟨c, hc⟩ : ∃ c : Char, c.val.toNat = b :=
+    ⟨Char.ofNat b, ofNat_val_valid b (by unfold Nat.isValidChar; omega)⟩
+  have hv : c.utf8Size = 1 := by
+    rw [Char.utf8Size_eq_one_iff]
+    simp only [UInt32.le_iff_toNat_le]
+    simp only [hc]
+    show b ≤ 127
+    omega
+  have h1 : bytesL [c] = [b] := by
+    rw [bytesL_cons', bytesL_nil, encBytes, String.utf8EncodeChar_eq_singleton hv]
+    simp only [UInt32.toNat_toUInt8, hc, List.map_cons, List.map_nil, List.append_nil]
+    congr 1
+    omega
+  have h2 : enc [c] = [b] := by
+    simp only [enc, encCP, hc, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+    simp only [show b < 0x10000 by omega, ↓reduceIte]
+  calc utf8DecodeM [b] = utf8DecodeM (bytesL [c]) := by rw [h1]
+    _ = enc [c] := utf8DecodeM_bytesL _
+    _ = [b] := h2
+
+/- source: runtime/ts/runtime.ts
+export function strGet(s: string, p: bigint): string {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (p >= BigInt(n)) return "A";
+  const i = Number(p);
+  if (u === null) return s[i]!;
+  const b = u[i]!;
+  if ((b & 0xC0) === 0x80) return "A";
+  const w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+  return utf8Decode(u.subarray(i, i + w));
+}
+-/
+def strGet (A : Units) (p : Nat) : Units :=
+  let u := utf8Of A
+  let n := match u with | none => A.length | some u => u.length
+  if n ≤ p then enc ['A']
+  else match u with
+    | none => [A.getD p 0]
+    | some B =>
+      let b := byteAt B p
+      if cont b then enc ['A'] else utf8DecodeM ((B.drop p).take (width b))
+
+theorem strGet_eq (xs : List Char) (p : Nat) : strGet (enc xs) p = strGetB (bytesL xs) p := by
+  unfold strGet
+  rcases utf8Of_cases xs with ⟨hu, hA, hlt⟩ | hu
+  · simp only [hu]
+    rw [hA]
+    unfold strGetB
+    by_cases hp : (bytesL xs).length ≤ p
+    · simp [hp]
+    · have hb := hlt _ (List.getElem_mem (by omega : p < (bytesL xs).length))
+      have hb' : byteAt (bytesL xs) p < 0x80 := by
+        unfold byteAt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+        simpa using hb
+      have key : ∀ b, b < 0x80 → ¬ cont b ∧ width b = 1 := by
+        unfold cont width; decide
+      have hk := key _ hb'
+      have e1 : ((bytesL xs).drop p).take 1 = [byteAt (bytesL xs) p] := by
+        unfold byteAt
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+        rw [List.drop_eq_getElem_cons (show p < (bytesL xs).length by omega)]; rfl
+      simp only [hp, hk.1, hk.2, ↓reduceIte, e1, decide_false, decide_true, Bool.false_eq_true]
+      rw [decode_ascii _ hb']
+      unfold byteAt
+      simp
+  · simp only [hu]
+    unfold strGetB
+    rfl
+
+/-- `strGet` is `String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`. -/
+theorem strGet_correct (xs : List Char) (p : Nat) :
+    strGet (enc xs) p = enc [String.Pos.Raw.get (String.ofList xs) ⟨p⟩] := by
+  rw [strGet_eq]
+  have := getAux xs 0 p
+  rw [Nat.zero_add] at this
+  rw [← this]
+  unfold String.Pos.Raw.get
+  rw [String.toList_ofList]
+  rfl
+
 end Correctness.Runtime.TSString
