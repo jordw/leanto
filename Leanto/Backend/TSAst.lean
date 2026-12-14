@@ -35,6 +35,8 @@ inductive BinOp where
   | eqq | neq
   | lt | le
   | and | or
+  /-- `??`: only as the written form of an `opq` node (`option_get_d`). -/
+  | nullish
   deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive UnOp where

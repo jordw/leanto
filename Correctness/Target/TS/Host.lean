@@ -36,7 +36,7 @@ def opqOps : List Prim :=
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
-   .list_append, .array_set, .array_get_d]
+   .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
 
 /-- How many operands each primitive of `opqOps` takes. -/
 def opArity : Prim → Nat
@@ -46,7 +46,8 @@ def opArity : Prim → Nat
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
-  | .list_replicate | .string_intercalate | .list_cons | .array_push | .list_append => 2
+  | .list_replicate | .string_intercalate | .list_cons | .array_push | .list_append
+  | .option_get_d => 2
   | _ => 0
 
 /-- `op` is one of `opqOps` (by the derived `==` of `Prim`, so it computes). -/
@@ -111,6 +112,12 @@ def hostOf : Prim → List TVal → Option TVal
   | .list_range, [.big n] => some (.arr ((List.range n.toNat).map fun (i : Nat) => .big (i : Int)))
   | .string_intercalate, [.str sep, .arr xs] =>
     (strsOfT xs).map fun ss => .str (sep.intercalate ss)
+  -- the literal `null`
+  | .option_none, [] => some .null
+  -- ECMAScript `??` (CoalesceExpression): the right operand when the left is `null` or
+  -- `undefined`, else the left
+  | .option_get_d, [.null, d] | .option_get_d, [.undef, d] => some d
+  | .option_get_d, [x, _] => some x
   | _, _ => none
 
 end Correctness.Target.TS

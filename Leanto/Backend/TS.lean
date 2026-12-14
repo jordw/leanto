@@ -1235,7 +1235,7 @@ checks it is the tree. -/
 
 def binSym : Ast.BinOp → String
   | .add => "+" | .sub => "-" | .mul => "*" | .eqq => "===" | .neq => "!=="
-  | .lt => "<" | .le => "<=" | .and => "&&" | .or => "||"
+  | .lt => "<" | .le => "<=" | .and => "&&" | .or => "||" | .nullish => "??"
 
 mutual
 partial def pE : Ast.TExpr → PM String

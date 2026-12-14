@@ -749,6 +749,41 @@ theorem hostGood_string_prev (ty : Types) : HostGood ty .string_prev := by
       rw [ha.inv_str, hb.inv_nat]
       exact ⟨_, by simp [hostOf, posOf], Rep.nat _⟩
 
+theorem hostGood_option_none (ty : Types) : HostGood ty .option_none := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, vs⟩ <;> simp [opArity] at hlen
+  cases hr
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok h3
+  exact ⟨_, by simp [hostOf], Rep.optNone⟩
+
+theorem getD_some_host {ty : Types} {w b : Val} {t tb : TVal} (hv : Rep ty w t) (hn : t ≠ .null)
+    (hu : t ≠ .undef) : ∃ t', hostOf .option_get_d [t, tb] = some t' ∧ Rep ty ((some w).getD b) t' := by
+  refine ⟨t, ?_, by simpa using hv⟩
+  cases t <;> first | (exfalso; exact hn rfl) | (exfalso; exact hu rfl) | simp [hostOf]
+
+theorem hostGood_option_get_d (ty : Types) : HostGood ty .option_get_d := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨o, s1, ho, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok h4
+  cases a with
+  | opt o' =>
+    have h5 : (Except.ok (o', s) : Res (Option Val)) = .ok (o, s1) := ho
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj h5)
+    cases hr with
+    | cons ha hr' =>
+      cases hr' with
+      | cons hb hr'' =>
+        cases hr''
+        cases ha with
+        | optNone => exact ⟨_, by simp [hostOf], hb⟩
+        | optSome hv hn hu => exact getD_some_host hv hn hu
+  | _ => exact (runM_failWith_ne ho).elim
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -770,6 +805,7 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_list_replicate ty | exact hostGood_panic_unless ty
     | exact hostGood_string_contains ty | exact hostGood_string_is_valid ty
     | exact hostGood_string_prev ty
+    | exact hostGood_option_none ty | exact hostGood_option_get_d ty
 
 /-- Every primitive written as an `opq` node is represented by its host model. -/
 theorem hostGood_opq (ty : Types) {op : Prim} (h : OpqOp op) : HostGood ty op := by

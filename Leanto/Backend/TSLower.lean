@@ -191,6 +191,13 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     let x := wrapP xs 19
     let s := wrapP sep 1
     mk [s, x] (.method x "join" [s]) 19
+  -- options are nullable: `none` is `null`, `o ?? d` (`some x`, written `x`, is not taken:
+  -- that `x` is never `null` is a fact of its type, which the checker does not see)
+  | .option_none, [] => mk [] .null 20
+  | .option_get_d, [o, d] =>
+    let x := wrapP o 5
+    let y := wrapP d 5
+    mk [x, y] (.bin .nullish x y) 2
   | _, _ => none
 
 /-- The primitive `op` on operands already lowered (each with its precedence):

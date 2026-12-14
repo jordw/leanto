@@ -210,7 +210,13 @@ unsafe def main (args : List String) : IO UInt32 := do
         else if v != "untranslated" then s!"translated, {v}"
         else
           let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
-          if sig then "not translated: a uintN/sintN/Float/function/string-buffer type in the signature"
+          if sig then
+            let rec kinds : Leanto.IR.Ty → List String
+              | .uint _ => ["uintN"] | .sint _ => ["sintN"] | .float => ["Float"]
+              | .strBuf => ["string buffer"] | .fn .. => ["function"]
+              | _ => []
+            let ks := (f.ret :: f.params.map (·.2)).flatMap kinds |>.eraseDups
+            s!"not translated: signature type {", ".intercalate ks}"
           else match f.body.findSome? (blockerS primKnown) with
             | some r => s!"not translated: {r}"
             | none => "not translated: another construct (an option, a match shape, a name clash, an update)"

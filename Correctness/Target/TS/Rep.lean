@@ -62,6 +62,11 @@ inductive Rep (ty : Types) : Val → TVal → Prop
   | char (c : Char) : Rep ty (.char c) (.str (String.singleton c))
   | unit : Rep ty .unit .undef
   | undef : Rep ty .undef .undef
+  /-- `none` is `null`; `some v` is `v` itself, which is neither `null` nor `undefined` (an
+  option of an option or of `Unit` is boxed, `{ some: v }`, which this relation does not
+  cover). -/
+  | optNone : Rep ty (.opt none) .null
+  | optSome {v : Val} {t : TVal} : Rep ty v t → t ≠ .null → t ≠ .undef → Rep ty (.opt (some v)) t
   | list {xs : List Val} {txs : List TVal} : RepL ty xs txs → Rep ty (.list xs) (.arr txs)
   | array {xs : Array Val} {txs : List TVal} : RepL ty xs.toList txs → Rep ty (.array xs) (.arr txs)
   | prod {a b : Val} {ta tb : TVal} : Rep ty a ta → Rep ty b tb → Rep ty (.prod a b) (.arr [ta, tb])

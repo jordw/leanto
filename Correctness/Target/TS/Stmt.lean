@@ -550,7 +550,7 @@ def provenOps : List Prim :=
    .list_range, .string_lt, .string_split_on, .string_get,
    .string_extract, .string_of_list, .string_intercalate,
    .array_get_d, .array_set, .list_append, .list_replicate, .panic_unless, .string_contains,
-   .string_is_valid, .string_prev]
+   .string_is_valid, .string_prev, .option_none, .option_get_d]
 
 /-- A primitive written as an `opq` node whose host model `ok` covers. -/
 def opqB (ok : Name → Bool) (op : Prim) : Bool := decide (OpqOp op) && ok (opName op)

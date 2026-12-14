@@ -62,7 +62,7 @@ def opqPrims : List Prim :=
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
-   .list_append, .array_set, .array_get_d]
+   .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
 
 /-- The number of operands of each of `opqPrims`. -/
 def opqArity : Prim → Nat
@@ -72,7 +72,8 @@ def opqArity : Prim → Nat
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
-  | .list_replicate | .string_intercalate | .list_cons | .array_push | .list_append => 2
+  | .list_replicate | .string_intercalate | .list_cons | .array_push | .list_append
+  | .option_get_d => 2
   | _ => 0
 
 /-- The constructor names the IR evaluator gives to values that are not user records. -/
