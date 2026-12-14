@@ -199,4 +199,27 @@ theorem mapDiff_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (
     funext k _; rw [mapHas_correct rb k]
   rw [e] at this ⊢; exact this
 
+/- source: runtime/ts/runtime.ts
+export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>, kf?: KeyFn<K>): boolean {
+  if (kf !== undefined) adopt(b, kf);
+  if (a.size !== b.size) return false;
+  return !PMap.some(a, (k) => !b.has(k));
+}
+-/
+
+/-- `setEq`: the same size, and every element of `a` in `b`. (`a.size` is the number of entries.) -/
+theorem setEq_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
+    {esa esb} (hA : Enum ma esa) (hB : Enum mb esb) :
+    (decide (esa.length = esb.length) && !some' esa fun k _ => !mhas mb k) =
+      (ha.size == hb.size && ha.toList.all fun p => hb.contains p.1) := by
+  have l1 : esa.length = ha.size := by
+    rw [← HashMap.length_toList, (enum_perm hA (enum_of_rep ra)).length_eq]
+  have l2 : esb.length = hb.size := by
+    rw [← HashMap.length_toList, (enum_perm hB (enum_of_rep rb)).length_eq]
+  rw [l1, l2]
+  have := mapAll_correct ra hA (fun k _ => mhas mb k)
+  rw [this]
+  simp only [mapHas_correct rb]
+  rfl
+
 end Correctness.Runtime.TSHashMap
