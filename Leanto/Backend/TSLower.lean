@@ -116,15 +116,26 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .list_is_empty, [xs] => some (.bin .eqq (.prop (wrapP xs 19) "length") (.num 0), 8)
   | _, _ => none
 
-/-- Does control never fall off the end of `b`? -/
-partial def terminates (b : List Stmt) : Bool :=
-  match b.getLast? with
-  | some (.return_ _) | some .continue_ | some .unreachable_ => true
-  | some (.loop _) => true
-  | some (.if_ _ t e) => terminates t && terminates e
-  | some (.match_ _ _ arms d) =>
-    arms.all (fun | .mk _ _ b => terminates b) && (d.map terminates).getD true
+mutual
+/-- Does control never fall off the end of this statement? (A `loop` leaves only by a
+`return`.) Structural, so the proofs can unfold it. -/
+def terminatesS : Stmt → Bool
+  | .return_ _ | .continue_ | .unreachable_ => true
+  | .loop _ => true
+  | .if_ _ t e => terminates t && terminates e
+  | .match_ _ _ arms d => terminatesArms arms && (match d with | some b => terminates b | none => true)
   | _ => false
+
+/-- Does control never fall off the end of `b`? -/
+def terminates : List Stmt → Bool
+  | [] => false
+  | [s] => terminatesS s
+  | _ :: rest => terminates rest
+
+def terminatesArms : List Arm → Bool
+  | [] => true
+  | .mk _ _ b :: arms => terminates b && terminatesArms arms
+end
 
 /-- Whether `t` contains an enum type (a union of string literals, which
 tsc widens to `string` in an unannotated array or object). -/
