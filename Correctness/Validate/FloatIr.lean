@@ -1,15 +1,21 @@
 -- Typed transcription of Fixtures.Float's plain IR (leanto dump-ir --lean Fixtures.Float).
 -- Generated: do not edit. Each `_ir` has its function's Lean signature; a refused
 -- function has no definition, and the line above it says why.
--- transcribed: 32, refused: 3
+-- transcribed: 35, refused: 0
 import Fixtures.Float
 
 -- The printer names every `if` hypothesis and match variable, used or not.
 set_option linter.unusedVariables false
 
--- refused Fixtures.Float.nan: literal float has no transcription yet
--- refused Fixtures.Float.inf: literal float has no transcription yet
--- refused Fixtures.Float.negInf: literal float has no transcription yet
+def Fixtures.Float.nan_ir : _root_.Float :=
+  (_root_.Float.ofBits (9221120237041090560 : _root_.UInt64))
+
+def Fixtures.Float.inf_ir : _root_.Float :=
+  (_root_.Float.ofBits (9218868437227405312 : _root_.UInt64))
+
+def Fixtures.Float.negInf_ir : _root_.Float :=
+  (_root_.Float.neg ((_root_.Float.ofBits (9218868437227405312 : _root_.UInt64))))
+
 def Fixtures.Float.add_ir (a : _root_.Float) (b : _root_.Float) : _root_.Float :=
   (_root_.Float.add (a) (b))
 

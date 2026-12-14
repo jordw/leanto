@@ -22,8 +22,8 @@ for pair in Fixtures.Deep:DeepIr Fixtures.Float:FloatIr Fixtures.Numbers:Numbers
   fi
 done
 # the printer refuses what it cannot transcribe, and says why
-if ! grep -q '^-- refused Fixtures.Deep.describe: form lambda: ' Correctness/Validate/DeepIr.lean; then
-  echo "Correctness/Validate/DeepIr.lean: Fixtures.Deep.describe is not refused for its lambda" >&2
+if ! grep -q '^-- refused Fixtures.Deep.describe: callee refused: List.getLastD' Correctness/Validate/DeepIr.lean; then
+  echo "Correctness/Validate/DeepIr.lean: Fixtures.Deep.describe is not refused for its refused callee List.getLastD" >&2
   status=1
 fi
 # `dump-ir --plain` is the IR before Machine: no stack primitive, no loop

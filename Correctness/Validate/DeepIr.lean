@@ -1,12 +1,14 @@
 -- Typed transcription of Fixtures.Deep's plain IR (leanto dump-ir --lean Fixtures.Deep).
 -- Generated: do not edit. Each `_ir` has its function's Lean signature; a refused
 -- function has no definition, and the line above it says why.
--- transcribed: 10, refused: 1
+-- transcribed: 10, refused: 3
 import Fixtures.Deep
 
 -- The printer names every `if` hypothesis and match variable, used or not.
 set_option linter.unusedVariables false
 
+-- refused List.getLast: signature: type parameters are not transcribed yet
+-- refused List.getLastD: signature: type parameters are not transcribed yet
 def Fixtures.Deep.sumList_ir (x : (_root_.List _root_.Nat)) : _root_.Nat :=
   (match x with | [] => (0) | (head :: tail) => ((head + (Fixtures.Deep.sumList_ir (tail)))))
 
@@ -37,4 +39,4 @@ def Fixtures.Deep.isort_ir (x : (_root_.List _root_.Nat)) : (_root_.List _root_.
 def Fixtures.Deep.joinWith_ir (sep : _root_.String) (x : (_root_.List _root_.String)) : _root_.String :=
   (match x with | [] => ("") | (head :: tail) => ((match tail with | [] => ((let x2 : _root_.String := head; x2)) | (head2 :: tail2) => ((_root_.String.append ((_root_.String.append (head) (sep))) ((Fixtures.Deep.joinWith_ir (sep) (tail))))))))
 
--- refused Fixtures.Deep.describe: form lambda: no transcription yet
+-- refused Fixtures.Deep.describe: callee refused: List.getLastD
