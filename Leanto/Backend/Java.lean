@@ -1975,7 +1975,14 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       s!"`{f.name.getPrefix}`{src}, without the checks of its public entry (generated code calls this)"
     else s!"`{f.name}`{src}"
   let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
-  return s!"{pad}/** Lean: {doc} */\n{pad}{acc}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
+  -- the translation label (`gen --validate`) of an exported function with no public
+  -- entry, whose doc is this one (a body's doc has the entry's label when it has
+  -- one): without `--validate` the label is empty
+  let labels := (if (← read).bodyAccess.contains f.name then [] else Common.validationLines f).map
+    fun (l : String) => s!"{pad} * {l.replace "*/" "* /"}\n"
+  let comment := if labels.isEmpty then s!"{pad}/** Lean: {doc} */\n"
+    else s!"{pad}/**\n{pad} * Lean: {doc}\n" ++ String.join labels ++ s!"{pad} */\n"
+  return s!"{comment}{pad}{acc}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
 /-- The Error Prone checks (default ones) that would flag what the Lean
 says rather than how leanto writes it, so a translation that keeps the

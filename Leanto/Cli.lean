@@ -213,8 +213,11 @@ def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict)) :=
   let some mods ← lowerModule mod (plain := true) | return none
   let env ← loadEnv mod
   let tagged := Leanto.exportedDecls env
-  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns.filter (tagged.contains ·.name)
-  return some (← Leanto.Validate.verdicts env fns)
+  -- every lowered function is transcribed (a helper is a callee of an
+  -- exported one, proved first); only the exported ones get a verdict
+  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
+  let vs ← Leanto.Validate.verdicts env fns
+  return some (vs.filter fun v => tagged.contains v.fn)
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
 verdict; `--verbose` adds the first error of each failed proof. -/
@@ -228,14 +231,15 @@ def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
   return 0
 
 /-- `leanto dump-ir --lean <Module>` (proofs-0.8 M0): the typed transcription of
-the module's `@[leanto]` functions, from their plain IR (Leanto/Transcribe.lean). -/
+the module's lowered functions (its `@[leanto]` ones and their helpers), from their plain IR
+(Leanto/Transcribe.lean). -/
 def dumpLean (mod : Name) : IO UInt32 := do
   -- one import: batch mode keeps the environment for the second `loadEnv`
   batchRef.set true
   let some mods ← lowerModule mod (plain := true) | return 1
   let env ← loadEnv mod
-  let tagged := Leanto.exportedDecls env
-  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns.filter (tagged.contains ·.name)
+  -- every lowered function, as `validateModule` does: a helper is a callee
+  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   IO.print (← runCore env (Leanto.Transcribe.transcribeModule mod fns))
   return 0
 
