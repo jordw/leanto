@@ -1258,6 +1258,27 @@ theorem Rel_erase {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K
   rw [Std.HashMap.getElem?_erase, btGet_remove, r a]
 
 /- source: runtime/rs/rt.rs
+    pub fn insert(mut self, k: K, v: V) -> Map<K, V> {
+        Arc::make_mut(&mut self.0).insert(k, v);
+        self
+    }
+-/
+def mapInsert (self : List (K × V)) (k : K) (v : V) : List (K × V) := btInsert self k v
+
+/- source: runtime/rs/rt.rs
+    pub fn get_opt(&self, k: &K) -> Option<V> {
+        self.0.get(k).cloned()
+    }
+-/
+def mapGetOpt (self : List (K × V)) (k : K) : Option V := btGet self k
+
+theorem Rel_mapInsert {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) (v : V) :
+    Rel (mapInsert m k v) (h.insert k v) := Rel_insert r k v
+
+theorem mapGetOpt_correct {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) :
+    mapGetOpt m k = h[k]? := r k
+
+/- source: runtime/rs/rt.rs
     pub fn insert_if_new(self, k: K, v: V) -> Map<K, V> {
         if self.contains_key(&k) {
             self
