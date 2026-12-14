@@ -127,6 +127,21 @@ theorem mapM_map' {α β γ : Type} (l : List α) (g : α → β) (f : β → Ev
   | nil => rfl
   | cons a l ih => rw [List.map_cons, List.mapM_cons, List.mapM_cons, ih]
 
+/-- The operators the evaluator runs lazily (`&&`, `||` on two operands) are the exception to
+"evaluate every argument, then apply the primitive". -/
+def NSC (op : Prim) (as : List Expr) : Prop :=
+  ¬ ∃ a b, as = [a, b] ∧ (op = .bool_and ∨ op = .bool_or)
+
+theorem NSC_of_ne {op : Prim} (as : List Expr) (h1 : op ≠ .bool_and) (h2 : op ≠ .bool_or) :
+    NSC op as := by
+  rintro ⟨a, b, -, h | h⟩ <;> contradiction
+
+theorem evalExprD_prim_gen (op : Prim) (as : List Expr) (hn : NSC op as) (d : Nat) (E : Env) :
+    evalExprD (d + 1) E (.prim op as) =
+      (as.mapM (evalExprD d E) >>= fun vs => evalPrim (applyValD d) op vs) := by
+  cases op <;> first | rfl | (
+    rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, t⟩⟩⟩ <;> first | rfl | (exfalso; exact hn ⟨a, b, rfl, by simp⟩))
+
 /-- An expression of `SimpleOn S` is evaluated by the values of the names in `S` alone. -/
 theorem eval_cong (S : String → Prop) : ∀ (d : Nat) (e : Expr) (E E' : Env),
     SimpleOn S e → (∀ n, S n → E.lookup n = E'.lookup n) → evalExprD d E e = evalExprD d E' e := by
@@ -139,8 +154,11 @@ theorem eval_cong (S : String → Prop) : ∀ (d : Nat) (e : Expr) (E E' : Env),
     | var n hn => simp only [evalExprD, lookupVar, hl n hn]
     | lit l => simp only [evalExprD]
     | prim op as has =>
-      simp only [evalExprD]
-      rw [mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
+      by_cases hn : NSC op as
+      · rw [evalExprD_prim_gen op as hn, evalExprD_prim_gen op as hn]
+        rw [mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
+      · obtain ⟨a, b, rfl, h | h⟩ := Classical.not_not.mp hn <;> subst h <;>
+          (simp only [evalExprD]; rw [ih a E E' (has a (by simp)) hl, ih b E E' (has b (by simp)) hl])
 
 theorem renameExprs_eq (r : String → String) (as : List Expr) :
     renameExprs r as = as.map (renameExpr r) := by
@@ -166,8 +184,18 @@ theorem eval_ren (S : String → Prop) (r : String → String) : ∀ (d : Nat) (
       simp only [renameExpr, evalExprD, lookupVar, h1, h2]
     | lit l => simp only [renameExpr, evalExprD]
     | prim op as has =>
-      simp only [renameExpr, evalExprD, renameExprs_eq, mapM_map']
-      rw [mapM_congr as _ (evalExprD d E) (fun a ha => ih a E E' (has a ha) hl)]
+      by_cases hn : NSC op as
+      · have hn' : NSC op (as.map (renameExpr r)) := by
+          rintro ⟨a, b, h, h2⟩
+          apply hn
+          match as, h with
+          | [x, y], _ => exact ⟨x, y, rfl, h2⟩
+        simp only [renameExpr, renameExprs_eq]
+        rw [evalExprD_prim_gen op _ hn', evalExprD_prim_gen op as hn, mapM_map']
+        rw [mapM_congr as _ (evalExprD d E) (fun a ha => ih a E E' (has a ha) hl)]
+      · obtain ⟨a, b, rfl, h | h⟩ := Classical.not_not.mp hn <;> subst h <;>
+          (simp only [renameExpr, renameExprs_eq, List.map_cons, List.map_nil, evalExprD]
+           rw [ih a E E' (has a (by simp)) hl, ih b E E' (has b (by simp)) hl])
 
 /-- `e` has the value `x` in `E`, from every state and every program with these layouts, at
 every depth from some depth on: the denotation of a state-free expression. -/
@@ -546,13 +574,13 @@ theorem PE_lit (lay : Layouts) (E : Env) (l : Lit) : PE lay E (.lit l) (litVal l
     rfl⟩
 
 theorem PE_prim_arms (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x) :
+    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x)
+    (hn : NSC op as := by rintro ⟨a, b, -, h | h⟩ <;> cases h) :
     PE lay E (.prim op as) x := by
   obtain ⟨D, hD⟩ := hargs
   refine ⟨D + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e : evalExprD (d' + 1) E (.prim op as) =
-      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  have e := evalExprD_prim_gen op as hn d' E
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact runM_evalPrim_pure _ _ _ _ (harm _) q s
 
@@ -1409,13 +1437,13 @@ theorem if_inv (d : Nat) (env : Env) (c : Expr) (tb eb : List Stmt) (p : Program
     | _ => all_goals (unfold failWith at h4; rw [runM_throw] at h4; cases h4)
 
 theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (p : Program) (s : EvalState)
-    (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
+    (hn : NSC op as) (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
     ∃ d' xs s2, d = d' + 1 ∧ runM (as.mapM (evalExprD d' E)) p s = .ok (xs, s2) ∧
       runM (evalPrim (applyValD d') op xs) p s2 = .ok (x, s1) := by
   cases d with
   | zero => exact (depthExhausted_not_ok p s x s1 (by unfold evalExprD at h; exact h)).elim
   | succ d' =>
-    unfold evalExprD at h
+    rw [evalExprD_prim_gen op as hn] at h
     obtain ⟨xs, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
     exact ⟨d', xs, s2, rfl, h1, h2⟩
 
@@ -1502,7 +1530,7 @@ theorem forall2_of_pure (lay : Layouts) (E : Env) (d : Nat) (p : Program) (hp : 
     exact ⟨hs2, F2.cons hpe hrest, by intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exact hb; exact hdef x hx⟩
 
 theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs)
+    (hargs : PEL lay E as xs) (hn : NSC op as)
     (hop : ∃ D, ∀ d, D ≤ d → ∀ (q : Program) (s : EvalState), q.layouts = lay →
       runM (evalPrim (applyValD d) op xs) q s = .ok (x, s)) :
     PE lay E (.prim op as) x := by
@@ -1510,8 +1538,7 @@ theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : 
   obtain ⟨D2, hD2⟩ := hop
   refine ⟨max D D2 + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e : evalExprD (d' + 1) E (.prim op as) =
-      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  have e := evalExprD_prim_gen op as hn d' E
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact hD2 d' (by omega) q s hq
 

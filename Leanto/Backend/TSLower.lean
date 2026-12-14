@@ -197,7 +197,7 @@ def constructTpl (cx : Cx) (t : Name) (c : String) (fs : List (String × IR.Expr
     (ps : List (String × TExpr)) : Option (TExpr × Nat) :=
   match cx.types.get? t with
   | some d@(.enum ..) =>
-    if fs.isEmpty && (ctorNames d).contains c then some (.str (ctorStr d c), 20) else none
+    if fs.isEmpty && (ctorNames d).contains c && tagsDistinct d then some (.str (ctorStr d c), 20) else none
   | some d@(.union ..) =>
     if (ctorNames d).contains c && tagsDistinct d then some (.obj (some (ctorStr d c)) ps, 20) else none
   | some (.struct ..) => if spreadRisk fs then none else some (.obj none ps, 20)

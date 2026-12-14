@@ -93,13 +93,40 @@ end
 
 open Leanto.IR in
 /-- `Correctness/Target/TS/Sim.lean`'s `Pure`, as a check. -/
-def pureE : Expr → Bool
+partial def pureE : Expr → Bool
   | .var _ => true
   | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => true
   | .prim op [a, b] =>
     [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op &&
       pureE a && pureE b
+  | .construct _ _ fs => fs.all fun q => pureE q.2
+  | .field e _ => pureE e
   | _ => false
+
+open Leanto.IR in
+mutual
+/-- Constructs of an expression the straight-line proof does not cover. -/
+partial def featE : Expr → List String
+  | .var _ | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => []
+  | .prim op as =>
+    (if [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op
+      then [] else [s!"prim {repr op}"]) ++ as.flatMap featE
+  | .call _ as => "call" :: as.flatMap featE
+  | .field e _ => featE e
+  | .construct _ _ as => as.flatMap (featE ·.2)
+  | .lambda .. => ["lambda"]
+  | .apply .. => ["apply"]
+  | _ => ["other-expr"]
+partial def featS : Stmt → List String
+  | .let_ _ _ e | .return_ e => featE e
+  | .var_ _ _ e => "var" :: featE e
+  | .assign ts => "assign" :: ts.flatMap (featE ·.2)
+  | .match_ e _ arms d =>
+    "match" :: featE e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap featS) ++ (d.map (·.flatMap featS)).getD []
+  | .if_ c t e => "if" :: featE c ++ t.flatMap featS ++ e.flatMap featS
+  | .loop b => "loop" :: b.flatMap featS
+  | _ => ["other-stmt"]
+end
 
 open Leanto.IR in
 /-- `Straight`, as a check: lets of pure expressions at safe types, then a return of one. -/
@@ -178,6 +205,16 @@ unsafe def main (args : List String) : IO UInt32 := do
         reasons := bump why reasons
     let proved := all.filter fun f =>
       straightB f.body && (Leanto.Backend.TS.Lower.lowerFn types f).isSome
+    let mut feats : Std.HashMap String Nat := {}
+    let mut only : Std.HashMap String Nat := {}
+    for f in all do
+      if closed.contains f.name && !(straightB f.body) then
+        let fs := (f.body.flatMap featS).eraseDups
+        for t in fs do feats := feats.insert t (feats.getD t 0 + 1)
+        if fs.length == 1 then only := only.insert fs.head! (only.getD fs.head! 0 + 1)
+    IO.println "closed, not yet proved: constructs used (functions) / functions needing only it"
+    for (t, n) in (feats.toList.toArray.qsort fun a b => a.2 > b.2).toList.take 25 do
+      IO.println s!"  {n}  {only.getD t 0}  {t}"
     IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Sim.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"

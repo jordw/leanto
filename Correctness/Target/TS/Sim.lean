@@ -49,6 +49,9 @@ inductive Pure : Expr → Prop
   | bool (b : Bool) : Pure (.lit (.bool b))
   | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
       Pure a → Pure b → Pure (.prim op [a, b])
+  | field (e : Expr) (f : String) : Pure e → Pure (.field e f)
+  | construct (t : Name) (c : String) (fs : List (String × Expr)) :
+      (∀ q ∈ fs, Pure q.2) → Pure (.construct t c fs)
 
 theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : t = .big n := by
   cases h; rfl
@@ -97,6 +100,16 @@ theorem primTpl_string_append (ra rb : TExpr × Nat) :
 
 theorem primTpl_string_eq (ra rb : TExpr × Nat) :
     primTpl .string_eq [ra, rb] = some (.bin .eqq (wrapP ra 8) (wrapP rb 9), 8) := rfl
+
+theorem binOf_not_bool {op : Prim} {o : BinOp} (ho : binOf op = some o) :
+    op ≠ .bool_and ∧ op ≠ .bool_or := by
+  cases op <;> simp [binOf] at ho ⊢
+
+theorem evalExprD_prim_gen {op : Prim} (h1 : op ≠ .bool_and) (h2 : op ≠ .bool_or) (d : Nat) (env : Eval.Env)
+    (args : List Expr) :
+    evalExprD (d + 1) env (.prim op args) =
+      (do let vs ← args.mapM (evalExprD d env); evalPrim (applyValD d) op vs) := by
+  cases op <;> first | exact absurd rfl h1 | exact absurd rfl h2 | rfl
 
 theorem primTpl_bin {op : Prim} {o : BinOp} (ho : binOf op = some o) {ra rb r : TExpr × Nat}
     (h : primTpl op [ra, rb] = some r) :
@@ -154,7 +167,119 @@ theorem runM_pure_ok {α : Type} {a v : α} {p : Program} {s s' : EvalState}
   have h5 := Except.ok.inj h
   exact ⟨(congrArg Prod.fst h5).symm, (congrArg Prod.snd h5).symm⟩
 
-theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
+/-- The statement `sim_pure` proves of one expression. -/
+def SimE (ty : Types) (tp : TProg) (cx : Cx) (e : Expr) : Prop :=
+  ∀ {te : TExpr} {pr : Nat}, lowerE cx e = some (te, pr) →
+    ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {v : Val},
+      REnv ty env tenv → runM (evalExprD d env e) p s = .ok (v, s') →
+      ∃ n tv, evalE tp n tenv te = some tv ∧ Rep ty v tv ∧ s' = s
+
+theorem lowerE_construct {cx : Cx} {t : Name} {c : String} {fs : List (String × Expr)}
+    {r : TExpr × Nat} (h : lowerE cx (.construct t c fs) = some r) :
+    ∃ ps, lowerFields cx fs = some ps ∧ constructTpl cx t c fs ps = some r := by
+  simp only [lowerE] at h
+  cases hf : lowerFields cx fs with
+  | none => simp [hf] at h
+  | some ps => simp [hf] at h; exact ⟨ps, rfl, h⟩
+
+theorem lowerFields_cons {cx : Cx} {n : String} {e : Expr} {fs : List (String × Expr)}
+    {ps : List (String × TExpr)} (h : lowerFields cx ((n, e) :: fs) = some ps) :
+    n ≠ "tag_" ∧ ∃ x xs, lowerE cx e = some x ∧ lowerFields cx fs = some xs ∧ ps = (n, wrapP x 1) :: xs := by
+  simp only [lowerFields] at h
+  by_cases hn : (n == "tag_") = true
+  · simp [hn] at h
+  · have hn' : (n == "tag_") = false := by simpa using hn
+    simp only [hn', Bool.false_eq_true, ite_false] at h
+    cases he : lowerE cx e with
+    | none => simp [he] at h
+    | some x =>
+      cases hf : lowerFields cx fs with
+      | none => simp [he, hf] at h
+      | some xs => simp [he, hf] at h; exact ⟨by simpa using hn, x, xs, rfl, rfl, h.symm⟩
+
+theorem sim_fields {ty : Types} {tp : TProg} {cx : Cx} :
+    ∀ (fs : List (String × Expr)), (∀ q ∈ fs, SimE ty tp cx q.2) →
+    ∀ {ps : List (String × TExpr)}, lowerFields cx fs = some ps →
+    ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {vs : List (String × Val)},
+      REnv ty env tenv →
+      runM (fs.mapM fun q => do pure (q.1, ← evalExprD d env q.2) : EvalM (List (String × Val))) p s
+        = .ok (vs, s') →
+      ∃ n tfs, evalProps tp n tenv ps = some tfs ∧ RepF ty vs tfs ∧ s' = s
+  | [], _, ps, hl, d, env, tenv, p, s, s', vs, hr, h => by
+    simp only [lowerFields, Option.some.injEq] at hl
+    subst hl
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+    exact ⟨1, [], rfl, RepF.nil, rfl⟩
+  | (n, e) :: fs, hS, ps, hl, d, env, tenv, p, s, s', vs, hr, h => by
+    obtain ⟨hnt, x, xs, hx, hxs, rfl⟩ := lowerFields_cons hl
+    simp only [List.mapM_cons] at h
+    obtain ⟨a, s1, ha, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨v, s2, hv, ha'⟩ := runM_bind_inv _ _ _ _ _ _ ha
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok ha'
+    obtain ⟨rest, s3, hrest, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok h3
+    obtain ⟨n1, tv, he1, hrv, rfl⟩ := hS (n, e) (by simp) hx hr hv
+    obtain ⟨n2, tfs, hps, hrf, rfl⟩ := sim_fields fs (fun q hq => hS q (by simp [hq])) hxs hr hrest
+    obtain ⟨n1', he1'⟩ := evalE_wrap he1 x.2 1
+    have a1 : evalE tp (max n1' n2) tenv (wrapP x 1) = some tv :=
+      evalE_mono (Nat.le_max_left n1' n2) he1'
+    have a2 := evalProps_mono (Nat.le_max_right n1' n2) hps
+    refine ⟨max n1' n2 + 1, _, ?_, RepF.cons hnt hrv hrf, rfl⟩
+    show (do let v ← evalE tp (max n1' n2) tenv (wrapP x 1)
+             let vs ← evalProps tp (max n1' n2) tenv xs
+             some ((Leanto.Backend.Common.fieldId n, v) :: vs)) = _
+    rw [a1, a2]; rfl
+
+
+theorem lowerE_field {cx : Cx} {e : Expr} {f : String} {r : TExpr × Nat}
+    (h : lowerE cx (.field e f) = some r) :
+    f ≠ "tag_" ∧ f ≠ "fst" ∧ f ≠ "snd" ∧ f ≠ "val" ∧
+    ∃ x, lowerE cx e = some x ∧ r = (.member (wrapP x 19) f, 19) := by
+  simp only [lowerE] at h
+  by_cases hf : (f == "fst" || f == "snd" || f == "val" || f == "tag_") = true
+  · simp [hf] at h
+  · have hf' : (f == "fst" || f == "snd" || f == "val" || f == "tag_") = false := by simpa using hf
+    simp only [hf', Bool.false_eq_true, ite_false] at h
+    simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hf'
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := hf'
+    cases hx : lowerE cx e with
+    | none => simp [hx] at h
+    | some x => simp [hx] at h; exact ⟨h4, h1, h2, h3, x, rfl, h.symm⟩
+
+theorem fieldOf_inv {v w : Val} {f : String} {p : Program} {s s' : EvalState}
+    (h1 : f ≠ "fst") (h2 : f ≠ "snd") (h3 : f ≠ "val")
+    (h : runM (fieldOf v f) p s = .ok (w, s')) :
+    ∃ n c fs, v = .rec_ n c fs ∧ fs.lookup f = some w ∧ s' = s := by
+  cases v with
+  | rec_ n c fs =>
+    simp only [fieldOf] at h
+    cases hl : fs.lookup f with
+    | none => rw [hl] at h; exact (runM_failWith_ne h).elim
+    | some w' =>
+      rw [hl] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨n, c, fs, rfl, hl, rfl⟩
+  | prod a b =>
+    simp only [fieldOf] at h
+    split at h <;> first | exact (runM_failWith_ne h).elim | (exfalso; simp_all)
+  | nat k =>
+    simp only [fieldOf] at h
+    split at h <;> first | exact (runM_failWith_ne h).elim | (exfalso; simp_all)
+  | int k =>
+    simp only [fieldOf] at h
+    split at h <;> first | exact (runM_failWith_ne h).elim | (exfalso; simp_all)
+  | _ => simp only [fieldOf] at h; exact (runM_failWith_ne h).elim
+
+theorem Rep.rec_inv {ty : Types} {n : Name} {c : String} {fs : List (String × Val)} {t : TVal}
+    (h : Rep ty (.rec_ n c fs) t) {f : String} {w : Val} (hw : fs.lookup f = some w) (hf : f ≠ "tag_") :
+    ∃ tag tfs tw, t = .obj tag tfs ∧ tfs.lookup (Leanto.Backend.Common.fieldId f) = some tw ∧ Rep ty w tw := by
+  cases h with
+  | struct _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
+  | enum => simp [List.lookup] at hw
+  | union _ _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
+
+theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} (hT : cx.types = ty) {e : Expr} (hp : Pure e) :
     ∀ {te : TExpr} {pr : Nat}, lowerE cx e = some (te, pr) →
     ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {v : Val},
       REnv ty env tenv → runM (evalExprD d env e) p s = .ok (v, s') →
@@ -209,6 +334,72 @@ theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
       simp only [evalExprD] at h
       obtain ⟨rfl, rfl⟩ := runM_pure_ok h
       exact ⟨1, .bool x, by simp [evalE], Rep.bool x, rfl⟩
+  | field e f hp ih =>
+    intro te pr hl d env tenv p s s' v hr h
+    obtain ⟨hf1, hf2, hf3, hf4, x, hx, hte⟩ := lowerE_field hl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hte.symm
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨a, s1, ha, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨n, c, fs, rfl, hlk, rfl⟩ := fieldOf_inv hf2 hf3 hf4 h2
+      obtain ⟨n1, ta, he1, hra, rfl⟩ := ih hx hr ha
+      obtain ⟨tag, tfs, tw, rfl, hlk', hrw⟩ := hra.rec_inv hlk hf1
+      obtain ⟨n1', he1'⟩ := evalE_wrap he1 x.2 19
+      refine ⟨n1' + 1, tw, ?_, hrw, rfl⟩
+      show (do let r ← evalE tp n1' tenv (wrapP x 19); memberOf r (Leanto.Backend.Common.fieldId f)) = _
+      rw [show evalE tp n1' tenv (wrapP x 19) = some (.obj tag tfs) from he1']
+      simpa [memberOf] using hlk'
+  | construct t c fs hfs ih =>
+    intro te pr hl d env tenv p s s' v hr h
+    obtain ⟨ps, hlf, hct⟩ := lowerE_construct hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨fv, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h2
+      obtain ⟨n, tfs, hev, hrf, rfl⟩ := sim_fields fs (fun q hq => ih q hq) hlf hr hm
+      unfold constructTpl at hct
+      rw [hT] at hct
+      cases hd : ty.get? t with
+      | none => rw [hd] at hct; cases hct
+      | some dcl =>
+        rw [hd] at hct
+        cases dcl with
+        | enum nm cs ts =>
+          dsimp only at hct
+          by_cases hc : (fs.isEmpty && (ctorNames (TypeDecl.enum nm cs ts)).contains c &&
+              tagsDistinct (TypeDecl.enum nm cs ts)) = true
+          · rw [if_pos hc] at hct
+            simp only [Bool.and_eq_true] at hc
+            obtain ⟨⟨hE, hCn⟩, hTd⟩ := hc
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hct)
+            have hfs0 : fs = [] := List.isEmpty_iff.mp hE
+            subst hfs0
+            have hfv : fv = [] := by
+              simp only [List.mapM_nil] at hm
+              exact (runM_pure_ok hm).1
+            subst hfv
+            exact ⟨1, _, by simp [evalE], Rep.enum hd (by simpa [ctorNames] using hCn) hTd, rfl⟩
+          · rw [if_neg hc] at hct; cases hct
+        | union nm ps' cts =>
+          dsimp only at hct
+          by_cases hc : ((ctorNames (TypeDecl.union nm ps' cts)).contains c &&
+              tagsDistinct (TypeDecl.union nm ps' cts)) = true
+          · rw [if_pos hc] at hct
+            simp only [Bool.and_eq_true] at hc
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hct)
+            refine ⟨n + 1, _, by simp [evalE, hev], Rep.union hd (by simpa [ctorNames] using hc.1) hc.2 hrf, rfl⟩
+          · rw [if_neg hc] at hct; cases hct
+        | struct nm ps' fl =>
+          dsimp only at hct
+          by_cases hc : spreadRisk fs = true
+          · rw [if_pos hc] at hct; cases hct
+          · rw [if_neg hc] at hct
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hct)
+            exact ⟨n + 1, _, by simp [evalE, hev], Rep.struct hd hrf, rfl⟩
   | @prim op a b o ho _ _ iha ihb =>
     intro te pr hl d env tenv p s s' v hr h
     obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl
@@ -219,7 +410,9 @@ theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
     cases d with
     | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
     | succ d =>
-      simp only [evalExprD, List.mapM_cons, List.mapM_nil] at h
+      have hb := binOf_not_bool ho
+      rw [evalExprD_prim_gen hb.1 hb.2] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
       obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
       obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
       obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2
@@ -279,7 +472,7 @@ theorem execBlock_cons_other {tp : TProg} {n : Nat} {env : Env} {st : TStmt} {re
     execBlock tp (n + 1) env (st :: rest) = some fl := by
   cases fl <;> simp_all [execBlock, h]
 
-theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hm : cx.muts = []) {b : List Stmt}
+theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hT : cx.types = ty) (hm : cx.muts = []) {b : List Stmt}
     (hs : Straight b) :
     ∀ {tb : List TStmt}, lowerB cx b = some tb →
     ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {p : Program} {s s' : EvalState} {fl : Eval.Flow},
@@ -308,7 +501,7 @@ theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hm : cx.muts = []) {b 
           obtain ⟨v, s2, hv, rfl⟩ := ir_return_inv hst
           have h3 : runM (pure (Eval.Flow.ret v) : EvalM Eval.Flow) p s1 = .ok (fl, s') := h2
           obtain ⟨rfl, rfl⟩ := runM_pure_ok h3
-          obtain ⟨n, tv, hen, hrv, -⟩ := sim_pure (tp := tp) he hle hr hv
+          obtain ⟨n, tv, hen, hrv, -⟩ := sim_pure (tp := tp) hT he hle hr hv
           obtain ⟨n', hen'⟩ := evalE_wrap hen re.2 0
           refine ⟨n' + 2, .ret tv, ?_, RFlow.ret hrv⟩
           have hst' : execStmt tp (n' + 1) tenv (.ret (wrapP re 0)) = some (.ret tv) := by
@@ -338,7 +531,7 @@ theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hm : cx.muts = []) {b 
           | succ d =>
             obtain ⟨v, s0, s2, hv, rfl⟩ := ir_let_inv hst
             simp only at h2
-            obtain ⟨n1, tv, hen, hrv, -⟩ := sim_pure (tp := tp) he hle hr hv
+            obtain ⟨n1, tv, hen, hrv, -⟩ := sim_pure (tp := tp) hT he hle hr hv
             have hx' : ∃ n2, evalE tp n2 tenv x = some tv := by
               obtain ⟨n', hen'⟩ := evalE_wrap hen re.2 1
               rcases hx with rfl | rfl
@@ -453,7 +646,7 @@ theorem sim_call {ty : Types} {tp : TProg} {p : Program} {f : FnDecl} {tf : TFn}
         have hlenT : targs.length = args.length := hr.length_eq.symm
         have henv := renv_params f.params args targs hsafe hr hlen.symm
         have hm : ({ types := ty, muts := mutsB [] f.body } : Cx).muts = [] := muts_straight hS
-        obtain ⟨n, tfl, hex, hrf⟩ := sim_straight (tp := tp) hm hS hlb henv hb
+        obtain ⟨n, tfl, hex, hrf⟩ := sim_straight (tp := tp) rfl hm hS hlb henv hb
         cases hrf with
         | @ret _ tv0 hrv =>
           refine ⟨n + 1, tv0, ?_, ?_⟩
