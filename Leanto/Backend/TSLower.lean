@@ -173,6 +173,17 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
       | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
       | _ => [.spread x, y]
     mk [x, y] (.arr items) 20
+  -- a cons chain contributes its elements in place; anything else is spread
+  | .list_append, [a, b] =>
+    let x := wrapP a 19
+    let y := wrapP b 19
+    let items (r : TExpr × Nat) (w : TExpr) : List TExpr := match r.1 with
+      | .arr [] => []
+      | .opq .list_cons _ (.arr is) => is
+      | _ => [.spread w]
+    mk [x, y] (.arr (items a x ++ items b y)) 20
+  | .array_set, [_, _, _] => rt1 "arraySet"
+  | .array_get_d, [_, _, _] => rt1 "arrayGetD"
   | .list_head_d, [_, _] => rt1 "headD"
   | .list_replicate, [_, _] => rt1 "replicate"
   | .list_range, [_] => rt1 "range"

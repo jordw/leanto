@@ -578,6 +578,106 @@ theorem hostGood_string_intercalate (ty : Types) : HostGood ty .string_intercala
         | array hl' =>
           exact ⟨_, by simp [hostOf, strsOfT_strs hl'], Rep.str _⟩
 
+theorem RepL.set {ty : Types} {v : Val} {t : TVal} (hv : Rep ty v t) :
+    ∀ {xs : List Val} {ts : List TVal}, RepL ty xs ts → ∀ k : Nat,
+      RepL ty (xs.set k v) (ts.set k t)
+  | _, _, .nil, _ => .nil
+  | _, _, .cons _ h2, 0 => .cons hv h2
+  | _, _, .cons h1 h2, k + 1 => .cons h1 (RepL.set hv h2 k)
+
+theorem RepL.getD {ty : Types} {d : Val} {td : TVal} (hd : Rep ty d td) :
+    ∀ {xs : List Val} {ts : List TVal}, RepL ty xs ts → ∀ k : Nat,
+      Rep ty (xs[k]?.getD d) (ts[k]?.getD td)
+  | _, _, .nil, _ => by simpa using hd
+  | _, _, .cons h1 h2, 0 => by simpa using h1
+  | _, _, .cons h1 h2, k + 1 => by simpa using RepL.getD hd h2 k
+
+theorem hostGood_array_get_d (ty : Types) : HostGood ty .array_get_d := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, vs⟩⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨xs, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨k, s2, hk, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s2) : Res Val) = .ok (v, s') from h5))
+  obtain ⟨hax, -⟩ := arrayOf_ok hx
+  obtain ⟨rfl, -⟩ := natOf_ok hk
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
+  rcases hr2 with _ | @⟨_, tc, _, _, hc, hr3⟩
+  cases hr3
+  rw [← hv, hb.inv_nat]
+  rcases hax with rfl | ⟨l, rfl, rfl⟩
+  · cases ha with
+    | @array _ tl hl =>
+      exact ⟨tl[k]?.getD tc, by simp [hostOf], by simpa using RepL.getD hc hl k⟩
+  · cases ha with
+    | @list _ tl hl =>
+      exact ⟨tl[k]?.getD tc, by simp [hostOf], by simpa using RepL.getD hc hl k⟩
+
+theorem hostGood_array_set (ty : Types) : HostGood ty .array_set := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, vs⟩⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨xs, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨k, s2, hk, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s2) : Res Val) = .ok (v, s') from h5))
+  obtain ⟨hax, -⟩ := arrayOf_ok hx
+  obtain ⟨rfl, -⟩ := natOf_ok hk
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
+  rcases hr2 with _ | @⟨_, tc, _, _, hc, hr3⟩
+  cases hr3
+  rw [← hv, hb.inv_nat]
+  rcases hax with rfl | ⟨l, rfl, rfl⟩
+  · cases ha with
+    | @array _ tl hl =>
+      have hr := RepL.set hc hl k
+      refine ⟨.arr (tl.set k tc), by simp [hostOf], Rep.array ?_⟩
+      by_cases hk : k < xs.size
+      · simpa [Array.set!, Array.setIfInBounds, hk] using hr
+      · have hle : tl.length ≤ k := by
+          have := hl.length_eq
+          simp at this; omega
+        simp only [Array.set!, Array.setIfInBounds, hk, dite_false, ite_false]
+        rw [List.set_eq_of_length_le hle]; exact hl
+  · cases ha with
+    | @list _ tl hl =>
+      have hr := RepL.set hc hl k
+      refine ⟨.arr (tl.set k tc), by simp [hostOf], Rep.array ?_⟩
+      by_cases hk : k < l.length
+      · simpa [Array.set!, Array.setIfInBounds, hk] using hr
+      · have hle : tl.length ≤ k := by
+          have := hl.length_eq
+          omega
+        simp only [Array.set!, Array.setIfInBounds, List.size_toArray, hk, dite_false, ite_false]
+        rw [List.set_eq_of_length_le hle]; simpa using hl
+
+theorem hostGood_list_append (ty : Types) : HostGood ty .list_append := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨⟨xs, a1⟩, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨⟨ys, a2⟩, s2, hy, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s2) : Res Val) = .ok (v, s') from h5))
+  obtain ⟨hkx, -⟩ := seqOf_ok hx
+  obtain ⟨hky, -⟩ := seqOf_ok hy
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
+  cases hr2
+  rw [← hv]
+  rcases hkx with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rcases hky with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · cases ha with | @list _ t1 hl => cases hb with | @list _ t2 hl2 =>
+      exact ⟨.arr (t1 ++ t2), by simp [hostOf], Rep.list (RepL.append hl hl2)⟩
+  · cases ha with | @list _ t1 hl => cases hb with | @array _ t2 hl2 =>
+      exact ⟨.arr (t1 ++ t2), by simp [hostOf], Rep.list (RepL.append hl hl2)⟩
+  · cases ha with | @array _ t1 hl => cases hb with | @list _ t2 hl2 =>
+      exact ⟨.arr (t1 ++ t2), by simp [hostOf], Rep.list (RepL.append hl hl2)⟩
+  · cases ha with | @array _ t1 hl => cases hb with | @array _ t2 hl2 =>
+      exact ⟨.arr (t1 ++ t2), by simp [hostOf], Rep.array (by simpa using RepL.append hl hl2)⟩
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -594,7 +694,8 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_list_range ty | exact hostGood_string_lt ty
     | exact hostGood_string_split_on ty | exact hostGood_string_get ty
     | exact hostGood_string_extract ty | exact hostGood_string_of_list ty
-    | exact hostGood_string_intercalate ty
+    | exact hostGood_string_intercalate ty | exact hostGood_array_get_d ty
+    | exact hostGood_array_set ty | exact hostGood_list_append ty
 
 /-- **Link 3, TypeScript, outright.** `sim_call` for the functions that use no primitive of
 `opqOps` outside `provenOps`: no hypothesis about the host. -/

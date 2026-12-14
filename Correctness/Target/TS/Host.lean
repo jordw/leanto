@@ -35,17 +35,18 @@ def opqOps : List Prim :=
    .string_utf8_size, .string_get, .string_is_valid, .string_prev, .string_extract,
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
-   .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push]
+   .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
+   .list_append, .array_set, .array_get_d]
 
 /-- How many operands each primitive of `opqOps` takes. -/
 def opArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
   | .list_reverse | .list_range => 1
-  | .panic_unless | .string_extract => 3
+  | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
-  | .list_replicate | .string_intercalate | .list_cons | .array_push => 2
+  | .list_replicate | .string_intercalate | .list_cons | .array_push | .list_append => 2
   | _ => 0
 
 /-- `op` is one of `opqOps` (by the derived `==` of `Prim`, so it computes). -/
@@ -102,6 +103,10 @@ def hostOf : Prim → List TVal → Option TVal
   | .list_head_d, [.arr xs, d] => some (xs.headD d)
   | .list_cons, [h, .arr xs] => some (.arr (h :: xs))
   | .array_push, [.arr xs, v] => some (.arr (xs ++ [v]))
+  | .list_append, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  | .array_set, [.arr xs, .big i, v] =>
+    some (.arr (xs.set i.toNat v))
+  | .array_get_d, [.arr xs, .big i, d] => some (xs[i.toNat]?.getD d)
   | .list_replicate, [.big n, a] => some (.arr (List.replicate n.toNat a))
   | .list_range, [.big n] => some (.arr ((List.range n.toNat).map fun (i : Nat) => .big (i : Int)))
   | .string_intercalate, [.str sep, .arr xs] =>
