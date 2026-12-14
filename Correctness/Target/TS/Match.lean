@@ -430,6 +430,42 @@ theorem armsCoherent_arm {ty : Types} {d : TypeDecl} {arms : List Arm}
   have h2 := List.all_eq_true.mp h1.2 (c', l', k') hmem
   simpa [Bool.and_eq_true] using h2
 
+/-- The body of a case: what runs before the block (`pre`, which binds), the block, and the
+`break;` that ends the case when the block falls through. -/
+theorem body_run {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop}
+    {pre tb : List TStmt} {b : List Stmt} {env env' : Eval.Env} {tenv : Env}
+    (hbs : BlockSim ty tp p ok b tb)
+    (hbinds : ∃ k tenv', execBlock tp k tenv pre = some (.next tenv') ∧ REnv ty env' tenv')
+    {D : Nat} (hk : CallsOK ty tp p ok (D + 1)) {s3 s' : EvalState} {fl : Eval.Flow}
+    (hs : runM (scopedBlockD (D + 1) env env' b) p s3 = .ok (fl, s')) :
+    ∃ fl0 tfl, (∃ k2, execBlock tp k2 tenv (pre ++ tb ++ (if terminates b then [] else [.brk])) =
+      some (toBrk tfl)) ∧ RFlow ty fl0 tfl ∧ fl = trimF env fl0 := by
+  obtain ⟨fl0, h1, rfl⟩ := scopedBlock_inv2 hs
+  obtain ⟨k, tenv', hbk, hr'⟩ := hbinds
+  obtain ⟨n1, tfl, hex, hrf⟩ := hbs (hk.mono (Nat.le_succ _)) hr' h1
+  refine ⟨fl0, tfl, ?_, hrf, rfl⟩
+  rw [List.append_assoc]
+  have hmid : ∃ k3, execBlock tp k3 tenv' (tb ++ (if terminates b then [] else [.brk])) =
+      some (toBrk tfl) := by
+    cases hrf with
+    | @next e te hre =>
+      have hT : terminates b = false := by
+        cases hT : terminates b
+        · rfl
+        · exact (term_block b hT h1 e rfl).elim
+      simp only [hT, Bool.false_eq_true, ite_false]
+      have hbrk : execBlock tp 2 te [.brk] = some (.brk te) := rfl
+      obtain ⟨k4, hk4⟩ := execBlock_append_next tb hex hbrk
+      exact ⟨k4, by simpa [toBrk] using hk4⟩
+    | @cont e te hre =>
+      exact ⟨n1, by
+        rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+    | @ret v tv hv =>
+      exact ⟨n1, by
+        rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+  obtain ⟨k3, h3⟩ := hmid
+  exact execBlock_append_next _ hbk h3
+
 theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {x : String}
     {d : TypeDecl} {arms : List Arm} {cs : List (String × List TStmt)}
     (hcs : ArmsSim ty tp p ok x d arms cs) {c : String} {lab : String}
@@ -447,33 +483,7 @@ theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop
   cases D with
   | zero => exact (runM_failWith_ne (by simpa [scopedBlockD, depthExhausted] using hs)).elim
   | succ D =>
-  obtain ⟨fl0, h1, rfl⟩ := scopedBlock_inv2 hs
-  obtain ⟨k, tenv', hbk, hr'⟩ := hbinds
-  obtain ⟨n1, tfl, hex, hrf⟩ := hbs (hk.mono (Nat.le_succ _)) hr' h1
-  have hbody : ∃ k2, execBlock tp k2 tenv
-      (lowerBinds x b bs ++ tb ++ (if terminates b then [] else [.brk])) = some (toBrk tfl) := by
-    rw [List.append_assoc]
-    have hmid : ∃ k3, execBlock tp k3 tenv' (tb ++ (if terminates b then [] else [.brk])) =
-        some (toBrk tfl) := by
-      cases hrf with
-      | @next e te hre =>
-        have hT : terminates b = false := by
-          cases hT : terminates b
-          · rfl
-          · exact (term_block b hT h1 e rfl).elim
-        simp only [hT, Bool.false_eq_true, ite_false]
-        have hbrk : execBlock tp 2 te [.brk] = some (.brk te) := rfl
-        obtain ⟨k4, hk4⟩ := execBlock_append_next tb hex hbrk
-        exact ⟨k4, by simpa [toBrk] using hk4⟩
-      | @cont e te hre =>
-        exact ⟨n1, by
-          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
-      | @ret v tv hv =>
-        exact ⟨n1, by
-          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
-    obtain ⟨k3, h3⟩ := hmid
-    exact execBlock_append_next _ hbk h3
-  obtain ⟨k2, hk2⟩ := hbody
+  obtain ⟨fl0, tfl, ⟨k2, hk2⟩, hrf, rfl⟩ := body_run hbs hbinds hk hs
   have hsc := scopedB_ok hk2
   obtain ⟨nd, hnd⟩ := hdisc
   have hsw := switch_sel (df := df) hnd hfc hsc (trim_toBrk_not_next tenv tfl)
@@ -481,5 +491,94 @@ theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop
   have hnb : ∀ e, tfl ≠ .brk e := by cases hrf <;> intro e h <;> cases h
   rw [fromBrk_trim_toBrk tenv tfl hnb]
   exact rflow_trim hr hrf
+
+theorem armsOk_mem {d : TypeDecl} {x : String} {arms : List Arm} (h : armsOk d x arms = true)
+    {c : String} {bs : List (String × String)} {b : List Stmt} (hm : Arm.mk c bs b ∈ arms) :
+    (∀ q ∈ bs, q.2 ≠ x) ∧ (∀ nm cs ts, d = .enum nm cs ts → bs = []) := by
+  unfold armsOk at h
+  have h1 := List.all_eq_true.mp h _ hm
+  simp only [Bool.and_eq_true] at h1
+  obtain ⟨⟨-, h2⟩, h3⟩ := h1
+  refine ⟨?_, ?_⟩
+  · intro q hq
+    have := List.all_eq_true.mp h2 q hq
+    simpa using this
+  · intro nm cs ts hd
+    subst hd
+    simpa using h3
+
+theorem sim_match_core {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {x : String}
+    {n : Name} {as : List Ty} {d : TypeDecl} {arms : List Arm} {cs : List (String × List TStmt)}
+    (hd : ty.get? n = some d) (harms : armsOk d x arms = true)
+    (hcoh : armsCoherent ty d arms = true) (hcs : ArmsSim ty tp p ok x d arms cs)
+    {D : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {fl : Eval.Flow}
+    (hk : CallsOK ty tp p ok D) (hr : REnv ty env tenv)
+    (h : runM (execStmtD D env (.match_ (.var x) (.named n as) arms none)) p s = .ok (fl, s')) :
+    ∃ m tfl, execStmt tp m tenv (.switch (discOf d x) cs (.bad n.toString (.id x))) = some tfl ∧
+      RFlow ty fl tfl := by
+  cases D with
+  | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using h)).elim
+  | succ D =>
+  obtain ⟨s0, s1, s2, v, c, fs, hv, hc, hres⟩ := ir_match_inv h
+  obtain ⟨c', bs, b, env', s3, hf, hb, hs⟩ :=
+    hres.resolve_right (by rintro ⟨-, b, hnone, -⟩; cases hnone)
+  cases D with
+  | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using hv)).elim
+  | succ D =>
+  have hlk := ir_var_inv hv
+  obtain ⟨tv, htv, hrep⟩ := hr.lookup hlk
+  have hmem : Arm.mk c' bs b ∈ arms := find_mem hf
+  have hc'c : c' = c := by simpa using List.find?_some hf
+  subst hc'c
+  obtain ⟨hnb, hcohc⟩ := armsCoherent_arm hcoh hmem
+  obtain ⟨hnx, hen⟩ := armsOk_mem harms hmem
+  obtain ⟨n', hvrec⟩ : ∃ n', v = .rec_ n' c' fs := by
+    rcases ctorOf_inv hc with h1 | h1
+    · exact h1
+    · rw [List.contains_iff_mem.mpr h1] at hnb; cases hnb
+  subst hvrec
+  have key : ∀ lab k, (c', lab, k) ∈ ctorLabels ty →
+      ctorStr d c' = lab ∧ k = isEnumB d ∧
+      ∀ c0 bs0 b0, Arm.mk c0 bs0 b0 ∈ arms → (c0 == c') = (ctorStr d c0 == lab) := by
+    intro lab k hl
+    obtain ⟨h1, h2⟩ := hcohc c' lab k hl
+    refine ⟨?_, ?_, ?_⟩
+    · simpa using h1
+    · simpa using h2
+    · intro c0 bs0 b0 hm0
+      have := (armsCoherent_arm hcoh hm0).2 c' lab k hl
+      exact beq_iff_eq.mp this.1
+  cases hrep with
+  | struct hs' hcm =>
+    subst hcm; simp [builtinCtors] at hnb
+  | @enum _ _ nm cs0 ts0 hty hcm hdist =>
+    have hl := mem_ctorLabels hty (c := c') (by simpa [ctorNames] using hcm)
+    obtain ⟨hl1, hl2, hl3⟩ := key _ _ hl
+    have hden : isEnumB d = true := by simpa [isEnumB] using hl2.symm
+    obtain ⟨nm', cs', ts', rfl⟩ : ∃ nm cs ts, d = .enum nm cs ts := by
+      cases d <;> simp [isEnumB] at hden <;> exact ⟨_, _, _, rfl⟩
+    have hbs : bs = [] := hen _ _ _ rfl
+    subst hbs
+    have hrr : env' = env := by
+      simp only [List.foldlM_nil] at hb
+      exact (runM_pure_ok hb).1
+    subst hrr
+    refine match_finish hcs (lab := ctorStr (.enum nm cs0 ts0) c') hl3 hf ?_ ?_ hr (hk.mono (by omega)) hs
+    · exact ⟨1, by simp [discOf, evalE, htv]⟩
+    · exact ⟨0, tenv, by simp [lowerBinds, execBlock_nil], hr⟩
+  | @union _ _ fs0 tfs0 nm ps cts hty hcm hdist hrf =>
+    have hl := mem_ctorLabels hty (c := c') (by simpa [ctorNames] using hcm)
+    obtain ⟨hl1, hl2, hl3⟩ := key _ _ hl
+    have hden : isEnumB d = false := by simpa [isEnumB] using hl2.symm
+    have hnd : ∀ nm cs ts, d ≠ .enum nm cs ts := by
+      intro nm cs ts h; subst h; simp [isEnumB] at hden
+    refine match_finish hcs (lab := ctorStr (.union nm ps cts) c') hl3 hf ?_ ?_ hr (hk.mono (by omega)) hs
+    · refine ⟨2, ?_⟩
+      cases d with
+      | enum nm cs ts => exact (hnd _ _ _ rfl).elim
+      | _ => simp [discOf, evalE, htv, tagOfV]
+    · obtain ⟨n1, tenv', hex, hr'⟩ := sim_binds (u := fun l => (countBlock none {} b).contains l)
+        hrf bs hnx htv hr hb
+      exact ⟨n1, tenv', by simpa [lowerBinds] using hex, hr'⟩
 
 end Correctness.Target.TS

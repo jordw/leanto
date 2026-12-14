@@ -1,4 +1,4 @@
-import Correctness.Target.TS.Match
+import Correctness.Target.TS.Loops
 
 /-!
 # Link 3, TypeScript: the statement theorem and calls (proofs-0.8)
@@ -19,8 +19,20 @@ mutual
 def goodS (ty : Types) (ok : Name → Bool) : Stmt → Bool
   | .let_ _ _ e => pureB ty ok e
   | .return_ e => pureB ty ok e
+  | .var_ _ _ e => pureB ty ok e
+  | .declare .. => true
+  | .assign ts => ts.all fun q => pureB ty ok q.2
+  | .continue_ => true
+  | .loop b => goodB ty ok b
   | .if_ c t e => pureB ty ok c && goodB ty ok t && goodB ty ok e
+  | .match_ (.var _) (.named n _) arms none =>
+    match ty.get? n with
+    | some d => armsCoherent ty d arms && goodArms ty ok arms
+    | none => false
   | _ => false
+def goodArms (ty : Types) (ok : Name → Bool) : List Arm → Bool
+  | [] => true
+  | .mk _ _ b :: arms => goodB ty ok b && goodArms ty ok arms
 def goodB (ty : Types) (ok : Name → Bool) : List Stmt → Bool
   | [] => true
   | s :: ss => goodS ty ok s && goodB ty ok ss
@@ -38,6 +50,26 @@ theorem lowerB_cons {cx : Cx} {st : Stmt} {ss : List Stmt} {tb : List TStmt}
     cases hr : lowerB cx ss with
     | none => simp [hs, hr] at h
     | some tr => simp [hs, hr] at h; exact ⟨ts, tr, rfl, rfl, h.symm⟩
+
+theorem goodS_match_shape {ty : Types} {ok : Name → Bool} {sc : Expr} {t : Ty} {arms : List Arm}
+    {dfl : Option (List Stmt)} (h : goodS ty ok (.match_ sc t arms dfl) = true) :
+    ∃ y n as, sc = .var y ∧ t = .named n as ∧ dfl = none := by
+  cases sc <;> cases t <;> cases dfl <;> simp [goodS] at h ⊢
+
+theorem lowerArms_cons {cx : Cx} {d : TypeDecl} {x c : String} {bs : List (String × String)}
+    {b : List Stmt} {arms : List Arm} {cs : List (String × List TStmt)}
+    (h : lowerArms cx d x (.mk c bs b :: arms) = some cs) :
+    ∃ tb rest, lowerB cx b = some tb ∧ lowerArms cx d x arms = some rest ∧
+      cs = (ctorStr d c, lowerBinds x b bs ++ tb ++ (if terminates b then [] else [.brk])) :: rest := by
+  simp only [lowerArms] at h
+  cases hb : lowerB cx b with
+  | none => simp [hb] at h
+  | some tb =>
+    cases hr : lowerArms cx d x arms with
+    | none => simp [hb, hr] at h
+    | some rest =>
+      simp [hb, hr] at h
+      exact ⟨tb, rest, rfl, rfl, by rw [← h, List.append_assoc]⟩
 
 mutual
 theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
@@ -105,13 +137,46 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
     · refine StmtSim.single ?_
       intro d env tenv s s' fl hk hr h
       exact sim_if_stmt hT hpure hlc hth.scoped hel.elif hk hr h
-  | .declare .., hg, _, _ => by simp [goodS] at hg
-  | .var_ .., hg, _, _ => by simp [goodS] at hg
-  | .assign _, hg, _, _ => by simp [goodS] at hg
-  | .match_ .., hg, _, _ => by simp [goodS] at hg
-  | .loop _, hg, _, _ => by simp [goodS] at hg
-  | .continue_, hg, _, _ => by simp [goodS] at hg
+  | .match_ sc t0 arms dfl, hg, ts, hl => by
+    obtain ⟨y, n0, as0, rfl, rfl, rfl⟩ := goodS_match_shape hg
+    simp only [goodS] at hg
+    obtain ⟨x, n, as, d, cs, hsc, hty, hd, -, -, harms, hlcs, rfl⟩ := lowerS_match hl
+    cases hsc; cases hty
+    rw [hT] at hd
+    rw [hd] at hg
+    simp only [Bool.and_eq_true] at hg
+    have hcs := sim_arms (tp := tp) (p := p) hT d y arms hg.2 hlcs
+    refine StmtSim.single ?_
+    intro D env tenv s s' fl hk hr h
+    exact sim_match_core hd harms hg.1 hcs hk hr h
+  | .declare n t, hg, ts, hl => by
+    rw [lowerS_declare hl]; exact sim_declare
+  | .var_ n t e, hg, ts, hl => by
+    simp only [goodS] at hg
+    exact sim_var hT (pureB_sound ty okB e hg) hl
+  | .continue_, hg, ts, hl => by
+    rw [lowerS_continue hl]; exact sim_continue
+  | .loop b, hg, ts, hl => by
+    simp only [goodS] at hg
+    obtain ⟨tb, hlb, rfl⟩ := lowerS_loop hl
+    exact sim_loop (BlockSim.scoped (sim_block hT b hg hlb))
+  | .assign ts, hg, r, hl => by
+    simp only [goodS] at hg
+    exact sim_assign hT (fun q hq => pureB_sound ty okB q.2 (List.all_eq_true.mp hg q hq)) hl
   | .unreachable_, hg, _, _ => by simp [goodS] at hg
+
+theorem sim_arms {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
+    (hT : cx.types = ty) (d : TypeDecl) (x : String) :
+    ∀ (arms : List Arm), goodArms ty okB arms = true → ∀ {cs : List (String × List TStmt)},
+      lowerArms cx d x arms = some cs → ArmsSim ty tp p (fun f => okB f = true) x d arms cs
+  | [], _, cs, hl => by
+    simp only [lowerArms, Option.some.injEq] at hl
+    subst hl
+    exact ArmsSim.nil
+  | .mk c bs b :: arms, hg, cs, hl => by
+    simp only [goodArms, Bool.and_eq_true] at hg
+    obtain ⟨tb, rest, hb, hr, rfl⟩ := lowerArms_cons hl
+    exact ArmsSim.cons (sim_block hT b hg.1 hb) (sim_arms hT d x arms hg.2 hr)
 
 theorem sim_block {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
     (hT : cx.types = ty) :

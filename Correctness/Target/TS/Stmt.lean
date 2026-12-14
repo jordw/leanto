@@ -23,9 +23,6 @@ open Lean (Name)
 
 /-! ## Facts about flows, scopes and blocks -/
 
-theorem Rep.inv_bool {ty : Types} {b : Bool} {t : TVal} (h : Rep ty (.bool b) t) : t = .bool b := by
-  cases h; rfl
-
 /-- How a scoped block ends: the bindings it made are dropped. -/
 def trimF (env : Eval.Env) : Eval.Flow → Eval.Flow
   | .next e => .next (e.drop (e.length - env.length))
@@ -552,7 +549,10 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit (.str _) => true
   | .lit (.bool _) => true
   | .lit _ => false
-  | .prim op [a, b] => (binOf op).isSome && pureB ty ok a && pureB ty ok b
+  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op) && pureB ty ok a && pureB ty ok b
+  | .prim op [a] => isPrim1 op && pureB ty ok a
+  | .prim .list_nil [] => true
+  | .prim .array_empty [] => true
   | .prim _ _ => false
   | .field e _ => pureB ty ok e
   | .construct t c fs => structOk ty t c && pureFs ty ok fs
@@ -602,13 +602,32 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .lit .unit, h => by simp [pureB] at h
   | .lit (.sint _ _), h => by simp [pureB] at h
   | .lit (.float _), h => by simp [pureB] at h
-  | .prim op [], h => by simp [pureB] at h
-  | .prim op [a], h => by simp [pureB] at h
+  | .prim op [], h => by
+    cases op <;> simp [pureB] at h ⊢
+    · exact Pure.nil0 (Or.inr rfl)
+    · exact Pure.nil0 (Or.inl rfl)
+  | .prim op [a], h => by
+    simp only [pureB, Bool.and_eq_true] at h
+    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
+    exact Pure.un1 h5 (pureB_sound ty ok a h.2)
   | .prim op [a, b], h => by
     simp only [pureB, Bool.and_eq_true] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp h1
-    exact Pure.prim ho (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+    cases hb : binOf op with
+    | some o => exact Pure.prim hb (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+    | none =>
+      cases hr : rtOf op with
+      | some f => exact Pure.rt2 hr (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+      | none =>
+        rw [hb, hr] at h1
+        by_cases h4 : isAndOr op = true
+        · have h5 : op = .bool_and ∨ op = .bool_or := by
+            cases op <;> simp [isAndOr] at h4 <;> simp
+          exact Pure.andOr h5 (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+        · have h6 : isProdMk op = true := by simpa [h4] using h1
+          have h7 : op = .prod_mk := by cases op <;> simp [isProdMk] at h6 <;> rfl
+          subst h7
+          exact Pure.prodMk (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
   | .prim op (a :: b :: c :: rest), h => by simp [pureB] at h
   | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
   | .construct t c fs, h => by

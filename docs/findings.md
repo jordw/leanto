@@ -69,33 +69,30 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     followed by the rest, in `sim_straight`): 87 of the 1568 Fixtures functions are
     of that shape (`leanto-target-ts coverage`; 49 before). An enum construct is now
     refused when its tags collide, as a union already was.
-  - **Update 2026-12-14** (`Stmt.lean`, `Calls.lean`, `Match.lean`): `sim_stmt`/`sim_block`
-    (mutual; `let`, `return`, `if` with all five lowered shapes, `else if` chains)
-    and `sim_calls`/`sim_call` (calls to proved functions, and recursion, by strong
-    induction on the call depth, through `CallsOK`) replace `sim_straight`. The
-    checker `goodB` is a Bool function with a soundness theorem, and the coverage
-    command counts with it: **106 of the 1564 Fixtures functions are proved through
-    link 3** (87 before). For `match`, proved but not yet wired into `sim_stmt`:
-    `lowerS_match`, `ir_match_inv`, `term_block` (`terminates` is structural and
-    sound, so an arm needs no `break`), `ArmsSim.find`, `sim_binds`, `switch_sel`,
-    `match_finish` (an arm selected by constructor name simulates the `switch` case
-    selected by label, given `armsCoherent`). Missing for `match`: the `Rep` side
-    (the scrutinee's string/tag is the label of its constructor) and the `goodS`
-    case. Not started: loops, assignment, `continue`, and the primitives
-    `nat_sub/div/mod`, `bool_*`, `prod_mk`, `int_*`. The rest of the 1564: 266 have a
-    `uintN`/`sintN`/`Float`/function type in the signature; then `list_cons` 91,
-    `index_zero` 85, lambdas 79, `stack_new` 74, `list_foldl` 54, `list_map` 39,
-    `nat_repr` 38, `map_empty` 30, ...; 63 are translated but call a function
-    outside the subset.
-  - **Not proved**: the simulation for everything else the translator accepts
-    (the remaining 112 of the 199 closed ones and the 67 other translated): `else if`
-    chains, `match`, `loop`, `var_`/assignment, calls in expressions, the other
-    primitives, structures/enums/unions (`Rep` has them, no lemma uses them). For
-    those the claim "the printed TypeScript means what the IR means" is tested
-    (round trip, 578 node calls), not proved. The proof is by the per-primitive
-    inversion lemmas (`arms_*` in IRInv.lean) and a per-statement lemma; each
-    further primitive and statement is a lemma of the same shape as `arms_nat_add`
-    and `sim_straight`'s two cases.
+  - **Update 2026-12-14** (`Stmt.lean`, `Calls.lean`, `Match.lean`, `Loops.lean`): the
+    statement theorem `sim_stmt`/`sim_block` (mutual) covers `let`, `var_`, `declare`,
+    `assign` (one target or several), `return`, `continue`, `if` (all five lowered shapes,
+    `else if` chains), `loop` (`sim_loop_run`, by induction on the depth) and `match` on an
+    enum or a union with no default (`sim_match_core`: the arm chosen by constructor name is
+    the `switch` case chosen by label, given `armsCoherent`; `terminates` is structural, so an
+    arm needs no `break`). `sim_calls`/`sim_call` cover calls to covered functions and
+    recursion, by strong induction on the call depth (`CallsOK`). The expressions
+    (`sim_pure`): variables, literals, field reads, constructors, calls, the binary
+    `nat_*`/`int_*`/`string_*` operators, `bool_and`/`bool_or` (lazy), the runtime calls
+    `nat_sub/div/mod` and `int_div/mod` (the Lean functions of `Correctness/Runtime/TS.lean`,
+    `natSub_correct` ...), `bool_not`, `int_of_nat`, `int_to_nat`, `int_nat_abs`,
+    `list_length`, `array_size`, `prod_mk/fst/snd`, `except_ok/error`, `list_nil`,
+    `array_empty`. The checker `goodB` is a Bool function with a soundness theorem and the
+    coverage command counts with it: **196 of the 1568 Fixtures functions are proved through
+    link 3** (87 before this branch's second session; 106 after the first). Of the 199 the
+    translator accepts with every callee translated, 3 are not proved: each is a `match`
+    with a default (or on a non-variable). The default runs when no arm matches, which for
+    a value the IR does not type-check (a list, an option) differs from the tree, whose
+    `switch` faults; closing it needs the scrutinee's type, which the IR evaluator does not
+    check. The rest of the 1568: 266 have a `uintN`/`sintN`/`Float`/function type in the
+    signature; then `list_cons` 92, `index_zero` 85, lambdas 79, `stack_new` 74,
+    `list_foldl` 54, `list_map` 39, `nat_repr` 38, `map_empty` 30, ...; 63 are
+    translated but call a function outside the subset.
   - Trusted/modelled: the host operators (`strictEq`, `+`, `<`, member, `in`,
     the tag), `fieldId`, the exported functions' argument checks (`rt.ck*`, printed
     outside the tree), identifier resolution (`useSymbol`), that a `const` is
