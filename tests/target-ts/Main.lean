@@ -1,5 +1,6 @@
 import Leanto.Cli
 import Leanto.Backend.TS
+import Correctness.Target.TS.Calls
 import Lean.Data.Json
 
 /-!
@@ -92,50 +93,33 @@ partial def blockerS (p : Leanto.IR.Prim → Bool) : Stmt → Option String
 end
 
 open Leanto.IR in
-/-- `Correctness/Target/TS/Sim.lean`'s `Pure`, as a check. -/
-partial def pureE : Expr → Bool
-  | .var _ => true
-  | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => true
-  | .prim op [a, b] =>
-    [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op &&
-      pureE a && pureE b
-  | .construct _ _ fs => fs.all fun q => pureE q.2
-  | .field e _ => pureE e
-  | _ => false
-
-open Leanto.IR in
 mutual
-/-- Constructs of an expression the straight-line proof does not cover. -/
-partial def featE : Expr → List String
+/-- Constructs of an expression the proof (`Correctness/Target/TS/Stmt.lean`, `pureB`) does not cover;
+`ok f`: the callee `f` is itself covered. -/
+partial def featE (ok : Name → Bool) : Expr → List String
   | .var _ | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => []
   | .prim op as =>
-    (if [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op
-      then [] else [s!"prim {repr op}"]) ++ as.flatMap featE
-  | .call _ as => "call" :: as.flatMap featE
-  | .field e _ => featE e
-  | .construct _ _ as => as.flatMap (featE ·.2)
+    (if (Correctness.Target.TS.binOf op).isSome && as.length == 2 then [] else [s!"prim {repr op}"]) ++
+      as.flatMap (featE ok)
+  | .call f as => (if ok f then [] else ["call of a function not covered"]) ++ as.flatMap (featE ok)
+  | .field e _ => featE ok e
+  | .construct _ _ as => as.flatMap (featE ok ·.2)
   | .lambda .. => ["lambda"]
   | .apply .. => ["apply"]
-  | _ => ["other-expr"]
-partial def featS : Stmt → List String
-  | .let_ _ _ e | .return_ e => featE e
-  | .var_ _ _ e => "var" :: featE e
-  | .assign ts => "assign" :: ts.flatMap (featE ·.2)
+  | _ => ["other literal"]
+partial def featS (ok : Name → Bool) : Stmt → List String
+  | .let_ _ _ e | .return_ e => featE ok e
+  | .var_ _ _ e => "var" :: featE ok e
+  | .declare .. => ["declare"]
+  | .assign ts => "assign" :: ts.flatMap (featE ok ·.2)
   | .match_ e _ arms d =>
-    "match" :: featE e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap featS) ++ (d.map (·.flatMap featS)).getD []
-  | .if_ c t e => "if" :: featE c ++ t.flatMap featS ++ e.flatMap featS
-  | .loop b => "loop" :: b.flatMap featS
-  | _ => ["other-stmt"]
+    "match" :: featE ok e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (featS ok)) ++
+      (d.map (·.flatMap (featS ok))).getD []
+  | .if_ c t e => featE ok c ++ t.flatMap (featS ok) ++ e.flatMap (featS ok)
+  | .loop b => "loop" :: b.flatMap (featS ok)
+  | .continue_ => ["continue"]
+  | .unreachable_ => ["unreachable"]
 end
-
-open Leanto.IR in
-/-- `Straight`, as a check: lets of pure expressions at safe types, then a return of one. -/
-partial def straightB : List Stmt → Bool
-  | [.return_ e] => pureE e
-  | [.if_ c t e] => pureE c && straightB t && straightB e && !(e matches [.if_ ..])
-  | .if_ c t [] :: rest => pureE c && straightB t && straightB rest
-  | .let_ _ t e :: rest => Leanto.Backend.TS.Lower.Ty.safe t && pureE e && straightB rest
-  | _ => false
 
 /-- The primitives the translator knows (at some arity). -/
 def primKnown (op : Leanto.IR.Prim) : Bool :=
@@ -205,19 +189,28 @@ unsafe def main (args : List String) : IO UInt32 := do
             | some r => s!"not translated: {r}"
             | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
         reasons := bump why reasons
-    let proved := all.filter fun f =>
-      straightB f.body && (Leanto.Backend.TS.Lower.lowerFn types f).isSome
+    -- the greatest set of translated functions whose bodies the checker `goodB`
+    -- (Correctness/Target/TS/Stmt.lean) takes, calling only members of the set
+    let mut cov : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
+    let mut again := true
+    while again do
+      again := false
+      for f in all do
+        if cov.contains f.name && !(Correctness.Target.TS.goodB types (cov.contains ·) f.body) then
+          cov := cov.erase f.name
+          again := true
+    let proved := all.filter fun f => cov.contains f.name
     let mut feats : Std.HashMap String Nat := {}
     let mut only : Std.HashMap String Nat := {}
     for f in all do
-      if closed.contains f.name && !(straightB f.body) then
-        let fs := (f.body.flatMap featS).eraseDups
+      if closed.contains f.name && !(cov.contains f.name) then
+        let fs := (f.body.flatMap (featS (cov.contains ·))).eraseDups
         for t in fs do feats := feats.insert t (feats.getD t 0 + 1)
         if fs.length == 1 then only := only.insert fs.head! (only.getD fs.head! 0 + 1)
     IO.println "closed, not yet proved: constructs used (functions) / functions needing only it"
     for (t, n) in (feats.toList.toArray.qsort fun a b => a.2 > b.2).toList.take 25 do
       IO.println s!"  {n}  {only.getD t 0}  {t}"
-    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Sim.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Calls.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
     return 0

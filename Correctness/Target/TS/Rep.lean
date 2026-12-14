@@ -11,7 +11,9 @@ IR value `v` (`docs/design.md` §3.3), at the types `ty` of the program:
 * `Nat`, `Int` and the fixed widths are `bigint`; `Char` and `String` strings;
   `Unit` is `undefined`; a list, an array and a pair are arrays;
 * `Except` is `{ ok: a }` or `{ error: e }`;
-* a structure is an object of its fields; an enum value is the string of its
+* a structure is an object of its fields (its constructor is named `mk`, as the lowering writes
+  it, and the translator refuses a `match` with an arm named `mk`: so no arm of a `match` of an
+  enum or a union is taken by a structure value); an enum value is the string of its
   constructor; a union value is an object with the constructor's JSON `tag`.
 
 `Option` is not here: its representation (`null`, a payload that is itself
@@ -32,6 +34,23 @@ open Leanto.IR.Eval (Val)
 /-- The declarations of the program's types. -/
 abbrev Types := Std.HashMap Name TypeDecl
 
+/-- Whether a declaration is an enum (its values are strings) and not a union (objects with a tag). -/
+def isEnumB : TypeDecl → Bool
+  | .enum .. => true
+  | _ => false
+
+/-- Every constructor of an enum or a union of the program, with the string the generated code
+gives it (`ctorStr`) and whether it is an enum's. -/
+def ctorLabels (ty : Types) : List (String × String × Bool) :=
+  ty.toList.flatMap fun (_, d) => (ctorNames d).map fun c => (c, ctorStr d c, isEnumB d)
+
+theorem mem_ctorLabels {ty : Types} {n : Name} {d : TypeDecl} (h : ty.get? n = some d) {c : String}
+    (hc : c ∈ ctorNames d) : (c, ctorStr d c, isEnumB d) ∈ ctorLabels ty := by
+  unfold ctorLabels
+  have : (n, d) ∈ ty.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr (by simpa using h)
+  simp only [List.mem_flatMap, List.mem_map]
+  exact ⟨(n, d), this, c, hc, rfl⟩
+
 mutual
 inductive Rep (ty : Types) : Val → TVal → Prop
   | nat (n : Nat) : Rep ty (.nat n) (.big n)
@@ -50,7 +69,9 @@ inductive Rep (ty : Types) : Val → TVal → Prop
   | exErr {a : Val} {ta : TVal} : Rep ty a ta → Rep ty (.exc (.error a)) (.obj none [("error", ta)])
   | struct {n : Name} {c : String} {fs : List (String × Val)} {tfs : List (String × TVal)}
       {nm : Name} {ps : List String} {fl : List Field}
-      (h : ty.get? n = some (.struct nm ps fl)) : RepF ty fs tfs → Rep ty (.rec_ n c fs) (.obj none tfs)
+      (h : ty.get? n = some (.struct nm ps fl))
+      (hc : c = "mk") :
+      RepF ty fs tfs → Rep ty (.rec_ n c fs) (.obj none tfs)
   | enum {n : Name} {c : String} {nm : Name} {cs ts : List String}
       (h : ty.get? n = some (.enum nm cs ts)) (hc : c ∈ cs)
       (ht : tagsDistinct (.enum nm cs ts) = true) :
