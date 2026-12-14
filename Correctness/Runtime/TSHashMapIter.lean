@@ -144,4 +144,59 @@ theorem mapUnion_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) 
       have : k = a := by simpa using hbeq
       subst this; rw [hn] at *; simp_all
 
+/- source: runtime/ts/runtime.ts
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(m, kf);
+  const out = byValue(m) ? new ValueMap<K, V>(undefined, kf ?? kfOf(m)) : new Map<K, V>();
+  for (const [k, v] of m) if (f(k, v)) out.set(k, v);
+  return new PMap(out);
+}
+-/
+
+/-- -- model: the new `Map` after `for (const [k, v] of m) if (f(k, v)) out.set(k, v)`. -/
+def filterMap' (f : K → V → Bool) (es : List (K × V)) : M K V :=
+  setAll (fun _ => none) (es.filter fun p => f p.1 p.2)
+
+/-- `mapFilter` is `Std.HashMap.filter`. -/
+theorem mapFilter_correct {m : M K V} {hm : HashMap K V} (r : Rep m hm) {es} (h : Enum m es)
+    (f : K → V → Bool) : Rep (filterMap' f es) (hm.filter f) := by
+  intro k
+  rw [HashMap.getElem?_filter']
+  have hnd : ((es.filter fun p => f p.1 p.2).map Prod.fst).Nodup :=
+    (List.Nodup.sublist ((List.filter_sublist).map _) h.1)
+  unfold filterMap'
+  cases hk : m k with
+  | none =>
+    have : ∀ w, (k, w) ∉ es.filter (fun p => f p.1 p.2) := fun w hw => by
+      have := (h.2 k w).2 (List.mem_filter.1 hw).1; rw [hk] at this; cases this
+    rw [(setAll_spec _ hnd _ k).2 this, ← r k, hk]; rfl
+  | some v =>
+    rw [← r k, hk]
+    by_cases hf : f k v = true
+    · rw [(setAll_spec _ hnd _ k).1 v (List.mem_filter.2 ⟨(h.2 k v).1 hk, hf⟩)]
+      simp [Option.filter, hf]
+    · have : ∀ w, (k, w) ∉ es.filter (fun p => f p.1 p.2) := fun w hw => by
+        obtain ⟨hm1, hm2⟩ := List.mem_filter.1 hw
+        have : m k = some w := (h.2 k w).2 hm1
+        rw [hk] at this; cases this; exact hf hm2
+      rw [(setAll_spec _ hnd _ k).2 this]; simp [Option.filter, hf]
+
+/-- `mapInter` is `mapFilter` with `b.has`: `a.filter (fun k _ => b.contains k)`. -/
+theorem mapInter_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
+    {es} (h : Enum ma es) :
+    Rep (filterMap' (fun k _ => mhas mb k) es) (ha.filter fun k _ => hb.contains k) := by
+  have := mapFilter_correct ra h (fun k _ => mhas mb k)
+  have e : (fun (k : K) (_ : V) => mhas mb k) = fun k _ => hb.contains k := by
+    funext k _; exact mapHas_correct rb k
+  rw [e] at this ⊢; exact this
+
+/-- `mapDiff`: `a.filter (fun k _ => !b.contains k)`. -/
+theorem mapDiff_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
+    {es} (h : Enum ma es) :
+    Rep (filterMap' (fun k _ => !mhas mb k) es) (ha.filter fun k _ => !hb.contains k) := by
+  have := mapFilter_correct ra h (fun k _ => !mhas mb k)
+  have e : (fun (k : K) (_ : V) => !mhas mb k) = fun k _ => !hb.contains k := by
+    funext k _; rw [mapHas_correct rb k]
+  rw [e] at this ⊢; exact this
+
 end Correctness.Runtime.TSHashMap
