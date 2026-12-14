@@ -20,10 +20,13 @@ What is proved here is a *fragment*, not the whole translator:
   evaluator, `Sem.lean`) returns a host value representing `v` on the
   representing arguments.
 
-Not proved: statements other than `let` and `return` (`if`, `match`, `loop`,
-assignments), calls inside expressions, the primitives outside the fragment
-(subtraction, division, lists, pairs, `Except`, ...), structures, enums and unions
-(`Rep` has them, no lemma uses them yet). The translator accepts all of those, so
+Added 2026-12-14: structure/enum/union constructs and field reads (`Pure.construct`,
+`Pure.field`), and `if` (`Straight.ite`: both branches returning, `else` not a
+chain; `Straight.guard`: `if c then ..` and the rest).
+
+Not proved: `else if` chains, `match`, `loop`, assignments, calls inside
+expressions, the primitives outside the fragment (subtraction, division, lists,
+pairs, `Except`, ...). The translator accepts all of those, so
 the end-to-end claim for them is tested (tests/target-ts), not proved
 (docs/findings.md, 2026-12-12).
 -/
