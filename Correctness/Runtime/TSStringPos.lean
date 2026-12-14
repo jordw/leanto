@@ -593,4 +593,238 @@ theorem strPrev_correct (xs : List Char) (p : Nat) :
     · simp [h]
     · simp only [h, ↓reduceIte, prevLoop_view]
 
+/-! ## `strExtract` -/
+
+/-- `const end = e < n && charStart(u, e) ? e : n`. -/
+def endB (B : List Nat) (e : Nat) : Nat :=
+  if e < B.length ∧ charStartB B e = true then e else B.length
+
+/-- The bytes `strExtract` reads, when `b < e`. -/
+def exB (B : List Nat) (b e : Nat) : List Nat :=
+  if B.length ≤ b ∨ charStartB B b = false then [] else (B.drop b).take (endB B e - b)
+
+theorem raw_add (i : Nat) (c : Char) : (⟨i⟩ : String.Pos.Raw) + c = ⟨i + c.utf8Size⟩ := rfl
+
+theorem charStartB_enc_zero (c : Char) (B : List Nat) : charStartB (encBytes c ++ B) 0 = true := by
+  obtain ⟨l, t, hE, hl, -⟩ := encShape c
+  rw [hE]
+  unfold charStartB byteAt
+  simpa [cont] using hl
+
+theorem charStartB_enc_mid (c : Char) (B : List Nat) (j : Nat) (h0 : 0 < j) (hj : j < c.utf8Size) :
+    charStartB (encBytes c ++ B) j = false := by
+  obtain ⟨l, t, hE, hl, -, ht, hlen, -⟩ := encShape c
+  rw [hE]
+  unfold charStartB
+  rw [byteAt_cons_tail _ _ _ _ h0 (by omega)]
+  have hmem : byteAt t (j - 1) ∈ t := by
+    unfold byteAt
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
+    simp
+  simp [(ht _ hmem).1]
+  exact (ht _ hmem).1
+
+theorem go₂_lt (xs : List Char) : ∀ (i e : Nat), e < i →
+    String.Pos.Raw.extract.go₂ xs ⟨i⟩ ⟨e⟩ = xs := by
+  induction xs with
+  | nil => intros; simp [String.Pos.Raw.extract.go₂]
+  | cons c cs ih =>
+    intro i e h
+    have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨e⟩) := by intro h'; cases h'; omega
+    simp only [String.Pos.Raw.extract.go₂, hne, ↓reduceIte, raw_add]
+    rw [ih (i + c.utf8Size) e (by omega)]
+
+theorem go₁_lt (xs : List Char) : ∀ (i b e : Nat), b < i →
+    String.Pos.Raw.extract.go₁ xs ⟨i⟩ ⟨b⟩ ⟨e⟩ = [] := by
+  induction xs with
+  | nil => intros; simp [String.Pos.Raw.extract.go₁]
+  | cons c cs ih =>
+    intro i b e h
+    have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨b⟩) := by intro h'; cases h'; omega
+    simp only [String.Pos.Raw.extract.go₁, hne, ↓reduceIte, raw_add]
+    exact ih (i + c.utf8Size) b e (by omega)
+
+theorem endB_append (E B : List Nat) (q : Nat) :
+    endB (E ++ B) (E.length + q) = E.length + endB B q := by
+  unfold endB
+  rw [charStartB_append_right]
+  by_cases h : q < B.length ∧ charStartB B q = true
+  · have : E.length + q < (E ++ B).length ∧ charStartB B q = true := ⟨by simp; omega, h.2⟩
+    simp only [h, this, and_self, ↓reduceIte]
+  · have : ¬ (E.length + q < (E ++ B).length ∧ charStartB B q = true) := by
+      intro ⟨h1, h2⟩; apply h; refine ⟨?_, h2⟩; simp at h1; omega
+    simp only [h, this, ↓reduceIte]; simp
+
+theorem go₂_eq (xs : List Char) : ∀ (i e : Nat),
+    bytesL (String.Pos.Raw.extract.go₂ xs ⟨i⟩ ⟨i + e⟩) = (bytesL xs).take (endB (bytesL xs) e) := by
+  induction xs with
+  | nil => intro i e; simp [String.Pos.Raw.extract.go₂, bytesL_nil, endB]
+  | cons c cs ih =>
+    intro i e
+    by_cases he0 : e = 0
+    · subst he0
+      simp only [Nat.add_zero, String.Pos.Raw.extract.go₂, ↓reduceIte, bytesL_nil]
+      have : endB (bytesL (c :: cs)) 0 = 0 := by
+        unfold endB
+        have h1 := charStartB_enc_zero c (bytesL cs)
+        rw [← bytesL_cons'] at h1
+        simp [h1]
+      rw [this]; rfl
+    · have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨i + e⟩) := by
+        intro h'; have := congrArg String.Pos.Raw.byteIdx h'; simp at this; omega
+      simp only [String.Pos.Raw.extract.go₂, hne, ↓reduceIte, raw_add]
+      by_cases hs : e < c.utf8Size
+      · rw [go₂_lt cs _ _ (by omega)]
+        have : endB (bytesL (c :: cs)) e = (bytesL (c :: cs)).length := by
+          unfold endB
+          have hc := charStartB_enc_mid c (bytesL cs) e (by omega) hs
+          rw [← bytesL_cons'] at hc
+          simp [hc]
+        rw [this, List.take_length]
+      · obtain ⟨q, rfl⟩ : ∃ q, e = c.utf8Size + q := ⟨e - c.utf8Size, by omega⟩
+        have eq : i + (c.utf8Size + q) = (i + c.utf8Size) + q := by omega
+        rw [eq]
+        have ih' := ih (i + c.utf8Size) q
+        rw [bytesL_cons', ← encBytes_length c] at *
+        rw [ih', bytesL_cons', endB_append]
+        rw [List.take_append, List.take_of_length_le (show (encBytes c).length ≤ _ by omega),
+          Nat.add_sub_cancel_left]
+
+theorem exB_append (c : Char) (B : List Nat) (b' e' : Nat) :
+    exB (encBytes c ++ B) (c.utf8Size + b') (c.utf8Size + e') = exB B b' e' := by
+  have hl := encBytes_length c
+  unfold exB
+  rw [← hl, endB_append, charStartB_append_right]
+  have e1 : (encBytes c ++ B).length ≤ (encBytes c).length + b' ↔ B.length ≤ b' := by simp
+  rw [List.drop_append (l₁ := encBytes c) (i := (encBytes c).length + b') ]
+  rw [List.drop_of_length_le (by omega)]
+  simp only [e1, show (encBytes c).length + b' - (encBytes c).length = b' by omega,
+    show (encBytes c).length + endB B e' - ((encBytes c).length + b') = endB B e' - b' by omega,
+    List.nil_append]
+
+theorem go₁_eq (xs : List Char) : ∀ (i b e : Nat), b < e →
+    bytesL (String.Pos.Raw.extract.go₁ xs ⟨i⟩ ⟨i + b⟩ ⟨i + e⟩) = exB (bytesL xs) b e := by
+  induction xs with
+  | nil => intro i b e _; simp [String.Pos.Raw.extract.go₁, bytesL_nil, exB]
+  | cons c cs ih =>
+    intro i b e hbe
+    by_cases hb0 : b = 0
+    · subst hb0
+      simp only [Nat.add_zero, String.Pos.Raw.extract.go₁, ↓reduceIte]
+      have := go₂_eq (c :: cs) i e
+      have h1 := charStartB_enc_zero c (bytesL cs)
+      rw [← bytesL_cons'] at h1
+      rw [this]
+      unfold exB
+      have h2 : ¬ ((bytesL (c :: cs)).length ≤ 0) := by
+        have := Char.utf8Size_pos c
+        rw [bytesL_cons']; simp [encBytes_length]; omega
+      simp [h1, h2]
+    · have hne : ¬ ((⟨i⟩ : String.Pos.Raw) = ⟨i + b⟩) := by
+        intro h'; have := congrArg String.Pos.Raw.byteIdx h'; simp at this; omega
+      simp only [String.Pos.Raw.extract.go₁, hne, ↓reduceIte, raw_add]
+      by_cases hs : b < c.utf8Size
+      · rw [go₁_lt cs _ _ _ (by omega)]
+        have hc := charStartB_enc_mid c (bytesL cs) b (by omega) hs
+        rw [← bytesL_cons'] at hc
+        simp [exB, hc, bytesL_nil]
+      · obtain ⟨q, rfl⟩ : ∃ q, b = c.utf8Size + q := ⟨b - c.utf8Size, by omega⟩
+        obtain ⟨r, rfl⟩ : ∃ r, e = c.utf8Size + r := ⟨e - c.utf8Size, by omega⟩
+        have eq1 : i + (c.utf8Size + q) = (i + c.utf8Size) + q := by omega
+        have eq2 : i + (c.utf8Size + r) = (i + c.utf8Size) + r := by omega
+        rw [eq1, eq2, ih _ _ _ (by omega), bytesL_cons', exB_append]
+
+theorem bytesL_eq_nil (ys : List Char) (h : bytesL ys = []) : ys = [] := by
+  cases ys with
+  | nil => rfl
+  | cons c cs =>
+    have := Char.utf8Size_pos c
+    have h2 := congrArg List.length h
+    rw [bytesL_cons', List.length_append, encBytes_length] at h2
+    simp at h2; omega
+
+theorem ascii_bytes' (ys : List Char) (h : ∀ b ∈ bytesL ys, b < 0x80) : enc ys = bytesL ys := by
+  induction ys with
+  | nil => simp [enc, bytesL_nil]
+  | cons c cs ih =>
+    have hcs : ∀ b ∈ bytesL cs, b < 0x80 := fun b hb => h b (by rw [bytesL_cons']; simp [hb])
+    obtain ⟨l, t, hE, hl, -, ht, hlen, hw⟩ := encShape c
+    have hl0 : l < 0x80 := h l (by rw [bytesL_cons', hE]; simp)
+    have hsz : c.utf8Size = 1 := by rw [← hw]; unfold width; simp [hl0]
+    have hv : c.val.toNat ≤ 127 := by
+      have := Char.utf8Size_eq_one_iff.1 hsz
+      simpa [UInt32.le_iff_toNat_le] using this
+    rw [enc_cons, bytesL_cons', ih hcs, encBytes, String.utf8EncodeChar_eq_singleton hsz]
+    simp only [encCP, show c.val.toNat < 0x10000 by omega, ↓reduceIte, UInt32.toNat_toUInt8,
+      List.map_cons, List.map_nil, List.singleton_append, List.cons_append, List.nil_append]
+    congr 2
+    omega
+
+/- source: runtime/ts/runtime.ts
+export function strExtract(s: string, b: bigint, e: bigint): string {
+  const u = utf8Of(s);
+  const n = u === null ? s.length : u.length;
+  if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
+  const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
+  return u === null ? s.slice(Number(b), end) : utf8Decode(u.subarray(Number(b), end));
+}
+-/
+def strExtract (A : Units) (b e : Nat) : Units :=
+  let u := utf8Of A
+  let n := match u with | none => A.length | some u => u.length
+  if e ≤ b ∨ n ≤ b ∨ !charStart u b then []
+  else
+    let «end» := if e < n ∧ charStart u e then e else n
+    match u with
+    | none => (A.drop b).take («end» - b)
+    | some B => utf8DecodeM ((B.drop b).take («end» - b))
+
+theorem extract_toList (xs : List Char) (b e : Nat) (h : b < e) :
+    (String.Pos.Raw.extract (String.ofList xs) ⟨b⟩ ⟨e⟩).toList =
+      String.Pos.Raw.extract.go₁ xs ⟨0⟩ ⟨0 + b⟩ ⟨0 + e⟩ := by
+  unfold String.Pos.Raw.extract
+  have : ¬ ((⟨b⟩ : String.Pos.Raw).byteIdx ≥ (⟨e⟩ : String.Pos.Raw).byteIdx) := by simp; omega
+  simp only [this, ↓reduceIte, String.toList_ofList, Nat.zero_add]
+  rfl
+
+/-- `strExtract` is `String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b` starts a
+character before `e`, and up to the end if `e` is not a position. -/
+theorem strExtract_correct (xs : List Char) (b e : Nat) :
+    strExtract (enc xs) b e = enc (String.Pos.Raw.extract (String.ofList xs) ⟨b⟩ ⟨e⟩).toList := by
+  have hn : (match utf8Of (enc xs) with | none => (enc xs).length | some u => u.length) =
+      (bytesL xs).length := view_size xs
+  unfold strExtract
+  simp only [hn, view_charStart]
+  by_cases hbe : e ≤ b
+  · have : ¬ b < e := by omega
+    have hx : (String.Pos.Raw.extract (String.ofList xs) ⟨b⟩ ⟨e⟩).toList = [] := by
+      unfold String.Pos.Raw.extract
+      have : (⟨b⟩ : String.Pos.Raw).byteIdx ≥ (⟨e⟩ : String.Pos.Raw).byteIdx := by simp; omega
+      simp [this]
+    simp [hbe, hx, enc]
+  · have hlt : b < e := by omega
+    rw [extract_toList xs b e hlt]
+    have key := go₁_eq xs 0 b e hlt
+    generalize String.Pos.Raw.extract.go₁ xs ⟨0⟩ ⟨0 + b⟩ ⟨0 + e⟩ = ys at key
+    simp only [hbe, false_or]
+    have hex : exB (bytesL xs) b e = if (bytesL xs).length ≤ b ∨ (!charStartB (bytesL xs) b) = true then []
+        else List.take ((if e < (bytesL xs).length ∧ charStartB (bytesL xs) e = true then e
+          else (bytesL xs).length) - b) (List.drop b (bytesL xs)) := by
+      unfold exB endB
+      by_cases h1 : (bytesL xs).length ≤ b
+      · simp [h1]
+      · by_cases h2 : charStartB (bytesL xs) b = true
+        · simp [h1, h2]
+        · simp [h1, h2, Bool.eq_false_iff.2 h2]
+    rw [hex] at key
+    by_cases hc : (bytesL xs).length ≤ b ∨ (!charStartB (bytesL xs) b) = true
+    · simp only [hc, ↓reduceIte] at key ⊢
+      rw [bytesL_eq_nil ys key]; rfl
+    · simp only [hc, ↓reduceIte] at key ⊢
+      rcases utf8Of_cases xs with ⟨hu, hA, hlt0⟩ | hu <;> simp only [hu]
+      · rw [hA, ascii_bytes' ys (fun x hx => hlt0 x ?_), ← key]
+        rw [key] at hx
+        exact List.mem_of_mem_drop (List.mem_of_mem_take hx)
+      · rw [← key, utf8DecodeM_bytesL]
+
 end Correctness.Runtime.TSString
