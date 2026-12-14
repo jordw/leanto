@@ -1,4 +1,5 @@
 import Correctness.Eval.Combinators
+import Correctness.Eval.PrimEager
 
 /-!
 # Big-step runs of the evaluator (proofs-0.8 M3, Machine)
@@ -241,19 +242,6 @@ def trimFlow (outer : Env) : Flow → Flow
   | .ret v => .ret v
 
 omit hM in
-/-- `evalExprD` of a primitive that is not the lazy `&&`/`||` evaluates every argument first. -/
-theorem evalExprD_prim (d : Nat) (env : Env) (op : Prim) (args : List Expr)
-    (h : (op ≠ .bool_and ∧ op ≠ .bool_or) ∨ args.length ≠ 2) :
-    evalExprD (d+1) env (.prim op args) =
-      (args.mapM (evalExprD d env) >>= fun vs => evalPrim (applyValD d) op vs) := by
-  rcases h with h | h
-  · cases op <;> first | rfl | (exfalso; simp_all)
-  · match args, h with
-    | [], _ => cases op <;> rfl
-    | [_], _ => cases op <;> rfl
-    | _ :: _ :: _ :: _, _ => cases op <;> rfl
-
-omit hM in
 /-- A primitive of no arguments. -/
 theorem RunE.prim0 {env : Env} {op : Prim} {w : Val} {s s1 : EvalState}
     (hop : ∀ apply, runM (evalPrim apply op []) p s = .ok (w, s1)) :
@@ -281,7 +269,7 @@ theorem RunE.prim1 {env : Env} {op : Prim} {a : Expr} {va w : Val} {s s1 s2 : Ev
   exact hop _
 
 theorem RunE.prim2 {env : Env} {op : Prim} {a b : Expr} {va vb w : Val} {s s1 s2 s3 : EvalState}
-    (hn : op ≠ .bool_and ∧ op ≠ .bool_or) (ha : RunE p env a s va s1) (hb : RunE p env b s1 vb s2)
+    (hn : Eager op) (ha : RunE p env a s va s1) (hb : RunE p env b s1 vb s2)
     (hop : ∀ apply, runM (evalPrim apply op [va, vb]) p s2 = .ok (w, s3)) :
     RunE p env (.prim op [a, b]) s w s3 := by
   obtain ⟨da, hda⟩ := ha
