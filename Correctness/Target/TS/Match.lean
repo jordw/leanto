@@ -313,4 +313,93 @@ theorem sim_binds {ty : Types} {tp : TProg} {x : String} {u : String → Bool} {
       rw [List.map_cons, execBlock_cons_next (execStmt_mono (Nat.le_max_left 3 n) hst)]
       exact execBlock_mono (Nat.le_max_right 3 n) hex
 
+/-! ### The value a `match` looks at -/
+
+theorem ctorOf_inv {v : Val} {c : String} {fs : List (String × Val)} {p : Program} {s s2 : EvalState}
+    (h : runM (ctorOf v) p s = .ok ((c, fs), s2)) :
+    (∃ n, v = .rec_ n c fs) ∨ c ∈ builtinCtors := by
+  cases v with
+  | rec_ n c0 fs0 =>
+    simp only [ctorOf] at h
+    obtain ⟨hh, -⟩ := runM_pure_ok h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm
+    exact Or.inl ⟨n, rfl⟩
+  | opt o =>
+    cases o <;> simp only [ctorOf] at h <;> obtain ⟨hh, -⟩ := runM_pure_ok h <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm <;> exact Or.inr (by simp [builtinCtors])
+  | list xs =>
+    cases xs <;> simp only [ctorOf] at h <;> obtain ⟨hh, -⟩ := runM_pure_ok h <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm <;> exact Or.inr (by simp [builtinCtors])
+  | exc e =>
+    cases e <;> simp only [ctorOf] at h <;> obtain ⟨hh, -⟩ := runM_pure_ok h <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm <;> exact Or.inr (by simp [builtinCtors])
+  | prod a b =>
+    simp only [ctorOf] at h
+    obtain ⟨hh, -⟩ := runM_pure_ok h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm
+    exact Or.inr (by simp [builtinCtors])
+  | bool b =>
+    cases b <;> simp only [ctorOf] at h <;> obtain ⟨hh, -⟩ := runM_pure_ok h <;>
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hh.symm <;> exact Or.inr (by simp [builtinCtors])
+  | _ => all_goals (simp only [ctorOf] at h; exact (runM_throw_ne h).elim)
+
+/-! ### The tree's `switch` -/
+
+/-- A `switch` yields `next` where its body `break`s. -/
+def fromBrk : Flow → Flow
+  | .brk e => .next e
+  | fl => fl
+
+/-- The flow of a case body that ends in `break;` where the arm's block fell through. -/
+def toBrk : Flow → Flow
+  | .next e => .brk e
+  | fl => fl
+
+theorem fromBrk_trim_toBrk (env : Env) (fl : Flow) (hb : ∀ e, fl ≠ .brk e) :
+    fromBrk (trimT env (toBrk fl)) = trimT env fl := by
+  cases fl with
+  | brk e => exact absurd rfl (hb e)
+  | _ => simp [toBrk, trimT, fromBrk]
+
+theorem trim_toBrk_not_next (env : Env) (fl : Flow) : ∀ e, trimT env (toBrk fl) ≠ .next e := by
+  intro e h
+  cases fl <;> simp [toBrk, trimT] at h
+
+theorem runCases_cons {tp : TProg} {d : Nat} {env : Env} {b : List TStmt} {bs : List (List TStmt)}
+    {fl : Flow} (h : scopedB tp d env env b = some fl) (hn : ∀ e, fl ≠ .next e) :
+    runCases tp (d + 1) env (b :: bs) = some fl := by
+  cases fl <;> simp_all [runCases]
+
+theorem switch_sel {tp : TProg} {n m : Nat} {tenv : Env} {disc : TExpr}
+    {cs : List (String × List TStmt)} {df : TDefault} {lab l0 : String} {body0 : List TStmt}
+    {rest : List (String × List TStmt)}
+    (hd : evalE tp n tenv disc = some (.str lab))
+    (hfc : fromCase lab cs = some ((l0, body0) :: rest))
+    {fl1 : Flow} (hb : scopedB tp m tenv tenv body0 = some fl1) (hn : ∀ e, fl1 ≠ .next e) :
+    execStmt tp (max n m + 2) tenv (.switch disc cs df) = some (fromBrk fl1) := by
+  have hD : evalE tp (max n m + 1) tenv disc = some (.str lab) :=
+    evalE_mono (Nat.le_trans (Nat.le_max_left n m) (Nat.le_succ _)) hd
+  have hb' : scopedB tp (max n m) tenv tenv body0 = some fl1 :=
+    scopedB_mono (Nat.le_max_right n m) hb
+  show execStmt tp ((max n m + 1) + 1) tenv (.switch disc cs df) = _
+  simp only [execStmt, hD]
+  dsimp only [Bind.bind, Option.bind]
+  simp only [hfc, List.map_cons, List.cons_append]
+  rw [runCases_cons hb' hn]
+  cases fl1 <;> simp [fromBrk] at hn ⊢
+
+theorem ir_var_inv {d : Nat} {env : Eval.Env} {x : String} {v : Val} {p : Program} {s s' : EvalState}
+    (h : runM (evalExprD (d + 1) env (.var x)) p s = .ok (v, s')) : env.lookup x = some v := by
+  simp only [evalExprD, lookupVar] at h
+  cases hl : env.lookup x with
+  | none => rw [hl] at h; exact (runM_failWith_ne h).elim
+  | some w =>
+    rw [hl] at h
+    cases w <;> first
+      | (exact (runM_failWith_ne h).elim)
+      | (have h' : (Except.ok (_, s) : Res Val) = .ok (v, s') := h
+         have h5 := Except.ok.inj h'
+         obtain ⟨rfl, rfl⟩ := Prod.mk.inj h5
+         rfl)
+
 end Correctness.Target.TS
