@@ -51,6 +51,9 @@ partial def callsE : TExpr → List Name
   | .rt _ as => as.flatMap callsE
   | .paren e | .un _ e | .member e _ | .prop e _ | .cast e _ | .asConst e | .kv1 _ e
   | .inn _ e | .tagOf e | .bigintOf e => callsE e
+  | .opq _ as _ => as.flatMap callsE
+  | .gcall _ as => as.flatMap callsE
+  | .spread e | .nonnull e => callsE e
   | .bin _ a b | .index a b => callsE a ++ callsE b
   | .method e _ as => callsE e ++ as.flatMap callsE
   | .arr xs => xs.flatMap callsE
@@ -219,6 +222,38 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Calls.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
+    return 0
+  | "blockers" :: mods =>
+    -- one line per function: every reason it is not translated (signature types, primitives
+    -- the translator lacks, lambdas), for choosing what to add next
+    let some ms ← lowerAll mods | return 1
+    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
+      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    let rec allE (p : Leanto.IR.Prim → Bool) : Leanto.IR.Expr → List String
+      | .lambda .. => ["lambda"]
+      | .apply f as => "apply" :: (allE p f ++ as.flatMap (allE p))
+      | .prim op as => (if p op then [] else [s!"{repr op}"]) ++ as.flatMap (allE p)
+      | .call f as => s!"call {f}" :: as.flatMap (allE p)
+      | .field e _ => allE p e
+      | .construct _ _ as => as.flatMap (fun a => allE p a.2)
+      | _ => []
+    let rec allS (p : Leanto.IR.Prim → Bool) : Leanto.IR.Stmt → List String
+      | .let_ _ _ e | .var_ _ _ e | .return_ e => allE p e
+      | .assign ts => ts.flatMap (fun t => allE p t.2)
+      | .match_ e _ arms d =>
+        allE p e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (allS p)) ++ (d.map (·.flatMap (allS p))).getD []
+      | .if_ c t e => allE p c ++ t.flatMap (allS p) ++ e.flatMap (allS p)
+      | .loop b => b.flatMap (allS p)
+      | _ => []
+    for m in ms do
+      for f in m.fns do
+        match Leanto.Backend.TS.Lower.lowerFn types f with
+        | some _ => IO.println s!"{f.name}\tOK\t"
+        | none =>
+          let sig := (f.params.map (·.2) ++ [f.ret]).filter (!Leanto.Backend.TS.Lower.Ty.safe ·)
+          let sigs := sig.map fun t => s!"ty:{repr t}"
+          let bs := (f.body.flatMap (allS primKnown)).eraseDups
+          IO.println s!"{f.name}\tNO\t{String.intercalate " " ((sigs ++ bs).map (·.replace " " "_"))}"
     return 0
   | _ =>
     IO.eprintln "usage: leanto-target-ts compare|coverage <Module>... | dump <out> <Module>..."

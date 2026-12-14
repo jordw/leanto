@@ -541,6 +541,13 @@ theorem structOk_sound {ty : Types} {t : Name} {c : String} (h : structOk ty t c
   simp only [structOk, Std.HashMap.get?_eq_getElem?, hg'] at h
   simpa using h
 
+/-- A primitive written as an `opq` node whose host model `ok` covers. -/
+def opqB (ok : Name → Bool) (op : Prim) : Bool := decide (OpqOp op) && ok (opName op)
+
+theorem opqB_true {ok : Name → Bool} {op : Prim} (h : opqB ok op = true) :
+    OpqOp op ∧ ok (opName op) = true := by
+  simpa [opqB] using h
+
 mutual
 /-- The expressions of `Pure`, as a check (`ok f`: the call of `f` is covered). -/
 def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
@@ -549,11 +556,11 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit (.str _) => true
   | .lit (.bool _) => true
   | .lit _ => false
-  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op) && pureB ty ok a && pureB ty ok b
-  | .prim op [a] => isPrim1 op && pureB ty ok a
+  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op || opqB ok op) && pureB ty ok a && pureB ty ok b
+  | .prim op [a] => (isPrim1 op || opqB ok op) && pureB ty ok a
   | .prim .list_nil [] => true
   | .prim .array_empty [] => true
-  | .prim _ _ => false
+  | .prim op as => opqB ok op && pureEs ty ok as
   | .field e _ => pureB ty ok e
   | .construct t c fs => structOk ty t c && pureFs ty ok fs
   | .call f as => ok f && pureEs ty ok as
@@ -603,16 +610,34 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .lit (.sint _ _), h => by simp [pureB] at h
   | .lit (.float _), h => by simp [pureB] at h
   | .prim op [], h => by
-    cases op <;> simp [pureB] at h ⊢
-    · exact Pure.nil0 (Or.inr rfl)
-    · exact Pure.nil0 (Or.inl rfl)
+    by_cases ho : opqB ok op = true
+    · exact Pure.opq (opqB_true ho).1 (opqB_true ho).2 (by simp)
+    · have ho' : opqB ok op = false := by simpa using ho
+      cases op <;> simp [pureB, ho'] at h ⊢
+      · exact Pure.nil0 (Or.inr rfl)
+      · exact Pure.nil0 (Or.inl rfl)
   | .prim op [a], h => by
-    simp only [pureB, Bool.and_eq_true] at h
-    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
-    exact Pure.un1 h5 (pureB_sound ty ok a h.2)
+    simp only [pureB, Bool.and_eq_true, Bool.or_eq_true] at h
+    rcases h.1 with h1 | h1
+    · have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h1 <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
+      exact Pure.un1 h5 (pureB_sound ty ok a h.2)
+    · refine Pure.opq (opqB_true h1).1 (opqB_true h1).2 ?_
+      intro x hx
+      simp only [List.mem_singleton] at hx
+      subst hx
+      exact pureB_sound ty ok x h.2
   | .prim op [a, b], h => by
     simp only [pureB, Bool.and_eq_true] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    by_cases ho : opqB ok op = true
+    · refine Pure.opq (opqB_true ho).1 (opqB_true ho).2 ?_
+      intro x hx
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      rcases hx with rfl | rfl
+      · exact pureB_sound ty ok x h2
+      · exact pureB_sound ty ok x h3
+    have ho' : opqB ok op = false := by simpa using ho
+    simp only [ho', Bool.or_false] at h1
     cases hb : binOf op with
     | some o => exact Pure.prim hb (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
     | none =>
@@ -628,7 +653,10 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
           have h7 : op = .prod_mk := by cases op <;> simp [isProdMk] at h6 <;> rfl
           subst h7
           exact Pure.prodMk (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
-  | .prim op (a :: b :: c :: rest), h => by simp [pureB] at h
+  | .prim op (a :: b :: c :: rest), h => by
+    simp only [pureB, Bool.and_eq_true] at h
+    exact Pure.opq (opqB_true h.1).1 (opqB_true h.1).2
+      (PureAll.mem (pureEs_sound ty ok _ h.2))
   | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
   | .construct t c fs, h => by
     simp only [pureB, Bool.and_eq_true] at h

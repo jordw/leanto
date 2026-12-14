@@ -84,6 +84,17 @@ inductive TExpr where
   | tagOf (e : TExpr)
   /-- `BigInt(e)`: a `number` as a `bigint`. -/
   | bigintOf (e : TExpr)
+  /-- A primitive written as `form` (a tree of the TypeScript the printer writes, which
+  contains the trees `args`): what it computes is what the IR primitive `op` computes on
+  the values of `args`, by the model `Correctness/Target/TS/Host.lean`, which `tests/target-ts`
+  checks against node. The proof does not look inside `form`; the parse-back test does. -/
+  | opq (op : IR.Prim) (args : List TExpr) (form : TExpr)
+  /-- `f(args)` for a global function of the host (`String(x)`). -/
+  | gcall (f : String) (args : List TExpr)
+  /-- `...e`, in an array literal. -/
+  | spread (e : TExpr)
+  /-- `e!`, the non-null assertion (erased). -/
+  | nonnull (e : TExpr)
 
 mutual
 /-- The `else` of an `if`. -/

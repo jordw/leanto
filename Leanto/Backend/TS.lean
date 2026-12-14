@@ -1267,6 +1267,10 @@ partial def pE : Ast.TExpr → PM String
   | .inn k e => return s!"{jsonString k} in {← pE e}"
   | .tagOf e => return s!"{← pE e}.tag"
   | .bigintOf e => return s!"BigInt({← pE e})"
+  | .opq _ _ f => pE f
+  | .gcall f as => return s!"{f}({← pEs as})"
+  | .spread e => return s!"...{← pE e}"
+  | .nonnull e => return s!"{← pE e}!"
 
 partial def pEs (as : List Ast.TExpr) : PM String := do
   return ", ".intercalate (← as.mapM pE)
@@ -1368,6 +1372,12 @@ partial def dE : Ast.TExpr → PM Json
   | .bigintOf e => do
     let callee := Json.mkObj [("k", Json.str "id"), ("n", Json.str "BigInt")]
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr #[← dE e])]
+  | .opq _ _ f => dE f
+  | .gcall f as => do
+    let callee := Json.mkObj [("k", Json.str "id"), ("n", Json.str f)]
+    return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
+  | .spread e => return Json.mkObj [("k", Json.str "spread"), ("e", ← dE e)]
+  | .nonnull e => return Json.mkObj [("k", Json.str "nn"), ("e", ← dE e)]
 
 partial def dBlock (b : List Ast.TStmt) : PM Json := do
   let mut out : Array Json := #[]
