@@ -21,6 +21,7 @@ def goodS (ty : Types) (ok : Name → Bool) : Stmt → Bool
   | .return_ e => pureB ty ok e
   | .var_ _ _ e => pureB ty ok e
   | .declare .. => true
+  | .assign ts => ts.all fun q => pureB ty ok q.2
   | .continue_ => true
   | .loop b => goodB ty ok b
   | .if_ c t e => pureB ty ok c && goodB ty ok t && goodB ty ok e
@@ -159,7 +160,9 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
     simp only [goodS] at hg
     obtain ⟨tb, hlb, rfl⟩ := lowerS_loop hl
     exact sim_loop (BlockSim.scoped (sim_block hT b hg hlb))
-  | .assign _, hg, _, _ => by simp [goodS] at hg
+  | .assign ts, hg, r, hl => by
+    simp only [goodS] at hg
+    exact sim_assign hT (fun q hq => pureB_sound ty okB q.2 (List.all_eq_true.mp hg q hq)) hl
   | .unreachable_, hg, _, _ => by simp [goodS] at hg
 
 theorem sim_arms {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
