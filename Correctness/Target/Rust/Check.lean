@@ -74,16 +74,16 @@ def NoDeco : RExpr → Prop
 
 theorem stripR_nodeco : ∀ r, NoDeco (stripR r)
   | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_nodeco e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. => trivial
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. | .apply .. => trivial
 
 theorem stripR_idem : ∀ r, stripR (stripR r) = stripR r
   | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_idem e
-  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. => rfl
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. | .apply .. => rfl
 
 theorem chkE_strip : ∀ (r : RExpr) (e : Expr), chkE r e = true → chkE (stripR r) e = true
   | .clone r, e, h | .borrow r, e, h | .deref r, e, h | .parenDeref r, e, h | .recCall _ r, e, h => chkE_strip r e (by simpa [chkE] using h)
   | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h
-  | .construct .., _, h | .lam .., _, h => h
+  | .construct .., _, h | .lam .., _, h | .apply .., _, h => h
 
 theorem evalRE_strip (rp : RP) (n : Nat) (env : Env) (r : RExpr) :
     evalRE rp n env r = evalRE rp n env (stripR r) := by
@@ -283,6 +283,15 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p
       rw [hdec]
+  | apply f par as =>
+    cases e <;> simp [chkE] at h'
+    rename_i g bs
+    obtain ⟨h1, h2⟩ := h'
+    simp only [evalRE, evalExprD, stripR]
+    apply bind_congr (hE _ _ _ h1)
+    intro fv
+    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h2))
+    intro vs; rfl
   | lam ps r b hd =>
     cases e <;> simp [chkE] at h'
     rename_i ps' r' b'

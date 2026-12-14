@@ -32,6 +32,7 @@ def toIRE : RExpr → Expr
   | .field e f _ => .field (toIRE e) f
   | .construct t c _ _ fs => .construct t c (toIRFs fs)
   | .lam ps r b _ => .lambda ps r (toIRB b)
+  | .apply f _ as => .apply (toIRE f) (toIREs as)
 
 def toIREs : List RExpr → List Expr
   | [] => []
@@ -140,6 +141,10 @@ theorem chkE_toIR : ∀ (r : RExpr) (e : Expr), chkE r e = true → toIRE r = e
     cases e <;> simp [chkE] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
     simp [toIRE, h1, h2, chkFs_toIR fs _ h3]
+  | .apply f _ as, e, h => by
+    cases e <;> simp [chkE] at h
+    obtain ⟨h1, h2⟩ := h
+    simp [toIRE, chkE_toIR f _ h1, chkEs_toIR as _ h2]
   | .lam ps r b _, e, h => by
     cases e <;> simp [chkE] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h

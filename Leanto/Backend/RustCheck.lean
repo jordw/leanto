@@ -122,6 +122,7 @@ def chkE : RExpr → Expr → Bool
   | .prim op _ as, .prim op' bs => decide (op = op') && chkEs as bs
   | .field r f _, .field e g => f == g && chkE r e
   | .construct t c _ _ fs, .construct t' c' as => t == t' && c == c' && chkFs fs as
+  | .apply f _ as, .apply g bs => chkE f g && chkEs as bs
   | .lam ps r b _, .lambda ps' r' b' => paramsEq ps ps' && tyEq r r' && chkB b b'
   | _, _ => false
 

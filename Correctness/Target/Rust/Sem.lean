@@ -79,6 +79,10 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
     | .field e f _ => do fieldOf (← evalRE rp d env e) f
     -- a closure runs as the IR it was checked against (`chkE_toIR`): its tree body erased
     | .lam ps ret body _ => pure (.fn ps ret (toIRB body) env)
+    | .apply f _ args => do
+      let fv ← evalRE rp d env f
+      let vs ← args.mapM (evalRE rp d env)
+      applyValD d fv vs
     | .construct ty c _ _ fs => do
       let vs ← fs.mapM fun (.mk f _ _ e) => do pure (f, ← evalRE rp d env e)
       pure (.rec_ ty c vs)

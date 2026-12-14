@@ -65,6 +65,9 @@ inductive Form where
   | tmpl (pieces : List Piece) (own : Nat)
   /-- `(a, b)`; on one line when it fits in 100 columns, else one element per line. -/
   | tuple
+  /-- `a sym b` for the one argument, a comparison `a == b`: the IR's `bool_not` of it, written
+  with the operator `sym` (`!=`) in place of the comparison's own. -/
+  | negOf (sym : String)
   deriving Inhabited, BEq, Repr
 
 /-- How a closure is written. -/
@@ -108,6 +111,9 @@ inductive RExpr where
   /-- A function value (`Val.fn`): a closure of the IR parameters `ps` (name, type) and result `ret`
   whose body is the tree `body`; `head` is how it is written. -/
   | lam (ps : List (String × Ty)) (ret : Ty) (body : List RStmt) (head : LamHead)
+  /-- A call of a function value: `f(args)`, `(f)(args)` when `paren`. -/
+  | apply (f : RExpr) (paren : Bool) (args : List RExpr)
+  deriving Inhabited
 /-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
 inductive RField where
   | mk (f txt : String) (short : Bool) (e : RExpr)
@@ -203,6 +209,10 @@ partial def pE (ind : Nat) : RExpr → String × Nat
     | .postfix sfx, [a] => let (s, p) := pE ind a; (s!"{paren p 19 s}{sfx}", 19)
     | .index, [a, i] => let (s, p) := pE ind a; (s!"{paren p 19 s}[{(pE ind i).1}]", 19)
     | .tmpl ps own, as => (pPieces ind as.toArray ps, own)
+    | .negOf sym, [.prim _ (.infix _ own lmin rmin false) [a, b]] =>
+      let (sa, pa) := pE ind a
+      let (sb, pb) := pE ind b
+      (s!"{paren pa lmin sa} {sym} {paren pb rmin sb}", own)
     | .tuple, [a, b] =>
       let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
       let one := s!"({sa}, {sb})"
@@ -212,6 +222,9 @@ partial def pE (ind : Nat) : RExpr → String × Nat
         (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
     | _, _ => ("?", 19)
   | .field e _ txt => let (s, p) := pE ind e; (s!"{paren p 19 s}.{txt}", 19)
+  | .apply f par as =>
+    let (s, p) := pE ind f
+    (s!"{if par then s!"({s})" else paren p 19 s}({", ".intercalate (pEs ind as)})", 19)
   | .lam _ _ body head =>
     let bodyTxt := match body with
       | [.ret _ e] => (pE ind e).1
@@ -358,11 +371,13 @@ partial def canonE : RExpr → String
     | .postfix sfx, [a] => s!"{canonE a}{sfx}"
     | .index, [a, i] => s!"{canonE a}[{canonE i}]"
     | .tuple, [a, b] => s!"({canonE a},{canonE b})"
+    | .negOf sym, [.prim _ (.infix _ _ _ _ false) [a, b]] => s!"({canonE a}{sym}{canonE b})"
     | .tmpl ps own, as =>
       let txt := canonPieces as.toArray ps
       if own < 19 then s!"({txt})" else txt
     | _, _ => "?"
   | .field e _ txt => s!"{canonE e}.{txt}"
+  | .apply f _ as => s!"{canonE f}({",".intercalate (canonEs as)})"
   | .lam _ _ body head =>
     let bodyC := match body with
       | [.ret _ e] => canonE e

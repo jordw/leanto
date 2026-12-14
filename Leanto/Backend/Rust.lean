@@ -3561,6 +3561,14 @@ partial def bExpr (e : Expr) (exp : Option Ty) : BM Ast.RExpr := do
   | .field b f => return .field (← bUse b .place none) f (member f)
   | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => bArcLambda ps r b pre false
   | .lambda ps r b => bArcLambda ps r b "" false
+  | .apply f as => do
+    let pts ← match ← typeOf f with
+      | some (.fn ps _) => pure (ps.map some)
+      | _ => pure []
+    let args ← as.mapIdxM fun i a => bArg a (pts[i]?.getD none)
+    match unkeep f with
+    | .var x => return .apply (.var x (← localId x)) false args
+    | _ => return .apply (← bUse f .place none) true args
   | .prim op as => bPrim op as exp
   | .construct t c fs => bConstruct t c fs exp
   | _ => refuseB "an expression form (apply)"
@@ -3902,6 +3910,13 @@ partial def bCmp (op : IR.Prim) (o : String) (t : Option Ty) (a b : Expr) : BM A
   let r ← bUse b .cmp t
   return .prim op (.infix o 9 10 10) [l, r]
 
+/-- `bool_not` of the comparison `eq a b`, written `a != b`. -/
+partial def bNegCmp (op eq : IR.Prim) (a b : Expr) : BM Ast.RExpr := do
+  let t : Option Ty := match eq with
+    | .nat_eq => some .nat | .int_eq => some .int | .char_eq => some .char | .bool_eq => some .bool | _ => none
+  let inner ← bCmp eq "==" t a b
+  return .prim op (.negOf "!=") [inner]
+
 partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
   if let some (bits, name) := uintOp? op then
     if let some r ← bUint op bits name as then return r
@@ -3933,10 +3948,13 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .bool_eq, [a, b] => bCmp op "==" (some .bool) a b
   | .enum_eq, [a, b] => bCmp op "==" none a b
   | .char_eq, [a, b] => bCmp op "==" (some .char) a b
+  | .bool_not, [.prim .string_eq [a, b]] =>
+    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a negated comparison with the empty string"
+    let inner ← bCmp .string_eq "==" (some .string) a b
+    return .prim op (.negOf "!=") [inner]
   | .bool_not, [.prim eq [a, b]] =>
     match eq with
-    | .nat_eq | .int_eq | .char_eq | .bool_eq | .enum_eq => refuseB "a negated comparison"
-    | .string_eq => refuseB "a negated comparison"
+    | .nat_eq | .int_eq | .char_eq | .bool_eq | .enum_eq => bNegCmp op eq a b
     | _ => return .prim op (.prefix "!") [← bUse (.prim eq [a, b]) .val (some .bool)]
   | .bool_not, [a] => return .prim op (.prefix "!") [← bUse a .val (some .bool)]
   | .index_add, [i, k] => return .prim op (.infix "+" 14 14 15) [← bUse i .val (some .index), ← bUse k .val (some .index)]
@@ -3952,7 +3970,10 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .nat_max, [a, b] => return .prim op (.method "max") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
   | .nat_min, [a, b] => return .prim op (.method "min") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
   | .nat_repr, [n] | .int_repr, [n] => return .prim op (.method "to_string") [← bUse n .place none]
-  | .int_neg, [.prim .int_of_nat [.lit (.nat _)]] => refuseB "the negation of a literal"
+  | .int_neg, [a@(.prim .int_of_nat [.lit (.nat n)])] =>
+    if n < 2 ^ 63 then
+      return .prim op (.tmpl [.s s!"{← useRt "Int"}::from(-", .a 0 1, .s ")"] 19) [← bUse a .opnd (some .int)]
+    refuseB "the negation of a literal"
   | .int_neg, [a] => return .prim op (.prefix "-") [← bUse a .opnd (some .int)]
   | .int_of_nat, [a] => do
     let i ← useRt "Int"
@@ -4165,6 +4186,48 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | (IR.Prim.tmap .any), [m, f] => return .prim op (.method "any") [← bUse m .place none, ← bFnArg f true]
   | (IR.Prim.tmap .set_all), [m, f] => return .prim op (.method "all_keys") [← bUse m .place none, ← bFnArg f true]
   | (IR.Prim.tmap .set_any), [m, f] => return .prim op (.method "any_keys") [← bUse m .place none, ← bFnArg f true]
+  | (IR.Prim.tmap .empty), [a] => return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::new()"] 19) [← bUse a .val none]
+  | (IR.Prim.tmap .set_of_list), [a, xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::of_keys(", .a 1 1, .s ")"] 19) [← bUse a .val none, ← bUse xs .val none]
+  | (IR.Prim.tmap .of_list), [a, xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::of_list(", .a 1 1, .s ")"] 19) [← bUse a .val none, ← bUse xs .val none]
+  | .except_ok, [x] =>
+    let t := match exp with | some (.except _ a) => some a | _ => none
+    return .prim op (.func "Ok") [← bArg x t]
+  | .except_error, [x] =>
+    let t := match exp with | some (.except e _) => some e | _ => none
+    return .prim op (.func "Err") [← bArg x t]
+  | .list_replicate, [n, a] =>
+    return .prim op (.func s!"{← useRt "List"}::replicate") [← bUse n .ref (some .nat), ← bUse a .val none]
+  | .array_to_list, [xs] => return .prim op .id [← bUse xs .val exp]
+  | .array_to_list_aux, [xs, acc] => return .prim op (mcall 1 "append" [0]) [← bUse xs .val none, ← bUse acc .val none]
+  | .list_zip, [xs, ys] => return .prim op (.method "zip") [← bUse xs .val none, ← bUse ys .val none]
+  | .list_zip_idx, [xs, k] => return .prim op (.method "zip_idx") [← bUse xs .val none, ← bUse k .ref (some .nat)]
+  | .list_erase_idx, [xs, i] => return .prim op (.method "erase_idx") [← bUse xs .val none, ← bUse i .ref (some .nat)]
+  | .array_erase_idx_bang, [xs, i] =>
+    return .prim op (.method "erase_idx_bang") [← bUse xs .val none, ← bUse i .ref (some .nat)]
+  | .string_to_utf8, [x] => return .prim op (.func (← rtFn "str_utf8")) [← bUse x .ref none]
+  | .n53_add, [x, y] => return .prim op (.func (← useRt "add_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_sub, [x, y] => return .prim op (.func (← useRt "sub_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_mul, [x, y] => return .prim op (.func (← useRt "mul_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_div, [x, y] => return .prim op (.func (← useRt "div_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_mod, [x, y] => return .prim op (.func (← useRt "mod_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .i53_add, [x, y] => return .prim op (.func (← useRt "add_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_sub, [x, y] => return .prim op (.func (← useRt "sub_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_mul, [x, y] => return .prim op (.func (← useRt "mul_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_div, [x, y] => return .prim op (.func (← useRt "div_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_mod, [x, y] => return .prim op (.func (← useRt "mod_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .n53_of_nat, [x] => return .prim op (.func (← useRt (IR.Prim.name .n53_of_nat))) [.borrow (← bUse x .place none)]
+  | .i53_of_int, [x] => return .prim op (.func (← useRt (IR.Prim.name .i53_of_int))) [.borrow (← bUse x .place none)]
+  | .n53_to_nat, [x] => return .prim op (.func s!"{← useRt "Nat"}::from") [← bUse x .val (some (.bounded false))]
+  | .i53_to_int, [x] => return .prim op (.func s!"{← useRt "Int"}::from") [← bUse x .val (some (.bounded true))]
+  | .n53_to_i53, [x] => return .prim op (.func (← useRt (IR.Prim.name .n53_to_i53))) [← bUse x .val (some (.bounded false))]
+  | .i53_to_n53, [x] => return .prim op (.func (← useRt (IR.Prim.name .i53_to_n53))) [← bUse x .val (some (.bounded true))]
+  | .i53_neg, [x] => return .prim op (.func (← useRt "neg_i53")) [← bUse x .val (some (.bounded true))]
+  | .n53_min, [x, y] | .i53_min, [x, y] =>
+    return .prim op (.method "min") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_max, [x, y] | .i53_max, [x, y] =>
+    return .prim op (.method "max") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
   | _, _ => refuseB s!"the primitive {op.name}"
 
 /-- A block's statements (`block`, `stmt`); `tail`: its last statement is its value. -/
