@@ -444,4 +444,42 @@ theorem unrecurse_sound (f f' : FnDecl) (tys : Std.HashMap String Ty)
 
 #print axioms unrecurse_sound
 
+/-! ## The shape, as one check -/
+
+/-- The types on which `coerce` is the identity. -/
+def coerceIdTy : Ty → Bool
+  | .list _ | .array _ | .uint _ | .sint _ => false
+  | _ => true
+
+theorem coerceIdTy_eq {t : Ty} (h : coerceIdTy t = true) (v : Val) : coerce t v = v := by
+  cases t <;> simp [coerceIdTy] at h <;> rfl
+
+/-- The functions `unrecurse_sound` covers, as a computable check. -/
+def shapeOk (f : FnDecl) (tys : Std.HashMap String Ty) : Bool :=
+  selfB f.name f.body && loopFreeB f.body && noContB f.body && noDeclB f.body &&
+  cleanSelfB pureW f.name f.body && decide ((f.params.map (·.1) ++ bindersB f.body).Nodup) &&
+  (refsB f.body).all (fun x => decide (x ∈ origNames f)) &&
+  (origNames f).all (fun n => decide ('·' ∉ n.toList)) &&
+  (passSites f).all (fun st => decide ("site" ∉ st.saved) && decide st.saved.Nodup &&
+    st.saved.all fun v => coerceIdTy (tyOfFn f tys v).get!) &&
+  f.params.all (fun pt => coerceIdTy pt.2)
+
+/-- `unrecurse_sound` for a function that passes `shapeOk`. -/
+theorem unrecurse_sound_of_shapeOk (f f' : FnDecl) (tys : Std.HashMap String Ty)
+    (h : unrecurse f tys = some f') (hok : shapeOk f tys = true)
+    (p q : Program) (hfn : p.fns[f.name]? = some f) (hq : q.fns[f.name]? = some f')
+    (hlay : q.layouts = p.layouts)
+    (as : List Val) (hdd : ∀ a ∈ as, DD a) (v : Val) (fuel : Nat)
+    (hrun : evalCall p f.name as fuel = .ok v) :
+    ∃ fuel', evalCall q f.name as fuel' = .ok v := by
+  simp only [shapeOk, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hself, hloop⟩, hcont⟩, hdecl⟩, hclean⟩, huniq⟩, hclosed⟩, hdot⟩, hsites⟩, hpar⟩ := hok
+  exact unrecurse_sound f f' tys h hself hloop hcont hdecl hclean huniq hclosed hdot
+    (fun st hst => (hsites st hst).1.1) (fun st hst => (hsites st hst).1.2)
+    (fun pt hpt v => coerceIdTy_eq (hpar pt hpt) v)
+    (fun st hst v hv a => coerceIdTy_eq ((hsites st hst).2 v hv) a)
+    p q hfn hq hlay as hdd v fuel hrun
+
+#print axioms unrecurse_sound_of_shapeOk
+
 end Correctness.Passes.UR
