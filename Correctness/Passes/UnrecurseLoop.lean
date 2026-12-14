@@ -1,4 +1,5 @@
 import Correctness.Eval.Fuel
+import Correctness.Eval.Strict
 
 /-!
 # Unrecurse: the stack machine against the recursion (proofs-0.8 M3, second part)
@@ -113,16 +114,6 @@ inductive SimpleOn (S : String → Prop) : Expr → Prop
   | var (n : String) : S n → SimpleOn S (.var n)
   | lit (l : Lit) : SimpleOn S (.lit l)
   | prim (op : Prim) (as : List Expr) : (∀ a ∈ as, SimpleOn S a) → SimpleOn S (.prim op as)
-
-/-- The operators that are evaluated strictly: all but a two-operand `&&` / `||`. -/
-def Strict (op : Prim) (as : List Expr) : Prop :=
-  ¬ ((op = .bool_and ∨ op = .bool_or) ∧ as.length = 2)
-
-theorem eval_prim_strict (d : Nat) (env : Env) (op : Prim) (as : List Expr) (h : Strict op as) :
-    evalExprD (d + 1) env (.prim op as) =
-      (as.mapM (evalExprD d env) >>= fun vs => evalPrim (applyValD d) op vs) := by
-  unfold Strict at h
-  rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> cases op <;> first | rfl | (exfalso; exact h (by simp))
 
 theorem mapM_congr {α β : Type} (l : List α) (f g : α → EvalM β) (h : ∀ a ∈ l, f a = g a) :
     l.mapM f = l.mapM g := by

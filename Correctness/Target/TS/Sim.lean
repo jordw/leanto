@@ -1,5 +1,6 @@
 import Correctness.Target.TS.Rep
 import Correctness.Target.TS.IRInv
+import Correctness.Eval.Strict
 
 /-!
 # Link 3, TypeScript: the tree means what the IR means (proofs-0.8)
@@ -144,6 +145,11 @@ theorem prim_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} 
 theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
 
+theorem binOf_strictOp {op : Prim} {o : BinOp} (as : List Expr) (h : binOf op = some o) :
+    Strict op as := by
+  rintro ⟨hop, _⟩
+  rcases hop with rfl | rfl <;> simp [binOf] at h
+
 theorem evalE_bin_ok {tp : TProg} {o : BinOp} (ho : o ≠ .and ∧ o ≠ .or) {n : Nat} {env : Env}
     {x y : TExpr} {tx ty tv : TVal} (hx : evalE tp n env x = some tx) (hy : evalE tp n env y = some ty)
     (hb : binOp o tx ty = some tv) : evalE tp (n + 1) env (.bin o x y) = some tv := by
@@ -219,7 +225,8 @@ theorem sim_pure {ty : Types} {tp : TProg} {cx : Cx} {e : Expr} (hp : Pure e) :
     cases d with
     | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
     | succ d =>
-      simp only [evalExprD, List.mapM_cons, List.mapM_nil] at h
+      rw [eval_prim_strict _ _ _ _ (binOf_strictOp _ ho)] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
       obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
       obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
       obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2

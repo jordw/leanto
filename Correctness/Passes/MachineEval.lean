@@ -1,4 +1,5 @@
 import Correctness.Eval.Combinators
+import Correctness.Eval.Strict
 
 /-!
 # Big-step runs of the evaluator (proofs-0.8 M3, Machine)
@@ -246,8 +247,7 @@ theorem RunE.prim0 {env : Env} {op : Prim} {w : Val} {s s1 : EvalState}
     (hop : ∀ apply, runM (evalPrim apply op []) p s = .ok (w, s1)) :
     RunE p env (.prim op []) s w s1 := by
   refine ⟨1 + 1, ?_⟩
-  have hx : evalExprD (1 + 1) env (.prim op []) =
-      (([] : List Expr).mapM (evalExprD 1 env) >>= fun vs => evalPrim (applyValD 1) op vs) := rfl
+  have hx := eval_prim_strict 1 env op [] (by simp [Strict])
   rw [hx, runM_bind_ok _ _ p s [] s rfl]
   exact hop _
 
@@ -257,8 +257,7 @@ theorem RunE.prim1 {env : Env} {op : Prim} {a : Expr} {va w : Val} {s s1 s2 : Ev
     RunE p env (.prim op [a]) s w s2 := by
   obtain ⟨da, hda⟩ := ha
   refine ⟨da + 1, ?_⟩
-  have hx : evalExprD (da + 1) env (.prim op [a]) =
-      (([a]).mapM (evalExprD da env) >>= fun vs => evalPrim (applyValD da) op vs) := rfl
+  have hx := eval_prim_strict da env op [a] (by simp [Strict])
   have hm : runM ([a].mapM (evalExprD da env)) p s = .ok ([va], s1) := by
     have hy : [a].mapM (evalExprD da env) = (evalExprD da env a >>= fun x => pure [x]) := rfl
     rw [hy, runM_bind_ok _ _ p s _ _ hda]; rfl
@@ -267,13 +266,13 @@ theorem RunE.prim1 {env : Env} {op : Prim} {a : Expr} {va w : Val} {s s1 s2 : Ev
 
 theorem RunE.prim2 {env : Env} {op : Prim} {a b : Expr} {va vb w : Val} {s s1 s2 s3 : EvalState}
     (ha : RunE p env a s va s1) (hb : RunE p env b s1 vb s2)
-    (hop : ∀ apply, runM (evalPrim apply op [va, vb]) p s2 = .ok (w, s3)) :
+    (hop : ∀ apply, runM (evalPrim apply op [va, vb]) p s2 = .ok (w, s3))
+    (hst : Strict op [a, b]) :
     RunE p env (.prim op [a, b]) s w s3 := by
   obtain ⟨da, hda⟩ := ha
   obtain ⟨db, hdb⟩ := hb
   refine ⟨max da db + 1, ?_⟩
-  have hx : evalExprD (max da db + 1) env (.prim op [a, b]) =
-      ([a, b].mapM (evalExprD (max da db) env) >>= fun vs => evalPrim (applyValD (max da db)) op vs) := rfl
+  have hx := eval_prim_strict (max da db) env op [a, b] hst
   have hm : runM ([a, b].mapM (evalExprD (max da db) env)) p s = .ok ([va, vb], s2) := by
     have hy : [a, b].mapM (evalExprD (max da db) env) =
         (evalExprD (max da db) env a >>= fun x => evalExprD (max da db) env b >>= fun y => pure [x, y]) := rfl
