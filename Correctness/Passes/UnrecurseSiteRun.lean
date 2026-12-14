@@ -294,4 +294,153 @@ theorem sr_rebind {lay : Layouts} {M : Env} (P : List String) (as : List Expr) (
   · rw [sr_assignAll_lookup _ M p hnd hin]
     exact sr_mv_lookup P as vs hex hl hP j p v hp hv
 
+/-! ## A whole site -/
+
+theorem sr_stackOf_site {v : String} (h : stackOf v = "site·stack") : v = "site" :=
+  unw_stackOf_inj (v := v) (u := "site") h
+
+theorem sr_stackVal_cons_in {sites : List Site} {i : Nat} {st : Site} {E : Env} {v : String}
+    {a : Val} {Fs : List Frame} {l : List Val} (hi : sites[i]? = some st) (hv : v ∈ st.saved)
+    (ha : E.lookup v = some a) (hl : stackVal sites v Fs = .list l) :
+    stackVal sites v (⟨i, E⟩ :: Fs) = .list (a :: l) := by
+  simp only [stackVal, Val.list.injEq] at hl ⊢
+  rw [List.filterMap_cons, hl]
+  simp [hi, hv, ha]
+
+theorem sr_stackVal_cons_out {sites : List Site} {i : Nat} {st : Site} {E : Env} {v : String}
+    {Fs : List Frame} (hi : sites[i]? = some st) (hv : v ∉ st.saved) :
+    stackVal sites v (⟨i, E⟩ :: Fs) = stackVal sites v Fs := by
+  simp only [stackVal]
+  rw [List.filterMap_cons]
+  simp [hi, hv]
+
+theorem sr_siteCode_eq (c : Ctx) (i : Nat) (st : Site) (args : List Expr) :
+    siteCode c i st args = pushCode st.saved ++ ((if c.single then [] else
+      [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]]) ++
+      (Stmt.assign [(c.depth, .prim .nat_add [.var c.depth, nat 1])] ::
+        (rebind (c.fd.params.map (·.1)) args ++ [Stmt.continue_]))) := by
+  simp [siteCode, pushCode, List.append_assoc]
+
+/-- The code of a non-tail site: the new frame is on the stacks, the parameters hold the
+call's arguments, every other name of the original function keeps its value. -/
+theorem sr_site {lay : Layouts} (c : Ctx) (i : Nat) (st : Site) (args : List Expr) (vs : List Val)
+    (E U : Env) (Fs : List Frame) (hi : c.sites[i]? = some st) (hsv : SavedOk c)
+    (hmach : c.On c.depth = false ∧ c.On "site·stack" = false ∧ ∀ v, c.On (stackOf v) = false)
+    (hdep : ∀ v, c.depth ≠ stackOf v)
+    (hH : Holds c.sites c.single c.depth U Fs) (hl : LkRel id c.On E U)
+    (hsaved : ∀ v ∈ st.saved, c.On v = true ∧ ∃ a, E.lookup v = some a ∧ a ≠ .undef)
+    (hP : (c.fd.params.map (·.1)).Nodup) (hPon : ∀ p ∈ c.fd.params.map (·.1), c.On p = true)
+    (hPk : ∀ p ∈ c.fd.params.map (·.1), p ∈ keys U)
+    (hargs : Ex lay (.l E args) (.vs vs)) (hrefs : ∀ y ∈ refsEs args, c.On y = true)
+    (hlen : (c.fd.params.map (·.1)).length = args.length) :
+    ∃ U2, Ex lay (.b U (siteCode c i st args)) (.fl (.cont U2)) ∧ keys U2 = keys U ∧
+      Holds c.sites c.single c.depth U2 (⟨i, E⟩ :: Fs) ∧
+      (∀ (j : Nat) (p : String) (v : Val), (c.fd.params.map (·.1))[j]? = some p → vs[j]? = some v →
+        U2.lookup p = some v) ∧
+      (∀ k, c.On k = true → k ∉ c.fd.params.map (·.1) → U2.lookup k = U.lookup k) := by
+  obtain ⟨hsnd, hsite⟩ := hsv i st hi
+  have hOnne : ∀ k, c.On k = true → ∀ w, k ≠ stackOf w := fun k hk w e => by
+    rw [e, hmach.2.2 w] at hk; cases hk
+  -- the pushes
+  obtain ⟨U1, hx1, hk1, htop1, hrest1⟩ := sr_pushes (lay := lay) st.saved U hsnd
+    (fun v hv w _ e => hOnne v (hsaved v hv).1 w e.symm)
+    (fun v hv => by
+      obtain ⟨hon, a, ha, hu⟩ := hsaved v hv
+      obtain ⟨l, hl'⟩ : ∃ l, stackVal c.sites v Fs = .list l := ⟨_, rfl⟩
+      refine ⟨a, l, ?_, hu, ?_⟩
+      · have := hl v hon; simp only [id] at this; rw [this, ha]
+      · rw [hH.2.1 i st v hi hv, hl'])
+  -- the site number
+  obtain ⟨U1', hx2, hk2, hsite2, hrest2⟩ : ∃ U1', Ex lay (.b U1 (if c.single then [] else
+      [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]])) (.fl (.next U1')) ∧
+      keys U1' = keys U1 ∧
+      (c.single = false → U1'.lookup "site·stack" = some (siteVal (⟨i, E⟩ :: Fs))) ∧
+      (∀ k, k ≠ "site·stack" → U1'.lookup k = U1.lookup k) := by
+    by_cases hs : c.single = true
+    · refine ⟨U1, by rw [if_pos hs]; exact Ex.bnil, rfl, (fun h => by rw [hs] at h; cases h),
+        fun _ _ => rfl⟩
+    · have hsf : c.single = false := by simpa using hs
+      have hsl : U1.lookup "site·stack" = some (siteVal Fs) := by
+        rw [hrest1 _ (fun v hv e => hsite hsf (sr_stackOf_site e.symm ▸ hv))]
+        exact hH.2.2 hsf
+      refine ⟨assignVar.go "site·stack" (.list (.nat i :: Fs.map fun fr => .nat fr.site)) U1, ?_,
+        ?_, fun _ => ?_, fun k hk => unw_lookup_go_ne hk⟩
+      · rw [if_neg hs]
+        exact Ex.bnext (unw_ex_assign1 (sr_ex_push_lit i hsl) hsl) Ex.bnil
+      · unfold keys; exact assignGo_keys _ _ _
+      · rw [unw_lookup_go_eq hsl]; rfl
+  -- the depth
+  have hd1 : U1'.lookup c.depth = some (.nat Fs.length) := by
+    rw [hrest2 _ (fun e => hdep "site" (by rw [e]; rfl)), hrest1 _ (fun v _ => hdep v)]
+    exact hH.1
+  let U1'' := assignVar.go c.depth (.nat (Fs.length + 1)) U1'
+  have hx3 : Ex lay (.s U1' (.assign [(c.depth, .prim .nat_add [.var c.depth, nat 1])]))
+      (.fl (.next U1'')) := unw_ex_assign1 (sr_ex_add 1 hd1) hd1
+  have hk3 : keys U1'' = keys U1' := by unfold keys; exact assignGo_keys _ _ _
+  -- every name of the original function is as it was
+  have hOn'' : ∀ k, c.On k = true → U1''.lookup k = U.lookup k := by
+    intro k hk
+    rw [unw_lookup_go_ne (fun e => by rw [e, hmach.1] at hk; cases hk),
+      hrest2 _ (fun e => by rw [e, hmach.2.1] at hk; cases hk),
+      hrest1 _ (fun v _ => hOnne k hk v)]
+  have hl'' : LkRel id c.On E U1'' := fun x hx => by
+    show U1''.lookup x = E.lookup x
+    rw [hOn'' x hx]; exact hl x hx
+  -- the arguments
+  obtain ⟨U3, hx4, hk4, hrest4, hpar4⟩ := sr_rebind (lay := lay) (M := U1'') (c.fd.params.map (·.1)) args vs hP
+    (sr_es hl'' args vs hargs hrefs) hlen
+    (fun p hp => by rw [hk3, hk2, hk1]; exact hPk p hp)
+  have hPne : ∀ k, c.On k = false → k ∉ c.fd.params.map (·.1) := fun k hk hkP => by rw [hPon k hkP] at hk; cases hk
+  refine ⟨U3, ?_, ?_, ⟨?_, ?_, ?_⟩, hpar4, ?_⟩
+  · rw [sr_siteCode_eq]
+    exact bse_app_next _ hx1 (bse_app_next _ hx2 (Ex.bnext hx3 (bse_app_next _ hx4
+      (Ex.bstop Ex.cont (by simp)))))
+  · rw [hk4, hk3, hk2, hk1]
+  · rw [hrest4 _ (hPne _ hmach.1), unw_lookup_go_eq hd1]; simp
+  · intro i' st' v hi' hv'
+    have hvsite : c.single = false → v ≠ "site" := fun hsf e => (hsv i' st' hi').2 hsf (e ▸ hv')
+    rw [hrest4 _ (hPne _ (hmach.2.2 v)), unw_lookup_go_ne (fun e => hdep v e.symm)]
+    have h2 : U1'.lookup (stackOf v) = U1.lookup (stackOf v) := by
+      by_cases hs : c.single = true
+      · obtain ⟨U1x, _, _, _, h⟩ := (⟨U1', hx2, hk2, hsite2, hrest2⟩ : ∃ U1', Ex lay (.b U1 (if c.single then [] else
+          [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]])) (.fl (.next U1')) ∧
+          keys U1' = keys U1 ∧
+          (c.single = false → U1'.lookup "site·stack" = some (siteVal (⟨i, E⟩ :: Fs))) ∧
+          (∀ k, k ≠ "site·stack" → U1'.lookup k = U1.lookup k))
+        by_cases hv'' : v = "site"
+        · subst hv''
+          -- with one site, the code pushed no site number: `U1' = U1`
+          rw [if_pos hs] at hx2
+          generalize hg : G.b U1 [] = g at hx2
+          generalize ho : O.fl (.next U1') = o at hx2
+          cases hx2 <;> cases hg
+          cases ho; rfl
+        · exact hrest2 _ (fun e => hv'' (sr_stackOf_site e))
+      · exact hrest2 _ (fun e => hvsite (by simpa using hs) (sr_stackOf_site e))
+    rw [h2]
+    by_cases hin : v ∈ st.saved
+    · obtain ⟨_, a, ha, _⟩ := hsaved v hin
+      obtain ⟨l, hl'⟩ : ∃ l, stackVal c.sites v Fs = .list l := ⟨_, rfl⟩
+      rw [htop1 v hin a l (by have := hl v (hsaved v hin).1; simp only [id] at this; rw [this, ha])
+        (by rw [hH.2.1 i st v hi hin, hl']), sr_stackVal_cons_in hi hin ha hl']
+    · rw [hrest1 _ (fun w hw e => hin (by rw [unw_stackOf_inj e]; exact hw)), sr_stackVal_cons_out hi hin]
+      exact hH.2.1 i' st' v hi' hv'
+  · intro hsf
+    rw [hrest4 _ (hPne _ hmach.2.1), unw_lookup_go_ne (fun e => hdep "site" (by rw [← e]; rfl))]
+    exact hsite2 hsf
+  · intro k hk hkP
+    rw [hrest4 k hkP]; exact hOn'' k hk
+
+/-- The code of a tail site: the parameters hold the call's arguments, nothing else changes. -/
+theorem sr_tail {lay : Layouts} (P : List String) (args : List Expr) (vs : List Val) (S : String → Bool)
+    (E U : Env) (hl : LkRel id S E U) (hP : P.Nodup) (hPk : ∀ p ∈ P, p ∈ keys U)
+    (hargs : Ex lay (.l E args) (.vs vs)) (hrefs : ∀ y ∈ refsEs args, S y = true)
+    (hlen : P.length = args.length) :
+    ∃ U2, Ex lay (.b U (rebind P args ++ [.continue_])) (.fl (.cont U2)) ∧ keys U2 = keys U ∧
+      (∀ (j : Nat) (p : String) (v : Val), P[j]? = some p → vs[j]? = some v → U2.lookup p = some v) ∧
+      (∀ k, k ∉ P → U2.lookup k = U.lookup k) := by
+  obtain ⟨U3, hx, hk, hrest, hpar⟩ := sr_rebind (lay := lay) (M := U) P args vs hP
+    (sr_es hl args vs hargs hrefs) hlen hPk
+  exact ⟨U3, bse_app_next _ hx (Ex.bstop Ex.cont (by simp)), hk, hpar, hrest⟩
+
 end Correctness.Passes.UR
