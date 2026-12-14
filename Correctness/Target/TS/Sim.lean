@@ -622,6 +622,13 @@ inductive Straight : List Stmt → Prop
   | ret {e : Expr} : Pure e → Straight [.return_ e]
   | let_ {n : String} {t : Ty} {e : Expr} {rest : List Stmt} :
       Pure e → Ty.safe t = true → Straight rest → Straight (.let_ n t e :: rest)
+  /-- An `if` that ends the block, both branches returning. -/
+  | ite {c : Expr} {t e : List Stmt} :
+      Pure c → Straight t → Straight e → (∀ c' t' e', e ≠ [.if_ c' t' e']) →
+      Straight [.if_ c t e]
+  /-- A guard: an `if` without `else`, then the rest. -/
+  | guard {c : Expr} {t rest : List Stmt} :
+      Pure c → Straight t → Straight rest → Straight (.if_ c t [] :: rest)
 
 theorem ir_let_inv {d : Nat} {env : Eval.Env} {n : String} {t : Ty} {e : Expr} {p : Program}
     {s s' : EvalState} {fl : Eval.Flow}
@@ -654,6 +661,51 @@ theorem execBlock_cons_other {tp : TProg} {n : Nat} {env : Env} {st : TStmt} {re
     {fl : Flow} (h : execStmt tp n env st = some fl) (hn : ∀ e, fl ≠ .next e) :
     execBlock tp (n + 1) env (st :: rest) = some fl := by
   cases fl <;> simp_all [execBlock, h]
+
+theorem lowerB_single {cx : Cx} {st : Stmt} :
+    lowerB cx [st] = lowerS cx st := by
+  simp [lowerB]
+
+theorem straight_ne {cx : Cx} (hm : cx.muts = []) {b : List Stmt} (hs : Straight b) :
+    ∀ {tb : List TStmt}, lowerB cx b = some tb → tb ≠ [] := by
+  induction hs with
+  | @ret e he =>
+    intro tb hl
+    rw [lowerB_single] at hl
+    simp only [lowerS] at hl
+    cases hle : lowerE cx e with
+    | none => simp [hle] at hl
+    | some re => simp [hle] at hl; subst hl; simp
+  | @let_ n t e rest he hsafe hrest ih =>
+    intro tb hl
+    simp only [lowerB, lowerS] at hl
+    cases hle : lowerE cx e with
+    | none => simp [hle, hsafe, hm] at hl
+    | some re =>
+      cases hlr : lowerB cx rest with
+      | none => simp [hle, hlr, hsafe, hm] at hl
+      | some tb' => simp [hle, hlr, hsafe, hm] at hl; subst hl; simp
+  | @ite c t e hc ht he hne iht ihe =>
+    intro tb hl
+    rw [lowerB_single] at hl
+    obtain ⟨rc, tt, ee, hlc, hlt, hle, hmk⟩ := lowerS_if hne hl
+    have h1 := iht hlt
+    have h2 := ihe hle
+    rw [hmk h1]; simp [h2]
+  | @guard c t rest hc ht hrest iht ihr =>
+    intro tb hl
+    simp only [lowerB] at hl
+    cases hs1 : lowerS cx (.if_ c t []) with
+    | none => simp [hs1] at hl
+    | some x =>
+      obtain ⟨rc, tt, ee, hlc, hlt, hle, hmk⟩ := lowerS_if (by simp) hs1
+      have h1 := iht hlt
+      have hee : ee = [] := by simpa [lowerB] using hle.symm
+      subst hee
+      rw [hmk h1] at hs1
+      cases hlr : lowerB cx rest with
+      | none => simp [hs1, hlr] at hl
+      | some tr => simp [hs1, hlr] at hl; subst hl; simp
 
 theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hT : cx.types = ty) (hm : cx.muts = []) {b : List Stmt}
     (hs : Straight b) :
@@ -729,11 +781,76 @@ theorem sim_straight {ty : Types} {tp : TProg} {cx : Cx} (hT : cx.types = ty) (h
             refine ⟨max (n2 + 1) n3 + 1, tfl, ?_, hrf⟩
             rw [execBlock_cons_next (execStmt_mono (Nat.le_max_left _ _) hs)]
             exact execBlock_mono (Nat.le_max_right _ _) hb
+  | @ite c t e hc ht he hne iht ihe =>
+    intro tb hl d env tenv p s s' fl hr h
+    rw [lowerB_single] at hl
+    obtain ⟨rc, tt, ee, hlc, hlt, hle, hmk⟩ := lowerS_if hne hl
+    have hn1 := straight_ne hm ht hlt
+    have hn2 := straight_ne hm he hle
+    have htb : tb = [.ifS (wrapP rc 0) tt (.blk ee)] := by
+      have := hmk hn1
+      rw [if_neg hn2] at this; exact this
+    subst htb
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [execBlockD, depthExhausted] using h)).elim
+    | succ d =>
+      have h1 := ir_block_single_inv h
+      cases d with
+      | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using h1)).elim
+      | succ d =>
+      obtain ⟨n, tfl, hx, hrf⟩ := sim_if_stmt (tp := tp) hT hc hlc
+        (BlockSim.scoped (fun hr hrun => iht hlt hr hrun))
+        (BlockSim.elseBlk (fun hr hrun => ihe hle hr hrun)) hr h1
+      exact ⟨n + 1, tfl, by rw [execBlock_single]; exact hx, hrf⟩
+  | @guard c t rest hc ht hrest iht ihr =>
+    intro tb hl d env tenv p s s' fl hr h
+    simp only [lowerB] at hl
+    cases hs1 : lowerS cx (.if_ c t []) with
+    | none => simp [hs1] at hl
+    | some x =>
+      obtain ⟨rc, tt, ee, hlc, hlt, hle, hmk⟩ := lowerS_if (by simp) hs1
+      have hn1 := straight_ne hm ht hlt
+      have hee : ee = [] := by simpa [lowerB] using hle.symm
+      subst hee
+      have hx := hmk hn1
+      rw [if_pos rfl] at hx
+      subst hx
+      cases hlr : lowerB cx rest with
+      | none => simp [hs1, hlr] at hl
+      | some tr =>
+        have hs1' := hs1
+        rw [hmk hn1, if_pos rfl] at hs1'
+        simp [hs1', hlr] at hl
+        subst hl
+        cases d with
+        | zero => exact (runM_failWith_ne (by simpa [execBlockD, depthExhausted] using h)).elim
+        | succ d =>
+          obtain ⟨fl0, s1, hst, hnext, hother⟩ := ir_block_cons_inv h
+          cases d with
+          | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using hst)).elim
+          | succ d =>
+          obtain ⟨n, tfl, hx, hrf⟩ := sim_if_stmt (tp := tp) hT hc hlc
+            (BlockSim.scoped (fun hr hrun => iht hlt hr hrun)) elseSim_none hr hst
+          cases hrf with
+          | next hr' =>
+            obtain ⟨n3, tfl2, hb, hrf2⟩ := ihr hlr hr' (hnext _ rfl)
+            refine ⟨max n n3 + 1, tfl2, ?_, hrf2⟩
+            rw [execBlock_cons_next (execStmt_mono (Nat.le_max_left _ _) hx)]
+            exact execBlock_mono (Nat.le_max_right _ _) hb
+          | cont hr' =>
+            obtain ⟨rfl, rfl⟩ := hother (by intro e h; cases h)
+            exact ⟨n + 1, _, by rw [execBlock_cons_other hx (by intro e h; cases h)], RFlow.cont hr'⟩
+          | ret hv =>
+            obtain ⟨rfl, rfl⟩ := hother (by intro e h; cases h)
+            exact ⟨n + 1, _, by rw [execBlock_cons_other hx (by intro e h; cases h)], RFlow.ret hv⟩
+
 
 theorem muts_straight {b : List Stmt} (h : Straight b) : mutsB [] b = [] := by
   induction h with
   | ret _ => simp [mutsB, mutsS]
   | let_ _ _ _ ih => simpa [mutsB, mutsS] using ih
+  | ite _ _ _ _ iht ihe => simp [mutsB, mutsS, iht, ihe]
+  | guard _ _ _ iht ihr => simp [mutsB, mutsS, iht, ihr]
 
 theorem lowerFn_inv {types : Types} {f : FnDecl} {tf : TFn} (h : lowerFn types f = some tf) :
     tf.decl = f ∧ lowerB { types, muts := mutsB [] f.body } f.body = some tf.body ∧
