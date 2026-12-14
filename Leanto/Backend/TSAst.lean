@@ -35,7 +35,7 @@ inductive BinOp where
   | eqq | neq
   | lt | le
   | and | or
-  deriving BEq, Repr, Inhabited
+  deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive UnOp where
   | not
