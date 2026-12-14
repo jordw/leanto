@@ -91,7 +91,7 @@ primitives (`Opq.lean`); for the others a hypothesis of the theorem that covers 
 using it. -/
 def HostGood (ty : Types) (op : Prim) : Prop :=
   ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (vs : List Val)
-    (ts : List TVal) (v : Val), RepL ty vs ts → runM (evalPrim ap op vs) p s = .ok (v, s') →
+    (ts : List TVal) (v : Val), vs.length = opArity op → RepL ty vs ts → runM (evalPrim ap op vs) p s = .ok (v, s') →
     ∃ t, hostOf op ts = some t ∧ Rep ty v t
 
 /-- The expressions of the proved fragment. -/
@@ -611,6 +611,20 @@ theorem sim_argsOf {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} 
                some (v :: vs)) = _
       rw [a1, a2]; rfl
 
+theorem mapM_eval_length {f : Expr → EvalM Val} {p : Program} :
+    ∀ {as : List Expr} {s s' : EvalState} {vs : List Val},
+    runM (as.mapM f) p s = .ok (vs, s') → vs.length = as.length
+  | [], s, s', vs, h => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok h
+    rfl
+  | a :: as, s, s', vs, h => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨va, s1, hva, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rest, s2, hrest, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    simp [mapM_eval_length hrest]
+
 theorem opq_eager {op : Prim} (h : OpqOp op) : op ≠ .bool_and ∧ op ≠ .bool_or := by
   constructor <;> (rintro rfl; revert h; decide)
 
@@ -1081,7 +1095,7 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
   | @opq op as hop hok hargs ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨rs, hrs, hopq⟩ := lowerE_opq hop hl
-    obtain ⟨args, form, p0, hr0, hA⟩ := opqTpl_shape hopq
+    obtain ⟨args, form, p0, hr0, hA, hlen⟩ := opqTpl_shape hopq
     have hte : te = .opq op args form := (Prod.mk.inj hr0).1
     subst hte
     cases d with
@@ -1092,7 +1106,9 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
       obtain ⟨n, tvs, hev, hrep⟩ := sim_argsOf as (fun q hq => ih q hq) hrs hA
         (hk.mono (Nat.le_succ _)) hr hm
-      obtain ⟨t, hhost, hrt⟩ := hk.host op hop hok _ p s1 s' vs tvs v hrep h2
+      have hvl : vs.length = opArity op := by
+        rw [mapM_eval_length hm, ← lowerEs_length hrs]; exact hlen
+      obtain ⟨t, hhost, hrt⟩ := hk.host op hop hok _ p s1 s' vs tvs v hvl hrep h2
       exact ⟨n + 1, t, by simp [evalE, hev, hhost], hrt⟩
   | @nil0 op ho =>
     intro te pr hl d env tenv s s' v hk hr h

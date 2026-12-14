@@ -37,6 +37,17 @@ def opqOps : List Prim :=
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate]
 
+/-- How many operands each primitive of `opqOps` takes. -/
+def opArity : Prim → Nat
+  | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
+  | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
+  | .list_reverse | .list_range => 1
+  | .panic_unless | .string_extract => 3
+  | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
+  | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
+  | .list_replicate | .string_intercalate => 2
+  | _ => 0
+
 /-- `op` is one of `opqOps` (by the derived `==` of `Prim`, so it computes). -/
 def OpqOp (op : Prim) : Prop := opqOps.any (· == op) = true
 

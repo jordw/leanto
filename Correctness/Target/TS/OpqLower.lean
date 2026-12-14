@@ -33,7 +33,7 @@ theorem startsNeg_arg (a : TExpr × Nat) (m : Nat) :
 
 theorem opqTpl_shape {op : Prim} {rs : List (TExpr × Nat)} {r : TExpr × Nat}
     (h : opqTpl op rs = some r) :
-    ∃ args form p, r = (.opq op args form, p) ∧ ArgsOf rs args := by
+    ∃ args form p, r = (.opq op args form, p) ∧ ArgsOf rs args ∧ rs.length = opArity op := by
   unfold opqTpl at h
   split at h
   all_goals first
@@ -42,7 +42,7 @@ theorem opqTpl_shape {op : Prim} {rs : List (TExpr × Nat)} {r : TExpr × Nat}
   all_goals dsimp only at h
   all_goals (try split at h)
   all_goals (obtain rfl := (Option.some.inj h).symm)
-  all_goals refine ⟨_, _, _, rfl, ?_⟩
+  all_goals refine ⟨_, _, _, rfl, ?_, by rfl⟩
   all_goals (try simp only [ArgsOf, and_true])
   all_goals repeat' (first
     | exact trivial
@@ -50,6 +50,22 @@ theorem opqTpl_shape {op : Prim} {rs : List (TExpr × Nat)} {r : TExpr × Nat}
     | exact ⟨_, Or.inl rfl⟩
     | exact ⟨_, Or.inr rfl⟩
     | exact ⟨0, Or.inl (by simp [wrapP, wrap])⟩)
+
+theorem lowerEs_length {cx : Cx} : ∀ {as : List Expr} {rs : List (TExpr × Nat)},
+    lowerEs cx as = some rs → rs.length = as.length
+  | [], rs, h => by simp only [lowerEs, Option.some.injEq] at h; subst h; rfl
+  | a :: as, rs, h => by
+    simp only [lowerEs] at h
+    cases hx : lowerE cx a with
+    | none => simp [hx] at h
+    | some x =>
+      cases hxs : lowerEs cx as with
+      | none => simp [hx, hxs] at h
+      | some xs =>
+        simp only [hx, hxs] at h
+        have h' : x :: xs = rs := Option.some.inj h
+        subst h'
+        simp [lowerEs_length hxs]
 
 theorem primTpl_opq {op : Prim} (hop : OpqOp op) (rs : List (TExpr × Nat)) :
     primTpl op rs = opqTpl op rs := by

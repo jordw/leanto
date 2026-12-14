@@ -197,14 +197,16 @@ end
 /-- The program `p` and the tree program `tp` agree on the functions `okB` names: each is
 translated by `lowerFn`, its tree is `tp`'s, and its body is in the covered fragment (whose
 calls are to functions `okB` names too). -/
-def Covered (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
-  (∀ f, okB f = true →
+def CoveredFns (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
+  ∀ f, okB f = true →
     (∃ op, OpqOp op ∧ f = opName op ∧ p.fns[f]? = none) ∨
     ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
-      lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true) ∧
-  /- the primitives written as `opq` nodes that `okB` names (`opName`): their host model
-  represents them (`HostGood`) -/
-  (∀ op, OpqOp op → okB (opName op) = true → HostGood ty op)
+      lowerFn ty dec = some tf ∧ goodB ty okB dec.body = true
+
+/-- `CoveredFns`, and the primitives written as `opq` nodes that `okB` names (`opName`) have
+their host model representing them (`HostGood`). -/
+def Covered (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
+  CoveredFns ty tp p okB ∧ (∀ op, OpqOp op → okB (opName op) = true → HostGood ty op)
 
 theorem sim_calls {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
     (hS : Covered ty tp p okB) :
