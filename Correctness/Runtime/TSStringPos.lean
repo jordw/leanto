@@ -827,4 +827,51 @@ theorem strExtract_correct (xs : List Char) (b e : Nat) :
         exact List.mem_of_mem_drop (List.mem_of_mem_take hx)
       · rw [← key, utf8DecodeM_bytesL]
 
+/-! ## `utf8` -/
+
+theorem ByteArray_toList_loop (bs : ByteArray) : ∀ (n i : Nat) (r : List UInt8), bs.size - i = n →
+    ByteArray.toList.loop bs i r = r.reverse ++ bs.data.toList.drop i := by
+  have hdata : bs.data.toList.length = bs.size := by rw [Array.length_toList]; rfl
+  intro n
+  induction n with
+  | zero =>
+    intro i r h
+    rw [ByteArray.toList.loop]
+    have : ¬ i < bs.size := by omega
+    simp only [this, ↓reduceIte]
+    rw [List.drop_of_length_le (by omega)]; simp
+  | succ n ih =>
+    intro i r h
+    rw [ByteArray.toList.loop]
+    have hi : i < bs.size := by omega
+    simp only [hi, ↓reduceIte]
+    rw [ih (i + 1) _ (by omega)]
+    have hi' : i < bs.data.toList.length := by omega
+    rw [List.drop_eq_getElem_cons hi']
+    have : bs.get! i = bs.data.toList[i] := by
+      simp [ByteArray.get!, Array.getElem!_eq_getD]
+      rw [Array.getElem?_eq_getElem (by exact hi)]; rfl
+    rw [this]
+    simp
+
+theorem ByteArray_toList_eq (bs : ByteArray) : bs.toList = bs.data.toList := by
+  unfold ByteArray.toList
+  rw [ByteArray_toList_loop bs _ 0 [] rfl]
+  simp
+
+/- source: runtime/ts/runtime.ts
+export function utf8(s: string): bigint[] {
+  return Array.from(utf8Encode(s), BigInt);
+}
+-/
+/-- `Array.from(bytes, BigInt)`: the bytes as integers, in order. -/
+def utf8 (A : Units) : List Nat := utf8Encode A
+
+/-- `utf8` is `String.toUTF8`: the bytes Lean stores, as the list of `uint 8` the IR evaluator's
+`string_to_utf8` builds (`str.toUTF8.toList.map ...`). -/
+theorem utf8_correct (xs : List Char) :
+    utf8 (enc xs) = ((String.ofList xs).toUTF8.toList.map UInt8.toNat) := by
+  unfold utf8
+  rw [utf8Encode_enc, String.toUTF8_eq_toByteArray, ByteArray_toList_eq]
+
 end Correctness.Runtime.TSString
