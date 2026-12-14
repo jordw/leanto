@@ -1,6 +1,6 @@
 import Leanto.Cli
 import Leanto.Backend.TS
-import Correctness.Target.TS.Stmt
+import Correctness.Target.TS.Calls
 import Lean.Data.Json
 
 /-!
