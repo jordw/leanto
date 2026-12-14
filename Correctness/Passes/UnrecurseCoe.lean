@@ -650,6 +650,82 @@ theorem args_sem {lay : Layouts} {fd : FnDecl} {C : List Val → Val → Prop} {
       · obtain ⟨xs, rfl⟩ := inv_listy h1 hE h.2
         exact coerce_list_list h.1 xs
 
+
+/-! ## For the simulation -/
+
+/-- The names the analysis tracks. -/
+structure CoeK where
+  LV : List String
+  SL : List (String × Ty)
+
+/-- What every environment of the original satisfies. -/
+def EnvOK (K : CoeK) (E : Env) : Prop := EnvDD E ∧ Inv K.LV K.SL E
+
+theorem inv_arm {lay : Layouts} {fd : FnDecl} {C : List Val → Val → Prop} {E E' : Env} {sc : Expr}
+    {v : Val} {c : String} {fs : List (String × Val)} {binds : List (String × String)}
+    (hE : Inv LV SL E) (h1 : ExS lay fd C (.e E sc) (.v v)) (hc : ctorOf v = pure (c, fs))
+    (ha : armOk LV SL sc binds = true) (hb : bindArms fs binds E = some E') : Inv LV SL E' := by
+  refine inv_bindArms fs binds hE (fun b hbm w hw => ?_) hb
+  simp only [armOk, List.all_eq_true, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    beq_iff_eq] at ha
+  obtain ⟨hA, hB⟩ := ha b hbm
+  have hlv : b.2 ∈ LV → ∃ xs, w = .list xs := by
+    intro hn
+    rcases hA with h | ⟨h3, h4⟩
+    · rw [List.contains_iff_mem.mpr hn] at h; cases h
+    · cases sc with
+      | var y =>
+        simp only [List.contains_iff_mem] at h4
+        obtain ⟨l, rfl⟩ := (inv_lookup hE (si_var_e h1)).1 h4
+        rw [h3] at hw
+        exact ci_ctor_list hc w hw
+      | _ => simp at h4
+  refine ⟨hlv, fun t ht => ?_⟩
+  rcases hB _ ht with h | h
+  · simp at h
+  · exact stable_val h hlv
+
+theorem inv_bindParams : ∀ (ps : List (String × Ty)) (vs : List Val),
+    (∀ pt ∈ ps, ∀ t, (pt.1, t) ∈ SL → cls t = cls pt.2 ∨ stableAt LV t pt.1 = true) →
+    (∀ (j : Nat) (pt : String × Ty) (v : Val), ps[j]? = some pt → vs[j]? = some v → pt.1 ∈ LV →
+      ∃ xs, coerce pt.2 v = .list xs) →
+    Inv LV SL (bindParams ps vs)
+  | [], _, _, _ => by intro p hp; simp [bindParams] at hp
+  | _ :: _, [], _, _ => by intro p hp; simp [bindParams] at hp
+  | (n, t) :: ps, v :: vs, hS, hL => by
+    have e : bindParams ((n, t) :: ps) (v :: vs) = (n, coerce t v) :: bindParams ps vs := rfl
+    rw [e]
+    have hlv : n ∈ LV → ∃ xs, coerce t v = .list xs := hL 0 (n, t) v rfl rfl
+    refine inv_cons (inv_bindParams ps vs (fun pt hpt => hS pt (List.mem_cons_of_mem _ hpt))
+      (fun j pt w hp hw => hL (j + 1) pt w hp hw)) hlv (fun t' ht' => ?_)
+    rcases hS (n, t) List.mem_cons_self t' ht' with h | h
+    · rw [cls_coerce h]; exact coerce_idem t v
+    · exact stable_val h hlv
+
+theorem ci_match_calls {P : List Expr → Bool} {f : Lean.Name} {sc : Expr} {ty : Ty} {arms : List Arm}
+    {d : Option (List Stmt)} (h : callsOkS P f (.match_ sc ty arms d) = true) :
+    callsOkE P f sc = true ∧ callsOkArms P f arms = true ∧ ∀ b, d = some b → callsOkB P f b = true := by
+  cases d with
+  | none =>
+    have h' : callsOkE P f sc = true ∧ callsOkArms P f arms = true := by simpa [callsOkS] using h
+    exact ⟨h'.1, h'.2, fun _ h => by cases h⟩
+  | some b =>
+    have h' : (callsOkE P f sc = true ∧ callsOkArms P f arms = true) ∧ callsOkB P f b = true := by
+      simpa [callsOkS] using h
+    exact ⟨h'.1.1, h'.1.2, fun b' hb => by cases hb; exact h'.2⟩
+
+theorem ci_arm_calls {P : List Expr → Bool} {f : Lean.Name} {c c' : String}
+    {bs : List (String × String)} {b : List Stmt} :
+    ∀ {arms : List Arm}, callsOkArms P f arms = true → findArm arms c = some (.mk c' bs b) →
+      callsOkB P f b = true
+  | [], _, h => by simp [findArm] at h
+  | .mk k bs0 b0 :: arms, hl, hf => by
+    simp only [callsOkArms, Bool.and_eq_true] at hl
+    simp only [findArm, List.find?_cons] at hf
+    split at hf
+    · cases hf; exact hl.1
+    · exact ci_arm_calls hl.2 hf
+
 end
 
 end Correctness.Passes.UR
