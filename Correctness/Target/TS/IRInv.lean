@@ -311,5 +311,45 @@ theorem arms_list_nil (h : runM (evalPrimArms ap .list_nil [] ) p s = .ok (v, s'
   obtain ⟨rfl, rfl⟩ := runM_pure_ok' h
   exact ⟨rfl, rfl⟩
 
+theorem arms_prod_fst (h : runM (evalPrimArms ap .prod_fst [a]) p s = .ok (v, s')) :
+    ∃ x y, a = .prod x y ∧ v = x ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  cases a with
+  | prod x y =>
+    simp only at h
+    obtain ⟨hv, hs⟩ := runM_pure_ok' h
+    exact ⟨x, y, rfl, hv, hs⟩
+  | _ => simp only at h; exact (runM_failWith_ne h).elim
+
+theorem arms_prod_snd (h : runM (evalPrimArms ap .prod_snd [a]) p s = .ok (v, s')) :
+    ∃ x y, a = .prod x y ∧ v = y ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  cases a with
+  | prod x y =>
+    simp only at h
+    obtain ⟨hv, hs⟩ := runM_pure_ok' h
+    exact ⟨x, y, rfl, hv, hs⟩
+  | _ => simp only at h; exact (runM_failWith_ne h).elim
+
+theorem arms_int_to_nat (h : runM (evalPrimArms ap .int_to_nat [a]) p s = .ok (v, s')) :
+    ∃ x, IntV a x ∧ v = .nat x.toNat ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, rfl⟩ := un_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  exact ⟨x, ha, rfl, rfl⟩
+
+theorem arms_int_nat_abs (h : runM (evalPrimArms ap .int_nat_abs [a]) p s = .ok (v, s')) :
+    ∃ x, IntV a x ∧ v = .nat x.natAbs ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, rfl⟩ := un_arm h
+  obtain ⟨ha, rfl⟩ := intOf_ok hx
+  exact ⟨x, ha, rfl, rfl⟩
+
+theorem arms_array_empty (h : runM (evalPrimArms ap .array_empty [] ) p s = .ok (v, s')) :
+    v = .array #[] ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok' h
+  exact ⟨rfl, rfl⟩
+
 end arms
 end Correctness.Eval

@@ -552,6 +552,7 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op) && pureB ty ok a && pureB ty ok b
   | .prim op [a] => isPrim1 op && pureB ty ok a
   | .prim .list_nil [] => true
+  | .prim .array_empty [] => true
   | .prim _ _ => false
   | .field e _ => pureB ty ok e
   | .construct t c fs => structOk ty t c && pureFs ty ok fs
@@ -603,10 +604,11 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .lit (.float _), h => by simp [pureB] at h
   | .prim op [], h => by
     cases op <;> simp [pureB] at h ⊢
-    exact Pure.listNil
+    · exact Pure.nil0 (Or.inr rfl)
+    · exact Pure.nil0 (Or.inl rfl)
   | .prim op [a], h => by
     simp only [pureB, Bool.and_eq_true] at h
-    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size
+    have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs
     exact Pure.un1 h5 (pureB_sound ty ok a h.2)
   | .prim op [a, b], h => by
     simp only [pureB, Bool.and_eq_true] at h
