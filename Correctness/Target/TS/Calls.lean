@@ -1,4 +1,4 @@
-import Correctness.Target.TS.Match
+import Correctness.Target.TS.Loops
 
 /-!
 # Link 3, TypeScript: the statement theorem and calls (proofs-0.8)
@@ -19,6 +19,10 @@ mutual
 def goodS (ty : Types) (ok : Name → Bool) : Stmt → Bool
   | .let_ _ _ e => pureB ty ok e
   | .return_ e => pureB ty ok e
+  | .var_ _ _ e => pureB ty ok e
+  | .declare .. => true
+  | .continue_ => true
+  | .loop b => goodB ty ok b
   | .if_ c t e => pureB ty ok c && goodB ty ok t && goodB ty ok e
   | .match_ (.var _) (.named n _) arms none =>
     match ty.get? n with
@@ -144,11 +148,18 @@ theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {
     refine StmtSim.single ?_
     intro D env tenv s s' fl hk hr h
     exact sim_match_core hd harms hg.1 hcs hk hr h
-  | .declare .., hg, _, _ => by simp [goodS] at hg
-  | .var_ .., hg, _, _ => by simp [goodS] at hg
+  | .declare n t, hg, ts, hl => by
+    rw [lowerS_declare hl]; exact sim_declare
+  | .var_ n t e, hg, ts, hl => by
+    simp only [goodS] at hg
+    exact sim_var hT (pureB_sound ty okB e hg) hl
+  | .continue_, hg, ts, hl => by
+    rw [lowerS_continue hl]; exact sim_continue
+  | .loop b, hg, ts, hl => by
+    simp only [goodS] at hg
+    obtain ⟨tb, hlb, rfl⟩ := lowerS_loop hl
+    exact sim_loop (BlockSim.scoped (sim_block hT b hg hlb))
   | .assign _, hg, _, _ => by simp [goodS] at hg
-  | .loop _, hg, _, _ => by simp [goodS] at hg
-  | .continue_, hg, _, _ => by simp [goodS] at hg
   | .unreachable_, hg, _, _ => by simp [goodS] at hg
 
 theorem sim_arms {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}

@@ -113,4 +113,41 @@ theorem sim_loop {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {b
     obtain ⟨n, tfl, hl, hrf⟩ := sim_loop_run hs d (hk.mono (Nat.le_succ _)) hr h
     exact ⟨n + 1, tfl, by simp [execStmt, hl], hrf⟩
 
+theorem lowerS_loop {cx : Cx} {b : List Stmt} {ts : List TStmt}
+    (h : lowerS cx (.loop b) = some ts) : ∃ tb, lowerB cx b = some tb ∧ ts = [.loop tb] := by
+  simp only [lowerS] at h
+  cases hb : lowerB cx b with
+  | none => simp [hb] at h
+  | some tb => simp [hb] at h; exact ⟨tb, rfl, h.symm⟩
+
+/-! ## `var_` -/
+
+theorem ir_varS_inv {d : Nat} {env : Eval.Env} {n : String} {t : Ty} {e : Expr} {p : Program}
+    {s s' : EvalState} {fl : Eval.Flow}
+    (h : runM (execStmtD (d + 1) env (.var_ n t e)) p s = .ok (fl, s')) :
+    ∃ v s0 s1, runM (evalExprD d env e) p s0 = .ok (v, s1) ∧
+      fl = .next ((n, Eval.coerce t v) :: env) := by
+  simp only [execStmtD] at h
+  obtain ⟨u, s0, htick, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨v, s1, hv, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have h4 : runM (pure (Eval.Flow.next ((n, Eval.coerce t v) :: env)) : EvalM Eval.Flow) p s1 = .ok (fl, s') := h3
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok h4
+  exact ⟨v, s0, _, hv, rfl⟩
+
+theorem sim_var {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx}
+    (hT : cx.types = ty) {n : String} {t : Ty} {e : Expr} {ts : List TStmt}
+    (he : Pure ty ok e) (hl : lowerS cx (.var_ n t e) = some ts) :
+    StmtSim ty tp p ok (.var_ n t e) ts := by
+  obtain ⟨hsafe, re, hle, rfl⟩ := lowerS_var hl
+  refine StmtSim.single ?_
+  intro d env tenv s s' fl hk hr h
+  cases d with
+  | zero => exact (runM_failWith_ne (by simpa [execStmtD, depthExhausted] using h)).elim
+  | succ d =>
+    obtain ⟨v, s0, s2, hv, rfl⟩ := ir_varS_inv h
+    obtain ⟨n1, tv, hen, hrv⟩ := sim_pure (tp := tp) hT he hle (hk.mono (Nat.le_succ _)) hr hv
+    obtain ⟨n2, hx2⟩ := evalE_wrap hen re.2 1
+    exact ⟨n2 + 1, _, by simp [execStmt, wrapP, hx2],
+      RFlow.next (REnv.cons (Rep.coerce hsafe hrv) hr)⟩
+
 end Correctness.Target.TS
