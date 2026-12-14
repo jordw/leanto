@@ -69,6 +69,24 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     followed by the rest, in `sim_straight`): 87 of the 1568 Fixtures functions are
     of that shape (`leanto-target-ts coverage`; 49 before). An enum construct is now
     refused when its tags collide, as a union already was.
+  - **Update 2026-12-14** (`Stmt.lean`, `Calls.lean`, `Match.lean`): `sim_stmt`/`sim_block`
+    (mutual; `let`, `return`, `if` with all five lowered shapes, `else if` chains)
+    and `sim_calls`/`sim_call` (calls to proved functions, and recursion, by strong
+    induction on the call depth, through `CallsOK`) replace `sim_straight`. The
+    checker `goodB` is a Bool function with a soundness theorem, and the coverage
+    command counts with it: **106 of the 1564 Fixtures functions are proved through
+    link 3** (87 before). For `match`, proved but not yet wired into `sim_stmt`:
+    `lowerS_match`, `ir_match_inv`, `term_block` (`terminates` is structural and
+    sound, so an arm needs no `break`), `ArmsSim.find`, `sim_binds`, `switch_sel`,
+    `match_finish` (an arm selected by constructor name simulates the `switch` case
+    selected by label, given `armsCoherent`). Missing for `match`: the `Rep` side
+    (the scrutinee's string/tag is the label of its constructor) and the `goodS`
+    case. Not started: loops, assignment, `continue`, and the primitives
+    `nat_sub/div/mod`, `bool_*`, `prod_mk`, `int_*`. The rest of the 1564: 266 have a
+    `uintN`/`sintN`/`Float`/function type in the signature; then `list_cons` 91,
+    `index_zero` 85, lambdas 79, `stack_new` 74, `list_foldl` 54, `list_map` 39,
+    `nat_repr` 38, `map_empty` 30, ...; 63 are translated but call a function
+    outside the subset.
   - **Not proved**: the simulation for everything else the translator accepts
     (the remaining 112 of the 199 closed ones and the 67 other translated): `else if`
     chains, `match`, `loop`, `var_`/assignment, calls in expressions, the other

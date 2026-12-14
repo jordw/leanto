@@ -210,7 +210,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println "closed, not yet proved: constructs used (functions) / functions needing only it"
     for (t, n) in (feats.toList.toArray.qsort fun a b => a.2 > b.2).toList.take 25 do
       IO.println s!"  {n}  {only.getD t 0}  {t}"
-    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Stmt.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Calls.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
     return 0
