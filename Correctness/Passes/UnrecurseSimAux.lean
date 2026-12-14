@@ -419,4 +419,216 @@ theorem sa_unw_coerce {lay : Layouts} {τ : Ty} {sites : List Site} {x R : Val} 
   | nil _ hc => exact .nil hx (by rw [← hc, coerce_idem])
   | cons _ hst hex hrest => exact .cons hx hst (by rw [coerce_idem] at hex; exact hex) hrest
 
+/-! ## Call sites -/
+
+/-- The statements a site can be, with the expression holding the call. -/
+theorem sa_site_shape {f : Lean.Name} {s : Stmt} {e : Expr} {rebuild : Expr → Stmt}
+    (h : siteExpr? f s = some (e, rebuild)) : selfCallsExpr f e = some 1 ∧
+      ((s = .return_ e ∧ rebuild = .return_) ∨
+       (∃ n t, s = .let_ n t e ∧ rebuild = .let_ n t) ∨
+       (∃ n t, s = .var_ n t e ∧ rebuild = .var_ n t) ∨
+       (∃ n, s = .assign [(n, e)] ∧ rebuild = fun e => .assign [(n, e)])) := by
+  unfold siteExpr? at h
+  split at h
+  · split at h
+    · rename_i e0 hc; cases h; exact ⟨by simpa using hc, .inl ⟨rfl, rfl⟩⟩
+    · cases h
+  · split at h
+    · rename_i n t e0 hc; cases h; exact ⟨by simpa using hc, .inr (.inl ⟨n, t, rfl, rfl⟩)⟩
+    · cases h
+  · split at h
+    · rename_i n t e0 hc; cases h; exact ⟨by simpa using hc, .inr (.inr (.inl ⟨n, t, rfl, rfl⟩))⟩
+    · cases h
+  · split at h
+    · rename_i n e0 hc; cases h; exact ⟨by simpa using hc, .inr (.inr (.inr ⟨n, rfl, rfl⟩))⟩
+    · cases h
+  · cases h
+
+/-- A tail call: the hole is the whole expression. -/
+theorem sa_hole_var {f : Lean.Name} {rv : String} {e : Expr} {args : List Expr}
+    (h : holeSelf f rv e = (.var rv, some args)) : e = .call f args := by
+  cases e with
+  | call g as =>
+    by_cases hg : g = f
+    · subst hg; simp [holeSelf] at h; rw [h]
+    · have : (g == f) = false := beq_false_of_ne hg
+      simp only [holeSelf, this, Bool.false_eq_true, ite_false] at h
+      cases h
+  | prim _ _ => simp only [holeSelf] at h; cases h
+  | apply _ _ => simp only [holeSelf] at h; cases h
+  | field _ _ => simp only [holeSelf] at h; cases h
+  | construct _ _ _ => simp only [holeSelf] at h; cases h
+  | var _ => simp [holeSelf] at h
+  | lit _ => simp [holeSelf] at h
+  | lambda _ _ _ => simp [holeSelf] at h
+
+/-- What the hole and the call's arguments read and call. -/
+def sa_HoleOk (f : Lean.Name) (rv : String) (rx : List String) (sx : Bool) (rx' : List String)
+    (sx' : Bool) (a : Option (List Expr)) : Prop :=
+  (∀ x ∈ rx', x = rv ∨ x ∈ rx) ∧ (∀ args, a = some args → ∀ x ∈ refsEs args, x ∈ rx) ∧
+  (sx = true → sx' = true ∧ ∀ args, a = some args → selfEs f args = true)
+
+mutual
+theorem sa_hole_e (f : Lean.Name) (rv : String) : ∀ (e e' : Expr) (a : Option (List Expr)),
+    holeSelf f rv e = (e', a) → sa_HoleOk f rv (refsE e) (selfE f e) (refsE e') (selfE f e') a
+  | .call g as, e', a, h => by
+    by_cases hg : g = f
+    · subst hg
+      simp only [holeSelf, beq_self_eq_true, ite_true, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨fun x hx => by simp [refsE] at hx; exact .inl hx, fun args ha x hx => ?_, fun hs => ?_⟩
+      · cases ha; exact hx
+      · simp only [selfE, beq_self_eq_true, Bool.true_and] at hs
+        exact ⟨rfl, fun args ha => by cases ha; exact hs⟩
+    · have hb : (g == f) = false := beq_false_of_ne hg
+      cases hh : holesOf f rv as with
+      | mk as' found =>
+        simp only [holeSelf, hb, Bool.false_eq_true, ite_false, hh, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨h1, h2, h3⟩ := sa_hole_es f rv as as' found hh
+        refine ⟨fun x hx => by simpa [refsE] using h1 x (by simpa [refsE] using hx), h2, fun hs => ?_⟩
+        simp [selfE, hb] at hs
+  | .prim op as, e', a, h => by
+    cases hh : holesOf f rv as with
+    | mk as' found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨h1, h2, h3⟩ := sa_hole_es f rv as as' found hh
+      exact ⟨fun x hx => h1 x hx, h2, fun hs => h3 hs⟩
+  | .apply g as, e', a, h => by
+    cases hg : holeSelf f rv g with
+    | mk g' f1 =>
+      cases hh : holesOf f rv as with
+      | mk as' f2 =>
+        simp only [holeSelf, hg, hh, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨a1, b1, _⟩ := sa_hole_e f rv g g' f1 hg
+        obtain ⟨a2, b2, _⟩ := sa_hole_es f rv as as' f2 hh
+        refine ⟨fun x hx => ?_, fun args ha x hx => ?_, fun hs => by simp [selfE] at hs⟩
+        · simp only [refsE, List.mem_append] at hx ⊢
+          rcases hx with hx | hx
+          · rcases a1 x hx with h | h
+            · exact .inl h
+            · exact .inr (.inl h)
+          · rcases a2 x hx with h | h
+            · exact .inl h
+            · exact .inr (.inr h)
+        · simp only [refsE, List.mem_append]
+          cases f1 with
+          | some l =>
+            have e1 : (some l <|> f2) = some l := rfl
+            rw [e1] at ha; cases ha; exact .inl (b1 _ rfl x hx)
+          | none =>
+            have e1 : (none <|> f2) = f2 := rfl
+            rw [e1] at ha; exact .inr (b2 _ ha x hx)
+  | .field e0 x0, e', a, h => by
+    cases hh : holeSelf f rv e0 with
+    | mk e1 found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact sa_hole_e f rv e0 e1 found hh
+  | .construct t c0 as, e', a, h => by
+    cases hh : holeFields f rv as with
+    | mk as' found =>
+      simp only [holeSelf, hh, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact sa_hole_fs f rv as as' found hh
+  | .var _, e', a, h => by
+    simp only [holeSelf, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    exact ⟨fun x hx => .inr hx, (fun _ ha => by cases ha), fun hs => ⟨hs, fun _ ha => by cases ha⟩⟩
+  | .lit _, e', a, h => by
+    simp only [holeSelf, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    exact ⟨fun x hx => .inr hx, (fun _ ha => by cases ha), fun hs => ⟨hs, fun _ ha => by cases ha⟩⟩
+  | .lambda _ _ _, e', a, h => by
+    simp only [holeSelf, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    exact ⟨fun x hx => .inr hx, (fun _ ha => by cases ha), fun hs => ⟨hs, fun _ ha => by cases ha⟩⟩
+
+theorem sa_hole_es (f : Lean.Name) (rv : String) : ∀ (as as' : List Expr) (a : Option (List Expr)),
+    holesOf f rv as = (as', a) → sa_HoleOk f rv (refsEs as) (selfEs f as) (refsEs as') (selfEs f as') a
+  | [], as', a, h => by
+    simp only [holesOf, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    exact ⟨fun x hx => .inr hx, (fun _ ha => by cases ha), fun hs => ⟨hs, fun _ ha => by cases ha⟩⟩
+  | e :: as, as', a, h => by
+    cases he : holeSelf f rv e with
+    | mk e1 found =>
+      obtain ⟨a1, b1, c1⟩ := sa_hole_e f rv e e1 found he
+      cases found with
+      | some args0 =>
+        simp only [holesOf, he, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨fun x hx => ?_, fun args ha x hx => ?_, fun hs => ?_⟩
+        · simp only [refsEs, List.mem_append] at hx ⊢
+          rcases hx with hx | hx
+          · rcases a1 x hx with h | h
+            · exact .inl h
+            · exact .inr (.inl h)
+          · exact .inr (.inr hx)
+        · simp only [refsEs, List.mem_append]; exact .inl (b1 args ha x hx)
+        · simp only [selfEs, Bool.and_eq_true] at hs ⊢
+          obtain ⟨c2, c3⟩ := c1 hs.1
+          exact ⟨⟨c2, hs.2⟩, c3⟩
+      | none =>
+        cases hh : holesOf f rv as with
+        | mk as2 f2 =>
+          simp only [holesOf, he, hh, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨a2, b2, c2⟩ := sa_hole_es f rv as as2 f2 hh
+          refine ⟨fun x hx => ?_, fun args ha x hx => ?_, fun hs => ?_⟩
+          · simp only [refsEs, List.mem_append] at hx ⊢
+            rcases hx with hx | hx
+            · rcases a1 x hx with h | h
+              · exact .inl h
+              · exact .inr (.inl h)
+            · rcases a2 x hx with h | h
+              · exact .inl h
+              · exact .inr (.inr h)
+          · simp only [refsEs, List.mem_append]; exact .inr (b2 args ha x hx)
+          · simp only [selfEs, Bool.and_eq_true] at hs ⊢
+            exact ⟨⟨(c1 hs.1).1, (c2 hs.2).1⟩, (c2 hs.2).2⟩
+
+theorem sa_hole_fs (f : Lean.Name) (rv : String) : ∀ (as as' : List (String × Expr))
+    (a : Option (List Expr)), holeFields f rv as = (as', a) →
+    sa_HoleOk f rv (refsFs as) (selfFs f as) (refsFs as') (selfFs f as') a
+  | [], as', a, h => by
+    simp only [holeFields, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+    exact ⟨fun x hx => .inr hx, (fun _ ha => by cases ha), fun hs => ⟨hs, fun _ ha => by cases ha⟩⟩
+  | (n, e) :: as, as', a, h => by
+    cases he : holeSelf f rv e with
+    | mk e1 found =>
+      obtain ⟨a1, b1, c1⟩ := sa_hole_e f rv e e1 found he
+      cases found with
+      | some args0 =>
+        simp only [holeFields, he, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨fun x hx => ?_, fun args ha x hx => ?_, fun hs => ?_⟩
+        · simp only [refsFs, List.mem_append] at hx ⊢
+          rcases hx with hx | hx
+          · rcases a1 x hx with h | h
+            · exact .inl h
+            · exact .inr (.inl h)
+          · exact .inr (.inr hx)
+        · simp only [refsFs, List.mem_append]; exact .inl (b1 args ha x hx)
+        · simp only [selfFs, Bool.and_eq_true] at hs ⊢
+          obtain ⟨c2, c3⟩ := c1 hs.1
+          exact ⟨⟨c2, hs.2⟩, c3⟩
+      | none =>
+        cases hh : holeFields f rv as with
+        | mk as2 f2 =>
+          simp only [holeFields, he, hh, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨a2, b2, c2⟩ := sa_hole_fs f rv as as2 f2 hh
+          refine ⟨fun x hx => ?_, fun args ha x hx => ?_, fun hs => ?_⟩
+          · simp only [refsFs, List.mem_append] at hx ⊢
+            rcases hx with hx | hx
+            · rcases a1 x hx with h | h
+              · exact .inl h
+              · exact .inr (.inl h)
+            · rcases a2 x hx with h | h
+              · exact .inl h
+              · exact .inr (.inr h)
+          · simp only [refsFs, List.mem_append]; exact .inr (b2 args ha x hx)
+          · simp only [selfFs, Bool.and_eq_true] at hs ⊢
+            exact ⟨⟨(c1 hs.1).1, (c2 hs.2).1⟩, (c2 hs.2).2⟩
+end
+
 end Correctness.Passes.UR
