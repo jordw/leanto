@@ -165,9 +165,40 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     rename_i op' bs
     obtain ⟨ho, h1⟩ := h'
     subst ho
-    simp only [evalRE, evalExprD, stripR]
-    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
-    intro vs; rfl
+    have hFA := chkEs_FA _ _ h1
+    cases op <;> first
+      | (simp only [evalRE, evalExprD, stripR]
+         apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hFA)
+         intro vs; rfl)
+      | skip
+    all_goals
+      have hFA0 := hFA
+      cases hFA with
+      | nil =>
+        simp only [evalRE, evalExprD, stripR]
+        apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hFA0)
+        intro vs; rfl
+      | cons ha hr =>
+        cases hr with
+        | nil =>
+          simp only [evalRE, evalExprD, stripR]
+          apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hFA0)
+          intro vs; rfl
+        | cons hb hr2 =>
+          cases hr2 with
+          | nil =>
+            simp only [evalRE, evalExprD, stripR]
+            apply bind_congr (hE env _ _ ha)
+            intro v
+            apply bind_congr rfl
+            intro bv
+            cases bv <;> first
+              | rfl
+              | (apply bind_congr (hE env _ _ hb); intro w; rfl)
+          | cons _ _ =>
+            simp only [evalRE, evalExprD, stripR]
+            apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) hFA0)
+            intro vs; rfl
   | call f id args =>
     cases e <;> simp [chkE] at h'
     rename_i g bs
