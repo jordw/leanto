@@ -114,6 +114,16 @@ inductive SimpleOn (S : String → Prop) : Expr → Prop
   | lit (l : Lit) : SimpleOn S (.lit l)
   | prim (op : Prim) (as : List Expr) : (∀ a ∈ as, SimpleOn S a) → SimpleOn S (.prim op as)
 
+/-- The operators that are evaluated strictly: all but a two-operand `&&` / `||`. -/
+def Strict (op : Prim) (as : List Expr) : Prop :=
+  ¬ ((op = .bool_and ∨ op = .bool_or) ∧ as.length = 2)
+
+theorem eval_prim_strict (d : Nat) (env : Env) (op : Prim) (as : List Expr) (h : Strict op as) :
+    evalExprD (d + 1) env (.prim op as) =
+      (as.mapM (evalExprD d env) >>= fun vs => evalPrim (applyValD d) op vs) := by
+  unfold Strict at h
+  rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> cases op <;> first | rfl | (exfalso; exact h (by simp))
+
 theorem mapM_congr {α β : Type} (l : List α) (f g : α → EvalM β) (h : ∀ a ∈ l, f a = g a) :
     l.mapM f = l.mapM g := by
   induction l with
@@ -139,8 +149,15 @@ theorem eval_cong (S : String → Prop) : ∀ (d : Nat) (e : Expr) (E E' : Env),
     | var n hn => simp only [evalExprD, lookupVar, hl n hn]
     | lit l => simp only [evalExprD]
     | prim op as has =>
-      simp only [evalExprD]
-      rw [mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
+      by_cases hst : Strict op as
+      · rw [eval_prim_strict _ _ _ _ hst, eval_prim_strict _ _ _ _ hst,
+          mapM_congr as (evalExprD d E) (evalExprD d E') (fun a ha => ih a E E' (has a ha) hl)]
+      · unfold Strict at hst
+        obtain ⟨hop, hlen⟩ := Classical.not_not.mp hst
+        rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> simp at hlen
+        have ha := ih a E E' (has a (by simp)) hl
+        have hb := ih b E E' (has b (by simp)) hl
+        rcases hop with rfl | rfl <;> simp only [evalExprD, ha, hb]
 
 theorem renameExprs_eq (r : String → String) (as : List Expr) :
     renameExprs r as = as.map (renameExpr r) := by
@@ -166,8 +183,18 @@ theorem eval_ren (S : String → Prop) (r : String → String) : ∀ (d : Nat) (
       simp only [renameExpr, evalExprD, lookupVar, h1, h2]
     | lit l => simp only [renameExpr, evalExprD]
     | prim op as has =>
-      simp only [renameExpr, evalExprD, renameExprs_eq, mapM_map']
-      rw [mapM_congr as _ (evalExprD d E) (fun a ha => ih a E E' (has a ha) hl)]
+      by_cases hst : Strict op as
+      · have hst' : Strict op (renameExprs r as) := by
+          unfold Strict at hst ⊢; rw [renameExprs_eq, List.length_map]; exact hst
+        simp only [renameExpr]
+        rw [eval_prim_strict _ _ _ _ hst', eval_prim_strict _ _ _ _ hst, renameExprs_eq, mapM_map']
+        rw [mapM_congr as _ (evalExprD d E) (fun a ha => ih a E E' (has a ha) hl)]
+      · unfold Strict at hst
+        obtain ⟨hop, hlen⟩ := Classical.not_not.mp hst
+        rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> simp at hlen
+        have ha := ih a E E' (has a (by simp)) hl
+        have hb := ih b E E' (has b (by simp)) hl
+        rcases hop with rfl | rfl <;> simp only [renameExpr, renameExprs_eq, List.map, evalExprD, ha, hb]
 
 /-- `e` has the value `x` in `E`, from every state and every program with these layouts, at
 every depth from some depth on: the denotation of a state-free expression. -/
@@ -546,13 +573,12 @@ theorem PE_lit (lay : Layouts) (E : Env) (l : Lit) : PE lay E (.lit l) (litVal l
     rfl⟩
 
 theorem PE_prim_arms (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x) :
+    (hargs : PEL lay E as xs) (harm : ∀ ap, evalPrimArms ap op xs = pure x) (hst : Strict op as) :
     PE lay E (.prim op as) x := by
   obtain ⟨D, hD⟩ := hargs
   refine ⟨D + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e : evalExprD (d' + 1) E (.prim op as) =
-      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  have e := eval_prim_strict d' E op as hst
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact runM_evalPrim_pure _ _ _ _ (harm _) q s
 
@@ -764,7 +790,7 @@ structure Lin.WF (L : Lin) : Prop where
 
 theorem PE_nat_eq_D (L : Lin) (lay : Layouts) (E : Env) (k : Nat) (hD : E.lookup L.D = some (.nat k)) :
     PE lay E (.prim .nat_eq [.var L.D, Lin.lit0]) (.bool (decide (k = 0))) := by
-  refine PE_prim_arms lay E _ _ [.nat k, .nat 0] _ ?_ (fun ap => arms_nat_eq ap k 0)
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 0] _ ?_ (fun ap => arms_nat_eq ap k 0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hD (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 0)) (PEL_nil _ _))
 
@@ -817,33 +843,33 @@ theorem Lin.K'_simple (L : Lin) (hw : L.WF) : SimpleOn (fun n => n = L.rv' ∨ n
 theorem pe_D_pred (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
     (h : E.lookup L.D = some (.nat (k + 1))) :
     PE lay E (.prim .nat_sub [.var L.D, Lin.lit1]) (.nat k) := by
-  refine PE_prim_arms lay E _ _ [.nat (k + 1), .nat 1] _ ?_ (fun ap => by rw [arms_nat_sub]; simp)
+  refine PE_prim_arms lay E _ _ [.nat (k + 1), .nat 1] _ ?_ (fun ap => by rw [arms_nat_sub]; simp) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
 
 theorem pe_D_succ (L : Lin) (lay : Layouts) (E : Env) (k : Nat)
     (h : E.lookup L.D = some (.nat k)) :
     PE lay E (.prim .nat_add [.var L.D, Lin.lit1]) (.nat (k + 1)) := by
-  refine PE_prim_arms lay E _ _ [.nat k, .nat 1] _ ?_ (fun ap => arms_nat_add ap k 1)
+  refine PE_prim_arms lay E _ _ [.nat k, .nat 1] _ ?_ (fun ap => arms_nat_add ap k 1) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_lit lay E (.nat 1)) (PEL_nil _ _))
 
 theorem pe_top (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
     (h : E.lookup L.SK = some (.list (sv :: S0))) :
     PE lay E (.prim .stack_top [.var L.SK]) sv := by
-  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_top ap sv S0)
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_top ap sv S0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
 
 theorem pe_pop (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S0 : List Val)
     (h : E.lookup L.SK = some (.list (sv :: S0))) :
     PE lay E (.prim .stack_pop [.var L.SK]) (.list S0) := by
-  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_pop ap sv S0)
+  refine PE_prim_arms lay E _ _ [.list (sv :: S0)] _ ?_ (fun ap => arms_stack_pop ap sv S0) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp)) (PEL_nil _ _)
 
 theorem pe_push (L : Lin) (lay : Layouts) (E : Env) (sv : Val) (S : List Val)
     (h : E.lookup L.SK = some (.list S)) (hv : E.lookup L.v = some sv) (hsv : sv ≠ .undef) :
     PE lay E (.prim .stack_push [.var L.SK, .var L.v]) (.list (sv :: S)) := by
-  refine PE_prim_arms lay E _ _ [.list S, sv] _ ?_ (fun ap => arms_stack_push ap S sv)
+  refine PE_prim_arms lay E _ _ [.list S, sv] _ ?_ (fun ap => arms_stack_push ap S sv) (by simp [Strict])
   exact PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ h (by simp))
     (PEL_cons _ _ _ _ _ _ (PE_var lay E _ _ hv hsv) (PEL_nil _ _))
 
@@ -1408,14 +1434,14 @@ theorem if_inv (d : Nat) (env : Env) (c : Expr) (tb eb : List Stmt) (p : Program
       · exact Or.inl ⟨rfl, h4⟩
     | _ => all_goals (unfold failWith at h4; rw [runM_throw] at h4; cases h4)
 
-theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (p : Program) (s : EvalState)
+theorem prim_inv (d : Nat) (E : Env) (op : Prim) (as : List Expr) (hst : Strict op as) (p : Program) (s : EvalState)
     (x : Val) (s1 : EvalState) (h : runM (evalExprD d E (.prim op as)) p s = .ok (x, s1)) :
     ∃ d' xs s2, d = d' + 1 ∧ runM (as.mapM (evalExprD d' E)) p s = .ok (xs, s2) ∧
       runM (evalPrim (applyValD d') op xs) p s2 = .ok (x, s1) := by
   cases d with
   | zero => exact (depthExhausted_not_ok p s x s1 (by unfold evalExprD at h; exact h)).elim
   | succ d' =>
-    unfold evalExprD at h
+    rw [eval_prim_strict d' E op as hst] at h
     obtain ⟨xs, s2, h1, h2⟩ := runM_bind_inv _ _ p s _ _ h
     exact ⟨d', xs, s2, rfl, h1, h2⟩
 
@@ -1502,7 +1528,7 @@ theorem forall2_of_pure (lay : Layouts) (E : Env) (d : Nat) (p : Program) (hp : 
     exact ⟨hs2, F2.cons hpe hrest, by intro x hx; rcases List.mem_cons.mp hx with rfl | hx; exact hb; exact hdef x hx⟩
 
 theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : List Val) (x : Val)
-    (hargs : PEL lay E as xs)
+    (hargs : PEL lay E as xs) (hst : Strict op as)
     (hop : ∃ D, ∀ d, D ≤ d → ∀ (q : Program) (s : EvalState), q.layouts = lay →
       runM (evalPrim (applyValD d) op xs) q s = .ok (x, s)) :
     PE lay E (.prim op as) x := by
@@ -1510,8 +1536,7 @@ theorem PE_prim_op (lay : Layouts) (E : Env) (op : Prim) (as : List Expr) (xs : 
   obtain ⟨D2, hD2⟩ := hop
   refine ⟨max D D2 + 1, fun d hd q s hq => ?_⟩
   obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-  have e : evalExprD (d' + 1) E (.prim op as) =
-      (as.mapM (evalExprD d' E) >>= fun vs => evalPrim (applyValD d') op vs) := rfl
+  have e := eval_prim_strict d' E op as hst
   rw [e, runM_bind_ok _ _ q s xs s (hD d' (by omega) q s hq)]
   exact hD2 d' (by omega) q s hq
 
