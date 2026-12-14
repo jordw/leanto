@@ -13,7 +13,7 @@ namespace Correctness.Eval
 open Leanto.IR Leanto.IR.Eval
 
 /-- The operators that are evaluated strictly: all but a two-operand `&&` / `||`. -/
-def Strict (op : Prim) (as : List Expr) : Prop :=
+def Strict {α : Type} (op : Prim) (as : List α) : Prop :=
   ¬ ((op = .bool_and ∨ op = .bool_or) ∧ as.length = 2)
 
 theorem eval_prim_strict (d : Nat) (env : Env) (op : Prim) (as : List Expr) (h : Strict op as) :

@@ -1,4 +1,5 @@
 import Correctness.Target.Rust.Sem
+import Correctness.Eval.Strict
 
 /-!
 # The Rust tree checker is sound against the IR evaluator
@@ -14,6 +15,15 @@ namespace Correctness.Target.Rust
 
 open Leanto.IR Leanto.IR.Eval Leanto.Backend.Rust.Ast
 open Lean (Name)
+open Correctness.Eval (Strict eval_prim_strict)
+
+theorem evalRE_prim_strict (rp : RP) (d : Nat) (env : Env) (op : Prim) (form : Form) (args : List RExpr)
+    (h : Strict op args) :
+    evalRE rp (d + 1) env (.prim op form args) =
+      (args.mapM (evalRE rp d env) >>= fun vs => evalPrim (applyValD d) op vs) := by
+  unfold Strict at h
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> cases op <;>
+    first | rfl | (exfalso; exact h (by simp))
 
 /-! ## Plumbing -/
 
@@ -31,6 +41,12 @@ theorem bind_congr {α β : Type} {x y : EvalM α} {f g : α → EvalM β} {p : 
 inductive FA {α β : Type} (r : α → β → Prop) : List α → List β → Prop where
   | nil : FA r [] []
   | cons {a b as bs} : r a b → FA r as bs → FA r (a :: as) (b :: bs)
+
+theorem FA.length_eq {α β : Type} {r : α → β → Prop} {as : List α} {bs : List β} (h : FA r as bs) :
+    as.length = bs.length := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
 
 theorem tryCatch_congr {α : Type} {x y : EvalM α} {h : Fault → EvalM α} {p : Program}
     (hx : x.run p = y.run p) : (tryCatch x h).run p = (tryCatch y h).run p := by
@@ -165,9 +181,33 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     rename_i op' bs
     obtain ⟨ho, h1⟩ := h'
     subst ho
-    simp only [evalRE, evalExprD, stripR]
-    apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
-    intro vs; rfl
+    by_cases hst : Strict op args
+    · have hst' : Strict op bs := by
+        unfold Strict at hst ⊢
+        have := (chkEs_FA _ _ h1).length_eq
+        rw [← this]; exact hst
+      rw [evalRE_prim_strict _ _ _ _ _ _ hst, eval_prim_strict _ _ _ _ hst']
+      apply bind_congr (mapM_congr (rel := fun r e => chkE r e = true) (fun a b hab => hE env a b hab) (chkEs_FA _ _ h1))
+      intro vs; rfl
+    · unfold Strict at hst
+      obtain ⟨hop, hlen⟩ := Classical.not_not.mp hst
+      have hfa := chkEs_FA _ _ h1
+      cases hfa with
+      | nil => simp at hlen
+      | cons hab hrest =>
+        cases hrest with
+        | nil => simp at hlen
+        | cons hbb hr2 =>
+          cases hr2 with
+          | nil =>
+            have ha := hE env _ _ hab
+            have hb := hE env _ _ hbb
+            rcases hop with rfl | rfl <;>
+              simp only [stripR, evalRE, evalExprD] <;>
+              exact bind_congr ha (fun v => bind_congr rfl (fun c => by
+                cases c <;> simp only [reduceIte, Bool.false_eq_true] <;>
+                  first | rfl | exact bind_congr hb (fun _ => rfl)))
+          | cons => simp at hlen
   | call f id args =>
     cases e <;> simp [chkE] at h'
     rename_i g bs
