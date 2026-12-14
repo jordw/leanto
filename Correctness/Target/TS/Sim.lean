@@ -46,6 +46,12 @@ def binOf : Prim → Option BinOp
   | .int_eq => some .eqq | .int_lt => some .lt | .int_le => some .le
   | _ => none
 
+/-- The binary primitives that are one call of a runtime function, and its name. -/
+def rtOf : Prim → Option String
+  | .nat_sub => some "natSub" | .nat_div => some "natDiv" | .nat_mod => some "natMod"
+  | .int_div => some "intDiv" | .int_mod => some "intMod"
+  | _ => none
+
 /-- The expressions of the proved fragment. -/
 inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | var (n : String) : Pure ty ok (.var n)
@@ -53,6 +59,8 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | str (s : String) : Pure ty ok (.lit (.str s))
   | bool (b : Bool) : Pure ty ok (.lit (.bool b))
   | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
+      Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
+  | rt2 {op : Prim} {a b : Expr} {f : String} (h : rtOf op = some f) :
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | field (e : Expr) (f : String) : Pure ty ok e → Pure ty ok (.field e f)
   /-- A structure's constructor is named `mk` (see `Rep`). -/
@@ -218,6 +226,57 @@ theorem prim_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} 
     obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_le h
     rw [ha.big_of_intV hx, hb.big_of_intV hy]
     exact ⟨.bool (decide (x ≤ y)), by simp [binOp], Rep.bool _, rfl⟩
+
+theorem rtOf_not_bool {op : Prim} {f : String} (ho : rtOf op = some f) :
+    op ≠ .bool_and ∧ op ≠ .bool_or := by
+  cases op <;> simp [rtOf] at ho ⊢
+
+theorem primTpl_rt2 {op : Prim} {f : String} (ho : rtOf op = some f) {ra rb r : TExpr × Nat}
+    (h : primTpl op [ra, rb] = some r) :
+    r = (.rt f [wrapP ra 1, wrapP rb 1], 19) := by
+  cases op <;> simp only [rtOf, reduceCtorEq, Option.some.injEq] at ho <;> subst ho <;>
+    exact (Option.some.inj h).symm
+
+/-- What a runtime-call primitive gives, and the runtime function on the representing values
+gives the representing value. -/
+theorem rt2_sem {ty : Types} {ap : Val → List Val → EvalM Val} {op : Prim} {f : String}
+    (ho : rtOf op = some f) {p : Program} {s s' : EvalState} {a b v : Val} {ta tb : TVal}
+    (ha : Rep ty a ta) (hb : Rep ty b tb)
+    (h : runM (evalPrimArms ap op [a, b]) p s = .ok (v, s')) :
+    ∃ tv, rtCall f [ta, tb] = some tv ∧ Rep ty v tv ∧ s' = s := by
+  cases op <;> simp only [rtOf, reduceCtorEq, Option.some.injEq] at ho <;> subst ho
+  case nat_sub =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_sub h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨.big ((x - y : Nat) : Int), by simp [rtCall, Correctness.Runtime.TS.natSub_correct],
+      Rep.nat _, rfl⟩
+  case nat_div =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_div h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨.big ((x / y : Nat) : Int), by simp [rtCall, Correctness.Runtime.TS.natDiv_correct],
+      Rep.nat _, rfl⟩
+  case nat_mod =>
+    obtain ⟨x, y, rfl, rfl, rfl, rfl⟩ := arms_nat_mod h
+    rw [ha.inv_nat, hb.inv_nat]
+    exact ⟨.big ((x % y : Nat) : Int), by simp [rtCall, Correctness.Runtime.TS.natMod_correct],
+      Rep.nat _, rfl⟩
+  case int_div =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_div h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.big (x / y), by simp [rtCall, Correctness.Runtime.TS.intDiv_correct], Rep.int _, rfl⟩
+  case int_mod =>
+    obtain ⟨x, y, hx, hy, rfl, rfl⟩ := arms_int_mod h
+    rw [ha.big_of_intV hx, hb.big_of_intV hy]
+    exact ⟨.big (x % y), by simp [rtCall, Correctness.Runtime.TS.intMod_correct], Rep.int _, rfl⟩
+
+theorem evalEs_two {tp : TProg} {k : Nat} {env : Env} {x y : TExpr} {a b : TVal}
+    (hx : evalE tp k env x = some a) (hy : evalE tp k env y = some b) :
+    evalEs tp (k + 2) env [x, y] = some [a, b] := by
+  cases k with
+  | zero => simp [evalE] at hx
+  | succ k =>
+    have hx' := evalE_mono (Nat.le_succ _) hx
+    simp [evalEs, hx', hy]
 
 theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
@@ -591,6 +650,39 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       refine ⟨max na' nb' + 1, tv, ?_, hrv⟩
       rw [hte]
       exact evalE_bin_ok (binOf_strict ho) hx hy hbin
+  | @rt2 op a b f ho _ _ iha ihb =>
+    intro te pr hl d env tenv s s' v hk hr h
+    obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl
+    have hr' := primTpl_rt2 ho hpt
+    have hte : te = .rt f [wrapP ra 1, wrapP rb 1] := congrArg Prod.fst hr'
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      have hb := rtOf_not_bool ho
+      rw [evalExprD_prim_gen hb.1 hb.2] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
+      obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2
+      obtain ⟨vb, sc, hvb, hm4⟩ := runM_bind_inv _ _ _ _ _ _ hl1
+      have hm4' : runM (pure [vb] : EvalM (List Val)) p sc = .ok (l1, sb) := hm4
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm4'
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm3
+      obtain ⟨na, tva, hea, hra⟩ := iha hla (hk.mono (Nat.le_succ _)) hr hva
+      obtain ⟨nb, tvb, heb, hrb⟩ := ihb hlb (hk.mono (Nat.le_succ _)) hr hvb
+      have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+      obtain ⟨tv, hrt, hrv, -⟩ := rt2_sem ho hra hrb h3
+      obtain ⟨na', hea'⟩ := evalE_wrap hea ra.2 1
+      obtain ⟨nb', heb'⟩ := evalE_wrap heb rb.2 1
+      have hx := evalE_mono (Nat.le_max_left na' nb') hea'
+      have hy := evalE_mono (Nat.le_max_right na' nb') heb'
+      refine ⟨max na' nb' + 2 + 1, tv, ?_, hrv⟩
+      rw [hte]
+      show (do let vs ← evalEs tp (max na' nb' + 2) tenv [wrapP ra 1, wrapP rb 1]; rtCall f vs) = _
+      have e2 : evalEs tp (max na' nb' + 2) tenv [wrapP ra 1, wrapP rb 1] = some [tva, tvb] :=
+        evalEs_two hx hy
+      rw [e2]
+      exact hrt
 
 end Correctness.Target.TS
 

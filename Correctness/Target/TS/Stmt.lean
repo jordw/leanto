@@ -552,7 +552,7 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit (.str _) => true
   | .lit (.bool _) => true
   | .lit _ => false
-  | .prim op [a, b] => (binOf op).isSome && pureB ty ok a && pureB ty ok b
+  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome) && pureB ty ok a && pureB ty ok b
   | .prim _ _ => false
   | .field e _ => pureB ty ok e
   | .construct t c fs => structOk ty t c && pureFs ty ok fs
@@ -607,8 +607,12 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .prim op [a, b], h => by
     simp only [pureB, Bool.and_eq_true] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp h1
-    exact Pure.prim ho (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+    cases hb : binOf op with
+    | some o => exact Pure.prim hb (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+    | none =>
+      rw [hb] at h1
+      obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp (by simpa using h1)
+      exact Pure.rt2 hf (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
   | .prim op (a :: b :: c :: rest), h => by simp [pureB] at h
   | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
   | .construct t c fs, h => by
