@@ -1,7 +1,8 @@
 import Correctness.Runtime.RustStd
+import Leanto.IR.EvalPrim
 
 namespace Correctness.Runtime.RustStr
-open HostRust Correctness.Runtime.Rust Correctness.Runtime.RustStd
+open HostRust Correctness.Runtime.Rust Correctness.Runtime.RustStd Leanto.IR Leanto.IR.Eval
 
 theorem size_list (cs : List Char) : (String.ofList cs).utf8ByteSize = (cs.map Char.utf8Size).sum := by
   induction cs with
@@ -770,5 +771,75 @@ theorem strIntercalate_spec (sep : String) (xs : List String) :
     simp only [strIntercalate, icLoop]
     rw [icLoop_tail _ _ _ _ (by omega), intercalate_J]
     simp [hPushStr]
+
+
+/-! ### Searches -/
+
+/-- `hit` at a boundary depends only on the characters from there on. -/
+def scanF (hloc : List Char → Bool) : List Char → Nat → Option Nat
+  | [], o => if hloc [] then some o else none
+  | c :: cs, o => if hloc (c :: cs) then some o else scanF hloc cs (o + c.utf8Size)
+
+theorem get_split (s : String) (pre c : List Char) (cs : List Char) (h : s.toList = pre ++ c ++ cs) : True := trivial
+
+theorem get_at (s : String) (pre rest : List Char) (h : s.toList = pre ++ rest) (hne : rest ≠ []) :
+    String.Pos.Raw.get s ⟨sz pre⟩ = rest.head hne := by
+  have ga := getAux s.toList 0 (sz pre)
+  rw [Nat.zero_add] at ga
+  have gg : String.Pos.Raw.get s ⟨sz pre⟩ = String.Pos.Raw.utf8GetAux s.toList ⟨0⟩ ⟨sz pre⟩ := rfl
+  rw [gg, ga]
+  have hb : bdy s.toList (sz pre) = true := by
+    rw [bdy_iff]; refine ⟨pre.length, ?_⟩; rw [h, List.take_left']; rfl
+  have hd : dropB s.toList (sz pre) = rest := by rw [h]; exact dropB_append pre rest
+  have hlt : sz pre < sz s.toList := by
+    rw [h, sz_append]; cases rest with
+    | nil => exact absurd rfl hne
+    | cons c cs => have := Char.utf8Size_pos c; simp [sz_cons]; omega
+  simp only [hb, hlt, and_self, if_true, hd]
+  cases rest with
+  | nil => exact absurd rfl hne
+  | cons c cs => rfl
+
+theorem searchFwdGo_scan (s : String) (hp : Nat → Bool) (hloc : List Char → Bool)
+    (hh : ∀ pre rest, s.toList = pre ++ rest → hp (sz pre) = hloc rest) :
+    ∀ (rest pre : List Char), s.toList = pre ++ rest →
+      searchFwdGo s (fun x => (pure (hp x) : EvalM Bool)) (sz pre) = (pure (scanF hloc rest (sz pre)) : EvalM (Option Nat)) := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro pre h
+    rw [searchFwdGo]
+    have hs : sz pre = s.utf8ByteSize := by
+      rw [size_str, h]; simp [sz, List.map_append]
+    rw [hh pre [] h]
+    by_cases h1 : hloc [] = true
+    · simp [scanF, h1]
+    · simp only [Bool.not_eq_true] at h1
+      simp [scanF, h1, hs]
+  | cons c cs ih =>
+    intro pre h
+    rw [searchFwdGo]
+    have hc := Char.utf8Size_pos c
+    rw [hh pre (c :: cs) h]
+    by_cases h1 : hloc (c :: cs) = true
+    · simp [scanF, h1]
+    · simp only [Bool.not_eq_true] at h1
+      have hs : ¬ sz pre ≥ s.utf8ByteSize := by
+        rw [size_str, h]; simp [sz, List.map_append, sz_cons]; omega
+      have hg := get_at s pre (c :: cs) h (by simp)
+      have hn : (String.Pos.Raw.next s (posOf (sz pre))).byteIdx = sz (pre ++ [c]) := by
+        have : String.Pos.Raw.next s (posOf (sz pre)) = (⟨sz pre⟩ : String.Pos.Raw) + String.Pos.Raw.get s ⟨sz pre⟩ := rfl
+        rw [this, hg]
+        show sz pre + c.utf8Size = _
+        simp [sz_append]
+      have hh2 : s.toList = (pre ++ [c]) ++ cs := by rw [h]; simp
+      have ih' := ih (pre ++ [c]) hh2
+      have hs' : ¬ (sz pre ≥ s.utf8ByteSize) := hs
+      simp only [h1, hs', hn]
+      have hsc : sz (pre ++ [c]) = sz pre + c.utf8Size := by simp [sz_append]
+      rw [hsc] at ih'
+      simp [scanF, h1]
+      rw [hsc]
+      exact ih'
 
 end Correctness.Runtime.RustStr
