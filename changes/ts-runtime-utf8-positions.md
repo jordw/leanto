@@ -14,3 +14,7 @@ section: Added
   `mapFilter`, `mapInter`, `mapDiff`, `setEq`) and the numeric and string argument checks (`ckNat`,
   `ckFin`, `ckInt`, `ckUint`, `ckSint`, `ckN53`, and the loop behind `ckStr`) are proved against Lean
   (`TSStringReplace.lean`, `TSHashMapIter.lean`, `TSChecks.lean`).
+- Correctness: the shape and string argument checks, `hashStr`/`hashMix`/`hashBig`, and the helpers
+  `panicUnless`, `unreachable`, `badTag`, `consumeArg`, `consumeRet` are proved
+  (`TSChecksShape.lean`, `TSHash.lean`, `TSEffects.lean`). Of the runtime functions the generated
+  TypeScript calls, only `keyOf`/`ValueMap` and the float functions remain unproved.
