@@ -68,6 +68,10 @@ inductive Form where
   /-- `a sym b` for the one argument, a comparison `a == b`: the IR's `bool_not` of it, written
   with the operator `sym` (`!=`) in place of the comparison's own. -/
   | negOf (sym : String)
+  /-- A comparison of a `uN` (or `char`) as a number against a literal, compared as `u64`s:
+  `u64::from(x) o 5`, or `x o 5` when `wide` (already a `u64`); `swapped`: the literal is first.
+  The arguments are the IR's `[uN_to_nat x, lit]` (or reversed); the literal's own text is `lit`. -/
+  | cmpU (o : String) (swapped wide : Bool) (lit : String)
   deriving Inhabited, BEq, Repr
 
 /-- How a closure is written. -/
@@ -231,6 +235,13 @@ partial def pE (ind : Nat) : RExpr → String × Nat
       let (sa, pa) := pE ind a
       let (sb, pb) := pE ind b
       (s!"{paren pa lmin sa} {sym} {paren pb rmin sb}", own)
+    | .cmpU o sw wide lit, [a, b] =>
+      let side := match (if sw then b else a) with
+        | .prim _ _ [x] =>
+          let (sx, px) := pE ind x
+          if wide then paren px 10 sx else s!"u64::from({sx})"
+        | _ => "?"
+      (if sw then s!"{lit} {o} {side}" else s!"{side} {o} {lit}", 9)
     | .tuple, [a, b] =>
       let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
       let one := s!"({sa}, {sb})"
@@ -432,6 +443,11 @@ partial def canonE : RExpr → String
     | .index, [a, i] => s!"{canonE a}[{canonE i}]"
     | .tuple, [a, b] => s!"({canonE a},{canonE b})"
     | .negOf sym, [.prim _ (.infix _ _ _ _ false) [a, b]] => s!"({canonE a}{sym}{canonE b})"
+    | .cmpU o sw wide lit, [a, b] =>
+      let side := match (if sw then b else a) with
+        | .prim _ _ [x] => if wide then canonE x else s!"u64::from({canonE x})"
+        | _ => "?"
+      if sw then s!"({lit}{o}{side})" else s!"({side}{o}{lit})"
     | .tmpl ps own, as =>
       let txt := canonPieces as.toArray ps
       if own < 19 then s!"({txt})" else txt

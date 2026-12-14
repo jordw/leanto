@@ -3939,7 +3939,27 @@ partial def bCmp (op : IR.Prim) (o : String) (t : Option Ty) (a b : Expr) : BM A
     | .prim .char_to_nat _ => true
     | .prim op [_] => [8, 16, 32, 64].any (op.name == s!"uint{·}_to_nat")
     | _ => false
-  if asU64 a || asU64 b then refuseB "a comparison of a uN as a u64"
+  let side (e : Expr) : BM Ast.RExpr := match e with
+    | .prim op0 [x] => do
+      let bits? : Option Nat := [8, 16, 32, 64].find? (op0.name == s!"uint{·}_to_nat")
+      let xt ← bUse x .val (some (match bits? with | some bits => .uint bits | none => .char))
+      pure (.prim op0 .id [xt])
+    | _ => refuseB "a comparison of a uN as a u64"
+  let wide (e : Expr) : Bool := match e with | .prim op0 _ => op0.name == "uint64_to_nat" | _ => false
+  let small (e : Expr) : Option Nat := match e with
+    | .lit (.nat n) => if n < 2 ^ 64 then some n else none
+    | _ => none
+  if asU64 a && (b matches .lit (.nat _)) then
+    let some n := small b | refuseB "a comparison of a uN with a literal past u64"
+    return .prim op (.cmpU o false (wide a) (toString n)) [← side a, ← bUse b .val t]
+  if asU64 b && (a matches .lit (.nat _)) then
+    let some n := small a | refuseB "a comparison of a uN with a literal past u64"
+    return .prim op (.cmpU o true (wide b) (toString n)) [← bUse a .val t, ← side b]
+  -- a `u64` as a `Nat` against another `Nat`: the runtime compares them directly
+  if wide a && !isLit b && !wide b then
+    return .prim op (.infix o 9 10 10) [← side a, ← bUse b .cmp t]
+  if wide b && !isLit a && !wide a then
+    return .prim op (.infix o 9 10 10) [← bUse a .cmp t, ← side b]
   let l ← if isLit a && isLit b then bUse a .val t else bUse a .cmp t
   let r ← bUse b .cmp t
   return .prim op (.infix o 9 10 10) [l, r]
@@ -3983,7 +4003,8 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .enum_eq, [a, b] => bCmp op "==" none a b
   | .char_eq, [a, b] => bCmp op "==" (some .char) a b
   | .bool_not, [.prim .string_eq [a, b]] =>
-    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a negated comparison with the empty string"
+    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then
+      return .prim op (.prefix "!") [← bUse (.prim .string_eq [a, b]) .val (some .bool)]
     let inner ← bCmp .string_eq "==" (some .string) a b
     return .prim op (.negOf "!=") [inner]
   | .bool_not, [.prim eq [a, b]] =>
@@ -4019,9 +4040,12 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
       | .lit (.str s) => pure (Ast.RExpr.lit (.str s) (strLit s) 20)
       | _ => bUse b .ref (some .string)
     return .prim op (.infix "+" 14 14 15) [← bUse a .val (some .string), r]
-  | .string_eq, [a, b] =>
-    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a comparison with the empty string"
-    bCmp op "==" (some .string) a b
+  -- clippy's `comparison_to_empty`: the literal stays in the tree, the template leaves it out
+  | .string_eq, [a, b@(.lit (.str ""))] =>
+    return .prim op (.tmpl [.a 0 19, .s ".is_empty()"] 19) [← bUse a .place none, ← bUse b .val (some .string)]
+  | .string_eq, [a@(.lit (.str "")), b] =>
+    return .prim op (.tmpl [.a 1 19, .s ".is_empty()"] 19) [← bUse a .val (some .string), ← bUse b .place none]
+  | .string_eq, [a, b] => bCmp op "==" (some .string) a b
   | .string_lt, [a, b] => bCmp op "<" (some .string) a b
   | .char_lt, [a, b] => bCmp op "<" (some .char) a b
   | .char_le, [a, b] => bCmp op "<=" (some .char) a b
