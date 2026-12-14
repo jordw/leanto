@@ -441,6 +441,143 @@ theorem hostGood_string_get (ty : Types) : HostGood ty .string_get := by
       rw [ha.inv_str, hb.inv_nat]
       exact ⟨_, by simp [hostOf, posOf], Rep.char _⟩
 
+theorem hostGood_string_extract (ty : Types) : HostGood ty .string_extract := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, vs⟩⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨y, s2, hy, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨z, s3, hz, h6⟩ := runM_bind_inv _ _ _ _ _ _ h5
+  have h7 : (Except.ok (_, s3) : Res Val) = .ok (v, s') := h6
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj h7)
+  obtain ⟨rfl, -⟩ := strOf_ok hx
+  obtain ⟨rfl, -⟩ := natOf_ok hy
+  obtain ⟨rfl, -⟩ := natOf_ok hz
+  cases hr with
+  | cons ha hr1 =>
+    cases hr1 with
+    | cons hb hr2 =>
+      cases hr2 with
+      | cons hc hr3 =>
+        cases hr3
+        rw [← hv, ha.inv_str, hb.inv_nat, hc.inv_nat]
+        exact ⟨_, by simp [hostOf, posOf], Rep.str _⟩
+
+theorem mapM_strOf {p : Program} : ∀ (xs : List Val) {s s1 : EvalState} {ss : List String},
+    runM (xs.mapM strOf) p s = .ok (ss, s1) → xs = ss.map .str := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s s1 ss h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok h
+    rfl
+  | cons x xs ih =>
+    intro s s1 ss h
+    simp only [List.mapM_cons] at h
+    obtain ⟨a, t1, ha, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨bs, t2, hb, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    obtain ⟨rfl, -⟩ := strOf_ok ha
+    simp [ih hb]
+
+theorem listOf_ok {a : Val} {xs : List Val} {p : Program} {s s1 : EvalState}
+    (h : runM (listOf a) p s = .ok (xs, s1)) :
+    (a = .list xs ∨ a = .array xs.toArray) ∧ s1 = s := by
+  cases a <;> simp only [listOf] at h <;> first
+    | (cases h; simp; done)
+    | exact (runM_failWith_ne h).elim
+
+theorem mapM_charOf {p : Program} : ∀ (xs : List Val) {s s1 : EvalState} {cs : List Char},
+    runM (xs.mapM charOf) p s = .ok (cs, s1) → xs = cs.map .char := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s s1 cs h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok h
+    rfl
+  | cons x xs ih =>
+    intro s s1 cs h
+    simp only [List.mapM_cons] at h
+    obtain ⟨a, t1, ha, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨bs, t2, hb, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    obtain ⟨rfl, -⟩ := charOf_ok ha
+    simp [ih hb]
+
+theorem strsOfT_strs {ty : Types} : ∀ {ss : List String} {ts : List TVal},
+    RepL ty (ss.map .str) ts → strsOfT ts = some ss
+  | [], _, h => by cases h; rfl
+  | s :: ss, _, h => by
+    cases h with
+    | cons h1 h2 => cases h1; simp [strsOfT, strsOfT_strs h2]
+
+theorem strsOfT_chars {ty : Types} : ∀ {cs : List Char} {ts : List TVal},
+    RepL ty (cs.map .char) ts → strsOfT ts = some (cs.map String.singleton)
+  | [], _, h => by cases h; rfl
+  | c :: cs, _, h => by
+    cases h with
+    | cons h1 h2 => cases h1; simp [strsOfT, strsOfT_chars h2]
+
+theorem join_singletons : ∀ cs : List Char, String.join (cs.map String.singleton) = String.ofList cs
+  | [] => rfl
+  | c :: cs => by
+    simp only [List.map_cons, String.join_cons, join_singletons cs]
+    first | simp | (apply String.ext; simp) | (apply String.toList_injective; simp)
+
+theorem hostGood_string_of_list (ty : Types) : HostGood ty .string_of_list := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨xs, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨cs, s2, hc, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s2) : Res Val) = .ok (v, s') from h5))
+  obtain ⟨hk, -⟩ := listOf_ok hx
+  have hxs := mapM_charOf _ hc
+  subst hxs
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | nil =>
+      rw [← hv]
+      rcases hk with rfl | rfl
+      · cases ha with
+        | list hl' =>
+          exact ⟨_, by simp [hostOf, strsOfT_chars hl', join_singletons], Rep.str _⟩
+      · cases ha with
+        | array hl' =>
+          exact ⟨_, by simp [hostOf, strsOfT_chars hl', join_singletons], Rep.str _⟩
+
+theorem hostGood_string_intercalate (ty : Types) : HostGood ty .string_intercalate := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨xs, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨ss, s2, hm, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨sep, s3, hsep, h6⟩ := runM_bind_inv _ _ _ _ _ _ h5
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s3) : Res Val) = .ok (v, s') from h6))
+  obtain ⟨hk, -⟩ := listOf_ok hx
+  have hxs := mapM_strOf _ hm
+  subst hxs
+  obtain ⟨rfl, -⟩ := strOf_ok hsep
+  cases hr with
+  | cons ha hr1 =>
+    cases hr1 with
+    | cons hb hr2 =>
+      cases hr2
+      rw [← hv, ha.inv_str]
+      rcases hk with rfl | rfl
+      · cases hb with
+        | list hl' =>
+          exact ⟨_, by simp [hostOf, strsOfT_strs hl'], Rep.str _⟩
+      · cases hb with
+        | array hl' =>
+          exact ⟨_, by simp [hostOf, strsOfT_strs hl'], Rep.str _⟩
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -456,6 +593,8 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_list_reverse ty | exact hostGood_list_head_d ty
     | exact hostGood_list_range ty | exact hostGood_string_lt ty
     | exact hostGood_string_split_on ty | exact hostGood_string_get ty
+    | exact hostGood_string_extract ty | exact hostGood_string_of_list ty
+    | exact hostGood_string_intercalate ty
 
 /-- **Link 3, TypeScript, outright.** `sim_call` for the functions that use no primitive of
 `opqOps` outside `provenOps`: no hypothesis about the host. -/
