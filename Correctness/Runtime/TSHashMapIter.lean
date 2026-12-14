@@ -70,4 +70,78 @@ theorem mapAll_correct {m : M K V} {hm : HashMap K V} (r : Rep m hm) {es} (h : E
   rw [(enum_perm h (enum_of_rep r)).any_eq]
   simp [List.all_eq_not_any_not]
 
+/-- -- model: `for (const [k, v] of es) d.set(k, v)`. -/
+def setAll (d : M K V) (es : List (K × V)) : M K V := es.foldl (fun d p => mset d p.1 p.2) d
+
+theorem setAll_spec (es : List (K × V)) (hn : (es.map Prod.fst).Nodup) : ∀ (d : M K V) (k : K),
+    (∀ v, (k, v) ∈ es → setAll d es k = some v) ∧ ((∀ w, (k, w) ∉ es) → setAll d es k = d k) := by
+  induction es with
+  | nil => intro d k; simp [setAll]
+  | cons p rest ih =>
+    intro d k
+    have hn' : (rest.map Prod.fst).Nodup := (List.nodup_cons.1 (by simpa using hn)).2
+    have hp : p.1 ∉ rest.map Prod.fst := by
+      have := List.nodup_cons.1 (by simpa using hn : (p.1 :: rest.map Prod.fst).Nodup)
+      exact this.1
+    obtain ⟨a, b⟩ := p
+    simp only [setAll, List.foldl_cons] at *
+    have ih' := ih hn' (mset d a b) k
+    refine ⟨fun v hv => ?_, fun hno => ?_⟩
+    · rcases List.mem_cons.1 hv with h | h
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+        have : ∀ w, (k, w) ∉ rest := fun w hw => hp (List.mem_map.2 ⟨_, hw, rfl⟩)
+        rw [ih'.2 this]; simp [mset]
+      · exact ih'.1 v h
+    · have h1 : ∀ w, (k, w) ∉ rest := fun w hw => hno w (List.mem_cons_of_mem _ hw)
+      rw [ih'.2 h1]
+      have : k ≠ a := fun h => hno b (by rw [h]; exact List.mem_cons_self)
+      simp [mset, this]
+
+/-- Pointwise, the result of `setAll` on an enumeration `es` of `mb` is `mb`'s entry, else `d`'s. -/
+theorem setAll_enum {d mb : M K V} {es} (h : Enum mb es) (k : K) :
+    setAll d es k = (mb k).or (d k) := by
+  cases hk : mb k with
+  | some v => simp [(setAll_spec es h.1 d k).1 v ((h.2 k v).1 hk)]
+  | none =>
+    have : ∀ w, (k, w) ∉ es := fun w hw => by have := (h.2 k w).2 hw; rw [hk] at this; cases this
+    simp [(setAll_spec es h.1 d k).2 this]
+
+/- source: runtime/ts/runtime.ts
+export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (b.size === 0) return a;
+  const entries = [...b];
+  // object keys from the entries themselves: `b` may hold them in a plain
+  // `Map` (a host map past the `HashMap` brand)
+  return PMap.edit(a, byValue(b) || entries.some(([k]) => isObjectKey(k)), (set) => {
+    for (const [k, v] of entries) set(k, v);
+  }, kf);
+}
+-/
+
+/-- `mapUnion`: the entries of `b` set over `a` (on a key in both, `b`'s value) are
+`a.insertMany b.toList`, which is what `Std`'s union does. An empty `b` returns `a`, and then
+`setAll` changes nothing. -/
+theorem mapUnion_correct {ma mb : M K V} {ha hb : HashMap K V} (ra : Rep ma ha) (rb : Rep mb hb)
+    {es} (h : Enum mb es) : Rep (setAll ma es) (ha.insertMany hb.toList) := by
+  intro k
+  rw [setAll_enum h k, rb k, ra k]
+  by_cases hc : hb.contains k = true
+  · obtain ⟨v, hv⟩ : ∃ v, hb[k]? = some v := by
+      rw [HashMap.contains_eq_isSome_getElem?] at hc; exact Option.isSome_iff_exists.1 hc
+    rw [hv]
+    have := HashMap.getElem?_insertMany_list_of_mem (m := ha) (l := hb.toList) (k := k) (k' := k)
+      (by simp) (HashMap.distinct_keys_toList) (HashMap.mem_toList_iff_getElem?_eq_some.2 hv) (v := v)
+    rw [this]; rfl
+  · have hn : hb[k]? = none := by
+      rw [HashMap.contains_eq_isSome_getElem?] at hc; simpa using hc
+    rw [hn, HashMap.getElem?_insertMany_list_of_contains_eq_false]
+    · rfl
+    · simp only [List.contains_eq_any_beq, List.any_eq_false]
+      intro p hp
+      obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 hp
+      have := (HashMap.mem_toList_iff_getElem?_eq_some (m := hb)).1 hab
+      intro hbeq
+      have : k = a := by simpa using hbeq
+      subst this; rw [hn] at *; simp_all
+
 end Correctness.Runtime.TSHashMap
