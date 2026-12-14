@@ -150,4 +150,97 @@ theorem sim_var {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx
     exact ⟨n2 + 1, _, by simp [execStmt, wrapP, hx2],
       RFlow.next (REnv.cons (Rep.coerce hsafe hrv) hr)⟩
 
+/-! ## `assign` -/
+
+theorem renv_any {ty : Types} {env : Eval.Env} {tenv : Env} (h : REnv ty env tenv) (n : String) :
+    env.any (·.1 == n) = tenv.any (·.1 == n) := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [List.any_cons, ih]
+
+theorem renv_go {ty : Types} {n : String} {v : Val} {tv : TVal} (hv : Rep ty v tv) :
+    ∀ {env : Eval.Env} {tenv : Env}, REnv ty env tenv →
+      REnv ty (assignVar.go n v env) (setVar.go n tv tenv) := by
+  intro env tenv h
+  induction h with
+  | nil => exact REnv.nil
+  | @cons k w tw e te hw hrest ih =>
+    simp only [assignVar.go, setVar.go]
+    by_cases hk : (k == n) = true
+    · simp only [hk, if_true]; exact REnv.cons hv hrest
+    · simp only [hk, Bool.false_eq_true, if_false]; exact REnv.cons hw ih
+
+theorem assign_step {ty : Types} {p : Program} {s s' : EvalState} {env env1 : Eval.Env} {tenv : Env}
+    {n : String} {v : Val} {tv : TVal} (hr : REnv ty env tenv) (hv : Rep ty v tv)
+    (h : runM (assignVar env n v) p s = .ok (env1, s')) :
+    ∃ tenv1, setVar tenv n tv = some tenv1 ∧ REnv ty env1 tenv1 := by
+  simp only [assignVar] at h
+  by_cases hc : (!env.any (·.1 == n)) = true
+  · rw [if_pos hc] at h
+    obtain ⟨u, s1, h1, -⟩ := runM_bind_inv _ _ _ _ _ _ h
+    exact (runM_failWith_ne h1).elim
+  · rw [if_neg hc] at h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+    have hany : env.any (·.1 == n) = true := by simpa using hc
+    rw [renv_any hr] at hany
+    refine ⟨setVar.go n tv tenv, ?_, renv_go hv hr⟩
+    simp [setVar, hany]
+
+theorem assign_fold {ty : Types} {p : Program} :
+    ∀ (vs : List (String × Val)) (tvs : List TVal) {env env' : Eval.Env} {tenv : Env}
+      {s s' : EvalState}, RepL ty (vs.map (·.2)) tvs → REnv ty env tenv →
+      runM (vs.foldlM (fun env (q : String × Val) => assignVar env q.1 q.2) env) p s = .ok (env', s') →
+      ∃ tenv', ((vs.map (·.1)).zip tvs).foldlM (fun env (q : String × TVal) => setVar env q.1 q.2) tenv =
+        some tenv' ∧ REnv ty env' tenv'
+  | [], tvs, env, env', tenv, s, s', hv, hr, h => by
+    simp only [List.foldlM_nil] at h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+    simp only [List.map_nil] at hv
+    cases hv
+    exact ⟨tenv, by simp, hr⟩
+  | (n, v) :: vs, tvs, env, env', tenv, s, s', hv, hr, h => by
+    simp only [List.foldlM_cons] at h
+    obtain ⟨env1, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    simp only [List.map_cons] at hv
+    cases hv with
+    | cons hv1 hvs =>
+      obtain ⟨tenv1, hset, hr1⟩ := assign_step hr hv1 h1
+      obtain ⟨tenv', hrest, hr'⟩ := assign_fold vs _ hvs hr1 h2
+      refine ⟨tenv', ?_, hr'⟩
+      simp only [List.map_cons, List.zip_cons_cons, List.foldlM_cons, hset]
+      exact hrest
+
+theorem RepF.vals {ty : Types} : ∀ {vs : List (String × Val)} {tfs : List (String × TVal)},
+    RepF ty vs tfs → RepL ty (vs.map (·.2)) (tfs.map (·.2))
+  | _, _, .nil => RepL.nil
+  | _, _, .cons _ hv hr => RepL.cons hv (RepF.vals hr)
+
+theorem evalProps_vals {tp : TProg} : ∀ {n : Nat} {env : Env} {ps : List (String × TExpr)}
+    {tfs : List (String × TVal)}, evalProps tp n env ps = some tfs →
+    evalEs tp n env (ps.map (·.2)) = some (tfs.map (·.2))
+  | 0, env, ps, tfs, h => by simp [evalProps] at h
+  | n + 1, env, [], tfs, h => by
+    simp only [evalProps, Option.some.injEq] at h
+    subst h; simp [evalEs]
+  | n + 1, env, (m, e) :: ps, tfs, h => by
+    simp only [evalProps] at h
+    cases he : evalE tp n env e with
+    | none => simp [he] at h
+    | some v =>
+      cases hp : evalProps tp n env ps with
+      | none => simp [he, hp] at h
+      | some vs =>
+        simp only [he, hp, Option.bind_some] at h
+        have h' := Option.some.inj h
+        subst h'
+        have := evalProps_vals hp
+        simp [evalEs, he, this]
+
+theorem fields_names {cx : Cx} : ∀ {ts : List (String × Expr)} {ps : List (String × TExpr)},
+    lowerFields cx ts = some ps → ps.map (·.1) = ts.map (·.1)
+  | [], ps, h => by simp only [lowerFields, Option.some.injEq] at h; subst h; rfl
+  | (n, e) :: ts, ps, h => by
+    obtain ⟨-, x, xs, -, hxs, rfl⟩ := lowerFields_cons h
+    simp [fields_names hxs]
+
 end Correctness.Target.TS
