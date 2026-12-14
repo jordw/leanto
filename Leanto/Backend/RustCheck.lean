@@ -149,6 +149,17 @@ def chkS : RStmt → Stmt → Bool
   | .continue_, .continue_ => true
   | .ret _ e, .return_ e' => chkE e e'
   | .unreachable _, .unreachable_ => true
+  | .match_ _ r arms d, .match_ e _ arms' d' => chkE r e && chkArms arms arms' && chkD d d'
+  | _, _ => false
+
+def chkArms : List RArm → List Arm → Bool
+  | [], [] => true
+  | .mk c bs _ b :: rs, .mk c' bs' b' :: es => c == c' && bs == bs' && chkB b b' && chkArms rs es
+  | _, _ => false
+
+def chkD : Option (List RStmt) → Option (List Stmt) → Bool
+  | none, none => true
+  | some b, some b' => chkB b b'
   | _, _ => false
 
 def chkB : List RStmt → List Stmt → Bool

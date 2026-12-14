@@ -113,6 +113,14 @@ inductive RStmt where
   | ret (tail : Bool) (e : RExpr)
   /-- `unreachable!()` -/
   | unreachable (tail : Bool)
+  /-- `match scrut { pat => body, … }`; `tail`: the arms are the function's value.
+  `dflt` is the `_ => …` arm. -/
+  | match_ (tail : Bool) (scrut : RExpr) (arms : List RArm) (dflt : Option (List RStmt))
+
+/-- One arm: the IR arm for constructor `ctor` binding `binds` (field, local), and the
+pattern text `pat` (it lists only the bindings the body uses). -/
+inductive RArm where
+  | mk (ctor : String) (binds : List (String × String)) (pat : String) (body : List RStmt)
 end
 
 structure RFn where
@@ -230,6 +238,25 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
+  | .match_ _ sc arms d =>
+    let one := fun (pat : String) (b : List RStmt) =>
+      let pad1 := padOf (ind + 1)
+      match b with
+      | [.ret true e] =>
+        let s := exprText ind e
+        if !s.contains '\n' then some s!"{pad1}{pat} => {s},\n" else none
+      | [.ret false e] => some s!"{pad1}{pat} => return {exprText ind e},\n"
+      | _ => none
+    let arm := fun (pat : String) (b : List RStmt) =>
+      match one pat b with
+      | some t => t
+      | none => s!"{padOf (ind + 1)}{pat} => \{\n{pBlock b (ind + 2)}{padOf (ind + 1)}}\n"
+    s!"{pad}match {exprText ind sc} \{\n{String.join (pArms arms ind arm)}{match d with | some b => arm "_" b | none => ""}{pad}}\n"
+
+partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List RStmt → String) : List String :=
+  match arms with
+  | [] => []
+  | .mk _ _ pat b :: rest => arm pat b :: pArms rest ind arm
 
 partial def pBlock (b : List RStmt) (ind : Nat) : String :=
   String.join (b.map (pStmt · ind))
@@ -299,6 +326,12 @@ partial def canonS : RStmt → String
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
+  | .match_ _ sc arms d =>
+    s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
+
+partial def canonArms : List RArm → List String
+  | [] => []
+  | .mk _ _ pat b :: rest => s!"{noWs pat}=>\{{canonB b}}" :: canonArms rest
 
 partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
   if e.isEmpty then s!"if{canonE c}\{{canonB t}}"
