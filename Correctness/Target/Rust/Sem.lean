@@ -1,5 +1,5 @@
 import Leanto.IR.Eval
-import Leanto.Backend.RustCheck
+import Correctness.Target.Rust.ToIR
 
 /-!
 # A value semantics for the Rust AST (`Leanto/Backend/RustAst.lean`)
@@ -45,7 +45,7 @@ def _root_.Leanto.Backend.Rust.Ast.RArm.isCtor (k : String) : RArm → Bool
 
 /-- A tree without its outermost decorations. -/
 def stripR : RExpr → RExpr
-  | .clone e | .borrow e | .deref e => stripR e
+  | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR e
   | e => e
 
 mutual
@@ -77,6 +77,12 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
       let vs ← args.mapM (evalRE rp d env)
       evalPrim (applyValD d) op vs
     | .field e f _ => do fieldOf (← evalRE rp d env e) f
+    -- a closure runs as the IR it was checked against (`chkE_toIR`): its tree body erased
+    | .lam ps ret body _ => pure (.fn ps ret (toIRB body) env)
+    | .apply f _ args => do
+      let fv ← evalRE rp d env f
+      let vs ← args.mapM (evalRE rp d env)
+      applyValD d fv vs
     | .construct ty c _ _ fs => do
       let vs ← fs.mapM fun (.mk f _ _ e) => do pure (f, ← evalRE rp d env e)
       pure (.rec_ ty c vs)
@@ -130,7 +136,7 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
     | .declare x .. => do
       tick
       pure (.next ((x, .undef) :: env))
-    | .assign ts => do
+    | .assign ts | .assignVal ts | .assignJoin _ ts => do
       tick
       let vs ← ts.mapM fun t => do pure (t.x, ← evalRE rp d env t.e)
       let env' ← vs.foldlM (fun env (n, v) => assignVar env n v) env
@@ -147,11 +153,11 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
       | .bool true => scopedBlockR rp d env env t
       | .bool false => scopedBlockR rp d env env e
       | v => failWith s!"an if on {v.describe}"
-    | .match_ _ scrut arms dflt => do
+    | .match_ _ scrut _ arms dflt => do
       tick
       let (c, fs) ← ctorOf (← evalRE rp d env scrut)
       match arms.find? (RArm.isCtor c) with
-      | some (.mk _ binds _ body) =>
+      | some (.mk _ binds _ _ body) =>
         let env' ← binds.foldlM (init := env) fun env (f, l) =>
           match fs.lookup f with
           | some v => pure ((l, v) :: env)

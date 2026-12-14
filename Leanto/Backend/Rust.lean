@@ -2361,7 +2361,7 @@ partial def block (b : List Stmt) (ind : Nat) (mode : BMode) : PM String := do
     match inits[i]? with
     | some ts =>
       let pad := padOf ind
-      let ids ← ts.mapM localId
+      let ids ← ts.mapM fun x => localId x
       let pat := match ids with | [x] => x | _ => s!"({", ".intercalate ids})"
       out := out ++ s!"{pad}let {pat} = {← stmtExpr s ind (.value ts)};\n"
     | none =>
@@ -3436,11 +3436,16 @@ function printed from its tree has the tree's proof. -/
 
 abbrev BM := ExceptT String PM
 
+/-- `a_r.name(a_i, …)`: a method call whose receiver is argument `r` and whose other arguments
+are the listed ones, for a primitive whose IR order is not the Rust one. -/
+def mcall (r : Nat) (name : String) (rest : List Nat) : Ast.Form :=
+  .tmpl ([.a r 19, .s s!".{name}("] ++ ((rest.map fun i => [Ast.Piece.a i 1]).intersperse [.s ", "]).flatten ++ [.s ")"]) 19
+
 def refuseB {α : Type} (why : String) : BM α := throw why
 
 /-- The path `x.f.g` of a read, as a tree (`pathStrB`'s text); a boxed or
 recursive field is refused. -/
-partial def bPath (e : Expr) : BM Ast.RExpr := do
+partial def bPathB (e : Expr) : BM (Ast.RExpr × Bool) := do
   let some (x, fs) := pathOf? e | refuseB "not a path"
   let ctx ← read
   let mut t := ctx.env[x]?
@@ -3450,14 +3455,18 @@ partial def bPath (e : Expr) : BM Ast.RExpr := do
       | some (.named n _) => ctx.boxed.contains (boxKey n "" f)
       | _ => false
     t := ← match t with | some ft => fieldTy ft f | none => pure none
-  if boxed then refuseB "a boxed field"
   let rec go : Expr → BM Ast.RExpr
     | .var x => do return .var x (← localId x)
     | .field b f => do return .field (← go b) f (if f == "0" || f == "1" then f else member f)
     | .prim .prod_fst [b] => do return .prim .prod_fst (.postfix ".0") [← go b]
     | .prim .prod_snd [b] => do return .prim .prod_snd (.postfix ".1") [← go b]
     | _ => refuseB "not a path"
-  go e
+  return (← go e, boxed)
+
+/-- `bPathB`, a boxed field read through its box: `(*x.f)`. -/
+partial def bPath (e : Expr) : BM Ast.RExpr := do
+  let (r, boxed) ← bPathB e
+  return if boxed then .parenDeref r else r
 
 /-- A literal (`litP`). -/
 def bLit (l : Lit) (m : Mode) (exp : Option Ty) : BM Ast.RExpr := do
@@ -3491,7 +3500,7 @@ def bLit (l : Lit) (m : Mode) (exp : Option Ty) : BM Ast.RExpr := do
     | _ => return lit (strLit s) 20
   | .bool b => return lit (toString b) 20
   | .unit => return lit "()" 20
-  | .float _ => refuseB "a Float literal"
+  | .float b => return lit s!"f64::from_bits(0x{bitsHex b}u64)" 20
   | .sint b n => return lit s!"{n}i{b}" 20
 
 /-- `rt::name`, importing the runtime module. -/
@@ -3537,7 +3546,10 @@ partial def bUse (e : Expr) (m : Mode) (exp : Option Ty) : BM Ast.RExpr := do
   | .prim .int_of_nat [.lit (.nat n)] => bIntLit n m
   | _ =>
     if (pathOf? e).isSome then
-      let r ← bPath e
+      let (r, arc) ← bPathB e
+      if arc && (m == .val || m == .opnd) then
+        return .recCall s!"{← useRt "Rec"}::unwrap_or_clone" r
+      let r := if arc then Ast.RExpr.parenDeref r else r
       return if m == .ref && !(← isRefParam e) then .borrow r else r
     let r ← bExpr e exp
     return if m == .ref then .borrow r else r
@@ -3547,9 +3559,19 @@ partial def bExpr (e : Expr) (exp : Option Ty) : BM Ast.RExpr := do
   match e with
   | .call f as => bCall f as exp
   | .field b f => return .field (← bUse b .place none) f (member f)
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => bArcLambda ps r b pre false
+  | .lambda ps r b => bArcLambda ps r b "" false
+  | .apply f as => do
+    let pts ← match ← typeOf f with
+      | some (.fn ps _) => pure (ps.map some)
+      | _ => pure []
+    let args ← as.mapIdxM fun i a => bArg a (pts[i]?.getD none)
+    match unkeep f with
+    | .var x => return .apply (.var x (← localId x)) false args
+    | _ => return .apply (← bUse f .place none) true args
   | .prim op as => bPrim op as exp
   | .construct t c fs => bConstruct t c fs exp
-  | _ => refuseB "an expression form (apply, lambda)"
+  | _ => refuseB "an expression form (apply)"
 
 /-- `constructP`, without the `..base` form. -/
 partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp : Option Ty) : BM Ast.RExpr := do
@@ -3560,8 +3582,8 @@ partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp
   let s := ps.zip args
   let ind := (← read).ind
   let field (n : String) (e : Expr) (ft : Option Ty) (boxed : Bool) : BM Ast.RField := do
-    if boxed then refuseB "a boxed field"
     let r ← withReader ({ · with ind := ind + 1 }) (bArg e ft)
+    let r ← if boxed then do pure (Ast.RExpr.recCall s!"{← useRt "Rec"}::new" r) else pure r
     return .mk n (member n) (Ast.exprText (ind + 1) r == member n) r
   match decl with
   | some (.enum ..) =>
@@ -3594,9 +3616,61 @@ partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp
 /-- An argument of declared type `t` (`argStr`). -/
 partial def bArg (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
   match a with
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b] =>
+    let cast := match t with | some t => hasVar t | none => true
+    bArcLambda ps r b pre cast
   | .prim .«&lam» _ => refuseB "a closure"
-  | .lambda .. => refuseB "a closure"
   | _ => bUse a .val t
+
+/-- `lambdaBody`: the body of a closure, as a tree (one `ret` is written as an expression). -/
+partial def bLamBody (r : Ty) (b : List Stmt) : BM (List Ast.RStmt) := withReader ({ · with retTy := r }) do
+  let ind := (← read).ind
+  match b with
+  | [.return_ (.prim .«&lam» [.lit (.str pre), .lambda ps r' b'])] => return [.ret true (← bArcLambda ps r' b' pre true)]
+  | [.return_ (.lambda ps r' b')] => return [.ret true (← bArcLambda ps r' b' "" true)]
+  | [.return_ e] => return [.ret true (← bUse e .val (some r))]
+  | _ => bStmts b .tail (ind + 1)
+
+/-- `fnArg`: a closure the runtime calls in place (`.map(|x| …)`); `lend`: it is given references. -/
+partial def bFnArg (f : Expr) (lend : Bool) : BM Ast.RExpr := do
+  match f with
+  | .prim .«&lam» [_, .lambda ps r b] | .lambda ps r b =>
+    match ← (if lend then pure none else etaP ps b) with
+    | some (.call g _) => return .lam ps r (← bLamBody r b) (.name (← useSymbol g))
+    | some _ => refuseB "an eta-expanded function value"
+    | none =>
+      let ps' ← ps.mapM fun (n, _) => paramName n b
+      let body ← if lend then
+          withReader (fun c => { c with refLocals := ps.foldl (·.insert ·.1) c.refLocals }) (bLamBody r b)
+        else bLamBody r b
+      return .lam ps r body (.bar ps')
+  | _ => refuseB "a function value passed to the runtime"
+
+/-- `arcLambda`: a function value, `Arc::new(move |x: T| …)`. -/
+partial def bArcLambda (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (pre : String) (cast : Bool) :
+    BM Ast.RExpr := do
+  useArc
+  let fnTy ← ty (.fn (ps.map (·.2)) r)
+  let castO := if cast then some fnTy else none
+  let preVars := ((pre.splitOn ",").filter (!·.isEmpty))
+  match ← etaP ps b with
+  | some (.call g _) => return .lam ps r (← bLamBody r b) (.arc [] (some (← useSymbol g)) [] castO)
+  | some _ => refuseB "an eta-expanded function value"
+  | none =>
+  let params ← ps.mapM fun (n, t) => do pure s!"{← paramName n b}: {← ty t}"
+  let body ← withReader (fun c => { c with refLocals := preVars.foldl (·.erase ·) c.refLocals }) (bLamBody r b)
+  let env := (← read).env
+  let refLocals := (← read).refLocals
+  let localFns := (← read).localFns
+  let copies ← preVars.filterM fun x => do
+    if localFns.contains x then return true
+    match env[x]? with
+    | some t => isCopy t
+    | none => return false
+  let clones := preVars.filter fun x =>
+    !localFns.contains x && (!copies.contains x || refLocals.contains x)
+  let lets ← clones.mapM fun x => do pure ((← localId x), copies.contains x)
+  return .lam ps r body (.arc lets none params castO)
 
 partial def bCall (f : Name) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
   let id ← useSymbol f
@@ -3633,6 +3707,8 @@ partial def bCall (f : Name) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr :
 partial def bElem (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
   match a, t with
   | .lit (.nat n), some (.uint bits) => return .lit (.nat n) s!"{n}_u{bits}" 20
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b], _ => bArcLambda ps r b pre true
+  | .lambda ps r b, _ => bArcLambda ps r b "" true
   | _, _ => bArg a t
 
 /-- A `uN` receiver: a literal gets its type suffix (`uRecv`). -/
@@ -3653,6 +3729,13 @@ partial def bUint (op : IR.Prim) (bits : Nat) (name : String) (as : List Expr) :
   | "div", [a, b] =>
     return some (.prim op (.tmpl [.a 0 19, .s ".checked_div(", .a 1 1, .s ").unwrap_or(0)"] 19)
       [← bURecv a bits, ← bUse b .val (some t)])
+  | "mod", [a, b] =>
+    -- modulo zero is the dividend
+    if (pathOf? (unkeep a)).isSome || isLit a then
+      return some (.prim op (.tmpl [.a 0 19, .s ".checked_rem(", .a 1 1, .s ").unwrap_or(", .a 0 1, .s ")"] 19)
+        [← bURecv a bits, ← bUse b .val (some t)])
+    return some (.prim op (.tmpl [.s "{ let a = ", .a 0 0, .s "; a.checked_rem(", .a 1 1, .s ").unwrap_or(a) }"] 20)
+      [← bUse a .val (some t), ← bUse b .val (some t)])
   | "and", [a, b] => bitOp "&" 12 a b
   | "or", [a, b] => bitOp "|" 10 a b
   | "xor", [a, b] => bitOp "^" 11 a b
@@ -3660,6 +3743,13 @@ partial def bUint (op : IR.Prim) (bits : Nat) (name : String) (as : List Expr) :
     return some (.prim op (.infix "<<" 13 16 16) [← bUse a .val (some t), .lit (.nat k) (toString (k % bits)) 20])
   | "shr", [a, .lit (.nat k)] =>
     return some (.prim op (.infix ">>" 13 16 16) [← bUse a .val (some t), .lit (.nat k) (toString (k % bits)) 20])
+  | "shl", [a, b] | "shr", [a, b] =>
+    let m := if name == "shl" then "wrapping_shl" else "wrapping_shr"
+    let amt : List Ast.Piece :=
+      if bits == 32 then [.a 1 1, .s ")"]
+      else if bits == 64 then [.grp [.a 1 16, .s " as u32"], .s ")"]
+      else [.s "u32::from(", .a 1 1, .s "))"]
+    return some (.prim op (.tmpl ([.a 0 19, .s s!".{m}("] ++ amt) 19) [← bURecv a bits, ← bUse b .val (some t)])
   | "not", [a] => return some (.prim op (.prefix "!") [← bUse a .val (some t)])
   | "eq", [a, b] => return some (← bCmp op "==" (some t) a b)
   | "lt", [a, b] => return some (← bCmp op "<" (some t) a b)
@@ -3671,6 +3761,135 @@ partial def bUint (op : IR.Prim) (bits : Nat) (name : String) (as : List Expr) :
     return some (.prim op (.tmpl [.s s!"{n}::from(u64::from(", .a 0 1, .s "))"] 19) [← bUse a .val (some t)])
   | "of_nat", [a] =>
     return some (.prim op (.tmpl [.a 0 19, .s s!".to_u{bits}_wrapping()"] 19) [← bUse a .place none])
+  | _, _ => return none
+
+
+/-- A `sN` receiver: a literal gets its type suffix (`sRecv` of `sintPrim`). -/
+partial def bSRecv (e : Expr) (bits : Nat) : BM Ast.RExpr := do
+  match e with
+  | .lit l@(.sint _ k) => return .lit l s!"{k}i{bits}" (if k < 0 then 17 else 20)
+  | _ => bUse e .val (some (.sint bits))
+
+/-- `sintPrim`. -/
+partial def bSint (op : IR.Prim) (bits : Nat) (name : String) (as : List Expr) : BM (Option Ast.RExpr) := do
+  let t := Ty.sint bits
+  let zero := s!"0i{bits}"
+  let minv := if bits == 64 then "i64::MIN" else s!"{(-(2 ^ (bits - 1) : Int))}i{bits}"
+  let bitOp (sym : String) (p : Nat) (a b : Expr) : BM (Option Ast.RExpr) := do
+    return some (.prim op (.infix sym p 16 16) [← bUse a .val (some t), ← bUse b .val (some t)])
+  let cmp (sym : String) (a b : Expr) : BM (Option Ast.RExpr) := do
+    return some (.prim op (.infix sym 9 10 10) [← bUse a .val (some t), ← bUse b .val (some t)])
+  match name, as with
+  | "add", [a, b] => return some (.prim op (.method "wrapping_add") [← bSRecv a bits, ← bUse b .val (some t)])
+  | "sub", [a, b] => return some (.prim op (.method "wrapping_sub") [← bSRecv a bits, ← bUse b .val (some t)])
+  | "mul", [a, b] => return some (.prim op (.method "wrapping_mul") [← bSRecv a bits, ← bUse b .val (some t)])
+  | "div", [a, b] =>
+    return some (.prim op (.tmpl [.a 0 19, .s ".checked_div(", .a 1 1, .s ").unwrap_or(if ", .grp [.a 1 10, .s " == 0"],
+      .s s!" \{ {zero} } else \{ {minv} })"] 20) [← bSRecv a bits, ← bUse b .val (some t)])
+  | "mod", [a, b] =>
+    return some (.prim op (.tmpl [.a 0 19, .s ".checked_rem(", .a 1 1, .s ").unwrap_or(if ", .grp [.a 1 10, .s " == 0"],
+      .s " { ", .a 0 1, .s s!" } else \{ {zero} })"] 20) [← bSRecv a bits, ← bUse b .val (some t)])
+  | "and", [a, b] => bitOp "&" 12 a b
+  | "or", [a, b] => bitOp "|" 10 a b
+  | "xor", [a, b] => bitOp "^" 11 a b
+  | "not", [a] => return some (.prim op (.prefix "!") [← bUse a .val (some t)])
+  | "neg", [a] => return some (.prim op (.method "wrapping_neg") [← bSRecv a bits])
+  | "abs", [a] => return some (.prim op (.method "wrapping_abs") [← bSRecv a bits])
+  | "shl", [a, b] | "shr", [a, b] =>
+    let m := if name == "shl" then "wrapping_shl" else "wrapping_shr"
+    match b with
+    | .lit l@(.sint _ k) =>
+      return some (.prim op (.tmpl [.a 0 19, .s s!".{m}(", .a 1 1, .s ")"] 19)
+        [← bSRecv a bits, .lit l s!"{k % (bits : Int)}u32" 20])
+    | _ =>
+      return some (.prim op (.tmpl [.a 0 19, .s s!".{m}(", .grp [.par [.a 1 19, .s s!".rem_euclid({bits})"], .s " as u32"], .s ")"] 19)
+        [← bSRecv a bits, ← bUse b .val (some t)])
+  | "eq", [a, b] => cmp "==" a b
+  | "lt", [a, b] => cmp "<" a b
+  | "le", [a, b] => cmp "<=" a b
+  | "pow", [a, b] =>
+    return some (.prim op (.func s!"crate::rt::sint_pow{bits}") [← bSRecv a bits, ← bUse b .ref (some .nat)])
+  | "to_nat", [a] => do
+    let n ← useRt "Nat"
+    return some (.prim op (.tmpl [.s "if ", .grp [.a 0 10, .s " < 0"], .s s!" \{ {n}::from(0u64) } else \{ {n}::from(", .grp [.a 0 16, .s " as u64"],
+      .s ") }"] 20) [← bUse a .val (some t)])
+  | "to_int", [a] => do
+    let i ← useRt "Int"
+    return some (.prim op (.tmpl (if bits == 64 then [.s s!"{i}::from(", .a 0 1, .s ")"] else [.s s!"{i}::from(", .grp [.a 0 16, .s " as i64"], .s ")"]) 19)
+      [← bUse a .val (some t)])
+  | "to_uint", [a] => return some (.prim op (.tmpl [.a 0 16, .s s!" as u{bits}"] 16) [← bUse a .val (some t)])
+  | "of_nat", [a] => return some (.prim op (.tmpl [.a 0 19, .s s!".to_i{bits}_wrapping()"] 19) [← bUse a .place none])
+  | "of_int", [a] => return some (.prim op (.func s!"crate::rt::sint_of_int{bits}") [← bUse a .ref (some .int)])
+  | "of_bool", [a] =>
+    return some (.prim op (.tmpl [.s "if ", .a 0 1, .s s!" \{ 1i{bits} } else \{ 0i{bits} }"] 20) [← bUse a .val (some .bool)])
+  | "of_uint", [a] =>
+    return some (.prim op (.tmpl [.a 0 16, .s s!" as i{bits}"] 16) [← bUse a .val (some (.uint bits))])
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      let toBits := (name'.drop 7).toNat!
+      return some (.prim op (.tmpl [.a 0 16, .s s!" as i{toBits}"] 16) [← bUse a .val (some (.sint bits))])
+    else return none
+  | _, _ => return none
+
+/-- The `Float` primitives. -/
+partial def bFloat (op : IR.Prim) (as : List Expr) : BM (Option Ast.RExpr) := do
+  let fl : Option Ty := some .float
+  let rtf (n : String) (args : List (Expr × Option Ty)) : BM (Option Ast.RExpr) := do
+    let f ← rtFn n
+    return some (.prim op (.func f) (← args.mapM fun (a, t) => bUse a .val t))
+  let castTo (ty : String) (a : Expr) (t : Option Ty) : BM (Option Ast.RExpr) := do
+    return some (.prim op (.tmpl [.a 0 16, .s s!" as {ty}"] 16) [← bUse a .val t])
+  let meth (n : String) (a : Expr) : BM (Option Ast.RExpr) := do
+    return some (.prim op (.method n) [← bUse a .val fl])
+  match op, as with
+  | IR.Prim.float .add, [a, b] => rtf "float_add" [(a, fl), (b, fl)]
+  | IR.Prim.float .sub, [a, b] => rtf "float_sub" [(a, fl), (b, fl)]
+  | IR.Prim.float .mul, [a, b] => rtf "float_mul" [(a, fl), (b, fl)]
+  | IR.Prim.float .div, [a, b] => rtf "float_div" [(a, fl), (b, fl)]
+  | IR.Prim.float .eq, [a, b] => return some (← bCmp op "==" fl a b)
+  | IR.Prim.float .lt, [a, b] => return some (← bCmp op "<" fl a b)
+  | IR.Prim.float .le, [a, b] => return some (← bCmp op "<=" fl a b)
+  | IR.Prim.float .neg, [a] => rtf "float_neg" [(a, fl)]
+  | IR.Prim.float .floor, [a] => rtf "float_floor" [(a, fl)]
+  | IR.Prim.float .ceil, [a] => rtf "float_ceil" [(a, fl)]
+  | IR.Prim.float .round, [a] => rtf "float_round" [(a, fl)]
+  | IR.Prim.float .abs, [a] => rtf "float_abs" [(a, fl)]
+  | IR.Prim.float .sqrt, [a] => rtf "float_sqrt" [(a, fl)]
+  | IR.Prim.float .min, [a, b] => rtf "float_min" [(a, fl), (b, fl)]
+  | IR.Prim.float .max, [a, b] => rtf "float_max" [(a, fl), (b, fl)]
+  | IR.Prim.float .is_nan, [a] => meth "is_nan" a
+  | IR.Prim.float .is_inf, [a] => meth "is_infinite" a
+  | IR.Prim.float .is_finite, [a] => meth "is_finite" a
+  | IR.Prim.float .pow, [a, b] => rtf "float_pow" [(a, fl), (b, fl)]
+  | IR.Prim.float .to_string, [a] => rtf "float_to_string" [(a, fl)]
+  | IR.Prim.float .to_bits, [a] => meth "to_bits" a
+  | IR.Prim.float .of_bits, [a] => rtf "float_of_bits" [(a, some (.uint 64))]
+  | IR.Prim.float .of_nat, [n] => rtf "float_of_nat" [(n, some .nat)]
+  | IR.Prim.float .of_int, [n] => rtf "float_of_int" [(n, some .int)]
+  | IR.Prim.float .from_uint64, [n] => castTo "f64" n (some (.uint 64))
+  | IR.Prim.float .from_uint32, [n] => castTo "f64" n (some (.uint 32))
+  | IR.Prim.float .from_uint16, [n] => castTo "f64" n (some (.uint 16))
+  | IR.Prim.float .from_uint8, [n] => castTo "f64" n (some (.uint 8))
+  | IR.Prim.float .to_uint64, [x] => castTo "u64" x fl
+  | IR.Prim.float .to_uint32, [x] => castTo "u32" x fl
+  | IR.Prim.float .to_uint16, [x] => castTo "u16" x fl
+  | IR.Prim.float .to_uint8, [x] => castTo "u8" x fl
+  | IR.Prim.float .to_int8, [x] => castTo "i8" x fl
+  | IR.Prim.float .to_int16, [x] => castTo "i16" x fl
+  | IR.Prim.float .to_int32, [x] => castTo "i32" x fl
+  | IR.Prim.float .to_int64, [x] => castTo "i64" x fl
+  | IR.Prim.float .from_int8, [n] =>
+    return some (.prim op (.func "crate::rt::float_from_int8") [← bUse n .val (some (.sint 8))])
+  | IR.Prim.float .from_int16, [n] =>
+    return some (.prim op (.func "crate::rt::float_from_int16") [← bUse n .val (some (.sint 16))])
+  | IR.Prim.float .from_int32, [n] =>
+    return some (.prim op (.func "crate::rt::float_from_int32") [← bUse n .val (some (.sint 32))])
+  | IR.Prim.float .from_int64, [n] =>
+    return some (.prim op (.func "crate::rt::float_from_int64") [← bUse n .val (some (.sint 64))])
+  | IR.Prim.float .of_scientific, [m, s, e] =>
+    let f ← rtFn "float_of_scientific"
+    return some (.prim op (.func f) [.borrow (← bUse m .val (some .nat)), ← bUse s .val (some .bool),
+      .borrow (← bUse e .val (some .nat))])
   | _, _ => return none
 
 /-- `arith`. -/
@@ -3691,11 +3910,22 @@ partial def bCmp (op : IR.Prim) (o : String) (t : Option Ty) (a b : Expr) : BM A
   let r ← bUse b .cmp t
   return .prim op (.infix o 9 10 10) [l, r]
 
+/-- `bool_not` of the comparison `eq a b`, written `a != b`. -/
+partial def bNegCmp (op eq : IR.Prim) (a b : Expr) : BM Ast.RExpr := do
+  let t : Option Ty := match eq with
+    | .nat_eq => some .nat | .int_eq => some .int | .char_eq => some .char | .bool_eq => some .bool | _ => none
+  let inner ← bCmp eq "==" t a b
+  return .prim op (.negOf "!=") [inner]
+
 partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
   if let some (bits, name) := uintOp? op then
     if let some r ← bUint op bits name as then return r
     refuseB s!"the fixed-width primitive {op.name}"
-  if (Common.sintOpAny? op).isSome then refuseB "a signed fixed-width primitive"
+  if let some (bits, name) := Common.sintOpAny? op then
+    if let some r ← bSint op bits name as then return r
+    refuseB s!"the signed fixed-width primitive {op.name}"
+  if let IR.Prim.float _ := op then
+    if let some r ← bFloat op as then return r
   match op, as with
   | .nat_add, [a, b] => bArith op "+" 14 .nat a b
   | .nat_sub, [a, b] => bArith op "-" 14 .nat a b
@@ -3718,10 +3948,13 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .bool_eq, [a, b] => bCmp op "==" (some .bool) a b
   | .enum_eq, [a, b] => bCmp op "==" none a b
   | .char_eq, [a, b] => bCmp op "==" (some .char) a b
+  | .bool_not, [.prim .string_eq [a, b]] =>
+    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a negated comparison with the empty string"
+    let inner ← bCmp .string_eq "==" (some .string) a b
+    return .prim op (.negOf "!=") [inner]
   | .bool_not, [.prim eq [a, b]] =>
     match eq with
-    | .nat_eq | .int_eq | .char_eq | .bool_eq | .enum_eq => refuseB "a negated comparison"
-    | .string_eq => refuseB "a negated comparison"
+    | .nat_eq | .int_eq | .char_eq | .bool_eq | .enum_eq => bNegCmp op eq a b
     | _ => return .prim op (.prefix "!") [← bUse (.prim eq [a, b]) .val (some .bool)]
   | .bool_not, [a] => return .prim op (.prefix "!") [← bUse a .val (some .bool)]
   | .index_add, [i, k] => return .prim op (.infix "+" 14 14 15) [← bUse i .val (some .index), ← bUse k .val (some .index)]
@@ -3737,7 +3970,10 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .nat_max, [a, b] => return .prim op (.method "max") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
   | .nat_min, [a, b] => return .prim op (.method "min") [← bUse a .val (some .nat), ← bUse b .val (some .nat)]
   | .nat_repr, [n] | .int_repr, [n] => return .prim op (.method "to_string") [← bUse n .place none]
-  | .int_neg, [.prim .int_of_nat [.lit (.nat _)]] => refuseB "the negation of a literal"
+  | .int_neg, [a@(.prim .int_of_nat [.lit (.nat n)])] =>
+    if n < 2 ^ 63 then
+      return .prim op (.tmpl [.s s!"{← useRt "Int"}::from(-", .a 0 1, .s ")"] 19) [← bUse a .opnd (some .int)]
+    refuseB "the negation of a literal"
   | .int_neg, [a] => return .prim op (.prefix "-") [← bUse a .opnd (some .int)]
   | .int_of_nat, [a] => do
     let i ← useRt "Int"
@@ -3759,7 +3995,7 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .stack_new, [] => return .prim op (.func s!"{← useRt "List"}::new") []
   | .stack_push, [a, x] => return .prim op (.method "push") [← bUse a .val none, ← bArg x (← elemTy a)]
   | .stack_top, [a] => return .prim op (.tmpl [.a 0 19, .s ".last().unwrap()"] 19) [← bUse a .place none]
-  | .stack_take, [_] => refuseB "the primitive stack_take (the IR evaluator has no meaning for it)"
+  | .stack_take, [_] => refuseB "the primitive stack_take (a take of a non-local)"
   | .stack_pop, [a] => return .prim op (.method "pop") [← bUse a .val none]
   | .list_nil, [] | .array_empty, [] => return .prim op (.func s!"{← useRt "List"}::new") []
   | .list_at, [xs, i] =>
@@ -3850,29 +4086,219 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .string_prev, [x, p] => return .prim op (.func (← rtFn "str_prev")) [← bUse x .ref none, ← bUse p .ref (some .nat)]
   | .string_extract, [x, a, b] =>
     return .prim op (.func (← rtFn "str_extract")) [← bUse x .ref none, ← bUse a .ref (some .nat), ← bUse b .ref (some .nat)]
+  | .map_get_d, [m, k, d] | (IR.Prim.tmap .get_d), [m, k, d] => do
+    let (kt, vt) ← mapKV m none
+    return .prim op (.method "get_d") [← bUse m .place none, ← bUse k .ref kt, ← bUse d .val vt]
+  | .option_get_d, [o, d] => do
+    let et ← match ← typeOf o with
+      | some (.option t) => pure (some t)
+      | _ => pure exp
+    let r ← bUse o .val none
+    let dd ← bUse d .val et
+    let empties := ["List::new()", "rt::List::new()", "String::new()", "Map::new()", "rt::Map::new()"]
+    if empties.contains (Ast.exprText 0 dd) then
+      return .prim op (.tmpl [.a 0 19, .s ".unwrap_or_default()"] 19) [r, dd]
+    return .prim op (.method "unwrap_or") [r, dd]
+  | .array_set, [xs, i, x] =>
+    return .prim op (.method "set") [← bUse xs .val none, ← bUse i .ref (some .nat), ← bArg x (← elemTy xs)]
+  | .char_to_nat, [c] =>
+    let n ← useRt "Nat"
+    return .prim op (.tmpl [.s s!"{n}::from(u64::from(", .a 0 1, .s "))"] 19) [← bUse c .val (some .char)]
+  | .map_insert, [m, k, x] | (IR.Prim.tmap .insert), [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return .prim op (.method "insert") [← bUse m .val (← mapTyOf m exp), ← bUse k .val kt, ← bUse x .val vt]
+  | .map_insert_if_new, [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return .prim op (.method "insert_if_new") [← bUse m .val (← mapTyOf m exp), ← bUse k .val kt, ← bUse x .val vt]
+  | .set_of_list, [xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "Map"}::new().set_insert_many(", .a 0 1, .s ")"] 19) [← bUse xs .val none]
+  | .map_of_list, [xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "Map"}::new().insert_many(", .a 0 1, .s ")"] 19) [← bUse xs .val none]
+  | .map_insert_many, [m, xs] => return .prim op (.method "insert_many") [← bUse m .val none, ← bUse xs .val none]
+  | .set_insert_many, [m, xs] => return .prim op (.method "set_insert_many") [← bUse m .val none, ← bUse xs .val none]
+  | .map_keys, [m] | (IR.Prim.tmap .keys), [m] =>
+    return .prim op (.tmpl [.a 0 19, .s ".key_list()"] 19) [← bUse m .place none]
+  | .map_to_list, [m] | (IR.Prim.tmap .to_list), [m] =>
+    return .prim op (.tmpl [.a 0 19, .s ".to_list()"] 19) [← bUse m .place none]
+  | .map_values, [m] | (IR.Prim.tmap .values), [m] =>
+    return .prim op (.tmpl [.a 0 19, .s ".value_list()"] 19) [← bUse m .place none]
+  | (IR.Prim.tmap .min_key), [m] => return .prim op (.tmpl [.a 0 19, .s ".min_key()"] 19) [← bUse m .place none]
+  | (IR.Prim.tmap .max_key), [m] => return .prim op (.tmpl [.a 0 19, .s ".max_key()"] 19) [← bUse m .place none]
+  | (IR.Prim.tmap .size), [m] => return .prim op (.tmpl [.a 0 19, .s ".size()"] 19) [← bUse m .place none]
+  | (IR.Prim.tmap .is_empty), [m] => return .prim op (.tmpl [.a 0 19, .s ".is_empty()"] 19) [← bUse m .place none]
+  | (IR.Prim.tmap .contains), [m, k] => return .prim op (.method "contains_key") [← bUse m .place none, ← bUse k .ref none]
+  | (IR.Prim.tmap .get), [m, k] => return .prim op (.method "get_opt") [← bUse m .place none, ← bUse k .ref none]
+  | (IR.Prim.tmap .erase), [m, k] => return .prim op (.method "erase") [← bUse m .val none, ← bUse k .ref none]
+  | .list_foldl, [f, init, xs] =>
+    return .prim op (mcall 2 "fold" [1, 0]) [← bFnArg f false, ← bUse init .val exp, ← bUse xs .val none]
+  | .list_foldr, [f, init, xs] =>
+    return .prim op (mcall 2 "foldr" [1, 0]) [← bFnArg f false, ← bUse init .val exp, ← bUse xs .val none]
+  | .list_map, [f, xs] => do
+    let pt ← match f with
+      | .prim .«&lam» [_, .lambda ((_, t) :: _) _ _] | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | _ => match ← typeOf f with
+        | some (.fn (t :: _) _) => pure (some t)
+        | _ => pure none
+    return .prim op (mcall 1 "map" [0]) [← bFnArg f false, ← bUse xs .val (pt.map .list)]
+  | .list_filter, [p, xs] => return .prim op (mcall 1 "filter" [0]) [← bFnArg p true, ← bUse xs .val none]
+  | .list_filter_map, [f, xs] => return .prim op (mcall 1 "filter_map" [0]) [← bFnArg f false, ← bUse xs .val none]
+  | .list_any, [xs, p] => return .prim op (.method "any") [← bUse xs .place none, ← bFnArg p true]
+  | .list_all, [xs, p] => return .prim op (.method "all") [← bUse xs .place none, ← bFnArg p true]
+  | .list_find, [p, xs] => return .prim op (mcall 1 "find" [0]) [← bFnArg p true, ← bUse xs .place none]
+  | .list_partition, [p, xs] => return .prim op (mcall 1 "partition" [0]) [← bFnArg p true, ← bUse xs .val none]
+  | .list_zip_with, [f, xs, ys] =>
+    return .prim op (mcall 1 "zip_with" [2, 0]) [← bFnArg f false, ← bUse xs .val none, ← bUse ys .val none]
+  | .list_map_idx, [f, xs] => return .prim op (mcall 1 "map_idx" [0]) [← bFnArg f false, ← bUse xs .val none]
+  | .list_merge_sort, [xs, le] => return .prim op (.method "merge_sort") [← bUse xs .val none, ← bFnArg le false]
+  | .array_modify, [xs, i, f] =>
+    return .prim op (.method "modify") [← bUse xs .val none, ← bUse i .ref (some .nat), ← bFnArg f false]
+  | .option_map, [f, o] =>
+    if isIdLam f then refuseB "an identity map"
+    let g ← bFnArg f false
+    return .prim op (mcall 1 "map" [0]) [g, ← bUse o .val none]
+  | .map_alter, [m, k, f] => return .prim op (.method "alter") [← bUse m .val none, ← bUse k .val none, ← bFnArg f false]
+  | .map_modify, [m, k, f] => return .prim op (.method "modify") [← bUse m .val none, ← bUse k .val none, ← bFnArg f false]
+  | .map_filter, [f, m] => return .prim op (mcall 1 "filter" [0]) [← bFnArg f true, ← bUse m .val none]
+  | .map_all, [m, f] => return .prim op (.method "all") [← bUse m .place none, ← bFnArg f true]
+  | .map_any, [m, f] => return .prim op (.method "any") [← bUse m .place none, ← bFnArg f true]
+  | .set_filter, [f, m] => return .prim op (mcall 1 "set_filter" [0]) [← bFnArg f true, ← bUse m .val none]
+  | .set_all, [m, f] => return .prim op (.method "set_all") [← bUse m .place none, ← bFnArg f true]
+  | .set_any, [m, f] => return .prim op (.method "set_any") [← bUse m .place none, ← bFnArg f true]
+  | .array_foldl, [f, init, xs, a, b] =>
+    return .prim op (mcall 2 "fold_range" [1, 0, 3, 4])
+      [← bFnArg f false, ← bUse init .val exp, ← bUse xs .val none, ← bUse a .ref (some .nat), ← bUse b .ref (some .nat)]
+  | .array_any, [xs, f, a, b] =>
+    return .prim op (mcall 0 "any_range" [1, 2, 3])
+      [← bUse xs .place none, ← bFnArg f true, ← bUse a .ref (some .nat), ← bUse b .ref (some .nat)]
+  | .array_all, [xs, f, a, b] =>
+    return .prim op (mcall 0 "all_range" [1, 2, 3])
+      [← bUse xs .place none, ← bFnArg f true, ← bUse a .ref (some .nat), ← bUse b .ref (some .nat)]
+  | .array_filter, [f, xs, a, b] =>
+    return .prim op (mcall 1 "filter_range" [0, 2, 3])
+      [← bFnArg f true, ← bUse xs .val none, ← bUse a .ref (some .nat), ← bUse b .ref (some .nat)]
+  | (IR.Prim.tmap .foldl), [f, init, m] =>
+    return .prim op (mcall 2 "foldl" [1, 0]) [← bFnArg f false, ← bUse init .val none, ← bUse m .place none]
+  | (IR.Prim.tmap .set_foldl), [f, init, m] =>
+    return .prim op (mcall 2 "foldl_keys" [1, 0]) [← bFnArg f false, ← bUse init .val none, ← bUse m .place none]
+  | (IR.Prim.tmap .filter), [f, m] => return .prim op (mcall 1 "filter" [0]) [← bFnArg f true, ← bUse m .val none]
+  | (IR.Prim.tmap .set_filter), [f, m] => return .prim op (mcall 1 "filter_keys" [0]) [← bFnArg f true, ← bUse m .val none]
+  | (IR.Prim.tmap .all), [m, f] => return .prim op (.method "all") [← bUse m .place none, ← bFnArg f true]
+  | (IR.Prim.tmap .any), [m, f] => return .prim op (.method "any") [← bUse m .place none, ← bFnArg f true]
+  | (IR.Prim.tmap .set_all), [m, f] => return .prim op (.method "all_keys") [← bUse m .place none, ← bFnArg f true]
+  | (IR.Prim.tmap .set_any), [m, f] => return .prim op (.method "any_keys") [← bUse m .place none, ← bFnArg f true]
+  | (IR.Prim.tmap .empty), [a] => return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::new()"] 19) [← bUse a .val none]
+  | (IR.Prim.tmap .set_of_list), [a, xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::of_keys(", .a 1 1, .s ")"] 19) [← bUse a .val none, ← bUse xs .val none]
+  | (IR.Prim.tmap .of_list), [a, xs] =>
+    return .prim op (.tmpl [.s s!"{← useRt "TreeMap"}::of_list(", .a 1 1, .s ")"] 19) [← bUse a .val none, ← bUse xs .val none]
+  | .except_ok, [x] =>
+    let t := match exp with | some (.except _ a) => some a | _ => none
+    return .prim op (.func "Ok") [← bArg x t]
+  | .except_error, [x] =>
+    let t := match exp with | some (.except e _) => some e | _ => none
+    return .prim op (.func "Err") [← bArg x t]
+  | .list_replicate, [n, a] =>
+    return .prim op (.func s!"{← useRt "List"}::replicate") [← bUse n .ref (some .nat), ← bUse a .val none]
+  | .array_to_list, [xs] => return .prim op .id [← bUse xs .val exp]
+  | .array_to_list_aux, [xs, acc] => return .prim op (mcall 1 "append" [0]) [← bUse xs .val none, ← bUse acc .val none]
+  | .list_zip, [xs, ys] => return .prim op (.method "zip") [← bUse xs .val none, ← bUse ys .val none]
+  | .list_zip_idx, [xs, k] => return .prim op (.method "zip_idx") [← bUse xs .val none, ← bUse k .ref (some .nat)]
+  | .list_erase_idx, [xs, i] => return .prim op (.method "erase_idx") [← bUse xs .val none, ← bUse i .ref (some .nat)]
+  | .array_erase_idx_bang, [xs, i] =>
+    return .prim op (.method "erase_idx_bang") [← bUse xs .val none, ← bUse i .ref (some .nat)]
+  | .string_to_utf8, [x] => return .prim op (.func (← rtFn "str_utf8")) [← bUse x .ref none]
+  | .n53_add, [x, y] => return .prim op (.func (← useRt "add_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_sub, [x, y] => return .prim op (.func (← useRt "sub_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_mul, [x, y] => return .prim op (.func (← useRt "mul_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_div, [x, y] => return .prim op (.func (← useRt "div_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_mod, [x, y] => return .prim op (.func (← useRt "mod_n53")) [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .i53_add, [x, y] => return .prim op (.func (← useRt "add_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_sub, [x, y] => return .prim op (.func (← useRt "sub_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_mul, [x, y] => return .prim op (.func (← useRt "mul_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_div, [x, y] => return .prim op (.func (← useRt "div_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .i53_mod, [x, y] => return .prim op (.func (← useRt "mod_i53")) [← bUse x .val (some (.bounded true)), ← bUse y .val (some (.bounded true))]
+  | .n53_of_nat, [x] => return .prim op (.func (← useRt (IR.Prim.name .n53_of_nat))) [.borrow (← bUse x .place none)]
+  | .i53_of_int, [x] => return .prim op (.func (← useRt (IR.Prim.name .i53_of_int))) [.borrow (← bUse x .place none)]
+  | .n53_to_nat, [x] => return .prim op (.func s!"{← useRt "Nat"}::from") [← bUse x .val (some (.bounded false))]
+  | .i53_to_int, [x] => return .prim op (.func s!"{← useRt "Int"}::from") [← bUse x .val (some (.bounded true))]
+  | .n53_to_i53, [x] => return .prim op (.func (← useRt (IR.Prim.name .n53_to_i53))) [← bUse x .val (some (.bounded false))]
+  | .i53_to_n53, [x] => return .prim op (.func (← useRt (IR.Prim.name .i53_to_n53))) [← bUse x .val (some (.bounded true))]
+  | .i53_neg, [x] => return .prim op (.func (← useRt "neg_i53")) [← bUse x .val (some (.bounded true))]
+  | .n53_min, [x, y] | .i53_min, [x, y] =>
+    return .prim op (.method "min") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
+  | .n53_max, [x, y] | .i53_max, [x, y] =>
+    return .prim op (.method "max") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
   | _, _ => refuseB s!"the primitive {op.name}"
-end
 
-mutual
-/-- A block's statements (`block`, `stmt`); `tail`: its last statement is its value. -/
-partial def bStmts (b : List Stmt) (tail : Bool) (ind : Nat) : BM (List Ast.RStmt) := do
+/-- A block's statements (`block`, `stmt`); in `.tail`/`.value` mode its last statement is its value. -/
+partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt) := do
   let n := b.length
   -- shapes `block` rewrites before it prints them
-  if b.any (fun | .declare .. => true | _ => false) then refuseB "a join point"
-  if tail then
-    match b.reverse with
-    | .return_ (.var x) :: .let_ y _ _ :: _ => if x == y then refuseB "a let that is returned" else pure ()
-    | _ => pure ()
+  match m, (b.reverse : List Stmt) with
+  | .tail, Stmt.return_ (.var x) :: Stmt.let_ y _ _ :: _ =>
+    if x == y then refuseB "a let that is returned"
+  | .value [_], Stmt.assign [(_, .var x)] :: Stmt.let_ y _ _ :: _ =>
+    if x == y then refuseB "a let that is returned"
+  | _, _ => pure ()
+  -- join point variables initialised by the statement that assigns them (`block`)
+  let arr := b.toArray
+  let mut inits : Std.HashMap Nat (List String) := {}
+  let mut skip : Std.HashSet Nat := {}
+  for i in [0:arr.size] do
+    let Stmt.declare nm _ := (arr[i]! : Stmt) | continue
+    if skip.contains i then continue
+    let mut j := i + 1
+    while j < arr.size && !(assignTargets [arr[j]!]).contains nm do
+      j := j + 1
+    if j >= arr.size || inits.contains j then continue
+    let some (some ts) := termB [arr[j]!] | continue
+    if !ts.contains nm then continue
+    -- every target declared here, before `j`, and not assigned after it
+    let decls := (List.range j).filter fun k => match arr[k]! with
+      | .declare mm _ => ts.contains mm
+      | _ => false
+    if decls.length != ts.length then continue
+    if !(assignTargets (arr.toList.drop (j + 1))).toList.all (!ts.contains ·) then continue
+    inits := inits.insert j ts
+    for k in decls do skip := skip.insert k
   let mut out : Array Ast.RStmt := #[]
-  for (s, i) in b.zipIdx do
-    out := out.push (← withReader ({ · with ind }) (bStmt s (tail && i + 1 == n) ind))
+  for i in [0:n] do
+    let st := arr[i]!
+    let mi := if i + 1 == n then m else BMode.stmt
+    match inits[i]? with
+    | some ts =>
+      let ids ← ts.mapM fun x => localId x
+      let pat := match ids with | [x] => x | _ => s!"({", ".intercalate ids})"
+      match st with
+      | .if_ .. | .match_ .. =>
+        let r ← withReader ({ · with ind }) (bStmt st (.value ts) ind)
+        out := out.push (match r with
+          | .if_ _ c t e => .if_ (some pat) c t e
+          | .match_ _ sc ty arms d => .match_ (some pat) sc ty arms d
+          | r => r)
+      | .assign ats =>
+        let env := (← read).env
+        out := out.push (.assignJoin pat (← ats.mapM fun (nm, e) => do pure ⟨nm, ← localId nm, ← bArg e env[nm]?⟩))
+      | _ => refuseB "a join point initialised by something else"
+    | none =>
+      match st with
+      | .declare nm t =>
+        let mutable := (loopAssigned (arr.toList.drop (i + 1))).contains nm
+        let tt ← if skip.contains i then pure "" else ty t
+        out := out.push (.declare nm (← localId nm) t mutable tt)
+      | _ => out := out.push (← withReader ({ · with ind }) (bStmt st mi ind))
   return out.toList
 
-partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
+partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
   match s with
   | .let_ n t e =>
     if (← read).localFns.contains n then refuseB "a local function"
     let id ← localId n
+    -- a function value is cast to `Arc<dyn Fn>`
+    match e with
+    | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => return .let_ n id t false "" (← bArcLambda ps r b pre true)
+    | .lambda ps r b => return .let_ n id t false "" (← bArcLambda ps r b "" true)
+    | _ => pure ()
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     return .let_ n id t false annot (← bArg e (some t))
   | .var_ n t e =>
@@ -3880,7 +4306,7 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     return .let_ n id t true annot (← bArg e (some t))
   | .declare .. => refuseB "a join point"
-  | .match_ d (.named n _) arms dflt =>
+  | .match_ d mty@(.named n _) arms dflt =>
     -- `matchExpr`'s plain form for a user type; what it rewrites (`matches!`, an unboxed field) is refused
     let decl := (← read).types[n]?
     let tn ← useSymbol n
@@ -3896,8 +4322,12 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     let scrut ← if anyBind then bUse d .val none else bUse d .place none
     let mut rarms : Array Ast.RArm := #[]
     for .mk c bs b in arms do
-      for (f, _) in usedBinds bs b do
-        if ← isBoxed n c f then refuseB "a boxed field"
+      -- a `Box`ed field is unboxed where it is bound
+      let mut pre : List String := []
+      for (f, l) in usedBinds bs b do
+        if ← isBoxed n c f then
+          let lid ← localId l
+          pre := pre ++ [s!"let {lid} = {← useRt "Rec"}::unwrap_or_clone({lid});"]
       let fs := ((ctors.find? (·.1 == c)).map (·.2)).getD []
       let used := usedBinds bs b
       let pat ← if fs.isEmpty then pure s!"{tn}::{ctorName c}"
@@ -3908,14 +4338,39 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
             pure (if lid == member f then lid else s!"{member f}: {lid}")
           let rest := if used.length < fs.length then [".."] else []
           pure s!"{tn}::{ctorName c} \{ {", ".intercalate (parts ++ rest)} }"
-      rarms := rarms.push (.mk c bs pat (← bStmts b tail (ind + 2)))
+      rarms := rarms.push (.mk c bs pat pre (← bStmts b m (ind + 2)))
     let dflt' ← match dflt with
-      | some b => do pure (some (← bStmts b tail (ind + 2)))
+      | some b => do pure (some (← bStmts b m (ind + 2)))
       | none => pure none
-    return .match_ tail scrut rarms.toList dflt'
+    return .match_ none scrut mty rarms.toList dflt'
+  | .match_ d mty@(.option et) arms dflt =>
+    -- `matchExpr`'s plain form for an option: `match o { None => …, Some(x) => … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (_, noneB) := armOf' "none"
+    let (sbs, someB) := armOf' "some"
+    match usedBinds sbs someB with
+    | [] => refuseB "a match on an option that binds nothing"
+    | (_, l) :: _ =>
+      if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
+      let lid ← localId l
+      let scrut ← bUse d .val none
+      let nonePat := "None"
+      let somePat := s!"Some({lid})"
+      let rarms ← arms.mapM fun (a : Arm) => match a with
+        | .mk c bs b => do pure (Ast.RArm.mk c bs (if c == "none" then nonePat else somePat) [] (← bStmts b m (ind + 2)))
+      -- the arms in the order `None`, `Some`
+      let rarms := (rarms.filter fun | .mk c .. => c == "none") ++ (rarms.filter fun | .mk c .. => c != "none")
+      let _ := noneB
+      return .match_ none scrut mty rarms none
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env
+    if let .value tgs := m then
+      if ts.map (·.1) == tgs then
+        return .assignVal (← ts.mapM fun (n, e) => do pure ⟨n, ← localId n, ← bArg e env[n]?⟩)
     match ts with
     | [(n, .prim .index_add [i, k])] =>
       if (match unkeep i with | .var x => x == n | _ => false) then
@@ -3924,12 +4379,49 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     | [(n, e)] => return .assign [⟨n, ← localId n, ← bArg e env[n]?⟩]
     | _ => return .assign (← ts.mapM fun (n, e) => do pure ⟨n, ← localId n, ← bArg e env[n]?⟩)
   | .continue_ => return .continue_
-  | .return_ e => return .ret tail (← bArg e (← read).retTy)
-  | .unreachable_ => return .unreachable tail
-  | .loop b => return .loop (← bStmts b false (ind + 1))
+  | .return_ e => return .ret (m == .tail) (← bArg e (← read).retTy)
+  | .unreachable_ => return .unreachable (m != .stmt)
+  | .loop b => return .loop (← bStmts b .stmt (ind + 1))
   | .if_ c t e =>
     if t.isEmpty then refuseB "an empty then-branch"
-    return .if_ tail (← bUse c .val (some .bool)) (← bStmts t tail (ind + 1)) (← bStmts e tail (ind + 1))
+    return .if_ none (← bUse c .val (some .bool)) (← bStmts t m (ind + 1)) (← bStmts e m (ind + 1))
+end
+
+mutual
+/-- `stack_take s` (the fused `stack_top` and `stack_pop` of `takeTops`) as the two statements again:
+the tree is built from, and checked against, the IR before the fusion, and its printer writes the
+two as `s.take_last()`. -/
+partial def untakeE : Expr → Expr
+  | .prim op as => .prim op (as.map untakeE)
+  | .call f as => .call f (as.map untakeE)
+  | .apply f as => .apply (untakeE f) (as.map untakeE)
+  | .field e f => .field (untakeE e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, untakeE e))
+  | .lambda ps r b => .lambda ps r (untakeB b)
+  | e => e
+
+partial def untakeB : List Stmt → List Stmt
+  | [] => []
+  | .let_ v t (.prim .stack_take [a]) :: rest =>
+    match unkeep a with
+    | .var s => .let_ v t (.prim .stack_top [a]) :: .assign [(s, .prim .stack_pop [.var s])] :: untakeB rest
+    | _ => .let_ v t (.prim .stack_take [a]) :: untakeB rest
+  | .var_ v t (.prim .stack_take [a]) :: rest =>
+    match unkeep a with
+    | .var s => .var_ v t (.prim .stack_top [a]) :: .assign [(s, .prim .stack_pop [.var s])] :: untakeB rest
+    | _ => .var_ v t (.prim .stack_take [a]) :: untakeB rest
+  | st :: rest => untakeS st :: untakeB rest
+
+partial def untakeS : Stmt → Stmt
+  | .let_ n t e => .let_ n t (untakeE e)
+  | .var_ n t e => .var_ n t (untakeE e)
+  | .assign ts => .assign (ts.map fun (n, e) => (n, untakeE e))
+  | .match_ sc t arms d =>
+    .match_ (untakeE sc) t (arms.map fun (a : Arm) => match a with | .mk c bs b => .mk c bs (untakeB b)) (d.map untakeB)
+  | .if_ c t e => .if_ (untakeE c) (untakeB t) (untakeB e)
+  | .loop b => .loop (untakeB b)
+  | .return_ e => .return_ (untakeE e)
+  | st => st
 end
 
 /-- The text of a function body printed from its tree when there is a tree,
@@ -3938,7 +4430,8 @@ end
 refused build leaves no import behind. -/
 def astBody (orig f : FnDecl) (rname : String) (body : List Stmt) (legacy : String) : PM String := do
   let st0 ← get
-  let r ← (bStmts body true 1).run
+  let body := untakeB body
+  let r ← (bStmts body .tail 1).run
   set st0
   let name := f.name.toString
   match r with

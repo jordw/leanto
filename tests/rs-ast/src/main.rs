@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use syn::{BinOp, Expr, FieldValue, Member, Pat, Stmt, UnOp};
 
 fn strip(s: &str) -> String {
-    s.chars().filter(|c| !c.is_whitespace()).collect()
+    s.chars().filter(|c| !matches!(c, ' ' | '\t' | '\r' | '\n')).collect()
 }
 
 fn flat<T: ToTokens>(t: &T) -> String {
@@ -125,6 +125,12 @@ fn expr(e: &Expr) -> String {
             format!("match{}{{{}}}", expr(&m.expr), arms)
         }
         Expr::Continue(_) => "continue".to_string(),
+        // a closure: `move`, its parameter patterns, its body (a block keeps its braces)
+        Expr::Closure(c) => {
+            let ps: Vec<String> = c.inputs.iter().map(pat).collect();
+            format!("{}|{}|{}", if c.capture.is_some() { "move" } else { "" }, ps.join(","), expr(&c.body))
+        }
+        Expr::Block(b) => format!("{{{}}}", block_stmts(&b.block.stmts)),
         other => format!("<<{}>>", flat(other)),
     }
 }

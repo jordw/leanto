@@ -1882,3 +1882,17 @@ unfolded `evalExprD` on a `prim` as strict: `Correctness/Passes/MachineEval`,
 two-operand `&&` / `||` is strict). The Rust tree model `evalRE` gained the same lazy cases,
 and its checker proof handles them with the IR's.
 - **TypeScript runtime: the UTF-8 position functions and string search are proved equal to Lean's (2026-12-12).** Branch `proofs-e2e-ts-runtime`; files `Correctness/Runtime/TSStringPos.lean`, `TSStringFind.lean`, `TSStringFindStr.lean`, each function quoted verbatim in a `/- source: runtime/ts/runtime.ts` block. **Proved** against the IR evaluator's own primitives (`Leanto/IR/EvalPrim.lean`): `strIsValid_correct`, `strGet_correct`, `strPrev_correct`, `strExtract_correct`, `utf8_correct`, `strFind_correct` (forward byte search), `strRevFind_correct`, `strFindStr_correct` (string pattern, via UTF-16 `indexOf`, with the byte-to-unit and unit-to-byte offset loops proved: `unitsOfByte_sum`, `unitBytes_sum`), `strContains_correct` (`String.contains` with a string pattern). **Modelled, trusted** (`-- model:`): a JS string as its UTF-16 units built from Lean `Char`s, `String.prototype.indexOf`/`includes` (ECMA-262), the `utf8Of` cache, TextEncoder as Lean's bytes. **Not proved:** `splitOn`, `strReplace`, the HashMap-derived functions (`mapUnion`, `mapInter`, `mapDiff`, `mapFilter`, `mapAny`, `mapAll`, `setOfList`, `setEq`, `mapOfList`, `mapInsertIfNew`, `mapAlterBoxed`, `mapGetIn`, `mapEmpty`), `hashBig`/`hashMix`/`hashStr`/`keyOf`, `treeMapErase`, the `ck*` argument checks, `consumeArg`/`consumeRet`, `badTag`, `panicUnless`, `unreachable`, and floats (excluded by brief). Of 166 runtime functions the generated TS calls and the runtime defines, about 120 are quoted and proved or modelled in `Correctness/Runtime/`. **No function differing from Lean was found.** Earlier differential spot checks of `splitOn`/`replace` agreed with Lean (by reading, not a proof); an exhaustive Lean-side enumeration was started and abandoned as too slow. Checks: `bin/dev --dev lake build Correctness.Runtime.TSStringFindStr` succeeded; `bash tests/correctness/run.sh`: "85 file(s), no sorry/axiom; 364 quoted runtime source block(s) current". Not run: `bin/test`, `bin/test --stamp` (by instruction).
+
+## 2026-12-12: Rust trees cover 1214 of 1299 Fixtures functions
+
+`chkFn` accepted 540 Fixtures functions at the start of this pass and accepts 1214 now (generated Rust
+byte-identical, syn parse-back of 1478 bodies: 0 differ, 1390 functions run as trees in the vector check).
+Added to the trees, semantics, checker and proofs: decorations (clone/borrow/deref/recCall), closures
+(`lam`, proved by `chkE_toIR`: an accepted tree erases to exactly the IR), calls of function values
+(`apply`), join points (`declare` plus an `if`/`match` ending in `assignVal`, written `let x = if …`),
+option matches, negated comparisons (`negOf`), and about 60 more primitives. A syn-side whitespace
+filter that was wider than Lean's `isWhitespace` hid nothing but produced one false difference (U+0085
+inside a string literal); it now matches. Left out (refused, with reasons, in `LEANTO_RS_AST_LOG`):
+list matches 33, `..base` updates 8, `uN` comparisons 7, local functions 5, except matches 3,
+a returned `let` 3, empty-string comparisons 5, a few primitives; 9 more are `matches!`/`?`/`unwrap_or_default`
+rewrites whose printed text differs from the tree's, so they keep the legacy text.

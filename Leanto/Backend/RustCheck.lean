@@ -56,6 +56,11 @@ def litEq : Lit → Lit → Bool
   | .float a, .float b => a == b
   | _, _ => false
 
+def paramsEq : List (String × Ty) → List (String × Ty) → Bool
+  | [], [] => true
+  | (a, s) :: as, (b, t) :: bs => a == b && tyEq s t && paramsEq as bs
+  | _, _ => false
+
 /-! ## The IR without ownership annotations -/
 
 mutual
@@ -110,13 +115,15 @@ mutual
 /-- The tree `r` is the expression `e` (no ownership annotations) with Rust's
 decorations on. -/
 def chkE : RExpr → Expr → Bool
-  | .clone r, e | .borrow r, e | .deref r, e => chkE r e
+  | .clone r, e | .borrow r, e | .deref r, e | .parenDeref r, e | .recCall _ r, e => chkE r e
   | .var x _, .var y => x == y
   | .lit l _ _, .lit m => litEq l m
   | .call f _ as, .call g bs => f == g && chkEs as bs
   | .prim op _ as, .prim op' bs => decide (op = op') && chkEs as bs
   | .field r f _, .field e g => f == g && chkE r e
   | .construct t c _ _ fs, .construct t' c' as => t == t' && c == c' && chkFs fs as
+  | .apply f _ as, .apply g bs => chkE f g && chkEs as bs
+  | .lam ps r b _, .lambda ps' r' b' => paramsEq ps ps' && tyEq r r' && chkB b b'
   | _, _ => false
 
 def chkEs : List RExpr → List Expr → Bool
@@ -128,20 +135,20 @@ def chkFs : List RField → List (String × Expr) → Bool
   | [], [] => true
   | .mk f _ _ r :: rs, (n, e) :: es => f == n && chkE r e && chkFs rs es
   | _, _ => false
-end
 
 def chkAssign : List RAssign → List (String × Expr) → Bool
   | [], [] => true
   | t :: ts, (n, e) :: us => t.x == n && chkE t.e e && chkAssign ts us
   | _, _ => false
 
-mutual
 /-- The statement `s` is the IR statement `st`. -/
 def chkS : RStmt → Stmt → Bool
-  | .let_ x _ ty _ _ e, .let_ n ty' e' => x == n && tyEq ty ty' && chkE e e'
-  | .let_ x _ ty _ _ e, .var_ n ty' e' => x == n && tyEq ty ty' && chkE e e'
-  | .declare x _ _ _ _, .declare n _ => x == n
+  | .let_ x _ ty m _ e, .let_ n ty' e' => !m && x == n && tyEq ty ty' && chkE e e'
+  | .let_ x _ ty m _ e, .var_ n ty' e' => m && x == n && tyEq ty ty' && chkE e e'
+  | .declare x _ ty _ _, .declare n ty' => x == n && tyEq ty ty'
   | .assign ts, .assign us => chkAssign ts us
+  | .assignVal ts, .assign us => chkAssign ts us
+  | .assignJoin _ ts, .assign us => chkAssign ts us
   | .addAssign x _ k, .assign [(n, .prim .index_add [.var m, k'])] =>
     x == n && x == m && chkE k k'
   | .if_ _ c t e, .if_ c' t' e' => chkE c c' && chkB t t' && chkB e e'
@@ -149,12 +156,12 @@ def chkS : RStmt → Stmt → Bool
   | .continue_, .continue_ => true
   | .ret _ e, .return_ e' => chkE e e'
   | .unreachable _, .unreachable_ => true
-  | .match_ _ r arms d, .match_ e _ arms' d' => chkE r e && chkArms arms arms' && chkD d d'
+  | .match_ _ r ty arms d, .match_ e ty' arms' d' => chkE r e && tyEq ty ty' && chkArms arms arms' && chkD d d'
   | _, _ => false
 
 def chkArms : List RArm → List Arm → Bool
   | [], [] => true
-  | .mk c bs _ b :: rs, .mk c' bs' b' :: es => c == c' && bs == bs' && chkB b b' && chkArms rs es
+  | .mk c bs _ _ b :: rs, .mk c' bs' b' :: es => c == c' && bs == bs' && chkB b b' && chkArms rs es
   | _, _ => false
 
 def chkD : Option (List RStmt) → Option (List Stmt) → Bool
