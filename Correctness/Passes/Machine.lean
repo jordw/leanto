@@ -1,5 +1,6 @@
 import Correctness.Passes.MachineMono
 import Correctness.Passes.MachineLoop
+import Correctness.Passes.MachineGoal
 
 /-!
 # Machine: what is proved (proofs-0.8 M3)
