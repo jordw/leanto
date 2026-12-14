@@ -52,6 +52,11 @@ def rtOf : Prim → Option String
   | .int_div => some "intDiv" | .int_mod => some "intMod"
   | _ => none
 
+/-- The lazy boolean operators. -/
+def isAndOr : Prim → Bool
+  | .bool_and | .bool_or => true
+  | _ => false
+
 /-- The expressions of the proved fragment. -/
 inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | var (n : String) : Pure ty ok (.var n)
@@ -62,6 +67,8 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | rt2 {op : Prim} {a b : Expr} {f : String} (h : rtOf op = some f) :
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
+  | andOr {op : Prim} {a b : Expr} (h : op = .bool_and ∨ op = .bool_or) :
+      Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | field (e : Expr) (f : String) : Pure ty ok e → Pure ty ok (.field e f)
   /-- A structure's constructor is named `mk` (see `Rep`). -/
   | construct (t : Name) (c : String) (fs : List (String × Expr)) :
@@ -71,6 +78,9 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | call (f : Name) (as : List Expr) : ok f → (∀ a ∈ as, Pure ty ok a) → Pure ty ok (.call f as)
 
 theorem Rep.inv_nat {ty : Types} {n : Nat} {t : TVal} (h : Rep ty (.nat n) t) : t = .big n := by
+  cases h; rfl
+
+theorem Rep.inv_bool {ty : Types} {b : Bool} {t : TVal} (h : Rep ty (.bool b) t) : t = .bool b := by
   cases h; rfl
 
 theorem Rep.inv_str {ty : Types} {n : String} {t : TVal} (h : Rep ty (.str n) t) : t = .str n := by
@@ -290,6 +300,63 @@ theorem runM_pure_ok {α : Type} {a v : α} {p : Program} {s s' : EvalState}
     (h : runM (pure a : EvalM α) p s = .ok (v, s')) : v = a ∧ s' = s := by
   have h5 := Except.ok.inj h
   exact ⟨(congrArg Prod.fst h5).symm, (congrArg Prod.snd h5).symm⟩
+
+theorem boolOf_ok {v : Val} {b : Bool} {p : Program} {s s1 : EvalState}
+    (h : runM (boolOf v) p s = .ok (b, s1)) : v = .bool b ∧ s1 = s := by
+  cases v <;> simp only [boolOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem ir_and_inv {d : Nat} {env : Eval.Env} {a b : Expr} {p : Program} {s s' : EvalState} {v : Val}
+    (h : runM (evalExprD (d + 1) env (.prim .bool_and [a, b])) p s = .ok (v, s')) :
+    ∃ x s1, runM (evalExprD d env a) p s = .ok (.bool x, s1) ∧
+      ((x = true ∧ ∃ y s3, runM (evalExprD d env b) p s1 = .ok (.bool y, s3) ∧ v = .bool y) ∨
+       (x = false ∧ v = .bool false)) := by
+  simp only [evalExprD] at h
+  obtain ⟨va, s1, hva, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨c, s2, hc, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, rfl⟩ := boolOf_ok hc
+  refine ⟨c, _, hva, ?_⟩
+  cases c with
+  | false =>
+    simp only [Bool.false_eq_true, if_false] at h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    exact Or.inr ⟨rfl, rfl⟩
+  | true =>
+    simp only [if_true] at h3
+    obtain ⟨vb, s4, hvb, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨y, s5, hy, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨rfl, rfl⟩ := boolOf_ok hy
+    obtain ⟨rfl, -⟩ := runM_pure_ok h5
+    exact Or.inl ⟨rfl, _, _, hvb, rfl⟩
+
+theorem ir_or_inv {d : Nat} {env : Eval.Env} {a b : Expr} {p : Program} {s s' : EvalState} {v : Val}
+    (h : runM (evalExprD (d + 1) env (.prim .bool_or [a, b])) p s = .ok (v, s')) :
+    ∃ x s1, runM (evalExprD d env a) p s = .ok (.bool x, s1) ∧
+      ((x = false ∧ ∃ y s3, runM (evalExprD d env b) p s1 = .ok (.bool y, s3) ∧ v = .bool y) ∨
+       (x = true ∧ v = .bool true)) := by
+  simp only [evalExprD] at h
+  obtain ⟨va, s1, hva, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨c, s2, hc, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, rfl⟩ := boolOf_ok hc
+  refine ⟨c, _, hva, ?_⟩
+  cases c with
+  | true =>
+    simp only [if_true] at h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    exact Or.inr ⟨rfl, rfl⟩
+  | false =>
+    simp only [Bool.false_eq_true, if_false] at h3
+    obtain ⟨vb, s4, hvb, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨y, s5, hy, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨rfl, rfl⟩ := boolOf_ok hy
+    obtain ⟨rfl, -⟩ := runM_pure_ok h5
+    exact Or.inl ⟨rfl, _, _, hvb, rfl⟩
+
+theorem primTpl_and (ra rb : TExpr × Nat) :
+    primTpl .bool_and [ra, rb] = some (.bin .and (wrapP ra 4) (wrapP rb 5), 4) := rfl
+theorem primTpl_or (ra rb : TExpr × Nat) :
+    primTpl .bool_or [ra, rb] = some (.bin .or (wrapP ra 3) (wrapP rb 4), 3) := rfl
 
 /-- A function `f` of the program is simulated by its tree at call depth `k`: if the IR
 call `callFnD k` returns a value on represented arguments, the tree's call returns
@@ -683,6 +750,53 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
         evalEs_two hx hy
       rw [e2]
       exact hrt
+  | @andOr op a b ho _ _ iha ihb =>
+    intro te pr hl d env tenv s s' v hk hr h
+    obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      rcases ho with rfl | rfl
+      · rw [primTpl_and] at hpt
+        have hte : te = .bin .and (wrapP ra 4) (wrapP rb 5) := congrArg Prod.fst (Option.some.inj hpt).symm
+        obtain ⟨x, s1, hva, hcase⟩ := ir_and_inv h
+        obtain ⟨na, tva, hea, hra⟩ := iha hla (hk.mono (Nat.le_succ _)) hr hva
+        have htva := hra.inv_bool
+        subst htva
+        obtain ⟨na', hea'⟩ := evalE_wrap hea ra.2 4
+        rcases hcase with ⟨rfl, y, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
+        · obtain ⟨nb, tvb, heb, hrb⟩ := ihb hlb (hk.mono (Nat.le_succ _)) hr hvb
+          have htvb := hrb.inv_bool
+          subst htvb
+          obtain ⟨nb', heb'⟩ := evalE_wrap heb rb.2 5
+          have hx := evalE_mono (Nat.le_max_left na' nb') hea'
+          have hy := evalE_mono (Nat.le_max_right na' nb') heb'
+          refine ⟨max na' nb' + 1, _, ?_, Rep.bool y⟩
+          rw [hte]
+          simp [evalE, wrapP, hx, hy]
+        · refine ⟨na' + 1, _, ?_, Rep.bool false⟩
+          rw [hte]
+          simp [evalE, wrapP, hea']
+      · rw [primTpl_or] at hpt
+        have hte : te = .bin .or (wrapP ra 3) (wrapP rb 4) := congrArg Prod.fst (Option.some.inj hpt).symm
+        obtain ⟨x, s1, hva, hcase⟩ := ir_or_inv h
+        obtain ⟨na, tva, hea, hra⟩ := iha hla (hk.mono (Nat.le_succ _)) hr hva
+        have htva := hra.inv_bool
+        subst htva
+        obtain ⟨na', hea'⟩ := evalE_wrap hea ra.2 3
+        rcases hcase with ⟨rfl, y, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
+        · obtain ⟨nb, tvb, heb, hrb⟩ := ihb hlb (hk.mono (Nat.le_succ _)) hr hvb
+          have htvb := hrb.inv_bool
+          subst htvb
+          obtain ⟨nb', heb'⟩ := evalE_wrap heb rb.2 4
+          have hx := evalE_mono (Nat.le_max_left na' nb') hea'
+          have hy := evalE_mono (Nat.le_max_right na' nb') heb'
+          refine ⟨max na' nb' + 1, _, ?_, Rep.bool y⟩
+          rw [hte]
+          simp [evalE, wrapP, hx, hy]
+        · refine ⟨na' + 1, _, ?_, Rep.bool true⟩
+          rw [hte]
+          simp [evalE, wrapP, hea']
 
 end Correctness.Target.TS
 

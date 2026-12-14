@@ -23,9 +23,6 @@ open Lean (Name)
 
 /-! ## Facts about flows, scopes and blocks -/
 
-theorem Rep.inv_bool {ty : Types} {b : Bool} {t : TVal} (h : Rep ty (.bool b) t) : t = .bool b := by
-  cases h; rfl
-
 /-- How a scoped block ends: the bindings it made are dropped. -/
 def trimF (env : Eval.Env) : Eval.Flow → Eval.Flow
   | .next e => .next (e.drop (e.length - env.length))
@@ -552,7 +549,7 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit (.str _) => true
   | .lit (.bool _) => true
   | .lit _ => false
-  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome) && pureB ty ok a && pureB ty ok b
+  | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op) && pureB ty ok a && pureB ty ok b
   | .prim _ _ => false
   | .field e _ => pureB ty ok e
   | .construct t c fs => structOk ty t c && pureFs ty ok fs
@@ -610,9 +607,14 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
     cases hb : binOf op with
     | some o => exact Pure.prim hb (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
     | none =>
-      rw [hb] at h1
-      obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp (by simpa using h1)
-      exact Pure.rt2 hf (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+      cases hr : rtOf op with
+      | some f => exact Pure.rt2 hr (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
+      | none =>
+        rw [hb, hr] at h1
+        have h4 : isAndOr op = true := by simpa using h1
+        have h5 : op = .bool_and ∨ op = .bool_or := by
+          cases op <;> simp [isAndOr] at h4 <;> simp
+        exact Pure.andOr h5 (pureB_sound ty ok a h2) (pureB_sound ty ok b h3)
   | .prim op (a :: b :: c :: rest), h => by simp [pureB] at h
   | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
   | .construct t c fs, h => by
