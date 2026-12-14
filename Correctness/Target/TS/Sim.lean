@@ -100,6 +100,8 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   | nat (n : Nat) : Pure ty ok (.lit (.nat n))
   | str (s : String) : Pure ty ok (.lit (.str s))
   | bool (b : Bool) : Pure ty ok (.lit (.bool b))
+  | char (c : Char) : Pure ty ok (.lit (.char c))
+  | unit : Pure ty ok (.lit .unit)
   | prim {op : Prim} {a b : Expr} {o : BinOp} (h : binOf op = some o) :
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | rt2 {op : Prim} {a b : Expr} {f : String} (h : rtOf op = some f) :
@@ -735,6 +737,26 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       simp only [evalExprD] at h
       obtain ⟨rfl, rfl⟩ := runM_pure_ok h
       exact ⟨1, .bool x, by simp [evalE], Rep.bool x⟩
+  | char x =>
+    intro te pr hl d env tenv s s' v hk hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .str (String.singleton x), by simp [evalE], Rep.char x⟩
+  | unit =>
+    intro te pr hl d env tenv s s' v hk hr h
+    simp only [lowerE, lowerLit, Option.some.injEq, Prod.mk.injEq] at hl
+    obtain ⟨rfl, rfl⟩ := hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [evalExprD] at h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok h
+      exact ⟨1, .undef, by simp [evalE], Rep.unit⟩
   | field e f hp ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨hf1, hf2, hf3, hf4, x, hx, hte⟩ := lowerE_field hl

@@ -561,6 +561,8 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit (.nat _) => true
   | .lit (.str _) => true
   | .lit (.bool _) => true
+  | .lit (.char _) => true
+  | .lit .unit => true
   | .lit _ => false
   | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op || opqB ok op) && pureB ty ok a && pureB ty ok b
   | .prim op [a] => (isPrim1 op || opqB ok op) && pureB ty ok a
@@ -611,8 +613,8 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .lit (.nat n), _ => .nat n
   | .lit (.str s), _ => .str s
   | .lit (.bool b), _ => .bool b
-  | .lit (.char _), h => by simp [pureB] at h
-  | .lit .unit, h => by simp [pureB] at h
+  | .lit (.char c), _ => .char c
+  | .lit .unit, _ => .unit
   | .lit (.sint _ _), h => by simp [pureB] at h
   | .lit (.float _), h => by simp [pureB] at h
   | .prim op [], h => by
