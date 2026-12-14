@@ -4,7 +4,7 @@ import Correctness.Passes.UnrecurseSelf
 /-!
 # Unrecurse: what the rewrite writes
 
-`Rw` relates a block of the original function to the code the pass puts in its loop for
+`Rewrites` relates a block of the original function to the code the pass puts in its loop for
 it (`rewrite`, then `atBases unwindFrom`, then `dropSitePushes` with one site), before the
 final renaming of the `·` placeholders: a site becomes pushes and a jump to the top of the
 loop, a statement with no self call stays, with each `return v` replaced by a copy of the
@@ -91,8 +91,8 @@ def bindsOf : Stmt → List String
 mutual
 /-- `bl'` is the loop's code for the block `bl` of the original function, `bound` the names
 bound before it. -/
-inductive Rw (c : Ctx) : List String → List Stmt → List Stmt → Prop
-  | nil {bound : List String} : Rw c bound [] []
+inductive Rewrites (c : Ctx) : List String → List Stmt → List Stmt → Prop
+  | nil {bound : List String} : Rewrites c bound [] []
   | site {bound : List String} {s : Stmt} {rest : List Stmt} {e e' : Expr}
       {rebuild : Expr → Stmt} {args : List Expr} {i : Nat} {st : Site} :
       siteExpr? c.fd.name s = some (e, rebuild) → holeSelf c.fd.name st.rv e = (e', some args) →
@@ -100,32 +100,32 @@ inductive Rw (c : Ctx) : List String → List Stmt → List Stmt → Prop
       (∀ x ∈ refsB st.cont, x ∈ bound → x ≠ st.rv → x ∈ st.saved) →
       (∀ x ∈ st.saved, x ∈ bound) → st.saved.Nodup →
       ends st.cont = true → selfCallsBlock c.fd.name st.cont = some 0 →
-      Rw c bound (s :: rest) (siteCode c i st args)
+      Rewrites c bound (s :: rest) (siteCode c i st args)
   | tail {bound : List String} {s : Stmt} {e : Expr} {rebuild : Expr → Stmt} {rv : String}
       {args : List Expr} :
       siteExpr? c.fd.name s = some (e, rebuild) → holeSelf c.fd.name rv e = (.var rv, some args) →
       rebuild (.var rv) = .return_ (.var rv) →
-      Rw c bound [s] (rebind (c.fd.params.map (·.1)) args ++ [.continue_])
+      Rewrites c bound [s] (rebind (c.fd.params.map (·.1)) args ++ [.continue_])
   | if_ {bound : List String} {x : Expr} {t t' e e' rest rest' : List Stmt} :
-      selfCallsExpr c.fd.name x = some 0 → Rw c bound t t' → Rw c bound e e' →
-      Rw c bound rest rest' → Rw c bound (.if_ x t e :: rest) (.if_ x t' e' :: rest')
+      selfCallsExpr c.fd.name x = some 0 → Rewrites c bound t t' → Rewrites c bound e e' →
+      Rewrites c bound rest rest' → Rewrites c bound (.if_ x t e :: rest) (.if_ x t' e' :: rest')
   | match_ {bound : List String} {sc : Expr} {ty : Ty} {arms arms' : List Arm}
       {d d' : Option (List Stmt)} {rest rest' : List Stmt} :
-      selfCallsExpr c.fd.name sc = some 0 → RwArms c bound arms arms' → RwOpt c bound d d' →
-      Rw c bound rest rest' → Rw c bound (.match_ sc ty arms d :: rest) (.match_ sc ty arms' d' :: rest')
+      selfCallsExpr c.fd.name sc = some 0 → RewritesArms c bound arms arms' → RewritesOpt c bound d d' →
+      Rewrites c bound rest rest' → Rewrites c bound (.match_ sc ty arms d :: rest) (.match_ sc ty arms' d' :: rest')
   | plain {bound : List String} {s : Stmt} {s' rest rest' : List Stmt} :
-      selfCallsStmt c.fd.name s = some 0 → BaseS c s s' → Rw c (bindsOf s ++ bound) rest rest' →
-      Rw c bound (s :: rest) (s' ++ rest')
+      selfCallsStmt c.fd.name s = some 0 → BaseS c s s' → Rewrites c (bindsOf s ++ bound) rest rest' →
+      Rewrites c bound (s :: rest) (s' ++ rest')
 
-inductive RwArms (c : Ctx) : List String → List Arm → List Arm → Prop
-  | nil {bound : List String} : RwArms c bound [] []
+inductive RewritesArms (c : Ctx) : List String → List Arm → List Arm → Prop
+  | nil {bound : List String} : RewritesArms c bound [] []
   | cons {bound : List String} {k : String} {bs : List (String × String)} {b b' : List Stmt}
-      {arms arms' : List Arm} : Rw c (bs.map (·.2) ++ bound) b b' → RwArms c bound arms arms' →
-      RwArms c bound (.mk k bs b :: arms) (.mk k bs b' :: arms')
+      {arms arms' : List Arm} : Rewrites c (bs.map (·.2) ++ bound) b b' → RewritesArms c bound arms arms' →
+      RewritesArms c bound (.mk k bs b :: arms) (.mk k bs b' :: arms')
 
-inductive RwOpt (c : Ctx) : List String → Option (List Stmt) → Option (List Stmt) → Prop
-  | none {bound : List String} : RwOpt c bound none none
-  | some {bound : List String} {b b' : List Stmt} : Rw c bound b b' → RwOpt c bound (some b) (some b')
+inductive RewritesOpt (c : Ctx) : List String → Option (List Stmt) → Option (List Stmt) → Prop
+  | none {bound : List String} : RewritesOpt c bound none none
+  | some {bound : List String} {b b' : List Stmt} : Rewrites c bound b b' → RewritesOpt c bound (some b) (some b')
 end
 
 end Correctness.Passes.UR

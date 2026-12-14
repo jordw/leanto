@@ -1,4 +1,4 @@
-import Correctness.Passes.UnrecurseRw
+import Correctness.Passes.UnrecurseRewrites
 
 /-!
 # Unrecurse: code with no self call, in the loop

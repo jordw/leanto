@@ -1,13 +1,13 @@
-import Correctness.Passes.UnrecurseRw
+import Correctness.Passes.UnrecurseRewrites
 import Correctness.Passes.Unrecurse
 
 /-!
-# Unrecurse: the pass writes what `Rw` describes
+# Unrecurse: the pass writes what `Rewrites` describes
 
 `unrecurse_spec`: when `unrecurse f tys` rewrites a function with only self calls, no
 closure and no loop, whose binders are distinct and whose names have no `·`, its body is
 the stacks, the depth and the loop (`preCode`), the loop's code related to the
-original body by `Rw`, and every placeholder renamed to a fresh name. (When a list
+original body by `Rewrites`, and every placeholder renamed to a fresh name. (When a list
 parameter is not saved, `cursorize` may change the loop: not covered here.)
 -/
 
@@ -1762,24 +1762,24 @@ theorem spec_drop_pushes : ∀ (saved : List String), (∀ v ∈ saved, v ≠ "s
 /-! ## The rewrite -/
 
 /-- What the code `mid` that `rewrite` writes for `body` becomes, after `atBases` and the
-site-number drop: `Rw`. -/
+site-number drop: `Rewrites`. -/
 def spec_P (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List String) (body mid : List Stmt) : Prop :=
-  ∀ S, spec_InvB c S → Rw c bound body (spec_fx c ((atBases mk mid).run S).1) ∧ spec_Gr S ((atBases mk mid).run S).2 ∧
+  ∀ S, spec_InvB c S → Rewrites c bound body (spec_fx c ((atBases mk mid).run S).1) ∧ spec_Gr S ((atBases mk mid).run S).2 ∧
     spec_NOK c ((atBases mk mid).run S).2.used (spec_fx c ((atBases mk mid).run S).1)
 
 def spec_PA (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List String) (arms mid : List Arm) : Prop :=
-  ∀ S, spec_InvB c S → RwArms c bound arms (spec_fxA c ((atBasesArms mk mid).run S).1) ∧
+  ∀ S, spec_InvB c S → RewritesArms c bound arms (spec_fxA c ((atBasesArms mk mid).run S).1) ∧
     spec_Gr S ((atBasesArms mk mid).run S).2 ∧
     ∀ x ∈ spec_nA (spec_fxA c ((atBasesArms mk mid).run S).1),
       (∃ w, spec_SK c w ∧ x = stackOf w) ∨ ('·' ∉ x.toList ∧ ((atBasesArms mk mid).run S).2.used.contains x = true)
 
 def spec_PO (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List String) (d mid : Option (List Stmt)) : Prop :=
-  ∀ S, spec_InvB c S → RwOpt c bound d (spec_fxO c ((atBasesOpt mk mid).run S).1) ∧
+  ∀ S, spec_InvB c S → RewritesOpt c bound d (spec_fxO c ((atBasesOpt mk mid).run S).1) ∧
     spec_Gr S ((atBasesOpt mk mid).run S).2 ∧
     ∀ b, spec_fxO c ((atBasesOpt mk mid).run S).1 = some b → spec_NOK c ((atBasesOpt mk mid).run S).2.used b
 
 /-- The state during the rewrite: the names of the function and the depth are taken, and
-each site found so far is as `Rw` and the statement need. -/
+each site found so far is as `Rewrites` and the statement need. -/
 def spec_AInv (c : Ctx) (S : UState) : Prop :=
   (∀ n, c.On n = true → S.used.contains n = true) ∧ S.used.contains c.depth = true ∧
     ∀ st ∈ S.sites.toList, spec_SiteOk c st ∧ S.used.contains st.rv = true ∧ c.On st.rv = false ∧
@@ -1842,7 +1842,7 @@ theorem spec_P_nil (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List String
   rw [e]
   have e2 : spec_fx c [] = [] := by unfold spec_fx; split <;> rfl
   rw [e2]
-  exact ⟨Rw.nil, fun _ h => h, fun x hx => by simp [spec_nB] at hx⟩
+  exact ⟨Rewrites.nil, fun _ h => h, fun x hx => by simp [spec_nB] at hx⟩
 
 theorem spec_P_if (c : Ctx) (mk : Expr → UM (List Stmt)) (hOn : ∀ x, c.On x = true → '·' ∉ x.toList)
     (bound : List String) (x : Expr) (t e rest t' e' rest' : List Stmt)
@@ -1855,7 +1855,7 @@ theorem spec_P_if (c : Ctx) (mk : Expr → UM (List Stmt)) (hOn : ∀ x, c.On x 
   obtain ⟨h1, g1, n1⟩ := ht S hI
   obtain ⟨h2, g2, n2⟩ := he _ (spec_InvB_grow hI g1)
   obtain ⟨h3, g3, n3⟩ := hr _ (spec_InvB_grow (spec_InvB_grow hI g1) g2)
-  refine ⟨Rw.if_ hx0 h1 h2 h3, spec_Gr_trans g1 (spec_Gr_trans g2 g3), fun y hy => ?_⟩
+  refine ⟨Rewrites.if_ hx0 h1 h2 h3, spec_Gr_trans g1 (spec_Gr_trans g2 g3), fun y hy => ?_⟩
   rw [spec_nB_append, List.mem_append] at hy
   rcases hy with hy | hy
   · simp only [spec_nB, spec_nS, List.append_nil, List.mem_append] at hy
@@ -1878,7 +1878,7 @@ theorem spec_P_match (c : Ctx) (mk : Expr → UM (List Stmt)) (hOn : ∀ x, c.On
   obtain ⟨h1, g1, n1⟩ := ha S hI
   obtain ⟨h2, g2, n2⟩ := hd _ (spec_InvB_grow hI g1)
   obtain ⟨h3, g3, n3⟩ := hr _ (spec_InvB_grow (spec_InvB_grow hI g1) g2)
-  refine ⟨Rw.match_ hx0 h1 h2 h3, spec_Gr_trans g1 (spec_Gr_trans g2 g3), fun y hy => ?_⟩
+  refine ⟨Rewrites.match_ hx0 h1 h2 h3, spec_Gr_trans g1 (spec_Gr_trans g2 g3), fun y hy => ?_⟩
   rw [spec_nB_append, List.mem_append] at hy
   rcases hy with hy | hy
   · have hy' : y ∈ spec_nE sc ∨ y ∈ spec_nA (spec_fxA c ((atBasesArms mk arms').run S).1) ∨
@@ -1899,7 +1899,7 @@ theorem spec_PA_nil (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List Strin
   rw [e]
   have e2 : spec_fxA c [] = [] := by unfold spec_fxA; split <;> rfl
   rw [e2]
-  exact ⟨RwArms.nil, fun _ h => h, fun x hx => by simp [spec_nA] at hx⟩
+  exact ⟨RewritesArms.nil, fun _ h => h, fun x hx => by simp [spec_nA] at hx⟩
 
 theorem spec_PA_cons (c : Ctx) (mk : Expr → UM (List Stmt)) (hOn : ∀ x, c.On x = true → '·' ∉ x.toList)
     (bound : List String) (k : String) (bs : List (String × String)) (b b' : List Stmt) (arms arms' : List Arm)
@@ -1910,7 +1910,7 @@ theorem spec_PA_cons (c : Ctx) (mk : Expr → UM (List Stmt)) (hOn : ∀ x, c.On
   rw [spec_atA_cons, spec_fxA_cons]
   obtain ⟨h1, g1, n1⟩ := hb S hI
   obtain ⟨h2, g2, n2⟩ := ha _ (spec_InvB_grow hI g1)
-  refine ⟨RwArms.cons h1 h2, spec_Gr_trans g1 g2, fun y hy => ?_⟩
+  refine ⟨RewritesArms.cons h1 h2, spec_Gr_trans g1 g2, fun y hy => ?_⟩
   simp only [spec_nA, List.mem_append] at hy
   rcases hy with (hy | hy) | hy
   · exact Or.inr ⟨hOn y (hbs y hy), g2 _ (g1 _ (hI.1 y (hbs y hy)))⟩
@@ -1922,14 +1922,14 @@ theorem spec_PO_none (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List Stri
   intro S hI
   have e : (atBasesOpt mk none).run S = (none, S) := rfl
   rw [e, spec_fxO_none]
-  exact ⟨RwOpt.none, fun _ h => h, fun b hb => by cases hb⟩
+  exact ⟨RewritesOpt.none, fun _ h => h, fun b hb => by cases hb⟩
 
 theorem spec_PO_some (c : Ctx) (mk : Expr → UM (List Stmt)) (bound : List String) (b b' : List Stmt)
     (hb : spec_P c mk bound b b') : spec_PO c mk bound (some b) (some b') := by
   intro S hI
   rw [spec_atO_some, spec_fxO_some]
   obtain ⟨h1, g1, n1⟩ := hb S hI
-  exact ⟨RwOpt.some h1, g1, fun b'' hb'' => by cases hb''; exact n1⟩
+  exact ⟨RewritesOpt.some h1, g1, fun b'' hb'' => by cases hb''; exact n1⟩
 
 theorem spec_P_plain (c : Ctx) (mk : Expr → UM (List Stmt)) (hmk : spec_MkOk c mk)
     (hOn : ∀ x, c.On x = true → '·' ∉ x.toList) (bound : List String) (s : Stmt) (rest rest' : List Stmt)
@@ -1946,7 +1946,7 @@ theorem spec_P_plain (c : Ctx) (mk : Expr → UM (List Stmt)) (hmk : spec_MkOk c
     cases hB
     refine ⟨?_, spec_Gr_trans g1 g2, spec_NOK_append (spec_NOK_grow n1 g2) n2⟩
     rw [List.append_nil]
-    exact Rw.plain hs0 hS h2
+    exact Rewrites.plain hs0 hS h2
 
 theorem spec_bnd_iff (s : Stmt) (bound : Std.HashSet String) (boundL : List String)
     (hb : ∀ x, bound.contains x = true ↔ x ∈ boundL) (x : String) :
@@ -2050,7 +2050,7 @@ theorem spec_site_push (s : Stmt) (rest : List Stmt) (e : Expr) (rebuild : Expr 
         simp only []
         rfl
     rw [hfx]
-    refine ⟨Rw.site hse hh hidx rfl (fun x hx hxb hxr => ?_) (fun x hx => (hb x).1 ((spec_saved_mem _ _ _ x).1 hx).2.1)
+    refine ⟨Rewrites.site hse hh hidx rfl (fun x hx hxb hxr => ?_) (fun x hx => (hb x).1 ((spec_saved_mem _ _ _ x).1 hx).2.1)
       (spec_saved_nodup _ _ _) ?_ ?_, fun _ h => h, fun x hx => ?_⟩
     · rw [spec_saved_mem]
       refine ⟨Std.HashSet.mem_toList.2 (Std.HashSet.mem_iff_contains.2 (spec_uses_B _ _ x (Or.inr hx))),
@@ -2109,7 +2109,7 @@ theorem spec_site_tail (s : Stmt) (rest : List Stmt) (e : Expr) (rebuild : Expr 
     simp only []
     rw [spec_fx_id c _ (by rw [spec_drop_append, spec_drop_rebind _ _ (fun p hp => hOn p (hpar p hp))
       (fun x hx => hOn x (hargs x hx))]; rfl)]
-    refine ⟨Rw.tail hse hh hreb', fun _ h => h, fun x hx => ?_⟩
+    refine ⟨Rewrites.tail hse hh hreb', fun _ h => h, fun x hx => ?_⟩
     rw [spec_nB_append, List.mem_append] at hx
     rcases hx with hx | hx
     · rcases spec_rebind_names _ _ x hx with hx | hx
@@ -2170,7 +2170,7 @@ theorem spec_fail_post (body : List Stmt) (boundL : List String)
   ⟨hA, List.prefix_refl _, fun hok => by simp at hok⟩
 
 mutual
-theorem spec_rwB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL : List String) (S : UState),
+theorem spec_rewritesB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL : List String) (S : UState),
     spec_AInv c S → (∀ x, bound.contains x = true ↔ x ∈ boundL) → (∀ x ∈ boundL, c.On x = true) →
     (∀ x ∈ spec_nB body, c.On x = true) →
     spec_Post c mk boundL body S ((rewrite c.fd.name (c.fd.params.map (·.1)) c.depth bound body).run S)
@@ -2192,7 +2192,7 @@ theorem spec_rwB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL :
       by_cases hsc : selfCallsStmt c.fd.name s = some 0
       · rw [spec_ite_f (by simp [hsc])]
         refine spec_plain_post c mk hOn hdep hpar hsite s rest _ boundL S hsc hnS
-          (spec_rwB rest _ (bindsOf s ++ boundL) S hA (spec_bnd_iff s bound boundL hb) ?_ hnR)
+          (spec_rewritesB rest _ (bindsOf s ++ boundL) S hA (spec_bnd_iff s bound boundL hb) ?_ hnR)
         intro x hx
         rcases List.mem_append.1 hx with hx | hx
         · exact hnS x (by cases s <;> simp_all [bindsOf, spec_nS])
@@ -2206,9 +2206,9 @@ theorem spec_rwB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL :
             have hnx : ∀ y ∈ spec_nE x, c.On y = true := fun y hy => hnS y (by simp [spec_nS, hy])
             have hnt : ∀ y ∈ spec_nB t, c.On y = true := fun y hy => hnS y (by simp [spec_nS, hy])
             have hne : ∀ y ∈ spec_nB e, c.On y = true := fun y hy => hnS y (by simp [spec_nS, hy])
-            have IHt := spec_rwB t bound boundL S hA hb hbOn hnt
-            have IHe := spec_rwB e bound boundL _ IHt.1 hb hbOn hne
-            have IHr := spec_rwB rest bound boundL _ IHe.1 hb hbOn hnR
+            have IHt := spec_rewritesB t bound boundL S hA hb hbOn hnt
+            have IHe := spec_rewritesB e bound boundL _ IHt.1 hb hbOn hne
+            have IHr := spec_rewritesB rest bound boundL _ IHe.1 hb hbOn hnR
             exact ⟨IHr.1, (IHt.2.1.trans IHe.2.1).trans IHr.2.1, fun hok => by
               obtain ⟨ok2, Pr⟩ := IHr.2.2 hok
               obtain ⟨ok1, Pe⟩ := IHe.2.2 ok2
@@ -2225,9 +2225,9 @@ theorem spec_rwB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL :
             have hna : ∀ y ∈ spec_nA arms, c.On y = true := fun y hy => hnS y (by cases d <;> simp [spec_nS, hy])
             have hnd : ∀ b, d = some b → ∀ y ∈ spec_nB b, c.On y = true := fun b hb' y hy =>
               hnS y (by subst hb'; simp [spec_nS, hy])
-            have IHa := spec_rwA arms bound boundL S hA hb hbOn hna
-            have IHd := spec_rwO d bound boundL _ IHa.1 hb hbOn hnd
-            have IHr := spec_rwB rest bound boundL _ IHd.1 hb hbOn hnR
+            have IHa := spec_rewritesA arms bound boundL S hA hb hbOn hna
+            have IHd := spec_rewritesO d bound boundL _ IHa.1 hb hbOn hnd
+            have IHr := spec_rewritesB rest bound boundL _ IHd.1 hb hbOn hnR
             exact ⟨IHr.1, (IHa.2.1.trans IHd.2.1).trans IHr.2.1, fun hok => by
               obtain ⟨ok2, Pr⟩ := IHr.2.2 hok
               obtain ⟨ok1, Pd⟩ := IHd.2.2 ok2
@@ -2237,7 +2237,7 @@ theorem spec_rwB : ∀ (body : List Stmt) (bound : Std.HashSet String) (boundL :
           · rw [spec_ite_t (by simpa using hx0)]
             exact spec_fail_post c mk hOn hdep hpar hsite _ boundL S hA
         | _ => simp only []; exact spec_fail_post c mk hOn hdep hpar hsite _ boundL S hA
-theorem spec_rwA : ∀ (arms : List Arm) (bound : Std.HashSet String) (boundL : List String) (S : UState),
+theorem spec_rewritesA : ∀ (arms : List Arm) (bound : Std.HashSet String) (boundL : List String) (S : UState),
     spec_AInv c S → (∀ x, bound.contains x = true ↔ x ∈ boundL) → (∀ x ∈ boundL, c.On x = true) →
     (∀ x ∈ spec_nA arms, c.On x = true) →
     spec_PostA c mk boundL arms S ((rewriteArms c.fd.name (c.fd.params.map (·.1)) c.depth bound arms).run S)
@@ -2250,15 +2250,15 @@ theorem spec_rwA : ∀ (arms : List Arm) (bound : Std.HashSet String) (boundL : 
     have hbs : ∀ y ∈ bs.map (·.2), c.On y = true := fun y hy => hn y (by simp only [spec_nA, List.mem_append]; exact Or.inl (Or.inl hy))
     have hnb : ∀ y ∈ spec_nB b, c.On y = true := fun y hy => hn y (by simp only [spec_nA, List.mem_append]; exact Or.inl (Or.inr hy))
     have hna : ∀ y ∈ spec_nA arms, c.On y = true := fun y hy => hn y (by simp only [spec_nA, List.mem_append]; exact Or.inr hy)
-    have IHb := spec_rwB b (bs.foldl (fun a (_, l) => a.insert l) bound) (bs.map (·.2) ++ boundL) S hA
+    have IHb := spec_rewritesB b (bs.foldl (fun a (_, l) => a.insert l) bound) (bs.map (·.2) ++ boundL) S hA
       (fun x => by rw [spec_foldl_ins, hb, List.mem_append]; exact or_comm)
       (fun x hx => by rcases List.mem_append.1 hx with hx | hx; exact hbs x hx; exact hbOn x hx) hnb
-    have IHa := spec_rwA arms bound boundL _ IHb.1 hb hbOn hna
+    have IHa := spec_rewritesA arms bound boundL _ IHb.1 hb hbOn hna
     exact ⟨IHa.1, IHb.2.1.trans IHa.2.1, fun hok => by
       obtain ⟨ok1, Pa⟩ := IHa.2.2 hok
       obtain ⟨ok0, Pb⟩ := IHb.2.2 ok1
       exact ⟨ok0, fun hpre hmk => spec_PA_cons c mk hOn boundL k bs b _ arms _ hbs (Pb (IHa.2.1.trans hpre) hmk) (Pa hpre hmk)⟩⟩
-theorem spec_rwO : ∀ (d : Option (List Stmt)) (bound : Std.HashSet String) (boundL : List String) (S : UState),
+theorem spec_rewritesO : ∀ (d : Option (List Stmt)) (bound : Std.HashSet String) (boundL : List String) (S : UState),
     spec_AInv c S → (∀ x, bound.contains x = true ↔ x ∈ boundL) → (∀ x ∈ boundL, c.On x = true) →
     (∀ b, d = some b → ∀ x ∈ spec_nB b, c.On x = true) →
     spec_PostO c mk boundL d S ((rewriteOpt c.fd.name (c.fd.params.map (·.1)) c.depth bound d).run S)
@@ -2267,7 +2267,7 @@ theorem spec_rwO : ∀ (d : Option (List Stmt)) (bound : Std.HashSet String) (bo
     exact ⟨hA, List.prefix_refl _, fun hok => ⟨hok, fun _ _ => spec_PO_none c mk boundL⟩⟩
   | some b, bound, boundL, S, hA, hb, hbOn, hn => by
     rw [rewriteOpt.eq_def]
-    have IHb := spec_rwB b bound boundL S hA hb hbOn (hn b rfl)
+    have IHb := spec_rewritesB b bound boundL S hA hb hbOn (hn b rfl)
     exact ⟨IHb.1, IHb.2.1, fun hok => by
       obtain ⟨ok0, Pb⟩ := IHb.2.2 hok
       exact ⟨ok0, fun hpre hmk => spec_PO_some c mk boundL b _ (Pb hpre hmk)⟩⟩
@@ -2336,7 +2336,7 @@ theorem unrecurse_spec (f f' : FnDecl) (tys : Std.HashMap String Ty)
     (hsite : ∀ st ∈ passSites f, "site" ∉ st.saved) :
     ∃ (c : Ctx) (B : List Stmt) (used : Std.HashSet String) (renames : List (String × String)),
       c.fd = f ∧ c.tyOf = tyOfFn f tys ∧ c.sites = passSites f ∧ c.On = (fun n => (origNames f).contains n) ∧ c.sites ≠ [] ∧
-      Rw c (f.params.map (·.1)) f.body B ∧
+      Rewrites c (f.params.map (·.1)) f.body B ∧
       (∀ st ∈ c.sites, ¬ c.On st.rv ∧ '·' ∉ st.rv.toList ∧ st.rv ≠ c.depth) ∧
       ¬ c.On c.depth ∧ '·' ∉ c.depth.toList ∧
       (∀ v ∈ (c.sites.flatMap (·.saved)).eraseDups, (c.tyOf v).isSome ∧ c.On v) ∧
@@ -2409,7 +2409,7 @@ theorem unrecurse_spec (f f' : FnDecl) (tys : Std.HashMap String Ty)
       (UState.mk #[] ((Array.foldl (fun (x1 : Std.HashSet String) (x2 : String) => x1.insert x2) ∅
         (localsOfBlock (f.params.map (·.1)).toArray f.body)).insert (candName "depth" k)) true) (body1, st1) := by
     rw [← hr]
-    exact spec_rwB c mk hOn hdep hpar hsiteC f.body _ (f.params.map (·.1)) _ hA0 hb0 hpar hn0
+    exact spec_rewritesB c mk hOn hdep hpar hsiteC f.body _ (f.params.map (·.1)) _ hA0 hb0 hpar hn0
   have hok : st1.ok = true := by simp only [Bool.or_eq_true, Bool.not_eq_true'] at hcheck; simp_all
   have hne : st1.sites.toList ≠ [] := by
     intro h0; apply hcheck; simp [Array.isEmpty, ← Array.length_toList, h0]
@@ -2422,8 +2422,8 @@ theorem unrecurse_spec (f f' : FnDecl) (tys : Std.HashMap String Ty)
   have hP := ((hpost.2.2 hok).2 (List.prefix_refl _) hmk) st1 hI1
   have hab' : (atBases mk body1).run st1 = (body2, st2) := hab
   rw [hab'] at hP
-  obtain ⟨hRw, hgr, hnok⟩ := hP
-  refine ⟨c, spec_fx c body2, st2.used, renames, rfl, rfl, hpassS.symm, rfl, hne, hRw,
+  obtain ⟨hrewrites, hgr, hnok⟩ := hP
+  refine ⟨c, spec_fx c body2, st2.used, renames, rfl, rfl, hpassS.symm, rfl, hne, hrewrites,
     fun st hst => ?_, ?_, hdep, fun v hv => ?_, fun n hn => hgr n (hI1.1 n hn), ?_⟩
   · obtain ⟨⟨hrvd, _, _⟩, _, hrvOn, hrvdep⟩ := hA1.2.2 st hst
     exact ⟨by rw [hrvOn]; simp, hrvd, hrvdep⟩
