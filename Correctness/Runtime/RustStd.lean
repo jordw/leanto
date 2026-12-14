@@ -1,5 +1,6 @@
 import Correctness.Runtime.Rust
 import Leanto.Bounded
+import Std.Data.HashMap
 
 /-!
 # Rust runtime: `Nat53`/`Int53`, `char`, `List` and `Map`/`TreeMap` equal Lean's
@@ -1183,5 +1184,367 @@ def listMergeSort [Inhabited α] (self : List α) (le : α → α → Bool) : Li
 
 theorem listMergeSort_correct [Inhabited α] (xs : List α) (le : α → α → Bool) :
     listMergeSort xs le = xs.mergeSort le := rustSort_eq le _ xs rfl
+
+
+/-! ## Map (`BTreeMap` behind an `Arc`) against `Std.HashMap`
+
+Lean's `Std.HashMap` has no specified iteration order and leanto exports none, so
+the observable content of a map is `m[k]?`. `Map<K, V>` is a `BTreeMap`; the model
+is the association list of its entries with distinct keys (H-btree: `insert`,
+`remove`, `get`, `contains_key`, `remove_entry` are the documented operations; the
+sorted order is not modelled, since no theorem here depends on it). `Rel m h` says
+the two have the same content. The key type has a lawful `BEq` and `Hashable`
+(`k == k' ↔ k = k'`: true of the builtin keys and of derived instances).
+Not covered: `Map` iteration (`key_list`, `to_list`, `value_list`, `all`, `any`,
+`union`, `inter`, `diff`, `size`, and the `set_*` forms) and `TreeMap`. -/
+
+section Map
+variable {K V W : Type} [BEq K] [Hashable K] [LawfulBEq K] [LawfulHashable K]
+
+-- model: std `BTreeMap::get`, `insert`, `remove`, `remove_entry`, `contains_key` on the entries as an association list with distinct keys; `insert` of an existing key replaces its value.
+def btGet (m : List (K × V)) (k : K) : Option V := m.lookup k
+def btInsert (m : List (K × V)) (k : K) (v : V) : List (K × V) := (k, v) :: m.filter (fun p => !(p.1 == k))
+def btRemove (m : List (K × V)) (k : K) : List (K × V) := m.filter (fun p => !(p.1 == k))
+
+/-- Same content as the Lean map. -/
+def Rel (m : List (K × V)) (h : Std.HashMap K V) : Prop := ∀ k, btGet m k = h[k]?
+
+theorem lookup_filter (m : List (K × V)) (k a : K) :
+    (m.filter (fun p => !(p.1 == k))).lookup a = if (k == a) = true then none else m.lookup a := by
+  induction m with
+  | nil => simp [List.lookup]
+  | cons p ps ih =>
+    obtain ⟨x, y⟩ := p
+    by_cases hx : x = k
+    · subst hx
+      by_cases hk : x = a
+      · subst hk; simp [List.filter, ih]
+      · have h1 : (x == a) = false := by simpa using hk
+        have h2 : (a == x) = false := by simpa using Ne.symm hk
+        simp [List.filter, List.lookup, ih, h1, h2]
+    · have h3 : (x == k) = false := by simpa using hx
+      by_cases hxa : x = a
+      · subst hxa
+        have hkx : (k == x) = false := by simpa using Ne.symm hx
+        simp [List.filter, List.lookup, h3, hkx]
+      · have h1 : (a == x) = false := by simpa using Ne.symm hxa
+        simp [List.filter, List.lookup, h3, h1, ih]
+
+theorem btGet_insert (m : List (K × V)) (k a : K) (v : V) :
+    btGet (btInsert m k v) a = if (k == a) = true then some v else btGet m a := by
+  unfold btGet btInsert
+  rw [List.lookup, lookup_filter]
+  by_cases h : k = a
+  · subst h; simp
+  · have h1 : (k == a) = false := by simpa using h
+    have h2 : (a == k) = false := by simpa using Ne.symm h
+    simp [h1, h2]
+
+theorem btGet_remove (m : List (K × V)) (k a : K) :
+    btGet (btRemove m k) a = if (k == a) = true then none else btGet m a := by
+  unfold btGet btRemove; rw [lookup_filter]
+
+theorem Rel_empty : Rel ([] : List (K × V)) (∅ : Std.HashMap K V) := by
+  intro k; simp [btGet, List.lookup]
+
+theorem Rel_insert {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) (v : V) :
+    Rel (btInsert m k v) (h.insert k v) := by
+  intro a
+  rw [Std.HashMap.getElem?_insert, btGet_insert, r a]
+
+theorem Rel_erase {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) :
+    Rel (btRemove m k) (h.erase k) := by
+  intro a
+  rw [Std.HashMap.getElem?_erase, btGet_remove, r a]
+
+/- source: runtime/rs/rt.rs
+    pub fn insert_if_new(self, k: K, v: V) -> Map<K, V> {
+        if self.contains_key(&k) {
+            self
+        } else {
+            self.insert(k, v)
+        }
+    }
+-/
+def mapInsertIfNew (self : List (K × V)) (k : K) (v : V) : List (K × V) :=
+  if (btGet self k).isSome then self else btInsert self k v
+
+/- source: runtime/rs/rt.rs
+    pub fn erase(mut self, k: &K) -> Map<K, V> {
+        if self.contains_key(k) {
+            Arc::make_mut(&mut self.0).remove(k);
+        }
+        self
+    }
+-/
+def mapErase (self : List (K × V)) (k : K) : List (K × V) :=
+  if (btGet self k).isSome then btRemove self k else self
+
+/- source: runtime/rs/rt.rs
+    pub fn get_d(&self, k: &K, d: V) -> V {
+        self.get_opt(k).unwrap_or(d)
+    }
+-/
+def mapGetD (self : List (K × V)) (k : K) (d : V) : V := (btGet self k).getD d
+
+/- source: runtime/rs/rt.rs
+    pub fn at(&self, k: &K) -> V {
+        self.get_opt(k).expect("leanto: key present")
+    }
+-/
+/-- `none` is the `expect` panic. -/
+def mapAt (self : List (K × V)) (k : K) : Option V := btGet self k
+
+theorem Rel_insertIfNew {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) (v : V) :
+    Rel (mapInsertIfNew m k v) (h.insertIfNew k v) := by
+  intro a
+  rw [Std.HashMap.getElem?_insertIfNew]
+  unfold mapInsertIfNew
+  by_cases hm : (btGet m k).isSome = true
+  · rw [if_pos hm, r a]
+    have hk : k ∈ h := by
+      rw [Std.HashMap.mem_iff_isSome_getElem?, ← r k]; exact hm
+    by_cases hka : (k == a) = true <;> simp [hka, hk]
+  · rw [if_neg hm, btGet_insert, r a]
+    have hk : ¬ k ∈ h := by
+      rw [Std.HashMap.mem_iff_isSome_getElem?, ← r k]; exact hm
+    by_cases hka : (k == a) = true <;> simp [hka, hk]
+
+theorem Rel_mapErase {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) :
+    Rel (mapErase m k) (h.erase k) := by
+  intro a
+  unfold mapErase
+  by_cases hm : (btGet m k).isSome = true
+  · rw [if_pos hm]; exact Rel_erase r k a
+  · rw [if_neg hm, Std.HashMap.getElem?_erase, r a]
+    have hn : h[k]? = none := by rw [← r k]; simpa using hm
+    by_cases hka : k = a
+    · subst hka; simp [hn]
+    · have h1 : (k == a) = false := by simpa using hka
+      simp [h1]
+
+theorem mapGetD_correct {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) (d : V) :
+    mapGetD m k d = h.getD k d := by
+  unfold mapGetD; rw [r k, Std.HashMap.getD_eq_getD_getElem?]
+
+theorem mapAt_correct {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K) :
+    mapAt m k = h[k]? := r k
+
+/- source: runtime/rs/rt.rs
+    pub fn alter(mut self, k: K, f: impl FnOnce(Option<V>) -> Option<V>) -> Map<K, V> {
+        if let Some(m) = Arc::get_mut(&mut self.0) {
+            let (k, old) = match m.remove_entry(&k) {
+                Some((k0, v)) => (k0, Some(v)),
+                None => (k, None),
+            };
+            if let Some(v) = f(old) {
+                m.insert(k, v);
+            }
+            return self;
+        }
+        match f(self.get_opt(&k)) {
+            Some(v) => self.insert(k, v),
+            None => self.erase(&k),
+        }
+    }
+-/
+/-- Both paths of `alter`: `unique` is the `Arc::get_mut` branch (the map is not shared),
+which takes the entry out, calls `f`, and puts the result back; otherwise `f` reads the value. -/
+def mapAlter (unique : Bool) (self : List (K × V)) (k : K) (f : Option V → Option V) : List (K × V) :=
+  if unique then
+    let old := btGet self k
+    let m := btRemove self k
+    match f old with
+    | some v => btInsert m k v
+    | none => m
+  else
+    match f (btGet self k) with
+    | some v => btInsert self k v
+    | none => mapErase self k
+
+theorem Rel_alter (unique : Bool) {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K)
+    (f : Option V → Option V) : Rel (mapAlter unique m k f) (h.alter k f) := by
+  intro a
+  rw [Std.HashMap.getElem?_alter]
+  unfold mapAlter
+  cases unique
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases hf : f (btGet m k) with
+    | none =>
+      dsimp only
+      rw [Rel_mapErase r k a]
+      rw [Std.HashMap.getElem?_erase, ← r a, ← r k, hf]
+      try simp
+    | some v =>
+      dsimp only
+      rw [Rel_insert r k v a, Std.HashMap.getElem?_insert, ← r a, ← r k, hf]
+      try simp
+  · simp only [↓reduceIte]
+    cases hf : f (btGet m k) with
+    | none =>
+      dsimp only
+      rw [btGet_remove, ← r a, ← r k, hf]
+      try simp
+    | some v =>
+      dsimp only
+      rw [btGet_insert, btGet_remove, ← r a, ← r k, hf]
+      by_cases hka : k = a
+      · subst hka; simp
+      · have h1 : (k == a) = false := by simpa using hka
+        simp [h1]
+
+
+/- source: runtime/rs/rt.rs
+    pub fn modify(mut self, k: K, f: impl FnOnce(V) -> V) -> Map<K, V> {
+        if let Some(m) = Arc::get_mut(&mut self.0) {
+            if let Some((k0, v)) = m.remove_entry(&k) {
+                m.insert(k0, f(v));
+            }
+            return self;
+        }
+        match self.get_opt(&k) {
+            Some(v) => self.insert(k, f(v)),
+            None => self,
+        }
+    }
+-/
+/-- Both paths of `modify` (see `mapAlter`). -/
+def mapModify (unique : Bool) (self : List (K × V)) (k : K) (f : V → V) : List (K × V) :=
+  if unique then
+    match btGet self k with
+    | some v => btInsert (btRemove self k) k (f v)
+    | none => self
+  else
+    match btGet self k with
+    | some v => btInsert self k (f v)
+    | none => self
+
+theorem Rel_modify (unique : Bool) {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (k : K)
+    (f : V → V) : Rel (mapModify unique m k f) (h.modify k f) := by
+  intro a
+  rw [Std.HashMap.getElem?_modify]
+  unfold mapModify
+  cases unique <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+  · cases hg : btGet m k with
+    | none =>
+      have hn : h[k]? = none := by rw [← r k]; exact hg
+      dsimp only
+      rw [r a]
+      by_cases hka : k = a
+      · subst hka; simp [hn]
+      · have h1 : (k == a) = false := by simpa using hka
+        simp [h1]
+    | some v =>
+      have hv : h[k]? = some v := by rw [← r k]; exact hg
+      dsimp only
+      first
+        | (rw [btGet_insert, btGet_remove, r a]
+           by_cases hka : k = a
+           · subst hka; simp [hv]
+           · have h1 : (k == a) = false := by simpa using hka
+             simp [h1])
+        | (rw [btGet_insert, r a]
+           by_cases hka : k = a
+           · subst hka; simp [hv]
+           · have h1 : (k == a) = false := by simpa using hka
+             simp [h1])
+
+/- source: runtime/rs/rt.rs
+    pub fn insert_many(mut self, kvs: List<(K, V)>) -> Map<K, V> {
+        if !kvs.is_empty() {
+            let m = Arc::make_mut(&mut self.0);
+            for (k, v) in kvs.into_iter() {
+                m.insert(k, v);
+            }
+        }
+        self
+    }
+-/
+def mapInsertMany (self : List (K × V)) (kvs : List (K × V)) : List (K × V) :=
+  if !kvs.isEmpty then kvs.foldl (fun m p => btInsert m p.1 p.2) self else self
+
+theorem Rel_insertMany {m : List (K × V)} {h : Std.HashMap K V} (r : Rel m h) (kvs : List (K × V)) :
+    Rel (mapInsertMany m kvs) (h.insertMany kvs) := by
+  unfold mapInsertMany
+  have gen : ∀ (kvs : List (K × V)) (m : List (K × V)) (h : Std.HashMap K V), Rel m h →
+      Rel (kvs.foldl (fun m p => btInsert m p.1 p.2) m) (h.insertMany kvs) := by
+    intro kvs
+    induction kvs with
+    | nil => intro m h r; rw [Std.HashMap.insertMany_nil]; exact r
+    | cons p ps ih =>
+      intro m h r
+      obtain ⟨k, v⟩ := p
+      rw [Std.HashMap.insertMany_cons]
+      exact ih _ _ (Rel_insert r k v)
+  cases kvs with
+  | nil => simpa using (by rw [Std.HashMap.insertMany_nil]; exact r : Rel m (h.insertMany []))
+  | cons p ps => simpa using gen (p :: ps) m h r
+
+end Map
+
+/-! ## `char_of_nat` -/
+
+-- model: Rust `char::from_u32`: `Some(c)` exactly when the value is a Unicode scalar value (not a surrogate, at most U+10FFFF), and `c` is that code point.
+def charFromU32 (x : Nat) : Option Char := if x.isValidChar then some (Char.ofNat x) else none
+
+/- source: runtime/rs/rt.rs
+pub fn char_of_nat(n: &Nat) -> char {
+    n.to_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .and_then(char::from_u32)
+        .unwrap_or('\0')
+}
+-/
+def charOfNat (n : N) : Char :=
+  (n.toU64.bind (fun v => (u32TryFrom v).bind charFromU32)).getD '\x00'
+
+theorem charOfNat_correct {n : N} (hn : n.Ok) : charOfNat n = Char.ofNat n.val := by
+  have h := N.toU64_spec hn
+  have key : ∀ x : Nat, ¬ x.isValidChar → Char.ofNat x = '\x00' := by
+    intro x hx
+    show Char.ofNat x = Char.ofNat 0
+    unfold Char.ofNat; rw [dif_neg hx]; rfl
+  unfold charOfNat
+  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · rw [h1]
+    simp only [Option.bind_some]
+    unfold u32TryFrom
+    by_cases h32 : n.val < 2 ^ 32
+    · simp only [h32, ↓reduceIte, Option.bind_some]
+      unfold charFromU32
+      by_cases hv : n.val.isValidChar
+      · simp [hv]
+      · simp [hv, key _ hv]
+    · have : ¬ n.val.isValidChar := by
+        unfold Nat.isValidChar; omega
+      simp [h32, key _ this]
+  · rw [h1]
+    have : ¬ n.val.isValidChar := by
+      unfold Nat.isValidChar; omega
+    simp [key _ this]
+
+/- source: runtime/rs/rt.rs
+    pub fn sum(&self) -> Int {
+        self.iter().fold(Int::ZERO, |a, b| a + b)
+    }
+-/
+def listSumInt (self : List Z) : Z := self.foldl intAdd (.small 0)
+
+theorem listSumInt_correct (xs : List Z) (hxs : ∀ x ∈ xs, x.Ok) :
+    (listSumInt xs).Ok ∧ (listSumInt xs).val = (xs.map Z.val).foldl (· + ·) 0 := by
+  unfold listSumInt
+  suffices ∀ (acc : Z), acc.Ok → ∀ ys : List Z, (∀ y ∈ ys, y.Ok) →
+      (ys.foldl intAdd acc).Ok ∧ (ys.foldl intAdd acc).val = (ys.map Z.val).foldl (· + ·) acc.val by
+    exact this (.small 0) (by show I64 0; simp [I64]) xs hxs
+  intro acc hacc ys
+  induction ys generalizing acc with
+  | nil => intro _; exact ⟨hacc, rfl⟩
+  | cons y ys ih =>
+    intro hy
+    have hs := intAdd_spec hacc (hy y (List.mem_cons_self ..))
+    have := ih (intAdd acc y) hs.1 (fun z hz => hy z (List.mem_cons_of_mem _ hz))
+    simp only [List.foldl_cons, List.map_cons]
+    rw [← hs.2]
+    exact this
 
 end Correctness.Runtime.RustStd
