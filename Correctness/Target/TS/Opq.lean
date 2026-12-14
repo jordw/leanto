@@ -260,6 +260,115 @@ theorem hostGood_array_push (ty : Types) : HostGood ty .array_push := by
           refine ⟨.arr (_ ++ [_]), ?_, Rep.array (by simpa using RepL.append hl (RepL.cons hb RepL.nil))⟩
           simp [hostOf]
 
+theorem RepL.reverse {ty : Types} {xs : List Val} {ts : List TVal}
+    (h : RepL ty xs ts) : RepL ty xs.reverse ts.reverse :=
+  match h with
+  | .nil => .nil
+  | .cons hv h' => by
+    simpa using RepL.append (RepL.reverse h') (RepL.cons hv RepL.nil)
+
+theorem RepL.chars (ty : Types) : ∀ cs : List Char,
+    RepL ty (cs.map .char) (cs.map fun c => .str (String.singleton c))
+  | [] => .nil
+  | c :: cs => .cons (Rep.char c) (RepL.chars ty cs)
+
+theorem hostGood_char_lt (ty : Types) : HostGood ty .char_lt := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := charOf_ok hx
+  obtain ⟨rfl, rfl⟩ := charOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_char, hb.inv_char]
+      exact ⟨_, by simp [hostOf], Rep.bool _⟩
+
+theorem hostGood_char_le (ty : Types) : HostGood ty .char_le := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h3
+  obtain ⟨rfl, rfl⟩ := charOf_ok hx
+  obtain ⟨rfl, rfl⟩ := charOf_ok hy
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [ha.inv_char, hb.inv_char]
+      exact ⟨_, by simp [hostOf], Rep.bool _⟩
+
+theorem hostGood_string_to_list (ty : Types) : HostGood ty .string_to_list := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨x, s1, hx, rfl, rfl⟩ := un_arm h3
+  obtain ⟨rfl, rfl⟩ := strOf_ok hx
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | nil =>
+      rw [ha.inv_str]
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.chars ty _)⟩
+
+theorem hostGood_list_reverse (ty : Types) : HostGood ty .list_reverse := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨⟨xs, arr⟩, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  have h5 : (Except.ok (seqVal arr xs.reverse, s1) : Res Val) = .ok (v, s') := h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj h5)
+  obtain ⟨hk, -⟩ := seqOf_ok hx
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | nil =>
+      rw [← hv]
+      rcases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · cases ha with
+        | list hl =>
+          exact ⟨.arr _, by simp [hostOf], Rep.list hl.reverse⟩
+      · cases ha with
+        | array hl =>
+          simp only [seqVal, if_true]
+          exact ⟨.arr _, by simp [hostOf], Rep.array hl.reverse⟩
+
+theorem hostGood_list_head_d (ty : Types) : HostGood ty .list_head_d := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, vs⟩⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨⟨xs, arr⟩, s1, hx, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  have h5 : (Except.ok (xs.headD b, s1) : Res Val) = .ok (v, s') := h4
+  obtain ⟨hv, hs⟩ := Prod.mk.inj (Except.ok.inj h5)
+  obtain ⟨hk, -⟩ := seqOf_ok hx
+  cases hr with
+  | cons ha hr' =>
+    cases hr' with
+    | cons hb hr'' =>
+      cases hr''
+      rw [← hv]
+      rcases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · cases ha with
+        | list hl =>
+          cases hl with
+          | nil => exact ⟨_, by simp [hostOf], hb⟩
+          | cons h1 h2 => exact ⟨_, by simp [hostOf], h1⟩
+      · cases ha with
+        | array hl =>
+          change RepL ty xs _ at hl
+          cases hl with
+          | nil => exact ⟨_, by simp [hostOf], hb⟩
+          | cons h1 h2 => exact ⟨_, by simp [hostOf], h1⟩
+
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
     HostGood ty op := by
@@ -271,6 +380,8 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_string_utf8_size ty | exact hostGood_string_singleton ty
     | exact hostGood_string_push ty | exact hostGood_char_of_nat ty
     | exact hostGood_char_to_nat ty | exact hostGood_list_cons ty | exact hostGood_array_push ty
+    | exact hostGood_char_lt ty | exact hostGood_char_le ty | exact hostGood_string_to_list ty
+    | exact hostGood_list_reverse ty | exact hostGood_list_head_d ty
 
 /-- **Link 3, TypeScript, outright.** `sim_call` for the functions that use no primitive of
 `opqOps` outside `provenOps`: no hypothesis about the host. -/
