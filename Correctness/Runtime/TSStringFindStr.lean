@@ -134,4 +134,203 @@ theorem fwdGo_str (ps : List Char) (cs : List Char) : ∀ pre : List Char,
       cases hsf : splitFirst ps cs <;> simp [hsf, bytesL_cons', encBytes_length]
       omega
 
+/-! ## The UTF-16 search -/
+
+theorem enc_append (xs ys : List Char) : enc (xs ++ ys) = enc xs ++ enc ys := by
+  simp [enc, List.flatMap_append]
+
+theorem enc_length_zero (xs : List Char) : (enc xs).length = 0 ↔ xs = [] := by
+  cases xs with
+  | nil => simp [enc]
+  | cons c cs => have := enc_length_pos c cs; constructor <;> intro h <;> simp_all <;> omega
+
+theorem isPrefixOf_map_inj {α β : Type} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β] (f : α → β) (hf : ∀ a b, f a = f b → a = b) :
+    ∀ (ps cs : List α), (ps.map f).isPrefixOf (cs.map f) = true → ps.isPrefixOf cs = true
+  | [], _, _ => by simp [List.isPrefixOf]
+  | _ :: _, [], h => by simp [List.isPrefixOf] at h
+  | p :: ps, c :: cs, h => by
+    simp only [List.map_cons, List.isPrefixOf, Bool.and_eq_true, beq_iff_eq] at h ⊢
+    exact ⟨by rw [hf _ _ h.1], isPrefixOf_map_inj f hf ps cs h.2⟩
+
+theorem enc_prefix_inj (ps cs : List Char) (h : (enc ps).isPrefixOf (enc cs) = true) :
+    ps.isPrefixOf cs = true := by
+  rw [List.isPrefixOf_iff_prefix] at h
+  obtain ⟨R, hR⟩ := h
+  have h1 := decodeCP_enc cs []
+  rw [← hR, List.append_nil, decodeCP_enc ps R] at h1
+  simp only [List.append_nil, decodeCP_nil] at h1
+  have hp : (ps.map (fun c => c.val.toNat)).isPrefixOf (cs.map (fun c => c.val.toNat)) = true := by
+    rw [List.isPrefixOf_iff_prefix, ← h1]; exact ⟨_, rfl⟩
+  exact isPrefixOf_map_inj _ (fun a b h => char_eq_of_toNat a b h) ps cs hp
+
+/-- -- model: `StringIndexOf(s, pat, start)` of ECMA-262 (the loop of `String.prototype.indexOf`,
+22.1.3.9): the smallest `k ≥ start` with `k + |pat| ≤ |s|` whose units from `k` are `pat`'s, else
+`-1`. The loop runs at most `|s| + 1 - start` times, which is the fuel. -/
+def jsScanF : Nat → Units → Units → Nat → Option Nat
+  | 0, _, _, _ => none
+  | f + 1, A, pat, k =>
+    if k + pat.length ≤ A.length then
+      (if pat.isPrefixOf (A.drop k) = true then some k else jsScanF f A pat (k + 1))
+    else none
+
+/-- -- model: `s.indexOf(pat, from)` (ECMA-262 `String.prototype.indexOf`): the start is clamped to
+`[0, |s|]`, then `StringIndexOf`. -/
+def jsIndexOf (A pat : Units) (from' : Nat) : Option Nat :=
+  jsScanF (A.length + 1 - min from' A.length) A pat (min from' A.length)
+
+/-- A unit is a trail surrogate. -/
+def isTrail (x : Nat) : Prop := 0xDC00 ≤ x ∧ x ≤ 0xDFFF
+
+theorem encCP_len_two (c : Char) (h : (encCP c.val.toNat).length = 2) :
+    ∃ a b, encCP c.val.toNat = [a, b] ∧ isTrail b := by
+  have hv := char_valid c
+  have h2 := encCP_length c.val.toNat
+  have hbig : 0xFFFF < c.val.toNat := by
+    refine Classical.byContradiction fun hh => ?_
+    simp only [hh, ↓reduceIte] at h2; omega
+  unfold encCP
+  simp only [show ¬ (c.val.toNat < 0x10000) by omega, ↓reduceIte]
+  exact ⟨_, _, rfl, by unfold isTrail; omega⟩
+
+theorem encCP_head_not_trail (c : Char) (u : Nat) (r : Units) (h : encCP c.val.toNat = u :: r) : ¬ isTrail u := by
+  have hv := char_valid c
+  unfold encCP at h
+  by_cases hb : c.val.toNat < 0x10000
+  · simp only [hb, ↓reduceIte] at h
+    injection h with h1 h2
+    unfold isTrail; omega
+  · simp only [hb, ↓reduceIte] at h
+    injection h with h1 h2
+    unfold isTrail; omega
+
+
+theorem jsScanF_over (g : Nat) (A pat : Units) (j : Nat) (h : A.length < j + pat.length) :
+    jsScanF g A pat j = none := by
+  cases g with
+  | zero => rfl
+  | succ g => simp only [jsScanF]; rw [if_neg (by omega)]
+
+theorem jsScanF_nonmatch (g : Nat) (A pat : Units) (j : Nat) (hn : ¬ pat.isPrefixOf (A.drop j) = true) :
+    jsScanF (g + 1) A pat j = jsScanF g A pat (j + 1) := by
+  simp only [jsScanF, hn]
+  by_cases h : j + pat.length ≤ A.length
+  · simp [h]
+  · rw [jsScanF_over g A pat (j + 1) (by omega)]; simp [h]
+
+theorem enc_prefix (ps cs : List Char) (h : ps.isPrefixOf cs = true) : (enc ps).isPrefixOf (enc cs) = true := by
+  rw [List.isPrefixOf_iff_prefix] at h ⊢
+  obtain ⟨r, rfl⟩ := h
+  exact ⟨enc r, by rw [enc_append]⟩
+
+
+theorem encCP_cons (c : Char) : ∃ u r, encCP c.val.toNat = u :: r := by
+  unfold encCP; split
+  · exact ⟨_, [], rfl⟩
+  · exact ⟨_, _, rfl⟩
+
+theorem enc_cons_head (c : Char) (cs : List Char) : ∃ u r, enc (c :: cs) = u :: (r ++ enc cs) ∧
+    encCP c.val.toNat = u :: r := by
+  obtain ⟨u, r, h⟩ := encCP_cons c
+  exact ⟨u, r, by rw [enc_cons, h]; rfl, h⟩
+
+theorem scan_eq (ps : List Char) (cs : List Char) : ∀ (pre : List Char) (f : Nat),
+    f = (enc (pre ++ cs)).length + 1 - (enc pre).length →
+    jsScanF f (enc (pre ++ cs)) (enc ps) (enc pre).length =
+      (splitFirst ps cs).map (fun mid => (enc pre).length + (enc mid).length) := by
+  induction cs with
+  | nil =>
+    intro pre f hf
+    rw [List.append_nil] at hf ⊢
+    have hf1 : f = 1 := by omega
+    subst hf1
+    simp only [jsScanF, splitFirst]
+    by_cases h : ps = []
+    · subst h; simp [enc, List.isPrefixOf]
+    · have : 0 < (enc ps).length := by
+        cases ps with
+        | nil => exact absurd rfl h
+        | cons c cs => exact enc_length_pos c cs
+      have h2 : ¬ ((enc pre).length + (enc ps).length ≤ (enc pre).length) := by omega
+      simp [h2, h]
+  | cons c cs ih =>
+    intro pre f hf
+    have hAe : enc (pre ++ c :: cs) = enc pre ++ enc (c :: cs) := enc_append _ _
+    have hdrop : (enc (pre ++ c :: cs)).drop (enc pre).length = enc (c :: cs) := by
+      rw [hAe, List.drop_left']; rfl
+    have hlen : (enc (pre ++ c :: cs)).length = (enc pre).length + (enc (c :: cs)).length := by
+      rw [hAe, List.length_append]
+    obtain ⟨u, r, hcs, hcp⟩ := enc_cons_head c cs
+    have hcl : 0 < (enc (c :: cs)).length := by rw [hcs]; simp
+    obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+    by_cases hp : ps.isPrefixOf (c :: cs) = true
+    · have hp' := enc_prefix _ _ hp
+      have hle := (List.isPrefixOf_iff_prefix.1 hp').length_le
+      have hc : (enc pre).length + (enc ps).length ≤ (enc (pre ++ c :: cs)).length := by omega
+      simp only [jsScanF, hc, ↓reduceIte, hdrop, hp', splitFirst, hp, Option.map_some]
+      simp
+      rfl
+    · have hp' : ¬ (enc ps).isPrefixOf (enc (c :: cs)) = true := fun h => hp (enc_prefix_inj _ _ h)
+      have hnpre : ¬ (enc ps).isPrefixOf ((enc (pre ++ c :: cs)).drop (enc pre).length) = true := by
+        rw [hdrop]; exact hp'
+      rw [jsScanF_nonmatch _ _ _ _ hnpre]
+      have hps : ps ≠ [] := by rintro rfl; exact hp (by simp [List.isPrefixOf])
+      have hrhs : splitFirst ps (c :: cs) = (splitFirst ps cs).map (c :: ·) := by
+        simp [splitFirst, hp]
+      have hencc : (enc [c]) = encCP c.val.toNat := by simp [enc]
+      have hk : ∀ n, (enc (pre ++ [c])).length = (enc pre).length + n ↔ (encCP c.val.toNat).length = n := by
+        intro n; rw [enc_append, List.length_append, hencc]; omega
+      have hassoc : pre ++ [c] ++ cs = pre ++ c :: cs := by simp
+      have hmap : ∀ n, (encCP c.val.toNat).length = n →
+          (splitFirst ps cs).map (fun mid => (enc pre).length + (enc (c :: mid)).length) =
+          (splitFirst ps cs).map (fun mid => (enc (pre ++ [c])).length + (enc mid).length) := by
+        intro n hn
+        have hk' := (hk n).2 hn
+        congr 1; funext mid
+        rw [enc_cons, List.length_append, hk', hn]; omega
+      have hlen2 := encCP_length c.val.toNat
+      by_cases hone : (encCP c.val.toNat).length = 1
+      · have hk1 := (hk 1).2 hone
+        have := ih (pre ++ [c]) f' (by rw [hassoc, hk1, hlen]; omega)
+        rw [hassoc, hk1] at this
+        rw [hrhs, Option.map_map]
+        have e := hmap 1 hone
+        rw [show (fun mid => (enc pre).length + (enc mid).length) ∘ (c :: ·) =
+          (fun mid => (enc pre).length + (enc (c :: mid)).length) from rfl, e, ← hk1]
+        rw [← hk1] at this
+        exact this
+      · have htwo : (encCP c.val.toNat).length = 2 := by
+          have : (encCP c.val.toNat).length = 1 ∨ (encCP c.val.toNat).length = 2 := by
+            split at hlen2 <;> omega
+          omega
+        obtain ⟨a, b, hab, hb⟩ := encCP_len_two c htwo
+        have hk2 := (hk 2).2 htwo
+        -- the unit at k + 1 is the trail surrogate `b`
+        have hdrop1 : (enc (pre ++ c :: cs)).drop ((enc pre).length + 1) = b :: enc cs := by
+          rw [hAe, List.drop_append, List.drop_of_length_le (by omega)]
+          rw [enc_cons, hab, List.nil_append]
+          simp only [Nat.add_sub_cancel_left]
+          rfl
+        obtain ⟨c', ps', rfl⟩ : ∃ c' ps', ps = c' :: ps' := by
+          cases ps with
+          | nil => exact absurd rfl hps
+          | cons c' ps' => exact ⟨c', ps', rfl⟩
+        obtain ⟨u0, r0, hu0⟩ := encCP_cons c'
+        have hnt := encCP_head_not_trail c' u0 r0 hu0
+        have hnp1 : ¬ (enc (c' :: ps')).isPrefixOf ((enc (pre ++ c :: cs)).drop ((enc pre).length + 1)) = true := by
+          rw [hdrop1, enc_cons, hu0]
+          simp only [List.cons_append, List.isPrefixOf, Bool.and_eq_true, beq_iff_eq, not_and]
+          intro h; exact absurd (h ▸ hb) hnt
+        have hel : (enc (c :: cs)).length = 2 + (enc cs).length := by
+          rw [enc_cons, hab, List.length_append]; rfl
+        obtain ⟨f'', rfl⟩ : ∃ f'', f' = f'' + 1 := ⟨f' - 1, by omega⟩
+        rw [jsScanF_nonmatch _ _ _ _ hnp1]
+        have := ih (pre ++ [c]) f'' (by rw [hassoc, hk2, hlen]; omega)
+        rw [hassoc, hk2] at this
+        rw [hrhs, Option.map_map]
+        have e := hmap 2 htwo
+        rw [show (fun mid => (enc pre).length + (enc mid).length) ∘ (c :: ·) =
+          (fun mid => (enc pre).length + (enc (c :: mid)).length) from rfl, e]
+        rw [show (enc pre).length + 1 + 1 = (enc pre).length + 2 by omega, hk2]
+        exact this
+
 end Correctness.Runtime.TSString
