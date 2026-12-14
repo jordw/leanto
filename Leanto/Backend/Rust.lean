@@ -3974,7 +3974,6 @@ partial def bNegCmp (op eq : IR.Prim) (a b : Expr) : BM Ast.RExpr := do
 partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
   if let some (bits, name) := uintOp? op then
     if let some r ← bUint op bits name as then return r
-    refuseB s!"the fixed-width primitive {op.name}"
   if let some (bits, name) := Common.sintOpAny? op then
     if let some r ← bSint op bits name as then return r
     refuseB s!"the signed fixed-width primitive {op.name}"
@@ -4095,6 +4094,16 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .n53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}u64" 20]
   | .i53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}i64" 20]
   | .string_length, [x] => return .prim op (.func (← rtFn "str_length")) [← bUse x .ref none]
+  | .set_eq, [a, b] => return .prim op (.infix "==" 9 10 10) [← bUse a .place none, ← bUse b .place none]
+  | .string_find_str, [x, p, q] =>
+    return .prim op (.func (← rtFn "str_find_str")) [← bUse x .ref none, ← bUse p .ref none, ← bUse q .ref (some .nat)]
+  | .string_replace, [x, p, r] =>
+    return .prim op (.func (← rtFn "str_replace")) [← bUse x .ref none, ← bUse p .ref none, ← bUse r .ref none]
+  | .string_find, [x, p, q] | .string_rev_find, [x, p, q] =>
+    let f := if op == .string_find then "str_find" else "str_rev_find"
+    let g ← bFnArg p true
+    return .prim op (.tmpl [.s s!"{← rtFn f}(", .a 0 1, .s ", ", .grp [.s "&", .a 1 0], .s ", ", .a 2 1, .s ")"] 19)
+      [← bUse x .ref none, g, ← bUse q .ref (some .nat)]
   | .string_utf8_size, [x] => return .prim op (.func (← rtFn "str_utf8_size")) [← bUse x .ref none]
   | .string_to_list, [x] => return .prim op (.func (← rtFn "str_chars")) [← bUse x .ref none]
   | .string_of_list, [x] => return .prim op (.tmpl [.a 0 19, .s ".iter().collect::<String>()"] 19) [← bUse x .place none]
@@ -4211,7 +4220,7 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .array_modify, [xs, i, f] =>
     return .prim op (.method "modify") [← bUse xs .val none, ← bUse i .ref (some .nat), ← bFnArg f false]
   | .option_map, [f, o] =>
-    if isIdLam f then refuseB "an identity map"
+    if isIdLam f then return .prim op (.tmpl [.a 1 19] 19) [← bFnArg f false, ← bUse o .val none]
     let g ← bFnArg f false
     return .prim op (mcall 1 "map" [0]) [g, ← bUse o .val none]
   | .map_alter, [m, k, f] => return .prim op (.method "alter") [← bUse m .val none, ← bUse k .val none, ← bFnArg f false]
