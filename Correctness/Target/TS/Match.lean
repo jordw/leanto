@@ -171,6 +171,17 @@ theorem term_block : ∀ (b : List Stmt), terminates b = true →
       | ret v => obtain ⟨rfl, rfl⟩ := hother (by intro e h; cases h); intro e h; cases h
 end
 
+theorem StmtSim.single {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {st : Stmt}
+    {ts : TStmt}
+    (h : ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {fl : Eval.Flow},
+      CallsOK ty tp p ok d → REnv ty env tenv → runM (execStmtD d env st) p s = .ok (fl, s') →
+      ∃ n tfl, execStmt tp n tenv ts = some tfl ∧ RFlow ty fl tfl) :
+    StmtSim ty tp p ok st [ts] := by
+  intro d env tenv s s' fl hk hr hrun
+  obtain ⟨n, tfl, hx, hrf⟩ := h hk hr hrun
+  exact ⟨n + 1, tfl, by rw [execBlock_single]; exact hx, hrf⟩
+
+
 /-! ## The translator on a `match` -/
 
 /-- The names the evaluator's `ctorOf` gives to the values that are not user records. -/
@@ -401,5 +412,74 @@ theorem ir_var_inv {d : Nat} {env : Eval.Env} {x : String} {v : Val} {p : Progra
          have h5 := Except.ok.inj h'
          obtain ⟨rfl, rfl⟩ := Prod.mk.inj h5
          rfl)
+
+/-! ### The `match` statement -/
+
+theorem armsCoherent_arm {ty : Types} {d : TypeDecl} {arms : List Arm}
+    (h : armsCoherent ty d arms = true) {c : String} {bs : List (String × String)} {b : List Stmt}
+    (hm : Arm.mk c bs b ∈ arms) :
+    builtinCtors.contains c = false ∧
+      ∀ c' l' k', (c', l', k') ∈ ctorLabels ty →
+        ((c == c') == (ctorStr d c == l')) = true ∧ (!(c == c') || k' == isEnumB d) = true := by
+  unfold armsCoherent at h
+  rw [List.all_eq_true] at h
+  have h1 := h _ hm
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h1
+  refine ⟨h1.1, ?_⟩
+  intro c' l' k' hmem
+  have h2 := List.all_eq_true.mp h1.2 (c', l', k') hmem
+  simpa [Bool.and_eq_true] using h2
+
+theorem match_finish {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {x : String}
+    {d : TypeDecl} {arms : List Arm} {cs : List (String × List TStmt)}
+    (hcs : ArmsSim ty tp p ok x d arms cs) {c : String} {lab : String}
+    (hcohL : ∀ c0 bs0 b0, Arm.mk c0 bs0 b0 ∈ arms → (c0 == c) = (ctorStr d c0 == lab))
+    {bs : List (String × String)} {b : List Stmt}
+    (hf : arms.find? (fun | .mk ctor _ _ => ctor == c) = some (.mk c bs b))
+    {disc : TExpr} {tenv : Env} (hdisc : ∃ nd, evalE tp nd tenv disc = some (.str lab))
+    {env env' : Eval.Env}
+    (hbinds : ∃ k tenv', execBlock tp k tenv (lowerBinds x b bs) = some (.next tenv') ∧
+      REnv ty env' tenv')
+    (hr : REnv ty env tenv) {D : Nat} (hk : CallsOK ty tp p ok D) {s3 s' : EvalState} {fl : Eval.Flow}
+    (hs : runM (scopedBlockD D env env' b) p s3 = .ok (fl, s')) {df : TDefault} :
+    ∃ m tfl, execStmt tp m tenv (.switch disc cs df) = some tfl ∧ RFlow ty fl tfl := by
+  obtain ⟨tb, rest, hbs, -, hfc⟩ := hcs.find hcohL hf
+  cases D with
+  | zero => exact (runM_failWith_ne (by simpa [scopedBlockD, depthExhausted] using hs)).elim
+  | succ D =>
+  obtain ⟨fl0, h1, rfl⟩ := scopedBlock_inv2 hs
+  obtain ⟨k, tenv', hbk, hr'⟩ := hbinds
+  obtain ⟨n1, tfl, hex, hrf⟩ := hbs (hk.mono (Nat.le_succ _)) hr' h1
+  have hbody : ∃ k2, execBlock tp k2 tenv
+      (lowerBinds x b bs ++ tb ++ (if terminates b then [] else [.brk])) = some (toBrk tfl) := by
+    rw [List.append_assoc]
+    have hmid : ∃ k3, execBlock tp k3 tenv' (tb ++ (if terminates b then [] else [.brk])) =
+        some (toBrk tfl) := by
+      cases hrf with
+      | @next e te hre =>
+        have hT : terminates b = false := by
+          cases hT : terminates b
+          · rfl
+          · exact (term_block b hT h1 e rfl).elim
+        simp only [hT, Bool.false_eq_true, ite_false]
+        have hbrk : execBlock tp 2 te [.brk] = some (.brk te) := rfl
+        obtain ⟨k4, hk4⟩ := execBlock_append_next tb hex hbrk
+        exact ⟨k4, by simpa [toBrk] using hk4⟩
+      | @cont e te hre =>
+        exact ⟨n1, by
+          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+      | @ret v tv hv =>
+        exact ⟨n1, by
+          rw [execBlock_append_other tb hex (by intro e h; cases h)]; rfl⟩
+    obtain ⟨k3, h3⟩ := hmid
+    exact execBlock_append_next _ hbk h3
+  obtain ⟨k2, hk2⟩ := hbody
+  have hsc := scopedB_ok hk2
+  obtain ⟨nd, hnd⟩ := hdisc
+  have hsw := switch_sel (df := df) hnd hfc hsc (trim_toBrk_not_next tenv tfl)
+  refine ⟨max nd (k2 + 1) + 2, _, hsw, ?_⟩
+  have hnb : ∀ e, tfl ≠ .brk e := by cases hrf <;> intro e h <;> cases h
+  rw [fromBrk_trim_toBrk tenv tfl hnb]
+  exact rflow_trim hr hrf
 
 end Correctness.Target.TS

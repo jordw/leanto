@@ -1,4 +1,4 @@
-import Correctness.Target.TS.Stmt
+import Correctness.Target.TS.Match
 
 /-!
 # Link 3, TypeScript: the statement theorem and calls (proofs-0.8)
@@ -38,16 +38,6 @@ theorem lowerB_cons {cx : Cx} {st : Stmt} {ss : List Stmt} {tb : List TStmt}
     cases hr : lowerB cx ss with
     | none => simp [hs, hr] at h
     | some tr => simp [hs, hr] at h; exact ⟨ts, tr, rfl, rfl, h.symm⟩
-
-theorem StmtSim.single {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {st : Stmt}
-    {ts : TStmt}
-    (h : ∀ {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {fl : Eval.Flow},
-      CallsOK ty tp p ok d → REnv ty env tenv → runM (execStmtD d env st) p s = .ok (fl, s') →
-      ∃ n tfl, execStmt tp n tenv ts = some tfl ∧ RFlow ty fl tfl) :
-    StmtSim ty tp p ok st [ts] := by
-  intro d env tenv s s' fl hk hr hrun
-  obtain ⟨n, tfl, hx, hrf⟩ := h hk hr hrun
-  exact ⟨n + 1, tfl, by rw [execBlock_single]; exact hx, hrf⟩
 
 mutual
 theorem sim_stmt {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} {cx : Cx}
