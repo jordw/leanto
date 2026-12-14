@@ -719,4 +719,56 @@ theorem strExtract_spec (s : String) (b e : N) (hb : b.Ok) (he : e.Ok) (h : s.ut
         intro h'; omega
       simp [this]
 
+
+/-! ### `str_intercalate` -/
+
+/-- The `for (i, x) in xs.iter().enumerate()` loop of `str_intercalate`, as a recursion over the remaining items. -/
+def icLoop (sep : String) : String → Nat → List String → String
+  | out, _, [] => out
+  | out, i, x :: xs => icLoop sep (hPushStr (if i > 0 then hPushStr out sep else out) x) (i + 1) xs
+
+/- source: runtime/rs/rt.rs
+pub fn str_intercalate(sep: &str, xs: &List<String>) -> String {
+    let mut out = String::new();
+    for (i, x) in xs.iter().enumerate() {
+        if i > 0 {
+            out.push_str(sep);
+        }
+        out.push_str(x);
+    }
+    out
+}
+-/
+def strIntercalate (sep : String) (xs : List String) : String := icLoop sep "" 0 xs
+
+/-- The separator-prefixed tail of an intercalation. -/
+def icJ (sep : String) (xs : List String) : String := xs.foldr (fun x r => sep ++ x ++ r) ""
+
+theorem icLoop_tail (sep : String) (xs : List String) : ∀ (out : String) (i : Nat), 0 < i →
+    icLoop sep out i xs = out ++ icJ sep xs := by
+  induction xs with
+  | nil => intro out i _; simp [icLoop, icJ]
+  | cons x xs ih =>
+    intro out i hi
+    simp only [icLoop, hPushStr, if_pos hi]
+    rw [ih _ _ (by omega)]
+    simp [icJ, String.append_assoc]
+
+theorem intercalate_J (sep x : String) (xs : List String) :
+    String.intercalate sep (x :: xs) = x ++ icJ sep xs := by
+  induction xs generalizing x with
+  | nil => simp [icJ]
+  | cons y ys ih =>
+    rw [String.intercalate_cons_cons, ih]
+    simp [icJ, String.append_assoc]
+
+theorem strIntercalate_spec (sep : String) (xs : List String) :
+    strIntercalate sep xs = String.intercalate sep xs := by
+  cases xs with
+  | nil => rfl
+  | cons x xs =>
+    simp only [strIntercalate, icLoop]
+    rw [icLoop_tail _ _ _ _ (by omega), intercalate_J]
+    simp [hPushStr]
+
 end Correctness.Runtime.RustStr
