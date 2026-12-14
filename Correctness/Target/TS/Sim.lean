@@ -52,6 +52,21 @@ def rtOf : Prim → Option String
   | .int_div => some "intDiv" | .int_mod => some "intMod"
   | _ => none
 
+/-- Unary and nullary primitives of the proved fragment. -/
+inductive Prim1 : Prim → Prop
+  | not : Prim1 .bool_not
+  | ofNat : Prim1 .int_of_nat
+  | len : Prim1 .list_length
+  | size : Prim1 .array_size
+
+def isProdMk : Prim → Bool
+  | .prod_mk => true
+  | _ => false
+
+def isPrim1 : Prim → Bool
+  | .bool_not | .int_of_nat | .list_length | .array_size => true
+  | _ => false
+
 /-- The lazy boolean operators. -/
 def isAndOr : Prim → Bool
   | .bool_and | .bool_or => true
@@ -69,6 +84,9 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
   | andOr {op : Prim} {a b : Expr} (h : op = .bool_and ∨ op = .bool_or) :
       Pure ty ok a → Pure ty ok b → Pure ty ok (.prim op [a, b])
+  | un1 {op : Prim} {a : Expr} (h : Prim1 op) : Pure ty ok a → Pure ty ok (.prim op [a])
+  | prodMk {a b : Expr} : Pure ty ok a → Pure ty ok b → Pure ty ok (.prim .prod_mk [a, b])
+  | listNil : Pure ty ok (.prim .list_nil [])
   | field (e : Expr) (f : String) : Pure ty ok e → Pure ty ok (.field e f)
   /-- A structure's constructor is named `mk` (see `Rep`). -/
   | construct (t : Name) (c : String) (fs : List (String × Expr)) :
@@ -287,6 +305,32 @@ theorem evalEs_two {tp : TProg} {k : Nat} {env : Env} {x y : TExpr} {a b : TVal}
   | succ k =>
     have hx' := evalE_mono (Nat.le_succ _) hx
     simp [evalEs, hx', hy]
+
+theorem lowerE_prim1 {cx : Cx} {op : Prim} {a : Expr} {r : TExpr × Nat}
+    (h : lowerE cx (.prim op [a]) = some r) :
+    ∃ ra, lowerE cx a = some ra ∧ primTpl op [ra] = some r := by
+  simp only [lowerE, lowerEs] at h
+  cases ha : lowerE cx a with
+  | none => simp [ha] at h
+  | some ra =>
+    simp [ha] at h
+    exact ⟨ra, rfl, h⟩
+
+theorem lowerE_prim0 {cx : Cx} {r : TExpr × Nat}
+    (h : lowerE cx (.prim .list_nil []) = some r) : r = (.arr [], 20) := by
+  simp only [lowerE, lowerEs, Option.bind_some] at h
+  change primTpl .list_nil [] = some r at h
+  rw [show primTpl .list_nil [] = some (.arr [], 20) from rfl] at h
+  exact (Option.some.inj h).symm
+
+theorem Rep.seq_len {ty : Types} {v : Val} {l : List Val} {t : TVal}
+    (hv : v = .list l ∨ v = .array l.toArray) (h : Rep ty v t) :
+    ∃ ts, t = .arr ts ∧ ts.length = l.length := by
+  rcases hv with rfl | rfl
+  · cases h with
+    | list hl => exact ⟨_, rfl, hl.length_eq.symm⟩
+  · cases h with
+    | array hl => exact ⟨_, rfl, by simpa using hl.length_eq.symm⟩
 
 theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
@@ -797,6 +841,101 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
         · refine ⟨na' + 1, _, ?_, Rep.bool true⟩
           rw [hte]
           simp [evalE, wrapP, hea']
+  | @un1 op a h1 _ iha =>
+    intro te pr hl d env tenv s s' v hk hr h
+    obtain ⟨ra, hla, hpt⟩ := lowerE_prim1 hl
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      have hb : op ≠ .bool_and ∧ op ≠ .bool_or := by cases h1 <;> simp
+      rw [evalExprD_prim_gen hb.1 hb.2] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
+      obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hl1
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm3
+      obtain ⟨na, tva, hea, hra⟩ := iha hla (hk.mono (Nat.le_succ _)) hr hva
+      have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+      cases h1 with
+      | not =>
+        obtain ⟨x, rfl, rfl, -⟩ := arms_bool_not h3
+        have := hra.inv_bool
+        subst this
+        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 15
+        have hte : te = .un .not (wrapP ra 15) := congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨n' + 1, .bool (!x), ?_, Rep.bool _⟩
+        rw [hte]
+        simp [evalE, wrapP, hea', unOp]
+      | ofNat =>
+        obtain ⟨x, rfl, rfl, -⟩ := arms_int_of_nat h3
+        have := hra.inv_nat
+        subst this
+        have hte : te = ra.1 := congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨na, .big x, ?_, Rep.int _⟩
+        rw [hte]; exact hea
+      | len =>
+        obtain ⟨l, hv, rfl, -⟩ := arms_list_length h3
+        obtain ⟨ts, rfl, hlen⟩ := hra.seq_len hv
+        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 19
+        have hte : te = .bigintOf (.prop (wrapP ra 19) "length") :=
+          congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨n' + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
+        rw [hte]
+        simp [evalE, wrapP, hea', propOf, hlen]
+      | size =>
+        obtain ⟨l, hv, rfl, -⟩ := arms_array_size h3
+        obtain ⟨ts, rfl, hlen⟩ := hra.seq_len hv
+        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 19
+        have hte : te = .bigintOf (.prop (wrapP ra 19) "length") :=
+          congrArg Prod.fst (Option.some.inj hpt).symm
+        refine ⟨n' + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
+        rw [hte]
+        simp [evalE, wrapP, hea', propOf, hlen]
+  | @prodMk a b _ _ iha ihb =>
+    intro te pr hl d env tenv s s' v hk hr h
+    obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl
+    have hte : te = .asConst (.arr [wrapP ra 1, wrapP rb 1]) :=
+      congrArg Prod.fst (Option.some.inj hpt).symm
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      rw [evalExprD_prim_gen (by simp) (by simp)] at h
+      simp only [List.mapM_cons, List.mapM_nil] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨va, sa, hva, hm2⟩ := runM_bind_inv _ _ _ _ _ _ hm
+      obtain ⟨l1, sb, hl1, hm3⟩ := runM_bind_inv _ _ _ _ _ _ hm2
+      obtain ⟨vb, sc, hvb, hm4⟩ := runM_bind_inv _ _ _ _ _ _ hl1
+      have hm4' : runM (pure [vb] : EvalM (List Val)) p sc = .ok (l1, sb) := hm4
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm4'
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm3
+      obtain ⟨na, tva, hea, hra⟩ := iha hla (hk.mono (Nat.le_succ _)) hr hva
+      obtain ⟨nb, tvb, heb, hrb⟩ := ihb hlb (hk.mono (Nat.le_succ _)) hr hvb
+      have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := arms_prod_mk h3
+      obtain ⟨na', hea'⟩ := evalE_wrap hea ra.2 1
+      obtain ⟨nb', heb'⟩ := evalE_wrap heb rb.2 1
+      have hx := evalE_mono (Nat.le_max_left na' nb') hea'
+      have hy := evalE_mono (Nat.le_max_right na' nb') heb'
+      refine ⟨max na' nb' + 2 + 2, .arr [tva, tvb], ?_, Rep.prod hra hrb⟩
+      rw [hte]
+      have e2 : evalEs tp (max na' nb' + 2) tenv [wrapP ra 1, wrapP rb 1] = some [tva, tvb] :=
+        evalEs_two hx hy
+      simp [evalE, e2]
+  | listNil =>
+    intro te pr hl d env tenv s s' v hk hr h
+    have hte := lowerE_prim0 hl
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hte
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+    | succ d =>
+      rw [evalExprD_prim_gen (by simp) (by simp)] at h
+      simp only [List.mapM_nil] at h
+      obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
+      have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := arms_list_nil h3
+      exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.list RepL.nil⟩
 
 end Correctness.Target.TS
 
