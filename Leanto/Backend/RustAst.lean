@@ -68,6 +68,10 @@ inductive Form where
   /-- `a sym b` for the one argument, a comparison `a == b`: the IR's `bool_not` of it, written
   with the operator `sym` (`!=`) in place of the comparison's own. -/
   | negOf (sym : String)
+  /-- A comparison of a `uN` (or `char`) as a number against a literal, compared as `u64`s:
+  `u64::from(x) o 5`, or `x o 5` when `wide` (already a `u64`); `swapped`: the literal is first.
+  The arguments are the IR's `[uN_to_nat x, lit]` (or reversed); the literal's own text is `lit`. -/
+  | cmpU (o : String) (swapped wide : Bool) (lit : String)
   deriving Inhabited, BEq, Repr
 
 /-- How a closure is written. -/
@@ -114,7 +118,8 @@ inductive RExpr where
   /-- A call of a function value: `f(args)`, `(f)(args)` when `paren`. -/
   | apply (f : RExpr) (paren : Bool) (args : List RExpr)
   deriving Inhabited
-/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. -/
+/-- One field of a `construct`: the IR field `f`, its Rust name `txt`. A field whose `txt` starts with `..` is not written: the literal's
+`..base` supplies it, `base` being the rest of `txt`. -/
 inductive RField where
   | mk (f txt : String) (short : Bool) (e : RExpr)
 
@@ -173,6 +178,16 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
 
+/-- A block that ends `let x = e; x` is written as ending in `e`: the printer fuses the two statements
+(the IR keeps both). -/
+def fuseRet (b : List RStmt) : List RStmt :=
+  match b.reverse with
+  | .ret true (.var _ x) :: .let_ _ y _ false _ e :: rest =>
+    if x == y then (RStmt.ret true e :: rest).reverse else b
+  | .assignVal [.mk t id (.var _ x)] :: .let_ _ y _ false _ e :: rest =>
+    if x == y then (RStmt.assignVal [.mk t id e] :: rest).reverse else b
+  | _ => b
+
 /-- `let v = s.last().unwrap(); s = s.pop();` (the IR's `stack_top` then `stack_pop` of one local) is
 written `let v = s.take_last();`, which moves the value out instead of cloning it: the printer
 writes the two statements of the tree as one line. -/
@@ -180,6 +195,13 @@ def takeLet? : RStmt → List RStmt → Option (String × Bool × String × List
   | .let_ _ id _ m _ (.prim .stack_top _ [.var _ s]), .assign [.mk _ s' (.prim .stack_pop _ [.var _ s''])] :: rest =>
     if s == s' && s == s'' then some (id, m, s, rest) else none
   | _, _ => none
+
+/-- The arms of an option or except match in the order the printer writes them: `None`/`Ok` first. -/
+def armOrder (ty : Ty) (arms : List RArm) : List RArm :=
+  match ty with
+  | .option _ => (arms.filter fun | .mk c .. => c == "none") ++ (arms.filter fun | .mk c .. => c != "none")
+  | .except .. => (arms.filter fun | .mk c .. => c == "ok") ++ (arms.filter fun | .mk c .. => c != "ok")
+  | _ => arms
 
 mutual
 /-- The text of an expression at indentation `ind` (the column of the statement it
@@ -220,6 +242,13 @@ partial def pE (ind : Nat) : RExpr → String × Nat
       let (sa, pa) := pE ind a
       let (sb, pb) := pE ind b
       (s!"{paren pa lmin sa} {sym} {paren pb rmin sb}", own)
+    | .cmpU o sw wide lit, [a, b] =>
+      let side := match (if sw then b else a) with
+        | .prim _ _ [x] =>
+          let (sx, px) := pE ind x
+          if wide then paren px 10 sx else s!"u64::from({sx})"
+        | _ => "?"
+      (if sw then s!"{lit} {o} {side}" else s!"{side} {o} {lit}", 9)
     | .tuple, [a, b] =>
       let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
       let one := s!"({sa}, {sb})"
@@ -253,15 +282,20 @@ partial def pE (ind : Nat) : RExpr → String × Nat
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{head} \{}" else head, 20)
     else
-      let parts := fs.map fun
+      let omitted := fs.filter fun | .mk _ txt _ _ => txt.startsWith ".."
+      let fs := fs.filter fun | .mk _ txt _ _ => !txt.startsWith ".."
+      let base := match omitted with | .mk _ txt _ _ :: _ => [txt] | [] => []
+      let parts := (fs.map fun
         | .mk _ txt short e =>
           let s := (pE (ind + 1) e).1
-          if short then s else s!"{txt}: {s}"
+          if short then s else s!"{txt}: {s}") ++ base
+      if fs.isEmpty && !base.isEmpty then ((base.head!.drop 2).toString, 19) else
       let one := s!"{head} \{ {", ".intercalate parts} }"
       if (padOf ind).length + one.length <= 100 || parts.length < 2 then (one, 20)
       else
         let pad1 := padOf (ind + 1)
-        (s!"{head} \{\n{String.join (parts.map (s!"{pad1}{·},\n"))}{padOf ind}}", 20)
+        let lines := (parts.take (parts.length - base.length)).map (s!"{pad1}{·},\n") ++ base.map (s!"{pad1}{·}\n")
+        (s!"{head} \{\n{String.join lines}{padOf ind}}", 20)
 
 partial def pPieces (ind : Nat) (as : Array RExpr) (ps : List Piece) : String :=
   String.join (ps.map fun
@@ -298,6 +332,24 @@ partial def valueText (ind : Nat) (ts : List RAssign) : String :=
   | [t] => exprText ind t.e
   | _ => s!"({", ".intercalate (ts.map (exprText ind ·.e))})"
 
+/-- A match on a list, written `if xs.is_empty() { nil } else { pre; cons }`: the arms by constructor. -/
+partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) (n1 n2 sfx : String := "") : String :=
+  let (n1, n2, sfx) := if n1.isEmpty then ("nil", "cons", ".is_empty()") else (n1, n2, sfx)
+  let (s, p) := pE ind sc
+  let nilB := match arms.find? (fun | .mk c .. => c == n1) with | some (.mk _ _ _ _ b) => b | none => []
+  let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
+    | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
+  let tb := pBlockBody nilB ind
+  let eb := if let [l] := pre then
+      (if l.startsWith "\x01" then s!"\{ {l.drop 1} }" else
+        s!"\{\n{padOf (ind + 1)}{l}\n{pBlock consB (ind + 1)}{padOf ind}}")
+    else if pre.isEmpty then
+      (match consB with
+        | [.if_ none c2 t2 e2] => pIf c2 t2 e2 ind
+        | _ => pBlockBody consB ind)
+    else s!"\{\n{String.join (pre.map fun l => s!"{padOf (ind + 1)}{l}\n")}{pBlock consB (ind + 1)}{padOf ind}}"
+  s!"if {paren p 19 s}{sfx} {tb} else {eb}"
+
 /-- An `if` as text starting at the current column. -/
 partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
   let tb := pBlockBody t ind
@@ -325,7 +377,18 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
-  | .match_ join sc _ arms d =>
+  | .match_ join sc (.list _) arms _ =>
+    match join with
+    | none => s!"{pad}{pListIf sc arms ind}\n"
+    | some pat => s!"{pad}let {pat} = {pListIf sc arms ind};\n"
+  | .match_ join sc ty arms0 d =>
+    let arms := armOrder ty arms0
+    if (match ty with | .option _ => d.isNone && !arms.any (fun | .mk c _ pat _ _ => c == "some" && !pat.isEmpty) | _ => false) then
+      let t := pListIf sc arms ind "none" "some" ".is_none()"
+      match join with
+      | none => s!"{pad}{t}\n"
+      | some pat => s!"{pad}let {pat} = {t};\n"
+    else
     let one := fun (pat : String) (pre : List String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
       if !pre.isEmpty then none else
@@ -355,7 +418,7 @@ partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List String �
   | .mk _ _ pat pre b :: rest => arm pat pre b :: pArms rest ind arm
 
 partial def pBlock (b : List RStmt) (ind : Nat) : String :=
-  match b with
+  match fuseRet b with
   | s :: rest =>
     match takeLet? s rest with
     | some (id, m, sid, rest') => s!"{padOf ind}let {if m then "mut " else ""}{id} = {sid}.take_last();\n{pBlock rest' ind}"
@@ -398,6 +461,11 @@ partial def canonE : RExpr → String
     | .index, [a, i] => s!"{canonE a}[{canonE i}]"
     | .tuple, [a, b] => s!"({canonE a},{canonE b})"
     | .negOf sym, [.prim _ (.infix _ _ _ _ false) [a, b]] => s!"({canonE a}{sym}{canonE b})"
+    | .cmpU o sw wide lit, [a, b] =>
+      let side := match (if sw then b else a) with
+        | .prim _ _ [x] => if wide then canonE x else s!"u64::from({canonE x})"
+        | _ => "?"
+      if sw then s!"({lit}{o}{side})" else s!"({side}{o}{lit})"
     | .tmpl ps own, as =>
       let txt := canonPieces as.toArray ps
       if own < 19 then s!"({txt})" else txt
@@ -423,8 +491,12 @@ partial def canonE : RExpr → String
   | .construct _ _ head braces fs =>
     if fs.isEmpty then (if braces then s!"{noWs head}\{}" else noWs head)
     else
-      s!"{noWs head}\{{",".intercalate (fs.map fun
-        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}")}}"
+      let omitted := fs.filter fun | .mk _ txt _ _ => txt.startsWith ".."
+      let fs := fs.filter fun | .mk _ txt _ _ => !txt.startsWith ".."
+      let base := match omitted with | .mk _ txt _ _ :: _ => [noWs txt] | [] => []
+      if fs.isEmpty && !base.isEmpty then ((base.head!.drop 2).toString) else
+      s!"{noWs head}\{{",".intercalate ((fs.map fun
+        | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}") ++ base)}}"
 
 partial def canonPieces (as : Array RExpr) (ps : List Piece) : String :=
   String.join (ps.map fun
@@ -454,7 +526,30 @@ partial def canonS : RStmt → String
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
-  | .match_ join sc _ arms d =>
+  | .match_ join sc (.list _) arms _ => canonListIf join sc arms "nil" "cons" ".is_empty()"
+  | .match_ join sc ty arms0 d =>
+    let arms := armOrder ty arms0
+    if (match ty with | .option _ => d.isNone && !arms.any (fun | .mk c _ pat _ _ => c == "some" && !pat.isEmpty) | _ => false)
+    then canonListIf join sc arms "none" "some" ".is_none()"
+    else canonMatch join sc arms d
+
+partial def canonListIf (join : Option String) (sc : RExpr) (arms : List RArm) (n1 n2 sfx : String) : String :=
+    let nilB := match arms.find? (fun | .mk c .. => c == n1) with | some (.mk _ _ _ _ b) => b | none => []
+    let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
+      | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
+    let eb := if let [l] := pre then
+        (if l.startsWith "\x01" then s!"\{{noWs (l.drop 1).toString}}" else s!"\{{noWs l}{canonB consB}}")
+      else if pre.isEmpty then
+        (match consB with
+          | [.if_ none c2 t2 e2] => canonIf c2 t2 e2
+          | _ => s!"\{{canonB consB}}")
+      else s!"\{{String.join (pre.map noWs)}{canonB consB}}"
+    let m := s!"if{canonE sc}{sfx}\{{canonB nilB}}else{eb}"
+    match join with
+    | none => m
+    | some pat => s!"let{noWs pat}={m};"
+
+partial def canonMatch (join : Option String) (sc : RExpr) (arms : List RArm) (d : Option (List RStmt)) : String :=
     let m := s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
     match join with
     | none => m
@@ -471,7 +566,7 @@ partial def canonIf (c : RExpr) (t e : List RStmt) : String :=
     | _ => s!"if{canonE c}\{{canonB t}}else\{{canonB e}}"
 
 partial def canonB (b : List RStmt) : String :=
-  match b with
+  match fuseRet b with
   | s :: rest =>
     match takeLet? s rest with
     | some (id, m, sid, rest') => s!"let{if m then "mut" else ""}{id}={sid}.take_last();{canonB rest'}"

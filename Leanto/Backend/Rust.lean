@@ -3608,10 +3608,44 @@ partial def bConstruct (t : Name) (c : String) (fs : List (String × Expr)) (exp
       | _ => none).eraseDups.filter fun x => match (env[x]? : Option Ty) with
         | some (Ty.named n _) => n == t
         | _ => false
-    let k := bases.foldl (init := 0) fun best x => max best (fs.filter fun (n, e) => copiedFrom x n e).length
-    if k >= 2 && 2 * k >= fs.length then refuseB "a structure update (..base)"
-    let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
-    return .construct t c tn true inits
+    let best := bases.foldl (init := (none : Option (String × Nat))) fun best x =>
+      let k := (fs.filter fun (n, e) => copiedFrom x n e).length
+      match best with
+      | some (_, kb) => if k > kb then some (x, k) else best
+      | none => some (x, k)
+    match best with
+    | some (x, k') =>
+      if k' >= 2 && 2 * k' >= fs.length then
+        let copied := fs.filter fun (n, e) => copiedFrom x n e
+        let rest := fs.filter fun (n, e) => !copiedFrom x n e
+        let clean ← copied.allM fun (_, e) => do
+          match e with
+          | .prim .«&keep» [p] => match ← typeOf p with
+            | some ty => isCopy ty
+            | none => pure false
+          | _ => pure true
+        let xid ← localId x
+        let mut skipped : List String := copied.map (·.1)
+        let mut base := if clean then xid else s!"{xid}.clone()"
+        if !clean && rest.any (fun (_, e) => movesFrom x e) then
+          let explicit ← copied.filterM fun (_, e) => do
+            match e with
+            | .prim .«&keep» [p] => match ← typeOf p with
+              | some ty => return !(← isCopy ty)
+              | none => return true
+            | _ => return false
+          skipped := skipped.filter fun n => !explicit.any (·.1 == n)
+          base := xid
+        let inits ← fs.mapM fun (n, e) => do
+          let f ← field n e (fty n) (← isBoxed t "" n)
+          pure (if skipped.contains n then (match f with | .mk a _ _ r => Ast.RField.mk a s!"..{base}" false r) else f)
+        return .construct t c tn true inits
+      else
+        let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
+        return .construct t c tn true inits
+    | none =>
+      let inits ← fs.mapM fun (n, e) => do field n e (fty n) (← isBoxed t "" n)
+      return .construct t c tn true inits
 
 /-- An argument of declared type `t` (`argStr`). -/
 partial def bArg (a : Expr) (t : Option Ty) : BM Ast.RExpr := do
@@ -3905,7 +3939,27 @@ partial def bCmp (op : IR.Prim) (o : String) (t : Option Ty) (a b : Expr) : BM A
     | .prim .char_to_nat _ => true
     | .prim op [_] => [8, 16, 32, 64].any (op.name == s!"uint{·}_to_nat")
     | _ => false
-  if asU64 a || asU64 b then refuseB "a comparison of a uN as a u64"
+  let side (e : Expr) : BM Ast.RExpr := match e with
+    | .prim op0 [x] => do
+      let bits? : Option Nat := [8, 16, 32, 64].find? (op0.name == s!"uint{·}_to_nat")
+      let xt ← bUse x .val (some (match bits? with | some bits => .uint bits | none => .char))
+      pure (.prim op0 .id [xt])
+    | _ => refuseB "a comparison of a uN as a u64"
+  let wide (e : Expr) : Bool := match e with | .prim op0 _ => op0.name == "uint64_to_nat" | _ => false
+  let small (e : Expr) : Option Nat := match e with
+    | .lit (.nat n) => if n < 2 ^ 64 then some n else none
+    | _ => none
+  if asU64 a && (b matches .lit (.nat _)) then
+    let some n := small b | refuseB "a comparison of a uN with a literal past u64"
+    return .prim op (.cmpU o false (wide a) (toString n)) [← side a, ← bUse b .val t]
+  if asU64 b && (a matches .lit (.nat _)) then
+    let some n := small a | refuseB "a comparison of a uN with a literal past u64"
+    return .prim op (.cmpU o true (wide b) (toString n)) [← bUse a .val t, ← side b]
+  -- a `u64` as a `Nat` against another `Nat`: the runtime compares them directly
+  if wide a && !isLit b && !wide b then
+    return .prim op (.infix o 9 10 10) [← side a, ← bUse b .cmp t]
+  if wide b && !isLit a && !wide a then
+    return .prim op (.infix o 9 10 10) [← bUse a .cmp t, ← side b]
   let l ← if isLit a && isLit b then bUse a .val t else bUse a .cmp t
   let r ← bUse b .cmp t
   return .prim op (.infix o 9 10 10) [l, r]
@@ -3920,7 +3974,6 @@ partial def bNegCmp (op eq : IR.Prim) (a b : Expr) : BM Ast.RExpr := do
 partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.RExpr := do
   if let some (bits, name) := uintOp? op then
     if let some r ← bUint op bits name as then return r
-    refuseB s!"the fixed-width primitive {op.name}"
   if let some (bits, name) := Common.sintOpAny? op then
     if let some r ← bSint op bits name as then return r
     refuseB s!"the signed fixed-width primitive {op.name}"
@@ -3949,7 +4002,8 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .enum_eq, [a, b] => bCmp op "==" none a b
   | .char_eq, [a, b] => bCmp op "==" (some .char) a b
   | .bool_not, [.prim .string_eq [a, b]] =>
-    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a negated comparison with the empty string"
+    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then
+      return .prim op (.prefix "!") [← bUse (.prim .string_eq [a, b]) .val (some .bool)]
     let inner ← bCmp .string_eq "==" (some .string) a b
     return .prim op (.negOf "!=") [inner]
   | .bool_not, [.prim eq [a, b]] =>
@@ -3985,9 +4039,12 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
       | .lit (.str s) => pure (Ast.RExpr.lit (.str s) (strLit s) 20)
       | _ => bUse b .ref (some .string)
     return .prim op (.infix "+" 14 14 15) [← bUse a .val (some .string), r]
-  | .string_eq, [a, b] =>
-    if (a matches .lit (.str "")) || (b matches .lit (.str "")) then refuseB "a comparison with the empty string"
-    bCmp op "==" (some .string) a b
+  -- clippy's `comparison_to_empty`: the literal stays in the tree, the template leaves it out
+  | .string_eq, [a, b@(.lit (.str ""))] =>
+    return .prim op (.tmpl [.a 0 19, .s ".is_empty()"] 19) [← bUse a .place none, ← bUse b .val (some .string)]
+  | .string_eq, [a@(.lit (.str "")), b] =>
+    return .prim op (.tmpl [.a 1 19, .s ".is_empty()"] 19) [← bUse a .val (some .string), ← bUse b .place none]
+  | .string_eq, [a, b] => bCmp op "==" (some .string) a b
   | .string_lt, [a, b] => bCmp op "<" (some .string) a b
   | .char_lt, [a, b] => bCmp op "<" (some .char) a b
   | .char_le, [a, b] => bCmp op "<=" (some .char) a b
@@ -4037,6 +4094,16 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .n53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}u64" 20]
   | .i53_lit, [.lit (.nat k)] => return .prim op .id [.lit (.nat k) s!"{k}i64" 20]
   | .string_length, [x] => return .prim op (.func (← rtFn "str_length")) [← bUse x .ref none]
+  | .set_eq, [a, b] => return .prim op (.infix "==" 9 10 10) [← bUse a .place none, ← bUse b .place none]
+  | .string_find_str, [x, p, q] =>
+    return .prim op (.func (← rtFn "str_find_str")) [← bUse x .ref none, ← bUse p .ref none, ← bUse q .ref (some .nat)]
+  | .string_replace, [x, p, r] =>
+    return .prim op (.func (← rtFn "str_replace")) [← bUse x .ref none, ← bUse p .ref none, ← bUse r .ref none]
+  | .string_find, [x, p, q] | .string_rev_find, [x, p, q] =>
+    let f := if op == .string_find then "str_find" else "str_rev_find"
+    let g ← bFnArg p true
+    return .prim op (.tmpl [.s s!"{← rtFn f}(", .a 0 1, .s ", ", .grp [.s "&", .a 1 0], .s ", ", .a 2 1, .s ")"] 19)
+      [← bUse x .ref none, g, ← bUse q .ref (some .nat)]
   | .string_utf8_size, [x] => return .prim op (.func (← rtFn "str_utf8_size")) [← bUse x .ref none]
   | .string_to_list, [x] => return .prim op (.func (← rtFn "str_chars")) [← bUse x .ref none]
   | .string_of_list, [x] => return .prim op (.tmpl [.a 0 19, .s ".iter().collect::<String>()"] 19) [← bUse x .place none]
@@ -4153,7 +4220,7 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
   | .array_modify, [xs, i, f] =>
     return .prim op (.method "modify") [← bUse xs .val none, ← bUse i .ref (some .nat), ← bFnArg f false]
   | .option_map, [f, o] =>
-    if isIdLam f then refuseB "an identity map"
+    if isIdLam f then return .prim op (.tmpl [.a 1 19] 19) [← bFnArg f false, ← bUse o .val none]
     let g ← bFnArg f false
     return .prim op (mcall 1 "map" [0]) [g, ← bUse o .val none]
   | .map_alter, [m, k, f] => return .prim op (.method "alter") [← bUse m .val none, ← bUse k .val none, ← bFnArg f false]
@@ -4230,16 +4297,13 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
     return .prim op (.method "max") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
   | _, _ => refuseB s!"the primitive {op.name}"
 
+/-- The tree arms `ts` in the order of the IR's `arms` (the tree is checked arm by arm). -/
+partial def inIrOrder (arms : List Arm) (ts : List Ast.RArm) : List Ast.RArm :=
+  arms.filterMap fun | .mk n _ _ => ts.find? fun | .mk c .. => c == n
+
 /-- A block's statements (`block`, `stmt`); in `.tail`/`.value` mode its last statement is its value. -/
 partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt) := do
   let n := b.length
-  -- shapes `block` rewrites before it prints them
-  match m, (b.reverse : List Stmt) with
-  | .tail, Stmt.return_ (.var x) :: Stmt.let_ y _ _ :: _ =>
-    if x == y then refuseB "a let that is returned"
-  | .value [_], Stmt.assign [(_, .var x)] :: Stmt.let_ y _ _ :: _ =>
-    if x == y then refuseB "a let that is returned"
-  | _, _ => pure ()
   -- join point variables initialised by the statement that assigns them (`block`)
   let arr := b.toArray
   let mut inits : Std.HashMap Nat (List String) := {}
@@ -4292,8 +4356,13 @@ partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt)
 partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
   match s with
   | .let_ n t e =>
-    if (← read).localFns.contains n then refuseB "a local function"
     let id ← localId n
+    if (← read).localFns.contains n then
+      match e with
+      | .prim .«&lam» [_, .lambda ps r b] | .lambda ps r b =>
+        let params ← ps.mapM fun (p, t) => do pure s!"{← paramName p b}: {← ty t}"
+        return .let_ n id t false "" (.lam ps r (← bLamBody r b) (.bar params))
+      | _ => pure ()
     -- a function value is cast to `Arc<dyn Fn>`
     match e with
     | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => return .let_ n id t false "" (← bArcLambda ps r b pre true)
@@ -4352,7 +4421,12 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
     let (_, noneB) := armOf' "none"
     let (sbs, someB) := armOf' "some"
     match usedBinds sbs someB with
-    | [] => refuseB "a match on an option that binds nothing"
+    | [] =>
+      if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
+      let scrut ← bUse d .place none
+      let noneA ← bStmts noneB m (ind + 1)
+      let someA ← bStmts someB m (ind + 1)
+      return .match_ none scrut mty (inIrOrder arms [Ast.RArm.mk "none" [] "" [] noneA, .mk "some" sbs "" [] someA]) none
     | (_, l) :: _ =>
       if arms.length != 2 || dflt.isSome then refuseB "a match on an option with a default arm"
       let lid ← localId l
@@ -4362,9 +4436,59 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
       let rarms ← arms.mapM fun (a : Arm) => match a with
         | .mk c bs b => do pure (Ast.RArm.mk c bs (if c == "none" then nonePat else somePat) [] (← bStmts b m (ind + 2)))
       -- the arms in the order `None`, `Some`
-      let rarms := (rarms.filter fun | .mk c .. => c == "none") ++ (rarms.filter fun | .mk c .. => c != "none")
       let _ := noneB
       return .match_ none scrut mty rarms none
+  | .match_ d mty@(.except ..) arms dflt =>
+    -- `matchExpr`'s plain form for an except: `match r { Ok(a) => …, Err(e) => … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (obs, okB) := armOf' "ok"
+    let (ebs, errB) := armOf' "error"
+    if arms.length != 2 || dflt.isSome then refuseB "a match on an except with a default arm"
+    let okU := usedBinds obs okB
+    let errU := usedBinds ebs errB
+    let pat (c : String) (u : List (String × String)) : BM String := do
+      match u with
+      | (_, l) :: _ => return s!"{c}({← localId l})"
+      | [] => return s!"{c}(_)"
+    let scrut ← if okU.isEmpty && errU.isEmpty then bUse d .place none else bUse d .val none
+    let okA ← bStmts okB m (ind + 2)
+    let errA ← bStmts errB m (ind + 2)
+    let okP ← pat "Ok" okU
+    let errP ← pat "Err" errU
+    return .match_ none scrut mty (inIrOrder arms [Ast.RArm.mk "ok" obs okP [] okA, .mk "error" ebs errP [] errA]) none
+  | .match_ d (.list et) arms dflt =>
+    -- `matchExpr`'s list form: `if xs.is_empty() { nil } else { let head = xs[0].clone(); … }`
+    let armOf' (c : String) : List (String × String) × List Stmt :=
+      match arms.find? (fun | .mk n _ _ => n == c) with
+      | some (.mk _ bs b) => (bs, b)
+      | none => ([], dflt.getD [.unreachable_])
+    let (_, nilB) := armOf' "nil"
+    let (cbs, consB) := armOf' "cons"
+    let used := usedBinds cbs consB
+    let some dx := (match unkeep d with | .var x => some x | _ => none) | refuseB "a match on a list that is not a variable"
+    if arms.length != 2 || dflt.isSome then refuseB "a match on a list with a default arm"
+    let headOnly := match used, consB, m with
+      | [("head", h)], [.return_ e], .tail | [("head", h)], [.assign [(_, e)]], .value [_] =>
+        (match unkeep e with | .var x => x == h | _ => false)
+      | _, _, _ => false
+    let mut pre : List String := []
+    if headOnly then
+      let copy ← isCopy et
+      pre := [s!"\x01{← localId dx}[0]{if copy then "" else ".clone()"}"]
+    for (f, l) in (if headOnly then [] else used) do
+      let lid ← localId l
+      if f == "head" then
+        let copy ← isCopy et
+        pre := pre ++ [s!"let {lid} = {← localId dx}[0]{if copy then "" else ".clone()"};"]
+      else
+        pre := pre ++ [s!"let {lid} = {← v d none 19}.skip(1);"]
+    let scrut ← bUse d .place none
+    let nilA ← bStmts nilB m (ind + 1)
+    let consA ← bStmts consB m (ind + 1)
+    return .match_ none scrut (.list et) (inIrOrder arms [.mk "nil" [] "nil" [] nilA, .mk "cons" cbs "cons" pre consA]) none
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env
