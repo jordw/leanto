@@ -340,7 +340,10 @@ partial def pListIf (sc : RExpr) (arms : List RArm) (ind : Nat) (n1 n2 sfx : Str
   let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
     | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
   let tb := pBlockBody nilB ind
-  let eb := if pre.isEmpty then
+  let eb := if let [l] := pre then
+      (if l.startsWith "\x01" then s!"\{ {l.drop 1} }" else
+        s!"\{\n{padOf (ind + 1)}{l}\n{pBlock consB (ind + 1)}{padOf ind}}")
+    else if pre.isEmpty then
       (match consB with
         | [.if_ none c2 t2 e2] => pIf c2 t2 e2 ind
         | _ => pBlockBody consB ind)
@@ -534,7 +537,9 @@ partial def canonListIf (join : Option String) (sc : RExpr) (arms : List RArm) (
     let nilB := match arms.find? (fun | .mk c .. => c == n1) with | some (.mk _ _ _ _ b) => b | none => []
     let (pre, consB) := match arms.find? (fun | .mk c .. => c == n2) with
       | some (.mk _ _ _ pre b) => (pre, b) | none => ([], [])
-    let eb := if pre.isEmpty then
+    let eb := if let [l] := pre then
+        (if l.startsWith "\x01" then s!"\{{noWs (l.drop 1).toString}}" else s!"\{{noWs l}{canonB consB}}")
+      else if pre.isEmpty then
         (match consB with
           | [.if_ none c2 t2 e2] => canonIf c2 t2 e2
           | _ => s!"\{{canonB consB}}")

@@ -4347,8 +4347,13 @@ partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt)
 partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
   match s with
   | .let_ n t e =>
-    if (← read).localFns.contains n then refuseB "a local function"
     let id ← localId n
+    if (← read).localFns.contains n then
+      match e with
+      | .prim .«&lam» [_, .lambda ps r b] | .lambda ps r b =>
+        let params ← ps.mapM fun (p, t) => do pure s!"{← paramName p b}: {← ty t}"
+        return .let_ n id t false "" (.lam ps r (← bLamBody r b) (.bar params))
+      | _ => pure ()
     -- a function value is cast to `Arc<dyn Fn>`
     match e with
     | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => return .let_ n id t false "" (← bArcLambda ps r b pre true)
@@ -4456,12 +4461,15 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
     let used := usedBinds cbs consB
     let some dx := (match unkeep d with | .var x => some x | _ => none) | refuseB "a match on a list that is not a variable"
     if arms.length != 2 || dflt.isSome then refuseB "a match on a list with a default arm"
-    match used, consB, m with
-    | [("head", h)], [.return_ e], .tail | [("head", h)], [.assign [(_, e)]], .value [_] =>
-      if (match unkeep e with | .var x => x == h | _ => false) then refuseB "a match on a list that takes its head"
-    | _, _, _ => pure ()
+    let headOnly := match used, consB, m with
+      | [("head", h)], [.return_ e], .tail | [("head", h)], [.assign [(_, e)]], .value [_] =>
+        (match unkeep e with | .var x => x == h | _ => false)
+      | _, _, _ => false
     let mut pre : List String := []
-    for (f, l) in used do
+    if headOnly then
+      let copy ← isCopy et
+      pre := [s!"\x01{← localId dx}[0]{if copy then "" else ".clone()"}"]
+    for (f, l) in (if headOnly then [] else used) do
       let lid ← localId l
       if f == "head" then
         let copy ← isCopy et
@@ -4471,7 +4479,7 @@ partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
     let scrut ← bUse d .place none
     let nilA ← bStmts nilB m (ind + 1)
     let consA ← bStmts consB m (ind + 1)
-    return .match_ none scrut (.list et) [.mk "nil" [] "nil" [] nilA, .mk "cons" cbs "cons" pre consA] none
+    return .match_ none scrut (.list et) (inIrOrder arms [.mk "nil" [] "nil" [] nilA, .mk "cons" cbs "cons" pre consA]) none
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env
