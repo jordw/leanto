@@ -74,6 +74,20 @@ srcDir = ".."
 root = "tests.ir.Eval"
 supportInterpreter = true
 
+# The TypeScript syntax tree against the old printer and against TypeScript's
+# own parser (tests/target-ts/, proofs-0.8 link 3).
+[[lean_exe]]
+name = "leanto-target-ts"
+srcDir = ".."
+root = "tests.«target-ts».Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-target-ts-conform"
+srcDir = ".."
+root = "tests.«target-ts».Conformance"
+supportInterpreter = true
+
 # The VERINA corpus through the evaluator (tests/ir/Corpus.lean; corpus/README.md):
 # `lake exe leanto-corpus-eval ../corpus/manifest.json ../corpus/vectors`.
 [[lean_exe]]

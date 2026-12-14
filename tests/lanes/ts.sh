@@ -1,7 +1,8 @@
 # Lane ts: tsc (strict, and with bare imports) over the generated code and the
 # TS tests, the behaviour tests (node --test), each --ts-imports style
 # compiled with a matching tsconfig (tests/imports), the runtime as the npm
-# package @leanto/runtime (tests/npm). (The demo site is lane apps: it
+# package @leanto/runtime (tests/npm), the syntax tree the function bodies are printed
+# from (tests/target-ts). (The demo site is lane apps: it
 # needs apps/billing's generated code.)
 . tests/lanes/lib.sh
 need_dir tests/ts/gen "the build lane's gen_core job: gen Fixtures --to ts (tests/lanes/gen.sh)"
@@ -17,3 +18,5 @@ step "ts runtime as an npm package (tests/npm/run.sh)"
 sh tests/npm/run.sh "$S"
 step "leanto vectors replayed by node (tests/conformance/run.sh)"
 sh tests/conformance/run.sh "$S"
+step "the TypeScript syntax tree: printing, TypeScript's parser, node (tests/target-ts/run.sh)"
+sh tests/target-ts/run.sh "$S"

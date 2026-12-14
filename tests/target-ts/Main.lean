@@ -1,0 +1,187 @@
+import Leanto.Cli
+import Leanto.Backend.TS
+import Lean.Data.Json
+
+/-!
+# The TypeScript syntax tree, checked against the printer and against TypeScript
+
+`leanto-target-ts` (tests/target-ts/run.sh, lane ts; proofs-0.8, link 3):
+
+* `compare <Module>...`: every module is printed twice by the backend, once
+  with every function body printed the way it was before the syntax tree and
+  once with the bodies the translator takes printed from their trees
+  (`Leanto/Backend/TSLower.lean`). The two texts must be equal byte for byte;
+  the counts say how many functions go through the tree.
+* `dump <out> <Module>...`: writes the tree-printed `.ts` files under `<out>`,
+  with, beside each, `<file>.ast.json`: the trees of its functions, which
+  `check.mjs` compares with what TypeScript's own parser reads from the text.
+-/
+
+open Lean (Json Name)
+
+namespace TargetTS
+
+/-- The modules of the closure of `mods` (as `leanto gen` lowers them). -/
+unsafe def lowerAll (mods : List String) : IO (Option (Array Leanto.IR.Module)) := do
+  Lean.enableInitializersExecution
+  let mut out : Array Leanto.IR.Module := #[]
+  for m in mods do
+    let some ms ← Leanto.Cli.lowerModule m.toName | return none
+    out := ms.foldl (init := out) fun acc x =>
+      if acc.any (·.name == x.name) then acc else acc.push x
+  return some out
+
+/-- The first byte where two texts differ, with a little context. -/
+def firstDiff (a b : String) : String :=
+  let la := a.splitOn "\n"
+  let lb := b.splitOn "\n"
+  let rec go (i : Nat) : List String → List String → String
+    | x :: xs, y :: ys => if x == y then go (i + 1) xs ys else s!"line {i + 1}:\n  old: {x}\n  new: {y}"
+    | [], [] => "equal"
+    | x :: _, [] => s!"line {i + 1}: old has more: {x}"
+    | [], y :: _ => s!"line {i + 1}: new has more: {y}"
+  go 0 la lb
+
+open Leanto.IR Leanto.Backend.TS.Ast in
+mutual
+/-- The user functions a tree calls. -/
+partial def callsE : TExpr → List Name
+  | .call f as => f :: as.flatMap callsE
+  | .rt _ as => as.flatMap callsE
+  | .paren e | .un _ e | .member e _ | .prop e _ | .cast e _ | .asConst e | .kv1 _ e
+  | .inn _ e | .tagOf e | .bigintOf e => callsE e
+  | .bin _ a b | .index a b => callsE a ++ callsE b
+  | .method e _ as => callsE e ++ as.flatMap callsE
+  | .arr xs => xs.flatMap callsE
+  | .obj _ ps => ps.flatMap (callsE ·.2)
+  | _ => []
+partial def callsEl : TElse → List Name
+  | .none => []
+  | .blk b => b.flatMap callsS
+  | .elif c t e => callsE c ++ t.flatMap callsS ++ callsEl e
+partial def callsS : TStmt → List Name
+  | .const _ _ _ e | .letI _ _ e | .assign _ e | .ret e => callsE e
+  | .assignMany _ es => es.flatMap callsE
+  | .loop b => b.flatMap callsS
+  | .ifS c t e => callsE c ++ t.flatMap callsS ++ callsEl e
+  | .switch d cs df => callsE d ++ cs.flatMap (·.2.flatMap callsS) ++
+      (match df with | .none => [] | .blk b => b.flatMap callsS | .bad _ x => callsE x)
+  | _ => []
+end
+
+open Leanto.IR Leanto.Backend.TS in
+mutual
+/-- The first reason a body is outside the subset that is visible without running the translator. -/
+partial def blockerE (p : Leanto.IR.Prim → Bool) : Expr → Option String
+  | .lambda .. => some "a local function value (lambda)"
+  | .apply .. => some "a local function value (apply)"
+  | .prim op as => if p op then as.findSome? (blockerE p) else some s!"primitive {repr op}"
+  | .call _ as => as.findSome? (blockerE p)
+  | .field e _ => blockerE p e
+  | .construct _ _ as => as.findSome? (blockerE p ·.2)
+  | _ => none
+partial def blockerS (p : Leanto.IR.Prim → Bool) : Stmt → Option String
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => blockerE p e
+  | .assign ts => ts.findSome? (blockerE p ·.2)
+  | .match_ e _ arms d =>
+    blockerE p e <|> arms.findSome? (fun | .mk _ _ b => b.findSome? (blockerS p)) <|>
+      (d.bind (·.findSome? (blockerS p)))
+  | .if_ c t e => blockerE p c <|> t.findSome? (blockerS p) <|> e.findSome? (blockerS p)
+  | .loop b => b.findSome? (blockerS p)
+  | _ => none
+end
+
+open Leanto.IR in
+/-- `Correctness/Target/TS/Sim.lean`'s `Pure`, as a check. -/
+def pureE : Expr → Bool
+  | .var _ => true
+  | .lit (.nat _) | .lit (.str _) | .lit (.bool _) => true
+  | .prim op [a, b] =>
+    [Prim.nat_add, .nat_mul, .nat_eq, .nat_lt, .nat_le, .string_append, .string_eq].contains op &&
+      pureE a && pureE b
+  | _ => false
+
+open Leanto.IR in
+/-- `Straight`, as a check: lets of pure expressions at safe types, then a return of one. -/
+def straightB : List Stmt → Bool
+  | [.return_ e] => pureE e
+  | .let_ _ t e :: rest => Leanto.Backend.TS.Lower.Ty.safe t && pureE e && straightB rest
+  | _ => false
+
+/-- The primitives the translator knows (at some arity). -/
+def primKnown (op : Leanto.IR.Prim) : Bool :=
+  (List.range 4).any fun n =>
+    (Leanto.Backend.TS.Lower.primTpl op (List.replicate n (.id "x", 20))).isSome
+
+end TargetTS
+
+open TargetTS in
+unsafe def main (args : List String) : IO UInt32 := do
+  match args with
+  | "compare" :: mods =>
+    let some ms ← lowerAll mods | return 1
+    let old := Leanto.Backend.TS.generateWith ms false false
+    let new := Leanto.Backend.TS.generateWith ms true true
+    let mut bad := 0
+    let mut fns := 0
+    for ((p, t, _), (_, t', ds)) in old.zip new do
+      fns := fns + ds.size
+      if t != t' then
+        bad := bad + 1
+        IO.eprintln s!"{p}: the tree-printed text differs\n{firstDiff t t'}"
+    let total := ms.foldl (fun n m => n + m.fns.length) 0
+    IO.println s!"{old.size} files, {fns} of {total} functions printed from a tree, {bad} files differ"
+    return if bad == 0 then 0 else 1
+  | "dump" :: out :: mods =>
+    let some ms ← lowerAll mods | return 1
+    for (p, t, ds) in Leanto.Backend.TS.generateWith ms true true do
+      let path : System.FilePath := out / p
+      if let some d := path.parent then IO.FS.createDirAll d
+      IO.FS.writeFile path t
+      IO.FS.writeFile (path.toString ++ ".ast.json") (Json.arr (ds.map (·.2))).compress
+    return 0
+  | "coverage" :: mods =>
+    let some ms ← lowerAll mods | return 1
+    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
+      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    let all := ms.foldl (fun acc m => acc ++ m.fns.toArray) #[]
+    let trees : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := all.foldl (init := {}) fun acc f =>
+      match Leanto.Backend.TS.Lower.lowerFn types f with
+      | some tf => acc.insert f.name tf
+      | none => acc
+    -- the greatest set of translated functions all of whose callees are in it
+    let calls : Std.HashMap Name (List Name) := trees.fold (init := {}) fun acc n tf =>
+      acc.insert n (tf.body.flatMap callsS)
+    let mut closed : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
+    let mut changed := true
+    while changed do
+      changed := false
+      for (n, cs) in calls.toList do
+        if closed.contains n && !(cs.all closed.contains) then
+          closed := closed.erase n
+          changed := true
+    let mut reasons : Std.HashMap String Nat := {}
+    let bump (k : String) (m : Std.HashMap String Nat) := m.insert k (m.getD k 0 + 1)
+    for f in all do
+      if closed.contains f.name then reasons := bump "covered: translated, and every function it calls is" reasons
+      else if trees.contains f.name then
+        let missing := (calls.getD f.name []).filter (!closed.contains ·)
+        let why := if missing.all (fun g => !trees.contains g) then "translated, calls a function outside the subset (or a runtime-less callee)" else "translated, calls a function that is itself not closed"
+        reasons := bump why reasons
+      else
+        let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
+        let why :=
+          if sig then "not translated: a uintN/sintN/Float/function/string-buffer type in the signature"
+          else match f.body.findSome? (blockerS primKnown) with
+            | some r => s!"not translated: {r}"
+            | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
+        reasons := bump why reasons
+    let proved := all.filter fun f =>
+      straightB f.body && (Leanto.Backend.TS.Lower.lowerFn types f).isSome
+    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call (Correctness/Target/TS/Sim.lean), {closed.size} translated with every callee translated (the functions the simulation theorem would cover)"
+    for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
+      IO.println s!"  {n}  {r}"
+    return 0
+  | _ =>
+    IO.eprintln "usage: leanto-target-ts compare|coverage <Module>... | dump <out> <Module>..."
+    return 2
