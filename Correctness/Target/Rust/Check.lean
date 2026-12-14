@@ -69,19 +69,19 @@ theorem litEq_eq : ∀ a b : Lit, litEq a b = true → a = b := by
 /-! ## Decorations -/
 
 def NoDeco : RExpr → Prop
-  | .clone _ | .borrow _ | .deref _ => False
+  | .clone _ | .borrow _ | .deref _ | .parenDeref _ | .recCall _ _ => False
   | _ => True
 
 theorem stripR_nodeco : ∀ r, NoDeco (stripR r)
-  | .clone e | .borrow e | .deref e => stripR_nodeco e
+  | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_nodeco e
   | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => trivial
 
 theorem stripR_idem : ∀ r, stripR (stripR r) = stripR r
-  | .clone e | .borrow e | .deref e => stripR_idem e
+  | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR_idem e
   | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. => rfl
 
 theorem chkE_strip : ∀ (r : RExpr) (e : Expr), chkE r e = true → chkE (stripR r) e = true
-  | .clone r, e, h | .borrow r, e, h | .deref r, e, h => chkE_strip r e (by simpa [chkE] using h)
+  | .clone r, e, h | .borrow r, e, h | .deref r, e, h | .parenDeref r, e, h | .recCall _ r, e, h => chkE_strip r e (by simpa [chkE] using h)
   | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h
   | .construct .., _, h => h
 
@@ -294,7 +294,7 @@ theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
         intro v; rfl
       · exact chkFs_FA _ _ h1
     · intro vs; rfl
-  | clone _ | borrow _ | deref _ => exact hnd.elim
+  | clone _ | borrow _ | deref _ | parenDeref _ | recCall _ _ => exact hnd.elim
 
 theorem addR_eq {rp : RP} {p : Program} {d : Nat} (IH : ∀ k ≤ d, Sound rp p k) (env : Env)
     (x : String) (k : RExpr) (k' : Expr) (h : chkE k k' = true) :

@@ -110,7 +110,7 @@ mutual
 /-- The tree `r` is the expression `e` (no ownership annotations) with Rust's
 decorations on. -/
 def chkE : RExpr → Expr → Bool
-  | .clone r, e | .borrow r, e | .deref r, e => chkE r e
+  | .clone r, e | .borrow r, e | .deref r, e | .parenDeref r, e | .recCall _ r, e => chkE r e
   | .var x _, .var y => x == y
   | .lit l _ _, .lit m => litEq l m
   | .call f _ as, .call g bs => f == g && chkEs as bs

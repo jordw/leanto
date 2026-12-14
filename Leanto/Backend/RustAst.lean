@@ -29,6 +29,11 @@ open Lean (Name)
 inductive Piece where
   | s (txt : String)
   | a (i min : Nat)
+  /-- A group of pieces that is one operand: a condition (`if b == 0 { .. }`) or a cast
+  (`x as u64`); the canonical form parenthesises it as `syn` does. -/
+  | grp (ps : List Piece)
+  /-- Pieces in parentheses that `syn`'s canonical form drops (`(a.rem_euclid(8)) as u32`). -/
+  | par (ps : List Piece)
   deriving Inhabited, BEq, Repr
 
 /-- How a primitive is written. Every form prints all of its arguments, in
@@ -74,6 +79,11 @@ inductive RExpr where
   | borrow (e : RExpr)
   /-- `*e` -/
   | deref (e : RExpr)
+  /-- `(*e)`, a boxed field read through its `Box` (`Rec`): the value itself. -/
+  | parenDeref (e : RExpr)
+  /-- `head(e)`: `Rec::new(e)` boxes a field's value, `Rec::unwrap_or_clone(x.f)` moves it out of
+  its box (a clone when shared); both denote the value. -/
+  | recCall (head : String) (e : RExpr)
   /-- A call of a user function, written `id(args)`. -/
   | call (f : Name) (id : String) (args : List RExpr)
   /-- A runtime function, method or operator that implements `op`. -/
@@ -144,6 +154,8 @@ partial def pE (ind : Nat) : RExpr → String × Nat
   | .clone e => let (s, p) := pE ind e; (s!"{paren p 19 s}.clone()", 19)
   | .borrow e => let (s, p) := pE ind e; (s!"&{paren p 17 s}", 17)
   | .deref e => let (s, p) := pE ind e; (s!"*{paren p 17 s}", 17)
+  | .parenDeref e => let (s, p) := pE ind e; (s!"(*{paren p 17 s})", 19)
+  | .recCall head e => (s!"{head}({(pE ind e).1})", 19)
   | .call _ id as => (s!"{id}({", ".intercalate (pEs ind as)})", 19)
   | .prim _ form as =>
     match form, as with
@@ -167,13 +179,7 @@ partial def pE (ind : Nat) : RExpr → String × Nat
       (s!"{sym}{if s.startsWith sym then s!"({s})" else s}", 17)
     | .postfix sfx, [a] => let (s, p) := pE ind a; (s!"{paren p 19 s}{sfx}", 19)
     | .index, [a, i] => let (s, p) := pE ind a; (s!"{paren p 19 s}[{(pE ind i).1}]", 19)
-    | .tmpl ps own, as =>
-      let ps := ps.map fun
-        | .s t => t
-        | .a i m => match as.toArray[i]? with
-          | some a => let (s, p) := pE ind a; paren p m s
-          | none => "?"
-      (String.join ps, own)
+    | .tmpl ps own, as => (pPieces ind as.toArray ps, own)
     | .tuple, [a, b] =>
       let (sa, sb) := ((pE (ind + 1) a).1, (pE (ind + 1) b).1)
       let one := s!"({sa}, {sb})"
@@ -195,6 +201,15 @@ partial def pE (ind : Nat) : RExpr → String × Nat
       else
         let pad1 := padOf (ind + 1)
         (s!"{head} \{\n{String.join (parts.map (s!"{pad1}{·},\n"))}{padOf ind}}", 20)
+
+partial def pPieces (ind : Nat) (as : Array RExpr) (ps : List Piece) : String :=
+  String.join (ps.map fun
+    | .s t => t
+    | .a i m => match as[i]? with
+      | some a => let (s, p) := pE ind a; paren p m s
+      | none => "?"
+    | .grp qs => pPieces ind as qs
+    | .par qs => s!"({pPieces ind as qs})")
 
 partial def pEs (ind : Nat) : List RExpr → List String
   | [] => []
@@ -281,6 +296,8 @@ partial def canonE : RExpr → String
   | .clone e => s!"{canonE e}.clone()"
   | .borrow e => s!"(&{canonE e})"
   | .deref e => s!"(*{canonE e})"
+  | .parenDeref e => s!"(*{canonE e})"
+  | .recCall head e => s!"{noWs head}({canonE e})"
   | .call _ id as => s!"{noWs id}({",".intercalate (canonEs as)})"
   | .prim _ form as =>
     match form, as with
@@ -295,9 +312,7 @@ partial def canonE : RExpr → String
     | .index, [a, i] => s!"{canonE a}[{canonE i}]"
     | .tuple, [a, b] => s!"({canonE a},{canonE b})"
     | .tmpl ps own, as =>
-      let txt := String.join (ps.map fun
-        | .s t => noWs t
-        | .a i _ => match as.toArray[i]? with | some a => canonE a | none => "?")
+      let txt := canonPieces as.toArray ps
       if own < 19 then s!"({txt})" else txt
     | _, _ => "?"
   | .field e _ txt => s!"{canonE e}.{txt}"
@@ -306,6 +321,13 @@ partial def canonE : RExpr → String
     else
       s!"{noWs head}\{{",".intercalate (fs.map fun
         | .mk _ txt short e => if short then canonE e else s!"{txt}:{canonE e}")}}"
+
+partial def canonPieces (as : Array RExpr) (ps : List Piece) : String :=
+  String.join (ps.map fun
+    | .s t => noWs t
+    | .a i _ => match as[i]? with | some a => canonE a | none => "?"
+    | .grp qs => s!"({canonPieces as qs})"
+    | .par qs => canonPieces as qs)
 
 partial def canonEs : List RExpr → List String
   | [] => []

@@ -45,7 +45,7 @@ def _root_.Leanto.Backend.Rust.Ast.RArm.isCtor (k : String) : RArm → Bool
 
 /-- A tree without its outermost decorations. -/
 def stripR : RExpr → RExpr
-  | .clone e | .borrow e | .deref e => stripR e
+  | .clone e | .borrow e | .deref e | .parenDeref e | .recCall _ e => stripR e
   | e => e
 
 mutual
