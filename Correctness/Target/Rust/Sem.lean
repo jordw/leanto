@@ -136,7 +136,7 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
     | .declare x .. => do
       tick
       pure (.next ((x, .undef) :: env))
-    | .assign ts => do
+    | .assign ts | .assignVal ts => do
       tick
       let vs ← ts.mapM fun t => do pure (t.x, ← evalRE rp d env t.e)
       let env' ← vs.foldlM (fun env (n, v) => assignVar env n v) env

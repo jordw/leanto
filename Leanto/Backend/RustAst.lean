@@ -125,23 +125,27 @@ inductive RAssign where
 inductive RStmt where
   /-- `let [mut] id[: T] = e;` -/
   | let_ (x id : String) (ty : Ty) (mut_ : Bool) (annot : String) (e : RExpr)
-  /-- `let [mut] id: T;` -/
+  /-- `let [mut] id: T;`; `tyTxt` is empty when the join point it declares is initialised by the
+  `let` of the `if`/`match` that assigns it (`join`), and nothing is written. -/
   | declare (x id : String) (ty : Ty) (mut_ : Bool) (tyTxt : String)
   /-- `id = e;`, or `(a, b) = (e, g);` -/
   | assign (ts : List RAssign)
+  /-- The same assignment as the last statement of a branch that initialises a `let`: written as the
+  value `e`, or `(e, g)`. -/
+  | assignVal (ts : List RAssign)
   /-- `id += k;`, the index step: `id = id + k` -/
   | addAssign (x id : String) (k : RExpr)
-  /-- `if c { t } else { e }`; `tail`: the branches are the function's value. -/
-  | if_ (tail : Bool) (c : RExpr) (t e : List RStmt)
+  /-- `if c { t } else { e }`; `join`: `let pat = if c { … } else { … };`, the branches end in
+  `assignVal` of the targets `pat` binds. -/
+  | if_ (join : Option String) (c : RExpr) (t e : List RStmt)
   | loop (body : List RStmt)
   | continue_
   /-- `return e;`, or `e` when `tail`. -/
   | ret (tail : Bool) (e : RExpr)
   /-- `unreachable!()` -/
   | unreachable (tail : Bool)
-  /-- `match scrut { pat => body, … }`; `tail`: the arms are the function's value.
-  `dflt` is the `_ => …` arm. -/
-  | match_ (tail : Bool) (scrut : RExpr) (ty : Ty) (arms : List RArm) (dflt : Option (List RStmt))
+  /-- `match scrut { pat => body, … }`, as a `let pat = …;` when `join`. `dflt` is the `_ => …` arm. -/
+  | match_ (join : Option String) (scrut : RExpr) (ty : Ty) (arms : List RArm) (dflt : Option (List RStmt))
 
 /-- One arm: the IR arm for constructor `ctor` binding `binds` (field, local), and the
 pattern text `pat` (it lists only the bindings the body uses). `pre`: the lines written first in the
@@ -279,7 +283,17 @@ partial def pBlockBody (b : List RStmt) (ind : Nat) : String :=
     let s := exprText ind e
     if !s.contains '\n' && s.length ≤ 60 then s!"\{ {s} }"
     else s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
+  | [.assignVal ts] =>
+    let s := valueText ind ts
+    if !s.contains '\n' && s.length ≤ 60 then s!"\{ {s} }"
+    else s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
   | _ => s!"\{\n{pBlock b (ind + 1)}{padOf ind}}"
+
+/-- The value of an assignment as a branch's last statement: the one value, or the tuple. -/
+partial def valueText (ind : Nat) (ts : List RAssign) : String :=
+  match ts with
+  | [t] => exprText ind t.e
+  | _ => s!"({", ".intercalate (ts.map (exprText ind ·.e))})"
 
 /-- An `if` as text starting at the current column. -/
 partial def pIf (c : RExpr) (t e : List RStmt) (ind : Nat) : String :=
@@ -293,19 +307,21 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
   let pad := padOf ind
   match s with
   | .let_ _ id _ m annot e => s!"{pad}let {if m then "mut " else ""}{id}{annot} = {exprText ind e};\n"
-  | .declare _ id _ m tyTxt => s!"{pad}let {if m then "mut " else ""}{id}: {tyTxt};\n"
+  | .declare _ id _ m tyTxt => if tyTxt.isEmpty then "" else s!"{pad}let {if m then "mut " else ""}{id}: {tyTxt};\n"
+  | .assignVal ts => s!"{pad}{valueText ind ts}\n"
   | .assign [t] => s!"{pad}{t.id} = {exprText ind t.e};\n"
   | .assign ts =>
     s!"{pad}({", ".intercalate (ts.map (·.id))}) = ({", ".intercalate (ts.map (exprText ind ·.e))});\n"
   | .addAssign _ id k => s!"{pad}{id} += {exprText ind k};\n"
-  | .if_ _ c t e => s!"{pad}{pIf c t e ind}\n"
+  | .if_ none c t e => s!"{pad}{pIf c t e ind}\n"
+  | .if_ (some pat) c t e => s!"{pad}let {pat} = {pIf c t e ind};\n"
   | .loop b => s!"{pad}loop \{\n{pBlock b (ind + 1)}{pad}}\n"
   | .continue_ => s!"{pad}continue;\n"
   | .ret true e => s!"{pad}{exprText ind e}\n"
   | .ret false e => s!"{pad}return {exprText ind e};\n"
   | .unreachable true => s!"{pad}unreachable!()\n"
   | .unreachable false => s!"{pad}unreachable!();\n"
-  | .match_ _ sc _ arms d =>
+  | .match_ join sc _ arms d =>
     let one := fun (pat : String) (pre : List String) (b : List RStmt) =>
       let pad1 := padOf (ind + 1)
       if !pre.isEmpty then none else
@@ -314,6 +330,9 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
         let s := exprText ind e
         if !s.contains '\n' then some s!"{pad1}{pat} => {s},\n" else none
       | [.ret false e] => some s!"{pad1}{pat} => return {exprText ind e},\n"
+      | [.assignVal ts] =>
+        let s := valueText ind ts
+        if !s.contains '\n' then some s!"{pad1}{pat} => {s},\n" else none
       | _ => none
     let arm := fun (pat : String) (pre : List String) (b : List RStmt) =>
       match one pat pre b with
@@ -321,7 +340,10 @@ partial def pStmt (s : RStmt) (ind : Nat) : String :=
       | none =>
         let lines := String.join (pre.map fun l => s!"{padOf (ind + 2)}{l}\n")
         s!"{padOf (ind + 1)}{pat} => \{\n{lines}{pBlock b (ind + 2)}{padOf (ind + 1)}}\n"
-    s!"{pad}match {exprText ind sc} \{\n{String.join (pArms arms ind arm)}{match d with | some b => arm "_" [] b | none => ""}{pad}}\n"
+    let m := s!"match {exprText ind sc} \{\n{String.join (pArms arms ind arm)}{match d with | some b => arm "_" [] b | none => ""}{pad}}"
+    match join with
+    | none => s!"{pad}{m}\n"
+    | some pat => s!"{pad}let {pat} = {m};\n"
 
 partial def pArms (arms : List RArm) (ind : Nat) (arm : String → List String → List RStmt → String) : List String :=
   match arms with
@@ -413,19 +435,25 @@ partial def canonEs : List RExpr → List String
 
 partial def canonS : RStmt → String
   | .let_ _ id _ m annot e => s!"let{if m then "mut" else ""}{id}{noWs annot}={canonE e};"
-  | .declare _ id _ m tyTxt => s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
+  | .declare _ id _ m tyTxt => if tyTxt.isEmpty then "" else s!"let{if m then "mut" else ""}{id}:{noWs tyTxt};"
+  | .assignVal [t] => canonE t.e
+  | .assignVal ts => s!"({",".intercalate (ts.map (canonE ·.e))})"
   | .assign [t] => s!"{t.id}={canonE t.e};"
   | .assign ts => s!"({",".intercalate (ts.map (·.id))})=({",".intercalate (ts.map (canonE ·.e))});"
   | .addAssign _ id k => s!"{id}+={canonE k};"
-  | .if_ _ c t e => s!"{canonIf c t e}"
+  | .if_ none c t e => s!"{canonIf c t e}"
+  | .if_ (some pat) c t e => s!"let{noWs pat}={canonIf c t e};"
   | .loop b => s!"loop\{{canonB b}}"
   | .continue_ => "continue;"
   | .ret true e => canonE e
   | .ret false e => s!"return{canonE e};"
   | .unreachable true => "unreachable!()"
   | .unreachable false => "unreachable!();"
-  | .match_ _ sc _ arms d =>
-    s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
+  | .match_ join sc _ arms d =>
+    let m := s!"match{canonE sc}\{{String.join (canonArms arms)}{match d with | some b => s!"_=>\{{canonB b}}" | none => ""}}"
+    match join with
+    | none => m
+    | some pat => s!"let{noWs pat}={m};"
 
 partial def canonArms : List RArm → List String
   | [] => []

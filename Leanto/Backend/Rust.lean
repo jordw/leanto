@@ -2361,7 +2361,7 @@ partial def block (b : List Stmt) (ind : Nat) (mode : BMode) : PM String := do
     match inits[i]? with
     | some ts =>
       let pad := padOf ind
-      let ids ← ts.mapM localId
+      let ids ← ts.mapM fun x => localId x
       let pat := match ids with | [x] => x | _ => s!"({", ".intercalate ids})"
       out := out ++ s!"{pad}let {pat} = {← stmtExpr s ind (.value ts)};\n"
     | none =>
@@ -3629,7 +3629,7 @@ partial def bLamBody (r : Ty) (b : List Stmt) : BM (List Ast.RStmt) := withReade
   | [.return_ (.prim .«&lam» [.lit (.str pre), .lambda ps r' b'])] => return [.ret true (← bArcLambda ps r' b' pre true)]
   | [.return_ (.lambda ps r' b')] => return [.ret true (← bArcLambda ps r' b' "" true)]
   | [.return_ e] => return [.ret true (← bUse e .val (some r))]
-  | _ => bStmts b true (ind + 1)
+  | _ => bStmts b .tail (ind + 1)
 
 /-- `fnArg`: a closure the runtime calls in place (`.map(|x| …)`); `lend`: it is given references. -/
 partial def bFnArg (f : Expr) (lend : Bool) : BM Ast.RExpr := do
@@ -4230,21 +4230,63 @@ partial def bPrim (op : IR.Prim) (as : List Expr) (exp : Option Ty) : BM Ast.REx
     return .prim op (.method "max") [← bUse x .val (some (.bounded false)), ← bUse y .val (some (.bounded false))]
   | _, _ => refuseB s!"the primitive {op.name}"
 
-/-- A block's statements (`block`, `stmt`); `tail`: its last statement is its value. -/
-partial def bStmts (b : List Stmt) (tail : Bool) (ind : Nat) : BM (List Ast.RStmt) := do
+/-- A block's statements (`block`, `stmt`); in `.tail`/`.value` mode its last statement is its value. -/
+partial def bStmts (b : List Stmt) (m : BMode) (ind : Nat) : BM (List Ast.RStmt) := do
   let n := b.length
   -- shapes `block` rewrites before it prints them
-  if b.any (fun | .declare .. => true | _ => false) then refuseB "a join point"
-  if tail then
-    match b.reverse with
-    | .return_ (.var x) :: .let_ y _ _ :: _ => if x == y then refuseB "a let that is returned" else pure ()
-    | _ => pure ()
+  match m, (b.reverse : List Stmt) with
+  | .tail, Stmt.return_ (.var x) :: Stmt.let_ y _ _ :: _ =>
+    if x == y then refuseB "a let that is returned"
+  | .value [_], Stmt.assign [(_, .var x)] :: Stmt.let_ y _ _ :: _ =>
+    if x == y then refuseB "a let that is returned"
+  | _, _ => pure ()
+  -- join point variables initialised by the statement that assigns them (`block`)
+  let arr := b.toArray
+  let mut inits : Std.HashMap Nat (List String) := {}
+  let mut skip : Std.HashSet Nat := {}
+  for i in [0:arr.size] do
+    let Stmt.declare nm _ := (arr[i]! : Stmt) | continue
+    if skip.contains i then continue
+    let mut j := i + 1
+    while j < arr.size && !(assignTargets [arr[j]!]).contains nm do
+      j := j + 1
+    if j >= arr.size || inits.contains j then continue
+    let some (some ts) := termB [arr[j]!] | continue
+    if !ts.contains nm then continue
+    -- every target declared here, before `j`, and not assigned after it
+    let decls := (List.range j).filter fun k => match arr[k]! with
+      | .declare mm _ => ts.contains mm
+      | _ => false
+    if decls.length != ts.length then continue
+    if !(assignTargets (arr.toList.drop (j + 1))).toList.all (!ts.contains ·) then continue
+    inits := inits.insert j ts
+    for k in decls do skip := skip.insert k
   let mut out : Array Ast.RStmt := #[]
-  for (s, i) in b.zipIdx do
-    out := out.push (← withReader ({ · with ind }) (bStmt s (tail && i + 1 == n) ind))
+  for i in [0:n] do
+    let st := arr[i]!
+    let mi := if i + 1 == n then m else BMode.stmt
+    match inits[i]? with
+    | some ts =>
+      let ids ← ts.mapM fun x => localId x
+      let pat := match ids with | [x] => x | _ => s!"({", ".intercalate ids})"
+      match st with
+      | .if_ .. | .match_ .. =>
+        let r ← withReader ({ · with ind }) (bStmt st (.value ts) ind)
+        out := out.push (match r with
+          | .if_ _ c t e => .if_ (some pat) c t e
+          | .match_ _ sc ty arms d => .match_ (some pat) sc ty arms d
+          | r => r)
+      | _ => refuseB "a join point initialised by an assignment"
+    | none =>
+      match st with
+      | .declare nm t =>
+        let mutable := (loopAssigned (arr.toList.drop (i + 1))).contains nm
+        let tt ← if skip.contains i then pure "" else ty t
+        out := out.push (.declare nm (← localId nm) t mutable tt)
+      | _ => out := out.push (← withReader ({ · with ind }) (bStmt st mi ind))
   return out.toList
 
-partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
+partial def bStmt (s : Stmt) (m : BMode) (ind : Nat) : BM Ast.RStmt := do
   match s with
   | .let_ n t e =>
     if (← read).localFns.contains n then refuseB "a local function"
@@ -4293,14 +4335,17 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
             pure (if lid == member f then lid else s!"{member f}: {lid}")
           let rest := if used.length < fs.length then [".."] else []
           pure s!"{tn}::{ctorName c} \{ {", ".intercalate (parts ++ rest)} }"
-      rarms := rarms.push (.mk c bs pat pre (← bStmts b tail (ind + 2)))
+      rarms := rarms.push (.mk c bs pat pre (← bStmts b m (ind + 2)))
     let dflt' ← match dflt with
-      | some b => do pure (some (← bStmts b tail (ind + 2)))
+      | some b => do pure (some (← bStmts b m (ind + 2)))
       | none => pure none
-    return .match_ tail scrut mty rarms.toList dflt'
+    return .match_ none scrut mty rarms.toList dflt'
   | .match_ _ t _ _ => refuseB s!"a match on {match t with | .option _ => "an option" | .list _ => "a list" | .except .. => "an except" | .named .. => "a user type" | _ => "something else"}"
   | .assign ts =>
     let env := (← read).env
+    if let .value tgs := m then
+      if ts.map (·.1) == tgs then
+        return .assignVal (← ts.mapM fun (n, e) => do pure ⟨n, ← localId n, ← bArg e env[n]?⟩)
     match ts with
     | [(n, .prim .index_add [i, k])] =>
       if (match unkeep i with | .var x => x == n | _ => false) then
@@ -4309,12 +4354,12 @@ partial def bStmt (s : Stmt) (tail : Bool) (ind : Nat) : BM Ast.RStmt := do
     | [(n, e)] => return .assign [⟨n, ← localId n, ← bArg e env[n]?⟩]
     | _ => return .assign (← ts.mapM fun (n, e) => do pure ⟨n, ← localId n, ← bArg e env[n]?⟩)
   | .continue_ => return .continue_
-  | .return_ e => return .ret tail (← bArg e (← read).retTy)
-  | .unreachable_ => return .unreachable tail
-  | .loop b => return .loop (← bStmts b false (ind + 1))
+  | .return_ e => return .ret (m == .tail) (← bArg e (← read).retTy)
+  | .unreachable_ => return .unreachable (m != .stmt)
+  | .loop b => return .loop (← bStmts b .stmt (ind + 1))
   | .if_ c t e =>
     if t.isEmpty then refuseB "an empty then-branch"
-    return .if_ tail (← bUse c .val (some .bool)) (← bStmts t tail (ind + 1)) (← bStmts e tail (ind + 1))
+    return .if_ none (← bUse c .val (some .bool)) (← bStmts t m (ind + 1)) (← bStmts e m (ind + 1))
 end
 
 mutual
@@ -4361,7 +4406,7 @@ refused build leaves no import behind. -/
 def astBody (orig f : FnDecl) (rname : String) (body : List Stmt) (legacy : String) : PM String := do
   let st0 ← get
   let body := untakeB body
-  let r ← (bStmts body true 1).run
+  let r ← (bStmts body .tail 1).run
   set st0
   let name := f.name.toString
   match r with

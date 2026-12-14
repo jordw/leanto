@@ -147,6 +147,7 @@ def chkS : RStmt → Stmt → Bool
   | .let_ x _ ty m _ e, .var_ n ty' e' => m && x == n && tyEq ty ty' && chkE e e'
   | .declare x _ ty _ _, .declare n ty' => x == n && tyEq ty ty'
   | .assign ts, .assign us => chkAssign ts us
+  | .assignVal ts, .assign us => chkAssign ts us
   | .addAssign x _ k, .assign [(n, .prim .index_add [.var m, k'])] =>
     x == n && x == m && chkE k k'
   | .if_ _ c t e, .if_ c' t' e' => chkE c c' && chkB t t' && chkB e e'

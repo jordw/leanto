@@ -379,7 +379,7 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : ∀ k �
     obtain ⟨h1, -⟩ := h
     subst h1
     rfl
-  | assign ts =>
+  | assign ts | assignVal ts =>
     cases st <;> simp [chkS] at h
     rename_i us
     simp only [execStmtR, execStmtD]
