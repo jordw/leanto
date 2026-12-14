@@ -854,4 +854,86 @@ theorem sim_block {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool} 
     exact BlockSim.cons (sim_stmt hT st hg.1 hs) (sim_block hT ss hg.2 hr)
 end
 
+/-! ## Functions: induction on the call depth -/
+
+/-- The program `p` and the tree program `tp` agree on the functions `okB` names: each is
+translated by `lowerFn`, its tree is `tp`'s, and its body is in the covered fragment (whose
+calls are to functions `okB` names too). -/
+def Covered (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool) : Prop :=
+  ∀ f, okB f = true → ∃ dec tf, p.fns[f]? = some dec ∧ tp.fns[f]? = some tf ∧
+    lowerFn ty dec = some tf ∧ goodB okB dec.body = true
+
+theorem sim_calls {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
+    (hS : Covered ty tp p okB) :
+    ∀ d f, okB f = true → CalleeSim ty tp p f d := by
+  intro d
+  induction d using Nat.strongRecOn with
+  | _ d ih =>
+    intro f hf dec args targs s s' v hdec hr h
+    obtain ⟨dec', tf, hp, ht, hlow, hg⟩ := hS f hf
+    rw [hdec] at hp
+    cases hp
+    obtain ⟨hdecl, hlb, hsafe, hret⟩ := lowerFn_inv hlow
+    have hk : ∀ D, D ≤ d → CallsOK ty tp p (fun f => okB f = true) D :=
+      fun D hD k hk' f' hf' => ih k (Nat.lt_of_lt_of_le hk' hD) f' hf'
+    cases d with
+    | zero => exact (runM_failWith_ne (by simpa [callFnD, depthExhausted] using h)).elim
+    | succ d =>
+      simp only [callFnD] at h
+      obtain ⟨u, s0, htk, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      by_cases hcnd : (dec.params.length != args.length) = true
+      · rw [if_pos hcnd] at h2
+        obtain ⟨u2, s1, hc, -⟩ := runM_bind_inv _ _ _ _ _ _ h2
+        exact (runM_failWith_ne hc).elim
+      have hlen : dec.params.length = args.length := by simpa using hcnd
+      rw [if_neg hcnd] at h2
+      have h4 := runM_try_inv h2 (fun e s1 r' hh => runM_throw_ne hh)
+      cases d with
+      | zero => exact (runM_failWith_ne (by simpa [runBodyD, depthExhausted] using h4)).elim
+      | succ d =>
+        simp only [runBodyD] at h4
+        obtain ⟨fl, s2, hb, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+        cases fl with
+        | next e => exact (runM_failWith_ne h5).elim
+        | cont e => exact (runM_failWith_ne h5).elim
+        | ret v0 =>
+          have h6 : runM (pure (Eval.coerce dec.ret v0) : EvalM Val) p s2 = .ok (v, s') := h5
+          obtain ⟨hr0, -⟩ := runM_pure_ok h6
+          have hlenT : targs.length = args.length := hr.length_eq.symm
+          have henv := renv_params dec.params args targs hsafe hr hlen.symm
+          have hbs : BlockSim ty tp p (fun f => okB f = true) dec.body tf.body :=
+            sim_block (cx := { types := ty, muts := mutsB [] dec.body }) rfl dec.body hg hlb
+          obtain ⟨n, tfl, hex, hrf⟩ := hbs (hk d (Nat.le_trans (Nat.le_succ d) (Nat.le_succ _))) henv hb
+          cases hrf with
+          | @ret _ tv0 hrv =>
+            refine ⟨n + 1, tv0, ?_, ?_⟩
+            · simp only [callF, ht, hdecl]
+              have : (dec.params.map (·.1)).length = targs.length := by simp [hlen, hlenT]
+              simp [this, hex]
+            · rw [hr0]; exact Rep.coerce hret hrv
+
+/-- **Link 3, TypeScript, for the covered functions.** If the IR evaluator returns `v` from `f` on
+`args`, the tree evaluator, at some depth, returns a host value representing `v` on the
+representing arguments. -/
+theorem sim_call {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
+    (hS : Covered ty tp p okB) {f : Name} (hf : okB f = true)
+    {args : List Val} {targs : List TVal} (hr : RepL ty args targs) {fuel : Nat} {v : Val}
+    (h : evalCall p f args fuel = .ok v) :
+    ∃ n tv, tsCall tp n f targs = some tv ∧ Rep ty v tv := by
+  obtain ⟨dec, tf, hp, -, -, -⟩ := hS f hf
+  unfold evalCall at h
+  rw [hp] at h
+  dsimp only at h
+  cases hres : ((callFnD (depthBound p fuel) dec args).run p).run { fuel := fuel } with
+  | error e => rw [hres] at h; cases h
+  | ok r =>
+    rw [hres] at h
+    have hv : r.1 = v := Except.ok.inj h
+    have hres' : runM (callFnD (depthBound p fuel) dec args) p { fuel := fuel } = .ok r := hres
+    obtain ⟨n, tv, hc, hrv⟩ := sim_calls hS (depthBound p fuel) f hf hp hr (v := r.1) (s' := r.2)
+      (by rw [← hv] at *; simpa using hres')
+    exact ⟨n, tv, hc, by rw [← hv]; exact hrv⟩
+
 end Correctness.Target.TS
+
+#print axioms Correctness.Target.TS.sim_call
