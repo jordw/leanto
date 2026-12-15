@@ -553,12 +553,12 @@ def goSumInt (xs : List GoInt) : GoInt :=
   goRange xs zeroInt fun _ x s => intAdd s x
 
 theorem goSumNat_spec (xs : List GoNat) (hx : ∀ x ∈ xs, x.Ok) :
-    (goSumNat xs).Ok ∧ (goSumNat xs).val = (xs.map GoNat.val).sum := by
+    (goSumNat xs).Ok ∧ (goSumNat xs).val = (xs.map GoNat.val).foldl (· + ·) 0 := by
   unfold goSumNat goRange
   rw [goRange_fold (fun s x => natAdd s x) xs 0 zeroNat]
   have key : ∀ (ys : List GoNat) (s : GoNat), s.Ok → (∀ x ∈ ys, x.Ok) →
       (ys.foldl (fun s x => natAdd s x) s).Ok ∧
-        (ys.foldl (fun s x => natAdd s x) s).val = s.val + (ys.map GoNat.val).sum := by
+        (ys.foldl (fun s x => natAdd s x) s).val = (ys.map GoNat.val).foldl (· + ·) s.val := by
     intro ys
     induction ys with
     | nil => intro s hs _; simpa using hs
@@ -569,18 +569,18 @@ theorem goSumNat_spec (xs : List GoNat) (hx : ∀ x ∈ xs, x.Ok) :
       obtain ⟨h1, h2⟩ := natAdd_correct s y hs hy'
       obtain ⟨h3, h4⟩ := ih (natAdd s y) h1 (fun z hz => hy z (List.mem_cons_of_mem _ hz))
       refine ⟨h3, ?_⟩
-      rw [h4, h2]; simp; omega
+      rw [h4, h2]; simp
   obtain ⟨h1, h2⟩ := key xs zeroNat (show (0 : Nat) < 2 ^ 64 by omega) hx
   refine ⟨h1, ?_⟩
-  rw [h2]; simp [zeroNat, GoNat.val]
+  rw [h2]; rfl
 
 theorem goSumInt_spec (xs : List GoInt) (hx : ∀ x ∈ xs, x.Ok) :
-    (goSumInt xs).Ok ∧ (goSumInt xs).val = (xs.map GoInt.val).sum := by
+    (goSumInt xs).Ok ∧ (goSumInt xs).val = (xs.map GoInt.val).foldl (· + ·) 0 := by
   unfold goSumInt goRange
   rw [goRange_fold (fun s x => intAdd s x) xs 0 zeroInt]
   have key : ∀ (ys : List GoInt) (s : GoInt), s.Ok → (∀ x ∈ ys, x.Ok) →
       (ys.foldl (fun s x => intAdd s x) s).Ok ∧
-        (ys.foldl (fun s x => intAdd s x) s).val = s.val + (ys.map GoInt.val).sum := by
+        (ys.foldl (fun s x => intAdd s x) s).val = (ys.map GoInt.val).foldl (· + ·) s.val := by
     intro ys
     induction ys with
     | nil => intro s hs _; simpa using hs
@@ -591,10 +591,10 @@ theorem goSumInt_spec (xs : List GoInt) (hx : ∀ x ∈ xs, x.Ok) :
       obtain ⟨h1, h2⟩ := intAdd_correct s y hs hy'
       obtain ⟨h3, h4⟩ := ih (intAdd s y) h1 (fun z hz => hy z (List.mem_cons_of_mem _ hz))
       refine ⟨h3, ?_⟩
-      rw [h4, h2]; simp; omega
+      rw [h4, h2]; simp
   obtain ⟨h1, h2⟩ := key xs zeroInt (show -2 ^ 63 ≤ (0 : Int) ∧ (0 : Int) < 2 ^ 63 by omega) hx
   refine ⟨h1, ?_⟩
-  rw [h2]; simp [zeroInt, GoInt.val]
+  rw [h2]; rfl
 
 /- source: runtime/go/rt/rt.go
 func (n Nat) Int() int {
