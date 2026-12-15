@@ -1221,6 +1221,9 @@ function load(json: unknown): Ledger {
 }
 ```
 
+For a database row boundary (including the schema check and a SQLite
+worked example in `apps/billing`), see [adapters.md](adapters.md).
+
 Put a spec of this shape in `Specs/` alongside the guarantee
 (`def wellFormedIsConsistent : Prop := ∀ l, wellFormed l = true →
 Consistent l`). Then `leanto check` keeps the check honest when either
