@@ -336,7 +336,8 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
 /-- `verdicts` from given transcriptions: `parts` is `transcribeParts fns`, or
 a changed one (the test of a wrong transcription, tests/validate/Mutant.lean). -/
 def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
-    (parts : Array (IR.FnDecl × Except String String)) : IO (Array Verdict) := do
+    (parts : Array (IR.FnDecl × Except String String))
+    (foldLemmas : Std.HashMap Name String := {}) : IO (Array Verdict) := do
   let mut env := env
   let mut byName : Std.HashMap Name Verdict := {}
   let mut todo : Array (IR.FnDecl × String) := #[]
@@ -378,6 +379,16 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     if !env.contains f.name then
       byName := byName.insert f.name
         { verdict with why := "a helper lowering made: no Lean function to prove it equal to" }
+      -- a loop's helper: the fold it computes (`Transcribe.foldLemma`), proved
+      -- here, is a simp lemma for its callers' proofs
+      if let some l := foldLemmas[f.name]? then
+        let (env', r) ← elabChunk l env
+        let ok ← match r with
+          | .ok msgs => pure (← errorTexts msgs).isEmpty
+          | .error _ => pure false
+        if ok then
+          env := env'
+          proved := proved.push s!"{g}_fold"
       k := k + 1
       continue
     for tac in tactics f.name g f.params.length lemmas do
@@ -407,9 +418,9 @@ printed (`Leanto.Transcribe.transcribeParts`), each transcription elaborated
 in `env`, and each equation proved. Returns one verdict per function of
 `fns`, in order. -/
 def verdicts (env : Environment) (fns : Array IR.FnDecl) : IO (Array Verdict) := do
-  let (parts, _) ← (Transcribe.transcribeParts fns).toIO
+  let ((parts, lemmas), _) ← (Transcribe.transcribeAll fns).toIO
     { fileName := "<leanto>", fileMap := default } { env }
-  verdictsOf env fns parts
+  verdictsOf env fns parts lemmas
 
 /-- `mods` with each exported function's `validated` label set from `vs`
 (one verdict per exported function). -/

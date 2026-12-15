@@ -867,10 +867,86 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
     | none => ""
   pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
 
+mutual
+/-- Every variable an expression reads (bound ones included: an over-approximation). -/
+partial def exprVars : IR.Expr → List String
+  | .var n => [n]
+  | .call _ args | .prim _ args => args.flatMap exprVars
+  | .apply f args => exprVars f ++ args.flatMap exprVars
+  | .field e _ => exprVars e
+  | .construct _ _ args => args.flatMap (fun a => exprVars a.2)
+  | .lambda _ _ body => stmtsVars body
+  | .lit _ => []
+
+partial def stmtsVars (ss : List IR.Stmt) : List String := ss.flatMap fun
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => exprVars e
+  | .assign ts => ts.flatMap (fun t => exprVars t.2)
+  | .match_ sc _ arms d =>
+    exprVars sc ++ arms.flatMap (fun a => match a with | .mk _ _ b => stmtsVars b) ++ (d.map stmtsVars).getD []
+  | .if_ c t e => exprVars c ++ stmtsVars t ++ stmtsVars e
+  | .loop b => stmtsVars b
+  | _ => []
+end
+
+/-- The fold a loop's helper computes, as a theorem with its proof, when the
+helper has the plain shape lowering gives a `for` loop with no `break`: its
+parameters the sequence `xs`, the cursor `i` and the state `s`; if `list_done
+xs i` it returns `s`, else it binds the element `list_at xs i`, the next cursor
+`i + 1` and other values of the element and the state, and calls itself on `xs`,
+the next cursor and a new state `E`. Then it is the fold of `E` over the rest
+of `xs`: `g xs i s = List.foldl (fun s x => E) s (xs.drop i)` (of `xs.toList` for
+an array), proved by its functional induction. Callers' proofs rewrite with it. -/
+def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
+  let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
+                        ret := some f.ret }
+  let [(xs, xsTy), (i, .index), (st, stTy)] := f.params | none
+  let [.if_ (.prim .list_done [.var xs', .var i']) [.return_ (.var st')] els] := f.body | none
+  guard (xs' == xs && i' == i && st' == st)
+  let some (.return_ (.call g [.var xs'', .var iN, e])) := els.getLast? | none
+  guard (g == f.name && xs'' == xs)
+  let lets := els.dropLast
+  -- the element and the next cursor, and the other lets (which may not read `i`)
+  let mut elem : Option (String × IR.Ty) := none
+  let mut nextOk := false
+  let mut others : List (String × IR.Ty × IR.Expr) := []
+  for l in lets do
+    match l with
+    | .let_ n t (.prim .list_at [.var a, .var b]) =>
+      if a == xs && b == i && elem.isNone then elem := some (n, t) else others := others ++ [(n, t, .prim .list_at [.var a, .var b])]
+    | .let_ n _ (.prim .index_add [.var a, .lit (.nat 1)]) =>
+      if a == i && n == iN then nextOk := true else none
+    | .let_ n t v => others := others ++ [(n, t, v)]
+    | _ => none
+  let some (x, xTy) := elem | none
+  guard nextOk
+  guard (!(others.any fun (_, _, v) => (exprVars v).contains i) && !((exprVars e).contains i))
+  let isArray := xsTy matches .array _
+  let xsT ← (tyText env xsTy).toOption
+  let stT ← (tyText env stTy).toOption
+  let xT ← (tyText env xTy).toOption
+  let mut lam := ""
+  for (n, t, v) in others do
+    lam := lam ++ s!"let {ident n} : {← (tyText env t).toOption} := {← (valText env v (containerHead? t)).toOption}; "
+  lam := lam ++ (← (valText env e (containerHead? stTy)).toOption)
+  let gName ← (irName f.name).toOption
+  let seq := if isArray then s!"({ident xs}).toList" else ident xs
+  let len := if isArray then s!"({ident xs}).size" else s!"({ident xs}).length"
+  let letNames := " ".intercalate ((List.range lets.length).map (s!"l{·}"))
+  some (s!"theorem {gName}_fold ({ident xs} : {xsT}) ({ident i} : _root_.Nat) ({ident st} : {stT}) :\n" ++
+    s!"    {gName} {ident xs} {ident i} {ident st} = _root_.List.foldl (fun ({ident st} : {stT}) ({ident x} : {xT}) => ({lam})) {ident st} (({seq}).drop {ident i}) := by\n" ++
+    s!"  fun_induction {gName} {ident xs} {ident i} {ident st} with\n" ++
+    s!"  | case1 i s h => rw [_root_.List.drop_eq_nil_of_le (by simp; omega)]; rfl\n" ++
+    s!"  | case2 i s h {letNames} ih =>\n" ++
+    s!"    have hb : i < {len} := by omega\n" ++
+    s!"    rw [ih]\n" ++
+    s!"    conv => rhs; rw [_root_.List.drop_eq_getElem_cons (by simpa using hb)]\n" ++
+    s!"    simp [{", ".intercalate ((List.range lets.length).map (s!"l{·}"))}, getElem!_pos {ident xs} i hb]\n")
+
 /-- Each function of `fns`, in order, with its printed definition or the reason
 it is refused. Refused functions are dropped from the names other functions
 may call, until every call goes to one that is printed. -/
-def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) := do
+def transcribeAll (fns : Array IR.FnDecl) :
+    CoreM (Array (IR.FnDecl × Except String String) × Std.HashMap Name String) := do
   let prims ← primFns.run'
   let refs := fns.foldl (fun acc f =>
     acc ++ f.params.flatMap (fun p => tyRefs p.2) ++ tyRefs f.ret ++ typeRefsS f.body) ([] : List Name)
@@ -909,12 +985,21 @@ def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except 
     live := next
   let env := mkEnv live
   let mut texts : Std.HashMap Name String := {}
+  let mut lemmas : Std.HashMap Name String := {}
   for f in live do
     if let .ok t := defText env f then texts := texts.insert f.name t
-  pure <| fns.map fun f =>
+    if isLoweringHelper f then
+      if let some l := foldLemma env f then lemmas := lemmas.insert f.name l
+  let parts := fns.map fun f =>
     match texts[f.name]? with
     | some t => (f, .ok t)
     | none => (f, .error (refused.getD f.name "not transcribed"))
+  pure (parts, lemmas)
+
+/-- Each function of `fns`, in order, with its printed definition or the reason
+it is refused (`transcribeAll`). -/
+def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) :=
+  return (← transcribeAll fns).1
 
 /-- The printed file for `mod`'s functions, from `transcribeParts`: each one's
 definition, or a refusal line. A refusal's reason is one line: a comment that
@@ -940,6 +1025,9 @@ def renderModule (mod : Name) (parts : Array (IR.FnDecl × Except String String)
 /-- The printed file for the functions `fns` of `mod`: each one transcribed,
 or refused with its reason (`renderModule` of `transcribeParts`). -/
 def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
-  pure (renderModule mod (← transcribeParts fns))
+  let (parts, lemmas) ← transcribeAll fns
+  -- after the definitions, the fold each loop helper computes (`foldLemma`)
+  let folds := parts.filterMap fun (f, r) => if r.isOk then lemmas[f.name]? else none
+  pure (renderModule mod parts ++ String.join (folds.toList.map (· ++ "\n")))
 
 end Leanto.Transcribe
