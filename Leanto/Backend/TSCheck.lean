@@ -32,6 +32,40 @@ open Leanto.IR
 open Leanto.Backend.TS.Ast
 open Leanto.Backend.TS.Lower
 
+/-- What the checker knows of a host value beyond that it represents the IR's (`Rep`):
+`solid`, not `null` or `undefined`; `ubig b`, a `bigint` in `[0, 2^b)`; `sbig b`, a
+`bigint` in `[-2^(b-1), 2^(b-1))`. A variable has one kind in a function (`kindsOf`). -/
+inductive Kind where
+  | any | solid | ubig (b : Nat) | sbig (b : Nat)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- A host value of kind `k` is one of kind `k'`. -/
+def Kind.le (k k' : Kind) : Bool :=
+  match k, k' with
+  | _, .any => true
+  | .solid, .solid | .ubig _, .solid | .sbig _, .solid => true
+  | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
+  | _, _ => false
+
+/-- The kind a binding of type `t` must have: the IR wraps a number bound at a
+fixed-width type (`Eval.coerce`), which a host value in range makes a no-op. -/
+def tyKind : Ty → Kind
+  | .uint b => .ubig b
+  | .sint b => .sbig b
+  | _ => .any
+
+/-- The widths the IR evaluates (`uops`, `sops`). -/
+def widthOk (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
+
+/-- A binding of type `t` at kind `k`: the IR's `coerce` leaves a value of kind `k`
+represented by the same host value. -/
+def tyKindOk (t : Ty) (k : Kind) : Bool :=
+  match t with
+  | .uint b => widthOk b && k == .ubig b
+  | .sint b => widthOk b && k == .sbig b
+  | .float | .fn .. | .strBuf => false
+  | _ => k == .any || k == .solid
+
 /-- What the checker knows of the program. -/
 structure CCx where
   types : Std.HashMap Name TypeDecl
