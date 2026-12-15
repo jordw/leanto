@@ -373,6 +373,13 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
   for (f, g) in printed do
     let lemmas := (hintLemmas.filter env.contains).map toString ++ proved.toList
     let mut verdict : Verdict := { fn := f.name, proved := false, why := "no proof of the transcription by the automation" }
+    -- a helper lowering made has no Lean function to be equal to: its
+    -- transcription is only what its callers' transcriptions call
+    if !env.contains f.name then
+      byName := byName.insert f.name
+        { verdict with why := "a helper lowering made: no Lean function to prove it equal to" }
+      k := k + 1
+      continue
     for tac in tactics f.name g f.params.length lemmas do
       let bs := if f.typeParams.isEmpty then none
         else (env.find? f.name).map (Transcribe.binderKinds ·.type)

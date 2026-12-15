@@ -355,6 +355,8 @@ def tyText (env : Env) : IR.Ty → Except String String
   -- `Leanto.Nat53` and `Leanto.Int53`: the bounded numbers the prims `n53_*` and `i53_*` are of
   | .bounded false => pure (root "Leanto.Nat53")
   | .bounded true => pure (root "Leanto.Int53")
+  -- a loop's cursor (`cursorize`): a position, a natural number
+  | .index => pure (root "Nat")
   -- a type parameter: the name of the implicit binder `defText` writes for it
   | .var n => pure (ident n)
   | .map k v => do pure s!"({root "Std.HashMap"} {← tyText env k} {← tyText env v})"
@@ -512,6 +514,14 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   | "panic_unless", [_, _, e] => return (← valText env e)
   -- an empty map: `∅`, at the type of the `let` lowering binds it with
   | "map_empty", [] => return "(∅)"
+  -- a loop's cursor (Leanto/IR/EvalPrim.lean): `index_zero` is 0, `index_add`
+  -- adds, `list_done xs i` is whether `i` is past `xs`, `list_at xs i` is its
+  -- `i`-th element (the evaluator faults past the end: `[i]!` there)
+  | "index_zero", [] => return "0"
+  | "index_add", [i, k] => return s!"({← valText env i} + {← valText env k})"
+  | "index_lt", [i, k] => return s!"(decide ({← valText env i} < {← valText env k}))"
+  | "list_done", [xs, i] => return s!"(decide ({← seqLen env xs} ≤ {← valText env i}))"
+  | "list_at", [xs, i] => return s!"(({← valText env xs})[{← valText env i}]!)"
   | "enum_eq", [a, b] =>
     return s!"(decide (({← valText env a}).ctorIdx = ({← valText env b}).ctorIdx))"
   | _, _ => pure ()
@@ -560,6 +570,13 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
     i := i + 1
   return out ++ ")"
 
+/-- The length of a list or an array (`list_done`). -/
+partial def seqLen (env : Env) (xs : IR.Expr) : Except String String := do
+  match argContainer? env xs with
+  | some "Array" => pure s!"({← valText env xs}).size"
+  | some "List" => pure s!"({← valText env xs}).length"
+  | _ => throw "prim list_done: of a sequence the printer does not know to be a list or an array"
+
 partial def argsText (env : Env) (args : List IR.Expr) : Except String String := do
   let mut s := ""
   for a in args do
@@ -568,6 +585,10 @@ partial def argsText (env : Env) (args : List IR.Expr) : Except String String :=
 
 /-- A Bool condition, as a proposition. -/
 partial def condText (env : Env) (c : IR.Expr) : Except String String := do
+  if let .prim .list_done [xs, i] := c then
+    return s!"{← seqLen env xs} ≤ {← valText env i}"
+  if let .prim .index_lt [i, k] := c then
+    return s!"{← valText env i} < {← valText env k}"
   if let .prim op [a, b] := c then
     if let some (_, sym) := propForm? env op.name then
       return s!"{← valText env a} {sym} {← valText env b}"
@@ -759,10 +780,20 @@ def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
         break
   return out
 
+/-- A function lowering made, with no Lean declaration: a loop's helper
+(`f.loop1`, the last component `loop` and a number), with no type parameters. -/
+def isLoweringHelper (f : IR.FnDecl) : Bool :=
+  f.typeParams.isEmpty && match f.name with
+    | .str _ s => s.startsWith "loop" && (s.drop 4).all Char.isDigit && s.length > 4
+    | _ => false
+
 /-- Why the Lean signature of `f` is not the IR's, if it is not. -/
 def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
   let some ci := (← getEnv).find? f.name
-    | return some s!"signature: {f.name} is not in the environment"
+    | -- a helper lowering made (a `for` loop's `loop1`): printed from its IR
+      -- signature; there is no Lean function to prove it equal to
+      if isLoweringHelper f then return none
+      return some s!"signature: {f.name} is not in the environment"
   let k := explicitArity ci.type
   -- with type parameters, the signature `sigOf` reads (the `fun` `defText`
   -- writes binds the k-th implicit type binder by the IR's k-th type parameter)
@@ -775,6 +806,23 @@ def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
   if (ci.type.find? (·.isConstOf ``USize)).isSome then
     return some "signature: USize is lowered as uint 64, which the printer does not tell from UInt64"
   return none
+
+/-- The `list_done xs i` a statement list tests first, at any depth. -/
+partial def firstDone : List IR.Stmt → Option (IR.Expr × String)
+  | [] => none
+  | s :: rest => (match s with
+    | .if_ (.prim .list_done [xs, .var i]) _ _ => some (xs, i)
+    | .if_ _ t e => (firstDone t).orElse fun _ => firstDone e
+    | .let_ _ _ _ => none
+    | _ => none).orElse fun _ => firstDone rest
+
+/-- The measure a loop helper decreases: the length of the sequence its cursor
+(a parameter of type `index`) runs over, less the cursor. -/
+def loopMeasure (env : Env) (f : IR.FnDecl) : Option String := do
+  let (xs, i) ← firstDone f.body
+  guard (f.params.any fun (p, t) => p == i && t == .index)
+  let len ← (seqLen env xs).toOption
+  return s!"{len} - {ident i}"
 
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
@@ -813,7 +861,11 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let mut binders := ""
   for (p, t) in f.params do
     binders := binders ++ s!" ({ident p} : {← tyText env t})"
-  pure s!"def {g}{binders} : {ret} :=\n  {body}"
+  -- a loop over a cursor: it ends because the cursor approaches the length
+  let term := match loopMeasure env f with
+    | some m => s!"\ntermination_by {m}"
+    | none => ""
+  pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
 
 /-- Each function of `fns`, in order, with its printed definition or the reason
 it is refused. Refused functions are dropped from the names other functions
