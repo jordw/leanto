@@ -224,8 +224,8 @@ def validateModuleUncached (mod : Name) (seqKinds := false) :
   let vs ← Leanto.Validate.verdicts env fns
   return some (vs.filter fun v => tagged.contains v.fn, mods)
 
-initialize validateCache : IO.Ref (Option ((Name × Bool) × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
-  IO.mkRef none
+initialize validateCache : IO.Ref (Array ((Name × Bool) × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
+  IO.mkRef #[]
 
 /-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
 their plain IR, transcribed and proved equal to the functions in the
@@ -234,11 +234,11 @@ not lower. In a batch (whose jobs name one module) the first is kept, so
 `gen --validate` to two languages proves the transcriptions once. -/
 def validateModule (mod : Name) (seqKinds := false) :
     IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
-  if let some (m, vs, mods) ← validateCache.get then
-    if m == (mod, seqKinds) then return some (vs, mods)
+  if let some (_, vs, mods) := (← validateCache.get).find? (·.1 == (mod, seqKinds)) then
+    return some (vs, mods)
   let r ← validateModuleUncached mod seqKinds
   if let some (vs, mods) := r then
-    if ← batchRef.get then validateCache.set (some ((mod, seqKinds), vs, mods))
+    if ← batchRef.get then validateCache.modify (·.push ((mod, seqKinds), vs, mods))
   return r
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
