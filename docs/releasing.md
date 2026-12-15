@@ -472,6 +472,11 @@ runs a subset of the languages.
 
 To run it in CI after the release (it gates nothing):
 `gh workflow run verify-release.yml -f version="$V" && gh run watch`.
+The weekly `slow.yml` job `release-tags` also runs `bin/verify-release` on the
+latest `vX.Y.Z` release tag (or `gh workflow run slow.yml -f what=release-tags
+-f version="$V"`), so a published release that stops installing is reported
+automatically; registry versions whose trusted publishing is still disabled
+are reported as SKIPPED, and enabled ones fail when missing.
 
 If the script itself is broken, do it by hand. Run each install in an
 empty directory; each must print `$V`. The exact commands are the `lang_*`

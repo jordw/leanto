@@ -134,9 +134,13 @@ night's, about 40 minutes of fuzzing from a random seed, and the Kani proofs
 of the Rust runtime's arithmetic islands (job `kani`, `tests/kani/README.md`:
 what is proved, what is still open, and what stays tested only). Weekly: perf,
 the corpus and the hard corpus (jobs `corpus` and `corpus-hard`,
-`what=corpus` and `what=corpus-hard`), and the release rehearsal (job `release`, `what=release`: the
-`bin/release` of [docs/releasing.md](docs/releasing.md), step 4, on a fresh
-runner with no tag, checking what it packs; it publishes nothing). Every job
+`what=corpus` and `what=corpus-hard`), the release rehearsal (job `release`,
+`what=release`: the `bin/release` of [docs/releasing.md](docs/releasing.md),
+step 4, on a fresh runner with no tag, checking what it packs; it publishes
+nothing), and the latest published release installed from its real tag (job
+`release-tags`, `what=release-tags`, or with `version`: `bin/verify-release`
+in every language, skipping registry versions whose trusted publishing is not
+enabled yet and failing once it is). Every job
 and every step that waits on the network has a
 timeout, and `bin/test` stops a lane that runs past `LEANTO_LANE_TIMEOUT`
 (default 30 minutes), so a hang fails with its lane and step named. A new
