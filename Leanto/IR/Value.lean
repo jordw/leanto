@@ -272,7 +272,7 @@ def Val.toKeyL (lay : Layouts) (v : Val) : Option Key :=
     let own := lay[layoutKey ty c]?
     let some (idx, names) := own.orElse (fun _ => lay[layoutKey ty "*"]?) | none
     let ks ← names.mapM fun n =>
-      match h : fs.lookup n with
+      match _h : fs.lookup n with
       | none => none
       | some w => do pure (n, ← Val.toKeyL lay w)
     pure (.obj ty (if own.isSome then c else "") idx ks)
