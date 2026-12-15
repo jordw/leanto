@@ -12,7 +12,10 @@
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
 #      Fixtures/ValidateMore.lean, and gap), the printed transcription is proved, and with
 #      one piece of its text replaced it is tested only (the case count is fixed at 15, so a
-#      dropped case is noticed).
+#      dropped case is noticed);
+#   3. tests/validate/Denote.lean: the kernel check that a printed transcription is
+#      its plain IR's denotation (link 1 with no hypothesis, docs/end-to-end.md)
+#      accepts the right IR and rejects a wrong one.
 # Run from the repository root, after the dev package is built (the build lane).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -22,7 +25,7 @@ trap 'rm -rf "$work"' EXIT
 status=0
 
 # the fixtures the mutants load are built here (`lake env lean` does not build them)
-(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore > /dev/null)
+(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore Fixtures.Deep > /dev/null)
 
 proved='leanto: translation proved (pre-pass IR = source, mechanically checked)'
 tested='leanto: translation tested only ('
@@ -96,7 +99,13 @@ check "right transcriptions proved" "$(grep -c '^right .*: translation proved ('
 check "wrong transcriptions tested only, not proved" \
   "$(grep -c '^wrong .*: translation tested only (no proof of the transcription by the automation)$' "$mutant" || true)" "$n"
 
+if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denote.txt" 2>&1; then
+  echo "tests/validate/Denote.lean: the kernel's denotation check accepted a wrong IR or rejected the right one:" >&2
+  cat "$work/denote.txt" >&2
+  status=1
+fi
+
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 4 in Rust; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 4 in Rust; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"
