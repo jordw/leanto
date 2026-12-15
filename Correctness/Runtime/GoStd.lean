@@ -1136,4 +1136,120 @@ theorem natXor_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
       unfold bigXor GoNat.view; simp
     rw [e, natOwned_nat]; exact natOf_spec _
 
+/-! ## `MergeSort` (rt.go:1493) -/
+
+/-- Lean's `List.merge` as a function: the left head goes first when `le` holds of it and the right
+head. -/
+def pmerge {α : Type} (le : α → α → Bool) : List α → List α → List α
+  | [], ys => ys
+  | xs, [] => xs
+  | x :: xs, y :: ys => if le x y then x :: pmerge le xs (y :: ys) else y :: pmerge le (x :: xs) ys
+termination_by xs ys => xs.length + ys.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals omega
+
+/-- Lean's `List.mergeSort`: split after `(n + 1) / 2`, sort the halves, merge. -/
+def msort {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
+  if h : xs.length < 2 then xs
+  else pmerge le (msort le (xs.take ((xs.length + 1) / 2))) (msort le (xs.drop ((xs.length + 1) / 2)))
+termination_by xs.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals (try simp only [List.length_take, List.length_drop] at *)
+  all_goals omega
+
+-- model: the loop `for i < len(l) && j < len(r) { body }` (the Go specification, "For statements
+-- with for clause"): while the condition holds the body runs; `goMergeLoop` is that loop's state
+-- (`i`, `j`, `out`) after each run, ending with the two `append`s after the loop.
+def goMergeLoop {α : Type} (le : α → α → Bool) (l r : List α) (i j : Nat) (out : List α) : List α :=
+  if h : i < l.length ∧ j < r.length then
+    if le l[i] r[j] then goMergeLoop le l r (i + 1) j (out ++ [l[i]])
+    else goMergeLoop le l r i (j + 1) (out ++ [r[j]])
+  else (out ++ goSlice l i l.length) ++ goSlice r j r.length
+termination_by (l.length - i) + (r.length - j)
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals omega
+
+/- source: runtime/go/rt/rt.go
+func MergeSort[A any](xs []A, le func(A, A) bool) []A {
+	if len(xs) < 2 {
+		return xs
+	}
+	mid := (len(xs) + 1) / 2
+	l, r := MergeSort(xs[:mid:mid], le), MergeSort(xs[mid:], le)
+	out := make([]A, 0, len(xs))
+	i, j := 0, 0
+	for i < len(l) && j < len(r) {
+		if le(l[i], r[j]) {
+			out = append(out, l[i])
+			i++
+		} else {
+			out = append(out, r[j])
+			j++
+		}
+	}
+	out = append(out, l[i:]...)
+	return append(out, r[j:]...)
+}
+-/
+def goMergeSort {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
+  if h : xs.length < 2 then xs
+  else
+    let mid := (xs.length + 1) / 2
+    let l := goMergeSort le (goSlice xs 0 mid)
+    let r := goMergeSort le (goSlice xs mid xs.length)
+    goMergeLoop le l r 0 0 []
+termination_by xs.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals (try simp only [goSlice, List.length_take, List.length_drop] at *)
+  all_goals omega
+
+theorem goMergeLoop_eq {α : Type} (le : α → α → Bool) (l r : List α) :
+    ∀ (i j : Nat) (out : List α), i ≤ l.length → j ≤ r.length →
+      goMergeLoop le l r i j out = out ++ pmerge le (l.drop i) (r.drop j) := by
+  intro i j
+  induction h : (l.length - i) + (r.length - j) using Nat.strongRecOn generalizing i j with
+  | _ n ih =>
+    intro out hi hj
+    rw [goMergeLoop]
+    by_cases hc : i < l.length ∧ j < r.length
+    · rw [dif_pos hc]
+      have e1 : l.drop i = l[i] :: l.drop (i + 1) := List.drop_eq_getElem_cons hc.1
+      have e2 : r.drop j = r[j] :: r.drop (j + 1) := List.drop_eq_getElem_cons hc.2
+      by_cases hle : le l[i] r[j] = true
+      · rw [if_pos hle, ih ((l.length - (i + 1)) + (r.length - j)) (by omega) (i + 1) j rfl (out ++ [l[i]]) (by omega) hj]
+        rw [e1, e2, pmerge, if_pos hle, ← e2]; simp
+      · rw [if_neg hle, ih ((l.length - i) + (r.length - (j + 1))) (by omega) i (j + 1) rfl (out ++ [r[j]]) hi (by omega)]
+        rw [e1, e2, pmerge, if_neg hle, ← e1]; simp
+    · rw [dif_neg hc]
+      rw [goSlice_drop, goSlice_drop]
+      by_cases h1 : i < l.length
+      · have h2 : r.length ≤ j := by omega
+        have : r.drop j = [] := List.drop_of_length_le h2
+        rw [this]
+        cases hl : l.drop i with
+        | nil => simp [pmerge]
+        | cons a t => simp [pmerge]
+      · have h1' : l.length ≤ i := by omega
+        have : l.drop i = [] := List.drop_of_length_le h1'
+        rw [this]; simp [pmerge]
+
+theorem goMergeSort_eq {α : Type} (le : α → α → Bool) : ∀ (xs : List α), goMergeSort le xs = msort le xs := by
+  intro xs
+  induction h : xs.length using Nat.strongRecOn generalizing xs with
+  | _ n ih =>
+    rw [goMergeSort, msort]
+    by_cases hc : xs.length < 2
+    · rw [dif_pos hc, dif_pos hc]
+    · rw [dif_neg hc, dif_neg hc]
+      have e1 : (xs.take ((xs.length + 1) / 2)).length < n := by simp only [List.length_take]; omega
+      have e2 : (xs.drop ((xs.length + 1) / 2)).length < n := by simp only [List.length_drop]; omega
+      simp only [goSlice_take, goSlice_drop]
+      rw [ih _ e1 _ rfl, ih _ e2 _ rfl]
+      rw [goMergeLoop_eq le _ _ 0 0 [] (Nat.zero_le _) (Nat.zero_le _)]
+      simp
+
 end RuntimeGo

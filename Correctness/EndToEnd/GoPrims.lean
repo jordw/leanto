@@ -431,6 +431,12 @@ NaN; Lean's `Float` result may carry another payload or sign, which `Float` equa
 and no backend's value distinguishes). -/
 def FDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
 
+/-- A host comparison `g` denotes the IR closure `f` on the elements of `xs`: wherever the IR applies
+`f` to two of them and gets a Boolean, it is `g` of them. -/
+def DenotesLe (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val → Bool) : Prop :=
+  ∀ x ∈ xs, ∀ y ∈ xs, ∀ (s1 s2 : EvalState) (b : Bool), runM (ap f [x, y]) p s1 = .ok (.bool b, s2) → g x y = b
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -714,6 +720,9 @@ def GoLink : Prim → Prop
       i.Ok →
       runM (evalPrim ap .array_set [.array xs.toArray, .nat i.val, x]) p s = .ok (v, s') →
       v = .array (goSetA xs i x).toArray
+  | .list_merge_sort => ∀ (xs : List Val) (f : Val) (g : Val → Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), GoLen xs.length → DenotesLe ap p f xs g →
+      runM (evalPrim ap .list_merge_sort [.list xs, f]) p s = .ok (v, s') → v = .list (goMergeSort g xs)
   | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
       runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
@@ -2758,6 +2767,133 @@ theorem link_sint64_to_sint64 : GoLink (.sint 64 "to_sint64") := by
   unfold goSConv wrapS
   rw [Int64.toInt_ofInt]
 
+theorem pmerge_mem {α : Type} (le : α → α → Bool) :
+    ∀ (n : Nat) (l r : List α), l.length + r.length = n → ∀ x ∈ pmerge le l r, x ∈ l ∨ x ∈ r := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro l r hn x hx
+    cases l with
+    | nil => rw [pmerge] at hx; exact Or.inr hx
+    | cons a l' =>
+      cases r with
+      | nil =>
+        rw [pmerge] at hx
+        · exact Or.inl hx
+        · intro h; cases h
+      | cons b r' =>
+        rw [pmerge] at hx
+        by_cases hle : le a b = true
+        · rw [if_pos hle] at hx
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact Or.inl List.mem_cons_self
+          · rcases ih (l'.length + (b :: r').length) (by simp at hn ⊢; omega) l' (b :: r') rfl x hx with h | h
+            · exact Or.inl (List.mem_cons_of_mem _ h)
+            · exact Or.inr h
+        · rw [if_neg hle] at hx
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact Or.inr List.mem_cons_self
+          · rcases ih ((a :: l').length + r'.length) (by simp at hn ⊢; omega) (a :: l') r' rfl x hx with h | h
+            · exact Or.inl h
+            · exact Or.inr (List.mem_cons_of_mem _ h)
+
+theorem msort_mem {α : Type} (le : α → α → Bool) :
+    ∀ (n : Nat) (xs : List α), xs.length = n → ∀ x ∈ msort le xs, x ∈ xs := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro xs hn x hx
+    rw [msort] at hx
+    by_cases hc : xs.length < 2
+    · rw [dif_pos hc] at hx; exact hx
+    · rw [dif_neg hc] at hx
+      have e1 : (xs.take ((xs.length + 1) / 2)).length < n := by simp only [List.length_take]; omega
+      have e2 : (xs.drop ((xs.length + 1) / 2)).length < n := by simp only [List.length_drop]; omega
+      rcases pmerge_mem le _ _ _ rfl x hx with h | h
+      · exact List.mem_of_mem_take (ih _ e1 _ rfl x h)
+      · exact List.mem_of_mem_drop (ih _ e2 _ rfl x h)
+
+theorem mergeM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Bool}
+    {S : List Val} (hd : DenotesLe ap p f S g) :
+    ∀ (n : Nat) (l r : List Val), l.length + r.length = n → (∀ x ∈ l, x ∈ S) → (∀ y ∈ r, y ∈ S) →
+      ∀ (s : EvalState) (res : List Val) (s' : EvalState),
+        runM (mergeM ap f l r) p s = .ok (res, s') → res = pmerge g l r := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro l r hn hl hr s res s' h
+    cases l with
+    | nil =>
+      rw [mergeM] at h
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h
+      rw [pmerge]
+    | cons a l' =>
+      cases r with
+      | nil =>
+        rw [mergeM] at h
+        obtain ⟨rfl, -⟩ := runM_pure_ok' h
+        rw [pmerge]
+        all_goals (intro hh; cases hh)
+      | cons b r' =>
+        rw [mergeM] at h
+        obtain ⟨w, s0, h3, h1⟩ := runM_bind_inv _ _ _ _ _ _ h
+        obtain ⟨bb, s1, h4, h2⟩ := runM_bind_inv _ _ _ _ _ _ h1
+        obtain ⟨hb, -⟩ := boolOf_ok' h4
+        subst hb
+        have hg := hd a (hl a List.mem_cons_self) b (hr b List.mem_cons_self) _ _ _ h3
+        rw [pmerge, hg]
+        cases bb
+        · simp only [Bool.false_eq_true, ite_false] at h2 ⊢
+          obtain ⟨rs, s2, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h2
+          obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+          rw [ih ((a :: l').length + r'.length) (by simp at hn ⊢; omega) (a :: l') r' rfl hl
+            (fun y hy => hr y (List.mem_cons_of_mem _ hy)) _ _ _ h5]
+        · simp only [ite_true] at h2 ⊢
+          obtain ⟨rs, s2, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h2
+          obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+          rw [ih (l'.length + (b :: r').length) (by simp at hn ⊢; omega) l' (b :: r') rfl
+            (fun y hy => hl y (List.mem_cons_of_mem _ hy)) hr _ _ _ h5]
+
+theorem mergeSortM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Bool}
+    {S : List Val} (hd : DenotesLe ap p f S g) :
+    ∀ (n : Nat) (xs : List Val), xs.length = n → (∀ x ∈ xs, x ∈ S) →
+      ∀ (s : EvalState) (res : List Val) (s' : EvalState),
+        runM (mergeSortM ap f xs) p s = .ok (res, s') → res = msort g xs := by
+  intro n
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    intro xs hn hs s res s' h
+    rw [mergeSortM] at h
+    rw [msort]
+    by_cases hc : xs.length < 2
+    · rw [dif_pos hc] at h ⊢
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h
+      rfl
+    · rw [dif_neg hc] at h ⊢
+      have e1 : (xs.take ((xs.length + 1) / 2)).length < n := by simp only [List.length_take]; omega
+      have e2 : (xs.drop ((xs.length + 1) / 2)).length < n := by simp only [List.length_drop]; omega
+      obtain ⟨l', s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      obtain ⟨r', s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      have hl := ih _ e1 _ rfl (fun x hx => hs x (List.mem_of_mem_take hx)) _ _ _ h1
+      have hr := ih _ e2 _ rfl (fun x hx => hs x (List.mem_of_mem_drop hx)) _ _ _ h3
+      subst hl; subst hr
+      exact mergeM_denotes hd _ _ _ rfl
+        (fun x hx => hs x (List.mem_of_mem_take (msort_mem g _ _ rfl x hx)))
+        (fun x hx => hs x (List.mem_of_mem_drop (msort_mem g _ _ rfl x hx))) _ _ _ h4
+
+theorem link_list_merge_sort : GoLink .list_merge_sort := by
+  intro xs f g ap p s s' v hl hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨rs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := mergeSortM_denotes hd _ xs rfl (fun x hx => hx) _ _ _ h3
+  rw [this, goMergeSort_eq]
+  rfl
+
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
@@ -2921,6 +3057,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_float_from_int32
     · exact link_float_from_int64
   case list_find => exact link_list_find
+  case list_merge_sort => exact link_list_merge_sort
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set
   case nat_land => exact link_nat_land

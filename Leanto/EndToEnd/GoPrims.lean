@@ -32,7 +32,7 @@ def goLinkedPrims : List Prim := [
   .string_length, .string_push, .char_eq, .char_lt, .char_le, .char_to_nat, .char_of_nat,
   .int_of_nat, .int_neg, .int_to_nat, .int_nat_abs, .nat_max, .nat_min, .nat_pow,
   .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
-  .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify, .nat_land, .nat_lor, .nat_xor] ++
+  .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify, .nat_land, .nat_lor, .nat_xor, .list_merge_sort] ++
   -- the float operations that are IEEE's own (not `pow`, `round`, `min`, `max`, the conversions)
   ([8, 16, 32, 64].flatMap fun a => ["to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint a op) ++
   ([FloatPrim.add, .sub, .mul, .div, .neg, .abs, .sqrt, .floor, .ceil, .eq, .lt, .le, .is_nan, .is_inf, .to_bits, .of_bits,
