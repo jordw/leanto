@@ -735,7 +735,8 @@ partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
     match op, as with
     | .list_nil, [] | .list_range, _ | .list_replicate, _ | .list_zip, _ | .string_to_list, _
     | .string_split_on, _ | .map_keys, _ | .map_values, _ | .map_to_list, _ | (IR.Prim.tmap .to_list), _
-    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _ | .array_to_list_aux, _ => return some false
+    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _ | .array_to_list_aux, _
+    | .list_drop, _ => return some false
     | .array_empty, _ | .array_push, _ | .array_set, _ | .array_extract, _ | .array_filter, _
     | .array_modify, _ | .array_erase_idx_bang, _ | .array_set_owned, _ => return some true
     | .list_cons, [_, t] | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t]
@@ -749,6 +750,10 @@ partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
       | _, _ => return none
     | .array_to_list, [t] => return (← kindOf t).map (!·)
     | _, _ => return ofTy (← typeOf e)
+  -- a call: its signature's result, whatever its type variables are
+  | .call f _ => match (← read).sigs[f]? with
+    | some (_, _, r) => return ofTy (some r)
+    | none => return none
   | _ => return ofTy (← typeOf e)
 
 /-- The elements of a list literal (`a :: b :: []`), if `e` is one. -/
@@ -1510,6 +1515,15 @@ partial def matchOn (x : Ast.TExpr) (t : Ty) (arms : List Arm) (dflt : Option (L
     if printsNothing ta then return [.ifS negCond tb .none]
     if printsNothing tb then return [.ifS cond ta .none]
     return [.ifS cond ta (.blk tb)]
+  -- the types of the fields an arm binds (`kindOf` reads a tail as a list)
+  let fieldTy : String → Option Ty := fun f => match t, f with
+    | .list a, "head" => some a
+    | .list _, "tail" => some t
+    | .option a, "val" => some a
+    | _, _ => none
+  for .mk _ bs _ in arms do
+    for (f, l) in bs do
+      if let some ft := fieldTy f then addLocal l ft
   match t with
   -- the Core IR's cons cells and tagged options (runtime.ts, "Lists and options"): a test
   -- of the tag and field reads
