@@ -96,7 +96,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := {}
     for m in ms do
       for f in m.fns do
-        if let some tf := Leanto.Backend.TS.Lower.lowerFn types (Leanto.Backend.TS.Lower.eraseFixed f) then fns := fns.insert f.name tf
+        if let some tf := Leanto.Backend.TS.Lower.lowerFnK types (Leanto.Backend.TS.Lower.eraseFixed f) then fns := fns.insert f.name tf
     let tp : TProg := { fns }
     let mut cases : Array Json := #[]
     let mut called := 0

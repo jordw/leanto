@@ -221,7 +221,8 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
     | .gcall f args => do gcallOf f (← evalEs tp d env args)
-    | .spread _ | .nonnull _ => none
+    -- function values are not modelled yet: no value
+    | .spread _ | .nonnull _ | .lam .. | .app .. => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

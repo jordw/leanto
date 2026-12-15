@@ -375,6 +375,13 @@ def constructTpl (cx : Cx) (t : Name) (c : String) (fs : List (String × IR.Expr
   | some (.struct ..) => if spreadRisk fs then none else some (.obj none ps, 20)
   | none => none
 
+/-- Does the text of `e` begin with `{`? (An arrow body that does is parenthesized.) -/
+def startsBrace : TExpr → Bool
+  | .obj .. | .kv1 .. => true
+  | .bin _ a _ | .member a _ | .prop a _ | .method a _ _ | .index a _ | .cast a _ | .asConst a
+  | .nonnull a | .app a _ | .opq _ _ a => startsBrace a
+  | _ => false
+
 mutual
 /-- Lower `e`: its tree and its precedence (20 is an atom). -/
 def lowerE (cx : Cx) : IR.Expr → Option (TExpr × Nat)
@@ -394,7 +401,16 @@ def lowerE (cx : Cx) : IR.Expr → Option (TExpr × Nat)
   | .prim op as => do
     let rs ← lowerEs cx as
     primTpl op rs
-  | .apply .. => none
+  | .apply f as => do
+    let rf ← lowerE cx f
+    let rs ← lowerEs cx as
+    some (.app (wrapP rf 19) (rs.map (wrapP · 1)), 19)
+  | .lambda ps r [.return_ e] => do
+    let used := countBlock none {} [.return_ e]
+    let rb ← lowerE cx e
+    let b := wrapP rb 2
+    -- the printer parenthesizes a body that would read as a block
+    some (.lam ps (ps.map fun (n, _) => used.contains n) r (if startsBrace b then .paren b else b), 2)
   | .lambda .. => none
 
 /-- The operands, each lowered with its precedence. -/
@@ -547,6 +563,23 @@ def lowerFn (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=
   let cx : Cx := { types, muts := mutsB [] f.body }
   let names := (localsOfBlock (f.params.map (·.1)).toArray f.body).toList
   if !(f.params.all fun (_, t) => Ty.safe t) || !Ty.safe f.ret ||
+      !(names.eraseDups.length == names.length) then none
+  else
+    match lowerB cx f.body with
+    | some b =>
+      let counts := countBlock none {} f.body
+      some { decl := f, used := (f.params.map (·.1)).filter counts.contains, body := b }
+    | none => none
+
+/-- `lowerFn`, also for functions with a function type in the signature: the tree the
+backend and the checker (`TSCheck.chkFn`) use. The checker's soundness does not depend on
+the translator (it compares the tree with the declaration); `lowerFn` keeps `Ty.safe` for
+the per-construct proof (`Correctness/Target/TS/Calls.lean`). -/
+def lowerFnK (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=
+  let ok : Ty → Bool := fun t => Ty.safe t || (match t with | .fn .. => true | _ => false)
+  let cx : Cx := { types, muts := mutsB [] f.body }
+  let names := (localsOfBlock (f.params.map (·.1)).toArray f.body).toList
+  if !(f.params.all fun (_, t) => ok t) || !ok f.ret ||
       !(names.eraseDups.length == names.length) then none
   else
     match lowerB cx f.body with

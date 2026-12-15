@@ -44,6 +44,10 @@ function expr(sf, n) {
     case K.ArrayLiteralExpression: return { k: "arr", xs: n.elements.map(a => expr(sf, a)) };
     case K.SpreadElement: return { k: "spread", e: expr(sf, n.expression) };
     case K.NonNullExpression: return { k: "nn", e: expr(sf, n.expression) };
+    case K.ArrowFunction:
+      if (n.body.kind === K.Block) return fail("arrow with a block body: " + n.getText(sf));
+      return { k: "arrow", ps: n.parameters.map(p => ({ n: p.name.getText(sf), t: p.type.getText(sf) })),
+               r: n.type.getText(sf), b: expr(sf, n.body) };
     case K.AsExpression:
       return { k: "as", e: expr(sf, n.expression), t: n.type.getText(sf) };
     case K.ObjectLiteralExpression:
