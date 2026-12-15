@@ -200,31 +200,25 @@ def pickArm {Γ : Cx} {r : STy} {F : Type} (a : Option (F → Ctx Γ → r.T)) (
   | none => d.map fun g _ => g
 
 /-- The comparisons an `if` on which prints as a proposition (`propForm?`). -/
-def isNatCmp : Prim → Bool
-  | .nat_lt | .nat_le | .nat_eq => true
-  | _ => false
+def isNatCmp (op : Prim) : Bool := op = .nat_lt || op = .nat_le || op = .nat_eq
 
-def isIntCmp : Prim → Bool
-  | .int_lt | .int_le | .int_eq => true
-  | _ => false
+def isIntCmp (op : Prim) : Bool := op = .int_lt || op = .int_le || op = .int_eq
 
 /-- An `if` on a `Nat` comparison: a `dite` on the proposition it decides. -/
 def natIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Nat) (gt ge : Ctx Γ → r.T) :
     Option (Ctx Γ → r.T) :=
-  match op with
-  | .nat_lt => some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
-  | .nat_le => some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
-  | .nat_eq => some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
-  | _ => none
+  if op = .nat_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+  else if op = .nat_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
+  else if op = .nat_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
+  else none
 
 /-- An `if` on an `Int` comparison. -/
 def intIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Int) (gt ge : Ctx Γ → r.T) :
     Option (Ctx Γ → r.T) :=
-  match op with
-  | .int_lt => some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
-  | .int_le => some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
-  | .int_eq => some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
-  | _ => none
+  if op = .int_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+  else if op = .int_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
+  else if op = .int_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
+  else none
 
 /-- An `if` on any other Boolean: `c = true`. -/
 def boolIf {Γ : Cx} {r : STy} (gc : Option (Ctx Γ → Bool)) (gt ge : Ctx Γ → r.T) :
