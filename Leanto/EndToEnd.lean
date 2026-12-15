@@ -179,7 +179,7 @@ def attach (lang : String) (mods : Array Module) (gaps : Array (Name × Option G
     else f }
 
 /-- The languages whose backend has a proof (`Correctness/Target/`). -/
-def provedLanguages : List String := ["ts", "rs"]
+def provedLanguages : List String := ["ts", "rs", "go"]
 
 /-- The gap of every function of a language with no backend proof. -/
 def noBackendProof (langName : String) : Gap :=

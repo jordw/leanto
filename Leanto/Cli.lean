@@ -53,7 +53,7 @@ def usage : String :=
                                                   errors (exit 1, nothing written) with =error
                                                   --validate: each exported function's doc comment says
                                                   whether its plain IR's transcription is proved equal to it,
-                                                  or that it is proved end to end (TypeScript, Rust)
+                                                  or that it is proved end to end (TypeScript, Rust, Go)
                                                   --require-proved (implies --validate): refuse, writing
                                                   nothing, if an exported function is not proved end to end
                                                   (docs/end-to-end.md)
