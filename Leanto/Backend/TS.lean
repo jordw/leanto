@@ -1512,7 +1512,7 @@ def fnDecl (f : FnDecl) : PM String := do
   let verdict := match lowered with
     | none => "untranslated"
     | some tf =>
-      let sig := fun g => ctx.sigs[g]?.map fun (_, ts, r) => (ts.map Check.tyKind, Check.tyKind r)
+      let sig := fun g => ctx.sigs[g]?.map fun (_, ts, r) => (ts.map Check.paramKind, Check.tyKind r)
       if !Check.chkFn { types := ctx.types, ok := fun _ => true, sig } tf f then "rejected"
       else if treeTxt != some oldTxt then "text differs"
       else "tree"

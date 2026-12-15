@@ -54,6 +54,20 @@ def tyKind : Ty → Kind
   | .sint b => .sbig b
   | _ => .any
 
+/-- The kind of a parameter of a fixed-width type `t`. -/
+def paramKind (t : Ty) : Kind :=
+  match t with
+  | .uint b => .ubig b
+  | .sint b => .sbig b
+  | _ => .any
+
+/-- The types none of whose values is `none`, `()` or a type parameter's (the only IR values
+written `null` or `undefined`, `Rep`). -/
+def solidTy : Ty → Bool
+  | .nat | .int | .bool | .string | .char | .list _ | .array _ | .except .. | .prod ..
+  | .named .. => true
+  | _ => false
+
 /-- The widths the IR evaluates (`uops`, `sops`). -/
 def widthOk (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
 
@@ -103,6 +117,12 @@ def opqPrims : List Prim :=
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
    .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
+
+/-- The `opq` primitives whose host result is never `null` or `undefined`: all but those
+that pass an operand through. -/
+def opqSolid : Prim → Bool
+  | .panic_unless | .list_head_d | .array_get_d | .option_none | .option_get_d => false
+  | _ => true
 
 /-- The number of operands of each of `opqPrims`. -/
 def opqArity : Prim → Nat
@@ -184,8 +204,6 @@ def bigFits (k : Kind) (i : Int) : Bool :=
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
-/-- The kinds of a declaration's parameters and result. -/
-def sigOf (dec : FnDecl) : List Kind × Kind := (dec.params.map fun pt => tyKind pt.2, tyKind dec.ret)
 
 /-! ## The check -/
 
@@ -233,7 +251,7 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       ((rtPrim op == some f && xs.length == 2) ||
         ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
           xs.length == 1)) && chkEs cx xs as)
-    | .opq op' xs _ => k == .any && (decide (op = op') && opqPrims.any (· == op) &&
+    | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
       as.length == opqArity op && chkEs cx xs as)
     | .index x i => k == .any && (
       ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
@@ -359,15 +377,48 @@ end
 
 /-! ## The kinds of a function's variables -/
 
-/-- An expression whose host value is never `null` or `undefined` (a guess: `chkE` checks). -/
-def solidish : Expr → Bool
+/-- An expression whose host value is never `null` or `undefined`, given the kinds of the
+variables bound so far (a guess: `chkE` checks). -/
+def solidish (acc : List (String × Kind)) : Expr → Bool
+  | .var y => acc.lookup y == some .solid
   | .lit .unit => false
   | .lit _ | .construct .. => true
   | .prim op _ => (binPrim op).isSome || (rtPrim op).isSome ||
     [Prim.option_some, .bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
      .array_empty, .prod_mk, .except_ok, .except_error, .list_is_empty, .int_to_nat,
-     .int_nat_abs].contains op
+     .int_nat_abs].contains op || (opqPrims.contains op && opqSolid op)
   | _ => false
+
+mutual
+/-- Some expression of the block satisfies `f` (a search for `kindsOf`, not proved). -/
+partial def anyE (f : Expr → Bool) : Expr → Bool
+  | e@(.call _ as) | e@(.prim _ as) => f e || as.any (anyE f)
+  | e@(.apply g as) => f e || anyE f g || as.any (anyE f)
+  | e@(.field x _) => f e || anyE f x
+  | e@(.construct _ _ fs) => f e || fs.any (anyE f ·.2)
+  | e@(.lambda _ _ b) => f e || anyB f b
+  | e => f e
+
+partial def anyB (f : Expr → Bool) (b : List Stmt) : Bool := b.any (anyS f)
+
+partial def anyS (f : Expr → Bool) : Stmt → Bool
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => anyE f e
+  | .assign ts => ts.any (anyE f ·.2)
+  | .loop b => anyB f b
+  | .if_ c t e => anyE f c || anyB f t || anyB f e
+  | .match_ sc _ arms d => anyE f sc || arms.any (fun | .mk _ _ b => anyB f b) ||
+    (match d with | some b => anyB f b | none => false)
+  | _ => false
+end
+
+/-- The kind of a parameter `n` of type `t` in a function with body `b`: a fixed-width
+type's; `solid` when its type allows it (`solidTy`) and the body passes it to `some`
+(callers must then pass a non-`null` value); else `any`. -/
+def paramKindIn (b : List Stmt) (n : String) (t : Ty) : Kind :=
+  match paramKind t with
+  | .any => if solidTy t && anyB (fun | .prim .option_some [.var y] => y == n | _ => false) b
+    then .solid else .any
+  | k => k
 
 mutual
 /-- The kinds the bindings of a block give their variables, in order. -/
@@ -376,8 +427,9 @@ def kindsB (acc : List (String × Kind)) : List Stmt → List (String × Kind)
   | st :: rest => kindsB (kindsS acc st) rest
 
 def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
-  | .let_ n t e | .var_ n t e =>
-    acc ++ [(n, match tyKind t with | .any => if solidish e then .solid else .any | k => k)]
+  | .let_ n t e =>
+    acc ++ [(n, match tyKind t with | .any => if solidish acc e then .solid else .any | k => k)]
+  | .var_ n t _ => acc ++ [(n, tyKind t)]
   | .declare n t => acc ++ [(n, tyKind t)]
   | .loop b => kindsB acc b
   | .if_ _ t e => kindsB (kindsB acc t) e
@@ -389,10 +441,15 @@ def kindsArms (acc : List (String × Kind)) : List Arm → List (String × Kind)
   | .mk _ _ b :: arms => kindsArms (kindsB acc b) arms
 end
 
-/-- The kind of each variable of `d`: a parameter's from its type, a local's from its first
-binding (its type's, or `solid` for a value that is never `null`), else `any`. -/
+/-- The kinds of a declaration's parameters and result. -/
+def sigOf (dec : FnDecl) : List Kind × Kind :=
+  (dec.params.map fun pt => paramKindIn dec.body pt.1 pt.2, tyKind dec.ret)
+
+/-- The kind of each variable of `d`: a parameter's from its type (`paramKind`), a local's
+from its first binding (a fixed-width type's, or `solid` for a `let` of a value that is never
+`null`), else `any`. -/
 def kindsOf (d : FnDecl) : String → Kind :=
-  let tab := kindsB (d.params.map fun pt => (pt.1, tyKind pt.2)) d.body
+  let tab := kindsB (d.params.map fun pt => (pt.1, paramKindIn d.body pt.1 pt.2)) d.body
   fun n => (tab.lookup n).getD .any
 
 /-- The tree `tf` is the declaration `d`: the same parameters, each of its type's kind,
@@ -401,7 +458,7 @@ accepts with the kinds `kindsOf d`. -/
 def chkFn (cx : CCx) (tf : TFn) (d : FnDecl) : Bool :=
   let cx' := { cx with kind := kindsOf d, ret := tyKind d.ret }
   tf.decl.params.map (·.1) == d.params.map (·.1) &&
-  d.params.all (fun (n, t) => kindsOf d n == tyKind t && tyKindOk t (tyKind t)) &&
+  d.params.all (fun (n, t) => kindsOf d n == paramKindIn d.body n t && tyKindOk t (paramKindIn d.body n t)) &&
   tyKindOk d.ret (tyKind d.ret) && chkB cx' tf.body d.body
 
 end Leanto.Backend.TS.Check

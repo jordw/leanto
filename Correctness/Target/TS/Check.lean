@@ -178,6 +178,35 @@ theorem ESimK.of_solid {k : Kind} (hsk : Kind.solid.le k = true) {e : Expr} {t :
   obtain ⟨n, tv, he, hv⟩ := h d env tenv s s' v hk hr hrun
   exact ⟨n, tv, he, RepK.of hv (KOk.mono hsk (evalE_solid hs he))⟩
 
+theorem hostOf_solid {op : Prim} (hs : opqSolid op = true) {xs : List TVal} {t : TVal}
+    (h : hostOf op xs = some t) : KOk .solid t := by
+  unfold hostOf at h
+  split at h <;> first
+    | (simp [opqSolid] at hs; done)
+    | (cases h; exact ⟨by simp, by simp⟩)
+    | (obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h; exact ⟨by simp, by simp⟩)
+    | (split at h <;> first | (cases h; exact ⟨by simp, by simp⟩) | cases h)
+    | cases h
+
+/-- An `opq` node: of any kind, or never `null` when its host model never gives `null`. -/
+theorem ESimK.of_opq {k : Kind} {op op' : Prim} {xs : List TExpr} {form : TExpr} {e : Expr}
+    (hk0 : ((k == .any) || (Kind.solid.le k && opqSolid op)) = true)
+    (h : ESim ty Γ tp p ok e (.opq op' xs form)) (hop : op' = op) :
+    ESimK ty Γ tp p ok k e (.opq op' xs form) := by
+  subst hop
+  rcases Bool.or_eq_true _ _ ▸ hk0 with hk0 | hk0
+  · exact ESimK.of_any hk0 h
+  · rw [Bool.and_eq_true] at hk0
+    intro d env tenv s s' v hk hr hrun
+    obtain ⟨n, tv, he, hv⟩ := h d env tenv s s' v hk hr hrun
+    refine ⟨n, tv, he, RepK.of hv (KOk.mono hk0.1 ?_)⟩
+    cases n with
+    | zero => simp [evalE] at he
+    | succ n =>
+      simp only [evalE, Option.bind_eq_bind, Option.bind_eq_some_iff] at he
+      obtain ⟨x, -, he⟩ := he
+      exact hostOf_solid hk0.2 he
+
 theorem RepKL.inv1 {k : Kind} {vs : List Val} {a : TVal} (h : RepKL ty [k] vs [a]) :
     ∃ v, vs = [v] ∧ RepK ty k v a := by
   cases h with
@@ -703,9 +732,9 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
       rw [hx]
       rw [Bool.and_eq_true] at h
       obtain ⟨hk0, h⟩ := h
-      apply ESimK.of_any hk0
       simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
       obtain ⟨⟨⟨rfl, hmem⟩, hlen⟩, hxs⟩ := h
+      refine ESimK.of_opq hk0 ?_ rfl
       have hop := opqPrims_opq hmem
       have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
       intro d env tenv s s' v hk hr hrun
@@ -1335,7 +1364,8 @@ def Checked (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool)
 
 theorem chkFn_inv {cx : CCx} {tf : TFn} {dec : FnDecl} (h : chkFn cx tf dec = true) :
     tf.decl.params.map (·.1) = dec.params.map (·.1) ∧
-      (∀ pt ∈ dec.params, kindsOf dec pt.1 = tyKind pt.2 ∧ tyKindOk pt.2 (tyKind pt.2) = true) ∧
+      (∀ pt ∈ dec.params, kindsOf dec pt.1 = paramKindIn dec.body pt.1 pt.2 ∧
+        tyKindOk pt.2 (paramKindIn dec.body pt.1 pt.2) = true) ∧
       tyKindOk dec.ret (tyKind dec.ret) = true ∧
       chkB { cx with kind := kindsOf dec, ret := tyKind dec.ret } tf.body dec.body = true := by
   simp only [chkFn, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
@@ -1386,7 +1416,8 @@ theorem check_calls {okB : Name → Bool} {sig : Name → Option (List Kind × K
           have h6 : runM (pure (Eval.coerce dec.ret v0) : EvalM Val) p s2 = .ok (v, s') := h5
           obtain ⟨hr0, -⟩ := runM_pure_ok h6
           have hlenT : targs.length = args.length := hr.length_eq.2.symm
-          have henv := renv_params (Γ := kindsOf dec) dec.params args targs hkinds hr
+          have henv := renv_params (Γ := kindsOf dec) (paramKindIn dec.body) dec.params args targs
+            hkinds hr
           let cx' : CCx := { types := ty, ok := okB, sig := sig, kind := kindsOf dec, ret := tyKind dec.ret }
           have hbs : BlockSim ty (kindsOf dec) (tyKind dec.ret) tp p (fun f => okB f = true)
               dec.body tf.body :=
@@ -1462,16 +1493,16 @@ arguments (`RepL`) are enough. -/
 theorem ts_call_rep_any {ty : Types} {tp : TProg} {p : Program} {okB : Name → Bool}
     {sig : Name → Option (List Kind × Kind)} (hS : K.Checked ty tp p okB sig) {f : Name}
     (hf : okB f = true) {dec : FnDecl} (hp : p.fns[f]? = some dec)
-    (hany : ∀ pt ∈ dec.params, tyKind pt.2 = .any)
+    (hany : ∀ pt ∈ dec.params, paramKindIn dec.body pt.1 pt.2 = .any)
     {args : List Val} {targs : List TVal} (hr : RepL ty args targs)
     (hl : args.length = dec.params.length) {fuel : Nat}
     {v : Val} (h : evalCall p f args fuel = .ok v) :
     ∃ n tv, tsCall tp n f targs = some tv ∧ Rep ty v tv :=
   ts_call_rep hS hf hp (K.RepKL.of_any (by
     intro k hk
-    simp only [K.sigKinds, List.mem_map] at hk
+    simp only [K.sigKinds, sigOf, List.mem_map] at hk
     obtain ⟨pt, hpt, rfl⟩ := hk
-    exact hany pt hpt) hr (by simp [K.sigKinds, hl])) h
+    exact hany pt hpt) hr (by simp [K.sigKinds, sigOf, hl])) h
 
 end Correctness.Target.TS
 

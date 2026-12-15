@@ -128,7 +128,7 @@ theorem rflow_trim {ty : Types} {Γ : String → Kind} {r : Kind} {env : Eval.En
   | ret hv => exact RFlowK.ret hv
 
 /-- The kinds of a declaration's parameters and of its result. -/
-def sigKinds (dec : FnDecl) : List Kind := dec.params.map fun pt => tyKind pt.2
+def sigKinds (dec : FnDecl) : List Kind := (sigOf dec).1
 
 /-- A function `f` is simulated by its tree at call depth `k`, on arguments of its
 parameters' kinds, with a result of its return type's kind. -/
@@ -631,10 +631,10 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
     | _ =>
       refine ⟨Rep.coerce (by simp [Ty.safe]) hv, hk⟩
 
-theorem renv_params {ty : Types} {Γ : String → Kind} :
+theorem renv_params {ty : Types} {Γ : String → Kind} (pk : String → Ty → Kind) :
     ∀ (ps : List (String × Ty)) (args : List Val) (targs : List TVal),
-      (∀ pt ∈ ps, Γ pt.1 = tyKind pt.2 ∧ tyKindOk pt.2 (tyKind pt.2) = true) →
-      RepKL ty (ps.map fun pt => tyKind pt.2) args targs →
+      (∀ pt ∈ ps, Γ pt.1 = pk pt.1 pt.2 ∧ tyKindOk pt.2 (pk pt.1 pt.2) = true) →
+      RepKL ty (ps.map fun pt => pk pt.1 pt.2) args targs →
       REnvK ty Γ ((ps.zip args).map fun x => (x.1.1, Eval.coerce x.1.2 x.2))
         ((ps.map (·.1)).zip targs)
   | [], args, targs, _, hr => by cases hr; exact REnvK.nil
@@ -644,7 +644,7 @@ theorem renv_params {ty : Types} {Γ : String → Kind} :
       obtain ⟨h1, h2⟩ := hs (n, t) (by simp)
       have hv' := RepK.coerce h2 hv
       exact REnvK.cons (by rw [h1]; exact Or.inr hv')
-        (renv_params ps _ _ (fun pt hpt => hs pt (List.mem_cons_of_mem _ hpt)) hrest)
+        (renv_params pk ps _ _ (fun pt hpt => hs pt (List.mem_cons_of_mem _ hpt)) hrest)
 
 theorem renv_any {ty : Types} {Γ : String → Kind} {env : Eval.Env} {tenv : Env}
     (h : REnvK ty Γ env tenv) (n : String) : env.any (·.1 == n) = tenv.any (·.1 == n) := by
