@@ -111,13 +111,17 @@ namespace TailLoop
 /-- An expression with no call of `f` (outside lambdas, which hold none either). -/
 def clean (f : Name) (e : Expr) : Bool := selfCallsExpr f e == some 0
 
+/-- Whether the jump assigns the argument `x.2` to the parameter `x.1`: not
+when it is the parameter itself. -/
+def keepArg (x : String × Expr) : Bool := match x.2 with
+  | .var q => q != x.1
+  | _ => true
+
 /-- What `return f(as)` becomes: the parameters `ps` assigned the arguments
 (all evaluated before any is assigned), then `continue`. A parameter given
-itself is left out. -/
+itself is left out (`keepArg`). -/
 def jump (ps : List String) (as : List Expr) : List Stmt :=
-  let ts := (ps.zip as).filter fun (p, a) => match a with
-    | .var q => q != p
-    | _ => true
+  let ts := (ps.zip as).filter keepArg
   (if ts.isEmpty then [] else [Stmt.assign ts]) ++ [Stmt.continue_]
 
 mutual
