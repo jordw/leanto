@@ -811,6 +811,23 @@ def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
         break
   return out
 
+/-- The functions of `fns` in a cycle with `f`: each reached from `f` and
+reaching it again (`f` itself included). -/
+def cycleOf (fns : Array IR.FnDecl) (f : Name) : List Name := Id.run do
+  let calls : Std.HashMap Name (List Name) :=
+    fns.foldl (fun m g => m.insert g.name ((callsS g.body).eraseDups)) {}
+  let reach (a : Name) : List Name := Id.run do
+    let mut seen : Std.HashMap Name Unit := {}
+    let mut todo := [a]
+    while !todo.isEmpty do
+      let h := todo.head!
+      todo := todo.tail!
+      if seen.contains h then continue
+      seen := seen.insert h ()
+      todo := (calls.getD h []) ++ todo
+    return seen.toList.map (·.1)
+  return (reach f).filter fun g => (reach g).contains f
+
 /-- A function lowering made, with no Lean declaration: a loop's helper
 (`f.loop1`, the last component `loop` and a number), with no type parameters. -/
 def isLoweringHelper (f : IR.FnDecl) : Bool :=
@@ -975,9 +992,23 @@ def transcribeAll (fns : Array IR.FnDecl) :
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns
+  -- a mutual recursion is printed as a `mutual` block when its cycle in the
+  -- IR is exactly a Lean mutual group (no helper lowering made in it), so
+  -- that the group's `mutual_induct` proves the equations together
+  let mut groups : Std.HashMap Name (List Name) := {}
   for f in fns do
     if let some g := cyclic[f.name]? then
-      refused := refused.insert f.name s!"recursion mutual: {f.name} and {g} call each other (not printed)"
+      let cyc := cycleOf fns f.name
+      let all := match (← getEnv).find? f.name with
+        | some (.defnInfo d) => d.all
+        | _ => []
+      if !all.isEmpty && all.all cyc.contains && cyc.all all.contains && f.typeParams.isEmpty then
+        groups := groups.insert f.name all
+        match ← signatureWhy f with
+        | some why => refused := refused.insert f.name why
+        | none => live := live.push f
+      else
+        refused := refused.insert f.name s!"recursion mutual: {f.name} and {g} call each other, through a function that is not in their Lean mutual block"
     else
       match ← signatureWhy f with
       | some why => refused := refused.insert f.name why
@@ -993,7 +1024,19 @@ def transcribeAll (fns : Array IR.FnDecl) :
       | .error why =>
         refused := refused.insert f.name why
         changed := true
-    live := next
+    -- a mutual group is printed whole or not at all
+    let liveNames := next.map (·.name)
+    let mut kept : Array IR.FnDecl := #[]
+    for f in next do
+      match groups[f.name]? with
+      | some all =>
+        match all.find? (!liveNames.contains ·) with
+        | some h =>
+          refused := refused.insert f.name s!"recursion mutual: {h}, of its mutual block, is refused"
+          changed := true
+        | none => kept := kept.push f
+      | none => kept := kept.push f
+    live := kept
   let env := mkEnv live
   let mut texts : Std.HashMap Name String := {}
   let mut lemmas : Std.HashMap Name String := {}
@@ -1001,6 +1044,16 @@ def transcribeAll (fns : Array IR.FnDecl) :
     if let .ok t := defText env f then texts := texts.insert f.name t
     if isLoweringHelper f then
       if let some l := foldLemma env f then lemmas := lemmas.insert f.name l
+  -- a mutual group: its block at its first function, a comment at the others
+  let mut done : Std.HashMap Name Unit := {}
+  for f in live do
+    if let some all := groups[f.name]? then
+      if done.contains f.name then
+        texts := texts.insert f.name s!"-- {f.name}: in the mutual block above\n"
+      else
+        let defs := all.filterMap (texts[·]?)
+        texts := texts.insert f.name ("mutual\n" ++ "\n".intercalate defs ++ "\nend\n")
+        for h in all do done := done.insert h ()
   let parts := fns.map fun f =>
     match texts[f.name]? with
     | some t => (f, .ok t)

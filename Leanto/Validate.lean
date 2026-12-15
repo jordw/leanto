@@ -408,11 +408,16 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     changed := false
     let mut rest : Array (IR.FnDecl × String) := #[]
     for (f, t) in todo do
-      let (env', r) ← elabChunk t env
+      let (env', r) ← if t.startsWith "-- " then pure (env, .ok {}) else elabChunk t env
       let ok ← match r with
         | .ok msgs => pure (← errorTexts msgs).isEmpty
         | .error _ => pure false
-      if ok then
+      -- a function of a mutual block is printed with the block (its own
+      -- text is a comment): it waits until the block is in the environment
+      let inEnv := match Transcribe.irName f.name with
+        | .ok g => env'.contains g
+        | .error _ => true
+      if ok && inEnv then
         env := env'
         changed := true
         if let .ok g := Transcribe.irName f.name then printed := printed.push (f, g)
@@ -425,6 +430,9 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
   -- equation is a simp lemma for the callers after it
   let mut proved : Array String := #[]
   let mut k := 0
+  -- each Lean mutual block's joint proof, by its first function: its index
+  -- and the block, or none when it was not found
+  let mut mutualProofs : Std.HashMap Name (Option (Nat × List Name)) := {}
   for (f, g) in printed do
     let lemmas := (hintLemmas.filter env.contains).map toString ++ proved.toList
     let mut verdict : Verdict := { fn := f.name, proved := false, why := "no proof of the transcription by the automation" }
@@ -445,6 +453,54 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
           proved := proved.push s!"{g}_fold"
       k := k + 1
       continue
+    -- a function of a Lean mutual block: the block's equations, proved
+    -- together by its `mutual_induct`, give this one's
+    let group := match env.find? f.name with
+      | some (.defnInfo d) => if d.all.length > 1 then d.all else []
+      | _ => []
+    if !group.isEmpty then
+      let key := group.head!
+      unless mutualProofs.contains key do
+        let members := group.filterMap fun h => printed.find? (·.1.name == h)
+        let res ← if members.length != group.length then pure none else do
+          let m := mutualProofs.size
+          let stmt := " ∧ ".intercalate (members.map fun (fd, gd) =>
+            let vs := (List.range fd.params.length).map (s!"v{·}")
+            if vs.isEmpty then s!"({fd.name} = {gd})"
+            else s!"(∀ {" ".intercalate vs}, {fd.name} {" ".intercalate vs} = {gd} {" ".intercalate vs})")
+          let unfolds := " | ".intercalate (members.map fun (_, gd) => s!"rw [{gd}.eq_def]")
+          let defs := ", ".intercalate (members.map fun (fd, _) => toString fd.name)
+          let extra := if lemmas.isEmpty then "" else ", " ++ ", ".intercalate lemmas
+          let finishers := [s!"simp_all [{defs}{extra}]",
+            s!"simp_all [{defs}, Bool.beq_eq_decide_eq, bne{extra}] <;> (try split) <;> (try simp_all) <;> (try omega)",
+            s!"(simp [{defs}{extra}] <;> simp_all)",
+            s!"(simp only [{defs}] <;> split <;> simp_all [{extra.drop 2}])"]
+          let mut got : Option Nat := none
+          for fin in finishers do
+            let thm := "set_option maxRecDepth 2000 in\n" ++
+              s!"theorem leantoMut{m} : {stmt} := by\n" ++
+              s!"  apply {key}.mutual_induct <;> intros <;> (first | {unfolds}) <;> {fin}\n" ++
+              s!"#print axioms leantoMut{m}\n"
+            let (env', r) ← elabChunk thm env
+            if (← verdictOf key r).proved then
+              env := env'
+              got := some m
+              break
+          pure got
+        mutualProofs := mutualProofs.insert key (res.map fun m => (m, group))
+      if let some (some (m, grp)) := mutualProofs[key]? then
+        let i := grp.idxOf f.name
+        let n := grp.length
+        let proj := String.join (List.replicate i ".2") ++ (if i + 1 < n then ".1" else "")
+        let args := " ".intercalate ((List.range f.params.length).map (s!"v{·}"))
+        let (env', r) ← elabChunk (theoremText k f.name g f.params.length s!"exact leantoMut{m}{proj} {args}") env
+        let v ← verdictOf f.name r
+        if v.proved then
+          env := env'
+          proved := proved.push s!"leantoValidate{k}"
+          byName := byName.insert f.name v
+          k := k + 1
+          continue
     for tac in tactics f.name g f.params.length lemmas do
       let bs := if f.typeParams.isEmpty then none
         else (env.find? f.name).map (Transcribe.binderKinds ·.type)
