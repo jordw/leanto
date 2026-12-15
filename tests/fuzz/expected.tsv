@@ -1,5 +1,3 @@
 # Known divergences (tests/fuzz/README.md): language<TAB>category prefix<TAB>audit id[<TAB>text the input contains, \uXXXX escapes]
 # A matching failure is reported as expected and does not fail bin/fuzz or bin/test. The ids are
 # the findings of audit/fuzz/REPORT.md; delete a line when its bug is fixed.
-java	deep:	FZ-11
-java	bad:extra field:crash	FZ-11
