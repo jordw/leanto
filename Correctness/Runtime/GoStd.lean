@@ -103,6 +103,16 @@ def goSome {α : Type} (v : α) : GoOption α := ⟨v, true⟩
 -- specification, "Composite literals" and "The zero value"): `z` is T's zero value, `some` false.
 def goNone {α : Type} (z : α) : GoOption α := ⟨z, false⟩
 
+/-- rt.go:1131 `Pair[A, B]`. -/
+structure GoPair (α β : Type) where
+  fst : α
+  snd : β
+
+/- source: runtime/go/rt/rt.go
+func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{Fst: a, Snd: b} }
+-/
+def goPairOf {α β : Type} (a : α) (b : β) : GoPair α β := ⟨a, b⟩
+
 /-- rt.go:1101 `Except[E, A]`: an error, a value and whether it is the value. -/
 structure GoExcept (ε α : Type) where
   err : ε
@@ -744,5 +754,208 @@ theorem goIntString_spec {a : GoInt} (ha : a.Ok) : goIntString a = Int.repr a.va
   cases hb : a.big with
   | none => simp [goFormatInt, val_none_int hb]
   | some k => simp [goBigString, GoInt.view, GoInt.val, hb]
+
+/-! ## Find, partition, zip, fold from the right, replicate, set, modify, join -/
+
+-- model: `for i := range n` over an integer (the Go specification, "For statements with range
+-- clause", Go 1.22): the body runs for `i = 0, 1, …, n-1`.
+def goRangeInt {σ : Type} (n : Nat) (s : σ) (body : Nat → σ → σ) : σ :=
+  (List.range n).foldl (fun s i => body i s) s
+
+-- model: `xs[i]` for an index in range (the Go specification, "Index expressions"); an index out
+-- of range panics, so what `d` stands for is never read by a run that returns: the theorems
+-- below do not depend on it.
+def goAt {α : Type} (xs : List α) (i : Nat) (d : α) : α := xs.getD i d
+
+/- source: runtime/go/rt/rt.go
+func Find[A any](xs []A, p func(A) bool) Option[A] {
+	for _, x := range xs {
+		if p(x) {
+			return Some(x)
+		}
+	}
+	return None[A]()
+}
+-/
+def goFind {α : Type} (xs : List α) (p : α → Bool) (z : α) : GoOption α :=
+  (goRangeRet xs fun _ x => if p x then some (goSome x) else none).getD (goNone z)
+
+theorem goFind_denote {α : Type} (xs : List α) (p : α → Bool) (z : α) :
+    (goFind xs p z).denote = xs.find? p := by
+  unfold goFind goRangeRet
+  have key : ∀ (ys : List α) (k : Nat),
+      (ys.zipIdx k).findSome? (fun q => if p q.1 then some (goSome q.1) else none) =
+        (ys.find? p).map goSome := by
+    intro ys
+    induction ys with
+    | nil => intro k; simp
+    | cons y ys ih =>
+      intro k
+      rw [List.zipIdx_cons, List.findSome?_cons, List.find?_cons]
+      by_cases hy : p y = true
+      · simp [hy]
+      · simp only [hy]; simpa using ih (k + 1)
+  rw [key]
+  cases h : xs.find? p with
+  | none => simp [goNone, GoOption.denote]
+  | some a => simp [goSome, GoOption.denote]
+
+/- source: runtime/go/rt/rt.go
+func Partition[A any](xs []A, p func(A) bool) Pair[[]A, []A] {
+	var yes, no []A
+	for _, x := range xs {
+		if p(x) {
+			yes = append(yes, x)
+		} else {
+			no = append(no, x)
+		}
+	}
+	return Pair[[]A, []A]{Fst: yes, Snd: no}
+}
+-/
+def goPartition {α : Type} (xs : List α) (p : α → Bool) : List α × List α :=
+  goRange xs ([], []) fun _ x s => if p x then (goAppend s.1 x, s.2) else (s.1, goAppend s.2 x)
+
+theorem goPartition_eq {α : Type} (xs : List α) (p : α → Bool) :
+    goPartition xs p = (xs.filter p, xs.filter (fun x => !p x)) := by
+  unfold goPartition goRange goAppend
+  have key : ∀ (ys : List α) (a b : List α),
+      ys.foldl (fun (s : List α × List α) x => if p x then (s.1 ++ [x], s.2) else (s.1, s.2 ++ [x])) (a, b) =
+        (a ++ ys.filter p, b ++ ys.filter (fun x => !p x)) := by
+    intro ys
+    induction ys with
+    | nil => intro a b; simp
+    | cons y ys ih =>
+      intro a b
+      rw [List.foldl_cons]
+      by_cases hy : p y = true
+      · simp only [hy, ite_true]; rw [ih]; simp [List.filter_cons, hy]
+      · simp only [hy, Bool.false_eq_true, ite_false]; rw [ih]; simp [List.filter_cons, hy]
+  have := goRange_fold (fun (s : List α × List α) x =>
+    if p x then (s.1 ++ [x], s.2) else (s.1, s.2 ++ [x])) xs 0 ([], [])
+  rw [this, key]
+  simp
+
+/- source: runtime/go/rt/rt.go
+func Foldr[A, B any](xs []A, init B, f func(A, B) B) B {
+	acc := init
+	for i := len(xs) - 1; i >= 0; i-- {
+		acc = f(xs[i], acc)
+	}
+	return acc
+}
+
+-/
+def goFoldrLoop {α β : Type} (xs : List α) (f : α → β → β) (d : α) : Nat → β → β
+  | 0, acc => acc
+  | i + 1, acc => goFoldrLoop xs f d i (f (goAt xs i d) acc)
+
+-- model: `for i := len(xs) - 1; i >= 0; i-- { acc = f(xs[i], acc) }` (the Go specification,
+-- "For statements with for clause"): the body runs for `i = len-1, …, 0` in that order
+-- (`goFoldrLoop`, the loop from `i` down).
+def goFoldr {α β : Type} (xs : List α) (init : β) (f : α → β → β) (d : α) : β :=
+  goFoldrLoop xs f d xs.length init
+
+theorem goFoldrLoop_eq {α β : Type} (xs : List α) (f : α → β → β) (d : α) :
+    ∀ (i : Nat), i ≤ xs.length → ∀ acc, goFoldrLoop xs f d i acc = (xs.take i).foldr f acc := by
+  intro i
+  induction i with
+  | zero => intro _ acc; simp [goFoldrLoop]
+  | succ i ih =>
+    intro hi acc
+    rw [goFoldrLoop, ih (by omega)]
+    have hget : goAt xs i d = xs[i] := by
+      unfold goAt; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
+    rw [hget, List.take_succ_eq_append_getElem (by omega), List.foldr_append]
+    rfl
+
+theorem goFoldr_eq {α β : Type} (xs : List α) (init : β) (f : α → β → β) (d : α) :
+    goFoldr xs init f d = xs.foldr f init := by
+  unfold goFoldr
+  rw [goFoldrLoop_eq xs f d xs.length (Nat.le_refl _), List.take_length]
+
+/- source: runtime/go/rt/rt.go
+func Zip[A, B any](xs []A, ys []B) []Pair[A, B] {
+	n := min(len(xs), len(ys))
+	out := make([]Pair[A, B], n)
+	for i := range n {
+		out[i] = Pair[A, B]{Fst: xs[i], Snd: ys[i]}
+	}
+	return out
+}
+
+-/
+def goZip {α β : Type} (xs : List α) (ys : List β) (z : GoPair α β) (da : α) (db : β) :
+    List (GoPair α β) :=
+  let n := min xs.length ys.length
+  goRangeInt n (goMake n z) fun i out => goSet out i (goPairOf (goAt xs i da) (goAt ys i db))
+
+/- source: runtime/go/rt/rt.go
+func ZipWith[A, B, C any](xs []A, ys []B, f func(A, B) C) []C {
+	n := min(len(xs), len(ys))
+	out := make([]C, n)
+	for i := range n {
+		out[i] = f(xs[i], ys[i])
+	}
+	return out
+}
+
+-/
+def goZipWith {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ) (z : γ) (da : α) (db : β) :
+    List γ :=
+  let n := min xs.length ys.length
+  goRangeInt n (goMake n z) fun i out => goSet out i (f (goAt xs i da) (goAt ys i db))
+
+/-- A loop over `range n` that sets index `i` to `g i` builds `(range n).map g`. -/
+theorem goRangeInt_set {γ : Type} (g : Nat → γ) (n : Nat) (z : γ) :
+    goRangeInt n (goMake n z) (fun i out => goSet out i (g i)) = (List.range n).map g := by
+  unfold goRangeInt goMake
+  have key : ∀ (m k : Nat) (out : List γ), out.length = k + m →
+      (List.range' k m).foldl (fun out i => goSet out i (g i)) out =
+        out.take k ++ (List.range' k m).map g := by
+    intro m
+    induction m with
+    | zero =>
+      intro k out h
+      simp only [List.range'_zero, List.foldl_nil, List.map_nil, List.append_nil]
+      exact (List.take_of_length_le (by omega)).symm
+    | succ m ih =>
+      intro k out h
+      rw [List.range'_succ, List.foldl_cons]
+      have hlen : (goSet out k (g k)).length = (k + 1) + m := by
+        unfold goSet; rw [List.length_set]; omega
+      rw [ih (k + 1) _ hlen]
+      have hk : k < out.length := by omega
+      unfold goSet
+      rw [take_set_succ out k _ hk]
+      simp
+  rw [List.range_eq_range', key n 0 _ (by simp)]
+  simp
+
+theorem goZip_eq {α β : Type} (xs : List α) (ys : List β) (z : GoPair α β) (da : α) (db : β) :
+    (goZip xs ys z da db).map (fun q => (q.fst, q.snd)) = xs.zip ys := by
+  unfold goZip
+  rw [goRangeInt_set (fun i => goPairOf (goAt xs i da) (goAt ys i db))]
+  apply List.ext_getElem
+  · simp
+  · intro i h1 h2
+    have hi : i < min xs.length ys.length := by simpa using h1
+    have hx : i < xs.length := by omega
+    have hy : i < ys.length := by omega
+    simp [goAt, goPairOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx,
+      List.getElem?_eq_getElem hy]
+
+theorem goZipWith_eq {α β γ : Type} (xs : List α) (ys : List β) (f : α → β → γ) (z : γ) (da : α)
+    (db : β) : goZipWith xs ys f z da db = (xs.zip ys).map (fun q => f q.1 q.2) := by
+  unfold goZipWith
+  rw [goRangeInt_set (fun i => f (goAt xs i da) (goAt ys i db))]
+  apply List.ext_getElem
+  · simp
+  · intro i h1 h2
+    have hi : i < min xs.length ys.length := by simpa using h1
+    have hx : i < xs.length := by omega
+    have hy : i < ys.length := by omega
+    simp [goAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx,
+      List.getElem?_eq_getElem hy]
 
 end RuntimeGo

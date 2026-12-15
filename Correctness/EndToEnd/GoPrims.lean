@@ -110,15 +110,6 @@ func (o Option[T]) GetD(d T) T {
 -/
 def goGetD {α : Type} (o : GoOption α) (d : α) : α := if o.some then o.value else d
 
-/-- rt.go:1131 `Pair[A, B]`. -/
-structure GoPair (α β : Type) where
-  fst : α
-  snd : β
-
-/- source: runtime/go/rt/rt.go
-func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{Fst: a, Snd: b} }
--/
-def goPairOf {α β : Type} (a : α) (b : β) : GoPair α β := ⟨a, b⟩
 -- model: `p.Fst` and `p.Snd` are the fields of the struct `p` (the Go specification, "Selectors").
 def goFst {α β : Type} (p : GoPair α β) : α := p.fst
 def goSnd {α β : Type} (p : GoPair α β) : β := p.snd
