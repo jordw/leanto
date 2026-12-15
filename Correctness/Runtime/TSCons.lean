@@ -45,13 +45,31 @@ export function nil<A = never>(): List<A> {
 /-- `nil()`: the empty chain. -/
 def nil : List α := []
 
+/-- -- model: a sequence inside generated code: a JavaScript array or a chain of cons cells,
+each the Lean list of its elements (`Array.isArray` tells them apart, ECMA-262). -/
+inductive Seq (α : Type) where
+  | arr (xs : List α)
+  | chain (xs : List α)
+
+/-- The elements of a sequence, in order. -/
+def Seq.elems : Seq α → List α
+  | .arr xs => xs
+  | .chain xs => xs
+
 /- source: runtime/ts/runtime.ts
-export function cons<A>(head: A, tail: List<A>): List<A> {
-  return { tag: "cons", head, tail };
+export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[] {
+  if (Array.isArray(tail)) return [head, ...(tail as readonly A[])];
+  return { tag: "cons", head, tail: tail as List<A> };
 }
 -/
-/-- `cons(h, t)`: a cell before the chain `t`. -/
-def cons (h : α) (t : List α) : List α := h :: t
+/-- `cons(h, t)`: a cell before the chain `t` (O(1)); onto an array, the array with `h`
+first, as the IR's `list_cons` keeps the kind of its tail (`seqVal`). -/
+def cons (h : α) : Seq α → Seq α
+  | .arr xs => .arr (h :: xs)
+  | .chain xs => .chain (h :: xs)
+
+theorem cons_elems (h : α) (t : Seq α) : (cons h t).elems = h :: t.elems := by
+  cases t <;> rfl
 
 /- source: runtime/ts/runtime.ts
 const NONE: OptNone = Object.freeze({ tag: "none" as const });
