@@ -245,10 +245,16 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
   while !done && !live.isEmpty do
     round := round + 1
     done := true
-    let mut gText := s!"noncomputable def leantoDenG{round} : Leanto.Denote.Fns := fun n =>\n"
+    -- a chain of small definitions, each deferring to the one before: one
+    -- `if` per function in a single term exceeds the elaborator's recursion
+    -- depth on a large program
+    let mut gText := s!"noncomputable def leantoDenG{round}_0 : Leanto.Denote.Fns := fun _ => none\n"
+    let mut prev := s!"leantoDenG{round}_0"
     for (_, _, j) in live do
-      gText := gText ++ s!"  if n = leantoDenName{j} then some leantoDenSem{j} else\n"
-    gText := gText ++ "  none\n"
+      gText := gText ++ s!"noncomputable def leantoDenG{round}_{j} : Leanto.Denote.Fns := fun n =>\n" ++
+        s!"  if n = leantoDenName{j} then some leantoDenSem{j} else {prev} n\n"
+      prev := s!"leantoDenG{round}_{j}"
+    gText := gText ++ s!"noncomputable def leantoDenG{round} : Leanto.Denote.Fns := {prev}\n"
     let (envG, resG) ← elabChunk gText env
     let errG ← match resG with
       | .ok msgs => pure ((← errorTexts msgs).head?)
