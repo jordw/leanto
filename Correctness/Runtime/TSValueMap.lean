@@ -24,14 +24,16 @@ Proved: `get`/`has` find exactly the entry a map from keys-up-to-`eq` would hold
 
 namespace Correctness.Runtime.TSValueMap
 
-variable {K V : Type}
+set_option linter.unusedSectionVars false
+
+variable {K V H : Type} [DecidableEq H]
 
 /-- -- model: a `KeyFn`. -/
-structure KF (K : Type) where
-  hash : K → Nat
+structure KF (K H : Type) where
+  hash : K → H
   eq : K → K → Bool
 
-structure Lawful (kf : KF K) : Prop where
+structure Lawful (kf : KF K H) : Prop where
   refl : ∀ a, kf.eq a a = true
   symm : ∀ a b, kf.eq a b = true → kf.eq b a = true
   trans : ∀ a b c, kf.eq a b = true → kf.eq b c = true → kf.eq a c = true
@@ -39,13 +41,13 @@ structure Lawful (kf : KF K) : Prop where
 
 /-- -- model: the `ValueMap` state with a `KeyFn`: the base `Map`'s entries in order, and `#byHash`
 (hash to its chain of slots, newest first). -/
-structure St (K V : Type) where
+structure St (K V H : Type) where
   base : List (K × V)
-  idx : Nat → List (K × V)
+  idx : H → List (K × V)
 
 /-- The invariant: no two stored keys are `eq`, and each chain holds exactly the entries with its
 hash. -/
-def Inv (kf : KF K) (s : St K V) : Prop :=
+def Inv (kf : KF K H) (s : St K V H) : Prop :=
   s.base.Pairwise (fun a b => kf.eq a.1 b.1 = false) ∧
   ∀ h, (s.idx h).Perm (s.base.filter fun p => kf.hash p.1 = h)
 
@@ -58,11 +60,11 @@ def Inv (kf : KF K) (s : St K V) : Prop :=
   }
 -/
 /-- `#find` with a `KeyFn`: the first slot of the hash's chain whose key is `eq`. -/
-def find (kf : KF K) (s : St K V) (k : K) : Option (K × V) :=
+def find (kf : KF K H) (s : St K V H) (k : K) : Option (K × V) :=
   (s.idx (kf.hash k)).find? fun e => kf.eq e.1 k
 
 /-- What the map holds: the value of the entry whose key is `eq` to `k`. -/
-def lookup (kf : KF K) (s : St K V) (k : K) : Option V :=
+def lookup (kf : KF K H) (s : St K V H) (k : K) : Option V :=
   (s.base.find? fun p => kf.eq p.1 k).map (·.2)
 
 theorem find_unique {P : K × V → Bool} : ∀ (l : List (K × V)),
@@ -82,7 +84,7 @@ theorem find_unique {P : K × V → Bool} : ∀ (l : List (K × V)),
         · exact h
       exact find_unique l (fun a ha b hb => hu a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)) x hxl hp
 
-theorem unique_of_inv {kf : KF K} (hl : Lawful kf) {l : List (K × V)}
+theorem unique_of_inv {kf : KF K H} (hl : Lawful kf) {l : List (K × V)}
     (hp : l.Pairwise (fun a b => kf.eq a.1 b.1 = false)) (k : K) :
     ∀ a ∈ l, ∀ b ∈ l, kf.eq a.1 k = true → kf.eq b.1 k = true → a = b := by
   induction l with
@@ -103,7 +105,7 @@ theorem unique_of_inv {kf : KF K} (hl : Lawful kf) {l : List (K × V)}
     · exact ih hy.2 a ha2 b hb2 ha' hb'
 
 /-- `#find` finds the entry the abstract map has for `k` (same value). -/
-theorem find_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) :
+theorem find_lookup {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) (k : K) :
     (find kf s k).map (·.2) = lookup kf s k := by
   unfold find lookup
   have hperm := hi.2 (kf.hash k)
@@ -128,7 +130,7 @@ theorem find_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k
 
 
 /-- The entry with key `eq` to `k` gets value `v` (the slot `e.v = v` and `super.set(e.k, v)`). -/
-def upd (kf : KF K) (k : K) (v : V) (p : K × V) : K × V := if kf.eq p.1 k then (p.1, v) else p
+def upd (kf : KF K H) (k : K) (v : V) (p : K × V) : K × V := if kf.eq p.1 k then (p.1, v) else p
 
 /- source: runtime/ts/runtime.ts
   override set(k: K, v: V): this {
@@ -157,7 +159,7 @@ def upd (kf : KF K) (k : K) (v : V) (p : K × V) : K × V := if kf.eq p.1 k then
   }
 -/
 /-- `set` with a `KeyFn`. -/
-def set (kf : KF K) (s : St K V) (k : K) (v : V) : St K V :=
+def set (kf : KF K H) (s : St K V H) (k : K) (v : V) : St K V H :=
   match find kf s k with
   | some _ =>
     { base := s.base.map (upd kf k v)
@@ -166,16 +168,16 @@ def set (kf : KF K) (s : St K V) (k : K) (v : V) : St K V :=
     { base := s.base ++ [(k, v)]
       idx := fun h => if h = kf.hash k then (k, v) :: s.idx h else s.idx h }
 
-theorem upd_key (kf : KF K) (k : K) (v : V) (p : K × V) : (upd kf k v p).1 = p.1 := by
+theorem upd_key (kf : KF K H) (k : K) (v : V) (p : K × V) : (upd kf k v p).1 = p.1 := by
   unfold upd; split <;> rfl
 
-theorem upd_other {kf : KF K} (hl : Lawful kf) (k : K) (v : V) (p : K × V) (h : kf.hash p.1 ≠ kf.hash k) :
+theorem upd_other {kf : KF K H} (hl : Lawful kf) (k : K) (v : V) (p : K × V) (h : kf.hash p.1 ≠ kf.hash k) :
     upd kf k v p = p := by
   unfold upd
   have : ¬ kf.eq p.1 k = true := fun e => h (hl.hash_eq _ _ e)
   simp [this]
 
-theorem not_found_base {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) {k : K}
+theorem not_found_base {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) {k : K}
     (hn : find kf s k = none) : ∀ x ∈ s.base, kf.eq x.1 k = false := by
   intro x hx
   cases hc : kf.eq x.1 k with
@@ -189,7 +191,7 @@ theorem not_found_base {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s)
   have := List.find?_eq_none.1 hn x hxc
   simp [hc'] at this
 
-theorem set_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) (v : V) (k' : K) :
+theorem set_lookup {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) (k : K) (v : V) (k' : K) :
     lookup kf (set kf s k v) k' = if kf.eq k k' = true then some v else lookup kf s k' := by
   unfold set
   cases hf : find kf s k with
@@ -240,7 +242,7 @@ theorem set_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k 
       · simp [hkk]
       · simp [hkk]
 
-theorem set_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) (v : V) :
+theorem set_inv {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) (k : K) (v : V) :
     Inv kf (set kf s k v) := by
   unfold set
   cases hf : find kf s k with
@@ -316,14 +318,14 @@ theorem set_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K
 /-- `delete` with a `KeyFn`: unlink the matching slot from its chain and delete its key from the
 base. (The chain is cut at one slot; keys of the chain are pairwise not `eq`, so the entries
 not `eq` to `k` are the others.) -/
-def delete (kf : KF K) (s : St K V) (k : K) : St K V :=
+def delete (kf : KF K H) (s : St K V H) (k : K) : St K V H :=
   match find kf s k with
   | none => s
   | some _ =>
     { base := s.base.filter fun p => !kf.eq p.1 k
       idx := fun h => if h = kf.hash k then (s.idx h).filter fun p => !kf.eq p.1 k else s.idx h }
 
-theorem delete_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k k' : K) :
+theorem delete_lookup {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) (k k' : K) :
     lookup kf (delete kf s k) k' = if kf.eq k k' = true then none else lookup kf s k' := by
   unfold delete
   cases hf : find kf s k with
@@ -362,7 +364,7 @@ theorem delete_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) 
           simp [this]
       rw [hfun]; simp [hkk]
 
-theorem delete_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) :
+theorem delete_inv {kf : KF K H} (hl : Lawful kf) {s : St K V H} (hi : Inv kf s) (k : K) :
     Inv kf (delete kf s k) := by
   unfold delete
   cases hf : find kf s k with
@@ -399,9 +401,111 @@ theorem delete_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k 
         · simp [hp]
 
 /-- A new, empty `ValueMap`. -/
-def empty : St K V := { base := [], idx := fun _ => [] }
+def empty : St K V H := { base := [], idx := fun _ => [] }
 
-theorem empty_inv (kf : KF K) : Inv kf (empty : St K V) :=
+theorem empty_inv (kf : KF K H) : Inv kf (empty : St K V H) :=
   ⟨List.Pairwise.nil, fun h => by simp [empty]⟩
+
+/-! ## No `KeyFn`: the index is `keyOf` -/
+
+/-- Without a `KeyFn` the same operations run on `#byKey` (`keyOf(k)` to its slot): the model is
+the hash index with `keyOf` as the hash and equality of `keyOf`s as `eq` (a chain of at most one
+slot). `ko` is `keyOf`, a function of the key. -/
+def koKF (ko : K → String) : KF K String := ⟨ko, fun a b => decide (ko a = ko b)⟩
+
+theorem koKF_lawful (ko : K → String) : Lawful (koKF ko) where
+  refl a := by simp [koKF]
+  symm a b h := by simp [koKF] at h ⊢; exact h.symm
+  trans a b c h1 h2 := by simp [koKF] at h1 h2 ⊢; exact h1.trans h2
+  hash_eq a b h := by simpa [koKF] using h
+
+/-! ## `adopt`: from `keyOf` to a `KeyFn` -/
+
+/- source: runtime/ts/runtime.ts
+  adopt(kf: KeyFn<K>): void {
+    if (this.#kf !== undefined) return;
+    this.#kf = kf;
+    if (this.#byKey.size === 0) return;
+    for (const e of this.#byKey.values()) {
+      if (this.#find(e.k) !== undefined) {
+        throw new TypeError(`leanto: a map holds two keys that Lean's == calls equal (${keyOf(e.k)}): one has properties its type does not have; build maps of such keys with generated code, or with keys of exactly their type's fields`);
+      }
+      const h = kf.hash(e.k);
+      this.#byHash.set(h, { k: e.k, v: e.v, next: this.#byHash.get(h) });
+    }
+    this.#byKey.clear();
+  }
+-/
+/-- The loop of `adopt` over the slots `es` of `#byKey`: throws (`none`) if the new `KeyFn` calls a
+slot's key equal to an earlier one's. -/
+def adoptLoop (kf : KF K H) : List (K × V) → St K V H → Option (St K V H)
+  | [], s => some s
+  | e :: es, s =>
+    match find kf s e.1 with
+    | some _ => none
+    | none => adoptLoop kf es
+        { base := s.base, idx := fun h => if h = kf.hash e.1 then e :: s.idx h else s.idx h }
+
+theorem adoptLoop_spec {kf : KF K H} (hl : Lawful kf) : ∀ (es done : List (K × V)) (s s' : St K V H),
+    (∀ h, (s.idx h).Perm (done.filter fun p => kf.hash p.1 = h)) →
+    done.Pairwise (fun a b => kf.eq a.1 b.1 = false) →
+    adoptLoop kf es s = some s' →
+    (∀ h, (s'.idx h).Perm ((done ++ es).filter fun p => kf.hash p.1 = h)) ∧
+    (done ++ es).Pairwise (fun a b => kf.eq a.1 b.1 = false) ∧ s'.base = s.base := by
+  intro es
+  induction es with
+  | nil =>
+    intro done s s' hp hw h
+    simp only [adoptLoop, Option.some.injEq] at h
+    subst h
+    simpa using ⟨hp, hw⟩
+  | cons e es ih =>
+    intro done s s' hp hw h
+    simp only [adoptLoop] at h
+    cases hf : find kf s e.1 with
+    | some _ => rw [hf] at h; cases h
+    | none =>
+      rw [hf] at h
+      have hnone : ∀ x ∈ done, kf.eq x.1 e.1 = false := by
+        intro x hx
+        have hi : Inv kf (⟨done, s.idx⟩ : St K V H) := ⟨hw, hp⟩
+        exact not_found_base hl hi (k := e.1) hf x hx
+      have hw' : (done ++ [e]).Pairwise (fun a b => kf.eq a.1 b.1 = false) := by
+        rw [List.pairwise_append]
+        refine ⟨hw, List.pairwise_singleton _ _, ?_⟩
+        intro a ha b hb
+        rw [List.mem_singleton] at hb; subst hb; exact hnone a ha
+      have hp' : ∀ h, (((⟨s.base, fun h => if h = kf.hash e.1 then e :: s.idx h else s.idx h⟩ : St K V H)).idx h).Perm
+          ((done ++ [e]).filter fun p => kf.hash p.1 = h) := by
+        intro h'
+        show (if h' = kf.hash e.1 then e :: s.idx h' else s.idx h').Perm _
+        rw [List.filter_append]
+        by_cases hh : h' = kf.hash e.1
+        · simp only [hh, ↓reduceIte, List.filter_cons_of_pos, List.filter_nil, decide_true]
+          rw [← hh] at *
+          exact ((hp h').cons e).trans (List.perm_append_singleton _ _).symm
+        · simp only [hh, ↓reduceIte]
+          have : ¬ kf.hash e.1 = h' := fun e' => hh e'.symm
+          simp [this]
+          exact hp h'
+      obtain ⟨r1, r2, r3⟩ := ih (done ++ [e]) _ s' hp' hw' h
+      refine ⟨fun h' => ?_, ?_, r3⟩
+      · have := r1 h'; simpa [List.append_assoc] using this
+      · simpa [List.append_assoc] using r2
+
+/-- If `adopt` does not throw, the map satisfies the invariant of the new `KeyFn`: its entries are
+those of the old map (`es` is a permutation of `base`), now indexed by `kf.hash`, and no two stored
+keys are `kf.eq` (otherwise it throws). -/
+theorem adopt_inv {kf : KF K H} (hl : Lawful kf) {base es : List (K × V)} (hp : es.Perm base)
+    {s' : St K V H} (h : adoptLoop kf es ⟨base, fun _ => []⟩ = some s') : Inv kf s' := by
+  obtain ⟨r1, r2, r3⟩ := adoptLoop_spec hl es [] ⟨base, fun _ => []⟩ s' (by simp) List.Pairwise.nil h
+  simp only [List.nil_append] at r1 r2
+  refine ⟨?_, fun h' => ?_⟩
+  · rw [r3]
+    exact hp.pairwise r2 (fun {a b} h => by
+      cases hb : kf.eq b.1 a.1 with
+      | false => rfl
+      | true => rw [hl.symm _ _ hb] at h; cases h)
+  · rw [r3]; exact (r1 h').trans (hp.filter _)
 
 end Correctness.Runtime.TSValueMap
