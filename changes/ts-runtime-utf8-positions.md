@@ -18,3 +18,4 @@ section: Added
   `panicUnless`, `unreachable`, `badTag`, `consumeArg`, `consumeRet` are proved
   (`TSChecksShape.lean`, `TSHash.lean`, `TSEffects.lean`). Of the runtime functions the generated
   TypeScript calls, only `keyOf`/`ValueMap` and the float functions remain unproved.
+- Proofs of the `ValueMap` hash index (`find`, `set`, `delete`, `adopt`, with `keyOf` as the no-`KeyFn` index) and of `keyOf` injectivity on scalars and arrays (`Correctness/Runtime/TSValueMap.lean`, `TSKeyOf.lean`); the findings entry lists every runtime function the generated TS calls with what is proved and why the rest is not.
