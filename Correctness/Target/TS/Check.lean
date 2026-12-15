@@ -1,5 +1,6 @@
 import Correctness.Target.TS.UInt
 import Correctness.Target.TS.SInt
+import Correctness.Target.TS.ListMatch
 import Leanto.Backend.TSCheck
 
 /-!
@@ -1622,30 +1623,92 @@ theorem disc_eq {d : TypeDecl} {disc : TExpr} {x : String}
   split at h <;> simp_all [discOf]
 
 theorem match_inv {cx : CCx} {sc : Expr} {mty : Ty} {arms : List Arm} {dflt : Option (List Stmt)}
-    {s : TStmt} (h : chkS cx s (.match_ sc mty arms dflt) = true) :
+    {s : TStmt} (hs : ¬ ∃ c t1 te, s = .ifS c t1 te) (h : chkS cx s (.match_ sc mty arms dflt) = true) :
     ∃ x n as d cs, sc = .var x ∧ mty = .named n as ∧ dflt = none ∧
       s = .switch (discOf d x) cs (.bad n.toString (.id x)) ∧ cx.types.get? n = some d ∧
       armsOk d x arms = true ∧ armsCoherentC cx.types d arms = true ∧
       (∀ c bs b, Arm.mk c bs b ∈ arms → ∀ q ∈ bs, cx.kind q.2 = .any) ∧
       chkArms cx x d cs arms = true := by
-  simp only [chkS] at h
-  split at h
-  · rename_i x n as disc cs tn y
-    cases hdn : cx.types.get? n with
-    | none => rw [hdn] at h; cases h
-    | some d =>
-      rw [hdn] at h
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, harms⟩, hcoh⟩, hkinds⟩, hdisc⟩, rfl⟩, hy⟩, hcs⟩ := h
-      subst y
-      rw [disc_eq hdisc]
-      refine ⟨x, n, as, d, cs, rfl, rfl, rfl, rfl, hdn, harms, hcoh, ?_, hcs⟩
-      intro c bs b hm q hq
-      rw [List.all_eq_true] at hkinds
-      have := hkinds _ hm
-      simp only [List.all_eq_true, beq_iff_eq] at this
-      exact this q hq
-  · cases h
+  cases s with
+  | ifS c t1 te => exact (hs ⟨_, _, _, rfl⟩).elim
+  | switch disc cs dd =>
+    obtain ⟨tn, y, rfl⟩ : ∃ tn y, dd = .bad tn (.id y) := by
+      cases dd with
+      | bad tn e => cases e <;> first | exact ⟨_, _, rfl⟩ | simp [chkS] at h
+      | _ => simp [chkS] at h
+    simp only [chkS] at h
+    · split at h
+      · rename_i x n as
+        cases hdn : cx.types.get? n with
+        | none => rw [hdn] at h; cases h
+        | some d =>
+          rw [hdn] at h
+          simp only [Bool.and_eq_true, beq_iff_eq] at h
+          obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, harms⟩, hcoh⟩, hkinds⟩, hdisc⟩, rfl⟩, hy⟩, hcs⟩ := h
+          subst y
+          rw [disc_eq hdisc]
+          refine ⟨x, n, as, d, cs, rfl, rfl, rfl, rfl, hdn, harms, hcoh, ?_, hcs⟩
+          intro c bs b hm q hq
+          rw [List.all_eq_true] at hkinds
+          have := hkinds _ hm
+          simp only [List.all_eq_true, beq_iff_eq] at this
+          exact this q hq
+      · cases h
+  | _ => simp [chkS] at h
+
+/-- An arm of each name, if `any` says there is one, is what `find?` finds. -/
+theorem any_find_none (nm : String) : ∀ (arms : List Arm),
+    arms.any (armIs nm) = true →
+    arms.find? (fun | .mk ctor _ _ => ctor == nm) = none → False
+  | [], h, _ => by simp at h
+  | .mk c bs b :: arms, h, hf => by
+    simp only [List.any_cons, Bool.or_eq_true, armIs] at h
+    simp only [List.find?_cons] at hf
+    by_cases hc : (c == nm) = true
+    · simp [hc] at hf
+    · simp only [hc, Bool.false_eq_true, false_or] at h
+      simp only [hc, Bool.false_eq_true, ite_false] at hf
+      exact any_find_none nm arms h hf
+
+/-- The check of a `match` written as an `if` on a list's tag (`listBranches`). -/
+theorem match_list_inv {cx : CCx} {sc : Expr} {mty : Ty} {arms : List Arm} {dflt : Option (List Stmt)}
+    {c : TExpr} {t1 : List TStmt} {te : TElse}
+    (h : chkS cx (.ifS c t1 te) (.match_ sc mty arms dflt) = true) :
+    ∃ x et o tn tc, sc = .var x ∧ mty = .list et ∧ c = .bin o (.tagOf (.id x)) (.str "nil") ∧
+      listBranches o t1 te = some (tn, tc) ∧ cx.kind x = .lst ∧
+      chkListArms cx x tn tc false false arms = true ∧
+      (∀ db, dflt = some db →
+        (arms.any (armIs "nil") = true ∨ chkB cx tn db = true) ∧
+        (arms.any (armIs "cons") = true ∨ chkB cx tc db = true)) := by
+  rw [chkS.eq_def] at h
+  simp only at h
+  cases hls : listShape sc mty c with
+  | none => simp only [hls] at h; cases h
+  | some q =>
+    obtain ⟨x, o⟩ := q
+    simp only [hls] at h
+    obtain ⟨rfl, ⟨et, rfl⟩, rfl⟩ : sc = .var x ∧ (∃ et, mty = .list et) ∧
+        c = .bin o (.tagOf (.id x)) (.str "nil") := by
+      unfold listShape at hls
+      split at hls
+      · rename_i x' et o' y
+        by_cases hy : y = x'
+        · subst hy; simp at hls; obtain ⟨rfl, rfl⟩ := hls; exact ⟨rfl, ⟨et, rfl⟩, rfl⟩
+        · simp [hy] at hls
+      · cases hls
+    cases hlb : listBranches o t1 te with
+    | none => cases dflt <;> (simp only [hlb] at h; cases h)
+    | some q =>
+      obtain ⟨tn, tc⟩ := q
+      refine ⟨x, et, o, tn, tc, rfl, rfl, rfl, hlb, ?_⟩
+      cases dflt with
+      | none =>
+        simp only [hlb, Bool.and_eq_true, beq_iff_eq] at h
+        exact ⟨h.1, h.2, fun db hdb => by cases hdb⟩
+      | some db =>
+        simp only [hlb, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨⟨hk, hla⟩, hdn⟩, hdc⟩ := h
+        exact ⟨hk, hla, fun db' hdb => by cases hdb; exact ⟨hdn, hdc⟩⟩
 
 mutual
 theorem chkS_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
@@ -1774,7 +1837,31 @@ theorem chkS_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           (BlockSim.scoped (chkB_sim hT hG e tt he))
     | _ => simp [chkS] at h
   | .match_ sc mty arms dflt, s, h => by
-    obtain ⟨x, n, as, d, cs, hsc, hty, hdf, hs, hdn, harms, hcoh, hkinds, hcs⟩ := match_inv h
+    by_cases hif : ∃ c t1 te, s = .ifS c t1 te
+    · -- a list: an `if` on its tag
+      obtain ⟨c, t1, te, rfl⟩ := hif
+      obtain ⟨x, et, o, tn, tc, rfl, rfl, rfl, hlb, hkx, hla, hdf⟩ := match_list_inv h
+      have hl := chkListArms_sim hT hG x tn tc arms false false hla
+      match dflt, hdf with
+      | none, _ =>
+        exact sim_list_match hlb hkx (hl.1 rfl) (hl.2 rfl) (fun _ _ hdb => by cases hdb)
+          (fun _ _ hdb => by cases hdb)
+      | some db, hdf =>
+        have hd := hdf db rfl
+        have kN : chkB cx tn db = true → _ := chkB_sim hT hG db tn
+        have kC : chkB cx tc db = true → _ := chkB_sim hT hG db tc
+        refine sim_list_match hlb hkx (hl.1 rfl) (hl.2 rfl) ?_ ?_
+        · intro b hf hdb
+          cases hdb
+          rcases hd.1 with hany | hb
+          · exact (any_find_none "nil" arms hany hf).elim
+          · exact kN hb
+        · intro b hf hdb
+          cases hdb
+          rcases hd.2 with hany | hb
+          · exact (any_find_none "cons" arms hany hf).elim
+          · exact kC hb
+    obtain ⟨x, n, as, d, cs, hsc, hty, hdf, hs, hdn, harms, hcoh, hkinds, hcs⟩ := match_inv hif h
     subst hsc hty hdf hs
     rw [hT] at hdn
     rw [armsCoherentC_eq, hT] at hcoh
@@ -1821,6 +1908,56 @@ theorem emptyIf_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
       · exact ⟨0, _, execBlock_nil, BlockSim.nil_flow hth (hk.mono (Nat.le_succ _)) hr (by simpa using hbr)⟩
   | .let_ .., h | .var_ .., h | .declare .., h | .assign .., h | .return_ .., h
   | .unreachable_, h | .continue_, h | .loop .., h | .match_ .., h => by simp [emptyIf] at h
+
+theorem chkListArms_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) (x : String)
+    (tn tc : List TStmt) :
+    ∀ (arms : List Arm) (sN sC : Bool), chkListArms cx x tn tc sN sC arms = true →
+      (sN = false → ∀ c bs b, arms.find? (fun | .mk ctor _ _ => ctor == "nil") = some (.mk c bs b) →
+        bs = [] ∧ BlockSim ty cx.kind cx.ret tp p (fun f => cx.ok f = true) b tn) ∧
+      (sC = false → ∀ c bs b, arms.find? (fun | .mk ctor _ _ => ctor == "cons") = some (.mk c bs b) →
+        (∀ q ∈ bs, q.2 ≠ x ∧ (cx.kind q.2 = .any ∨ (q.1 = "tail" ∧ cx.kind q.2 = .lst))) ∧
+        ∃ rest, tc = lowerBinds x b bs ++ rest ∧
+          BlockSim ty cx.kind cx.ret tp p (fun f => cx.ok f = true) b rest)
+  | [], _, _, _ => ⟨fun _ _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩
+  | .mk c bs b :: arms, sN, sC, h => by
+    simp only [chkListArms, Bool.and_eq_true] at h
+    obtain ⟨hhead, hrest⟩ := h
+    have ih := chkListArms_sim hT hG x tn tc arms _ _ hrest
+    constructor
+    · intro hsN c' bs' b' hf
+      subst hsN
+      simp only [List.find?_cons] at hf
+      by_cases hc : c = "nil"
+      · subst hc
+        simp only [beq_self_eq_true, ite_true, Option.some.injEq, Arm.mk.injEq] at hf
+        obtain ⟨h1, h2, h3⟩ := hf
+        subst h1 h2 h3
+        simp at hhead
+        exact ⟨hhead.1, chkB_sim hT hG b tn hhead.2⟩
+      · have hc' : (c == "nil") = false := by simpa using hc
+        simp only [hc', Bool.false_eq_true, ite_false] at hf
+        exact ih.1 (by simp [hc']) c' bs' b' hf
+    · intro hsC c' bs' b' hf
+      subst hsC
+      simp only [List.find?_cons] at hf
+      by_cases hc : c = "cons"
+      · subst hc
+        simp only [beq_self_eq_true, ite_true, Option.some.injEq, Arm.mk.injEq] at hf
+        obtain ⟨h1, h2, h3⟩ := hf
+        subst h1 h2 h3
+        have hnn : ("cons" == "nil") = false := by decide
+        rw [if_neg (by simp [hnn]), if_pos (by simp)] at hhead
+        simp only [Bool.and_eq_true] at hhead
+        obtain ⟨⟨hall, hpre⟩, hbody⟩ := hhead
+        refine ⟨?_, tc.drop bs.length, ?_, chkB_sim hT hG b _ hbody⟩
+        · intro q hq
+          have := List.all_eq_true.mp hall q hq
+          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, beq_iff_eq] at this
+          exact ⟨this.1, this.2⟩
+        · rw [← bindsOk_eq bs _ hpre, List.take_append_drop]
+      · have hc' : (c == "cons") = false := by simpa using hc
+        simp only [hc', Bool.false_eq_true, ite_false] at hf
+        exact ih.2 (by simp [hc']) c' bs' b' hf
 
 theorem chkArms_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) (x : String) (d : TypeDecl) :
     ∀ (arms : List Arm) (cs : List (String × List TStmt)), chkArms cx x d cs arms = true →

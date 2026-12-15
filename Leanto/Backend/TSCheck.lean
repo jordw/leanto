@@ -345,6 +345,26 @@ def chkFs (cx : CCx) : List (String × TExpr) → List (String × Expr) → Bool
   | _, _ => false
 end
 
+/-- An arm of the constructor `nm`. -/
+def armIs (nm : String) : Arm → Bool
+  | .mk c _ _ => c == nm
+
+/-- A `match` on a list held by the variable `x`, written as a test of its tag
+`x.tag === "nil"` (or `!==`, `o`). -/
+def listShape (sc : Expr) (mty : Ty) (c : TExpr) : Option (String × BinOp) :=
+  match sc, mty, c with
+  | .var x, .list _, .bin o (.tagOf (.id y)) (.str "nil") => if y == x then some (x, o) else none
+  | _, _, _ => none
+
+/-- The branches of a `match` on a list (`TS.lean`, `matchOn`): `if (x.tag === "nil") { nil }
+else { cons }`, either branch empty, or `if (x.tag !== "nil") { cons }` when the nil branch
+writes nothing. The tree blocks of the nil and the cons arms. -/
+def listBranches : BinOp → List TStmt → TElse → Option (List TStmt × List TStmt)
+  | .eqq, tn, .blk tc => some (tn, tc)
+  | .eqq, tn, .none => some (tn, [])
+  | .neq, tc, .none => some ([], tc)
+  | _, _, _ => none
+
 mutual
 /-- The tree statement `s` is the IR statement `st`. -/
 def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
@@ -384,20 +404,38 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
        | .un .not (.paren x), .none => chkE cx .any x c && chkB cx [] t && chkB cx tt e
        | _, _ => false)
     | _ => false
-  | .match_ sc mty arms dflt => match sc, mty, dflt, s with
-    | .var x, .named n _, none, .switch disc cs (.bad tn (.id y)) =>
-      match cx.types.get? n with
-      | some d =>
-        (match d with | .struct .. => false | _ => true) &&
-        tagsDistinct d && armsOk d x arms && armsCoherentC cx.types d arms &&
-        arms.all (fun | .mk _ bs _ => bs.all fun q => cx.kind q.2 == .any) &&
-        (match d, disc with
-         | .enum .., .id z => z == x
-         | .union .., .tagOf (.id z) => z == x
-         | _, _ => false) &&
-        tn == n.toString && y == x && chkArms cx x d cs arms
-      | none => false
-    | _, _, _, _ => false
+  | .match_ sc mty arms dflt => match s with
+    -- a list held by a variable of kind `lst` (an IR list, a chain): the arm the IR takes
+    -- for `nil` and for `cons`, else the default, is the branch of the tag
+    | .ifS c t1 te =>
+      match listShape sc mty c, dflt with
+      | some (x, o), none =>
+        match listBranches o t1 te with
+        | some (tn, tc) => cx.kind x == .lst && chkListArms cx x tn tc false false arms
+        | none => false
+      | some (x, o), some db =>
+        match listBranches o t1 te with
+        | some (tn, tc) =>
+          cx.kind x == .lst && chkListArms cx x tn tc false false arms &&
+          (arms.any (armIs "nil") || chkB cx tn db) &&
+          (arms.any (armIs "cons") || chkB cx tc db)
+        | none => false
+      | none, _ => false
+    | .switch disc cs (.bad tn (.id y)) => match sc, mty, dflt with
+      | .var x, .named n _, none =>
+        match cx.types.get? n with
+        | some d =>
+          (match d with | .struct .. => false | _ => true) &&
+          tagsDistinct d && armsOk d x arms && armsCoherentC cx.types d arms &&
+          arms.all (fun | .mk _ bs _ => bs.all fun q => cx.kind q.2 == .any) &&
+          (match d, disc with
+           | .enum .., .id z => z == x
+           | .union .., .tagOf (.id z) => z == x
+           | _, _ => false) &&
+          tn == n.toString && y == x && chkArms cx x d cs arms
+        | none => false
+      | _, _, _ => false
+    | _ => false
 
 /-- The names and values of a (simultaneous) assignment. -/
 def chkAs (cx : CCx) : List String → List TExpr → List (String × Expr) → Bool
@@ -419,6 +457,20 @@ def chkArms (cx : CCx) (x : String) (d : TypeDecl) : List (String × List TStmt)
       else rest.getLast? matches some .brk && chkB cx rest.dropLast b)) &&
     chkArms cx x d cs arms
   | _, _ => false
+
+/-- The arms of a `match` on a list against the branches `tn` (nil) and `tc` (cons): the
+first arm of each name (the one the IR takes; `seenN`, `seenC`: one came before) is its
+branch, the nil arm binding nothing and the cons arm its fields first (`lowerBinds`: no
+local named `x`, the head of kind `any`, the tail of kind `any` or `lst`). -/
+def chkListArms (cx : CCx) (x : String) (tn tc : List TStmt) : Bool → Bool → List Arm → Bool
+  | _, _, [] => true
+  | seenN, seenC, .mk c bs b :: arms =>
+    (if c == "nil" && !seenN then bs.isEmpty && chkB cx tn b
+     else if c == "cons" && !seenC then
+       bs.all (fun q => q.2 != x && (cx.kind q.2 == .any || (q.1 == "tail" && cx.kind q.2 == .lst))) &&
+       bindsOk x b bs (tc.take bs.length) && chkB cx (tc.drop bs.length) b
+     else true) &&
+    chkListArms cx x tn tc (seenN || c == "nil") (seenC || c == "cons") arms
 
 /-- The tree block `tb` is the IR block `b`. An IR `if` whose branches write nothing is
 left out of the tree (its condition has no effect). -/
@@ -454,6 +506,11 @@ def solidish (acc : List (String × Kind)) : Expr → Bool
 its type's (`paramKind`; options are tagged objects, so no parameter needs to be non-`null`). -/
 def paramKindIn (_b : List Stmt) (_n : String) (t : Ty) : Kind := paramKind t
 
+/-- The kinds of the fields an arm binds: the tail of a list is a chain of an IR list. -/
+def armKinds : Ty → List (String × String) → List (String × Kind)
+  | .list _, bs => bs.filterMap fun (f, l) => if f == "tail" then some (l, .lst) else none
+  | _, _ => []
+
 mutual
 /-- The kinds the bindings of a block give their variables, in order. -/
 def kindsB (acc : List (String × Kind)) : List Stmt → List (String × Kind)
@@ -467,12 +524,12 @@ def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
   | .declare n t => acc ++ [(n, tyKind t)]
   | .loop b => kindsB acc b
   | .if_ _ t e => kindsB (kindsB acc t) e
-  | .match_ _ _ arms d => kindsArms (match d with | some b => kindsB acc b | none => acc) arms
+  | .match_ _ mty arms d => kindsArms mty (match d with | some b => kindsB acc b | none => acc) arms
   | _ => acc
 
-def kindsArms (acc : List (String × Kind)) : List Arm → List (String × Kind)
+def kindsArms (mty : Ty) (acc : List (String × Kind)) : List Arm → List (String × Kind)
   | [] => acc
-  | .mk _ _ b :: arms => kindsArms (kindsB acc b) arms
+  | .mk _ bs b :: arms => kindsArms mty (kindsB (acc ++ armKinds mty bs) b) arms
 end
 
 /-- The kinds of a declaration's parameters and result. -/
