@@ -61,6 +61,14 @@ the representations and the plan: [end-to-end-go.md](end-to-end-go.md)): the
 statement of Rust's with the Go trees (`goGP`, `evalCallG`,
 Correctness/Target/Go/Sem.lean, `go_eval_eq_ir`) and `GoLink`.
 
+**With no hypothesis.** For a function whose transcription is a denotation
+(link 1 below), `ts_end_to_end_den` and `rust_end_to_end_den` (same files)
+state the same with `hT` replaced by `hG : GOk p G` and `hf : G f = some sem`,
+for `fn : Ts sem.ps → sem.r.T`, the arguments encoded by `encs sem.ps` and the
+result by `enc sem.r` (Correctness/Transcription/Basic.lean). `transcription_faithful`
+(Correctness/EndToEnd/Transcription.lean) is what discharges it;
+`go_end_to_end_den` (Correctness/EndToEnd/Go.lean) is Go's.
+
 The theorems print `propext, Classical.choice, Quot.sound` under
 `#print axioms` (checked by `#guard_msgs` in the files). None needs
 `ProbeZero`.
@@ -91,15 +99,44 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 1. **Lean source = transcription.** Two facts. `fn = fnIr` is proved per
    function at generation time by `gen --validate` (Leanto/Validate.lean); a
    function is labelled proved end to end only when that proof elaborated with
-   the standard axioms. `TranscriptionFaithful p f F` is a **hypothesis**,
-   named, not proved: *whenever `evalCall p f` on the encoded arguments returns
-   a value, it is the encoding of what `fnIr` returns.* It assumes that the
-   transcription printer (Leanto/Transcribe.lean: each IR construct and each
-   primitive printed as the Lean function it stands for, Lower/Prims.lean's
-   table) and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
-   program (the plain IR), for one function, and only for runs that return.
-   It also fixes what `encA`/`encB` must be. A proof would relate the printed
-   Lean term to `evalCall` by induction over the IR; nothing does yet.
+   the standard axioms. `TranscriptionFaithful p f F` (*whenever `evalCall p f`
+   on the encoded arguments returns a value, it is the encoding of what `fnIr`
+   returns*) is **proved** for every function whose transcription is a
+   *denotation*, and stays a named hypothesis for the others:
+   * `Leanto/Denote.lean` gives the IR a meaning in Lean: `denFn G params ret
+     body` is the Lean function a body denotes, for the types `STy` (Nat, Int,
+     Bool, String, Unit, lists, options, pairs) and the forms the printer
+     writes for them (variables, literals, the Nat/Int/Bool/String/list
+     primitives, calls of functions `G` gives a meaning, `return`, `let`, `if`
+     on a Bool or a Nat/Int comparison, `match` on a list or an option).
+     `FnOk G params ret body sem` says the body denotes `sem.fn`.
+   * `Correctness.Transcription.evalCall_den`
+     (Correctness/Transcription/Sound.lean), **proved once for every
+     program**: if `GOk p G` (each function `G` names is `p`'s, and its body
+     denotes `G`'s meaning of it), a call `evalCall p f (encs sem.ps a) fuel`
+     that returns a value returns `enc sem.r (sem.fn a)`. By induction on the
+     evaluator's depth index, one lemma per evaluator function (`E_step`,
+     `B_step`, `C_step`).
+   * `Correctness.EndToEnd.transcription_faithful`
+     (Correctness/EndToEnd/Transcription.lean): from it, the hypothesis for
+     `LeanFn.ofSem sem fn` (`encA := encs sem.ps`, `encB := enc sem.r`, `fnIr
+     := sem.fn`), so `ts_end_to_end_den` and `rust_end_to_end_den` (below)
+     have no hypothesis.
+   * `gen --validate` establishes `GOk` for the module: one meaning `G` of
+     every transcribed function whose types are covered, `G`'s `fn` being the
+     printed `f_ir` uncurried, and per function `FnOk` with the plain IR as a
+     Lean term (derived `ToExpr` instances: no IR printer), proved by one
+     unfolding of `f_ir` and `kernel_rfl` (the kernel checks the unfolded
+     `f_ir` *is* the denotation; `tests/validate/Denote.lean` checks a wrong
+     IR is rejected). A function that fails leaves `G` with its callers, and
+     the rest are proved again.
+   What remains trusted in link 1 for a denoted function: that the IR term
+   `gen` builds is the declaration `p` holds (both are the same plain IR value
+   in one process, `ToExpr` derived), and the encodings `enc`/`encs` as the
+   value correspondence of the conformance vectors. For any other function,
+   the hypothesis assumes that the transcription printer (Leanto/Transcribe.lean)
+   and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
+   program, for one function, and only for runs that return.
 2. **Plain IR = the IR the backend reads.** Not needed by the theorems: the
    trees are checked against the plain declarations directly, so whatever the
    passes did, a tree that checks means what the plain IR means. A function a
@@ -154,7 +191,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 
 ## What stays trusted
 
-The transcription hypothesis; the `-- model:` host clauses of the target
+The transcription hypothesis, for a function whose transcription is not a
+denotation (labelled so, bucket `hypothesis`); for one that is, that the IR
+term `gen --validate` states `FnOk` of is the plain declaration (one value, in
+one process); the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
@@ -176,14 +216,18 @@ entry pass on represented arguments.
 * Every `gen` prints one line: `leanto: <n> of <m> exported functions not
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
-  `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
-  (Python, Ruby, Java: no backend proof yet).
+  `passes`, `hypothesis` (every link holds, but the first only under the
+  transcription hypothesis: the printed `f_ir` was not shown to be its IR's
+  denotation), `target`, `runtime` (Rust, Go, Java: a primitive with no link),
+  `backend` (Python, Ruby: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; the others
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)` or `(Java)` in its doc comment; one
+  proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`); the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python, Ruby and Java it
+  function, with its first failing link. In Python and Ruby it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
@@ -191,7 +235,10 @@ entry pass on represented arguments.
 ## Coverage (Fixtures, which imports Examples)
 
 Measured 2026-12-15 by `bin/dev bash tests/e2e/coverage.sh` (Fixtures, which
-imports Examples; about 40 minutes, almost all of it `--validate`):
+imports Examples; 84 minutes with the denotation check, almost all of it
+`--validate`).
+
+Before this branch (main's measurement, all under the transcription hypothesis):
 
 | | proved end to end | first failing link of the rest |
 |---|---|---|
@@ -199,9 +246,97 @@ imports Examples; about 40 minutes, almost all of it `--validate`):
 | Rust | **347 of 961** (was 143 before the 2026-12-15 links) | transcription 416, runtime 160 (a primitive with no link: `float_*` 53 (`float_to_bits` 4, `float_mul` 3, `float_div` 3, ...), `sint8/16/32/64_*` 66 (`sint64_add` 3, `sint64_eq` 3, ...), `list_merge_sort` 3, `array_modify` 2, `array_size` 2, `list_zip_with` 2, `list_find` 2, `string_intercalate` 2, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
 | Go | **178 of 984** | transcription 439, runtime 342 (a primitive with no link: `list_foldl` 20, `nat_repr` 17, `list_map` 15, `string_length` 7, ...), passes 25 (14 lowering's loops, 8 InPlace, 2 dropUnusedTypeParams, 1 Own), target 0 |
 
+With link 1 proved for denoted functions (this branch, before the merge with
+Go and Rust's 2026-12-15 links):
+
+| | proved end to end (no hypothesis) | under the transcription hypothesis | first failing link of the rest |
+|---|---|---|---|
+| TypeScript | **43 of 984** | 254 | transcription 439, target 228 (223 not taken by the tree translator, 5 trees rejected), passes 20 |
+| Rust | **39 of 961** | 104 | transcription 416, runtime 364, target 20, passes 18 |
+
+Why the rest keep the hypothesis (the `hypothesis` bucket): a parameter or
+result type the denotation does not cover (structures, inductives other than
+List and Option, Float, fixed-width integers, Char: 214 TypeScript, 92 Rust),
+a form, primitive or call outside it (35 TypeScript), and 5 TypeScript / 12
+Rust whose kernel check reached the elaborator's maximum recursion depth.
+
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command). Python, Ruby and Java: 0 (no backend proof).
+(its job alone, the same command); Java below (its section). Python and Ruby: 0
+(no backend proof).
+
+## Java
+
+Java follows Rust's shape (Leanto/Backend/JavaAst.lean, JavaCheck.lean;
+Correctness/Target/Java/; Correctness/EndToEnd/Java.lean, JavaPrims.lean).
+
+**Values mirror the IR's** inside generated code; nothing needed a
+representation relation:
+
+| IR | Java | |
+|---|---|---|
+| `Nat`, `Int` | `BigInteger` | one value each; `int_of_nat` is no code |
+| `UInt8`..`UInt64`, `IntN`, `USize`, `Nat53`, `Int53` | `long` (the IR's residue) | arithmetic: Correctness/Runtime/Java.lean |
+| `Float`, `Char`, `String`, `Bool` | `double`, `int` code point, `String`, `boolean` | |
+| `List`, `Array` | an immutable `java.util.List` (`List.of`, `Rt.Frozen`) | |
+| `Option`, `Except`, `Prod` | `Optional`, `Result.Ok`/`Err`, `Pair` (records) | |
+| `HashMap`, `TreeMap` | `java.util.Map`, `leanto.rt.TreeMap` | not linked |
+| structures, inductives | records; sealed interfaces of records, enums | |
+| closures | lambdas (`Function`, `BiFunction`, `FnN`) | |
+
+At the API boundary nothing changed: exported signatures, codecs and
+tests/abi are as before (the generated Java is byte-identical to the
+previous printer's for Fixtures and Fixtures.ApiJson), so there is no new
+boundary conversion to prove.
+
+**The tree.** Every function body is built as a `JFn` tree and printed from
+it (`Ast.blockText`); a body the tree cannot carry stops `gen` with a
+location and a reason. The tree keeps the IR's local and call names
+(renaming is a map applied when printing) and Java's decorations: an unboxing
+`cast`, `pre` (copies of captured locals into effectively final ones),
+`ifNot` (`if (!c)` with its negation's template), how a `match` is spelled
+(`switch` form, two-way `if`/`instanceof`), and a `continue` at a loop's end
+that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
+the IR declaration through those decorations.
+
+**Coverage** (measured 2026-12-15, `gen Fixtures --to java --validate` with
+`LEANTO_E2E_LOG`, 44 linked primitives): **224 of 984 (22.8%)** exported
+Fixtures functions proved end to end in Java. The first failing link of the
+rest:
+
+| link | functions | largest reasons |
+|---|---|---|
+| transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
+| runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
+| passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
+| target | 0 | every Java tree `chkFn` sees checks |
+
+**Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
+`evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
+(Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 44 primitives:
+`nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
+`int_of_nat to_nat nat_abs neg`, `nat_max min`, `option_get_d`, `list_nil cons append foldl map reverse
+is_empty`, `option_none some is_some is_none`, `bool_not and or`,
+`string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
+are stated as the same run of the evaluator's monad as `evalPrim`'s.
+
+**Tests.** `tests/java-ast/ParseBack.java` (java lane): javac's own parser
+reads every printed body and its fully parenthesised form
+(`Ast.canonText`); with parentheses dropped the two syntax trees must be the
+same (1562 Fixtures bodies). `leanto-ir-eval --java-ast` (java lane) runs
+the conformance vectors with every checked Java tree evaluated by the Java
+semantics: all agree with Lean (1504 functions as trees).
+
+**Trusted, Java.** The Java semantics' model (Sem.lean: values immutable,
+operands left to right, a cast or a copy denotes its value); each primitive's
+template spells the operation its link names, and its arguments are
+evaluated in the IR's order; a fact the builder knows (`known`, an
+`AlreadyChecked` literal) is printed as that literal; the names (the map is
+injective); the entry checks of an exported function (`f` calling
+`f.unchecked`, whose tree is `f`'s) pass on encoded arguments; the
+`StackOverflowError` catch of an entry point changes nothing when the body
+returns.

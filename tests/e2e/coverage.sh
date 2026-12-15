@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proved end to end (docs/end-to-end.md; Leanto/EndToEnd.lean):
 # how many exported functions of a module (default Fixtures, which imports
-# Examples) are proved end to end in TypeScript, Rust and Go, and, for the
+# Examples) are proved end to end in TypeScript, Rust, Go and Java, and, for the
 # rest, the first link of the chain that fails, bucketed. A measurement, not
 # a pass/fail check: run by hand, from the repository root, after the dev
 # package is built (`bin/dev --dev lake build`):
@@ -19,6 +19,7 @@ log="$work/e2e.log"
   printf '%s\t%s\t%s\n' "" "" "gen $mod --to ts --out $work/ts --validate"
   printf '%s\t%s\t%s\n' "" "" "gen $mod --to rs --out $work/rs --validate --borrow-params"
   printf '%s\t%s\t%s\n' "" "" "gen $mod --to go --out $work/go --validate"
+  printf '%s\t%s\t%s\n' "" "" "gen $mod --to java --out $work/java --validate"
 } > "$work/jobs"
 (cd dev && LEANTO_E2E_LOG="$log" lake exe leanto batch "$work/jobs") > "$work/codes"
 if grep -qv '^0	' "$work/codes"; then
@@ -32,8 +33,8 @@ rows = collections.defaultdict(list)
 for line in open(log):
     parts = line.rstrip("\n").split("\t")
     rows[parts[0]].append(parts[1:])
-names = {"ts": "TypeScript", "rs": "Rust", "go": "Go"}
-for lang in ("ts", "rs", "go"):
+names = {"ts": "TypeScript", "rs": "Rust", "go": "Go", "java": "Java"}
+for lang in ("ts", "rs", "go", "java"):
     rs = rows.get(lang, [])
     ok = [r for r in rs if r[1] == "proved"]
     print(f"{names[lang]}: {len(ok)} of {len(rs)} exported functions of {mod} proved end to end")

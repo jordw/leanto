@@ -1,0 +1,391 @@
+import Lean
+import Leanto.IR
+import Leanto.IR.Eval
+
+/-!
+# The denotation of the plain IR (proofs-0.8, link 1 without the hypothesis)
+
+A shallow embedding of a subset of the plain IR into Lean: `denB G Γ body r` is
+the Lean function a body denotes, written as `Leanto.Transcribe` prints it (an
+`if` on a comparison is a `dite` on the proposition, a `match` on a list is
+Lean's `match`, each primitive is the Lean function `Lower/Prims.lean` maps it
+to). It is computable and total, and refuses (`none`) whatever it does not
+cover.
+
+What it is for. `gen --validate` prints `f_ir` from the plain IR and proves
+`f = f_ir`; nothing in the printer is proved. Here the link is closed in two
+halves:
+* once for every program (Correctness/Transcription/): whenever the IR
+  evaluator's call of `f` returns, it returns the encoding (`enc`) of what the
+  denotation of `f`'s body returns (`transcription_faithful`);
+* per function, by the kernel: `FnOk G dec s` says the denotation of `dec`'s
+  body is the printed `f_ir` (`s.fn`). `gen --validate` states it for the IR
+  value itself (`ToExpr`, below, so no IR printer is trusted) and proves it by
+  unfolding `f_ir` once (`f_ir.eq_def`) and `rfl`: the denotation is written to
+  be definitionally the printed term.
+
+The subset (`STy`): `Nat`, `Int`, `Bool`, `String`, `Unit` and lists, options
+and pairs of them; `let`, `return`, an `if`, a `match` on a list or an option,
+variables, literals, calls of functions `G` gives a meaning to, and the
+primitives of `denPrim`.
+-/
+
+namespace Leanto.Denote
+
+open Leanto.IR
+open Lean (Name)
+
+/-- The IR types the denotation covers. -/
+inductive STy where
+  | nat | int | bool | string | unit
+  | list (t : STy)
+  | option (t : STy)
+  | prod (a b : STy)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The Lean type of an `STy`: the type the transcription prints for it. -/
+@[reducible] def STy.T : STy → Type
+  | .nat => Nat
+  | .int => Int
+  | .bool => Bool
+  | .string => String
+  | .unit => Unit
+  | .list t => List t.T
+  | .option t => Option t.T
+  | .prod a b => a.T × b.T
+
+/-- A tuple of values of the types `ts`, ending in `()`. -/
+@[reducible] def Ts : List STy → Type
+  | [] => Unit
+  | t :: ts => t.T × Ts ts
+
+/-- The covered type an IR type is, if it is one. -/
+def ofTy : Ty → Option STy
+  | .nat => some .nat
+  | .int => some .int
+  | .bool => some .bool
+  | .string => some .string
+  | .unit => some .unit
+  | .list t => (ofTy t).map .list
+  | .option t => (ofTy t).map .option
+  | .prod a b =>
+    match ofTy a, ofTy b with
+    | some a', some b' => some (.prod a' b')
+    | _, _ => none
+  | _ => none
+
+/-- The parameters of a function, as a context of covered types. -/
+def ofParams : List (String × Ty) → Option (List (String × STy))
+  | [] => some []
+  | (n, t) :: ps =>
+    match ofTy t, ofParams ps with
+    | some u, some us => some ((n, u) :: us)
+    | _, _ => none
+
+/-- A context: the locals in scope, the innermost first (as the evaluator's
+environment), and their covered types. -/
+abbrev Cx := List (String × STy)
+
+/-- The values of a context's locals. -/
+abbrev Ctx (Γ : Cx) : Type := Ts (Γ.map Prod.snd)
+
+/-- A function's meaning: its parameter types, its result type, and the Lean
+function (uncurried: the arguments as one tuple). -/
+structure FnSem where
+  ps : List STy
+  r : STy
+  fn : Ts ps → r.T
+
+/-- What the functions a body calls mean. -/
+abbrev Fns := Name → Option FnSem
+
+/-- The value of a local: the first binding of `n`, at type `t`. -/
+def denVar : (Γ : Cx) → String → (t : STy) → Option (Ctx Γ → t.T)
+  | [], _, _ => none
+  | (m, u) :: Γ, n, t =>
+    if m = n then
+      if h : u = t then some (fun ρ => cast (congrArg STy.T h) ρ.1) else none
+    else (denVar Γ n t).map (fun g ρ => g ρ.2)
+
+/-- The value of a literal at type `t`. -/
+def denLit : Lit → (t : STy) → Option t.T
+  | .nat n, .nat => some n
+  | .str s, .string => some s
+  | .bool b, .bool => some b
+  | .unit, .unit => some ()
+  | _, _ => none
+
+/-- A primitive returning type `t`: the types of its arguments and the Lean
+function it is (as the transcription prints it). -/
+def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.T))
+  | .nat =>
+    if op = .nat_add then some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
+    else if op = .nat_sub then some ⟨[.nat, .nat], fun x => x.1 - x.2.1⟩
+    else if op = .nat_mul then some ⟨[.nat, .nat], fun x => x.1 * x.2.1⟩
+    else if op = .nat_div then some ⟨[.nat, .nat], fun x => x.1 / x.2.1⟩
+    else if op = .nat_mod then some ⟨[.nat, .nat], fun x => x.1 % x.2.1⟩
+    else none
+  | .int =>
+    if op = .int_add then some ⟨[.int, .int], fun x => x.1 + x.2.1⟩
+    else if op = .int_sub then some ⟨[.int, .int], fun x => x.1 - x.2.1⟩
+    else if op = .int_mul then some ⟨[.int, .int], fun x => x.1 * x.2.1⟩
+    else if op = .int_div then some ⟨[.int, .int], fun x => x.1 / x.2.1⟩
+    else if op = .int_mod then some ⟨[.int, .int], fun x => x.1 % x.2.1⟩
+    else none
+  | .bool =>
+    if op = .nat_eq then some ⟨[.nat, .nat], fun x => decide (x.1 = x.2.1)⟩
+    else if op = .nat_lt then some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
+    else if op = .nat_le then some ⟨[.nat, .nat], fun x => decide (x.1 ≤ x.2.1)⟩
+    else if op = .int_eq then some ⟨[.int, .int], fun x => decide (x.1 = x.2.1)⟩
+    else if op = .int_lt then some ⟨[.int, .int], fun x => decide (x.1 < x.2.1)⟩
+    else if op = .int_le then some ⟨[.int, .int], fun x => decide (x.1 ≤ x.2.1)⟩
+    else if op = .bool_not then some ⟨[.bool], fun x => !x.1⟩
+    else if op = .bool_and then some ⟨[.bool, .bool], fun x => x.1 && x.2.1⟩
+    else if op = .bool_or then some ⟨[.bool, .bool], fun x => x.1 || x.2.1⟩
+    else none
+  | .string =>
+    if op = .string_append then some ⟨[.string, .string], fun x => x.1 ++ x.2.1⟩
+    else none
+  | .list u =>
+    if op = .list_nil then some ⟨[], fun _ => []⟩
+    else if op = .list_cons then some ⟨[u, .list u], fun x => x.1 :: x.2.1⟩
+    else none
+  | _ => none
+
+/-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
+def ctorFields : STy → String → Option (List (String × STy))
+  | .list _, "nil" => some []
+  | .list u, "cons" => some [("head", u), ("tail", .list u)]
+  | .option _, "none" => some []
+  | .option u, "some" => some [("val", u)]
+  | _, _ => none
+
+/-- The first field named `f` of a constructor's field values. -/
+def fieldGet : (fs : List (String × STy)) → String → Option ((u : STy) × (Ts (fs.map Prod.snd) → u.T))
+  | [], _ => none
+  | (g, u) :: fs, f =>
+    if g = f then some ⟨u, fun x => x.1⟩
+    else (fieldGet fs f).map fun ⟨w, get⟩ => ⟨w, fun x => get x.2⟩
+
+/-- The context an arm's body runs in: each bound field prepended, in order
+(as the evaluator's `foldlM` does). -/
+def bindCtx (fs : List (String × STy)) :
+    (Γ : Cx) → List (String × String) → Option ((Γ' : Cx) × (Ts (fs.map Prod.snd) → Ctx Γ → Ctx Γ'))
+  | Γ, [] => some ⟨Γ, fun _ ρ => ρ⟩
+  | Γ, (f, l) :: bs =>
+    match fieldGet fs f with
+    | none => none
+    | some ⟨u, get⟩ =>
+      match bindCtx fs ((l, u) :: Γ) bs with
+      | none => none
+      | some ⟨Γ', ext⟩ => some ⟨Γ', fun x ρ => ext x (get x, ρ)⟩
+
+/-- A list-shaped `match`: its two alternatives, as Lean's `match` on a list. -/
+def matchList {α β : Type} (xs : List α) (n : Unit → β) (c : α → List α → β) : β :=
+  match xs with
+  | [] => n ()
+  | h :: t => c h t
+
+/-- An option-shaped `match`. -/
+def matchOpt {α β : Type} (o : Option α) (n : Unit → β) (c : α → β) : β :=
+  match o with
+  | none => n ()
+  | some a => c a
+
+/-- A constructor's branch: its arm, or else the default. -/
+def pickArm {Γ : Cx} {r : STy} {F : Type} (a : Option (F → Ctx Γ → r.T)) (d : Option (Ctx Γ → r.T)) :
+    Option (F → Ctx Γ → r.T) :=
+  match a with
+  | some g => some g
+  | none => d.map fun g _ => g
+
+/-- The comparisons an `if` on which prints as a proposition (`propForm?`). -/
+def isNatCmp (op : Prim) : Bool := op = .nat_lt || op = .nat_le || op = .nat_eq
+
+def isIntCmp (op : Prim) : Bool := op = .int_lt || op = .int_le || op = .int_eq
+
+/-- An `if` on a `Nat` comparison: a `dite` on the proposition it decides. -/
+def natIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Nat) (gt ge : Ctx Γ → r.T) :
+    Option (Ctx Γ → r.T) :=
+  if op = .nat_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+  else if op = .nat_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
+  else if op = .nat_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
+  else none
+
+/-- An `if` on an `Int` comparison. -/
+def intIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Int) (gt ge : Ctx Γ → r.T) :
+    Option (Ctx Γ → r.T) :=
+  if op = .int_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+  else if op = .int_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
+  else if op = .int_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
+  else none
+
+/-- An `if` on any other Boolean: `c = true`. -/
+def boolIf {Γ : Cx} {r : STy} (gc : Option (Ctx Γ → Bool)) (gt ge : Ctx Γ → r.T) :
+    Option (Ctx Γ → r.T) :=
+  gc.map fun gc ρ => if _h : gc ρ = true then gt ρ else ge ρ
+
+mutual
+
+/-- The Lean function an expression denotes at type `t` in context `Γ`. -/
+def denE (G : Fns) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx Γ → t.T)
+  | 0, _, _, _ => none
+  | _ + 1, Γ, .var n, t => denVar Γ n t
+  | _ + 1, _, .lit l, t => (denLit l t).map fun x _ => x
+  | k + 1, Γ, .prim op args, t =>
+    match denPrim op t with
+    | none => none
+    | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
+  | k + 1, Γ, .call fn args, t =>
+    match G fn with
+    | none => none
+    | some s =>
+      if h : s.r = t then (denArgs G k Γ args s.ps).map fun ga ρ => cast (congrArg STy.T h) (s.fn (ga ρ))
+      else none
+  | _ + 1, _, _, _ => none
+
+/-- Arguments at the types `ts`. -/
+def denArgs (G : Fns) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx Γ → Ts ts)
+  | 0, _, _, _ => none
+  | _ + 1, _, [], [] => some fun _ => ()
+  | k + 1, Γ, e :: es, t :: ts =>
+    match denE G k Γ e t, denArgs G k Γ es ts with
+    | some g, some gs => some fun ρ => (g ρ, gs ρ)
+    | _, _ => none
+  | _ + 1, _, _, _ => none
+
+/-- The Lean function a block denotes, returning type `r`: a block that
+ends in a `return`, or in an `if` or a `match` whose branches do. -/
+def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (Ctx Γ → r.T)
+  | 0, _, _, _ => none
+  | k + 1, Γ, [.return_ e], r => denE G k Γ e r
+  | k + 1, Γ, [.if_ c t e], r =>
+    match denB G k Γ t r, denB G k Γ e r with
+    | some gt, some ge =>
+      match c with
+      | .prim op [a, b] =>
+        if isNatCmp op then
+          match denE G k Γ a .nat, denE G k Γ b .nat with
+          | some ga, some gb => natIf op ga gb gt ge
+          | _, _ => none
+        else if isIntCmp op then
+          match denE G k Γ a .int, denE G k Γ b .int with
+          | some ga, some gb => intIf op ga gb gt ge
+          | _, _ => none
+        else boolIf (denE G k Γ (.prim op [a, b]) .bool) gt ge
+      | c => boolIf (denE G k Γ c .bool) gt ge
+    | _, _ => none
+  | k + 1, Γ, [.match_ s ty arms dflt], r =>
+    match ofTy ty with
+    | some (.list u) =>
+      match denE G k Γ s (.list u),
+          denArm G k Γ "nil" [] r arms, denArm G k Γ "cons" [("head", u), ("tail", .list u)] r arms,
+          (dflt.bind fun d => denB G k Γ d r) with
+      | some gs, some an, some ac, gd =>
+        match pickArm an gd, pickArm ac gd with
+        | some fn, some fc => some fun ρ =>
+            matchList (gs ρ) (fun _ => fn () ρ) (fun h t => fc (h, t, ()) ρ)
+        | _, _ => none
+      | _, _, _, _ => none
+    | some (.option u) =>
+      match denE G k Γ s (.option u),
+          denArm G k Γ "none" [] r arms, denArm G k Γ "some" [("val", u)] r arms,
+          (dflt.bind fun d => denB G k Γ d r) with
+      | some gs, some an, some as, gd =>
+        match pickArm an gd, pickArm as gd with
+        | some fn, some fs => some fun ρ =>
+            matchOpt (gs ρ) (fun _ => fn () ρ) (fun a => fs (a, ()) ρ)
+        | _, _ => none
+      | _, _, _, _ => none
+    | _ => none
+  | k + 1, Γ, .let_ n ty e :: rest@(_ :: _), r =>
+    match ofTy ty with
+    | none => none
+    | some u =>
+      match denE G k Γ e u, denB G k ((n, u) :: Γ) rest r with
+      | some ge, some gr => some fun ρ => gr (ge ρ, ρ)
+      | _, _ => none
+  | _ + 1, _, _, _ => none
+
+/-- The first arm for constructor `c` (with fields `fs`): `some none` when
+there is none (the default runs), `none` when it does not denote. -/
+def denArm (G : Fns) : Nat → (Γ : Cx) → (c : String) → (fs : List (String × STy)) → (r : STy) →
+    List Arm → Option (Option (Ts (fs.map Prod.snd) → Ctx Γ → r.T))
+  | 0, _, _, _, _, _ => none
+  | _ + 1, _, _, _, _, [] => some none
+  | k + 1, Γ, c, fs, r, .mk c' binds body :: arms =>
+    if c' = c then
+      match bindCtx fs Γ binds with
+      | none => none
+      | some ⟨Γ', ext⟩ =>
+        match denB G k Γ' body r with
+        | none => none
+        | some g => some (some fun x ρ => g (ext x ρ))
+    else denArm G k Γ c fs r arms
+
+end
+
+/-- The depth the denotation of a body is given: more than any body's nesting. -/
+def denDepth : Nat := 100000
+
+/-- The Lean function a function of the IR denotes, at parameter types `ps`
+and result type `r`. -/
+def denFn (G : Fns) (params : List (String × Ty)) (ret : Ty) (body : List Stmt)
+    (ps : List STy) (r : STy) : Option (Ts ps → r.T) :=
+  match ofParams params with
+  | none => none
+  | some Γ =>
+    if h : Γ.map Prod.snd = ps then
+      if ofTy ret = some r then
+        (denB G denDepth Γ body r).map fun g x => g (cast (congrArg Ts h.symm) x)
+      else none
+    else none
+
+/-- **The per-function fact** `gen --validate` proves by the kernel: the
+function `params ret body` of the IR denotes `s.fn`. -/
+def FnOk (G : Fns) (params : List (String × Ty)) (ret : Ty) (body : List Stmt) (s : FnSem) : Prop :=
+  ∃ g, denFn G params ret body s.ps s.r = some g ∧ ∀ x, s.fn x = g x
+
+end Leanto.Denote
+
+/-! ## The IR as a Lean term
+
+`gen --validate` states `FnOk` about a function's IR itself: the value is
+turned into the Lean term that builds it by derived `ToExpr` instances (no IR
+printer is trusted), and added to the environment as a definition. -/
+
+deriving instance Lean.ToExpr for Leanto.IR.Ty
+deriving instance Lean.ToExpr for Leanto.IR.Lit
+deriving instance Lean.ToExpr for Leanto.IR.FloatPrim
+deriving instance Lean.ToExpr for Leanto.IR.TmapPrim
+deriving instance Lean.ToExpr for Leanto.IR.Prim
+deriving instance Lean.ToExpr for Leanto.IR.Expr, Leanto.IR.Arm, Leanto.IR.Stmt
+
+namespace Leanto.Denote
+
+/-- The Lean text of a covered type (for the meaning `gen --validate` states;
+a wrong text only makes the kernel's check fail). -/
+def STy.text : STy → String
+  | .nat => "Leanto.Denote.STy.nat"
+  | .int => "Leanto.Denote.STy.int"
+  | .bool => "Leanto.Denote.STy.bool"
+  | .string => "Leanto.Denote.STy.string"
+  | .unit => "Leanto.Denote.STy.unit"
+  | .list t => s!"(Leanto.Denote.STy.list {t.text})"
+  | .option t => s!"(Leanto.Denote.STy.option {t.text})"
+  | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
+
+open Lean Elab Tactic Meta in
+/-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to
+the kernel when the declaration is added: the elaborator's `isDefEq` does not
+unfold one `match`'s auxiliary matcher into another's, and the kernel does. A
+goal that is not an equality, or whose sides are not definitionally equal, is
+refused (by the kernel, then). -/
+elab "kernel_rfl" : tactic => do
+  let g ← getMainGoal
+  let t ← whnfR (← instantiateMVars (← g.getType))
+  let some (_, a, _) := t.eq? | throwError "kernel_rfl: the goal is not an equality"
+  g.assign (← mkEqRefl a)
+  replaceMainGoal []
+
+end Leanto.Denote
