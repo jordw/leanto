@@ -45,6 +45,11 @@ What each operator of the generated Rust calls:
   `str_push` (`strPush`); `None` and `Some(x)`; `reverse`, `any`, `all` are `listReverse`, `listAny`, `listAll`;
 * `char_of_nat` is `charOfNat`; `nat_abs()` is `Z.natAbs`; `is_none()`, `last()`, `sum()`, and an
   `Array`'s `push` and `get_d` (an `Array` is the runtime's `List`, so `listPush`, `listGetD`);
+* `take(n)`, `drop(n)`, `head()`, `erase_idx(i)` are `listTake`, `listDrop`, `listHead`, `listEraseIdx`
+  (the first three under the host's length limit), and `Ok(x)`, `Err(e)` are the host's `Result`;
+* `<<` and `>>` on `Nat` are `natShl` (a panic past `usize`, so partial) and `natShr` (for a value
+  below `2^(2^64)`, `Huge`: more memory than a `Vec` can hold); `Array::extract` is `listExtract`;
+  `Option::map` is the host's, on a closure that denotes the IR's;
 * the unsigned fixed-width `uN` operations (`N` = 8, 16, 32, 64): `wrapping_add/sub/mul`, `checked_div`/
   `checked_rem` with Lean's by-zero results, `==`, `<`, `<=`, `Nat::from(u64::from(x))` (`natFromU64`) and
   `to_uN_wrapping` (`N.toU8Wrapping`, ..., `N.toU64Wrapping`);
@@ -151,6 +156,13 @@ def hostUMod (x y : Nat) : Nat := (u64CheckedRem x y).getD x
 def hostUWrap (w : Nat) (a : N) : Nat :=
   if w = 8 then a.toU8Wrapping else if w = 16 then a.toU16Wrapping
   else if w = 32 then a.toU32Wrapping else a.toU64Wrapping
+
+-- model: `Ok(x)` and `Err(e)` (core::result): the two constructors of `Result`.
+def hostOk (x : Val) : Except Val Val := .ok x
+def hostErr (e : Val) : Except Val Val := .error e
+
+-- model: `Option::map` (core::option): `None` stays, `Some(x)` becomes `Some(f(x))`.
+def hostOptMap (o : Option Val) (g : Val → Val) : Option Val := o.map g
 
 -- model: `None` and `Some(x)` (core::option): the empty option and the option holding `x`.
 def hostNone : Option Val := none
@@ -389,6 +401,37 @@ def RustLink : Prim → Prop
       (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap (.uint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
       v = .uint w (hostUWrap w a)
+  | .except_ok => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .except_ok [a]) p s = .ok (v, s') → v = .exc (hostOk a)
+  | .except_error => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .except_error [a]) p s = .ok (v, s') → v = .exc (hostErr a)
+  | .list_head => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_head [.list xs]) p s = .ok (v, s') →
+      v = .opt (listHead xs)
+  | .list_take => ∀ (n : N) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), n.Ok → HostLen xs.length →
+      runM (evalPrim ap .list_take [.nat n.val, .list xs]) p s = .ok (v, s') → v = .list (listTake xs n)
+  | .list_dropn => ∀ (n : N) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), n.Ok → HostLen xs.length →
+      runM (evalPrim ap .list_dropn [.nat n.val, .list xs]) p s = .ok (v, s') → v = .list (listDrop xs n)
+  | .list_erase_idx => ∀ (xs : List Val) (i : N) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), i.Ok → HostLen xs.length →
+      runM (evalPrim ap .list_erase_idx [.list xs, .nat i.val]) p s = .ok (v, s') →
+      v = .list (listEraseIdx xs i)
+  | .nat_shl => ∀ (a b : N), a.Ok → b.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_shl [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      ∀ r, natShl a b = some r → r.Ok ∧ v = .nat r.val
+  | .nat_shr => ∀ (a b : N), a.Ok → b.Ok → Huge a.val → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .nat_shr [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      (natShr a b).Ok ∧ v = .nat (natShr a b).val
+  | .array_extract => ∀ (xs : List Val) (a b : N) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), a.Ok → b.Ok → HostLen xs.length →
+      runM (evalPrim ap .array_extract [.array xs.toArray, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+      v = .array (listExtract xs a b).toArray
+  | .option_map => ∀ (f : Val) (o : Option Val) (g : Val → Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), Denotes1 ap p f o.toList g →
+      runM (evalPrim ap .option_map [f, .opt o]) p s = .ok (v, s') → v = .opt (hostOptMap o g)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1274,6 +1317,128 @@ theorem link_uint_of_nat (w : Nat) : RustLink (.uint w "of_nat") := by
   · simp [N.toU32Wrapping_spec ha, UInt32.toNat_ofNat']
   · simp [N.toU64Wrapping_spec ha]
 
+theorem link_except_ok : RustLink .except_ok := by
+  intro a ap p s s' v h
+  obtain ⟨hv, -⟩ := arms_except_ok (evalPrim_ok _ _ _ _ _ _ _ h)
+  exact hv
+
+theorem link_except_error : RustLink .except_error := by
+  intro a ap p s s' v h
+  obtain ⟨hv, -⟩ := arms_except_error (evalPrim_ok _ _ _ _ _ _ _ h)
+  exact hv
+
+theorem link_list_head : RustLink .list_head := by
+  intro xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok (x, s1) := hx
+  cases e1
+  rw [hv, listHead_correct]
+
+theorem link_list_take : RustLink .list_take := by
+  intro n xs ap p s s' v hn hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [listTake_correct hn xs hl]
+  rfl
+
+theorem link_list_dropn : RustLink .list_dropn := by
+  intro n xs ap p s s' v hn hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [listDrop_correct hn xs hl]
+  rfl
+
+theorem link_list_erase_idx : RustLink .list_erase_idx := by
+  intro xs i ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [listEraseIdx_correct hi xs hl]
+  rfl
+
+theorem link_nat_shl : RustLink .nat_shl := by
+  intro a b ha hb ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := (natShl_spec ha hb).1 r hr
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftLeft_eq a.val b.val)⟩
+
+theorem link_nat_shr : RustLink .nat_shr := by
+  intro a b ha hb hsize ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natShr_spec ha hb hsize
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftRight_eq_div_pow a.val b.val)⟩
+
+theorem link_array_extract : RustLink .array_extract := by
+  intro xs a b ap p s s' v ha hb hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hi, -⟩ := natOf_ok h3
+  cases hi
+  obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hj, -⟩ := natOf_ok h5
+  cases hj
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+  rw [listExtract_correct ha hb xs hl]
+  show Val.array (xs.toArray.extract a.val b.val) = _
+  congr 1
+  apply Array.toList_inj.mp
+  simp [Array.toList_extract]
+
+theorem link_option_map : RustLink .option_map := by
+  intro f o g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxo, -⟩ := optOf_ok' hx
+  cases hxo
+  cases o with
+  | none =>
+    simp only at h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+    rfl
+  | some a =>
+    simp only at h2
+    obtain ⟨y, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    have := hd a (by simp) s1 s2 y h3
+    show _ = Val.opt (some (g a))
+    rw [this]
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -1337,6 +1502,16 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case array_push => exact link_array_push
   case array_get_d => exact link_array_get_d
   case list_sum => exact link_list_sum
+  case except_ok => exact link_except_ok
+  case except_error => exact link_except_error
+  case list_head => exact link_list_head
+  case list_take => exact link_list_take
+  case list_dropn => exact link_list_dropn
+  case list_erase_idx => exact link_list_erase_idx
+  case nat_shl => exact link_nat_shl
+  case nat_shr => exact link_nat_shr
+  case array_extract => exact link_array_extract
+  case option_map => exact link_option_map
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by

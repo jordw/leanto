@@ -27,7 +27,9 @@ def rustLinkedPrims : List Prim := [
   .list_append, .list_head_d, .list_filter,
   .nat_repr, .int_repr, .nat_min, .int_to_nat, .nat_pow, .string_eq, .string_push, .char_eq,
   .char_lt, .char_le, .list_all, .list_any, .option_none, .option_some, .list_reverse, .list_range,
-  .char_of_nat, .int_nat_abs, .option_is_none, .list_last, .array_push, .array_get_d, .list_sum] ++
+  .char_of_nat, .int_nat_abs, .option_is_none, .list_last, .array_push, .array_get_d, .list_sum,
+  .except_ok, .except_error, .list_head, .list_take, .list_dropn, .list_erase_idx,
+  .nat_shl, .nat_shr, .array_extract, .option_map] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)
