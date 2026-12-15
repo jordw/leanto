@@ -101,10 +101,10 @@ inductive JStmt where
   /-- `if (c) { t } else { e }`; an `else` that is one `if` is written `else if`. -/
   | if_ (c : JExpr) (t e : List JStmt)
   /-- `if (!c) { e }`, the IR's `if c { t } else { e }` with nothing written for
-  `t` (empty, or the `continue` that ends a loop body, `continue_ true`): `nc` is
-  the tree of `bool_not c`, written as Java negates (`!=`, `>=`); the IR condition
-  is its argument. -/
-  | ifNot (nc : JExpr) (t e : List JStmt)
+  `t` (empty, or the `continue` that ends a loop body, `continue_ true`). The
+  condition is written as the primitive node `bool_not c` with the form `nform`,
+  as Java negates (`!=`, `>=`, `!`). -/
+  | ifNot (c : JExpr) (nform : Form) (t e : List JStmt)
   /-- `while (true) { body }` -/
   | loop (body : List JStmt)
   /-- `continue;`, not written when `silent` (the last statement of a loop body). -/
@@ -219,7 +219,7 @@ partial def exprText (full : Bool) (ind : Nat) (e : JExpr) (min : Nat) : String 
 partial def pIf (full : Bool) (s : JStmt) (ind : Nat) : String :=
   let pad := padOf ind
   match s with
-  | .ifNot nc _ e => s!"if ({exprText full ind nc 0}) \{\n{pBlock full e (ind + 1)}{pad}}"
+  | .ifNot c nform _ e => s!"if ({exprText full ind (.prim .bool_not nform [c]) 0}) \{\n{pBlock full e (ind + 1)}{pad}}"
   | .if_ c t e =>
     let head := s!"if ({exprText full ind c 0}) \{\n{pBlock full t (ind + 1)}{pad}}"
     match e with
@@ -242,7 +242,7 @@ partial def armBody (full : Bool) (mode : Option (Option String)) (unreach : Str
   let pad1 := padOf (ind + 1)
   let pad2 := padOf (ind + 2)
   let nested : Option String := match b, mode with
-    | [m@(.match_ _ _ _ _ (.switch_ (some none) _ _))], some none =>
+    | [m@(.match_ ..)], some none =>
       let s := pStmt full m (ind + 1)
       -- `return switch (…) {…};` without its `return ` and `;`
       let cs := s.toList.drop (pad1.length + "return ".length)
