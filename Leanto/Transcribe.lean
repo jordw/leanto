@@ -450,6 +450,17 @@ partial def stmtsVars (ss : List IR.Stmt) : List String := ss.flatMap fun
   | _ => []
 end
 
+/-- Every name a block reads, binds or assigns, at any depth (an
+over-approximation of what it does with a name). -/
+partial def stmtsNames (ss : List IR.Stmt) : List String := stmtsVars ss ++ ss.flatMap fun
+  | .let_ n _ _ | .declare n _ | .var_ n _ _ => [n]
+  | .assign ts => ts.map (·.1)
+  | .match_ _ _ arms d =>
+    arms.flatMap (fun a => match a with | .mk _ bs b => bs.map (·.2) ++ stmtsNames b) ++ (d.map stmtsNames).getD []
+  | .if_ _ t e => stmtsNames t ++ stmtsNames e
+  | .loop b => stmtsNames b
+  | _ => []
+
 mutual
 
 /-- A value, as a Lean term (parenthesised where it is compound). -/
@@ -649,6 +660,21 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
     if m == n || (exprVars e).contains n then
       throw s!"form declare: a let after it reads or rebinds {n}"
     blockText env depth (l :: .declare n ty :: rest)
+  -- `declare n`, statements that do not mention `n`, then the statement that
+  -- gives it its value: `n := e` (read as `let n := e` there, as nothing read
+  -- `n` before), or a branch that assigns it (the `declare` moves down to it)
+  | .declare n ty :: rest => do
+    let some i := rest.findIdx? (fun s => (stmtsNames [s]).contains n)
+      | throw "form declare: never assigned"
+    match rest[i]? with
+    | some (.assign [(m, e)]) =>
+      if m == n && !(exprVars e).contains n then
+        blockText env depth (rest.take i ++ .let_ n ty e :: rest.drop (i + 1))
+      else throw s!"form declare: the first statement that mentions {n} reads it"
+    | some (.if_ ..) | some (.match_ ..) =>
+      if i == 0 then throw s!"form declare: the branch after it is not the last statement"
+      blockText env depth (rest.take i ++ .declare n ty :: rest.drop i)
+    | _ => throw s!"form declare: the first statement that mentions {n} does not assign it"
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
 
 /-- A block that ends by assigning `n` (and nothing else) instead of returning,
@@ -1004,7 +1030,7 @@ def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
   some (s!"theorem {gName}_fold ({ident xs} : {xsT}) ({ident i} : _root_.Nat) ({ident st} : {stT}) :\n" ++
     s!"    {gName} {ident xs} {ident i} {ident st} = _root_.List.foldl (fun ({ident st} : {stT}) ({ident x} : {xT}) => ({lam})) {ident st} (({seq}).drop {ident i}) := by\n" ++
     s!"  fun_induction {gName} {ident xs} {ident i} {ident st} with\n" ++
-    s!"  | case1 i s h => rw [_root_.List.drop_eq_nil_of_le (by simp; omega)]; rfl\n" ++
+    s!"  | case1 i s h => rw [_root_.List.drop_eq_nil_of_le (by first | omega | (simp; omega) | simp_all)]; rfl\n" ++
     s!"  | case2 i s h {letNames} ih =>\n" ++
     s!"    have hb : i < {len} := by omega\n" ++
     s!"    rw [ih]\n" ++
@@ -1085,9 +1111,34 @@ def transcribeAll (fns : Array IR.FnDecl) :
     if let .ok t := defText env f then texts := texts.insert f.name t
     if isLoweringHelper f then
       if let some l := foldLemma env f then lemmas := lemmas.insert f.name l
+  -- callees before their callers (Lean reads a name only once it is defined);
+  -- otherwise in the order of `fns`
+  let byName : Std.HashMap Name IR.FnDecl := fns.foldl (fun m f => m.insert f.name f) {}
+  let mut order : Array IR.FnDecl := #[]
+  let mut placed : Std.HashMap Name Unit := {}
+  for f in fns do
+    -- a depth-first walk, callees first; a function on the path is not entered again
+    let mut stack : List (IR.FnDecl × List Name) := [(f, (callsS f.body).eraseDups)]
+    let mut onPath : Std.HashMap Name Unit := ({} : Std.HashMap Name Unit).insert f.name ()
+    if placed.contains f.name then continue
+    while !stack.isEmpty do
+      match stack with
+      | (g, c :: cs) :: up =>
+        stack := (g, cs) :: up
+        if let some h := byName[c]? then
+          unless placed.contains c || onPath.contains c do
+            onPath := onPath.insert c ()
+            stack := (h, (callsS h.body).eraseDups) :: stack
+      | (g, []) :: up =>
+        stack := up
+        onPath := onPath.erase g.name
+        unless placed.contains g.name do
+          placed := placed.insert g.name ()
+          order := order.push g
+      | [] => pure ()
   -- a mutual group: its block at its first function, a comment at the others
   let mut done : Std.HashMap Name Unit := {}
-  for f in live do
+  for f in order do
     if let some all := groups[f.name]? then
       if done.contains f.name then
         texts := texts.insert f.name s!"-- {f.name}: in the mutual block above\n"
@@ -1095,7 +1146,7 @@ def transcribeAll (fns : Array IR.FnDecl) :
         let defs := all.filterMap (texts[·]?)
         texts := texts.insert f.name ("mutual\n" ++ "\n".intercalate defs ++ "\nend\n")
         for h in all do done := done.insert h ()
-  let parts := fns.map fun f =>
+  let parts := order.map fun f =>
     match texts[f.name]? with
     | some t => (f, .ok t)
     | none => (f, .error (refused.getD f.name "not transcribed"))
