@@ -77,6 +77,12 @@ structure Taint where
   deriving Inhabited
 
 structure State where
+  /-- (TypeScript) `List.toArray`, `Array.toList` and `Array.mk` are written as the IR's
+  conversion (`array_to_list`), not as their argument: an IR value's kind (`Val.list`,
+  `Val.array`) is then its type's, which TypeScript's values follow (a list is a chain of
+  cons cells, an array a JavaScript array). The other languages' lists and arrays need no
+  conversion, and their IR is as before. -/
+  seqKinds : Bool := false
   types : Std.HashMap Name TypeInfo := {}
   typeOrder : Array Name := #[]
   fnQueue : Array Name := #[]

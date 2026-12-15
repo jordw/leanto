@@ -713,7 +713,7 @@ def rtc (f : String) (xs : List Ast.TExpr) : Ast.TExpr × Nat := (.rt f xs, 19)
 def checkedSeq : List IR.Prim :=
   [.list_cons, .list_reverse, .list_append, .list_length, .list_is_empty, .list_head_d,
    .array_push, .array_set, .array_get_d, .array_size, .string_of_list, .string_intercalate,
-   .list_range, .list_replicate, .string_to_list, .string_split_on]
+   .list_range, .list_replicate, .string_to_list, .string_split_on, .array_to_list]
 
 /-- The checked form of `op` on the operand trees `rs` (`TSLower.opqTpl`, which takes every
 operand count it is called with here). -/
@@ -811,6 +811,10 @@ partial def coerceTo (want : Ty) (e : IR.Expr) (prec : Nat) : PM Ast.TExpr := do
       if (← kindOf t) == some false then
         return opqOr .list_cons [(← coerceTo a h 1, 1), (← coerceTo want t 19, 19)]
   | .named _ targs@(_ :: _), .construct t c fs => return ← constructAt t targs c fs
+  | .array a, .prim .array_to_list [l] =>
+    -- `#[a, b]`: the array literal (`array_to_list` of the list literal, `seqKinds`)
+    if (listLit l).isSome then
+      return opqOr .array_to_list [(← coerceTo (.list a) l 19, 19)]
   | .array a, _ =>
     if let some xs := listLit e then return ← litOnto (.arr [], 20) (← xs.mapM (coerceTo a · 1))
   | _, _ => pure ()
@@ -1089,14 +1093,6 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
       return some (.nonnull (.index (← expr xs 19) (.gcall "Number" [← expr i 1])), 19)
     call "listAt"
   | .list_drop, [_, _] => call "listDrop"
-  | .array_to_list, [xs] =>
-    match ← kindOf xs with
-    | some true => call "listOfArray"
-    | some false =>
-      -- a list literal as an array: the array literal
-      if let some ys := listLit xs then return some (.arr (← args ys), 20)
-      call "arrayOfList"
-    | none => call "arrayToList"
   | .array_to_list_aux, [_, _] => call "arrayToListAux"
   | .string_find, [_, _, _] => return opt (.rt "strFind" (← args as))
   | .string_rev_find, [_, _, _] => return opt (.rt "strRevFind" (← args as))

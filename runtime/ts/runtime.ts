@@ -1474,6 +1474,11 @@ export function optionOfBoxed<A, B = A>(x: Some<A> | null, f?: (a: A) => B): Opt
 /** `array_to_list`: `List.toArray` and `Array.toList` are one primitive in the IR, which
 turns an array into a list and a list into an array (EvalPrim, `array_to_list`). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function arrayToList<A>(xs: List<A>): A[];
+export function arrayToList<A>(xs: readonly A[]): List<A>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function arrayToList<A>(xs: Seq<A>): any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function arrayToList<A>(xs: Seq<A>): any {
   return Array.isArray(xs) ? listOfArray(xs as readonly A[]) : arrayOfList(xs as List<A>);
 }
@@ -1785,25 +1790,18 @@ export function stringSplitOn(s: string, sep: string): List<string> {
   return listOfArray(splitOn(s, sep) as string[]);
 }
 
-/** `Array.push` (`array_push`) on an array or a list (the IR's `arrayOf` takes both): a
-sequence of the same kind with `v` at the end. */
-export function seqPush<A>(xs: readonly A[], v: A): readonly A[];
-export function seqPush<A>(xs: List<A>, v: A): List<A>;
-export function seqPush<A>(xs: Seq<A>, v: A): Seq<A>;
-export function seqPush<A>(xs: Seq<A>, v: A): Seq<A> {
-  if (Array.isArray(xs)) return [...(xs as readonly A[]), v];
-  return listOfArray([...arrayOfList(xs as List<A>), v]);
+/** `Array.push` (`array_push`): an array with `v` at the end (the IR's `arrayOf` also
+takes a list; the result is an array either way). */
+export function seqPush<A>(xs: Seq<A>, v: A): A[] {
+  return [...elems(xs), v];
 }
 
-/** `Array.set!` (`array_set`) on an array or a list: the element at `i` replaced when `i`
-is in range, else the same elements; a sequence of the same kind. */
-export function seqSet<A>(xs: readonly A[], i: bigint, v: A): readonly A[];
-export function seqSet<A>(xs: List<A>, i: bigint, v: A): List<A>;
-export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): Seq<A>;
-export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): Seq<A> {
+/** `Array.set!` (`array_set`): an array whose element at `i` is replaced when `i` is in
+range, else the same elements (the IR's `arrayOf` also takes a list). */
+export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): A[] {
   const a = [...elems(xs)];
   if (i < BigInt(a.length)) a[Number(i)] = v;
-  return sameKind(xs, a);
+  return a;
 }
 
 /** `xs[i]?.getD d` (`array_get_d`) on an array or a list. */

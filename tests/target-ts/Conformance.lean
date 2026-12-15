@@ -101,7 +101,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     Lean.enableInitializersExecution
     let mut ms : Array Module := #[]
     for m in mods do
-      let some xs ← Leanto.Cli.lowerModule m.toName | return 1
+      let some xs ← Leanto.Cli.lowerModule m.toName (seqKinds := true) | return 1
       ms := xs.foldl (init := ms) fun acc x => if acc.any (·.name == x.name) then acc else acc.push x
     let prog := Program.ofModules ms
     -- the trees the checker accepts (verdict `tree`): the others are printed but not in

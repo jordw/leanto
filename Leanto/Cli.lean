@@ -143,7 +143,7 @@ modules), kept for the jobs of one batch: an imported environment is never
 freed, so one import per `--proofs` job would add 1.6 GB each (the batch
 process was killed, exit 137). Keyed by the module list it imported. -/
 initialize proofsEnvCache : IO.Ref (Option (Array Name × Environment)) ← IO.mkRef none
-initialize lowerCache : IO.Ref (Array ((Name × Bool × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
+initialize lowerCache : IO.Ref (Array ((Name × Bool × Bool × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
 
 /-- The `@[leanto_cost_lint "<reason>"]` opt-outs of the module most
 recently lowered by `lowerModule` (by function name, boxed copies
@@ -187,12 +187,13 @@ def runCore (env : Environment) (x : CoreM α) : IO α := do
   return a
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
-def lowerModule (mod : Name) (traits := false) (plain := false) : IO (Option (Array Leanto.IR.Module)) := do
-  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits, plain)) with
+def lowerModule (mod : Name) (traits := false) (plain := false) (seqKinds := false) :
+    IO (Option (Array Leanto.IR.Module)) := do
+  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits, plain, seqKinds)) with
     | some (_, r) => pure r
     | none => do
       let env ← loadEnv mod
-      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits plain)
+      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits plain seqKinds)
       -- the cost lint's opt-outs (`@[leanto_cost_lint "<reason>"]`), for `gen`
       let mut reasons : Std.HashMap Name String := {}
       for m in mods do
@@ -201,7 +202,7 @@ def lowerModule (mod : Name) (traits := false) (plain := false) : IO (Option (Ar
             reasons := reasons.insert f.name r
       costReasonsRef.set reasons
       let r := (mods, errors.map (·.render))
-      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits, plain), r))
+      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits, plain, seqKinds), r))
       pure r
   for e in errors do IO.eprintln e
   return if errors.isEmpty then some mods else none
@@ -212,8 +213,9 @@ def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   return 0
 
 /-- The verdicts of `mod`'s exported functions, uncached (`validateModule`). -/
-def validateModuleUncached (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
-  let some mods ← lowerModule mod (plain := true) | return none
+def validateModuleUncached (mod : Name) (seqKinds := false) :
+    IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
+  let some mods ← lowerModule mod (plain := true) (seqKinds := seqKinds) | return none
   let env ← loadEnv mod
   let tagged := Leanto.exportedDecls env
   -- every lowered function is transcribed (a helper is a callee of an
@@ -222,7 +224,7 @@ def validateModuleUncached (mod : Name) : IO (Option (Array Leanto.Validate.Verd
   let vs ← Leanto.Validate.verdicts env fns
   return some (vs.filter fun v => tagged.contains v.fn, mods)
 
-initialize validateCache : IO.Ref (Option (Name × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
+initialize validateCache : IO.Ref (Option ((Name × Bool) × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
   IO.mkRef none
 
 /-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
@@ -230,12 +232,13 @@ their plain IR, transcribed and proved equal to the functions in the
 environment (Leanto/Validate.lean), and the plain IR. `none` if the module does
 not lower. In a batch (whose jobs name one module) the first is kept, so
 `gen --validate` to two languages proves the transcriptions once. -/
-def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
+def validateModule (mod : Name) (seqKinds := false) :
+    IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   if let some (m, vs, mods) ← validateCache.get then
-    if m == mod then return some (vs, mods)
-  let r ← validateModuleUncached mod
+    if m == (mod, seqKinds) then return some (vs, mods)
+  let r ← validateModuleUncached mod seqKinds
   if let some (vs, mods) := r then
-    if ← batchRef.get then validateCache.set (some (mod, vs, mods))
+    if ← batchRef.get then validateCache.set (some ((mod, seqKinds), vs, mods))
   return r
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
@@ -580,12 +583,13 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   if o.validate then validateRef.set true
-  let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
+  -- TypeScript keeps the conversions between lists and arrays (`seqKinds`, Lower/Basic.lean)
+  let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := langCode == "ts") | return 1
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
   let loweredMods := mods
   let (mods, verdicts) ← if !o.validate then pure (mods, none) else
-    match ← validateModule mod with
+    match ← validateModule mod (seqKinds := langCode == "ts") with
     | none => return 1
     | some (vs, plain) =>
       IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"

@@ -34,31 +34,39 @@ open Leanto.Backend.TS.Lower
 
 /-- What the checker knows of a host value beyond that it represents the IR's (`Rep`):
 `solid`, not `null` or `undefined`; `ubig b`, a `bigint` in `[0, 2^b)`; `sbig b`, a
-`bigint` in `[-2^(b-1), 2^(b-1))`. A variable has one kind in a function (`kindsOf`). -/
+`bigint` in `[-2^(b-1), 2^(b-1))`; `lst`, a chain of cons cells (so the IR's value is a
+list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list). A
+variable has one kind in a function (`kindsOf`). -/
 inductive Kind where
-  | any | solid | ubig (b : Nat) | sbig (b : Nat)
+  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr
   deriving DecidableEq, Repr, Inhabited
 
 /-- A host value of kind `k` is one of kind `k'`. -/
 def Kind.le (k k' : Kind) : Bool :=
   match k, k' with
   | _, .any => true
-  | .solid, .solid | .ubig _, .solid | .sbig _, .solid => true
+  | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid => true
   | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
+  | .lst, .lst | .jarr, .jarr => true
   | _, _ => false
 
 /-- The kind a binding of type `t` must have: the IR wraps a number bound at a
-fixed-width type (`Eval.coerce`), which a host value in range makes a no-op. -/
+fixed-width type and converts a list bound at an array type and back (`Eval.coerce`), which a
+host value in range, or of the binding's kind, makes a no-op. -/
 def tyKind : Ty → Kind
   | .uint b => .ubig b
   | .sint b => .sbig b
+  | .list _ => .lst
+  | .array _ => .jarr
   | _ => .any
 
-/-- The kind of a parameter of a fixed-width type `t`. -/
+/-- The kind of a parameter of type `t`: its binding's. -/
 def paramKind (t : Ty) : Kind :=
   match t with
   | .uint b => .ubig b
   | .sint b => .sbig b
+  | .list _ => .lst
+  | .array _ => .jarr
   | _ => .any
 
 /-- The widths the IR evaluates (`uops`, `sops`). -/
@@ -71,6 +79,8 @@ def tyKindOk (t : Ty) (k : Kind) : Bool :=
   | .uint b => widthOk b && k == .ubig b
   | .sint b => widthOk b && k == .sbig b
   | .float | .fn .. | .strBuf => false
+  | .list _ => k == .lst
+  | .array _ => k == .jarr
   | _ => k == .any || k == .solid
 
 /-- What the checker knows of the program. -/
@@ -110,7 +120,8 @@ def opqPrims : List Prim :=
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
    .list_append, .array_set, .array_get_d, .option_none, .option_get_d, .option_some,
-   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty]
+   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty,
+   .array_to_list]
 
 /-- The `opq` primitives whose host result is never `null` or `undefined`: all but those
 that pass an operand through. -/
@@ -118,12 +129,32 @@ def opqSolid : Prim → Bool
   | .panic_unless | .list_head_d | .array_get_d | .option_get_d => false
   | _ => true
 
+/-- The kinds an `opq` primitive's operands must have for its host value to be of the
+sequence kind `k` (`lst` or `jarr`): its host model gives a sequence of the kind of an
+operand, or always of one kind (`Host.lean`). -/
+def opqSeqArgs : Prim → Kind → Option (List Kind)
+  | .list_cons, .lst => some [.any, .lst]
+  | .list_cons, .jarr => some [.any, .jarr]
+  | .list_reverse, .lst => some [.lst]
+  | .list_reverse, .jarr => some [.jarr]
+  | .list_append, .lst => some [.lst, .any]
+  | .list_append, .jarr => some [.jarr, .jarr]
+  | .array_push, .jarr => some [.any, .any]
+  | .array_set, .jarr => some [.any, .any, .any]
+  | .list_range, .lst => some [.any]
+  | .list_replicate, .lst => some [.any, .any]
+  | .string_to_list, .lst => some [.any]
+  | .string_split_on, .lst => some [.any, .any]
+  | .array_to_list, .lst => some [.jarr]
+  | .array_to_list, .jarr => some [.lst]
+  | _, _ => none
+
 /-- The number of operands of each of `opqPrims`. -/
 def opqArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
   | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none
-  | .list_length | .array_size | .list_is_empty => 1
+  | .list_length | .array_size | .list_is_empty | .array_to_list => 1
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
@@ -196,6 +227,7 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
 def bigFits (k : Kind) (i : Int) : Bool :=
   match k with
   | .any | .solid => true
+  | .lst | .jarr => false
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
@@ -273,17 +305,20 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
         ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
           chkEs cx [x, y] as))
       | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
-      | .rt f xs => Kind.solid.le k && (
+      | .rt f xs => (Kind.solid.le k || (k == .lst && f == "nil")) && (
         ((rtPrim op == some f && xs.length == 2) ||
           ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
             xs.length == 1) ||
           -- `rt.nil()`: the empty chain
           (decide (op = .list_nil) && f == "nil" && xs.length == 0)) && chkEs cx xs as)
-      | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
-        as.length == opqArity op && chkEs cx xs as)
+      | .opq op' xs _ => decide (op = op') && opqPrims.any (· == op) && as.length == opqArity op &&
+        (((k == .any || (Kind.solid.le k && opqSolid op)) && chkEs cx xs as) ||
+         (match opqSeqArgs op k with
+          | some ks => chkEsK cx ks xs as
+          | none => false))
       | .index x i => k == .any && (
         ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
-      | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
+      | .arr [] => (Kind.solid.le k || k == .jarr) && (decide (op = .array_empty) && chkEs cx [] as)
       | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
       | .kv1 k' x => Kind.solid.le k && (
         ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&

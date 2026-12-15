@@ -27,7 +27,7 @@ unsafe def lowerAll (mods : List String) : IO (Option (Array Leanto.IR.Module)) 
   Lean.enableInitializersExecution
   let mut out : Array Leanto.IR.Module := #[]
   for m in mods do
-    let some ms ← Leanto.Cli.lowerModule m.toName | return none
+    let some ms ← Leanto.Cli.lowerModule m.toName (seqKinds := true) | return none
     out := ms.foldl (init := out) fun acc x =>
       if acc.any (·.name == x.name) then acc else acc.push x
   return some out

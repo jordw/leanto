@@ -64,6 +64,9 @@ structure Cx where
 /-- A type whose IR values are the host's: the fixed widths are not. -/
 def Ty.safe : Ty → Bool
   | .uint _ | .sint _ | .strBuf | .float | .fn .. => false
+  -- a list is a chain of cons cells and an array a JavaScript array: a binding at either
+  -- needs the kind of its value (the checker's kinds, `TSCheck.lean`)
+  | .list _ | .array _ => false
   | _ => true
 
 /-- Parenthesize `e`, of precedence `p`, where `min` is needed. -/
@@ -174,6 +177,15 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .array_get_d, [_, _, _] => rt1 "seqGetD"
   | .list_head_d, [_, _] => rt1 "listHeadD"
   | .list_length, [_] | .array_size, [_] => rt1 "listLength"
+  -- `List.toArray`, `Array.toList`, `Array.mk` (`seqKinds`): a literal is written as the
+  -- literal of the other kind
+  | .array_to_list, [l] =>
+    let x := wrapP l 19
+    match l.1 with
+    | .rt "nil" [] => mk [x] (.arr []) 20
+    | .opq .list_cons _ (.rt "listOfArray" [.arr is]) => mk [x] (.arr is) 20
+    | .arr is | .opq _ _ (.arr is) => mk [x] (.rt "listOfArray" [.arr is]) 19
+    | _ => mk [x] (.rt "arrayToList" [wrapP l 1]) 19
   | .list_is_empty, [_] => rt1 "listIsEmpty"
   -- the primitives that give a `List` give a chain of cons cells
   | .list_replicate, [_, _] => rt1 "listReplicate"
@@ -253,7 +265,6 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op, rs with
   | .bool_not, [a] => some (.un .not (wrapP a 15), 15)
   | .int_of_nat, [a] => some a
-  | .list_nil, [] => some (.arr [], 20)
   | .array_empty, [] => some (.arr [], 20)
   | .prod_mk, [a, b] => some (.asConst (.arr [wrapP a 1, wrapP b 1]), 2)
   | .prod_fst, [p] => some (.index (wrapP p 19) (.num 0), 19)
@@ -310,6 +321,7 @@ partial def hasConstruct : IR.Expr → Bool
 partial def needsAnnot : IR.Expr → Bool
   | .prim .list_at _ | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty _ | .prim (IR.Prim.tmap .empty) _ | .prim .option_none _ | .prim .except_ok _ | .prim .except_error _ => true
   | .prim .array_own [e] => needsAnnot e
+  | .prim .array_to_list [e] => needsAnnot e
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
