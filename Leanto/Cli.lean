@@ -249,7 +249,11 @@ def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
   for v in vs do
     IO.println s!"{v.fn} {if v.proved then "proved" else s!"tested only: {v.why}"}"
     if verbose && !v.detail.isEmpty then IO.println s!"  {v.detail}"
+    -- a proved function whose f_ir is not shown to be its IR's denotation
+    -- keeps the transcription hypothesis (Leanto/Denote.lean)
+    if verbose && v.proved && !v.denoted then IO.println s!"  not its IR's denotation: {v.denWhy}"
   IO.println s!"{vs.filter (·.proved) |>.size} of {vs.size} exported functions proved"
+  IO.println s!"{vs.filter (fun v => v.proved && v.denoted) |>.size} of {vs.size} proved with f_ir its IR's denotation (no transcription hypothesis)"
   return 0
 
 /-- `leanto dump-ir --lean <Module>` (proofs-0.8 M0): the typed transcription of

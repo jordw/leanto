@@ -223,6 +223,59 @@ def addDef (env : Environment) (n : Name) (ty val : Expr) : IO (Except String En
     return .ok st.env
   catch e => return .error (toString e)
 
+/-- An IR type's head, for a reason. -/
+def tyHead : IR.Ty → String
+  | .nat => "Nat" | .int => "Int" | .bool => "Bool" | .string => "String" | .unit => "Unit"
+  | .float => "Float" | .char => "Char" | .uint b => s!"UInt{b}" | .sint b => s!"Int{b}"
+  | .list t => s!"List {tyHead t}" | .array _ => "Array" | .option t => s!"Option {tyHead t}"
+  | .except .. => "Except" | .prod a b => s!"({tyHead a} × {tyHead b})" | .map .. => "HashMap"
+  | .tmap .. => "TreeMap" | .fn .. => "a function type" | .named .. => "a structure or inductive"
+  | .var _ => "a type parameter" | .index => "index" | .bounded _ => "Nat53/Int53"
+  | .strBuf => "string buffer"
+
+/-- The first IR type in `t` the denotation does not cover. -/
+def tyWhy (t : IR.Ty) : String :=
+  match t with
+  | .list u | .option u => if (Denote.ofTy u).isSome then s!"type {tyHead t}" else tyWhy u
+  | .prod a b => if (Denote.ofTy a).isNone then tyWhy a else if (Denote.ofTy b).isNone then tyWhy b
+    else s!"type {tyHead t}"
+  | _ => s!"type {tyHead t}"
+
+/-- Whether the denotation has the primitive `op` at some result type. -/
+def primCovered (op : IR.Prim) : Bool :=
+  [Denote.STy.nat, .int, .bool, .string, .list .nat].any fun t => (Denote.denPrim op t).isSome
+
+mutual
+/-- The first construct of an expression outside the denotation's subset
+(syntactic: a diagnostic for `validate --verbose`, not part of any proof). -/
+partial def exprWhy : IR.Expr → Option String
+  | .var _ => none
+  | .lit l => match l with
+    | .nat _ | .str _ | .bool _ | .unit => none
+    | _ => some "a literal of a type it does not cover"
+  | .call _ args => args.findSome? exprWhy
+  | .prim op args =>
+    if primCovered op then args.findSome? exprWhy else some s!"primitive {repr op}"
+  | e => some s!"expression {Transcribe.exprKind e}"
+
+/-- The first construct of a block outside the denotation's subset. -/
+partial def blockWhy : List IR.Stmt → Option String
+  | [] => none
+  | .return_ e :: _ => exprWhy e
+  | .if_ c t e :: _ => (exprWhy c).orElse fun _ => (blockWhy t).orElse fun _ => blockWhy e
+  | .match_ sc ty arms d :: _ =>
+    match ty with
+    | .list _ | .option _ =>
+      if (Denote.ofTy ty).isNone then some s!"match on {tyWhy ty}" else
+      (exprWhy sc).orElse fun _ => (arms.findSome? fun (.mk _ _ b) => blockWhy b).orElse fun _ =>
+        d.bind blockWhy
+    | _ => some s!"match on {tyHead ty}"
+  | .let_ _ ty e :: rest =>
+    if (Denote.ofTy ty).isNone then some s!"let of {tyWhy ty}" else
+    (exprWhy e).orElse fun _ => blockWhy rest
+  | s :: _ => some s!"form {Transcribe.stmtKind s}"
+end
+
 /-- The term `x.2.2…1` that is the `i`-th argument of an uncurried tuple. -/
 def argProj (i : Nat) : String := "x" ++ String.join (List.replicate i ".2") ++ ".1"
 
@@ -238,9 +291,9 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
   for (f, g) in printed do
     k := k + 1
     let some ps := f.params.mapM (Denote.ofTy ·.2)
-      | why := why.insert f.name "a parameter type the denotation does not cover"
+      | why := why.insert f.name s!"a parameter of {(f.params.find? (Denote.ofTy ·.2 |>.isNone)).map (tyWhy ·.2) |>.getD "?"}"
     let some r := Denote.ofTy f.ret
-      | why := why.insert f.name "a result type the denotation does not cover"
+      | why := why.insert f.name s!"a result of {tyWhy f.ret}"
     let irTy := ToExpr.toTypeExpr (α := List (String × IR.Ty) × IR.Ty × List IR.Stmt)
     let r1 ← addDef env (.mkSimple s!"leantoDenIr{k}") irTy (toExpr (f.params, f.ret, f.body))
     let .ok env1 := r1 | why := why.insert f.name "its IR is not a term"
@@ -314,7 +367,7 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
         -- primitive or call outside it); the second when the kernel finds
         -- the unfolded `f_ir` is not the denotation
         let first := (v.detail.splitOn "denFn").length > 1
-        why := why.insert f.name (if first then "a form, primitive or call the denotation does not cover"
+        why := why.insert f.name (if first then s!"outside the denotation: {(blockWhy f.body).getD "a call of a function not denoted"}"
           else s!"the kernel does not find f_ir to be its body's denotation ({v.detail})")
     unless failed.isEmpty do
       done := false
