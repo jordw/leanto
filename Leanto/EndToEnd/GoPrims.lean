@@ -34,6 +34,7 @@ def goLinkedPrims : List Prim := [
   .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
   .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify, .nat_land, .nat_lor, .nat_xor] ++
   -- the float operations that are IEEE's own (not `pow`, `round`, `min`, `max`, the conversions)
+  ([8, 16, 32, 64].flatMap fun a => ["to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint a op) ++
   ([FloatPrim.add, .sub, .mul, .div, .neg, .abs, .sqrt, .floor, .ceil, .eq, .lt, .le, .is_nan, .is_inf, .to_bits, .of_bits,
     .from_uint8, .from_uint16, .from_uint32, .from_uint64, .from_int8, .from_int16, .from_int32, .from_int64].map fun o => Prim.float o) ++
   -- the unsigned fixed-width operations, at each width the IR evaluates

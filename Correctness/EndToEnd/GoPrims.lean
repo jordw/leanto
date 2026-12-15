@@ -554,6 +554,19 @@ def GoLinkU : Nat → String → Prop
       v = .uint w (goUOfNat w a)
   | _, _ => False
 
+-- model: the conversion `intT(x)` of a signed integer `x` to `intT` keeps its low T bits, two's
+-- complement (the Go specification, "Conversions between numeric types": "When converting between
+-- integer types, if the value is a signed integer, it is sign extended to implicit infinite
+-- precision; otherwise it is zero extended. It is then truncated to fit in the result type's
+-- size"); in range it is the identity.
+def goSConv (t : Nat) (i : Int) : Int := wrapS t i
+
+/-- A signed width Go has (`int8` .. `int64`). -/
+def SConv (s t : Nat) (op : String) : Prop :=
+  ∀ (i : Int), -2 ^ (s - 1) ≤ i → i < 2 ^ (s - 1) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+    (st st' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint s op) [.sint s i]) p st = .ok (v, st') → v = .sint t (goSConv t i)
+
 /-- The link of a signed fixed-width primitive (only `int64`, Go's native signed type). -/
 def GoLinkS : Nat → String → Prop
   | 64, "add" => SBin "add" goSAdd
@@ -564,6 +577,10 @@ def GoLinkS : Nat → String → Prop
   | 64, "eq" => SRel "eq" goSEq
   | 64, "lt" => SRel "lt" goSLt
   | 64, "le" => SRel "le" goSLe
+  | s, "to_sint8" => SConv s 8 "to_sint8"
+  | s, "to_sint16" => SConv s 16 "to_sint16"
+  | s, "to_sint32" => SConv s 32 "to_sint32"
+  | s, "to_sint64" => SConv s 64 "to_sint64"
   | 64, "of_nat" => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap (.sint 64 "of_nat") [.nat a.val]) p s = .ok (v, s') → v = .sint 64 (sintOfNat64 a)
@@ -2517,6 +2534,230 @@ theorem link_float_from_int64 : GoLink (.float .from_int64) := by
   rw [float_from_int64_run] at h
   exact (Prod.mk.inj (Except.ok.inj h)).1.symm
 
+theorem sint8_to_sint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 8 "to_sint8") [.sint 8 i]) p s = .ok (.sint 8 (Int8.ofInt i).toInt, s) := by rfl
+theorem link_sint8_to_sint8 : GoLink (.sint 8 "to_sint8") := by
+  show GoLinkS 8 "to_sint8"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_to_sint8_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  unfold goSConv wrapS
+  rw [Int8.toInt_ofInt]
+
+theorem sint8_to_sint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 8 "to_sint16") [.sint 8 i]) p s = .ok (.sint 16 (Int16.ofInt i).toInt, s) := by rfl
+theorem link_sint8_to_sint16 : GoLink (.sint 8 "to_sint16") := by
+  show GoLinkS 8 "to_sint16"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_to_sint16_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  unfold goSConv wrapS
+  rw [Int16.toInt_ofInt]
+
+theorem sint8_to_sint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 8 "to_sint32") [.sint 8 i]) p s = .ok (.sint 32 (Int32.ofInt i).toInt, s) := by rfl
+theorem link_sint8_to_sint32 : GoLink (.sint 8 "to_sint32") := by
+  show GoLinkS 8 "to_sint32"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_to_sint32_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  unfold goSConv wrapS
+  rw [Int32.toInt_ofInt]
+
+theorem sint8_to_sint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 8 "to_sint64") [.sint 8 i]) p s = .ok (.sint 64 (Int64.ofInt i).toInt, s) := by rfl
+theorem link_sint8_to_sint64 : GoLink (.sint 8 "to_sint64") := by
+  show GoLinkS 8 "to_sint64"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_to_sint64_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 64) ?_
+  unfold goSConv wrapS
+  rw [Int64.toInt_ofInt]
+
+theorem sint16_to_sint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 16 "to_sint8") [.sint 16 i]) p s = .ok (.sint 8 (Int8.ofInt i).toInt, s) := by rfl
+theorem link_sint16_to_sint8 : GoLink (.sint 16 "to_sint8") := by
+  show GoLinkS 16 "to_sint8"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_to_sint8_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  unfold goSConv wrapS
+  rw [Int8.toInt_ofInt]
+
+theorem sint16_to_sint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 16 "to_sint16") [.sint 16 i]) p s = .ok (.sint 16 (Int16.ofInt i).toInt, s) := by rfl
+theorem link_sint16_to_sint16 : GoLink (.sint 16 "to_sint16") := by
+  show GoLinkS 16 "to_sint16"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_to_sint16_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  unfold goSConv wrapS
+  rw [Int16.toInt_ofInt]
+
+theorem sint16_to_sint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 16 "to_sint32") [.sint 16 i]) p s = .ok (.sint 32 (Int32.ofInt i).toInt, s) := by rfl
+theorem link_sint16_to_sint32 : GoLink (.sint 16 "to_sint32") := by
+  show GoLinkS 16 "to_sint32"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_to_sint32_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  unfold goSConv wrapS
+  rw [Int32.toInt_ofInt]
+
+theorem sint16_to_sint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 16 "to_sint64") [.sint 16 i]) p s = .ok (.sint 64 (Int64.ofInt i).toInt, s) := by rfl
+theorem link_sint16_to_sint64 : GoLink (.sint 16 "to_sint64") := by
+  show GoLinkS 16 "to_sint64"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_to_sint64_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 64) ?_
+  unfold goSConv wrapS
+  rw [Int64.toInt_ofInt]
+
+theorem sint32_to_sint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 32 "to_sint8") [.sint 32 i]) p s = .ok (.sint 8 (Int8.ofInt i).toInt, s) := by rfl
+theorem link_sint32_to_sint8 : GoLink (.sint 32 "to_sint8") := by
+  show GoLinkS 32 "to_sint8"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_to_sint8_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  unfold goSConv wrapS
+  rw [Int8.toInt_ofInt]
+
+theorem sint32_to_sint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 32 "to_sint16") [.sint 32 i]) p s = .ok (.sint 16 (Int16.ofInt i).toInt, s) := by rfl
+theorem link_sint32_to_sint16 : GoLink (.sint 32 "to_sint16") := by
+  show GoLinkS 32 "to_sint16"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_to_sint16_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  unfold goSConv wrapS
+  rw [Int16.toInt_ofInt]
+
+theorem sint32_to_sint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 32 "to_sint32") [.sint 32 i]) p s = .ok (.sint 32 (Int32.ofInt i).toInt, s) := by rfl
+theorem link_sint32_to_sint32 : GoLink (.sint 32 "to_sint32") := by
+  show GoLinkS 32 "to_sint32"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_to_sint32_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  unfold goSConv wrapS
+  rw [Int32.toInt_ofInt]
+
+theorem sint32_to_sint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 32 "to_sint64") [.sint 32 i]) p s = .ok (.sint 64 (Int64.ofInt i).toInt, s) := by rfl
+theorem link_sint32_to_sint64 : GoLink (.sint 32 "to_sint64") := by
+  show GoLinkS 32 "to_sint64"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_to_sint64_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 64) ?_
+  unfold goSConv wrapS
+  rw [Int64.toInt_ofInt]
+
+theorem sint64_to_sint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 64 "to_sint8") [.sint 64 i]) p s = .ok (.sint 8 (Int8.ofInt i).toInt, s) := by rfl
+theorem link_sint64_to_sint8 : GoLink (.sint 64 "to_sint8") := by
+  show GoLinkS 64 "to_sint8"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint64_to_sint8_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  unfold goSConv wrapS
+  rw [Int8.toInt_ofInt]
+
+theorem sint64_to_sint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 64 "to_sint16") [.sint 64 i]) p s = .ok (.sint 16 (Int16.ofInt i).toInt, s) := by rfl
+theorem link_sint64_to_sint16 : GoLink (.sint 64 "to_sint16") := by
+  show GoLinkS 64 "to_sint16"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint64_to_sint16_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  unfold goSConv wrapS
+  rw [Int16.toInt_ofInt]
+
+theorem sint64_to_sint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 64 "to_sint32") [.sint 64 i]) p s = .ok (.sint 32 (Int32.ofInt i).toInt, s) := by rfl
+theorem link_sint64_to_sint32 : GoLink (.sint 64 "to_sint32") := by
+  show GoLinkS 64 "to_sint32"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint64_to_sint32_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  unfold goSConv wrapS
+  rw [Int32.toInt_ofInt]
+
+theorem sint64_to_sint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.sint 64 "to_sint64") [.sint 64 i]) p s = .ok (.sint 64 (Int64.ofInt i).toInt, s) := by rfl
+theorem link_sint64_to_sint64 : GoLink (.sint 64 "to_sint64") := by
+  show GoLinkS 64 "to_sint64"
+  simp only [GoLinkS, SConv]
+  intro i _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint64_to_sint64_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 64) ?_
+  unfold goSConv wrapS
+  rw [Int64.toInt_ofInt]
+
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
@@ -2610,6 +2851,28 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
   case sint b op =>
+    by_cases hc : op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64"
+    · have hb : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64 := by
+        simp [goLinked, goLinkedPrims] at h
+        grind
+      rcases hc with rfl | rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl | rfl <;>
+        first
+          | exact link_sint8_to_sint8
+          | exact link_sint8_to_sint16
+          | exact link_sint8_to_sint32
+          | exact link_sint8_to_sint64
+          | exact link_sint16_to_sint8
+          | exact link_sint16_to_sint16
+          | exact link_sint16_to_sint32
+          | exact link_sint16_to_sint64
+          | exact link_sint32_to_sint8
+          | exact link_sint32_to_sint16
+          | exact link_sint32_to_sint32
+          | exact link_sint32_to_sint64
+          | exact link_sint64_to_sint8
+          | exact link_sint64_to_sint16
+          | exact link_sint64_to_sint32
+          | exact link_sint64_to_sint64
     have hop : b = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "of_nat") := by
       simp [goLinked, goLinkedPrims] at h
