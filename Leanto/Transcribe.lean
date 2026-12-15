@@ -19,14 +19,19 @@ Refusing is the default. A function is printed only if
   cannot disagree. A comparison (`…_lt`, `…_le`, `…_eq`) whose table entry is a
   `Decidable` instance prints as the proposition it decides; the five Nat
   operations print as their notation (the same functions);
-* every form is one the printer knows: `let`, `return`, `if`, a `match` on a
+* every form is one the printer knows: `let`, `return`, `if`, a `declare`
+  followed by an `if` or `match` each of whose paths ends by assigning it
+  (printed as a `let` of that value), a `match` on a
   `List`, an `Option` or a user inductive or structure, a field access, a
   constructor application (its fields by name, all of them, so a proof field
   the IR erases refuses it), a lambda, an application of a local function
   value, a call of another printed function, a literal of Nat, Bool, String
   or unit, a variable;
-* its Lean signature has the IR's parameters: no type parameters, and as many
-  explicit arguments as the IR has parameters (erased arguments are refused);
+* its Lean signature has the IR's parameters: as many explicit arguments as
+  the IR has parameters (erased arguments are refused), and each type
+  parameter an implicit binder of its name (such a function is printed as
+  `def f_ir : type_of% @f := fun {a} [_] (x : T) … => body`, the k-th
+  implicit type binder named as the IR's k-th type parameter);
 * it is not in a mutual recursion, and every call goes to a function that is
   printed too (a callee that is refused refuses its callers).
 Anything else is refused with a reason (`-- refused f: <category>: <detail>`),
@@ -111,6 +116,46 @@ def userType? (tn : Name) : MetaM (Option UserType) := do
     ctors := ctors ++ [(Leanto.Lower.sanitizeField c, { lean := c, fields })]
   return some { numParams := iv.numParams, ctors }
 
+/-- A binder of a Lean signature: an implicit one whose type is a universe (a
+type parameter), any other implicit one, an instance, or an explicit one (an
+IR parameter, in order). -/
+inductive Binder where
+  | typeParam
+  | implicit
+  | inst
+  | explicit
+  deriving Inhabited, BEq
+
+/-- The binders of a Lean type (its syntactic `∀`s), in order. -/
+def binderKinds : Expr → List Binder
+  | .forallE _ d b bi =>
+    (if bi.isExplicit then .explicit else if bi.isInstImplicit then .inst
+     else if d.isSort then .typeParam else .implicit) :: binderKinds b
+  | _ => []
+
+/-- The Lean signature of a function with type parameters: its binders, and
+whether the IR has a parameter for each instance binder (lowering passes a
+type class's dictionary as an argument, `inst : BEq a`) or for none. -/
+structure Sig where
+  binders : List Binder
+  instArgs : Bool
+  deriving Inhabited
+
+/-- The signature of `f` against its IR parameters, or why they do not match:
+the IR's parameters are the Lean signature's explicit binders, or its instance
+and explicit binders, in order; its type parameters are the implicit binders
+whose type is a universe, in order. -/
+def sigOf (f : IR.FnDecl) (type : Expr) : Except String Sig := do
+  let bs := binderKinds type
+  let tps := (bs.filter (· == .typeParam)).length
+  unless tps == f.typeParams.length do
+    throw s!"signature: {f.typeParams.length} type parameters in the IR, {tps} implicit type binders in Lean"
+  let expl := (bs.filter (· == .explicit)).length
+  let insts := (bs.filter (· == .inst)).length
+  if f.params.length == expl then return { binders := bs, instArgs := false }
+  if f.params.length == expl + insts then return { binders := bs, instArgs := true }
+  throw s!"signature: {expl} explicit and {insts} instance Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
+
 /-- What a transcription reads: the primitives' functions, the user types, and
 the functions printed in this run (a call of any other function is refused). -/
 structure Env where
@@ -125,6 +170,8 @@ structure Env where
   /-- every function the module lowered: a call of one that is not printed
   is a callee refused, a call of any other is a helper outside the set -/
   known : Std.HashMap Name Unit
+  /-- the signature of each function with type parameters (`Sig`) -/
+  sigs : Std.HashMap Name Sig := {}
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
@@ -223,6 +270,8 @@ def tyText (env : Env) : IR.Ty → Except String String
   -- `Leanto.Nat53` and `Leanto.Int53`: the bounded numbers the prims `n53_*` and `i53_*` are of
   | .bounded false => pure (root "Leanto.Nat53")
   | .bounded true => pure (root "Leanto.Int53")
+  -- a type parameter: the name of the implicit binder `defText` writes for it
+  | .var n => pure (ident n)
   | .fn [] _ => throw "type fn: no argument types"
   | .fn args ret => do
     let as ← args.mapM (tyText env)
@@ -297,7 +346,28 @@ partial def valText (env : Env) : IR.Expr → Except String String
       if env.known.contains f then throw s!"callee refused: {f}"
       throw s!"call helper: {f} (not @[leanto]; not printed)"
     let g ← irName f
-    pure s!"({g}{← argsText env args})"
+    match env.sigs[f]? with
+    | none => pure s!"({g}{← argsText env args})"
+    | some sig =>
+      -- every binder explicit: `_` for the implicit ones (and for the
+      -- instances when the IR passes none), the IR's arguments in order
+      let mut s := s!"(@{g}"
+      let mut rest := args
+      for b in sig.binders do
+        match b with
+        | .typeParam | .implicit => s := s ++ " _"
+        | .inst =>
+          if sig.instArgs then
+            let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
+            rest := r
+            s := s ++ s!" ({← valText env a})"
+          else s := s ++ " _"
+        | .explicit =>
+          let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
+          rest := r
+          s := s ++ s!" ({← valText env a})"
+      unless rest.isEmpty do throw s!"call {f}: more arguments than its signature"
+      pure (s ++ ")")
   | .prim op args => primText env op.name args
   | .field e f => do pure s!"(({← valText env e}).{ident f})"
   | .construct tn ctor args => do
@@ -380,7 +450,42 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
   | .let_ n ty e :: rest => do
     let rhs ← valText env e
     pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
+  -- `declare n` and an `if` or `match` each of whose paths ends by assigning
+  -- `n` (and only `n`): lowering's form of a `let` whose value branches
+  | .declare n ty :: s@(.if_ ..) :: rest | .declare n ty :: s@(.match_ ..) :: rest => do
+    if rest.isEmpty then throw "form declare: no statement after the branch that assigns it"
+    let rhs ← valBlockText env (depth + 1) n [s]
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
+
+/-- A block that ends by assigning `n` (and nothing else) instead of returning,
+as the term of `n`'s value: `blockText` with `n := e` in place of `return e`. -/
+partial def valBlockText (env : Env) (depth : Nat) (n : String) : List IR.Stmt → Except String String
+  | [.assign [(m, e)]] => do
+    unless m == n do throw s!"form assign: of {m}, not of the declared {n}"
+    valText env e
+  | [.if_ c t e] => do
+    let tb ← valBlockText env (depth + 1) n t
+    let eb ← valBlockText env (depth + 1) n e
+    pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
+  | [.match_ s ty arms dflt] => do
+    let scrut ← valText env s
+    let mut alts : List String := []
+    for arm in arms do
+      match arm with
+      | .mk ctor binds body =>
+        let pat ← armPattern env ty ctor binds
+        let rhs ← valBlockText env (depth + 1) n body
+        alts := alts ++ [s!"{pat} => ({rhs})"]
+    if let some d := dflt then
+      alts := alts ++ [s!"_ => ({← valBlockText env (depth + 1) n d})"]
+    pure s!"(match {scrut} with | {" | ".intercalate alts})"
+  | .let_ m ty e :: rest => do
+    if m == n then throw s!"form let: rebinds the declared {n}"
+    let rhs ← valText env e
+    pure s!"(let {ident m} : {← tyText env ty} := {rhs}; {← valBlockText env depth n rest})"
+  | s :: _ => throw s!"form {stmtKind s}: not transcribed here (in a branch that assigns {n})"
+  | [] => throw s!"form declare: a branch does not assign {n}"
 
 /-- The pattern of an arm of a `match` on `ty`: a list, an option, or a user
 type's constructor applied to every field (`_` for a field the arm does not bind). -/
@@ -520,12 +625,14 @@ def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
 
 /-- Why the Lean signature of `f` is not the IR's, if it is not. -/
 def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
-  unless f.typeParams.isEmpty do
-    return some "signature: type parameters are not transcribed yet"
   let some ci := (← getEnv).find? f.name
     | return some s!"signature: {f.name} is not in the environment"
   let k := explicitArity ci.type
-  if k != f.params.length then
+  -- with type parameters, the signature `sigOf` reads (the `fun` `defText`
+  -- writes binds the k-th implicit type binder by the IR's k-th type parameter)
+  unless f.typeParams.isEmpty do
+    if let .error why := sigOf f ci.type then return some why
+  if f.typeParams.isEmpty && k != f.params.length then
     return some s!"signature: {k} explicit Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
   -- `USize` and `UInt64` are one IR type (`uint 64`, Lower/Basic.lean): a
   -- signature with a `USize` would print as a `UInt64` one, and not typecheck
@@ -537,11 +644,38 @@ def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body }
   let g ← irName f.name
+  let ret ← tyText env f.ret
+  let body ← blockText env 0 f.body
+  if let some sig := env.sigs[f.name]? then
+    -- type parameters: f's own Lean type (`type_of%`, universes and
+    -- instances included), its binders introduced in order: the k-th
+    -- implicit type binder named as the IR's k-th type parameter (the IR's
+    -- type variables), any other implicit one and an instance anonymously,
+    -- an explicit one as the IR's parameter
+    let mut binders := ""
+    let mut ps := f.params
+    let mut tps := f.typeParams
+    for b in sig.binders do
+      match b with
+      | .typeParam =>
+        let t :: rest := tps | throw "signature: more implicit type binders than type parameters"
+        tps := rest
+        binders := binders ++ s!" \{{ident t}}"
+      | .implicit => binders := binders ++ " {_}"
+      | .inst =>
+        if sig.instArgs then
+          let (p, t) :: rest := ps | throw "signature: more instance binders than IR parameters"
+          ps := rest
+          binders := binders ++ s!" [{ident p} : {← tyText env t}]"
+        else binders := binders ++ " [_]"
+      | .explicit =>
+        let (p, t) :: rest := ps | throw "signature: more explicit binders than IR parameters"
+        ps := rest
+        binders := binders ++ s!" ({ident p} : {← tyText env t})"
+    return s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
   let mut binders := ""
   for (p, t) in f.params do
     binders := binders ++ s!" ({ident p} : {← tyText env t})"
-  let ret ← tyText env f.ret
-  let body ← blockText env 0 f.body
   pure s!"def {g}{binders} : {ret} :=\n  {body}"
 
 /-- Each function of `fns`, in order, with its printed definition or the reason
@@ -553,8 +687,13 @@ def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except 
     acc ++ f.params.flatMap (fun p => tyRefs p.2) ++ tyRefs f.ret ++ typeRefsS f.body) ([] : List Name)
   let types ← (userTypes refs).run'
   let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
+  let mut sigs : Std.HashMap Name Sig := {}
+  for f in fns do
+    unless f.typeParams.isEmpty do
+      if let some ci := (← getEnv).find? f.name then
+        if let .ok sig := sigOf f ci.type then sigs := sigs.insert f.name sig
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
+    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns

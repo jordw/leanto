@@ -149,14 +149,33 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) : List String := I
 
 /-- The command `theorem leantoValidate<k> : f = g`, proved by `tactic` (after
 `funext` of the arguments), with the `#print axioms` that checks it. -/
-def theoremText (k : Nat) (f g : Name) (arity : Nat) (tactic : String) : String :=
+def theoremText (k : Nat) (f g : Name) (arity : Nat) (tactic : String)
+    (binders : Option (List Transcribe.Binder) := none) : String :=
   let fs := toString f
   let gs := toString g
   let argText := " ".intercalate ((List.range arity).map (s!"v{·}"))
   let intro := if arity > 0 then s!"  funext {argText}\n" else ""
-  "set_option maxRecDepth 2000 in\n" ++
-  s!"theorem leantoValidate{k} : {fs} = {gs} := by\n{intro}  {tactic}\n" ++
-  s!"#print axioms leantoValidate{k}\n"
+  match binders with
+  | none =>
+    "set_option maxRecDepth 2000 in\n" ++
+    s!"theorem leantoValidate{k} : {fs} = {gs} := by\n{intro}  {tactic}\n" ++
+    s!"#print axioms leantoValidate{k}\n"
+  | some bs =>
+    -- type parameters: the equation of the functions with every binder
+    -- explicit, and `funext` of all of them (the explicit ones `v<i>`)
+    let names := Id.run do
+      let mut out : List String := []
+      let mut i := 0
+      let mut j := 0
+      for b in bs do
+        match b with
+        | .explicit => out := out ++ [s!"v{i}"]; i := i + 1
+        | _ => out := out ++ [s!"t{j}"]; j := j + 1
+      return out
+    let intro := if names.isEmpty then "" else s!"  funext {" ".intercalate names}\n"
+    "set_option maxRecDepth 2000 in\n" ++
+    s!"theorem leantoValidate{k} : @{fs} = @{gs} := by\n{intro}  {tactic}\n" ++
+    s!"#print axioms leantoValidate{k}\n"
 
 /-- The verdict of `fn` from the messages of its proof chunk. -/
 def verdictOf (fn : Name) (r : Except String MessageLog) : IO Verdict := do
@@ -343,7 +362,9 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     let lemmas := (hintLemmas.filter env.contains).map toString ++ proved.toList
     let mut verdict : Verdict := { fn := f.name, proved := false, why := "no proof of the transcription by the automation" }
     for tac in tactics f.name g f.params.length lemmas do
-      let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac) env
+      let bs := if f.typeParams.isEmpty then none
+        else (env.find? f.name).map (Transcribe.binderKinds ·.type)
+      let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
       let v ← verdictOf f.name r
       if v.proved then
         env := env'
