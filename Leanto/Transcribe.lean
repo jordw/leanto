@@ -121,6 +121,8 @@ fields in order (Lean's name, and whether it is a proof, which the IR erases). -
 structure CtorShape where
   lean : Name
   fields : List (String × Bool)
+  /-- the head constant of each field's type (`headName`), by field name -/
+  heads : List (String × String) := []
 
 /-- A user inductive or structure: its number of type parameters, and its
 constructors by the IR's name (`Lower.sanitizeField` of the Lean name). -/
@@ -135,12 +137,14 @@ def userType? (tn : Name) : MetaM (Option UserType) := do
   for c in iv.ctors do
     let some (.ctorInfo cv) := (← getEnv).find? c | return none
     let fields ← forallTelescopeReducing cv.type fun xs _ => do
-      let mut out : List (String × Bool) := []
+      let mut out : List (String × Bool × String) := []
       for x in xs.extract cv.numParams xs.size do
         let d ← x.fvarId!.getDecl
-        out := out ++ [(toString d.userName, ← isProp d.type)]
+        out := out ++ [(toString d.userName, ← isProp d.type, headName (← whnfR d.type))]
       pure out
-    ctors := ctors ++ [(Leanto.Lower.sanitizeField c, { lean := c, fields })]
+    ctors := ctors ++ [(Leanto.Lower.sanitizeField c,
+      { lean := c, fields := fields.map (fun (n, p, _) => (n, p)),
+        heads := fields.map (fun (n, _, h) => (Leanto.Lower.sanitizeField (.mkSimple n), h)) })]
   return some { numParams := iv.numParams, ctors }
 
 /-- The Lean signature of a function with type parameters: its binders, and
@@ -182,6 +186,8 @@ structure Env where
   known : Std.HashMap Name Unit
   /-- the signature of each function with type parameters (`Sig`) -/
   sigs : Std.HashMap Name Sig := {}
+  /-- each lowered function's IR result type (the container a call returns) -/
+  rets : Std.HashMap Name IR.Ty := {}
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
@@ -193,6 +199,34 @@ def containerHead? : IR.Ty → Option String
   | .list _ => some "List"
   | .option _ => some "Option"
   | .string => some "String"
+  | _ => none
+
+/-- The container an argument of a primitive is, if the printer knows it: a
+variable's or a call's IR type, or a field's Lean type when every user type
+with a field of that name agrees on it. -/
+def argContainer? (env : Env) : IR.Expr → Option String
+  | .var n => (env.vars.getD n none).bind containerHead?
+  | .call f _ => env.rets[f]?.bind containerHead?
+  | .field e fld =>
+    -- the field of a value whose user type is known: that type's field
+    let owner : Option Name := match e with
+      | .var n => match env.vars.getD n none with
+        | some (.named t _) => some t
+        | _ => none
+      | .call f _ => match env.rets[f]? with
+        | some (.named t _) => some t
+        | _ => none
+      | _ => none
+    let exact := owner.bind fun t => env.types[t]?.bind fun ut =>
+      (ut.ctors.filterMap fun (_, cs) => cs.heads.lookup fld).head?
+    if let some h := exact then
+      if containerNames.contains h then some h else none
+    else
+    let hs := env.types.toList.flatMap fun (_, ut) =>
+      ut.ctors.filterMap fun (_, cs) => cs.heads.lookup fld
+    match hs.eraseDups with
+    | [h] => if containerNames.contains h then some h else none
+    | _ => none
   | _ => none
 
 /-- Add a local of type `t` named `n`: a name bound at two types is `none`. -/
@@ -428,9 +462,7 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
   let withInst := fns.filter fun c =>
     c.arity < args.length && c.arity + (c.binders.filter (· == .inst)).length == args.length
   if sized.isEmpty && !withInst.isEmpty then
-    let argContainers : List String := args.filterMap fun a => match a with
-      | .var n => (env.vars.getD n none).bind containerHead?
-      | _ => none
+    let argContainers : List String := args.filterMap (argContainer? env)
     let fits := withInst.filter fun c => argContainers.all fun h =>
       c.heads.contains h || !(c.heads.any containerNames.contains)
     let some c := fits[0]? |
@@ -451,9 +483,7 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
   -- one primitive stands for several Lean functions by container (`list_map` is
   -- `List.map` and `Array.map`, and `ByteArray.foldl`): the containers of the
   -- variable arguments pick the ones they fit; a container-less candidate fits any
-  let argContainers : List String := args.filterMap fun a => match a with
-    | .var n => (env.vars.getD n none).bind containerHead?
-    | _ => none
+  let argContainers : List String := args.filterMap (argContainer? env)
   let fits := sized.filter fun c => argContainers.all fun h =>
     c.heads.contains h || !(c.heads.any containerNames.contains)
   -- `List.mapTR` and `List.map` are one function: the plain name
@@ -738,8 +768,9 @@ def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except 
     unless f.typeParams.isEmpty do
       if let some ci := (← getEnv).find? f.name then
         if let .ok sig := sigOf f ci.type then sigs := sigs.insert f.name sig
+  let rets : Std.HashMap Name IR.Ty := fns.foldl (fun m f => m.insert f.name f.ret) {}
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs }
+    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs, rets }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns
