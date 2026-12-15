@@ -68,11 +68,13 @@ def strictEq : TVal → TVal → Option Bool
 
 -- model: ECMAScript binary operators on the types the subset uses: `+ - *` on `bigint`
 -- are exact (H1, Correctness/Runtime/HostTS.lean), `+` on strings concatenates, `+` on
--- `number` adds, `<` and `<=` on `bigint` are the order of the integers.
+-- `number` adds exactly while the sum is below 2^53 (IEEE 754 binary64 represents every
+-- integer up to 2^53, ECMA-262 Number::add rounds to nearest; above it the model has no
+-- value), `<` and `<=` on `bigint` are the order of the integers.
 def binOp : BinOp → TVal → TVal → Option TVal
   | .add, .big a, .big b => some (.big (a + b))
   | .add, .str a, .str b => some (.str (a ++ b))
-  | .add, .num a, .num b => some (.num (a + b))
+  | .add, .num a, .num b => if a + b < 2 ^ 53 then some (.num (a + b)) else none
   | .sub, .big a, .big b => some (.big (a - b))
   | .mul, .big a, .big b => some (.big (a * b))
   | .eqq, a, b => (strictEq a b).map .bool

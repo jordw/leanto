@@ -98,6 +98,7 @@ theorem binOp_solid {o : BinOp} {a b t : TVal} (h : binOp o a b = some t) : KOk 
   split at h <;> first
     | (cases h; exact ⟨by simp, by simp⟩)
     | (obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h; exact ⟨by simp, by simp⟩)
+    | (split at h <;> first | (cases h; exact ⟨by simp, by simp⟩) | cases h)
     | cases h
 
 theorem unOp_solid {o : UnOp} {a t : TVal} (h : unOp o a = some t) : KOk .solid t := by
