@@ -1483,7 +1483,7 @@ knowingly (there is no "verified" tier):
   functions are tested against Lean, not proved.
 
 A practical production gate is `--proofs Specs Proofs --require-spec=all`
-for every language, plus `--require-proved` for TypeScript or Rust when the
+for every language, plus `--require-proved` for TypeScript, Rust or Java when the
 exported functions are inside today's proved subset (check `leanto validate`
 or the generated doc labels first). Generated-code conformance still comes
 from the replay/vector/fuzz suites, not from the Lean proofs.
@@ -1609,10 +1609,10 @@ repository, which has them; a host project gets the proofs that need none of
 them. The numbers for leanto's own fixtures and examples are in
 [findings.md](findings.md).
 
-**`--require-proved` (TypeScript and Rust only today).** `--require-proved`
+**`--require-proved` (TypeScript, Rust and Java only today).** `--require-proved`
 implies `--validate` and refuses to write when any exported function is not
 proved end to end; the error gives its first failing link. It is accurate for
-TypeScript and Rust only: Python, Ruby, Java and Go have no proved backend, so
+TypeScript, Rust and Java only: Python, Ruby and Go have no proved backend, so
 it refuses every function there (see "What to gate in CI" above and
 [end-to-end.md](end-to-end.md) for the current coverage and the named
 transcription hypothesis).
