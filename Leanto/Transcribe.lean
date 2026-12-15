@@ -1027,6 +1027,7 @@ def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
   let seq := if isArray then s!"({ident xs}).toList" else ident xs
   let len := if isArray then s!"({ident xs}).size" else s!"({ident xs}).length"
   let letNames := " ".intercalate ((List.range lets.length).map (s!"l{·}"))
+  let simps := ", ".intercalate ((List.range lets.length).map (s!"l{·}") ++ [s!"getElem!_pos {ident xs} i hb"])
   some (s!"theorem {gName}_fold ({ident xs} : {xsT}) ({ident i} : _root_.Nat) ({ident st} : {stT}) :\n" ++
     s!"    {gName} {ident xs} {ident i} {ident st} = _root_.List.foldl (fun ({ident st} : {stT}) ({ident x} : {xT}) => ({lam})) {ident st} (({seq}).drop {ident i}) := by\n" ++
     s!"  fun_induction {gName} {ident xs} {ident i} {ident st} with\n" ++
@@ -1035,7 +1036,12 @@ def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
     s!"    have hb : i < {len} := by omega\n" ++
     s!"    rw [ih]\n" ++
     s!"    conv => rhs; rw [_root_.List.drop_eq_getElem_cons (by simpa using hb)]\n" ++
-    s!"    simp [{", ".intercalate ((List.range lets.length).map (s!"l{·}"))}, getElem!_pos {ident xs} i hb]\n")
+    -- the step at once: `simp` alone would fold `xs[i] :: xs.drop (i+1)`
+    -- back into `xs.drop i` (`List.getElem_cons_drop`)
+    s!"    rw [_root_.List.foldl_cons]\n" ++
+    s!"    first\n" ++
+    s!"      | (simp only [{simps}]; done)\n" ++
+    s!"      | simp [{simps}]\n")
 
 /-- Each function of `fns`, in order, with its printed definition or the reason
 it is refused. Refused functions are dropped from the names other functions
