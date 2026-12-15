@@ -14,7 +14,7 @@ proposals/proofs-0.8.md, B.1: typed transcription, not a value relation).
 
 Refusing is the default. A function is printed only if
 * every primitive has a Lean function in `Lower.primTable` (or
-  `Lower.constructorPrims`) taking as many explicit arguments as the IR gives
+  `Lower.constructorPrims`, or the map tables `mapPrims` and `orderedPrims`) taking as many explicit arguments as the IR gives
   it. These are read from the tables at run time, so the printer and lowering
   cannot disagree. A comparison (`…_lt`, `…_le`, `…_eq`) whose table entry is a
   `Decidable` instance prints as the proposition it decides; the five Nat
@@ -77,7 +77,11 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
   -- a transcribe-only entry whose name lowering maps is the table's entry, read once
   let transcribeOnly := Leanto.Lower.transcribeOnlyPrims.filter fun e =>
     !(Leanto.Lower.primTable.any (·.1 == e.1))
-  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly do
+  -- the map tables: `Std.HashMap` and `Std.TreeMap`'s operations (not a set's,
+  -- which appends the unit value lowering gives a set's element)
+  let maps := Leanto.Lower.mapPrims ++
+    (Leanto.Lower.orderedPrims.filterMap fun (n, op, unit) => if unit then none else some (n, op))
+  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly ++ maps do
     let some ci := (← getEnv).find? n | continue
     let (arity, decidable, heads) ← forallTelescopeReducing ci.type fun xs body => do
       let mut k := 0
@@ -274,6 +278,8 @@ def tyText (env : Env) : IR.Ty → Except String String
   | .bounded true => pure (root "Leanto.Int53")
   -- a type parameter: the name of the implicit binder `defText` writes for it
   | .var n => pure (ident n)
+  | .map k v => do pure s!"({root "Std.HashMap"} {← tyText env k} {← tyText env v})"
+  | .tmap k v => do pure s!"({root "Std.TreeMap"} {← tyText env k} {← tyText env v})"
   | .fn [] _ => throw "type fn: no argument types"
   | .fn args ret => do
     let as ← args.mapM (tyText env)
@@ -403,6 +409,8 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
   match name, args with
   | "panic", [_, d] => return (← valText env d)
   | "panic_unless", [_, _, e] => return (← valText env e)
+  -- an empty map: `∅`, at the type of the `let` lowering binds it with
+  | "map_empty", [] => return "(∅)"
   | "enum_eq", [a, b] =>
     return s!"(decide (({← valText env a}).ctorIdx = ({← valText env b}).ctorIdx))"
   | _, _ => pure ()
