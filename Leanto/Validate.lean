@@ -280,24 +280,226 @@ end
 /-- The term `x.2.2…1` that is the `i`-th argument of an uncurried tuple. -/
 def argProj (i : Nat) : String := "x" ++ String.join (List.replicate i ".2") ++ ".1"
 
+/-! ### The universe of user types
+
+The program's structures and inductives the denotation covers, built in
+the environment the transcriptions were elaborated in: for each one, an IR
+encoder (`leantoDenEnc<i>`, the record `.rec_ n c fields` the evaluator's
+`construct` builds, structural), its constructors (IR name, fields, Lean
+constructor), its eliminator (Lean's `match`) and, for a structure, its
+fields; then `UDefOk` of it (`leantoDenOk<i>`), which the kernel checks. A
+type that fails any step is left out, with the types that use it; the
+universe (`leantoDenU`) is the rest, and `leantoDenUOk` is `UnivOk` of it,
+the fact `GOk` needs of it (Correctness/Transcription/Sound.lean). -/
+
+/-- The IR's user types in `t`. -/
+def userRefs : IR.Ty → List Name
+  | .named n [] => [n]
+  | .list t | .option t => userRefs t
+  | .prod a b => userRefs a ++ userRefs b
+  | _ => []
+
+/-- The IR encoding of the Lean value `v` of the covered type `u`, as text:
+`enc M u v` unfolded, with each user type's encoder by `encName`. -/
+partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : String :=
+  let V := "Leanto.IR.Eval.Val"
+  match u with
+  | .nat => s!"({V}.nat {v})"
+  | .int => s!"({V}.int {v})"
+  | .bool => s!"({V}.bool {v})"
+  | .string => s!"({V}.str {v})"
+  | .unit => s!"{V}.unit"
+  | .list t => s!"({V}.list ({v}.map (fun y => {encText encName t "y"})))"
+  | .option t => s!"({V}.opt ({v}.map (fun y => {encText encName t "y"})))"
+  | .prod a b => s!"({V}.prod {encText encName a s!"{v}.1"} {encText encName b s!"{v}.2"})"
+  | .user n => s!"(Leanto.Denote.notUndef ({encName n} {v}))"
+
+/-- A user type, ready to print: its IR name, its Lean constructors with
+their IR names and fields, and whether it is a structure. -/
+structure UserTy where
+  name : Name
+  ctors : List (Name × String × List (String × Denote.STy))
+  struct : Bool
+
+/-- The user type `d` as the universe would hold it, or why it cannot. -/
+def userTyOf (env : Environment) (d : IR.TypeDecl) : Except String UserTy := do
+  let (n, struct, irCtors) ← match d with
+    | .struct n [] fs => pure (n, true, [((none : Option String), fs.map fun f => (f.name, f.ty))])
+    | .enum n cs _ => pure (n, false, cs.map fun c => (some c, []))
+    | .union n [] cs => pure (n, false, cs.map fun c => (some c.name, c.fields.map fun f => (f.name, f.ty)))
+    | _ => throw "it has type parameters"
+  if isPrivateName n then throw "it is private"
+  let some (.inductInfo iv) := env.find? n | throw "it is not an inductive type of the environment"
+  unless iv.numParams == 0 && iv.numIndices == 0 do
+    throw "it has parameters or indices"
+  unless iv.ctors.length == irCtors.length do
+    throw s!"{iv.ctors.length} Lean constructors, {irCtors.length} in the IR"
+  let mut ctors := []
+  for (c, (irName, fs)) in iv.ctors.zip irCtors do
+    let some (.ctorInfo cv) := env.find? c | throw s!"{c} is not a constructor"
+    let name := Lower.sanitizeField c
+    if let some m := irName then
+      unless m == name do throw s!"the IR's constructor {m} is not Lean's {name}"
+    unless cv.numFields == fs.length do
+      throw s!"{c} has {cv.numFields} fields, {fs.length} in the IR (an erased field)"
+    let mut tys := []
+    for (f, t) in fs do
+      let some u := Denote.ofTy t | throw s!"field {f}: {tyWhy t}"
+      tys := tys ++ [(f, u)]
+    ctors := ctors ++ [(c, name, tys)]
+  return { name := n, ctors, struct }
+
+/-- The user types of `types` the universe can hold, users after the types
+they use (a type may hold itself directly, not inside a list, option or
+pair), and why each other one is left out. -/
+def userTysOf (env : Environment) (types : List IR.TypeDecl) :
+    Array UserTy × Std.HashMap Name String := Id.run do
+  let mut why : Std.HashMap Name String := {}
+  let mut cands : Array UserTy := #[]
+  for d in types do
+    match userTyOf env d with
+    | .ok u => cands := cands.push u
+    | .error e => why := why.insert d.name e
+  -- a field's user types: itself directly, or one placed before
+  let mut out : Array UserTy := #[]
+  let mut changed := true
+  while changed do
+    changed := false
+    for u in cands do
+      if out.any (·.name == u.name) then continue
+      let ok := u.ctors.all fun (_, _, fs) => fs.all fun (_, t) =>
+        match t with
+        | .user m => m == u.name || out.any (·.name == m)
+        | _ => (userRefs' t).all fun m => m != u.name && out.any (·.name == m)
+      if ok then
+        out := out.push u
+        changed := true
+  for u in cands do
+    unless out.any (·.name == u.name) do
+      why := why.insert u.name "it holds a type outside the universe, or itself inside a list, option or pair"
+  return (out, why)
+where
+  userRefs' : Denote.STy → List Name
+    | .user m => [m]
+    | .list t | .option t => userRefs' t
+    | .prod a b => userRefs' a ++ userRefs' b
+    | _ => []
+
+/-- The text of a tuple `(a0, a1, ())`. -/
+def tupleText (xs : List String) : String :=
+  "(" ++ ", ".intercalate (xs ++ ["()"]) ++ ")"
+
+/-- Elaborate `text`; its first error, if any. -/
+def elabErr (text : String) (env : Environment) : IO (Environment × Option String) := do
+  let (env', res) ← elabChunk text env
+  let err ← match res with
+    | .ok msgs => pure ((← errorTexts msgs).head?)
+    | .error e => pure (some e)
+  return (if err.isSome then env else env', err.map oneLine)
+
+/-- Build the universe of `types` in `env` (`leantoDenU`, `leantoDenUOk`),
+and say why each type left out is. -/
+def buildUniv (env : Environment) (types : List IR.TypeDecl) :
+    IO (Environment × Std.HashMap Name String) := do
+  let (tys, why0) := userTysOf env types
+  let mut why := why0
+  let mut env := env
+  -- the encoders
+  let mut idx : Std.HashMap Name Nat := {}
+  let mut kept : Array (UserTy × Nat) := #[]
+  for (u, i) in tys.zipIdx do
+    let refs := u.ctors.flatMap fun (_, _, fs) => fs.flatMap fun (_, t) => userTysOf.userRefs' t
+    if let some m := refs.find? (fun m => m != u.name && !idx.contains m) then
+      why := why.insert u.name s!"it holds {m}, left out"
+      continue
+    let idx' := idx.insert u.name i
+    let encName := fun m => s!"leantoDenEnc{idx'.getD m 0}"
+    let arms := u.ctors.map fun (c, name, fs) =>
+      let vs := (List.range fs.length).map (s!"a{·}")
+      let body := s!"Leanto.IR.Eval.Val.rec_ `{u.name} \"{name}\" [" ++
+        ", ".intercalate ((fs.zip vs).map fun ((f, t), v) => s!"(\"{f}\", {encText encName t v})") ++ "]"
+      s!"  | _root_.{c} {" ".intercalate vs} => {body}\n"
+    let text := s!"noncomputable def leantoDenEnc{i} : _root_.{u.name} → Leanto.IR.Eval.Val\n" ++ String.join arms
+    let (env', err) ← elabErr text env
+    if let some e := err then
+      why := why.insert u.name s!"its encoder does not elaborate: {e}"
+      continue
+    env := env'
+    idx := idx'
+    kept := kept.push (u, i)
+  -- the map of Lean types
+  let mText := "noncomputable def leantoDenM : Leanto.Denote.TyMap := fun m =>\n" ++
+    String.join (kept.toList.map fun (u, i) =>
+      s!"  if m = `{u.name} then some ⟨_root_.{u.name}, leantoDenEnc{i}⟩ else\n") ++ "  none\n"
+  let (envM, errM) ← elabErr mText env
+  if let some e := errM then
+    for (u, _) in kept do why := why.insert u.name s!"the map of user types does not elaborate: {e}"
+    let (env', _) ← elabErr "noncomputable def leantoDenU : Leanto.Denote.Univ := ⟨fun _ => none, []⟩\ntheorem leantoDenUOk : Leanto.Denote.UnivOk leantoDenU := trivial\n" env
+    return (env', why)
+  env := envM
+  -- the constructors, eliminator, fields and their facts
+  let mut defs : Array Nat := #[]
+  for (u, i) in kept do
+    let ctorText := fun ((c, name, fs) : Name × String × List (String × Denote.STy)) =>
+      let args := " ".intercalate ((List.range fs.length).map argProj)
+      s!"⟨\"{name}\", [{", ".intercalate (fs.map fun (f, t) => s!"(\"{f}\", {t.text})")}], " ++
+        s!"fun {if fs.isEmpty then "_" else "x"} => (_root_.{c} {args} : _root_.{u.name})⟩"
+    let pats := u.ctors.map fun (c, _, fs) =>
+      let vs := (List.range fs.length).map (s!"a{·}")
+      (s!"_root_.{c} {" ".intercalate vs}", tupleText vs)
+    let sel := fun (k : Nat) (body : String) =>
+      s!"(as{String.join (List.replicate k ".2")}.1 {body})"
+    let elimArms := (pats.zipIdx.map fun ((pat, tup), k) =>
+      s!"    | {pat} => {sel k tup}\n")
+    let orAt := fun (k : Nat) (body : String) =>
+      String.join (List.replicate k "Or.inr (") ++ s!"Or.inl {body}" ++ String.join (List.replicate k ")")
+    let elimProofArms := (pats.zipIdx.map fun ((pat, tup), k) =>
+      s!"    | {pat} => {orAt k s!"⟨{tup}, rfl, rfl⟩"}\n")
+    let ctorsOk := u.ctors.foldr (fun _ acc => s!"⟨fun _ => rfl, {acc}⟩") "trivial"
+    let (projText, projOk) := match u.struct, u.ctors, pats with
+      | true, [c], [(pat, tup)] =>
+        (s!"some ⟨{ctorText c}, fun t => match (t : _root_.{u.name}) with | {pat} => {tup}⟩",
+         s!"fun t => match (t : _root_.{u.name}) with | {pat} => rfl")
+      | _, _, _ => ("none", "trivial")
+    let text :=
+      s!"noncomputable def leantoDenCtors{i} : List (Leanto.Denote.CtorInfo leantoDenM `{u.name}) :=\n" ++
+      s!"  [{", ".intercalate (u.ctors.map ctorText)}]\n" ++
+      s!"noncomputable def leantoDenDef{i} : Leanto.Denote.UDef leantoDenM `{u.name} where\n" ++
+      s!"  ctors := leantoDenCtors{i}\n" ++
+      s!"  elim := fun \{β} t as => (match (t : _root_.{u.name}), (as : Leanto.Denote.Arms leantoDenM `{u.name} β leantoDenCtors{i}) with\n" ++
+      String.join (elimArms.map fun a => a.replace " => " ", as => ") ++ "    )\n" ++
+      s!"  proj := {projText}\n" ++
+      s!"theorem leantoDenOk{i} : Leanto.Denote.UDefOk leantoDenM `{u.name} leantoDenDef{i} :=\n" ++
+      s!"  ⟨{ctorsOk}, fun t _ as => match (t : _root_.{u.name}) with\n" ++ String.join elimProofArms ++
+      s!"    , {projOk}⟩\n" ++
+      s!"#print axioms leantoDenOk{i}\n"
+    let (env', res) ← elabChunk text env
+    let v ← verdictOf (.mkSimple s!"leantoDenOk{i}") res
+    if v.proved then
+      env := env'
+      defs := defs.push i
+    else
+      why := why.insert u.name s!"its constructors' facts are not proved: {oneLine v.detail}"
+  let uText := "noncomputable def leantoDenU : Leanto.Denote.Univ := ⟨leantoDenM, [" ++
+    ", ".intercalate (defs.toList.map fun i => s!"⟨_, leantoDenDef{i}⟩") ++ "]⟩\n" ++
+    "theorem leantoDenUOk : Leanto.Denote.UnivOk leantoDenU :=\n  " ++
+    defs.foldr (fun i acc => s!"⟨leantoDenOk{i}, {acc}⟩") "trivial" ++ "\n"
+  let (envU, errU) ← elabErr uText env
+  if let some e := errU then
+    throw (IO.userError s!"the universe of user types does not elaborate: {e}")
+  return (envU, why)
+
 /-- The functions of `printed` that the kernel accepts as the denotation of
 their plain IR, and why each other one is not. `univText` defines
 `leantoDenU`, the universe of the program's user types. -/
 def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
-    (univText : String := "noncomputable def leantoDenU : Leanto.Denote.Univ := ⟨fun _ => none, []⟩\n") :
-    IO (Std.HashMap Name String) := do
-  let mut env := env
+    (types : List IR.TypeDecl := []) : IO (Std.HashMap Name String) := do
   let mut why : Std.HashMap Name String := {}
   -- the universe of user types
-  let (envU, resU) ← elabChunk univText env
-  let errU ← match resU with
-    | .ok msgs => pure ((← errorTexts msgs).head?)
-    | .error e => pure (some e)
-  if let some e := errU then
-    for (f, _) in printed do
-      why := why.insert f.name s!"the universe of user types does not elaborate: {oneLine e}"
-    return why
-  env := envU
+  let (envU, tyWhy') ← buildUniv env types
+  let mut env := envU
+  let inUniv : Name → Bool := fun n => (envU.find? (.mkSimple "leantoDenM")).isSome &&
+    types.any (·.name == n) && !tyWhy'.contains n
   -- the candidates: covered types, and their IR, name and meaning in the environment
   let mut cands : Array (IR.FnDecl × Name × Nat) := #[]
   let mut k := 0
@@ -307,6 +509,10 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
       | why := why.insert f.name s!"a parameter of {(f.params.find? (Denote.ofTy ·.2 |>.isNone)).map (tyWhy ·.2) |>.getD "?"}"
     let some r := Denote.ofTy f.ret
       | why := why.insert f.name s!"a result of {tyWhy f.ret}"
+    let users := (r :: ps).flatMap userTysOf.userRefs'
+    if let some m := users.find? (!inUniv ·) then
+      why := why.insert f.name s!"the user type {m} is outside the universe: {tyWhy'.getD m "not a type of the program"}"
+      continue
     let irTy := ToExpr.toTypeExpr (α := List (String × IR.Ty) × IR.Ty × List IR.Stmt)
     let r1 ← addDef env (.mkSimple s!"leantoDenIr{k}") irTy (toExpr (f.params, f.ret, f.body))
     let .ok env1 := r1 | why := why.insert f.name "its IR is not a term"
@@ -403,7 +609,7 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
 a changed one (the test of a wrong transcription, tests/validate/Mutant.lean). -/
 def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     (parts : Array (IR.FnDecl × Except String String))
-    (foldLemmas : Std.HashMap Name String := {}) : IO (Array Verdict) := do
+    (foldLemmas : Std.HashMap Name String := {}) (types : List IR.TypeDecl := []) : IO (Array Verdict) := do
   let mut env := env
   let mut byName : Std.HashMap Name Verdict := {}
   let mut todo : Array (IR.FnDecl × String) := #[]
@@ -527,7 +733,7 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     byName := byName.insert f.name verdict
     k := k + 1
   -- link 1 without the hypothesis: which transcriptions are their IR's denotation
-  let den ← denotedOf env printed
+  let den ← denotedOf env printed types
   for (f, _) in printed do
     if let some v := byName[f.name]? then
       let w := den.getD f.name "not checked"
@@ -539,10 +745,11 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
 printed (`Leanto.Transcribe.transcribeParts`), each transcription elaborated
 in `env`, and each equation proved. Returns one verdict per function of
 `fns`, in order. -/
-def verdicts (env : Environment) (fns : Array IR.FnDecl) : IO (Array Verdict) := do
+def verdicts (env : Environment) (fns : Array IR.FnDecl) (types : List IR.TypeDecl := []) :
+    IO (Array Verdict) := do
   let ((parts, lemmas), _) ← (Transcribe.transcribeAll fns).toIO
     { fileName := "<leanto>", fileMap := default } { env }
-  verdictsOf env fns parts lemmas
+  verdictsOf env fns parts lemmas types
 
 /-- `mods` with each exported function's `validated` label set from `vs`
 (one verdict per exported function). -/

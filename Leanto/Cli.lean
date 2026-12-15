@@ -222,7 +222,8 @@ def validateModuleUncached (mod : Name) : IO (Option (Array Leanto.Validate.Verd
   -- every lowered function is transcribed (a helper is a callee of an
   -- exported one, proved first); only the exported ones get a verdict
   let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
-  let vs ← Leanto.Validate.verdicts env fns
+  let types := mods.foldl (init := []) fun acc m => acc ++ m.types
+  let vs ← Leanto.Validate.verdicts env fns types
   return some (vs.filter fun v => tagged.contains v.fn, mods)
 
 initialize validateCache : IO.Ref (Option (Name × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
