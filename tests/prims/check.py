@@ -136,8 +136,10 @@ def pass_gates() -> dict[str, frozenset[str]]:
 
     own = langs(need(r'\[[^\]\n]*\]\.contains langCode then Leanto\.IR\.Own\.run', "ownership pass").group(0))
     freeze = {need(r'langCode == "(\w+)" then Leanto\.IR\.Own\.run mods \(freeze := true\)', "freeze pass").group(1)}
-    inplace = ALL - {need(r'langCode == "(\w+)" then mods else Leanto\.IR\.InPlace\.inPlace', "in-place gate").group(1)}
-    strings = ALL - {need(r'strings := langCode != "(\w+)"', "strings gate").group(1)}
+    inplace = ALL - langs(need(r'let mods := if [^\n]* then mods else Leanto\.IR\.InPlace\.inPlace', "in-place gate").group(0))
+    # where it runs, the in-place pass makes builders of strings too (`strings := true`)
+    need(r'strings := true \} mods', "strings gate")
+    strings = inplace
     erased = langs(need(r'\[[^\]\n]*\]\.contains langCode then Leanto\.IR\.eraseOptionBoxes', "boxed-option erasure").group(0))
     return {"own": frozenset(own | freeze), "freeze": frozenset(freeze), "inplace": frozenset(inplace),
             "strings": frozenset(strings), "erased": frozenset(erased)}
@@ -260,11 +262,22 @@ def unboxed(op: str) -> str:
     return parts[0] if len(parts) == 2 else op
 
 
+# the templates a backend's printer calls in another file: TypeScript writes the
+# primitives the checker reads by TSLower.lean's `primTpl` (Leanto/Backend/TS.lean, `prim`)
+PRINTER_EXTRA = {
+    "TS": ("Leanto/Backend/TSLower.lean", ["primTpl", "opqTpl", "uintTpl", "sintTpl", "binOps", "rtPrims"]),
+}
+
+
 def printer(backend: str) -> tuple[str, str]:
     """The printing functions of a backend's source, and its file."""
     path = f"Leanto/Backend/{backend}.lean"
     text = lean(path)
     parts = [def_text(text, fn) for fn in PRINTER_FUNCS[backend]]
+    if backend in PRINTER_EXTRA:
+        extra, fns = PRINTER_EXTRA[backend]
+        etext = lean(extra)
+        parts += [def_text(etext, fn) for fn in fns]
     return "\n".join(p for p in parts if p), path
 
 

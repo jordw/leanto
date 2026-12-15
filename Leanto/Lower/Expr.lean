@@ -570,8 +570,16 @@ partial def normHead (e : Expr) (fuel : Nat := 32) : FnM Expr := do
     if c == ``Vector.mk then if let some r ← peelAt 4 2 then return r
     if c == ``Vector.toArray then if let some r ← peelAt 3 2 then return r
     if c == ``Vector.cast then if let some r ← peelAt 5 4 then return r
-    if c == ``Array.mk then if let some r ← peelAt 2 1 then return r
-    if c == ``Array.toList || c == ``List.toArray then if let some r ← peelAt 2 1 then return r
+    -- `seqKinds` (TypeScript): the conversions stay, as `array_to_list` (Lower/Prims.lean);
+    -- `Array.mk l` is `l.toArray`
+    let seqKinds := (← getThe State).seqKinds
+    if c == ``Array.mk then
+      if seqKinds then
+        if args.size >= 2 then
+          return mkAppN (mkConst ``List.toArray e.getAppFn.constLevels!) args
+      else if let some r ← peelAt 2 1 then return r
+    if (c == ``Array.toList || c == ``List.toArray) && !seqKinds then
+      if let some r ← peelAt 2 1 then return r
     if c == ``List.attach || c == ``Array.attach then if let some r ← peelAt 2 1 then return r
     if c == ``List.attachWith || c == ``Array.attachWith then if let some r ← peelAt 4 1 then return r
     if c == ``List.unattach || c == ``Array.unattach then if let some r ← peelAt 3 2 then return r
@@ -1218,7 +1226,9 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     queueFn target (some (← read).self)
     return some (← applyConst impl lvls args (.call target))
   | ``List.get?Internal =>
-    if env.contains ``Leanto.Impl.listGet? then
+    -- a list held as an array is indexed (`Leanto.Impl.listGet?`, O(1)); where a list is
+    -- a chain of cells (`seqKinds`, TypeScript) the library's own walk is Lean's O(k)
+    if env.contains ``Leanto.Impl.listGet? && !(← getThe State).seqKinds then
       let impl := ``Leanto.Impl.listGet?
       let target := (← instCall? impl args).getD impl
       queueFn target (some (← read).self)
