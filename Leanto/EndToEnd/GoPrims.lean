@@ -24,7 +24,7 @@ def goLinkedPrims : List Prim := [
   .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
   .list_nil, .list_cons, .bool_not, .bool_and, .bool_or,
   .option_some, .option_none, .option_is_some, .option_is_none, .option_get_d,
-  .prod_mk, .prod_fst, .prod_snd, .list_length, .list_is_empty, .list_append,
+  .prod_mk, .prod_fst, .prod_snd, .list_length, .array_size, .list_is_empty, .list_append,
   .string_append, .string_eq,
   .list_map, .list_foldl, .list_filter, .list_all, .list_any, .list_head, .list_last, .list_head_d,
   .list_reverse, .list_take, .list_dropn, .list_erase_idx, .list_range, .array_push, .array_get_d,

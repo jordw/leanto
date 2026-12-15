@@ -356,6 +356,9 @@ def GoLink : Prim → Prop
   | .list_length => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .list_length [.list xs]) p s = .ok (v, s') →
         (goLen xs).Ok ∧ v = .nat (goLen xs).val
+  | .array_size => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .array_size [.array xs.toArray]) p s = .ok (v, s') →
+        (goLen xs).Ok ∧ v = .nat (goLen xs).val
   | .list_is_empty => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .list_is_empty [.list xs]) p s = .ok (v, s') → v = .bool (goLenIsZero xs)
   | .list_append => ∀ (xs ys : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -674,6 +677,18 @@ theorem link_list_length : GoLink .list_length := by
   intro xs ap p s s' v h
   rw [arms_pure (by unfold evalPrimArms; rfl) h]
   exact ⟨(natOf_spec _).1, by rw [goLen, (natOf_spec _).2]⟩
+theorem link_array_size : GoLink .array_size := by
+  intro xs ap p s s' v h
+  obtain ⟨l, hxs, hv, -⟩ := arms_array_size (evalPrim_ok _ _ _ _ _ _ _ h)
+  have : l = xs := by
+    rcases hxs with h1 | h1
+    · cases h1
+    · have h2 : xs.toArray = l.toArray := by injection h1
+      have := congrArg Array.toList h2
+      simpa using this.symm
+  subst this
+  exact ⟨(natOf_spec _).1, by rw [hv, goLen, (natOf_spec _).2]⟩
+
 theorem link_list_is_empty : GoLink .list_is_empty := by
   intro xs ap p s s' v h
   rw [arms_pure (by unfold evalPrimArms; rfl) h]
@@ -1349,6 +1364,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case prod_snd => exact link_prod_snd
   case list_length => exact link_list_length
   case list_is_empty => exact link_list_is_empty
+  case array_size => exact link_array_size
   case list_append => exact link_list_append
   case string_append => exact link_string_append
   case string_eq => exact link_string_eq
