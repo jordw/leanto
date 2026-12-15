@@ -1,4 +1,5 @@
-import Correctness.Runtime.Go
+import Correctness.Runtime.GoStd
+import Correctness.EndToEnd.RustPrims
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.GoPrims
 
@@ -37,7 +38,8 @@ What each spelling of the generated Go calls:
 namespace Correctness.EndToEnd.Go
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
-open RuntimeGo
+open RuntimeGo HostGo
+open Correctness.EndToEnd.UInt (wOk wOk_cases uops_spec uintOfNat_eq litU arms_uint1 arms_uint2)
 open Lean (Name)
 
 deriving instance DecidableEq for GoNat
@@ -91,25 +93,10 @@ def goOr (a b : Bool) : Bool := a || b
 
 /-! ## Options, pairs, slices and strings: the runtime's types and the host's operators -/
 
-/-- rt.go:1058 `Option[T]`: a value and whether it is a `some`. -/
-structure GoOption (α : Type) where
-  value : α
-  some : Bool
-
-/-- The `Option` a Go `Option[T]` denotes: its value when `some`, else none. -/
-def GoOption.denote {α : Type} (o : GoOption α) : Option α := if o.some then Option.some o.value else none
-
 /- source: runtime/go/rt/rt.go
-func Some[T any](v T) Option[T] { return Option[T]{value: v, some: true} }
-func None[T any]() Option[T]    { return Option[T]{} }
-
 func (o Option[T]) IsSome() bool   { return o.some }
 func (o Option[T]) IsNone() bool   { return !o.some }
 -/
-def goSome {α : Type} (v : α) : GoOption α := ⟨v, true⟩
--- model: `Option[T]{}` is the struct whose fields are their types' zero values (the Go
--- specification, "Composite literals" and "The zero value"): `z` is T's zero value, `some` false.
-def goNone {α : Type} (z : α) : GoOption α := ⟨z, false⟩
 def goIsSome {α : Type} (o : GoOption α) : Bool := o.some
 def goIsNone {α : Type} (o : GoOption α) : Bool := !o.some
 
@@ -123,15 +110,6 @@ func (o Option[T]) GetD(d T) T {
 -/
 def goGetD {α : Type} (o : GoOption α) (d : α) : α := if o.some then o.value else d
 
-/-- rt.go:1131 `Pair[A, B]`. -/
-structure GoPair (α β : Type) where
-  fst : α
-  snd : β
-
-/- source: runtime/go/rt/rt.go
-func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{Fst: a, Snd: b} }
--/
-def goPairOf {α β : Type} (a : α) (b : β) : GoPair α β := ⟨a, b⟩
 -- model: `p.Fst` and `p.Snd` are the fields of the struct `p` (the Go specification, "Selectors").
 def goFst {α β : Type} (p : GoPair α β) : α := p.fst
 def goSnd {α β : Type} (p : GoPair α β) : β := p.snd
@@ -157,6 +135,44 @@ def goConcat {α : Type} (xs ys : List α) : List α := xs ++ ys
 -- operators"), equal exactly when the strings are (UTF-8 is injective).
 def goStrCat (a b : String) : String := a ++ b
 def goStrEq (a b : String) : Bool := decide (a = b)
+
+-- model: `string(r)` for a rune `r` holding a code point (the Go specification, "Conversions to
+-- and from a string type"): the string of the UTF-8 encoding of that code point, i.e. of the
+-- Lean character. `a + string(c)` is then `a` followed by it ("String concatenation").
+def goStrOfRune (c : Char) : String := String.singleton c
+def goStrPush (a : String) (c : Char) : String := goStrCat a (goStrOfRune c)
+
+-- model: a Go `rune` (an `int32`) holds the code point of the Lean `Char` it denotes, and `==`,
+-- `<`, `<=` on runes compare those integers (the Go specification, "Numeric types", "Comparison
+-- operators").
+def goRuneEq (c d : Char) : Bool := decide (c.toNat = d.toNat)
+def goRuneLt (c d : Char) : Bool := decide (c.toNat < d.toNat)
+def goRuneLe (c d : Char) : Bool := decide (c.toNat ≤ d.toNat)
+
+-- model: `uint64(r)` of a rune holding a code point (non-negative, below 2^32) is that number
+-- (the Go specification, "Conversions between numeric types"), and `NatOf` is `Nat{small: n}`
+-- (`natOf`, the canonical Nat of a number below 2^64).
+def goCharToNat (c : Char) : GoNat := natOf c.toNat
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Max(m Nat) Nat {
+	if n.Le(m) {
+		return m
+	}
+	return n
+}
+-/
+def natMax (n m : GoNat) : GoNat := if natLe n m then m else n
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Min(m Nat) Nat {
+	if n.Le(m) {
+		return n
+	}
+	return m
+}
+-/
+def natMin (n m : GoNat) : GoNat := if natLe n m then n else m
 
 /-! ## Canonical representations: `==` is equality of the values -/
 
@@ -233,6 +249,40 @@ theorem natEq_zero {n : GoNat} (hn : n.Ok) : natIsZero n = decide (n.val = 0) :=
   · have : natIsZero n ≠ true := fun e => h ((natIsZero_iff hn).mp e)
     simp [h] at this ⊢; exact this
 
+-- model: `+`, `-`, `*` on `uintN` values (the Go specification, "Arithmetic operators": for
+-- unsigned integers `+`, `-`, `*` are computed modulo 2^N, "Integer overflow"); `==`, `<`, `<=`
+-- compare the numbers ("Comparison operators").
+def goUAdd (w a b : Nat) : Nat := (a + b) % 2 ^ w
+def goUSub (w a b : Nat) : Nat := (a + 2 ^ w - b) % 2 ^ w
+def goUMul (w a b : Nat) : Nat := (a * b) % 2 ^ w
+def goUEq (a b : Nat) : Bool := decide (a = b)
+def goULt (a b : Nat) : Bool := decide (a < b)
+def goULe (a b : Nat) : Bool := decide (a ≤ b)
+
+-- model: `rt.UDiv(a, b)` and `rt.UMod(a, b)` return what `uDiv`, `uMod` (RuntimeGo, Go.lean) return,
+-- as numbers (an in-range quotient or remainder is not negative).
+def goUDiv (a b : Nat) : Nat := (uDiv a b).toNat
+def goUMod (a b : Nat) : Nat := (uMod a b).toNat
+
+-- model: `NatOf(uint64(x))` of a `uintN` value `x` is the canonical Nat of the number `x`
+-- (below 2^64: Go specification, "Conversions between numeric types").
+def goUToNat (x : Nat) : GoNat := natOf x
+
+-- model: `uintN(n.Low64())` (the Go specification, "Conversions between numeric types": a
+-- conversion of an unsigned integer to a narrower type truncates, keeping the low N bits).
+def goUOfNat (w : Nat) (n : GoNat) : Nat := natLow64 n % 2 ^ w
+
+/-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
+to an element and an accumulator (in that order) and returns, `g` returns that value. -/
+def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ x ∈ xs, ∀ a, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [x, a]) p s1 = .ok (y, s2) → g x a = y
+
+/-- A host closure `g` denotes the IR closure `f` on the pairs `zip` makes. -/
+def DenotesZ (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs ys : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ q ∈ xs.zip ys, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [q.1, q.2]) p s1 = .ok (y, s2) → g q.1 q.2 = y
+
 /-! ## The link of each primitive -/
 
 def NatBin (op : Prim) (rt : GoNat → GoNat → GoNat) : Prop :=
@@ -308,6 +358,9 @@ def GoLink : Prim → Prop
   | .list_length => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .list_length [.list xs]) p s = .ok (v, s') →
         (goLen xs).Ok ∧ v = .nat (goLen xs).val
+  | .array_size => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .array_size [.array xs.toArray]) p s = .ok (v, s') →
+        (goLen xs).Ok ∧ v = .nat (goLen xs).val
   | .list_is_empty => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .list_is_empty [.list xs]) p s = .ok (v, s') → v = .bool (goLenIsZero xs)
   | .list_append => ∀ (xs ys : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -317,6 +370,163 @@ def GoLink : Prim → Prop
       (v : Val), runM (evalPrim ap .string_append [.str a, .str b]) p s = .ok (v, s') → v = .str (goStrCat a b)
   | .string_eq => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .string_eq [.str a, .str b]) p s = .ok (v, s') → v = .bool (goStrEq a b)
+  | .list_map => ∀ (f : Val) (xs : List Val) (g : Val → Val) (z : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), Denotes1 ap p f xs g →
+      runM (evalPrim ap .list_map [f, .list xs]) p s = .ok (v, s') → v = .list (goMapFn xs g z)
+  | .list_foldl => ∀ (f init : Val) (xs : List Val) (g : Val → Val → Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes2 ap p f xs g →
+      runM (evalPrim ap .list_foldl [f, init, .list xs]) p s = .ok (v, s') → v = goFoldl xs init g
+  | .list_filter => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_filter [f, .list xs]) p s = .ok (v, s') → v = .list (goFilter xs g)
+  | .list_all => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+      runM (evalPrim ap .list_all [.list xs, f]) p s = .ok (v, s') → v = .bool (goAll xs g)
+  | .list_any => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+      runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') → v = .bool (goAny xs g)
+  | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
+  | .list_partition => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_partition [f, .list xs]) p s = .ok (v, s') →
+      v = .prod (.list (goPartition xs g).1) (.list (goPartition xs g).2)
+  | .list_foldr => ∀ (f init : Val) (xs : List Val) (g : Val → Val → Val) (d : Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes2R ap p f xs g →
+      runM (evalPrim ap .list_foldr [f, init, .list xs]) p s = .ok (v, s') → v = goFoldr xs init g d
+  | .list_zip => ∀ (xs ys : List Val) (z : GoPair Val Val) (da db : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_zip [.list xs, .list ys]) p s = .ok (v, s') →
+      v = .list ((goZip xs ys z da db).map fun q => .prod q.fst q.snd)
+  | .list_zip_with => ∀ (f : Val) (xs ys : List Val) (g : Val → Val → Val) (z da db : Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      DenotesZ ap p f xs ys g →
+      runM (evalPrim ap .list_zip_with [f, .list xs, .list ys]) p s = .ok (v, s') →
+      v = .list (goZipWith xs ys g z da db)
+  | .list_head => ∀ (xs : List Val) (z : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_head [.list xs]) p s = .ok (v, s') →
+      v = .opt (goHead xs z).denote
+  | .list_last => ∀ (xs : List Val) (z : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_last [.list xs]) p s = .ok (v, s') →
+      v = .opt (goLast xs z).denote
+  | .list_head_d => ∀ (xs : List Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_head_d [.list xs, d]) p s = .ok (v, s') → v = goHeadD xs d
+  | .list_reverse => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_reverse [.list xs]) p s = .ok (v, s') →
+      v = .list (goReverse xs)
+  | .list_take => ∀ (n : GoNat) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), n.Ok → GoLen xs.length →
+      runM (evalPrim ap .list_take [.nat n.val, .list xs]) p s = .ok (v, s') → v = .list (sliceTake xs n)
+  | .list_dropn => ∀ (n : GoNat) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), n.Ok → GoLen xs.length →
+      runM (evalPrim ap .list_dropn [.nat n.val, .list xs]) p s = .ok (v, s') → v = .list (sliceDrop xs n)
+  | .list_erase_idx => ∀ (xs : List Val) (i : GoNat) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), i.Ok → GoLen xs.length →
+      runM (evalPrim ap .list_erase_idx [.list xs, .nat i.val]) p s = .ok (v, s') →
+      v = .list (sliceEraseIdx xs i)
+  | .list_range => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_range [.nat a.val]) p s = .ok (v, s') →
+      ∀ r, goRangeNat a = some r → (∀ x ∈ r, x.Ok) ∧ v = .list (r.map fun x => .nat x.val)
+  | .array_push => ∀ (xs : List Val) (x : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .array_push [.array xs.toArray, x]) p s = .ok (v, s') →
+      v = .array (goPush xs x).toArray
+  | .array_get_d => ∀ (xs : List Val) (i : GoNat) (d : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), i.Ok → GoLen xs.length →
+      runM (evalPrim ap .array_get_d [.array xs.toArray, .nat i.val, d]) p s = .ok (v, s') →
+      v = sliceGetD xs i d
+  | .array_extract => ∀ (xs : List Val) (a b : GoNat) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), a.Ok → b.Ok → GoLen xs.length →
+      runM (evalPrim ap .array_extract [.array xs.toArray, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+      v = .array (sliceExtract xs a b).toArray
+  | .list_sum =>
+      (∀ (l : List GoNat), (∀ x ∈ l, x.Ok) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+        (s s' : EvalState) (v : Val),
+        runM (evalPrim ap .list_sum [.list (l.map fun x => Val.nat x.val)]) p s = .ok (v, s') →
+        (goSumNat l).Ok ∧ v = .nat (goSumNat l).val) ∧
+      (∀ (l : List GoInt), (∀ x ∈ l, x.Ok) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+        (s s' : EvalState) (v : Val),
+        runM (evalPrim ap .list_sum [.list (l.map fun x => Val.int x.val)]) p s = .ok (v, s') →
+        (goSumInt l).Ok ∧ (v = .int (goSumInt l).val ∨ (l = [] ∧ v = .nat 0)))
+  | .option_map => ∀ (f : Val) (o : GoOption Val) (g : Val → Val) (z : Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes1 ap p f o.denote.toList g →
+      runM (evalPrim ap .option_map [f, .opt o.denote]) p s = .ok (v, s') →
+      v = .opt (optionMap o g z).denote
+  | .except_ok => ∀ (a zε : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .except_ok [a]) p s = .ok (v, s') → v = .exc (goOk zε a).denote
+  | .except_error => ∀ (a zα : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .except_error [a]) p s = .ok (v, s') → v = .exc (goErr zα a).denote
+  | .nat_repr => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_repr [.nat a.val]) p s = .ok (v, s') →
+      v = .str (goNatString a)
+  | .int_repr => ∀ (a : GoInt), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_repr [.int a.val]) p s = .ok (v, s') →
+      v = .str (goIntString a)
+  | .string_length => ∀ (t : String) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_length [.str t]) p s = .ok (v, s') →
+      (goStrLength t).Ok ∧ v = .nat (goStrLength t).val
+  | .string_push => ∀ (a : String) (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_push [.str a, .char c]) p s = .ok (v, s') →
+      v = .str (goStrPush a c)
+  | .char_eq => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_eq [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (goRuneEq c d)
+  | .char_lt => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_lt [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (goRuneLt c d)
+  | .char_le => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_le [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (goRuneLe c d)
+  | .char_to_nat => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_to_nat [.char c]) p s = .ok (v, s') →
+      (goCharToNat c).Ok ∧ v = .nat (goCharToNat c).val
+  | .char_of_nat => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_of_nat [.nat a.val]) p s = .ok (v, s') →
+      v = .char (Char.ofNat (goCharOfNat a))
+  | .int_of_nat => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_of_nat [.nat a.val]) p s = .ok (v, s') →
+      (natToInt a).Ok ∧ v = .int (natToInt a).val
+  | .int_neg => ∀ (a : GoInt), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_neg [.int a.val]) p s = .ok (v, s') →
+      (intNeg a).Ok ∧ v = .int (intNeg a).val
+  | .int_to_nat => ∀ (a : GoInt), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_to_nat [.int a.val]) p s = .ok (v, s') →
+      (intToNat a).Ok ∧ v = .nat (intToNat a).val
+  | .int_nat_abs => ∀ (a : GoInt), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_nat_abs [.int a.val]) p s = .ok (v, s') →
+      (intNatAbs a).Ok ∧ v = .nat (intNatAbs a).val
+  | .uint w "add" => UBin "add" w (goUAdd w)
+  | .uint w "sub" => UBin "sub" w (goUSub w)
+  | .uint w "mul" => UBin "mul" w (goUMul w)
+  | .uint w "div" => UBin "div" w goUDiv
+  | .uint w "mod" => UBin "mod" w goUMod
+  | .uint w "eq" => URel "eq" w goUEq
+  | .uint w "lt" => URel "lt" w goULt
+  | .uint w "le" => URel "le" w goULe
+  | .uint w "to_nat" => wOk w → ∀ (x : Nat), x < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "to_nat") [.uint w x]) p s = .ok (v, s') →
+      (goUToNat x).Ok ∧ v = .nat (goUToNat x).val
+  | .uint w "of_nat" => wOk w → ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
+      v = .uint w (goUOfNat w a)
+  | .nat_max => NatBin .nat_max natMax
+  | .nat_min => NatBin .nat_min natMin
+  | .nat_shl => ∀ (a b : GoNat), a.Ok → b.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_shl [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      ∀ r, natShl a b = some r → r.Ok ∧ v = .nat r.val
+  | .nat_shr => ∀ (a b : GoNat), a.Ok → b.Ok → (a.big ≠ none → bigBitLen a.val < 2 ^ 63) →
+      ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .nat_shr [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      (natShr a b).Ok ∧ v = .nat (natShr a b).val
+  | .nat_pow => ∀ (a e : GoNat), a.Ok → e.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_pow [.nat a.val, .nat e.val]) p s = .ok (v, s') →
+      ∀ r, natPow a e = some r → r.Ok ∧ v = .nat r.val
   | _ => False
 
 section
@@ -496,6 +706,18 @@ theorem link_list_length : GoLink .list_length := by
   intro xs ap p s s' v h
   rw [arms_pure (by unfold evalPrimArms; rfl) h]
   exact ⟨(natOf_spec _).1, by rw [goLen, (natOf_spec _).2]⟩
+theorem link_array_size : GoLink .array_size := by
+  intro xs ap p s s' v h
+  obtain ⟨l, hxs, hv, -⟩ := arms_array_size (evalPrim_ok _ _ _ _ _ _ _ h)
+  have : l = xs := by
+    rcases hxs with h1 | h1
+    · cases h1
+    · have h2 : xs.toArray = l.toArray := by injection h1
+      have := congrArg Array.toList h2
+      simpa using this.symm
+  subst this
+  exact ⟨(natOf_spec _).1, by rw [hv, goLen, (natOf_spec _).2]⟩
+
 theorem link_list_is_empty : GoLink .list_is_empty := by
   intro xs ap p s s' v h
   rw [arms_pure (by unfold evalPrimArms; rfl) h]
@@ -506,6 +728,787 @@ theorem link_string_append : GoLink .string_append := fun _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
 theorem link_string_eq : GoLink .string_eq := fun _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
+
+
+/-! ### Closures, lists, arrays, text and numbers -/
+
+open Correctness.EndToEnd (UBin URel Denotes1 Denotes2 DenotesP DenotesQ mapM_denotes foldlM_denotes keep_denotes
+  filter_zip mapM_det charOf_ok' optOf_ok')
+
+theorem link_list_map : GoLink .list_map := by
+  intro f xs g z ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  obtain ⟨rs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := mapM_denotes xs s rs s2 hd h3
+  rw [this, goMapFn_eq]
+  rfl
+
+theorem link_list_foldl : GoLink .list_foldl := by
+  intro f init xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  rw [goFoldl_eq]
+  exact foldlM_denotes xs init s v s' hd h2
+
+theorem link_list_filter : GoLink .list_filter := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show _ = Val.list (goFilter xs g)
+  rw [goFilter_eq, ← filter_zip]
+  rfl
+
+theorem link_list_all : GoLink .list_all := by
+  intro xs f g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  rw [goAll_eq]
+  simp [List.all_map, Function.comp_def]
+
+theorem link_list_any : GoLink .list_any := by
+  intro xs f g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  rw [goAny_eq]
+  simp [List.any_map, Function.comp_def]
+
+theorem link_list_head : GoLink .list_head := by
+  intro xs z ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok (x, s1) := hx
+  cases e1
+  rw [hv, goHead_denote]
+
+theorem link_list_last : GoLink .list_last := by
+  intro xs z ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok (x, s1) := hx
+  cases e1
+  rw [hv, goLast_denote]
+
+theorem link_list_head_d : GoLink .list_head_d := by
+  intro xs d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  cases e1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rw [goHeadD_eq]
+
+theorem link_list_reverse : GoLink .list_reverse := by
+  intro xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rw [goReverse_eq]
+  rfl
+
+theorem link_list_take : GoLink .list_take := by
+  intro n xs ap p s s' v hn hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [sliceTake_eq xs hn hl]
+  rfl
+
+theorem link_list_dropn : GoLink .list_dropn := by
+  intro n xs ap p s s' v hn hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [sliceDrop_eq xs hn hl]
+  rfl
+
+theorem link_list_erase_idx : GoLink .list_erase_idx := by
+  intro xs i ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, -⟩ := natOf_ok h3
+  cases hk
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [sliceEraseIdx_eq xs hi hl]
+  rfl
+
+theorem link_list_range : GoLink .list_range := by
+  intro a ha ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  obtain ⟨-, hr'⟩ := goRangeNat_spec a ha r hr
+  subst hr'
+  refine ⟨?_, ?_⟩
+  · intro x hx
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+    exact (natOf_spec i).1
+  · rw [hv]
+    simp only [List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro i _
+    simp [(natOf_spec i).2]
+
+theorem link_array_push : GoLink .array_push := by
+  intro xs x ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, hv, -⟩ := un_arm h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  rw [hv]
+  show Val.array (xs.toArray.push x) = Val.array (goPush xs x).toArray
+  rw [goPush_eq]
+  simp
+
+theorem link_array_get_d : GoLink .array_get_d := by
+  intro xs i d ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, n, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from hx)
+  obtain ⟨hn, -⟩ := natOf_ok hy
+  cases hn
+  rw [hv, sliceGetD_eq xs hi hl d]
+  simp [List.getD_eq_getElem?_getD]
+
+theorem link_array_extract : GoLink .array_extract := by
+  intro xs a b ap p s s' v ha hb hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hi, -⟩ := natOf_ok h3
+  cases hi
+  obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hj, -⟩ := natOf_ok h5
+  cases hj
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+  rw [sliceExtract_eq xs ha hb hl]
+  show Val.array (xs.toArray.extract a.val b.val) = _
+  congr 1
+  apply Array.toList_inj.mp
+  simp [Array.toList_extract]
+
+theorem link_list_sum : GoLink .list_sum := by
+  constructor
+  · intro l hl ap p s s' v h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have e1 : (Except.ok (((l.map fun x => Val.nat x.val), false), s) : Res (List Val × Bool)) =
+        .ok ((ys, arr), s1) := h1
+    cases e1
+    obtain ⟨hok, hval⟩ := goSumNat_spec l hl
+    cases l with
+    | nil =>
+      simp only [List.map_nil] at h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+      exact ⟨hok, rfl⟩
+    | cons x l =>
+      simp only [List.map_cons] at h2
+      obtain ⟨ns, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+      have hm := mapM_det (g := fun u : Val => match u with | .nat n => n | _ => 0)
+        ((x :: l).map fun x => Val.nat x.val) s ns s2
+        (by
+          intro u hu s1' s2' y hy
+          obtain ⟨a, -, rfl⟩ := List.mem_map.mp hu
+          obtain ⟨hu', -⟩ := natOf_ok hy
+          cases hu'
+          rfl) h3
+      refine ⟨hok, ?_⟩
+      rw [hm]
+      simp only [List.map_cons, List.map_map] at hval ⊢
+      congr 1
+      rw [hval]
+      rfl
+  · intro l hl ap p s s' v h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have e1 : (Except.ok (((l.map fun x => Val.int x.val), false), s) : Res (List Val × Bool)) =
+        .ok ((ys, arr), s1) := h1
+    cases e1
+    obtain ⟨hok, hval⟩ := goSumInt_spec l hl
+    cases l with
+    | nil =>
+      simp only [List.map_nil] at h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+      exact ⟨hok, Or.inr ⟨rfl, rfl⟩⟩
+    | cons x l =>
+      simp only [List.map_cons] at h2
+      obtain ⟨ns, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+      have hm := mapM_det (g := fun u : Val => match u with | .int n => n | _ => 0)
+        ((x :: l).map fun x => Val.int x.val) s ns s2
+        (by
+          intro u hu s1' s2' y hy
+          obtain ⟨a, -, rfl⟩ := List.mem_map.mp hu
+          obtain ⟨hu', -⟩ := intOf_ok hy
+          rcases hu' with hu' | ⟨n, hn, _⟩
+          · cases hu'; rfl
+          · cases hn) h3
+      refine ⟨hok, Or.inl ?_⟩
+      rw [hm]
+      simp only [List.map_cons, List.map_map] at hval ⊢
+      congr 1
+      rw [hval]
+      rfl
+
+theorem link_option_map : GoLink .option_map := by
+  intro f o g z ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxo, -⟩ := optOf_ok' hx
+  cases hxo
+  rw [optionMap_denote]
+  cases ho : o.denote with
+  | none =>
+    rw [ho] at h2
+    simp only at h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+    rfl
+  | some a =>
+    rw [ho] at h2 hd
+    simp only at h2
+    obtain ⟨y, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    have := hd a (by simp) s1 s2 y h3
+    show _ = Val.opt (some (g a))
+    rw [this]
+
+theorem link_except_ok : GoLink .except_ok := by
+  intro a zε ap p s s' v h
+  obtain ⟨hv, -⟩ := arms_except_ok (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [hv]; rfl
+
+theorem link_except_error : GoLink .except_error := by
+  intro a zα ap p s s' v h
+  obtain ⟨hv, -⟩ := arms_except_error (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [hv]; rfl
+
+theorem link_nat_repr : GoLink .nat_repr := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  rw [hv, goNatString_spec ha]
+
+theorem link_int_repr : GoLink .int_repr := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := intOf_ok hx
+  rw [intV_int hxa] at hv
+  rw [hv, goIntString_spec ha]
+
+theorem link_string_length : GoLink .string_length := by
+  intro t ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxs, -⟩ := strOf_ok hx
+  cases hxs
+  obtain ⟨hok, hval⟩ := goStrLength_spec t
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_string_push : GoLink .string_push := by
+  intro a c ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := strOf_ok hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv]
+  show Val.str (a.push c) = Val.str (a ++ String.singleton c)
+  rw [String.push_eq_append]
+
+theorem link_char_eq : GoLink .char_eq := by
+  intro c d ap p s s' v h
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_char_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  rw [hv]
+  unfold goRuneEq
+  congr 1
+
+theorem link_char_lt : GoLink .char_lt := by
+  intro c d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := charOf_ok' hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv]
+  rfl
+
+theorem link_char_le : GoLink .char_le := by
+  intro c d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := charOf_ok' hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv]
+  rfl
+
+theorem link_char_to_nat : GoLink .char_to_nat := by
+  intro c ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxc, -⟩ := charOf_ok' hx
+  cases hxc
+  obtain ⟨hok, hval⟩ := natOf_spec c.toNat
+  exact ⟨hok, by rw [hv]; unfold goCharToNat; rw [hval]⟩
+
+theorem link_char_of_nat : GoLink .char_of_nat := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  rw [hv, goCharOfNat_spec ha]
+
+theorem link_int_of_nat : GoLink .int_of_nat := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_of_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx
+  obtain ⟨hok, hval⟩ := natToInt_correct a ha
+  exact ⟨hok, by rw [hv, hval]; rfl⟩
+
+theorem link_int_neg : GoLink .int_neg := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := intOf_ok hx
+  have ex : x = a.val := intV_int hxa
+  obtain ⟨hok, hval⟩ := intNeg_correct a ha
+  exact ⟨hok, by rw [hv, hval, ex]; rfl⟩
+
+theorem link_int_to_nat : GoLink .int_to_nat := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_to_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_int hx] at hv
+  obtain ⟨hok, hval⟩ := intToNat_correct a ha
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_int_nat_abs : GoLink .int_nat_abs := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_nat_abs (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_int hx] at hv
+  obtain ⟨hok, hval⟩ := intNatAbs_correct a ha
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_nat_max : GoLink .nat_max := by
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  unfold natMax
+  rw [natLe_spec]
+  by_cases hle : a.val ≤ b.val
+  · rw [if_pos (by simpa using hle)]
+    exact ⟨hb, by rw [hv]; simp [Nat.max_def, hle]⟩
+  · rw [if_neg (by simpa using hle)]
+    exact ⟨ha, by rw [hv]; simp [Nat.max_def, hle]⟩
+
+theorem link_nat_min : GoLink .nat_min := by
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  unfold natMin
+  rw [natLe_spec]
+  by_cases hle : a.val ≤ b.val
+  · rw [if_pos (by simpa using hle)]
+    exact ⟨ha, by rw [hv]; simp [Nat.min_def, hle]⟩
+  · rw [if_neg (by simpa using hle)]
+    exact ⟨hb, by rw [hv]; simp [Nat.min_def, hle]⟩
+
+theorem link_nat_pow : GoLink .nat_pow := by
+  intro a e ha he ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natPow_correct a e ha he r hr
+  exact ⟨hok, by rw [hv, hval]; rfl⟩
+
+
+/-! ### Unsigned fixed-width integers -/
+
+theorem goUDiv_eq (a b : Nat) : goUDiv a b = a / b := by
+  unfold goUDiv uDiv goQuo
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg (by exact_mod_cast hb)]
+    rw [← Int.ofNat_tdiv]; exact Int.toNat_natCast (a / b)
+
+theorem goUMod_eq (a b : Nat) : goUMod a b = a % b := by
+  unfold goUMod uMod goRem
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg (by exact_mod_cast hb)]
+    rw [← Int.ofNat_tmod]; exact Int.toNat_natCast (a % b)
+
+theorem link_uint_add (w : Nat) : GoLink (.uint w "add") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "add") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hadd]; rfl
+
+theorem link_uint_sub (w : Nat) : GoLink (.uint w "sub") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "sub") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hsub a b ha hb]; congr 1; show _ = (a + 2 ^ w - b) % 2 ^ w; congr 1; omega
+
+theorem link_uint_mul (w : Nat) : GoLink (.uint w "mul") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "mul") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hmul]; rfl
+
+theorem link_uint_div (w : Nat) : GoLink (.uint w "div") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "div") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hdiv a b ha hb, goUDiv_eq]
+
+theorem link_uint_mod (w : Nat) : GoLink (.uint w "mod") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "mod") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hmod a b ha hb, goUMod_eq]
+
+theorem link_uint_eq (w : Nat) : GoLink (.uint w "eq") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "eq") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rfl
+
+theorem link_uint_lt (w : Nat) : GoLink (.uint w "lt") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "lt") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hlt a b ha hb]; rfl
+
+theorem link_uint_le (w : Nat) : GoLink (.uint w "le") := by
+  simp only [GoLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "le") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hle a b ha hb]; rfl
+
+theorem link_uint_to_nat (w : Nat) : GoLink (.uint w "to_nat") := by
+  simp only [GoLink]
+  intro hw x hx ap p s s' v h
+  have h2 := arms_uint1 (o := "to_nat") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, -⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c, y⟩, s1, hy, hv, -⟩ := un_arm h2
+  simp only [uintOf] at hy
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hy'
+  obtain ⟨hok, hval⟩ := natOf_spec x
+  exact ⟨hok, by rw [hv]; unfold goUToNat; rw [hval]⟩
+
+theorem link_uint_of_nat (w : Nat) : GoLink (.uint w "of_nat") := by
+  simp only [GoLink]
+  intro hw a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  simp only [evalPrimArms.literalsAs] at h
+  obtain ⟨u, hu, -⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu] at h
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  obtain ⟨hv, -⟩ := uintOfNat_eq hw a.val h2
+  rw [hv]
+  congr 1
+  unfold goUOfNat
+  have hw64 : w ≤ 64 := by rcases wOk_cases hw with rfl | rfl | rfl | rfl <;> omega
+  rw [natLow64_eq ha, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hw64)]
+
+
+theorem find_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).find? (·.2) |>.map (·.1)) = xs.find? g := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.find?_cons, hg, ih]
+
+theorem filter_not_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).filter (!·.2) |>.map (·.1)) = xs.filter (fun x => !g x) := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
+
+theorem foldrM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val} :
+    ∀ (xs : List Val) (init : Val) (s : EvalState) (v : Val) (s' : EvalState),
+      Denotes2R ap p f xs g →
+      runM (xs.foldrM (fun x acc => ap f [x, acc]) init) p s = .ok (v, s') →
+      v = xs.foldr g init := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro init s v s' _ h
+    simp only [List.foldrM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro init s v s' hd h
+    simp only [List.foldrM_cons] at h
+    obtain ⟨a, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have ha := ih init s a s1 (fun y hy a' s1' s2' z hz => hd y (List.mem_cons_of_mem _ hy) a' s1' s2' z hz) h1
+    have := hd x List.mem_cons_self a s1 s' v h2
+    rw [List.foldr_cons, ← ha]
+    exact this.symm
+
+theorem link_list_find : GoLink .list_find := by
+  intro f xs g z ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show _ = Val.opt _
+  rw [goFind_denote, ← find_zip]
+
+theorem link_list_partition : GoLink .list_partition := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show Val.prod (Val.list _) (Val.list _) = _
+  rw [goPartition_eq, filter_zip, filter_not_zip]
+
+theorem link_list_foldr : GoLink .list_foldr := by
+  intro f init xs g d ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  rw [goFoldr_eq]
+  exact foldrM_denotes xs init s v s' hd h2
+
+theorem link_list_zip : GoLink .list_zip := by
+  intro xs ys z da db ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  show Val.list _ = Val.list _
+  congr 1
+  have := goZip_eq xs ys z da db
+  rw [← this, List.map_map]
+  rfl
+
+theorem link_list_zip_with : GoLink .list_zip_with := by
+  intro f xs ys g z da db ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rs, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+  have hm := mapM_det (g := fun q : Val × Val => g q.1 q.2) (xs.zip ys) _ rs s3 (by
+    intro q hq t1 t2 y hy
+    exact (hd q hq t1 t2 y hy).symm) h5
+  rw [hm, goZipWith_eq]
+  rfl
+
+
+/-- `Shl` that returns a value is Lean's `n * 2^m` (a shift count too large panics in Go: no value). -/
+theorem natShl_some {n m : GoNat} (hn : n.Ok) (hm : m.Ok) {r : GoNat} (h : natShl n m = some r) :
+    r.Ok ∧ r.val = n.val * 2 ^ m.val := by
+  by_cases hz : natIsZero n = true
+  · unfold natShl at h
+    rw [if_pos hz] at h
+    have hr := Option.some.inj h
+    subst hr
+    have hv0 : n.val = 0 := (natIsZero_iff hn).mp hz
+    exact ⟨hn, by rw [hv0, Nat.zero_mul]⟩
+  · have hc : ¬ (m.big ≠ none ∨ m.small > 2 ^ 32 - 1) := by
+      intro hc
+      unfold natShl at h
+      rw [if_neg hz, if_pos hc] at h
+      cases h
+    have hm0 : m.big = none := Classical.byContradiction fun hne => hc (Or.inl hne)
+    have hms : m.small ≤ 2 ^ 32 - 1 := Classical.byContradiction fun hgt => hc (Or.inr (by omega))
+    exact natShl_correct n m hn hm0 hms r h
+
+theorem link_nat_shl : GoLink .nat_shl := by
+  intro a b ha hb ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natShl_some ha hb hr
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftLeft_eq a.val b.val)⟩
+
+theorem link_nat_shr : GoLink .nat_shr := by
+  intro a b ha hb hsize ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natShr_correct a b ha hb hsize
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftRight_eq_div_pow a.val b.val)⟩
 
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
@@ -541,9 +1544,69 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case prod_snd => exact link_prod_snd
   case list_length => exact link_list_length
   case list_is_empty => exact link_list_is_empty
+  case array_size => exact link_array_size
   case list_append => exact link_list_append
   case string_append => exact link_string_append
   case string_eq => exact link_string_eq
+  case list_map => exact link_list_map
+  case list_foldl => exact link_list_foldl
+  case list_filter => exact link_list_filter
+  case list_all => exact link_list_all
+  case list_any => exact link_list_any
+  case list_head => exact link_list_head
+  case list_last => exact link_list_last
+  case list_head_d => exact link_list_head_d
+  case list_reverse => exact link_list_reverse
+  case list_take => exact link_list_take
+  case list_dropn => exact link_list_dropn
+  case list_erase_idx => exact link_list_erase_idx
+  case list_range => exact link_list_range
+  case array_push => exact link_array_push
+  case array_get_d => exact link_array_get_d
+  case array_extract => exact link_array_extract
+  case list_sum => exact link_list_sum
+  case option_map => exact link_option_map
+  case except_ok => exact link_except_ok
+  case except_error => exact link_except_error
+  case nat_repr => exact link_nat_repr
+  case int_repr => exact link_int_repr
+  case string_length => exact link_string_length
+  case string_push => exact link_string_push
+  case char_eq => exact link_char_eq
+  case char_lt => exact link_char_lt
+  case char_le => exact link_char_le
+  case char_to_nat => exact link_char_to_nat
+  case char_of_nat => exact link_char_of_nat
+  case int_of_nat => exact link_int_of_nat
+  case int_neg => exact link_int_neg
+  case int_to_nat => exact link_int_to_nat
+  case int_nat_abs => exact link_int_nat_abs
+  case nat_max => exact link_nat_max
+  case nat_min => exact link_nat_min
+  case nat_pow => exact link_nat_pow
+  case uint w op =>
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+      simp [goLinked, goLinkedPrims] at h
+      grind
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_uint_add w
+    · exact link_uint_sub w
+    · exact link_uint_mul w
+    · exact link_uint_div w
+    · exact link_uint_mod w
+    · exact link_uint_eq w
+    · exact link_uint_lt w
+    · exact link_uint_le w
+    · exact link_uint_to_nat w
+    · exact link_uint_of_nat w
+  case list_find => exact link_list_find
+  case list_partition => exact link_list_partition
+  case list_foldr => exact link_list_foldr
+  case list_zip => exact link_list_zip
+  case list_zip_with => exact link_list_zip_with
+  case nat_shl => exact link_nat_shl
+  case nat_shr => exact link_nat_shr
   all_goals simp [goLinked, goLinkedPrims] at h
 
 end Correctness.EndToEnd.Go

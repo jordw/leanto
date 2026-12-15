@@ -58,7 +58,12 @@ def goGaps (trees : Array GFn) (plain : Eval.Program) (fns : List Name) :
           else "a function literal captures a variable the function assigns"
       (f, some (bad, why))
     | none =>
-      let op := (primsOf plain r).find? (!goLinked ·)
-      (f, some (f, s!"primitive {(op.map (·.name)).getD "?"}: its runtime function is not linked to a proof"))
+      let ops := (primsOf plain r).filter (!goLinked ·)
+      let op := ops.head?
+      let rest := ops.tail.map (·.name)
+      -- the first one names the verdict (the bucket); every other one follows,
+      -- so a coverage count can say which links would unblock a function
+      (f, some (f, s!"primitive {(op.map (·.name)).getD "?"}: its runtime function is not linked to a proof" ++
+        (if rest.isEmpty then "" else s!" (also unlinked: {", ".intercalate rest})")))
 
 end Leanto.EndToEnd
