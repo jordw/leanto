@@ -253,6 +253,24 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
         (o == "div" && f == "natDiv" || o == "mod" && f == "natMod") &&
           chkEsK cx [.ubig b, .ubig b] xs as
       | _ => false)
+    | .sint b o => widthOk b && (
+      if o == "to_int" then (Kind.sbig b).le k && chkEsK cx [.sbig b] [t] as else
+      match strip t with
+      | .gcall "BigInt.asIntN" [.num b', inner] => (Kind.sbig b').le k && (
+        if o == "of_nat" || o == "of_int" then b' == b && chkEsK cx [.any] [inner] as
+        else if o == "to_sint" ++ toString b' then widthOk b' && chkEsK cx [.sbig b] [inner] as
+        else b' == b && match inner with
+          | .bin bo x y =>
+            (o == "add" && decide (bo = .add) || o == "sub" && decide (bo = .sub) || o == "mul" && decide (bo = .mul)) &&
+              chkEsK cx [.sbig b, .sbig b] [x, y] as
+          | .rt f xs => (o == "div" && f == "sintDiv" || o == "mod" && f == "sintMod") &&
+              chkEsK cx [.sbig b, .sbig b] xs as
+          | _ => false)
+      | .bin bo x y => Kind.solid.le k &&
+        (o == "eq" && decide (bo = .eqq) || o == "lt" && decide (bo = .lt) || o == "le" && decide (bo = .le)) &&
+          chkEsK cx [.sbig b, .sbig b] [x, y] as
+      | .rt f xs => Kind.solid.le k && o == "to_nat" && f == "sintToNat" && chkEsK cx [.sbig b] xs as
+      | _ => false)
     | _ =>
       if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
       if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else

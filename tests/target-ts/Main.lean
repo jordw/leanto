@@ -251,7 +251,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       | _ => []
     for m in ms do
       for f in m.fns do
-        match Leanto.Backend.TS.Lower.lowerFn types f with
+        match Leanto.Backend.TS.Lower.lowerFn types (Leanto.Backend.TS.Lower.eraseFixed f) with
         | some _ => IO.println s!"{f.name}\tOK\t"
         | none =>
           let sig := (f.params.map (·.2) ++ [f.ret]).filter (!Leanto.Backend.TS.Lower.Ty.safe ·)
