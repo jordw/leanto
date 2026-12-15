@@ -1,0 +1,663 @@
+import Correctness.Runtime.Java
+import Correctness.Target.TS.IRInv
+import Leanto.EndToEnd.JavaPrims
+
+/-!
+# Java primitives: what the generated Java calls returns what `evalPrim` returns (link 4)
+
+The Java semantics (Correctness/Target/Java/Sem.lean) evaluates a primitive as
+the IR evaluator does, `evalPrim`; the generated Java spells it with a runtime
+method, a JDK method or a Java operator (`Leanto/Backend/Java.lean`, `bPrim`).
+`JavaLink op` states, for one primitive, that the two agree: whenever
+`evalPrim` returns a value `v`, what the Java spelling computes on the Java
+values the arguments are denotes `v`.
+
+Java's values mirror the IR's (docs/end-to-end.md, Java): a `Nat` or an `Int`
+is a `BigInteger` (modelled as `Int`, HostJava.lean J5), a `List` an immutable
+`java.util.List` (modelled as Lean's `List`), a `String` a `java.lang.String`
+(its characters, Lean's `String`), a pair the runtime's record `Pair`, an
+`Except` the runtime's records `Result.Ok`/`Result.Err`.
+
+What each primitive's spelling calls:
+* `nat_add`, `int_add`, `nat_mul`, `int_mul`, `int_sub`: `BigInteger.add`,
+  `multiply`, `subtract` (exact, J5);
+* `nat_sub`, `nat_div`, `nat_mod`, `int_div`, `int_mod`: the runtime's
+  `Rt.natSub` … `Rt.intMod`, transcribed and proved in
+  Correctness/Runtime/Java.lean (`natSub_correct` …);
+* `nat_eq`, `int_eq`: `BigInteger.equals`; `_lt`, `_le`: `a.compareTo(b) < 0`,
+  `<= 0` (and, under a `!`, the printer's `>= 0`, `> 0`: `not_compare_lt`,
+  `not_compare_le`);
+* `int_of_nat`: nothing (a `Nat` is already a `BigInteger`); `int_to_nat`:
+  `a.max(BigInteger.ZERO)`; `int_nat_abs`: `a.abs()`;
+* `list_nil`: `List.of()`; `list_cons`, `list_append`, `list_foldl`, `list_map`:
+  `Rt.cons`, `Rt.append`, `Rt.foldl`, `Rt.map` (quoted below; `foldl` and `map`
+  are stated as the same run of the evaluator's monad, the function applied by
+  the evaluator's `apply`); `list_reverse`, `list_is_empty`: `xs.reversed()`,
+  `xs.isEmpty()`;
+* `option_none`, `option_some`, `option_is_some`, `option_is_none`:
+  `Optional.empty()`, `Optional.of(x)`, `o.isPresent()`, `o.isEmpty()`;
+  `string_eq`: `a.equals(b)`; `nat_max`, `nat_min`, `int_neg`, `option_get_d`:
+  `a.max(b)`, `a.min(b)`, `a.negate()`, `o.orElse(d)`;
+* `!`, `&&`, `||`, string `+`: the operators (`-- model:` below);
+* `prod_mk`/`fst`/`snd`: `new Pair<>(a, b)`, `p.fst()`, `p.snd()`;
+  `except_ok`/`error`: `new Result.Ok<>(x)`, `new Result.Err<>(e)`.
+-/
+
+namespace Correctness.EndToEnd
+
+open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
+open Lean (Name)
+
+/-! ## The host and runtime models -/
+
+-- model: `BigInteger.add`, `subtract`, `multiply` return `this + val`, `this - val`,
+-- `this * val` exactly (BigInteger javadoc; J5 of Correctness/Runtime/HostJava.lean).
+def bigAdd (a b : Int) : Int := a + b
+def bigSub (a b : Int) : Int := a - b
+def bigMul (a b : Int) : Int := a * b
+
+-- model: `BigInteger.equals(x)` is true iff `x` is a BigInteger numerically equal to
+-- this one (BigInteger javadoc, `equals`).
+def bigEquals (a b : Int) : Bool := decide (a = b)
+
+-- model: `BigInteger.compareTo(val)` returns -1, 0 or 1 as this BigInteger is
+-- numerically less than, equal to, or greater than `val` (BigInteger javadoc).
+def bigCompareTo (a b : Int) : Int := if a < b then -1 else if a = b then 0 else 1
+
+-- model: `<`, `<=`, `>=`, `>` on `int` are the numerical comparisons (JLS §15.20.1).
+def jLt (a b : Int) : Bool := decide (a < b)
+def jLe (a b : Int) : Bool := decide (a ≤ b)
+def jGe (a b : Int) : Bool := decide (a ≥ b)
+def jGt (a b : Int) : Bool := decide (a > b)
+
+-- model: `BigInteger.max(val)` is the larger of the two, `abs()` the absolute value
+-- (BigInteger javadoc).
+def bigMax (a b : Int) : Int := max a b
+def bigMin (a b : Int) : Int := min a b
+-- model: `BigInteger.negate()` is `-this` (BigInteger javadoc).
+def bigNeg (a : Int) : Int := -a
+-- model: `Optional.orElse(other)` is the value if present, otherwise `other`
+-- (javadoc of `java.util.Optional`).
+def jOrElse (o : Option Val) (d : Val) : Val := o.getD d
+def bigAbs (a : Int) : Int := if a < 0 then -a else a
+
+-- model: `!`, `&&`, `||` on `boolean` are negation, conditional-and and
+-- conditional-or (JLS §15.15.6, §15.23, §15.24).
+def jNot (a : Bool) : Bool := !a
+def jAnd (a b : Bool) : Bool := a && b
+def jOr (a b : Bool) : Bool := a || b
+
+-- model: `+` on two `String`s is their concatenation (JLS §15.18.1); a Java string
+-- is its characters, Lean's `String` (the generated code reads and writes strings
+-- by code point: docs/end-to-end.md, Java).
+def jConcat (a b : String) : String := a ++ b
+
+-- model: `List.of()` is the immutable list of zero elements (javadoc of `List.of`).
+def jListOf {α : Type} : List α := []
+
+-- model: `new ArrayList<>(n)` is an empty list (n is a capacity), `add(x)` appends `x`,
+-- `addAll(xs)` appends the elements of `xs` in their order (javadoc of ArrayList,
+-- `add`, `addAll`).
+def jArrayListAdd {α : Type} (out : List α) (x : α) : List α := out ++ [x]
+def jArrayListAddAll {α : Type} (out xs : List α) : List α := out ++ xs
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> List<A> cons(A x, List<A> xs) {
+    List<A> out = new ArrayList<>(xs.size() + 1);
+    out.add(x);
+    out.addAll(xs);
+    return frozen(out);
+  }
+-/
+/- source: runtime/java/leanto/rt/Rt.java
+  static <A> List<A> frozen(List<A> out) {
+    return new Frozen<>(out);
+  }
+-/
+/- source: runtime/java/leanto/rt/Rt.java
+    @Override
+    public A get(int i) {
+      return xs.get(i);
+    }
+
+    @Override
+    public int size() {
+      return xs.size();
+    }
+-/
+/-- `Frozen` is a view: its elements (`get`) and length (`size`) are its list's. -/
+def frozen {α : Type} (out : List α) : List α := out
+
+/-- `Rt.cons`, line by line. -/
+def jCons {α : Type} (x : α) (xs : List α) : List α :=
+  let out : List α := []
+  let out := jArrayListAdd out x
+  let out := jArrayListAddAll out xs
+  frozen out
+
+/- source: runtime/java/leanto/rt/Pair.java
+public record Pair<A, B>(A fst, B snd) {}
+-/
+/- source: runtime/java/leanto/rt/Result.java
+  record Ok<E, A>(A value) implements Result<E, A> {}
+-/
+/- source: runtime/java/leanto/rt/Result.java
+  record Err<E, A>(E error) implements Result<E, A> {}
+-/
+-- model: a record's canonical constructor stores its arguments in its components and
+-- each accessor returns its component (JLS §8.10.3, §8.10.4). The runtime's records
+-- `Pair`, `Result.Ok`, `Result.Err` are the IR's pair and `Except` values.
+def jPair (a b : Val) : Val := .prod a b
+def jPairFst : Val → Option Val
+  | .prod a _ => some a
+  | _ => none
+def jPairSnd : Val → Option Val
+  | .prod _ b => some b
+  | _ => none
+def jOk (a : Val) : Val := .exc (.ok a)
+def jErr (e : Val) : Val := .exc (.error e)
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> List<A> append(List<A> xs, List<A> ys) {
+    if (xs.isEmpty()) return ys;
+    if (ys.isEmpty()) return xs;
+    List<A> out = new ArrayList<>(xs.size() + ys.size());
+    out.addAll(xs);
+    out.addAll(ys);
+    return frozen(out);
+  }
+-/
+-- model: `List.isEmpty()` is true iff the list has no elements (javadoc of `List`).
+def jIsEmpty {α : Type} (xs : List α) : Bool := xs.isEmpty
+
+/-- `Rt.append`, line by line. -/
+def jAppend {α : Type} (xs ys : List α) : List α :=
+  if jIsEmpty xs then ys
+  else if jIsEmpty ys then xs
+  else
+    let out : List α := []
+    let out := jArrayListAddAll out xs
+    let out := jArrayListAddAll out ys
+    frozen out
+
+-- model: `f.apply(a, …)` on a function value the generated code holds (a lambda it
+-- wrote, or a method reference) runs the function on those arguments: the Java
+-- semantics' application of the closure (Correctness/Target/Java/Sem.lean, JLS
+-- §15.27.4), which is the `apply` the IR evaluator passes to `evalPrim`.
+def jApply (ap : Val → List Val → EvalM Val) (f : Val) (args : List Val) : EvalM Val := ap f args
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A, B> B foldl(List<A> xs, B init, BiFunction<B, A, B> f) {
+    B acc = init;
+    for (A x : xs) acc = f.apply(acc, x);
+    return acc;
+  }
+-/
+/-- `Rt.foldl`: the loop, from the accumulator so far (the enhanced `for` visits the
+list in order, JLS §14.14.2). -/
+def jFoldl (ap : Val → List Val → EvalM Val) (f : Val) : Val → List Val → EvalM Val
+  | acc, [] => pure acc
+  | acc, x :: xs => do
+    let acc ← jApply ap f [acc, x]
+    jFoldl ap f acc xs
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A, B> List<B> map(List<A> xs, Function<A, B> f) {
+    List<B> out = new ArrayList<>(xs.size());
+    for (A x : xs) out.add(f.apply(x));
+    return frozen(out);
+  }
+-/
+/-- `Rt.map`: the loop, from the list built so far. -/
+def jMapLoop (ap : Val → List Val → EvalM Val) (f : Val) : List Val → List Val → EvalM (List Val)
+  | out, [] => pure (frozen out)
+  | out, x :: xs => do
+    let y ← jApply ap f [x]
+    jMapLoop ap f (jArrayListAdd out y) xs
+
+def jMap (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Val) :=
+  jMapLoop ap f [] xs
+
+-- model: `Optional.of(x)` is the present optional holding `x` (the generated code
+-- never holds `null`), `Optional.empty()` the empty one, `isPresent()`/`isEmpty()`
+-- whether it holds a value (javadoc of `java.util.Optional`).
+def jOptOf (a : Val) : Option Val := some a
+def jOptEmpty : Option Val := none
+def jOptIsPresent (o : Option Val) : Bool := o.isSome
+def jOptIsEmpty (o : Option Val) : Bool := o.isNone
+
+-- model: `String.equals(s)` is true iff `s` is a string of the same characters
+-- (javadoc of `String.equals`).
+def jStrEquals (a b : String) : Bool := decide (a = b)
+
+-- model: `List.reversed()` is the list's elements in reverse order (javadoc of
+-- `List.reversed`, Java 21: a reverse-ordered view).
+def jReversed {α : Type} (xs : List α) : List α := xs.reverse
+
+/-! ## The links -/
+
+/-- Arguments the IR accepts, the run that returned. -/
+abbrev Ran (op : Prim) (args : List Val) (v : Val) : Prop :=
+  ∃ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState),
+    runM (evalPrim ap op args) p s = .ok (v, s')
+
+/-- A binary `Nat` primitive is `rt` on the `BigInteger`s. -/
+def JNatBin (op : Prim) (rt : Int → Int → Int) : Prop :=
+  ∀ (a b : Nat) (v : Val), Ran op [.nat a, .nat b] v → ∃ n : Nat, v = .nat n ∧ (n : Int) = rt a b
+
+/-- A binary `Int` primitive (a `Nat` operand is the same `BigInteger`) is `rt`. -/
+def JIntBin (op : Prim) (rt : Int → Int → Int) : Prop :=
+  ∀ (a b : Val) (x y : Int) (v : Val), IntV a x → IntV b y → Ran op [a, b] v → v = .int (rt x y)
+
+/-- A `Nat` comparison is `rt` on the `BigInteger`s. -/
+def JNatRel (op : Prim) (rt : Int → Int → Bool) : Prop :=
+  ∀ (a b : Nat) (v : Val), Ran op [.nat a, .nat b] v → v = .bool (rt a b)
+
+/-- An `Int` comparison is `rt` on the `BigInteger`s. -/
+def JIntRel (op : Prim) (rt : Int → Int → Bool) : Prop :=
+  ∀ (a b : Val) (x y : Int) (v : Val), IntV a x → IntV b y → Ran op [a, b] v → v = .bool (rt x y)
+
+/-- The link of each primitive (`False` for one not linked). -/
+def JavaLink : Prim → Prop
+  | .nat_add => JNatBin .nat_add bigAdd
+  | .nat_sub => JNatBin .nat_sub Correctness.Runtime.Java.natSub
+  | .nat_mul => JNatBin .nat_mul bigMul
+  | .nat_div => JNatBin .nat_div Correctness.Runtime.Java.natDiv
+  | .nat_mod => JNatBin .nat_mod Correctness.Runtime.Java.natMod
+  | .nat_eq => JNatRel .nat_eq bigEquals
+  | .nat_lt => JNatRel .nat_lt fun a b => jLt (bigCompareTo a b) 0
+  | .nat_le => JNatRel .nat_le fun a b => jLe (bigCompareTo a b) 0
+  | .int_add => JIntBin .int_add bigAdd
+  | .int_sub => JIntBin .int_sub bigSub
+  | .int_mul => JIntBin .int_mul bigMul
+  | .int_div => JIntBin .int_div Correctness.Runtime.Java.intDiv
+  | .int_mod => JIntBin .int_mod Correctness.Runtime.Java.intMod
+  | .int_eq => JIntRel .int_eq bigEquals
+  | .int_lt => JIntRel .int_lt fun a b => jLt (bigCompareTo a b) 0
+  | .int_le => JIntRel .int_le fun a b => jLe (bigCompareTo a b) 0
+  | .int_of_nat => ∀ (a : Nat) (v : Val), Ran .int_of_nat [.nat a] v → v = .int (a : Int)
+  | .int_to_nat => ∀ (a : Val) (x : Int) (v : Val), IntV a x → Ran .int_to_nat [a] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = bigMax x 0
+  | .int_nat_abs => ∀ (a : Val) (x : Int) (v : Val), IntV a x → Ran .int_nat_abs [a] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = bigAbs x
+  | .list_nil => ∀ v, Ran .list_nil [] v → v = .list jListOf
+  | .list_cons => ∀ (h : Val) (t : List Val) (v : Val), Ran .list_cons [h, .list t] v →
+      v = .list (jCons h t)
+  | .bool_not => ∀ (a : Bool) v, Ran .bool_not [.bool a] v → v = .bool (jNot a)
+  | .bool_and => ∀ (a b : Bool) v, Ran .bool_and [.bool a, .bool b] v → v = .bool (jAnd a b)
+  | .bool_or => ∀ (a b : Bool) v, Ran .bool_or [.bool a, .bool b] v → v = .bool (jOr a b)
+  | .string_append => ∀ (a b : String) v, Ran .string_append [.str a, .str b] v →
+      v = .str (jConcat a b)
+  | .prod_mk => ∀ a b v, Ran .prod_mk [a, b] v → v = jPair a b
+  | .prod_fst => ∀ a v, Ran .prod_fst [a] v → jPairFst a = some v
+  | .prod_snd => ∀ a v, Ran .prod_snd [a] v → jPairSnd a = some v
+  | .except_ok => ∀ a v, Ran .except_ok [a] v → v = jOk a
+  | .except_error => ∀ a v, Ran .except_error [a] v → v = jErr a
+  | .list_append => ∀ (xs ys : List Val) v, Ran .list_append [.list xs, .list ys] v →
+      v = .list (jAppend xs ys)
+  | .list_foldl => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f init : Val)
+      (xs : List Val) (v : Val), runM (evalPrim ap .list_foldl [f, init, .list xs]) p s = .ok (v, s') →
+      runM (jFoldl ap f init xs) p s = .ok (v, s')
+  | .list_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
+      (xs : List Val) (v : Val), runM (evalPrim ap .list_map [f, .list xs]) p s = .ok (v, s') →
+      runM (do return Val.list (← jMap ap f xs)) p s = .ok (v, s')
+  | .list_reverse => ∀ (xs : List Val) v, Ran .list_reverse [.list xs] v → v = .list (jReversed xs)
+  | .list_is_empty => ∀ (xs : List Val) v, Ran .list_is_empty [.list xs] v → v = .bool (jIsEmpty xs)
+  | .option_none => ∀ v, Ran .option_none [] v → v = .opt jOptEmpty
+  | .option_some => ∀ a v, Ran .option_some [a] v → v = .opt (jOptOf a)
+  | .option_is_some => ∀ o v, Ran .option_is_some [.opt o] v → v = .bool (jOptIsPresent o)
+  | .option_is_none => ∀ o v, Ran .option_is_none [.opt o] v → v = .bool (jOptIsEmpty o)
+  | .nat_max => JNatBin .nat_max bigMax
+  | .nat_min => JNatBin .nat_min bigMin
+  | .int_neg => ∀ (a : Val) (x : Int) (v : Val), IntV a x → Ran .int_neg [a] v → v = .int (bigNeg x)
+  | .option_get_d => ∀ o d v, Ran .option_get_d [.opt o, d] v → v = jOrElse o d
+  | .string_eq => ∀ (a b : String) v, Ran .string_eq [.str a, .str b] v → v = .bool (jStrEquals a b)
+  | _ => False
+
+/-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
+theorem not_compare_lt (a b : Int) : jNot (jLt (bigCompareTo a b) 0) = jGe (bigCompareTo a b) 0 := by
+  unfold jNot jLt jGe; by_cases h : bigCompareTo a b < 0 <;> simp [h] <;> omega
+
+/-- Under a `!`, the printer writes `a.compareTo(b) <= 0` as `a.compareTo(b) > 0`. -/
+theorem not_compare_le (a b : Int) : jNot (jLe (bigCompareTo a b) 0) = jGt (bigCompareTo a b) 0 := by
+  unfold jNot jLe jGt; by_cases h : bigCompareTo a b ≤ 0 <;> simp [h] <;> omega
+
+theorem compare_lt (a b : Int) : jLt (bigCompareTo a b) 0 = decide (a < b) := by
+  unfold jLt bigCompareTo; split <;> (try split) <;> simp_all <;> omega
+
+theorem compare_le (a b : Int) : jLe (bigCompareTo a b) 0 = decide (a ≤ b) := by
+  unfold jLe bigCompareTo; split <;> (try split) <;> simp_all <;> omega
+
+theorem intV_fun {a : Val} {x y : Int} (hx : IntV a x) (hy : IntV a y) : x = y := by
+  rcases hx with hx | ⟨n, hn, hxn⟩ <;> rcases hy with hy | ⟨m, hm, hym⟩
+  · subst hx; cases hy; rfl
+  · subst hx; cases hm
+  · subst hn; cases hy
+  · subst hn; cases hm; omega
+
+section
+variable {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v : Val}
+
+theorem jv_arms_list_cons {h : Val} {t : List Val}
+    (hr : runM (evalPrimArms ap .list_cons [h, .list t]) p s = .ok (v, s')) : v = .list (h :: t) := by
+  unfold evalPrimArms at hr
+  dsimp only at hr
+  obtain ⟨⟨xs, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+  have h1' : (Except.ok ((t, false), s) : Res (List Val × Bool)) = .ok ((xs, arr), s1) := h1
+  cases h1'
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rfl
+
+theorem jv_arms_bool_bin {op : Prim} {f : Bool → Bool → Bool} {x y : Bool}
+    (hbody : ∀ {a b : Val}, runM (evalPrimArms ap op [a, b]) p s =
+      runM (do let x ← boolOf a; let y ← boolOf b; pure (Val.bool (f x y)) : EvalM Val) p s)
+    (hr : runM (evalPrimArms ap op [.bool x, .bool y]) p s = .ok (v, s')) : v = .bool (f x y) := by
+  rw [hbody] at hr
+  obtain ⟨x', y', s1, s2, hx, hy, rfl, -⟩ := bin_arm hr
+  obtain ⟨hx', rfl⟩ := boolOf_ok' hx
+  obtain ⟨hy', rfl⟩ := boolOf_ok' hy
+  cases hx'; cases hy'
+  rfl
+
+end
+
+/-! ## The table, entry by entry -/
+
+theorem jlink_nat_bin {op : Prim} {rt : Int → Int → Int} {f : Nat → Nat → Nat}
+    (harm : ∀ {ap p s s' v} {a b : Val}, runM (evalPrimArms ap op [a, b]) p s = .ok (v, s') →
+      ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (f x y) ∧ s' = s)
+    (hspec : ∀ a b : Nat, rt a b = ((f a b : Nat) : Int)) : JNatBin op rt := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := harm (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  exact ⟨_, hv, (hspec a b).symm⟩
+
+theorem jlink_int_bin {op : Prim} {rt : Int → Int → Int} {f : Int → Int → Int}
+    (harm : ∀ {ap p s s' v} {a b : Val}, runM (evalPrimArms ap op [a, b]) p s = .ok (v, s') →
+      ∃ x y, IntV a x ∧ IntV b y ∧ v = .int (f x y) ∧ s' = s)
+    (hspec : ∀ a b : Int, rt a b = f a b) : JIntBin op rt := by
+  rintro a b x y v hx hy ⟨ap, p, s, s', h⟩
+  obtain ⟨x', y', hx', hy', hv, -⟩ := harm (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_fun hx hx', intV_fun hy hy', hspec, hv]
+
+theorem jlink_nat_rel {op : Prim} {rt : Int → Int → Bool} {f : Nat → Nat → Bool}
+    (harm : ∀ {ap p s s' v} {a b : Val}, runM (evalPrimArms ap op [a, b]) p s = .ok (v, s') →
+      ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .bool (f x y) ∧ s' = s)
+    (hspec : ∀ a b : Nat, rt a b = f a b) : JNatRel op rt := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := harm (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  rw [hv, hspec]
+
+theorem jlink_int_rel {op : Prim} {rt : Int → Int → Bool} {f : Int → Int → Bool}
+    (harm : ∀ {ap p s s' v} {a b : Val}, runM (evalPrimArms ap op [a, b]) p s = .ok (v, s') →
+      ∃ x y, IntV a x ∧ IntV b y ∧ v = .bool (f x y) ∧ s' = s)
+    (hspec : ∀ a b : Int, rt a b = f a b) : JIntRel op rt := by
+  rintro a b x y v hx hy ⟨ap, p, s, s', h⟩
+  obtain ⟨x', y', hx', hy', hv, -⟩ := harm (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_fun hx hx', intV_fun hy hy', hspec, hv]
+
+theorem jlink_nat_add : JavaLink .nat_add :=
+  jlink_nat_bin arms_nat_add (fun a b => by simp [bigAdd])
+theorem jlink_nat_sub : JavaLink .nat_sub :=
+  jlink_nat_bin arms_nat_sub Correctness.Runtime.Java.natSub_correct
+theorem jlink_nat_mul : JavaLink .nat_mul :=
+  jlink_nat_bin arms_nat_mul (fun a b => by simp [bigMul])
+theorem jlink_nat_div : JavaLink .nat_div :=
+  jlink_nat_bin arms_nat_div Correctness.Runtime.Java.natDiv_correct
+theorem jlink_nat_mod : JavaLink .nat_mod :=
+  jlink_nat_bin arms_nat_mod Correctness.Runtime.Java.natMod_correct
+theorem jlink_nat_eq : JavaLink .nat_eq :=
+  jlink_nat_rel arms_nat_eq (fun a b => by simp [bigEquals]; omega)
+theorem jlink_nat_lt : JavaLink .nat_lt :=
+  jlink_nat_rel (rt := fun a b => jLt (bigCompareTo a b) 0) arms_nat_lt
+    (fun a b => by simp only [compare_lt]; simp)
+theorem jlink_nat_le : JavaLink .nat_le :=
+  jlink_nat_rel (rt := fun a b => jLe (bigCompareTo a b) 0) arms_nat_le
+    (fun a b => by simp only [compare_le]; simp)
+theorem jlink_int_add : JavaLink .int_add := jlink_int_bin arms_int_add (fun _ _ => rfl)
+theorem jlink_int_sub : JavaLink .int_sub := jlink_int_bin arms_int_sub (fun _ _ => rfl)
+theorem jlink_int_mul : JavaLink .int_mul := jlink_int_bin arms_int_mul (fun _ _ => rfl)
+theorem jlink_int_div : JavaLink .int_div :=
+  jlink_int_bin arms_int_div Correctness.Runtime.Java.intDiv_correct
+theorem jlink_int_mod : JavaLink .int_mod :=
+  jlink_int_bin arms_int_mod Correctness.Runtime.Java.intMod_correct
+theorem jlink_int_eq : JavaLink .int_eq := jlink_int_rel arms_int_eq (fun _ _ => rfl)
+theorem jlink_int_lt : JavaLink .int_lt := jlink_int_rel arms_int_lt compare_lt
+theorem jlink_int_le : JavaLink .int_le := jlink_int_rel arms_int_le compare_le
+
+theorem jlink_int_of_nat : JavaLink .int_of_nat := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, hx, hv, -⟩ := arms_int_of_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; exact hv
+
+theorem jlink_int_to_nat : JavaLink .int_to_nat := by
+  rintro a x v hx ⟨ap, p, s, s', h⟩
+  obtain ⟨y, hy, hv, -⟩ := arms_int_to_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_fun hx hy]
+  exact ⟨_, hv, by simp [bigMax]⟩
+
+theorem jlink_int_nat_abs : JavaLink .int_nat_abs := by
+  rintro a x v hx ⟨ap, p, s, s', h⟩
+  obtain ⟨y, hy, hv, -⟩ := arms_int_nat_abs (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_fun hx hy]
+  exact ⟨_, hv, by unfold bigAbs; split <;> omega⟩
+
+theorem jlink_list_nil : JavaLink .list_nil := by
+  rintro v ⟨ap, p, s, s', h⟩
+  exact (arms_list_nil (evalPrim_ok _ _ _ _ _ _ _ h)).1
+
+theorem jlink_list_cons : JavaLink .list_cons := by
+  rintro hd t v ⟨ap, p, s, s', h⟩
+  rw [jv_arms_list_cons (evalPrim_ok _ _ _ _ _ _ _ h)]
+  rfl
+
+theorem jlink_bool_not : JavaLink .bool_not := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, hx, hv, -⟩ := arms_bool_not (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx
+  exact hv
+
+theorem jlink_bool_and : JavaLink .bool_and := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  exact jv_arms_bool_bin (f := jAnd) (fun {_ _} => by unfold evalPrimArms; rfl) (evalPrim_ok _ _ _ _ _ _ _ h)
+
+theorem jlink_bool_or : JavaLink .bool_or := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  exact jv_arms_bool_bin (f := jOr) (fun {_ _} => by unfold evalPrimArms; rfl) (evalPrim_ok _ _ _ _ _ _ _ h)
+
+theorem jlink_string_append : JavaLink .string_append := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_string_append (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  exact hv
+
+theorem jlink_prod_mk : JavaLink .prod_mk := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  exact (arms_prod_mk (evalPrim_ok _ _ _ _ _ _ _ h)).1
+
+theorem jlink_prod_fst : JavaLink .prod_fst := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, rfl, rfl, -⟩ := arms_prod_fst (evalPrim_ok _ _ _ _ _ _ _ h)
+  rfl
+
+theorem jlink_prod_snd : JavaLink .prod_snd := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, rfl, rfl, -⟩ := arms_prod_snd (evalPrim_ok _ _ _ _ _ _ _ h)
+  rfl
+
+theorem jlink_except_ok : JavaLink .except_ok := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  exact (arms_except_ok (evalPrim_ok _ _ _ _ _ _ _ h)).1
+
+theorem jlink_except_error : JavaLink .except_error := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  exact (arms_except_error (evalPrim_ok _ _ _ _ _ _ _ h)).1
+
+theorem jAppend_eq {α : Type} (xs ys : List α) : jAppend xs ys = xs ++ ys := by
+  unfold jAppend jIsEmpty jArrayListAddAll frozen
+  cases xs <;> cases ys <;> simp
+
+theorem jFoldl_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (acc : Val) (xs : List Val), jFoldl ap f acc xs = xs.foldlM (fun acc x => ap f [acc, x]) acc
+  | _, [] => rfl
+  | acc, x :: xs => by
+    simp only [jFoldl, jApply, List.foldlM_cons]
+    congr 1; funext a; exact jFoldl_eq ap f a xs
+
+theorem jMapLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (out xs : List Val), jMapLoop ap f out xs = (do let ys ← xs.mapM (fun x => ap f [x]); pure (out ++ ys))
+  | out, [] => by simp [jMapLoop, frozen]
+  | out, x :: xs => by
+    simp only [jMapLoop, jApply, List.mapM_cons, bind_assoc, pure_bind, jArrayListAdd]
+    congr 1; funext y
+    rw [jMapLoop_eq ap f (out ++ [y]) xs]
+    congr 1; funext ys
+    simp
+
+theorem jlink_list_append : JavaLink .list_append := by
+  rintro xs ys v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  rw [jAppend_eq]
+  exact (runM_pure_ok' h).1
+
+theorem jlink_list_foldl : JavaLink .list_foldl := by
+  intro ap p s s' f init xs v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  rw [jFoldl_eq]
+  simpa using h
+
+theorem jlink_list_map : JavaLink .list_map := by
+  intro ap p s s' f xs v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  unfold jMap
+  rw [jMapLoop_eq]
+  simpa using h
+
+theorem jlink_list_reverse : JavaLink .list_reverse := by
+  rintro xs v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_list_is_empty : JavaLink .list_is_empty := by
+  rintro xs v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_none : JavaLink .option_none := by
+  rintro v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_some : JavaLink .option_some := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_is_some : JavaLink .option_is_some := by
+  rintro o v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_is_none : JavaLink .option_is_none := by
+  rintro o v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_string_eq : JavaLink .string_eq := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_string_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  exact hv
+
+theorem jlink_nat_max : JavaLink .nat_max := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, by simp only [bigMax, Nat.max_def]; split <;> omega⟩
+
+theorem jlink_nat_min : JavaLink .nat_min := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, by simp only [bigMin, Nat.min_def]; split <;> omega⟩
+
+theorem jlink_int_neg : JavaLink .int_neg := by
+  rintro a x v hx ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨y, s1, hy, rfl, -⟩ := un_arm h
+  obtain ⟨hy, -⟩ := intOf_ok hy
+  rw [intV_fun hx hy]; rfl
+
+theorem jlink_option_get_d : JavaLink .option_get_d := by
+  rintro o d v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
+/-- **Every primitive of the table is linked.** -/
+theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
+  cases op
+  case nat_add => exact jlink_nat_add
+  case nat_sub => exact jlink_nat_sub
+  case nat_mul => exact jlink_nat_mul
+  case nat_div => exact jlink_nat_div
+  case nat_mod => exact jlink_nat_mod
+  case nat_eq => exact jlink_nat_eq
+  case nat_lt => exact jlink_nat_lt
+  case nat_le => exact jlink_nat_le
+  case int_add => exact jlink_int_add
+  case int_sub => exact jlink_int_sub
+  case int_mul => exact jlink_int_mul
+  case int_div => exact jlink_int_div
+  case int_mod => exact jlink_int_mod
+  case int_eq => exact jlink_int_eq
+  case int_lt => exact jlink_int_lt
+  case int_le => exact jlink_int_le
+  case int_of_nat => exact jlink_int_of_nat
+  case int_to_nat => exact jlink_int_to_nat
+  case int_nat_abs => exact jlink_int_nat_abs
+  case list_nil => exact jlink_list_nil
+  case list_cons => exact jlink_list_cons
+  case bool_not => exact jlink_bool_not
+  case bool_and => exact jlink_bool_and
+  case bool_or => exact jlink_bool_or
+  case string_append => exact jlink_string_append
+  case prod_mk => exact jlink_prod_mk
+  case prod_fst => exact jlink_prod_fst
+  case prod_snd => exact jlink_prod_snd
+  case except_ok => exact jlink_except_ok
+  case except_error => exact jlink_except_error
+  case list_append => exact jlink_list_append
+  case list_foldl => exact jlink_list_foldl
+  case list_map => exact jlink_list_map
+  case list_reverse => exact jlink_list_reverse
+  case list_is_empty => exact jlink_list_is_empty
+  case option_none => exact jlink_option_none
+  case option_some => exact jlink_option_some
+  case option_is_some => exact jlink_option_is_some
+  case option_is_none => exact jlink_option_is_none
+  case string_eq => exact jlink_string_eq
+  case nat_max => exact jlink_nat_max
+  case nat_min => exact jlink_nat_min
+  case int_neg => exact jlink_int_neg
+  case option_get_d => exact jlink_option_get_d
+  all_goals simp [javaLinked, javaLinkedPrims] at h
+
+end Correctness.EndToEnd
+
+/-- info: 'Correctness.EndToEnd.javaLink_of_linked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.javaLink_of_linked
