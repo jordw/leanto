@@ -14,11 +14,20 @@
 #             artifact and in the summary, to compare with corpus/REPORT.md),
 #             the hard corpus (one job, bin/corpus --set hard: likewise
 #             informational, its report kept as an artifact and diffed
-#             against corpus/hard/REPORT.md) and the release rehearsal
-#             (job release)
+#             against corpus/hard/REPORT.md), the release rehearsal
+#             (job release), and the latest published release tag installed
+#             in every language (job release-tags, bin/verify-release)
 #   release   by hand (`what=release`), and Sundays with weekly: the release
 #             path rehearsed without a tag: bin/release, then what it packs
 #             is checked (docs/releasing.md, step 4). Publishes nothing.
+#   release-tags
+#             Sundays with weekly, and by hand (`what=release-tags`, with an
+#             optional `version`): bin/verify-release on the latest vX.Y.Z
+#             tag (or the given version): the binary, and every language's
+#             install from the real tag, each printing the version. Registry
+#             versions whose trusted publishing is not enabled are SKIPPED;
+#             enabling the repository variable turns a missing version into
+#             a failure, as in verify-release.yml.
 #   by hand   workflow_dispatch, choosing which
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
@@ -32,13 +41,16 @@ on:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, fuzz, kani, perf, corpus, corpus-hard, release, nightly, weekly, all]
+        options: [suite, fuzz, kani, perf, corpus, corpus-hard, release, release-tags, nightly, weekly, all]
         default: suite
       seconds:
         description: "fuzz: how long (seconds)"
         default: "2400"
       seed:
         description: "fuzz: first seed (empty: random)"
+        default: ""
+      version:
+        description: "release-tags: version X.Y.Z (empty: latest vX.Y.Z release tag)"
         default: ""
 
 # actions: read is for the previous night's generated tree (the gen diff).
@@ -621,3 +633,57 @@ jobs:
           npm publish "./dist/leanto-runtime-$VERSION.tgz" --access public --dry-run 2>&1 | tee "$RUNNER_TEMP/npm-dry-run.log"
           grep -q "name: @leanto/runtime" "$RUNNER_TEMP/npm-dry-run.log"
           grep -q "version: $VERSION" "$RUNNER_TEMP/npm-dry-run.log"
+
+  # --- a published release, installed from its real tag ---
+  # The weekly install check for the latest release: bin/verify-release on the
+  # latest vX.Y.Z tag (or what=release-tags + version). Fails on any failed
+  # install; a registry version that is not published yet is reported as
+  # SKIPPED, and a missing one fails once its *_TRUSTED_PUBLISHING variable is
+  # enabled (bin/verify-release). --strict is not used because the scheduled
+  # run must pass while PyPI/RubyGems publishing is still disabled.
+  release-tags:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["release-tags","weekly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The release tag to verify (input, or the latest vX.Y.Z tag)
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION_INPUT" ]; then
+            version="$VERSION_INPUT"
+          else
+            tag="$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+              | sed -n 's#.*refs/tags/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p' \
+              | sort -V | tail -n 1)"
+            if [ -z "$tag" ]; then
+              echo "::error::no vX.Y.Z release tag found" >&2; exit 1
+            fi
+            version="${tag#v}"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "### Release v$version installed from its tag (bin/verify-release)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - name: Install the release from its tag, every language (bin/verify-release)
+        timeout-minutes: 45
+        env:
+          PYPI_TRUSTED_PUBLISHING: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
+          RUBYGEMS_TRUSTED_PUBLISHING: ${{ vars.RUBYGEMS_TRUSTED_PUBLISHING }}
+          CRATES_TRUSTED_PUBLISHING: ${{ vars.CRATES_TRUSTED_PUBLISHING }}
+        run: |
+          set -o pipefail
+          bin/dev bin/verify-release "$VERSION" 2>&1 | tee verify-release.log
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f verify-release.log ]; then
+            { echo '```'; cat verify-release.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi

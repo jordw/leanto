@@ -3,8 +3,9 @@
 # image, with every toolchain. Run it by hand after a release:
 #   gh workflow run verify-release.yml -f version=0.4.0
 # It needs no secrets, publishes nothing, and gates nothing: no push or
-# schedule runs it. A failure names the language and the step (its log is in
-# the run's output).
+# schedule runs it (slow.yml's weekly `release-tags` job runs
+# bin/verify-release on the latest tag; this workflow runs any version).
+# A failure names the language and the step (its log is in the run's output).
 name: verify-release
 
 on:

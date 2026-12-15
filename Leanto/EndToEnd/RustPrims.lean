@@ -21,7 +21,18 @@ proves, entry by entry). -/
 def rustLinkedPrims : List Prim := [
   .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
   .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
-  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or]
+  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or,
+  .prod_mk, .prod_fst, .prod_snd, .string_append, .list_map, .list_foldl,
+  .int_of_nat, .int_neg, .nat_max, .char_to_nat, .string_length, .list_length, .option_get_d,
+  .list_append, .list_head_d, .list_filter,
+  .nat_repr, .int_repr, .nat_min, .int_to_nat, .nat_pow, .string_eq, .string_push, .char_eq,
+  .char_lt, .char_le, .list_all, .list_any, .option_none, .option_some, .list_reverse, .list_range,
+  .char_of_nat, .int_nat_abs, .option_is_none, .list_last, .array_push, .array_get_d, .list_sum,
+  .except_ok, .except_error, .list_head, .list_take, .list_dropn, .list_erase_idx,
+  .nat_shl, .nat_shr, .array_extract, .option_map] ++
+  -- the unsigned fixed-width operations, at each width the IR evaluates
+  ([8, 16, 32, 64].flatMap fun w =>
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)
 
 def rustLinked (op : Prim) : Bool := rustLinkedPrims.any fun q => decide (q = op)
 

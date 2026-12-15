@@ -46,8 +46,9 @@ if on java; then lake exe leanto gen Billing --to java --out .lake/conf/java > /
 if on go; then lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null; fi
 if on rs; then lake exe leanto gen Billing --to rs --out check/rs/gen --borrow-params > /dev/null; fi
 
-echo "== billing: TypeScript (tsc strict, conformance)"
+echo "== billing: TypeScript (tsc strict, schema check, conformance)"
 tsc -p tsconfig.json
+node host/ts/schema_check.ts
 node --test check/*.test.ts host/ts/*.test.ts
 
 echo "== billing: Ruby (ruby -wc, conformance)"

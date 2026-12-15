@@ -51,4 +51,17 @@ if gen $B "$o5"; then bad "directory target: gen exited 0"
 elif [ "$(tree "$o5")" != "$before" ]; then bad "directory target: the tree changed ($P removed?)"
 else ok "a directory at a target path is refused before anything changes"; fi
 
+# 6. a write fails partway (the target directory is read-only): the stale file
+# and the manifest stay as they were, and no staging directory is left behind
+o6="$d/fail"; gen $A "$o6"; chmod 555 "$o6/fixtures"; before="$(tree "$o6")"
+if gen $B "$o6"; then
+  chmod 755 "$o6/fixtures"; bad "write failure: gen exited 0"
+else
+  chmod 755 "$o6/fixtures"
+  if [ "$(tree "$o6")" != "$before" ]; then bad "write failure: the tree changed ($P removed?)"
+  elif [ -n "$(find "$o6" -maxdepth 1 -name '.leanto-stage-*' -print -quit)" ]; then
+    bad "write failure: staging directory left behind"
+  else ok "a write failure leaves the stale file, the manifest and no staging directory"; fi
+fi
+
 [ $fail -eq 0 ] && echo "genout: all cases passed" || { echo "genout: FAILED"; exit 1; }

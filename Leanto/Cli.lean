@@ -53,7 +53,7 @@ def usage : String :=
                                                   errors (exit 1, nothing written) with =error
                                                   --validate: each exported function's doc comment says
                                                   whether its plain IR's transcription is proved equal to it,
-                                                  or that it is proved end to end (TypeScript, Rust)
+                                                  or that it is proved end to end (TypeScript, Rust, Go)
                                                   --require-proved (implies --validate): refuse, writing
                                                   nothing, if an exported function is not proved end to end
                                                   (docs/end-to-end.md)
@@ -178,7 +178,10 @@ def loadEnv (mod : Name) : IO Environment := do
         pure #[{ module := Leanto.Validate.hintModule }]
       else pure #[]
     catch _ => pure #[]
-  let env ← importModules (#[{ module := mod }] ++ hints) {} (trustLevel := trustLevel) (loadExts := true)
+  -- the denotation (Leanto/Denote.lean), part of leanto: `gen --validate`
+  -- states each transcription's `FnOk` against it
+  let den : Array Import := if validate then #[{ module := `Leanto.Denote }] else #[]
+  let env ← importModules (#[{ module := mod }] ++ hints ++ den) {} (trustLevel := trustLevel) (loadExts := true)
   if (← batchRef.get) || validate then envCache.set (some (mod, env))
   return env
 
@@ -306,6 +309,20 @@ def underOut (out : System.FilePath) (rel : String) (create : Bool) :
         s!"{dir}: not a directory (a symlink or a file): leanto writes only inside {out}"
   return some (out / rel)
 
+/-- A fresh temporary staging directory under `out` (never an existing
+entry: `out` may be a user's directory). -/
+partial def freshStageDir (out : System.FilePath) (pid : UInt32) (k : Nat := 0) :
+    IO System.FilePath := do
+  if k > 100 then throw <| IO.userError s!"{out}: could not create a staging directory"
+  let d := out / s!".leanto-stage-{pid}-{k}"
+  match ← entryType? d with
+  | none =>
+    try
+      IO.FS.createDir d
+      return d
+    catch _ => freshStageDir out pid (k + 1)
+  | some _ => freshStageDir out pid (k + 1)
+
 /-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
 what the previous run wrote: files it lists that this run does not write
 are stale and removed. Files leanto did not write are never touched: a file
@@ -313,7 +330,14 @@ already at a path this run writes, that the manifest does not list and that
 differs from what would be written, stops the run (every such path is named)
 before anything is removed or written; so does a path that is not a regular
 file. Nothing the manifest names that is not a regular file inside `out` is
-removed (the manifest is a file in the user's tree, so it is not trusted). -/
+removed (the manifest is a file in the user's tree, so it is not trusted).
+
+Every new file is written into a staging directory under `out` first; only
+when all of them (and the manifest) are written are they renamed over their
+targets, and stale files are removed last. A failure while writing therefore
+leaves `out` untouched (no stale file removed, no target half-written), and a
+rename failure leaves every target it did replace complete and the old
+manifest in place, which a rerun repairs. -/
 def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
   let paths := files.map (·.1)
   IO.FS.createDirAll out
@@ -339,26 +363,44 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
       s!"{foreign.size} file(s) it did not write ({manifestName} does not list them):\n  " ++
       "\n  ".intercalate foreign.toList ++
       "\nMove them out of the way (or delete them, if they are old generated files) and rerun."
-  for p in old do
-    if p.isEmpty || paths.contains p then continue
-    try
-      let some file ← underOut out p (create := false) | continue
+  let stage ← freshStageDir out (← IO.Process.getPID)
+  try
+    -- Stage every file (and the manifest) before touching any target.
+    let mut staged : Array (String × System.FilePath) := #[]
+    for (path, contents) in files do
+      let dst := stage / path
+      if let some d := dst.parent then IO.FS.createDirAll d
+      IO.FS.writeFile dst contents
+      staged := staged.push (path, dst)
+    let stagedManifest := stage / manifestName
+    IO.FS.writeFile stagedManifest <| String.join <|
+      (paths.qsort (· < ·)).toList.map (· ++ "\n")
+    -- Replace targets with whole files, then remove stale files (last).
+    for (path, src) in staged do
+      let some file ← underOut out path (create := true) | unreachable!
       match ← entryType? file with
-      | none => pure ()
-      | some .file =>
-        IO.FS.removeFile file
-        IO.println s!"removed {file}"
-      | some _ => throw <| IO.userError s!"{file}: not a regular file (a symlink or a directory)"
-    catch e => IO.eprintln s!"leanto: not removed: {e}"
-  for (path, contents) in files do
-    let some file ← underOut out path (create := true) | unreachable!
-    match ← entryType? file with
-    | none | some .file => IO.FS.writeFile file contents
-    | some _ => throw <| IO.userError <|
-        s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
-    IO.println s!"wrote {file}"
-  IO.FS.writeFile manifest <| String.join <|
-    (paths.qsort (· < ·)).toList.map (· ++ "\n")
+      | none | some .file => IO.FS.rename src file
+      | some _ => throw <| IO.userError <|
+          s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
+      IO.println s!"wrote {file}"
+    for p in old do
+      if p.isEmpty || paths.contains p then continue
+      try
+        let some file ← underOut out p (create := false) | continue
+        match ← entryType? file with
+        | none => pure ()
+        | some .file =>
+          IO.FS.removeFile file
+          IO.println s!"removed {file}"
+        | some _ => throw <| IO.userError s!"{file}: not a regular file (a symlink or a directory)"
+      catch e => IO.eprintln s!"leanto: not removed: {e}"
+    match ← entryType? manifest with
+    | none | some .file => IO.FS.rename stagedManifest manifest
+    | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+    IO.FS.removeDirAll stage
+  catch e =>
+    (try IO.FS.removeDirAll stage catch _ => pure ())
+    throw e
 
 /-- A `check`/`summary` argument as a module name: `Specs`, `Specs.Money`,
 and the path forms `Specs/`, `./Specs/Money.lean` all work. `none` if it is
@@ -559,7 +601,12 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
     | some v =>
       if !v.proved then (f, some { link := "transcription", why := v.why }) else
       match restOf[f]? with
-      | some none => (f, none)
+      | some none =>
+        -- the transcription hypothesis is discharged only for a denoted
+        -- function (Correctness/EndToEnd/Transcription.lean): any other keeps
+        -- it, so it is proved end to end only under the hypothesis
+        if v.denoted then (f, none)
+        else (f, some { link := Leanto.EndToEnd.hypothesisLink, why := s!"f_ir is not shown to be its IR's denotation: {v.denWhy}" })
       | none => (f, some { link := "target", why := "not checked" })
       | some (some (g, why)) =>
         let p := (plain.fns[g]?).map key

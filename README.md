@@ -32,7 +32,8 @@ app calls it like any other function, and Lean isn't needed at runtime.
   proved under stated assumptions, explored within bounds or only tested,
   and which arguments are checked at the call, in the same words in every
   language. `leanto contract` prints the same as JSON for review, and
-  `--require-spec` (or `=all`: every spec proved) fails a build with an unproved public function
+  `--require-spec` (or `=all`: every spec proved) fails a build with an unproved public function;
+  `--require-proved` is the strict translation gate, currently TypeScript, Rust, Go and Java only
   ([guide](docs/guide.md#contracts-what-a-generated-function-guarantees)).
 - **JSON for public APIs.** `--json api` adds codecs that write
   `UInt8`/`UInt16`/`UInt32` and `Nat53` as JSON numbers and string-keyed
@@ -326,6 +327,7 @@ that in each target language. The design is in
 |---|---|
 | [docs/guide.md](docs/guide.md) | setting up a project, the commands, exploring state machines, errors in your editor |
 | [docs/workflows.md](docs/workflows.md) | workflows with effects as pure state machines, trace recording, `leanto replay` ([`apps/refund/`](apps/refund/) runs one) |
+| [docs/adapters.md](docs/adapters.md) | database rows <-> generated types, with a schema check ([`apps/billing/`](apps/billing/) has a SQLite worked example) |
 | [docs/agents.md](docs/agents.md) | a `CLAUDE.md` snippet for repositories that use leanto |
 | [docs/examples.md](docs/examples.md) | the example programs and what is proved about each |
 | [docs/limitations.md](docs/limitations.md) | what is not supported, in detail |
@@ -333,9 +335,11 @@ that in each target language. The design is in
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to work on leanto, and the repository layout |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, and the versioning policy |
 
-Two things come next: adapters between your database rows and the generated
-types, checked against your schema, and support for the Lean features the
-benchmark still finds missing.
+Adapters between database rows and the generated types have a worked
+example with a schema check in [`apps/billing/`](apps/billing/)
+([docs/adapters.md](docs/adapters.md)); generating the adapter from the
+schema is the next step. The other thing still next is support for the Lean
+features the benchmark finds missing.
 
 ## Contributing
 
