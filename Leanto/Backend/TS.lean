@@ -1516,12 +1516,16 @@ def fnDecl (f : FnDecl) : PM String := do
   let ctx ← read
   let lowered := if ctx.useAst then Lower.lowerFnK ctx.types (Lower.eraseFixed f) else none
   let retTy ← ty f.ret
+  -- an entry point turns the host's stack overflow into a leanto error that
+  -- names it (`rt.tooDeep`; docs/limitations.md, "Recursion depth")
+  let entry := f.exported
+  let ind := if entry then 2 else 1
   let st0 ← get
   let treeTxt ← match lowered with
-    | some tf => do pure (some (← pBlock tf.body 1))
+    | some tf => do pure (some (← pBlock tf.body ind))
     | none => pure none
   set st0
-  let oldTxt ← block f.body 1
+  let oldTxt ← block f.body ind
   let verdict := match lowered with
     | none => "untranslated"
     | some tf =>
@@ -1530,7 +1534,10 @@ def fnDecl (f : FnDecl) : PM String := do
       else if treeTxt != some oldTxt then "text differs"
       else "tree"
   modify fun st => { st with treeLog := st.treeLog.push (f.name, verdict, f, lowered) }
-  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {retTy} \{\n{checks}{oldTxt}}\n"
+  let body ← if !entry then pure oldTxt else do
+    let td ← rt "tooDeep"
+    pure s!"  try \{\n{oldTxt}  } catch (e) \{\n    throw {td}(e, {jsonString name});\n  }\n"
+  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {retTy} \{\n{checks}{body}}\n"
   if ctx.dump && verdict == "tree" then
     if let some tf := lowered then
       let j := Lean.Json.mkObj [("name", name), ("ir", f.name.toString), ("exported", f.exported),

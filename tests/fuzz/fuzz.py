@@ -205,6 +205,13 @@ def verdict(case: dict, res: dict | None) -> str | None:
         return "no result"
     kind, text = res["kind"], res["text"]
     exp = case["expect"]
+    # Kind `deep` (a spine past the host stack): generated code recurses
+    # plainly, and a call too deep for the host raises the runtime's named
+    # error (docs/limitations.md, "Recursion depth"). That is an accepted
+    # outcome; any other crash, a hang or a wrong output is not.
+    if (kind == "crash" and case["id"].startswith("deep:")
+            and "leanto: recursion too deep in " in text):
+        return None
     if kind in ("crash", "hang"):
         return kind
     if exp == "ok":

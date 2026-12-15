@@ -23,8 +23,8 @@ def log2 (n : Nat) (acc : Nat := 0) : Nat :=
   if n < 2 then acc else log2 (n / 2) (acc + 1)
 
 open Fixtures.TreeRec in
-/-- Tree and mutual recursion (Leanto/Machine.lean): deep, and shallow but
-called often (what the loop costs ordinary code). -/
+/-- Tree and mutual recursion (plain host calls): deep, and shallow but
+called often. -/
 def recBench (w : String) (n : Nat) : Nat :=
   match w with
   -- one path `n` deep

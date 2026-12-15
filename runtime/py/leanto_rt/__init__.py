@@ -2006,6 +2006,30 @@ type Json = None | bool | int | str | list[Json] | dict[str, Json]
 for a number with a fraction or an exponent)."""
 
 
+class RecursionTooDeepError(RecursionError):
+    """A Lean recursion went deeper than Python's recursion limit allows: the
+    host's ``RecursionError``, caught at the entry point ``fn`` that host code
+    called. leanto emits recursion as recursion (a self tail call is a loop),
+    so the depth a function can reach is the host's: see docs/limitations.md,
+    "Recursion depth". leanto never changes the recursion limit."""
+
+    def __init__(self, fn: str) -> None:
+        super().__init__(
+            f'leanto: recursion too deep in {fn} (stack limit of Python; see docs/limitations.md, "Recursion depth")'
+        )
+        self.fn = fn
+
+
+def too_deep(e: RecursionError, fn: str) -> RecursionError:
+    """What an entry point ``fn`` raises for the ``RecursionError`` ``e`` it
+    caught: a ``RecursionTooDeepError`` naming ``fn``, also when a deeper
+    entry point (generated code calling an exported function) named one
+    already, so the error names the function host code called."""
+    err = RecursionTooDeepError(fn)
+    err.__cause__ = e.__cause__ if isinstance(e, RecursionTooDeepError) else e
+    return err
+
+
 class DecodeError(ValueError):
     """Malformed JSON given to a decoder. `str(e)` is `"<path>: <message>"`."""
 

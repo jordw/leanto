@@ -2,6 +2,7 @@ import Lean
 import Leanto.IR
 import Leanto.Backend.Runtime
 import Leanto.ContractData
+import Leanto.IR.Value
 
 /-!
 # A language `leanto gen` can generate
@@ -57,6 +58,11 @@ structure GenOptions where
   verdict as a line of its doc comment: `leanto: translation proved …` or
   `leanto: translation tested only (…)`. Without it the output is unchanged. -/
   validate : Bool := false
+  /-- `--require-proved` (implies `validate`): an exported function that is not
+  proved end to end for the language (Leanto/EndToEnd.lean) is an error, with
+  its location and the first link that fails; nothing is written. Every
+  language but TypeScript and Rust refuses every function (no backend proof). -/
+  requireProved : Bool := false
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/
@@ -76,5 +82,12 @@ structure Lang where
   /-- The files for `mods` (after the passes every language shares), or
   the exit code, its reasons printed. -/
   emit : Lean.Name → GenOptions → Array IR.Module → IO (Except UInt32 (Array (String × String)))
+  /-- Links 2 to 4 of "proved end to end" (Leanto/EndToEnd.lean) for the
+  functions named, from the IR `emit` reads and the plain IR program (the one
+  `gen --validate` transcribes): `none` for a function they hold for, else the
+  function at fault (it or one it calls) and why. `none` here: the language
+  has no backend proof, and nothing is proved end to end. -/
+  endToEnd : Option (Lean.Name → GenOptions → Array IR.Module → IR.Eval.Program → List Lean.Name →
+    List (Lean.Name × Option (Lean.Name × String))) := none
 
 end Leanto

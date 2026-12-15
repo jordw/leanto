@@ -2,12 +2,11 @@
 // G18, G19; Fixtures/GoHost.lean): exported functions check strings,
 // runes and unions in their arguments, nested too, and share (never
 // copy or write) the slices they are passed; enums are sealed structs; maps are not comparable;
-// recursion through a lambda never ends the process. Expected values are
+// deep recursion through a lambda runs on the goroutine. Expected values are
 // Lean's (tests/vectors/GoHost.lean).
 package tests
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -140,23 +139,10 @@ func TestGoHostMapNotComparable(t *testing.T) {
 	}
 }
 
-// G11: recursion through a lambda continues on new goroutines (Lean's
-// answer past one goroutine's chunk), and past rt.MaxDepth panics with a
-// *rt.DepthError the host can recover from.
+// G11: recursion through a lambda runs on the goroutine's stack, which Go
+// grows as needed (up to 1 GB): Lean's answer 100,000 deep.
 func TestGoHostDeepLambdaRecursion(t *testing.T) {
 	v := goHostVectors(t)
 	eq(t, gohost.PathDepth(n(10000)), natOf(v["pathDepth.10000"]))
 	eq(t, gohost.PathDepth(n(100000)), natOf(v["pathDepth.100000"]))
-	saved := rt.MaxDepth
-	rt.MaxDepth = 20000
-	defer func() { rt.MaxDepth = saved }()
-	var got any
-	func() {
-		defer func() { got = recover() }()
-		gohost.PathDepth(n(100000))
-	}()
-	var de *rt.DepthError
-	if err, ok := got.(error); !ok || !errors.As(err, &de) {
-		t.Errorf("PathDepth past MaxDepth: %v", got)
-	}
 }

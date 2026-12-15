@@ -54,7 +54,10 @@ status 1 means a divergence not listed in `expected.tsv`.
    surrogate escapes. Each language must give the same verdict, and the same
    output when it accepts; a `DecodeError` is the only acceptable rejection.
    Kind `deep` feeds trees 200 to ~5000 levels deep: a `DecodeError` is
-   acceptable there, a crash (a stack overflow) is not.
+   acceptable there, and so is the runtime's named "leanto: recursion too
+   deep in <function>" error (recursion is emitted plainly; a call deeper
+   than the host stack raises it: docs/limitations.md, "Recursion depth").
+   Any other crash, a hang or a wrong output is not.
 4. **Drivers** (`tests/ts/fuzz.ts`, `tests/rb/fuzz.rb`, `tests/py/fuzz.py`,
    `tests/java/Fuzz.java`, `tests/go/fuzz/main.go`, `tests/rs/fuzz.rs`):
    read `{id, probe, input}` lines with the generated `FuzzCase` codec,

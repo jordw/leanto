@@ -2,7 +2,8 @@
 // (a.one: Fixtures.Cases, b.two: Examples.Semver; tests/java/packages/run.sh),
 // on one classpath: each keeps its own Lean library helpers (`<prefix>.lean`)
 // and, with --runtime file, its own runtime. Every result must be Lean's
-// (tests/vectors/cases.json, semver.json).
+// (tests/vectors/cases.json, semver.json), or for a recursion past the
+// stack the runtime's RecursionTooDeepException (docs/limitations.md).
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -14,11 +15,21 @@ public final class Main {
   @SuppressWarnings("unchecked")
   public static void main(String[] args) throws Exception {
     int n = 0;
+    int deep = 0;
     List<Map<String, Object>> cases =
         (List<Map<String, Object>>) Json.parse(Files.readString(Path.of(args[0], "cases.json")));
     for (Map<String, Object> c : cases) {
       String which = (String) c.get("which"), arg = (String) c.get("arg");
-      String got = a.one.fixtures.Cases.run(which, arg);
+      String got;
+      try {
+        got = a.one.fixtures.Cases.run(which, arg);
+      } catch (RuntimeException e) {
+        // a recursion past this thread's stack (CasesTest checks which):
+        // the runtime's error, under either runtime's package
+        if (!e.getClass().getSimpleName().equals("RecursionTooDeepException")) throw e;
+        deep++;
+        continue;
+      }
       if (!got.equals(c.get("result"))) throw new AssertionError(which + "(" + arg + ") = " + got + ", Lean: " + c.get("result"));
       n++;
     }
@@ -29,6 +40,6 @@ public final class Main {
       if (got != (Boolean) c.get("result")) throw new AssertionError(c + ": " + got);
       n++;
     }
-    System.out.println(n + " results as Lean's");
+    System.out.println(n + " results as Lean's, " + deep + " recursions too deep for the stack");
   }
 }

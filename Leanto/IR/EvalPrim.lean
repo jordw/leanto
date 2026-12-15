@@ -323,7 +323,7 @@ of the string (the end itself is tried, which is where an empty pattern
 matches). `q` must be a character boundary. -/
 def searchFwdGo (s : String) (hit : Nat → EvalM Bool) (p : Nat) : EvalM (Option Nat) := do
   if ← hit p then return some p
-  else if h : p ≥ String.utf8ByteSize s then return none
+  else if _h : p ≥ String.utf8ByteSize s then return none
   else searchFwdGo s hit (String.Pos.Raw.next s (posOf p)).byteIdx
 termination_by String.utf8ByteSize s - p
 decreasing_by
@@ -343,7 +343,7 @@ def searchFwd (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option 
 before `q` and satisfies the predicate, as the offset it starts at; the
 search goes from `q` towards the start of the string. -/
 def searchRevGo (s : String) (hit : Nat → EvalM Bool) (cur : Nat) : EvalM (Option Nat) := do
-  if h : cur = 0 then return none
+  if _h : cur = 0 then return none
   else
     let p := (String.Pos.Raw.prev s (posOf cur)).byteIdx
     if ← hit p then return some p
@@ -352,7 +352,7 @@ termination_by cur
 decreasing_by
   have hne : (posOf cur) ≠ 0 := by
     intro e
-    exact h (congrArg String.Pos.Raw.byteIdx e)
+    exact _h (congrArg String.Pos.Raw.byteIdx e)
   have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur := String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
   omega
 
@@ -396,7 +396,7 @@ def convertKeyLike : Key → Key → Key
     -- the key keeps its own constructor and index (a `Kind` field's `short`
     -- is not the template's `long`); the template only kinds each field
     .obj ty c idx (ks.map fun (n, kv) =>
-      match h : fs.lookup n with
+      match _h : fs.lookup n with
       | some t => (n, convertKeyLike t kv)
       | none => (n, kv))
   | _, k => k
