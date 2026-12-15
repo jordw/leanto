@@ -298,6 +298,90 @@ def SRel (op : String) (f : Int → Int → Bool) : Prop :=
     (p : Program) (s s' : EvalState) (v : Val),
     runM (evalPrim ap (.sint 64 op) [.sint 64 a, .sint 64 b]) p s = .ok (v, s') → v = .bool (f a b)
 
+
+/-! ### Floats (rt.go:2323-2372): `float64` is IEEE 754 binary64, as Lean's `Float` -/
+
+-- model: a Go `float64` value is a Lean `Float`: both are IEEE 754-2019 binary64 (the Go
+-- specification, "Numeric types": "float64 the set of all IEEE 754 64-bit floating-point numbers").
+-- model: `a + b`, `a - b`, `a * b`, `a / b` and `-x` on `float64` are the IEEE 754 operations, round
+-- to nearest even (the Go specification, "Arithmetic operators"), the operations Lean's `Float`
+-- instances compute (C's double arithmetic); `==`, `<`, `<=` are the IEEE comparisons (the Go
+-- specification, "Comparison operators": a NaN is unequal and unordered), as `Float.beq`, `<`, `≤`.
+-- model: `math.Abs`, `math.Sqrt`, `math.Floor`, `math.Ceil` are the exact IEEE operations (package
+-- math: "Abs returns the absolute value of x", "Sqrt returns the square root of x", "Floor
+-- returns the greatest integer value less than or equal to x", "Ceil ..."), as Lean's `Float.abs`,
+-- `Float.sqrt`, `Float.floor`, `Float.ceil`.
+-- model: `math.IsNaN(x)` and `math.IsInf(x, 0)` report a NaN and an infinity of either sign (package
+-- math), as `Float.isNaN`, `Float.isInf`; `math.Float64frombits(b)` reinterprets the 64 bits `b`
+-- (package math), as `Float.ofBits`.
+def goCanonNaN : Float := Float.ofBits 0x7ff8000000000000
+
+/- source: runtime/go/rt/rt.go
+func floatCanon(r float64) float64 {
+	if math.IsNaN(r) {
+		return math.Float64frombits(0x7ff8000000000000)
+	}
+	return r
+}
+-/
+def goFloatCanon (r : Float) : Float := if r.isNaN then goCanonNaN else r
+
+/- source: runtime/go/rt/rt.go
+func FloatAdd(a, b float64) float64 { return floatCanon(a + b) }
+-/
+def goFloatAdd (a b : Float) : Float := goFloatCanon (a + b)
+/- source: runtime/go/rt/rt.go
+func FloatSub(a, b float64) float64 { return floatCanon(a - b) }
+-/
+def goFloatSub (a b : Float) : Float := goFloatCanon (a - b)
+/- source: runtime/go/rt/rt.go
+func FloatMul(a, b float64) float64 { return floatCanon(a * b) }
+-/
+def goFloatMul (a b : Float) : Float := goFloatCanon (a * b)
+/- source: runtime/go/rt/rt.go
+func FloatDiv(a, b float64) float64 { return floatCanon(a / b) }
+-/
+def goFloatDiv (a b : Float) : Float := goFloatCanon (a / b)
+/- source: runtime/go/rt/rt.go
+func FloatAbs(x float64) float64  { return floatCanon(math.Abs(x)) }
+-/
+def goFloatAbs (x : Float) : Float := goFloatCanon (Float.abs x)
+/- source: runtime/go/rt/rt.go
+func FloatSqrt(x float64) float64 { return floatCanon(math.Sqrt(x)) }
+-/
+def goFloatSqrt (x : Float) : Float := goFloatCanon (Float.sqrt x)
+/- source: runtime/go/rt/rt.go
+func FloatNeg(x float64) float64 {
+	if math.IsNaN(x) {
+		return math.Float64frombits(0x7ff8000000000000)
+	}
+	return -x
+}
+-/
+def goFloatNeg (x : Float) : Float := if x.isNaN then goCanonNaN else Float.neg x
+
+/- source: runtime/go/rt/rt.go
+func FloatFloor(x float64) float64 { return floatCanon(math.Floor(x)) }
+-/
+def goFloatFloor (x : Float) : Float := goFloatCanon (Float.floor x)
+/- source: runtime/go/rt/rt.go
+func FloatCeil(x float64) float64  { return floatCanon(math.Ceil(x)) }
+-/
+def goFloatCeil (x : Float) : Float := goFloatCanon (Float.ceil x)
+/- source: runtime/go/rt/rt.go
+func FloatIsNan(x float64) bool { return math.IsNaN(x) }
+-/
+def goFloatIsNaN (x : Float) : Bool := x.isNaN
+/- source: runtime/go/rt/rt.go
+func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
+-/
+def goFloatIsInf (x : Float) : Bool := x.isInf
+
+/-- The runtime's float is the Lean one: equal, or both a NaN (the runtime returns its one canonical
+NaN; Lean's `Float` result may carry another payload or sign, which `Float` equality does not see
+and no backend's value distinguishes). -/
+def FDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -334,6 +418,48 @@ def BoolUn (op : Prim) (rt : Bool → Bool) : Prop :=
 def BoolBin (op : Prim) (rt : Bool → Bool → Bool) : Prop :=
   ∀ (a b : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
     runM (evalPrim ap op [.bool a, .bool b]) p s = .ok (v, s') → v = .bool (rt a b)
+
+/-- A binary float primitive is the runtime's `f`, assuming the canonical NaN is a NaN. -/
+def FBin (op : FloatPrim) (f : Float → Float → Float) : Prop :=
+  goCanonNaN.isNaN = true → ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a, .float b]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a b) r
+
+/-- A unary float primitive is the runtime's `f`. -/
+def FUn (op : FloatPrim) (f : Float → Float) : Prop :=
+  goCanonNaN.isNaN = true → ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a) r
+
+/-- A float comparison is the host's `f`. -/
+def FRel (op : FloatPrim) (f : Float → Float → Bool) : Prop :=
+  ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a, .float b]) p s = .ok (v, s') → v = .bool (f a b)
+
+/-- A float predicate is the runtime's `f`. -/
+def FPred (op : FloatPrim) (f : Float → Bool) : Prop :=
+  ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → v = .bool (f a)
+
+/-- The link of a float primitive (the others are not linked). -/
+def GoLinkF : FloatPrim → Prop
+  | .add => FBin .add goFloatAdd
+  | .sub => FBin .sub goFloatSub
+  | .mul => FBin .mul goFloatMul
+  | .div => FBin .div goFloatDiv
+  | .neg => (∀ x : Float, x.isNaN = true → (Float.neg x).isNaN = true) → FUn .neg goFloatNeg
+  | .abs => FUn .abs goFloatAbs
+  | .sqrt => FUn .sqrt goFloatSqrt
+  | .floor => FUn .floor goFloatFloor
+  | .ceil => FUn .ceil goFloatCeil
+  | .eq => FRel .eq (fun a b => Float.beq a b)
+  | .lt => FRel .lt (fun a b => decide (a < b))
+  | .le => FRel .le (fun a b => decide (a ≤ b))
+  | .is_nan => FPred .is_nan goFloatIsNaN
+  | .is_inf => FPred .is_inf goFloatIsInf
+  | _ => False
 
 /-- The link of an unsigned fixed-width primitive. -/
 def GoLinkU : Nat → String → Prop
@@ -628,6 +754,7 @@ def GoLink : Prim → Prop
       (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_pow [.nat a.val, .nat e.val]) p s = .ok (v, s') →
       ∀ r, natPow a e = some r → r.Ok ∧ v = .nat r.val
   | .sint b op => GoLinkS b op
+  | .float op => GoLinkF op
   | _ => False
 
 section
@@ -2043,6 +2170,179 @@ theorem arms_nat_xor {ap : Val → List Val → EvalM Val} {p : Program} {s s' :
 theorem link_nat_xor : GoLink .nat_xor := fun _ _ ha hb _ _ _ _ _ h =>
   nat_bin arms_nat_xor (fun ha hb => natXor_correct _ _ ha hb) ha hb h
 
+theorem fden_canon {r : Float} (hn : goCanonNaN.isNaN = true) : FDen (goFloatCanon r) r := by
+  unfold goFloatCanon
+  by_cases h : r.isNaN = true
+  · rw [if_pos h]; exact Or.inr ⟨hn, h⟩
+  · rw [if_neg h]; exact Or.inl rfl
+
+theorem float_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .add) [.float a, .float b]) p s = .ok (.float (a + b), s) := by rfl
+
+theorem link_float_add : GoLink (.float .add) := by
+  show GoLinkF .add
+  simp only [GoLinkF, FBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_add_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatAdd; exact fden_canon hn⟩
+
+theorem float_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .sub) [.float a, .float b]) p s = .ok (.float (a - b), s) := by rfl
+
+theorem link_float_sub : GoLink (.float .sub) := by
+  show GoLinkF .sub
+  simp only [GoLinkF, FBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatSub; exact fden_canon hn⟩
+
+theorem float_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .mul) [.float a, .float b]) p s = .ok (.float (a * b), s) := by rfl
+
+theorem link_float_mul : GoLink (.float .mul) := by
+  show GoLinkF .mul
+  simp only [GoLinkF, FBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatMul; exact fden_canon hn⟩
+
+theorem float_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .div) [.float a, .float b]) p s = .ok (.float (a / b), s) := by rfl
+
+theorem link_float_div : GoLink (.float .div) := by
+  show GoLinkF .div
+  simp only [GoLinkF, FBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatDiv; exact fden_canon hn⟩
+
+theorem float_abs_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .abs) [.float a]) p s = .ok (.float (Float.abs a), s) := by rfl
+
+theorem link_float_abs : GoLink (.float .abs) := by
+  show GoLinkF .abs
+  simp only [GoLinkF, FUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_abs_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatAbs; exact fden_canon hn⟩
+
+theorem float_sqrt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .sqrt) [.float a]) p s = .ok (.float (Float.sqrt a), s) := by rfl
+
+theorem link_float_sqrt : GoLink (.float .sqrt) := by
+  show GoLinkF .sqrt
+  simp only [GoLinkF, FUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_sqrt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatSqrt; exact fden_canon hn⟩
+
+theorem float_floor_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .floor) [.float a]) p s = .ok (.float (Float.floor a), s) := by rfl
+
+theorem link_float_floor : GoLink (.float .floor) := by
+  show GoLinkF .floor
+  simp only [GoLinkF, FUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_floor_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatFloor; exact fden_canon hn⟩
+
+theorem float_ceil_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .ceil) [.float a]) p s = .ok (.float (Float.ceil a), s) := by rfl
+
+theorem link_float_ceil : GoLink (.float .ceil) := by
+  show GoLinkF .ceil
+  simp only [GoLinkF, FUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_ceil_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatCeil; exact fden_canon hn⟩
+
+theorem float_neg_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .neg) [.float a]) p s = .ok (.float (Float.neg a), s) := by rfl
+
+theorem link_float_neg : GoLink (.float .neg) := by
+  show GoLinkF .neg
+  simp only [GoLinkF, FUn]
+  intro hneg hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_neg_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  refine ⟨_, h.symm, ?_⟩
+  unfold goFloatNeg
+  by_cases hx : a.isNaN = true
+  · rw [if_pos hx]; exact Or.inr ⟨hn, hneg a hx⟩
+  · rw [if_neg hx]; exact Or.inl rfl
+
+theorem float_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .eq) [.float a, .float b]) p s = .ok (.bool (Float.beq a b), s) := by rfl
+
+theorem link_float_eq : GoLink (.float .eq) := by
+  show GoLinkF .eq
+  simp only [GoLinkF, FRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_eq_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .lt) [.float a, .float b]) p s = .ok (.bool (decide (a < b)), s) := by rfl
+
+theorem link_float_lt : GoLink (.float .lt) := by
+  show GoLinkF .lt
+  simp only [GoLinkF, FRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_lt_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .le) [.float a, .float b]) p s = .ok (.bool (decide (a ≤ b)), s) := by rfl
+
+theorem link_float_le : GoLink (.float .le) := by
+  show GoLinkF .le
+  simp only [GoLinkF, FRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_le_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_is_nan_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .is_nan) [.float a]) p s = .ok (.bool (a.isNaN), s) := by rfl
+
+theorem link_float_is_nan : GoLink (.float .is_nan) := by
+  show GoLinkF .is_nan
+  simp only [GoLinkF, FPred]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_is_nan_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_is_inf_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .is_inf) [.float a]) p s = .ok (.bool (a.isInf), s) := by rfl
+
+theorem link_float_is_inf : GoLink (.float .is_inf) := by
+  show GoLinkF .is_inf
+  simp only [GoLinkF, FPred]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_is_inf_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
 set_option maxHeartbeats 1000000 in
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
@@ -2150,6 +2450,25 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_sint_lt
     · exact link_sint_le
     · exact link_sint_of_nat
+  case float op =>
+    have hop : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .neg ∨ op = .abs ∨ op = .sqrt ∨ op = .floor ∨
+        op = .ceil ∨ op = .eq ∨ op = .lt ∨ op = .le ∨ op = .is_nan ∨ op = .is_inf := by
+      cases op <;> simp [goLinked, goLinkedPrims] at h ⊢
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_float_add
+    · exact link_float_sub
+    · exact link_float_mul
+    · exact link_float_div
+    · exact link_float_neg
+    · exact link_float_abs
+    · exact link_float_sqrt
+    · exact link_float_floor
+    · exact link_float_ceil
+    · exact link_float_eq
+    · exact link_float_lt
+    · exact link_float_le
+    · exact link_float_is_nan
+    · exact link_float_is_inf
   case list_find => exact link_list_find
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set
