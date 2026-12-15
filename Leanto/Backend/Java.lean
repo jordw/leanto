@@ -1262,7 +1262,7 @@ partial def silentTail (b : List Stmt) (tb : List JStmt) : List JStmt :=
 partial def silentIf (t e : List Stmt) : JStmt → JStmt
   | .pre ls s => .pre ls (silentIf t e s)
   | .if_ c t' e' => .if_ c (silentTail t t') (silentTail e e')
-  | .ifNot nc t' e' => .ifNot nc (silentTail t t') (silentTail e e')
+  | .ifNot c f t' e' => .ifNot c f (silentTail t t') (silentTail e e')
   | s => s
 
 partial def silentMatch (arms : List Arm) (dflt : Option (List Stmt)) : JStmt → JStmt
@@ -1332,8 +1332,11 @@ partial def bIf (c : IR.Expr) (t e : List Stmt) (ind : Nat) (sub : Std.HashMap S
     | none => bBlock b (ind + 1)
   let cond (e : IR.Expr) : PM JExpr := withReader ({ · with subst := sub }) (bE e (some .bool))
   if t.isEmpty && !e.isEmpty then
-    let nc ← cond (.prim .bool_not [c])
-    return .ifNot nc [] (← knowing false e)
+    match ← cond (.prim .bool_not [c]) with
+    | .prim _ nform [jc] => return .ifNot jc nform [] (← knowing false e)
+    | _ => do
+      let _ ← refuse "a negated condition that is not one primitive node"
+      return .if_ (← cond c) [] (← knowing false e)
   let jc ← cond c
   let jt ← knowing true t
   match e with
