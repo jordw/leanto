@@ -1378,7 +1378,11 @@ partial def dE : Ast.TExpr → PM Json
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr #[← dE e])]
   | .opq _ _ f => dE f
   | .gcall f as => do
-    let callee := Json.mkObj [("k", Json.str "id"), ("n", Json.str f)]
+    -- a dotted global (`BigInt.asUintN`) reads as member accesses
+    let callee := match f.splitOn "." with
+      | n :: ms => ms.foldl (fun e m => Json.mkObj [("k", Json.str "mem"), ("e", e), ("p", Json.str m)])
+          (Json.mkObj [("k", Json.str "id"), ("n", Json.str n)])
+      | [] => Json.mkObj [("k", Json.str "id"), ("n", Json.str f)]
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
   | .spread e => return Json.mkObj [("k", Json.str "spread"), ("e", ← dE e)]
   | .nonnull e => return Json.mkObj [("k", Json.str "nn"), ("e", ← dE e)]
@@ -1501,7 +1505,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- checker (`Check.chkFn`, proved sound in Correctness/Target/TS/Check.lean) accepts it and
   -- its printed text is that same text, so the output does not depend on the translator.
   let ctx ← read
-  let lowered := if ctx.useAst then Lower.lowerFn ctx.types f else none
+  let lowered := if ctx.useAst then Lower.lowerFn ctx.types (Lower.eraseFixed f) else none
   let retTy ← ty f.ret
   let st0 ← get
   let treeTxt ← match lowered with

@@ -1,4 +1,4 @@
-import Correctness.Target.TS.KSim
+import Correctness.Target.TS.UInt
 import Leanto.Backend.TSCheck
 
 /-!
@@ -206,6 +206,40 @@ theorem ESimK.of_opq {k : Kind} {op op' : Prim} {xs : List TExpr} {form : TExpr}
       simp only [evalE, Option.bind_eq_bind, Option.bind_eq_some_iff] at he
       obtain ⟨x, -, he⟩ := he
       exact hostOf_solid hk0.2 he
+
+theorem RepKL.inv2 {k1 k2 : Kind} {vs : List Val} {a b : TVal} (h : RepKL ty [k1, k2] vs [a, b]) :
+    ∃ va vb, vs = [va, vb] ∧ RepK ty k1 va a ∧ RepK ty k2 vb b := by
+  cases h with
+  | cons ha hr => cases hr with
+    | cons hb hr => cases hr; exact ⟨_, _, rfl, ha, hb⟩
+
+theorem evalE_gcall2 {f : String} {w m : Nat} {env : Env} {x : TExpr} {a : TVal}
+    (hx : evalE tp m env x = some a) :
+    evalE tp (m + 4) env (.gcall f [.num w, x]) = gcallOf f [.num w, a] := by
+  have hx2 : evalE tp (m + 1) env x = some a := evalE_mono (by omega) hx
+  have hn : evalE tp (m + 2) env (.num w) = some (.num w) := rfl
+  have hes : evalEs tp (m + 3) env [.num w, x] = some [.num w, a] := by
+    simp only [evalEs, hn, hx2]; rfl
+  simp only [evalE]
+  rw [hes]; rfl
+
+theorem chkEsK_len {cx : CCx} : ∀ {ks : List Kind} {ts : List TExpr} {es : List Expr},
+    chkEsK cx ks ts es = true → ts.length = ks.length
+  | [], [], [], _ => rfl
+  | _ :: _, _ :: _, _ :: _, h => by
+    simp only [chkEsK, Bool.and_eq_true] at h
+    simp [chkEsK_len h.2]
+  | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by
+    simp [chkEsK] at h
+
+theorem chkEsK_len2 {cx : CCx} {k1 k2 : Kind} {xs : List TExpr} {as : List Expr}
+    (h : chkEsK cx [k1, k2] xs as = true) : ∃ x y, xs = [x, y] := by
+  have := chkEsK_len h
+  match xs, this with
+  | [x, y], _ => exact ⟨x, y, rfl⟩
+
+theorem RepK.uint_of_le {k : Kind} {w : Nat} (hle : (Kind.ubig w).le k = true) {r : Nat}
+    (hr : r < 2 ^ w) : RepK ty k (.uint w r) (.big r) := RepK.mono hle (RepK.uint hr)
 
 theorem RepKL.inv1 {k : Kind} {vs : List Val} {a : TVal} (h : RepKL ty [k] vs [a]) :
     ∃ v, vs = [v] ∧ RepK ty k v a := by
@@ -545,347 +579,485 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     · cases h
   | k, .prim op as, t, h => by
     simp only [chkE] at h
-    by_cases hon : op = .int_of_nat
-    · subst hon
-      simp only [decide_true, ite_true] at h
-      have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [k] as [t] h
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-        obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨x, rfl, rfl, -⟩ := arms_int_of_nat h3
-        have hkk := hw.2
-        have hwa := hw.rep.inv_nat
-        subst hwa
-        exact ⟨m, _, ha, RepK.of (Rep.int _) hkk⟩
-    simp only [hon, decide_false, Bool.false_eq_true, ite_false] at h
-    by_cases hos : op = .option_some
-    · subst hos
-      simp only [decide_true, ite_true, Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.solid] as [t] h
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-        obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨rfl, -⟩ := arms_option_some h3
-        obtain ⟨hw, hsol⟩ := hw
-        exact ⟨m, _, ha, RepK.of (Rep.optSome hw hsol.1 hsol.2) (KOk.mono hsk hsol)⟩
-    simp only [hos, decide_false, Bool.false_eq_true, ite_false] at h
-    apply ESimK.of_strip
     split at h
-    -- a binary operator
-    · rename_i o x y hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-      rcases h with ⟨hop, hxy⟩ | ⟨⟨hle, heq⟩, hm⟩
-      rotate_left
-      -- `xs.length === 0`
-      · simp only [decide_eq_true_eq] at hle heq
-        subst hle heq
-        obtain ⟨x', rfl, rfl, hxs⟩ := len0_inv hm
-        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x'] hxs
+    -- an unsigned fixed-width primitive
+    · rename_i w o
+      simp only [Bool.and_eq_true] at h
+      obtain ⟨hw, h⟩ := h
+      have hnb : Prim.uint w o ≠ .bool_and ∧ Prim.uint w o ≠ .bool_or :=
+        ⟨(by intro e; cases e), (by intro e; cases e)⟩
+      by_cases hto : o = "to_nat"
+      · subst hto
+        simp only [beq_self_eq_true, ↓reduceIte, Bool.and_eq_true] at h
+        obtain ⟨hle, hxs⟩ := h
+        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.ubig w] as [t] hxs
         intro d env tenv s s' v hk hr hrun
         cases d with
         | zero => exact (depth0_expr hrun).elim
         | succ d =>
-        obtain ⟨vs, s1, hm', h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm'
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
         obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-        obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨l, hv, rfl, -⟩ := arms_list_is_empty h3
-        obtain ⟨ts, rfl, hlen⟩ := hw.seq_len hv
-        refine ⟨m + 1 + 1, .bool (decide (ts.length = 0)), ?_, ?_⟩
-        · simp [evalE, ha, propOf, binOp, strictEq]
-        · rw [hlen]; cases l <;> exact Rep.bool _
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x, y] hxy
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      rcases hop with (hb | hand) | hor
-      · rw [binPrim_eq] at hb
-        have hb : binOf op = some o := by simpa using hb
-        have hns := binOf_not_bool hb
-        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hns.1 hns.2 hrun
+        obtain ⟨u, rfl, hu⟩ := hrv.inv1
+        obtain ⟨x, rfl, hx, rfl⟩ := uint_to_nat_sem hu h3
+        exact ⟨m, _, ha, RepK.mono hle ⟨Rep.nat x, ⟨x, rfl, by omega, by exact_mod_cast hx⟩⟩⟩
+      have hto' : (o == "to_nat") = false := by simpa using hto
+      simp only [hto', Bool.false_eq_true, ↓reduceIte] at h
+      apply ESimK.of_strip
+      split at h
+      -- `BigInt.asUintN(w, …)`
+      · rename_i w' inner hx
+        rw [hx]
+        simp only [Bool.and_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨hw', hle⟩, h⟩ := h
+        subst w'
+        by_cases hof : o = "of_nat"
+        · subst hof
+          simp only [↓reduceIte] at h
+          have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.any] as [inner] h
+          intro d env tenv s s' v hk hr hrun
+          cases d with
+          | zero => exact (depth0_expr hrun).elim
+          | succ d =>
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨u, rfl, hu⟩ := hrv.inv1
+          obtain ⟨x, rfl, rfl⟩ := uint_of_nat_sem hw hu.rep h3
+          refine ⟨m + 4, _, ?_, RepK.uint_of_le hle (Nat.mod_lt x (Nat.two_pow_pos w))⟩
+          rw [evalE_gcall2 ha, asUintN_nat]
+        · simp only [hof, ↓reduceIte] at h
+          split at h
+          · rename_i bo x y
+            simp only [Bool.and_eq_true] at h
+            obtain ⟨hob, hxs⟩ := h
+            have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.ubig w, .ubig w] as [x, y] hxs
+            intro d env tenv s s' v hk hr hrun
+            cases d with
+            | zero => exact (depth0_expr hrun).elim
+            | succ d =>
+            obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+            obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+            obtain ⟨m, ta, tb, rfl, hxa, hyb⟩ := evalEs_inv2 hes
+            obtain ⟨va, vb, rfl, ha, hb⟩ := hrv.inv2
+            simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hob
+            rcases hob with (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩
+            · obtain ⟨a, b, rfl, rfl, -, -, hres⟩ := uint_arith_sem hw ha hb (Or.inl rfl) h3
+              obtain ⟨-, rfl⟩ := hres.resolve_right (by simp)
+              have hbin := evalE_bin_ok (o := .add) ⟨by decide, by decide⟩ hxa hyb rfl
+              refine ⟨m + 1 + 4, _, ?_, RepK.uint_of_le hle (Nat.mod_lt _ (Nat.two_pow_pos w))⟩
+              rw [evalE_gcall2 hbin, show ((a : Int) + b) = ((a + b : Nat) : Int) by push_cast; rfl,
+                asUintN_nat]
+            · obtain ⟨a, b, rfl, rfl, -, hb', hres⟩ := uint_arith_sem hw ha hb (Or.inr (Or.inl rfl)) h3
+              obtain ⟨-, rfl⟩ := (hres.resolve_left (by simp)).resolve_right (by simp)
+              have hbin := evalE_bin_ok (o := .sub) ⟨by decide, by decide⟩ hxa hyb rfl
+              refine ⟨m + 1 + 4, _, ?_, RepK.uint_of_le hle (Nat.mod_lt _ (Nat.two_pow_pos w))⟩
+              rw [evalE_gcall2 hbin, asUintN_sub w a b hb']
+            · obtain ⟨a, b, rfl, rfl, -, -, hres⟩ := uint_arith_sem hw ha hb (Or.inr (Or.inr (Or.inl rfl))) h3
+              obtain ⟨-, rfl⟩ := ((hres.resolve_left (by simp)).resolve_left (by simp)).resolve_right (by simp)
+              have hbin := evalE_bin_ok (o := .mul) ⟨by decide, by decide⟩ hxa hyb rfl
+              refine ⟨m + 1 + 4, _, ?_, RepK.uint_of_le hle (Nat.mod_lt _ (Nat.two_pow_pos w))⟩
+              rw [evalE_gcall2 hbin, show ((a : Int) * b) = ((a * b : Nat) : Int) by push_cast; rfl,
+                asUintN_nat]
+          · cases h
+      -- `a === b`, `a < b`, `a <= b`
+      · rename_i bo x y hx
+        rw [hx]
+        simp only [Bool.and_eq_true] at h
+        obtain ⟨⟨hsk, hob⟩, hxs⟩ := h
+        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.ubig w, .ubig w] as [x, y] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
         obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
         obtain ⟨m, ta, tb, rfl, hxa, hyb⟩ := evalEs_inv2 hes
-        obtain ⟨va, vb, rfl, hra, hrb⟩ := hrv.inv2
-        obtain ⟨tv, hbin, hrv', -⟩ := prim_sem hb hra hrb h3
-        exact ⟨m + 1, tv, evalE_bin_ok (binOf_strict hb) hxa hyb hbin, hrv'⟩
-      · simp only [decide_eq_true_eq] at hand
-        obtain ⟨rfl, rfl⟩ := hand
-        obtain ⟨as1, as2, rfl⟩ : ∃ a b, as = [a, b] := by
-          have := chkEs_len hxy
-          match as, this with
-          | [a, b], _ => exact ⟨a, b, rfl⟩
-        have iha : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as1 x (by simp [chkEs] at hxy; exact hxy.1)).rep
-        have ihb : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as2 y (by simp [chkEs] at hxy; exact hxy.2)).rep
-        obtain ⟨xb, s1, hva, hcase⟩ := ir_and_inv hrun
-        obtain ⟨na, tva, hea, hra⟩ := iha _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hva
-        have htva := hra.inv_bool
-        subst htva
-        rcases hcase with ⟨rfl, yb, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
-        · obtain ⟨nb, tvb, heb, hrb⟩ := ihb _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hvb
-          have htvb := hrb.inv_bool
-          subst htvb
-          have hx' := evalE_mono (Nat.le_max_left na nb) hea
-          have hy' := evalE_mono (Nat.le_max_right na nb) heb
-          exact ⟨max na nb + 1, _, by simp [evalE, hx', hy'], Rep.bool yb⟩
-        · exact ⟨na + 1, _, by simp [evalE, hea], Rep.bool false⟩
-      · simp only [decide_eq_true_eq] at hor
-        obtain ⟨rfl, rfl⟩ := hor
-        obtain ⟨as1, as2, rfl⟩ : ∃ a b, as = [a, b] := by
-          have := chkEs_len hxy
-          match as, this with
-          | [a, b], _ => exact ⟨a, b, rfl⟩
-        have iha : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as1 x (by simp [chkEs] at hxy; exact hxy.1)).rep
-        have ihb : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as2 y (by simp [chkEs] at hxy; exact hxy.2)).rep
-        obtain ⟨xb, s1, hva, hcase⟩ := ir_or_inv hrun
-        obtain ⟨na, tva, hea, hra⟩ := iha _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hva
-        have htva := hra.inv_bool
-        subst htva
-        rcases hcase with ⟨rfl, yb, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
-        · obtain ⟨nb, tvb, heb, hrb⟩ := ihb _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hvb
-          have htvb := hrb.inv_bool
-          subst htvb
-          have hx' := evalE_mono (Nat.le_max_left na nb) hea
-          have hy' := evalE_mono (Nat.le_max_right na nb) heb
-          exact ⟨max na nb + 1, _, by simp [evalE, hx', hy'], Rep.bool yb⟩
-        · exact ⟨na + 1, _, by simp [evalE, hea], Rep.bool true⟩
-    -- `!`
-    · rename_i x hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨rfl, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
+        obtain ⟨va, vb, rfl, ha, hb⟩ := hrv.inv2
+        have hsol : ∀ c : Bool, KOk k (.bool c) := fun c => KOk.mono hsk ⟨by simp, by simp⟩
+        simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hob
+        rcases hob with (⟨rfl, rfl⟩ | ⟨rfl, rfl⟩) | ⟨rfl, rfl⟩
+        · obtain ⟨a, b, rfl, rfl, hres⟩ := uint_cmp_sem hw ha hb (Or.inl rfl) h3
+          obtain ⟨-, rfl⟩ := hres.resolve_right (by simp)
+          refine ⟨m + 1, .bool (decide (a = b)), evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb
+            (by simp [binOp, strictEq]; omega), RepK.of (Rep.bool _) (hsol _)⟩
+        · obtain ⟨a, b, rfl, rfl, hres⟩ := uint_cmp_sem hw ha hb (Or.inr (Or.inl rfl)) h3
+          obtain ⟨-, rfl⟩ := (hres.resolve_left (by simp)).resolve_right (by simp)
+          refine ⟨m + 1, .bool (decide (a < b)), evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb
+            (by simp [binOp]), RepK.of (Rep.bool _) (hsol _)⟩
+        · obtain ⟨a, b, rfl, rfl, hres⟩ := uint_cmp_sem hw ha hb (Or.inr (Or.inr rfl)) h3
+          obtain ⟨-, rfl⟩ := (hres.resolve_left (by simp)).resolve_left (by simp)
+          refine ⟨m + 1, .bool (decide (a ≤ b)), evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb
+            (by simp [binOp]), RepK.of (Rep.bool _) (hsol _)⟩
+      -- `rt.natDiv(a, b)`, `rt.natMod(a, b)`
+      · rename_i f xs hx
+        rw [hx]
+        simp only [Bool.and_eq_true] at h
+        obtain ⟨⟨hle, hof⟩, hxs⟩ := h
+        obtain ⟨x, y, rfl⟩ := chkEsK_len2 hxs
+        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.ubig w, .ubig w] as [x, y] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+        obtain ⟨m, ta, tb, rfl, -, -⟩ := evalEs_inv2 hes
+        obtain ⟨va, vb, rfl, ha, hb⟩ := hrv.inv2
+        simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hof
+        rcases hof with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · obtain ⟨a, b, rfl, rfl, ha', -, hres⟩ := uint_arith_sem hw ha hb (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) h3
+          obtain ⟨-, rfl⟩ := (((hres.resolve_left (by simp)).resolve_left (by simp)).resolve_left (by simp)).resolve_right (by simp)
+          refine ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.natDiv_correct],
+            RepK.uint_of_le hle (Nat.lt_of_le_of_lt (Nat.div_le_self a b) ha')⟩
+        · obtain ⟨a, b, rfl, rfl, ha', -, hres⟩ := uint_arith_sem hw ha hb (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) h3
+          obtain ⟨-, rfl⟩ := (((hres.resolve_left (by simp)).resolve_left (by simp)).resolve_left (by simp)).resolve_left (by simp)
+          refine ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.natMod_correct],
+            RepK.uint_of_le hle (Nat.lt_of_le_of_lt (Nat.mod_le a b) ha')⟩
+      · cases h
+    -- the other primitives
+    · rename_i hnu
+      by_cases hon : op = .int_of_nat
+      · subst hon
+        simp only [decide_true, ite_true] at h
+        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [k] as [t] h
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨x, rfl, rfl, -⟩ := arms_int_of_nat h3
+          have hkk := hw.2
+          have hwa := hw.rep.inv_nat
+          subst hwa
+          exact ⟨m, _, ha, RepK.of (Rep.int _) hkk⟩
+      simp only [hon, decide_false, Bool.false_eq_true, ite_false] at h
+      by_cases hos : op = .option_some
+      · subst hos
+        simp only [decide_true, ite_true, Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.solid] as [t] h
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨rfl, -⟩ := arms_option_some h3
+          obtain ⟨hw, hsol⟩ := hw
+          exact ⟨m, _, ha, RepK.of (Rep.optSome hw hsol.1 hsol.2) (KOk.mono hsk hsol)⟩
+      simp only [hos, decide_false, Bool.false_eq_true, ite_false] at h
+      apply ESimK.of_strip
+      split at h
+      -- a binary operator
+      · rename_i o x y hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+        rcases h with ⟨hop, hxy⟩ | ⟨⟨hle, heq⟩, hm⟩
+        rotate_left
+        -- `xs.length === 0`
+        · simp only [decide_eq_true_eq] at hle heq
+          subst hle heq
+          obtain ⟨x', rfl, rfl, hxs⟩ := len0_inv hm
+          have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x'] hxs
+          intro d env tenv s s' v hk hr hrun
+          cases d with
+          | zero => exact (depth0_expr hrun).elim
+          | succ d =>
+          obtain ⟨vs, s1, hm', h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm'
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨l, hv, rfl, -⟩ := arms_list_is_empty h3
+          obtain ⟨ts, rfl, hlen⟩ := hw.seq_len hv
+          refine ⟨m + 1 + 1, .bool (decide (ts.length = 0)), ?_, ?_⟩
+          · simp [evalE, ha, propOf, binOp, strictEq]
+          · rw [hlen]; cases l <;> exact Rep.bool _
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x, y] hxy
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        rcases hop with (hb | hand) | hor
+        · rw [binPrim_eq] at hb
+          have hb : binOf op = some o := by simpa using hb
+          have hns := binOf_not_bool hb
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hns.1 hns.2 hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, ta, tb, rfl, hxa, hyb⟩ := evalEs_inv2 hes
+          obtain ⟨va, vb, rfl, hra, hrb⟩ := hrv.inv2
+          obtain ⟨tv, hbin, hrv', -⟩ := prim_sem hb hra hrb h3
+          exact ⟨m + 1, tv, evalE_bin_ok (binOf_strict hb) hxa hyb hbin, hrv'⟩
+        · simp only [decide_eq_true_eq] at hand
+          obtain ⟨rfl, rfl⟩ := hand
+          obtain ⟨as1, as2, rfl⟩ : ∃ a b, as = [a, b] := by
+            have := chkEs_len hxy
+            match as, this with
+            | [a, b], _ => exact ⟨a, b, rfl⟩
+          have iha : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as1 x (by simp [chkEs] at hxy; exact hxy.1)).rep
+          have ihb : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as2 y (by simp [chkEs] at hxy; exact hxy.2)).rep
+          obtain ⟨xb, s1, hva, hcase⟩ := ir_and_inv hrun
+          obtain ⟨na, tva, hea, hra⟩ := iha _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hva
+          have htva := hra.inv_bool
+          subst htva
+          rcases hcase with ⟨rfl, yb, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
+          · obtain ⟨nb, tvb, heb, hrb⟩ := ihb _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hvb
+            have htvb := hrb.inv_bool
+            subst htvb
+            have hx' := evalE_mono (Nat.le_max_left na nb) hea
+            have hy' := evalE_mono (Nat.le_max_right na nb) heb
+            exact ⟨max na nb + 1, _, by simp [evalE, hx', hy'], Rep.bool yb⟩
+          · exact ⟨na + 1, _, by simp [evalE, hea], Rep.bool false⟩
+        · simp only [decide_eq_true_eq] at hor
+          obtain ⟨rfl, rfl⟩ := hor
+          obtain ⟨as1, as2, rfl⟩ : ∃ a b, as = [a, b] := by
+            have := chkEs_len hxy
+            match as, this with
+            | [a, b], _ => exact ⟨a, b, rfl⟩
+          have iha : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as1 x (by simp [chkEs] at hxy; exact hxy.1)).rep
+          have ihb : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any as2 y (by simp [chkEs] at hxy; exact hxy.2)).rep
+          obtain ⟨xb, s1, hva, hcase⟩ := ir_or_inv hrun
+          obtain ⟨na, tva, hea, hra⟩ := iha _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hva
+          have htva := hra.inv_bool
+          subst htva
+          rcases hcase with ⟨rfl, yb, s3, hvb, rfl⟩ | ⟨rfl, rfl⟩
+          · obtain ⟨nb, tvb, heb, hrb⟩ := ihb _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hvb
+            have htvb := hrb.inv_bool
+            subst htvb
+            have hx' := evalE_mono (Nat.le_max_left na nb) hea
+            have hy' := evalE_mono (Nat.le_max_right na nb) heb
+            exact ⟨max na nb + 1, _, by simp [evalE, hx', hy'], Rep.bool yb⟩
+          · exact ⟨na + 1, _, by simp [evalE, hea], Rep.bool true⟩
+      -- `!`
+      · rename_i x hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+        obtain ⟨rfl, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨x, rfl, rfl, -⟩ := arms_bool_not h3
+          rw [hw.inv_bool] at ha
+          exact ⟨m + 1, _, by simp [evalE, ha, unOp], Rep.bool _⟩
+      -- a runtime call
+      · rename_i f xs hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+        obtain ⟨hop, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        rcases hop with ⟨hb, hl⟩ | ⟨hop1, hl⟩
+        · rw [rtPrim_eq] at hb
+          have hns := rtOf_not_bool hb
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hns.1 hns.2 hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨x1, x2, rfl⟩ : ∃ a b, xs = [a, b] := by
+            match xs, hl with
+            | [a, b], _ => exact ⟨a, b, rfl⟩
+          obtain ⟨m, ta, tb, rfl, -, -⟩ := evalEs_inv2 hes
+          obtain ⟨va, vb, rfl, hra, hrb⟩ := hrv.inv2
+          obtain ⟨tv, hrt, hrv', -⟩ := rt2_sem hb hra hrb h3
+          exact ⟨n + 1, tv, by simp [evalE, hes, hrt], hrv'⟩
+        · obtain ⟨x1, rfl⟩ : ∃ a, xs = [a] := by
+            match xs, hl with
+            | [a], _ => exact ⟨a, rfl⟩
+          rcases hop1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+            obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+            obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+            obtain ⟨w, rfl, hw⟩ := hrv.inv1
+            obtain ⟨x, hxv, rfl, -⟩ := arms_int_to_nat h3
+            rw [hw.big_of_intV hxv] at hes
+            exact ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.intToNat_correct], Rep.nat _⟩
+          · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+            obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+            obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+            obtain ⟨w, rfl, hw⟩ := hrv.inv1
+            obtain ⟨x, hxv, rfl, -⟩ := arms_int_nat_abs h3
+            rw [hw.big_of_intV hxv] at hes
+            exact ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.intNatAbs_correct], Rep.nat _⟩
+      -- an `opq` node
+      · rename_i op' xs form hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hk0, h⟩ := h
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+        obtain ⟨⟨⟨rfl, hmem⟩, hlen⟩, hxs⟩ := h
+        refine ESimK.of_opq hk0 ?_ rfl
+        have hop := opqPrims_opq hmem
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+          have hb := opq_eager hop
+          rw [evalExprD_prim_gen hb.1 hb.2] at hrun
+          obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ hrun
+          obtain ⟨n, tvs, hes, hrep⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          have hvl : vs.length = opArity op := by
+            rw [mapM_eval_length hm, ← opqArity_eq]; simpa using hlen
+          obtain ⟨tv, hhost, hrt⟩ := hostGood_opq ty hop _ p s1 s' vs tvs v hvl hrep h2
+          exact ⟨n + 1, tv, by simp [evalE, hes, hhost], hrt⟩
+      -- `p[0]`, `p[1]`
+      · rename_i x i hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hk0, h⟩ := h
+        apply ESimK.of_any hk0
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+        obtain ⟨hop, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        have hi : ∀ k, isNum k i = true → i = .num k := by
+          intro k hk'; unfold isNum at hk'; split at hk' <;> simp_all
+        rcases hop with ⟨rfl, h0⟩ | ⟨rfl, h1⟩
+        · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨x1, y1, rfl, rfl, -⟩ := arms_prod_fst h3
+          rw [hi 0 h0]
+          cases hw with
+          | prod hx1 hy1 =>
+            have ha' := evalE_mono (Nat.le_succ m) ha
+            refine ⟨m + 2, _, ?_, hx1⟩
+            show (do let r ← evalE tp (m + 1) tenv x
+                     let i ← evalE tp (m + 1) tenv (.num 0)
+                     indexOf r i) = _
+            rw [ha']
+            simp [evalE, indexOf]
+        · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+          obtain ⟨w, rfl, hw⟩ := hrv.inv1
+          obtain ⟨x1, y1, rfl, rfl, -⟩ := arms_prod_snd h3
+          rw [hi 1 h1]
+          cases hw with
+          | prod hx1 hy1 =>
+            have ha' := evalE_mono (Nat.le_succ m) ha
+            refine ⟨m + 2, _, ?_, hy1⟩
+            show (do let r ← evalE tp (m + 1) tenv x
+                     let i ← evalE tp (m + 1) tenv (.num 1)
+                     indexOf r i) = _
+            rw [ha']
+            simp [evalE, indexOf]
+      -- `BigInt(xs.length)`
+      · rename_i x hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+        obtain ⟨hop, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with rfl | rfl <;> decide
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+        obtain ⟨w, rfl, hw⟩ := hrv.inv1
+        obtain ⟨l, hv, rfl, -⟩ : ∃ l, (w = .list l ∨ w = .array l.toArray) ∧ v = .nat l.length ∧ s' = s1 := by
+          rcases hop with rfl | rfl
+          · exact arms_list_length h3
+          · exact arms_array_size h3
+        obtain ⟨ts, rfl, hlen⟩ := hw.seq_len hv
+        refine ⟨m + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
+        simp [evalE, ha, propOf, hlen]
+      -- `[]`
+      · rename_i hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+        obtain ⟨hop, hxs⟩ := h
+        have has : as = [] := by cases as <;> simp_all [chkEs]
+        subst has
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with rfl | rfl <;> decide
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+        simp only [List.mapM_nil] at hm
+        obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
+        rcases hop with rfl | rfl
+        · obtain ⟨rfl, -⟩ := arms_list_nil h3
+          exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.list RepL.nil⟩
+        · obtain ⟨rfl, -⟩ := arms_array_empty h3
+          exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.array (by simpa using RepL.nil)⟩
+      -- `[a, b] as const`
+      · rename_i x y hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+        obtain ⟨rfl, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x, y] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
         obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
         obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-        obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨x, rfl, rfl, -⟩ := arms_bool_not h3
-        rw [hw.inv_bool] at ha
-        exact ⟨m + 1, _, by simp [evalE, ha, unOp], Rep.bool _⟩
-    -- a runtime call
-    · rename_i f xs hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-      obtain ⟨hop, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      rcases hop with ⟨hb, hl⟩ | ⟨hop1, hl⟩
-      · rw [rtPrim_eq] at hb
-        have hns := rtOf_not_bool hb
-        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hns.1 hns.2 hrun
-        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        obtain ⟨x1, x2, rfl⟩ : ∃ a b, xs = [a, b] := by
-          match xs, hl with
-          | [a, b], _ => exact ⟨a, b, rfl⟩
         obtain ⟨m, ta, tb, rfl, -, -⟩ := evalEs_inv2 hes
         obtain ⟨va, vb, rfl, hra, hrb⟩ := hrv.inv2
-        obtain ⟨tv, hrt, hrv', -⟩ := rt2_sem hb hra hrb h3
-        exact ⟨n + 1, tv, by simp [evalE, hes, hrt], hrv'⟩
-      · obtain ⟨x1, rfl⟩ : ∃ a, xs = [a] := by
-          match xs, hl with
-          | [a], _ => exact ⟨a, rfl⟩
-        rcases hop1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-          obtain ⟨w, rfl, hw⟩ := hrv.inv1
-          obtain ⟨x, hxv, rfl, -⟩ := arms_int_to_nat h3
-          rw [hw.big_of_intV hxv] at hes
-          exact ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.intToNat_correct], Rep.nat _⟩
-        · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-          obtain ⟨w, rfl, hw⟩ := hrv.inv1
-          obtain ⟨x, hxv, rfl, -⟩ := arms_int_nat_abs h3
-          rw [hw.big_of_intV hxv] at hes
-          exact ⟨n + 1, _, by simp [evalE, hes, rtCall, Correctness.Runtime.TS.intNatAbs_correct], Rep.nat _⟩
-    -- an `opq` node
-    · rename_i op' xs form hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hk0, h⟩ := h
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-      obtain ⟨⟨⟨rfl, hmem⟩, hlen⟩, hxs⟩ := h
-      refine ESimK.of_opq hk0 ?_ rfl
-      have hop := opqPrims_opq hmem
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-        have hb := opq_eager hop
-        rw [evalExprD_prim_gen hb.1 hb.2] at hrun
-        obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ hrun
-        obtain ⟨n, tvs, hes, hrep⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        have hvl : vs.length = opArity op := by
-          rw [mapM_eval_length hm, ← opqArity_eq]; simpa using hlen
-        obtain ⟨tv, hhost, hrt⟩ := hostGood_opq ty hop _ p s1 s' vs tvs v hvl hrep h2
-        exact ⟨n + 1, tv, by simp [evalE, hes, hhost], hrt⟩
-    -- `p[0]`, `p[1]`
-    · rename_i x i hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hk0, h⟩ := h
-      apply ESimK.of_any hk0
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-      obtain ⟨hop, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      have hi : ∀ k, isNum k i = true → i = .num k := by
-        intro k hk'; unfold isNum at hk'; split at hk' <;> simp_all
-      rcases hop with ⟨rfl, h0⟩ | ⟨rfl, h1⟩
-      · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+        obtain ⟨rfl, -⟩ := arms_prod_mk h3
+        exact ⟨n + 2, .arr [ta, tb], by simp [evalE, hes], Rep.prod hra hrb⟩
+      -- `{ ok: x }`, `{ error: x }`
+      · rename_i k x hx
+        rw [hx]
+        rw [Bool.and_eq_true] at h
+        obtain ⟨hsk, h⟩ := h
+        apply ESimK.of_solid hsk rfl
+        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+        obtain ⟨hop, hxs⟩ := h
+        have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
+        obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
         obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
         obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
         obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨x1, y1, rfl, rfl, -⟩ := arms_prod_fst h3
-        rw [hi 0 h0]
-        cases hw with
-        | prod hx1 hy1 =>
-          have ha' := evalE_mono (Nat.le_succ m) ha
-          refine ⟨m + 2, _, ?_, hx1⟩
-          show (do let r ← evalE tp (m + 1) tenv x
-                   let i ← evalE tp (m + 1) tenv (.num 0)
-                   indexOf r i) = _
-          rw [ha']
-          simp [evalE, indexOf]
-      · obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-        obtain ⟨w, rfl, hw⟩ := hrv.inv1
-        obtain ⟨x1, y1, rfl, rfl, -⟩ := arms_prod_snd h3
-        rw [hi 1 h1]
-        cases hw with
-        | prod hx1 hy1 =>
-          have ha' := evalE_mono (Nat.le_succ m) ha
-          refine ⟨m + 2, _, ?_, hy1⟩
-          show (do let r ← evalE tp (m + 1) tenv x
-                   let i ← evalE tp (m + 1) tenv (.num 1)
-                   indexOf r i) = _
-          rw [ha']
-          simp [evalE, indexOf]
-    -- `BigInt(xs.length)`
-    · rename_i x hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-      obtain ⟨hop, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with rfl | rfl <;> decide
-      obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
-      obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-      obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-      obtain ⟨w, rfl, hw⟩ := hrv.inv1
-      obtain ⟨l, hv, rfl, -⟩ : ∃ l, (w = .list l ∨ w = .array l.toArray) ∧ v = .nat l.length ∧ s' = s1 := by
-        rcases hop with rfl | rfl
-        · exact arms_list_length h3
-        · exact arms_array_size h3
-      obtain ⟨ts, rfl, hlen⟩ := hw.seq_len hv
-      refine ⟨m + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
-      simp [evalE, ha, propOf, hlen]
-    -- `[]`
-    · rename_i hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-      obtain ⟨hop, hxs⟩ := h
-      have has : as = [] := by cases as <;> simp_all [chkEs]
-      subst has
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with rfl | rfl <;> decide
-      obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
-      simp only [List.mapM_nil] at hm
-      obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
-      rcases hop with rfl | rfl
-      · obtain ⟨rfl, -⟩ := arms_list_nil h3
-        exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.list RepL.nil⟩
-      · obtain ⟨rfl, -⟩ := arms_array_empty h3
-        exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.array (by simpa using RepL.nil)⟩
-    -- `[a, b] as const`
-    · rename_i x y hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨rfl, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x, y] hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-      obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-      obtain ⟨m, ta, tb, rfl, -, -⟩ := evalEs_inv2 hes
-      obtain ⟨va, vb, rfl, hra, hrb⟩ := hrv.inv2
-      obtain ⟨rfl, -⟩ := arms_prod_mk h3
-      exact ⟨n + 2, .arr [ta, tb], by simp [evalE, hes], Rep.prod hra hrb⟩
-    -- `{ ok: x }`, `{ error: x }`
-    · rename_i k x hx
-      rw [hx]
-      rw [Bool.and_eq_true] at h
-      obtain ⟨hsk, h⟩ := h
-      apply ESimK.of_solid hsk rfl
-      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-      obtain ⟨hop, hxs⟩ := h
-      have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as [x] hxs
-      intro d env tenv s s' v hk hr hrun
-      cases d with
-      | zero => exact (depth0_expr hrun).elim
-      | succ d =>
-      have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
-      obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
-      obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-      obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-      obtain ⟨w, rfl, hw⟩ := hrv.inv1
-      rcases hop with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · obtain ⟨rfl, -⟩ := arms_except_ok h3
-        exact ⟨m + 1, _, by simp [evalE, ha], Rep.exOk hw⟩
-      · obtain ⟨rfl, -⟩ := arms_except_error h3
-        exact ⟨m + 1, _, by simp [evalE, ha], Rep.exErr hw⟩
-    · cases h
+        rcases hop with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+        · obtain ⟨rfl, -⟩ := arms_except_ok h3
+          exact ⟨m + 1, _, by simp [evalE, ha], Rep.exOk hw⟩
+        · obtain ⟨rfl, -⟩ := arms_except_error h3
+          exact ⟨m + 1, _, by simp [evalE, ha], Rep.exErr hw⟩
+      · cases h
   | _, .apply .., _, h | _, .lambda .., _, h => by simp [chkE] at h
 
 theorem chkEs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :

@@ -200,9 +200,31 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     mk [x, y] (.bin .nullish x y) 2
   | _, _ => none
 
+/-- `uint<bits>_<op>`: the printer's `uintPrim` for the operations of the subset. -/
+def uintTpl (bits : Nat) (op : String) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  let wrapU (e : TExpr) : TExpr := .gcall "BigInt.asUintN" [.num bits, e]
+  let bin (o : BinOp) (p : Nat) : Option TExpr := match rs with
+    | [a, b] => some (.bin o (wrapP a p) (wrapP b (p + 1)))
+    | _ => none
+  match op, rs with
+  | "add", _ => (bin .add 11).map (wrapU ·, 19)
+  | "sub", _ => (bin .sub 11).map (wrapU ·, 19)
+  | "mul", _ => (bin .mul 12).map (wrapU ·, 19)
+  | "div", [a, b] => some (.rt "natDiv" [wrapP a 1, wrapP b 1], 19)
+  | "mod", [a, b] => some (.rt "natMod" [wrapP a 1, wrapP b 1], 19)
+  | "eq", _ => (bin .eqq 8).map (·, 8)
+  | "lt", _ => (bin .lt 9).map (·, 9)
+  | "le", _ => (bin .le 9).map (·, 9)
+  | "to_nat", [a] => some a
+  | "of_nat", [a] => some (wrapU (wrapP a 1), 19)
+  | _, _ => none
+
 /-- The primitive `op` on operands already lowered (each with its precedence):
 the printer's `prim` for the primitives of the subset. -/
 def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  match op with
+  | .uint bits o => uintTpl bits o rs
+  | _ =>
   match binOps.find? (·.1 == op) with
   | some (_, o, p) =>
     match rs with
@@ -480,6 +502,18 @@ def mutsArms (acc : List String) : List Arm → List String
   | [] => acc
   | .mk _ _ b :: arms => mutsArms (mutsB acc b) arms
 end
+
+/-- `d` with its unsigned fixed-width types read as `Nat` (both are written `bigint`). The
+translator refuses fixed widths (`Ty.safe`), which the per-construct proof
+(`Correctness/Target/TS/Calls.lean`) relies on; the checker (`TSCheck.chkFn`) compares a tree
+with the declaration itself and keeps such values in range, so the backend lowers this copy
+for it. -/
+def eraseFixed (d : FnDecl) : FnDecl :=
+  let f : Ty → Ty := fun
+    | .uint b => if b == 8 || b == 16 || b == 32 || b == 64 then .nat else .uint b
+    | t => t
+  { d with params := d.params.map fun (n, t) => (n, f t), ret := f d.ret,
+           body := mapTysBlock f d.body }
 
 /-- Lower a function; `none` for a function outside the subset. -/
 def lowerFn (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=

@@ -235,34 +235,53 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
     | .str s => enumOk cx tn c s && chkFs cx [] fs
     | _ => false
   | .prim op as =>
-    if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
-    if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else
-    match strip t with
-    | .bin o x y => Kind.solid.le k && (
-      ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
-        chkEs cx [x, y] as) ||
-      -- `xs.length === 0`
-      (decide (op = .list_is_empty) && decide (o = .eqq) &&
-        (match x, y with
-         | .prop x' "length", .num 0 => chkEs cx [x'] as
-         | _, _ => false)))
-    | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
-    | .rt f xs => Kind.solid.le k && (
-      ((rtPrim op == some f && xs.length == 2) ||
-        ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
-          xs.length == 1)) && chkEs cx xs as)
-    | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
-      as.length == opqArity op && chkEs cx xs as)
-    | .index x i => k == .any && (
-      ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
-    | .bigintOf (.prop x "length") => Kind.solid.le k && (
-      (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as)
-    | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
-    | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
-    | .kv1 k' x => Kind.solid.le k && (
-      ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&
-      chkEs cx [x] as)
-    | _ => false
+    match op with
+    | .uint b o => widthOk b && (
+      if o == "to_nat" then (Kind.ubig b).le k && chkEsK cx [.ubig b] [t] as else
+      match strip t with
+      | .gcall "BigInt.asUintN" [.num b', inner] => b' == b && (Kind.ubig b).le k &&
+        (if o == "of_nat" then chkEsK cx [.any] [inner] as else
+         match inner with
+         | .bin bo x y =>
+           (o == "add" && decide (bo = .add) || o == "sub" && decide (bo = .sub) || o == "mul" && decide (bo = .mul)) &&
+             chkEsK cx [.ubig b, .ubig b] [x, y] as
+         | _ => false)
+      | .bin bo x y => Kind.solid.le k &&
+        (o == "eq" && decide (bo = .eqq) || o == "lt" && decide (bo = .lt) || o == "le" && decide (bo = .le)) &&
+          chkEsK cx [.ubig b, .ubig b] [x, y] as
+      | .rt f xs => (Kind.ubig b).le k &&
+        (o == "div" && f == "natDiv" || o == "mod" && f == "natMod") &&
+          chkEsK cx [.ubig b, .ubig b] xs as
+      | _ => false)
+    | _ =>
+      if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
+      if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else
+      match strip t with
+      | .bin o x y => Kind.solid.le k && (
+        ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
+          chkEs cx [x, y] as) ||
+        -- `xs.length === 0`
+        (decide (op = .list_is_empty) && decide (o = .eqq) &&
+          (match x, y with
+           | .prop x' "length", .num 0 => chkEs cx [x'] as
+           | _, _ => false)))
+      | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
+      | .rt f xs => Kind.solid.le k && (
+        ((rtPrim op == some f && xs.length == 2) ||
+          ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
+            xs.length == 1)) && chkEs cx xs as)
+      | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
+        as.length == opqArity op && chkEs cx xs as)
+      | .index x i => k == .any && (
+        ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
+      | .bigintOf (.prop x "length") => Kind.solid.le k && (
+        (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as)
+      | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
+      | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
+      | .kv1 k' x => Kind.solid.le k && (
+        ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&
+        chkEs cx [x] as)
+      | _ => false
   | _ => false
 
 /-- The trees `ts` are the IR expressions `es`, each of kind `any`. -/
