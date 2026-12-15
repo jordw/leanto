@@ -621,9 +621,14 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
   let mods := Leanto.Backend.TyVars.renameTyVars mods
   stages := stages.push ("renameTyVars", mods)
-  -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
-  let mods := if ["java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  -- Java, Go and Rust options nest natively, and TypeScript's are tagged objects at every
+  -- type (runtime.ts, "Lists and options"): no boxed `Option`s (IR.lean)
+  let mods := if ["ts", "java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
   stages := stages.push ("eraseOptionBoxes", mods)
+  -- TypeScript's lists are linked: a loop walks one by the list itself, not by an index
+  -- (Leanto/IR/ListCursors.lean)
+  let mods := if langCode == "ts" then Leanto.IR.ListCursors.run mods else mods
+  stages := stages.push ("ListCursors (Leanto/IR/ListCursors.lean)", mods)
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
   stages := stages.push ("dropUnitLets", mods)
   -- tail recursion `Lower` kept because a closure captures a parameter: a
@@ -641,8 +646,10 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   let mods := if ["ts", "rb", "java", "go"].contains langCode then Leanto.IR.Own.run mods (sharedConsts := langCode == "rb") (hostConsume := true)
     else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
   stages := stages.push ("Own (Leanto/Own.lean)", mods)
-  let mods := if langCode == "rs" then mods else Leanto.IR.InPlace.inPlace
-    { strings := langCode != "ts" } mods
+  -- (not TypeScript, whose lists are the IR's cons cells: `::` is O(1) already, and a
+  -- builder would make a list an array)
+  let mods := if langCode == "rs" || langCode == "ts" then mods else Leanto.IR.InPlace.inPlace
+    { strings := true } mods
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved
