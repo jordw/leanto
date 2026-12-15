@@ -1,6 +1,7 @@
 import Correctness.Runtime.RustStd
 import Correctness.Runtime.RustStr
 import Correctness.Runtime.RustFmt
+import Correctness.EndToEnd.RustUInt
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RustPrims
 
@@ -44,6 +45,9 @@ What each operator of the generated Rust calls:
   `str_push` (`strPush`); `None` and `Some(x)`; `reverse`, `any`, `all` are `listReverse`, `listAny`, `listAll`;
 * `char_of_nat` is `charOfNat`; `nat_abs()` is `Z.natAbs`; `is_none()`, `last()`, `sum()`, and an
   `Array`'s `push` and `get_d` (an `Array` is the runtime's `List`, so `listPush`, `listGetD`);
+* the unsigned fixed-width `uN` operations (`N` = 8, 16, 32, 64): `wrapping_add/sub/mul`, `checked_div`/
+  `checked_rem` with Lean's by-zero results, `==`, `<`, `<=`, `Nat::from(u64::from(x))` (`natFromU64`) and
+  `to_uN_wrapping` (`N.toU8Wrapping`, ..., `N.toU64Wrapping`);
 * `xs.fold(init, f)` and `xs.map(f)` are `List::fold` and `List::map` (`listFold`, `listMap`,
   RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`), and
   `xs.filter(p)` likewise (`DenotesP`).
@@ -51,7 +55,7 @@ What each operator of the generated Rust calls:
 
 namespace Correctness.EndToEnd
 
-open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
+open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval Correctness.EndToEnd.UInt
 open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustStr
   Correctness.Runtime.RustFmt
 open Lean (Name)
@@ -134,6 +138,20 @@ def hostStrEq (a b : String) : Bool := decide (a.toList = b.toList)
 -- model: `Option::is_none` and `is_some` (core::option): whether the option is `None`.
 def hostIsNone (o : Option Val) : Bool := o.isNone
 
+-- model: `uN::wrapping_add`, `wrapping_sub`, `wrapping_mul` (core::num, "wrapping (modular)"): the
+-- exact result modulo `2^N`; `checked_div(y).unwrap_or(0)` and `checked_rem(y).unwrap_or(x)`
+-- (`checked_*` is `None` exactly for a zero divisor); `==`, `<`, `<=` on unsigned integers.
+def hostWrapAdd (w x y : Nat) : Nat := (x + y) % 2 ^ w
+def hostWrapSub (w x y : Nat) : Nat := (x + 2 ^ w - y) % 2 ^ w
+def hostWrapMul (w x y : Nat) : Nat := (x * y) % 2 ^ w
+def hostUDiv (x y : Nat) : Nat := (u64CheckedDiv x y).getD 0
+def hostUMod (x y : Nat) : Nat := (u64CheckedRem x y).getD x
+
+-- `to_u8_wrapping` ... `to_u64_wrapping` of a `Nat`, by width (Rust.lean).
+def hostUWrap (w : Nat) (a : N) : Nat :=
+  if w = 8 then a.toU8Wrapping else if w = 16 then a.toU16Wrapping
+  else if w = 32 then a.toU32Wrapping else a.toU64Wrapping
+
 -- model: `None` and `Some(x)` (core::option): the empty option and the option holding `x`.
 def hostNone : Option Val := none
 def hostSome (x : Val) : Option Val := some x
@@ -165,6 +183,18 @@ def DenotesP (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs :
 
 /-- A host predicate `g` denotes the IR closure, for `any` and `all` (the same). -/
 abbrev DenotesQ := DenotesP
+
+/-- A binary `uN` primitive is the host's `f` (on operands in range). -/
+def UBin (op : String) (w : Nat) (f : Nat → Nat → Nat) : Prop :=
+  wOk w → ∀ (a b : Nat), a < 2 ^ w → b < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+    (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.uint w op) [.uint w a, .uint w b]) p s = .ok (v, s') → v = .uint w (f a b)
+
+/-- A `uN` comparison is the host's `f`. -/
+def URel (op : String) (w : Nat) (f : Nat → Nat → Bool) : Prop :=
+  wOk w → ∀ (a b : Nat), a < 2 ^ w → b < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+    (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.uint w op) [.uint w a, .uint w b]) p s = .ok (v, s') → v = .bool (f a b)
 
 /-- A binary `Nat` primitive is the runtime function `rt`. -/
 def NatBin (op : Prim) (rt : N → N → N) : Prop :=
@@ -343,6 +373,22 @@ def RustLink : Prim → Prop
         (s s' : EvalState) (v : Val),
         runM (evalPrim ap .list_sum [.list (l.map fun x => Val.int x.val)]) p s = .ok (v, s') →
         (listSumInt l).Ok ∧ (v = .int (listSumInt l).val ∨ (l = [] ∧ v = .nat 0)))
+  | .uint w "add" => UBin "add" w (hostWrapAdd w)
+  | .uint w "sub" => UBin "sub" w (hostWrapSub w)
+  | .uint w "mul" => UBin "mul" w (hostWrapMul w)
+  | .uint w "div" => UBin "div" w hostUDiv
+  | .uint w "mod" => UBin "mod" w hostUMod
+  | .uint w "eq" => URel "eq" w fun x y => decide (x = y)
+  | .uint w "lt" => URel "lt" w fun x y => decide (x < y)
+  | .uint w "le" => URel "le" w fun x y => decide (x ≤ y)
+  | .uint w "to_nat" => wOk w → ∀ (x : Nat), x < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "to_nat") [.uint w x]) p s = .ok (v, s') →
+      (natFromU64 x).Ok ∧ v = .nat (natFromU64 x).val
+  | .uint w "of_nat" => wOk w → ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
+      v = .uint w (hostUWrap w a)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1089,6 +1135,145 @@ theorem link_list_sum : RustLink .list_sum := by
       rw [hval]
       rfl
 
+theorem link_uint_add (w : Nat) : RustLink (.uint w "add") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "add") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hadd]; rfl
+
+theorem link_uint_sub (w : Nat) : RustLink (.uint w "sub") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "sub") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hsub a b ha hb]; congr 1; show _ = (a + 2 ^ w - b) % 2 ^ w; congr 1; omega
+
+theorem link_uint_mul (w : Nat) : RustLink (.uint w "mul") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "mul") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hmul]; rfl
+
+theorem link_uint_div (w : Nat) : RustLink (.uint w "div") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "div") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hdiv a b ha hb]; unfold hostUDiv u64CheckedDiv; by_cases hz : b = 0 <;> simp [hz]
+
+theorem link_uint_mod (w : Nat) : RustLink (.uint w "mod") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "mod") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hmod a b ha hb]; unfold hostUMod u64CheckedRem; by_cases hz : b = 0 <;> simp [hz]
+
+theorem link_uint_eq (w : Nat) : RustLink (.uint w "eq") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "eq") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rfl
+
+theorem link_uint_lt (w : Nat) : RustLink (.uint w "lt") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "lt") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hlt a b ha hb]
+
+theorem link_uint_le (w : Nat) : RustLink (.uint w "le") := by
+  simp only [RustLink, UBin, URel]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "le") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hle a b ha hb]
+
+theorem link_uint_to_nat (w : Nat) : RustLink (.uint w "to_nat") := by
+  simp only [RustLink]
+  intro hw x hx ap p s s' v h
+  have h2 := arms_uint1 (o := "to_nat") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, -⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c, y⟩, s1, hy, hv, -⟩ := un_arm h2
+  simp only [uintOf] at hy
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hy'
+  have h64 : x < 2 ^ 64 := by
+    rcases wOk_cases hw with rfl | rfl | rfl | rfl <;> omega
+  refine ⟨h64, by rw [hv]; rfl⟩
+
+theorem link_uint_of_nat (w : Nat) : RustLink (.uint w "of_nat") := by
+  simp only [RustLink]
+  intro hw a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  simp only [evalPrimArms.literalsAs] at h
+  obtain ⟨u, hu, -⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu] at h
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  obtain ⟨hv, -⟩ := uintOfNat_eq hw a.val h2
+  rw [hv]
+  congr 1
+  unfold hostUWrap
+  rcases wOk_cases hw with rfl | rfl | rfl | rfl
+  · simp [N.toU8Wrapping_spec ha, UInt8.toNat_ofNat']
+  · simp [N.toU16Wrapping_spec ha, UInt16.toNat_ofNat']
+  · simp [N.toU32Wrapping_spec ha, UInt32.toNat_ofNat']
+  · simp [N.toU64Wrapping_spec ha]
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -1152,6 +1337,22 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case array_push => exact link_array_push
   case array_get_d => exact link_array_get_d
   case list_sum => exact link_list_sum
+  case uint w op =>
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+      simp [rustLinked, rustLinkedPrims] at h
+      grind
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_uint_add w
+    · exact link_uint_sub w
+    · exact link_uint_mul w
+    · exact link_uint_div w
+    · exact link_uint_mod w
+    · exact link_uint_eq w
+    · exact link_uint_lt w
+    · exact link_uint_le w
+    · exact link_uint_to_nat w
+    · exact link_uint_of_nat w
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd
