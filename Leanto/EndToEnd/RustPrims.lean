@@ -21,7 +21,8 @@ proves, entry by entry). -/
 def rustLinkedPrims : List Prim := [
   .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
   .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
-  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or]
+  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or,
+  .prod_mk, .prod_fst, .prod_snd, .string_append, .list_map, .list_foldl]
 
 def rustLinked (op : Prim) : Bool := rustLinkedPrims.any fun q => decide (q = op)
 

@@ -1,4 +1,5 @@
 import Correctness.Runtime.RustStd
+import Correctness.Runtime.RustStr
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RustPrims
 
@@ -27,13 +28,17 @@ What each operator of the generated Rust calls:
   `intEq_spec`); `<` and `<=` are `PartialOrd`'s, whose `partial_cmp` is
   `Some(self.cmp(other))` (quoted), `cmp` being `natCmp`/`intCmp`;
 * `List::new()` and `List::cons` (`listCons`, RustStd.lean);
-* `!`, `&&`, `||` on `bool` are the host's operators (`-- model:` below).
+* `!`, `&&`, `||` on `bool` are the host's operators (`-- model:` below);
+* `(a, b)`, `.0` and `.1` are Rust's tuple expression and tuple indexing, and `a + &b` on
+  `String` is `String`'s `Add<&str>` (`push_str`), `-- model:` below;
+* `xs.fold(init, f)` and `xs.map(f)` are `List::fold` and `List::map` (`listFold`, `listMap`,
+  RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`).
 -/
 
 namespace Correctness.EndToEnd
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
-open Correctness.Runtime.Rust Correctness.Runtime.RustStd
+open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustStr
 open Lean (Name)
 
 /- source: runtime/rs/rt.rs
@@ -75,6 +80,28 @@ def listNew {α : Type} : List α := []
 def hostNot (a : Bool) : Bool := !a
 def hostAnd (a b : Bool) : Bool := a && b
 def hostOr (a b : Bool) : Bool := a || b
+
+-- model: Rust's tuple expression `(a, b)` and tuple indexing `.0`, `.1` (the Reference, "Tuple
+-- expressions" and "Tuple and tuple struct indexing"): the pair of the two operands and its fields.
+def hostTuple (a b : Val) : Val × Val := (a, b)
+def hostFst (t : Val × Val) : Val := t.1
+def hostSnd (t : Val × Val) : Val := t.2
+
+-- model: `impl Add<&str> for String` (alloc/string.rs): `fn add(mut self, other: &str) -> String`
+-- is `self.push_str(other); self`, the string followed by the other; it is RustStr.lean's `hPushStr`.
+def hostStrAdd (a b : String) : String := hPushStr a b
+
+/-- A host closure `g` denotes the IR closure `f` on the elements `xs`: wherever the IR applies `f`
+to one of them and returns, `g` returns that value. (A Rust closure is a function; if the IR's
+application of `f` to one element gave two values, no `g` denotes it and the link says nothing.) -/
+def Denotes1 (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val) : Prop :=
+  ∀ x ∈ xs, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [x]) p s1 = .ok (y, s2) → g x = y
+
+/-- The same for a closure of two arguments (the accumulator and an element). -/
+def Denotes2 (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ a, ∀ x ∈ xs, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [a, x]) p s1 = .ok (y, s2) → g a x = y
 
 /-- A binary `Nat` primitive is the runtime function `rt`. -/
 def NatBin (op : Prim) (rt : N → N → N) : Prop :=
@@ -132,6 +159,26 @@ def RustLink : Prim → Prop
   | .bool_not => BoolUn .bool_not hostNot
   | .bool_and => BoolBin .bool_and hostAnd
   | .bool_or => BoolBin .bool_or hostOr
+  | .prod_mk => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_mk [a, b]) p s = .ok (v, s') →
+      v = .prod (hostTuple a b).1 (hostTuple a b).2
+  | .prod_fst => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_fst [.prod a b]) p s = .ok (v, s') → v = hostFst (hostTuple a b)
+  | .prod_snd => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_snd [.prod a b]) p s = .ok (v, s') → v = hostSnd (hostTuple a b)
+  | .string_append => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .string_append [.str a, .str b]) p s = .ok (v, s') → v = .str (hostStrAdd a b)
+  | .list_map => ∀ (f : Val) (xs : List Val) (g : Val → Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), Denotes1 ap p f xs g →
+      runM (evalPrim ap .list_map [f, .list xs]) p s = .ok (v, s') → v = .list (listMap xs g)
+  | .list_foldl => ∀ (f init : Val) (xs : List Val) (g : Val → Val → Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes2 ap p f xs g →
+      runM (evalPrim ap .list_foldl [f, init, .list xs]) p s = .ok (v, s') → v = listFold xs init g
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -226,6 +273,47 @@ theorem arms_bool_bin {op : Prim} {f : Bool → Bool → Bool} {x y : Bool}
   cases hx'; cases hy'
   rfl
 
+theorem mapM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val} :
+    ∀ (xs : List Val) (s : EvalState) (rs : List Val) (s' : EvalState),
+      Denotes1 ap p f xs g →
+      runM (xs.mapM fun x => ap f [x]) p s = .ok (rs, s') → rs = xs.map g := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s rs s' _ h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro s rs s' hd h
+    simp only [List.mapM_cons] at h
+    obtain ⟨y, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨ys, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    have hy := hd x List.mem_cons_self s s1 y h1
+    have hys := ih s1 ys s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
+    rw [← hy, hys]; rfl
+
+theorem foldlM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val} :
+    ∀ (xs : List Val) (init : Val) (s : EvalState) (v : Val) (s' : EvalState),
+      Denotes2 ap p f xs g →
+      runM (xs.foldlM (fun acc x => ap f [acc, x]) init) p s = .ok (v, s') →
+      v = xs.foldl g init := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro init s v s' _ h
+    simp only [List.foldlM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro init s v s' hd h
+    simp only [List.foldlM_cons] at h
+    obtain ⟨a, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have ha := hd init x List.mem_cons_self s s1 a h1
+    have := ih a s1 v s' (fun c z hz => hd c z (List.mem_cons_of_mem _ hz)) h2
+    rw [this, ← ha]; rfl
+
 end
 
 /-! ## The table, entry by entry -/
@@ -306,6 +394,49 @@ theorem link_bool_and : RustLink .bool_and := fun _ _ _ _ _ _ _ h =>
 theorem link_bool_or : RustLink .bool_or := fun _ _ _ _ _ _ _ h =>
   arms_bool_bin (f := hostOr) (fun {_ _} => by unfold evalPrimArms; rfl) (evalPrim_ok _ _ _ _ _ _ _ h)
 
+theorem link_prod_mk : RustLink .prod_mk := fun a b _ _ _ _ _ h => by
+  obtain ⟨hv, -⟩ := arms_prod_mk (evalPrim_ok _ _ _ _ _ _ _ h)
+  exact hv
+
+theorem link_prod_fst : RustLink .prod_fst := fun a b _ _ _ _ _ h => by
+  obtain ⟨x, y, hxy, hv, -⟩ := arms_prod_fst (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hxy
+  exact hv
+
+theorem link_prod_snd : RustLink .prod_snd := fun a b _ _ _ _ _ h => by
+  obtain ⟨x, y, hxy, hv, -⟩ := arms_prod_snd (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hxy
+  exact hv
+
+theorem link_string_append : RustLink .string_append := fun a b _ _ _ _ _ h => by
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_string_append (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  exact hv
+
+theorem link_list_map : RustLink .list_map := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  obtain ⟨rs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := mapM_denotes xs s rs s2 hd h3
+  rw [this]
+  rfl
+
+theorem link_list_foldl : RustLink .list_foldl := by
+  intro f init xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  exact foldlM_denotes xs init s v s' hd h2
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -330,6 +461,12 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case bool_not => exact link_bool_not
   case bool_and => exact link_bool_and
   case bool_or => exact link_bool_or
+  case prod_mk => exact link_prod_mk
+  case prod_fst => exact link_prod_fst
+  case prod_snd => exact link_prod_snd
+  case string_append => exact link_string_append
+  case list_map => exact link_list_map
+  case list_foldl => exact link_list_foldl
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd
