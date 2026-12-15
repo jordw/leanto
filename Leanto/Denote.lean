@@ -99,6 +99,31 @@ structure FnSem where
 /-- What the functions a body calls mean. -/
 abbrev Fns := Name → Option FnSem
 
+/-- No function. -/
+def Fns.nil : Fns := fun _ => none
+
+/-- `G` with `a` meaning `s`. -/
+def Fns.cons (a : Name) (s : FnSem) (G : Fns) : Fns := fun n => if n = a then some s else G n
+
+/-- `G'` is part of `G`: every function `G'` gives a meaning, `G` gives the same. -/
+def Sub (G' G : Fns) : Prop := ∀ n s, G' n = some s → G n = some s
+
+theorem Sub_nil (G : Fns) : Sub Fns.nil G := by
+  intro n s h
+  cases h
+
+theorem Sub_cons {G' G : Fns} {a : Name} {s : FnSem} (h : G a = some s) (t : Sub G' G) :
+    Sub (Fns.cons a s G') G := by
+  intro n s' h'
+  unfold Fns.cons at h'
+  by_cases hn : n = a
+  · subst hn
+    simp only [ite_true] at h'
+    cases h'
+    exact h
+  · simp only [hn, ite_false] at h'
+    exact t n s' h'
+
 /-- The value of a local: the first binding of `n`, at type `t`. -/
 def denVar : (Γ : Cx) → String → (t : STy) → Option (Ctx Γ → t.T)
   | [], _, _ => none

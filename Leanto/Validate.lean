@@ -206,7 +206,9 @@ parameter and result types, and its printed `f_ir`, uncurried), and for each
 one `FnOk G params ret body sem` is proved, with `params ret body` its plain
 IR as a term (`ToExpr`), by `refine ⟨_, rfl, ?_⟩` (the denotation computes)
 and one unfolding of `f_ir` (`f_ir.eq_def`) closed by `kernel_rfl` (the kernel
-checks that the unfolded `f_ir` is the denotation). A function that fails is
+checks that the unfolded `f_ir` is the denotation), against the part of `G` the
+body looks up (itself and its callees, `Fns.cons`), each entry shown to be
+`G`'s by the kernel (`Sub_cons`). A function that fails is
 dropped from `G`, with every function that calls it, and the rest are proved
 again against the smaller `G`, until all of `G` is proved: that is `GOk` for the
 program (Correctness/Transcription/Sound.lean), so `transcription_faithful`
@@ -285,10 +287,20 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
       break
     env := envG
     let mut failed : Array Name := #[]
+    let index : Std.HashMap Name Nat := live.foldl (fun m (f, _, j) => m.insert f.name j) {}
     for (f, g, j) in live do
       let args := " ".intercalate ((List.range f.params.length).map argProj)
-      let thm := s!"theorem leantoDen{round}_{j} : Leanto.Denote.FnOk leantoDenG{round} " ++
-        s!"leantoDenIr{j}.1 leantoDenIr{j}.2.1 leantoDenIr{j}.2.2 leantoDenSem{j} := by\n" ++
+      -- the part of `G` the body looks up: itself and its callees, so the
+      -- denotation computes against a few names (`GOk` takes a part of `G`,
+      -- Correctness/Transcription/Sound.lean); each entry is `G`'s, by the kernel
+      let part := ((f.name :: Transcribe.callsS f.body).eraseDups).filterMap (index[·]?)
+      let gPart := part.foldr (fun i acc => s!"(Leanto.Denote.Fns.cons leantoDenName{i} leantoDenSem{i} {acc})")
+        "Leanto.Denote.Fns.nil"
+      let subProof := part.foldr (fun _ acc => s!"(Leanto.Denote.Sub_cons (by kernel_rfl) {acc})")
+        "(Leanto.Denote.Sub_nil _)"
+      let thm := s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++
+        s!"Leanto.Denote.FnOk G' leantoDenIr{j}.1 leantoDenIr{j}.2.1 leantoDenIr{j}.2.2 leantoDenSem{j} := by\n" ++
+        s!"  refine ⟨{gPart}, {subProof}, ?_⟩\n" ++
         s!"  refine ⟨_, rfl, ?_⟩\n  intro x\n" ++
         s!"  first\n    | exact ({g}.eq_def {args}).trans (by kernel_rfl)\n    | kernel_rfl\n" ++
         s!"#print axioms leantoDen{round}_{j}\n"

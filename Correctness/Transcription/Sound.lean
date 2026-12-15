@@ -24,9 +24,12 @@ open Leanto.IR Leanto.IR.Eval Leanto.Denote Correctness.Eval
 open Lean (Name)
 
 /-- The program agrees with `G`: every function `G` gives a meaning to is the
-program's, and its body denotes that meaning (the per-function fact `FnOk`). -/
+program's, and its body denotes that meaning (the per-function fact `FnOk`)
+against a part `G'` of `G` (its callees: `gen --validate` states each
+function's against them only, so the denotation looks up few names). -/
 def GOk (p : Program) (G : Fns) : Prop :=
-  ∀ g sem, G g = some sem → ∃ dec, p.fns[g]? = some dec ∧ FnOk G dec.params dec.ret dec.body sem
+  ∀ g sem, G g = some sem → ∃ dec, p.fns[g]? = some dec ∧
+    ∃ G', Sub G' G ∧ FnOk G' dec.params dec.ret dec.body sem
 
 section
 variable (p : Program) (G : Fns)
@@ -142,9 +145,11 @@ theorem boolOf_enc {p : Program} {s s1 : EvalState} {b c : Bool}
   cases h1
   exact ⟨rfl, h2⟩
 
-theorem E_step {p : Program} {G : Fns} {d : Nat} (hG : GOk p G) (IH : Sound p G d) :
+theorem E_step {p : Program} {G : Fns} {d : Nat}
+    (hG : ∀ fn sem, G fn = some sem → ∃ dec, p.fns[fn]? = some dec ∧
+      ∃ G', FnOk G' dec.params dec.ret dec.body sem ∧ SoundC p G' d)
+    (hE : SoundE p G d) :
     SoundE p G (d + 1) := by
-  obtain ⟨hE, -, hC⟩ := IH
   intro k Γ e t g ρ s s' v hd hr
   cases k with
   | zero => cases e <;> simp [denE] at hd
@@ -251,7 +256,7 @@ theorem E_step {p : Program} {G : Fns} {d : Nat} (hG : GOk p G) (IH : Sound p G 
           rw [ha] at hd
           simp only [Option.map_some, Option.some.injEq] at hd
           subst hd
-          obtain ⟨dec, hdec, hok⟩ := hG fn sem hg
+          obtain ⟨dec, hdec, G', hok, hC⟩ := hG fn sem hg
           simp only [evalExprD] at hr
           obtain ⟨vs, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
           rw [args_sound hE args k Γ sem.ps ga ρ s s1 vs ha h1] at h2
@@ -933,25 +938,34 @@ theorem sound_zero (p : Program) (G : Fns) : Sound p G 0 := by
     simp only [callFnD, depthExhausted] at hr
     exact (runM_failWith_ne hr).elim
 
-/-- **The denotation is what the evaluator computes**, at every depth. -/
-theorem sound_upto {p : Program} {G : Fns} (hG : GOk p G) : ∀ d, ∀ j ≤ d, Sound p G j := by
+/-- **The denotation is what the evaluator computes**, at every depth, for
+every part of `G`. -/
+theorem sound_upto {p : Program} {G : Fns} (hG : GOk p G) :
+    ∀ d, ∀ j ≤ d, ∀ G', Sub G' G → Sound p G' j := by
   intro d
   induction d with
   | zero =>
-    intro j hj
+    intro j hj G' _
     have : j = 0 := by omega
     subst this
-    exact sound_zero p G
+    exact sound_zero p G'
   | succ d ih =>
-    intro j hj
+    intro j hj G' hsub
     by_cases hjd : j ≤ d
-    · exact ih j hjd
+    · exact ih j hjd G' hsub
     · have : j = d + 1 := by omega
       subst this
-      exact ⟨E_step hG (ih d (Nat.le_refl d)), B_step ih, C_step ih⟩
+      have ih' : ∀ j ≤ d, Sound p G' j := fun j hj => ih j hj G' hsub
+      have hcall : ∀ fn sem, G' fn = some sem → ∃ dec, p.fns[fn]? = some dec ∧
+          ∃ G'', FnOk G'' dec.params dec.ret dec.body sem ∧ SoundC p G'' d := by
+        intro fn sem h
+        obtain ⟨dec, hdec, G'', hsub', hok⟩ := hG fn sem (hsub fn sem h)
+        exact ⟨dec, hdec, G'', hok, (ih d (Nat.le_refl d) G'' hsub').2.2⟩
+      exact ⟨E_step hcall (ih' d (Nat.le_refl d)).1, B_step ih', C_step ih'⟩
 
-theorem sound {p : Program} {G : Fns} (hG : GOk p G) (d : Nat) : Sound p G d :=
-  sound_upto hG d d (Nat.le_refl d)
+theorem sound {p : Program} {G : Fns} (hG : GOk p G) (d : Nat) {G' : Fns} (hsub : Sub G' G) :
+    Sound p G' d :=
+  sound_upto hG d d (Nat.le_refl d) G' hsub
 
 /-- **Link 1, once for every program**: on a program that agrees with `G`, a
 call of a function `G` gives the meaning `sem` that returns a value on encoded
@@ -959,14 +973,14 @@ arguments returns the encoding of `sem.fn`'s value. -/
 theorem evalCall_den {p : Program} {G : Fns} (hG : GOk p G) {f : Name} {sem : FnSem}
     (hf : G f = some sem) (x : Ts sem.ps) (fuel : Nat) {v : Val}
     (h : evalCall p f (encs sem.ps x) fuel = .ok v) : v = enc sem.r (sem.fn x) := by
-  obtain ⟨dec, hdec, hok⟩ := hG f sem hf
+  obtain ⟨dec, hdec, G', hsub, hok⟩ := hG f sem hf
   unfold evalCall at h
   rw [hdec] at h
   dsimp only at h
   split at h
   · rename_i r hr
     cases h
-    exact (sound hG _).2.2 dec sem x _ _ _ hok hr
+    exact (sound hG _ hsub).2.2 dec sem x _ _ _ hok hr
   · cases h
 
 end Correctness.Transcription
