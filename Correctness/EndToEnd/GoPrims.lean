@@ -377,6 +377,55 @@ func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
 -/
 def goFloatIsInf (x : Float) : Bool := x.isInf
 
+-- model: `math.Float64bits(x)` is the IEEE 754 binary64 bit pattern of `x` (package math), as
+-- `Float.toBits`; `float64(n)` of an integer is the IEEE round-to-nearest-even conversion (the Go
+-- specification, "Conversions between numeric types": "the result is rounded using IEEE 754
+-- round-to-even rules"), as Lean's `UIntN.toFloat` and `IntN.toFloat` (C's cast to double).
+/- source: runtime/go/rt/rt.go
+func FloatToBits(x float64) uint64 { return math.Float64bits(x) }
+-/
+def goFloatToBits (x : Float) : UInt64 := x.toBits
+/- source: runtime/go/rt/rt.go
+func FloatOfBits(bits uint64) float64 { return Float64FromBits(bits) }
+-/
+def goFloatOfBits (n : UInt64) : Float := goFloatCanon (Float.ofBits n)
+/- source: runtime/go/rt/rt.go
+func FloatFromUint64(n uint64) float64 { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromUint32(n uint32) float64 { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromUint16(n uint16) float64 { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromUint8(n uint8) float64   { return float64(n) }
+-/
+def goUToFloat : Nat → Nat → Float
+  | 8, n => (UInt8.ofNat n).toFloat
+  | 16, n => (UInt16.ofNat n).toFloat
+  | 32, n => (UInt32.ofNat n).toFloat
+  | 64, n => (UInt64.ofNat n).toFloat
+  | _, _ => 0
+/- source: runtime/go/rt/rt.go
+func FloatFromInt64(n int64) float64   { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromInt32(n int32) float64   { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromInt16(n int16) float64   { return float64(n) }
+-/
+/- source: runtime/go/rt/rt.go
+func FloatFromInt8(n int8) float64     { return float64(n) }
+-/
+def goSToFloat : Nat → Int → Float
+  | 8, i => (Int8.ofInt i).toFloat
+  | 16, i => (Int16.ofInt i).toFloat
+  | 32, i => (Int32.ofInt i).toFloat
+  | 64, i => (Int64.ofInt i).toFloat
+  | _, _ => 0
+
 /-- The runtime's float is the Lean one: equal, or both a NaN (the runtime returns its one canonical
 NaN; Lean's `Float` result may carry another payload or sign, which `Float` equality does not see
 and no backend's value distinguishes). -/
@@ -443,8 +492,32 @@ def FPred (op : FloatPrim) (f : Float → Bool) : Prop :=
     (s s' : EvalState) (v : Val),
     runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → v = .bool (f a)
 
+/-- `FloatFromUintN`: the integer's conversion. -/
+def FromU (w : Nat) (op : FloatPrim) : Prop :=
+  ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.uint w n]) p s = .ok (v, s') → v = .float (goUToFloat w n)
+
+/-- `FloatFromIntN`. -/
+def FromS (w : Nat) (op : FloatPrim) : Prop :=
+  ∀ (i : Int) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.sint w i]) p s = .ok (v, s') → v = .float (goSToFloat w i)
+
 /-- The link of a float primitive (the others are not linked). -/
 def GoLinkF : FloatPrim → Prop
+  | .to_bits => ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.float .to_bits) [.float a]) p s = .ok (v, s') → v = .uint 64 (goFloatToBits a).toNat
+  | .of_bits => goCanonNaN.isNaN = true → ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.float .of_bits) [.uint 64 n]) p s = .ok (v, s') →
+      ∃ r, v = .float r ∧ FDen (goFloatOfBits (UInt64.ofNat n)) r
+  | .from_uint8 => FromU 8 .from_uint8
+  | .from_uint16 => FromU 16 .from_uint16
+  | .from_uint32 => FromU 32 .from_uint32
+  | .from_uint64 => FromU 64 .from_uint64
+  | .from_int8 => FromS 8 .from_int8
+  | .from_int16 => FromS 16 .from_int16
+  | .from_int32 => FromS 32 .from_int32
+  | .from_int64 => FromS 64 .from_int64
   | .add => FBin .add goFloatAdd
   | .sub => FBin .sub goFloatSub
   | .mul => FBin .mul goFloatMul
@@ -2343,7 +2416,109 @@ theorem link_float_is_inf : GoLink (.float .is_inf) := by
   rw [float_is_inf_run] at h
   exact (Prod.mk.inj (Except.ok.inj h)).1.symm
 
-set_option maxHeartbeats 1000000 in
+theorem float_to_bits_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .to_bits) [.float a]) p s = .ok (.uint 64 (Float.toBits a).toNat, s) := by rfl
+theorem link_float_to_bits : GoLink (.float .to_bits) := by
+  show GoLinkF .to_bits
+  simp only [GoLinkF]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_to_bits_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_of_bits_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .of_bits) [.uint 64 n]) p s = .ok (.float (Float.ofBits (UInt64.ofNat n)), s) := by rfl
+theorem link_float_of_bits : GoLink (.float .of_bits) := by
+  show GoLinkF .of_bits
+  simp only [GoLinkF]
+  intro hn n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_of_bits_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold goFloatOfBits; exact fden_canon hn⟩
+
+theorem float_from_uint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint8) [.uint 8 n]) p s = .ok (.float (goUToFloat 8 n), s) := by rfl
+theorem link_float_from_uint8 : GoLink (.float .from_uint8) := by
+  show GoLinkF .from_uint8
+  simp only [GoLinkF, FromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_uint8_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_int8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int8) [.sint 8 i]) p s = .ok (.float (goSToFloat 8 i), s) := by rfl
+theorem link_float_from_int8 : GoLink (.float .from_int8) := by
+  show GoLinkF .from_int8
+  simp only [GoLinkF, FromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_int8_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_uint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint16) [.uint 16 n]) p s = .ok (.float (goUToFloat 16 n), s) := by rfl
+theorem link_float_from_uint16 : GoLink (.float .from_uint16) := by
+  show GoLinkF .from_uint16
+  simp only [GoLinkF, FromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_uint16_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_int16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int16) [.sint 16 i]) p s = .ok (.float (goSToFloat 16 i), s) := by rfl
+theorem link_float_from_int16 : GoLink (.float .from_int16) := by
+  show GoLinkF .from_int16
+  simp only [GoLinkF, FromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_int16_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_uint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint32) [.uint 32 n]) p s = .ok (.float (goUToFloat 32 n), s) := by rfl
+theorem link_float_from_uint32 : GoLink (.float .from_uint32) := by
+  show GoLinkF .from_uint32
+  simp only [GoLinkF, FromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_uint32_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_int32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int32) [.sint 32 i]) p s = .ok (.float (goSToFloat 32 i), s) := by rfl
+theorem link_float_from_int32 : GoLink (.float .from_int32) := by
+  show GoLinkF .from_int32
+  simp only [GoLinkF, FromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_int32_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_uint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint64) [.uint 64 n]) p s = .ok (.float (goUToFloat 64 n), s) := by rfl
+theorem link_float_from_uint64 : GoLink (.float .from_uint64) := by
+  show GoLinkF .from_uint64
+  simp only [GoLinkF, FromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_uint64_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem float_from_int64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int64) [.sint 64 i]) p s = .ok (.float (goSToFloat 64 i), s) := by rfl
+theorem link_float_from_int64 : GoLink (.float .from_int64) := by
+  show GoLinkF .from_int64
+  simp only [GoLinkF, FromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [float_from_int64_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -2452,9 +2627,12 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_sint_of_nat
   case float op =>
     have hop : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .neg ∨ op = .abs ∨ op = .sqrt ∨ op = .floor ∨
-        op = .ceil ∨ op = .eq ∨ op = .lt ∨ op = .le ∨ op = .is_nan ∨ op = .is_inf := by
+        op = .ceil ∨ op = .eq ∨ op = .lt ∨ op = .le ∨ op = .is_nan ∨ op = .is_inf ∨ op = .to_bits ∨ op = .of_bits ∨
+        op = .from_uint8 ∨ op = .from_uint16 ∨ op = .from_uint32 ∨ op = .from_uint64 ∨ op = .from_int8 ∨
+        op = .from_int16 ∨ op = .from_int32 ∨ op = .from_int64 := by
       cases op <;> simp [goLinked, goLinkedPrims] at h ⊢
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact link_float_add
     · exact link_float_sub
     · exact link_float_mul
@@ -2469,6 +2647,16 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_float_le
     · exact link_float_is_nan
     · exact link_float_is_inf
+    · exact link_float_to_bits
+    · exact link_float_of_bits
+    · exact link_float_from_uint8
+    · exact link_float_from_uint16
+    · exact link_float_from_uint32
+    · exact link_float_from_uint64
+    · exact link_float_from_int8
+    · exact link_float_from_int16
+    · exact link_float_from_int32
+    · exact link_float_from_int64
   case list_find => exact link_list_find
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set
