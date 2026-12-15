@@ -1,0 +1,321 @@
+import Leanto.Denote
+import Correctness.Target.TS.IRInv
+
+/-!
+# The denotation's values as IR values (proofs-0.8, link 1)
+
+`enc t x`: the IR value a Lean value of a covered type (`Leanto.Denote.STy`)
+is, the value correspondence the conformance vectors use (a `Nat` is `.nat n`,
+a list is `.list` of its elements' values, ...). `encs` for a tuple of
+arguments, `encCtx` for a context: the evaluator's environment.
+
+And the pieces the induction (Sound.lean) uses: the values never need
+`coerce`; a local the denotation reads is the evaluator's binding; a literal
+is its value; and every primitive of `denPrim`, evaluated strictly by
+`evalPrim` on encoded arguments, returns the encoding of the Lean function the
+denotation gives it.
+-/
+
+namespace Correctness.Transcription
+
+open Leanto.IR Leanto.IR.Eval Leanto.Denote Correctness.Eval
+open Lean (Name)
+
+/-- A Lean value of a covered type, as an IR value. -/
+def enc : (t : STy) → t.T → Val
+  | .nat, n => .nat n
+  | .int, i => .int i
+  | .bool, b => .bool b
+  | .string, s => .str s
+  | .unit, _ => .unit
+  | .list t, xs => .list (xs.map (enc t))
+  | .option t, o => .opt (o.map (enc t))
+  | .prod a b, x => .prod (enc a x.1) (enc b x.2)
+
+/-- A tuple of arguments, as the IR values a call passes. -/
+def encs : (ts : List STy) → Ts ts → List Val
+  | [], _ => []
+  | t :: ts, x => enc t x.1 :: encs ts x.2
+
+/-- A context's values, as the evaluator's environment. -/
+def encCtx : (Γ : Cx) → Ctx Γ → Env
+  | [], _ => []
+  | (n, t) :: Γ, ρ => (n, enc t ρ.1) :: encCtx Γ ρ.2
+
+theorem enc_ne_undef (t : STy) (x : t.T) : enc t x ≠ .undef := by
+  cases t <;> simp [enc]
+
+/-- A covered type's values pass `coerce` unchanged. -/
+theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : u.T) : coerce ty (enc u x) = enc u x := by
+  cases ty <;> simp only [ofTy, reduceCtorEq] at h
+  all_goals first
+    | (cases h; rfl)
+    | (rename_i t; cases ht : ofTy t <;> rw [ht] at h <;> simp at h; subst h; rfl)
+    | (rename_i a b; cases ha : ofTy a <;> cases hb : ofTy b <;> rw [ha, hb] at h <;> simp at h; subst h; rfl)
+
+theorem lookup_cons_eq' (n : String) (v : Val) (env : Env) : List.lookup n ((n, v) :: env) = some v := by
+  simp [List.lookup]
+
+theorem lookup_cons_ne' {n m : String} (v : Val) (env : Env) (h : m ≠ n) :
+    List.lookup n ((m, v) :: env) = List.lookup n env := by
+  have : (n == m) = false := by simpa [beq_iff_eq] using fun e => h e.symm
+  simp [List.lookup, this]
+
+/-- A local the denotation reads is the evaluator's binding of it. -/
+theorem denVar_lookup : ∀ (Γ : Cx) (n : String) (t : STy) (g : Ctx Γ → t.T), denVar Γ n t = some g →
+    ∀ ρ, (encCtx Γ ρ).lookup n = some (enc t (g ρ))
+  | [], _, _, _, h, _ => by simp [denVar] at h
+  | (m, u) :: Γ, n, t, g, h, ρ => by
+    unfold denVar at h
+    by_cases hm : m = n
+    · subst hm
+      simp only [ite_true] at h
+      by_cases hu : u = t
+      · subst hu
+        simp only [dite_true, Option.some.injEq] at h
+        subst h
+        simp [encCtx]
+      · simp [hu] at h
+    · simp only [hm, ite_false] at h
+      cases hg : denVar Γ n t with
+      | none => rw [hg] at h; simp at h
+      | some g' =>
+        rw [hg] at h
+        simp only [Option.map_some, Option.some.injEq] at h
+        subst h
+        simp only [encCtx]
+        rw [lookup_cons_ne' _ _ hm]
+        exact denVar_lookup Γ n t g' hg ρ.2
+
+theorem lookupVar_den {Γ : Cx} {n : String} {t : STy} {g : Ctx Γ → t.T} (h : denVar Γ n t = some g)
+    (ρ : Ctx Γ) (p : Program) (s : EvalState) :
+    runM (lookupVar (encCtx Γ ρ) n) p s = .ok (enc t (g ρ), s) := by
+  unfold lookupVar
+  rw [denVar_lookup Γ n t g h ρ]
+  have := enc_ne_undef t (g ρ)
+  generalize enc t (g ρ) = w at this ⊢
+  cases w <;> first | exact absurd rfl this | rfl
+
+/-- A literal is its value. -/
+theorem denLit_val {l : Lit} {t : STy} {x : t.T} (h : denLit l t = some x) : litVal l = enc t x := by
+  cases l <;> cases t <;> simp [denLit] at h <;> first | (subst h; rfl) | rfl
+
+
+theorem intV_int' {x y : Int} (h : IntV (.int y) x) : x = y := by
+  rcases h with h | ⟨n, hn, _⟩
+  · cases h; rfl
+  · cases hn
+
+theorem arms_list_cons' {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v h : Val}
+    {t : List Val} (hr : runM (evalPrimArms ap .list_cons [h, .list t]) p s = .ok (v, s')) :
+    v = .list (h :: t) := by
+  unfold evalPrimArms at hr
+  dsimp only at hr
+  obtain ⟨⟨xs, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+  have h1' : (Except.ok ((t, false), s) : Res (List Val × Bool)) = .ok ((xs, arr), s1) := h1
+  cases h1'
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rfl
+
+theorem arms_bool_and' {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v : Val}
+    {x y : Bool} (hr : runM (evalPrimArms ap .bool_and [.bool x, .bool y]) p s = .ok (v, s')) :
+    v = .bool (x && y) := by
+  have hb : runM (evalPrimArms ap .bool_and [.bool x, .bool y]) p s =
+      runM (do let x ← boolOf (.bool x); let y ← boolOf (.bool y); pure (Val.bool (x && y)) : EvalM Val) p s := by
+    unfold evalPrimArms; rfl
+  rw [hb] at hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+  rfl
+
+theorem arms_bool_or' {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v : Val}
+    {x y : Bool} (hr : runM (evalPrimArms ap .bool_or [.bool x, .bool y]) p s = .ok (v, s')) :
+    v = .bool (x || y) := by
+  have hb : runM (evalPrimArms ap .bool_or [.bool x, .bool y]) p s =
+      runM (do let x ← boolOf (.bool x); let y ← boolOf (.bool y); pure (Val.bool (x || y)) : EvalM Val) p s := by
+    unfold evalPrimArms; rfl
+  rw [hb] at hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+  rfl
+
+/-- A primitive, run by its arm on encoded arguments, returns the encoding of `f`. -/
+abbrev PrimSem (op : Prim) (t : STy) (ts : List STy) (f : Ts ts → t.T) : Prop :=
+  ∀ (ap : Val → List Val → EvalM Val) (x : Ts ts) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrimArms ap op (encs ts x)) p s = .ok (v, s') → v = enc t (f x)
+
+theorem prim_nat_add : PrimSem .nat_add .nat [.nat, .nat] (fun x => x.1 + x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_add h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_sub : PrimSem .nat_sub .nat [.nat, .nat] (fun x => x.1 - x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_sub h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_mul : PrimSem .nat_mul .nat [.nat, .nat] (fun x => x.1 * x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_mul h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_div : PrimSem .nat_div .nat [.nat, .nat] (fun x => x.1 / x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_div h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_mod : PrimSem .nat_mod .nat [.nat, .nat] (fun x => x.1 % x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_mod h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_eq : PrimSem .nat_eq .bool [.nat, .nat] (fun x => decide (x.1 = x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_eq h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_lt : PrimSem .nat_lt .bool [.nat, .nat] (fun x => decide (x.1 < x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_lt h
+  cases ha; cases hb; exact hv
+
+theorem prim_nat_le : PrimSem .nat_le .bool [.nat, .nat] (fun x => decide (x.1 ≤ x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_le h
+  cases ha; cases hb; exact hv
+
+theorem prim_int_add : PrimSem .int_add .int [.int, .int] (fun x => x.1 + x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_add h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_sub : PrimSem .int_sub .int [.int, .int] (fun x => x.1 - x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_sub h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_mul : PrimSem .int_mul .int [.int, .int] (fun x => x.1 * x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_mul h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_div : PrimSem .int_div .int [.int, .int] (fun x => x.1 / x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_div h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_mod : PrimSem .int_mod .int [.int, .int] (fun x => x.1 % x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_mod h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_eq : PrimSem .int_eq .bool [.int, .int] (fun x => decide (x.1 = x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_eq h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_lt : PrimSem .int_lt .bool [.int, .int] (fun x => decide (x.1 < x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_lt h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_int_le : PrimSem .int_le .bool [.int, .int] (fun x => decide (x.1 ≤ x.2.1)) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_le h
+  rw [intV_int' ha, intV_int' hb] at hv; exact hv
+
+theorem prim_string_append : PrimSem .string_append .string [.string, .string] (fun x => x.1 ++ x.2.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, b, ha, hb, hv, -⟩ := arms_string_append h
+  cases ha; cases hb; exact hv
+
+theorem prim_bool_not : PrimSem .bool_not .bool [.bool] (fun x => !x.1) := by
+  intro ap x p s s' v h
+  obtain ⟨a, ha, hv, -⟩ := arms_bool_not h
+  cases ha; exact hv
+
+theorem prim_bool_and : PrimSem .bool_and .bool [.bool, .bool] (fun x => x.1 && x.2.1) := by
+  intro ap x p s s' v h
+  exact arms_bool_and' h
+
+theorem prim_bool_or : PrimSem .bool_or .bool [.bool, .bool] (fun x => x.1 || x.2.1) := by
+  intro ap x p s s' v h
+  exact arms_bool_or' h
+
+theorem prim_list_nil (u : STy) : PrimSem .list_nil (.list u) [] (fun _ => []) := by
+  intro ap x p s s' v h
+  exact (arms_list_nil h).1
+
+theorem prim_list_cons (u : STy) : PrimSem .list_cons (.list u) [u, .list u] (fun x => x.1 :: x.2.1) := by
+  intro ap x p s s' v h
+  exact arms_list_cons' h
+
+/-- **Every primitive of `denPrim`**, evaluated by `evalPrim` on encoded
+arguments, returns the encoding of the Lean function the denotation gives it. -/
+theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts ts → t.T}
+    (h : denPrim op t = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts ts)
+    (p : Program) (s s' : EvalState) (v : Val)
+    (hr : runM (evalPrim ap op (encs ts x)) p s = .ok (v, s')) : v = enc t (f x) := by
+  have ha := evalPrim_ok _ _ _ _ _ _ _ hr
+  clear hr
+  cases t with
+  | nat =>
+    simp only [denPrim] at h
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_add ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_sub ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_mul ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_div ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_mod ap x p s s' v ha
+    simp at h
+  | int =>
+    simp only [denPrim] at h
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_add ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_sub ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_mul ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_div ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_mod ap x p s s' v ha
+    simp at h
+  | bool =>
+    simp only [denPrim] at h
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_eq ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_lt ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_nat_le ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_eq ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_lt ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_int_le ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_bool_not ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_bool_and ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_bool_or ap x p s s' v ha
+    simp at h
+  | string =>
+    simp only [denPrim] at h
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_string_append ap x p s s' v ha
+    simp at h
+  | list u =>
+    simp only [denPrim] at h
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_list_nil u ap x p s s' v ha
+    split at h
+    · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_list_cons u ap x p s s' v ha
+    simp at h
+  | unit | option _ | prod _ _ => simp [denPrim] at h
+
+end Correctness.Transcription

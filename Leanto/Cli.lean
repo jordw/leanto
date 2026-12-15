@@ -178,7 +178,10 @@ def loadEnv (mod : Name) : IO Environment := do
         pure #[{ module := Leanto.Validate.hintModule }]
       else pure #[]
     catch _ => pure #[]
-  let env ← importModules (#[{ module := mod }] ++ hints) {} (trustLevel := trustLevel) (loadExts := true)
+  -- the denotation (Leanto/Denote.lean), part of leanto: `gen --validate`
+  -- states each transcription's `FnOk` against it
+  let den : Array Import := if validate then #[{ module := `Leanto.Denote }] else #[]
+  let env ← importModules (#[{ module := mod }] ++ hints ++ den) {} (trustLevel := trustLevel) (loadExts := true)
   if (← batchRef.get) || validate then envCache.set (some (mod, env))
   return env
 
@@ -595,7 +598,12 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
     | some v =>
       if !v.proved then (f, some { link := "transcription", why := v.why }) else
       match restOf[f]? with
-      | some none => (f, none)
+      | some none =>
+        -- the transcription hypothesis is discharged only for a denoted
+        -- function (Correctness/EndToEnd/Transcription.lean): any other keeps
+        -- it, so it is proved end to end only under the hypothesis
+        if v.denoted then (f, none)
+        else (f, some { link := Leanto.EndToEnd.hypothesisLink, why := s!"f_ir is not shown to be its IR's denotation: {v.denWhy}" })
       | none => (f, some { link := "target", why := "not checked" })
       | some (some (g, why)) =>
         let p := (plain.fns[g]?).map key

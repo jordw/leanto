@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.Common
+import Correctness.EndToEnd.Transcription
 import Correctness.EndToEnd.GoPrims
 import Correctness.Target.Go.Check
 import Leanto.EndToEnd.Go
@@ -95,8 +95,27 @@ theorem go_end_to_end {p : Program} {trees : Std.HashMap Name GFn} {f : Name} {F
   · intro op hop
     exact goLink_of_linked (hprims op hop)
 
+/-- **Go, end to end, with no hypothesis** for a function whose transcription
+is a denotation (as `rust_end_to_end_den`, Correctness/EndToEnd/Rust.lean). -/
+theorem go_end_to_end_den {p : Program} {trees : Std.HashMap Name GFn} {f : Name}
+    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hok : goE2eOk p trees f = true)
+    (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
+    {fn : Leanto.Denote.Ts sem.ps → sem.r.T} (hval : fn = sem.fn) :
+    ∃ gf, goGP p trees f = some gf ∧
+      (∀ a fuel, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs sem.ps a) fuel =
+        evalCall p f (Correctness.Transcription.encs sem.ps a) fuel) ∧
+      (∀ a fuel v, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs sem.ps a) fuel = .ok v →
+        v = Correctness.Transcription.enc sem.r (fn a)) ∧
+      (∀ g ∈ reach p f, ∃ gg, goGP p trees g = some gg) ∧
+      (∀ op ∈ primsOf p (reach p f), GoLink op) :=
+  go_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn)
+
 end Correctness.EndToEnd.Go
 
 /-- info: 'Correctness.EndToEnd.Go.go_end_to_end' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Correctness.EndToEnd.Go.go_end_to_end
+
+/-- info: 'Correctness.EndToEnd.Go.go_end_to_end_den' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.Go.go_end_to_end_den

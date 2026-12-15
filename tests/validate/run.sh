@@ -5,15 +5,19 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: three in TypeScript, five in Rust, four in Go,
-#      five in Java, none in the languages with no backend proof; without --validate, no label
-#      is written;
+#      (Leanto/EndToEnd.lean) say so instead: three in TypeScript, four in Rust, Go and Java,
+#      none in the languages with no backend proof; `total` (a lambda, outside the denotation
+#      of Leanto/Denote.lean) is proved end to end in Rust and Java only under the
+#      transcription hypothesis, and labelled so; without --validate, no label is written;
 #   1b. --require-proved refuses, naming each function not proved end to end and its first
 #      failing link, and writes nothing; in Python it refuses all six (no backend proof);
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
 #      Fixtures/ValidateMore.lean, and gap), the printed transcription is proved, and with
 #      one piece of its text replaced it is tested only (the case count is fixed at 15, so a
-#      dropped case is noticed).
+#      dropped case is noticed);
+#   3. tests/validate/Denote.lean: the kernel check that a printed transcription is
+#      its plain IR's denotation (link 1 with no hypothesis, docs/end-to-end.md)
+#      accepts the right IR and rejects a wrong one.
 # Run from the repository root, after the dev package is built (the build lane).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -23,20 +27,28 @@ trap 'rm -rf "$work"' EXIT
 status=0
 
 # the fixtures the mutants load are built here (`lake env lean` does not build them)
-(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore > /dev/null)
+(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore Fixtures.Deep > /dev/null)
 
 proved='leanto: translation proved (pre-pass IR = source, mechanically checked)'
 tested='leanto: translation tested only ('
 e2e='leanto: proved end to end ('
+# every link holds, but link 1 only under the transcription hypothesis: f_ir
+# was not shown to be its IR's denotation (`total`, a lambda)
+hyp='leanto: proved end to end under the transcription hypothesis ('
 for lang in ts rb py java go rs; do
   out="$work/$lang"
   (cd dev && lake exe leanto gen Fixtures.Validate --to "$lang" --out "$out" --validate > /dev/null 2> "$out.err")
   p="$( (grep -rF "$proved" "$out" || true) | wc -l)"
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=3;; rs) want_e=5;; go) want_e=4;; java) want_e=5;; *) want_e=0;; esac
-  if [ "$((p + e))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ]; then
-    echo "$lang: --validate labelled $e proved end to end, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end) and 1 refused" >&2
+  h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
+  case "$lang" in ts) want_e=3; want_h=0;; rs) want_e=4; want_h=1;; go) want_e=4; want_h=0;; java) want_e=4; want_h=1;; *) want_e=0; want_h=0;; esac
+  if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
+    echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
+    status=1
+  fi
+  if [ "$h" != 0 ] && ! grep -rF -A3 "$hyp" "$out" | grep -q 'total'; then
+    echo "$lang: the function under the transcription hypothesis is not total (a lambda, outside the denotation)" >&2
     status=1
   fi
   if [ "$e" != 0 ]; then
@@ -97,7 +109,13 @@ check "right transcriptions proved" "$(grep -c '^right .*: translation proved ('
 check "wrong transcriptions tested only, not proved" \
   "$(grep -c '^wrong .*: translation tested only (no proof of the transcription by the automation)$' "$mutant" || true)" "$n"
 
+if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denote.txt" 2>&1; then
+  echo "tests/validate/Denote.lean: the kernel's denotation check accepted a wrong IR or rejected the right one:" >&2
+  cat "$work/denote.txt" >&2
+  status=1
+fi
+
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 5 in Rust, 4 in Go, 5 in Java; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 4 in Rust and in Java (and 1 under the transcription hypothesis in each), 4 in Go; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"
