@@ -183,11 +183,15 @@ theorem ESimK.of_solid {k : Kind} (hsk : Kind.solid.le k = true) {e : Expr} {t :
 theorem seqValT_solid (b : Bool) (xs : List TVal) : KOk .solid (seqValT b xs) := by
   cases b <;> cases xs <;> exact ⟨by simp [seqValT, chainOf], by simp [seqValT, chainOf]⟩
 
+theorem chainOf_solid (xs : List TVal) : KOk .solid (chainOf xs) := by
+  cases xs <;> exact ⟨by simp [chainOf], by simp [chainOf]⟩
+
 theorem hostOf_solid {op : Prim} (hs : opqSolid op = true) {xs : List TVal} {t : TVal}
     (h : hostOf op xs = some t) : KOk .solid t := by
   unfold hostOf at h
   split at h <;> first
     | (simp [opqSolid] at hs; done)
+    | (cases h; exact chainOf_solid _)
     | (cases h; exact ⟨by simp, by simp⟩)
     | (obtain ⟨⟨_, _⟩, -, rfl⟩ := Option.map_eq_some_iff.mp h
        first | exact seqValT_solid _ _ | exact ⟨by simp, by simp⟩)
