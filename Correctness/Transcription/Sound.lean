@@ -831,4 +831,146 @@ theorem B_step {p : Program} {G : Fns} {d : Nat} (IH : ∀ j ≤ d, Sound p G j)
   | declare _ _ | var_ _ _ _ | assign _ | loop _ | continue_ | unreachable_ =>
     simp [denB] at hd
 
+
+/-! ## The call step -/
+
+theorem ofParams_length : ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
+    ∀ x : Ctx Γ, params.length = (encs (Γ.map Prod.snd) x).length
+  | [], Γ, h, _ => by
+    simp only [ofParams, Option.some.injEq] at h
+    subst h; rfl
+  | (n, t) :: ps, Γ, h, x => by
+    simp only [ofParams] at h
+    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
+    rename_i u us
+    subst h
+    show ps.length + 1 = (encs (us.map Prod.snd) x.2).length + 1
+    rw [ofParams_length ps us hps x.2]
+
+/-- The environment a call binds: the parameters, each argument coerced to its
+type, is the context of the denotation. -/
+theorem ofParams_env (F : (String × Ty) × Val → String × Val)
+    (hF : ∀ n t v, F ((n, t), v) = (n, coerce t v)) :
+    ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
+    ∀ x : Ctx Γ, (params.zip (encs (Γ.map Prod.snd) x)).map F = encCtx Γ x
+  | [], Γ, h, _ => by
+    simp only [ofParams, Option.some.injEq] at h
+    subst h; rfl
+  | (n, t) :: ps, Γ, h, x => by
+    simp only [ofParams] at h
+    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
+    rename_i u us
+    subst h
+    show F ((n, t), enc u x.1) :: ((ps.zip (encs (us.map Prod.snd) x.2)).map F) =
+      (n, enc u x.1) :: encCtx us x.2
+    rw [hF, coerce_enc ht, ofParams_env F hF ps us hps x.2]
+
+theorem try_ok {α : Type} {x : EvalM α} {hdl : Fault → EvalM α} {p : Program} {s : EvalState}
+    {r : α × EvalState} (h : runM (tryCatch x hdl) p s = .ok r)
+    (hh : ∀ e, ∀ r', runM (hdl e) p s ≠ .ok r') : runM x p s = .ok r := by
+  cases hx : runM x p s with
+  | ok r0 => rw [runM_try_ok _ _ _ _ _ hx] at h; rw [h]
+  | error e => rw [runM_try_error _ _ _ _ _ hx] at h; exact absurd h (hh e r)
+
+theorem C_step {p : Program} {G : Fns} {d : Nat} (IH : ∀ j ≤ d, Sound p G j) :
+    SoundC p G (d + 1) := by
+  intro dec sem x s s' v hok hr
+  obtain ⟨g', hden, hfn⟩ := hok
+  obtain ⟨ps, r, fn⟩ := sem
+  simp only at hden hfn x ⊢
+  unfold denFn at hden
+  cases hΓ : ofParams dec.params with
+  | none => rw [hΓ] at hden; simp at hden
+  | some Γ =>
+  rw [hΓ] at hden
+  dsimp only at hden
+  by_cases hps : Γ.map Prod.snd = ps
+  · subst hps
+    simp only [dite_true] at hden
+    by_cases hret : ofTy dec.ret = some r
+    · simp only [hret, ite_true] at hden
+      cases hb : denB G denDepth Γ dec.body r with
+      | none => rw [hb] at hden; simp at hden
+      | some gb =>
+        rw [hb] at hden
+        simp only [Option.map_some, Option.some.injEq] at hden
+        subst hden
+        rw [hfn x]
+        simp only [cast_eq]
+        simp only [callFnD] at hr
+        obtain ⟨_, s1, -, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+        have hlen := ofParams_length dec.params Γ hΓ x
+        have hne : (dec.params.length != (encs (Γ.map Prod.snd) x).length) = false := by
+          simp [hlen]
+        rw [hne] at h2
+        simp only [Bool.false_eq_true, ite_false] at h2
+        have h5 := try_ok h2 (fun e r' h => by cases h)
+        rw [ofParams_env _ (fun _ _ _ => rfl) dec.params Γ hΓ x] at h5
+        cases d with
+        | zero => simp only [runBodyD, depthExhausted] at h5; exact (runM_failWith_ne h5).elim
+        | succ d1 =>
+          simp only [runBodyD] at h5
+          obtain ⟨fl, s3, h6, h7⟩ := runM_bind_inv _ _ _ _ _ _ h5
+          rw [(IH d1 (by omega)).2.1 _ _ _ _ _ _ _ _ _ hb h6] at h7
+          obtain ⟨rfl, -⟩ := runM_pure_ok' h7
+          exact coerce_enc hret _
+    · simp [hret] at hden
+  · simp [hps] at hden
+
+/-! ## The induction -/
+
+theorem sound_zero (p : Program) (G : Fns) : Sound p G 0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro k Γ e t g ρ s s' v _ hr
+    exact (evalExprD_zero hr).elim
+  · intro k Γ b r g ρ s s' fl hd hr
+    cases b with
+    | nil => cases k <;> simp [denB] at hd
+    | cons st rest =>
+      simp only [execBlockD, depthExhausted] at hr
+      exact (runM_failWith_ne hr).elim
+  · intro dec sem x s s' v _ hr
+    simp only [callFnD, depthExhausted] at hr
+    exact (runM_failWith_ne hr).elim
+
+/-- **The denotation is what the evaluator computes**, at every depth. -/
+theorem sound_upto {p : Program} {G : Fns} (hG : GOk p G) : ∀ d, ∀ j ≤ d, Sound p G j := by
+  intro d
+  induction d with
+  | zero =>
+    intro j hj
+    have : j = 0 := by omega
+    subst this
+    exact sound_zero p G
+  | succ d ih =>
+    intro j hj
+    by_cases hjd : j ≤ d
+    · exact ih j hjd
+    · have : j = d + 1 := by omega
+      subst this
+      exact ⟨E_step hG (ih d (Nat.le_refl d)), B_step ih, C_step ih⟩
+
+theorem sound {p : Program} {G : Fns} (hG : GOk p G) (d : Nat) : Sound p G d :=
+  sound_upto hG d d (Nat.le_refl d)
+
+/-- **Link 1, once for every program**: on a program that agrees with `G`, a
+call of a function `G` gives the meaning `sem` that returns a value on encoded
+arguments returns the encoding of `sem.fn`'s value. -/
+theorem evalCall_den {p : Program} {G : Fns} (hG : GOk p G) {f : Name} {sem : FnSem}
+    (hf : G f = some sem) (x : Ts sem.ps) (fuel : Nat) {v : Val}
+    (h : evalCall p f (encs sem.ps x) fuel = .ok v) : v = enc sem.r (sem.fn x) := by
+  obtain ⟨dec, hdec, hok⟩ := hG f sem hf
+  unfold evalCall at h
+  rw [hdec] at h
+  dsimp only at h
+  split at h
+  · rename_i r hr
+    cases h
+    exact (sound hG _).2.2 dec sem x _ _ _ hok hr
+  · cases h
+
 end Correctness.Transcription
+
+/-- info: 'Correctness.Transcription.evalCall_den' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Transcription.evalCall_den
