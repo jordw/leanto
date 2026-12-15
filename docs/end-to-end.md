@@ -342,4 +342,8 @@ evaluated in the IR's order; a fact the builder knows (`known`, an
 injective); the entry checks of an exported function (`f` calling
 `f.unchecked`, whose tree is `f`'s) pass on encoded arguments; the
 `StackOverflowError` catch of an entry point changes nothing when the body
-returns.
+returns. A size the host bounds is a hypothesis of the link, as Rust's
+`HostLen`: `list_length` and `array_get_d` read `List.size()`, an `int`, and
+are linked for lists of at most `Integer.MAX_VALUE` (2^31 - 1) elements
+(`JHostLen`, Correctness/EndToEnd/JavaPrims.lean); the theorem says nothing
+about a longer list.
