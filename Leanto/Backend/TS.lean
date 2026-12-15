@@ -93,6 +93,8 @@ structure St where
   treeLog : Array (Name × String × FnDecl × Option Ast.TFn) := #[]
   /-- Forms the tree cannot express, each with the function it is in: the module is refused. -/
   errors : Array String := #[]
+  /-- The result type of the function or block-bodied lambda being built (`return`). -/
+  ret : Option Ty := none
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -643,6 +645,21 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
     | (IR.Prim.tmap .insert), m :: _ | (IR.Prim.tmap .erase), m :: _ => typeOf m
     | .prod_fst, [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
     | .prod_snd, [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
+    -- what the IR's lists and arrays hold (the TypeScript kinds, `coerceTo`)
+    | .option_map, [.lambda _ r _, _] => return some (.option r)
+    | .option_some, [x] => return (← typeOf x).map .option
+    | .option_get_d, [o, _] => return match ← typeOf o with | some (.option t) => some t | _ => none
+    | .list_head_d, [xs, _] | .array_get_d, [xs, _, _] | .array_get, [xs, _] | .list_get_bang, [_, xs, _] =>
+      return match ← typeOf xs with | some (.list t) | some (.array t) => some t | _ => none
+    | .map_get, [m, _] => return match ← typeOf m with | some (.map _ v) => some (.option v) | _ => none
+    | .map_get_d, [m, _, _] | .map_get_present, [m, _] =>
+      return match ← typeOf m with | some (.map _ v) => some v | _ => none
+    | .list_map, [.lambda _ r _, xs] | .list_filter_map, [.lambda _ (.option r) _, xs] =>
+      return match ← typeOf xs with
+        | some (.array _) => some (.array r)
+        | some (.list _) => some (.list r)
+        | _ => none
+    | .list_filter, [_, xs] | .list_reverse, [xs] | .list_take, [_, xs] | .list_dropn, [_, xs] => typeOf xs
     | _, _ => return none
   | _ => return none
 
@@ -693,6 +710,107 @@ def startsBrace : Ast.TExpr → Bool
 def rtc (f : String) (xs : List Ast.TExpr) : Ast.TExpr × Nat := (.rt f xs, 19)
 
 mutual
+/-- Is `e` an array (`some true`) or a list (`some false`), as far as the builder sees
+(the IR's list primitives keep the kind of their sequence, `seqOf`)? -/
+partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
+  let ofTy : Option Ty → Option Bool
+    | some (.array _) => some true
+    | some (.list _) => some false
+    | _ => none
+  match e with
+  | .prim op as =>
+    match op, as with
+    | .list_nil, [] | .list_range, _ | .list_replicate, _ | .list_zip, _ | .string_to_list, _
+    | .string_split_on, _ | .map_keys, _ | .map_values, _ | .map_to_list, _ | (IR.Prim.tmap .to_list), _
+    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _ | .array_to_list_aux, _ => return some false
+    | .array_empty, _ | .array_push, _ | .array_set, _ | .array_extract, _ | .array_filter, _
+    | .array_modify, _ | .array_erase_idx_bang, _ | .array_set_owned, _ => return some true
+    | .list_cons, [_, t] | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t]
+    | .list_map, [_, t] | .list_map_idx, [_, t] | .list_filter, [_, t] | .list_filter_map, [_, t]
+    | .list_erase_idx, [t, _] | .list_zip_idx, [t, _] | .list_merge_sort, [t, _]
+    | .list_zip_with, [_, t, _] | .array_own, [t] => kindOf t
+    | .list_append, [a, b] =>
+      match ← kindOf a, ← kindOf b with
+      | some true, some true => return some true
+      | some false, _ | _, some false => return some false
+      | _, _ => return none
+    | .array_to_list, [t] => return (← kindOf t).map (!·)
+    | _, _ => return ofTy (← typeOf e)
+  | _ => return ofTy (← typeOf e)
+
+/-- The elements of a list literal (`a :: b :: []`), if `e` is one. -/
+partial def listLit : IR.Expr → Option (List IR.Expr)
+  | .prim .list_nil [] => some []
+  | .prim .list_cons [h, t] => (listLit t).map (h :: ·)
+  | _ => none
+
+/-- `e` as the kind `want` says, as IR (`array_to_list` flips the kind): for an argument
+the IR binds to a parameter of type `want`. -/
+partial def coerceIR (want : Ty) (e : IR.Expr) : PM IR.Expr := do
+  match want, e with
+  | .prod a b, .prim .prod_mk [x, y] => return .prim .prod_mk [← coerceIR a x, ← coerceIR b y]
+  | .option a, .prim .option_some [x] => return .prim .option_some [← coerceIR a x]
+  | .list a, .prim .list_cons [h, t] =>
+    match ← kindOf t with
+    | some false => return .prim .list_cons [← coerceIR a h, ← coerceIR want t]
+    | _ => pure ()
+  | _, _ => pure ()
+  match want, ← kindOf e with
+  | .array _, some false | .list _, some true => return .prim .array_to_list [e]
+  | _, _ => return e
+
+/-- A constructor applied, at the type arguments `targs` (none: the declared field types):
+each field is bound at its type (`coerceTo`). -/
+partial def constructAt (t : Name) (targs : List Ty) (c : String) (fs : List (String × IR.Expr)) :
+    PM Ast.TExpr := do
+  let decl := (← read).types[t]?
+  let ftys : List Field := match decl with
+    | some d@(.struct ..) => ((declFields d targs).head?.map (·.2)).getD []
+    | some d@(.union ..) =>
+      match (declFields d targs).find? (·.1 == ctorStr d c) with
+      | some (_, fs) => fs
+      | none => []
+    | _ => []
+  let ps ← fs.mapM fun (n, e) => do
+    match ftys.find? (·.name == n) with
+    | some f => return (n, ← coerceTo f.ty e 1)
+    | none => return (n, ← expr e 1)
+  match decl with
+  | some d@(.enum ..) => return .str (ctorStr d c)
+  | some d@(.union ..) => return .obj (some (ctorStr d c)) ps
+  | _ => return .obj none ps
+
+/-- `e` where a value of type `want` is bound: the IR's evaluator turns a list into an
+array there and back (`Eval.coerce`, at a `let`, a `var`, a parameter and a `return`), so
+the tree does too; a literal is built as the kind wanted. -/
+partial def coerceTo (want : Ty) (e : IR.Expr) (prec : Nat) : PM Ast.TExpr := do
+  -- through the literals of pairs, options and lists: a component is bound at its type too
+  match want, e with
+  | .prod a b, .prim .prod_mk [x, y] => return .asConst (.arr [← coerceTo a x 1, ← coerceTo b y 1])
+  | .option a, .prim .option_some [x] => return .rt "some" [← coerceTo a x 1]
+  | .list a, _ =>
+    if let some xs@(_ :: _) := listLit e then
+      return .rt "listOfArray" [.arr (← xs.mapM (coerceTo a · 1))]
+    if let .prim .list_cons [h, t] := e then
+      if (← kindOf t) == some false then
+        return .rt "cons" [← coerceTo a h 1, ← coerceTo want t 1]
+  | .named _ targs@(_ :: _), .construct t c fs => return ← constructAt t targs c fs
+  | .array a, _ =>
+    if let some xs := listLit e then return .arr (← xs.mapM (coerceTo a · 1))
+  | _, _ => pure ()
+  match want with
+  | .array _ =>
+    match ← kindOf e with
+    | some true => expr e prec
+    | some false => return .rt "arrayOfList" [← expr e 1]
+    | none => return .rt "asArray" [← expr e 1]
+  | .list _ =>
+    match ← kindOf e with
+    | some false => expr e prec
+    | some true => return .rt "listOfArray" [← expr e 1]
+    | none => return .rt "asList" [← expr e 1]
+  | _ => expr e prec
+
 /-- `e`, parenthesized unless it binds at least as tightly as `prec` (20 = atom). -/
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM Ast.TExpr := do
   let r ← exprP e
@@ -711,24 +829,30 @@ partial def exprP : IR.Expr → PM (Ast.TExpr × Nat)
   | .lit .unit => return (.undef, 20)
   | .lit (.float b) => return rtc "floatFromBits" [.big b.toNat]
   | .lit (.sint _ n) => return if n ≥ 0 then (.big n.toNat, 20) else (.un .neg (.big n.natAbs), 15)
-  | .call f as => return (.call f (← args as), 19)
+  | .call f as => do
+    match (← read).sigs[f]? with
+    | some (_, ps, _) =>
+      if ps.length == as.length then
+        return (.call f (← (ps.zip as).mapM fun (t, a) => coerceTo t a 1), 19)
+      return (.call f (← args as), 19)
+    | none => return (.call f (← args as), 19)
   | .apply f as => return (.app (← expr f 19) (← args as), 19)
   | .field e f => return (.member (← expr e 19) f, 19)
-  | .construct t c fs => do
-    let ps ← fs.mapM fun (n, e) => do return (n, ← expr e 1)
-    match (← read).types[t]? with
-    | some d@(.enum ..) => return (.str (ctorStr d c), 20)
-    | some d@(.union ..) => return (.obj (some (ctorStr d c)) ps, 20)
-    | _ => return (.obj none ps, 20)
+  | .construct t c fs => return (← constructAt t [] c fs, 20)
   | .lambda ps r body => do
     for (n, t) in ps do addLocal n t
     let used := countBlock none {} body
     let us := ps.map fun (n, _) => used.contains n
     match body with
     | [.return_ e] =>
-      let b ← expr e 2
+      let b ← coerceTo r e 2
       return (.lam ps us r (if startsBrace b then .paren b else b), 2)
-    | _ => return (.lamB ps us r (← block body), 2)
+    | _ =>
+      let saved := (← get).ret
+      modify fun st => { st with ret := some r }
+      let b ← block body
+      modify fun st => { st with ret := saved }
+      return (.lamB ps us r b, 2)
   | .prim op as => prim op as
 
 /-- A shift amount modulo the width (folded for literals). -/
@@ -869,9 +993,29 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
   let tagIs (o : IR.Expr) (t : String) : PM (Option (Ast.TExpr × Nat)) := do
     return some (.bin .eqq (.prop (← expr o 19) "tag") (.str t), 8)
   let elems (xs : IR.Expr) : PM Ast.TExpr := do return .rt "seqElems" [← expr xs 1]
+  -- a primitive that keeps the kind of its sequence (`seqOf`) on an array: the array
+  -- forms below (`prim`)
+  let seqArg : Option IR.Expr := match op, as with
+    | .list_cons, [_, t] | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t]
+    | .list_map, [_, t] | .list_map_idx, [_, t] | .list_filter, [_, t]
+    | .list_erase_idx, [t, _] | .list_zip_idx, [t, _] | .list_merge_sort, [t, _]
+    | .list_zip_with, [_, t, _] | .list_partition, [_, t] => some t
+    -- (not those giving or taking an `Option`: the array forms used `null`)
+    | .list_length, [t] | .list_is_empty, [t] | .list_head_d, [t, _]
+    | .list_contains, [t, _] | .list_elem, [_, t] | .list_sum, [t]
+    | .list_get_bang, [_, t, _] | .list_foldl, [_, _, t] | .list_foldr, [_, _, t]
+    | .list_all, [t, _] | .list_any, [t, _] => some t
+    | _, _ => none
+  if let some t := seqArg then
+    if (← kindOf t) == some true then return none
   match op, as with
   | .list_nil, [] => call "nil"
-  | .list_cons, [_, _] => call "cons"
+  | .list_cons, [h, t] =>
+    -- a literal (`[a, b]`) as `rt.listOfArray([a, b])`: TypeScript types its elements by
+    -- the context (a union's tags), which a chain of `rt.cons` calls loses
+    if let some xs := listLit (.prim .list_cons [h, t]) then
+      return some (rtc "listOfArray" [.arr (← args xs)])
+    if (← kindOf t) == some false then call "cons" else call "seqCons"
   | .option_none, [] => call "none"
   | .option_some, [_] => call "some"
   | .option_get_d, [_, _] => call "optionGetD"
@@ -887,10 +1031,10 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
   | .array_own, [e@(.prim .list_nil _)] | .array_own, [e@(.prim .list_cons _)] => return some (← exprP e)
   | .array_own, [.prim .array_empty _] | .array_own, [.prim .array_push _] => return none
   | .array_own, [e] =>
-    match ← typeOf e with
-    | some (.list _) => return some (← exprP e)
-    | some (.array _) => return none
-    | _ => call "seqOwn"
+    match ← kindOf e with
+    | some false => return some (← exprP e)
+    | some true => return none
+    | none => call "seqOwn"
   | .array_push_owned, [xs, _] =>
     match ← typeOf xs with
     | some (.array _) => return none
@@ -936,10 +1080,13 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
     call "listAt"
   | .list_drop, [_, _] => call "listDrop"
   | .array_to_list, [xs] =>
-    match ← typeOf xs with
-    | some (.array _) => call "listOfArray"
-    | some (.list _) => call "arrayOfList"
-    | _ => call "arrayToList"
+    match ← kindOf xs with
+    | some true => call "listOfArray"
+    | some false =>
+      -- a list literal as an array: the array literal
+      if let some ys := listLit xs then return some (.arr (← args ys), 20)
+      call "arrayOfList"
+    | none => call "arrayToList"
   | .array_to_list_aux, [_, _] => call "arrayToListAux"
   | .string_to_list, [_] => call "stringToList"
   | .string_of_list, [_] => call "stringOfList"
@@ -973,6 +1120,46 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM (Ast.TExpr × Nat) := d
   -- `!(a === b)` on enums is written `a !== b`
   if let (.bool_not, [.prim .enum_eq [a, b]]) := (op, as) then
     return (.bin .neq (← expr a 9) (← expr b 9), 8)
+  -- an array primitive on a list (the IR's `arrayOf` takes either): the list as an array
+  let as ← match op with
+    | .array_to_list | .array_to_list_aux | .array_own | .array_push_owned | .array_set_owned => pure as
+    | _ =>
+      if !op.name.startsWith "array_" then pure as else
+      as.mapM fun a => do
+        if (← kindOf a) == some false then return IR.Expr.prim .array_to_list [a] else return a
+  -- a fold's initial value is bound to its function's first parameter (`Eval.coerce`)
+  let as ← match op, as with
+    | .list_foldl, [f@(.lambda ((_, t) :: _) _ _), init, xs] => do pure [f, ← coerceIR t init, xs]
+    | .array_foldl, f@(.lambda ((_, t) :: _) _ _) :: init :: rest => do pure (f :: (← coerceIR t init) :: rest)
+    | .map_get_d, [m, k, d] => do
+      match ← typeOf m with
+      | some (.map _ v) => pure [m, k, ← coerceIR v d]
+      | _ => pure as
+    | .option_get_d, [o, d] => do
+      match ← typeOf o with
+      | some (.option v) => pure [o, ← coerceIR v d]
+      | _ => pure as
+    | .list_head_d, [xs, d] => do
+      match ← typeOf xs with
+      | some (.list v) | some (.array v) => pure [xs, ← coerceIR v d]
+      | _ => pure as
+    | .array_get_d, [xs, i, d] => do
+      match ← typeOf xs with
+      | some (.list v) | some (.array v) => pure [xs, i, ← coerceIR v d]
+      | _ => pure as
+    | .map_insert, [m, k, v] | .map_insert_if_new, [m, k, v] => do
+      match ← typeOf m with
+      | some (.map _ t) => pure [m, k, ← coerceIR t v]
+      | _ => pure as
+    | .array_set, [xs, i, v] | .array_set_owned, [xs, i, v] => do
+      match ← typeOf xs with
+      | some (.array t) => pure [xs, i, ← coerceIR t v]
+      | _ => pure as
+    | .array_push, [xs, v] | .array_push_owned, [xs, v] => do
+      match ← typeOf xs with
+      | some (.array t) => pure [xs, ← coerceIR t v]
+      | _ => pure as
+    | _, _ => pure as
   -- lists, options and indexes: the Core IR's values (`seqPrim`)
   if let some r ← seqPrim op as then return r
   -- the forms the checker reads (`TSLower.primTpl`: operators, runtime calls, the `opq`
@@ -1233,7 +1420,7 @@ partial def stmt (s : Stmt) : PM (List Ast.TStmt) := do
     let mutables := (← get).mutables
     let cx : Lower.Cx := { types := ctx.types, muts := mutables.toList }
     let (annot, cast) := Lower.annotFor cx t e
-    let v ← expr e 1
+    let v ← coerceTo t e 1
     addLocal n t
     return [.const n true annot (if cast then .cast v t else v)]
   | .declare n t =>
@@ -1241,11 +1428,21 @@ partial def stmt (s : Stmt) : PM (List Ast.TStmt) := do
     return [.letD n t]
   | .var_ n t e =>
     addLocal n t; modify fun st => { st with mutables := st.mutables.insert n }
-    return [.letI n t (← expr e 1)]
-  | .assign [(n, e)] => return [.assign n (← expr e 1)]
-  | .assign ts => return [.assignMany (ts.map (·.1)) (← args (ts.map (·.2)))]
+    return [.letI n t (← coerceTo t e 1)]
+  | .assign ts =>
+    -- (the IR does not convert at an assignment; the variable's type says what it holds)
+    let locals := (← get).locals
+    let es ← ts.mapM fun (n, e) => match locals[n]? with
+      | some t => coerceTo t e 1
+      | none => expr e 1
+    match ts, es with
+    | [(n, _)], [v] => return [.assign n v]
+    | _, _ => return [.assignMany (ts.map (·.1)) es]
   | .continue_ => return [.cont]
-  | .return_ e => return [.ret (← expr e 0)]
+  | .return_ e =>
+    match (← get).ret with
+    | some t => return [.ret (← coerceTo t e 0)]
+    | none => return [.ret (← expr e 0)]
   | .unreachable_ => return [.ret (.rt "unreachable" [])]
   | .loop b => return [.loop (← block b)]
   | .if_ c t e => return (← ifChain c t e).toList
@@ -1287,7 +1484,20 @@ partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
 /-- A `match`: a `switch` on the tag of an enum or union, an `if` for the builtin types. -/
 partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) :
     PM (List Ast.TStmt) := do
-  let x ← expr d 19
+  -- a scrutinee that is not a variable or a field is bound first, so that TypeScript
+  -- narrows it (`x.tag === "nil"`, then `x.head`) and it is computed once
+  let (pre, x) ← match d with
+    | .var _ | .field .. => pure ([], ← expr d 19)
+    | _ =>
+      let locals := (← get).locals
+      let n := firstFree (locals.contains ·) "scrut" (locals.size + 1) 0
+      addLocal n t
+      pure ([Ast.TStmt.const n true none (← expr d 1)], Ast.TExpr.id n)
+  return pre ++ (← matchOn x t arms dflt)
+
+/-- `match` on `x` (a variable, a field or a bound scrutinee). -/
+partial def matchOn (x : Ast.TExpr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) :
+    PM (List Ast.TStmt) := do
   let twoWay (cond : Ast.TExpr) (a b : String) (accessA accessB : String → Ast.TExpr)
       (negCond : Ast.TExpr := .un .not (.paren cond)) : PM (List Ast.TStmt) := do
     let (bsA, bodyA) := armOf arms dflt a
@@ -1647,6 +1857,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- (`Check.chkFn`, proved sound in Correctness/Target/TS/Check.lean) gives the verdict.
   let ctx ← read
   let e0 := (← get).errors.size
+  modify fun st => { st with ret := some f.ret }
   let tbody ← block f.body
   -- a form the tree cannot express refuses the function, with its location
   let loc := match f.source with

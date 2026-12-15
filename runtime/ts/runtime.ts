@@ -1367,10 +1367,14 @@ export function nil<A = never>(): List<A> {
   return NIL;
 }
 
-/** `h :: t`; on an array (the IR's `seqOf`), the array with `h` first. */
-export function cons<A>(head: A, tail: List<A>): List<A>;
-export function cons<A>(head: A, tail: readonly A[]): readonly A[];
-export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[] {
+/** `h :: t`. */
+export function cons<A>(head: A, tail: List<A>): List<A> {
+  return { tag: "cons", head, tail };
+}
+
+/** `h :: t` where `t` may be an array (the IR's `seqOf`): an array stays one. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function seqCons<A>(head: A, tail: List<A> | readonly A[]): any {
   if (Array.isArray(tail)) return [head, ...(tail as readonly A[])];
   return { tag: "cons", head, tail: tail as List<A> };
 }
@@ -1468,6 +1472,16 @@ turns an array into a list and a list into an array (EvalPrim, `array_to_list`).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function arrayToList<A>(xs: Seq<A>): any {
   return Array.isArray(xs) ? listOfArray(xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+
+/** A list or an array where an array is bound (the IR's `Eval.coerce`): the array. */
+export function asArray<A>(xs: List<A> | readonly A[]): readonly A[] {
+  return Array.isArray(xs) ? (xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+
+/** A list or an array where a list is bound (the IR's `Eval.coerce`): the list. */
+export function asList<A>(xs: List<A> | readonly A[]): List<A> {
+  return Array.isArray(xs) ? listOfArray(xs as readonly A[]) : (xs as List<A>);
 }
 
 /** `Array.toListAppend xs acc` (`array_to_list_aux`): the elements of `xs` before `acc`. */
