@@ -42,6 +42,8 @@ What each operator of the generated Rust calls:
   `listRange` (each a panic, not a value, past a host limit: the link is about the values they return);
   `==`, `<`, `<=` on `char` and `==` on `String` are the host's (`-- model:` below); `String::push` is
   `str_push` (`strPush`); `None` and `Some(x)`; `reverse`, `any`, `all` are `listReverse`, `listAny`, `listAll`;
+* `char_of_nat` is `charOfNat`; `nat_abs()` is `Z.natAbs`; `is_none()`, `last()`, `sum()`, and an
+  `Array`'s `push` and `get_d` (an `Array` is the runtime's `List`, so `listPush`, `listGetD`);
 * `xs.fold(init, f)` and `xs.map(f)` are `List::fold` and `List::map` (`listFold`, `listMap`,
   RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`), and
   `xs.filter(p)` likewise (`DenotesP`).
@@ -128,6 +130,9 @@ def hostCharEq (c d : Char) : Bool := decide (c.val = d.val)
 def hostCharLt (c d : Char) : Bool := decide (c.val < d.val)
 def hostCharLe (c d : Char) : Bool := decide (c.val ≤ d.val)
 def hostStrEq (a b : String) : Bool := decide (a.toList = b.toList)
+
+-- model: `Option::is_none` and `is_some` (core::option): whether the option is `None`.
+def hostIsNone (o : Option Val) : Bool := o.isNone
 
 -- model: `None` and `Some(x)` (core::option): the empty option and the option holding `x`.
 def hostNone : Option Val := none
@@ -310,6 +315,34 @@ def RustLink : Prim → Prop
   | .list_range => ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .list_range [.nat a.val]) p s = .ok (v, s') →
       ∀ r, listRange a = some r → (∀ x ∈ r, x.Ok) ∧ v = .list (r.map fun x => .nat x.val)
+  | .char_of_nat => ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_of_nat [.nat a.val]) p s = .ok (v, s') →
+      v = .char (charOfNat a)
+  | .int_nat_abs => ∀ (a : Z), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_nat_abs [.int a.val]) p s = .ok (v, s') →
+      (Z.natAbs a).Ok ∧ v = .nat (Z.natAbs a).val
+  | .option_is_none => ∀ (o : Option Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .option_is_none [.opt o]) p s = .ok (v, s') →
+      v = .bool (hostIsNone o)
+  | .list_last => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_last [.list xs]) p s = .ok (v, s') →
+      v = .opt (listLast xs)
+  | .array_push => ∀ (xs : List Val) (x : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .array_push [.array xs.toArray, x]) p s = .ok (v, s') →
+      v = .array (listPush xs x).toArray
+  | .array_get_d => ∀ (xs : List Val) (i : N) (d : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), i.Ok → HostLen xs.length →
+      runM (evalPrim ap .array_get_d [.array xs.toArray, .nat i.val, d]) p s = .ok (v, s') →
+      v = listGetD xs i d
+  | .list_sum =>
+      (∀ (l : List N), (∀ x ∈ l, x.Ok) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+        (s s' : EvalState) (v : Val),
+        runM (evalPrim ap .list_sum [.list (l.map fun x => Val.nat x.val)]) p s = .ok (v, s') →
+        (listSumNat l).Ok ∧ v = .nat (listSumNat l).val) ∧
+      (∀ (l : List Z), (∀ x ∈ l, x.Ok) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+        (s s' : EvalState) (v : Val),
+        runM (evalPrim ap .list_sum [.list (l.map fun x => Val.int x.val)]) p s = .ok (v, s') →
+        (listSumInt l).Ok ∧ (v = .int (listSumInt l).val ∨ (l = [] ∧ v = .nat 0)))
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -488,6 +521,27 @@ theorem filter_zip (g : Val → Bool) :
   | nil => rfl
   | cons x xs ih =>
     cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
+
+theorem mapM_det {α β : Type} {p : Program} {f : α → EvalM β} {g : α → β} :
+    ∀ (xs : List α) (s : EvalState) (rs : List β) (s' : EvalState),
+      (∀ x ∈ xs, ∀ (s1 s2 : EvalState) (y : β), runM (f x) p s1 = .ok (y, s2) → y = g x) →
+      runM (xs.mapM f) p s = .ok (rs, s') → rs = xs.map g := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s rs s' _ h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro s rs s' hd h
+    simp only [List.mapM_cons] at h
+    obtain ⟨y, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨ys, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    have hy := hd x List.mem_cons_self s s1 y h1
+    have hys := ih s1 ys s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
+    rw [hy, hys]; rfl
 
 end
 
@@ -913,6 +967,128 @@ theorem link_list_range : RustLink .list_range := by
   rw [hv, ← hmap, List.map_map]
   rfl
 
+theorem link_char_of_nat : RustLink .char_of_nat := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  rw [hv, charOfNat_correct ha]
+
+theorem link_int_nat_abs : RustLink .int_nat_abs := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_nat_abs (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_int hx] at hv
+  obtain ⟨hok, hval⟩ := Z.natAbs_spec ha
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_option_is_none : RustLink .option_is_none := by
+  intro o ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxo, -⟩ := optOf_ok' hx
+  cases hxo
+  exact hv
+
+theorem link_list_last : RustLink .list_last := by
+  intro xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok (x, s1) := hx
+  cases e1
+  rw [hv, listLast_correct]
+
+theorem link_array_push : RustLink .array_push := by
+  intro xs x ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, hv, -⟩ := un_arm h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  rw [hv]
+  show Val.array (xs.toArray.push x) = Val.array (listPush xs x).toArray
+  rw [listPush_correct]
+  simp
+
+theorem link_array_get_d : RustLink .array_get_d := by
+  intro xs i d ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, n, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from hx)
+  obtain ⟨hn, -⟩ := natOf_ok hy
+  cases hn
+  rw [hv, listGetD_correct hi xs d hl]
+  simp [List.getD_eq_getElem?_getD]
+
+theorem link_list_sum : RustLink .list_sum := by
+  constructor
+  · intro l hl ap p s s' v h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have e1 : (Except.ok (((l.map fun x => Val.nat x.val), false), s) : Res (List Val × Bool)) =
+        .ok ((ys, arr), s1) := h1
+    cases e1
+    obtain ⟨hok, hval⟩ := listSumNat_correct l hl
+    cases l with
+    | nil =>
+      simp only [List.map_nil] at h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+      exact ⟨hok, rfl⟩
+    | cons x l =>
+      simp only [List.map_cons] at h2
+      obtain ⟨ns, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+      have hm := mapM_det (g := fun u : Val => match u with | .nat n => n | _ => 0)
+        ((x :: l).map fun x => Val.nat x.val) s ns s2
+        (by
+          intro u hu s1' s2' y hy
+          obtain ⟨a, -, rfl⟩ := List.mem_map.mp hu
+          obtain ⟨hu', -⟩ := natOf_ok hy
+          cases hu'
+          rfl) h3
+      refine ⟨hok, ?_⟩
+      rw [hm]
+      simp only [List.map_cons, List.map_map] at hval ⊢
+      congr 1
+      rw [hval]
+      rfl
+  · intro l hl ap p s s' v h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have e1 : (Except.ok (((l.map fun x => Val.int x.val), false), s) : Res (List Val × Bool)) =
+        .ok ((ys, arr), s1) := h1
+    cases e1
+    obtain ⟨hok, hval⟩ := listSumInt_correct l hl
+    cases l with
+    | nil =>
+      simp only [List.map_nil] at h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+      exact ⟨hok, Or.inr ⟨rfl, rfl⟩⟩
+    | cons x l =>
+      simp only [List.map_cons] at h2
+      obtain ⟨ns, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+      have hm := mapM_det (g := fun u : Val => match u with | .int n => n | _ => 0)
+        ((x :: l).map fun x => Val.int x.val) s ns s2
+        (by
+          intro u hu s1' s2' y hy
+          obtain ⟨a, -, rfl⟩ := List.mem_map.mp hu
+          obtain ⟨hu', -⟩ := intOf_ok hy
+          rcases hu' with hu' | ⟨n, hn, _⟩
+          · cases hu'; rfl
+          · cases hn) h3
+      refine ⟨hok, Or.inl ?_⟩
+      rw [hm]
+      simp only [List.map_cons, List.map_map] at hval ⊢
+      congr 1
+      rw [hval]
+      rfl
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -969,6 +1145,13 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case option_some => exact link_option_some
   case list_reverse => exact link_list_reverse
   case list_range => exact link_list_range
+  case char_of_nat => exact link_char_of_nat
+  case int_nat_abs => exact link_int_nat_abs
+  case option_is_none => exact link_option_is_none
+  case list_last => exact link_list_last
+  case array_push => exact link_array_push
+  case array_get_d => exact link_array_get_d
+  case list_sum => exact link_list_sum
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd

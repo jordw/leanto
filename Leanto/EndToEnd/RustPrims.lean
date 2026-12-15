@@ -26,7 +26,8 @@ def rustLinkedPrims : List Prim := [
   .int_of_nat, .int_neg, .nat_max, .char_to_nat, .string_length, .list_length, .option_get_d,
   .list_append, .list_head_d, .list_filter,
   .nat_repr, .int_repr, .nat_min, .int_to_nat, .nat_pow, .string_eq, .string_push, .char_eq,
-  .char_lt, .char_le, .list_all, .list_any, .option_none, .option_some, .list_reverse, .list_range]
+  .char_lt, .char_le, .list_all, .list_any, .option_none, .option_some, .list_reverse, .list_range,
+  .char_of_nat, .int_nat_abs, .option_is_none, .list_last, .array_push, .array_get_d, .list_sum]
 
 def rustLinked (op : Prim) : Bool := rustLinkedPrims.any fun q => decide (q = op)
 
