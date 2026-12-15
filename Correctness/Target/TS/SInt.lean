@@ -195,7 +195,7 @@ theorem literalsAsSint_eq (w : Nat) {o : String}
 theorem sintOf_litS {ty : Types} {w : Nat} (hw : widthOk w = true) {va : Val} {ta : TVal}
     (hk : RepK ty (.sbig w) va ta) {p : Program} {s s' : EvalState} {c : Nat} {i : Int}
     (h : runM (sintOf (litS w va)) p s = .ok ((c, i), s')) : ta = .big i ∧ InR w i ∧ s' = s := by
-  obtain ⟨hrep, j, rfl, h0, h1⟩ := hk
+  obtain ⟨hrep, ⟨j, rfl, h0, h1⟩, -⟩ := hk
   obtain ⟨o, ho, hof, -⟩ := sops_spec hw
   have hr : InR w j := ⟨h0, h1⟩
   cases va with
@@ -337,6 +337,6 @@ end arms
 
 theorem RepK.sint {ty : Types} {w : Nat} (hw : widthOk w = true) (x : Int) :
     RepK ty (.sbig w) (.sint w (asIntN w x)) (.big (asIntN w x)) :=
-  ⟨Rep.sint w _, ⟨_, rfl, (InR.asIntN hw x).1, (InR.asIntN hw x).2⟩⟩
+  ⟨Rep.sint w _, ⟨_, rfl, (InR.asIntN hw x).1, (InR.asIntN hw x).2⟩, trivial⟩
 
 end Correctness.Target.TS.K
