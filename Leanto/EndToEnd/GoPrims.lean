@@ -22,7 +22,10 @@ proves, entry by entry). -/
 def goLinkedPrims : List Prim := [
   .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
   .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
-  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or]
+  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or,
+  .option_some, .option_none, .option_is_some, .option_is_none, .option_get_d,
+  .prod_mk, .prod_fst, .prod_snd, .list_length, .list_is_empty, .list_append,
+  .string_append, .string_eq]
 
 def goLinked (op : Prim) : Bool := goLinkedPrims.any fun q => decide (q = op)
 

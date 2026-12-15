@@ -88,6 +88,76 @@ def goNot (a : Bool) : Bool := !a
 def goAnd (a b : Bool) : Bool := a && b
 def goOr (a b : Bool) : Bool := a || b
 
+
+/-! ## Options, pairs, slices and strings: the runtime's types and the host's operators -/
+
+/-- rt.go:1058 `Option[T]`: a value and whether it is a `some`. -/
+structure GoOption (α : Type) where
+  value : α
+  some : Bool
+
+/-- The `Option` a Go `Option[T]` denotes: its value when `some`, else none. -/
+def GoOption.denote {α : Type} (o : GoOption α) : Option α := if o.some then Option.some o.value else none
+
+/- source: runtime/go/rt/rt.go
+func Some[T any](v T) Option[T] { return Option[T]{value: v, some: true} }
+func None[T any]() Option[T]    { return Option[T]{} }
+
+func (o Option[T]) IsSome() bool   { return o.some }
+func (o Option[T]) IsNone() bool   { return !o.some }
+-/
+def goSome {α : Type} (v : α) : GoOption α := ⟨v, true⟩
+-- model: `Option[T]{}` is the struct whose fields are their types' zero values (the Go
+-- specification, "Composite literals" and "The zero value"): `z` is T's zero value, `some` false.
+def goNone {α : Type} (z : α) : GoOption α := ⟨z, false⟩
+def goIsSome {α : Type} (o : GoOption α) : Bool := o.some
+def goIsNone {α : Type} (o : GoOption α) : Bool := !o.some
+
+/- source: runtime/go/rt/rt.go
+func (o Option[T]) GetD(d T) T {
+	if o.some {
+		return o.value
+	}
+	return d
+}
+-/
+def goGetD {α : Type} (o : GoOption α) (d : α) : α := if o.some then o.value else d
+
+/-- rt.go:1131 `Pair[A, B]`. -/
+structure GoPair (α β : Type) where
+  fst : α
+  snd : β
+
+/- source: runtime/go/rt/rt.go
+func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{Fst: a, Snd: b} }
+-/
+def goPairOf {α β : Type} (a : α) (b : β) : GoPair α β := ⟨a, b⟩
+-- model: `p.Fst` and `p.Snd` are the fields of the struct `p` (the Go specification, "Selectors").
+def goFst {α β : Type} (p : GoPair α β) : α := p.fst
+def goSnd {α β : Type} (p : GoPair α β) : β := p.snd
+
+/- source: runtime/go/rt/rt.go
+func Len[T any](xs []T) Nat { return NatOf(uint64(len(xs))) }
+-/
+-- model: `len(xs)` is the slice's number of elements, a non-negative `int` (the Go specification,
+-- "Length and capacity"), so `uint64` of it is the same number; `NatOf` is `Nat{small: n}` (rt.go:234),
+-- the canonical Nat of a number below 2^64 (`natOf`). A slice's length is below 2^63 (an `int`).
+def goLen {α : Type} (xs : List α) : GoNat := natOf xs.length
+
+-- model: `len(xs) == 0` (the Go specification, "Length and capacity", "Comparison operators").
+def goLenIsZero {α : Type} (xs : List α) : Bool := decide (xs.length = 0)
+
+-- model: `slices.Concat(xs, ys)` returns a new slice of `xs`'s elements then `ys`'s
+-- (Go standard library, package slices, `func Concat[S ~[]E, E any](slices ...S) S`).
+def goConcat {α : Type} (xs ys : List α) : List α := xs ++ ys
+
+-- model: a Go string holds the UTF-8 encoding of the Lean string it represents; `a + b` is the
+-- concatenation of the encodings (the Go specification, "String concatenation"), which encodes
+-- the concatenated string, and `a == b` compares the encodings bytewise ("Comparison
+-- operators"), equal exactly when the strings are (UTF-8 is injective).
+def goStrCat (a b : String) : String := a ++ b
+def goStrEq (a b : String) : Bool := decide (a = b)
+
 /-! ## Canonical representations: `==` is equality of the values -/
 
 theorem goNat_ext {n m : GoNat} (hn : n.Ok) (hm : m.Ok) (h : n.val = m.val) : n = m := by
@@ -217,6 +287,36 @@ def GoLink : Prim → Prop
   | .bool_not => BoolUn .bool_not goNot
   | .bool_and => BoolBin .bool_and goAnd
   | .bool_or => BoolBin .bool_or goOr
+  | .option_some => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (goSome a).denote
+  | .option_none => ∀ (z : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt (goNone z).denote
+  | .option_is_some => ∀ (o : GoOption Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .option_is_some [.opt o.denote]) p s = .ok (v, s') → v = .bool (goIsSome o)
+  | .option_is_none => ∀ (o : GoOption Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .option_is_none [.opt o.denote]) p s = .ok (v, s') → v = .bool (goIsNone o)
+  | .option_get_d => ∀ (o : GoOption Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_get_d [.opt o.denote, d]) p s = .ok (v, s') → v = goGetD o d
+  | .prod_mk => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_mk [a, b]) p s = .ok (v, s') →
+        v = .prod (goPairOf a b).fst (goPairOf a b).snd
+  | .prod_fst => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_fst [.prod a b]) p s = .ok (v, s') → v = goFst (goPairOf a b)
+  | .prod_snd => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .prod_snd [.prod a b]) p s = .ok (v, s') → v = goSnd (goPairOf a b)
+  | .list_length => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .list_length [.list xs]) p s = .ok (v, s') →
+        (goLen xs).Ok ∧ v = .nat (goLen xs).val
+  | .list_is_empty => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .list_is_empty [.list xs]) p s = .ok (v, s') → v = .bool (goLenIsZero xs)
+  | .list_append => ∀ (xs ys : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .list_append [.list xs, .list ys]) p s = .ok (v, s') →
+        v = .list (goConcat xs ys)
+  | .string_append => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_append [.str a, .str b]) p s = .ok (v, s') → v = .str (goStrCat a b)
+  | .string_eq => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_eq [.str a, .str b]) p s = .ok (v, s') → v = .bool (goStrEq a b)
   | _ => False
 
 section
@@ -357,6 +457,56 @@ theorem link_bool_and : GoLink .bool_and := fun _ _ _ _ _ _ _ h =>
 theorem link_bool_or : GoLink .bool_or := fun _ _ _ _ _ _ _ h =>
   arms_bool_bin (f := goOr) (fun {_ _} => by unfold evalPrimArms; rfl) (evalPrim_ok _ _ _ _ _ _ _ h)
 
+
+/-! ### Options, pairs, slices, strings -/
+
+/-- An arm that returns at once. -/
+theorem arms_pure {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v r : Val}
+    {op : Prim} {args : List Val} (hbody : evalPrimArms ap op args = pure r)
+    (h : runM (evalPrim ap op args) p s = .ok (v, s')) : v = r := by
+  have h' := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [hbody] at h'
+  exact (runM_pure_ok' h').1
+
+theorem denote_some {o : GoOption Val} : (o.denote).isSome = goIsSome o := by
+  unfold GoOption.denote goIsSome; cases o.some <;> rfl
+
+theorem link_option_some : GoLink .option_some := fun a _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_option_none : GoLink .option_none := fun _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_option_is_some : GoLink .option_is_some := by
+  intro o ap p s s' v h
+  rw [arms_pure (by unfold evalPrimArms; rfl) h, denote_some]
+theorem link_option_is_none : GoLink .option_is_none := by
+  intro o ap p s s' v h
+  rw [arms_pure (by unfold evalPrimArms; rfl) h]
+  unfold GoOption.denote goIsNone; cases o.some <;> rfl
+theorem link_option_get_d : GoLink .option_get_d := by
+  intro o d ap p s s' v h
+  rw [arms_pure (by unfold evalPrimArms; rfl) h]
+  unfold GoOption.denote goGetD; cases o.some <;> rfl
+theorem link_prod_mk : GoLink .prod_mk := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_prod_fst : GoLink .prod_fst := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_prod_snd : GoLink .prod_snd := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_list_length : GoLink .list_length := by
+  intro xs ap p s s' v h
+  rw [arms_pure (by unfold evalPrimArms; rfl) h]
+  exact ⟨(natOf_spec _).1, by rw [goLen, (natOf_spec _).2]⟩
+theorem link_list_is_empty : GoLink .list_is_empty := by
+  intro xs ap p s s' v h
+  rw [arms_pure (by unfold evalPrimArms; rfl) h]
+  unfold goLenIsZero; cases xs <;> rfl
+theorem link_list_append : GoLink .list_append := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_string_append : GoLink .string_append := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_string_eq : GoLink .string_eq := fun _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -381,6 +531,19 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case bool_not => exact link_bool_not
   case bool_and => exact link_bool_and
   case bool_or => exact link_bool_or
+  case option_some => exact link_option_some
+  case option_none => exact link_option_none
+  case option_is_some => exact link_option_is_some
+  case option_is_none => exact link_option_is_none
+  case option_get_d => exact link_option_get_d
+  case prod_mk => exact link_prod_mk
+  case prod_fst => exact link_prod_fst
+  case prod_snd => exact link_prod_snd
+  case list_length => exact link_list_length
+  case list_is_empty => exact link_list_is_empty
+  case list_append => exact link_list_append
+  case string_append => exact link_string_append
+  case string_eq => exact link_string_eq
   all_goals simp [goLinked, goLinkedPrims] at h
 
 end Correctness.EndToEnd.Go
