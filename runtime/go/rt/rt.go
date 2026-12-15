@@ -220,56 +220,6 @@ func CheckI53(n int64, arg string) int64 {
 	return n
 }
 
-// DepthError is the panic value of a recursion deeper than MaxDepth calls
-// (a recursion that generated code runs on the goroutine's stack: through
-// a lambda, under a lazy && or ||). It replaces Go's own stack overflow,
-// which ends the process.
-type DepthError struct{ Depth int }
-
-func (e *DepthError) Error() string {
-	return fmt.Sprintf("leanto: recursion deeper than %d calls (rt.MaxDepth)", e.Depth)
-}
-
-// MaxDepth is how deep generated code recurses on the goroutine's stack
-// before it panics with a *DepthError. A recursion continues on a new
-// goroutine every StackChunk calls, so Go's own stack limit (1 GB per
-// goroutine, which ends the process) is never reached; MaxDepth bounds the
-// memory it takes instead. Set it before calling generated code.
-var MaxDepth = 1_000_000
-
-// StackChunk is how many recursive calls run on one goroutine's stack.
-const StackChunk = 4096
-
-// Deeper runs k, the call at recursion depth depth (a multiple of
-// StackChunk), on a new goroutine and returns its result; a panic in k is
-// re-raised here, with the same value.
-func Deeper[T any](depth int, k func() T) T {
-	if depth >= MaxDepth {
-		panic(&DepthError{Depth: MaxDepth})
-	}
-	var (
-		res      T
-		panicVal any
-		panicked = true
-		done     = make(chan struct{})
-	)
-	go func() {
-		defer close(done)
-		defer func() {
-			if panicked {
-				panicVal = recover()
-			}
-		}()
-		res = k()
-		panicked = false
-	}()
-	<-done
-	if panicked {
-		panic(panicVal)
-	}
-	return res
-}
-
 // Nat is Lean's Nat: an arbitrary-precision natural number. Values below 2^64
 // are a plain uint64; larger ones keep their magnitude in a string holding
 // the memory of its big.Word slice (see wordsString), so a Nat is immutable,

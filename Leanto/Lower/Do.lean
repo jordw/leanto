@@ -165,13 +165,13 @@ private def freshHelperName (self : Name) : FnM Name := do
   let st ← getThe State
   let taken (cand : Name) : Bool :=
     st.fnSeen.contains cand || st.fns.any (·.name == cand) || (env.find? cand).isSome
-  -- Reserve `<root>.loop` for `Leanto.Machine`; `Do` helpers use `loop1`, `loop2`, …
+  -- `Do` helpers are `loop1`, `loop2`, …
   let mut k := 1
   while taken (root.str s!"loop{k}") do
     k := k + 1
   return root.str s!"loop{k}"
 
-/-- Collect types of local bindings in `b` so `Machine` knows every temp's type. -/
+/-- Collect types of local bindings in `b`, so the plain copy knows every temp's type. -/
 private partial def collectDoStmtTys (m : Std.HashMap String Ty) (b : List Stmt) : Std.HashMap String Ty :=
   b.foldl (init := m) fun m st => match st with
     | .let_ n t _ | .var_ n t _ | .declare n t => if m.contains n then m else m.insert n t
@@ -183,7 +183,7 @@ private partial def collectDoStmtTys (m : Std.HashMap String Ty) (b : List Stmt)
     | _ => m
 
 /-- Rewrite `stVar := v; continue` tail yields in a `forIn` step body into tail
-calls to `helperName`, producing a loop-free body for `Leanto.Machine`. -/
+calls to `helperName`, producing a loop-free body for the plain copy. -/
 private partial def yieldToTailCall (stVar : String) (mkCall : Leanto.IR.Expr → Leanto.IR.Expr) :
     List Stmt → Option (List Stmt)
   | [] => some []
@@ -1111,9 +1111,9 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
     let mkLoopBody (onDone onErr : Leanto.IR.Expr → List Stmt) : FnM (List Stmt) := do
       let stepStmts ← lowerForInStep h dm stTy stVar none stepBody onDone onErr
       return [.if_ doneCond (onDone (.var stVar)) []] ++ bindElemAndStep ++ stepStmts
-    -- In `noLoop` (`plain`) mode for `Leanto.Machine`, outline a loop-free tail-recursive
-    -- helper for `.seq` loops so mutually recursive functions with `for` loops (e.g.
-    -- `Fixtures.Trees.Value.sum`) can be transformed into stack-safe state machines.
+    -- In `noLoop` mode (the plain copy, `dump-ir --plain`, which translation
+    -- validation reads), outline a loop-free tail-recursive helper for `.seq`
+    -- loops. Generated code never takes this form: a `for` stays a loop.
     if (← read).noLoop then
       if let .seq xsTy xsN := coll then
         let (preXs, xsV) ← h.lowerVal xsN

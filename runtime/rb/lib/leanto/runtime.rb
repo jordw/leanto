@@ -1245,6 +1245,27 @@ module Leanto
     # character; decoders validate, and their errors are the TypeScript
     # decoders', word for word.
 
+    # A Lean recursion went deeper than Ruby's VM stack allows: the host's
+    # `SystemStackError`, rescued at the entry point `fn` that host code
+    # called. leanto emits recursion as recursion (a self tail call is a
+    # loop), so the depth a function can reach is the host's: see
+    # docs/limitations.md, "Recursion depth". leanto never changes the
+    # stack size (RUBY_THREAD_VM_STACK_SIZE).
+    class RecursionTooDeepError < StandardError
+      attr_reader :fn
+
+      def initialize(fn)
+        @fn = fn
+        super("leanto: recursion too deep in #{fn} (stack limit of Ruby; see docs/limitations.md, \"Recursion depth\")")
+      end
+    end
+
+    # What an entry point `fn` raises for the `SystemStackError` `_e` it
+    # rescued (raised in the `rescue`, it gets `_e` as its cause).
+    def too_deep(_e, fn)
+      RecursionTooDeepError.new(fn)
+    end
+
     # Malformed JSON given to a decoder. `message` is `"<path>: <reason>"`.
     class DecodeError < StandardError
       # JSON path of the malformed value, `$` being the whole document.

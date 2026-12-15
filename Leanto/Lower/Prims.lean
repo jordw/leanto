@@ -288,7 +288,7 @@ def bangOps : List (Name × IR.Prim × Bool) := [
 
 /-- Tail-recursive stdlib replacements (`@[csimp]` in Lean's compiler), checked
 against `env.contains` so they stay resilient across Lean versions and avoid
-quadratic `List.flatten` or explicit-stack `Unrecurse` loops. -/
+quadratic `List.flatten` or deep non-tail recursion. -/
 def trRedirects : List (Name × Name) := [
   (``List.takeWhile, `List.takeWhileTR),
   (``List.erase, `List.eraseTR),

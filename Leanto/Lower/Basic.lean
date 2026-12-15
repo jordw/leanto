@@ -85,7 +85,8 @@ structure State where
   fns : Array FnDecl := #[]
   errors : Array LowerError := #[]
   skip : Name → Bool := fun _ => false
-  /-- Functions without loops (for `Leanto.Machine` tree/mutual recursion pass). -/
+  /-- Each function's plain body (`dump-ir --plain`, `plainPass`): before
+  the self tail call loop, `for` loops written as self-calling helpers. -/
   plain : Std.HashMap Name (List Stmt × Std.HashMap String Ty) := {}
   /-- Instances of generic functions at nullable type arguments (`_boxed`). -/
   insts : NameMap (Name × Array (Option Expr)) := {}
@@ -272,7 +273,6 @@ structure FnState where
   ctorIdxVars : Std.HashMap FVarId (Name × Expr) := {}
   used : Std.HashSet String := {}
   temps : Std.HashSet String := {}
-  loops : Bool := false
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 

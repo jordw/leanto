@@ -692,6 +692,37 @@ public final class Rt {
     return out.toString();
   }
 
+  /**
+   * A Lean recursion went deeper than the thread's stack allows: the JVM's {@code
+   * StackOverflowError}, caught at the entry point {@code fn} that host code called. leanto emits
+   * recursion as recursion (a self tail call is a loop), so the depth a function can reach is the
+   * thread's stack (-Xss): see docs/limitations.md, "Recursion depth". leanto never changes it.
+   */
+  public static final class RecursionTooDeepException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    private final String fn;
+
+    public RecursionTooDeepException(String fn, StackOverflowError cause) {
+      super(
+          "leanto: recursion too deep in "
+              + fn
+              + " (stack limit of Java; see docs/limitations.md, \"Recursion depth\")",
+          cause);
+      this.fn = fn;
+    }
+
+    /** The entry point that caught the overflow. */
+    public String fn() {
+      return fn;
+    }
+  }
+
+  /** What an entry point {@code fn} throws for the {@code StackOverflowError} it caught. */
+  public static RecursionTooDeepException tooDeep(StackOverflowError e, String fn) {
+    return new RecursionTooDeepException(fn, e);
+  }
+
   // Deep values and the JSON codecs: generated codecs recurse once per level,
   // so a value nested more deeply than INLINE_LEVELS (of JSON arrays and
   // objects when decoding, of a recursive type's values when encoding) is

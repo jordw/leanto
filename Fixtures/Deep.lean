@@ -2,8 +2,9 @@ import Leanto
 
 /-! Non-tail recursion as people write it, run on inputs far deeper than a
 host's call stack (Python stops near 1,000 frames, JavaScript near 10,000).
-leanto turns these into loops with explicit stacks (Leanto/Unrecurse.lean);
-Fixtures.Cases runs them at depth 20,000 (tests/vectors/Cases.lean). -/
+leanto emits them as recursion (docs/limitations.md, "Recursion depth");
+Fixtures.Cases runs them at depth 1,000 and 20,000 (tests/vectors/Cases.lean),
+where a host may raise leanto's "recursion too deep" error instead. -/
 
 namespace Fixtures.Deep
 

@@ -694,9 +694,7 @@ Lean's results (`tests/vectors/replay.json`).
   of its elements in reverse (`list_rev_own`, once), so `x :: v` is a push
   (`array_push_owned`). Where a `return` reads it, `list_unrev` gives the
   list (a reversed copy), and `v.reverse` there is the array itself
-  (`array_freeze`). This also covers the loops `Unrecurse` makes from a
-  recursion that conses onto its own result (`(f x) :: go xs`): the
-  unwinding loop conses onto `result`. It applies in Python too. There the
+  (`array_freeze`). It applies in Python too. There the
   builder is a list that the generated code types as the tuple it stands
   for, and `unrev`/`freeze` turn it into a tuple before anything else sees
   it.
@@ -758,14 +756,16 @@ Lean's results (`tests/vectors/replay.json`).
   the copies are the same code at a narrower type.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
-- **Recursion depth**: Python's default limit is 1000. Self tail calls are
-  loops; other linear self recursion becomes a loop with explicit stacks
-  (`Leanto/Unrecurse.lean`). Tree recursion over a recursive type and
-  mutual recursion become a loop over the bodies of the group, with a state
-  number and typed stacks (`Leanto/Machine.lean`), entered only below a
-  depth of 200 so that shallow calls stay calls; mutual tail calls are a
-  loop outright. Calls inside lambdas (`cs.attach.map fun c => f c`) still
-  use the host stack.
+- **Recursion depth**: generated code is a mechanical translation of the
+  IR, so recursion stays recursion. The one rewrite is a direct self call
+  in tail position, which becomes a loop (`Leanto/TailLoop.lean`, proved in
+  `Correctness/Passes/TailLoop.lean`); Lean's `for` and `while` stay loops.
+  Deeper recursion is not a use case (leanto targets small functions):
+  past the host's stack, an exported function throws a leanto error naming
+  itself in TS, Python, Java and Ruby, and Go and Rust stop the process
+  (limitations.md, "Recursion depth"). Explicit-stack rewrites of linear,
+  tree and mutual recursion (`Unrecurse`, `Machine`) were removed on
+  2026-12-12 (findings.md).
 
 ### 3.5 JSON encoding (generated codecs in all six languages)
 

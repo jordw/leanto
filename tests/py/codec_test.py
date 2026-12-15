@@ -383,15 +383,31 @@ def test_codecs_restore_the_recursion_limit() -> None:
         sys.setrecursionlimit(old)
 
 
+def chain_down(n: int) -> T.Chain:
+    """Lean's `Chain.down n` (Fixtures/Trees.lean), built by a loop: the
+    generated `chain_down` recurses once per link, past Python's recursion
+    limit at 20,000 (docs/limitations.md, "Recursion depth"). The codecs and
+    the dataclass methods are what is tested here."""
+    c = T.ChainLink(n=0, next=None)
+    for i in range(1, n + 1):
+        c = T.ChainLink(n=i, next=c)
+    return c
+
+
 def test_json_deeper_than_the_c_parser_goes() -> None:
     # audit/py F6: json.loads/json.dumps recurse in C and stop a few thousand
     # levels deep; valid deeper data round-trips (as in Lean and TypeScript),
     # and hostile nesting is a DecodeError, never a RecursionError
-    c = T.chain_down(20_000)
+    c = chain_down(20_000)
     text = T.chain_codec.encode(c)
     back = T.chain_codec.decode(text)
     assert T.chain_codec.encode(back) == text
-    assert T.chain_sum(back) == T.chain_sum(c)
+    assert back == c
+    # `chain_sum` recurses once per link, past Python's recursion limit
+    # (docs/limitations.md, "Recursion depth")
+    with pytest.raises(rt.RecursionTooDeepError) as deep:
+        T.chain_sum(back)
+    assert deep.value.fn == "chain_sum"
     assert T.chain_codec.decode(text.encode()) is not None  # bytes too
     for n in (10_000, 200_000):
         with pytest.raises(rt.DecodeError) as e:
@@ -417,9 +433,9 @@ def test_eq_hash_repr_of_deep_values() -> None:
     # audit/py F2 (the part in the Python printer): the dataclass ==, hash
     # and repr recurse through C and stopped near 1000 levels; recursive
     # types get iterative ones (rt.deep_eq/deep_hash/deep_repr)
-    a, b = T.chain_down(20_000), T.chain_down(20_000)
+    a, b = chain_down(20_000), chain_down(20_000)
     assert a == b and hash(a) == hash(b)
-    assert a != T.chain_down(19_999)
+    assert a != chain_down(19_999)
     assert len({a, b}) == 1
     assert repr(T.chain_down(2)) == repr(T.chain_codec.decode(T.chain_codec.encode(T.chain_down(2))))
     assert repr(a).startswith("ChainLink(n=20000, next=ChainLink(n=19999, next=")
