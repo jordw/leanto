@@ -10,3 +10,9 @@ section: Added
   `ts_end_to_end_den` and `rust_end_to_end_den` have no hypothesis; a
   function outside the denotation keeps it and is no longer labelled proved
   end to end (docs/end-to-end.md).
+- Link 1 covers more: the typed transcription (`leanto dump-ir --lean`)
+  prints mutual recursion, `for` loop helpers, type parameters and instance
+  arguments, maps, and list/array conversions; `gen --validate` proves a
+  mutual block's equations together and a loop helper as a fold; the
+  denotation covers more primitives. `validate --verbose` names what keeps a
+  proved function under the transcription hypothesis.
