@@ -56,8 +56,13 @@ the Lean function's value. Every function the call can reach has a checked
 tree (none is printed by the older, unproved path), and every primitive those
 functions evaluate has its runtime link (below).
 
-Both theorems print `propext, Classical.choice, Quot.sound` under
-`#print axioms` (checked by `#guard_msgs` in the files). Neither needs
+**Go** (`Correctness.EndToEnd.Go.go_end_to_end`, Correctness/EndToEnd/Go.lean;
+the representations and the plan: [end-to-end-go.md](end-to-end-go.md)): the
+statement of Rust's with the Go trees (`goGP`, `evalCallG`,
+Correctness/Target/Go/Sem.lean, `go_eval_eq_ir`) and `GoLink`.
+
+The theorems print `propext, Classical.choice, Quot.sound` under
+`#print axioms` (checked by `#guard_msgs` in the files). None needs
 `ProbeZero`.
 
 ## The check: `e2eOk`
@@ -76,6 +81,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
   lambdas included) has an accepted tree that `chkFn` accepts against its plain
   declaration, which carries no ownership annotation (`rsCheckedOne`); every
   primitive they evaluate is in `rustLinkedPrims`.
+* Go (`goE2eOk`, Leanto/EndToEnd/Go.lean): as Rust, with `goCheckedOne` (the
+  tree `chkFn` accepts against the plain declaration, and `capturesOk`: no
+  function literal captures a variable the function assigns, since Go's
+  closures share what they capture) and `goLinkedPrims`.
 
 ## The links, and what each rests on
 
@@ -125,6 +134,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    semantics that calls the runtime functions in place of `evalPrim` (as
    TypeScript's does) is not written, so the step from "each primitive agrees"
    to "the program agrees" is the semantics' modelling, not a theorem.
+   Go is the same: `GoLink op` (Correctness/EndToEnd/GoPrims.lean) over
+   Correctness/Runtime/Go.lean's `GoNat`/`GoInt`, linked 34: Rust's 21 and
+   `option_some none is_some is_none get_d`, `prod_mk fst snd`,
+   `list_length is_empty append`, `string_append eq`.
 
 ## What stays trusted
 
@@ -132,9 +145,14 @@ The transcription hypothesis; the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
-checker rejects a wrong move); the printers (the text `gen` writes is the
+checker rejects a wrong move); the Go semantics' model (values immutable; a
+function literal is the IR closure of its body, true of Go's shared captures
+because `capturesOk` admits no captured variable the function assigns; the
+`-- model:` clauses of Correctness/EndToEnd/GoPrims.lean); the printers (the text `gen` writes is the
 tree's printed text: TypeScript keeps a tree only when its text equals the old
-printer's, Rust only when it is the very text); the Rust runtime proofs are
+printer's, Rust only when it is the very text, Go always: its trees are the
+only body path, and tests/go-ast parses every printed body back with
+`go/parser`); the Rust runtime proofs are
 of the `bigint` feature's code. TypeScript entry points wrap the body in
 `try`/`catch` to rename a stack overflow (`rt.tooDeep`); the semantics does
 not model it, and it changes nothing when the body returns. Argument checks on
@@ -146,13 +164,13 @@ entry pass on represented arguments.
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
-  (Python, Ruby, Go, Java: no backend proof yet).
+  (Python, Ruby, Java: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)` or `(Rust)` in its doc comment; the others
+  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python, Ruby, Go and Java it
+  function, with its first failing link. In Python, Ruby and Java it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
