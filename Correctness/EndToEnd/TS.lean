@@ -79,10 +79,10 @@ theorem ts_end_to_end_den {ty : Types} {trees : Std.HashMap Name TFn} {p : Progr
     {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn)
     {dec : FnDecl} (hdec : p.fns[f]? = some dec)
     (a : Leanto.Denote.Ts U.M sem.ps) {targs : List TVal}
-    (hr : K.RepKL ty (K.sigKinds dec) (Correctness.Transcription.encs U.M sem.ps a) targs)
-    {fuel : Nat} {v : Val} (hrun : evalCall p f (Correctness.Transcription.encs U.M sem.ps a) fuel = .ok v) :
+    (hr : K.RepKL ty (K.sigKinds dec) (Leanto.Denote.encs U.M sem.ps a) targs)
+    {fuel : Nat} {v : Val} (hrun : evalCall p f (Leanto.Denote.encs U.M sem.ps a) fuel = .ok v) :
     ∃ n tv, tsCall ⟨trees⟩ n f targs = some tv ∧
-      Rep ty (Correctness.Transcription.enc U.M sem.r (fn a)) tv :=
+      Rep ty (Leanto.Denote.enc U.M sem.r (fn a)) tv :=
   ts_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn) hdec a hr hrun
 
 end Correctness.EndToEnd.TS

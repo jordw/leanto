@@ -102,10 +102,10 @@ theorem go_end_to_end_den {p : Program} {trees : Std.HashMap Name GFn} {f : Name
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
     {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn) :
     ∃ gf, goGP p trees f = some gf ∧
-      (∀ a fuel, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs U.M sem.ps a) fuel =
-        evalCall p f (Correctness.Transcription.encs U.M sem.ps a) fuel) ∧
-      (∀ a fuel v, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs U.M sem.ps a) fuel = .ok v →
-        v = Correctness.Transcription.enc U.M sem.r (fn a)) ∧
+      (∀ a fuel, evalCallG p (goGP p trees) gf (Leanto.Denote.encs U.M sem.ps a) fuel =
+        evalCall p f (Leanto.Denote.encs U.M sem.ps a) fuel) ∧
+      (∀ a fuel v, evalCallG p (goGP p trees) gf (Leanto.Denote.encs U.M sem.ps a) fuel = .ok v →
+        v = Leanto.Denote.enc U.M sem.r (fn a)) ∧
       (∀ g ∈ reach p f, ∃ gg, goGP p trees g = some gg) ∧
       (∀ op ∈ primsOf p (reach p f), GoLink op) :=
   go_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn)

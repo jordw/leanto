@@ -111,10 +111,10 @@ theorem rust_end_to_end_den {p : Program} {trees : Std.HashMap Name RFn} {f : Na
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
     {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn) :
     ∃ rf, rsRP p trees f = some rf ∧
-      (∀ a fuel, evalCallR p (rsRP p trees) rf (Correctness.Transcription.encs U.M sem.ps a) fuel =
-        evalCall p f (Correctness.Transcription.encs U.M sem.ps a) fuel) ∧
-      (∀ a fuel v, evalCallR p (rsRP p trees) rf (Correctness.Transcription.encs U.M sem.ps a) fuel = .ok v →
-        v = Correctness.Transcription.enc U.M sem.r (fn a)) ∧
+      (∀ a fuel, evalCallR p (rsRP p trees) rf (Leanto.Denote.encs U.M sem.ps a) fuel =
+        evalCall p f (Leanto.Denote.encs U.M sem.ps a) fuel) ∧
+      (∀ a fuel v, evalCallR p (rsRP p trees) rf (Leanto.Denote.encs U.M sem.ps a) fuel = .ok v →
+        v = Leanto.Denote.enc U.M sem.r (fn a)) ∧
       (∀ g ∈ reach p f, ∃ rg, rsRP p trees g = some rg) ∧
       (∀ op ∈ primsOf p (reach p f), RustLink op) :=
   rust_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn)

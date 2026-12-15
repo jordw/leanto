@@ -34,6 +34,7 @@ namespace Leanto.Denote
 
 open Leanto.IR
 open Leanto.IR.Eval (Val)
+open Leanto.IR.Eval (Env)
 open Lean (Name)
 
 /-- The IR types the denotation covers: a user type by its name, its Lean
@@ -48,7 +49,7 @@ inductive STy where
 
 /-- A user type of the program: its Lean type and the IR value each of its
 values is (generated per program by `gen --validate`, its facts checked by the
-kernel: `Correctness.Transcription.UnivOk`). -/
+kernel: `UnivOk`). -/
 structure UTy where
   T : Type
   enc : T → Val
@@ -162,6 +163,81 @@ abbrev Cx := List (String × STy)
 
 /-- The values of a context's locals. -/
 abbrev Ctx (M : TyMap) (Γ : Cx) : Type := Ts M (Γ.map Prod.snd)
+
+/-! ## The denotation's values as IR values
+
+The value correspondence of link 1 (`enc`), and the facts of a universe of
+user types `gen --validate` has the kernel prove (`UnivOk`); the theorems
+about them are in Correctness/Transcription/. -/
+
+/-- A Lean value of a covered type, as an IR value. -/
+def enc (M : TyMap) : (t : STy) → t.T M → Val
+  | .nat, n => .nat n
+  | .int, i => .int i
+  | .bool, b => .bool b
+  | .string, s => .str s
+  | .unit, _ => .unit
+  | .list t, xs => .list (xs.map (enc M t))
+  | .option t, o => .opt (o.map (enc M t))
+  | .prod a b, x => .prod (enc M a x.1) (enc M b x.2)
+  | .user n, x => UEnc (M n) x
+
+/-- A tuple of arguments, as the IR values a call passes. -/
+def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
+  | [], _ => []
+  | t :: ts, x => enc M t x.1 :: encs M ts x.2
+
+/-- A context's values, as the evaluator's environment. -/
+def encCtx (M : TyMap) : (Γ : Cx) → Ctx M Γ → Env
+  | [], _ => []
+  | (n, t) :: Γ, ρ => (n, enc M t ρ.1) :: encCtx M Γ ρ.2
+
+/-- A constructor's field values, as `ctorOf` gives them. -/
+def encFields (M : TyMap) : (fs : List (String × STy)) → Ts M (fs.map Prod.snd) → List (String × Val)
+  | [], _ => []
+  | (f, u) :: fs, x => (f, enc M u x.1) :: encFields M fs x.2
+
+/-! ## The user types' facts
+
+`gen --validate` builds the universe of a program's user types (their Lean
+types, encoders, constructors, eliminators) and the kernel proves `UnivOk` of
+it: each constructor's value is the IR's record of its fields, the
+eliminator picks the alternative of the value's constructor, and a
+structure's fields are the record's. -/
+
+/-- `P` of every element. -/
+@[reducible] def AllL.{w} {α : Type w} (P : α → Prop) : List α → Prop
+  | [] => True
+  | a :: as => P a ∧ AllL P as
+
+/-- A constructor builds the IR's record of its fields. -/
+@[reducible] def CtorOk (M : TyMap) (n : Name) (c : CtorInfo M n) : Prop :=
+  ∀ x, enc M (.user n) (c.make x) = .rec_ n c.name (encFields M c.fields x)
+
+/-- `r`, the eliminator's result on `t`, is the alternative of the
+constructor `t` is built by, on its fields. -/
+@[reducible] def ElimAt {M : TyMap} {n : Name} {β : Type} (t : (STy.user n).T M) (r : β) :
+    (cs : List (CtorInfo M n)) → Arms M n β cs → Prop
+  | [], _ => False
+  | c :: cs, as => (∃ x, r = as.1 x ∧ t = c.make x) ∨ ElimAt t r cs as.2
+
+/-- A structure's value is the IR's record of the fields `proj` gives. -/
+@[reducible] def ProjOk (M : TyMap) (n : Name) :
+    Option ((c : CtorInfo M n) × ((STy.user n).T M → Ts M (c.fields.map Prod.snd))) → Prop
+  | none => True
+  | some ⟨c, un⟩ => ∀ t, enc M (.user n) t = .rec_ n c.name (encFields M c.fields (un t))
+
+/-- The facts of one user type. -/
+@[reducible] def UDefOk (M : TyMap) (n : Name) (d : UDef M n) : Prop :=
+  AllL (CtorOk M n) d.ctors ∧
+  (∀ (t : (STy.user n).T M) (β : Type) (as : Arms M n β d.ctors), ElimAt t (d.elim t as) d.ctors as) ∧
+  ProjOk M n d.proj
+
+/-- **The facts of every user type of the universe**, which `gen --validate`
+has the kernel prove. -/
+@[reducible] def UnivOk (U : Univ) : Prop := AllL (fun (e : (m : Name) × UDef U.M m) => UDefOk U.M e.1 e.2) U.defs
+
+
 
 /-- A function's meaning: its parameter types, its result type, and the Lean
 function (uncurried: the arguments as one tuple). -/
