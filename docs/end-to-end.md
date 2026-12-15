@@ -56,6 +56,13 @@ the Lean function's value. Every function the call can reach has a checked
 tree (none is printed by the older, unproved path), and every primitive those
 functions evaluate has its runtime link (below).
 
+**With no hypothesis.** For a function whose transcription is a denotation
+(link 1 below), `ts_end_to_end_den` and `rust_end_to_end_den` (same files)
+state the same with `hT` replaced by `hG : GOk p G` and `hf : G f = some sem`,
+for `fn : Ts sem.ps → sem.r.T`, the arguments encoded by `encs sem.ps` and the
+result by `enc sem.r` (Correctness/Transcription/Basic.lean). `transcription_faithful`
+(Correctness/EndToEnd/Transcription.lean) is what discharges it.
+
 Both theorems print `propext, Classical.choice, Quot.sound` under
 `#print axioms` (checked by `#guard_msgs` in the files). Neither needs
 `ProbeZero`.
@@ -82,15 +89,44 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 1. **Lean source = transcription.** Two facts. `fn = fnIr` is proved per
    function at generation time by `gen --validate` (Leanto/Validate.lean); a
    function is labelled proved end to end only when that proof elaborated with
-   the standard axioms. `TranscriptionFaithful p f F` is a **hypothesis**,
-   named, not proved: *whenever `evalCall p f` on the encoded arguments returns
-   a value, it is the encoding of what `fnIr` returns.* It assumes that the
-   transcription printer (Leanto/Transcribe.lean: each IR construct and each
-   primitive printed as the Lean function it stands for, Lower/Prims.lean's
-   table) and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
-   program (the plain IR), for one function, and only for runs that return.
-   It also fixes what `encA`/`encB` must be. A proof would relate the printed
-   Lean term to `evalCall` by induction over the IR; nothing does yet.
+   the standard axioms. `TranscriptionFaithful p f F` (*whenever `evalCall p f`
+   on the encoded arguments returns a value, it is the encoding of what `fnIr`
+   returns*) is **proved** for every function whose transcription is a
+   *denotation*, and stays a named hypothesis for the others:
+   * `Leanto/Denote.lean` gives the IR a meaning in Lean: `denFn G params ret
+     body` is the Lean function a body denotes, for the types `STy` (Nat, Int,
+     Bool, String, Unit, lists, options, pairs) and the forms the printer
+     writes for them (variables, literals, the Nat/Int/Bool/String/list
+     primitives, calls of functions `G` gives a meaning, `return`, `let`, `if`
+     on a Bool or a Nat/Int comparison, `match` on a list or an option).
+     `FnOk G params ret body sem` says the body denotes `sem.fn`.
+   * `Correctness.Transcription.evalCall_den`
+     (Correctness/Transcription/Sound.lean), **proved once for every
+     program**: if `GOk p G` (each function `G` names is `p`'s, and its body
+     denotes `G`'s meaning of it), a call `evalCall p f (encs sem.ps a) fuel`
+     that returns a value returns `enc sem.r (sem.fn a)`. By induction on the
+     evaluator's depth index, one lemma per evaluator function (`E_step`,
+     `B_step`, `C_step`).
+   * `Correctness.EndToEnd.transcription_faithful`
+     (Correctness/EndToEnd/Transcription.lean): from it, the hypothesis for
+     `LeanFn.ofSem sem fn` (`encA := encs sem.ps`, `encB := enc sem.r`, `fnIr
+     := sem.fn`), so `ts_end_to_end_den` and `rust_end_to_end_den` (below)
+     have no hypothesis.
+   * `gen --validate` establishes `GOk` for the module: one meaning `G` of
+     every transcribed function whose types are covered, `G`'s `fn` being the
+     printed `f_ir` uncurried, and per function `FnOk` with the plain IR as a
+     Lean term (derived `ToExpr` instances: no IR printer), proved by one
+     unfolding of `f_ir` and `kernel_rfl` (the kernel checks the unfolded
+     `f_ir` *is* the denotation; `tests/validate/Denote.lean` checks a wrong
+     IR is rejected). A function that fails leaves `G` with its callers, and
+     the rest are proved again.
+   What remains trusted in link 1 for a denoted function: that the IR term
+   `gen` builds is the declaration `p` holds (both are the same plain IR value
+   in one process, `ToExpr` derived), and the encodings `enc`/`encs` as the
+   value correspondence of the conformance vectors. For any other function,
+   the hypothesis assumes that the transcription printer (Leanto/Transcribe.lean)
+   and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
+   program, for one function, and only for runs that return.
 2. **Plain IR = the IR the backend reads.** Not needed by the theorems: the
    trees are checked against the plain declarations directly, so whatever the
    passes did, a tree that checks means what the plain IR means. A function a
@@ -128,7 +164,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 
 ## What stays trusted
 
-The transcription hypothesis; the `-- model:` host clauses of the target
+The transcription hypothesis, for a function whose transcription is not a
+denotation (labelled so, bucket `hypothesis`); for one that is, that the IR
+term `gen --validate` states `FnOk` of is the plain declaration (one value, in
+one process); the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
@@ -145,11 +184,14 @@ entry pass on represented arguments.
 * Every `gen` prints one line: `leanto: <n> of <m> exported functions not
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
-  `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
+  `passes`, `hypothesis` (every link holds, but the first only under the
+  transcription hypothesis: the printed `f_ir` was not shown to be its IR's
+  denotation), `target`, `runtime` (Rust: a primitive with no link), `backend`
   (Python, Ruby, Go, Java: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)` or `(Rust)` in its doc comment; the others
-  keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
+  `leanto: proved end to end (TS)` or `(Rust)` in its doc comment; one proved
+  only under the transcription hypothesis, `leanto: proved end to end under the
+  transcription hypothesis (TS)` (or `(Rust)`); the others keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
   function, with its first failing link. In Python, Ruby, Go and Java it
