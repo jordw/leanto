@@ -208,8 +208,44 @@ def fn (f : FnDecl) : FnDecl := Id.run do
     body := rwB i xs c (.list t) body
   return { f with body }
 
+/-! ## Appending one element in a fold
+
+`xs.foldl (fun acc x => acc ++ [e]) init` copies `acc` at every step on linked lists
+(O(n²), as in Lean); where `acc` is read nowhere else, the fold conses onto the reversed
+list instead and reverses once at the end: `(xs.foldl (fun acc x => e :: acc) init.reverse).reverse`,
+the same list. -/
+
+/-- May `v` occur in `e`? (A lambda that does not bind `v` counts as a use: its body is
+not searched.) -/
+partial def occurs (v : String) : Expr → Bool
+  | .var n => n == v
+  | .prim _ as | .call _ as => as.any (occurs v)
+  | .apply f as => occurs v f || as.any (occurs v)
+  | .field e _ => occurs v e
+  | .construct _ _ fs => fs.any (occurs v ·.2)
+  | .lambda ps _ _ => !ps.any (·.1 == v)
+  | .lit _ => false
+
+/-- The folds above rewritten, everywhere in an expression. -/
+partial def snocE : Expr → Expr
+  | .prim .list_foldl [f@(.lambda [(acc, ta@(.list _)), (x, tx)] r body), init, xs] =>
+    match body with
+    | [.return_ (.prim .list_append [.var a, .prim .list_cons [e, .prim .list_nil []]])] =>
+      if a == acc && !occurs acc e then
+        .prim .list_reverse [.prim .list_foldl [.lambda [(acc, ta), (x, tx)] r
+          [.return_ (.prim .list_cons [snocE e, .var acc])], .prim .list_reverse [snocE init], snocE xs]]
+      else .prim .list_foldl [snocE f, snocE init, snocE xs]
+    | _ => .prim .list_foldl [snocE f, snocE init, snocE xs]
+  | .prim op as => .prim op (as.map snocE)
+  | .call g as => .call g (as.map snocE)
+  | .apply g as => .apply (snocE g) (as.map snocE)
+  | .field e f => .field (snocE e) f
+  | .construct t c fs => .construct t c (fs.map fun (n, e) => (n, snocE e))
+  | .lambda ps r b => .lambda ps r (mapExprs snocE b)
+  | e => e
+
 /-- Every function of every module (TypeScript, `Cli.gen`). -/
 def run (mods : Array Module) : Array Module :=
-  mods.map fun m => { m with fns := m.fns.map fn }
+  mods.map fun m => { m with fns := m.fns.map fun f => fn { f with body := mapExprs snocE f.body } }
 
 end Leanto.IR.ListCursors

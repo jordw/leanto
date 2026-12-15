@@ -991,7 +991,7 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
   let opt (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "optionOfNullable" [e])
   let listOf (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "listOfArray" [e])
   let tagIs (o : IR.Expr) (t : String) : PM (Option (Ast.TExpr × Nat)) := do
-    return some (.bin .eqq (.prop (← expr o 19) "tag") (.str t), 8)
+    return some (.bin .eqq (.tagOf (← expr o 19)) (.str t), 8)
   let elems (xs : IR.Expr) : PM Ast.TExpr := do return .rt "seqElems" [← expr xs 1]
   -- a primitive that keeps the kind of its sequence (`seqOf`) on an array: the array
   -- forms below (`prim`)
@@ -1512,11 +1512,11 @@ partial def matchOn (x : Ast.TExpr) (t : Ty) (arms : List Arm) (dflt : Option (L
   -- the Core IR's cons cells and tagged options (runtime.ts, "Lists and options"): a test
   -- of the tag and field reads
   | .list _ =>
-    twoWay (.bin .eqq (.prop x "tag") (.str "nil")) "nil" "cons" (fun _ => .undef)
-      (fun f => .member x f) (.bin .neq (.prop x "tag") (.str "nil"))
+    twoWay (.bin .eqq (.tagOf x) (.str "nil")) "nil" "cons" (fun _ => .undef)
+      (fun f => .member x f) (.bin .neq (.tagOf x) (.str "nil"))
   | .option _ =>
-    twoWay (.bin .eqq (.prop x "tag") (.str "none")) "none" "some" (fun _ => .undef)
-      (fun f => .member x f) (.bin .neq (.prop x "tag") (.str "none"))
+    twoWay (.bin .eqq (.tagOf x) (.str "none")) "none" "some" (fun _ => .undef)
+      (fun f => .member x f) (.bin .neq (.tagOf x) (.str "none"))
   | .except .. => twoWay (.inn "ok" x) "ok" "error" (fun f => .member x f) (fun f => .member x f)
   | .named n _ =>
     let decl := (← read).types[n]?
