@@ -41,6 +41,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `demo/` | the demo site: one page per example (`demo/build`) |
 | `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `stamp` (the verification stamp, `.verified`), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
+| `audit/` | read-only reviews and their smallest reproducers ([audit/README.md](audit/README.md)); reports are outside the stamp hash, no untracked notes live there |
 
 ## The bar: `bin/test`
 
