@@ -3,7 +3,7 @@ import Leanto.IR.Eval
 /-!
 # End to end: what every language's statement shares (proofs-0.8, the chain)
 
-The chain (docs/correctness.md, "End to end") is stated against the total IR
+The chain (docs/end-to-end.md) is stated against the total IR
 evaluator, `Leanto.IR.Eval.evalCall`, run on the *plain* IR program `p` (the one
 `gen --validate` transcribes: `leanto dump-ir --plain`).
 
@@ -46,7 +46,7 @@ structure LeanFn where
   /-- its transcription `f_ir`, printed from the plain IR -/
   fnIr : α → β
 
-/-- **The transcription hypothesis** (link 1, not proved; docs/correctness.md):
+/-- **The transcription hypothesis** (link 1, not proved; docs/end-to-end.md):
 on the plain IR program `p`, whenever the evaluator's call of `f` on encoded
 arguments returns a value, it is the encoding of what the transcription returns. -/
 def TranscriptionFaithful (p : Program) (f : Name) (F : LeanFn) : Prop :=

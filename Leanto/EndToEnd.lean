@@ -5,7 +5,7 @@ import Leanto.IR.Eval
 # Proved end to end: the decidable part (proofs-0.8, the composed chain)
 
 A function is *proved end to end* for a language when every link of the chain
-holds for it (docs/correctness.md, "End to end"):
+holds for it (docs/end-to-end.md):
 
 1. **Lean source = transcription**: `gen --validate` proved `f = f_ir`
    (Leanto/Validate.lean), where `f_ir` is printed from the plain IR.

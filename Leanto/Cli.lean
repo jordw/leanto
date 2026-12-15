@@ -56,7 +56,7 @@ def usage : String :=
                                                   or that it is proved end to end (TypeScript, Rust)
                                                   --require-proved (implies --validate): refuse, writing
                                                   nothing, if an exported function is not proved end to end
-                                                  (docs/correctness.md, \"End to end\")
+                                                  (docs/end-to-end.md)
        leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
@@ -211,10 +211,8 @@ def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   IO.println (Lean.toJson mods).pretty
   return 0
 
-/-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
-their plain IR, transcribed and proved equal to the functions in the
-environment (Leanto/Validate.lean). `none` if the module does not lower. -/
-def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
+/-- The verdicts of `mod`'s exported functions, uncached (`validateModule`). -/
+def validateModuleUncached (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   let some mods ← lowerModule mod (plain := true) | return none
   let env ← loadEnv mod
   let tagged := Leanto.exportedDecls env
@@ -223,6 +221,22 @@ def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × A
   let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   let vs ← Leanto.Validate.verdicts env fns
   return some (vs.filter fun v => tagged.contains v.fn, mods)
+
+initialize validateCache : IO.Ref (Option (Name × Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) ←
+  IO.mkRef none
+
+/-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
+their plain IR, transcribed and proved equal to the functions in the
+environment (Leanto/Validate.lean), and the plain IR. `none` if the module does
+not lower. In a batch (whose jobs name one module) the first is kept, so
+`gen --validate` to two languages proves the transcriptions once. -/
+def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
+  if let some (m, vs, mods) ← validateCache.get then
+    if m == mod then return some (vs, mods)
+  let r ← validateModuleUncached mod
+  if let some (vs, mods) := r then
+    if ← batchRef.get then validateCache.set (some (mod, vs, mods))
+  return r
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
 verdict; `--verbose` adds the first error of each failed proof. -/
