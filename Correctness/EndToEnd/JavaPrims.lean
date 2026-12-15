@@ -29,7 +29,14 @@ What each primitive's spelling calls:
   `not_compare_le`);
 * `int_of_nat`: nothing (a `Nat` is already a `BigInteger`); `int_to_nat`:
   `a.max(BigInteger.ZERO)`; `int_nat_abs`: `a.abs()`;
-* `list_nil`: `List.of()`; `list_cons`: `Rt.cons` (quoted below);
+* `list_nil`: `List.of()`; `list_cons`, `list_append`, `list_foldl`, `list_map`:
+  `Rt.cons`, `Rt.append`, `Rt.foldl`, `Rt.map` (quoted below; `foldl` and `map`
+  are stated as the same run of the evaluator's monad, the function applied by
+  the evaluator's `apply`); `list_reverse`, `list_is_empty`: `xs.reversed()`,
+  `xs.isEmpty()`;
+* `option_none`, `option_some`, `option_is_some`, `option_is_none`:
+  `Optional.empty()`, `Optional.of(x)`, `o.isPresent()`, `o.isEmpty()`;
+  `string_eq`: `a.equals(b)`;
 * `!`, `&&`, `||`, string `+`: the operators (`-- model:` below);
 * `prod_mk`/`fst`/`snd`: `new Pair<>(a, b)`, `p.fst()`, `p.snd()`;
   `except_ok`/`error`: `new Result.Ok<>(x)`, `new Result.Err<>(e)`.
@@ -143,6 +150,83 @@ def jPairSnd : Val → Option Val
 def jOk (a : Val) : Val := .exc (.ok a)
 def jErr (e : Val) : Val := .exc (.error e)
 
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> List<A> append(List<A> xs, List<A> ys) {
+    if (xs.isEmpty()) return ys;
+    if (ys.isEmpty()) return xs;
+    List<A> out = new ArrayList<>(xs.size() + ys.size());
+    out.addAll(xs);
+    out.addAll(ys);
+    return frozen(out);
+  }
+-/
+-- model: `List.isEmpty()` is true iff the list has no elements (javadoc of `List`).
+def jIsEmpty {α : Type} (xs : List α) : Bool := xs.isEmpty
+
+/-- `Rt.append`, line by line. -/
+def jAppend {α : Type} (xs ys : List α) : List α :=
+  if jIsEmpty xs then ys
+  else if jIsEmpty ys then xs
+  else
+    let out : List α := []
+    let out := jArrayListAddAll out xs
+    let out := jArrayListAddAll out ys
+    frozen out
+
+-- model: `f.apply(a, …)` on a function value the generated code holds (a lambda it
+-- wrote, or a method reference) runs the function on those arguments: the Java
+-- semantics' application of the closure (Correctness/Target/Java/Sem.lean, JLS
+-- §15.27.4), which is the `apply` the IR evaluator passes to `evalPrim`.
+def jApply (ap : Val → List Val → EvalM Val) (f : Val) (args : List Val) : EvalM Val := ap f args
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A, B> B foldl(List<A> xs, B init, BiFunction<B, A, B> f) {
+    B acc = init;
+    for (A x : xs) acc = f.apply(acc, x);
+    return acc;
+  }
+-/
+/-- `Rt.foldl`: the loop, from the accumulator so far (the enhanced `for` visits the
+list in order, JLS §14.14.2). -/
+def jFoldl (ap : Val → List Val → EvalM Val) (f : Val) : Val → List Val → EvalM Val
+  | acc, [] => pure acc
+  | acc, x :: xs => do
+    let acc ← jApply ap f [acc, x]
+    jFoldl ap f acc xs
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A, B> List<B> map(List<A> xs, Function<A, B> f) {
+    List<B> out = new ArrayList<>(xs.size());
+    for (A x : xs) out.add(f.apply(x));
+    return frozen(out);
+  }
+-/
+/-- `Rt.map`: the loop, from the list built so far. -/
+def jMapLoop (ap : Val → List Val → EvalM Val) (f : Val) : List Val → List Val → EvalM (List Val)
+  | out, [] => pure (frozen out)
+  | out, x :: xs => do
+    let y ← jApply ap f [x]
+    jMapLoop ap f (jArrayListAdd out y) xs
+
+def jMap (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Val) :=
+  jMapLoop ap f [] xs
+
+-- model: `Optional.of(x)` is the present optional holding `x` (the generated code
+-- never holds `null`), `Optional.empty()` the empty one, `isPresent()`/`isEmpty()`
+-- whether it holds a value (javadoc of `java.util.Optional`).
+def jOptOf (a : Val) : Option Val := some a
+def jOptEmpty : Option Val := none
+def jOptIsPresent (o : Option Val) : Bool := o.isSome
+def jOptIsEmpty (o : Option Val) : Bool := o.isNone
+
+-- model: `String.equals(s)` is true iff `s` is a string of the same characters
+-- (javadoc of `String.equals`).
+def jStrEquals (a b : String) : Bool := decide (a = b)
+
+-- model: `List.reversed()` is the list's elements in reverse order (javadoc of
+-- `List.reversed`, Java 21: a reverse-ordered view).
+def jReversed {α : Type} (xs : List α) : List α := xs.reverse
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -202,6 +286,21 @@ def JavaLink : Prim → Prop
   | .prod_snd => ∀ a v, Ran .prod_snd [a] v → jPairSnd a = some v
   | .except_ok => ∀ a v, Ran .except_ok [a] v → v = jOk a
   | .except_error => ∀ a v, Ran .except_error [a] v → v = jErr a
+  | .list_append => ∀ (xs ys : List Val) v, Ran .list_append [.list xs, .list ys] v →
+      v = .list (jAppend xs ys)
+  | .list_foldl => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f init : Val)
+      (xs : List Val) (v : Val), runM (evalPrim ap .list_foldl [f, init, .list xs]) p s = .ok (v, s') →
+      runM (jFoldl ap f init xs) p s = .ok (v, s')
+  | .list_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
+      (xs : List Val) (v : Val), runM (evalPrim ap .list_map [f, .list xs]) p s = .ok (v, s') →
+      runM (do return Val.list (← jMap ap f xs)) p s = .ok (v, s')
+  | .list_reverse => ∀ (xs : List Val) v, Ran .list_reverse [.list xs] v → v = .list (jReversed xs)
+  | .list_is_empty => ∀ (xs : List Val) v, Ran .list_is_empty [.list xs] v → v = .bool (jIsEmpty xs)
+  | .option_none => ∀ v, Ran .option_none [] v → v = .opt jOptEmpty
+  | .option_some => ∀ a v, Ran .option_some [a] v → v = .opt (jOptOf a)
+  | .option_is_some => ∀ o v, Ran .option_is_some [.opt o] v → v = .bool (jOptIsPresent o)
+  | .option_is_none => ∀ o v, Ran .option_is_none [.opt o] v → v = .bool (jOptIsEmpty o)
+  | .string_eq => ∀ (a b : String) v, Ran .string_eq [.str a, .str b] v → v = .bool (jStrEquals a b)
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -384,6 +483,91 @@ theorem jlink_except_error : JavaLink .except_error := by
   rintro a v ⟨ap, p, s, s', h⟩
   exact (arms_except_error (evalPrim_ok _ _ _ _ _ _ _ h)).1
 
+theorem jAppend_eq {α : Type} (xs ys : List α) : jAppend xs ys = xs ++ ys := by
+  unfold jAppend jIsEmpty jArrayListAddAll frozen
+  cases xs <;> cases ys <;> simp
+
+theorem jFoldl_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (acc : Val) (xs : List Val), jFoldl ap f acc xs = xs.foldlM (fun acc x => ap f [acc, x]) acc
+  | _, [] => rfl
+  | acc, x :: xs => by
+    simp only [jFoldl, jApply, List.foldlM_cons]
+    congr 1; funext a; exact jFoldl_eq ap f a xs
+
+theorem jMapLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (out xs : List Val), jMapLoop ap f out xs = (do let ys ← xs.mapM (fun x => ap f [x]); pure (out ++ ys))
+  | out, [] => by simp [jMapLoop, frozen]
+  | out, x :: xs => by
+    simp only [jMapLoop, jApply, List.mapM_cons, bind_assoc, pure_bind, jArrayListAdd]
+    congr 1; funext y
+    rw [jMapLoop_eq ap f (out ++ [y]) xs]
+    congr 1; funext ys
+    simp
+
+theorem jlink_list_append : JavaLink .list_append := by
+  rintro xs ys v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  rw [jAppend_eq]
+  exact (runM_pure_ok' h).1
+
+theorem jlink_list_foldl : JavaLink .list_foldl := by
+  intro ap p s s' f init xs v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  rw [jFoldl_eq]
+  simpa using h
+
+theorem jlink_list_map : JavaLink .list_map := by
+  intro ap p s s' f xs v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  unfold jMap
+  rw [jMapLoop_eq]
+  simpa using h
+
+theorem jlink_list_reverse : JavaLink .list_reverse := by
+  rintro xs v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf, seqVal] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_list_is_empty : JavaLink .list_is_empty := by
+  rintro xs v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_none : JavaLink .option_none := by
+  rintro v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_some : JavaLink .option_some := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_is_some : JavaLink .option_is_some := by
+  rintro o v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_option_is_none : JavaLink .option_is_none := by
+  rintro o v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
+theorem jlink_string_eq : JavaLink .string_eq := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_string_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  exact hv
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -417,6 +601,16 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case prod_snd => exact jlink_prod_snd
   case except_ok => exact jlink_except_ok
   case except_error => exact jlink_except_error
+  case list_append => exact jlink_list_append
+  case list_foldl => exact jlink_list_foldl
+  case list_map => exact jlink_list_map
+  case list_reverse => exact jlink_list_reverse
+  case list_is_empty => exact jlink_list_is_empty
+  case option_none => exact jlink_option_none
+  case option_some => exact jlink_option_some
+  case option_is_some => exact jlink_option_is_some
+  case option_is_none => exact jlink_option_is_none
+  case string_eq => exact jlink_string_eq
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
