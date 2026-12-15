@@ -184,10 +184,11 @@ imports Examples; about 40 minutes, almost all of it `--validate`):
 |---|---|---|
 | TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
 | Rust | **143 of 961** | transcription 416, runtime 364 (a primitive with no link: `prod_mk` 37, `list_foldl` 24, `string_append` 17, `list_map` 13, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+| Go | **178 of 984** | transcription 439, runtime 342 (a primitive with no link: `list_foldl` 20, `nat_repr` 17, `list_map` 15, `string_length` 7, ...), passes 25 (14 lowering's loops, 8 InPlace, 2 dropUnusedTypeParams, 1 Own), target 0 |
 
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
-16, ...), and 26 proofs the automation did not find. Python, Ruby, Go and Java:
-0 (no backend proof).
+16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
+(its job alone, the same command). Python, Ruby and Java: 0 (no backend proof).
