@@ -425,6 +425,27 @@ def exprKind : IR.Expr → String
   | .lambda .. => "lambda"
 
 mutual
+/-- Every variable an expression reads (bound ones included: an over-approximation). -/
+partial def exprVars : IR.Expr → List String
+  | .var n => [n]
+  | .call _ args | .prim _ args => args.flatMap exprVars
+  | .apply f args => exprVars f ++ args.flatMap exprVars
+  | .field e _ => exprVars e
+  | .construct _ _ args => args.flatMap (fun a => exprVars a.2)
+  | .lambda _ _ body => stmtsVars body
+  | .lit _ => []
+
+partial def stmtsVars (ss : List IR.Stmt) : List String := ss.flatMap fun
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => exprVars e
+  | .assign ts => ts.flatMap (fun t => exprVars t.2)
+  | .match_ sc _ arms d =>
+    exprVars sc ++ arms.flatMap (fun a => match a with | .mk _ _ b => stmtsVars b) ++ (d.map stmtsVars).getD []
+  | .if_ c t e => exprVars c ++ stmtsVars t ++ stmtsVars e
+  | .loop b => stmtsVars b
+  | _ => []
+end
+
+mutual
 
 /-- A value, as a Lean term (parenthesised where it is compound). -/
 partial def valText (env : Env) (e : IR.Expr) (want : Option String := none) : Except String String := do
@@ -613,6 +634,12 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
     if rest.isEmpty then throw "form declare: no statement after the branch that assigns it"
     let rhs ← valBlockText env (depth + 1) n [s]
     pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
+  -- `declare n`, then `let`s that do not read `n`, then the branch: the lets
+  -- first (they come before the branch either way)
+  | .declare n ty :: (l@(.let_ m _ e) :: rest) => do
+    if m == n || (exprVars e).contains n then
+      throw s!"form declare: a let after it reads or rebinds {n}"
+    blockText env depth (l :: .declare n ty :: rest)
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
 
 /-- A block that ends by assigning `n` (and nothing else) instead of returning,
@@ -867,26 +894,6 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
     | none => ""
   pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
 
-mutual
-/-- Every variable an expression reads (bound ones included: an over-approximation). -/
-partial def exprVars : IR.Expr → List String
-  | .var n => [n]
-  | .call _ args | .prim _ args => args.flatMap exprVars
-  | .apply f args => exprVars f ++ args.flatMap exprVars
-  | .field e _ => exprVars e
-  | .construct _ _ args => args.flatMap (fun a => exprVars a.2)
-  | .lambda _ _ body => stmtsVars body
-  | .lit _ => []
-
-partial def stmtsVars (ss : List IR.Stmt) : List String := ss.flatMap fun
-  | .let_ _ _ e | .var_ _ _ e | .return_ e => exprVars e
-  | .assign ts => ts.flatMap (fun t => exprVars t.2)
-  | .match_ sc _ arms d =>
-    exprVars sc ++ arms.flatMap (fun a => match a with | .mk _ _ b => stmtsVars b) ++ (d.map stmtsVars).getD []
-  | .if_ c t e => exprVars c ++ stmtsVars t ++ stmtsVars e
-  | .loop b => stmtsVars b
-  | _ => []
-end
 
 /-- The fold a loop's helper computes, as a theorem with its proof, when the
 helper has the plain shape lowering gives a `for` loop with no `break`: its
