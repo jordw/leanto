@@ -5,9 +5,9 @@ import Leanto.Backend.TSLower
 /-!
 # The checker that accepts a TypeScript tree for an IR function (proofs-0.8, link 3)
 
-The TypeScript backend builds a body's tree with unproved code (`TSLower.lean`'s
-`lowerFn`, which makes every decision the old printer made: parentheses,
-annotations, the shape of an `if` chain). This file is the small part the proof is
+The TypeScript backend builds a body's tree with unproved code (`TS.lean`'s
+`block`, which makes every decision of the text: parentheses, annotations, the
+shape of an `if` chain). This file is the small part the proof is
 about: `chkFn` compares a finished tree with the IR declaration it claims to
 implement, node by node, and says yes only when the tree is that program written in
 TypeScript. `Correctness/Target/TS/Check.lean` proves, once, that a tree it accepts
@@ -20,9 +20,9 @@ are looked through (`strip`). What it knows of the program: the type declaration
 (`types`, for constructors and `switch`es) and which functions have a checked tree
 (`ok`: a call is accepted only of those).
 
-A tree is printed only when this checker accepts it and its text is the old printer's
-(`TS.fnDecl`), so the generated TypeScript is the same text whatever the translator
-builds.
+Every function body is printed from its tree (`TS.fnDecl`); a tree this checker
+accepts is in the checked path (`TS.treeLog`, verdict `tree`), and one it refuses is
+printed all the same and reported as not proved (`rejected`).
 -/
 
 namespace Leanto.Backend.TS.Check

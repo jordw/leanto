@@ -160,23 +160,9 @@ end TargetTS
 open TargetTS in
 unsafe def main (args : List String) : IO UInt32 := do
   match args with
-  | "compare" :: mods =>
-    let some ms ← lowerAll mods | return 1
-    let old := Leanto.Backend.TS.generateWith ms false false
-    let new := Leanto.Backend.TS.generateWith ms true true
-    let mut bad := 0
-    let mut fns := 0
-    for ((p, t, _), (_, t', ds)) in old.zip new do
-      fns := fns + ds.size
-      if t != t' then
-        bad := bad + 1
-        IO.eprintln s!"{p}: the tree-printed text differs\n{firstDiff t t'}"
-    let total := ms.foldl (fun n m => n + m.fns.length) 0
-    IO.println s!"{old.size} files, {fns} of {total} functions printed from a tree, {bad} files differ"
-    return if bad == 0 then 0 else 1
   | "dump" :: out :: mods =>
     let some ms ← lowerAll mods | return 1
-    for (p, t, ds) in Leanto.Backend.TS.generateWith ms true true do
+    for (p, t, ds) in Leanto.Backend.TS.generateWith ms true do
       let path : System.FilePath := out / p
       if let some d := path.parent then IO.FS.createDirAll d
       IO.FS.writeFile path t
@@ -184,8 +170,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     return 0
   | "coverage" :: mods =>
     -- the functions `ts_call_rep` (Correctness/Target/TS/Check.lean) covers: the greatest set
-    -- of functions whose tree `Check.chkFn` accepts, with text equal to the old printer's, and
-    -- whose calls are all to members of the set
+    -- of functions whose tree `Check.chkFn` accepts and whose calls are all to members of the set
     let some ms ← lowerAll mods | return 1
     let rms := Leanto.Backend.TS.renameTyVars ms
     let types : Std.HashMap Name Leanto.IR.TypeDecl := rms.foldl (init := {}) fun acc m =>
@@ -209,56 +194,14 @@ unsafe def main (args : List String) : IO UInt32 := do
       if cov.contains n then continue
       let why :=
         if v == "tree" then "checked, calls a function without a checked tree"
-        else if v != "untranslated" then s!"translated, {v}"
-        else
-          let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
-          if sig then
-            let rec kinds : Leanto.IR.Ty → List String
-              | .uint _ => ["uintN"] | .sint _ => ["sintN"] | .float => ["Float"]
-              | .strBuf => ["string buffer"] | .fn .. => ["function"]
-              | _ => []
-            let ks := (f.ret :: f.params.map (·.2)).flatMap kinds |>.eraseDups
-            s!"not translated: signature type {", ".intercalate ks}"
-          else match f.body.findSome? (blockerS primKnown) with
-            | some r => s!"not translated: {r}"
-            | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
+        else match f.body.findSome? (blockerS primKnown) with
+          | some r => s!"rejected: {r}"
+          | none => "rejected: another construct"
       reasons := bump why reasons
     IO.println s!"{cov.size} of {log.size} functions covered by ts_call_rep (a checked tree, calling only covered functions)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
     return 0
-  | "blockers" :: mods =>
-    -- one line per function: every reason it is not translated (signature types, primitives
-    -- the translator lacks, lambdas), for choosing what to add next
-    let some ms ← lowerAll mods | return 1
-    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
-      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
-    let rec allE (p : Leanto.IR.Prim → Bool) : Leanto.IR.Expr → List String
-      | .lambda .. => ["lambda"]
-      | .apply f as => "apply" :: (allE p f ++ as.flatMap (allE p))
-      | .prim op as => (if p op then [] else [s!"{repr op}"]) ++ as.flatMap (allE p)
-      | .call f as => s!"call {f}" :: as.flatMap (allE p)
-      | .field e _ => allE p e
-      | .construct _ _ as => as.flatMap (fun a => allE p a.2)
-      | _ => []
-    let rec allS (p : Leanto.IR.Prim → Bool) : Leanto.IR.Stmt → List String
-      | .let_ _ _ e | .var_ _ _ e | .return_ e => allE p e
-      | .assign ts => ts.flatMap (fun t => allE p t.2)
-      | .match_ e _ arms d =>
-        allE p e ++ arms.flatMap (fun | .mk _ _ b => b.flatMap (allS p)) ++ (d.map (·.flatMap (allS p))).getD []
-      | .if_ c t e => allE p c ++ t.flatMap (allS p) ++ e.flatMap (allS p)
-      | .loop b => b.flatMap (allS p)
-      | _ => []
-    for m in ms do
-      for f in m.fns do
-        match Leanto.Backend.TS.Lower.lowerFnK types (Leanto.Backend.TS.Lower.eraseFixed f) with
-        | some _ => IO.println s!"{f.name}\tOK\t"
-        | none =>
-          let sig := (f.params.map (·.2) ++ [f.ret]).filter (!Leanto.Backend.TS.Lower.Ty.safe ·)
-          let sigs := sig.map fun t => s!"ty:{repr t}"
-          let bs := (f.body.flatMap (allS primKnown)).eraseDups
-          IO.println s!"{f.name}\tNO\t{String.intercalate " " ((sigs ++ bs).map (·.replace " " "_"))}"
-    return 0
   | _ =>
-    IO.eprintln "usage: leanto-target-ts compare|coverage <Module>... | dump <out> <Module>..."
+    IO.eprintln "usage: leanto-target-ts coverage <Module>... | dump <out> <Module>..."
     return 2

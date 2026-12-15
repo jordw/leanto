@@ -260,11 +260,22 @@ def unboxed(op: str) -> str:
     return parts[0] if len(parts) == 2 else op
 
 
+# the templates a backend's printer calls in another file: TypeScript writes the
+# primitives the checker reads by TSLower.lean's `primTpl` (Leanto/Backend/TS.lean, `prim`)
+PRINTER_EXTRA = {
+    "TS": ("Leanto/Backend/TSLower.lean", ["primTpl", "opqTpl", "uintTpl", "sintTpl", "binOps", "rtPrims"]),
+}
+
+
 def printer(backend: str) -> tuple[str, str]:
     """The printing functions of a backend's source, and its file."""
     path = f"Leanto/Backend/{backend}.lean"
     text = lean(path)
     parts = [def_text(text, fn) for fn in PRINTER_FUNCS[backend]]
+    if backend in PRINTER_EXTRA:
+        extra, fns = PRINTER_EXTRA[backend]
+        etext = lean(extra)
+        parts += [def_text(etext, fn) for fn in fns]
     return "\n".join(p for p in parts if p), path
 
 

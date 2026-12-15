@@ -6,12 +6,13 @@ import Leanto.Backend.Common
 # IR → the TypeScript syntax tree (proofs-0.8, link 3)
 
 `lowerFn` turns a Core IR function into a tree of `TSAst.lean` for the subset
-the proof covers (`Correctness/Target/TS/Sim.lean`), and `none` for anything
-else: the backend then prints that function the old way, and it is not proved
-end to end. The recursion is structural, so the proof unfolds it.
+the per-construct proofs cover (`Correctness/Target/TS/Sim.lean`), and `none` for
+anything else. The backend does not call it (it builds every tree with
+`TS.block` and checks it with `TSCheck.chkFn`); `primTpl`, `binOps` and the
+templates below are shared with the backend, which writes the primitives as the
+checker reads them. The recursion is structural, so the proof unfolds it.
 
-The tree is what the printer prints, so every decision the printer made is
-made here, by the same rules: the parentheses (`wrap`, with the precedence
+It makes every decision the printer needs, by these rules: the parentheses (`wrap`, with the precedence
 `exprP` gave), the type annotations of a `const` (`annotFor`), the bindings of
 a `switch` arm, the shape of an `if` chain (`lowerIf`), `break;` after an arm
 that does not end the case (`terminates`). The semantics ignores annotations

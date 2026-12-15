@@ -267,7 +267,8 @@ theorem evalE_strip {n : Nat} {env : Env} {tv : TVal} :
   | .bin .., h | .un .., h | .call .., h | .rt .., h | .member .., h | .prop .., h
   | .method .., h | .index .., h | .arr .., h | .asConst .., h | .obj .., h | .kv1 .., h
   | .inn .., h | .tagOf .., h | .bigintOf .., h | .opq .., h | .gcall .., h | .spread .., h
-  | .nonnull .., h | .lam .., h | .app .., h => ⟨n, by simpa [strip] using h⟩
+  | .nonnull .., h | .lam .., h | .lamB .., h | .app .., h | .cond .., h | .keyFn .., h =>
+    ⟨n, by simpa [strip] using h⟩
 
 theorem ESimK.of_strip {k : Kind} {e : Expr} {t : TExpr} (h : ESimK ty Γ tp p ok k e (strip t)) :
     ESimK ty Γ tp p ok k e t := by

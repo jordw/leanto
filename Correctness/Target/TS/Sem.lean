@@ -221,8 +221,9 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
     | .gcall f args => do gcallOf f (← evalEs tp d env args)
-    -- function values are not modelled yet: no value
-    | .spread _ | .nonnull _ | .lam .. | .app .. => none
+    -- function values (and the forms only the unchecked part of a tree uses: a
+    -- conditional, a key helper) are not modelled yet: no value
+    | .spread _ | .nonnull _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

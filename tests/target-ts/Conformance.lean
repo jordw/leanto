@@ -93,10 +93,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     let prog := Program.ofModules ms
     let types : Std.HashMap Name TypeDecl := ms.foldl (init := {}) fun acc m =>
       m.types.foldl (init := acc) fun acc t => acc.insert t.name t
-    let mut fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := {}
-    for m in ms do
-      for f in m.fns do
-        if let some tf := Leanto.Backend.TS.Lower.lowerFnK types (Leanto.Backend.TS.Lower.eraseFixed f) then fns := fns.insert f.name tf
+    let fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn :=
+      (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, _, _, t) =>
+        match t with | some tf => acc.insert n tf | none => acc
     let tp : TProg := { fns }
     let mut cases : Array Json := #[]
     let mut called := 0
@@ -107,7 +106,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut faulted : Std.HashSet String := {}
     let mut skipped := 0
     let mut seen : Std.HashSet String := {}
-    for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true true do
+    for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true do
       for (name, j) in dumps do
         let some irName := (j.getObjValAs? String "ir").toOption | continue
         let exported := (j.getObjValAs? Bool "exported").toOption.getD false
