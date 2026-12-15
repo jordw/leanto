@@ -302,13 +302,16 @@ location and a reason. The tree keeps the IR's local and call names
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
 
-**Coverage** (measured 2026-12-15, `gen Fixtures --to java --validate` with
-`LEANTO_E2E_LOG`, 44 linked primitives): **224 of 984 (22.8%)** exported
-Fixtures functions proved end to end in Java. The first failing link of the
+**Coverage** (measured 2026-12-15 on the tree merged with link 1's
+denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
+44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
+proved end to end with no hypothesis** and **180 (18.3%) under the
+transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
 rest:
 
 | link | functions | largest reasons |
 |---|---|---|
+| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
 | transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
 | runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
 | passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
