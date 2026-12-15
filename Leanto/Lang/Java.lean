@@ -1,5 +1,6 @@
 import Leanto.Lang
 import Leanto.Backend.Java
+import Leanto.EndToEnd.Java
 
 /-! # `leanto gen --to java` (Leanto/Lang.lean) -/
 
@@ -42,5 +43,8 @@ def java : Lang where
       for e in errors do IO.eprintln e
       return .error 1
     return .ok <| pkg o Runtime.java files
+  endToEnd := some fun _ o mods plain fns =>
+    let (_, _, trees) := Java.generateLog mods (!o.noCodecs) (o.javaPackage.getD "") true o.jsonApi
+    Leanto.EndToEnd.jvGaps trees plain fns
 
 end Leanto.Langs

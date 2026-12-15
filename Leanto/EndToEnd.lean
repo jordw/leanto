@@ -146,7 +146,7 @@ structure Gap where
 
 def Gap.render (g : Gap) : String := s!"{g.link}: {g.why}"
 
-/-- The label of a function proved end to end for `lang` (`TS` or `Rust`). -/
+/-- The label of a function proved end to end for `lang` (`TS`, `Rust` or `Java`). -/
 def labelProved (lang : String) : String :=
   s!"leanto: proved end to end ({lang})"
 
@@ -163,7 +163,7 @@ def attach (lang : String) (mods : Array Module) (gaps : Array (Name × Option G
     if f.exported && ok.contains f.name then { f with validated := some (labelProved lang) } else f }
 
 /-- The languages whose backend has a proof (`Correctness/Target/`). -/
-def provedLanguages : List String := ["ts", "rs"]
+def provedLanguages : List String := ["ts", "rs", "java"]
 
 /-- The gap of every function of a language with no backend proof. -/
 def noBackendProof (langName : String) : Gap :=
