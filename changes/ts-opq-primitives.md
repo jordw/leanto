@@ -1,8 +1,9 @@
 ---
 section: Added
 ---
-- TypeScript link 3 covers 284 of 1564 Fixtures functions outright (196 before) and 20 more
-  assuming the host model of five named primitives: 34 primitives are written as `opq` nodes
-  of the syntax tree (string, char, list and array primitives, `::` chains and `Array.push`
-  chains as one array literal), each with an executable host model (`Correctness/Target/TS/Host.lean`)
-  that the conformance test runs against node. Generated TypeScript is unchanged.
+- TypeScript link 3 covers 330 of 1568 Fixtures functions with no hypothesis about the host
+  (196 before): 30 primitives (string, char, list, array, `panic_unless`) are written as `opq`
+  nodes of the syntax tree, each with an executable host model (`Correctness/Target/TS/Host.lean`)
+  proved to represent the IR primitive (`Correctness/Target/TS/Opq.lean`) and run against node by
+  the conformance test; `char_eq` and the `Char` and `Unit` literals joined the fragment.
+  Generated TypeScript is unchanged.

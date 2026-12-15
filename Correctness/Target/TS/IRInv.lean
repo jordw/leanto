@@ -149,6 +149,20 @@ theorem arms_string_eq (h : runM (evalPrimArms ap .string_eq [a, b]) p s = .ok (
   obtain ⟨rfl, rfl⟩ := strOf_ok hy
   exact ⟨x, y, rfl, rfl, rfl, rfl⟩
 
+theorem charOf_ok {a : Val} {c : Char} {p : Program} {s s1 : EvalState}
+    (h : runM (charOf a) p s = .ok (c, s1)) : a = .char c ∧ s1 = s := by
+  cases a <;> simp only [charOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem arms_char_eq (h : runM (evalPrimArms ap .char_eq [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .char x ∧ b = .char y ∧ v = .bool (decide (x = y)) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := charOf_ok hx
+  obtain ⟨rfl, rfl⟩ := charOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
 /-- `a` is an integer value of value `x`: an `Int`, or a `Nat` (which `intOf` accepts). -/
 def IntV (a : Val) (x : Int) : Prop := a = .int x ∨ ∃ n : Nat, a = .nat n ∧ x = n
 

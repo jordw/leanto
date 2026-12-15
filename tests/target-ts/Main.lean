@@ -183,81 +183,47 @@ unsafe def main (args : List String) : IO UInt32 := do
       IO.FS.writeFile (path.toString ++ ".ast.json") (Json.arr (ds.map (·.2))).compress
     return 0
   | "coverage" :: mods =>
+    -- the functions `ts_call_rep` (Correctness/Target/TS/Check.lean) covers: the greatest set
+    -- of functions whose tree `Check.chkFn` accepts, with text equal to the old printer's, and
+    -- whose calls are all to members of the set
     let some ms ← lowerAll mods | return 1
-    let types : Std.HashMap Name Leanto.IR.TypeDecl := ms.foldl (init := {}) fun acc m =>
+    let rms := Leanto.Backend.TS.renameTyVars ms
+    let types : Std.HashMap Name Leanto.IR.TypeDecl := rms.foldl (init := {}) fun acc m =>
       m.types.foldl (init := acc) fun acc t => acc.insert t.name t
-    let all := ms.foldl (fun acc m => acc ++ m.fns.toArray) #[]
-    let trees : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := all.foldl (init := {}) fun acc f =>
-      match Leanto.Backend.TS.Lower.lowerFn types f with
-      | some tf => acc.insert f.name tf
-      | none => acc
-    -- the greatest set of translated functions all of whose callees are in it
-    let calls : Std.HashMap Name (List Name) := trees.fold (init := {}) fun acc n tf =>
-      acc.insert n (tf.body.flatMap callsS)
-    let mut closed : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
-    let mut changed := true
-    while changed do
-      changed := false
-      for (n, cs) in calls.toList do
-        if closed.contains n && !(cs.all closed.contains) then
-          closed := closed.erase n
-          changed := true
+    let log := Leanto.Backend.TS.treeLog ms
+    let mut cov : Std.HashSet Name := log.foldl (init := {}) fun acc (n, v, _, _) =>
+      if v == "tree" then acc.insert n else acc
+    let sigs : Std.HashMap Name (List Leanto.Backend.TS.Check.Kind × Leanto.Backend.TS.Check.Kind) :=
+      log.foldl (init := {}) fun acc (n, _, f, _) => acc.insert n (Leanto.Backend.TS.Check.sigOf f)
+    let mut again := true
+    while again do
+      again := false
+      for (n, _, f, tf?) in log do
+        if let some tf := tf? then
+          if cov.contains n && !Leanto.Backend.TS.Check.chkFn { types, ok := cov.contains, sig := (sigs[·]?) } tf f then
+            cov := cov.erase n
+            again := true
     let mut reasons : Std.HashMap String Nat := {}
     let bump (k : String) (m : Std.HashMap String Nat) := m.insert k (m.getD k 0 + 1)
-    for f in all do
-      if closed.contains f.name then reasons := bump "covered: translated, and every function it calls is" reasons
-      else if trees.contains f.name then
-        let missing := (calls.getD f.name []).filter (!closed.contains ·)
-        let why := if missing.all (fun g => !trees.contains g) then "translated, calls a function outside the subset (or a runtime-less callee)" else "translated, calls a function that is itself not closed"
-        reasons := bump why reasons
-      else
-        let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
-        let why :=
-          if sig then "not translated: a uintN/sintN/Float/function/string-buffer type in the signature"
+    for (n, v, f, _) in log do
+      if cov.contains n then continue
+      let why :=
+        if v == "tree" then "checked, calls a function without a checked tree"
+        else if v != "untranslated" then s!"translated, {v}"
+        else
+          let sig := !(f.params.all fun (_, t) => Leanto.Backend.TS.Lower.Ty.safe t) || !Leanto.Backend.TS.Lower.Ty.safe f.ret
+          if sig then
+            let rec kinds : Leanto.IR.Ty → List String
+              | .uint _ => ["uintN"] | .sint _ => ["sintN"] | .float => ["Float"]
+              | .strBuf => ["string buffer"] | .fn .. => ["function"]
+              | _ => []
+            let ks := (f.ret :: f.params.map (·.2)).flatMap kinds |>.eraseDups
+            s!"not translated: signature type {", ".intercalate ks}"
           else match f.body.findSome? (blockerS primKnown) with
             | some r => s!"not translated: {r}"
             | none => "not translated: another construct (an option, a match shape, a name clash, an update)"
-        reasons := bump why reasons
-    -- the greatest set of translated functions whose bodies the checker `goodB`
-    -- (Correctness/Target/TS/Stmt.lean) takes, calling only members of the set
-    -- the markers `opName op` of the primitives written as `opq` nodes: tier 1 names those
-    -- whose host model is proved (`Correctness.Target.TS.provenOps`), tier 2 all of them
-    let marker (ops : List Leanto.IR.Prim) (f : Name) : Bool := ops.any fun op => Correctness.Target.TS.opName op == f
-    let fixpoint (ops : List Leanto.IR.Prim) : Std.HashSet Name := Id.run do
-      let mut cov : Std.HashSet Name := trees.fold (init := {}) fun acc n _ => acc.insert n
-      let mut again := true
-      while again do
-        again := false
-        for f in all do
-          if cov.contains f.name && !(Correctness.Target.TS.goodB types (fun g => cov.contains g || marker ops g) f.body) then
-            cov := cov.erase f.name
-            again := true
-      return cov
-    let cov := fixpoint Correctness.Target.TS.provenOps
-    let cov2 := fixpoint Correctness.Target.TS.opqOps
-    let proved := all.filter fun f => cov.contains f.name
-    let proved2 := all.filter fun f => cov2.contains f.name && !cov.contains f.name
-    -- which primitives the tier-2 functions assume
-    let mut assumed : Std.HashMap String Nat := {}
-    for f in proved2 do
-      let ps := (f.body.flatMap opsS).eraseDups
-      for q in ps do
-        if !Correctness.Target.TS.provenOps.any (· == q) then
-          assumed := assumed.insert q.name (assumed.getD q.name 0 + 1)
-    let mut feats : Std.HashMap String Nat := {}
-    let mut only : Std.HashMap String Nat := {}
-    for f in all do
-      if closed.contains f.name && !(cov.contains f.name) then
-        let fs := (f.body.flatMap (featS (cov.contains ·))).eraseDups
-        for t in fs do feats := feats.insert t (feats.getD t 0 + 1)
-        if fs.length == 1 then only := only.insert fs.head! (only.getD fs.head! 0 + 1)
-    IO.println "closed, not yet proved: constructs used (functions) / functions needing only it"
-    for (t, n) in (feats.toList.toArray.qsort fun a b => a.2 > b.2).toList.take 25 do
-      IO.println s!"  {n}  {only.getD t 0}  {t}"
-    IO.println s!"{all.size} functions in {ms.size} modules: {proved.size} proved by sim_call outright (Correctness/Target/TS/Calls.lean), {proved2.size} more proved assuming the host model of the primitives they use (HostGood: below), {closed.size} translated with every callee translated"
-    IO.println "primitives assumed (functions using each; HostGood is a hypothesis for them):"
-    for (q, n) in (assumed.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList do
-      IO.println s!"  {n}  {q}"
+      reasons := bump why reasons
+    IO.println s!"{cov.size} of {log.size} functions covered by ts_call_rep (a checked tree, calling only covered functions)"
     for (r, n) in (reasons.toList.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)).toList.take 40 do
       IO.println s!"  {n}  {r}"
     return 0
@@ -285,7 +251,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       | _ => []
     for m in ms do
       for f in m.fns do
-        match Leanto.Backend.TS.Lower.lowerFn types f with
+        match Leanto.Backend.TS.Lower.lowerFn types (Leanto.Backend.TS.Lower.eraseFixed f) with
         | some _ => IO.println s!"{f.name}\tOK\t"
         | none =>
           let sig := (f.params.map (·.2) ++ [f.ret]).filter (!Leanto.Backend.TS.Lower.Ty.safe ·)

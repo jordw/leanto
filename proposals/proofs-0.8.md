@@ -329,3 +329,15 @@ the memory risk on 4 GB — keep them import-light and split per pass.
 - Model-based runtime proof (spike C) is the cheapest trust removal per
   line: 5 ts arithmetic theorems over an explicit BigInt model, standard
   axioms only.
+
+## Status 2026-12-15: the chain composed (TypeScript, Rust)
+
+The links are composed into one theorem per language,
+`ts_end_to_end` and `rust_end_to_end` (Correctness/EndToEnd/), for every
+function the decidable check `tsE2eOk`/`rsE2eOk` (Leanto/EndToEnd/) accepts.
+The statement, its one remaining hypothesis (`TranscriptionFaithful`: the
+printed transcription computes what the IR evaluator computes on the plain
+IR), the passes and their status, what stays trusted, and the coverage are in
+[docs/end-to-end.md](../docs/end-to-end.md). Deviation from the plan above:
+the passes between the plain IR and the backend need no whole-pass proof,
+because the backends' trees are checked against the plain IR itself.

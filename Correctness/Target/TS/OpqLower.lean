@@ -69,7 +69,7 @@ theorem lowerEs_length {cx : Cx} : ∀ {as : List Expr} {rs : List (TExpr × Nat
 
 theorem primTpl_opq {op : Prim} (hop : OpqOp op) (rs : List (TExpr × Nat)) :
     primTpl op rs = opqTpl op rs := by
-  cases op <;> first | (exfalso; revert hop; decide) | rfl
+  cases op <;> first | (exfalso; revert hop; decide) | rfl | (exfalso; exact Bool.false_ne_true hop)
 
 theorem lowerE_opq {cx : Cx} {op : Prim} {as : List Expr} {r : TExpr × Nat}
     (hop : OpqOp op) (h : lowerE cx (.prim op as) = some r) :

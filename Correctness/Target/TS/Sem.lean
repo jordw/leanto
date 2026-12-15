@@ -68,11 +68,13 @@ def strictEq : TVal → TVal → Option Bool
 
 -- model: ECMAScript binary operators on the types the subset uses: `+ - *` on `bigint`
 -- are exact (H1, Correctness/Runtime/HostTS.lean), `+` on strings concatenates, `+` on
--- `number` adds, `<` and `<=` on `bigint` are the order of the integers.
+-- `number` adds exactly while the sum is below 2^53 (IEEE 754 binary64 represents every
+-- integer up to 2^53, ECMA-262 Number::add rounds to nearest; above it the model has no
+-- value), `<` and `<=` on `bigint` are the order of the integers.
 def binOp : BinOp → TVal → TVal → Option TVal
   | .add, .big a, .big b => some (.big (a + b))
   | .add, .str a, .str b => some (.str (a ++ b))
-  | .add, .num a, .num b => some (.num (a + b))
+  | .add, .num a, .num b => if a + b < 2 ^ 53 then some (.num (a + b)) else none
   | .sub, .big a, .big b => some (.big (a - b))
   | .mul, .big a, .big b => some (.big (a * b))
   | .eqq, a, b => (strictEq a b).map .bool
@@ -98,6 +100,18 @@ def rtCall : String → List TVal → Option TVal
   | "intMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.intMod a b))
   | "intToNat", [.big a] => some (.big (Correctness.Runtime.TS.intToNat a))
   | "intNatAbs", [.big a] => some (.big (Correctness.Runtime.TS.intNatAbs a))
+  | "sintDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintDiv a b))
+  | "sintMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintMod a b))
+  | "sintToNat", [.big a] => some (.big (Correctness.Runtime.TS.sintToNat a))
+  | _, _ => none
+
+-- model: ECMAScript `BigInt.asUintN(bits, bigint)` (ECMA-262, BigInt.asUintN): ℤ(ℝ(bigint)
+-- modulo 2^bits), for a non-negative integer `bits`. Any other global call is a fault.
+def gcallOf : String → List TVal → Option TVal
+  | "BigInt.asUintN", [.num b, .big x] => some (.big (x % 2 ^ b))
+  -- model: ECMAScript `BigInt.asIntN(bits, bigint)` (ECMA-262, BigInt.asIntN): the residue of ℝ(bigint)
+  -- modulo 2^bits, less 2^bits when it is at least 2^(bits-1) (`HostTS.asIntN`).
+  | "BigInt.asIntN", [.num b, .big x] => some (.big (Correctness.Runtime.HostTS.asIntN b x))
   | _, _ => none
 
 -- model: ECMAScript property reads: an own property of an object by name, `length` of an
@@ -206,7 +220,8 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | .num n => some (.big n)
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
-    | .gcall .. | .spread _ | .nonnull _ => none
+    | .gcall f args => do gcallOf f (← evalEs tp d env args)
+    | .spread _ | .nonnull _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

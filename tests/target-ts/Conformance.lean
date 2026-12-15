@@ -33,6 +33,8 @@ namespace Conform
 partial def rec_ : Val → Option TVal
   | .nat n => some (.big n)
   | .int i => some (.big i)
+  | .uint _ n => some (.big n)
+  | .sint _ i => some (.big i)
   | .bool b => some (.bool b)
   | .str s => some (.str s)
   | .char c => some (.str (String.singleton c))
@@ -59,6 +61,11 @@ partial def tj : TVal → Json
 def draws : Ty → Option (List Val)
   | .nat => some [.nat 0, .nat 1, .nat 2, .nat 7, .nat 10]
   | .int => some [.int (-5), .int (-1), .int 0, .int 3, .int 12]
+  -- fixed widths: values in range, the ends included (what a caller can pass)
+  | .uint b => if b == 8 || b == 16 || b == 32 || b == 64 then
+      some [.uint b 0, .uint b 1, .uint b 7, .uint b (2 ^ b - 1)] else none
+  | .sint b => if b == 8 || b == 16 || b == 32 || b == 64 then
+      some [.sint b (-(2 ^ (b - 1))), .sint b (-1), .sint b 0, .sint b 3, .sint b (2 ^ (b - 1) - 1)] else none
   | .bool => some [.bool false, .bool true]
   | .string => some [.str "", .str "a", .str "hello", .str "a,b"]
   | .char => some [.char 'a', .char 'Z']
@@ -89,7 +96,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := {}
     for m in ms do
       for f in m.fns do
-        if let some tf := Leanto.Backend.TS.Lower.lowerFn types f then fns := fns.insert f.name tf
+        if let some tf := Leanto.Backend.TS.Lower.lowerFn types (Leanto.Backend.TS.Lower.eraseFixed f) then fns := fns.insert f.name tf
     let tp : TProg := { fns }
     let mut cases : Array Json := #[]
     let mut called := 0
@@ -134,7 +141,7 @@ unsafe def main (args : List String) : IO UInt32 := do
             ("ts", match ts with | some v => tj v | none => Json.null)])
     IO.FS.writeFile out (Json.arr cases).compress
     IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions where the tree evaluator faults and the IR does not, {bad.size} differ"
-    for f in faulted.toList.take 12 do IO.println s!"  tree evaluator faults: {f}"
+    for f in faulted.toList do IO.println s!"  tree evaluator faults: {f}"
     for b in bad.toList.take 20 do IO.println s!"DIFFER {b}"
     return if bad.isEmpty then 0 else 1
   | _ =>
