@@ -12,6 +12,7 @@ import Leanto.Contract
 import Leanto.ExploreRecord
 import Leanto.Transcribe
 import Leanto.Validate
+import Leanto.EndToEnd
 
 /-!
 # The `leanto` command line
@@ -51,7 +52,11 @@ def usage : String :=
                                                   warnings for accidentally superlinear Lean source,
                                                   errors (exit 1, nothing written) with =error
                                                   --validate: each exported function's doc comment says
-                                                  whether its plain IR's transcription is proved equal to it
+                                                  whether its plain IR's transcription is proved equal to it,
+                                                  or that it is proved end to end (TypeScript, Rust)
+                                                  --require-proved (implies --validate): refuse, writing
+                                                  nothing, if an exported function is not proved end to end
+                                                  (docs/correctness.md, \"End to end\")
        leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
@@ -209,7 +214,7 @@ def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
 /-- The verdicts of `mod`'s exported functions (`gen --validate`, `validate`):
 their plain IR, transcribed and proved equal to the functions in the
 environment (Leanto/Validate.lean). `none` if the module does not lower. -/
-def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict)) := do
+def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   let some mods ← lowerModule mod (plain := true) | return none
   let env ← loadEnv mod
   let tagged := Leanto.exportedDecls env
@@ -217,13 +222,13 @@ def validateModule (mod : Name) : IO (Option (Array Leanto.Validate.Verdict)) :=
   -- exported one, proved first); only the exported ones get a verdict
   let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   let vs ← Leanto.Validate.verdicts env fns
-  return some (vs.filter fun v => tagged.contains v.fn)
+  return some (vs.filter fun v => tagged.contains v.fn, mods)
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
 verdict; `--verbose` adds the first error of each failed proof. -/
 def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
   validateRef.set true
-  let some vs ← validateModule mod | return 1
+  let some (vs, _) ← validateModule mod | return 1
   for v in vs do
     IO.println s!"{v.fn} {if v.proved then "proved" else s!"tested only: {v.why}"}"
     if verbose && !v.detail.isEmpty then IO.println s!"  {v.detail}"
@@ -504,6 +509,51 @@ def staleRecords (o : GenOptions) : IO Bool := do
   Leanto.ExploreRecord.report l
   return !l.stale.isEmpty
 
+/-- Proved end to end (Leanto/EndToEnd.lean): each exported function of `mods`
+(the IR `emit` reads) and the first link of the chain that fails for it, if
+one does. Link 1 is `--validate`'s verdict (`verdicts`, with the plain IR it
+transcribed); links 2 to 4 are the language's (`Lang.endToEnd`). A function
+the language's check rejects because of a function a pass changed (its
+declaration differs from the plain one) is put in the `passes` bucket, named
+by the first pass (`stages`) after which it differs. -/
+def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leanto.IR.Module)
+    (stages : Array (String × Array Leanto.IR.Module))
+    (verdicts : Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) :
+    IO (Array (Name × Option Leanto.EndToEnd.Gap)) := do
+  let exported := mods.foldl (fun acc m => acc ++ ((m.fns.filter (·.exported)).map (·.name)).toArray) #[]
+  let some e2e := lang.endToEnd
+    | return exported.map fun f => (f, some (Leanto.EndToEnd.noBackendProof lang.name))
+  let some (vs, plainMods) := verdicts
+    | return exported.map fun f =>
+        (f, some { link := "transcription", why := "not validated (gen --validate proves it)" })
+  let proved : Std.HashMap Name Leanto.Validate.Verdict := vs.foldl (fun m v => m.insert v.fn v) {}
+  let plain := Leanto.IR.Eval.Program.ofModules plainMods
+  let rest := e2e mod o mods plain exported.toList
+  let restOf : Std.HashMap Name (Option (Name × String)) := rest.foldl (fun m (f, g) => m.insert f g) {}
+  -- what the evaluator reads of a declaration, as text, to compare two of them
+  let key (f : Leanto.IR.FnDecl) : String :=
+    (Lean.Json.arr #[Lean.toJson (f.params.map (·.1)), Lean.Json.arr (f.params.map (Lean.toJson ·.2)).toArray,
+      Lean.toJson f.ret, Lean.Json.arr (f.body.map Leanto.IR.Stmt.toJson).toArray]).compress
+  let declIn (ms : Array Leanto.IR.Module) (g : Name) : Option Leanto.IR.FnDecl :=
+    ms.findSome? fun m => m.fns.find? (·.name == g)
+  return exported.map fun f =>
+    match proved[f]? with
+    | none => (f, some { link := "transcription", why := "not validated" })
+    | some v =>
+      if !v.proved then (f, some { link := "transcription", why := v.why }) else
+      match restOf[f]? with
+      | some none => (f, none)
+      | none => (f, some { link := "target", why := "not checked" })
+      | some (some (g, why)) =>
+        let p := (plain.fns[g]?).map key
+        let changed := stages.toList.find? fun (_, ms) => (declIn ms g).map key != p
+        match p, changed with
+        | some _, some (pass, _) =>
+          (f, some { link := "passes", why := s!"{pass} changed {g}" })
+        | _, _ =>
+          let link := if why.startsWith "primitive" then "runtime" else "target"
+          (f, some { link, why := if g == f then why else s!"{g}: {why}" })
+
 unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO UInt32 := do
   if let some code ← lang.prepare o then return code
   if o.proofs.isEmpty && (o.requireSpec.isSome || o.checkBlocks || !o.explored.isEmpty) then
@@ -519,12 +569,13 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
-  let mods ← if !o.validate then pure mods else
+  let loweredMods := mods
+  let (mods, verdicts) ← if !o.validate then pure (mods, none) else
     match ← validateModule mod with
     | none => return 1
-    | some vs =>
+    | some (vs, plain) =>
       IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"
-      pure (Leanto.Validate.attach mods vs)
+      pure (Leanto.Validate.attach mods vs, some (vs, plain))
   -- `--proofs`: each public function's contract, printed in its doc comment
   -- by every backend (one renderer: Backend/Common.lean). Without it
   -- nothing changes.
@@ -544,6 +595,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   if let some e := Leanto.Backend.Paths.moduleClashBy lang.name lang.moduleFile (mods.map (·.name)) then
     IO.eprintln s!"error: {e}"; return 1
   let mods := Leanto.IR.dropUnusedTypeParams mods
+  let mut stages : Array (String × Array Leanto.IR.Module) := #[("lowering (Leanto/TailLoop.lean, loops)", loweredMods), ("dropUnusedTypeParams", mods)]
   -- a codec that could not check what Lean's types promise is not written
   -- (docs/limitations.md, "JSON codecs")
   if tsCodecs then
@@ -554,12 +606,16 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- type parameters that print like each other or like a type they see
   -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
   let mods := Leanto.Backend.TyVars.renameTyVars mods
+  stages := stages.push ("renameTyVars", mods)
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  stages := stages.push ("eraseOptionBoxes", mods)
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
+  stages := stages.push ("dropUnitLets", mods)
   -- tail recursion `Lower` kept because a closure captures a parameter: a
   -- loop in Rust, whose closures capture clones (Leanto/TailLoop.lean)
   let mods := if langCode == "rs" then Leanto.IR.tailLoops mods else mods
+  stages := stages.push ("tailLoops (Leanto/TailLoop.lean)", mods)
   -- arrays nothing else holds, in variables, structure fields and across
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
@@ -570,8 +626,27 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- `step_consume`) for a state machine the host drives (Leanto/Own.lean, "The boundary with host code")
   let mods := if ["ts", "rb", "java", "go"].contains langCode then Leanto.IR.Own.run mods (sharedConsts := langCode == "rb") (hostConsume := true)
     else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
+  stages := stages.push ("Own (Leanto/Own.lean)", mods)
   let mods := if langCode == "rs" then mods else Leanto.IR.InPlace.inPlace
     { strings := langCode != "ts" } mods
+  stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
+  -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
+  -- its label (with --validate), the summary line, and --require-proved
+  let gaps ← endToEndGaps lang mod o mods stages verdicts
+  IO.eprintln (Leanto.EndToEnd.summary lang.name gaps)
+  if o.requireProved then
+    let bad := gaps.filter (·.2.isSome)
+    unless bad.isEmpty do
+      let fns := mods.foldl (fun m md => md.fns.foldl (fun m f => m.insert f.name f) m) ({} : Std.HashMap Name Leanto.IR.FnDecl)
+      for (f, g) in bad do
+        let loc := match fns[f]?.bind (·.source) with
+          | some l => s!"{l.file}:{l.line}:{l.col}: "
+          | none => ""
+        IO.eprintln s!"{loc}error: --require-proved: {f} is not proved end to end ({lang.name}): {(g.map Leanto.EndToEnd.Gap.render).getD ""}"
+      IO.eprintln s!"leanto: --require-proved: {bad.size} exported function(s) not proved end to end ({lang.name}); nothing written"
+      return 1
+  let mods := if !o.validate then mods else
+    Leanto.EndToEnd.attach (Leanto.EndToEnd.labelLang langCode lang.name) mods gaps
   -- the cost lint (Leanto/CostLint.lean): read-only over the IR, so it
   -- never changes generated code. The append/index/scan/exponential
   -- patterns run over the lowered IR (`lintMods`); the `copy` pattern
@@ -671,6 +746,8 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
   | "--validate" :: rest, o => if o.validate then none else genOptions lang rest { o with validate := true }
+  | "--require-proved" :: rest, o =>
+    if o.requireProved then none else genOptions lang rest { o with requireProved := true, validate := true }
   | "--cost-lint" :: v :: rest, o =>
     if o.costLint != "warn" || !["warn", "error", "off"].contains v then none
     else genOptions lang rest { o with costLint := v }

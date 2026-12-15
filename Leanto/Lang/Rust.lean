@@ -1,5 +1,6 @@
 import Leanto.Lang
 import Leanto.Backend.Rust
+import Leanto.EndToEnd.Rust
 
 /-! # `leanto gen --to rs` (Leanto/Lang.lean) -/
 
@@ -31,5 +32,9 @@ def rs : Lang where
       let h ← IO.FS.Handle.mk path .append
       for l in log do h.putStrLn l
     return .ok <| pkg o Runtime.rust files
+  endToEnd := some fun mod o mods plain fns =>
+    let (_, log, trees) := Rust.generateLog mod mods (codecs := !o.noCodecs) (borrow := o.borrowParams)
+      (api := o.jsonApi)
+    Leanto.EndToEnd.rsGaps trees log plain fns
 
 end Leanto.Langs

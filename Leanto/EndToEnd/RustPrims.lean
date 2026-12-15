@@ -1,0 +1,25 @@
+import Leanto.IR.Prim
+
+/-!
+# Rust primitives whose runtime function is linked to its proof (link 4)
+
+The Rust semantics (Correctness/Target/Rust/Sem.lean) evaluates a primitive as
+the IR does (`evalPrim`); the generated Rust calls a runtime function or a host
+operator for it. A primitive is *linked* when Correctness/EndToEnd/RustPrims.lean
+proves, for it, that the runtime function (as Correctness/Runtime/Rust*.lean
+transcribes it from `runtime/rs/rt.rs`) returns the value `evalPrim` returns,
+on every argument the IR evaluator accepts (`RustLink`, `rustLink_of_linked`).
+A function that evaluates any other primitive is not proved end to end.
+-/
+
+namespace Leanto.EndToEnd
+
+open Leanto.IR
+
+/-- The linked primitives (the table `Correctness.EndToEnd.rustLink_of_linked`
+proves, entry by entry). -/
+def rustLinkedPrims : List Prim := []
+
+def rustLinked (op : Prim) : Bool := rustLinkedPrims.contains op
+
+end Leanto.EndToEnd

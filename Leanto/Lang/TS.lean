@@ -1,6 +1,7 @@
 import Leanto.Lang
 import Leanto.Backend.TSCodec
 import Leanto.Backend.TSPackage
+import Leanto.EndToEnd.TS
 
 /-! # `leanto gen --to ts` (Leanto/Lang.lean) -/
 
@@ -27,5 +28,6 @@ def ts : Lang where
       return .error 1
     let style := (o.tsImports.bind TSImports.ImportStyle.ofString?).getD .ts
     return .ok <| TSPackage.apply (o.runtime.getD .file) (TSCodec.generate mods style (!o.noCodecs) o.jsonApi)
+  endToEnd := some fun _ _ mods plain fns => Leanto.EndToEnd.tsGaps mods plain fns
 
 end Leanto.Langs
