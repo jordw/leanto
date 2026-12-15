@@ -18,8 +18,11 @@ open Leanto.IR
 
 /-- The linked primitives (the table `Correctness.EndToEnd.rustLink_of_linked`
 proves, entry by entry). -/
-def rustLinkedPrims : List Prim := []
+def rustLinkedPrims : List Prim := [
+  .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
+  .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
+  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or]
 
-def rustLinked (op : Prim) : Bool := rustLinkedPrims.contains op
+def rustLinked (op : Prim) : Bool := rustLinkedPrims.any fun q => decide (q = op)
 
 end Leanto.EndToEnd

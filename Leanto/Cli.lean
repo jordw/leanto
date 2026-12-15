@@ -634,6 +634,15 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- its label (with --validate), the summary line, and --require-proved
   let gaps ← endToEndGaps lang mod o mods stages verdicts
   IO.eprintln (Leanto.EndToEnd.summary lang.name gaps)
+  -- `LEANTO_E2E_LOG=<file>`: append each exported function's verdict,
+  -- `<lang>\t<function>\tproved` or `<lang>\t<function>\t<link>\t<why>`
+  -- (tests/e2e/coverage.sh); no effect on the output
+  if let some path := (← IO.getEnv "LEANTO_E2E_LOG") then
+    let h ← IO.FS.Handle.mk path .append
+    for (f, g) in gaps do
+      h.putStrLn <| match g with
+        | none => s!"{langCode}\t{f}\tproved"
+        | some g => s!"{langCode}\t{f}\t{g.link}\t{g.why}"
   if o.requireProved then
     let bad := gaps.filter (·.2.isSome)
     unless bad.isEmpty do
