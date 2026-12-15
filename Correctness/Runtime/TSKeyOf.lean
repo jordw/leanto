@@ -132,4 +132,44 @@ theorem esc_prefix (n m : Nat) (hn : n < 0xD800 ∨ (0xDFFF < n ∧ n < 0x110000
     · rw [esc_raw n sn (by omega), esc_raw m sm (by omega)] at h
       exact raw_prefix n m hn hm r r' h
 
+theorem esc_ne_34 (n : Nat) (hn : n < 0xD800 ∨ (0xDFFF < n ∧ n < 0x110000)) (r : Units) :
+    ∀ r', esc n ++ r ≠ 34 :: r' := by
+  intro r' h
+  by_cases sn : Special n
+  · rw [esc_special n sn] at h
+    simp at h
+  · by_cases ln : n < 32
+    · rw [esc_hex n sn ln] at h; simp at h
+    · rw [esc_raw n sn (by omega)] at h
+      unfold encCP at h
+      have h34 : n ≠ 34 := fun e => sn (Or.inl e)
+      by_cases h2 : n < 0x10000 <;> simp only [h2, ↓reduceIte, List.cons_append, List.nil_append, List.cons.injEq] at h <;> omega
+
+/-- The body of `JSON.stringify(s)`: each code point through `esc`. -/
+def jbody (xs : List Char) : Units := xs.flatMap fun c => esc c.val.toNat
+
+theorem jbody_prefix : ∀ (xs ys : List Char) (r r' : Units),
+    jbody xs ++ 34 :: r = jbody ys ++ 34 :: r' → xs = ys ∧ r = r'
+  | [], [], r, r', h => by
+    simp only [jbody, List.flatMap_nil, List.nil_append, List.cons.injEq, true_and] at h
+    exact ⟨rfl, h⟩
+  | [], c :: ys, r, r', h => by
+    exfalso
+    simp only [jbody, List.flatMap_nil, List.flatMap_cons, List.nil_append] at h
+    rw [List.append_assoc] at h
+    exact esc_ne_34 c.val.toNat (char_valid c) _ _ h.symm
+  | c :: xs, [], r, r', h => by
+    exfalso
+    simp only [jbody, List.flatMap_nil, List.flatMap_cons, List.nil_append] at h
+    rw [List.append_assoc] at h
+    exact esc_ne_34 c.val.toNat (char_valid c) _ _ h
+  | c :: xs, d :: ys, r, r', h => by
+    simp only [jbody, List.flatMap_cons] at h
+    rw [List.append_assoc, List.append_assoc] at h
+    obtain ⟨h1, h2⟩ := esc_prefix _ _ (char_valid c) (char_valid d) _ _ h
+    have hc : c = d := char_eq_of_toNat c d h1
+    subst hc
+    obtain ⟨e1, e2⟩ := jbody_prefix xs ys r r' h2
+    exact ⟨by rw [e1], e2⟩
+
 end Correctness.Runtime.TSString
