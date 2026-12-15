@@ -398,6 +398,31 @@ def GoLink : Prim → Prop
         Denotes2 ap p f xs g →
         runM (evalPrim ap .array_foldl [f, init, .array xs.toArray, .nat 0, .nat xs.length]) p s = .ok (v, s') →
         v = goFoldl xs init g)
+  | .array_all =>       (∀ (xs : List Val) (f : Val) (a b : GoNat) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), a.Ok → b.Ok → GoLen xs.length → DenotesQ ap p f xs g →
+        runM (evalPrim ap .array_all [.array xs.toArray, f, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+        v = .bool (goAll (sliceExtract xs a b) g)) ∧
+      (∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+        runM (evalPrim ap .array_all [.array xs.toArray, f, .nat 0, .nat xs.length]) p s = .ok (v, s') →
+        v = .bool (goAll xs g))
+  | .array_any =>       (∀ (xs : List Val) (f : Val) (a b : GoNat) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), a.Ok → b.Ok → GoLen xs.length → DenotesQ ap p f xs g →
+        runM (evalPrim ap .array_any [.array xs.toArray, f, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+        v = .bool (goAny (sliceExtract xs a b) g)) ∧
+      (∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+        runM (evalPrim ap .array_any [.array xs.toArray, f, .nat 0, .nat xs.length]) p s = .ok (v, s') →
+        v = .bool (goAny xs g))
+  | .array_filter =>
+      (∀ (f : Val) (xs : List Val) (a b : GoNat) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), a.Ok → b.Ok → GoLen xs.length → DenotesP ap p f xs g →
+        runM (evalPrim ap .array_filter [f, .array xs.toArray, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+        v = .array (goFilter (sliceExtract xs a b) g).toArray) ∧
+      (∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+        (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+        runM (evalPrim ap .array_filter [f, .array xs.toArray, .nat 0, .nat xs.length]) p s = .ok (v, s') →
+        v = .array (goFilter xs g).toArray)
   | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
       runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
@@ -799,7 +824,7 @@ theorem link_list_all : GoLink .list_all := by
   have := keep_denotes xs s keep s2 hd h3
   subst this
   rw [goAll_eq]
-  simp [List.all_map, Function.comp_def]
+  rw [List.all_map]; rfl
 
 theorem link_list_any : GoLink .list_any := by
   intro xs f g ap p s s' v hd h
@@ -813,7 +838,7 @@ theorem link_list_any : GoLink .list_any := by
   have := keep_denotes xs s keep s2 hd h3
   subst this
   rw [goAny_eq]
-  simp [List.any_map, Function.comp_def]
+  rw [List.any_map]; rfl
 
 theorem link_list_head : GoLink .list_head := by
   intro xs z ap p s s' v h
@@ -1567,6 +1592,117 @@ theorem link_array_foldl : GoLink .array_foldl := by
     rw [e] at h8
     exact foldlM_denotes xs init _ v s' hd h8
 
+
+theorem denotesP_sub {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Bool}
+    {xs sub : List Val} (hsub : ∀ x ∈ sub, x ∈ xs) (hd : DenotesP ap p f xs g) : DenotesP ap p f sub g :=
+  fun x hx => hd x (hsub x hx)
+
+theorem take_drop_full (xs : List Val) : (xs.drop 0).take (xs.length - 0) = xs := by simp
+
+theorem array_filter_run {f : Val} {xs : List Val} {s e : Nat} {g : Val → Bool}
+    {ap : Val → List Val → EvalM Val} {p : Program} {st st' : EvalState} {v : Val}
+    (hd : DenotesP ap p f xs g)
+    (h : runM (evalPrim ap .array_filter [f, .array xs.toArray, .nat s, .nat e]) p st = .ok (v, st')) :
+    v = .array (goFilter ((xs.drop s).take (e - s)) g).toArray := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p st = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hi, hs2⟩ := natOf_ok h3
+  cases hi; subst hs2
+  obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hj, hs3⟩ := natOf_ok h5
+  cases hj; subst hs3
+  obtain ⟨k, s4, h7, h8⟩ := runM_bind_inv _ _ _ _ _ _ h6
+  obtain ⟨hk, hs4⟩ := natOf_ok h7
+  cases hk; subst hs4
+  obtain ⟨keep, s5, h9, h10⟩ := runM_bind_inv _ _ _ _ _ _ h8
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h10
+  have := keep_denotes _ _ keep s5 (denotesP_sub (by simpa using sub_mem xs s e) hd) (by simpa using h9)
+  subst this
+  show Val.array _ = Val.array _
+  congr 1
+  rw [goFilter_eq, ← filter_zip]
+
+theorem link_array_filter : GoLink .array_filter := by
+  constructor
+  · intro f xs a b g ap p s s' v ha hb hl hd h
+    rw [array_filter_run hd h, ← sliceExtract_eq xs ha hb hl]
+  · intro f xs g ap p s s' v hd h
+    rw [array_filter_run hd h, take_drop_full]
+
+theorem array_all_run {f : Val} {xs : List Val} {s e : Nat} {g : Val → Bool}
+    {ap : Val → List Val → EvalM Val} {p : Program} {st st' : EvalState} {v : Val}
+    (hd : DenotesP ap p f xs g)
+    (h : runM (evalPrim ap .array_all [.array xs.toArray, f, .nat s, .nat e]) p st = .ok (v, st')) :
+    v = .bool (goAll ((xs.drop s).take (e - s)) g) := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p st = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hi, hs2⟩ := natOf_ok h3
+  cases hi; subst hs2
+  obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hj, hs3⟩ := natOf_ok h5
+  cases hj; subst hs3
+  obtain ⟨k, s4, h7, h8⟩ := runM_bind_inv _ _ _ _ _ _ h6
+  obtain ⟨hk, hs4⟩ := natOf_ok h7
+  cases hk; subst hs4
+  obtain ⟨keep, s5, h9, h10⟩ := runM_bind_inv _ _ _ _ _ _ h8
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h10
+  have := keep_denotes _ _ keep s5 (denotesP_sub (by simpa using sub_mem xs s e) hd) (by simpa using h9)
+  subst this
+  show Val.bool _ = Val.bool _
+  congr 1
+  rw [goAll_eq]
+  rw [List.all_map]; rfl
+
+theorem link_array_all : GoLink .array_all := by
+  constructor
+  · intro xs f a b g ap p s s' v ha hb hl hd h
+    rw [array_all_run hd h, ← sliceExtract_eq xs ha hb hl]
+  · intro xs f g ap p s s' v hd h
+    rw [array_all_run hd h, take_drop_full]
+
+theorem array_any_run {f : Val} {xs : List Val} {s e : Nat} {g : Val → Bool}
+    {ap : Val → List Val → EvalM Val} {p : Program} {st st' : EvalState} {v : Val}
+    (hd : DenotesP ap p f xs g)
+    (h : runM (evalPrim ap .array_any [.array xs.toArray, f, .nat s, .nat e]) p st = .ok (v, st')) :
+    v = .bool (goAny ((xs.drop s).take (e - s)) g) := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p st = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hi, hs2⟩ := natOf_ok h3
+  cases hi; subst hs2
+  obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨hj, hs3⟩ := natOf_ok h5
+  cases hj; subst hs3
+  obtain ⟨k, s4, h7, h8⟩ := runM_bind_inv _ _ _ _ _ _ h6
+  obtain ⟨hk, hs4⟩ := natOf_ok h7
+  cases hk; subst hs4
+  obtain ⟨keep, s5, h9, h10⟩ := runM_bind_inv _ _ _ _ _ _ h8
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h10
+  have := keep_denotes _ _ keep s5 (denotesP_sub (by simpa using sub_mem xs s e) hd) (by simpa using h9)
+  subst this
+  show Val.bool _ = Val.bool _
+  congr 1
+  rw [goAny_eq]
+  rw [List.any_map]; rfl
+
+theorem link_array_any : GoLink .array_any := by
+  constructor
+  · intro xs f a b g ap p s s' v ha hb hl hd h
+    rw [array_any_run hd h, ← sliceExtract_eq xs ha hb hl]
+  · intro xs f g ap p s s' v hd h
+    rw [array_any_run hd h, take_drop_full]
+
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -1659,6 +1795,9 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_of_nat w
   case list_find => exact link_list_find
   case array_foldl => exact link_array_foldl
+  case array_filter => exact link_array_filter
+  case array_all => exact link_array_all
+  case array_any => exact link_array_any
   case list_partition => exact link_list_partition
   case list_foldr => exact link_list_foldr
   case list_zip => exact link_list_zip
