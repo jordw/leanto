@@ -86,7 +86,7 @@ PRINTER_FUNCS = {
     "TS": ["prim", "primIndex", "uintPrim", "sintPrim", "binOps"],
     "Ruby": ["prim", "uintPrim", "sintPrim", "binOps"],
     "Python": ["prim", "uintPrim", "sintPrim", "binOps"],
-    "Java": ["prim", "uintPrim", "sintPrim", "isBigCompare"],
+    "Java": ["bPrim", "uintPrim", "sintPrim", "isBigCompare"],
     "Go": ["prim", "uintPrim", "sintPrim", "eqTy", "tmapPrim", "fallbackPrim"],
     "Rust": ["primP", "uintPrim", "sintPrim", "normE"],
 }
