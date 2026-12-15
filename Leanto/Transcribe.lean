@@ -458,6 +458,7 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
       -- instances when the IR passes none), the IR's arguments in order
       let mut s := s!"(@{g}"
       let mut rest := args
+      let mut wants := (env.paramTys.getD f []).map containerHead?
       for b in sig.binders do
         match b with
         | .typeParam | .implicit => s := s ++ " _"
@@ -465,12 +466,14 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
           if sig.instArgs then
             let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
             rest := r
+            wants := wants.drop 1
             s := s ++ s!" ({← valText env a})"
           else s := s ++ " _"
         | .explicit =>
           let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
           rest := r
-          s := s ++ s!" ({← valText env a})"
+          s := s ++ s!" ({← valText env a (wants.head?.getD none)})"
+          wants := wants.drop 1
       unless rest.isEmpty do throw s!"call {f}: more arguments than its signature"
       pure (s ++ ")")
   | .prim op args => primText env op.name args want
