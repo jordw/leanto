@@ -348,7 +348,32 @@ def FnOk (G : Fns) (params : List (String × Ty)) (ret : Ty) (body : List Stmt) 
 
 end Leanto.Denote
 
+/-! ## The IR as a Lean term
+
+`gen --validate` states `FnOk` about a function's IR itself: the value is
+turned into the Lean term that builds it by derived `ToExpr` instances (no IR
+printer is trusted), and added to the environment as a definition. -/
+
+deriving instance Lean.ToExpr for Leanto.IR.Ty
+deriving instance Lean.ToExpr for Leanto.IR.Lit
+deriving instance Lean.ToExpr for Leanto.IR.FloatPrim
+deriving instance Lean.ToExpr for Leanto.IR.TmapPrim
+deriving instance Lean.ToExpr for Leanto.IR.Prim
+deriving instance Lean.ToExpr for Leanto.IR.Expr, Leanto.IR.Arm, Leanto.IR.Stmt
+
 namespace Leanto.Denote
+
+/-- The Lean text of a covered type (for the meaning `gen --validate` states;
+a wrong text only makes the kernel's check fail). -/
+def STy.text : STy → String
+  | .nat => "Leanto.Denote.STy.nat"
+  | .int => "Leanto.Denote.STy.int"
+  | .bool => "Leanto.Denote.STy.bool"
+  | .string => "Leanto.Denote.STy.string"
+  | .unit => "Leanto.Denote.STy.unit"
+  | .list t => s!"(Leanto.Denote.STy.list {t.text})"
+  | .option t => s!"(Leanto.Denote.STy.option {t.text})"
+  | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

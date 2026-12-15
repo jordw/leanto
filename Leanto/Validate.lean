@@ -1,6 +1,7 @@
 import Lean
 import Leanto.IR
 import Leanto.Transcribe
+import Leanto.Denote
 
 /-!
 # Translation validation (`leanto gen --validate`, `leanto validate`; proofs-0.8 M2)
@@ -44,6 +45,12 @@ structure Verdict where
   why : String := ""
   /-- for `leanto validate --verbose`: the first error of the failed proof -/
   detail : String := ""
+  /-- the kernel accepted `f_ir` as the denotation of the plain IR's body
+  (`Leanto.Denote.FnOk`, against one meaning of all the module's denoted
+  functions): link 1 needs no transcription hypothesis for it -/
+  denoted : Bool := false
+  /-- why it is not denoted (one line; empty when it is) -/
+  denWhy : String := ""
 
 def Verdict.label (v : Verdict) : String :=
   if v.proved then labelProved else labelTested v.why
@@ -172,6 +179,123 @@ def verdictOf (fn : Name) (r : Except String MessageLog) : IO Verdict := do
     | [] => return { fn, proved := true }
     | bad :: _ => return { fn, proved := false, why := s!"the proof uses the axiom {bad}" }
 
+/-! ## Link 1 without the hypothesis: the denotation (Leanto/Denote.lean)
+
+For the printed functions whose types the denotation covers, one meaning `G`
+of them all is stated (`leantoDenG<i>`: each function's name, its covered
+parameter and result types, and its printed `f_ir`, uncurried), and for each
+one `FnOk G params ret body sem` is proved, with `params ret body` its plain
+IR as a term (`ToExpr`), by `refine ⟨_, rfl, ?_⟩` (the denotation computes)
+and one unfolding of `f_ir` (`f_ir.eq_def`) closed by `kernel_rfl` (the kernel
+checks that the unfolded `f_ir` is the denotation). A function that fails is
+dropped from `G`, with every function that calls it, and the rest are proved
+again against the smaller `G`, until all of `G` is proved: that is `GOk` for the
+program (Correctness/Transcription/Sound.lean), so `transcription_faithful`
+holds for each of them. -/
+
+/-- Add the definition `n : ty := val` (checked by the kernel). -/
+def addDef (env : Environment) (n : Name) (ty val : Expr) : IO (Except String Environment) := do
+  try
+    let decl := Declaration.defnDecl
+      { name := n, levelParams := [], type := ty, value := val, hints := .abbrev, safety := .safe }
+    let (_, st) ← (Lean.addDecl decl).toIO { fileName := "<leanto>", fileMap := default } { env }
+    return .ok st.env
+  catch e => return .error (toString e)
+
+/-- The term `x.2.2…1` that is the `i`-th argument of an uncurried tuple. -/
+def argProj (i : Nat) : String := "x" ++ String.join (List.replicate i ".2") ++ ".1"
+
+/-- The functions of `printed` that the kernel accepts as the denotation of
+their plain IR, and why each other one is not. -/
+def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
+    IO (Std.HashMap Name String) := do
+  let mut env := env
+  let mut why : Std.HashMap Name String := {}
+  -- the candidates: covered types, and their IR, name and meaning in the environment
+  let mut cands : Array (IR.FnDecl × Name × Nat) := #[]
+  let mut k := 0
+  for (f, g) in printed do
+    k := k + 1
+    let some ps := f.params.mapM (Denote.ofTy ·.2)
+      | why := why.insert f.name "a parameter type the denotation does not cover"
+    let some r := Denote.ofTy f.ret
+      | why := why.insert f.name "a result type the denotation does not cover"
+    let irTy := ToExpr.toTypeExpr (α := List (String × IR.Ty) × IR.Ty × List IR.Stmt)
+    let r1 ← addDef env (.mkSimple s!"leantoDenIr{k}") irTy (toExpr (f.params, f.ret, f.body))
+    let .ok env1 := r1 | why := why.insert f.name "its IR is not a term"
+    let r2 ← addDef env1 (.mkSimple s!"leantoDenName{k}") (ToExpr.toTypeExpr (α := Name)) (toExpr f.name)
+    let .ok env2 := r2 | why := why.insert f.name "its name is not a term"
+    let args := " ".intercalate ((List.range f.params.length).map argProj)
+    let fn := if f.params.isEmpty then s!"fun _ => {g}" else s!"fun x => {g} {args}"
+    let semText := s!"noncomputable def leantoDenSem{k} : Leanto.Denote.FnSem := " ++
+      s!"⟨[{", ".intercalate (ps.map (·.text))}], {r.text}, {fn}⟩\n"
+    let (env3, res) ← elabChunk semText env2
+    let err ← match res with
+      | .ok msgs => pure ((← errorTexts msgs).head?)
+      | .error e => pure (some e)
+    if let some e := err then
+      why := why.insert f.name s!"its meaning does not elaborate: {oneLine e}"
+      continue
+    env := env3
+    cands := cands.push (f, g, k)
+  -- the rounds: a function that fails leaves `G` with its callers
+  let mut live := cands
+  let mut round := 0
+  let mut done := false
+  while !done && !live.isEmpty do
+    round := round + 1
+    done := true
+    let mut gText := s!"noncomputable def leantoDenG{round} : Leanto.Denote.Fns := fun n =>\n"
+    for (_, _, j) in live do
+      gText := gText ++ s!"  if n = leantoDenName{j} then some leantoDenSem{j} else\n"
+    gText := gText ++ "  none\n"
+    let (envG, resG) ← elabChunk gText env
+    let errG ← match resG with
+      | .ok msgs => pure ((← errorTexts msgs).head?)
+      | .error e => pure (some e)
+    if let some e := errG then
+      for (f, _, _) in live do
+        why := why.insert f.name s!"the meaning of the module's functions does not elaborate: {oneLine e}"
+      live := #[]
+      break
+    env := envG
+    let mut failed : Array Name := #[]
+    for (f, g, j) in live do
+      let args := " ".intercalate ((List.range f.params.length).map argProj)
+      let thm := s!"theorem leantoDen{round}_{j} : Leanto.Denote.FnOk leantoDenG{round} " ++
+        s!"leantoDenIr{j}.1 leantoDenIr{j}.2.1 leantoDenIr{j}.2.2 leantoDenSem{j} := by\n" ++
+        s!"  refine ⟨_, rfl, ?_⟩\n  intro x\n" ++
+        s!"  first\n    | exact ({g}.eq_def {args}).trans (by kernel_rfl)\n    | kernel_rfl\n" ++
+        s!"#print axioms leantoDen{round}_{j}\n"
+      let (env', r) ← elabChunk thm env
+      let v ← verdictOf f.name r
+      if v.proved then
+        env := env'
+      else
+        failed := failed.push f.name
+        -- the first step fails when the denotation does not compute (a form,
+        -- primitive or call outside it); the second when the kernel finds
+        -- the unfolded `f_ir` is not the denotation
+        let first := (v.detail.splitOn "denFn").length > 1
+        why := why.insert f.name (if first then "a form, primitive or call the denotation does not cover"
+          else s!"the kernel does not find f_ir to be its body's denotation ({v.detail})")
+    unless failed.isEmpty do
+      done := false
+      -- the callers of a failed function fail with it
+      let mut gone := failed
+      let mut changed := true
+      while changed do
+        changed := false
+        for (f, _, _) in live do
+          if !gone.contains f.name && (Transcribe.callsS f.body).any gone.contains then
+            gone := gone.push f.name
+            why := why.insert f.name s!"calls a function that is not denoted"
+            changed := true
+      live := live.filter fun (f, _, _) => !gone.contains f.name
+  let mut out : Std.HashMap Name String := why
+  for (f, _, _) in live do out := out.insert f.name ""
+  return out
+
 /-- `verdicts` from given transcriptions: `parts` is `transcribeParts fns`, or
 a changed one (the test of a wrong transcription, tests/validate/Mutant.lean). -/
 def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
@@ -223,6 +347,12 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
       verdict := { v with why := "no proof of the transcription by the automation" }
     byName := byName.insert f.name verdict
     k := k + 1
+  -- link 1 without the hypothesis: which transcriptions are their IR's denotation
+  let den ← denotedOf env printed
+  for (f, _) in printed do
+    if let some v := byName[f.name]? then
+      let w := den.getD f.name "not checked"
+      byName := byName.insert f.name { v with denoted := w.isEmpty, denWhy := w }
   return fns.map fun f =>
     byName.getD f.name { fn := f.name, proved := false, why := "not validated" }
 

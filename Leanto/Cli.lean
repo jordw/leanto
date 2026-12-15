@@ -178,7 +178,10 @@ def loadEnv (mod : Name) : IO Environment := do
         pure #[{ module := Leanto.Validate.hintModule }]
       else pure #[]
     catch _ => pure #[]
-  let env ← importModules (#[{ module := mod }] ++ hints) {} (trustLevel := trustLevel) (loadExts := true)
+  -- the denotation (Leanto/Denote.lean), part of leanto: `gen --validate`
+  -- states each transcription's `FnOk` against it
+  let den : Array Import := if validate then #[{ module := `Leanto.Denote }] else #[]
+  let env ← importModules (#[{ module := mod }] ++ hints ++ den) {} (trustLevel := trustLevel) (loadExts := true)
   if (← batchRef.get) || validate then envCache.set (some (mod, env))
   return env
 
@@ -594,6 +597,11 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
     | none => (f, some { link := "transcription", why := "not validated" })
     | some v =>
       if !v.proved then (f, some { link := "transcription", why := v.why }) else
+      -- the transcription hypothesis is discharged only for a denoted function
+      -- (Correctness/EndToEnd/Transcription.lean): any other keeps it, so it
+      -- is not proved end to end
+      if !v.denoted then
+        (f, some { link := "transcription", why := s!"not covered by the denotation, so under the transcription hypothesis ({v.denWhy})" }) else
       match restOf[f]? with
       | some none => (f, none)
       | none => (f, some { link := "target", why := "not checked" })
