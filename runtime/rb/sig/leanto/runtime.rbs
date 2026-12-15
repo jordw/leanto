@@ -26,6 +26,13 @@ module Leanto
       def initialize: (String what) -> void
     end
 
+    class RecursionTooDeepError < StandardError
+      attr_reader fn: String
+      def initialize: (String fn) -> void
+    end
+
+    def self.too_deep: (Exception _e, String fn) -> RecursionTooDeepError
+
     # Whether the development checks of consuming functions are on, and
     # turning them on or off.
     def self.dev_checks: () -> bool

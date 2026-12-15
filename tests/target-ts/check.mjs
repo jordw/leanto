@@ -117,6 +117,28 @@ function walk(d) {
     e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 }
 
+// An exported function's body as printed: the translated body inside the
+// entry wrapper (Leanto/Backend/TS.lean, docs/limitations.md "Recursion
+// depth"): `try { <body> } catch (e) { throw rt.tooDeep(e, "<name>"); }`, no
+// finally. The wrapper is checked to be exactly that shape and the body
+// inside is compared with the tree; any other body is compared whole.
+function entryBody(all) {
+  const stmts = all.filter(s => !isCheck(s));
+  if (stmts.length !== 1 || stmts[0].kind !== K.TryStatement) return stmts;
+  const t = stmts[0], c = t.catchClause;
+  if (t.finallyBlock || !c || !c.variableDeclaration || c.block.statements.length !== 1) return stmts;
+  const v = c.variableDeclaration.name, th = c.block.statements[0];
+  if (v.kind !== K.Identifier || th.kind !== K.ThrowStatement) return stmts;
+  const call = th.expression;
+  if (call.kind !== K.CallExpression || call.arguments.length !== 2) return stmts;
+  const callee = call.expression;
+  const ok = callee.kind === K.PropertyAccessExpression && callee.expression.kind === K.Identifier &&
+    callee.expression.text === "rt" && callee.name.text === "tooDeep" &&
+    call.arguments[0].kind === K.Identifier && call.arguments[0].text === v.text &&
+    call.arguments[1].kind === K.StringLiteral;
+  return ok ? t.tryBlock.statements : stmts;
+}
+
 let files = 0, fns = 0, bad = 0;
 for (const f of walk(root).filter(f => f.endsWith(".ts.ast.json")).sort()) {
   const textPath = f.slice(0, -".ast.json".length);
@@ -135,7 +157,7 @@ for (const f of walk(root).filter(f => f.endsWith(".ts.ast.json")).sort()) {
     let got;
     try {
       if (!d) fail("function not found in the printed text");
-      got = block(sf, d.body.statements);
+      got = block(sf, entryBody(d.body.statements));
     } catch (e) { console.error(`${textPath}: ${want.name}: ${e.message}`); bad++; continue; }
     if (canon(got) !== canon(want.body)) {
       console.error(`${textPath}: ${want.name}: parsed tree differs\n  tree:   ${canon(want.body)}\n  parsed: ${canon(got)}`);

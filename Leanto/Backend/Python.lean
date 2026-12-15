@@ -1472,7 +1472,16 @@ def fnDecl (f : FnDecl) : PM String := do
     pure [s!"    try:\n{String.join calls}    except {← rt "InvalidValueError"} as {e}:\n" ++
       s!"        {← rt "in_argument"}({e}, {strLit name}, {args})\n        raise\n"]
   let recursive := ctx.cyclic.contains f.name
-  let body ← withReader ({ · with recursive }) (block f.body 1)
+  -- an entry point turns the host's `RecursionError` into a leanto error
+  -- that names it (`rt.too_deep`; docs/limitations.md, "Recursion depth")
+  let wrapped := entry && !split
+  let body ← withReader ({ · with recursive }) (block f.body (if wrapped then 2 else 1))
+  let guard (inner : String) : PM String := do
+    let names ← f.params.mapM (localId ·.1)
+    let mut e := "e"
+    while names.contains e do e := e ++ "_"
+    return s!"    try:\n{inner}    except RecursionError as {e}:\n        raise {← rt "too_deep"}({e}, {strLit name})\n"
+  let body ← if wrapped then guard body else pure body
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument
@@ -1491,7 +1500,7 @@ def fnDecl (f : FnDecl) : PM String := do
     let impl ← useSymbol (uncheckedSym f.name)
     let args ← f.params.mapM (localId ·.1)
     let callI := s!"{impl}({", ".intercalate args})"
-    let ret := s!"    return {callI}\n"
+    let ret ← guard s!"        return {callI}\n"
     return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++
       s!"{← sig impl}    \"\"\"`{name}` without checking its arguments (generated code calls this).\"\"\"\n{body}"
   return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{body}"

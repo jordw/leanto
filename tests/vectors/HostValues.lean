@@ -25,6 +25,9 @@ def main : IO Unit := do
     ("boxGet (keepBox a=1) a", toString (boxGet (keepBox ⟨m1⟩) "a")),
     ("shelfGet sample 0 pen", toString (shelfGet sample 0 "pen")),
     ("namedLen ab 3", toString (namedLen { str := "ab", int := 3 })),
+    ("depthVia 200", toString (depthVia 200)),
+    ("total (spine 200)", toString (spine 200).total),
+    ("depth (spine 200)", toString (spine 200).depth),
     ("depthVia 20000", toString (depthVia 20000)),
     ("total (spine 20000)", toString (spine 20000).total),
     ("depth (spine 20000)", toString (spine 20000).depth)

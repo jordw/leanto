@@ -3,6 +3,10 @@ docs/design.md §3.4): threads, and recursion deeper than Python's limit. The
 semantics themselves are checked in every language by
 Fixtures/Replay/Semantics.lean (replay_test.py)."""
 
+import pytest
+
+from gen import leanto_rt as rt
+
 
 def test_utf8_cache_is_thread_safe() -> None:
     # external review: the runtime's cache of UTF-8 encodings (String.Pos
@@ -37,14 +41,17 @@ def test_utf8_cache_is_thread_safe() -> None:
     assert errors == []
 
 
-def test_structural_recursion_thousands_deep() -> None:
+def test_structural_recursion_past_the_limit_is_a_leanto_error() -> None:
     # audit/fuzz FZ-09: Tree.size/Tree.sum (plain structural recursion,
-    # Fixtures/Fuzz.lean) on a tree built by host code 50,000 levels deep:
-    # Python's default limit (1000) stopped it; Lean runs it
+    # Fixtures/Fuzz.lean) on a tree built by host code 50,000 levels deep.
+    # Lean runs it; here it passes Python's recursion limit, which leanto
+    # leaves alone, and the entry point raises its own error
+    # (docs/limitations.md, "Recursion depth")
     from gen.fixtures import fuzz as F
 
     t: F.Tree = F.TreeLeaf()
     for _ in range(50_000):
         t = F.TreeNode(l=t, v=1, r=F.TreeLeaf())
-    s = F.tree_summary(F.TreeIn(t=t))
-    assert (s.size, s.sum) == (50_000, 50_000)
+    with pytest.raises(rt.RecursionTooDeepError) as e:
+        F.tree_summary(F.TreeIn(t=t))
+    assert e.value.fn == "tree_summary"

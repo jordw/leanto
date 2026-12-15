@@ -1485,10 +1485,18 @@ def fnDecl (f : FnDecl) : PM String := do
   -- (`TSLower.lean`, the subset the proof covers), else as it always was
   let ctx ← read
   let lowered := if ctx.useAst then Lower.lowerFn ctx.types f else none
+  -- an entry point turns the host's stack overflow into a leanto error that
+  -- names it (`rt.tooDeep`; docs/limitations.md, "Recursion depth")
+  let entry := f.exported
+  let ind := if entry then 2 else 1
   let bodyP : PM String := match lowered with
-    | some tf => pBlock tf.body 1
-    | none => block f.body 1
-  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← bodyP}}\n"
+    | some tf => pBlock tf.body ind
+    | none => block f.body ind
+  let body ← bodyP
+  let body ← if !entry then pure body else do
+    let td ← rt "tooDeep"
+    pure s!"  try \{\n{body}  } catch (e) \{\n    throw {td}(e, {jsonString name});\n  }\n"
+  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{body}}\n"
   if ctx.dump then
     if let some tf := lowered then
       let j := Lean.Json.mkObj [("name", name), ("ir", f.name.toString), ("exported", f.exported),

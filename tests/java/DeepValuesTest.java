@@ -51,10 +51,26 @@ class DeepValuesTest {
     return Integer.toUnsignedLong(h);
   }
 
+  // Lean's `Tree.path n` and `Chain.down n` (Fixtures/Trees.lean), built by a
+  // loop: the generated functions recurse once per level, past the thread's
+  // stack at 100,000 (docs/limitations.md, "Recursion depth"). The records'
+  // methods and the codecs are what is tested; Lean's JSON checks the value.
+  private static Trees.Tree treePath(BigInteger n) {
+    Trees.Tree t = new Trees.Tree.Node("end", List.of());
+    for (int i = 0; i < n.intValueExact(); i++) t = new Trees.Tree.Node(String.valueOf(i), List.of(t));
+    return t;
+  }
+
+  private static Trees.Chain chainDown(BigInteger n) {
+    Trees.Chain c = new Trees.Chain.Link(BigInteger.ZERO, Optional.empty());
+    for (int i = 1; i <= n.intValueExact(); i++) c = new Trees.Chain.Link(BigInteger.valueOf(i), Optional.of(c));
+    return c;
+  }
+
   private static Object value(String kind, BigInteger n) {
     return switch (kind) {
-      case "trees.chain" -> Trees.chainDown(n);
-      case "trees.path" -> Trees.treePath(n);
+      case "trees.chain" -> chainDown(n);
+      case "trees.path" -> treePath(n);
       default -> throw new IllegalArgumentException(kind);
     };
   }
@@ -111,18 +127,18 @@ class DeepValuesTest {
   @Test
   void recordMethodsOfDeepValuesDoNotOverflow() {
     BigInteger n = BigInteger.valueOf(100_000);
-    Trees.Chain a = Trees.chainDown(n);
-    Trees.Chain b = Trees.chainDown(n);
-    Trees.Chain c = Trees.chainDown(n.subtract(BigInteger.ONE));
-    Trees.Tree t = Trees.treePath(n);
+    Trees.Chain a = chainDown(n);
+    Trees.Chain b = chainDown(n);
+    Trees.Chain c = chainDown(n.subtract(BigInteger.ONE));
+    Trees.Tree t = treePath(n);
     smallStack(() -> {
       assertEquals(a, b);
       assertEquals(a.hashCode(), b.hashCode());
       assertNotEquals(a, c);
       Set<Trees.Chain> set = new HashSet<>(List.of(a, c));
       assertTrue(set.contains(b));
-      assertEquals(t, Trees.treePath(n));
-      assertEquals(t.hashCode(), Trees.treePath(n).hashCode());
+      assertEquals(t, treePath(n));
+      assertEquals(t.hashCode(), treePath(n).hashCode());
       String s = a.toString();
       assertTrue(s.startsWith("Link[n=100000, next=Optional[Link[n=99999, next=Optional[Link[n=99998,"), s.substring(0, 80));
       assertTrue(t.toString().startsWith("Node[label=99999, children=[Node[label=99998, children=["));

@@ -1927,6 +1927,12 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   -- an exported function checks the arguments host code passes and keeps or
   -- copies their lists and maps (`hostIn`): a public entry that calls the
   -- body, which generated code calls directly (`splitEntries`)
+  -- an entry point turns the JVM's `StackOverflowError` into a leanto
+  -- error that names it (`Rt.tooDeep`; docs/limitations.md, "Recursion depth")
+  let guard (call : String) (i : Nat) : PM String := do
+    let p := padOf i
+    let e ← fresh "e"
+    return s!"{p}try \{\n{p}  return {call};\n{p}} catch (StackOverflowError {e}) \{\n{p}  throw {← rt "tooDeep"}({e}, {strLit name});\n{p}}\n"
   if let some impl := (← read).entries[f.name]? then
     -- the position as well as the name (`Logic.step argument #2 x is
     -- null`): a parameter Lean binds by pattern matching (`def step (s :
@@ -1961,20 +1967,26 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       let lam := match back with
         | [(n, _)] => localId n
         | _ => s!"({", ".intercalate (back.map fun (p : String × Ty) => localId p.1)})"
-      let body := lines ++ s!"{pad}  return {lam} -> {← useSymbol impl}({", ".intercalate as.toList});\n"
+      let call := s!"{← useSymbol impl}({", ".intercalate as.toList})"
+      let body := lines ++ s!"{pad}  return {lam} -> \{\n{← guard call (ind + 2)}{pad}  };\n"
       return s!"{doc}{pad}{access (← read).mod f.name}static {tp}{← jty (.fn (back.map fun (p : String × Ty) => p.2) f.ret)} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
     let mut checks := ""
     for (n, t) in f.params do
       if let some g ← check n t then
         checks := checks ++ s!"{pad}  {localId n} = {g};\n"
     let as := f.params.map (localId ·.1)
-    let body := checks ++ s!"{pad}  return {← useSymbol impl}({", ".intercalate as});\n"
+    let body := checks ++ (← guard s!"{← useSymbol impl}({", ".intercalate as})" (ind + 1))
     return s!"{doc}{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
   let acc := ((← read).bodyAccess[f.name]?).getD (access (← read).mod f.name)
   let doc := if (← read).bodyAccess.contains f.name then
       s!"`{f.name.getPrefix}`{src}, without the checks of its public entry (generated code calls this)"
     else s!"`{f.name}`{src}"
-  let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
+  -- an exported function with no public entry is its own entry point
+  let wrapped := f.exported && !(← read).bodyAccess.contains f.name
+  let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + (if wrapped then 2 else 1)))
+  let body ← if !wrapped then pure body else do
+    let e ← fresh "e"
+    pure s!"{pad}  try \{\n{body}{pad}  } catch (StackOverflowError {e}) \{\n{pad}    throw {← rt "tooDeep"}({e}, {strLit name});\n{pad}  }\n"
   -- the translation label (`gen --validate`) of an exported function with no public
   -- entry, whose doc is this one (a body's doc has the entry's label when it has
   -- one): without `--validate` the label is empty

@@ -27,7 +27,7 @@ import { LabeledCodec, MeterCodec, NarrowCodec, OddCodec, PtCodec as RPtCodec, W
 import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Semantics.codec.ts";
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
-import { Chain_down, Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
+import { type Chain, Expr_chain, type Tree, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
 import { ChainCodec, ExprCodec, TreeCodec, ValueCodec, decodeChain } from "./gen/Fixtures/Trees.codec.ts";
 import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
@@ -307,9 +307,23 @@ test("nesting deeper than the call stack is a DecodeError, not a stack overflow"
 interface DeepVector { kind: string; args: string[]; json?: string; bytes?: number; fnv1a?: number }
 const deepVectors: DeepVector[] = JSON.parse(
   readFileSync(new URL("../vectors/deepcodecs.json", import.meta.url), "utf8"));
+// The values are Lean's `Tree.path n` and `Chain.down n` (Fixtures/Trees.lean),
+// built here by a loop: the generated functions recurse once per level, past
+// the JavaScript stack at 100,000 (docs/limitations.md, "Recursion depth").
+// The codecs are what is tested; Lean's JSON (or its hash) checks the value.
+function treePath(n: bigint): Tree {
+  let t: Tree = { tag: "node", label: "end", children: [] };
+  for (let i = 0n; i < n; i++) t = { tag: "node", label: String(i), children: [t] };
+  return t;
+}
+function chainDown(n: bigint): Chain {
+  let c: Chain = { tag: "link", n: 0n, next: null };
+  for (let i = 1n; i <= n; i++) c = { tag: "link", n: i, next: c };
+  return c;
+}
 const deepKinds: Record<string, (n: bigint) => Case> = {
-  "trees.path": (n) => c(TreeCodec, Tree_path(n)),
-  "trees.chain": (n) => c(ChainCodec, Chain_down(n)),
+  "trees.path": (n) => c(TreeCodec, treePath(n)),
+  "trees.chain": (n) => c(ChainCodec, chainDown(n)),
 };
 
 /** `same` without recursion, for values deeper than the call stack (no maps). */

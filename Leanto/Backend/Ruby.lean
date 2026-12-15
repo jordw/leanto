@@ -1136,7 +1136,10 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
       checks := checks ++ (if mayConvert types t then s!"{pub1}{p} = {c}\n" else s!"{pub1}{c}\n")
   let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
   let contract := String.join ((Common.docLines f).map fun l => s!"{pub}# {l}\n")
-  let wrapper := s!"{pub}# Lean: `{lean}`{src}{more}\n{contract}{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
+  -- the host's `SystemStackError` becomes a leanto error that names the
+  -- entry point (`Rt.too_deep`; docs/limitations.md, "Recursion depth")
+  let rescue := s!"{pub}rescue SystemStackError => e\n{pub1}raise {← rt "too_deep"}(e, {strLit sym.ident})\n"
+  let wrapper := s!"{pub}# Lean: `{lean}`{src}{more}\n{contract}{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{rescue}{pub}end\n"
   return (decl, some wrapper)
 
 /-! ## JSON codecs (docs/design.md §3.5)

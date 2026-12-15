@@ -541,6 +541,31 @@ export class ConsumedError extends Error {
   }
 }
 
+/** A Lean recursion went deeper than the JavaScript call stack allows: the
+host's `RangeError` ("Maximum call stack size exceeded"), caught at the entry
+point `fn` that host code called. leanto emits recursion as recursion (a self
+tail call is a loop), so the depth a function can reach is the host's: see
+docs/limitations.md, "Recursion depth". leanto never changes the stack size. */
+export class RecursionTooDeepError extends Error {
+  override name = "RecursionTooDeepError";
+  /** The entry point that caught the overflow. */
+  readonly fn: string;
+  constructor(fn: string, cause: unknown) {
+    super(`leanto: recursion too deep in ${fn} (stack limit of JavaScript; see docs/limitations.md, "Recursion depth")`, { cause });
+    this.fn = fn;
+  }
+}
+
+/** What an entry point `fn` throws for the error `e` it caught: a
+`RecursionTooDeepError` naming `fn` for the host's stack overflow, or for
+one a deeper entry point (generated code calling an exported function)
+already named, so the error names the function host code called; `e`
+itself otherwise. */
+export function tooDeep(e: unknown, fn: string): unknown {
+  if (e instanceof RecursionTooDeepError) return new RecursionTooDeepError(fn, e.cause);
+  return e instanceof RangeError && e.message === "Maximum call stack size exceeded" ? new RecursionTooDeepError(fn, e) : e;
+}
+
 /** A consuming function's argument `v` (`what`: function and parameter).
 Only arrays are updated in place, never structures, so a structure that
 comes back unchanged is the state to use; an array argument that comes back
