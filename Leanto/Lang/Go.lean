@@ -1,6 +1,7 @@
 import Leanto.Lang
 import Leanto.Backend.Go
 import Leanto.Backend.GoCheck
+import Leanto.EndToEnd.Go
 
 /-! # `leanto gen --to go` (Leanto/Lang.lean) -/
 
@@ -56,5 +57,9 @@ def go : Lang where
     -- `--no-go-mod`: the packages belong to the host's own Go module, whose
     -- path `--module` extends (no nested module)
     return .ok <| files.filter fun (p, _) => !(o.noGoMod && p == "go.mod")
+  endToEnd := some fun _ o mods plain fns =>
+    let (_, trees, _) :=
+      Go.generateAll mods (o.goModule.getD "leanto.gen") (!o.noCodecs) (o.runtime.getD .file) o.jsonApi
+    Leanto.EndToEnd.goGaps (trees.map (·.1)) plain fns
 
 end Leanto.Langs
