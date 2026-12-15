@@ -31,8 +31,14 @@ What each operator of the generated Rust calls:
 * `!`, `&&`, `||` on `bool` are the host's operators (`-- model:` below);
 * `(a, b)`, `.0` and `.1` are Rust's tuple expression and tuple indexing, and `a + &b` on
   `String` is `String`'s `Add<&str>` (`push_str`), `-- model:` below;
+* `Int::from(Nat)` and `-a` on `Int` are `Z.ofNat` and `intNeg` (Rust.lean); `a.max(b)` on `Nat`
+  is `Ord::max`, whose provided method is `max_by(a, b, cmp)` (`natCmp`); `Nat::from(u64::from(c))`
+  is `N.small` of the code point; `str_length`, `List::length`, `List::append`, `List::head_d`
+  are `strLength`, `listLength`, `listAppend`, `listHeadD` (RustStr.lean, RustStd.lean), the two
+  lengths under the host's allocation limit (`< 2^63`, `-- model:` below); `Option::unwrap_or`;
 * `xs.fold(init, f)` and `xs.map(f)` are `List::fold` and `List::map` (`listFold`, `listMap`,
-  RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`).
+  RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`), and
+  `xs.filter(p)` likewise (`DenotesP`).
 -/
 
 namespace Correctness.EndToEnd
@@ -91,6 +97,27 @@ def hostSnd (t : Val × Val) : Val := t.2
 -- is `self.push_str(other); self`, the string followed by the other; it is RustStr.lean's `hPushStr`.
 def hostStrAdd (a b : String) : String := hPushStr a b
 
+-- model: `Ord::max` (core::cmp, the provided method): `max_by(self, other, Ord::cmp)`, which is
+-- `other` unless `self.cmp(other)` is `Greater`.
+def hostMax {α : Type} (cmp : α → α → Ordering) (a b : α) : α := if cmp a b == .gt then a else b
+
+/- source: runtime/rs/rt.rs
+    fn from(n: u64) -> Nat {
+        Nat(N::Small(n))
+    }
+-/
+def natFromU64 (n : Nat) : N := .small n
+
+-- model: `u64::from(c)` for a `char` (core::convert): the code point as a `u64`.
+def hostCharU64 (c : Char) : Nat := c.toNat
+
+-- model: `Option::unwrap_or` (core::option): the contained value, or the argument for `None`.
+def hostUnwrapOr (o : Option Val) (d : Val) : Val := o.getD d
+
+-- model: a `String` or a `VecDeque` holds at most `isize::MAX` bytes or elements (std's allocation
+-- limit, "Vec" / `Layout::array`: capacity overflow panics), so a length is below `2^63`.
+def HostLen (n : Nat) : Prop := n < 2 ^ 63
+
 /-- A host closure `g` denotes the IR closure `f` on the elements `xs`: wherever the IR applies `f`
 to one of them and returns, `g` returns that value. (A Rust closure is a function; if the IR's
 application of `f` to one element gave two values, no `g` denotes it and the link says nothing.) -/
@@ -102,6 +129,12 @@ def Denotes1 (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs :
 def Denotes2 (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
     (g : Val → Val → Val) : Prop :=
   ∀ a, ∀ x ∈ xs, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [a, x]) p s1 = .ok (y, s2) → g a x = y
+
+/-- A host predicate `g` denotes the IR closure `f`: wherever the IR applies `f` to an element and
+returns a Bool, `g` returns it. -/
+def DenotesP (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Bool) : Prop :=
+  ∀ x ∈ xs, ∀ (s1 s2 : EvalState) (b : Bool), runM (ap f [x]) p s1 = .ok (.bool b, s2) → g x = b
 
 /-- A binary `Nat` primitive is the runtime function `rt`. -/
 def NatBin (op : Prim) (rt : N → N → N) : Prop :=
@@ -179,6 +212,37 @@ def RustLink : Prim → Prop
       (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       Denotes2 ap p f xs g →
       runM (evalPrim ap .list_foldl [f, init, .list xs]) p s = .ok (v, s') → v = listFold xs init g
+  | .int_of_nat => ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_of_nat [.nat a.val]) p s = .ok (v, s') →
+      (Z.ofNat a).Ok ∧ v = .int (Z.ofNat a).val
+  | .int_neg => ∀ (a : Z), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_neg [.int a.val]) p s = .ok (v, s') →
+      (intNeg a).Ok ∧ v = .int (intNeg a).val
+  | .nat_max => NatBin .nat_max (hostMax natCmp)
+  | .char_to_nat => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_to_nat [.char c]) p s = .ok (v, s') →
+      (natFromU64 (hostCharU64 c)).Ok ∧ v = .nat (natFromU64 (hostCharU64 c)).val
+  | .string_length => ∀ (t : String) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), HostLen t.utf8ByteSize →
+      runM (evalPrim ap .string_length [.str t]) p s = .ok (v, s') →
+      (strLength t).Ok ∧ v = .nat (strLength t).val
+  | .list_length => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), HostLen xs.length →
+      runM (evalPrim ap .list_length [.list xs]) p s = .ok (v, s') →
+      (listLength xs).Ok ∧ v = .nat (listLength xs).val
+  | .option_get_d => ∀ (o : Option Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_get_d [.opt o, d]) p s = .ok (v, s') → v = hostUnwrapOr o d
+  | .list_append => ∀ (xs ys : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_append [.list xs, .list ys]) p s = .ok (v, s') →
+      v = .list (listAppend xs ys)
+  | .list_head_d => ∀ (xs : List Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_head_d [.list xs, d]) p s = .ok (v, s') → v = listHeadD xs d
+  | .list_filter => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_filter [f, .list xs]) p s = .ok (v, s') → v = .list (listFilter xs g)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -314,6 +378,50 @@ theorem foldlM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : 
     have := ih a s1 v s' (fun c z hz => hd c z (List.mem_cons_of_mem _ hz)) h2
     rw [this, ← ha]; rfl
 
+theorem charOf_ok' {c : Char} (h : runM (charOf a) p s = .ok (c, s1)) : a = .char c ∧ s1 = s := by
+  cases a <;> simp only [charOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem optOf_ok' {o : Option Val} (h : runM (optOf a) p s = .ok (o, s1)) : a = .opt o ∧ s1 = s := by
+  cases a <;> simp only [optOf] at h <;> first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | exact (runM_failWith_ne h).elim
+
+theorem keep_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Bool} :
+    ∀ (xs : List Val) (s : EvalState) (ks : List Bool) (s' : EvalState),
+      DenotesP ap p f xs g →
+      runM (decideAll ap f xs) p s = .ok (ks, s') → ks = xs.map g := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s ks s' _ h
+    unfold decideAll at h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro s ks s' hd h
+    unfold decideAll at h
+    simp only [List.mapM_cons] at h
+    obtain ⟨b, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨bs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    obtain ⟨w, s0, hw, h5⟩ := runM_bind_inv _ _ _ _ _ _ h1
+    obtain ⟨hwb, -⟩ := boolOf_ok' h5
+    subst hwb
+    have hb := hd x List.mem_cons_self s s0 b hw
+    have := ih s1 bs s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
+    rw [this, ← hb]; rfl
+
+theorem filter_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).filter (·.2) |>.map (·.1)) = xs.filter g := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
+
 end
 
 /-! ## The table, entry by entry -/
@@ -437,6 +545,127 @@ theorem link_list_foldl : RustLink .list_foldl := by
   cases h1'
   exact foldlM_denotes xs init s v s' hd h2
 
+theorem link_int_of_nat : RustLink .int_of_nat := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_of_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx
+  obtain ⟨hok, hval⟩ := Z.ofNat_spec ha
+  exact ⟨hok, by rw [hv, hval]; rfl⟩
+
+theorem link_int_neg : RustLink .int_neg := by
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := intOf_ok hx
+  have ex : x = a.val := intV_int hxa
+  obtain ⟨hok, hval⟩ := intNeg_spec ha
+  exact ⟨hok, by rw [hv, hval, ex]; rfl⟩
+
+theorem link_nat_max : RustLink .nat_max := by
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  have hc := natCmp_spec ha hb
+  unfold hostMax
+  rw [hc]
+  by_cases hgt : a.val > b.val
+  · have : compare a.val b.val = .gt := Nat.compare_eq_gt.mpr hgt
+    simp only [this, beq_self_eq_true, if_true]
+    refine ⟨ha, ?_⟩
+    rw [hv]; simp [Nat.max_def]; omega
+  · have : compare a.val b.val ≠ .gt := fun h' => hgt (Nat.compare_eq_gt.mp h')
+    simp only [this, beq_iff_eq, if_false]
+    refine ⟨hb, ?_⟩
+    rw [hv]; simp [Nat.max_def]; omega
+
+theorem link_char_to_nat : RustLink .char_to_nat := by
+  intro c ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxc, -⟩ := charOf_ok' hx
+  cases hxc
+  refine ⟨?_, by rw [hv]; rfl⟩
+  have h32 := c.val.toNat_lt
+  have : (2 : Nat) ^ 32 ≤ 2 ^ 64 := Nat.pow_le_pow_right (by omega) (by omega)
+  show c.val.toNat < 2 ^ 64
+  omega
+
+theorem link_string_length : RustLink .string_length := by
+  intro t ap p s s' v hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxs, -⟩ := strOf_ok hx
+  cases hxs
+  obtain ⟨hok, hval⟩ := strLength_spec t hl
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_list_length : RustLink .list_length := by
+  intro xs ap p s s' v hl h
+  obtain ⟨l, hxs, hv, -⟩ := arms_list_length (evalPrim_ok _ _ _ _ _ _ _ h)
+  have : l = xs := by
+    rcases hxs with h1 | h1
+    · cases h1; rfl
+    · cases h1
+  subst this
+  obtain ⟨hok, hval⟩ := listLength_spec l hl
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_option_get_d : RustLink .option_get_d := by
+  intro o d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxo, -⟩ := optOf_ok' hx
+  cases hxo
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hv
+  rfl
+
+theorem link_list_append : RustLink .list_append := by
+  intro xs ys ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  show _ = Val.list (listAppend xs ys)
+  rw [listAppend_correct]
+  rfl
+
+theorem link_list_head_d : RustLink .list_head_d := by
+  intro xs d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  cases e1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rw [listHeadD_correct]
+
+theorem link_list_filter : RustLink .list_filter := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show _ = Val.list (listFilter xs g)
+  rw [listFilter_correct, ← filter_zip]
+  rfl
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -467,6 +696,16 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case string_append => exact link_string_append
   case list_map => exact link_list_map
   case list_foldl => exact link_list_foldl
+  case int_of_nat => exact link_int_of_nat
+  case int_neg => exact link_int_neg
+  case nat_max => exact link_nat_max
+  case char_to_nat => exact link_char_to_nat
+  case string_length => exact link_string_length
+  case list_length => exact link_list_length
+  case option_get_d => exact link_option_get_d
+  case list_append => exact link_list_append
+  case list_head_d => exact link_list_head_d
+  case list_filter => exact link_list_filter
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd
