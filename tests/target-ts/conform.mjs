@@ -15,6 +15,11 @@ const dec = j => {
   if ("undef" in j) return undefined;
   if ("null" in j) return null;
   if ("arr" in j) return j.arr.map(dec);
+  if ("obj" in j) {
+    const o = j.tag === null ? {} : { tag: j.tag };
+    for (const [k, x] of j.obj) o[k] = dec(x);
+    return o;
+  }
   throw new Error("cannot decode " + JSON.stringify(j));
 };
 const enc = v => {

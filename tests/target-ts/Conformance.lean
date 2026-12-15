@@ -10,7 +10,7 @@ import Lean.Data.Json
 `leanto-target-ts-conform <out.json> <Module>...` (tests/target-ts/run.sh,
 lane ts; proofs-0.8, link 3). For every function of the modules that the
 tree translator takes and whose parameter types are scalars, strings, lists,
-arrays and pairs of them, it draws a few argument tuples (a fixed list of
+arrays, options and pairs of them, it draws a few argument tuples (a fixed list of
 edge values per type, the same every run), and evaluates each call twice:
 
 * by the IR evaluator (`Leanto/IR/Eval.lean`, whose agreement with Lean's own
@@ -44,6 +44,8 @@ partial def rec_ : Val → Option TVal
   | .prod a b => do pure (.arr [← rec_ a, ← rec_ b])
   | .exc (.ok a) => do pure (.obj none [("ok", ← rec_ a)])
   | .exc (.error a) => do pure (.obj none [("error", ← rec_ a)])
+  | .opt none => some (.obj (some "none") [])
+  | .opt (some a) => do pure (.obj (some "some") [("val", ← rec_ a)])
   | _ => none
 
 partial def tj : TVal → Json
@@ -73,6 +75,7 @@ def draws : Ty → Option (List Val)
   | .list t => (draws t).map fun xs => [.list [], .list (xs.take 1), .list (xs.take 3)]
   | .array t => (draws t).map fun xs =>
       [.array #[], .array (xs.take 1).toArray, .array (xs.take 3).toArray]
+  | .option t => (draws t).map fun xs => .opt none :: (xs.take 2).map (.opt ∘ some)
   | .prod a b => do
     let xs ← draws a
     let ys ← draws b

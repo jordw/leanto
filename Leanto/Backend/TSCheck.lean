@@ -61,13 +61,6 @@ def paramKind (t : Ty) : Kind :=
   | .sint b => .sbig b
   | _ => .any
 
-/-- The types none of whose values is `none`, `()` or a type parameter's (the only IR values
-written `null` or `undefined`, `Rep`). -/
-def solidTy : Ty → Bool
-  | .nat | .int | .bool | .string | .char | .list _ | .array _ | .except .. | .prod ..
-  | .named .. => true
-  | _ => false
-
 /-- The widths the IR evaluates (`uops`, `sops`). -/
 def widthOk (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
 
@@ -116,19 +109,20 @@ def opqPrims : List Prim :=
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
-   .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
+   .list_append, .array_set, .array_get_d, .option_none, .option_get_d, .option_some,
+   .option_is_some, .option_is_none]
 
 /-- The `opq` primitives whose host result is never `null` or `undefined`: all but those
 that pass an operand through. -/
 def opqSolid : Prim → Bool
-  | .panic_unless | .list_head_d | .array_get_d | .option_none | .option_get_d => false
+  | .panic_unless | .list_head_d | .array_get_d | .option_get_d => false
   | _ => true
 
 /-- The number of operands of each of `opqPrims`. -/
 def opqArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
-  | .list_reverse | .list_range => 1
+  | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none => 1
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
@@ -273,7 +267,6 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       | _ => false)
     | _ =>
       if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
-      if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else
       match strip t with
       | .bin o x y => Kind.solid.le k && (
         ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
@@ -421,41 +414,14 @@ def solidish (acc : List (String × Kind)) : Expr → Bool
   | .lit .unit => false
   | .lit _ | .construct .. => true
   | .prim op _ => (binPrim op).isSome || (rtPrim op).isSome ||
-    [Prim.option_some, .bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
+    [Prim.bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
      .array_empty, .prod_mk, .except_ok, .except_error, .list_is_empty, .int_to_nat,
      .int_nat_abs].contains op || (opqPrims.contains op && opqSolid op)
   | _ => false
 
-mutual
-/-- Some expression of the block satisfies `f` (a search for `kindsOf`, not proved). -/
-partial def anyE (f : Expr → Bool) : Expr → Bool
-  | e@(.call _ as) | e@(.prim _ as) => f e || as.any (anyE f)
-  | e@(.apply g as) => f e || anyE f g || as.any (anyE f)
-  | e@(.field x _) => f e || anyE f x
-  | e@(.construct _ _ fs) => f e || fs.any (anyE f ·.2)
-  | e@(.lambda _ _ b) => f e || anyB f b
-  | e => f e
-
-partial def anyB (f : Expr → Bool) (b : List Stmt) : Bool := b.any (anyS f)
-
-partial def anyS (f : Expr → Bool) : Stmt → Bool
-  | .let_ _ _ e | .var_ _ _ e | .return_ e => anyE f e
-  | .assign ts => ts.any (anyE f ·.2)
-  | .loop b => anyB f b
-  | .if_ c t e => anyE f c || anyB f t || anyB f e
-  | .match_ sc _ arms d => anyE f sc || arms.any (fun | .mk _ _ b => anyB f b) ||
-    (match d with | some b => anyB f b | none => false)
-  | _ => false
-end
-
-/-- The kind of a parameter `n` of type `t` in a function with body `b`: a fixed-width
-type's; `solid` when its type allows it (`solidTy`) and the body passes it to `some`
-(callers must then pass a non-`null` value); else `any`. -/
-def paramKindIn (b : List Stmt) (n : String) (t : Ty) : Kind :=
-  match paramKind t with
-  | .any => if solidTy t && anyB (fun | .prim .option_some [.var y] => y == n | _ => false) b
-    then .solid else .any
-  | k => k
+/-- The kind of a parameter of type `t` (in a function with body `_b`, parameter `_n`):
+its type's (`paramKind`; options are tagged objects, so no parameter needs to be non-`null`). -/
+def paramKindIn (_b : List Stmt) (_n : String) (t : Ty) : Kind := paramKind t
 
 mutual
 /-- The kinds the bindings of a block give their variables, in order. -/

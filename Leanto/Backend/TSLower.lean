@@ -192,13 +192,14 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     let x := wrapP xs 19
     let s := wrapP sep 1
     mk [s, x] (.method x "join" [s]) 19
-  -- options are nullable: `none` is `null`, `o ?? d` (`some x`, written `x`, is not taken:
-  -- that `x` is never `null` is a fact of its type, which the checker does not see)
-  | .option_none, [] => mk [] .null 20
-  | .option_get_d, [o, d] =>
-    let x := wrapP o 5
-    let y := wrapP d 5
-    mk [x, y] (.bin .nullish x y) 2
+  -- options are the Core IR's: `{ tag: "none" }` and `{ tag: "some", val }` (runtime.ts,
+  -- "Lists and options"), at every type
+  | .option_none, [] => mk [] (.rt "none" []) 19
+  | .option_some, [_] => rt1 "some"
+  | .option_get_d, [_, _] => rt1 "optionGetD"
+  | .option_is_some, [o] | .option_is_none, [o] =>
+    let x := wrapP o 19
+    mk [x] (.bin .eqq (.tagOf x) (.str (if op == .option_is_some then "some" else "none"))) 8
   | _, _ => none
 
 /-- `uint<bits>_<op>`: the printer's `uintPrim` for the operations of the subset. -/
@@ -265,7 +266,6 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op, rs with
   | .bool_not, [a] => some (.un .not (wrapP a 15), 15)
   | .int_of_nat, [a] => some a
-  | .option_some, [a] => some a
   | .list_nil, [] => some (.arr [], 20)
   | .array_empty, [] => some (.arr [], 20)
   | .prod_mk, [a, b] => some (.asConst (.arr [wrapP a 1, wrapP b 1]), 2)

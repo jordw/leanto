@@ -913,23 +913,6 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           subst hwa
           exact ⟨m, _, ha, RepK.of (Rep.int _) hkk⟩
       simp only [hon, decide_false, Bool.false_eq_true, ite_false] at h
-      by_cases hos : op = .option_some
-      · subst hos
-        simp only [decide_true, ite_true, Bool.and_eq_true] at h
-        obtain ⟨hsk, h⟩ := h
-        have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG [.solid] as [t] h
-        intro d env tenv s s' v hk hr hrun
-        cases d with
-        | zero => exact (depth0_expr hrun).elim
-        | succ d =>
-          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
-          obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
-          obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
-          obtain ⟨w, rfl, hw⟩ := hrv.inv1
-          obtain ⟨rfl, -⟩ := arms_option_some h3
-          obtain ⟨hw, hsol⟩ := hw
-          exact ⟨m, _, ha, RepK.of (Rep.optSome hw hsol.1 hsol.2) (KOk.mono hsk hsol)⟩
-      simp only [hos, decide_false, Bool.false_eq_true, ite_false] at h
       apply ESimK.of_strip
       split at h
       -- a binary operator

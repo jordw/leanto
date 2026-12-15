@@ -990,8 +990,6 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
     return some (rtc f (← args xs))
   let opt (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "optionOfNullable" [e])
   let listOf (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "listOfArray" [e])
-  let tagIs (o : IR.Expr) (t : String) : PM (Option (Ast.TExpr × Nat)) := do
-    return some (.bin .eqq (.tagOf (← expr o 19)) (.str t), 8)
   let elems (xs : IR.Expr) : PM Ast.TExpr := do return .rt "seqElems" [← expr xs 1]
   -- a primitive that keeps the kind of its sequence (`seqOf`) on an array: the array
   -- forms below (`prim`)
@@ -1016,12 +1014,10 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
     if let some xs := listLit (.prim .list_cons [h, t]) then
       return some (rtc "listOfArray" [.arr (← args xs)])
     if (← kindOf t) == some false then call "cons" else call "seqCons"
-  | .option_none, [] => call "none"
-  | .option_some, [_] => call "some"
-  | .option_get_d, [_, _] => call "optionGetD"
+  -- the checked forms (`TSLower.opqTpl`)
+  | .option_none, [] | .option_some, [_] | .option_get_d, [_, _] | .option_is_some, [_]
+  | .option_is_none, [_] => return Lower.opqTpl op (← as.mapM exprP)
   | .option_map, [_, _] => call "optionMapT"
-  | .option_is_some, [o] => tagIs o "some"
-  | .option_is_none, [o] => tagIs o "none"
   | .list_length, [_] => call "listLength"
   | .list_is_empty, [_] => call "listIsEmpty"
   | .list_reverse, [_] | .list_rev_own, [_] | .list_unrev, [_] => call "listReverse"
@@ -1901,7 +1897,7 @@ def fnDecl (f : FnDecl) : PM String := do
     let j := Lean.Json.mkObj [("name", dname), ("ir", f.name.toString), ("exported", entry && !twin),
       ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
       ("ret", ← ty f.ret), ("body", ← dBlock tbody)]
-    modify fun st => { st with dumps := st.dumps.push (name, j) }
+    modify fun st => { st with dumps := st.dumps.push (dname, j) }
   return text
 
 /-- What printing one module gives: its text, the trees as JSON (`dump`), the tree log,

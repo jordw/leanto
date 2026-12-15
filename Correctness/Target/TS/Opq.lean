@@ -758,10 +758,16 @@ theorem hostGood_option_none (ty : Types) : HostGood ty .option_none := by
   obtain ⟨rfl, -⟩ := runM_pure_ok h3
   exact ⟨_, by simp [hostOf], Rep.optNone⟩
 
-theorem getD_some_host {ty : Types} {w b : Val} {t tb : TVal} (hv : Rep ty w t) (hn : t ≠ .null)
-    (hu : t ≠ .undef) : ∃ t', hostOf .option_get_d [t, tb] = some t' ∧ Rep ty ((some w).getD b) t' := by
-  refine ⟨t, ?_, by simpa using hv⟩
-  cases t <;> first | (exfalso; exact hn rfl) | (exfalso; exact hu rfl) | simp [hostOf]
+theorem hostGood_option_some (ty : Types) : HostGood ty .option_some := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok h3
+  cases hr with
+  | cons ha hr' =>
+    cases hr'
+    exact ⟨_, by simp [hostOf], Rep.optSome ha⟩
 
 theorem hostGood_option_get_d (ty : Types) : HostGood ty .option_get_d := by
   intro ap p s s' vs ts v hlen hr h
@@ -781,8 +787,30 @@ theorem hostGood_option_get_d (ty : Types) : HostGood ty .option_get_d := by
         cases hr''
         cases ha with
         | optNone => exact ⟨_, by simp [hostOf], hb⟩
-        | optSome hv hn hu => exact getD_some_host hv hn hu
+        | optSome hv => exact ⟨_, rfl, by simpa using hv⟩
   | _ => exact (runM_failWith_ne ho).elim
+
+/-- `option_is_some` and `option_is_none`: the tag test. -/
+theorem hostGood_option_is (ty : Types) {op : Prim} (hop : op = .option_is_some ∨ op = .option_is_none) :
+    HostGood ty op := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases hop with rfl | rfl <;>
+  · rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+    unfold evalPrimArms at h3; dsimp only at h3
+    obtain ⟨o, s1, ho, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok h4
+    cases a with
+    | opt o' =>
+      have h5 : (Except.ok (o', s) : Res (Option Val)) = .ok (o, s1) := ho
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj h5)
+      cases hr with
+      | cons ha hr' =>
+        cases hr'
+        cases ha with
+        | optNone => exact ⟨_, by simp [hostOf], Rep.bool _⟩
+        | optSome hv => exact ⟨_, by simp [hostOf], Rep.bool _⟩
+    | _ => exact (runM_failWith_ne ho).elim
 
 /-- The primitives of `provenOps` are represented by their host model. -/
 theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) = true) :
@@ -806,6 +834,8 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_string_contains ty | exact hostGood_string_is_valid ty
     | exact hostGood_string_prev ty
     | exact hostGood_option_none ty | exact hostGood_option_get_d ty
+    | exact hostGood_option_some ty | exact hostGood_option_is ty (.inl rfl)
+    | exact hostGood_option_is ty (.inr rfl)
 
 /-- Every primitive written as an `opq` node is represented by its host model. -/
 theorem hostGood_opq (ty : Types) {op : Prim} (h : OpqOp op) : HostGood ty op := by
