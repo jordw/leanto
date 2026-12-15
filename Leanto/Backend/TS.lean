@@ -1682,7 +1682,8 @@ partial def dE : Ast.TExpr → PM Json
   | .un .neg a => return Json.mkObj [("k", Json.str "un"), ("op", Json.str "-"), ("a", ← dE a)]
   | .un .bnot a => return Json.mkObj [("k", Json.str "un"), ("op", Json.str "~"), ("a", ← dE a)]
   | .call f as => do
-    let callee := Json.mkObj [("k", Json.str "id"), ("n", ← useSymbol f)]
+    let callee := Json.mkObj [("k", Json.str "id"),
+      ("n", ← useSymbol (if (← read).twins.contains f then twinName f else f))]
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
   | .rt f as => do
     let callee := Json.mkObj [("k", Json.str "mem"), ("e", Json.mkObj [("k", Json.str "id"), ("n", Json.str "rt")]), ("p", f)]
@@ -1895,7 +1896,9 @@ def fnDecl (f : FnDecl) : PM String := do
       let wrapper := s!"{doc}{exp}function {name}{tps}({", ".intercalate hps}): {← tyH f.ret} \{\n{checks}{← wrapTry s!"{String.join (List.replicate (if entry then 2 else 1) "  ")}return {res};\n"}}\n"
       pure (internal ++ "\n" ++ wrapper)
   if ctx.dump then
-    let j := Lean.Json.mkObj [("name", name), ("ir", f.name.toString), ("exported", f.exported),
+    -- the tree is the body of the internal twin when there is one (no `try` around it)
+    let dname ← if twin then useSymbol (twinName f.name) else pure name
+    let j := Lean.Json.mkObj [("name", dname), ("ir", f.name.toString), ("exported", entry && !twin),
       ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
       ("ret", ← ty f.ret), ("body", ← dBlock tbody)]
     modify fun st => { st with dumps := st.dumps.push (name, j) }
