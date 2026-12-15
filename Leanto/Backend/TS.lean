@@ -4,6 +4,7 @@ import Leanto.Backend.Common
 import Leanto.Backend.TyVars
 import Leanto.Backend.TSAst
 import Leanto.Backend.TSLower
+import Leanto.Backend.TSCheck
 
 /-!
 # TypeScript backend
@@ -74,6 +75,9 @@ structure St where
   helperNames : List (String × String) := []
   /-- The trees of the functions printed from one (`Ctx.dump`): name, JSON. -/
   dumps : Array (String × Lean.Json) := #[]
+  /-- What became of each function's tree (`fnDecl`): `tree` (the checker accepted it and its
+  text is the old printer's), `untranslated`, `rejected` (by `Check.chkFn`) or `text differs`. -/
+  treeLog : Array (Name × String × FnDecl × Option Ast.TFn) := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -1231,7 +1235,7 @@ checks it is the tree. -/
 
 def binSym : Ast.BinOp → String
   | .add => "+" | .sub => "-" | .mul => "*" | .eqq => "===" | .neq => "!=="
-  | .lt => "<" | .le => "<=" | .and => "&&" | .or => "||"
+  | .lt => "<" | .le => "<=" | .and => "&&" | .or => "||" | .nullish => "??"
 
 mutual
 partial def pE : Ast.TExpr → PM String
@@ -1374,7 +1378,11 @@ partial def dE : Ast.TExpr → PM Json
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr #[← dE e])]
   | .opq _ _ f => dE f
   | .gcall f as => do
-    let callee := Json.mkObj [("k", Json.str "id"), ("n", Json.str f)]
+    -- a dotted global (`BigInt.asUintN`) reads as member accesses
+    let callee := match f.splitOn "." with
+      | n :: ms => ms.foldl (fun e m => Json.mkObj [("k", Json.str "mem"), ("e", e), ("p", Json.str m)])
+          (Json.mkObj [("k", Json.str "id"), ("n", Json.str n)])
+      | [] => Json.mkObj [("k", Json.str "id"), ("n", Json.str f)]
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
   | .spread e => return Json.mkObj [("k", Json.str "spread"), ("e", ← dE e)]
   | .nonnull e => return Json.mkObj [("k", Json.str "nn"), ("e", ← dE e)]
@@ -1493,21 +1501,35 @@ def fnDecl (f : FnDecl) : PM String := do
     | ls => "/**\n" ++ String.join ((lean :: ls).map fun (l : String) => s!" * {l.replace "*/" "* /"}\n") ++ " */\n"
   -- the body: from the syntax tree where the translator takes the function
   -- (`TSLower.lean`, the subset the proof covers), else as it always was
+  -- The text is always the old printer's: a tree is the function's tree only when the
+  -- checker (`Check.chkFn`, proved sound in Correctness/Target/TS/Check.lean) accepts it and
+  -- its printed text is that same text, so the output does not depend on the translator.
   let ctx ← read
-  let lowered := if ctx.useAst then Lower.lowerFn ctx.types f else none
+  let lowered := if ctx.useAst then Lower.lowerFn ctx.types (Lower.eraseFixed f) else none
+  let retTy ← ty f.ret
   -- an entry point turns the host's stack overflow into a leanto error that
   -- names it (`rt.tooDeep`; docs/limitations.md, "Recursion depth")
   let entry := f.exported
   let ind := if entry then 2 else 1
-  let bodyP : PM String := match lowered with
-    | some tf => pBlock tf.body ind
-    | none => block f.body ind
-  let body ← bodyP
-  let body ← if !entry then pure body else do
+  let st0 ← get
+  let treeTxt ← match lowered with
+    | some tf => do pure (some (← pBlock tf.body ind))
+    | none => pure none
+  set st0
+  let oldTxt ← block f.body ind
+  let verdict := match lowered with
+    | none => "untranslated"
+    | some tf =>
+      let sig := fun g => ctx.sigs[g]?.map fun (_, ts, r) => (ts.map Check.paramKind, Check.tyKind r)
+      if !Check.chkFn { types := ctx.types, ok := fun _ => true, sig } tf f then "rejected"
+      else if treeTxt != some oldTxt then "text differs"
+      else "tree"
+  modify fun st => { st with treeLog := st.treeLog.push (f.name, verdict, f, lowered) }
+  let body ← if !entry then pure oldTxt else do
     let td ← rt "tooDeep"
-    pure s!"  try \{\n{body}  } catch (e) \{\n    throw {td}(e, {jsonString name});\n  }\n"
-  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{body}}\n"
-  if ctx.dump then
+    pure s!"  try \{\n{oldTxt}  } catch (e) \{\n    throw {td}(e, {jsonString name});\n  }\n"
+  let text := s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {retTy} \{\n{checks}{body}}\n"
+  if ctx.dump && verdict == "tree" then
     if let some tf := lowered then
       let j := Lean.Json.mkObj [("name", name), ("ir", f.name.toString), ("exported", f.exported),
         ("params", Lean.Json.arr (ps.map Lean.Json.str).toArray),
@@ -1518,7 +1540,7 @@ def fnDecl (f : FnDecl) : PM String := do
 /-- Print one module. -/
 def printModuleWith (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
     (sigs : Std.HashMap Name (List String × List Ty × Ty)) (useAst dump : Bool) :
-    String × Array (String × Lean.Json) :=
+    String × Array (String × Lean.Json) × Array (Name × String × FnDecl × Option Ast.TFn) :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
@@ -1532,7 +1554,7 @@ def printModuleWith (m : Module) (symbols : Std.HashMap Name Symbol) (types : St
     s!"import \{ {", ".intercalate ids} } from \"{relImport m.name (modulePath mod)}\";"
   let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\n"
   let imps := rtImport ++ imports
-  (header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body, st.dumps)
+  (header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body, st.dumps, st.treeLog)
 
 /-- Type parameters renamed apart for every language (Leanto/Backend/TyVars.lean). -/
 def renameTyVars (mods : Array Module) : Array Module := TyVars.renameTyVars mods
@@ -1547,8 +1569,8 @@ def fnIdents (m : Module) : Std.HashMap Name String :=
 /-- All generated files: (root-relative path, contents, the trees of the
 functions printed from one when `dump`). `useAst` false prints every body the
 old way (the round-trip test compares the two). -/
-def generateWith (mods : Array Module) (useAst dump : Bool) :
-    Array (String × String × Array (String × Lean.Json)) := Id.run do
+def generateFull (mods : Array Module) (useAst dump : Bool) :
+    Array (String × String × Array (String × Lean.Json) × Array (Name × String × FnDecl × Option Ast.TFn)) := Id.run do
   let mods := renameTyVars mods
   let tids := typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
@@ -1563,9 +1585,21 @@ def generateWith (mods : Array Module) (useAst dump : Bool) :
   let sigs : Std.HashMap Name (List String × List Ty × Ty) :=
     mods.foldl (fun acc m => m.fns.foldl (fun acc f => acc.insert f.name (f.typeParams, f.params.map (·.2), f.ret)) acc) {}
   let files := mods.map fun m =>
-    let (text, dumps) := printModuleWith m symbols types sigs useAst dump
-    (modulePath m.name, text, dumps)
-  return files.push ("runtime.ts", runtimeCanonical, #[])
+    let (text, dumps, log) := printModuleWith m symbols types sigs useAst dump
+    (modulePath m.name, text, dumps, log)
+  return files.push ("runtime.ts", runtimeCanonical, #[], #[])
+
+/-- All generated files: (root-relative path, contents, the trees of the
+functions printed from one when `dump`). -/
+def generateWith (mods : Array Module) (useAst dump : Bool) :
+    Array (String × String × Array (String × Lean.Json)) :=
+  (generateFull mods useAst dump).map fun (p, t, d, _) => (p, t, d)
+
+/-- What became of each function's tree (`St.treeLog`): its name, the verdict, the
+declaration printed and the tree. -/
+def treeLog (mods : Array Module) : Array (Name × String × FnDecl × Option Ast.TFn) :=
+  (generateFull mods true false).foldl (fun acc (_, _, _, l) => acc ++ l) #[]
+
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) : Array (String × String) :=

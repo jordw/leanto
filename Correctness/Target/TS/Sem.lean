@@ -100,6 +100,12 @@ def rtCall : String → List TVal → Option TVal
   | "intNatAbs", [.big a] => some (.big (Correctness.Runtime.TS.intNatAbs a))
   | _, _ => none
 
+-- model: ECMAScript `BigInt.asUintN(bits, bigint)` (ECMA-262 §21.2.2.1): ℤ(ℝ(bigint)
+-- modulo 2^bits), for a non-negative integer `bits`. Any other global call is a fault.
+def gcallOf : String → List TVal → Option TVal
+  | "BigInt.asUintN", [.num b, .big x] => some (.big (x % 2 ^ b))
+  | _, _ => none
+
 -- model: ECMAScript property reads: an own property of an object by name, `length` of an
 -- array (a `number`), the `tag` of a tagged object, `slice(k)` of an array (the elements
 -- from `k` on), `a[i]` of an array (`undefined` out of range), and `k in o`.
@@ -206,7 +212,8 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | .num n => some (.big n)
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
-    | .gcall .. | .spread _ | .nonnull _ => none
+    | .gcall f args => do gcallOf f (← evalEs tp d env args)
+    | .spread _ | .nonnull _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

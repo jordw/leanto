@@ -173,6 +173,17 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
       | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
       | _ => [.spread x, y]
     mk [x, y] (.arr items) 20
+  -- a cons chain contributes its elements in place; anything else is spread
+  | .list_append, [a, b] =>
+    let x := wrapP a 19
+    let y := wrapP b 19
+    let items (r : TExpr × Nat) (w : TExpr) : List TExpr := match r.1 with
+      | .arr [] => []
+      | .opq .list_cons _ (.arr is) => is
+      | _ => [.spread w]
+    mk [x, y] (.arr (items a x ++ items b y)) 20
+  | .array_set, [_, _, _] => rt1 "arraySet"
+  | .array_get_d, [_, _, _] => rt1 "arrayGetD"
   | .list_head_d, [_, _] => rt1 "headD"
   | .list_replicate, [_, _] => rt1 "replicate"
   | .list_range, [_] => rt1 "range"
@@ -180,11 +191,40 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     let x := wrapP xs 19
     let s := wrapP sep 1
     mk [s, x] (.method x "join" [s]) 19
+  -- options are nullable: `none` is `null`, `o ?? d` (`some x`, written `x`, is not taken:
+  -- that `x` is never `null` is a fact of its type, which the checker does not see)
+  | .option_none, [] => mk [] .null 20
+  | .option_get_d, [o, d] =>
+    let x := wrapP o 5
+    let y := wrapP d 5
+    mk [x, y] (.bin .nullish x y) 2
+  | _, _ => none
+
+/-- `uint<bits>_<op>`: the printer's `uintPrim` for the operations of the subset. -/
+def uintTpl (bits : Nat) (op : String) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  let wrapU (e : TExpr) : TExpr := .gcall "BigInt.asUintN" [.num bits, e]
+  let bin (o : BinOp) (p : Nat) : Option TExpr := match rs with
+    | [a, b] => some (.bin o (wrapP a p) (wrapP b (p + 1)))
+    | _ => none
+  match op, rs with
+  | "add", _ => (bin .add 11).map (wrapU ·, 19)
+  | "sub", _ => (bin .sub 11).map (wrapU ·, 19)
+  | "mul", _ => (bin .mul 12).map (wrapU ·, 19)
+  | "div", [a, b] => some (.rt "natDiv" [wrapP a 1, wrapP b 1], 19)
+  | "mod", [a, b] => some (.rt "natMod" [wrapP a 1, wrapP b 1], 19)
+  | "eq", _ => (bin .eqq 8).map (·, 8)
+  | "lt", _ => (bin .lt 9).map (·, 9)
+  | "le", _ => (bin .le 9).map (·, 9)
+  | "to_nat", [a] => some a
+  | "of_nat", [a] => some (wrapU (wrapP a 1), 19)
   | _, _ => none
 
 /-- The primitive `op` on operands already lowered (each with its precedence):
 the printer's `prim` for the primitives of the subset. -/
 def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  match op with
+  | .uint bits o => uintTpl bits o rs
+  | _ =>
   match binOps.find? (·.1 == op) with
   | some (_, o, p) =>
     match rs with
@@ -198,6 +238,7 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op, rs with
   | .bool_not, [a] => some (.un .not (wrapP a 15), 15)
   | .int_of_nat, [a] => some a
+  | .option_some, [a] => some a
   | .list_nil, [] => some (.arr [], 20)
   | .array_empty, [] => some (.arr [], 20)
   | .prod_mk, [a, b] => some (.asConst (.arr [wrapP a 1, wrapP b 1]), 2)
@@ -461,6 +502,18 @@ def mutsArms (acc : List String) : List Arm → List String
   | [] => acc
   | .mk _ _ b :: arms => mutsArms (mutsB acc b) arms
 end
+
+/-- `d` with its unsigned fixed-width types read as `Nat` (both are written `bigint`). The
+translator refuses fixed widths (`Ty.safe`), which the per-construct proof
+(`Correctness/Target/TS/Calls.lean`) relies on; the checker (`TSCheck.chkFn`) compares a tree
+with the declaration itself and keeps such values in range, so the backend lowers this copy
+for it. -/
+def eraseFixed (d : FnDecl) : FnDecl :=
+  let f : Ty → Ty := fun
+    | .uint b => if b == 8 || b == 16 || b == 32 || b == 64 then .nat else .uint b
+    | t => t
+  { d with params := d.params.map fun (n, t) => (n, f t), ret := f d.ret,
+           body := mapTysBlock f d.body }
 
 /-- Lower a function; `none` for a function outside the subset. -/
 def lowerFn (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=
