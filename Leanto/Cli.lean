@@ -597,13 +597,13 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
     | none => (f, some { link := "transcription", why := "not validated" })
     | some v =>
       if !v.proved then (f, some { link := "transcription", why := v.why }) else
-      -- the transcription hypothesis is discharged only for a denoted function
-      -- (Correctness/EndToEnd/Transcription.lean): any other keeps it, so it
-      -- is not proved end to end
-      if !v.denoted then
-        (f, some { link := "transcription", why := s!"not covered by the denotation, so under the transcription hypothesis ({v.denWhy})" }) else
       match restOf[f]? with
-      | some none => (f, none)
+      | some none =>
+        -- the transcription hypothesis is discharged only for a denoted
+        -- function (Correctness/EndToEnd/Transcription.lean): any other keeps
+        -- it, so it is proved end to end only under the hypothesis
+        if v.denoted then (f, none)
+        else (f, some { link := Leanto.EndToEnd.hypothesisLink, why := s!"f_ir is not shown to be its IR's denotation: {v.denWhy}" })
       | none => (f, some { link := "target", why := "not checked" })
       | some (some (g, why)) =>
         let p := (plain.fns[g]?).map key

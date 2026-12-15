@@ -154,13 +154,29 @@ def labelProved (lang : String) : String :=
 def labelLang (code name : String) : String :=
   if code == "ts" then "TS" else name
 
+/-- The bucket of a function whose every link but the first is proved and
+whose first is proved only under the transcription hypothesis: its printed
+`f_ir` was not shown to be its plain IR's denotation (Leanto/Denote.lean,
+Correctness/EndToEnd/Transcription.lean). -/
+def hypothesisLink : String := "hypothesis"
+
+/-- The label of a function proved end to end under the transcription
+hypothesis (`hypothesisLink`). -/
+def labelHypothesis (lang : String) : String :=
+  s!"leanto: proved end to end under the transcription hypothesis ({lang})"
+
 /-- `mods` with the label of each exported function proved end to end (`gaps`
-has no gap for it) replaced by `labelProved`; the others keep `--validate`'s
+has no gap for it) replaced by `labelProved`, and of each proved under the
+transcription hypothesis by `labelHypothesis`; the others keep `--validate`'s
 translation label. -/
 def attach (lang : String) (mods : Array Module) (gaps : Array (Name × Option Gap)) : Array Module :=
   let ok : Std.HashSet Name := gaps.foldl (fun s (f, g) => if g.isNone then s.insert f else s) {}
+  let hyp : Std.HashSet Name := gaps.foldl (fun s (f, g) =>
+    if g.any (·.link == hypothesisLink) then s.insert f else s) {}
   mods.map fun m => { m with fns := m.fns.map fun f =>
-    if f.exported && ok.contains f.name then { f with validated := some (labelProved lang) } else f }
+    if f.exported && ok.contains f.name then { f with validated := some (labelProved lang) }
+    else if f.exported && hyp.contains f.name then { f with validated := some (labelHypothesis lang) }
+    else f }
 
 /-- The languages whose backend has a proof (`Correctness/Target/`). -/
 def provedLanguages : List String := ["ts", "rs"]
