@@ -266,3 +266,49 @@ The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
 (its job alone, the same command). Python, Ruby and Java: 0 (no backend proof).
+
+### Where link 1 stops (bucketed 2026-12-15)
+
+Of the exported Fixtures functions in the plain IR (961), by the first
+reason link 1 fails. Two measurements, because the printer moved during
+the day:
+
+* `leanto validate --verbose Fixtures`, the whole run (86 minutes), with the
+  printer as of the merge of 02ea702e plus the `declare`, type-parameter,
+  `panic`, map and `@`-instance changes: **545 of 961 (56.7%)** have
+  `f = f_ir` proved. Of the other 416: 366 not transcribed, 26 transcribed
+  and elaborated but not proved by the automation, 24 transcribed but the
+  printed definition does not elaborate.
+* `leanto dump-ir --lean Fixtures` at 2dea99a5 (after the loop helpers,
+  their fold lemmas and `tmap`): **801 of 961 (83.4%)** transcribed; the 160
+  not transcribed, by the root refusal (a function refused for a callee is
+  counted under the callee's reason):
+
+| functions | reason |
+|---|---|
+| 26 | mutual recursion: the printer emits no `mutual` block yet (Fixtures.Trees, Fixtures.TreeRec) |
+| 18 | `USize`: lowered as `uint 64`, which the printer cannot tell from `UInt64` |
+| 14 | `var` before the end of a block: a `while` loop's state (e.g. Examples.Raft.mergeEntries) |
+| 13 | a private declaration (its name is not printable) |
+| 10 | erased arguments: the Lean function has explicit arguments the IR drops (proofs, `Inhabited`) |
+| 9 | `set_of_list` (a `HashSet`) |
+| 8 | a constructor with an erased proof field (`PosNat.mk`) |
+| 6 + 2 | `declare` not followed by the branch that assigns it |
+| 5 + 3 | `n53_lit` / `i53_lit` (Nat53/Int53 literals) |
+| 5 | a type that is not a Lean structure or inductive |
+| 5 | `string_utf8_size` |
+| 4 | `set_filter`; 4 `option_some_boxed`; 4 a lowering helper other than a loop's |
+| 4 | a `match` arm form not transcribed |
+| 18 | other primitives with no Lean function in Lower/Prims.lean, 1 or 2 each (`string_contains`, `option_get_d_boxed`, `map_keys`, `list_elem`, ...) and type arity mismatches |
+
+The 26 transcribed functions the automation does not prove, by the shape of
+the goal left: string↔`List Char` conversions (`toList` against
+`toListImpl`, `String.mk`, 6), fixed-width and `Char` operations against
+their `_ir` (`toUpper_ir`, `Int64.ofNat`, 4), instance methods against the
+printed instance (`instBEq…beq`, `instOrd…ord_ir`, 3), folds whose step is a
+`match` (3), `splitOn` and other library lemmas the rungs do not have (4),
+case splits left open on a recursive helper (4), and 2 type mismatches
+(`Vector`, `Array UInt8`). The 24 that do not elaborate are
+polymorphic positions (`Prod.mk`, `Option.getD`) given a `List` where the
+function wants an `Array`, `HashSet` against `HashMap _ Unit`, `Vector`/`Fin`,
+and an instance's field read as `beq_ir`.
