@@ -153,6 +153,31 @@ theorem chkEs_len {cx : CCx} : ∀ {ts : List TExpr} {es : List Expr}, chkEs cx 
     simp [chkEs_len h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [chkEs] at h
 
+theorem len0_inv {cx : CCx} {x y : TExpr} {as : List Expr}
+    (h : (match x, y with
+         | .prop x' "length", .num 0 => chkEs cx [x'] as
+         | _, _ => false) = true) :
+    ∃ x', x = .prop x' "length" ∧ y = .num 0 ∧ chkEs cx [x'] as = true := by
+  split at h
+  · exact ⟨_, rfl, rfl, h⟩
+  · cases h
+
+theorem arms_list_is_empty {ap : Val → List Val → EvalM Val} {a v : Val} {s s' : EvalState}
+    (h : runM (evalPrimArms ap .list_is_empty [a]) p s = .ok (v, s')) :
+    ∃ l, (a = .list l ∨ a = .array l.toArray) ∧ v = .bool l.isEmpty ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, rfl⟩ := un_arm h
+  cases a with
+  | list xs =>
+    simp only [seqOf] at hx
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' hx
+    exact ⟨xs, Or.inl rfl, rfl, rfl⟩
+  | array xs =>
+    simp only [seqOf] at hx
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' hx
+    exact ⟨xs.toList, Or.inr (by simp), rfl, rfl⟩
+  | _ => simp only [seqOf] at hx; exact (runM_failWith_ne hx).elim
+
 mutual
 theorem chkE_sim {cx : CCx} (hT : cx.types = ty) :
     ∀ (e : Expr) (t : TExpr), chkE cx t e = true → ESim ty tp p (fun f => cx.ok f = true) e t
@@ -351,7 +376,26 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) :
     · rename_i o x y hx
       rw [hx]
       simp only [Bool.and_eq_true, Bool.or_eq_true] at h
-      obtain ⟨hop, hxy⟩ := h
+      rcases h with ⟨hop, hxy⟩ | ⟨⟨hle, heq⟩, hm⟩
+      rotate_left
+      -- `xs.length === 0`
+      · simp only [decide_eq_true_eq] at hle heq
+        subst hle heq
+        obtain ⟨x', rfl, rfl, hxs⟩ := len0_inv hm
+        have ih : EsSim ty tp p _ _ _ := chkEs_sim hT as [x'] hxs
+        intro d env tenv s s' v hk hr hrun
+        cases d with
+        | zero => exact (depth0_expr hrun).elim
+        | succ d =>
+        obtain ⟨vs, s1, hm', h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+        obtain ⟨n, tvs, hes, hrv⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm'
+        obtain ⟨m, a, rfl, ha⟩ := evalEs_inv1 hes
+        obtain ⟨w, rfl, hw⟩ := hrv.inv1
+        obtain ⟨l, hv, rfl, -⟩ := arms_list_is_empty h3
+        obtain ⟨ts, rfl, hlen⟩ := hw.seq_len hv
+        refine ⟨m + 1 + 1, .bool (decide (ts.length = 0)), ?_, ?_⟩
+        · simp [evalE, ha, propOf, binOp, strictEq]
+        · rw [hlen]; cases l <;> exact Rep.bool _
       have ih : EsSim ty tp p _ _ _ := chkEs_sim hT as [x, y] hxy
       intro d env tenv s s' v hk hr hrun
       cases d with

@@ -166,8 +166,13 @@ def chkE (cx : CCx) (t : TExpr) : Expr → Bool
     if decide (op = .int_of_nat) then chkEs cx [t] as else
     match strip t with
     | .bin o x y =>
-      (decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
-        chkEs cx [x, y] as
+      ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
+        chkEs cx [x, y] as) ||
+      -- `xs.length === 0`
+      (decide (op = .list_is_empty) && decide (o = .eqq) &&
+        (match x, y with
+         | .prop x' "length", .num 0 => chkEs cx [x'] as
+         | _, _ => false))
     | .un .not x => decide (op = .bool_not) && chkEs cx [x] as
     | .rt f xs =>
       ((rtPrim op == some f && xs.length == 2) ||
