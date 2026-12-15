@@ -386,6 +386,18 @@ def GoLink : Prim → Prop
   | .list_any => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
       runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') → v = .bool (goAny xs g)
+  | .array_foldl =>
+      (∀ (f init : Val) (xs : List Val) (a b : GoNat) (g : Val → Val → Val)
+        (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+        a.Ok → b.Ok → GoLen xs.length → Denotes2 ap p f xs g →
+        runM (evalPrim ap .array_foldl [f, init, .array xs.toArray, .nat a.val, .nat b.val]) p s = .ok (v, s') →
+        v = goFoldl (sliceExtract xs a b) init g) ∧
+      -- the whole array (`Foldl`, when the range is `0` to the array's size)
+      (∀ (f init : Val) (xs : List Val) (g : Val → Val → Val)
+        (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+        Denotes2 ap p f xs g →
+        runM (evalPrim ap .array_foldl [f, init, .array xs.toArray, .nat 0, .nat xs.length]) p s = .ok (v, s') →
+        v = goFoldl xs init g)
   | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
       runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
@@ -1510,6 +1522,51 @@ theorem link_nat_shr : GoLink .nat_shr := by
   obtain ⟨hok, hval⟩ := natShr_correct a b ha hb hsize
   exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftRight_eq_div_pow a.val b.val)⟩
 
+
+theorem denotes2_sub {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val}
+    {xs sub : List Val} (hsub : ∀ x ∈ sub, x ∈ xs) (hd : Denotes2 ap p f xs g) : Denotes2 ap p f sub g :=
+  fun a x hx => hd a x (hsub x hx)
+
+theorem sub_mem (xs : List Val) (a b : Nat) : ∀ x ∈ (xs.drop a).take (b - a), x ∈ xs :=
+  fun x hx => List.mem_of_mem_drop (List.mem_of_mem_take hx)
+
+theorem link_array_foldl : GoLink .array_foldl := by
+  constructor
+  · intro f init xs a b g ap p s s' v ha hb hl hd h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+    obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨hi, -⟩ := natOf_ok h3
+    cases hi
+    obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨hj, -⟩ := natOf_ok h5
+    cases hj
+    obtain ⟨k, s4, h7, h8⟩ := runM_bind_inv _ _ _ _ _ _ h6
+    obtain ⟨hk, -⟩ := natOf_ok h7
+    cases hk
+    rw [goFoldl_eq, sliceExtract_eq xs ha hb hl]
+    exact foldlM_denotes _ init _ v s' (denotes2_sub (by simpa using sub_mem xs a.val b.val) hd) (by simpa using h8)
+  · intro f init xs g ap p s s' v hd h
+    have h := evalPrim_ok _ _ _ _ _ _ _ h
+    unfold evalPrimArms at h; dsimp only at h
+    obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+    obtain ⟨i, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨hi, -⟩ := natOf_ok h3
+    cases hi
+    obtain ⟨j, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨hj, -⟩ := natOf_ok h5
+    cases hj
+    obtain ⟨k, s4, h7, h8⟩ := runM_bind_inv _ _ _ _ _ _ h6
+    obtain ⟨hk, -⟩ := natOf_ok h7
+    cases hk
+    rw [goFoldl_eq]
+    have e : (List.take (xs.length - 0) (List.drop 0 xs.toArray.toList)) = xs := by simp
+    rw [e] at h8
+    exact foldlM_denotes xs init _ v s' hd h8
+
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -1601,6 +1658,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
   case list_find => exact link_list_find
+  case array_foldl => exact link_array_foldl
   case list_partition => exact link_list_partition
   case list_foldr => exact link_list_foldr
   case list_zip => exact link_list_zip
