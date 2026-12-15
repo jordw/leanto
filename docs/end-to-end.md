@@ -56,8 +56,13 @@ the Lean function's value. Every function the call can reach has a checked
 tree (none is printed by the older, unproved path), and every primitive those
 functions evaluate has its runtime link (below).
 
-Both theorems print `propext, Classical.choice, Quot.sound` under
-`#print axioms` (checked by `#guard_msgs` in the files). Neither needs
+**Go** (`Correctness.EndToEnd.Go.go_end_to_end`, Correctness/EndToEnd/Go.lean;
+the representations and the plan: [end-to-end-go.md](end-to-end-go.md)): the
+statement of Rust's with the Go trees (`goGP`, `evalCallG`,
+Correctness/Target/Go/Sem.lean, `go_eval_eq_ir`) and `GoLink`.
+
+The theorems print `propext, Classical.choice, Quot.sound` under
+`#print axioms` (checked by `#guard_msgs` in the files). None needs
 `ProbeZero`.
 
 ## The check: `e2eOk`
@@ -76,6 +81,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
   lambdas included) has an accepted tree that `chkFn` accepts against its plain
   declaration, which carries no ownership annotation (`rsCheckedOne`); every
   primitive they evaluate is in `rustLinkedPrims`.
+* Go (`goE2eOk`, Leanto/EndToEnd/Go.lean): as Rust, with `goCheckedOne` (the
+  tree `chkFn` accepts against the plain declaration, and `capturesOk`: no
+  function literal captures a variable the function assigns, since Go's
+  closures share what they capture) and `goLinkedPrims`.
 
 ## The links, and what each rests on
 
@@ -138,6 +147,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    semantics that calls the runtime functions in place of `evalPrim` (as
    TypeScript's does) is not written, so the step from "each primitive agrees"
    to "the program agrees" is the semantics' modelling, not a theorem.
+   Go is the same: `GoLink op` (Correctness/EndToEnd/GoPrims.lean) over
+   Correctness/Runtime/Go.lean's `GoNat`/`GoInt`, linked 34: Rust's 21 and
+   `option_some none is_some is_none get_d`, `prod_mk fst snd`,
+   `list_length is_empty append`, `string_append eq`.
 
 ## What stays trusted
 
@@ -145,9 +158,14 @@ The transcription hypothesis; the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
-checker rejects a wrong move); the printers (the text `gen` writes is the
+checker rejects a wrong move); the Go semantics' model (values immutable; a
+function literal is the IR closure of its body, true of Go's shared captures
+because `capturesOk` admits no captured variable the function assigns; the
+`-- model:` clauses of Correctness/EndToEnd/GoPrims.lean); the printers (the text `gen` writes is the
 tree's printed text: TypeScript keeps a tree only when its text equals the old
-printer's, Rust only when it is the very text); the Rust runtime proofs are
+printer's, Rust only when it is the very text, Go always: its trees are the
+only body path, and tests/go-ast parses every printed body back with
+`go/parser`); the Rust runtime proofs are
 of the `bigint` feature's code. TypeScript entry points wrap the body in
 `try`/`catch` to rename a stack overflow (`rt.tooDeep`); the semantics does
 not model it, and it changes nothing when the body returns. Argument checks on
@@ -159,13 +177,13 @@ entry pass on represented arguments.
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
-  (Python, Ruby, Go, Java: no backend proof yet).
+  (Python, Ruby, Java: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)` or `(Rust)` in its doc comment; the others
+  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python, Ruby, Go and Java it
+  function, with its first failing link. In Python, Ruby and Java it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
@@ -179,10 +197,11 @@ imports Examples; about 40 minutes, almost all of it `--validate`):
 |---|---|---|
 | TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
 | Rust | **347 of 961** (was 143 before the 2026-12-15 links) | transcription 416, runtime 160 (a primitive with no link: `float_*` 53 (`float_to_bits` 4, `float_mul` 3, `float_div` 3, ...), `sint8/16/32/64_*` 66 (`sint64_add` 3, `sint64_eq` 3, ...), `list_merge_sort` 3, `array_modify` 2, `array_size` 2, `list_zip_with` 2, `list_find` 2, `string_intercalate` 2, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+| Go | **178 of 984** | transcription 439, runtime 342 (a primitive with no link: `list_foldl` 20, `nat_repr` 17, `list_map` 15, `string_length` 7, ...), passes 25 (14 lowering's loops, 8 InPlace, 2 dropUnusedTypeParams, 1 Own), target 0 |
 
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
-16, ...), and 26 proofs the automation did not find. Python, Ruby, Go and Java:
-0 (no backend proof).
+16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
+(its job alone, the same command). Python, Ruby and Java: 0 (no backend proof).
