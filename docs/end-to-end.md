@@ -159,4 +159,17 @@ entry pass on represented arguments.
 
 ## Coverage (Fixtures, which imports Examples)
 
-COVERAGE
+Measured 2026-12-15 by `bin/dev bash tests/e2e/coverage.sh` (Fixtures, which
+imports Examples; about 40 minutes, almost all of it `--validate`):
+
+| | proved end to end | first failing link of the rest |
+|---|---|---|
+| TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
+| Rust | **143 of 961** | transcription 416, runtime 364 (a primitive with no link: `prod_mk` 37, `list_foldl` 24, `string_append` 17, `list_map` 13, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+
+TypeScript counts 23 more exported functions: the consuming entry points
+`Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
+The transcription bucket is link 1's (`--validate`): printer refusals
+(`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
+16, ...), and 26 proofs the automation did not find. Python, Ruby, Go and Java:
+0 (no backend proof).
