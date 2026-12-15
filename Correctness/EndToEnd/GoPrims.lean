@@ -517,6 +517,13 @@ def GoLink : Prim → Prop
       v = .uint w (goUOfNat w a)
   | .nat_max => NatBin .nat_max natMax
   | .nat_min => NatBin .nat_min natMin
+  | .nat_shl => ∀ (a b : GoNat), a.Ok → b.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_shl [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      ∀ r, natShl a b = some r → r.Ok ∧ v = .nat r.val
+  | .nat_shr => ∀ (a b : GoNat), a.Ok → b.Ok → (a.big ≠ none → bigBitLen a.val < 2 ^ 63) →
+      ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .nat_shr [.nat a.val, .nat b.val]) p s = .ok (v, s') →
+      (natShr a b).Ok ∧ v = .nat (natShr a b).val
   | .nat_pow => ∀ (a e : GoNat), a.Ok → e.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_pow [.nat a.val, .nat e.val]) p s = .ok (v, s') →
       ∀ r, natPow a e = some r → r.Ok ∧ v = .nat r.val
@@ -1461,6 +1468,48 @@ theorem link_list_zip_with : GoLink .list_zip_with := by
   rw [hm, goZipWith_eq]
   rfl
 
+
+/-- `Shl` that returns a value is Lean's `n * 2^m` (a shift count too large panics in Go: no value). -/
+theorem natShl_some {n m : GoNat} (hn : n.Ok) (hm : m.Ok) {r : GoNat} (h : natShl n m = some r) :
+    r.Ok ∧ r.val = n.val * 2 ^ m.val := by
+  by_cases hz : natIsZero n = true
+  · unfold natShl at h
+    rw [if_pos hz] at h
+    have hr := Option.some.inj h
+    subst hr
+    have hv0 : n.val = 0 := (natIsZero_iff hn).mp hz
+    exact ⟨hn, by rw [hv0, Nat.zero_mul]⟩
+  · have hc : ¬ (m.big ≠ none ∨ m.small > 2 ^ 32 - 1) := by
+      intro hc
+      unfold natShl at h
+      rw [if_neg hz, if_pos hc] at h
+      cases h
+    have hm0 : m.big = none := Classical.byContradiction fun hne => hc (Or.inl hne)
+    have hms : m.small ≤ 2 ^ 32 - 1 := Classical.byContradiction fun hgt => hc (Or.inr (by omega))
+    exact natShl_correct n m hn hm0 hms r h
+
+theorem link_nat_shl : GoLink .nat_shl := by
+  intro a b ha hb ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natShl_some ha hb hr
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftLeft_eq a.val b.val)⟩
+
+theorem link_nat_shr : GoLink .nat_shr := by
+  intro a b ha hb hsize ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := natShr_correct a b ha hb hsize
+  exact ⟨hok, by rw [hv, hval]; exact congrArg Val.nat (Nat.shiftRight_eq_div_pow a.val b.val)⟩
+
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -1556,6 +1605,8 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case list_foldr => exact link_list_foldr
   case list_zip => exact link_list_zip
   case list_zip_with => exact link_list_zip_with
+  case nat_shl => exact link_nat_shl
+  case nat_shr => exact link_nat_shr
   all_goals simp [goLinked, goLinkedPrims] at h
 
 end Correctness.EndToEnd.Go
