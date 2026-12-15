@@ -49,6 +49,23 @@ namespace Leanto.Transcribe
 
 open Lean Meta
 
+/-- A binder of a Lean signature: an implicit one whose type is a universe (a
+type parameter), any other implicit one, an instance, or an explicit one (an
+IR parameter, in order). -/
+inductive Binder where
+  | typeParam
+  | implicit
+  | inst
+  | explicit
+  deriving Inhabited, BEq
+
+/-- The binders of a Lean type (its syntactic `∀`s), in order. -/
+def binderKinds : Expr → List Binder
+  | .forallE _ d b bi =>
+    (if bi.isExplicit then .explicit else if bi.isInstImplicit then .inst
+     else if d.isSort then .typeParam else .implicit) :: binderKinds b
+  | _ => []
+
 /-- A Lean function a primitive is transcribed to: from `Lower/Prims.lean`. -/
 structure PrimFn where
   fn : Name
@@ -60,6 +77,9 @@ structure PrimFn where
   a type variable): which container a primitive's variable argument is, picks one of
   the functions a primitive stands for (`list_map` is `List.map` and `Array.map`) -/
   heads : List String := []
+  /-- its binders (`binderKinds`): a primitive the IR gives an instance's
+  dictionary as an argument (`list_get_bang inst xs i`) is printed with `@` -/
+  binders : List Binder := []
 
 /-- The head constant of a type: its name, `→` for a function type, `?` for a
 type variable or anything else. -/
@@ -92,7 +112,8 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
           k := k + 1
           hs := hs ++ [headName d.type]
       pure (k, body.getAppFn.isConstOf ``Decidable, hs)
-    m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable, heads })
+    m := m.insert p.name ((m.getD p.name #[]).push
+      { fn := n, arity, decidable, heads, binders := binderKinds ci.type })
   return m
 
 /-- One constructor of a user type, as Lean declares it: its Lean name, and its
@@ -121,23 +142,6 @@ def userType? (tn : Name) : MetaM (Option UserType) := do
       pure out
     ctors := ctors ++ [(Leanto.Lower.sanitizeField c, { lean := c, fields })]
   return some { numParams := iv.numParams, ctors }
-
-/-- A binder of a Lean signature: an implicit one whose type is a universe (a
-type parameter), any other implicit one, an instance, or an explicit one (an
-IR parameter, in order). -/
-inductive Binder where
-  | typeParam
-  | implicit
-  | inst
-  | explicit
-  deriving Inhabited, BEq
-
-/-- The binders of a Lean type (its syntactic `∀`s), in order. -/
-def binderKinds : Expr → List Binder
-  | .forallE _ d b bi =>
-    (if bi.isExplicit then .explicit else if bi.isInstImplicit then .inst
-     else if d.isSort then .typeParam else .implicit) :: binderKinds b
-  | _ => []
 
 /-- The Lean signature of a function with type parameters: its binders, and
 whether the IR has a parameter for each instance binder (lowering passes a
@@ -419,6 +423,28 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except 
     return s!"(decide ({← valText env a} {sym} {← valText env b}))"
   let fns := (env.prims.getD name #[]).filter (!·.decidable)
   let sized := fns.filter (·.arity == args.length)
+  -- the IR gives each instance's dictionary too: every binder explicit, `_`
+  -- for the implicit ones, the IR's arguments in order for the rest
+  let withInst := fns.filter fun c =>
+    c.arity < args.length && c.arity + (c.binders.filter (· == .inst)).length == args.length
+  if sized.isEmpty && !withInst.isEmpty then
+    let argContainers : List String := args.filterMap fun a => match a with
+      | .var n => (env.vars.getD n none).bind containerHead?
+      | _ => none
+    let fits := withInst.filter fun c => argContainers.all fun h =>
+      c.heads.contains h || !(c.heads.any containerNames.contains)
+    let some c := fits[0]? |
+      throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
+    let mut out := s!"(@{root (toString c.fn)}"
+    let mut rest := args
+    for b in c.binders do
+      match b with
+      | .typeParam | .implicit => out := out ++ " _"
+      | .inst | .explicit =>
+        let a :: r := rest | throw s!"prim {name}: fewer arguments than its Lean function"
+        rest := r
+        out := out ++ s!" ({← valText env a})"
+    return out ++ ")"
   if sized.isEmpty then
     if fns.isEmpty then throw s!"prim {name}: no Lean function in Lower/Prims.lean"
     throw s!"prim {name}: no Lean function of {args.length} arguments in Lower/Prims.lean"
