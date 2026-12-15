@@ -126,4 +126,169 @@ theorem find_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k
       simpa using h1 x hx.1
     rw [e1, e2]
 
+
+/-- The entry with key `eq` to `k` gets value `v` (the slot `e.v = v` and `super.set(e.k, v)`). -/
+def upd (kf : KF K) (k : K) (v : V) (p : K × V) : K × V := if kf.eq p.1 k then (p.1, v) else p
+
+/- source: runtime/ts/runtime.ts
+  override set(k: K, v: V): this {
+    // `super()` adds nothing, so the fields exist whenever `set` runs
+    const kf = this.#kf;
+    if (kf === undefined) {
+      const s = keyOf(k);
+      const e = this.#byKey.get(s);
+      if (e !== undefined) {
+        e.v = v;
+        return super.set(e.k, v);
+      }
+      this.#byKey.set(s, { k, v, next: undefined });
+      return super.set(k, v);
+    }
+    const h = kf.hash(k);
+    const first = this.#byHash.get(h);
+    for (let e = first; e !== undefined; e = e.next) {
+      if (kf.eq(e.k, k)) {
+        e.v = v;
+        return super.set(e.k, v);
+      }
+    }
+    this.#byHash.set(h, { k, v, next: first });
+    return super.set(k, v);
+  }
+-/
+/-- `set` with a `KeyFn`. -/
+def set (kf : KF K) (s : St K V) (k : K) (v : V) : St K V :=
+  match find kf s k with
+  | some _ =>
+    { base := s.base.map (upd kf k v)
+      idx := fun h => if h = kf.hash k then (s.idx h).map (upd kf k v) else s.idx h }
+  | none =>
+    { base := s.base ++ [(k, v)]
+      idx := fun h => if h = kf.hash k then (k, v) :: s.idx h else s.idx h }
+
+theorem upd_key (kf : KF K) (k : K) (v : V) (p : K × V) : (upd kf k v p).1 = p.1 := by
+  unfold upd; split <;> rfl
+
+theorem upd_other {kf : KF K} (hl : Lawful kf) (k : K) (v : V) (p : K × V) (h : kf.hash p.1 ≠ kf.hash k) :
+    upd kf k v p = p := by
+  unfold upd
+  have : ¬ kf.eq p.1 k = true := fun e => h (hl.hash_eq _ _ e)
+  simp [this]
+
+theorem not_found_base {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) {k : K}
+    (hn : find kf s k = none) : ∀ x ∈ s.base, kf.eq x.1 k = false := by
+  intro x hx
+  cases hc : kf.eq x.1 k with
+  | false => rfl
+  | true => ?_
+  have hc' : kf.eq x.1 k = true := hc
+  have hxc : x ∈ s.idx (kf.hash k) := by
+    rw [(hi.2 (kf.hash k)).mem_iff, List.mem_filter]
+    exact ⟨hx, by simpa using hl.hash_eq _ _ hc'⟩
+  unfold find at hn
+  have := List.find?_eq_none.1 hn x hxc
+  simp [hc'] at this
+
+theorem set_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) (v : V) (k' : K) :
+    lookup kf (set kf s k v) k' = if kf.eq k k' = true then some v else lookup kf s k' := by
+  unfold set
+  cases hf : find kf s k with
+  | some e =>
+    show ((s.base.map (upd kf k v)).find? fun p => kf.eq p.1 k').map (·.2) = _
+    rw [List.find?_map]
+    have hfun : ((fun p : K × V => kf.eq p.1 k') ∘ upd kf k v) = fun p => kf.eq p.1 k' := by
+      funext p; simp [Function.comp, upd_key]
+    rw [hfun]
+    have hu := unique_of_inv hl hi.1 k'
+    have hex : ∃ x ∈ s.base, kf.eq x.1 k = true := by
+      have hm := List.mem_of_find?_eq_some (show (s.idx (kf.hash k)).find? (fun p => kf.eq p.1 k) = some e from hf)
+      have hp := List.find?_some (show (s.idx (kf.hash k)).find? (fun p => kf.eq p.1 k) = some e from hf)
+      rw [(hi.2 _).mem_iff, List.mem_filter] at hm
+      exact ⟨e, hm.1, hp⟩
+    obtain ⟨x, hx, hxk⟩ := hex
+    unfold lookup
+    cases hq : s.base.find? (fun p => kf.eq p.1 k') with
+    | none =>
+      have : ¬ kf.eq k k' = true := by
+        intro hkk
+        have := List.find?_eq_none.1 hq x hx
+        simp [hl.trans _ _ _ hxk hkk] at this
+      simp [this]
+    | some p =>
+      have hp := List.find?_some hq
+      simp only [Option.map_some, Option.some.injEq]
+      by_cases hkk : kf.eq k k' = true
+      · have : kf.eq p.1 k = true := hl.trans _ _ _ hp (hl.symm _ _ hkk)
+        simp [hkk, upd, this]
+      · have : ¬ kf.eq p.1 k = true := fun h => hkk (hl.trans _ _ _ (hl.symm _ _ h) hp)
+        simp [hkk, upd, this]
+  | none =>
+    show ((s.base ++ [(k, v)]).find? fun p => kf.eq p.1 k').map (·.2) = _
+    rw [List.find?_append]
+    have hnb := not_found_base hl hi hf
+    unfold lookup
+    cases hq : s.base.find? (fun p => kf.eq p.1 k') with
+    | some p =>
+      have hp := List.find?_some hq
+      have hpm := List.mem_of_find?_eq_some hq
+      have : ¬ kf.eq k k' = true := fun hkk => by
+        have := hl.trans _ _ _ hp (hl.symm _ _ hkk)
+        rw [hnb p hpm] at this; cases this
+      simp [this]
+    | none =>
+      by_cases hkk : kf.eq k k' = true
+      · simp [hkk]
+      · simp [hkk]
+
+theorem set_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) (v : V) :
+    Inv kf (set kf s k v) := by
+  unfold set
+  cases hf : find kf s k with
+  | some e =>
+    refine ⟨?_, fun h => ?_⟩
+    · show (s.base.map (upd kf k v)).Pairwise _
+      rw [List.pairwise_map]
+      exact hi.1.imp (fun {a b} hab => by simpa [upd_key] using hab)
+    · show (if h = kf.hash k then (s.idx h).map (upd kf k v) else s.idx h).Perm
+        ((s.base.map (upd kf k v)).filter fun p => kf.hash p.1 = h)
+      rw [List.filter_map]
+      have hfun : ((fun p : K × V => decide (kf.hash p.1 = h)) ∘ upd kf k v) = fun p => decide (kf.hash p.1 = h) := by
+        funext p; simp [Function.comp, upd_key]
+      rw [hfun]
+      by_cases hh : h = kf.hash k
+      · subst hh
+        simp only [↓reduceIte]
+        exact (hi.2 _).map _
+      · simp only [hh, ↓reduceIte]
+        have e : (s.base.filter fun p => decide (kf.hash p.1 = h)).map (upd kf k v) =
+            s.base.filter fun p => decide (kf.hash p.1 = h) := by
+          rw [List.map_congr_left (g := id), List.map_id]
+          intro p hp
+          rw [List.mem_filter] at hp
+          exact upd_other hl k v p (by have := hp.2; simp at this; rw [this]; exact fun e => hh e)
+        rw [e]; exact hi.2 h
+  | none =>
+    refine ⟨?_, fun h => ?_⟩
+    · show (s.base ++ [(k, v)]).Pairwise _
+      rw [List.pairwise_append]
+      refine ⟨hi.1, List.pairwise_singleton _ _, ?_⟩
+      intro a ha b hb
+      rw [List.mem_singleton] at hb
+      subst hb
+      exact not_found_base hl hi hf a ha |> fun h => by
+        cases hc : kf.eq a.1 k with
+        | false => rfl
+        | true => rw [hc] at h; cases h
+    · show (if h = kf.hash k then (k, v) :: s.idx h else s.idx h).Perm
+        ((s.base ++ [(k, v)]).filter fun p => kf.hash p.1 = h)
+      rw [List.filter_append]
+      by_cases hh : h = kf.hash k
+      · simp only [hh, ↓reduceIte, List.filter_cons_of_pos, List.filter_nil, decide_true]
+        have := hi.2 (kf.hash k)
+        exact (this.cons (k, v)).trans (List.perm_append_singleton _ _).symm
+      · simp only [hh, ↓reduceIte]
+        have : ¬ kf.hash k = h := fun e => hh e.symm
+        simp [this]
+        exact hi.2 h
+
 end Correctness.Runtime.TSValueMap
