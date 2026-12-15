@@ -709,6 +709,19 @@ def startsBrace : Ast.TExpr → Bool
 /-- A runtime call `rt.f(args)` at precedence 19. -/
 def rtc (f : String) (xs : List Ast.TExpr) : Ast.TExpr × Nat := (.rt f xs, 19)
 
+/-- The sequence primitives written as the checked forms of `TSLower.opqTpl` (`seqPrim`). -/
+def checkedSeq : List IR.Prim :=
+  [.list_cons, .list_reverse, .list_append, .list_length, .list_is_empty, .list_head_d,
+   .array_push, .array_set, .array_get_d, .array_size, .string_of_list, .string_intercalate,
+   .list_range, .list_replicate, .string_to_list, .string_split_on]
+
+/-- The checked form of `op` on the operand trees `rs` (`TSLower.opqTpl`, which takes every
+operand count it is called with here). -/
+def opqOr (op : IR.Prim) (rs : List (Ast.TExpr × Nat)) : Ast.TExpr :=
+  match Lower.opqTpl op rs with
+  | some (t, _) => t
+  | none => .rt "unreachable" []
+
 mutual
 /-- Is `e` an array (`some true`) or a list (`some false`), as far as the builder sees
 (the IR's list primitives keep the kind of their sequence, `seqOf`)? -/
@@ -787,16 +800,19 @@ partial def coerceTo (want : Ty) (e : IR.Expr) (prec : Nat) : PM Ast.TExpr := do
   -- through the literals of pairs, options and lists: a component is bound at its type too
   match want, e with
   | .prod a b, .prim .prod_mk [x, y] => return .asConst (.arr [← coerceTo a x 1, ← coerceTo b y 1])
-  | .option a, .prim .option_some [x] => return .rt "some" [← coerceTo a x 1]
+  | .option a, .prim .option_some [x] =>
+    return opqOr .option_some [(← coerceTo a x 1, 1)]
   | .list a, _ =>
+    -- a literal: `rt.listOfArray([a, b])` (TypeScript types its elements by the context, a
+    -- union's tags, which a chain of `rt.cons` calls loses), as the checked forms build it
     if let some xs@(_ :: _) := listLit e then
-      return .rt "listOfArray" [.arr (← xs.mapM (coerceTo a · 1))]
+      return ← litOnto (.rt "nil" [], 19) (← xs.mapM (coerceTo a · 1))
     if let .prim .list_cons [h, t] := e then
       if (← kindOf t) == some false then
-        return .rt "cons" [← coerceTo a h 1, ← coerceTo want t 1]
+        return opqOr .list_cons [(← coerceTo a h 1, 1), (← coerceTo want t 19, 19)]
   | .named _ targs@(_ :: _), .construct t c fs => return ← constructAt t targs c fs
   | .array a, _ =>
-    if let some xs := listLit e then return .arr (← xs.mapM (coerceTo a · 1))
+    if let some xs := listLit e then return ← litOnto (.arr [], 20) (← xs.mapM (coerceTo a · 1))
   | _, _ => pure ()
   match want with
   | .array _ =>
@@ -810,6 +826,11 @@ partial def coerceTo (want : Ty) (e : IR.Expr) (prec : Nat) : PM Ast.TExpr := do
     | some true => return .rt "listOfArray" [← expr e 1]
     | none => return .rt "asList" [← expr e 1]
   | _ => expr e prec
+
+/-- The elements `xs` consed onto the tree `nil` (`[]` or `rt.nil()`), as the checked form
+of `list_cons` writes them: one literal. -/
+partial def litOnto (nil : Ast.TExpr × Nat) (xs : List Ast.TExpr) : PM Ast.TExpr :=
+  return Lower.wrapP (xs.foldr (fun x t => (Lower.opqTpl .list_cons [(x, 1), t]).getD t) nil) 1
 
 /-- `e`, parenthesized unless it binds at least as tightly as `prec` (20 = atom). -/
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM Ast.TExpr := do
@@ -991,6 +1012,10 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
   let opt (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "optionOfNullable" [e])
   let listOf (e : Ast.TExpr) : Option (Ast.TExpr × Nat) := some (rtc "listOfArray" [e])
   let elems (xs : IR.Expr) : PM Ast.TExpr := do return .rt "seqElems" [← expr xs 1]
+  -- the checked forms (`TSLower.opqTpl`): the runtime's sequence functions, which dispatch on
+  -- an array and a chain of cons cells as the IR's `seqOf` does on the kinds
+  if checkedSeq.contains op then
+    if let some r := Lower.opqTpl op (← as.mapM exprP) then return some r
   -- a primitive that keeps the kind of its sequence (`seqOf`) on an array: the array
   -- forms below (`prim`)
   let seqArg : Option IR.Expr := match op, as with
@@ -1008,20 +1033,12 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
     if (← kindOf t) == some true then return none
   match op, as with
   | .list_nil, [] => call "nil"
-  | .list_cons, [h, t] =>
-    -- a literal (`[a, b]`) as `rt.listOfArray([a, b])`: TypeScript types its elements by
-    -- the context (a union's tags), which a chain of `rt.cons` calls loses
-    if let some xs := listLit (.prim .list_cons [h, t]) then
-      return some (rtc "listOfArray" [.arr (← args xs)])
-    if (← kindOf t) == some false then call "cons" else call "seqCons"
   -- the checked forms (`TSLower.opqTpl`)
   | .option_none, [] | .option_some, [_] | .option_get_d, [_, _] | .option_is_some, [_]
   | .option_is_none, [_] => return Lower.opqTpl op (← as.mapM exprP)
   | .option_map, [_, _] => call "optionMapT"
-  | .list_length, [_] => call "listLength"
-  | .list_is_empty, [_] => call "listIsEmpty"
-  | .list_reverse, [_] | .list_rev_own, [_] | .list_unrev, [_] => call "listReverse"
-  | .list_append, [_, _] | .list_append_owned, [_, _] => call "listAppend"
+  | .list_rev_own, [_] | .list_unrev, [_] => call "listReverse"
+  | .list_append_owned, [_, _] => call "listAppend"
   -- the ownership pass's updates (Leanto/Own.lean), which it makes of lists too: a list is
   -- never updated in place
   | .array_own, [e@(.prim .list_nil _)] | .array_own, [e@(.prim .list_cons _)] => return some (← exprP e)
@@ -1036,12 +1053,9 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
     | some (.array _) => return none
     | _ => call "seqPushOwned"
   | .list_head, [_] => call "listHead"
-  | .list_head_d, [_, _] => call "listHeadD"
   | .list_last, [_] => call "listLast"
   | .list_take, [_, _] => call "listTake"
   | .list_dropn, [_, _] => call "listDropn"
-  | .list_range, [_] => call "listRange"
-  | .list_replicate, [_, _] => call "listReplicate"
   | .list_zip, [_, _] => call "listZip"
   | .list_zip_idx, [_, _] => call "listZipIdx"
   | .list_erase_idx, [_, _] => call "listEraseIdx"
@@ -1084,10 +1098,6 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr �
       call "arrayOfList"
     | none => call "arrayToList"
   | .array_to_list_aux, [_, _] => call "arrayToListAux"
-  | .string_to_list, [_] => call "stringToList"
-  | .string_of_list, [_] => call "stringOfList"
-  | .string_intercalate, [_, _] => call "stringIntercalate"
-  | .string_split_on, [_, _] => call "stringSplitOn"
   | .string_find, [_, _, _] => return opt (.rt "strFind" (← args as))
   | .string_rev_find, [_, _, _] => return opt (.rt "strRevFind" (← args as))
   | .string_find_str, [_, _, _] => return opt (.rt "strFindStr" (← args as))

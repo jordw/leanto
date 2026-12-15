@@ -57,8 +57,6 @@ def rtOf : Prim → Option String
 inductive Prim1 : Prim → Prop
   | not : Prim1 .bool_not
   | ofNat : Prim1 .int_of_nat
-  | len : Prim1 .list_length
-  | size : Prim1 .array_size
   | fst : Prim1 .prod_fst
   | snd : Prim1 .prod_snd
   | toNat : Prim1 .int_to_nat
@@ -71,7 +69,7 @@ def isProdMk : Prim → Bool
   | _ => false
 
 def isPrim1 : Prim → Bool
-  | .bool_not | .int_of_nat | .list_length | .array_size | .prod_fst | .prod_snd
+  | .bool_not | .int_of_nat | .prod_fst | .prod_snd
   | .int_to_nat | .int_nat_abs | .except_ok | .except_error => true
   | _ => false
 
@@ -375,15 +373,6 @@ theorem evalEs_one {tp : TProg} {k : Nat} {env : Env} {x : TExpr} {a : TVal}
     (hx : evalE tp k env x = some a) : evalEs tp (k + 2) env [x] = some [a] := by
   have hx' := evalE_mono (Nat.le_succ _) hx
   simp [evalEs, hx']
-
-theorem Rep.seq_len {ty : Types} {v : Val} {l : List Val} {t : TVal}
-    (hv : v = .list l ∨ v = .array l.toArray) (h : Rep ty v t) :
-    ∃ ts, t = .arr ts ∧ ts.length = l.length := by
-  rcases hv with rfl | rfl
-  · cases h with
-    | list hl => exact ⟨_, rfl, hl.length_eq.symm⟩
-  · cases h with
-    | array hl => exact ⟨_, rfl, by simpa using hl.length_eq.symm⟩
 
 theorem binOf_strict {op : Prim} {o : BinOp} (h : binOf op = some o) : o ≠ .and ∧ o ≠ .or := by
   cases op <;> simp only [binOf, reduceCtorEq, Option.some.injEq] at h <;> subst h <;> simp
@@ -1016,15 +1005,6 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
         have hte : te = ra.1 := congrArg Prod.fst (Option.some.inj hpt).symm
         refine ⟨na, .big x, ?_, Rep.int _⟩
         rw [hte]; exact hea
-      | len =>
-        obtain ⟨l, hv, rfl, -⟩ := arms_list_length h3
-        obtain ⟨ts, rfl, hlen⟩ := hra.seq_len hv
-        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 19
-        have hte : te = .bigintOf (.prop (wrapP ra 19) "length") :=
-          congrArg Prod.fst (Option.some.inj hpt).symm
-        refine ⟨n' + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
-        rw [hte]
-        simp [evalE, wrapP, hea', propOf, hlen]
       | fst =>
         obtain ⟨x, y, rfl, rfl, -⟩ := arms_prod_fst h3
         cases hra with
@@ -1093,15 +1073,6 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
         refine ⟨n' + 1, _, ?_, Rep.exErr hra⟩
         rw [hte]
         simp [evalE, wrapP, hea']
-      | size =>
-        obtain ⟨l, hv, rfl, -⟩ := arms_array_size h3
-        obtain ⟨ts, rfl, hlen⟩ := hra.seq_len hv
-        obtain ⟨n', hea'⟩ := evalE_wrap hea ra.2 19
-        have hte : te = .bigintOf (.prop (wrapP ra 19) "length") :=
-          congrArg Prod.fst (Option.some.inj hpt).symm
-        refine ⟨n' + 1 + 1, .big l.length, ?_, by simpa using Rep.nat l.length⟩
-        rw [hte]
-        simp [evalE, wrapP, hea', propOf, hlen]
   | @prodMk a b _ _ iha ihb =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨ra, rb, hla, hlb, hpt⟩ := lowerE_prim2 hl

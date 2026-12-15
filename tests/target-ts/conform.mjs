@@ -34,6 +34,17 @@ const enc = v => {
   return { obj: Object.entries(rest).map(([k, x]) => [k, enc(x)]), tag: tag === undefined ? null : tag };
 };
 const canon = x => JSON.stringify(x);
+// a chain of cons cells as the array of its elements (the tree evaluator's results are
+// normalized the same way: Rep relates a list to either form)
+const isCell = v => v !== null && typeof v === "object" && !Array.isArray(v) &&
+  ((v.tag === "nil" && Object.keys(v).length === 1) ||
+   (v.tag === "cons" && Object.keys(v).length === 3 && "head" in v && "tail" in v));
+const norm = v => {
+  if (Array.isArray(v)) return v.map(norm);
+  if (isCell(v)) { const out = []; for (let c = v; c.tag === "cons"; c = c.tail) out.push(norm(c.head)); return out; }
+  if (v !== null && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) o[k] = norm(x); return o; }
+  return v;
+};
 
 const mods = new Map();
 let n = 0, agree = 0, notExported = 0, treeFault = 0, nodeThrew = 0;
@@ -46,7 +57,7 @@ for (const c of JSON.parse(fs.readFileSync(casesFile, "utf8"))) {
   if (typeof f !== "function") { notExported++; continue; }
   n++;
   let got;
-  try { got = enc(f(...c.args.map(dec))); }
+  try { got = enc(norm(f(...c.args.map(dec)))); }
   catch (e) { nodeThrew++; bad.push(`${c.ir} ${canon(c.args)}: node threw ${e}, the tree evaluator returned ${canon(c.ts)}`); continue; }
   if (canon(got) === canon(c.ts)) agree++;
   else bad.push(`${c.ir} ${canon(c.args)}: node ${canon(got)}, tree evaluator ${canon(c.ts)}`);

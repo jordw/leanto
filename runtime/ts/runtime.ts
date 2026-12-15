@@ -1368,8 +1368,12 @@ export function nil<A = never>(): List<A> {
 }
 
 /** `h :: t`. */
-export function cons<A>(head: A, tail: List<A>): List<A> {
-  return { tag: "cons", head, tail };
+export function cons<A>(head: A, tail: List<A>): List<A>;
+export function cons<A>(head: A, tail: readonly A[]): readonly A[];
+export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[];
+export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[] {
+  if (Array.isArray(tail)) return [head, ...(tail as readonly A[])];
+  return { tag: "cons", head, tail: tail as List<A> };
 }
 
 /** `h :: t` where `t` may be an array (the IR's `seqOf`): an array stays one. */
@@ -1779,6 +1783,33 @@ export function stringIntercalate(sep: string, xs: Seq<string>): string {
 /** `String.splitOn s sep`, as a list. */
 export function stringSplitOn(s: string, sep: string): List<string> {
   return listOfArray(splitOn(s, sep) as string[]);
+}
+
+/** `Array.push` (`array_push`) on an array or a list (the IR's `arrayOf` takes both): a
+sequence of the same kind with `v` at the end. */
+export function seqPush<A>(xs: readonly A[], v: A): readonly A[];
+export function seqPush<A>(xs: List<A>, v: A): List<A>;
+export function seqPush<A>(xs: Seq<A>, v: A): Seq<A>;
+export function seqPush<A>(xs: Seq<A>, v: A): Seq<A> {
+  if (Array.isArray(xs)) return [...(xs as readonly A[]), v];
+  return listOfArray([...arrayOfList(xs as List<A>), v]);
+}
+
+/** `Array.set!` (`array_set`) on an array or a list: the element at `i` replaced when `i`
+is in range, else the same elements; a sequence of the same kind. */
+export function seqSet<A>(xs: readonly A[], i: bigint, v: A): readonly A[];
+export function seqSet<A>(xs: List<A>, i: bigint, v: A): List<A>;
+export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): Seq<A>;
+export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): Seq<A> {
+  const a = [...elems(xs)];
+  if (i < BigInt(a.length)) a[Number(i)] = v;
+  return sameKind(xs, a);
+}
+
+/** `xs[i]?.getD d` (`array_get_d`) on an array or a list. */
+export function seqGetD<A>(xs: Seq<A>, i: bigint, d: A): A {
+  const a = elems(xs);
+  return i < BigInt(a.length) ? (a[Number(i)] as A) : d;
 }
 
 /** The elements of a list or an array, in order (for the runtime's array-reading

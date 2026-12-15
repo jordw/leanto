@@ -48,6 +48,16 @@ partial def rec_ : Val → Option TVal
   | .opt (some a) => do pure (.obj (some "some") [("val", ← rec_ a)])
   | _ => none
 
+/-- A sequence of either host form as an array (`Rep` relates a list or an array to both:
+a JavaScript array and a chain of cons cells), everywhere in a value. -/
+partial def norm (t : TVal) : TVal :=
+  match unchain t with
+  | some ts => .arr (ts.map norm)
+  | none => match t with
+    | .arr xs => .arr (xs.map norm)
+    | .obj tag fs => .obj tag (fs.map fun (k, v) => (k, norm v))
+    | t => t
+
 partial def tj : TVal → Json
   | .big i => Json.mkObj [("big", toString i)]
   | .num n => Json.mkObj [("num", toString n)]
@@ -132,7 +142,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           let ts := tsCall tp 5000 d.name targs
           match ir, ts with
           | some (some a), some b =>
-            if tj a == tj b then agree := agree + 1
+            if tj (norm a) == tj (norm b) then agree := agree + 1
             else bad := bad.push s!"{d.name}: IR {(tj a).compress}, TS tree {(tj b).compress} at {(Json.arr (targs.map tj).toArray).compress}"
           | some none, some _ => unrep := unrep + 1
           | none, none => agree := agree + 1
@@ -142,7 +152,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           | none, some _ => bad := bad.push s!"{d.name}: the IR faults, the tree does not"
           cases := cases.push (Json.mkObj [("file", path), ("name", name), ("ir", irName),
             ("exported", exported), ("args", Json.arr (targs.map tj).toArray),
-            ("ts", match ts with | some v => tj v | none => Json.null)])
+            ("ts", match ts with | some v => tj (norm v) | none => Json.null)])
     IO.FS.writeFile out (Json.arr cases).compress
     IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions where the tree evaluator faults and the IR does not, {bad.size} differ"
     for f in faulted.toList do IO.println s!"  tree evaluator faults: {f}"

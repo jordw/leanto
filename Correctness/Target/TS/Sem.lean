@@ -93,6 +93,8 @@ def unOp : UnOp → TVal → Option TVal
 `runtime/ts/runtime.ts` and proves equal to Lean's primitives. Any other runtime
 function, and `rt.unreachable`/`rt.badTag` (which throw), is a fault. -/
 def rtCall : String → List TVal → Option TVal
+  -- `rt.nil()` returns the empty chain (Correctness/Runtime/TSCons.lean, `nil`)
+  | "nil", [] => some (chainOf [])
   | "natSub", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natSub a b))
   | "natDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natDiv a b))
   | "natMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natMod a b))

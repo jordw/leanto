@@ -551,7 +551,7 @@ def provenOps : List Prim :=
    .string_extract, .string_of_list, .string_intercalate,
    .array_get_d, .array_set, .list_append, .list_replicate, .panic_unless, .string_contains,
    .string_is_valid, .string_prev, .option_none, .option_get_d, .option_some,
-   .option_is_some, .option_is_none]
+   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty]
 
 /-- A primitive written as an `opq` node whose host model `ok` covers. -/
 def opqB (ok : Name → Bool) (op : Prim) : Bool := decide (OpqOp op) && ok (opName op)
@@ -633,7 +633,7 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .prim op [a], h => by
     simp only [pureB, Bool.and_eq_true, Bool.or_eq_true] at h
     rcases h.1 with h1 | h1
-    · have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h1 <;> first | exact .not | exact .ofNat | exact .len | exact .size | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
+    · have h5 : Prim1 op := by cases op <;> simp [isPrim1] at h1 <;> first | exact .not | exact .ofNat | exact .fst | exact .snd | exact .toNat | exact .natAbs | exact .eok | exact .eerr
       exact Pure.un1 h5 (pureB_sound ty ok a h.2)
     · refine Pure.opq (opqB_true h1).1 (opqB_true h1).2 ?_
       intro x hx

@@ -96,11 +96,6 @@ def startsNeg : TExpr → Bool
   | .opq _ _ f => startsNeg f
   | _ => false
 
-/-- A spread element of an array literal. -/
-def isSpread : TExpr → Bool
-  | .spread _ => true
-  | _ => false
-
 /-- A char literal below the surrogates, which compares the same as UTF-16. -/
 def bmpTree : TExpr → Bool
   | .str s => match s.toList with
@@ -140,8 +135,8 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     let y := wrapP c 12
     mk [x, y] (.bin .add x y) 11
   | .string_singleton, [c] => mk [c.1] c.1 c.2
-  | .string_to_list, [s] => let x := wrapP s 19; mk [x] (.arr [.spread x]) 20
-  | .string_of_list, [cs] => let x := wrapP cs 19; mk [x] (.method x "join" [.str ""]) 19
+  | .string_to_list, [_] => rt1 "stringToList"
+  | .string_of_list, [_] => rt1 "stringOfList"
   | .char_lt, [a, b] | .char_le, [a, b] =>
     if bmpTree a.1 || bmpTree b.1 then
       let x := wrapP a 9
@@ -152,46 +147,38 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .nat_min, [_, _] => rt1 "min"
   | .string_lt, [_, _] => rt1 "stringLt"
   | .string_contains, [_, _] => rt1 "strContains"
-  | .string_split_on, [_, _] => rt1 "splitOn"
-  | .list_reverse, [xs] =>
-    let x := wrapP xs 19
-    mk [x] (.method (.arr [.spread x]) "reverse" []) 19
-  -- `[a, b, ...t]`: a cons onto a cons chain (or onto `[]`) is written as one literal
+  | .string_split_on, [_, _] => rt1 "stringSplitOn"
+  -- sequences: the runtime's functions dispatch on an array and a chain of cons cells, as
+  -- the IR's `seqOf` does, and give a sequence of the same kind (runtime.ts, "Lists and
+  -- options"); a literal is written as one
+  | .list_reverse, [_] => rt1 "listReverse"
+  -- `[a, b]` onto an array literal, `rt.listOfArray([a, b])` onto `rt.nil()` or onto such a
+  -- literal, else `rt.cons(h, t)`
   | .list_cons, [h, t] =>
     let x := wrapP h 1
     let y := wrapP t 19
-    let items : List TExpr := match t.1 with
-      | .arr [] => [x]
-      | .opq .list_cons _ (.arr is) => x :: is
-      | _ => [x, .spread y]
-    mk [x, y] (.arr items) 20
-  -- `[a, b]` for pushes onto `#[]`, else `[...xs, x]`
+    match t.1 with
+    | .arr is | .opq _ _ (.arr is) => mk [x, y] (.arr (x :: is)) 20
+    | .rt "nil" [] => mk [x, y] (.rt "listOfArray" [.arr [x]]) 19
+    | .opq .list_cons _ (.rt "listOfArray" [.arr is]) => mk [x, y] (.rt "listOfArray" [.arr (x :: is)]) 19
+    | _ => mk [x, y] (.rt "cons" [x, y]) 19
+  -- `[a, b]` for pushes onto an array literal, else `rt.seqPush(xs, x)`
   | .array_push, [a, v] =>
     let y := wrapP v 1
     let x := wrapP a 19
-    let items : List TExpr := match a.1 with
-      | .arr [] => [y]
-      | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
-      | _ => [.spread x, y]
-    mk [x, y] (.arr items) 20
-  -- a cons chain contributes its elements in place; anything else is spread
-  | .list_append, [a, b] =>
-    let x := wrapP a 19
-    let y := wrapP b 19
-    let items (r : TExpr × Nat) (w : TExpr) : List TExpr := match r.1 with
-      | .arr [] => []
-      | .opq .list_cons _ (.arr is) => is
-      | _ => [.spread w]
-    mk [x, y] (.arr (items a x ++ items b y)) 20
-  | .array_set, [_, _, _] => rt1 "arraySet"
-  | .array_get_d, [_, _, _] => rt1 "arrayGetD"
-  | .list_head_d, [_, _] => rt1 "headD"
-  | .list_replicate, [_, _] => rt1 "replicate"
-  | .list_range, [_] => rt1 "range"
-  | .string_intercalate, [sep, xs] =>
-    let x := wrapP xs 19
-    let s := wrapP sep 1
-    mk [s, x] (.method x "join" [s]) 19
+    match a.1 with
+    | .arr is | .opq _ _ (.arr is) => mk [x, y] (.arr (is ++ [y])) 20
+    | _ => mk [x, y] (.rt "seqPush" [wrapP a 1, y]) 19
+  | .list_append, [_, _] => rt1 "listAppend"
+  | .array_set, [_, _, _] => rt1 "seqSet"
+  | .array_get_d, [_, _, _] => rt1 "seqGetD"
+  | .list_head_d, [_, _] => rt1 "listHeadD"
+  | .list_length, [_] | .array_size, [_] => rt1 "listLength"
+  | .list_is_empty, [_] => rt1 "listIsEmpty"
+  -- the primitives that give a `List` give a chain of cons cells
+  | .list_replicate, [_, _] => rt1 "listReplicate"
+  | .list_range, [_] => rt1 "listRange"
+  | .string_intercalate, [_, _] => rt1 "stringIntercalate"
   -- options are the Core IR's: `{ tag: "none" }` and `{ tag: "some", val }` (runtime.ts,
   -- "Lists and options"), at every type
   | .option_none, [] => mk [] (.rt "none" []) 19
@@ -273,9 +260,6 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .prod_snd, [p] => some (.index (wrapP p 19) (.num 1), 19)
   | .except_ok, [x] => some (.kv1 "ok" (wrapP x 1), 20)
   | .except_error, [x] => some (.kv1 "error" (wrapP x 1), 20)
-  | .list_length, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
-  | .array_size, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
-  | .list_is_empty, [xs] => some (.bin .eqq (.prop (wrapP xs 19) "length") (.num 0), 8)
   | _, _ => opqTpl op rs
 
 mutual

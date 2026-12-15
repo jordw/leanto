@@ -9,7 +9,12 @@ import Leanto.Backend.TSLower
 IR value `v` (`docs/design.md` §3.3), at the types `ty` of the program:
 
 * `Nat`, `Int` and the fixed widths are `bigint`; `Char` and `String` strings;
-  `Unit` is `undefined`; a list, an array and a pair are arrays;
+  `Unit` is `undefined`; a pair is a two-element array;
+* a list or an array is a JavaScript array or a chain of cons cells (`chainOf`, runtime.ts
+  `List`), either way: the IR's kind of a sequence follows where the value came from, not
+  its type (the lowering writes `List.toArray` as nothing, and `Eval.coerce` converts at a
+  binding only), and every sequence function the generated code calls dispatches on the
+  host form as the IR's `seqOf` does on the kind (`Host.lean`, `seqT`);
 * `Except` is `{ ok: a }` or `{ error: e }`;
 * a structure is an object of its fields (its constructor is named `mk`, as the lowering writes
   it, and the translator refuses a `match` with an arm named `mk`: so no arm of a `match` of an
@@ -66,6 +71,9 @@ inductive Rep (ty : Types) : Val → TVal → Prop
   | optSome {v : Val} {t : TVal} : Rep ty v t → Rep ty (.opt (some v)) (.obj (some "some") [("val", t)])
   | list {xs : List Val} {txs : List TVal} : RepL ty xs txs → Rep ty (.list xs) (.arr txs)
   | array {xs : Array Val} {txs : List TVal} : RepL ty xs.toList txs → Rep ty (.array xs) (.arr txs)
+  /-- A list or an array as a chain of cons cells. -/
+  | listC {xs : List Val} {txs : List TVal} : RepL ty xs txs → Rep ty (.list xs) (chainOf txs)
+  | arrayC {xs : Array Val} {txs : List TVal} : RepL ty xs.toList txs → Rep ty (.array xs) (chainOf txs)
   | prod {a b : Val} {ta tb : TVal} : Rep ty a ta → Rep ty b tb → Rep ty (.prod a b) (.arr [ta, tb])
   | exOk {a : Val} {ta : TVal} : Rep ty a ta → Rep ty (.exc (.ok a)) (.obj none [("ok", ta)])
   | exErr {a : Val} {ta : TVal} : Rep ty a ta → Rep ty (.exc (.error a)) (.obj none [("error", ta)])
@@ -155,6 +163,35 @@ theorem REnv.lookup {ty : Types} {e : Eval.Env} {te : Env} (h : REnv ty e te) {n
       rw [lookup_cons_ne hnm]
       exact ih hv
 
+theorem unchain_chainOf : ∀ ts, unchain (chainOf ts) = some ts
+  | [] => by simp [chainOf, unchain]
+  | h :: t => by simp [chainOf, unchain, unchain_chainOf t]
+
+theorem seqT_chainOf (ts : List TVal) : seqT (chainOf ts) = some (ts, false) := by
+  cases ts <;> simp [seqT, chainOf, unchain, unchain_chainOf]
+
+/-- A represented list or array is a sequence of the host (`seqT`) whose elements represent
+the IR's, of either kind. -/
+theorem Rep.seq {ty : Types} {v : Val} {l : List Val} {t : TVal}
+    (hv : v = .list l ∨ v = .array l.toArray) (h : Rep ty v t) :
+    ∃ ts b, seqT t = some (ts, b) ∧ RepL ty l ts := by
+  rcases hv with rfl | rfl
+  · cases h with
+    | list hl => exact ⟨_, true, rfl, hl⟩
+    | listC hl => exact ⟨_, false, seqT_chainOf _, hl⟩
+  · cases h with
+    | array hl => exact ⟨_, true, rfl, by simpa using hl⟩
+    | arrayC hl => exact ⟨_, false, seqT_chainOf _, by simpa using hl⟩
+
+/-- A sequence of either kind, of either host kind, represents the same elements. -/
+theorem Rep.seqVal {ty : Types} {l : List Val} {ts : List TVal} (hl : RepL ty l ts) (a : Bool) (b : Bool) :
+    Rep ty (Leanto.IR.Eval.seqVal a l) (seqValT b ts) := by
+  cases a <;> cases b <;> simp only [Leanto.IR.Eval.seqVal, seqValT, Bool.false_eq_true, ite_false, ite_true]
+  · exact Rep.listC hl
+  · exact Rep.list hl
+  · exact Rep.arrayC (by simpa using hl)
+  · exact Rep.array (by simpa using hl)
+
 theorem RepL.length_eq {ty : Types} {vs : List Val} {ts : List TVal} (h : RepL ty vs ts) :
     vs.length = ts.length := by
   induction vs generalizing ts with
@@ -210,8 +247,12 @@ theorem Rep.coerce {ty : Types} {t : Ty} (ht : Ty.safe t = true) {v : Val} {tv :
     (h : Rep ty v tv) : Rep ty (Eval.coerce t v) tv := by
   unfold Eval.coerce
   split
-  · cases h with | array hl => exact Rep.list hl
-  · cases h with | list hl => exact Rep.array (by simpa using hl)
+  · cases h with
+    | array hl => exact Rep.list hl
+    | arrayC hl => exact Rep.listC hl
+  · cases h with
+    | list hl => exact Rep.array (by simpa using hl)
+    | listC hl => exact Rep.arrayC (by simpa using hl)
   · simp [Ty.safe] at ht
   · simp [Ty.safe] at ht
   · simp [Ty.safe] at ht

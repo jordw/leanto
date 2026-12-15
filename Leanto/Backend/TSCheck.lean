@@ -110,7 +110,7 @@ def opqPrims : List Prim :=
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
    .list_append, .array_set, .array_get_d, .option_none, .option_get_d, .option_some,
-   .option_is_some, .option_is_none]
+   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty]
 
 /-- The `opq` primitives whose host result is never `null` or `undefined`: all but those
 that pass an operand through. -/
@@ -122,7 +122,8 @@ def opqSolid : Prim → Bool
 def opqArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
-  | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none => 1
+  | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none
+  | .list_length | .array_size | .list_is_empty => 1
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
@@ -270,23 +271,18 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       match strip t with
       | .bin o x y => Kind.solid.le k && (
         ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
-          chkEs cx [x, y] as) ||
-        -- `xs.length === 0`
-        (decide (op = .list_is_empty) && decide (o = .eqq) &&
-          (match x, y with
-           | .prop x' "length", .num 0 => chkEs cx [x'] as
-           | _, _ => false)))
+          chkEs cx [x, y] as))
       | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
       | .rt f xs => Kind.solid.le k && (
         ((rtPrim op == some f && xs.length == 2) ||
           ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
-            xs.length == 1)) && chkEs cx xs as)
+            xs.length == 1) ||
+          -- `rt.nil()`: the empty chain
+          (decide (op = .list_nil) && f == "nil" && xs.length == 0)) && chkEs cx xs as)
       | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
         as.length == opqArity op && chkEs cx xs as)
       | .index x i => k == .any && (
         ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
-      | .bigintOf (.prop x "length") => Kind.solid.le k && (
-        (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as)
       | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
       | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
       | .kv1 k' x => Kind.solid.le k && (
