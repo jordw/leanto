@@ -36,7 +36,8 @@ What each primitive's spelling calls:
   `xs.isEmpty()`;
 * `option_none`, `option_some`, `option_is_some`, `option_is_none`:
   `Optional.empty()`, `Optional.of(x)`, `o.isPresent()`, `o.isEmpty()`;
-  `string_eq`: `a.equals(b)`;
+  `string_eq`: `a.equals(b)`; `nat_max`, `nat_min`, `int_neg`, `option_get_d`:
+  `a.max(b)`, `a.min(b)`, `a.negate()`, `o.orElse(d)`;
 * `!`, `&&`, `||`, string `+`: the operators (`-- model:` below);
 * `prod_mk`/`fst`/`snd`: `new Pair<>(a, b)`, `p.fst()`, `p.snd()`;
   `except_ok`/`error`: `new Result.Ok<>(x)`, `new Result.Err<>(e)`.
@@ -72,6 +73,12 @@ def jGt (a b : Int) : Bool := decide (a > b)
 -- model: `BigInteger.max(val)` is the larger of the two, `abs()` the absolute value
 -- (BigInteger javadoc).
 def bigMax (a b : Int) : Int := max a b
+def bigMin (a b : Int) : Int := min a b
+-- model: `BigInteger.negate()` is `-this` (BigInteger javadoc).
+def bigNeg (a : Int) : Int := -a
+-- model: `Optional.orElse(other)` is the value if present, otherwise `other`
+-- (javadoc of `java.util.Optional`).
+def jOrElse (o : Option Val) (d : Val) : Val := o.getD d
 def bigAbs (a : Int) : Int := if a < 0 then -a else a
 
 -- model: `!`, `&&`, `||` on `boolean` are negation, conditional-and and
@@ -300,6 +307,10 @@ def JavaLink : Prim → Prop
   | .option_some => ∀ a v, Ran .option_some [a] v → v = .opt (jOptOf a)
   | .option_is_some => ∀ o v, Ran .option_is_some [.opt o] v → v = .bool (jOptIsPresent o)
   | .option_is_none => ∀ o v, Ran .option_is_none [.opt o] v → v = .bool (jOptIsEmpty o)
+  | .nat_max => JNatBin .nat_max bigMax
+  | .nat_min => JNatBin .nat_min bigMin
+  | .int_neg => ∀ (a : Val) (x : Int) (v : Val), IntV a x → Ran .int_neg [a] v → v = .int (bigNeg x)
+  | .option_get_d => ∀ o d v, Ran .option_get_d [.opt o, d] v → v = jOrElse o d
   | .string_eq => ∀ (a b : String) v, Ran .string_eq [.str a, .str b] v → v = .bool (jStrEquals a b)
   | _ => False
 
@@ -568,6 +579,34 @@ theorem jlink_string_eq : JavaLink .string_eq := by
   cases hx; cases hy
   exact hv
 
+theorem jlink_nat_max : JavaLink .nat_max := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, by simp only [bigMax, Nat.max_def]; split <;> omega⟩
+
+theorem jlink_nat_min : JavaLink .nat_min := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, by simp only [bigMin, Nat.min_def]; split <;> omega⟩
+
+theorem jlink_int_neg : JavaLink .int_neg := by
+  rintro a x v hx ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨y, s1, hy, rfl, -⟩ := un_arm h
+  obtain ⟨hy, -⟩ := intOf_ok hy
+  rw [intV_fun hx hy]; rfl
+
+theorem jlink_option_get_d : JavaLink .option_get_d := by
+  rintro o d v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  exact (runM_pure_ok' h).1
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -611,6 +650,10 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case option_is_some => exact jlink_option_is_some
   case option_is_none => exact jlink_option_is_none
   case string_eq => exact jlink_string_eq
+  case nat_max => exact jlink_nat_max
+  case nat_min => exact jlink_nat_min
+  case int_neg => exact jlink_int_neg
+  case option_get_d => exact jlink_option_get_d
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd

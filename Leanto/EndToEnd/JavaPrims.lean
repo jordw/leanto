@@ -27,7 +27,8 @@ def javaLinkedPrims : List Prim := [
   .list_nil, .list_cons, .bool_not, .bool_and, .bool_or, .string_append,
   .prod_mk, .prod_fst, .prod_snd, .except_ok, .except_error,
   .list_append, .list_foldl, .list_map, .list_reverse, .list_is_empty,
-  .option_none, .option_some, .option_is_some, .option_is_none, .string_eq]
+  .option_none, .option_some, .option_is_some, .option_is_none, .string_eq,
+  .nat_max, .nat_min, .int_neg, .option_get_d]
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 

@@ -5,7 +5,7 @@ section: Added
   (Leanto/Backend/JavaAst.lean) and printed from it, the only body path; a
   body the tree cannot carry is refused with a location and a reason. A
   checker (`chkFn`) proved sound against the IR evaluator
-  (`java_eval_eq_ir`), 40 primitives linked to the runtime methods the
+  (`java_eval_eq_ir`), 44 primitives linked to the runtime methods the
   generated code calls (`javaLink_of_linked`), and `java_end_to_end`
   (Correctness/EndToEnd/Java.lean). `gen --to java --validate` labels a
   function `leanto: proved end to end (Java)`, and `--require-proved` accepts
