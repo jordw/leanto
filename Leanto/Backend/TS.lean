@@ -1275,6 +1275,10 @@ partial def pE : Ast.TExpr → PM String
   | .gcall f as => return s!"{f}({← pEs as})"
   | .spread e => return s!"...{← pE e}"
   | .nonnull e => return s!"{← pE e}!"
+  | .lam ps used r b => do
+    let ps ← (ps.zip used).mapM fun ((n, t), u) => return s!"{if u then n else "_" ++ n}: {← ty t}"
+    return s!"({", ".intercalate ps}): {← ty r} => {← pE b}"
+  | .app f as => return s!"{← pE f}({← pEs as})"
 
 partial def pEs (as : List Ast.TExpr) : PM String := do
   return ", ".intercalate (← as.mapM pE)
@@ -1386,6 +1390,11 @@ partial def dE : Ast.TExpr → PM Json
     return Json.mkObj [("k", Json.str "call"), ("f", callee), ("args", Json.arr (← as.mapM dE).toArray)]
   | .spread e => return Json.mkObj [("k", Json.str "spread"), ("e", ← dE e)]
   | .nonnull e => return Json.mkObj [("k", Json.str "nn"), ("e", ← dE e)]
+  | .lam ps used r b => do
+    let ps ← (ps.zip used).mapM fun ((n, t), u) => do
+      return Json.mkObj [("n", Json.str (if u then n else "_" ++ n)), ("t", Json.str (← ty t))]
+    return Json.mkObj [("k", Json.str "arrow"), ("ps", Json.arr ps.toArray), ("r", Json.str (← ty r)), ("b", ← dE b)]
+  | .app f as => return Json.mkObj [("k", Json.str "call"), ("f", ← dE f), ("args", Json.arr (← as.mapM dE).toArray)]
 
 partial def dBlock (b : List Ast.TStmt) : PM Json := do
   let mut out : Array Json := #[]
@@ -1505,7 +1514,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- checker (`Check.chkFn`, proved sound in Correctness/Target/TS/Check.lean) accepts it and
   -- its printed text is that same text, so the output does not depend on the translator.
   let ctx ← read
-  let lowered := if ctx.useAst then Lower.lowerFn ctx.types (Lower.eraseFixed f) else none
+  let lowered := if ctx.useAst then Lower.lowerFnK ctx.types (Lower.eraseFixed f) else none
   let retTy ← ty f.ret
   -- an entry point turns the host's stack overflow into a leanto error that
   -- names it (`rt.tooDeep`; docs/limitations.md, "Recursion depth")

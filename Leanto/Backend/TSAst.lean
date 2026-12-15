@@ -97,6 +97,11 @@ inductive TExpr where
   | spread (e : TExpr)
   /-- `e!`, the non-null assertion (erased). -/
   | nonnull (e : TExpr)
+  /-- `(a: T, _b: U): R => body`: an arrow function with an expression body. `used` says,
+  per parameter, whether the body reads it (one it does not is written `_b`). -/
+  | lam (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : TExpr)
+  /-- `f(args)` for a function value `f`. -/
+  | app (f : TExpr) (args : List TExpr)
 
 mutual
 /-- The `else` of an `if`. -/
