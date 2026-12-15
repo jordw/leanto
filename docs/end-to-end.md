@@ -61,6 +61,14 @@ the representations and the plan: [end-to-end-go.md](end-to-end-go.md)): the
 statement of Rust's with the Go trees (`goGP`, `evalCallG`,
 Correctness/Target/Go/Sem.lean, `go_eval_eq_ir`) and `GoLink`.
 
+**With no hypothesis.** For a function whose transcription is a denotation
+(link 1 below), `ts_end_to_end_den` and `rust_end_to_end_den` (same files)
+state the same with `hT` replaced by `hG : GOk p G` and `hf : G f = some sem`,
+for `fn : Ts sem.ps → sem.r.T`, the arguments encoded by `encs sem.ps` and the
+result by `enc sem.r` (Correctness/Transcription/Basic.lean). `transcription_faithful`
+(Correctness/EndToEnd/Transcription.lean) is what discharges it;
+`go_end_to_end_den` (Correctness/EndToEnd/Go.lean) is Go's.
+
 The theorems print `propext, Classical.choice, Quot.sound` under
 `#print axioms` (checked by `#guard_msgs` in the files). None needs
 `ProbeZero`.
@@ -91,15 +99,44 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 1. **Lean source = transcription.** Two facts. `fn = fnIr` is proved per
    function at generation time by `gen --validate` (Leanto/Validate.lean); a
    function is labelled proved end to end only when that proof elaborated with
-   the standard axioms. `TranscriptionFaithful p f F` is a **hypothesis**,
-   named, not proved: *whenever `evalCall p f` on the encoded arguments returns
-   a value, it is the encoding of what `fnIr` returns.* It assumes that the
-   transcription printer (Leanto/Transcribe.lean: each IR construct and each
-   primitive printed as the Lean function it stands for, Lower/Prims.lean's
-   table) and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
-   program (the plain IR), for one function, and only for runs that return.
-   It also fixes what `encA`/`encB` must be. A proof would relate the printed
-   Lean term to `evalCall` by induction over the IR; nothing does yet.
+   the standard axioms. `TranscriptionFaithful p f F` (*whenever `evalCall p f`
+   on the encoded arguments returns a value, it is the encoding of what `fnIr`
+   returns*) is **proved** for every function whose transcription is a
+   *denotation*, and stays a named hypothesis for the others:
+   * `Leanto/Denote.lean` gives the IR a meaning in Lean: `denFn G params ret
+     body` is the Lean function a body denotes, for the types `STy` (Nat, Int,
+     Bool, String, Unit, lists, options, pairs) and the forms the printer
+     writes for them (variables, literals, the Nat/Int/Bool/String/list
+     primitives, calls of functions `G` gives a meaning, `return`, `let`, `if`
+     on a Bool or a Nat/Int comparison, `match` on a list or an option).
+     `FnOk G params ret body sem` says the body denotes `sem.fn`.
+   * `Correctness.Transcription.evalCall_den`
+     (Correctness/Transcription/Sound.lean), **proved once for every
+     program**: if `GOk p G` (each function `G` names is `p`'s, and its body
+     denotes `G`'s meaning of it), a call `evalCall p f (encs sem.ps a) fuel`
+     that returns a value returns `enc sem.r (sem.fn a)`. By induction on the
+     evaluator's depth index, one lemma per evaluator function (`E_step`,
+     `B_step`, `C_step`).
+   * `Correctness.EndToEnd.transcription_faithful`
+     (Correctness/EndToEnd/Transcription.lean): from it, the hypothesis for
+     `LeanFn.ofSem sem fn` (`encA := encs sem.ps`, `encB := enc sem.r`, `fnIr
+     := sem.fn`), so `ts_end_to_end_den` and `rust_end_to_end_den` (below)
+     have no hypothesis.
+   * `gen --validate` establishes `GOk` for the module: one meaning `G` of
+     every transcribed function whose types are covered, `G`'s `fn` being the
+     printed `f_ir` uncurried, and per function `FnOk` with the plain IR as a
+     Lean term (derived `ToExpr` instances: no IR printer), proved by one
+     unfolding of `f_ir` and `kernel_rfl` (the kernel checks the unfolded
+     `f_ir` *is* the denotation; `tests/validate/Denote.lean` checks a wrong
+     IR is rejected). A function that fails leaves `G` with its callers, and
+     the rest are proved again.
+   What remains trusted in link 1 for a denoted function: that the IR term
+   `gen` builds is the declaration `p` holds (both are the same plain IR value
+   in one process, `ToExpr` derived), and the encodings `enc`/`encs` as the
+   value correspondence of the conformance vectors. For any other function,
+   the hypothesis assumes that the transcription printer (Leanto/Transcribe.lean)
+   and the evaluator (Leanto/IR/Eval.lean, EvalPrim.lean) agree, on one
+   program, for one function, and only for runs that return.
 2. **Plain IR = the IR the backend reads.** Not needed by the theorems: the
    trees are checked against the plain declarations directly, so whatever the
    passes did, a tree that checks means what the plain IR means. A function a
@@ -154,7 +191,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 
 ## What stays trusted
 
-The transcription hypothesis; the `-- model:` host clauses of the target
+The transcription hypothesis, for a function whose transcription is not a
+denotation (labelled so, bucket `hypothesis`); for one that is, that the IR
+term `gen --validate` states `FnOk` of is the plain declaration (one value, in
+one process); the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
@@ -176,10 +216,14 @@ entry pass on represented arguments.
 * Every `gen` prints one line: `leanto: <n> of <m> exported functions not
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
-  `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
-  (Python, Ruby, Java: no backend proof yet).
+  `passes`, `hypothesis` (every link holds, but the first only under the
+  transcription hypothesis: the printed `f_ir` was not shown to be its IR's
+  denotation), `target`, `runtime` (Rust, Go: a primitive with no link),
+  `backend` (Python, Ruby, Java: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; the others
+  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; one
+  proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`); the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
@@ -191,13 +235,30 @@ entry pass on represented arguments.
 ## Coverage (Fixtures, which imports Examples)
 
 Measured 2026-12-15 by `bin/dev bash tests/e2e/coverage.sh` (Fixtures, which
-imports Examples; about 40 minutes, almost all of it `--validate`):
+imports Examples; 84 minutes with the denotation check, almost all of it
+`--validate`).
+
+Before this branch (main's measurement, all under the transcription hypothesis):
 
 | | proved end to end | first failing link of the rest |
 |---|---|---|
 | TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
 | Rust | **347 of 961** (was 143 before the 2026-12-15 links) | transcription 416, runtime 160 (a primitive with no link: `float_*` 53 (`float_to_bits` 4, `float_mul` 3, `float_div` 3, ...), `sint8/16/32/64_*` 66 (`sint64_add` 3, `sint64_eq` 3, ...), `list_merge_sort` 3, `array_modify` 2, `array_size` 2, `list_zip_with` 2, `list_find` 2, `string_intercalate` 2, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
 | Go | **178 of 984** | transcription 439, runtime 342 (a primitive with no link: `list_foldl` 20, `nat_repr` 17, `list_map` 15, `string_length` 7, ...), passes 25 (14 lowering's loops, 8 InPlace, 2 dropUnusedTypeParams, 1 Own), target 0 |
+
+With link 1 proved for denoted functions (this branch, before the merge with
+Go and Rust's 2026-12-15 links):
+
+| | proved end to end (no hypothesis) | under the transcription hypothesis | first failing link of the rest |
+|---|---|---|---|
+| TypeScript | **43 of 984** | 254 | transcription 439, target 228 (223 not taken by the tree translator, 5 trees rejected), passes 20 |
+| Rust | **39 of 961** | 104 | transcription 416, runtime 364, target 20, passes 18 |
+
+Why the rest keep the hypothesis (the `hypothesis` bucket): a parameter or
+result type the denotation does not cover (structures, inductives other than
+List and Option, Float, fixed-width integers, Char: 214 TypeScript, 92 Rust),
+a form, primitive or call outside it (35 TypeScript), and 5 TypeScript / 12
+Rust whose kernel check reached the elaborator's maximum recursion depth.
 
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
