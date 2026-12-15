@@ -285,9 +285,8 @@ partial def revStmts (v : String) (b : List Stmt) : List Stmt :=
 mutual
 /-- `let r := v` just before an assignment to `v` that reads `r`, `r` not
 used after it: the assignment reads `v` instead (its right-hand sides are
-evaluated before it assigns). The loops `Unrecurse` makes of a recursion
-that conses onto its own result bind that result so (`let r := result;
-result := x :: r`). -/
+evaluated before it assigns): a loop that conses onto its own result and
+binds it first (`let r := result; result := x :: r`). -/
 partial def dropAliases (v : String) : List Stmt → List Stmt
   | [] => []
   | st :: rest =>

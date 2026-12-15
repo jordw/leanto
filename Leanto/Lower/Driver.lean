@@ -1,13 +1,11 @@
 import Leanto.Lower.Expr
-import Leanto.Machine
 import Leanto.Lower.Inline
 
 /-!
-# Lowering: queue driver, `Machine` pass, decoder checks and host traits
+# Lowering: queue driver, decoder checks and host traits
 
 Queue driver (`drainQueue`, `lowerRoots`), decoder invariant lowering
-(`lowerChecks`), tree and mutual recursion off the host stack (`machinePass`),
-module ownership (`moduleOf`, `libraryModule`), and Rust's host traits
+(`lowerChecks`), the plain bodies (`plainPass`), module ownership (`moduleOf`, `libraryModule`), and Rust's host traits
 (`traitImpls`). Part of `Leanto.Lower` (`Leanto/Lower.lean`).
 -/
 
@@ -32,11 +30,11 @@ def resolveSourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
 def isHelperSuffix (s : String) : Bool :=
   s == "loop" || s == "rec" || (s.startsWith "loop" && s.length > 4 && (s.drop 4).all Char.isDigit)
 
-/-- The module that defines `n` (handling `Machine` / `Do`'s `.loop*`/`.rec`, `_boxed`
+/-- The module that defines `n` (handling `Do`'s `.loop*`, `_boxed`
 copies, and `ctorChecks`'s `T.<field>_ok` / `T.ctor.<field>_ok`). -/
 partial def moduleOf (env : Environment) (n : Name) : Name :=
   match n with
-  -- `f.loop*` and `f.rec` (Leanto/Machine.lean, Leanto/Lower/Do.lean) are where `f` is
+  -- `f.loop*` (Leanto/Lower/Do.lean) are where `f` is
   | .str p s =>
     if isHelperSuffix s && (env.find? n).isNone then moduleOf env p else byName
   | _ => byName
@@ -134,129 +132,10 @@ def lowerChecks : M Unit := do
         invs := invs ++ [inv]
     modify fun s => { s with types := s.types.insert n { info with invariants := invs } }
 
-/-! ## Tree and mutual recursion (`Leanto.Machine`) -/
-
-/-- The functions an IR body calls. -/
-partial def irCalls (b : List Stmt) : Std.HashSet Name :=
-  let rec e (acc : Std.HashSet Name) : IR.Expr → Std.HashSet Name
-    | .call f as => as.foldl e (acc.insert f)
-    | .prim _ as => as.foldl e acc
-    | .apply f as => as.foldl e (e acc f)
-    | .field x _ => e acc x
-    | .construct _ _ as => as.foldl (fun a (_, x) => e a x) acc
-    | .lambda _ _ b => blk acc b
-    | .var _ | .lit _ => acc
-  , blk (acc : Std.HashSet Name) (b : List Stmt) : Std.HashSet Name := b.foldl (init := acc) fun acc st =>
-    match st with
-    | .let_ _ _ x | .var_ _ _ x | .return_ x => e acc x
-    | .assign ts => ts.foldl (fun a (_, x) => e a x) acc
-    | .match_ x _ arms d =>
-      let acc := arms.foldl (fun a arm => match arm with | .mk _ _ b => blk a b) (e acc x)
-      match d with | some b => blk acc b | none => acc
-    | .if_ c t f => blk (blk (e acc c) t) f
-    | .loop b => blk acc b
-    | .declare .. | .continue_ | .unreachable_ => acc
-  blk {} b
-
-/-- Strongly connected components of a graph on `0 … n-1` (Tarjan), each in
-increasing order. -/
-partial def sccs (n : Nat) (succ : Nat → List Nat) : Array (Array Nat) := Id.run do
-  let mut index : Array (Option Nat) := Array.replicate n none
-  let mut low : Array Nat := Array.replicate n 0
-  let mut onStack : Array Bool := Array.replicate n false
-  let mut stack : Array Nat := #[]
-  let mut out : Array (Array Nat) := #[]
-  let mut next := 0
-  for root in [0:n] do
-    if index[root]!.isSome then continue
-    let mut work : Array (Nat × List Nat) := #[(root, succ root)]
-    index := index.set! root (some next); low := low.set! root next; next := next + 1
-    stack := stack.push root; onStack := onStack.set! root true
-    while !work.isEmpty do
-      let (v, todo) := work.back!
-      match todo with
-      | w :: rest =>
-        work := work.pop.push (v, rest)
-        match index[w]! with
-        | none =>
-          index := index.set! w (some next); low := low.set! w next; next := next + 1
-          stack := stack.push w; onStack := onStack.set! w true
-          work := work.push (w, succ w)
-        | some iw => if onStack[w]! then low := low.set! v (min low[v]! iw)
-      | [] =>
-        work := work.pop
-        if let some (u, _) := work.back? then low := low.set! u (min low[u]! low[v]!)
-        if low[v]! == index[v]!.get! then
-          let mut comp := #[]
-          let mut done := false
-          while !done do
-            let w := stack.back!
-            stack := stack.pop
-            onStack := onStack.set! w false
-            comp := comp.push w
-            done := w == v
-          out := out.push (comp.qsort (· < ·))
-  return out
-
-/-- Tree and mutual recursion as loops (Leanto/Machine.lean): each group of
-functions that call one another, when it may recurse deeply. -/
-def machinePass : M Unit := do
-  let s ← get
-  let fns := s.fns
-  let idx : Std.HashMap Name Nat := fns.zipIdx.foldl (fun m (f, i) => m.insert f.name i) {}
-  let plainOf (f : IR.FnDecl) : List IR.Stmt × Std.HashMap String Ty :=
-    (s.plain[f.name]?).getD (f.body, {})
-  let succ (i : Nat) : List Nat :=
-    ((irCalls (plainOf fns[i]!).1).toList.filterMap (idx[·]?)).mergeSort (· ≤ ·)
-  -- types that contain themselves (through fields, lists, options …)
-  let fieldNames (n : Name) : List Name :=
-    match s.types[n]? with | some t => t.decl.fieldTys.flatMap IR.Ty.names | none => []
-  let recursive (n : Name) : Bool := Id.run do
-    let mut seen : NameSet := {}
-    let mut todo := fieldNames n
-    while !todo.isEmpty do
-      let m := todo.head!
-      todo := todo.tail!
-      if m == n then return true
-      if seen.contains m then continue
-      seen := seen.insert m
-      todo := fieldNames m ++ todo
-    return false
-  let mayBeDeep (f : IR.FnDecl) : Bool := f.params.any fun (_, t) => t.names.any recursive
-  let mut out := fns
-  let mut extra : Array IR.FnDecl := #[]
-  for comp in sccs fns.size succ do
-    let group := comp.map (fns[·]!)
-    let isM (g : Name) := group.any (·.name == g)
-    let take ← match comp.toList with
-      | [i] =>
-        let f := fns[i]!
-        let (plain, _) := plainOf f
-        -- still calling itself after `Unrecurse` (a lambda's call keeps it, below)
-        if (IR.selfCallsBlock f.name f.body).getD 1 == 0 || !(succ i).contains i then pure false
-        else
-          -- tree recursion only over a recursive type: over numbers alone
-          -- (`fib`) it is exponential, so never deep
-          pure ((IR.Machine.pathCalls isM plain).getD 0 ≤ 1 || mayBeDeep f)
-      | _ => pure true
-    if !take then continue
-    let members := group.map fun f =>
-      let (body, tys) := plainOf f
-      ({ name := f.name, typeParams := f.typeParams, params := f.params, ret := f.ret, body, tys } : IR.Machine.Member)
-    if let some outs := IR.Machine.transform members then
-      for (i, o) in comp.toList.zip outs.toList do
-        let f := out[i]!
-        out := out.set! i { f with body := o.body }
-        if let some (loop, depth, recBody) := o.hybrid then
-          extra := extra.push { f with name := f.name.str "loop", body := loop, exported := false }
-          extra := extra.push { f with name := f.name.str "rec", body := recBody, exported := false,
-                                       params := f.params ++ [(depth, .index)] }
-  set { (← get) with fns := out ++ extra }
-
-/-- `leanto dump-ir --plain` (proofs-0.8 M0): the bodies `machinePass` reads
-(`plainOf`: the body before `Unrecurse` and `Machine`, with loops compiled to
-self-calls where `Lower/Expr.lean` kept a plain copy), in place of the final
-ones. Nothing else changes: the passes after `machinePass` still run. -/
+/-- `leanto dump-ir --plain` (proofs-0.8 M0): the bodies before the self
+tail call loop (Leanto/TailLoop.lean), with `for` loops compiled to
+self-calls where `Lower/Expr.lean` kept a plain copy, in place of the final
+ones; what translation validation (Leanto/Validate.lean) reads. -/
 def plainPass : M Unit := do
   let s ← get
   let fns := s.fns.map fun f => { f with body := ((s.plain[f.name]?).getD (f.body, {})).1 }

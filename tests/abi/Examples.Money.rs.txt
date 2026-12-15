@@ -1,5 +1,5 @@
-pub fn digits(mut n: Nat) -> List<char>
-pub fn group_thousands(mut ds: List<char>) -> List<char>
+pub fn digits(n: Nat) -> List<char>
+pub fn group_thousands(ds: List<char>) -> List<char>
 pub fn format(cents: Int) -> String
 pub fn digits_value(ds: List<char>) -> Nat
 pub fn canonical(ds: List<char>) -> bool

@@ -7,7 +7,7 @@ directory, and `docs/correctness.md` states what is proved, what is modelled,
 and what stays trusted.
 
 * `Correctness/Eval/`: the Core IR evaluator, total by fuel (proposals/proofs-0.8.md, M1)
-* `Correctness/Passes/`: Simplify, Unrecurse, Machine preserve meaning (M3)
+* `Correctness/Passes/`: Simplify and the self tail call loop (TailLoop) preserve meaning (M3)
 * `Correctness/Validate/`: pre-pass IR equals the Lean source, per function (M2)
 * `Correctness/Runtime/<Lang>.lean`: each runtime's arithmetic core, proved
   against Lean over an explicit model of the host's operations (M4)

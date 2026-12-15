@@ -8,7 +8,7 @@ import Leanto.Lower.Basic
 
 For each `@[leanto]` function of a module, print a Lean definition `<f>_ir`
 with f's signature, whose body is f's plain IR (`dump-ir --plain`, before
-`Machine`), each primitive replaced by the Lean function `Lower/Prims.lean`
+the self tail call loop of Leanto/TailLoop.lean), each primitive replaced by the Lean function `Lower/Prims.lean`
 maps it to. Correctness/Validate proves `f = f_ir` (see
 proposals/proofs-0.8.md, B.1: typed transcription, not a value relation).
 

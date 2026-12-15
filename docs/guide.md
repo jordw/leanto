@@ -240,7 +240,7 @@ The other commands:
 |---|---|
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
-| `leanto dump-ir --plain <Module>` | the same IR before `Machine` (the stack-and-loop rewrite of deep recursion): the bodies lowering passes to the passes after it, as JSON; the input of translation validation (`Correctness/Validate/`) |
+| `leanto dump-ir --plain <Module>` | the same IR before the self tail call loop (Leanto/TailLoop.lean): the bodies lowering passes to the passes after it, as JSON; the input of translation validation (`Correctness/Validate/`) |
 | `leanto dump-ir --lean <Module>` | a Lean definition `<f>_ir` for each `@[leanto]` function, from its plain IR, with each primitive written as the Lean function `Lower/Prims.lean` maps it to (`Leanto/Transcribe.lean`); a function it cannot transcribe is printed as `-- refused <f>: <reason>` and has no definition |
 | `leanto validate [--verbose] <Module>` | each public function, proved or tested only and why: the check `gen --validate` labels its doc comments with ([Translation labels](#translation-labels-gen---validate)) |
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
@@ -693,17 +693,11 @@ enter:
   Subscript digits become digits (`P₁` is `P1`). A collision none of these
   rules resolve is an error. Lean module names map to lowercase
   directories, and two modules equal up to case are rejected.
-- **Deep recursion.** Tree recursion over a recursive type and mutual
-  recursion run as a loop past a depth of 200 (Leanto/Machine.lean). Code
-  that still recurses on the goroutine's stack (recursion through a lambda
-  or under a lazy `&&`/`||`, tree recursion over numbers) counts its
-  depth. Every `rt.StackChunk` (4,096) nested calls, it continues on a new
-  goroutine, so it never reaches Go's stack limit, which would end the
-  process. Past `rt.MaxDepth` (1,000,000, a variable the host may set) it
-  panics with an `*rt.DepthError`, which the host can recover from. A
-  closure that escapes the call that made it counts from that call's
-  depth, so a long chain of such closures can reach the limit with a
-  shallow stack.
+- **Recursion depth.** A self call in tail position is a loop; other
+  recursion runs on the goroutine's stack, which grows to Go's limit
+  (1 GB on 64-bit platforms). Past it the process ends with a fatal error
+  that `recover` cannot catch. leanto does not change the limit
+  ([limitations.md](limitations.md), "Recursion depth").
 
 ### Ruby: values the host makes
 
@@ -802,14 +796,13 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
   `Cls.unchecked(...)` and calls `f_unchecked`, the twin of a `@[leanto]`
   function that other generated code calls. They are for values Lean
   made; neither is in `__all__`.
-- **Recursion.** Importing generated code leaves the recursion limit
-  alone. A function that can recurse on the host stack (recursion through
-  a lambda, or a tree past Leanto/Machine.lean's 200 levels), and the
-  codecs, raise the limit to 200,000 while they run. They restore it when
-  the last such call in any thread returns (`with rt.deep:`). Such
-  functions call their callbacks from Python, never from C, whose own
-  limit is a few thousand, so they recurse as deep as Lean. The tests
-  cover 20,000 levels through `xs.map fun x => f x`.
+- **Recursion.** Generated functions run at the recursion limit the host
+  set (1,000 by default); leanto does not raise it for them. A self call
+  in tail position is a loop. Past the limit, an exported function raises
+  `rt.RecursionTooDeepError` (a `RecursionError`) whose message and `fn`
+  name it ([limitations.md](limitations.md), "Recursion depth"). The
+  codecs raise the limit to 200,000 while they run and restore it when
+  the last one in any thread returns (`with rt.deep:`).
 - **Names.** A field named like a builtin the annotations use (`str`,
   `int`, `bool`, `tuple`, `list`, `object`, `rt`) or `unchecked` gets a
   `_` (`str_`), so `typing.get_type_hints` (dataclass tools, pydantic)

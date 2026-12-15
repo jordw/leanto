@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use fixtures::fixtures::deep_values::{Nest, Ping, Pong, nest_build, nest_build_off, nest_length, ping_build};
-use fixtures::fixtures::trees::{self, Chain, Tree, chain_codec, tree_codec};
+use fixtures::fixtures::trees::{Chain, Tree, chain_codec, tree_codec};
 use fixtures::rt::{self, Nat, Rec};
 use leanto_rs_tests::vectors;
 use serde_json::Value;
@@ -146,14 +146,14 @@ fn trees_and_chains_nested_through_lists_and_options() {
             let n: u64 = case["args"][0].as_str().unwrap().parse().unwrap();
             match case["kind"].as_str().unwrap() {
                 "trees.path" => {
-                    let t: Tree = trees::tree_path(Nat::from(n));
+                    let t: Tree = tree_path(n);
                     let text = tree_codec().encode(&t);
                     check_text(&text, case);
                     assert!(tree_codec().decode(&text).unwrap() == t);
                     assert_eq!(format!("{t:?}").len(), format!("{:?}", t.clone()).len());
                 }
                 "trees.chain" => {
-                    let c: Chain = trees::chain_down(Nat::from(n));
+                    let c: Chain = chain_down(n);
                     let text = chain_codec().encode(&c);
                     check_text(&text, case);
                     assert!(chain_codec().decode(&text).unwrap() == c);
@@ -162,6 +162,27 @@ fn trees_and_chains_nested_through_lists_and_options() {
             }
         }
     });
+}
+
+/// Lean's `Tree.path n` (Fixtures/Trees.lean), built by a loop: the generated
+/// `tree_path` recurses once per level, past this stack at 100,000, and Rust
+/// cannot recover from that (docs/limitations.md, "Recursion depth"). The
+/// codecs are what is tested; Lean's JSON (or its hash) checks the value.
+fn tree_path(n: u64) -> Tree {
+    let mut t = Tree::Node { label: String::from("end"), children: rt::List::new() };
+    for i in 0..n {
+        t = Tree::Node { label: i.to_string(), children: rt::List::cons(t, rt::List::new()) };
+    }
+    t
+}
+
+/// Lean's `Chain.down n`, built by a loop (as `tree_path`).
+fn chain_down(n: u64) -> Chain {
+    let mut c = Chain::Link { n: Nat::from(0u64), next: Rec::new(None) };
+    for i in 1..=n {
+        c = Chain::Link { n: Nat::from(i), next: Rec::new(Some(c)) };
+    }
+    c
 }
 
 fn check_text(text: &str, case: &Value) {

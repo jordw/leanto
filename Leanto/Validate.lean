@@ -6,7 +6,7 @@ import Leanto.Transcribe
 # Translation validation (`leanto gen --validate`, `leanto validate`; proofs-0.8 M2)
 
 For each exported function `f` of a module, the typed transcription `f_ir` of
-its plain IR (`Leanto.Transcribe`, before `Machine`) is elaborated in the
+its plain IR (`Leanto.Transcribe`, before the self tail call loop) is elaborated in the
 module's environment, and `f = f_ir` is proved by a ladder of tactics
 (`tactics`). The verdict is *proved* when one tactic's proof elaborates with no
 error and `#print axioms` reports only Lean's classical core (`allowedAxioms`).

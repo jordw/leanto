@@ -10,6 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendAll, consAll, consFold, doubleAll, insertAll } from "./gen/Fixtures/Updates.ts";
+import * as rt from "./gen/runtime.ts";
 
 function timed(name: string, f: () => bigint): void {
   const t = performance.now();
@@ -29,5 +30,9 @@ test("inserting one key at a time is linear", () => {
 test("building a list with :: is linear", () => {
   timed("consAll(50000)", () => consAll(50000n));
   timed("consFold(50000)", () => consFold(50000n));
-  timed("doubleAll(50000)", () => doubleAll(50000n));
+  // `double` is not tail recursive: leanto emits it as recursion, one frame
+  // per element, so 50,000 is past the JavaScript stack and raises leanto's
+  // error naming the entry point (docs/limitations.md, "Recursion depth")
+  timed("doubleAll(5000)", () => doubleAll(5000n));
+  assert.throws(() => doubleAll(50000n), (e) => e instanceof rt.RecursionTooDeepError && e.fn === "doubleAll");
 });
