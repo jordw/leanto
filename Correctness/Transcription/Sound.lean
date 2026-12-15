@@ -121,20 +121,20 @@ theorem evalExprD_strict (d : Nat) (env : Env) (op : Prim) (args : List Expr)
   · cases op <;> first | (rw [evalExprD] <;> (intro _ _ ha _; cases ha)) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
   · rw [evalExprD] <;> (intro _ _ _ hb; simp at hb)
 
-theorem denPrim_bool_and {t : STy} {ts : List STy} {f : Ts ts → t.T}
-    (h : denPrim .bool_and t = some ⟨ts, f⟩) :
+theorem denPrim_bool_and {t : STy} {hs : Option (List STy)} {ts : List STy} {f : Ts ts → t.T}
+    (h : denPrimA .bool_and t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg STy.T ht.symm) ((cast (congrArg Ts hts) x).1 && (cast (congrArg Ts hts) x).2.1) := by
-  cases t <;> simp [denPrim] at h
+  cases t <;> simp [denPrimA, denPrim, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
 
-theorem denPrim_bool_or {t : STy} {ts : List STy} {f : Ts ts → t.T}
-    (h : denPrim .bool_or t = some ⟨ts, f⟩) :
+theorem denPrim_bool_or {t : STy} {hs : Option (List STy)} {ts : List STy} {f : Ts ts → t.T}
+    (h : denPrimA .bool_or t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg STy.T ht.symm) ((cast (congrArg Ts hts) x).1 || (cast (congrArg Ts hts) x).2.1) := by
-  cases t <;> simp [denPrim] at h
+  cases t <;> simp [denPrimA, denPrim, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -174,7 +174,7 @@ theorem E_step {p : Program} {G : Fns} {d : Nat}
       exact denLit_val hl
   | prim op args =>
     simp only [denE] at hd
-    cases hp : denPrim op t with
+    cases hp : denPrimA op t (args.mapM (synTy G Γ)) with
     | none => rw [hp] at hd; simp at hd
     | some tf =>
       obtain ⟨ts, f⟩ := tf
@@ -239,7 +239,7 @@ theorem E_step {p : Program} {G : Fns} {d : Nat}
         rw [evalExprD_strict _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩)] at hr
         obtain ⟨vs, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
         rw [args_sound hE args k Γ ts ga ρ s s1 vs ha h1] at h2
-        exact denPrim_sound hp _ _ _ _ _ _ h2
+        exact denPrimA_sound hp _ _ _ _ _ _ h2
   | call fn args =>
     simp only [denE] at hd
     cases hg : G fn with

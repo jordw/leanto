@@ -149,6 +149,8 @@ def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.
     else if op = .nat_mul then some ⟨[.nat, .nat], fun x => x.1 * x.2.1⟩
     else if op = .nat_div then some ⟨[.nat, .nat], fun x => x.1 / x.2.1⟩
     else if op = .nat_mod then some ⟨[.nat, .nat], fun x => x.1 % x.2.1⟩
+    else if op = .int_to_nat then some ⟨[.int], fun x => x.1.toNat⟩
+    else if op = .int_nat_abs then some ⟨[.int], fun x => x.1.natAbs⟩
     else none
   | .int =>
     if op = .int_add then some ⟨[.int, .int], fun x => x.1 + x.2.1⟩
@@ -156,6 +158,7 @@ def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.
     else if op = .int_mul then some ⟨[.int, .int], fun x => x.1 * x.2.1⟩
     else if op = .int_div then some ⟨[.int, .int], fun x => x.1 / x.2.1⟩
     else if op = .int_mod then some ⟨[.int, .int], fun x => x.1 % x.2.1⟩
+    else if op = .int_of_nat then some ⟨[.nat], fun x => Int.ofNat x.1⟩
     else none
   | .bool =>
     if op = .nat_eq then some ⟨[.nat, .nat], fun x => decide (x.1 = x.2.1)⟩
@@ -167,6 +170,7 @@ def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.
     else if op = .bool_not then some ⟨[.bool], fun x => !x.1⟩
     else if op = .bool_and then some ⟨[.bool, .bool], fun x => x.1 && x.2.1⟩
     else if op = .bool_or then some ⟨[.bool, .bool], fun x => x.1 || x.2.1⟩
+    else if op = .string_eq then some ⟨[.string, .string], fun x => decide (x.1 = x.2.1)⟩
     else none
   | .string =>
     if op = .string_append then some ⟨[.string, .string], fun x => x.1 ++ x.2.1⟩
@@ -175,7 +179,53 @@ def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.
     if op = .list_nil then some ⟨[], fun _ => []⟩
     else if op = .list_cons then some ⟨[u, .list u], fun x => x.1 :: x.2.1⟩
     else none
+  | .prod a b =>
+    if op = .prod_mk then some ⟨[a, b], fun x => (x.1, x.2.1)⟩
+    else none
   | _ => none
+
+/-- The type of the first binding of `n`. -/
+def lookupTy : Cx → String → Option STy
+  | [], _ => none
+  | (m, u) :: Γ, n => if m = n then some u else lookupTy Γ n
+
+/-- The type an expression has where the expression shows it (a local, a
+call, a literal): a hint for the primitives whose argument types their result
+type does not fix. Part of no proof: a wrong hint only makes the denotation
+refuse. -/
+def synTy (G : Fns) (Γ : Cx) : Expr → Option STy
+  | .var n => lookupTy Γ n
+  | .call fn _ => (G fn).map (·.r)
+  | .lit (.nat _) => some .nat
+  | .lit (.str _) => some .string
+  | .lit (.bool _) => some .bool
+  | _ => none
+
+/-- The primitives whose argument types are hinted (`denPrimH`). -/
+def isHinted (op : Prim) : Bool :=
+  op = .list_length || op = .list_is_empty || op = .prod_fst || op = .prod_snd
+
+/-- A primitive returning `t` whose argument types `hs` are not fixed by `t`. -/
+def denPrimH (op : Prim) (t : STy) : List STy → Option ((ts : List STy) × (Ts ts → t.T))
+  | [.list u] =>
+    match t with
+    | .nat => if op = .list_length then some ⟨[.list u], fun x => x.1.length⟩ else none
+    | .bool => if op = .list_is_empty then some ⟨[.list u], fun x => x.1.isEmpty⟩ else none
+    | _ => none
+  | [.prod a b] =>
+    if op = .prod_fst then
+      if h : a = t then some ⟨[.prod a b], fun x => cast (congrArg STy.T h) x.1.1⟩ else none
+    else if op = .prod_snd then
+      if h : b = t then some ⟨[.prod a b], fun x => cast (congrArg STy.T h) x.1.2⟩ else none
+    else none
+  | _ => none
+
+/-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
+at the hinted argument types. -/
+def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts ts → t.T)) :=
+  match denPrim op t with
+  | some r => some r
+  | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -258,7 +308,7 @@ def denE (G : Fns) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx Γ
   | _ + 1, Γ, .var n, t => denVar Γ n t
   | _ + 1, _, .lit l, t => (denLit l t).map fun x _ => x
   | k + 1, Γ, .prim op args, t =>
-    match denPrim op t with
+    match denPrimA op t (args.mapM (synTy G Γ)) with
     | none => none
     | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
   | k + 1, Γ, .call fn args, t =>

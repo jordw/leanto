@@ -243,7 +243,8 @@ def tyWhy (t : IR.Ty) : String :=
 
 /-- Whether the denotation has the primitive `op` at some result type. -/
 def primCovered (op : IR.Prim) : Bool :=
-  [Denote.STy.nat, .int, .bool, .string, .list .nat].any fun t => (Denote.denPrim op t).isSome
+  Denote.isHinted op ||
+    [Denote.STy.nat, .int, .bool, .string, .list .nat, .prod .nat .nat].any fun t => (Denote.denPrim op t).isSome
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
