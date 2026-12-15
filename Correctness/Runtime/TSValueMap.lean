@@ -291,4 +291,117 @@ theorem set_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K
         simp [this]
         exact hi.2 h
 
+/- source: runtime/ts/runtime.ts
+  override delete(k: K): boolean {
+    const kf = this.#kf;
+    if (kf === undefined) {
+      const s = keyOf(k);
+      const e = this.#byKey.get(s);
+      if (e === undefined) return false;
+      this.#byKey.delete(s);
+      return super.delete(e.k);
+    }
+    const h = kf.hash(k);
+    let prev: Slot<K, V> | undefined;
+    for (let e = this.#byHash.get(h); e !== undefined; prev = e, e = e.next) {
+      if (!kf.eq(e.k, k)) continue;
+      if (prev !== undefined) prev.next = e.next;
+      else if (e.next !== undefined) this.#byHash.set(h, e.next);
+      else this.#byHash.delete(h);
+      return super.delete(e.k);
+    }
+    return false;
+  }
+-/
+/-- `delete` with a `KeyFn`: unlink the matching slot from its chain and delete its key from the
+base. (The chain is cut at one slot; keys of the chain are pairwise not `eq`, so the entries
+not `eq` to `k` are the others.) -/
+def delete (kf : KF K) (s : St K V) (k : K) : St K V :=
+  match find kf s k with
+  | none => s
+  | some _ =>
+    { base := s.base.filter fun p => !kf.eq p.1 k
+      idx := fun h => if h = kf.hash k then (s.idx h).filter fun p => !kf.eq p.1 k else s.idx h }
+
+theorem delete_lookup {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k k' : K) :
+    lookup kf (delete kf s k) k' = if kf.eq k k' = true then none else lookup kf s k' := by
+  unfold delete
+  cases hf : find kf s k with
+  | none =>
+    simp only []
+    have hnb := not_found_base hl hi hf
+    by_cases hkk : kf.eq k k' = true
+    · simp only [hkk, ↓reduceIte]
+      unfold lookup
+      have : (s.base.find? fun p => kf.eq p.1 k') = none := List.find?_eq_none.2 (fun x hx => by
+        have h1 : ¬ kf.eq x.1 k' = true := fun h => by
+          have := hl.trans _ _ _ h (hl.symm _ _ hkk)
+          rw [hnb x hx] at this; cases this
+        simpa using h1)
+      rw [this]; rfl
+    · simp [hkk]
+  | some e =>
+    show ((s.base.filter fun p => !kf.eq p.1 k).find? fun p => kf.eq p.1 k').map (·.2) = _
+    rw [List.find?_filter]
+    unfold lookup
+    by_cases hkk : kf.eq k k' = true
+    · have : (s.base.find? fun p => decide ((!kf.eq p.1 k) = true ∧ kf.eq p.1 k' = true)) = none := List.find?_eq_none.2 (fun x hx => by
+        cases h1 : kf.eq x.1 k' with
+        | false => simp
+        | true => simp [hl.trans _ _ _ h1 (hl.symm _ _ hkk)])
+      rw [this]; simp [hkk]
+    · have hfun : (fun p : K × V => decide ((!kf.eq p.1 k) = true ∧ kf.eq p.1 k' = true)) = fun p => kf.eq p.1 k' := by
+        funext p
+        cases h1 : kf.eq p.1 k' with
+        | false => simp
+        | true =>
+          have : kf.eq p.1 k = false := by
+            cases h2 : kf.eq p.1 k with
+            | false => rfl
+            | true => exact absurd (hl.trans _ _ _ (hl.symm _ _ h2) h1) hkk
+          simp [this]
+      rw [hfun]; simp [hkk]
+
+theorem delete_inv {kf : KF K} (hl : Lawful kf) {s : St K V} (hi : Inv kf s) (k : K) :
+    Inv kf (delete kf s k) := by
+  unfold delete
+  cases hf : find kf s k with
+  | none => exact hi
+  | some e =>
+    refine ⟨?_, fun h => ?_⟩
+    · exact hi.1.sublist List.filter_sublist
+    · show (if h = kf.hash k then (s.idx h).filter (fun p => !kf.eq p.1 k) else s.idx h).Perm
+        ((s.base.filter fun p => !kf.eq p.1 k).filter fun p => kf.hash p.1 = h)
+      by_cases hh : h = kf.hash k
+      · simp only [hh, ↓reduceIte]
+        have := (hi.2 (kf.hash k)).filter (fun p => !kf.eq p.1 k)
+        refine this.trans ?_
+        rw [List.filter_filter, List.filter_filter]
+        subst hh
+        have e : (fun p : K × V => decide (kf.hash p.1 = kf.hash k) && !kf.eq p.1 k) = fun p => decide (kf.hash p.1 = kf.hash k) && !kf.eq p.1 k := rfl
+        apply List.Perm.of_eq
+        apply List.filter_congr
+        intro p _
+        simp [Bool.and_comm]
+      · simp only [hh, ↓reduceIte]
+        refine (hi.2 h).trans ?_
+        rw [List.filter_filter]
+        apply List.Perm.of_eq
+        symm
+        apply List.filter_congr
+        intro p _
+        by_cases hp : kf.hash p.1 = h
+        · have : kf.eq p.1 k = false := by
+            cases h2 : kf.eq p.1 k with
+            | false => rfl
+            | true => exact absurd (hl.hash_eq _ _ h2) (by rw [hp]; exact fun e => hh e)
+          simp [this]
+        · simp [hp]
+
+/-- A new, empty `ValueMap`. -/
+def empty : St K V := { base := [], idx := fun _ => [] }
+
+theorem empty_inv (kf : KF K) : Inv kf (empty : St K V) :=
+  ⟨List.Pairwise.nil, fun h => by simp [empty]⟩
+
 end Correctness.Runtime.TSValueMap
