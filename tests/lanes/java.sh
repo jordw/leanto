@@ -41,6 +41,13 @@ ep() {
 rm -rf "$S/jep" "$S/jtvep"
 ep -d "$S/jep" $(find tests/java/gen tests/java/apigen -name "*.java" | sort)
 ep -d "$S/jtvep" $(find "$javatv" -name "*.java" | sort)
+step "java: the conformance vectors through the Java trees' semantics (leanto-ir-eval --java-ast; Correctness/Target/Java/Sem.lean)"
+# every function whose Java tree chkFn accepts runs as that tree, the rest as the IR; Lean's own results
+# (tests/vectors/replay.json, cases.json) must come out the same. The compiled Java gives the same results in
+# this lane's JUnit tests, which is what ties the printed spelling to the trees' meaning.
+need_file tests/vectors/replay.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+need_file tests/vectors/cases.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+(cd /work/dev && lake exe leanto-ir-eval --arg-limit=1000 --java-ast /work/tests/vectors/replay.json /work/tests/vectors/cases.json)
 step "junit"
 java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$S/jout" \
   --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
