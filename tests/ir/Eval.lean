@@ -3,6 +3,9 @@ import Leanto.Cli
 import Leanto.IR.Eval
 import Leanto.Backend.Rust
 import Correctness.Target.Rust.Sem
+import Leanto.Backend.GoCheck
+import Leanto.Backend.Go
+import Correctness.Target.Go.Sem
 import Leanto.Backend.Java
 import Leanto.Backend.JavaCheck
 import Correctness.Target.Java.Sem
@@ -827,8 +830,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   let argLimit : Option Nat :=
     (args.filterMap (fun a => (a.stripPrefix "--arg-limit="))).head?.bind String.toNat?
   let rustAst := args.contains "--rust-ast"
+  let goAst := args.contains "--go-ast"
   let javaAst := args.contains "--java-ast"
-  let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=" && a != "--rust-ast" && a != "--java-ast")
+  let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=" && a != "--rust-ast" && a != "--go-ast" && a != "--java-ast")
     if ps.isEmpty then ["../tests/vectors/replay.json", "../tests/vectors/cases.json"] else ps
   Lean.enableInitializersExecution
   let t0 ← IO.monoMsNow
@@ -850,6 +854,18 @@ unsafe def main (args : List String) : IO UInt32 := do
         (fun m rf => m.insert rf.name rf) {}
     else {}
   let rp : Correctness.Target.Rust.RP := fun n => trees[n]?
+  -- `--go-ast`: the same for the Go trees (Leanto/Backend/GoAst.lean, Correctness/Target/Go/Sem.lean),
+  -- built from this IR; a tree runs when `chkFn` accepts it against its declaration
+  let goTrees : Std.HashMap Lean.Name Leanto.Backend.Go.Ast.GFn :=
+    if goAst then
+      let decls : Std.HashMap Lean.Name FnDecl := mods.foldl (init := {}) fun m md =>
+        md.fns.foldl (init := m) fun m f => m.insert f.name f
+      (Leanto.Backend.Go.generateAll mods).2.1.foldl (init := {}) fun m (gf, _, _) =>
+        match decls[gf.name]? with
+        | some d => if Leanto.Backend.Go.Ast.chkFn gf d then m.insert gf.name gf else m
+        | none => m
+    else {}
+  let gp : Correctness.Target.Go.GP := fun n => goTrees[n]?
   -- `--java-ast`: likewise with the Java backend's trees (Leanto/Backend/JavaAst.lean) that `chkFn`
   -- accepts against their declaration, run by Correctness/Target/Java/Sem.lean
   let jtrees : Std.HashMap Lean.Name Leanto.Backend.Java.Ast.JFn :=
@@ -861,11 +877,13 @@ unsafe def main (args : List String) : IO UInt32 := do
     else {}
   let jp : Correctness.Target.Java.JP := fun n => jtrees[n]?
   let call : FnDecl → List Val → EvalM Val := fun d args => do
-    match rp d.name, jp d.name with
-    | some rf, _ => Correctness.Target.Rust.callR rp (depthBound (← read) (← get).fuel) rf args
-    | none, some jf => Correctness.Target.Java.callJ jp (depthBound (← read) (← get).fuel) jf args
-    | none, none => callFn d args
+    match rp d.name, gp d.name, jp d.name with
+    | some rf, _, _ => Correctness.Target.Rust.callR rp (depthBound (← read) (← get).fuel) rf args
+    | none, some gf, _ => Correctness.Target.Go.callG gp (depthBound (← read) (← get).fuel) gf args
+    | none, none, some jf => Correctness.Target.Java.callJ jp (depthBound (← read) (← get).fuel) jf args
+    | none, none, none => callFn d args
   if rustAst then IO.println s!"rust-ast: {trees.size} functions run as their Rust trees, the rest as the IR"
+  if goAst then IO.println s!"go-ast: {goTrees.size} functions run as their Go trees, the rest as the IR"
   if javaAst then IO.println s!"java-ast: {jtrees.size} functions run as their Java trees, the rest as the IR"
   let fns : Std.HashMap String FnDecl := mods.foldl (init := {}) fun acc m =>
     m.fns.foldl (init := acc) fun acc f => acc.insert f.name.toString f

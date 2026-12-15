@@ -5,8 +5,9 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: three in TypeScript, four in Rust, five in Java,
-#      none in the languages with no backend proof; without --validate, no label is written;
+#      (Leanto/EndToEnd.lean) say so instead: three in TypeScript, five in Rust, four in Go,
+#      five in Java, none in the languages with no backend proof; without --validate, no label
+#      is written;
 #   1b. --require-proved refuses, naming each function not proved end to end and its first
 #      failing link, and writes nothing; in Python it refuses all six (no backend proof);
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
@@ -33,13 +34,13 @@ for lang in ts rb py java go rs; do
   p="$( (grep -rF "$proved" "$out" || true) | wc -l)"
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=3;; rs) want_e=4;; java) want_e=5;; *) want_e=0;; esac
+  case "$lang" in ts) want_e=3;; rs) want_e=5;; go) want_e=4;; java) want_e=5;; *) want_e=0;; esac
   if [ "$((p + e))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ]; then
     echo "$lang: --validate labelled $e proved end to end, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end) and 1 refused" >&2
     status=1
   fi
   if [ "$e" != 0 ]; then
-    label="leanto: proved end to end ($(case "$lang" in ts) echo TS;; java) echo Java;; *) echo Rust;; esac))"
+    label="leanto: proved end to end ($(case "$lang" in ts) echo TS;; go) echo Go;; java) echo Java;; *) echo Rust;; esac))"
     if [ "$( (grep -rF "$label" "$out" || true) | wc -l)" != "$e" ]; then
       echo "$lang: the end-to-end label is not \"$label\"" >&2
       status=1
@@ -97,6 +98,6 @@ check "wrong transcriptions tested only, not proved" \
   "$(grep -c '^wrong .*: translation tested only (no proof of the transcription by the automation)$' "$mutant" || true)" "$n"
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 4 in Rust, 5 in Java; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 5 in Rust, 4 in Go, 5 in Java; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
 fi
 exit "$status"

@@ -56,8 +56,13 @@ the Lean function's value. Every function the call can reach has a checked
 tree (none is printed by the older, unproved path), and every primitive those
 functions evaluate has its runtime link (below).
 
-Both theorems print `propext, Classical.choice, Quot.sound` under
-`#print axioms` (checked by `#guard_msgs` in the files). Neither needs
+**Go** (`Correctness.EndToEnd.Go.go_end_to_end`, Correctness/EndToEnd/Go.lean;
+the representations and the plan: [end-to-end-go.md](end-to-end-go.md)): the
+statement of Rust's with the Go trees (`goGP`, `evalCallG`,
+Correctness/Target/Go/Sem.lean, `go_eval_eq_ir`) and `GoLink`.
+
+The theorems print `propext, Classical.choice, Quot.sound` under
+`#print axioms` (checked by `#guard_msgs` in the files). None needs
 `ProbeZero`.
 
 ## The check: `e2eOk`
@@ -76,6 +81,10 @@ are `Bool` functions of the backend's trees and the plain program, computed by
   lambdas included) has an accepted tree that `chkFn` accepts against its plain
   declaration, which carries no ownership annotation (`rsCheckedOne`); every
   primitive they evaluate is in `rustLinkedPrims`.
+* Go (`goE2eOk`, Leanto/EndToEnd/Go.lean): as Rust, with `goCheckedOne` (the
+  tree `chkFn` accepts against the plain declaration, and `capturesOk`: no
+  function literal captures a variable the function assigns, since Go's
+  closures share what they capture) and `goLinkedPrims`.
 
 ## The links, and what each rests on
 
@@ -119,12 +128,29 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    (Correctness/EndToEnd/RustPrims.lean) says that whenever `evalPrim` returns a
    value on the values the runtime's arguments denote, the runtime function
    (Correctness/Runtime/Rust*.lean's transcription of rt.rs, over `N`/`Z` with
-   their invariants) returns a value denoting it. Linked, 21:
-   `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
-   `list_nil cons`, `bool_not and or`. The link is per primitive: a Rust
+   their invariants) returns a value denoting it. Linked, 110 (Leanto/EndToEnd/RustPrims.lean's
+   `rustLinkedPrims`): `nat_add sub mul div mod eq lt le max min pow shl shr repr`,
+   `int_add sub mul div mod eq lt le neg repr of_nat to_nat nat_abs`, `list_nil cons`, `bool_not and
+   or`, tuples (`prod_mk fst snd`), `string_append eq push length`, `char_eq lt le to_nat of_nat`,
+   `list_map foldl filter all any sum length append head head_d last reverse take dropn erase_idx
+   range`, `option_none some get_d is_none map`, `except_ok error`, `array_push get_d extract`, and
+   the unsigned `uint8/16/32/64` `add sub mul div mod eq lt le to_nat of_nat`. Where the runtime has
+   no function (a Rust operator, a tuple, `Some`), the link is to a `-- model:` definition citing the
+   Rust reference; a function that takes a closure (`map`, `fold`, `filter`, `all`, `any`,
+   `option_map`) is linked for every host closure that *denotes* the IR closure (agrees with it
+   wherever the IR's application returns), so the link says nothing if the IR's application of one
+   closure to equal arguments could return two values. A length or a size the host bounds (`Vec`
+   at `isize::MAX`, a `BigUint` at `2^(2^64)`) is a hypothesis of the link (`HostLen`, `Huge`); a
+   runtime function that panics past a host limit (`pow`, `shl`, `List::range`) is linked as
+   partial correctness (the values it returns). `list_sum` is linked for `Nat` and `Int` lists. The
+   link is per primitive: a Rust
    semantics that calls the runtime functions in place of `evalPrim` (as
    TypeScript's does) is not written, so the step from "each primitive agrees"
    to "the program agrees" is the semantics' modelling, not a theorem.
+   Go is the same: `GoLink op` (Correctness/EndToEnd/GoPrims.lean) over
+   Correctness/Runtime/Go.lean's `GoNat`/`GoInt`, linked 34: Rust's 21 and
+   `option_some none is_some is_none get_d`, `prod_mk fst snd`,
+   `list_length is_empty append`, `string_append eq`.
 
 ## What stays trusted
 
@@ -132,9 +158,14 @@ The transcription hypothesis; the `-- model:` host clauses of the target
 semantics and of the runtime proofs (Correctness/Runtime/HostTS.lean,
 HostRust.lean, RustStd.lean, RustPrims.lean); the Rust semantics' model
 (values immutable; a clone, borrow or move denotes its value; rustc's borrow
-checker rejects a wrong move); the printers (the text `gen` writes is the
+checker rejects a wrong move); the Go semantics' model (values immutable; a
+function literal is the IR closure of its body, true of Go's shared captures
+because `capturesOk` admits no captured variable the function assigns; the
+`-- model:` clauses of Correctness/EndToEnd/GoPrims.lean); the printers (the text `gen` writes is the
 tree's printed text: TypeScript keeps a tree only when its text equals the old
-printer's, Rust only when it is the very text); the Rust runtime proofs are
+printer's, Rust only when it is the very text, Go always: its trees are the
+only body path, and tests/go-ast parses every printed body back with
+`go/parser`); the Rust runtime proofs are
 of the `bigint` feature's code. TypeScript entry points wrap the body in
 `try`/`catch` to rename a stack overflow (`rt.tooDeep`); the semantics does
 not model it, and it changes nothing when the body returns. Argument checks on
@@ -146,13 +177,13 @@ entry pass on represented arguments.
   proved end to end (<Language>): <k> <link>, ...`, bucketed by the first
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `target`, `runtime` (Rust: a primitive with no link), `backend`
-  (Python, Ruby, Go: no backend proof yet).
+  (Python, Ruby: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)` or `(Java)` in its doc comment; the others
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)` or `(Java)` in its doc comment; the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python, Ruby and Go it
+  function, with its first failing link. In Python and Ruby it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
@@ -165,14 +196,16 @@ imports Examples; about 40 minutes, almost all of it `--validate`):
 | | proved end to end | first failing link of the rest |
 |---|---|---|
 | TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
-| Rust | **143 of 961** | transcription 416, runtime 364 (a primitive with no link: `prod_mk` 37, `list_foldl` 24, `string_append` 17, `list_map` 13, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+| Rust | **347 of 961** (was 143 before the 2026-12-15 links) | transcription 416, runtime 160 (a primitive with no link: `float_*` 53 (`float_to_bits` 4, `float_mul` 3, `float_div` 3, ...), `sint8/16/32/64_*` 66 (`sint64_add` 3, `sint64_eq` 3, ...), `list_merge_sort` 3, `array_modify` 2, `array_size` 2, `list_zip_with` 2, `list_find` 2, `string_intercalate` 2, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+| Go | **178 of 984** | transcription 439, runtime 342 (a primitive with no link: `list_foldl` 20, `nat_repr` 17, `list_map` 15, `string_length` 7, ...), passes 25 (14 lowering's loops, 8 InPlace, 2 dropUnusedTypeParams, 1 Own), target 0 |
 
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
-16, ...), and 26 proofs the automation did not find. Python, Ruby and Go:
-0 (no backend proof).
+16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
+(its job alone, the same command); Java below (its section). Python and Ruby: 0
+(no backend proof).
 
 ## Java
 
