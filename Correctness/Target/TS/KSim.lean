@@ -8,9 +8,10 @@ import Leanto.Backend.TSCheck
 `Rep` alone (`REnv`). The checker (`Leanto/Backend/TSCheck.lean`) knows more of a
 variable's host value: its kind (`Kind`: not `null`, a `bigint` in the range of a width),
 one per variable name in a function (`Γ`). `RepK` is `Rep` with the kind's fact on the
-host value (or both values `undefined`: a declared variable not yet assigned, which the IR
-never reads), `REnvK` relates environments binding by binding with the kind of each name,
-and `RFlowK` relates how a statement ends, a returned value at the function's return kind.
+host value; `REnvK` relates environments binding by binding, each `RepK` at the kind of its
+name or both values `undefined` (`RepB`: a declared variable not yet assigned, which the IR
+never reads); `RFlowK` relates how a statement ends, a returned value at the function's
+return kind.
 
 The definitions and lemmas below are those of `Stmt.lean`, `Loops.lean` and `Match.lean`
 with `REnvK`/`RFlowK` for `REnv`/`RFlow` (same names, in namespace `K`).
@@ -30,20 +31,20 @@ def KOk : Kind → TVal → Prop
   | .ubig b, t => ∃ i : Int, t = .big i ∧ 0 ≤ i ∧ i < 2 ^ b
   | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
 
-/-- `v` is represented by `t`, of kind `k` (or both are unassigned). -/
-def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop :=
-  (v = .undef ∧ t = .undef) ∨ (Rep ty v t ∧ KOk k t)
+/-- `v` is represented by `t`, of kind `k`. -/
+def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t
 
-theorem RepK.rep {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : RepK ty k v t) : Rep ty v t := by
-  rcases h with ⟨rfl, rfl⟩ | ⟨h, -⟩
-  · exact Rep.undef
-  · exact h
+/-- A binding: `RepK`, or a variable declared and not yet assigned. -/
+def RepB (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop :=
+  (v = .undef ∧ t = .undef) ∨ RepK ty k v t
+
+theorem RepK.rep {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : RepK ty k v t) : Rep ty v t := h.1
 
 theorem RepK.any {ty : Types} {v : Val} {t : TVal} (h : Rep ty v t) : RepK ty .any v t :=
-  Or.inr ⟨h, trivial⟩
+  ⟨h, trivial⟩
 
 theorem RepK.of {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : Rep ty v t) (hk : KOk k t) :
-    RepK ty k v t := Or.inr ⟨h, hk⟩
+    RepK ty k v t := ⟨h, hk⟩
 
 theorem KOk.mono {k k' : Kind} (hle : k.le k' = true) {t : TVal} (h : KOk k t) : KOk k' t := by
   cases k <;> cases k' <;> simp_all [Kind.le, KOk]
@@ -52,10 +53,7 @@ theorem KOk.mono {k k' : Kind} (hle : k.le k' = true) {t : TVal} (h : KOk k t) :
     | skip
 
 theorem RepK.mono {ty : Types} {k k' : Kind} (hle : k.le k' = true) {v : Val} {t : TVal}
-    (h : RepK ty k v t) : RepK ty k' v t := by
-  rcases h with h | ⟨h1, h2⟩
-  · exact Or.inl h
-  · exact Or.inr ⟨h1, KOk.mono hle h2⟩
+    (h : RepK ty k v t) : RepK ty k' v t := ⟨h.1, KOk.mono hle h.2⟩
 
 inductive RepKL (ty : Types) : List Kind → List Val → List TVal → Prop
   | nil : RepKL ty [] [] []
@@ -78,7 +76,7 @@ theorem RepKL.length_eq {ty : Types} {ks : List Kind} {vs : List Val} {ts : List
 inductive REnvK (ty : Types) (Γ : String → Kind) : Eval.Env → Env → Prop
   | nil : REnvK ty Γ [] []
   | cons {n : String} {v : Val} {t : TVal} {e : Eval.Env} {te : Env} :
-      RepK ty (Γ n) v t → REnvK ty Γ e te → REnvK ty Γ ((n, v) :: e) ((n, t) :: te)
+      RepB ty (Γ n) v t → REnvK ty Γ e te → REnvK ty Γ ((n, v) :: e) ((n, t) :: te)
 
 /-- How a statement ended; a returned value is of the return kind `r`. -/
 inductive RFlowK (ty : Types) (Γ : String → Kind) (r : Kind) : Eval.Flow → Flow → Prop
@@ -103,7 +101,7 @@ theorem REnvK.drop {ty : Types} {Γ : String → Kind} {e : Eval.Env} {te : Env}
 
 theorem REnvK.lookup {ty : Types} {Γ : String → Kind} {e : Eval.Env} {te : Env}
     (h : REnvK ty Γ e te) {n : String} {v : Val} (hv : e.lookup n = some v) :
-    ∃ t, te.lookup n = some t ∧ RepK ty (Γ n) v t := by
+    ∃ t, te.lookup n = some t ∧ RepB ty (Γ n) v t := by
   induction h with
   | nil => simp [List.lookup] at hv
   | @cons m w t e te hw _ ih =>
@@ -422,7 +420,7 @@ theorem sim_binds {ty : Types} {tp : TProg} {x : String} {u : String → Bool} {
       have hlx : l ≠ x := hne (f, l) (by simp)
       have hx' : ((l, tw) :: tenv).lookup x = some (.obj tag tfs) := by
         rw [lookup_cons_ne hlx]; exact hx
-      have hrvK : RepK ty (Γ l) v tw := by rw [hΓ (f, l) (by simp)]; exact RepK.any hrv
+      have hrvK : RepB ty (Γ l) v tw := by rw [hΓ (f, l) (by simp)]; exact Or.inr (RepK.any hrv)
       obtain ⟨n, tenv', hex, hr'⟩ := sim_binds hrf rest (fun b hb => hne b (List.mem_cons_of_mem _ hb))
         (fun b hb => hΓ b (List.mem_cons_of_mem _ hb)) hx' (REnvK.cons hrvK hr) h2
       have hst : execStmt tp 3 tenv (.const l (u l) none (.member (.id x) f)) =
@@ -517,8 +515,11 @@ theorem sim_match_core {ty : Types} {tp : TProg} {p : Program} {ok : Name → Pr
   | zero => exact (runM_failWith_ne (by simpa [evalExprD, depthExhausted] using hv)).elim
   | succ D =>
   have hlk := ir_var_inv hv
-  obtain ⟨tv, htv, hrepK⟩ := hr.lookup hlk
-  have hrep := hrepK.rep
+  obtain ⟨tv, htv, hrepB⟩ := hr.lookup hlk
+  have hrep : Rep ty v tv := by
+    rcases hrepB with ⟨rfl, rfl⟩ | h
+    · exact Rep.undef
+    · exact h.rep
   have hmem : Arm.mk c' bs b ∈ arms := find_mem hf
   have hc'c : c' = c := by simpa using List.find?_some hf
   subst hc'c
@@ -593,10 +594,8 @@ theorem sops_ofInt_id {b : Nat} (hb : widthOk b = true) {i : Int}
 the same host value: a number in the range of the width is not wrapped. -/
 theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) {v : Val}
     {tv : TVal} (h : RepK ty k v tv) : RepK ty k (Eval.coerce t v) tv := by
-  rcases h with ⟨rfl, rfl⟩ | ⟨hv, hk⟩
-  · left; cases t <;> exact ⟨rfl, rfl⟩
-  · right
-    cases t with
+  obtain ⟨hv, hk⟩ := h
+  · cases t with
     | uint b =>
       simp only [tyKindOk, Bool.and_eq_true, beq_iff_eq] at ht
       obtain ⟨-, rfl⟩ := ht
@@ -644,7 +643,7 @@ theorem renv_params {ty : Types} {Γ : String → Kind} :
     | cons hv hrest =>
       obtain ⟨h1, h2⟩ := hs (n, t) (by simp)
       have hv' := RepK.coerce h2 hv
-      exact REnvK.cons (by rw [h1]; exact hv')
+      exact REnvK.cons (by rw [h1]; exact Or.inr hv')
         (renv_params ps _ _ (fun pt hpt => hs pt (List.mem_cons_of_mem _ hpt)) hrest)
 
 theorem renv_any {ty : Types} {Γ : String → Kind} {env : Eval.Env} {tenv : Env}
@@ -654,7 +653,7 @@ theorem renv_any {ty : Types} {Γ : String → Kind} {env : Eval.Env} {tenv : En
   | cons _ _ ih => simp [List.any_cons, ih]
 
 theorem renv_go {ty : Types} {Γ : String → Kind} {n : String} {v : Val} {tv : TVal}
-    (hv : RepK ty (Γ n) v tv) :
+    (hv : RepB ty (Γ n) v tv) :
     ∀ {env : Eval.Env} {tenv : Env}, REnvK ty Γ env tenv →
       REnvK ty Γ (assignVar.go n v env) (setVar.go n tv tenv) := by
   intro env tenv h
@@ -670,7 +669,7 @@ theorem renv_go {ty : Types} {Γ : String → Kind} {n : String} {v : Val} {tv :
 
 theorem assign_step {ty : Types} {Γ : String → Kind} {p : Program} {s s' : EvalState}
     {env env1 : Eval.Env} {tenv : Env} {n : String} {v : Val} {tv : TVal}
-    (hr : REnvK ty Γ env tenv) (hv : RepK ty (Γ n) v tv)
+    (hr : REnvK ty Γ env tenv) (hv : RepB ty (Γ n) v tv)
     (h : runM (assignVar env n v) p s = .ok (env1, s')) :
     ∃ tenv1, setVar tenv n tv = some tenv1 ∧ REnvK ty Γ env1 tenv1 := by
   simp only [assignVar] at h
@@ -703,7 +702,7 @@ theorem assign_fold {ty : Types} {Γ : String → Kind} {p : Program} :
     simp only [List.map_cons] at hv
     cases hv with
     | cons hv1 hvs =>
-      obtain ⟨tenv1, hset, hr1⟩ := assign_step hr hv1 h1
+      obtain ⟨tenv1, hset, hr1⟩ := assign_step hr (Or.inr hv1) h1
       obtain ⟨tenv', hrest, hr'⟩ := assign_fold vs _ hvs hr1 h2
       refine ⟨tenv', ?_, hr'⟩
       simp only [List.map_cons, List.zip_cons_cons, List.foldlM_cons, hset]

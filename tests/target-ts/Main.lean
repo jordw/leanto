@@ -193,12 +193,14 @@ unsafe def main (args : List String) : IO UInt32 := do
     let log := Leanto.Backend.TS.treeLog ms
     let mut cov : Std.HashSet Name := log.foldl (init := {}) fun acc (n, v, _, _) =>
       if v == "tree" then acc.insert n else acc
+    let sigs : Std.HashMap Name (List Leanto.Backend.TS.Check.Kind × Leanto.Backend.TS.Check.Kind) :=
+      log.foldl (init := {}) fun acc (n, _, f, _) => acc.insert n (Leanto.Backend.TS.Check.sigOf f)
     let mut again := true
     while again do
       again := false
       for (n, _, f, tf?) in log do
         if let some tf := tf? then
-          if cov.contains n && !Leanto.Backend.TS.Check.chkFn { types, ok := cov.contains } tf f then
+          if cov.contains n && !Leanto.Backend.TS.Check.chkFn { types, ok := cov.contains, sig := (sigs[·]?) } tf f then
             cov := cov.erase n
             again := true
     let mut reasons : Std.HashMap String Nat := {}

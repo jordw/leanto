@@ -71,6 +71,12 @@ structure CCx where
   types : Std.HashMap Name TypeDecl
   /-- The functions with a checked tree: a call of any other is refused. -/
   ok : Name → Bool
+  /-- The kinds of a callee's parameters and of its result (`sigKindsC`, `tyKind`). -/
+  sig : Name → Option (List Kind × Kind) := fun _ => none
+  /-- The kind of each variable of the function being checked (`kindsOf`). -/
+  kind : String → Kind := fun _ => .any
+  /-- The kind of the function's result. -/
+  ret : Kind := .any
 
 /-! ## Tables (the proof shows each is the table its lemmas are about) -/
 
@@ -171,67 +177,92 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
   | some d@(.enum ..) => s == ctorStr d c && (ctorNames d).contains c && tagsDistinct d
   | _ => false
 
+/-- A `bigint` literal is of kind `k`. -/
+def bigFits (k : Kind) (i : Int) : Bool :=
+  match k with
+  | .any | .solid => true
+  | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
+  | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
+
+/-- The kinds of a declaration's parameters and result. -/
+def sigOf (dec : FnDecl) : List Kind × Kind := (dec.params.map fun pt => tyKind pt.2, tyKind dec.ret)
+
 /-! ## The check -/
 
 mutual
-/-- The tree `t` is the IR expression `e`. -/
-def chkE (cx : CCx) (t : TExpr) : Expr → Bool
+/-- The tree `t` is the IR expression `e`, with a host value of kind `k`. -/
+def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
   | .var y => match strip t with
-    | .id x => x == y
+    | .id x => x == y && (cx.kind y).le k
     | _ => false
   | .lit l => match strip t, l with
-    | .big n, .nat m => n == m
-    | .str s, .str s' => s == s'
-    | .str s, .char c => s == String.singleton c
-    | .bool b, .bool b' => b == b'
-    | .undef, .unit => true
+    | .big n, .nat m => n == m && bigFits k n
+    | .str s, .str s' => s == s' && Kind.solid.le k
+    | .str s, .char c => s == String.singleton c && Kind.solid.le k
+    | .bool b, .bool b' => b == b' && Kind.solid.le k
+    | .undef, .unit => k == .any
     | _, _ => false
   | .call f as => match strip t with
-    | .call g ts => f == g && cx.ok f && chkEs cx ts as
+    | .call g ts => f == g && cx.ok f &&
+      (match cx.sig f with
+       | some (ks, r) => r.le k && chkEsK cx ks ts as
+       | none => false)
     | _ => false
   | .field e f => match strip t with
-    | .member t' g => f == g && f != "fst" && f != "snd" && f != "val" && f != "tag_" && chkE cx t' e
+    | .member t' g => f == g && f != "fst" && f != "snd" && f != "val" && f != "tag_" &&
+      (k == .any && chkE cx .any t' e)
     | _ => false
-  | .construct tn c fs => match strip t with
+  | .construct tn c fs => Kind.solid.le k && match strip t with
     | .obj tag ps => consOk cx tn c tag && chkFs cx ps fs
     | .str s => enumOk cx tn c s && chkFs cx [] fs
     | _ => false
   | .prim op as =>
-    if decide (op = .int_of_nat) then chkEs cx [t] as else
+    if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
+    if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else
     match strip t with
-    | .bin o x y =>
+    | .bin o x y => Kind.solid.le k && (
       ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
         chkEs cx [x, y] as) ||
       -- `xs.length === 0`
       (decide (op = .list_is_empty) && decide (o = .eqq) &&
         (match x, y with
          | .prop x' "length", .num 0 => chkEs cx [x'] as
-         | _, _ => false))
-    | .un .not x => decide (op = .bool_not) && chkEs cx [x] as
-    | .rt f xs =>
+         | _, _ => false)))
+    | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
+    | .rt f xs => Kind.solid.le k && (
       ((rtPrim op == some f && xs.length == 2) ||
         ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
-          xs.length == 1)) && chkEs cx xs as
-    | .opq op' xs _ => decide (op = op') && opqPrims.any (· == op) && as.length == opqArity op && chkEs cx xs as
-    | .index x i =>
-      ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as
-    | .bigintOf (.prop x "length") => (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as
-    | .arr [] => (decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as
-    | .asConst (.arr [x, y]) => decide (op = .prod_mk) && chkEs cx [x, y] as
-    | .kv1 k x => ((decide (op = .except_ok) && k == "ok") || (decide (op = .except_error) && k == "error")) &&
-      chkEs cx [x] as
+          xs.length == 1)) && chkEs cx xs as)
+    | .opq op' xs _ => k == .any && (decide (op = op') && opqPrims.any (· == op) &&
+      as.length == opqArity op && chkEs cx xs as)
+    | .index x i => k == .any && (
+      ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
+    | .bigintOf (.prop x "length") => Kind.solid.le k && (
+      (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as)
+    | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
+    | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
+    | .kv1 k' x => Kind.solid.le k && (
+      ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&
+      chkEs cx [x] as)
     | _ => false
   | _ => false
 
+/-- The trees `ts` are the IR expressions `es`, each of kind `any`. -/
 def chkEs (cx : CCx) : List TExpr → List Expr → Bool
   | [], [] => true
-  | t :: ts, e :: es => chkE cx t e && chkEs cx ts es
+  | t :: ts, e :: es => chkE cx .any t e && chkEs cx ts es
   | _, _ => false
+
+/-- The trees `ts` are the IR expressions `es`, of the kinds `ks`. -/
+def chkEsK (cx : CCx) : List Kind → List TExpr → List Expr → Bool
+  | [], [], [] => true
+  | k :: ks, t :: ts, e :: es => chkE cx k t e && chkEsK cx ks ts es
+  | _, _, _ => false
 
 /-- An object's properties are the fields of a construct, in order. -/
 def chkFs (cx : CCx) : List (String × TExpr) → List (String × Expr) → Bool
   | [], [] => true
-  | (n, t) :: ps, (m, e) :: fs => n == m && n != "tag_" && chkE cx t e && chkFs cx ps fs
+  | (n, t) :: ps, (m, e) :: fs => n == m && n != "tag_" && chkE cx .any t e && chkFs cx ps fs
   | _, _ => false
 end
 
@@ -239,10 +270,10 @@ mutual
 /-- The tree statement `s` is the IR statement `st`. -/
 def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
   | .let_ n ty e => match s with
-    | .const m u _ v => m == n && u && Ty.safe ty && chkE cx v e
+    | .const m u _ v => m == n && u && tyKindOk ty (cx.kind n) && chkE cx (cx.kind n) v e
     | _ => false
   | .var_ n ty e => match s with
-    | .letI m _ v => m == n && Ty.safe ty && chkE cx v e
+    | .letI m _ v => m == n && tyKindOk ty (cx.kind n) && chkE cx (cx.kind n) v e
     | _ => false
   | .declare n _ => match s with
     | .letD m _ => m == n
@@ -252,7 +283,7 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
     | .assignMany ns vs => chkAs cx ns vs ts
     | _ => false
   | .return_ e => match s with
-    | .ret v => chkE cx v e
+    | .ret v => chkE cx cx.ret v e
     | _ => false
   | .unreachable_ => match s with
     | .ret (.rt "unreachable" []) => true
@@ -265,13 +296,13 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
     | _ => false
   | .if_ c t e => match s with
     | .ifS tc tt te =>
-      (chkE cx tc c && chkB cx tt t &&
+      (chkE cx .any tc c && chkB cx tt t &&
         (match te with
          | .none => chkB cx [] e
          | .blk b => chkB cx b e
          | .elif c2 t2 e2 => chkB cx [.ifS c2 t2 e2] e)) ||
       (match tc, te with
-       | .un .not (.paren x), .none => chkE cx x c && chkB cx [] t && chkB cx tt e
+       | .un .not (.paren x), .none => chkE cx .any x c && chkB cx [] t && chkB cx tt e
        | _, _ => false)
     | _ => false
   | .match_ sc mty arms dflt => match sc, mty, dflt, s with
@@ -280,6 +311,7 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
       | some d =>
         (match d with | .struct .. => false | _ => true) &&
         tagsDistinct d && armsOk d x arms && armsCoherentC cx.types d arms &&
+        arms.all (fun | .mk _ bs _ => bs.all fun q => cx.kind q.2 == .any) &&
         (match d, disc with
          | .enum .., .id z => z == x
          | .union .., .tagOf (.id z) => z == x
@@ -291,7 +323,7 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
 /-- The names and values of a (simultaneous) assignment. -/
 def chkAs (cx : CCx) : List String → List TExpr → List (String × Expr) → Bool
   | [], [], [] => true
-  | n :: ns, v :: vs, (m, e) :: ts => n == m && chkE cx v e && chkAs cx ns vs ts
+  | n :: ns, v :: vs, (m, e) :: ts => n == m && chkE cx (cx.kind n) v e && chkAs cx ns vs ts
   | _, _, _ => false
 
 /-- The cases of a `switch` on `x` (a value of `d`) are the arms of the match, in order:
@@ -325,10 +357,51 @@ def emptyIf (cx : CCx) : Stmt → Bool
   | _ => false
 end
 
-/-- The tree `tf` is the declaration `d`: the same parameters, types whose IR values are
-the host's (`Ty.safe`), and a body the check accepts. -/
+/-! ## The kinds of a function's variables -/
+
+/-- An expression whose host value is never `null` or `undefined` (a guess: `chkE` checks). -/
+def solidish : Expr → Bool
+  | .lit .unit => false
+  | .lit _ | .construct .. => true
+  | .prim op _ => (binPrim op).isSome || (rtPrim op).isSome ||
+    [Prim.option_some, .bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
+     .array_empty, .prod_mk, .except_ok, .except_error, .list_is_empty, .int_to_nat,
+     .int_nat_abs].contains op
+  | _ => false
+
+mutual
+/-- The kinds the bindings of a block give their variables, in order. -/
+def kindsB (acc : List (String × Kind)) : List Stmt → List (String × Kind)
+  | [] => acc
+  | st :: rest => kindsB (kindsS acc st) rest
+
+def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
+  | .let_ n t e | .var_ n t e =>
+    acc ++ [(n, match tyKind t with | .any => if solidish e then .solid else .any | k => k)]
+  | .declare n t => acc ++ [(n, tyKind t)]
+  | .loop b => kindsB acc b
+  | .if_ _ t e => kindsB (kindsB acc t) e
+  | .match_ _ _ arms d => kindsArms (match d with | some b => kindsB acc b | none => acc) arms
+  | _ => acc
+
+def kindsArms (acc : List (String × Kind)) : List Arm → List (String × Kind)
+  | [] => acc
+  | .mk _ _ b :: arms => kindsArms (kindsB acc b) arms
+end
+
+/-- The kind of each variable of `d`: a parameter's from its type, a local's from its first
+binding (its type's, or `solid` for a value that is never `null`), else `any`. -/
+def kindsOf (d : FnDecl) : String → Kind :=
+  let tab := kindsB (d.params.map fun pt => (pt.1, tyKind pt.2)) d.body
+  fun n => (tab.lookup n).getD .any
+
+/-- The tree `tf` is the declaration `d`: the same parameters, each of its type's kind,
+types whose IR values are the host's at that kind (`tyKindOk`), and a body the check
+accepts with the kinds `kindsOf d`. -/
 def chkFn (cx : CCx) (tf : TFn) (d : FnDecl) : Bool :=
+  let cx' := { cx with kind := kindsOf d, ret := tyKind d.ret }
   tf.decl.params.map (·.1) == d.params.map (·.1) &&
-  d.params.all (fun (_, t) => Ty.safe t) && Ty.safe d.ret && chkB cx tf.body d.body
+  d.params.all (fun (n, t) => kindsOf d n == tyKind t && tyKindOk t (tyKind t)) &&
+  tyKindOk d.ret (tyKind d.ret) && chkB cx' tf.body d.body
 
 end Leanto.Backend.TS.Check
