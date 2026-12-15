@@ -185,18 +185,11 @@ theorem seqOf_ok {a : Val} {xs : List Val} {arr : Bool} {p : Program} {s s1 : Ev
 
 theorem seqOf_rep {ty : Types} {a : Val} {xs : List Val} {arr : Bool} {p : Program}
     {s s1 : EvalState} (h : runM (seqOf a) p s = .ok ((xs, arr), s1)) {t : TVal} (ht : Rep ty a t) :
-    ∃ ts b, seqT t = some (ts, b) ∧ RepL ty xs ts := by
+    ∃ ts, seqT t = some (ts, arr) ∧ RepL ty xs ts := by
   obtain ⟨hk, -⟩ := seqOf_ok h
-  rcases hk with ⟨rfl, -⟩ | ⟨rfl, -⟩
-  · exact ht.seq (.inl rfl)
-  · exact ht.seq (.inr rfl)
-
-/-- An array result, of either host kind. -/
-theorem Rep.arrSeq {ty : Types} {xs : Array Val} {ts : List TVal} (h : RepL ty xs.toList ts) (b : Bool) :
-    Rep ty (.array xs) (seqValT b ts) := by
-  cases b
-  · exact Rep.arrayC h
-  · exact Rep.array h
+  rcases hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact ht.seq (l := xs) (arr := false) rfl
+  · exact ht.seq (l := xs) (arr := true) (by simp [Leanto.IR.Eval.seqVal])
 
 theorem RepL.append {ty : Types} {xs ys : List Val} {txs tys : List TVal}
     (h1 : RepL ty xs txs) (h2 : RepL ty ys tys) : RepL ty (xs ++ ys) (txs ++ tys) := by
@@ -215,9 +208,9 @@ theorem hostGood_list_cons (ty : Types) : HostGood ty .list_cons := by
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
   cases hr2
-  obtain ⟨tl, k, hq, hl⟩ := seqOf_rep hx hb
+  obtain ⟨tl, hq, hl⟩ := seqOf_rep hx hb
   rw [← hv]
-  exact ⟨_, by simp [hostOf, hq], Rep.seqVal (RepL.cons ha hl) arr k⟩
+  exact ⟨_, by simp [hostOf, hq], Rep.seqVal (RepL.cons ha hl) arr⟩
 
 theorem arrayOf_ok {a : Val} {xs : Array Val} {p : Program} {s s1 : EvalState}
     (h : runM (arrayOf a) p s = .ok (xs, s1)) :
@@ -231,8 +224,10 @@ theorem arrayOf_rep {ty : Types} {a : Val} {xs : Array Val} {p : Program} {s s1 
     ∃ ts b, seqT t = some (ts, b) ∧ RepL ty xs.toList ts := by
   obtain ⟨hk, -⟩ := arrayOf_ok h
   rcases hk with rfl | ⟨l, rfl, rfl⟩
-  · exact ht.seq (l := xs.toList) (.inr (by simp))
-  · simpa using ht.seq (.inl rfl)
+  · obtain ⟨ts, h1, h2⟩ := ht.seq (l := xs.toList) (arr := true) (by simp [Leanto.IR.Eval.seqVal])
+    exact ⟨ts, true, h1, h2⟩
+  · obtain ⟨ts, h1, h2⟩ := ht.seq (l := l) (arr := false) rfl
+    exact ⟨ts, false, h1, by simpa using h2⟩
 
 theorem hostGood_array_push (ty : Types) : HostGood ty .array_push := by
   intro ap p s s' vs ts v hlen hr h
@@ -247,8 +242,8 @@ theorem hostGood_array_push (ty : Types) : HostGood ty .array_push := by
   cases hr2
   obtain ⟨tl, k, hq, hl⟩ := arrayOf_rep hx ha
   rw [← hv]
-  exact ⟨seqValT k (tl ++ [tb]), by simp [hostOf, hq],
-    Rep.arrSeq (by simpa using RepL.append hl (RepL.cons hb RepL.nil)) k⟩
+  exact ⟨.arr (tl ++ [tb]), by simp [hostOf, hq],
+    Rep.array (by simpa using RepL.append hl (RepL.cons hb RepL.nil))⟩
 
 theorem RepL.reverse {ty : Types} {xs : List Val} {ts : List TVal}
     (h : RepL ty xs ts) : RepL ty xs.reverse ts.reverse :=
@@ -306,7 +301,7 @@ theorem hostGood_string_to_list (ty : Types) : HostGood ty .string_to_list := by
     cases hr' with
     | nil =>
       rw [ha.inv_str]
-      exact ⟨_, by simp [hostOf], Rep.listC (RepL.chars ty _)⟩
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.chars ty _)⟩
 
 theorem hostGood_list_reverse (ty : Types) : HostGood ty .list_reverse := by
   intro ap p s s' vs ts v hlen hr h
@@ -318,9 +313,9 @@ theorem hostGood_list_reverse (ty : Types) : HostGood ty .list_reverse := by
   obtain ⟨hv, -⟩ := Prod.mk.inj (Except.ok.inj h5)
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   cases hr1
-  obtain ⟨tl, k, hq, hl⟩ := seqOf_rep hx ha
+  obtain ⟨tl, hq, hl⟩ := seqOf_rep hx ha
   rw [← hv]
-  exact ⟨_, by simp [hostOf, hq], Rep.seqVal hl.reverse arr k⟩
+  exact ⟨_, by simp [hostOf, hq], Rep.seqVal hl.reverse arr⟩
 
 theorem hostGood_list_head_d (ty : Types) : HostGood ty .list_head_d := by
   intro ap p s s' vs ts v hlen hr h
@@ -333,7 +328,7 @@ theorem hostGood_list_head_d (ty : Types) : HostGood ty .list_head_d := by
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
   cases hr2
-  obtain ⟨tl, k, hq, hl⟩ := seqOf_rep hx ha
+  obtain ⟨tl, hq, hl⟩ := seqOf_rep hx ha
   rw [← hv]
   cases hl with
   | nil => exact ⟨_, by simp [hostOf, hq], hb⟩
@@ -361,7 +356,7 @@ theorem hostGood_list_range (ty : Types) : HostGood ty .list_range := by
     cases hr' with
     | nil =>
       rw [ha.inv_nat]
-      exact ⟨_, by simp [hostOf], Rep.listC (RepL.nats ty _)⟩
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.nats ty _)⟩
 
 theorem hostGood_string_lt (ty : Types) : HostGood ty .string_lt := by
   intro ap p s s' vs ts v hlen hr h
@@ -393,7 +388,7 @@ theorem hostGood_string_split_on (ty : Types) : HostGood ty .string_split_on := 
     | cons hb hr'' =>
       cases hr''
       rw [ha.inv_str, hb.inv_str]
-      exact ⟨_, by simp [hostOf], Rep.listC (RepL.strs ty _)⟩
+      exact ⟨_, by simp [hostOf], Rep.list (RepL.strs ty _)⟩
 
 theorem hostGood_string_get (ty : Types) : HostGood ty .string_get := by
   intro ap p s s' vs ts v hlen hr h
@@ -464,8 +459,10 @@ theorem listOf_rep {ty : Types} {a : Val} {xs : List Val} {p : Program} {s s1 : 
     ∃ ts b, seqT t = some (ts, b) ∧ RepL ty xs ts := by
   obtain ⟨hk, -⟩ := listOf_ok h
   rcases hk with rfl | rfl
-  · exact ht.seq (.inl rfl)
-  · exact ht.seq (.inr rfl)
+  · obtain ⟨ts, h1, h2⟩ := ht.seq (l := xs) (arr := false) rfl
+    exact ⟨ts, false, h1, h2⟩
+  · obtain ⟨ts, h1, h2⟩ := ht.seq (l := xs) (arr := true) (by simp [Leanto.IR.Eval.seqVal])
+    exact ⟨ts, true, h1, h2⟩
 
 theorem mapM_charOf {p : Program} : ∀ (xs : List Val) {s s1 : EvalState} {cs : List Char},
     runM (xs.mapM charOf) p s = .ok (cs, s1) → xs = cs.map .char := by
@@ -587,7 +584,7 @@ theorem hostGood_array_set (ty : Types) : HostGood ty .array_set := by
   obtain ⟨tl, q, hq, hl⟩ := arrayOf_rep hx ha
   rw [← hv, hb.inv_nat]
   have hr := RepL.set hc hl k
-  refine ⟨seqValT q (tl.set k tc), by simp [hostOf, hq], Rep.arrSeq ?_ q⟩
+  refine ⟨.arr (tl.set k tc), by simp [hostOf, hq], Rep.array ?_⟩
   by_cases hk : k < xs.size
   · simpa [Array.set!, Array.setIfInBounds, hk] using hr
   · have hle : tl.length ≤ k := by
@@ -607,10 +604,10 @@ theorem hostGood_list_append (ty : Types) : HostGood ty .list_append := by
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
   cases hr2
-  obtain ⟨t1, k1, hq1, hl1⟩ := seqOf_rep hx ha
-  obtain ⟨t2, k2, hq2, hl2⟩ := seqOf_rep hy hb
+  obtain ⟨t1, hq1, hl1⟩ := seqOf_rep hx ha
+  obtain ⟨t2, hq2, hl2⟩ := seqOf_rep hy hb
   rw [← hv]
-  exact ⟨_, by simp [hostOf, hq1, hq2], Rep.seqVal (RepL.append hl1 hl2) (a1 && a2) (k1 && k2)⟩
+  exact ⟨_, by simp [hostOf, hq1, hq2], Rep.seqVal (RepL.append hl1 hl2) (a1 && a2)⟩
 
 theorem RepL.replicate {ty : Types} {a : Val} {t : TVal} (h : Rep ty a t) :
     ∀ n : Nat, RepL ty (List.replicate n a) (List.replicate n t)
@@ -629,7 +626,7 @@ theorem hostGood_list_replicate (ty : Types) : HostGood ty .list_replicate := by
   rcases hr1 with _ | @⟨_, tb, _, _, hb, hr2⟩
   cases hr2
   rw [← hv, ha.inv_nat]
-  exact ⟨chainOf (List.replicate k tb), by simp [hostOf], Rep.listC (RepL.replicate hb k)⟩
+  exact ⟨chainOf (List.replicate k tb), by simp [hostOf], Rep.list (RepL.replicate hb k)⟩
 
 theorem hostGood_panic_unless (ty : Types) : HostGood ty .panic_unless := by
   intro ap p s s' vs ts v hlen hr h
@@ -765,7 +762,7 @@ theorem hostGood_list_length (ty : Types) : HostGood ty .list_length := by
   obtain ⟨hv, -⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s1) : Res Val) = .ok (v, s') from h4))
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   cases hr1
-  obtain ⟨tl, k, hq, hl⟩ := seqOf_rep hx ha
+  obtain ⟨tl, hq, hl⟩ := seqOf_rep hx ha
   rw [← hv]
   refine ⟨.big tl.length, by simp [hostOf, hq], ?_⟩
   rw [← hl.length_eq]; exact Rep.nat _
@@ -795,11 +792,31 @@ theorem hostGood_list_is_empty (ty : Types) : HostGood ty .list_is_empty := by
   obtain ⟨hv, -⟩ := Prod.mk.inj (Except.ok.inj (show (Except.ok (_, s1) : Res Val) = .ok (v, s') from h4))
   rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
   cases hr1
-  obtain ⟨tl, k, hq, hl⟩ := seqOf_rep hx ha
+  obtain ⟨tl, hq, hl⟩ := seqOf_rep hx ha
   rw [← hv]
   cases hl with
   | nil => exact ⟨_, by simp [hostOf, hq], Rep.bool _⟩
   | cons _ _ => exact ⟨_, by simp [hostOf, hq], Rep.bool _⟩
+
+/-- `List.toArray`, `Array.toList` (`seqKinds`): a chain to an array and back (`listOfArray`,
+`arrayOfList`, `Correctness/Runtime/TSCons.lean`). -/
+theorem hostGood_array_to_list (ty : Types) : HostGood ty .array_to_list := by
+  intro ap p s s' vs ts v hlen hr h
+  have h3 := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases vs with _ | ⟨a, _ | ⟨b, vs⟩⟩ <;> simp [opArity] at hlen
+  unfold evalPrimArms at h3; dsimp only at h3
+  rcases hr with _ | @⟨_, ta, _, _, ha, hr1⟩
+  cases hr1
+  cases a with
+  | array xs =>
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    obtain ⟨tl, hq, hl⟩ := ha.seq (l := xs.toList) (arr := true) (by simp [Leanto.IR.Eval.seqVal])
+    exact ⟨chainOf tl, by simp [hostOf, hq, seqValT], Rep.list hl⟩
+  | list xs =>
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    obtain ⟨tl, hq, hl⟩ := ha.seq (l := xs) (arr := false) rfl
+    exact ⟨.arr tl, by simp [hostOf, hq, seqValT], Rep.array (by simpa using hl)⟩
+  | _ => exact (runM_failWith_ne h3).elim
 
 set_option maxHeartbeats 1000000 in
 /-- The primitives of `provenOps` are represented by their host model. -/
@@ -827,6 +844,7 @@ theorem hostGood_proven (ty : Types) {op : Prim} (h : provenOps.any (· == op) =
     | exact hostGood_option_some ty | exact hostGood_option_is ty (.inl rfl)
     | exact hostGood_option_is ty (.inr rfl)
     | exact hostGood_list_length ty | exact hostGood_array_size ty | exact hostGood_list_is_empty ty
+    | exact hostGood_array_to_list ty
 
 /-- Every primitive written as an `opq` node is represented by its host model. -/
 theorem hostGood_opq (ty : Types) {op : Prim} (h : OpqOp op) : HostGood ty op := by

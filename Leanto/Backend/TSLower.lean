@@ -265,6 +265,7 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op, rs with
   | .bool_not, [a] => some (.un .not (wrapP a 15), 15)
   | .int_of_nat, [a] => some a
+  | .list_nil, [] => some (.rt "nil" [], 19)
   | .array_empty, [] => some (.arr [], 20)
   | .prod_mk, [a, b] => some (.asConst (.arr [wrapP a 1, wrapP b 1]), 2)
   | .prod_fst, [p] => some (.index (wrapP p 19) (.num 0), 19)

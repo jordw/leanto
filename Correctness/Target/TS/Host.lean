@@ -131,10 +131,11 @@ def hostOf : Prim → List TVal → Option TVal
   | .list_reverse, [x] => (seqT x).map fun (xs, b) => seqValT b xs.reverse
   | .list_head_d, [x, d] => (seqT x).map fun (xs, _) => xs.headD d
   | .list_cons, [h, t] => (seqT t).map fun (xs, b) => seqValT b (h :: xs)
-  | .array_push, [x, v] => (seqT x).map fun (xs, b) => seqValT b (xs ++ [v])
+  | .array_push, [x, v] => (seqT x).map fun (xs, _) => .arr (xs ++ [v])
   | .list_append, [x, y] => (seqT x).bind fun (xs, b1) => (seqT y).map fun (ys, b2) =>
     seqValT (b1 && b2) (xs ++ ys)
-  | .array_set, [x, .big i, v] => (seqT x).map fun (xs, b) => seqValT b (xs.set i.toNat v)
+  | .array_set, [x, .big i, v] => (seqT x).map fun (xs, _) => .arr (xs.set i.toNat v)
+  | .array_to_list, [x] => (seqT x).map fun (xs, b) => seqValT (!b) xs
   | .array_get_d, [x, .big i, d] => (seqT x).map fun (xs, _) => xs[i.toNat]?.getD d
   | .list_length, [x] | .array_size, [x] => (seqT x).map fun (xs, _) => .big xs.length
   | .list_is_empty, [x] => (seqT x).map fun (xs, _) => .bool xs.isEmpty

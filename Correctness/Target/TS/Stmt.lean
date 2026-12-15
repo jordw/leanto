@@ -573,7 +573,6 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .lit _ => false
   | .prim op [a, b] => ((binOf op).isSome || (rtOf op).isSome || isAndOr op || isProdMk op || opqB ok op) && pureB ty ok a && pureB ty ok b
   | .prim op [a] => (isPrim1 op || opqB ok op) && pureB ty ok a
-  | .prim .list_nil [] => true
   | .prim .array_empty [] => true
   | .prim op as => opqB ok op && pureEs ty ok as
   | .field e _ => pureB ty ok e
@@ -629,8 +628,7 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
     · exact Pure.opq (opqB_true ho).1 (opqB_true ho).2 (by simp)
     · have ho' : opqB ok op = false := by simpa using ho
       cases op <;> simp [pureB, ho'] at h ⊢
-      · exact Pure.nil0 (Or.inr rfl)
-      · exact Pure.nil0 (Or.inl rfl)
+      exact Pure.nil0 rfl
   | .prim op [a], h => by
     simp only [pureB, Bool.and_eq_true, Bool.or_eq_true] at h
     rcases h.1 with h1 | h1

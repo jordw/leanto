@@ -180,11 +180,80 @@ theorem ESimK.of_solid {k : Kind} (hsk : Kind.solid.le k = true) {e : Expr} {t :
   obtain ⟨n, tv, he, hv⟩ := h d env tenv s s' v hk hr hrun
   exact ⟨n, tv, he, RepK.of hv (KOk.mono hsk (evalE_solid hs he))⟩
 
+/-- A tree whose value is never `null` (`solidT`), at a kind above `solid` or at `k'` when its
+value is of kind `k'`. -/
+theorem ESimK.of_solid_or {k k' : Kind} (hsk : (Kind.solid.le k || k == k') = true) {e : Expr}
+    {t : TExpr} (hk' : ∀ tenv n tv, evalE tp n tenv t = some tv → KOk k' tv) (hs : solidT t = true)
+    (h : ESim ty Γ tp p ok e t) : ESimK ty Γ tp p ok k e t := by
+  rcases Bool.or_eq_true _ _ ▸ hsk with hsk | hsk
+  · exact ESimK.of_solid hsk hs h
+  · simp only [beq_iff_eq] at hsk; subst hsk
+    intro d env tenv s s' v hk hr hrun
+    obtain ⟨n, tv, he, hv⟩ := h d env tenv s s' v hk hr hrun
+    exact ⟨n, tv, he, RepK.of hv (hk' tenv n tv he)⟩
+
 theorem seqValT_solid (b : Bool) (xs : List TVal) : KOk .solid (seqValT b xs) := by
   cases b <;> cases xs <;> exact ⟨by simp [seqValT, chainOf], by simp [seqValT, chainOf]⟩
 
 theorem chainOf_solid (xs : List TVal) : KOk .solid (chainOf xs) := by
   cases xs <;> exact ⟨by simp [chainOf], by simp [chainOf]⟩
+
+/-- An `opq` node of a sequence kind (`opqSeqArgs`): operands of the kinds the table names
+give a host value of the node's kind (a chain, or a JavaScript array). -/
+theorem seqT_arr (xs : List TVal) : seqT (.arr xs) = some (xs, true) := rfl
+
+theorem hostOf_array_set_arr {x i v t : TVal} (h : hostOf .array_set [x, i, v] = some t) :
+    ∃ xs, t = .arr xs := by
+  cases i
+  case big n =>
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h; exact ⟨_, rfl⟩
+  all_goals cases h
+
+/-- `list_range`, `list_replicate`, `string_to_list`, `string_split_on` give a chain. -/
+theorem hostOf_chain_ops {op : Prim}
+    (hop : op = .list_range ∨ op = .list_replicate ∨ op = .string_to_list ∨ op = .string_split_on)
+    {xs : List TVal} {t : TVal} (h : hostOf op xs = some t) : ∃ ys, t = chainOf ys := by
+  rcases hop with rfl | rfl | rfl | rfl <;> unfold hostOf at h <;> split at h <;>
+    first | (cases h; done) | (cases h; exact ⟨_, rfl⟩) | contradiction | (simp_all; done)
+
+theorem hostOf_seqKind {op : Prim} {k : Kind} {ks : List Kind} (hks : opqSeqArgs op k = some ks)
+    {vs : List Val} {tvs : List TVal} (hr : RepKL ty ks vs tvs) {t : TVal}
+    (h : hostOf op tvs = some t) : KOk k t := by
+  have mapArr : ∀ {o : Option (List TVal × Bool)} {f : List TVal × Bool → List TVal},
+      Option.map (fun q => TVal.arr (f q)) o = some t → KOk .jarr t := by
+    intro o f h
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h; exact ⟨_, rfl⟩
+  unfold opqSeqArgs at hks
+  split at hks <;> (try (cases hks; done))
+  all_goals
+    cases hks
+    rcases hr with _ | ⟨⟨-, k1⟩, hr⟩
+    rcases hr with _ | ⟨⟨-, k2⟩, hr⟩ <;> (try rcases hr with _ | ⟨⟨-, k3⟩, hr⟩) <;> (try cases hr)
+  all_goals
+    simp only [KOk] at *
+    (repeat' (first | (obtain ⟨_, rfl⟩ := k1) | (obtain ⟨_, rfl⟩ := k2) | (obtain ⟨_, rfl⟩ := k3)))
+  -- `list_cons`
+  · simp [hostOf, seqT_chainOf, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  · simp [hostOf, seqT_arr, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  -- `list_reverse`
+  · simp [hostOf, seqT_chainOf, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  · simp [hostOf, seqT_arr, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  -- `list_append`
+  · simp only [hostOf, seqT_chainOf, Option.bind_some] at h
+    obtain ⟨⟨_, _⟩, -, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact ⟨_, rfl⟩
+  · simp [hostOf, seqT_arr, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  -- `array_push`, `array_set`
+  · exact mapArr (by simpa only [hostOf] using h)
+  · exact hostOf_array_set_arr h
+  -- `list_range`, `list_replicate`, `string_to_list`, `string_split_on`
+  · exact hostOf_chain_ops (by simp) h
+  · exact hostOf_chain_ops (by simp) h
+  · exact hostOf_chain_ops (by simp) h
+  · exact hostOf_chain_ops (by simp) h
+  -- `array_to_list`
+  · simp [hostOf, seqT_arr, seqValT] at h; subst h; exact ⟨_, rfl⟩
+  · simp [hostOf, seqT_chainOf, seqValT] at h; subst h; exact ⟨_, rfl⟩
 
 theorem hostOf_solid {op : Prim} (hs : opqSolid op = true) {xs : List TVal} {t : TVal}
     (h : hostOf op xs = some t) : KOk .solid t := by
@@ -438,6 +507,8 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         | sbig b =>
           simp only [bigFits, Bool.and_eq_true, decide_eq_true_eq] at hfit
           exact ⟨_, rfl, hfit.1, hfit.2⟩
+        | lst => simp [bigFits] at hfit
+        | jarr => simp [bigFits] at hfit
       · rename_i s1 s2 hx
         rw [hx]
         simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -1016,9 +1087,32 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         rw [hx]
         rw [Bool.and_eq_true] at h
         obtain ⟨hsk, h⟩ := h
-        apply ESimK.of_solid hsk rfl
         simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
         obtain ⟨hop, hxs⟩ := h
+        rw [Bool.or_eq_true] at hsk
+        rcases hsk with hsk | hsk
+        rotate_left
+        -- `rt.nil()` at the kind of a chain
+        · simp only [Bool.and_eq_true, beq_iff_eq] at hsk
+          obtain ⟨rfl, rfl⟩ := hsk
+          have hnil : op = .list_nil ∧ xs = [] := by
+            rcases hop with (⟨hb, -⟩ | ⟨hop1, -⟩) | ⟨⟨hop, -⟩, hl⟩
+            · exfalso; revert hb; cases op <;> simp [rtPrim]
+            · rcases hop1 with ⟨-, h1⟩ | ⟨-, h1⟩ <;> simp at h1
+            · exact ⟨hop, List.eq_nil_of_length_eq_zero hl⟩
+          obtain ⟨rfl, rfl⟩ := hnil
+          have has : as = [] := by cases as <;> simp_all [chkEs]
+          subst has
+          intro d env tenv s s' v hk hr hrun
+          cases d with
+          | zero => exact (depth0_expr hrun).elim
+          | succ d =>
+          obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+          simp only [List.mapM_nil] at hm
+          obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
+          obtain ⟨rfl, -⟩ := arms_list_nil h3
+          exact ⟨2, _, by simp [evalE, evalEs, rtCall], RepK.of (Rep.list RepL.nil) ⟨[], rfl⟩⟩
+        apply ESimK.of_solid hsk rfl
         have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
         intro d env tenv s s' v hk hr hrun
         cases d with
@@ -1034,7 +1128,7 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           simp only [List.mapM_nil] at hm
           obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
           obtain ⟨rfl, -⟩ := arms_list_nil h3
-          exact ⟨2, _, by simp [evalE, evalEs, rtCall], Rep.listC RepL.nil⟩
+          exact ⟨2, _, by simp [evalE, evalEs, rtCall], Rep.list RepL.nil⟩
         · rw [rtPrim_eq] at hb
           have hns := rtOf_not_bool hb
           obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hns.1 hns.2 hrun
@@ -1067,12 +1161,33 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
       -- an `opq` node
       · rename_i op' xs form hx
         rw [hx]
-        rw [Bool.and_eq_true] at h
-        obtain ⟨hk0, h⟩ := h
+        rw [Bool.and_eq_true, Bool.or_eq_true] at h
+        obtain ⟨h, hor⟩ := h
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-        obtain ⟨⟨⟨rfl, hmem⟩, hlen⟩, hxs⟩ := h
-        refine ESimK.of_opq hk0 ?_ rfl
+        obtain ⟨⟨rfl, hmem⟩, hlen⟩ := h
         have hop := opqPrims_opq hmem
+        rcases hor with hA | hB
+        rotate_left
+        -- a sequence kind: the operands' kinds give the node's (`opqSeqArgs`)
+        · split at hB
+          · rename_i ks hks
+            have ih : EsSimK ty _ tp p _ _ _ _ := chkEsK_sim hT hG ks as xs hB
+            intro d env tenv s s' v hk hr hrun
+            cases d with
+            | zero => exact (depth0_expr hrun).elim
+            | succ d =>
+              have hb := opq_eager hop
+              rw [evalExprD_prim_gen hb.1 hb.2] at hrun
+              obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ hrun
+              obtain ⟨n, tvs, hes, hrep⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+              have hvl : vs.length = opArity op := by
+                rw [mapM_eval_length hm, ← opqArity_eq]; simpa using hlen
+              obtain ⟨tv, hhost, hrt⟩ := hostGood_opq ty hop _ p s1 s' vs tvs v hvl hrep.rep h2
+              exact ⟨n + 1, tv, by simp [evalE, hes, hhost], RepK.of hrt (hostOf_seqKind hks hrep hhost)⟩
+          · cases hB
+        rw [Bool.and_eq_true] at hA
+        obtain ⟨hk0, hxs⟩ := hA
+        refine ESimK.of_opq hk0 ?_ rfl
         have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
         intro d env tenv s s' v hk hr hrun
         cases d with
@@ -1137,8 +1252,12 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         rw [hx]
         rw [Bool.and_eq_true] at h
         obtain ⟨hsk, h⟩ := h
-        apply ESimK.of_solid hsk rfl
-        simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+        refine ESimK.of_solid_or (k' := .jarr) hsk (fun _ n _ he => ?_) rfl ?_
+        · cases n <;> simp only [evalE, Option.bind_eq_bind] at he
+          · cases he
+          · obtain ⟨_, -, he⟩ := Option.bind_eq_some_iff.mp he
+            cases he; exact ⟨_, rfl⟩
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at h
         obtain ⟨hop, hxs⟩ := h
         have has : as = [] := by cases as <;> simp_all [chkEs]
         subst has
@@ -1150,11 +1269,9 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
         simp only [List.mapM_nil] at hm
         obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
-        rcases hop with rfl | rfl
-        · obtain ⟨rfl, -⟩ := arms_list_nil h3
-          exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.list RepL.nil⟩
-        · obtain ⟨rfl, -⟩ := arms_array_empty h3
-          exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.array (by simpa using RepL.nil)⟩
+        subst hop
+        obtain ⟨rfl, -⟩ := arms_array_empty h3
+        exact ⟨2, .arr [], by simp [evalE, evalEs], Rep.array (by simpa using RepL.nil)⟩
       -- `[a, b] as const`
       · rename_i x y hx
         rw [hx]

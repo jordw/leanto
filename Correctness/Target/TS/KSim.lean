@@ -30,6 +30,8 @@ def KOk : Kind → TVal → Prop
   | .solid, t => t ≠ .null ∧ t ≠ .undef
   | .ubig b, t => ∃ i : Int, t = .big i ∧ 0 ≤ i ∧ i < 2 ^ b
   | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
+  | .lst, t => ∃ xs, t = chainOf xs
+  | .jarr, t => ∃ xs, t = .arr xs
 
 /-- `v` is represented by `t`, of kind `k`. -/
 def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t
@@ -50,6 +52,7 @@ theorem KOk.mono {k k' : Kind} (hle : k.le k' = true) {t : TVal} (h : KOk k t) :
   cases k <;> cases k' <;> simp_all [Kind.le, KOk]
   all_goals first
     | (obtain ⟨i, rfl, -⟩ := h; simp)
+    | (obtain ⟨xs, rfl⟩ := h; cases xs <;> simp [chainOf])
     | skip
 
 theorem RepK.mono {ty : Types} {k k' : Kind} (hle : k.le k' = true) {v : Val} {t : TVal}
@@ -624,6 +627,26 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
         cases hv
         simp only [Eval.coerce, sops_ofInt_id hw h0 h1, Option.getD_some]
         exact Rep.sint b _
+      | _ => simpa [Eval.coerce] using hv
+    | list a =>
+      simp only [tyKindOk, beq_iff_eq] at ht
+      subst ht
+      obtain ⟨xs, rfl⟩ := hk
+      refine ⟨?_, ⟨xs, rfl⟩⟩
+      cases v with
+      | array ys =>
+        obtain ⟨ts, hts⟩ := hv.inv_array
+        exact absurd hts (chainOf_ne_arr _ _)
+      | _ => simpa [Eval.coerce] using hv
+    | array a =>
+      simp only [tyKindOk, beq_iff_eq] at ht
+      subst ht
+      obtain ⟨xs, rfl⟩ := hk
+      refine ⟨?_, ⟨xs, rfl⟩⟩
+      cases v with
+      | list ys =>
+        obtain ⟨ts, hts⟩ := hv.inv_list
+        exact absurd hts.symm (chainOf_ne_arr _ _)
       | _ => simpa [Eval.coerce] using hv
     | float => simp [tyKindOk] at ht
     | fn _ _ => simp [tyKindOk] at ht
