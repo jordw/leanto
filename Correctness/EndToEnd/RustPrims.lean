@@ -1,5 +1,6 @@
 import Correctness.Runtime.RustStd
 import Correctness.Runtime.RustStr
+import Correctness.Runtime.RustFmt
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RustPrims
 
@@ -36,6 +37,11 @@ What each operator of the generated Rust calls:
   is `N.small` of the code point; `str_length`, `List::length`, `List::append`, `List::head_d`
   are `strLength`, `listLength`, `listAppend`, `listHeadD` (RustStr.lean, RustStd.lean), the two
   lengths under the host's allocation limit (`< 2^63`, `-- model:` below); `Option::unwrap_or`;
+* `n.to_string()` on `Nat` and `Int` is `Display` (`natDisplay`, `intDisplay`, RustFmt.lean);
+  `to_nat()` is `Z.toNat`; `a.min(b)` is `Ord::min`; `pow` is `natPow` and `List::range` is
+  `listRange` (each a panic, not a value, past a host limit: the link is about the values they return);
+  `==`, `<`, `<=` on `char` and `==` on `String` are the host's (`-- model:` below); `String::push` is
+  `str_push` (`strPush`); `None` and `Some(x)`; `reverse`, `any`, `all` are `listReverse`, `listAny`, `listAll`;
 * `xs.fold(init, f)` and `xs.map(f)` are `List::fold` and `List::map` (`listFold`, `listMap`,
   RustStd.lean), run on a host closure `g` that denotes the IR closure (`Denotes1`, `Denotes2`), and
   `xs.filter(p)` likewise (`DenotesP`).
@@ -45,6 +51,7 @@ namespace Correctness.EndToEnd
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
 open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustStr
+  Correctness.Runtime.RustFmt
 open Lean (Name)
 
 /- source: runtime/rs/rt.rs
@@ -111,6 +118,21 @@ def natFromU64 (n : Nat) : N := .small n
 -- model: `u64::from(c)` for a `char` (core::convert): the code point as a `u64`.
 def hostCharU64 (c : Char) : Nat := c.toNat
 
+-- model: `Ord::min` (core::cmp, the provided method): `min_by(self, other, Ord::cmp)`, which is
+-- `self` unless `self.cmp(other)` is `Greater`.
+def hostOrdMin {α : Type} (cmp : α → α → Ordering) (a b : α) : α := if cmp a b == .gt then b else a
+
+-- model: `char` and `str`/`String` comparison (core::cmp): `char` compares its scalar value;
+-- `String == String` is byte-wise equality, which is character-wise equality (UTF-8 is injective).
+def hostCharEq (c d : Char) : Bool := decide (c.val = d.val)
+def hostCharLt (c d : Char) : Bool := decide (c.val < d.val)
+def hostCharLe (c d : Char) : Bool := decide (c.val ≤ d.val)
+def hostStrEq (a b : String) : Bool := decide (a.toList = b.toList)
+
+-- model: `None` and `Some(x)` (core::option): the empty option and the option holding `x`.
+def hostNone : Option Val := none
+def hostSome (x : Val) : Option Val := some x
+
 -- model: `Option::unwrap_or` (core::option): the contained value, or the argument for `None`.
 def hostUnwrapOr (o : Option Val) (d : Val) : Val := o.getD d
 
@@ -135,6 +157,9 @@ returns a Bool, `g` returns it. -/
 def DenotesP (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
     (g : Val → Bool) : Prop :=
   ∀ x ∈ xs, ∀ (s1 s2 : EvalState) (b : Bool), runM (ap f [x]) p s1 = .ok (.bool b, s2) → g x = b
+
+/-- A host predicate `g` denotes the IR closure, for `any` and `all` (the same). -/
+abbrev DenotesQ := DenotesP
 
 /-- A binary `Nat` primitive is the runtime function `rt`. -/
 def NatBin (op : Prim) (rt : N → N → N) : Prop :=
@@ -243,6 +268,48 @@ def RustLink : Prim → Prop
   | .list_filter => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
       runM (evalPrim ap .list_filter [f, .list xs]) p s = .ok (v, s') → v = .list (listFilter xs g)
+  | .nat_repr => ∀ (a : N) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .nat_repr [.nat a.val]) p s = .ok (v, s') → v = .str (natDisplay a)
+  | .int_repr => ∀ (a : Z) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .int_repr [.int a.val]) p s = .ok (v, s') → v = .str (intDisplay a)
+  | .nat_min => NatBin .nat_min (hostOrdMin natCmp)
+  | .int_to_nat => ∀ (a : Z), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_to_nat [.int a.val]) p s = .ok (v, s') →
+      (Z.toNat a).Ok ∧ v = .nat (Z.toNat a).val
+  | .nat_pow => ∀ (a e : N), a.Ok → e.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_pow [.nat a.val, .nat e.val]) p s = .ok (v, s') →
+      ∀ r, natPow a e = some r → r.Ok ∧ v = .nat r.val
+  | .string_eq => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_eq [.str a, .str b]) p s = .ok (v, s') →
+      v = .bool (hostStrEq a b)
+  | .string_push => ∀ (a : String) (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_push [.str a, .char c]) p s = .ok (v, s') →
+      v = .str (strPush a c)
+  | .char_eq => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_eq [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (hostCharEq c d)
+  | .char_lt => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_lt [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (hostCharLt c d)
+  | .char_le => ∀ (c d : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_le [.char c, .char d]) p s = .ok (v, s') →
+      v = .bool (hostCharLe c d)
+  | .list_all => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+      runM (evalPrim ap .list_all [.list xs, f]) p s = .ok (v, s') → v = .bool (listAll xs g)
+  | .list_any => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
+      runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') → v = .bool (listAny xs g)
+  | .option_none => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt hostNone
+  | .option_some => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (hostSome a)
+  | .list_reverse => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_reverse [.list xs]) p s = .ok (v, s') →
+      v = .list (listReverse xs)
+  | .list_range => ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_range [.nat a.val]) p s = .ok (v, s') →
+      ∀ r, listRange a = some r → (∀ x ∈ r, x.Ok) ∧ v = .list (r.map fun x => .nat x.val)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -666,6 +733,186 @@ theorem link_list_filter : RustLink .list_filter := by
   rw [listFilter_correct, ← filter_zip]
   rfl
 
+theorem link_nat_repr : RustLink .nat_repr := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  rw [hv, natDisplay_spec]
+
+theorem link_int_repr : RustLink .int_repr := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := intOf_ok hx
+  rw [intV_int hxa] at hv
+  rw [hv, intDisplay_spec]
+
+theorem link_nat_min : RustLink .nat_min := by
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  have hc := natCmp_spec ha hb
+  unfold hostOrdMin
+  rw [hc]
+  by_cases hgt : a.val > b.val
+  · have : compare a.val b.val = .gt := Nat.compare_eq_gt.mpr hgt
+    simp only [this, beq_self_eq_true, if_true]
+    refine ⟨hb, ?_⟩
+    rw [hv]; simp [Nat.min_def]; omega
+  · have : compare a.val b.val ≠ .gt := fun h' => hgt (Nat.compare_eq_gt.mp h')
+    simp only [this, beq_iff_eq, if_false]
+    refine ⟨ha, ?_⟩
+    rw [hv]; simp [Nat.min_def]; omega
+
+theorem link_int_to_nat : RustLink .int_to_nat := by
+  intro a ha ap p s s' v h
+  obtain ⟨x, hx, hv, -⟩ := arms_int_to_nat (evalPrim_ok _ _ _ _ _ _ _ h)
+  rw [intV_int hx] at hv
+  obtain ⟨hok, hval⟩ := Z.toNat_spec ha
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_nat_pow : RustLink .nat_pow := by
+  intro a e ha he ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  obtain ⟨hyb, -⟩ := natOf_ok hy
+  cases hxa; cases hyb
+  obtain ⟨hok, hval⟩ := (natPow_spec ha he).1 r hr
+  exact ⟨hok, by rw [hv, hval]; rfl⟩
+
+theorem link_string_eq : RustLink .string_eq := by
+  intro a b ap p s s' v h
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_string_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  rw [hv]
+  unfold hostStrEq
+  congr 1
+  apply decide_eq_decide.mpr
+  exact ⟨fun h => by rw [h], fun h => String.ext_iff.mpr (by simpa using h)⟩
+
+theorem link_string_push : RustLink .string_push := by
+  intro a c ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := strOf_ok hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv, strPush_spec]
+
+theorem link_char_eq : RustLink .char_eq := by
+  intro c d ap p s s' v h
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_char_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  rw [hv]
+  unfold hostCharEq
+  congr 1
+
+theorem link_char_lt : RustLink .char_lt := by
+  intro c d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := charOf_ok' hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv]
+  rfl
+
+theorem link_char_le : RustLink .char_le := by
+  intro c d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, hv, -⟩ := bin_arm h
+  obtain ⟨hxa, -⟩ := charOf_ok' hx
+  obtain ⟨hyb, -⟩ := charOf_ok' hy
+  cases hxa; cases hyb
+  rw [hv]
+  rfl
+
+theorem link_list_all : RustLink .list_all := by
+  intro xs f g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  rw [listAll_correct]
+  simp [List.all_map, Function.comp_def]
+
+theorem link_list_any : RustLink .list_any := by
+  intro xs f g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  rw [listAny_correct]
+  simp [List.any_map, Function.comp_def]
+
+theorem link_option_none : RustLink .option_none := by
+  intro ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h
+  rfl
+
+theorem link_option_some : RustLink .option_some := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h
+  rfl
+
+theorem link_list_reverse : RustLink .list_reverse := by
+  intro xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rw [listReverse_correct]
+  rfl
+
+theorem link_list_range : RustLink .list_range := by
+  intro a ha ap p s s' v h r hr
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, hv, -⟩ := un_arm h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  have hlt : a.val < 2 ^ 64 := by
+    by_cases hge : a.val < 2 ^ 64
+    · exact hge
+    · have := (listRange_correct ha).2 (by omega)
+      rw [this] at hr
+      cases hr
+  obtain ⟨r', hr', hmap, hok⟩ := (listRange_correct ha).1 hlt
+  rw [hr'] at hr
+  cases hr
+  refine ⟨hok, ?_⟩
+  rw [hv, ← hmap, List.map_map]
+  rfl
+
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -706,6 +953,22 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case list_append => exact link_list_append
   case list_head_d => exact link_list_head_d
   case list_filter => exact link_list_filter
+  case nat_repr => exact link_nat_repr
+  case int_repr => exact link_int_repr
+  case nat_min => exact link_nat_min
+  case int_to_nat => exact link_int_to_nat
+  case nat_pow => exact link_nat_pow
+  case string_eq => exact link_string_eq
+  case string_push => exact link_string_push
+  case char_eq => exact link_char_eq
+  case char_lt => exact link_char_lt
+  case char_le => exact link_char_le
+  case list_all => exact link_list_all
+  case list_any => exact link_list_any
+  case option_none => exact link_option_none
+  case option_some => exact link_option_some
+  case list_reverse => exact link_list_reverse
+  case list_range => exact link_list_range
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd
