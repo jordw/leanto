@@ -186,10 +186,12 @@ with a JSON codec, at no extra cost. Proofs about `step` then refer to
   exceptions. `panic!` and an out-of-range `xs[i]!` behave as in Lean: the
   message goes to stderr and the result is the type's default. To get
   failures back as values, model them in Lean as `Except` (a `Result`) or
-  `Option` (an `Optional`). Deep recursion uses the thread's stack, so a
-  recursion through a lambda (folding over a tree's children, say) can
-  throw `StackOverflowError` from about 10,000 levels
-  ([limitations.md](limitations.md)). Encoding and decoding deep values
+  `Option` (an `Optional`). Recursion other than a self tail call uses
+  the calling thread's stack; past it an exported function throws
+  `Rt.RecursionTooDeepException` naming itself (the `StackOverflowError`
+  is its cause), never a bare `StackOverflowError`
+  ([limitations.md](limitations.md), "Recursion depth"). Run deep work on
+  a thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`). Encoding and decoding deep values
   does not.
 - **Threads.** Values are immutable, so threads can share them freely.
 

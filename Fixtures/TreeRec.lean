@@ -1,11 +1,11 @@
 import Leanto
 
 /-! Tree recursion (two recursive calls on one path) and mutual recursion,
-run on inputs far deeper than a host's call stack. leanto turns each
-recursive group into one loop with explicit stacks (Leanto/Machine.lean);
-mutual tail calls become a loop that switches between the functions'
-bodies. Fixtures.Cases runs them at depth 100,000 and the mutual tail calls
-at 1,000,000 (tests/vectors/Cases.lean, `rec.*`). -/
+run on inputs far deeper than a host's call stack. leanto emits them as
+recursion (docs/limitations.md, "Recursion depth"); only a direct self
+tail call is a loop. Fixtures.Cases runs them at depth 100,000 and the
+mutual tail calls at 1,000,000 (tests/vectors/Cases.lean, `rec.*`), where
+a host may raise leanto's "recursion too deep" error instead. -/
 
 namespace Fixtures.TreeRec
 

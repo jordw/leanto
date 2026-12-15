@@ -116,18 +116,41 @@ programs translate; the other 3 hit the first item below.
   `String.posOf` (use `s.find c`). Panics (`get!` at the end, `pos!`
   mid-character) print the message from leanto's definition
   (`Leanto.Impl`), not Lean's, and continue with the same value.
-- **Deep recursion:** recursion with one recursive call per step becomes a
-  loop, at any depth. Tree recursion over a recursive type (`l.size +
-  r.size`) and mutual recursion (`isEven`/`isOdd`, an evaluator over
-  `mutual` expression and statement types) run as normal calls up to 200
-  deep, then as a loop with explicit stacks. Mutual tail calls are a loop.
+- **Recursion depth:** generated code recurses where Lean recurses: each
+  function is a plain translation of its IR, with one rewrite. A direct
+  self call in tail position becomes a loop (Leanto/TailLoop.lean, proved
+  against the IR evaluator in Correctness/Passes/TailLoop.lean), and Lean's
+  own `for` and `while` loops stay loops. Every other recursion (`l.size +
+  r.size`, `x :: go xs`, `isEven`/`isOdd`, a call inside a lambda) uses one
+  host stack frame or more per level, so it reaches the host's stack limit
+  where Lean, with its larger stack, may not. leanto is for small
+  functions over modest data; it never changes a process's stack size or
+  recursion limit. Past the limit:
+  - **TypeScript, Python, Java, Ruby:** the exported function host code
+    called throws a leanto error that names it, never a bare overflow:
+    `leanto: recursion too deep in <fn> (stack limit of <language>; see
+    docs/limitations.md, "Recursion depth")`. It is
+    `rt.RecursionTooDeepError` in TypeScript (the `RangeError` is its
+    `cause`), `RecursionTooDeepError` in Python (a `RecursionError`),
+    `Rt.RecursionTooDeepException` in Java (a `RuntimeException`, the
+    `StackOverflowError` its cause) and `Leanto::Rt::RecursionTooDeepError`
+    in Ruby (rescued from `SystemStackError`); each has the function's name
+    (`fn`). The limits: Node's default stack (about 1 MB), Python's
+    recursion limit (1,000 frames by default), the calling thread's stack
+    in Java (`-Xss`, 512 KB to 1 MB by default), Ruby's VM stack (about
+    1 MB, `RUBY_THREAD_VM_STACK_SIZE`). In the test suite, linear
+    recursions 20,000 deep and tree recursions 100,000 deep pass Ruby's
+    limit and some of them Java's (tests/*/cases*, `TOO_DEEP`).
+  - **Go and Rust:** an overflow is fatal and cannot be caught: Go stops
+    the process (`goroutine stack exceeds 1000000000-byte limit`; Go's
+    stacks grow to 1 GB, so the test suite's depths all run), and Rust
+    aborts (`thread '…' has overflowed its stack`; 8 MB for the main
+    thread, 2 MB for others by default). Run deep work on a thread with a
+    bigger stack (`std::thread::Builder::stack_size` in Rust).
 
-  Two shapes still run on the host's stack:
-  - A recursive call inside a lambda (`cs.attach.map fun c => c.depth`,
-    the usual shape for a tree whose children are a `List`). Write the list
-    recursion as a function of its own (`Tree.sizeList`).
-  - Tree recursion over numbers only (`fib n`). It is exponential, so it
-    never gets deep.
+  To run deeper, write the function with an accumulator so its self call
+  is in tail position, or as a `for` loop; both are loops in every
+  language.
 
   In Rust, recursive fields are `rt::Rec`s, so cloning a deep tree is a
   reference count, and dropping, comparing, hashing, printing and encoding
@@ -140,16 +163,10 @@ programs translate; the other 3 hit the first item below.
   does Ruby, which copies the captured parameters into fresh locals on each
   iteration (`loop do`, audit/rb #7).
 
-  In Java, recursion through a lambda (`Rose.depth` folding over children,
-  with three frames per level: the function, `Rt.foldl` and the lambda)
-  also uses the host's stack. It throws a `StackOverflowError` from about
-  10,000 levels (1,000 at `-Xss512k`, common for thread pools); Lean runs
-  it at 100,000. Run such work on a thread with a bigger stack
-  (`new Thread(null, task, "deep", 512 << 20)`). The record methods host
-  code calls (`equals`, `hashCode`, `toString`, a `HashSet` of values) are
-  loops on recursive types (`Rt.Deep`), so they never overflow, at any
-  depth or stack size. The JSON codecs move a deep value to a thread of
-  their own (below).
+  In Java, the record methods host code calls (`equals`, `hashCode`,
+  `toString`, a `HashSet` of values) are loops on recursive types
+  (`Rt.Deep`), so they never overflow, at any depth or stack size. The
+  JSON codecs move a deep value to a thread of their own (below).
 - **JSON nesting:** decoders never overflow the stack on deep JSON. Past a
   limit they throw their `DecodeError`. Lean has no limit. Per language:
   - TypeScript: none (a work stack once the call stack runs out;
@@ -380,14 +397,9 @@ programs translate; the other 3 hit the first item below.
   `List` or a union. (`HashMap.alter` and `modify` work both in folds and
   inside `for` loops.)
 - **Python** (3.12 or later; audit/py/REPORT.md; [guide.md](guide.md#python-values-the-host-makes)):
-  - Tree recursion over a recursive type and mutual recursion run as a
-    loop past a depth of 200 (Leanto/Machine.lean), so they need no stack.
-    Recursion through a lambda stays recursive. Such a function calls its
-    callbacks from Python, not from C (whose limit is a few thousand), and
-    runs with the recursion limit raised to 200,000 (`rt.deep`, restored
-    when the last such call returns; importing changes nothing). That
-    allows about 200,000 levels when each level is one call
-    (`depthVia 199000` runs), then a `RecursionError`. `==`, `hash` and
+  - Recursion runs at Python's own recursion limit, which leanto does not
+    raise ("Recursion depth" above): past it, an exported function raises
+    `RecursionTooDeepError`. `==`, `hash` and
     `repr` of recursive types are iterative, at any depth. The JSON codecs
     read and write JSON nested deeper than Python's `json` can; values
     nested deeper than about 35,000 levels fail with `DecodeError`
@@ -417,13 +429,8 @@ programs translate; the other 3 hit the first item below.
   - `rt.HashMap` is not comparable.
   - Colliding exported names are renamed deterministically (`AuditFn`,
     `Shape_Circle`, `FooBar2`, in Lean-name order), with a warning.
-  - Recursion left on the goroutine's stack continues on a new goroutine
-    every 4,096 calls, and panics with `*rt.DepthError` past `rt.MaxDepth`
-    (1,000,000) instead of ending the process. A chain of closures that
-    escaped the calls that made them counts as deep. A chain of closures
-    calling closures, with no generated function in the cycle (such as a
-    continuation built in a loop and then applied), is not counted and can
-    still exhaust the stack.
+  - Recursion other than a self tail call runs on the goroutine's stack;
+    past Go's limit (1 GB) the process ends ("Recursion depth" above).
 
 ### Ruby
 
@@ -459,16 +466,12 @@ programs translate; the other 3 hit the first item below.
   `JSON`, …) is refused by `leanto gen --to rb`. Use
   `--rb-namespace App::Rules` to nest the generated modules in one of yours.
 - **Ruby's stacks are small and of a fixed size** (set when the process
-  starts). Tree recursion over a recursive type and mutual recursion run
-  as a loop past a depth of 200 (Leanto/Machine.lean). A function that
-  calls itself inside a lambda (recursion over a nested inductive through
-  `attach.map`) and the JSON codecs move to a fresh Fiber's stack every 25
-  levels (`Leanto::Rt::STACK_LEVELS`), so they reach Lean's depths
-  (100,000 levels: about 150 ms and 190 MB). Two things still run on
-  Ruby's stack and raise SystemStackError at a few thousand levels: mutual
-  recursion through a lambda (`f`'s lambda calls `g`, which calls `f`),
-  and Ruby's own `==`, `hash` and `inspect` of a deeply nested value.
-  Loops, linear recursion included, have no limit.
+  starts). Recursion other than a self tail call runs on Ruby's stack and
+  raises `Leanto::Rt::RecursionTooDeepError` past it ("Recursion depth"
+  above). The JSON codecs move to a fresh Fiber's stack every 25 levels
+  (`Leanto::Rt::STACK_LEVELS`), so they reach Lean's depths. Ruby's own
+  `==`, `hash` and `inspect` of a deeply nested value still raise
+  SystemStackError at a few thousand levels. Loops have no limit.
 - **JSON decoding is stricter than the json gem**: duplicate keys,
   comments, escapes JSON does not have (`\x41`, `\U0041`, a stray `\`)
   and `{"ok": …, "error": …}` are `DecodeError`s. So is a lone surrogate

@@ -128,13 +128,17 @@ It is then a plain `uint64`/`int64` in Go, and a plain number in JSON.
   as long as they hold no slices and no maps. Go rejects `==` on those at
   compile time; use `reflect.DeepEqual`, or compare the codecs' text.
 - **Errors and panics.** Generated functions return no `error`. They
-  panic only in three cases:
+  panic only in two cases:
   - on a value that matches no Lean value (`*rt.InvalidValueError`,
     above);
-  - on recursion deeper than `rt.MaxDepth` (`*rt.DepthError`). Below that
-    limit, deep recursion continues on a fresh goroutine every
-    `rt.StackChunk` calls, so Go's stack limit never ends the process;
   - in `rt.Nat.Int()`, when the value does not fit in an `int`.
+
+  Recursion uses the goroutine's stack, which grows to Go's limit (1 GB
+  on 64-bit platforms). A self call in tail position is a loop; other
+  recursion past that limit is a fatal error (`goroutine stack exceeds`)
+  that ends the process and cannot be recovered
+  ([limitations.md](limitations.md#works-with-caveats), "Recursion
+  depth"). leanto does not change the limit (`debug.SetMaxStack`).
 
   `panic!` and an out-of-range `xs[i]!` behave as in Lean: they print the
   message to stderr and go on with the type's default. If host input
