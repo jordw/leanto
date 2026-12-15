@@ -117,30 +117,40 @@ def denLit : Lit → (t : STy) → Option t.T
 
 /-- A primitive returning type `t`: the types of its arguments and the Lean
 function it is (as the transcription prints it). -/
-def denPrim : Prim → (t : STy) → Option ((ts : List STy) × (Ts ts → t.T))
-  | .nat_add, .nat => some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
-  | .nat_sub, .nat => some ⟨[.nat, .nat], fun x => x.1 - x.2.1⟩
-  | .nat_mul, .nat => some ⟨[.nat, .nat], fun x => x.1 * x.2.1⟩
-  | .nat_div, .nat => some ⟨[.nat, .nat], fun x => x.1 / x.2.1⟩
-  | .nat_mod, .nat => some ⟨[.nat, .nat], fun x => x.1 % x.2.1⟩
-  | .nat_eq, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 = x.2.1)⟩
-  | .nat_lt, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
-  | .nat_le, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 ≤ x.2.1)⟩
-  | .int_add, .int => some ⟨[.int, .int], fun x => x.1 + x.2.1⟩
-  | .int_sub, .int => some ⟨[.int, .int], fun x => x.1 - x.2.1⟩
-  | .int_mul, .int => some ⟨[.int, .int], fun x => x.1 * x.2.1⟩
-  | .int_div, .int => some ⟨[.int, .int], fun x => x.1 / x.2.1⟩
-  | .int_mod, .int => some ⟨[.int, .int], fun x => x.1 % x.2.1⟩
-  | .int_eq, .bool => some ⟨[.int, .int], fun x => decide (x.1 = x.2.1)⟩
-  | .int_lt, .bool => some ⟨[.int, .int], fun x => decide (x.1 < x.2.1)⟩
-  | .int_le, .bool => some ⟨[.int, .int], fun x => decide (x.1 ≤ x.2.1)⟩
-  | .bool_not, .bool => some ⟨[.bool], fun x => !x.1⟩
-  | .bool_and, .bool => some ⟨[.bool, .bool], fun x => x.1 && x.2.1⟩
-  | .bool_or, .bool => some ⟨[.bool, .bool], fun x => x.1 || x.2.1⟩
-  | .string_append, .string => some ⟨[.string, .string], fun x => x.1 ++ x.2.1⟩
-  | .list_nil, .list _ => some ⟨[], fun _ => []⟩
-  | .list_cons, .list u => some ⟨[u, .list u], fun x => x.1 :: x.2.1⟩
-  | _, _ => none
+def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.T))
+  | .nat =>
+    if op = .nat_add then some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
+    else if op = .nat_sub then some ⟨[.nat, .nat], fun x => x.1 - x.2.1⟩
+    else if op = .nat_mul then some ⟨[.nat, .nat], fun x => x.1 * x.2.1⟩
+    else if op = .nat_div then some ⟨[.nat, .nat], fun x => x.1 / x.2.1⟩
+    else if op = .nat_mod then some ⟨[.nat, .nat], fun x => x.1 % x.2.1⟩
+    else none
+  | .int =>
+    if op = .int_add then some ⟨[.int, .int], fun x => x.1 + x.2.1⟩
+    else if op = .int_sub then some ⟨[.int, .int], fun x => x.1 - x.2.1⟩
+    else if op = .int_mul then some ⟨[.int, .int], fun x => x.1 * x.2.1⟩
+    else if op = .int_div then some ⟨[.int, .int], fun x => x.1 / x.2.1⟩
+    else if op = .int_mod then some ⟨[.int, .int], fun x => x.1 % x.2.1⟩
+    else none
+  | .bool =>
+    if op = .nat_eq then some ⟨[.nat, .nat], fun x => decide (x.1 = x.2.1)⟩
+    else if op = .nat_lt then some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
+    else if op = .nat_le then some ⟨[.nat, .nat], fun x => decide (x.1 ≤ x.2.1)⟩
+    else if op = .int_eq then some ⟨[.int, .int], fun x => decide (x.1 = x.2.1)⟩
+    else if op = .int_lt then some ⟨[.int, .int], fun x => decide (x.1 < x.2.1)⟩
+    else if op = .int_le then some ⟨[.int, .int], fun x => decide (x.1 ≤ x.2.1)⟩
+    else if op = .bool_not then some ⟨[.bool], fun x => !x.1⟩
+    else if op = .bool_and then some ⟨[.bool, .bool], fun x => x.1 && x.2.1⟩
+    else if op = .bool_or then some ⟨[.bool, .bool], fun x => x.1 || x.2.1⟩
+    else none
+  | .string =>
+    if op = .string_append then some ⟨[.string, .string], fun x => x.1 ++ x.2.1⟩
+    else none
+  | .list u =>
+    if op = .list_nil then some ⟨[], fun _ => []⟩
+    else if op = .list_cons then some ⟨[u, .list u], fun x => x.1 :: x.2.1⟩
+    else none
+  | _ => none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
