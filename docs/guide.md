@@ -1454,6 +1454,37 @@ spec fails a function that has a proved one. A spec that only assumes the
 function counts as a spec that mentions it. Explorations are not specs and do
 not count for `all`; a function with only explorations still fails `one`.
 
+**What to gate in CI.** The gates are opt-in and different, so pick them
+knowingly (there is no "verified" tier):
+
+- `--proofs Specs Proofs` fails on missing proofs, `sorry` or non-standard
+  axioms for the specs it lists, but does not require a function to have a
+  spec.
+- `--require-spec` (or `=one`) requires only *one* spec whose strongest status
+  is `proved` or `proved under assumptions`; a function with a proved spec
+  and a tested-only spec passes. It also counts the three vacuous shapes
+  below as proved. Use it as a nudge, not as the production promise.
+- `--require-spec=all` is the strict spec gate: every spec that mentions the
+  function must be strictly proved (not `proved under assumptions`, not
+  vacuous by the three structural checks). It still cannot judge whether a
+  spec says what you meant: `Specs/` review remains human.
+- `--validate` only writes translation labels into doc comments; it never
+  fails a build. `--require-proved` (which implies `--validate`) is the
+  translation gate: it refuses to write when an exported function is not
+  proved end to end. **Today it is TypeScript- and Rust-only**: Python, Ruby,
+  Java and Go have no backend proof, so `--require-proved` refuses every
+  function there with `backend: no proof of the <Language> backend yet`.
+  Even for TypeScript and Rust, only functions in the checked subset and
+  whose runtime primitives are linked are proved end to end, and one named
+  transcription hypothesis remains ([end-to-end.md](end-to-end.md)); other
+  functions are tested against Lean, not proved.
+
+A practical production gate is `--proofs Specs Proofs --require-spec=all`
+for every language, plus `--require-proved` for TypeScript or Rust when the
+exported functions are inside today's proved subset (check `leanto validate`
+or the generated doc labels first). Generated-code conformance still comes
+from the replay/vector/fuzz suites, not from the Lean proofs.
+
 **Vacuous specs.** A proved spec can say nothing about the function it names:
 `∀ n, f n = f n` (proved by `rfl`), a statement that is `True`, and `P → P`
 (a conclusion that is one of its own hypotheses). These are recognised from
@@ -1574,6 +1605,14 @@ their own label. Without `--validate` the output is unchanged. Hint lemmas
 repository, which has them; a host project gets the proofs that need none of
 them. The numbers for leanto's own fixtures and examples are in
 [findings.md](findings.md).
+
+**`--require-proved` (TypeScript and Rust only today).** `--require-proved`
+implies `--validate` and refuses to write when any exported function is not
+proved end to end; the error gives its first failing link. It is accurate for
+TypeScript and Rust only: Python, Ruby, Java and Go have no proved backend, so
+it refuses every function there (see "What to gate in CI" above and
+[end-to-end.md](end-to-end.md) for the current coverage and the named
+transcription hypothesis).
 
 ## Appendix: setting up by hand
 
