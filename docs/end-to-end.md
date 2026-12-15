@@ -171,7 +171,7 @@ TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
-16, ...), and 26 proofs the automation did not find. Python, Ruby, Go and Java:
+16, ...), and 26 proofs the automation did not find. Python, Ruby and Go:
 0 (no backend proof).
 
 ## Java
@@ -207,6 +207,18 @@ location and a reason. The tree keeps the IR's local and call names
 (`switch` form, two-way `if`/`instanceof`), and a `continue` at a loop's end
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
+
+**Coverage** (measured 2026-12-15, `gen Fixtures --to java --validate` with
+`LEANTO_E2E_LOG`, 44 linked primitives): **224 of 984 (22.8%)** exported
+Fixtures functions proved end to end in Java. The first failing link of the
+rest:
+
+| link | functions | largest reasons |
+|---|---|---|
+| transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
+| runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
+| passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
+| target | 0 | every Java tree `chkFn` sees checks |
 
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
