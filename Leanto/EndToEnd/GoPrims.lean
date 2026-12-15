@@ -32,7 +32,7 @@ def goLinkedPrims : List Prim := [
   .string_length, .string_push, .char_eq, .char_lt, .char_le, .char_to_nat, .char_of_nat,
   .int_of_nat, .int_neg, .int_to_nat, .int_nat_abs, .nat_max, .nat_min, .nat_pow,
   .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
-  .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify] ++
+  .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify, .nat_land, .nat_lor, .nat_xor] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op) ++

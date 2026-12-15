@@ -1043,4 +1043,97 @@ theorem goZipWith_eq {α β γ : Type} (xs : List α) (ys : List β) (f : α →
     simp [goAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx,
       List.getElem?_eq_getElem hy]
 
+/-! ## Bitwise Nat operations (rt.go:530-555) -/
+
+-- model: math/big Int.And, Int.Or, Int.Xor on non-negative operands (package math/big:
+-- "And sets z = x & y", with the two's-complement semantics of the bitwise operators; for
+-- non-negative x and y these are the bitwise operations on the numbers).
+def bigAnd (x y : Int) : Int := ((x.toNat &&& y.toNat : Nat) : Int)
+def bigOr (x y : Int) : Int := ((x.toNat ||| y.toNat : Nat) : Int)
+def bigXor (x y : Int) : Int := ((x.toNat ^^^ y.toNat : Nat) : Int)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) And(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small & m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.And(n.view(&x), m.view(&y)))
+}
+
+-/
+def natAnd (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small &&& m.small, none⟩
+  else natOwned (bigAnd n.view m.view)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Or(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small | m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.Or(n.view(&x), m.view(&y)))
+}
+
+-/
+def natOr (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small ||| m.small, none⟩
+  else natOwned (bigOr n.view m.view)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Xor(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small ^ m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.Xor(n.view(&x), m.view(&y)))
+}
+
+-/
+def natXor (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small ^^^ m.small, none⟩
+  else natOwned (bigXor n.view m.view)
+
+theorem natAnd_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natAnd n m).Ok ∧ (natAnd n m).val = n.val &&& m.val := by
+  unfold natAnd
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.and_lt_two_pow _ hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigAnd n.view m.view = ((n.val &&& m.val : Nat) : Int) := by
+      unfold bigAnd GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
+theorem natOr_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natOr n m).Ok ∧ (natOr n m).val = n.val ||| m.val := by
+  unfold natOr
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.or_lt_two_pow hn' hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigOr n.view m.view = ((n.val ||| m.val : Nat) : Int) := by
+      unfold bigOr GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
+theorem natXor_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natXor n m).Ok ∧ (natXor n m).val = n.val ^^^ m.val := by
+  unfold natXor
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.xor_lt_two_pow hn' hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigXor n.view m.view = ((n.val ^^^ m.val : Nat) : Int) := by
+      unfold bigXor GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
 end RuntimeGo

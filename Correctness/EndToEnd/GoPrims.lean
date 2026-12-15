@@ -335,6 +335,26 @@ def BoolBin (op : Prim) (rt : Bool → Bool → Bool) : Prop :=
   ∀ (a b : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
     runM (evalPrim ap op [.bool a, .bool b]) p s = .ok (v, s') → v = .bool (rt a b)
 
+/-- The link of an unsigned fixed-width primitive. -/
+def GoLinkU : Nat → String → Prop
+  | w, "add" => UBin "add" w (goUAdd w)
+  | w, "sub" => UBin "sub" w (goUSub w)
+  | w, "mul" => UBin "mul" w (goUMul w)
+  | w, "div" => UBin "div" w goUDiv
+  | w, "mod" => UBin "mod" w goUMod
+  | w, "eq" => URel "eq" w goUEq
+  | w, "lt" => URel "lt" w goULt
+  | w, "le" => URel "le" w goULe
+  | w, "to_nat" => wOk w → ∀ (x : Nat), x < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "to_nat") [.uint w x]) p s = .ok (v, s') →
+      (goUToNat x).Ok ∧ v = .nat (goUToNat x).val
+  | w, "of_nat" => wOk w → ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
+      v = .uint w (goUOfNat w a)
+  | _, _ => False
+
 /-- The link of a signed fixed-width primitive (only `int64`, Go's native signed type). -/
 def GoLinkS : Nat → String → Prop
   | 64, "add" => SBin "add" goSAdd
@@ -591,23 +611,11 @@ def GoLink : Prim → Prop
   | .int_nat_abs => ∀ (a : GoInt), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .int_nat_abs [.int a.val]) p s = .ok (v, s') →
       (intNatAbs a).Ok ∧ v = .nat (intNatAbs a).val
-  | .uint w "add" => UBin "add" w (goUAdd w)
-  | .uint w "sub" => UBin "sub" w (goUSub w)
-  | .uint w "mul" => UBin "mul" w (goUMul w)
-  | .uint w "div" => UBin "div" w goUDiv
-  | .uint w "mod" => UBin "mod" w goUMod
-  | .uint w "eq" => URel "eq" w goUEq
-  | .uint w "lt" => URel "lt" w goULt
-  | .uint w "le" => URel "le" w goULe
-  | .uint w "to_nat" => wOk w → ∀ (x : Nat), x < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
-      (p : Program) (s s' : EvalState) (v : Val),
-      runM (evalPrim ap (.uint w "to_nat") [.uint w x]) p s = .ok (v, s') →
-      (goUToNat x).Ok ∧ v = .nat (goUToNat x).val
-  | .uint w "of_nat" => wOk w → ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
-      (p : Program) (s s' : EvalState) (v : Val),
-      runM (evalPrim ap (.uint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
-      v = .uint w (goUOfNat w a)
+  | .uint w op => GoLinkU w op
   | .nat_max => NatBin .nat_max natMax
+  | .nat_land => NatBin .nat_land natAnd
+  | .nat_lor => NatBin .nat_lor natOr
+  | .nat_xor => NatBin .nat_xor natXor
   | .nat_min => NatBin .nat_min natMin
   | .nat_shl => ∀ (a b : GoNat), a.Ok → b.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_shl [.nat a.val, .nat b.val]) p s = .ok (v, s') →
@@ -1318,7 +1326,8 @@ theorem goUMod_eq (a b : Nat) : goUMod a b = a % b := by
     rw [← Int.ofNat_tmod]; exact Int.toNat_natCast (a % b)
 
 theorem link_uint_add (w : Nat) : GoLink (.uint w "add") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "add"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "add") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1331,7 +1340,8 @@ theorem link_uint_add (w : Nat) : GoLink (.uint w "add") := by
   rw [hadd]; rfl
 
 theorem link_uint_sub (w : Nat) : GoLink (.uint w "sub") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "sub"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "sub") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1344,7 +1354,8 @@ theorem link_uint_sub (w : Nat) : GoLink (.uint w "sub") := by
   rw [hsub a b ha hb]; congr 1; show _ = (a + 2 ^ w - b) % 2 ^ w; congr 1; omega
 
 theorem link_uint_mul (w : Nat) : GoLink (.uint w "mul") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "mul"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "mul") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1357,7 +1368,8 @@ theorem link_uint_mul (w : Nat) : GoLink (.uint w "mul") := by
   rw [hmul]; rfl
 
 theorem link_uint_div (w : Nat) : GoLink (.uint w "div") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "div"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "div") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1370,7 +1382,8 @@ theorem link_uint_div (w : Nat) : GoLink (.uint w "div") := by
   rw [hdiv a b ha hb, goUDiv_eq]
 
 theorem link_uint_mod (w : Nat) : GoLink (.uint w "mod") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "mod"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "mod") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1383,7 +1396,8 @@ theorem link_uint_mod (w : Nat) : GoLink (.uint w "mod") := by
   rw [hmod a b ha hb, goUMod_eq]
 
 theorem link_uint_eq (w : Nat) : GoLink (.uint w "eq") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "eq"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "eq") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1396,7 +1410,8 @@ theorem link_uint_eq (w : Nat) : GoLink (.uint w "eq") := by
   rfl
 
 theorem link_uint_lt (w : Nat) : GoLink (.uint w "lt") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "lt"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "lt") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1409,7 +1424,8 @@ theorem link_uint_lt (w : Nat) : GoLink (.uint w "lt") := by
   rw [hlt a b ha hb]; rfl
 
 theorem link_uint_le (w : Nat) : GoLink (.uint w "le") := by
-  simp only [GoLink, UBin, URel]
+  show GoLinkU w "le"
+  simp only [GoLinkU, UBin, URel]
   intro hw a b ha hb ap p s s' v h
   have h2 := arms_uint2 (o := "le") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, hadd, hmul, hsub, hdiv, hmod, hlt, hle⟩ := uops_spec hw
@@ -1422,7 +1438,8 @@ theorem link_uint_le (w : Nat) : GoLink (.uint w "le") := by
   rw [hle a b ha hb]; rfl
 
 theorem link_uint_to_nat (w : Nat) : GoLink (.uint w "to_nat") := by
-  simp only [GoLink]
+  show GoLinkU w "to_nat"
+  simp only [GoLinkU]
   intro hw x hx ap p s s' v h
   have h2 := arms_uint1 (o := "to_nat") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, -⟩ := uops_spec hw
@@ -1435,7 +1452,8 @@ theorem link_uint_to_nat (w : Nat) : GoLink (.uint w "to_nat") := by
   exact ⟨hok, by rw [hv]; unfold goUToNat; rw [hval]⟩
 
 theorem link_uint_of_nat (w : Nat) : GoLink (.uint w "of_nat") := by
-  simp only [GoLink]
+  show GoLinkU w "of_nat"
+  simp only [GoLinkU]
   intro hw a ha ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   unfold evalPrimArms at h; dsimp only at h
@@ -1989,6 +2007,42 @@ theorem link_array_modify : GoLink .array_modify := by
     obtain ⟨rfl, -⟩ := runM_pure_ok' h4
     simp [hlt]
 
+theorem arms_nat_land {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v a b : Val}
+    (h : runM (evalPrimArms ap .nat_land [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x &&& y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem link_nat_land : GoLink .nat_land := fun _ _ ha hb _ _ _ _ _ h =>
+  nat_bin arms_nat_land (fun ha hb => natAnd_correct _ _ ha hb) ha hb h
+
+theorem arms_nat_lor {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v a b : Val}
+    (h : runM (evalPrimArms ap .nat_lor [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x ||| y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem link_nat_lor : GoLink .nat_lor := fun _ _ ha hb _ _ _ _ _ h =>
+  nat_bin arms_nat_lor (fun ha hb => natOr_correct _ _ ha hb) ha hb h
+
+theorem arms_nat_xor {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v a b : Val}
+    (h : runM (evalPrimArms ap .nat_xor [a, b]) p s = .ok (v, s')) :
+    ∃ x y, a = .nat x ∧ b = .nat y ∧ v = .nat (x ^^^ y) ∧ s' = s := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, rfl⟩ := bin_arm h
+  obtain ⟨rfl, rfl⟩ := natOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hy
+  exact ⟨x, y, rfl, rfl, rfl, rfl⟩
+
+theorem link_nat_xor : GoLink .nat_xor := fun _ _ ha hb _ _ _ _ _ h =>
+  nat_bin arms_nat_xor (fun ha hb => natXor_correct _ _ ha hb) ha hb h
+
 set_option maxHeartbeats 1000000 in
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
@@ -2099,6 +2153,9 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case list_find => exact link_list_find
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set
+  case nat_land => exact link_nat_land
+  case nat_lor => exact link_nat_lor
+  case nat_xor => exact link_nat_xor
   case array_modify => exact link_array_modify
   case array_foldl => exact link_array_foldl
   case array_filter => exact link_array_filter
