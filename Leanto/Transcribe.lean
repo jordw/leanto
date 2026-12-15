@@ -34,6 +34,8 @@ Refusing is the default. A function is printed only if
   implicit type binder named as the IR's k-th type parameter);
 * it is not in a mutual recursion, and every call goes to a function that is
   printed too (a callee that is refused refuses its callers).
+`panic`, `panic_unless` and `enum_eq`, which have no Lean function, are
+printed as what the evaluator computes (`primText`).
 Anything else is refused with a reason (`-- refused f: <category>: <detail>`),
 and nothing approximate is printed. The printed file is checked by Lean (the
 build of `Correctness`); a printed definition Lean rejects is a printer bug.
@@ -394,6 +396,16 @@ partial def valText (env : Env) : IR.Expr → Except String String
     pure s!"({← valText env f}{← argsText env args})"
 
 partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except String String := do
+  -- the primitives with no Lean function, printed as what the evaluator
+  -- computes (Leanto/IR/EvalPrim.lean): `panic msg d` is `d`, `panic_unless ok
+  -- msg e` is `e` (Lean carries on with the same value), `enum_eq a b` is
+  -- whether `a` and `b` are the same constructor of an enum
+  match name, args with
+  | "panic", [_, d] => return (← valText env d)
+  | "panic_unless", [_, _, e] => return (← valText env e)
+  | "enum_eq", [a, b] =>
+    return s!"(decide (({← valText env a}).ctorIdx = ({← valText env b}).ctorIdx))"
+  | _, _ => pure ()
   if let some (_, sym) := propForm? env name then
     let [a, b] := args | throw s!"prim {name}: expects 2 arguments"
     return s!"(decide ({← valText env a} {sym} {← valText env b}))"
