@@ -91,11 +91,12 @@ unsafe def main (args : List String) : IO UInt32 := do
       let some xs ← Leanto.Cli.lowerModule m.toName | return 1
       ms := xs.foldl (init := ms) fun acc x => if acc.any (·.name == x.name) then acc else acc.push x
     let prog := Program.ofModules ms
-    let types : Std.HashMap Name TypeDecl := ms.foldl (init := {}) fun acc m =>
-      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    -- the trees the checker accepts (verdict `tree`): the others are printed but not in
+    -- the checked path, and are not compared here (their IR may not even run in Lean
+    -- within bounds: `Nat.pow` of a drawn exponent)
     let fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn :=
-      (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, _, _, t) =>
-        match t with | some tf => acc.insert n tf | none => acc
+      (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, v, _, t) =>
+        match t with | some tf => if v == "tree" then acc.insert n tf else acc | none => acc
     let tp : TProg := { fns }
     let mut cases : Array Json := #[]
     let mut called := 0
@@ -111,6 +112,7 @@ unsafe def main (args : List String) : IO UInt32 := do
         let some irName := (j.getObjValAs? String "ir").toOption | continue
         let exported := (j.getObjValAs? Bool "exported").toOption.getD false
         let some d := prog.fns[irName.toName]? | continue
+        unless fns.contains d.name do continue
         let key := path ++ "/" ++ name
         if seen.contains key then continue
         seen := seen.insert key
