@@ -448,6 +448,91 @@ theorem sliceDrop_eq {α : Type} (xs : List α) {n : GoNat} (hn : n.Ok) (hl : Go
     rw [List.drop_length, List.drop_of_length_le (show xs.length ≤ n.val by omega)]
 
 /- source: runtime/go/rt/rt.go
+func FilterMap[A, B any](xs []A, f func(A) Option[B]) []B {
+	var out []B
+	for _, x := range xs {
+		if y := f(x); y.some {
+			out = append(out, y.value)
+		}
+	}
+	return out
+}
+-/
+def goFilterMap {α β : Type} (xs : List α) (f : α → GoOption β) : List β :=
+  goRange xs [] fun _ x out => if (f x).some then goAppend out (f x).value else out
+
+theorem goFilterMap_eq {α β : Type} (xs : List α) (f : α → GoOption β) :
+    goFilterMap xs f = xs.filterMap fun x => (f x).denote := by
+  unfold goFilterMap goRange goAppend
+  have key : ∀ (ys : List α) (out : List β),
+      ys.foldl (fun out x => if (f x).some then out ++ [(f x).value] else out) out =
+        out ++ ys.filterMap fun x => (f x).denote := by
+    intro ys
+    induction ys with
+    | nil => intro out; simp
+    | cons y ys ih =>
+      intro out
+      rw [List.foldl_cons, List.filterMap_cons]
+      by_cases hy : (f y).some = true
+      · have hd : (f y).denote = some (f y).value := by simp [GoOption.denote, hy]
+        simp only [hy, ite_true, hd]; rw [ih]; simp
+      · have hd : (f y).denote = none := by simp [GoOption.denote, hy]
+        simp only [hy, Bool.false_eq_true, ite_false, hd]; rw [ih]
+  have := goRange_fold (fun out x => if (f x).some then out ++ [(f x).value] else out) xs 0 []
+  rw [this, key]
+  simp
+
+/- source: runtime/go/rt/rt.go
+func Set[A any](xs []A, i Nat, v A) []A {
+	k := clampIndex(i, len(xs))
+	if k == len(xs) {
+		return xs
+	}
+	out := slices.Clone(xs)
+	out[k] = v
+	return out
+}
+-/
+def goSetA {α : Type} (xs : List α) (i : GoNat) (v : α) : List α :=
+  let k := clampIndex i xs.length
+  if k < xs.length then goSet (goClone xs) k v else xs
+
+theorem goSetA_eq {α : Type} (xs : List α) {i : GoNat} (hi : i.Ok) (hl : GoLen xs.length) (v : α) :
+    goSetA xs i v = if i.val < xs.length then xs.set i.val v else xs := by
+  unfold goSetA
+  simp only [clampIndex_spec hi hl]
+  by_cases h : i.val < xs.length
+  · have : min i.val xs.length = i.val := Nat.min_eq_left (by omega)
+    simp [this, h, goSet, goClone]
+  · have : min i.val xs.length = xs.length := Nat.min_eq_right (by omega)
+    simp [this, h]
+
+/- source: runtime/go/rt/rt.go
+func Modify[A any](xs []A, i Nat, f func(A) A) []A {
+	k := clampIndex(i, len(xs))
+	if k == len(xs) {
+		return xs
+	}
+	out := slices.Clone(xs)
+	out[k] = f(xs[k])
+	return out
+}
+-/
+def goModify {α : Type} (xs : List α) (i : GoNat) (f : α → α) : List α :=
+  let k := clampIndex i xs.length
+  if h : k < xs.length then goSet (goClone xs) k (f (goIndex xs k h)) else xs
+
+theorem goModify_eq {α : Type} (xs : List α) {i : GoNat} (hi : i.Ok) (hl : GoLen xs.length) (f : α → α) :
+    goModify xs i f = match xs[i.val]? with | some x => xs.set i.val (f x) | none => xs := by
+  unfold goModify
+  simp only [clampIndex_spec hi hl]
+  by_cases h : i.val < xs.length
+  · have : min i.val xs.length = i.val := Nat.min_eq_left (by omega)
+    simp [this, h, goSet, goClone, goIndex]
+  · have : min i.val xs.length = xs.length := Nat.min_eq_right (by omega)
+    simp [this, h]
+
+/- source: runtime/go/rt/rt.go
 func GetD[A any](xs []A, i Nat, d A) A {
 	if k := clampIndex(i, len(xs)); k < len(xs) {
 		return xs[k]

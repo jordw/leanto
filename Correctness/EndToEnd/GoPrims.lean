@@ -464,6 +464,20 @@ def GoLink : Prim → Prop
         (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
         runM (evalPrim ap .array_filter [f, .array xs.toArray, .nat 0, .nat xs.length]) p s = .ok (v, s') →
         v = .array (goFilter xs g).toArray)
+  | .list_filter_map => ∀ (f : Val) (xs : List Val) (g : Val → GoOption Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes1 ap p f xs (fun x => .opt (g x).denote) →
+      runM (evalPrim ap .list_filter_map [f, .list xs]) p s = .ok (v, s') → v = .list (goFilterMap xs g)
+  | .array_modify => ∀ (xs : List Val) (i : GoNat) (f : Val) (g : Val → Val) (hl : GoLen xs.length)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      i.Ok → Denotes1 ap p f xs g →
+      runM (evalPrim ap .array_modify [.array xs.toArray, .nat i.val, f]) p s = .ok (v, s') →
+      v = .array (goModify xs i g).toArray
+  | .array_set => ∀ (xs : List Val) (i : GoNat) (x : Val) (hl : GoLen xs.length)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      i.Ok →
+      runM (evalPrim ap .array_set [.array xs.toArray, .nat i.val, x]) p s = .ok (v, s') →
+      v = .array (goSetA xs i x).toArray
   | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
       runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
@@ -1892,6 +1906,89 @@ theorem link_sint_of_nat : GoLink (.sint 64 "of_nat") := by
   rw [sintOfNat64_correct a ha]
   exact (BitVec.toInt_ofInt ..).trans (Int64.toInt_ofInt (n := _)).symm
 
+theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
+    ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
+      Denotes1 ap p f xs (fun x => .opt (g x)) →
+      runM (xs.mapM fun x => do optOf (← ap f [x])) p s = .ok (rs, s') → rs = xs.map g := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s rs s' _ h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro s rs s' hd h
+    simp only [List.mapM_cons] at h
+    obtain ⟨y, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨ys, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    obtain ⟨w, s0, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h1
+    obtain ⟨hy, -⟩ := optOf_ok' h6
+    have hw := hd x List.mem_cons_self s s0 w h5
+    have hys := ih s1 ys s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
+    rw [hys]
+    have : Val.opt y = Val.opt (g x) := by rw [← hy, ← hw]
+    cases this
+    rfl
+
+theorem link_list_filter_map : GoLink .list_filter_map := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨rs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := mapM_opt xs s rs s2 hd h3
+  rw [this, goFilterMap_eq]
+  show Val.list _ = Val.list _
+  congr 1
+  rw [List.filterMap_map]
+  simp [Function.comp_def]
+
+theorem link_array_set : GoLink .array_set := by
+  intro xs i x hl ap p s s' v hi h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, hs2⟩ := natOf_ok h3
+  cases hk; subst hs2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [goSetA_eq xs hi hl]
+  show Val.array _ = Val.array _
+  congr 1
+  by_cases hlt : i.val < xs.length
+  · simp [hlt, Array.set!, Array.setIfInBounds]
+  · simp [hlt]
+
+theorem link_array_modify : GoLink .array_modify := by
+  intro xs i f g hl ap p s s' v hi hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, hs2⟩ := natOf_ok h3
+  cases hk; subst hs2
+  rw [goModify_eq xs hi hl]
+  by_cases hlt : i.val < xs.length
+  · have hsz : i.val < xs.toArray.size := by simpa using hlt
+    rw [dif_pos hsz] at h4
+    obtain ⟨y, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+    have hy := hd xs[i.val] (List.getElem_mem hlt) _ _ y h5
+    simp [hlt, ← hy, Array.set!, Array.setIfInBounds]
+  · have hsz : ¬ i.val < xs.toArray.size := by simpa using hlt
+    rw [dif_neg hsz] at h4
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    simp [hlt]
+
 set_option maxHeartbeats 1000000 in
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
@@ -2000,6 +2097,9 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_sint_le
     · exact link_sint_of_nat
   case list_find => exact link_list_find
+  case list_filter_map => exact link_list_filter_map
+  case array_set => exact link_array_set
+  case array_modify => exact link_array_modify
   case array_foldl => exact link_array_foldl
   case array_filter => exact link_array_filter
   case array_all => exact link_array_all
