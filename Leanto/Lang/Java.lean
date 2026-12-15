@@ -36,6 +36,11 @@ def java : Lang where
     if o.jsonApi && runtime == .package then
       IO.eprintln "error: Java: --json api needs the runtime as a file (--runtime file): the runtime jar has no API JSON helpers (Codecs.apiDecode and the API codecs)"
       return .error 1
-    return .ok <| pkg o Runtime.java (Java.generate mods (!o.noCodecs) (o.javaPackage.getD "") (runtime == .file) o.jsonApi)
+    let (files, errors, _) := Java.generateLog mods (!o.noCodecs) (o.javaPackage.getD "") (runtime == .file) o.jsonApi
+    -- a body the tree (Leanto/Backend/JavaAst.lean) cannot carry is refused, located
+    unless errors.isEmpty do
+      for e in errors do IO.eprintln e
+      return .error 1
+    return .ok <| pkg o Runtime.java files
 
 end Leanto.Langs
