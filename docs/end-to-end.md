@@ -320,9 +320,9 @@ rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 44 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 53 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
-`int_of_nat to_nat nat_abs neg`, `nat_max min`, `option_get_d`, `list_nil cons append foldl map reverse
+`int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
 `string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
 are stated as the same run of the evaluator's monad as `evalPrim`'s.

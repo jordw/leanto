@@ -38,6 +38,11 @@ What each primitive's spelling calls:
   `Optional.empty()`, `Optional.of(x)`, `o.isPresent()`, `o.isEmpty()`;
   `string_eq`: `a.equals(b)`; `nat_max`, `nat_min`, `int_neg`, `option_get_d`:
   `a.max(b)`, `a.min(b)`, `a.negate()`, `o.orElse(d)`;
+* `nat_repr`, `int_repr`: `a.toString()`; `char_to_nat`: `BigInteger.valueOf(c)`;
+  `char_eq`, `char_lt`, `char_le`: `==`, `<`, `<=` on code points;
+  `string_length`: `Rt.stringLength`; `list_length`, `array_get_d`:
+  `BigInteger.valueOf(xs.size())`, `Rt.arrayGetD`, on lists of at most
+  `Integer.MAX_VALUE` elements (`JHostLen`, as Rust's `HostLen`);
 * `!`, `&&`, `||`, string `+`: the operators (`-- model:` below);
 * `prod_mk`/`fst`/`snd`: `new Pair<>(a, b)`, `p.fst()`, `p.snd()`;
   `except_ok`/`error`: `new Result.Ok<>(x)`, `new Result.Err<>(e)`.
@@ -234,6 +239,51 @@ def jStrEquals (a b : String) : Bool := decide (a = b)
 -- `List.reversed`, Java 21: a reverse-ordered view).
 def jReversed {α : Type} (xs : List α) : List α := xs.reverse
 
+
+-- model: `BigInteger.toString()` is the decimal representation: a minus sign for a
+-- negative value, then the digits of its magnitude, with no leading zeros (javadoc of
+-- `BigInteger.toString`, `Character.forDigit`).
+def bigToString (a : Int) : String := Int.repr a
+
+-- model: `BigInteger.valueOf(long)` is the `BigInteger` of that value (javadoc); a code
+-- point or an `int` size widens to `long` exactly (JLS §5.1.2).
+def bigValueOf (a : Int) : Int := a
+
+-- model: a `Char` is its code point as an `int` (docs/end-to-end.md, Java); `==`, `<`,
+-- `<=` on `int` compare the numbers (JLS §15.20.1, §15.21.1).
+def jCodePoint (c : Char) : Int := c.toNat
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static BigInteger stringLength(String s) {
+    return BigInteger.valueOf(s.codePointCount(0, s.length()));
+  }
+-/
+-- model: `s.codePointCount(0, s.length())` is the number of Unicode code points of the
+-- whole string (javadoc of `String.codePointCount`), Lean's `String.length` (a Lean
+-- `Char` is a Unicode scalar value).
+def jCodePointCount (t : String) : Int := t.length
+
+/-- `Rt.stringLength`. -/
+def jStringLength (t : String) : Int := bigValueOf (jCodePointCount t)
+
+-- model: `List.size()` is the number of elements when there are at most
+-- `Integer.MAX_VALUE` of them (javadoc of `Collection.size`); `JHostLen n` is that
+-- bound, the host's: a link that reads a size holds on lists within it.
+def JHostLen (n : Nat) : Prop := n ≤ 2147483647
+def jSize {α : Type} (xs : List α) : Int := xs.length
+
+-- model: `List.get(i)` is the element at index `i`, for `0 <= i < size()` (javadoc).
+def jGet? {α : Type} (xs : List α) (i : Nat) : Option α := xs[i]?
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> A arrayGetD(List<A> xs, BigInteger i, A d) {
+    return i.compareTo(BigInteger.valueOf(xs.size())) < 0 ? xs.get(i.intValue()) : d;
+  }
+-/
+/-- `Rt.arrayGetD` (`i.intValue()` is `i` when `i < size() <= Integer.MAX_VALUE`). -/
+def jArrayGetD (xs : List Val) (i : Nat) (d : Val) : Val :=
+  if jLt (bigCompareTo i (bigValueOf (jSize xs))) 0 then (jGet? xs i).getD d else d
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -312,6 +362,22 @@ def JavaLink : Prim → Prop
   | .int_neg => ∀ (a : Val) (x : Int) (v : Val), IntV a x → Ran .int_neg [a] v → v = .int (bigNeg x)
   | .option_get_d => ∀ o d v, Ran .option_get_d [.opt o, d] v → v = jOrElse o d
   | .string_eq => ∀ (a b : String) v, Ran .string_eq [.str a, .str b] v → v = .bool (jStrEquals a b)
+  | .nat_repr => ∀ (a : Nat) v, Ran .nat_repr [.nat a] v → v = .str (bigToString a)
+  | .int_repr => ∀ (a : Val) (x : Int) v, IntV a x → Ran .int_repr [a] v → v = .str (bigToString x)
+  | .char_to_nat => ∀ (c : Char) v, Ran .char_to_nat [.char c] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = bigValueOf (jCodePoint c)
+  | .char_eq => ∀ (a b : Char) v, Ran .char_eq [.char a, .char b] v →
+      v = .bool (decide (jCodePoint a = jCodePoint b))
+  | .char_lt => ∀ (a b : Char) v, Ran .char_lt [.char a, .char b] v →
+      v = .bool (jLt (jCodePoint a) (jCodePoint b))
+  | .char_le => ∀ (a b : Char) v, Ran .char_le [.char a, .char b] v →
+      v = .bool (jLe (jCodePoint a) (jCodePoint b))
+  | .string_length => ∀ (t : String) v, Ran .string_length [.str t] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = jStringLength t
+  | .list_length => ∀ (xs : List Val) v, JHostLen xs.length → Ran .list_length [.list xs] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = bigValueOf (jSize xs)
+  | .array_get_d => ∀ (xs : List Val) (i : Nat) d v, JHostLen xs.length →
+      Ran .array_get_d [.list xs, .nat i, d] v → v = jArrayGetD xs i d
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -607,6 +673,91 @@ theorem jlink_option_get_d : JavaLink .option_get_d := by
   unfold evalPrimArms at h; dsimp only [optOf] at h
   exact (runM_pure_ok' h).1
 
+theorem jlink_nat_repr : JavaLink .nat_repr := by
+  rintro a v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1]; rfl
+
+theorem jlink_int_repr : JavaLink .int_repr := by
+  rintro a x v hx ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨y, s1, hy, rfl, -⟩ := un_arm h
+  obtain ⟨hy, -⟩ := intOf_ok hy
+  rw [intV_fun hx hy]; rfl
+
+theorem jlink_char_to_nat : JavaLink .char_to_nat := by
+  rintro c v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [charOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, rfl⟩
+
+theorem char_eq_iff (a b : Char) : decide (a = b) = decide (jCodePoint a = jCodePoint b) := by
+  unfold jCodePoint
+  by_cases h : a = b
+  · simp [h]
+  · have : a.toNat ≠ b.toNat := fun e => h (Char.ext (UInt32.toNat_inj.mp e))
+    simp only [h, decide_false]
+    symm; simp only [decide_eq_false_iff_not]; omega
+
+theorem jlink_char_eq : JavaLink .char_eq := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  obtain ⟨x, y, hx, hy, hv, -⟩ := arms_char_eq (evalPrim_ok _ _ _ _ _ _ _ h)
+  cases hx; cases hy
+  rw [hv, char_eq_iff]
+
+theorem jlink_char_lt : JavaLink .char_lt := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [charOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1]
+  unfold jLt jCodePoint
+  congr 2
+  simp only [Char.lt_def, UInt32.lt_iff_toNat_lt, Char.toNat, Int.ofNat_lt]
+
+theorem jlink_char_le : JavaLink .char_le := by
+  rintro a b v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [charOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1]
+  unfold jLe jCodePoint
+  congr 2
+  simp only [Char.le_def, UInt32.le_iff_toNat_le, Char.toNat, Int.ofNat_le]
+
+theorem jlink_string_length : JavaLink .string_length := by
+  rintro t v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [strOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, rfl⟩
+
+theorem jlink_list_length : JavaLink .list_length := by
+  rintro xs v - ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  simp only [pure_bind] at h
+  exact ⟨_, (runM_pure_ok' h).1, rfl⟩
+
+theorem jlink_array_get_d : JavaLink .array_get_d := by
+  rintro xs i d v - ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1]
+  unfold jArrayGetD jGet? jSize bigValueOf
+  rw [compare_lt]
+  by_cases hi : i < xs.length
+  · have : decide ((i : Int) < (xs.length : Int)) = true := by simp; omega
+    rw [if_pos this]; simp
+  · have : decide ((i : Int) < (xs.length : Int)) = false := by simp; omega
+    rw [if_neg (by rw [this]; decide)]
+    simp [List.getElem?_eq_none (show xs.length ≤ i by omega)]
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -654,6 +805,15 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_min => exact jlink_nat_min
   case int_neg => exact jlink_int_neg
   case option_get_d => exact jlink_option_get_d
+  case nat_repr => exact jlink_nat_repr
+  case int_repr => exact jlink_int_repr
+  case char_to_nat => exact jlink_char_to_nat
+  case char_eq => exact jlink_char_eq
+  case char_lt => exact jlink_char_lt
+  case char_le => exact jlink_char_le
+  case string_length => exact jlink_string_length
+  case list_length => exact jlink_list_length
+  case array_get_d => exact jlink_array_get_d
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
