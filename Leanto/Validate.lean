@@ -244,7 +244,7 @@ def tyWhy (t : IR.Ty) : String :=
 /-- Whether the denotation has the primitive `op` at some result type. -/
 def primCovered (op : IR.Prim) : Bool :=
   Denote.isHinted op ||
-    [Denote.STy.nat, .int, .bool, .string, .list .nat, .prod .nat .nat].any fun t => (Denote.denPrim op t).isSome
+    [Denote.STy.nat, .int, .bool, .string, .list .nat, .prod .nat .nat].any fun t => (Denote.denPrim (U := ⟨fun _ => none, []⟩) op t).isSome
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
@@ -281,11 +281,23 @@ end
 def argProj (i : Nat) : String := "x" ++ String.join (List.replicate i ".2") ++ ".1"
 
 /-- The functions of `printed` that the kernel accepts as the denotation of
-their plain IR, and why each other one is not. -/
-def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
+their plain IR, and why each other one is not. `univText` defines
+`leantoDenU`, the universe of the program's user types. -/
+def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
+    (univText : String := "noncomputable def leantoDenU : Leanto.Denote.Univ := ⟨fun _ => none, []⟩\n") :
     IO (Std.HashMap Name String) := do
   let mut env := env
   let mut why : Std.HashMap Name String := {}
+  -- the universe of user types
+  let (envU, resU) ← elabChunk univText env
+  let errU ← match resU with
+    | .ok msgs => pure ((← errorTexts msgs).head?)
+    | .error e => pure (some e)
+  if let some e := errU then
+    for (f, _) in printed do
+      why := why.insert f.name s!"the universe of user types does not elaborate: {oneLine e}"
+    return why
+  env := envU
   -- the candidates: covered types, and their IR, name and meaning in the environment
   let mut cands : Array (IR.FnDecl × Name × Nat) := #[]
   let mut k := 0
@@ -302,7 +314,7 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
     let .ok env2 := r2 | why := why.insert f.name "its name is not a term"
     let args := " ".intercalate ((List.range f.params.length).map argProj)
     let fn := if f.params.isEmpty then s!"fun _ => {g}" else s!"fun x => {g} {args}"
-    let semText := s!"noncomputable def leantoDenSem{k} : Leanto.Denote.FnSem := " ++
+    let semText := s!"noncomputable def leantoDenSem{k} : Leanto.Denote.FnSem leantoDenU := " ++
       s!"⟨[{", ".intercalate (ps.map (·.text))}], {r.text}, {fn}⟩\n"
     let (env3, res) ← elabChunk semText env2
     let err ← match res with
@@ -323,13 +335,13 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
     -- a chain of small definitions, each deferring to the one before: one
     -- `if` per function in a single term exceeds the elaborator's recursion
     -- depth on a large program
-    let mut gText := s!"noncomputable def leantoDenG{round}_0 : Leanto.Denote.Fns := fun _ => none\n"
+    let mut gText := s!"noncomputable def leantoDenG{round}_0 : Leanto.Denote.Fns leantoDenU := fun _ => none\n"
     let mut prev := s!"leantoDenG{round}_0"
     for (_, _, j) in live do
-      gText := gText ++ s!"noncomputable def leantoDenG{round}_{j} : Leanto.Denote.Fns := fun n =>\n" ++
+      gText := gText ++ s!"noncomputable def leantoDenG{round}_{j} : Leanto.Denote.Fns leantoDenU := fun n =>\n" ++
         s!"  if n = leantoDenName{j} then some leantoDenSem{j} else {prev} n\n"
       prev := s!"leantoDenG{round}_{j}"
-    gText := gText ++ s!"noncomputable def leantoDenG{round} : Leanto.Denote.Fns := {prev}\n"
+    gText := gText ++ s!"noncomputable def leantoDenG{round} : Leanto.Denote.Fns leantoDenU := {prev}\n"
     let (envG, resG) ← elabChunk gText env
     let errG ← match resG with
       | .ok msgs => pure ((← errorTexts msgs).head?)
@@ -349,7 +361,7 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name)) :
       -- Correctness/Transcription/Sound.lean); each entry is `G`'s, by the kernel
       let part := ((f.name :: Transcribe.callsS f.body).eraseDups).filterMap (index[·]?)
       let gPart := part.foldr (fun i acc => s!"(Leanto.Denote.Fns.cons leantoDenName{i} leantoDenSem{i} {acc})")
-        "Leanto.Denote.Fns.nil"
+        "(Leanto.Denote.Fns.nil (U := leantoDenU))"
       let subProof := part.foldr (fun _ acc => s!"(Leanto.Denote.Sub_cons (by kernel_rfl) {acc})")
         "(Leanto.Denote.Sub_nil _)"
       let thm := s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++

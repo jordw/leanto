@@ -33,31 +33,101 @@ primitives of `denPrim`.
 namespace Leanto.Denote
 
 open Leanto.IR
+open Leanto.IR.Eval (Val)
 open Lean (Name)
 
-/-- The IR types the denotation covers. -/
+/-- The IR types the denotation covers: a user type by its name, its Lean
+type and values given by a universe (`TyMap`, `Univ`). -/
 inductive STy where
   | nat | int | bool | string | unit
   | list (t : STy)
   | option (t : STy)
   | prod (a b : STy)
+  | user (n : Name)
   deriving DecidableEq, Repr, Inhabited
 
+/-- A user type of the program: its Lean type and the IR value each of its
+values is (generated per program by `gen --validate`, its facts checked by the
+kernel: `Correctness.Transcription.UnivOk`). -/
+structure UTy where
+  T : Type
+  enc : T → Val
+
+/-- The user types, by the IR's name. -/
+abbrev TyMap := Name → Option UTy
+
+/-- The Lean type of a user type (`PUnit` for a name the map does not give). -/
+@[reducible] def UT : Option UTy → Type
+  | some u => u.T
+  | none => PUnit
+
 /-- The Lean type of an `STy`: the type the transcription prints for it. -/
-@[reducible] def STy.T : STy → Type
+@[reducible] def STy.T (M : TyMap) : STy → Type
   | .nat => Nat
   | .int => Int
   | .bool => Bool
   | .string => String
   | .unit => Unit
-  | .list t => List t.T
-  | .option t => Option t.T
-  | .prod a b => a.T × b.T
+  | .list t => List (t.T M)
+  | .option t => Option (t.T M)
+  | .prod a b => a.T M × b.T M
+  | .user n => UT (M n)
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
-@[reducible] def Ts : List STy → Type
+@[reducible] def Ts (M : TyMap) : List STy → Type
   | [] => Unit
-  | t :: ts => t.T × Ts ts
+  | t :: ts => t.T M × Ts M ts
+
+/-- A constructor of a user type: its IR name, its fields (IR names and types,
+in the order a `construct` gives them), and the Lean constructor, uncurried. -/
+structure CtorInfo (M : TyMap) (n : Name) where
+  name : String
+  fields : List (String × STy)
+  make : Ts M (fields.map Prod.snd) → (STy.user n).T M
+
+/-- One alternative per constructor, from its fields: what a `match` on a user
+type gives its eliminator. -/
+@[reducible] def Arms (M : TyMap) (n : Name) (β : Type) : List (CtorInfo M n) → Type
+  | [] => PUnit
+  | c :: cs => (Ts M (c.fields.map Prod.snd) → β) × Arms M n β cs
+
+/-- A user type's constructors, its eliminator (Lean's `match`, one
+alternative per constructor in order), and, for a structure, its one
+constructor and the fields of a value. -/
+structure UDef (M : TyMap) (n : Name) where
+  ctors : List (CtorInfo M n)
+  elim : {β : Type} → (STy.user n).T M → Arms M n β ctors → β
+  proj : Option ((c : CtorInfo M n) × ((STy.user n).T M → Ts M (c.fields.map Prod.snd)))
+
+/-- A user type's constructors, by name: the first with the name `n` in `ds`. -/
+def findDef {M : TyMap} : List ((m : Name) × UDef M m) → (n : Name) → Option (UDef M n)
+  | [], _ => none
+  | ⟨m, d⟩ :: ds, n => if h : m = n then some (h ▸ d) else findDef ds n
+
+/-- The user types of a program: their Lean types and values (`M`) and their
+constructors (`defs`). -/
+structure Univ where
+  M : TyMap
+  defs : List ((n : Name) × UDef M n)
+
+/-- The constructors of the user type `n`, if the universe gives them. -/
+def Univ.D (U : Univ) (n : Name) : Option (UDef U.M n) := findDef U.defs n
+
+/-- A value that is never `.undef` (a declared name before its assignment):
+a user type's encoder, if it returned `.undef`, is read as `.unit`. -/
+def notUndef : Val → Val
+  | .undef => .unit
+  | v => v
+
+/-- A value of a user type, as an IR value, by its encoder. -/
+def UEnc : (o : Option UTy) → UT o → Val
+  | some u, x => notUndef (u.enc x)
+  | none, _ => .unit
+
+/-- The first constructor named `c`. -/
+def ctorNamed {M : TyMap} {n : Name} : List (CtorInfo M n) → String → Option (CtorInfo M n)
+  | [], _ => none
+  | ci :: cs, c => if ci.name = c then some ci else ctorNamed cs c
 
 /-- The covered type an IR type is, if it is one. -/
 def ofTy : Ty → Option STy
@@ -72,6 +142,7 @@ def ofTy : Ty → Option STy
     match ofTy a, ofTy b with
     | some a', some b' => some (.prod a' b')
     | _, _ => none
+  | .named n [] => some (.user n)
   | _ => none
 
 /-- The parameters of a function, as a context of covered types. -/
@@ -82,37 +153,40 @@ def ofParams : List (String × Ty) → Option (List (String × STy))
     | some u, some us => some ((n, u) :: us)
     | _, _ => none
 
+section
+variable {U : Univ}
+
 /-- A context: the locals in scope, the innermost first (as the evaluator's
 environment), and their covered types. -/
 abbrev Cx := List (String × STy)
 
 /-- The values of a context's locals. -/
-abbrev Ctx (Γ : Cx) : Type := Ts (Γ.map Prod.snd)
+abbrev Ctx (M : TyMap) (Γ : Cx) : Type := Ts M (Γ.map Prod.snd)
 
 /-- A function's meaning: its parameter types, its result type, and the Lean
 function (uncurried: the arguments as one tuple). -/
-structure FnSem where
+structure FnSem (U : Univ) where
   ps : List STy
   r : STy
-  fn : Ts ps → r.T
+  fn : Ts U.M ps → (r.T U.M)
 
 /-- What the functions a body calls mean. -/
-abbrev Fns := Name → Option FnSem
+abbrev Fns (U : Univ) := Name → Option (FnSem U)
 
 /-- No function. -/
-def Fns.nil : Fns := fun _ => none
+def Fns.nil : Fns U := fun _ => none
 
 /-- `G` with `a` meaning `s`. -/
-def Fns.cons (a : Name) (s : FnSem) (G : Fns) : Fns := fun n => if n = a then some s else G n
+def Fns.cons (a : Name) (s : FnSem U) (G : Fns U) : Fns U := fun n => if n = a then some s else G n
 
 /-- `G'` is part of `G`: every function `G'` gives a meaning, `G` gives the same. -/
-def Sub (G' G : Fns) : Prop := ∀ n s, G' n = some s → G n = some s
+def Sub (G' G : Fns U) : Prop := ∀ n s, G' n = some s → G n = some s
 
-theorem Sub_nil (G : Fns) : Sub Fns.nil G := by
+theorem Sub_nil (G : Fns U) : Sub Fns.nil G := by
   intro n s h
   cases h
 
-theorem Sub_cons {G' G : Fns} {a : Name} {s : FnSem} (h : G a = some s) (t : Sub G' G) :
+theorem Sub_cons {G' G : Fns U} {a : Name} {s : FnSem U} (h : G a = some s) (t : Sub G' G) :
     Sub (Fns.cons a s G') G := by
   intro n s' h'
   unfold Fns.cons at h'
@@ -125,15 +199,15 @@ theorem Sub_cons {G' G : Fns} {a : Name} {s : FnSem} (h : G a = some s) (t : Sub
     exact t n s' h'
 
 /-- The value of a local: the first binding of `n`, at type `t`. -/
-def denVar : (Γ : Cx) → String → (t : STy) → Option (Ctx Γ → t.T)
+def denVar : (Γ : Cx) → String → (t : STy) → Option (Ctx U.M Γ → (t.T U.M))
   | [], _, _ => none
   | (m, u) :: Γ, n, t =>
     if m = n then
-      if h : u = t then some (fun ρ => cast (congrArg STy.T h) ρ.1) else none
+      if h : u = t then some (fun ρ => cast (congrArg (STy.T U.M) h) ρ.1) else none
     else (denVar Γ n t).map (fun g ρ => g ρ.2)
 
 /-- The value of a literal at type `t`. -/
-def denLit : Lit → (t : STy) → Option t.T
+def denLit : Lit → (t : STy) → Option (t.T U.M)
   | .nat n, .nat => some n
   | .str s, .string => some s
   | .bool b, .bool => some b
@@ -142,7 +216,7 @@ def denLit : Lit → (t : STy) → Option t.T
 
 /-- A primitive returning type `t`: the types of its arguments and the Lean
 function it is (as the transcription prints it). -/
-def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts ts → t.T))
+def denPrim (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts U.M ts → (t.T U.M)))
   | .nat =>
     if op = .nat_add then some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
     else if op = .nat_sub then some ⟨[.nat, .nat], fun x => x.1 - x.2.1⟩
@@ -189,24 +263,12 @@ def lookupTy : Cx → String → Option STy
   | [], _ => none
   | (m, u) :: Γ, n => if m = n then some u else lookupTy Γ n
 
-/-- The type an expression has where the expression shows it (a local, a
-call, a literal): a hint for the primitives whose argument types their result
-type does not fix. Part of no proof: a wrong hint only makes the denotation
-refuse. -/
-def synTy (G : Fns) (Γ : Cx) : Expr → Option STy
-  | .var n => lookupTy Γ n
-  | .call fn _ => (G fn).map (·.r)
-  | .lit (.nat _) => some .nat
-  | .lit (.str _) => some .string
-  | .lit (.bool _) => some .bool
-  | _ => none
-
 /-- The primitives whose argument types are hinted (`denPrimH`). -/
 def isHinted (op : Prim) : Bool :=
   op = .list_length || op = .list_is_empty || op = .prod_fst || op = .prod_snd
 
 /-- A primitive returning `t` whose argument types `hs` are not fixed by `t`. -/
-def denPrimH (op : Prim) (t : STy) : List STy → Option ((ts : List STy) × (Ts ts → t.T))
+def denPrimH (op : Prim) (t : STy) : List STy → Option ((ts : List STy) × (Ts U.M ts → (t.T U.M)))
   | [.list u] =>
     match t with
     | .nat => if op = .list_length then some ⟨[.list u], fun x => x.1.length⟩ else none
@@ -214,15 +276,15 @@ def denPrimH (op : Prim) (t : STy) : List STy → Option ((ts : List STy) × (Ts
     | _ => none
   | [.prod a b] =>
     if op = .prod_fst then
-      if h : a = t then some ⟨[.prod a b], fun x => cast (congrArg STy.T h) x.1.1⟩ else none
+      if h : a = t then some ⟨[.prod a b], fun x => cast (congrArg (STy.T U.M) h) x.1.1⟩ else none
     else if op = .prod_snd then
-      if h : b = t then some ⟨[.prod a b], fun x => cast (congrArg STy.T h) x.1.2⟩ else none
+      if h : b = t then some ⟨[.prod a b], fun x => cast (congrArg (STy.T U.M) h) x.1.2⟩ else none
     else none
   | _ => none
 
 /-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
 at the hinted argument types. -/
-def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts ts → t.T)) :=
+def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
   match denPrim op t with
   | some r => some r
   | none => if isHinted op then hs.bind (denPrimH op t) else none
@@ -236,7 +298,7 @@ def ctorFields : STy → String → Option (List (String × STy))
   | _, _ => none
 
 /-- The first field named `f` of a constructor's field values. -/
-def fieldGet : (fs : List (String × STy)) → String → Option ((u : STy) × (Ts (fs.map Prod.snd) → u.T))
+def fieldGet : (fs : List (String × STy)) → String → Option ((u : STy) × (Ts U.M (fs.map Prod.snd) → (u.T U.M)))
   | [], _ => none
   | (g, u) :: fs, f =>
     if g = f then some ⟨u, fun x => x.1⟩
@@ -245,7 +307,7 @@ def fieldGet : (fs : List (String × STy)) → String → Option ((u : STy) × (
 /-- The context an arm's body runs in: each bound field prepended, in order
 (as the evaluator's `foldlM` does). -/
 def bindCtx (fs : List (String × STy)) :
-    (Γ : Cx) → List (String × String) → Option ((Γ' : Cx) × (Ts (fs.map Prod.snd) → Ctx Γ → Ctx Γ'))
+    (Γ : Cx) → List (String × String) → Option ((Γ' : Cx) × (Ts U.M (fs.map Prod.snd) → Ctx U.M Γ → Ctx U.M Γ'))
   | Γ, [] => some ⟨Γ, fun _ ρ => ρ⟩
   | Γ, (f, l) :: bs =>
     match fieldGet fs f with
@@ -268,8 +330,8 @@ def matchOpt {α β : Type} (o : Option α) (n : Unit → β) (c : α → β) : 
   | some a => c a
 
 /-- A constructor's branch: its arm, or else the default. -/
-def pickArm {Γ : Cx} {r : STy} {F : Type} (a : Option (F → Ctx Γ → r.T)) (d : Option (Ctx Γ → r.T)) :
-    Option (F → Ctx Γ → r.T) :=
+def pickArm {Γ : Cx} {r : STy} {F : Type} (a : Option (F → Ctx U.M Γ → (r.T U.M))) (d : Option (Ctx U.M Γ → (r.T U.M))) :
+    Option (F → Ctx U.M Γ → (r.T U.M)) :=
   match a with
   | some g => some g
   | none => d.map fun g _ => g
@@ -280,30 +342,67 @@ def isNatCmp (op : Prim) : Bool := op = .nat_lt || op = .nat_le || op = .nat_eq
 def isIntCmp (op : Prim) : Bool := op = .int_lt || op = .int_le || op = .int_eq
 
 /-- An `if` on a `Nat` comparison: a `dite` on the proposition it decides. -/
-def natIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Nat) (gt ge : Ctx Γ → r.T) :
-    Option (Ctx Γ → r.T) :=
+def natIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx U.M Γ → Nat) (gt ge : Ctx U.M Γ → (r.T U.M)) :
+    Option (Ctx U.M Γ → (r.T U.M)) :=
   if op = .nat_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
   else if op = .nat_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
   else if op = .nat_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
   else none
 
 /-- An `if` on an `Int` comparison. -/
-def intIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx Γ → Int) (gt ge : Ctx Γ → r.T) :
-    Option (Ctx Γ → r.T) :=
+def intIf (op : Prim) {Γ : Cx} {r : STy} (ga gb : Ctx U.M Γ → Int) (gt ge : Ctx U.M Γ → (r.T U.M)) :
+    Option (Ctx U.M Γ → (r.T U.M)) :=
   if op = .int_lt then some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
   else if op = .int_le then some fun ρ => if _h : ga ρ ≤ gb ρ then gt ρ else ge ρ
   else if op = .int_eq then some fun ρ => if _h : ga ρ = gb ρ then gt ρ else ge ρ
   else none
 
 /-- An `if` on any other Boolean: `c = true`. -/
-def boolIf {Γ : Cx} {r : STy} (gc : Option (Ctx Γ → Bool)) (gt ge : Ctx Γ → r.T) :
-    Option (Ctx Γ → r.T) :=
+def boolIf {Γ : Cx} {r : STy} (gc : Option (Ctx U.M Γ → Bool)) (gt ge : Ctx U.M Γ → (r.T U.M)) :
+    Option (Ctx U.M Γ → (r.T U.M)) :=
   gc.map fun gc ρ => if _h : gc ρ = true then gt ρ else ge ρ
+
+/-- The type an expression has where the expression shows it (a local, a
+call, a literal): a hint for the primitives whose argument types their result
+type does not fix. Part of no proof: a wrong hint only makes the denotation
+refuse. -/
+def synTy (G : Fns U) (Γ : Cx) : Expr → Option STy
+  | .var n => lookupTy Γ n
+  | .call fn _ => (G fn).map (·.r)
+  | .lit (.nat _) => some .nat
+  | .lit (.str _) => some .string
+  | .lit (.bool _) => some .bool
+  | .field e f =>
+    match synTy G Γ e with
+    | some (.user n) =>
+      match U.D n with
+      | some d =>
+        match d.proj with
+        | some ⟨ci, _⟩ => (fieldGet (U := U) ci.fields f).map (·.1)
+        | none => none
+      | none => none
+    | _ => none
+  | _ => none
+
+/-- The alternatives of a `match` on a user type, one per constructor: its
+arm (`arm`, as `denArm` gives it), else the default. -/
+def armsFor {n : Name} {Γ : Cx} {r : STy}
+    (arm : (c : CtorInfo U.M n) → Option (Option (Ts U.M (c.fields.map Prod.snd) → Ctx U.M Γ → r.T U.M)))
+    (gd : Option (Ctx U.M Γ → r.T U.M)) :
+    (cs : List (CtorInfo U.M n)) → Option (Ctx U.M Γ → Arms U.M n (r.T U.M) cs)
+  | [] => some fun _ => PUnit.unit
+  | c :: cs =>
+    match arm c with
+    | none => none
+    | some a =>
+      match pickArm a gd, armsFor arm gd cs with
+      | some f, some fs => some fun ρ => (fun x => f x ρ, fs ρ)
+      | _, _ => none
 
 mutual
 
 /-- The Lean function an expression denotes at type `t` in context `Γ`. -/
-def denE (G : Fns) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx Γ → t.T)
+def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx U.M Γ → (t.T U.M))
   | 0, _, _, _ => none
   | _ + 1, Γ, .var n, t => denVar Γ n t
   | _ + 1, _, .lit l, t => (denLit l t).map fun x _ => x
@@ -315,12 +414,40 @@ def denE (G : Fns) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx Γ
     match G fn with
     | none => none
     | some s =>
-      if h : s.r = t then (denArgs G k Γ args s.ps).map fun ga ρ => cast (congrArg STy.T h) (s.fn (ga ρ))
+      if h : s.r = t then (denArgs G k Γ args s.ps).map fun ga ρ => cast (congrArg (STy.T U.M) h) (s.fn (ga ρ))
       else none
+  | k + 1, Γ, .construct ty c args, .user n =>
+    if ty = n then
+      match U.D n with
+      | none => none
+      | some d =>
+        match ctorNamed d.ctors c with
+        | none => none
+        | some ci =>
+          if args.map Prod.fst = ci.fields.map Prod.fst then
+            (denArgs G k Γ (args.map Prod.snd) (ci.fields.map Prod.snd)).map fun ga ρ => ci.make (ga ρ)
+          else none
+    else none
+  | k + 1, Γ, .field e f, t =>
+    match synTy G Γ e with
+    | some (.user n) =>
+      match U.D n with
+      | some d =>
+        match d.proj with
+        | some ⟨ci, un⟩ =>
+          match fieldGet ci.fields f with
+          | some ⟨u, get⟩ =>
+            if h : u = t then
+              (denE G k Γ e (.user n)).map fun ge ρ => cast (congrArg (STy.T U.M) h) (get (un (ge ρ)))
+            else none
+          | none => none
+        | none => none
+      | none => none
+    | _ => none
   | _ + 1, _, _, _ => none
 
 /-- Arguments at the types `ts`. -/
-def denArgs (G : Fns) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx Γ → Ts ts)
+def denArgs (G : Fns U) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx U.M Γ → Ts U.M ts)
   | 0, _, _, _ => none
   | _ + 1, _, [], [] => some fun _ => ()
   | k + 1, Γ, e :: es, t :: ts =>
@@ -331,7 +458,7 @@ def denArgs (G : Fns) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → 
 
 /-- The Lean function a block denotes, returning type `r`: a block that
 ends in a `return`, or in an `if` or a `match` whose branches do. -/
-def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (Ctx Γ → r.T)
+def denB (G : Fns U) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (Ctx U.M Γ → (r.T U.M))
   | 0, _, _, _ => none
   | k + 1, Γ, [.return_ e], r => denE G k Γ e r
   | k + 1, Γ, [.if_ c t e], r =>
@@ -372,6 +499,14 @@ def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (C
             matchOpt (gs ρ) (fun _ => fn () ρ) (fun a => fs (a, ()) ρ)
         | _, _ => none
       | _, _, _, _ => none
+    | some (.user n) =>
+      match U.D n with
+      | none => none
+      | some d =>
+        match denE G k Γ s (.user n),
+            armsFor (fun c => denArm G k Γ c.name c.fields r arms) (dflt.bind fun dd => denB G k Γ dd r) d.ctors with
+        | some gs, some ga => some fun ρ => d.elim (gs ρ) (ga ρ)
+        | _, _ => none
     | _ => none
   | k + 1, Γ, .let_ n ty e :: rest@(_ :: _), r =>
     match ofTy ty with
@@ -384,8 +519,8 @@ def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (C
 
 /-- The first arm for constructor `c` (with fields `fs`): `some none` when
 there is none (the default runs), `none` when it does not denote. -/
-def denArm (G : Fns) : Nat → (Γ : Cx) → (c : String) → (fs : List (String × STy)) → (r : STy) →
-    List Arm → Option (Option (Ts (fs.map Prod.snd) → Ctx Γ → r.T))
+def denArm (G : Fns U) : Nat → (Γ : Cx) → (c : String) → (fs : List (String × STy)) → (r : STy) →
+    List Arm → Option (Option (Ts U.M (fs.map Prod.snd) → Ctx U.M Γ → (r.T U.M)))
   | 0, _, _, _, _, _ => none
   | _ + 1, _, _, _, _, [] => some none
   | k + 1, Γ, c, fs, r, .mk c' binds body :: arms =>
@@ -405,21 +540,23 @@ def denDepth : Nat := 100000
 
 /-- The Lean function a function of the IR denotes, at parameter types `ps`
 and result type `r`. -/
-def denFn (G : Fns) (params : List (String × Ty)) (ret : Ty) (body : List Stmt)
-    (ps : List STy) (r : STy) : Option (Ts ps → r.T) :=
+def denFn (G : Fns U) (params : List (String × Ty)) (ret : Ty) (body : List Stmt)
+    (ps : List STy) (r : STy) : Option (Ts U.M ps → (r.T U.M)) :=
   match ofParams params with
   | none => none
   | some Γ =>
     if h : Γ.map Prod.snd = ps then
       if ofTy ret = some r then
-        (denB G denDepth Γ body r).map fun g x => g (cast (congrArg Ts h.symm) x)
+        (denB G denDepth Γ body r).map fun g x => g (cast (congrArg (Ts U.M) h.symm) x)
       else none
     else none
 
 /-- **The per-function fact** `gen --validate` proves by the kernel: the
 function `params ret body` of the IR denotes `s.fn`. -/
-def FnOk (G : Fns) (params : List (String × Ty)) (ret : Ty) (body : List Stmt) (s : FnSem) : Prop :=
+def FnOk (G : Fns U) (params : List (String × Ty)) (ret : Ty) (body : List Stmt) (s : FnSem U) : Prop :=
   ∃ g, denFn G params ret body s.ps s.r = some g ∧ ∀ x, s.fn x = g x
+
+end
 
 end Leanto.Denote
 
@@ -449,6 +586,7 @@ def STy.text : STy → String
   | .list t => s!"(Leanto.Denote.STy.list {t.text})"
   | .option t => s!"(Leanto.Denote.STy.option {t.text})"
   | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
+  | .user n => s!"(Leanto.Denote.STy.user `{n})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

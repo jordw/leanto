@@ -21,37 +21,130 @@ namespace Correctness.Transcription
 open Leanto.IR Leanto.IR.Eval Leanto.Denote Correctness.Eval
 open Lean (Name)
 
+section
+variable {U : Univ}
+
 /-- A Lean value of a covered type, as an IR value. -/
-def enc : (t : STy) → t.T → Val
+def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .nat, n => .nat n
   | .int, i => .int i
   | .bool, b => .bool b
   | .string, s => .str s
   | .unit, _ => .unit
-  | .list t, xs => .list (xs.map (enc t))
-  | .option t, o => .opt (o.map (enc t))
-  | .prod a b, x => .prod (enc a x.1) (enc b x.2)
+  | .list t, xs => .list (xs.map (enc M t))
+  | .option t, o => .opt (o.map (enc M t))
+  | .prod a b, x => .prod (enc M a x.1) (enc M b x.2)
+  | .user n, x => UEnc (M n) x
 
 /-- A tuple of arguments, as the IR values a call passes. -/
-def encs : (ts : List STy) → Ts ts → List Val
+def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
   | [], _ => []
-  | t :: ts, x => enc t x.1 :: encs ts x.2
+  | t :: ts, x => enc M t x.1 :: encs M ts x.2
 
 /-- A context's values, as the evaluator's environment. -/
-def encCtx : (Γ : Cx) → Ctx Γ → Env
+def encCtx (M : TyMap) : (Γ : Cx) → Ctx M Γ → Env
   | [], _ => []
-  | (n, t) :: Γ, ρ => (n, enc t ρ.1) :: encCtx Γ ρ.2
+  | (n, t) :: Γ, ρ => (n, enc M t ρ.1) :: encCtx M Γ ρ.2
 
-theorem enc_ne_undef (t : STy) (x : t.T) : enc t x ≠ .undef := by
-  cases t <;> simp [enc]
+/-- A constructor's field values, as `ctorOf` gives them. -/
+def encFields (M : TyMap) : (fs : List (String × STy)) → Ts M (fs.map Prod.snd) → List (String × Val)
+  | [], _ => []
+  | (f, u) :: fs, x => (f, enc M u x.1) :: encFields M fs x.2
+
+/-! ## The user types' facts
+
+`gen --validate` builds the universe of a program's user types (their Lean
+types, encoders, constructors, eliminators) and the kernel proves `UnivOk` of
+it: each constructor's value is the IR's record of its fields, the
+eliminator picks the alternative of the value's constructor, and a
+structure's fields are the record's. -/
+
+/-- `P` of every element. -/
+def AllL.{w} {α : Type w} (P : α → Prop) : List α → Prop
+  | [] => True
+  | a :: as => P a ∧ AllL P as
+
+/-- A constructor builds the IR's record of its fields. -/
+def CtorOk (M : TyMap) (n : Name) (c : CtorInfo M n) : Prop :=
+  ∀ x, enc M (.user n) (c.make x) = .rec_ n c.name (encFields M c.fields x)
+
+/-- `r`, the eliminator's result on `t`, is the alternative of the
+constructor `t` is built by, on its fields. -/
+def ElimAt {M : TyMap} {n : Name} {β : Type} (t : (STy.user n).T M) (r : β) :
+    (cs : List (CtorInfo M n)) → Arms M n β cs → Prop
+  | [], _ => False
+  | c :: cs, as => (∃ x, r = as.1 x ∧ t = c.make x) ∨ ElimAt t r cs as.2
+
+/-- A structure's value is the IR's record of the fields `proj` gives. -/
+def ProjOk (M : TyMap) (n : Name) :
+    Option ((c : CtorInfo M n) × ((STy.user n).T M → Ts M (c.fields.map Prod.snd))) → Prop
+  | none => True
+  | some ⟨c, un⟩ => ∀ t, enc M (.user n) t = .rec_ n c.name (encFields M c.fields (un t))
+
+/-- The facts of one user type. -/
+def UDefOk (M : TyMap) (n : Name) (d : UDef M n) : Prop :=
+  AllL (CtorOk M n) d.ctors ∧
+  (∀ (t : (STy.user n).T M) (β : Type) (as : Arms M n β d.ctors), ElimAt t (d.elim t as) d.ctors as) ∧
+  ProjOk M n d.proj
+
+/-- **The facts of every user type of the universe**, which `gen --validate`
+has the kernel prove. -/
+def UnivOk (U : Univ) : Prop := AllL (fun (e : (m : Name) × UDef U.M m) => UDefOk U.M e.1 e.2) U.defs
+
+theorem findDef_ok {M : TyMap} : ∀ (ds : List ((m : Name) × UDef M m)) (n : Name) (d : UDef M n),
+    AllL (fun (e : (m : Name) × UDef M m) => UDefOk M e.1 e.2) ds → findDef ds n = some d → UDefOk M n d
+  | [], _, _, _, h => by simp [findDef] at h
+  | ⟨m, d'⟩ :: ds, n, d, ⟨h1, h2⟩, h => by
+    unfold findDef at h
+    by_cases hm : m = n
+    · subst hm
+      simp only [dite_true, Option.some.injEq] at h
+      subst h
+      exact h1
+    · simp only [hm, dite_false] at h
+      exact findDef_ok ds n d h2 h
+
+theorem univ_ok {U : Univ} (hU : UnivOk U) {n : Name} {d : UDef U.M n} (h : U.D n = some d) :
+    UDefOk U.M n d :=
+  findDef_ok U.defs n d hU h
+
+theorem allL_mem.{w} {α : Type w} {P : α → Prop} : ∀ {xs : List α} {a : α}, AllL P xs → a ∈ xs → P a
+  | _ :: _, _, ⟨h, _⟩, .head _ => h
+  | _ :: _, _, ⟨_, h⟩, .tail _ m => allL_mem h m
+
+theorem ctorNamed_mem {M : TyMap} {n : Name} : ∀ {cs : List (CtorInfo M n)} {c : String} {ci : CtorInfo M n},
+    ctorNamed cs c = some ci → ci ∈ cs ∧ ci.name = c
+  | [], _, _, h => by simp [ctorNamed] at h
+  | c0 :: cs, c, ci, h => by
+    unfold ctorNamed at h
+    by_cases hc : c0.name = c
+    · simp only [hc, ite_true, Option.some.injEq] at h
+      subst h
+      exact ⟨.head _, hc⟩
+    · simp only [hc, ite_false] at h
+      obtain ⟨hm, hn⟩ := ctorNamed_mem h
+      exact ⟨.tail _ hm, hn⟩
+
+theorem notUndef_ne (v : Val) : notUndef v ≠ .undef := by
+  cases v <;> simp [notUndef]
+
+theorem UEnc_ne : ∀ (o : Option UTy) (x : UT o), UEnc o x ≠ .undef
+  | some _, _ => notUndef_ne _
+  | none, _ => by simp [UEnc]
+
+theorem enc_ne_undef (t : STy) (x : (t.T U.M)) : enc U.M t x ≠ .undef := by
+  cases t with
+  | user n => exact UEnc_ne _ _
+  | _ => simp [enc]
 
 /-- A covered type's values pass `coerce` unchanged. -/
-theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : u.T) : coerce ty (enc u x) = enc u x := by
-  cases ty <;> simp only [ofTy, reduceCtorEq] at h
+theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : (u.T U.M)) : coerce ty (enc U.M u x) = enc U.M u x := by
+  cases ty <;> (try simp only [ofTy, reduceCtorEq] at h)
   all_goals first
     | (cases h; rfl)
     | (rename_i t; cases ht : ofTy t <;> rw [ht] at h <;> simp at h; subst h; rfl)
     | (rename_i a b; cases ha : ofTy a <;> cases hb : ofTy b <;> rw [ha, hb] at h <;> simp at h; subst h; rfl)
+    | (rename_i n args; cases args <;> simp [ofTy] at h; subst h; rfl)
 
 theorem lookup_cons_eq' (n : String) (v : Val) (env : Env) : List.lookup n ((n, v) :: env) = some v := by
   simp [List.lookup]
@@ -62,8 +155,8 @@ theorem lookup_cons_ne' {n m : String} (v : Val) (env : Env) (h : m ≠ n) :
   simp [List.lookup, this]
 
 /-- A local the denotation reads is the evaluator's binding of it. -/
-theorem denVar_lookup : ∀ (Γ : Cx) (n : String) (t : STy) (g : Ctx Γ → t.T), denVar Γ n t = some g →
-    ∀ ρ, (encCtx Γ ρ).lookup n = some (enc t (g ρ))
+theorem denVar_lookup : ∀ (Γ : Cx) (n : String) (t : STy) (g : Ctx U.M Γ → (t.T U.M)), denVar Γ n t = some g →
+    ∀ ρ, (encCtx U.M Γ ρ).lookup n = some (enc U.M t (g ρ))
   | [], _, _, _, h, _ => by simp [denVar] at h
   | (m, u) :: Γ, n, t, g, h, ρ => by
     unfold denVar at h
@@ -87,17 +180,17 @@ theorem denVar_lookup : ∀ (Γ : Cx) (n : String) (t : STy) (g : Ctx Γ → t.T
         rw [lookup_cons_ne' _ _ hm]
         exact denVar_lookup Γ n t g' hg ρ.2
 
-theorem lookupVar_den {Γ : Cx} {n : String} {t : STy} {g : Ctx Γ → t.T} (h : denVar Γ n t = some g)
-    (ρ : Ctx Γ) (p : Program) (s : EvalState) :
-    runM (lookupVar (encCtx Γ ρ) n) p s = .ok (enc t (g ρ), s) := by
+theorem lookupVar_den {Γ : Cx} {n : String} {t : STy} {g : Ctx U.M Γ → (t.T U.M)} (h : denVar Γ n t = some g)
+    (ρ : Ctx U.M Γ) (p : Program) (s : EvalState) :
+    runM (lookupVar (encCtx U.M Γ ρ) n) p s = .ok (enc U.M t (g ρ), s) := by
   unfold lookupVar
   rw [denVar_lookup Γ n t g h ρ]
   have := enc_ne_undef t (g ρ)
-  generalize enc t (g ρ) = w at this ⊢
+  generalize enc U.M t (g ρ) = w at this ⊢
   cases w <;> first | exact absurd rfl this | rfl
 
 /-- A literal is its value. -/
-theorem denLit_val {l : Lit} {t : STy} {x : t.T} (h : denLit l t = some x) : litVal l = enc t x := by
+theorem denLit_val {l : Lit} {t : STy} {x : (t.T U.M)} (h : denLit l t = some x) : litVal l = enc U.M t x := by
   cases l <;> cases t <;> simp [denLit] at h <;> first | (subst h; rfl) | rfl
 
 
@@ -138,113 +231,113 @@ theorem arms_bool_or' {ap : Val → List Val → EvalM Val} {p : Program} {s s' 
   rfl
 
 /-- A primitive, run by its arm on encoded arguments, returns the encoding of `f`. -/
-abbrev PrimSem (op : Prim) (t : STy) (ts : List STy) (f : Ts ts → t.T) : Prop :=
-  ∀ (ap : Val → List Val → EvalM Val) (x : Ts ts) (p : Program) (s s' : EvalState) (v : Val),
-    runM (evalPrimArms ap op (encs ts x)) p s = .ok (v, s') → v = enc t (f x)
+abbrev PrimSem (M : TyMap) (op : Prim) (t : STy) (ts : List STy) (f : Ts M ts → t.T M) : Prop :=
+  ∀ (ap : Val → List Val → EvalM Val) (x : Ts M ts) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrimArms ap op (encs M ts x)) p s = .ok (v, s') → v = enc M t (f x)
 
-theorem prim_nat_add : PrimSem .nat_add .nat [.nat, .nat] (fun x => x.1 + x.2.1) := by
+theorem prim_nat_add : PrimSem U.M .nat_add .nat [.nat, .nat] (fun x => x.1 + x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_add h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_sub : PrimSem .nat_sub .nat [.nat, .nat] (fun x => x.1 - x.2.1) := by
+theorem prim_nat_sub : PrimSem U.M .nat_sub .nat [.nat, .nat] (fun x => x.1 - x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_sub h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_mul : PrimSem .nat_mul .nat [.nat, .nat] (fun x => x.1 * x.2.1) := by
+theorem prim_nat_mul : PrimSem U.M .nat_mul .nat [.nat, .nat] (fun x => x.1 * x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_mul h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_div : PrimSem .nat_div .nat [.nat, .nat] (fun x => x.1 / x.2.1) := by
+theorem prim_nat_div : PrimSem U.M .nat_div .nat [.nat, .nat] (fun x => x.1 / x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_div h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_mod : PrimSem .nat_mod .nat [.nat, .nat] (fun x => x.1 % x.2.1) := by
+theorem prim_nat_mod : PrimSem U.M .nat_mod .nat [.nat, .nat] (fun x => x.1 % x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_mod h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_eq : PrimSem .nat_eq .bool [.nat, .nat] (fun x => decide (x.1 = x.2.1)) := by
+theorem prim_nat_eq : PrimSem U.M .nat_eq .bool [.nat, .nat] (fun x => decide (x.1 = x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_eq h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_lt : PrimSem .nat_lt .bool [.nat, .nat] (fun x => decide (x.1 < x.2.1)) := by
+theorem prim_nat_lt : PrimSem U.M .nat_lt .bool [.nat, .nat] (fun x => decide (x.1 < x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_lt h
   cases ha; cases hb; exact hv
 
-theorem prim_nat_le : PrimSem .nat_le .bool [.nat, .nat] (fun x => decide (x.1 ≤ x.2.1)) := by
+theorem prim_nat_le : PrimSem U.M .nat_le .bool [.nat, .nat] (fun x => decide (x.1 ≤ x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_nat_le h
   cases ha; cases hb; exact hv
 
-theorem prim_int_add : PrimSem .int_add .int [.int, .int] (fun x => x.1 + x.2.1) := by
+theorem prim_int_add : PrimSem U.M .int_add .int [.int, .int] (fun x => x.1 + x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_add h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_sub : PrimSem .int_sub .int [.int, .int] (fun x => x.1 - x.2.1) := by
+theorem prim_int_sub : PrimSem U.M .int_sub .int [.int, .int] (fun x => x.1 - x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_sub h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_mul : PrimSem .int_mul .int [.int, .int] (fun x => x.1 * x.2.1) := by
+theorem prim_int_mul : PrimSem U.M .int_mul .int [.int, .int] (fun x => x.1 * x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_mul h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_div : PrimSem .int_div .int [.int, .int] (fun x => x.1 / x.2.1) := by
+theorem prim_int_div : PrimSem U.M .int_div .int [.int, .int] (fun x => x.1 / x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_div h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_mod : PrimSem .int_mod .int [.int, .int] (fun x => x.1 % x.2.1) := by
+theorem prim_int_mod : PrimSem U.M .int_mod .int [.int, .int] (fun x => x.1 % x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_mod h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_eq : PrimSem .int_eq .bool [.int, .int] (fun x => decide (x.1 = x.2.1)) := by
+theorem prim_int_eq : PrimSem U.M .int_eq .bool [.int, .int] (fun x => decide (x.1 = x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_eq h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_lt : PrimSem .int_lt .bool [.int, .int] (fun x => decide (x.1 < x.2.1)) := by
+theorem prim_int_lt : PrimSem U.M .int_lt .bool [.int, .int] (fun x => decide (x.1 < x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_lt h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_int_le : PrimSem .int_le .bool [.int, .int] (fun x => decide (x.1 ≤ x.2.1)) := by
+theorem prim_int_le : PrimSem U.M .int_le .bool [.int, .int] (fun x => decide (x.1 ≤ x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_int_le h
   rw [intV_int' ha, intV_int' hb] at hv; exact hv
 
-theorem prim_string_append : PrimSem .string_append .string [.string, .string] (fun x => x.1 ++ x.2.1) := by
+theorem prim_string_append : PrimSem U.M .string_append .string [.string, .string] (fun x => x.1 ++ x.2.1) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_string_append h
   cases ha; cases hb; exact hv
 
-theorem prim_bool_not : PrimSem .bool_not .bool [.bool] (fun x => !x.1) := by
+theorem prim_bool_not : PrimSem U.M .bool_not .bool [.bool] (fun x => !x.1) := by
   intro ap x p s s' v h
   obtain ⟨a, ha, hv, -⟩ := arms_bool_not h
   cases ha; exact hv
 
-theorem prim_bool_and : PrimSem .bool_and .bool [.bool, .bool] (fun x => x.1 && x.2.1) := by
+theorem prim_bool_and : PrimSem U.M .bool_and .bool [.bool, .bool] (fun x => x.1 && x.2.1) := by
   intro ap x p s s' v h
   exact arms_bool_and' h
 
-theorem prim_bool_or : PrimSem .bool_or .bool [.bool, .bool] (fun x => x.1 || x.2.1) := by
+theorem prim_bool_or : PrimSem U.M .bool_or .bool [.bool, .bool] (fun x => x.1 || x.2.1) := by
   intro ap x p s s' v h
   exact arms_bool_or' h
 
-theorem prim_list_nil (u : STy) : PrimSem .list_nil (.list u) [] (fun _ => []) := by
+theorem prim_list_nil (u : STy) : PrimSem U.M .list_nil (.list u) [] (fun _ => []) := by
   intro ap x p s s' v h
   exact (arms_list_nil h).1
 
-theorem prim_list_cons (u : STy) : PrimSem .list_cons (.list u) [u, .list u] (fun x => x.1 :: x.2.1) := by
+theorem prim_list_cons (u : STy) : PrimSem U.M .list_cons (.list u) [u, .list u] (fun x => x.1 :: x.2.1) := by
   intro ap x p s s' v h
   exact arms_list_cons' h
 
@@ -264,31 +357,31 @@ theorem arms_list_is_empty' {ap : Val → List Val → EvalM Val} {p : Program} 
     exact ⟨xs.toList, Or.inr (by simp), rfl, rfl⟩
   | _ => simp only [seqOf] at hx; exact (runM_failWith_ne hx).elim
 
-theorem prim_string_eq : PrimSem .string_eq .bool [.string, .string] (fun x => decide (x.1 = x.2.1)) := by
+theorem prim_string_eq : PrimSem U.M .string_eq .bool [.string, .string] (fun x => decide (x.1 = x.2.1)) := by
   intro ap x p s s' v h
   obtain ⟨a, b, ha, hb, hv, -⟩ := arms_string_eq h
   cases ha; cases hb; exact hv
 
-theorem prim_int_of_nat : PrimSem .int_of_nat .int [.nat] (fun x => Int.ofNat x.1) := by
+theorem prim_int_of_nat : PrimSem U.M .int_of_nat .int [.nat] (fun x => Int.ofNat x.1) := by
   intro ap x p s s' v h
   obtain ⟨a, ha, hv, -⟩ := arms_int_of_nat h
   cases ha; exact hv
 
-theorem prim_int_to_nat : PrimSem .int_to_nat .nat [.int] (fun x => x.1.toNat) := by
+theorem prim_int_to_nat : PrimSem U.M .int_to_nat .nat [.int] (fun x => x.1.toNat) := by
   intro ap x p s s' v h
   obtain ⟨a, ha, hv, -⟩ := arms_int_to_nat h
   rw [intV_int' ha] at hv; exact hv
 
-theorem prim_int_nat_abs : PrimSem .int_nat_abs .nat [.int] (fun x => x.1.natAbs) := by
+theorem prim_int_nat_abs : PrimSem U.M .int_nat_abs .nat [.int] (fun x => x.1.natAbs) := by
   intro ap x p s s' v h
   obtain ⟨a, ha, hv, -⟩ := arms_int_nat_abs h
   rw [intV_int' ha] at hv; exact hv
 
-theorem prim_prod_mk (a b : STy) : PrimSem .prod_mk (.prod a b) [a, b] (fun x => (x.1, x.2.1)) := by
+theorem prim_prod_mk (a b : STy) : PrimSem U.M .prod_mk (.prod a b) [a, b] (fun x => (x.1, x.2.1)) := by
   intro ap x p s s' v h
   exact (arms_prod_mk h).1
 
-theorem prim_list_length (u : STy) : PrimSem .list_length .nat [.list u] (fun x => x.1.length) := by
+theorem prim_list_length (u : STy) : PrimSem U.M .list_length .nat [.list u] (fun x => x.1.length) := by
   intro ap x p s s' v h
   obtain ⟨l, hl, hv, -⟩ := arms_list_length h
   rcases hl with hl | hl
@@ -298,7 +391,7 @@ theorem prim_list_length (u : STy) : PrimSem .list_length .nat [.list u] (fun x 
   · simp only [enc] at hl
     cases hl
 
-theorem prim_list_is_empty (u : STy) : PrimSem .list_is_empty .bool [.list u] (fun x => x.1.isEmpty) := by
+theorem prim_list_is_empty (u : STy) : PrimSem U.M .list_is_empty .bool [.list u] (fun x => x.1.isEmpty) := by
   intro ap x p s s' v h
   obtain ⟨l, hl, hv, -⟩ := arms_list_is_empty' h
   rcases hl with hl | hl
@@ -310,13 +403,13 @@ theorem prim_list_is_empty (u : STy) : PrimSem .list_is_empty .bool [.list u] (f
   · simp only [enc] at hl
     cases hl
 
-theorem prim_prod_fst (a b : STy) : PrimSem .prod_fst a [.prod a b] (fun x => x.1.1) := by
+theorem prim_prod_fst (a b : STy) : PrimSem U.M .prod_fst a [.prod a b] (fun x => x.1.1) := by
   intro ap x p s s' v h
   obtain ⟨y, z, hy, hv, -⟩ := arms_prod_fst h
   simp only [enc] at hy
   cases hy; exact hv
 
-theorem prim_prod_snd (a b : STy) : PrimSem .prod_snd b [.prod a b] (fun x => x.1.2) := by
+theorem prim_prod_snd (a b : STy) : PrimSem U.M .prod_snd b [.prod a b] (fun x => x.1.2) := by
   intro ap x p s s' v h
   obtain ⟨y, z, hy, hv, -⟩ := arms_prod_snd h
   simp only [enc] at hy
@@ -324,10 +417,10 @@ theorem prim_prod_snd (a b : STy) : PrimSem .prod_snd b [.prod a b] (fun x => x.
 
 /-- **Every primitive of `denPrim`**, evaluated by `evalPrim` on encoded
 arguments, returns the encoding of the Lean function the denotation gives it. -/
-theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts ts → t.T}
-    (h : denPrim op t = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts ts)
+theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}
+    (h : denPrim op t = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts U.M ts)
     (p : Program) (s s' : EvalState) (v : Val)
-    (hr : runM (evalPrim ap op (encs ts x)) p s = .ok (v, s')) : v = enc t (f x) := by
+    (hr : runM (evalPrim ap op (encs U.M ts x)) p s = .ok (v, s')) : v = enc U.M t (f x) := by
   have ha := evalPrim_ok _ _ _ _ _ _ _ hr
   clear hr
   cases t with
@@ -403,13 +496,13 @@ theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts ts → t.T}
     split at h
     · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_prod_mk a b ap x p s s' v ha
     simp at h
-  | unit | option _ => simp [denPrim] at h
+  | unit | option _ | user _ => simp [denPrim] at h
 
 /-- **Every primitive of `denPrimH`**, at any hinted argument types. -/
-theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f : Ts ts → t.T}
-    (h : denPrimH op t hs = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts ts)
+theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}
+    (h : denPrimH op t hs = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts U.M ts)
     (p : Program) (s s' : EvalState) (v : Val)
-    (hr : runM (evalPrim ap op (encs ts x)) p s = .ok (v, s')) : v = enc t (f x) := by
+    (hr : runM (evalPrim ap op (encs U.M ts x)) p s = .ok (v, s')) : v = enc U.M t (f x) := by
   have ha := evalPrim_ok _ _ _ _ _ _ _ hr
   clear hr
   unfold denPrimH at h
@@ -438,10 +531,10 @@ theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f 
   · simp at h
 
 /-- **Every primitive of `denPrimA`.** -/
-theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List STy} {f : Ts ts → t.T}
-    (h : denPrimA op t hs = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts ts)
+theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}
+    (h : denPrimA op t hs = some ⟨ts, f⟩) (ap : Val → List Val → EvalM Val) (x : Ts U.M ts)
     (p : Program) (s s' : EvalState) (v : Val)
-    (hr : runM (evalPrim ap op (encs ts x)) p s = .ok (v, s')) : v = enc t (f x) := by
+    (hr : runM (evalPrim ap op (encs U.M ts x)) p s = .ok (v, s')) : v = enc U.M t (f x) := by
   unfold denPrimA at h
   split at h
   · rename_i r hp; cases h; exact denPrim_sound hp ap x p s s' v hr
@@ -450,5 +543,7 @@ theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List
       | none => simp at h
       | some hs => exact denPrimH_sound h ap x p s s' v hr
     · simp at h
+
+end
 
 end Correctness.Transcription

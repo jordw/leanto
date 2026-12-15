@@ -74,15 +74,15 @@ transcription is a denotation: `G` gives `f` the meaning `sem` (its `f_ir`),
 the program agrees with `G` (`GOk`, checked by `gen --validate`), and `fn`
 (the Lean function, uncurried) is `f_ir` (`gen --validate`'s `f = f_ir`). -/
 theorem ts_end_to_end_den {ty : Types} {trees : Std.HashMap Name TFn} {p : Program} {f : Name}
-    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hok : tsE2eOk ty trees p f = true)
+    {U : Leanto.Denote.Univ} {G : Leanto.Denote.Fns U} {sem : Leanto.Denote.FnSem U} (hok : tsE2eOk ty trees p f = true)
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
-    {fn : Leanto.Denote.Ts sem.ps → sem.r.T} (hval : fn = sem.fn)
+    {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn)
     {dec : FnDecl} (hdec : p.fns[f]? = some dec)
-    (a : Leanto.Denote.Ts sem.ps) {targs : List TVal}
-    (hr : K.RepKL ty (K.sigKinds dec) (Correctness.Transcription.encs sem.ps a) targs)
-    {fuel : Nat} {v : Val} (hrun : evalCall p f (Correctness.Transcription.encs sem.ps a) fuel = .ok v) :
+    (a : Leanto.Denote.Ts U.M sem.ps) {targs : List TVal}
+    (hr : K.RepKL ty (K.sigKinds dec) (Correctness.Transcription.encs U.M sem.ps a) targs)
+    {fuel : Nat} {v : Val} (hrun : evalCall p f (Correctness.Transcription.encs U.M sem.ps a) fuel = .ok v) :
     ∃ n tv, tsCall ⟨trees⟩ n f targs = some tv ∧
-      Rep ty (Correctness.Transcription.enc sem.r (fn a)) tv :=
+      Rep ty (Correctness.Transcription.enc U.M sem.r (fn a)) tv :=
   ts_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn) hdec a hr hrun
 
 end Correctness.EndToEnd.TS

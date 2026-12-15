@@ -14,7 +14,9 @@ set_option linter.unusedVariables false
 def Fixtures.Deep.sumList_ir (x : (_root_.List _root_.Nat)) : _root_.Nat :=
   (match x with | [] => (0) | (head :: tail) => ((head + (Fixtures.Deep.sumList_ir (tail)))))
 
-def G : Fns := fun n =>
+def U : Univ := ⟨fun _ => none, []⟩
+
+def G : Fns U := fun n =>
   if n = `Fixtures.Deep.sumList then some ⟨[.list .nat], .nat, fun x => Fixtures.Deep.sumList_ir x.1⟩
   else none
 
