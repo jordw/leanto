@@ -37,11 +37,18 @@ def java : Lang where
     if o.jsonApi && runtime == .package then
       IO.eprintln "error: Java: --json api needs the runtime as a file (--runtime file): the runtime jar has no API JSON helpers (Codecs.apiDecode and the API codecs)"
       return .error 1
-    let (files, errors, _) := Java.generateLog mods (!o.noCodecs) (o.javaPackage.getD "") (runtime == .file) o.jsonApi
+    let (files, errors, trees) := Java.generateLog mods (!o.noCodecs) (o.javaPackage.getD "") (runtime == .file) o.jsonApi
     -- a body the tree (Leanto/Backend/JavaAst.lean) cannot carry is refused, located
     unless errors.isEmpty do
       for e in errors do IO.eprintln e
       return .error 1
+    -- `LEANTO_JAVA_AST_LOG=<file>`: append each body as printed and fully parenthesised
+    -- (tests/java-ast); no effect on the output
+    if let some path := (← IO.getEnv "LEANTO_JAVA_AST_LOG") then
+      let esc (t : String) : String := ((t.replace "\\" "\\\\").replace "\n" "\\n").replace "\t" "\\t"
+      let h ← IO.FS.Handle.mk path .append
+      for jf in trees do
+        h.putStrLn s!"{jf.name}\t{esc (Java.Ast.blockText jf.body 2)}\t{esc (Java.Ast.canonText jf.body 2)}"
     return .ok <| pkg o Runtime.java files
   endToEnd := some fun _ o mods plain fns =>
     let (_, _, trees) := Java.generateLog mods (!o.noCodecs) (o.javaPackage.getD "") true o.jsonApi
