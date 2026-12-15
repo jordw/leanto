@@ -219,11 +219,37 @@ def uintTpl (bits : Nat) (op : String) (rs : List (TExpr × Nat)) : Option (TExp
   | "of_nat", [a] => some (wrapU (wrapP a 1), 19)
   | _, _ => none
 
+/-- `sint<bits>_<op>` as the printer's `sintPrim` writes it (the subset: arithmetic,
+`div`/`mod` through `rt.sintDiv`/`sintMod`, comparisons, conversions). -/
+def sintTpl (bits : Nat) (op : String) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
+  let wrapS (e : TExpr) : TExpr := .gcall "BigInt.asIntN" [.num bits, e]
+  let bin (o : BinOp) : Option TExpr := match rs with
+    | [a, b] => some (.bin o (wrapP a 11) (wrapP b 12))
+    | _ => none
+  match op, rs with
+  | "add", _ => (bin .add).map (wrapS ·, 19)
+  | "sub", _ => (bin .sub).map (wrapS ·, 19)
+  | "mul", _ => (bin .mul).map (wrapS ·, 19)
+  | "div", [a, b] => some (wrapS (.rt "sintDiv" [wrapP a 1, wrapP b 1]), 19)
+  | "mod", [a, b] => some (wrapS (.rt "sintMod" [wrapP a 1, wrapP b 1]), 19)
+  | "eq", _ => (bin .eqq).map (·, 8)
+  | "lt", _ => (bin .lt).map (·, 9)
+  | "le", _ => (bin .le).map (·, 9)
+  | "to_nat", [a] => some (.rt "sintToNat" [wrapP a 1], 19)
+  | "to_int", [a] => some a
+  | "of_nat", [a] | "of_int", [a] => some (wrapS (wrapP a 1), 19)
+  | "to_sint8", [a] => some (.gcall "BigInt.asIntN" [.num 8, wrapP a 1], 19)
+  | "to_sint16", [a] => some (.gcall "BigInt.asIntN" [.num 16, wrapP a 1], 19)
+  | "to_sint32", [a] => some (.gcall "BigInt.asIntN" [.num 32, wrapP a 1], 19)
+  | "to_sint64", [a] => some (.gcall "BigInt.asIntN" [.num 64, wrapP a 1], 19)
+  | _, _ => none
+
 /-- The primitive `op` on operands already lowered (each with its precedence):
 the printer's `prim` for the primitives of the subset. -/
 def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op with
   | .uint bits o => uintTpl bits o rs
+  | .sint bits o => sintTpl bits o rs
   | _ =>
   match binOps.find? (·.1 == op) with
   | some (_, o, p) =>
@@ -511,6 +537,7 @@ for it. -/
 def eraseFixed (d : FnDecl) : FnDecl :=
   let f : Ty → Ty := fun
     | .uint b => if b == 8 || b == 16 || b == 32 || b == 64 then .nat else .uint b
+    | .sint b => if b == 8 || b == 16 || b == 32 || b == 64 then .int else .sint b
     | t => t
   { d with params := d.params.map fun (n, t) => (n, f t), ret := f d.ret,
            body := mapTysBlock f d.body }

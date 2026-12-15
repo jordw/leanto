@@ -98,12 +98,18 @@ def rtCall : String → List TVal → Option TVal
   | "intMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.intMod a b))
   | "intToNat", [.big a] => some (.big (Correctness.Runtime.TS.intToNat a))
   | "intNatAbs", [.big a] => some (.big (Correctness.Runtime.TS.intNatAbs a))
+  | "sintDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintDiv a b))
+  | "sintMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintMod a b))
+  | "sintToNat", [.big a] => some (.big (Correctness.Runtime.TS.sintToNat a))
   | _, _ => none
 
--- model: ECMAScript `BigInt.asUintN(bits, bigint)` (ECMA-262 §21.2.2.1): ℤ(ℝ(bigint)
+-- model: ECMAScript `BigInt.asUintN(bits, bigint)` (ECMA-262, BigInt.asUintN): ℤ(ℝ(bigint)
 -- modulo 2^bits), for a non-negative integer `bits`. Any other global call is a fault.
 def gcallOf : String → List TVal → Option TVal
   | "BigInt.asUintN", [.num b, .big x] => some (.big (x % 2 ^ b))
+  -- model: ECMAScript `BigInt.asIntN(bits, bigint)` (ECMA-262, BigInt.asIntN): the residue of ℝ(bigint)
+  -- modulo 2^bits, less 2^bits when it is at least 2^(bits-1) (`HostTS.asIntN`).
+  | "BigInt.asIntN", [.num b, .big x] => some (.big (Correctness.Runtime.HostTS.asIntN b x))
   | _, _ => none
 
 -- model: ECMAScript property reads: an own property of an object by name, `length` of an
