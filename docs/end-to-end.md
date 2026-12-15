@@ -202,12 +202,24 @@ entry pass on represented arguments.
 ## Coverage (Fixtures, which imports Examples)
 
 Measured 2026-12-15 by `bin/dev bash tests/e2e/coverage.sh` (Fixtures, which
-imports Examples; about 40 minutes, almost all of it `--validate`):
+imports Examples; 84 minutes, almost all of it `--validate`), after link 1 was
+proved for denoted functions:
 
-| | proved end to end | first failing link of the rest |
-|---|---|---|
-| TypeScript | **246 of 984** | transcription 439, target 279 (274 not taken by the tree translator, 5 trees rejected), passes 20 (12 lowering's loops, 6 InPlace, 1 Own, 1 dropUnusedTypeParams) |
-| Rust | **143 of 961** | transcription 416, runtime 364 (a primitive with no link: `prod_mk` 37, `list_foldl` 24, `string_append` 17, `list_map` 13, ...), target 20 (no tree), passes 18 (15 lowering's loops, 2 dropUnusedTypeParams, 1 tailLoops) |
+| | proved end to end (no hypothesis) | under the transcription hypothesis | first failing link of the rest |
+|---|---|---|---|
+| TypeScript | **43 of 984** | 254 | transcription 439, target 228 (223 not taken by the tree translator, 5 trees rejected), passes 20 |
+| Rust | **39 of 961** | 104 | transcription 416, runtime 364 (`prod_mk` 37, `list_foldl` 24, `string_append` 17, `list_map` 13, ...), target 20, passes 18 |
+
+Before, the 297 TypeScript and 143 Rust functions in the first two columns
+were all labelled proved end to end, each under the hypothesis (an earlier
+measurement on 2026-12-15 gave 246 for TypeScript; the tree translator took
+more since). Why the rest of them keep it (the `hypothesis` bucket):
+a parameter or result type the denotation does not cover (structures,
+inductives other than List and Option, Float, fixed-width integers, Char:
+214 TypeScript, 92 Rust), a form, primitive or call outside it (35
+TypeScript), and 5 TypeScript / 12 Rust whose kernel check reached the
+elaborator's maximum recursion depth (`G` is a chain of one definition per
+function; not fixed).
 
 TypeScript counts 23 more exported functions: the consuming entry points
 `Own` adds (`stepConsume`), which are not in the plain IR, so not validated.
