@@ -272,6 +272,17 @@ def goUToNat (x : Nat) : GoNat := natOf x
 -- conversion of an unsigned integer to a narrower type truncates, keeping the low N bits).
 def goUOfNat (w : Nat) (n : GoNat) : Nat := natLow64 n % 2 ^ w
 
+/-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
+to an element and an accumulator (in that order) and returns, `g` returns that value. -/
+def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ x ∈ xs, ∀ a, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [x, a]) p s1 = .ok (y, s2) → g x a = y
+
+/-- A host closure `g` denotes the IR closure `f` on the pairs `zip` makes. -/
+def DenotesZ (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs ys : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ q ∈ xs.zip ys, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [q.1, q.2]) p s1 = .ok (y, s2) → g q.1 q.2 = y
+
 /-! ## The link of each primitive -/
 
 def NatBin (op : Prim) (rt : GoNat → GoNat → GoNat) : Prop :=
@@ -375,6 +386,26 @@ def GoLink : Prim → Prop
   | .list_any => ∀ (xs : List Val) (f : Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), DenotesQ ap p f xs g →
       runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') → v = .bool (goAny xs g)
+  | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (z : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (goFind xs g z).denote
+  | .list_partition => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_partition [f, .list xs]) p s = .ok (v, s') →
+      v = .prod (.list (goPartition xs g).1) (.list (goPartition xs g).2)
+  | .list_foldr => ∀ (f init : Val) (xs : List Val) (g : Val → Val → Val) (d : Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes2R ap p f xs g →
+      runM (evalPrim ap .list_foldr [f, init, .list xs]) p s = .ok (v, s') → v = goFoldr xs init g d
+  | .list_zip => ∀ (xs ys : List Val) (z : GoPair Val Val) (da db : Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_zip [.list xs, .list ys]) p s = .ok (v, s') →
+      v = .list ((goZip xs ys z da db).map fun q => .prod q.fst q.snd)
+  | .list_zip_with => ∀ (f : Val) (xs ys : List Val) (g : Val → Val → Val) (z da db : Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      DenotesZ ap p f xs ys g →
+      runM (evalPrim ap .list_zip_with [f, .list xs, .list ys]) p s = .ok (v, s') →
+      v = .list (goZipWith xs ys g z da db)
   | .list_head => ∀ (xs : List Val) (z : Val) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .list_head [.list xs]) p s = .ok (v, s') →
       v = .opt (goHead xs z).denote
@@ -1321,6 +1352,115 @@ theorem link_uint_of_nat (w : Nat) : GoLink (.uint w "of_nat") := by
   have hw64 : w ≤ 64 := by rcases wOk_cases hw with rfl | rfl | rfl | rfl <;> omega
   rw [natLow64_eq ha, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hw64)]
 
+
+theorem find_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).find? (·.2) |>.map (·.1)) = xs.find? g := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.find?_cons, hg, ih]
+
+theorem filter_not_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).filter (!·.2) |>.map (·.1)) = xs.filter (fun x => !g x) := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
+
+theorem foldrM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val} :
+    ∀ (xs : List Val) (init : Val) (s : EvalState) (v : Val) (s' : EvalState),
+      Denotes2R ap p f xs g →
+      runM (xs.foldrM (fun x acc => ap f [x, acc]) init) p s = .ok (v, s') →
+      v = xs.foldr g init := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro init s v s' _ h
+    simp only [List.foldrM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro init s v s' hd h
+    simp only [List.foldrM_cons] at h
+    obtain ⟨a, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have ha := ih init s a s1 (fun y hy a' s1' s2' z hz => hd y (List.mem_cons_of_mem _ hy) a' s1' s2' z hz) h1
+    have := hd x List.mem_cons_self a s1 s' v h2
+    rw [List.foldr_cons, ← ha]
+    exact this.symm
+
+theorem link_list_find : GoLink .list_find := by
+  intro f xs g z ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show _ = Val.opt _
+  rw [goFind_denote, ← find_zip]
+
+theorem link_list_partition : GoLink .list_partition := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show Val.prod (Val.list _) (Val.list _) = _
+  rw [goPartition_eq, filter_zip, filter_not_zip]
+
+theorem link_list_foldr : GoLink .list_foldr := by
+  intro f init xs g d ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  rw [goFoldr_eq]
+  exact foldrM_denotes xs init s v s' hd h2
+
+theorem link_list_zip : GoLink .list_zip := by
+  intro xs ys z da db ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  show Val.list _ = Val.list _
+  congr 1
+  have := goZip_eq xs ys z da db
+  rw [← this, List.map_map]
+  rfl
+
+theorem link_list_zip_with : GoLink .list_zip_with := by
+  intro f xs ys g z da db ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rs, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+  have hm := mapM_det (g := fun q : Val × Val => g q.1 q.2) (xs.zip ys) _ rs s3 (by
+    intro q hq t1 t2 y hy
+    exact (hd q hq t1 t2 y hy).symm) h5
+  rw [hm, goZipWith_eq]
+  rfl
+
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -1411,6 +1551,11 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_le w
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
+  case list_find => exact link_list_find
+  case list_partition => exact link_list_partition
+  case list_foldr => exact link_list_foldr
+  case list_zip => exact link_list_zip
+  case list_zip_with => exact link_list_zip_with
   all_goals simp [goLinked, goLinkedPrims] at h
 
 end Correctness.EndToEnd.Go
