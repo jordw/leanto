@@ -535,6 +535,10 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   | "panic_unless", [_, _, e] => return (← valText env e)
   -- an empty map: `∅`, at the type of the `let` lowering binds it with
   | "map_empty", [] => return "(∅)"
+  -- an ordered map: the literal argument names the key comparison for the
+  -- backends (`Ty.orderedKind?`); in Lean it is the default `compare`
+  | "tmap_empty", [_] => return "(∅)"
+  | "tmap_of_list", [_, xs] => return s!"({root "Std.TreeMap.ofList"} {← valText env xs (some "List")})"
   -- a loop's cursor (Leanto/IR/EvalPrim.lean): `index_zero` is 0, `index_add`
   -- adds, `list_done xs i` is whether `i` is past `xs`, `list_at xs i` is its
   -- `i`-th element (the evaluator faults past the end: `[i]!` there)
