@@ -26,7 +26,14 @@ def goLinkedPrims : List Prim := [
   .option_some, .option_none, .option_is_some, .option_is_none, .option_get_d,
   .prod_mk, .prod_fst, .prod_snd, .list_length, .list_is_empty, .list_append,
   .string_append, .string_eq,
-  .list_map, .list_foldl, .list_filter, .list_all, .list_any, .list_head, .list_last, .list_head_d, .list_reverse, .list_take, .list_dropn, .list_erase_idx, .list_range, .array_push, .array_get_d, .array_extract, .list_sum, .option_map, .except_ok, .except_error, .nat_repr, .int_repr, .string_length, .string_push, .char_eq, .char_lt, .char_le, .char_to_nat, .char_of_nat, .int_of_nat, .int_neg, .int_to_nat, .int_nat_abs, .nat_max, .nat_min, .nat_pow]
+  .list_map, .list_foldl, .list_filter, .list_all, .list_any, .list_head, .list_last, .list_head_d,
+  .list_reverse, .list_take, .list_dropn, .list_erase_idx, .list_range, .array_push, .array_get_d,
+  .array_extract, .list_sum, .option_map, .except_ok, .except_error, .nat_repr, .int_repr,
+  .string_length, .string_push, .char_eq, .char_lt, .char_le, .char_to_nat, .char_of_nat,
+  .int_of_nat, .int_neg, .int_to_nat, .int_nat_abs, .nat_max, .nat_min, .nat_pow] ++
+  -- the unsigned fixed-width operations, at each width the IR evaluates
+  ([8, 16, 32, 64].flatMap fun w =>
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)
 
 def goLinked (op : Prim) : Bool := goLinkedPrims.any fun q => decide (q = op)
 
