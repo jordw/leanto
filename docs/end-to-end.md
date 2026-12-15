@@ -302,13 +302,16 @@ location and a reason. The tree keeps the IR's local and call names
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
 
-**Coverage** (measured 2026-12-15, `gen Fixtures --to java --validate` with
-`LEANTO_E2E_LOG`, 44 linked primitives): **224 of 984 (22.8%)** exported
-Fixtures functions proved end to end in Java. The first failing link of the
+**Coverage** (measured 2026-12-15 on the tree merged with link 1's
+denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
+44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
+proved end to end with no hypothesis** and **180 (18.3%) under the
+transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
 rest:
 
 | link | functions | largest reasons |
 |---|---|---|
+| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
 | transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
 | runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
 | passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
@@ -317,9 +320,9 @@ rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 44 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 53 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
-`int_of_nat to_nat nat_abs neg`, `nat_max min`, `option_get_d`, `list_nil cons append foldl map reverse
+`int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
 `string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
 are stated as the same run of the evaluator's monad as `evalPrim`'s.

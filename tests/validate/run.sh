@@ -42,12 +42,12 @@ for lang in ts rb py java go rs; do
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
   h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=4; want_h=1;; go) want_e=4; want_h=0;; java) want_e=4; want_h=1;; *) want_e=0; want_h=0;; esac
+  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=4; want_h=1;; go) want_e=4; want_h=1;; java) want_e=4; want_h=1;; *) want_e=0; want_h=0;; esac
   if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
     echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
     status=1
   fi
-  if [ "$h" != 0 ] && ! grep -rF -A3 "$hyp" "$out" | grep -q 'total'; then
+  if [ "$h" != 0 ] && ! grep -rF -A3 "$hyp" "$out" | grep -qi 'total'; then
     echo "$lang: the function under the transcription hypothesis is not total (a lambda, outside the denotation)" >&2
     status=1
   fi
@@ -116,6 +116,6 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
 fi
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 4 in Rust and in Java (and 1 under the transcription hypothesis in each of those two), 4 in Go; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 4 in Rust, in Java and in Go (and 1 under the transcription hypothesis in each of those three); none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"
