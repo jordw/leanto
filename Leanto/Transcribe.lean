@@ -196,6 +196,9 @@ structure Env where
   /-- the result type of the function or lambda being printed: the container a
   `return` builds -/
   ret : Option IR.Ty := none
+  /-- the head of the type of each local a `match` arm binds to a field of a
+  user type (`CtorShape.heads`; dropped when bound at two) -/
+  armHeads : Std.HashMap String String := {}
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
@@ -216,7 +219,9 @@ variable's or a call's IR type, a primitive's (its chosen function's result), or
 with a field of that name agrees on it. -/
 partial def argContainer? (env : Env) (e : IR.Expr) (want : Option String := none) : Option String :=
   match e with
-  | .var n => (env.vars.getD n none).bind containerHead?
+  | .var n => match (env.vars.getD n none).bind containerHead? with
+    | some c => some c
+    | none => env.armHeads[n]?.bind fun h => if containerNames.contains h then some h else none
   | .call f _ => env.rets[f]?.bind containerHead?
   | .field e fld =>
     -- the field of a value whose user type is known: that type's field
@@ -872,10 +877,47 @@ def loopMeasure (env : Env) (f : IR.FnDecl) : Option String := do
   let len ← (seqLen env xs).toOption
   return s!"{len} - {ident i}"
 
+/-- The heads of the fields a `match` on a user type binds, by the local
+bound (`Env.armHeads`); a local bound at two heads is dropped. -/
+partial def armLocalHeads (types : Std.HashMap Name UserType) (ss : List IR.Stmt) :
+    Std.HashMap String (Option String) :=
+  ss.foldl go {}
+where
+  add (m : Std.HashMap String (Option String)) (n h : String) : Std.HashMap String (Option String) :=
+    match m[n]? with
+    | some (some h') => if h' == h then m else m.insert n none
+    | some none => m
+    | none => m.insert n (some h)
+  merge (a b : Std.HashMap String (Option String)) : Std.HashMap String (Option String) :=
+    b.fold (fun m n h => match h with | some h => add m n h | none => m.insert n none) a
+  go (m : Std.HashMap String (Option String)) : IR.Stmt → Std.HashMap String (Option String)
+    | .if_ _ t e => merge (merge m (armLocalHeads types t)) (armLocalHeads types e)
+    | .loop b => merge m (armLocalHeads types b)
+    | .match_ _ ty arms d =>
+      let m := match d with | some b => merge m (armLocalHeads types b) | none => m
+      arms.foldl (fun m (.mk c binds b) =>
+        let m := merge m (armLocalHeads types b)
+        match ty with
+        | .named t _ =>
+          match (types[t]?.bind fun ut => ut.ctors.lookup c) with
+          | some cs => binds.foldl (fun m (fld, l) =>
+              match cs.heads.lookup fld with
+              | some h => add m l h
+              | none => m) m
+          | none => m
+        | _ => m) m
+    | _ => m
+
+/-- `env` for printing `f`: its locals' types, its result, its arm-bound locals' heads. -/
+def fnEnv (env : Env) (f : IR.FnDecl) : Env :=
+  { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
+             ret := some f.ret,
+             armHeads := (armLocalHeads env.types f.body).fold
+               (fun m n h => match h with | some h => m.insert n h | none => m) {} }
+
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
-  let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
-                        ret := some f.ret }
+  let env := fnEnv env f
   let g ← irName f.name
   let ret ← tyText env f.ret
   let body ← blockText env 0 f.body
@@ -925,8 +967,7 @@ the next cursor and a new state `E`. Then it is the fold of `E` over the rest
 of `xs`: `g xs i s = List.foldl (fun s x => E) s (xs.drop i)` (of `xs.toList` for
 an array), proved by its functional induction. Callers' proofs rewrite with it. -/
 def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
-  let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
-                        ret := some f.ret }
+  let env := fnEnv env f
   let [(xs, xsTy), (i, .index), (st, stTy)] := f.params | none
   let [.if_ (.prim .list_done [.var xs', .var i']) [.return_ (.var st')] els] := f.body | none
   guard (xs' == xs && i' == i && st' == st)
