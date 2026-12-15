@@ -280,7 +280,7 @@ def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (C
     | some (.list u) =>
       match denE G k Γ s (.list u),
           denArm G k Γ "nil" [] r arms, denArm G k Γ "cons" [("head", u), ("tail", .list u)] r arms,
-          (match dflt with | none => none | some d => denB G k Γ d r) with
+          (dflt.bind fun d => denB G k Γ d r) with
       | some gs, some an, some ac, gd =>
         match pickArm an gd, pickArm ac gd with
         | some fn, some fc => some fun ρ =>
@@ -290,7 +290,7 @@ def denB (G : Fns) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (C
     | some (.option u) =>
       match denE G k Γ s (.option u),
           denArm G k Γ "none" [] r arms, denArm G k Γ "some" [("val", u)] r arms,
-          (match dflt with | none => none | some d => denB G k Γ d r) with
+          (dflt.bind fun d => denB G k Γ d r) with
       | some gs, some an, some as, gd =>
         match pickArm an gd, pickArm as gd with
         | some fn, some fs => some fun ρ =>

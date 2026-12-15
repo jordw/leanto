@@ -278,7 +278,7 @@ theorem single_run {p : Program} {d : Nat} {env : Env} {st : Stmt} {s s' : EvalS
   obtain ⟨fl0, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
   cases fl0 with
   | next env' =>
-    simp only [execBlockD_nil_any] at h2
+    simp only at h2
     obtain ⟨rfl, rfl⟩ := runM_pure_ok' h2
     exact h1
   | ret v => obtain ⟨rfl, rfl⟩ := runM_pure_ok' h2; exact h1
@@ -293,8 +293,6 @@ theorem cons_next_run {p : Program} {d : Nat} {env env' : Env} {st : Stmt} {rest
   simp only [execBlockD] at h
   rw [runM_bind_ok _ _ _ _ _ _ h1] at h
   exact h
-
-theorem tick_run {p : Program} {s s1 : EvalState} (h : runM tick p s = .ok ((), s1)) : True := trivial
 
 /-- A scoped block that returns, returns. -/
 theorem scoped_ret {p : Program} {d : Nat} {outer inner : Env} {b : List Stmt} {s s' : EvalState}
@@ -326,22 +324,27 @@ theorem evalExprD_zero {p : Program} {env : Env} {e : Expr} {s s' : EvalState} {
 def ictor' (c : String) : Arm → Bool
   | .mk c' .. => c' == c
 
-/-- What the IR evaluator does with a `match`, with the arm search as a plain function. -/
+/-- The arm a `match` runs once it knows the constructor `c` and its fields `fs`. -/
+def armsRun (d : Nat) (env : Env) (arms : List Arm) (dflt : Option (List Stmt)) (c : String)
+    (fs : List (String × Val)) : EvalM Flow :=
+  match arms.find? (ictor' c) with
+  | some (.mk _ binds body) => do
+    let env' ← binds.foldlM (init := env) fun env (f, l) =>
+      match fs.lookup f with
+      | some v => pure ((l, v) :: env)
+      | none => failWith s!"a match on {c} binds {f}, which it does not have"
+    scopedBlockD d env env' body
+  | none =>
+    match dflt with
+    | some b => scopedBlockD d env env b
+    | none => failWith s!"no arm of the match matches {c}"
+
+/-- What the IR evaluator does with a `match`. -/
 theorem execStmtD_match' (d : Nat) (env : Env) (sc : Expr) (ty : Ty) (arms : List Arm) (dflt : Option (List Stmt)) :
     execStmtD (d + 1) env (.match_ sc ty arms dflt) = (do
       tick
       let (c, fs) ← ctorOf (← evalExprD d env sc)
-      match arms.find? (ictor' c) with
-      | some (.mk _ binds body) => do
-        let env' ← binds.foldlM (init := env) fun env (f, l) =>
-          match fs.lookup f with
-          | some v => pure ((l, v) :: env)
-          | none => failWith s!"a match on {c} binds {f}, which it does not have"
-        scopedBlockD d env env' body
-      | none =>
-        match dflt with
-        | some b => scopedBlockD d env env b
-        | none => failWith s!"no arm of the match matches {c}") := by
+      armsRun d env arms dflt c fs) := by
   simp only [execStmtD]
   rfl
 
@@ -362,7 +365,7 @@ theorem fieldGet_lookup : ∀ (fs : List (String × STy)) (f : String) (u : STy)
     · subst hg
       simp only [ite_true, Option.some.injEq] at h
       cases h
-      simp [encFields, List.lookup]
+      simp [encFields]
     · simp only [hg, ite_false] at h
       cases hf : fieldGet fs f with
       | none => rw [hf] at h; simp at h
@@ -480,21 +483,12 @@ theorem arm_run {p : Program} {G : Fns} {d2 k : Nat} (hB : SoundB p G d2) {Γ : 
     {an : Option (Ts (fs.map Prod.snd) → Ctx Γ → r.T)} {gd : Option (Ctx Γ → r.T)}
     {fsel : Ts (fs.map Prod.snd) → Ctx Γ → r.T}
     (han : denArm G k Γ c fs r arms = some an)
-    (hgd : (match dflt with | none => none | some d => denB G k Γ d r) = gd)
+    (hgd : (dflt.bind fun d => denB G k Γ d r) = gd)
     (hpick : pickArm an gd = some fsel) (ρ : Ctx Γ) {s s' : EvalState} {fl : Flow}
-    (h : runM (match arms.find? (ictor' c) with
-      | some (.mk _ binds body) => do
-        let env' ← binds.foldlM (init := encCtx Γ ρ) fun env (f, l) =>
-          match fsv.lookup f with
-          | some v => pure ((l, v) :: env)
-          | none => failWith s!"a match on {c} binds {f}, which it does not have"
-        scopedBlockD (d2 + 1) (encCtx Γ ρ) env' body
-      | none =>
-        match dflt with
-        | some b => scopedBlockD (d2 + 1) (encCtx Γ ρ) (encCtx Γ ρ) b
-        | none => failWith s!"no arm of the match matches {c}") p s = .ok (fl, s')) :
+    (h : runM (armsRun (d2 + 1) (encCtx Γ ρ) arms dflt c fsv) p s = .ok (fl, s')) :
     fl = .ret (enc r (fsel x ρ)) := by
   subst hfs
+  unfold armsRun at h
   cases an with
   | some a =>
     simp only [pickArm, Option.some.injEq] at hpick
@@ -518,7 +512,323 @@ theorem arm_run {p : Program} {G : Fns} {d2 k : Nat} (hB : SoundB p G d2) {Γ : 
       cases dflt with
       | none => simp at hgd
       | some b =>
-        simp only at hgd h
+        simp only [Option.bind_some] at hgd
+        dsimp only at h
         exact scoped_ret (fun fl s s' hr => hB _ _ _ _ _ _ _ _ _ hgd hr) h
+
+
+/-! ## Conditions -/
+
+theorem natIf_inv {op : Prim} {Γ : Cx} {r : STy} {ga gb : Ctx Γ → Nat} {gt ge g : Ctx Γ → r.T}
+    (h : natIf op ga gb gt ge = some g) :
+    ∃ f, denPrim op .bool = some ⟨[.nat, .nat], f⟩ ∧ op ≠ .bool_and ∧ op ≠ .bool_or ∧
+      ∀ ρ, g ρ = if f (ga ρ, gb ρ, ()) = true then gt ρ else ge ρ := by
+  unfold natIf at h
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 < x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ < gb ρ <;> simp [hc]
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 ≤ x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ ≤ gb ρ <;> simp [hc]
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 = x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ = gb ρ <;> simp [hc]
+  simp at h
+
+theorem intIf_inv {op : Prim} {Γ : Cx} {r : STy} {ga gb : Ctx Γ → Int} {gt ge g : Ctx Γ → r.T}
+    (h : intIf op ga gb gt ge = some g) :
+    ∃ f, denPrim op .bool = some ⟨[.int, .int], f⟩ ∧ op ≠ .bool_and ∧ op ≠ .bool_or ∧
+      ∀ ρ, g ρ = if f (ga ρ, gb ρ, ()) = true then gt ρ else ge ρ := by
+  unfold intIf at h
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 < x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ < gb ρ <;> simp [hc]
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 ≤ x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ ≤ gb ρ <;> simp [hc]
+  split at h
+  · rename_i hop; subst hop
+    simp only [Option.some.injEq] at h; subst h
+    refine ⟨fun x => decide (x.1 = x.2.1), by simp [denPrim], by decide, by decide, fun ρ => ?_⟩
+    by_cases hc : ga ρ = gb ρ <;> simp [hc]
+  simp at h
+
+theorem boolIf_inv {Γ : Cx} {r : STy} {gc : Option (Ctx Γ → Bool)} {gt ge g : Ctx Γ → r.T}
+    (h : boolIf gc gt ge = some g) :
+    ∃ gc', gc = some gc' ∧ ∀ ρ, g ρ = if gc' ρ = true then gt ρ else ge ρ := by
+  cases gc with
+  | none => simp [boolIf] at h
+  | some gc' =>
+    simp only [boolIf, Option.map_some, Option.some.injEq] at h
+    subst h
+    exact ⟨gc', rfl, fun ρ => by by_cases hc : gc' ρ = true <;> simp [hc]⟩
+
+/-- A comparison, evaluated strictly on two operands the denotation covers. -/
+theorem cmp_run {p : Program} {G : Fns} {d3 : Nat} (hE : SoundE p G d3) {op : Prim} {u : STy}
+    {f : Ts [u, u] → STy.bool.T} {Γ : Cx} {k : Nat} {a b : Expr} {ga gb : Ctx Γ → u.T} {ρ : Ctx Γ}
+    {s s' : EvalState} {vc : Val}
+    (hf : denPrim op .bool = some ⟨[u, u], f⟩) (hA : op ≠ .bool_and) (hO : op ≠ .bool_or)
+    (ha : denE G k Γ a u = some ga) (hb : denE G k Γ b u = some gb)
+    (h : runM (evalExprD (d3 + 1) (encCtx Γ ρ) (.prim op [a, b])) p s = .ok (vc, s')) :
+    vc = .bool (f (ga ρ, gb ρ, ())) := by
+  rw [evalExprD_strict _ _ _ _ (fun _ _ h => hA h.1) (fun _ _ h => hO h.1)] at h
+  obtain ⟨vs, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨va, s2, vs1, hra, h3, rfl⟩ := mapM_cons_run h1
+  obtain ⟨vb, s4, vs2, hrb, h5, rfl⟩ := mapM_cons_run h3
+  rw [mapM_nil_run h5, hE _ _ _ _ _ _ _ _ _ ha hra, hE _ _ _ _ _ _ _ _ _ hb hrb] at h2
+  exact denPrim_sound hf _ (ga ρ, gb ρ, ()) _ _ _ _ h2
+
+/-! ## The block step -/
+
+theorem ctorOf_run {p : Program} {v : Val} {s s' : EvalState} {r : String × List (String × Val)}
+    {c : String} {fs : List (String × Val)} (hc : ctorOf v = pure (c, fs))
+    (h : runM (ctorOf v) p s = .ok (r, s')) : r = (c, fs) ∧ s' = s := by
+  rw [hc] at h
+  exact runM_pure_ok' h
+
+theorem B_step {p : Program} {G : Fns} {d : Nat} (IH : ∀ j ≤ d, Sound p G j) :
+    SoundB p G (d + 1) := by
+  intro k Γ b r g ρ s s' fl hd hr
+  cases k with
+  | zero => simp [denB] at hd
+  | succ k =>
+  cases b with
+  | nil => simp [denB] at hd
+  | cons st rest =>
+  cases st with
+  | return_ e =>
+    cases rest with
+    | cons _ _ => simp [denB] at hd
+    | nil =>
+      simp only [denB] at hd
+      have h1 := single_run hr
+      cases d with
+      | zero => exact (execStmtD_zero h1).elim
+      | succ d1 =>
+        simp only [execStmtD] at h1
+        obtain ⟨v, s1, h2, h3⟩ := runM_bind_inv _ _ _ _ _ _ h1
+        obtain ⟨rfl, -⟩ := runM_pure_ok' h3
+        rw [(IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ hd h2]
+  | let_ n ty e =>
+    cases rest with
+    | nil => simp [denB] at hd
+    | cons st2 rest2 =>
+      simp only [denB] at hd
+      cases hu : ofTy ty with
+      | none => rw [hu] at hd; simp at hd
+      | some u =>
+        rw [hu] at hd
+        dsimp only at hd
+        cases he : denE G k Γ e u with
+        | none => rw [he] at hd; simp at hd
+        | some ge =>
+        cases hr2 : denB G k ((n, u) :: Γ) (st2 :: rest2) r with
+        | none => rw [he, hr2] at hd; simp at hd
+        | some gr =>
+        rw [he, hr2] at hd
+        simp only [Option.some.injEq] at hd
+        subst hd
+        cases d with
+        | zero =>
+          simp only [execBlockD] at hr
+          obtain ⟨fl0, s1, h1, -⟩ := runM_bind_inv _ _ _ _ _ _ hr
+          exact (execStmtD_zero h1).elim
+        | succ d1 =>
+          simp only [execBlockD] at hr
+          obtain ⟨fl0, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+          simp only [execStmtD] at h1
+          obtain ⟨_, s2, -, h3⟩ := runM_bind_inv _ _ _ _ _ _ h1
+          obtain ⟨v, s3, hv, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+          obtain ⟨rfl, rfl⟩ := runM_pure_ok' h4
+          rw [(IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ he hv, coerce_enc hu] at h2
+          exact (IH (d1 + 1) (Nat.le_refl _)).2.1 _ ((n, u) :: Γ) _ _ _ (ge ρ, ρ) _ _ _ hr2 h2
+  | if_ c t e =>
+    cases rest with
+    | cons _ _ => simp [denB] at hd
+    | nil =>
+      simp only [denB] at hd
+      cases ht : denB G k Γ t r with
+      | none => rw [ht] at hd; simp at hd
+      | some gt =>
+      cases he : denB G k Γ e r with
+      | none => rw [ht, he] at hd; simp at hd
+      | some ge =>
+      rw [ht, he] at hd
+      dsimp only at hd
+      have h1 := single_run hr
+      cases d with
+      | zero => exact (execStmtD_zero h1).elim
+      | succ d1 =>
+      simp only [execStmtD] at h1
+      obtain ⟨_, s2, -, h3⟩ := runM_bind_inv _ _ _ _ _ _ h1
+      obtain ⟨vc, s3, hc, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+      have key : ∃ gc : Ctx Γ → Bool, vc = .bool (gc ρ) ∧ g ρ = if gc ρ = true then gt ρ else ge ρ := by
+        have hgen : ∀ gc0, denE G k Γ c .bool = some gc0 → boolIf (some gc0) gt ge = some g →
+            ∃ gc : Ctx Γ → Bool, vc = .bool (gc ρ) ∧ g ρ = if gc ρ = true then gt ρ else ge ρ := by
+          intro gc0 hc0 hbi
+          obtain ⟨gc', hgc', hg⟩ := boolIf_inv hbi
+          have e := Option.some.inj hgc'
+          subst e
+          exact ⟨gc0, (IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ hc0 hc, hg ρ⟩
+        split at hd
+        · rename_i op a b
+          split at hd
+          · cases hga : denE G k Γ a .nat with
+            | none => rw [hga] at hd; simp at hd
+            | some ga =>
+            cases hgb : denE G k Γ b .nat with
+            | none => rw [hga, hgb] at hd; simp at hd
+            | some gb =>
+            rw [hga, hgb] at hd
+            dsimp only at hd
+            obtain ⟨f, hf, hA, hO, hg⟩ := natIf_inv hd
+            cases d1 with
+            | zero => exact (evalExprD_zero hc).elim
+            | succ d3 =>
+              exact ⟨fun ρ => f (ga ρ, gb ρ, ()), cmp_run (IH d3 (by omega)).1 hf hA hO hga hgb hc, hg ρ⟩
+          · split at hd
+            · cases hga : denE G k Γ a .int with
+              | none => rw [hga] at hd; simp at hd
+              | some ga =>
+              cases hgb : denE G k Γ b .int with
+              | none => rw [hga, hgb] at hd; simp at hd
+              | some gb =>
+              rw [hga, hgb] at hd
+              dsimp only at hd
+              obtain ⟨f, hf, hA, hO, hg⟩ := intIf_inv hd
+              cases d1 with
+              | zero => exact (evalExprD_zero hc).elim
+              | succ d3 =>
+                exact ⟨fun ρ => f (ga ρ, gb ρ, ()), cmp_run (IH d3 (by omega)).1 hf hA hO hga hgb hc, hg ρ⟩
+            · obtain ⟨gc', hgc', -⟩ := boolIf_inv hd
+              exact hgen gc' hgc' (by rw [← hgc']; exact hd)
+        · obtain ⟨gc', hgc', -⟩ := boolIf_inv hd
+          exact hgen gc' hgc' (by rw [← hgc']; exact hd)
+      obtain ⟨gc, rfl, hg⟩ := key
+      rw [hg]
+      cases hx : gc ρ
+      · rw [hx] at h4
+        simp only [Bool.false_eq_true, ite_false]
+        cases d1 with
+        | zero => exact (scoped_zero h4).elim
+        | succ d2 => exact scoped_ret (fun fl s s' hr => (IH d2 (by omega)).2.1 _ _ _ _ _ _ _ _ _ he hr) h4
+      · rw [hx] at h4
+        simp only [ite_true]
+        cases d1 with
+        | zero => exact (scoped_zero h4).elim
+        | succ d2 => exact scoped_ret (fun fl s s' hr => (IH d2 (by omega)).2.1 _ _ _ _ _ _ _ _ _ ht hr) h4
+  | match_ sc ty arms dflt =>
+    cases rest with
+    | cons _ _ => simp [denB] at hd
+    | nil =>
+      simp only [denB] at hd
+      have h1 := single_run hr
+      cases d with
+      | zero => exact (execStmtD_zero h1).elim
+      | succ d1 =>
+      rw [execStmtD_match'] at h1
+      obtain ⟨_, s2, -, h3⟩ := runM_bind_inv _ _ _ _ _ _ h1
+      obtain ⟨vs, s3, hs, h4⟩ := runM_bind_inv _ _ _ _ _ _ h3
+      obtain ⟨cfs, s4, hcf, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+      cases d1 with
+      | zero => exact (evalExprD_zero hs).elim
+      | succ d2 =>
+      have hB2 := (IH d2 (by omega)).2.1
+      cases hty : ofTy ty with
+      | none => rw [hty] at hd; simp at hd
+      | some u0 =>
+      rw [hty] at hd
+      generalize hgd : (dflt.bind fun d => denB G k Γ d r) = gd at hd
+      cases u0 with
+      | list u =>
+        dsimp only at hd
+        cases hgs : denE G k Γ sc (.list u) with
+        | none => rw [hgs] at hd; simp at hd
+        | some gs =>
+        cases hn : denArm G k Γ "nil" [] r arms with
+        | none => rw [hgs, hn] at hd; simp at hd
+        | some an =>
+        cases hcn : denArm G k Γ "cons" [("head", u), ("tail", .list u)] r arms with
+        | none => rw [hgs, hn, hcn] at hd; simp at hd
+        | some ac =>
+        rw [hgs, hn, hcn] at hd
+        dsimp only at hd
+        cases hpn : pickArm an gd with
+        | none => rw [hpn] at hd; simp at hd
+        | some fn =>
+        cases hpc : pickArm ac gd with
+        | none => rw [hpn, hpc] at hd; simp at hd
+        | some fc =>
+        rw [hpn, hpc] at hd
+        simp only [Option.some.injEq] at hd
+        subst hd
+        rw [(IH (d2 + 1) (by omega)).1 _ _ _ _ _ _ _ _ _ hgs hs] at hcf
+        cases hx : gs ρ with
+        | nil =>
+          rw [hx] at hcf
+          obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "nil") (fs := []) rfl hcf
+          dsimp only at h5
+          have := arm_run (x := ()) hB2 rfl hn hgd hpn ρ h5
+          rw [this]
+          simp [matchList, hx]
+        | cons hd tl =>
+          rw [hx] at hcf
+          obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "cons")
+            (fs := [("head", enc u hd), ("tail", .list (tl.map (enc u)))]) rfl hcf
+          dsimp only at h5
+          have := arm_run (fs := [("head", u), ("tail", .list u)]) (x := (hd, tl, ())) hB2 rfl hcn hgd hpc ρ h5
+          rw [this]
+          simp [matchList, hx]
+      | option u =>
+        dsimp only at hd
+        cases hgs : denE G k Γ sc (.option u) with
+        | none => rw [hgs] at hd; simp at hd
+        | some gs =>
+        cases hn : denArm G k Γ "none" [] r arms with
+        | none => rw [hgs, hn] at hd; simp at hd
+        | some an =>
+        cases hcn : denArm G k Γ "some" [("val", u)] r arms with
+        | none => rw [hgs, hn, hcn] at hd; simp at hd
+        | some ac =>
+        rw [hgs, hn, hcn] at hd
+        dsimp only at hd
+        cases hpn : pickArm an gd with
+        | none => rw [hpn] at hd; simp at hd
+        | some fn =>
+        cases hpc : pickArm ac gd with
+        | none => rw [hpn, hpc] at hd; simp at hd
+        | some fc =>
+        rw [hpn, hpc] at hd
+        simp only [Option.some.injEq] at hd
+        subst hd
+        rw [(IH (d2 + 1) (by omega)).1 _ _ _ _ _ _ _ _ _ hgs hs] at hcf
+        cases hx : gs ρ with
+        | none =>
+          rw [hx] at hcf
+          obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "none") (fs := []) rfl hcf
+          dsimp only at h5
+          have := arm_run (x := ()) hB2 rfl hn hgd hpn ρ h5
+          rw [this]
+          simp [matchOpt, hx]
+        | some a =>
+          rw [hx] at hcf
+          obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "some") (fs := [("val", enc u a)]) rfl hcf
+          dsimp only at h5
+          have := arm_run (fs := [("val", u)]) (x := (a, ())) hB2 rfl hcn hgd hpc ρ h5
+          rw [this]
+          simp [matchOpt, hx]
+      | nat | int | bool | string | unit | prod _ _ => simp at hd
+  | declare _ _ | var_ _ _ _ | assign _ | loop _ | continue_ | unreachable_ =>
+    simp [denB] at hd
 
 end Correctness.Transcription
