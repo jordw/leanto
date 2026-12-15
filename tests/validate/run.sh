@@ -33,7 +33,7 @@ for lang in ts rb py java go rs; do
   p="$( (grep -rF "$proved" "$out" || true) | wc -l)"
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=3;; rs) want_e=4;; *) want_e=0;; esac
+  case "$lang" in ts) want_e=3;; rs) want_e=5;; *) want_e=0;; esac
   if [ "$((p + e))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ]; then
     echo "$lang: --validate labelled $e proved end to end, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end) and 1 refused" >&2
     status=1
@@ -97,6 +97,6 @@ check "wrong transcriptions tested only, not proved" \
   "$(grep -c '^wrong .*: translation tested only (no proof of the transcription by the automation)$' "$mutant" || true)" "$n"
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 4 in Rust; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 3 end to end in TypeScript, 5 in Rust; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only"
 fi
 exit "$status"
