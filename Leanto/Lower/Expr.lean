@@ -1226,7 +1226,9 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     queueFn target (some (← read).self)
     return some (← applyConst impl lvls args (.call target))
   | ``List.get?Internal =>
-    if env.contains ``Leanto.Impl.listGet? then
+    -- a list held as an array is indexed (`Leanto.Impl.listGet?`, O(1)); where a list is
+    -- a chain of cells (`seqKinds`, TypeScript) the library's own walk is Lean's O(k)
+    if env.contains ``Leanto.Impl.listGet? && !(← getThe State).seqKinds then
       let impl := ``Leanto.Impl.listGet?
       let target := (← instCall? impl args).getD impl
       queueFn target (some (← read).self)

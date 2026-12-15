@@ -113,6 +113,11 @@ def prependGo (acc : List Nat) : Nat → List Nat
   | 0 => acc
   | k + 1 => prependGo ([k] ++ acc) k
 
+/-- `xs[i % 64]?`, `n` times, on the list `xs` of length `n`: Lean's
+`List.get?Internal` walks `i % 64` cells, so the pass is linear in `n`. -/
+def listGetSum (xs : List Nat) (n : Nat) : Nat :=
+  (List.range n).foldl (fun acc i => acc + (xs[i % 64]?).getD 0) 0
+
 /-! ### Arrays -/
 
 /-- `arr.push k`, `n` times, with nothing else holding `arr`. -/
@@ -289,6 +294,7 @@ def countSteps : Spine → Nat
     countWords (n + 1) ((List.range (2 * n)).map fun i => if i % 2 == 0 then 'a' else ' ') 0
   | "loopRest" => countSkips (n + 1) ((List.range (2 * n)).map (· % 2)) 0
   | "prependLoop" => (prependGo [] n).length
+  | "listGet" => listGetSum (List.range n) n
   -- arrays
   | "pushLoop" => (pushGo #[] n).size
   | "pushShared" => pushSharedGo #[] #[] n

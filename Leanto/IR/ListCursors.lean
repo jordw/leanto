@@ -82,7 +82,15 @@ end
 mutual
 /-- Every assignment that resets `i` assigns `xs`, and every assignment to `xs` resets `i`;
 `xs` is not rebound. -/
-partial def resetsOkB (i xs : String) (b : List Stmt) : Bool := b.all (resetsOkS i xs)
+partial def resetsOkB (i xs : String) (b : List Stmt) : Bool :=
+  -- a `let xs` before `i`'s declaration in the same block binds the list the index starts on
+  -- (both run again together); any other binding of `xs` is a rebinding
+  let isDecl : Stmt → Bool
+    | .var_ n .index (.prim .index_zero []) => n == i
+    | _ => false
+  (List.range b.length).zip b |>.all fun (k, s) => match s with
+    | .let_ n _ _ => n != xs || (b.drop (k + 1)).any isDecl
+    | s => resetsOkS i xs s
 
 partial def resetsOkS (i xs : String) : Stmt → Bool
   | .assign ts =>
@@ -192,6 +200,20 @@ partial def tysS (acc : List (String × Ty)) : Stmt → List (String × Ty)
   | _ => acc
 end
 
+mutual
+/-- Is `xs` assigned anywhere in the block? -/
+partial def assignsB (xs : String) (b : List Stmt) : Bool := b.any (assignsS xs)
+
+partial def assignsS (xs : String) : Stmt → Bool
+  | .assign ts => ts.any (·.1 == xs)
+  | .match_ _ _ arms d =>
+    arms.any (fun (.mk _ _ body) => assignsB xs body) ||
+      (match d with | some db => assignsB xs db | none => false)
+  | .if_ _ t e => assignsB xs t || assignsB xs e
+  | .loop b => assignsB xs b
+  | _ => false
+end
+
 /-- `f` with each index over a `List` replaced by the list itself (above). -/
 def fn (f : FnDecl) : FnDecl := Id.run do
   let mut body := f.body
@@ -202,7 +224,8 @@ def fn (f : FnDecl) : FnDecl := Id.run do
     unless seqs.all (· == xs) do continue
     let tys := tysB f.params.reverse body
     let some (.list t) := tys.lookup xs | continue
-    unless resetsOkB i xs body && !otherUseB i xs body do continue
+    -- other reads of `xs` see the list the cursor started from, unless `xs` is assigned
+    unless resetsOkB i xs body && (!otherUseB i xs body || !assignsB xs body) do continue
     let c := firstFree (used.contains ·) s!"{i}Rest" (used.size + 1) 0
     used := used.insert c
     body := rwB i xs c (.list t) body

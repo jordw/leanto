@@ -128,7 +128,7 @@ def main : IO Unit := do
       [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
-  let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
+  let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop", "listGet",
     "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "hostStep", "pairFold", "pairSplit", "pairTwins", "pairSnapshots", "pairNested", "pairLoop", "revFlat", "revFlatLoop", "runEffects", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posOpt", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions", "mapGetPresent", "mapGetDInsert", "mapAlterPush", "mapModifyPush",
