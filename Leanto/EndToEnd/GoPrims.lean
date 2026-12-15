@@ -35,7 +35,9 @@ def goLinkedPrims : List Prim := [
   .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
-    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op) ++
+  -- the signed `int64` operations (Go's native `int64`)
+  ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "of_nat"].map fun op => Prim.sint 64 op
 
 def goLinked (op : Prim) : Bool := goLinkedPrims.any fun q => decide (q = op)
 

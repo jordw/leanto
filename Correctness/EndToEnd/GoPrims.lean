@@ -272,6 +272,32 @@ def goUToNat (x : Nat) : GoNat := natOf x
 -- conversion of an unsigned integer to a narrower type truncates, keeping the low N bits).
 def goUOfNat (w : Nat) (n : GoNat) : Nat := natLow64 n % 2 ^ w
 
+-- model: `+`, `-`, `*` on `int64` values wrap in two's complement (the Go specification, "Arithmetic
+-- operators": "For signed integers, the operations +, -, *, /, and << may legally overflow and the
+-- resulting value exists and is deterministically defined by the signed integer representation, the
+-- operation, and its operands"); `==`, `<`, `<=` compare the numbers ("Comparison operators").
+def goSAdd (a b : Int) : Int := wrap64 (a + b)
+def goSSub (a b : Int) : Int := wrap64 (a - b)
+def goSMul (a b : Int) : Int := wrap64 (a * b)
+def goSEq (a b : Int) : Bool := decide (a = b)
+def goSLt (a b : Int) : Bool := decide (a < b)
+def goSLe (a b : Int) : Bool := decide (a ≤ b)
+
+/-- An `int64` value: in the range of Go's `int64`. -/
+def SOk (a : Int) : Prop := -2 ^ 63 ≤ a ∧ a < 2 ^ 63
+
+/-- A binary `sint64` primitive is the host's `f` (on operands in range). -/
+def SBin (op : String) (f : Int → Int → Int) : Prop :=
+  ∀ (a b : Int), SOk a → SOk b → ∀ (ap : Val → List Val → EvalM Val)
+    (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint 64 op) [.sint 64 a, .sint 64 b]) p s = .ok (v, s') → v = .sint 64 (f a b)
+
+/-- A `sint64` comparison is the host's `f`. -/
+def SRel (op : String) (f : Int → Int → Bool) : Prop :=
+  ∀ (a b : Int), SOk a → SOk b → ∀ (ap : Val → List Val → EvalM Val)
+    (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint 64 op) [.sint 64 a, .sint 64 b]) p s = .ok (v, s') → v = .bool (f a b)
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -308,6 +334,21 @@ def BoolUn (op : Prim) (rt : Bool → Bool) : Prop :=
 def BoolBin (op : Prim) (rt : Bool → Bool → Bool) : Prop :=
   ∀ (a b : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
     runM (evalPrim ap op [.bool a, .bool b]) p s = .ok (v, s') → v = .bool (rt a b)
+
+/-- The link of a signed fixed-width primitive (only `int64`, Go's native signed type). -/
+def GoLinkS : Nat → String → Prop
+  | 64, "add" => SBin "add" goSAdd
+  | 64, "sub" => SBin "sub" goSSub
+  | 64, "mul" => SBin "mul" goSMul
+  | 64, "div" => SBin "div" sDiv
+  | 64, "mod" => SBin "mod" sMod
+  | 64, "eq" => SRel "eq" goSEq
+  | 64, "lt" => SRel "lt" goSLt
+  | 64, "le" => SRel "le" goSLe
+  | 64, "of_nat" => ∀ (a : GoNat), a.Ok → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.sint 64 "of_nat") [.nat a.val]) p s = .ok (v, s') → v = .sint 64 (sintOfNat64 a)
+  | _, _ => False
 
 /-- The link of each primitive (`False` for one not linked). -/
 def GoLink : Prim → Prop
@@ -564,6 +605,7 @@ def GoLink : Prim → Prop
   | .nat_pow => ∀ (a e : GoNat), a.Ok → e.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .nat_pow [.nat a.val, .nat e.val]) p s = .ok (v, s') →
       ∀ r, natPow a e = some r → r.Ok ∧ v = .nat r.val
+  | .sint b op => GoLinkS b op
   | _ => False
 
 section
@@ -1703,6 +1745,154 @@ theorem link_array_any : GoLink .array_any := by
   · intro xs f g ap p s s' v hd h
     rw [array_any_run hd h, take_drop_full]
 
+theorem bmod_of_ok {a : Int} (h : SOk a) : a.bmod Int64.size = a := by
+  show a.bmod (2 ^ 64) = a
+  rw [← wrap64_eq_bmod]; exact wrap64_eq_self h.1 h.2
+
+theorem sint_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "add") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.sint 64 ((Int64.ofInt a).add (Int64.ofInt b)).toInt, s) := by rfl
+theorem sint_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "sub") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.sint 64 ((Int64.ofInt a).sub (Int64.ofInt b)).toInt, s) := by rfl
+theorem sint_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "mul") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.sint 64 ((Int64.ofInt a).mul (Int64.ofInt b)).toInt, s) := by rfl
+theorem sint_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "div") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.sint 64 ((Int64.ofInt a).div (Int64.ofInt b)).toInt, s) := by rfl
+theorem sint_mod_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "mod") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.sint 64 ((Int64.ofInt a).mod (Int64.ofInt b)).toInt, s) := by rfl
+theorem sint_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "eq") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.bool (decide (a = b)), s) := by rfl
+theorem sint_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "lt") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.bool (decide (Int64.ofInt a < Int64.ofInt b)), s) := by rfl
+theorem sint_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 64 "le") [.sint 64 a, .sint 64 b]) p s =
+      .ok (.bool (decide (Int64.ofInt a ≤ Int64.ofInt b)), s) := by rfl
+theorem sint_of_nat_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Nat) :
+    runM (evalPrimArms ap (.sint 64 "of_nat") [.nat a]) p s =
+      .ok (.sint 64 (Int64.ofInt (Int.ofNat a)).toInt, s) := by rfl
+
+theorem link_sint_add : GoLink (.sint 64 "add") := by
+  show GoLinkS 64 "add"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_add_run] at h
+  have := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← this]
+  congr 1
+  show (Int64.ofInt a + Int64.ofInt b).toInt = _
+  rw [Int64.toInt_add, Int64.toInt_ofInt, Int64.toInt_ofInt, bmod_of_ok ha, bmod_of_ok hb, ← wrap64_eq_bmod]
+  rfl
+
+theorem link_sint_sub : GoLink (.sint 64 "sub") := by
+  show GoLinkS 64 "sub"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  show (Int64.ofInt a - Int64.ofInt b).toInt = _
+  rw [Int64.toInt_sub, Int64.toInt_ofInt, Int64.toInt_ofInt, bmod_of_ok ha, bmod_of_ok hb, ← wrap64_eq_bmod]
+  rfl
+
+theorem link_sint_mul : GoLink (.sint 64 "mul") := by
+  show GoLinkS 64 "mul"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  show (Int64.ofInt a * Int64.ofInt b).toInt = _
+  rw [Int64.toInt_mul, Int64.toInt_ofInt, Int64.toInt_ofInt, bmod_of_ok ha, bmod_of_ok hb, ← wrap64_eq_bmod]
+  rfl
+
+theorem link_sint_div : GoLink (.sint 64 "div") := by
+  show GoLinkS 64 "div"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  exact (sDiv_correct a b ha hb).symm
+
+theorem link_sint_mod : GoLink (.sint 64 "mod") := by
+  show GoLinkS 64 "mod"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_mod_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  exact (sMod_correct a b ha hb).symm
+
+theorem link_sint_eq : GoLink (.sint 64 "eq") := by
+  show GoLinkS 64 "eq"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_eq_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+
+theorem link_sint_lt : GoLink (.sint 64 "lt") := by
+  show GoLinkS 64 "lt"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_lt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  unfold goSLt
+  have e1 : (Int64.ofInt a).toInt = a := by rw [Int64.toInt_ofInt, bmod_of_ok ha]
+  have e2 : (Int64.ofInt b).toInt = b := by rw [Int64.toInt_ofInt, bmod_of_ok hb]
+  have := @Int64.lt_iff_toInt_lt  (Int64.ofInt a) (Int64.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem link_sint_le : GoLink (.sint 64 "le") := by
+  show GoLinkS 64 "le"
+  simp only [GoLinkS, SBin, SRel]
+  intro a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_le_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  congr 1
+  unfold goSLe
+  have e1 : (Int64.ofInt a).toInt = a := by rw [Int64.toInt_ofInt, bmod_of_ok ha]
+  have e2 : (Int64.ofInt b).toInt = b := by rw [Int64.toInt_ofInt, bmod_of_ok hb]
+  have := @Int64.le_iff_toInt_le  (Int64.ofInt a) (Int64.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem link_sint_of_nat : GoLink (.sint 64 "of_nat") := by
+  show GoLinkS 64 "of_nat"
+  simp only [GoLinkS]
+  intro a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint_of_nat_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 64) ?_
+  rw [sintOfNat64_correct a ha]
+  exact (BitVec.toInt_ofInt ..).trans (Int64.toInt_ofInt (n := _)).symm
+
+set_option maxHeartbeats 1000000 in
 /-- **Every primitive of the table is linked.** -/
 theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   cases op
@@ -1793,6 +1983,22 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_le w
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
+  case sint b op =>
+    have hop : b = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
+        op = "lt" ∨ op = "le" ∨ op = "of_nat") := by
+      simp [goLinked, goLinkedPrims] at h
+      grind
+    obtain ⟨rfl, hop⟩ := hop
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_sint_add
+    · exact link_sint_sub
+    · exact link_sint_mul
+    · exact link_sint_div
+    · exact link_sint_mod
+    · exact link_sint_eq
+    · exact link_sint_lt
+    · exact link_sint_le
+    · exact link_sint_of_nat
   case list_find => exact link_list_find
   case array_foldl => exact link_array_foldl
   case array_filter => exact link_array_filter
