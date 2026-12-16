@@ -22,3 +22,13 @@ section: Added
   Correctness/Transcription/Fixed.lean). The printer prints a `declare`
   before its assignment, callees before their callers, and proves more
   fold lemmas.
+- Link 1's denotation covers `Array`, loops' cursors, lambdas passed to
+  `List.map`/`foldl`/`filter`/`all`/`any`, `Option.map`, `Array.foldl`/
+  `all`/`any`/`modify`, and `Float` and `Char`, each proved against the IR
+  evaluator once (Correctness/Transcription/Arrays.lean, Closures.lean,
+  FloatChar.lean). The transcription prints list and pair literals at their
+  IR type, a `HashSet` as itself, and an Array's `xs[i]`, so fewer printed
+  definitions fail to elaborate (56 of 1278 → 31 of 1293).
+  `tests/validate/hypothesis.sh` checks the "under the transcription
+  hypothesis" label and its `--require-proved` refusal on
+  `Fixtures/ValidateHyp.lean` in TypeScript, Rust, Go and Java.

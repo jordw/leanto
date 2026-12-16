@@ -102,6 +102,49 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **Link 1 without the hypothesis, second batch: arrays, lambdas, Float, Char; the printer's literals and sets (2026-12-16).** Branch `proofs-transcription`.
+  - *Lambdas are denoted where they are used, not as values.* Nearly every
+    function argument of a primitive in Fixtures is a syntactic lambda (322
+    `list_map`, 146 `list_foldl`, 66 `option_map`, …), and a Lean function
+    has no encoding as an IR value (an IR closure carries IR code). So
+    `Denote.denHO` gives `List.map (fun x => body)` and the like their
+    meaning with the body denoted in `Γ ++ params`, the context the
+    evaluator runs a closure in (`applyValD` binds `env ++ bound`; lookup
+    takes the first, so a parameter that shadows a captured name would
+    mean the captured value, and the kernel check would then reject the
+    printed Lean rather than prove something false). `apply_lam` is the one
+    lemma about closures; the loops over them are `mapM`/`foldlM` lemmas
+    (Correctness/Transcription/Closures.lean). E_step now takes the block
+    soundness of all lower depths, which `sound_upto` already had.
+  - *A loop's test is printed as a proposition* (`if h : xs.size ≤ i`), so
+    the denotation has a branch for `list_done`/`index_lt` that gives the
+    same `dite`; Array.foldl/all/any with bounds are the evaluator's
+    `drop`/`take` slice (`array_foldl_eq`, `array_any_eq`, `array_all_eq`).
+  - *Float and Char need no IEEE-754 fact*: each evaluator arm applies one
+    Lean function (`Float.add`, `Float.ofScientific`, `Char.ofNat`, …), and
+    the denotation applies the same one.
+  - *Maps are not covered, and it is not a matter of adding cases*: the
+    evaluator holds a map as a handle into its state (`Val.map h`), so `enc`
+    (a function of the value alone) cannot encode one. It needs an encoding
+    indexed by the heap, monotone as the heap grows.
+  - *`#[]` is `list_nil` in the IR*, and the evaluator converts a list to an
+    array only where it is bound (`Eval.coerce`): inside an array the
+    evaluator holds `.list []` where Lean has `#[]`. The printer now prints
+    literals at their full IR type (`valTextTy`), so these elaborate; the
+    denotation rightly refuses them (no `list_nil` at an Array type), so
+    they stay under the hypothesis.
+  - *The label's test needed a lasting case*: lambdas moved Fixtures.Validate's
+    `total` out of the hypothesis. `Fixtures/ValidateHyp.lean` has `pick` (a
+    type parameter) and `twiceLocal` (a function-typed local): both are
+    outside the denotation by design. TypeScript's checker does not cover a
+    function value, so `twiceLocal` stops at link 3 there.
+  - Counts (Fixtures, 961 exported): statically inside the denotation 244 →
+    256 (Array) → 298 (lambdas) → 302 (Array.all/any/extract) → 347 (Float,
+    Char, `array_get`), an upper bound. Really proved with no hypothesis on
+    the 17-module subset (222): 102 → 107 (lambdas) → 113 (cursor tests,
+    Float, Char). Printed definitions failing to elaborate: 56 of 1278 → 31
+    of 1293, none newly failing.
+
 - **Link 1 without the hypothesis: user types and fixed-width integers in the denotation (2026-12-16).** Branch `proofs-transcription`.
   - *The denotation reads a per-program universe of user types* (`Univ`: each type's Lean type, IR encoder, constructors, eliminator, fields). `gen --validate` generates it from the IR's type declarations and the kernel proves `UDefOk` of each type: a constructor builds the record the evaluator's `construct` builds, the eliminator (Lean's `match`) picks the value's constructor's alternative, a structure's value is the record of its fields. `GOk` now includes `UnivOk`, so `evalCall_den` and the end-to-end theorems keep their statements. Left out, with the reason in `validate --verbose`: types with parameters, nested (`Tree` holding `List Tree`) or mutual types, a constructor with an erased field. Why generated and checked, not proved once: the Lean types are the program's, so only the facts about them can be generic; the kernel checks them per program as it checks each `f_ir`.
   - *Fixed-width integers* (`STy.fixed`: `UInt8`..`UInt64`, `Int8`..`Int64`; not `USize`, which the IR does not tell from `UInt64`): arithmetic, bitwise, comparisons, `to_nat`/`of_nat`/`to_int`/`of_int`, signed literals. Correctness/Transcription/Fixed.lean proves each against the evaluator's arm, which runs the same Lean operation on `ofNat (toNat x)` (`= x`). Two traps: a full `simp` on a late arm of the 30-arm string `match` in `sintPrim` overflows the kernel (remove `literalsAs` first by a lemma, then `simp only` reduces the match to one arm); and `simp`'s `toNat_ofNat'` turns `(UInt64.ofNat a).toNat` into `a % 18446744073709551616`, which the kernel then has to unfold `UInt64.ofNat` against (exclude it). `Int16.ofInt (n : Int) = Int16.ofNat n` is not in the library (proved from `BitVec.ofInt_natCast`). The denotation now depends on `Quot.sound` (the fixed-width Lean definitions carry proofs that use it; allowed).

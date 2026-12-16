@@ -398,8 +398,29 @@ kernel; nested and mutual types left out), and `UInt8`..`UInt64`,
 `Int8`..`Int64` (Correctness/Transcription/Fixed.lean). Statically, 244 of 961
 (25.4%) exported Fixtures functions are inside it (57 before user types, 129
 with them); an upper bound, as the transcription and the kernel step are
-not checked by that count. Not covered yet: closures, lambdas and loops,
-`Char`, `Map`, `Float`, `Array`.
+not checked by that count.
+
+Since then (2026-12-16, second batch) it covers `Array` (`push`, `set!`,
+`getD`, `size`, `extract`, `toList`, `xs[i]!`), a lowered loop's cursor
+(`index_*`, `list_done`, `list_at`, and its test printed as `i < k`,
+`xs.size ≤ i`), the primitives that take a lambda (`List.map` on a List or
+an Array, `Option.map`, `List.filter`/`all`/`any`/`foldl`, `Array.foldl`/
+`all`/`any`/`modify`: the lambda's body denoted in the context
+`Γ ++ params`, as the evaluator applies a closure), `Float` and `Char`
+(values and the primitives whose evaluator arm is one Lean function).
+Statically 347 of 961 (36.1%). On a 17-module subset (222 exported
+functions) the functions really proved with no hypothesis went 41 → 102
+(fixed width) → 107 (lambdas) → 113 (cursor tests, Float, Char).
+
+Not covered, and why:
+- `Std.HashMap`/`HashSet`/`TreeMap`: the evaluator holds a map as a handle
+  into its state (`Val.map h`, `readMap`), so a Lean map has no state-free
+  encoding; covering maps needs an encoding relation indexed by the heap.
+- Function values other than a lambda passed straight to a primitive, and
+  type parameters: by the denotation's design (a value is encoded as the IR
+  value it is, and an IR closure carries IR code; the types are closed).
+  `Fixtures/ValidateHyp.lean` (`pick`, `twiceLocal`) is the test of the
+  label these keep: `tests/validate/hypothesis.sh`.
 
 ## Where link 1 stops (bucketed 2026-12-15)
 
