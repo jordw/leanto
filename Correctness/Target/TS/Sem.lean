@@ -93,6 +93,8 @@ def unOp : UnOp → TVal → Option TVal
 `runtime/ts/runtime.ts` and proves equal to Lean's primitives. Any other runtime
 function, and `rt.unreachable`/`rt.badTag` (which throw), is a fault. -/
 def rtCall : String → List TVal → Option TVal
+  -- `rt.nil()` returns the empty chain (Correctness/Runtime/TSCons.lean, `nil`)
+  | "nil", [] => some (chainOf [])
   | "natSub", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natSub a b))
   | "natDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natDiv a b))
   | "natMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.natMod a b))
@@ -221,7 +223,9 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
     | .gcall f args => do gcallOf f (← evalEs tp d env args)
-    | .spread _ | .nonnull _ => none
+    -- function values (and the forms only the unchecked part of a tree uses: a
+    -- conditional, a key helper) are not modelled yet: no value
+    | .spread _ | .nonnull _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)

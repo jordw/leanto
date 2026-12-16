@@ -6,12 +6,13 @@ import Leanto.Backend.Common
 # IR → the TypeScript syntax tree (proofs-0.8, link 3)
 
 `lowerFn` turns a Core IR function into a tree of `TSAst.lean` for the subset
-the proof covers (`Correctness/Target/TS/Sim.lean`), and `none` for anything
-else: the backend then prints that function the old way, and it is not proved
-end to end. The recursion is structural, so the proof unfolds it.
+the per-construct proofs cover (`Correctness/Target/TS/Sim.lean`), and `none` for
+anything else. The backend does not call it (it builds every tree with
+`TS.block` and checks it with `TSCheck.chkFn`); `primTpl`, `binOps` and the
+templates below are shared with the backend, which writes the primitives as the
+checker reads them. The recursion is structural, so the proof unfolds it.
 
-The tree is what the printer prints, so every decision the printer made is
-made here, by the same rules: the parentheses (`wrap`, with the precedence
+It makes every decision the printer needs, by these rules: the parentheses (`wrap`, with the precedence
 `exprP` gave), the type annotations of a `const` (`annotFor`), the bindings of
 a `switch` arm, the shape of an `if` chain (`lowerIf`), `break;` after an arm
 that does not end the case (`terminates`). The semantics ignores annotations
@@ -63,6 +64,9 @@ structure Cx where
 /-- A type whose IR values are the host's: the fixed widths are not. -/
 def Ty.safe : Ty → Bool
   | .uint _ | .sint _ | .strBuf | .float | .fn .. => false
+  -- a list is a chain of cons cells and an array a JavaScript array: a binding at either
+  -- needs the kind of its value (the checker's kinds, `TSCheck.lean`)
+  | .list _ | .array _ => false
   | _ => true
 
 /-- Parenthesize `e`, of precedence `p`, where `min` is needed. -/
@@ -93,11 +97,6 @@ parenthesizes: `-(-x)`.) -/
 def startsNeg : TExpr → Bool
   | .un .neg _ => true
   | .opq _ _ f => startsNeg f
-  | _ => false
-
-/-- A spread element of an array literal. -/
-def isSpread : TExpr → Bool
-  | .spread _ => true
   | _ => false
 
 /-- A char literal below the surrogates, which compares the same as UTF-16. -/
@@ -139,8 +138,8 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
     let y := wrapP c 12
     mk [x, y] (.bin .add x y) 11
   | .string_singleton, [c] => mk [c.1] c.1 c.2
-  | .string_to_list, [s] => let x := wrapP s 19; mk [x] (.arr [.spread x]) 20
-  | .string_of_list, [cs] => let x := wrapP cs 19; mk [x] (.method x "join" [.str ""]) 19
+  | .string_to_list, [_] => rt1 "stringToList"
+  | .string_of_list, [_] => rt1 "stringOfList"
   | .char_lt, [a, b] | .char_le, [a, b] =>
     if bmpTree a.1 || bmpTree b.1 then
       let x := wrapP a 9
@@ -151,53 +150,55 @@ def opqTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   | .nat_min, [_, _] => rt1 "min"
   | .string_lt, [_, _] => rt1 "stringLt"
   | .string_contains, [_, _] => rt1 "strContains"
-  | .string_split_on, [_, _] => rt1 "splitOn"
-  | .list_reverse, [xs] =>
-    let x := wrapP xs 19
-    mk [x] (.method (.arr [.spread x]) "reverse" []) 19
-  -- `[a, b, ...t]`: a cons onto a cons chain (or onto `[]`) is written as one literal
+  | .string_split_on, [_, _] => rt1 "stringSplitOn"
+  -- sequences: the runtime's functions dispatch on an array and a chain of cons cells, as
+  -- the IR's `seqOf` does, and give a sequence of the same kind (runtime.ts, "Lists and
+  -- options"); a literal is written as one
+  | .list_reverse, [_] => rt1 "listReverse"
+  -- `[a, b]` onto an array literal, `rt.listOfArray([a, b])` onto `rt.nil()` or onto such a
+  -- literal, else `rt.cons(h, t)`
   | .list_cons, [h, t] =>
     let x := wrapP h 1
     let y := wrapP t 19
-    let items : List TExpr := match t.1 with
-      | .arr [] => [x]
-      | .opq .list_cons _ (.arr is) => x :: is
-      | _ => [x, .spread y]
-    mk [x, y] (.arr items) 20
-  -- `[a, b]` for pushes onto `#[]`, else `[...xs, x]`
+    match t.1 with
+    | .arr is | .opq _ _ (.arr is) => mk [x, y] (.arr (x :: is)) 20
+    | .rt "nil" [] => mk [x, y] (.rt "listOfArray" [.arr [x]]) 19
+    | .opq .list_cons _ (.rt "listOfArray" [.arr is]) => mk [x, y] (.rt "listOfArray" [.arr (x :: is)]) 19
+    | _ => mk [x, y] (.rt "cons" [x, y]) 19
+  -- `[a, b]` for pushes onto an array literal, else `rt.seqPush(xs, x)`
   | .array_push, [a, v] =>
     let y := wrapP v 1
     let x := wrapP a 19
-    let items : List TExpr := match a.1 with
-      | .arr [] => [y]
-      | .opq .array_push _ (.arr is) => if is.any isSpread then [.spread x, y] else is ++ [y]
-      | _ => [.spread x, y]
-    mk [x, y] (.arr items) 20
-  -- a cons chain contributes its elements in place; anything else is spread
-  | .list_append, [a, b] =>
-    let x := wrapP a 19
-    let y := wrapP b 19
-    let items (r : TExpr × Nat) (w : TExpr) : List TExpr := match r.1 with
-      | .arr [] => []
-      | .opq .list_cons _ (.arr is) => is
-      | _ => [.spread w]
-    mk [x, y] (.arr (items a x ++ items b y)) 20
-  | .array_set, [_, _, _] => rt1 "arraySet"
-  | .array_get_d, [_, _, _] => rt1 "arrayGetD"
-  | .list_head_d, [_, _] => rt1 "headD"
-  | .list_replicate, [_, _] => rt1 "replicate"
-  | .list_range, [_] => rt1 "range"
-  | .string_intercalate, [sep, xs] =>
-    let x := wrapP xs 19
-    let s := wrapP sep 1
-    mk [s, x] (.method x "join" [s]) 19
-  -- options are nullable: `none` is `null`, `o ?? d` (`some x`, written `x`, is not taken:
-  -- that `x` is never `null` is a fact of its type, which the checker does not see)
-  | .option_none, [] => mk [] .null 20
-  | .option_get_d, [o, d] =>
-    let x := wrapP o 5
-    let y := wrapP d 5
-    mk [x, y] (.bin .nullish x y) 2
+    match a.1 with
+    | .arr is | .opq _ _ (.arr is) => mk [x, y] (.arr (is ++ [y])) 20
+    | _ => mk [x, y] (.rt "seqPush" [wrapP a 1, y]) 19
+  | .list_append, [_, _] => rt1 "listAppend"
+  | .array_set, [_, _, _] => rt1 "seqSet"
+  | .array_get_d, [_, _, _] => rt1 "seqGetD"
+  | .list_head_d, [_, _] => rt1 "listHeadD"
+  | .list_length, [_] | .array_size, [_] => rt1 "listLength"
+  -- `List.toArray`, `Array.toList`, `Array.mk` (`seqKinds`): a literal is written as the
+  -- literal of the other kind
+  | .array_to_list, [l] =>
+    let x := wrapP l 19
+    match l.1 with
+    | .rt "nil" [] => mk [x] (.arr []) 20
+    | .opq .list_cons _ (.rt "listOfArray" [.arr is]) => mk [x] (.arr is) 20
+    | .arr is | .opq _ _ (.arr is) => mk [x] (.rt "listOfArray" [.arr is]) 19
+    | _ => mk [x] (.rt "arrayToList" [wrapP l 1]) 19
+  | .list_is_empty, [_] => rt1 "listIsEmpty"
+  -- the primitives that give a `List` give a chain of cons cells
+  | .list_replicate, [_, _] => rt1 "listReplicate"
+  | .list_range, [_] => rt1 "listRange"
+  | .string_intercalate, [_, _] => rt1 "stringIntercalate"
+  -- options are the Core IR's: `{ tag: "none" }` and `{ tag: "some", val }` (runtime.ts,
+  -- "Lists and options"), at every type
+  | .option_none, [] => mk [] (.rt "none" []) 19
+  | .option_some, [_] => rt1 "some"
+  | .option_get_d, [_, _] => rt1 "optionGetD"
+  | .option_is_some, [o] | .option_is_none, [o] =>
+    let x := wrapP o 19
+    mk [x] (.bin .eqq (.tagOf x) (.str (if op == .option_is_some then "some" else "none"))) 8
   | _, _ => none
 
 /-- `uint<bits>_<op>`: the printer's `uintPrim` for the operations of the subset. -/
@@ -264,17 +265,13 @@ def primTpl (op : IR.Prim) (rs : List (TExpr × Nat)) : Option (TExpr × Nat) :=
   match op, rs with
   | .bool_not, [a] => some (.un .not (wrapP a 15), 15)
   | .int_of_nat, [a] => some a
-  | .option_some, [a] => some a
-  | .list_nil, [] => some (.arr [], 20)
+  | .list_nil, [] => some (.rt "nil" [], 19)
   | .array_empty, [] => some (.arr [], 20)
   | .prod_mk, [a, b] => some (.asConst (.arr [wrapP a 1, wrapP b 1]), 2)
   | .prod_fst, [p] => some (.index (wrapP p 19) (.num 0), 19)
   | .prod_snd, [p] => some (.index (wrapP p 19) (.num 1), 19)
   | .except_ok, [x] => some (.kv1 "ok" (wrapP x 1), 20)
   | .except_error, [x] => some (.kv1 "error" (wrapP x 1), 20)
-  | .list_length, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
-  | .array_size, [xs] => some (.bigintOf (.prop (wrapP xs 19) "length"), 19)
-  | .list_is_empty, [xs] => some (.bin .eqq (.prop (wrapP xs 19) "length") (.num 0), 8)
   | _, _ => opqTpl op rs
 
 mutual
@@ -325,6 +322,7 @@ partial def hasConstruct : IR.Expr → Bool
 partial def needsAnnot : IR.Expr → Bool
   | .prim .list_at _ | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty _ | .prim (IR.Prim.tmap .empty) _ | .prim .option_none _ | .prim .except_ok _ | .prim .except_error _ => true
   | .prim .array_own [e] => needsAnnot e
+  | .prim .array_to_list [e] => needsAnnot e
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
@@ -375,6 +373,13 @@ def constructTpl (cx : Cx) (t : Name) (c : String) (fs : List (String × IR.Expr
   | some (.struct ..) => if spreadRisk fs then none else some (.obj none ps, 20)
   | none => none
 
+/-- Does the text of `e` begin with `{`? (An arrow body that does is parenthesized.) -/
+def startsBrace : TExpr → Bool
+  | .obj .. | .kv1 .. => true
+  | .bin _ a _ | .member a _ | .prop a _ | .method a _ _ | .index a _ | .cast a _ | .asConst a
+  | .nonnull a | .app a _ | .opq _ _ a => startsBrace a
+  | _ => false
+
 mutual
 /-- Lower `e`: its tree and its precedence (20 is an atom). -/
 def lowerE (cx : Cx) : IR.Expr → Option (TExpr × Nat)
@@ -394,7 +399,16 @@ def lowerE (cx : Cx) : IR.Expr → Option (TExpr × Nat)
   | .prim op as => do
     let rs ← lowerEs cx as
     primTpl op rs
-  | .apply .. => none
+  | .apply f as => do
+    let rf ← lowerE cx f
+    let rs ← lowerEs cx as
+    some (.app (wrapP rf 19) (rs.map (wrapP · 1)), 19)
+  | .lambda ps r [.return_ e] => do
+    let used := countBlock none {} [.return_ e]
+    let rb ← lowerE cx e
+    let b := wrapP rb 2
+    -- the printer parenthesizes a body that would read as a block
+    some (.lam ps (ps.map fun (n, _) => used.contains n) r (if startsBrace b then .paren b else b), 2)
   | .lambda .. => none
 
 /-- The operands, each lowered with its precedence. -/
@@ -547,6 +561,23 @@ def lowerFn (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=
   let cx : Cx := { types, muts := mutsB [] f.body }
   let names := (localsOfBlock (f.params.map (·.1)).toArray f.body).toList
   if !(f.params.all fun (_, t) => Ty.safe t) || !Ty.safe f.ret ||
+      !(names.eraseDups.length == names.length) then none
+  else
+    match lowerB cx f.body with
+    | some b =>
+      let counts := countBlock none {} f.body
+      some { decl := f, used := (f.params.map (·.1)).filter counts.contains, body := b }
+    | none => none
+
+/-- `lowerFn`, also for functions with a function type in the signature: the tree the
+backend and the checker (`TSCheck.chkFn`) use. The checker's soundness does not depend on
+the translator (it compares the tree with the declaration); `lowerFn` keeps `Ty.safe` for
+the per-construct proof (`Correctness/Target/TS/Calls.lean`). -/
+def lowerFnK (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Option TFn :=
+  let ok : Ty → Bool := fun t => Ty.safe t || (match t with | .fn .. => true | _ => false)
+  let cx : Cx := { types, muts := mutsB [] f.body }
+  let names := (localsOfBlock (f.params.map (·.1)).toArray f.body).toList
+  if !(f.params.all fun (_, t) => ok t) || !ok f.ret ||
       !(names.eraseDups.length == names.length) then none
   else
     match lowerB cx f.body with

@@ -218,16 +218,16 @@ entry pass on represented arguments.
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `hypothesis` (every link holds, but the first only under the
   transcription hypothesis: the printed `f_ir` was not shown to be its IR's
-  denotation), `target`, `runtime` (Rust, Go: a primitive with no link),
-  `backend` (Python, Ruby, Java: no backend proof yet).
+  denotation), `target`, `runtime` (Rust, Go, Java: a primitive with no link),
+  `backend` (Python, Ruby: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)` or `(Go)` in its doc comment; one
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)` or `(Java)` in its doc comment; one
   proved only under the transcription hypothesis, `leanto: proved end to end
-  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`); the others
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`); the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python, Ruby and Java it
+  function, with its first failing link. In Python and Ruby it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
@@ -265,9 +265,86 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command). Python, Ruby and Java: 0 (no backend proof).
+(its job alone, the same command); Java below (its section). Python and Ruby: 0
+(no backend proof).
 
-### Where link 1 stops (bucketed 2026-12-15)
+## Java
+
+Java follows Rust's shape (Leanto/Backend/JavaAst.lean, JavaCheck.lean;
+Correctness/Target/Java/; Correctness/EndToEnd/Java.lean, JavaPrims.lean).
+
+**Values mirror the IR's** inside generated code; nothing needed a
+representation relation:
+
+| IR | Java | |
+|---|---|---|
+| `Nat`, `Int` | `BigInteger` | one value each; `int_of_nat` is no code |
+| `UInt8`..`UInt64`, `IntN`, `USize`, `Nat53`, `Int53` | `long` (the IR's residue) | arithmetic: Correctness/Runtime/Java.lean |
+| `Float`, `Char`, `String`, `Bool` | `double`, `int` code point, `String`, `boolean` | |
+| `List`, `Array` | an immutable `java.util.List` (`List.of`, `Rt.Frozen`) | |
+| `Option`, `Except`, `Prod` | `Optional`, `Result.Ok`/`Err`, `Pair` (records) | |
+| `HashMap`, `TreeMap` | `java.util.Map`, `leanto.rt.TreeMap` | not linked |
+| structures, inductives | records; sealed interfaces of records, enums | |
+| closures | lambdas (`Function`, `BiFunction`, `FnN`) | |
+
+At the API boundary nothing changed: exported signatures, codecs and
+tests/abi are as before (the generated Java is byte-identical to the
+previous printer's for Fixtures and Fixtures.ApiJson), so there is no new
+boundary conversion to prove.
+
+**The tree.** Every function body is built as a `JFn` tree and printed from
+it (`Ast.blockText`); a body the tree cannot carry stops `gen` with a
+location and a reason. The tree keeps the IR's local and call names
+(renaming is a map applied when printing) and Java's decorations: an unboxing
+`cast`, `pre` (copies of captured locals into effectively final ones),
+`ifNot` (`if (!c)` with its negation's template), how a `match` is spelled
+(`switch` form, two-way `if`/`instanceof`), and a `continue` at a loop's end
+that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
+the IR declaration through those decorations.
+
+**Coverage** (measured 2026-12-15 on the tree merged with link 1's
+denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
+44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
+proved end to end with no hypothesis** and **180 (18.3%) under the
+transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
+rest:
+
+| link | functions | largest reasons |
+|---|---|---|
+| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
+| transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
+| runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
+| passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
+| target | 0 | every Java tree `chkFn` sees checks |
+
+**Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
+`evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
+(Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 53 primitives:
+`nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
+`int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
+is_empty`, `option_none some is_some is_none`, `bool_not and or`,
+`string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
+are stated as the same run of the evaluator's monad as `evalPrim`'s.
+
+**Tests.** `tests/java-ast/ParseBack.java` (java lane): javac's own parser
+reads every printed body and its fully parenthesised form
+(`Ast.canonText`); with parentheses dropped the two syntax trees must be the
+same (1562 Fixtures bodies). `leanto-ir-eval --java-ast` (java lane) runs
+the conformance vectors with every checked Java tree evaluated by the Java
+semantics: all agree with Lean (1504 functions as trees).
+
+**Trusted, Java.** The Java semantics' model (Sem.lean: values immutable,
+operands left to right, a cast or a copy denotes its value); each primitive's
+template spells the operation its link names, and its arguments are
+evaluated in the IR's order; a fact the builder knows (`known`, an
+`AlreadyChecked` literal) is printed as that literal; the names (the map is
+injective); the entry checks of an exported function (`f` calling
+`f.unchecked`, whose tree is `f`'s) pass on encoded arguments; the
+`StackOverflowError` catch of an entry point changes nothing when the body
+returns.
+
+## Where link 1 stops (bucketed 2026-12-15)
 
 Of the exported Fixtures functions in the plain IR (961), by the first
 reason link 1 fails. Two measurements, because the printer moved during

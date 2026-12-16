@@ -10,7 +10,7 @@ import Lean.Data.Json
 `leanto-target-ts-conform <out.json> <Module>...` (tests/target-ts/run.sh,
 lane ts; proofs-0.8, link 3). For every function of the modules that the
 tree translator takes and whose parameter types are scalars, strings, lists,
-arrays and pairs of them, it draws a few argument tuples (a fixed list of
+arrays, options and pairs of them, it draws a few argument tuples (a fixed list of
 edge values per type, the same every run), and evaluates each call twice:
 
 * by the IR evaluator (`Leanto/IR/Eval.lean`, whose agreement with Lean's own
@@ -44,7 +44,19 @@ partial def rec_ : Val → Option TVal
   | .prod a b => do pure (.arr [← rec_ a, ← rec_ b])
   | .exc (.ok a) => do pure (.obj none [("ok", ← rec_ a)])
   | .exc (.error a) => do pure (.obj none [("error", ← rec_ a)])
+  | .opt none => some (.obj (some "none") [])
+  | .opt (some a) => do pure (.obj (some "some") [("val", ← rec_ a)])
   | _ => none
+
+/-- A sequence of either host form as an array (`Rep` relates a list or an array to both:
+a JavaScript array and a chain of cons cells), everywhere in a value. -/
+partial def norm (t : TVal) : TVal :=
+  match unchain t with
+  | some ts => .arr (ts.map norm)
+  | none => match t with
+    | .arr xs => .arr (xs.map norm)
+    | .obj tag fs => .obj tag (fs.map fun (k, v) => (k, norm v))
+    | t => t
 
 partial def tj : TVal → Json
   | .big i => Json.mkObj [("big", toString i)]
@@ -73,6 +85,7 @@ def draws : Ty → Option (List Val)
   | .list t => (draws t).map fun xs => [.list [], .list (xs.take 1), .list (xs.take 3)]
   | .array t => (draws t).map fun xs =>
       [.array #[], .array (xs.take 1).toArray, .array (xs.take 3).toArray]
+  | .option t => (draws t).map fun xs => .opt none :: (xs.take 2).map (.opt ∘ some)
   | .prod a b => do
     let xs ← draws a
     let ys ← draws b
@@ -88,15 +101,15 @@ unsafe def main (args : List String) : IO UInt32 := do
     Lean.enableInitializersExecution
     let mut ms : Array Module := #[]
     for m in mods do
-      let some xs ← Leanto.Cli.lowerModule m.toName | return 1
+      let some xs ← Leanto.Cli.lowerModule m.toName (seqKinds := true) | return 1
       ms := xs.foldl (init := ms) fun acc x => if acc.any (·.name == x.name) then acc else acc.push x
     let prog := Program.ofModules ms
-    let types : Std.HashMap Name TypeDecl := ms.foldl (init := {}) fun acc m =>
-      m.types.foldl (init := acc) fun acc t => acc.insert t.name t
-    let mut fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn := {}
-    for m in ms do
-      for f in m.fns do
-        if let some tf := Leanto.Backend.TS.Lower.lowerFn types (Leanto.Backend.TS.Lower.eraseFixed f) then fns := fns.insert f.name tf
+    -- the trees the checker accepts (verdict `tree`): the others are printed but not in
+    -- the checked path, and are not compared here (their IR may not even run in Lean
+    -- within bounds: `Nat.pow` of a drawn exponent)
+    let fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn :=
+      (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, v, _, t) =>
+        match t with | some tf => if v == "tree" then acc.insert n tf else acc | none => acc
     let tp : TProg := { fns }
     let mut cases : Array Json := #[]
     let mut called := 0
@@ -107,11 +120,12 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut faulted : Std.HashSet String := {}
     let mut skipped := 0
     let mut seen : Std.HashSet String := {}
-    for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true true do
+    for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true do
       for (name, j) in dumps do
         let some irName := (j.getObjValAs? String "ir").toOption | continue
         let exported := (j.getObjValAs? Bool "exported").toOption.getD false
         let some d := prog.fns[irName.toName]? | continue
+        unless fns.contains d.name do continue
         let key := path ++ "/" ++ name
         if seen.contains key then continue
         seen := seen.insert key
@@ -128,7 +142,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           let ts := tsCall tp 5000 d.name targs
           match ir, ts with
           | some (some a), some b =>
-            if tj a == tj b then agree := agree + 1
+            if tj (norm a) == tj (norm b) then agree := agree + 1
             else bad := bad.push s!"{d.name}: IR {(tj a).compress}, TS tree {(tj b).compress} at {(Json.arr (targs.map tj).toArray).compress}"
           | some none, some _ => unrep := unrep + 1
           | none, none => agree := agree + 1
@@ -138,7 +152,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           | none, some _ => bad := bad.push s!"{d.name}: the IR faults, the tree does not"
           cases := cases.push (Json.mkObj [("file", path), ("name", name), ("ir", irName),
             ("exported", exported), ("args", Json.arr (targs.map tj).toArray),
-            ("ts", match ts with | some v => tj v | none => Json.null)])
+            ("ts", match ts with | some v => tj (norm v) | none => Json.null)])
     IO.FS.writeFile out (Json.arr cases).compress
     IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions where the tree evaluator faults and the IR does not, {bad.size} differ"
     for f in faulted.toList do IO.println s!"  tree evaluator faults: {f}"

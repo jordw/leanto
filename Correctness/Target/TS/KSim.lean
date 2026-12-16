@@ -30,9 +30,18 @@ def KOk : Kind → TVal → Prop
   | .solid, t => t ≠ .null ∧ t ≠ .undef
   | .ubig b, t => ∃ i : Int, t = .big i ∧ 0 ≤ i ∧ i < 2 ^ b
   | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
+  | .lst, t => ∃ xs, t = chainOf xs
+  | .jarr, t => ∃ xs, t = .arr xs
+
+/-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
+only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
+kind of a variable a `match` reads as a list says the IR value is one.) -/
+def KV : Kind → Val → Prop
+  | .lst, v => ∃ xs, v = .list xs
+  | _, _ => True
 
 /-- `v` is represented by `t`, of kind `k`. -/
-def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t
+def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t ∧ KV k v
 
 /-- A binding: `RepK`, or a variable declared and not yet assigned. -/
 def RepB (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop :=
@@ -41,19 +50,27 @@ def RepB (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop :=
 theorem RepK.rep {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : RepK ty k v t) : Rep ty v t := h.1
 
 theorem RepK.any {ty : Types} {v : Val} {t : TVal} (h : Rep ty v t) : RepK ty .any v t :=
-  ⟨h, trivial⟩
+  ⟨h, trivial, trivial⟩
 
-theorem RepK.of {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : Rep ty v t) (hk : KOk k t) :
-    RepK ty k v t := ⟨h, hk⟩
+theorem RepK.of {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : Rep ty v t) (hk : KOk k t)
+    (hv : KV k v) : RepK ty k v t := ⟨h, hk, hv⟩
+
+theorem KV.mono {k k' : Kind} (hle : k.le k' = true) {v : Val} (h : KV k v) : KV k' v := by
+  cases k <;> cases k' <;> simp_all [Kind.le, KV]
+
+/-- Every value is of a kind at most `solid` as far as the IR value goes. -/
+theorem KV.of_solid {k : Kind} (hle : Kind.solid.le k = true) {v : Val} : KV k v := by
+  cases k <;> simp_all [Kind.le, KV]
 
 theorem KOk.mono {k k' : Kind} (hle : k.le k' = true) {t : TVal} (h : KOk k t) : KOk k' t := by
   cases k <;> cases k' <;> simp_all [Kind.le, KOk]
   all_goals first
     | (obtain ⟨i, rfl, -⟩ := h; simp)
+    | (obtain ⟨xs, rfl⟩ := h; cases xs <;> simp [chainOf])
     | skip
 
 theorem RepK.mono {ty : Types} {k k' : Kind} (hle : k.le k' = true) {v : Val} {t : TVal}
-    (h : RepK ty k v t) : RepK ty k' v t := ⟨h.1, KOk.mono hle h.2⟩
+    (h : RepK ty k v t) : RepK ty k' v t := ⟨h.1, KOk.mono hle h.2.1, KV.mono hle h.2.2⟩
 
 inductive RepKL (ty : Types) : List Kind → List Val → List TVal → Prop
   | nil : RepKL ty [] [] []
@@ -594,13 +611,13 @@ theorem sops_ofInt_id {b : Nat} (hb : widthOk b = true) {i : Int}
 the same host value: a number in the range of the width is not wrapped. -/
 theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) {v : Val}
     {tv : TVal} (h : RepK ty k v tv) : RepK ty k (Eval.coerce t v) tv := by
-  obtain ⟨hv, hk⟩ := h
+  obtain ⟨hv, hk, hkv⟩ := h
   · cases t with
     | uint b =>
       simp only [tyKindOk, Bool.and_eq_true, beq_iff_eq] at ht
       obtain ⟨-, rfl⟩ := ht
       obtain ⟨i, rfl, h0, h1⟩ := hk
-      refine ⟨?_, ⟨i, rfl, h0, h1⟩⟩
+      refine ⟨?_, ⟨i, rfl, h0, h1⟩, trivial⟩
       cases v with
       | nat n =>
         have hi := hv.inv_nat
@@ -613,7 +630,7 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
       simp only [tyKindOk, Bool.and_eq_true, beq_iff_eq] at ht
       obtain ⟨hw, rfl⟩ := ht
       obtain ⟨i, rfl, h0, h1⟩ := hk
-      refine ⟨?_, ⟨i, rfl, h0, h1⟩⟩
+      refine ⟨?_, ⟨i, rfl, h0, h1⟩, trivial⟩
       cases v with
       | nat n =>
         have hi := hv.inv_nat
@@ -625,11 +642,28 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
         simp only [Eval.coerce, sops_ofInt_id hw h0 h1, Option.getD_some]
         exact Rep.sint b _
       | _ => simpa [Eval.coerce] using hv
+    | list a =>
+      simp only [tyKindOk, beq_iff_eq] at ht
+      subst ht
+      obtain ⟨l, rfl⟩ := hkv
+      exact ⟨by simpa [Eval.coerce] using hv, hk, ⟨l, by simp [Eval.coerce]⟩⟩
+    | array a =>
+      simp only [tyKindOk, beq_iff_eq] at ht
+      subst ht
+      obtain ⟨xs, rfl⟩ := hk
+      refine ⟨?_, ⟨xs, rfl⟩, trivial⟩
+      cases v with
+      | list ys =>
+        obtain ⟨ts, hts⟩ := hv.inv_list
+        exact absurd hts.symm (chainOf_ne_arr _ _)
+      | _ => simpa [Eval.coerce] using hv
     | float => simp [tyKindOk] at ht
     | fn _ _ => simp [tyKindOk] at ht
     | strBuf => simp [tyKindOk] at ht
     | _ =>
-      refine ⟨Rep.coerce (by simp [Ty.safe]) hv, hk⟩
+      refine ⟨Rep.coerce (by simp [Ty.safe]) hv, hk, ?_⟩
+      simp only [tyKindOk, Bool.or_eq_true, beq_iff_eq] at ht
+      rcases ht with rfl | rfl <;> trivial
 
 theorem renv_params {ty : Types} {Γ : String → Kind} (pk : String → Ty → Kind) :
     ∀ (ps : List (String × Ty)) (args : List Val) (targs : List TVal),

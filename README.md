@@ -33,7 +33,7 @@ app calls it like any other function, and Lean isn't needed at runtime.
   and which arguments are checked at the call, in the same words in every
   language. `leanto contract` prints the same as JSON for review, and
   `--require-spec` (or `=all`: every spec proved) fails a build with an unproved public function;
-  `--require-proved` is the strict translation gate, currently TypeScript and Rust only
+  `--require-proved` is the strict translation gate, currently TypeScript, Rust, Go and Java only
   ([guide](docs/guide.md#contracts-what-a-generated-function-guarantees)).
 - **JSON for public APIs.** `--json api` adds codecs that write
   `UInt8`/`UInt16`/`UInt32` and `Nat53` as JSON numbers and string-keyed

@@ -17,7 +17,7 @@ open Lean Meta
 grouped by the Lean module that defines it (modules sorted by name). `plain`:
 the bodies before the self tail call loop (`plainPass`), for `leanto dump-ir
 --plain`. -/
-def lowerAll (traits : Bool := false) (plain : Bool := false) :
+def lowerAll (traits : Bool := false) (plain : Bool := false) (seqKinds : Bool := false) :
     CoreM (Array IR.Module × Array LowerError) := MetaM.run' do
   let env ← getEnv
   let tagged := Leanto.exportedDecls env
@@ -35,7 +35,7 @@ def lowerAll (traits : Bool := false) (plain : Bool := false) :
     -- `dump-ir --plain`: the bodies before the self tail call loop
     if plain then plainPass
     return impls
-  let (impls, s) ← go.run {}
+  let (impls, s) ← go.run { seqKinds }
   let ((), s) ← lowerChecks.run s
   let env ← getEnv
   -- calls of a function that is just `a == b` on an enum-like inductive (a

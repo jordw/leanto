@@ -1,0 +1,37 @@
+import Leanto.IR.Prim
+
+/-!
+# Java primitives whose runtime function is linked to its proof (link 4)
+
+The Java semantics (Correctness/Target/Java/Sem.lean) evaluates a primitive as
+the IR does (`evalPrim`); the generated Java calls a runtime method, a JDK
+method or a host operator for it (`Leanto/Backend/Java.lean`, `bPrim`). A
+primitive is *linked* when Correctness/EndToEnd/JavaPrims.lean proves, for it,
+that what the generated Java calls (as Correctness/Runtime/Java.lean transcribes
+`runtime/java/leanto/rt/Rt.java`, or as a `-- model:` clause states the JDK's
+method) returns the value `evalPrim` returns, on every argument the IR
+evaluator accepts (`JavaLink`, `javaLink_of_linked`). A function that evaluates
+any other primitive is not proved end to end.
+-/
+
+namespace Leanto.EndToEnd
+
+open Leanto.IR
+
+/-- The linked primitives (the table `Correctness.EndToEnd.javaLink_of_linked`
+proves, entry by entry). -/
+def javaLinkedPrims : List Prim := [
+  .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
+  .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
+  .int_of_nat, .int_to_nat, .int_nat_abs,
+  .list_nil, .list_cons, .bool_not, .bool_and, .bool_or, .string_append,
+  .prod_mk, .prod_fst, .prod_snd, .except_ok, .except_error,
+  .list_append, .list_foldl, .list_map, .list_reverse, .list_is_empty,
+  .option_none, .option_some, .option_is_some, .option_is_none, .string_eq,
+  .nat_max, .nat_min, .int_neg, .option_get_d,
+  .nat_repr, .int_repr, .char_to_nat, .char_eq, .char_lt, .char_le, .string_length,
+  .list_length, .array_get_d]
+
+def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
+
+end Leanto.EndToEnd

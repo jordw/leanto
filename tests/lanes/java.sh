@@ -41,6 +41,19 @@ ep() {
 rm -rf "$S/jep" "$S/jtvep"
 ep -d "$S/jep" $(find tests/java/gen tests/java/apigen -name "*.java" | sort)
 ep -d "$S/jtvep" $(find "$javatv" -name "*.java" | sort)
+step "java: the printed function bodies parse back (javac's parser) to the trees they were printed from (tests/java-ast, Leanto/Backend/JavaAst.lean)"
+# generate Fixtures once more with the tree log on (LEANTO_JAVA_AST_LOG: no effect on the output); every body
+# as printed and fully parenthesised must parse to the same syntax tree, parentheses dropped
+jastd="$S/java-ast"; rm -rf "$jastd"; mkdir -p "$jastd"
+(cd /work/dev && LEANTO_JAVA_AST_LOG="$jastd/ast.log" lake exe leanto gen Fixtures --to java --out "$jastd/gen" >/dev/null)
+java tests/java-ast/ParseBack.java "$jastd/ast.log"
+step "java: the conformance vectors through the Java trees' semantics (leanto-ir-eval --java-ast; Correctness/Target/Java/Sem.lean)"
+# every function whose Java tree chkFn accepts runs as that tree, the rest as the IR; Lean's own results
+# (tests/vectors/replay.json, cases.json) must come out the same. The compiled Java gives the same results in
+# this lane's JUnit tests, which is what ties the printed spelling to the trees' meaning.
+need_file tests/vectors/replay.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+need_file tests/vectors/cases.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+(cd /work/dev && lake exe leanto-ir-eval --arg-limit=1000 --java-ast /work/tests/vectors/replay.json /work/tests/vectors/cases.json)
 step "junit"
 java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$S/jout" \
   --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary
