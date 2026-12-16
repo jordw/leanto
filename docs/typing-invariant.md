@@ -33,9 +33,9 @@ value of the IR type `t`, the program's type declarations read from `E`
 `EnvTy E env Γ`: the environment has the context's locals in order, each a
 value of its type or `.undef` (a `declare`d local before its assignment).
 A type parameter (`.var`) has no case: the theorem is stated at `t.subst σ`.
-Map well-formedness is not part of `HasTy`: it is `MapsOk`
-(Correctness/Eval/MapsOk.lean, the Python session's); the invariant a call
-keeps is both.
+A map at a map type is well formed (`Std.HashMap.Raw.WF`), as `MapsOk`
+(Correctness/Eval/MapsOk.lean) also says: a closure a primitive applies gets
+typed arguments, and its map operations need them well formed.
 
 ## The check (decidable, per function)
 
@@ -57,35 +57,41 @@ Constructor fields, assignments, `match` binders and every other operand take
 a value of exactly their type. Type parameters are rigid. `leanto typecheck
 [--verbose] <Module>` reports it per exported function.
 
-## The theorem (to prove)
+## The theorem (proved)
 
-For a program `P` and `E` built from the same modules, a function `f` such
-that `checkFn E g` holds for every `g` reachable from `f`, a substitution `σ`
-of `f`'s type parameters, and arguments with `HasTy E aᵢ (σ pᵢ)` and
-`MapsOk aᵢ`: if `evalCall P f args` returns `v`, then `HasTy E v (σ ret)`; and
-every primitive the evaluation evaluates is given operands `vs` with
-`HasTy E vⱼ tⱼ`, where `tⱼ` are its signature's operand types (`Sig`, the
-rule `primSig` used; every operand has a type, `panic`'s message a `String`,
-a `list_get_bang`'s dictionary an `Inhabited a`), or is a numeral at a fixed
-width's operand (`literalsAs` re-kinds it). The parts, each merged on its own:
+The check the pipeline runs is `Leanto.EndToEnd.typeOk p E f`: every function a
+call of `f` can reach (`reach`) is in the program and passes `checkFn` against
+`E` restricted to them (`typedEnv`). `leanto typecheck` counts with it.
 
-* (a) every primitive keeps `HasTy`: operands of its operand types give a
-  result of its result type;
-* (b) `evalCall` keeps it, and its primitives' operands have their types.
-  The induction's own statements are public lemmas, for a backend's checker
-  proof that goes by induction on the same expression: `evalExpr_hasTy` (`e`
-  infers `t` in `Γ`, `EnvTy E env Γ`, `e` evaluates to `v`: `HasTy E v t`),
-  and the same for a block's result and for the environment after it;
-  `evalCall_hasTy` follows from them;
-* (c) the lemmas backends use: a `uint b` value's range, a `sint b` value's
-  range, `Nat53`/`Int53` bounds, a `List`/`Array` value's kind, a map's keys
-  of its key type.
+* (a) `evalPrim_hasTy` (Correctness/Eval/TypingPrims.lean): operands of a
+  signature's types (`ArgTy`: a value of the type, or a numeral at a fixed
+  width's operand) give a result of its result type. Tree maps are refused by
+  the check, and a map rule carries `keyTy` of its key type.
+* (b) `evalCall_hasTy` (Correctness/Eval/TypingEval.lean): if `typeOk p E f`,
+  `p.fns[f]? = some dec`, and the arguments are of `dec`'s parameter types at
+  an instance `ρ`, a returned value is of `dec.ret` at `ρ`. One induction on the
+  depth index (`evalTy`) over the eight evaluation functions; its steps are
+  public: `evalExpr_hasTy`, `evalOperands_argTy` (the operands a primitive
+  receives are `ArgTy` of its signature's instance), `execBlock_flowTy`,
+  `execStmt_stmtTy` (`let`/`var`/`declare` extend the environment, assignments
+  and a `match`'s binders keep it typed), `applyVal_hasTy`, `callFn_hasTy`. The
+  hypotheses are `FnsOk E` (every function of `E` checks: `Env.fnsOk`) and
+  `ProgOk E p` (the program runs those functions), both from `typeOk`.
+* (c) Correctness/Eval/TypingFamilies.lean: `uint_range`, `sint_range`,
+  `argTy_uint`/`argTy_sint`, `n53_bound`, `i53_bound`, the kind of each type
+  (`list_kind`, `array_kind`, ...), `map_keys` and `map_key_lookup`.
+
+Axioms: propext, Classical.choice, Quot.sound. The Typing* files check in
+about 62 s.
 
 ## Measured (2026-12-16)
 
 `leanto typecheck Fixtures` (Fixtures and Examples: 961 exported functions,
-about 7 seconds): **861 of 961 (89.6%)** well typed; `Examples` alone 78 of
-102.
+about 7 seconds): **861 of 961 (89.6%)** well typed at the design; after the
+check grew the conditions the proof needs (tree maps refused, scalar and pair
+map keys only, `Int{b}` literals in range, a call re-checked at its final
+instantiation), 856 on the seq-kinds IR and 813 on the plain IR. The table
+below is the design's.
 
 The 100 not well typed, by cause:
 
