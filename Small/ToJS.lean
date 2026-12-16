@@ -112,9 +112,17 @@ def isFirst (s : Shape) (c0 : String) (e : JE) : Option JE :=
   | .union => some (.eqs (.mem e "tag") c0)
   | _ => none
 
+/-- What tells the constructors of a type with names apart: the name. -/
+def keyE (s : Shape) (e : JE) : Option JE :=
+  match s with
+  | .enum => some e
+  | .union => some (.mem e "tag")
+  | _ => none
+
 /-- The variables of an arm: what reads each field. -/
-def armSub (s : Shape) (xs : List String) (fs : List (String × Ty)) (e : JE) : Sub :=
-  (List.range fs.length).zipWith (fun i (p : String × (String × Ty)) => (p.1, (fieldE s i p.2.1 e, p.2.2))) (xs.zip fs)
+def armSub (s : Shape) (e : JE) : Nat → List String → List (String × Ty) → Sub
+  | i, x :: xs, (f, t) :: fs => (x, (fieldE s i f e, t)) :: armSub s e (i + 1) xs fs
+  | _, _, _ => []
 
 def litE : V → Option (JE × Ty)
   | .nat n => some (.big n, .nat)
@@ -192,11 +200,11 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       if t = .data l then
         match d.ctors, arms with
         | [(_, fs)], [(xs, b)] =>
-          if j.isPath ∧ xs.length = fs.length then ex C n (armSub d.shape xs fs j ++ σ) b else none
+          if j.isPath ∧ xs.length = fs.length then ex C n (armSub d.shape j 0 xs fs ++ σ) b else none
         | [(c0, fs0), (_, fs1)], [(xs0, b0), (xs1, b1)] =>
           if (j.isPath ∨ d.shape = .bool) ∧ xs0.length = fs0.length ∧ xs1.length = fs1.length then do
-            let (j0, t0) ← ex C n (armSub d.shape xs0 fs0 j ++ σ) b0
-            let (j1, t1) ← ex C n (armSub d.shape xs1 fs1 j ++ σ) b1
+            let (j0, t0) ← ex C n (armSub d.shape j 0 xs0 fs0 ++ σ) b0
+            let (j1, t1) ← ex C n (armSub d.shape j 0 xs1 fs1 ++ σ) b1
             let c ← isFirst d.shape c0 j
             if t0 = t1 then
               some (if d.shape = .bool then mkCond j j1 j0 else mkCond c j0 j1, t0)
@@ -291,6 +299,13 @@ def bindC (u : List String) (x : String) (r : Option (JE × Ty))
       let (ss, t') ← body (y :: u) (.var y) t
       some (.decl y :: .block s :: ss, t')
 
+/-- A case written as one expression: when it is small, and is not where a loop goes round. -/
+def isShort (r : Option (JE × Ty)) (k : K) (tail : String → Bool) : Bool :=
+  match r, k with
+  | some (j, _), .ret (some (f, _)) => decide (size j ≤ 22) && !tail f
+  | some (j, _), _ => decide (size j ≤ 22)
+  | none, _ => false
+
 mutual
 def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS × Ty)
   | 0, _, _, _, _ => none
@@ -300,21 +315,17 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
     | .let_ x a b =>
       bindC u x (ex C n σ a) (fun u y => st C n (.asg y) u σ a) fun u j t => st C n k u ((x, (j, t)) :: σ) b
     | .case l s arms =>
-      let short := match ex C n σ e, k with
-        | some (j, _), .ret (some (f, _)) => decide (size j ≤ 22) && !tailOf f n e
-        | some (j, _), _ => decide (size j ≤ 22)
-        | none, _ => false
-      if short then plain else do
+      if isShort (ex C n σ e) k (fun f => tailOf f n e) then plain else do
       let d ← C.D.get l
       let go := fun (u : List String) (j : JE) (t : Ty) =>
         if t = .data l then
           match d.ctors, arms with
           | [(_, fs)], [(xs, b)] =>
-            if xs.length = fs.length then st C n k u (armSub d.shape xs fs j ++ σ) b else none
+            if xs.length = fs.length then st C n k u (armSub d.shape j 0 xs fs ++ σ) b else none
           | [(c0, fs0), (_, fs1)], [(xs0, b0), (xs1, b1)] =>
             if xs0.length = fs0.length ∧ xs1.length = fs1.length then do
-              let (a0, t0) ← st C n k u (armSub d.shape xs0 fs0 j ++ σ) b0
-              let (a1, t1) ← st C n k u (armSub d.shape xs1 fs1 j ++ σ) b1
+              let (a0, t0) ← st C n k u (armSub d.shape j 0 xs0 fs0 ++ σ) b0
+              let (a1, t1) ← st C n k u (armSub d.shape j 0 xs1 fs1 ++ σ) b1
               let c ← isFirst d.shape c0 j
               if t0 = t1 then
                 match k with
@@ -324,7 +335,7 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
             else none
           | cs, _ => do
             let (as, t) ← arms' C n k u σ d.shape cs arms j
-            let key ← match d.shape with | .enum => some j | .union => some (.mem j "tag") | _ => none
+            let key ← keyE d.shape j
             let (_, last) ← as.getLast?
             some ([.switch key as.dropLast last], t)
         else none
@@ -349,7 +360,7 @@ def arms' (C : Cfg) : Nat → K → List String → Sub → Shape → List (Stri
   | 0, _, _, _, _, _, _, _ => none
   | n + 1, k, u, σ, s, (c, fs) :: cs, (xs, b) :: arms, j =>
     if xs.length = fs.length then do
-      let (a, t) ← st C n k u (armSub s xs fs j ++ σ) b
+      let (a, t) ← st C n k u (armSub s j 0 xs fs ++ σ) b
       if cs.isEmpty && arms.isEmpty then some ([(c, a)], t)
       else do
         let (as, t') ← arms' C n k u σ s cs arms j
