@@ -748,6 +748,7 @@ def denConv (op : Prim) (t : STy) : Option ((ts : List STy) × (Ts U.M ts → (t
   | .float .to_uint16, .fixed .u16 => some ⟨[.float], fun x => Float.toUInt16 x.1⟩
   | .float .to_uint32, .fixed .u32 => some ⟨[.float], fun x => Float.toUInt32 x.1⟩
   | .float .to_uint64, .fixed .u64 => some ⟨[.float], fun x => Float.toUInt64 x.1⟩
+  | .char_val, .fixed .u32 => some ⟨[.char], fun x => Char.val x.1⟩
   | _, _ => none
 
 /-- A map primitive (`Std.HashMap`, `Std.HashSet`) at result type `t`; `hs`:
