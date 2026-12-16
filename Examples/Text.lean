@@ -21,34 +21,35 @@ def fnvChar (h : UInt32) (c : Char) : UInt32 :=
 /-- 32-bit FNV-1a over the UTF-8 bytes of a string (offset basis 2166136261, prime 16777619). -/
 def fnv1a (s : String) : UInt32 := s.toList.foldl fnvChar 2166136261
 
-/-- `splitChar`, inside a part: `part` is what it has so far, last character first. -/
-def splitCharGo (sep : Char) (part : List Char) : List Char → List (List Char)
-  | [] => [part.reverse]
-  | c :: cs => if c = sep then part.reverse :: splitCharGo sep [] cs else splitCharGo sep (c :: part) cs
+/-- `splitChar`, in a part: `part` is what it has so far and `parts` the parts before it, the last one first. -/
+def splitCharGo (sep : Char) (parts : List (List Char)) (part : List Char) : List Char → List (List Char)
+  | [] => (part.reverse :: parts).reverse
+  | c :: cs => if c = sep then splitCharGo sep (part.reverse :: parts) [] cs else splitCharGo sep parts (c :: part) cs
 
 /-- The parts of `cs` between the characters `sep`: one more part than there are `sep`s. -/
-def splitChar (sep : Char) (cs : List Char) : List (List Char) := splitCharGo sep [] cs
+def splitChar (sep : Char) (cs : List Char) : List (List Char) := splitCharGo sep [] [] cs
 
-/-- `splitPair`, inside a part: `part` is what it has so far, last character first. -/
-def splitPairGo (sep : Char) (part : List Char) : List Char → List (List Char)
-  | [] => [part.reverse]
-  | [c] => [(c :: part).reverse]
-  | c :: d :: cs =>
-    if c = sep ∧ d = sep then part.reverse :: splitPairGo sep [] cs
-    else splitPairGo sep (c :: part) (d :: cs)
+/-- `splitPair`, in a part, as `splitCharGo`; `half`: its last character is a `sep` that may be the first of a pair. -/
+def splitPairGo (sep : Char) (parts : List (List Char)) (part : List Char) (half : Bool) : List Char → List (List Char)
+  | [] => (part.reverse :: parts).reverse
+  | c :: cs =>
+    if c = sep then
+      if half then splitPairGo sep (part.tail.reverse :: parts) [] false cs
+      else splitPairGo sep parts (c :: part) true cs
+    else splitPairGo sep parts (c :: part) false cs
 
 /-- The parts of `cs` between the pairs of characters `sep` `sep`, read from the left. -/
-def splitPair (sep : Char) (cs : List Char) : List (List Char) := splitPairGo sep [] cs
+def splitPair (sep : Char) (cs : List Char) : List (List Char) := splitPairGo sep [] [] false cs
 
-/-- `f` of every element, if it has a value for each. -/
-def mapAll {α β : Type} (f : α → Option β) : List α → Option (List β)
-  | [] => some []
+/-- `mapAll`, with the values so far in `acc`, the last one first. -/
+def mapAllGo {α β : Type} (f : α → Option β) (acc : List β) : List α → Option (List β)
+  | [] => some acc.reverse
   | x :: xs =>
     match f x with
     | none => none
-    | some y =>
-      match mapAll f xs with
-      | none => none
-      | some ys => some (y :: ys)
+    | some y => mapAllGo f (y :: acc) xs
+
+/-- `f` of every element, if it has a value for each. -/
+def mapAll {α β : Type} (f : α → Option β) (xs : List α) : Option (List β) := mapAllGo f [] xs
 
 end Examples.Text

@@ -34,6 +34,18 @@ first of them is doubled. -/
   | [], _ => 0
   | d :: ds, double => (if double then luhnDouble d else d) + luhnSum ds (!double)
 
+/-- `luhnSum` as a loop: `sum` is the sum so far. -/
+def luhnSumGo (sum : Nat) : List Nat → Bool → Nat
+  | [], _ => sum
+  | d :: ds, double => luhnSumGo (sum + (if double then luhnDouble d else d)) ds (!double)
+def luhnSumLoop (ds : List Nat) (double : Bool) : Nat := luhnSumGo 0 ds double
+theorem luhnSumGo_eq (ds : List Nat) : ∀ sum double, luhnSumGo sum ds double = sum + luhnSum ds double := by
+  induction ds with
+  | nil => simp [luhnSumGo, luhnSum]
+  | cons d ds ih => intro sum double; simp only [luhnSumGo, luhnSum, ih]; omega
+@[csimp] theorem luhnSum_eq_loop : @luhnSum = @luhnSumLoop := by
+  funext ds double; simp [luhnSumLoop, luhnSumGo_eq]
+
 /-- A nonempty string of decimal digits whose Luhn sum is a multiple of 10. -/
 @[leanto] def luhnValid (s : String) : Bool :=
   let cs := s.toList

@@ -451,6 +451,46 @@ theorem flatMap_go (f : α → List β) (xs : List α) : ∀ acc, flatMap f acc 
   | nil => intro acc; simp [flatMap]
   | cons x _ ih => intro acc; simp [flatMap, ih, List.reverseAux_eq]
 
+def flatten (acc : List α) : List (List α) → List α
+  | [] => acc.reverse
+  | x :: t => flatten (x.reverseAux acc) t
+def intersperse (sep : α) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | [x] => (x :: acc).reverse
+  | x :: y :: t => intersperse sep (sep :: x :: acc) (y :: t)
+def eraseIdx (acc : List α) (n : Nat) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if n = 0 then acc.reverseAux t else eraseIdx (x :: acc) (n - 1) t
+def erase [BEq α] (a : α) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if x == a then acc.reverseAux t else erase a (x :: acc) t
+/-- `n`, halved `k` times. -/
+def halve (n : Nat) : Nat → Nat
+  | 0 => n
+  | k + 1 => halve (n / 2) k
+theorem flatten_go (xs : List (List α)) : ∀ acc, flatten acc xs = acc.reverse ++ xs.flatten := by
+  induction xs with
+  | nil => intro acc; simp [flatten]
+  | cons x _ ih => intro acc; simp [flatten, ih, List.reverseAux_eq]
+theorem intersperse_go (sep : α) (acc xs : List α) : intersperse sep acc xs = acc.reverse ++ xs.intersperse sep := by
+  fun_induction intersperse sep acc xs <;> simp_all [List.intersperse]
+theorem eraseIdx_go (xs : List α) : ∀ n acc, eraseIdx acc n xs = acc.reverse ++ xs.eraseIdx n := by
+  induction xs with
+  | nil => intro n acc; simp [eraseIdx]
+  | cons x _ ih => intro n acc; cases n <;> simp [eraseIdx, ih, List.reverseAux_eq]
+theorem erase_go [BEq α] (a : α) (xs : List α) : ∀ acc, erase a acc xs = acc.reverse ++ xs.erase a := by
+  induction xs with
+  | nil => intro acc; simp [erase]
+  | cons x _ ih => intro acc; cases h : x == a <;> simp [erase, ih, h, List.erase_cons, List.reverseAux_eq]
+theorem flatten_eq (xs : List (List α)) : xs.flatten = flatten [] xs := by simp [flatten_go]
+theorem intersperse_eq (sep : α) (xs : List α) : xs.intersperse sep = intersperse sep [] xs := by simp [intersperse_go]
+theorem eraseIdx_eq (xs : List α) (n : Nat) : xs.eraseIdx n = eraseIdx [] n xs := by simp [eraseIdx_go]
+theorem erase_eq [BEq α] (xs : List α) (a : α) : xs.erase a = erase a [] xs := by simp [erase_go]
+theorem shiftRight_eq (n k : Nat) : n.shiftRight k = halve n k := by
+  induction k generalizing n with
+  | zero => rfl
+  | succ k ih => rw [halve, ← ih]; exact Nat.shiftRight_succ_inside n k
+
 theorem length_eq (xs : List α) : xs.length = length 0 xs := by simp [length_go]
 theorem map_eq (f : α → β) (xs : List α) : xs.map f = map f [] xs := by simp [map_go]
 theorem filter_eq (p : α → Bool) (xs : List α) : xs.filter p = filter p [] xs := by simp [filter_go]
@@ -630,6 +670,8 @@ def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.filterMap, ``Loop.filterMap_eq), (``List.flatMap, ``Loop.flatMap_eq), (``List.append, ``Loop.append_eq),
   (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq), (``List.getLast?, ``Loop.getLast_eq),
   (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq),
+  (``List.flatten, ``Loop.flatten_eq), (``List.intersperse, ``Loop.intersperse_eq), (``List.eraseIdx, ``Loop.eraseIdx_eq),
+  (``List.erase, ``Loop.erase_eq), (``Nat.shiftRight, ``Loop.shiftRight_eq),
   (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
   (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]

@@ -124,7 +124,10 @@ def comparePre : List Ident → List Ident → Ordering
   | [], [] => .eq
   | [], _ :: _ => .lt
   | _ :: _, [] => .gt
-  | a :: as, b :: bs => (a.compare b).then (comparePre as bs)
+  | a :: as, b :: bs =>
+    match a.compare b with
+    | .eq => comparePre as bs
+    | o => o
 
 /-- Semver precedence. A version without a pre-release ranks above every
 pre-release of the same `major.minor.patch`. -/

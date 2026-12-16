@@ -23,11 +23,44 @@ namespace Examples.Money
   if n < 10 then [Char.ofNat (48 + n)]
   else digits (n / 10) ++ [Char.ofNat (48 + n % 10)]
 
+/-- `digits` as a loop: `acc` is the digits after those of `n`. -/
+def digitsGo (n : Nat) (acc : List Char) : List Char :=
+  if n < 10 then Char.ofNat (48 + n) :: acc
+  else digitsGo (n / 10) (Char.ofNat (48 + n % 10) :: acc)
+def digitsLoop (n : Nat) : List Char := digitsGo n []
+theorem digitsGo_eq (n : Nat) (acc : List Char) : digitsGo n acc = digits n ++ acc := by
+  fun_induction digitsGo n acc with
+  | case1 n acc h => rw [digits]; simp [h]
+  | case2 n acc h ih => rw [digits, ih]; simp [h]
+@[csimp] theorem digits_eq_loop : @digits = @digitsLoop := by
+  funext n; simp [digitsLoop, digitsGo_eq]
+
 /-- A separator before every third digit from the right: `1234567 ↦ 1,234,567`. -/
 @[leanto, leanto_cost_lint "input is one char per decimal digit, so the quadratic term is bounded by the digit count of a money amount"] def groupThousands (ds : List Char) : List Char :=
   if ds.length ≤ 3 then ds
   else groupThousands (ds.take (ds.length - 3)) ++ ',' :: ds.drop (ds.length - 3)
 termination_by ds.length
+
+/-- `groupThousands` as a loop from the right, over the digits last first. -/
+def groupThousandsGo (acc : List Char) : List Char → List Char
+  | a :: b :: c :: d :: ds => groupThousandsGo (',' :: c :: b :: a :: acc) (d :: ds)
+  | ds => ds.reverseAux acc
+def groupThousandsLoop (ds : List Char) : List Char := groupThousandsGo [] ds.reverse
+theorem groupThousandsGo_eq (acc ds : List Char) : groupThousandsGo acc ds = groupThousands ds.reverse ++ acc := by
+  fun_induction groupThousandsGo acc ds with
+  | case1 acc a b c d ds ih =>
+    have h : (a :: b :: c :: d :: ds).reverse = (d :: ds).reverse ++ [c, b, a] := by simp
+    have n : ((d :: ds).reverse ++ [c, b, a]).length - 3 = (d :: ds).reverse.length := by simp
+    rw [ih, h, groupThousands.eq_def ((d :: ds).reverse ++ [c, b, a]), ite_eq_right (by simp), n, List.take_left, List.drop_left]
+    simp
+  | case2 acc ds h =>
+    have : ds.reverse.length ≤ 3 := by
+      match ds, h with
+      | [], _ | [_], _ | [_, _], _ | [_, _, _], _ => simp
+      | a :: b :: c :: d :: ds, h => exact (h a b c d ds rfl).elim
+    rw [groupThousands, ite_eq_left this, List.reverseAux_eq]
+@[csimp] theorem groupThousands_eq_loop : @groupThousands = @groupThousandsLoop := by
+  funext ds; simp [groupThousandsLoop, groupThousandsGo_eq]
 
 /-- `"$1,234.56"`, with a leading `-` for negative amounts. -/
 @[leanto] def format (cents : Int) : String :=

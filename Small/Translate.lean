@@ -343,6 +343,33 @@ def isStatic (a : Expr) : MetaM Bool := do
   let t ← whnf (← inferType a)
   return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome
 
+/-- `@[csimp] theorem : @f = @g`, Lean's own way to say that `g` is the `f` to run, on a function that is not the library's. -/
+def csimp? (f : Name) : MetaM (Option Lean.Compiler.CSimp.Entry) := do
+  let env ← getEnv
+  if let some i := env.getModuleIdxFor? f then
+    if [`Init, `Std, `Lean].contains (env.header.moduleNames[i.toNat]!).getRoot then return none
+  return (Lean.Compiler.CSimp.ext.getState env).map.find? f
+
+/-- An equation for `f` whose right side is a loop: the library's, or the one that a `csimp` theorem gives. -/
+def loopOf? (f : Name) : MetaM (Option Name) := do
+  if let some thm := loopEqn.lookup f then return some thm
+  let some e ← csimp? f | return none
+  let n := f ++ `small ++ `loop
+  if (← getEnv).contains n then return some n
+  let info ← getConstInfo e.thmName
+  let us := info.levelParams.map mkLevelParam
+  let some (_, l, r) := info.type.eq? | throwError "csimp {e.thmName}"
+  let (type, value) ← forallTelescope (← inferType l) fun xs _ => do
+    let mut pf := mkConst e.thmName us
+    for x in xs do pf ← mkCongrFun pf x
+    let rhs := mkAppN r xs
+    -- a wrapper that only starts the loop is left out
+    let body ← if ← isRecursiveDefinition e.toDeclName then pure none else delta? rhs
+    let rhs := (body.getD rhs).headBeta
+    return (← mkForallFVars xs (← mkEq (mkAppN l xs) rhs), ← mkLambdaFVars xs pf)
+  addDecl <| .thmDecl { name := n, levelParams := info.levelParams, type, value }
+  return some n
+
 partial def view (e : Expr) : MetaM View := do
   let e := norm e
   match e with
@@ -416,7 +443,7 @@ partial def view (e : Expr) : MetaM View := do
 where
   /-- A proof or instance argument that is about the others: the function is not one of the others alone. -/
   dependent (c : Name) (args : Array Expr) : MetaM Bool := do
-    if loopEqn.any (·.1 == c) then return false
+    if loopEqn.any (·.1 == c) || (← csimp? c).isSome then return false
     let static ← args.mapM isStatic
     forallBoundedTelescope (← inferType (← mkConstWithFreshMVarLevels c)) args.size fun xs _ => do
       for i in [0:xs.size] do
@@ -698,7 +725,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       if ← sameStatic st st' then
         modify fun s => { s with recs := s.recs.insert g.toName }
         return g
-  let eqn ← match loopEqn.lookup f with
+  let eqn ← match ← loopOf? f with
     | some thm => pure thm
     | none => match ← getUnfoldEqnFor? f (nonRec := true) with
       | some thm => pure thm
