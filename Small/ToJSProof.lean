@@ -363,7 +363,9 @@ theorem case_ex (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.c
           simp only [Option.bind_eq_some_iff] at h
           obtain ⟨⟨j0, t0⟩, h0, ⟨j1, t1⟩, h1', k, hk, h⟩ := h
           split at h
-          · subst_vars; cases h
+          · rename_i ht
+            obtain ⟨ht, -⟩ := ht
+            subst ht; cases h
             have hfirst : ∀ ρ', Agree u jρ ρ' → JEv JP ρ' k (.bool (t == 0)) :=
               fun ρ' ha' => first_ok hD hd hc hl hcs (hw ρ' ha') hk mkNot_ok
             have hc' := hc
@@ -374,6 +376,7 @@ theorem case_ex (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.c
               obtain ⟨w, hw', hr'⟩ := hb.1 _ _ _ _ _ _ h0 (arm_env hok hd hc hl hw he hp.2.1)
               refine ⟨w, ?_, hr'⟩
               intro ρ' ha'
+              unfold choice
               split
               · rename_i hbs
                 have := hw ρ' ha'
@@ -385,6 +388,7 @@ theorem case_ex (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.c
               obtain ⟨w, hw', hr'⟩ := hb.1 _ _ _ _ _ _ h1' (arm_env hok hd hc hl hw he hp.2.2)
               refine ⟨w, ?_, hr'⟩
               intro ρ' ha'
+              unfold choice
               split
               · rename_i hbs
                 have := hw ρ' ha'
@@ -657,7 +661,10 @@ theorem main (hD : WF C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Goo
       split at h
       · rename_i hts; simp only at hts; subst hts; cases h
         obtain ⟨ws, hw, hr⟩ := ih _ _ _ _ _ _ hs he
-        exact ⟨_, con_ok (hD _ _ hd) hd hc hes he hw hr, .data hd hc hr⟩
+        refine ⟨_, ?_, .data hd hc hr⟩
+        split
+        · exact con_ok (hD _ _ hd) hd hc hes he hw hr
+        · exact fun ρ' ha => build_ok (hw ρ' ha)
       · cases h
   | field _ hi ih =>
     refine good_of_ex ?_ (fun _ _ _ _ => rfl)

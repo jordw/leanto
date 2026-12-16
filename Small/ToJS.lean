@@ -16,6 +16,9 @@ abbrev Sigs := List (String × (List Ty × Ty))
 structure Cfg where
   D : Types
   S : Sigs
+  /-- The language has `c ? a : b` and `{ ...e, f: v }`; without them a choice is statements and a
+  copy names every field. -/
+  forms : Bool := true
 
 /-! ## Operations: argument types and result type -/
 
@@ -111,6 +114,7 @@ def mkPrim (o : Op) (js : List JE) : JE :=
     | _, _, _ => .prim o js
   | _, _ => .prim o js
 
+def isCond : JE → Bool | .cond .. => true | _ => false
 def isB (b : Bool) : JE → Bool | .bool c => b == c | _ => false
 /-- `c ? a : b`, or something shorter. -/
 def mkCond (c a b : JE) : JE :=
@@ -121,6 +125,9 @@ def mkCond (c a b : JE) : JE :=
   else if isB false a then .and (mkNot c) b
   else if isB true b then .or (mkNot c) a
   else .cond c a b
+
+/-- One of two values, by which constructor `e` is; `c`: it is the first. -/
+def choice (s : Shape) (e c a b : JE) : JE := if s = .bool then mkCond e b a else mkCond c a b
 
 /-- `e`, of a type with constructors named `cs` (two or more) of shape `s`, is the first one. -/
 def isFirst (s : Shape) (c0 : String) (e : JE) : Option JE :=
@@ -193,7 +200,8 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       let d ← C.D.get l
       let (c, fs) ← d.ctors[t]?
       let (js, ts) ← exs C n σ es
-      if ts = fs.map (·.2) then some (conE σ l d t c (fs.map (·.1)) es js, .data l) else none
+      if ts = fs.map (·.2) then some (if C.forms then conE σ l d t c (fs.map (·.1)) es js else buildE d.shape t c (fs.map (·.1)) js, .data l)
+      else none
     | .field l i e => do
       let d ← C.D.get l
       match d.ctors with
@@ -225,8 +233,8 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
             let (j0, t0) ← ex C n (armSub d.shape j 0 xs0 fs0 ++ σ) b0
             let (j1, t1) ← ex C n (armSub d.shape j 0 xs1 fs1 ++ σ) b1
             let c ← isFirst d.shape c0 j
-            if t0 = t1 then
-              some (if d.shape = .bool then mkCond j j1 j0 else mkCond c j0 j1, t0)
+            if t0 = t1 ∧ (C.forms || !isCond (choice d.shape j c j0 j1)) = true then
+              some (choice d.shape j c j0 j1, t0)
             else none
           else none
         | _, _ => none

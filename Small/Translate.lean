@@ -451,6 +451,8 @@ structure TyInfo where
   deriving Inhabited
 
 structure St where
+  /-- the target has `c ? a : b` (`Small.ToJS.Cfg.forms`) -/
+  forms : Bool := true
   fns : Array Fn := #[]
   /-- being translated: Lean function, static arguments, name, captures -/
   stack : List (Name × Array (Option Expr) × String × Array Expr) := []
@@ -608,9 +610,11 @@ def sameStatic (a b : Array (Option Expr)) : MetaM Bool := do
   return true
 
 /-- Code that the targets write as statements: it can't be an argument in place. -/
-partial def big : E → Bool
+partial def big (forms : Bool) : E → Bool
   | .let_ .. => true
-  | .case _ s arms => arms.length > 2 || big s || arms.any fun (_, b) => big b || (b matches .case ..)
+  | .case _ s arms => arms.length > 2 || big forms s || (arms.any fun (_, b) => big forms b || (b matches .case ..)) ||
+    -- with a constant on one side it is `&&` or `||`
+    (!forms && !(arms.any fun (_, b) => (b matches .con "Bool" _ _)))
   | _ => false
 
 /-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. -/
@@ -673,7 +677,7 @@ partial def place (names : List Name) (ts : List E) (f : List E → E) : M E := 
   let mut lets := []
   let mut out := []
   for t in ts, i in [0:ts.length] do
-    if big t then
+    if big (← get).forms t then
       let x ← fresh ((names[i]?).getD `v)
       lets := lets ++ [(x, t)]; out := out ++ [.var x]
     else out := out ++ [t]
@@ -1014,13 +1018,13 @@ def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
   try bySize c fn catch e => throwError "{fn.name}: {err}\nand by size: {e.toMessageData}"
 
 /-- `fs` and what they call, translated; callees first. -/
-def translateAll (fs : List Name) : MetaM St := do
+def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
   let go : M Unit := fs.forM fun f => do
     let t ← inferType (← mkConstWithFreshMVarLevels f)
     forallTelescope t fun xs _ => do
       let (st, caps, dyn) ← split xs
       discard <| fnFor f st caps dyn
-  return (← go.run {}).2
+  return (← go.run { forms }).2
 
 def translate (f : Name) : MetaM St := translateAll [f]
 

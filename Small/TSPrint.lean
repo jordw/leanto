@@ -218,6 +218,7 @@ def cfgOf (st : St) : Cfg where
       | _ => false
     (t.label, ⟨if boxed then .nul else shapeOf t, t.ctors⟩)
   S := st.fns.toList.map fun f => (f.name, f.sig)
+  forms := st.forms
 
 deriving instance ToExpr for Shape
 deriving instance ToExpr for TyDef
@@ -258,7 +259,7 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
   let tSig := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty)
   addDecl <| .defnDecl { name := base ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
   addDecl <| .defnDecl { name := base ++ `sigs, levelParams := [], type := mkConst ``Sigs, value := toExpr cfg.S, hints := .abbrev, safety := .safe }
-  let C := mkApp2 (mkConst ``Cfg.mk) D S
+  let C := mkApp3 (mkConst ``Cfg.mk) D S (toExpr cfg.forms)
   addDecl <| .defnDecl { name := base ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := C, hints := .abbrev, safety := .safe }
   let C := mkConst (base ++ `cfg)
   let isSome := mkApp2 (mkConst ``Option.isSome [0]) (mkConst ``JProg) (mkApp2 (mkConst ``toJS) C P)
@@ -287,13 +288,15 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
   return out
 
 initialize registerTraceClass `small.time
+/-- Off: code without `c ? a : b` and `{ ...e, f: v }`, as for a target that has neither. -/
+register_option small.forms : Bool := { defValue := true }
 
 open Elab Command in
 /-- `#small_ts "file.ts" f g`: prove `f`, `g` and what they call, Lean to TypeScript, and write the TypeScript. -/
 elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let t0 ← IO.monoMsNow
-  let st ← translateAll roots
+  let st ← translateAll roots (small.forms.get (← getOptions))
   let t1 ← IO.monoMsNow
   let base := roots.head! ++ `module
   let text ← moduleText st roots "./rt.ts"
