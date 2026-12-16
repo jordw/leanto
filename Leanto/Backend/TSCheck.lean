@@ -35,19 +35,21 @@ open Leanto.Backend.TS.Lower
 /-- What the checker knows of a host value beyond that it represents the IR's (`Rep`):
 `solid`, not `null` or `undefined`; `ubig b`, a `bigint` in `[0, 2^b)`; `sbig b`, a
 `bigint` in `[-2^(b-1), 2^(b-1))`; `lst`, a chain of cons cells (so the IR's value is a
-list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list). A
-variable has one kind in a function (`kindsOf`). -/
+list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list); `opt`, a
+tagged option (`{tag: "none"}` or `{tag: "some", val}`) of an IR option. A variable has one
+kind in a function (`kindsOf`). -/
 inductive Kind where
-  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr
+  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr | opt
   deriving DecidableEq, Repr, Inhabited
 
 /-- A host value of kind `k` is one of kind `k'`. -/
 def Kind.le (k k' : Kind) : Bool :=
   match k, k' with
   | _, .any => true
-  | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid => true
+  | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid
+  | .opt, .solid => true
   | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
-  | .lst, .lst | .jarr, .jarr => true
+  | .lst, .lst | .jarr, .jarr | .opt, .opt => true
   | _, _ => false
 
 /-- The kind a binding of type `t` must have: the IR wraps a number bound at a
@@ -81,6 +83,7 @@ def tyKindOk (t : Ty) (k : Kind) : Bool :=
   | .float | .fn .. | .strBuf => false
   | .list _ => k == .lst
   | .array _ => k == .jarr
+  | .option _ => k == .any || k == .solid || k == .opt
   | _ => k == .any || k == .solid
 
 /-- What the checker knows of the program. -/
@@ -227,7 +230,7 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
 def bigFits (k : Kind) (i : Int) : Bool :=
   match k with
   | .any | .solid => true
-  | .lst | .jarr => false
+  | .lst | .jarr | .opt => false
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
@@ -315,7 +318,9 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
         (((k == .any || (Kind.solid.le k && opqSolid op)) && chkEs cx xs as) ||
          (match opqSeqArgs op k with
           | some ks => chkEsK cx ks xs as
-          | none => false))
+          | none => false) ||
+         -- `rt.some(x)`, `rt.none()`: a tagged option of an IR option
+         (k == .opt && (decide (op = .option_some) || decide (op = .option_none)) && chkEs cx xs as))
       | .index x i => k == .any && (
         ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
       | .arr [] => (Kind.solid.le k || k == .jarr) && (decide (op = .array_empty) && chkEs cx [] as)
@@ -365,6 +370,13 @@ def listBranches : BinOp → List TStmt → TElse → Option (List TStmt × List
   | .neq, tc, .none => some ([], tc)
   | _, _, _ => none
 
+/-- A `match` on an option held by the variable `x`, written as a test of its tag
+`x.tag === "none"` (or `!==`, `o`). -/
+def optShape (sc : Expr) (mty : Ty) (c : TExpr) : Option (String × BinOp) :=
+  match sc, mty, c with
+  | .var x, .option _, .bin o (.tagOf (.id y)) (.str "none") => if y == x then some (x, o) else none
+  | _, _, _ => none
+
 mutual
 /-- The tree statement `s` is the IR statement `st`. -/
 def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
@@ -408,19 +420,31 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
     -- a list held by a variable of kind `lst` (an IR list, a chain): the arm the IR takes
     -- for `nil` and for `cons`, else the default, is the branch of the tag
     | .ifS c t1 te =>
-      match listShape sc mty c, dflt with
-      | some (x, o), none =>
+      match listShape sc mty c, optShape sc mty c, dflt with
+      | some (x, o), _, none =>
         match listBranches o t1 te with
         | some (tn, tc) => cx.kind x == .lst && chkListArms cx x tn tc false false arms
         | none => false
-      | some (x, o), some db =>
+      | some (x, o), _, some db =>
         match listBranches o t1 te with
         | some (tn, tc) =>
           cx.kind x == .lst && chkListArms cx x tn tc false false arms &&
           (arms.any (armIs "nil") || chkB cx tn db) &&
           (arms.any (armIs "cons") || chkB cx tc db)
         | none => false
-      | none, _ => false
+      -- an option held by a variable of kind `opt`: the same, with `none` and `some`
+      | none, some (x, o), none =>
+        match listBranches o t1 te with
+        | some (tn, tc) => cx.kind x == .opt && chkOptArms cx x tn tc false false arms
+        | none => false
+      | none, some (x, o), some db =>
+        match listBranches o t1 te with
+        | some (tn, tc) =>
+          cx.kind x == .opt && chkOptArms cx x tn tc false false arms &&
+          (arms.any (armIs "none") || chkB cx tn db) &&
+          (arms.any (armIs "some") || chkB cx tc db)
+        | none => false
+      | none, none, _ => false
     | .switch disc cs (.bad tn (.id y)) => match sc, mty, dflt with
       | .var x, .named n _, none =>
         match cx.types.get? n with
@@ -472,6 +496,18 @@ def chkListArms (cx : CCx) (x : String) (tn tc : List TStmt) : Bool → Bool →
      else true) &&
     chkListArms cx x tn tc (seenN || c == "nil") (seenC || c == "cons") arms
 
+/-- The arms of a `match` on an option against the branches `tn` (none) and `tc` (some), as
+`chkListArms`: the `some` arm binds its field `val` at kind `any`. -/
+def chkOptArms (cx : CCx) (x : String) (tn tc : List TStmt) : Bool → Bool → List Arm → Bool
+  | _, _, [] => true
+  | seenN, seenS, .mk c bs b :: arms =>
+    (if c == "none" && !seenN then bs.isEmpty && chkB cx tn b
+     else if c == "some" && !seenS then
+       bs.all (fun q => q.2 != x && cx.kind q.2 == .any) &&
+       bindsOk x b bs (tc.take bs.length) && chkB cx (tc.drop bs.length) b
+     else true) &&
+    chkOptArms cx x tn tc (seenN || c == "none") (seenS || c == "some") arms
+
 /-- The tree block `tb` is the IR block `b`. An IR `if` whose branches write nothing is
 left out of the tree (its condition has no effect). -/
 def chkB (cx : CCx) (tb : List TStmt) : List Stmt → Bool
@@ -502,9 +538,40 @@ def solidish (acc : List (String × Kind)) : Expr → Bool
      .int_nat_abs].contains op || (opqPrims.contains op && opqSolid op)
   | _ => false
 
-/-- The kind of a parameter of type `t` (in a function with body `_b`, parameter `_n`):
-its type's (`paramKind`; options are tagged objects, so no parameter needs to be non-`null`). -/
-def paramKindIn (_b : List Stmt) (_n : String) (t : Ty) : Kind := paramKind t
+mutual
+/-- The block matches on the variable `n` as an option (a `match` whose scrutinee is `n`). -/
+def matchesOptB (n : String) : List Stmt → Bool
+  | [] => false
+  | st :: rest => matchesOptS n st || matchesOptB n rest
+
+def matchesOptS (n : String) : Stmt → Bool
+  | .match_ (.var x) (.option _) arms d =>
+    x == n || matchesOptArms n arms || (match d with | some b => matchesOptB n b | none => false)
+  | .match_ _ _ arms d => matchesOptArms n arms || (match d with | some b => matchesOptB n b | none => false)
+  | .loop b => matchesOptB n b
+  | .if_ _ t e => matchesOptB n t || matchesOptB n e
+  | _ => false
+
+def matchesOptArms (n : String) : List Arm → Bool
+  | [] => false
+  | .mk _ _ b :: arms => matchesOptB n b || matchesOptArms n arms
+end
+
+/-- An expression of option type that is an IR option with a tagged host value, given the
+kinds of the variables bound so far (a guess: `chkE` checks): `some x`, `none`, a variable
+of kind `opt`, or a call of a function whose result is of kind `opt`. -/
+def optish (acc : List (String × Kind)) (t : Ty) : Expr → Bool
+  | .var y => (t matches .option _) && acc.lookup y == some .opt
+  | .prim op _ => (t matches .option _) && (op == .option_some || op == .option_none)
+  | _ => false
+
+/-- The kind of a parameter of type `t` (in a function with body `b`, parameter `n`): its
+type's (`paramKind`), or `opt` for an option the body matches on (a caller passes an IR
+option: `chkEsK` at the callee's kinds). -/
+def paramKindIn (b : List Stmt) (n : String) (t : Ty) : Kind :=
+  match t with
+  | .option _ => if matchesOptB n b then .opt else paramKind t
+  | _ => paramKind t
 
 /-- The kinds of the fields an arm binds: the tail of a list is a chain of an IR list. -/
 def armKinds : Ty → List (String × String) → List (String × Kind)
@@ -519,7 +586,9 @@ def kindsB (acc : List (String × Kind)) : List Stmt → List (String × Kind)
 
 def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
   | .let_ n t e =>
-    acc ++ [(n, match tyKind t with | .any => if solidish acc e then .solid else .any | k => k)]
+    acc ++ [(n, match tyKind t with
+      | .any => if optish acc t e then .opt else if solidish acc e then .solid else .any
+      | k => k)]
   | .var_ n t _ => acc ++ [(n, tyKind t)]
   | .declare n t => acc ++ [(n, tyKind t)]
   | .loop b => kindsB acc b

@@ -32,12 +32,14 @@ def KOk : Kind → TVal → Prop
   | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
   | .lst, t => ∃ xs, t = chainOf xs
   | .jarr, t => ∃ xs, t = .arr xs
+  | .opt, t => t = .obj (some "none") [] ∨ ∃ x, t = .obj (some "some") [("val", x)]
 
 /-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
 only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
 kind of a variable a `match` reads as a list says the IR value is one.) -/
 def KV : Kind → Val → Prop
   | .lst, v => ∃ xs, v = .list xs
+  | .opt, v => ∃ o, v = .opt o
   | _, _ => True
 
 /-- `v` is represented by `t`, of kind `k`. -/
@@ -62,8 +64,12 @@ theorem KV.mono {k k' : Kind} (hle : k.le k' = true) {v : Val} (h : KV k v) : KV
 theorem KV.of_solid {k : Kind} (hle : Kind.solid.le k = true) {v : Val} : KV k v := by
   cases k <;> simp_all [Kind.le, KV]
 
+/-- A tagged option is neither `null` nor `undefined`. -/
+theorem KOk.opt_solid {t : TVal} (h : KOk .opt t) : KOk .solid t := by
+  rcases h with rfl | ⟨x, rfl⟩ <;> exact ⟨by simp, by simp⟩
+
 theorem KOk.mono {k k' : Kind} (hle : k.le k' = true) {t : TVal} (h : KOk k t) : KOk k' t := by
-  cases k <;> cases k' <;> simp_all [Kind.le, KOk]
+  cases k <;> cases k' <;> (try exact KOk.opt_solid h) <;> simp_all [Kind.le, KOk]
   all_goals first
     | (obtain ⟨i, rfl, -⟩ := h; simp)
     | (obtain ⟨xs, rfl⟩ := h; cases xs <;> simp [chainOf])
@@ -660,6 +666,10 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
     | float => simp [tyKindOk] at ht
     | fn _ _ => simp [tyKindOk] at ht
     | strBuf => simp [tyKindOk] at ht
+    | option a =>
+      -- the IR's `coerce` leaves an option as it is
+      have hc : Eval.coerce (.option a) v = v := by cases v <;> rfl
+      rw [hc]; exact ⟨hv, hk, hkv⟩
     | _ =>
       refine ⟨Rep.coerce (by simp [Ty.safe]) hv, hk, ?_⟩
       simp only [tyKindOk, Bool.or_eq_true, beq_iff_eq] at ht
