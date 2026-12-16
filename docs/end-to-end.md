@@ -258,6 +258,13 @@ entry pass on represented arguments.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
   function, with its first failing link.
+* With `--validate`, a second line after the summary splits the functions not
+  proved: `outside the provable subset` (by root cause) and `in the subset,
+  not proved yet` (by first failing link); `--require-proved`'s errors say the
+  same per function. The [provable subset](provable-subset.md) is a rule on
+  the Lean source (`leanto list --subset <Module>`): a function in it that is
+  not proved is a gap in leanto, one outside it uses something leanto does not
+  promise to prove. It changes no label and no refusal.
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
 
