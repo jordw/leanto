@@ -2,6 +2,7 @@ import Lean
 import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.Common
+import Leanto.Backend.PyAst
 
 /-!
 # Python backend
@@ -19,11 +20,17 @@ One package per output directory: a module per Lean module
 every directory, relative imports between them, and `leanto_rt.py` at the
 root. Everything is annotated so that `pyright --strict` checks the output.
 
+Every function body is built as a syntax tree (`Ast.PStmt`,
+Leanto/Backend/PyAst.lean: one node per IR construct, spelled by a template
+over its children) and printed from it; a form the tree cannot express is
+refused with a location and a reason (`refuse`), never printed another way.
+
 Python specifics the printer has to respect:
 - A lambda is a single expression. A multi-statement lambda becomes a local
   `def` printed just before the statement that uses it (`let f := fun …`
-  always does, PEP 8 E731); lambdas over one list element passed to
-  `map`/`filter`/`any`/`all`/`find` become comprehensions.
+  always does, PEP 8 E731), and so does a function value passed to a runtime
+  function (`rt.map_list`, `rt.foldl`: typed parameters, which pyright would
+  otherwise infer from the generic signature, losing literal types).
 - Closures capture variables, not values, and a `while` body is not a scope
   (as in Ruby). A function created in a loop that captures a local of the
   loop body is a `def` whose captured locals are bound as default arguments
@@ -198,6 +205,16 @@ structure St where
   checks : Array (String × String) := #[]
   /-- Module-level code printed with the checkers (generic types' field checks). -/
   checkDefs : Array String := #[]
+  /-- Why the function being printed cannot be (a form the tree has no node or
+  spelling for): `gen` refuses it with its location. -/
+  errors : Array String := #[]
+  /-- The function being printed: its locals' Python names (`FnDecl.uniqueLocals`'s
+  renaming, applied when printing: the tree keeps the IR's names). -/
+  rename : Std.HashMap String String := {}
+  /-- Each function's tree, its Python name and its body's canonical form
+  (tests/py-ast), and the refusals, `<function>\t<why>`. -/
+  trees : Array (Ast.PFn × String × String) := #[]
+  refusals : Array String := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -225,6 +242,7 @@ def useStd (n : String) : PM String := do
   return n
 
 def localId (n : String) : PM String := do
+  if let some r := (← get).rename[n]? then return r
   let s := snakeId n
   return if (← read).globals.contains s then s ++ "_" else s
 
@@ -241,6 +259,17 @@ def freshFn : PM String := do
   while taken.contains n do
     k := k + 1
     n := s!"_f{k}"
+  modify fun st => { st with taken := st.taken.insert n }
+  return n
+
+/-- A local name not taken in the function being printed: `base`, `base2`, … -/
+def freshName (base : String) : PM String := do
+  let taken := (← get).taken
+  let mut k := 1
+  let mut n := base
+  while taken.contains n do
+    k := k + 1
+    n := s!"{base}{k}"
   modify fun st => { st with taken := st.taken.insert n }
   return n
 
@@ -366,92 +395,71 @@ partial def loopState (b : List Stmt) : Std.HashSet String :=
     go {} b
   (boundIn b).union (assigned b)
 
-/-- Primitives that apply their function arguments before they return (a
-lambda passed to one is not kept: `capturesLate`). -/
-def eagerOps : List IR.Prim :=
-  [.list_map, .list_map_idx, .list_filter, .list_filter_map, .list_any, .list_all,
-   .list_find, .list_foldl, .list_foldr, .list_partition, .list_zip_with, .list_sum,
-   .list_merge_sort, .array_all, .array_any, .array_filter, .array_foldl, .array_modify,
-   .option_map]
+
+/-! ## Function bodies: the tree (Leanto/Backend/PyAst.lean)
+
+Every body is built as a tree, then printed from it (`Ast.bodyText`). A node
+is the IR construct it stands for; its spelling is a template over its
+children (`PyE`). A form the tree has no node or spelling for is refused
+(`refuse`): the function is not written, and `gen` names it with a reason. -/
+
+/-- Refuse the function being printed: `gen` reports `why` at its location. -/
+def refuse (why : String) : PM Unit :=
+  modify fun st => { st with errors := st.errors.push why }
+
+def H (i : Nat) (p : Nat) : PyE := .hole [i] p
+def A (s : String) : PyE := .atom s
+
+/-- `rt.<f>(a, b, …)` over the node's `n` children. -/
+def rtCall (f : String) (n : Nat) : PM PyE := do return PyE.callN (← rt f) n
+
+/-- `<f>(a, b, …)` over the node's `n` children. -/
+def plainCall (f : String) (n : Nat) : PyE := PyE.callN f n
+
+/-- Does an expression make a function value printed as a local `def`
+(which an inline `lambda` cannot hold: the `def` could not see the lambda's
+parameters)? -/
+partial def needsHoist : Ast.PExpr → Bool
+  | .lam _ _ _ (.def_ ..) => true
+  | .lam _ _ [.ret b] (.inline _) => needsHoist b
+  | .lam .. => false
+  | e => (Ast.kidsOf e).any needsHoist
 
 mutual
-/-- Does a function value that outlives `e`'s evaluation (a lambda kept in
-the result, or passed where it may be kept) refer to `x`? A lambda passed
-to an `eagerOps` primitive is applied at once: only what is inside it
-counts. -/
-partial def capturesLate (x : String) : IR.Expr → Bool
-  | .lambda _ _ b => (IR.lambdaRefsBlock true {} b).contains x
-  | .prim op as =>
-    if eagerOps.contains op then as.any fun
-      | .lambda _ _ b => capturesLateB x b
-      | a => capturesLate x a
-    else as.any (capturesLate x)
-  | .call _ as => as.any (capturesLate x)
-  | .apply f as => capturesLate x f || as.any (capturesLate x)
-  | .field e _ => capturesLate x e
-  | .construct _ _ fs => fs.any (capturesLate x ·.2)
-  | _ => false
+partial def ex (e : IR.Expr) : PM Ast.PExpr := exprP e
 
-partial def capturesLateB (x : String) (b : List IR.Stmt) : Bool :=
-  b.any fun
-    | .let_ _ _ e | .var_ _ _ e | .return_ e => capturesLate x e
-    | .assign ts => ts.any (capturesLate x ·.2)
-    | .match_ sc _ arms d =>
-      capturesLate x sc || arms.any (fun | .mk _ _ ab => capturesLateB x ab) ||
-        (match d with | some db => capturesLateB x db | none => false)
-    | .if_ c t e => capturesLate x c || capturesLateB x t || capturesLateB x e
-    | .loop lb => capturesLateB x lb
-    | _ => false
-
-end
-
-mutual
-partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
-  let (s, p) ← exprP e
-  return paren p prec s
+partial def exs (as : List IR.Expr) : PM (List Ast.PExpr) := as.mapM exprP
 
 /-- A fold's initial value. A fresh empty builder (Leanto/InPlace.lean) is
 cast to the accumulator's type: pyright infers the step function's types
-from it, and `()` says nothing about the elements. -/
-partial def foldInit (f init : IR.Expr) : PM String := do
-  match f, init with
-  | .lambda ((_, t) :: _) _ _, .prim .array_own [.prim .list_nil []]
-  | .lambda ((_, t) :: _) _ _, .prim .array_own [.prim .array_empty _] =>
-    return s!"{← useStd "cast"}({← ty t}, {← rt "own"}(()))"
-  | _, _ => do
-    -- `()` (in the initial value) is `tuple[()]` to mypy, which then types
-    -- the accumulator by it, not by the function (audit/py F5): cast it to
-    -- the accumulator's type
-    -- (likewise `None`, and a constructor of a union type, typed as its
-    -- class: mypy would type the accumulator by them)
-    let types := (← read).types
-    let rec empty : IR.Expr → Bool
-      | .prim .list_nil [] | .prim .array_empty _ | .prim .option_none [] => true
-      -- (`rt.own(())` inside a pair: Own's in-place pair accumulators)
-      | .prim .array_own [e] => empty e
-      | .construct t _ _ => match types[t]? with | some (.union ..) => true | _ => false
-      | .prim .prod_mk [a, b] => empty a || empty b
-      | _ => false
-    let acc : Option Ty ← match f with
-      | .lambda ((_, t) :: _) _ _ => pure (some t)
-      | .var n => do
-        match (← get).locals[n]? with
-        | some (.fn (t :: _) _) => pure (some t)
-        | _ => pure none
+from it, and `()` says nothing about the elements. The cast is spelling
+(`typing.cast` returns its argument). -/
+partial def foldInitSp (f init : IR.Expr) (i : Nat) : PM PyE := do
+  let types := (← read).types
+  let rec empty : IR.Expr → Bool
+    | .prim .list_nil [] | .prim .array_empty _ | .prim .option_none [] => true
+    | .prim .array_own [e] => empty e
+    | .construct t _ _ => match types[t]? with | some (.union ..) => true | _ => false
+    | .prim .prod_mk [a, b] => empty a || empty b
+    | _ => false
+  let acc : Option Ty ← match f with
+    | .lambda ((_, t) :: _) _ _ => pure (some t)
+    | .var n => do
+      match (← get).locals[n]? with
+      | some (.fn (t :: _) _) => pure (some t)
       | _ => pure none
-    match acc with
-    | some t => if empty init then return s!"{← useStd "cast"}({← ty t}, {← expr init 1})" else expr init 1
-    | none => expr init 1
+    | _ => pure none
+  match acc with
+  | some t =>
+    if empty init then return .cat [A s!"{← useStd "cast"}({strLit (← ty t)}, ", H i 1, A ")"] 16
+    else return H i 1
+  | none => return H i 1
 
-partial def args (as : List IR.Expr) : PM String := do
-  return ", ".intercalate (← as.mapM (expr · 1))
-
-/-- A local `def` for a function value, printed at the current statement's
-indentation. Locals of enclosing loops it captures become default arguments. -/
-partial def defText (name : String) (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) :
-    PM String := do
+/-- The `def` line of a local function: its parameters, the locals of
+enclosing loops it captures as default arguments (fixed when it is made: a
+`while` body is no scope), its result. -/
+partial def defSig (name : String) (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : PM String := do
   let ctx ← read
-  let pad := padOf ctx.ind
   let free := (countBlock none {} body).toList.map (·.1) |>.filter fun n =>
     ctx.loopBound.contains n && !ps.any (·.1 == n)
   let free := free.toArray.qsort (· < ·) |>.toList
@@ -464,171 +472,111 @@ partial def defText (name : String) (ps : List (String × Ty)) (ret : Ty) (body 
     match locals[n]? with
     | some t => return s!"{x}: {← ty t} = {x}"
     | none => return s!"{x}={x}"
-  let sig := s!"def {name}({", ".intercalate (ps' ++ caps)}) -> {← ty ret}:"
-  let b ← withReader ({ · with loopBound := {} }) (block body (ctx.ind + 1))
-  return s!"{pad}{sig}\n{b}"
+  return s!"def {name}({", ".intercalate (ps' ++ caps)}) -> {← ty ret}:"
 
-/-- A function value: a `lambda` when its body is one expression and it
-captures no loop state, else a local `def` printed before this statement. -/
-partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : PM (String × Nat) := do
+/-- A function value as a local `def` named `name`. -/
+partial def defLam (name : String) (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : PM Ast.PExpr := do
+  let sig ← defSig name ps ret body
+  let b ← withReader ({ · with loopBound := {} }) (blockT body)
+  return .lam ps ret b (.def_ name sig)
+
+/-- A function value: `f` for `fun x y => f x y`, a `lambda` when its body is
+one expression and it captures no loop state, else a local `def` printed
+before the statement. -/
+partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) (inline : Bool := true) :
+    PM Ast.PExpr := do
   let ctx ← read
   let captures := (countBlock none {} body).toList.any fun (n, _) =>
     ctx.loopBound.contains n && !ps.any (·.1 == n)
   match body with
-  -- `fun x y => f x y` is `f`
   | [.return_ (.call f as)] =>
     let isParam (p : String × Ty) (a : IR.Expr) : Bool := match a with | .var v => v == p.1 | _ => false
     if !ps.isEmpty && as.length == ps.length && (ps.zip as).all (fun (p, a) => isParam p a) then
-      return (← callee f, 17)
+      let b ← blockT body
+      return .lam ps ret b (.ref (← callee f))
   | _ => pure ()
   match body with
   | [.return_ e] =>
-    if !captures then
-      let r ← noHoist do
-        let ps ← ps.mapM fun (n, t) => do addLocal n t; localId n
-        let head := if ps.isEmpty then "lambda" else s!"lambda {", ".intercalate ps}"
-        return s!"{head}: {← expr e 1}"
-      if let some l := r then return (l, 1)
+    if inline && !captures then
+      let s0 ← get
+      let names ← ps.mapM fun (n, t) => do addLocal n t; localId n
+      let b ← ex e
+      if !needsHoist b then
+        let head := if names.isEmpty then "lambda" else s!"lambda {", ".intercalate names}"
+        return .lam ps ret [.ret b] (.inline head)
+      set s0
   | _ => pure ()
-  let name ← freshFn
-  let d ← defText name ps ret body
-  modify fun st => { st with pending := st.pending.push d }
-  return (name, 17)
+  defLam (← freshFn) ps ret body
 
-/-- Run `act` unless it needs a local `def` (which could not see the names
-bound inside the expression being printed, such as lambda parameters). -/
-partial def noHoist (act : PM α) : PM (Option α) := do
-  let s0 ← get
-  let r ← act
-  if (← get).pending.size > s0.pending.size then
-    set s0
-    return none
-  return some r
-
-/-- `f` as a one-element comprehension: `some (x, body)` when `f` is a
-one-parameter lambda literal with a one-expression body in which no lambda
-that outlives it captures the parameter (`capturesLate`). A comprehension
-rebinds its variable: a lambda made in one iteration that refers to it
-would see the last element, `[lambda b: a + b for a in xs]`. -/
-partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String)) := do
-  match f with
-  | .lambda [(p, t)] _ [.return_ e] =>
-    -- not when a lambda inside captures the element: a comprehension's
-    -- variable is one cell for all its iterations, so every closure would
-    -- see the last element (`[Adder(add=lambda k: n + k) for n in xs]`);
-    -- `map(lambda n: …, xs)` gives each call its own `n`
-    if capturesLate p e then return none
-    noHoist do
-      addLocal p t
-      let x ← if (countExpr none {} e).contains p then localId p else pure "_"
-      return (x, ← expr e prec)
-  | _ => return none
-
-partial def exprP : IR.Expr → PM (String × Nat)
-  | .var n => return (← localId n, 17)
-  | .lit (.nat n) => return (toString n, 17)
-  | .lit (.str s) => return (strLit s, 17)
-  | .lit (.char c) => return (strLit (String.singleton c), 17)
-  | .lit (.bool b) => return (if b then "True" else "False", 17)
-  | .lit .unit => return ("None", 17)
-  | .lit (.float b) => return (s!"{← rt "f64_from_bits"}(0x{bitsHex b})", 17)
-  | .lit (.sint _ n) => return (toString n, 17)
-  | .call f as => return (s!"{← callee f}({← args as})", 16)
-  | .apply f as => return (s!"{← expr f 16}({← args as})", 16)
-  | .field e f => return (s!"{← expr e 16}.{member f}", 16)
+partial def exprP : IR.Expr → PM Ast.PExpr
+  | .var n => return .var n (← localId n)
+  | .lit l => match l with
+    | .float b => return .lit l (.cat [A s!"{← rt "f64_from_bits"}(0x{bitsHex b})"] 16)
+    | .nat n => return .lit l (A (toString n))
+    | .str s => return .lit l (A (strLit s))
+    | .char c => return .lit l (A (strLit (String.singleton c)))
+    | .bool b => return .lit l (A (if b then "True" else "False"))
+    | .unit => return .lit l (A "None")
+    -- a negative literal binds as a unary minus (`(-5) ** 2`)
+    | .sint _ n => return .lit l (if n < 0 then .cat [A (toString n)] 13 else A (toString n))
+  | .call f as => return .call f (PyE.callN (← callee f) as.length) (← exs as)
+  | .apply f as => do
+    let args := (List.range as.length).map fun i => H (i + 1) 1
+    return .apply (← ex f) (.cat ([H 0 16, A "("] ++ args.intersperse (A ", ") ++ [A ")"]) 16) (← exs as)
+  | .field e f => return .field (← ex e) f (.cat [H 0 16, A s!".{member f}"] 16)
   | .construct t c fs => do
     let ctx ← read
+    let kids ← fs.mapM fun (n, e) => do return Ast.PField.mk n (← ex e)
+    let kw : List PyE := ((fs.mapIdx fun i p => [A s!"{member p.1}=", H i 1]).intersperse [A ", "]).flatten
+    let newOf (cls : String) : PyE :=
+      if fs.isEmpty then A s!"{cls}()" else .cat ([A s!"{cls}.unchecked("] ++ kw ++ [A ")"]) 16
     match ctx.types[t]? with
     -- an enum value is its JSON string, Lean's name
-    | some (.enum _ cs ts) => return (strLit (enumTag cs ts c), 17)
-    | some (.union ..) =>
-      let cls ← useSymbol (t ++ Name.mkSimple c)
-      return (← newOf cls fs, 16)
-    | decl =>
-      let generic := match decl with | some (.struct _ ps _) => !ps.isEmpty | _ => true
-      -- `{ x with f := v }` copies most fields of `x`: `replace(x, f=v)`
-      let locals : Std.HashMap String Ty := (← get).locals
-      let copied (x : String) : Nat := (fs.filter fun (n, e) =>
-        match e with | .field (.var y) f => y == x && f == n | _ => false).length
-      let bases := (fs.filterMap fun (_, e) => match e with | .field (.var y) _ => some y | _ => none).eraseDups
-      let bases := bases.filter fun x => match (locals.get? x : Option Ty) with
-        | some (Ty.named n _) => n == t
-        | _ => false
-      let best := bases.foldl (init := none) fun best x =>
-        let k := copied x
-        match best with
-        | some (_, kb) => if k > kb then some (x, k) else best
-        | none => some (x, k)
-      match best with
-      | some (x, k) =>
-        if !generic && k >= 2 && 2 * k >= fs.length then
-          let rest := fs.filter fun (n, e) => !(match e with
-            | .field (.var y) f => y == x && f == n | _ => false)
-          if rest.isEmpty then return (← localId x, 17)
-          return (s!"{← rt "update"}({← localId x}, {← kwargs rest})", 16)
-        else
-          let cls ← useSymbol t
-          return (← newOf cls fs, 16)
-      | none =>
-        let cls ← useSymbol t
-        return (← newOf cls fs, 16)
+    | some (.enum _ cs ts) => return .construct t c (A (strLit (enumTag cs ts c))) kids
+    | some (.union ..) => return .construct t c (newOf (← useSymbol (t ++ Name.mkSimple c))) kids
+    | _ => return .construct t c (newOf (← useSymbol t)) kids
   | .lambda ps r body => fnValue ps r body
-  | .prim op as => prim op as
-
-/-- A value of dataclass `cls` that generated code makes: not checked
-(`unchecked`, which a class without fields lacks). -/
-partial def newOf (cls : String) (fs : List (String × IR.Expr)) : PM String := do
-  if fs.isEmpty then return s!"{cls}()"
-  return s!"{cls}.unchecked({← kwargs fs})"
-
-partial def kwargs (fs : List (String × IR.Expr)) : PM String := do
-  let fs ← fs.mapM fun (n, e) => return s!"{member n}={← expr e 1}"
-  return ", ".intercalate fs
-
-partial def bitOperand (e : IR.Expr) : PM String := expr e 13
-
-/-- A shift amount modulo the width (folded for literals). -/
-partial def shiftBy (b : IR.Expr) (bits : Nat) : PM String := do
-  match b with
-  | .lit (.nat k) => return toString (k % bits)
-  | _ => return s!"({← expr b 13} % {bits})"
+  | .prim op as => do
+    let sp ← prim op as
+    -- a function value a runtime function takes is a typed `def`: pyright
+    -- types a `lambda` there from the generic signature, losing literal types
+    let kids ← as.mapM fun
+      | .lambda ps r b => fnValue ps r b (inline := false)
+      | a => ex a
+    return .prim op sp kids
 
 /-- `uint<bits>_<op>`: `int` arithmetic masked to the width. -/
-partial def uintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+partial def uintSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
   let rest := (op.name.drop 4).toString
   let some (bitsStr, name) := (match rest.splitOn "_" with
     | b :: n => some (b, "_".intercalate n)
     | _ => none) | return none
   let some bits := bitsStr.toNat? | return none
   let m := Common.mask bits
-  let wrap (e : String) : String := s!"({e}) & {m}"
-  let bin (o : String) (p : Nat) : PM String := match as with
-    | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
-    | _ => return "?"
-  let cmp (o : String) : PM String := match as with
-    | [a, b] => return s!"{← expr a 7} {o} {← expr b 7}"
-    | _ => return "?"
-  let bit (o : String) : PM String := match as with
-    | [a, b] => return s!"{← bitOperand a} {o} {← bitOperand b}"
-    | _ => return "?"
+  let wrap (inner : List PyE) : PyE := .cat ([A "("] ++ inner ++ [A s!") & {m}"]) 9
+  let bin (o : String) (p : Nat) : List PyE := [H 0 p, A s!" {o} ", H 1 (p + 1)]
+  let bit (o : String) (p : Nat) : PyE := .cat [H 0 13, A s!" {o} ", H 1 13] p
+  let shiftBy : List PyE := match as with
+    | [_, .lit (.nat k)] => [A (toString (k % bits))]
+    | _ => [A "(", H 1 13, A s!" % {bits})"]
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 11), 9)
-  | "sub", _ => return some (wrap (← bin "-" 11), 9)
-  | "mul", _ => return some (wrap (← bin "*" 12), 9)
-  | "div", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_div)}({← args [a, b]})", 16)
-  | "mod", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_mod)}({← args [a, b]})", 16)
-  | "and", _ => return some (← bit "&", 9)
-  | "or", _ => return some (← bit "|", 7)
-  | "xor", _ => return some (← bit "^", 8)
+  | "add", _ => return some (wrap (bin "+" 11))
+  | "sub", _ => return some (wrap (bin "-" 11))
+  | "mul", _ => return some (wrap (bin "*" 12))
+  | "div", [_, _] => return some (← rtCall (IR.Prim.name .nat_div) 2)
+  | "mod", [_, _] => return some (← rtCall (IR.Prim.name .nat_mod) 2)
+  | "and", _ => return some (bit "&" 9)
+  | "or", _ => return some (bit "|" 7)
+  | "xor", _ => return some (bit "^" 8)
   -- Lean shifts by the amount modulo the width
-  | "shl", [a, b] => return some (wrap s!"{← bitOperand a} << {← shiftBy b bits}", 9)
-  | "shr", [a, b] => return some (s!"{← bitOperand a} >> {← shiftBy b bits}", 10)
-  | "not", [a] => return some (s!"~{← expr a 13} & {m}", 9)
-  | "eq", _ => return some (← cmp "==", 6)
-  | "lt", _ => return some (← cmp "<", 6)
-  | "le", _ => return some (← cmp "<=", 6)
-  | "to_nat", [a] => return some (← exprP a)
-  | "of_nat", [a] => return some (s!"{← bitOperand a} & {m}", 9)
+  | "shl", [_, _] => return some (wrap ([H 0 13, A " << "] ++ shiftBy))
+  | "shr", [_, _] => return some (.cat ([H 0 13, A " >> "] ++ shiftBy) 10)
+  | "not", [_] => return some (.cat [A "~", H 0 13, A s!" & {m}"] 9)
+  | "eq", _ => return some (PyE.cmp "==")
+  | "lt", _ => return some (PyE.cmp "<")
+  | "le", _ => return some (PyE.cmp "<=")
+  | "to_nat", [_] => return some (.same [0])
+  | "of_nat", [_] => return some (.cat [H 0 13, A s!" & {m}"] 9)
   | _, _ => return none
 
 /-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `int`
@@ -638,363 +586,290 @@ floors, so `/` truncates toward zero through `rt.sint_div` (and `%` matches:
 `rt.sint_mod` keeps the dividend's sign). Shifts move by the amount modulo
 the width; `to_nat` clamps negatives to 0; `of_nat`/`of_int` take the value
 modulo the width. `uint<bits>_to_sint<bits>` (`of_uint`) reinterprets. -/
-partial def sintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+partial def sintSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
   let some (bits, name) := Common.sintOpAny? op | return none
   let m := Common.mask bits
   let half := 2 ^ (bits - 1)
-  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
-  let bin (o : String) (p : Nat) : PM String := match as with
-    | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
-    | _ => return "?"
-  let cmp (o : String) : PM String := match as with
-    | [a, b] => return s!"{← expr a 7} {o} {← expr b 7}"
-    | _ => return "?"
-  let shiftBy (b : IR.Expr) : PM String := match b with
-    | .lit (.sint _ k) => return toString (k % (bits : Int))
-    | _ => return s!"{← rt "sint_shift"}({← expr b 1}, {bits})"
+  let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
+  let bin (o : String) (p : Nat) : List PyE := [H 0 p, A s!" {o} ", H 1 (p + 1)]
+  let shiftBy : PM (List PyE) := match as with
+    | [_, .lit (.sint _ k)] => return [A (toString (k % (bits : Int)))]
+    | _ => return [A s!"{← rt "sint_shift"}(", H 1 1, A s!", {bits})"]
+  let call2 (f : String) : PM (List PyE) := do return [A s!"{← rt f}(", H 0 1, A ", ", H 1 1, A ")"]
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 11), 9)
-  | "sub", _ => return some (wrap (← bin "-" 11), 9)
-  | "mul", _ => return some (wrap (← bin "*" 12), 9)
-  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 16)
-  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 16)
-  | "and", _ => return some (wrap (← bin "&" 7), 9)
-  | "or", _ => return some (wrap (← bin "|" 5), 9)
-  | "xor", _ => return some (wrap (← bin "^" 6), 9)
-  | "shl", [a, b] => return some (wrap s!"{← expr a 9} << {← shiftBy b}", 9)
-  | "shr", [a, b] => return some (wrap s!"{← expr a 9} >> {← shiftBy b}", 9)
-  | "not", [a] => return some (wrap s!"~{← expr a 13}", 9)
-  | "neg", [a] => return some (wrap s!"-({← expr a 1})", 9)
-  | "abs", [a] => return some (wrap s!"abs({← expr a 1})", 9)
-  | "pow", [a, b] => return some (wrap s!"{← rt "sint_pow"}({bits}, {← args [a, b]})", 16)
-  | "eq", _ => return some (← cmp "==", 6)
-  | "lt", _ => return some (← cmp "<", 6)
-  | "le", _ => return some (← cmp "<=", 6)
-  | "to_nat", [a] => return some (s!"max({← expr a 1}, 0)", 16)
-  | "to_int", [a] => return some (← exprP a)
-  | "to_uint", [a] => return some (s!"({← expr a 1}) & {m}", 9)
-  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 9)
-  | "of_int", [a] => return some (wrap (← expr a 1), 9)
-  | "of_bool", [a] => return some (s!"1 if {← expr a 1} else 0", 8)
-  | name', [a] =>
+  | "add", _ => return some (wrap (bin "+" 11))
+  | "sub", _ => return some (wrap (bin "-" 11))
+  | "mul", _ => return some (wrap (bin "*" 12))
+  | "div", [_, _] => return some (wrap (← call2 "sint_div"))
+  | "mod", [_, _] => return some (wrap (← call2 "sint_mod"))
+  | "and", _ => return some (wrap (bin "&" 7))
+  | "or", _ => return some (wrap (bin "|" 5))
+  | "xor", _ => return some (wrap (bin "^" 6))
+  | "shl", [_, _] => return some (wrap ([H 0 9, A " << "] ++ (← shiftBy)))
+  | "shr", [_, _] => return some (wrap ([H 0 9, A " >> "] ++ (← shiftBy)))
+  | "not", [_] => return some (wrap [A "~", H 0 13])
+  | "neg", [_] => return some (wrap [A "-(", H 0 1, A ")"])
+  | "abs", [_] => return some (wrap [A "abs(", H 0 1, A ")"])
+  | "pow", [_, _] => return some (wrap [A s!"{← rt "sint_pow"}({bits}, ", H 0 1, A ", ", H 1 1, A ")"])
+  | "eq", _ => return some (PyE.cmp "==")
+  | "lt", _ => return some (PyE.cmp "<")
+  | "le", _ => return some (PyE.cmp "<=")
+  | "to_nat", [_] => return some (.cat [A "max(", H 0 1, A ", 0)"] 16)
+  | "to_int", [_] => return some (.same [0])
+  | "to_uint", [_] => return some (.cat [A "(", H 0 1, A s!") & {m}"] 9)
+  | "of_nat", [_] | "of_uint", [_] | "of_int", [_] => return some (wrap [H 0 1])
+  | "of_bool", [_] => return some (.cat [A "1 if ", H 0 1, A " else 0"] 8)
+  | name', [_] =>
     if name'.startsWith "to_sint" then
       -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
       let toBits := (name'.drop 7).toNat!
       let tm := Common.mask toBits
       let thalf := 2 ^ (toBits - 1)
-      return some (s!"(({← expr a 1} + {thalf}) & {tm}) - {thalf}", 9)
+      return some (.cat [A "((", H 0 1, A s!" + {thalf}) & {tm}) - {thalf}"] 9)
     else return none
   | _, _ => return none
 
-/-- `tuple(body for x in xs)`-style helpers over a one-parameter lambda
-literal, else `whole (f, xs)` over the function value. -/
-partial def overElems (f xs : IR.Expr) (bodyPrec : Nat)
-    (lit : String → String → String → String) (whole : String → String → String)
-    (range : Option (IR.Expr × IR.Expr) := none) (py : String := "") (pyLit := true) : PM String := do
-  let xsS ← match range with
-    | some (a, b) => rangeOf xs a b
-    | none => expr xs 3
-  -- in a recursive function: `lit` only when it is a list comprehension
-  -- (inlined, no frame of its own), else `rt.<py>(f, xs)` (audit/py F2)
-  let recursive := (← read).recursive && !py.isEmpty
-  if !recursive || pyLit then
-    if let some (x, b) ← elemLambda f bodyPrec then return lit x b xsS
-  if recursive then return s!"{← rt py}({← expr f 1}, {xsS})"
-  return whole (← expr f 1) xsS
+/-- A tuple literal whose element `x` is an enum constant, cast to a tuple of
+the enum (mypy widens the literals to `str` when it solves a generic
+function's type parameters from it). The cast is spelling: `typing.cast`
+returns its argument. -/
+partial def enumCast (x : IR.Expr) (tup : PyE) : PM PyE := do
+  match x with
+  | .construct t _ _ =>
+    if let some (.enum ..) := (← read).types[t]? then
+      return .cat [A s!"{← useStd "cast"}({strLit s!"tuple[{← useSymbol t}, ...]"}, ", tup, A ")"] 16
+    return tup
+  | _ => return tup
 
-/-- `start`/`stop` arguments that cover the whole array `xs`. -/
-partial def fullRange (xs a b : IR.Expr) : Bool :=
-  match a, b with
-  | .lit (.nat 0), .prim .array_size [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
-  | _, _ => false
-
-/-- `xs[start:stop]` (Python clamps `stop` to the size and an empty range is
-empty, as Lean's `Array` functions do), or `xs` for the whole array. -/
-partial def rangeOf (xs a b : IR.Expr) : PM String := do
-  if fullRange xs a b then return ← expr xs 3
-  let lo ← match a with | .lit (.nat 0) => pure "" | _ => expr a 1
-  return s!"{← expr xs 16}[{lo}:{← expr b 1}]"
-
-partial def prim (op : IR.Prim) (as : List IR.Expr) : PM (String × Nat) := do
-  -- `a <= x and x <= b` is `a <= x <= b`, which evaluates `x` once and
-  -- stops at the first false comparison, as `and` does (ruff PLR1716)
-  if let (.bool_and, [.prim c1 [l, m], .prim c2 [m', r]]) := (op, as) then
-    if let (some (_, o1, _, true), some (_, o2, _, true)) := (binOps.find? (·.1 == c1), binOps.find? (·.1 == c2)) then
+/-- The spelling of primitive `op` applied to `as` (its holes are `as`, in order). -/
+partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
+  -- `a <= x and x <= b` is `a <= x <= b`, which evaluates `x` once and stops
+  -- at the first false comparison, as `and` does (ruff PLR1716; `x` has no
+  -- effects: the two are the same expression)
+  if let (.bool_and, [.prim c1 [_, m], .prim c2 [m', _]]) := (op, as) then
+    match binOps.find? (·.1 == c1), binOps.find? (·.1 == c2) with
+    | some (_, o1, _, true), some (_, o2, _, true) =>
       if (Expr.toJson m).compress == (Expr.toJson m').compress then
-        return (s!"{← expr l 7} {o1} {← expr m 7} {o2} {← expr r 7}", 6)
+        return .cat [.hole [0, 0] 7, A s!" {o1} ", .hole [0, 1] 7, A s!" {o2} ", .hole [1, 1] 7] 6
+      else pure ()
+    | _, _ => pure ()
   if let some (_, o, p, isCmp) := binOps.find? (·.1 == op) then
-    if let [a, b] := as then
-      if o == ">>" || o == "<<" then
-        return (s!"{← bitOperand a} {o} {← bitOperand b}", p)
-      if isCmp then return (s!"{← expr a (p + 1)} {o} {← expr b (p + 1)}", p)
-      -- left-associative: the right operand needs strictly higher precedence
-      return (s!"{← expr a p} {o} {← expr b (p + 1)}", p)
+    if let [_, _] := as then
+      if o == ">>" || o == "<<" then return .cat [H 0 13, A s!" {o} ", H 1 13] p
+      if isCmp then return PyE.cmp o
+      return PyE.bin o p
   if op.name.startsWith "uint" then
-    if let some r ← uintPrim op as then return r
-  if let some r ← sintPrim op as then return r
+    if let some r ← uintSp op as then return r
+  if let some r ← sintSp op as then return r
+  let n := as.length
+  let r (f : String) : PM PyE := rtCall f n
   match op, as with
-  | .bool_not, [.prim eq [a, b]] =>
-    if (binOps.find? (·.1 == eq)).any (·.2.1 == "==") then
-      return (s!"{← expr a 7} != {← expr b 7}", 6)
-    else return (s!"not {← expr (.prim eq [a, b]) 5}", 5)
   -- `len(xs) != 0`, not `not len(xs) == 0` (ruff SIM201)
-  | .bool_not, [.prim .list_is_empty [xs]] | .bool_not, [.prim .map_is_empty [xs]] =>
-    return (s!"len({← expr xs 1}) != 0", 6)
-  | .bool_not, [a] => return (s!"not {← expr a 5}", 5)
+  | .bool_not, [.prim .list_is_empty [_]] | .bool_not, [.prim .map_is_empty [_]] =>
+    return .cat [A "len(", .hole [0, 0] 1, A ") != 0"] 6
+  | .bool_not, [.prim eq [_, _]] =>
+    if (binOps.find? (·.1 == eq)).any (·.2.1 == "==") then
+      return .cat [.hole [0, 0] 7, A " != ", .hole [0, 1] 7] 6
+    else return .cat [A "not ", H 0 5] 5
+  | .bool_not, [_] => return .cat [A "not ", H 0 5] 5
   -- `-(-a)` is `a` (ruff B002 flags `-(-a)`, and `--a` means the same)
-  | .int_neg, [.prim .int_neg [a]] | .i53_neg, [.prim .i53_neg [a]] => exprP a
-  | .int_neg, [a] =>
-    -- `-(-5)`, not `--5`
-    let s ← expr a 13
-    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 13)
-  | .int_of_nat, [a] => exprP a
-  | .int_to_nat, [a] => return (s!"max({← expr a 1}, 0)", 16)
-  | .int_nat_abs, [a] => return (s!"abs({← expr a 1})", 16)
-  -- Python strings are sequences of code points, like Lean's
-  -- `**` binds tighter than unary minus on its left; bitwise operands are
-  -- parenthesised unless unary or tighter
+  | .int_neg, [.prim .int_neg _] | .i53_neg, [.prim .i53_neg _] => return .same [0, 0]
+  | .int_neg, [_] => return .cat [A "-", H 0 13] 13
+  | .int_of_nat, [_] => return .same [0]
+  | .int_to_nat, [_] => return .cat [A "max(", H 0 1, A ", 0)"] 16
+  | .int_nat_abs, [_] => return plainCall "abs" 1
   -- only for a literal exponent: `int ** int` is `Any` to mypy otherwise, so
   -- other exponents are `rt.nat_pow` (audit/py F5)
-  | .nat_pow, [a, b@(.lit (.nat _))] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
-  | .nat_land, [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 9)
-  | .nat_xor, [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 8)
-  | .nat_lor, [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 7)
-  | .string_length, [s] => return (s!"len({← expr s 1})", 16)
-  | .char_to_nat, [c] | .char_val, [c] => return (s!"ord({← expr c 1})", 16)
-  | .string_to_list, [s] => return (s!"tuple({← expr s 1})", 16)
-  | .string_to_utf8, [s] => return (s!"tuple({← expr s 16}.encode())", 16)
-  | .string_of_list, [cs] => return (s!"\"\".join({← expr cs 1})", 16)
-  | .string_singleton, [c] => exprP c
-  -- in a function that recurses (`Ctx.recursive`), a callback is called
-  -- from Python (`rt.foldl`, a list comprehension), never from C
-  -- (`functools.reduce`, `map`, a generator in `tuple(...)`), so that the
-  -- recursion is not stopped by C's own limit (audit/py F2)
-  | .list_foldl, [f, init, xs] =>
-    let fS ← expr f 1
-    if (← read).recursive then
-      return (s!"{← rt "foldl"}({fS}, {← expr xs 1}, {← foldInit f init})", 16)
-    return (s!"{← useStd "functools"}.reduce({fS}, {← expr xs 1}, {← foldInit f init})", 16)
-  | .list_map, [f, xs] =>
-    return (← overElems f xs 2 (fun x b xs => s!"tuple([{b} for {x} in {xs}])")
-      (fun f xs => s!"tuple(map({f}, {xs}))") (py := IR.Prim.name .map_list), 16)
-  | .list_filter, [p, xs] =>
-    return (← overElems p xs 3 (fun x b xs => s!"tuple([{x} for {x} in {xs} if {b}])")
-      (fun p xs => s!"tuple(filter({p}, {xs}))") (py := "filter_list"), 16)
-  | .list_any, [xs, p] =>
-    return (← overElems p xs 2 (fun x b xs => s!"any({b} for {x} in {xs})")
-      (fun p xs => s!"any(map({p}, {xs}))") (py := "any_of") (pyLit := false), 16)
-  | .list_all, [xs, p] =>
-    return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
-      (fun p xs => s!"all(map({p}, {xs}))") (py := "all_of") (pyLit := false), 16)
-  | .list_find, [p, xs] =>
-    return (← overElems p xs 3 (fun x b xs => s!"next(({x} for {x} in {xs} if {b}), None)")
-      (fun p xs => s!"next(filter({p}, {xs}), None)") (py := "find_of") (pyLit := false), 16)
-  | .list_zip_with, [.lambda [(a, ta), (b, tb)] _ [.return_ e], xs, ys] =>
-    -- (not when a lambda in it captures `a` or `b`: `elemLambda`)
-    let r ← if capturesLate a e || capturesLate b e then pure none else noHoist do
-      addLocal a ta; addLocal b tb
-      return s!"tuple([{← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]})])"
-    match r with
-    | some r => return (r, 16)
-    | none =>
-      if (← read).recursive then return (s!"{← rt "zip_with"}({← args [as[0]!, xs, ys]})", 16)
-      return (s!"tuple(map({← args [as[0]!, xs, ys]}))", 16)
-  | .list_zip_with, [f, xs, ys] =>
-    if (← read).recursive then return (s!"{← rt "zip_with"}({← args [f, xs, ys]})", 16)
-    return (s!"tuple(map({← args [f, xs, ys]}))", 16)
-  | .list_length, [xs] | .array_size, [xs] => return (s!"len({← expr xs 1})", 16)
-  | .list_reverse, [xs] => return (s!"{← expr xs 16}[::-1]", 16)
-  | .list_nil, [] => return ("()", 17)
-  -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
+  | .nat_pow, [_, .lit (.nat _)] => return .cat [H 0 15, A " ** ", H 1 13] 14
+  | .nat_land, [_, _] => return .cat [H 0 13, A " & ", H 1 13] 9
+  | .nat_xor, [_, _] => return .cat [H 0 13, A " ^ ", H 1 13] 8
+  | .nat_lor, [_, _] => return .cat [H 0 13, A " | ", H 1 13] 7
+  -- Python strings are sequences of code points, like Lean's
+  | .string_length, [_] => return plainCall "len" 1
+  | .char_to_nat, [_] | .char_val, [_] => return plainCall "ord" 1
+  | .string_to_list, [_] => return plainCall "tuple" 1
+  | .string_to_utf8, [_] => return .cat [A "tuple(", H 0 16, A ".encode())"] 16
+  | .string_of_list, [_] => return .cat [A "\"\".join(", H 0 1, A ")"] 16
+  | .string_singleton, [_] => return .same [0]
+  -- a callback is called from Python (`rt.foldl`, `rt.map_list`), never from C
+  -- (`functools.reduce`, `map`), so that the recursion it may do is not
+  -- stopped by C's own limit (audit/py F2)
+  | .list_foldl, [f, init, _] =>
+    return .cat [A s!"{← rt "foldl"}(", H 0 1, A ", ", H 2 1, A ", ", ← foldInitSp f init 1, A ")"] 16
+  | .list_map, [_, _] => r (IR.Prim.name .map_list)
+  | .list_filter, [_, _] => r "filter_list"
+  | .list_any, [_, _] => return .cat [A s!"{← rt "any_of"}(", H 1 1, A ", ", H 0 1, A ")"] 16
+  | .list_all, [_, _] => return .cat [A s!"{← rt "all_of"}(", H 1 1, A ", ", H 0 1, A ")"] 16
+  | .list_find, [_, _] => r "find_of"
+  | .list_zip_with, [_, _, _] => r "zip_with"
+  | .list_length, [_] | .array_size, [_] => return plainCall "len" 1
+  | .list_reverse, [_] => return .cat [H 0 16, A "[::-1]"] 16
+  | .list_nil, [] => return A "()"
+  -- a list literal (`[a, b, c]`): a tuple literal, which also keeps the
+  -- elements' literal types (enum constants: audit/py F9, F15)
   | .list_cons, [h, t] => do
-    -- a list literal (`[a, b, c]`): a tuple literal, which also keeps the
-    -- elements' literal types (enum constants: audit/py F9, F15)
-    let rec lit : IR.Expr → Option (List IR.Expr)
-      | .prim .list_cons [x, rest] => (lit rest).map (x :: ·)
-      | .prim .list_nil [] => some []
+    let rec lit : IR.Expr → Option Nat
+      | .prim .list_cons [_, rest] => (lit rest).map (· + 1)
+      | .prim .list_nil [] => some 0
       | _ => none
     match lit (.prim .list_cons [h, t]) with
-    | some [x] => return (s!"({← expr x 1},)", 17)
-    | some xs => return (s!"({← args xs})", 17)
-    | none => return (s!"{← rt (IR.Prim.name .list_cons)}({← args [h, t]})", 16)
+    | some k =>
+      -- element `i` is the head of the `i`-th tail: path `[1, 1, …, 0]`
+      let elems := (List.range k).map fun i => PyE.hole (List.replicate i 1 ++ [0]) 1
+      let tup : PyE := if k == 1 then .cat [A "(", .hole [0] 1, A ",)"] 17
+        else .cat ([A "("] ++ elems.intersperse (A ", ") ++ [A ")"]) 17
+      enumCast h tup
+    | none => r (IR.Prim.name .list_cons)
   -- an array literal (`#[a, b]`, pushes onto `#[]`): a tuple literal too, so
   -- that the expected type reaches lambdas in it (`#[fun _ => 100]`: pyright
   -- strict cannot type `lambda x: 100` through `rt.array_push((), …)`)
-  | .array_push, [a, x] => do
-    let rec pushes : IR.Expr → Option (List IR.Expr)
-      | .prim .array_empty _ => some []
-      | .prim .array_push [ys, y] => (pushes ys).map (· ++ [y])
+  | .array_push, [a, _] => do
+    let rec pushes : IR.Expr → Option Nat
+      | .prim .array_empty _ => some 0
+      | .prim .array_push [ys, _] => (pushes ys).map (· + 1)
       | _ => none
     match pushes a with
-    | some [] => return (s!"({← expr x 1},)", 17)
-    | some xs => return (s!"({← args (xs ++ [x])})", 17)
-    | none => return (s!"{← rt (IR.Prim.name .array_push)}({← args [a, x]})", 16)
+    | some k =>
+      -- element `i` of `k + 1`: the pushed value of the push `k - i` levels down
+      let elems := (List.range (k + 1)).map fun i => PyE.hole (List.replicate (k - i) 0 ++ [1]) 1
+      let tup : PyE := if k == 0 then .cat [A "(", .hole [1] 1, A ",)"] 17
+        else .cat ([A "("] ++ elems.intersperse (A ", ") ++ [A ")"]) 17
+      enumCast (match as with | [_, x] => x | _ => .lit .unit) tup
+    | none => r (IR.Prim.name .array_push)
   -- an array updated in place: a list typed as the tuple it stands for
   -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
   -- built in place (Leanto/InPlace.lean)
-  | .array_own, [xs] => return (s!"{← rt "own"}({← args [xs]})", 16)
-  | .array_push_owned, [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 16)
-  | .array_set_owned, [xs, i, v] => return (s!"{← rt (IR.Prim.name .set_owned)}({← args [xs, i, v]})", 16)
-  | .list_append_owned, [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 16)
-  | .freeze_fields, x :: ps =>
+  | .array_own, [_] => r "own"
+  | .array_push_owned, [_, _] => r "push_owned"
+  | .array_set_owned, [_, _, _] => r (IR.Prim.name .set_owned)
+  | .list_append_owned, [_, _] => r "append_owned"
+  | .freeze_fields, _ :: ps =>
     let ps := ps.map fun
       | .lit (.str p) => "\"" ++ ".".intercalate ((p.splitOn ".").map member) ++ "\""
       | _ => "?"
-    return (s!"{← rt (IR.Prim.name .freeze_fields)}({", ".intercalate ((← expr x 1) :: ps)})", 16)
-  | .list_rev_own, [xs] => return (s!"{← rt "rev_own"}({← args [xs]})", 16)
-  | .list_unrev, [xs] => return (s!"{← rt "unrev"}({← args [xs]})", 16)
-  | .array_freeze, [xs] => return (s!"{← rt "freeze"}({← args [xs]})", 16)
-  | .strbuf_of, [s] => return (s!"[{← expr s 1}]", 17)
-  | .strbuf_push, [b, x] | .strbuf_append, [b, x] => return (s!"{← rt (IR.Prim.name .strbuf_add)}({← args [b, x]})", 16)
-  | .strbuf_str, [b@(.var _)] => return (s!"\"\".join({← expr b 1})", 16)
+    return .cat [A s!"{← rt (IR.Prim.name .freeze_fields)}(", H 0 1, A (String.join (ps.map (", " ++ ·))), A ")"] 16
+  | .list_rev_own, [_] => r "rev_own"
+  | .list_unrev, [_] => r "unrev"
+  | .array_freeze, [_] => r "freeze"
+  | .strbuf_of, [_] => return .cat [A "[", H 0 1, A "]"] 17
+  | .strbuf_push, [_, _] | .strbuf_append, [_, _] => r (IR.Prim.name .strbuf_add)
+  | .strbuf_str, [.var _] => return .cat [A "\"\".join(", H 0 1, A ")"] 16
   -- a call: `"".join` would type it as `Iterable[str]` to mypy (audit/py F5)
-  | .strbuf_str, [b] => return (s!"{← rt (IR.Prim.name .strbuf_str)}({← expr b 1})", 16)
-  | .n53_add, [x, y] => return (s!"{← rt "add_n53"}({← args [x, y]})", 16)
-  | .n53_sub, [x, y] => return (s!"{← rt "sub_n53"}({← args [x, y]})", 16)
-  | .n53_mul, [x, y] => return (s!"{← rt "mul_n53"}({← args [x, y]})", 16)
-  | .n53_div, [x, y] => return (s!"{← rt "div_n53"}({← args [x, y]})", 16)
-  | .n53_mod, [x, y] => return (s!"{← rt "mod_n53"}({← args [x, y]})", 16)
-  | .i53_add, [x, y] => return (s!"{← rt "add_i53"}({← args [x, y]})", 16)
-  | .i53_sub, [x, y] => return (s!"{← rt "sub_i53"}({← args [x, y]})", 16)
-  | .i53_mul, [x, y] => return (s!"{← rt "mul_i53"}({← args [x, y]})", 16)
-  | .i53_div, [x, y] => return (s!"{← rt "div_i53"}({← args [x, y]})", 16)
-  | .i53_mod, [x, y] => return (s!"{← rt "mod_i53"}({← args [x, y]})", 16)
-  | .n53_lit, [.lit (.nat k)] | .i53_lit, [.lit (.nat k)] => return (toString k, 16)
-  | .n53_of_nat, [x] => return (s!"{← rt "n53"}({← args [x]})", 16)
-  | .i53_of_int, [x] | .i53_of_nat, [x] => return (s!"{← rt "i53"}({← args [x]})", 16)
-  | .n53_to_nat, [x] | .i53_to_int, [x] | .n53_to_i53, [x] => exprP x
-  | .i53_to_n53, [x] => return (s!"max({← args [x]}, 0)", 16)
-  | .n53_min, [x, y] | .i53_min, [x, y] => return (s!"min({← args [x, y]})", 16)
-  | .n53_max, [x, y] | .i53_max, [x, y] => return (s!"max({← args [x, y]})", 16)
-  | .i53_neg, [x] => return (s!"-{← expr x 13}", 13)
-  | .stack_new, [] => return (s!"{← rt (IR.Prim.name .stack_new)}()", 16)
-  | .index_zero, [] => return ("0", 17)
-  | .index_add, [i, k] => return (s!"{← expr i 11} + {← expr k 12}", 11)
-  | .index_lt, [i, k] => return (s!"{← expr i 7} < {← expr k 7}", 6)
-  | .list_done, [xs, i] => return (s!"{← expr i 7} >= len({← expr xs 1})", 6)
-  | .list_at, [xs, i] => return (s!"{← expr xs 16}[{← expr i 1}]", 16)
-  | .list_drop, [xs, i] => return (s!"{← expr xs 16}[{← expr i 1}:]", 16)
-  | .nat_max, [a, b] => return (s!"max({← args [a, b]})", 16)
-  | .nat_min, [a, b] => return (s!"min({← args [a, b]})", 16)
-  | .list_filter_map, [f, xs] => return (s!"{← rt "filter_map"}({← args [f, xs]})", 16)
-  | .list_erase_idx, [xs, i] => return (s!"{← rt "erase_idx"}({← args [xs, i]})", 16)
-  | .list_range, [n] => return (s!"tuple(range({← expr n 1}))", 16)
-  | .list_head_d, [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 16)
-  | .list_get_bang, [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 16)
-  -- `(xs.map f).sum`: `sum([f(x) for x in xs])`, no tuple in between
-  | .list_sum, [.prim .list_map [f, xs]] =>
-    match ← elemLambda f 2 with
-    | some (x, b) => return (s!"sum([{b} for {x} in {← expr xs 3}])", 16)
-    | none => return (s!"sum({← expr (.prim .list_map [f, xs]) 1})", 16)
-  | .list_sum, [xs] => return (s!"sum({← expr xs 1})", 16)
-  | .list_contains, [xs, x] | .list_elem, [x, xs] => return (s!"{← expr x 7} in {← expr xs 7}", 6)
-  | .list_is_empty, [xs] => return (s!"len({← expr xs 1}) == 0", 6)
-  | .list_head, [xs@(.var _)] => return (s!"{← expr xs 16}[0] if {← expr xs 3} else None", 2)
-  | .list_head, [xs] => return (s!"{← rt "head"}({← expr xs 1})", 16)
-  | .list_last, [xs@(.var _)] => return (s!"{← expr xs 16}[-1] if {← expr xs 3} else None", 2)
-  | .list_last, [xs] => return (s!"{← rt "last"}({← expr xs 1})", 16)
-  | .list_partition, [p, xs] => return (s!"{← rt "partition"}({← args [p, xs]})", 16)
-  | .list_take, [n, xs] => return (s!"{← expr xs 16}[:{← expr n 1}]", 16)
-  | .list_dropn, [n, xs] => return (s!"{← expr xs 16}[{← expr n 1}:]", 16)
-  | .list_zip, [xs, ys] => return (s!"tuple(zip({← args [xs, ys]}))", 16)
-  | .list_replicate, [n, a] => return (s!"({← expr a 1},) * {← expr n 13}", 12)
-  | .option_map, [f, o] =>
+  | .strbuf_str, [_] => r (IR.Prim.name .strbuf_str)
+  | .n53_add, [_, _] => r "add_n53"
+  | .n53_sub, [_, _] => r "sub_n53"
+  | .n53_mul, [_, _] => r "mul_n53"
+  | .n53_div, [_, _] => r "div_n53"
+  | .n53_mod, [_, _] => r "mod_n53"
+  | .i53_add, [_, _] => r "add_i53"
+  | .i53_sub, [_, _] => r "sub_i53"
+  | .i53_mul, [_, _] => r "mul_i53"
+  | .i53_div, [_, _] => r "div_i53"
+  | .i53_mod, [_, _] => r "mod_i53"
+  | .n53_lit, [.lit (.nat k)] | .i53_lit, [.lit (.nat k)] => return A (toString k)
+  | .n53_of_nat, [_] => r "n53"
+  | .i53_of_int, [_] | .i53_of_nat, [_] => r "i53"
+  | .n53_to_nat, [_] | .i53_to_int, [_] | .n53_to_i53, [_] => return .same [0]
+  | .i53_to_n53, [_] => return .cat [A "max(", H 0 1, A ", 0)"] 16
+  | .n53_min, [_, _] | .i53_min, [_, _] | .nat_min, [_, _] => return plainCall "min" 2
+  | .n53_max, [_, _] | .i53_max, [_, _] | .nat_max, [_, _] => return plainCall "max" 2
+  | .i53_neg, [_] => return .cat [A "-", H 0 13] 13
+  | .stack_new, [] => r (IR.Prim.name .stack_new)
+  | .index_zero, [] => return A "0"
+  | .index_add, [_, _] => return PyE.bin "+" 11
+  | .index_lt, [_, _] => return PyE.cmp "<"
+  | .list_done, [_, _] => return .cat [H 1 7, A " >= len(", H 0 1, A ")"] 6
+  | .list_at, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
+  | .list_drop, [_, _] => return .cat [H 0 16, A "[", H 1 1, A ":]"] 16
+  | .list_filter_map, [_, _] => r "filter_map"
+  | .list_erase_idx, [_, _] => r "erase_idx"
+  | .list_range, [_] => return .cat [A "tuple(range(", H 0 1, A "))"] 16
+  | .list_head_d, [_, _] => r "head_d"
+  | .list_get_bang, [_, _, _] => r "get_bang"
+  | .list_sum, [_] => return plainCall "sum" 1
+  | .list_contains, [_, _] => return .cat [H 1 7, A " in ", H 0 7] 6
+  | .list_elem, [_, _] => return PyE.cmp "in"
+  | .list_is_empty, [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
+  | .list_head, [_] => r "head"
+  | .list_last, [_] => r "last"
+  | .list_partition, [_, _] => r "partition"
+  | .list_take, [_, _] => return .cat [H 1 16, A "[:", H 0 1, A "]"] 16
+  | .list_dropn, [_, _] => return .cat [H 1 16, A "[", H 0 1, A ":]"] 16
+  | .list_zip, [_, _] => return .cat [A "tuple(zip(", H 0 1, A ", ", H 1 1, A "))"] 16
+  | .list_replicate, [_, _] => return .cat [A "(", H 1 1, A ",) * ", H 0 13] 12
+  | .option_map, [f, _] =>
     -- an `Option` of a union type: `rt.option_map_by_f` (audit/py F5)
     let types := (← read).types
     let union := match f with
       | .lambda [(_, .named n _)] _ _ => match types[n]? with | some (.union ..) => true | _ => false
       | _ => false
-    return (s!"{← rt (IR.Prim.name (if union then .option_map_by_f else .option_map))}({← args [f, o]})", 16)
-  | .option_get_d, [o@(.var _), d] => return (s!"{← expr d 3} if {← expr o 7} is None else {← expr o 2}", 2)
-  | .option_get_d, [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 16)
-  | .option_is_some, [o] => return (s!"{← expr o 7} is not None", 6)
-  | .option_is_none, [o] => return (s!"{← expr o 7} is None", 6)
-  | .array_empty, _ => return ("()", 17)
-  | .array_to_list, [xs] => exprP xs
-  | .array_to_list_aux, [xs, acc] => return (s!"{← expr acc 11} + {← expr xs 12}", 11)
-  | .array_get, [xs, i] => return (s!"{← expr xs 16}[{← expr i 1}]", 16)
-  | .nat_repr, [n] | .int_repr, [n] => return (s!"{← rt (IR.Prim.name .nat_repr)}({← expr n 1})", 16)
-  | .string_intercalate, [sep, xs] => return (s!"{← expr sep 16}.join({← expr xs 1})", 16)
-  | .array_all, [xs, p, a, b] =>
-    return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
-      (fun p xs => s!"all(map({p}, {xs}))") (some (a, b)) (py := "all_of") (pyLit := false), 16)
-  | .array_any, [xs, p, a, b] =>
-    return (← overElems p xs 2 (fun x b xs => s!"any({b} for {x} in {xs})")
-      (fun p xs => s!"any(map({p}, {xs}))") (some (a, b)) (py := "any_of") (pyLit := false), 16)
-  | .array_filter, [p, xs, a, b] =>
-    return (← overElems p xs 3 (fun x b xs => s!"tuple([{x} for {x} in {xs} if {b}])")
-      (fun p xs => s!"tuple(filter({p}, {xs}))") (some (a, b)) (py := "filter_list"), 16)
-  | .array_foldl, [f, init, xs, a, b] =>
-    let fS ← expr f 1
-    if (← read).recursive then
-      return (s!"{← rt "foldl"}({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
-    return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
-  | .array_extract, [xs, a, b] =>
-    if fullRange xs a b then exprP xs else return (← rangeOf xs a b, 16)
-  | .list_merge_sort, [xs, le] => return (s!"{← rt "merge_sort"}({← args [xs, le]})", 16)
-  | .map_empty, [] => return ("{}", 17)
-  | .map_get, [m, k] => return (s!"{← expr m 16}.get({← expr k 1})", 16)
-  | .map_get_present, [m, k] => return (s!"{← expr m 16}[{← expr k 1}]", 16)
-  | .map_contains, [m, k] => return (s!"{← expr k 7} in {← expr m 7}", 6)
-  | .map_size, [m] => return (s!"len({← expr m 1})", 16)
-  | .map_is_empty, [m] => return (s!"len({← expr m 1}) == 0", 6)
-  | .map_of_list, [xs] => return (s!"{← rt (IR.Prim.name .map_of_list)}({← expr xs 1})", 16)
-  | .set_of_list, [xs] => return (s!"{← rt (IR.Prim.name .set_of_list)}({← expr xs 1})", 16)
-  | .map_keys, [m] => return (s!"tuple({← expr m 1})", 16)
-  | .map_to_list, [m] => return (s!"tuple({← expr m 16}.items())", 16)
-  | .map_values, [m] => return (s!"tuple({← expr m 16}.values())", 16)
-  | .set_eq, [a, b] => return (s!"{← expr a 16}.keys() == {← expr b 16}.keys()", 6)
+    r (IR.Prim.name (if union then .option_map_by_f else .option_map))
+  | .option_get_d, [.var _, _] => return .cat [H 1 3, A " if ", H 0 7, A " is None else ", H 0 2] 2
+  | .option_get_d, [_, _] => r "get_d"
+  | .option_is_some, [_] => return .cat [H 0 7, A " is not None"] 6
+  | .option_is_none, [_] => return .cat [H 0 7, A " is None"] 6
+  | .array_empty, _ => return A "()"
+  | .array_to_list, [_] => return .same [0]
+  | .array_to_list_aux, [_, _] => return .cat [H 1 11, A " + ", H 0 12] 11
+  | .array_get, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
+  | .nat_repr, [_] | .int_repr, [_] => r (IR.Prim.name .nat_repr)
+  | .string_intercalate, [_, _] => return .cat [H 0 16, A ".join(", H 1 1, A ")"] 16
+  | .array_all, [_, _, _, _] => return .cat [A s!"{← rt "all_of"}(", H 1 1, A ", ", H 0 16, A "[", H 2 1, A ":", H 3 1, A "])"] 16
+  | .array_any, [_, _, _, _] => return .cat [A s!"{← rt "any_of"}(", H 1 1, A ", ", H 0 16, A "[", H 2 1, A ":", H 3 1, A "])"] 16
+  | .array_filter, [_, _, _, _] => return .cat [A s!"{← rt "filter_list"}(", H 0 1, A ", ", H 1 16, A "[", H 2 1, A ":", H 3 1, A "])"] 16
+  | .array_foldl, [f, init, _, _, _] =>
+    return .cat [A s!"{← rt "foldl"}(", H 0 1, A ", ", H 2 16, A "[", H 3 1, A ":", H 4 1, A "], ", ← foldInitSp f init 1, A ")"] 16
+  | .array_extract, [_, _, _] => return .cat [H 0 16, A "[", H 1 1, A ":", H 2 1, A "]"] 16
+  | .list_merge_sort, [_, _] => r "merge_sort"
+  | .map_empty, [] => return A "{}"
+  | .map_get, [_, _] => return .cat [H 0 16, A ".get(", H 1 1, A ")"] 16
+  | .map_get_present, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
+  | .map_contains, [_, _] => return .cat [H 1 7, A " in ", H 0 7] 6
+  | .map_size, [_] => return plainCall "len" 1
+  | .map_is_empty, [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
+  | .map_of_list, [_] => r (IR.Prim.name .map_of_list)
+  | .set_of_list, [_] => r (IR.Prim.name .set_of_list)
+  | .map_keys, [_] => return plainCall "tuple" 1
+  | .map_to_list, [_] => return .cat [A "tuple(", H 0 16, A ".items())"] 16
+  | .map_values, [_] => return .cat [A "tuple(", H 0 16, A ".values())"] 16
+  | .set_eq, [_, _] => return .cat [H 0 16, A ".keys() == ", H 1 16, A ".keys()"] 6
   -- ordered maps (`Std.TreeMap`, `Std.TreeSet`): a persistent tree in key order
-  | (IR.Prim.tmap .empty), [_] => return (s!"{← rt "tree_map_empty"}()", 16)
-  | (IR.Prim.tmap .insert), [m, k, v] => return (s!"{← rt "tree_map_insert"}({← args [m, k, v]})", 16)
-  | (IR.Prim.tmap .erase), [m, k] => return (s!"{← rt "tree_map_erase"}({← args [m, k]})", 16)
-  | (IR.Prim.tmap .get), [m, k] => return (s!"{← rt "tree_map_get"}({← args [m, k]})", 16)
-  | (IR.Prim.tmap .get_d), [m, k, d] => return (s!"{← rt "tree_map_get_d"}({← args [m, k, d]})", 16)
-  | (IR.Prim.tmap .contains), [m, k] => return (s!"{← rt "tree_map_has"}({← args [m, k]})", 16)
-  | (IR.Prim.tmap .size), [m] => return (s!"len({← expr m 1})", 16)
-  | (IR.Prim.tmap .is_empty), [m] => return (s!"len({← expr m 1}) == 0", 6)
-  | (IR.Prim.tmap .to_list), [m] => return (s!"{← rt "tree_map_entries"}({← expr m 1})", 16)
-  | (IR.Prim.tmap .keys), [m] => return (s!"{← rt "tree_map_keys"}({← expr m 1})", 16)
-  | (IR.Prim.tmap .values), [m] => return (s!"{← rt "tree_map_values"}({← expr m 1})", 16)
-  | (IR.Prim.tmap .foldl), [f, init, m] => return (s!"{← rt "tree_map_foldl"}({← args [f, init, m]})", 16)
-  | (IR.Prim.tmap .set_foldl), [f, init, m] => return (s!"{← rt "tree_set_foldl"}({← args [f, init, m]})", 16)
-  | (IR.Prim.tmap .filter), [f, m] => return (s!"{← rt "tree_map_filter"}({← args [f, m]})", 16)
-  | (IR.Prim.tmap .set_filter), [f, m] => return (s!"{← rt "tree_set_filter"}({← args [f, m]})", 16)
-  | (IR.Prim.tmap .all), [m, f] => return (s!"{← rt "tree_map_all"}({← args [m, f]})", 16)
-  | (IR.Prim.tmap .any), [m, f] => return (s!"{← rt "tree_map_any"}({← args [m, f]})", 16)
-  | (IR.Prim.tmap .set_all), [m, f] => return (s!"{← rt "tree_set_all"}({← args [m, f]})", 16)
-  | (IR.Prim.tmap .set_any), [m, f] => return (s!"{← rt "tree_set_any"}({← args [m, f]})", 16)
-  | (IR.Prim.tmap .of_list), [_, xs] => return (s!"{← rt "tree_map_of"}({← expr xs 1})", 16)
-  | (IR.Prim.tmap .set_of_list), [_, xs] => return (s!"{← rt "tree_set_of"}({← expr xs 1})", 16)
-  | (IR.Prim.tmap .min_key), [m] => return (s!"{← rt "tree_map_min_key"}({← expr m 1})", 16)
-  | (IR.Prim.tmap .max_key), [m] => return (s!"{← rt "tree_map_max_key"}({← expr m 1})", 16)
-  | .option_none, [] => return ("None", 17)
-  | .option_some, [x] => exprP x
-  | .option_some_boxed, [x] => return (s!"{← rt "Some"}({← expr x 1})", 16)
-  | .prod_mk, [a, b] => return (s!"({← args [a, b]})", 17)
-  | .prod_fst, [p] => return (s!"{← expr p 16}[0]", 16)
-  | .prod_snd, [p] => return (s!"{← expr p 16}[1]", 16)
-  | .except_ok, [x] => return (s!"{← rt "Ok"}({← expr x 1})", 16)
-  | .except_error, [x] => return (s!"{← rt "Err"}({← expr x 1})", 16)
-  | op, as => return (s!"{← rt op.name}({← args as})", 16)
+  | (IR.Prim.tmap .empty), [_] => return A s!"{← rt "tree_map_empty"}()"
+  | (IR.Prim.tmap .insert), [_, _, _] => r "tree_map_insert"
+  | (IR.Prim.tmap .erase), [_, _] => r "tree_map_erase"
+  | (IR.Prim.tmap .get), [_, _] => r "tree_map_get"
+  | (IR.Prim.tmap .get_d), [_, _, _] => r "tree_map_get_d"
+  | (IR.Prim.tmap .contains), [_, _] => r "tree_map_has"
+  | (IR.Prim.tmap .size), [_] => return plainCall "len" 1
+  | (IR.Prim.tmap .is_empty), [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
+  | (IR.Prim.tmap .to_list), [_] => r "tree_map_entries"
+  | (IR.Prim.tmap .keys), [_] => r "tree_map_keys"
+  | (IR.Prim.tmap .values), [_] => r "tree_map_values"
+  | (IR.Prim.tmap .foldl), [_, _, _] => r "tree_map_foldl"
+  | (IR.Prim.tmap .set_foldl), [_, _, _] => r "tree_set_foldl"
+  | (IR.Prim.tmap .filter), [_, _] => r "tree_map_filter"
+  | (IR.Prim.tmap .set_filter), [_, _] => r "tree_set_filter"
+  | (IR.Prim.tmap .all), [_, _] => r "tree_map_all"
+  | (IR.Prim.tmap .any), [_, _] => r "tree_map_any"
+  | (IR.Prim.tmap .set_all), [_, _] => r "tree_set_all"
+  | (IR.Prim.tmap .set_any), [_, _] => r "tree_set_any"
+  | (IR.Prim.tmap .of_list), [_, _] => return .cat [A s!"{← rt "tree_map_of"}(", H 1 1, A ")"] 16
+  | (IR.Prim.tmap .set_of_list), [_, _] => return .cat [A s!"{← rt "tree_set_of"}(", H 1 1, A ")"] 16
+  | (IR.Prim.tmap .min_key), [_] => r "tree_map_min_key"
+  | (IR.Prim.tmap .max_key), [_] => r "tree_map_max_key"
+  | .option_none, [] => return A "None"
+  | .option_some, [_] => return .same [0]
+  | .option_some_boxed, [_] => r "Some"
+  | .prod_mk, [_, _] => return .cat [A "(", H 0 1, A ", ", H 1 1, A ")"] 17
+  | .prod_fst, [_] => return .cat [H 0 16, A "[0]"] 16
+  | .prod_snd, [_] => return .cat [H 0 16, A "[1]"] 16
+  | .except_ok, [_] => r "Ok"
+  | .except_error, [_] => r "Err"
+  | op, _ => r op.name
 
 -- Statements
 
-partial def block (b : List Stmt) (ind : Nat) : PM String := do
-  if b.isEmpty then return s!"{padOf ind}pass\n"
-  let mut out := ""
-  for s in b do
-    out := out ++ (← stmt s ind)
-  return out
-
-/-- A statement, preceded by the local `def`s its expressions need. -/
-partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind }) do
-  let saved := (← get).pending
-  modify fun st => { st with pending := #[] }
-  let out ← stmtCore s ind
-  let defs := (← get).pending
-  modify fun st => { st with pending := saved }
-  return String.join defs.toList ++ out
+partial def blockT (b : List Stmt) : PM (List Ast.PStmt) := b.mapM stmtT
 
 /-- Does `e` need a type annotation where it is bound (its inferred type
 would be too narrow)? -/
@@ -1015,20 +890,27 @@ partial def needsAnnot : IR.Expr → Bool
   | .prim .array_push [a, x] => x matches .lambda .. || (a matches .prim .array_push _) && needsAnnot a
   | _ => false
 
-partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
-  let pad := padOf ind
+/-- The negation of the condition `c` of an `if` (its hole `[0]`): `a != b`
+for an equality, else `not c`. -/
+partial def negOf (c : IR.Expr) : PyE :=
+  match c with
+  | .prim eq [_, _] =>
+    if (binOps.find? (·.1 == eq)).any (·.2.1 == "==") then .cat [.hole [0, 0] 7, A " != ", .hole [0, 1] 7] 6
+    else .cat [A "not ", H 0 5] 5
+  | _ => .cat [A "not ", H 0 5] 5
+
+partial def stmtT (s : Stmt) : PM Ast.PStmt := do
   match s with
   | .let_ n t (.lambda ps r body) =>
     addLocal n t
     let name ← localId n
-    defText name ps r body
+    return .let_ n name t false none (← defLam name ps r body)
   | .let_ n t e =>
-    let v ← expr e 1
+    let v ← ex e
     addLocal n t
     -- an enum value would be inferred as `str`, a generic one with unknown arguments
     let types := (← read).types
-    -- (and a collection of them, built by a comprehension: pyright widens
-    -- the literals of an inferred element type)
+    -- (and a collection of them: pyright widens the literals of an inferred element type)
     let rec hasEnum : Ty → Bool
       | .named c args => (match types[c]? with | some (.enum ..) => true | _ => false) || args.any hasEnum
       | .list a | .array a | .option a => hasEnum a
@@ -1047,126 +929,82 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
       | .prim _ _ => !(t matches .named ..) && hasEnum t
       | .call _ _ => !(t matches .named ..) && (hasEnum t || (t matches .option _ && hasUnion t))
       | _ => false
-    let annot ← if needsAnnot e || wide then (do pure s!": {← ty t}") else pure ""
-    return s!"{pad}{← localId n}{annot} = {v}\n"
+    let annot ← if needsAnnot e || wide then (do pure (some (← ty t))) else pure none
+    return .let_ n (← localId n) t false annot v
   -- a join point parameter, assigned in each branch
-  | .declare n t => do addLocal n t; return s!"{pad}{← localId n}: {← ty t}\n"
+  | .declare n t => do addLocal n t; return .declare n (← localId n) t (← ty t)
   | .var_ n t e =>
+    let v ← ex e
     addLocal n t
-    return s!"{pad}{← localId n}: {← ty t} = {← expr e 1}\n"
-  | .assign [(n, e)] => return s!"{pad}{← localId n} = {← expr e 1}\n"
+    return .let_ n (← localId n) t true (some (← ty t)) v
   | .assign ts =>
-    let ns ← ts.mapM (localId ·.1)
-    return s!"{pad}{", ".intercalate ns} = {← args (ts.map (·.2))}\n"
-  | .continue_ => return s!"{pad}continue\n"
-  | .return_ e => return s!"{pad}return {← expr e 0}\n"
-  | .unreachable_ => return s!"{pad}{← rt "unreachable"}()\n"
+    let ts ← ts.mapM fun (n, e) => do return Ast.PAssign.mk n (← localId n) (← ex e)
+    return .assign ts
+  | .continue_ => return .continue_
+  | .return_ e => return .ret (← ex e)
+  | .unreachable_ => return .unreachable (A s!"{← rt "unreachable"}()")
   | .loop b =>
-    let body ← withReader (fun c => { c with loopBound := c.loopBound.union (loopState b) })
-      (block b (ind + 1))
-    return s!"{pad}while True:\n{body}"
-  | .if_ c t e => ifStmt c t e ind
-  | .match_ d t arms dflt => matchStmt d t arms dflt ind
+    let body ← withReader (fun c => { c with loopBound := c.loopBound.union (loopState b) }) (blockT b)
+    return .loop body
+  | .if_ c t e => return .if_ (← ex c) (← blockT t) (← blockT e) (negOf c)
+  | .match_ d t arms dflt => matchT d t arms dflt
 
-partial def ifStmt (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
-  let pad := padOf ind
-  if t.isEmpty && e.isEmpty then return ""
-  if t.isEmpty then
-    return s!"{pad}if {← expr (.prim .bool_not [c]) 0}:\n{← block e (ind + 1)}"
-  -- `return c`, not `if c: return True else: return False` (ruff SIM103)
-  match t, e with
-  | [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => return s!"{pad}return {← expr c 0}\n"
-  | [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] =>
-    return s!"{pad}return {← expr (.prim .bool_not [c]) 0}\n"
-  | _, _ => pure ()
-  -- the branches `if`/`elif`, then `else`; consecutive ones with the same
-  -- body are one, their conditions joined by `or` (ruff SIM114; the
-  -- conditions are pure, so evaluating them in turn is the same)
-  let mut branches : Array (IR.Expr × List Stmt) := #[(c, t)]
-  let mut e := e
-  repeat
-    match e with
-    | [.if_ c2 t2 e2] =>
-      if t2.isEmpty then break
-      branches := branches.push (c2, t2)
-      e := e2
-    | _ => break
-  -- (each condition, then its body, printed once and in order, as before)
-  let mut groups : Array (List (String × Nat) × String) := #[]
-  for (c, b) in branches do
-    let cond ← exprP c
-    let body ← block b (ind + 1)
-    match groups.back? with
-    | some (cs, body') =>
-      if body' == body then groups := groups.pop.push (cs ++ [cond], body) else groups := groups.push ([cond], body)
-    | none => groups := groups.push ([cond], body)
-  let mut out := ""
-  for (cs, body) in groups do
-    let kw := if out.isEmpty then "if" else "elif"
-    let cond := match cs with
-      | [(c, p)] => paren p 0 c
-      | _ => " or ".intercalate (cs.map fun (c, p) => paren p 4 c)
-    out := out ++ s!"{pad}{kw} {cond}:\n{body}"
-  if !e.isEmpty then
-    out := out ++ s!"{pad}else:\n{← block e (ind + 1)}"
-  return out
-
-/-- Assignments of an arm's fields that its body uses. -/
-partial def binds (bs : List (String × String)) (body : List Stmt) (access : String → PM String)
-    (fieldTy : String → Ty) (ind : Nat) : PM String := do
-  let pad := padOf ind
+/-- The fields an arm binds that its body reads, as `pre` lines. -/
+partial def preOf (bs : List (String × String)) (body : List Stmt) (access : String → PyE)
+    (fieldTy : String → Ty) : PM (List (String × PyE)) := do
   let counts := countBlock none {} body
-  let mut out := ""
-  for (f, l) in bs do
+  bs.filterMapM fun (f, l) => do
     if counts.contains l then
       addLocal l (fieldTy f)
-      out := out ++ s!"{pad}{← localId l} = {← access f}\n"
-  return out
+      return some (← localId l, access f)
+    else return none
 
-partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
-    List (String × String) × List Stmt :=
-  match arms.find? (fun | .mk n _ _ => n == c) with
-  | some (.mk _ bs b) => (bs, b)
-  | none => ([], dflt.getD [.unreachable_])
-
-partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt))
-    (ind : Nat) : PM String := do
-  let pad := padOf ind
-  let x ← expr d 16
-  let twoWay (cond notCond : String) (a b : String) (accessA accessB : String → PM String)
-      (tyA tyB : String → Ty) : PM String := do
-    let (bsA, bodyA) := armOf arms dflt a
-    let (bsB, bodyB) := armOf arms dflt b
-    let partA ← if bodyA.isEmpty then pure "" else
-      pure s!"{← binds bsA bodyA accessA tyA (ind + 1)}{← block bodyA (ind + 1)}"
-    let partB ← if bodyB.isEmpty then pure "" else
-      pure s!"{← binds bsB bodyB accessB tyB (ind + 1)}{← block bodyB (ind + 1)}"
-    if partA.isEmpty && partB.isEmpty then return ""
-    if partA.isEmpty then return s!"{pad}if {notCond}:\n{partB}"
-    if partB.isEmpty then return s!"{pad}if {cond}:\n{partA}"
-    -- `return cond`, not `if cond: return True else: return False` (ruff SIM103)
-    let inner := padOf (ind + 1)
-    if partA == s!"{inner}return True\n" && partB == s!"{inner}return False\n" then return s!"{pad}return {cond}\n"
-    if partA == s!"{inner}return False\n" && partB == s!"{inner}return True\n" then return s!"{pad}return {notCond}\n"
-    return s!"{pad}if {cond}:\n{partA}{pad}else:\n{partB}"
-  let none' : String → Ty := fun _ => .unit
+partial def matchT (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) : PM Ast.PStmt := do
+  let sc ← ex d
+  let unreach := A s!"{← rt "unreachable"}()"
+  let dfltT ← dflt.mapM blockT
+  -- an `if` on the scrutinee, which its arms read again: a variable, or a
+  -- fresh name bound where the condition evaluates it (`(_m := e) is None`)
+  let tmp ← if d matches .var _ then pure none else do
+    let t ← freshName "_m"
+    pure (some t)
+  -- the scrutinee where the condition reads it, and where an arm reads it
+  let inCond : PyE := match tmp with
+    | some t => .cat [A s!"({t} := ", H 0 1, A ")"] 17
+    | none => H 0 16
+  -- (a call's argument needs no parentheses around `:=`: ruff UP034)
+  let inCall : PyE := match tmp with
+    | some t => .cat [A s!"{t} := ", H 0 1] 0
+    | none => H 0 1
+  let inArm : PyE := match tmp with
+    | some t => A t
+    | none => H 0 16
+  let twoWay (cond negCond : PyE → PyE) (a b : String) (access : String → String → PyE)
+      (fieldTy : String → String → Ty) : PM Ast.PStmt := do
+    let arms' ← arms.mapM fun (.mk c bs body) => do
+      let pre ← preOf bs body (access c) (fieldTy c)
+      return Ast.PArm.mk c bs pre "" (← blockT body)
+    return .match_ sc t arms' dfltT (.twoWay (cond inCond) (negCond inCond) a b) unreach
   match t with
   | .list et =>
-    twoWay s!"len({x}) == 0" s!"len({x}) > 0" "nil" "cons" (fun _ => pure "")
-      (fun f => pure (if f == "head" then s!"{x}[0]" else s!"{x}[1:]")) none'
-      (fun f => if f == "head" then et else .list et)
+    twoWay (fun _ => .cat [A "len(", inCall, A ") == 0"] 6) (fun _ => .cat [A "len(", inCall, A ") > 0"] 6) "nil" "cons"
+      (fun _ f => if f == "head" then .cat [inArm, A "[0]"] 16 else .cat [inArm, A "[1:]"] 16)
+      (fun _ f => if f == "head" then et else .list et)
   | .option et =>
-    twoWay s!"{x} is None" s!"{x} is not None" "none" "some" (fun _ => pure "")
-      (fun _ => pure (if et.nullable then s!"{x}.value" else x)) none' (fun _ => et)
+    twoWay (fun x => .cat [x, A " is None"] 6) (fun x => .cat [x, A " is not None"] 6) "none" "some"
+      (fun _ _ => if et.nullable then .cat [inArm, A ".value"] 16 else (match tmp with | some t => A t | none => .same [0]))
+      (fun _ _ => et)
   | .except e a =>
-    let arm (c : String) (cls : String) (f : String) (fty : Ty) : PM String := do
-      let (bs, body) := armOf arms dflt c
+    let arms' ← arms.mapM fun (.mk c bs body) => do
       let counts := countBlock none {} body
+      let (cls, f, fty) ← if c == "ok" then do pure (← rt "Ok", "value", a) else do pure (← rt "Err", "error", e)
       let pat ← match bs.find? (counts.contains ·.2) with
         | some (_, l) => do addLocal l fty; pure s!"{cls}({f}={← localId l})"
         | none => pure s!"{cls}()"
-      return s!"{pad}    case {pat}:\n{← block body (ind + 2)}"
-    return s!"{pad}match {← expr d 0}:\n{← arm "ok" (← rt "Ok") "value" a}{← arm "error" (← rt "Err") "error" e}"
+      return Ast.PArm.mk c bs [] pat (← blockT body)
+    let covered := ["ok", "error"].all fun c => arms.any fun | .mk n _ _ => n == c
+    let invalid := if dflt.isNone && !covered then some unreach else none
+    return .match_ sc t arms' dfltT (.stmt invalid) unreach
   | .named n targs =>
     let decl := (← read).types[n]?
     let isEnum := match decl with | some (.enum ..) => true | _ => false
@@ -1181,10 +1019,9 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       | some (.union _ _ cs) => (cs.find? (fun (k : Ctor) => k.name == c)).map (·.fields) |>.getD []
       | _ => []
     if arms.isEmpty then
-      return ← block (dflt.getD [.unreachable_]) ind
+      return .match_ sc t [] dfltT .block unreach
     let sub := tparams.zip targs
-    let mut out := s!"{pad}match {← expr d 0}:\n"
-    for .mk c bs b in arms do
+    let arms' ← arms.mapM fun (.mk c bs b) => do
       let pat ← if isEnum then pure (strLit (enumStr c)) else do
         let cls ← useSymbol (n ++ Name.mkSimple c)
         let counts := countBlock none {} b
@@ -1195,18 +1032,18 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
             return some s!"{member f}={← localId l}"
           else return none
         pure s!"{cls}({", ".intercalate kws})"
-      out := out ++ s!"{pad}    case {pat}:\n{← block b (ind + 2)}"
+      return Ast.PArm.mk c bs [] pat (← blockT b)
     let covered := ctors.all fun c => arms.any fun | .mk n _ _ => n == c
-    match dflt with
-    | some b => out := out ++ s!"{pad}    case _:\n{← block b (ind + 2)}"
-    | none =>
-      if !covered then out := out ++ s!"{pad}    case _:\n{pad}        {← rt "unreachable"}()\n"
-      -- every constructor has an arm: anything else is a value host code
-      -- made outside the type (`"blue"`, another class), which would
-      -- otherwise fall through and return `None` (audit/py F10)
-      else out := out ++ s!"{pad}    case _:\n{pad}        {← rt "not_a_value"}({← expr d 1}, {strLit n.toString})\n"
-    return out
-  | _ => return s!"{pad}{← rt "unreachable"}()  # unsupported match\n"
+    -- every constructor has an arm: anything else is a value host code
+    -- made outside the type (`"blue"`, another class), which would
+    -- otherwise fall through and return `None` (audit/py F10)
+    let invalid : Option PyE ← if dflt.isSome then pure none
+      else if !covered then pure (some unreach)
+      else pure (some (.cat [A s!"{← rt "not_a_value"}(", H 0 1, A s!", {strLit n.toString})"] 16))
+    return .match_ sc t arms' dfltT (.stmt invalid) unreach
+  | _ =>
+    refuse s!"a match on a value of type {repr t} (no Python form)"
+    return .match_ sc t [] dfltT .block unreach
 end
 
 /-! ## Declarations -/
@@ -1428,9 +1265,15 @@ def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Python
   let ctx ← read
   let globals := ctx.globals
-  let f := f.uniqueLocals fun n => let s := snakeId n; if globals.contains s then s ++ "_" else s
-  let taken := (countBlock none {} f.body).fold (init := ({} : Std.HashSet String)) fun s n _ => s.insert (snakeId n)
-  modify fun st => { st with locals := {}, taken }
+  let conv (n : String) : String := let s := snakeId n; if globals.contains s then s ++ "_" else s
+  -- the tree keeps the IR's names; `rename` is how each is printed
+  -- (`FnDecl.uniqueLocals`'s renaming, as a map)
+  let names := (IR.localsOfBlock (f.params.map (·.1)).toArray f.body).toList
+  let m := IR.disambiguate conv names
+  let rename : Std.HashMap String String := names.foldl (init := {}) fun r n =>
+    r.insert n (conv (m.getD n n))
+  let taken := rename.fold (init := ({} : Std.HashSet String)) fun s _ v => s.insert v
+  modify fun st => { st with locals := {}, taken, rename, errors := #[] }
   let name ← useSymbol f.name
   let ps ← f.params.mapM fun (n, t) => do
     addLocal n t
@@ -1475,13 +1318,15 @@ def fnDecl (f : FnDecl) : PM String := do
   -- an entry point turns the host's `RecursionError` into a leanto error
   -- that names it (`rt.too_deep`; docs/limitations.md, "Recursion depth")
   let wrapped := entry && !split
-  let body ← withReader ({ · with recursive }) (block f.body (if wrapped then 2 else 1))
+  let tbody ← withReader ({ · with recursive }) (blockT f.body)
+  -- a form the tree cannot express refuses the function, with the reason
+  for e in (← get).errors do
+    modify fun st => { st with refusals := st.refusals.push s!"{f.name}\t{e}" }
   let guard (inner : String) : PM String := do
     let names ← f.params.mapM (localId ·.1)
     let mut e := "e"
     while names.contains e do e := e ++ "_"
     return s!"    try:\n{inner}    except RecursionError as {e}:\n        raise {← rt "too_deep"}({e}, {strLit name})\n"
-  let body ← if wrapped then guard body else pure body
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument
@@ -1496,14 +1341,26 @@ def fnDecl (f : FnDecl) : PM String := do
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
   let sig (n : String) : PM String := do
     return s!"def {n}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n"
+  -- the function holding the tree, printed (`canon = false`) or in its
+  -- canonical form (tests/py-ast)
+  let pfn : Ast.PFn := { name := f.name, params := f.params, ret := f.ret, body := tbody }
   if split then
     let impl ← useSymbol (uncheckedSym f.name)
     let args ← f.params.mapM (localId ·.1)
     let callI := s!"{impl}({", ".intercalate args})"
     let ret ← guard s!"        return {callI}\n"
-    return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++
-      s!"{← sig impl}    \"\"\"`{name}` without checking its arguments (generated code calls this).\"\"\"\n{body}"
-  return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{body}"
+    let implText (canon : Bool) : PM String := do
+      return s!"{← sig impl}    \"\"\"`{name}` without checking its arguments (generated code calls this).\"\"\"\n{Ast.pBlock canon tbody 1}"
+    let canonText ← implText true
+    modify fun st => { st with trees := st.trees.push (pfn, impl, canonText) }
+    return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++ (← implText false)
+  let text (canon : Bool) : PM String := do
+    let body := Ast.pBlock canon tbody (if wrapped then 2 else 1)
+    let body ← if wrapped then guard body else pure body
+    return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{body}"
+  let canonText ← text true
+  modify fun st => { st with trees := st.trees.push (pfn, name, canonText) }
+  text false
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -1803,7 +1660,7 @@ structure Calls where
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
     (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) (calls : Calls := {}) (api : Bool := false) :
-    String := Id.run do
+    String × Array (Ast.PFn × String × String) × Array String := Id.run do
   let path := modulePath dirs m.name
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
@@ -1903,7 +1760,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     if sym.module == m.name && isPublic n sym then some sym.ident else none
   let pub := pub.eraseDups.toArray.qsort allLt |>.toList
   let all := s!"__all__: list[str] = [{", ".intercalate (pub.map fun i => s!"\"{i}\"")}]\n"
-  header ++ imports ++ "\n" ++ all ++ "\n\n" ++ body
+  (header ++ imports ++ "\n" ++ all ++ "\n\n" ++ body, st.trees, st.refusals)
 
 mutual
 /-- The functions an expression calls, lambdas included. -/
@@ -2013,8 +1870,12 @@ def ruffConfig : String :=
   "[format]\n" ++
   "exclude = [\"*\"]\n"
 
-/-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) (codecs := true) (api := false) : Array (String × String) := Id.run do
+/-- All generated files: (root-relative path, contents); every function's tree
+with the file and the Python function holding it and its canonical form
+(tests/py-ast); and the refusals (`<function>\t<why>`: a body the tree cannot
+express, which `gen` reports instead of writing anything). -/
+def generateAll (mods : Array Module) (codecs := true) (api := false) :
+    Array (String × String) × Array (Ast.PFn × String × String × String) × Array String := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := Common.typeIdents mods
   let codable := if codecs then IR.codableTypes mods else {}
@@ -2097,7 +1958,13 @@ def generate (mods : Array Module) (codecs := true) (api := false) : Array (Stri
     let parts := moduleParts m.name
     for k in [1:parts.length] do
       dirs := dirs.insert ("/".intercalate (parts.take k))
-  let mut files := mods.map fun m => (modulePath dirs m.name, printModule m symbols types dirs codable calls api)
+  let printed := mods.map fun m =>
+    let path := modulePath dirs m.name
+    let (text, trees, refusals) := printModule m symbols types dirs codable calls api
+    ((path, text), trees.map (fun (x : Ast.PFn × String × String) => (x.1, path, x.2.1, x.2.2)), refusals)
+  let mut files := printed.map (·.1)
+  let trees := printed.flatMap (·.2.1)
+  let refusals := printed.flatMap (·.2.2)
   let initHeader := "# @generated by leanto. Do not edit.\n"
   let hasInit := files.map (·.1)
   for d in dirs.toArray.qsort (· < ·) do
@@ -2110,6 +1977,10 @@ def generate (mods : Array Module) (codecs := true) (api := false) : Array (Stri
     "    raise ImportError(\"code generated by leanto needs Python 3.12 or later\")\n")
   files := files.push ("py.typed", "")
   files := files.push ("ruff.toml", ruffConfig)
-  return files.push ("leanto_rt.py", if api then runtimeSource else runtimeCanonical)
+  (files.push ("leanto_rt.py", if api then runtimeSource else runtimeCanonical), trees, refusals)
+
+/-- All generated files: (root-relative path, contents). -/
+def generate (mods : Array Module) (codecs := true) (api := false) : Array (String × String) :=
+  (generateAll mods codecs api).1
 
 end Leanto.Backend.Python

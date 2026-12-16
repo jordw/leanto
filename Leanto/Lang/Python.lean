@@ -23,6 +23,27 @@ def py : Lang where
     if o.jsonApi && o.runtime.getD .file == .package then
       IO.eprintln "error: Python: --json api needs the runtime as a file (--runtime file): the installed runtime package has no API JSON helpers (api_parse_json and the API codecs)"
       return .error 1
-    return .ok <| pkg o Runtime.python (Python.generate mods (!o.noCodecs) o.jsonApi)
+    let (files, trees, refusals) := Python.generateAll mods (!o.noCodecs) o.jsonApi
+    -- every body is printed from its tree (Leanto/Backend/PyAst.lean): a form the
+    -- tree cannot express refuses the function, and nothing is written
+    let decls : Std.HashMap Name IR.FnDecl := mods.foldl (init := {}) fun m md =>
+      md.fns.foldl (init := m) fun m f => m.insert f.name f
+    for r in refusals do
+      match r.splitOn "\t" with
+      | f :: why :: _ =>
+        let loc := match (decls[f.toName]?).bind (·.source) with
+          | some l => s!"{l.file}:{l.line}: "
+          | none => ""
+        IO.eprintln s!"{loc}error: Python: {f}: {why}"
+      | _ => IO.eprintln s!"error: Python: {r}"
+    if !refusals.isEmpty then return .error 1
+    -- `LEANTO_PY_AST_LOG=<file>`: append each tree, where it is printed and its
+    -- canonical form (tests/py-ast, one JSON object per line); no effect on the output
+    if let some path := (← IO.getEnv "LEANTO_PY_AST_LOG") then
+      let h ← IO.FS.Handle.mk path .append
+      for (pf, file, fn, canon) in trees do
+        h.putStrLn (Lean.Json.mkObj [("name", pf.name.toString), ("file", file), ("fn", fn),
+          ("canon", canon)]).compress
+    return .ok <| pkg o Runtime.python files
 
 end Leanto.Langs
