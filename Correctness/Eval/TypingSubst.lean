@@ -417,4 +417,121 @@ theorem Sig.substF (ρ : String → Ty) {op : Prim} {ts : List Ty} {r : Ty} :
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.tmapSetAll (Ty.substF ρ k)
 
 
+/-! ## A declared type's fields at an instance -/
+
+mutual
+/-- Two instantiations that agree on the parameters `t` mentions agree on `t`. -/
+theorem _root_.Leanto.IR.Ty.substF_congr {ps : List String} {ρ₁ ρ₂ : String → Ty}
+    (h : ∀ n ∈ ps, ρ₁ n = ρ₂ n) : ∀ t : Ty, t.varsIn ps = true → Ty.substF ρ₁ t = Ty.substF ρ₂ t
+  | .list t, hv | .array t, hv | .option t, hv => by
+    simp only [Ty.varsIn] at hv; simp only [Ty.substF, Ty.substF_congr h t hv]
+  | .except a b, hv | .prod a b, hv | .map a b, hv | .tmap a b, hv => by
+    simp only [Ty.varsIn, Bool.and_eq_true] at hv
+    simp only [Ty.substF, Ty.substF_congr h a hv.1, Ty.substF_congr h b hv.2]
+  | .fn as r, hv => by
+    simp only [Ty.varsIn, Bool.and_eq_true] at hv
+    simp only [Ty.substF, Ty.substFs_congr h as hv.1, Ty.substF_congr h r hv.2]
+  | .named n as, hv => by
+    simp only [Ty.varsIn] at hv; simp only [Ty.substF, Ty.substFs_congr h as hv]
+  | .var n, hv => by simp only [Ty.varsIn, List.contains_iff_mem] at hv; exact h n hv
+  | .nat, _ | .int, _ | .bool, _ | .string, _ | .unit, _ | .float, _ | .char, _ | .uint _, _
+  | .sint _, _ | .index, _ | .bounded _, _ | .strBuf, _ => rfl
+
+theorem _root_.Leanto.IR.Ty.substFs_congr {ps : List String} {ρ₁ ρ₂ : String → Ty}
+    (h : ∀ n ∈ ps, ρ₁ n = ρ₂ n) : ∀ ts : List Ty, Ty.varsIns ps ts = true → Ty.substFs ρ₁ ts = Ty.substFs ρ₂ ts
+  | [], _ => rfl
+  | t :: ts, hv => by
+    simp only [Ty.varsIns, Bool.and_eq_true] at hv
+    simp only [Ty.substFs, Ty.substF_congr h t hv.1, Ty.substFs_congr h ts hv.2]
+end
+
+theorem lookup_zip_map (f : Ty → Ty) :
+    ∀ (ps : List String) (as : List Ty) (n : String),
+      (ps.zip (as.map f)).lookup n = ((ps.zip as).lookup n).map f
+  | [], _, _ => rfl
+  | _ :: _, [], _ => rfl
+  | p :: ps, a :: as, n => by
+    simp only [List.map_cons, List.zip_cons_cons, List.lookup]
+    split
+    · rfl
+    · exact lookup_zip_map f ps as n
+
+theorem lookup_zip_isSome : ∀ (ps : List String) (as : List Ty) (n : String),
+    as.length = ps.length → n ∈ ps → ((ps.zip as).lookup n).isSome
+  | [], _, _, _, h => by cases h
+  | p :: ps, [], _, hl, _ => by simp at hl
+  | p :: ps, a :: as, n, hl, h => by
+    simp only [List.zip_cons_cons, List.lookup]
+    split
+    · rfl
+    · rename_i hne
+      have : n ∈ ps := by
+        rcases List.mem_cons.1 h with rfl | h
+        · simp at hne
+        · exact h
+      exact lookup_zip_isSome ps as n (by simpa using hl) this
+
+/-- A declared field type, at a named type's arguments, then at an instance:
+the field type at the arguments' instances. -/
+theorem field_substF (ρ : String → Ty) {ps : List String} {as : List Ty} {u : Ty}
+    (hv : u.varsIn ps = true) (hl : as.length = ps.length) :
+    Ty.substF ρ (u.subst (ps.zip as)) = u.subst (ps.zip (as.map (Ty.substF ρ))) := by
+  rw [Ty.subst_eq, Ty.subst_eq, Ty.substF_substF]
+  refine Ty.substF_congr (ps := ps) (fun n hn => ?_) u hv
+  simp only [lookupSub, lookup_zip_map]
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (lookup_zip_isSome ps as n hl hn)
+  rw [hx]
+  rfl
+
+/-- A constructor's fields at an instance of its type: the fields at that instance. -/
+theorem struct_ok {E : Env} (hd : E.declsOk = true) {n m : Lean.Name} {ps : List String} {fs : List Field}
+    (h : E.types[n]? = some (.struct m ps fs)) : ∀ f ∈ fs, f.ty.varsIn ps = true := by
+  have hm : (n, TypeDecl.struct m ps fs) ∈ E.types.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.2 h
+  have := List.all_eq_true.1 hd _ hm
+  simpa using this
+
+theorem union_ok {E : Env} (hd : E.declsOk = true) {n m : Lean.Name} {ps : List String} {cs : List Ctor}
+    (h : E.types[n]? = some (.union m ps cs)) : ∀ k ∈ cs, ∀ f ∈ k.fields, f.ty.varsIn ps = true := by
+  have hm : (n, TypeDecl.union m ps cs) ∈ E.types.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.2 h
+  have := List.all_eq_true.1 hd _ hm
+  simpa using this
+
+theorem ctorFields_substF (ρ : String → Ty) {E : Env} (hd : E.declsOk = true) {t : Ty} {c : String}
+    {fs : List (String × Ty)} (h : ctorFields E t c = some fs) :
+    ctorFields E (t.substF ρ) c = some (fs.map fun p => (p.1, p.2.substF ρ)) := by
+  cases t with
+  | named n as =>
+    simp only [ctorFields, Ty.substF, Ty.substFs_eq_map] at h ⊢
+    split at h
+    · rename_i m ps fds ht
+      split at h
+      · rename_i hl
+        cases h
+        simp only [List.length_map, hl, ↓reduceIte, List.map_map, Option.some.injEq]
+        refine List.map_congr_left fun f hf => ?_
+        simp only [Function.comp, Prod.mk.injEq, true_and]
+        exact (field_substF ρ (struct_ok hd ht f hf) (by simpa using hl)).symm
+      · cases h
+    · rename_i m cs tags ht
+      split at h
+      · cases h; simp_all
+      · cases h
+    · rename_i m ps cs ht
+      split at h
+      · rename_i hl
+        simp only [List.length_map, hl, ↓reduceIte]
+        cases hk : cs.find? (·.name == c) with
+        | none => rw [hk] at h; cases h
+        | some k =>
+          rw [hk] at h
+          cases h
+          simp only [Option.map_some, List.map_map, Option.some.injEq]
+          refine List.map_congr_left fun f hf => ?_
+          simp only [Function.comp, Prod.mk.injEq, true_and]
+          exact (field_substF ρ (union_ok hd ht k (List.mem_of_find?_eq_some hk) f hf) (by simpa using hl)).symm
+      · cases h
+    · cases h
+  | _ =>
+    unfold ctorFields at h ⊢
+    split at h <;> first | contradiction | (cases h; first | rfl | (simp only [Ty.substF]; rfl) | simp_all [Ty.substF])
 end Leanto.IR.Typing
