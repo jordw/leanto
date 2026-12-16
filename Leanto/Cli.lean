@@ -257,16 +257,53 @@ def subsetOf (mod : Name) (fns : Array Name) : IO (Std.HashMap Name Leanto.Subse
   let vs ← subsetVerdicts (← loadEnv mod) fns
   return vs.foldl (fun m (f, v) => m.insert f v) {}
 
+/-- The line `gen --validate` prints after its summary: how the exported
+functions not proved end to end split between those outside the provable
+subset (by root cause) and those in it, not proved yet (by first failing
+link). Labels and `--require-proved` do not read it. -/
+def subsetSplit (langName : String) (gaps : Array (Name × Option Leanto.EndToEnd.Gap))
+    (sub : Std.HashMap Name Leanto.Subset.Verdict) : String :=
+  let bad := gaps.filterMap fun (f, g) => g.map (f, ·)
+  let isOut (f : Name) : Bool := ((sub[f]?).map (!·.isIn)).getD false
+  let outs := bad.filter (isOut ·.1)
+  let ins := bad.filter (!isOut ·.1)
+  let count (ks : Array String) : String :=
+    ", ".intercalate (ks.toList.eraseDups.map fun k => s!"{(ks.filter (· == k)).size} {k}")
+  let outKinds := outs.map fun (f, _) => ((sub[f]?).map (·.kind)).getD ""
+  let inLinks := ins.map (·.2.link)
+  s!"leanto: of the {bad.size} not proved end to end ({langName}): {outs.size} outside the provable subset" ++
+    (if outs.isEmpty then "" else s!" ({count outKinds})") ++
+    s!", {ins.size} in the subset, not proved yet" ++
+    (if ins.isEmpty then "" else s!" ({count inLinks})") ++ " (docs/provable-subset.md)"
+
+/-- What `--require-proved` and `validate` say of one function not proved:
+`outside the provable subset: <reason>` or `in the subset, not proved yet`. -/
+def subsetClause (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) : String :=
+  match sub[f]? with
+  | some v => if v.isIn then "in the subset, not proved yet" else s!"outside the provable subset: {v.reason}"
+  | none => "in the subset, not proved yet"
+
+/-- `--require-proved`'s reason for one function: `in the subset, not proved
+yet: <first failing link>`, or `outside the provable subset: <reason>; first
+failing link: <link>`. -/
+def requiredWhy (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) (gap : String) : String :=
+  match sub[f]? with
+  | some v => if v.isIn then s!"in the subset, not proved yet: {gap}"
+    else s!"outside the provable subset: {v.reason}; first failing link: {gap}"
+  | none => s!"in the subset, not proved yet: {gap}"
+
 /-- `leanto list --subset <Module>`: each `@[leanto]` declaration, `in` or
 `out: <reason>` (docs/provable-subset.md). Reads the environment only: no
 lowering, no proof. -/
 def listSubset (mod : Name) : IO UInt32 := do
   let env ← loadEnv mod
   let vs ← subsetVerdicts env (Leanto.exportedDecls env)
+  let isType (f : Name) : Bool := env.find? f matches some (.inductInfo _)
   for (f, v) in vs do
-    IO.println (if v.isIn then s!"{f} in" else s!"{f} out: {v.reason}")
+    let what := if isType f then s!"{f} (type)" else toString f
+    IO.println (if v.isIn then s!"{what} in" else s!"{what} out: {v.reason}")
   -- the counts are of functions; tagged types are listed, not counted
-  let fns := vs.filter fun (f, _) => !(env.find? f matches some (.inductInfo _))
+  let fns := vs.filter fun (f, _) => !isType f
   let outs := fns.filter (!·.2.isIn)
   let notYet := outs.filter fun (_, v) => match v with | .out _ _ c _ => c.notYet | _ => false
   IO.println s!"{fns.size - outs.size} of {fns.size} exported functions in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
@@ -278,13 +315,18 @@ verdict; `--verbose` adds the first error of each failed proof. -/
 def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
   validateRef.set true
   let some (vs, _) ← validateModule mod | return 1
+  let sub ← subsetOf mod ((vs.filter (!·.proved)).map (·.fn))
   for v in vs do
     IO.println s!"{v.fn} {if v.proved then "proved" else s!"tested only: {v.why}"}"
+    if !v.proved then IO.println s!"  {subsetClause sub v.fn}"
     if verbose && !v.detail.isEmpty then IO.println s!"  {v.detail}"
     -- a proved function whose f_ir is not shown to be its IR's denotation
     -- keeps the transcription hypothesis (Leanto/Denote.lean)
     if verbose && v.proved && !v.denoted then IO.println s!"  not its IR's denotation: {v.denWhy}"
+  let unproved := vs.filter (!·.proved)
+  let outN := (unproved.filter fun v => ((sub[v.fn]?).map (!·.isIn)).getD false).size
   IO.println s!"{vs.filter (·.proved) |>.size} of {vs.size} exported functions proved"
+  IO.println s!"of the {unproved.size} not proved: {outN} outside the provable subset, {unproved.size - outN} in the subset, not proved yet (docs/provable-subset.md)"
   IO.println s!"{vs.filter (fun v => v.proved && v.denoted) |>.size} of {vs.size} proved with f_ir its IR's denotation (no transcription hypothesis)"
   return 0
 
@@ -739,6 +781,11 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- its label (with --validate), the summary line, and --require-proved
   let gaps ← endToEndGaps lang mod o mods stages verdicts
   IO.eprintln (Leanto.EndToEnd.summary lang.name gaps)
+  -- the provable subset (Leanto/Subset.lean): with --validate, which of the
+  -- functions not proved are outside it, and which are leanto's gaps
+  let sub ← if !o.validate then pure {} else
+    subsetOf mod ((gaps.filter (·.2.isSome)).map (·.1))
+  if o.validate && gaps.any (·.2.isSome) then IO.eprintln (subsetSplit lang.name gaps sub)
   -- `LEANTO_E2E_LOG=<file>`: append each exported function's verdict,
   -- `<lang>\t<function>\tproved` or `<lang>\t<function>\t<link>\t<why>`
   -- (tests/e2e/coverage.sh); no effect on the output
@@ -756,7 +803,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
         let loc := match fns[f]?.bind (·.source) with
           | some l => s!"{l.file}:{l.line}:{l.col}: "
           | none => ""
-        IO.eprintln s!"{loc}error: --require-proved: {f} is not proved end to end ({lang.name}): {(g.map Leanto.EndToEnd.Gap.render).getD ""}"
+        IO.eprintln s!"{loc}error: --require-proved: {f} is not proved end to end ({lang.name}): {requiredWhy sub f ((g.map Leanto.EndToEnd.Gap.render).getD "")}"
       IO.eprintln s!"leanto: --require-proved: {bad.size} exported function(s) not proved end to end ({lang.name}); nothing written"
       return 1
   let mods := if !o.validate then mods else
