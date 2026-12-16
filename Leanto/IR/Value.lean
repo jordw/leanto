@@ -39,7 +39,92 @@ inductive Key where
   the type's declaration and its fields in declared order: Lean's derived
   `Hashable` and `BEq` on it (`Key.hash`). -/
   | obj (ty : Name) (ctor : String) (idx : Nat) (fields : List (String × Key))
-  deriving BEq
+
+mutual
+/-- Equality of keys, as `deriving BEq` would give it: the same constructor and
+`==` on each field, in order. Written out because the derived one is a
+`partial` function for a nested inductive (opaque to proofs), and link 1's
+map correspondence needs `==` on keys as a fact (Correctness/Transcription/
+MapRelabel.lean, `KeyMap`). Structural, mutual over the field list. -/
+def Key.beq : Key → Key → Bool
+  | .nat a, .nat b => a == b
+  | .int a, .int b => a == b
+  | .uint b1 a, .uint b2 b => b1 == b2 && a == b
+  | .sint b1 a, .sint b2 b => b1 == b2 && a == b
+  | .bool a, .bool b => a == b
+  | .str a, .str b => a == b
+  | .char a, .char b => a == b
+  | .prod a1 b1, .prod a2 b2 => Key.beq a1 a2 && Key.beq b1 b2
+  | .obj t1 c1 i1 f1, .obj t2 c2 i2 f2 => t1 == t2 && c1 == c2 && i1 == i2 && Key.beqFields f1 f2
+  | _, _ => false
+
+/-- `Key.beq` over two field lists (`List`'s `==` on pairs, in order). -/
+def Key.beqFields : List (String × Key) → List (String × Key) → Bool
+  | [], [] => true
+  | (n1, k1) :: r1, (n2, k2) :: r2 => n1 == n2 && Key.beq k1 k2 && Key.beqFields r1 r2
+  | _, _ => false
+end
+
+instance : BEq Key := ⟨Key.beq⟩
+
+mutual
+theorem Key.beq_refl : (k : Key) → Key.beq k k = true
+  | .nat _ | .int _ | .bool _ | .str _ | .char _ => by simp [Key.beq]
+  | .uint _ _ | .sint _ _ => by simp [Key.beq]
+  | .prod a b => by simp [Key.beq, Key.beq_refl a, Key.beq_refl b]
+  | .obj _ _ _ fs => by simp [Key.beq, Key.beqFields_refl fs]
+
+theorem Key.beqFields_refl : (fs : List (String × Key)) → Key.beqFields fs fs = true
+  | [] => rfl
+  | (_, k) :: r => by simp [Key.beqFields, Key.beq_refl k, Key.beqFields_refl r]
+end
+
+mutual
+theorem Key.eq_of_beq : (a b : Key) → Key.beq a b = true → a = b
+  | .nat _, .nat _, h | .int _, .int _, h | .bool _, .bool _, h | .str _, .str _, h
+  | .char _, .char _, h => by simp_all [Key.beq]
+  | .uint _ _, .uint _ _, h | .sint _ _, .sint _ _, h => by simp_all [Key.beq]
+  | .prod a1 b1, .prod a2 b2, h => by
+    simp only [Key.beq, Bool.and_eq_true] at h
+    rw [Key.eq_of_beq a1 a2 h.1, Key.eq_of_beq b1 b2 h.2]
+  | .obj _ _ _ f1, .obj _ _ _ f2, h => by
+    simp only [Key.beq, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, hf⟩ := h
+    rw [Key.eq_of_beqFields f1 f2 hf]
+  | .nat _, .int _, h | .nat _, .uint _ _, h | .nat _, .sint _ _, h | .nat _, .bool _, h
+  | .nat _, .str _, h | .nat _, .char _, h | .nat _, .prod _ _, h | .nat _, .obj _ _ _ _, h
+  | .int _, .nat _, h | .int _, .uint _ _, h | .int _, .sint _ _, h | .int _, .bool _, h
+  | .int _, .str _, h | .int _, .char _, h | .int _, .prod _ _, h | .int _, .obj _ _ _ _, h
+  | .uint _ _, .nat _, h | .uint _ _, .int _, h | .uint _ _, .sint _ _, h | .uint _ _, .bool _, h
+  | .uint _ _, .str _, h | .uint _ _, .char _, h | .uint _ _, .prod _ _, h | .uint _ _, .obj _ _ _ _, h
+  | .sint _ _, .nat _, h | .sint _ _, .int _, h | .sint _ _, .uint _ _, h | .sint _ _, .bool _, h
+  | .sint _ _, .str _, h | .sint _ _, .char _, h | .sint _ _, .prod _ _, h | .sint _ _, .obj _ _ _ _, h
+  | .bool _, .nat _, h | .bool _, .int _, h | .bool _, .uint _ _, h | .bool _, .sint _ _, h
+  | .bool _, .str _, h | .bool _, .char _, h | .bool _, .prod _ _, h | .bool _, .obj _ _ _ _, h
+  | .str _, .nat _, h | .str _, .int _, h | .str _, .uint _ _, h | .str _, .sint _ _, h
+  | .str _, .bool _, h | .str _, .char _, h | .str _, .prod _ _, h | .str _, .obj _ _ _ _, h
+  | .char _, .nat _, h | .char _, .int _, h | .char _, .uint _ _, h | .char _, .sint _ _, h
+  | .char _, .bool _, h | .char _, .str _, h | .char _, .prod _ _, h | .char _, .obj _ _ _ _, h
+  | .prod _ _, .nat _, h | .prod _ _, .int _, h | .prod _ _, .uint _ _, h | .prod _ _, .sint _ _, h
+  | .prod _ _, .bool _, h | .prod _ _, .str _, h | .prod _ _, .char _, h | .prod _ _, .obj _ _ _ _, h
+  | .obj _ _ _ _, .nat _, h | .obj _ _ _ _, .int _, h | .obj _ _ _ _, .uint _ _, h
+  | .obj _ _ _ _, .sint _ _, h | .obj _ _ _ _, .bool _, h | .obj _ _ _ _, .str _, h
+  | .obj _ _ _ _, .char _, h | .obj _ _ _ _, .prod _ _, h => by simp [Key.beq] at h
+
+theorem Key.eq_of_beqFields : (f1 f2 : List (String × Key)) → Key.beqFields f1 f2 = true → f1 = f2
+  | [], [], _ => rfl
+  | (n1, k1) :: r1, (n2, k2) :: r2, h => by
+    simp only [Key.beqFields, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨rfl, hk⟩, hr⟩ := h
+    rw [Key.eq_of_beq k1 k2 hk, Key.eq_of_beqFields r1 r2 hr]
+  | [], _ :: _, h | _ :: _, [], h => by simp [Key.beqFields] at h
+end
+
+/-- `==` on keys is equality (so `EquivBEq Key`, which `Std.HashMap.Raw`'s
+`alter`/`modify` ask for, follows). -/
+instance : LawfulBEq Key where
+  rfl := Key.beq_refl _
+  eq_of_beq := Key.eq_of_beq _ _
 
 mutual
 /-- Lean's `hash` for a key. A derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`)

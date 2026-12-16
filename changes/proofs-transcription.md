@@ -36,3 +36,11 @@ section: Added
   compares beta-reduced sides (an open literal made it unfold Lean's Float
   model, past 15 GB), and each check is bounded at 20000 heartbeats, beyond
   which the function keeps the transcription hypothesis.
+- Link 1's denotation covers `Std.HashMap` and `Std.HashSet` keyed by `Nat`,
+  `Int`, `String`, `Bool`, `Char`, the fixed widths and pairs of them
+  (`empty`, `insert`, `erase`, `get?`, `getD`, `contains`, `size`,
+  `isEmpty`), proved against the IR evaluator once
+  (Correctness/Transcription/Maps.lean, MapKeys.lean, MapRelabel.lean), and
+  `max`, `min`, `Nat.repr`, `Int.neg`, `String.length`, `List.range`/
+  `reverse`/`append` and `Option.some`/`getD`/`isSome`/`isNone`
+  (Misc.lean).
