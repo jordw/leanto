@@ -241,6 +241,10 @@ def hostEnumEq (c d : String) : Bool := c == d
 -- model: `Option::is_some` (core::option): whether the option holds a value.
 def hostIsSome (o : Option Val) : Bool := o.isSome
 
+-- model: `FromIterator<char> for String` (alloc::string): `iter().collect::<String>()` pushes each
+-- `char` in order, the string of those characters.
+def hostCollectString (cs : List Char) : String := String.ofList cs
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -738,6 +742,14 @@ def RustLink : Prim → Prop
   | .list_is_empty => ∀ (a : Val) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), (a = .array xs.toArray ∨ a = .list xs) →
       runM (evalPrim ap .list_is_empty [a]) p s = .ok (v, s') → v = .bool (hostIsEmpty xs)
+  | .string_of_list => ∀ (cs : List Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_of_list [.list (cs.map Val.char)]) p s = .ok (v, s') →
+      v = .str (hostCollectString cs)
+  | .array_empty => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .array_empty []) p s = .ok (v, s') → v = .array (listNew : List Val).toArray
+  | .array_get => ∀ (xs : List Val) (i : N) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), i.Ok → HostLen xs.length →
+      runM (evalPrim ap .array_get [.array xs.toArray, .nat i.val]) p s = .ok (v, s') → listAt xs i = some v
   | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') →
       v = .uint 32 (hostCharU32 c)
@@ -1891,6 +1903,37 @@ theorem link_sint_to_sint64 (w : Nat) : RustLink (.sint w "to_sint64") := by
   rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any ht ho]
 
 
+theorem rs_mapM_charOf (cs : List Char) :
+    (cs.map Val.char).mapM charOf = (pure cs : EvalM (List Char)) := by
+  induction cs with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons, List.mapM_cons, ih]; rfl
+
+theorem link_string_of_list : RustLink .string_of_list := by
+  intro cs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [listOf] at h
+  simp only [pure_bind, rs_mapM_charOf] at h
+  rw [(runM_pure_ok' h).1]
+  rfl
+
+theorem link_array_empty : RustLink .array_empty := by
+  intro ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_array_get : RustLink .array_get := by
+  intro xs i ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
+  simp only [pure_bind] at h
+  rw [List.getElem?_toArray] at h
+  have hget : xs[i.val]? = some v := by
+    cases hx : xs[i.val]? with
+    | none => rw [hx] at h; exact (runM_failWith_ne h).elim
+    | some w => rw [hx] at h; exact congrArg some (runM_pure_ok' h).1.symm
+  unfold listAt
+  rw [listGetNat_correct hi xs hl, hget]
+
 theorem link_list_sum : RustLink .list_sum := by
   constructor
   · intro l hl ap p s s' v h
@@ -2571,6 +2614,9 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case array_size => exact link_array_size
   case list_is_empty => exact link_list_is_empty
   case char_val => exact link_char_val
+  case string_of_list => exact link_string_of_list
+  case array_empty => exact link_array_empty
+  case array_get => exact link_array_get
   case enum_eq => exact link_enum_eq
   case panic => exact link_panic
   case option_is_some => exact link_option_is_some

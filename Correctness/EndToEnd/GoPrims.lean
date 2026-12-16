@@ -491,6 +491,11 @@ def goPanic {α β : Type} (_msg : β) (d : α) : α := d
 -- by U+FFFD.
 def goRunes (s : String) : List Char := s.toList
 
+-- model: `string(x)` for a `[]rune` (the Go specification, "Conversions to and from a string type"):
+-- the concatenation of the runes' UTF-8 encodings; a Lean character is a valid scalar value, so none
+-- becomes U+FFFD.
+def goStrOfRunes (cs : List Char) : String := String.ofList cs
+
 -- model: `uint32(c)` for a `rune` (the Go specification, "Conversions between integer types"): a
 -- code point is a non-negative `int32`, so the conversion keeps its value.
 def goCharU32 (c : Char) : Nat := c.val.toNat
@@ -957,6 +962,15 @@ def GoLink : Prim → Prop
       v = .bool (goEnumEq c d)
   | .panic => ∀ (m d : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .panic [m, d]) p s = .ok (v, s') → v = goPanic m d
+  | .string_of_list => ∀ (cs : List Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_of_list [.list (cs.map Val.char)]) p s = .ok (v, s') →
+      v = .str (goStrOfRunes cs)
+  | .array_empty => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .array_empty []) p s = .ok (v, s') → v = .array (goSliceLit ([] : List Val)).toArray
+  | .array_get => ∀ (xs : List Val) (i : GoNat) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), i.Ok → GoLen xs.length →
+      runM (evalPrim ap .array_get [.array xs.toArray, .nat i.val]) p s = .ok (v, s') →
+      ∃ k, natInt i = some k ∧ xs[k]? = some v
   | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') → v = .uint 32 (goCharU32 c)
   | .array_get_d => ∀ (xs : List Val) (i : GoNat) (d : Val) (ap : Val → List Val → EvalM Val)
@@ -1452,6 +1466,40 @@ theorem link_enum_eq : GoLink .enum_eq := fun _ _ _ _ _ _ _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
 theorem link_panic : GoLink .panic := fun _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
+
+theorem link_string_of_list : GoLink .string_of_list := by
+  intro cs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [listOf] at h
+  simp only [pure_bind, rs_mapM_charOf] at h
+  rw [(runM_pure_ok' h).1]
+  rfl
+
+theorem link_array_empty : GoLink .array_empty := fun _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+
+theorem natInt_of_lt {i : GoNat} (hi : i.Ok) (h : i.val < 2 ^ 63) : natInt i = some i.val := by
+  obtain ⟨sm, bg⟩ := i
+  unfold GoNat.Ok at hi
+  unfold GoNat.val at h ⊢
+  cases bg with
+  | none => simp only [Option.getD_none] at h ⊢; unfold natInt; simp; omega
+  | some m => simp only [Option.getD_some] at h; omega
+
+theorem link_array_get : GoLink .array_get := by
+  intro xs i ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [arrayOf, Leanto.IR.Eval.natOf] at h
+  simp only [pure_bind] at h
+  rw [List.getElem?_toArray] at h
+  have hget : xs[i.val]? = some v := by
+    cases hx : xs[i.val]? with
+    | none => rw [hx] at h; exact (runM_failWith_ne h).elim
+    | some w => rw [hx] at h; exact congrArg some (runM_pure_ok' h).1.symm
+  have hlt : i.val < xs.length := (List.getElem?_eq_some_iff.mp hget).1
+  have hl' : GoLen xs.length := hl
+  unfold GoLen at hl'
+  exact ⟨i.val, natInt_of_lt hi (by omega), hget⟩
 
 theorem link_list_get_bang : GoLink .list_get_bang := by
   intro t c fs d a xs i ap p s s' v hd ha hi hl h
@@ -4419,6 +4467,9 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case panic_unless => exact link_panic_unless
   case list_get_bang => exact link_list_get_bang
   case char_val => exact link_char_val
+  case string_of_list => exact link_string_of_list
+  case array_empty => exact link_array_empty
+  case array_get => exact link_array_get
   case enum_eq => exact link_enum_eq
   case panic => exact link_panic
   case string_singleton => exact link_string_singleton

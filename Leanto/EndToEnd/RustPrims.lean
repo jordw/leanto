@@ -30,7 +30,7 @@ def rustLinkedPrims : List Prim := [
   .char_of_nat, .int_nat_abs, .option_is_none, .list_last, .array_push, .array_get_d, .list_sum,
   .except_ok, .except_error, .list_head, .list_take, .list_dropn, .list_erase_idx,
   .nat_shl, .nat_shr, .array_extract, .option_map,
-  .string_to_list, .panic_unless, .list_get_bang, .array_size, .list_is_empty, .char_val,
+  .string_to_list, .panic_unless, .list_get_bang, .array_size, .list_is_empty, .char_val, .string_of_list, .array_empty, .array_get,
   .enum_eq, .panic, .option_is_some, .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
   .list_filter_map, .array_set, .array_modify, .string_intercalate] ++
   -- the float operations that are IEEE's own, through the runtime's canonical-NaN wrappers (not
