@@ -13,6 +13,7 @@ import Correctness.EndToEnd.JavaString
 import Correctness.EndToEnd.JavaBounded
 import Correctness.EndToEnd.JavaMore
 import Correctness.EndToEnd.JavaFloatInt
+import Correctness.EndToEnd.JavaFloatSci
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -325,6 +326,7 @@ def JavaLink : Prim → Prop
   | .float .to_int16 => JFToInt .to_int16 16
   | .float .to_int32 => JFToInt .to_int32 32
   | .float .to_int64 => JFToInt .to_int64 64
+  | .float .of_scientific => JLFloatOfScientific
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -1149,6 +1151,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     case to_int16 => exact jlink_float_to_int16
     case to_int32 => exact jlink_float_to_int32
     case to_int64 => exact jlink_float_to_int64
+    case of_scientific => exact jlink_float_of_scientific
     all_goals simp [javaLinked, javaLinkedPrims] at h
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨

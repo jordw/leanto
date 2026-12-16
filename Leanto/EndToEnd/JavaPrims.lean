@@ -56,7 +56,7 @@ def javaLinkedPrims : List Prim := [
   ([.add, .sub, .mul, .div, .neg, .floor, .ceil, .abs, .sqrt, .eq, .lt, .le, .is_nan, .is_inf,
     .is_finite, .to_bits, .of_bits, .from_uint8, .from_uint16, .from_uint32, .from_uint64,
     .from_int8, .from_int16, .from_int32, .from_int64, .to_int8, .to_int16, .to_int32,
-    .to_int64].map Prim.float)
+    .to_int64, .of_scientific].map Prim.float)
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 
