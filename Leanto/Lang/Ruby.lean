@@ -1,5 +1,6 @@
 import Leanto.Lang
 import Leanto.Backend.Ruby
+import Leanto.EndToEnd.Ruby
 
 /-! # `leanto gen --to rb` (Leanto/Lang.lean) -/
 
@@ -50,5 +51,9 @@ def rb : Lang where
       for rf in trees do
         h.putStrLn s!"{rf.name}\t{esc (Ruby.Ast.blockText rf.body 2)}\t{esc (Ruby.Ast.canonText rf.body 2)}"
     return .ok <| pkg o Runtime.ruby files
+  endToEnd := some fun mod o mods plain fns =>
+    let ns := (rbNamespace o).toOption.getD []
+    let (_, _, trees) := Ruby.generateLog mods (!o.noCodecs) mod ns o.jsonApi
+    Leanto.EndToEnd.rbGaps trees plain fns
 
 end Leanto.Langs
