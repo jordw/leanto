@@ -265,10 +265,12 @@ def listSubset (mod : Name) : IO UInt32 := do
   let vs ← subsetVerdicts env (Leanto.exportedDecls env)
   for (f, v) in vs do
     IO.println (if v.isIn then s!"{f} in" else s!"{f} out: {v.reason}")
-  let outs := vs.filter (!·.2.isIn)
+  -- the counts are of functions; tagged types are listed, not counted
+  let fns := vs.filter fun (f, _) => !(env.find? f matches some (.inductInfo _))
+  let outs := fns.filter (!·.2.isIn)
   let notYet := outs.filter fun (_, v) => match v with | .out _ _ c _ => c.notYet | _ => false
-  IO.println s!"{vs.size - outs.size} of {vs.size} in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
-  IO.println "note: `in` is a reading of the source, not a check that gen translates it: a construct lowering refuses is reported by `lake build` (the @[leanto] check) and by `leanto gen` or `leanto dump-ir`, with its location"
+  IO.println s!"{fns.size - outs.size} of {fns.size} exported functions in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
+  IO.println "note: `in` reads the source only; it does not check that gen translates the function. A construct lowering refuses is reported, with its location, by `lake build` (the @[leanto] check) and by `leanto gen` or `leanto dump-ir`"
   return 0
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its

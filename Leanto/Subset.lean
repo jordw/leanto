@@ -60,6 +60,9 @@ def Verdict.isIn : Verdict → Bool
   | .inSubset => true
   | .out .. => false
 
+/-- A name as the user wrote it (a `private` one without its prefix). -/
+def userName (n : Name) : String := ((privateToUserName? n).getD n).toString
+
 def locText : Option IR.SourceLoc → String
   | some l => s!"{l.file}:{l.line}:{l.col}: "
   | none => ""
@@ -68,15 +71,12 @@ def locText : Option IR.SourceLoc → String
 through the callee when the cause is in one. -/
 def Verdict.reason : Verdict → String
   | .inSubset => "in the provable subset"
-  | .out root loc c via =>
+  | .out _ loc c via =>
     let tag := if c.notYet then "not supported yet" else c.kind
     let here := s!"{locText loc}{c.what} ({tag}): {c.instead}"
     match via with
     | [] => here
-    | callee :: rest =>
-      let through := if rest.isEmpty then "" else s!" (through {", ".intercalate (rest.map toString)})"
-      let who := if callee == root then "which" else s!"whose callee {root}"
-      s!"calls {callee}{through}, {who} is outside the provable subset: {here}"
+    | _ => s!"calls {" → ".intercalate (via.map userName)}, which is outside the provable subset: {here}"
 
 /-- The root cause's kind, for counting (`via` callees counted apart). -/
 def Verdict.kind : Verdict → String
@@ -104,7 +104,8 @@ that are types to check (the others are values, instances or orderings). -/
 def containerTypes : List (Name × List Nat) :=
   [(``Option, [0]), (``Except, [0, 1]), (``Prod, [0, 1]), (``List, [0]), (``Array, [0]),
    (``Std.HashMap, [0, 1]), (``Std.TreeMap, [0, 1]), (``Std.HashSet, [0]), (``Std.TreeSet, [0]),
-   (``Fin, []), (``Vector, [0]), (``Subtype, [0]), (``Id, [0]), (``Leanto.Step, [0, 1, 2])]
+   (``Fin, []), (``Vector, [0]), (``Subtype, [0]), (``Id, [0]), (``Leanto.Step, [0, 1, 2]), (``Decidable, []),
+   (``String.Pos, []), (``String.Pos.Raw, []), (``Leanto.Workflow, [0, 1, 2, 3, 4])]
 
 /-- Library constants that take a function out wherever they appear, with why. -/
 def outConsts : List (Name × Local) :=
@@ -120,13 +121,14 @@ def outConsts : List (Name × Local) :=
    (``ExceptCpsT, monad), (``StateCpsT, monad),
    -- not supported yet: gen refuses these today (docs/provable-subset.md)
    (``StateT, { monad with kind := "StateM", notYet := true, instead := "write `σ → α × σ` (or `σ → Except ε (α × σ)`): leanto's do-notation knows Id, Option and Except" }),
+   (``StateM, { monad with kind := "StateM", notYet := true, instead := "write `σ → α × σ` (or `σ → Except ε (α × σ)`): leanto's do-notation knows Id, Option and Except" }),
    (``Lean.Loop, { kind := "while loop", notYet := true, what := "", instead := "loop with `for` over a range with a bound, or recurse with `termination_by`" }),
    (``Subarray, subarray), (``Array.toSubarray, subarray)]
 
 /-- What the user calls a constant in a message. -/
 def describe (c : Name) : String :=
   if c == ``Lean.Loop then "a `while` or `repeat` loop (Lean.Loop)"
-  else if c == ``StateT then "StateM/StateT"
+  else if c == ``StateT || c == ``StateM then "StateM/StateT"
   else c.toString
 
 /-- A user declaration that is not a callee in its own right: constructors,
@@ -171,8 +173,12 @@ partial def fnTypeIn (t : Expr) (fuel : Nat := 64) : MetaM Bool := do
       if let some (.defnInfo dv) := env.find? c then
         let v := (dv.value.instantiateLevelParams dv.levelParams t.getAppFn.constLevels!).beta t.getAppArgs
         return ← fnTypeIn v (fuel - 1)
-    for a in t.getAppArgs do
-      if (← isType a) && (← fnTypeIn a (fuel - 1)) then return true
+    -- into the subset's containers only: a library type of its own (an
+    -- iterator, a searcher) is the library's business, used at concrete types
+    let some (_, ps) := containerTypes.find? (·.1 == c) | return false
+    for i in ps do
+      if let some a := t.getAppArgs[i]? then
+        if (← fnTypeIn a (fuel - 1)) then return true
     return false
 
 /-- Check a type in a signature or a field (`what` says where it is).
@@ -185,7 +191,7 @@ partial def checkTy (what : String) (t : Expr) (fuel : Nat := 64) : CheckM Unit 
   | .mdata _ e => checkTy what e (fuel - 1)
   | .forallE .. =>
     if ← isProp t then return
-    flag { kind := "function value", what := s!"{what} is a function ({← ppExpr t})",
+    flag { kind := "function value", what := s!"{what} is or holds a function ({← ppExpr t})",
            instead := "pass or store an inductive of the cases and a function that interprets it, or call the function by name" }
   | .sort .. => flag { kind := "type as a value", what := s!"{what} is a type", instead := "make the code concrete" }
   | .fvar .. => flag { kind := "type parameter", what := s!"{what} has a type variable ({← ppExpr t})", instead := "make it concrete" }
@@ -211,23 +217,28 @@ partial def checkTy (what : String) (t : Expr) (fuel : Nat := 64) : CheckM Unit 
     flag { kind := "library type", what := s!"{what} has the library type {c}",
            instead := "use a type of docs/provable-subset.md (numbers, Bool, String, Char, Option, Except, pairs, List, Array, the maps and sets, your own types)" }
 
-/-- The positions of `c`'s arguments that are types (`{α : Type u}`). -/
-def typeArgPositions (c : Name) : MetaM (Array Nat) := do
-  let some ci := (← getEnv).find? c | return #[]
-  let rec go (t : Expr) (i : Nat) (acc : Array Nat) : Array Nat :=
-    match t with
-    | .forallE _ d b _ => go b (i + 1) (if d.isSort then acc.push i else acc)
-    | _ => acc
-  return go ci.type 0 #[]
+/-- How many arguments `c` takes before its result (its type's binders, as written). -/
+def arity (c : Name) : MetaM Nat := do
+  let some ci := (← getEnv).find? c | return 0
+  return ci.type.getForallBinderNames.length
 
 /-- Walk a body: library constants that are out, user callees, user types
-built or taken apart, and type arguments that are function types (a
-function stored in data, returned or chosen). -/
+built or taken apart, and library calls whose result holds a function (a
+function stored in data, returned, chosen by `if`, or folded over). Binders
+are instantiated, so every subterm has a type. -/
 partial def walk (self : Name) (e : Expr) : CheckM Unit := do
   match e with
   | .mdata _ b => walk self b
-  | .lam _ d b _ | .forallE _ d b _ => walkTy d; walk self b
-  | .letE _ t v b _ => walkTy t; walk self v; walk self b
+  | .lam n d b bi =>
+    walkTy d
+    withLocalDecl n bi d fun x => walk self (b.instantiate1 x)
+  | .forallE n d b bi =>
+    walkTy d
+    withLocalDecl n bi d fun x => walk self (b.instantiate1 x)
+  | .letE n t v b _ =>
+    walkTy t
+    walk self v
+    withLetDecl n t v fun x => walk self (b.instantiate1 x)
   | .proj s _ b => user s; walk self b
   | .const c _ => constRef c
   | .app .. =>
@@ -239,18 +250,21 @@ partial def walk (self : Name) (e : Expr) : CheckM Unit := do
       -- the matcher's motive: a `match` whose arms are functions
       if let some info := Match.Extension.getMatcherInfo? env c then
         if let some m := args[info.numParams]? then
-          if let .lam _ _ body _ := m then
-            unless body.hasLooseBVars do
-              if (← fnTypeIn body) then
-                flag { kind := "function value", what := "a `match` whose result is a function",
-                       instead := "match inside the function instead, or return an inductive of the cases" }
-      if !isUserCode env c then
-        for i in (← typeArgPositions c) do
-          if let some a := args[i]? then
-            if !a.hasLooseBVars && (← fnTypeIn a) then
-              flag { kind := "function value",
-                     what := s!"{c} at the function type {← ppExpr a} (a function stored, returned, chosen or folded)",
-                     instead := "use an inductive of the cases and a function that interprets it" }
+          let fnArm ← try lambdaTelescope m fun _ body => fnTypeIn body catch _ => pure false
+          if fnArm then
+            flag { kind := "function value", what := "a `match` whose result is a function",
+                   instead := "match inside the function instead, or return an inductive of the cases" }
+      if !isUserCode env c && (Match.Extension.getMatcherInfo? env c).isNone then
+        let n ← arity c
+        if n ≤ args.size then
+          let r ← try some <$> inferType (mkAppN f (args.extract 0 n)) catch _ => pure none
+          if let some r := r then
+            let r ← instantiateMVars r
+            unless (← isProp r) || (← whnfR r).isSort || (← isClass? r).isSome do
+              if (← fnTypeIn r) then
+                flag { kind := "function value",
+                       what := s!"{c} gives a value of type {← ppExpr r}, which holds a function (stored, returned, chosen or folded)",
+                       instead := "use an inductive of the cases and a function that interprets it" }
     else walk self f
     for a in args do walk self a
   | _ => pure ()
@@ -271,7 +285,7 @@ where
     -- library operations on USize/ISize, Lean.Loop, ...
     if let .str p _ := c then
       if let some (_, l) := outConsts.find? (·.1 == p) then
-        if !isUserCode env c then flag { l with what := s!"uses {c}" }
+        if !isUserCode env c then flag { l with what := s!"uses {describe p} ({c})" }
     unless isUserCode env c do return
     if c == self then return
     match env.find? c with
@@ -334,10 +348,17 @@ def checkLocal (c : Name) : MetaM Found := do
         flag { kind := "partial/opaque", what := "a `partial def`",
                instead := "recurse on a smaller argument, add `termination_by`, or add a fuel parameter" }
       let inst := (← isInstance c)
+      -- the signature as written, before telescoping unfolds `IO`, `StateM`, ...
+      for k in ci.type.getUsedConstants do
+        if k == ``Subarray then
+          flag { kind := "Subarray", what := "the signature has a Subarray", instead := "pass the `Array` and the bounds" }
+        else if let some (_, l) := outConsts.find? (·.1 == k) then
+          flag { l with what := s!"the signature uses {describe k}" }
       -- the signature, telescoped as lowering does (its arity)
       forallTelescopeReducing ci.type fun xs r => do
-        for x in xs do
-          let d ← x.fvarId!.getDecl
+        for x in xs, i in [0:xs.size] do
+          let d0 ← x.fvarId!.getDecl
+          let d := if d0.userName.hasMacroScopes then d0.setUserName (Name.mkSimple s!"#{i + 1}") else d0
           let t ← whnfR d.type
           if t.isSort then
             flag { kind := "type parameter", what := s!"type parameter {d.userName}",
@@ -348,7 +369,8 @@ def checkLocal (c : Name) : MetaM Found := do
                      instead := "make it concrete and call the instance you mean" }
           else
             checkTy s!"parameter {d.userName}" d.type
-        if !inst then checkTy "the result" r
+        -- an instance, or a named instance value (`def ciBEq : BEq Char := ...`)
+        if !inst && (← isClass? r).isNone then checkTy "the result" r
       -- the body, as lowering reads it
       let body ← try
           match ← getUnfoldEqnFor? c with
