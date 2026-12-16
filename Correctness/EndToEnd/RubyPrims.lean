@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyStrings
+import Correctness.EndToEnd.RubySInt
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -45,6 +45,11 @@ What each primitive's spelling calls:
 * `char_le`, `string_lt`: `<=`, `<`; `char_of_nat`, `string_of_list`: the runtime's
   functions; `string_to_list`: `Rt.list_of_array(s.chars)`; `string_intercalate`:
   `Rt.seq_a(xs).join(sep)` (RubyStrings.lean).
+* `sint64_add`, `sub`, `mul`, `neg`: `+`, `-`, `*`, unary `-` wrapped to 64 bits
+  (`backendWrapRb`); `div`, `mod`: the runtime's `Rt.sint_div`, `Rt.sint_mod`, wrapped;
+  `lt`, `le`, `eq` (also at 8, 16, 32 bits): `<`, `<=`, `==`; `of_nat`: the wrap of
+  the `Integer`; `sint<s>_to_sint<t>` (64 to 8, 16, 32 and back): the wrap to `t` bits
+  (RubySInt.lean). Each is stated for `IntN` arguments, values in the width's range.
 -/
 
 namespace Correctness.EndToEnd
@@ -133,6 +138,22 @@ def RubyLink : Prim → Prop
   | .string_to_list => RLStringToList
   | .string_of_list => RLStringOfList
   | .string_intercalate => RLStringIntercalate
+  | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
+  | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
+  | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
+  | .sint 64 "div" => RSBin "div" fun x y => backendWrapRb 64 (rb_sint_div x y)
+  | .sint 64 "mod" => RSBin "mod" fun x y => backendWrapRb 64 (rb_sint_mod x y)
+  | .sint 64 "lt" => RSRel 64 "lt" rbLt
+  | .sint 64 "le" => RSRel 64 "le" rbLe
+  | .sint 64 "neg" => RSNeg
+  | .sint 64 "of_nat" => RSOfNat
+  | .sint 64 "to_sint8" => RSTo 64 8
+  | .sint 64 "to_sint16" => RSTo 64 16
+  | .sint 64 "to_sint32" => RSTo 64 32
+  | .sint 8 "to_sint64" => RSTo 8 64
+  | .sint 16 "to_sint64" => RSTo 16 64
+  | .sint 32 "to_sint64" => RSTo 32 64
+  | .sint w "eq" => RSRel w "eq" rbEq
   | _ => False
 
 
@@ -538,7 +559,29 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case string_to_list => exact rlink_string_to_list
   case string_of_list => exact rlink_string_of_list
   case string_intercalate => exact rlink_string_intercalate
-  all_goals simp [rubyLinked, rubyLinkedPrims] at h
+  case sint w op =>
+    have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
+        op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨
+        ((w = 8 ∨ w = 16 ∨ w = 32) ∧ op = "to_sint64") ∨
+        ((w = 8 ∨ w = 16 ∨ w = 32 ∨ w = 64) ∧ op = "eq") := by
+      simp [rubyLinked, rubyLinkedPrims] at h <;> grind
+    rcases hop with ⟨rfl, hop⟩ | ⟨hw, rfl⟩ | ⟨hw, rfl⟩
+    · rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · exact rlink_sint64_add
+      · exact rlink_sint64_sub
+      · exact rlink_sint64_mul
+      · exact rlink_sint64_div
+      · exact rlink_sint64_mod
+      · exact rlink_sint64_lt
+      · exact rlink_sint64_le
+      · exact rlink_sint64_neg
+      · exact rlink_sint64_of_nat
+      · exact rlink_sint_to (by decide) (by decide)
+      · exact rlink_sint_to (by decide) (by decide)
+      · exact rlink_sint_to (by decide) (by decide)
+    · rcases hw with rfl | rfl | rfl <;> exact rlink_sint_to (by decide) (by decide)
+    · rcases hw with rfl | rfl | rfl | rfl <;> exact rlink_sint_eq (by decide)
+  all_goals first | exact absurd h (by decide) | simp [rubyLinked, rubyLinkedPrims] at h
 
 end Correctness.EndToEnd
 
