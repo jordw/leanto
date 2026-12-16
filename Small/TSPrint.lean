@@ -46,6 +46,10 @@ partial def expr (e : JE) : String × Nat :=
   match e with
   | .var x => (x, 9)
   | .big i => (s!"{i}n", if i < 0 then 8 else 9)
+  | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 9)
+  | .ncmp o a b =>
+    let (s, p) := match o with | .lt => ("<", 4) | .le => ("<=", 4) | .eq => ("===", 3)
+    (s!"{paren p (expr a)} {s} {paren (p + 1) (expr b)}", p)
   | .str s => (quote s, 9)
   | .bool b => (toString b, 9)
   | .null => ("null", 9)
@@ -58,6 +62,11 @@ partial def expr (e : JE) : String × Nat :=
   | .eqs e s => (s!"{paren 4 (expr e)} === {quote s}", 3)
   | .not (.isNull e) => (s!"{paren 4 (expr e)} !== null", 3)
   | .not (.eqs e s) => (s!"{paren 4 (expr e)} !== {quote s}", 3)
+  | .not (.ncmp .eq a b) | .not (.prim .natEq [a, b]) | .not (.prim .intEq [a, b]) | .not (.prim .strEq [a, b]) =>
+    (s!"{paren 3 (expr a)} !== {paren 4 (expr b)}", 3)
+  -- of BigInts and whole numbers, `<` and `>=` are each other's opposite
+  | .not (.ncmp .lt a b) | .not (.prim .natLt [a, b]) | .not (.prim .intLt [a, b]) => (s!"{paren 4 (expr a)} >= {paren 5 (expr b)}", 4)
+  | .not (.ncmp .le a b) | .not (.prim .natLe [a, b]) | .not (.prim .intLe [a, b]) => (s!"{paren 4 (expr a)} > {paren 5 (expr b)}", 4)
   | .not e => (s!"!{paren 8 (expr e)}", 8)
   | .and a b => (s!"{paren 2 (expr a)} && {paren 3 (expr b)}", 2)
   | .or a b => (s!"{paren 1 (expr a)} || {paren 2 (expr b)}", 1)
@@ -70,6 +79,13 @@ partial def needsConst : JE → Bool
   | .arr _ | .str _ => true
   | .obj _ es | .spread _ _ es => es.any needsConst
   | _ => false
+
+/-- An expression that is given a name: the types of its parts are kept as they are written. -/
+partial def named (e : JE) : String × Nat :=
+  match e with
+  | .obj .. | .arr _ | .spread .. => if needsConst e then (s!"{(expr e).1} as const", 4) else expr e
+  | .cond c a b => (s!"{paren 1 (expr c)} ? {paren 0 (named a)} : {paren 0 (named b)}", 0)
+  | e => expr e
 
 /-- `b` always returns, or goes round the loop. -/
 partial def leaves (b : List JS) : Bool :=
@@ -90,11 +106,9 @@ partial def stmts (last : Bool) : List JS → List String
 partial def stmt (last : Bool) (s : JS) : List String :=
   let inner (b : List String) : List String := b.map ("  " ++ ·)
   match s with
-  | .const x e =>
-    let lit := match e with | .obj .. | .arr _ | .spread .. => needsConst e | _ => false
-    [s!"const {x} = {(expr e).1}{if lit then " as const" else ""};"]
+  | .const x e => [s!"const {x} = {(named e).1};"]
   | .decl x => [s!"let {x};"]
-  | .set x e => [s!"{x} = {(expr e).1};"]
+  | .set x e => [s!"{x} = {(named e).1};"]
   | .ret e => [s!"return {(expr e).1};"]
   | .cont => if last then [] else ["continue;"]
   | .block b =>
@@ -123,6 +137,12 @@ end
 
 /-! ## Types -/
 
+/-- The name of a type parameter; a Greek letter gets its Latin one. -/
+def tyVar (n : Name) : String :=
+  let s := n.eraseMacroScopes.toString
+  (([("α", "A"), ("β", "B"), ("γ", "C"), ("δ", "D"), ("ε", "E"), ("ι", "I"), ("κ", "K"), ("π", "P"), ("ρ", "R"), ("σ", "S"), ("τ", "T")] :
+    List (String × String)).lookup s).getD (clean n)
+
 partial def tsType (t : Expr) : MetaM String := do
   let t ← whnfR t
   let args := t.getAppArgs
@@ -142,7 +162,7 @@ partial def tsType (t : Expr) : MetaM String := do
     if args.isEmpty then return c.getString!
     return s!"{c.getString!}<{", ".intercalate (← args.toList.mapM tsType)}>"
   | none =>
-    if t.isFVar then return clean (← t.fvarId!.getUserName)
+    if t.isFVar then return tyVar (← t.fvarId!.getUserName)
     throwError "no TypeScript type for{indentExpr t}"
 
 /-- The types of users' own that `t` mentions, after those they mention. -/
@@ -174,7 +194,7 @@ def shapeOf (t : TyInfo) : Shape :=
 def declType (st : St) (c : Name) : MetaM String := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return ""
-  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => xs.toList.mapM fun x => return clean (← x.fvarId!.getUserName)
+  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => xs.toList.mapM fun x => return tyVar (← x.fvarId!.getUserName)
   let n := if params.isEmpty then c.getString! else s!"{c.getString!}<{", ".intercalate params}>"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do

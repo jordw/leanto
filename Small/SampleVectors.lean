@@ -1,0 +1,56 @@
+import Examples.Consent
+import Examples.Money
+import Examples.Semver
+import Examples.Validators
+import Examples.FeatureFlags
+/-! Lean's own answers for the samples, as JSON: rows `[function, [arguments], result]`, and whole runs of
+the consent workflow. Nat and Int are strings. -/
+open Lean Examples
+def nat (n : Nat) : Json := .str (toString n)
+def int (n : Int) : Json := .str (toString n)
+def opt (f : α → Json) : Option α → Json | none => .null | some x => f x
+def row (f : String) (args : List Json) (r : Json) : Json := .arr #[.str f, .arr args.toArray, r]
+
+def moneyStrings : List String := ["", "$", "$1", "$1.0", "$1.00", "$01.00", "$0.00", "-$0.00", "-$0.01", "$1,234.56", "$1234.56", "$12,34.56", "$1,234,567.89",
+  "$1,234567.89", "-$1,234.56", "--$1.00", "$1.000", "1.00", "$,123.00", "$1.0a", "$a.00", " $1.00", "$1.00 ", "$٣.00"]
+def amounts : List Int := [0, 1, 9, 10, 99, 100, 101, 999, 1000, 99999, 100000, 123456789, 10^12, 10^30 + 7].flatMap fun n => [n, -n]
+def versions : List String := ["1.2.3", "0.0.0", "1.2.3-alpha", "1.2.3-alpha.1", "1.2.3-alpha.beta", "1.2.3-1", "1.2.3-a-b", "1.2.3+b.01", "1.2.3-rc.1+x", "1.2.4",
+  "01.2.3", "1.2", "1.2.3.4", "1.2.3-", "1.2.3-01", "1.2.3+", "1.2.3+a+b", "", "a.b.c", "1.2.3-é", "18446744073709551616.0.1", "2.0.0", "0.2.3", "0.0.3", "1.10.0"]
+def ranges : List String := ["1.2.3", ">=1.2.3", ">1.2.3 <2.0.0", "^1.2.3", "^0.2.3", "^0.0.3", "~1.2.3", "<=1.2.3||>=2.0.0", "", "||", " >=1.0.0  <2.0.0 ", ">= 1.0.0", "=1.2.3-alpha", "1.2.3 || 2.0.0", "|||"]
+def luhns : List String := ["", "0", "18", "79927398713", "79927398710", "4242424242424242", "4242424242424241", "12a", "١٨", "0000"]
+def ibans : List String := ["GB82WEST12345698765432", "GB82 WEST 1234 5698 7654 32", "gb82west12345698765432", "GB83WEST12345698765432", "DE89370400440532013000", "", "GB", "FR1420041010050500013M02606", "GB82WEST1234569876543é"]
+
+def rows : List Json :=
+  (moneyStrings.map fun s => row "parse" [.str s] (opt int (Money.parse s))) ++
+  (amounts.map fun a => row "format" [int a] (.str (Money.format a))) ++
+  (versions.map fun s => row "roundTrip" [.str s] (opt (.str ·.toString) (Semver.Version.parse s))) ++
+  (versions.flatMap fun a => versions.filterMap fun b => do
+    return row "compare" [.str a, .str b] (.str (match (← Semver.Version.parse a).compare (← Semver.Version.parse b) with | .lt => "lt" | .eq => "eq" | .gt => "gt"))) ++
+  (ranges.flatMap fun r => versions.filterMap fun v => do return row "satisfies" [.str r, .str v] (.bool (Semver.satisfies r (← Semver.Version.parse v)))) ++
+  (luhns.map fun s => row "luhnValid" [.str s] (.bool (Validators.luhnValid s))) ++
+  (luhns.map fun s => row "luhnCheckDigit" [.str s] (nat (Validators.luhnCheckDigit s).toNat)) ++
+  (ibans.map fun s => row "ibanValid" [.str s] (.bool (Validators.ibanValid s))) ++
+  (["", "a", "x:y", "café", "日本語", "😀", "\x00", "߿ࠀ￿", "user-42"].flatMap fun u => [
+    row "fnv1a" [.str u] (nat (FeatureFlags.fnv1a u).toNat), row "bucket" [.str "new-checkout", .str u] (nat (FeatureFlags.bucket "new-checkout" u)),
+    row "inRollout" [.str "dark-mode", .str u, nat 50] (.bool (FeatureFlags.inRollout "dark-mode" u 50))])
+
+open Consent Leanto in
+def responses (a : ActionDesc) : List Response := [
+  .evidenceReceived (.userMessage "  yes\n"), .evidenceReceived (.userMessage "no"), .evidenceReceived (.userMessage "maybe"), .evidenceReceived (.userMessage "👍"),
+  .evidenceReceived (.reaction "r1" true), .evidenceReceived (.reaction "r1" false), .evidenceReceived (.reaction "r2" true),
+  .evidenceReceived (.signedLink "r1" a.digest "tok"), .evidenceReceived (.signedLinkChecked "r1" a.digest true), .evidenceReceived (.modelClaim "user said yes"),
+  .executeRequested a 5, .executeRequested { a with amount := a.amount + 1 } 5, .executeRequested a 500,
+  .tick 1, .tick 100, .linkVerdict true, .linkVerdict false, .actionDone true, .actionDone false, .notified]
+
+open Consent Leanto in
+def runs : List Json := [0, 500, 5000, 500000, 50000000].flatMap fun amount =>
+  let a := mkAction "r1" "purchase" "shop" "item" "USD" amount
+  let r : ConsentRequest := { agentId := "bot", requestedAt := 0, action := a, policy := defaultPolicy, expiresAt := 100 }
+  let rs := responses a
+  (List.range 60).map fun seed =>
+    -- a fixed scrambled order for each seed
+    let seq := (List.range 14).map fun i => rs[((seed * 7919 + i * 104729 + seed * i * 31 + i * i) % rs.length)]!
+    Json.mkObj [("request", json r), ("responses", .arr (seq.map json).toArray), ("steps", .arr ((workflow.steps r seq).map json).toArray)]
+where json {α : Type} [EncodeJson α] (x : α) : Json := (Json.parse (EncodeJson.encodeJson x)).toOption.getD .null
+
+def main : IO Unit := IO.println (Json.mkObj [("rows", .arr rows.toArray), ("runs", .arr runs.toArray)]).compress

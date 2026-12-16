@@ -245,7 +245,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       simp only [Op.run, Option.some.injEq] at hv; subst hv
       rcases h2 with ⟨h3, rfl⟩ | ⟨h3, rfl⟩
       · exact ⟨_, by simp [jop, h3], .nat⟩
-      · exact ⟨_, rfl, .nat⟩
+      · exact ⟨_, by simp [jop, h3], .nat⟩
     · cases h
   · -- uAdd
     split at h

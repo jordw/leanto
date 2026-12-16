@@ -92,6 +92,25 @@ def mkNot : JE → JE
   | .not e => e
   | .bool b => .bool !b
   | e => .not e
+/-- The BigInt `e` as a number, when it is one already (a character, a fixed width) or a small constant. -/
+def asNum (char : Bool) : JE → Option JE
+  | .prim .charToNat [e] => some e
+  | .prim (.uToNat w) [e] => if w = 64 then none else some e
+  | .big i => if 0 ≤ i ∧ i < 2 ^ 53 then some (.num i.toNat char) else none
+  | _ => none
+def isChar : JE → Bool | .prim .charToNat _ => true | _ => false
+def cmpOf : Op → Option Cmp
+  | .natLt => some .lt | .natLe => some .le | .natEq => some .eq | _ => none
+/-- An operation; on characters and small numbers, without going through BigInt. -/
+def mkPrim (o : Op) (js : List JE) : JE :=
+  match o, js with
+  | .charOfNat, [.big i] => if 0 ≤ i ∧ i.toNat.isValidChar then .num i.toNat true else .prim o js
+  | _, [a, b] =>
+    match cmpOf o, asNum (isChar b) a, asNum (isChar a) b with
+    | some c, some x, some y => .ncmp c x y
+    | _, _, _ => .prim o js
+  | _, _ => .prim o js
+
 def isB (b : Bool) : JE → Bool | .bool c => b == c | _ => false
 /-- `c ? a : b`, or something shorter. -/
 def mkCond (c a b : JE) : JE :=
@@ -186,7 +205,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
     | .prim o es => do
       let (js, ts) ← exs C n σ es
       let τ ← opTy C.D o ts
-      some (.prim o js, τ)
+      some (mkPrim o js, τ)
     | .call f es => do
       let (ps, r) ← C.S.lookup f
       let (js, ts) ← exs C n σ es
@@ -240,7 +259,7 @@ def size : JE → Nat
   | .obj _ es | .arr es | .call _ es | .prim _ es => 1 + sizes es
   | .spread e _ es => 1 + size e + sizes es
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => 1 + size e
-  | .and a b | .or a b => 1 + size a + size b
+  | .and a b | .or a b | .ncmp _ a b => 1 + size a + size b
   | .cond a b c => 3 + size a + size b + size c
   | _ => 1
 def sizes : List JE → Nat
@@ -261,11 +280,11 @@ def mentions (p : String) : Nat → JE → Bool
   | 0, _ => true
   | n + 1, e => match e with
     | .var x => p == x
-    | .big _ | .str _ | .bool _ | .null => false
+    | .big _ | .str _ | .bool _ | .null | .num _ _ => false
     | .obj _ es | .arr es | .call _ es | .prim _ es => es.any (mentions p n)
     | .spread e _ es => mentions p n e || es.any (mentions p n)
     | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => mentions p n e
-    | .and a b | .or a b => mentions p n a || mentions p n b
+    | .and a b | .or a b | .ncmp _ a b => mentions p n a || mentions p n b
     | .cond a b c => mentions p n a || mentions p n b || mentions p n c
 
 def isVar (p : String) : JE → Bool | .var x => p == x | _ => false

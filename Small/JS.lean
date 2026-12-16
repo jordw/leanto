@@ -81,7 +81,16 @@ end
 
 /-! ## Code -/
 
+/-- `<`, `<=`, `===` of two numbers. -/
+inductive Cmp where | lt | le | eq
+  deriving Inhabited, DecidableEq
+def Cmp.run : Cmp → Nat → Nat → Bool
+  | .lt, a, b => decide (a < b) | .le, a, b => decide (a ≤ b) | .eq, a, b => decide (a = b)
+
 inductive JE where
+  /-- A number; `char`: it is a character's. -/
+  | num (n : Nat) (char : Bool)
+  | ncmp (o : Cmp) (a b : JE)
   | var (x : String) | big (i : Int) | str (s : String) | bool (b : Bool) | null
   | obj (fs : List String) (es : List JE) | arr (es : List JE)
   /-- `{ ...e, f: v }` -/
@@ -158,7 +167,7 @@ def jop : Op → List J → Option J
   -- `BigInt.asUintN(w, a)`, and `Number` of it below 64 bits
   | .uOfNat w, [.big a] => if w = 64 then some (.big (a % 2 ^ 64)) else some (.num (a % 2 ^ w).toNat)
   | .uToNat w, [.num a] => if w = 64 then none else some (.big a)
-  | .uToNat _, [.big a] => some (.big a)
+  | .uToNat w, [.big a] => if w = 64 then some (.big a) else none
   -- 64 bits: `BigInt.asUintN(64, a + b)`; below, `& 0xff`, `& 0xffff` and `>>> 0` keep the low bits
   | .uAdd w, [.num a, .num b] => some (.num ((a + b) % 2 ^ w))
   | .uAdd _, [.big a, .big b] => some (.big ((a + b) % 2 ^ 64))
@@ -213,6 +222,8 @@ mutual
 inductive JEv (P : JProg) : JEnv → JE → J → Prop where
   | var {ρ x w} : ρ.lookup x = some w → JEv P ρ (.var x) w
   | big {ρ i} : JEv P ρ (.big i) (.big i)
+  | num {ρ n c} : JEv P ρ (.num n c) (.num n)
+  | ncmp {ρ o a b m n} : JEv P ρ a (.num m) → JEv P ρ b (.num n) → JEv P ρ (.ncmp o a b) (.bool (o.run m n))
   | str {ρ s} : JEv P ρ (.str s) (.str s)
   | bool {ρ b} : JEv P ρ (.bool b) (.bool b)
   | null {ρ} : JEv P ρ .null .null

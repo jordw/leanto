@@ -701,7 +701,7 @@ theorem main (hD : WF C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Goo
       cases h
       obtain ⟨ws, hw, hr⟩ := ih _ _ _ _ _ _ hs he
       obtain ⟨w, a, b⟩ := op_ok ht hr hrun
-      exact ⟨w, fun ρ' ha => .prim (hw ρ' ha) a, b⟩
+      exact ⟨w, fun ρ' ha => mkPrim_ok (hw ρ' ha) a, b⟩
   | case _ ha hx _ ih1 ih2 => exact case_st hD ih1 ha hx ih2
   | nil =>
     intro n u σ jρ js ts h _

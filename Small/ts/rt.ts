@@ -1,5 +1,6 @@
 // What generated TypeScript calls. One function per operation that has no
-// operator of its own; each is to be proved equal to the operation (Small/Core.lean).
+// operator of its own. `jop` (Small/JS.lean) says what each does, line by line;
+// Small/ToJSOps.lean proves that equal to the operation of Small/Core.lean.
 
 /** A list: `null` is empty. */
 export type List<A> = null | { readonly head: A; readonly tail: List<A> };
@@ -52,18 +53,16 @@ export function uShr64(a: bigint, b: bigint): bigint { return a >> (b & 63n); }
 
 /** By code points, as Lean compares strings; `<` compares UTF-16 units. */
 export function strLt(a: string, b: string): boolean {
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    const x = a.charCodeAt(i);
-    const y = b.charCodeAt(i);
-    if (x !== y) {
-      // a surrogate stands for a code point above every other unit's
-      const sx = x >= 0xd800 && x < 0xe000;
-      const sy = y >= 0xd800 && y < 0xe000;
-      return sx === sy ? x < y : sy;
-    }
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i)!;
+    const y = b.codePointAt(j)!;
+    if (x !== y) return x < y;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
   }
-  return a.length < b.length;
+  return i >= a.length && j < b.length;
 }
 export function strChars(s: string): List<number> {
   let r: List<number> = null;

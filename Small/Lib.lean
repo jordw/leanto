@@ -125,6 +125,31 @@ def flatMap (f : α → List β) (acc : List β) : List α → List β
   | [] => acc.reverse
   | x :: t => flatMap f ((f x).reverseAux acc) t
 
+def take (acc : List α) (n : Nat) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if n = 0 then acc.reverse else take (x :: acc) (n - 1) t
+def takeWhile (p : α → Bool) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if p x then takeWhile p (x :: acc) t else acc.reverse
+def zipWith {γ : Type} (f : α → β → γ) (acc : List γ) : List α → List β → List γ
+  | x :: t, y :: u => zipWith f (f x y :: acc) t u
+  | _, _ => acc.reverse
+
+theorem take_go (xs : List α) : ∀ n acc, take acc n xs = acc.reverse ++ xs.take n := by
+  induction xs with
+  | nil => intro n acc; simp [take]
+  | cons x _ ih => intro n acc; cases n <;> simp [take, ih]
+theorem takeWhile_go (p : α → Bool) (xs : List α) : ∀ acc, takeWhile p acc xs = acc.reverse ++ xs.takeWhile p := by
+  induction xs with
+  | nil => intro acc; simp [takeWhile]
+  | cons x _ ih => intro acc; cases h : p x <;> simp [takeWhile, ih, h]
+theorem zipWith_go {γ : Type} (f : α → β → γ) (xs : List α) : ∀ ys acc, zipWith f acc xs ys = acc.reverse ++ xs.zipWith f ys := by
+  induction xs with
+  | nil => intro ys acc; simp [zipWith]
+  | cons x _ ih => intro ys acc; cases ys <;> simp [zipWith, ih]
+theorem take_eq (n : Nat) (xs : List α) : xs.take n = take [] n xs := by simp [take_go]
+theorem takeWhile_eq (p : α → Bool) (xs : List α) : xs.takeWhile p = takeWhile p [] xs := by simp [takeWhile_go]
+theorem zipWith_eq {γ : Type} (f : α → β → γ) (xs : List α) (ys : List β) : xs.zipWith f ys = zipWith f [] xs ys := by simp [zipWith_go]
 theorem length_go (xs : List α) : ∀ n, length n xs = n + xs.length := by
   induction xs with
   | nil => intro n; rfl
@@ -256,6 +281,7 @@ theorem strCompare (a b : String) : compare a b = if a < b then .lt else if a = 
       | lt => exact absurd (Std.compare_eq_lt.mp hc) h
       | eq => exact absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mp hc) e
       | gt => rfl
+theorem bne_ {α : Type} [BEq α] (a b : α) : (a != b) = !(a == b) := rfl
 theorem natCast (n : Nat) : @Nat.cast Int instNatCastInt n = Int.ofNat n := rfl
 theorem natCast' (n : Nat) : @IntCast.intCast Int instIntCastInt (Int.ofNat n) = Int.ofNat n := rfl
 theorem ofNat_val {n : Nat} (h : n < 55296) : (Char.ofNat n).val.toNat = n := by
@@ -303,7 +329,7 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
   (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
   (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
-  (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
+  (``bne, none, ``AsOp.bne_), (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
   (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
   (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
   (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
@@ -313,6 +339,7 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
 def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.length, ``Loop.length_eq), (``List.map, ``Loop.map_eq), (``List.filter, ``Loop.filter_eq),
   (``List.filterMap, ``Loop.filterMap_eq), (``List.flatMap, ``Loop.flatMap_eq), (``List.append, ``Loop.append_eq),
-  (``List.foldr, ``Loop.foldr_eq), (``Array.map, ``Loop.arrayMap_eq)]
+  (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq),
+  (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
 
 end Small

@@ -10,3 +10,5 @@ bin/dev --dev lake build Small.Ops Small.Paxos Small.Cart Small.Reject Small.Sho
 bin/dev bash -c "cd $out && tsc -p ."
 bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json
 node Small/ts/ops.test.mts $out/ops.json
+bin/dev --dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json
+node Small/ts/samples.test.mts $out/samples.json

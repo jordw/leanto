@@ -100,6 +100,57 @@ theorem arm_env {D l d t c fs vs js JP u jρ j σ ρ} (hok : okShape D d = true)
 
 /-! ## Conditions -/
 
+theorem charToNat_inv {v i} (h : jop .charToNat [v] = some (.big i)) : ∃ n : Nat, v = .num n ∧ i = n := by
+  cases v <;> simp [jop] at h
+  exact ⟨_, rfl, h.symm⟩
+theorem uToNat_inv {w v i} (hw : w ≠ 64) (h : jop (.uToNat w) [v] = some (.big i)) : ∃ n : Nat, v = .num n ∧ i = n := by
+  cases v <;> simp [jop, hw] at h
+  exact ⟨_, rfl, h.symm⟩
+theorem cmp_inv {o c v v' w} (hc : cmpOf o = some c) (h : jop o [v, v'] = some w) :
+    ∃ i j : Int, v = .big i ∧ v' = .big j ∧ ∀ m n : Nat, i = m → j = n → w = .bool (c.run m n) := by
+  cases o <;> simp only [cmpOf, Option.some.injEq, reduceCtorEq] at hc <;> subst hc <;>
+    cases v <;> cases v' <;> simp [jop] at h <;>
+    (refine ⟨_, _, rfl, rfl, ?_⟩; intro m n hm hn; subst hm hn; rw [← h]; simp [Cmp.run] <;> omega)
+
+theorem asNum_ok {P ρ c e x i} (hx : asNum c e = some x) (h : JEv P ρ e (.big i)) :
+    ∃ n : Nat, i = n ∧ JEv P ρ x (.num n) := by
+  unfold asNum at hx
+  split at hx
+  · cases hx; cases h; rename_i h1 h2; cases h1; rename_i h1 h3; cases h3
+    obtain ⟨n, rfl, hn⟩ := charToNat_inv h2
+    exact ⟨n, hn, h1⟩
+  · split at hx
+    · cases hx
+    · rename_i hw; cases hx; cases h; rename_i h1 h2; cases h1; rename_i h1 h3; cases h3
+      obtain ⟨n, rfl, hn⟩ := uToNat_inv hw h2
+      exact ⟨n, hn, h1⟩
+  · split at hx
+    · rename_i hi; cases hx; cases h; exact ⟨i.toNat, by omega, .num⟩
+    · cases hx
+  · cases hx
+
+theorem mkPrim_ok {P ρ o js ws w} (h : JEvs P ρ js ws) (hw : jop o ws = some w) : JEv P ρ (mkPrim o js) w := by
+  unfold mkPrim
+  split
+  · split
+    · rename_i i hi
+      cases h; rename_i h1 h2; cases h1; cases h2
+      have hv := hi.2
+      simp only [Nat.isValidChar] at hv
+      simp only [jop, Option.some.injEq] at hw
+      rw [if_pos (by omega)] at hw; subst hw; exact .num
+    · exact .prim h hw
+  · split
+    · rename_i a b _ _ _ c x y hc hx hy
+      cases h; rename_i h1 h2; cases h2; rename_i h2 h3; cases h3
+      obtain ⟨i, j, rfl, rfl, hrun⟩ := cmp_inv hc hw
+      obtain ⟨m, hm, hm'⟩ := asNum_ok hx h1
+      obtain ⟨n, hn, hn'⟩ := asNum_ok hy h2
+      rw [hrun m n hm hn]
+      exact .ncmp hm' hn'
+    · exact .prim h hw
+  · exact .prim h hw
+
 theorem mkNot_ok {P ρ e b} (h : JEv P ρ e (.bool b)) : JEv P ρ (mkNot e) (.bool !b) := by
   unfold mkNot
   split
