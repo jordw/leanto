@@ -590,6 +590,7 @@ partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
       | some false, _ | _, some false => return some false
       | _, _ => return none
     | .array_to_list, [t] => return (← kindOf t).map (!·)
+    | .panic_unless, [_, _, v] => kindOf v
     | _, _ => return ofTy (← typeOf e)
   -- a call: its signature's result, whatever its type variables are
   | .call f _ => match (← read).sigs[f]? with
@@ -941,6 +942,15 @@ partial def seqSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
     if (← kindOf t) == some true then return none
     if ← known t then return some (.cat [A "isinstance(", .hole [0, 0] 1, A s!", {← rt "Cons"})"] 16)
     return some (.cat [A "not ", .cat [A s!"{← rt "list_is_empty"}(", .hole [0, 0] 1, A ")"] 16] 5)
+  -- a list cursor's step on a list known to be one (Leanto/IR/ListCursors.lean): the
+  -- cell itself, no call (`Nil.tail` is `NIL`, as `cons_drop` of it)
+  | .list_done, [t, .lit (.nat 0)] =>
+    if ← known t then return some (.cat [A "isinstance(", H 0 1, A s!", {← rt "Nil"})"] 16)
+    else r op.name
+  | .list_at, [t, .lit (.nat 0)] =>
+    if ← known t then return some (.cat [H 0 16, A ".head"] 16) else r op.name
+  | .list_drop, [t, .lit (.nat 1)] =>
+    if ← known t then return some (.cat [H 0 16, A ".tail"] 16) else r op.name
   -- a list known to be one: the runtime's functions on cons cells (`rt.cons_…`, not
   -- overloaded: mypy solves an overload's type variables member by member of
   -- `rt.Cons[A] | rt.Nil`); a sequence of unknown kind: the dispatching ones

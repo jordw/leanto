@@ -93,6 +93,17 @@ class Nil:
 
     __slots__ = ()
 
+    @property
+    def head(self) -> Never:
+        """`[]` has no first element: as `cons_at` past the end."""
+        raise IndexError("list_at past the end")
+
+    @property
+    def tail(self) -> "Nil":
+        """The list after the first element of `[]`: `[]` (`List.drop 1 [] = []`;
+        a list cursor's step, `xs.tail`, on a list known to be one)."""
+        return self
+
     def __iter__(self) -> Iterator[Never]:
         return iter(())
 
