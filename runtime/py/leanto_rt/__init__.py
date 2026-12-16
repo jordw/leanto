@@ -99,7 +99,7 @@ class Nil:
         raise IndexError("list_at past the end")
 
     @property
-    def tail(self) -> "Nil":
+    def tail(self) -> Nil:
         """The list after the first element of `[]`: `[]` (`List.drop 1 [] = []`;
         a list cursor's step, `xs.tail`, on a list known to be one)."""
         return self

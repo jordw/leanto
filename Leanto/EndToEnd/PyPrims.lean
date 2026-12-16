@@ -29,7 +29,8 @@ def pyLinkedPrims : List Prim := [
   .bool_not, .bool_and, .bool_or,
   .string_append, .string_eq, .char_eq,
   .prod_mk, .prod_fst, .prod_snd,
-  .list_nil, .list_cons, .list_length, .list_is_empty]
+  .list_nil, .list_cons, .list_length, .list_is_empty,
+  .option_none, .option_some, .option_is_some, .option_is_none, .option_get_d]
 
 def pyLinked (op : Prim) : Bool := pyLinkedPrims.any fun q => decide (q = op)
 

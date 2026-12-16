@@ -100,6 +100,36 @@ def pyIdx0 (t : Val × Val) : Val := t.1
 def pyIdx1 (t : Val × Val) : Val := t.2
 
 
+/-! ## Options: `rt.Some(v)` or `None`
+
+Inside generated code an IR option is `rt.Some(v)` or `None` at every type, nested options
+included (runtime/py/leanto_rt/__init__.py, "Lists and options"). -/
+
+/- source: runtime/py/leanto_rt/__init__.py
+@dataclass(frozen=True, slots=True)
+class Some[A]:
+-/
+-- model: `None` is the option with no value and `rt.Some(v)` the option of `v` (the runtime's
+-- frozen dataclass, quoted above, whose one field `value` is `v`); `o is None` holds of `None`
+-- only and `o is not None` is its negation (Python reference, "Identity comparisons": `None` is
+-- one object, and a `Some` is never it); `o.value` of `Some(v)` is `v`.
+def pyNoneOpt : Option Val := none
+def pySomeOpt (v : Val) : Option Val := some v
+def pyIsNone (o : Option Val) : Bool := o.isNone
+def pyIsNotNone (o : Option Val) : Bool := !pyIsNone o
+
+/- source: runtime/py/leanto_rt/__init__.py
+def option_get_d[A](o: Some[A] | None, d: A) -> A:
+    return d if o is None else o.value
+-/
+/-- `rt.option_get_d(o, d)`, and its inline spelling `d if o is None else o.value` (the same
+expression, for `o` a variable). -/
+def rt_option_get_d (o : Option Val) (d : Val) : Val :=
+  if pyIsNone o then d else
+  match o with
+  | some v => v
+  | none => d
+
 /-! ## Lists and arrays: chains of cons cells and tuples
 
 Inside generated code an IR list is a chain of the runtime's cons cells and an IR
@@ -403,6 +433,19 @@ def PyLink : Prim → Prop
         pyNot (pyIsNil xs) = pyIsCons xs) ∧
       (∀ t, a = .array t → v = .bool (pyEq (pyLen t.toList) 0) ∧
         pyNot (pyEq (pyLen t.toList) 0) = pyNeInt (pyLen t.toList) 0)
+  -- `None`, `rt.Some(a)`, `o is not None`, `o is None`, and `rt.option_get_d(o, d)` or
+  -- `d if o is None else o.value`
+  | .option_none => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt pyNoneOpt
+  | .option_some => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (pySomeOpt a)
+  | .option_is_some => ∀ (o : Option Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .option_is_some [.opt o]) p s = .ok (v, s') → v = .bool (pyIsNotNone o)
+  | .option_is_none => ∀ (o : Option Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .option_is_none [.opt o]) p s = .ok (v, s') → v = .bool (pyIsNone o)
+  | .option_get_d => ∀ (o : Option Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .option_get_d [.opt o, d]) p s = .ok (v, s') →
+      v = rt_option_get_d o d
   | _ => False
 where
   /-- `rt.nat_pow` on ints (the exponent of a `Nat` power is nonnegative). -/
@@ -623,6 +666,48 @@ theorem link_list_is_empty : PyLink .list_is_empty := by
       simp [this]
 
 /-- **Link 4 for Python**: every primitive of the table has its link. -/
+theorem link_option_none : PyLink .option_none := by
+  intro ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem link_option_some : PyLink .option_some := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  exact (runM_pure_ok' h).1
+
+theorem link_option_is_some : PyLink .option_is_some := by
+  intro o ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  simp only [optOf] at hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  cases r <;> rfl
+
+theorem link_option_is_none : PyLink .option_is_none := by
+  intro o ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  simp only [optOf] at hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  rfl
+
+theorem link_option_get_d : PyLink .option_get_d := by
+  intro o d ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  simp only [optOf] at hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  cases r <;> rfl
+
 theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   cases op
   case nat_add => exact link_nat_add
@@ -661,6 +746,11 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case list_cons => exact link_list_cons
   case list_length => exact link_list_length
   case list_is_empty => exact link_list_is_empty
+  case option_none => exact link_option_none
+  case option_some => exact link_option_some
+  case option_is_some => exact link_option_is_some
+  case option_is_none => exact link_option_is_none
+  case option_get_d => exact link_option_get_d
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py

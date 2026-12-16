@@ -1004,7 +1004,9 @@ partial def seqSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
   | .option_some, [_] => r "Some"
   | .option_is_some, [_] => return some (.cat [H 0 7, A " is not None"] 6)
   | .option_is_none, [_] => return some (.cat [H 0 7, A " is None"] 6)
-  | .option_get_d, [.var _, _] =>
+  -- inline only when the default is a variable or a literal: the conditional
+  -- evaluates it only when `o` is `None`, the IR always (`evalPrim` takes values)
+  | .option_get_d, [.var _, .var _] | .option_get_d, [.var _, .lit _] =>
     return some (.cat [H 1 3, A " if ", H 0 7, A " is None else ", H 0 16, A ".value"] 2)
   | .option_get_d, [_, _] => r "option_get_d"
   | .option_map, [_, _] => r "option_map"
