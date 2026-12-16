@@ -34,7 +34,6 @@ theorem map_iff' {m : Std.HashMap.Raw Key Val} :
   · rintro ⟨hw, h⟩; exact ⟨hw, (vals_iff hw).mp h⟩
   · rintro ⟨hw, h⟩; exact ⟨hw, (vals_iff hw).mpr h⟩
 
-omit in
 theorem ok_empty : MapsOk (.map (∅ : Std.HashMap.Raw Key Val)) :=
   map_iff.mpr ⟨Std.HashMap.Raw.WF.empty, by simp [Std.HashMap.Raw.toList_empty]⟩
 
@@ -69,7 +68,6 @@ theorem ok_erase {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) {k : Key} :
   · cases ha
   · exact hm a w ha
 
-omit in
 theorem ok_filter {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) {f : Key → Val → Bool} :
     MapsOk (.map (m.filter f)) := by
   obtain ⟨hw, hm⟩ := map_iff.mp h
@@ -91,7 +89,6 @@ theorem ok_ofList {l : List (Key × Val)} (hl : ∀ p ∈ l, MapsOk p.2) :
   · cases hpw; exact hl p hp
   · cases hpw
 
-omit in
 theorem values_eq (m : Std.HashMap.Raw Key Val) : m.values = m.toList.map Prod.snd := by
   simp only [Std.HashMap.Raw.values, Std.HashMap.Raw.toList,
     Std.DHashMap.Internal.Raw.values_eq_values_toListModel,
@@ -100,14 +97,12 @@ theorem values_eq (m : Std.HashMap.Raw Key Val) : m.values = m.toList.map Prod.s
   | nil => rfl
   | cons x xs ih => simp only [Std.Internal.List.values, ih]; rfl
 
-omit in
 theorem ok_values {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) : ∀ v ∈ m.values, MapsOk v := by
   rw [values_eq]
   intro v hv
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
   exact (map_iff.mp h).2 p hp
 
-omit in
 theorem ok_toList {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) : ∀ p ∈ m.toList, MapsOk p.2 :=
   (map_iff.mp h).2
 
