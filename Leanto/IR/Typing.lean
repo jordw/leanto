@@ -248,6 +248,7 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
   | .string_replace, _, _ => some ([.string, .string, .string], .string)
   | .string_get, _, _ => some ([.string, .nat], .char)
   | .string_extract, _, _ => some ([.string, .nat, .nat], .string)
+  | .string_is_valid, _, _ => some ([.string, .nat], .bool)
   | .string_to_utf8, _, _ => un .string (.array (.uint 8))
   | .string_find, _, _ => some ([.string, .fn [.char] .bool, .nat], .nat)
   | .string_find_str, _, _ => some ([.string, .string, .nat], .nat)
@@ -462,9 +463,12 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
 
 /-- A fixed-width primitive reads a numeric literal operand at its width
 (`literalsAs`; `of_nat`, `of_int`, `of_bool`, `of_uint` keep theirs, and a
-signed `pow` its exponent). -/
+signed `pow` its exponent); a numeral at an `index` operand is the `.nat` an
+index is. -/
 def litOperand (op : Prim) (i : Nat) (e : Expr) (t : Ty) : Bool :=
   match e, t, op with
+  -- an index is a `.nat`: a numeral is one as it is
+  | .lit (.nat _), .index, _ => true
   | .lit (.nat _), .uint b, .uint b' o => b == b' && o != "of_nat"
   | .lit (.nat _), .sint b, .sint b' o =>
     b == b' && !["of_nat", "of_int", "of_bool", "of_uint"].contains o && !(o == "pow" && i == 1)
