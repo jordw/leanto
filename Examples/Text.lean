@@ -7,17 +7,19 @@ cutting it at a separator.
 
 namespace Examples.Text
 
-/-- The UTF-8 bytes of a character, as numbers below 256. -/
-def utf8Char (c : Char) : List Nat :=
+/-- FNV-1a: one more byte, a number below 256. -/
+def fnvByte (h : UInt32) (b : Nat) : UInt32 := (h ^^^ UInt32.ofNat b) * 16777619
+
+/-- FNV-1a: the UTF-8 bytes of one more character. -/
+def fnvChar (h : UInt32) (c : Char) : UInt32 :=
   let n := c.toNat
-  if n < 0x80 then [n]
-  else if n < 0x800 then [0xc0 + n / 0x40, 0x80 + n % 0x40]
-  else if n < 0x10000 then [0xe0 + n / 0x1000, 0x80 + n / 0x40 % 0x40, 0x80 + n % 0x40]
-  else [0xf0 + n / 0x40000, 0x80 + n / 0x1000 % 0x40, 0x80 + n / 0x40 % 0x40, 0x80 + n % 0x40]
+  if n < 0x80 then fnvByte h n
+  else if n < 0x800 then fnvByte (fnvByte h (0xc0 + n / 0x40)) (0x80 + n % 0x40)
+  else if n < 0x10000 then fnvByte (fnvByte (fnvByte h (0xe0 + n / 0x1000)) (0x80 + n / 0x40 % 0x40)) (0x80 + n % 0x40)
+  else fnvByte (fnvByte (fnvByte (fnvByte h (0xf0 + n / 0x40000)) (0x80 + n / 0x1000 % 0x40)) (0x80 + n / 0x40 % 0x40)) (0x80 + n % 0x40)
 
 /-- 32-bit FNV-1a over the UTF-8 bytes of a string (offset basis 2166136261, prime 16777619). -/
-def fnv1a (s : String) : UInt32 :=
-  s.toList.foldl (fun h c => (utf8Char c).foldl (fun h b => (h ^^^ UInt32.ofNat b) * 16777619) h) 2166136261
+def fnv1a (s : String) : UInt32 := s.toList.foldl fnvChar 2166136261
 
 /-- The parts of `cs` between the characters `sep`: one more part than there are `sep`s. -/
 def splitChar (sep : Char) : List Char → List (List Char)

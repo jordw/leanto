@@ -56,7 +56,7 @@ inductive Op where
   | uOfNat (w : Nat) | uToNat (w : Nat) | uAdd (w : Nat) | uSub (w : Nat) | uMul (w : Nat)
   | uXor (w : Nat) | uShr (w : Nat)
   | strEq | strLt | strAppend | strChars | strOfChars | natRepr | charToNat | charOfNat
-  | arrEmpty (t : Ty) | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList
+  | arrEmpty (t : Ty) | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList | arrAppend | arrSlice
   deriving Repr, DecidableEq, Inhabited
 
 def vBool (b : Bool) : V := enc b
@@ -117,6 +117,8 @@ def Op.run : Op → List V → Option V
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [v] => v.list?.map .arr
   | .arrToList, [.arr xs] => some (vList xs)
+  | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  | .arrSlice, [.arr xs, .nat a, .nat b] => some (.arr ((xs.drop a).take (b - a)))
   | _, _ => none
 
 inductive E where
@@ -271,6 +273,12 @@ theorem Op.arrSet_ok {α} [Enc α] (xs : Array α) (i : Nat) (x : α) (h : i < x
 theorem Op.arrPush_ok {α} [Enc α] (xs : Array α) (x : α) :
     Op.arrPush.run [enc xs, enc x] = some (enc (xs.push x)) := by
   simp [Op.run, enc, Enc.toV]
+
+theorem Op.arrAppend_ok {α} [Enc α] (xs ys : Array α) : Op.arrAppend.run [enc xs, enc ys] = some (enc (xs.append ys)) := by
+  simp [Op.run, enc, Enc.toV]
+theorem Op.arrSlice_ok {α} [Enc α] (xs : Array α) (a b : Nat) :
+    Op.arrSlice.run [enc xs, enc a, enc b] = some (enc (xs.extract a b)) := by
+  simp [Op.run, enc, Enc.toV, List.extract_eq_take_drop, List.map_drop, List.map_take]
 
 /-- `if h : c then x else y`. -/
 theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x : c → α} {y : ¬c → α}

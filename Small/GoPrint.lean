@@ -158,7 +158,7 @@ partial def tyOf (c : Ctx) : JE → P Ty
     | .charOfNat, _ => pure .char
     | .arrEmpty t, _ => pure (.arr t)
     | .arrGet, a :: _ => do arrOf (← tyOf c a)
-    | .arrSet, a :: _ | .arrPush, a :: _ => tyOf c a
+    | .arrSet, a :: _ | .arrPush, a :: _ | .arrAppend, a :: _ | .arrSlice, a :: _ => tyOf c a
     | .arrOfList, a :: _ => return .arr (← c.elem (← labelOf (← tyOf c a)))
     | .arrToList, a :: _ => do listL c (← arrOf (← tyOf c a))
     | _, _ => pure boolTy
@@ -444,6 +444,8 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
     return (s!"{paren 7 (← expr c (← tyOf c a) a)}[{i}]", 7)
   | .arrSet, [a, i, x] => do let e ← arrOf t; func c "rt.SetAt" [(t, a), (.nat, i), (e, x)] [e]
   | .arrPush, [a, x] => do let e ← arrOf t; func c "rt.Push" [(t, a), (e, x)] [e]
+  | .arrAppend, [a, b] => func c "rt.Append" [(t, a), (t, b)] []
+  | .arrSlice, [a, i, j] => func c "rt.Slice" [(t, a), (.nat, i), (.nat, j)] []
   | .arrOfList, [a] => do let e ← arrOf t; func c "rt.OfList" [(← listL c e, a)] [e]
   | .arrToList, [a] => do let e ← c.elem (← labelOf t); func c "rt.ToList" [(.arr e, a)] [e]
   | _, _ => throw s!"operation {opName o}"

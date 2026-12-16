@@ -182,7 +182,7 @@ func ver(s string) semver.Version { return *semver.VersionParse(s) }
 var funcs = map[string]any{
 	"nats": ops.Nats, "ints": ops.Ints, "intConv": ops.IntConv, "u8": ops.U8, "u16": ops.U16, "u32": ops.U32, "u64": ops.U64, "uConv": ops.UConv,
 	"strs": ops.Strs, "initials": ops.Initials, "digits": ops.Digits, "total": ops.Total, "shift": ops.Shift, "arrs": ops.Arrs, "noNats": ops.NoNats,
-	"churn": churn, "stockUp": ops.StockUp, "notes": ops.Notes, "lists": ops.Lists, "arrays": ops.Arrays, "stock": ops.Stock, "stockTotal": ops.StockTotal,
+	"churn": churn, "stockUp": ops.StockUp, "notes": ops.Notes, "lists": ops.Lists, "arrays": ops.Arrays, "slices": ops.Slices, "stock": ops.Stock, "stockTotal": ops.StockTotal,
 	"subtotal": cart.Subtotal, "tierPct": cart.TierPct,
 	"parse": money.Parse, "format": money.Format, "convertCents": money.ConvertCents, "percentOf": money.PercentOf, "splitCharge": money.SplitCharge,
 	"chargeRemainder": money.ChargeRemainder, "centsAdd": money.CentsAdd, "roundDiv": money.RoundDiv, "ledgerBalance": money.LedgerBalance,

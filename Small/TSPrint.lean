@@ -34,6 +34,8 @@ def opText (o : Op) (as : List (String × Nat)) : String × Nat :=
   | .arrEmpty _ => ("[]", 9)
   | .arrSize => (s!"BigInt({paren 9 a}.length)", 9)
   | .arrGet => (s!"{paren 9 a}[Number({b.1})]!", 9)
+  | .arrAppend => (s!"[...{a.1}, ...{b.1}]", 9)
+  | .arrSlice => (s!"{paren 9 a}.slice(Number({b.1}), Number({(as[2]?.getD ("", 9)).1}))", 9)
   | .arrPush => (s!"[...{a.1}, {b.1}]", 9)
   | .uOfNat n => w "uOfNat" n | .uAdd n => w "uAdd" n | .uSub n => w "uSub" n | .uMul n => w "uMul" n
   | .uXor n => w "uXor" n | .uShr n => w "uShr" n

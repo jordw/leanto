@@ -212,6 +212,9 @@ def jop : Op → List J → Option J
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
+  | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  -- `xs.slice(a, b)`, for `a` and `b` not negative
+  | .arrSlice, [.arr xs, .big a, .big b] => some (.arr ((xs.drop a.toNat).take (b.toNat - a.toNat)))
   | _, _ => none
 
 /-- JavaScript: BigInt for Nat, Int and 64 bits, numbers below that. -/

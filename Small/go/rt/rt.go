@@ -67,15 +67,27 @@ func StrLt(a, b string) bool {
 	}
 }
 
+// cells is a list of n elements to be filled in, next to each other in memory.
+func cells[T any](n int) []List[T] {
+	c := make([]List[T], n)
+	for i := 1; i < n; i++ {
+		c[i-1].Tail = &c[i]
+	}
+	return c
+}
+
 // StrChars is the characters of s.
 func StrChars(s string) *List[rune] {
-	var l *List[rune]
-	for s != "" {
-		c, n := utf8.DecodeLastRuneInString(s)
-		l = &List[rune]{c, l}
-		s = s[:len(s)-n]
+	if s == "" {
+		return nil
 	}
-	return l
+	c := cells[rune](utf8.RuneCountInString(s))
+	i := 0
+	for _, r := range s {
+		c[i].Head = r
+		i++
+	}
+	return &c[0]
 }
 
 // StrOfChars is the string of some characters.
@@ -120,9 +132,36 @@ func OfList[T any](l *List[T]) []T {
 
 // ToList is a slice as a list.
 func ToList[T any](xs []T) *List[T] {
-	var l *List[T]
-	for i := len(xs) - 1; i >= 0; i-- {
-		l = &List[T]{xs[i], l}
+	if len(xs) == 0 {
+		return nil
 	}
-	return l
+	c := cells[T](len(xs))
+	for i := range xs {
+		c[i].Head = xs[i]
+	}
+	return &c[0]
+}
+
+// Append is xs, then ys.
+func Append[T any](xs, ys []T) []T {
+	if len(ys) == 0 {
+		return xs
+	}
+	return append(xs[:len(xs):len(xs)], ys...)
+}
+
+func clampIndex(n Nat, length int) int {
+	if v, ok := n.Uint64(); ok && v < uint64(length) {
+		return int(v)
+	}
+	return length
+}
+
+// Slice is xs from start up to stop, as far as it goes.
+func Slice[T any](xs []T, start, stop Nat) []T {
+	a, b := clampIndex(start, len(xs)), clampIndex(stop, len(xs))
+	if a >= b {
+		return nil
+	}
+	return xs[a:b:b]
 }

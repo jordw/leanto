@@ -13,7 +13,7 @@ const churn = (k: number) => {
   return m;
 };
 const A: Record<string, ((x: any) => any)[]> = { nats: [B, B], ints: [B, B], intConv: [B, B], u8: [N, N], u16: [N, N], u32: [N, N], u64: [B, B], uConv: [N, B],
-  strs: [id, id], initials: [list], digits: [id], total: [B], shift: [N], arrs: [x => x.map(B), B, B], noNats: [], churn: [N], stockUp: [list], notes: [list], lists: [L, L], arrays: [x => x.map(B)], stock: [map, id, B], stockTotal: [map],
+  strs: [id, id], initials: [list], digits: [id], total: [B], shift: [N], arrs: [x => x.map(B), B, B], noNats: [], churn: [N], stockUp: [list], notes: [list], lists: [L, L], arrays: [x => x.map(B)], slices: [x => x.map(B), x => x.map(B), B, B], stock: [map, id, B], stockTotal: [map],
   subtotal: [xs => list(xs.map((x: any) => ({ unitCents: B(x.unitCents), qty: B(x.qty) })))], tierPct: [id] };
 const arr = (l: any) => { const r = []; for (; l !== null; l = l.tail) r.push(l.head); return r; };
 const out = (v: any): any => v !== null && v.head !== undefined ? arr(v).map(out) : v !== null && v.size !== undefined ? out(ops.stockList(v)) : typeof v === "bigint" || typeof v === "number" ? String(v) : Array.isArray(v) ? v.map(out) : v;

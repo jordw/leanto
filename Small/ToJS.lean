@@ -63,6 +63,8 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
   | .arrPush, [.arr t, t'] => if t = t' then some (.arr t) else none
   | .arrOfList, [.data l] => (elemOf D l).map .arr
   | .arrToList, [.arr t] => listOf D t
+  | .arrAppend, [.arr t, .arr t'] => if t = t' then some (.arr t) else none
+  | .arrSlice, [.arr t, .nat, .nat] => some (.arr t)
   | _, _ => none
 
 /-! ## Expressions -/

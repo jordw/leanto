@@ -53,6 +53,22 @@ theorem replicate_set {t : Ty} {xs js x j} (h : RepL D (List.replicate xs.length
       | zero => simpa [List.replicate_succ] using RepL.cons hx h2
       | succ i => exact .cons h1 (ih h2 i)
 
+theorem replicate_append {t : Ty} {xs js ys ks} (h : RepL D (List.replicate xs.length t) xs js)
+    (h' : RepL D (List.replicate ys.length t) ys ks) : RepL D (List.replicate (xs ++ ys).length t) (xs ++ ys) (js ++ ks) := by
+  induction xs generalizing js with
+  | nil => cases h; simpa using h'
+  | cons a xs ih => cases h with | cons h1 h2 => exact .cons h1 (ih h2)
+theorem replicate_drop {t : Ty} {xs js} (h : RepL D (List.replicate xs.length t) xs js) :
+    ∀ n, RepL D (List.replicate (xs.drop n).length t) (xs.drop n) (js.drop n) := by
+  induction xs generalizing js with
+  | nil => intro n; cases h; simpa using RepL.nil
+  | cons a xs ih => cases h with | cons h1 h2 => intro n; cases n with | zero => exact .cons h1 h2 | succ n => exact ih h2 n
+theorem replicate_take {t : Ty} {xs js} (h : RepL D (List.replicate xs.length t) xs js) :
+    ∀ n, RepL D (List.replicate (xs.take n).length t) (xs.take n) (js.take n) := by
+  induction xs generalizing js with
+  | nil => intro n; cases h; simpa using RepL.nil
+  | cons a xs ih => cases h with | cons h1 h2 => intro n; cases n with | zero => exact .nil | succ n => exact .cons h1 (ih h2 n)
+
 theorem list_def {l t} (h : elemOf D l = some t) : D.get l = some (listDef t l) := by
   unfold elemOf at h
   cases hd : D.get l with

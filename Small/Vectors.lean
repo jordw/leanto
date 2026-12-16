@@ -37,6 +37,7 @@ def rows : List Json :=
   ss.map (fun s => row "digits" [j s] (digits s)) ++
   ns.map (fun n => row "total" [j n] (total n)) ++
   ["a", (Char.ofNat 0xD7FF).toString, (Char.ofNat 0x10FFFF).toString, "\uFFFF"].map (fun s => row "shift" [j s.front] (shift s.front)) ++
+  ((List.range 6).flatMap fun a => [0, 1, 3, 4, 2 ^ 70].map fun b => row "slices" [j #[5, 6, 7, 8], j #[1, 2], j a, j b] (slices #[5, 6, 7, 8] #[1, 2] a b)) ++
   (List.range 5).map (fun i => row "arrs" [j #[5, 6, 7], j i, j 9] (arrs #[5, 6, 7] i 9)) ++
   [row "noNats" [] noNats] ++
   (List.range 17).flatMap (fun n => [

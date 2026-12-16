@@ -400,10 +400,6 @@ theorem getLast_eq (xs : List α) : xs.getLast? = xs.foldl (fun _ x => some x) n
       intro o; rw [List.foldl_cons, ih]
       cases xs <;> simp [List.getLast?_cons]
   rw [this]; split <;> simp_all
-theorem arrAppend (xs ys : Array α) : xs.append ys = (xs.toList ++ ys.toList).toArray := by
-  apply Array.toList_inj.mp; simp
-theorem arrExtract (xs : Array α) (a b : Nat) : xs.extract a b = ((xs.toList.drop a).take (b - a)).toArray := by
-  apply Array.toList_inj.mp; simp [List.extract_eq_take_drop]
 theorem arrSetBang (xs : Array α) (i : Nat) (x : α) : xs.set! i x = if h : i < xs.size then xs.set i x h else xs := by
   simp only [Array.set!, Array.setIfInBounds]
 theorem arrModify (xs : Array α) (i : Nat) (f : α → α) :
@@ -417,10 +413,12 @@ theorem arrModify (xs : Array α) (i : Nat) (f : α → α) :
       have hj : i < xs.size := by simpa using h1
       simp [hj]
     · split <;> simp_all [Array.getElem_set]
-theorem arrEraseBang (xs : Array α) (i : Nat) : xs.eraseIdx! i = if i < xs.size then (xs.toList.eraseIdx i).toArray else #[] := by
+theorem arrEraseBang (xs : Array α) (i : Nat) :
+    xs.eraseIdx! i = if i < xs.size then (xs.extract 0 i).append (xs.extract (i + 1) xs.size) else #[] := by
   unfold Array.eraseIdx!
   split
-  · apply Array.toList_inj.mp; simp [*]
+  · apply Array.toList_inj.mp; simp [List.eraseIdx_eq_take_drop_succ, List.extract_eq_take_drop]
+    rw [List.take_of_length_le (by simp)]
   · rfl
 theorem arrAll (xs : Array α) (p : α → Bool) : xs.all p = xs.toList.all p := by simp
 theorem arrAny (xs : Array α) (p : α → Bool) : xs.any p = xs.toList.any p := by simp
@@ -631,8 +629,8 @@ def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.length, ``Loop.length_eq), (``List.map, ``Loop.map_eq), (``List.filter, ``Loop.filter_eq),
   (``List.filterMap, ``Loop.filterMap_eq), (``List.flatMap, ``Loop.flatMap_eq), (``List.append, ``Loop.append_eq),
   (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq), (``List.getLast?, ``Loop.getLast_eq),
-  (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq), (``Array.append, ``Loop.arrAppend),
-  (``Array.extract, ``Loop.arrExtract), (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
+  (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq),
+  (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
   (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
 

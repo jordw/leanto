@@ -35,6 +35,7 @@ def notes (names : List String) : List Nat :=
   names.map (noteFor m) ++ [noteFor m "absent"]
 def lists (xs ys : List Nat) : List Nat × List Nat × List Nat × Nat × Nat :=
   (xs ++ ys, xs.filter (· < 100), xs.flatMap (fun x => [x, x]), (xs.map (· + 1)).length, ys.foldr (fun a b => a - b) 3)
+def slices (xs ys : Array Nat) (a b : Nat) : Array Nat × Array Nat × Array Nat := (xs ++ ys, xs.extract a b, if a < xs.size then xs.eraseIdx! a else xs)
 def arrays (xs : Array Nat) : Array Nat × List Nat := (xs.map (· + 1), xs.toList)
 #small stockUp
 #small remove
@@ -42,6 +43,7 @@ def arrays (xs : Array Nat) : Array Nat × List Nat := (xs.map (· + 1), xs.toLi
 #small notes
 #small lists
 #small arrays
+#small slices
 #small nats
 #small ints
 #small intConv

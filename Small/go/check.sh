@@ -2,7 +2,7 @@
 # Proofs, then the generated Go: compiled, and compared with Lean's own answers.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-out=.lake/go-new; mkdir -p $out/rt $out/check
+out=.lake/go-new; rm -rf $out/rt $out/check; mkdir -p $out/rt $out/check
 cp Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
 printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
 touch Small/ShowGo.lean

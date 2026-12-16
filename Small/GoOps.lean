@@ -70,6 +70,9 @@ def gop : Op → List J → Option J
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
+  | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  -- rt.Slice: each end is brought within the slice first
+  | .arrSlice, [.arr xs, .gnat a, .gnat b] => some (.arr ((xs.drop a.val).take (b.val - a.val)))
   | _, _ => none
 
 @[reducible] def goLang : Lang where
@@ -412,6 +415,23 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     obtain ⟨xs, ys, rfl, rfl, h2⟩ := rep_arr h1
     simp only [Op.run, Option.some.injEq] at hv; subst hv
     exact ⟨_, rfl, list_rep hl h2⟩
+  · -- arrAppend
+    split at h
+    · cases h; subst_vars
+      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
+      obtain ⟨xs, js, rfl, rfl, h3⟩ := rep_arr h1
+      obtain ⟨ys, ks, rfl, rfl, h4⟩ := rep_arr h2
+      simp only [Op.run, Option.some.injEq] at hv; subst hv
+      exact ⟨_, rfl, .arr (replicate_append h3 h4)⟩
+    · cases h
+  · -- arrSlice
+    cases h
+    obtain ⟨_, _, _, _, _, _, rfl, rfl, h1, h2, h3⟩ := repL3 hr
+    obtain ⟨xs, js, rfl, rfl, h4⟩ := rep_arr h1
+    obtain ⟨a, rfl, rfl⟩ := rep_nat h2
+    obtain ⟨b, rfl, rfl⟩ := rep_nat h3
+    simp only [Op.run, Option.some.injEq] at hv; subst hv
+    exact ⟨_, rfl, .arr (by simpa only [(natOf_spec _).2] using replicate_take (replicate_drop h4 a) (b - a))⟩
   · cases h
 
 
