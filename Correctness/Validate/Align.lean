@@ -71,6 +71,27 @@ syntax (name := leantoAlign) "leanto_align " tacticSeq : tactic
         changed := true
       catch _ => continue
     unless changed do throwError "leanto_align: no pair of lambdas proved equal"
-    replaceMainGoal [goal]
+    -- the two sides may now be the same
+    try
+      withReducible goal.refl
+      replaceMainGoal []
+    catch _ => replaceMainGoal [goal]
+
+/-- `leanto_lambdas`: `leanto_align` at every depth. Each pair of lambdas is
+introduced (`funext`) and closed by splitting the left one's `match` or `if`
+and rewriting the other side by the case's equation (or `simp_all`), or by
+`leanto_lambdas` on the lambdas inside it: the
+source's `fun a b => match f a b with | some i => … | none => …` against the
+transcription's same match with its arms in another order, under
+`Array.all`, which `rfl` does not see through. -/
+syntax (name := leantoLambdas) "leanto_lambdas" : tactic
+
+macro_rules
+  | `(tactic| leanto_lambdas) =>
+    `(tactic| leanto_align (funext; first
+        | (split <;> (rename_i h; simp only [h]); done)
+        | (split <;> simp_all; done)
+        | (simp_all; done)
+        | (leanto_lambdas; done)))
 
 end Correctness.Validate.Align
