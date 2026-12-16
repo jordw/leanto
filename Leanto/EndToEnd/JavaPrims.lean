@@ -44,7 +44,11 @@ def javaLinkedPrims : List Prim := [
   -- the signed operations and conversions, at each width
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_int", "to_nat", "of_nat", "of_int",
-      "to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint w op)
+      "to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint w op) ++
+  -- the `double` operations
+  ([.add, .sub, .mul, .div, .neg, .floor, .ceil, .abs, .sqrt, .eq, .lt, .le, .is_nan, .is_inf,
+    .is_finite, .to_bits, .of_bits, .from_uint8, .from_uint16, .from_uint32, .from_uint64,
+    .from_int8, .from_int16, .from_int32, .from_int64].map Prim.float)
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 
