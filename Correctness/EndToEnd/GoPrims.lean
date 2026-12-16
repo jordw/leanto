@@ -617,6 +617,35 @@ func SIntToNat[T Signed](a T) Nat {
 -/
 def goSIntToNat (i : Int) : GoNat := if i < 0 then ⟨0, none⟩ else ⟨i.toNat, none⟩
 
+-- model: `+`, `-`, `*` on `intN` wrap in two's complement at the width N and `a / b` truncates toward
+-- zero (the Go specification, "Arithmetic operators", "Integer overflow": "the resulting value exists and
+-- is deterministically defined by the signed integer representation"; "if the dividend x is the most
+-- negative value for the int type of x, the quotient q = x / -1 is equal to x"), as at `int64`.
+def goSAddW (w : Nat) (a b : Int) : Int := wrapS w (a + b)
+def goSSubW (w : Nat) (a b : Int) : Int := wrapS w (a - b)
+def goSMulW (w : Nat) (a b : Int) : Int := wrapS w (a * b)
+/- source: runtime/go/rt/rt.go
+func SDiv[T Signed](a, b T) T {
+	if b == 0 {
+		return 0
+	}
+	return a / b
+}
+-/
+def goSDivW (w : Nat) (a b : Int) : Int := if b = 0 then 0 else wrapS w (goQuo a b)
+
+/-- A binary `sintN` primitive is the host's `f` (on operands in range). -/
+def SBinW (w : Nat) (op : String) (f : Int → Int → Int) : Prop :=
+  ∀ (a b : Int), -2 ^ (w - 1) ≤ a → a < 2 ^ (w - 1) → -2 ^ (w - 1) ≤ b → b < 2 ^ (w - 1) →
+    ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint w op) [.sint w a, .sint w b]) p s = .ok (v, s') → v = .sint w (f a b)
+
+/-- A `sintN` comparison is the host's `f`. -/
+def SRelW (w : Nat) (op : String) (f : Int → Int → Bool) : Prop :=
+  ∀ (a b : Int), -2 ^ (w - 1) ≤ a → a < 2 ^ (w - 1) → -2 ^ (w - 1) ≤ b → b < 2 ^ (w - 1) →
+    ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint w op) [.sint w a, .sint w b]) p s = .ok (v, s') → v = .bool (f a b)
+
 /-- A signed width Go has (`int8` .. `int64`). -/
 def SConv (s t : Nat) (op : String) : Prop :=
   ∀ (i : Int), -2 ^ (s - 1) ≤ i → i < 2 ^ (s - 1) → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
@@ -659,6 +688,14 @@ def GoLinkS : Nat → String → Prop
   | 64, "eq" => SRel "eq" goSEq
   | 64, "lt" => SRel "lt" goSLt
   | 64, "le" => SRel "le" goSLe
+  | w, "add" => SBinW w "add" (goSAddW w)
+  | w, "sub" => SBinW w "sub" (goSSubW w)
+  | w, "mul" => SBinW w "mul" (goSMulW w)
+  | w, "div" => SBinW w "div" (goSDivW w)
+  | w, "mod" => SBinW w "mod" sMod
+  | w, "eq" => SRelW w "eq" goSEq
+  | w, "lt" => SRelW w "lt" goSLt
+  | w, "le" => SRelW w "le" goSLe
   | s, "to_sint8" => SConv s 8 "to_sint8"
   | s, "to_sint16" => SConv s 16 "to_sint16"
   | s, "to_sint32" => SConv s 32 "to_sint32"
@@ -2763,6 +2800,411 @@ theorem link_string_singleton : GoLink .string_singleton := by
   rw [e] at h
   exact (Prod.mk.inj (Except.ok.inj h)).1.symm
 
+theorem sint8_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "add") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.sint 8 ((Int8.ofInt a).add (Int8.ofInt b)).toInt, s) := by rfl
+theorem link_sint8_add : GoLink (.sint 8 "add") := by
+  show GoLinkS 8 "add"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_add_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  show (Int8.ofInt a + Int8.ofInt b).toInt = _
+  rw [Int8.toInt_add, Int8.toInt_ofInt, Int8.toInt_ofInt, sbmod8 a ha1 ha2, sbmod8 b hb1 hb2]
+  rfl
+
+theorem sint8_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "sub") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.sint 8 ((Int8.ofInt a).sub (Int8.ofInt b)).toInt, s) := by rfl
+theorem link_sint8_sub : GoLink (.sint 8 "sub") := by
+  show GoLinkS 8 "sub"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  show (Int8.ofInt a - Int8.ofInt b).toInt = _
+  rw [Int8.toInt_sub, Int8.toInt_ofInt, Int8.toInt_ofInt, sbmod8 a ha1 ha2, sbmod8 b hb1 hb2]
+  rfl
+
+theorem sint8_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "mul") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.sint 8 ((Int8.ofInt a).mul (Int8.ofInt b)).toInt, s) := by rfl
+theorem link_sint8_mul : GoLink (.sint 8 "mul") := by
+  show GoLinkS 8 "mul"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  show (Int8.ofInt a * Int8.ofInt b).toInt = _
+  rw [Int8.toInt_mul, Int8.toInt_ofInt, Int8.toInt_ofInt, sbmod8 a ha1 ha2, sbmod8 b hb1 hb2]
+  rfl
+
+theorem sint8_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "div") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.sint 8 ((Int8.ofInt a).div (Int8.ofInt b)).toInt, s) := by rfl
+theorem link_sint8_div : GoLink (.sint 8 "div") := by
+  show GoLinkS 8 "div"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  show (Int8.ofInt a / Int8.ofInt b).toInt = _
+  rw [Int8.toInt_div, Int8.toInt_ofInt, Int8.toInt_ofInt, sbmod8 a ha1 ha2, sbmod8 b hb1 hb2]
+  unfold goSDivW wrapS goQuo
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint8_mod_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "mod") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.sint 8 ((Int8.ofInt a).mod (Int8.ofInt b)).toInt, s) := by rfl
+theorem link_sint8_mod : GoLink (.sint 8 "mod") := by
+  show GoLinkS 8 "mod"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_mod_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 8) ?_
+  show (Int8.ofInt a % Int8.ofInt b).toInt = _
+  rw [Int8.toInt_mod, Int8.toInt_ofInt, Int8.toInt_ofInt, sbmod8 a ha1 ha2, sbmod8 b hb1 hb2]
+  unfold sMod goRem
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint8_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "eq") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.bool (decide (a = b)), s) := by rfl
+theorem link_sint8_eq : GoLink (.sint 8 "eq") := by
+  show GoLinkS 8 "eq"
+  simp only [GoLinkS, SRelW]
+  intro a b _ _ _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_eq_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem sint8_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "lt") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.bool (decide (Int8.ofInt a < Int8.ofInt b)), s) := by rfl
+theorem link_sint8_lt : GoLink (.sint 8 "lt") := by
+  show GoLinkS 8 "lt"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_lt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLt
+  have e1 : (Int8.ofInt a).toInt = a := by rw [Int8.toInt_ofInt, sbmod8 a ha1 ha2]
+  have e2 : (Int8.ofInt b).toInt = b := by rw [Int8.toInt_ofInt, sbmod8 b hb1 hb2]
+  have := @Int8.lt_iff_toInt_lt (Int8.ofInt a) (Int8.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem sint8_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 8 "le") [.sint 8 a, .sint 8 b]) p s =
+      .ok (.bool (decide (Int8.ofInt a ≤ Int8.ofInt b)), s) := by rfl
+theorem link_sint8_le : GoLink (.sint 8 "le") := by
+  show GoLinkS 8 "le"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint8_le_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLe
+  have e1 : (Int8.ofInt a).toInt = a := by rw [Int8.toInt_ofInt, sbmod8 a ha1 ha2]
+  have e2 : (Int8.ofInt b).toInt = b := by rw [Int8.toInt_ofInt, sbmod8 b hb1 hb2]
+  have := @Int8.le_iff_toInt_le (Int8.ofInt a) (Int8.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem sint16_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "add") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.sint 16 ((Int16.ofInt a).add (Int16.ofInt b)).toInt, s) := by rfl
+theorem link_sint16_add : GoLink (.sint 16 "add") := by
+  show GoLinkS 16 "add"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_add_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  show (Int16.ofInt a + Int16.ofInt b).toInt = _
+  rw [Int16.toInt_add, Int16.toInt_ofInt, Int16.toInt_ofInt, sbmod16 a ha1 ha2, sbmod16 b hb1 hb2]
+  rfl
+
+theorem sint16_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "sub") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.sint 16 ((Int16.ofInt a).sub (Int16.ofInt b)).toInt, s) := by rfl
+theorem link_sint16_sub : GoLink (.sint 16 "sub") := by
+  show GoLinkS 16 "sub"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  show (Int16.ofInt a - Int16.ofInt b).toInt = _
+  rw [Int16.toInt_sub, Int16.toInt_ofInt, Int16.toInt_ofInt, sbmod16 a ha1 ha2, sbmod16 b hb1 hb2]
+  rfl
+
+theorem sint16_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "mul") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.sint 16 ((Int16.ofInt a).mul (Int16.ofInt b)).toInt, s) := by rfl
+theorem link_sint16_mul : GoLink (.sint 16 "mul") := by
+  show GoLinkS 16 "mul"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  show (Int16.ofInt a * Int16.ofInt b).toInt = _
+  rw [Int16.toInt_mul, Int16.toInt_ofInt, Int16.toInt_ofInt, sbmod16 a ha1 ha2, sbmod16 b hb1 hb2]
+  rfl
+
+theorem sint16_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "div") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.sint 16 ((Int16.ofInt a).div (Int16.ofInt b)).toInt, s) := by rfl
+theorem link_sint16_div : GoLink (.sint 16 "div") := by
+  show GoLinkS 16 "div"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  show (Int16.ofInt a / Int16.ofInt b).toInt = _
+  rw [Int16.toInt_div, Int16.toInt_ofInt, Int16.toInt_ofInt, sbmod16 a ha1 ha2, sbmod16 b hb1 hb2]
+  unfold goSDivW wrapS goQuo
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint16_mod_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "mod") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.sint 16 ((Int16.ofInt a).mod (Int16.ofInt b)).toInt, s) := by rfl
+theorem link_sint16_mod : GoLink (.sint 16 "mod") := by
+  show GoLinkS 16 "mod"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_mod_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 16) ?_
+  show (Int16.ofInt a % Int16.ofInt b).toInt = _
+  rw [Int16.toInt_mod, Int16.toInt_ofInt, Int16.toInt_ofInt, sbmod16 a ha1 ha2, sbmod16 b hb1 hb2]
+  unfold sMod goRem
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint16_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "eq") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.bool (decide (a = b)), s) := by rfl
+theorem link_sint16_eq : GoLink (.sint 16 "eq") := by
+  show GoLinkS 16 "eq"
+  simp only [GoLinkS, SRelW]
+  intro a b _ _ _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_eq_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem sint16_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "lt") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.bool (decide (Int16.ofInt a < Int16.ofInt b)), s) := by rfl
+theorem link_sint16_lt : GoLink (.sint 16 "lt") := by
+  show GoLinkS 16 "lt"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_lt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLt
+  have e1 : (Int16.ofInt a).toInt = a := by rw [Int16.toInt_ofInt, sbmod16 a ha1 ha2]
+  have e2 : (Int16.ofInt b).toInt = b := by rw [Int16.toInt_ofInt, sbmod16 b hb1 hb2]
+  have := @Int16.lt_iff_toInt_lt (Int16.ofInt a) (Int16.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem sint16_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 16 "le") [.sint 16 a, .sint 16 b]) p s =
+      .ok (.bool (decide (Int16.ofInt a ≤ Int16.ofInt b)), s) := by rfl
+theorem link_sint16_le : GoLink (.sint 16 "le") := by
+  show GoLinkS 16 "le"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint16_le_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLe
+  have e1 : (Int16.ofInt a).toInt = a := by rw [Int16.toInt_ofInt, sbmod16 a ha1 ha2]
+  have e2 : (Int16.ofInt b).toInt = b := by rw [Int16.toInt_ofInt, sbmod16 b hb1 hb2]
+  have := @Int16.le_iff_toInt_le (Int16.ofInt a) (Int16.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem sint32_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "add") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.sint 32 ((Int32.ofInt a).add (Int32.ofInt b)).toInt, s) := by rfl
+theorem link_sint32_add : GoLink (.sint 32 "add") := by
+  show GoLinkS 32 "add"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_add_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  show (Int32.ofInt a + Int32.ofInt b).toInt = _
+  rw [Int32.toInt_add, Int32.toInt_ofInt, Int32.toInt_ofInt, sbmod32 a ha1 ha2, sbmod32 b hb1 hb2]
+  rfl
+
+theorem sint32_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "sub") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.sint 32 ((Int32.ofInt a).sub (Int32.ofInt b)).toInt, s) := by rfl
+theorem link_sint32_sub : GoLink (.sint 32 "sub") := by
+  show GoLinkS 32 "sub"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  show (Int32.ofInt a - Int32.ofInt b).toInt = _
+  rw [Int32.toInt_sub, Int32.toInt_ofInt, Int32.toInt_ofInt, sbmod32 a ha1 ha2, sbmod32 b hb1 hb2]
+  rfl
+
+theorem sint32_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "mul") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.sint 32 ((Int32.ofInt a).mul (Int32.ofInt b)).toInt, s) := by rfl
+theorem link_sint32_mul : GoLink (.sint 32 "mul") := by
+  show GoLinkS 32 "mul"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  show (Int32.ofInt a * Int32.ofInt b).toInt = _
+  rw [Int32.toInt_mul, Int32.toInt_ofInt, Int32.toInt_ofInt, sbmod32 a ha1 ha2, sbmod32 b hb1 hb2]
+  rfl
+
+theorem sint32_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "div") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.sint 32 ((Int32.ofInt a).div (Int32.ofInt b)).toInt, s) := by rfl
+theorem link_sint32_div : GoLink (.sint 32 "div") := by
+  show GoLinkS 32 "div"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  show (Int32.ofInt a / Int32.ofInt b).toInt = _
+  rw [Int32.toInt_div, Int32.toInt_ofInt, Int32.toInt_ofInt, sbmod32 a ha1 ha2, sbmod32 b hb1 hb2]
+  unfold goSDivW wrapS goQuo
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint32_mod_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "mod") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.sint 32 ((Int32.ofInt a).mod (Int32.ofInt b)).toInt, s) := by rfl
+theorem link_sint32_mod : GoLink (.sint 32 "mod") := by
+  show GoLinkS 32 "mod"
+  simp only [GoLinkS, SBinW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_mod_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg (Val.sint 32) ?_
+  show (Int32.ofInt a % Int32.ofInt b).toInt = _
+  rw [Int32.toInt_mod, Int32.toInt_ofInt, Int32.toInt_ofInt, sbmod32 a ha1 ha2, sbmod32 b hb1 hb2]
+  unfold sMod goRem
+  by_cases hb : b = 0
+  · subst hb; simp
+  · rw [if_neg hb]
+
+theorem sint32_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "eq") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.bool (decide (a = b)), s) := by rfl
+theorem link_sint32_eq : GoLink (.sint 32 "eq") := by
+  show GoLinkS 32 "eq"
+  simp only [GoLinkS, SRelW]
+  intro a b _ _ _ _ ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_eq_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem sint32_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "lt") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.bool (decide (Int32.ofInt a < Int32.ofInt b)), s) := by rfl
+theorem link_sint32_lt : GoLink (.sint 32 "lt") := by
+  show GoLinkS 32 "lt"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_lt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLt
+  have e1 : (Int32.ofInt a).toInt = a := by rw [Int32.toInt_ofInt, sbmod32 a ha1 ha2]
+  have e2 : (Int32.ofInt b).toInt = b := by rw [Int32.toInt_ofInt, sbmod32 b hb1 hb2]
+  have := @Int32.lt_iff_toInt_lt (Int32.ofInt a) (Int32.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
+theorem sint32_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Int) :
+    runM (evalPrimArms ap (.sint 32 "le") [.sint 32 a, .sint 32 b]) p s =
+      .ok (.bool (decide (Int32.ofInt a ≤ Int32.ofInt b)), s) := by rfl
+theorem link_sint32_le : GoLink (.sint 32 "le") := by
+  show GoLinkS 32 "le"
+  simp only [GoLinkS, SRelW]
+  intro a b ha1 ha2 hb1 hb2 ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [sint32_le_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← h]
+  refine congrArg Val.bool ?_
+  unfold goSLe
+  have e1 : (Int32.ofInt a).toInt = a := by rw [Int32.toInt_ofInt, sbmod32 a ha1 ha2]
+  have e2 : (Int32.ofInt b).toInt = b := by rw [Int32.toInt_ofInt, sbmod32 b hb1 hb2]
+  have := @Int32.le_iff_toInt_le (Int32.ofInt a) (Int32.ofInt b)
+  rw [e1, e2] at this
+  exact decide_eq_decide.mpr this
+
 theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
     ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
       Denotes1 ap p f xs (fun x => .opt (g x)) →
@@ -3629,6 +4071,35 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
           | exact link_sint64_to_sint16
           | exact link_sint64_to_sint32
           | exact link_sint64_to_sint64
+    by_cases hc3 : (b = 8 ∨ b = 16 ∨ b = 32) ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨
+        op = "mod" ∨ op = "eq" ∨ op = "lt" ∨ op = "le")
+    · obtain ⟨hb, hop⟩ := hc3
+      rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl <;>
+        first
+          | exact link_sint8_add
+          | exact link_sint16_add
+          | exact link_sint32_add
+          | exact link_sint8_sub
+          | exact link_sint16_sub
+          | exact link_sint32_sub
+          | exact link_sint8_mul
+          | exact link_sint16_mul
+          | exact link_sint32_mul
+          | exact link_sint8_div
+          | exact link_sint16_div
+          | exact link_sint32_div
+          | exact link_sint8_mod
+          | exact link_sint16_mod
+          | exact link_sint32_mod
+          | exact link_sint8_eq
+          | exact link_sint16_eq
+          | exact link_sint32_eq
+          | exact link_sint8_lt
+          | exact link_sint16_lt
+          | exact link_sint32_lt
+          | exact link_sint8_le
+          | exact link_sint16_le
+          | exact link_sint32_le
     by_cases hc2 : (op = "to_int" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "of_int")
     · have hb : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64 := by
         simp [goLinked, goLinkedPrims] at h
@@ -3654,7 +4125,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     have hop : b = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le") := by
       simp [goLinked, goLinkedPrims] at h
-      grind
+      grind (splits := 400)
     obtain ⟨rfl, hop⟩ := hop
     rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact link_sint_add
