@@ -2,6 +2,7 @@ import Leanto.Denote
 import Correctness.Target.TS.IRInv
 import Correctness.Transcription.Fixed
 import Correctness.Transcription.Arrays
+import Correctness.Transcription.FloatChar
 
 /-!
 # The denotation's values as IR values (proofs-0.8, link 1)
@@ -449,7 +450,7 @@ theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → (
     split at h
     · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_prod_mk a b ap x p s s' v ha
     simp at h
-  | unit | option _ | user _ | fixed _ | array _ => simp [denPrim] at h
+  | unit | option _ | user _ | fixed _ | array _ | float | char => simp [denPrim] at h
 
 /-- **Every primitive of `denPrimH`**, at any hinted argument types. -/
 theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}
@@ -496,10 +497,12 @@ theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List
     · split at h
       · rename_i r hp; cases h; exact denArr_sound hp ap x p s s' v (evalPrim_ok _ _ _ _ _ _ _ hr)
       · split at h
-        · cases hs with
-          | none => simp at h
-          | some hs => exact denPrimH_sound h ap x p s s' v hr
-        · simp at h
+        · rename_i r hp; cases h; exact denFC_sound hp ap x p s s' v (evalPrim_ok _ _ _ _ _ _ _ hr)
+        · split at h
+          · cases hs with
+            | none => simp at h
+            | some hs => exact denPrimH_sound h ap x p s s' v hr
+          · simp at h
 
 end
 

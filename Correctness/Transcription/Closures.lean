@@ -83,4 +83,42 @@ theorem array_modify_out {α : Type} (xs : Array α) (k : Nat) (f : α → α) (
   · intro j h1 h2
     simp [Array.getElem_modify]; intro; omega
 
+/-- `Array.any` between `s` and `e` is `List.any` of the evaluator's slice. -/
+theorem array_any_eq {α : Type} (p : α → Bool) (xs : Array α) (s e : Nat) :
+    xs.any p s e = ((xs.toList.drop s).take (e - s)).any p := by
+  apply Bool.eq_iff_iff.mpr
+  rw [Array.any_iff_exists, List.any_eq_true]
+  constructor
+  · rintro ⟨i, h1, h2, h3, h4⟩
+    refine ⟨xs[i], ?_, h4⟩
+    rw [List.mem_iff_getElem]
+    refine ⟨i - s, ?_, ?_⟩
+    · simp; omega
+    · simp; congr 1; omega
+  · rintro ⟨x, hx, hp⟩
+    rw [List.mem_iff_getElem] at hx
+    obtain ⟨j, hj, rfl⟩ := hx
+    simp at hj
+    refine ⟨s + j, by omega, by omega, by omega, ?_⟩
+    simpa using hp
+
+/-- `Array.all` between `s` and `e` is `List.all` of the evaluator's slice. -/
+theorem array_all_eq {α : Type} (p : α → Bool) (xs : Array α) (s e : Nat) :
+    xs.all p s e = ((xs.toList.drop s).take (e - s)).all p := by
+  apply Bool.eq_iff_iff.mpr
+  rw [Array.all_iff_forall, List.all_eq_true]
+  constructor
+  · intro h x hx
+    rw [List.mem_iff_getElem] at hx
+    obtain ⟨j, hj, rfl⟩ := hx
+    simp at hj
+    simpa using h (s + j) (by omega) ⟨by omega, by omega⟩
+  · intro h i hi ⟨h1, h2⟩
+    have := h xs[i] (by
+      rw [List.mem_iff_getElem]
+      refine ⟨i - s, ?_, ?_⟩
+      · simp; omega
+      · simp; congr 1; omega)
+    exact this
+
 end Correctness.Transcription
