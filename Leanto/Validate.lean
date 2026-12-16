@@ -261,6 +261,20 @@ def isRecursive (env : Environment) (f : Name) : Bool := Id.run do
         if let some (.defnInfo d) := env.find? c then todo := d.value :: todo
   return false
 
+/-- The explicit arity of `f` if its result is a `Decidable` proposition (a
+decision procedure, which the IR computes as a `Bool`). -/
+def decidableArity (env : Environment) (f : Name) : Option Nat := Id.run do
+  let some ci := env.find? f | return none
+  let mut t := ci.type
+  let mut n := 0
+  repeat
+    match t with
+    | .forallE _ _ b bi =>
+      if bi.isExplicit then n := n + 1
+      t := b
+    | _ => break
+  if t.getAppFn.isConstOf ``Decidable then some n else none
+
 /-- Whether `f` is a library function: declared in Lean's own `Init`, `Std` or
 `Lean` (a callee lowering brought in, `List.beq`, `Option.bind`). -/
 def isLibrary (env : Environment) (f : Name) : Bool :=
@@ -817,6 +831,40 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
           proved := proved.push s!"{g}_fold"
       k := k + 1
       continue
+    -- a decision procedure (a derived `DecidableEq`'s `decEq`): the IR
+    -- computes its `Bool`, so its equation is `decide (f a b) = f_ir a b`,
+    -- proved by cases on the arguments; callers' proofs use it right to left
+    -- (`f_ir a b` back to `decide (a = b)`), like a library function's
+    if let some n := decidableArity env f.name then
+      -- (a helper only: an exported function's verdict is `f = f_ir` itself)
+      if n == f.params.length && n > 0 && !f.exported then
+        let vs := " ".intercalate ((List.range n).map (s!"v{·}"))
+        let cases := " <;> ".intercalate ((List.range n).map (s!"cases v{·}"))
+        let set := ", ".intercalate ("Bool.beq_eq_decide_eq" :: lemmas)
+        let mut got := false
+        for tac in [s!"unfold {g}; simp_all [{set}]; done",
+                    s!"({cases}) <;> unfold {g} <;> simp_all [{set}] <;> done"] do
+          let text := "set_option maxRecDepth 2000 in
+" ++
+            s!"theorem leantoValidate{k} : ∀ {vs}, @Decidable.decide _ ({f.name} {vs}) = {g} {vs} := by
+" ++
+            s!"  intro {vs}
+  {tac}
+#print axioms leantoValidate{k}
+"
+          let (env', r) ← elabChunk text env
+          let v ← verdictOf f.name r
+          if v.proved then
+            env := env'
+            proved := proved.push s!"leantoValidate{k}"
+            provedLib := provedLib.push s!"leantoValidate{k}"
+            byName := byName.insert f.name v
+            got := true
+            break
+          verdict := { v with why := "no proof of the transcription by the automation" }
+        unless got do byName := byName.insert f.name verdict
+        k := k + 1
+        continue
     -- a function of a Lean mutual block: the block's equations, proved
     -- together by its `mutual_induct`, give this one's
     let group := match env.find? f.name with
