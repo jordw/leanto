@@ -142,14 +142,13 @@ def indexOf : TVal → TVal → Option TVal
   | .arr xs, .num i => some (xs[i]?.getD .undef)
   | _, _ => none
 
--- model: `a[Number(i)]`, an array read at a `bigint` index `i ≥ 0`: the element at `i`, or
--- `undefined` past the end. An array's length is below 2^32 (ECMA-262, Array exotic objects,
--- ArraySetLength), and `Number` of a `bigint` rounds to nearest (H6), monotonically and exactly
--- below 2^53: an `i` below the length is read exactly, and one at or past it reads a number at
--- or past it, so `undefined`. (The model's arrays carry no length bound, as in
--- `hostOf .array_get_d`.)
+-- model: `a[Number(i)]`, an array read at a `bigint` index `0 ≤ i < length`: the element at
+-- `i`. An array's length is below 2^32 (ECMA-262, Array exotic objects, ArraySetLength), and
+-- `Number` of a `bigint` is exact below 2^53 (H6), so the read is exact. (The model's arrays
+-- carry no length bound, as in `hostOf .array_get_d`.) Past the end JavaScript reads
+-- `undefined`, where the IR's `array_get` faults: not modelled (no value).
 def numIndexOf : TVal → TVal → Option TVal
-  | .arr xs, .big n => if 0 ≤ n then some (xs[n.toNat]?.getD .undef) else none
+  | .arr xs, .big n => if 0 ≤ n then xs[n.toNat]? else none
   | _, _ => none
 
 def tagOfV : TVal → Option TVal
