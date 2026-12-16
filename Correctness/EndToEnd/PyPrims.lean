@@ -34,6 +34,13 @@ What each spelling is:
   `k`: H7 there; `abs(a)`: H5 (`HostPyAbs`); `max(a, 0)`: H1;
 * `not`, `and`, `or` on `bool`; `+` and `==` on `str`; `(a, b)`, `p[0]`, `p[1]`
   on tuples: the `-- model:` clauses below.
+
+Fused spellings (`primSp`): `not (a == b)` is printed `a != b`, so `bool_not`'s
+link also says that `!=` is the negation of `==` on the linked types; `-(-a)` is
+printed `a`, so `int_neg`'s link also says the two negations cancel; and
+`a <= x and x <= b` is printed `a <= x <= b`, which Python evaluates as the
+`and` of the two comparisons with `x` evaluated once (Python reference,
+"Comparisons"; `x` is an expression with no effects, so once and twice agree).
 -/
 
 namespace Correctness.EndToEnd.Py
@@ -69,6 +76,11 @@ def pyPow (a : Int) (k : Nat) : Int := a ^ k
 -- disjunction (Python reference, "Boolean operations"; on `bool` operands the result is the
 -- `bool` the operator selects).
 def pyNot (a : Bool) : Bool := !a
+
+-- model: `a != b` on two ints, two strs (a `Char` is a `str`) is the negation of `a == b`
+-- (Python reference, "Value comparisons": for these built-in types `!=` is the inverse of `==`).
+def pyNeInt (a b : Int) : Bool := !decide (a = b)
+def pyNeStr (a b : String) : Bool := !decide (a = b)
 def pyAnd (a b : Bool) : Bool := a && b
 def pyOr (a b : Bool) : Bool := a || b
 
@@ -85,6 +97,140 @@ def pyCharEq (a b : Char) : Bool := decide (a.toString = b.toString)
 def pyTuple (a b : Val) : Val × Val := (a, b)
 def pyIdx0 (t : Val × Val) : Val := t.1
 def pyIdx1 (t : Val × Val) : Val := t.2
+
+
+/-! ## Lists and arrays: chains of cons cells and tuples
+
+Inside generated code an IR list is a chain of the runtime's cons cells and an IR
+array is a tuple (runtime/py/leanto_rt/__init__.py, "Lists and options"). A
+sequence the runtime's dispatching functions receive (`Seq[A]`) is one or the
+other: `PySeq`. -/
+
+/-- A Python sequence of generated code: a tuple (an IR array) or a chain of cons
+cells (an IR list), each by the items it holds, in order. -/
+inductive PySeq where
+  | tuple (xs : List Val)
+  | chain (xs : List Val)
+
+/-- The IR value a sequence stands for. -/
+def PySeq.val : PySeq → Val
+  | .tuple xs => .array xs.toArray
+  | .chain xs => .list xs
+
+/- source: runtime/py/leanto_rt/__init__.py
+NIL: Final = Nil()
+-/
+/- source: runtime/py/leanto_rt/__init__.py
+        def __init__(self, head, tail):
+            self.head = head
+            self.tail = tail
+-/
+-- model: `NIL` (the one `Nil()`) is the chain of no cells, and `Cons(h, t)` is the cell whose
+-- `head` is `h` and whose `tail` is the chain `t` (the runtime's classes, quoted above; the
+-- cells are never changed after they are made): a chain stands for the list of its heads.
+def pyNil : List Val := []
+def pyCons (h : Val) (t : List Val) : List Val := h :: t
+
+-- model: `isinstance(xs, Cons)` on a chain holds when it has a first cell, `isinstance(xs, Nil)`
+-- when it is `NIL`, and `xs.tail` of a cell is the chain after it (Python reference, built-in
+-- `isinstance`, "Attribute references").
+def pyIsCons : List Val → Bool
+  | [] => false
+  | _ :: _ => true
+def pyIsNil (xs : List Val) : Bool := !pyIsCons xs
+
+-- model: `len(t)` of a tuple is its number of items, and `isinstance(xs, tuple)` holds for a
+-- tuple and not for a chain (Python reference, built-ins `len`, `isinstance`).
+def pyLen (t : List Val) : Int := t.length
+
+-- model: `(x, *t)` is the tuple of `x` then `t`'s items (Python reference, "Expression lists":
+-- iterable unpacking), and `for x in reversed(t)` over a tuple visits its items from the last
+-- to the first (built-in `reversed`).
+def pyTupleCons (x : Val) (t : List Val) : List Val := x :: t
+def pyReversed (t : List Val) : List Val := t.reverse
+
+/- source: runtime/py/leanto_rt/__init__.py
+def cons_length[A](xs: List[A]) -> int:
+    n = 0
+    while isinstance(xs, Cons):
+        n += 1
+        xs = xs.tail
+    return n
+-/
+def rt_cons_length_loop : List Val → Int → Int
+  | [], n => n
+  | _ :: t, n => rt_cons_length_loop t (n + 1)
+def rt_cons_length (xs : List Val) : Int := rt_cons_length_loop xs 0
+
+/- source: runtime/py/leanto_rt/__init__.py
+def _arr[A](xs: Seq[A]) -> tuple[A, ...] | None:
+    return xs if isinstance(xs, tuple) else None
+-/
+/- source: runtime/py/leanto_rt/__init__.py
+def list_length[A](xs: Seq[A]) -> int:
+    t = _arr(xs)
+    return len(t) if t is not None else cons_length(cast("List[A]", xs))
+-/
+def rt_list_length : PySeq → Int
+  | .tuple t => pyLen t
+  | .chain xs => rt_cons_length xs
+
+/- source: runtime/py/leanto_rt/__init__.py
+def list_is_empty[A](xs: Seq[A]) -> bool:
+    return len(xs) == 0 if isinstance(xs, tuple) else isinstance(xs, Nil)
+-/
+def rt_list_is_empty : PySeq → Bool
+  | .tuple t => pyEq (pyLen t) 0
+  | .chain xs => pyIsNil xs
+
+/- source: runtime/py/leanto_rt/__init__.py
+def list_cons[A](x: A, xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return (x, *t) if t is not None else Cons(x, cast("List[A]", xs))
+-/
+def rt_list_cons (x : Val) : PySeq → PySeq
+  | .tuple t => .tuple (pyTupleCons x t)
+  | .chain xs => .chain (pyCons x xs)
+
+/- source: runtime/py/leanto_rt/__init__.py
+def list_of[A](xs: Iterable[A]) -> List[A]:
+    """The list of the elements of `xs`, in order (a tuple, a list, a map's keys)."""
+    out: List[A] = NIL
+    for x in reversed(xs if isinstance(xs, (tuple, list)) else list(xs)):
+        out = Cons(x, out)
+    return out
+-/
+/-- `list_of` of a tuple (the spelling of a list literal of two or more items). -/
+def rt_list_of (t : List Val) : List Val := (pyReversed t).foldl (fun out x => pyCons x out) pyNil
+
+theorem rt_cons_length_loop_eq : ∀ (xs : List Val) (n : Int), rt_cons_length_loop xs n = n + xs.length
+  | [], n => by simp [rt_cons_length_loop]
+  | _ :: t, n => by
+    simp only [rt_cons_length_loop, rt_cons_length_loop_eq t, List.length_cons]
+    push_cast; omega
+
+theorem rt_cons_length_eq (xs : List Val) : rt_cons_length xs = xs.length := by
+  simp [rt_cons_length, rt_cons_length_loop_eq]
+
+theorem rt_list_of_eq (t : List Val) : rt_list_of t = t := by
+  unfold rt_list_of pyReversed pyNil pyCons
+  rw [List.foldl_reverse]
+  induction t with
+  | nil => rfl
+  | cons x t ih => simp [ih]
+
+theorem arms_seq1 {op : Prim} {f : List Val → Bool → Val}
+    (hbody : ∀ {ap : Val → List Val → EvalM Val} {a : Val}, evalPrimArms ap op [a] =
+      (do let r ← seqOf a; pure (f r.1 r.2) : EvalM Val))
+    {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v a : Val}
+    (h : runM (evalPrim ap op [a]) p s = .ok (v, s')) :
+    (∀ xs, a = .list xs → v = f xs false) ∧ (∀ xs, a = .array xs → v = f xs.toList true) := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [hbody] at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨fun xs ha => ?_, fun xs ha => ?_⟩ <;> subst ha <;> simp only [seqOf] at hr <;>
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr <;> rfl
 
 /-! ## The link of each primitive -/
 
@@ -133,8 +279,10 @@ def PyLink : Prim → Prop
   | .int_lt => IntRel .int_lt pyLt
   | .int_le => IntRel .int_le pyLe
   -- `-a`
-  | .int_neg => ∀ (a : Val) (x : Int), IntV a x → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
-      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_neg [a]) p s = .ok (v, s') → v = .int (pyNeg x)
+  | .int_neg => (∀ (a : Val) (x : Int), IntV a x → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .int_neg [a]) p s = .ok (v, s') → v = .int (pyNeg x)) ∧
+      -- `-(-a)` is printed `a`
+      ∀ x : Int, pyNeg (pyNeg x) = x
   -- the argument itself: a `Nat`'s `int` is the `Int`'s
   | .int_of_nat => ∀ (a : Nat) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .int_of_nat [.nat a]) p s = .ok (v, s') → v = .int a
@@ -146,8 +294,11 @@ def PyLink : Prim → Prop
   | .int_nat_abs => ∀ (a : Val) (x : Int), IntV a x → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .int_nat_abs [a]) p s = .ok (v, s') →
       ∃ n : Nat, v = .nat n ∧ (n : Int) = HostPyAbs x
-  | .bool_not => ∀ (a : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
-      runM (evalPrim ap .bool_not [.bool a]) p s = .ok (v, s') → v = .bool (pyNot a)
+  | .bool_not => (∀ (a : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .bool_not [.bool a]) p s = .ok (v, s') → v = .bool (pyNot a)) ∧
+      -- `a != b` for `not (a == b)` on ints, strs and chars
+      (∀ a b : Int, pyNeInt a b = pyNot (pyEq a b)) ∧ (∀ a b : String, pyNeStr a b = pyNot (pyStrEq a b)) ∧
+      (∀ a b : Char, pyNeStr a.toString b.toString = pyNot (pyCharEq a b))
   | .bool_and => BoolBin .bool_and pyAnd
   | .bool_or => BoolBin .bool_or pyOr
   | .string_append => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -162,6 +313,33 @@ def PyLink : Prim → Prop
       runM (evalPrim ap .prod_fst [.prod a b]) p s = .ok (v, s') → v = pyIdx0 (pyTuple a b)
   | .prod_snd => ∀ (a b : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .prod_snd [.prod a b]) p s = .ok (v, s') → v = pyIdx1 (pyTuple a b)
+  -- `rt.NIL`
+  | .list_nil => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_nil []) p s = .ok (v, s') → v = .list pyNil
+  -- onto a list: `rt.Cons(h, t)` or `rt.list_cons(h, t)`; onto an array: `rt.list_cons(h, t)`;
+  -- a literal of one item `rt.Cons(h, rt.NIL)`, of more `rt.list_of((e0, e1, …))`
+  | .list_cons => (∀ (h : Val) (t : List Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+        (v : Val), runM (evalPrim ap .list_cons [h, .list t]) p s = .ok (v, s') →
+        v = .list (pyCons h t) ∧ v = (rt_list_cons h (.chain t)).val) ∧
+      (∀ (h : Val) (t : Array Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+        (v : Val), runM (evalPrim ap .list_cons [h, .array t]) p s = .ok (v, s') →
+        v = (rt_list_cons h (.tuple t.toList)).val) ∧
+      (∀ h, pyCons h pyNil = [h]) ∧ (∀ t, rt_list_of t = t)
+  -- on a list: `rt.cons_length(x)` or `rt.list_length(x)`; on an array: `len(x)`
+  | .list_length => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_length [a]) p s = .ok (v, s') →
+      (∀ xs, a = .list xs → ∃ n : Nat, v = .nat n ∧ (n : Int) = rt_cons_length xs ∧
+        (n : Int) = rt_list_length (.chain xs)) ∧
+      (∀ t, a = .array t → ∃ n : Nat, v = .nat n ∧ (n : Int) = pyLen t.toList)
+  -- on a list: `isinstance(x, rt.Nil)` or `rt.list_is_empty(x)`, under `not`
+  -- `isinstance(x, rt.Cons)` or `not rt.list_is_empty(x)`; on an array: `len(x) == 0`, under
+  -- `not` `len(x) != 0`
+  | .list_is_empty => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_is_empty [a]) p s = .ok (v, s') →
+      (∀ xs, a = .list xs → v = .bool (pyIsNil xs) ∧ v = .bool (rt_list_is_empty (.chain xs)) ∧
+        pyNot (pyIsNil xs) = pyIsCons xs) ∧
+      (∀ t, a = .array t → v = .bool (pyEq (pyLen t.toList) 0) ∧
+        pyNot (pyEq (pyLen t.toList) 0) = pyNeInt (pyLen t.toList) 0)
   | _ => False
 where
   /-- `rt.nat_pow` on ints (the exponent of a `Nat` power is nonnegative). -/
@@ -250,6 +428,7 @@ theorem link_int_lt : PyLink .int_lt := int_rel arms_int_lt fun _ _ => rfl
 theorem link_int_le : PyLink .int_le := int_rel arms_int_le fun _ _ => rfl
 
 theorem link_int_neg : PyLink .int_neg := by
+  refine ⟨?_, fun x => by simp [pyNeg]⟩
   intro a x ha ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   unfold evalPrimArms at h; dsimp only at h
@@ -277,6 +456,7 @@ theorem link_int_nat_abs : PyLink .int_nat_abs := by
   split <;> omega
 
 theorem link_bool_not : PyLink .bool_not := by
+  refine ⟨?_, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
   intro a ap p s s' v h
   obtain ⟨x, hx, hv, -⟩ := arms_bool_not (evalPrim_ok _ _ _ _ _ _ _ h)
   cases hx; exact hv
@@ -333,6 +513,52 @@ theorem link_prod_snd : PyLink .prod_snd := by
   obtain ⟨x, y, hxy, hv, -⟩ := arms_prod_snd (evalPrim_ok _ _ _ _ _ _ _ h)
   cases hxy; exact hv
 
+theorem link_list_nil : PyLink .list_nil := by
+  intro ap p s s' v h
+  exact (arms_list_nil (evalPrim_ok _ _ _ _ _ _ _ h)).1
+
+theorem arms_list_cons {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v a b : Val}
+    (h : runM (evalPrim ap .list_cons [a, b]) p s = .ok (v, s')) :
+    (∀ xs, b = .list xs → v = .list (a :: xs)) ∧ (∀ xs, b = .array xs → v = .array (a :: xs.toList).toArray) := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨fun xs hb => ?_, fun xs hb => ?_⟩ <;> subst hb <;> simp only [seqOf] at hr <;>
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr <;> rfl
+
+theorem link_list_cons : PyLink .list_cons := by
+  refine ⟨fun h t ap p s s' v hr => ?_, fun h t ap p s s' v hr => ?_, fun _ => rfl, rt_list_of_eq⟩
+  · have := (arms_list_cons hr).1 t rfl
+    exact ⟨this, this⟩
+  · exact (arms_list_cons hr).2 t rfl
+
+theorem link_list_length : PyLink .list_length := by
+  intro a ap p s s' v h
+  have hs := arms_seq1 (op := .list_length) (f := fun xs _ => .nat xs.length)
+    (fun {_ _} => by unfold evalPrimArms; rfl) h
+  refine ⟨fun xs ha => ⟨_, hs.1 xs ha, ?_, ?_⟩, fun t ha => ⟨_, hs.2 t ha, ?_⟩⟩
+  · rw [rt_cons_length_eq]
+  · simp [rt_list_length, rt_cons_length_eq]
+  · simp [pyLen]
+
+theorem link_list_is_empty : PyLink .list_is_empty := by
+  intro a ap p s s' v h
+  have hs := arms_seq1 (op := .list_is_empty) (f := fun xs _ => .bool xs.isEmpty)
+    (fun {_ _} => by unfold evalPrimArms; rfl) h
+  refine ⟨fun xs ha => ?_, fun t ha => ?_⟩
+  · rw [hs.1 xs ha]
+    cases xs <;> exact ⟨rfl, rfl, rfl⟩
+  · rw [hs.2 t ha]
+    refine ⟨?_, rfl⟩
+    unfold pyEq pyLen
+    cases t.toList with
+    | nil => rfl
+    | cons x r =>
+      simp only [List.isEmpty_cons, List.length_cons]
+      have : ¬ ((r.length : Int) + 1 = 0) := by omega
+      simp [this]
+
 /-- **Link 4 for Python**: every primitive of the table has its link. -/
 theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   cases op
@@ -368,6 +594,10 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case prod_mk => exact link_prod_mk
   case prod_fst => exact link_prod_fst
   case prod_snd => exact link_prod_snd
+  case list_nil => exact link_list_nil
+  case list_cons => exact link_list_cons
+  case list_length => exact link_list_length
+  case list_is_empty => exact link_list_is_empty
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py
