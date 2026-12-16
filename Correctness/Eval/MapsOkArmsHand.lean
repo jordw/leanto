@@ -5,7 +5,7 @@ import Correctness.Eval.MapsOkTac
 
 The arms of `evalPrimArms` that `mo_go` does not close in time: map updates
 that run a closure on a looked-up value (`alter`, `modify`) and the loops
-that insert a list's pairs one by one (`insertMany`, `ofList`). Same
+that insert a list's pairs or keys one by one (`insertMany`, `ofList`). Same
 statements as the generated ones (docs/spikes/mapsok/gen_arms.py skips these
 names); the wrong-arity cases still go to `mo_go`.
 -/
@@ -13,6 +13,9 @@ names); the wrong-arity cases still go to `mo_go`.
 namespace Correctness.Eval.MapsOk
 
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
+
+-- `hG` is unused in the arms that call no closure; every arm keeps one signature.
+set_option linter.unusedVariables false
 
 set_option maxHeartbeats 1000000 in
 theorem arm_map_alter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -136,4 +139,23 @@ theorem arm_set_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
       simpa using ok_insertNorm hs unit
     · simpa using hr
   all_goals mo_go hG
+set_option maxHeartbeats 1000000 in
+theorem arm_set_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
+    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.set_of_list args) := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
+    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
+      imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
+    (unfold evalPrimArms; dsimp only)
+  case cons.nil =>
+    rename_i ha
+    refine post_bind (post_listOf ha) (fun xs hxs => ?_)
+    have h0 : Okay.ok (∅ : Std.HashMap.Raw Key Val) := ok_empty
+    refine post_bind (post_forIn_list (fun x s hx hs => ?_) _ _ ‹_› ‹_›) (fun r hr => post_pure ?_)
+    · refine post_bind_any (fun kk => post_pure ?_)
+      simpa using ok_insertNorm hs unit
+    · simpa using hr
+  all_goals mo_go hG
+
 end Correctness.Eval.MapsOk
