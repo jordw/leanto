@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Proofs, then the generated Go: compiled, and compared with Lean's own answers.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=.lake/go-new; mkdir -p $out/rt $out/check
+cp Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
+printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
+touch Small/ShowGo.lean
+bin/dev --dev lake build Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+# rt/num.go is the proved number code of the old runtime
+python3 - <<'PY'
+new = open("Small/go/rt/num.go").read().split("\n)\n", 1)[1]
+old = open("runtime/go/rt/rt.go").read()
+for part in new.strip().split("\n\n"):
+    assert part.strip() in old, "not in runtime/go/rt/rt.go:\n" + part
+PY
+bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
+bin/dev --dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
+bin/dev bash -c "cd $out && gofmt -w . && go vet ./... && go run ./check ops.json samples.json"
