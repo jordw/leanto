@@ -1,4 +1,5 @@
 import Correctness.Eval.MapsOkMap
+import Correctness.Eval.MapsOkTree
 
 /-!
 # The arm tactic for `MapsOk` (`mo_go`)
@@ -21,17 +22,21 @@ macro "mo_close" : tactic => `(tactic| first
     List.mem_of_mem_eraseIdx, mem_of_mem_toList, mem_of_mem_eraseIdx!', mapsOk_of_lookup,
     List.mem_of_mem_take, List.mem_of_mem_drop, List.getElem_mem, Array.getElem_mem,
     List.mem_of_getElem?, List.mem_of_find?_eq_some, List.mem_of_mem_head?, List.mem_of_getLast?,
-    List.mem_of_mem_tail]; done)
+    List.mem_of_mem_tail, ok_values, ok_toList, ok_tvalues, ok_ttoList, key_toVal, ok_get]; done)
   | (simp_all; solve_by_elim (maxDepth := 4) [ok_empty, ok_insert, ok_insertIfNew, ok_erase, ok_filter, ok_mapKeyIn, ok_insertNorm, ok_rawAlter,
-    ok_rawModify, ok_getD, ok_getElem?, key_toVal, mapsOk_getD, MapsOk.prod, unit]; done)
+    ok_rawModify, ok_getD, ok_getElem?, key_toVal, mapsOk_getD, MapsOk.prod, unit,
+    ok_values, ok_toList, ok_tempty, ok_tinsert, ok_terase, ok_tfilter, ok_tofList, ok_tget?,
+    ok_tgetD, ok_tvalues, ok_ttoList, ok_get]; done)
   | (simp_all; intros; subst_vars; simp_all; done)
   | (simp_all; intros; subst_vars; simp_all; grind [mem_zip_left, mem_zip_right, mem_of_mem_filter, mapsOk_getD, mem_of_mem_eraseIdx!,
     List.mem_of_mem_eraseIdx, mem_of_mem_toList, mem_of_mem_eraseIdx!', mapsOk_of_lookup,
     List.mem_of_mem_take, List.mem_of_mem_drop, List.getElem_mem, Array.getElem_mem,
     List.mem_of_getElem?, List.mem_of_find?_eq_some, List.mem_of_mem_head?, List.mem_of_getLast?,
-    List.mem_of_mem_tail]; done)
+    List.mem_of_mem_tail, ok_values, ok_toList, ok_tvalues, ok_ttoList, key_toVal, ok_get]; done)
   | (simp_all; intros; subst_vars; simp_all; solve_by_elim (maxDepth := 4) [ok_empty, ok_insert, ok_insertIfNew, ok_erase, ok_filter, ok_mapKeyIn, ok_insertNorm, ok_rawAlter,
-    ok_rawModify, ok_getD, ok_getElem?, key_toVal, mapsOk_getD, MapsOk.prod, unit]; done))
+    ok_rawModify, ok_getD, ok_getElem?, key_toVal, mapsOk_getD, MapsOk.prod, unit,
+    ok_values, ok_toList, ok_tempty, ok_tinsert, ok_terase, ok_tfilter, ok_tofList, ok_tget?,
+    ok_tgetD, ok_tvalues, ok_ttoList, ok_get]; done))
 
 /-- The arm tactic (see the module comment). `h` is the closure hypothesis. -/
 macro "mo_go " h:ident : tactic => `(tactic| repeat' first
