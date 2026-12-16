@@ -75,6 +75,17 @@ theorem forIn_array_foldl {α β : Type} (f : β → α → β) (xs : Array α) 
     Id.run (forIn xs init (fun x r => pure (ForInStep.yield (f r x)))) = xs.foldl f init := by
   simp
 
+/-- The transcription's `xs[i]?` on an Array: a bound test, then the checked
+index (the plain IR has no optional index); simp's normal form is `xs[i]?`. -/
+theorem array_dite_getElem? {α : Type u} (xs : Array α) (i : Nat) :
+    (if h : i < xs.size then some xs[i] else none) = xs[i]? := by
+  simp [getElem?_def]
+
+/-- `array_dite_getElem?` on a List. -/
+theorem list_dite_getElem? {α : Type u} (xs : List α) (i : Nat) :
+    (if h : i < xs.length then some xs[i] else none) = xs[i]? := by
+  simp [getElem?_def]
+
 /-- One step of a loop that `G` continues: `done` ends it, `yield` goes on at `i + 1`. -/
 def loopNext {β : Type u} (G : Nat → β → β) (i : Nat) : ForInStep β → β
   | .done c => c
