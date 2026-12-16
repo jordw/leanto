@@ -247,15 +247,15 @@ entry pass on represented arguments.
   `passes`, `hypothesis` (every link holds, but the first only under the
   transcription hypothesis: the printed `f_ir` was not shown to be its IR's
   denotation), `target`, `runtime` (Rust, Go, Java: a primitive with no link),
-  `backend` (Python, Ruby: no backend proof yet).
+  `backend` (Python: no backend proof yet).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)` or `(Java)` in its doc comment; one
-  proved only under the transcription hypothesis, `leanto: proved end to end
-  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`); the others
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)` or `(Ruby)` in its doc
+  comment; one proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`); the others
   keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python and Ruby it
+  function, with its first failing link. In Python it
   refuses every function (`backend: no proof of the <Language> backend yet`).
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
@@ -312,7 +312,7 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command; 2026-12-16 for the table above); Java below (its section). Python and Ruby: 0
+(its job alone, the same command; 2026-12-16 for the table above); Java and Ruby below (their sections). Python: 0
 (no backend proof).
 
 ## Java
@@ -425,6 +425,71 @@ about a longer list. The `long` operators the fixed-width templates use are
 keeps the low bits, `Long.compareUnsigned` compares the unsigned values). `nat_shr`'s link assumes its operand is below `2^Integer.MAX_VALUE`
 (`JHostBits`), the range `BigInteger`'s javadoc says it supports: `Rt.shiftRight`
 returns 0 for a count past `Integer.MAX_VALUE`, which is Lean's answer only there.
+
+## Ruby
+
+Ruby takes TypeScript's design for values and Java's shape for the proof
+(Leanto/Backend/RubyAst.lean, RubyCheck.lean; Correctness/Target/Ruby/;
+Correctness/EndToEnd/Ruby.lean, RubyPrims.lean).
+
+**Values mirror the IR's**, with one host form per kind, nested values included:
+
+| IR | Ruby | |
+|---|---|---|
+| `Nat`, `Int`, `UInt8`..`UInt64`, `IntN` | `Integer` (the IR's residue for a fixed width) | |
+| `Float`, `String`, `Char`, `Bool`, `Unit` | `Float`, `String`, one-character `String`, `true`/`false`, `nil` | |
+| `List` | a chain of `Rt::Cons` cells (`head`/`tail` readers, never written after construction) ending in `nil` | `==`, `hash`, `inspect` walk it without recursion |
+| `Array` | `Array` | |
+| `Option` | `Rt::NONE` or `Rt::Some` | |
+| `Except`, `Prod` | `Rt::Ok`/`Rt::Err`, a frozen two-element `Array` | |
+| structures, inductives | `Data` classes | |
+| closures | lambdas | |
+
+Idiomatic forms appear only at the API boundary: exported signatures, codecs and
+tests/abi are unchanged, and the wrapper converts (`list_in`/`list_out` between an
+`Array` and a chain, `opt_in`/`opt_out` and `boxed_in`/`boxed_out` between `nil` and the
+tagged option), each pair proved to round-trip (Correctness/Runtime/RubyBoundary.lean).
+
+**Bindings, proved.** The IR converts a value where it binds it at a type (a parameter,
+a `let`, a `var`, a `return`: `Eval.coerce` turns a list into an array and back, and wraps
+a `Nat` at a fixed width); Ruby binds it as it is, or converts it where the tree says
+(`Rt.as_list`, `Rt.as_array`, quoted in Sem.lean). `RubyCheck.bindsOk` accepts a tree only
+where the two agree: a binding converts by its type's function, or binds a value
+*stable* at its type (`coerce t v = v`: `stableR`, over the locals `Γ` every value of which
+is stable). Check.lean proves the Ruby run equal to the IR's for a tree `chkFn` and `bindsOk`
+accept (`ruby_eval_eq_ir`), with Bind.lean (`stableR_sound`, `seqR_sound`: what the check
+accepts is stable, or a sequence) and Inv.lean (the IR keeps `Γ` stable). No conversion is
+trusted. The builder converts where the kinds it knows say and then keeps a conversion at
+a binding exactly where `bindsOk` needs one (`fixBinds`).
+
+Not proved, so such a function is **not counted** (`target`: "a binding the check cannot
+prove the IR's"): a value bound at an `Array` type that the check cannot prove stable or a
+sequence (`Rt.as_array(nil)` is `[]`, but `nil` is also `()`, at which the IR's `coerce`
+does nothing); a fixed-width binding of a value not known to be of a fixed width; a record
+field the builder converts (the IR does not convert a constructor's fields); a lambda with
+a parameter of an `Array` or fixed-width type.
+
+**Lambdas.** A lambda value is represented by the IR closure of its erased body, which a
+primitive taking a function applies with `applyValD`. `ruby_lambda_eq_ir` proves, for every
+lambda the check accepts, that a call of it as Ruby runs it (`runLamR`: arity, parameters
+bound as they are, its `x = Rt.as_list(x)` lines, its body) is that application.
+
+**Trusted** (the model, Sem.lean's header): a Ruby value is the IR value it mirrors; a
+primitive is the IR's, its spelling tied to its runtime proof per primitive (link 4; the
+`xs.nil?` form of `list_is_empty` only where the check proves `xs` not an `Array`); control
+flow, scoping and calls are Ruby's as written out there; returns and closures as `trustOk`
+checks them (`retsOk`: an implicit return only at the end of a body; `capturesOk`: no
+lambda reads a local the function assigns); the printer (tests/rb-ast parses every printed
+body back with Prism and compares it with its tree).
+
+**Statement** (`Correctness.EndToEnd.Ruby.ruby_end_to_end`): as Java's, with `evalCallR`
+(the arguments at their parameters' types, as the wrapper passes them), `rbRP`, `rbE2eOk`
+and `RubyLink`. Axioms: `propext`, `Classical.choice`, `Quot.sound`. Link 4
+(`rubyLink_of_linked`), 51 primitives: `nat_add sub mul div mod eq lt le max min repr`,
+`int_add sub mul div mod eq lt le of_nat to_nat nat_abs neg repr`, `bool_not and or`,
+`string_append eq length`, `char_to_nat eq`, `prod_mk fst snd`, `except_ok error`,
+`option_none some is_some is_none get_d`, `list_nil cons length is_empty reverse append
+foldl map`, `array_get_d`.
 
 ## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
 
