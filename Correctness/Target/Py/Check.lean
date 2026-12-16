@@ -77,8 +77,8 @@ def FK (cx : PCx) : Flow → Prop
   | .cont e => EnvK cx.kind e
   | .ret v => KV (tyKind cx.ret) v
 
-/-- The checker's signatures are the program's. -/
-def CxOk (cx : PCx) (p : Program) : Prop := cx.sig = sigsOf p.fns
+/-- The checker's signatures are `sig`, those of the functions with checked trees (`Valid`). -/
+def CxOk (cx : PCx) (sig : Name → Option (List Ty × Ty)) : Prop := cx.sig = sig
 
 
 theorem lookupVar_ok {env : Env} {n : String} {p : Program} {s s' : EvalState} {v : Val}
@@ -95,43 +95,25 @@ theorem lookupVar_ok {env : Env} {n : String} {p : Program} {s s' : EvalState} {
 theorem kres_var {Γ : String → Kind} {env : Env} (henv : EnvK Γ env) (n : String) (p : Program) :
     KRes (Γ n) (lookupVar env n) p := fun _ _ _ h => henv.lookup (lookupVar_ok h)
 
-theorem kv_rec (k : Kind) (ty : Name) (c : String) (fs : List (String × Val)) : KV k (.rec_ ty c fs) := by
-  cases k <;> simp [KV]
+theorem kv_rec {k : Kind} (hk : k.weak = true) (ty : Name) (c : String) (fs : List (String × Val)) :
+    KV k (.rec_ ty c fs) := by
+  cases k <;> simp_all [KV, Kind.weak]
 
-theorem kv_fn (k : Kind) (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (env : Env) :
+theorem kv_fn {k : Kind} (hk : k.weak = true) (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (env : Env) :
     KV k (.fn ps r b env) := by
-  cases k <;> simp [KV]
+  cases k <;> simp_all [KV, Kind.weak]
 
-/-- A body's value is converted to its result type (`runBodyD`). -/
-theorem kres_runBodyD (d : Nat) (env : Env) (ret : Ty) (b : List Stmt) (p : Program) :
-    KRes (tyKind ret) (runBodyD d env ret b) p := by
-  intro s v s' h
-  cases d with
-  | zero => exact (runM_throw_ne h).elim
-  | succ d =>
-    simp only [runBodyD] at h
-    obtain ⟨fl, s1, -, h1⟩ := runM_bind_inv _ _ _ _ _ _ h
-    cases fl with
-    | ret w =>
-      obtain ⟨rfl, -⟩ := runM_pure_ok' h1
-      exact kv_coerce ret w
-    | next _ => exact (runM_failWith_ne h1).elim
-    | cont _ => exact (runM_failWith_ne h1).elim
-
-/-- A call of a function of the program returns a value of its result type's kind. -/
-theorem kres_callFnD (d : Nat) (dec : FnDecl) (vs : List Val) (p : Program) :
-    KRes (tyKind dec.ret) (callFnD d dec vs) p := by
-  intro s v s' h
-  cases d with
-  | zero => exact (runM_throw_ne h).elim
-  | succ d =>
-    simp only [callFnD] at h
-    obtain ⟨_, s1, -, h1⟩ := runM_bind_inv _ _ _ _ _ _ h
-    split at h1
-    · obtain ⟨_, s2, h2, -⟩ := runM_bind_inv _ _ _ _ _ _ h1
-      exact (runM_failWith_ne h2).elim
-    · have h3 := Correctness.Target.TS.runM_try_inv h1 (fun _ _ _ he => runM_throw_ne he)
-      exact kres_runBodyD d _ dec.ret dec.body p _ _ _ h3
+/-- What every result of a function's body satisfies, its call's results satisfy. -/
+theorem post_callFnD {d : Nat} {dec : FnDecl} {vs : List Val} {p : Program} {Q : Val → Prop}
+    (h : Post (runBodyD d ((dec.params.zip vs).map fun ((n, t), v) => (n, coerce t v)) dec.ret dec.body) p Q) :
+    Post (callFnD (d + 1) dec vs) p Q := by
+  intro s v s' hr
+  simp only [callFnD] at hr
+  obtain ⟨_, s1, -, h1⟩ := runM_bind_inv _ _ _ _ _ _ hr
+  split at h1
+  · obtain ⟨_, s2, h2, -⟩ := runM_bind_inv _ _ _ _ _ _ h1
+    exact (runM_failWith_ne h2).elim
+  · exact h _ _ _ (Correctness.Target.TS.runM_try_inv h1 (fun _ _ _ he => runM_throw_ne he))
 
 /-- Parameters bound to converted arguments are bound to the arguments, converted. -/
 theorem zip_coerce_idem : ∀ (ps : List (String × Ty)) (vs : List Val),
@@ -156,27 +138,31 @@ theorem callFnD_coerce (d : Nat) (dec : FnDecl) (vs : List Val)
 
 /-! ## The induction on the depth index -/
 
-/-- The trees that have a tree are the program's, checked. -/
-def Valid (gp : PP) (p : Program) : Prop :=
-  ∀ f pf, gp f = some pf → ∃ dec, p.fns[f]? = some dec ∧ chkFn (sigsOf p.fns) pf dec = true
+/-- The trees are the program's functions', checked against the signatures `sig`, and
+every function `sig` names has one. -/
+def Valid (gp : PP) (p : Program) (sig : Name → Option (List Ty × Ty)) : Prop :=
+  (∀ f pf, gp f = some pf → ∃ dec, p.fns[f]? = some dec ∧ chkFn sig pf dec = true) ∧
+  (∀ f ts r, sig f = some (ts, r) → ∃ pf dec, gp f = some pf ∧ p.fns[f]? = some dec ∧
+    dec.params.map (·.2) = ts ∧ dec.ret = r)
 
 /-- What the checked tree of a function does, at depth `d`: what the IR does. -/
-def Sound (gp : PP) (p : Program) (d : Nat) : Prop :=
-  (∀ cx env k r e, CxOk cx p → EnvK cx.kind env → chkE cx k r e = true →
+def Sound (gp : PP) (p : Program) (sig : Name → Option (List Ty × Ty)) (d : Nat) : Prop :=
+  (∀ cx env k r e, CxOk cx sig → EnvK cx.kind env → chkE cx k r e = true →
     (evalPE gp d env r).run p = (evalExprD d env e).run p ∧ KRes k (evalExprD d env e) p) ∧
-  (∀ cx env s st, CxOk cx p → EnvK cx.kind env → chkS cx s st = true →
+  (∀ cx env s st, CxOk cx sig → EnvK cx.kind env → chkS cx s st = true →
     (execStmtP gp d env s).run p = (execStmtD d env st).run p ∧ Post (execStmtD d env st) p (FK cx)) ∧
-  (∀ cx env b sts, CxOk cx p → EnvK cx.kind env → chkB cx b sts = true →
+  (∀ cx env b sts, CxOk cx sig → EnvK cx.kind env → chkB cx b sts = true →
     (execBlockP gp d env b).run p = (execBlockD d env sts).run p ∧ Post (execBlockD d env sts) p (FK cx)) ∧
-  (∀ cx outer inner b sts, CxOk cx p → EnvK cx.kind inner → chkB cx b sts = true →
+  (∀ cx outer inner b sts, CxOk cx sig → EnvK cx.kind inner → chkB cx b sts = true →
     (scopedBlockP gp d outer inner b).run p = (scopedBlockD d outer inner sts).run p ∧
       Post (scopedBlockD d outer inner sts) p (FK cx)) ∧
-  (∀ cx env b sts, CxOk cx p → EnvK cx.kind env → chkB cx b sts = true →
-    (runBodyP gp d env cx.ret b).run p = (runBodyD d env cx.ret sts).run p) ∧
-  (∀ pf dec vs, chkFn (sigsOf p.fns) pf dec = true →
+  (∀ cx env b sts, CxOk cx sig → EnvK cx.kind env → chkB cx b sts = true →
+    (runBodyP gp d env cx.ret b).run p = (runBodyD d env cx.ret sts).run p ∧
+      Post (runBodyD d env cx.ret sts) p (KV (tyKind cx.ret))) ∧
+  (∀ pf dec vs, chkFn sig pf dec = true →
     FA (fun (t : Ty) v => KV (tyKind t) v) (dec.params.map (·.2)) vs →
-    (callP gp d pf vs).run p = (callFnD d dec vs).run p) ∧
-  (∀ cx outer b sts, CxOk cx p → EnvK cx.kind outer → chkB cx b sts = true →
+    (callP gp d pf vs).run p = (callFnD d dec vs).run p ∧ Post (callFnD d dec vs) p (KV (tyKind dec.ret))) ∧
+  (∀ cx outer b sts, CxOk cx sig → EnvK cx.kind outer → chkB cx b sts = true →
     (runLoopP gp d outer b).run p = (runLoopD d outer sts).run p ∧ Post (runLoopD d outer sts) p (FK cx))
 
 
@@ -215,14 +201,14 @@ theorem post_mapM_length {d : Nat} {env : Env} {p : Program} (es : List Expr) :
     exact Post.bind (Post.true _ _) fun v _ => Post.bind ih fun vs hvs => Post.pure (by simp [hvs])
 
 section steps
-variable {gp : PP} {p : Program} {d : Nat}
+variable {gp : PP} {p : Program} {sig : Name → Option (List Ty × Ty)} {d : Nat}
 
 /-- The expressions of one depth: what `Sound`'s first clause says. -/
-abbrev SoundE (gp : PP) (p : Program) (d : Nat) : Prop :=
-  ∀ cx env k r e, CxOk cx p → EnvK cx.kind env → chkE cx k r e = true →
+abbrev SoundE (gp : PP) (p : Program) (sig : Name → Option (List Ty × Ty)) (d : Nat) : Prop :=
+  ∀ cx env k r e, CxOk cx sig → EnvK cx.kind env → chkE cx k r e = true →
     (evalPE gp d env r).run p = (evalExprD d env e).run p ∧ KRes k (evalExprD d env e) p
 
-theorem argsK_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p) (henv : EnvK cx.kind env) :
+theorem argsK_sound (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env) :
     ∀ (ks : List Kind) (rs : List PExpr) (es : List Expr), chkEsK cx ks rs es = true →
       (rs.mapM (evalPE gp d env)).run p = (es.mapM (evalExprD d env)).run p ∧
         Post (es.mapM (evalExprD d env)) p (FA KV ks)
@@ -237,7 +223,21 @@ theorem argsK_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p
   | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by
     simp [chkEsK] at h
 
-theorem bound_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p) (henv : EnvK cx.kind env)
+/-- A bound value, converted to its type, is of its type's kind. -/
+theorem bound_kv (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env)
+    {t : Ty} {r : PExpr} {e : Expr} (h : chkBound cx t r e = true) :
+    Post (evalExprD d env e) p (fun v => KV (tyKind t) (coerce t v)) := by
+  cases r
+  case coerce t' sp r =>
+    simp only [chkBound, Bool.and_eq_true] at h
+    exact fun s v s' hr => kv_coerce ((hE cx env _ r e hcx henv h.2).2 s v s' hr)
+  all_goals
+    have h' := (by simpa [chkBound] using h : chkE cx (tyKind t) _ e = true)
+    exact fun s v s' hr => by
+      have hv := (hE cx env _ _ e hcx henv h').2 s v s' hr
+      show KV (tyKind t) (coerce t v); rw [coerce_of_kv hv]; exact hv
+
+theorem bound_sound (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env)
     {t : Ty} {r : PExpr} {e : Expr} (h : chkBound cx t r e = true) :
     (boundP (evalPE gp d env) r).run p = (do let v ← evalExprD d env e; pure (coerce t v)).run p := by
   cases r
@@ -246,7 +246,7 @@ theorem bound_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p
     obtain ⟨ht, h1⟩ := h
     have ht := tyEq_eq _ _ ht
     subst ht
-    exact Rust.bind_congr (hE cx env .any r e hcx henv h1).1 fun v => rfl
+    exact Rust.bind_congr (hE cx env _ r e hcx henv h1).1 fun v => rfl
   all_goals
     have h' := (by simpa [chkBound] using h : chkE cx (tyKind t) _ e = true)
     obtain ⟨h2, h3⟩ := hE cx env _ _ e hcx henv h'
@@ -255,7 +255,7 @@ theorem bound_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p
     conv => lhs; rw [← bind_pure (evalExprD d env e)]
     exact bind_congr_on (P := KV (tyKind t)) rfl h3 fun v hv => by rw [coerce_of_kv hv]
 
-theorem args_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p) (henv : EnvK cx.kind env) :
+theorem args_sound (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env) :
     ∀ (ts : List Ty) (rs : List PExpr) (es : List Expr), chkArgs cx ts rs es = true →
       (rs.mapM (boundP (evalPE gp d env))).run p = (evalArgsC d env ts es).run p ∧ ts.length = es.length
   | [], [], [], _ => ⟨rfl, rfl⟩
@@ -269,6 +269,26 @@ theorem args_sound (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p)
     simp only [bind_assoc, pure_bind]
   | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by
     simp [chkArgs] at h
+
+/-- The arguments of a checked call, converted to their parameters' types, are of
+their kinds. -/
+theorem args_post (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env) :
+    ∀ (ts : List Ty) (rs : List PExpr) (es : List Expr), chkArgs cx ts rs es = true →
+      Post (es.mapM (evalExprD d env)) p (FA (fun (t : Ty) v => KV (tyKind t) (coerce t v)) ts)
+  | [], [], [], _ => Post.pure .nil
+  | t :: ts, r :: rs, e :: es, h => by
+    rw [chkArgs_cons, Bool.and_eq_true] at h
+    simp only [List.mapM_cons]
+    exact Post.bind (bound_kv hE hcx henv h.1) fun v hv =>
+      Post.bind (args_post hE hcx henv ts rs es h.2) fun vs hvs => Post.pure (.cons hv hvs)
+  | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by
+    simp [chkArgs] at h
+
+theorem fa_zipWith_of : ∀ {ts : List Ty} {vs : List Val},
+    FA (fun (t : Ty) v => KV (tyKind t) (coerce t v)) ts vs →
+    FA (fun (t : Ty) v => KV (tyKind t) v) ts (List.zipWith coerce ts vs)
+  | _, _, .nil => .nil
+  | _, _, .cons hv h => .cons hv (fa_zipWith_of h)
 
 theorem chkFs_FA (cx : PCx) : ∀ (fs : List PField) (es : List (String × Expr)), chkFs cx fs es = true →
     FA (fun (t : PField) (u : String × Expr) => (match t with | .mk f r => f = u.1 ∧ chkE cx .any r u.2 = true)) fs es
@@ -286,18 +306,20 @@ theorem chkAssign_FA (cx : PCx) : ∀ (ts : List PAssign) (us : List (String × 
     exact .cons ⟨by simpa [PAssign.x] using h.1.1, by simpa [PAssign.e, PAssign.x] using h.1.2⟩ (chkAssign_FA cx ts us h.2)
   | [], _ :: _, h | _ :: _, [], h => by simp [chkAssign] at h
 
-theorem chkArms_FA (cx : PCx) : ∀ (rs : List PArm) (es : List Arm), chkArms cx rs es = true →
+theorem chkArms_FA (cx : PCx) (sk : Kind) : ∀ (rs : List PArm) (es : List Arm), chkArms cx sk rs es = true →
     FA (fun (a : PArm) (b : Arm) => match a, b with
       | .mk c bs _ _ body, .mk c' bs' body' =>
-        c = c' ∧ bs = bs' ∧ bs.all (fun (_, l) => cx.kind l == .any) = true ∧ chkB cx body body' = true) rs es
+        c = c' ∧ bs = bs' ∧ bs.all (fun (f, l) => cx.kind l == .any ||
+          (sk == .lst && c == "cons" && f == "tail" && cx.kind l == .lst)) = true ∧
+          chkB cx body body' = true) rs es
   | [], [], _ => .nil
   | .mk c bs pat pre b :: rs, .mk c' bs' b' :: es, h => by
     simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
-    exact .cons ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2⟩ (chkArms_FA cx rs es h.2)
+    exact .cons ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2⟩ (chkArms_FA cx sk rs es h.2)
   | [], _ :: _, h | _ :: _, [], h => by simp [chkArms] at h
 
 /-- The values an assignment computes are of their targets' kinds. -/
-theorem assigns_post (hE : SoundE gp p d) {cx : PCx} {env : Env} (hcx : CxOk cx p) (henv : EnvK cx.kind env) :
+theorem assigns_post (hE : SoundE gp p sig d) {cx : PCx} {env : Env} (hcx : CxOk cx sig) (henv : EnvK cx.kind env) :
     ∀ {ts : List PAssign} {us : List (String × Expr)},
       FA (fun (t : PAssign) (u : String × Expr) => t.x = u.1 ∧ chkE cx (cx.kind t.x) t.e u.2 = true) ts us →
       Post (us.mapM fun (n, e) => do pure (n, ← evalExprD d env e)) p
@@ -330,12 +352,6 @@ theorem evalPE_prim_gen (gp : PP) (d : Nat) (env : Env) (op : Prim) (form) (args
   · cases op <;> first | (rw [evalPE]; all_goals (try (intro _ _ ha _; cases ha)); done) | exact absurd ⟨rfl, rfl⟩ (h1 a b) | exact absurd ⟨rfl, rfl⟩ (h2 a b)
   · (rw [evalPE]; all_goals (try (intro _ _ _ hb; simp at hb)))
 
-theorem fa_zip_coerce : ∀ (ts : List Ty) (vs : List Val), ts.length = vs.length →
-    FA (fun (t : Ty) v => KV (tyKind t) v) ts (List.zipWith coerce ts vs)
-  | [], [], _ => .nil
-  | t :: ts, v :: vs, hl => .cons (kv_coerce t v) (fa_zip_coerce ts vs (by simpa using hl))
-  | [], _ :: _, hl | _ :: _, [], hl => by simp at hl
-
 theorem sigsOf_some {p : Program} {f : Name} {ts : List Ty} {r : Ty} (h : sigsOf p.fns f = some (ts, r)) :
     ∃ dec, p.fns[f]? = some dec ∧ dec.params.map (·.2) = ts ∧ dec.ret = r := by
   unfold sigsOf at h
@@ -345,7 +361,7 @@ theorem sigsOf_some {p : Program} {f : Name} {ts : List Ty} {r : Ty} (h : sigsOf
     simp only [hd, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
     exact ⟨dec, rfl, h.1, h.2⟩
 
-theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
+theorem E_step (hv : Valid gp p sig) (IH : Sound gp p sig d) : SoundE gp p sig (d + 1) := by
   obtain ⟨hE, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
   intro cx env k r e hcx henv h'
   cases r with
@@ -444,9 +460,13 @@ theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
     obtain ⟨ts, rt⟩ := pr
     simp only [hsig, Bool.and_eq_true] at h1
     obtain ⟨hk, h2⟩ := h1
-    have hsig' : sigsOf p.fns f = some (ts, rt) := hcx ▸ hsig
-    obtain ⟨dec, hdec, hts, hrt⟩ := sigsOf_some hsig'
+    have hsig' : sig f = some (ts, rt) := hcx ▸ hsig
+    obtain ⟨pf, dec, hg, hdec, hts, hrt⟩ := hv.2 f ts rt hsig'
+    obtain ⟨dec', hdec', hchk⟩ := hv.1 f pf hg
+    rw [hdec] at hdec'
+    cases hdec'
     obtain ⟨hargs, hl⟩ := args_sound hE hcx henv ts args bs h2
+    have hpost := args_post hE hcx henv ts args bs h2
     have hIR : (evalExprD (d + 1) env (.call f bs)).run p =
         (do let vs ← bs.mapM (evalExprD d env); callFnD d dec vs).run p := by
       simp only [evalExprD]
@@ -456,38 +476,36 @@ theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p = _
       rw [hdec]
+    have hlv : ∀ vs, FA (fun (t : Ty) v => KV (tyKind t) (coerce t v)) ts vs → dec.params.length = vs.length := by
+      intro vs hvs
+      rw [← fa_length hvs, ← hts]; simp
+    have hfa : ∀ vs, FA (fun (t : Ty) v => KV (tyKind t) (coerce t v)) ts vs →
+        FA (fun (t : Ty) v => KV (tyKind t) v) (dec.params.map (·.2)) (List.zipWith coerce ts vs) := by
+      intro vs hvs; rw [hts]; exact fa_zipWith_of hvs
+    have hcall : ∀ vs, FA (fun (t : Ty) v => KV (tyKind t) (coerce t v)) ts vs →
+        (callFnD d dec (List.zipWith coerce ts vs)).run p = (callFnD d dec vs).run p := by
+      intro vs hvs
+      rw [← hts, callFnD_coerce d dec vs (hlv vs hvs)]
     refine ⟨?_, ?_⟩
     · rw [hIR]
       simp only [evalPE]
       apply Eq.trans (Rust.bind_congr hargs fun _ => rfl)
       apply Eq.trans (Rust.bind_congr (evalArgsC_eq d env p ts bs hl) fun _ => rfl)
       simp only [bind_assoc, pure_bind]
-      apply bind_congr_on rfl (post_mapM_length bs)
+      apply bind_congr_on rfl hpost
       intro vs hvs
-      have hlv : dec.params.length = vs.length := by
-        rw [hvs, ← hl, ← hts]; simp
-      have hcall : (callFnD d dec (List.zipWith coerce ts vs)).run p = (callFnD d dec vs).run p := by
-        rw [← hts, callFnD_coerce d dec vs hlv]
-      cases hg : gp f with
-      | some pf =>
-        obtain ⟨dec', hdec', hchk⟩ := hv f pf hg
-        rw [hdec] at hdec'
-        cases hdec'
-        refine Eq.trans (hCa pf dec _ hchk ?_) hcall
-        rw [hts]
-        exact fa_zip_coerce ts vs (by rw [hvs, ← hl])
-      | none =>
-        show (match p.fns[f]? with
-          | some dec => callFnD d dec (List.zipWith coerce ts vs)
-          | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p = _
-        rw [hdec]
-        exact hcall
+      rw [hg]
+      exact Eq.trans (hCa pf dec _ hchk (hfa vs hvs)).1 (hcall vs hvs)
     · intro s v s' hr
       have hr' : runM (do let vs ← bs.mapM (evalExprD d env); callFnD d dec vs) p s = .ok (v, s') := by
         show ((do let vs ← bs.mapM (evalExprD d env); callFnD d dec vs).run p).run s = _
         rw [← hIR]; exact hr
-      obtain ⟨vs, s1, -, h3⟩ := runM_bind_inv _ _ _ _ _ _ hr'
-      have := kres_callFnD d dec vs p s1 v s' h3
+      obtain ⟨vs, s1, h2', h3⟩ := runM_bind_inv _ _ _ _ _ _ hr'
+      have hvs := hpost _ _ _ h2'
+      have h3' : runM (callFnD d dec (List.zipWith coerce ts vs)) p s1 = .ok (v, s') := by
+        show ((callFnD d dec (List.zipWith coerce ts vs)).run p).run s1 = _
+        rw [hcall vs hvs]; exact h3
+      have := (hCa pf dec _ hchk (hfa vs hvs)).2 _ _ _ h3'
       rw [hrt] at this
       exact KV.mono hk this
   | apply f sp as =>
@@ -507,7 +525,7 @@ theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
     cases e <;> simp only [chkE, Bool.false_eq_true] at h'
     rename_i ps' r' b'
     simp only [Bool.and_eq_true] at h'
-    obtain ⟨⟨⟨h1, h2⟩, -⟩, h3⟩ := h'
+    obtain ⟨⟨⟨⟨hk, h1⟩, h2⟩, -⟩, h3⟩ := h'
     have e1 := paramsEq_eq _ _ h1
     have e2 := tyEq_eq _ _ h2
     have e3 := chkB_toIR _ b _ h3
@@ -516,12 +534,12 @@ theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
     intro s v s' hr
     simp only [evalExprD] at hr
     obtain ⟨rfl, -⟩ := runM_pure_ok' hr
-    exact kv_fn _ _ _ _ _
+    exact kv_fn hk _ _ _ _
   | construct ty c sp fs =>
     cases e <;> simp only [chkE, Bool.false_eq_true] at h'
     rename_i t' c' as
     simp only [Bool.and_eq_true, beq_iff_eq] at h'
-    obtain ⟨⟨rfl, rfl⟩, h1⟩ := h'
+    obtain ⟨⟨⟨hk, rfl⟩, rfl⟩, h1⟩ := h'
     refine ⟨?_, ?_⟩
     · simp only [evalPE, evalExprD]
       apply Rust.bind_congr
@@ -534,7 +552,7 @@ theorem E_step (hv : Valid gp p) (IH : Sound gp p d) : SoundE gp p (d + 1) := by
         · exact chkFs_FA cx _ _ h1
       · intro vs; rfl
     · simp only [evalExprD]
-      exact Post.bind (Post.true _ _) fun vs _ => Post.pure (kv_rec _ _ _ _)
+      exact Post.bind (Post.true _ _) fun vs _ => Post.pure (kv_rec hk _ _ _)
   | coerce t sp r =>
     cases e <;> simp [chkE] at h'
 
@@ -573,24 +591,53 @@ theorem assigns_envK {Γ : String → Kind} {p : Program} :
     simp only [List.foldlM_cons]
     exact Post.bind (fun s e s' h => assignVar_envK henv hv h) fun env' h' => assigns_envK vs env' h' hrest
 
-theorem binds_envK {Γ : String → Kind} {p : Program} (fs : List (String × Val)) (c : String) :
-    ∀ (bs : List (String × String)) (env : Env), EnvK Γ env → bs.all (fun (_, l) => Γ l == .any) = true →
+theorem binds_envK {Γ : String → Kind} {p : Program} (fs : List (String × Val)) (c : String) (sk : Kind)
+    (ca : String) (htail : sk = .lst → ca = "cons" → ∀ w, fs.lookup "tail" = some w → KV .lst w) :
+    ∀ (bs : List (String × String)) (env : Env), EnvK Γ env →
+      bs.all (fun (f, l) => Γ l == .any || (sk == .lst && ca == "cons" && f == "tail" && Γ l == .lst)) = true →
       Post (bs.foldlM (init := env) fun env (f, l) =>
         match fs.lookup f with
         | some v => pure ((l, v) :: env)
         | none => failWith s!"a match on {c} binds {f}, which it does not have") p (EnvK Γ)
   | [], env, henv, _ => Post.pure henv
   | (f, l) :: bs, env, henv, hall => by
-    simp only [List.all_cons, Bool.and_eq_true, beq_iff_eq] at hall
+    simp only [List.all_cons, Bool.and_eq_true] at hall
+    obtain ⟨h1, hrest⟩ := hall
     simp only [List.foldlM_cons]
-    refine Post.bind (P := EnvK Γ) ?_ fun env' h' => binds_envK fs c bs env' h' hall.2
+    refine Post.bind (P := EnvK Γ) ?_ fun env' h' => binds_envK fs c sk ca htail bs env' h' hrest
     split
-    · exact Post.pure (EnvK.cons (by rw [hall.1]; trivial) henv)
+    · rename_i v hv
+      refine Post.pure (EnvK.cons ?_ henv)
+      rcases Bool.or_eq_true _ _ ▸ h1 with h1 | h1
+      · rw [show Γ l = .any by simpa using h1]; trivial
+      · simp only [Bool.and_eq_true, beq_iff_eq] at h1
+        obtain ⟨⟨⟨hs, hc⟩, rfl⟩, hl⟩ := h1
+        rw [hl]
+        exact htail hs hc v hv
     · exact Post.failWith
 
+/-- The `tail` a match on a list binds is a list. -/
+theorem ctorOf_tail {v : Val} {p : Program} (hv : KV .lst v) :
+    Post (ctorOf v) p (fun cf => cf.1 = "cons" → ∀ w, cf.2.lookup "tail" = some w → KV .lst w) := by
+  intro s cf s' h
+  rcases hv with rfl | ⟨xs, rfl⟩
+  · simp only [ctorOf] at h; exact (runM_refuse_ne h).elim
+  · cases xs with
+    | nil =>
+      simp only [ctorOf] at h
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h
+      intro hc; simp at hc
+    | cons x t =>
+      simp only [ctorOf] at h
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h
+      intro _ w hw
+      have : w = .list t := by simpa [List.lookup] using hw.symm
+      subst this
+      exact kv_lst_list t
+
 /-- The statements of one depth. -/
-theorem S_step (IH : Sound gp p d) :
-    ∀ cx env s st, CxOk cx p → EnvK cx.kind env → chkS cx s st = true →
+theorem S_step (IH : Sound gp p sig d) :
+    ∀ cx env s st, CxOk cx sig → EnvK cx.kind env → chkS cx s st = true →
       (execStmtP gp (d + 1) env s).run p = (execStmtD (d + 1) env st).run p ∧
         Post (execStmtD (d + 1) env st) p (FK cx) := by
   obtain ⟨hE, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
@@ -610,8 +657,8 @@ theorem S_step (IH : Sound gp p d) :
       refine ⟨Rust.bind_congr rfl fun _ => ?_, ?_⟩
       · apply Eq.trans (Rust.bind_congr hb fun _ => rfl)
         simp only [bind_assoc, pure_bind]
-      · exact Post.bind (Post.true _ _) fun _ _ => Post.bind (Post.true _ _) fun v _ =>
-          Post.pure (EnvK.cons (KV.mono hle (kv_coerce ty v)) henv)
+      · exact Post.bind (Post.true _ _) fun _ _ => Post.bind (bound_kv hE hcx henv h1) fun v hv =>
+          Post.pure (EnvK.cons (KV.mono hle hv) henv)
     cases st
     case let_ n ty' e' =>
       rw [chkS_let] at h
@@ -677,13 +724,26 @@ theorem S_step (IH : Sound gp p d) :
     obtain ⟨⟨⟨h1, -⟩, h2⟩, h3⟩ := h
     rw [execStmtD_match]
     simp only [execStmtP]
-    have hfa := chkArms_FA cx _ _ h2
+    have hfa := chkArms_FA cx _ _ _ h2
+    obtain ⟨hsc, hsk⟩ := hE _ _ _ _ _ hcx henv h1
+    -- what the scrutinee's constructor says of a `tail`
+    have hct : ∀ v, KV (armsKind cx arms) v → Post (ctorOf v) p (fun cf => armsKind cx arms = .lst →
+        cf.1 = "cons" → ∀ w, cf.2.lookup "tail" = some w → KV .lst w) := by
+      intro v hv s cf s' hr hs
+      rw [hs] at hv
+      exact ctorOf_tail hv s cf s' hr
+    have hcc : ∀ {c : String} {a : PArm}, arms.find? (PArm.isCtor c) = some a →
+        (match a with | .mk c1 _ _ _ _ => c1 = c) := by
+      intro c a ha
+      have := List.find?_some ha
+      obtain ⟨c1, _, _, _, _⟩ := a
+      simpa [PArm.isCtor] using this
     refine ⟨?_, ?_⟩
     · apply Rust.bind_congr rfl; intro _
-      apply Rust.bind_congr (hE _ _ _ _ _ hcx henv h1).1
-      intro v
-      apply Rust.bind_congr rfl
-      rintro ⟨c, fs⟩
+      apply bind_congr_on hsc hsk
+      intro v hv
+      apply bind_congr_on rfl (hct v hv)
+      rintro ⟨c, fs⟩ htl
       dsimp only
       rcases find_rel _ (PArm.isCtor c) (ictor c)
           (by rintro ⟨c1, _, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, PArm.isCtor, ictor]) hfa with
@@ -697,19 +757,21 @@ theorem S_step (IH : Sound gp p d) :
           | none => simp [chkD] at h3
           | some b' => exact (hSc _ _ _ _ _ hcx henv (by simpa [chkD] using h3)).1
       · rw [hf1, hf2]
+        have hc1 := hcc hf1
         obtain ⟨c1, bs, pat, pre, body⟩ := a
         obtain ⟨c2, bs', body'⟩ := b
         obtain ⟨-, rfl, hall, hb⟩ := hab
+        simp only at hc1
         simp only
-        apply bind_congr_on rfl (binds_envK fs c bs env henv hall)
+        apply bind_congr_on rfl (binds_envK fs c _ c1 (fun hs hc => htl hs (hc1 ▸ hc)) bs env henv hall)
         intro env' h'
         exact (hSc _ _ _ _ _ hcx h' hb).1
-    · refine Post.bind (Post.true _ _) fun _ _ => Post.bind (Post.true _ _) fun v _ =>
-        Post.bind (Post.true _ _) fun ⟨c, fs⟩ _ => ?_
+    · refine Post.bind (Post.true _ _) fun _ _ => Post.bind hsk fun v hv =>
+        Post.bind (hct v hv) fun ⟨c, fs⟩ htl => ?_
       dsimp only
       rcases find_rel _ (PArm.isCtor c) (ictor c)
           (by rintro ⟨c1, _, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, PArm.isCtor, ictor]) hfa with
-        ⟨-, hn2⟩ | ⟨a, b, -, hf2, hab⟩
+        ⟨-, hn2⟩ | ⟨a, b, hf1, hf2, hab⟩
       · rw [hn2]
         cases dflt with
         | none => cases d' with
@@ -719,10 +781,13 @@ theorem S_step (IH : Sound gp p d) :
           | none => simp [chkD] at h3
           | some b' => exact (hSc _ _ _ _ _ hcx henv (by simpa [chkD] using h3)).2
       · rw [hf2]
+        have hc1 := hcc hf1
         obtain ⟨c1, bs, pat, pre, body⟩ := a
         obtain ⟨c2, bs', body'⟩ := b
         obtain ⟨-, rfl, hall, hb⟩ := hab
-        exact Post.bind (binds_envK fs c bs env henv hall) fun env' h' => (hSc _ _ _ _ _ hcx h' hb).2
+        simp only at hc1
+        exact Post.bind (binds_envK fs c _ c1 (fun hs hc => htl hs (hc1 ▸ hc)) bs env henv hall)
+          fun env' h' => (hSc _ _ _ _ _ hcx h' hb).2
   | loop b =>
     cases st <;> simp only [chkS, Bool.false_eq_true] at h
     simp only [execStmtP, execStmtD]
@@ -777,7 +842,7 @@ theorem params_coerce_id :
     simp only [List.zip_cons_cons, List.map_cons, coerce_of_kv hv]
     rw [params_coerce_id ps _ hrest]
 
-theorem step (hv : Valid gp p) (IH : Sound gp p d) : Sound gp p (d + 1) := by
+theorem step (hv : Valid gp p sig) (IH : Sound gp p sig d) : Sound gp p sig (d + 1) := by
   have hE1 := E_step hv IH
   have hS1 := S_step IH
   obtain ⟨hE, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
@@ -810,15 +875,20 @@ theorem step (hv : Valid gp p) (IH : Sound gp p d) : Sound gp p (d + 1) := by
   · intro cx env b sts hcx henv h
     obtain ⟨hb, hp⟩ := hB cx env b sts hcx henv h
     simp only [runBodyP, runBodyD]
-    apply bind_congr_on hb hp
-    intro fl hfl
-    cases fl with
-    | ret v =>
-      simp only [FK] at hfl
-      show (pure v : EvalM Val).run p = (pure (coerce cx.ret v) : EvalM Val).run p
-      rw [coerce_of_kv hfl]
-    | next _ => rfl
-    | cont _ => rfl
+    refine ⟨bind_congr_on hb hp fun fl hfl => ?_, Post.bind hp fun fl hfl => ?_⟩
+    · cases fl with
+      | ret v =>
+        simp only [FK] at hfl
+        show (pure v : EvalM Val).run p = (pure (coerce cx.ret v) : EvalM Val).run p
+        rw [coerce_of_kv hfl]
+      | next _ => rfl
+      | cont _ => rfl
+    · cases fl with
+      | ret v =>
+        simp only [FK] at hfl
+        exact Post.pure (by rw [coerce_of_kv hfl]; exact hfl)
+      | next _ => exact Post.failWith
+      | cont _ => exact Post.failWith
   · intro pf dec vs hchk hfa
     simp only [chkFn, Bool.and_eq_true, beq_iff_eq] at hchk
     obtain ⟨⟨⟨⟨hname, hlen⟩, hps⟩, hret⟩, hbody⟩ := hchk
@@ -837,16 +907,20 @@ theorem step (hv : Valid gp p) (IH : Sound gp p d) : Sound gp p (d + 1) := by
       simp only [Bool.and_eq_true, beq_iff_eq] at this
       exact this.2
     have hret := tyEq_eq _ _ hret
-    simp only [callP, callFnD]
-    rw [hname, hps', hret]
-    apply Rust.bind_congr rfl; intro _
     have henv := envK_params dec dec.params vs hk hfa
-    have hb := hBo { sig := sigsOf p.fns, kind := kindsOf dec, ret := dec.ret } _ _ _ rfl henv hbody
-    rw [params_coerce_id dec.params vs hfa]
-    split
-    · apply Rust.bind_congr rfl; intro _
-      exact tryCatch_congr hb
-    · exact tryCatch_congr hb
+    have hb := hBo { sig := sig, kind := kindsOf dec, ret := dec.ret } _ _ _ rfl henv hbody
+    refine ⟨?_, ?_⟩
+    · simp only [callP, callFnD]
+      rw [hname, hps', hret]
+      apply Rust.bind_congr rfl; intro _
+      rw [params_coerce_id dec.params vs hfa]
+      split
+      · apply Rust.bind_congr rfl; intro _
+        exact tryCatch_congr hb.1
+      · exact tryCatch_congr hb.1
+    · apply post_callFnD
+      rw [params_coerce_id dec.params vs hfa]
+      exact hb.2
   · intro cx outer b sts hcx henv h
     obtain ⟨hs, hp⟩ := hSc cx outer outer b sts hcx henv h
     simp only [runLoopP, runLoopD]
@@ -861,7 +935,7 @@ theorem step (hv : Valid gp p) (IH : Sound gp p d) : Sound gp p (d + 1) := by
       | next e => exact (hLo cx e b sts hcx hfl h).2
       | cont e => exact (hLo cx e b sts hcx hfl h).2
 
-theorem sound_zero (gp : PP) (p : Program) : Sound gp p 0 := by
+theorem sound_zero (gp : PP) (p : Program) (sig : Name → Option (List Ty × Ty)) : Sound gp p sig 0 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro cx env k r e _ _ _; exact ⟨rfl, Post.throw⟩
   · intro cx env s st _ _ _; exact ⟨rfl, Post.throw⟩
@@ -872,14 +946,15 @@ theorem sound_zero (gp : PP) (p : Program) : Sound gp p 0 := by
       obtain ⟨st, sts', rfl, -, -⟩ := chkB_cons h
       exact ⟨rfl, Post.throw⟩
   · intro _ _ _ _ _ _ _ _; exact ⟨rfl, Post.throw⟩
-  · intros; rfl
-  · intros; rfl
+  · intros; exact ⟨rfl, Post.throw⟩
+  · intros; exact ⟨rfl, Post.throw⟩
   · intro _ _ _ _ _ _ _; exact ⟨rfl, Post.throw⟩
 
 /-- At every depth, the Python evaluator and the IR evaluator do the same thing on a
 checked tree. -/
-theorem sound {gp : PP} {p : Program} (hv : Valid gp p) : ∀ d, Sound gp p d
-  | 0 => sound_zero gp p
+theorem sound {gp : PP} {p : Program} {sig : Name → Option (List Ty × Ty)} (hv : Valid gp p sig) :
+    ∀ d, Sound gp p sig d
+  | 0 => sound_zero gp p sig
   | d + 1 => step hv (sound hv d)
 
 /-- **The Python AST means what the IR means.** `pf` is a tree `chkFn` accepted against
@@ -887,29 +962,33 @@ the declaration `dec` of the program `p` (whose other trees, `gp`, are checked t
 way): calling `pf` with arguments of its parameters' kinds (any IR values converted to
 their parameters' types are: `kv_coerce`) and `fuel` units of work gives the same value
 or the same fault as calling `dec` does, as `Eval.evalCall` does. -/
-theorem py_eval_eq_ir {gp : PP} {p : Program} (hv : Valid gp p) {pf : PFn} {dec : FnDecl}
-    (hdec : p.fns[pf.name]? = some dec) (hchk : chkFn (sigsOf p.fns) pf dec = true)
+theorem py_eval_eq_ir {gp : PP} {p : Program} {sig : Name → Option (List Ty × Ty)} (hv : Valid gp p sig)
+    {pf : PFn} {dec : FnDecl} (hdec : p.fns[pf.name]? = some dec) (hchk : chkFn sig pf dec = true)
     (args : List Val) (hargs : FA (fun (t : Ty) v => KV (tyKind t) v) (dec.params.map (·.2)) args)
     (fuel : Nat) :
     evalCallP p gp pf args fuel = evalCall p pf.name args fuel := by
   simp only [evalCallP, evalCall, hdec]
-  rw [(sound hv _).2.2.2.2.2.1 pf dec args hchk hargs]
+  rw [((sound hv _).2.2.2.2.2.1 pf dec args hchk hargs).1]
   rfl
 
-theorem fa_zipWith_coerce : ∀ (ts : List Ty) (vs : List Val), ts.length = vs.length →
+theorem fa_zipWith_coerce : ∀ {ts : List Ty} {vs : List Val},
+    FA (fun (t : Ty) v => KV (coerceKind t) v) ts vs →
     FA (fun (t : Ty) v => KV (tyKind t) v) ts (List.zipWith coerce ts vs)
-  | [], [], _ => .nil
-  | t :: ts, v :: vs, hl => .cons (kv_coerce t v) (fa_zipWith_coerce ts vs (by simpa using hl))
-  | [], _ :: _, hl | _ :: _, [], hl => by simp at hl
+  | _, _, .nil => .nil
+  | _, _, .cons hv h => .cons (kv_coerce hv) (fa_zipWith_coerce h)
 
-/-- **The same, on any arguments**, converted to their parameters' types first (what
-the exported function's wrapper does at the boundary): the IR converts them on entry
-too (`callFnD`), so the call means what the IR's call on the unconverted ones means. -/
-theorem py_eval_eq_ir_conv {gp : PP} {p : Program} (hv : Valid gp p) {pf : PFn} {dec : FnDecl}
-    (hdec : p.fns[pf.name]? = some dec) (hchk : chkFn (sigsOf p.fns) pf dec = true)
-    (args : List Val) (hl : dec.params.length = args.length) (fuel : Nat) :
+/-- **The same, on arguments converted to their parameters' types** first (what the
+exported function's wrapper does at the boundary), each argument at a `List` or
+`Array` parameter being a list or an array (as the encoding of a Lean value is): the
+IR converts them on entry too (`callFnD`), so the call means what the IR's call on
+the unconverted ones means. -/
+theorem py_eval_eq_ir_conv {gp : PP} {p : Program} {sig : Name → Option (List Ty × Ty)} (hv : Valid gp p sig)
+    {pf : PFn} {dec : FnDecl} (hdec : p.fns[pf.name]? = some dec) (hchk : chkFn sig pf dec = true)
+    (args : List Val) (hargs : FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2)) args)
+    (fuel : Nat) :
     evalCallP p gp pf (List.zipWith coerce (dec.params.map (·.2)) args) fuel = evalCall p pf.name args fuel := by
-  rw [py_eval_eq_ir hv hdec hchk _ (fa_zipWith_coerce _ _ (by simpa using hl))]
+  have hl : dec.params.length = args.length := by rw [← fa_length hargs]; simp
+  rw [py_eval_eq_ir hv hdec hchk _ (fa_zipWith_coerce hargs)]
   simp only [evalCall, hdec, callFnD_coerce _ dec args hl]
 
 end Correctness.Target.Py

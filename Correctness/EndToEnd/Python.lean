@@ -42,13 +42,14 @@ namespace Correctness.EndToEnd.Py
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Leanto.Backend.Python.Ast
 open Correctness.Target.Py
+open Correctness.Target.Rust (FA)
 open Lean (Name)
 
 /-- A checked tree checks against its plain declaration. -/
-theorem pyCheckedOne_spec {p : Program} {trees : Std.HashMap Name PFn} {g : Name}
-    (h : pyCheckedOne p trees g = true) :
+theorem pyCheckedOne_spec {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name} {g : Name}
+    (h : pyCheckedOne p trees S g = true) :
     ∃ dec pf, p.fns[g]? = some dec ∧ trees[g]? = some pf ∧ pf.name = g ∧
-      chkFn (sigsOf p.fns) pf dec = true ∧ capturesOk pf dec = true := by
+      chkFn (pySig p S) pf dec = true ∧ capturesOk pf dec = true := by
   unfold pyCheckedOne at h
   split at h
   · rename_i dec pf hd ht
@@ -57,40 +58,57 @@ theorem pyCheckedOne_spec {p : Program} {trees : Std.HashMap Name PFn} {g : Name
     exact ⟨dec, pf, hd, ht, hn, hc, hcap⟩
   · cases h
 
-/-- The checked trees are `Valid` against the plain program. -/
-theorem valid_pyGP (p : Program) (trees : Std.HashMap Name PFn) : Valid (pyGP p trees) p := by
-  intro g pf h
-  unfold pyGP at h
-  split at h
-  · rename_i hc
-    obtain ⟨dec, pf', hd, ht, -, hchk, -⟩ := pyCheckedOne_spec hc
-    rw [ht] at h
-    cases h
-    exact ⟨dec, hd, hchk⟩
-  · cases h
+theorem okSet_checked {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name}
+    (hS : pyOkSetValid p trees S = true) {g : Name} (hg : S.contains g = true) : pyCheckedOne p trees S g = true := by
+  unfold pyOkSetValid at hS
+  rw [List.all_eq_true] at hS
+  exact hS g (Std.HashSet.mem_toList.mpr (Std.HashSet.mem_iff_contains.mpr hg))
 
-/-- **Python, end to end.** -/
-theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {f : Name} {F : LeanFn}
-    (hok : pyE2eOk p trees f = true)
+/-- The set's trees are `Valid` against the plain program, with the set's signatures. -/
+theorem valid_pyGP {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name}
+    (hS : pyOkSetValid p trees S = true) : Valid (pyGP trees S) p (pySig p S) := by
+  refine ⟨fun g pf h => ?_, fun g ts r h => ?_⟩
+  · unfold pyGP at h
+    split at h
+    · rename_i hc
+      obtain ⟨dec, pf', hd, ht, -, hchk, -⟩ := pyCheckedOne_spec (okSet_checked hS hc)
+      rw [ht] at h
+      cases h
+      exact ⟨dec, hd, hchk⟩
+    · cases h
+  · unfold pySig at h
+    split at h
+    · rename_i hc
+      obtain ⟨dec, pf, hd, ht, -, -, -⟩ := pyCheckedOne_spec (okSet_checked hS hc)
+      refine ⟨pf, dec, by simp [pyGP, hc, ht], hd, ?_⟩
+      simp only [sigsOf, hd, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      exact h
+    · cases h
+
+/-- **Python, end to end.** On arguments whose every list or array parameter gets a
+list or an array (as the encoding of a Lean value does), converted to their types as
+the exported function's wrapper does. -/
+theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name} {f : Name}
+    {F : LeanFn} (hS : pyOkSetValid p trees S = true) (hok : pyE2eOk p S f = true)
     (hval : F.fn = F.fnIr) (hT : TranscriptionFaithful p f F) :
-    ∃ pf dec, pyGP p trees f = some pf ∧ p.fns[f]? = some dec ∧
-      (∀ a fuel, dec.params.length = (F.encA a).length →
-        evalCallP p (pyGP p trees) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel =
+    ∃ pf dec, pyGP trees S f = some pf ∧ p.fns[f]? = some dec ∧
+      (∀ a fuel, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2)) (F.encA a) →
+        evalCallP p (pyGP trees S) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel =
           evalCall p f (F.encA a) fuel) ∧
-      (∀ a fuel v, dec.params.length = (F.encA a).length →
-        evalCallP p (pyGP p trees) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel = .ok v →
+      (∀ a fuel v, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2)) (F.encA a) →
+        evalCallP p (pyGP trees S) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel = .ok v →
           v = F.encB (F.fn a)) ∧
-      (∀ g ∈ reach p f, ∃ pg, pyGP p trees g = some pg) ∧
+      (∀ g ∈ reach p f, ∃ pg, pyGP trees S g = some pg) ∧
       (∀ op ∈ primsOf p (reach p f), PyLink op) := by
   simp only [pyE2eOk, Bool.and_eq_true, List.all_eq_true] at hok
   obtain ⟨⟨hf, hreach⟩, hprims⟩ := hok
-  obtain ⟨dec, pf, hd, ht, hn, hchk, -⟩ := pyCheckedOne_spec hf
-  have hgp : pyGP p trees f = some pf := by simp [pyGP, hf, ht]
-  have heq : ∀ a fuel, dec.params.length = (F.encA a).length →
-      evalCallP p (pyGP p trees) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel =
+  obtain ⟨dec, pf, hd, ht, hn, hchk, -⟩ := pyCheckedOne_spec (okSet_checked hS hf)
+  have hgp : pyGP trees S f = some pf := by simp [pyGP, hf, ht]
+  have heq : ∀ a fuel, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2)) (F.encA a) →
+      evalCallP p (pyGP trees S) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel =
         evalCall p f (F.encA a) fuel := by
     intro a fuel hl
-    have := py_eval_eq_ir_conv (valid_pyGP p trees) (pf := pf) (dec := dec) (by rw [hn]; exact hd)
+    have := py_eval_eq_ir_conv (valid_pyGP hS) (pf := pf) (dec := dec) (by rw [hn]; exact hd)
       hchk (F.encA a) hl fuel
     rw [this, hn]
   refine ⟨pf, dec, hgp, hd, heq, ?_, ?_, ?_⟩
@@ -98,29 +116,83 @@ theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {f : Name} {F
     rw [heq a fuel hl] at h
     exact lean_value hval hT h
   · intro g hg
-    obtain ⟨_, pg, _, htg, _⟩ := pyCheckedOne_spec (hreach g hg)
+    obtain ⟨_, pg, _, htg, _⟩ := pyCheckedOne_spec (okSet_checked hS (hreach g hg))
     exact ⟨pg, by simp [pyGP, hreach g hg, htg]⟩
   · intro op hop
     exact pyLink_of_linked (hprims op hop)
 
+/-- The encoding of Lean values meets `py_end_to_end`'s premise: a parameter of a list type
+gets a list (a covered type is never an array). -/
+theorem encs_seq : ∀ (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy)),
+    Leanto.Denote.ofParams params = some Γ → ∀ (a : Leanto.Denote.Ts (Γ.map Prod.snd)),
+      FA (fun (t : Ty) v => KV (coerceKind t) v) (params.map (·.2))
+        (Correctness.Transcription.encs (Γ.map Prod.snd) a)
+  | [], Γ, h, a => by
+    simp only [Leanto.Denote.ofParams, Option.some.injEq] at h
+    subst h
+    exact .nil
+  | (n, t) :: ps, Γ, h, a => by
+    simp only [Leanto.Denote.ofParams] at h
+    split at h
+    · rename_i u us hu hus
+      simp only [Option.some.injEq] at h
+      subst h
+      refine .cons ?_ (encs_seq ps us hus a.2)
+      cases t <;> simp only [coerceKind, KV] <;> first
+        | trivial
+        | (simp only [Leanto.Denote.ofTy] at hu
+           first
+             | (cases hu)
+             | (obtain ⟨u', -, rfl⟩ := Option.map_eq_some_iff.mp hu
+                exact .inr (.inl ⟨_, rfl⟩)))
+    · cases h
+
+theorem encs_seq' (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy))
+    (hΓ : Leanto.Denote.ofParams params = some Γ) :
+    ∀ (ps : List Leanto.Denote.STy), Γ.map Prod.snd = ps → ∀ (a : Leanto.Denote.Ts ps),
+      FA (fun (t : Ty) v => KV (coerceKind t) v) (params.map (·.2)) (Correctness.Transcription.encs ps a) := by
+  intro ps h a
+  subst h
+  exact encs_seq params Γ hΓ a
+
 /-- **Python, end to end, with no hypothesis** for a function whose transcription
-is a denotation (as `go_end_to_end_den`, Correctness/EndToEnd/Go.lean). -/
-theorem py_end_to_end_den {p : Program} {trees : Std.HashMap Name PFn} {f : Name}
-    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hok : pyE2eOk p trees f = true)
+is a denotation (as `go_end_to_end_den`, Correctness/EndToEnd/Go.lean): the encoded
+arguments meet the premise on lists (`encs_seq`). -/
+theorem py_end_to_end_den {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name} {f : Name}
+    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hS : pyOkSetValid p trees S = true)
+    (hok : pyE2eOk p S f = true)
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
     {fn : Leanto.Denote.Ts sem.ps → sem.r.T} (hval : fn = sem.fn) :
-    ∃ pf dec, pyGP p trees f = some pf ∧ p.fns[f]? = some dec ∧
-      (∀ a fuel, dec.params.length = (Correctness.Transcription.encs sem.ps a).length →
-        evalCallP p (pyGP p trees) pf
+    ∃ pf dec, pyGP trees S f = some pf ∧ p.fns[f]? = some dec ∧
+      (∀ a fuel,
+        evalCallP p (pyGP trees S) pf
             (List.zipWith coerce (dec.params.map (·.2)) (Correctness.Transcription.encs sem.ps a)) fuel =
           evalCall p f (Correctness.Transcription.encs sem.ps a) fuel) ∧
-      (∀ a fuel v, dec.params.length = (Correctness.Transcription.encs sem.ps a).length →
-        evalCallP p (pyGP p trees) pf
+      (∀ a fuel v,
+        evalCallP p (pyGP trees S) pf
             (List.zipWith coerce (dec.params.map (·.2)) (Correctness.Transcription.encs sem.ps a)) fuel = .ok v →
           v = Correctness.Transcription.enc sem.r (fn a)) ∧
-      (∀ g ∈ reach p f, ∃ pg, pyGP p trees g = some pg) ∧
-      (∀ op ∈ primsOf p (reach p f), PyLink op) :=
-  py_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn)
+      (∀ g ∈ reach p f, ∃ pg, pyGP trees S g = some pg) ∧
+      (∀ op ∈ primsOf p (reach p f), PyLink op) := by
+  obtain ⟨pf, dec, hgp, hd, heq, hv, hr, hl⟩ :=
+    py_end_to_end (F := LeanFn.ofSem sem fn) hS hok hval (transcription_faithful hG hf fn)
+  -- the parameters' covered types are `sem.ps`
+  have hpar : ∀ a, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2))
+      (Correctness.Transcription.encs sem.ps a) := by
+    obtain ⟨dec', hd', g, hden, -⟩ := hG f sem hf
+    rw [hd] at hd'
+    cases hd'
+    unfold Leanto.Denote.denFn at hden
+    split at hden
+    · cases hden
+    · rename_i Γ hΓ
+      split at hden
+      · rename_i hps
+        intro a
+        exact encs_seq' dec.params Γ hΓ sem.ps hps a
+      · cases hden
+  exact ⟨pf, dec, hgp, hd, fun a fuel => heq a fuel (hpar a),
+    fun a fuel v h => hv a fuel v (hpar a) h, hr, hl⟩
 
 end Correctness.EndToEnd.Py
 

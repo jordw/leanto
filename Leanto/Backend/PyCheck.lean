@@ -18,14 +18,24 @@ turns an array bound at a `List` type into a list and back, and a numeral bound 
 fixed-width type into that width's number (`Eval.coerce`). A Python `x = e` binds
 what `e` is. The two agree when the conversion has nothing to do, and the checker
 proves that it has not: every expression is checked at a `Kind`, which says what the
-value is not (`lst`: not an array; `arr`: not a list; `uw`: not an untagged `Nat`;
-`sw`: neither `Nat` nor `Int`), and a binding of type `t` needs its value at
-`tyKind t`, the kind on which `coerce t` is the identity. Where the printer could not
-tell, it spells the conversion (`PExpr.coerce`: `rt.as_list`, `rt.as_array`), which
-is accepted as the whole value of a `let`, a `var` or an argument of a call.
+value is (`lst`: a list; `arr`: an array; `sq`: one of the two) or is not (`uw`: not
+an untagged `Nat`; `sw`: neither `Nat` nor `Int`), and a binding of type `t` needs its
+value at `tyKind t`, a kind on which `coerce t` is the identity. Where the printer
+could not tell, it spells the conversion (`PExpr.coerce`: `rt.as_list`,
+`rt.as_array`), which is accepted as the whole value of a `let`, a `var` or an
+argument of a call, on a sequence (`coerceKind`).
 
-Each variable has one kind in a function (`kindsOf`), as in the TypeScript checker
-(Leanto/Backend/TSCheck.lean): its binding type's.
+A list kind says the value *is* a list, not only that it is not an array, as the
+TypeScript checker's (Leanto/Backend/TSCheck.lean): a `match` on a list then binds
+its `tail` to a list, which a function on lists needs to call itself on the tail.
+So a function's parameters are lists where its types say so (the theorem's premise
+on the arguments, which the encoding of Lean values meets), and a call's result is a
+list because the callee's body was checked to return one: calls are checked against
+signatures `sig` of functions that have checked trees (`pyOkSet`,
+Leanto/EndToEnd/Python.lean).
+
+Each variable has one kind in a function (`kindsOf`), as in the TypeScript checker:
+its binding type's, and `lst` for the `tail` a `match` on a list binds.
 
 **Closures.** A Python `lambda` or local `def` resolves the variables it captures
 when it runs (the Python language reference, "Resolution of names"); the IR's closure
@@ -48,10 +58,12 @@ open Lean (Name)
 `coerce` at a binding type is the identity. -/
 inductive Kind where
   | any
-  /-- not an array (`coerce (.list _)` is the identity) -/
+  /-- a list (`coerce (.list _)` is the identity) -/
   | lst
-  /-- not a list (`coerce (.array _)`) -/
+  /-- an array (`coerce (.array _)`) -/
   | arr
+  /-- a list or an array (`coerce` to either is a sequence of its kind) -/
+  | sq
   /-- not an untagged `Nat` (`coerce (.uint _)`) -/
   | uw
   /-- neither an untagged `Nat` nor an `Int` (`coerce (.sint _)`) -/
@@ -59,7 +71,17 @@ inductive Kind where
   deriving DecidableEq, Repr, Inhabited
 
 /-- A value of kind `k` is one of kind `k'`. -/
-def Kind.le (k k' : Kind) : Bool := k' == .any || k == k'
+def Kind.le (k k' : Kind) : Bool := k' == .any || k == k' || (k' == .sq && (k == .lst || k == .arr))
+
+/-- The kinds every value other than a number or a sequence has (a record, a closure, a
+string): it is not an untagged number, so not a list or an array either. -/
+def Kind.weak (k : Kind) : Bool := k == .any || k == .uw || k == .sw
+
+/-- The kind a conversion to `t` needs of its operand to give a value of `tyKind t`: a
+sequence, for a list or an array type (`coerce` gives one of the type's kind). -/
+def coerceKind : Ty → Kind
+  | .list _ | .array _ => .sq
+  | _ => .any
 
 /-- The kind on which `coerce t` is the identity. -/
 def tyKind : Ty → Kind
@@ -69,10 +91,10 @@ def tyKind : Ty → Kind
   | .sint _ => .sw
   | _ => .any
 
-/-- A literal's value is of kind `k`: all but a numeral are of every kind. -/
+/-- A literal's value is of kind `k`: a numeral of `any`, the others of the weak kinds. -/
 def litOk (k : Kind) : Lit → Bool
-  | .nat _ => k == .any || k == .lst || k == .arr
-  | _ => true
+  | .nat _ => k == .any
+  | _ => k.weak
 
 /-! ## The primitives whose result is of a known kind
 
@@ -121,6 +143,12 @@ def primArgs (op : Prim) (k : Kind) (n : Nat) : Option (List Kind) :=
     else match seqPos op with
       | some i => some (anys.set i .arr)
       | none => none
+  | .sq =>
+    if alwaysList op || alwaysArray op then some anys
+    else if decide (op = .array_to_list) then some [.sq]
+    else match seqPos op with
+      | some i => some (anys.set i .sq)
+      | none => none
   | .uw => match op with
     | .uint _ o => if uintTagged o then some anys else none
     | _ => none
@@ -136,6 +164,11 @@ structure PCx where
   kind : String → Kind
   /-- The function's result type. -/
   ret : Ty
+
+/-- The kind a match needs of its scrutinee: a list when an arm binds a variable of a
+kind other than `any` (the `tail` of `cons`, `chkArms`). -/
+def armsKind (cx : PCx) (arms : List PArm) : Kind :=
+  if arms.any (fun | .mk _ bs _ _ _ => bs.any fun (_, l) => cx.kind l != .any) then .lst else .any
 
 /-! ## The check -/
 
@@ -153,10 +186,10 @@ def chkE (cx : PCx) (k : Kind) : PExpr → Expr → Bool
       | some ks => chkEsK cx ks as bs
       | none => false
   | .field r f _, .field e g => k == .any && f == g && chkE cx .any r e
-  | .construct t c _ fs, .construct t' c' as => t == t' && c == c' && chkFs cx fs as
+  | .construct t c _ fs, .construct t' c' as => k.weak && t == t' && c == c' && chkFs cx fs as
   | .apply f _ as, .apply g bs => k == .any && chkE cx .any f g && chkEsK cx (as.map fun _ => .any) as bs
   | .lam ps r b _, .lambda ps' r' b' =>
-    paramsEq ps ps' && tyEq r r' && ps.all (fun (_, t) => tyKind t == .any) &&
+    k.weak && paramsEq ps ps' && tyEq r r' && ps.all (fun (_, t) => tyKind t == .any) &&
       chkB { cx with kind := cx.kind, ret := r } b b'
   | _, _ => false
 
@@ -172,7 +205,7 @@ def chkArgs (cx : PCx) : List Ty → List PExpr → List Expr → Bool
   | [], [], [] => true
   | t :: ts, r :: rs, e :: es =>
     (match r with
-     | .coerce t' _ r' => tyEq t' t && chkE cx .any r' e
+     | .coerce t' _ r' => tyEq t' t && chkE cx (coerceKind t) r' e
      | r => chkE cx (tyKind t) r e) && chkArgs cx ts rs es
   | _, _, _ => false
 
@@ -191,12 +224,12 @@ def chkS (cx : PCx) : PStmt → Stmt → Bool
   | .let_ x _ ty m _ e, .let_ n ty' e' =>
     !m && x == n && tyEq ty ty' && (tyKind ty).le (cx.kind x) &&
       (match e with
-       | .coerce t' _ r => tyEq t' ty && chkE cx .any r e'
+       | .coerce t' _ r => tyEq t' ty && chkE cx (coerceKind ty) r e'
        | r => chkE cx (tyKind ty) r e')
   | .let_ x _ ty m _ e, .var_ n ty' e' =>
     m && x == n && tyEq ty ty' && (tyKind ty).le (cx.kind x) &&
       (match e with
-       | .coerce t' _ r => tyEq t' ty && chkE cx .any r e'
+       | .coerce t' _ r => tyEq t' ty && chkE cx (coerceKind ty) r e'
        | r => chkE cx (tyKind ty) r e')
   | .declare x _ ty _, .declare n ty' => x == n && tyEq ty ty'
   | .assign ts, .assign us => chkAssign cx ts us
@@ -206,14 +239,18 @@ def chkS (cx : PCx) : PStmt → Stmt → Bool
   | .ret e, .return_ e' => chkE cx (tyKind cx.ret) e e'
   | .unreachable _, .unreachable_ => true
   | .match_ r ty arms d _ _, .match_ e ty' arms' d' =>
-    chkE cx .any r e && tyEq ty ty' && chkArms cx arms arms' && chkD cx d d'
+    chkE cx (armsKind cx arms) r e && tyEq ty ty' && chkArms cx (armsKind cx arms) arms arms' &&
+      chkD cx d d'
   | _, _ => false
 
-def chkArms (cx : PCx) : List PArm → List Arm → Bool
+/-- The arms of a match on a value of kind `sk`: a binding of any kind, or (on a list)
+the `tail` of `cons`, a list. -/
+def chkArms (cx : PCx) (sk : Kind) : List PArm → List Arm → Bool
   | [], [] => true
   | .mk c bs _ _ b :: rs, .mk c' bs' b' :: es =>
-    c == c' && bs == bs' && bs.all (fun (_, l) => cx.kind l == .any) && chkB cx b b' &&
-      chkArms cx rs es
+    c == c' && bs == bs' && bs.all (fun (f, l) => cx.kind l == .any ||
+        (sk == .lst && c == "cons" && f == "tail" && cx.kind l == .lst)) && chkB cx b b' &&
+      chkArms cx sk rs es
   | _, _ => false
 
 def chkD (cx : PCx) : Option (List PStmt) → Option (List Stmt) → Bool
@@ -230,7 +267,7 @@ end
 /-- The value `r` bound at type `t` is `e`, converted by `coerce t` to itself: of kind
 `tyKind t`, or converted by the tree (`coerce t`). (`chkArgs` and `chkS` write it out.) -/
 def chkBound (cx : PCx) (t : Ty) : PExpr → Expr → Bool
-  | .coerce t' _ r, e => tyEq t' t && chkE cx .any r e
+  | .coerce t' _ r, e => tyEq t' t && chkE cx (coerceKind t) r e
   | r, e => chkE cx (tyKind t) r e
 
 /-! ## The kinds of a function's variables -/
@@ -246,15 +283,20 @@ partial def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind
   | .declare n t => acc ++ [(n, tyKind t)]
   | .loop b => kindsB acc b
   | .if_ c t e => kindsB (kindsB (kindsE acc c) t) e
-  | .match_ sc _ arms d =>
-    kindsArms (match d with | some b => kindsB (kindsE acc sc) b | none => kindsE acc sc) arms
+  | .match_ sc ty arms d =>
+    kindsArms ty (match d with | some b => kindsB (kindsE acc sc) b | none => kindsE acc sc) arms
   | .return_ e => kindsE acc e
   | .assign ts => kindsEs acc (ts.map (·.2))
   | _ => acc
 
-partial def kindsArms (acc : List (String × Kind)) : List Arm → List (String × Kind)
+partial def kindsArms (ty : Ty) (acc : List (String × Kind)) : List Arm → List (String × Kind)
   | [] => acc
-  | .mk _ _ b :: arms => kindsArms (kindsB acc b) arms
+  | .mk c bs b :: arms =>
+    -- the `tail` of a match on a list is a list
+    let tails := match ty with
+      | .list _ => if c == "cons" then (bs.filter (·.1 == "tail")).map fun (_, l) => (l, Kind.lst) else []
+      | _ => []
+    kindsArms ty (kindsB (acc ++ tails) b) arms
 
 partial def kindsE (acc : List (String × Kind)) : Expr → List (String × Kind)
   | .lambda _ _ b => kindsB acc b

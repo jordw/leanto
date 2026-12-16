@@ -3,13 +3,15 @@ import Correctness.Target.TS.Opq
 import Correctness.Target.Rust.Check
 
 /-!
-# Kinds: what a value is not, and the IR's conversion at a binding
+# Kinds: what a value is, and the IR's conversion at a binding
 
 The Python checker (Leanto/Backend/PyCheck.lean) checks each expression at a `Kind`.
-`KV k v` is what that says of the IR value `v`, and it is exactly what makes the IR's
+`KV k v` is what that says of the IR value `v`, and it is what makes the IR's
 conversion at a binding of type `t` (`Eval.coerce`) leave `v` alone when
-`k = tyKind t` (`coerce_of_kv`); a converted value always has its type's kind
-(`kv_coerce`). The primitives' table (`primArgs`) is proved against `evalPrim` here
+`k = tyKind t` (`coerce_of_kv`); a value converted from one of `coerceKind t` has its
+type's kind (`kv_coerce`). A list kind also holds of `undef`, the value of a declared
+variable before its first assignment (which no expression reads: `lookupVar` fails on
+it). The primitives' table (`primArgs`) is proved against `evalPrim` here
 (`prim_kv`): operands of the kinds it names give a result of the kind asked for.
 -/
 
@@ -22,33 +24,45 @@ open Correctness.Target.Rust (FA)
 /-- What the kind `k` says of an IR value. -/
 def KV : Kind → Val → Prop
   | .any, _ => True
-  | .lst, v => ∀ xs, v ≠ .array xs
-  | .arr, v => ∀ xs, v ≠ .list xs
+  | .lst, v => v = .undef ∨ ∃ xs, v = .list xs
+  | .arr, v => v = .undef ∨ ∃ xs, v = .array xs
+  | .sq, v => v = .undef ∨ (∃ xs, v = .list xs) ∨ ∃ xs, v = .array xs
   | .uw, v => ∀ n, v ≠ .nat n
   | .sw, v => (∀ n, v ≠ .nat n) ∧ ∀ i, v ≠ .int i
 
 theorem KV.mono {k k' : Kind} (hle : k.le k' = true) {v : Val} (h : KV k v) : KV k' v := by
-  unfold Kind.le at hle
-  rcases Bool.or_eq_true _ _ ▸ hle with h1 | h1
-  · have : k' = .any := by simpa using h1
-    subst this; trivial
-  · have : k = k' := by simpa using h1
-    subst this; exact h
+  cases k <;> cases k' <;> simp [Kind.le] at hle <;> simp only [KV] at h ⊢ <;> first
+    | trivial | exact h
+    | (rcases h with h | h <;> simp [h])
+
+theorem kv_lst_array {xs : Array Val} (h : KV .lst (.array xs)) : False := by
+  rcases h with h | ⟨_, h⟩ <;> cases h
+
+theorem kv_arr_list {xs : List Val} (h : KV .arr (.list xs)) : False := by
+  rcases h with h | ⟨_, h⟩ <;> cases h
 
 theorem coerce_of_kv {t : Ty} {v : Val} (h : KV (tyKind t) v) : coerce t v = v := by
-  cases t <;> simp only [tyKind, KV] at h <;> cases v <;> simp_all [coerce]
+  cases t <;> simp only [tyKind, KV] at h <;> first
+    | (rcases h with rfl | ⟨_, rfl⟩ <;> rfl)
+    | (cases v <;> simp_all [coerce])
 
 /-- `coerce` twice is `coerce` once. -/
 theorem coerce_idem (t : Ty) (x : Val) : coerce t (coerce t x) = coerce t x := by
   cases t <;> cases x <;> rfl
 
-theorem kv_coerce (t : Ty) (v : Val) : KV (tyKind t) (coerce t v) := by
-  cases t <;> cases v <;> simp [tyKind, KV, coerce]
+theorem kv_coerce {t : Ty} {v : Val} (h : KV (coerceKind t) v) : KV (tyKind t) (coerce t v) := by
+  cases t <;> cases v <;> simp_all [coerceKind, tyKind, KV, coerce]
+
+/-- A value of its type's kind is of the kind a conversion to the type needs. -/
+theorem kv_coerceKind {t : Ty} {v : Val} (h : KV (tyKind t) v) : KV (coerceKind t) v := by
+  cases t <;> simp only [tyKind, coerceKind, KV] at h ⊢ <;> first
+    | trivial
+    | (rcases h with h | h <;> simp [h])
 
 theorem kv_undef (k : Kind) : KV k .undef := by cases k <;> simp [KV]
 
 theorem kv_lit {k : Kind} {l : Lit} (h : litOk k l = true) : KV k (litVal l) := by
-  cases l <;> cases k <;> simp_all [litOk, KV, litVal]
+  cases l <;> cases k <;> simp_all [litOk, Kind.weak, KV, litVal]
 
 /-- Every variable of an environment has its kind. -/
 def EnvK (Γ : String → Kind) (env : Env) : Prop := ∀ x v, (x, v) ∈ env → KV (Γ x) v
@@ -170,18 +184,23 @@ theorem arms_to_list {a : Val} (h : runM (evalPrimArms ap .array_to_list [a]) p 
     | exact (runM_failWith_ne h).elim
     | (obtain ⟨rfl, -⟩ := runM_pure_ok' h; first | exact .inl ⟨⟨_, rfl⟩, _, rfl⟩ | exact .inr ⟨⟨_, rfl⟩, _, rfl⟩)
 
-theorem kv_lst_list (ys : List Val) : KV .lst (.list ys) := fun _ h => by cases h
-theorem kv_arr_array (ys : Array Val) : KV .arr (.array ys) := fun _ h => by cases h
+theorem kv_lst_list (ys : List Val) : KV .lst (.list ys) := .inr ⟨_, rfl⟩
+theorem kv_arr_array (ys : Array Val) : KV .arr (.array ys) := .inr ⟨_, rfl⟩
 
 theorem sameSeq_lst {a v : Val} (h : SameSeq a v) (ha : KV .lst a) : KV .lst v := by
   rcases h with ⟨_, _, rfl, rfl⟩ | ⟨_, _, rfl, -⟩
   · exact kv_lst_list _
-  · exact absurd rfl (ha _)
+  · exact (kv_lst_array ha).elim
 
 theorem sameSeq_arr {a v : Val} (h : SameSeq a v) (ha : KV .arr a) : KV .arr v := by
   rcases h with ⟨_, _, rfl, -⟩ | ⟨_, _, rfl, rfl⟩
-  · exact absurd rfl (ha _)
+  · exact (kv_arr_list ha).elim
   · exact kv_arr_array _
+
+theorem sameSeq_sq {a v : Val} (h : SameSeq a v) : KV .sq v := by
+  rcases h with ⟨_, _, -, rfl⟩ | ⟨_, _, -, rfl⟩
+  · exact .inr (.inl ⟨_, rfl⟩)
+  · exact .inr (.inr ⟨_, rfl⟩)
 
 theorem fa_length {α β : Type} {r : α → β → Prop} : ∀ {as : List α} {bs : List β}, FA r as bs → as.length = bs.length
   | _, _, .nil => rfl
@@ -273,7 +292,7 @@ theorem prim_kv {op : Prim} {k : Kind} {n : Nat} {ks : List Kind} {vs : List Val
       cases hrest
       rcases arms_to_list h3 with ⟨-, ys, rfl⟩ | ⟨⟨xs, rfl⟩, -⟩
       · exact kv_lst_list ys
-      · exact absurd rfl (ha xs)
+      · exact (kv_arr_list ha).elim
     by_cases hap : op = .list_append
     · subst hap
       simp [alwaysList] at h
@@ -283,7 +302,7 @@ theorem prim_kv {op : Prim} {k : Kind} {n : Nat} {ks : List Kind} {vs : List Val
       cases hrest
       rcases arms_append h3 with ⟨-, ys, rfl⟩ | ⟨⟨xs, rfl⟩, -⟩
       · exact kv_lst_list ys
-      · exact absurd rfl (ha xs)
+      · exact (kv_lst_array ha).elim
     cases hpos : seqPos op with
     | none => simp [hal, htl, hap, hpos] at h
     | some i =>
@@ -307,7 +326,7 @@ theorem prim_kv {op : Prim} {k : Kind} {n : Nat} {ks : List Kind} {vs : List Val
       rcases hk with _ | ⟨ha, hrest⟩
       cases hrest
       rcases arms_to_list h3 with ⟨⟨xs, rfl⟩, -⟩ | ⟨-, ys, rfl⟩
-      · exact absurd rfl (ha xs)
+      · exact (kv_lst_array ha).elim
       · exact kv_arr_array ys
     by_cases hap : op = .list_append
     · subst hap
@@ -317,8 +336,8 @@ theorem prim_kv {op : Prim} {k : Kind} {n : Nat} {ks : List Kind} {vs : List Val
       rcases hrest with _ | ⟨hb, hrest⟩
       cases hrest
       rcases arms_append h3 with ⟨⟨xs, rfl⟩, -⟩ | ⟨-, ⟨⟨ys, rfl⟩, -⟩ | ⟨-, zs, rfl⟩⟩
-      · exact absurd rfl (ha xs)
-      · exact absurd rfl (hb ys)
+      · exact (kv_arr_list ha).elim
+      · exact (kv_arr_list hb).elim
       · exact kv_arr_array zs
     cases hpos : seqPos op with
     | none => simp [hal, htl, hap, hpos] at h
@@ -332,6 +351,26 @@ theorem prim_kv {op : Prim} {k : Kind} {n : Nat} {ks : List Kind} {vs : List Val
         simp only [List.length_set, List.length_replicate] at this
         omega
       exact sameSeq_arr hs (fa_get hk (by simp [hlk]) ha)
+  | sq =>
+    simp only [primArgs] at h
+    by_cases hal : (alwaysList op || alwaysArray op) = true
+    · rcases Bool.or_eq_true _ _ ▸ hal with hl | ha
+      · obtain ⟨ys, rfl⟩ := arms_list hl h3; exact .inr (.inl ⟨ys, rfl⟩)
+      · obtain ⟨ys, rfl⟩ := arms_array ha h3; exact .inr (.inr ⟨ys, rfl⟩)
+    by_cases htl : op = .array_to_list
+    · subst htl
+      simp [alwaysList, alwaysArray] at h
+      subst h
+      rcases hk with _ | ⟨-, hrest⟩
+      cases hrest
+      rcases arms_to_list h3 with ⟨-, ys, rfl⟩ | ⟨-, ys, rfl⟩
+      · exact .inr (.inl ⟨ys, rfl⟩)
+      · exact .inr (.inr ⟨ys, rfl⟩)
+    cases hpos : seqPos op with
+    | none => simp [hal, htl, hpos] at h
+    | some i =>
+      obtain ⟨a, -, hs⟩ := arms_seq hpos h3
+      exact sameSeq_sq hs
   | uw =>
     cases op
     case uint b o =>

@@ -113,7 +113,7 @@ theorem chkE_toIR : ∀ (cx : PCx) (k : Kind) (r : PExpr) (e : Expr), chkE cx k 
     simp [toIRE, h1, chkE_toIR cx _ r _ h2]
   | cx, k, .construct t c _ fs, e, h => by
     cases e <;> simp [chkE] at h
-    obtain ⟨⟨h1, h2⟩, h3⟩ := h
+    obtain ⟨⟨⟨-, h1⟩, h2⟩, h3⟩ := h
     simp [toIRE, h1, h2, chkFs_toIR cx fs _ h3]
   | cx, k, .apply f _ as, e, h => by
     cases e <;> simp [chkE] at h
@@ -121,7 +121,7 @@ theorem chkE_toIR : ∀ (cx : PCx) (k : Kind) (r : PExpr) (e : Expr), chkE cx k 
     simp [toIRE, chkE_toIR cx _ f _ h1, chkEsK_toIR cx _ as _ h2]
   | cx, k, .lam ps r b _, e, h => by
     cases e <;> simp [chkE] at h
-    obtain ⟨⟨⟨h1, h2⟩, -⟩, h3⟩ := h
+    obtain ⟨⟨⟨⟨-, h1⟩, h2⟩, -⟩, h3⟩ := h
     simp [toIRE, paramsEq_eq _ _ h1, tyEq_eq' _ _ h2, chkB_toIR _ b _ h3]
   | cx, k, .coerce .., e, h => by
     cases e <;> simp [chkE] at h
@@ -210,14 +210,14 @@ theorem chkS_toIR : ∀ (cx : PCx) (s : PStmt) (st : Stmt), chkS cx s st = true 
   | cx, .match_ sc ty arms d _ _, st, h => by
     cases st <;> simp [chkS] at h
     obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
-    simp [toIRS, chkE_toIR cx _ sc _ h1, tyEq_eq' _ _ h2, chkArms_toIR cx arms _ h3, chkD_toIR cx d _ h4]
+    simp [toIRS, chkE_toIR cx _ sc _ h1, tyEq_eq' _ _ h2, chkArms_toIR cx _ arms _ h3, chkD_toIR cx d _ h4]
 
-theorem chkArms_toIR : ∀ (cx : PCx) (rs : List PArm) (es : List Arm), chkArms cx rs es = true → toIRArms rs = es
-  | _, [], [], _ => rfl
-  | cx, .mk c bs _ _ b :: rs, .mk c' bs' b' :: es, h => by
+theorem chkArms_toIR : ∀ (cx : PCx) (sk : Kind) (rs : List PArm) (es : List Arm), chkArms cx sk rs es = true → toIRArms rs = es
+  | _, _, [], [], _ => rfl
+  | cx, sk, .mk c bs _ _ b :: rs, .mk c' bs' b' :: es, h => by
     simp only [chkArms, Bool.and_eq_true, beq_iff_eq] at h
-    simp [toIRArms, h.1.1.1.1, h.1.1.1.2, chkB_toIR cx b b' h.1.2, chkArms_toIR cx rs es h.2]
-  | _, [], _ :: _, h | _, _ :: _, [], h => by simp [chkArms] at h
+    simp [toIRArms, h.1.1.1.1, h.1.1.1.2, chkB_toIR cx b b' h.1.2, chkArms_toIR cx sk rs es h.2]
+  | _, _, [], _ :: _, h | _, _, _ :: _, [], h => by simp [chkArms] at h
 
 theorem chkD_toIR : ∀ (cx : PCx) (d : Option (List PStmt)) (d' : Option (List Stmt)), chkD cx d d' = true → toIRD d = d'
   | _, none, none, _ => rfl
