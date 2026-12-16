@@ -14,6 +14,13 @@ Each is proved here, with no assumption beyond Lean's own definitions.
   `omega` reads (`Fixtures.Regress.payload`).
 * `foldl_acc_add`: a `List.foldl` with `+` and an accumulator is the sum of the
   list plus the accumulator (the shape of a list loop with a `Nat` accumulator).
+* `char_le_iff`, `char_lt_iff`, `string_toListImpl` (the normal-form rungs,
+  `Leanto.Validate.normalLemmas`): a `Char` comparison is one of code points,
+  which `Char.toNat` of a literal reduces to a number; `char_mk_eq_ofNat`,
+  `char_ofNat_val`: a `Char` built from its code point (`Char.toUpper`) is
+  `Char.ofNat` of it, as lowering writes it, and a literal's code point is a
+  number (its validity is decided by `Nat.isValidChar`); `String.toListImpl` is
+  `String.toList` (Lean's `csimp` lemma, turned to rewrite towards the source).
 * `forIn_array_foldl`: a `for` loop over an `Array` that only yields an
   accumulator is `Array.foldl`. This is the shape of `Fixtures.ArrayLoops.sumArr`,
   whose plain IR is an index loop. The printer does not transcribe arrays or
@@ -38,6 +45,22 @@ theorem foldl_acc_add : ∀ (xs : List Nat) (acc : Nat),
     show List.foldl (· + ·) (acc + x) xs = acc + List.foldl (· + ·) (0 + x) xs
     rw [ih (acc + x), ih (0 + x)]
     omega
+
+theorem char_le_iff (a b : Char) : a ≤ b ↔ a.toNat ≤ b.toNat := Iff.rfl
+
+theorem char_lt_iff (a b : Char) : a < b ↔ a.toNat < b.toNat := Iff.rfl
+
+theorem char_mk_eq_ofNat (v : UInt32) (h : v.isValidChar) : Char.mk v h = Char.ofNat v.toNat := by
+  rw [← Char.toNat_mk (h := h), Char.ofNat_toNat]
+
+theorem char_ofNat_val (n : Nat) (h : n.isValidChar) : (Char.ofNat n).val = UInt32.ofNat n := by
+  simp only [Char.ofNat, Char.ofNatAux, h, dite_true]
+  apply UInt32.toNat_inj.mp
+  have : n < 4294967296 := by unfold Nat.isValidChar at h; omega
+  simp [UInt32.toNat_ofNatLT, Nat.mod_eq_of_lt this]
+
+theorem string_toListImpl (s : String) : String.toListImpl s = s.toList :=
+  String.toList_eq_toListImpl ▸ rfl
 
 theorem forIn_array_foldl {α β : Type} (f : β → α → β) (xs : Array α) (init : β) :
     Id.run (forIn xs init (fun x r => pure (ForInStep.yield (f r x)))) = xs.foldl f init := by
@@ -64,3 +87,11 @@ end Correctness.Validate.Hints
 /-- info: 'Correctness.Validate.Hints.negSucc_eq' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms Correctness.Validate.Hints.negSucc_eq
+
+/-- info: 'Correctness.Validate.Hints.char_le_iff' does not depend on any axioms -/
+#guard_msgs in
+#print axioms Correctness.Validate.Hints.char_le_iff
+
+/-- info: 'Correctness.Validate.Hints.char_lt_iff' does not depend on any axioms -/
+#guard_msgs in
+#print axioms Correctness.Validate.Hints.char_lt_iff

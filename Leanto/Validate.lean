@@ -68,6 +68,65 @@ def hintLemmas : List Name := [
   `Correctness.Validate.Hints.int_neg_eq, `Correctness.Validate.Hints.int_sub_eq,
   `Correctness.Validate.Hints.negSucc_eq, `Correctness.Validate.Hints.forIn_array_foldl]
 
+/-- Lean's own lemmas the normal-form rungs (`tactics`) rewrite with, so the
+source's spelling and the transcription's meet: a `Char` or `UInt32` comparison
+as one of natural numbers (lowering compares `Char`s where `Char.isDigit`
+compares their `val`s), a `Char` built from its code point as `Char.ofNat` of
+it, `a == b` as `decide (a = b)`. -/
+def normalLemmas : List Name := [
+  ``UInt32.le_iff_toNat_le, ``UInt32.lt_iff_toNat_lt, ``Char.toNat_val, ``Bool.beq_eq_decide_eq,
+  `Correctness.Validate.Hints.char_le_iff, `Correctness.Validate.Hints.char_lt_iff,
+  `Correctness.Validate.Hints.char_mk_eq_ofNat, `Correctness.Validate.Hints.char_ofNat_val,
+  ``Nat.isValidChar, `Correctness.Validate.Hints.string_toListImpl]
+
+/-- Core functions a rung never unfolds: the logic every transcription shares,
+whose unfolding only turns `a && b` into a `match`. -/
+def keepFolded : List Name := [
+  ``ite, ``dite, ``cond, ``Decidable.decide, ``and, ``or, ``not, ``Bool.and, ``Bool.or,
+  ``Bool.not, ``id, ``Function.comp, ``inferInstance, `inferInstanceAs]
+
+/-- The library definitions `f`'s source uses and its transcription `g` does
+not: what lowering inlined where they are called (Leanto/Lower/Inline.lean,
+"Small library functions": `Char.isDigit`, `bne`, `Int64.maxValue`), so the
+transcription has their bodies where the source has their names. A rung
+unfolds them (`X.eq_unfold`, which also rewrites an unapplied `X`, as in
+`cs.all Char.isDigit`). Left out: a function with a transcription of its own
+(its proved equation rewrites it), a primitive's function, an instance, a
+structure projection, a recursive definition (its unfolding would not end),
+auxiliary definitions (`match_1`), and `keepFolded`. -/
+def inlinedLib (env : Environment) (f g : Name) : List Name := Id.run do
+  let some (.defnInfo fd) := env.find? f | return []
+  let some (.defnInfo gd) := env.find? g | return []
+  let inG := gd.value.getUsedConstantsAsSet
+  let prims : NameSet := (Lower.primTable ++ Lower.constructorPrims).foldl (fun s (n, _) => s.insert n) {}
+  let recursive (n : Name) (v : Expr) : Bool :=
+    v.getUsedConstants.any fun c => c == n || (match c with
+      | .str _ s => s == "brecOn" || s == "binductionOn" || s == "_unary" || s == "_mutual"
+      | _ => false) || c.getPrefix == `WellFounded
+  -- the source's constants, through its own auxiliary definitions (a
+  -- structural recursion's body is in `f._f`, a `match`'s in `f.match_1`)
+  let mut used : NameSet := {}
+  let mut todo : List Expr := [fd.value]
+  let mut seen : NameSet := {}
+  while !todo.isEmpty do
+    let e := todo.head!
+    todo := todo.tail!
+    for c in e.getUsedConstants do
+      used := used.insert c
+      if c.getPrefix == f && !seen.contains c then
+        seen := seen.insert c
+        if let some (.defnInfo d) := env.find? c then todo := d.value :: todo
+  return used.toList.filter fun n =>
+    !inG.contains n && !prims.contains n && !keepFolded.contains n && !n.isInternal &&
+    !isPrivateName n && !Meta.isInstanceCore env n && !env.isProjectionFn n &&
+    (match n with
+      | .str _ s => !(s.startsWith "match_" || s.startsWith "proof_" || s.startsWith "eq_")
+      | _ => false) &&
+    (match Transcribe.irName n with | .ok h => !env.contains h | .error _ => true) &&
+    (match env.find? n with
+      | some (.defnInfo d) => !recursive n d.value
+      | _ => false)
+
 /-- The name the hint module has in the environment, if `gen --validate`
 imports it (`Cli.loadEnv`). -/
 def hintModule : Name := `Correctness.Validate.Hints
@@ -123,8 +182,14 @@ The rungs:
 * `fun_induction` with the transcription unfolded once and `simp_all` (the
   transcription is not in the simp set: a recursive one loops there);
 * a function with no recursion: `unfold` both sides and `simp_all`, then with
-  its `match`es and `if`s split. -/
-def tactics (f g : Name) (arity : Nat) (lemmas : List String) : List String := Id.run do
+  its `match`es and `if`s split;
+* the normal-form rungs, last (they only run where the others failed): the
+  library functions lowering inlined unfolded in the source (`unfolds`,
+  `inlinedLib`), and `normal` (`normalLemmas`) in the simp set; with no
+  recursion, then the transcription's branches split one at a time, each
+  closed as soon as it can be, unfolded once and by functional induction. -/
+def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Name := [])
+    (normal : List String := []) : List String := Id.run do
   let fs := toString f
   let gs := toString g
   let argText := " ".intercalate ((List.range arity).map (s!"v{·}"))
@@ -145,6 +210,25 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) : List String := I
   rungs := rungs ++ [
     s!"unfold {fs} {gs}; (try simp_all [{simpSetUnfolded}]); (try rfl); done",
     s!"unfold {fs} {gs}; (repeat' split) <;> (try simp_all [{simpSetUnfolded}]) <;> (try rfl) <;> (try omega) <;> done"]
+  -- the normal-form rungs: the inlined library functions unfolded everywhere
+  -- (hypotheses too: functional induction states the source's conditions)
+  let unfold := if unfolds.isEmpty then "skip"
+    else s!"(try simp only [{", ".intercalate (unfolds.map (s!"{·}.eq_unfold"))}] at *)"
+  let normSet := ", ".intercalate ("beq_iff_eq" :: normal ++ lemmas)
+  -- the transcription's branches split first (`symm` puts it on the left,
+  -- where `split` looks): each case closes as soon as `simp_all` can (with
+  -- `let`s of the source's cases unfolded), or `omega` once the hypotheses
+  -- are normal; a source `match` with a catch-all arm then reduces by the
+  -- case's equation, instead of being split into overlapping cases
+  let close := s!"first | (simp_all +zetaDelta [{normSet}]; done) | " ++
+    s!"((try simp +zetaDelta [{normSet}] at *); omega) | split"
+  if !unfolds.isEmpty || !normal.isEmpty then
+    rungs := rungs ++ [
+      s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); (try rfl); done",
+      s!"unfold {fs} {gs}; {unfold}; symm; repeat' ({close})"]
+    if arity > 0 then
+      rungs := rungs ++ [
+        s!"{fi} <;> (try unfold {gs}) <;> {unfold} <;> symm <;> repeat' ({close})"]
   return rungs
 
 /-- The command `theorem leantoValidate<k> : f = g`, proved by `tactic` (after
@@ -740,7 +824,8 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
           byName := byName.insert f.name v
           k := k + 1
           continue
-    for tac in tactics f.name g f.params.length lemmas do
+    let normal := (normalLemmas.filter env.contains).map toString
+    for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal do
       let bs := if f.typeParams.isEmpty then none
         else (env.find? f.name).map (Transcribe.binderKinds ·.type)
       let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
