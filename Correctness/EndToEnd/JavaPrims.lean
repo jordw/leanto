@@ -4,6 +4,7 @@ import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
 import Correctness.EndToEnd.JavaSort
+import Correctness.EndToEnd.JavaUBits
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -205,6 +206,13 @@ def JavaLink : Prim → Prop
       ∃ n : Nat, v = .nat n ∧ (n : Int) = jUToNat w (jlong a)
   | .uint w "of_nat" => wOk w → ∀ (n : Nat) v, URan (.uint w "of_nat") [.nat n] v →
       ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLongValue n)
+  | .uint w "and" => JUBin "and" w jLAnd
+  | .uint w "or" => JUBin "or" w jLOr
+  | .uint w "xor" => JUBin "xor" w jLXor
+  | .uint w "shl" => JUBin "shl" w fun x y => jUWrap w (jLShl x (jUCount w y))
+  | .uint w "shr" => JUBin "shr" w fun x y => jLUShr x (jUCount w y)
+  | .uint w "not" => wOk w → ∀ (a : Nat), a < 2 ^ w → ∀ v, URan (.uint w "not") [.uint w a] v →
+      ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLNot (jlong a))
   -- `Int64` (Correctness/EndToEnd/JavaSInt.lean)
   | .sint 64 "add" => JSBin "add" fun x y => jSintSignExtend (jLAdd x y) 64
   | .sint 64 "sub" => JSBin "sub" fun x y => jSintSignExtend (jLSub x y) 64
@@ -865,6 +873,7 @@ theorem jlink_array_extract : JavaLink .array_extract := by
     congr 1; apply Array.ext'
     rw [hl]; simp
 
+set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -961,10 +970,11 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case string_intercalate => exact jlink_string_intercalate
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
-        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "and" ∨ op = "or" ∨ op = "xor" ∨
+        op = "shl" ∨ op = "shr" ∨ op = "not" := by
       simp [javaLinked, javaLinkedPrims] at h
       grind
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact jlink_uint_add w
     · exact jlink_uint_sub w
     · exact jlink_uint_mul w
@@ -975,6 +985,12 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_uint_le w
     · exact jlink_uint_to_nat w
     · exact jlink_uint_of_nat w
+    · exact jlink_uint_and w
+    · exact jlink_uint_or w
+    · exact jlink_uint_xor w
+    · exact jlink_uint_shl w
+    · exact jlink_uint_shr w
+    · exact jlink_uint_not w
   case sint w op =>
     have hop : w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "eq" ∨ op = "lt" ∨ op = "le") := by
       simp [javaLinked, javaLinkedPrims] at h <;> grind

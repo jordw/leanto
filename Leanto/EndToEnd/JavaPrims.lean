@@ -39,7 +39,8 @@ def javaLinkedPrims : List Prim := [
   .array_any, .array_all, .array_filter, .list_merge_sort, .string_singleton, .string_intercalate] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
-    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op) ++
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
+      "not"].map fun op => Prim.uint w op) ++
   -- the signed 64-bit operations
   (["add", "sub", "mul", "eq", "lt", "le"].map fun op => Prim.sint 64 op)
 
