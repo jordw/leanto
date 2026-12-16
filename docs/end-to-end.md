@@ -141,13 +141,31 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    trees are checked against the plain declarations directly, so whatever the
    passes did, a tree that checks means what the plain IR means. A function a
    pass changed is not covered: its tree, built from the changed IR, does not
-   check against the plain one (`gen` names the pass, bucket `passes`). The
+   check against the plain one (`gen` names the pass, bucket `passes`).
+   One pass is covered: a function lowering made the self tail call loop of
+   its plain declaration (the loop exactly, `cursorize` aside) is checked
+   against the loop, not the plain declaration. `gen` checks that the
+   lowered declaration is `loopDecl` of the plain one
+   (Leanto/IR/TailLoopCheck.lean: distinct parameters no binder shadows; no
+   statement assigns a parameter; a parameter the loop leaves as it is has
+   been read before each self call; one it assigns has a type `coerce`
+   keeps; no path falls off the end of the loop's body), and checks every
+   tree against `withLoops plain gs`, the plain program with those loops.
+   `withLoops_evalCall` (Correctness/Passes/TailLoopRel.lean) proves that a
+   call of that program that returns, returns the same in the plain one, so
+   link 1 moves to it (`transcriptionFaithful_withLoops`,
+   Correctness/EndToEnd/Loops.lean) and every backend's theorem applies
+   unchanged, with `p := withLoops plain gs`. The proof is a backward
+   simulation across the two programs (Correctness/Passes/Rel/: every
+   function of the evaluator related on the same syntax, by induction on the
+   depth, `evalCall_rel`; the loop's own lemma, `fnsOk_withLoops`). A
+   function the check rejects stays in `passes`, with the reason. The
    passes, from Leanto/Lower/Expr.lean, Leanto/Lower.lean and `Cli.gen`:
 
    | pass | runs | whole-pass theorem |
    |---|---|---|
    | simplifications in lowering (`simpBool`, `inlineTemps`, `dropDead`, `simpKnownMatch`, `cseFieldLets`, `reuseListCons`), `inlineEnumEq`, `inlineSmallLib` | before the plain IR is taken: the transcription is of their output, so link 1 covers them per function | Simplify's rules one by one (Correctness/Passes/Simplify.lean), not the pass |
-   | self tail call loop (`tailLoopBody`, Leanto/TailLoop.lean), `for` loops kept as loops, `cursorize` | lowering, not in the plain IR | `tailLoop_sound`/`tailLoop_evalCall` (Correctness/Passes/TailLoop.lean) for the rewritten function beside the original; not the program with the function replaced, nor `cursorize`: not usable |
+   | self tail call loop (`tailLoopBody`, Leanto/TailLoop.lean), `for` loops kept as loops, `cursorize` | lowering, not in the plain IR | the self tail call loop with no `cursorize`: `withLoops_evalCall` (Correctness/Passes/TailLoopRel.lean), for the program with the loops in place of the functions, when `loopDecl` accepts the function; `cursorize` and `for` loops: none (`tailLoop_sound`, Correctness/Passes/TailLoop.lean, is the forward direction, for the loop beside the original) |
    | `dropUnusedTypeParams`, `renameTyVars` | every language | none |
    | `eraseOptionBoxes` | Java, Go, Rust | none |
    | `dropUnitLets`, `dropEmptyMatches`, `tailLoops` | Rust | none (`tailLoops` as the tail call loop) |

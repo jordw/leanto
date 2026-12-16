@@ -15,6 +15,7 @@ import Leanto.Validate
 import Leanto.EndToEnd
 import Leanto.Subset
 import Leanto.E2eCache
+import Leanto.IR.TailLoopCheck
 
 /-!
 # The `leanto` command line
@@ -666,14 +667,29 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
         (f, some { link := "transcription", why := "not validated (gen --validate proves it)" })
   let proved : Std.HashMap Name Leanto.Validate.Verdict := vs.foldl (fun m v => m.insert v.fn v) {}
   let plain := Leanto.IR.Eval.Program.ofModules plainMods
-  let rest := e2e mod o mods plain exported.toList
-  let restOf : Std.HashMap Name (Option (Name × String)) := rest.foldl (fun m (f, g) => m.insert f g) {}
   -- what the evaluator reads of a declaration, as text, to compare two of them
   let key (f : Leanto.IR.FnDecl) : String :=
     (Lean.Json.arr #[Lean.toJson (f.params.map (·.1)), Lean.Json.arr (f.params.map (Lean.toJson ·.2)).toArray,
       Lean.toJson f.ret, Lean.Json.arr (f.body.map Leanto.IR.Stmt.toJson).toArray]).compress
   let declIn (ms : Array Leanto.IR.Module) (g : Name) : Option Leanto.IR.FnDecl :=
     ms.findSome? fun m => m.fns.find? (·.name == g)
+  -- link 2, the self tail call loop: a function lowering made the loop of its
+  -- plain declaration, as Leanto/IR/TailLoopCheck.lean checks it, is checked
+  -- against the loop (`withLoops`; Correctness/Passes/TailLoopRel.lean takes a
+  -- call that returns back to the plain program)
+  let lowered := (stages[0]?).map (·.2) |>.getD #[]
+  let loopWhy : Std.HashMap Name String := plain.fns.fold (init := {}) fun m g dp =>
+    match declIn lowered g with
+    | some dl =>
+      if key dl == key dp then m else
+      match Leanto.IR.TailLoopCheck.loopDecl dp with
+      | .ok dq => if key dq == key dl then m.insert g "" else m.insert g "it is not the checked loop of its plain declaration"
+      | .error why => m.insert g why
+    | none => m
+  let looped := loopWhy.fold (init := []) fun acc g why => if why.isEmpty then g :: acc else acc
+  let q := Leanto.IR.TailLoopCheck.withLoops plain looped
+  let rest := e2e mod o mods q exported.toList
+  let restOf : Std.HashMap Name (Option (Name × String)) := rest.foldl (fun m (f, g) => m.insert f g) {}
   return exported.map fun f =>
     match proved[f]? with
     | none => (f, some { link := "transcription", why := "not validated" })
@@ -688,11 +704,14 @@ def endToEndGaps (lang : Lang) (mod : Name) (o : GenOptions) (mods : Array Leant
         else (f, some { link := Leanto.EndToEnd.hypothesisLink, why := s!"f_ir is not shown to be its IR's denotation: {v.denWhy}" })
       | none => (f, some { link := "target", why := "not checked" })
       | some (some (g, why)) =>
-        let p := (plain.fns[g]?).map key
+        let p := (q.fns[g]?).map key
         let changed := stages.toList.find? fun (_, ms) => (declIn ms g).map key != p
+        let loopNote := match loopWhy[g]? with
+          | some why => if why.isEmpty then "" else s!" ({why})"
+          | none => ""
         match p, changed with
         | some _, some (pass, _) =>
-          (f, some { link := "passes", why := s!"{pass} changed {g}" })
+          (f, some { link := "passes", why := s!"{pass} changed {g}{loopNote}" })
         | _, _ =>
           let link := if why.startsWith "primitive" then "runtime" else "target"
           (f, some { link, why := if g == f then why else s!"{g}: {why}" })
