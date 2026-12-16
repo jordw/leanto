@@ -340,10 +340,10 @@ theorem primArgs_and {k : Kind} {n : Nat} {ks : List Kind} (h : primArgs .bool_a
 theorem primArgs_or {k : Kind} {n : Nat} {ks : List Kind} (h : primArgs .bool_or k n = some ks) : k = .any := by
   cases k <;> first | rfl | (simp only [primArgs, alwaysList, alwaysArray, seqPos] at h; simp at h)
 
-theorem evalPE_prim_gen (gp : PP) (d : Nat) (env : Env) (op : Prim) (form) (args : List PExpr)
+theorem evalPE_prim_gen (gp : PP) (d : Nat) (env : Env) (op : Prim) (form) (ak) (args : List PExpr)
     (h1 : ∀ a b, ¬ (op = .bool_and ∧ args = [a, b]))
     (h2 : ∀ a b, ¬ (op = .bool_or ∧ args = [a, b])) :
-    evalPE gp (d+1) env (.prim op form args) = (do
+    evalPE gp (d+1) env (.prim op form ak args) = (do
       let vs ← args.mapM (evalPE gp d env)
       evalPrim (applyValD d) op vs) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, r⟩⟩⟩
@@ -390,11 +390,11 @@ theorem E_step (hv : Valid gp p sig) (IH : Sound gp p sig d) : SoundE gp p sig (
     simp only [evalPE, evalExprD]
     apply Rust.bind_congr (hE _ _ _ _ _ hcx henv h1).1
     intro v; rfl
-  | prim op form args =>
+  | prim op form ak args =>
     cases e <;> simp only [chkE, Bool.false_eq_true] at h'
     rename_i op' bs
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h'
-    obtain ⟨rfl, h1⟩ := h'
+    obtain ⟨⟨rfl, h1⟩, -⟩ := h'
     cases hpa : primArgs op k args.length with
     | none => simp [hpa] at h1
     | some ks =>
@@ -445,7 +445,7 @@ theorem E_step (hv : Valid gp p sig) (IH : Sound gp p sig d) : SoundE gp p sig (
       rintro a b ⟨rfl, rfl⟩
       rcases args with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp at hlen
       exact hO ⟨x, y, rfl, rfl⟩
-    rw [evalPE_prim_gen _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
+    rw [evalPE_prim_gen _ _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
       Rust.evalExprD_prim_gen _ _ _ _ hbs hbs']
     refine ⟨Rust.bind_congr hfa.1 fun vs => rfl, ?_⟩
     exact Post.bind hfa.2 fun vs hvs => fun s v s' hr => prim_kv hpa hvs hr

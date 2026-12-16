@@ -156,6 +156,12 @@ def primArgs (op : Prim) (k : Kind) (n : Nat) : Option (List Kind) :=
     | .sint _ o => if sintTagged o then some anys else none
     | _ => none
 
+/-- The kind a primitive's spelling was chosen for (`PExpr.prim`'s `ak`). -/
+def akKind : Option Bool → Kind
+  | some true => .arr
+  | some false => .lst
+  | none => .any
+
 /-- What the checker knows of the program and the function. -/
 structure PCx where
   /-- The parameter and result types of each function of the program. -/
@@ -181,10 +187,10 @@ def chkE (cx : PCx) (k : Kind) : PExpr → Expr → Bool
     f == g && match cx.sig f with
       | some (ps, r) => (tyKind r).le k && chkArgs cx ps as bs
       | none => false
-  | .prim op _ as, .prim op' bs =>
-    decide (op = op') && match primArgs op k as.length with
+  | .prim op _ ak as, .prim op' bs =>
+    decide (op = op') && (match primArgs op k as.length with
       | some ks => chkEsK cx ks as bs
-      | none => false
+      | none => false) && chkEsK cx (ak.map akKind) as bs
   | .field r f _, .field e g => k == .any && f == g && chkE cx .any r e
   | .construct t c _ fs, .construct t' c' as => k.weak && t == t' && c == c' && chkFs cx fs as
   | .apply f _ as, .apply g bs => k == .any && chkE cx .any f g && chkEsK cx (as.map fun _ => .any) as bs
@@ -344,7 +350,7 @@ partial def loopBindsS (inLoop : Bool) : PStmt → List String
   | _ => []
 
 partial def loopBindsE (inLoop : Bool) : PExpr → List String
-  | .call _ _ as | .prim _ _ as => as.flatMap (loopBindsE inLoop)
+  | .call _ _ as | .prim _ _ _ as => as.flatMap (loopBindsE inLoop)
   | .apply f _ as => loopBindsE inLoop f ++ as.flatMap (loopBindsE inLoop)
   | .field e _ _ | .coerce _ _ e => loopBindsE inLoop e
   | .construct _ _ _ fs => fs.flatMap fun | .mk _ e => loopBindsE inLoop e
@@ -367,7 +373,7 @@ partial def readsTS : PStmt → List (String × String)
 
 partial def readsTE : PExpr → List (String × String)
   | .var x id => [(x, id)]
-  | .call _ _ as | .prim _ _ as => as.flatMap readsTE
+  | .call _ _ as | .prim _ _ _ as => as.flatMap readsTE
   | .apply f _ as => readsTE f ++ as.flatMap readsTE
   | .field e _ _ | .coerce _ _ e => readsTE e
   | .construct _ _ _ fs => fs.flatMap fun | .mk _ e => readsTE e
@@ -400,7 +406,7 @@ partial def lateOkS (loopy : List String) : PStmt → Bool
   | _ => true
 
 partial def lateOkE (loopy : List String) : PExpr → Bool
-  | .call _ _ as | .prim _ _ as => as.all (lateOkE loopy)
+  | .call _ _ as | .prim _ _ _ as => as.all (lateOkE loopy)
   | .apply f _ as => lateOkE loopy f && as.all (lateOkE loopy)
   | .field e _ _ | .coerce _ _ e => lateOkE loopy e
   | .construct _ _ _ fs => fs.all fun | .mk _ e => lateOkE loopy e

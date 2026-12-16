@@ -25,7 +25,7 @@ def toIRE : PExpr → Expr
   | .var x _ => .var x
   | .lit l _ => .lit l
   | .call f _ as => .call f (toIREs as)
-  | .prim op _ as => .prim op (toIREs as)
+  | .prim op _ _ as => .prim op (toIREs as)
   | .field e f _ => .field (toIRE e) f
   | .construct t c _ fs => .construct t c (toIRFs fs)
   | .lam ps r b _ => .lambda ps r (toIRB b)
@@ -100,13 +100,11 @@ theorem chkE_toIR : ∀ (cx : PCx) (k : Kind) (r : PExpr) (e : Expr), chkE cx k 
     · simp only [Bool.and_eq_true] at h2
       simp [toIRE, chkArgs_toIR cx _ as _ h2.2]
     · cases h2
-  | cx, k, .prim op _ as, e, h => by
+  | cx, k, .prim op _ _ as, e, h => by
     cases e <;> simp [chkE] at h
-    obtain ⟨h1, h2⟩ := h
+    obtain ⟨⟨h1, -⟩, h2⟩ := h
     subst h1
-    split at h2
-    · simp [toIRE, chkEsK_toIR cx _ as _ h2]
-    · cases h2
+    simp [toIRE, chkEsK_toIR cx _ as _ h2]
   | cx, k, .field r f _, e, h => by
     cases e <;> simp [chkE] at h
     obtain ⟨⟨-, h1⟩, h2⟩ := h

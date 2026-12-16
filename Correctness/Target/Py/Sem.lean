@@ -91,15 +91,15 @@ def evalPE (gp : PP) : Nat → Env → PExpr → EvalM Val
         match p.fns[f]? with
         | some dec => callFnD d dec vs
         | none => refuse s!"call of {f.toString}" "no function of that name in the program"
-    | .prim .bool_and _ [a, b] => do
+    | .prim .bool_and _ _ [a, b] => do
       -- Python's `and` and `or` are lazy, as the IR evaluator's are.
       if (← boolOf (← evalPE gp d env a)) then
         pure (.bool (← boolOf (← evalPE gp d env b)))
       else pure (.bool false)
-    | .prim .bool_or _ [a, b] => do
+    | .prim .bool_or _ _ [a, b] => do
       if (← boolOf (← evalPE gp d env a)) then pure (.bool true)
       else pure (.bool (← boolOf (← evalPE gp d env b)))
-    | .prim op _ args => do
+    | .prim op _ _ args => do
       let vs ← args.mapM (evalPE gp d env)
       evalPrim (applyValD d) op vs
     | .field e f _ => do fieldOf (← evalPE gp d env e) f

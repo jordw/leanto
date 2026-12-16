@@ -93,8 +93,11 @@ inductive PExpr where
   | lit (l : Lit) (sp : PyE)
   /-- A call of a user function; the children are the arguments. -/
   | call (f : Name) (sp : PyE) (args : List PExpr)
-  /-- A runtime function, method or operator that implements `op`. -/
-  | prim (op : IR.Prim) (sp : PyE) (args : List PExpr)
+  /-- A runtime function, method or operator that implements `op`. `ak`: for each
+  argument, the kind of sequence the spelling was chosen for (`some true` an array,
+  `some false` a list, `none` either: the printer's `kindOf`), which the checker
+  requires the argument to have. -/
+  | prim (op : IR.Prim) (sp : PyE) (ak : List (Option Bool)) (args : List PExpr)
   /-- A field read; the child is the record. -/
   | field (e : PExpr) (f : String) (sp : PyE)
   /-- A structure value or a constructor; the children are the field values,
@@ -176,7 +179,7 @@ def PAssign.e : PAssign → PExpr | .mk _ _ e => e
 
 /-- The children a node's spelling refers to. -/
 def kidsOf : PExpr → List PExpr
-  | .call _ _ as | .prim _ _ as => as
+  | .call _ _ as | .prim _ _ _ as => as
   | .field e _ _ => [e]
   | .construct _ _ _ fs => fs.map fun | .mk _ e => e
   | .apply f _ as => f :: as
@@ -213,7 +216,7 @@ partial def rE (canon : Bool) (ind : Nat) (e : PExpr) : String × Nat :=
       | _ => ("?", 17)
     | .def_ name _ | .ref name => (name, 17)
   | .lit _ sp => fill canon ind [] sp
-  | .call _ sp _ | .prim _ sp _ | .field _ _ sp | .construct _ _ sp _ | .apply _ sp _
+  | .call _ sp _ | .prim _ sp _ _ | .field _ _ sp | .construct _ _ sp _ | .apply _ sp _
   | .coerce _ sp _ => fill canon ind (kidsOf e) sp
 
 /-- A spelling with its holes filled from `kids`. -/

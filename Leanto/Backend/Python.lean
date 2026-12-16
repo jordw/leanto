@@ -785,7 +785,26 @@ partial def exprP : IR.Expr → PM Ast.PExpr
     let kids ← as.mapM fun
       | .lambda ps r b => fnValue ps r b (inline := false)
       | a => ex a
-    return .prim op sp kids
+    return .prim op sp (← assumedKinds op as) kids
+
+/-- The arguments whose kind of sequence decides `op`'s spelling (`seqSp`, `prim`: a
+tuple spelling for an array, `rt.cons_…` for a list, the dispatching function when the
+kind is not known; `arrayArg`: `rt.as_array` when it is not known to be an array). -/
+partial def kindPos (op : IR.Prim) : List Nat :=
+  match op with
+  | .list_cons | .list_take | .list_dropn | .list_map | .list_map_idx | .list_filter
+  | .list_filter_map | .list_partition | .list_zip_with | .list_get_bang => [1]
+  | .list_reverse | .list_erase_idx | .list_zip_idx | .list_merge_sort | .list_length
+  | .list_is_empty | .list_head_d | .list_done | .list_at | .list_drop | .array_to_list => [0]
+  | .list_append => [0, 1]
+  | op => (arrayArg op).toList
+
+/-- For each argument of `op`, the kind its spelling was chosen for (`PExpr.prim`'s `ak`,
+which the checker requires of it): `kindOf` at the positions `kindPos` gives. -/
+partial def assumedKinds (op : IR.Prim) (as : List IR.Expr) : PM (List (Option Bool)) := do
+  let pos := kindPos op
+  (as.zip (List.range as.length)).mapM fun (a, i) => do
+    if pos.contains i then kindOf a else pure none
 
 /-- `uint<bits>_<op>`: `int` arithmetic masked to the width. -/
 partial def uintSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
