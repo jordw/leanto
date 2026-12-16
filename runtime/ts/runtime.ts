@@ -1343,6 +1343,509 @@ export function badTag(type: string, v: unknown, arg?: string): never {
 }
 
 // ---------------------------------------------------------------------------
+// Lists and options as the Core IR has them (docs/design.md §3.3). Inside
+// generated code a Lean `List` is an immutable linked list of cons cells
+// (`{ tag: "cons", head, tail }`, ending in the one `nil`): `x :: xs` is O(1)
+// and shares `xs`. An `Option` is tagged (`{ tag: "none" }`, `{ tag: "some",
+// val }`) at every type, so no internal value is `null`. A Lean `Array` is a
+// JS array. Host code sees arrays and `null`-or-value (`T | null`), as before:
+// exported functions convert at the boundary (`listOfArray`, `arrayOfList`,
+// `optionOfNullable`, `nullableOfOption`, ...). The IR applies its list
+// primitives to arrays too (`Array.map` is `list_map`), keeping the kind of
+// the sequence (Leanto/IR/EvalPrim.lean, `seqOf`): so does each function
+// here, by `Array.isArray`.
+
+/** A Lean `List` inside generated code. */
+export type List<A> = Nil | Cons<A>;
+export interface Nil { readonly tag: "nil" }
+export interface Cons<A> { readonly tag: "cons"; readonly head: A; readonly tail: List<A> }
+
+const NIL: Nil = Object.freeze({ tag: "nil" as const });
+
+/** `[]`. */
+export function nil<A = never>(): List<A> {
+  return NIL;
+}
+
+/** `h :: t`. */
+export function cons<A>(head: A, tail: List<A>): List<A>;
+export function cons<A>(head: A, tail: readonly A[]): readonly A[];
+export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[];
+export function cons<A>(head: A, tail: List<A> | readonly A[]): List<A> | readonly A[] {
+  if (Array.isArray(tail)) return [head, ...(tail as readonly A[])];
+  return { tag: "cons", head, tail: tail as List<A> };
+}
+
+/** `h :: t` where `t` may be an array (the IR's `seqOf`): an array stays one. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function seqCons<A>(head: A, tail: List<A> | readonly A[]): any {
+  if (Array.isArray(tail)) return [head, ...(tail as readonly A[])];
+  return { tag: "cons", head, tail: tail as List<A> };
+}
+
+/** A Lean `Option` inside generated code. */
+export type Option<A> = OptNone | OptSome<A>;
+export interface OptNone { readonly tag: "none" }
+export interface OptSome<A> { readonly tag: "some"; readonly val: A }
+
+const NONE: OptNone = Object.freeze({ tag: "none" as const });
+
+/** `none`. */
+export function none<A = never>(): Option<A> {
+  return NONE;
+}
+
+/** `some val`. */
+export function some<A>(val: A): Option<A> {
+  return { tag: "some", val };
+}
+
+/** A sequence argument of a list primitive: a list or an array. */
+type Seq<A> = List<A> | readonly A[];
+
+/** The elements of a list, in order (an array the caller owns). */
+export function arrayOfList<A>(xs: List<A>): A[] {
+  const out: A[] = [];
+  for (let c = xs; c.tag === "cons"; c = c.tail) out.push(c.head);
+  return out;
+}
+
+/** The list of an array's elements, in order. */
+export function listOfArray<A>(xs: readonly A[]): List<A> {
+  let out: List<A> = NIL;
+  for (let i = xs.length - 1; i >= 0; i--) out = { tag: "cons", head: xs[i] as A, tail: out };
+  return out;
+}
+
+/** The elements of a sequence, as an array (the array itself for an array). */
+function elems<A>(xs: Seq<A>): readonly A[] {
+  return Array.isArray(xs) ? (xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+
+/** A sequence of the kind of `like` (an array or a list) with the elements `ys`. */
+function sameKind<A, B>(like: Seq<A>, ys: B[]): Seq<B> {
+  return Array.isArray(like) ? ys : listOfArray(ys);
+}
+
+/** The host's form of a list (an exported function's result), each element by `f`. */
+export function arrayOfListMap<A, B>(xs: List<A>, f: (a: A) => B): B[] {
+  const out: B[] = [];
+  for (let c = xs; c.tag === "cons"; c = c.tail) out.push(f(c.head));
+  return out;
+}
+
+/** A host array as a list (an exported function's argument), each element by `f`. */
+export function listOfArrayMap<A, B>(xs: readonly A[], f: (a: A) => B): List<B> {
+  let out: List<B> = NIL;
+  for (let i = xs.length - 1; i >= 0; i--) out = { tag: "cons", head: f(xs[i] as A), tail: out };
+  return out;
+}
+
+/** A host array's elements by `f` (an array inside a converted value). */
+export function arrayMap<A, B>(xs: readonly A[], f: (a: A) => B): B[] {
+  return xs.map((x) => f(x));
+}
+
+/** The host's form of an option: its value, or `null` for `none`. */
+export function nullableOfOption<A, B = A>(o: Option<A>, f?: (a: A) => B): B | null {
+  if (o.tag === "none") return null;
+  return f === undefined ? (o.val as unknown as B) : f(o.val);
+}
+
+/** A host `T | null` as an option. */
+export function optionOfNullable<A, B = A>(x: A | null, f?: (a: A) => B): Option<B> {
+  if (x === null) return NONE;
+  return { tag: "some", val: f === undefined ? (x as unknown as B) : f(x) };
+}
+
+/** The host's form of an option whose value can be `null`/`undefined` (`Option (Option α)`,
+`Option Unit`): boxed, `{ some: v }`, or `null` for `none`. */
+export function boxedOfOption<A, B = A>(o: Option<A>, f?: (a: A) => B): Some<B> | null {
+  if (o.tag === "none") return null;
+  return { some: f === undefined ? (o.val as unknown as B) : f(o.val) };
+}
+
+/** A host boxed option (`{ some: v } | null`) as an option. */
+export function optionOfBoxed<A, B = A>(x: Some<A> | null, f?: (a: A) => B): Option<B> {
+  if (x === null) return NONE;
+  return { tag: "some", val: f === undefined ? (x.some as unknown as B) : f(x.some) };
+}
+
+/** `array_to_list`: `List.toArray` and `Array.toList` are one primitive in the IR, which
+turns an array into a list and a list into an array (EvalPrim, `array_to_list`). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function arrayToList<A>(xs: List<A>): A[];
+export function arrayToList<A>(xs: readonly A[]): List<A>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function arrayToList<A>(xs: Seq<A>): any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function arrayToList<A>(xs: Seq<A>): any {
+  return Array.isArray(xs) ? listOfArray(xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+
+/** A list or an array where an array is bound (the IR's `Eval.coerce`): the array. */
+export function asArray<A>(xs: List<A> | readonly A[]): readonly A[] {
+  return Array.isArray(xs) ? (xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+
+/** A list or an array where a list is bound (the IR's `Eval.coerce`): the list. */
+export function asList<A>(xs: List<A> | readonly A[]): List<A> {
+  return Array.isArray(xs) ? listOfArray(xs as readonly A[]) : (xs as List<A>);
+}
+
+/** `Array.toListAppend xs acc` (`array_to_list_aux`): the elements of `xs` before `acc`. */
+export function arrayToListAux<A>(xs: readonly A[], acc: List<A>): List<A> {
+  let out = acc;
+  for (let i = xs.length - 1; i >= 0; i--) out = { tag: "cons", head: xs[i] as A, tail: out };
+  return out;
+}
+
+/** `List.length` (also of an array). */
+export function listLength<A>(xs: Seq<A>): bigint {
+  if (Array.isArray(xs)) return BigInt(xs.length);
+  let n = 0;
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) n++;
+  return BigInt(n);
+}
+
+/** `List.isEmpty`. */
+export function listIsEmpty<A>(xs: Seq<A>): boolean {
+  return Array.isArray(xs) ? xs.length === 0 : (xs as List<A>).tag === "nil";
+}
+
+/** `List.reverse`. */
+export function listReverse<A>(xs: List<A>): List<A>;
+export function listReverse<A>(xs: readonly A[]): readonly A[];
+export function listReverse<A>(xs: Seq<A>): Seq<A> {
+  if (Array.isArray(xs)) return [...(xs as readonly A[])].reverse();
+  let out: List<A> = NIL;
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) out = { tag: "cons", head: c.head, tail: out };
+  return out;
+}
+
+/** `xs ++ ys`: a list when either is a list (`seqVal (arr1 && arr2)`); the cells of `xs`
+are copied, `ys` is shared. */
+export function listAppend<A>(xs: List<A>, ys: Seq<A>): List<A>;
+export function listAppend<A>(xs: Seq<A>, ys: List<A>): List<A>;
+export function listAppend<A>(xs: readonly A[], ys: readonly A[]): readonly A[];
+export function listAppend<A>(xs: Seq<A>, ys: Seq<A>): Seq<A> {
+  if (Array.isArray(xs) && Array.isArray(ys)) return [...(xs as readonly A[]), ...(ys as readonly A[])];
+  const a = elems(xs);
+  let out: List<A> = Array.isArray(ys) ? listOfArray(ys as readonly A[]) : (ys as List<A>);
+  for (let i = a.length - 1; i >= 0; i--) out = { tag: "cons", head: a[i] as A, tail: out };
+  return out;
+}
+
+/** `List.head?`. */
+export function listHead<A>(xs: Seq<A>): Option<A> {
+  if (Array.isArray(xs)) return xs.length === 0 ? NONE : { tag: "some", val: xs[0] as A };
+  const l = xs as List<A>;
+  return l.tag === "nil" ? NONE : { tag: "some", val: l.head };
+}
+
+/** `List.headD`. */
+export function listHeadD<A>(xs: Seq<A>, d: A): A {
+  if (Array.isArray(xs)) return xs.length > 0 ? (xs[0] as A) : d;
+  const l = xs as List<A>;
+  return l.tag === "nil" ? d : l.head;
+}
+
+/** `List.getLast?`. */
+export function listLast<A>(xs: Seq<A>): Option<A> {
+  const a = Array.isArray(xs) ? (xs as readonly A[]) : null;
+  if (a !== null) return a.length === 0 ? NONE : { tag: "some", val: a[a.length - 1] as A };
+  let c = xs as List<A>;
+  if (c.tag === "nil") return NONE;
+  while (c.tail.tag === "cons") c = c.tail;
+  return { tag: "some", val: c.head };
+}
+
+/** `List.take n xs`. */
+export function listTake<A>(n: bigint, xs: List<A>): List<A>;
+export function listTake<A>(n: bigint, xs: readonly A[]): readonly A[];
+export function listTake<A>(n: bigint, xs: Seq<A>): Seq<A> {
+  if (Array.isArray(xs)) return xs.slice(0, Number(n < BigInt(xs.length) ? n : BigInt(xs.length)));
+  const out: A[] = [];
+  let c = xs as List<A>;
+  for (let k = n; k > 0n && c.tag === "cons"; k--, c = c.tail) out.push(c.head);
+  return c.tag === "nil" ? xs : listOfArray(out);
+}
+
+/** `List.drop n xs`: shares the rest. */
+export function listDropn<A>(n: bigint, xs: List<A>): List<A>;
+export function listDropn<A>(n: bigint, xs: readonly A[]): readonly A[];
+export function listDropn<A>(n: bigint, xs: Seq<A>): Seq<A> {
+  if (Array.isArray(xs)) return xs.slice(Number(n < BigInt(xs.length) ? n : BigInt(xs.length)));
+  let c = xs as List<A>;
+  for (let k = n; k > 0n && c.tag === "cons"; k--) c = c.tail;
+  return c;
+}
+
+/** `List.range n` = `[0, …, n-1]`. */
+export function listRange(n: bigint): List<bigint> {
+  let out: List<bigint> = NIL;
+  for (let i = n - 1n; i >= 0n; i--) out = { tag: "cons", head: i, tail: out };
+  return out;
+}
+
+/** `List.replicate n a`. */
+export function listReplicate<A>(n: bigint, a: A): List<A> {
+  let out: List<A> = NIL;
+  for (let i = 0n; i < n; i++) out = { tag: "cons", head: a, tail: out };
+  return out;
+}
+
+/** `List.zip`: pairs up to the shorter length. */
+export function listZip<A, B>(xs: Seq<A>, ys: Seq<B>): List<readonly [A, B]> {
+  const a = elems(xs), b = elems(ys);
+  const n = Math.min(a.length, b.length);
+  let out: List<readonly [A, B]> = NIL;
+  for (let i = n - 1; i >= 0; i--) out = { tag: "cons", head: [a[i] as A, b[i] as B] as const, tail: out };
+  return out;
+}
+
+/** `List.zipIdx xs n`: each element with its index plus `n`. */
+export function listZipIdx<A>(xs: List<A>, n: bigint): List<readonly [A, bigint]>;
+export function listZipIdx<A>(xs: readonly A[], n: bigint): readonly (readonly [A, bigint])[];
+export function listZipIdx<A>(xs: Seq<A>, n: bigint): Seq<readonly [A, bigint]> {
+  return sameKind(xs, elems(xs).map((x, i) => [x, BigInt(i) + n] as const));
+}
+
+/** `List.eraseIdx`: out of range leaves the list unchanged. */
+export function listEraseIdx<A>(xs: List<A>, i: bigint): List<A>;
+export function listEraseIdx<A>(xs: readonly A[], i: bigint): readonly A[];
+export function listEraseIdx<A>(xs: Seq<A>, i: bigint): Seq<A> {
+  if (Array.isArray(xs)) return eraseIdx(xs as readonly A[], i);
+  const front: A[] = [];
+  let c = xs as List<A>;
+  for (let k = i; k > 0n && c.tag === "cons"; k--, c = c.tail) front.push(c.head);
+  if (c.tag === "nil") return xs;
+  let out: List<A> = c.tail;
+  for (let k = front.length - 1; k >= 0; k--) out = { tag: "cons", head: front[k] as A, tail: out };
+  return out;
+}
+
+/** `xs.contains a` / `a ∈ xs` (`List.elem`), comparing as the old `includes` did. */
+export function listContains<A>(xs: Seq<A>, a: A): boolean {
+  if (Array.isArray(xs)) return (xs as readonly A[]).includes(a);
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (c.head === a) return true;
+  return false;
+}
+
+/** `List.sum` of `Nat`s or `Int`s. */
+export function listSum(xs: Seq<bigint>): bigint {
+  let s = 0n;
+  if (Array.isArray(xs)) { for (const x of xs as readonly bigint[]) s += x; return s; }
+  for (let c = xs as List<bigint>; c.tag === "cons"; c = c.tail) s += c.head;
+  return s;
+}
+
+/** `xs[i]!`: out of range, Lean panics (a message, then continues) and returns
+`default`; here it returns `default`. */
+export function listGetBang<A>(inst: { readonly default: A }, xs: Seq<A>, i: bigint): A {
+  if (Array.isArray(xs)) return getBang(inst, xs as readonly A[], i);
+  let c = xs as List<A>;
+  for (let k = i; k > 0n && c.tag === "cons"; k--) c = c.tail;
+  return c.tag === "cons" ? c.head : inst.default;
+}
+
+/** `List.map f xs`. */
+export function listMap<A, B>(f: (a: A) => B, xs: List<A>): List<B>;
+export function listMap<A, B>(f: (a: A) => B, xs: readonly A[]): readonly B[];
+export function listMap<A, B>(f: (a: A) => B, xs: Seq<A>): Seq<B> {
+  if (Array.isArray(xs)) return (xs as readonly A[]).map((x) => f(x));
+  const out: B[] = [];
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) out.push(f(c.head));
+  return listOfArray(out);
+}
+
+/** `List.mapIdx f xs`: `f` gets each element's index. */
+export function listMapIdx<A, B>(f: (i: bigint, a: A) => B, xs: List<A>): List<B>;
+export function listMapIdx<A, B>(f: (i: bigint, a: A) => B, xs: readonly A[]): readonly B[];
+export function listMapIdx<A, B>(f: (i: bigint, a: A) => B, xs: Seq<A>): Seq<B> {
+  return sameKind(xs, elems(xs).map((x, i) => f(BigInt(i), x)));
+}
+
+/** `List.filter p xs`. */
+export function listFilter<A>(p: (a: A) => boolean, xs: List<A>): List<A>;
+export function listFilter<A>(p: (a: A) => boolean, xs: readonly A[]): readonly A[];
+export function listFilter<A>(p: (a: A) => boolean, xs: Seq<A>): Seq<A> {
+  return sameKind(xs, elems(xs).filter((x) => p(x)));
+}
+
+/** `List.filterMap f xs`. */
+export function listFilterMap<A, B>(f: (a: A) => Option<B>, xs: List<A>): List<B>;
+export function listFilterMap<A, B>(f: (a: A) => Option<B>, xs: readonly A[]): readonly B[];
+export function listFilterMap<A, B>(f: (a: A) => Option<B>, xs: Seq<A>): Seq<B> {
+  const out: B[] = [];
+  for (const x of elems(xs)) {
+    const y = f(x);
+    if (y.tag === "some") out.push(y.val);
+  }
+  return sameKind(xs, out);
+}
+
+/** `List.foldl f init xs`. */
+export function listFoldl<A, B>(f: (b: B, a: A) => B, init: B, xs: Seq<A>): B {
+  let acc = init;
+  if (Array.isArray(xs)) { for (const x of xs as readonly A[]) acc = f(acc, x); return acc; }
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) acc = f(acc, c.head);
+  return acc;
+}
+
+/** `List.foldr f init xs`: from the right, without recursion. */
+export function listFoldr<A, B>(f: (a: A, b: B) => B, init: B, xs: Seq<A>): B {
+  return foldr(f, init, elems(xs));
+}
+
+/** `List.all xs p`. */
+export function listAll<A>(xs: Seq<A>, p: (a: A) => boolean): boolean {
+  if (Array.isArray(xs)) return (xs as readonly A[]).every((x) => p(x));
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (!p(c.head)) return false;
+  return true;
+}
+
+/** `List.any xs p`. */
+export function listAny<A>(xs: Seq<A>, p: (a: A) => boolean): boolean {
+  if (Array.isArray(xs)) return (xs as readonly A[]).some((x) => p(x));
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (p(c.head)) return true;
+  return false;
+}
+
+/** `List.find? p xs`. */
+export function listFind<A>(p: (a: A) => boolean, xs: Seq<A>): Option<A> {
+  if (Array.isArray(xs)) {
+    for (const x of xs as readonly A[]) if (p(x)) return { tag: "some", val: x };
+    return NONE;
+  }
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (p(c.head)) return { tag: "some", val: c.head };
+  return NONE;
+}
+
+/** `List.partition p xs`: (elements satisfying `p`, the rest), order kept. */
+export function listPartition<A>(p: (a: A) => boolean, xs: List<A>): readonly [List<A>, List<A>];
+export function listPartition<A>(p: (a: A) => boolean, xs: readonly A[]): readonly [readonly A[], readonly A[]];
+export function listPartition<A>(p: (a: A) => boolean, xs: Seq<A>): readonly [Seq<A>, Seq<A>] {
+  const [yes, no] = partition(p, elems(xs));
+  return [sameKind(xs, yes as A[]), sameKind(xs, no as A[])] as const;
+}
+
+/** `List.zipWith f xs ys`: up to the shorter length, of the kind of `xs`. */
+export function listZipWith<A, B, C>(f: (a: A, b: B) => C, xs: List<A>, ys: Seq<B>): List<C>;
+export function listZipWith<A, B, C>(f: (a: A, b: B) => C, xs: readonly A[], ys: Seq<B>): readonly C[];
+export function listZipWith<A, B, C>(f: (a: A, b: B) => C, xs: Seq<A>, ys: Seq<B>): Seq<C> {
+  return sameKind(xs, zipWith(f, elems(xs), elems(ys)) as C[]);
+}
+
+/** `List.mergeSort xs le`: stable. */
+export function listMergeSort<A>(xs: List<A>, le: (a: A, b: A) => boolean): List<A>;
+export function listMergeSort<A>(xs: readonly A[], le: (a: A, b: A) => boolean): readonly A[];
+export function listMergeSort<A>(xs: Seq<A>, le: (a: A, b: A) => boolean): Seq<A> {
+  return sameKind(xs, mergeSort(elems(xs), le) as A[]);
+}
+
+/** The cursor primitives (`list_done xs i`, `list_at xs i`, `list_drop xs i`; Leanto/IR.lean,
+"List cursors"): over an array by index; over a list by walking `i` cells, which the
+TypeScript pipeline keeps to a constant (`IR.ListCursors`). */
+export function listDone<A>(xs: Seq<A>, i: bigint): boolean {
+  if (Array.isArray(xs)) return BigInt(xs.length) <= i;
+  let c = xs as List<A>;
+  for (let k = i; k > 0n && c.tag === "cons"; k--) c = c.tail;
+  return c.tag === "nil";
+}
+
+export function listAt<A>(xs: Seq<A>, i: bigint): A {
+  if (Array.isArray(xs)) {
+    if (i < BigInt(xs.length)) return xs[Number(i)] as A;
+    throw new RangeError("leanto: list_at past the end");
+  }
+  let c = xs as List<A>;
+  for (let k = i; k > 0n && c.tag === "cons"; k--) c = c.tail;
+  if (c.tag === "cons") return c.head;
+  throw new RangeError("leanto: list_at past the end");
+}
+
+export function listDrop<A>(xs: Seq<A>, i: bigint): List<A> {
+  if (Array.isArray(xs)) return listOfArray(xs.slice(Number(i < BigInt(xs.length) ? i : BigInt(xs.length))));
+  return listDropn(i, xs as List<A>);
+}
+
+/** `String.toList`: the characters (code points) of a string. */
+export function stringToList(s: string): List<string> {
+  return listOfArray([...s]);
+}
+
+/** `String.mk cs` (`String.ofList`). */
+export function stringOfList(cs: Seq<string>): string {
+  return elems(cs).join("");
+}
+
+/** `String.intercalate sep xs`. */
+export function stringIntercalate(sep: string, xs: Seq<string>): string {
+  return elems(xs).join(sep);
+}
+
+/** `String.splitOn s sep`, as a list. */
+export function stringSplitOn(s: string, sep: string): List<string> {
+  return listOfArray(splitOn(s, sep) as string[]);
+}
+
+/** `Array.push` (`array_push`): an array with `v` at the end (the IR's `arrayOf` also
+takes a list; the result is an array either way). */
+export function seqPush<A>(xs: Seq<A>, v: A): A[] {
+  return [...elems(xs), v];
+}
+
+/** `Array.set!` (`array_set`): an array whose element at `i` is replaced when `i` is in
+range, else the same elements (the IR's `arrayOf` also takes a list). */
+export function seqSet<A>(xs: Seq<A>, i: bigint, v: A): A[] {
+  const a = [...elems(xs)];
+  if (i < BigInt(a.length)) a[Number(i)] = v;
+  return a;
+}
+
+/** `xs[i]?.getD d` (`array_get_d`) on an array or a list. */
+export function seqGetD<A>(xs: Seq<A>, i: bigint, d: A): A {
+  const a = elems(xs);
+  return i < BigInt(a.length) ? (a[Number(i)] as A) : d;
+}
+
+/** The elements of a list or an array, in order (for the runtime's array-reading
+functions: `mapOfList`, `setOfList`, ...). */
+export function seqElems<A>(xs: List<A> | readonly A[]): readonly A[] {
+  return elems(xs);
+}
+
+/** `m.alter k f`, `f` over the IR's options (`mapAlter` passes `V | null`). */
+export function mapAlterOpt<K, V>(m: HashMap<K, V>, k: K, f: (o: Option<V>) => Option<V>, kf?: KeyFn<K>): HashMap<K, V> {
+  return mapAlter(m, k, (v) => nullableOfOption(f(v === null ? NONE : { tag: "some", val: v })), kf);
+}
+
+/** `array_own xs` (Leanto/Own.lean) where `xs` may be a list: a list is never updated in
+place, so it is its own copy. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function seqOwn<A>(xs: List<A> | readonly A[]): any {
+  return Array.isArray(xs) ? [...(xs as readonly A[])] : xs;
+}
+
+/** `array_push_owned xs x` (`xs ++ [x]`, Leanto/Own.lean) where `xs` may be a list. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function seqPushOwned<A>(xs: List<A> | readonly A[], x: A): any {
+  if (Array.isArray(xs)) return pushOwned(xs as readonly A[], x);
+  return listAppend(xs as List<A>, { tag: "cons", head: x, tail: NIL } as List<A>);
+}
+
+/** `Option.map f o`. */
+export function optionMapT<A, B>(f: (a: A) => B, o: Option<A>): Option<B> {
+  return o.tag === "none" ? NONE : { tag: "some", val: f(o.val) };
+}
+
+/** `o.getD d`. */
+export function optionGetD<A>(o: Option<A>, d: A): A {
+  return o.tag === "none" ? d : o.val;
+}
+
+// ---------------------------------------------------------------------------
 // Argument checks. A `@[leanto]` function checks its arguments on entry
 // (`$chk…` functions it generates for each argument type), so a value no
 // Lean value is like (a `number` for a `Nat`, `-1n` for a `Nat`, `300n` for

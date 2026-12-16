@@ -98,14 +98,14 @@ theorem go_end_to_end {p : Program} {trees : Std.HashMap Name GFn} {f : Name} {F
 /-- **Go, end to end, with no hypothesis** for a function whose transcription
 is a denotation (as `rust_end_to_end_den`, Correctness/EndToEnd/Rust.lean). -/
 theorem go_end_to_end_den {p : Program} {trees : Std.HashMap Name GFn} {f : Name}
-    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hok : goE2eOk p trees f = true)
+    {U : Leanto.Denote.Univ} {G : Leanto.Denote.Fns U} {sem : Leanto.Denote.FnSem U} (hok : goE2eOk p trees f = true)
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
-    {fn : Leanto.Denote.Ts sem.ps → sem.r.T} (hval : fn = sem.fn) :
+    {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn) :
     ∃ gf, goGP p trees f = some gf ∧
-      (∀ a fuel, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs sem.ps a) fuel =
-        evalCall p f (Correctness.Transcription.encs sem.ps a) fuel) ∧
-      (∀ a fuel v, evalCallG p (goGP p trees) gf (Correctness.Transcription.encs sem.ps a) fuel = .ok v →
-        v = Correctness.Transcription.enc sem.r (fn a)) ∧
+      (∀ a fuel, evalCallG p (goGP p trees) gf (Leanto.Denote.encs U.M sem.ps a) fuel =
+        evalCall p f (Leanto.Denote.encs U.M sem.ps a) fuel) ∧
+      (∀ a fuel v, evalCallG p (goGP p trees) gf (Leanto.Denote.encs U.M sem.ps a) fuel = .ok v →
+        v = Leanto.Denote.enc U.M sem.r (fn a)) ∧
       (∀ g ∈ reach p f, ∃ gg, goGP p trees g = some gg) ∧
       (∀ op ∈ primsOf p (reach p f), GoLink op) :=
   go_end_to_end (F := LeanFn.ofSem sem fn) hok hval (transcription_faithful hG hf fn)

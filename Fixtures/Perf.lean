@@ -5,6 +5,7 @@ import Fixtures.PairFold
 import Fixtures.MapUpdate
 import Fixtures.NestedFold
 import Fixtures.OrderedMapPerf
+import Fixtures.ListLoopPerf
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -289,6 +290,10 @@ def countSteps : Spine → Nat
     countWords (n + 1) ((List.range (2 * n)).map fun i => if i % 2 == 0 then 'a' else ' ') 0
   | "loopRest" => countSkips (n + 1) ((List.range (2 * n)).map (· % 2)) 0
   | "prependLoop" => (prependGo [] n).length
+  -- a list walked by position (Fixtures/ListLoopPerf.lean)
+  | "listGet" => Fixtures.ListLoopPerf.run w n
+  | "forLet" => Fixtures.ListLoopPerf.run w n
+  | "forRead" => Fixtures.ListLoopPerf.run w n
   -- arrays
   | "pushLoop" => (pushGo #[] n).size
   | "pushShared" => pushSharedGo #[] #[] n

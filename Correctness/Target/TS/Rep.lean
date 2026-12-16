@@ -9,16 +9,18 @@ import Leanto.Backend.TSLower
 IR value `v` (`docs/design.md` §3.3), at the types `ty` of the program:
 
 * `Nat`, `Int` and the fixed widths are `bigint`; `Char` and `String` strings;
-  `Unit` is `undefined`; a list, an array and a pair are arrays;
+  `Unit` is `undefined`; a pair is a two-element array;
+* a list is a chain of cons cells (`chainOf`, runtime.ts `List`) and an array a JavaScript
+  array; nothing else represents either (TypeScript's lowering keeps the conversions between
+  them, `seqKinds`, so an IR value's kind is its type's);
 * `Except` is `{ ok: a }` or `{ error: e }`;
 * a structure is an object of its fields (its constructor is named `mk`, as the lowering writes
   it, and the translator refuses a `match` with an arm named `mk`: so no arm of a `match` of an
   enum or a union is taken by a structure value); an enum value is the string of its
   constructor; a union value is an object with the constructor's JSON `tag`.
 
-`Option` is not here: its representation (`null`, a payload that is itself
-nullable) depends on the type, which the IR value does not carry, so no
-function that takes or builds one is covered by the theorem. An enum or union
+An `Option` is the Core IR's tagged value at every type: `{ tag: "none" }` or
+`{ tag: "some", val }` (runtime.ts, "Lists and options"). An enum or union
 value is represented only when its constructor is one of the declaration's and
 the declaration's tags are all different, which is what makes a `switch` on the
 tag choose the arm a `match` on the constructor chooses.
@@ -62,12 +64,12 @@ inductive Rep (ty : Types) : Val → TVal → Prop
   | char (c : Char) : Rep ty (.char c) (.str (String.singleton c))
   | unit : Rep ty .unit .undef
   | undef : Rep ty .undef .undef
-  /-- `none` is `null`; `some v` is `v` itself, which is neither `null` nor `undefined` (an
-  option of an option or of `Unit` is boxed, `{ some: v }`, which this relation does not
-  cover). -/
-  | optNone : Rep ty (.opt none) .null
-  | optSome {v : Val} {t : TVal} : Rep ty v t → t ≠ .null → t ≠ .undef → Rep ty (.opt (some v)) t
-  | list {xs : List Val} {txs : List TVal} : RepL ty xs txs → Rep ty (.list xs) (.arr txs)
+  /-- `none` is `{ tag: "none" }`; `some v` is `{ tag: "some", val }` (`rt.none`, `rt.some`). -/
+  | optNone : Rep ty (.opt none) (.obj (some "none") [])
+  | optSome {v : Val} {t : TVal} : Rep ty v t → Rep ty (.opt (some v)) (.obj (some "some") [("val", t)])
+  /-- A list is a chain of cons cells. -/
+  | list {xs : List Val} {txs : List TVal} : RepL ty xs txs → Rep ty (.list xs) (chainOf txs)
+  /-- An array is a JavaScript array. -/
   | array {xs : Array Val} {txs : List TVal} : RepL ty xs.toList txs → Rep ty (.array xs) (.arr txs)
   | prod {a b : Val} {ta tb : TVal} : Rep ty a ta → Rep ty b tb → Rep ty (.prod a b) (.arr [ta, tb])
   | exOk {a : Val} {ta : TVal} : Rep ty a ta → Rep ty (.exc (.ok a)) (.obj none [("ok", ta)])
@@ -158,6 +160,42 @@ theorem REnv.lookup {ty : Types} {e : Eval.Env} {te : Env} (h : REnv ty e te) {n
       rw [lookup_cons_ne hnm]
       exact ih hv
 
+theorem unchain_chainOf : ∀ ts, unchain (chainOf ts) = some ts
+  | [] => by simp [chainOf, unchain]
+  | h :: t => by simp [chainOf, unchain, unchain_chainOf t]
+
+theorem chainOf_ne_arr (xs ys : List TVal) : chainOf xs ≠ .arr ys := by
+  cases xs <;> simp [chainOf]
+
+theorem Rep.inv_list {ty : Types} {xs : List Val} {t : TVal} (h : Rep ty (.list xs) t) :
+    ∃ ts, t = chainOf ts := by
+  cases h; exact ⟨_, rfl⟩
+
+theorem Rep.inv_array {ty : Types} {xs : Array Val} {t : TVal} (h : Rep ty (.array xs) t) :
+    ∃ ts, t = .arr ts := by
+  cases h; exact ⟨_, rfl⟩
+
+theorem seqT_chainOf (ts : List TVal) : seqT (chainOf ts) = some (ts, false) := by
+  cases ts <;> simp [seqT, chainOf, unchain, unchain_chainOf]
+
+/-- A represented list is a chain and a represented array a JavaScript array (`seqT`, whose
+flag says which), of elements representing the IR's. -/
+theorem Rep.seq {ty : Types} {v : Val} {l : List Val} {t : TVal} {arr : Bool}
+    (hv : v = Leanto.IR.Eval.seqVal arr l) (h : Rep ty v t) :
+    ∃ ts, seqT t = some (ts, arr) ∧ RepL ty l ts := by
+  cases arr <;> simp only [Leanto.IR.Eval.seqVal, Bool.false_eq_true, ite_false, ite_true] at hv <;> subst hv
+  · cases h with
+    | list hl => exact ⟨_, seqT_chainOf _, hl⟩
+  · cases h with
+    | array hl => exact ⟨_, rfl, by simpa using hl⟩
+
+/-- A sequence of either kind is represented by the host form of its kind. -/
+theorem Rep.seqVal {ty : Types} {l : List Val} {ts : List TVal} (hl : RepL ty l ts) (a : Bool) :
+    Rep ty (Leanto.IR.Eval.seqVal a l) (seqValT a ts) := by
+  cases a <;> simp only [Leanto.IR.Eval.seqVal, seqValT, Bool.false_eq_true, ite_false, ite_true]
+  · exact Rep.list hl
+  · exact Rep.array (by simpa using hl)
+
 theorem RepL.length_eq {ty : Types} {vs : List Val} {ts : List TVal} (h : RepL ty vs ts) :
     vs.length = ts.length := by
   induction vs generalizing ts with
@@ -207,14 +245,14 @@ theorem RepF.lookup {ty : Types} {fs : List (String × Val)} {tfs : List (String
         exact ih h' hw
 
 /-- The binding of a value at a type: the IR converts a list to an array and back
-at a binding of the other kind, and widens a numeral at a fixed width. Both are the
-same host value for the types the translator takes (not `uintN`/`sintN`). -/
+at a binding of the other kind, and widens a numeral at a fixed width. Neither happens at
+the types `Ty.safe` takes (a binding at the others needs its value's kind, `KSim.lean`). -/
 theorem Rep.coerce {ty : Types} {t : Ty} (ht : Ty.safe t = true) {v : Val} {tv : TVal}
     (h : Rep ty v tv) : Rep ty (Eval.coerce t v) tv := by
   unfold Eval.coerce
   split
-  · cases h with | array hl => exact Rep.list hl
-  · cases h with | list hl => exact Rep.array (by simpa using hl)
+  · simp [Ty.safe] at ht
+  · simp [Ty.safe] at ht
   · simp [Ty.safe] at ht
   · simp [Ty.safe] at ht
   · simp [Ty.safe] at ht

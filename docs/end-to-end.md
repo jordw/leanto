@@ -343,13 +343,16 @@ location and a reason. The tree keeps the IR's local and call names
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
 
-**Coverage** (measured 2026-12-15, `gen Fixtures --to java --validate` with
-`LEANTO_E2E_LOG`, 44 linked primitives): **224 of 984 (22.8%)** exported
-Fixtures functions proved end to end in Java. The first failing link of the
+**Coverage** (measured 2026-12-15 on the tree merged with link 1's
+denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
+44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
+proved end to end with no hypothesis** and **180 (18.3%) under the
+transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
 rest:
 
 | link | functions | largest reasons |
 |---|---|---|
+| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
 | transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
 | runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
 | passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
@@ -358,12 +361,27 @@ rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 44 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 113 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
-`int_of_nat to_nat nat_abs neg`, `nat_max min`, `option_get_d`, `list_nil cons append foldl map reverse
+`int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
-`string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
-are stated as the same run of the evaluator's monad as `evalPrim`'s.
+`string_append eq push`, `prod_mk fst snd`, `except_ok error`, `list_any all
+filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
+`array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
+of_nat` (40, at every width the IR evaluates; Correctness/EndToEnd/JavaUInt.lean,
+JavaUIntCmp.lean, JavaUIntDiv.lean) and `sint64_add sub mul eq lt le`
+(JavaSInt.lean). A primitive the code spells two ways states both: `nat_shl`,
+`nat_shr`, `nat_pow` (a literal count below 2^31 inline, else `Rt` through
+`smallCount`, whose `OutOfMemoryError` is a `none` result), `array_foldl` and
+`array_extract` (the whole array, or `Rt.arrayFoldl`/`Rt.extract` between
+clamped bounds). `foldl`, `map` and `filter` are stated as the same run of
+the evaluator's monad as `evalPrim`'s; `Rt.any` and `Rt.all` stop at the
+first decisive element, so their links say that when the evaluator's run
+returns, Rt's returns the same value after a prefix of the same closure
+calls. A `UIntN` value is the `long` of its number (the bit pattern for
+`UInt64`); a link says the template (`+ - *` then `& mask` below 64 bits,
+`Long.compareUnsigned` at 64, `Rt.uintDiv`/`uint64Div`/..., `Rt.uint64ToNat`)
+returns the `long` of the evaluator's result.
 
 **Tests.** `tests/java-ast/ParseBack.java` (java lane): javac's own parser
 reads every printed body and its fully parenthesised form
@@ -380,4 +398,70 @@ evaluated in the IR's order; a fact the builder knows (`known`, an
 injective); the entry checks of an exported function (`f` calling
 `f.unchecked`, whose tree is `f`'s) pass on encoded arguments; the
 `StackOverflowError` catch of an entry point changes nothing when the body
-returns.
+returns. A size the host bounds is a hypothesis of the link, as Rust's
+`HostLen`: `list_length` and `array_get_d` read `List.size()`, an `int`, and
+are linked for lists of at most `Integer.MAX_VALUE` (2^31 - 1) elements
+(`JHostLen`, Correctness/EndToEnd/JavaPrims.lean); the theorem says nothing
+about a longer list. The `long` operators the fixed-width templates use are
+`-- model:` definitions citing the JLS (`+ - *` wrap modulo 2^64, `& mask`
+keeps the low bits, `Long.compareUnsigned` compares the unsigned values). `nat_shr`'s link assumes its operand is below `2^Integer.MAX_VALUE`
+(`JHostBits`), the range `BigInteger`'s javadoc says it supports: `Rt.shiftRight`
+returns 0 for a count past `Integer.MAX_VALUE`, which is Lean's answer only there.
+
+## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
+
+`Leanto/Denote.lean` covers `Nat`, `Int`, `Bool`, `String`, `Unit`, `List`,
+`Option`, pairs, the program's structures and inductives without parameters
+(a universe generated by `gen --validate`, its facts `UnivOk` checked by the
+kernel; nested and mutual types left out), and `UInt8`..`UInt64`,
+`Int8`..`Int64` (Correctness/Transcription/Fixed.lean). Statically, 244 of 961
+(25.4%) exported Fixtures functions are inside it (57 before user types, 129
+with them); an upper bound, as the transcription and the kernel step are
+not checked by that count. Not covered yet: closures, lambdas and loops,
+`Char`, `Map`, `Float`, `Array`.
+
+## Where link 1 stops (bucketed 2026-12-15)
+
+Of the exported Fixtures functions in the plain IR (961), by the first
+reason link 1 fails. Two measurements, because the printer moved during
+the day:
+
+* `leanto validate --verbose Fixtures`, the whole run (86 minutes), with the
+  printer as of the merge of 02ea702e plus the `declare`, type-parameter,
+  `panic`, map and `@`-instance changes: **545 of 961 (56.7%)** have
+  `f = f_ir` proved. Of the other 416: 366 not transcribed, 26 transcribed
+  and elaborated but not proved by the automation, 24 transcribed but the
+  printed definition does not elaborate.
+* `leanto dump-ir --lean Fixtures` at 2dea99a5 (after the loop helpers,
+  their fold lemmas and `tmap`): **801 of 961 (83.4%)** transcribed; the 160
+  not transcribed, by the root refusal (a function refused for a callee is
+  counted under the callee's reason):
+
+| functions | reason |
+|---|---|
+| 26 | mutual recursion: the printer emits no `mutual` block yet (Fixtures.Trees, Fixtures.TreeRec) |
+| 18 | `USize`: lowered as `uint 64`, which the printer cannot tell from `UInt64` |
+| 14 | `var` before the end of a block: a `while` loop's state (e.g. Examples.Raft.mergeEntries) |
+| 13 | a private declaration (its name is not printable) |
+| 10 | erased arguments: the Lean function has explicit arguments the IR drops (proofs, `Inhabited`) |
+| 9 | `set_of_list` (a `HashSet`) |
+| 8 | a constructor with an erased proof field (`PosNat.mk`) |
+| 6 + 2 | `declare` not followed by the branch that assigns it |
+| 5 + 3 | `n53_lit` / `i53_lit` (Nat53/Int53 literals) |
+| 5 | a type that is not a Lean structure or inductive |
+| 5 | `string_utf8_size` |
+| 4 | `set_filter`; 4 `option_some_boxed`; 4 a lowering helper other than a loop's |
+| 4 | a `match` arm form not transcribed |
+| 18 | other primitives with no Lean function in Lower/Prims.lean, 1 or 2 each (`string_contains`, `option_get_d_boxed`, `map_keys`, `list_elem`, ...) and type arity mismatches |
+
+The 26 transcribed functions the automation does not prove, by the shape of
+the goal left: string↔`List Char` conversions (`toList` against
+`toListImpl`, `String.mk`, 6), fixed-width and `Char` operations against
+their `_ir` (`toUpper_ir`, `Int64.ofNat`, 4), instance methods against the
+printed instance (`instBEq…beq`, `instOrd…ord_ir`, 3), folds whose step is a
+`match` (3), `splitOn` and other library lemmas the rungs do not have (4),
+case splits left open on a recursive helper (4), and 2 type mismatches
+(`Vector`, `Array UInt8`). The 24 that do not elaborate are
+polymorphic positions (`Prod.mk`, `Option.getD`) given a `List` where the
+function wants an `Array`, `HashSet` against `HashMap _ Unit`, `Vector`/`Fin`,
+and an instance's field read as `beq_ir`.
