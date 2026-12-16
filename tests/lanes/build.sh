@@ -66,6 +66,9 @@ if $checks; then
   step "Translation labels (gen --validate): proved and tested-only doc lines in six languages; a wrong transcription is not proved"
   bash tests/validate/run.sh
 
+  step "The provable subset (leanto list --subset): In rows in and generated, Out rows out with their reasons"
+  bash tests/subset/run.sh
+
   step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
   for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 fi

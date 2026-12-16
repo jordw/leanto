@@ -64,6 +64,13 @@ def sqImpl (n : Nat) : Nat := n * n
 
 @[leanto] def outSorry (n : Nat) : Nat := n + (sorry : Nat)
 
+@[leanto] def outFloat32 (x : Float32) : Float32 := x + 1
+
+@[leanto, extern "leanto_subset_ext"] def outExtern (n : Nat) : Nat := n + 1
+
+axiom limit : Nat
+@[leanto] noncomputable def outAxiom (n : Nat) : Nat := n + limit
+
 @[leanto] def outSubarraySig (xs : Subarray Nat) : Nat := xs.size
 
 /-! ### Not supported yet (gen refuses them today) -/
