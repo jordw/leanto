@@ -12,9 +12,9 @@
 #   1b. --require-proved refuses, naming each function not proved end to end and its first
 #      failing link, and writes nothing; in Python it refuses all six (no backend proof);
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
-#      Fixtures/ValidateMore.lean, and gap), the printed transcription is proved, and with
-#      one piece of its text replaced it is tested only (the case count is fixed at 15, so a
-#      dropped case is noticed);
+#      Fixtures/ValidateMore.lean, Fixtures/ValidateNormal.lean, and gap), the printed
+#      transcription is proved, and with one piece of its text replaced it is tested only
+#      (the case count is fixed at 20, so a dropped case is noticed);
 #   3. tests/validate/Denote.lean: the kernel check that a printed transcription is
 #      its plain IR's denotation (link 1 with no hypothesis, docs/end-to-end.md)
 #      accepts the right IR and rejects a wrong one.
@@ -27,7 +27,7 @@ trap 'rm -rf "$work"' EXIT
 status=0
 
 # the fixtures the mutants load are built here (`lake env lean` does not build them)
-(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore Fixtures.Deep > /dev/null)
+(cd dev && lake build Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore Fixtures.ValidateNormal Fixtures.Deep > /dev/null)
 
 proved='leanto: translation proved (pre-pass IR = source, mechanically checked)'
 tested='leanto: translation tested only ('
@@ -88,7 +88,7 @@ done
 
 mutant="$work/mutant.txt"
 : > "$mutant"
-for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore; do
+for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore Fixtures.ValidateNormal; do
   # a run that dies (an out-of-memory kill is exit 137, with no message) is
   # reported with its exit code, not only as missing lines
   rc=0
@@ -107,7 +107,7 @@ check() { # $1: what is counted, $2: the count, $3: the expected count
   fi
 }
 n="$(grep -c '^mutant ' "$mutant" || true)"
-check "cases" "$n" 15
+check "cases" "$n" 20
 check "cases made (their text replaced)" "$(grep -c '^mutant .*: made$' "$mutant" || true)" "$n"
 check "right transcriptions proved" "$(grep -c '^right .*: translation proved (' "$mutant" || true)" "$n"
 check "wrong transcriptions tested only, not proved" \
