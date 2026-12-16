@@ -247,17 +247,17 @@ entry pass on represented arguments.
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `hypothesis` (every link holds, but the first only under the
   transcription hypothesis: the printed `f_ir` was not shown to be its IR's
-  denotation), `target`, `runtime` (Rust, Go, Java: a primitive with no link),
-  `backend` (Python: no backend proof yet).
+  denotation), `target`, `runtime` (Rust, Go, Java, Ruby, Python: a primitive with no
+  link).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)` or `(Ruby)` in its doc
-  comment; one proved only under the transcription hypothesis, `leanto: proved end to end
-  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`); the others
-  keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)`, `(Ruby)` or `(Python)` in its
+  doc comment; one proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`,
+  `(Python)`); the others keep `leanto: translation proved (…)` or
+  `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python it
-  refuses every function (`backend: no proof of the <Language> backend yet`).
+  function, with its first failing link.
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
 
@@ -313,8 +313,8 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command; 2026-12-16 for the table above); Java and Ruby below (their sections). Python: 0
-(no backend proof).
+(its job alone, the same command; 2026-12-16 for the table above); Java, Ruby and Python
+below (their sections).
 
 ## Java
 
@@ -494,6 +494,69 @@ and `RubyLink`. Axioms: `propext`, `Classical.choice`, `Quot.sound`. Link 4
 `string_append eq length`, `char_to_nat eq`, `prod_mk fst snd`, `except_ok error`,
 `option_none some is_some is_none get_d`, `list_nil cons length is_empty reverse append
 foldl map`, `array_get_d`.
+
+## Python
+
+Python follows TypeScript's shape: generated code mirrors the IR, and the
+semantics of the tree runs IR values (Leanto/Backend/PyAst.lean,
+PyCheck.lean; Correctness/Target/Py/; Correctness/EndToEnd/Python.lean,
+PyPrims.lean; Correctness/Runtime/PyCons.lean).
+
+**Values mirror the IR's** inside generated code: a `List` is a chain of the
+runtime's immutable `Cons` cells ending in `NIL`, an `Array` a tuple, an
+`Option` `rt.Some(v)` or `None` at every type (nested options included).
+Host code keeps tuples and `T | None`; an exported function converts at the
+boundary (`convFn`: `rt.list_of`, `tuple_of`, `list_of_map`, `tuple_of_map`
+and the option forms), and Correctness/Runtime/PyCons.lean proves those
+conversions inverse to each other. tests/abi is unchanged.
+
+**The tree and its checker.** Every body is built as a `PFn` tree and printed
+from it; tests/py-ast parses each printed body back with Python's `ast`.
+`chkFn` (PyCheck.lean) checks a tree against the function's *plain* IR, with
+kinds: a local of a `List` type holds a list (`KV .lst v`: `v` is an IR
+list), of an `Array` type an array; a match's `tail` binder on a list is a
+list. Without the kinds the theorem is false: a `.rec_ _ "cons"` value whose
+tail is an array is converted by the IR when bound at a `List` parameter and
+not by Python. Calls are checked against the set of functions whose trees
+check (`pyOkSet`, the largest such set closed under calls, as `tsOkSet`), so a
+call's result has its type's kind. `capturesOk` refuses a closure that
+captures a variable the function assigns (Python's closures read a variable
+when they run, the IR's copy it when made).
+
+**Conversions at a binding.** Where the IR converts a list to an array or
+back at a binding (`Eval.coerce`: a `let`, a `var`, an argument, a field, a
+`return`), the tree has a `coerce` node, printed `rt.list_of(x)` or
+`tuple(x)` when the printer knows `x`'s kind, else `rt.as_list(x)` or
+`rt.as_array(x)`. `pyCoerceLink` (PyPrims.lean) proves each spelling computes
+`Eval.coerce` on a tuple and on a chain alike, so no proof rests on the
+printer's knowledge of a kind; `py_end_to_end` concludes it. A primitive the
+printer spells by the kind of an argument (`len(x)` or `rt.cons_length(x)`, a
+tuple slice or `rt.cons_…`, a bare array or `rt.as_array(x)`) records that kind
+in the tree (`PExpr.prim`'s `ak`), and `chkE` requires the argument to have it,
+so a checked tree never holds a spelling for the wrong kind.
+
+**Statement** (`Correctness.EndToEnd.Py.py_end_to_end`): for `f` that
+`pyE2eOk` accepts, with every tree of the set checked (`pyOkSetValid`), on
+arguments whose every `List`/`Array` parameter gets a list or an array,
+converted at their types as the wrapper does: the Python call means what
+`evalCall` on the plain IR means, value, fault and fuel alike
+(`py_eval_eq_ir_conv`), so its value is the Lean function's (link 1); every
+function a call reaches has its checked tree; every primitive evaluated has
+its link (`PyLink`); and the conversions' spellings compute `Eval.coerce`
+(`PyCoerceSpelled`). `py_end_to_end_den` drops the transcription hypothesis
+for a denoted function and discharges the premise on sequences from the
+encoding (`encs_seq`). Both depend on `propext`, `Classical.choice` and
+`Quot.sound` only. Link 4, 51 primitives: `nat_add sub mul div mod max min pow
+eq lt le`, `int_add sub mul div mod eq lt le neg of_nat to_nat nat_abs`,
+`bool_not and or`, `string_append eq`, `char_eq`, `prod_mk fst snd`,
+`list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`), `list_foldl`
+and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
+`bool_eq`, `char_lt le to_nat`, `option_map`, `list_range`, `string_to_list`, `string_of_list`.
+
+**Coverage**: to be measured (the run was lost to a host move;
+`bin/dev env E2E_LANGS=py bash tests/e2e/coverage.sh`). On
+Fixtures.Validate, 5 of 6 exported functions are proved end to end
+(tests/validate/run.sh; the sixth is refused by the printer, as in every language).
 
 ## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
 

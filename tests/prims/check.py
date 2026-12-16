@@ -85,7 +85,7 @@ RUNTIME = {
 PRINTER_FUNCS = {
     "TS": ["prim", "primIndex", "uintPrim", "sintPrim", "binOps"],
     "Ruby": ["bPrim", "bUint", "bSint", "binOps"],
-    "Python": ["prim", "uintPrim", "sintPrim", "binOps"],
+    "Python": ["prim", "primSp", "seqSp", "uintSp", "sintSp", "binOps"],
     "Java": ["bPrim", "uintPrim", "sintPrim", "isBigCompare"],
     "Go": ["prim", "uintPrim", "sintPrim", "eqTy", "tmapPrim", "fallbackPrim"],
     "Rust": ["primP", "uintPrim", "sintPrim", "normE"],
