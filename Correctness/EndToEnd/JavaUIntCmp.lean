@@ -17,11 +17,11 @@ open Correctness.Runtime.HostJava (jlong unsignedOf)
 attribute [local irreducible] jlong unsignedOf
 
 theorem jlink_uint_eq (w : Nat) : JURel "eq" w fun x y => decide (x = y) := by
-  simp only [JUBin, JURel]
+  simp only [JURel]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "eq") rfl h
   obtain ⟨u, hu, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -37,11 +37,11 @@ theorem jlink_uint_eq (w : Nat) : JURel "eq" w fun x y => decide (x = y) := by
   · exact jlong_inj (by omega) (by omega)
 
 theorem jlink_uint_lt (w : Nat) : JURel "lt" w (jULt w) := by
-  simp only [JUBin, JURel]
+  simp only [JURel]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "lt") rfl h
   obtain ⟨u, hu, -, -, -, -, -, hlt, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -59,11 +59,11 @@ theorem jlink_uint_lt (w : Nat) : JURel "lt" w (jULt w) := by
     omega
 
 theorem jlink_uint_le (w : Nat) : JURel "le" w (jULe w) := by
-  simp only [JUBin, JURel]
+  simp only [JURel]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "le") rfl h
   obtain ⟨u, hu, -, -, -, -, -, -, hle⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx

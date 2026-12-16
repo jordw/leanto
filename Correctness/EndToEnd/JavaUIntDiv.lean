@@ -17,11 +17,11 @@ open Correctness.Runtime.HostJava (jlong unsignedOf)
 attribute [local irreducible] jlong unsignedOf
 
 theorem jlink_uint_div (w : Nat) : JUBin "div" w (jUDiv w) := by
-  simp only [JUBin, JURel]
+  simp only [JUBin]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "div") rfl h
   obtain ⟨u, hu, -, -, -, hdiv, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -45,11 +45,11 @@ theorem jlink_uint_div (w : Nat) : JUBin "div" w (jUDiv w) := by
     · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp only [beq_iff_eq]; omega)), ← Int.ofNat_tdiv]
 
 theorem jlink_uint_mod (w : Nat) : JUBin "mod" w (jUMod w) := by
-  simp only [JUBin, JURel]
+  simp only [JUBin]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "mod") rfl h
   obtain ⟨u, hu, -, -, -, -, hmod, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -77,7 +77,7 @@ theorem jlink_uint_to_nat (w : Nat) : wOk w → ∀ (a : Nat), a < 2 ^ w → ∀
   rintro hw a ha v ⟨ap, p, s, s', h⟩
   have h2 := arms_uint1 (o := "to_nat") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
   obtain ⟨u, hu, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c, y⟩, s1, hy, hv, -⟩ := un_arm h2
   simp only [uintOf] at hy
   obtain ⟨hy', -⟩ := runM_pure_ok' hy
@@ -90,5 +90,26 @@ theorem jlink_uint_to_nat (w : Nat) : wOk w → ∀ (a : Nat), a < 2 ^ w → ∀
     split <;> omega
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hne)]; rw [jUValueOf.eq_1]
     rw [jlong_nat (by omega)]
+
+-- model: `BigInteger.longValue()` is the low 64 bits of the two's-complement value, read as a
+-- `long` (javadoc, "a narrowing primitive conversion" as JLS §5.1.3 defines it).
+def jLongValue (n : Int) : Int := jlong n
+
+/-- `UIntN.ofNat n`: `n.longValue()`, then `& mask` below 64 bits. -/
+theorem jlink_uint_of_nat (w : Nat) : wOk w → ∀ (n : Nat) v, URan (.uint w "of_nat") [.nat n] v →
+      ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLongValue n) := by
+  rintro hw n v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  simp only [evalPrimArms.literalsAs] at h
+  obtain ⟨u, hu, -⟩ := uops_spec hw
+  simp only [evalPrimArms.uintPrim, hu] at h
+  obtain ⟨x, s1, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨hxa, -⟩ := natOf_ok hx
+  cases hxa
+  obtain ⟨hv, -⟩ := uintOfNat_eq hw n h2
+  refine ⟨_, hv, ?_⟩
+  rw [jLongValue.eq_1]
+  exact wrap_tmpl hw _ _ (Int.natCast_emod _ _)
 
 end Correctness.EndToEnd

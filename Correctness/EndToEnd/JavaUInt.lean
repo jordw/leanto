@@ -163,11 +163,11 @@ theorem wrap_tmpl {w : Nat} (hw : wOk w) (z : Int) (r : Nat) (hr : (r : Int) = z
 /-! ### The links: `+`, `-`, `*` -/
 
 theorem jlink_uint_add (w : Nat) : JUBin "add" w fun x y => jUWrap w (jLAdd x y) := by
-  simp only [JUBin, JURel]
+  simp only [JUBin]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "add") rfl h
   obtain ⟨u, hu, hadd, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -182,11 +182,11 @@ theorem jlink_uint_add (w : Nat) : JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   rfl
 
 theorem jlink_uint_sub (w : Nat) : JUBin "sub" w fun x y => jUWrap w (jLSub x y) := by
-  simp only [JUBin, JURel]
+  simp only [JUBin]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "sub") rfl h
   obtain ⟨u, hu, -, -, hsub, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx
@@ -202,11 +202,11 @@ theorem jlink_uint_sub (w : Nat) : JUBin "sub" w fun x y => jUWrap w (jLSub x y)
   rw [hc, Int.add_mul_emod_self_left]
 
 theorem jlink_uint_mul (w : Nat) : JUBin "mul" w fun x y => jUWrap w (jLMul x y) := by
-  simp only [JUBin, JURel]
+  simp only [JUBin]
   rintro hw a b ha hb v ⟨ap, p, s, s', h⟩
   have h2 := uint_bin_run (op := "mul") rfl h
   obtain ⟨u, hu, -, hmul, -⟩ := uops_spec hw
-  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  simp only [evalPrimArms.uintPrim, hu] at h2
   obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
   simp only [uintOf] at hx hy
   obtain ⟨hx', -⟩ := runM_pure_ok' hx

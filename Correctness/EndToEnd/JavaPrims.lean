@@ -343,6 +343,58 @@ def jFilterLoop (ap : Val → List Val → EvalM Val) (f : Val) : List Val → L
 def jSum : List Int → Int
   | xs => xs.foldl bigAdd 0
 
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> A headD(List<A> xs, A d) {
+    return xs.isEmpty() ? d : xs.getFirst();
+  }
+-/
+-- model: `List.getFirst()` is the first element of a non-empty list (javadoc of
+-- `SequencedCollection.getFirst`; it throws on an empty one, which `headD` never reaches).
+def jGetFirst (xs : List Val) : Option Val := xs.head?
+
+/-- `Rt.headD`. -/
+def jHeadD (xs : List Val) (d : Val) : Val := if jIsEmpty xs then d else (jGetFirst xs).getD d
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> List<A> push(List<A> xs, A x) {
+    List<A> out = new ArrayList<>(xs.size() + 1);
+    out.addAll(xs);
+    out.add(x);
+    return frozen(out);
+  }
+-/
+-- model: `addAll(xs)` on an empty `ArrayList` makes it `xs`, in order, and `add(x)` appends
+-- `x` (javadoc of `ArrayList`); `frozen` returns an unmodifiable view of the same elements.
+def jAddAllAdd (xs : List Val) (x : Val) : List Val := xs ++ [x]
+
+/-- `Rt.push`. -/
+def jPush (xs : List Val) (x : Val) : List Val := jAddAllAdd xs x
+
+-- model: `Character.toString(int codePoint)` is the string of that one code point (javadoc).
+def jCharToString (c : Char) : String := String.singleton c
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static int charOfNat(BigInteger n) {
+    if (n.bitLength() > 31) return 0;
+    int c = n.intValue();
+    return c < 0xD800 || (c > 0xDFFF && c <= 0x10FFFF) ? c : 0;
+  }
+-/
+-- model: `bitLength()` of a non-negative `BigInteger` is the number of bits of its value
+-- (javadoc: the minimal two's-complement representation, sign bit excluded), so it is above
+-- 31 exactly when `n >= 2^31`.
+def jBitLengthGt31 (n : Int) : Bool := decide (2147483648 ≤ n)
+-- model: `intValue()` is the low 32 bits read as an `int` (javadoc; JLS §5.1.3).
+def jIntValue (n : Int) : Int := (n + 2147483648) % 4294967296 - 2147483648
+
+/-- `Rt.charOfNat`, the code point it returns. -/
+def jCharOfNat (n : Int) : Int :=
+  if jBitLengthGt31 n then 0
+  else
+    let c := jIntValue n
+    if c < 0xD800 ∨ (c > 0xDFFF ∧ c ≤ 0x10FFFF) then c else 0
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -440,8 +492,15 @@ def JavaLink : Prim → Prop
       ∃ n : Nat, v = .nat n ∧ (n : Int) = jStringLength t
   | .list_length => ∀ (xs : List Val) v, JHostLen xs.length → Ran .list_length [.list xs] v →
       ∃ n : Nat, v = .nat n ∧ (n : Int) = bigValueOf (jSize xs)
-  | .array_get_d => ∀ (xs : List Val) (i : Nat) d v, JHostLen xs.length →
-      Ran .array_get_d [.list xs, .nat i, d] v → v = jArrayGetD xs i d
+  | .array_get_d => ∀ (a : Val) (xs : List Val) (i : Nat) d v, (a = .array xs.toArray ∨ a = .list xs) →
+      JHostLen xs.length → Ran .array_get_d [a, .nat i, d] v → v = jArrayGetD xs i d
+  | .array_push => ∀ (a : Val) (xs : List Val) x v, (a = .array xs.toArray ∨ a = .list xs) →
+      Ran .array_push [a, x] v → v = .array (jPush xs x).toArray
+  | .list_head_d => ∀ (xs : List Val) d v, Ran .list_head_d [.list xs, d] v → v = jHeadD xs d
+  | .string_push => ∀ (a : String) (c : Char) v, Ran .string_push [.str a, .char c] v →
+      v = .str (jConcat a (jCharToString c))
+  | .char_of_nat => ∀ (n : Nat) v, Ran .char_of_nat [.nat n] v →
+      ∃ c, v = .char c ∧ jCodePoint c = jCharOfNat n
   | .list_any => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
       (xs : List Val) (v : Val), runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') →
       ∃ s'', runM (do return Val.bool (← jAny ap f xs)) p s = .ok (v, s'')
@@ -464,6 +523,8 @@ def JavaLink : Prim → Prop
   | .uint w "le" => JURel "le" w (jULe w)
   | .uint w "to_nat" => wOk w → ∀ (a : Nat), a < 2 ^ w → ∀ v, URan (.uint w "to_nat") [.uint w a] v →
       ∃ n : Nat, v = .nat n ∧ (n : Int) = jUToNat w (jlong a)
+  | .uint w "of_nat" => wOk w → ∀ (n : Nat) v, URan (.uint w "of_nat") [.nat n] v →
+      ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLongValue n)
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -830,19 +891,21 @@ theorem jlink_list_length : JavaLink .list_length := by
   exact ⟨_, (runM_pure_ok' h).1, rfl⟩
 
 theorem jlink_array_get_d : JavaLink .array_get_d := by
-  rintro xs i d v - ⟨ap, p, s, s', h⟩
+  rintro a xs i d v ha - ⟨ap, p, s, s', h⟩
   have h := evalPrim_ok _ _ _ _ _ _ _ h
-  unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
-  simp only [pure_bind] at h
-  rw [(runM_pure_ok' h).1]
-  unfold jArrayGetD jGet? jSize bigValueOf
-  rw [compare_lt]
-  by_cases hi : i < xs.length
-  · have : decide ((i : Int) < (xs.length : Int)) = true := by simp; omega
-    simp only [this, ↓reduceIte]; simp
-  · have : decide ((i : Int) < (xs.length : Int)) = false := by simp; omega
-    simp only [this, Bool.false_eq_true, ↓reduceIte]
-    simp [List.getElem?_eq_none (show xs.length ≤ i by omega)]
+  rcases ha with rfl | rfl
+  all_goals
+    unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
+    simp only [pure_bind] at h
+    rw [(runM_pure_ok' h).1]
+    unfold jArrayGetD jGet? jSize bigValueOf
+    rw [compare_lt]
+    by_cases hi : i < xs.length
+    · have : decide ((i : Int) < (xs.length : Int)) = true := by simp; omega
+      simp only [this, ↓reduceIte]; simp
+    · have : decide ((i : Int) < (xs.length : Int)) = false := by simp; omega
+      simp only [this, Bool.false_eq_true, ↓reduceIte]
+      simp [List.getElem?_eq_none (show xs.length ≤ i by omega)]
 
 theorem decideAll_cons_inv {ap : Val → List Val → EvalM Val} {f x : Val} {xs : List Val} {p : Program}
     {s s' : EvalState} {bs : List Bool}
@@ -1004,6 +1067,59 @@ theorem jlink_list_sum : JavaLink .list_sum := by
       rw [forall2_intV_eq hz (forall2_intV_nat ns)]
       exact Or.inr ⟨_, rfl, by rw [jSum]; simpa using (foldl_add_cast ns 0).symm⟩
 
+theorem charOfNat_toNat (n : Nat) : (Char.ofNat n).toNat = if n.isValidChar then n else 0 := by
+  unfold Char.ofNat
+  by_cases h : n.isValidChar
+  · rw [dif_pos h, ite_eq_left_of_eq_true _ _ (eq_true h)]; rfl
+  · rw [dif_neg h, ite_eq_right_of_eq_false _ _ (eq_false h)]; rfl
+
+theorem jlink_char_of_nat : JavaLink .char_of_nat := by
+  rintro n v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  refine ⟨_, (runM_pure_ok' h).1, ?_⟩
+  rw [jCodePoint.eq_1, charOfNat_toNat, jCharOfNat.eq_1, jBitLengthGt31.eq_1, jIntValue.eq_1]
+  by_cases hv : n.isValidChar
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hv)]
+    simp only [Nat.isValidChar] at hv
+    have h1 : decide (2147483648 ≤ (n : Int)) = false := by simp; omega
+    rw [h1]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> omega
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hv)]
+    simp only [Nat.isValidChar] at hv
+    split
+    · rfl
+    · rename_i hb
+      have : (n : Int) < 2147483648 := by simpa using hb
+      simp only
+      split <;> omega
+
+theorem jlink_string_push : JavaLink .string_push := by
+  rintro a c v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [strOf, charOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1, jConcat.eq_1, jCharToString.eq_1, String.push_eq_append]
+
+theorem jlink_list_head_d : JavaLink .list_head_d := by
+  rintro xs d v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [seqOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1, jHeadD.eq_1, jIsEmpty.eq_1, jGetFirst.eq_1]
+  cases xs <;> rfl
+
+theorem jlink_array_push : JavaLink .array_push := by
+  rintro a xs x v ha ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rcases ha with rfl | rfl <;>
+  · unfold evalPrimArms at h; dsimp only [arrayOf] at h
+    simp only [pure_bind] at h
+    rw [(runM_pure_ok' h).1, jPush.eq_1, jAddAllAdd.eq_1]
+    simp
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -1064,12 +1180,16 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_all => exact jlink_list_all
   case list_filter => exact jlink_list_filter
   case list_sum => exact jlink_list_sum
+  case char_of_nat => exact jlink_char_of_nat
+  case string_push => exact jlink_string_push
+  case list_head_d => exact jlink_list_head_d
+  case array_push => exact jlink_array_push
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
-        op = "lt" ∨ op = "le" ∨ op = "to_nat" := by
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
       simp [javaLinked, javaLinkedPrims] at h
       grind
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact jlink_uint_add w
     · exact jlink_uint_sub w
     · exact jlink_uint_mul w
@@ -1079,6 +1199,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_uint_lt w
     · exact jlink_uint_le w
     · exact jlink_uint_to_nat w
+    · exact jlink_uint_of_nat w
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
