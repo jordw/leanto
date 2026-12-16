@@ -3,7 +3,7 @@ import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
-import Correctness.EndToEnd.JavaClosures
+import Correctness.EndToEnd.JavaArrays
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -186,6 +186,9 @@ def JavaLink : Prim → Prop
   | .list_partition => JLListPartition
   | .list_filter_map => JLListFilterMap
   | .array_modify => JLArrayModify
+  | .array_any => JLArrayAny
+  | .array_all => JLArrayAll
+  | .array_filter => JLArrayFilter
   -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
   | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
@@ -813,13 +816,6 @@ theorem jArrayFoldlLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) (xs :
     have := jArrayFoldlLoop_eq ap f xs fin hf n (i + 1) a (by omega)
     rw [← this]; rfl
 
-theorem range_sub (xs : List Val) (i j : Nat) :
-    (xs.drop (min i xs.length)).take (min j xs.length - min i xs.length) = (xs.drop i).take (j - i) := by
-  by_cases hi : xs.length ≤ i
-  · rw [List.drop_of_length_le (by omega), List.drop_of_length_le hi]; simp
-  · rw [Nat.min_eq_left (by omega : i ≤ xs.length), List.take_eq_take_iff, List.length_drop]
-    omega
-
 theorem jlink_array_foldl : JavaLink .array_foldl := by
   intro ap p s s' f init a xs i j v ha hx h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -954,6 +950,9 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_partition => exact jlink_list_partition
   case list_filter_map => exact jlink_list_filter_map
   case array_modify => exact jlink_array_modify
+  case array_any => exact jlink_array_any
+  case array_all => exact jlink_array_all
+  case array_filter => exact jlink_array_filter
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by

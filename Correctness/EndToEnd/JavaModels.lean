@@ -612,4 +612,11 @@ theorem jFilterLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
     · rw [jFilterLoop_eq ap f out xs]; simp [decideAll]
     · rw [jFilterLoop_eq ap f (jArrayListAdd out x) xs]; simp [decideAll, jArrayListAdd]
 
+theorem range_sub (xs : List Val) (i j : Nat) :
+    (xs.drop (min i xs.length)).take (min j xs.length - min i xs.length) = (xs.drop i).take (j - i) := by
+  by_cases hi : xs.length ≤ i
+  · rw [List.drop_of_length_le (by omega), List.drop_of_length_le hi]; simp
+  · rw [Nat.min_eq_left (by omega : i ≤ xs.length), List.take_eq_take_iff, List.length_drop]
+    omega
+
 end Correctness.EndToEnd
