@@ -9,7 +9,8 @@
 #   3. conformance: the evaluator of the tree (Correctness/Target/TS/Sem.lean)
 #      and the IR evaluator return the same host value on drawn arguments, and
 #      node running the printed function returns it too (conform.mjs), with a
-#      negative control.
+#      negative control (a tampered value, and a list given as an array: the
+#      results are compared exactly, a chain of cons cells is not an array).
 # Coverage: leanto-target-ts coverage prints how many functions the checker covers.
 set -eu
 tmp="$1"
@@ -47,3 +48,18 @@ if node "$here/conform.mjs" "$d/out" "$d/neg.json" > "$d/neg2.log" 2>&1; then
   echo "negative control: a tampered result was not reported" >&2; exit 1
 fi
 echo "negative control: a tampered result is reported"
+# negative control: every list result given as an array of the same elements (a host
+# form the exact Rep does not relate to a list) must be reported
+node -e '
+const fs = require("fs");
+const cs = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const els = t => { const out = []; for (let c = t; c.tag === "cons"; c = c.obj[1][1]) out.push(c.obj[0][1]); return out; };
+let k = 0;
+for (const c of cs) if (c.ts && c.ts.tag === "cons") { c.ts = { arr: els(c.ts) }; k++; }
+if (k === 0) process.exit(1);
+fs.writeFileSync(process.argv[2], JSON.stringify(cs));' "$d/cases.json" "$d/neg3.json" ||
+  { echo "negative control: no list result to tamper" >&2; exit 1; }
+if node "$here/conform.mjs" "$d/out" "$d/neg3.json" > "$d/neg3.log" 2>&1; then
+  echo "negative control: a list given as an array was not reported" >&2; exit 1
+fi
+echo "negative control: a list given as an array is reported"
