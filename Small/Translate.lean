@@ -702,7 +702,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
     modify fun s => { s with stack := (f, st, g, caps) :: s.stack }
-    let code ← gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) rhs.headBeta
+    let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) rhs.headBeta
     modify fun s => { s with stack := old }
     for y in caps ++ ys do regTy (← inferType y)
     regTy (← inferType app)
@@ -1009,15 +1009,16 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
                          hints := .abbrev, safety := .safe }
   let mut c : PCtx := { P := mkConst (base ++ `prog), fns := st.fns, thms := {} }
   for fn in st.fns do
+    -- the limit is for one function, not for the program
     let t0 ← IO.monoMsNow
     let ty ← instantiateMVars (← statement c fn)
-    let pf ← instantiateMVars (← proveFn c fn)
+    let pf ← withCurrHeartbeats do instantiateMVars (← proveFn c fn)
     let t1 ← IO.monoMsNow
     smallLog s!"{fn.name}: made in {t1 - t0} ms"
     let n := base ++ fn.name.toName
     -- checked now, so that nothing is reported proved before the kernel has accepted it
     withOptions (Elab.async.set · false) do
-      addDecl <| .thmDecl { name := n, levelParams := [], type := ty, value := pf }
+      withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ty, value := pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
     c := { c with thms := c.thms.insert fn.name (.inl (mkConst n)) }
     let axs ← collectAxioms n

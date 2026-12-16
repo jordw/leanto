@@ -1,5 +1,4 @@
 import Leanto
-import Std.Data.HashMap
 import Examples.Raft
 
 /-!
@@ -233,11 +232,11 @@ deriving instance BEq for Packet
   events : Nat := 0
   /-- Transmissions so far (their ids are `0 … sentCount - 1`). -/
   sentCount : Nat := 0
-  packets : Std.HashMap Nat Packet := {}
-  deliveries : Std.HashMap Nat Nat := {}
+  packets : Small.Map Nat Packet := {}
+  deliveries : Small.Map Nat Nat := {}
   /-- Per link (source, destination): the highest transmission id delivered
   on it, plus one. -/
-  linkTop : Std.HashMap (Nat × Nat) Nat := {}
+  linkTop : Small.Map (Nat × Nat) Nat := {}
   /-- Per node: the persistent state after its latest step, and before it. -/
   current : Array Persistent
   previous : Array Persistent
@@ -360,12 +359,11 @@ def Audit.onRestarted (a : Audit) (i : NodeId) (st : Persistent) : Audit :=
   { a with current := a.current.set! i st, previous := a.previous.set! i st, leading := a.leading.set! i false,
            unsent := a.unsent.set! i [] }
 
-def Audit.onQuiesced (a : Audit) : Audit := Id.run do
-  let mut a := a
-  for k in [0:a.sentCount] do
+def Audit.onQuiesced (a : Audit) : Audit :=
+  (List.range a.sentCount).foldl (init := a) fun a k =>
     if a.deliveries.getD k 0 == 0 then
-      a := a.commit .loss s!"transmission {k} ({(a.packets.get? k).map showPacket |>.getD "?"}) was never delivered"
-  return a
+      a.commit .loss s!"transmission {k} ({(a.packets.get? k).map showPacket |>.getD "?"}) was never delivered"
+    else a
 
 /-- Feed the monitor one host event. -/
 @[leanto] def Audit.step (a : Audit) (e : HostEvent) : Audit :=

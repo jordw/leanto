@@ -25,7 +25,7 @@ deriving instance BEq, Hashable for Packet
 deriving instance Hashable for Role
 
 /-- The per-peer maps, as a list over `peers` (the only keys they hold). -/
-def peerMap (n : Node) (m : Std.HashMap NodeId Index) : List (Option Index) := n.peers.map (m.get? ·)
+def peerMap (n : Node) (m : Small.Map NodeId Index) : List (Option Index) := n.peers.map (m.get? ·)
 
 instance : Hashable Node where
   hash n := hash (n.id, n.currentTerm, n.votedFor, n.log, n.role, n.commitIndex, n.leader, n.heard, n.votes,

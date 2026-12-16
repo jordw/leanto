@@ -21,11 +21,17 @@ instance : Key Nat := ⟨fun a b => decide (a < b)⟩
 instance : Key Int := ⟨fun a b => decide (a < b)⟩
 instance : Key String := ⟨fun a b => decide (a < b)⟩
 
+instance : Key Char := ⟨fun a b => decide (a < b)⟩
+/-- By the first part, then by the second. -/
+instance {α β} [Key α] [Key β] : Key (α × β) :=
+  ⟨fun a b => Key.lt a.1 b.1 || (!Key.lt b.1 a.1 && Key.lt a.2 b.2)⟩
+
 /-- A map: a search tree, balanced by size. Two maps with the same entries can be different trees:
 compare `toList`. -/
 inductive Map (α β : Type) where
   | leaf
   | node (size : Nat) (key : α) (val : β) (left right : Map α β)
+  deriving Inhabited
 
 noncomputable instance {α β} [Enc α] [Enc β] : Enc (Map α β) :=
   ⟨fun m => Map.rec (.con 0 []) (fun n k v _ _ l r => .con 1 [enc n, enc k, enc v, l, r]) m⟩
@@ -343,6 +349,7 @@ theorem arrGetBang {α : Type} [Inhabited α] (xs : Array α) (i : Nat) : xs[i]!
   split <;> simp_all
 theorem listGetBang {α : Type} [Inhabited α] (xs : List α) (i : Nat) : xs[i]! = xs.getD i default := by simp [List.getD]
 theorem arrEq {α : Type} [BEq α] (xs ys : Array α) : (xs == ys) = (xs.toList == ys.toList) := by simp
+theorem id_ {α : Type} (a : α) : id a = a := rfl
 theorem natZero : Nat.zero = 0 := rfl
 theorem natSucc (n : Nat) : Nat.succ n = n + 1 := rfl
 theorem natCast (n : Nat) : @Nat.cast Int instNatCastInt n = Int.ofNat n := rfl
@@ -392,7 +399,7 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
   (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
   (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
-  (``bne, none, ``AsOp.bne_), (``Nat.zero, none, ``AsOp.natZero), (``Nat.succ, none, ``AsOp.natSucc), (``Array.all, none, ``Loop.arrAll), (``Array.any, none, ``Loop.arrAny), (``Array.isEmpty, none, ``Loop.arrIsEmpty),
+  (``id, none, ``AsOp.id_), (``bne, none, ``AsOp.bne_), (``Nat.zero, none, ``AsOp.natZero), (``Nat.succ, none, ``AsOp.natSucc), (``Array.all, none, ``Loop.arrAll), (``Array.any, none, ``Loop.arrAny), (``Array.isEmpty, none, ``Loop.arrIsEmpty),
   (``Array.foldl, none, ``Loop.arrFoldl), (``Array.filter, none, ``Loop.arrFilter), (``Array.contains, none, ``Loop.arrContains), (``GetElem?.getElem!, some ``Array, ``AsOp.arrGetBang), (``GetElem?.getElem!, some ``List, ``AsOp.listGetBang),
   (``BEq.beq, some ``Array, ``AsOp.arrEq), (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
   (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),

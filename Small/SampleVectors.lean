@@ -3,6 +3,8 @@ import Examples.Money
 import Examples.Semver
 import Examples.Validators
 import Examples.FeatureFlags
+import Examples.Paxos
+import Examples.Raft
 /-! Lean's own answers for the samples, as JSON: rows `[function, [arguments], result]`, and whole runs of
 the consent workflow. Nat and Int are strings. -/
 open Lean Examples
@@ -34,6 +36,22 @@ def rows : List Json :=
     row "fnv1a" [.str u] (nat (FeatureFlags.fnv1a u).toNat), row "bucket" [.str "new-checkout", .str u] (nat (FeatureFlags.bucket "new-checkout" u)),
     row "inRollout" [.str "dark-mode", .str u, nat 50] (.bool (FeatureFlags.inRollout "dark-mode" u 50))])
 
+/-- Whole simulated clusters: what each ended with. -/
+def clusters : List Json :=
+  ((List.range 25).map fun seed =>
+    let cfg : Paxos.Config := { size := 3 + seed % 3, dropPct := seed % 4 * 10, timeoutPct := 5 + seed % 5 }
+    let c := Paxos.simulate cfg (.ofNat (seed * 977)) 400
+    row "paxos" [nat cfg.size, nat cfg.dropPct, nat cfg.timeoutPct, nat (seed * 977), nat 400]
+      (.arr #[.arr (c.chosen.map (opt .str)).toArray, .bool c.agrees, nat c.steps, nat c.delivered, nat c.dropped, nat c.inflight.length, nat c.seed.toNat])) ++
+  ((List.range 25).map fun seed =>
+    let cfg : Raft.Config := { size := 3 + seed % 3, timeoutPct := 4, heartbeatPct := 12, clientPct := 6, crashPct := 2, partitionPct := 2, dropPct := seed % 3 * 5, dupPct := 5 }
+    let c := Raft.simulate cfg (.ofNat (seed * 977)) 1500
+    row "raft" [nat cfg.size, nat cfg.dropPct, nat (seed * 977), nat 1500]
+      (.arr #[.arr (c.leaders.map fun (t, l) => .arr #[nat t, nat l]).toArray, .arr (c.committed.map fun e => .arr #[nat e.term, .str e.cmd]),
+        .arr (c.nodes.map fun n => .arr #[nat n.currentTerm, nat n.log.size, nat n.commitIndex]),
+        .bool c.electionSafety, .bool c.logMatching, .bool c.stateMachineSafety, .bool c.leaderCompleteness,
+        nat c.delivered, nat c.dropped, nat c.duplicated, nat c.crashes, nat c.partitions, nat c.requests, nat c.seed.toNat]))
+
 open Consent Leanto in
 def responses (a : ActionDesc) : List Response := [
   .evidenceReceived (.userMessage "  yes\n"), .evidenceReceived (.userMessage "no"), .evidenceReceived (.userMessage "maybe"), .evidenceReceived (.userMessage "👍"),
@@ -53,4 +71,4 @@ def runs : List Json := [0, 500, 5000, 500000, 50000000].flatMap fun amount =>
     Json.mkObj [("request", json r), ("responses", .arr (seq.map json).toArray), ("steps", .arr ((workflow.steps r seq).map json).toArray)]
 where json {α : Type} [EncodeJson α] (x : α) : Json := (Json.parse (EncodeJson.encodeJson x)).toOption.getD .null
 
-def main : IO Unit := IO.println (Json.mkObj [("rows", .arr rows.toArray), ("runs", .arr runs.toArray)]).compress
+def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ clusters).toArray), ("runs", .arr runs.toArray)]).compress

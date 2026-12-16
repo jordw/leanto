@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import * as money from "../../.lake/ts-new/money.ts"; import * as semver from "../../.lake/ts-new/semver.ts";
 import * as validators from "../../.lake/ts-new/validators.ts"; import * as flags from "../../.lake/ts-new/flags.ts"; import * as consent from "../../.lake/ts-new/consent.ts";
+import * as paxos from "../../.lake/ts-new/paxos.ts"; import * as raft from "../../.lake/ts-new/raft.ts";
 const { rows, runs } = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
 const V = (s: string) => semver.Version_parse(s)!;
 const F: Record<string, (...a: any[]) => any> = {
@@ -10,7 +11,14 @@ const F: Record<string, (...a: any[]) => any> = {
   roundTrip: s => { const v = semver.Version_parse(s); return v === null ? null : semver.Version_toString(v); },
   compare: (a, b) => semver.Version_compare(V(a), V(b)), satisfies: (r, v) => semver.satisfies(r, V(v)),
   luhnValid: s => validators.luhnValid(s), luhnCheckDigit: s => validators.luhnCheckDigit(s), ibanValid: s => validators.ibanValid(s),
-  fnv1a: s => flags.fnv1a(s), bucket: (f, u) => flags.bucket(f, u), inRollout: (f, u, p) => flags.inRollout(f, u, BigInt(p)) };
+  fnv1a: s => flags.fnv1a(s), bucket: (f, u) => flags.bucket(f, u), inRollout: (f, u, p) => flags.inRollout(f, u, BigInt(p)),
+  paxos: (...a) => { const [size, dropPct, timeoutPct, seed, steps] = a.map(BigInt) as any; const c = paxos.simulate({ size, dropPct, timeoutPct }, seed, steps);
+    return [arr(paxos.Cluster_chosen(c)), paxos.Cluster_agrees(c), c.steps, c.delivered, c.dropped, arr(c.inflight).length, c.seed]; },
+  raft: (...a) => { const [size, dropPct, seed, steps] = a.map(BigInt) as any;
+    const c = raft.simulate({ size, timeoutPct: 4n, heartbeatPct: 12n, clientPct: 6n, crashPct: 2n, partitionPct: 2n, dropPct, dupPct: 5n }, seed, steps);
+    return [arr(raft.Cluster_leaders(c)), c.committed.map(e => [e.term, e.cmd]), c.nodes.map(n => [n.currentTerm, n.log.length, n.commitIndex]), raft.Cluster_electionSafety(c), raft.Cluster_logMatching(c),
+      raft.Cluster_stateMachineSafety(c), raft.Cluster_leaderCompleteness(c), c.delivered, c.dropped, c.duplicated, c.crashes, c.partitions, c.requests, c.seed]; } };
+function arr(l: any): any[] { const r = []; for (; l !== null; l = l.tail) r.push(l.head); return r; }
 // what Lean's JSON has for a value: numbers as strings, lists as arrays
 const out = (v: any): any => {
   if (typeof v === "bigint" || typeof v === "number") return String(v);

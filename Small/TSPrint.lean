@@ -267,7 +267,7 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
   for f in st.fns do
     let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | continue
     let (ts, r) := f.sig
-    let pf ← lambdaTelescope f.lean fun xs app => do
+    let pf ← withCurrHeartbeats <| lambdaTelescope f.lean fun xs app => do
       let vs ← xs.toList.mapM mkEnc
       let someE (α v : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) α) (mkApp2 (mkConst ``Option.some [0]) α v)
       let hf := someE tArm (qArm f.params (qE f.code))
@@ -277,7 +277,7 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
         mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
     let n := l ++ `typescript
     withOptions (Elab.async.set · false) do
-      addDecl <| .thmDecl { name := n, levelParams := [], type := ← inferType pf, value := pf }
+      withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ← inferType pf, value := pf }
     let axs ← collectAxioms n
     if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then throwError "{n} depends on {a}"
     out := out ++ [n]
@@ -287,7 +287,7 @@ initialize registerTraceClass `small.time
 
 open Elab Command in
 /-- `#small_ts "file.ts" f g`: prove `f`, `g` and what they call, Lean to TypeScript, and write the TypeScript. -/
-elab "#small_ts " file:str ids:ident+ : command => liftTermElabM do
+elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let t0 ← IO.monoMsNow
   let st ← translateAll roots
