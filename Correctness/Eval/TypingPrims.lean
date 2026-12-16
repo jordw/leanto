@@ -1,4 +1,5 @@
 import Correctness.Eval.TypingList
+import Correctness.Eval.Combinators
 
 /-!
 # Every primitive keeps `HasTy` (part (a), maps aside)
@@ -408,5 +409,36 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
   | tmapSetAny => cases hm
   | tmapSetAll => cases hm
 
+
+/-! ## Through `evalPrim`'s arity diagnosis -/
+
+theorem post_tryCatch {α : Type} {x : EvalM α} {h : Fault → EvalM α} {Q : α → Prop}
+    (hx : Post x Q) (hh : ∀ e, Post (h e) Q) : Post (tryCatch x h) Q := by
+  intro p s a s' hr
+  cases h1 : runM x p s with
+  | ok r => rw [runM_try_ok _ _ p s r h1] at hr; rw [hr] at h1; exact hx p s a s' h1
+  | error e => rw [runM_try_error _ _ p s e h1] at hr; exact hh e p s a s' hr
+
+/-- `evalPrim` returns only what `evalPrimArms` returns: its handler, which
+names a wrong arity, always fails. -/
+theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
+    (h : Post (evalPrimArms ap op args) Q) : Post (evalPrim ap op args) Q := by
+  unfold evalPrim
+  refine post_tryCatch h fun e => ?_
+  split
+  · exact post_throw _
+  · refine post_bind_any fun found => ?_
+    dsimp only
+    split
+    · split
+      · exact post_throw _
+      · exact post_failWith _
+    · exact post_throw _
+
+/-- **Part (a)** at `evalPrim`, the function the evaluator calls. -/
+theorem evalPrim_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
+    (hm : mapLike op = false) (hinh : E.inhabitedOk = true) (hap : ApOk E ap) (args : List Val)
+    (hargs : All2 (ArgTy E op) ts args) : Post (evalPrim ap op args) (fun v => HasTy E v r) :=
+  post_evalPrim (evalPrimArms_hasTy hs hm hinh hap args hargs)
 
 end Correctness.Eval.Typing
