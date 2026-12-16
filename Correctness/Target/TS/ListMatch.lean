@@ -157,7 +157,9 @@ theorem list_match_core {x : String} {mty : Ty} {arms : List Arm} {dflt : Option
     · obtain ⟨hbs, rest, rfl, hsim⟩ := hC c' bs b hf
       have hrf : RepF ty [("head", h0), ("tail", .list t0)]
           [("head", th), ("tail", chainOf tt)] :=
-        RepF.cons (n := "head") (by decide) hh0 (RepF.cons (n := "tail") (by decide) (Rep.list ht0) RepF.nil)
+        RepF.cons (n := "head") (by decide) hh0 (by rw [fieldKind_head]; trivial) (by rw [fieldKind_head]; trivial)
+          (RepF.cons (n := "tail") (by decide) (Rep.list ht0) (by rw [fieldKind_tail]; trivial)
+            (by rw [fieldKind_tail]; trivial) RepF.nil)
       have hK : ∀ q ∈ bs, ∀ w tw, [("head", h0), ("tail", Val.list t0)].lookup q.1 = some w →
           Rep ty w tw → RepK ty (Γ q.2) w tw := by
         intro q hq w tw hw hwt

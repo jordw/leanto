@@ -282,7 +282,7 @@ theorem RepF.ne_tag {ty : Types} {fs : List (String × Val)} {tfs : List (String
   | cons q fs ih =>
     obtain ⟨m, v⟩ := q
     cases h with
-    | @cons _ _ t _ ts hm hv h' =>
+    | @cons _ _ t _ ts hm hv _ _ h' =>
       by_cases hmf : m = f
       · subst hmf; exact hm
       · rw [lookup_cons_ne hmf] at hw; exact ih h' hw

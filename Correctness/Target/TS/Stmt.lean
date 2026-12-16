@@ -576,7 +576,8 @@ def pureB (ty : Types) (ok : Name → Bool) : Expr → Bool
   | .prim .array_empty [] => true
   | .prim op as => opqB ok op && pureEs ty ok as
   | .field e _ => pureB ty ok e
-  | .construct t c fs => structOk ty t c && pureFs ty ok fs
+  | .construct t c fs => structOk ty t c &&
+    fs.all (fun q => Leanto.Backend.TS.Check.fieldKind ty q.1 == .any) && pureFs ty ok fs
   | .call f as => ok f && pureEs ty ok as
   | .apply .. => false
   | .lambda .. => false
@@ -673,7 +674,9 @@ theorem pureB_sound (ty : Types) (ok : Name → Bool) : ∀ e : Expr, pureB ty o
   | .field e f, h => Pure.field e f (pureB_sound ty ok e (by simpa [pureB] using h))
   | .construct t c fs, h => by
     simp only [pureB, Bool.and_eq_true] at h
-    exact Pure.construct t c fs (structOk_sound h.1) (PureAllF.mem (pureFs_sound ty ok fs h.2))
+    obtain ⟨⟨h1, hk⟩, h2⟩ := h
+    refine Pure.construct t c fs (structOk_sound h1) (fun q hq => ?_) (PureAllF.mem (pureFs_sound ty ok fs h2))
+    simpa using List.all_eq_true.mp hk q hq
   | .call f as, h => by
     simp only [pureB, Bool.and_eq_true] at h
     exact Pure.call f as h.1 (PureAll.mem (pureEs_sound ty ok as h.2))
