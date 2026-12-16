@@ -314,6 +314,7 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .prod a b => s!"({V}.prod {encText encName a s!"{v}.1"} {encText encName b s!"{v}.2"})"
   | .user n => s!"(Leanto.Denote.notUndef ({encName n} {v}))"
   | .fixed k => s!"(Leanto.Denote.FW.val {reprStr k} {v})"
+  | .array t => s!"({V}.array ({v}.map (fun y => {encText encName t "y"})))"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
@@ -382,7 +383,7 @@ def userTysOf (env : Environment) (types : List IR.TypeDecl) :
 where
   userRefs' : Denote.STy → List Name
     | .user m => [m]
-    | .list t | .option t => userRefs' t
+    | .list t | .option t | .array t => userRefs' t
     | .prod a b => userRefs' a ++ userRefs' b
     | _ => []
 

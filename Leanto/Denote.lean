@@ -130,6 +130,7 @@ inductive STy where
   | prod (a b : STy)
   | user (n : Name)
   | fixed (k : FW)
+  | array (t : STy)
   deriving DecidableEq, Repr, Inhabited
 
 /-- A user type of the program: its Lean type and the IR value each of its
@@ -159,6 +160,7 @@ abbrev TyMap := Name → Option UTy
   | .prod a b => a.T M × b.T M
   | .user n => UT (M n)
   | .fixed k => k.T
+  | .array t => Array (t.T M)
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
 @[reducible] def Ts (M : TyMap) : List STy → Type
@@ -231,6 +233,9 @@ def ofTy : Ty → Option STy
     | _, _ => none
   | .named n [] => some (.user n)
   | .uint b => (FW.ofU b).map .fixed
+  | .array t => (ofTy t).map .array
+  -- a loop's cursor is a `Nat` (Leanto/IR/EvalPrim.lean, `index_add`)
+  | .index => some .nat
   | .sint b => (FW.ofS b).map .fixed
   | _ => none
 
@@ -270,6 +275,7 @@ def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .prod a b, x => .prod (enc M a x.1) (enc M b x.2)
   | .user n, x => UEnc (M n) x
   | .fixed k, x => k.val x
+  | .array t, xs => .array (xs.map (enc M t))
 
 /-- A tuple of arguments, as the IR values a call passes. -/
 def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
@@ -489,6 +495,58 @@ def denFixed : Prim → (t : STy) → Option ((ts : List STy) × (Ts U.M ts → 
   | .sint b o, t => match FW.ofS b with | some k => denFixedAt k o t | none => none
   | _, _ => none
 
+/-- The `Inhabited` instance `xs[i]!` takes at `t`, as instance search finds
+it for the printed type (none for a user type). -/
+def STy.inh? (M : TyMap) : (t : STy) → Option (Inhabited (t.T M))
+  | .nat => some inferInstance
+  | .int => some inferInstance
+  | .bool => some inferInstance
+  | .string => some inferInstance
+  | .unit => some inferInstance
+  | .list _ => some inferInstance
+  | .option _ => some inferInstance
+  | .array _ => some inferInstance
+  | .prod a b =>
+    match a.inh? M, b.inh? M with
+    | some ia, some ib => some (@instInhabitedProd _ _ ia ib)
+    | _, _ => none
+  | .fixed .u8 => some inferInstance | .fixed .u16 => some inferInstance
+  | .fixed .u32 => some inferInstance | .fixed .u64 => some inferInstance
+  | .fixed .i8 => some inferInstance | .fixed .i16 => some inferInstance
+  | .fixed .i32 => some inferInstance | .fixed .i64 => some inferInstance
+  | .user _ => none
+
+/-- An array primitive, or a loop cursor's (`index_*`, `list_done`,
+`list_at`), at result type `t`; `hs`: its arguments' types, where they do
+not follow from `t`. -/
+def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .array_push, .array u => some ⟨[.array u, u], fun x => x.1.push x.2.1⟩
+  | .array_set, .array u => some ⟨[.array u, .nat, u], fun x => x.1.set! x.2.1 x.2.2.1⟩
+  | .array_empty, .array _ => some ⟨[], fun _ => Array.empty⟩
+  | .array_get_d, u => some ⟨[.array u, .nat, u], fun x => x.1.getD x.2.1 x.2.2.1⟩
+  | .array_to_list, .list u => some ⟨[.array u], fun x => x.1.toList⟩
+  | .index_zero, .nat => some ⟨[], fun _ => 0⟩
+  | .index_add, .nat => some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
+  | .index_lt, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
+  | .array_size, .nat =>
+    match hs with
+    | some [.array u] => some ⟨[.array u], fun x => x.1.size⟩
+    | _ => none
+  | .list_done, .bool =>
+    match hs with
+    | some [.array u, _] => some ⟨[.array u, .nat], fun x => decide (x.1.size ≤ x.2.1)⟩
+    | some [.list u, _] => some ⟨[.list u, .nat], fun x => decide (x.1.length ≤ x.2.1)⟩
+    | _ => none
+  | .list_at, u =>
+    match hs, u.inh? U.M with
+    | some [.array u', _], some inst =>
+      if u' = u then some ⟨[.array u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
+    | some [.list u', _], some inst =>
+      if u' = u then some ⟨[.list u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
+    | _, _ => none
+  | _, _ => none
+
 /-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
 at the hinted argument types. -/
 def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
@@ -497,7 +555,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
   | none =>
     match denFixed op t with
     | some r => some r
-    | none => if isHinted op then hs.bind (denPrimH op t) else none
+    | none =>
+      match denArr op t hs with
+      | some r => some r
+      | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -798,6 +859,7 @@ def STy.text : STy → String
   | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
   | .user n => s!"(Leanto.Denote.STy.user `{n})"
   | .fixed k => s!"(Leanto.Denote.STy.fixed {reprStr k})"
+  | .array t => s!"(Leanto.Denote.STy.array {t.text})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to
