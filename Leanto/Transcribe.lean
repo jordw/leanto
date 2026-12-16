@@ -474,6 +474,34 @@ partial def valText (env : Env) (e : IR.Expr) (want : Option String := none) : E
   | some "List", some "Array" => pure s!"({root "Array.toList"} {t})"
   | _, _ => pure t
 
+/-- `valText` at a known IR type `ty`, carried into a pair's components and a
+list literal's elements: a list literal where an `Array` is wanted is printed
+as one (`#[...]` lowers to `list_nil`/`list_cons`; the evaluator converts it
+where it is bound, `Eval.coerce`, so a value inside a pair or an argument
+needs the type here). -/
+partial def valTextTy (env : Env) (e : IR.Expr) (ty : Option IR.Ty) : Except String String := do
+  match ty, e with
+  | some (.prod a b), .prim .prod_mk [x, y] =>
+    return s!"({root "Prod.mk"} ({← valTextTy env x (some a)}) ({← valTextTy env y (some b)}))"
+  | some (.array _), .prim .list_nil [] => return s!"({root "List.toArray"} ({root "List.nil"}))"
+  | some (.array t), .prim .list_cons [h, tl] =>
+    return s!"({root "List.toArray"} ({root "List.cons"} ({← valTextTy env h (some t)}) ({← valTextTy env tl (some (.list t))})))"
+  | some (.list t), .prim .list_cons [h, tl] =>
+    return s!"({root "List.cons"} ({← valTextTy env h (some t)}) ({← valTextTy env tl (some (.list t))}))"
+  | _, _ => valText env e (ty.bind containerHead?)
+
+/-- The IR type of a variable or a call, when the printer knows it. -/
+partial def exprTy? (env : Env) : IR.Expr → Option IR.Ty
+  | .var n => env.vars.getD n none
+  | .call f _ => env.rets[f]?
+  | .prim .array_push (a :: _) | .prim .array_set (a :: _) => exprTy? env a
+  | _ => none
+
+/-- Whether an expression is a list or pair literal (`valTextTy` types its parts). -/
+partial def isLiteralTerm : IR.Expr → Bool
+  | .prim .list_nil [] | .prim .list_cons _ | .prim .prod_mk _ => true
+  | _ => false
+
 partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) : Except String String :=
   match e with
   | .var n => pure (ident n)
@@ -485,11 +513,11 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
     let g ← irName f
     match env.sigs[f]? with
     | none =>
-      let wants := (env.paramTys.getD f []).map containerHead?
+      let tys := env.paramTys.getD f []
       let mut s := s!"({g}"
       let mut i := 0
       for a in args do
-        s := s ++ s!" ({← valText env a (wants.getD i none)})"
+        s := s ++ s!" ({← valTextTy env a tys[i]?})"
         i := i + 1
       pure (s ++ ")")
     | some sig =>
@@ -535,7 +563,8 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
     let mut binders := ""
     for (p, t) in ps do
       binders := binders ++ s!" ({ident p} : {← tyText env t})"
-    pure s!"(fun{binders} => (({← blockText { env with ret := some ret } 0 body}) : {← tyText env ret}))"
+    let vars := ps.foldl (fun m (p, t) => m.insert p (some t)) env.vars
+    pure s!"(fun{binders} => (({← blockText { env with ret := some ret, vars } 0 body}) : {← tyText env ret}))"
   | .apply f args => do
     if args.isEmpty then throw "form apply: no arguments"
     pure s!"({← valText env f}{← argsText env args})"
@@ -558,6 +587,25 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   -- a loop's cursor (Leanto/IR/EvalPrim.lean): `index_zero` is 0, `index_add`
   -- adds, `list_done xs i` is whether `i` is past `xs`, `list_at xs i` is its
   -- `i`-th element (the evaluator faults past the end: `[i]!` there)
+  -- an array's new element given as a list or pair literal: at the array's
+  -- element type (`valTextTy`)
+  | "array_push", [a, x] =>
+    if let (some (.array t), true) := (exprTy? env a, isLiteralTerm x) then
+      return s!"({root "Array.push"} ({← valText env a (some "Array")}) ({← valTextTy env x (some t)}))"
+  | "array_set", [a, i, x] =>
+    if let (some (.array t), true) := (exprTy? env a, isLiteralTerm x) then
+      return s!"({root "Array.set!"} ({← valText env a (some "Array")}) ({← valText env i}) ({← valTextTy env x (some t)}))"
+  | "array_get_d", [a, i, x] =>
+    if let (some (.array t), true) := (exprTy? env a, isLiteralTerm x) then
+      return s!"({root "Array.getD"} ({← valText env a (some "Array")}) ({← valText env i}) ({← valTextTy env x (some t)}))"
+  -- a fold's initial value, a list or pair literal: at the lambda's
+  -- accumulator type
+  | "list_foldl", [f@(.lambda ((_, t) :: _) _ _), init, xs] =>
+    if isLiteralTerm init && argContainer? env xs == some "List" then
+      return s!"({root "List.foldl"} ({← valText env f}) ({← valTextTy env init (some t)}) ({← valText env xs (some "List")}))"
+  | "option_get_d", [o, d] =>
+    if let (some (.option t), true) := (exprTy? env o, isLiteralTerm d) then
+      return s!"({root "Option.getD"} ({← valText env o (some "Option")}) ({← valTextTy env d (some t)}))"
   | "index_zero", [] => return "0"
   | "index_add", [i, k] => return s!"({← valText env i} + {← valText env k})"
   | "index_lt", [i, k] => return s!"(decide ({← valText env i} < {← valText env k}))"
@@ -639,14 +687,14 @@ partial def condText (env : Env) (c : IR.Expr) : Except String String := do
 an `if` or `match` whose arms do. -/
 partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String String
   | [] => throw "block: no return at its end"
-  | [.return_ e] => valText env e (env.ret.bind containerHead?)
+  | [.return_ e] => valTextTy env e env.ret
   | [.if_ c t e] => do
     let tb ← blockText env (depth + 1) t
     let eb ← blockText env (depth + 1) e
     pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
   | .let_ n ty e :: rest => do
-    let rhs ← valText env e (containerHead? ty)
+    let rhs ← valTextTy env e (some ty)
     pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
   -- `declare n` and an `if` or `match` each of whose paths ends by assigning
   -- `n` (and only `n`): lowering's form of a `let` whose value branches
@@ -701,7 +749,7 @@ partial def valBlockText (env : Env) (depth : Nat) (n : String) : List IR.Stmt �
     pure s!"(match {scrut} with | {" | ".intercalate alts})"
   | .let_ m ty e :: rest => do
     if m == n then throw s!"form let: rebinds the declared {n}"
-    let rhs ← valText env e (containerHead? ty)
+    let rhs ← valTextTy env e (some ty)
     pure s!"(let {ident m} : {← tyText env ty} := {rhs}; {← valBlockText env depth n rest})"
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (in a branch that assigns {n})"
   | [] => throw s!"form declare: a branch does not assign {n}"
