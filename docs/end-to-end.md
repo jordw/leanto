@@ -185,9 +185,31 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    TypeScript's does) is not written, so the step from "each primitive agrees"
    to "the program agrees" is the semantics' modelling, not a theorem.
    Go is the same: `GoLink op` (Correctness/EndToEnd/GoPrims.lean) over
-   Correctness/Runtime/Go.lean's `GoNat`/`GoInt`, linked 34: Rust's 21 and
-   `option_some none is_some is_none get_d`, `prod_mk fst snd`,
-   `list_length is_empty append`, `string_append eq`.
+   Correctness/Runtime/Go.lean's `GoNat`/`GoInt` and Correctness/Runtime/GoStd.lean
+   (the slice, list and string functions, each quoted from runtime/go/rt/rt.go
+   with its loop modelled by `goRange`/`goRangeRet` and proved equal to the
+   Lean function), linked 244 (34 before the 2026-12-15 and 2026-12-16 rounds):
+   the Nat, Int and `uintN` arithmetic, comparisons and bit operations, `list_map foldl foldr
+   filter find partition all any zip zip_with merge_sort filter_map head last
+   head_d reverse take dropn erase_idx range sum`, `array_push get_d set modify
+   extract size foldl all any filter` (the whole array and the `[a, b)` range
+   spellings), `option_map`, `except_ok error`, `nat_repr int_repr
+   string_length string_push string_intercalate string_to_utf8`, the `char_*`
+   comparisons and conversions, `nat_max min pow shl shr land lor xor`, the
+   `sintN` arithmetic and comparisons and conversions (`to_sintM`, `to_int`,
+   `to_nat`, `of_nat`, `of_int`), `string_singleton`, and the IEEE float operations (`add sub mul
+   div neg abs sqrt floor ceil eq lt le is_nan is_inf to_bits of_bits` and the
+   integer-to-float conversions). The closure helpers (`Denotes1`, `Denotes2`,
+   `DenotesP`, ...) are Rust's (RustPrims.lean), the Go statements restate them
+   with Go's own functions. Floats: a `float64` is a Lean `Float` (both IEEE 754
+   binary64: a `-- model:` clause), the runtime's NaN-canonicalising wrappers
+   (`floatCanon`) are proved to return the Lean value or a NaN when it is one
+   (`FDen`), assuming the canonical NaN is a NaN. Not linked, so a function that
+   reaches one is `runtime`: the hash and tree maps (`map_*`, `tmap_*`: a heap
+   handle, not a value), `float_round pow min max of_nat of_int of_scientific
+   to_string is_finite` and `float_to_int*`/`float_to_uint*` (the runtime's
+   algorithm against Lean's opaque C one: nothing to prove it against), and the
+   `sintN` shifts, `pow`, `abs`, `neg`, `not`, `and`, `or`, `xor` and `to_uint`.
 
 ## What stays trusted
 
