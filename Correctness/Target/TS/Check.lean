@@ -91,7 +91,9 @@ def SigOk (p : Program) (cx : CCx) : Prop :=
 
 /-- The tree forms whose value is never `null` or `undefined`. -/
 def solidT : TExpr → Bool
-  | .bin .. | .un .. | .rt .. | .bigintOf _ | .arr _ | .kv1 .. | .obj .. | .str _ | .big _
+  -- (`listAt` gives an element, `listDrop` of a value that is not a chain gives it back)
+  | .rt f _ => f != "listAt" && f != "listDrop"
+  | .bin .. | .un .. | .bigintOf _ | .arr _ | .kv1 .. | .obj .. | .str _ | .big _
   | .bool _ | .asConst (.arr _) => true
   | _ => false
 
@@ -107,9 +109,25 @@ theorem unOp_solid {o : UnOp} {a t : TVal} (h : unOp o a = some t) : KOk .solid 
   unfold unOp at h
   split at h <;> first | (cases h; exact ⟨by simp, by simp⟩) | cases h
 
-theorem rtCall_solid {f : String} {a : List TVal} {t : TVal} (h : rtCall f a = some t) : KOk .solid t := by
+theorem listDoneT_solid {a b t : TVal} (h : listDoneT a b = some t) : KOk .solid t := by
+  unfold listDoneT at h
+  split at h
+  · cases h; exact ⟨by simp, by simp⟩
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨c, -, h⟩ := h
+    split at h
+    · cases h; exact ⟨by simp, by simp⟩
+    · cases h
+  · cases h
+
+theorem rtCall_solid {f : String} (hf : (f != "listAt" && f != "listDrop") = true) {a : List TVal} {t : TVal}
+    (h : rtCall f a = some t) : KOk .solid t := by
   unfold rtCall at h
-  split at h <;> first | (cases h; exact ⟨by simp [chainOf], by simp [chainOf]⟩) | cases h
+  split at h <;> first
+    | (cases h; exact ⟨by simp [chainOf], by simp [chainOf]⟩)
+    | exact listDoneT_solid h
+    | cases h
+    | (simp at hf; done)
 
 theorem evalE_solid {t : TExpr} (ht : solidT t = true) {n : Nat} {env : Env} {tv : TVal}
     (h : evalE tp n env t = some tv) : KOk .solid tv := by
@@ -134,7 +152,7 @@ theorem evalE_solid {t : TExpr} (ht : solidT t = true) {n : Nat} {env : Env} {tv
     obtain ⟨x, -, h⟩ := h; exact unOp_solid h
   | rt f a =>
     simp only [evalE, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨x, -, h⟩ := h; exact rtCall_solid h
+    obtain ⟨x, -, h⟩ := h; exact rtCall_solid ht h
   | bigintOf a =>
     simp only [evalE, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨x, -, h⟩ := h
@@ -647,6 +665,111 @@ theorem ESimK.array_get {a i : Expr} {xs ti : TExpr}
       simp [evalE, hxa, hyb, numIndexOf, htw]
   · obtain ⟨ts, hts⟩ := hra.inv_list
     exact absurd hts.symm (chainOf_ne_arr _ _)
+
+/-! ### The list cursors: `rt.listDone`, `rt.listAt`, `rt.listDrop`, and `0n` -/
+
+theorem chkEsK_two {cx : CCx} {k1 k2 : Kind} {ts : List TExpr} {es : List Expr}
+    (h : chkEsK cx [k1, k2] ts es = true) : ∃ t1 t2 e1 e2, ts = [t1, t2] ∧ es = [e1, e2] := by
+  rcases ts with _ | ⟨t1, _ | ⟨t2, _ | ⟨t3, ts⟩⟩⟩ <;>
+    rcases es with _ | ⟨e1, _ | ⟨e2, _ | ⟨e3, es⟩⟩⟩ <;> simp [chkEsK] at h <;>
+    exact ⟨_, _, _, _, rfl, rfl⟩
+
+/-- The IR's cursor primitives on a list and a `Nat`. -/
+theorem arms_cursor2 {ap : Val → List Val → EvalM Val} {s1 s2 : EvalState} {op : Prim} {l : List Val}
+    {i v : Val} (hop : op = .list_done ∨ op = .list_at ∨ op = .list_drop)
+    (h : runM (evalPrimArms ap op [.list l, i]) p s1 = .ok (v, s2)) :
+    ∃ n, i = .nat n ∧
+      (op = .list_done → v = .bool (decide (l.length ≤ n))) ∧
+      (op = .list_at → l[n]? = some v) ∧
+      (op = .list_drop → v = .list (l.drop n)) := by
+  rcases hop with rfl | rfl | rfl <;> unfold evalPrimArms at h <;> dsimp only at h
+  · obtain ⟨l', s3, hl, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨n, s4, hn, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    simp only [listOf] at hl
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok hl
+    obtain ⟨rfl, rfl⟩ := natOf_ok hn
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    exact ⟨n, rfl, fun _ => rfl, by simp, by simp⟩
+  · obtain ⟨l', s3, hl, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨n, s4, hn, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    simp only [listOf] at hl
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok hl
+    obtain ⟨rfl, rfl⟩ := natOf_ok hn
+    split at h3
+    · rename_i w hw
+      obtain ⟨rfl, -⟩ := runM_pure_ok h3
+      exact ⟨n, rfl, by simp, fun _ => hw, by simp⟩
+    · exact (runM_failWith_ne h3).elim
+  · obtain ⟨l', s3, hl, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨n, s4, hn, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    simp only [listOf] at hl
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok hl
+    obtain ⟨rfl, rfl⟩ := natOf_ok hn
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    exact ⟨n, rfl, by simp, by simp, fun _ => rfl⟩
+
+theorem _root_.Correctness.Target.TS.RepL.drop {ty : Types} :
+    ∀ {vs : List Val} {ts : List TVal}, RepL ty vs ts → ∀ n, RepL ty (vs.drop n) (ts.drop n)
+  | _, _, .nil, _ => by simpa using RepL.nil
+  | _, _, .cons _ _, 0 => by simpa using RepL.cons ‹_› ‹_›
+  | _, _, .cons _ hr, n + 1 => by simpa using hr.drop n
+
+/-- `rt.listDone(xs, i)`, `rt.listAt(xs, i)`, `rt.listDrop(xs, i)` are `list_done`, `list_at`,
+`list_drop` of a list (a chain: kind `lst`) at a `Nat` cursor (Cursor.lean). -/
+theorem ESimK.cursor {k : Kind} {op : Prim} {f : String} {a i : Expr} {x y : TExpr}
+    (hop : (op = .list_done ∧ f = "listDone" ∧ Kind.solid.le k = true) ∨
+      (op = .list_at ∧ f = "listAt" ∧ k = .any) ∨
+      (op = .list_drop ∧ f = "listDrop" ∧ Kind.lst.le k = true))
+    (hxs : EsSimK ty Γ tp p ok [.lst, .any] [a, i] [x, y]) :
+    ESimK ty Γ tp p ok k (.prim op [a, i]) (.rt f [x, y]) := by
+  have hop' : op = .list_done ∨ op = .list_at ∨ op = .list_drop := by
+    rcases hop with ⟨h, -⟩ | ⟨h, -⟩ | ⟨h, -⟩ <;> simp [h]
+  intro d env tenv s s' v hk hr hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by rcases hop' with rfl | rfl | rfl <;> decide)
+    (by rcases hop' with rfl | rfl | rfl <;> decide) hrun
+  obtain ⟨n, tvs, hes, hrv⟩ := hxs _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+  obtain ⟨m, ta, tb, rfl, -, -⟩ := evalEs_inv2 hes
+  obtain ⟨va, vb, rfl, ⟨hra, -, ⟨l, rfl⟩⟩, ⟨hrb, -, -⟩⟩ := hrv.inv2
+  obtain ⟨j, rfl, hdone, hat, hdrop⟩ := arms_cursor2 hop' h3
+  rw [hrb.inv_nat] at hes
+  cases hra with
+  | list hl =>
+  rename_i ts
+  rcases hop with ⟨rfl, rfl, hsk⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, hsk⟩
+  · obtain rfl := hdone rfl
+    refine ⟨n + 1, .bool (decide (ts.length ≤ j)), by simp [evalE, hes, rtCall, listDoneT_chain], ?_⟩
+    rw [← hl.length_eq]
+    exact RepK.of (Rep.bool _) (KOk.mono hsk ⟨by simp, by simp⟩) (KV.of_solid hsk)
+  · obtain ⟨tw, htw, hw⟩ := hl.getElem? (hat rfl)
+    exact ⟨n + 1, tw, by simp [evalE, hes, rtCall, listAtT_chain htw], RepK.any hw⟩
+  · obtain rfl := hdrop rfl
+    exact ⟨n + 1, _, by simp [evalE, hes, rtCall, listDropT_chain],
+      RepK.mono hsk (RepK.of (Rep.list (hl.drop j)) ⟨_, rfl⟩ ⟨_, rfl⟩)⟩
+
+/-- `0n` is `index_zero`. -/
+theorem ESimK.index_zero {k : Kind} (hk0 : bigFits k 0 = true) :
+    ESimK ty Γ tp p ok k (.prim .index_zero []) (.big 0) := by
+  intro d env tenv s s' v hk hr hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  simp only [List.mapM_nil] at hm
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
+  unfold evalPrimArms at h3; dsimp only at h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok h3
+  refine ⟨1, _, rfl, RepK.of (Rep.nat 0) ?_ (by cases k <;> simp_all [KV, bigFits])⟩
+  cases k with
+  | any => trivial
+  | solid => exact ⟨by simp, by simp⟩
+  | ubig b => exact ⟨0, rfl, Int.le_refl _, by exact_mod_cast Nat.two_pow_pos b⟩
+  | sbig b =>
+    have : (0 : Int) < 2 ^ (b - 1) := by exact_mod_cast Nat.two_pow_pos (b - 1)
+    exact ⟨0, rfl, by omega, this⟩
+  | _ => simp [bigFits] at hk0
 
 /-- `rt.listMap((x) => body, xs)` is `list_map` of a lambda whose body is `return b`: the
 parameter is bound nowhere in the environment (`unbound`), the element is of kind `any` at its
@@ -1723,6 +1846,16 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
       -- a runtime call
       · rename_i f xs hx
         rw [hx]
+        rw [Bool.or_eq_true] at h
+        rcases h with h | h
+        -- the list cursors
+        · rw [Bool.and_eq_true] at h
+          obtain ⟨hop, hxs⟩ := h
+          obtain ⟨x, y, a1, a2, rfl, rfl⟩ := chkEsK_two hxs
+          simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hop
+          exact ESimK.cursor (by rcases hop with (⟨⟨h1, h2⟩, h3⟩ | ⟨⟨h1, h2⟩, h3⟩) | ⟨⟨h1, h2⟩, h3⟩
+                                 <;> simp_all)
+            (chkEsK_sim hT hG [.lst, .any] [a1, a2] [x, y] hxs)
         rw [Bool.and_eq_true] at h
         obtain ⟨hsk, h⟩ := h
         simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
@@ -1750,7 +1883,12 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           obtain ⟨rfl, rfl⟩ := runM_pure_ok hm
           obtain ⟨rfl, -⟩ := arms_list_nil h3
           exact ⟨2, _, by simp [evalE, evalEs, rtCall], RepK.of (Rep.list RepL.nil) ⟨[], rfl⟩ ⟨[], rfl⟩⟩
-        apply ESimK.of_solid hsk rfl
+        have hsol : solidT (.rt f xs) = true := by
+          rcases hop with (⟨hb, -⟩ | ⟨hop1, -⟩) | ⟨⟨-, rfl⟩, -⟩
+          · cases op <;> simp [rtPrim] at hb <;> subst hb <;> simp [solidT]
+          · rcases hop1 with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp [solidT]
+          · simp [solidT]
+        apply ESimK.of_solid hsk hsol
         have ih : EsSim ty _ tp p _ _ _ := chkEs_sim hT hG as xs hxs
         intro d env tenv s s' v hk hr hrun
         cases d with
@@ -2027,6 +2165,12 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           | [_], h => simp [chkEsK] at h
           | _ :: _ :: _ :: _, h => simp [chkEsK] at h
         exact ESimK.array_get (chkEsK_sim hT hG [.jarr, .any] [a1, a2] [xs, i] hxs)
+      -- `0n`
+      · rename_i n hx
+        rw [hx]
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.isEmpty_iff] at h
+        obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, hk0⟩ := h
+        exact ESimK.index_zero hk0
       · cases h
   | _, .apply .., _, h | _, .lambda .., _, h => by simp [chkE] at h
 termination_by _ e _ _ => sizeOf e

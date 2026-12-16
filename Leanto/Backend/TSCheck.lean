@@ -354,7 +354,13 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
              | [.prim .enum_eq ab] => chkEsK cx [.estr, .estr] [x, y] ab
              | _ => false))))
       | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
-      | .rt f xs => (Kind.solid.le k || (k == .lst && f == "nil")) && (
+      | .rt f xs =>
+        -- the list cursors over a chain: `rt.listDone(xs, i)`, `rt.listAt(xs, i)`, `rt.listDrop(xs, i)`
+        (((decide (op = .list_done) && f == "listDone" && Kind.solid.le k) ||
+          (decide (op = .list_at) && f == "listAt" && k == .any) ||
+          (decide (op = .list_drop) && f == "listDrop" && Kind.lst.le k)) &&
+          chkEsK cx [.lst, .any] xs as) ||
+        (Kind.solid.le k || (k == .lst && f == "nil")) && (
         ((rtPrim op == some f && xs.length == 2) ||
           ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
             xs.length == 1) ||
@@ -416,6 +422,8 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       -- `xs[Number(i)]!`: an element of an array (`array_get`; `xs` a JavaScript array)
       | .nonnull (.index xs (.gcall "Number" [i])) => k == .any && decide (op = .array_get) &&
         chkEsK cx [.jarr, .any] [xs, i] as
+      -- `0n`: a cursor's start (`index_zero`)
+      | .big n => n == 0 && decide (op = .index_zero) && as.isEmpty && bigFits k 0
       | _ => false
   | _ => false
 

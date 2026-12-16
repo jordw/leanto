@@ -2,6 +2,7 @@ import Leanto.Backend.TSAst
 import Leanto.Backend.Common
 import Correctness.Runtime.TS
 import Correctness.Target.TS.Host
+import Correctness.Target.TS.Cursor
 import Std.Data.HashMap
 
 /-!
@@ -107,6 +108,10 @@ def rtCall : String → List TVal → Option TVal
   | "sintDiv", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintDiv a b))
   | "sintMod", [.big a, .big b] => some (.big (Correctness.Runtime.TS.sintMod a b))
   | "sintToNat", [.big a] => some (.big (Correctness.Runtime.TS.sintToNat a))
+  -- the list cursors (Cursor.lean, transcribed)
+  | "listDone", [xs, i] => listDoneT xs i
+  | "listAt", [xs, i] => listAtT xs i
+  | "listDrop", [xs, i] => listDropT xs i
   | _, _ => none
 
 -- model: ECMAScript `BigInt.asUintN(bits, bigint)` (ECMA-262, BigInt.asUintN): ℤ(ℝ(bigint)
