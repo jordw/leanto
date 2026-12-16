@@ -1530,7 +1530,8 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : âˆ€ j â
         rw [this]
         dsimp only
         rw [hres]
-      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char => simp at hd
+      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char | hmap _ _ | hset _ =>
+        simp at hd
   | declare _ _ | var_ _ _ _ | assign _ | loop _ | continue_ | unreachable_ =>
     simp [denB] at hd
 

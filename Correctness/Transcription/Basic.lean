@@ -72,11 +72,15 @@ theorem enc_ne_undef (t : STy) (x : (t.T U.M)) : enc U.M t x ≠ .undef := by
   cases t with
   | user n => exact UEnc_ne _ _
   | fixed k => cases k <;> simp [enc, FW.val]
+  | hmap k v => simp [enc, encMap]
+  | hset k => simp [enc, encSet]
   | _ => simp [enc]
 
 /-- A covered type's values pass `coerce` unchanged. -/
 theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : (u.T U.M)) : coerce ty (enc U.M u x) = enc U.M u x := by
-  cases ty <;> (try simp only [ofTy, reduceCtorEq] at h)
+  cases ty
+  case map k v => rfl
+  all_goals (try simp only [ofTy, reduceCtorEq] at h)
   all_goals first
     | (cases h; rfl)
     | (rename_i t; cases ht : ofTy t <;> rw [ht] at h <;> simp at h; subst h; rfl)
@@ -450,7 +454,7 @@ theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → (
     split at h
     · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_prod_mk a b ap x p s s' v ha
     simp at h
-  | unit | option _ | user _ | fixed _ | array _ | float | char => simp [denPrim] at h
+  | unit | option _ | user _ | fixed _ | array _ | float | char | hmap _ _ | hset _ => simp [denPrim] at h
 
 /-- **Every primitive of `denPrimH`**, at any hinted argument types. -/
 theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}

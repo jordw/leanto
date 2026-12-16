@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import Lean
+import Leanto.Denote
 
 /-!
 # A hash map relabelled: its keys and values mapped, its layout kept
@@ -38,15 +39,7 @@ structure KeyMap [BEq α] [Hashable α] [BEq α'] [Hashable α'] (φ : α → α
   hash_eq : ∀ a, hash (φ a) = hash a
   beq_eq : ∀ a b, (φ a == φ b) = (a == b)
 
-/-- A bucket, its keys mapped by `φ` and its values by `ψ`. -/
-def relAL (φ : α → α') (ψ : β → β') : AssocList α (fun _ => β) → AssocList α' (fun _ => β')
-  | .nil => .nil
-  | .cons a b l => .cons (φ a) (ψ b) (relAL φ ψ l)
-
-/-- A map, each bucket relabelled. -/
-def relabel (φ : α → α') (ψ : β → β') (m : Std.DHashMap.Raw α (fun _ => β)) :
-    Std.DHashMap.Raw α' (fun _ => β') :=
-  ⟨m.size, m.buckets.map (relAL φ ψ)⟩
+open Leanto.Denote (relAL relabel)
 
 section
 variable [BEq α] [Hashable α] [BEq α'] [Hashable α'] {φ : α → α'} {ψ : β → β'}
@@ -123,6 +116,16 @@ theorem relAL_foldl_sim {δ δ' : Type} (φ : α → α') (ψ : β → β') (R :
     rw [h d a b]
     exact this
 
+/-- A right fold over a relabelled bucket, from a related start, ends related. -/
+theorem relAL_foldr_sim {δ δ' : Type} (φ : α → α') (ψ : β → β') (R : δ → δ')
+    (f : α' → β' → δ' → δ') (g : α → β → δ → δ) (h : ∀ a b d, f (φ a) (ψ b) (R d) = R (g a b d)) :
+    ∀ (l : AssocList α (fun _ => β)) (d : δ), (relAL φ ψ l).foldr f (R d) = R (l.foldr g d)
+  | .nil, _ => rfl
+  | .cons a b l, d => by
+    have := relAL_foldr_sim φ ψ R f g h l d
+    simp only [AssocList.foldr, AssocList.foldrM, relAL, Id.run, bind, pure] at this ⊢
+    rw [this, h]
+
 theorem relAL_length (φ : α → α') (ψ : β → β') (l : AssocList α (fun _ => β)) :
     (relAL φ ψ l).length = l.length :=
   relAL_foldl φ ψ _ _ (fun _ _ _ => rfl) l 0
@@ -164,6 +167,23 @@ theorem bucket_rel {f : AssocList α (fun _ => β) → AssocList α' (fun _ => �
 theorem map_uset {γ δ : Type} (f : γ → δ) (xs : Array γ) (i : USize) (v : γ) (h : i.toNat < xs.size) :
     (xs.uset i v h).map f = (xs.map f).uset i (f v) (by simpa using h) := by
   simp [Array.uset, Array.map_set]
+
+/-- `foldRev` (which `keys`, `toList` and `values` are) over a relabelled map. -/
+theorem foldRev_rel {δ δ' : Type} (φ : α → α') (ψ : β → β') (R : δ → δ')
+    (f : δ' → α' → β' → δ') (g : δ → α → β → δ) (h : ∀ d a b, f (R d) (φ a) (ψ b) = R (g d a b))
+    (m : Std.DHashMap.Raw α (fun _ => β)) (d : δ) :
+    Std.DHashMap.Raw.Internal.foldRev f (R d) (relabel φ ψ m) = R (Std.DHashMap.Raw.Internal.foldRev g d m) := by
+  simp only [Std.DHashMap.Raw.Internal.foldRev, Std.DHashMap.Raw.Internal.foldRevM, relabel, Id.run]
+  rw [Array.foldrM_map, Array.size_map, ← Array.foldrM_toList, ← Array.foldrM_toList]
+  induction m.buckets.toList with
+  | nil => rfl
+  | cons l ls ih =>
+    simp only [List.foldrM_cons, Id.run] at ih ⊢
+    rw [ih]
+    have := relAL_foldr_sim φ ψ R (fun a b d => f d a b) (fun a b d => g d a b) (fun a b d => h d a b) l
+    simp only [AssocList.foldr, Id.run] at this
+    exact this _
+  all_goals simp
 
 /-! ## The map's operations -/
 

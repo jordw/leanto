@@ -324,6 +324,8 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .array t => s!"({V}.array ({v}.map (fun y => {encText encName t "y"})))"
   | .float => s!"({V}.float {v})"
   | .char => s!"({V}.char {v})"
+  | .hmap k t => s!"(Leanto.Denote.encMap {k.text} (fun y => {encText encName t "y"}) {v})"
+  | .hset k => s!"(Leanto.Denote.encSet {k.text} {v})"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
