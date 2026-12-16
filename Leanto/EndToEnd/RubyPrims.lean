@@ -39,7 +39,9 @@ def rubyLinkedPrims : List Prim := [
   (["add", "sub", "mul", "div", "mod", "lt", "le", "neg", "of_nat", "to_sint8", "to_sint16",
     "to_sint32"].map fun op => Prim.sint 64 op) ++
   ([8, 16, 32].map fun w => Prim.sint w "to_sint64") ++
-  ([8, 16, 32, 64].map fun w => Prim.sint w "eq")
+  ([8, 16, 32, 64].map fun w => Prim.sint w "eq") ++
+  ([8, 16, 32, 64].flatMap fun w => ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl",
+    "shr", "not", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)
 
 def rubyLinked (op : Prim) : Bool := rubyLinkedPrims.any fun q => decide (q = op)
 

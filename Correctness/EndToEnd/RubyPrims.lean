@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyArrays
+import Correctness.EndToEnd.RubyUInt
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -50,6 +50,10 @@ What each primitive's spelling calls:
   `lt`, `le`, `eq` (also at 8, 16, 32 bits): `<`, `<=`, `==`; `of_nat`: the wrap of
   the `Integer`; `sint<s>_to_sint<t>` (64 to 8, 16, 32 and back): the wrap to `t` bits
   (RubySInt.lean). Each is stated for `IntN` arguments, values in the width's range.
+* `uint<w>_<op>` at 8, 16, 32 and 64 bits, every op but the conversions to `IntN`: the
+  backend's `Integer` templates, `+ - * << ~` masked with `& (2^w - 1)`, `& | ^ >> == < <=`
+  bare, `Rt.nat_div`, `Rt.nat_mod`, `to_nat` the operand itself, `of_nat` the masked
+  operand (RubyUInt.lean). Each is stated for `UIntN` arguments, values below `2^w`.
 * `enum_eq`: `==` on the constructors' Symbols (RubyStrings.lean), for two constructors
   whose Ruby names differ when they do (the lowering's `checkDistinct`; the link's
   hypothesis).
@@ -185,6 +189,23 @@ def RubyLink : Prim → Prop
   | .sint 16 "to_sint64" => RSTo 16 64
   | .sint 32 "to_sint64" => RSTo 32 64
   | .sint w "eq" => RSRel w "eq" rbEq
+  -- `UInt8`..`UInt64` (RubyUInt.lean)
+  | .uint w "add" => RUBin w "add" (rb_u_add w)
+  | .uint w "sub" => RUBin w "sub" (rb_u_sub w)
+  | .uint w "mul" => RUBin w "mul" (rb_u_mul w)
+  | .uint w "div" => RUBin w "div" rb_u_div
+  | .uint w "mod" => RUBin w "mod" rb_u_mod
+  | .uint w "and" => RUBin w "and" rb_u_and
+  | .uint w "or" => RUBin w "or" rb_u_or
+  | .uint w "xor" => RUBin w "xor" rb_u_xor
+  | .uint w "shl" => RUBin w "shl" (rb_u_shl w)
+  | .uint w "shr" => RUBin w "shr" (rb_u_shr w)
+  | .uint w "not" => RUNot w
+  | .uint w "eq" => RURel w "eq" rbEq
+  | .uint w "lt" => RURel w "lt" rbLt
+  | .uint w "le" => RURel w "le" rbLe
+  | .uint w "to_nat" => RUToNat w
+  | .uint w "of_nat" => RUOfNat w
   | _ => False
 
 
@@ -523,6 +544,7 @@ theorem rlink_array_get_d : RubyLink .array_get_d := by
     rw [(runM_pure_ok' h).1, (rbArrayGetD_eq _ i d).1]
     simp
 
+set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
 theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op := by
   cases op
@@ -630,6 +652,28 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
       · exact rlink_sint_to (by decide) (by decide)
     · rcases hw with rfl | rfl | rfl <;> exact rlink_sint_to (by decide) (by decide)
     · rcases hw with rfl | rfl | rfl | rfl <;> exact rlink_sint_eq (by decide)
+  case uint w op =>
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "and" ∨
+        op = "or" ∨ op = "xor" ∨ op = "shl" ∨ op = "shr" ∨ op = "not" ∨ op = "eq" ∨ op = "lt" ∨
+        op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+      simp [rubyLinked, rubyLinkedPrims] at h <;> grind
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact rlink_uint_add w
+    · exact rlink_uint_sub w
+    · exact rlink_uint_mul w
+    · exact rlink_uint_div w
+    · exact rlink_uint_mod w
+    · exact rlink_uint_and w
+    · exact rlink_uint_or w
+    · exact rlink_uint_xor w
+    · exact rlink_uint_shl w
+    · exact rlink_uint_shr w
+    · exact rlink_uint_not w
+    · exact rlink_uint_eq w
+    · exact rlink_uint_lt w
+    · exact rlink_uint_le w
+    · exact rlink_uint_to_nat w
+    · exact rlink_uint_of_nat w
   all_goals first | exact absurd h (by decide) | simp [rubyLinked, rubyLinkedPrims] at h
 
 end Correctness.EndToEnd
