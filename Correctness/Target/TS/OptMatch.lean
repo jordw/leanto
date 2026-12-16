@@ -84,7 +84,8 @@ theorem opt_match_core {x : String} {mty : Ty} {arms : List Arm} {dflt : Option 
     rcases hres with ⟨c', bs, b, env', s3, hf, hb, hs⟩ | ⟨hf, b, rfl, hs⟩
     · obtain ⟨hbs, rest, rfl, hsim⟩ := hS c' bs b hf
       have hrf : RepF ty [("val", a)] [("val", w)] :=
-        RepF.cons (n := "val") (by decide) hw RepF.nil
+        RepF.cons (n := "val") (by decide) hw (by rw [fieldKind_val]; trivial)
+          (by rw [fieldKind_val]; trivial) RepF.nil
       have hK : ∀ q ∈ bs, ∀ w' tw, [("val", a)].lookup q.1 = some w' →
           Rep ty w' tw → RepK ty (Γ q.2) w' tw := by
         intro q hq w' tw _ hwt

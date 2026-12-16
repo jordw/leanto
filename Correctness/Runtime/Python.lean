@@ -414,7 +414,7 @@ def rt_sint_shift (a bits : Int) : Int :=
   HostPyFloorMod (HostPyFloorMod a bits + bits) bits
 
 /- source: Leanto/Backend/Python.lean
-  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+  let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
 -/
 def backendWrapPy (bits : Nat) (e : Int) : Int :=
   HostPyBitAnd (e + 2 ^ (bits - 1)) (2 ^ bits - 1) - 2 ^ (bits - 1)
@@ -904,67 +904,66 @@ JSON codecs.
 
 
 /- source: Leanto/Backend/Python.lean
-  let wrap (e : String) : String := s!"({e}) & {m}"
+  let wrap (inner : List PyE) : PyE := .cat ([A "("] ++ inner ++ [A s!") & {m}"]) 9
 -/
 
 /- source: Leanto/Backend/Python.lean
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 11), 9)
-  | "sub", _ => return some (wrap (← bin "-" 11), 9)
-  | "mul", _ => return some (wrap (← bin "*" 12), 9)
-  | "div", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_div)}({← args [a, b]})", 16)
-  | "mod", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_mod)}({← args [a, b]})", 16)
-  | "and", _ => return some (← bit "&", 9)
-  | "or", _ => return some (← bit "|", 7)
-  | "xor", _ => return some (← bit "^", 8)
+  | "add", _ => return some (wrap (bin "+" 11))
+  | "sub", _ => return some (wrap (bin "-" 11))
+  | "mul", _ => return some (wrap (bin "*" 12))
+  | "div", [_, _] => return some (← rtCall (IR.Prim.name .nat_div) 2)
+  | "mod", [_, _] => return some (← rtCall (IR.Prim.name .nat_mod) 2)
+  | "and", _ => return some (bit "&" 9)
+  | "or", _ => return some (bit "|" 7)
+  | "xor", _ => return some (bit "^" 8)
   -- Lean shifts by the amount modulo the width
-  | "shl", [a, b] => return some (wrap s!"{← bitOperand a} << {← shiftBy b bits}", 9)
-  | "shr", [a, b] => return some (s!"{← bitOperand a} >> {← shiftBy b bits}", 10)
-  | "not", [a] => return some (s!"~{← expr a 13} & {m}", 9)
-  | "eq", _ => return some (← cmp "==", 6)
-  | "lt", _ => return some (← cmp "<", 6)
-  | "le", _ => return some (← cmp "<=", 6)
-  | "to_nat", [a] => return some (← exprP a)
-  | "of_nat", [a] => return some (s!"{← bitOperand a} & {m}", 9)
+  | "shl", [_, _] => return some (wrap ([H 0 13, A " << "] ++ shiftBy))
+  | "shr", [_, _] => return some (.cat ([H 0 13, A " >> "] ++ shiftBy) 10)
+  | "not", [_] => return some (.cat [A "~", H 0 13, A s!" & {m}"] 9)
+  | "eq", _ => return some (PyE.cmp "==")
+  | "lt", _ => return some (PyE.cmp "<")
+  | "le", _ => return some (PyE.cmp "<=")
+  | "to_nat", [_] => return some (.same [0])
+  | "of_nat", [_] => return some (.cat [H 0 13, A s!" & {m}"] 9)
   | _, _ => return none
 -/
 
 /- source: Leanto/Backend/Python.lean
-  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+  let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
 -/
 
 /- source: Leanto/Backend/Python.lean
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 11), 9)
-  | "sub", _ => return some (wrap (← bin "-" 11), 9)
-  | "mul", _ => return some (wrap (← bin "*" 12), 9)
-  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 16)
-  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 16)
-  | "and", _ => return some (wrap (← bin "&" 7), 9)
-  | "or", _ => return some (wrap (← bin "|" 5), 9)
-  | "xor", _ => return some (wrap (← bin "^" 6), 9)
-  | "shl", [a, b] => return some (wrap s!"{← expr a 9} << {← shiftBy b}", 9)
-  | "shr", [a, b] => return some (wrap s!"{← expr a 9} >> {← shiftBy b}", 9)
-  | "not", [a] => return some (wrap s!"~{← expr a 13}", 9)
-  | "neg", [a] => return some (wrap s!"-({← expr a 1})", 9)
-  | "abs", [a] => return some (wrap s!"abs({← expr a 1})", 9)
-  | "pow", [a, b] => return some (wrap s!"{← rt "sint_pow"}({bits}, {← args [a, b]})", 16)
-  | "eq", _ => return some (← cmp "==", 6)
-  | "lt", _ => return some (← cmp "<", 6)
-  | "le", _ => return some (← cmp "<=", 6)
-  | "to_nat", [a] => return some (s!"max({← expr a 1}, 0)", 16)
-  | "to_int", [a] => return some (← exprP a)
-  | "to_uint", [a] => return some (s!"({← expr a 1}) & {m}", 9)
-  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 9)
-  | "of_int", [a] => return some (wrap (← expr a 1), 9)
-  | "of_bool", [a] => return some (s!"1 if {← expr a 1} else 0", 8)
-  | name', [a] =>
+  | "add", _ => return some (wrap (bin "+" 11))
+  | "sub", _ => return some (wrap (bin "-" 11))
+  | "mul", _ => return some (wrap (bin "*" 12))
+  | "div", [_, _] => return some (wrap (← call2 "sint_div"))
+  | "mod", [_, _] => return some (wrap (← call2 "sint_mod"))
+  | "and", _ => return some (wrap (bin "&" 7))
+  | "or", _ => return some (wrap (bin "|" 5))
+  | "xor", _ => return some (wrap (bin "^" 6))
+  | "shl", [_, _] => return some (wrap ([H 0 9, A " << "] ++ (← shiftBy)))
+  | "shr", [_, _] => return some (wrap ([H 0 9, A " >> "] ++ (← shiftBy)))
+  | "not", [_] => return some (wrap [A "~", H 0 13])
+  | "neg", [_] => return some (wrap [A "-(", H 0 1, A ")"])
+  | "abs", [_] => return some (wrap [A "abs(", H 0 1, A ")"])
+  | "pow", [_, _] => return some (wrap [A s!"{← rt "sint_pow"}({bits}, ", H 0 1, A ", ", H 1 1, A ")"])
+  | "eq", _ => return some (PyE.cmp "==")
+  | "lt", _ => return some (PyE.cmp "<")
+  | "le", _ => return some (PyE.cmp "<=")
+  | "to_nat", [_] => return some (.cat [A "max(", H 0 1, A ", 0)"] 16)
+  | "to_int", [_] => return some (.same [0])
+  | "to_uint", [_] => return some (.cat [A "(", H 0 1, A s!") & {m}"] 9)
+  | "of_nat", [_] | "of_uint", [_] | "of_int", [_] => return some (wrap [H 0 1])
+  | "of_bool", [_] => return some (.cat [A "1 if ", H 0 1, A " else 0"] 8)
+  | name', [_] =>
     if name'.startsWith "to_sint" then
       -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
       let toBits := (name'.drop 7).toNat!
       let tm := Common.mask toBits
       let thalf := 2 ^ (toBits - 1)
-      return some (s!"(({← expr a 1} + {thalf}) & {tm}) - {thalf}", 9)
+      return some (.cat [A "((", H 0 1, A s!" + {thalf}) & {tm}) - {thalf}"] 9)
     else return none
   | _, _ => return none
 -/

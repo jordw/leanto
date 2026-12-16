@@ -1,0 +1,72 @@
+== [523s] perf: growth against Lean (tests/perf/compare.py)
+warning: consShared: Ruby's exponent 1.45 (Lean 1.00) is between classes: not judged
+warning: consRec: Python's exponent 1.62 (Lean 0.81) is between classes: not judged
+warning: consRec: Java's exponent 1.63 (Lean 0.81) is between classes: not judged
+warning: matchRec: Python's exponent 1.46 (Lean 0.82) is between classes: not judged
+warning: prependLoop: Ruby's exponent 1.51 (Lean 1.00) is between classes: not judged
+warning: pushShared: TS's exponent 2.43 (Lean 1.90) is between classes: not judged
+warning: revFlatLoop: Go's exponent 1.37 (Lean 1.01) is between classes: not judged
+warning: fieldShared: TS's exponent 2.45 (Lean 1.89) is between classes: not judged
+warning: posFindStr: Ruby's exponent 1.35 (Lean 0.95) is between classes: not judged
+warning: tmapInsertReverse: Go's exponent 1.36 (Lean 1.14) is between classes: not judged
+| benchmark | Lean | TS | Ruby | Python | Java | Go | Rust |
+|---|---|---|---|---|---|---|---|
+| `perf.consLoop` | 0.98 | 1.00 | 0.99 | 1.00 | 0.86 | 1.18 | 0.98 |
+| `perf.consShared` | 1.00 | 1.04 | 1.45 (unclear) | 2.00 **worse** | 2.01 **worse** | 2.38 **worse** | 2.01 **worse** |
+| `perf.consRec` | 0.81 | 0.88 | 1.00 | 1.62 (unclear) | 1.63 (unclear) | 1.77 **worse** | 1.30 |
+| `perf.matchRec` | 0.82 | 0.86 | 0.72 | 1.46 (unclear) | 1.00 | 0.74 | 0.85 |
+| `perf.tailHelper` | 1.00 | 1.00 | 0.97 | 1.93 **worse** | 0.99 | 1.01 | 0.99 |
+| `perf.dropLoop` | 0.99 | 1.03 | 0.99 | 1.90 **worse** | 1.00 | 1.01 | 1.09 |
+| `perf.parserRest` | 1.00 | 1.08 | 1.01 | 1.96 **worse** | 1.00 | 1.05 | 0.99 |
+| `perf.loopRest` | 0.96 | 1.08 | 0.99 | 1.96 **worse** | 0.99 | 1.06 | 1.05 |
+| `perf.prependLoop` | 1.00 | 1.01 | 1.51 (unclear) | 1.91 **worse** | 2.01 **worse** | 2.14 **worse** | 1.90 **worse** |
+| `perf.listGet` | 1.00 | 1.02 | 0.99 | 0.95 | 0.99 | 1.08 | 0.99 |
+| `perf.forLet` | 1.05 | 1.05 | 0.97 | 1.02 | 0.99 | 1.05 | 0.98 |
+| `perf.forRead` | 0.99 | 1.01 | 0.98 | 1.00 | 0.99 | 1.03 | 0.99 |
+| `perf.pushLoop` | 1.00 | 1.22 | 0.97 | 1.00 | 0.98 | 1.08 | 1.00 |
+| `perf.pushShared` | 1.90 | 2.43 (unclear) | 1.64 | 2.00 | 2.00 | 2.05 | 2.04 |
+| `perf.setLoop` | 1.01 | 1.02 | 0.99 | 1.01 | 1.00 | 1.04 | 1.00 |
+| `perf.setFor` | 1.03 | 1.04 | 0.98 | 1.01 | 1.01 | 1.08 | 0.93 |
+| `perf.recShare` | 0.89 | 0.75 | 0.91 | 1.03 | 0.90 | 1.04 | 0.98 |
+| `perf.pushCalls` | 1.00 | 1.09 | 0.99 | 1.01 | 0.97 | 1.06 | 0.99 |
+| `perf.pushField` | 1.00 | 1.06 | 0.98 | 1.01 | 1.01 | 1.19 | 1.02 |
+| `perf.setField` | 1.00 | 1.02 | 0.99 | 1.01 | 0.97 | 1.07 | 1.00 |
+| `perf.fieldPush` | 0.95 | 1.06 | 1.21 | 1.06 | 0.99 | 1.07 | 0.98 |
+| `perf.stepLoop` | 1.02 | 1.00 | 1.00 | 0.95 | 0.98 | 1.14 | 0.87 |
+| `perf.hostStep` | 1.01 | 1.04 | 1.01 | 1.00 | 0.99 | 1.18 | 1.00 |
+| `perf.pairFold` | 1.00 | 1.08 | 1.00 | 0.87 | 1.00 | 1.06 | 1.05 |
+| `perf.revFlat` | 1.01 | 1.07 | 1.06 | 1.03 | 1.00 | 1.31 | 1.09 |
+| `perf.revFlatLoop` | 1.01 | 1.06 | 1.00 | 1.01 | 1.00 | 1.37 (unclear) | 1.13 |
+| `perf.runEffects` | 1.01 | 1.18 | 1.08 | 1.03 | 1.00 | 1.11 | 1.10 |
+| `perf.fieldShared` | 1.89 | 2.45 (unclear) | 1.54 | 1.98 | 2.03 | 2.10 | 2.01 |
+| `perf.nestedField` | 1.00 | 1.07 | 0.99 | 1.01 | 1.00 | 1.08 | 1.02 |
+| `perf.strPush` | 0.99 | 0.99 | 0.98 | 1.00 | 1.00 | 1.00 | 1.02 |
+| `perf.strAppend` | 1.00 | 0.99 | 0.98 | 1.01 | 0.87 | 1.00 | 1.02 |
+| `perf.strLength` | 1.00 | 2.00 **worse** | 1.83 **worse** | 1.00 | 1.96 **worse** | 1.99 **worse** | 1.98 **worse** |
+| `perf.posWalk` | 1.00 | 1.12 | 0.99 | 1.00 | 1.03 | 0.86 | 0.99 |
+| `perf.posOpt` | 0.99 | 1.00 | 1.00 | 1.00 | 0.99 | 1.02 | 0.99 |
+| `perf.posFields` | 1.01 | 1.00 | 0.99 | 1.00 | 0.99 | 1.01 | 1.07 |
+| `perf.posFresh` | 1.02 | 1.82 **worse** | 0.98 | 1.76 **worse** | 1.91 **worse** | 0.99 | 0.98 |
+| `perf.posFindStr` | 0.95 | 1.04 | 1.35 (unclear) | 0.98 | 1.97 **worse** | 0.90 | 0.98 |
+| `perf.mapInsert` | 1.00 | 0.98 | 1.01 | 1.01 | 1.00 | 0.98 | 1.17 |
+| `perf.mapShared` | 1.64 | 1.12 | 1.00 | 1.01 | 1.01 | 1.07 | 2.19 |
+| `perf.mapGetDInsert` | 1.03 | 1.22 | 1.11 | 1.02 | 0.97 | 1.07 | 1.04 |
+| `perf.mapAlterPush` | 1.00 | 1.67 **worse** | 1.31 | 1.90 **worse** | 1.89 **worse** | 1.66 **worse** | 0.94 |
+| `perf.mapModifyPush` | 1.03 | 1.71 **worse** | 1.31 | 1.89 **worse** | 1.90 **worse** | 2.04 **worse** | 1.03 |
+| `perf.mapTwoVersions` | 1.06 | 1.14 | 0.95 | 1.00 | 0.99 | 1.25 | 1.08 |
+| `perf.mapGetPresent` | 0.94 | 1.17 | 1.00 | 1.02 | 1.00 | 1.09 | 1.08 |
+| `perf.tmapInsertSorted` | 1.14 | 1.10 | 1.09 | 1.14 | 1.09 | 1.01 | 1.12 |
+| `perf.tmapInsertReverse` | 1.14 | 1.14 | 1.13 | 1.09 | 1.10 | 1.36 (unclear) | 1.11 |
+| `perf.tmapInsertRandom` | 1.01 | 1.25 | 1.16 | 1.17 | 1.20 | 1.29 | 1.13 |
+| `perf.tmapGet` | 1.12 | 1.14 | 1.16 | 1.10 | 1.19 | 1.32 | 1.12 |
+| `perf.tmapContains` | 1.14 | 1.12 | 1.11 | 1.11 | 1.20 | 1.18 | 1.12 |
+| `perf.tmapErase` | 1.14 | 1.12 | 1.13 | 1.15 | 1.13 | 1.08 | 1.11 |
+| `perf.tmapToList` | 1.14 | 1.17 | 1.13 | 1.08 | 1.11 | 1.05 | 1.13 |
+| `perf.tmapFold` | 1.14 | 1.15 | 1.12 | 1.09 | 1.11 | 0.95 | 1.14 |
+| `perf.treeDeep` | 0.89 | 0.86 | 0.94 | 1.12 | 0.92 | 1.07 | 0.95 |
+| `perf.treeSmall` | 1.04 | 1.03 | 0.99 | 1.01 | 1.00 | 0.86 | 1.00 |
+| `perf.treeBalanced` | 1.00 | 1.01 | 1.00 | 1.01 | 1.04 | 0.97 | 1.02 |
+| `perf.mutualDeep` | 0.85 | 0.83 | 0.76 | 1.14 | 0.88 | 0.94 | 0.94 |
+| `perf.evalDeep` | 0.89 | 0.88 | 0.94 | 1.10 | 0.95 | 0.99 | 0.94 |
+| `perf.evalSmall` | 1.00 | 1.00 | 0.99 | 1.00 | 0.93 | 0.98 | 0.79 |
+== [523s] perf: a kept map version after 400,000 updates (tests/perf/versions.py)

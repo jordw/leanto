@@ -394,6 +394,9 @@ def tyWhy (t : IR.Ty) : String :=
   | .list u | .option u | .array u => if (Denote.ofTy u).isSome then s!"type {tyHead t}" else tyWhy u
   | .prod a b => if (Denote.ofTy a).isNone then tyWhy a else if (Denote.ofTy b).isNone then tyWhy b
     else s!"type {tyHead t}"
+  | .map k v =>
+    if (Denote.ofKTy k).isNone then s!"a map keyed by type {tyHead k}"
+    else if v != .unit && (Denote.ofTy v).isNone then tyWhy v else s!"type {tyHead t}"
   | _ => s!"type {tyHead t}"
 
 /-- Whether the denotation has the primitive `op` at some result type. -/
@@ -405,7 +408,13 @@ def primCovered (op : IR.Prim) : Bool :=
         (Denote.denArr (U := ⟨fun _ => none, []⟩) op t hs).isSome) ||
     -- the primitives that take a lambda (`Denote.denHO`)
     [IR.Prim.list_map, .option_map, .list_filter, .list_all, .list_any, .list_foldl, .array_foldl,
-      .array_modify, .array_all, .array_any].contains op
+      .array_modify, .array_all, .array_any].contains op ||
+    -- the map and set primitives (`Denote.denMap`)
+    [IR.Prim.map_empty, .map_insert, .map_erase, .map_get, .map_get_d, .map_contains, .map_size,
+      .map_is_empty].contains op ||
+    -- `Denote.denMisc`
+    [IR.Prim.nat_max, .nat_min, .nat_repr, .int_neg, .string_length, .list_range, .list_reverse,
+      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none].contains op
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
@@ -459,6 +468,7 @@ def userRefs : IR.Ty → List Name
   | .named n [] => [n]
   | .list t | .option t => userRefs t
   | .prod a b => userRefs a ++ userRefs b
+  | .map _ v => userRefs v
   | _ => []
 
 /-- The IR encoding of the Lean value `v` of the covered type `u`, as text:
@@ -479,6 +489,8 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .array t => s!"({V}.array ({v}.map (fun y => {encText encName t "y"})))"
   | .float => s!"({V}.float {v})"
   | .char => s!"({V}.char {v})"
+  | .hmap k t => s!"(Leanto.Denote.encMap {k.text} (fun y => {encText encName t "y"}) {v})"
+  | .hset k => s!"(Leanto.Denote.encSet {k.text} {v})"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
@@ -549,6 +561,7 @@ where
     | .user m => [m]
     | .list t | .option t | .array t => userRefs' t
     | .prod a b => userRefs' a ++ userRefs' b
+    | .hmap _ v => userRefs' v
     | _ => []
 
 /-- The text of a tuple `(a0, a1, ())`. -/

@@ -24,16 +24,21 @@ The links:
 2. The passes: not used. The trees are checked against the *plain* declarations
    (`rbCheckedOne`), so the theorem is about the plain program directly.
 3. `ruby_eval_eq_ir` (Correctness/Target/Ruby/Check.lean), with `Valid` from the
-   check (`valid_rbRP`).
+   check (`valid_rbRP`): `chkFn` and `bindsOk`. The semantics binds a value as Ruby
+   does and runs a conversion (`Rt.as_list`, `Rt.as_array`) as the quoted runtime
+   function; `bindsOk` makes every binding the IR's (`Eval.coerce`), which the proof
+   shows, so no conversion is trusted. A lambda is the IR closure it is represented
+   by (`ruby_lambda_eq_ir`).
 4. `RubyLink` for every primitive the reached bodies evaluate
    (Correctness/EndToEnd/RubyPrims.lean), per primitive, as stated there.
 
 Trusted besides the hypothesis: the Ruby semantics' model (Sem.lean: values
-mirror the IR's, one host form per kind; a conversion `Rt.as_list`/`as_array`
-denotes the IR's binding coercion where the tree has one, which `trustOk` checks
-of every counted tree; only `nil` and `false` are falsy, and every condition is a
-boolean; a block's `return` is not used, a lambda's returns from it; left-to-right
-evaluation), the `-- model:` clauses of the runtime proofs and of RubyPrims.lean,
+mirror the IR's, one host form per kind; only `nil` and `false` are falsy, and
+every condition is a boolean; a block's `return` is not used, a lambda's returns
+from it; left-to-right evaluation; an implicit return only where a body ends and no
+lambda reading a local the function assigns, which `trustOk` checks of every
+counted tree; the exported wrapper passes each argument converted at its
+parameter's type, `evalCallR`), the `-- model:` clauses of the runtime proofs and of RubyPrims.lean,
 and the printer (Leanto/Backend/RubyAst.lean: the text `gen` writes is the tree's
 printed text, the only path for a body, which tests/rb-ast parses back; a
 primitive's form spells the operation its link names). The exported wrapper's

@@ -249,7 +249,7 @@ theorem denPrim_bool_and {t : STy} {hs : Option (List STy)} {ts : List STy} {f :
     (h : denPrimA .bool_and t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 && (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, denMap, denMisc, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -258,7 +258,7 @@ theorem denPrim_bool_or {t : STy} {hs : Option (List STy)} {ts : List STy} {f : 
     (h : denPrimA .bool_or t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 || (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, denMap, denMisc, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -1530,7 +1530,8 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
         rw [this]
         dsimp only
         rw [hres]
-      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char => simp at hd
+      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char | hmap _ _ | hset _ =>
+        simp at hd
   | declare _ _ | var_ _ _ _ | assign _ | loop _ | continue_ | unreachable_ =>
     simp [denB] at hd
 

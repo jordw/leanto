@@ -5,12 +5,12 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: five in TypeScript, Rust, Go, Java and Ruby,
-#      none in the languages with no backend proof; none is under the transcription
-#      hypothesis (`total`, a lambda, was until Leanto/Denote.lean covered lambda-taking
-#      primitives); without --validate, no label is written;
+#      (Leanto/EndToEnd.lean) say so instead: five in every language (TypeScript, Rust,
+#      Go, Java, Ruby and Python); none is under the transcription hypothesis (`total`,
+#      a lambda, was until Leanto/Denote.lean covered lambda-taking primitives); without
+#      --validate, no label is written;
 #   1b. --require-proved refuses, naming each function not proved end to end and its first
-#      failing link, and writes nothing; in Python it refuses all six (no backend proof);
+#      failing link, and writes nothing;
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
 #      Fixtures/ValidateMore.lean, Fixtures/ValidateNormal.lean, Fixtures/ValidateLoop.lean, and gap), the printed
 #      transcription is proved, and with one piece of its text replaced it is tested only
@@ -42,13 +42,13 @@ for lang in ts rb py java go rs; do
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
   h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
-  case "$lang" in ts|rs|go|java|rb) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
+  case "$lang" in ts|rs|go|java|rb|py) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
   if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
     echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
     status=1
   fi
   if [ "$e" != 0 ]; then
-    label="leanto: proved end to end ($(case "$lang" in ts) echo TS;; go) echo Go;; java) echo Java;; rb) echo Ruby;; *) echo Rust;; esac))"
+    label="leanto: proved end to end ($(case "$lang" in ts) echo TS;; go) echo Go;; java) echo Java;; rb) echo Ruby;; py) echo Python;; *) echo Rust;; esac))"
     if [ "$( (grep -rF "$label" "$out" || true) | wc -l)" != "$e" ]; then
       echo "$lang: the end-to-end label is not \"$label\"" >&2
       status=1
@@ -69,10 +69,6 @@ for lang in ts rb py java go rs; do
   if [ "$n" != "$((6 - want_e))" ] || [ -e "$out.req" ]; then
     echo "$lang: --require-proved: $n located errors (expected $((6 - want_e))), or it wrote files:" >&2
     cat "$out.req.err" >&2
-    status=1
-  fi
-  if [ "$lang" = py ] && [ "$(grep -c 'backend: no proof of the Python backend yet' "$out.req.err" || true)" != 6 ]; then
-    echo "py: --require-proved does not give the missing backend proof as the reason for all six" >&2
     status=1
   fi
   if grep -rF "$tested" "$out" | grep -qv "(not transcribed: "; then
@@ -123,6 +119,6 @@ fi
 bash tests/validate/hypothesis.sh || status=1
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 5 end to end in TypeScript, in Rust, in Java, in Go and in Ruby; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 5 end to end in each; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"

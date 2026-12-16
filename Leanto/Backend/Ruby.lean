@@ -737,6 +737,15 @@ partial def bPrim (op : IR.Prim) (as : List IR.Expr) : PM RExpr := do
       let p' := if o == ">>" || o == "<<" then 16 else p
       let lp := if nonAssoc then p' + 1 else p'
       return ← mk [.a 0 (if o == ">>" || o == "<<" then 16 else lp), .s s!" {o} ", .a 1 (p' + 1)] p
+  -- `Nat` subtraction of a local or a literal from one: the runtime's `nat_sub` written in
+  -- place (`a > b ? a - b : 0`, its body: Correctness/Runtime/Ruby.lean, `rb_nat_sub`), which
+  -- reads each operand twice and saves a method call (a list walk's `n - 1`)
+  let atom : IR.Expr → Bool
+    | .var _ | .lit (.nat _) => true
+    | _ => false
+  if let (.nat_sub, [a, b]) := (op, as) then
+    if atom a && atom b then
+      return ← mk [.a 0 11, .s " > ", .a 1 11, .s " ? ", .a 0 14, .s " - ", .a 1 15, .s " : 0"] 5
   if op.name.startsWith "uint" then
     if let some r ← bUint op as then return r
   if let some r ← bSint op as then return r
@@ -762,7 +771,7 @@ partial def bPrim (op : IR.Prim) (as : List IR.Expr) : PM RExpr := do
   | .char_to_nat, [_] | .char_val, [_] => prop "ord"
   | .string_to_list, [_] => mk [.s s!"{← rt "list_of_array"}(", .a 0 19, .s ".chars)"] 19
   | .string_to_utf8, [_] => prop "bytes"
-  | .string_of_list, [_] => mk [.s s!"{← rt "seq_a"}(", .a 0 1, .s ").join"] 19
+  | .string_of_list, [_] => call "string_of_list"
   | .string_singleton, [_] => pass 0
   -- Lists are cons cells ending in nil, inside generated code (runtime.rb, `Cons`)
   | .list_nil, [] => mk [.s "nil"] 20

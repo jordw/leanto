@@ -213,7 +213,7 @@ theorem assign_fold {ty : Types} {p : Program} :
 theorem RepF.vals {ty : Types} : ∀ {vs : List (String × Val)} {tfs : List (String × TVal)},
     RepF ty vs tfs → RepL ty (vs.map (·.2)) (tfs.map (·.2))
   | _, _, .nil => RepL.nil
-  | _, _, .cons _ hv hr => RepL.cons hv (RepF.vals hr)
+  | _, _, .cons _ hv _ _ hr => RepL.cons hv (RepF.vals hr)
 
 theorem evalProps_vals {tp : TProg} : ∀ {n : Nat} {env : Env} {ps : List (String × TExpr)}
     {tfs : List (String × TVal)}, evalProps tp n env ps = some tfs →
@@ -316,11 +316,11 @@ theorem assign_pre {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} 
       ((ps.map (·.1)).zip tvs).foldlM (fun env (q : String × TVal) => setVar env q.1 q.2) tenv =
         some tenv' ∧ REnv ty env' tenv' ∧ fl = .next env' := by
   obtain ⟨vs, env', s0, s1, hmap, hfold, rfl⟩ := ir_assign_inv h
-  obtain ⟨n1, tfs, hprops, hrf⟩ := sim_fields ts (fun q hq => sim_pure hT (he q hq)) hps
+  obtain ⟨n1, tfs, hprops, hrf, -⟩ := sim_fields ts (fun q hq => sim_pure hT (he q hq)) hps
     (hk.mono (Nat.le_succ _)) hr hmap
   have hnames : vs.map (·.1) = ps.map (·.1) := by
     rw [mapM_fst ts hmap, fields_names hps]
-  have hvals := RepF.vals hrf
+  have hvals := RepFV.vals hrf
   obtain ⟨tenv', hfold', hr'⟩ := assign_fold vs _ hvals hr hfold
   rw [hnames] at hfold'
   refine ⟨n1, _, env', tenv', evalProps_vals hprops, ?_, hfold', hr', rfl⟩

@@ -1068,8 +1068,6 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
       rw [hx]
       simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at h
       obtain ⟨⟨⟨⟨⟨rfl, hf1⟩, hf2⟩, hf3⟩, hf4⟩, hk0, he⟩ := h
-      subst hk0
-      apply ESimK.of_any (by rfl)
       have ih : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any e t' he).rep
       intro d env tenv s s' v hk hr hrun
       cases d with
@@ -1079,8 +1077,9 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         obtain ⟨a, s1, ha, h2⟩ := runM_bind_inv _ _ _ _ _ _ hrun
         obtain ⟨n, c, fs, rfl, hlk, rfl⟩ := fieldOf_inv hf1 hf2 hf3 h2
         obtain ⟨n1, ta, he1, hra⟩ := ih _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr ha
-        obtain ⟨tag, tfs, tw, rfl, hlk', hrw⟩ := hra.rec_inv hlk hf4
-        refine ⟨n1 + 1, tw, ?_, hrw⟩
+        obtain ⟨tag, tfs, tw, rfl, hlk', hrw, hkw, hvw⟩ := hra.recK_inv hlk hf4
+        rw [← hT] at hkw hvw
+        refine ⟨n1 + 1, tw, ?_, RepK.mono hk0 ⟨hrw, hkw, hvw⟩⟩
         show (do let r ← evalE tp n1 tenv t'; memberOf r (Leanto.Backend.Common.fieldId f)) = _
         rw [he1]
         simpa [memberOf] using hlk'
@@ -1928,7 +1927,7 @@ theorem chkFs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
   | (m, e) :: fs, (n, t) :: ps, h => by
     simp only [chkFs, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at h
     obtain ⟨⟨⟨rfl, hnt⟩, he⟩, hfs⟩ := h
-    have ih1 : ESim ty _ tp p _ _ _ := (chkE_sim hT hG .any e t he).rep
+    have ih1 : ESimK ty _ tp p _ _ _ _ := chkE_sim hT hG _ e t he
     have ih2 : FsSim ty _ tp p _ _ _ := chkFs_sim hT hG fs ps hfs
     intro d env tenv s s' vs hk hr hrun
     simp only [List.mapM_cons] at hrun
@@ -1941,7 +1940,9 @@ theorem chkFs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     obtain ⟨n2, tfs, hps, hrf⟩ := ih2 _ _ _ _ _ _ hk hr hrest
     have a1 := evalE_mono (Nat.le_max_left n1 n2) he1
     have a2 := evalProps_mono (Nat.le_max_right n1 n2) hps
-    refine ⟨max n1 n2 + 1, _, ?_, RepF.cons hnt hrv hrf⟩
+    obtain ⟨hrv, hkv, hvv⟩ := hrv
+    rw [hT] at hkv hvv
+    refine ⟨max n1 n2 + 1, _, ?_, RepF.cons hnt hrv hkv hvv hrf⟩
     simp [evalProps, a1, a2]
   | [], _ :: _, h | _ :: _, [], h => by simp [chkFs] at h
 termination_by fs _ _ => sizeOf fs
@@ -2589,10 +2590,10 @@ def Checked (ty : Types) (tp : TProg) (p : Program) (okB : Name → Bool)
 
 theorem chkFn_inv {cx : CCx} {tf : TFn} {dec : FnDecl} (h : chkFn cx tf dec = true) :
     tf.decl.params.map (·.1) = dec.params.map (·.1) ∧
-      (∀ pt ∈ dec.params, kindsOf dec pt.1 = paramKindIn dec.body pt.1 pt.2 ∧
+      (∀ pt ∈ dec.params, kindsOf cx.types dec pt.1 = paramKindIn dec.body pt.1 pt.2 ∧
         tyKindOk pt.2 (paramKindIn dec.body pt.1 pt.2) = true) ∧
       tyKindOk dec.ret (tyKind dec.ret) = true ∧
-      chkB { cx with kind := kindsOf dec, ret := tyKind dec.ret } tf.body dec.body = true := by
+      chkB { cx with kind := kindsOf cx.types dec, ret := tyKind dec.ret } tf.body dec.body = true := by
   simp only [chkFn, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ := h
   exact ⟨h1, fun pt hpt => by simpa using h2 pt hpt, h3, h4⟩
@@ -2641,10 +2642,10 @@ theorem check_calls {okB : Name → Bool} {sig : Name → Option (List Kind × K
           have h6 : runM (pure (Eval.coerce dec.ret v0) : EvalM Val) p s2 = .ok (v, s') := h5
           obtain ⟨hr0, -⟩ := runM_pure_ok h6
           have hlenT : targs.length = args.length := hr.length_eq.2.symm
-          have henv := renv_params (Γ := kindsOf dec) (paramKindIn dec.body) dec.params args targs
+          have henv := renv_params (Γ := kindsOf ty dec) (paramKindIn dec.body) dec.params args targs
             hkinds hr
-          let cx' : CCx := { types := ty, ok := okB, sig := sig, kind := kindsOf dec, ret := tyKind dec.ret }
-          have hbs : BlockSim ty (kindsOf dec) (tyKind dec.ret) tp p (fun f => okB f = true)
+          let cx' : CCx := { types := ty, ok := okB, sig := sig, kind := kindsOf ty dec, ret := tyKind dec.ret }
+          have hbs : BlockSim ty (kindsOf ty dec) (tyKind dec.ret) tp p (fun f => okB f = true)
               dec.body tf.body :=
             chkB_sim (cx := cx') rfl (hG cx' rfl rfl) dec.body tf.body hbody
           obtain ⟨n, tfl, hex, hrf⟩ := hbs (hk d (Nat.le_trans (Nat.le_succ d) (Nat.le_succ _))) henv hb
