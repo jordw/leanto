@@ -344,7 +344,7 @@ changed, 116 s**; Examples/ and six Fixtures modules, uncached 263 s, cached
 22 s. The cached count was compared with the uncached one: those 16 modules'
 1,382 verdicts (four languages) are identical, and so are the Examples modules
 sharded against `Examples` as one module (420 of 420). The whole of Fixtures
-was not run uncached (it takes hours): the cached rows are the proved ones.
+was not run uncached (it takes hours), so the rest of its verdicts are not compared.
 
 ## Coverage (Fixtures, which imports Examples)
 
