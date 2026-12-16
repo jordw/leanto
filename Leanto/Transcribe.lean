@@ -606,6 +606,12 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   | "option_get_d", [o, d] =>
     if let (some (.option t), true) := (exprTy? env o, isLiteralTerm d) then
       return s!"({root "Option.getD"} ({← valText env o (some "Option")}) ({← valTextTy env d (some t)}))"
+  -- `xs[i]` on an Array, its bound proved in Lean and erased in the IR: the
+  -- evaluator faults past the end, so `xs[i]!` (Lean's `Vector.get`, the
+  -- only two-argument function of `array_get`, takes a `Vector`)
+  | "array_get", [xs, i] =>
+    if argContainer? env xs == some "Array" then
+      return s!"(({← valText env xs})[{← valText env i}]!)"
   | "index_zero", [] => return "0"
   | "index_add", [i, k] => return s!"({← valText env i} + {← valText env k})"
   | "index_lt", [i, k] => return s!"(decide ({← valText env i} < {← valText env k}))"

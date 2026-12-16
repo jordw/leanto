@@ -550,6 +550,11 @@ def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List S
     | some [.array u, _] => some ⟨[.array u, .nat], fun x => decide (x.1.size ≤ x.2.1)⟩
     | some [.list u, _] => some ⟨[.list u, .nat], fun x => decide (x.1.length ≤ x.2.1)⟩
     | _ => none
+  | .array_get, u =>
+    match hs, u.inh? U.M with
+    | some [.array u', _], some inst =>
+      if u' = u then some ⟨[.array u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
+    | _, _ => none
   | .list_at, u =>
     match hs, u.inh? U.M with
     | some [.array u', _], some inst =>

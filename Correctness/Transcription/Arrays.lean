@@ -64,6 +64,20 @@ theorem getElem!_enc_arr {α : Type} [Inhabited α] (e : α → Val) (xs : Array
     cases hx
     simp
 
+theorem getElem!_enc_arr' {α : Type} [Inhabited α] (e : α → Val) (xs : Array α) (i : Nat) (v : Val)
+    (h : (xs.map e)[i]? = some v) : v = e xs[i]! := by
+  rw [Array.getElem?_map] at h
+  cases hx : xs[i]? with
+  | none => rw [hx] at h; cases h
+  | some a =>
+    rw [hx] at h
+    cases h
+    have hi : i < xs.size := (Array.getElem?_eq_some_iff.mp hx).1
+    rw [getElem!_pos xs i hi]
+    rw [Array.getElem?_eq_getElem hi] at hx
+    cases hx
+    rfl
+
 /-- **An array or cursor primitive is the evaluator's.** -/
 theorem denArr_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List STy}
     {f : Ts U.M ts → t.T U.M}
@@ -114,6 +128,20 @@ theorem denArr_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List S
     split at h
     · arr_run; arr_val
     · arr_run; arr_val
+    · simp at h
+  · -- array_get
+    split at h
+    · rename_i inst _ _
+      split at h
+      · rename_i hu
+        subst hu
+        arr_run
+        split at hr
+        · rename_i w hw
+          obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+          exact getElem!_enc_arr' _ x.1 _ _ hw
+        · exact (runM_failWith_ne hr).elim
+      · simp at h
     · simp at h
   · -- list_at
     split at h
