@@ -16,8 +16,10 @@ inductive V where
 
 /-- How a Lean type's values are core values. -/
 class Enc (α : Type) where
-  enc : α → V
-export Enc (enc)
+  toV : α → V
+/-- A definition of its own, not the class's projection: the kernel then compares two `enc`s by their
+arguments before it unfolds them. -/
+@[reducible] def enc {α : Type} [Enc α] (a : α) : V := Enc.toV a
 
 instance : Enc Nat := ⟨.nat⟩
 instance : Enc String := ⟨.str⟩
@@ -176,61 +178,61 @@ theorem Op.intMod_ok (a b : Int) : Op.intMod.run [enc a, enc b] = some (enc (a %
 theorem Op.intOfNat_ok (a : Nat) : Op.intOfNat.run [enc a] = some (enc (Int.ofNat a)) := rfl
 theorem Op.intToNat_ok (a : Int) : Op.intToNat.run [enc a] = some (enc a.toNat) := rfl
 theorem Op.intLt_ok (a b : Int) [i : Decidable (a < b)] : Op.intLt.run [enc a, enc b] = some (enc (decide (a < b))) := by
-  simp only [Op.run, enc, vBool]; congr
+  simp only [Op.run, enc, Enc.toV, vBool]; congr
 theorem Op.intLe_ok (a b : Int) [i : Decidable (a ≤ b)] : Op.intLe.run [enc a, enc b] = some (enc (decide (a ≤ b))) := by
-  simp only [Op.run, enc, vBool]; congr
+  simp only [Op.run, enc, Enc.toV, vBool]; congr
 theorem Op.intEq_ok (a b : Int) [i : Decidable (a = b)] : Op.intEq.run [enc a, enc b] = some (enc (decide (a = b))) := by
-  simp only [Op.run, enc, vBool]; congr
-theorem Op.uOfNat8_ok (a : Nat) : (Op.uOfNat 8).run [enc a] = some (enc (UInt8.ofNat a)) := by simp [Op.run, enc]
+  simp only [Op.run, enc, Enc.toV, vBool]; congr
+theorem Op.uOfNat8_ok (a : Nat) : (Op.uOfNat 8).run [enc a] = some (enc (UInt8.ofNat a)) := by simp [Op.run, enc, Enc.toV]
 theorem Op.uToNat8_ok (a : UInt8) : (Op.uToNat 8).run [enc a] = some (enc a.toNat) := rfl
 theorem Op.uAdd8_ok (a b : UInt8) : (Op.uAdd 8).run [enc a, enc b] = some (enc (a + b)) := by
-  simp [Op.run, enc, UInt8.toNat_add]
+  simp [Op.run, enc, Enc.toV, UInt8.toNat_add]
 theorem Op.uSub8_ok (a b : UInt8) : (Op.uSub 8).run [enc a, enc b] = some (enc (a - b)) := by
-  simp [Op.run, enc, UInt8.toNat_sub]
+  simp [Op.run, enc, Enc.toV, UInt8.toNat_sub]
 theorem Op.uMul8_ok (a b : UInt8) : (Op.uMul 8).run [enc a, enc b] = some (enc (a * b)) := by
-  simp [Op.run, enc, UInt8.toNat_mul]
+  simp [Op.run, enc, Enc.toV, UInt8.toNat_mul]
 theorem Op.uXor8_ok (a b : UInt8) : (Op.uXor 8).run [enc a, enc b] = some (enc (a ^^^ b)) := by
-  simp [Op.run, enc, UInt8.toNat_xor]
+  simp [Op.run, enc, Enc.toV, UInt8.toNat_xor]
 theorem Op.uShr8_ok (a b : UInt8) : (Op.uShr 8).run [enc a, enc b] = some (enc (a >>> b)) := by
-  simp [Op.run, enc, UInt8.toNat_shiftRight]
-theorem Op.uOfNat16_ok (a : Nat) : (Op.uOfNat 16).run [enc a] = some (enc (UInt16.ofNat a)) := by simp [Op.run, enc]
+  simp [Op.run, enc, Enc.toV, UInt8.toNat_shiftRight]
+theorem Op.uOfNat16_ok (a : Nat) : (Op.uOfNat 16).run [enc a] = some (enc (UInt16.ofNat a)) := by simp [Op.run, enc, Enc.toV]
 theorem Op.uToNat16_ok (a : UInt16) : (Op.uToNat 16).run [enc a] = some (enc a.toNat) := rfl
 theorem Op.uAdd16_ok (a b : UInt16) : (Op.uAdd 16).run [enc a, enc b] = some (enc (a + b)) := by
-  simp [Op.run, enc, UInt16.toNat_add]
+  simp [Op.run, enc, Enc.toV, UInt16.toNat_add]
 theorem Op.uSub16_ok (a b : UInt16) : (Op.uSub 16).run [enc a, enc b] = some (enc (a - b)) := by
-  simp [Op.run, enc, UInt16.toNat_sub]
+  simp [Op.run, enc, Enc.toV, UInt16.toNat_sub]
 theorem Op.uMul16_ok (a b : UInt16) : (Op.uMul 16).run [enc a, enc b] = some (enc (a * b)) := by
-  simp [Op.run, enc, UInt16.toNat_mul]
+  simp [Op.run, enc, Enc.toV, UInt16.toNat_mul]
 theorem Op.uXor16_ok (a b : UInt16) : (Op.uXor 16).run [enc a, enc b] = some (enc (a ^^^ b)) := by
-  simp [Op.run, enc, UInt16.toNat_xor]
+  simp [Op.run, enc, Enc.toV, UInt16.toNat_xor]
 theorem Op.uShr16_ok (a b : UInt16) : (Op.uShr 16).run [enc a, enc b] = some (enc (a >>> b)) := by
-  simp [Op.run, enc, UInt16.toNat_shiftRight]
-theorem Op.uOfNat32_ok (a : Nat) : (Op.uOfNat 32).run [enc a] = some (enc (UInt32.ofNat a)) := by simp [Op.run, enc]
+  simp [Op.run, enc, Enc.toV, UInt16.toNat_shiftRight]
+theorem Op.uOfNat32_ok (a : Nat) : (Op.uOfNat 32).run [enc a] = some (enc (UInt32.ofNat a)) := by simp [Op.run, enc, Enc.toV]
 theorem Op.uToNat32_ok (a : UInt32) : (Op.uToNat 32).run [enc a] = some (enc a.toNat) := rfl
 theorem Op.uAdd32_ok (a b : UInt32) : (Op.uAdd 32).run [enc a, enc b] = some (enc (a + b)) := by
-  simp [Op.run, enc, UInt32.toNat_add]
+  simp [Op.run, enc, Enc.toV, UInt32.toNat_add]
 theorem Op.uSub32_ok (a b : UInt32) : (Op.uSub 32).run [enc a, enc b] = some (enc (a - b)) := by
-  simp [Op.run, enc, UInt32.toNat_sub]
+  simp [Op.run, enc, Enc.toV, UInt32.toNat_sub]
 theorem Op.uMul32_ok (a b : UInt32) : (Op.uMul 32).run [enc a, enc b] = some (enc (a * b)) := by
-  simp [Op.run, enc, UInt32.toNat_mul]
+  simp [Op.run, enc, Enc.toV, UInt32.toNat_mul]
 theorem Op.uXor32_ok (a b : UInt32) : (Op.uXor 32).run [enc a, enc b] = some (enc (a ^^^ b)) := by
-  simp [Op.run, enc, UInt32.toNat_xor]
+  simp [Op.run, enc, Enc.toV, UInt32.toNat_xor]
 theorem Op.uShr32_ok (a b : UInt32) : (Op.uShr 32).run [enc a, enc b] = some (enc (a >>> b)) := by
-  simp [Op.run, enc, UInt32.toNat_shiftRight]
-theorem Op.uOfNat64_ok (a : Nat) : (Op.uOfNat 64).run [enc a] = some (enc (UInt64.ofNat a)) := by simp [Op.run, enc]
+  simp [Op.run, enc, Enc.toV, UInt32.toNat_shiftRight]
+theorem Op.uOfNat64_ok (a : Nat) : (Op.uOfNat 64).run [enc a] = some (enc (UInt64.ofNat a)) := by simp [Op.run, enc, Enc.toV]
 theorem Op.uToNat64_ok (a : UInt64) : (Op.uToNat 64).run [enc a] = some (enc a.toNat) := rfl
 theorem Op.uAdd64_ok (a b : UInt64) : (Op.uAdd 64).run [enc a, enc b] = some (enc (a + b)) := by
-  simp [Op.run, enc, UInt64.toNat_add]
+  simp [Op.run, enc, Enc.toV, UInt64.toNat_add]
 theorem Op.uSub64_ok (a b : UInt64) : (Op.uSub 64).run [enc a, enc b] = some (enc (a - b)) := by
-  simp [Op.run, enc, UInt64.toNat_sub]
+  simp [Op.run, enc, Enc.toV, UInt64.toNat_sub]
 theorem Op.uMul64_ok (a b : UInt64) : (Op.uMul 64).run [enc a, enc b] = some (enc (a * b)) := by
-  simp [Op.run, enc, UInt64.toNat_mul]
+  simp [Op.run, enc, Enc.toV, UInt64.toNat_mul]
 theorem Op.uXor64_ok (a b : UInt64) : (Op.uXor 64).run [enc a, enc b] = some (enc (a ^^^ b)) := by
-  simp [Op.run, enc, UInt64.toNat_xor]
+  simp [Op.run, enc, Enc.toV, UInt64.toNat_xor]
 theorem Op.uShr64_ok (a b : UInt64) : (Op.uShr 64).run [enc a, enc b] = some (enc (a >>> b)) := by
-  simp [Op.run, enc, UInt64.toNat_shiftRight]
+  simp [Op.run, enc, Enc.toV, UInt64.toNat_shiftRight]
 theorem Op.strLt_ok (a b : String) [i : Decidable (a < b)] : Op.strLt.run [enc a, enc b] = some (enc (decide (a < b))) := by
-  simp only [Op.run, enc, vBool]; congr
+  simp only [Op.run, enc, Enc.toV, vBool]; congr
 theorem Op.strChars_ok (a : String) : Op.strChars.run [enc a] = some (enc a.toList) := rfl
 theorem V.chars?_enc : ∀ cs : List Char, V.chars? (enc cs) = some cs
   | [] => rfl
@@ -259,16 +261,16 @@ theorem Op.arrToList_ok {α} [Enc α] (xs : Array α) : Op.arrToList.run [enc xs
   | cons x t ih => exact congrArg (fun r => V.con 1 [enc x, r]) ih
 theorem Op.arrEmpty_ok {α} [Enc α] (t : Ty) : (Op.arrEmpty t).run [] = some (enc (#[] : Array α)) := rfl
 theorem Op.arrSize_ok {α} [Enc α] (xs : Array α) : Op.arrSize.run [enc xs] = some (enc xs.size) := by
-  simp [Op.run, enc]
+  simp [Op.run, enc, Enc.toV]
 theorem Op.arrGet_ok {α} [Enc α] (xs : Array α) (i : Nat) (h : i < xs.size) :
     Op.arrGet.run [enc xs, enc i] = some (enc xs[i]) := by
-  simp [Op.run, enc, h]
+  simp [Op.run, enc, Enc.toV, h]
 theorem Op.arrSet_ok {α} [Enc α] (xs : Array α) (i : Nat) (x : α) (h : i < xs.size) :
     Op.arrSet.run [enc xs, enc i, enc x] = some (enc (xs.set i x h)) := by
-  simp [Op.run, enc, h]
+  simp [Op.run, enc, Enc.toV, h]
 theorem Op.arrPush_ok {α} [Enc α] (xs : Array α) (x : α) :
     Op.arrPush.run [enc xs, enc x] = some (enc (xs.push x)) := by
-  simp [Op.run, enc]
+  simp [Op.run, enc, Enc.toV]
 
 /-- `if h : c then x else y`. -/
 theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x : c → α} {y : ¬c → α}

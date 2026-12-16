@@ -66,6 +66,7 @@ def get? [Key α] (m : Map α β) (k : α) : Option β :=
   match m with
   | leaf => none
   | node _ a b l r => if Key.lt k a then l.get? k else if Key.lt a k then r.get? k else some b
+def getD [Key α] (m : Map α β) (k : α) (d : β) : β := (m.get? k).getD d
 def contains [Key α] (m : Map α β) (k : α) : Bool :=
   match m with
   | leaf => false
@@ -77,6 +78,7 @@ def insert [Key α] (m : Map α β) (k : α) (v : β) : Map α β :=
     if Key.lt k a then balance a b (l.insert k v) r
     else if Key.lt a k then balance a b l (r.insert k v)
     else node n k v l r
+instance : EmptyCollection (Map α β) := ⟨empty⟩
 /-- The first entry, and the rest. -/
 def popFirst : Map α β → Option ((α × β) × Map α β)
   | leaf => none
@@ -147,6 +149,61 @@ theorem zipWith_go {γ : Type} (f : α → β → γ) (xs : List α) : ∀ ys ac
   induction xs with
   | nil => intro ys acc; simp [zipWith]
   | cons x _ ih => intro ys acc; cases ys <;> simp [zipWith, ih]
+def merge (le : α → α → Bool) (acc : List α) : List α → List α → List α
+  | [], ys => acc.reverseAux ys
+  | xs, [] => acc.reverseAux xs
+  | x :: xs, y :: ys => if le x y then merge le (x :: acc) xs (y :: ys) else merge le (y :: acc) (x :: xs) ys
+theorem merge_go (le : α → α → Bool) (xs ys : List α) (acc : List α) :
+    merge le acc xs ys = acc.reverse ++ List.merge xs ys le := by
+  fun_induction merge le acc xs ys <;> simp_all [List.merge, List.reverseAux_eq]
+theorem merge_eq (xs ys : List α) (le : α → α → Bool) : List.merge xs ys le = merge le [] xs ys := by simp [merge_go]
+theorem mergeSort_eq (xs : List α) (le : α → α → Bool) : xs.mergeSort le = if xs.length ≤ 1 then xs else
+    List.merge ((xs.take ((xs.length + 1) / 2)).mergeSort le) ((xs.drop ((xs.length + 1) / 2)).mergeSort le) le := by
+  match xs with
+  | [] => simp
+  | [a] => simp
+  | a :: b :: xs =>
+    rw [if_neg (by simp)]
+    conv => lhs; rw [List.mergeSort]
+    simp [List.MergeSort.Internal.splitInTwo_fst, List.MergeSort.Internal.splitInTwo_snd]
+theorem getLast_eq (xs : List α) : xs.getLast? = xs.foldl (fun _ x => some x) none := by
+  have : ∀ (xs : List α) (o : Option α), xs.foldl (fun _ x => some x) o = if xs = [] then o else xs.getLast? := by
+    intro xs
+    induction xs with
+    | nil => intro o; simp
+    | cons x xs ih =>
+      intro o; rw [List.foldl_cons, ih]
+      cases xs <;> simp [List.getLast?_cons]
+  rw [this]; split <;> simp_all
+theorem arrAppend (xs ys : Array α) : xs.append ys = (xs.toList ++ ys.toList).toArray := by
+  apply Array.toList_inj.mp; simp
+theorem arrExtract (xs : Array α) (a b : Nat) : xs.extract a b = ((xs.toList.drop a).take (b - a)).toArray := by
+  apply Array.toList_inj.mp; simp [List.extract_eq_take_drop]
+theorem arrSetBang (xs : Array α) (i : Nat) (x : α) : xs.set! i x = if h : i < xs.size then xs.set i x h else xs := by
+  simp only [Array.set!, Array.setIfInBounds]
+theorem arrModify (xs : Array α) (i : Nat) (f : α → α) :
+    xs.modify i f = if h : i < xs.size then xs.set i (f xs[i]) h else xs := by
+  apply Array.ext
+  · split <;> simp
+  · intro j h1 h2
+    rw [Array.getElem_modify]
+    split
+    · rename_i e; subst e
+      have hj : i < xs.size := by simpa using h1
+      simp [hj]
+    · split <;> simp_all [Array.getElem_set]
+theorem arrEraseBang (xs : Array α) (i : Nat) : xs.eraseIdx! i = if i < xs.size then (xs.toList.eraseIdx i).toArray else #[] := by
+  unfold Array.eraseIdx!
+  split
+  · apply Array.toList_inj.mp; simp [*]
+  · rfl
+theorem arrAll (xs : Array α) (p : α → Bool) : xs.all p = xs.toList.all p := by simp
+theorem arrAny (xs : Array α) (p : α → Bool) : xs.any p = xs.toList.any p := by simp
+theorem arrFoldl (f : β → α → β) (i : β) (xs : Array α) : xs.foldl f i = xs.toList.foldl f i := by simp
+theorem arrFilter (p : α → Bool) (xs : Array α) : xs.filter p = (xs.toList.filter p).toArray := by
+  apply Array.toList_inj.mp; simp
+theorem arrContains [BEq α] (xs : Array α) (a : α) : xs.contains a = xs.toList.contains a := by simp
+theorem arrIsEmpty (xs : Array α) : xs.isEmpty = decide (xs.size = 0) := rfl
 theorem take_eq (n : Nat) (xs : List α) : xs.take n = take [] n xs := by simp [take_go]
 theorem takeWhile_eq (p : α → Bool) (xs : List α) : xs.takeWhile p = takeWhile p [] xs := by simp [takeWhile_go]
 theorem zipWith_eq {γ : Type} (f : α → β → γ) (xs : List α) (ys : List β) : xs.zipWith f ys = zipWith f [] xs ys := by simp [zipWith_go]
@@ -282,6 +339,12 @@ theorem strCompare (a b : String) : compare a b = if a < b then .lt else if a = 
       | eq => exact absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mp hc) e
       | gt => rfl
 theorem bne_ {α : Type} [BEq α] (a b : α) : (a != b) = !(a == b) := rfl
+theorem arrGetBang {α : Type} [Inhabited α] (xs : Array α) (i : Nat) : xs[i]! = if h : i < xs.size then xs[i] else default := by
+  split <;> simp_all
+theorem listGetBang {α : Type} [Inhabited α] (xs : List α) (i : Nat) : xs[i]! = xs.getD i default := by simp [List.getD]
+theorem arrEq {α : Type} [BEq α] (xs ys : Array α) : (xs == ys) = (xs.toList == ys.toList) := by simp
+theorem natZero : Nat.zero = 0 := rfl
+theorem natSucc (n : Nat) : Nat.succ n = n + 1 := rfl
 theorem natCast (n : Nat) : @Nat.cast Int instNatCastInt n = Int.ofNat n := rfl
 theorem natCast' (n : Nat) : @IntCast.intCast Int instIntCastInt (Int.ofNat n) = Int.ofNat n := rfl
 theorem ofNat_val {n : Nat} (h : n < 55296) : (Char.ofNat n).val.toNat = n := by
@@ -329,7 +392,9 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
   (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
   (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
-  (``bne, none, ``AsOp.bne_), (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
+  (``bne, none, ``AsOp.bne_), (``Nat.zero, none, ``AsOp.natZero), (``Nat.succ, none, ``AsOp.natSucc), (``Array.all, none, ``Loop.arrAll), (``Array.any, none, ``Loop.arrAny), (``Array.isEmpty, none, ``Loop.arrIsEmpty),
+  (``Array.foldl, none, ``Loop.arrFoldl), (``Array.filter, none, ``Loop.arrFilter), (``Array.contains, none, ``Loop.arrContains), (``GetElem?.getElem!, some ``Array, ``AsOp.arrGetBang), (``GetElem?.getElem!, some ``List, ``AsOp.listGetBang),
+  (``BEq.beq, some ``Array, ``AsOp.arrEq), (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
   (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
   (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
   (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
@@ -339,7 +404,10 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
 def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.length, ``Loop.length_eq), (``List.map, ``Loop.map_eq), (``List.filter, ``Loop.filter_eq),
   (``List.filterMap, ``Loop.filterMap_eq), (``List.flatMap, ``Loop.flatMap_eq), (``List.append, ``Loop.append_eq),
-  (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq),
+  (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq), (``List.getLast?, ``Loop.getLast_eq),
+  (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq), (``Array.append, ``Loop.arrAppend),
+  (``Array.extract, ``Loop.arrExtract), (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
+  (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
 
 end Small

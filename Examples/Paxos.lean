@@ -198,12 +198,10 @@ def onNack (n : Node) (b : Ballot) (promised : Ballot) : Node :=
   | none => c
 
 /-- Every node proposes its own value (`"v0"`, `"v1"`, …) at the start. -/
-@[leanto] def Cluster.init (cfg : Config) (seed : UInt64) : Cluster := Id.run do
+@[leanto] def Cluster.init (cfg : Config) (seed : UInt64) : Cluster :=
   let ids := List.range cfg.size
-  let mut c : Cluster := { nodes := (ids.map fun i => Node.init i ids).toArray, inflight := [], seed }
-  for i in ids do
-    c := c.apply i (.propose s!"v{i}")
-  return c
+  ids.foldl (fun c i => c.apply i (.propose s!"v{i}"))
+    { nodes := (ids.map fun i => Node.init i ids).toArray, inflight := [], seed }
 
 /-- One scheduler step: fire a timeout, or deliver or drop a random packet. -/
 @[leanto] def Cluster.tick (cfg : Config) (c : Cluster) : Cluster :=

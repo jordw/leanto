@@ -283,16 +283,23 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
     out := out ++ [n]
   return out
 
+initialize registerTraceClass `small.time
+
 open Elab Command in
 /-- `#small_ts "file.ts" f g`: prove `f`, `g` and what they call, Lean to TypeScript, and write the TypeScript. -/
 elab "#small_ts " file:str ids:ident+ : command => liftTermElabM do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
+  let t0 ← IO.monoMsNow
   let st ← translateAll roots
+  let t1 ← IO.monoMsNow
   let base := roots.head! ++ `module
   let text ← moduleText st roots "./rt.ts"
-  for t in st.types do ensureEnc t.lean
+  let t2 ← IO.monoMsNow
   proveAll base st false
+  let t3 ← IO.monoMsNow
   let thms ← proveTS base st roots
+  let t4 ← IO.monoMsNow
+  trace[small.time] "translate {t1 - t0} ms, TypeScript {t2 - t1} ms, prove {t3 - t2} ms, prove TypeScript {t4 - t3} ms"
   IO.FS.writeFile file.getString text
   logInfo m!"proved from Lean to TypeScript, {st.fns.size} functions: {thms}\n{← inferType (mkConst thms.head!)}"
 
