@@ -177,8 +177,11 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    `int_add sub mul div mod eq lt le neg repr of_nat to_nat nat_abs`, `list_nil cons`, `bool_not and
    or`, tuples (`prod_mk fst snd`), `string_append eq push length`, `char_eq lt le to_nat of_nat`,
    `list_map foldl filter all any sum length append head head_d last reverse take dropn erase_idx
-   range`, `option_none some get_d is_none map`, `except_ok error`, `array_push get_d extract`, and
-   the unsigned `uint8/16/32/64` `add sub mul div mod eq lt le to_nat of_nat`. Where the runtime has
+   range`, `option_none some get_d is_none map`, `except_ok error`, `array_push get_d extract`, the
+   unsigned `uint8/16/32/64` `add sub mul div mod eq lt le to_nat of_nat`, and (2026-12-16) `string_to_list
+   string_of_list panic panic_unless list_get_bang array_size array_empty array_get array_set array_modify
+   list_is_empty char_val enum_eq option_is_some list_find partition foldr zip zip_with filter_map
+   string_intercalate`, the float operations and the signed `sint8/16/32/64` operations. Where the runtime has
    no function (a Rust operator, a tuple, `Some`), the link is to a `-- model:` definition citing the
    Rust reference; a function that takes a closure (`map`, `fold`, `filter`, `all`, `any`,
    `option_map`) is linked for every host closure that *denotes* the IR closure (agrees with it
