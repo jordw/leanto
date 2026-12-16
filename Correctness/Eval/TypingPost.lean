@@ -57,6 +57,20 @@ theorem post_ite {α : Type} {c : Prop} [Decidable c] {x y : EvalM α} {Q : α �
   · exact hx
   · exact hy
 
+/-- Two lists related pointwise (a type and a value each): what a
+primitive's operands are, against its signature. -/
+inductive All2 (R : Ty → Val → Prop) : List Ty → List Val → Prop where
+  | nil : All2 R [] []
+  | cons {t : Ty} {v : Val} {ts : List Ty} {vs : List Val} : R t v → All2 R ts vs → All2 R (t :: ts) (v :: vs)
+
+theorem All2.cons_inv {R : Ty → Val → Prop} {t : Ty} {ts : List Ty} {vs : List Val}
+    (h : All2 R (t :: ts) vs) : ∃ v vs', vs = v :: vs' ∧ R t v ∧ All2 R ts vs' := by
+  cases h with
+  | cons hv h => exact ⟨_, _, rfl, hv, h⟩
+
+theorem All2.nil_inv {R : Ty → Val → Prop} {vs : List Val} (h : All2 R [] vs) : vs = [] := by
+  cases h; rfl
+
 /-! ## The operand readers -/
 
 theorem post_natOf (v : Val) : Post (natOf v) (fun n => v = .nat n) := by
