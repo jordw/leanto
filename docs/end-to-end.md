@@ -302,18 +302,17 @@ location and a reason. The tree keeps the IR's local and call names
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
 
-**Coverage** (measured 2026-12-15 on the tree merged with link 1's
-denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
-44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
-proved end to end with no hypothesis** and **180 (18.3%) under the
-transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
-rest:
+**Coverage** (measured 2026-12-16, `gen Fixtures --to java --validate` with
+`LEANTO_E2E_LOG`, 113 linked primitives): of 984 exported Fixtures functions,
+**44 (4.5%) proved end to end with no hypothesis** and **309 (31.4%) under the
+transcription hypothesis**, 353 (35.9%) in all (2026-12-15, with 44 linked
+primitives: 44 and 180). The first failing link of the rest:
 
 | link | functions | largest reasons |
 |---|---|---|
-| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
+| hypothesis | 309 | `f_ir` not shown to be its IR's denotation: a parameter type 175, a result type 59, a form, primitive or call 58, kernel recursion depth 17 |
 | transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
-| runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
+| runtime | 167 | unlinked primitive: `array_size` 5, `float_to_bits` 4, `list_merge_sort` 3, `float_mul` 3, `float_div` 3, `string_intercalate` 2, `sint64_div` 2, `sint64_mod` 2, `sint64_of_nat` 2, `sint8_add` 2 |
 | passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
 | target | 0 | every Java tree `chkFn` sees checks |
 
