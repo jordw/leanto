@@ -217,6 +217,34 @@ def DenotesP (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs :
 /-- A host predicate `g` denotes the IR closure, for `any` and `all` (the same). -/
 abbrev DenotesQ := DenotesP
 
+/- source: runtime/rs/rt.rs
+pub fn panic<T>(msg: &str, d: T) -> T {
+    eprintln!("{msg}");
+    d
+}
+-/
+-- model: `eprintln!` writes its text to standard error and evaluates to `()`; the function's value
+-- is `d`. The message takes no part in the value.
+def rsPanic {α β : Type} (_msg : β) (d : α) : α := d
+
+-- model: `#[derive(PartialEq)]` on an enum whose variants have no fields (the Reference, "Derive";
+-- `core::cmp::PartialEq`): two values are equal iff they are the same variant.
+def hostEnumEq (c d : String) : Bool := c == d
+
+-- model: `Option::is_some` (core::option): whether the option holds a value.
+def hostIsSome (o : Option Val) : Bool := o.isSome
+
+/-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
+to an element and an accumulator (in that order) and returns, `g` returns that value. -/
+def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ x ∈ xs, ∀ a, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [x, a]) p s1 = .ok (y, s2) → g x a = y
+
+/-- A host closure `g` denotes the IR closure `f` on the pairs `zip` makes. -/
+def DenotesZ (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs ys : List Val)
+    (g : Val → Val → Val) : Prop :=
+  ∀ q ∈ xs.zip ys, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [q.1, q.2]) p s1 = .ok (y, s2) → g q.1 q.2 = y
+
 /-- A binary `uN` primitive is the host's `f` (on operands in range). -/
 def UBin (op : String) (w : Nat) (f : Nat → Nat → Nat) : Prop :=
   wOk w → ∀ (a b : Nat), a < 2 ^ w → b < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
@@ -474,6 +502,49 @@ def RustLink : Prim → Prop
   | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') →
       v = .uint 32 (hostCharU32 c)
+  | .enum_eq => ∀ (t : Name) (c : String) (fs : List (String × Val)) (t' : Name) (d : String)
+      (fs' : List (String × Val)) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), fs = [] → fs' = [] →
+      runM (evalPrim ap .enum_eq [.rec_ t c fs, .rec_ t' d fs']) p s = .ok (v, s') →
+      v = .bool (hostEnumEq c d)
+  | .panic => ∀ (m d : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .panic [m, d]) p s = .ok (v, s') → v = rsPanic m d
+  | .option_is_some => ∀ (o : Option Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .option_is_some [.opt o]) p s = .ok (v, s') →
+      v = .bool (hostIsSome o)
+  | .list_find => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_find [f, .list xs]) p s = .ok (v, s') → v = .opt (listFind xs g)
+  | .list_partition => ∀ (f : Val) (xs : List Val) (g : Val → Bool) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), DenotesP ap p f xs g →
+      runM (evalPrim ap .list_partition [f, .list xs]) p s = .ok (v, s') →
+      v = .prod (.list (listPartition xs g).1) (.list (listPartition xs g).2)
+  | .list_foldr => ∀ (f init : Val) (xs : List Val) (g : Val → Val → Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val), Denotes2R ap p f xs g →
+      runM (evalPrim ap .list_foldr [f, init, .list xs]) p s = .ok (v, s') → v = listFoldr xs init g
+  | .list_zip => ∀ (xs ys : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .list_zip [.list xs, .list ys]) p s = .ok (v, s') →
+      v = .list ((listZip xs ys).map fun q => .prod q.1 q.2)
+  | .list_zip_with => ∀ (f : Val) (xs ys : List Val) (g : Val → Val → Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val), DenotesZ ap p f xs ys g →
+      runM (evalPrim ap .list_zip_with [f, .list xs, .list ys]) p s = .ok (v, s') →
+      v = .list (listZipWith xs ys g)
+  | .list_filter_map => ∀ (f : Val) (xs : List Val) (g : Val → Option Val)
+      (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      Denotes1 ap p f xs (fun x => .opt (g x)) →
+      runM (evalPrim ap .list_filter_map [f, .list xs]) p s = .ok (v, s') → v = .list (listFilterMap xs g)
+  | .array_set => ∀ (xs : List Val) (i : N) (x : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), i.Ok → HostLen xs.length →
+      runM (evalPrim ap .array_set [.array xs.toArray, .nat i.val, x]) p s = .ok (v, s') →
+      v = .array (listSet xs i x).toArray
+  | .array_modify => ∀ (xs : List Val) (i : N) (f : Val) (g : Val → Val) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val), i.Ok → HostLen xs.length → Denotes1 ap p f xs g →
+      runM (evalPrim ap .array_modify [.array xs.toArray, .nat i.val, f]) p s = .ok (v, s') →
+      v = .array (listModify xs i g).toArray
+  | .string_intercalate => ∀ (sep : String) (xs : List String) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s = .ok (v, s') →
+      v = .str (strIntercalate sep xs)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1208,6 +1279,241 @@ theorem link_list_get_bang : RustLink .list_get_bang := by
   rw [arms_ret e h, listGetD_correct hi xs d hl]
   simp [List.getD_eq_getElem?_getD]
 
+theorem find_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).find? (·.2) |>.map (·.1)) = xs.find? g := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.find?_cons, hg, ih]
+
+theorem filter_not_zip (g : Val → Bool) :
+    ∀ xs : List Val, ((xs.zip (xs.map g)).filter (!·.2) |>.map (·.1)) = xs.filter (fun x => !g x) := by
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
+
+theorem foldrM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val} :
+    ∀ (xs : List Val) (init : Val) (s : EvalState) (v : Val) (s' : EvalState),
+      Denotes2R ap p f xs g →
+      runM (xs.foldrM (fun x acc => ap f [x, acc]) init) p s = .ok (v, s') →
+      v = xs.foldr g init := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro init s v s' _ h
+    simp only [List.foldrM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro init s v s' hd h
+    simp only [List.foldrM_cons] at h
+    obtain ⟨a, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have ha := ih init s a s1 (fun y hy a' s1' s2' z hz => hd y (List.mem_cons_of_mem _ hy) a' s1' s2' z hz) h1
+    have := hd x List.mem_cons_self a s1 s' v h2
+    rw [List.foldr_cons, ← ha]
+    exact this.symm
+
+theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
+    ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
+      Denotes1 ap p f xs (fun x => .opt (g x)) →
+      runM (xs.mapM fun x => do optOf (← ap f [x])) p s = .ok (rs, s') → rs = xs.map g := by
+  intro xs
+  induction xs with
+  | nil =>
+    intro s rs s' _ h
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | cons x xs ih =>
+    intro s rs s' hd h
+    simp only [List.mapM_cons] at h
+    obtain ⟨y, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨ys, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    obtain ⟨w, s0, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h1
+    obtain ⟨hy, -⟩ := optOf_ok' h6
+    have hw := hd x List.mem_cons_self s s0 w h5
+    have hys := ih s1 ys s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
+    rw [hys]
+    have : Val.opt y = Val.opt (g x) := by rw [← hy, ← hw]
+    cases this
+    rfl
+
+theorem mapM_strOf (xs : List String) (p : Program) (s : EvalState) :
+    runM ((xs.map Val.str).mapM strOf) p s = .ok (xs, s) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.map_cons, List.mapM_cons]
+    rw [runM_bind_ok _ _ p s x s rfl]
+    show runM ((xs.map Val.str).mapM strOf >>= fun ys => pure (x :: ys)) p s = _
+    rw [runM_bind_ok _ _ p s xs s ih]
+    rfl
+
+theorem string_intercalate_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState)
+    (sep : String) (xs : List String) :
+    runM (evalPrimArms ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s =
+      .ok (.str (String.intercalate sep xs), s) := by
+  unfold evalPrimArms; dsimp only
+  show runM (((xs.map Val.str).mapM strOf) >>= fun parts => pure (Val.str (String.intercalate sep parts))) p s = _
+  rw [runM_bind_ok _ _ p s xs s (mapM_strOf xs p s)]
+  rfl
+
+theorem link_enum_eq : RustLink .enum_eq := by
+  intro t c fs t' d fs' ap p s s' v _ _ h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_panic : RustLink .panic := by
+  intro m d ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_option_is_some : RustLink .option_is_some := by
+  intro o ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_list_find : RustLink .list_find := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show _ = Val.opt _
+  rw [listFind_correct, ← find_zip]
+
+theorem link_list_partition : RustLink .list_partition := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨keep, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := keep_denotes xs s keep s2 hd h3
+  subst this
+  show Val.prod (Val.list _) (Val.list _) = _
+  rw [listPartition_correct, filter_zip, filter_not_zip]
+
+theorem link_list_foldr : RustLink .list_foldr := by
+  intro f init xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have h1' : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases h1'
+  rw [listFoldr_correct]
+  exact foldrM_denotes xs init s v s' hd h2
+
+theorem link_list_zip : RustLink .list_zip := by
+  intro xs ys ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  show Val.list _ = Val.list _
+  rw [listZip_correct]
+
+theorem map_zip_eq_zipWith {α β γ : Type} (g : α → β → γ) :
+    ∀ (xs : List α) (ys : List β), (xs.zip ys).map (fun q => g q.1 q.2) = List.zipWith g xs ys
+  | [], _ => rfl
+  | _ :: _, [] => rfl
+  | x :: xs, y :: ys => by
+    simp only [List.zip_cons_cons, List.map_cons, List.zipWith_cons_cons]
+    rw [map_zip_eq_zipWith g xs ys]
+
+theorem link_list_zip_with : RustLink .list_zip_with := by
+  intro f xs ys g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨as, a1⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨⟨bs, a2⟩, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((as, a1), s1) := h1
+  have e2 : (Except.ok ((ys, false), s1) : Res (List Val × Bool)) = .ok ((bs, a2), s2) := h3
+  cases e1; cases e2
+  obtain ⟨rs, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+  have hm := mapM_det (g := fun q : Val × Val => g q.1 q.2) (xs.zip ys) _ rs s3 (by
+    intro q hq t1 t2 y hy
+    exact (hd q hq t1 t2 y hy).symm) h5
+  rw [hm, listZipWith_correct, map_zip_eq_zipWith]
+  rfl
+
+theorem link_list_filter_map : RustLink .list_filter_map := by
+  intro f xs g ap p s s' v hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨ys, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  have e1 : (Except.ok ((xs, false), s) : Res (List Val × Bool)) = .ok ((ys, arr), s1) := h1
+  cases e1
+  obtain ⟨rs, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  have := mapM_opt xs s rs s2 hd h3
+  rw [this, listFilterMap_correct]
+  show Val.list _ = Val.list _
+  congr 1
+  rw [List.filterMap_map]
+  simp [Function.comp_def]
+
+theorem link_array_set : RustLink .array_set := by
+  intro xs i x ap p s s' v hi hl h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, hs2⟩ := natOf_ok h3
+  cases hk; subst hs2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+  rw [listSet_correct hi xs x hl]
+  show Val.array _ = Val.array _
+  congr 1
+  by_cases hlt : i.val < xs.length
+  · simp [hlt, Array.set!, Array.setIfInBounds]
+  · simp [hlt]
+    exact (List.set_eq_of_length_le (by omega)).symm
+
+theorem link_array_modify : RustLink .array_modify := by
+  intro xs i f g ap p s s' v hi hl hd h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨arr, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rfl, hs⟩ := runM_pure_ok' (show runM (pure xs.toArray : EvalM (Array Val)) p s = .ok (arr, s1) from h1)
+  subst hs
+  obtain ⟨k, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨hk, hs2⟩ := natOf_ok h3
+  cases hk; subst hs2
+  rw [listModify_correct hi xs g hl]
+  by_cases hlt : i.val < xs.length
+  · have hsz : i.val < xs.toArray.size := by simpa using hlt
+    rw [dif_pos hsz] at h4
+    obtain ⟨y, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h4
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h6
+    have hy := hd xs[i.val] (List.getElem_mem hlt) _ _ y h5
+    simp [hlt, ← hy, Array.set!, Array.setIfInBounds]
+  · have hsz : ¬ i.val < xs.toArray.size := by simpa using hlt
+    rw [dif_neg hsz] at h4
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    simp [hlt]
+
+theorem link_string_intercalate : RustLink .string_intercalate := by
+  intro sep xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [string_intercalate_run] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, strIntercalate_spec]
+
 theorem link_list_sum : RustLink .list_sum := by
   constructor
   · intro l hl ap p s s' v h
@@ -1614,6 +1920,18 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case array_size => exact link_array_size
   case list_is_empty => exact link_list_is_empty
   case char_val => exact link_char_val
+  case enum_eq => exact link_enum_eq
+  case panic => exact link_panic
+  case option_is_some => exact link_option_is_some
+  case list_find => exact link_list_find
+  case list_partition => exact link_list_partition
+  case list_foldr => exact link_list_foldr
+  case list_zip => exact link_list_zip
+  case list_zip_with => exact link_list_zip_with
+  case list_filter_map => exact link_list_filter_map
+  case array_set => exact link_array_set
+  case array_modify => exact link_array_modify
+  case string_intercalate => exact link_string_intercalate
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by

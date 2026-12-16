@@ -475,6 +475,22 @@ func PanicUnless[T any](ok bool, msg string, v T) T {
 -- whether `ok` holds or not (the Go specification, "If statements"). The message takes no part in the value.
 def goPanicUnless {α β : Type} (_ok : Bool) (_msg : β) (v : α) : α := v
 
+-- model: Go `==` on values of a defined integer type (the Go specification, "Comparison operators"):
+-- the generated Go writes a constructor of an enum-like inductive as a constant of one
+-- `const` block of that type, one value per constructor, so two are equal iff they are the same
+-- constructor.
+def goEnumEq (c d : String) : Bool := c == d
+
+/- source: runtime/go/rt/rt.go
+func Panic[T any](msg string, d T) T {
+	fmt.Fprintln(os.Stderr, msg)
+	return d
+}
+-/
+-- model: `fmt.Fprintln` writes its operands and a newline to the writer and returns the count and an
+-- error, which the statement discards; the function returns `d`. The message takes no part in the value.
+def goPanic {α β : Type} (_msg : β) (d : α) : α := d
+
 -- model: `[]rune(s)` (the Go specification, "Conversions from string to a slice of runes"): the
 -- string's Unicode code points, in order. A Lean string is well-formed, so no byte is replaced
 -- by U+FFFD.
@@ -483,17 +499,6 @@ def goRunes (s : String) : List Char := s.toList
 -- model: `uint32(c)` for a `rune` (the Go specification, "Conversions between integer types"): a
 -- code point is a non-negative `int32`, so the conversion keeps its value.
 def goCharU32 (c : Char) : Nat := c.val.toNat
-
-/-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
-to an element and an accumulator (in that order) and returns, `g` returns that value. -/
-def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
-    (g : Val → Val → Val) : Prop :=
-  ∀ x ∈ xs, ∀ a, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [x, a]) p s1 = .ok (y, s2) → g x a = y
-
-/-- A host closure `g` denotes the IR closure `f` on the pairs `zip` makes. -/
-def DenotesZ (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs ys : List Val)
-    (g : Val → Val → Val) : Prop :=
-  ∀ q ∈ xs.zip ys, ∀ (s1 s2 : EvalState) (y : Val), runM (ap f [q.1, q.2]) p s1 = .ok (y, s2) → g q.1 q.2 = y
 
 /-! ## The link of each primitive -/
 
@@ -950,6 +955,13 @@ def GoLink : Prim → Prop
       fs.lookup "default" = some d → (a = .array xs.toArray ∨ a = .list xs) → i.Ok → GoLen xs.length →
       runM (evalPrim ap .list_get_bang [.rec_ t c fs, a, .nat i.val]) p s = .ok (v, s') →
       v = sliceGetD xs i d
+  | .enum_eq => ∀ (t : Name) (c : String) (fs : List (String × Val)) (t' : Name) (d : String)
+      (fs' : List (String × Val)) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), fs = [] → fs' = [] →
+      runM (evalPrim ap .enum_eq [.rec_ t c fs, .rec_ t' d fs']) p s = .ok (v, s') →
+      v = .bool (goEnumEq c d)
+  | .panic => ∀ (m d : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .panic [m, d]) p s = .ok (v, s') → v = goPanic m d
   | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') → v = .uint 32 (goCharU32 c)
   | .array_get_d => ∀ (xs : List Val) (i : GoNat) (d : Val) (ap : Val → List Val → EvalM Val)
@@ -1439,6 +1451,11 @@ theorem link_string_to_list : GoLink .string_to_list := fun _ _ _ _ _ _ h =>
 theorem link_panic_unless : GoLink .panic_unless := fun _ _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
 theorem link_char_val : GoLink .char_val := fun _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+
+theorem link_enum_eq : GoLink .enum_eq := fun _ _ _ _ _ _ _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_panic : GoLink .panic := fun _ _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
 
 theorem link_list_get_bang : GoLink .list_get_bang := by
@@ -2110,43 +2127,6 @@ theorem link_uint_of_nat (w : Nat) : GoLink (.uint w "of_nat") := by
   have hw64 : w ≤ 64 := by rcases wOk_cases hw with rfl | rfl | rfl | rfl <;> omega
   rw [natLow64_eq ha, Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hw64)]
 
-
-theorem find_zip (g : Val → Bool) :
-    ∀ xs : List Val, ((xs.zip (xs.map g)).find? (·.2) |>.map (·.1)) = xs.find? g := by
-  intro xs
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    cases hg : g x <;> simp [List.zip_cons_cons, List.find?_cons, hg, ih]
-
-theorem filter_not_zip (g : Val → Bool) :
-    ∀ xs : List Val, ((xs.zip (xs.map g)).filter (!·.2) |>.map (·.1)) = xs.filter (fun x => !g x) := by
-  intro xs
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    cases hg : g x <;> simp [List.zip_cons_cons, List.filter_cons, hg, ih]
-
-theorem foldrM_denotes {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Val → Val} :
-    ∀ (xs : List Val) (init : Val) (s : EvalState) (v : Val) (s' : EvalState),
-      Denotes2R ap p f xs g →
-      runM (xs.foldrM (fun x acc => ap f [x, acc]) init) p s = .ok (v, s') →
-      v = xs.foldr g init := by
-  intro xs
-  induction xs with
-  | nil =>
-    intro init s v s' _ h
-    simp only [List.foldrM_nil] at h
-    obtain ⟨rfl, -⟩ := runM_pure_ok' h
-    rfl
-  | cons x xs ih =>
-    intro init s v s' hd h
-    simp only [List.foldrM_cons] at h
-    obtain ⟨a, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
-    have ha := ih init s a s1 (fun y hy a' s1' s2' z hz => hd y (List.mem_cons_of_mem _ hy) a' s1' s2' z hz) h1
-    have := hd x List.mem_cons_self a s1 s' v h2
-    rw [List.foldr_cons, ← ha]
-    exact this.symm
 
 theorem link_list_find : GoLink .list_find := by
   intro f xs g z ap p s s' v hd h
@@ -2837,26 +2817,6 @@ theorem link_sint64_of_int : GoLink (.sint 64 "of_int") := by
   rw [Int.bmod_def, Int.bmod_def]
   omega
 
-theorem mapM_strOf (xs : List String) (p : Program) (s : EvalState) :
-    runM ((xs.map Val.str).mapM strOf) p s = .ok (xs, s) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.map_cons, List.mapM_cons]
-    rw [runM_bind_ok _ _ p s x s rfl]
-    show runM ((xs.map Val.str).mapM strOf >>= fun ys => pure (x :: ys)) p s = _
-    rw [runM_bind_ok _ _ p s xs s ih]
-    rfl
-
-theorem string_intercalate_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState)
-    (sep : String) (xs : List String) :
-    runM (evalPrimArms ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s =
-      .ok (.str (String.intercalate sep xs), s) := by
-  unfold evalPrimArms; dsimp only
-  show runM (((xs.map Val.str).mapM strOf) >>= fun parts => pure (Val.str (String.intercalate sep parts))) p s = _
-  rw [runM_bind_ok _ _ p s xs s (mapM_strOf xs p s)]
-  rfl
-
 theorem link_string_intercalate : GoLink .string_intercalate := by
   intro sep xs ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -3501,32 +3461,6 @@ theorem link_sint64_to_uint : GoLink (.sint 64 "to_uint") := by
   rw [e]
   unfold goSToUint
   omega
-
-theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
-    ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
-      Denotes1 ap p f xs (fun x => .opt (g x)) →
-      runM (xs.mapM fun x => do optOf (← ap f [x])) p s = .ok (rs, s') → rs = xs.map g := by
-  intro xs
-  induction xs with
-  | nil =>
-    intro s rs s' _ h
-    simp only [List.mapM_nil] at h
-    obtain ⟨rfl, -⟩ := runM_pure_ok' h
-    rfl
-  | cons x xs ih =>
-    intro s rs s' hd h
-    simp only [List.mapM_cons] at h
-    obtain ⟨y, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
-    obtain ⟨ys, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
-    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
-    obtain ⟨w, s0, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h1
-    obtain ⟨hy, -⟩ := optOf_ok' h6
-    have hw := hd x List.mem_cons_self s s0 w h5
-    have hys := ih s1 ys s2 (fun z hz => hd z (List.mem_cons_of_mem _ hz)) h3
-    rw [hys]
-    have : Val.opt y = Val.opt (g x) := by rw [← hy, ← hw]
-    cases this
-    rfl
 
 theorem link_list_filter_map : GoLink .list_filter_map := by
   intro f xs g ap p s s' v hd h
@@ -4490,6 +4424,8 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case panic_unless => exact link_panic_unless
   case list_get_bang => exact link_list_get_bang
   case char_val => exact link_char_val
+  case enum_eq => exact link_enum_eq
+  case panic => exact link_panic
   case string_singleton => exact link_string_singleton
   case list_merge_sort => exact link_list_merge_sort
   case list_filter_map => exact link_list_filter_map
