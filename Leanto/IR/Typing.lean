@@ -94,15 +94,38 @@ end
 /-- The widths the evaluator has operations for. -/
 def isWidth (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
 
+mutual
+/-- Structural equality of types, the one the check compares with: unlike
+the derived `==`, it is proved to be equality
+(Correctness/Eval/TypingEq.lean). -/
+def _root_.Leanto.IR.Ty.eqb : Ty → Ty → Bool
+  | .nat, .nat | .int, .int | .bool, .bool | .string, .string | .unit, .unit | .float, .float
+  | .char, .char | .index, .index | .strBuf, .strBuf => true
+  | .uint a, .uint b | .sint a, .sint b => a == b
+  | .list a, .list b | .array a, .array b | .option a, .option b => Leanto.IR.Ty.eqb a b
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d | .tmap a b, .tmap c d =>
+    Leanto.IR.Ty.eqb a c && Leanto.IR.Ty.eqb b d
+  | .fn as r, .fn bs s => Leanto.IR.Ty.eqbs as bs && Leanto.IR.Ty.eqb r s
+  | .named n as, .named m bs => decide (n = m) && Leanto.IR.Ty.eqbs as bs
+  | .var a, .var b => a == b
+  | .bounded a, .bounded b => a == b
+  | _, _ => false
+def _root_.Leanto.IR.Ty.eqbs : List Ty → List Ty → Bool
+  | [], [] => true
+  | a :: as, b :: bs => Leanto.IR.Ty.eqb a b && Leanto.IR.Ty.eqbs as bs
+  | _, _ => false
+end
+
+
 /-- A value of type `s` passes `coerce t` as a value of `t` (under `σ`): the
 same type, or the conversions `coerce` makes by `t`'s outer constructor. -/
 def coerceOk (σ : List (String × Ty)) (s t : Ty) : Bool :=
-  s == t.subst σ ||
+  Ty.eqb s (t.subst σ) ||
   match t, s with
   | .uint b, .nat => isWidth b
   | .sint b, .nat | .sint b, .int => isWidth b
-  | .array u, .list v => v == u.subst σ
-  | .list u, .array v => v == u.subst σ
+  | .array u, .list v => Ty.eqb v (u.subst σ)
+  | .list u, .array v => Ty.eqb v (u.subst σ)
   | _, _ => false
 
 mutual
@@ -817,9 +840,9 @@ def checkOperands (E : Env) (Γ : Cx) (op : Prim) (i : Nat) :
     -- the type inferred without an expected one, where it is this one (each
     -- operand is inferred once on the way that succeeds: no exponential walk)
     let p := pre.head?.join
-    if !litOperand op i e t && p != some t then
+    if !litOperand op i e t && !(match p with | some q => Ty.eqb q t | none => false) then
       let s ← infer E Γ (some t) e
-      if s != t then throw s!"primitive {op.name}: operand {i} is a {s.text}, not a {t.text}"
+      if !Ty.eqb s t then throw s!"primitive {op.name}: operand {i} is a {s.text}, not a {t.text}"
     checkOperands E Γ op (i + 1) es ts pre.tail
   | _, _, _ => throw s!"primitive {op.name}: {i} operands expected otherwise"
 
@@ -852,7 +875,7 @@ def checkFields (E : Env) (Γ : Cx) : List (String × Expr) → List (String × 
   | (n, e) :: rest, fs => do
     let some t := fs.lookup n | throw s!"no field {n}"
     let s ← infer E Γ (some t) e
-    if s != t then throw s!"field {n} is a {s.text}, not a {t.text}"
+    if !Ty.eqb s t then throw s!"field {n} is a {s.text}, not a {t.text}"
     checkFields E Γ rest fs
 
 /-- A block returns values that `coerce ret` takes to `ret`. -/
@@ -868,7 +891,7 @@ def checkBlock (E : Env) (Γ : Cx) (ret : Ty) : List Stmt → TyM Unit
     checkBlock E Γ ret rest
   | .match_ sc t arms dflt :: rest => do
     let s ← infer E Γ (some t) sc
-    if s != t then throw s!"match on a {s.text} as a {t.text}"
+    if !Ty.eqb s t then throw s!"match on a {s.text} as a {t.text}"
     checkArms E Γ ret t arms
     match dflt with
     | some b => checkBlock E Γ ret b
@@ -876,7 +899,7 @@ def checkBlock (E : Env) (Γ : Cx) (ret : Ty) : List Stmt → TyM Unit
     checkBlock E Γ ret rest
   | .if_ c t e :: rest => do
     let s ← infer E Γ (some .bool) c
-    if s != .bool then throw s!"if on a {s.text}"
+    if !Ty.eqb s .bool then throw s!"if on a {s.text}"
     checkBlock E Γ ret t
     checkBlock E Γ ret e
     checkBlock E Γ ret rest
@@ -895,7 +918,7 @@ def checkAssigns (E : Env) (Γ : Cx) : List (String × Expr) → TyM Unit
   | (n, e) :: rest => do
     let some t := Γ.lookup n | throw s!"assignment to an unbound {n}"
     let s ← infer E Γ (some t) e
-    if s != t then throw s!"assignment to {n}: a {s.text}, not a {t.text}"
+    if !Ty.eqb s t then throw s!"assignment to {n}: a {s.text}, not a {t.text}"
     checkAssigns E Γ rest
 
 /-- Each arm, its binders at the fields' types of its constructor. -/
