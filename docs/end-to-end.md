@@ -161,8 +161,9 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 4. **Runtime = Lean.** TypeScript's semantics evaluates a runtime call as the
    function Correctness/Runtime/TS*.lean transcribes from runtime.ts and
    proves; an unmodelled one is a fault, outside the theorem. A lambda has no value in
-   it, except one written in place as the function of `rt.listMap` or `rt.listFoldl`
-   (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
+   it, except one written in place as the function of `rt.listMap`, `rt.listFoldl`,
+   `rt.listFilter`, `rt.listFind`, `rt.listFilterMap`, `rt.optionMapT`, `rt.listAll`
+   or `rt.listAny` (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
    Sem.lean, with the arrow's body evaluated in the environment of the call (Hof.lean
    relates it to the IR's closure, which binds the parameters after the captured
    environment: the checker gives a lambda's parameters the kind `unbound` outside

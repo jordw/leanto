@@ -102,6 +102,12 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **TypeScript: `filter`, `find`, `filterMap`, `Option.map`, `all`, `any` of a lambda written in place, proved (2026-12-16).** Branch `proofs-e2e-ts-next`.
+  - **Coverage**: Fixtures 581 -> 595 of 1508; Examples/ 85 -> 89 of 273 (Paxos 13, Raft 12, RaftKit 28, Semver 8, Validators 12; the rest unchanged). The Examples gain is small because the handlers in Raft and Paxos also read option and list fields at kind `any` (next item).
+  - **How.** The same `hof` node, now for every runtime function that takes an arrow: first operand (`listFilter`, `listFind`, `listFilterMap`, `optionMapT`) or last (`listAll`, `listAny`; `hofArgs` puts it back in place, so the text is unchanged). Each is quoted and transcribed (`filterL` is `Array.prototype.filter` over `elems`, then `sameKind`). One lemma, `post_elems`, covers the IR's loops that read each result (`decideAll`'s `boolOf`, `optOf`).
+  - **The IR is the stricter side.** `listAll`/`listAny`/`listFind` stop at the first element that decides; the IR's `decideAll` applies the lambda to every element. Where the IR succeeds every application succeeds, so the runtime's shorter loop gives the same answer (`allCells_bools`). The reverse (the runtime succeeds where the IR faults on a later element) is not a claim this link makes.
+  - **Not covered:** the boxed forms (`list_find_boxed`, `option_map_boxed_*`, `filterMapBoxed`), `array_foldl`/`array_all`, block-body lambdas.
+
 - **TypeScript: `List.map` and `List.foldl` of a lambda written in place, proved (2026-12-16).** Branch `proofs-e2e-ts-next`.
   - **Coverage** (functions `ts_call_rep` covers, of 1508): 555 -> 568 with `list_map`, -> 581 with `list_foldl` too. `Fixtures.Validate.total` (a `foldl` of a lambda) is now proved end to end in TypeScript (tests/validate: 5 of 6, as in Rust, Go and Java).
   - **How.** A tree node `hof` (`rt.listMap((x) => e, xs)`, `rt.listFoldl((a, x) => e, init, xs)`; the text is unchanged). The tree evaluator runs the runtime function, quoted with `listOfArray` and transcribed as a loop over the chain (`mapCells`, `foldCells`; the array branch is not modelled), with `e` evaluated in the environment of the call, the parameters bound first. There is no function value: the arrow runs where it is written, and an expression body assigns nothing, so late capture cannot arise in this shape (it will in the general closure value).
