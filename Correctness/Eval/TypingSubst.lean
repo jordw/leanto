@@ -335,52 +335,52 @@ theorem Sig.substF (ρ : String → Ty) {op : Prim} {ts : List Ty} {r : Ty} :
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapIsEmpty (Ty.substF ρ k) (Ty.substF ρ v)
   | mapContains k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapContains (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapGet k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGet (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapGetD k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetD (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapInsert k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsert (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapInsertIfNew k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsertIfNew (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapErase k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapErase (Ty.substF ρ k) (Ty.substF ρ v)
+  | mapGet k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGet (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapGetD k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetD (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapInsert k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsert (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapInsertIfNew k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsertIfNew (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapErase k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapErase (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
   | mapKeys k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapKeys (Ty.substF ρ k) (Ty.substF ρ v)
   | mapValues k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapValues (Ty.substF ρ k) (Ty.substF ρ v)
   | mapToList k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapToList (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapGetBoxed k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetBoxed (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapGetPresent k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetPresent (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapOfList k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapOfList (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapInsertMany k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsertMany (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapUnion k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapUnion (Ty.substF ρ k) (Ty.substF ρ v)
+  | mapGetBoxed k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetBoxed (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapGetPresent k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapGetPresent (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapOfList k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapOfList (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapInsertMany k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInsertMany (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapUnion k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapUnion (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
   | mapInter k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapInter (Ty.substF ρ k) (Ty.substF ρ v)
   | mapDiff k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapDiff (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapAlter k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAlter (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapAlterBoxed k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAlterBoxed (Ty.substF ρ k) (Ty.substF ρ v)
-  | mapModify k v => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapModify (Ty.substF ρ k) (Ty.substF ρ v)
+  | mapAlter k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAlter (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapAlterBoxed k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAlterBoxed (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
+  | mapModify k v hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapModify (Ty.substF ρ k) (Ty.substF ρ v) (by rw [keyTy_substF ρ hk]; exact hk)
   | mapFilter k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapFilter (Ty.substF ρ k) (Ty.substF ρ v)
   | mapAll k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAll (Ty.substF ρ k) (Ty.substF ρ v)
   | mapAny k v => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.mapAny (Ty.substF ρ k) (Ty.substF ρ v)
-  | setOfList k => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.setOfList (Ty.substF ρ k)
-  | setInsertMany k => by
-    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.setInsertMany (Ty.substF ρ k)
+  | setOfList k hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.setOfList (Ty.substF ρ k) (by rw [keyTy_substF ρ hk]; exact hk)
+  | setInsertMany k hk => by
+    simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.setInsertMany (Ty.substF ρ k) (by rw [keyTy_substF ρ hk]; exact hk)
   | setEq k => by
     simpa only [List.map_cons, List.map_nil, Ty.substF, Ty.substFs, seqK_substF] using Sig.setEq (Ty.substF ρ k)
   | setFilter k => by

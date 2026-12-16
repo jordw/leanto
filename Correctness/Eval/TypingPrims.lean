@@ -8,9 +8,8 @@ import Correctness.Eval.Combinators
 (Leanto/IR/Typing.lean), on operands of the rule's types, returns a value of
 its result type, given that the closures it calls do (`ApOk`). An operand is
 `ArgTy`: a value of its type, or a numeral at a fixed width's operand (which
-`literalsAs` re-kinds). Every
-`HashMap` in the rule is keyed by a covered type (`mapKeysOk`, which the check
-asks for). The tree map rules are not covered yet: the theorem takes
+`literalsAs` re-kinds). A map rule's key type is a covered one (the rule
+carries `keyTy k`). The tree map rules are not covered yet: the theorem takes
 `tmapLike op = false`.
 
 The rules are stated without type parameters' instantiation: `Sig.subst`
@@ -138,7 +137,7 @@ theorem ar_list_get_bang {k : SeqK} {a : Ty} (inst xs i : Val) (hinh : E.inhabit
 on operands of the rule's types, returns a value of its result type, given
 that the closures it calls return values of their result types. -/
 theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
+    (hm : tmapLike op = false) (hinh : E.inhabitedOk = true)
     (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) :
     Post L (evalPrimArms ap op args) (fun v => HasTy E v r) := by
   cases hs with
@@ -373,19 +372,19 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
     exact ar_map_contains x0 x1
   | mapGet =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_get (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_get ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapGetD =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_get_d (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_get_d ‹keyTy _ = true› x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapInsert =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_insert (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_insert ‹keyTy _ = true› x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapInsertIfNew =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_insert_if_new (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_insert_if_new ‹keyTy _ = true› x0 x1 x2 (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapErase =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_erase (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_erase ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapKeys =>
     obtain ⟨x0, rfl, h0⟩ := hargs.inv1
     exact ar_map_keys x0 (h0.poly rfl)
@@ -397,19 +396,19 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
     exact ar_map_to_list x0 (h0.poly rfl)
   | mapGetBoxed =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_get_boxed (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_get_boxed ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapGetPresent =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_get_present (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_get_present ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapOfList =>
     obtain ⟨x0, rfl, h0⟩ := hargs.inv1
-    exact ar_map_of_list (keyOk_of hkeys (List.mem_cons_self ..)) x0 (h0.poly rfl)
+    exact ar_map_of_list ‹keyTy _ = true› x0 (h0.poly rfl)
   | mapInsertMany =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_insert_many (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_insert_many ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapUnion =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_map_union (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_map_union ‹keyTy _ = true› x0 x1 (h0.poly rfl) (h1.poly rfl)
   | mapInter =>
     obtain ⟨x0, x1, rfl, h0, _⟩ := hargs.inv2
     exact ar_map_inter x0 x1 (h0.poly rfl)
@@ -418,13 +417,13 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
     exact ar_map_diff x0 x1 (h0.poly rfl)
   | mapAlter =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_alter (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_alter ‹keyTy _ = true› x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapAlterBoxed =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_alter_boxed (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_alter_boxed ‹keyTy _ = true› x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapModify =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
-    exact ar_map_modify (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
+    exact ar_map_modify ‹keyTy _ = true› x2 x0 x1 hap (h0.poly rfl) (h1.poly rfl) (h2.poly rfl)
   | mapFilter =>
     obtain ⟨x0, x1, rfl, _, h1⟩ := hargs.inv2
     exact ar_map_filter x0 x1 (h1.poly rfl)
@@ -436,10 +435,10 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
     exact ar_map_any x0 x1
   | setOfList =>
     obtain ⟨x0, rfl, h0⟩ := hargs.inv1
-    exact ar_set_of_list (keyOk_of hkeys (List.mem_cons_self ..)) (k := .list) x0 (h0.poly rfl)
+    exact ar_set_of_list ‹keyTy _ = true› (k := .list) x0 (h0.poly rfl)
   | setInsertMany =>
     obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
-    exact ar_set_insert_many (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (k := .list) x0 x1 (h0.poly rfl) (h1.poly rfl)
+    exact ar_set_insert_many ‹keyTy _ = true› (k := .list) x0 x1 (h0.poly rfl) (h1.poly rfl)
   | setEq =>
     obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
     exact ar_set_eq x0 x1
@@ -504,9 +503,9 @@ theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
 
 /-- **Part (a)** at `evalPrim`, the function the evaluator calls. -/
 theorem evalPrim_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
+    (hm : tmapLike op = false) (hinh : E.inhabitedOk = true)
     (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) :
     Post L (evalPrim ap op args) (fun v => HasTy E v r) :=
-  post_evalPrim (evalPrimArms_hasTy hs hm hkeys hinh hap args hargs)
+  post_evalPrim (evalPrimArms_hasTy hs hm hinh hap args hargs)
 
 end Correctness.Eval.Typing

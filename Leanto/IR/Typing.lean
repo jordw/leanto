@@ -352,6 +352,14 @@ def sSigW (b : Nat) (o : String) : Option (List Ty × Ty) :=
 def sSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
   if isWidth b then sSigW b o else none
 
+/-- A `HashMap`/`HashSet` key type whose keys the typing theorem covers:
+scalars a key holds as themselves, and pairs of them
+(Correctness/Eval/TypingMapKey.lean). -/
+def keyTy : Ty → Bool
+  | .nat | .int | .uint _ | .sint _ | .bool | .string | .char | .bounded _ => true
+  | .prod a b => keyTy a && keyTy b
+  | _ => false
+
 /-- The rules: primitive `op` takes operands of types `ts` and returns an `r`. -/
 inductive Sig : Prim → List Ty → Ty → Prop where
   | fixed {op : Prim} {ts : List Ty} {r : Ty} : fixedSig op = some (ts, r) → Sig op ts r
@@ -446,29 +454,29 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | mapSize (k v : Ty) : Sig .map_size [.map k v] .nat
   | mapIsEmpty (k v : Ty) : Sig .map_is_empty [.map k v] .bool
   | mapContains (k v : Ty) : Sig .map_contains [.map k v, k] .bool
-  | mapGet (k v : Ty) : Sig .map_get [.map k v, k] (.option v)
-  | mapGetD (k v : Ty) : Sig .map_get_d [.map k v, k, v] v
-  | mapInsert (k v : Ty) : Sig .map_insert [.map k v, k, v] (.map k v)
-  | mapInsertIfNew (k v : Ty) : Sig .map_insert_if_new [.map k v, k, v] (.map k v)
-  | mapErase (k v : Ty) : Sig .map_erase [.map k v, k] (.map k v)
+  | mapGet (k v : Ty) (hk : keyTy k = true) : Sig .map_get [.map k v, k] (.option v)
+  | mapGetD (k v : Ty) (hk : keyTy k = true) : Sig .map_get_d [.map k v, k, v] v
+  | mapInsert (k v : Ty) (hk : keyTy k = true) : Sig .map_insert [.map k v, k, v] (.map k v)
+  | mapInsertIfNew (k v : Ty) (hk : keyTy k = true) : Sig .map_insert_if_new [.map k v, k, v] (.map k v)
+  | mapErase (k v : Ty) (hk : keyTy k = true) : Sig .map_erase [.map k v, k] (.map k v)
   | mapKeys (k v : Ty) : Sig .map_keys [.map k v] (.list k)
   | mapValues (k v : Ty) : Sig .map_values [.map k v] (.list v)
   | mapToList (k v : Ty) : Sig .map_to_list [.map k v] (.list (.prod k v))
-  | mapGetBoxed (k v : Ty) : Sig .map_get_boxed [.map k v, k] (.option v)
-  | mapGetPresent (k v : Ty) : Sig .map_get_present [.map k v, k] v
-  | mapOfList (k v : Ty) : Sig .map_of_list [.list (.prod k v)] (.map k v)
-  | mapInsertMany (k v : Ty) : Sig .map_insert_many [.map k v, .list (.prod k v)] (.map k v)
-  | mapUnion (k v : Ty) : Sig .map_union [.map k v, .map k v] (.map k v)
+  | mapGetBoxed (k v : Ty) (hk : keyTy k = true) : Sig .map_get_boxed [.map k v, k] (.option v)
+  | mapGetPresent (k v : Ty) (hk : keyTy k = true) : Sig .map_get_present [.map k v, k] v
+  | mapOfList (k v : Ty) (hk : keyTy k = true) : Sig .map_of_list [.list (.prod k v)] (.map k v)
+  | mapInsertMany (k v : Ty) (hk : keyTy k = true) : Sig .map_insert_many [.map k v, .list (.prod k v)] (.map k v)
+  | mapUnion (k v : Ty) (hk : keyTy k = true) : Sig .map_union [.map k v, .map k v] (.map k v)
   | mapInter (k v : Ty) : Sig .map_inter [.map k v, .map k v] (.map k v)
   | mapDiff (k v : Ty) : Sig .map_diff [.map k v, .map k v] (.map k v)
-  | mapAlter (k v : Ty) : Sig .map_alter [.map k v, k, .fn [.option v] (.option v)] (.map k v)
-  | mapAlterBoxed (k v : Ty) : Sig .map_alter_boxed [.map k v, k, .fn [.option v] (.option v)] (.map k v)
-  | mapModify (k v : Ty) : Sig .map_modify [.map k v, k, .fn [v] v] (.map k v)
+  | mapAlter (k v : Ty) (hk : keyTy k = true) : Sig .map_alter [.map k v, k, .fn [.option v] (.option v)] (.map k v)
+  | mapAlterBoxed (k v : Ty) (hk : keyTy k = true) : Sig .map_alter_boxed [.map k v, k, .fn [.option v] (.option v)] (.map k v)
+  | mapModify (k v : Ty) (hk : keyTy k = true) : Sig .map_modify [.map k v, k, .fn [v] v] (.map k v)
   | mapFilter (k v : Ty) : Sig .map_filter [.fn [k, v] .bool, .map k v] (.map k v)
   | mapAll (k v : Ty) : Sig .map_all [.map k v, .fn [k, v] .bool] .bool
   | mapAny (k v : Ty) : Sig .map_any [.map k v, .fn [k, v] .bool] .bool
-  | setOfList (k : Ty) : Sig .set_of_list [.list k] (.map k .unit)
-  | setInsertMany (k : Ty) : Sig .set_insert_many [.map k .unit, .list k] (.map k .unit)
+  | setOfList (k : Ty) (hk : keyTy k = true) : Sig .set_of_list [.list k] (.map k .unit)
+  | setInsertMany (k : Ty) (hk : keyTy k = true) : Sig .set_insert_many [.map k .unit, .list k] (.map k .unit)
   | setEq (k : Ty) : Sig .set_eq [.map k .unit, .map k .unit] .bool
   | setFilter (k : Ty) : Sig .set_filter [.fn [k] .bool, .map k .unit] (.map k .unit)
   | setAll (k : Ty) : Sig .set_all [.map k .unit, .fn [k] .bool] .bool
@@ -498,14 +506,6 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | tmapSetAny (k : Ty) : Sig (.tmap .set_any) [.tmap k .unit, .fn [k] .bool] .bool
   | tmapSetAll (k : Ty) : Sig (.tmap .set_all) [.tmap k .unit, .fn [k] .bool] .bool
 
-/-- A `HashMap`/`HashSet` key type whose keys the typing theorem covers:
-scalars a key holds as themselves, and pairs of them
-(Correctness/Eval/TypingMapKey.lean). -/
-def keyTy : Ty → Bool
-  | .nat | .int | .uint _ | .sint _ | .bool | .string | .char | .bounded _ => true
-  | .prod a b => keyTy a && keyTy b
-  | _ => false
-
 /-- Every `HashMap` type at the top of a signature has a covered key type. -/
 def mapKeysOk (ts : List Ty) : Bool :=
   ts.all fun t => match t with
@@ -534,6 +534,10 @@ def withSeq {op : Prim} (t : Ty) (f : SeqK → Ty → Option (PSig op)) : Option
   | .list a => f .list a
   | .array a => f .array a
   | _ => none
+
+/-- A map rule, where its key type is a covered one (`keyTy`). -/
+def keyed {op : Prim} (k : Ty) (f : keyTy k = true → PSig op) : Option (PSig op) :=
+  if h : keyTy k = true then some (f h) else none
 
 /-- The signature of `op` at operands of the types inferred without an expected
 type (`as`: `none` where that does not infer one), and the type expected of
@@ -652,30 +656,30 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (PSig
   | .map_size, [some (.map k v)], _ => some ⟨_, _, .mapSize k v⟩
   | .map_is_empty, [some (.map k v)], _ => some ⟨_, _, .mapIsEmpty k v⟩
   | .map_contains, [some (.map k v), _], _ => some ⟨_, _, .mapContains k v⟩
-  | .map_get, [some (.map k v), _], _ => some ⟨_, _, .mapGet k v⟩
-  | .map_get_d, [some (.map k v), _, _], _ => some ⟨_, _, .mapGetD k v⟩
-  | .map_insert, [some (.map k v), _, _], _ | .map_insert, _, some (.map k v) => some ⟨_, _, .mapInsert k v⟩
-  | .map_insert_if_new, [some (.map k v), _, _], _ => some ⟨_, _, .mapInsertIfNew k v⟩
-  | .map_erase, [some (.map k v), _], _ => some ⟨_, _, .mapErase k v⟩
+  | .map_get, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapGet k v hk⟩
+  | .map_get_d, [some (.map k v), _, _], _ => keyed k fun hk => ⟨_, _, .mapGetD k v hk⟩
+  | .map_insert, [some (.map k v), _, _], _ | .map_insert, _, some (.map k v) => keyed k fun hk => ⟨_, _, .mapInsert k v hk⟩
+  | .map_insert_if_new, [some (.map k v), _, _], _ => keyed k fun hk => ⟨_, _, .mapInsertIfNew k v hk⟩
+  | .map_erase, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapErase k v hk⟩
   | .map_keys, [some (.map k v)], _ => some ⟨_, _, .mapKeys k v⟩
   | .map_values, [some (.map k v)], _ => some ⟨_, _, .mapValues k v⟩
   | .map_to_list, [some (.map k v)], _ => some ⟨_, _, .mapToList k v⟩
-  | .map_get_boxed, [some (.map k v), _], _ => some ⟨_, _, .mapGetBoxed k v⟩
-  | .map_get_present, [some (.map k v), _], _ => some ⟨_, _, .mapGetPresent k v⟩
+  | .map_get_boxed, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapGetBoxed k v hk⟩
+  | .map_get_present, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapGetPresent k v hk⟩
   | .map_of_list, [some (.list (.prod k v))], _ | .map_of_list, _, some (.map k v) =>
-    some ⟨_, _, .mapOfList k v⟩
-  | .map_insert_many, [some (.map k v), _], _ => some ⟨_, _, .mapInsertMany k v⟩
-  | .map_union, [some (.map k v), _], _ => some ⟨_, _, .mapUnion k v⟩
+    keyed k fun hk => ⟨_, _, .mapOfList k v hk⟩
+  | .map_insert_many, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapInsertMany k v hk⟩
+  | .map_union, [some (.map k v), _], _ => keyed k fun hk => ⟨_, _, .mapUnion k v hk⟩
   | .map_inter, [some (.map k v), _], _ => some ⟨_, _, .mapInter k v⟩
   | .map_diff, [some (.map k v), _], _ => some ⟨_, _, .mapDiff k v⟩
-  | .map_alter, [some (.map k v), _, _], _ => some ⟨_, _, .mapAlter k v⟩
-  | .map_alter_boxed, [some (.map k v), _, _], _ => some ⟨_, _, .mapAlterBoxed k v⟩
-  | .map_modify, [some (.map k v), _, _], _ => some ⟨_, _, .mapModify k v⟩
+  | .map_alter, [some (.map k v), _, _], _ => keyed k fun hk => ⟨_, _, .mapAlter k v hk⟩
+  | .map_alter_boxed, [some (.map k v), _, _], _ => keyed k fun hk => ⟨_, _, .mapAlterBoxed k v hk⟩
+  | .map_modify, [some (.map k v), _, _], _ => keyed k fun hk => ⟨_, _, .mapModify k v hk⟩
   | .map_filter, [_, some (.map k v)], _ => some ⟨_, _, .mapFilter k v⟩
   | .map_all, [some (.map k v), _], _ => some ⟨_, _, .mapAll k v⟩
   | .map_any, [some (.map k v), _], _ => some ⟨_, _, .mapAny k v⟩
-  | .set_of_list, [some (.list k)], _ | .set_of_list, _, some (.map k .unit) => some ⟨_, _, .setOfList k⟩
-  | .set_insert_many, [some (.map k .unit), _], _ => some ⟨_, _, .setInsertMany k⟩
+  | .set_of_list, [some (.list k)], _ | .set_of_list, _, some (.map k .unit) => keyed k fun hk => ⟨_, _, .setOfList k hk⟩
+  | .set_insert_many, [some (.map k .unit), _], _ => keyed k fun hk => ⟨_, _, .setInsertMany k hk⟩
   | .set_eq, [some (.map k .unit), _], _ => some ⟨_, _, .setEq k⟩
   | .set_filter, [_, some (.map k .unit)], _ => some ⟨_, _, .setFilter k⟩
   | .set_all, [some (.map k .unit), _], _ => some ⟨_, _, .setAll k⟩
@@ -753,12 +757,19 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
   | .var n => match Γ.lookup n with
     | some t => pure t
     | none => throw s!"unbound local {n}"
-  | .lit l => pure <| match l with
-    | .nat _ => .nat | .str _ => .string | .char _ => .char | .bool _ => .bool | .unit => .unit
-    | .sint b _ => .sint b | .float _ => .float
+  | .lit l => match l with
+    | .nat _ => pure .nat | .str _ => pure .string | .char _ => pure .char | .bool _ => pure .bool
+    | .unit => pure .unit | .float _ => pure .float
+    | .sint b i =>
+      if isWidth b && decide (-(2 ^ (b - 1) : Int) ≤ i) && decide (i < 2 ^ (b - 1)) then pure (.sint b)
+      else throw s!"an Int{b} literal {i} out of range"
   | .call f args => do
     let some dec := E.fns[f]? | throw s!"call of {f}, not in the program"
-    let σ ← inferCall E Γ dec.params args []
+    let (σ, ss) ← inferCall E Γ dec.params args []
+    -- each argument against its parameter at the final instantiation: a type
+    -- parameter fixed by a later argument holds for the earlier ones too
+    if !(dec.params.zip ss).all (fun (pt, s) => coerceOk σ s pt.2) then
+      throw s!"call of {f}: an argument's type does not agree with its parameter's instance"
     pure (dec.ret.subst σ)
   | .prim op args => do
     let pre ← inferOpt E Γ args
@@ -770,6 +781,8 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     -- `xs[i]!` past the end reads the dictionary's `default`
     if (match op with | .list_get_bang => true | _ => false) && !E.inhabitedOk then
       throw "list_get_bang: the program's Inhabited is not a structure with one field default"
+    if (match op with | .tmap _ => true | _ => false) then
+      throw s!"primitive {op.name}: tree maps are not covered (Key.cmp is not a lawful order across key kinds)"
     if !mapKeysOk (r :: ts) then
       throw s!"primitive {op.name}: a map keyed by {tysText' (r :: ts)} (only scalar and pair keys are covered)"
     checkOperands E Γ op 0 args ts pre
@@ -875,9 +888,10 @@ def checkArgs (E : Env) (Γ : Cx) : List Expr → List Ty → TyM Unit
   | _, _ => throw "a closure applied to the wrong number of arguments"
 
 /-- A call's arguments, `coerce`d to the callee's parameter types: the type
-parameters they fix (`σ`). -/
-def inferCall (E : Env) (Γ : Cx) : List (String × Ty) → List Expr → List (String × Ty) → TyM (List (String × Ty))
-  | [], [], σ => pure σ
+parameters they fix (`σ`), and the arguments' types. -/
+def inferCall (E : Env) (Γ : Cx) : List (String × Ty) → List Expr → List (String × Ty) →
+    TyM (List (String × Ty) × List Ty)
+  | [], [], σ => pure (σ, [])
   | (_, p) :: ps, e :: es, σ => do
     -- the parameter's type is expected of the argument once `σ` fixes it
     let s ← infer E Γ (if (p.subst σ).hasVar then none else some (p.subst σ)) e
@@ -885,7 +899,8 @@ def inferCall (E : Env) (Γ : Cx) : List (String × Ty) → List Expr → List (
     -- does not change its kind
     let σ' := (unify σ p s).getD σ
     if !coerceOk σ' s p then throw s!"an argument is a {s.text}, not a {(p.subst σ').text}"
-    inferCall E Γ ps es σ'
+    let (σ'', ss) ← inferCall E Γ ps es σ'
+    pure (σ'', s :: ss)
   | _, _, _ => throw "a call with the wrong number of arguments"
 
 /-- A constructor's fields, each at its type exactly (no `coerce`). -/
