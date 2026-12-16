@@ -82,6 +82,10 @@ def pyNot (a : Bool) : Bool := !a
 -- (Python reference, "Value comparisons": for these built-in types `!=` is the inverse of `==`).
 def pyNeInt (a b : Int) : Bool := !decide (a = b)
 def pyNeStr (a b : String) : Bool := !decide (a = b)
+-- model: `a == b` and `a != b` on two bools are equality and its negation (Python reference,
+-- "Value comparisons": `bool` is a subclass of `int`, `True` is 1 and `False` 0).
+def pyBoolEq (a b : Bool) : Bool := decide (a = b)
+def pyNeBool (a b : Bool) : Bool := !decide (a = b)
 def pyAnd (a b : Bool) : Bool := a && b
 def pyOr (a b : Bool) : Bool := a || b
 
@@ -92,6 +96,12 @@ def pyOr (a b : Bool) : Bool := a || b
 def pyStrCat (a b : String) : String := a ++ b
 def pyStrEq (a b : String) : Bool := decide (a = b)
 def pyCharEq (a b : Char) : Bool := decide (a.toString = b.toString)
+-- model: `a < b` and `a <= b` on two strs of one code point each compare the code points
+-- ("Value comparisons": strings compare lexicographically by the numeric values of their
+-- characters), and `ord(c)` is the code point of the one-character str `c` (built-in `ord`).
+def pyCharLt (a b : Char) : Bool := decide (a.val < b.val)
+def pyCharLe (a b : Char) : Bool := decide (a.val ≤ b.val)
+def pyOrd (c : Char) : Int := c.val.toNat
 
 -- model: `(a, b)` is the 2-tuple of `a` and `b`, and `t[0]`, `t[1]` are its first and second
 -- items (Python reference, "Parenthesized forms" and "Subscriptions").
@@ -470,7 +480,8 @@ def PyLink : Prim → Prop
       runM (evalPrim ap .bool_not [.bool a]) p s = .ok (v, s') → v = .bool (pyNot a)) ∧
       -- `a != b` for `not (a == b)` on ints, strs and chars
       (∀ a b : Int, pyNeInt a b = pyNot (pyEq a b)) ∧ (∀ a b : String, pyNeStr a b = pyNot (pyStrEq a b)) ∧
-      (∀ a b : Char, pyNeStr a.toString b.toString = pyNot (pyCharEq a b))
+      (∀ a b : Char, pyNeStr a.toString b.toString = pyNot (pyCharEq a b)) ∧
+      (∀ a b : Bool, pyNeBool a b = pyNot (pyBoolEq a b))
   | .bool_and => BoolBin .bool_and pyAnd
   | .bool_or => BoolBin .bool_or pyOr
   | .string_append => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -533,6 +544,15 @@ def PyLink : Prim → Prop
   | .list_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
       (sq : PySeq) (v : Val), runM (evalPrim ap .list_map [f, sq.val]) p s = .ok (v, s') →
       ∃ r : PySeq, runM (rt_list_map ap f sq) p s = .ok (r, s') ∧ v = r.val
+  -- `a == b` on bools; on chars `a < b`, `a <= b` and `ord(c)`
+  | .bool_eq => BoolBin .bool_eq pyBoolEq
+  | .char_lt => ∀ (a b : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .char_lt [.char a, .char b]) p s = .ok (v, s') → v = .bool (pyCharLt a b)
+  | .char_le => ∀ (a b : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .char_le [.char a, .char b]) p s = .ok (v, s') → v = .bool (pyCharLe a b)
+  | .char_to_nat => ∀ (a : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .char_to_nat [.char a]) p s = .ok (v, s') →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = pyOrd a
   | _ => False
 where
   /-- `rt.nat_pow` on ints (the exponent of a `Nat` power is nonnegative). -/
@@ -649,7 +669,7 @@ theorem link_int_nat_abs : PyLink .int_nat_abs := by
   split <;> omega
 
 theorem link_bool_not : PyLink .bool_not := by
-  refine ⟨?_, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+  refine ⟨?_, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
   intro a ap p s s' v h
   obtain ⟨x, hx, hv, -⟩ := arms_bool_not (evalPrim_ok _ _ _ _ _ _ _ h)
   cases hx; exact hv
@@ -827,6 +847,48 @@ theorem link_list_map : PyLink .list_map := by
     rw [Correctness.Eval.runM_bind_ok _ _ _ _ _ _ hm', rt_onto_eq, pyNil, List.append_nil]
     rfl
 
+theorem link_bool_eq : PyLink .bool_eq := by
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, -⟩ := bin_arm h
+  obtain ⟨hx, -⟩ := boolOf_ok' hx
+  obtain ⟨hy, -⟩ := boolOf_ok' hy
+  cases hx; cases hy
+  cases a <;> cases b <;> rfl
+
+theorem char_cmp {op : Prim} {f : Char → Char → Bool} {g : Char → Char → Bool}
+    (hbody : ∀ {ap : Val → List Val → EvalM Val} {a b : Val}, evalPrimArms ap op [a, b] =
+      (do let x ← charOf a; let y ← charOf b; pure (Val.bool (f x y)) : EvalM Val))
+    (hfg : ∀ a b, f a b = g a b) :
+    ∀ (a b : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap op [.char a, .char b]) p s = .ok (v, s') → v = .bool (g a b) := by
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [hbody] at h
+  obtain ⟨x, y, s1, s2, hx, hy, rfl, -⟩ := bin_arm h
+  obtain ⟨hx, -⟩ := charOf_ok hx
+  obtain ⟨hy, -⟩ := charOf_ok hy
+  cases hx; cases hy
+  rw [hfg]
+
+theorem link_char_lt : PyLink .char_lt :=
+  char_cmp (f := fun x y => decide (x < y)) (fun {_ _ _} => by unfold evalPrimArms; rfl)
+    (fun _ _ => rfl)
+
+theorem link_char_le : PyLink .char_le :=
+  char_cmp (f := fun x y => decide (x ≤ y)) (fun {_ _ _} => by unfold evalPrimArms; rfl)
+    (fun _ _ => rfl)
+
+theorem link_char_to_nat : PyLink .char_to_nat := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, -⟩ := un_arm h
+  obtain ⟨hx, -⟩ := charOf_ok hx
+  cases hx
+  exact ⟨_, rfl, rfl⟩
+
 theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   cases op
   case nat_add => exact link_nat_add
@@ -872,6 +934,10 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case option_get_d => exact link_option_get_d
   case list_foldl => exact link_list_foldl
   case list_map => exact link_list_map
+  case bool_eq => exact link_bool_eq
+  case char_lt => exact link_char_lt
+  case char_le => exact link_char_le
+  case char_to_nat => exact link_char_to_nat
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py

@@ -449,7 +449,11 @@ back at a binding (`Eval.coerce`: a `let`, a `var`, an argument, a field, a
 `tuple(x)` when the printer knows `x`'s kind, else `rt.as_list(x)` or
 `rt.as_array(x)`. `pyCoerceLink` (PyPrims.lean) proves each spelling computes
 `Eval.coerce` on a tuple and on a chain alike, so no proof rests on the
-printer's knowledge of a kind; `py_end_to_end` concludes it.
+printer's knowledge of a kind; `py_end_to_end` concludes it. A primitive the
+printer spells by the kind of an argument (`len(x)` or `rt.cons_length(x)`, a
+tuple slice or `rt.cons_…`, a bare array or `rt.as_array(x)`) records that kind
+in the tree (`PExpr.prim`'s `ak`), and `chkE` requires the argument to have it,
+so a checked tree never holds a spelling for the wrong kind.
 
 **Statement** (`Correctness.EndToEnd.Py.py_end_to_end`): for `f` that
 `pyE2eOk` accepts, with every tree of the set checked (`pyOkSetValid`), on
@@ -462,10 +466,12 @@ its link (`PyLink`); and the conversions' spellings compute `Eval.coerce`
 (`PyCoerceSpelled`). `py_end_to_end_den` drops the transcription hypothesis
 for a denoted function and discharges the premise on sequences from the
 encoding (`encs_seq`). Both depend on `propext`, `Classical.choice` and
-`Quot.sound` only. Link 4, 41 primitives: `nat_add sub mul div mod max min pow
+`Quot.sound` only. Link 4, 47 primitives: `nat_add sub mul div mod max min pow
 eq lt le`, `int_add sub mul div mod eq lt le neg of_nat to_nat nat_abs`,
 `bool_not and or`, `string_append eq`, `char_eq`, `prod_mk fst snd`,
-`list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`).
+`list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`), `list_foldl`
+and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
+`bool_eq`, `char_lt le to_nat`.
 
 **Coverage**: to be measured (the run was lost to a host move;
 `bin/dev env E2E_LANGS=py bash tests/e2e/coverage.sh`). On
