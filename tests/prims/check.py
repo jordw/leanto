@@ -104,6 +104,11 @@ FAMILY_CALL = re.compile(
 # ops produced only in Own.lean's `freeze` mode, which only Python runs
 # (Cli.lean: `Leanto.IR.Own.run mods (freeze := true)` for py alone)
 FREEZE_ONLY = {"freeze_fields"}
+# ops the lowering produces only where lists are chains of cells (`seqKinds`,
+# Cli.lean's `let seqKinds := [...].contains langCode`): Lower/Expr.lean lowers
+# `List.get?Internal` to `list_get_opt` there, and to `Leanto.Impl.listGet?`, an
+# array index, elsewhere
+SEQ_KINDS_ONLY = {"list_get_opt"}
 
 
 def lean(path: str) -> str:
@@ -141,8 +146,9 @@ def pass_gates() -> dict[str, frozenset[str]]:
     need(r'strings := true[^}\n]*\} mods', "strings gate")
     strings = inplace
     erased = langs(need(r'\[[^\]\n]*\]\.contains langCode then Leanto\.IR\.eraseOptionBoxes', "boxed-option erasure").group(0))
+    seq_kinds = langs(need(r'let seqKinds := \[[^\]\n]*\]\.contains langCode', "seqKinds languages").group(0))
     return {"own": frozenset(own | freeze), "freeze": frozenset(freeze), "inplace": frozenset(inplace),
-            "strings": frozenset(strings), "erased": frozenset(erased)}
+            "strings": frozenset(strings), "erased": frozenset(erased), "seq_kinds": frozenset(seq_kinds)}
 
 
 def families() -> set[str]:
@@ -243,6 +249,8 @@ def languages_of(op: str, files: set[str], gates: dict[str, frozenset[str]]) -> 
     """The languages that can see `op`: the union over the passes producing it."""
     if op in FREEZE_ONLY:
         return gates["freeze"]
+    if op in SEQ_KINDS_ONLY:
+        return gates["seq_kinds"]
     out: set[str] = set()
     for f in files:
         if f == "Leanto/Own.lean":

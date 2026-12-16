@@ -10,6 +10,12 @@ namespace Correctness.Eval
 
 open Leanto.IR Leanto.IR.Eval
 
+theorem arm_map_all {n : Nat} (G : Nat → Val → List Val → EvalM Val)
+    (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
+    GoodAt (fun j => evalPrimArms (G j) Prim.map_all args) n := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+    (unfold evalPrimArms; dsimp only) <;> arm_go hG
+
 theorem arm_map_alter {n : Nat} (G : Nat → Val → List Val → EvalM Val)
     (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
     GoodAt (fun j => evalPrimArms (G j) Prim.map_alter args) n := by
@@ -361,12 +367,6 @@ theorem arm_option_get_d_boxed {n : Nat} (G : Nat → Val → List Val → EvalM
 theorem arm_option_is_none {n : Nat} (G : Nat → Val → List Val → EvalM Val)
     (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
     GoodAt (fun j => evalPrimArms (G j) Prim.option_is_none args) n := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (unfold evalPrimArms; dsimp only) <;> arm_go hG
-
-theorem arm_option_is_some {n : Nat} (G : Nat → Val → List Val → EvalM Val)
-    (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
-    GoodAt (fun j => evalPrimArms (G j) Prim.option_is_some args) n := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (unfold evalPrimArms; dsimp only) <;> arm_go hG
 

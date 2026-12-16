@@ -698,6 +698,19 @@ def list_last[A](xs: Seq[A]) -> Some[A] | None:
     return seq_last(xs)
 
 
+def list_get_opt[A](xs: Seq[A], i: int) -> Some[A] | None:
+    """`List.get?Internal` (`xs[i]?` on a `List`): Lean's walk, `i` cells from
+    the head, `some` its element if there is a cell there."""
+    t = _arr(xs)
+    if t is not None:
+        return Some(t[i]) if i < len(t) else None
+    c = cast("List[A]", xs)
+    while i > 0 and isinstance(c, Cons):
+        c = c.tail
+        i -= 1
+    return Some(c.head) if isinstance(c, Cons) else None
+
+
 def list_at[A](xs: Seq[A], k: int) -> A:
     """The element at `k` (a list cursor's `list_at`, Leanto/IR/ListCursors.lean)."""
     t = _arr(xs)

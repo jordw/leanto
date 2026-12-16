@@ -1275,6 +1275,18 @@ module Leanto
       xs.dup.tap { |out| out[i] = f.(xs[i]) }
     end
 
+    # `List.get?Internal` (`xs[i]?` on a `List`): Lean's walk, `i` cells from the
+    # head, `some` its element if there is a cell there.
+    def list_get_opt(xs, i)
+      return i < xs.length ? Some.new(xs[i]) : NONE if xs.is_a?(Array)
+
+      while i > 0 && xs
+        xs = xs.tail
+        i -= 1
+      end
+      xs ? Some.new(xs.head) : NONE
+    end
+
     def array_get_d(xs, i, d) = (xs = seq_a(xs)) && i < xs.length ? xs[i] : d
 
     # `Array.size`, `push`, `xs[i]` and `array_own` (Leanto/Own.lean) where the

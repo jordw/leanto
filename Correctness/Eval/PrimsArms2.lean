@@ -232,6 +232,12 @@ theorem arm_list_get_bang {n : Nat} (G : Nat → Val → List Val → EvalM Val)
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (unfold evalPrimArms; dsimp only) <;> arm_go hG
 
+theorem arm_list_get_opt {n : Nat} (G : Nat → Val → List Val → EvalM Val)
+    (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
+    GoodAt (fun j => evalPrimArms (G j) Prim.list_get_opt args) n := by
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+    (unfold evalPrimArms; dsimp only) <;> arm_go hG
+
 theorem arm_list_head {n : Nat} (G : Nat → Val → List Val → EvalM Val)
     (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
     GoodAt (fun j => evalPrimArms (G j) Prim.list_head args) n := by
@@ -361,12 +367,6 @@ theorem arm_list_zip_idx {n : Nat} (G : Nat → Val → List Val → EvalM Val)
 theorem arm_list_zip_with {n : Nat} (G : Nat → Val → List Val → EvalM Val)
     (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
     GoodAt (fun j => evalPrimArms (G j) Prim.list_zip_with args) n := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (unfold evalPrimArms; dsimp only) <;> arm_go hG
-
-theorem arm_map_all {n : Nat} (G : Nat → Val → List Val → EvalM Val)
-    (hG : ∀ f xs, GoodAt (fun j => G j f xs) n) (args : List Val) :
-    GoodAt (fun j => evalPrimArms (G j) Prim.map_all args) n := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (unfold evalPrimArms; dsimp only) <;> arm_go hG
 

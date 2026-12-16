@@ -1754,6 +1754,15 @@ export function listDone<A>(xs: Seq<A>, i: bigint): boolean {
   return c.tag === "nil";
 }
 
+/** `List.get?Internal` (`xs[i]?` on a `List`): Lean's walk, `i` cells from the head,
+ * `some` its element if there is a cell there. */
+export function listGetOpt<A>(xs: Seq<A>, i: bigint): Option<A> {
+  if (Array.isArray(xs)) return i < BigInt(xs.length) ? { tag: "some", val: xs[Number(i)] as A } : NONE;
+  let c = xs as List<A>;
+  for (let k = i; k > 0n && c.tag === "cons"; k--) c = c.tail;
+  return c.tag === "cons" ? { tag: "some", val: c.head } : NONE;
+}
+
 export function listAt<A>(xs: Seq<A>, i: bigint): A {
   if (Array.isArray(xs)) {
     if (i < BigInt(xs.length)) return xs[Number(i)] as A;

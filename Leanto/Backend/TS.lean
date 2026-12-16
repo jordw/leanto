@@ -1082,6 +1082,7 @@ partial def seqPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (Ast.TExpr Ã
   | .list_elem, [x, xs] => call "listContains" [xs, x]
   | .list_sum, [_] => call "listSum"
   | .list_get_bang, [_, _, _] => call "listGetBang"
+  | .list_get_opt, [_, _] => call "listGetOpt"
   | .list_map, [_, _] => call "listMap"
   | .list_map_idx, [_, _] => call "listMapIdx"
   | .list_filter, [_, _] => call "listFilter"
@@ -1279,6 +1280,7 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM (Ast.TExpr Ã— Nat) := d
   | .list_filter_map, [_, _] => rt1 "filterMap"
   | .list_erase_idx, [_, _] => rt1 "eraseIdx"
   | .list_get_bang, [_, _, _] => rt1 "getBang"
+  | .list_get_opt, [_, _] => rt1 "listGetOpt"
   -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
   | .array_own, [e@(.prim .array_empty _)] | .array_own, [e@(.prim .list_nil [])] => exprP e
   -- a literal (`#[a, b]`, `[a, b]`) is a fresh array already (Leanto/Own.lean)

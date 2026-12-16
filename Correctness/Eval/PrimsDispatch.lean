@@ -120,6 +120,7 @@ theorem evalPrimArms_good {n : Nat} (G : Nat → Val → List Val → EvalM Val)
   | list_foldl => exact arm_list_foldl G hG args
   | list_foldr => exact arm_list_foldr G hG args
   | list_get_bang => exact arm_list_get_bang G hG args
+  | list_get_opt => exact arm_list_get_opt G hG args
   | list_head => exact arm_list_head G hG args
   | list_head_boxed => exact arm_list_head_boxed G hG args
   | list_head_d => exact arm_list_head_d G hG args

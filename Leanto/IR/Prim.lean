@@ -277,6 +277,9 @@ inductive Prim where
   | list_foldl
   | list_foldr
   | list_get_bang
+  /-- `List.get?Internal` (`xs[i]?` on a `List`), where lists are chains of cells
+  (`seqKinds`): Lean's walk, `i` cells from the head -/
+  | list_get_opt
   | list_head
   | list_head_boxed
   | list_head_d
@@ -525,6 +528,7 @@ def name : Prim → String
   | list_foldl => "list_foldl"
   | list_foldr => "list_foldr"
   | list_get_bang => "list_get_bang"
+  | list_get_opt => "list_get_opt"
   | list_head => "list_head"
   | list_head_boxed => "list_head_boxed"
   | list_head_d => "list_head_d"
@@ -766,6 +770,7 @@ def all : List Prim := [
   list_foldl,
   list_foldr,
   list_get_bang,
+  list_get_opt,
   list_head,
   list_head_boxed,
   list_head_d,

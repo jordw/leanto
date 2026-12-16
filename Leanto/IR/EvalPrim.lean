@@ -548,6 +548,8 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
   | .index_add, [i, k] => return .nat ((← natOf i) + (← natOf k))
   | .index_lt, [i, k] => return .bool (decide ((← natOf i) < (← natOf k)))
   | .list_done, [xs, i] => return .bool (decide ((← listOf xs).length ≤ (← natOf i)))
+  -- `List.get?Internal`: the element `i` cells in, if there is one (`xs[i]?`)
+  | .list_get_opt, [xs, i] => return .opt ((← listOf xs)[← natOf i]?)
   | .list_at, [xs, i] => do
     match (← listOf xs)[← natOf i]? with
     | some v => return v

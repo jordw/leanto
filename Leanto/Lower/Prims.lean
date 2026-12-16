@@ -252,7 +252,9 @@ generated code does not change. The printer skips an entry whose name is in
 about a function. -/
 def transcribeOnlyPrims : List (Name × IR.Prim) := [
   (``Option.some, .option_some), (``Option.none, .option_none),
-  (``List.sum, .list_sum), (``List.contains, .list_contains)]
+  (``List.sum, .list_sum), (``List.contains, .list_contains),
+  -- `seqKinds` only (Lower/Expr.lean)
+  (``List.get?Internal, .list_get_opt)]
 
 /-- Look up a plain runtime primitive for `n`. -/
 def lookupPrim? (n : Name) : Option IR.Prim :=
