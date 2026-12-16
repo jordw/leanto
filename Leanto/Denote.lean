@@ -131,6 +131,8 @@ inductive STy where
   | user (n : Name)
   | fixed (k : FW)
   | array (t : STy)
+  | float
+  | char
   deriving DecidableEq, Repr, Inhabited
 
 /-- A user type of the program: its Lean type and the IR value each of its
@@ -161,6 +163,8 @@ abbrev TyMap := Name → Option UTy
   | .user n => UT (M n)
   | .fixed k => k.T
   | .array t => Array (t.T M)
+  | .float => Float
+  | .char => Char
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
 @[reducible] def Ts (M : TyMap) : List STy → Type
@@ -236,6 +240,8 @@ def ofTy : Ty → Option STy
   | .array t => (ofTy t).map .array
   -- a loop's cursor is a `Nat` (Leanto/IR/EvalPrim.lean, `index_add`)
   | .index => some .nat
+  | .float => some .float
+  | .char => some .char
   | .sint b => (FW.ofS b).map .fixed
   | _ => none
 
@@ -276,6 +282,8 @@ def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .user n, x => UEnc (M n) x
   | .fixed k, x => k.val x
   | .array t, xs => .array (xs.map (enc M t))
+  | .float, x => .float x
+  | .char, c => .char c
 
 /-- A tuple of arguments, as the IR values a call passes. -/
 def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
@@ -383,6 +391,7 @@ def denLit : Lit → (t : STy) → Option (t.T U.M)
   | .str s, .string => some s
   | .bool b, .bool => some b
   | .unit, .unit => some ()
+  | .char c, .char => some c
   -- a signed literal is its value, in range (lowering wraps it)
   | .sint b n, .fixed k =>
     if FW.ofS b = some k then
@@ -506,6 +515,8 @@ def STy.inh? (M : TyMap) : (t : STy) → Option (Inhabited (t.T M))
   | .list _ => some inferInstance
   | .option _ => some inferInstance
   | .array _ => some inferInstance
+  | .float => some inferInstance
+  | .char => some inferInstance
   | .prod a b =>
     match a.inh? M, b.inh? M with
     | some ia, some ib => some (@instInhabitedProd _ _ ia ib)
@@ -526,6 +537,7 @@ def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List S
   | .array_empty, .array _ => some ⟨[], fun _ => Array.empty⟩
   | .array_get_d, u => some ⟨[.array u, .nat, u], fun x => x.1.getD x.2.1 x.2.2.1⟩
   | .array_to_list, .list u => some ⟨[.array u], fun x => x.1.toList⟩
+  | .array_extract, .array u => some ⟨[.array u, .nat, .nat], fun x => x.1.extract x.2.1 x.2.2.1⟩
   | .index_zero, .nat => some ⟨[], fun _ => 0⟩
   | .index_add, .nat => some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
   | .index_lt, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
@@ -547,6 +559,54 @@ def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List S
     | _, _ => none
   | _, _ => none
 
+/-- A `Float` or `Char` primitive at result type `t`: the Lean function the
+evaluator's arm runs (Leanto/IR/EvalPrim.lean). -/
+def denFC (op : Prim) : (t : STy) → Option ((ts : List STy) × (Ts U.M ts → (t.T U.M)))
+  | .float =>
+    match op with
+    | .float .add => some ⟨[.float, .float], fun x => x.1 + x.2.1⟩
+    | .float .sub => some ⟨[.float, .float], fun x => x.1 - x.2.1⟩
+    | .float .mul => some ⟨[.float, .float], fun x => x.1 * x.2.1⟩
+    | .float .div => some ⟨[.float, .float], fun x => x.1 / x.2.1⟩
+    | .float .neg => some ⟨[.float], fun x => Float.neg x.1⟩
+    | .float .abs => some ⟨[.float], fun x => Float.abs x.1⟩
+    | .float .sqrt => some ⟨[.float], fun x => Float.sqrt x.1⟩
+    | .float .pow => some ⟨[.float, .float], fun x => Float.pow x.1 x.2.1⟩
+    | .float .floor => some ⟨[.float], fun x => Float.floor x.1⟩
+    | .float .ceil => some ⟨[.float], fun x => Float.ceil x.1⟩
+    | .float .round => some ⟨[.float], fun x => Float.round x.1⟩
+    | .float .min => some ⟨[.float, .float], fun x => Float.minimum x.1 x.2.1⟩
+    | .float .max => some ⟨[.float, .float], fun x => Float.maximum x.1 x.2.1⟩
+    | .float .of_nat => some ⟨[.nat], fun x => Float.ofNat x.1⟩
+    | .float .of_int => some ⟨[.int], fun x => Float.ofInt x.1⟩
+    | .float .of_scientific => some ⟨[.nat, .bool, .nat], fun x => Float.ofScientific x.1 x.2.1 x.2.2.1⟩
+    | _ => none
+  | .bool =>
+    match op with
+    | .float .eq => some ⟨[.float, .float], fun x => Float.beq x.1 x.2.1⟩
+    | .float .lt => some ⟨[.float, .float], fun x => decide (x.1 < x.2.1)⟩
+    | .float .le => some ⟨[.float, .float], fun x => decide (x.1 ≤ x.2.1)⟩
+    | .float .is_nan => some ⟨[.float], fun x => Float.isNaN x.1⟩
+    | .float .is_inf => some ⟨[.float], fun x => Float.isInf x.1⟩
+    | .float .is_finite => some ⟨[.float], fun x => Float.isFinite x.1⟩
+    | .char_eq => some ⟨[.char, .char], fun x => decide (x.1 = x.2.1)⟩
+    | .char_lt => some ⟨[.char, .char], fun x => decide (x.1 < x.2.1)⟩
+    | .char_le => some ⟨[.char, .char], fun x => decide (x.1 ≤ x.2.1)⟩
+    | _ => none
+  | .string =>
+    match op with
+    | .float .to_string => some ⟨[.float], fun x => Float.toString x.1⟩
+    | _ => none
+  | .char =>
+    match op with
+    | .char_of_nat => some ⟨[.nat], fun x => Char.ofNat x.1⟩
+    | _ => none
+  | .nat =>
+    match op with
+    | .char_to_nat => some ⟨[.char], fun x => Char.toNat x.1⟩
+    | _ => none
+  | _ => none
+
 /-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
 at the hinted argument types. -/
 def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
@@ -558,7 +618,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
     | none =>
       match denArr op t hs with
       | some r => some r
-      | none => if isHinted op then hs.bind (denPrimH op t) else none
+      | none =>
+        match denFC op t with
+        | some r => some r
+        | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -820,6 +883,28 @@ def denHO (G : Fns U) : Nat → (Γ : Cx) → Prim → List Expr → (t : STy) �
         | some gb, some gx, some gi => some fun ρ => Array.modify (gx ρ) (gi ρ) (under1 gb ρ)
         | _, _, _ => none
       else none
+    | .array_all, [xs, .lambda [(x, tx)] ret body, st, en], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.array a), denE G k Γ st .nat,
+              denE G k Γ en .nat with
+          | some gb, some gx, some gs, some ge =>
+            some fun ρ => Array.all (gx ρ) (under1 gb ρ) (gs ρ) (ge ρ)
+          | _, _, _, _ => none
+        else none
+    | .array_any, [xs, .lambda [(x, tx)] ret body, st, en], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.array a), denE G k Γ st .nat,
+              denE G k Γ en .nat with
+          | some gb, some gx, some gs, some ge =>
+            some fun ρ => Array.any (gx ρ) (under1 gb ρ) (gs ρ) (ge ρ)
+          | _, _, _, _ => none
+        else none
     | _, _, _ => none
 
 /-- Arguments at the types `ts`. -/
@@ -850,6 +935,23 @@ def denB (G : Fns U) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option 
           match denE G k Γ a .int, denE G k Γ b .int with
           | some ga, some gb => intIf op ga gb gt ge
           | _, _ => none
+        -- a loop cursor's test, printed as the proposition it decides
+        -- (Transcribe.condText): `i < k`, `xs.size ≤ i` or `xs.length ≤ i`
+        else if op = .index_lt then
+          match denE G k Γ a .nat, denE G k Γ b .nat with
+          | some ga, some gb => some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+          | _, _ => none
+        else if op = .list_done then
+          match synTy G Γ a with
+          | some (.array u) =>
+            match denE G k Γ a (.array u), denE G k Γ b .nat with
+            | some ga, some gb => some fun ρ => if _h : (ga ρ).size ≤ gb ρ then gt ρ else ge ρ
+            | _, _ => none
+          | some (.list u) =>
+            match denE G k Γ a (.list u), denE G k Γ b .nat with
+            | some ga, some gb => some fun ρ => if _h : (ga ρ).length ≤ gb ρ then gt ρ else ge ρ
+            | _, _ => none
+          | _ => none
         else boolIf (denE G k Γ (.prim op [a, b]) .bool) gt ge
       | c => boolIf (denE G k Γ c .bool) gt ge
     | _, _ => none
@@ -965,6 +1067,8 @@ def STy.text : STy → String
   | .user n => s!"(Leanto.Denote.STy.user `{n})"
   | .fixed k => s!"(Leanto.Denote.STy.fixed {reprStr k})"
   | .array t => s!"(Leanto.Denote.STy.array {t.text})"
+  | .float => "Leanto.Denote.STy.float"
+  | .char => "Leanto.Denote.STy.char"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

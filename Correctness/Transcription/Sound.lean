@@ -249,7 +249,7 @@ theorem denPrim_bool_and {t : STy} {hs : Option (List STy)} {ts : List STy} {f :
     (h : denPrimA .bool_and t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 && (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -258,7 +258,7 @@ theorem denPrim_bool_or {t : STy} {hs : Option (List STy)} {ts : List STy} {f : 
     (h : denPrimA .bool_or t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 || (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -624,6 +624,70 @@ theorem denHO_sound {p : Program} {G : Fns U} {d : Nat} (hE : SoundE p G d) (hB 
       obtain ⟨rfl, -⟩ := runM_pure_ok' hr3
       simp only [enc]
       rw [array_modify_out _ _ _ hk]
+  · -- array_all
+    rename_i xs x tx ret body st en
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some .bool
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body .bool <;> cases hx : denE G k Γ xs (.array a) <;>
+      cases hs : denE G k Γ st .nat <;> cases he : denE G k Γ en .nat <;>
+      simp only [hb, hx, hs, he, reduceCtorEq] at h
+    rename_i gb gx gs ge
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨w, s2, vs1, hw, hvs1, rfl⟩ := mapM_cons_run hvs
+    obtain ⟨f, s3, vs2, hf, hvs2, rfl⟩ := mapM_cons_run hvs1
+    obtain ⟨ws, s4, vs3, hws, hvs3, rfl⟩ := mapM_cons_run hvs2
+    obtain ⟨we, s5, vs4, hwe, hnil, rfl⟩ := mapM_cons_run hvs3
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw, hE _ _ _ _ _ _ _ _ _ hs hws, hE _ _ _ _ _ _ _ _ _ he hwe] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, arrayOf, natOf, pure_bind, Array.toList_map, ← List.map_drop, ← List.map_take] at hr3
+    obtain ⟨bs, s6, hbs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [decideAll_run hB hta hrt hb ρ _ hbs]
+    show _ = Val.bool (Array.all (gx ρ) (under1 gb ρ) (gs ρ) (ge ρ))
+    rw [array_all_eq]
+    rw [List.all_map]
+    rfl
+  · -- array_any
+    rename_i xs x tx ret body st en
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some .bool
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body .bool <;> cases hx : denE G k Γ xs (.array a) <;>
+      cases hs : denE G k Γ st .nat <;> cases he : denE G k Γ en .nat <;>
+      simp only [hb, hx, hs, he, reduceCtorEq] at h
+    rename_i gb gx gs ge
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨w, s2, vs1, hw, hvs1, rfl⟩ := mapM_cons_run hvs
+    obtain ⟨f, s3, vs2, hf, hvs2, rfl⟩ := mapM_cons_run hvs1
+    obtain ⟨ws, s4, vs3, hws, hvs3, rfl⟩ := mapM_cons_run hvs2
+    obtain ⟨we, s5, vs4, hwe, hnil, rfl⟩ := mapM_cons_run hvs3
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw, hE _ _ _ _ _ _ _ _ _ hs hws, hE _ _ _ _ _ _ _ _ _ he hwe] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, arrayOf, natOf, pure_bind, Array.toList_map, ← List.map_drop, ← List.map_take] at hr3
+    obtain ⟨bs, s6, hbs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [decideAll_run hB hta hrt hb ρ _ hbs]
+    show _ = Val.bool (Array.any (gx ρ) (under1 gb ρ) (gs ρ) (ge ρ))
+    rw [array_any_eq]
+    rw [List.any_map]
+    rfl
   · simp at h
 
 theorem E_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U)
@@ -1135,6 +1199,23 @@ theorem cmp_run {p : Program} {G : Fns U} {d3 : Nat} (hE : SoundE p G d3) {op : 
   rw [mapM_nil_run h5, hE _ _ _ _ _ _ _ _ _ ha hra, hE _ _ _ _ _ _ _ _ _ hb hrb] at h2
   exact denPrim_sound hf _ (ga ρ, gb ρ, ()) _ _ _ _ h2
 
+/-- A loop cursor's test (`index_lt`, `list_done`) evaluates to its decision,
+given the evaluator's arm on encoded arguments (`denArr_sound`). -/
+theorem cursor_run {p : Program} {G : Fns U} {d3 : Nat} (hE : SoundE p G d3) {op : Prim} {u1 u2 : STy}
+    {f : Ts U.M [u1, u2] → Bool} {Γ : Cx} {k : Nat} {a b : Expr} {ga : Ctx U.M Γ → (u1.T U.M)}
+    {gb : Ctx U.M Γ → (u2.T U.M)} {ρ : Ctx U.M Γ} {s s' : EvalState} {vc : Val}
+    (hf : ∀ ap x s s' v, runM (evalPrimArms ap op (encs U.M [u1, u2] x)) p s = .ok (v, s') → v = .bool (f x))
+    (hA : op ≠ .bool_and) (hO : op ≠ .bool_or)
+    (ha : denE G k Γ a u1 = some ga) (hb : denE G k Γ b u2 = some gb)
+    (h : runM (evalExprD (d3 + 1) (encCtx U.M Γ ρ) (.prim op [a, b])) p s = .ok (vc, s')) :
+    vc = .bool (f (ga ρ, gb ρ, ())) := by
+  rw [evalExprD_strict _ _ _ _ (fun _ _ h => hA h.1) (fun _ _ h => hO h.1)] at h
+  obtain ⟨vs, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨va, s2, vs1, hra, h3, rfl⟩ := mapM_cons_run h1
+  obtain ⟨vb, s4, vs2, hrb, h5, rfl⟩ := mapM_cons_run h3
+  rw [mapM_nil_run h5, hE _ _ _ _ _ _ _ _ _ ha hra, hE _ _ _ _ _ _ _ _ _ hb hrb] at h2
+  exact hf _ (ga ρ, gb ρ, ()) _ _ _ (evalPrim_ok _ _ _ _ _ _ _ h2)
+
 /-! ## The block step -/
 
 theorem ctorOf_run {p : Program} {v : Val} {s s' : EvalState} {r : String × List (String × Val)}
@@ -1257,8 +1338,57 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
               | zero => exact (evalExprD_zero hc).elim
               | succ d3 =>
                 exact ⟨fun ρ => f (ga ρ, gb ρ, ()), cmp_run (IH d3 (by omega)).1 hf hA hO hga hgb hc, hg ρ⟩
-            · obtain ⟨gc', hgc', -⟩ := boolIf_inv hd
-              exact hgen gc' hgc' (by rw [← hgc']; exact hd)
+            · split at hd
+              · rename_i hop; subst hop
+                cases hga : denE G k Γ a .nat <;> cases hgb : denE G k Γ b .nat <;>
+                  simp only [hga, hgb, reduceCtorEq] at hd
+                rename_i ga gb
+                simp only [Option.some.injEq] at hd
+                subst hd
+                cases d1 with
+                | zero => exact (evalExprD_zero hc).elim
+                | succ d3 =>
+                  refine ⟨fun ρ => decide (ga ρ < gb ρ),
+                    cursor_run (IH d3 (by omega)).1 (fun ap x s s' v hr =>
+                      denArr_sound (U := U) (op := .index_lt) (t := .bool) (hs := none) rfl ap x _ _ _ _ hr)
+                      (by decide) (by decide) hga hgb hc, ?_⟩
+                  by_cases hx : ga ρ < gb ρ <;> simp [hx]
+              split at hd
+              · rename_i hop; subst hop
+                split at hd
+                · rename_i u _
+                  cases hga : denE G k Γ a (.array u) <;> cases hgb : denE G k Γ b .nat <;>
+                    simp only [hga, hgb, reduceCtorEq] at hd
+                  rename_i ga gb
+                  simp only [Option.some.injEq] at hd
+                  subst hd
+                  cases d1 with
+                  | zero => exact (evalExprD_zero hc).elim
+                  | succ d3 =>
+                    refine ⟨fun ρ => decide ((ga ρ).size ≤ gb ρ),
+                      cursor_run (IH d3 (by omega)).1 (fun ap x s s' v hr =>
+                        denArr_sound (U := U) (op := .list_done) (t := .bool) (hs := some [.array u, .nat]) rfl
+                          ap x _ _ _ _ hr)
+                        (by decide) (by decide) hga hgb hc, ?_⟩
+                    by_cases hx : (ga ρ).size ≤ gb ρ <;> simp [hx]
+                · rename_i u _
+                  cases hga : denE G k Γ a (.list u) <;> cases hgb : denE G k Γ b .nat <;>
+                    simp only [hga, hgb, reduceCtorEq] at hd
+                  rename_i ga gb
+                  simp only [Option.some.injEq] at hd
+                  subst hd
+                  cases d1 with
+                  | zero => exact (evalExprD_zero hc).elim
+                  | succ d3 =>
+                    refine ⟨fun ρ => decide ((ga ρ).length ≤ gb ρ),
+                      cursor_run (IH d3 (by omega)).1 (fun ap x s s' v hr =>
+                        denArr_sound (U := U) (op := .list_done) (t := .bool) (hs := some [.list u, .nat]) rfl
+                          ap x _ _ _ _ hr)
+                        (by decide) (by decide) hga hgb hc, ?_⟩
+                    by_cases hx : (ga ρ).length ≤ gb ρ <;> simp [hx]
+                · simp at hd
+              · obtain ⟨gc', hgc', -⟩ := boolIf_inv hd
+                exact hgen gc' hgc' (by rw [← hgc']; exact hd)
         · obtain ⟨gc', hgc', -⟩ := boolIf_inv hd
           exact hgen gc' hgc' (by rw [← hgc']; exact hd)
       obtain ⟨gc, rfl, hg⟩ := key
@@ -1400,7 +1530,7 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
         rw [this]
         dsimp only
         rw [hres]
-      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ => simp at hd
+      | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char => simp at hd
   | declare _ _ | var_ _ _ _ | assign _ | loop _ | continue_ | unreachable_ =>
     simp [denB] at hd
 

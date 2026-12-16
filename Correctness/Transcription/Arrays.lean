@@ -95,6 +95,11 @@ theorem denArr_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List S
     · simp [hi]
   · -- array_to_list
     arr_run; arr_val
+  · -- array_extract
+    arr_run
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+    simp only [enc]
+    rw [Array.map_extract]
   · -- index_zero
     arr_run; arr_val
   · -- index_add

@@ -250,7 +250,7 @@ def primCovered (op : IR.Prim) : Bool :=
         (Denote.denArr (U := ⟨fun _ => none, []⟩) op t hs).isSome) ||
     -- the primitives that take a lambda (`Denote.denHO`)
     [IR.Prim.list_map, .option_map, .list_filter, .list_all, .list_any, .list_foldl, .array_foldl,
-      .array_modify].contains op
+      .array_modify, .array_all, .array_any].contains op
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
@@ -322,6 +322,8 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .user n => s!"(Leanto.Denote.notUndef ({encName n} {v}))"
   | .fixed k => s!"(Leanto.Denote.FW.val {reprStr k} {v})"
   | .array t => s!"({V}.array ({v}.map (fun y => {encText encName t "y"})))"
+  | .float => s!"({V}.float {v})"
+  | .char => s!"({V}.char {v})"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
