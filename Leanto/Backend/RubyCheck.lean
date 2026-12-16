@@ -323,6 +323,9 @@ def stableR (sig : Name → Option Ty) (Γ : TGam) (t : Ty) : RExpr → Bool
     | .prim .array_empty _ [] | .prim .array_push _ [_, _] => tyCls t != (1, 0)
     | .prim .list_cons _ [_, tl] => (tyCls t).1 == 3 || (tyCls t).1 == 4 || stableR sig Γ t tl
     | .prim .panic_unless _ [_, _, e] => stableR sig Γ t e
+    -- a fixed-width operation gives a fixed-width value or a `Bool`, but for `to_nat`/`to_int`
+    | .prim (.uint _ o) _ _ => o != "to_nat"
+    | .prim (.sint _ o) _ _ => o != "to_nat" && o != "to_int"
     | _ => false
 
 /-- The IR value of `r` is a list or an array (so not `()`, which is `nil` in Ruby). -/
