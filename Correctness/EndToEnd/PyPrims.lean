@@ -376,6 +376,33 @@ def rt_as_array : PySeq → List Val
 -- reference, built-in `list`); a chain iterates as `Cons.__iter__` (Correctness/Runtime/PyCons.lean).
 def pyListOfIter (it : List Val) : List Val := it
 
+/- source: runtime/py/leanto_rt/__init__.py
+def option_map[A, B](f: Callable[[A], B], o: Some[A] | None) -> Some[B] | None:
+    return None if o is None else Some(f(o.value))
+-/
+/-- `rt.option_map(f, o)`: `f` called on the value, if there is one. -/
+def rt_option_map (ap : Val → List Val → EvalM Val) (f : Val) (o : Option Val) : EvalM (Option Val) :=
+  if pyIsNone o then pure pyNoneOpt else
+  match o with
+  | some x => do return pySomeOpt (← pyCall ap f [x])
+  | none => pure pyNoneOpt
+
+-- model: iterating a `str` yields its characters, each the `str` of one code point, in order
+-- (Python reference, "Text Sequence Type"); `range(n)` yields `0, …, n - 1` (built-in `range`);
+-- `"".join(it)` is the concatenation of the strs `it` yields (`str.join`).
+def pyStrIter (s : String) : List Char := s.toList
+def pyRange (n : Nat) : List Nat := List.range n
+def pyJoin (cs : List Char) : String := String.ofList cs
+
+/- source: runtime/py/leanto_rt/__init__.py
+def list_range(n: int) -> List[int]:
+    return list_of(range(n))
+-/
+/-- `rt.list_range(n)` and `rt.list_of(s)` of a `str` (the spelling of `string_to_list`):
+`list_of` of what iterating `range(n)` or `s` yields (`list(xs)`, then a cell for each). -/
+def rt_list_range (n : Nat) : List Val := rt_list_of (pyListOfIter ((pyRange n).map .nat))
+def rt_string_to_list (s : String) : List Val := rt_list_of (pyListOfIter ((pyStrIter s).map .char))
+
 /-- `rt.list_of(xs)` (quoted above) on either form: of a chain it walks `list(xs)`. -/
 def rt_list_of_seq : PySeq → List Val
   | .tuple t => rt_list_of t
@@ -553,6 +580,18 @@ def PyLink : Prim → Prop
   | .char_to_nat => ∀ (a : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .char_to_nat [.char a]) p s = .ok (v, s') →
       ∃ n : Nat, v = .nat n ∧ (n : Int) = pyOrd a
+  -- `rt.option_map(f, o)`; `rt.list_range(n)`; `rt.list_of(s)`; `"".join(xs)`
+  | .option_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
+      (o : Option Val) (v : Val), runM (evalPrim ap .option_map [f, .opt o]) p s = .ok (v, s') →
+      ∃ r, runM (rt_option_map ap f o) p s = .ok (r, s') ∧ v = .opt r
+  | .list_range => ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .list_range [.nat n]) p s = .ok (v, s') → v = (PySeq.chain (rt_list_range n)).val
+  | .string_to_list => ∀ (a : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_to_list [.str a]) p s = .ok (v, s') →
+      v = (PySeq.chain (rt_string_to_list a)).val
+  | .string_of_list => ∀ (sq : PySeq) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_of_list [sq.val]) p s = .ok (v, s') →
+      ∃ cs : List Char, (pySeqItems sq) = cs.map .char ∧ v = .str (pyJoin cs)
   | _ => False
 where
   /-- `rt.nat_pow` on ints (the exponent of a `Nat` power is nonnegative). -/
@@ -889,6 +928,73 @@ theorem link_char_to_nat : PyLink .char_to_nat := by
   cases hx
   exact ⟨_, rfl, rfl⟩
 
+theorem mapM_charOf_ok {p : Program} :
+    ∀ {xs : List Val} {cs : List Char} {s s' : EvalState},
+      runM (xs.mapM charOf) p s = .ok (cs, s') → cs.map Val.char = xs
+  | [], cs, s, s', h => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    rfl
+  | x :: xs, cs, s, s', h => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨c, s1, hc, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rs, s2, hrs, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h3
+    obtain ⟨rfl, -⟩ := charOf_ok hc
+    simp [mapM_charOf_ok hrs]
+
+theorem link_option_map : PyLink .option_map := by
+  intro ap p s s' f o v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨r, s1, hr, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  simp only [optOf] at hr
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok' hr
+  cases r with
+  | none =>
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' h2
+    exact ⟨none, rfl, rfl⟩
+  | some x =>
+    obtain ⟨y, s2, hy, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' h3
+    refine ⟨some y, ?_, rfl⟩
+    simp only [rt_option_map, pyIsNone, Option.isNone_some, Bool.false_eq_true, ite_false]
+    show runM (pyCall ap f [x] >>= fun y => pure (pySomeOpt y)) p s1 = _
+    rw [Correctness.Eval.runM_bind_ok _ _ _ _ _ _ (by simpa [pyCall] using hy)]
+    rfl
+
+theorem link_list_range : PyLink .list_range := by
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, -⟩ := un_arm h
+  simp only [natOf] at hx
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hx
+  simp [PySeq.val, rt_list_range, rt_list_of_eq, pyListOfIter, pyRange]
+
+theorem link_string_to_list : PyLink .string_to_list := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨x, s1, hx, rfl, -⟩ := un_arm h
+  simp only [strOf] at hx
+  obtain ⟨rfl, -⟩ := runM_pure_ok' hx
+  simp [PySeq.val, rt_string_to_list, rt_list_of_eq, pyListOfIter, pyStrIter]
+
+theorem link_string_of_list : PyLink .string_of_list := by
+  intro sq ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨xs, s1, hxs, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨cs, s2, hcs, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h3
+  have hxs' : xs = pySeqItems sq := by
+    cases sq <;> simp only [PySeq.val, listOf] at hxs <;> obtain ⟨rfl, -⟩ := runM_pure_ok' hxs <;>
+      simp [pySeqItems, Correctness.Runtime.PyCons.iter_eq]
+  subst hxs'
+  refine ⟨cs, ?_, rfl⟩
+  exact (mapM_charOf_ok hcs).symm
+
 theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   cases op
   case nat_add => exact link_nat_add
@@ -938,6 +1044,10 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case char_lt => exact link_char_lt
   case char_le => exact link_char_le
   case char_to_nat => exact link_char_to_nat
+  case option_map => exact link_option_map
+  case list_range => exact link_list_range
+  case string_to_list => exact link_string_to_list
+  case string_of_list => exact link_string_of_list
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py
