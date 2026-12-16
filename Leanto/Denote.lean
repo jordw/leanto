@@ -724,7 +724,8 @@ def FW.toSName : FW → String
   | _ => ""
 
 /-- Conversions at result type `t`, as the transcription prints them: between
-signed widths (`FW.sconv`), and a `String` to and from its `List Char`. -/
+signed widths (`FW.sconv`), a `String` to and from its `List Char`, and a
+`Float` to a fixed width. -/
 def denConv (op : Prim) (t : STy) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
   match op, t with
   | .sint b o, .fixed k =>
@@ -734,6 +735,14 @@ def denConv (op : Prim) (t : STy) : Option ((ts : List STy) × (Ts U.M ts → (t
     | none => none
   | .string_to_list, .list .char => some ⟨[.string], fun x => String.toList x.1⟩
   | .string_of_list, .string => some ⟨[.list .char], fun x => String.ofList x.1⟩
+  | .float .to_int8, .fixed .i8 => some ⟨[.float], fun x => Float.toInt8 x.1⟩
+  | .float .to_int16, .fixed .i16 => some ⟨[.float], fun x => Float.toInt16 x.1⟩
+  | .float .to_int32, .fixed .i32 => some ⟨[.float], fun x => Float.toInt32 x.1⟩
+  | .float .to_int64, .fixed .i64 => some ⟨[.float], fun x => Float.toInt64 x.1⟩
+  | .float .to_uint8, .fixed .u8 => some ⟨[.float], fun x => Float.toUInt8 x.1⟩
+  | .float .to_uint16, .fixed .u16 => some ⟨[.float], fun x => Float.toUInt16 x.1⟩
+  | .float .to_uint32, .fixed .u32 => some ⟨[.float], fun x => Float.toUInt32 x.1⟩
+  | .float .to_uint64, .fixed .u64 => some ⟨[.float], fun x => Float.toUInt64 x.1⟩
   | _, _ => none
 
 /-- A map primitive (`Std.HashMap`, `Std.HashSet`) at result type `t`; `hs`:
@@ -972,6 +981,12 @@ def under2 {Γ : Cx} {x z : String} {a c b : STy} (g : Ctx U.M (Γ ++ [(x, a), (
     (ρ : Ctx U.M Γ) (y : a.T U.M) (w : c.T U.M) : b.T U.M :=
   g (Ctx.app Γ ρ (y, w, ()))
 
+/-- The width of an unsigned primitive whose arm reads a `Nat` literal operand
+as a number of its width (every one but `of_nat`, `literalsAs`). -/
+def natLitsOf : Prim → Option Nat
+  | .uint b o => if o = "of_nat" then none else some b
+  | _ => none
+
 mutual
 
 /-- The Lean function an expression denotes at type `t` in context `Γ`. -/
@@ -985,7 +1000,13 @@ def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx 
     | none =>
       match denPrimA op t (args.mapM (synTy G Γ)) with
       | none => none
-      | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
+      | some ⟨ts, f⟩ =>
+        match denArgs G k Γ args ts with
+        | some ga => some fun ρ => f (ga ρ)
+        | none =>
+          match natLitsOf op with
+          | some b => (denArgsU G k Γ b args ts).map fun ga ρ => f (ga ρ)
+          | none => none
   | k + 1, Γ, .call fn args, t =>
     match G fn with
     | none => none
@@ -1128,6 +1149,25 @@ def denHO (G : Fns U) : Nat → (Γ : Cx) → Prim → List Expr → (t : STy) �
           | _, _, _, _ => none
         else none
     | _, _, _ => none
+
+/-- Arguments at the types `ts` of an unsigned primitive of width `b`
+(`natLitsOf`), all of a fixed width: a `Nat` literal among them is the
+width's `ofNat` of it, as Lean's `OfNat` instance reads a numeral there and
+the evaluator's arm reads the literal (`literalsAs`). -/
+def denArgsU (G : Fns U) : Nat → (Γ : Cx) → Nat → List Expr → (ts : List STy) → Option (Ctx U.M Γ → Ts U.M ts)
+  | 0, _, _, _, _ => none
+  | _ + 1, _, _, [], [] => some fun _ => ()
+  | k + 1, Γ, b, e :: es, .fixed w :: ts =>
+    match e with
+    | .lit (.nat n) =>
+      if FW.ofU b = some w then
+        (denArgsU G k Γ b es ts).map fun gs ρ => (w.ops.ofNat n, gs ρ)
+      else none
+    | _ =>
+      match denE G k Γ e (.fixed w), denArgsU G k Γ b es ts with
+      | some g, some gs => some fun ρ => (g ρ, gs ρ)
+      | _, _ => none
+  | _ + 1, _, _, _, _ => none
 
 /-- Arguments at the types `ts`. -/
 def denArgs (G : Fns U) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx U.M Γ → Ts U.M ts)

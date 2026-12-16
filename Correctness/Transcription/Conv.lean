@@ -5,7 +5,8 @@ import Correctness.Transcription.Fixed
 
 `denConv` (Leanto/Denote.lean) gives `sint<a>_to_sint<b>` the Lean conversion
 the transcription prints (`Int64.toInt8`, `Int8.toInt64`, …), and
-`string_to_list`, `string_of_list` `String.toList` and `String.ofList`. Each is
+`string_to_list`, `string_of_list` `String.toList` and `String.ofList`, and
+`float_to_int8..64`, `float_to_uint8..64` `Float.toInt8` … `Float.toUInt64`. Each is
 the evaluator's arm (Leanto/IR/EvalPrim.lean) on encoded arguments: a signed
 conversion is the value wrapped to the target width (`sintTo`), which is what
 Lean's sign extension of the bits computes.
@@ -77,7 +78,16 @@ theorem denConv_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → t
     simp only [enc, listOf, charOf_mapM, pure_bind] at hr
     obtain ⟨rfl, -⟩ := runM_pure_ok' hr
     rfl
-  · simp at h
+  all_goals first
+    | (simp only [Option.some.injEq, Sigma.mk.injEq] at h
+       obtain ⟨rfl, h⟩ := h
+       cases h
+       simp only [encs] at hr
+       unfold evalPrimArms at hr
+       simp only [enc, floatOf, pure_bind] at hr
+       obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+       rfl)
+    | simp at h
 
 end
 

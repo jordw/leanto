@@ -1,5 +1,6 @@
 import Correctness.Transcription.Basic
 import Correctness.Transcription.Closures
+import Correctness.Transcription.NatLits
 
 /-!
 # The denotation is what the IR evaluator computes (proofs-0.8, link 1)
@@ -110,6 +111,60 @@ theorem args_sound {p : Program} {G : Fns U} {d : Nat} (hE : SoundE p G d) :
     simp only [encs]
     rw [hE _ _ _ _ _ _ _ _ _ hg h1, args_sound hE es _ _ _ _ _ _ _ _ hgs h2]
 
+
+/-- Arguments a `denArgsU` covers evaluate to values an unsigned primitive of
+width `b` reads as their encodings (a `Nat` literal as its `ofNat`). -/
+theorem argsU_sound {p : Program} {G : Fns U} {d : Nat} (hE : SoundE p G d) :
+    ∀ (es : List Expr) (k : Nat) (Γ : Cx) (b : Nat) (ts : List STy) (ga : Ctx U.M Γ → Ts U.M ts)
+      (ρ : Ctx U.M Γ) (s s' : EvalState) (vs : List Val),
+      denArgsU G k Γ b es ts = some ga → runM (es.mapM (evalExprD d (encCtx U.M Γ ρ))) p s = .ok (vs, s') →
+      vs.map (litU b) = encs U.M ts (ga ρ)
+  | [], k, Γ, b, ts, ga, ρ, s, s', vs, h, hr => by
+    cases k with
+    | zero => simp [denArgsU] at h
+    | succ k =>
+      cases ts with
+      | nil =>
+        rw [mapM_nil_run hr]
+        rfl
+      | cons t ts => cases t <;> simp [denArgsU] at h
+  | e :: es, k, Γ, b, ts, ga, ρ, s, s', vs, h, hr => by
+    cases k with
+    | zero => simp [denArgsU] at h
+    | succ k =>
+      cases ts with
+      | nil => simp [denArgsU] at h
+      | cons t ts =>
+        cases t with
+        | fixed w =>
+          obtain ⟨v, s1, vs', h1, h2, rfl⟩ := mapM_cons_run hr
+          simp only [denArgsU] at h
+          split at h
+          · rename_i n
+            split at h
+            · rename_i hw
+              cases hgs : denArgsU G k Γ b es ts with
+              | none => rw [hgs] at h; simp at h
+              | some gs =>
+                rw [hgs] at h
+                simp only [Option.map_some, Option.some.injEq] at h
+                subst h
+                rw [lit_run h1]
+                simp only [List.map_cons, encs, litVal]
+                rw [litU_nat hw n, argsU_sound hE es k Γ b ts gs ρ s1 s' vs' hgs h2]
+            · simp at h
+          · cases hg : denE G k Γ e (.fixed w) with
+            | none => rw [hg] at h; simp at h
+            | some g =>
+              cases hgs : denArgsU G k Γ b es ts with
+              | none => rw [hg, hgs] at h; simp at h
+              | some gs =>
+                rw [hg, hgs] at h
+                simp only [Option.some.injEq] at h
+                subst h
+                simp only [List.map_cons, encs]
+                rw [hE _ _ _ _ _ _ _ _ _ hg h1, litU_enc, argsU_sound hE es k Γ b ts gs ρ s1 s' vs' hgs h2]
+        | _ => simp [denArgsU] at h
 
 /-- A `construct`'s fields, named as the constructor's, evaluate to the
 record of their encodings. -/
@@ -735,10 +790,30 @@ theorem E_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U)
       rw [hp] at hd
       dsimp only at hd
       cases ha : denArgs G k Γ args ts with
-      | none => rw [ha] at hd; simp at hd
+      | none =>
+        rw [ha] at hd
+        dsimp only at hd
+        cases hn : natLitsOf op with
+        | none => rw [hn] at hd; simp at hd
+        | some b =>
+          rw [hn] at hd
+          dsimp only at hd
+          cases hu : denArgsU G k Γ b args ts with
+          | none => rw [hu] at hd; simp at hd
+          | some ga =>
+            rw [hu] at hd
+            simp only [Option.map_some, Option.some.injEq] at hd
+            subst hd
+            obtain ⟨o, rfl, ho⟩ := natLitsOf_some hn
+            rw [evalExprD_strict _ _ _ _ (fun _ _ h => by cases h.1) (fun _ _ h => by cases h.1)] at hr
+            obtain ⟨vs, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+            have hv := argsU_sound hE args k Γ b ts ga ρ s s1 vs hu h1
+            have h3 := evalPrim_ok _ _ _ _ _ _ _ h2
+            rw [uintArms_lits _ _ _ ho, hv] at h3
+            exact denPrimA_sound hp _ _ _ _ _ _ (evalPrim_of_arms _ _ _ _ _ _ h3)
       | some ga =>
         rw [ha] at hd
-        simp only [Option.map_some, Option.some.injEq] at hd
+        simp only [Option.some.injEq] at hd
         subst hd
         by_cases hA : ∃ a b, op = .bool_and ∧ args = [a, b]
         · obtain ⟨a, b, rfl, rfl⟩ := hA
