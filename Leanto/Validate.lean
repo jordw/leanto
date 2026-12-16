@@ -996,12 +996,20 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     let bs := if f.typeParams.isEmpty then none
       else (env.find? f.name).map (Transcribe.binderKindsP ·.type)
     let explicit := bs.map fun bs => (bs.filter (fun b => b == .explicit || b == .proof)).length
-    for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
+    let dbgTac ← IO.getEnv "LEANTO_DEBUG_TAC" -- TEMP
+    let isDbg := (← IO.getEnv "LEANTO_DEBUG_FN") == some (toString f.name) -- TEMP
+    let normSetDbg := ", ".intercalate ("beq_iff_eq" :: normal ++ lemmas) -- TEMP
+    for tac in (if isDbg && dbgTac.isSome then [((dbgTac.getD "").replace "NORM" normSetDbg).replace "FS" (toString f.name) |>.replace "GS" (toString g)] else -- TEMP
+      tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
         (isRecursive env f.name) explicit (provedLib.toList.filter lemmas.contains)
         (some (f.name.str "loopv1_ir") |>.filter env.contains)
-        (env.contains `Correctness.Validate.Align.evalAlign) provedInst.toList do
+        (env.contains `Correctness.Validate.Align.evalAlign) provedInst.toList) do -- TEMP paren
       let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
       let v ← verdictOf f.name r
+      if (← IO.getEnv "LEANTO_DEBUG_FN") == some (toString f.name) then -- TEMP
+        IO.eprintln s!"RUNG {f.name} {v.proved}\n{theoremText k f.name g f.params.length tac bs}" -- TEMP
+        if let .ok ms := r then -- TEMP
+          for m in ms.toList do IO.eprintln (← m.toString) -- TEMP
       if v.proved then
         env := env'
         proved := proved.push s!"leantoValidate{k}"
