@@ -751,5 +751,13 @@ theorem toJS_ok (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f 
     exact ⟨fn, w, hfn, a, c, d⟩
   · cases h
 
+/-- `toJS_ok`, for a program whose JavaScript need not be written down: that there is one is a computation. -/
+theorem ts_ok (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
+    (hv : Ev P (ps.zip vs) b v) {ws} (hr : RepL C.D ts vs ws) :
+    ∃ JP fn w, toJS C P = some JP ∧ JP.lookup f = some fn ∧ fn.params.length = ws.length ∧ Runs JP fn ws w ∧ Rep C.D r v w := by
+  obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨fn, w, a⟩ := toJS_ok hJ hf hS hr hv
+  exact ⟨JP, fn, w, hJ, a⟩
+
 end Small.ToJS
 #print axioms Small.ToJS.toJS_ok

@@ -1,4 +1,4 @@
-import Small.TS
+import Small.TSPrint
 import Small.Ops
 import Examples.Cart
 import Examples.Paxos

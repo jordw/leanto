@@ -45,6 +45,7 @@ def qArm (xs : List String) (b : Expr) : Expr :=
 
 /-- `natAdd`, `uAdd32`: the name its rule starts with. -/
 def opName (op : Op) : String := (((toString (repr op)).splitOn ".").getLast!).replace " " ""
+deriving instance ToExpr for Ty
 deriving instance ToExpr for Op
 def qOp (op : Op) : Expr := toExpr op
 
@@ -87,6 +88,20 @@ def uWidth? (t : Expr) : MetaM (Option Nat) := return match (← whnf t).constNa
 def nullable (t : Expr) : MetaM Bool := do
   let t ← whnf t
   return t.isAppOf ``Option || t.isAppOf ``List || t.isAppOf ``Map
+
+/-- The type as the core and its printers name it; a type with constructors is named with its arguments. -/
+partial def tyOf (t : Expr) : MetaM Ty := do
+  let t ← whnf t
+  let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
+  match c with
+  | ``Nat => return .nat | ``Int => return .int | ``String => return .str | ``Char => return .char
+  | ``UInt8 => return .u 8 | ``UInt16 => return .u 16 | ``UInt32 => return .u 32 | ``UInt64 => return .u 64
+  | ``Array => return .arr (← tyOf t.appArg!)
+  | _ =>
+    let n := match c with
+      | ``List => "List" | ``Option => "Option" | ``Prod => "Pair" | ``Map => "Map" | ``Bool => "Bool" | _ => toString c
+    let as ← t.getAppArgs.toList.mapM fun a => return (← tyOf a).key
+    return .data (if as.isEmpty then n else s!"{n}<{", ".intercalate as}>")
 
 /-- The Lean functions that are operations. -/
 def op? (c : Name) (args : Array Expr) : MetaM (Option (Op × List Expr)) := do
@@ -194,8 +209,9 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
   | ``Array.toList, #[_, xs] => mk .arrToList [xs] ``Op.arrToList_ok #[xs]
   | ``List.toArray, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
   | ``Array.mk, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
-  | ``Array.empty, #[t] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
-  | ``Array.mkEmpty, #[t, _] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
+  | ``Array.empty, #[t] | ``Array.mkEmpty, #[t, _] =>
+    let ty ← tyOf t
+    return some (.prim (.arrEmpty ty) [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none, some (toExpr ty)]))
   | _, _ => return none
 
 partial def view (e : Expr) : MetaM View := do
@@ -285,15 +301,17 @@ structure Fn where
   /-- `rhs`: the unfolded body, of the same arguments; `eq : lean args = rhs args` -/
   eqn : Expr
   params : List String
+  /-- the parameters' types and the result's -/
+  sig : List Ty × Ty
   code : E
   recursive : Bool
   deriving Inhabited
 
-/-- A type the code mentions, for printers: its label, and its constructors with their fields. -/
+/-- A type with constructors that the code mentions, for printers. -/
 structure TyInfo where
   label : String
   lean : Expr
-  ctors : List (String × List (String × Expr))
+  ctors : List (String × List (String × Ty))
   deriving Inhabited
 
 structure St where
@@ -352,25 +370,33 @@ def freshFn (f : Name) (outer : List String) : M String := do
   modify fun s => { s with taken := s.taken.insert x.toName }
   return x
 
-/-- The label of a type whose values are built and branched on. An `Option` of a nullable type is
-`Option!`: its values need a box. -/
-def label (t : Expr) : M String := do
+/-- Record `t`, and the types its values are made of. -/
+partial def regTy (t : Expr) : M Unit := do
   let t ← whnf t
-  let .const c _ := t.getAppFn | throwError "no label for{indentExpr t}"
-  let l ← match c with
-    | ``Bool => pure "Bool" | ``List => pure "List" | ``Map => pure "Map" | ``Prod => pure "Prod"
-    | ``Option => if ← nullable t.appArg! then pure "Option!" else pure "Option"
-    | _ => pure (toString c)
-  unless (← get).types.any (·.label == l) do
-    let some (.inductInfo iv) := (← getEnv).find? c | throwError "no label for{indentExpr t}"
-    modify fun s => { s with types := s.types.push { label := l, lean := t, ctors := [] } }
-    let ctors ← iv.ctors.mapM fun cn => do
-      let ct ← instantiateForall (← inferType (mkConst cn t.getAppFn.constLevels!)) (t.getAppArgs.extract 0 iv.numParams)
-      forallTelescope ct fun ys _ => do
-        let fs ← ys.toList.mapM fun y => do return (toString ((← y.fvarId!.getUserName).eraseMacroScopes), ← inferType y)
-        return (cn.getString!, fs)
-    modify fun s => { s with types := s.types.map fun ti => if ti.label == l then { ti with ctors } else ti }
-  return l
+  let .const c _ := t.getAppFn | return
+  if c == ``Array then return ← regTy t.appArg!
+  let .data l ← tyOf t | return
+  if l == "Bool" || (← get).types.any (·.label == l) then return
+  let some (.inductInfo iv) := (← getEnv).find? c | throwError "not a type with constructors{indentExpr t}"
+  modify fun s => { s with types := s.types.push { label := l, lean := t, ctors := [] } }
+  let ctors ← iv.ctors.mapM fun cn => do
+    let ct ← instantiateForall (← inferType (mkConst cn t.getAppFn.constLevels!)) (t.getAppArgs.extract 0 iv.numParams)
+    forallTelescope ct fun ys _ => do
+      let mut fs := []
+      for y in ys do
+        let n := clean (← y.fvarId!.getUserName)
+        let n := free (fs.foldl (fun (s : NameSet) (p : String × Ty) => s.insert p.1.toName) (NameSet.empty.insert `tag)) n
+        let yt ← inferType y
+        regTy yt
+        fs := fs ++ [(n, ← tyOf yt)]
+      return (cn.getString!, fs)
+  modify fun s => { s with types := s.types.map fun ti => if ti.label == l then { ti with ctors } else ti }
+
+def label (t : Expr) : M String := do
+  regTy t
+  match ← tyOf t with
+  | .data l => return l
+  | _ => throwError "a type without constructors{indentExpr t}"
 
 /-- The static part of a call's arguments, the free variables it captures, and the rest. -/
 def split (args : Array Expr) : MetaM (Array (Option Expr) × Array Expr × Array Expr) := do
@@ -405,6 +431,7 @@ mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
   let e := norm (← instantiateMVars e)
   if let some (_, x) := ρ.find? (·.1 == e) then return .var x
+  regTy (← inferType e)
   match ← view e with
   | .nat n => return .lit (.nat n)
   | .str s => return .lit (.str s)
@@ -481,9 +508,12 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     modify fun s => { s with stack := (f, st, g, caps) :: s.stack }
     let code ← gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) rhs.headBeta
     modify fun s => { s with stack := old }
+    for y in caps ++ ys do regTy (← inferType y)
+    regTy (← inferType app)
+    let sig := (← (caps ++ ys).toList.mapM fun x => do tyOf (← inferType x), ← tyOf (← inferType app))
     let fn : Fn := {
       name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := ← mkLambdaFVars (caps ++ ys) thm
-      params := (capNames ++ yNames).toList, code, recursive := (← get).recs.contains g.toName }
+      params := (capNames ++ yNames).toList, sig, code, recursive := (← get).recs.contains g.toName }
     modify fun s => { s with fns := s.fns.push fn, vars := outerVars }
   return g
 end
@@ -706,11 +736,8 @@ def translateAll (fs : List Name) : MetaM St := do
 
 def translate (f : Name) : MetaM St := translateAll [f]
 
-/-- `#small f`: translate `f` and prove the translation. -/
-elab "#small " id:ident : command => liftTermElabM do
-  let f ← realizeGlobalConstNoOverloadWithInfo id
-  let st ← translate f
-  let base := f ++ `small
+/-- The program as a constant, and each function's theorem. -/
+def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   let prog := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) <| st.fns.toList.map fun fn =>
     mkApp4 (mkConst ``Prod.mk [0, 0]) tStr tArm (mkStrLit fn.name) (qArm fn.params (qE fn.code))
   addDecl <| .defnDecl { name := base ++ `prog, levelParams := [], type := mkConst ``Prog, value := prog
@@ -727,11 +754,15 @@ elab "#small " id:ident : command => liftTermElabM do
     let axs ← collectAxioms n
     if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
       throwError "{n} depends on {a}"
-    logInfo m!"proved {n}\n  {ty}\n  axioms: {axs.toList}"
+    if log then logInfo m!"proved {n}\n  {ty}\n  axioms: {axs.toList}"
+
+/-- `#small f`: translate `f` and prove the translation. -/
+elab "#small " id:ident : command => liftTermElabM do
+  let f ← realizeGlobalConstNoOverloadWithInfo id
+  proveAll (f ++ `small) (← translate f) true
 
 /-- `enc_instance T`: the encoding of a structure or a non-recursive inductive without parameters. -/
-elab "enc_instance " id:ident : command => liftTermElabM do
-  let t ← realizeGlobalConstNoOverloadWithInfo id
+def encInstance (t : Name) : MetaM Unit := do
   let some (.inductInfo iv) := (← getEnv).find? t | throwError "not an inductive type"
   if iv.isRec || iv.numParams + iv.numIndices > 0 then throwError "recursive, or with parameters"
   let T := mkConst t
@@ -747,5 +778,22 @@ elab "enc_instance " id:ident : command => liftTermElabM do
                          value := mkApp2 (mkConst ``Enc.mk) T fn, hints := .abbrev, safety := .safe }
   setReducibilityStatus n .reducible
   addInstance n .global 1000
+
+elab "enc_instance " id:ident : command => liftTermElabM do encInstance (← realizeGlobalConstNoOverloadWithInfo id)
+
+/-- The encodings of the types of `t` that have none, inner types first. -/
+partial def ensureEnc (t : Expr) : MetaM Unit := do
+  let t ← whnf t
+  for a in t.getAppArgs do ensureEnc a
+  if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
+  let .const c _ := t | throwError "no encoding for{indentExpr t}"
+  let some (.inductInfo iv) := (← getEnv).find? c | throwError "no encoding for{indentExpr t}"
+  for cn in iv.ctors do
+    forallTelescope (← inferType (mkConst cn)) fun ys _ => do
+      for y in ys do
+        let yt ← inferType y
+        if yt.isConstOf c then throwError "a recursive type of your own is not supported yet: {c}"
+        ensureEnc yt
+  encInstance c
 
 end Small
