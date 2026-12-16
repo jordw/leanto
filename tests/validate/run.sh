@@ -115,6 +115,9 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
   status=1
 fi
 
+# the hypothesis label and its refusal, on a fixture of its own
+bash tests/validate/hypothesis.sh || status=1
+
 if [ "$status" = 0 ]; then
   echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 4 in Rust, in Java and in Go (and 1 under the transcription hypothesis in each of those three); none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
