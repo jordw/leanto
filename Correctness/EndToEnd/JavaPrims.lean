@@ -1,8 +1,10 @@
-import Correctness.Runtime.Java
+import Correctness.EndToEnd.JavaModels
 import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
+import Correctness.EndToEnd.JavaSort
+import Correctness.EndToEnd.JavaUBits
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -57,494 +59,6 @@ open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
 open Correctness.EndToEnd.UInt (wOk)
 open Correctness.Runtime.HostJava (jlong)
 open Lean (Name)
-
-/-! ## The host and runtime models -/
-
--- model: `BigInteger.add`, `subtract`, `multiply` return `this + val`, `this - val`,
--- `this * val` exactly (BigInteger javadoc; J5 of Correctness/Runtime/HostJava.lean).
-def bigAdd (a b : Int) : Int := a + b
-def bigSub (a b : Int) : Int := a - b
-def bigMul (a b : Int) : Int := a * b
-
--- model: `BigInteger.equals(x)` is true iff `x` is a BigInteger numerically equal to
--- this one (BigInteger javadoc, `equals`).
-def bigEquals (a b : Int) : Bool := decide (a = b)
-
--- model: `BigInteger.compareTo(val)` returns -1, 0 or 1 as this BigInteger is
--- numerically less than, equal to, or greater than `val` (BigInteger javadoc).
-def bigCompareTo (a b : Int) : Int := if a < b then -1 else if a = b then 0 else 1
-
--- model: `<`, `<=`, `>=`, `>` on `int` are the numerical comparisons (JLS §15.20.1).
-def jLt (a b : Int) : Bool := decide (a < b)
-def jLe (a b : Int) : Bool := decide (a ≤ b)
-def jGe (a b : Int) : Bool := decide (a ≥ b)
-def jGt (a b : Int) : Bool := decide (a > b)
-
--- model: `BigInteger.max(val)` is the larger of the two, `abs()` the absolute value
--- (BigInteger javadoc).
-def bigMax (a b : Int) : Int := max a b
-def bigMin (a b : Int) : Int := min a b
--- model: `BigInteger.negate()` is `-this` (BigInteger javadoc).
-def bigNeg (a : Int) : Int := -a
--- model: `Optional.orElse(other)` is the value if present, otherwise `other`
--- (javadoc of `java.util.Optional`).
-def jOrElse (o : Option Val) (d : Val) : Val := o.getD d
-def bigAbs (a : Int) : Int := if a < 0 then -a else a
-
--- model: `!`, `&&`, `||` on `boolean` are negation, conditional-and and
--- conditional-or (JLS §15.15.6, §15.23, §15.24).
-def jNot (a : Bool) : Bool := !a
-def jAnd (a b : Bool) : Bool := a && b
-def jOr (a b : Bool) : Bool := a || b
-
--- model: `+` on two `String`s is their concatenation (JLS §15.18.1); a Java string
--- is its characters, Lean's `String` (the generated code reads and writes strings
--- by code point: docs/end-to-end.md, Java).
-def jConcat (a b : String) : String := a ++ b
-
--- model: `List.of()` is the immutable list of zero elements (javadoc of `List.of`).
-def jListOf {α : Type} : List α := []
-
--- model: `new ArrayList<>(n)` is an empty list (n is a capacity), `add(x)` appends `x`,
--- `addAll(xs)` appends the elements of `xs` in their order (javadoc of ArrayList,
--- `add`, `addAll`).
-def jArrayListAdd {α : Type} (out : List α) (x : α) : List α := out ++ [x]
-def jArrayListAddAll {α : Type} (out xs : List α) : List α := out ++ xs
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> List<A> cons(A x, List<A> xs) {
-    List<A> out = new ArrayList<>(xs.size() + 1);
-    out.add(x);
-    out.addAll(xs);
-    return frozen(out);
-  }
--/
-/- source: runtime/java/leanto/rt/Rt.java
-  static <A> List<A> frozen(List<A> out) {
-    return new Frozen<>(out);
-  }
--/
-/- source: runtime/java/leanto/rt/Rt.java
-    @Override
-    public A get(int i) {
-      return xs.get(i);
-    }
-
-    @Override
-    public int size() {
-      return xs.size();
-    }
--/
-/-- `Frozen` is a view: its elements (`get`) and length (`size`) are its list's. -/
-def frozen {α : Type} (out : List α) : List α := out
-
-/-- `Rt.cons`, line by line. -/
-def jCons {α : Type} (x : α) (xs : List α) : List α :=
-  let out : List α := []
-  let out := jArrayListAdd out x
-  let out := jArrayListAddAll out xs
-  frozen out
-
-/- source: runtime/java/leanto/rt/Pair.java
-public record Pair<A, B>(A fst, B snd) {}
--/
-/- source: runtime/java/leanto/rt/Result.java
-  record Ok<E, A>(A value) implements Result<E, A> {}
--/
-/- source: runtime/java/leanto/rt/Result.java
-  record Err<E, A>(E error) implements Result<E, A> {}
--/
--- model: a record's canonical constructor stores its arguments in its components and
--- each accessor returns its component (JLS §8.10.3, §8.10.4). The runtime's records
--- `Pair`, `Result.Ok`, `Result.Err` are the IR's pair and `Except` values.
-def jPair (a b : Val) : Val := .prod a b
-def jPairFst : Val → Option Val
-  | .prod a _ => some a
-  | _ => none
-def jPairSnd : Val → Option Val
-  | .prod _ b => some b
-  | _ => none
-def jOk (a : Val) : Val := .exc (.ok a)
-def jErr (e : Val) : Val := .exc (.error e)
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> List<A> append(List<A> xs, List<A> ys) {
-    if (xs.isEmpty()) return ys;
-    if (ys.isEmpty()) return xs;
-    List<A> out = new ArrayList<>(xs.size() + ys.size());
-    out.addAll(xs);
-    out.addAll(ys);
-    return frozen(out);
-  }
--/
--- model: `List.isEmpty()` is true iff the list has no elements (javadoc of `List`).
-def jIsEmpty {α : Type} (xs : List α) : Bool := xs.isEmpty
-
-/-- `Rt.append`, line by line. -/
-def jAppend {α : Type} (xs ys : List α) : List α :=
-  if jIsEmpty xs then ys
-  else if jIsEmpty ys then xs
-  else
-    let out : List α := []
-    let out := jArrayListAddAll out xs
-    let out := jArrayListAddAll out ys
-    frozen out
-
--- model: `f.apply(a, …)` on a function value the generated code holds (a lambda it
--- wrote, or a method reference) runs the function on those arguments: the Java
--- semantics' application of the closure (Correctness/Target/Java/Sem.lean, JLS
--- §15.27.4), which is the `apply` the IR evaluator passes to `evalPrim`.
-def jApply (ap : Val → List Val → EvalM Val) (f : Val) (args : List Val) : EvalM Val := ap f args
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A, B> B foldl(List<A> xs, B init, BiFunction<B, A, B> f) {
-    B acc = init;
-    for (A x : xs) acc = f.apply(acc, x);
-    return acc;
-  }
--/
-/-- `Rt.foldl`: the loop, from the accumulator so far (the enhanced `for` visits the
-list in order, JLS §14.14.2). -/
-def jFoldl (ap : Val → List Val → EvalM Val) (f : Val) : Val → List Val → EvalM Val
-  | acc, [] => pure acc
-  | acc, x :: xs => do
-    let acc ← jApply ap f [acc, x]
-    jFoldl ap f acc xs
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A, B> List<B> map(List<A> xs, Function<A, B> f) {
-    List<B> out = new ArrayList<>(xs.size());
-    for (A x : xs) out.add(f.apply(x));
-    return frozen(out);
-  }
--/
-/-- `Rt.map`: the loop, from the list built so far. -/
-def jMapLoop (ap : Val → List Val → EvalM Val) (f : Val) : List Val → List Val → EvalM (List Val)
-  | out, [] => pure (frozen out)
-  | out, x :: xs => do
-    let y ← jApply ap f [x]
-    jMapLoop ap f (jArrayListAdd out y) xs
-
-def jMap (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Val) :=
-  jMapLoop ap f [] xs
-
--- model: `Optional.of(x)` is the present optional holding `x` (the generated code
--- never holds `null`), `Optional.empty()` the empty one, `isPresent()`/`isEmpty()`
--- whether it holds a value (javadoc of `java.util.Optional`).
-def jOptOf (a : Val) : Option Val := some a
-def jOptEmpty : Option Val := none
-def jOptIsPresent (o : Option Val) : Bool := o.isSome
-def jOptIsEmpty (o : Option Val) : Bool := o.isNone
-
--- model: `String.equals(s)` is true iff `s` is a string of the same characters
--- (javadoc of `String.equals`).
-def jStrEquals (a b : String) : Bool := decide (a = b)
-
--- model: `List.reversed()` is the list's elements in reverse order (javadoc of
--- `List.reversed`, Java 21: a reverse-ordered view).
-def jReversed {α : Type} (xs : List α) : List α := xs.reverse
-
-
--- model: `BigInteger.toString()` is the decimal representation: a minus sign for a
--- negative value, then the digits of its magnitude, with no leading zeros (javadoc of
--- `BigInteger.toString`, `Character.forDigit`).
-def bigToString (a : Int) : String := Int.repr a
-
--- model: `BigInteger.valueOf(long)` is the `BigInteger` of that value (javadoc); a code
--- point or an `int` size widens to `long` exactly (JLS §5.1.2).
-def bigValueOf (a : Int) : Int := a
-
--- model: a `Char` is its code point as an `int` (docs/end-to-end.md, Java); `==`, `<`,
--- `<=` on `int` compare the numbers (JLS §15.20.1, §15.21.1).
-def jCodePoint (c : Char) : Int := c.toNat
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static BigInteger stringLength(String s) {
-    return BigInteger.valueOf(s.codePointCount(0, s.length()));
-  }
--/
--- model: `s.codePointCount(0, s.length())` is the number of Unicode code points of the
--- whole string (javadoc of `String.codePointCount`), Lean's `String.length` (a Lean
--- `Char` is a Unicode scalar value).
-def jCodePointCount (t : String) : Int := t.length
-
-/-- `Rt.stringLength`. -/
-def jStringLength (t : String) : Int := bigValueOf (jCodePointCount t)
-
--- model: `List.size()` is the number of elements when there are at most
--- `Integer.MAX_VALUE` of them (javadoc of `Collection.size`); `JHostLen n` is that
--- bound, the host's: a link that reads a size holds on lists within it.
-def JHostLen (n : Nat) : Prop := n ≤ 2147483647
-def jSize {α : Type} (xs : List α) : Int := xs.length
-
--- model: `List.get(i)` is the element at index `i`, for `0 <= i < size()` (javadoc).
-def jGet? {α : Type} (xs : List α) (i : Nat) : Option α := xs[i]?
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> A arrayGetD(List<A> xs, BigInteger i, A d) {
-    return i.compareTo(BigInteger.valueOf(xs.size())) < 0 ? xs.get(i.intValue()) : d;
-  }
--/
-/-- `Rt.arrayGetD` (`i.intValue()` is `i` when `i < size() <= Integer.MAX_VALUE`). -/
-def jArrayGetD (xs : List Val) (i : Nat) (d : Val) : Val :=
-  if jLt (bigCompareTo i (bigValueOf (jSize xs))) 0 then (jGet? xs i).getD d else d
-
-
--- model: the `Boolean` a `Function<A, Boolean>` returns, in an `if` or under `!`, is
--- unboxed (JLS §5.1.8): the IR's `boolOf` of the closure's result.
-def jApplyBool (ap : Val → List Val → EvalM Val) (f : Val) (x : Val) : EvalM Bool := do
-  boolOf (← jApply ap f [x])
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> boolean any(List<A> xs, Function<A, Boolean> p) {
-    for (A x : xs) if (p.apply(x)) return true;
-    return false;
-  }
--/
-/-- `Rt.any`: the loop, which returns at the first element `p` accepts. -/
-def jAny (ap : Val → List Val → EvalM Val) (f : Val) : List Val → EvalM Bool
-  | [] => pure false
-  | x :: xs => do
-    if (← jApplyBool ap f x) then pure true else jAny ap f xs
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> boolean all(List<A> xs, Function<A, Boolean> p) {
-    for (A x : xs) if (!p.apply(x)) return false;
-    return true;
-  }
--/
-/-- `Rt.all`: the loop, which returns at the first element `p` rejects. -/
-def jAll (ap : Val → List Val → EvalM Val) (f : Val) : List Val → EvalM Bool
-  | [] => pure true
-  | x :: xs => do
-    if jNot (← jApplyBool ap f x) then pure false else jAll ap f xs
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> List<A> filter(List<A> xs, Function<A, Boolean> p) {
-    List<A> out = new ArrayList<>();
-    for (A x : xs) if (p.apply(x)) out.add(x);
-    return frozen(out);
-  }
--/
-/-- `Rt.filter`: the loop, from the list kept so far. -/
-def jFilterLoop (ap : Val → List Val → EvalM Val) (f : Val) : List Val → List Val → EvalM (List Val)
-  | out, [] => pure (frozen out)
-  | out, x :: xs => do
-    if (← jApplyBool ap f x) then jFilterLoop ap f (jArrayListAdd out x) xs
-    else jFilterLoop ap f out xs
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static BigInteger sum(List<BigInteger> xs) {
-    BigInteger acc = BigInteger.ZERO;
-    for (BigInteger x : xs) acc = acc.add(x);
-    return acc;
-  }
--/
-/-- `Rt.sum`. -/
-def jSum : List Int → Int
-  | xs => xs.foldl bigAdd 0
-
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> A headD(List<A> xs, A d) {
-    return xs.isEmpty() ? d : xs.getFirst();
-  }
--/
--- model: `List.getFirst()` is the first element of a non-empty list (javadoc of
--- `SequencedCollection.getFirst`; it throws on an empty one, which `headD` never reaches).
-def jGetFirst (xs : List Val) : Option Val := xs.head?
-
-/-- `Rt.headD`. -/
-def jHeadD (xs : List Val) (d : Val) : Val := if jIsEmpty xs then d else (jGetFirst xs).getD d
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> List<A> push(List<A> xs, A x) {
-    List<A> out = new ArrayList<>(xs.size() + 1);
-    out.addAll(xs);
-    out.add(x);
-    return frozen(out);
-  }
--/
--- model: `addAll(xs)` on an empty `ArrayList` makes it `xs`, in order, and `add(x)` appends
--- `x` (javadoc of `ArrayList`); `frozen` returns an unmodifiable view of the same elements.
-def jAddAllAdd (xs : List Val) (x : Val) : List Val := xs ++ [x]
-
-/-- `Rt.push`. -/
-def jPush (xs : List Val) (x : Val) : List Val := jAddAllAdd xs x
-
--- model: `Character.toString(int codePoint)` is the string of that one code point (javadoc).
-def jCharToString (c : Char) : String := String.singleton c
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static int charOfNat(BigInteger n) {
-    if (n.bitLength() > 31) return 0;
-    int c = n.intValue();
-    return c < 0xD800 || (c > 0xDFFF && c <= 0x10FFFF) ? c : 0;
-  }
--/
--- model: `bitLength()` of a non-negative `BigInteger` is the number of bits of its value
--- (javadoc: the minimal two's-complement representation, sign bit excluded), so it is above
--- 31 exactly when `n >= 2^31`.
-def jBitLengthGt31 (n : Int) : Bool := decide (2147483648 ≤ n)
--- model: `intValue()` is the low 32 bits read as an `int` (javadoc; JLS §5.1.3).
-def jIntValue (n : Int) : Int := (n + 2147483648) % 4294967296 - 2147483648
-
-/-- `Rt.charOfNat`, the code point it returns. -/
-def jCharOfNat (n : Int) : Int :=
-  if jBitLengthGt31 n then 0
-  else
-    let c := jIntValue n
-    if c < 0xD800 ∨ (c > 0xDFFF ∧ c ≤ 0x10FFFF) then c else 0
-
-
--- model: `Optional.map(f)` applies `f` to the value when one is present and holds the
--- result (`Optional.ofNullable`: the generated functions never return `null`), and is
--- empty otherwise (javadoc of `java.util.Optional`).
-def jOptMap (ap : Val → List Val → EvalM Val) (f : Val) : Option Val → EvalM (Option Val)
-  | some a => do return jOptOf (← jApply ap f [a])
-  | none => pure jOptEmpty
-
-
-/-! ### Shifts and powers on `BigInteger`
-
-A count is an `int`: the generated code writes `a.shiftLeft(k)`, `a.shiftRight(k)`,
-`a.pow(k)` for a literal `k < 2^31`, and otherwise calls `Rt.shiftLeft`, `shiftRight`,
-`natPow`, which go through `smallCount` (out of memory past an `int`, where Lean runs out
-too). A link states both spellings. -/
-
--- model: `shiftLeft(n)` is `this * 2^n`, `shiftRight(n)` is `floor(this / 2^n)`, `pow(n)`
--- is `this^n`, for `n >= 0` (javadoc of `BigInteger`).
-def bigShiftLeft (a : Int) (n : Nat) : Int := a * 2 ^ n
-def bigShiftRight (a : Int) (n : Nat) : Int := a / 2 ^ n
-def bigPow (a : Int) (n : Nat) : Int := a ^ n
--- model: `signum()` is -1, 0 or 1 as the value is negative, zero or positive (javadoc).
-def bigSignum (a : Int) : Int := if a < 0 then -1 else if a = 0 then 0 else 1
-
--- model: a `BigInteger` is below `2^Integer.MAX_VALUE` (javadoc of `BigInteger`: it "must
--- support values in the range -2^Integer.MAX_VALUE (exclusive) to +2^Integer.MAX_VALUE
--- (exclusive)", and the JDK's throws `ArithmeticException` beyond it). `JHostBits n` is
--- that bound: a link that relies on it holds on values within it.
-def JHostBits (n : Nat) : Prop := n < 2 ^ 2147483647
-
-/- source: runtime/java/leanto/rt/Rt.java
-  static int smallCount(BigInteger k) {
-    if (k.compareTo(INT_MAX) > 0) throw new OutOfMemoryError("leanto: a result of 2^" + k + " bits or elements");
-    return k.intValue();
-  }
--/
-/-- `Rt.smallCount`: `none` is the `OutOfMemoryError`. -/
-def jSmallCount (k : Int) : Option Int :=
-  if jLt 0 (bigCompareTo k 2147483647) then none else some (jIntValue k)
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static BigInteger shiftRight(BigInteger a, BigInteger k) {
-    return k.compareTo(INT_MAX) > 0 ? BigInteger.ZERO : a.shiftRight(k.intValue());
-  }
--/
-def jRtShiftRight (a k : Int) : Int :=
-  if jLt 0 (bigCompareTo k 2147483647) then 0 else bigShiftRight a (jIntValue k).toNat
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static BigInteger shiftLeft(BigInteger a, BigInteger k) {
-    if (a.signum() == 0) return a;
-    return a.shiftLeft(smallCount(k));
-  }
--/
-def jRtShiftLeft (a k : Int) : Option Int :=
-  if bigSignum a = 0 then some a else (jSmallCount k).map fun n => bigShiftLeft a n.toNat
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static BigInteger natPow(BigInteger a, BigInteger b) {
-    if (b.signum() == 0) return BigInteger.ONE;
-    if (a.signum() == 0 || a.equals(BigInteger.ONE)) return a;
-    return a.pow(smallCount(b));
-  }
--/
-def jRtNatPow (a b : Int) : Option Int :=
-  if bigSignum b = 0 then some 1
-  else if bigSignum a = 0 ∨ a = 1 then some a
-  else (jSmallCount b).map fun n => bigPow a n.toNat
-
-
-/-! ### `Array.foldl` on a range -/
-
-/- source: runtime/java/leanto/rt/Rt.java
-  private static int clampStop(List<?> xs, BigInteger stop) {
-    return stop.compareTo(BigInteger.valueOf(xs.size())) >= 0 ? xs.size() : stop.intValue();
-  }
--/
-def jClampStop (xs : List Val) (stop : Int) : Int :=
-  if jLe 0 (bigCompareTo stop (bigValueOf (jSize xs))) then jSize xs else jIntValue stop
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A, B> B arrayFoldl(BiFunction<B, A, B> f, B init, List<A> xs, BigInteger start, BigInteger stop) {
-    int end = clampStop(xs, stop);
-    B acc = init;
-    for (int i = clampStop(xs, start); i < end; i++) acc = f.apply(acc, xs.get(i));
-    return acc;
-  }
--/
-/-- The loop of `Rt.arrayFoldl`, from index `i` to `fin` (`xs.get(i)` for `i < size()`; the
-`getD` is never reached past the end, since `fin` is clamped to the size). -/
-def jArrayFoldlLoop (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) (fin : Int) :
-    Int → Val → EvalM Val
-  | i, acc =>
-    if i < fin then do
-      let acc ← jApply ap f [acc, (jGet? xs i.toNat).getD acc]
-      jArrayFoldlLoop ap f xs fin (i + 1) acc
-    else pure acc
-termination_by i => (fin - i).toNat
-
-/-- `Rt.arrayFoldl`. -/
-def jArrayFoldl (ap : Val → List Val → EvalM Val) (f init : Val) (xs : List Val) (start stop : Int) :
-    EvalM Val :=
-  jArrayFoldlLoop ap f xs (jClampStop xs stop) (jClampStop xs start) init
-
-
-/- source: runtime/java/leanto/rt/Rt.java
-  public static <A> List<A> extract(List<A> xs, BigInteger start, BigInteger stop) {
-    int end = clampStop(xs, stop);
-    int from = clampStop(xs, start);
-    return from >= end ? List.of() : xs.subList(from, end);
-  }
--/
--- model: `subList(from, to)` is the elements at indices `from` (inclusive) to `to`
--- (exclusive), for `0 <= from <= to <= size()` (javadoc of `List.subList`).
-def jSubList (xs : List Val) (i j : Int) : List Val := (xs.drop i.toNat).take (j - i).toNat
-
-/-- `Rt.extract`. -/
-def jExtract (xs : List Val) (start stop : Int) : List Val :=
-  let fin := jClampStop xs stop
-  let lo := jClampStop xs start
-  if jLe fin lo then jListOf else jSubList xs lo fin
-
-/-! ## The links -/
-
-/-- Arguments the IR accepts, the run that returned. -/
-abbrev Ran (op : Prim) (args : List Val) (v : Val) : Prop :=
-  ∃ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState),
-    runM (evalPrim ap op args) p s = .ok (v, s')
-
-/-- A list of IR integers (each a `Nat` or an `Int`) and the `BigInteger`s they are. -/
-inductive IntVs : List Val → List Int → Prop
-  | nil : IntVs [] []
-  | cons {a : Val} {x : Int} {as : List Val} {xs : List Int} : IntV a x → IntVs as xs → IntVs (a :: as) (x :: xs)
-
-/-- A binary `Nat` primitive is `rt` on the `BigInteger`s. -/
-def JNatBin (op : Prim) (rt : Int → Int → Int) : Prop :=
-  ∀ (a b : Nat) (v : Val), Ran op [.nat a, .nat b] v → ∃ n : Nat, v = .nat n ∧ (n : Int) = rt a b
-
-/-- A binary `Int` primitive (a `Nat` operand is the same `BigInteger`) is `rt`. -/
-def JIntBin (op : Prim) (rt : Int → Int → Int) : Prop :=
-  ∀ (a b : Val) (x y : Int) (v : Val), IntV a x → IntV b y → Ran op [a, b] v → v = .int (rt x y)
-
-/-- A `Nat` comparison is `rt` on the `BigInteger`s. -/
-def JNatRel (op : Prim) (rt : Int → Int → Bool) : Prop :=
-  ∀ (a b : Nat) (v : Val), Ran op [.nat a, .nat b] v → v = .bool (rt a b)
-
-/-- An `Int` comparison is `rt` on the `BigInteger`s. -/
-def JIntRel (op : Prim) (rt : Int → Int → Bool) : Prop :=
-  ∀ (a b : Val) (x y : Int) (v : Val), IntV a x → IntV b y → Ran op [a, b] v → v = .bool (rt x y)
 
 /-- The link of each primitive (`False` for one not linked). -/
 def JavaLink : Prim → Prop
@@ -655,6 +169,30 @@ def JavaLink : Prim → Prop
       runM (do return Val.list (← jFilterLoop ap f [] xs)) p s = .ok (v, s')
   | .list_sum => ∀ (xs : List Val) (zs : List Int) v, IntVs xs zs →
       Ran .list_sum [.list xs] v → IntV v (jSum zs)
+  | .array_size => JLArraySize
+  | .list_head => JLListHead
+  | .list_last => JLListLast
+  | .list_take => JLListTake
+  | .list_dropn => JLListDropn
+  | .list_erase_idx => JLListEraseIdx
+  | .array_set => JLArraySet
+  | .list_range => JLListRange
+  | .list_zip => JLListZip
+  | .nat_land => JNatBin .nat_land bigAnd
+  | .nat_lor => JNatBin .nat_lor bigOr
+  | .nat_xor => JNatBin .nat_xor bigXor
+  | .list_find => JLListFind
+  | .list_zip_with => JLListZipWith
+  | .list_foldr => JLListFoldr
+  | .list_partition => JLListPartition
+  | .list_filter_map => JLListFilterMap
+  | .array_modify => JLArrayModify
+  | .array_any => JLArrayAny
+  | .array_all => JLArrayAll
+  | .array_filter => JLArrayFilter
+  | .list_merge_sort => JLListMergeSort
+  | .string_singleton => JLStringSingleton
+  | .string_intercalate => JLStringIntercalate
   -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
   | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
@@ -668,6 +206,13 @@ def JavaLink : Prim → Prop
       ∃ n : Nat, v = .nat n ∧ (n : Int) = jUToNat w (jlong a)
   | .uint w "of_nat" => wOk w → ∀ (n : Nat) v, URan (.uint w "of_nat") [.nat n] v →
       ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLongValue n)
+  | .uint w "and" => JUBin "and" w jLAnd
+  | .uint w "or" => JUBin "or" w jLOr
+  | .uint w "xor" => JUBin "xor" w jLXor
+  | .uint w "shl" => JUBin "shl" w fun x y => jUWrap w (jLShl x (jUCount w y))
+  | .uint w "shr" => JUBin "shr" w fun x y => jLUShr x (jUCount w y)
+  | .uint w "not" => wOk w → ∀ (a : Nat), a < 2 ^ w → ∀ v, URan (.uint w "not") [.uint w a] v →
+      ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLNot (jlong a))
   -- `Int64` (Correctness/EndToEnd/JavaSInt.lean)
   | .sint 64 "add" => JSBin "add" fun x y => jSintSignExtend (jLAdd x y) 64
   | .sint 64 "sub" => JSBin "sub" fun x y => jSintSignExtend (jLSub x y) 64
@@ -684,19 +229,6 @@ theorem not_compare_lt (a b : Int) : jNot (jLt (bigCompareTo a b) 0) = jGe (bigC
 /-- Under a `!`, the printer writes `a.compareTo(b) <= 0` as `a.compareTo(b) > 0`. -/
 theorem not_compare_le (a b : Int) : jNot (jLe (bigCompareTo a b) 0) = jGt (bigCompareTo a b) 0 := by
   unfold jNot jLe jGt; by_cases h : bigCompareTo a b ≤ 0 <;> simp [h] <;> omega
-
-theorem compare_lt (a b : Int) : jLt (bigCompareTo a b) 0 = decide (a < b) := by
-  unfold jLt bigCompareTo; split <;> (try split) <;> simp_all <;> omega
-
-theorem compare_le (a b : Int) : jLe (bigCompareTo a b) 0 = decide (a ≤ b) := by
-  unfold jLe bigCompareTo; split <;> (try split) <;> simp_all <;> omega
-
-theorem intV_fun {a : Val} {x y : Int} (hx : IntV a x) (hy : IntV a y) : x = y := by
-  rcases hx with hx | ⟨n, hn, hxn⟩ <;> rcases hy with hy | ⟨m, hm, hym⟩
-  · subst hx; cases hy; rfl
-  · subst hx; cases hm
-  · subst hn; cases hy
-  · subst hn; cases hm; omega
 
 section
 variable {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v : Val}
@@ -1057,69 +589,6 @@ theorem jlink_array_get_d : JavaLink .array_get_d := by
       simp only [this, Bool.false_eq_true, ↓reduceIte]
       simp [List.getElem?_eq_none (show xs.length ≤ i by omega)]
 
-theorem decideAll_cons_inv {ap : Val → List Val → EvalM Val} {f x : Val} {xs : List Val} {p : Program}
-    {s s' : EvalState} {bs : List Bool}
-    (h : runM (decideAll ap f (x :: xs)) p s = .ok (bs, s')) :
-    ∃ b rest s1, runM (jApplyBool ap f x) p s = .ok (b, s1) ∧
-      runM (decideAll ap f xs) p s1 = .ok (rest, s') ∧ bs = b :: rest := by
-  unfold decideAll at h
-  rw [List.mapM_cons] at h
-  obtain ⟨b, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
-  obtain ⟨rest, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
-  obtain ⟨rfl, rfl⟩ := runM_pure_ok' h4
-  exact ⟨b, rest, s1, h1, h3, rfl⟩
-
-theorem decideAll_nil_inv {ap : Val → List Val → EvalM Val} {f : Val} {p : Program}
-    {s s' : EvalState} {bs : List Bool}
-    (h : runM (decideAll ap f []) p s = .ok (bs, s')) : bs = [] ∧ s' = s := by
-  unfold decideAll at h
-  exact runM_pure_ok' h
-
-/-- `Rt.any` runs a prefix of the applications the evaluator runs, and decides the same. -/
-theorem jAny_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
-    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
-      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAny ap f xs) p s = .ok (bs.any id, s'')
-  | [], s, bs, s', h => by
-    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
-    exact ⟨s, rfl⟩
-  | x :: xs, s, bs, s', h => by
-    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
-    simp only [jAny]
-    rw [runM_bind_ok _ _ _ _ _ _ h1]
-    cases b
-    · obtain ⟨s'', h3⟩ := jAny_prefix ap f p xs s1 rest s' h2
-      exact ⟨s'', by simpa using h3⟩
-    · exact ⟨s1, by simp; rfl⟩
-
-/-- `Rt.all` likewise. -/
-theorem jAll_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
-    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
-      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAll ap f xs) p s = .ok (bs.all id, s'')
-  | [], s, bs, s', h => by
-    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
-    exact ⟨s, rfl⟩
-  | x :: xs, s, bs, s', h => by
-    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
-    simp only [jAll]
-    rw [runM_bind_ok _ _ _ _ _ _ h1]
-    cases b
-    · exact ⟨s1, by simp [jNot]; rfl⟩
-    · obtain ⟨s'', h3⟩ := jAll_prefix ap f p xs s1 rest s' h2
-      exact ⟨s'', by simpa [jNot] using h3⟩
-
-/-- `Rt.filter` runs the evaluator's applications, in order, and keeps the same elements. -/
-theorem jFilterLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
-    ∀ (out xs : List Val), jFilterLoop ap f out xs =
-      (do let keep ← decideAll ap f xs; pure (out ++ ((xs.zip keep).filter (·.2) |>.map (·.1))))
-  | out, [] => by simp [jFilterLoop, frozen, decideAll]
-  | out, x :: xs => by
-    simp only [jFilterLoop, decideAll, List.mapM_cons, bind_assoc, jApplyBool, jApply]
-    congr 1; funext fv
-    congr 1; funext b
-    cases b
-    · rw [jFilterLoop_eq ap f out xs]; simp [decideAll]
-    · rw [jFilterLoop_eq ap f (jArrayListAdd out x) xs]; simp [decideAll, jArrayListAdd]
-
 theorem jlink_list_any : JavaLink .list_any := by
   intro ap p s s' f xs v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -1276,21 +745,6 @@ theorem jlink_option_map : JavaLink .option_map := by
   unfold evalPrimArms at h; dsimp only [optOf] at h
   cases o <;> simpa [jOptMap, jOptOf, jOptEmpty, jApply] using h
 
-theorem compare_lt_rev (a b : Int) : jLt 0 (bigCompareTo a b) = decide (b < a) := by
-  unfold jLt bigCompareTo; split <;> (try split) <;> simp_all <;> omega
-
-theorem jIntValue_small {k : Int} (h0 : 0 ≤ k) (h1 : k ≤ 2147483647) : jIntValue k = k := by
-  rw [jIntValue.eq_1]; omega
-
-theorem jSmallCount_some {k : Nat} {n : Int} (h : jSmallCount k = some n) : n = k ∧ k ≤ 2147483647 := by
-  rw [jSmallCount.eq_1, compare_lt_rev] at h
-  split at h
-  · cases h
-  · rename_i hk
-    simp at hk
-    rw [← Option.some.inj h]
-    exact ⟨jIntValue_small (by omega) (by omega), by omega⟩
-
 theorem run_nat_shl {a b : Nat} {v : Val} (h : Ran .nat_shl [.nat a, .nat b] v) : v = .nat (a * 2 ^ b) := by
   obtain ⟨ap, p, s, s', h⟩ := h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -1356,18 +810,6 @@ theorem jlink_nat_pow : JavaLink .nat_pow := by
       obtain ⟨rfl, -⟩ := jSmallCount_some hn
       rw [bigPow.eq_1]; push_cast; rfl
 
-theorem compare_ge (a b : Int) : jLe 0 (bigCompareTo a b) = decide (b ≤ a) := by
-  unfold jLe bigCompareTo; split <;> (try split) <;> simp_all <;> omega
-
-theorem jClampStop_eq (xs : List Val) (hx : JHostLen xs.length) (k : Nat) :
-    jClampStop xs k = (min k xs.length : Nat) := by
-  rw [jClampStop.eq_1, compare_ge, bigValueOf, jSize]
-  unfold JHostLen at hx
-  by_cases hk : xs.length ≤ k
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true (by simp; omega))]; omega
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp; omega)), jIntValue_small (by omega) (by omega)]
-    omega
-
 theorem jArrayFoldlLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) (fin : Nat)
     (hf : fin ≤ xs.length) : ∀ (n i : Nat) (acc : Val), fin - i = n →
     jArrayFoldlLoop ap f xs fin i acc = ((xs.drop i).take (fin - i)).foldlM (fun acc x => ap f [acc, x]) acc
@@ -1384,13 +826,6 @@ theorem jArrayFoldlLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) (xs :
     congr 1; funext a
     have := jArrayFoldlLoop_eq ap f xs fin hf n (i + 1) a (by omega)
     rw [← this]; rfl
-
-theorem range_sub (xs : List Val) (i j : Nat) :
-    (xs.drop (min i xs.length)).take (min j xs.length - min i xs.length) = (xs.drop i).take (j - i) := by
-  by_cases hi : xs.length ≤ i
-  · rw [List.drop_of_length_le (by omega), List.drop_of_length_le hi]; simp
-  · rw [Nat.min_eq_left (by omega : i ≤ xs.length), List.take_eq_take_iff, List.length_drop]
-    omega
 
 theorem jlink_array_foldl : JavaLink .array_foldl := by
   intro ap p s s' f init a xs i j v ha hx h
@@ -1438,6 +873,7 @@ theorem jlink_array_extract : JavaLink .array_extract := by
     congr 1; apply Array.ext'
     rw [hl]; simp
 
+set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -1508,12 +944,37 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_pow => exact jlink_nat_pow
   case array_foldl => exact jlink_array_foldl
   case array_extract => exact jlink_array_extract
+  case array_size => exact jlink_array_size
+  case list_head => exact jlink_list_head
+  case list_last => exact jlink_list_last
+  case list_take => exact jlink_list_take
+  case list_dropn => exact jlink_list_dropn
+  case list_erase_idx => exact jlink_list_erase_idx
+  case array_set => exact jlink_array_set
+  case list_range => exact jlink_list_range
+  case list_zip => exact jlink_list_zip
+  case nat_land => exact jlink_nat_land
+  case nat_lor => exact jlink_nat_lor
+  case nat_xor => exact jlink_nat_xor
+  case list_find => exact jlink_list_find
+  case list_zip_with => exact jlink_list_zip_with
+  case list_foldr => exact jlink_list_foldr
+  case list_partition => exact jlink_list_partition
+  case list_filter_map => exact jlink_list_filter_map
+  case array_modify => exact jlink_array_modify
+  case array_any => exact jlink_array_any
+  case array_all => exact jlink_array_all
+  case array_filter => exact jlink_array_filter
+  case list_merge_sort => exact jlink_list_merge_sort
+  case string_singleton => exact jlink_string_singleton
+  case string_intercalate => exact jlink_string_intercalate
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
-        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "and" ∨ op = "or" ∨ op = "xor" ∨
+        op = "shl" ∨ op = "shr" ∨ op = "not" := by
       simp [javaLinked, javaLinkedPrims] at h
       grind
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact jlink_uint_add w
     · exact jlink_uint_sub w
     · exact jlink_uint_mul w
@@ -1524,6 +985,12 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_uint_le w
     · exact jlink_uint_to_nat w
     · exact jlink_uint_of_nat w
+    · exact jlink_uint_and w
+    · exact jlink_uint_or w
+    · exact jlink_uint_xor w
+    · exact jlink_uint_shl w
+    · exact jlink_uint_shr w
+    · exact jlink_uint_not w
   case sint w op =>
     have hop : w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "eq" ∨ op = "lt" ∨ op = "le") := by
       simp [javaLinked, javaLinkedPrims] at h <;> grind

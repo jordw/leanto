@@ -89,7 +89,15 @@ done
 mutant="$work/mutant.txt"
 : > "$mutant"
 for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore; do
-  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant"
+  # a run that dies (an out-of-memory kill is exit 137, with no message) is
+  # reported with its exit code, not only as missing lines
+  rc=0
+  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant" 2> "$work/mutant.err" || rc=$?
+  if [ "$rc" != 0 ]; then
+    echo "tests/validate/Mutant.lean $mod: exited with code $rc$([ "$rc" = 137 ] && echo ' (killed: SIGKILL, often out of memory)')" >&2
+    cat "$work/mutant.err" >&2
+    status=1
+  fi
 done
 check() { # $1: what is counted, $2: the count, $3: the expected count
   if [ "$2" != "$3" ]; then
@@ -110,6 +118,9 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
   cat "$work/denote.txt" >&2
   status=1
 fi
+
+# the hypothesis label and its refusal, on a fixture of its own
+bash tests/validate/hypothesis.sh || status=1
 
 if [ "$status" = 0 ]; then
   echo "tests/validate: labels in six languages (5 proved, 1 tested only; 5 end to end in TypeScript, in Rust, in Java and in Go; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
