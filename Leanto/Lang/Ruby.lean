@@ -37,6 +37,18 @@ def rb : Lang where
     for e in errs do IO.eprintln e
     if !errs.isEmpty then return .error 1
     for c in Ruby.fnClashes mods do IO.eprintln c
-    return .ok <| pkg o Runtime.ruby (Ruby.generate mods (!o.noCodecs) mod ns o.jsonApi)
+    let (files, errors, trees) := Ruby.generateLog mods (!o.noCodecs) mod ns o.jsonApi
+    -- a body the tree (Leanto/Backend/RubyAst.lean) cannot carry is refused, located
+    unless errors.isEmpty do
+      for e in errors do IO.eprintln e
+      return .error 1
+    -- `LEANTO_RB_AST_LOG=<file>`: append each body as printed and fully parenthesised
+    -- (tests/rb-ast); no effect on the output
+    if let some path := (← IO.getEnv "LEANTO_RB_AST_LOG") then
+      let esc (t : String) : String := ((t.replace "\\" "\\\\").replace "\n" "\\n").replace "\t" "\\t"
+      let h ← IO.FS.Handle.mk path .append
+      for rf in trees do
+        h.putStrLn s!"{rf.name}\t{esc (Ruby.Ast.blockText rf.body 2)}\t{esc (Ruby.Ast.canonText rf.body 2)}"
+    return .ok <| pkg o Runtime.ruby files
 
 end Leanto.Langs
