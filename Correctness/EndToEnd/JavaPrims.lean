@@ -7,6 +7,7 @@ import Correctness.EndToEnd.JavaSort
 import Correctness.EndToEnd.JavaUBits
 import Correctness.EndToEnd.JavaSIntConv
 import Correctness.EndToEnd.JavaFloat
+import Correctness.EndToEnd.JavaMisc
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -241,6 +242,18 @@ def JavaLink : Prim → Prop
   | .sint s "to_sint16" => JSConv s 16 "to_sint16"
   | .sint s "to_sint32" => JSConv s 32 "to_sint32"
   | .sint s "to_sint64" => JSConv s 64 "to_sint64"
+  | .sint w "neg" => JSNeg w
+  -- Correctness/EndToEnd/JavaMisc.lean
+  | .enum_eq => JLEnumEq
+  | .bool_eq => JLBoolEq
+  | .array_get => JLArrayGet
+  | .list_get_bang => JLListGetBang
+  | .panic_unless => JLPanicUnless
+  | .string_to_list => JLStringToList
+  | .string_of_list => JLStringOfList
+  | .string_to_utf8 => JLStringToUtf8
+  | .char_val => JLCharVal
+  | .array_empty => JLArrayEmpty
   -- `double` (Correctness/EndToEnd/JavaFloat.lean)
   | .float .add => JFBin .add jFloatAdd
   | .float .sub => JFBin .sub jFloatSub
@@ -1015,6 +1028,16 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_merge_sort => exact jlink_list_merge_sort
   case string_singleton => exact jlink_string_singleton
   case string_intercalate => exact jlink_string_intercalate
+  case enum_eq => exact jlink_enum_eq
+  case bool_eq => exact jlink_bool_eq
+  case array_get => exact jlink_array_get
+  case list_get_bang => exact jlink_list_get_bang
+  case panic_unless => exact jlink_panic_unless
+  case string_to_list => exact jlink_string_to_list
+  case string_of_list => exact jlink_string_of_list
+  case string_to_utf8 => exact jlink_string_to_utf8
+  case char_val => exact jlink_char_val
+  case array_empty => exact jlink_array_empty
   case float fop =>
     cases fop
     case add => exact jlink_float_add
@@ -1069,10 +1092,10 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case sint w op =>
     have hw : w = 8 ∨ w = 16 ∨ w = 32 ∨ w = 64 := by
       simp [javaLinked, javaLinkedPrims] at h <;> grind
-    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨ op = "lt" ∨ op = "le" ∨ op = "to_int" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "of_int" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64" := by
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨ op = "lt" ∨ op = "le" ∨ op = "to_int" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "of_int" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64" ∨ op = "neg" := by
       simp [javaLinked, javaLinkedPrims] at h <;> grind
     rcases hw with rfl | rfl | rfl | rfl <;>
-      rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact jlink_sint8_add
     · exact jlink_sint8_sub
     · exact jlink_sint8_mul
@@ -1089,6 +1112,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_sint8_to_sint16
     · exact jlink_sint8_to_sint32
     · exact jlink_sint8_to_sint64
+    · exact jlink_sint8_neg
     · exact jlink_sint16_add
     · exact jlink_sint16_sub
     · exact jlink_sint16_mul
@@ -1105,6 +1129,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_sint16_to_sint16
     · exact jlink_sint16_to_sint32
     · exact jlink_sint16_to_sint64
+    · exact jlink_sint16_neg
     · exact jlink_sint32_add
     · exact jlink_sint32_sub
     · exact jlink_sint32_mul
@@ -1121,6 +1146,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_sint32_to_sint16
     · exact jlink_sint32_to_sint32
     · exact jlink_sint32_to_sint64
+    · exact jlink_sint32_neg
     · exact jlink_sint64_add
     · exact jlink_sint64_sub
     · exact jlink_sint64_mul
@@ -1137,6 +1163,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_sint64_to_sint16
     · exact jlink_sint64_to_sint32
     · exact jlink_sint64_to_sint64
+    · exact jlink_sint64_neg
   all_goals first | exact absurd h (by decide) | simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd

@@ -36,7 +36,9 @@ def javaLinkedPrims : List Prim := [
   .array_size, .list_head, .list_last, .list_take, .list_dropn, .list_erase_idx, .array_set,
   .list_range, .list_zip, .nat_land, .nat_lor, .nat_xor,
   .list_find, .list_zip_with, .list_foldr, .list_partition, .list_filter_map, .array_modify,
-  .array_any, .array_all, .array_filter, .list_merge_sort, .string_singleton, .string_intercalate] ++
+  .array_any, .array_all, .array_filter, .list_merge_sort, .string_singleton, .string_intercalate,
+  .enum_eq, .bool_eq, .array_get, .list_get_bang, .panic_unless, .string_to_list, .string_of_list,
+  .string_to_utf8, .char_val, .array_empty] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
@@ -44,7 +46,7 @@ def javaLinkedPrims : List Prim := [
   -- the signed operations and conversions, at each width
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_int", "to_nat", "of_nat", "of_int",
-      "to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint w op) ++
+      "to_sint8", "to_sint16", "to_sint32", "to_sint64", "neg"].map fun op => Prim.sint w op) ++
   -- the `double` operations
   ([.add, .sub, .mul, .div, .neg, .floor, .ceil, .abs, .sqrt, .eq, .lt, .le, .is_nan, .is_inf,
     .is_finite, .to_bits, .of_bits, .from_uint8, .from_uint16, .from_uint32, .from_uint64,
