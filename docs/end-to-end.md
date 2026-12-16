@@ -518,10 +518,33 @@ Statically 347 of 961 (36.1%). On a 17-module subset (222 exported
 functions) the functions really proved with no hypothesis went 41 → 102
 (fixed width) → 107 (lambdas) → 113 (cursor tests, Float, Char).
 
+Third batch (2026-12-16): maps are values in the evaluator now
+(`Val.map` holds a `Std.HashMap.Raw Key Val`), and the denotation covers
+`Std.HashMap` and `Std.HashSet` keyed by `Nat`, `Int`, `String`, `Bool`,
+`Char`, the fixed widths and pairs of them, with any covered value type:
+`empty`, `insert`, `erase`, `get?`, `getD`, `contains`, `size`, `isEmpty`. A
+Lean map is encoded as itself relabelled bucket by bucket (keys by
+`KTy.toKey`, values by their encoding, the layout kept), so iteration order
+is the same by construction; each operation commutes with the encoding
+(Correctness/Transcription/MapRelabel.lean, MapKeys.lean, Maps.lean). Also
+`max`, `min`, `Nat.repr`, `Int.neg`, `String.length`, `List.range`/
+`reverse`/`append` on a List, and `Option.some`/`getD`/`isSome`/`isNone`
+(Misc.lean). Statically 431 of 961 (44.8%; 371 with maps alone). Measured on
+Examples (10 modules, 138 exported functions), proved with no hypothesis:
+24 → 36 (Raft 0 → 4, RaftKit 8 → 15, Money 5 → 6, Cart 2, Consent 3,
+Validators 6; ORSet, Paxos, Semver, FeatureFlags 0).
+
 Not covered, and why:
-- `Std.HashMap`/`HashSet`/`TreeMap`: the evaluator holds a map as a handle
-  into its state (`Val.map h`, `readMap`), so a Lean map has no state-free
-  encoding; covering maps needs an encoding relation indexed by the heap.
+- Maps keyed by a user type (ORSet's `String × Tag`): the evaluator reads a
+  structure key through the program's layouts (`Val.toKeyL`), which the
+  universe does not relate to its types yet. `TreeMap`, and the map
+  primitives that take a lambda or iterate (`fold`, `filter`, `toList`,
+  `union`): not yet.
+- `Examples.Raft.Node.init`: its `log : Array Entry := #[]` is lowered to
+  `list_nil` and the evaluator's `construct` does not coerce fields, so the
+  value holds a List where the Lean value has an Array; the encodings differ
+  and the function stays under the hypothesis until lowering or `construct`
+  changes.
 - Function values other than a lambda passed straight to a primitive, and
   type parameters: by the denotation's design (a value is encoded as the IR
   value it is, and an IR closure carries IR code; the types are closed).
