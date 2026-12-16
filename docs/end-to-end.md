@@ -341,20 +341,28 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 113 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 161 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
 `string_append eq push`, `prod_mk fst snd`, `except_ok error`, `list_any all
 filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
 `array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
-of_nat` (40, at every width the IR evaluates; Correctness/EndToEnd/JavaUInt.lean,
-JavaUIntCmp.lean, JavaUIntDiv.lean) and `sint64_add sub mul eq lt le`
-(JavaSInt.lean). A primitive the code spells two ways states both: `nat_shl`,
+of_nat and or xor shl shr not` (64, at every width the IR evaluates;
+Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean, JavaUIntDiv.lean,
+JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint64_add sub mul eq lt le`
+(JavaSInt.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
+`array_set`, `nat_land lor xor`, `string_singleton intercalate`
+(JavaLists.lean); `list_find zip_with foldr partition filter_map`,
+`array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
+`list_merge_sort` (JavaSort.lean: `Rt.mergeSort` run in the evaluator's monad
+is `mergeSortM`, the same comparator calls in the same order, for lists of
+fewer than `Integer.MAX_VALUE` elements, since `xs.size() + 1` is an `int`).
+A primitive the code spells two ways states both: `nat_shl`,
 `nat_shr`, `nat_pow` (a literal count below 2^31 inline, else `Rt` through
 `smallCount`, whose `OutOfMemoryError` is a `none` result), `array_foldl` and
-`array_extract` (the whole array, or `Rt.arrayFoldl`/`Rt.extract` between
-clamped bounds). `foldl`, `map` and `filter` are stated as the same run of
+`array_extract`, `array_any`, `array_all`, `array_filter` (the whole array, or
+`Rt.arrayFoldl`/`Rt.extract`/`Rt.arrayAny`/... between clamped bounds). `foldl`, `map` and `filter` are stated as the same run of
 the evaluator's monad as `evalPrim`'s; `Rt.any` and `Rt.all` stop at the
 first decisive element, so their links say that when the evaluator's run
 returns, Rt's returns the same value after a prefix of the same closure
