@@ -103,7 +103,8 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
   -- the map tables: `Std.HashMap` and `Std.TreeMap`'s operations (not a set's,
   -- which appends the unit value lowering gives a set's element)
   let maps := Leanto.Lower.mapPrims ++
-    (Leanto.Lower.orderedPrims.filterMap fun (n, op, unit) => if unit then none else some (n, op))
+    (Leanto.Lower.orderedPrims.filterMap fun (n, op, unit) => if unit then none else some (n, op)) ++
+    (Leanto.Lower.setPrims.filterMap fun (n, op, unit) => if unit then none else some (n, op))
   for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly ++ maps do
     let some ci := (← getEnv).find? n | continue
     let (arity, decidable, heads, ret) ← forallTelescopeReducing ci.type fun xs body => do
@@ -201,7 +202,8 @@ structure Env where
   armHeads : Std.HashMap String String := {}
 
 /-- The containers a primitive's Lean functions are told apart by. -/
-def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
+def containerNames : List String :=
+  ["Array", "List", "Option", "String", "ByteArray", "Std.HashMap", "Std.HashSet"]
 
 /-- The container an IR type is, if it is one (`array` is `Array`: an IR array
 is never a `ByteArray` here, so a `ByteArray` function is not chosen for one). -/
@@ -210,6 +212,9 @@ def containerHead? : IR.Ty → Option String
   | .list _ => some "List"
   | .option _ => some "Option"
   | .string => some "String"
+  -- a `Std.HashSet α` is lowered as a map to `Unit` (Lower/Prims.lean, `setPrims`)
+  | .map _ .unit => some "Std.HashSet"
+  | .map _ _ => some "Std.HashMap"
   | _ => none
 
 mutual
@@ -267,6 +272,13 @@ partial def choosePrim (env : Env) (name : String) (args : List IR.Expr) (want :
   -- none fits: every candidate, each argument converted between a list and
   -- an array where they differ (`valText`); any other difference does not elaborate
   let fits := if fits.isEmpty then sized else fits
+  -- a known `Std.HashMap` or `Std.HashSet` argument: its own type's function
+  -- (`HashSet.size`, not `DHashMap.size`, whose parameter is no container here)
+  let mapArg := argCs.any fun c => c == some "Std.HashMap" || c == some "Std.HashSet"
+  let exact := fits.filter fun c => (argCs.zip c.heads).all fun
+    | (some h, ph) => ph == h || (h != "Std.HashMap" && h != "Std.HashSet")
+    | (none, _) => true
+  let fits := if mapArg && !exact.isEmpty then exact else fits
   let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
   let fits := match want with
     | some w => if fits.any (fun (c : PrimFn) => c.ret == w) then fits.filter (fun (c : PrimFn) => c.ret == w) else fits
@@ -364,6 +376,10 @@ def tyText (env : Env) : IR.Ty → Except String String
   | .index => pure (root "Nat")
   -- a type parameter: the name of the implicit binder `defText` writes for it
   | .var n => pure (ident n)
+  -- a map to `Unit` is a `Std.HashSet` (`setPrims`): the source has no
+  -- `HashMap k Unit` the printer would mistake for one (a wrong guess would not
+  -- elaborate, so it would be tested only, never proved)
+  | .map k .unit => do pure s!"({root "Std.HashSet"} {← tyText env k})"
   | .map k v => do pure s!"({root "Std.HashMap"} {← tyText env k} {← tyText env v})"
   | .tmap k v => do pure s!"({root "Std.TreeMap"} {← tyText env k} {← tyText env v})"
   | .fn [] _ => throw "type fn: no argument types"
@@ -497,6 +513,13 @@ partial def exprTy? (env : Env) : IR.Expr → Option IR.Ty
   | .prim .array_push (a :: _) | .prim .array_set (a :: _) => exprTy? env a
   | _ => none
 
+/-- Whether an IR type mentions a user type (which may have no `Inhabited`). -/
+partial def mentionsNamed : IR.Ty → Bool
+  | .named .. | .var _ => true
+  | .list t | .array t | .option t => mentionsNamed t
+  | .prod a b | .map a b | .tmap a b | .except a b => mentionsNamed a || mentionsNamed b
+  | _ => false
+
 /-- Whether an expression is a list or pair literal (`valTextTy` types its parts). -/
 partial def isLiteralTerm : IR.Expr → Bool
   | .prim .list_nil [] | .prim .list_cons _ | .prim .prod_mk _ => true
@@ -598,10 +621,11 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   | "array_get_d", [a, i, x] =>
     if let (some (.array t), true) := (exprTy? env a, isLiteralTerm x) then
       return s!"({root "Array.getD"} ({← valText env a (some "Array")}) ({← valText env i}) ({← valTextTy env x (some t)}))"
-  -- a fold's initial value, a list or pair literal: at the lambda's
-  -- accumulator type
+  -- a fold's initial value: at the lambda's accumulator type (a list
+  -- literal, or a List, where it is an Array)
   | "list_foldl", [f@(.lambda ((_, t) :: _) _ _), init, xs] =>
-    if isLiteralTerm init && argContainer? env xs == some "List" then
+    if argContainer? env xs == some "List" &&
+        (isLiteralTerm init || (containerHead? t == some "Array" && argContainer? env init == some "List")) then
       return s!"({root "List.foldl"} ({← valText env f}) ({← valTextTy env init (some t)}) ({← valText env xs (some "List")}))"
   | "option_get_d", [o, d] =>
     if let (some (.option t), true) := (exprTy? env o, isLiteralTerm d) then
@@ -611,7 +635,19 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   -- only two-argument function of `array_get`, takes a `Vector`)
   | "array_get", [xs, i] =>
     if argContainer? env xs == some "Array" then
-      return s!"(({← valText env xs})[{← valText env i}]!)"
+      -- an element type that mentions a user type may have no `Inhabited`
+      -- instance: the bound, which lowering tests first (`if h : i < xs.size`),
+      -- is in scope there
+      match exprTy? env xs with
+      | some (.array t) =>
+        if mentionsNamed t then
+          return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+        else return s!"(({← valText env xs})[{← valText env i}]!)"
+      | _ => return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+  -- a set's insert: the IR appends the unit value a set's element maps to
+  | "map_insert", [m, k, _] =>
+    if argContainer? env m == some "Std.HashSet" then
+      return s!"({root "Std.HashSet.insert"} ({← valText env m}) ({← valText env k}))"
   | "index_zero", [] => return "0"
   | "index_add", [i, k] => return s!"({← valText env i} + {← valText env k})"
   | "index_lt", [i, k] => return s!"(decide ({← valText env i} < {← valText env k}))"
