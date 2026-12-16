@@ -15,6 +15,7 @@ import Leanto.Validate
 import Leanto.EndToEnd
 import Leanto.Subset
 import Leanto.E2eCache
+import Leanto.IR.Typing
 
 /-!
 # The `leanto` command line
@@ -312,6 +313,29 @@ def listSubset (mod : Name) : IO UInt32 := do
   let notYet := outs.filter fun (_, v) => match v with | .out _ _ c _ => c.notYet | _ => false
   IO.println s!"{fns.size - outs.size} of {fns.size} exported functions in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
   IO.println "note: `in` reads the source only; it does not check that gen translates the function. A construct lowering refuses is reported, with its location, by `lake build` (the @[leanto] check) and by `leanto gen` or `leanto dump-ir`"
+  return 0
+
+/-- `leanto typecheck [--verbose] <Module>`: whether each exported function of
+the module's plain IR is well typed (Leanto/IR/Typing.lean), it and every
+function it can call; `--verbose` prints the reason for each that is not. -/
+def typecheckCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
+  let some mods ← lowerModule mod (plain := true) | return 1
+  let E := Leanto.IR.Typing.Env.ofModules mods
+  let p := Leanto.IR.Eval.Program.ofModules mods
+  let own : Std.HashMap Name (Option String) := E.fns.fold (init := {}) fun acc n f =>
+    acc.insert n (match Leanto.IR.Typing.checkFn E f with | .ok () => none | .error e => some e)
+  let exported := mods.foldl (fun acc m => acc ++ (m.fns.filter (·.exported)).toArray) #[]
+  let mut ok := 0
+  for f in exported do
+    let bad := (Leanto.EndToEnd.reach p f.name).findSome? fun g =>
+      match own[g]? with
+      | some (some why) => some (if g == f.name then why else s!"{g}: {why}")
+      | some none => none
+      | none => some s!"{g}: not in the program"
+    match bad with
+    | none => ok := ok + 1; IO.println s!"{f.name} well typed"
+    | some why => IO.println s!"{f.name} not well typed{if verbose then s!": {why}" else ""}"
+  IO.println s!"{ok} of {exported.size} exported functions well typed"
   return 0
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
@@ -1622,6 +1646,8 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
   | ["dump-ir", "--lean", mod] => dumpLean mod.toName
+  | ["typecheck", mod] => typecheckCmd mod.toName false
+  | ["typecheck", "--verbose", mod] => typecheckCmd mod.toName true
   | ["validate", mod] => validateCmd mod.toName false
   | ["validate", "--verbose", mod] => validateCmd mod.toName true
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
