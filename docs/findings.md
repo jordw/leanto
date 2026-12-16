@@ -102,6 +102,12 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **TypeScript: a record field read at its declared kind, proved (2026-12-16).** Branch `proofs-e2e-ts-next`.
+  - **Coverage**: Examples/ 89 -> 96 of 273 (Paxos 16, Raft 13, RaftKit 29, Semver 10); Fixtures 595 -> 604 of 1508. No function covered before is lost (compared name by name).
+  - **How.** `RepF.cons` now states each field's kind: `fieldKind ty n`, the kind (list, option, array, else `any`) every declared field named `n` agrees on. It depends on the name only, so the proof needs nothing about how it is computed: a construction checks each field at that kind, and a field read gets it (`Rep.recK_inv`). `head`, `tail`, `val` and `tag_` are always `any` (the host forms of lists and options use them).
+  - **The older path accepts fewer constructions.** `sim_pure`/`sim_call_covered` (Sim.lean) take a construction only when every field is of kind `any` (`Pure.construct`, `pureB`); `ts_call_rep` does not use that path.
+  - **Kind guesses.** A declared option every assignment of which is `some`/`none`/an option field gets kind `opt` (the IR writes an `if` expression as `declare` plus assignments); without it `Fixtures.Trees.Even.ofNat`/`Odd.ofNat` were lost.
+
 - **TypeScript: `filter`, `find`, `filterMap`, `Option.map`, `all`, `any` of a lambda written in place, proved (2026-12-16).** Branch `proofs-e2e-ts-next`.
   - **Coverage**: Fixtures 581 -> 595 of 1508; Examples/ 85 -> 89 of 273 (Paxos 13, Raft 12, RaftKit 28, Semver 8, Validators 12; the rest unchanged). The Examples gain is small because the handlers in Raft and Paxos also read option and list fields at kind `any` (next item).
   - **How.** The same `hof` node, now for every runtime function that takes an arrow: first operand (`listFilter`, `listFind`, `listFilterMap`, `optionMapT`) or last (`listAll`, `listAny`; `hofArgs` puts it back in place, so the text is unchanged). Each is quoted and transcribed (`filterL` is `Array.prototype.filter` over `elems`, then `sameKind`). One lemma, `post_elems`, covers the IR's loops that read each result (`decideAll`'s `boolOf`, `optOf`).
