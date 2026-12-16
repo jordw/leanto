@@ -25,6 +25,23 @@ def stock (m : Map String Nat) (sku : String) (n : Nat) : Map String Nat :=
   | none => m.insert sku n
 def stockTotal (m : Map String Nat) : Nat := m.toList.foldl (fun t p => t + p.2) m.size
 def noStock : Map String Nat := Map.empty
+def stockUp (names : List String) : Map String Nat := names.foldl (fun m s => stock m s 1) Map.empty
+def remove (m : Map String Nat) (s : String) : Map String Nat := m.erase s
+def stockList (m : Map String Nat) : List (String × Nat) := m.toList
+def noteFor (m : Map String (Option Nat)) (s : String) : Nat :=
+  match m.get? s with | none => 0 | some none => 1 | some (some n) => n + 2
+def notes (names : List String) : List Nat :=
+  let m := names.foldl (fun m s => m.insert s (if s == "a" then none else some 5)) (Map.empty : Map String (Option Nat))
+  names.map (noteFor m) ++ [noteFor m "absent"]
+def lists (xs ys : List Nat) : List Nat × List Nat × List Nat × Nat × Nat :=
+  (xs ++ ys, xs.filter (· < 100), xs.flatMap (fun x => [x, x]), (xs.map (· + 1)).length, ys.foldr (fun a b => a - b) 3)
+def arrays (xs : Array Nat) : Array Nat × List Nat := (xs.map (· + 1), xs.toList)
+#small stockUp
+#small remove
+#small stockList
+#small notes
+#small lists
+#small arrays
 #small nats
 #small ints
 #small intConv

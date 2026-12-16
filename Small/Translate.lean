@@ -1,5 +1,5 @@
 import Lean
-import Small.Core
+import Small.Lib
 /-!
 # Translate and prove (trial, step 1)
 
@@ -30,8 +30,6 @@ def transport (ty a b motive h p : Expr) : MetaM Expr := do
 partial def qV : V → Expr
   | .arr vs => mkApp (mkConst ``V.arr) (qList (mkConst ``V) (vs.map qV))
   | .int i => mkApp (mkConst ``V.int) (toExpr i)
-  | .map es => mkApp (mkConst ``V.map) <| qList (mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``V) (mkConst ``V)) <|
-      es.map fun p => mkApp4 (mkConst ``Prod.mk [0, 0]) (mkConst ``V) (mkConst ``V) (qV p.1) (qV p.2)
   | .nat n => mkApp (mkConst ``V.nat) (mkRawNatLit n)
   | .str s => mkApp (mkConst ``V.str) (mkStrLit s)
   | .con t vs => mkApp2 (mkConst ``V.con) (mkRawNatLit t) (qList (mkConst ``V) (vs.map qV))
@@ -88,7 +86,7 @@ def uWidth? (t : Expr) : MetaM (Option Nat) := return match (← whnf t).constNa
 /-- Types with a value that is represented by the host's null: `Option`, `List`. -/
 def nullable (t : Expr) : MetaM Bool := do
   let t ← whnf t
-  return t.isAppOf ``Option || t.isAppOf ``List
+  return t.isAppOf ``Option || t.isAppOf ``List || t.isAppOf ``Map
 
 /-- The Lean functions that are operations. -/
 def op? (c : Name) (args : Array Expr) : MetaM (Option (Op × List Expr)) := do
@@ -193,15 +191,9 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
     if (← whnf coll).isAppOf ``Array && (← isNat idx) then mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
     else return none
   | ``Array.getInternal, #[_, xs, i, h] => mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
-  | ``Map.empty, #[a, b] => return some (.prim .mapEmpty [] (← mkAppOptM ``Op.mapEmpty_ok #[some a, some b, none, none]))
-  | ``Map.get?, #[_, b, _, m, k] =>
-    -- a printed lookup returns null for a missing key
-    if ← nullable b then throwError "a map whose values are options or lists is not supported{indentExpr b}"
-    mk .mapGet [m, k] ``Op.mapGet_ok #[m, k]
-  | ``Map.insert, #[_, _, _, m, k, v] => mk .mapInsert [m, k, v] ``Op.mapInsert_ok #[m, k, v]
-  | ``Map.erase, #[_, _, _, m, k] => mk .mapErase [m, k] ``Op.mapErase_ok #[m, k]
-  | ``Map.size, #[_, _, m] => mk .mapSize [m] ``Op.mapSize_ok #[m]
-  | ``Map.toList, #[_, _, m] => mk .mapToList [m] ``Op.mapToList_ok #[m]
+  | ``Array.toList, #[_, xs] => mk .arrToList [xs] ``Op.arrToList_ok #[xs]
+  | ``List.toArray, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
+  | ``Array.mk, #[_, xs] => mk .arrOfList [xs] ``Op.arrOfList_ok #[xs]
   | ``Array.empty, #[t] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
   | ``Array.mkEmpty, #[t, _] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
   | _, _ => return none
@@ -213,7 +205,7 @@ partial def view (e : Expr) : MetaM View := do
   | .lit (.strVal s) => return .str s
   | .letE n ty v b _ => return .let_ n ty v b
   | .proj t i x =>
-    if t == ``Map then throwError "a map is used only through its operations"
+    if t == ``Array then return ← view (mkApp2 (mkConst ``Array.toList [0]) (← inferType x).appArg! x)
     let some (.inductInfo iv) := (← getEnv).find? t | throwError "projection of {t}"
     return .proj x iv.ctors.head! i
   | _ =>
@@ -245,7 +237,6 @@ partial def view (e : Expr) : MetaM View := do
   | _, _ => pure ()
   if let some v ← arrOp? c args then return v
   if let some (op, as) ← op? c args then return primAt op as none
-  if c.getPrefix == ``Map then throwError "a map is used only through its operations{indentExpr e}"
   if let some (.ctorInfo cv) := env.find? c then
     return .ctor cv.cidx (args.toList.drop cv.numParams)
   if let some pi ← getProjectionFnInfo? c then
@@ -315,6 +306,8 @@ structure St where
   vars : NameSet := {}
   /-- the translated function of a Lean function without static arguments -/
   plain : NameMap String := {}
+  /-- the translated functions without captures: Lean function, static arguments, name -/
+  shared : List (Name × Array (Option Expr) × String) := []
   types : Array TyInfo := #[]
 
 abbrev M := StateRefT St MetaM
@@ -353,7 +346,7 @@ def freshFn (f : Name) (outer : List String) : M String := do
   let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
   let base := match f, outer with
     -- library code is named after the function that uses it
-    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] then s!"{o}_{clean n.toName}" else own env lower f
+    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Small.Loop then s!"{o}_{clean n.toName}" else own env lower f
     | _, _ => own env lower f
   let x := free (← get).taken base
   modify fun s => { s with taken := s.taken.insert x.toName }
@@ -365,7 +358,7 @@ def label (t : Expr) : M String := do
   let t ← whnf t
   let .const c _ := t.getAppFn | throwError "no label for{indentExpr t}"
   let l ← match c with
-    | ``Bool => pure "Bool" | ``List => pure "List" | ``Prod => pure "Prod"
+    | ``Bool => pure "Bool" | ``List => pure "List" | ``Map => pure "Map" | ``Prod => pure "Prod"
     | ``Option => if ← nullable t.appArg! then pure "Option!" else pure "Option"
     | _ => pure (toString c)
   unless (← get).types.any (·.label == l) do
@@ -452,15 +445,28 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       if ← sameStatic st st' then
         modify fun s => { s with recs := s.recs.insert g.toName }
         return g
-  let some eqn ← getUnfoldEqnFor? f (nonRec := true) | throwError "no unfolding theorem for {f}"
+  let eqn ← match loopEqn.lookup f with
+    | some thm => pure thm
+    | none => match ← getUnfoldEqnFor? f (nonRec := true) with
+      | some thm => pure thm
+      | none => throwError "no unfolding theorem for {f}"
   -- abstract the captures and the dynamic arguments
   let tys ← dyn.mapM fun a => do instantiateMVars (← inferType a)
   let fnTy ← inferType (← mkConstWithFreshMVarLevels f)
   let names ← forallTelescope fnTy fun xs _ => xs.mapM (·.fvarId!.getUserName)
   let dynNames := (Array.range st.size).filter (fun i => st[i]!.isNone) |>.map fun i => names[i]!
   let isPlain := caps.isEmpty && st.all Option.isNone
-  if isPlain then if let some g := (← get).plain.find? f then return g
-  let g ← freshFn f ((← get).stack.map (·.2.2.1))
+  let closed := caps.isEmpty && st.all fun a => a.all fun a => !a.hasFVar && !a.hasMVar
+  if closed then
+    for (f', st', g) in (← get).shared do
+      if f == f' then if ← sameStatic st st' then return g
+  -- a library function without a function argument is shared, so it isn't named after its first user
+  let noFun ← st.allM fun a => do match a with
+    | some a => return !(← whnf (← inferType a)).isForall
+    | none => return true
+  let outer := (← get).stack.map (·.2.2.1)
+  let g ← freshFn f (if closed && noFun then [] else outer)
+  if closed then modify fun s => { s with shared := (f, st, g) :: s.shared }
   if isPlain then modify fun s => { s with plain := s.plain.insert f g }
   let outerVars := (← get).vars
   modify fun s => { s with vars := {} }

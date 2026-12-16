@@ -16,7 +16,7 @@ instance : J Bool := ⟨.bool⟩
 instance [J α] [J β] : J (α × β) := ⟨fun p => .arr #[j p.1, j p.2]⟩
 instance [J α] : J (Array α) := ⟨fun a => .arr (a.map j)⟩
 instance [J α] : J (List α) := ⟨fun a => .arr (a.map j).toArray⟩
-instance [Key α] [J α] [J β] : J (Map α β) := ⟨fun m => j m.toList⟩
+instance [J α] [J β] : J (Map α β) := ⟨fun m => j m.toList⟩
 def row [J α] (f : String) (args : List Json) (r : α) : Json := .arr #[.str f, .arr args.toArray, j r]
 def ns : List Nat := [0, 1, 2, 7, 8, 31, 255, 256, 65535, 65536, 4294967295, 4294967296, 2^53 + 1, 2^64 - 1, 2^64, 10^30]
 def is : List Int := ns.flatMap fun (n : Nat) => [Int.ofNat n, -Int.ofNat n]
@@ -38,7 +38,15 @@ def rows : List Json :=
   ns.map (fun n => row "total" [j n] (total n)) ++
   ["a", (Char.ofNat 0xD7FF).toString, (Char.ofNat 0x10FFFF).toString, "\uFFFF"].map (fun s => row "shift" [j s.front] (shift s.front)) ++
   (List.range 5).map (fun i => row "arrs" [j #[5, 6, 7], j i, j 9] (arrs #[5, 6, 7] i 9)) ++
-  [row "noNats" [] noNats, row "noStock" [] noStock] ++
+  [row "noNats" [] noNats] ++
+  (List.range 17).flatMap (fun n => [
+    row "stockUp" [j (ss.take n ++ ss.take 3)] (stockUp (ss.take n ++ ss.take 3)).toList, row "notes" [j (ss.take n)] (notes (ss.take n)),
+    row "lists" [j (ns.take n), j (ns.drop n)] (lists (ns.take n) (ns.drop n)), row "arrays" [j (ns.take n).toArray] (arrays (ns.take n).toArray)]) ++
+  -- larger maps: keys in order, in reverse, and scattered; half of them removed again
+  ([1, 7, 11, 37].map fun k =>
+    let m := (List.range 200).foldl (fun m i => stock m (toString (i * k % 211)) (i + 1)) noStock
+    let m := (List.range 100).foldl (fun m i => m.erase (toString (i * k % 211))) m
+    row "churn" [j k] m.toList) ++
   ([0, 1, 5, 16].flatMap fun k => row "stockTotal" [j (mkMap k)] (stockTotal (mkMap k)) ::
     ss.flatMap fun s => [0, 3].map fun n => row "stock" [j (mkMap k), j s, j n] (stock (mkMap k) s n)) ++
   (List.range 6).map (fun n =>

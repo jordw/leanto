@@ -87,40 +87,18 @@ export function arrSet<A>(xs: readonly A[], i: bigint, x: A): readonly A[] {
   return r;
 }
 
-/** Entries in key order. */
-export type Map<K, V> = readonly (readonly [K, V])[];
-function lt(a: bigint | string, b: bigint | string): boolean {
-  return typeof a === "string" ? strLt(a, b as string) : a < (b as bigint);
-}
-/** The first entry whose key is not below `k`. */
-function at<K extends bigint | string, V>(m: Map<K, V>, k: K): number {
-  let lo = 0;
-  let hi = m.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (lt(m[mid]![0], k)) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-export function mapEmpty<K, V>(): Map<K, V> { return []; }
-export function mapGet<K extends bigint | string, V>(m: Map<K, V>, k: K): V | null {
-  const e = m[at(m, k)];
-  return e !== undefined && e[0] === k ? e[1] : null;
-}
-export function mapInsert<K extends bigint | string, V>(m: Map<K, V>, k: K, v: V): Map<K, V> {
-  const i = at(m, k);
-  const e = m[i];
-  return [...m.slice(0, i), [k, v], ...m.slice(e !== undefined && e[0] === k ? i + 1 : i)];
-}
-export function mapErase<K extends bigint | string, V>(m: Map<K, V>, k: K): Map<K, V> {
-  const i = at(m, k);
-  const e = m[i];
-  return e !== undefined && e[0] === k ? [...m.slice(0, i), ...m.slice(i + 1)] : m;
-}
-export function mapSize<K, V>(m: Map<K, V>): bigint { return BigInt(m.length); }
-export function mapToList<K, V>(m: Map<K, V>): List<readonly [K, V]> {
-  let r: List<readonly [K, V]> = null;
-  for (let i = m.length - 1; i >= 0; i--) r = { head: m[i]!, tail: r };
+export function arrOfList<A>(l: List<A>): readonly A[] {
+  const r: A[] = [];
+  for (; l !== null; l = l.tail) r.push(l.head);
   return r;
 }
+export function arrToList<A>(xs: readonly A[]): List<A> {
+  let r: List<A> = null;
+  for (let i = xs.length - 1; i >= 0; i--) r = { head: xs[i]!, tail: r };
+  return r;
+}
+
+/** A map, a balanced tree: `null` is empty. Its functions are generated from Small/Lib.lean. */
+export type Map<K, V> = null | {
+  readonly size: bigint; readonly key: K; readonly val: V; readonly left: Map<K, V>; readonly right: Map<K, V>;
+};

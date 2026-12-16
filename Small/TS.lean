@@ -10,7 +10,7 @@ open Lean Meta Small
 
 /-- How a type's constructors are tested and read. -/
 inductive Rep where
-  | bool | opt | box | list | pair
+  | bool | opt | box | list | pair | tree
   | enum (names : List String)
   | struct (fields : List String)
   | union (ctors : List (String × List String))
@@ -18,7 +18,7 @@ inductive Rep where
 
 def repOf (t : TyInfo) : Rep :=
   match t.label, t.ctors with
-  | "Bool", _ => .bool | "Option", _ => .opt | "Option!", _ => .box | "List", _ => .list | "Prod", _ => .pair
+  | "Bool", _ => .bool | "Option", _ => .opt | "Option!", _ => .box | "List", _ => .list | "Map", _ => .tree | "Prod", _ => .pair
   | _, cs =>
     if cs.all (·.2.isEmpty) then .enum (cs.map (·.1))
     else match cs with
@@ -98,6 +98,7 @@ def quote (s : String) : String := (Json.str s).compress
 def fieldPaths (r : Rep) (i : Nat) (x : String) : List String :=
   match r with
   | .opt => [x] | .box => [s!"{x}.val"] | .list => [s!"{x}.head", s!"{x}.tail"]
+  | .tree => ["size", "key", "val", "left", "right"].map (s!"{x}.{·}")
   | .pair => [s!"{x}[0]", s!"{x}[1]"]
   | .struct fs => fs.map (s!"{x}.{·}")
   | .union cs => (cs[i]!).2.map (s!"{x}.{·}")
@@ -106,8 +107,8 @@ def fieldPaths (r : Rep) (i : Nat) (x : String) : List String :=
 /-- `x` is constructor `i`. -/
 def test (r : Rep) (i : Nat) (x : String) : String × Nat :=
   match r, i with
-  | .opt, 0 | .box, 0 | .list, 0 => (s!"{x} === null", 3)
-  | .opt, _ | .box, _ | .list, _ => (s!"{x} !== null", 3)
+  | .opt, 0 | .box, 0 | .list, 0 | .tree, 0 => (s!"{x} === null", 3)
+  | .opt, _ | .box, _ | .list, _ | .tree, _ => (s!"{x} !== null", 3)
   | .enum ns, i => (s!"{x} === {quote ns[i]!}", 3)
   | .union cs, i => (s!"{x}.tag === {quote cs[i]!.1}", 3)
   | _, _ => (x, 9)
@@ -124,6 +125,7 @@ def build (r : Rep) (i : Nat) (as : List (String × Nat)) : String × Nat :=
   | .opt => if i == 0 then ("null", 9) else as[0]!
   | .box => if i == 0 then ("null", 9) else (s!"\{ val: {vs[0]!} }", 9)
   | .list => if i == 0 then ("null", 9) else (s!"\{ head: {vs[0]!}, tail: {vs[1]!} }", 9)
+  | .tree => if i == 0 then ("null", 9) else obj [] ["size", "key", "val", "left", "right"]
   | .pair => (s!"[{", ".intercalate vs}]", 9)
   | .enum ns => (quote ns[i]!, 9)
   | .struct fs => obj [] fs
@@ -297,7 +299,7 @@ partial def stmt (σ : Sub) (k : K) (e : E) : PM Unit := do
       let (a0, a1) := (← arm 0, ← arm 1)
       -- the shorter arm first, then the rest without an else
       let t0 := if let .bool := r then neg sx else test r 0 sx.1
-      let t1 := if let .bool := r then sx else if r matches .opt | .box | .list then neg (test r 0 sx.1) else test r 1 sx.1
+      let t1 := if let .bool := r then sx else if r matches .opt | .box | .list | .tree then neg (test r 0 sx.1) else test r 1 sx.1
       let (t, x, y) := if a1.size < a0.size || (a1.size == a0.size && (r matches .bool)) then (t1, a1, a0) else (t0, a0, a1)
       line s!"if ({t.1}) \{"; emit x true
       if isRet then line "}"; emit y false else line "} else {"; emit y true; line "}"
