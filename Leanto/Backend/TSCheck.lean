@@ -38,9 +38,10 @@ open Leanto.Backend.TS.Lower
 list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list); `opt`, a
 tagged option (`{tag: "none"}` or `{tag: "some", val}`) of an IR option; `unbound`, a name
 no binding of the environment has: an arrow's parameter outside its body (no host value is of
-this kind). A variable has one kind in a function (`kindsOf`). -/
+this kind); `estr`, a string (an enum's value: `a === b` on two of them compares the
+constructors). A variable has one kind in a function (`kindsOf`). -/
 inductive Kind where
-  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr | opt | unbound
+  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr | opt | unbound | estr
   deriving DecidableEq, Repr, Inhabited
 
 /-- A host value of kind `k` is one of kind `k'`. -/
@@ -48,9 +49,9 @@ def Kind.le (k k' : Kind) : Bool :=
   match k, k' with
   | _, .any => true
   | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid
-  | .opt, .solid => true
+  | .opt, .solid | .estr, .solid => true
   | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
-  | .lst, .lst | .jarr, .jarr | .opt, .opt | .unbound, .unbound => true
+  | .lst, .lst | .jarr, .jarr | .opt, .opt | .unbound, .unbound | .estr, .estr => true
   | _, _ => false
 
 /-- The kind a binding of type `t` must have: the IR wraps a number bound at a
@@ -72,12 +73,21 @@ def paramKind (t : Ty) : Kind :=
   | .array _ => .jarr
   | _ => .any
 
-/-- The kind a field of type `t` holds: a list, an option or an array (its host form). -/
-def fieldTyKind : Ty → Kind
+/-- The type `t` is an enum of the program. -/
+def isEnumTy (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .named n _ => match types.get? n with
+    | some (.enum ..) => true
+    | _ => false
+  | _ => false
+
+/-- The kind a field of type `t` holds: a list, an option or an array (its host form), or an
+enum's string. -/
+def fieldTyKind (types : Std.HashMap Name TypeDecl) (t : Ty) : Kind :=
+  match t with
   | .list _ => .lst
   | .option _ => .opt
   | .array _ => .jarr
-  | _ => .any
+  | t => if isEnumTy types t then .estr else .any
 
 /-- The kind of the values a field named `f` holds: the one every declared field of that name
 agrees on (`any` if they differ, or for a name the host forms of lists and options use). A
@@ -86,9 +96,9 @@ it, so it holds whatever this function says: it decides only what is accepted. -
 def fieldKind (types : Std.HashMap Name TypeDecl) (f : String) : Kind :=
   if f == "head" || f == "tail" || f == "val" || f == "tag_" then .any else
   let ks : List Kind := types.toList.flatMap fun (_, d) => match d with
-    | .struct _ _ fl => fl.filterMap fun fd => if fd.name == f then some (fieldTyKind fd.ty) else none
+    | .struct _ _ fl => fl.filterMap fun fd => if fd.name == f then some (fieldTyKind types fd.ty) else none
     | .union _ _ cs => cs.flatMap fun c =>
-        c.fields.filterMap fun fd => if fd.name == f then some (fieldTyKind fd.ty) else none
+        c.fields.filterMap fun fd => if fd.name == f then some (fieldTyKind types fd.ty) else none
     | .enum .. => []
   match ks with
   | k :: rest => if rest.all (· == k) then k else .any
@@ -107,6 +117,7 @@ def tyKindOk (t : Ty) (k : Kind) : Bool :=
   | .list _ => k == .lst
   | .array _ => k == .jarr
   | .option _ => k == .any || k == .solid || k == .opt
+  | .named .. => k == .any || k == .solid || k == .estr
   | _ => k == .any || k == .solid
 
 /-- What the checker knows of the program. -/
@@ -200,6 +211,12 @@ def isEnumC : TypeDecl → Bool
 def ctorLabelsC (types : Std.HashMap Name TypeDecl) : List (String × String × Bool) :=
   types.toList.flatMap fun (_, d) => (ctorNames d).map fun c => (c, ctorStr d c, isEnumC d)
 
+/-- Two enum constructors of the program have the same name exactly when they have the same
+string: so `===` on two enum values (strings) is the IR's `enum_eq` (on constructor names). -/
+def enumCoherentC (types : Std.HashMap Name TypeDecl) : Bool :=
+  (ctorLabelsC types).all fun (c, l, e) => !e ||
+    (ctorLabelsC types).all fun (c', l', e') => !e' || ((c == c') == (l == l'))
+
 /-- No value of another type takes an arm of a `switch` on `d` (see `Rep`). -/
 def armsCoherentC (types : Std.HashMap Name TypeDecl) (d : TypeDecl) (arms : List Arm) : Bool :=
   arms.all fun
@@ -253,7 +270,7 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
 def bigFits (k : Kind) (i : Int) : Bool :=
   match k with
   | .any | .solid => true
-  | .lst | .jarr | .opt | .unbound => false
+  | .lst | .jarr | .opt | .unbound | .estr => false
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
@@ -283,9 +300,9 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
     | .member t' g => f == g && f != "fst" && f != "snd" && f != "val" && f != "tag_" &&
       ((fieldKind cx.types f).le k && chkE cx .any t' e)
     | _ => false
-  | .construct tn c fs => Kind.solid.le k && match strip t with
-    | .obj tag ps => consOk cx tn c tag && chkFs cx ps fs
-    | .str s => enumOk cx tn c s && chkFs cx [] fs
+  | .construct tn c fs => match strip t with
+    | .obj tag ps => Kind.solid.le k && consOk cx tn c tag && chkFs cx ps fs
+    | .str s => (Kind.estr.le k) && enumOk cx tn c s && chkFs cx [] fs
     | _ => false
   | .prim op as =>
     match op with
@@ -329,7 +346,13 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       match strip t with
       | .bin o x y => Kind.solid.le k && (
         ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
-          chkEs cx [x, y] as))
+          chkEs cx [x, y] as) ||
+        -- `a === b` and `a !== b` (`!(enum_eq a b)`) on two strings of enum values
+        (enumCoherentC cx.types &&
+          ((decide (op = .enum_eq) && decide (o = .eqq) && chkEsK cx [.estr, .estr] [x, y] as) ||
+           (decide (op = .bool_not) && decide (o = .neq) && match as with
+             | [.prim .enum_eq ab] => chkEsK cx [.estr, .estr] [x, y] ab
+             | _ => false))))
       | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
       | .rt f xs => (Kind.solid.le k || (k == .lst && f == "nil")) && (
         ((rtPrim op == some f && xs.length == 2) ||
@@ -620,6 +643,14 @@ def matchesOptArms (n : String) : List Arm → Bool
   | .mk _ _ b :: arms => matchesOptB n b || matchesOptArms n arms
 end
 
+/-- An expression of enum type whose host value is a string, given the kinds of the variables
+bound so far (a guess: `chkE` checks): a constructor, a variable or a field of kind `estr`. -/
+def estrish (types : Std.HashMap Name TypeDecl) (acc : List (String × Kind)) (t : Ty) : Expr → Bool
+  | .var y => isEnumTy types t && acc.lookup y == some .estr
+  | .construct .. => isEnumTy types t
+  | .field _ f => isEnumTy types t && fieldKind types f == .estr
+  | _ => false
+
 /-- An expression of option type that is an IR option with a tagged host value, given the
 kinds of the variables bound so far (a guess: `chkE` checks): `some x`, `none`, a variable
 of kind `opt`, or a call of a function whose result is of kind `opt`. -/
@@ -671,13 +702,19 @@ def kindsS (types : Std.HashMap Name TypeDecl) (body : List Stmt) (acc : List (S
     Stmt → List (String × Kind)
   | .let_ n t e =>
     acc ++ [(n, match tyKind t with
-      | .any => if optish types acc t e then .opt else if solidish acc e then .solid else .any
+      | .any => if optish types acc t e then .opt else if estrish types acc t e then .estr
+        else if solidish acc e then .solid else .any
       | k => k)]
-  | .var_ n t _ => acc ++ [(n, tyKind t)]
+  | .var_ n t e =>
+    -- an enum every value of which is a string
+    let es := e :: assignsB n body
+    acc ++ [(n, if es.all (estrish types acc t) then .estr else tyKind t)]
   | .declare n t =>
-    -- an option every assignment of which is an IR option with a tagged host value
+    -- an option every assignment of which is an IR option with a tagged host value; an enum
+    -- every assignment of which is a string
     let es := assignsB n body
     acc ++ [(n, if (t matches .option _) && !es.isEmpty && es.all (optish types acc t) then .opt
+      else if !es.isEmpty && es.all (estrish types acc t) then .estr
       else tyKind t)]
   | .loop b => kindsB types body acc b
   | .if_ _ t e => kindsB types body (kindsB types body acc t) e

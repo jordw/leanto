@@ -67,6 +67,7 @@ def KOk : Kind → TVal → Prop
   | .jarr, t => ∃ xs, t = .arr xs
   | .opt, t => t = .obj (some "none") [] ∨ ∃ x, t = .obj (some "some") [("val", x)]
   | .unbound, _ => False
+  | .estr, t => ∃ s, t = .str s
 
 /-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
 only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
