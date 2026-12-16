@@ -1535,7 +1535,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_sint64_eq
     · exact jlink_sint64_lt
     · exact jlink_sint64_le
-  all_goals simp [javaLinked, javaLinkedPrims] at h
+  all_goals first | exact absurd h (by decide) | simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
 
