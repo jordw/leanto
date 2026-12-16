@@ -89,7 +89,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     · cases h
   · -- uToNat
     split at h
-    · cases h; subst_vars
+    · rename_i hw; cases h; obtain ⟨_, rfl⟩ := hw
       obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
       obtain ⟨a, rfl, _, h2⟩ := rep_u_js h1
       simp only [Op.run, Option.some.injEq] at hv; subst hv

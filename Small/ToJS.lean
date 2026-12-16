@@ -46,7 +46,7 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
   | .intOfNat, [.nat] => some .int
   | .intToNat, [.int] => some .nat
   | .uOfNat w, [.nat] => if width w then some (.u w) else none
-  | .uToNat w, [.u w'] => if w = w' then some .nat else none
+  | .uToNat w, [.u w'] => if width w ∧ w = w' then some .nat else none
   | .uAdd w, [.u a, .u b] | .uSub w, [.u a, .u b] | .uMul w, [.u a, .u b] | .uXor w, [.u a, .u b]
   | .uShr w, [.u a, .u b] => if width w ∧ w = a ∧ w = b then some (.u w) else none
   | .strEq, [.str, .str] | .strLt, [.str, .str] => some boolTy
