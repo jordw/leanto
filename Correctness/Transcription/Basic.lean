@@ -5,6 +5,7 @@ import Correctness.Transcription.Arrays
 import Correctness.Transcription.FloatChar
 import Correctness.Transcription.Maps
 import Correctness.Transcription.Misc
+import Correctness.Transcription.Conv
 
 /-!
 # The denotation's values as IR values (proofs-0.8, link 1)
@@ -509,10 +510,12 @@ theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List
           · split at h
             · rename_i r hp; cases h; exact denMisc_sound hp ap x p s s' v (evalPrim_ok _ _ _ _ _ _ _ hr)
             · split at h
-              · cases hs with
-                | none => simp at h
-                | some hs => exact denPrimH_sound h ap x p s s' v hr
-              · simp at h
+              · rename_i r hp; cases h; exact denConv_sound hp ap x p s s' v (evalPrim_ok _ _ _ _ _ _ _ hr)
+              · split at h
+                · cases hs with
+                  | none => simp at h
+                  | some hs => exact denPrimH_sound h ap x p s s' v hr
+                · simp at h
 
 end
 

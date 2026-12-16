@@ -396,7 +396,13 @@ def primCovered (op : IR.Prim) : Bool :=
       .map_is_empty].contains op ||
     -- `Denote.denMisc`
     [IR.Prim.nat_max, .nat_min, .nat_repr, .int_neg, .string_length, .list_range, .list_reverse,
-      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none].contains op
+      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none].contains op ||
+    -- `Denote.denFixed`, `Denote.denFC` and `Denote.denConv`, at the result types they take
+    ([Denote.STy.nat, .int, .bool, .string, .char, .float, .list .char] ++
+      [Denote.FW.u8, .u16, .u32, .u64, .i8, .i16, .i32, .i64].map Denote.STy.fixed).any fun t =>
+      (Denote.denFixed (U := ⟨fun _ => none, []⟩) op t).isSome ||
+      (Denote.denFC (U := ⟨fun _ => none, []⟩) op t).isSome ||
+      (Denote.denConv (U := ⟨fun _ => none, []⟩) op t).isSome
 
 mutual
 /-- The first construct of an expression outside the denotation's subset

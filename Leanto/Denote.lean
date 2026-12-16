@@ -709,6 +709,33 @@ def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List 
     | _ => none
   | _, _ => none
 
+/-- A signed width's conversion to another signed width, as Lean names it
+(`Int64.toInt8`, `Int8.toInt64`, …): the IR's `sint<a>_to_sint<b>`. -/
+def FW.sconv : (a b : FW) → Option (a.T → b.T)
+  | .i8, .i16 => some Int8.toInt16 | .i8, .i32 => some Int8.toInt32 | .i8, .i64 => some Int8.toInt64
+  | .i16, .i8 => some Int16.toInt8 | .i16, .i32 => some Int16.toInt32 | .i16, .i64 => some Int16.toInt64
+  | .i32, .i8 => some Int32.toInt8 | .i32, .i16 => some Int32.toInt16 | .i32, .i64 => some Int32.toInt64
+  | .i64, .i8 => some Int64.toInt8 | .i64, .i16 => some Int64.toInt16 | .i64, .i32 => some Int64.toInt32
+  | _, _ => none
+
+/-- The IR's name of the conversion to a signed width. -/
+def FW.toSName : FW → String
+  | .i8 => "to_sint8" | .i16 => "to_sint16" | .i32 => "to_sint32" | .i64 => "to_sint64"
+  | _ => ""
+
+/-- Conversions at result type `t`, as the transcription prints them: between
+signed widths (`FW.sconv`), and a `String` to and from its `List Char`. -/
+def denConv (op : Prim) (t : STy) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .sint b o, .fixed k =>
+    match FW.ofS b with
+    | some a =>
+      if o = k.toSName then (FW.sconv a k).map fun g => ⟨[.fixed a], fun x => g x.1⟩ else none
+    | none => none
+  | .string_to_list, .list .char => some ⟨[.string], fun x => String.toList x.1⟩
+  | .string_of_list, .string => some ⟨[.list .char], fun x => String.ofList x.1⟩
+  | _, _ => none
+
 /-- A map primitive (`Std.HashMap`, `Std.HashSet`) at result type `t`; `hs`:
 its arguments' types, where they do not follow from `t`. A key argument is
 of the key type as an `STy` (`KTy.toSTy`), read back by `KTy.ofS`. -/
@@ -813,7 +840,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
           | none =>
             match denMisc op t hs with
             | some r => some r
-            | none => if isHinted op then hs.bind (denPrimH op t) else none
+            | none =>
+              match denConv op t with
+              | some r => some r
+              | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
