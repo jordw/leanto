@@ -187,6 +187,20 @@ structure Ctx where
   /-- The API JSON encoding (docs/proposals/api-json.md): the codecs written
   here are the `<t>_api_codec`s, with the API leaves and containers. -/
   api : Bool := false
+  /-- Printing a type as host code sees it (`tyH`): a `List` as a tuple, an `Option` as
+  `T | None` (boxed in `rt.Some` where `T` can be `None`), a user type as its host
+  class. Inside generated code (`false`) they are the Core IR's values (`rt.List`,
+  `rt.Some[T] | None`, the internal twin of a user type: runtime/py, "Lists and
+  options"). -/
+  host : Bool := false
+  /-- The user types whose values differ inside generated code from host code (a field
+  holds a list or an option): each has an internal twin class (`convTypes`). -/
+  conv : Std.HashSet Name := {}
+  /-- The exported functions whose signature differs inside generated code: each has
+  an internal twin, which generated code calls. -/
+  twins : Std.HashSet Name := {}
+  /-- Every function's type parameters, parameter types and result type. -/
+  sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
 
 structure St where
   /-- Symbols of other modules used. -/
@@ -288,6 +302,10 @@ def typeVarM (n : String) : PM String := do
 def typeParams (ps : List String) : PM String := do
   if ps.isEmpty then return "" else return s!"[{", ".intercalate (← ps.mapM typeVarM)}]"
 
+/-- The symbol of the internal twin of a user type, or of an exported function, whose
+values or signature differ inside generated code (`Ctx.conv`, `Ctx.twins`). -/
+def twinName (n : Name) : Name := .str n "«leanto internal»"
+
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .sint _ | .index => return "int"
   | .bounded _ => return "int"
@@ -296,19 +314,29 @@ partial def ty : Ty → PM String
   | .string | .char => return "str"
   | .strBuf => return "list[str]"
   | .unit => return "None"
-  | .list t | .array t => return s!"tuple[{← ty t}, ...]"
+  | .array t => return s!"tuple[{← ty t}, ...]"
+  | .list t => do
+    if (← read).host then return s!"tuple[{← ty t}, ...]"
+    return s!"{← rt "List"}[{← ty t}]"
   | .option t => do
-    -- an `Option` of a nullable type boxes its value (IR.lean, "Nested `Option`")
-    if t.nullable then return s!"{← rt "Some"}[{← ty t}] | None"
+    -- host code: an `Option` of a nullable type boxes its value (IR.lean, "Nested
+    -- `Option`"); generated code: every `Option` is `rt.Some(v)` or `None`
+    if t.nullable || !(← read).host then return s!"{← rt "Some"}[{← ty t}] | None"
     return s!"{← ty t} | None"
   | .except e a => return s!"{← rt "Except"}[{← ty e}, {← ty a}]"
   | .prod a b => return s!"tuple[{← ty a}, {← ty b}]"
   | .map k v => return s!"{← useStd "Mapping"}[{← ty k}, {← ty v}]"
   | .tmap k v => return s!"{← rt "TreeMap"}[{← ty k}, {← ty v}]"
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
-  | .named n [] => useSymbol n
-  | .named n as => return s!"{← useSymbol n}[{", ".intercalate (← as.mapM ty)}]"
+  | .named n as => do
+    let ctx ← read
+    let id ← useSymbol (if !ctx.host && ctx.conv.contains n then twinName n else n)
+    if as.isEmpty then return id
+    return s!"{id}[{", ".intercalate (← as.mapM ty)}]"
   | .var n => typeVarM n
+
+/-- `t` as host code sees it (`Ctx.host`). -/
+def tyH (t : Ty) : PM String := withReader ({ · with host := true }) (ty t)
 
 /-- Substitute type arguments for type parameters. -/
 partial def substTy (s : List (String × Ty)) : Ty → Ty
@@ -394,6 +422,156 @@ partial def loopState (b : List Stmt) : Std.HashSet String :=
         | _ => acc) rest
     go {} b
   (boundIn b).union (assigned b)
+
+/-! ## Kinds: which sequences are lists, which arrays
+
+Inside generated code a `List` is a chain of cons cells and an `Array` a tuple
+(runtime/py, "Lists and options"). The IR's list primitives apply to both and keep
+the kind of their sequence (`EvalPrim`, `seqOf`); a binding converts its value to
+the kind its type says (`Eval.coerce`, at a `let`, a `var`, a parameter and a
+`return`). The printer follows the types: a primitive on a sequence it knows is an
+array keeps the tuple spellings, one on a list or a sequence of unknown kind calls
+the runtime's function of the primitive's own name, which dispatches as `seqOf`
+does. -/
+
+partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
+  | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
+  | .list a, .list b | .array a, .array b | .option a, .option b => unifyTy s a b
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d | .tmap a b, .tmap c d =>
+    unifyTy (unifyTy s a c) b d
+  | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) (unifyTy s r r2)
+  | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) s else s
+  | _, _ => s
+
+partial def hasTyVar : Ty → Bool
+  | .var _ => true
+  | .list t | .array t | .option t => hasTyVar t
+  | .except a b | .prod a b | .map a b | .tmap a b => hasTyVar a || hasTyVar b
+  | .fn as r => as.any hasTyVar || hasTyVar r
+  | .named _ as => as.any hasTyVar
+  | _ => false
+
+/-- The fields of a structure, or of each constructor of a union, at type
+arguments `args`. -/
+def declFields (d : TypeDecl) (args : List Ty) : List (String × List Field) :=
+  let inst (ps : List String) (fs : List Field) := fs.map fun f => { f with ty := substTy (ps.zip args) f.ty }
+  match d with
+  | .struct _ ps fs => [("", inst ps fs)]
+  | .union _ ps cs => cs.map fun c => (c.name, inst ps c.fields)
+  | .enum .. => []
+
+/-- The type parameters of a declaration. -/
+def declParams : TypeDecl → List String
+  | .struct _ ps _ | .union _ ps _ => ps
+  | .enum .. => []
+
+/-- The type of `e`, as far as the printer sees (locals, fields, calls, the
+primitives whose result type follows from their arguments'). -/
+partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
+  match e with
+  | .var n => return (← get).locals[n]?
+  | .lit (.nat _) => return some .nat
+  | .lit (.str _) => return some .string
+  | .lit (.char _) => return some .char
+  | .lit (.bool _) => return some .bool
+  | .lit .unit => return some .unit
+  | .lit (.float _) => return some .float
+  | .lit (.sint b _) => return some (.sint b)
+  | .field b f =>
+    match ← typeOf b with
+    | some (.named n args) =>
+      match (← read).types[n]? with
+      | some d@(.struct ..) =>
+        return (((declFields d args).head?.map (·.2)).getD [] |>.find? (·.name == f)).map (·.ty)
+      | _ => return none
+    | _ => return none
+  | .call f as =>
+    let some (_, ps, r) := (← read).sigs[f]? | return none
+    if !hasTyVar r then return some r
+    let ats ← as.mapM typeOf
+    let s := (ps.zip ats).foldl (fun s (p, a) => match a with
+      | some a => unifyTy s p a
+      | none => s) []
+    let r := substTy s r
+    return if hasTyVar r then none else some r
+  | .construct t _ _ => return some (.named t [])
+  | .apply f _ => match ← typeOf f with
+    | some (.fn _ r) => return some r
+    | _ => return none
+  | .lambda ps r _ => return some (.fn (ps.map (·.2)) r)
+  | .prim op as =>
+    match op, as with
+    | .prod_fst, [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
+    | .prod_snd, [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
+    | .option_some, [x] => return (← typeOf x).map .option
+    | .option_get_d, [o, _] => return match ← typeOf o with | some (.option t) => some t | _ => none
+    | .list_head_d, [xs, _] | .array_get_d, [xs, _, _] | .array_get, [xs, _] | .list_get_bang, [_, xs, _]
+    | .list_at, [xs, _] =>
+      return match ← typeOf xs with | some (.list t) | some (.array t) => some t | _ => none
+    | .list_head, [xs] | .list_last, [xs] =>
+      return match ← typeOf xs with | some (.list t) | some (.array t) => some (.option t) | _ => none
+    | .map_get, [m, _] => return match ← typeOf m with | some (.map _ v) => some (.option v) | _ => none
+    | .map_get_d, [m, _, _] | .map_get_present, [m, _] =>
+      return match ← typeOf m with | some (.map _ v) => some v | _ => none
+    | .list_map, [.lambda _ r _, xs] | .list_filter_map, [.lambda _ (.option r) _, xs] =>
+      return match ← typeOf xs with
+        | some (.array _) => some (.array r)
+        | some (.list _) => some (.list r)
+        | _ => none
+    | .list_filter, [_, xs] | .list_reverse, [xs] | .list_take, [_, xs] | .list_dropn, [_, xs]
+    | .list_cons, [_, xs] | .list_erase_idx, [xs, _] | .list_drop, [xs, _] | .list_merge_sort, [xs, _]
+    | .array_push, [xs, _] | .array_set, [xs, _, _] | .array_own, [xs] | .array_freeze, [xs] =>
+      typeOf xs
+    | .list_append, [a, b] => do
+      match ← typeOf a with
+      | some t => return some t
+      | none => typeOf b
+    | .array_to_list, [xs] => return match ← typeOf xs with
+      | some (.array t) => some (.list t)
+      | some (.list t) => some (.array t)
+      | _ => none
+    | _, _ => return none
+  | _ => return none
+
+/-- The elements of a list literal (`a :: b :: []`), if `e` is one. -/
+partial def listLit : IR.Expr → Option (List IR.Expr)
+  | .prim .list_nil [] => some []
+  | .prim .list_cons [h, t] => (listLit t).map (h :: ·)
+  | _ => none
+
+/-- Is `e` an array (`some true`) or a list (`some false`), as far as the printer sees
+(the IR's list primitives keep the kind of their sequence, `seqOf`)? -/
+partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
+  let ofTy : Option Ty → Option Bool
+    | some (.array _) => some true
+    | some (.list _) => some false
+    | _ => none
+  match e with
+  | .prim op as =>
+    match op, as with
+    | .list_nil, [] | .list_range, _ | .list_replicate, _ | .list_zip, _ | .string_to_list, _
+    | .string_split_on, _ | .map_keys, _ | .map_values, _ | .map_to_list, _ | (IR.Prim.tmap .to_list), _
+    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _ | .array_to_list_aux, _
+    | .list_drop, _ | .stack_new, _ | .stack_push, _ | .stack_pop, _ => return some false
+    | .array_empty, _ | .array_push, _ | .array_set, _ | .array_extract, _ | .array_filter, _
+    | .array_modify, _ | .array_erase_idx_bang, _ | .array_set_owned, _ | .array_push_owned, _
+    | .string_to_utf8, _ => return some true
+    | .list_cons, [_, t] | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t]
+    | .list_map, [_, t] | .list_map_idx, [_, t] | .list_filter, [_, t] | .list_filter_map, [_, t]
+    | .list_erase_idx, [t, _] | .list_zip_idx, [t, _] | .list_merge_sort, [t, _]
+    | .list_zip_with, [_, t, _] | .array_own, [t] | .array_freeze, [t] => kindOf t
+    | .list_append, [a, b] =>
+      match ← kindOf a, ← kindOf b with
+      | some true, some true => return some true
+      | some false, _ | _, some false => return some false
+      | _, _ => return none
+    | .array_to_list, [t] => return (← kindOf t).map (!·)
+    | _, _ => return ofTy (← typeOf e)
+  -- a call: its signature's result, whatever its type variables are
+  | .call f _ => match (← read).sigs[f]? with
+    | some (_, _, r) => return ofTy (some r)
+    | none => return none
+  | _ => return ofTy (← typeOf e)
 
 
 /-! ## Function bodies: the tree (Leanto/Backend/PyAst.lean)

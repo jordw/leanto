@@ -401,6 +401,344 @@ def seq_last[A](xs: Iterable[A]) -> Some[A] | None:
     return out
 
 
+# The list primitives on a sequence whose kind the printer does not know to be
+# an array: the IR's own names and argument order, dispatching on the kind as
+# `seqOf` does (a tuple is an array, a cons cell or `NIL` a list) and giving a
+# result of the same kind (`seqVal`). On an array they are the tuple functions.
+
+type Seq[A] = tuple[A, ...] | List[A]
+
+
+def _arr[A](xs: Seq[A]) -> tuple[A, ...] | None:
+    return xs if isinstance(xs, tuple) else None
+
+
+@overload
+def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_cons[A](x: A, xs: List[A]) -> List[A]: ...
+
+
+def list_cons[A](x: A, xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return (x, *t) if t is not None else Cons(x, cast("List[A]", xs))
+
+
+@overload
+def list_append[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_append[A](xs: List[A], ys: Seq[A]) -> List[A]: ...
+
+
+@overload
+def list_append[A](xs: Seq[A], ys: List[A]) -> List[A]: ...
+
+
+def list_append[A](xs: Seq[A], ys: Seq[A]) -> Seq[A]:
+    a, b = _arr(xs), _arr(ys)
+    if a is not None and b is not None:
+        return a + b
+    if b is not None:
+        return _onto(list(xs), list_of(b))
+    return _onto(list(xs), cast("List[A]", ys))
+
+
+@overload
+def list_reverse[A](xs: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_reverse[A](xs: List[A]) -> List[A]: ...
+
+
+def list_reverse[A](xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return t[::-1] if t is not None else cons_reverse(cast("List[A]", xs))
+
+
+@overload
+def list_take[A](n: int, xs: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_take[A](n: int, xs: List[A]) -> List[A]: ...
+
+
+def list_take[A](n: int, xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return t[:n] if t is not None else cons_take(n, cast("List[A]", xs))
+
+
+@overload
+def list_dropn[A](n: int, xs: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_dropn[A](n: int, xs: List[A]) -> List[A]: ...
+
+
+def list_dropn[A](n: int, xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return t[n:] if t is not None else cons_dropn(n, cast("List[A]", xs))
+
+
+@overload
+def list_map[A, B](f: Callable[[A], B], xs: tuple[A, ...]) -> tuple[B, ...]: ...
+
+
+@overload
+def list_map[A, B](f: Callable[[A], B], xs: List[A]) -> List[B]: ...
+
+
+def list_map[A, B](f: Callable[[A], B], xs: Seq[A]) -> Seq[B]:
+    t = _arr(xs)
+    return map_list(f, t) if t is not None else cons_map(f, cast("List[A]", xs))
+
+
+@overload
+def list_map_idx[A, B](
+    f: Callable[[int, A], B], xs: tuple[A, ...]
+) -> tuple[B, ...]: ...
+
+
+@overload
+def list_map_idx[A, B](f: Callable[[int, A], B], xs: List[A]) -> List[B]: ...
+
+
+def list_map_idx[A, B](f: Callable[[int, A], B], xs: Seq[A]) -> Seq[B]:
+    """`List.mapIdx`/`Array.mapIdx`: `f` gets each element's index."""
+    t = _arr(xs)
+    if t is not None:
+        return tuple([f(i, x) for i, x in enumerate(t)])
+    return cons_map_idx(f, cast("List[A]", xs))
+
+
+@overload
+def list_filter[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> tuple[A, ...]: ...
+
+
+@overload
+def list_filter[A](p: Callable[[A], bool], xs: List[A]) -> List[A]: ...
+
+
+def list_filter[A](p: Callable[[A], bool], xs: Seq[A]) -> Seq[A]:
+    t = _arr(xs)
+    return filter_list(p, t) if t is not None else cons_filter(p, cast("List[A]", xs))
+
+
+@overload
+def list_filter_map[A, B](
+    f: Callable[[A], Some[B] | None], xs: tuple[A, ...]
+) -> tuple[B, ...]: ...
+
+
+@overload
+def list_filter_map[A, B](f: Callable[[A], Some[B] | None], xs: List[A]) -> List[B]: ...
+
+
+def list_filter_map[A, B](f: Callable[[A], Some[B] | None], xs: Seq[A]) -> Seq[B]:
+    t = _arr(xs)
+    return (
+        filter_map(f, t) if t is not None else cons_filter_map(f, cast("List[A]", xs))
+    )
+
+
+@overload
+def list_erase_idx[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]: ...
+
+
+@overload
+def list_erase_idx[A](xs: List[A], i: int) -> List[A]: ...
+
+
+def list_erase_idx[A](xs: Seq[A], i: int) -> Seq[A]:
+    t = _arr(xs)
+    return erase_idx(t, i) if t is not None else cons_erase_idx(cast("List[A]", xs), i)
+
+
+@overload
+def list_zip_idx[A](xs: tuple[A, ...], n: int) -> tuple[tuple[A, int], ...]: ...
+
+
+@overload
+def list_zip_idx[A](xs: List[A], n: int) -> List[tuple[A, int]]: ...
+
+
+def list_zip_idx[A](xs: Seq[A], n: int) -> Seq[tuple[A, int]]:
+    """`List.zipIdx xs n`: each element with its index plus `n`."""
+    t = _arr(xs)
+    if t is not None:
+        return tuple([(x, i + n) for i, x in enumerate(t)])
+    return cons_zip_idx(cast("List[A]", xs), n)
+
+
+@overload
+def list_merge_sort[A](
+    xs: tuple[A, ...], le: Callable[[A, A], bool]
+) -> tuple[A, ...]: ...
+
+
+@overload
+def list_merge_sort[A](xs: List[A], le: Callable[[A, A], bool]) -> List[A]: ...
+
+
+def list_merge_sort[A](xs: Seq[A], le: Callable[[A, A], bool]) -> Seq[A]:
+    t = _arr(xs)
+    return (
+        merge_sort(t, le) if t is not None else cons_merge_sort(cast("List[A]", xs), le)
+    )
+
+
+@overload
+def list_zip_with[A, B, C](
+    f: Callable[[A, B], C], xs: tuple[A, ...], ys: Seq[B]
+) -> tuple[C, ...]: ...
+
+
+@overload
+def list_zip_with[A, B, C](
+    f: Callable[[A, B], C], xs: List[A], ys: Seq[B]
+) -> List[C]: ...
+
+
+def list_zip_with[A, B, C](f: Callable[[A, B], C], xs: Seq[A], ys: Seq[B]) -> Seq[C]:
+    t = _arr(xs)
+    return (
+        zip_with(f, t, tuple(ys))
+        if t is not None
+        else cons_zip_with(f, cast("List[A]", xs), ys)
+    )
+
+
+@overload
+def list_partition[A](
+    p: Callable[[A], bool], xs: tuple[A, ...]
+) -> tuple[tuple[A, ...], tuple[A, ...]]: ...
+
+
+@overload
+def list_partition[A](
+    p: Callable[[A], bool], xs: List[A]
+) -> tuple[List[A], List[A]]: ...
+
+
+def list_partition[A](p: Callable[[A], bool], xs: Seq[A]) -> tuple[Seq[A], Seq[A]]:
+    t = _arr(xs)
+    return partition(p, t) if t is not None else cons_partition(p, cast("List[A]", xs))
+
+
+def list_length(xs: Seq[object]) -> int:
+    t = _arr(xs)
+    return len(t) if t is not None else cons_length(cast("List[object]", xs))
+
+
+def list_is_empty(xs: Seq[object]) -> bool:
+    return len(xs) == 0 if isinstance(xs, tuple) else isinstance(xs, Nil)
+
+
+def list_head_d[A](xs: Seq[A], d: A) -> A:
+    t = _arr(xs)
+    return head_d(t, d) if t is not None else cons_head_d(cast("List[A]", xs), d)
+
+
+def list_get_bang[A](inst: Inhabited[A], xs: Seq[A], i: int) -> A:
+    t = _arr(xs)
+    return (
+        get_bang(inst, t, i)
+        if t is not None
+        else cons_get_bang(inst, cast("List[A]", xs), i)
+    )
+
+
+def list_foldr[A, B](f: Callable[[A, B], B], init: B, xs: Seq[A]) -> B:
+    """`List.foldr f init xs`: from the right, without recursion."""
+    return seq_foldr(f, init, xs)
+
+
+def list_find[A](p: Callable[[A], bool], xs: Seq[A]) -> Some[A] | None:
+    return seq_find(p, xs)
+
+
+def list_head[A](xs: Seq[A]) -> Some[A] | None:
+    return seq_head(xs)
+
+
+def list_last[A](xs: Seq[A]) -> Some[A] | None:
+    return seq_last(xs)
+
+
+def list_at[A](xs: Seq[A], k: int) -> A:
+    """The element at `k` (a list cursor's `list_at`, Leanto/IR/ListCursors.lean)."""
+    t = _arr(xs)
+    return t[k] if t is not None else cons_at(cast("List[A]", xs), k)
+
+
+def list_done(xs: Seq[object], k: int) -> bool:
+    """Has the sequence at most `k` elements (a list cursor's `list_done`)?"""
+    t = _arr(xs)
+    return k >= len(t) if t is not None else cons_done(cast("List[object]", xs), k)
+
+
+def list_drop[A](xs: Seq[A], k: int) -> List[A]:
+    """The list after `k` elements (a list cursor's `list_drop`): a list."""
+    t = _arr(xs)
+    return list_of(t[k:]) if t is not None else cons_dropn(k, cast("List[A]", xs))
+
+
+@overload
+def array_to_list[A](xs: tuple[A, ...]) -> List[A]: ...
+
+
+@overload
+def array_to_list[A](xs: List[A]) -> tuple[A, ...]: ...
+
+
+def array_to_list[A](xs: Seq[A]) -> Seq[A]:
+    """`Array.toList` and `List.toArray`: the other kind."""
+    t = _arr(xs)
+    return list_of(t) if t is not None else tuple(cast("List[A]", xs))
+
+
+def as_list[A](xs: Seq[A]) -> List[A]:
+    """A sequence bound where its type is a `List` (`Eval.coerce`)."""
+    t = _arr(xs)
+    return list_of(t) if t is not None else cast("List[A]", xs)
+
+
+def as_array[A](xs: Seq[A]) -> tuple[A, ...]:
+    """A sequence bound where its type is an `Array` (`Eval.coerce`), or read by
+    an array primitive (`arrayOf`)."""
+    t = _arr(xs)
+    return t if t is not None else tuple(cast("List[A]", xs))
+
+
+# Stacks (Leanto/Unrecurse.lean): a list whose top is its head.
+
+
+def stack_new() -> Nil:
+    return NIL
+
+
+def stack_push[A](s: List[A], x: A) -> List[A]:
+    return Cons(x, s)
+
+
+def stack_top[A](s: List[A]) -> A:
+    if isinstance(s, Nil):
+        raise IndexError("stack_top of an empty stack")
+    return s.head
+
+
+def stack_pop[A](s: List[A]) -> List[A]:
+    if isinstance(s, Nil):
+        raise IndexError("stack_pop of an empty stack")
+    return s.tail
+
+
 # Options.
 
 
@@ -528,24 +866,6 @@ def panic[A](msg: str, d: A) -> A:
     and go on with the type's `default`."""
     print(msg, file=sys.stderr)
     return d
-
-
-def list_foldr[A, B](f: Callable[[A, B], B], init: B, xs: tuple[A, ...]) -> B:
-    """`List.foldr f init xs`: from the right, without recursion."""
-    acc = init
-    for x in reversed(xs):
-        acc = f(x, acc)
-    return acc
-
-
-def list_map_idx[A, B](f: Callable[[int, A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
-    """`List.mapIdx`/`Array.mapIdx`: `f` gets each element's index."""
-    return tuple([f(i, x) for i, x in enumerate(xs)])
-
-
-def list_zip_idx[A](xs: tuple[A, ...], n: int) -> tuple[tuple[A, int], ...]:
-    """`List.zipIdx xs n`: each element with its index plus `n`."""
-    return tuple((x, i + n) for i, x in enumerate(xs))
 
 
 def string_split_on(s: str, sep: str) -> tuple[str, ...]:
@@ -890,7 +1210,10 @@ def consume_ret[T](r: T, *paths: str) -> T:
 
 
 def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
-    """A private, growable copy of `xs`."""
+    """A private, growable copy of `xs` (a list, which is never updated in
+    place, is itself: the ownership pass makes its updates of lists too)."""
+    if not isinstance(xs, tuple):
+        return xs
     return cast(tuple[A, ...], Owned(xs))
 
 
@@ -923,7 +1246,9 @@ def set_owned[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
 
 
 def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
-    """`xs ++ ys` on a list from `own`."""
+    """`xs ++ ys` on a list from `own` (or on a list of cons cells: `list_append`)."""
+    if isinstance(cast(object, xs), (Cons, Nil)):
+        return cast(tuple[A, ...], list_append(cast("List[A]", xs), cast("Seq[A]", ys)))
     zs = _owned(xs)
     zs.extend(ys)
     return cast(tuple[A, ...], zs)
@@ -940,6 +1265,9 @@ def freeze_fields[T](x: T, *paths: str) -> T:
 
 def _freeze_at[T](x: T, path: list[str]) -> T:
     if not path:
+        # (a list of cons cells is never updated in place)
+        if isinstance(x, (Cons, Nil)):
+            return x
         return cast(T, tuple(cast(tuple[object, ...], x)))
     f = path[0]
     if isinstance(x, tuple):
@@ -959,7 +1287,10 @@ def unrev[A](xs: tuple[A, ...]) -> tuple[A, ...]:
 
 def freeze[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A builder, or an array updated in place, as the tuple of its elements
-    (the tuple itself when it is one already)."""
+    (the tuple itself when it is one already; a list of cons cells, which is
+    never updated in place, itself)."""
+    if isinstance(cast(object, xs), (Cons, Nil)):
+        return xs
     return tuple(xs)
 
 
@@ -974,15 +1305,10 @@ def strbuf_str(b: list[str]) -> str:
     return "".join(b)
 
 
-def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:
-    """`x :: xs`. A function, not the literal `(x, *xs)`, whose inferred type
+def array_push[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
+    """`xs.push x`. A function, not the literal `(*xs, x)`, whose inferred type
     (a fixed-length tuple) pyright then widens through loops and folds to a
     partially unknown one."""
-    return (x, *xs)
-
-
-def array_push[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
-    """`xs.push x` (see `list_cons`)."""
     return (*xs, x)
 
 
@@ -1042,25 +1368,6 @@ def mod_i53(a: int, b: int) -> int:
 # The stacks of a recursive function turned into a loop (leanto's Unrecurse
 # pass). A stack is a local of one call that never escapes it, so it is a list
 # pushed and popped in place, typed as the tuple a `List` is everywhere else.
-
-
-def stack_new() -> tuple[Never, ...]:
-    """An empty stack (assignable to every typed one)."""
-    return cast(tuple[Never, ...], [])
-
-
-def stack_push[A](s: tuple[A, ...], x: A) -> tuple[A, ...]:
-    cast(list[A], s).append(x)
-    return s
-
-
-def stack_top[A](s: tuple[A, ...]) -> A:
-    return s[-1]
-
-
-def stack_pop[A](s: tuple[A, ...]) -> tuple[A, ...]:
-    cast(list[A], s).pop()
-    return s
 
 
 def array_set[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:

@@ -408,10 +408,11 @@ def strVars (f : FnDecl) : FnDecl := Id.run do
 
 /-! ## Folds -/
 
-/-- Which kinds of variable the pass makes builders of, per language (lists
-built by `::` always). -/
+/-- Which kinds of variable the pass makes builders of, per language. -/
 structure Langs where
   strings : Bool
+  /-- Lists built by `::` (not where lists are the IR's cons cells: Python). -/
+  lists : Bool := true
 
 /-- The folds. They read their list (third argument) element by element. -/
 def isFold (op : IR.Prim) : Bool := op == .list_foldl || op == .array_foldl
@@ -419,7 +420,7 @@ def isFold (op : IR.Prim) : Bool := op == .list_foldl || op == .array_foldl
 def ownFold (l : Langs) : Expr → Expr
   | e@(.prim op (.lambda ps@((acc, t) :: rest) r body :: init :: more)) =>
     if !isFold op then e
-    else if isList t && updatesIn conses acc body then
+    else if l.lists && isList t && updatesIn conses acc body then
       match foldBody conses acc body with
       | some body => .prim .list_unrev [.prim op (.lambda ps r body :: revOwn init :: more)]
       | none => e
@@ -724,10 +725,11 @@ def builderCalls (mods : Array Module) (fuel : Nat := 8) : Array Module := Id.ru
     mods := out.map fun m => { m with fns := m.fns.map step }
   return mods
 
-/-- The pass. Lists built by `::`: TypeScript, Ruby, Java, Go and Python;
+/-- The pass. Lists built by `::` (`l.lists`): Ruby, Java and Go;
 strings (`l.strings`): Java, Go, Ruby and Python. -/
 def inPlace (l : Langs) (mods : Array Module) : Array Module :=
-  let mods := builderCalls (mods.map fun m => { m with fns := m.fns.map consVars })
+  let mods := if !l.lists then mods else
+    builderCalls (mods.map fun m => { m with fns := m.fns.map consVars })
   mods.map fun m => { m with fns := m.fns.map fun f =>
     let f := if l.strings then strVars f else f
     { f with body := foldsBlock l f.body } }
