@@ -320,14 +320,20 @@ rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 93 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 113 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
-`string_append eq`, `prod_mk fst snd`, `except_ok error`, `list_any all filter
-sum`, and `uint8/16/32/64_add sub mul div mod eq lt le to_nat` (36, at every
-width the IR evaluates; Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean,
-JavaUIntDiv.lean). `foldl`, `map` and `filter` are stated as the same run of
+`string_append eq push`, `prod_mk fst snd`, `except_ok error`, `list_any all
+filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
+`array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
+of_nat` (40, at every width the IR evaluates; Correctness/EndToEnd/JavaUInt.lean,
+JavaUIntCmp.lean, JavaUIntDiv.lean) and `sint64_add sub mul eq lt le`
+(JavaSInt.lean). A primitive the code spells two ways states both: `nat_shl`,
+`nat_shr`, `nat_pow` (a literal count below 2^31 inline, else `Rt` through
+`smallCount`, whose `OutOfMemoryError` is a `none` result), `array_foldl` and
+`array_extract` (the whole array, or `Rt.arrayFoldl`/`Rt.extract` between
+clamped bounds). `foldl`, `map` and `filter` are stated as the same run of
 the evaluator's monad as `evalPrim`'s; `Rt.any` and `Rt.all` stop at the
 first decisive element, so their links say that when the evaluator's run
 returns, Rt's returns the same value after a prefix of the same closure
@@ -357,4 +363,6 @@ are linked for lists of at most `Integer.MAX_VALUE` (2^31 - 1) elements
 (`JHostLen`, Correctness/EndToEnd/JavaPrims.lean); the theorem says nothing
 about a longer list. The `long` operators the fixed-width templates use are
 `-- model:` definitions citing the JLS (`+ - *` wrap modulo 2^64, `& mask`
-keeps the low bits, `Long.compareUnsigned` compares the unsigned values).
+keeps the low bits, `Long.compareUnsigned` compares the unsigned values). `nat_shr`'s link assumes its operand is below `2^Integer.MAX_VALUE`
+(`JHostBits`), the range `BigInteger`'s javadoc says it supports: `Rt.shiftRight`
+returns 0 for a count past `Integer.MAX_VALUE`, which is Lean's answer only there.
