@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyModels
+import Correctness.EndToEnd.RubySeqs
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -38,6 +38,10 @@ What each primitive's spelling calls:
   `list_reverse`, `list_append`, `list_map`, `list_foldl`, `array_get_d`: the
   runtime's functions of those names (quoted below; `list_map` and `list_foldl`
   run their block, the function value, by the evaluator's `apply`).
+* `list_all`, `list_any`, `list_filter`, `list_filter_map`, `list_head_d`,
+  `array_to_list`, `array_extract`: the runtime's functions of those names
+  (RubySeqs.lean); `array_to_list` of a list literal is the array literal of its
+  elements (`[a, b]`: Ruby docs, Array literals).
 -/
 
 namespace Correctness.EndToEnd
@@ -113,6 +117,13 @@ def RubyLink : Prim → Prop
   | .char_eq => ∀ (a b : Char) v, RRan .char_eq [.char a, .char b] v → v = .bool (rbCharEq a b)
   | .array_get_d => ∀ (a : Val) (q : RSeq) (i : Nat) d v, rseqOf a = some q →
       RRan .array_get_d [a, .nat i, d] v → v = rbArrayGetD q i d
+  | .list_all => RLListAll
+  | .list_any => RLListAny
+  | .list_filter => RLListFilter
+  | .list_filter_map => RLListFilterMap
+  | .list_head_d => RLListHeadD
+  | .array_to_list => RLArrayToList
+  | .array_extract => RLArrayExtract
   | _ => False
 
 
@@ -505,6 +516,13 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case char_to_nat => exact rlink_char_to_nat
   case char_eq => exact rlink_char_eq
   case array_get_d => exact rlink_array_get_d
+  case list_all => exact rlink_list_all
+  case list_any => exact rlink_list_any
+  case list_filter => exact rlink_list_filter
+  case list_filter_map => exact rlink_list_filter_map
+  case list_head_d => exact rlink_list_head_d
+  case array_to_list => exact rlink_array_to_list
+  case array_extract => exact rlink_array_extract
   all_goals simp [rubyLinked, rubyLinkedPrims] at h
 
 end Correctness.EndToEnd
