@@ -8,14 +8,13 @@ A map is `MapsOk` when it is well formed and every value in it is (`map_iff`).
 Each operation the evaluator runs on a map (`Raw.insert`, `erase`, `filter`,
 `ofList`, `rawAlter`, ..., and the key normalization `mapKeyIn`) keeps that,
 and every value it reads out of a map is `MapsOk`. The proofs go through `Std`'s
-lookup lemmas, which ask for `EquivBEq Key` and `LawfulHashable Key`.
+lookup lemmas, which ask for `EquivBEq Key` and `LawfulHashable Key` (both
+from `LawfulBEq Key`, Leanto/IR/Value.lean).
 -/
 
 namespace Correctness.Eval.MapsOk
 
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
-
-variable [EquivBEq Key] [LawfulHashable Key]
 
 /-- The values of a well-formed map, by lookup. -/
 theorem vals_iff {m : Std.HashMap.Raw Key Val} (hw : m.WF) :
@@ -35,7 +34,7 @@ theorem map_iff' {m : Std.HashMap.Raw Key Val} :
   · rintro ⟨hw, h⟩; exact ⟨hw, (vals_iff hw).mp h⟩
   · rintro ⟨hw, h⟩; exact ⟨hw, (vals_iff hw).mpr h⟩
 
-omit [EquivBEq Key] [LawfulHashable Key] in
+omit in
 theorem ok_empty : MapsOk (.map (∅ : Std.HashMap.Raw Key Val)) :=
   map_iff.mpr ⟨Std.HashMap.Raw.WF.empty, by simp [Std.HashMap.Raw.toList_empty]⟩
 
@@ -70,7 +69,7 @@ theorem ok_erase {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) {k : Key} :
   · cases ha
   · exact hm a w ha
 
-omit [EquivBEq Key] [LawfulHashable Key] in
+omit in
 theorem ok_filter {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) {f : Key → Val → Bool} :
     MapsOk (.map (m.filter f)) := by
   obtain ⟨hw, hm⟩ := map_iff.mp h
@@ -92,7 +91,7 @@ theorem ok_ofList {l : List (Key × Val)} (hl : ∀ p ∈ l, MapsOk p.2) :
   · cases hpw; exact hl p hp
   · cases hpw
 
-omit [EquivBEq Key] [LawfulHashable Key] in
+omit in
 theorem values_eq (m : Std.HashMap.Raw Key Val) : m.values = m.toList.map Prod.snd := by
   simp only [Std.HashMap.Raw.values, Std.HashMap.Raw.toList,
     Std.DHashMap.Internal.Raw.values_eq_values_toListModel,
@@ -101,14 +100,14 @@ theorem values_eq (m : Std.HashMap.Raw Key Val) : m.values = m.toList.map Prod.s
   | nil => rfl
   | cons x xs ih => simp only [Std.Internal.List.values, ih]; rfl
 
-omit [EquivBEq Key] [LawfulHashable Key] in
+omit in
 theorem ok_values {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) : ∀ v ∈ m.values, MapsOk v := by
   rw [values_eq]
   intro v hv
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hv
   exact (map_iff.mp h).2 p hp
 
-omit [EquivBEq Key] [LawfulHashable Key] in
+omit in
 theorem ok_toList {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) : ∀ p ∈ m.toList, MapsOk p.2 :=
   (map_iff.mp h).2
 

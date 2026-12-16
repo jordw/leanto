@@ -13,10 +13,9 @@ is well formed (`Raw.WF`), down through lists, arrays, options, `Except`s,
 pairs, structures, closures' environments and the maps' own values.
 
 The evaluator keeps it: Correctness/Eval/MapsOkPrims.lean (every primitive),
-Correctness/Eval/MapsOkEval.lean (every evaluation step, and `evalCall`). Key
-equality and hashing laws (`EquivBEq Key`, `LawfulHashable Key`) are instance
-arguments where a lemma needs them: they are about `Key`'s own instances,
-proved elsewhere.
+Correctness/Eval/MapsOkEval.lean (every evaluation step, and `evalCall`). The
+lookup lemmas use `EquivBEq Key` and `LawfulHashable Key`, which `Std` derives
+from `LawfulBEq Key` (Leanto/IR/Value.lean).
 -/
 
 namespace Correctness.Eval.MapsOk

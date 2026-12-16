@@ -64,7 +64,7 @@ theorem arm_sint (G : Val → List Val → EvalM Val) (bits : Nat) (op : String)
   unfold evalPrimArms; dsimp only; exact post_sintPrim _ _ _
 
 set_option maxHeartbeats 1000000 in
-theorem evalPrimArms_mapsOk [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem evalPrimArms_mapsOk (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (p : Prim) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G p args) := by
   cases p with
@@ -372,7 +372,7 @@ theorem evalPrimArms_mapsOk [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
 
 /-- `evalPrim` returns only what its arms return: after a fault, the arity probe
 rethrows or refuses. -/
-theorem evalPrim_mapsOk [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem evalPrim_mapsOk (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (p : Prim) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrim G p args) := by
   unfold evalPrim

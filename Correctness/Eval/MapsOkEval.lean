@@ -180,7 +180,7 @@ macro "ev_go " hE:ident hC:ident hA:ident hR:ident hS:ident hB:ident hSt:ident h
   | (intros; split))
 
 set_option maxHeartbeats 2000000 in
-theorem step_evalExprD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_evalExprD {d : Nat} (ih : EvalOk d) :
     ∀ env e, EnvOk env → Post (evalExprD (d+1) env e) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -188,7 +188,7 @@ theorem step_evalExprD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalO
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_callFnD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_callFnD {d : Nat} (ih : EvalOk d) :
     ∀ dec args, (∀ a ∈ args, MapsOk a) → Post (callFnD (d+1) dec args) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -196,7 +196,7 @@ theorem step_callFnD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk 
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_applyValD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_applyValD {d : Nat} (ih : EvalOk d) :
     ∀ fv args, MapsOk fv → (∀ a ∈ args, MapsOk a) → Post (applyValD (d+1) fv args) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -204,7 +204,7 @@ theorem step_applyValD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalO
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_runBodyD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_runBodyD {d : Nat} (ih : EvalOk d) :
     ∀ env ret body, EnvOk env → Post (runBodyD (d+1) env ret body) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -212,7 +212,7 @@ theorem step_runBodyD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_scopedBlockD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_scopedBlockD {d : Nat} (ih : EvalOk d) :
     ∀ outer inner b, EnvOk outer → EnvOk inner → Post (scopedBlockD (d+1) outer inner b) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -220,7 +220,7 @@ theorem step_scopedBlockD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : Ev
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_execBlockD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_execBlockD {d : Nat} (ih : EvalOk d) :
     ∀ env b, EnvOk env → Post (execBlockD (d+1) env b) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intro env b he
@@ -234,7 +234,7 @@ theorem step_execBlockD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : Eval
     · exact post_pure hfl
 
 set_option maxHeartbeats 2000000 in
-theorem step_execStmtD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_execStmtD {d : Nat} (ih : EvalOk d) :
     ∀ env st, EnvOk env → Post (execStmtD (d+1) env st) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
@@ -242,14 +242,14 @@ theorem step_execStmtD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalO
   ev_go hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
-theorem step_runLoopD [EquivBEq Key] [LawfulHashable Key] {d : Nat} (ih : EvalOk d) :
+theorem step_runLoopD {d : Nat} (ih : EvalOk d) :
     ∀ env b, EnvOk env → Post (runLoopD (d+1) env b) := by
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold runLoopD; try dsimp only
   ev_go hE hC hA hR hS hB hSt hL
 
-theorem evalD_mapsOk [EquivBEq Key] [LawfulHashable Key] : ∀ d, EvalOk d
+theorem evalD_mapsOk : ∀ d, EvalOk d
   | 0 => by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;>
       first
@@ -272,9 +272,9 @@ theorem evalD_mapsOk [EquivBEq Key] [LawfulHashable Key] : ∀ d, EvalOk d
 /-- **The evaluator keeps `MapsOk`.** A call whose arguments are `MapsOk`
 (for the denotation's arguments: `encs_ok`) returns a `MapsOk` value: every map
 inside it, however deeply nested, is well formed, and so is every map inside
-its values. The key laws are instance arguments: `EquivBEq Key` and
-`LawfulHashable Key` (the hand-written `Key.beq`'s, proved elsewhere). -/
-theorem evalCall_mapsOk [EquivBEq Key] [LawfulHashable Key] (p : Program) (f : Lean.Name)
+its values. No hypothesis on keys: `Key`'s equality is lawful
+(`LawfulBEq Key`, Leanto/IR/Value.lean). -/
+theorem evalCall_mapsOk (p : Program) (f : Lean.Name)
     (args : List Val) (fuel : Nat) (ha : ∀ a ∈ args, MapsOk a) {v : Val}
     (h : evalCall p f args fuel = .ok v) : MapsOk v := by
   unfold evalCall at h

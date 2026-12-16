@@ -40,7 +40,7 @@ TAC = '''  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG'''
 def arm(name, pat):
-    return f'''theorem {name} [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+    return f'''theorem {name} (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G {pat} args) := by
 {TAC}

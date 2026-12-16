@@ -15,7 +15,7 @@ namespace Correctness.Eval.MapsOk
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
 set_option maxHeartbeats 1000000 in
-theorem arm_map_alter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_alter (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_alter args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -35,7 +35,7 @@ theorem arm_map_alter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
       exact ok_rawAlter hp hr
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_map_alter_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_alter_boxed (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_alter_boxed args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -55,7 +55,7 @@ theorem arm_map_alter_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
       exact ok_rawAlter hp hr
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_map_modify [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_modify (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_modify args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -75,7 +75,7 @@ theorem arm_map_modify [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     · exact post_pure hp
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_map_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_insert_many (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_insert_many args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -97,7 +97,7 @@ theorem arm_map_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
     · simpa using hr
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_map_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_of_list args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -119,7 +119,7 @@ theorem arm_map_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
     · simpa using hr
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_set_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_set_insert_many (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.set_insert_many args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
@@ -137,7 +137,7 @@ theorem arm_set_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
     · simpa using hr
   all_goals mo_go hG
 set_option maxHeartbeats 1000000 in
-theorem arm_set_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_set_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.set_of_list args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>

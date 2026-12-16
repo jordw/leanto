@@ -10,7 +10,7 @@ namespace Correctness.Eval.MapsOk
 
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
-theorem arm_map_any [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_any (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_any args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -19,7 +19,7 @@ theorem arm_map_any [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_contains [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_contains (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_contains args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -28,7 +28,7 @@ theorem arm_map_contains [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_diff [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_diff (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_diff args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -37,7 +37,7 @@ theorem arm_map_diff [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_empty (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_empty args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -46,7 +46,7 @@ theorem arm_map_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_erase [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_erase (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_erase args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -55,7 +55,7 @@ theorem arm_map_erase [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_filter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_filter (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_filter args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -64,7 +64,7 @@ theorem arm_map_filter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_get [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_get (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_get args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -73,7 +73,7 @@ theorem arm_map_get [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_get_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_get_boxed (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_get_boxed args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -82,7 +82,7 @@ theorem arm_map_get_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_get_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_get_d (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_get_d args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -91,7 +91,7 @@ theorem arm_map_get_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_get_present [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_get_present (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_get_present args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -100,7 +100,7 @@ theorem arm_map_get_present [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_insert [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_insert (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_insert args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -109,7 +109,7 @@ theorem arm_map_insert [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_insert_if_new [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_insert_if_new (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_insert_if_new args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -118,7 +118,7 @@ theorem arm_map_insert_if_new [EquivBEq Key] [LawfulHashable Key] (G : Val → L
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_inter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_inter (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_inter args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -127,7 +127,7 @@ theorem arm_map_inter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_is_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_is_empty (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_is_empty args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -136,7 +136,7 @@ theorem arm_map_is_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_keys [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_keys (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_keys args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -145,7 +145,7 @@ theorem arm_map_keys [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_list args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -154,7 +154,7 @@ theorem arm_map_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_size [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_size (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_size args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -163,7 +163,7 @@ theorem arm_map_size [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_to_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_to_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_to_list args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -172,7 +172,7 @@ theorem arm_map_to_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_union [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_union (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_union args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -181,7 +181,7 @@ theorem arm_map_union [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_values [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_map_values (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_values args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -190,7 +190,7 @@ theorem arm_map_values [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_add (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_add args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -199,7 +199,7 @@ theorem arm_n53_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_div (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_div args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -208,7 +208,7 @@ theorem arm_n53_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_eq (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_eq args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -217,7 +217,7 @@ theorem arm_n53_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_le (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_le args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -226,7 +226,7 @@ theorem arm_n53_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_lit [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_lit (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_lit args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -235,7 +235,7 @@ theorem arm_n53_lit [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_lt (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_lt args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -244,7 +244,7 @@ theorem arm_n53_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_max [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_max (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_max args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -253,7 +253,7 @@ theorem arm_n53_max [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_min [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_min (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_min args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -262,7 +262,7 @@ theorem arm_n53_min [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_mod (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_mod args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -271,7 +271,7 @@ theorem arm_n53_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_mul (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_mul args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -280,7 +280,7 @@ theorem arm_n53_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_of_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_of_nat (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_of_nat args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -289,7 +289,7 @@ theorem arm_n53_of_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_sub (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_sub args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -298,7 +298,7 @@ theorem arm_n53_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_to_i53 [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_to_i53 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_to_i53 args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -307,7 +307,7 @@ theorem arm_n53_to_i53 [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_n53_to_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_n53_to_nat (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.n53_to_nat args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -316,7 +316,7 @@ theorem arm_n53_to_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_add (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_add args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -325,7 +325,7 @@ theorem arm_nat_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_div (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_div args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -334,7 +334,7 @@ theorem arm_nat_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_eq (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_eq args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -343,7 +343,7 @@ theorem arm_nat_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_land [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_land (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_land args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -352,7 +352,7 @@ theorem arm_nat_land [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_le (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_le args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -361,7 +361,7 @@ theorem arm_nat_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_lor [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_lor (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_lor args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -370,7 +370,7 @@ theorem arm_nat_lor [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_lt (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_lt args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -379,7 +379,7 @@ theorem arm_nat_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_max [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_max (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_max args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -388,7 +388,7 @@ theorem arm_nat_max [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_min [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_min (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_min args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -397,7 +397,7 @@ theorem arm_nat_min [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_mod (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_mod args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -406,7 +406,7 @@ theorem arm_nat_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_mul (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_mul args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -415,7 +415,7 @@ theorem arm_nat_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_pow [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_pow (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_pow args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -424,7 +424,7 @@ theorem arm_nat_pow [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_repr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_repr (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_repr args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -433,7 +433,7 @@ theorem arm_nat_repr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_shl [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_shl (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_shl args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -442,7 +442,7 @@ theorem arm_nat_shl [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_shr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_shr (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_shr args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -451,7 +451,7 @@ theorem arm_nat_shr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_sub (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_sub args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -460,7 +460,7 @@ theorem arm_nat_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_nat_xor [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_nat_xor (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.nat_xor args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -469,7 +469,7 @@ theorem arm_nat_xor [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_option_get_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_option_get_d (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.option_get_d args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -478,7 +478,7 @@ theorem arm_option_get_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_option_get_d_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_option_get_d_boxed (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.option_get_d_boxed args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -487,7 +487,7 @@ theorem arm_option_get_d_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → 
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_option_is_none [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_option_is_none (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.option_is_none args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
@@ -496,7 +496,7 @@ theorem arm_option_is_none [EquivBEq Key] [LawfulHashable Key] (G : Val → List
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_option_is_some [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
+theorem arm_option_is_some (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.option_is_some args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
