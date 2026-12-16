@@ -65,6 +65,7 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
   | .arrToList, [.arr t] => listOf D t
   | .arrAppend, [.arr t, .arr t'] => if t = t' then some (.arr t) else none
   | .arrSlice, [.arr t, .nat, .nat] => some (.arr t)
+  | .listRevAppend, [.data l, .data l'] => if l = l' ∧ (elemOf D l).isSome then some (.data l) else none
   | _, _ => none
 
 /-! ## Expressions -/

@@ -21,24 +21,24 @@ def fnvChar (h : UInt32) (c : Char) : UInt32 :=
 /-- 32-bit FNV-1a over the UTF-8 bytes of a string (offset basis 2166136261, prime 16777619). -/
 def fnv1a (s : String) : UInt32 := s.toList.foldl fnvChar 2166136261
 
+/-- `splitChar`, inside a part: `part` is what it has so far, last character first. -/
+def splitCharGo (sep : Char) (part : List Char) : List Char → List (List Char)
+  | [] => [part.reverse]
+  | c :: cs => if c = sep then part.reverse :: splitCharGo sep [] cs else splitCharGo sep (c :: part) cs
+
 /-- The parts of `cs` between the characters `sep`: one more part than there are `sep`s. -/
-def splitChar (sep : Char) : List Char → List (List Char)
-  | [] => [[]]
-  | c :: cs =>
-    if c = sep then [] :: splitChar sep cs
-    else match splitChar sep cs with
-      | [] => [[c]]
-      | part :: parts => (c :: part) :: parts
+def splitChar (sep : Char) (cs : List Char) : List (List Char) := splitCharGo sep [] cs
+
+/-- `splitPair`, inside a part: `part` is what it has so far, last character first. -/
+def splitPairGo (sep : Char) (part : List Char) : List Char → List (List Char)
+  | [] => [part.reverse]
+  | [c] => [(c :: part).reverse]
+  | c :: d :: cs =>
+    if c = sep ∧ d = sep then part.reverse :: splitPairGo sep [] cs
+    else splitPairGo sep (c :: part) (d :: cs)
 
 /-- The parts of `cs` between the pairs of characters `sep` `sep`, read from the left. -/
-def splitPair (sep : Char) : List Char → List (List Char)
-  | [] => [[]]
-  | [c] => [[c]]
-  | c :: d :: cs =>
-    if c = sep ∧ d = sep then [] :: splitPair sep cs
-    else match splitPair sep (d :: cs) with
-      | [] => [[c]]
-      | part :: parts => (c :: part) :: parts
+def splitPair (sep : Char) (cs : List Char) : List (List Char) := splitPairGo sep [] cs
 
 /-- `f` of every element, if it has a value for each. -/
 def mapAll {α β : Type} (f : α → Option β) : List α → Option (List β)

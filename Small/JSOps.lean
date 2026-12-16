@@ -262,6 +262,17 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     obtain ⟨b, rfl, rfl⟩ := rep_nat_js h3
     simp only [Op.run, Option.some.injEq] at hv; subst hv
     exact ⟨_, rfl, .arr (replicate_take (replicate_drop h4 a) (b - a))⟩
+  · -- listRevAppend
+    split at h
+    · rename_i hl; cases h; obtain ⟨rfl, hl⟩ := hl
+      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp hl
+      obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
+      simp only [Op.run, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at hv
+      obtain ⟨xs, hx, ys, hy, rfl⟩ := hv
+      obtain ⟨js, hj, h3⟩ := rep_list (list_def ht) hx h1
+      obtain ⟨ks, hk, h4⟩ := rep_list (list_def ht) hy h2
+      exact ⟨_, by simp only [jop, hj, hk, Option.bind_eq_bind, Option.bind_some], list_rep (list_def ht) (replicate_append (replicate_reverse h3) h4)⟩
+    · cases h
   · cases h
 
 theorem jsOK : @LangOK jsLang where

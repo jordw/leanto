@@ -91,6 +91,11 @@ export function arrOfList<A>(l: List<A>): readonly A[] {
   for (; l !== null; l = l.tail) r.push(l.head);
   return r;
 }
+/** `xs` backwards, then `ys`. */
+export function listRevAppend<A>(xs: List<A>, ys: List<A>): List<A> {
+  for (; xs !== null; xs = xs.tail) ys = { head: xs.head, tail: ys };
+  return ys;
+}
 export function arrToList<A>(xs: readonly A[]): List<A> {
   let r: List<A> = null;
   for (let i = xs.length - 1; i >= 0; i--) r = { head: xs[i]!, tail: r };

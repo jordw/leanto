@@ -142,6 +142,27 @@ func ToList[T any](xs []T) *List[T] {
 	return &c[0]
 }
 
+// Reverse is l backwards.
+func Reverse[T any](l *List[T]) *List[T] { return ReverseOnto(l, nil) }
+
+// ReverseOnto is l backwards, then rest.
+func ReverseOnto[T any](l, rest *List[T]) *List[T] {
+	n := 0
+	for k := l; k != nil; k = k.Tail {
+		n++
+	}
+	if n == 0 {
+		return rest
+	}
+	c := cells[T](n)
+	c[n-1].Tail = rest
+	for i := n - 1; i >= 0; i-- {
+		c[i].Head = l.Head
+		l = l.Tail
+	}
+	return &c[0]
+}
+
 // Append is xs, then ys.
 func Append[T any](xs, ys []T) []T {
 	if len(ys) == 0 {

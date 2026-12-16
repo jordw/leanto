@@ -218,6 +218,7 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
     if (← whnf coll).isAppOf ``Array && (← isNat idx) then mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
     else return none
   | ``Array.getInternal, #[_, xs, i, h] => mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
+  | ``List.reverseAux, #[_, xs, ys] => mk .listRevAppend [xs, ys] ``Op.listRevAppend_ok #[xs, ys]
   | ``Array.append, #[_, xs, ys] => mk .arrAppend [xs, ys] ``Op.arrAppend_ok #[xs, ys]
   | ``Array.extract, #[_, xs, a, b] => mk .arrSlice [xs, a, b] ``Op.arrSlice_ok #[xs, a, b]
   | ``Array.toList, #[_, xs] => mk .arrToList [xs] ``Op.arrToList_ok #[xs]

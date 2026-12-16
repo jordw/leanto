@@ -57,6 +57,7 @@ inductive Op where
   | uXor (w : Nat) | uShr (w : Nat)
   | strEq | strLt | strAppend | strChars | strOfChars | natRepr | charToNat | charOfNat
   | arrEmpty (t : Ty) | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList | arrAppend | arrSlice
+  | listRevAppend
   deriving Repr, DecidableEq, Inhabited
 
 def vBool (b : Bool) : V := enc b
@@ -118,6 +119,7 @@ def Op.run : Op → List V → Option V
   | .arrOfList, [v] => v.list?.map .arr
   | .arrToList, [.arr xs] => some (vList xs)
   | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  | .listRevAppend, [v, w] => do some (vList ((← v.list?).reverse ++ (← w.list?)))
   | .arrSlice, [.arr xs, .nat a, .nat b] => some (.arr ((xs.drop a).take (b - a)))
   | _, _ => none
 
@@ -261,6 +263,14 @@ theorem Op.arrToList_ok {α} [Enc α] (xs : Array α) : Op.arrToList.run [enc xs
   induction xs.toList with
   | nil => rfl
   | cons x t ih => exact congrArg (fun r => V.con 1 [enc x, r]) ih
+theorem enc_list {α} [Enc α] (xs : List α) : (enc xs : V) = vList (xs.map enc) := by
+  induction xs with
+  | nil => rfl
+  | cons x t ih => exact congrArg (fun r => V.con 1 [enc x, r]) ih
+theorem Op.listRevAppend_ok {α} [Enc α] (xs ys : List α) :
+    Op.listRevAppend.run [enc xs, enc ys] = some (enc (xs.reverseAux ys)) := by
+  show (do some (vList ((← V.list? (enc xs)).reverse ++ (← V.list? (enc ys))))) = _
+  rw [V.list?_enc, V.list?_enc, enc_list, List.reverseAux_eq]; simp
 theorem Op.arrEmpty_ok {α} [Enc α] (t : Ty) : (Op.arrEmpty t).run [] = some (enc (#[] : Array α)) := rfl
 theorem Op.arrSize_ok {α} [Enc α] (xs : Array α) : Op.arrSize.run [enc xs] = some (enc xs.size) := by
   simp [Op.run, enc, Enc.toV]

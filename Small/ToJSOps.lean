@@ -69,6 +69,12 @@ theorem replicate_take {t : Ty} {xs js} (h : RepL D (List.replicate xs.length t)
   | nil => intro n; cases h; simpa using RepL.nil
   | cons a xs ih => cases h with | cons h1 h2 => intro n; cases n with | zero => exact .nil | succ n => exact .cons h1 (ih h2 n)
 
+theorem replicate_reverse {t : Ty} {xs js} (h : RepL D (List.replicate xs.length t) xs js) :
+    RepL D (List.replicate xs.reverse.length t) xs.reverse js.reverse := by
+  induction xs generalizing js with
+  | nil => cases h; exact .nil
+  | cons a xs ih => cases h with | cons h1 h2 => simpa only [List.reverse_cons] using replicate_push (ih h2) h1
+
 theorem list_def {l t} (h : elemOf D l = some t) : D.get l = some (listDef t l) := by
   unfold elemOf at h
   cases hd : D.get l with

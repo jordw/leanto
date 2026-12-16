@@ -213,6 +213,7 @@ def jop : Op → List J → Option J
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
   | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
+  | .listRevAppend, [l, k] => do some (jlist ((← l.list?).reverse ++ (← k.list?)))
   -- `xs.slice(a, b)`, for `a` and `b` not negative
   | .arrSlice, [.arr xs, .big a, .big b] => some (.arr ((xs.drop a.toNat).take (b.toNat - a.toNat)))
   | _, _ => none
