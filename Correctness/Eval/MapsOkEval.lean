@@ -138,7 +138,7 @@ def EvalOk (d : Nat) : Prop :=
   (∀ env st, EnvOk env → Post (execStmtD d env st)) ∧
   (∀ env b, EnvOk env → Post (runLoopD d env b))
 
-/-- A side condition of `ev_go`: a hypothesis, or `simp`. -/
+/-- A side condition of the evaluator step, by search (`ev_res` tries the direct lemmas first). -/
 macro "ev_side" : tactic => `(tactic| first
   | assumption
   | (simp only [EnvOk, List.mem_cons, forall_eq_or_imp] at *; simp_all [litVal_ok]; done)
@@ -150,34 +150,53 @@ macro "ev_side" : tactic => `(tactic| first
        envOk_nil, coerce_iff.mpr, litVal_ok]; done)
   | (mo_close; done))
 
-/-- One step of the evaluator under `MapsOk` (see `evalD_mapsOk`). -/
-macro "ev_go " hE:ident hC:ident hA:ident hR:ident hS:ident hB:ident hSt:ident hL:ident : tactic =>
-  `(tactic| repeat' first
+/-- A side condition of `ev_fast`: the lemma for its shape, else `ev_side`. -/
+macro "ev_res" : tactic => `(tactic| first
+  | exact ‹_›
+  | exact litVal_ok _
+  | exact coerce_ok ‹_›
+  | exact envOk_bind ‹_›
+  | exact envOk_append (envOk_of_fn ‹_›) (envOk_bind ‹_›)
+  | exact envOk_cons (coerce_ok ‹_›) ‹_›
+  | exact envOk_cons ‹_› ‹_›
+  | exact envOk_drop ‹_› _
+  | ev_side)
+
+/-- One step of the evaluator under `MapsOk` (see `evalD_mapsOk`): each
+function the step calls by its hypothesis or lemma, its side conditions left
+as goals for `ev_res`. -/
+macro "ev_fast_step " hE:ident hC:ident hA:ident hR:ident hS:ident hB:ident hSt:ident hL:ident :
+    tactic => `(tactic| first
   | exact post_trivial
-  | (apply post_of_all; intro; simp; done)
   | exact post_throw _
   | exact post_failWith _
   | exact post_refuse _ _
   | exact post_depthExhausted
-  | (apply post_pure; ev_side)
-  | (apply post_lookupVar <;> ev_side)
-  | (apply post_fieldOf <;> ev_side)
-  | (apply post_ctorOf <;> ev_side)
-  | (apply post_assignVar <;> ev_side)
-  | (apply $hE <;> ev_side)
-  | (apply $hC <;> ev_side)
-  | (apply $hA <;> ev_side)
-  | (apply $hR <;> ev_side)
-  | (apply $hS <;> ev_side)
-  | (apply $hB <;> ev_side)
-  | (apply $hSt <;> ev_side)
-  | (apply $hL <;> ev_side)
-  | (apply evalPrim_mapsOk _ (fun f xs hf hxs => $hA f xs hf hxs) <;> ev_side)
-  | (refine post_tryCatch ?_ (fun _ => ?_))
-  | (refine post_mapM (fun _ _ => ?_) _ (by ev_side))
-  | (refine post_foldlM (fun _ _ _ _ => ?_) _ _ (by ev_side) (by ev_side))
-  | (refine post_bind ?_ (fun _ _ => ?_))
-  | (intros; split))
+  | refine post_pure ?_
+  | refine post_lookupVar ?_ _
+  | refine post_fieldOf ?_ _
+  | refine post_ctorOf ?_
+  | refine post_assignVar ?_ _ ?_
+  | refine $hE _ _ ?_
+  | refine $hC _ _ ?_
+  | refine $hA _ _ ?_ ?_
+  | refine $hR _ _ _ ?_
+  | refine $hS _ _ _ ?_ ?_
+  | refine $hB _ _ ?_
+  | refine $hSt _ _ ?_
+  | refine $hL _ _ ?_
+  | refine evalPrim_mapsOk _ (fun f xs hf hxs => $hA f xs hf hxs) _ _ ?_
+  | refine post_tryCatch ?_ (fun _ => ?_)
+  | refine post_mapM (fun _ _ => ?_) _ ?_
+  | refine post_foldlM (fun _ _ _ _ => ?_) _ _ ?_ ?_
+  | refine post_bind ?_ (fun _ _ => ?_)
+  | split
+  | (intros; split)
+  | ev_res)
+
+/-- `ev_fast_step` as long as it applies. -/
+macro "ev_fast " hE:ident hC:ident hA:ident hR:ident hS:ident hB:ident hSt:ident hL:ident :
+    tactic => `(tactic| repeat' ev_fast_step $hE $hC $hA $hR $hS $hB $hSt $hL)
 
 set_option maxHeartbeats 2000000 in
 theorem step_evalExprD {d : Nat} (ih : EvalOk d) :
@@ -185,7 +204,7 @@ theorem step_evalExprD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold evalExprD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_callFnD {d : Nat} (ih : EvalOk d) :
@@ -193,7 +212,7 @@ theorem step_callFnD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold callFnD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_applyValD {d : Nat} (ih : EvalOk d) :
@@ -201,7 +220,7 @@ theorem step_applyValD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold applyValD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_runBodyD {d : Nat} (ih : EvalOk d) :
@@ -209,7 +228,7 @@ theorem step_runBodyD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold runBodyD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_scopedBlockD {d : Nat} (ih : EvalOk d) :
@@ -217,7 +236,7 @@ theorem step_scopedBlockD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold scopedBlockD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_execBlockD {d : Nat} (ih : EvalOk d) :
@@ -239,7 +258,7 @@ theorem step_execStmtD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold execStmtD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 set_option maxHeartbeats 2000000 in
 theorem step_runLoopD {d : Nat} (ih : EvalOk d) :
@@ -247,7 +266,7 @@ theorem step_runLoopD {d : Nat} (ih : EvalOk d) :
   obtain ⟨hE, hC, hA, hR, hS, hB, hSt, hL⟩ := ih
   intros
   unfold runLoopD; try dsimp only
-  ev_go hE hC hA hR hS hB hSt hL
+  ev_fast hE hC hA hR hS hB hSt hL
 
 theorem evalD_mapsOk : ∀ d, EvalOk d
   | 0 => by
@@ -284,7 +303,7 @@ theorem evalCall_mapsOk (p : Program) (f : Lean.Name)
     split at h
     · rename_i v' s hr
       cases h
-      exact (evalD_mapsOk (depthBound p fuel)).2.1 d args ha p { fuel } v' s hr
+      exact (evalD_mapsOk (depthBound p fuel)).2.1 d args ha p { fuel } _ s hr
     · cases h
 
 #print axioms evalD_mapsOk

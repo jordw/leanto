@@ -15,577 +15,577 @@ open Leanto.IR Leanto.IR.Eval Correctness.Eval
 theorem arm_float_abs (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.abs) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_add (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.add) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_ceil (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.ceil) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_div (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.div) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_eq (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.eq) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_floor (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.floor) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_int16 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_int16) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_int32 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_int32) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_int64 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_int64) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_int8 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_int8) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_uint16 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_uint16) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_uint32 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_uint32) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_uint64 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_uint64) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_from_uint8 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.from_uint8) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_is_finite (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.is_finite) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_is_inf (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.is_inf) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_is_nan (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.is_nan) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_le (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.le) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_lt (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.lt) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_max (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.max) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_min (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.min) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_mul (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.mul) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_neg (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.neg) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_of_bits (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.of_bits) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_of_int (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.of_int) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_of_nat (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.of_nat) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_of_scientific (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.of_scientific) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_pow (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.pow) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_round (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.round) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_sqrt (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.sqrt) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_sub (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.sub) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_bits (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_bits) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_int16 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_int16) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_int32 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_int32) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_int64 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_int64) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_int8 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_int8) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_string (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_string) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_uint16 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_uint16) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_uint32 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_uint32) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_uint64 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_uint64) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_float_to_uint8 (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.float FloatPrim.to_uint8) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_all (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.all) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_any (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.any) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_contains (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.contains) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_empty (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.empty) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_erase (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.erase) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_filter (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.filter) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_foldl (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.foldl) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_get (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.get) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_get_d (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.get_d) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_insert (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.insert) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_is_empty (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.is_empty) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_keys (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.keys) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_max_key (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.max_key) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_min_key (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.min_key) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.of_list) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_set_all (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.set_all) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_set_any (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.set_any) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_set_filter (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.set_filter) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_set_foldl (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.set_foldl) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_set_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.set_of_list) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_size (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.size) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_to_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.to_list) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 theorem arm_tmap_values (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G (Prim.tmap TmapPrim.values) args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+  rcases args with _ | ⟨a, _ | ⟨b, rest⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
+    (dsimp only [evalPrimArms]) <;> first | mo_leaf | mo_fast hG
 
 end Correctness.Eval.MapsOk

@@ -3,11 +3,11 @@ import Correctness.Eval.MapsOkTac
 /-!
 # `MapsOk` arm lemmas written by hand
 
-The arms of `evalPrimArms` that `mo_go` does not close in time: map updates
+The arms of `evalPrimArms` that the generated tactic does not close: map updates
 that run a closure on a looked-up value (`alter`, `modify`) and the loops
 that insert a list's pairs or keys one by one (`insertMany`, `ofList`). Same
 statements as the generated ones (docs/spikes/mapsok/gen_arms.py skips these
-names); the wrong-arity cases still go to `mo_go`.
+names); the wrong-arity cases go to `mo_leaf`.
 -/
 
 namespace Correctness.Eval.MapsOk
@@ -25,7 +25,7 @@ theorem arm_map_alter (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.cons.cons.nil =>
     rename_i ha hb hc
     refine post_bind (post_mapOf ha) (fun mm hm => ?_)
@@ -36,7 +36,7 @@ theorem arm_map_alter (G : Val → List Val → EvalM Val)
       exact fun v hv => ok_get hp hv
     · refine post_bind (post_optOf ho) (fun r hr => post_pure ?_)
       exact ok_rawAlter hp hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_map_alter_boxed (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -45,7 +45,7 @@ theorem arm_map_alter_boxed (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.cons.cons.nil =>
     rename_i ha hb hc
     refine post_bind (post_mapOf ha) (fun mm hm => ?_)
@@ -56,7 +56,7 @@ theorem arm_map_alter_boxed (G : Val → List Val → EvalM Val)
       exact fun v hv => ok_get hp hv
     · refine post_bind (post_optOf ho) (fun r hr => post_pure ?_)
       exact ok_rawAlter hp hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_map_modify (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -65,7 +65,7 @@ theorem arm_map_modify (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.cons.cons.nil =>
     rename_i ha hb hc
     refine post_bind (post_mapOf ha) (fun mm hm => ?_)
@@ -76,7 +76,7 @@ theorem arm_map_modify (G : Val → List Val → EvalM Val)
       refine post_bind (hG c [v] hc (by simpa using ok_get hp hv)) (fun r hr => post_pure ?_)
       exact ok_rawModify hp hr
     · exact post_pure hp
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_map_insert_many (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -85,7 +85,7 @@ theorem arm_map_insert_many (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.cons.nil =>
     rename_i ha hb
     refine post_bind (post_mapOf ha) (fun acc hacc => ?_)
@@ -98,7 +98,7 @@ theorem arm_map_insert_many (G : Val → List Val → EvalM Val)
         simpa using ok_insertNorm hs hx.2
       · exact post_bind_any (fun _ => post_pure hs)
     · simpa using hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_map_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -107,7 +107,7 @@ theorem arm_map_of_list (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.nil =>
     rename_i ha
     refine post_bind (post_listOf ha) (fun xs hxs => ?_)
@@ -120,7 +120,7 @@ theorem arm_map_of_list (G : Val → List Val → EvalM Val)
         simpa using ok_insertNorm hs hx.2
       · exact post_bind_any (fun _ => post_pure hs)
     · simpa using hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_set_insert_many (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -129,7 +129,7 @@ theorem arm_set_insert_many (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.cons.nil =>
     rename_i ha hb
     refine post_bind (post_mapOf ha) (fun acc hacc => ?_)
@@ -138,7 +138,7 @@ theorem arm_set_insert_many (G : Val → List Val → EvalM Val)
     · refine post_bind_any (fun kk => post_pure ?_)
       simpa using ok_insertNorm hs unit
     · simpa using hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 set_option maxHeartbeats 1000000 in
 theorem arm_set_of_list (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
@@ -147,7 +147,7 @@ theorem arm_set_of_list (G : Val → List Val → EvalM Val)
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only)
+    (dsimp only [evalPrimArms])
   case cons.nil =>
     rename_i ha
     refine post_bind (post_listOf ha) (fun xs hxs => ?_)
@@ -156,6 +156,6 @@ theorem arm_set_of_list (G : Val → List Val → EvalM Val)
     · refine post_bind_any (fun kk => post_pure ?_)
       simpa using ok_insertNorm hs unit
     · simpa using hr
-  all_goals mo_go hG
+  all_goals mo_leaf
 
 end Correctness.Eval.MapsOk

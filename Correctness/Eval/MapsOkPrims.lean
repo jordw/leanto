@@ -21,47 +21,31 @@ open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
 theorem post_uintOfNat (bits n : Nat) : Post (uintOfNat bits n) := by
   unfold uintOfNat
-  split
-  · exact post_pure (by simp)
-  · exact post_refuse _ _
+  split <;> first | exact post_pure (MapsOk.leaf rfl) | exact post_refuse _ _
 
-set_option maxHeartbeats 1000000 in
 theorem post_uintPrim (bits : Nat) (op : String) (args : List Val) :
     Post (evalPrimArms.uintPrim bits op args) := by
   unfold evalPrimArms.uintPrim
-  repeat' split
-  all_goals repeat' (first
-    | exact post_trivial
-    | (apply post_of_all; intro; simp; done)
-    | exact post_throw _ | exact post_failWith _ | exact post_refuse _ _
+  repeat' first
     | exact post_uintOfNat _ _
-    | (apply post_pure; simp; done)
-    | (unfold evalPrimArms.sintBitcast; repeat' split)
-    | refine post_bind ?_ (fun _ _ => ?_)
-    | split)
+    | (unfold evalPrimArms.sintBitcast)
+    | mo_leaf_step
 
-set_option maxHeartbeats 1000000 in
 theorem post_sintPrim (bits : Nat) (op : String) (args : List Val) :
     Post (evalPrimArms.sintPrim bits op args) := by
   unfold evalPrimArms.sintPrim
-  repeat' split
-  all_goals repeat' (first
-    | exact post_trivial
-    | (apply post_of_all; intro; simp; done)
-    | exact post_throw _ | exact post_failWith _ | exact post_refuse _ _
+  repeat' first
     | exact post_uintOfNat _ _
-    | (apply post_pure; simp; done)
-    | (unfold evalPrimArms.sintTo; repeat' split)
-    | refine post_bind ?_ (fun _ _ => ?_)
-    | split)
+    | (unfold evalPrimArms.sintTo)
+    | mo_leaf_step
 
 theorem arm_uint (G : Val → List Val → EvalM Val) (bits : Nat) (op : String) (args : List Val) :
     Post (evalPrimArms G (Prim.uint bits op) args) := by
-  unfold evalPrimArms; dsimp only; exact post_uintPrim _ _ _
+  dsimp only [evalPrimArms]; exact post_uintPrim _ _ _
 
 theorem arm_sint (G : Val → List Val → EvalM Val) (bits : Nat) (op : String) (args : List Val) :
     Post (evalPrimArms G (Prim.sint bits op) args) := by
-  unfold evalPrimArms; dsimp only; exact post_sintPrim _ _ _
+  dsimp only [evalPrimArms]; exact post_sintPrim _ _ _
 
 set_option maxHeartbeats 1000000 in
 theorem evalPrimArms_mapsOk (G : Val → List Val → EvalM Val)
@@ -382,6 +366,7 @@ theorem evalPrim_mapsOk (G : Val → List Val → EvalM Val)
     | exact post_failWith _
     | refine post_bind_any (fun _ => ?_)
     | split
+    | dsimp only
 
 #print axioms evalPrim_mapsOk
 

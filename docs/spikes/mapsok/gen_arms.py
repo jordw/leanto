@@ -36,19 +36,41 @@ namespace Correctness.Eval.MapsOk
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
 '''
-TAC = '''  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
+# The arity of each primitive's arms in Leanto/IR/EvalPrim.lean (the longest
+# argument list pattern; 5 when a pattern is not a literal list): the arm's
+# cases are the argument lists up to that length and one longer.
+src = (root / 'Leanto/IR/EvalPrim.lean').read_text()
+arity = {}
+for m in re.finditer(r'^  \| (\.[^,\n]+), (\[[^\]]*\]|\S+) =>', src, re.M):
+    key = m.group(1).strip()
+    pat = m.group(2)
+    n = (0 if pat == '[]' else pat.count(',') + 1) if pat.startswith('[') else 5
+    arity[key] = max(arity.get(key, 0), n)
+def cases(n):
+    names = 'abcdef'
+    out = 'rest'
+    for k in reversed(range(n + 1)):
+        v = names[k] if k < len(names) else f'x{k}'
+        out = f'_ | ⟨{v}, {out}⟩'
+    return out
+CLOSE = 'first | mo_leaf | mo_fast hG'
+def tac(pat):
+    m = re.fullmatch(r'\(Prim\.(float|tmap) \w+Prim\.(\S+)\)', pat)
+    key = f'.{m.group(1)} .{m.group(2)}' if m else '.' + pat[len('Prim.'):]
+    n = min(arity.get(key, 5), 5)
+    return f'''  rcases args with {cases(n)} <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG'''
+    (dsimp only [evalPrimArms]) <;> {CLOSE}'''
 def arm(name, pat):
     return f'''theorem {name} (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G {pat} args) := by
-{TAC}
+{tac(pat)}
 
 '''
-# Proved by hand in Correctness/Eval/MapsOkArmsHand.lean (mo_go times out on them).
+# Proved by hand in Correctness/Eval/MapsOkArmsHand.lean (the loops that insert one by one).
 HAND = {'arm_map_alter', 'arm_map_alter_boxed', 'arm_map_modify', 'arm_map_insert_many',
         'arm_map_of_list', 'arm_set_insert_many', 'arm_set_of_list'}
 def write(path, what, items):

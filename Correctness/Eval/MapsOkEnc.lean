@@ -24,10 +24,12 @@ open Correctness.Transcription.MapRelabel (relAL_toList)
 
 variable {α α' β β' : Type} [BEq α] [Hashable α] [BEq α'] [Hashable α']
 
+omit [BEq α] [Hashable α] [BEq α'] [Hashable α'] in
 theorem toListModel_relabel (φ : α → α') (ψ : β → β') (m : Std.DHashMap.Raw α (fun _ => β)) :
     toListModel (relabel φ ψ m).buckets = (toListModel m.buckets).map (fun e => ⟨φ e.1, ψ e.2⟩) := by
   simp only [toListModel, relabel, Array.toList_map, List.flatMap_map, relAL_toList, List.map_flatMap]
 
+omit [BEq α] [Hashable α] [BEq α'] [Hashable α'] in
 theorem keys_map (φ : α → α') (ψ : β → β') :
     ∀ l : List ((_ : α) × β), Std.Internal.List.keys (l.map (fun e => (⟨φ e.1, ψ e.2⟩ : (_ : α') × β'))) =
       (Std.Internal.List.keys l).map φ
