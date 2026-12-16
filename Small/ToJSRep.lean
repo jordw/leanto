@@ -2,6 +2,20 @@ import Small.ToJS
 /-! How values are held: building one, reading a field, and telling constructors apart. -/
 namespace Small.ToJS
 open Small
+variable [Lang]
+
+/-- A language whose operations give what the core's do, on values as it holds them. -/
+class LangOK [Lang] : Prop where
+  nat_null : ∀ n, (Lang.nat n).isNull = false
+  int_null : ∀ n, (Lang.int n).isNull = false
+  u_null : ∀ w n, (Lang.u w n).isNull = false
+  op_ok {D : Types} {o ts τ vs js v} : opTy D o ts = some τ → RepL D ts vs js → o.run vs = some v →
+    ∃ w, Lang.op o js = some w ∧ Rep D τ v w
+  /-- A character, and a width below 64, is a plain number. -/
+  charToNat {v w} : Lang.op .charToNat [v] = some w → ∃ n : Nat, v = .num n ∧ w = Lang.nat n
+  uToNat {k v w} : k ≠ 64 → Lang.op (.uToNat k) [v] = some w → ∃ n : Nat, v = .num n ∧ w = Lang.nat n
+  cmp {o c m n w} : cmpOf o = some c → Lang.op o [Lang.nat m, Lang.nat n] = some w → w = .bool (c.run m n)
+  charOfNat {n : Nat} {w} : n.isValidChar → Lang.op .charOfNat [Lang.nat n] = some w → w = .num n
 
 theorem _root_.Small.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by
   induction ts generalizing vs js with
@@ -159,7 +173,7 @@ theorem name_inj {D : Types} {d : TyDef} (h : okShape D d = true) {s t : Nat} {c
     exact (List.Nodup.getElem?_inj hs hn).mp (a.trans b.symm)
   · rintro rfl; rw [h1] at h2; cases h2; rfl
 
-theorem first_ok {D : Types} {l : String} {d : TyDef} {t : Nat} {c : String} {fs : List (String × Ty)} {vs : List V} {js : List J}
+theorem first_ok [LangOK] {D : Types} {l : String} {d : TyDef} {t : Nat} {c : String} {fs : List (String × Ty)} {vs : List V} {js : List J}
     {c0 : String} {fs0 : List (String × Ty)} {c1 : String} {fs1 : List (String × Ty)} {k : JE} (hD : WF D) (hd : D.get l = some d)
     (hc : d.ctors[t]? = some (c, fs)) (hl : RepL D (fs.map (·.2)) vs js) (hcs : d.ctors = [(c0, fs0), (c1, fs1)])
     {P ρ e} (he : JEv P ρ e (build d.shape t c (fs.map (·.1)) js)) (hk : isFirst d.shape c0 e = some k)
@@ -199,6 +213,9 @@ theorem first_ok {D : Types} {l : String} {d : TyDef} {t : Nat} {c : String} {fs
               rw [a] at hs
               simp only at hs
               exact nonnull a (by simpa using hs) (.data a b c')
+            | nat => exact LangOK.nat_null _
+            | int => exact LangOK.int_null _
+            | u _ => exact LangOK.u_null _ _
             | _ => rfl
           simpa [List.headD, this] using hn
   · subst hk

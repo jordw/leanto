@@ -2,6 +2,8 @@ import Small.ToJSExpr
 /-! Statements: environments, assignments, and how pieces of code fit together. -/
 namespace Small.ToJS
 open Small
+variable [Lang]
+set_option linter.unusedSectionVars false
 
 /-! ## Environments -/
 
@@ -208,8 +210,8 @@ theorem late_ok {JP ps} {T : String → J} : ∀ (late : List (String × String)
         · rw [lookup_set_ne e]; exact h2 p' hp' (by simp [e]; simpa using hn))
     exact ⟨ρ', .set (.var hl) a, b, by rw [c, set_length], d⟩
 
-theorem assigns_ok {JP ps} {T : String → J} : ∀ (r : List (String × JE)) (u : List String) (late : List (String × String)) (ρ : JEnv) ss,
-    assigns u late r = some ss → Frame ps ρ → ps ⊆ u → (r.map (·.1)).Nodup → (∀ q ∈ r, q.1 ∈ ps ∧ q.1 ∉ late.map (·.1)) →
+theorem assigns_ok {JP ps Ts} {T : String → J} : ∀ (r : List (String × JE)) (u : List String) (late : List (String × String)) (ρ : JEnv) ss,
+    assigns Ts u late r = some ss → Frame ps ρ → ps ⊆ u → (r.map (·.1)).Nodup → (∀ q ∈ r, q.1 ∈ ps ∧ q.1 ∉ late.map (·.1)) →
     (∀ q ∈ r, Evals JP u ρ q.2 (T q.1)) →
     (∀ q ∈ late, q.1 ∈ ps ∧ q.2 ∉ ps ∧ q.2 ∈ u ∧ ρ.lookup q.2 = some (T q.1)) →
     (∀ p ∈ ps, p ∉ late.map (·.1) → p ∉ r.map (·.1) → ρ.lookup p = some (T p)) →

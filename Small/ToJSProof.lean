@@ -7,6 +7,9 @@ the JavaScript program gives that value, held as its type says.
 -/
 namespace Small.ToJS
 open Small
+variable [Lang]
+set_option linter.unusedSectionVars false
+variable [LangOK]
 
 variable {C : Cfg} {P : Prog} {JP : JProg}
 
@@ -707,7 +710,7 @@ theorem main (hD : WF C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Goo
       obtain ⟨⟨js, ts⟩, hs, τ', ht, h⟩ := h
       cases h
       obtain ⟨ws, hw, hr⟩ := ih _ _ _ _ _ _ hs he
-      obtain ⟨w, a, b⟩ := op_ok ht hr hrun
+      obtain ⟨w, a, b⟩ := LangOK.op_ok ht hr hrun
       exact ⟨w, fun ρ' ha => mkPrim_ok (hw ρ' ha) a, b⟩
   | case _ ha hx _ ih1 ih2 => exact case_st hD ih1 ha hx ih2
   | nil =>
@@ -768,3 +771,4 @@ theorem ts_ok (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f
 
 end Small.ToJS
 #print axioms Small.ToJS.toJS_ok
+#check @Small.ToJS.ts_ok

@@ -1,6 +1,7 @@
 import Small.Core
 import Correctness.Runtime.TS
 import Correctness.Runtime.TSString
+import Correctness.Runtime.Go
 /-!
 # The JavaScript that generated code uses, and its meaning
 
@@ -47,7 +48,17 @@ def Types.get (D : Types) (l : String) : Option TyDef := if l = "Bool" then some
 inductive J where
   | big (i : Int) | num (n : Nat) | str (s : String) | bool (b : Bool) | null | undef
   | obj (fs : List (String × J)) | arr (xs : List J)
+  /-- Go's `rt.Nat` and `rt.Int`. -/
+  | gnat (n : RuntimeGo.GoNat) | gint (n : RuntimeGo.GoInt)
   deriving Inhabited
+
+/-- What differs between target languages: how numbers are held, and what the operations do. -/
+class Lang where
+  nat : Nat → J
+  int : Int → J
+  /-- a fixed width `w` -/
+  u (w : Nat) : Nat → J
+  op : Op → List J → Option J
 
 def J.isNull : J → Bool | .null => true | _ => false
 
@@ -64,17 +75,16 @@ def build (s : Shape) (t : Nat) (c : String) (ns : List String) (js : List J) : 
 
 mutual
 /-- `w` is how JavaScript holds the core value `v` of type `τ`. -/
-inductive Rep (D : Types) : Ty → V → J → Prop where
-  | nat {n : Nat} : Rep D .nat (.nat n) (.big n)
-  | int {i} : Rep D .int (.int i) (.big i)
+inductive Rep [Lang] (D : Types) : Ty → V → J → Prop where
+  | nat {n : Nat} : Rep D .nat (.nat n) (Lang.nat n)
+  | int {i} : Rep D .int (.int i) (Lang.int i)
   | str {s} : Rep D .str (.str s) (.str s)
   | char {n : Nat} : n.isValidChar → Rep D .char (.nat n) (.num n)
-  | u {w n} : w ≠ 64 → n < 2 ^ w → Rep D (.u w) (.nat n) (.num n)
-  | u64 {n : Nat} : n < 2 ^ 64 → Rep D (.u 64) (.nat n) (.big n)
+  | u {w n} : n < 2 ^ w → Rep D (.u w) (.nat n) (Lang.u w n)
   | arr {t xs js} : RepL D (List.replicate xs.length t) xs js → Rep D (.arr t) (.arr xs) (.arr js)
   | data {l d t c fs vs js} : D.get l = some d → d.ctors[t]? = some (c, fs) → RepL D (fs.map (·.2)) vs js →
       Rep D (.data l) (.con t vs) (build d.shape t c (fs.map (·.1)) js)
-inductive RepL (D : Types) : List Ty → List V → List J → Prop where
+inductive RepL [Lang] (D : Types) : List Ty → List V → List J → Prop where
   | nil : RepL D [] [] []
   | cons {t ts v vs j js} : Rep D t v j → RepL D ts vs js → RepL D (t :: ts) (v :: vs) (j :: js)
 end
@@ -91,7 +101,9 @@ inductive JE where
   /-- A number; `char`: it is a character's. -/
   | num (n : Nat) (char : Bool)
   | ncmp (o : Cmp) (a b : JE)
-  | var (x : String) | big (i : Int) | str (s : String) | bool (b : Bool) | null
+  /-- A Nat (`nat`) or an Int. -/
+  | big (i : Int) (nat : Bool)
+  | var (x : String) | str (s : String) | bool (b : Bool) | null
   | obj (fs : List String) (es : List JE) | arr (es : List JE)
   /-- `{ ...e, f: v }` -/
   | spread (e : JE) (fs : List String) (es : List JE)
@@ -106,9 +118,10 @@ inductive JE where
   deriving Inhabited
 
 inductive JS where
-  | const (x : String) (e : JE)
+  /-- `const x = e`; `t`, the type, is for printers. -/
+  | const (x : String) (t : Ty) (e : JE)
   /-- `let x;` -/
-  | decl (x : String)
+  | decl (x : String) (t : Ty)
   | set (x : String) (e : JE)
   | ret (e : JE)
   | cont
@@ -201,6 +214,13 @@ def jop : Op → List J → Option J
   | .arrToList, [.arr xs] => some (jlist xs)
   | _, _ => none
 
+/-- JavaScript: BigInt for Nat, Int and 64 bits, numbers below that. -/
+@[reducible] def jsLang : Lang where
+  nat n := .big n
+  int i := .big i
+  u w n := if w = 64 then .big n else .num n
+  op := jop
+
 /-! ## The meaning of code -/
 
 /-- `{ ...o, f: v }` for `f`s that `o` has. -/
@@ -219,9 +239,9 @@ inductive Out where
   | ret (w : J) | next (ρ : JEnv) | cont (ρ : JEnv)
 
 mutual
-inductive JEv (P : JProg) : JEnv → JE → J → Prop where
+inductive JEv [Lang] (P : JProg) : JEnv → JE → J → Prop where
   | var {ρ x w} : ρ.lookup x = some w → JEv P ρ (.var x) w
-  | big {ρ i} : JEv P ρ (.big i) (.big i)
+  | big {ρ i nat} : JEv P ρ (.big i nat) (if nat then Lang.nat i.toNat else Lang.int i)
   | num {ρ n c} : JEv P ρ (.num n c) (.num n)
   | ncmp {ρ o a b m n} : JEv P ρ a (.num m) → JEv P ρ b (.num n) → JEv P ρ (.ncmp o a b) (.bool (o.run m n))
   | str {ρ s} : JEv P ρ (.str s) (.str s)
@@ -244,15 +264,15 @@ inductive JEv (P : JProg) : JEnv → JE → J → Prop where
       JSs P (fn.params.zip ws) fn.body (.ret w) → JEv P ρ (.call f es) w
   | callLoop {ρ f es ws fn w} : JEvs P ρ es ws → P.lookup f = some fn → fn.params.length = ws.length → fn.loop = true →
       Loop P (fn.params.zip ws) fn.body w → JEv P ρ (.call f es) w
-  | prim {ρ o es ws w} : JEvs P ρ es ws → jop o ws = some w → JEv P ρ (.prim o es) w
-inductive JEvs (P : JProg) : JEnv → List JE → List J → Prop where
+  | prim {ρ o es ws w} : JEvs P ρ es ws → Lang.op o ws = some w → JEv P ρ (.prim o es) w
+inductive JEvs [Lang] (P : JProg) : JEnv → List JE → List J → Prop where
   | nil {ρ} : JEvs P ρ [] []
   | cons {ρ e es w ws} : JEv P ρ e w → JEvs P ρ es ws → JEvs P ρ (e :: es) (w :: ws)
 /-- Statements, run in order. -/
-inductive JSs (P : JProg) : JEnv → List JS → Out → Prop where
+inductive JSs [Lang] (P : JProg) : JEnv → List JS → Out → Prop where
   | nil {ρ} : JSs P ρ [] (.next ρ)
-  | const {ρ x e w ss o} : JEv P ρ e w → JSs P ((x, w) :: ρ) ss o → JSs P ρ (.const x e :: ss) o
-  | decl {ρ x ss o} : JSs P ((x, .undef) :: ρ) ss o → JSs P ρ (.decl x :: ss) o
+  | const {ρ x t e w ss o} : JEv P ρ e w → JSs P ((x, w) :: ρ) ss o → JSs P ρ (.const x t e :: ss) o
+  | decl {ρ x t ss o} : JSs P ((x, .undef) :: ρ) ss o → JSs P ρ (.decl x t :: ss) o
   | set {ρ x e w ss o} : JEv P ρ e w → JSs P (ρ.set x w) ss o → JSs P ρ (.set x e :: ss) o
   | ret {ρ e w ss} : JEv P ρ e w → JSs P ρ (.ret e :: ss) (.ret w)
   | cont {ρ ss} : JSs P ρ (.cont :: ss) (.cont ρ)
@@ -261,12 +281,12 @@ inductive JSs (P : JProg) : JEnv → List JS → Out → Prop where
   | subCont {ρ s b ρ' ss} : Sel P ρ s b → JSs P ρ b (.cont ρ') → JSs P ρ (s :: ss) (.cont (pop ρ ρ'))
   | subNext {ρ s b ρ' ss o} : Sel P ρ s b → JSs P ρ b (.next ρ') → JSs P (pop ρ ρ') ss o → JSs P ρ (s :: ss) o
 /-- The statements a compound statement runs. -/
-inductive Sel (P : JProg) : JEnv → JS → List JS → Prop where
+inductive Sel [Lang] (P : JProg) : JEnv → JS → List JS → Prop where
   | block {ρ b} : Sel P ρ (.block b) b
   | ifS {ρ c t a b} : JEv P ρ c (.bool t) → Sel P ρ (.ifS c a b) (if t then a else b)
   | switch {ρ k s cs d} : JEv P ρ k (.str s) → Sel P ρ (.switch k cs d) ((cs.lookup s).getD d)
 /-- `while (true) { body }`, until it returns. -/
-inductive Loop (P : JProg) : JEnv → List JS → J → Prop where
+inductive Loop [Lang] (P : JProg) : JEnv → List JS → J → Prop where
   | done {ρ b w} : JSs P ρ b (.ret w) → Loop P ρ b w
   | again {ρ b ρ' w} : JSs P ρ b (.cont ρ') → Loop P (pop ρ ρ') b w → Loop P ρ b w
 end

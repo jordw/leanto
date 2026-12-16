@@ -69,7 +69,7 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
 
 /-- Reading `e` twice costs nothing. -/
 def _root_.Small.JE.isPath : JE → Bool
-  | .var _ | .big _ | .bool _ | .null => true
+  | .var _ | .big _ _ | .bool _ | .null => true
   | .mem e _ | .idx e _ => e.isPath
   | _ => false
 
@@ -99,7 +99,7 @@ def mkNot : JE → JE
 def asNum (char : Bool) : JE → Option JE
   | .prim .charToNat [e] => some e
   | .prim (.uToNat w) [e] => if w = 64 then none else some e
-  | .big i => if 0 ≤ i ∧ i < 2 ^ 53 then some (.num i.toNat char) else none
+  | .big i true => if 0 ≤ i ∧ i < 2 ^ 53 then some (.num i.toNat char) else none
   | _ => none
 def isChar : JE → Bool | .prim .charToNat _ => true | _ => false
 def cmpOf : Op → Option Cmp
@@ -107,7 +107,7 @@ def cmpOf : Op → Option Cmp
 /-- An operation; on characters and small numbers, without going through BigInt. -/
 def mkPrim (o : Op) (js : List JE) : JE :=
   match o, js with
-  | .charOfNat, [.big i] => if 0 ≤ i ∧ i.toNat.isValidChar then .num i.toNat true else .prim o js
+  | .charOfNat, [.big i true] => if 0 ≤ i ∧ i.toNat.isValidChar then .num i.toNat true else .prim o js
   | _, [a, b] =>
     match cmpOf o, asNum (isChar b) a, asNum (isChar a) b with
     | some c, some x, some y => .ncmp c x y
@@ -151,8 +151,8 @@ def armSub (s : Shape) (e : JE) : Nat → List String → List (String × Ty) �
   | _, _, _ => []
 
 def litE : V → Option (JE × Ty)
-  | .nat n => some (.big n, .nat)
-  | .int i => some (.big i, .int)
+  | .nat n => some (.big n true, .nat)
+  | .int i => some (.big i false, .int)
   | .str s => some (.str s, .str)
   | _ => none
 
@@ -288,7 +288,7 @@ def mentions (p : String) : Nat → JE → Bool
   | 0, _ => true
   | n + 1, e => match e with
     | .var x => p == x
-    | .big _ | .str _ | .bool _ | .null | .num _ _ => false
+    | .big _ _ | .str _ | .bool _ | .null | .num _ _ => false
     | .obj _ es | .arr es | .call _ es | .prim _ es => es.any (mentions p n)
     | .spread e _ es => mentions p n e || es.any (mentions p n)
     | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => mentions p n e
@@ -298,14 +298,14 @@ def mentions (p : String) : Nat → JE → Bool
 def isVar (p : String) : JE → Bool | .var x => p == x | _ => false
 /-- `p = e` for each, as if at once, and then the next turn of the loop: one still read by a later
 `e` is kept in a temporary until the end. -/
-def assigns (u : List String) (late : List (String × String)) : List (String × JE) → Option (List JS)
+def assigns (T : List (String × Ty)) (u : List String) (late : List (String × String)) : List (String × JE) → Option (List JS)
   | [] => some (late.map (fun p => .set p.1 (.var p.2)) ++ [.cont])
   | (p, e) :: r =>
-    if isVar p e then assigns u late r
+    if isVar p e then assigns T u late r
     else if r.any fun q => mentions p 100 q.2 then
       let t := fresh u (p ++ "_")
-      if u.contains t then none else (assigns (t :: u) (late ++ [(p, t)]) r).map (.const t e :: ·)
-    else (assigns u late r).map (.set p e :: ·)
+      if u.contains t then none else (assigns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
+    else (assigns T u late r).map (.set p e :: ·)
 
 /-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. -/
 def bindC (u : List String) (x : String) (r : Option (JE × Ty))
@@ -318,13 +318,13 @@ def bindC (u : List String) (x : String) (r : Option (JE × Ty))
       let y := fresh u x
       if u.contains y then none else do
         let (ss, t') ← body (y :: u) (.var y) t
-        some (.const y j :: ss, t')
+        some (.const y t j :: ss, t')
   | none =>
     let y := fresh u x
     if u.contains y then none else do
       let (s, t) ← blk (y :: u) y
       let (ss, t') ← body (y :: u) (.var y) t
-      some (.decl y :: .block s :: ss, t')
+      some (.decl y t :: .block s :: ss, t')
 
 /-- A case written as one expression: when it is small, and is not where a loop goes round. -/
 def isShort (r : Option (JE × Ty)) (k : K) (tail : String → Bool) : Bool :=
@@ -377,7 +377,7 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
         if f = g then do
           let (pts, r) ← C.S.lookup f
           let (js, ts) ← exs C n σ es
-          if ts = pts ∧ js.length = ps.length then (assigns u [] (ps.zip js)).map (·, r) else none
+          if ts = pts ∧ js.length = ps.length then (assigns (ps.zip pts) u [] (ps.zip js)).map (·, r) else none
         else plain
       | _ => plain
     | _ => plain

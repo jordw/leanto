@@ -1,5 +1,6 @@
 import Small.Translate
 import Small.ToJSProof
+import Small.JSOps
 /-!
 # JavaScript trees to TypeScript text, and modules
 
@@ -45,7 +46,7 @@ partial def expr (e : JE) : String × Nat :=
   let field (f : String) (e : JE) : String := let v := (expr e).1; if f == v then f else s!"{f}: {v}"
   match e with
   | .var x => (x, 9)
-  | .big i => (s!"{i}n", if i < 0 then 8 else 9)
+  | .big i _ => (s!"{i}n", if i < 0 then 8 else 9)
   | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 9)
   | .ncmp o a b =>
     let (s, p) := match o with | .lt => ("<", 4) | .le => ("<=", 4) | .eq => ("===", 3)
@@ -106,13 +107,13 @@ partial def stmts (last : Bool) : List JS → List String
 partial def stmt (last : Bool) (s : JS) : List String :=
   let inner (b : List String) : List String := b.map ("  " ++ ·)
   match s with
-  | .const x e => [s!"const {x} = {(named e).1};"]
-  | .decl x => [s!"let {x};"]
+  | .const x _ e => [s!"const {x} = {(named e).1};"]
+  | .decl x _ => [s!"let {x};"]
   | .set x e => [s!"{x} = {(named e).1};"]
   | .ret e => [s!"return {(expr e).1};"]
   | .cont => if last then [] else ["continue;"]
   | .block b =>
-    let names := b.any fun | .const .. | .decl _ => true | _ => false
+    let names := b.any fun | .const .. | .decl .. => true | _ => false
     if names then ["{"] ++ inner (stmts false b) ++ ["}"] else stmts false b
   | .ifS c a b =>
     [s!"if ({(expr c).1}) \{"] ++ inner (stmts false a) ++ (if b.isEmpty then [] else ["} else {"] ++ inner (stmts false b)) ++ ["}"]
@@ -277,7 +278,7 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
       let hf := someE tArm (qArm f.params (qE f.code))
       let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
       let hv := mkAppN (mkConst (base ++ f.name.toName)) xs
-      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[C, P, mkConst (base ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst ``jsLang, mkConst ``jsOK, C, P, mkConst (base ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
         mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
     let n := l ++ `typescript
     withOptions (Elab.async.set · false) do
