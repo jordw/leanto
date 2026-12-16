@@ -336,10 +336,13 @@ def seqR : RExpr → Bool
   | .prim .array_push _ [_, _] | .prim .array_to_list _ [_] => true
   | _ => false
 
+/-- Whether `fn` names the runtime function `name` (`Rt.name`, as the tree prints it). -/
+def isConvFn (fn name : String) : Bool := fn == name || fn.endsWith ("." ++ name)
+
 /-- The conversion `fn` (`arr`: to an array) is the IR's binding at `t`, on `r`'s value. -/
 def convAt (t : Ty) (arr : Bool) (fn : String) (r : RExpr) : Bool :=
-  if arr then fn.endsWith "as_array" && tyCls t == (2, 0) && seqR r
-  else fn.endsWith "as_list" && tyCls t == (1, 0)
+  if arr then isConvFn fn "as_array" && tyCls t == (2, 0) && seqR r
+  else isConvFn fn "as_list" && tyCls t == (1, 0)
 
 /-- `x` may be bound at `t`: it is not in `Γ`, or at a type of the same class. -/
 def gOk (Γ : TGam) (x : String) (t : Ty) : Bool :=
@@ -354,7 +357,7 @@ def lamParamsOk : List (String × Ty) → List (String × String) → Bool
   | (_, t) :: ps, conv =>
     if tyCls t == (0, 0) then lamParamsOk ps conv
     else match conv with
-      | (_, fn) :: conv => tyCls t == (1, 0) && fn.endsWith "as_list" && lamParamsOk ps conv
+      | (_, fn) :: conv => tyCls t == (1, 0) && isConvFn fn "as_list" && lamParamsOk ps conv
       | [] => false
   | [], _ :: _ => false
 
@@ -362,7 +365,7 @@ mutual
 /-- Every conversion in `r` outside a binding is the identity, and every binding in it (a
 call's arguments) is the IR's (`args`: each function's parameter types). -/
 def eOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : RExpr → Bool
-  | .coerce arr fn r => !arr && fn.endsWith "as_list" && stableR sig Γ (.list .unit) r && eOk sig args Γ r
+  | .coerce arr fn r => !arr && isConvFn fn "as_list" && stableR sig Γ (.list .unit) r && eOk sig args Γ r
   | .var .. | .lit .. => true
   | .call f _ as => match args f with
     | some ts => ts.length == as.length && argsOk sig args Γ ts as

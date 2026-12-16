@@ -112,7 +112,7 @@ def rbAsArray : Val → EvalM Val
   | v => refuse s!"Rt.as_array of {v.describe}" "outside the Ruby semantics: only a sequence is converted"
 
 /-- Whether `fn` names the runtime function `name` (`Rt.name`, as the tree prints it). -/
-def isConv (fn name : String) : Bool := fn == name || fn.endsWith ("." ++ name)
+abbrev isConv (fn name : String) : Bool := isConvFn fn name
 
 /-- A conversion node: the runtime function it calls. -/
 def convR : Bool × String → Val → EvalM Val
@@ -258,10 +258,20 @@ def runLoopR (rp : RP) : Nat → Env → List RStmt → EvalM Flow
 
 end
 
-/-- Call the function `rf` of the Ruby program with `fuel` units, as `Eval.evalCall` does. -/
+/-- The values `vs` bound at the types `ts` as the IR binds them (`coerce`), each in turn;
+values past the last type as they are. -/
+def coerceTs : List Ty → List Val → List Val
+  | t :: ts, v :: vs => coerce t v :: coerceTs ts vs
+  | [], vs => vs
+  | _ :: _, [] => []
+
+/-- Call the function `rf` of the Ruby program with `fuel` units, as `Eval.evalCall` does.
+The arguments arrive as the exported wrapper passes them: each in the form inside generated
+code at its parameter's type (`coerceTs`: a `List` argument a chain of cells, an `Array` one
+an array; the wrapper's conversions are Correctness/Runtime/RubyBoundary.lean's). -/
 def evalCallR (p : Program) (rp : RP) (rf : RFn) (args : List Val) (fuel : Nat := 100000000) :
     Except Fault Val :=
-  match ((callR rp (depthBound p fuel) rf args).run p).run { fuel } with
+  match ((callR rp (depthBound p fuel) rf (coerceTs (rf.params.map (·.2)) args)).run p).run { fuel } with
   | Except.ok (v, _) => Except.ok v
   | Except.error e => Except.error e
 
