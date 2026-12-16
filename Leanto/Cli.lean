@@ -635,9 +635,9 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   if o.validate then validateRef.set true
-  -- TypeScript and Python keep the conversions between lists and arrays (`seqKinds`,
-  -- Lower/Basic.lean)
-  let seqKinds := langCode == "ts" || langCode == "py"
+  -- TypeScript, Ruby and Python keep the conversions between lists and arrays
+  -- (`seqKinds`, Lower/Basic.lean)
+  let seqKinds := ["ts", "rb", "py"].contains langCode
   let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := seqKinds) | return 1
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
@@ -679,12 +679,13 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
   let mods := Leanto.Backend.TyVars.renameTyVars mods
   stages := stages.push ("renameTyVars", mods)
-  -- Java, Go and Rust options nest natively, and TypeScript's and Python's are tagged at
-  -- every type (runtime.ts, runtime/py, "Lists and options"): no boxed `Option`s (IR.lean)
-  let mods := if ["ts", "java", "go", "rs", "py"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  -- Java, Go and Rust options nest natively, and TypeScript's, Ruby's and Python's are
+  -- tagged at every type (runtime.ts, runtime/py, "Lists and options"): no boxed `Option`s
+  -- (IR.lean)
+  let mods := if ["ts", "rb", "java", "go", "rs", "py"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
   stages := stages.push ("eraseOptionBoxes", mods)
-  -- TypeScript's and Python's lists are linked: a loop walks one by the list itself, not
-  -- by an index (Leanto/IR/ListCursors.lean)
+  -- TypeScript's, Ruby's and Python's lists are linked: a loop walks one by the list
+  -- itself, not by an index (Leanto/IR/ListCursors.lean)
   let mods := if seqKinds then Leanto.IR.ListCursors.run mods else mods
   stages := stages.push ("ListCursors (Leanto/IR/ListCursors.lean)", mods)
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
@@ -707,9 +708,9 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   stages := stages.push ("Own (Leanto/Own.lean)", mods)
   -- (not TypeScript, whose lists are the IR's cons cells: `::` is O(1) already, and a
   -- builder would make a list an array)
-  -- (Python's lists are cons cells too: only its strings)
+  -- (Ruby's and Python's lists are cons cells too: only their strings)
   let mods := if langCode == "rs" || langCode == "ts" then mods else Leanto.IR.InPlace.inPlace
-    { lists := langCode != "py", strings := true } mods
+    { strings := true, lists := langCode != "rb" && langCode != "py" } mods
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved

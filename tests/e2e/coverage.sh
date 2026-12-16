@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proved end to end (docs/end-to-end.md; Leanto/EndToEnd.lean):
 # how many exported functions of a module (default Fixtures, which imports
-# Examples) are proved end to end in TypeScript, Rust, Go, Java and Python, and, for the
+# Examples) are proved end to end in TypeScript, Rust, Go, Java, Ruby and Python, and, for the
 # rest, the first link of the chain that fails, bucketed. A measurement, not
 # a pass/fail check: run by hand, from the repository root, after the dev
 # package is built (`bin/dev --dev lake build`):
@@ -16,7 +16,7 @@ mod="${1:-Fixtures}"
 work="$(mktemp -d -t leanto-e2e.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
 log="$work/e2e.log"
-langs="${E2E_LANGS:-ts rs go java py}"
+langs="${E2E_LANGS:-ts rs go java rb py}"
 for lang in $langs; do
   extra=""
   [ "$lang" = rs ] && extra=" --borrow-params"
@@ -34,7 +34,7 @@ rows = collections.defaultdict(list)
 for line in open(log):
     parts = line.rstrip("\n").split("\t")
     rows[parts[0]].append(parts[1:])
-names = {"ts": "TypeScript", "rs": "Rust", "go": "Go", "java": "Java", "py": "Python"}
+names = {"ts": "TypeScript", "rs": "Rust", "go": "Go", "java": "Java", "rb": "Ruby", "py": "Python"}
 for lang in langs:
     rs = rows.get(lang, [])
     ok = [r for r in rs if r[1] == "proved"]

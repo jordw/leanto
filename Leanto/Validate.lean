@@ -250,7 +250,7 @@ def primCovered (op : IR.Prim) : Bool :=
         (Denote.denArr (U := ⟨fun _ => none, []⟩) op t hs).isSome) ||
     -- the primitives that take a lambda (`Denote.denHO`)
     [IR.Prim.list_map, .option_map, .list_filter, .list_all, .list_any, .list_foldl, .array_foldl,
-      .array_modify].contains op
+      .array_modify, .array_all, .array_any].contains op
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
@@ -322,6 +322,8 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .user n => s!"(Leanto.Denote.notUndef ({encName n} {v}))"
   | .fixed k => s!"(Leanto.Denote.FW.val {reprStr k} {v})"
   | .array t => s!"({V}.array ({v}.map (fun y => {encText encName t "y"})))"
+  | .float => s!"({V}.float {v})"
+  | .char => s!"({V}.char {v})"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
@@ -498,6 +500,15 @@ def buildUniv (env : Environment) (types : List IR.TypeDecl) :
     throw (IO.userError s!"the universe of user types does not elaborate: {e}")
   return (envU, why)
 
+/-- The heartbeat bound (thousands of small allocations, Lean's
+`maxHeartbeats`; the kernel counts them too) of each function's denotation
+check. A right transcription's check is a few hundred; a check that runs
+away ends as a deterministic timeout, so the function keeps the
+transcription hypothesis, instead of taking the machine's memory (at
+Lean's default, 200000, a kernel check can hold some 38 GB). Measured
+2026-12-16: 20000 heartbeats hold about 2.3 GB above the process's own. -/
+def denHeartbeats : Nat := 20000
+
 /-- The functions of `printed` that the kernel accepts as the denotation of
 their plain IR, and why each other one is not. `univText` defines
 `leantoDenU`, the universe of the program's user types. -/
@@ -579,7 +590,8 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
         "(Leanto.Denote.Fns.nil (U := leantoDenU))"
       let subProof := part.foldr (fun _ acc => s!"(Leanto.Denote.Sub_cons (by kernel_rfl) {acc})")
         "(Leanto.Denote.Sub_nil _)"
-      let thm := s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++
+      let thm := s!"set_option maxHeartbeats {denHeartbeats} in\n" ++
+        s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++
         s!"Leanto.Denote.FnOk G' leantoDenIr{j}.1 leantoDenIr{j}.2.1 leantoDenIr{j}.2.2 leantoDenSem{j} := by\n" ++
         s!"  refine ⟨{gPart}, {subProof}, ?_⟩\n" ++
         s!"  refine ⟨_, rfl, ?_⟩\n  intro x\n" ++

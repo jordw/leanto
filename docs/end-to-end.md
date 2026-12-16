@@ -160,7 +160,13 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    from the check (`checked_of_tsE2eOk`, `valid_rsRP`).
 4. **Runtime = Lean.** TypeScript's semantics evaluates a runtime call as the
    function Correctness/Runtime/TS*.lean transcribes from runtime.ts and
-   proves; an unmodelled one is a fault, outside the theorem. Rust's semantics
+   proves; an unmodelled one is a fault, outside the theorem. A lambda has no value in
+   it, except one written in place as the function of `rt.listMap` or `rt.listFoldl`
+   (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
+   Sem.lean, with the arrow's body evaluated in the environment of the call (Hof.lean
+   relates it to the IR's closure, which binds the parameters after the captured
+   environment: the checker gives a lambda's parameters the kind `unbound` outside
+   its body). Rust's semantics
    evaluates a primitive with `evalPrim`; `RustLink op`
    (Correctness/EndToEnd/RustPrims.lean) says that whenever `evalPrim` returns a
    value on the values the runtime's arguments denote, the runtime function
@@ -240,17 +246,17 @@ entry pass on represented arguments.
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `hypothesis` (every link holds, but the first only under the
   transcription hypothesis: the printed `f_ir` was not shown to be its IR's
-  denotation), `target`, `runtime` (Rust, Go, Java, Python: a primitive with no link),
-  `backend` (Ruby: no backend proof yet).
+  denotation), `target`, `runtime` (Rust, Go, Java, Ruby, Python: a primitive with no
+  link).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)` or `(Python)` in its doc comment; one
-  proved only under the transcription hypothesis, `leanto: proved end to end
-  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Python)`); the others
-  keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)`, `(Ruby)` or `(Python)` in its
+  doc comment; one proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`,
+  `(Python)`); the others keep `leanto: translation proved (…)` or
+  `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Ruby it
-  refuses every function (`backend: no proof of the Ruby backend yet`).
+  function, with its first failing link.
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
   `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
 
@@ -306,8 +312,8 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command; 2026-12-16 for the table above); Java and Python below (their sections). Ruby: 0
-(no backend proof).
+(its job alone, the same command; 2026-12-16 for the table above); Java, Ruby and Python
+below (their sections).
 
 ## Java
 
@@ -360,7 +366,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 161 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 244 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -369,8 +375,13 @@ filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
 `array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
 of_nat and or xor shl shr not` (64, at every width the IR evaluates;
 Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean, JavaUIntDiv.lean,
-JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint64_add sub mul eq lt le`
-(JavaSInt.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
+JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint8/16/32/64_add sub mul div
+mod eq lt le to_int to_nat of_nat of_int to_sint8 to_sint16 to_sint32 to_sint64`
+(64; JavaSInt.lean, JavaSIntW.lean, JavaSIntConv.lean: the `long` result, sign-extended
+by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `float_add sub mul div neg floor ceil abs sqrt eq lt le is_nan is_inf is_finite to_bits of_bits
+from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity, under
+the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` that `-x` keeps a
+NaN a NaN); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
@@ -414,6 +425,71 @@ about a longer list. The `long` operators the fixed-width templates use are
 keeps the low bits, `Long.compareUnsigned` compares the unsigned values). `nat_shr`'s link assumes its operand is below `2^Integer.MAX_VALUE`
 (`JHostBits`), the range `BigInteger`'s javadoc says it supports: `Rt.shiftRight`
 returns 0 for a count past `Integer.MAX_VALUE`, which is Lean's answer only there.
+
+## Ruby
+
+Ruby takes TypeScript's design for values and Java's shape for the proof
+(Leanto/Backend/RubyAst.lean, RubyCheck.lean; Correctness/Target/Ruby/;
+Correctness/EndToEnd/Ruby.lean, RubyPrims.lean).
+
+**Values mirror the IR's**, with one host form per kind, nested values included:
+
+| IR | Ruby | |
+|---|---|---|
+| `Nat`, `Int`, `UInt8`..`UInt64`, `IntN` | `Integer` (the IR's residue for a fixed width) | |
+| `Float`, `String`, `Char`, `Bool`, `Unit` | `Float`, `String`, one-character `String`, `true`/`false`, `nil` | |
+| `List` | a chain of `Rt::Cons` cells (`head`/`tail` readers, never written after construction) ending in `nil` | `==`, `hash`, `inspect` walk it without recursion |
+| `Array` | `Array` | |
+| `Option` | `Rt::NONE` or `Rt::Some` | |
+| `Except`, `Prod` | `Rt::Ok`/`Rt::Err`, a frozen two-element `Array` | |
+| structures, inductives | `Data` classes | |
+| closures | lambdas | |
+
+Idiomatic forms appear only at the API boundary: exported signatures, codecs and
+tests/abi are unchanged, and the wrapper converts (`list_in`/`list_out` between an
+`Array` and a chain, `opt_in`/`opt_out` and `boxed_in`/`boxed_out` between `nil` and the
+tagged option), each pair proved to round-trip (Correctness/Runtime/RubyBoundary.lean).
+
+**Bindings, proved.** The IR converts a value where it binds it at a type (a parameter,
+a `let`, a `var`, a `return`: `Eval.coerce` turns a list into an array and back, and wraps
+a `Nat` at a fixed width); Ruby binds it as it is, or converts it where the tree says
+(`Rt.as_list`, `Rt.as_array`, quoted in Sem.lean). `RubyCheck.bindsOk` accepts a tree only
+where the two agree: a binding converts by its type's function, or binds a value
+*stable* at its type (`coerce t v = v`: `stableR`, over the locals `Γ` every value of which
+is stable). Check.lean proves the Ruby run equal to the IR's for a tree `chkFn` and `bindsOk`
+accept (`ruby_eval_eq_ir`), with Bind.lean (`stableR_sound`, `seqR_sound`: what the check
+accepts is stable, or a sequence) and Inv.lean (the IR keeps `Γ` stable). No conversion is
+trusted. The builder converts where the kinds it knows say and then keeps a conversion at
+a binding exactly where `bindsOk` needs one (`fixBinds`).
+
+Not proved, so such a function is **not counted** (`target`: "a binding the check cannot
+prove the IR's"): a value bound at an `Array` type that the check cannot prove stable or a
+sequence (`Rt.as_array(nil)` is `[]`, but `nil` is also `()`, at which the IR's `coerce`
+does nothing); a fixed-width binding of a value not known to be of a fixed width; a record
+field the builder converts (the IR does not convert a constructor's fields); a lambda with
+a parameter of an `Array` or fixed-width type.
+
+**Lambdas.** A lambda value is represented by the IR closure of its erased body, which a
+primitive taking a function applies with `applyValD`. `ruby_lambda_eq_ir` proves, for every
+lambda the check accepts, that a call of it as Ruby runs it (`runLamR`: arity, parameters
+bound as they are, its `x = Rt.as_list(x)` lines, its body) is that application.
+
+**Trusted** (the model, Sem.lean's header): a Ruby value is the IR value it mirrors; a
+primitive is the IR's, its spelling tied to its runtime proof per primitive (link 4; the
+`xs.nil?` form of `list_is_empty` only where the check proves `xs` not an `Array`); control
+flow, scoping and calls are Ruby's as written out there; returns and closures as `trustOk`
+checks them (`retsOk`: an implicit return only at the end of a body; `capturesOk`: no
+lambda reads a local the function assigns); the printer (tests/rb-ast parses every printed
+body back with Prism and compares it with its tree).
+
+**Statement** (`Correctness.EndToEnd.Ruby.ruby_end_to_end`): as Java's, with `evalCallR`
+(the arguments at their parameters' types, as the wrapper passes them), `rbRP`, `rbE2eOk`
+and `RubyLink`. Axioms: `propext`, `Classical.choice`, `Quot.sound`. Link 4
+(`rubyLink_of_linked`), 51 primitives: `nat_add sub mul div mod eq lt le max min repr`,
+`int_add sub mul div mod eq lt le of_nat to_nat nat_abs neg repr`, `bool_not and or`,
+`string_append eq length`, `char_to_nat eq`, `prod_mk fst snd`, `except_ok error`,
+`option_none some is_some is_none get_d`, `list_nil cons length is_empty reverse append
+foldl map`, `array_get_d`.
 
 ## Python
 
@@ -487,8 +563,29 @@ kernel; nested and mutual types left out), and `UInt8`..`UInt64`,
 `Int8`..`Int64` (Correctness/Transcription/Fixed.lean). Statically, 244 of 961
 (25.4%) exported Fixtures functions are inside it (57 before user types, 129
 with them); an upper bound, as the transcription and the kernel step are
-not checked by that count. Not covered yet: closures, lambdas and loops,
-`Char`, `Map`, `Float`, `Array`.
+not checked by that count.
+
+Since then (2026-12-16, second batch) it covers `Array` (`push`, `set!`,
+`getD`, `size`, `extract`, `toList`, `xs[i]!`), a lowered loop's cursor
+(`index_*`, `list_done`, `list_at`, and its test printed as `i < k`,
+`xs.size ≤ i`), the primitives that take a lambda (`List.map` on a List or
+an Array, `Option.map`, `List.filter`/`all`/`any`/`foldl`, `Array.foldl`/
+`all`/`any`/`modify`: the lambda's body denoted in the context
+`Γ ++ params`, as the evaluator applies a closure), `Float` and `Char`
+(values and the primitives whose evaluator arm is one Lean function).
+Statically 347 of 961 (36.1%). On a 17-module subset (222 exported
+functions) the functions really proved with no hypothesis went 41 → 102
+(fixed width) → 107 (lambdas) → 113 (cursor tests, Float, Char).
+
+Not covered, and why:
+- `Std.HashMap`/`HashSet`/`TreeMap`: the evaluator holds a map as a handle
+  into its state (`Val.map h`, `readMap`), so a Lean map has no state-free
+  encoding; covering maps needs an encoding relation indexed by the heap.
+- Function values other than a lambda passed straight to a primitive, and
+  type parameters: by the denotation's design (a value is encoded as the IR
+  value it is, and an IR closure carries IR code; the types are closed).
+  `Fixtures/ValidateHyp.lean` (`pick`, `twiceLocal`) is the test of the
+  label these keep: `tests/validate/hypothesis.sh`.
 
 ## Where link 1 stops (bucketed 2026-12-15)
 

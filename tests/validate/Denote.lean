@@ -30,8 +30,10 @@ theorem good : FnOk G [("x", .list .nat)] .nat (body .nat_add)
   refine ⟨_, rfl, ?_⟩; intro x; exact (Fixtures.Deep.sumList_ir.eq_def x.1).trans (by kernel_rfl)
 
 -- Quot.sound: the denotation names the fixed-width operations (`FW.ops`:
--- `Int8.ofInt` and the rest, whose `BitVec` values carry proofs that use it)
-/-- info: 'good' depends on axioms: [propext, Quot.sound] -/
+-- `Int8.ofInt` and the rest, whose `BitVec` values carry proofs that use it);
+-- Classical.choice: it names `Float.ofScientific` (`denFC`), whose model's
+-- proofs use `Classical.propDecidable` (Lean's `Nat.pow_eq_zero`)
+/-- info: 'good' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms good
 
