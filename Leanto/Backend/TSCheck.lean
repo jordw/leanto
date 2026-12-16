@@ -413,6 +413,9 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
           chkE { cx with kind := fun n => if n == x then .any else if n == a then tyKind ta else cx.kind n }
             (tyKind ta) body b
         | _, _, _ => false
+      -- `xs[Number(i)]!`: an element of an array (`array_get`; `xs` a JavaScript array)
+      | .nonnull (.index xs (.gcall "Number" [i])) => k == .any && decide (op = .array_get) &&
+        chkEsK cx [.jarr, .any] [xs, i] as
       | _ => false
   | _ => false
 

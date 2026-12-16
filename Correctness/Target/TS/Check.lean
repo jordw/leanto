@@ -598,6 +598,56 @@ theorem ESimK.enum_neq {k : Kind} (hsk : Kind.solid.le k = true) (hcoh : enumCoh
   exact ⟨m + 1, _, evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb (by simp [binOp, strictEq]),
     RepK.of (Rep.bool _) (KOk.mono hsk ⟨by simp, by simp⟩) (KV.of_solid hsk)⟩
 
+/-! ### `xs[Number(i)]!`: `array_get` -/
+
+/-- The IR's `array_get`: a sequence (`arrayOf`) read at a `Nat` index inside it. -/
+theorem arms_array_get {ap : Val → List Val → EvalM Val} {s1 s2 : EvalState} {a i v : Val}
+    (h : runM (evalPrimArms ap .array_get [a, i]) p s1 = .ok (v, s2)) :
+    ∃ xs n, runM (arrayOf a) p s1 = .ok (xs, s1) ∧ i = .nat n ∧ xs[n]? = some v := by
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨xs, s3, hx, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨n, s4, hn, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨-, rfl⟩ := arrayOf_ok hx
+  obtain ⟨rfl, rfl⟩ := natOf_ok hn
+  split at h3
+  · rename_i w hw
+    obtain ⟨rfl, -⟩ := runM_pure_ok h3
+    exact ⟨xs, n, hx, rfl, hw⟩
+  · exact (runM_failWith_ne h3).elim
+
+theorem _root_.Correctness.Target.TS.RepL.getElem? {ty : Types} :
+    ∀ {vs : List Val} {ts : List TVal}, RepL ty vs ts → ∀ {n : Nat} {w : Val}, vs[n]? = some w →
+      ∃ tw, ts[n]? = some tw ∧ Rep ty w tw
+  | _, _, .nil, _, _, h => by simp at h
+  | _, _, .cons hv _, 0, _, h => by simp at h; subst h; exact ⟨_, rfl, hv⟩
+  | _, _, .cons _ hr, n + 1, _, h => by simpa using hr.getElem? (by simpa using h)
+
+/-- `xs[Number(i)]!` is `array_get xs i`, with `xs` a JavaScript array: the IR reads an
+`Array` (a list would be a chain of cons cells, not an array) inside its size, and the host the
+same element. -/
+theorem ESimK.array_get {a i : Expr} {xs ti : TExpr}
+    (hxs : EsSimK ty Γ tp p ok [.jarr, .any] [a, i] [xs, ti]) :
+    ESimK ty Γ tp p ok .any (.prim .array_get [a, i]) (.nonnull (.index xs (.gcall "Number" [ti]))) := by
+  intro d env tenv s s' v hk hr hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨n, tvs, hes, hrv⟩ := hxs _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+  obtain ⟨m, ta, tb, rfl, hxa, hyb⟩ := evalEs_inv2 hes
+  obtain ⟨va, vb, rfl, ⟨hra, ⟨txs, rfl⟩, -⟩, ⟨hrb, -, -⟩⟩ := hrv.inv2
+  obtain ⟨arr, j, harr, rfl, hj⟩ := arms_array_get h3
+  rw [hrb.inv_nat] at hyb
+  obtain ⟨hk', -⟩ := arrayOf_ok harr
+  rcases hk' with rfl | ⟨l, rfl, rfl⟩
+  · cases hra with
+    | array hl =>
+      obtain ⟨tw, htw, hw⟩ := hl.getElem? (by simpa using hj)
+      refine ⟨m + 2, tw, ?_, RepK.any hw⟩
+      simp [evalE, hxa, hyb, numIndexOf, htw]
+  · obtain ⟨ts, hts⟩ := hra.inv_list
+    exact absurd hts.symm (chainOf_ne_arr _ _)
+
 /-- `rt.listMap((x) => body, xs)` is `list_map` of a lambda whose body is `return b`: the
 parameter is bound nowhere in the environment (`unbound`), the element is of kind `any` at its
 type, and the body's value is of its type's kind (`Hof.lean`). -/
@@ -1965,6 +2015,18 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
             (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else if n == a then tyKind ta else cx.kind n })
               hT hG _ b body hb)
         · cases h
+      -- `xs[Number(i)]!`
+      · rename_i xs i hx
+        rw [hx]
+        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+        obtain ⟨⟨rfl, rfl⟩, hxs⟩ := h
+        obtain ⟨a1, a2, rfl⟩ : ∃ a b, as = [a, b] := by
+          match as, hxs with
+          | [a, b], _ => exact ⟨a, b, rfl⟩
+          | [], h => simp [chkEsK] at h
+          | [_], h => simp [chkEsK] at h
+          | _ :: _ :: _ :: _, h => simp [chkEsK] at h
+        exact ESimK.array_get (chkEsK_sim hT hG [.jarr, .any] [a1, a2] [xs, i] hxs)
       · cases h
   | _, .apply .., _, h | _, .lambda .., _, h => by simp [chkE] at h
 termination_by _ e _ _ => sizeOf e

@@ -28,6 +28,8 @@ What is *modelled* (trusted, each marked `-- model:`):
 * block scoping: `const`/`let` bind in the block, a block's bindings end with
   it, `switch` falls through without `break`, `continue` goes to the loop's
   start (ECMAScript, block statements, `switch`, `while`);
+* array reads `a[Number(i)]` at a `bigint` index (`numIndexOf`), and the non-null
+  assertion `e!`, which compiles to `e`;
 * assignment to a `const` is not checked here: the translator never assigns to
   a name it binds with `const` (its own check), and `tsc` rejects it besides.
 -/
@@ -133,6 +135,16 @@ def methodOf : TVal → String → List TVal → Option TVal
 
 def indexOf : TVal → TVal → Option TVal
   | .arr xs, .num i => some (xs[i]?.getD .undef)
+  | _, _ => none
+
+-- model: `a[Number(i)]`, an array read at a `bigint` index `i ≥ 0`: the element at `i`, or
+-- `undefined` past the end. An array's length is below 2^32 (ECMA-262, Array exotic objects,
+-- ArraySetLength), and `Number` of a `bigint` rounds to nearest (H6), monotonically and exactly
+-- below 2^53: an `i` below the length is read exactly, and one at or past it reads a number at
+-- or past it, so `undefined`. (The model's arrays carry no length bound, as in
+-- `hostOf .array_get_d`.)
+def numIndexOf : TVal → TVal → Option TVal
+  | .arr xs, .big n => if 0 ≤ n then some (xs[n.toNat]?.getD .undef) else none
   | _, _ => none
 
 def tagOfV : TVal → Option TVal
@@ -427,7 +439,11 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
     | .method e m args => do
       let r ← evalE tp d env e
       methodOf r m (← evalEs tp d env args)
-    | .index e i => do indexOf (← evalE tp d env e) (← evalE tp d env i)
+    -- an array read at `Number(i)` of a `bigint` (`numIndexOf`)
+    | .index e i =>
+      match i with
+      | .gcall "Number" [j] => do numIndexOf (← evalE tp d env e) (← evalE tp d env j)
+      | i => do indexOf (← evalE tp d env e) (← evalE tp d env i)
     | .arr items => do some (.arr (← evalEs tp d env items))
     | .obj tag props => do some (.obj tag (← evalProps tp d env props))
     | .kv1 k e => do some (.obj none [(k, ← evalE tp d env e)])
@@ -462,9 +478,12 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
     | .hof "optionMapT" [(x, _)] [u] _ body [o] => do
       optionMapTT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env o)
     | .hof .. => none
+    -- model: TypeScript's non-null assertion `e!` is erased when compiled (it checks types
+    -- only): its value is `e`'s
+    | .nonnull e => evalE tp d env e
     -- function values (and the forms only the unchecked part of a tree uses: a
     -- conditional, a key helper) are not modelled yet: no value
-    | .spread _ | .nonnull _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none
+    | .spread _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none
 
 /-- The values of a list of expressions, in order. -/
 def evalEs (tp : TProg) : Nat → Env → List TExpr → Option (List TVal)
