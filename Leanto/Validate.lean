@@ -72,11 +72,13 @@ def hintLemmas : List Name := [
 source's spelling and the transcription's meet: a `Char` or `UInt32` comparison
 as one of natural numbers (lowering compares `Char`s where `Char.isDigit`
 compares their `val`s), a `Char` built from its code point as `Char.ofNat` of
-it, `a == b` as `decide (a = b)`. -/
+it, `a == b` as `decide (a = b)`, the `BEq` lowering builds from `=` as
+`instBEqOfDecidableEq`, `List.beq` as `==`. -/
 def normalLemmas : List Name := [
   ``UInt32.le_iff_toNat_le, ``UInt32.lt_iff_toNat_lt, ``Char.toNat_val, ``Bool.beq_eq_decide_eq,
   `Correctness.Validate.Hints.char_le_iff, `Correctness.Validate.Hints.char_lt_iff,
   `Correctness.Validate.Hints.char_mk_eq_ofNat, `Correctness.Validate.Hints.char_ofNat_val,
+  `Correctness.Validate.Hints.beq_mk_decide, `Correctness.Validate.Hints.list_beq_eq,
   ``Nat.isValidChar, `Correctness.Validate.Hints.string_toListImpl]
 
 /-- Core functions a rung never unfolds: the logic every transcription shares,
@@ -189,10 +191,15 @@ The rungs:
   recursion, then the transcription's branches split one at a time, each
   closed as soon as it can be, unfolded once and by functional induction. -/
 def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Name := [])
-    (normal : List String := []) : List String := Id.run do
+    (normal : List String := []) (recursive : Bool := true) (explicit : Option Nat := none)
+    (libLemmas : List String := []) : List String := Id.run do
   let fs := toString f
   let gs := toString g
-  let argText := " ".intercalate ((List.range arity).map (s!"v{·}"))
+  -- functional induction takes the explicit arguments only (`theoremText`
+  -- names them `v<i>`; a type class's dictionary the IR passes is not one)
+  let argText := " ".intercalate ((List.range (explicit.getD arity)).map (s!"v{·}"))
+  -- with no recursion, there is no functional induction to try
+  let arity := if recursive then arity else 0
   -- `g` is a simp lemma only where it is not unfolded already: a recursive
   -- `g` unfolded by `simp_all` loops (up to the heartbeat limit)
   let simpSet := ", ".intercalate (gs :: "beq_iff_eq" :: lemmas)
@@ -212,9 +219,13 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
     s!"unfold {fs} {gs}; (repeat' split) <;> (try simp_all [{simpSetUnfolded}]) <;> (try rfl) <;> (try omega) <;> done"]
   -- the normal-form rungs: the inlined library functions unfolded everywhere
   -- (hypotheses too: functional induction states the source's conditions)
-  let unfold := if unfolds.isEmpty then "skip"
-    else s!"(try simp only [{", ".intercalate (unfolds.map (s!"{·}.eq_unfold"))}] at *)"
-  let normSet := ", ".intercalate ("beq_iff_eq" :: normal ++ lemmas)
+  -- and a library function's transcription turned back into the function
+  -- (`libLemmas` right to left): simp knows `List.beq` and `List.elem`, not
+  -- their transcriptions
+  let back := unfolds.map (s!"{·}.eq_unfold") ++ libLemmas.map (s!"← {·}")
+  let unfold := if back.isEmpty then "skip"
+    else s!"(try simp only [{", ".intercalate back}] at *)"
+  let normSet := ", ".intercalate ("beq_iff_eq" :: normal ++ lemmas.filter (!libLemmas.contains ·))
   -- the transcription's branches split first (`symm` puts it on the left,
   -- where `split` looks): each case closes as soon as `simp_all` can (with
   -- `let`s of the source's cases unfolded), or `omega` once the hypotheses
@@ -222,7 +233,7 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
   -- case's equation, instead of being split into overlapping cases
   let close := s!"first | (simp_all +zetaDelta [{normSet}]; done) | " ++
     s!"((try simp +zetaDelta [{normSet}] at *); omega) | split"
-  if !unfolds.isEmpty || !normal.isEmpty then
+  if !back.isEmpty || !normal.isEmpty then
     rungs := rungs ++ [
       s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); (try rfl); done",
       s!"unfold {fs} {gs}; {unfold}; symm; repeat' ({close})"]
@@ -230,6 +241,34 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
       rungs := rungs ++ [
         s!"{fi} <;> (try unfold {gs}) <;> {unfold} <;> symm <;> repeat' ({close})"]
   return rungs
+
+/-- Whether `f` is defined by recursion (structural or well-founded): its
+value, through its own auxiliary definitions, names itself, a `brecOn` or
+`WellFounded.fix`. Only then is functional induction a rung to try. -/
+def isRecursive (env : Environment) (f : Name) : Bool := Id.run do
+  let some (.defnInfo fd) := env.find? f | return false
+  let mut todo : List Expr := [fd.value]
+  let mut seen : NameSet := {}
+  while !todo.isEmpty do
+    let e := todo.head!
+    todo := todo.tail!
+    for c in e.getUsedConstants do
+      if c == f || c.getPrefix == `WellFounded then return true
+      if let .str _ s := c then
+        if s == "brecOn" || s == "_unary" || s == "_mutual" then return true
+      if c.getPrefix == f && !seen.contains c then
+        seen := seen.insert c
+        if let some (.defnInfo d) := env.find? c then todo := d.value :: todo
+  return false
+
+/-- Whether `f` is a library function: declared in Lean's own `Init`, `Std` or
+`Lean` (a callee lowering brought in, `List.beq`, `Option.bind`). -/
+def isLibrary (env : Environment) (f : Name) : Bool :=
+  match env.getModuleIdxFor? f with
+  | some i => match env.header.moduleNames[i.toNat]? with
+    | some m => [`Init, `Std, `Lean].contains m.getRoot
+    | none => false
+  | none => false
 
 /-- The command `theorem leantoValidate<k> : f = g`, proved by `tactic` (after
 `funext` of the arguments), with the `#print axioms` that checks it. -/
@@ -752,6 +791,8 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
   -- the proofs, callees first (`printed` is in elaboration order): a proved
   -- equation is a simp lemma for the callers after it
   let mut proved : Array String := #[]
+  -- the proved equations of library functions (`isLibrary`)
+  let mut provedLib : Array String := #[]
   let mut k := 0
   -- each Lean mutual block's joint proof, by its first function: its index
   -- and the block, or none when it was not found
@@ -825,14 +866,17 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
           k := k + 1
           continue
     let normal := (normalLemmas.filter env.contains).map toString
-    for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal do
-      let bs := if f.typeParams.isEmpty then none
-        else (env.find? f.name).map (Transcribe.binderKinds ·.type)
+    let bs := if f.typeParams.isEmpty then none
+      else (env.find? f.name).map (Transcribe.binderKinds ·.type)
+    let explicit := bs.map fun bs => (bs.filter (· == .explicit)).length
+    for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
+        (isRecursive env f.name) explicit (provedLib.toList.filter lemmas.contains) do
       let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
       let v ← verdictOf f.name r
       if v.proved then
         env := env'
         proved := proved.push s!"leantoValidate{k}"
+        if isLibrary env f.name then provedLib := provedLib.push s!"leantoValidate{k}"
         verdict := v
         break
       verdict := { v with why := "no proof of the transcription by the automation" }

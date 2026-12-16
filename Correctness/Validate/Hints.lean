@@ -19,7 +19,9 @@ Each is proved here, with no assumption beyond Lean's own definitions.
   which `Char.toNat` of a literal reduces to a number; `char_mk_eq_ofNat`,
   `char_ofNat_val`: a `Char` built from its code point (`Char.toUpper`) is
   `Char.ofNat` of it, as lowering writes it, and a literal's code point is a
-  number (its validity is decided by `Nat.isValidChar`); `String.toListImpl` is
+  number (its validity is decided by `Nat.isValidChar`); `beq_mk_decide`,
+  `list_beq_eq`: the equality lowering builds from `=` is the instance Lean
+  derives from `DecidableEq`, and `List.beq` is `==` on lists; `String.toListImpl` is
   `String.toList` (Lean's `csimp` lemma, turned to rewrite towards the source).
 * `forIn_array_foldl`: a `for` loop over an `Array` that only yields an
   accumulator is `Array.foldl`. This is the shape of `Fixtures.ArrayLoops.sumArr`,
@@ -58,6 +60,11 @@ theorem char_ofNat_val (n : Nat) (h : n.isValidChar) : (Char.ofNat n).val = UInt
   apply UInt32.toNat_inj.mp
   have : n < 4294967296 := by unfold Nat.isValidChar at h; omega
   simp [UInt32.toNat_ofNatLT, Nat.mod_eq_of_lt this]
+
+theorem beq_mk_decide {α : Type} [DecidableEq α] :
+    (BEq.mk fun a b : α => decide (a = b)) = instBEqOfDecidableEq := rfl
+
+theorem list_beq_eq {α : Type} [BEq α] (a b : List α) : List.beq a b = (a == b) := rfl
 
 theorem string_toListImpl (s : String) : String.toListImpl s = s.toList :=
   String.toList_eq_toListImpl ▸ rfl
