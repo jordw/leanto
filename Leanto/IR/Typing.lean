@@ -457,6 +457,20 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | tmapSetAny (k : Ty) : Sig (.tmap .set_any) [.tmap k .unit, .fn [k] .bool] .bool
   | tmapSetAll (k : Ty) : Sig (.tmap .set_all) [.tmap k .unit, .fn [k] .bool] .bool
 
+/-- A `HashMap`/`HashSet` key type whose keys the typing theorem covers:
+scalars a key holds as themselves, and pairs of them
+(Correctness/Eval/TypingMapKey.lean). -/
+def keyTy : Ty → Bool
+  | .nat | .int | .uint _ | .sint _ | .bool | .string | .char | .bounded _ => true
+  | .prod a b => keyTy a && keyTy b
+  | _ => false
+
+/-- Every `HashMap` type at the top of a signature has a covered key type. -/
+def mapKeysOk (ts : List Ty) : Bool :=
+  ts.all fun t => match t with
+    | .map k _ => keyTy k
+    | _ => true
+
 /-- The program's `Inhabited` is the structure `list_get_bang` reads: one
 type parameter, one field `default` of that type. -/
 def Env.inhabitedOk (E : Env) : Bool :=
@@ -715,6 +729,8 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     -- `xs[i]!` past the end reads the dictionary's `default`
     if (match op with | .list_get_bang => true | _ => false) && !E.inhabitedOk then
       throw "list_get_bang: the program's Inhabited is not a structure with one field default"
+    if !mapKeysOk (r :: ts) then
+      throw s!"primitive {op.name}: a map keyed by {tysText' (r :: ts)} (only scalar and pair keys are covered)"
     checkOperands E Γ op 0 args ts pre
     pure r
   | .apply f args => do
