@@ -284,7 +284,7 @@ Go, after its links of 2026-12-15 and 2026-12-16 (this branch; the same command,
 | Go, main before this round (362 of 984, 36.8%) | **44** | 318 | transcription 439, runtime 158, passes 25 |
 | Go, now | **44** (4.5%) | **427** | transcription 439, runtime 49 (a primitive with no link: `float_of_scientific` 5, `float_to_int64` 3, `float_to_int32` 2, `float_pow` 2, `float_of_nat` 2, `sint8_and` 2 (the `sint8/16/32` shifts, `pow`, `abs`, `neg`, `not`, bit operations, `to_uint`), `i53_*` 2, `float_min`/`max`/`round`/`is_finite`/`to_uint*`/`of_int`/`to_string`, 1 each), passes 25 |
 
-That is **471 of 984** (47.9%): 178 before the 2026-12-15 round, 362 on main, 471 now.
+That is **471 of 984** (47.9%; measured 2026-12-16 on branch commit 7e213e4a, main 3f8dfe2d's tree plus the transcription work not yet merged): 178 before the 2026-12-15 round, 362 on main, 471 now.
 The 109 functions this round freed are all in the hypothesis bucket: their types
 (`Float`, `intN`, `Array`) are outside the denotation of link 1, so none of them
 moved the no-hypothesis count. No hash or tree map primitive appears among the unlinked primitives of any
