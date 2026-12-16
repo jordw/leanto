@@ -87,7 +87,11 @@ theorem valid_pyGP {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet
 
 /-- **Python, end to end.** On arguments whose every list or array parameter gets a
 list or an array (as the encoding of a Lean value does), converted to their types as
-the exported function's wrapper does. -/
+the exported function's wrapper does: the checked Python means what the IR means, which
+is the Lean function's value; every function a call reaches has its checked tree; every
+primitive evaluated is linked to its Python spelling (`PyLink`); and every list/array
+conversion the printer writes at a binding computes `Eval.coerce` on either form
+(`PyCoerceSpelled`). -/
 theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name} {f : Name}
     {F : LeanFn} (hS : pyOkSetValid p trees S = true) (hok : pyE2eOk p S f = true)
     (hval : F.fn = F.fnIr) (hT : TranscriptionFaithful p f F) :
@@ -99,7 +103,7 @@ theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {S : Std.Hash
         evalCallP p (pyGP trees S) pf (List.zipWith coerce (dec.params.map (·.2)) (F.encA a)) fuel = .ok v →
           v = F.encB (F.fn a)) ∧
       (∀ g ∈ reach p f, ∃ pg, pyGP trees S g = some pg) ∧
-      (∀ op ∈ primsOf p (reach p f), PyLink op) := by
+      (∀ op ∈ primsOf p (reach p f), PyLink op) ∧ PyCoerceSpelled := by
   simp only [pyE2eOk, Bool.and_eq_true, List.all_eq_true] at hok
   obtain ⟨⟨hf, hreach⟩, hprims⟩ := hok
   obtain ⟨dec, pf, hd, ht, hn, hchk, -⟩ := pyCheckedOne_spec (okSet_checked hS hf)
@@ -111,7 +115,7 @@ theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {S : Std.Hash
     have := py_eval_eq_ir_conv (valid_pyGP hS) (pf := pf) (dec := dec) (by rw [hn]; exact hd)
       hchk (F.encA a) hl fuel
     rw [this, hn]
-  refine ⟨pf, dec, hgp, hd, heq, ?_, ?_, ?_⟩
+  refine ⟨pf, dec, hgp, hd, heq, ?_, ?_, ?_, pyCoerceLink⟩
   · intro a fuel v hl h
     rw [heq a fuel hl] at h
     exact lean_value hval hT h
@@ -176,8 +180,8 @@ theorem py_end_to_end_den {p : Program} {trees : Std.HashMap Name PFn} {S : Std.
             (List.zipWith coerce (dec.params.map (·.2)) (Leanto.Denote.encs U.M sem.ps a)) fuel = .ok v →
           v = Leanto.Denote.enc U.M sem.r (fn a)) ∧
       (∀ g ∈ reach p f, ∃ pg, pyGP trees S g = some pg) ∧
-      (∀ op ∈ primsOf p (reach p f), PyLink op) := by
-  obtain ⟨pf, dec, hgp, hd, heq, hv, hr, hl⟩ :=
+      (∀ op ∈ primsOf p (reach p f), PyLink op) ∧ PyCoerceSpelled := by
+  obtain ⟨pf, dec, hgp, hd, heq, hv, hr, hl, hc⟩ :=
     py_end_to_end (F := LeanFn.ofSem sem fn) hS hok hval (transcription_faithful hG hf fn)
   -- the parameters' covered types are `sem.ps`
   have hpar : ∀ a, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2))
@@ -196,7 +200,7 @@ theorem py_end_to_end_den {p : Program} {trees : Std.HashMap Name PFn} {S : Std.
         exact encs_seq' dec.params Γ hΓ sem.ps hps a
       · cases hden
   exact ⟨pf, dec, hgp, hd, fun a fuel => heq a fuel (hpar a),
-    fun a fuel v h => hv a fuel v (hpar a) h, hr, hl⟩
+    fun a fuel v h => hv a fuel v (hpar a) h, hr, hl, hc⟩
 
 end Correctness.EndToEnd.Py
 

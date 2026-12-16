@@ -1,4 +1,5 @@
 import Correctness.Runtime.Python
+import Correctness.Runtime.PyCons
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.PyPrims
 
@@ -218,6 +219,68 @@ theorem rt_list_of_eq (t : List Val) : rt_list_of t = t := by
   induction t with
   | nil => rfl
   | cons x t ih => simp [ih]
+
+/-! ## The conversions at a binding
+
+Where a value is bound at a `List` or `Array` type (a `let`, a `var`, an argument, a field,
+a `return`) the IR's evaluator converts a list to an array and back (`Eval.coerce`), and the
+printer writes a conversion (`Python.bindE`): `rt.list_of(x)` or `tuple(x)` when it knows
+`x` is of the other kind, else `rt.as_list(x)` or `rt.as_array(x)`. The Python semantics
+evaluates such a node as `coerce` (Correctness/Target/Py/Sem.lean, `boundP`); `pyCoerceLink`
+proves each spelling returns that value on *either* form, so nothing rests on the printer
+knowing the kind. -/
+
+/- source: runtime/py/leanto_rt/__init__.py
+def as_list[A](xs: Seq[A]) -> List[A]:
+    """A sequence bound where its type is a `List` (`Eval.coerce`)."""
+    t = _arr(xs)
+    return list_of(t) if t is not None else cast("List[A]", xs)
+-/
+/-- `rt.as_list(xs)`: a chain. -/
+def rt_as_list : PySeq → List Val
+  | .tuple t => rt_list_of t
+  | .chain xs => xs
+
+/- source: runtime/py/leanto_rt/__init__.py
+def as_array[A](xs: Seq[A]) -> tuple[A, ...]:
+    """A sequence bound where its type is an `Array` (`Eval.coerce`), or read by
+    an array primitive (`arrayOf`)."""
+    t = _arr(xs)
+    return t if t is not None else tuple(cast("List[A]", xs))
+-/
+/-- `rt.as_array(xs)`: a tuple. -/
+def rt_as_array : PySeq → List Val
+  | .tuple t => t
+  | .chain xs => Correctness.Runtime.PyCons.tupleOf xs
+
+-- model: `list(it)` is the list of the items iterating `it` yields, in order (Python
+-- reference, built-in `list`); a chain iterates as `Cons.__iter__` (Correctness/Runtime/PyCons.lean).
+def pyListOfIter (it : List Val) : List Val := it
+
+/-- `rt.list_of(xs)` (quoted above) on either form: of a chain it walks `list(xs)`. -/
+def rt_list_of_seq : PySeq → List Val
+  | .tuple t => rt_list_of t
+  | .chain xs => rt_list_of (pyListOfIter (Correctness.Runtime.PyCons.iter xs))
+
+/-- `tuple(xs)` on either form: a tuple's items, or a chain's, iterated. -/
+def py_tuple_seq : PySeq → List Val
+  | .tuple t => Correctness.Runtime.PyCons.pyTuple t
+  | .chain xs => Correctness.Runtime.PyCons.tupleOf xs
+
+/-- **The conversions' spellings compute `Eval.coerce`** (`pyCoerceLink`), on a tuple (an IR array) and on a
+chain (an IR list) alike: at a `List` type `rt.as_list` and `rt.list_of` give the chain of
+the IR's list, at an `Array` type `rt.as_array` and `tuple` the tuple of the IR's array. -/
+def PyCoerceSpelled : Prop :=
+    (∀ (e : Ty) (s : PySeq), coerce (.list e) s.val = (PySeq.chain (rt_as_list s)).val ∧
+      coerce (.list e) s.val = (PySeq.chain (rt_list_of_seq s)).val) ∧
+    (∀ (e : Ty) (s : PySeq), coerce (.array e) s.val = (PySeq.tuple (rt_as_array s)).val ∧
+      coerce (.array e) s.val = (PySeq.tuple (py_tuple_seq s)).val)
+
+theorem pyCoerceLink : PyCoerceSpelled := by
+  refine ⟨fun e s => ?_, fun e s => ?_⟩ <;> cases s <;>
+    simp [PySeq.val, coerce, rt_as_list, rt_list_of_seq, rt_as_array, py_tuple_seq, rt_list_of_eq,
+      pyListOfIter, Correctness.Runtime.PyCons.iter_eq, Correctness.Runtime.PyCons.tupleOf_eq,
+      Correctness.Runtime.PyCons.pyTuple]
 
 theorem arms_seq1 {op : Prim} {f : List Val → Bool → Val}
     (hbody : ∀ {ap : Val → List Val → EvalM Val} {a : Val}, evalPrimArms ap op [a] =
@@ -601,6 +664,10 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py
+
+/-- info: 'Correctness.EndToEnd.Py.pyCoerceLink' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.Py.pyCoerceLink
 
 /-- info: 'Correctness.EndToEnd.Py.pyLink_of_linked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
