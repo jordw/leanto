@@ -57,6 +57,10 @@ inductive Binder where
   | implicit
   | inst
   | explicit
+  /-- an explicit binder of a proposition (`hsz : xs.size = ys.size`): erased
+  in the IR, given at a call by `(by first | assumption | omega)`
+  (`binderKindsP`) -/
+  | proof
   deriving Inhabited, BEq
 
 /-- The binders of a Lean type (its syntactic `∀`s), in order. -/
@@ -64,6 +68,24 @@ def binderKinds : Expr → List Binder
   | .forallE _ d b bi =>
     (if bi.isExplicit then .explicit else if bi.isInstImplicit then .inst
      else if d.isSort then .typeParam else .implicit) :: binderKinds b
+  | _ => []
+
+/-- Whether a binder's type is a proposition, read from its head: an equation,
+an order, a membership or a connective (the proofs lowering erases from a
+library function's signature, `Array.isEqvAux`'s `hsz` and `h`). -/
+def isPropHead (d : Expr) : Bool :=
+  match d.getAppFn with
+  | .const c _ => [``Eq, ``Ne, ``LE.le, ``LT.lt, ``GE.ge, ``GT.gt, ``Not, ``And, ``Or, ``Iff,
+      ``Membership.mem, ``True, ``False].contains c
+  | _ => false
+
+/-- `binderKinds`, with an explicit binder of a proposition a `.proof`: for a
+function's signature (`Sig`), whose IR has no parameter for it. -/
+def binderKindsP : Expr → List Binder
+  | .forallE _ d b bi =>
+    (if bi.isExplicit then (if isPropHead d then .proof else .explicit)
+     else if bi.isInstImplicit then .inst
+     else if d.isSort then .typeParam else .implicit) :: binderKindsP b
   | _ => []
 
 /-- A Lean function a primitive is transcribed to: from `Lower/Prims.lean`. -/
@@ -170,7 +192,7 @@ the IR's parameters are the Lean signature's explicit binders, or its instance
 and explicit binders, in order; its type parameters are the implicit binders
 whose type is a universe, in order. -/
 def sigOf (f : IR.FnDecl) (type : Expr) : Except String Sig := do
-  let bs := binderKinds type
+  let bs := binderKindsP type
   let tps := (bs.filter (· == .typeParam)).length
   unless tps == f.typeParams.length do
     throw s!"signature: {f.typeParams.length} type parameters in the IR, {tps} implicit type binders in Lean"
@@ -603,6 +625,9 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
           rest := r
           s := s ++ s!" ({← valText env a (wants.head?.getD none)})"
           wants := wants.drop 1
+        -- an erased proof: from the context (an `if`'s hypothesis, a
+        -- parameter) or by arithmetic, else the definition does not elaborate
+        | .proof => s := s ++ " (by first | assumption | omega)"
       unless rest.isEmpty do throw s!"call {f}: more arguments than its signature"
       pure (s ++ ")")
   | .prim op args => primText env op.name args want
@@ -715,7 +740,7 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
     for b in c.binders do
       match b with
       | .typeParam | .implicit => out := out ++ " _"
-      | .inst | .explicit =>
+      | .inst | .explicit | .proof =>
         let a :: r := rest | throw s!"prim {name}: fewer arguments than its Lean function"
         rest := r
         out := out ++ s!" ({← valText env a})"
@@ -807,7 +832,10 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
       let env' := { env with bytes := env.bytes.insert n }
       return s!"(let {ident n} : {root "ByteArray"} := {← valText env e (some "ByteArray")}; {← blockText env' depth rest})"
     let rhs ← valTextTy env e (some ty)
-    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
+    -- the rest of the block knows `n`'s type, even where the function binds
+    -- the name at another type elsewhere (`Env.vars` then has none)
+    let env' := { env with vars := env.vars.insert n (some ty) }
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env' depth rest})"
   -- `declare n` and an `if` or `match` each of whose paths ends by assigning
   -- `n` (and only `n`): lowering's form of a `let` whose value branches
   | .declare n ty :: s@(.if_ ..) :: rest | .declare n ty :: s@(.match_ ..) :: rest => do
@@ -1110,7 +1138,8 @@ partial def valBlockReturn (env : Env) : List IR.Stmt → Except String String
   | [.return_ e] => valText env e (some "ByteArray")
   | .let_ n ty e :: rest => do
     let rhs ← valTextTy env e (some ty)
-    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← valBlockReturn env rest})"
+    let env' := { env with vars := env.vars.insert n (some ty) }
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← valBlockReturn env' rest})"
   | _ => throw "signature: a ByteArray result from a body other than lets and one return"
 
 /-- Which explicit parameters of the Lean type `type` are `ByteArray`s, and
@@ -1205,6 +1234,7 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
     let mut binders := ""
     let mut ps := f.params
     let mut tps := f.typeParams
+    let mut proofs := 0
     for b in sig.binders do
       match b with
       | .typeParam =>
@@ -1222,6 +1252,10 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
         let (p, t) :: rest := ps | throw "signature: more explicit binders than IR parameters"
         ps := rest
         binders := binders ++ s!" ({ident p} : {← tyText env t})"
+      -- a proof the IR erased: named, so the calls in the body find it
+      | .proof =>
+        binders := binders ++ s!" hp{proofs}"
+        proofs := proofs + 1
     return loopDef ++ s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
   let mut binders := ""
   for (p, t) in f.params do

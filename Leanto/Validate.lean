@@ -324,7 +324,7 @@ def theoremText (k : Nat) (f g : Name) (arity : Nat) (tactic : String)
       let mut j := 0
       for b in bs do
         match b with
-        | .explicit => out := out ++ [s!"v{i}"]; i := i + 1
+        | .explicit | .proof => out := out ++ [s!"v{i}"]; i := i + 1
         | _ => out := out ++ [s!"t{j}"]; j := j + 1
       return out
     let intro := if names.isEmpty then "" else s!"  funext {" ".intercalate names}\n"
@@ -946,8 +946,8 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
           continue
     let normal := (normalLemmas.filter env.contains).map toString ++ enumLemmas
     let bs := if f.typeParams.isEmpty then none
-      else (env.find? f.name).map (Transcribe.binderKinds ·.type)
-    let explicit := bs.map fun bs => (bs.filter (· == .explicit)).length
+      else (env.find? f.name).map (Transcribe.binderKindsP ·.type)
+    let explicit := bs.map fun bs => (bs.filter (fun b => b == .explicit || b == .proof)).length
     for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
         (isRecursive env f.name) explicit (provedLib.toList.filter lemmas.contains)
         (some (f.name.str "loopv1_ir") |>.filter env.contains) do
