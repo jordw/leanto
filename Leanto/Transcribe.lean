@@ -83,6 +83,10 @@ structure PrimFn where
   /-- the head constant of its result type: the container it builds, which
   picks a function where the arguments do not (`list_range n` at an `Array`) -/
   ret : String := "?"
+  /-- whether Lean deprecates it, or it is an implementation (`String.toListImpl`):
+  another function of the primitive is printed when there is one, so the
+  transcription reads as the source does (`String.toList`, `String.ofList`) -/
+  avoid : Bool := false
 
 /-- The head constant of a type: its name, `→` for a function type, `?` for a
 type variable or anything else. -/
@@ -116,8 +120,10 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
           k := k + 1
           hs := hs ++ [headName d.type]
       pure (k, body.getAppFn.isConstOf ``Decidable, hs, headName body)
+    let avoid := Lean.Linter.isDeprecated (← getEnv) n ||
+      (match n with | .str _ s => s.endsWith "Impl" | _ => false)
     m := m.insert p.name ((m.getD p.name #[]).push
-      { fn := n, arity, decidable, heads, binders := binderKinds ci.type, ret })
+      { fn := n, arity, decidable, heads, binders := binderKinds ci.type, ret, avoid })
   return m
 
 /-- One constructor of a user type, as Lean declares it: its Lean name, and its
@@ -280,6 +286,7 @@ partial def choosePrim (env : Env) (name : String) (args : List IR.Expr) (want :
     | (none, _) => true
   let fits := if mapArg && !exact.isEmpty then exact else fits
   let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
+  let fits := if fits.any (!·.avoid) then fits.filter (!·.avoid) else fits
   let fits := match want with
     | some w => if fits.any (fun (c : PrimFn) => c.ret == w) then fits.filter (fun (c : PrimFn) => c.ret == w) else fits
     | none => fits
@@ -395,11 +402,12 @@ def litText : IR.Lit → Except String String
   | .unit => pure "()"
   -- a `Char` is its code point: `Char.ofNat` of it (the value the literal is)
   | .char c => pure s!"({root "Char.ofNat"} {c.toNat})"
-  -- `Int8.ofInt` and the wider ones: the signed value, wrapped as the type does
-  | .sint 8 n => pure s!"({root "Int8.ofInt"} ({n}))"
-  | .sint 16 n => pure s!"({root "Int16.ofInt"} ({n}))"
-  | .sint 32 n => pure s!"({root "Int32.ofInt"} ({n}))"
-  | .sint 64 n => pure s!"({root "Int64.ofInt"} ({n}))"
+  -- a signed literal as the source writes it: `(5 : Int64)`, `(-1 : Int8)`
+  -- (`OfNat` and `Neg`, which wrap as `Int64.ofInt` does)
+  | .sint 8 n => pure s!"({n} : {root "Int8"})"
+  | .sint 16 n => pure s!"({n} : {root "Int16"})"
+  | .sint 32 n => pure s!"({n} : {root "Int32"})"
+  | .sint 64 n => pure s!"({n} : {root "Int64"})"
   | .sint _ _ => throw "literal sint of this width has no transcription yet"
   -- a `Float` by its IEEE-754 bits, through `Float.ofBits` (the lowering's own fold)
   | .float bits => pure s!"({root "Float.ofBits"} ({bits} : {root "UInt64"}))"
@@ -421,6 +429,23 @@ def propForm? (env : Env) (op : String) : Option (Name × String) :=
 /-- The Nat operations written as their notation (the same functions). -/
 def infixNat : List (Name × String) := [
   (``Nat.add, "+"), (``Nat.sub, "-"), (``Nat.mul, "*"), (``Nat.div, "/"), (``Nat.mod, "%")]
+
+/-- The `Int` and fixed-width operations written as their notation: each is
+the function its notation's instance unfolds to (`Int.ediv` is `/`, `UInt32.land`
+is `&&&`), checked by `rfl` for every entry (Correctness/Validate/Infix.lean),
+so the printed term is the same function and reads as the source does. -/
+def infixOps : List (Name × String) := Id.run do
+  let mut out : List (Name × String) := [
+    (``Int.add, "+"), (``Int.sub, "-"), (``Int.mul, "*"), (``Int.ediv, "/"), (``Int.emod, "%")]
+  for t in [`UInt8, `UInt16, `UInt32, `UInt64, `Int8, `Int16, `Int32, `Int64] do
+    for (f, sym) in [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%"),
+        ("land", "&&&"), ("lor", "|||"), ("xor", "^^^"), ("shiftLeft", "<<<"), ("shiftRight", ">>>")] do
+      out := out ++ [(.str t f, sym)]
+  return out
+
+/-- The negations written as `-x` (the same functions, Correctness/Validate/Infix.lean). -/
+def prefixNeg : List Name :=
+  [``Int.neg, ``Int8.neg, ``Int16.neg, ``Int32.neg, ``Int64.neg]
 
 /-- The statement kinds the printer does not transcribe (for a reason). -/
 def stmtKind : IR.Stmt → String
@@ -694,6 +719,16 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   if let [a, b] := args then
     if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
       return s!"({← argText 0 a} {sym} {← argText 1 b})"
+    -- `Int` and fixed-width: the type written out when both are literals
+    -- (`(65 - 97 : UInt32)`), which nothing else would fix
+    if let some (_, sym) := infixOps.find? (·.1 == f.fn) then
+      let lit : IR.Expr → Bool := fun | .lit _ => true | _ => false
+      if lit a && lit b then
+        return s!"({← argText 0 a} {sym} {← argText 1 b} : {root (toString f.fn.getPrefix)})"
+      return s!"({← argText 0 a} {sym} {← argText 1 b})"
+  if let [a] := args then
+    if prefixNeg.contains f.fn then
+      return s!"(-{← argText 0 a})"
   let mut out := s!"({root (toString f.fn)}"
   let mut i := 0
   for a in args do
