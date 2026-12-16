@@ -35,6 +35,16 @@ instance : Enc UInt16 := ⟨fun x => .nat x.toNat⟩
 instance : Enc UInt32 := ⟨fun x => .nat x.toNat⟩
 instance : Enc UInt64 := ⟨fun x => .nat x.toNat⟩
 
+/-! ## Types, as the code's labels name them (for printers: the meaning ignores them) -/
+
+inductive Ty where
+  | nat | int | u (w : Nat) | str | char | arr (t : Ty) | data (label : String)
+  deriving DecidableEq, Repr, Inhabited
+
+def Ty.key : Ty → String
+  | .nat => "Nat" | .int => "Int" | .u w => "UInt" ++ Nat.repr w | .str => "String" | .char => "Char"
+  | .arr t => "Array<" ++ t.key ++ ">" | .data l => l
+
 /-! ## Operations -/
 
 /-- The operations a language provides. `w`: 8, 16, 32 or 64 bits, unsigned. -/
@@ -44,7 +54,7 @@ inductive Op where
   | uOfNat (w : Nat) | uToNat (w : Nat) | uAdd (w : Nat) | uSub (w : Nat) | uMul (w : Nat)
   | uXor (w : Nat) | uShr (w : Nat)
   | strEq | strLt | strAppend | strChars | strOfChars | natRepr | charToNat | charOfNat
-  | arrEmpty | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList
+  | arrEmpty (t : Ty) | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList
   deriving Repr, DecidableEq, Inhabited
 
 def vBool (b : Bool) : V := enc b
@@ -98,7 +108,7 @@ def Op.run : Op → List V → Option V
   | .natRepr, [.nat a] => some (.str (Nat.repr a))
   | .charToNat, [.nat a] => some (.nat a)
   | .charOfNat, [.nat a] => some (.nat (Char.ofNat a).toNat)
-  | .arrEmpty, [] => some (.arr [])
+  | .arrEmpty _, [] => some (.arr [])
   | .arrSize, [.arr xs] => some (.nat xs.length)
   | .arrGet, [.arr xs, .nat i] => xs[i]?
   | .arrSet, [.arr xs, .nat i, x] => if i < xs.length then some (.arr (xs.set i x)) else none
@@ -247,7 +257,7 @@ theorem Op.arrToList_ok {α} [Enc α] (xs : Array α) : Op.arrToList.run [enc xs
   induction xs.toList with
   | nil => rfl
   | cons x t ih => exact congrArg (fun r => V.con 1 [enc x, r]) ih
-theorem Op.arrEmpty_ok {α} [Enc α] : Op.arrEmpty.run [] = some (enc (#[] : Array α)) := rfl
+theorem Op.arrEmpty_ok {α} [Enc α] (t : Ty) : (Op.arrEmpty t).run [] = some (enc (#[] : Array α)) := rfl
 theorem Op.arrSize_ok {α} [Enc α] (xs : Array α) : Op.arrSize.run [enc xs] = some (enc xs.size) := by
   simp [Op.run, enc]
 theorem Op.arrGet_ok {α} [Enc α] (xs : Array α) (i : Nat) (h : i < xs.size) :
