@@ -434,7 +434,22 @@ partial def blockWhy : List IR.Stmt → Option String
   | .let_ _ ty e :: rest =>
     if (Denote.ofTy ty).isNone then some s!"let of {tyWhy ty}" else
     (exprWhy e).orElse fun _ => blockWhy rest
+  | .declare n ty :: st :: rest@(_ :: _) =>
+    if (Denote.ofTy ty).isNone then some s!"declare of {tyWhy ty}" else
+    (valWhy n [st]).orElse fun _ => blockWhy rest
   | s :: _ => some s!"form {Transcribe.stmtKind s}"
+
+/-- The first construct outside the denotation of a block that gives the
+declared `n` its value (`Denote.denV`). -/
+partial def valWhy (n : String) : List IR.Stmt → Option String
+  | [.assign [(m, e)]] =>
+    if m == n && Denote.freshE n e then exprWhy e
+    else some s!"form declare: an assignment that reads {n} or makes a closure"
+  | [.if_ c t e] =>
+    if Denote.freshE n c then (exprWhy c).orElse fun _ => (valWhy n t).orElse fun _ => valWhy n e
+    else some s!"form declare: a condition that reads {n} or makes a closure"
+  | s :: _ => some s!"form declare: a {Transcribe.stmtKind s} in a branch that assigns {n}"
+  | [] => some s!"form declare: a branch that does not assign {n}"
 end
 
 /-- The term `x.2.2…1` that is the `i`-th argument of an uncurried tuple. -/

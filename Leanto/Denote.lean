@@ -707,7 +707,7 @@ def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List 
     match hs with
     | some [.option u] => some ⟨[.option u], fun x => Option.isNone x.1⟩
     | _ => none
-  | .option_none, .option u => some ⟨[], fun _ => Option.none⟩
+  | .option_none, .option _ => some ⟨[], fun _ => Option.none⟩
   | .list_take, .list u => some ⟨[.nat, .list u], fun x => List.take x.1 x.2.1⟩
   | .list_dropn, .list u => some ⟨[.nat, .list u], fun x => List.drop x.1 x.2.1⟩
   | .list_head_d, u => some ⟨[.list u, u], fun x => List.headD x.1 x.2.1⟩
@@ -993,6 +993,61 @@ def natLitsOf : Prim → Option Nat
   | .uint b o => if o = "of_nat" then none else some b
   | _ => none
 
+/-- An `if` on `c` between `gt` and `ge`, as the transcription prints it
+(Transcribe.condText): a `Nat` or `Int` comparison, or a loop cursor's test, as
+the proposition it decides, any other Boolean as `c = true`. `dE` denotes the
+condition and its operands. -/
+def condIf (G : Fns U) {Γ : Cx} {r : STy} (dE : (u : STy) → Expr → Option (Ctx U.M Γ → u.T U.M))
+    (c : Expr) (gt ge : Ctx U.M Γ → (r.T U.M)) : Option (Ctx U.M Γ → (r.T U.M)) :=
+  match c with
+  | .prim op [a, b] =>
+    if isNatCmp op then
+      match dE .nat a, dE .nat b with
+      | some ga, some gb => natIf op ga gb gt ge
+      | _, _ => none
+    else if isIntCmp op then
+      match dE .int a, dE .int b with
+      | some ga, some gb => intIf op ga gb gt ge
+      | _, _ => none
+    -- a loop cursor's test, printed as the proposition it decides
+    -- (Transcribe.condText): `i < k`, `xs.size ≤ i` or `xs.length ≤ i`
+    else if op = .index_lt then
+      match dE .nat a, dE .nat b with
+      | some ga, some gb => some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
+      | _, _ => none
+    else if op = .list_done then
+      match synTy G Γ a with
+      | some (.array u) =>
+        match dE (.array u) a, dE .nat b with
+        | some ga, some gb => some fun ρ => if _h : (ga ρ).size ≤ gb ρ then gt ρ else ge ρ
+        | _, _ => none
+      | some (.list u) =>
+        match dE (.list u) a, dE .nat b with
+        | some ga, some gb => some fun ρ => if _h : (ga ρ).length ≤ gb ρ then gt ρ else ge ρ
+        | _, _ => none
+      | _ => none
+    else boolIf (dE .bool (.prim op [a, b])) gt ge
+  | c => boolIf (dE .bool c) gt ge
+
+/-- `e` reads no local `n` and makes no closure: it evaluates the same with a
+binding of `n` in front of its environment (`declare n`'s, before `n` is
+assigned). -/
+def freshE (n : String) : Expr → Bool
+  | .var m => m != n
+  | .lit _ => true
+  | .call _ args | .prim _ args => freshEs n args
+  | .apply f args => freshE n f && freshEs n args
+  | .field e _ => freshE n e
+  | .construct _ _ fs => freshFs n fs
+  | .lambda .. => false
+where
+  freshEs (n : String) : List Expr → Bool
+    | [] => true
+    | e :: es => freshE n e && freshEs n es
+  freshFs (n : String) : List (String × Expr) → Bool
+    | [] => true
+    | (_, e) :: fs => freshE n e && freshFs n fs
+
 mutual
 
 /-- The Lean function an expression denotes at type `t` in context `Γ`. -/
@@ -1201,36 +1256,7 @@ def denB (G : Fns U) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option 
   | k + 1, Γ, [.return_ e], r => denE G k Γ e r
   | k + 1, Γ, [.if_ c t e], r =>
     match denB G k Γ t r, denB G k Γ e r with
-    | some gt, some ge =>
-      match c with
-      | .prim op [a, b] =>
-        if isNatCmp op then
-          match denE G k Γ a .nat, denE G k Γ b .nat with
-          | some ga, some gb => natIf op ga gb gt ge
-          | _, _ => none
-        else if isIntCmp op then
-          match denE G k Γ a .int, denE G k Γ b .int with
-          | some ga, some gb => intIf op ga gb gt ge
-          | _, _ => none
-        -- a loop cursor's test, printed as the proposition it decides
-        -- (Transcribe.condText): `i < k`, `xs.size ≤ i` or `xs.length ≤ i`
-        else if op = .index_lt then
-          match denE G k Γ a .nat, denE G k Γ b .nat with
-          | some ga, some gb => some fun ρ => if _h : ga ρ < gb ρ then gt ρ else ge ρ
-          | _, _ => none
-        else if op = .list_done then
-          match synTy G Γ a with
-          | some (.array u) =>
-            match denE G k Γ a (.array u), denE G k Γ b .nat with
-            | some ga, some gb => some fun ρ => if _h : (ga ρ).size ≤ gb ρ then gt ρ else ge ρ
-            | _, _ => none
-          | some (.list u) =>
-            match denE G k Γ a (.list u), denE G k Γ b .nat with
-            | some ga, some gb => some fun ρ => if _h : (ga ρ).length ≤ gb ρ then gt ρ else ge ρ
-            | _, _ => none
-          | _ => none
-        else boolIf (denE G k Γ (.prim op [a, b]) .bool) gt ge
-      | c => boolIf (denE G k Γ c .bool) gt ge
+    | some gt, some ge => condIf G (fun u x => denE G k Γ x u) c gt ge
     | _, _ => none
   | k + 1, Γ, [.match_ s ty arms dflt], r =>
     match ofTy ty with
@@ -1270,7 +1296,31 @@ def denB (G : Fns U) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option 
       match denE G k Γ e u, denB G k ((n, u) :: Γ) rest r with
       | some ge, some gr => some fun ρ => gr (ge ρ, ρ)
       | _, _ => none
+  -- `declare n`, then a branch each of whose paths ends by assigning `n`:
+  -- lowering's form of a `let` whose value branches (Transcribe.blockText)
+  | k + 1, Γ, .declare n ty :: st :: rest@(_ :: _), r =>
+    match ofTy ty with
+    | none => none
+    | some u =>
+      match denV G k Γ n [st] u, denB G k ((n, u) :: Γ) rest r with
+      | some gv, some gr => some fun ρ => gr (gv ρ, ρ)
+      | _, _ => none
   | _ + 1, _, _, _ => none
+
+/-- The value a block gives the declared `n` (of type `u`): a block that ends
+by assigning `n`, or in an `if` whose branches do, reading neither `n` nor a
+closure (`freshE`) on the way (Transcribe.valBlockText). -/
+def denV (G : Fns U) : Nat → (Γ : Cx) → String → List Stmt → (u : STy) → Option (Ctx U.M Γ → (u.T U.M))
+  | 0, _, _, _, _ => none
+  | k + 1, Γ, n, [.assign [(m, e)]], u =>
+    if m = n ∧ freshE n e = true then denE G k Γ e u else none
+  | k + 1, Γ, n, [.if_ c t e], u =>
+    if freshE n c = true then
+      match denV G k Γ n t u, denV G k Γ n e u with
+      | some gt, some ge => condIf G (fun u x => denE G k Γ x u) c gt ge
+      | _, _ => none
+    else none
+  | _ + 1, _, _, _, _ => none
 
 /-- The first arm for constructor `c` (with fields `fs`): `some none` when
 there is none (the default runs), `none` when it does not denote. -/
