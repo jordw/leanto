@@ -37,9 +37,34 @@ inductive Key where
   | prod (a b : Key)
   /-- A structure or an inductive's constructor (`ctor`), with its index in
   the type's declaration and its fields in declared order: Lean's derived
-  `Hashable` and `BEq` on it (`Key.hash`). -/
+  `Hashable` and `BEq` on it (`Key.hash`, `Key.beq`). -/
   | obj (ty : Name) (ctor : String) (idx : Nat) (fields : List (String × Key))
-  deriving BEq
+
+mutual
+/-- Lean's derived `BEq` on a key, written out: the same constructor, then each
+field compared in order. Structural (mutual with `Key.beqFields`), where a derived
+`BEq` on this nested inductive is an opaque `partial` function, so that proofs about
+the evaluator's maps can use it (Correctness/Eval/KeyBEq.lean: it is lawful). -/
+def Key.beq : Key → Key → Bool
+  | .nat a, .nat b => a == b
+  | .int a, .int b => a == b
+  | .uint w a, .uint v b => w == v && a == b
+  | .sint w a, .sint v b => w == v && a == b
+  | .bool a, .bool b => a == b
+  | .str a, .str b => a == b
+  | .char a, .char b => a == b
+  | .prod a b, .prod c d => Key.beq a c && Key.beq b d
+  | .obj t c i fs, .obj t' c' i' gs => t == t' && c == c' && i == i' && Key.beqFields fs gs
+  | _, _ => false
+
+/-- `Key.beq` over two structures' fields, in declared order. -/
+def Key.beqFields : List (String × Key) → List (String × Key) → Bool
+  | [], [] => true
+  | (f, k) :: fs, (g, l) :: gs => f == g && Key.beq k l && Key.beqFields fs gs
+  | _, _ => false
+end
+
+instance : BEq Key := ⟨Key.beq⟩
 
 mutual
 /-- Lean's `hash` for a key. A derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`)
