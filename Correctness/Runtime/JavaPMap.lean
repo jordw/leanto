@@ -1,4 +1,4 @@
-import Correctness.Eval.KeyEq
+import Leanto.IR.Value
 
 /-!
 # Java's `PMap`: every version of a map keeps its entries

@@ -1,6 +1,6 @@
 import Correctness.EndToEnd.RubyMisc
 import Correctness.Runtime.RubyPMap
-import Correctness.Eval.KeyBEq
+import Leanto.IR.Value
 
 /-!
 # Ruby links: maps (`map_empty`, `map_insert`, `map_get_d`, `map_get`, `map_contains`,

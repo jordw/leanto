@@ -21,7 +21,7 @@ section: Added
   `nil`-or-the-value.
 - The IR evaluator's map keys compare with a structural `Key.beq`
   (`Leanto/IR/Value.lean`), the same comparison the derived `BEq` made, now
-  proved lawful (`Correctness/Eval/KeyBEq.lean`): a derived `BEq` on the
+  proved lawful (`Leanto/IR/Value.lean`): a derived `BEq` on the
   nested `Key` was opaque to proofs.
 - Ruby's persistent map (`PMap`) is proved to keep every version's map across
   updates (`Correctness/Runtime/RubyPMap.lean`).
