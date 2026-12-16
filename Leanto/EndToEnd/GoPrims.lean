@@ -44,6 +44,7 @@ def goLinkedPrims : List Prim := [
       "not"].map fun op => Prim.uint w op) ++
   -- the signed `int64` operations (Go's native `int64`)
   (["add", "sub", "mul", "div", "mod", "eq", "lt", "le"].map fun op => Prim.sint 64 op) ++
+  ([8, 16, 32, 64].flatMap fun w => ["neg", "not", "to_uint"].map fun op => Prim.sint w op) ++
   -- the narrower signed widths' arithmetic and comparisons
   ([8, 16, 32].flatMap fun w => ["add", "sub", "mul", "div", "mod", "eq", "lt", "le"].map fun op => Prim.sint w op) ++
   -- the conversions to and from `Nat` and `Int`, at each width
