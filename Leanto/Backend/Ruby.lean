@@ -5,6 +5,7 @@ import Leanto.TailLoop
 import Leanto.Backend.Common
 import Leanto.Backend.RubyConsts
 import Leanto.Backend.RubyAst
+import Leanto.Backend.RubyCheck
 
 /-!
 # Ruby backend
@@ -312,9 +313,9 @@ structure St where
   trees : Array Ast.RFn := #[]
   /-- The conversion helpers of the module (`convHelper`): key, name, and definition. -/
   helpers : Array (String × String × String) := #[]
-  /-- The locals of the function being built whose kind (array or list) its type does not
-  say (`looseLocals`). -/
-  loose : Std.HashSet String := {}
+  /-- The locals of the function being built whose kind (array or list) its type says
+  (`Ast.gammaOf`, the check's). -/
+  gam : Ast.Gam := []
   /-- The result type of the function or lambda being built (a `return` binds at it). -/
   ret : Option Ty := none
 
@@ -413,23 +414,12 @@ turns a list into an array (and back) where a value is bound at a type: a parame
 Generated code does the same (`coerceTo`), so where a local's kind is known, the tree
 uses the kind's own forms (`xs.length`), and elsewhere the runtime's, which take either. -/
 
-/-- Whether `e` is an array (`some true`) or a list (`some false`), where the builder
-knows: a local bound at its type (`tys`, not one of the `loose`), and the primitives. -/
-partial def kindIn (tys : Std.HashMap String Ty) (loose : Std.HashSet String) (sigs : Std.HashMap Name (List Ty × Ty)) :
-    IR.Expr → Option Bool
-  | .var x =>
-    if loose.contains x then none else
-    match tys[x]? with
-    | some (.array _) => some true
-    | some (.list _) => some false
-    | _ => none
-  | .call f _ =>
-    match sigs[f]? with
-    | some (_, .array _) => some true
-    | some (_, .list _) => some false
-    | _ => none
+/-- Whether `e` is an array (`some true`) or a list (`some false`), as far as the builder
+knows, for choosing a primitive's form: `Ast.kindE` (a local of `Γ`, a call), and the
+primitives that keep the kind of their sequence (the IR's `seqOf`) or give one kind. -/
+partial def kindIn (sig : Name → Option Ty) (Γ : Ast.Gam) : IR.Expr → Option Bool
   | .prim op as =>
-    let k := kindIn tys loose sigs
+    let k := kindIn sig Γ
     match op, as with
     | .array_empty, _ | .array_push, _ | .array_set, _ | .array_modify, _ | .array_erase_idx_bang, _
     | .array_extract, _ | .array_filter, _ | .array_set_owned, _ => some true
@@ -447,71 +437,14 @@ partial def kindIn (tys : Std.HashMap String Ty) (loose : Std.HashSet String) (s
       | _, _ => none
     | .array_to_list, [t] => (k t).map (!·)
     | _, _ => none
-  | _ => none
+  | e => Ast.kindE sig Γ e
 
-/-- Every local `body` binds (parameters of its lambdas included) with its type, every
-assignment, and the fields its matches bind. -/
-partial def bindsOf : List Stmt → List (String × Ty) × List (String × IR.Expr) × List String
-  | [] => ([], [], [])
-  | s :: rest =>
-    let (a, b, c) := bindsOf rest
-    let (a', b', c') : List (String × Ty) × List (String × IR.Expr) × List String := match s with
-      | .let_ n t e | .var_ n t e => let (x, y, z) := exprBinds e; ((n, t) :: x, y, z)
-      | .declare n t => ([(n, t)], [], [])
-      | .assign ts =>
-        ts.foldl (fun (x, y, z) (n, e) => let (x', y', z') := exprBinds e; (x ++ x', (n, e) :: y ++ y', z ++ z')) ([], [], [])
-      | .return_ e => exprBinds e
-      | .loop b => bindsOf b
-      | .if_ c t e =>
-        let (x, y, z) := exprBinds c
-        let (x1, y1, z1) := bindsOf t
-        let (x2, y2, z2) := bindsOf e
-        (x ++ x1 ++ x2, y ++ y1 ++ y2, z ++ z1 ++ z2)
-      | .match_ d _ arms dflt =>
-        let (x, y, z) := exprBinds d
-        let (x1, y1, z1) := arms.foldl (fun (x, y, z) (.mk c bs b) =>
-          let (x', y', z') := bindsOf b
-          -- (the tail of a cons cell is a list: `cons` on an array gives an array)
-          let ls := bs.filterMap fun (f, l) => if c == "cons" && f == "tail" then none else some l
-          (x ++ x', y ++ y', z ++ ls ++ z')) ([], [], [])
-        let (x2, y2, z2) := match dflt with
-          | some b => bindsOf b
-          | none => ([], [], [])
-        (x ++ x1 ++ x2, y ++ y1 ++ y2, z ++ z1 ++ z2)
-      | _ => ([], [], [])
-    (a' ++ a, b' ++ b, c' ++ c)
-where
-  exprBinds : IR.Expr → List (String × Ty) × List (String × IR.Expr) × List String
-    | .lambda ps _ body => let (x, y, z) := bindsOf body; (ps ++ x, y, z)
-    | .prim _ as | .call _ as => as.foldl (fun (x, y, z) e => let (x', y', z') := exprBinds e; (x ++ x', y ++ y', z ++ z')) ([], [], [])
-    | .apply f as => (f :: as).foldl (fun (x, y, z) e => let (x', y', z') := exprBinds e; (x ++ x', y ++ y', z ++ z')) ([], [], [])
-    | .field e _ => exprBinds e
-    | .construct _ _ fs => fs.foldl (fun (x, y, z) (_, e) => let (x', y', z') := exprBinds e; (x ++ x', y ++ y', z ++ z')) ([], [], [])
-    | _ => ([], [], [])
-
-/-- The locals of `f` whose type does not say their kind: the fields a match binds (a
-constructor does not convert them), and a variable assigned a value of the other kind or
-of a kind the builder does not know (an assignment does not convert). -/
-def looseLocals (sigs : Std.HashMap Name (List Ty × Ty)) (f : FnDecl) : Std.HashSet String := Id.run do
-  let (binds, assigns, fields) := bindsOf f.body
-  let tys : Std.HashMap String Ty := (f.params ++ binds).foldl (fun m (n, t) => m.insert n t) {}
-  let mut loose : Std.HashSet String := fields.foldl (·.insert ·) {}
-  for _ in [0:assigns.length + 1] do
-    let before := loose.size
-    for (n, e) in assigns do
-      let want : Option Bool := match tys[n]? with
-        | some (.array _) => some true
-        | some (.list _) => some false
-        | _ => none
-      if want.isSome && kindIn tys loose sigs e != want then loose := loose.insert n
-    if loose.size == before then break
-  return loose
+def sigRet (ctx : Ctx) (f : Name) : Option Ty := (ctx.sigs[f]?).map (·.2)
 
 partial def seqKind (e : IR.Expr) : PM (Option Bool) := do
   match e with
   -- a structure's field of a list or array type (a constructor binds it at the type)
   | .field (.var x) f =>
-    if (← get).loose.contains x then return none
     match (← get).locals[x]? with
     | some (.named n _) =>
       match (← read).types[n]? with
@@ -522,7 +455,7 @@ partial def seqKind (e : IR.Expr) : PM (Option Bool) := do
           | _ => none
       | _ => return none
     | _ => return none
-  | _ => return kindIn (← get).locals (← get).loose (← read).sigs e
+  | _ => return kindIn (sigRet (← read)) (← get).gam e
 
 /-- The class generated code builds for type `n` (`::M::T`, or its twin `::M::LeanImpl::T`). -/
 def typeRef (n : Name) : PM String := do
@@ -659,7 +592,8 @@ partial def coerceTo (want : Ty) (e : IR.Expr) : PM RExpr := do
     | .array _ => pure true
     | .list _ => pure false
     | _ => return ← bE e
-  match ← seqKind e with
+  -- (`Ast.kindE`: what the check knows, `Ast.kindsOk`)
+  match Ast.kindE (sigRet (← read)) (← get).gam e with
   | some k =>
     if k == wantArr then bE e
     else return .coerce wantArr (← rt "array_to_list") (← bE e)
@@ -1416,8 +1350,8 @@ body. Generated code calls the body. -/
 def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String) := do
   let ren := localRen f
   withReader ({ · with inner, ren }) do
-  let loose := looseLocals (← read).sigs f
-  modify fun st => { st with locals := {}, loose, ret := some f.ret }
+  let gam := Ast.gammaOf (sigRet (← read)) f
+  modify fun st => { st with locals := {}, gam, ret := some f.ret }
   let pad := padOf ind
   let name ← useSymbol f.name
   let used := countBlock none {} f.body
