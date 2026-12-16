@@ -30,7 +30,10 @@ def javaLinkedPrims : List Prim := [
   .option_none, .option_some, .option_is_some, .option_is_none, .string_eq,
   .nat_max, .nat_min, .int_neg, .option_get_d,
   .nat_repr, .int_repr, .char_to_nat, .char_eq, .char_lt, .char_le, .string_length,
-  .list_length, .array_get_d]
+  .list_length, .array_get_d, .list_any, .list_all, .list_filter, .list_sum] ++
+  -- the unsigned fixed-width operations, at each width the IR evaluates
+  ([8, 16, 32, 64].flatMap fun w =>
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat"].map fun op => Prim.uint w op)
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 

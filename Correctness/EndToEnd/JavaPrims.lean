@@ -1,5 +1,7 @@
 import Correctness.Runtime.Java
 import Correctness.Target.TS.IRInv
+import Correctness.EndToEnd.JavaUIntCmp
+import Correctness.EndToEnd.JavaUIntDiv
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -51,6 +53,8 @@ What each primitive's spelling calls:
 namespace Correctness.EndToEnd
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
+open Correctness.EndToEnd.UInt (wOk)
+open Correctness.Runtime.HostJava (jlong)
 open Lean (Name)
 
 /-! ## The host and runtime models -/
@@ -449,6 +453,17 @@ def JavaLink : Prim → Prop
       runM (do return Val.list (← jFilterLoop ap f [] xs)) p s = .ok (v, s')
   | .list_sum => ∀ (xs : List Val) (zs : List Int) v, IntVs xs zs →
       Ran .list_sum [.list xs] v → IntV v (jSum zs)
+  -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
+  | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
+  | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
+  | .uint w "mul" => JUBin "mul" w fun x y => jUWrap w (jLMul x y)
+  | .uint w "div" => JUBin "div" w (jUDiv w)
+  | .uint w "mod" => JUBin "mod" w (jUMod w)
+  | .uint w "eq" => JURel "eq" w fun x y => decide (x = y)
+  | .uint w "lt" => JURel "lt" w (jULt w)
+  | .uint w "le" => JURel "le" w (jULe w)
+  | .uint w "to_nat" => wOk w → ∀ (a : Nat), a < 2 ^ w → ∀ v, URan (.uint w "to_nat") [.uint w a] v →
+      ∃ n : Nat, v = .nat n ∧ (n : Int) = jUToNat w (jlong a)
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -1049,6 +1064,21 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_all => exact jlink_list_all
   case list_filter => exact jlink_list_filter
   case list_sum => exact jlink_list_sum
+  case uint w op =>
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" := by
+      simp [javaLinked, javaLinkedPrims] at h
+      grind
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact jlink_uint_add w
+    · exact jlink_uint_sub w
+    · exact jlink_uint_mul w
+    · exact jlink_uint_div w
+    · exact jlink_uint_mod w
+    · exact jlink_uint_eq w
+    · exact jlink_uint_lt w
+    · exact jlink_uint_le w
+    · exact jlink_uint_to_nat w
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
