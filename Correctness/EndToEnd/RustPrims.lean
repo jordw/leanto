@@ -175,6 +175,27 @@ def hostUnwrapOr (o : Option Val) (d : Val) : Val := o.getD d
 -- limit, "Vec" / `Layout::array`: capacity overflow panics), so a length is below `2^63`.
 def HostLen (n : Nat) : Prop := n < 2 ^ 63
 
+/- source: runtime/rs/rt.rs
+pub fn panic_unless<T>(ok: bool, msg: &str, v: T) -> T {
+    if !ok {
+        eprintln!("{msg}");
+    }
+    v
+}
+-/
+-- model: `eprintln!` writes its text to standard error and evaluates to `()`; the `if` is a
+-- statement, so the function's value is `v` whether `ok` holds or not (the Reference,
+-- "Expression statements"). The message takes no part in the value.
+def rsPanicUnless {α β : Type} (_ok : Bool) (_msg : β) (v : α) : α := v
+
+-- model: `u32::from(c)` for a `char` (core::convert, `impl From<char> for u32`): the code point
+-- as a `u32`.
+def hostCharU32 (c : Char) : Nat := c.val.toNat
+
+-- model: `VecDeque::is_empty` (alloc::collections::vec_deque), reached by `List`'s `Deref` to
+-- `VecDeque`: `self.len == 0`, whether the sequence holds no element.
+def hostIsEmpty {α : Type} (xs : List α) : Bool := xs.length == 0
+
 /-- A host closure `g` denotes the IR closure `f` on the elements `xs`: wherever the IR applies `f`
 to one of them and returns, `g` returns that value. (A Rust closure is a function; if the IR's
 application of `f` to one element gave two values, no `g` denotes it and the link says nothing.) -/
@@ -432,6 +453,27 @@ def RustLink : Prim → Prop
   | .option_map => ∀ (f : Val) (o : Option Val) (g : Val → Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), Denotes1 ap p f o.toList g →
       runM (evalPrim ap .option_map [f, .opt o]) p s = .ok (v, s') → v = .opt (hostOptMap o g)
+  | .string_to_list => ∀ (t : String) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .string_to_list [.str t]) p s = .ok (v, s') →
+      v = .list ((strChars t).map Val.char)
+  | .panic_unless => ∀ (ok : Bool) (m e : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .panic_unless [.bool ok, m, e]) p s = .ok (v, s') →
+      v = rsPanicUnless ok m e
+  | .list_get_bang => ∀ (t : Name) (c : String) (fs : List (String × Val)) (d a : Val) (xs : List Val)
+      (i : N) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      fs.lookup "default" = some d → (a = .array xs.toArray ∨ a = .list xs) → i.Ok → HostLen xs.length →
+      runM (evalPrim ap .list_get_bang [.rec_ t c fs, a, .nat i.val]) p s = .ok (v, s') →
+      v = listGetD xs i d
+  | .array_size => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), HostLen xs.length →
+      runM (evalPrim ap .array_size [.array xs.toArray]) p s = .ok (v, s') →
+      (listLength xs).Ok ∧ v = .nat (listLength xs).val
+  | .list_is_empty => ∀ (a : Val) (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), (a = .array xs.toArray ∨ a = .list xs) →
+      runM (evalPrim ap .list_is_empty [a]) p s = .ok (v, s') → v = .bool (hostIsEmpty xs)
+  | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') →
+      v = .uint 32 (hostCharU32 c)
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1112,6 +1154,60 @@ theorem link_array_get_d : RustLink .array_get_d := by
   rw [hv, listGetD_correct hi xs d hl]
   simp [List.getD_eq_getElem?_getD]
 
+theorem arms_ret {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {v w : Val}
+    {op : Prim} {args : List Val} (hr : runM (evalPrimArms ap op args) p s = .ok (w, s))
+    (h : runM (evalPrim ap op args) p s = .ok (v, s')) : v = w := by
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [hr] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem link_string_to_list : RustLink .string_to_list := by
+  intro t ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_panic_unless : RustLink .panic_unless := by
+  intro ok m e ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_char_val : RustLink .char_val := by
+  intro c ap p s s' v h
+  exact arms_ret (by unfold evalPrimArms; rfl) h
+
+theorem link_list_is_empty : RustLink .list_is_empty := by
+  intro a xs ap p s s' v ha h
+  have e : runM (evalPrimArms ap .list_is_empty [a]) p s = .ok (.bool xs.isEmpty, s) := by
+    rcases ha with rfl | rfl <;> (unfold evalPrimArms; rfl)
+  rw [arms_ret e h]
+  unfold hostIsEmpty
+  cases xs <;> rfl
+
+theorem link_array_size : RustLink .array_size := by
+  intro xs ap p s s' v hl h
+  obtain ⟨l, hxs, hv, -⟩ := arms_array_size (evalPrim_ok _ _ _ _ _ _ _ h)
+  have : l = xs := by
+    rcases hxs with h1 | h1
+    · cases h1
+    · have h2 : xs.toArray = l.toArray := by injection h1
+      have := congrArg Array.toList h2
+      simpa using this.symm
+  subst this
+  obtain ⟨hok, hval⟩ := listLength_spec l hl
+  exact ⟨hok, by rw [hv, hval]⟩
+
+theorem link_list_get_bang : RustLink .list_get_bang := by
+  intro t c fs d a xs i ap p s s' v hd ha hi hl h
+  have e : runM (evalPrimArms ap .list_get_bang [.rec_ t c fs, a, .nat i.val]) p s =
+      .ok (xs[i.val]?.getD d, s) := by
+    rcases ha with rfl | rfl
+    all_goals
+      unfold evalPrimArms; dsimp only [seqOf, natOf]
+      simp only [pure_bind]
+      cases hx : xs[i.val]? with
+      | some w => rfl
+      | none => simp only [hd]; rfl
+  rw [arms_ret e h, listGetD_correct hi xs d hl]
+  simp [List.getD_eq_getElem?_getD]
+
 theorem link_list_sum : RustLink .list_sum := by
   constructor
   · intro l hl ap p s s' v h
@@ -1512,6 +1608,12 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case nat_shr => exact link_nat_shr
   case array_extract => exact link_array_extract
   case option_map => exact link_option_map
+  case string_to_list => exact link_string_to_list
+  case panic_unless => exact link_panic_unless
+  case list_get_bang => exact link_list_get_bang
+  case array_size => exact link_array_size
+  case list_is_empty => exact link_list_is_empty
+  case char_val => exact link_char_val
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by

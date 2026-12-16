@@ -462,6 +462,28 @@ def goIntercalate (sep : String) (xs : List String) : String := String.intercala
 -- the string, which is the UTF-8 text Lean's `String.toUTF8` gives.
 def goStrBytes (s : String) : List Nat := s.toUTF8.toList.map fun b => b.toNat
 
+/- source: runtime/go/rt/rt.go
+func PanicUnless[T any](ok bool, msg string, v T) T {
+	if !ok {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	return v
+}
+-/
+-- model: `fmt.Fprintln` writes its operands and a newline to the writer and returns the count and
+-- an error, which the statement discards; the `if` is a statement, so the function returns `v`
+-- whether `ok` holds or not (the Go specification, "If statements"). The message takes no part in the value.
+def goPanicUnless {α β : Type} (_ok : Bool) (_msg : β) (v : α) : α := v
+
+-- model: `[]rune(s)` (the Go specification, "Conversions from string to a slice of runes"): the
+-- string's Unicode code points, in order. A Lean string is well-formed, so no byte is replaced
+-- by U+FFFD.
+def goRunes (s : String) : List Char := s.toList
+
+-- model: `uint32(c)` for a `rune` (the Go specification, "Conversions between integer types"): a
+-- code point is a non-negative `int32`, so the conversion keeps its value.
+def goCharU32 (c : Char) : Nat := c.val.toNat
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -917,6 +939,19 @@ def GoLink : Prim → Prop
   | .array_push => ∀ (xs : List Val) (x : Val) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .array_push [.array xs.toArray, x]) p s = .ok (v, s') →
       v = .array (goPush xs x).toArray
+  | .string_to_list => ∀ (t : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_to_list [.str t]) p s = .ok (v, s') →
+      v = .list ((goRunes t).map Val.char)
+  | .panic_unless => ∀ (ok : Bool) (m e : Val) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap .panic_unless [.bool ok, m, e]) p s = .ok (v, s') →
+      v = goPanicUnless ok m e
+  | .list_get_bang => ∀ (t : Name) (c : String) (fs : List (String × Val)) (d a : Val) (xs : List Val)
+      (i : GoNat) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      fs.lookup "default" = some d → (a = .array xs.toArray ∨ a = .list xs) → i.Ok → GoLen xs.length →
+      runM (evalPrim ap .list_get_bang [.rec_ t c fs, a, .nat i.val]) p s = .ok (v, s') →
+      v = sliceGetD xs i d
+  | .char_val => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .char_val [.char c]) p s = .ok (v, s') → v = .uint 32 (goCharU32 c)
   | .array_get_d => ∀ (xs : List Val) (i : GoNat) (d : Val) (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val), i.Ok → GoLen xs.length →
       runM (evalPrim ap .array_get_d [.array xs.toArray, .nat i.val, d]) p s = .ok (v, s') →
@@ -1397,6 +1432,29 @@ theorem link_array_get_d : GoLink .array_get_d := by
   obtain ⟨hn, -⟩ := natOf_ok hy
   cases hn
   rw [hv, sliceGetD_eq xs hi hl d]
+  simp [List.getD_eq_getElem?_getD]
+
+theorem link_string_to_list : GoLink .string_to_list := fun _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_panic_unless : GoLink .panic_unless := fun _ _ _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_char_val : GoLink .char_val := fun _ _ _ _ _ _ h =>
+  arms_pure (by unfold evalPrimArms; rfl) h
+
+theorem link_list_get_bang : GoLink .list_get_bang := by
+  intro t c fs d a xs i ap p s s' v hd ha hi hl h
+  have e : runM (evalPrimArms ap .list_get_bang [.rec_ t c fs, a, .nat i.val]) p s =
+      .ok (xs[i.val]?.getD d, s) := by
+    rcases ha with rfl | rfl
+    all_goals
+      unfold evalPrimArms; dsimp only [seqOf, Leanto.IR.Eval.natOf]
+      simp only [pure_bind]
+      cases hx : xs[i.val]? with
+      | some w => rfl
+      | none => simp only [hd]; rfl
+  have h' := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [e] at h'
+  rw [← (Prod.mk.inj (Except.ok.inj h')).1, sliceGetD_eq xs hi hl d]
   simp [List.getD_eq_getElem?_getD]
 
 theorem link_array_extract : GoLink .array_extract := by
@@ -4428,6 +4486,10 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case list_find => exact link_list_find
   case string_intercalate => exact link_string_intercalate
   case string_to_utf8 => exact link_string_to_utf8
+  case string_to_list => exact link_string_to_list
+  case panic_unless => exact link_panic_unless
+  case list_get_bang => exact link_list_get_bang
+  case char_val => exact link_char_val
   case string_singleton => exact link_string_singleton
   case list_merge_sort => exact link_list_merge_sort
   case list_filter_map => exact link_list_filter_map
