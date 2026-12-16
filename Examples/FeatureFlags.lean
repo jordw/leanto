@@ -1,4 +1,5 @@
 import Leanto
+import Examples.Text
 
 /-!
 # Feature flags: percentage rollouts
@@ -12,13 +13,12 @@ language it is written in. Raising the percentage only ever adds users.
 
 namespace Examples.FeatureFlags
 
-/-- 32-bit FNV-1a over a byte sequence (offset basis 2166136261, prime 16777619). -/
-@[leanto] def fnv1a (bytes : ByteArray) : UInt32 :=
-  bytes.foldl (fun h b => (h ^^^ b.toUInt32) * 16777619) 2166136261
+/-- 32-bit FNV-1a over the UTF-8 bytes of a string. -/
+@[leanto] def fnv1a (s : String) : UInt32 := Text.fnv1a s
 
 /-- The user's bucket for a flag, in `0..99`. -/
 @[leanto] def bucket (flag userId : String) : Nat :=
-  (fnv1a (flag ++ ":" ++ userId).toUTF8).toNat % 100
+  (fnv1a (flag ++ ":" ++ userId)).toNat % 100
 
 /-- Is the user in the flag's rollout at `percent`%? -/
 @[leanto] def inRollout (flag userId : String) (percent : Nat) : Bool :=

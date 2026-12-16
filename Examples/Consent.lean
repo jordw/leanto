@@ -1,4 +1,5 @@
 import Leanto
+import Examples.Text
 
 /-!
 # Agent consent: may an AI agent carry out this action?
@@ -37,9 +38,8 @@ as in `Examples.FeatureFlags`.
 namespace Examples.Consent
 open Leanto
 
-/-- 32-bit FNV-1a over a byte sequence. -/
-@[leanto] def fnv1a (bytes : ByteArray) : UInt32 :=
-  bytes.foldl (fun h b => (h ^^^ b.toUInt32) * 16777619) 2166136261
+/-- 32-bit FNV-1a over the UTF-8 bytes of a string. -/
+@[leanto] def fnv1a (s : String) : UInt32 := Text.fnv1a s
 
 /-- A generic action: what the agent wants to do, in host-neutral fields.
 `amount` is in minor units of `unit` (cents for a purchase) and must fit
@@ -66,7 +66,7 @@ host should compute that digest with a cryptographic hash, build the
 `ActionDesc` with it in the `digest` field, and sign over it — the core's
 guarantee for signed links is only as strong as the digest supplied. -/
 @[leanto] def actionDigestOf (id kind target params unit : String) (amount : Nat) : String :=
-  toString (fnv1a (id ++ "|" ++ kind ++ "|" ++ target ++ "|" ++ params ++ "|" ++ toString amount ++ "|" ++ unit).toUTF8).toNat
+  toString (fnv1a (id ++ "|" ++ kind ++ "|" ++ target ++ "|" ++ params ++ "|" ++ toString amount ++ "|" ++ unit)).toNat
 
 /-- The digest of a built action. -/
 @[leanto] def actionDigest (a : ActionDesc) : String :=

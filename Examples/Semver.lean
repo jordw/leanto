@@ -1,4 +1,5 @@
 import Leanto
+import Examples.Text
 
 /-!
 # Semantic versioning
@@ -28,6 +29,7 @@ ranges.
 -/
 
 namespace Examples.Semver
+open Examples.Text
 
 /-- A pre-release identifier. -/
 @[leanto] inductive Ident where
@@ -65,20 +67,39 @@ def parseIdent (s : String) : Option Ident :=
 def parseBuild (s : String) : Option String :=
   if s.isEmpty || !s.toList.all isIdentChar then none else some s
 
-/-- `MAJOR.MINOR.PATCH` with optional `-PRE` and `+BUILD`. -/
-@[leanto] def Version.parse (s : String) : Option Version := do
-  let (rest, build) ← match s.splitOn "+" with
-    | [r] => pure (r, [])
-    | [r, b] => pure (r, ← (b.splitOn ".").mapM parseBuild)
-    | _ => none
-  -- the core has no `-`; everything after the first `-` is the pre-release
-  let (core, pre) ← match rest.splitOn "-" with
-    | [] => none
-    | [c] => pure (c, [])
-    | c :: ps => pure (c, ← ("-".intercalate ps |>.splitOn ".").mapM parseIdent)
-  match core.splitOn "." with
-  | [a, b, c] => pure { major := ← parseNum a, minor := ← parseNum b, patch := ← parseNum c, pre, build }
+/-- The identifiers between dots, each read by `f`. -/
+def parseDotted {α : Type} (f : String → Option α) (cs : List Char) : Option (List α) :=
+  mapAll (fun part => f (String.ofList part)) (splitChar '.' cs)
+
+/-- `-PRE`, or nothing. -/
+def parsePre : List (List Char) → Option (List Ident)
+  | [] => some []
+  | parts => parseDotted parseIdent (['-'].intercalate parts)
+
+/-- `+BUILD`, or nothing. -/
+def parseBuilds : List (List Char) → Option (List String)
+  | [] => some []
+  | [b] => parseDotted parseBuild b
   | _ => none
+
+/-- `MAJOR.MINOR.PATCH`, with what comes after it. -/
+def parseCore (core : List Char) (pre : List Ident) (build : List String) : Option Version :=
+  match mapAll (fun part => parseNum (String.ofList part)) (splitChar '.' core) with
+  | some [major, minor, patch] => some { major, minor, patch, pre, build }
+  | _ => none
+
+/-- `MAJOR.MINOR.PATCH` with optional `-PRE` and `+BUILD`. -/
+@[leanto] def Version.parse (s : String) : Option Version :=
+  match splitChar '+' s.toList with
+  | [] => none
+  | rest :: builds =>
+    -- the core has no `-`; everything after the first `-` is the pre-release
+    match splitChar '-' rest with
+    | [] => none
+    | core :: pres =>
+      match parsePre pres, parseBuilds builds with
+      | some pre, some build => parseCore core pre build
+      | _, _ => none
 
 /-! ## Printing -/
 
@@ -164,13 +185,13 @@ def parseComparator (s : String) : Option (List Comparator) :=
   | _ => (Version.parse s).map fun v => [⟨.eq, v⟩]
 
 /-- Comparators separated by spaces (at least one). -/
-def parseSet (set : String) : Option (List Comparator) := do
-  let words := (set.splitOn " ").filter (· ≠ "")
-  if words.isEmpty then none
-  return (← words.mapM parseComparator).flatten
+def parseSet (set : List Char) : Option (List Comparator) :=
+  match (splitChar ' ' set).filter (fun word => !word.isEmpty) with
+  | [] => none
+  | words => (mapAll (fun word => parseComparator (String.ofList word)) words).map List.flatten
 
 @[leanto] def Range.parse (s : String) : Option Range :=
-  (s.splitOn "||").mapM parseSet
+  mapAll parseSet (splitPair '|' s.toList)
 
 @[leanto] def Range.test (r : Range) (v : Version) : Bool :=
   r.any fun set => set.all (·.test v)

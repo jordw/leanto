@@ -28,7 +28,7 @@ def userIds : List String :=
 def caseJson (flag userId : String) : Json :=
   Json.mkObj [
     ("flag", .str flag), ("userId", .str userId),
-    ("hash", nat (fnv1a (flag ++ ":" ++ userId).toUTF8).toNat),
+    ("hash", nat (fnv1a (flag ++ ":" ++ userId)).toNat),
     ("bucket", nat (bucket flag userId)),
     ("inRollout", .arr (percents.map fun p => .bool (inRollout flag userId p)).toArray)]
 

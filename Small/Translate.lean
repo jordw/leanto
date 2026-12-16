@@ -692,10 +692,14 @@ def mkCase (c : PCtx) (ty : String) (ρ s : Expr) (t : Nat) (vs : List Expr) (ar
 
 /-- That a recursive call's argument is smaller, as Lean shows it for the definition itself. -/
 def smaller (t : Expr) : MetaM Expr := do
+  let log ← Core.getMessageLog
   Term.TermElabM.run' do
-    let pf ← Term.elabTermEnsuringType (← `(by first | decreasing_tactic | (simp at *; omega) | omega)) t
+    let pf ← Term.elabTermEnsuringType (← `(by first | decreasing_tactic | (simp at *; omega) | omega | (subst_vars; simp; done) | (subst_vars; simp; omega) | (simp_all; done) | (simp_all; omega))) t
     Term.synthesizeSyntheticMVarsNoPostponing
-    instantiateMVars pf
+    let pf ← instantiateMVars pf
+    Core.setMessageLog log
+    if pf.hasSorry then throwError "not shown smaller:{indentExpr t}"
+    return pf
 
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
@@ -775,21 +779,23 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let some (.inductInfo iv) := (← getEnv).find? k.getPrefix | unreachable!
     let xT ← inferType x
     let motive ← withLocalDeclD `y xT fun y => do
-      mkLambdaFVars #[y] (← mkArrow (evT c ρ (qE s) (← mkEnc y))
-        (evT c ρ (qE t) (← mkEnc (mkAppN app.getAppFn (args.set! m y)))))
+      mkLambdaFVars #[y] (← mkArrow (← mkEq x y) (← mkArrow (evT c ρ (qE s) (← mkEnc y))
+        (evT c ρ (qE t) (← mkEnc (mkAppN app.getAppFn (args.set! m y))))))
     let minors ← (ctors.zip alts).mapM fun (cn, alt) => do
       let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
       forallBoundedTelescope (← inferType alt) cv.numFields fun ys _ => do
         let y := mkAppN (mkConst cn xT.getAppFn.constLevels!) (xT.getAppArgs ++ ys)
+        -- what the value is, for recursion on a smaller one
+        withLocalDeclD `is (← mkEq x y) fun is => do
         withLocalDeclD `h (evT c ρ (qE s) (← mkEnc y)) fun h => do
           let vs ← ys.toList.mapM mkEnc
           let (xs, b) := arms[cv.cidx]!
           let v ← mkEnc (mkAppN app.getAppFn (args.set! m y))
           let hb ← prove c (mkEnv (xs.zip vs) ρ) b (alt.beta ys)
-          mkLambdaFVars (ys.push h) (mkCase c ty ρ (qE s) cv.cidx vs arms v h hb)
+          mkLambdaFVars (ys ++ #[is, h]) (mkCase c ty ρ (qE s) cv.cidx vs arms v h hb)
     let ls := if ls.length > iv.levelParams.length then .zero :: ls.tail! else ls
     let params := args.extract 0 iv.numParams
-    return mkApp (mkAppN (mkConst k ls) (params ++ #[motive, x] ++ minors.toArray)) hs
+    return mkApp2 (mkAppN (mkConst k ls) (params ++ #[motive, x] ++ minors.toArray)) (← mkEqRefl x) hs
   | .call g ts, .call _ args =>
     let some fn := c.fns.find? (·.name == g) | throwError "unknown core function {g}"
     let (_, caps, dyn) ← split args
