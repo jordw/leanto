@@ -489,11 +489,24 @@ body back with Prism and compares it with its tree).
 **Statement** (`Correctness.EndToEnd.Ruby.ruby_end_to_end`): as Java's, with `evalCallR`
 (the arguments at their parameters' types, as the wrapper passes them), `rbRP`, `rbE2eOk`
 and `RubyLink`. Axioms: `propext`, `Classical.choice`, `Quot.sound`. Link 4
-(`rubyLink_of_linked`), 51 primitives: `nat_add sub mul div mod eq lt le max min repr`,
+(`rubyLink_of_linked`), 172 primitives: `nat_add sub mul div mod eq lt le max min repr`,
 `int_add sub mul div mod eq lt le of_nat to_nat nat_abs neg repr`, `bool_not and or`,
-`string_append eq length`, `char_to_nat eq`, `prod_mk fst snd`, `except_ok error`,
-`option_none some is_some is_none get_d`, `list_nil cons length is_empty reverse append
-foldl map`, `array_get_d`.
+`string_append eq length lt to_list of_list intercalate to_utf8`, `char_to_nat eq le
+of_nat val`, `prod_mk fst snd`, `except_ok error`, `option_none some is_some is_none get_d
+map`, `list_nil cons length is_empty reverse append foldl map all any filter filter_map
+head_d take dropn last erase_idx range at done get_bang`, `array_get_d to_list extract size
+get set push foldl all`, `index_zero add`, `panic_unless`, `enum_eq`, `n53_to_nat`,
+`sint64_add sub mul div mod lt le neg of_nat to_sint8/16/32`, `sint8/16/32_to_sint64`,
+`sint<w>_eq`, and at every width `uint<w>_add sub mul div mod and or xor shl shr not eq lt
+le to_nat of_nat` (Correctness/EndToEnd/RubyPrims.lean's header names the files). Fixed
+widths are stated for operands in range; `enum_eq` for constructors whose Ruby Symbols
+differ (`localId` injective, as the lowering's `checkDistinct` ensures).
+
+Maps: the runtime's `PMap` is proved persistent (Correctness/Runtime/RubyPMap.lean: every
+version keeps reading as its map, up to lookups, across `own`, `insert!`, `update!`), and
+`map_insert`, `map_erase`, `map_union`, `map_get_d`, `map_get`, `map_contains` are
+specified over it. The links to the IR's `Std.HashMap.Raw` are not done yet (findings,
+2026-12-16).
 
 ## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
 
