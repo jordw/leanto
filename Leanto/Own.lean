@@ -668,7 +668,7 @@ partial def updE (op : IR.Prim) (a0 : Expr) (rest : List Expr) (extraOuter : Nat
 partial def primE (k : Kind) (op : IR.Prim) (as : List Expr) : M (Expr × Res) := do
   match op, as with
   | .panic_unless, [ok, msg, .prim u (a0 :: rest)] =>
-    if (ownedOp u).isSome then
+    if (ownedOp u).isSome && (u != .list_append || (← read).te.lists) then
       let fz := (← read).freeze
       let extra := match place? a0 with
         | some (v, p) => allowed fz [ok, msg] v p (keepsNothing := true)
@@ -679,7 +679,8 @@ partial def primE (k : Kind) (op : IR.Prim) (as : List Expr) : M (Expr × Res) :
       return (.prim op [ok', msg', u'], r)
     else genericE op as
   | _, _ =>
-    if isLiteral (.prim op as) then
+    -- (a list literal is no place where lists are not: `TyEnv.lists`)
+    if isLiteral (.prim op as) && (op != .list_cons || (← read).te.lists) then
       -- elements stored in the array escape
       let e ← literalE (.prim op as)
       if k == .consume then
@@ -697,12 +698,12 @@ partial def literalE : Expr → M Expr
 partial def primE2 (k : Kind) (op : IR.Prim) (as : List Expr) : M (Expr × Res) := do
   match op, as with
   | .array_empty, _ | .list_nil, [] =>
-    if k == .consume then
+    if k == .consume && (op == .array_empty || (← read).te.lists) then
       let id ← fresh
       return (.prim .«__own?» [.lit (.nat id), .prim op as], [([], [id])])
     else return (.prim op as, [])
   | _, a0 :: rest =>
-    if (ownedOp op).isSome then updE op a0 rest 0
+    if (ownedOp op).isSome && (op != .list_append || (← read).te.lists) then updE op a0 rest 0
     else if readers.contains op then
       let a0' := (← ex .borrow a0).1
       return (.prim op (a0' :: (← rest.mapM escE)), [])

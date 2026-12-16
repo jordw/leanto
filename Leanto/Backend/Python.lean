@@ -1275,7 +1275,8 @@ partial def stmtT (s : Stmt) : PM Ast.PStmt := do
       | .prim _ _ => !(t matches .named ..) && hasEnum t
       | .call _ _ => !(t matches .named ..) && (hasEnum t || (t matches .option _ && hasUnion t))
       | _ => false
-    let annot ← if needsAnnot e || wide then (do pure (some (← ty t))) else pure none
+    -- (a list: mypy joins the element types of `rt.Cons[A] | rt.Nil` loosely)
+    let annot ← if needsAnnot e || wide || t matches .list _ then (do pure (some (← ty t))) else pure none
     return .let_ n (← localId n) t false annot v
   -- a join point parameter, assigned in each branch
   | .declare n t => do addLocal n t; return .declare n (← localId n) t (← ty t)
@@ -1535,6 +1536,15 @@ def convTypes (types : Std.HashMap Name TypeDecl) : Std.HashSet Name := Id.run d
     s := s'
   return s
 
+/-- Does `t` mention a recursive user type (whose values can be as deep as a loop makes
+them)? -/
+partial def mentionsRecursive (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .named n as => recursiveType types n || as.any (mentionsRecursive types)
+  | .list a | .array a | .option a => mentionsRecursive types a
+  | .except a b | .prod a b | .map a b | .tmap a b => mentionsRecursive types a || mentionsRecursive types b
+  | .fn as r => as.any (mentionsRecursive types) || mentionsRecursive types r
+  | _ => false
+
 mutual
 /-- `v : t` converted to generated code's form (`toI`) or to host code's: an expression. -/
 partial def convE (toI : Bool) (t : Ty) (v : String) : PM String := do
@@ -1602,10 +1612,15 @@ partial def convFn (toI : Bool) (t : Ty) : PM String := do
       | some d@(.struct ..) =>
         pure s!"return {← build "" (((declFields d args).head?.map (·.2)).getD [])}"
       | some d@(.union ..) =>
+        -- (the last constructor is what remains: the value is one of the type's, host
+        -- code's checked before)
+        let ctors := declFields d args
         let mut cases := ""
-        for (c, fs) in declFields d args do
+        for (c, fs) in ctors.dropLast do
           cases := cases ++ s!"if isinstance(v, {← classOf n c toI}):\n        return {← build c fs}\n    "
-        pure s!"{cases}return {← rt "not_a_value"}(v, {strLit n.toString})"
+        match ctors.getLast? with
+        | some (c, fs) => pure s!"{cases}return {← build c fs}"
+        | none => pure s!"{cases}return v"
       | _ => pure "return v"
     | _ => pure "return v"
   let text := s!"def {name}{tps}(v: {src}) -> {dst}:\n    {body}\n"
@@ -1833,15 +1848,33 @@ def fnDecl (f : FnDecl) : PM String := do
   -- written `object`
   let argVars := f.params.flatMap (tyVars ·.2)
   let sigVars := argVars ++ tyVars f.ret
-  let bare (v : String) : Bool := (f.params.map (·.2) ++ [f.ret]).any fun
-    | .var w | .option (.var w) => w == v
+  -- (inside generated code an `Option α` is `rt.Some[A] | None`: `A` is no bare variable)
+  let bare (host : Bool) (v : String) : Bool := (f.params.map (·.2) ++ [f.ret]).any fun
+    | .var w => w == v
+    | .option (.var w) => host && w == v
     | _ => false
-  let once (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare v
-  let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
+  let once (host : Bool) (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare host v
+  -- the type variables of the result outside a `List` or an `Option`, which inside
+  -- generated code are unions (`rt.Cons[A] | rt.Nil`), where pyright accepts a
+  -- variable that only the result has
+  let rec outsideUnions : Ty → List String
+    | .var n => [n]
+    | .list _ | .option _ => []
+    | .array t => outsideUnions t
+    | .except a b | .prod a b | .map a b | .tmap a b => outsideUnions a ++ outsideUnions b
+    | .fn as r => as.flatMap outsideUnions ++ outsideUnions r
+    | .named _ as => as.flatMap outsideUnions
+    | _ => []
+  let resultOnly (host : Bool) (v : String) : Bool :=
+    !argVars.contains v && (host || (outsideUnions f.ret).contains v)
+  let ignoreOf (host : Bool) : String :=
+    if f.typeParams.any (fun v => resultOnly host v || once host v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
+  -- (`sig` prints generated code's types; an entry point without a twin has no `Option`)
+  let ignore := ignoreOf false
   let sig (n : String) : PM String := do
     return s!"def {n}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n"
   let sigH (n : String) : PM String := do
-    return s!"def {n}{← typeParams f.typeParams}({", ".intercalate psH}) -> {← tyH f.ret}:{ignore}\n"
+    return s!"def {n}{← typeParams f.typeParams}({", ".intercalate psH}) -> {← tyH f.ret}:{ignoreOf true}\n"
   -- the function holding the tree, printed (`canon = false`) or in its
   -- canonical form (tests/py-ast)
   let pfn : Ast.PFn := { name := f.name, params := f.params, ret := f.ret, body := tbody }
@@ -1851,9 +1884,15 @@ def fnDecl (f : FnDecl) : PM String := do
       return s!"{← sig tname}    \"\"\"`{name}` inside generated code (its lists are cons cells, its options tagged).\"\"\"\n{Ast.pBlock canon tbody 1}"
     let canonText ← twinText true
     modify fun st => { st with trees := st.trees.push (pfn, tname, canonText) }
-    -- host code's arguments converted, the twin called, its result converted back
-    let args ← f.params.mapM fun (n, t) => do convE true t (← localId n)
-    let res ← convE false f.ret s!"{tname}({", ".intercalate args})"
+    -- host code's arguments converted, the twin called, its result converted back; a
+    -- value of a recursive type converted under `rt.deep` (`rt.in_deep`: the twin
+    -- itself runs at the default recursion limit)
+    let top (toI : Bool) (t : Ty) (v : String) : PM String := do
+      if !(← needsConv t) then return v
+      if mentionsRecursive ctx.types t then return s!"{← rt "in_deep"}({← convFn toI t}, {v})"
+      convE toI t v
+    let args ← f.params.mapM fun (n, t) => do top true t (← localId n)
+    let res ← top false f.ret s!"{tname}({", ".intercalate args})"
     let host ← if split then do
         let impl ← useSymbol (uncheckedSym f.name)
         let names ← f.params.mapM (localId ·.1)
@@ -2270,7 +2309,11 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
       else
         froms := addAs froms pkg last (alias mod)
   let localLines := importLines froms
-  let header := s!"# @generated by leanto from `{m.name}`. Do not edit.\nfrom __future__ import annotations\n"
+  -- the internal twins of another module's declarations (`_<name>_internal`) are
+  -- private to the generated package, not to their module
+  let twinImports := st.external.toList.any fun n => n.isStr && n.getString! == "«leanto internal»"
+  let pragma := if twinImports then "# pyright: reportPrivateUsage=false\n" else ""
+  let header := s!"# @generated by leanto from `{m.name}`. Do not edit.\n{pragma}from __future__ import annotations\n"
   let groups := [stdLines.toList, localLines].filter (!·.isEmpty)
   let imports := String.join (groups.map fun g => "\n" ++ String.join (g.map (· ++ "\n")))
   -- `__all__`: what host code sees (`@[leanto]` declarations, the types

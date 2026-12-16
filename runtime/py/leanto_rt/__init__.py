@@ -96,6 +96,9 @@ class Nil:
     def __iter__(self) -> Iterator[Never]:
         return iter(())
 
+    def __contains__(self, x: object) -> bool:
+        return False
+
     @override
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Nil)
@@ -138,17 +141,26 @@ class Cons[A]:
             yield xs.head
             xs = xs.tail
 
+    def __contains__(self, x: object) -> bool:
+        xs: List[object] = self
+        while isinstance(xs, Cons):
+            if xs.head == x:
+                return True
+            xs = xs.tail
+        return False
+
     @override
     def __eq__(self, other: object) -> bool:
-        a: object = self
-        b: object = other
+        if not isinstance(other, (Cons, Nil)):
+            return False
+        a: List[object] = self
+        b = cast("List[object]", other)
         while isinstance(a, Cons) and isinstance(b, Cons):
             if a is b:
                 return True
-            if a.head != b.head:  # pyright: ignore[reportUnknownMemberType]
+            if a.head != b.head:
                 return False
-            a = a.tail  # pyright: ignore[reportUnknownMemberType]
-            b = b.tail  # pyright: ignore[reportUnknownMemberType]
+            a, b = a.tail, b.tail
         return isinstance(a, Nil) and isinstance(b, Nil)
 
     @override
@@ -217,7 +229,7 @@ def boxed_map[A, B](o: Some[A] | None, f: Callable[[A], B]) -> Some[B] | None:
 # list, the tuple ones above are on an array).
 
 
-def cons_length(xs: List[object]) -> int:
+def cons_length[A](xs: List[A]) -> int:
     n = 0
     while isinstance(xs, Cons):
         n += 1
@@ -329,7 +341,7 @@ def cons_at[A](xs: List[A], k: int) -> A:
     return xs.head
 
 
-def cons_done(xs: List[object], k: int) -> bool:
+def cons_done[A](xs: List[A], k: int) -> bool:
     """Has the list at most `k` elements (the cursor's `list_done`)?"""
     while k > 0 and isinstance(xs, Cons):
         xs = xs.tail
@@ -398,8 +410,7 @@ def seq_head[A](xs: Iterable[A]) -> Some[A] | None:
 
 def seq_last[A](xs: Iterable[A]) -> Some[A] | None:
     if isinstance(xs, tuple):
-        t = cast("tuple[A, ...]", xs)
-        return Some(t[-1]) if t else None
+        return Some(xs[-1]) if xs else None
     out: Some[A] | None = None
     for x in xs:
         out = Some(x)
@@ -636,12 +647,12 @@ def list_partition[A](p: Callable[[A], bool], xs: Seq[A]) -> tuple[Seq[A], Seq[A
     return partition(p, t) if t is not None else cons_partition(p, cast("List[A]", xs))
 
 
-def list_length(xs: Seq[object]) -> int:
+def list_length[A](xs: Seq[A]) -> int:
     t = _arr(xs)
-    return len(t) if t is not None else cons_length(cast("List[object]", xs))
+    return len(t) if t is not None else cons_length(cast("List[A]", xs))
 
 
-def list_is_empty(xs: Seq[object]) -> bool:
+def list_is_empty[A](xs: Seq[A]) -> bool:
     return len(xs) == 0 if isinstance(xs, tuple) else isinstance(xs, Nil)
 
 
@@ -682,10 +693,10 @@ def list_at[A](xs: Seq[A], k: int) -> A:
     return t[k] if t is not None else cons_at(cast("List[A]", xs), k)
 
 
-def list_done(xs: Seq[object], k: int) -> bool:
+def list_done[A](xs: Seq[A], k: int) -> bool:
     """Has the sequence at most `k` elements (a list cursor's `list_done`)?"""
     t = _arr(xs)
-    return k >= len(t) if t is not None else cons_done(cast("List[object]", xs), k)
+    return k >= len(t) if t is not None else cons_done(cast("List[A]", xs), k)
 
 
 def list_drop[A](xs: Seq[A], k: int) -> List[A]:
@@ -1217,7 +1228,7 @@ def consume_ret[T](r: T, *paths: str) -> T:
 def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs` (a list, which is never updated in
     place, is itself: the ownership pass makes its updates of lists too)."""
-    if not isinstance(xs, tuple):
+    if isinstance(cast(object, xs), (Cons, Nil)):
         return xs
     return cast(tuple[A, ...], Owned(xs))
 
@@ -1271,7 +1282,7 @@ def freeze_fields[T](x: T, *paths: str) -> T:
 def _freeze_at[T](x: T, path: list[str]) -> T:
     if not path:
         # (a list of cons cells is never updated in place)
-        if isinstance(x, (Cons, Nil)):
+        if isinstance(cast(object, x), (Cons, Nil)):
             return x
         return cast(T, tuple(cast(tuple[object, ...], x)))
     f = path[0]
@@ -2568,6 +2579,14 @@ class _DeepScope:
 deep: Final = _DeepScope()
 """`with rt.deep:` raises the recursion limit to `_DEEP` until the last
 `with` in any thread ends (generated functions that recurse, and codecs)."""
+
+
+def in_deep[A, B](f: Callable[[A], B], v: A) -> B:
+    """`f(v)` under `deep`: the conversion of a value of a recursive type between host
+    code's form and generated code's (a tree built by a loop in Lean can be deeper than
+    the default limit), which recurses on the value's depth (never on a list's length)."""
+    with deep:
+        return f(v)
 
 
 # JSON codecs (docs/design.md §3.5): the codecs of the builtin types and the
