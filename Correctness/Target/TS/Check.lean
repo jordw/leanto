@@ -517,6 +517,87 @@ theorem ir_prim_inv {d : Nat} {env : Eval.Env} {op : Prim} {as : List Expr} {s s
   obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
   exact ⟨vs, s1, hm, evalPrim_ok _ _ _ _ _ _ _ h2⟩
 
+/-! ### `===` and `!==` on enum values -/
+
+/-- The IR's `enum_eq`: two constructors, compared by name. -/
+theorem arms_enum_eq {ap : Val → List Val → EvalM Val} {s1 s2 : EvalState} {a b v : Val}
+    (h : runM (evalPrimArms ap .enum_eq [a, b]) p s1 = .ok (v, s2)) :
+    ∃ n c fs n' c' fs', a = .rec_ n c fs ∧ b = .rec_ n' c' fs' ∧ v = .bool (c == c') := by
+  unfold evalPrimArms at h; dsimp only at h
+  split at h
+  · obtain ⟨rfl, -⟩ := runM_pure_ok h
+    exact ⟨_, _, _, _, _, _, rfl, rfl, rfl⟩
+  · exact (runM_failWith_ne h).elim
+
+/-- A string representing a constructor is the string of an enum's constructor. -/
+theorem _root_.Correctness.Target.TS.Rep.enum_str_inv {n : Name} {c : String}
+    {fs : List (String × Val)} {s : String} (h : Rep ty (.rec_ n c fs) (.str s)) :
+    (c, s, true) ∈ ctorLabels ty := by
+  cases h with
+  | enum hd hc _ => simpa [isEnumB] using mem_ctorLabels hd (by simpa [ctorNames] using hc)
+
+/-- With the program's enums coherent, two enum constructors have the same name exactly when
+they have the same string. -/
+theorem enumCoherent_beq (hcoh : enumCoherentC ty = true) {c s c' s' : String}
+    (h1 : (c, s, true) ∈ ctorLabels ty) (h2 : (c', s', true) ∈ ctorLabels ty) :
+    (c == c') = (s == s') := by
+  have hl : ctorLabelsC ty = ctorLabels ty := rfl
+  unfold enumCoherentC at hcoh
+  rw [hl] at hcoh
+  have h3 := List.all_eq_true.mp hcoh _ h1
+  simp only [Bool.not_true, Bool.false_or] at h3
+  have h4 := List.all_eq_true.mp h3 _ h2
+  simpa using h4
+
+/-- `a === b` on two values of kind `estr` evaluates the IR's `enum_eq` of the expressions
+they stand for: both are strings, and the strings are equal exactly when the constructors are. -/
+theorem enum_eq_core (hcoh : enumCoherentC ty = true) {a b : Expr} {x y : TExpr}
+    (hxy : EsSimK ty Γ tp p ok [.estr, .estr] [a, b] [x, y])
+    {d : Nat} {env : Eval.Env} {tenv : Env} {s s' : EvalState} {w : Val}
+    (hk : CallsOK ty tp p ok d) (hr : REnvK ty Γ env tenv)
+    (hrun : runM (evalExprD d env (.prim .enum_eq [a, b])) p s = .ok (w, s')) :
+    ∃ m sa sb, evalE tp m tenv x = some (.str sa) ∧ evalE tp m tenv y = some (.str sb) ∧
+      w = .bool (sa == sb) := by
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨n, tvs, hes, hrv⟩ := hxy _ _ _ _ _ _ (hk.mono (Nat.le_succ _)) hr hm
+  obtain ⟨m, ta, tb, rfl, hxa, hyb⟩ := evalEs_inv2 hes
+  obtain ⟨va, vb, rfl, ⟨hra, ⟨sa, rfl⟩, -⟩, ⟨hrb, ⟨sb, rfl⟩, -⟩⟩ := hrv.inv2
+  obtain ⟨n1, c1, fs1, n2, c2, fs2, rfl, rfl, rfl⟩ := arms_enum_eq h3
+  exact ⟨m, sa, sb, hxa, hyb, by rw [enumCoherent_beq hcoh hra.enum_str_inv hrb.enum_str_inv]⟩
+
+/-- `a === b` is `enum_eq a b`. -/
+theorem ESimK.enum_eq {k : Kind} (hsk : Kind.solid.le k = true) (hcoh : enumCoherentC ty = true)
+    {a b : Expr} {x y : TExpr} (hxy : EsSimK ty Γ tp p ok [.estr, .estr] [a, b] [x, y]) :
+    ESimK ty Γ tp p ok k (.prim .enum_eq [a, b]) (.bin .eqq x y) := by
+  intro d env tenv s s' v hk hr hrun
+  obtain ⟨m, sa, sb, hxa, hyb, rfl⟩ := enum_eq_core hcoh hxy hk hr hrun
+  exact ⟨m + 1, _, evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb (by simp [binOp, strictEq]),
+    RepK.of (Rep.bool _) (KOk.mono hsk ⟨by simp, by simp⟩) (KV.of_solid hsk)⟩
+
+/-- `a !== b` is `!(enum_eq a b)`. -/
+theorem ESimK.enum_neq {k : Kind} (hsk : Kind.solid.le k = true) (hcoh : enumCoherentC ty = true)
+    {a b : Expr} {x y : TExpr} (hxy : EsSimK ty Γ tp p ok [.estr, .estr] [a, b] [x, y]) :
+    ESimK ty Γ tp p ok k (.prim .bool_not [.prim .enum_eq [a, b]]) (.bin .neq x y) := by
+  intro d env tenv s s' v hk hr hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  simp only [List.mapM_cons, List.mapM_nil] at hm
+  obtain ⟨w, s2, hw, h4⟩ := runM_bind_inv _ _ _ _ _ _ hm
+  obtain ⟨rest, s3, hrest, h5⟩ := runM_bind_inv _ _ _ _ _ _ h4
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok hrest
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok h5
+  obtain ⟨xb, rfl, rfl, -⟩ := arms_bool_not h3
+  obtain ⟨m, sa, sb, hxa, hyb, hwb⟩ :=
+    enum_eq_core hcoh hxy (hk.mono (Nat.le_succ _)) hr hw
+  cases hwb
+  exact ⟨m + 1, _, evalE_bin_ok ⟨by decide, by decide⟩ hxa hyb (by simp [binOp, strictEq]),
+    RepK.of (Rep.bool _) (KOk.mono hsk ⟨by simp, by simp⟩) (KV.of_solid hsk)⟩
+
 /-- `rt.listMap((x) => body, xs)` is `list_map` of a lambda whose body is `return b`: the
 parameter is bound nowhere in the environment (`unbound`), the element is of kind `any` at its
 type, and the body's value is of its type's kind (`Hof.lean`). -/
@@ -991,6 +1072,7 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         | jarr => simp [bigFits] at hfit
         | opt => simp [bigFits] at hfit
         | unbound => simp [bigFits] at hfit
+        | estr => simp [bigFits] at hfit
       · rename_i s1 s2 hx
         rw [hx]
         simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -1086,14 +1168,13 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     · cases h
   | k, .construct tn c fs, t, h => by
     apply ESimK.of_strip
-    simp only [chkE, Bool.and_eq_true] at h
-    obtain ⟨hsk, h⟩ := h
+    simp only [chkE] at h
     split at h
     · rename_i tag ps hx
       rw [hx]
-      apply ESimK.of_solid hsk rfl
       simp only [Bool.and_eq_true] at h
-      obtain ⟨hc, hfs⟩ := h
+      obtain ⟨⟨hsk, hc⟩, hfs⟩ := h
+      apply ESimK.of_solid hsk rfl
       have ihf : FsSim ty _ tp p _ _ _ := chkFs_sim hT hG fs ps hfs
       intro d env tenv s s' v hk hr hrun
       cases d with
@@ -1121,9 +1202,8 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
             exact ⟨n + 1, _, by simp [evalE, hev], Rep.union hd (by simpa [ctorNames] using hcn) htd hrf⟩
     · rename_i s0 hx
       rw [hx]
-      apply ESimK.of_solid hsk rfl
       simp only [Bool.and_eq_true] at h
-      obtain ⟨hc, hfs⟩ := h
+      obtain ⟨⟨hsk, hc⟩, hfs⟩ := h
       have hfs0 : fs = [] := by cases fs <;> simp_all [chkFs]
       subst hfs0
       intro d env tenv s s' v hk hr hrun
@@ -1144,7 +1224,8 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           | enum nm cs ts =>
             simp only [Bool.and_eq_true, beq_iff_eq] at hc
             obtain ⟨⟨rfl, hcn⟩, htd⟩ := hc
-            exact ⟨1, _, by simp [evalE], Rep.enum hd (by simpa [ctorNames] using hcn) htd⟩
+            exact ⟨1, _, by simp [evalE], RepK.mono hsk
+              (RepK.of (Rep.enum hd (by simpa [ctorNames] using hcn) htd) ⟨_, rfl⟩ (by simp [KV]))⟩
           | struct => cases hc
           | union => cases hc
     · cases h
@@ -1486,6 +1567,31 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         rw [hx]
         rw [Bool.and_eq_true] at h
         obtain ⟨hsk, h⟩ := h
+        rw [Bool.or_eq_true] at h
+        rcases h with h | h
+        rotate_left
+        -- `a === b`, `a !== b` on enum values
+        · simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+          obtain ⟨hcoh, h⟩ := h
+          rw [hT] at hcoh
+          rcases h with ⟨⟨rfl, rfl⟩, hxy⟩ | ⟨⟨rfl, rfl⟩, hm⟩
+          · obtain ⟨a1, a2, rfl⟩ : ∃ a b, as = [a, b] := by
+              match as, hxy with
+              | [a, b], _ => exact ⟨a, b, rfl⟩
+              | [], h => simp [chkEsK] at h
+              | [_], h => simp [chkEsK] at h
+              | _ :: _ :: _ :: _, h => simp [chkEsK] at h
+            exact ESimK.enum_eq hsk hcoh (chkEsK_sim hT hG [.estr, .estr] [a1, a2] [x, y] hxy)
+          · split at hm
+            · rename_i ab
+              obtain ⟨a1, a2, rfl⟩ : ∃ a b, ab = [a, b] := by
+                match ab, hm with
+                | [a, b], _ => exact ⟨a, b, rfl⟩
+                | [], h => simp [chkEsK] at h
+                | [_], h => simp [chkEsK] at h
+                | _ :: _ :: _ :: _, h => simp [chkEsK] at h
+              exact ESimK.enum_neq hsk hcoh (chkEsK_sim hT hG [.estr, .estr] [a1, a2] [x, y] hm)
+            · cases hm
         apply ESimK.of_solid hsk rfl
         simp only [Bool.and_eq_true, Bool.or_eq_true] at h
         obtain ⟨hop, hxy⟩ := h
