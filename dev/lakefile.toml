@@ -118,3 +118,9 @@ globs = ["CorpusHard.+"]
 name = "leanto-kit"
 srcDir = ".."
 root = "Kit"
+
+# The small core trial (proposals/first-principles.md): not a default target.
+[[lean_lib]]
+name = "Small"
+srcDir = ".."
+globs = ["Small.+"]
