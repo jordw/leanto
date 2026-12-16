@@ -27,11 +27,11 @@ theorem _root_.Leanto.IR.Typing.SeqK.both_isArr (k k' : SeqK) : (k.both k').isAr
 
 /-- A closure call returns a value of the closure's result type, on arguments
 of its parameters' types. -/
-def ApOk (E : Typing.Env) (ap : Val → List Val → EvalM Val) : Prop :=
+def ApOk (L : Program → Prop) (E : Typing.Env) (ap : Val → List Val → EvalM Val) : Prop :=
   ∀ f ps r xs, HasTy E f (.fn ps r) → All2 (fun t v => HasTy E v t) ps xs →
-    Post (ap f xs) (fun v => HasTy E v r)
+    Post L (ap f xs) (fun v => HasTy E v r)
 
-variable {E : Typing.Env}
+variable {E : Typing.Env} {L : Program → Prop}
 
 theorem ElemsTy.nil {t : Ty} : ElemsTy E [] t := fun _ h => nomatch h
 
@@ -49,25 +49,25 @@ theorem ElemsTy.sub {l l' : List Val} {t : Ty} (h : ElemsTy E l t) (hs : ∀ x �
 /-! ## Readers at a type -/
 
 theorem post_seqOf_ty {v : Val} {k : SeqK} {a : Ty} (h : HasTy E v (k.ty a)) :
-    Post (seqOf v) (fun r => ElemsTy E r.1 a ∧ r.2 = k.isArr) := by
+    Post L (seqOf v) (fun r => ElemsTy E r.1 a ∧ r.2 = k.isArr) := by
   cases k <;> cases h
   · exact post_pure ⟨‹_›, rfl⟩
   · exact post_pure ⟨‹_›, rfl⟩
 
 theorem post_listOf_ty {v : Val} {k : SeqK} {a : Ty} (h : HasTy E v (k.ty a)) :
-    Post (listOf v) (fun l => ElemsTy E l a) := by
+    Post L (listOf v) (fun l => ElemsTy E l a) := by
   cases k <;> cases h
   · exact post_pure ‹_›
   · exact post_pure ‹_›
 
 theorem post_arrayOf_ty {v : Val} {k : SeqK} {a : Ty} (h : HasTy E v (k.ty a)) :
-    Post (arrayOf v) (fun xs => ElemsTy E xs.toList a) := by
+    Post L (arrayOf v) (fun xs => ElemsTy E xs.toList a) := by
   cases k <;> cases h
   · rename_i hx; exact post_pure (by rw [List.toList_toArray]; exact hx)
   · exact post_pure ‹_›
 
 theorem post_optOf_ty {v : Val} {a : Ty} (h : HasTy E v (.option a)) :
-    Post (optOf v) (fun o => ∀ x, o = some x → HasTy E x a) := by
+    Post L (optOf v) (fun o => ∀ x, o = some x → HasTy E x a) := by
   cases h
   · exact post_pure fun _ h => nomatch h
   · rename_i hx; exact post_pure fun _ h => by cases h; exact hx
@@ -94,7 +94,7 @@ theorem hasTy_array_ofList {l : List Val} {a : Ty} (h : ElemsTy E l a) :
 /-! ## Through `mapM`, `foldlM`, `foldrM` -/
 
 theorem post_mapM {α β : Type} {g : α → EvalM β} {Q : β → Prop} :
-    ∀ (l : List α), (∀ x ∈ l, Post (g x) Q) → Post (l.mapM g) (fun ys => ∀ y ∈ ys, Q y)
+    ∀ (l : List α), (∀ x ∈ l, Post L (g x) Q) → Post L (l.mapM g) (fun ys => ∀ y ∈ ys, Q y)
   | [], _ => by
     rw [List.mapM_nil]
     exact post_pure fun _ h => nomatch h
@@ -108,8 +108,8 @@ theorem post_mapM {α β : Type} {g : α → EvalM β} {Q : β → Prop} :
     | tail _ hw => exact hys w hw
 
 theorem post_foldlM {α β : Type} {f : β → α → EvalM β} {P : β → Prop} :
-    ∀ (l : List α) (init : β), P init → (∀ b x, P b → x ∈ l → Post (f b x) P) →
-      Post (l.foldlM f init) P
+    ∀ (l : List α) (init : β), P init → (∀ b x, P b → x ∈ l → Post L (f b x) P) →
+      Post L (l.foldlM f init) P
   | [], _, h0, _ => post_pure h0
   | x :: l, init, h0, hf => by
     rw [List.foldlM_cons]
@@ -117,8 +117,8 @@ theorem post_foldlM {α β : Type} {f : β → α → EvalM β} {P : β → Prop
       post_foldlM l b hb fun b' y hb' hy => hf b' y hb' (List.mem_cons_of_mem _ hy)
 
 theorem post_foldrM {α β : Type} {f : α → β → EvalM β} {P : β → Prop} :
-    ∀ (l : List α) (init : β), P init → (∀ x b, P b → x ∈ l → Post (f x b) P) →
-      Post (l.foldrM f init) P
+    ∀ (l : List α) (init : β), P init → (∀ x b, P b → x ∈ l → Post L (f x b) P) →
+      Post L (l.foldrM f init) P
   | [], _, h0, _ => by rw [List.foldrM_nil]; exact post_pure h0
   | x :: l, init, h0, hf => by
     rw [List.foldrM_cons]
@@ -129,7 +129,7 @@ theorem post_foldrM {α β : Type} {f : α → β → EvalM β} {P : β → Prop
 
 theorem post_mergeM (ap : Val → List Val → EvalM Val) (le : Val) {a : Ty} :
     ∀ (xs ys : List Val), ElemsTy E xs a → ElemsTy E ys a →
-      Post (mergeM ap le xs ys) (fun zs => ElemsTy E zs a)
+      Post L (mergeM ap le xs ys) (fun zs => ElemsTy E zs a)
   | [], ys, _, hy => by unfold mergeM; exact post_pure hy
   | x :: xs, [], hx, _ => by unfold mergeM; exact post_pure hx
   | x :: xs, y :: ys, hx, hy => by
@@ -143,7 +143,7 @@ theorem post_mergeM (ap : Val → List Val → EvalM Val) (le : Val) {a : Ty} :
 termination_by xs ys => xs.length + ys.length
 
 theorem post_mergeSortM (ap : Val → List Val → EvalM Val) (le : Val) {a : Ty} (xs : List Val)
-    (hx : ElemsTy E xs a) : Post (mergeSortM ap le xs) (fun zs => ElemsTy E zs a) := by
+    (hx : ElemsTy E xs a) : Post L (mergeSortM ap le xs) (fun zs => ElemsTy E zs a) := by
   rw [mergeSortM]
   split
   · exact post_pure hx

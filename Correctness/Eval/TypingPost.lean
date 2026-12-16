@@ -17,42 +17,44 @@ namespace Correctness.Eval.Typing
 open Leanto.IR Leanto.IR.Eval Leanto.IR.Typing Correctness.Eval
 
 /-- Whatever `m` returns satisfies `Q`. -/
-def Post {α : Type} (m : EvalM α) (Q : α → Prop) : Prop :=
-  ∀ p s a s', runM m p s = .ok (a, s') → Q a
+def Post (L : Program → Prop) {α : Type} (m : EvalM α) (Q : α → Prop) : Prop :=
+  ∀ p, L p → ∀ s a s', runM m p s = .ok (a, s') → Q a
 
-theorem post_pure {α : Type} {a : α} {Q : α → Prop} (h : Q a) : Post (pure a) Q := by
-  intro p s a' s' hr; cases hr; exact h
+variable {L : Program → Prop}
+
+theorem post_pure {α : Type} {a : α} {Q : α → Prop} (h : Q a) : Post L (pure a) Q := by
+  intro p _ s a' s' hr; cases hr; exact h
 
 theorem post_bind {α β : Type} {m : EvalM α} {f : α → EvalM β} {P : α → Prop} {Q : β → Prop}
-    (hm : Post m P) (hf : ∀ a, P a → Post (f a) Q) : Post (m >>= f) Q := by
-  intro p s b s2 hr
+    (hm : Post L m P) (hf : ∀ a, P a → Post L (f a) Q) : Post L (m >>= f) Q := by
+  intro p hp s b s2 hr
   unfold runM at hr
   rw [bind_run_eq] at hr
   cases h1 : (m.run p).run s with
   | error e => rw [h1] at hr; cases hr
-  | ok r => rw [h1] at hr; exact hf r.1 (hm p s r.1 r.2 h1) p r.2 b s2 hr
+  | ok r => rw [h1] at hr; exact hf r.1 (hm p hp s r.1 r.2 h1) p hp r.2 b s2 hr
 
 /-- A bind whose continuation satisfies `Q` whatever the first action returned. -/
 theorem post_bind_any {α β : Type} {m : EvalM α} {f : α → EvalM β} {Q : β → Prop}
-    (hf : ∀ a, Post (f a) Q) : Post (m >>= f) Q :=
-  post_bind (P := fun _ => True) (fun _ _ _ _ _ => trivial) (fun a _ => hf a)
+    (hf : ∀ a, Post L (f a) Q) : Post L (m >>= f) Q :=
+  post_bind (P := fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun a _ => hf a)
 
-theorem post_throw {α : Type} {Q : α → Prop} (e : Fault) : Post (throw e : EvalM α) Q := by
-  intro p s a s' hr; cases hr
+theorem post_throw {α : Type} {Q : α → Prop} (e : Fault) : Post L (throw e : EvalM α) Q := by
+  intro p _ s a s' hr; cases hr
 
-theorem post_failWith {α : Type} {Q : α → Prop} (msg : String) : Post (failWith msg : EvalM α) Q :=
+theorem post_failWith {α : Type} {Q : α → Prop} (msg : String) : Post L (failWith msg : EvalM α) Q :=
   post_throw _
 
 theorem post_refuse {α : Type} {Q : α → Prop} (what reason : String) :
-    Post (refuse what reason : EvalM α) Q :=
+    Post L (refuse what reason : EvalM α) Q :=
   post_throw _
 
-theorem post_mono {α : Type} {m : EvalM α} {P Q : α → Prop} (h : Post m P) (hPQ : ∀ a, P a → Q a) :
-    Post m Q :=
-  fun p s a s' hr => hPQ a (h p s a s' hr)
+theorem post_mono {α : Type} {m : EvalM α} {P Q : α → Prop} (h : Post L m P) (hPQ : ∀ a, P a → Q a) :
+    Post L m Q :=
+  fun p hp s a s' hr => hPQ a (h p hp s a s' hr)
 
 theorem post_ite {α : Type} {c : Prop} [Decidable c] {x y : EvalM α} {Q : α → Prop}
-    (hx : Post x Q) (hy : Post y Q) : Post (if c then x else y) Q := by
+    (hx : Post L x Q) (hy : Post L y Q) : Post L (if c then x else y) Q := by
   split
   · exact hx
   · exact hy
@@ -73,38 +75,38 @@ theorem All2.nil_inv {R : Ty → Val → Prop} {vs : List Val} (h : All2 R [] vs
 
 /-! ## The operand readers -/
 
-theorem post_natOf (v : Val) : Post (natOf v) (fun n => v = .nat n) := by
+theorem post_natOf (v : Val) : Post L (natOf v) (fun n => v = .nat n) := by
   unfold natOf; split
   · exact post_pure rfl
   · exact post_failWith _
 
-theorem post_boolOf (v : Val) : Post (boolOf v) (fun b => v = .bool b) := by
+theorem post_boolOf (v : Val) : Post L (boolOf v) (fun b => v = .bool b) := by
   unfold boolOf; split
   · exact post_pure rfl
   · exact post_failWith _
 
-theorem post_optOf (v : Val) : Post (optOf v) (fun o => v = .opt o) := by
+theorem post_optOf (v : Val) : Post L (optOf v) (fun o => v = .opt o) := by
   unfold optOf; split
   · exact post_pure rfl
   · exact post_failWith _
 
 /-- `seqOf`: the elements of a `.list`, or of an `.array` (and that it is one). -/
 theorem post_seqOf (v : Val) :
-    Post (seqOf v) (fun r => (v = .list r.1 ∧ r.2 = false) ∨ (v = .array r.1.toArray ∧ r.2 = true)) := by
+    Post L (seqOf v) (fun r => (v = .list r.1 ∧ r.2 = false) ∨ (v = .array r.1.toArray ∧ r.2 = true)) := by
   unfold seqOf; split
   · exact post_pure (.inl ⟨rfl, rfl⟩)
   · exact post_pure (.inr ⟨by simp, rfl⟩)
   · exact post_failWith _
 
 theorem post_listOf (v : Val) :
-    Post (listOf v) (fun l => v = .list l ∨ v = .array l.toArray) := by
+    Post L (listOf v) (fun l => v = .list l ∨ v = .array l.toArray) := by
   unfold listOf; split
   · exact post_pure (.inl rfl)
   · exact post_pure (.inr (by simp))
   · exact post_failWith _
 
 theorem post_arrayOf (v : Val) :
-    Post (arrayOf v) (fun a => v = .array a ∨ v = .list a.toList) := by
+    Post L (arrayOf v) (fun a => v = .array a ∨ v = .list a.toList) := by
   unfold arrayOf; split
   · exact post_pure (.inl rfl)
   · exact post_pure (.inr (by simp))
@@ -211,7 +213,7 @@ theorem sIntIn_one {b : Nat} (hb : isWidth b = true) : SIntIn b 1 := by
 
 variable {E : Typing.Env}
 
-theorem post_uintOfNat (b n : Nat) : Post (uintOfNat b n) (fun v => HasTy E v (.uint b)) := by
+theorem post_uintOfNat (b n : Nat) : Post L (uintOfNat b n) (fun v => HasTy E v (.uint b)) := by
   unfold uintOfNat
   split
   · exact post_pure (.uint 8 _ rfl (UInt8.toNat_lt _))
@@ -221,7 +223,7 @@ theorem post_uintOfNat (b n : Nat) : Post (uintOfNat b n) (fun v => HasTy E v (.
   · exact post_refuse _ _
 
 theorem post_sintBitcast (b w n : Nat) :
-    Post (evalPrimArms.sintBitcast b w n) (fun v => HasTy E v (.sint w)) := by
+    Post L (evalPrimArms.sintBitcast b w n) (fun v => HasTy E v (.sint w)) := by
   unfold evalPrimArms.sintBitcast
   split
   · exact post_refuse _ _
@@ -231,7 +233,7 @@ theorem post_sintBitcast (b w n : Nat) :
     · exact post_refuse _ _
 
 theorem post_sintTo (b w : Nat) (i : Int) :
-    Post (evalPrimArms.sintTo b w i) (fun v => HasTy E v (.sint w)) := by
+    Post L (evalPrimArms.sintTo b w i) (fun v => HasTy E v (.sint w)) := by
   unfold evalPrimArms.sintTo
   split
   · rename_i j h

@@ -46,7 +46,7 @@ theorem keyOk_of {ts : List Ty} {k v : Ty} (h : mapKeysOk ts = true) (hm : Ty.ma
   have := List.all_eq_true.1 h _ hm
   simpa using this
 
-variable {E : Typing.Env} {ap : Val → List Val → EvalM Val}
+variable {L : Program → Prop} {E : Typing.Env} {ap : Val → List Val → EvalM Val}
 
 theorem ArgTy.poly {op : Prim} {t : Ty} {v : Val} (h : ArgTy E op t v) (hop : op.isFixedWidth = false) :
     HasTy E v t := by
@@ -116,7 +116,7 @@ theorem inhabited_fields (h : E.inhabitedOk = true) (a : Ty) (c : String) :
 
 theorem ar_list_get_bang {k : SeqK} {a : Ty} (inst xs i : Val) (hinh : E.inhabitedOk = true)
     (hd : HasTy E inst (.named ``Inhabited [a])) (h : HasTy E xs (k.ty a)) :
-    Post (evalPrimArms ap .list_get_bang [inst, xs, i]) (fun v => HasTy E v a) := by
+    Post L (evalPrimArms ap .list_get_bang [inst, xs, i]) (fun v => HasTy E v a) := by
   refine post_bind (post_seqOf_ty h) fun r hr => post_bind_any fun n => ?_
   split
   · rename_i heq; exact post_pure (hr.1 _ (List.mem_of_getElem? heq))
@@ -139,8 +139,8 @@ on operands of the rule's types, returns a value of its result type, given
 that the closures it calls return values of their result types. -/
 theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
     (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
-    (hap : ApOk E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
-    Post (evalPrimArms ap op args) (fun v => HasTy E v r) := by
+    (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
+    Post L (evalPrimArms ap op args) (fun v => HasTy E v r) := by
   cases hs with
   | fixed h =>
     exact arm_fixed_ty (fun _ hv => hv.poly (fixedSig_not_fixedWidth h)) h ap args hargs
@@ -480,16 +480,16 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
 /-! ## Through `evalPrim`'s arity diagnosis -/
 
 theorem post_tryCatch {α : Type} {x : EvalM α} {h : Fault → EvalM α} {Q : α → Prop}
-    (hx : Post x Q) (hh : ∀ e, Post (h e) Q) : Post (tryCatch x h) Q := by
-  intro p s a s' hr
+    (hx : Post L x Q) (hh : ∀ e, Post L (h e) Q) : Post L (tryCatch x h) Q := by
+  intro p hp s a s' hr
   cases h1 : runM x p s with
-  | ok r => rw [runM_try_ok _ _ p s r h1] at hr; rw [hr] at h1; exact hx p s a s' h1
-  | error e => rw [runM_try_error _ _ p s e h1] at hr; exact hh e p s a s' hr
+  | ok r => rw [runM_try_ok _ _ p s r h1] at hr; rw [hr] at h1; exact hx p hp s a s' h1
+  | error e => rw [runM_try_error _ _ p s e h1] at hr; exact hh e p hp s a s' hr
 
 /-- `evalPrim` returns only what `evalPrimArms` returns: its handler, which
 names a wrong arity, always fails. -/
 theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
-    (h : Post (evalPrimArms ap op args) Q) : Post (evalPrim ap op args) Q := by
+    (h : Post L (evalPrimArms ap op args) Q) : Post L (evalPrim ap op args) Q := by
   unfold evalPrim
   refine post_tryCatch h fun e => ?_
   split
@@ -505,8 +505,8 @@ theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
 /-- **Part (a)** at `evalPrim`, the function the evaluator calls. -/
 theorem evalPrim_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
     (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
-    (hap : ApOk E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
-    Post (evalPrim ap op args) (fun v => HasTy E v r) :=
+    (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
+    Post L (evalPrim ap op args) (fun v => HasTy E v r) :=
   post_evalPrim (evalPrimArms_hasTy hs hm hkeys hinh hap args hargs hw)
 
 end Correctness.Eval.Typing

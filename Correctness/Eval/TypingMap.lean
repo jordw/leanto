@@ -24,7 +24,7 @@ def TopWF : Val → Prop
   | .map m => m.WF
   | _ => True
 
-variable {E : Typing.Env} {ap : Val → List Val → EvalM Val}
+variable {L : Program → Prop} {E : Typing.Env} {ap : Val → List Val → EvalM Val}
 
 /-! ## A map's type through `getElem?` -/
 
@@ -52,7 +52,7 @@ theorem hasTy_map_empty (kt vt : Ty) : HasTy E (.map ∅) (.map kt vt) :=
 /-! ## The readers -/
 
 theorem post_mapOf_ty {x : Val} {kt vt : Ty} (h : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (mapOf x) (fun m => m.WF ∧ HasTy E (.map m) (.map kt vt)) := by
+    Post L (mapOf x) (fun m => m.WF ∧ HasTy E (.map m) (.map kt vt)) := by
   cases h with
   | map hk hv => exact post_pure ⟨hw, .map hk hv⟩
 
@@ -60,8 +60,8 @@ theorem runM_read_bind {α : Type} (g : Program → EvalM α) (p : Program) (s :
     runM (read >>= g) p s = runM (g p) p s := rfl
 
 theorem post_keyOf_ty {x : Val} {t : Ty} (ht : keyTy t = true) (h : HasTy E x t) :
-    Post (keyOf x) (fun key => key.toVal = x ∧ HasTy E key.toVal t) := by
-  intro p s key s' hr
+    Post L (keyOf x) (fun key => key.toVal = x ∧ HasTy E key.toVal t) := by
+  intro p _ s key s' hr
   obtain ⟨k, hk, hkv, hkt⟩ := key_of_hasTy (E := E) p.layouts ht h
   unfold keyOf at hr
   rw [runM_read_bind] at hr
@@ -72,7 +72,7 @@ theorem post_keyOf_ty {x : Val} {t : Ty} (ht : keyTy t = true) (h : HasTy E x t)
 /-- `mapKeyOf` on a typed map and a key of its key type: the map and the key, unchanged. -/
 theorem post_mapKeyOf_ty {m : Std.HashMap.Raw Key Val} {x : Val} {kt vt : Ty} (ht : keyTy kt = true)
     (hwf : m.WF) (hm : HasTy E (.map m) (.map kt vt)) (hx : HasTy E x kt) :
-    Post (mapKeyOf m x) (fun r => r.1 = m ∧ HasTy E r.2.toVal kt) := by
+    Post L (mapKeyOf m x) (fun r => r.1 = m ∧ HasTy E r.2.toVal kt) := by
   unfold mapKeyOf
   refine post_bind (post_keyOf_ty ht hx) fun key ⟨_, hkt⟩ => post_pure ?_
   rw [mapKeyIn_typed hwf ht (map_keys_typed hm) hkt]
@@ -81,7 +81,7 @@ theorem post_mapKeyOf_ty {m : Std.HashMap.Raw Key Val} {x : Val} {kt vt : Ty} (h
 /-- The two readers of a keyed arm together. -/
 theorem post_mapAndKey {xm xk : Val} {kt vt : Ty} (ht : keyTy kt = true) (hm : HasTy E xm (.map kt vt))
     (hw : TopWF xm) (hk : HasTy E xk kt) :
-    Post (do mapKeyOf (← mapOf xm) xk)
+    Post L (do mapKeyOf (← mapOf xm) xk)
       (fun r => r.1.WF ∧ HasTy E (.map r.1) (.map kt vt) ∧ HasTy E r.2.toVal kt) :=
   post_bind (post_mapOf_ty hm hw) fun m ⟨hwf, hm'⟩ =>
     post_mono (post_mapKeyOf_ty ht hwf hm' hk) fun r ⟨h1, h2⟩ => by subst h1; exact ⟨hwf, hm', h2⟩
@@ -208,8 +208,8 @@ theorem values_eq (m : Std.HashMap.Raw Key Val) : m.values = m.toList.map Prod.s
 theorem post_keyed {β : Type} {xm xk : Val} {kt vt : Ty} {Q : β → Prop}
     {g : Std.HashMap.Raw Key Val × Key → EvalM β} (ht : keyTy kt = true) (hm : HasTy E xm (.map kt vt))
     (hw : TopWF xm) (hk : HasTy E xk kt)
-    (hg : ∀ m k, m.WF → HasTy E (.map m) (.map kt vt) → HasTy E k.toVal kt → Post (g (m, k)) Q) :
-    Post (mapOf xm >>= fun x => mapKeyOf x xk >>= g) Q :=
+    (hg : ∀ m k, m.WF → HasTy E (.map m) (.map kt vt) → HasTy E k.toVal kt → Post L (g (m, k)) Q) :
+    Post L (mapOf xm >>= fun x => mapKeyOf x xk >>= g) Q :=
   post_bind (post_mapOf_ty hm hw) fun m ⟨hwf, hm'⟩ =>
     post_bind (post_mapKeyOf_ty ht hwf hm' hk) fun ⟨m', k'⟩ ⟨h1, h2⟩ => by
       simp only at h1; subst h1; exact hg _ k' hwf hm' h2
@@ -217,16 +217,16 @@ theorem post_keyed {β : Type} {xm xk : Val} {kt vt : Ty} {Q : β → Prop}
 section arms
 variable {kt vt : Ty} (ht : keyTy kt = true)
 
-theorem ar_map_empty : Post (evalPrimArms ap .map_empty []) (fun v => HasTy E v (.map kt vt)) :=
+theorem ar_map_empty : Post L (evalPrimArms ap .map_empty []) (fun v => HasTy E v (.map kt vt)) :=
   post_pure (hasTy_map_empty kt vt)
 
-theorem ar_map_size (x : Val) : Post (evalPrimArms ap .map_size [x]) (fun v => HasTy E v .nat) := by
+theorem ar_map_size (x : Val) : Post L (evalPrimArms ap .map_size [x]) (fun v => HasTy E v .nat) := by
   post_go
 
-theorem ar_map_is_empty (x : Val) : Post (evalPrimArms ap .map_is_empty [x]) (fun v => HasTy E v .bool) := by
+theorem ar_map_is_empty (x : Val) : Post L (evalPrimArms ap .map_is_empty [x]) (fun v => HasTy E v .bool) := by
   post_go
 
-theorem ar_map_contains (x k : Val) : Post (evalPrimArms ap .map_contains [x, k]) (fun v => HasTy E v .bool) := by
+theorem ar_map_contains (x k : Val) : Post L (evalPrimArms ap .map_contains [x, k]) (fun v => HasTy E v .bool) := by
   post_go
 
 include ht
@@ -240,15 +240,15 @@ theorem get_opt_typed {m : Std.HashMap.Raw Key Val} {k : Key} (hwf : m.WF)
   | some w => exact .some (map_get_typed hwf hm hg).2
 
 theorem ar_map_get (x k : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt) :
-    Post (evalPrimArms ap .map_get [x, k]) (fun v => HasTy E v (.option vt)) :=
+    Post L (evalPrimArms ap .map_get [x, k]) (fun v => HasTy E v (.option vt)) :=
   post_keyed ht hm hw hk fun _ _ hwf hm' _ => post_pure (get_opt_typed hwf hm')
 
 theorem ar_map_get_boxed (x k : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt) :
-    Post (evalPrimArms ap .map_get_boxed [x, k]) (fun v => HasTy E v (.option vt)) :=
+    Post L (evalPrimArms ap .map_get_boxed [x, k]) (fun v => HasTy E v (.option vt)) :=
   post_keyed ht hm hw hk fun _ _ hwf hm' _ => post_pure (get_opt_typed hwf hm')
 
 theorem ar_map_get_present (x k : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt) :
-    Post (evalPrimArms ap .map_get_present [x, k]) (fun v => HasTy E v vt) := by
+    Post L (evalPrimArms ap .map_get_present [x, k]) (fun v => HasTy E v vt) := by
   refine post_keyed ht hm hw hk fun m k hwf hm' _ => ?_
   split
   rename_i hp
@@ -260,7 +260,7 @@ theorem ar_map_get_present (x k : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF
   · exact post_failWith _
 
 theorem ar_map_get_d (x k d : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt)
-    (hd : HasTy E d vt) : Post (evalPrimArms ap .map_get_d [x, k, d]) (fun v => HasTy E v vt) := by
+    (hd : HasTy E d vt) : Post L (evalPrimArms ap .map_get_d [x, k, d]) (fun v => HasTy E v vt) := by
   refine post_keyed ht hm hw hk fun m k hwf hm' _ => ?_
   split
   rename_i hp
@@ -272,37 +272,37 @@ theorem ar_map_get_d (x k d : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) 
   | some w => exact (map_get_typed hwf hm' hg).2
 
 theorem ar_map_insert (x k w : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt)
-    (hv : HasTy E w vt) : Post (evalPrimArms ap .map_insert [x, k, w]) (fun v => HasTy E v (.map kt vt)) :=
+    (hv : HasTy E w vt) : Post L (evalPrimArms ap .map_insert [x, k, w]) (fun v => HasTy E v (.map kt vt)) :=
   post_keyed ht hm hw hk fun _ _ hwf hm' hk' => post_pure (hasTy_map_insert hwf hm' hk' hv)
 
 theorem ar_map_insert_if_new (x k w : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
     (hk : HasTy E k kt) (hv : HasTy E w vt) :
-    Post (evalPrimArms ap .map_insert_if_new [x, k, w]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_insert_if_new [x, k, w]) (fun v => HasTy E v (.map kt vt)) :=
   post_keyed ht hm hw hk fun _ _ hwf hm' hk' => post_pure (hasTy_map_insertIfNew hwf hm' hk' hv)
 
 theorem ar_map_erase (x k : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) (hk : HasTy E k kt) :
-    Post (evalPrimArms ap .map_erase [x, k]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_erase [x, k]) (fun v => HasTy E v (.map kt vt)) :=
   post_keyed ht hm hw hk fun _ _ hwf hm' _ => post_pure (hasTy_map_erase hwf hm')
 
-theorem ar_map_alter (f x k : Val) (hap : ApOk E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
+theorem ar_map_alter (f x k : Val) (hap : ApOk L E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
     (hk : HasTy E k kt) (hf : HasTy E f (.fn [.option vt] (.option vt))) :
-    Post (evalPrimArms ap .map_alter [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
+    Post L (evalPrimArms ap .map_alter [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
   refine post_keyed ht hm hw hk fun m k hwf hm' hk' => ?_
   refine post_bind (hasTy_fn1 hap hf (get_opt_typed hwf hm')) fun o ho =>
     post_bind (post_optOf_ty ho) fun r hr => post_pure ?_
   exact hasTy_rawAlter hwf hm' hk' fun w hw => hr w hw
 
-theorem ar_map_alter_boxed (f x k : Val) (hap : ApOk E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
+theorem ar_map_alter_boxed (f x k : Val) (hap : ApOk L E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
     (hk : HasTy E k kt) (hf : HasTy E f (.fn [.option vt] (.option vt))) :
-    Post (evalPrimArms ap .map_alter_boxed [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
+    Post L (evalPrimArms ap .map_alter_boxed [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
   refine post_keyed ht hm hw hk fun m k hwf hm' hk' => ?_
   refine post_bind (hasTy_fn1 hap hf (get_opt_typed hwf hm')) fun o ho =>
     post_bind (post_optOf_ty ho) fun r hr => post_pure ?_
   exact hasTy_rawAlter hwf hm' hk' fun w hw => hr w hw
 
-theorem ar_map_modify (f x k : Val) (hap : ApOk E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
+theorem ar_map_modify (f x k : Val) (hap : ApOk L E ap) (hm : HasTy E x (.map kt vt)) (hw : TopWF x)
     (hk : HasTy E k kt) (hf : HasTy E f (.fn [vt] vt)) :
-    Post (evalPrimArms ap .map_modify [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
+    Post L (evalPrimArms ap .map_modify [x, k, f]) (fun v => HasTy E v (.map kt vt)) := by
   refine post_keyed ht hm hw hk fun m k hwf hm' hk' => ?_
   split
   rename_i hp
@@ -316,14 +316,14 @@ theorem ar_map_modify (f x k : Val) (hap : ApOk E ap) (hm : HasTy E x (.map kt v
 
 omit ht in
 theorem ar_map_keys (x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_keys [x]) (fun v => HasTy E v (.list kt)) :=
+    Post L (evalPrimArms ap .map_keys [x]) (fun v => HasTy E v (.list kt)) :=
   post_bind (post_mapOf_ty hm hw) fun m ⟨hwf, hm'⟩ => post_pure (.list fun y hy => by
     obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hy
     exact keys_typed hwf (map_keys_typed hm') hk)
 
 omit ht in
 theorem ar_map_values (x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_values [x]) (fun v => HasTy E v (.list vt)) :=
+    Post L (evalPrimArms ap .map_values [x]) (fun v => HasTy E v (.list vt)) :=
   post_bind (post_mapOf_ty hm hw) fun m ⟨_, hm'⟩ => post_pure (.list fun y hy => by
     rw [values_eq] at hy
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
@@ -332,7 +332,7 @@ theorem ar_map_values (x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
 
 omit ht in
 theorem ar_map_to_list (x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_to_list [x]) (fun v => HasTy E v (.list (.prod kt vt))) :=
+    Post L (evalPrimArms ap .map_to_list [x]) (fun v => HasTy E v (.list (.prod kt vt))) :=
   post_bind (post_mapOf_ty hm hw) fun m ⟨_, hm'⟩ => post_pure (.list fun y hy => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hy
     cases hm' with
@@ -340,43 +340,43 @@ theorem ar_map_to_list (x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
 
 omit ht in
 theorem ar_map_inter (x y : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_inter [x, y]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_inter [x, y]) (fun v => HasTy E v (.map kt vt)) :=
   post_bind_any fun _ => post_bind (post_mapOf_ty hm hw) fun _ ⟨hwf, hm'⟩ =>
     post_pure (hasTy_map_filter hwf hm')
 
 omit ht in
 theorem ar_map_diff (x y : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_diff [x, y]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_diff [x, y]) (fun v => HasTy E v (.map kt vt)) :=
   post_bind_any fun _ => post_bind (post_mapOf_ty hm hw) fun _ ⟨hwf, hm'⟩ =>
     post_pure (hasTy_map_filter hwf hm')
 
 omit ht in
 theorem ar_map_filter (f x : Val) (hm : HasTy E x (.map kt vt)) (hw : TopWF x) :
-    Post (evalPrimArms ap .map_filter [f, x]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_filter [f, x]) (fun v => HasTy E v (.map kt vt)) :=
   post_bind (post_mapOf_ty hm hw) fun _ ⟨hwf, hm'⟩ => post_bind_any fun _ =>
     post_pure (hasTy_map_filter hwf hm')
 
 omit ht in
 theorem ar_set_filter (f x : Val) (hm : HasTy E x (.map kt .unit)) (hw : TopWF x) :
-    Post (evalPrimArms ap .set_filter [f, x]) (fun v => HasTy E v (.map kt .unit)) :=
+    Post L (evalPrimArms ap .set_filter [f, x]) (fun v => HasTy E v (.map kt .unit)) :=
   post_bind (post_mapOf_ty hm hw) fun _ ⟨hwf, hm'⟩ => post_bind_any fun _ =>
     post_pure (hasTy_map_filter hwf hm')
 
 end arms
 
-theorem ar_map_all (x p : Val) : Post (evalPrimArms ap .map_all [x, p]) (fun v => HasTy E v .bool) := by
+theorem ar_map_all (x p : Val) : Post L (evalPrimArms ap .map_all [x, p]) (fun v => HasTy E v .bool) := by
   post_go
 
-theorem ar_map_any (x p : Val) : Post (evalPrimArms ap .map_any [x, p]) (fun v => HasTy E v .bool) := by
+theorem ar_map_any (x p : Val) : Post L (evalPrimArms ap .map_any [x, p]) (fun v => HasTy E v .bool) := by
   post_go
 
-theorem ar_set_all (x p : Val) : Post (evalPrimArms ap .set_all [x, p]) (fun v => HasTy E v .bool) := by
+theorem ar_set_all (x p : Val) : Post L (evalPrimArms ap .set_all [x, p]) (fun v => HasTy E v .bool) := by
   post_go
 
-theorem ar_set_any (x p : Val) : Post (evalPrimArms ap .set_any [x, p]) (fun v => HasTy E v .bool) := by
+theorem ar_set_any (x p : Val) : Post L (evalPrimArms ap .set_any [x, p]) (fun v => HasTy E v .bool) := by
   post_go
 
-theorem ar_set_eq (x y : Val) : Post (evalPrimArms ap .set_eq [x, y]) (fun v => HasTy E v .bool) := by
+theorem ar_set_eq (x y : Val) : Post L (evalPrimArms ap .set_eq [x, y]) (fun v => HasTy E v .bool) := by
   refine post_bind_any fun _ => post_bind_any fun _ => ?_
   dsimp only
   split
@@ -386,8 +386,8 @@ theorem ar_set_eq (x y : Val) : Post (evalPrimArms ap .set_eq [x, y]) (fun v => 
 /-! ## The arms with a loop -/
 
 theorem post_forIn {α β : Type} {I : β → Prop} {f : α → β → EvalM (ForInStep β)} :
-    ∀ (xs : List α), (∀ x ∈ xs, ∀ b, I b → Post (f x b) (fun r => I r.value)) →
-      ∀ init, I init → Post (forIn xs init f) I
+    ∀ (xs : List α), (∀ x ∈ xs, ∀ b, I b → Post L (f x b) (fun r => I r.value)) →
+      ∀ init, I init → Post L (forIn xs init f) I
   | [], _, init, h0 => by rw [List.forIn_nil]; exact post_pure h0
   | x :: xs, hf, init, h0 => by
     rw [List.forIn_cons]
@@ -408,14 +408,14 @@ theorem insertNorm_inv {kt vt : Ty} (ht : keyTy kt = true) {acc : Std.HashMap.Ra
   exact ⟨h.1.insert, hasTy_map_insert h.1 h.2 hk hv⟩
 
 theorem post_never {α : Type} {Q : α → Prop} {g : PUnit → EvalM α} (msg : String) :
-    Post ((failWith msg : EvalM PUnit) >>= g) Q :=
+    Post L ((failWith msg : EvalM PUnit) >>= g) Q :=
   post_bind (P := fun _ => False) (post_failWith _) fun _ h => h.elim
 
 /-- The pair loop of `ofList` and `insertMany`. -/
 theorem post_pairLoop {kt vt : Ty} (ht : keyTy kt = true) (xs : List Val)
     (hxs : ElemsTy E xs (.prod kt vt)) (init : Std.HashMap.Raw Key Val) (h0 : MapInv E kt vt init)
     (what : String) :
-    Post (forIn xs init fun x acc =>
+    Post L (forIn xs init fun x acc =>
       match x with
       | .prod k v => do
         let kk ← keyOf k
@@ -431,20 +431,20 @@ theorem post_pairLoop {kt vt : Ty} (ht : keyTy kt = true) (xs : List Val)
   · exact post_never _
 
 theorem ar_map_of_list {kt vt : Ty} (ht : keyTy kt = true) (x : Val) (h : HasTy E x (.list (.prod kt vt))) :
-    Post (evalPrimArms ap .map_of_list [x]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_of_list [x]) (fun v => HasTy E v (.map kt vt)) :=
   post_bind (post_listOf_ty (k := .list) h) fun xs hxs =>
     post_bind (post_pairLoop ht xs hxs ∅ ⟨Std.HashMap.Raw.WF.empty, hasTy_map_empty kt vt⟩ "HashMap.ofList of ")
       fun _ hacc => post_pure hacc.2
 
 theorem ar_map_insert_many {kt vt : Ty} (ht : keyTy kt = true) (m x : Val) (hm : HasTy E m (.map kt vt))
     (hw : TopWF m) (h : HasTy E x (.list (.prod kt vt))) :
-    Post (evalPrimArms ap .map_insert_many [m, x]) (fun v => HasTy E v (.map kt vt)) :=
+    Post L (evalPrimArms ap .map_insert_many [m, x]) (fun v => HasTy E v (.map kt vt)) :=
   post_bind (post_mapOf_ty hm hw) fun m0 h0 => post_bind (post_listOf_ty (k := .list) h) fun xs hxs =>
     post_bind (post_pairLoop ht xs hxs m0 h0 "HashMap.insertMany of ") fun _ hacc => post_pure hacc.2
 
 theorem ar_map_union {kt vt : Ty} (ht : keyTy kt = true) (m n : Val) (hm : HasTy E m (.map kt vt))
     (hw : TopWF m) (hn : HasTy E n (.map kt vt)) (hwn : TopWF n) :
-    Post (evalPrimArms ap .map_union [m, n]) (fun v => HasTy E v (.map kt vt)) := by
+    Post L (evalPrimArms ap .map_union [m, n]) (fun v => HasTy E v (.map kt vt)) := by
   refine post_bind (post_mapOf_ty hm hw) fun m0 h0 => post_bind (post_mapOf_ty hn hwn) fun n0 ⟨_, hn0⟩ => ?_
   refine post_bind (post_forIn (I := MapInv E kt vt) _ (fun p hp acc hacc => ?_) m0 h0) fun _ hacc =>
     post_pure hacc.2
@@ -454,21 +454,21 @@ theorem ar_map_union {kt vt : Ty} (ht : keyTy kt = true) (m n : Val) (hm : HasTy
 /-- The key loop of `HashSet.ofList` and `insertMany`. -/
 theorem post_setLoop {kt : Ty} (ht : keyTy kt = true) (xs : List Val) (hxs : ElemsTy E xs kt)
     (init : Std.HashMap.Raw Key Val) (h0 : MapInv E kt .unit init) :
-    Post (forIn xs init fun x acc => do
+    Post L (forIn xs init fun x acc => do
         let kk ← keyOf x
         pure (ForInStep.yield (insertNorm acc kk Val.unit))) (MapInv E kt .unit) :=
   post_forIn xs (fun x hx _ hacc => post_bind (post_keyOf_ty ht (hxs x hx)) fun _ ⟨_, hkt⟩ =>
     post_pure (insertNorm_inv ht hacc hkt .unit)) init h0
 
 theorem ar_set_of_list {kt : Ty} (ht : keyTy kt = true) {k : SeqK} (x : Val) (h : HasTy E x (k.ty kt)) :
-    Post (evalPrimArms ap .set_of_list [x]) (fun v => HasTy E v (.map kt .unit)) :=
+    Post L (evalPrimArms ap .set_of_list [x]) (fun v => HasTy E v (.map kt .unit)) :=
   post_bind (post_listOf_ty h) fun xs hxs =>
     post_bind (post_setLoop ht xs hxs ∅ ⟨Std.HashMap.Raw.WF.empty, hasTy_map_empty kt .unit⟩)
       fun _ hacc => post_pure hacc.2
 
 theorem ar_set_insert_many {kt : Ty} (ht : keyTy kt = true) {k : SeqK} (s x : Val)
     (hs : HasTy E s (.map kt .unit)) (hw : TopWF s) (h : HasTy E x (k.ty kt)) :
-    Post (evalPrimArms ap .set_insert_many [s, x]) (fun v => HasTy E v (.map kt .unit)) :=
+    Post L (evalPrimArms ap .set_insert_many [s, x]) (fun v => HasTy E v (.map kt .unit)) :=
   post_bind (post_mapOf_ty hs hw) fun m0 h0 => post_bind (post_listOf_ty h) fun xs hxs =>
     post_bind (post_setLoop ht xs hxs m0 h0) fun _ hacc => post_pure hacc.2
 
