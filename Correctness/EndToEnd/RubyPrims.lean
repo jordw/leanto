@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyUInt
+import Correctness.EndToEnd.RubyMisc
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -50,6 +50,8 @@ What each primitive's spelling calls:
   `lt`, `le`, `eq` (also at 8, 16, 32 bits): `<`, `<=`, `==`; `of_nat`: the wrap of
   the `Integer`; `sint<s>_to_sint<t>` (64 to 8, 16, 32 and back): the wrap to `t` bits
   (RubySInt.lean). Each is stated for `IntN` arguments, values in the width's range.
+* `char_val`: `String#ord`; `string_to_utf8`: `String#bytes`; `n53_to_nat`: the operand;
+  `list_get_bang`: the runtime's function, branch by branch (RubyMisc.lean).
 * `uint<w>_<op>` at 8, 16, 32 and 64 bits, every op but the conversions to `IntN`: the
   backend's `Integer` templates, `+ - * << ~` masked with `& (2^w - 1)`, `& | ^ >> == < <=`
   bare, `Rt.nat_div`, `Rt.nat_mod`, `to_nat` the operand itself, `of_nat` the masked
@@ -173,6 +175,10 @@ def RubyLink : Prim → Prop
   | .index_add => RLIndexAdd
   | .array_foldl => RLArrayFoldl
   | .array_all => RLArrayAll
+  | .char_val => RLCharVal
+  | .string_to_utf8 => RLStringToUtf8
+  | .n53_to_nat => RLN53ToNat
+  | .list_get_bang => RLListGetBang
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -630,6 +636,10 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case index_add => exact rlink_index_add
   case array_foldl => exact rlink_array_foldl
   case array_all => exact rlink_array_all
+  case char_val => exact rlink_char_val
+  case string_to_utf8 => exact rlink_string_to_utf8
+  case n53_to_nat => exact rlink_n53_to_nat
+  case list_get_bang => exact rlink_list_get_bang
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨
