@@ -8,6 +8,7 @@ import Correctness.EndToEnd.JavaUBits
 import Correctness.EndToEnd.JavaSIntConv
 import Correctness.EndToEnd.JavaFloat
 import Correctness.EndToEnd.JavaMisc
+import Correctness.EndToEnd.JavaIndex
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -254,6 +255,14 @@ def JavaLink : Prim → Prop
   | .string_to_utf8 => JLStringToUtf8
   | .char_val => JLCharVal
   | .array_empty => JLArrayEmpty
+  -- Correctness/EndToEnd/JavaIndex.lean
+  | .array_erase_idx_bang => JLArrayEraseIdxBang
+  | .index_zero => JLIndexZero
+  | .index_add => JLIndexAdd
+  | .index_lt => JLIndexLt
+  | .list_done => JLListDone
+  | .list_at => JLListAt
+  | .n53_to_nat => JLN53ToNat
   -- `double` (Correctness/EndToEnd/JavaFloat.lean)
   | .float .add => JFBin .add jFloatAdd
   | .float .sub => JFBin .sub jFloatSub
@@ -1038,6 +1047,13 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case string_to_utf8 => exact jlink_string_to_utf8
   case char_val => exact jlink_char_val
   case array_empty => exact jlink_array_empty
+  case array_erase_idx_bang => exact jlink_array_erase_idx_bang
+  case index_zero => exact jlink_index_zero
+  case index_add => exact jlink_index_add
+  case index_lt => exact jlink_index_lt
+  case list_done => exact jlink_list_done
+  case list_at => exact jlink_list_at
+  case n53_to_nat => exact jlink_n53_to_nat
   case float fop =>
     cases fop
     case add => exact jlink_float_add
