@@ -278,9 +278,8 @@ def fixedSig : Prim → Option (List Ty × Ty)
     | .from_int32 => some ([.sint 32], .float) | .from_int64 => some ([.sint 64], .float)
   | _ => none
 
-/-- The signature of `UInt{b}` operation `o`. -/
-def uSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
-  if !isWidth b then none else
+/-- The signature of `UInt{b}` operation `o`, at a width `b`. -/
+def uSigW (b : Nat) (o : String) : Option (List Ty × Ty) :=
   let t := Ty.uint b
   if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then some ([t, t], t)
   else if ["eq", "lt", "le"].contains o then some ([t, t], .bool)
@@ -291,9 +290,12 @@ def uSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
   else if o == "to_sint32" then some ([t], .sint 32) else if o == "to_sint64" then some ([t], .sint 64)
   else none
 
-/-- The signature of `Int{b}` operation `o`. -/
-def sSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
-  if !isWidth b then none else
+/-- The signature of `UInt{b}` operation `o`. -/
+def uSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
+  if isWidth b then uSigW b o else none
+
+/-- The signature of `Int{b}` operation `o`, at a width `b`. -/
+def sSigW (b : Nat) (o : String) : Option (List Ty × Ty) :=
   let t := Ty.sint b
   if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then some ([t, t], t)
   else if ["eq", "lt", "le"].contains o then some ([t, t], .bool)
@@ -309,6 +311,10 @@ def sSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
   else if o == "to_sint8" then some ([t], .sint 8) else if o == "to_sint16" then some ([t], .sint 16)
   else if o == "to_sint32" then some ([t], .sint 32) else if o == "to_sint64" then some ([t], .sint 64)
   else none
+
+/-- The signature of `Int{b}` operation `o`. -/
+def sSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
+  if isWidth b then sSigW b o else none
 
 /-- The rules: primitive `op` takes operands of types `ts` and returns an `r`. -/
 inductive Sig : Prim → List Ty → Ty → Prop where
