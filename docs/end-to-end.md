@@ -276,6 +276,25 @@ Go and Rust's 2026-12-15 links):
 | TypeScript | **43 of 984** | 254 | transcription 439, target 228 (223 not taken by the tree translator, 5 trees rejected), passes 20 |
 | Rust | **39 of 961** | 104 | transcription 416, runtime 364, target 20, passes 18 |
 
+Go, after its links of 2026-12-15 and 2026-12-16 (this branch; the same command,
+`bin/dev bash tests/e2e/coverage.sh` restricted to its Go job, 84 minutes):
+
+| | proved end to end (no hypothesis) | under the transcription hypothesis | first failing link of the rest |
+|---|---|---|---|
+| Go, main before this round (362 of 984, 36.8%) | **44** | 318 | transcription 439, runtime 158, passes 25 |
+| Go, now | **44** (4.5%) | **427** | transcription 439, runtime 49 (a primitive with no link: `float_of_scientific` 5, `float_to_int64` 3, `float_to_int32` 2, `float_pow` 2, `float_of_nat` 2, `sint8_and` 2 (the `sint8/16/32` shifts, `pow`, `abs`, `neg`, `not`, bit operations, `to_uint`), `i53_*` 2, `float_min`/`max`/`round`/`is_finite`/`to_uint*`/`of_int`/`to_string`, 1 each), passes 25 |
+
+That is **471 of 984** (47.9%; measured 2026-12-16 on branch commit 7e213e4a, main 3f8dfe2d's tree plus the transcription work not yet merged): 178 before the 2026-12-15 round, 362 on main, 471 now.
+The 109 functions this round freed are all in the hypothesis bucket: their types
+(`Float`, `intN`, `Array`) are outside the denotation of link 1, so none of them
+moved the no-hypothesis count. No hash or tree map primitive appears among the unlinked primitives of any
+function in the `runtime` bucket (a map function is refused earlier, or its
+other primitives are what is missing), so linking the maps would not change this
+count; they are not linked (a map is a heap handle in the IR, not a value). Left at the runtime
+link are float algorithms with no Lean statement to prove them against
+(`of_scientific`, `round`, `pow`, `to_int*`, `to_uint*`, `of_nat`) and the
+`sint8/16/32` shifts and bit operations.
+
 Why the rest keep the hypothesis (the `hypothesis` bucket): a parameter or
 result type the denotation does not cover (structures, inductives other than
 List and Option, Float, fixed-width integers, Char: 214 TypeScript, 92 Rust),
@@ -287,7 +306,7 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command); Java below (its section). Python and Ruby: 0
+(its job alone, the same command; 2026-12-16 for the table above); Java below (its section). Python and Ruby: 0
 (no backend proof).
 
 ## Java
