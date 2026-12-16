@@ -1,5 +1,6 @@
 import Correctness.Eval.Fuel
 import Leanto.TailLoop
+import Leanto.IR.TailLoopCheck
 
 /-!
 # The self tail call loop preserves meaning (Leanto/TailLoop.lean)
@@ -42,25 +43,10 @@ open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
 /-! ## The hypotheses -/
 
-mutual
-/-- No binder in `b` (outside nested loops' bodies and lambdas, which the
-pass keeps whole) has a name in `ps`. -/
-def bindsOkB (ps : List String) : List Stmt → Bool
-  | [] => true
-  | s :: r => bindsOkS ps s && bindsOkB ps r
-
-def bindsOkS (ps : List String) : Stmt → Bool
-  | .let_ n _ _ | .var_ n _ _ | .declare n _ => !ps.contains n
-  | .if_ _ t e => bindsOkB ps t && bindsOkB ps e
-  | .match_ _ _ arms d => bindsOkA ps arms && (match d with
-    | some b => bindsOkB ps b
-    | none => true)
-  | _ => true
-
-def bindsOkA (ps : List String) : List Arm → Bool
-  | [] => true
-  | .mk _ bs b :: as => bs.all (fun x => !ps.contains x.2) && bindsOkB ps b && bindsOkA ps as
-end
+/- No binder in `b` (outside nested loops' bodies and lambdas, which the
+pass keeps whole) has a name in `ps`: `bindsOkB`, which `gen` decides
+(Leanto/IR/TailLoopCheck.lean). -/
+open Leanto.IR.TailLoopCheck (bindsOkB bindsOkS bindsOkA)
 
 theorem bindsOkS_match {ps : List String} {sc : Expr} {ty : Ty} {arms : List Arm}
     {dd : Option (List Stmt)} (h : bindsOkS ps (.match_ sc ty arms dd) = true) :
