@@ -253,9 +253,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
 
 def qTy (t : Ty) : Expr := toExpr t
 
-/-- For each root `f`: on JavaScript arguments that hold `f`'s arguments, the JavaScript returns `f`'s value. -/
-def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := do
-  let cfg := cfgOf st
+/-- For each root `f`: on arguments that hold `f`'s arguments, its code in the language `lang` returns `f`'s
+value. `ok` proves the language's operations; `as` ends the theorem's name. -/
+def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := do
   let D := mkConst (base ++ `types); let S := mkConst (base ++ `sigs); let P := mkConst (base ++ `prog)
   let tSig := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty)
   addDecl <| .defnDecl { name := base ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
@@ -278,9 +278,9 @@ def proveTS (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := d
       let hf := someE tArm (qArm f.params (qE f.code))
       let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
       let hv := mkAppN (mkConst (base ++ f.name.toName)) xs
-      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst ``jsLang, mkConst ``jsOK, C, P, mkConst (base ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst lang, mkConst ok, C, P, mkConst (base ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
         mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
-    let n := l ++ `typescript
+    let n := l ++ as
     withOptions (Elab.async.set · false) do
       withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ← inferType pf, value := pf }
     let axs ← collectAxioms n
@@ -304,7 +304,7 @@ elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withOptions 
   let t2 ← IO.monoMsNow
   proveAll base st false
   let t3 ← IO.monoMsNow
-  let thms ← proveTS base st roots
+  let thms ← proveLang ``jsLang ``jsOK `typescript (cfgOf st) base st roots
   let t4 ← IO.monoMsNow
   trace[small.time] "translate {t1 - t0} ms, TypeScript {t2 - t1} ms, prove {t3 - t2} ms, prove TypeScript {t4 - t3} ms"
   IO.FS.writeFile file.getString text

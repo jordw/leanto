@@ -1,0 +1,128 @@
+// Package rt is what generated Go calls: the types of Lean's data, and one
+// function per operation that has no operator of its own. `gop`
+// (Small/GoOps.lean) says what each operation does, and proves that equal to
+// the operation of Small/Core.lean. Nothing here changes a value it was given.
+package rt
+
+import "unicode/utf8"
+
+// List is a list: nil is empty.
+type List[T any] struct {
+	Head T
+	Tail *List[T]
+}
+
+// Cons is the list of head, then tail.
+func Cons[T any](head T, tail *List[T]) *List[T] { return &List[T]{head, tail} }
+
+// Some is an optional value that is there; nil is one that is not.
+func Some[T any](v T) *T { return &v }
+
+// Pair is two values.
+type Pair[A, B any] struct {
+	A A
+	B B
+}
+
+func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{a, b} }
+
+// Map is a map, a balanced tree: nil is empty. Its functions are generated
+// from Small/Lib.lean.
+type Map[K, V any] struct {
+	Size  Nat
+	Key   K
+	Val   V
+	Left  *Map[K, V]
+	Right *Map[K, V]
+}
+
+// Set is a set: a map's keys, in order.
+type Set[T any] struct{ Tree *Map[T, bool] }
+
+// Is reports whether x was made by the constructor T.
+func Is[T any](x any) bool {
+	_, ok := x.(T)
+	return ok
+}
+
+// Same is x: it keeps the compiler from working out a constant that does not
+// fit, where a value wraps.
+func Same[T any](x T) T { return x }
+
+// StrLt compares by code points, as Lean does.
+func StrLt(a, b string) bool {
+	for {
+		if b == "" {
+			return false
+		}
+		if a == "" {
+			return true
+		}
+		x, n := utf8.DecodeRuneInString(a)
+		y, m := utf8.DecodeRuneInString(b)
+		if x != y {
+			return x < y
+		}
+		a, b = a[n:], b[m:]
+	}
+}
+
+// StrChars is the characters of s.
+func StrChars(s string) *List[rune] {
+	var l *List[rune]
+	for s != "" {
+		c, n := utf8.DecodeLastRuneInString(s)
+		l = &List[rune]{c, l}
+		s = s[:len(s)-n]
+	}
+	return l
+}
+
+// StrOfChars is the string of some characters.
+func StrOfChars(l *List[rune]) string {
+	var b []byte
+	for ; l != nil; l = l.Tail {
+		b = utf8.AppendRune(b, l.Head)
+	}
+	return string(b)
+}
+
+// Len is how many elements xs has.
+func Len[T any](xs []T) Nat { return NatOf(uint64(len(xs))) }
+
+// SetAt is xs with x at i.
+func SetAt[T any](xs []T, i Nat, x T) []T {
+	r := append([]T(nil), xs...)
+	r[i.Int()] = x
+	return r
+}
+
+// Push is xs, then x.
+func Push[T any](xs []T, x T) []T {
+	r := make([]T, len(xs)+1)
+	copy(r, xs)
+	r[len(xs)] = x
+	return r
+}
+
+// OfList is a list as a slice.
+func OfList[T any](l *List[T]) []T {
+	n := 0
+	for k := l; k != nil; k = k.Tail {
+		n++
+	}
+	r := make([]T, 0, n)
+	for ; l != nil; l = l.Tail {
+		r = append(r, l.Head)
+	}
+	return r
+}
+
+// ToList is a slice as a list.
+func ToList[T any](xs []T) *List[T] {
+	var l *List[T]
+	for i := len(xs) - 1; i >= 0; i-- {
+		l = &List[T]{xs[i], l}
+	}
+	return l
+}
