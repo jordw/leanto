@@ -878,12 +878,15 @@ def checkOperands (E : Env) (Γ : Cx) (op : Prim) (i : Nat) :
     checkOperands E Γ op (i + 1) es ts pre.tail
   | _, _, _ => throw s!"primitive {op.name}: {i} operands expected otherwise"
 
-/-- A closure's arguments: `coerce`d to its parameters' types. -/
+/-- A closure's arguments, each of its parameter's type exactly: a closure
+`coerce`s by its own declared parameter types, which a generic closure's
+instance need not share (a `Nat` passed for a parameter `α := UInt8` is not
+converted). -/
 def checkArgs (E : Env) (Γ : Cx) : List Expr → List Ty → TyM Unit
   | [], [] => pure ()
   | e :: es, t :: ts => do
     let s ← infer E Γ (some t) e
-    if !coerceOk [] s t then throw s!"an argument is a {s.text}, not a {t.text}"
+    if !Ty.eqb s t then throw s!"an argument is a {s.text}, not a {t.text}"
     checkArgs E Γ es ts
   | _, _ => throw "a closure applied to the wrong number of arguments"
 
