@@ -37,6 +37,90 @@ open Leanto.IR.Eval (Val)
 open Leanto.IR.Eval (Env)
 open Lean (Name)
 
+/-- A fixed-width integer type (`USize` is not one: the IR does not tell it
+from `UInt64`). -/
+inductive FW where
+  | u8 | u16 | u32 | u64 | i8 | i16 | i32 | i64
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Its Lean type. -/
+@[reducible] def FW.T : FW → Type
+  | .u8 => UInt8 | .u16 => UInt16 | .u32 => UInt32 | .u64 => UInt64
+  | .i8 => Int8 | .i16 => Int16 | .i32 => Int32 | .i64 => Int64
+
+/-- A value, as the IR's: `uint bits n` (canonical), `sint bits i` (in range). -/
+def FW.val : (k : FW) → k.T → Val
+  | .u8, x => .uint 8 x.toNat | .u16, x => .uint 16 x.toNat
+  | .u32, x => .uint 32 x.toNat | .u64, x => .uint 64 x.toNat
+  | .i8, x => .sint 8 x.toInt | .i16, x => .sint 16 x.toInt
+  | .i32, x => .sint 32 x.toInt | .i64, x => .sint 64 x.toInt
+
+/-- The width an IR `uint bits` is. -/
+def FW.ofU : Nat → Option FW
+  | 8 => some .u8 | 16 => some .u16 | 32 => some .u32 | 64 => some .u64 | _ => none
+
+/-- The width an IR `sint bits` is. -/
+def FW.ofS : Nat → Option FW
+  | 8 => some .i8 | 16 => some .i16 | 32 => some .i32 | 64 => some .i64 | _ => none
+
+/-- The operations of a width the denotation covers, by the IR's names, as
+the transcription prints them (Lower/Prims.lean's first Lean function of each). -/
+structure FOps (α : Type) where
+  /-- `add`, `sub`, …: `α → α → α` -/
+  bin : List (String × (α → α → α))
+  /-- `not`, `neg`, `abs` -/
+  un : List (String × (α → α))
+  eq : α → α → Bool
+  lt : α → α → Bool
+  le : α → α → Bool
+  toNat : α → Nat
+  ofNat : Nat → α
+  /-- a signed width's `to_int`, `of_int` -/
+  toInt : Option (α → Int)
+  ofInt : Option (Int → α)
+
+/-- The operations of an unsigned width. -/
+def mkU {α : Type} (add sub mul div mod land lor xor shl shr : α → α → α) (cpl : α → α)
+    (eq lt le : α → α → Bool) (toNat : α → Nat) (ofNat : Nat → α) : FOps α :=
+  ⟨[("add", add), ("sub", sub), ("mul", mul), ("div", div), ("mod", mod), ("and", land),
+    ("or", lor), ("xor", xor), ("shl", shl), ("shr", shr)], [("not", cpl)], eq, lt, le, toNat, ofNat,
+    none, none⟩
+
+/-- The operations of a signed width. -/
+def mkS {α : Type} (add sub mul div mod land lor xor shl shr : α → α → α) (cpl neg abs : α → α)
+    (eq lt le : α → α → Bool) (toNat : α → Nat) (ofNat : Nat → α) (toInt : α → Int) (ofInt : Int → α) :
+    FOps α :=
+  ⟨[("add", add), ("sub", sub), ("mul", mul), ("div", div), ("mod", mod), ("and", land),
+    ("or", lor), ("xor", xor), ("shl", shl), ("shr", shr)], [("not", cpl), ("neg", neg), ("abs", abs)],
+    eq, lt, le, toNat, ofNat, some toInt, some ofInt⟩
+
+/-- The operations of each width. -/
+def FW.ops : (k : FW) → FOps k.T
+  | .u8 => mkU UInt8.add UInt8.sub UInt8.mul UInt8.div UInt8.mod UInt8.land UInt8.lor UInt8.xor
+      UInt8.shiftLeft UInt8.shiftRight UInt8.complement (fun a b => decide (a = b)) (fun a b => decide (a < b))
+      (fun a b => decide (a ≤ b)) UInt8.toNat UInt8.ofNat
+  | .u16 => mkU UInt16.add UInt16.sub UInt16.mul UInt16.div UInt16.mod UInt16.land UInt16.lor UInt16.xor
+      UInt16.shiftLeft UInt16.shiftRight UInt16.complement (fun a b => decide (a = b)) (fun a b => decide (a < b))
+      (fun a b => decide (a ≤ b)) UInt16.toNat UInt16.ofNat
+  | .u32 => mkU UInt32.add UInt32.sub UInt32.mul UInt32.div UInt32.mod UInt32.land UInt32.lor UInt32.xor
+      UInt32.shiftLeft UInt32.shiftRight UInt32.complement (fun a b => decide (a = b)) (fun a b => decide (a < b))
+      (fun a b => decide (a ≤ b)) UInt32.toNat UInt32.ofNat
+  | .u64 => mkU UInt64.add UInt64.sub UInt64.mul UInt64.div UInt64.mod UInt64.land UInt64.lor UInt64.xor
+      UInt64.shiftLeft UInt64.shiftRight UInt64.complement (fun a b => decide (a = b)) (fun a b => decide (a < b))
+      (fun a b => decide (a ≤ b)) UInt64.toNat UInt64.ofNat
+  | .i8 => mkS Int8.add Int8.sub Int8.mul Int8.div Int8.mod Int8.land Int8.lor Int8.xor
+      Int8.shiftLeft Int8.shiftRight Int8.complement Int8.neg Int8.abs (fun a b => decide (a = b))
+      (fun a b => decide (a < b)) (fun a b => decide (a ≤ b)) Int8.toNatClampNeg Int8.ofNat Int8.toInt Int8.ofInt
+  | .i16 => mkS Int16.add Int16.sub Int16.mul Int16.div Int16.mod Int16.land Int16.lor Int16.xor
+      Int16.shiftLeft Int16.shiftRight Int16.complement Int16.neg Int16.abs (fun a b => decide (a = b))
+      (fun a b => decide (a < b)) (fun a b => decide (a ≤ b)) Int16.toNatClampNeg Int16.ofNat Int16.toInt Int16.ofInt
+  | .i32 => mkS Int32.add Int32.sub Int32.mul Int32.div Int32.mod Int32.land Int32.lor Int32.xor
+      Int32.shiftLeft Int32.shiftRight Int32.complement Int32.neg Int32.abs (fun a b => decide (a = b))
+      (fun a b => decide (a < b)) (fun a b => decide (a ≤ b)) Int32.toNatClampNeg Int32.ofNat Int32.toInt Int32.ofInt
+  | .i64 => mkS Int64.add Int64.sub Int64.mul Int64.div Int64.mod Int64.land Int64.lor Int64.xor
+      Int64.shiftLeft Int64.shiftRight Int64.complement Int64.neg Int64.abs (fun a b => decide (a = b))
+      (fun a b => decide (a < b)) (fun a b => decide (a ≤ b)) Int64.toNatClampNeg Int64.ofNat Int64.toInt Int64.ofInt
+
 /-- The IR types the denotation covers: a user type by its name, its Lean
 type and values given by a universe (`TyMap`, `Univ`). -/
 inductive STy where
@@ -45,6 +129,7 @@ inductive STy where
   | option (t : STy)
   | prod (a b : STy)
   | user (n : Name)
+  | fixed (k : FW)
   deriving DecidableEq, Repr, Inhabited
 
 /-- A user type of the program: its Lean type and the IR value each of its
@@ -73,6 +158,7 @@ abbrev TyMap := Name → Option UTy
   | .option t => Option (t.T M)
   | .prod a b => a.T M × b.T M
   | .user n => UT (M n)
+  | .fixed k => k.T
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
 @[reducible] def Ts (M : TyMap) : List STy → Type
@@ -144,6 +230,8 @@ def ofTy : Ty → Option STy
     | some a', some b' => some (.prod a' b')
     | _, _ => none
   | .named n [] => some (.user n)
+  | .uint b => (FW.ofU b).map .fixed
+  | .sint b => (FW.ofS b).map .fixed
   | _ => none
 
 /-- The parameters of a function, as a context of covered types. -/
@@ -181,6 +269,7 @@ def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .option t, o => .opt (o.map (enc M t))
   | .prod a b, x => .prod (enc M a x.1) (enc M b x.2)
   | .user n, x => UEnc (M n) x
+  | .fixed k, x => k.val x
 
 /-- A tuple of arguments, as the IR values a call passes. -/
 def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
@@ -288,6 +377,13 @@ def denLit : Lit → (t : STy) → Option (t.T U.M)
   | .str s, .string => some s
   | .bool b, .bool => some b
   | .unit, .unit => some ()
+  -- a signed literal is its value, in range (lowering wraps it)
+  | .sint b n, .fixed k =>
+    if FW.ofS b = some k then
+      match (k.ops).ofInt, (k.ops).toInt with
+      | some ofI, some toI => if toI (ofI n) = n then some (ofI n) else none
+      | _, _ => none
+    else none
   | _, _ => none
 
 /-- A primitive returning type `t`: the types of its arguments and the Lean
@@ -358,12 +454,50 @@ def denPrimH (op : Prim) (t : STy) : List STy → Option ((ts : List STy) × (Ts
     else none
   | _ => none
 
+/-- The first operation named `o` (`List.lookup` by hand: its `BEq` brings
+axioms the denotation does not need). -/
+def lookupOp {α : Type} : List (String × α) → String → Option α
+  | [], _ => none
+  | (a, f) :: l, o => if a = o then some f else lookupOp l o
+
+/-- An operation of the width `k` at result type `t`, by its IR name. -/
+def denFixedAt (k : FW) (o : String) : (t : STy) → Option ((ts : List STy) × (Ts U.M ts → (t.T U.M)))
+  | .fixed k' =>
+    if k' = k then
+      match lookupOp k'.ops.bin o with
+      | some f => some ⟨[.fixed k', .fixed k'], fun x => f x.1 x.2.1⟩
+      | none =>
+        match lookupOp k'.ops.un o with
+        | some f => some ⟨[.fixed k'], fun x => f x.1⟩
+        | none =>
+          if o = "of_nat" then some ⟨[.nat], fun x => k'.ops.ofNat x.1⟩
+          else if o = "of_int" then (k'.ops.ofInt).map fun g => ⟨[.int], fun x => g x.1⟩
+          else none
+    else none
+  | .bool =>
+    if o = "eq" then some ⟨[.fixed k, .fixed k], fun x => k.ops.eq x.1 x.2.1⟩
+    else if o = "lt" then some ⟨[.fixed k, .fixed k], fun x => k.ops.lt x.1 x.2.1⟩
+    else if o = "le" then some ⟨[.fixed k, .fixed k], fun x => k.ops.le x.1 x.2.1⟩
+    else none
+  | .nat => if o = "to_nat" then some ⟨[.fixed k], fun x => k.ops.toNat x.1⟩ else none
+  | .int => if o = "to_int" then (k.ops.toInt).map fun g => ⟨[.fixed k], fun x => g x.1⟩ else none
+  | _ => none
+
+/-- A fixed-width primitive returning `t`. -/
+def denFixed : Prim → (t : STy) → Option ((ts : List STy) × (Ts U.M ts → (t.T U.M)))
+  | .uint b o, t => match FW.ofU b with | some k => denFixedAt k o t | none => none
+  | .sint b o, t => match FW.ofS b with | some k => denFixedAt k o t | none => none
+  | _, _ => none
+
 /-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
 at the hinted argument types. -/
 def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
   match denPrim op t with
   | some r => some r
-  | none => if isHinted op then hs.bind (denPrimH op t) else none
+  | none =>
+    match denFixed op t with
+    | some r => some r
+    | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -663,6 +797,7 @@ def STy.text : STy → String
   | .option t => s!"(Leanto.Denote.STy.option {t.text})"
   | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
   | .user n => s!"(Leanto.Denote.STy.user `{n})"
+  | .fixed k => s!"(Leanto.Denote.STy.fixed {reprStr k})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

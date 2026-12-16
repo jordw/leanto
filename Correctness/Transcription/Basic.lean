@@ -1,5 +1,6 @@
 import Leanto.Denote
 import Correctness.Target.TS.IRInv
+import Correctness.Transcription.Fixed
 
 /-!
 # The denotation's values as IR values (proofs-0.8, link 1)
@@ -68,6 +69,7 @@ theorem UEnc_ne : ∀ (o : Option UTy) (x : UT o), UEnc o x ≠ .undef
 theorem enc_ne_undef (t : STy) (x : (t.T U.M)) : enc U.M t x ≠ .undef := by
   cases t with
   | user n => exact UEnc_ne _ _
+  | fixed k => cases k <;> simp [enc, FW.val]
   | _ => simp [enc]
 
 /-- A covered type's values pass `coerce` unchanged. -/
@@ -78,6 +80,18 @@ theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : (u.T U.M)) : 
     | (rename_i t; cases ht : ofTy t <;> rw [ht] at h <;> simp at h; subst h; rfl)
     | (rename_i a b; cases ha : ofTy a <;> cases hb : ofTy b <;> rw [ha, hb] at h <;> simp at h; subst h; rfl)
     | (rename_i n args; cases args <;> simp [ofTy] at h; subst h; rfl)
+    | (rename_i b
+       have hx : ∃ k, FW.ofU b = some k ∧ STy.fixed k = u := by
+         revert h; cases FW.ofU b <;> simp
+       obtain ⟨k, hk, rfl⟩ := hx
+       unfold FW.ofU at hk
+       split at hk <;> cases hk <;> rfl)
+    | (rename_i b
+       have hx : ∃ k, FW.ofS b = some k ∧ STy.fixed k = u := by
+         revert h; cases FW.ofS b <;> simp
+       obtain ⟨k, hk, rfl⟩ := hx
+       unfold FW.ofS at hk
+       split at hk <;> cases hk <;> rfl)
 
 theorem lookup_cons_eq' (n : String) (v : Val) (env : Env) : List.lookup n ((n, v) :: env) = some v := by
   simp [List.lookup]
@@ -124,7 +138,12 @@ theorem lookupVar_den {Γ : Cx} {n : String} {t : STy} {g : Ctx U.M Γ → (t.T 
 
 /-- A literal is its value. -/
 theorem denLit_val {l : Lit} {t : STy} {x : (t.T U.M)} (h : denLit l t = some x) : litVal l = enc U.M t x := by
-  cases l <;> cases t <;> simp [denLit] at h <;> first | (subst h; rfl) | rfl
+  cases l with
+  | sint b n =>
+    cases t with
+    | fixed k => exact denLit_sint h
+    | _ => simp [denLit] at h
+  | _ => cases t <;> simp [denLit] at h <;> first | (subst h; rfl) | rfl
 
 
 theorem intV_int' {x y : Int} (h : IntV (.int y) x) : x = y := by
@@ -429,7 +448,7 @@ theorem denPrim_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → (
     split at h
     · rename_i hop; subst hop; simp only [Option.some.injEq, Sigma.mk.injEq] at h; obtain ⟨rfl, h⟩ := h; cases h; exact prim_prod_mk a b ap x p s s' v ha
     simp at h
-  | unit | option _ | user _ => simp [denPrim] at h
+  | unit | option _ | user _ | fixed _ => simp [denPrim] at h
 
 /-- **Every primitive of `denPrimH`**, at any hinted argument types. -/
 theorem denPrimH_sound {op : Prim} {t : STy} {hs : List STy} {ts : List STy} {f : Ts U.M ts → (t.T U.M)}
@@ -472,10 +491,12 @@ theorem denPrimA_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List
   split at h
   · rename_i r hp; cases h; exact denPrim_sound hp ap x p s s' v hr
   · split at h
-    · cases hs with
-      | none => simp at h
-      | some hs => exact denPrimH_sound h ap x p s s' v hr
-    · simp at h
+    · rename_i r hp; cases h; exact denFixed_sound hp ap x p s s' v (evalPrim_ok _ _ _ _ _ _ _ hr)
+    · split at h
+      · cases hs with
+        | none => simp at h
+        | some hs => exact denPrimH_sound h ap x p s s' v hr
+      · simp at h
 
 end
 

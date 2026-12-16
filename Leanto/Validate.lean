@@ -313,6 +313,7 @@ partial def encText (encName : Name → String) (u : Denote.STy) (v : String) : 
   | .option t => s!"({V}.opt ({v}.map (fun y => {encText encName t "y"})))"
   | .prod a b => s!"({V}.prod {encText encName a s!"{v}.1"} {encText encName b s!"{v}.2"})"
   | .user n => s!"(Leanto.Denote.notUndef ({encName n} {v}))"
+  | .fixed k => s!"(Leanto.Denote.FW.val {reprStr k} {v})"
 
 /-- A user type, ready to print: its IR name, its Lean constructors with
 their IR names and fields, and whether it is a structure. -/
