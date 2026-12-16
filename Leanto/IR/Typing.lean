@@ -168,298 +168,486 @@ def ctorFields (E : Env) (t : Ty) (c : String) : Option (List (String × Ty)) :=
 
 /-! ## Primitives -/
 
-/-- A sequence type: its element type, and the kind (`List`, `Array`). -/
-def seqK : Ty → Option (Ty × (Ty → Ty))
+/-- A sequence's kind: a `List` or an `Array`. -/
+inductive SeqK where
+  | list
+  | array
+  deriving DecidableEq, Repr
+
+/-- The sequence type of kind `k` with elements of type `a`. -/
+def SeqK.ty : SeqK → Ty → Ty
+  | .list, a => .list a
+  | .array, a => .array a
+
+/-- The kind `list_append` returns: an `Array` only of two `Array`s (`seqVal (arr1 && arr2)`). -/
+def SeqK.both : SeqK → SeqK → SeqK
+  | .array, .array => .array
+  | _, _ => .list
+
+/-- A sequence type: its element type, and its kind. -/
+def seqK : Ty → Option (Ty × SeqK)
   | .list a => some (a, .list)
   | .array a => some (a, .array)
   | _ => none
 
 /-- An operand a primitive does not read as a value of a type (`panic`'s
-message, an instance argument): any type. -/
+message, an instance argument, a tree map's kind literal): its value is not
+checked. -/
 def anyTy : Ty := .var "*"
 
-/-- The operand types and the result type of primitive `op`, given the
-expected result (if known) and the operands' types where they could be
-inferred without one. `none`: no signature (the function is not counted). -/
-def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List Ty × Ty) :=
-  let bin (t r : Ty) := some ([t, t], r)
-  let un (t r : Ty) := some ([t], r)
-  match op, as, exp with
+/-! ## Primitive signatures
+
+`Sig op ts r`: the primitive `op` takes operands of types `ts` and returns a
+value of type `r`. Each constructor is one rule; `primSig`, the check's
+inference, returns a signature with the rule it used (`PSig`), so a signature
+the check accepts is one of these by construction. The evaluator keeps them:
+Correctness/Eval/TypingPrims.lean. -/
+
+/-- The signature of a primitive whose operand and result types are fixed. -/
+def fixedSig : Prim → Option (List Ty × Ty)
+  | .bool_and | .bool_or | .bool_eq => some ([.bool, .bool], .bool)
+  | .bool_not => some ([.bool], .bool)
+  | .nat_add | .nat_sub | .nat_mul | .nat_div | .nat_mod | .nat_pow | .nat_land | .nat_lor
+  | .nat_xor | .nat_shl | .nat_shr | .nat_max | .nat_min => some ([.nat, .nat], .nat)
+  | .nat_eq | .nat_lt | .nat_le => some ([.nat, .nat], .bool)
+  | .nat_repr => some ([.nat], .string)
+  | .int_add | .int_sub | .int_mul | .int_div | .int_mod => some ([.int, .int], .int)
+  | .int_eq | .int_lt | .int_le => some ([.int, .int], .bool)
+  | .int_neg => some ([.int], .int)
+  | .int_of_nat => some ([.nat], .int)
+  | .int_to_nat | .int_nat_abs => some ([.int], .nat)
+  | .int_repr => some ([.int], .string)
+  | .n53_lit | .n53_of_nat => some ([.nat], .bounded false)
+  | .n53_to_nat => some ([.bounded false], .nat)
+  | .n53_to_i53 => some ([.bounded false], .bounded true)
+  | .n53_add | .n53_sub | .n53_mul | .n53_div | .n53_mod | .n53_min | .n53_max =>
+    some ([.bounded false, .bounded false], .bounded false)
+  | .n53_eq | .n53_lt | .n53_le => some ([.bounded false, .bounded false], .bool)
+  | .i53_lit | .i53_of_int => some ([.int], .bounded true)
+  | .i53_of_nat => some ([.nat], .bounded true)
+  | .i53_to_int => some ([.bounded true], .int)
+  | .i53_to_n53 => some ([.bounded true], .bounded false)
+  | .i53_neg => some ([.bounded true], .bounded true)
+  | .i53_add | .i53_sub | .i53_mul | .i53_div | .i53_mod | .i53_min | .i53_max =>
+    some ([.bounded true, .bounded true], .bounded true)
+  | .i53_eq | .i53_lt | .i53_le => some ([.bounded true, .bounded true], .bool)
+  | .index_zero => some ([], .index)
+  | .index_add => some ([.index, .index], .index)
+  | .index_lt => some ([.index, .index], .bool)
+  | .char_of_nat => some ([.nat], .char)
+  | .char_to_nat => some ([.char], .nat)
+  | .char_val => some ([.char], .uint 32)
+  | .char_eq | .char_lt | .char_le => some ([.char, .char], .bool)
+  | .string_append => some ([.string, .string], .string)
+  | .string_length | .string_utf8_size => some ([.string], .nat)
+  | .string_eq | .string_lt => some ([.string, .string], .bool)
+  | .string_intercalate => some ([.string, .list .string], .string)
+  | .string_to_list => some ([.string], .list .char)
+  | .string_of_list => some ([.list .char], .string)
+  | .string_push => some ([.string, .char], .string)
+  | .string_singleton => some ([.char], .string)
+  | .string_split_on => some ([.string, .string], .list .string)
+  | .string_contains => some ([.string, .string], .bool)
+  | .string_replace => some ([.string, .string, .string], .string)
+  | .string_get => some ([.string, .nat], .char)
+  | .string_extract => some ([.string, .nat, .nat], .string)
+  | .string_is_valid => some ([.string, .nat], .bool)
+  | .string_to_utf8 => some ([.string], .array (.uint 8))
+  | .string_find => some ([.string, .fn [.char] .bool, .nat], .nat)
+  | .string_find_str => some ([.string, .string, .nat], .nat)
+  | .list_range => some ([.nat], .list .nat)
+  | .float p =>
+    match p with
+    | .add | .sub | .mul | .div | .pow | .min | .max => some ([.float, .float], .float)
+    | .neg | .abs | .sqrt | .floor | .ceil | .round => some ([.float], .float)
+    | .eq | .lt | .le => some ([.float, .float], .bool)
+    | .is_nan | .is_inf | .is_finite => some ([.float], .bool)
+    | .to_string => some ([.float], .string)
+    | .of_nat => some ([.nat], .float)
+    | .of_scientific => some ([.nat, .bool, .nat], .float)
+    | .of_int => some ([.int], .float)
+    | .to_bits => some ([.float], .uint 64)
+    | .of_bits => some ([.uint 64], .float)
+    | .to_uint8 => some ([.float], .uint 8) | .to_uint16 => some ([.float], .uint 16)
+    | .to_uint32 => some ([.float], .uint 32) | .to_uint64 => some ([.float], .uint 64)
+    | .to_int8 => some ([.float], .sint 8) | .to_int16 => some ([.float], .sint 16)
+    | .to_int32 => some ([.float], .sint 32) | .to_int64 => some ([.float], .sint 64)
+    | .from_uint8 => some ([.uint 8], .float) | .from_uint16 => some ([.uint 16], .float)
+    | .from_uint32 => some ([.uint 32], .float) | .from_uint64 => some ([.uint 64], .float)
+    | .from_int8 => some ([.sint 8], .float) | .from_int16 => some ([.sint 16], .float)
+    | .from_int32 => some ([.sint 32], .float) | .from_int64 => some ([.sint 64], .float)
+  | _ => none
+
+/-- The signature of `UInt{b}` operation `o`. -/
+def uSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
+  if !isWidth b then none else
+  let t := Ty.uint b
+  if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then some ([t, t], t)
+  else if ["eq", "lt", "le"].contains o then some ([t, t], .bool)
+  else if o == "not" then some ([t], t)
+  else if o == "to_nat" then some ([t], .nat)
+  else if o == "of_nat" then some ([.nat], t)
+  else if o == "to_sint8" then some ([t], .sint 8) else if o == "to_sint16" then some ([t], .sint 16)
+  else if o == "to_sint32" then some ([t], .sint 32) else if o == "to_sint64" then some ([t], .sint 64)
+  else none
+
+/-- The signature of `Int{b}` operation `o`. -/
+def sSig (b : Nat) (o : String) : Option (List Ty × Ty) :=
+  if !isWidth b then none else
+  let t := Ty.sint b
+  if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then some ([t, t], t)
+  else if ["eq", "lt", "le"].contains o then some ([t, t], .bool)
+  else if ["neg", "abs", "not"].contains o then some ([t], t)
+  else if o == "pow" then some ([t, .nat], t)
+  else if o == "to_int" then some ([t], .int)
+  else if o == "to_nat" then some ([t], .nat)
+  else if o == "of_nat" then some ([.nat], t)
+  else if o == "of_int" then some ([.int], t)
+  else if o == "of_bool" then some ([.bool], t)
+  else if o == "to_uint" then some ([t], .uint b)
+  else if o == "of_uint" then some ([.uint b], t)
+  else if o == "to_sint8" then some ([t], .sint 8) else if o == "to_sint16" then some ([t], .sint 16)
+  else if o == "to_sint32" then some ([t], .sint 32) else if o == "to_sint64" then some ([t], .sint 64)
+  else none
+
+/-- The rules: primitive `op` takes operands of types `ts` and returns an `r`. -/
+inductive Sig : Prim → List Ty → Ty → Prop where
+  | fixed {op : Prim} {ts : List Ty} {r : Ty} : fixedSig op = some (ts, r) → Sig op ts r
+  | uint {b : Nat} {o : String} {ts : List Ty} {r : Ty} : uSig b o = some (ts, r) → Sig (.uint b o) ts r
+  | sint {b : Nat} {o : String} {ts : List Ty} {r : Ty} : sSig b o = some (ts, r) → Sig (.sint b o) ts r
   -- `panic` returns its default, `panic_unless` its value
-  | .panic, [_, some a], _ => some ([anyTy, a], a)
-  | .panic, _, some a => some ([anyTy, a], a)
-  | .panic_unless, [_, _, some a], _ => some ([.bool, anyTy, a], a)
-  | .panic_unless, _, some a => some ([.bool, anyTy, a], a)
-  | .enum_eq, [some (.named n []), _], _ | .enum_eq, [_, some (.named n [])], _ => bin (.named n []) .bool
-  -- Bool
-  | .bool_and, _, _ | .bool_or, _, _ | .bool_eq, _, _ => bin .bool .bool
-  | .bool_not, _, _ => un .bool .bool
-  -- Nat
-  | .nat_add, _, _ | .nat_sub, _, _ | .nat_mul, _, _ | .nat_div, _, _ | .nat_mod, _, _
-  | .nat_pow, _, _ | .nat_land, _, _ | .nat_lor, _, _ | .nat_xor, _, _ | .nat_shl, _, _
-  | .nat_shr, _, _ | .nat_max, _, _ | .nat_min, _, _ => bin .nat .nat
-  | .nat_eq, _, _ | .nat_lt, _, _ | .nat_le, _, _ => bin .nat .bool
-  | .nat_repr, _, _ => un .nat .string
-  -- Int
-  | .int_add, _, _ | .int_sub, _, _ | .int_mul, _, _ | .int_div, _, _ | .int_mod, _, _ => bin .int .int
-  | .int_eq, _, _ | .int_lt, _, _ | .int_le, _, _ => bin .int .bool
-  | .int_neg, _, _ => un .int .int
-  | .int_of_nat, _, _ => un .nat .int
-  | .int_to_nat, _, _ | .int_nat_abs, _, _ => un .int .nat
-  | .int_repr, _, _ => un .int .string
-  -- Nat53, Int53
-  | .n53_lit, _, _ | .n53_of_nat, _, _ => un .nat (.bounded false)
-  | .n53_to_nat, _, _ => un (.bounded false) .nat
-  | .n53_to_i53, _, _ => un (.bounded false) (.bounded true)
-  | .n53_add, _, _ | .n53_sub, _, _ | .n53_mul, _, _ | .n53_div, _, _ | .n53_mod, _, _
-  | .n53_min, _, _ | .n53_max, _, _ => bin (.bounded false) (.bounded false)
-  | .n53_eq, _, _ | .n53_lt, _, _ | .n53_le, _, _ => bin (.bounded false) .bool
-  | .i53_lit, _, _ | .i53_of_int, _, _ => un .int (.bounded true)
-  | .i53_of_nat, _, _ => un .nat (.bounded true)
-  | .i53_to_int, _, _ => un (.bounded true) .int
-  | .i53_to_n53, _, _ => un (.bounded true) (.bounded false)
-  | .i53_neg, _, _ => un (.bounded true) (.bounded true)
-  | .i53_add, _, _ | .i53_sub, _, _ | .i53_mul, _, _ | .i53_div, _, _ | .i53_mod, _, _
-  | .i53_min, _, _ | .i53_max, _, _ => bin (.bounded true) (.bounded true)
-  | .i53_eq, _, _ | .i53_lt, _, _ | .i53_le, _, _ => bin (.bounded true) .bool
+  | panic (a : Ty) : Sig .panic [anyTy, a] a
+  | panicUnless (a : Ty) : Sig .panic_unless [.bool, anyTy, a] a
+  | enumEq (n : Lean.Name) : Sig .enum_eq [.named n [], .named n []] .bool
   -- a loop's cursor
-  | .index_zero, _, _ => some ([], .index)
-  | .index_add, _, _ => bin .index .index
-  | .index_lt, _, _ => bin .index .bool
-  | .list_done, [some (.list a), _], _ => some ([.list a, .index], .bool)
-  | .list_done, [some (.array a), _], _ => some ([.array a, .index], .bool)
-  | .list_at, [some (.list a), _], _ => some ([.list a, .index], a)
-  | .list_at, [some (.array a), _], _ => some ([.array a, .index], a)
-  -- Char, String
-  | .char_of_nat, _, _ => un .nat .char
-  | .char_to_nat, _, _ => un .char .nat
-  | .char_val, _, _ => un .char (.uint 32)
-  | .char_eq, _, _ | .char_lt, _, _ | .char_le, _, _ => bin .char .bool
-  | .string_append, _, _ => bin .string .string
-  | .string_length, _, _ | .string_utf8_size, _, _ => un .string .nat
-  | .string_eq, _, _ | .string_lt, _, _ => bin .string .bool
-  | .string_intercalate, _, _ => some ([.string, .list .string], .string)
-  | .string_to_list, _, _ => un .string (.list .char)
-  | .string_of_list, _, _ => un (.list .char) .string
-  | .string_push, _, _ => some ([.string, .char], .string)
-  | .string_singleton, _, _ => un .char .string
-  | .string_split_on, _, _ => some ([.string, .string], .list .string)
-  | .string_contains, _, _ => some ([.string, .string], .bool)
-  | .string_replace, _, _ => some ([.string, .string, .string], .string)
-  | .string_get, _, _ => some ([.string, .nat], .char)
-  | .string_extract, _, _ => some ([.string, .nat, .nat], .string)
-  | .string_is_valid, _, _ => some ([.string, .nat], .bool)
-  | .string_to_utf8, _, _ => un .string (.array (.uint 8))
-  | .string_find, _, _ => some ([.string, .fn [.char] .bool, .nat], .nat)
-  | .string_find_str, _, _ => some ([.string, .string, .nat], .nat)
-  -- List: a list primitive reads a `List` or an `Array` (`seqOf`) and returns
-  -- the kind of its first sequence (`seqVal`)
-  | .list_nil, _, some (.list a) => some ([], .list a)
-  | .list_cons, [some a, some (.list _)], _ | .list_cons, [some a, none], some (.list _) => some ([a, .list a], .list a)
-  | .list_cons, [some a, some (.array _)], _ => some ([a, .array a], .array a)
-  | .list_cons, [none, some t], _ => (seqK t).map fun (a, mk) => ([a, mk a], mk a)
-  | .list_cons, [some a, none], _ => some ([a, .list a], .list a)
-  | .list_cons, _, some (.list a) => some ([a, .list a], .list a)
-  | .list_length, [some t], _ => (seqK t).map fun _ => ([t], .nat)
-  | .list_is_empty, [some t], _ => (seqK t).map fun _ => ([t], .bool)
-  | .list_reverse, [some t], _ => (seqK t).map fun _ => ([t], t)
-  | .list_append, [some (.array a), some (.array _)], _ => some ([.array a, .array a], .array a)
+  | listDone (k : SeqK) (a : Ty) : Sig .list_done [k.ty a, .index] .bool
+  | listAt (k : SeqK) (a : Ty) : Sig .list_at [k.ty a, .index] a
+  -- List: a list primitive reads either kind and returns its first sequence's
+  | listNil (a : Ty) : Sig .list_nil [] (.list a)
+  | listCons (k : SeqK) (a : Ty) : Sig .list_cons [a, k.ty a] (k.ty a)
+  | listLength (k : SeqK) (a : Ty) : Sig .list_length [k.ty a] .nat
+  | listIsEmpty (k : SeqK) (a : Ty) : Sig .list_is_empty [k.ty a] .bool
+  | listReverse (k : SeqK) (a : Ty) : Sig .list_reverse [k.ty a] (k.ty a)
+  | listAppend (k k' : SeqK) (a : Ty) : Sig .list_append [k.ty a, k'.ty a] ((k.both k').ty a)
+  | listHead (k : SeqK) (a : Ty) : Sig .list_head [k.ty a] (.option a)
+  | listHeadBoxed (k : SeqK) (a : Ty) : Sig .list_head_boxed [k.ty a] (.option a)
+  | listLast (k : SeqK) (a : Ty) : Sig .list_last [k.ty a] (.option a)
+  | listLastBoxed (k : SeqK) (a : Ty) : Sig .list_last_boxed [k.ty a] (.option a)
+  | listHeadD (k : SeqK) (a : Ty) : Sig .list_head_d [k.ty a, a] a
+  | listGetBang (k : SeqK) (a : Ty) : Sig .list_get_bang [anyTy, k.ty a, .nat] a
+  | listTake (k : SeqK) (a : Ty) : Sig .list_take [.nat, k.ty a] (k.ty a)
+  | listDropn (k : SeqK) (a : Ty) : Sig .list_dropn [.nat, k.ty a] (k.ty a)
+  | listReplicate (a : Ty) : Sig .list_replicate [.nat, a] (.list a)
+  | listZip (k k' : SeqK) (a b : Ty) : Sig .list_zip [k.ty a, k'.ty b] (.list (.prod a b))
+  | listZipIdx (k : SeqK) (a : Ty) : Sig .list_zip_idx [k.ty a, .nat] (k.ty (.prod a .nat))
+  | listEraseIdx (k : SeqK) (a : Ty) : Sig .list_erase_idx [k.ty a, .nat] (k.ty a)
+  | listContains (k : SeqK) (a : Ty) : Sig .list_contains [k.ty a, a] .bool
+  | listElem (k : SeqK) (a : Ty) : Sig .list_elem [a, k.ty a] .bool
+  | listSumNat (k : SeqK) : Sig .list_sum [k.ty .nat] .nat
+  | listSumInt (k : SeqK) : Sig .list_sum [k.ty .int] .int
+  | listMap (k : SeqK) (a b : Ty) : Sig .list_map [.fn [a] b, k.ty a] (k.ty b)
+  | listMapIdx (k : SeqK) (a b : Ty) : Sig .list_map_idx [.fn [.nat, a] b, k.ty a] (k.ty b)
+  | listFilter (k : SeqK) (a : Ty) : Sig .list_filter [.fn [a] .bool, k.ty a] (k.ty a)
+  | listFilterMap (k : SeqK) (a b : Ty) : Sig .list_filter_map [.fn [a] (.option b), k.ty a] (k.ty b)
+  | listFilterMapBoxed (k : SeqK) (a b : Ty) :
+      Sig .list_filter_map_boxed [.fn [a] (.option b), k.ty a] (k.ty b)
+  | listFoldl (k : SeqK) (a b : Ty) : Sig .list_foldl [.fn [b, a] b, b, k.ty a] b
+  | listFoldr (k : SeqK) (a b : Ty) : Sig .list_foldr [.fn [a, b] b, b, k.ty a] b
+  | listAll (k : SeqK) (a : Ty) : Sig .list_all [k.ty a, .fn [a] .bool] .bool
+  | listAny (k : SeqK) (a : Ty) : Sig .list_any [k.ty a, .fn [a] .bool] .bool
+  | listFind (k : SeqK) (a : Ty) : Sig .list_find [.fn [a] .bool, k.ty a] (.option a)
+  | listFindBoxed (k : SeqK) (a : Ty) : Sig .list_find_boxed [.fn [a] .bool, k.ty a] (.option a)
+  | listPartition (k : SeqK) (a : Ty) :
+      Sig .list_partition [.fn [a] .bool, k.ty a] (.prod (k.ty a) (k.ty a))
+  | listZipWith (k k' : SeqK) (a b c : Ty) : Sig .list_zip_with [.fn [a, b] c, k.ty a, k'.ty b] (k.ty c)
+  | listMergeSort (k : SeqK) (a : Ty) : Sig .list_merge_sort [k.ty a, .fn [a, a] .bool] (k.ty a)
+  -- Option, Except, Prod
+  | optionNone (a : Ty) : Sig .option_none [] (.option a)
+  | optionSome (a : Ty) : Sig .option_some [a] (.option a)
+  | optionSomeBoxed (a : Ty) : Sig .option_some_boxed [a] (.option a)
+  | optionIsSome (a : Ty) : Sig .option_is_some [.option a] .bool
+  | optionIsNone (a : Ty) : Sig .option_is_none [.option a] .bool
+  | optionGetD (a : Ty) : Sig .option_get_d [.option a, a] a
+  | optionGetDBoxed (a : Ty) : Sig .option_get_d_boxed [.option a, a] a
+  | optionMap (a b : Ty) : Sig .option_map [.fn [a] b, .option a] (.option b)
+  | optionMapBoxedBoth (a b : Ty) : Sig .option_map_boxed_both [.fn [a] b, .option a] (.option b)
+  | optionMapBoxedIn (a b : Ty) : Sig .option_map_boxed_in [.fn [a] b, .option a] (.option b)
+  | optionMapBoxedOut (a b : Ty) : Sig .option_map_boxed_out [.fn [a] b, .option a] (.option b)
+  | exceptOk (e a : Ty) : Sig .except_ok [a] (.except e a)
+  | exceptError (e a : Ty) : Sig .except_error [e] (.except e a)
+  | prodMk (a b : Ty) : Sig .prod_mk [a, b] (.prod a b)
+  | prodFst (a b : Ty) : Sig .prod_fst [.prod a b] a
+  | prodSnd (a b : Ty) : Sig .prod_snd [.prod a b] b
+  -- Array
+  | arrayEmpty (a : Ty) : Sig .array_empty [] (.array a)
+  | arraySize (a : Ty) : Sig .array_size [.array a] .nat
+  | arrayPush (a : Ty) : Sig .array_push [.array a, a] (.array a)
+  | arrayGet (a : Ty) : Sig .array_get [.array a, .nat] a
+  | arrayGetD (a : Ty) : Sig .array_get_d [.array a, .nat, a] a
+  | arraySet (a : Ty) : Sig .array_set [.array a, .nat, a] (.array a)
+  | arrayModify (a : Ty) : Sig .array_modify [.array a, .nat, .fn [a] a] (.array a)
+  | arrayExtract (a : Ty) : Sig .array_extract [.array a, .nat, .nat] (.array a)
+  | arrayToList (a : Ty) : Sig .array_to_list [.array a] (.list a)
+  | arrayFoldl (a b : Ty) : Sig .array_foldl [.fn [b, a] b, b, .array a, .nat, .nat] b
+  | arrayAll (a : Ty) : Sig .array_all [.array a, .fn [a] .bool, .nat, .nat] .bool
+  | arrayAny (a : Ty) : Sig .array_any [.array a, .fn [a] .bool, .nat, .nat] .bool
+  | arrayFilter (a : Ty) : Sig .array_filter [.fn [a] .bool, .array a, .nat, .nat] (.array a)
+  | arrayEraseIdxBang (a : Ty) : Sig .array_erase_idx_bang [.array a, .nat] (.array a)
+  -- HashMap, HashSet (a set is a map to `Unit`)
+  | mapEmpty (k v : Ty) : Sig .map_empty [] (.map k v)
+  | mapSize (k v : Ty) : Sig .map_size [.map k v] .nat
+  | mapIsEmpty (k v : Ty) : Sig .map_is_empty [.map k v] .bool
+  | mapContains (k v : Ty) : Sig .map_contains [.map k v, k] .bool
+  | mapGet (k v : Ty) : Sig .map_get [.map k v, k] (.option v)
+  | mapGetD (k v : Ty) : Sig .map_get_d [.map k v, k, v] v
+  | mapInsert (k v : Ty) : Sig .map_insert [.map k v, k, v] (.map k v)
+  | mapInsertIfNew (k v : Ty) : Sig .map_insert_if_new [.map k v, k, v] (.map k v)
+  | mapErase (k v : Ty) : Sig .map_erase [.map k v, k] (.map k v)
+  | mapKeys (k v : Ty) : Sig .map_keys [.map k v] (.list k)
+  | mapValues (k v : Ty) : Sig .map_values [.map k v] (.list v)
+  | mapToList (k v : Ty) : Sig .map_to_list [.map k v] (.list (.prod k v))
+  | mapGetBoxed (k v : Ty) : Sig .map_get_boxed [.map k v, k] (.option v)
+  | mapGetPresent (k v : Ty) : Sig .map_get_present [.map k v, k] v
+  | mapOfList (k v : Ty) : Sig .map_of_list [.list (.prod k v)] (.map k v)
+  | mapInsertMany (k v : Ty) : Sig .map_insert_many [.map k v, .list (.prod k v)] (.map k v)
+  | mapUnion (k v : Ty) : Sig .map_union [.map k v, .map k v] (.map k v)
+  | mapInter (k v : Ty) : Sig .map_inter [.map k v, .map k v] (.map k v)
+  | mapDiff (k v : Ty) : Sig .map_diff [.map k v, .map k v] (.map k v)
+  | mapAlter (k v : Ty) : Sig .map_alter [.map k v, k, .fn [.option v] (.option v)] (.map k v)
+  | mapAlterBoxed (k v : Ty) : Sig .map_alter_boxed [.map k v, k, .fn [.option v] (.option v)] (.map k v)
+  | mapModify (k v : Ty) : Sig .map_modify [.map k v, k, .fn [v] v] (.map k v)
+  | mapFilter (k v : Ty) : Sig .map_filter [.fn [k, v] .bool, .map k v] (.map k v)
+  | mapAll (k v : Ty) : Sig .map_all [.map k v, .fn [k, v] .bool] .bool
+  | mapAny (k v : Ty) : Sig .map_any [.map k v, .fn [k, v] .bool] .bool
+  | setOfList (k : Ty) : Sig .set_of_list [.list k] (.map k .unit)
+  | setInsertMany (k : Ty) : Sig .set_insert_many [.map k .unit, .list k] (.map k .unit)
+  | setEq (k : Ty) : Sig .set_eq [.map k .unit, .map k .unit] .bool
+  | setFilter (k : Ty) : Sig .set_filter [.fn [k] .bool, .map k .unit] (.map k .unit)
+  | setAll (k : Ty) : Sig .set_all [.map k .unit, .fn [k] .bool] .bool
+  | setAny (k : Ty) : Sig .set_any [.map k .unit, .fn [k] .bool] .bool
+  -- TreeMap, TreeSet (the kind literal first where it has one)
+  | tmapEmpty (k v : Ty) : Sig (.tmap .empty) [anyTy] (.tmap k v)
+  | tmapInsert (k v : Ty) : Sig (.tmap .insert) [.tmap k v, k, v] (.tmap k v)
+  | tmapErase (k v : Ty) : Sig (.tmap .erase) [.tmap k v, k] (.tmap k v)
+  | tmapGet (k v : Ty) : Sig (.tmap .get) [.tmap k v, k] (.option v)
+  | tmapGetD (k v : Ty) : Sig (.tmap .get_d) [.tmap k v, k, v] v
+  | tmapContains (k v : Ty) : Sig (.tmap .contains) [.tmap k v, k] .bool
+  | tmapSize (k v : Ty) : Sig (.tmap .size) [.tmap k v] .nat
+  | tmapIsEmpty (k v : Ty) : Sig (.tmap .is_empty) [.tmap k v] .bool
+  | tmapToList (k v : Ty) : Sig (.tmap .to_list) [.tmap k v] (.list (.prod k v))
+  | tmapKeys (k v : Ty) : Sig (.tmap .keys) [.tmap k v] (.list k)
+  | tmapValues (k v : Ty) : Sig (.tmap .values) [.tmap k v] (.list v)
+  | tmapMinKey (k v : Ty) : Sig (.tmap .min_key) [.tmap k v] (.option k)
+  | tmapMaxKey (k v : Ty) : Sig (.tmap .max_key) [.tmap k v] (.option k)
+  | tmapOfList (k v : Ty) : Sig (.tmap .of_list) [anyTy, .list (.prod k v)] (.tmap k v)
+  | tmapSetOfList (k : Ty) : Sig (.tmap .set_of_list) [anyTy, .list k] (.tmap k .unit)
+  | tmapFoldl (k v b : Ty) : Sig (.tmap .foldl) [.fn [b, k, v] b, b, .tmap k v] b
+  | tmapSetFoldl (k b : Ty) : Sig (.tmap .set_foldl) [.fn [b, k] b, b, .tmap k .unit] b
+  | tmapFilter (k v : Ty) : Sig (.tmap .filter) [.fn [k, v] .bool, .tmap k v] (.tmap k v)
+  | tmapSetFilter (k : Ty) : Sig (.tmap .set_filter) [.fn [k] .bool, .tmap k .unit] (.tmap k .unit)
+  | tmapAny (k v : Ty) : Sig (.tmap .any) [.tmap k v, .fn [k, v] .bool] .bool
+  | tmapAll (k v : Ty) : Sig (.tmap .all) [.tmap k v, .fn [k, v] .bool] .bool
+  | tmapSetAny (k : Ty) : Sig (.tmap .set_any) [.tmap k .unit, .fn [k] .bool] .bool
+  | tmapSetAll (k : Ty) : Sig (.tmap .set_all) [.tmap k .unit, .fn [k] .bool] .bool
+
+/-- A signature, with the rule that gives it. -/
+structure PSig (op : Prim) where
+  ts : List Ty
+  r : Ty
+  ok : Sig op ts r
+
+/-- A signature at either sequence kind of `t`. -/
+def withSeq {op : Prim} (t : Ty) (f : SeqK → Ty → Option (PSig op)) : Option (PSig op) :=
+  match t with
+  | .list a => f .list a
+  | .array a => f .array a
+  | _ => none
+
+/-- The signature of `op` at operands of the types inferred without an expected
+type (`as`: `none` where that does not infer one), and the type expected of
+its value (`exp`): what lets `[]`, `none` and `∅` have a type. -/
+def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (PSig op) :=
+  match op, as, exp with
+  | .panic, [_, some a], _ => some ⟨_, _, .panic a⟩
+  | .panic, _, some a => some ⟨_, _, .panic a⟩
+  | .panic_unless, [_, _, some a], _ => some ⟨_, _, .panicUnless a⟩
+  | .panic_unless, _, some a => some ⟨_, _, .panicUnless a⟩
+  | .enum_eq, [some (.named n []), _], _ | .enum_eq, [_, some (.named n [])], _ => some ⟨_, _, .enumEq n⟩
+  | .list_done, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listDone k a⟩
+  | .list_at, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listAt k a⟩
+  -- List
+  | .list_nil, _, some (.list a) => some ⟨_, _, .listNil a⟩
+  | .list_cons, [some a, some (.list _)], _ | .list_cons, [some a, none], some (.list _) =>
+    some ⟨_, _, .listCons .list a⟩
+  | .list_cons, [some a, some (.array _)], _ => some ⟨_, _, .listCons .array a⟩
+  | .list_cons, [none, some t], _ => withSeq t fun k a => some ⟨_, _, .listCons k a⟩
+  | .list_cons, [some a, none], _ => some ⟨_, _, .listCons .list a⟩
+  | .list_cons, _, some (.list a) => some ⟨_, _, .listCons .list a⟩
+  | .list_length, [some t], _ => withSeq t fun k a => some ⟨_, _, .listLength k a⟩
+  | .list_is_empty, [some t], _ => withSeq t fun k a => some ⟨_, _, .listIsEmpty k a⟩
+  | .list_reverse, [some t], _ => withSeq t fun k a => some ⟨_, _, .listReverse k a⟩
   | .list_append, [some s, some t], _ =>
     match seqK s, seqK t with
-    | some (a, mk), some (_, mk') => some ([mk a, mk' a], .list a)
+    | some (a, k), some (_, k') => some ⟨_, _, .listAppend k k' a⟩
     | _, _ => none
   | .list_append, [some (.list a), none], _ | .list_append, [none, some (.list a)], _ =>
-    some ([.list a, .list a], .list a)
-  | .list_append, _, some (.list a) => some ([.list a, .list a], .list a)
-  | .list_head, [some t], _ | .list_head_boxed, [some t], _ | .list_last, [some t], _
-  | .list_last_boxed, [some t], _ => (seqK t).map fun (a, _) => ([t], .option a)
-  | .list_head_d, [some t, _], _ => (seqK t).map fun (a, _) => ([t, a], a)
-  | .list_get_bang, [_, some t, _], _ => (seqK t).map fun (a, _) => ([anyTy, t, .nat], a)
-  | .list_take, [_, some t], _ | .list_dropn, [_, some t], _ => (seqK t).map fun _ => ([.nat, t], t)
-  | .list_range, _, _ => un .nat (.list .nat)
-  | .list_replicate, [_, some a], _ => some ([.nat, a], .list a)
-  | .list_replicate, _, some (.list a) => some ([.nat, a], .list a)
+    some ⟨_, _, .listAppend .list .list a⟩
+  | .list_append, _, some (.list a) => some ⟨_, _, .listAppend .list .list a⟩
+  | .list_head, [some t], _ => withSeq t fun k a => some ⟨_, _, .listHead k a⟩
+  | .list_head_boxed, [some t], _ => withSeq t fun k a => some ⟨_, _, .listHeadBoxed k a⟩
+  | .list_last, [some t], _ => withSeq t fun k a => some ⟨_, _, .listLast k a⟩
+  | .list_last_boxed, [some t], _ => withSeq t fun k a => some ⟨_, _, .listLastBoxed k a⟩
+  | .list_head_d, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listHeadD k a⟩
+  | .list_get_bang, [_, some t, _], _ => withSeq t fun k a => some ⟨_, _, .listGetBang k a⟩
+  | .list_take, [_, some t], _ => withSeq t fun k a => some ⟨_, _, .listTake k a⟩
+  | .list_dropn, [_, some t], _ => withSeq t fun k a => some ⟨_, _, .listDropn k a⟩
+  | .list_replicate, [_, some a], _ => some ⟨_, _, .listReplicate a⟩
+  | .list_replicate, _, some (.list a) => some ⟨_, _, .listReplicate a⟩
   | .list_zip, [some s, some t], _ =>
     match seqK s, seqK t with
-    | some (a, _), some (b, _) => some ([s, t], .list (.prod a b))
+    | some (a, k), some (b, k') => some ⟨_, _, .listZip k k' a b⟩
     | _, _ => none
-  | .list_zip_idx, [some t, _], _ => (seqK t).map fun (a, mk) => ([t, .nat], mk (.prod a .nat))
-  | .list_erase_idx, [some t, _], _ => (seqK t).map fun _ => ([t, .nat], t)
-  | .list_contains, [some t, _], _ => (seqK t).map fun (a, _) => ([t, a], .bool)
-  | .list_elem, [_, some t], _ => (seqK t).map fun (a, _) => ([a, t], .bool)
-  | .list_sum, [some t], _ =>
-    match seqK t with
-    | some (.nat, _) => some ([t], .nat)
-    | some (.int, _) => some ([t], .int)
+  | .list_zip_idx, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listZipIdx k a⟩
+  | .list_erase_idx, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listEraseIdx k a⟩
+  | .list_contains, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listContains k a⟩
+  | .list_elem, [_, some t], _ => withSeq t fun k a => some ⟨_, _, .listElem k a⟩
+  | .list_sum, [some t], _ => withSeq t fun k a =>
+    match a with
+    | .nat => some ⟨_, _, .listSumNat k⟩
+    | .int => some ⟨_, _, .listSumInt k⟩
     | _ => none
-  | .list_map, [some (.fn [a] b), some t], _ => (seqK t).map fun (_, mk) => ([.fn [a] b, mk a], mk b)
-  | .list_map_idx, [some (.fn [.nat, a] b), some t], _ =>
-    (seqK t).map fun (_, mk) => ([.fn [.nat, a] b, mk a], mk b)
-  | .list_filter, [some (.fn [a] .bool), some t], _ => (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], mk a)
-  | .list_filter_map, [some (.fn [a] (.option b)), some t], _
+  | .list_map, [some (.fn [a] b), some t], _ => withSeq t fun k _ => some ⟨_, _, .listMap k a b⟩
+  | .list_map_idx, [some (.fn [.nat, a] b), some t], _ => withSeq t fun k _ => some ⟨_, _, .listMapIdx k a b⟩
+  | .list_filter, [some (.fn [a] .bool), some t], _ => withSeq t fun k _ => some ⟨_, _, .listFilter k a⟩
+  | .list_filter_map, [some (.fn [a] (.option b)), some t], _ =>
+    withSeq t fun k _ => some ⟨_, _, .listFilterMap k a b⟩
   | .list_filter_map_boxed, [some (.fn [a] (.option b)), some t], _ =>
-    (seqK t).map fun (_, mk) => ([.fn [a] (.option b), mk a], mk b)
+    withSeq t fun k _ => some ⟨_, _, .listFilterMapBoxed k a b⟩
   | .list_foldl, [some (.fn [b, a] b'), _, some t], _ =>
-    if b == b' then (seqK t).map fun (_, mk) => ([.fn [b, a] b, b, mk a], b) else none
+    if b == b' then withSeq t fun k _ => some ⟨_, _, .listFoldl k a b⟩ else none
   | .list_foldr, [some (.fn [a, b] b'), _, some t], _ =>
-    if b == b' then (seqK t).map fun (_, mk) => ([.fn [a, b] b, b, mk a], b) else none
-  | .list_all, [some t, _], _ | .list_any, [some t, _], _ =>
-    (seqK t).map fun (a, _) => ([t, .fn [a] .bool], .bool)
-  | .list_find, [some (.fn [a] .bool), some t], _ | .list_find_boxed, [some (.fn [a] .bool), some t], _ =>
-    (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], .option a)
+    if b == b' then withSeq t fun k _ => some ⟨_, _, .listFoldr k a b⟩ else none
+  | .list_all, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listAll k a⟩
+  | .list_any, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listAny k a⟩
+  | .list_find, [some (.fn [a] .bool), some t], _ => withSeq t fun k _ => some ⟨_, _, .listFind k a⟩
+  | .list_find_boxed, [some (.fn [a] .bool), some t], _ =>
+    withSeq t fun k _ => some ⟨_, _, .listFindBoxed k a⟩
   | .list_partition, [some (.fn [a] .bool), some t], _ =>
-    (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], .prod (mk a) (mk a))
+    withSeq t fun k _ => some ⟨_, _, .listPartition k a⟩
   | .list_zip_with, [some (.fn [a, b] c), some s, some t], _ =>
     match seqK s, seqK t with
-    | some (_, mk), some (_, mk') => some ([.fn [a, b] c, mk a, mk' b], mk c)
+    | some (_, k), some (_, k') => some ⟨_, _, .listZipWith k k' a b c⟩
     | _, _ => none
-  | .list_merge_sort, [some t, _], _ => (seqK t).map fun (a, _) => ([t, .fn [a, a] .bool], t)
+  | .list_merge_sort, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .listMergeSort k a⟩
   -- Option, Except, Prod
-  | .option_none, _, some (.option a) => some ([], .option a)
-  | .option_some, [some a], _ | .option_some_boxed, [some a], _ => some ([a], .option a)
-  | .option_some, _, some (.option a) | .option_some_boxed, _, some (.option a) => some ([a], .option a)
-  | .option_is_some, [some (.option a)], _ | .option_is_none, [some (.option a)], _ =>
-    some ([.option a], .bool)
-  | .option_get_d, [some (.option a), _], _ | .option_get_d_boxed, [some (.option a), _], _ =>
-    some ([.option a, a], a)
-  | .option_map, [some (.fn [a] b), _], _ | .option_map_boxed_both, [some (.fn [a] b), _], _
-  | .option_map_boxed_in, [some (.fn [a] b), _], _ | .option_map_boxed_out, [some (.fn [a] b), _], _ =>
-    some ([.fn [a] b, .option a], .option b)
-  | .except_ok, _, some (.except e a) => some ([a], .except e a)
-  | .except_error, _, some (.except e a) => some ([e], .except e a)
-  | .prod_mk, [some a, some b], _ => some ([a, b], .prod a b)
-  | .prod_mk, _, some (.prod a b) => some ([a, b], .prod a b)
-  | .prod_fst, [some (.prod a b)], _ => some ([.prod a b], a)
-  | .prod_snd, [some (.prod a b)], _ => some ([.prod a b], b)
+  | .option_none, _, some (.option a) => some ⟨_, _, .optionNone a⟩
+  | .option_some, [some a], _ | .option_some, _, some (.option a) => some ⟨_, _, .optionSome a⟩
+  | .option_some_boxed, [some a], _ | .option_some_boxed, _, some (.option a) =>
+    some ⟨_, _, .optionSomeBoxed a⟩
+  | .option_is_some, [some (.option a)], _ => some ⟨_, _, .optionIsSome a⟩
+  | .option_is_none, [some (.option a)], _ => some ⟨_, _, .optionIsNone a⟩
+  | .option_get_d, [some (.option a), _], _ => some ⟨_, _, .optionGetD a⟩
+  | .option_get_d_boxed, [some (.option a), _], _ => some ⟨_, _, .optionGetDBoxed a⟩
+  | .option_map, [some (.fn [a] b), _], _ => some ⟨_, _, .optionMap a b⟩
+  | .option_map_boxed_both, [some (.fn [a] b), _], _ => some ⟨_, _, .optionMapBoxedBoth a b⟩
+  | .option_map_boxed_in, [some (.fn [a] b), _], _ => some ⟨_, _, .optionMapBoxedIn a b⟩
+  | .option_map_boxed_out, [some (.fn [a] b), _], _ => some ⟨_, _, .optionMapBoxedOut a b⟩
+  | .except_ok, _, some (.except e a) => some ⟨_, _, .exceptOk e a⟩
+  | .except_error, _, some (.except e a) => some ⟨_, _, .exceptError e a⟩
+  | .prod_mk, [some a, some b], _ | .prod_mk, _, some (.prod a b) => some ⟨_, _, .prodMk a b⟩
+  | .prod_fst, [some (.prod a b)], _ => some ⟨_, _, .prodFst a b⟩
+  | .prod_snd, [some (.prod a b)], _ => some ⟨_, _, .prodSnd a b⟩
   -- Array
-  | .array_empty, _, some (.array a) => some ([], .array a)
-  | .array_size, [some (.array a)], _ => some ([.array a], .nat)
-  | .array_push, [some (.array a), _], _ => some ([.array a, a], .array a)
-  | .array_get, [some (.array a), _], _ => some ([.array a, .nat], a)
-  | .array_get_d, [some (.array a), _, _], _ => some ([.array a, .nat, a], a)
-  | .array_set, [some (.array a), _, _], _ => some ([.array a, .nat, a], .array a)
-  | .array_modify, [some (.array a), _, _], _ => some ([.array a, .nat, .fn [a] a], .array a)
-  | .array_extract, [some (.array a), _, _], _ => some ([.array a, .nat, .nat], .array a)
-  | .array_to_list, [some (.array a)], _ => some ([.array a], .list a)
+  | .array_empty, _, some (.array a) => some ⟨_, _, .arrayEmpty a⟩
+  | .array_size, [some (.array a)], _ => some ⟨_, _, .arraySize a⟩
+  | .array_push, [some (.array a), _], _ => some ⟨_, _, .arrayPush a⟩
+  | .array_get, [some (.array a), _], _ => some ⟨_, _, .arrayGet a⟩
+  | .array_get_d, [some (.array a), _, _], _ => some ⟨_, _, .arrayGetD a⟩
+  | .array_set, [some (.array a), _, _], _ => some ⟨_, _, .arraySet a⟩
+  | .array_modify, [some (.array a), _, _], _ => some ⟨_, _, .arrayModify a⟩
+  | .array_extract, [some (.array a), _, _], _ => some ⟨_, _, .arrayExtract a⟩
+  | .array_to_list, [some (.array a)], _ => some ⟨_, _, .arrayToList a⟩
   | .array_foldl, [some (.fn [b, a] b'), _, _, _, _], _ =>
-    if b == b' then some ([.fn [b, a] b, b, .array a, .nat, .nat], b) else none
-  | .array_all, [some (.array a), _, _, _], _ | .array_any, [some (.array a), _, _, _], _ =>
-    some ([.array a, .fn [a] .bool, .nat, .nat], .bool)
-  | .array_filter, [_, some (.array a), _, _], _ => some ([.fn [a] .bool, .array a, .nat, .nat], .array a)
-  | .array_erase_idx_bang, [some (.array a), _], _ => some ([.array a, .nat], .array a)
-  -- HashMap, HashSet (a set is a map to `Unit`)
-  | .map_empty, _, some (.map k v) => some ([], .map k v)
-  | .map_size, [some (.map k v)], _ => some ([.map k v], .nat)
-  | .map_is_empty, [some (.map k v)], _ => some ([.map k v], .bool)
-  | .map_contains, [some (.map k v), _], _ => some ([.map k v, k], .bool)
-  | .map_get, [some (.map k v), _], _ => some ([.map k v, k], .option v)
-  | .map_get_d, [some (.map k v), _, _], _ => some ([.map k v, k, v], v)
-  | .map_insert, [some (.map k v), _, _], _ => some ([.map k v, k, v], .map k v)
-  | .map_insert, _, some (.map k v) => some ([.map k v, k, v], .map k v)
-  | .map_insert_if_new, [some (.map k v), _, _], _ => some ([.map k v, k, v], .map k v)
-  | .map_erase, [some (.map k v), _], _ => some ([.map k v, k], .map k v)
-  | .map_keys, [some (.map k v)], _ => some ([.map k v], .list k)
-  | .map_values, [some (.map k v)], _ => some ([.map k v], .list v)
-  | .map_to_list, [some (.map k v)], _ => some ([.map k v], .list (.prod k v))
-  | .map_get_boxed, [some (.map k v), _], _ => some ([.map k v, k], .option v)
-  | .map_get_present, [some (.map k v), _], _ => some ([.map k v, k], v)
-  | .map_of_list, [some (.list (.prod k v))], _ => some ([.list (.prod k v)], .map k v)
-  | .map_of_list, _, some (.map k v) => some ([.list (.prod k v)], .map k v)
-  | .map_insert_many, [some (.map k v), _], _ => some ([.map k v, .list (.prod k v)], .map k v)
-  | .map_union, [some (.map k v), _], _ | .map_inter, [some (.map k v), _], _
-  | .map_diff, [some (.map k v), _], _ => some ([.map k v, .map k v], .map k v)
-  | .map_alter, [some (.map k v), _, _], _ | .map_alter_boxed, [some (.map k v), _, _], _ =>
-    some ([.map k v, k, .fn [.option v] (.option v)], .map k v)
-  | .map_modify, [some (.map k v), _, _], _ => some ([.map k v, k, .fn [v] v], .map k v)
-  | .map_filter, [_, some (.map k v)], _ => some ([.fn [k, v] .bool, .map k v], .map k v)
-  | .map_all, [some (.map k v), _], _ | .map_any, [some (.map k v), _], _ =>
-    some ([.map k v, .fn [k, v] .bool], .bool)
-  | .set_of_list, [some (.list k)], _ => some ([.list k], .map k .unit)
-  | .set_of_list, _, some (.map k .unit) => some ([.list k], .map k .unit)
-  | .set_insert_many, [some (.map k .unit), _], _ => some ([.map k .unit, .list k], .map k .unit)
-  | .set_eq, [some (.map k .unit), _], _ => some ([.map k .unit, .map k .unit], .bool)
-  | .set_filter, [_, some (.map k .unit)], _ => some ([.fn [k] .bool, .map k .unit], .map k .unit)
-  | .set_all, [some (.map k .unit), _], _ | .set_any, [some (.map k .unit), _], _ =>
-    some ([.map k .unit, .fn [k] .bool], .bool)
-  -- TreeMap, TreeSet (the kind literal first where it has one)
-  | .tmap .empty, _, some (.tmap k v) => some ([anyTy], .tmap k v)
-  | .tmap .insert, [some (.tmap k v), _, _], _ => some ([.tmap k v, k, v], .tmap k v)
-  | .tmap .erase, [some (.tmap k v), _], _ => some ([.tmap k v, k], .tmap k v)
-  | .tmap .get, [some (.tmap k v), _], _ => some ([.tmap k v, k], .option v)
-  | .tmap .get_d, [some (.tmap k v), _, _], _ => some ([.tmap k v, k, v], v)
-  | .tmap .contains, [some (.tmap k v), _], _ => some ([.tmap k v, k], .bool)
-  | .tmap .size, [some (.tmap k v)], _ => some ([.tmap k v], .nat)
-  | .tmap .is_empty, [some (.tmap k v)], _ => some ([.tmap k v], .bool)
-  | .tmap .to_list, [some (.tmap k v)], _ => some ([.tmap k v], .list (.prod k v))
-  | .tmap .keys, [some (.tmap k v)], _ => some ([.tmap k v], .list k)
-  | .tmap .values, [some (.tmap k v)], _ => some ([.tmap k v], .list v)
-  | .tmap .min_key, [some (.tmap k v)], _ | .tmap .max_key, [some (.tmap k v)], _ =>
-    some ([.tmap k v], .option k)
-  | .tmap .of_list, [_, some (.list (.prod k v))], _ => some ([anyTy, .list (.prod k v)], .tmap k v)
-  | .tmap .of_list, _, some (.tmap k v) => some ([anyTy, .list (.prod k v)], .tmap k v)
-  | .tmap .set_of_list, [_, some (.list k)], _ => some ([anyTy, .list k], .tmap k .unit)
-  | .tmap .set_of_list, _, some (.tmap k .unit) => some ([anyTy, .list k], .tmap k .unit)
+    if b == b' then some ⟨_, _, .arrayFoldl a b⟩ else none
+  | .array_all, [some (.array a), _, _, _], _ => some ⟨_, _, .arrayAll a⟩
+  | .array_any, [some (.array a), _, _, _], _ => some ⟨_, _, .arrayAny a⟩
+  | .array_filter, [_, some (.array a), _, _], _ => some ⟨_, _, .arrayFilter a⟩
+  | .array_erase_idx_bang, [some (.array a), _], _ => some ⟨_, _, .arrayEraseIdxBang a⟩
+  -- HashMap, HashSet
+  | .map_empty, _, some (.map k v) => some ⟨_, _, .mapEmpty k v⟩
+  | .map_size, [some (.map k v)], _ => some ⟨_, _, .mapSize k v⟩
+  | .map_is_empty, [some (.map k v)], _ => some ⟨_, _, .mapIsEmpty k v⟩
+  | .map_contains, [some (.map k v), _], _ => some ⟨_, _, .mapContains k v⟩
+  | .map_get, [some (.map k v), _], _ => some ⟨_, _, .mapGet k v⟩
+  | .map_get_d, [some (.map k v), _, _], _ => some ⟨_, _, .mapGetD k v⟩
+  | .map_insert, [some (.map k v), _, _], _ | .map_insert, _, some (.map k v) => some ⟨_, _, .mapInsert k v⟩
+  | .map_insert_if_new, [some (.map k v), _, _], _ => some ⟨_, _, .mapInsertIfNew k v⟩
+  | .map_erase, [some (.map k v), _], _ => some ⟨_, _, .mapErase k v⟩
+  | .map_keys, [some (.map k v)], _ => some ⟨_, _, .mapKeys k v⟩
+  | .map_values, [some (.map k v)], _ => some ⟨_, _, .mapValues k v⟩
+  | .map_to_list, [some (.map k v)], _ => some ⟨_, _, .mapToList k v⟩
+  | .map_get_boxed, [some (.map k v), _], _ => some ⟨_, _, .mapGetBoxed k v⟩
+  | .map_get_present, [some (.map k v), _], _ => some ⟨_, _, .mapGetPresent k v⟩
+  | .map_of_list, [some (.list (.prod k v))], _ | .map_of_list, _, some (.map k v) =>
+    some ⟨_, _, .mapOfList k v⟩
+  | .map_insert_many, [some (.map k v), _], _ => some ⟨_, _, .mapInsertMany k v⟩
+  | .map_union, [some (.map k v), _], _ => some ⟨_, _, .mapUnion k v⟩
+  | .map_inter, [some (.map k v), _], _ => some ⟨_, _, .mapInter k v⟩
+  | .map_diff, [some (.map k v), _], _ => some ⟨_, _, .mapDiff k v⟩
+  | .map_alter, [some (.map k v), _, _], _ => some ⟨_, _, .mapAlter k v⟩
+  | .map_alter_boxed, [some (.map k v), _, _], _ => some ⟨_, _, .mapAlterBoxed k v⟩
+  | .map_modify, [some (.map k v), _, _], _ => some ⟨_, _, .mapModify k v⟩
+  | .map_filter, [_, some (.map k v)], _ => some ⟨_, _, .mapFilter k v⟩
+  | .map_all, [some (.map k v), _], _ => some ⟨_, _, .mapAll k v⟩
+  | .map_any, [some (.map k v), _], _ => some ⟨_, _, .mapAny k v⟩
+  | .set_of_list, [some (.list k)], _ | .set_of_list, _, some (.map k .unit) => some ⟨_, _, .setOfList k⟩
+  | .set_insert_many, [some (.map k .unit), _], _ => some ⟨_, _, .setInsertMany k⟩
+  | .set_eq, [some (.map k .unit), _], _ => some ⟨_, _, .setEq k⟩
+  | .set_filter, [_, some (.map k .unit)], _ => some ⟨_, _, .setFilter k⟩
+  | .set_all, [some (.map k .unit), _], _ => some ⟨_, _, .setAll k⟩
+  | .set_any, [some (.map k .unit), _], _ => some ⟨_, _, .setAny k⟩
+  -- TreeMap, TreeSet
+  | .tmap .empty, _, some (.tmap k v) => some ⟨_, _, .tmapEmpty k v⟩
+  | .tmap .insert, [some (.tmap k v), _, _], _ => some ⟨_, _, .tmapInsert k v⟩
+  | .tmap .erase, [some (.tmap k v), _], _ => some ⟨_, _, .tmapErase k v⟩
+  | .tmap .get, [some (.tmap k v), _], _ => some ⟨_, _, .tmapGet k v⟩
+  | .tmap .get_d, [some (.tmap k v), _, _], _ => some ⟨_, _, .tmapGetD k v⟩
+  | .tmap .contains, [some (.tmap k v), _], _ => some ⟨_, _, .tmapContains k v⟩
+  | .tmap .size, [some (.tmap k v)], _ => some ⟨_, _, .tmapSize k v⟩
+  | .tmap .is_empty, [some (.tmap k v)], _ => some ⟨_, _, .tmapIsEmpty k v⟩
+  | .tmap .to_list, [some (.tmap k v)], _ => some ⟨_, _, .tmapToList k v⟩
+  | .tmap .keys, [some (.tmap k v)], _ => some ⟨_, _, .tmapKeys k v⟩
+  | .tmap .values, [some (.tmap k v)], _ => some ⟨_, _, .tmapValues k v⟩
+  | .tmap .min_key, [some (.tmap k v)], _ => some ⟨_, _, .tmapMinKey k v⟩
+  | .tmap .max_key, [some (.tmap k v)], _ => some ⟨_, _, .tmapMaxKey k v⟩
+  | .tmap .of_list, [_, some (.list (.prod k v))], _ | .tmap .of_list, _, some (.tmap k v) =>
+    some ⟨_, _, .tmapOfList k v⟩
+  | .tmap .set_of_list, [_, some (.list k)], _ | .tmap .set_of_list, _, some (.tmap k .unit) =>
+    some ⟨_, _, .tmapSetOfList k⟩
   | .tmap .foldl, [some (.fn [b, k, v] b'), _, _], _ =>
-    if b == b' then some ([.fn [b, k, v] b, b, .tmap k v], b) else none
+    if b == b' then some ⟨_, _, .tmapFoldl k v b⟩ else none
   | .tmap .set_foldl, [some (.fn [b, k] b'), _, _], _ =>
-    if b == b' then some ([.fn [b, k] b, b, .tmap k .unit], b) else none
-  | .tmap .filter, [_, some (.tmap k v)], _ => some ([.fn [k, v] .bool, .tmap k v], .tmap k v)
-  | .tmap .set_filter, [_, some (.tmap k .unit)], _ => some ([.fn [k] .bool, .tmap k .unit], .tmap k .unit)
-  | .tmap .any, [some (.tmap k v), _], _ | .tmap .all, [some (.tmap k v), _], _ =>
-    some ([.tmap k v, .fn [k, v] .bool], .bool)
-  | .tmap .set_any, [some (.tmap k .unit), _], _ | .tmap .set_all, [some (.tmap k .unit), _], _ =>
-    some ([.tmap k .unit, .fn [k] .bool], .bool)
-  -- Float
-  | .float p, _, _ =>
-    match p with
-    | .add | .sub | .mul | .div | .pow | .min | .max => bin .float .float
-    | .neg | .abs | .sqrt | .floor | .ceil | .round => un .float .float
-    | .eq | .lt | .le => bin .float .bool
-    | .is_nan | .is_inf | .is_finite => un .float .bool
-    | .to_string => un .float .string
-    | .of_nat => un .nat .float
-    | .of_scientific => some ([.nat, .bool, .nat], .float)
-    | .of_int => un .int .float
-    | .to_bits => un .float (.uint 64)
-    | .of_bits => un (.uint 64) .float
-    | .to_uint8 => un .float (.uint 8) | .to_uint16 => un .float (.uint 16)
-    | .to_uint32 => un .float (.uint 32) | .to_uint64 => un .float (.uint 64)
-    | .to_int8 => un .float (.sint 8) | .to_int16 => un .float (.sint 16)
-    | .to_int32 => un .float (.sint 32) | .to_int64 => un .float (.sint 64)
-    | .from_uint8 => un (.uint 8) .float | .from_uint16 => un (.uint 16) .float
-    | .from_uint32 => un (.uint 32) .float | .from_uint64 => un (.uint 64) .float
-    | .from_int8 => un (.sint 8) .float | .from_int16 => un (.sint 16) .float
-    | .from_int32 => un (.sint 32) .float | .from_int64 => un (.sint 64) .float
+    if b == b' then some ⟨_, _, .tmapSetFoldl k b⟩ else none
+  | .tmap .filter, [_, some (.tmap k v)], _ => some ⟨_, _, .tmapFilter k v⟩
+  | .tmap .set_filter, [_, some (.tmap k .unit)], _ => some ⟨_, _, .tmapSetFilter k⟩
+  | .tmap .any, [some (.tmap k v), _], _ => some ⟨_, _, .tmapAny k v⟩
+  | .tmap .all, [some (.tmap k v), _], _ => some ⟨_, _, .tmapAll k v⟩
+  | .tmap .set_any, [some (.tmap k .unit), _], _ => some ⟨_, _, .tmapSetAny k⟩
+  | .tmap .set_all, [some (.tmap k .unit), _], _ => some ⟨_, _, .tmapSetAll k⟩
   -- fixed width
   | .uint b o, _, _ =>
-    if !isWidth b then none else
-    let t := Ty.uint b
-    if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then bin t t
-    else if ["eq", "lt", "le"].contains o then bin t .bool
-    else if o == "not" then un t t
-    else if o == "to_nat" then un t .nat
-    else if o == "of_nat" then un .nat t
-    else if o == "to_sint8" then un t (.sint 8) else if o == "to_sint16" then un t (.sint 16)
-    else if o == "to_sint32" then un t (.sint 32) else if o == "to_sint64" then un t (.sint 64)
-    else none
+    match h : uSig b o with
+    | some (ts, r) => some ⟨ts, r, .uint h⟩
+    | none => none
   | .sint b o, _, _ =>
-    if !isWidth b then none else
-    let t := Ty.sint b
-    if ["add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr"].contains o then bin t t
-    else if ["eq", "lt", "le"].contains o then bin t .bool
-    else if ["neg", "abs", "not"].contains o then un t t
-    else if o == "pow" then some ([t, .nat], t)
-    else if o == "to_int" then un t .int
-    else if o == "to_nat" then un t .nat
-    else if o == "of_nat" then un .nat t
-    else if o == "of_int" then un .int t
-    else if o == "of_bool" then un .bool t
-    else if o == "to_uint" then un t (.uint b)
-    else if o == "of_uint" then un (.uint b) t
-    else if o == "to_sint8" then un t (.sint 8) else if o == "to_sint16" then un t (.sint 16)
-    else if o == "to_sint32" then un t (.sint 32) else if o == "to_sint64" then un t (.sint 64)
-    else none
-  | _, _, _ => none
+    match h : sSig b o with
+    | some (ts, r) => some ⟨ts, r, .sint h⟩
+    | none => none
+  -- the rest: a fixed signature, or none
+  | o, _, _ =>
+    match h : fixedSig o with
+    | some (ts, r) => some ⟨ts, r, .fixed h⟩
+    | none => none
 
 /-- A fixed-width primitive reads a numeric literal operand at its width
 (`literalsAs`; `of_nat`, `of_int`, `of_bool`, `of_uint` keep theirs, and a
@@ -500,7 +688,7 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     pure (dec.ret.subst σ)
   | .prim op args => do
     let pre ← inferOpt E Γ args
-    let some (ts, r) := primSig op exp pre
+    let some ⟨ts, r, _⟩ := primSig op exp pre
       | -- an operand that has no type of its own says why first
         match ← firstError E Γ args with
         | some e => throw e
