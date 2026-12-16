@@ -190,11 +190,6 @@ def seqK : Ty → Option (Ty × SeqK)
   | .array a => some (a, .array)
   | _ => none
 
-/-- An operand a primitive does not read as a value of a type (`panic`'s
-message, an instance argument, a tree map's kind literal): its value is not
-checked. -/
-def anyTy : Ty := .var "*"
-
 /-! ## Primitive signatures
 
 `Sig op ts r`: the primitive `op` takes operands of types `ts` and returns a
@@ -322,8 +317,8 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | uint {b : Nat} {o : String} {ts : List Ty} {r : Ty} : uSig b o = some (ts, r) → Sig (.uint b o) ts r
   | sint {b : Nat} {o : String} {ts : List Ty} {r : Ty} : sSig b o = some (ts, r) → Sig (.sint b o) ts r
   -- `panic` returns its default, `panic_unless` its value
-  | panic (a : Ty) : Sig .panic [anyTy, a] a
-  | panicUnless (a : Ty) : Sig .panic_unless [.bool, anyTy, a] a
+  | panic (a : Ty) : Sig .panic [.string, a] a
+  | panicUnless (a : Ty) : Sig .panic_unless [.bool, .string, a] a
   | enumEq (n : Lean.Name) : Sig .enum_eq [.named n [], .named n []] .bool
   -- a loop's cursor
   | listDone (k : SeqK) (a : Ty) : Sig .list_done [k.ty a, .index] .bool
@@ -437,7 +432,7 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | setAll (k : Ty) : Sig .set_all [.map k .unit, .fn [k] .bool] .bool
   | setAny (k : Ty) : Sig .set_any [.map k .unit, .fn [k] .bool] .bool
   -- TreeMap, TreeSet (the kind literal first where it has one)
-  | tmapEmpty (k v : Ty) : Sig (.tmap .empty) [anyTy] (.tmap k v)
+  | tmapEmpty (k v : Ty) : Sig (.tmap .empty) [.string] (.tmap k v)
   | tmapInsert (k v : Ty) : Sig (.tmap .insert) [.tmap k v, k, v] (.tmap k v)
   | tmapErase (k v : Ty) : Sig (.tmap .erase) [.tmap k v, k] (.tmap k v)
   | tmapGet (k v : Ty) : Sig (.tmap .get) [.tmap k v, k] (.option v)
@@ -450,8 +445,8 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | tmapValues (k v : Ty) : Sig (.tmap .values) [.tmap k v] (.list v)
   | tmapMinKey (k v : Ty) : Sig (.tmap .min_key) [.tmap k v] (.option k)
   | tmapMaxKey (k v : Ty) : Sig (.tmap .max_key) [.tmap k v] (.option k)
-  | tmapOfList (k v : Ty) : Sig (.tmap .of_list) [anyTy, .list (.prod k v)] (.tmap k v)
-  | tmapSetOfList (k : Ty) : Sig (.tmap .set_of_list) [anyTy, .list k] (.tmap k .unit)
+  | tmapOfList (k v : Ty) : Sig (.tmap .of_list) [.string, .list (.prod k v)] (.tmap k v)
+  | tmapSetOfList (k : Ty) : Sig (.tmap .set_of_list) [.string, .list k] (.tmap k .unit)
   | tmapFoldl (k v b : Ty) : Sig (.tmap .foldl) [.fn [b, k, v] b, b, .tmap k v] b
   | tmapSetFoldl (k b : Ty) : Sig (.tmap .set_foldl) [.fn [b, k] b, b, .tmap k .unit] b
   | tmapFilter (k v : Ty) : Sig (.tmap .filter) [.fn [k, v] .bool, .tmap k v] (.tmap k v)
@@ -793,9 +788,7 @@ def checkOperands (E : Env) (Γ : Cx) (op : Prim) (i : Nat) :
     -- the type inferred without an expected one, where it is this one (each
     -- operand is inferred once on the way that succeeds: no exponential walk)
     let p := pre.head?.join
-    if t == anyTy then
-      if p.isNone then let _ ← infer E Γ none e
-    else if !litOperand op i e t && p != some t then
+    if !litOperand op i e t && p != some t then
       let s ← infer E Γ (some t) e
       if s != t then throw s!"primitive {op.name}: operand {i} is a {s.text}, not a {t.text}"
     checkOperands E Γ op (i + 1) es ts pre.tail

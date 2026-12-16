@@ -64,9 +64,10 @@ that `checkFn E g` holds for every `g` reachable from `f`, a substitution `σ`
 of `f`'s type parameters, and arguments with `HasTy E aᵢ (σ pᵢ)` and
 `MapsOk aᵢ`: if `evalCall P f args` returns `v`, then `HasTy E v (σ ret)`; and
 every primitive the evaluation evaluates is given operands `vs` with
-`HasTy E vⱼ tⱼ`, where `tⱼ` are its signature's operand types (`primSig`;
-an operand the signature reads at any type, `panic`'s message, is not
-claimed). The parts, each merged on its own:
+`HasTy E vⱼ tⱼ`, where `tⱼ` are its signature's operand types (`Sig`, the
+rule `primSig` used; every operand has a type, `panic`'s message a `String`,
+a `list_get_bang`'s dictionary an `Inhabited a`), or is a numeral at a fixed
+width's operand (`literalsAs` re-kinds it). The parts, each merged on its own:
 
 * (a) every primitive keeps `HasTy`: operands of its operand types give a
   result of its result type;
