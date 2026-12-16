@@ -80,8 +80,8 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 `gen` for every exported function, and the theorems' first premise:
 
 * TypeScript: `f` is in `tsOkSet`, the largest set of functions closed under
-  calls whose trees (the ones the backend printed from: verdict `tree`, text
-  equal to the old printer's) `chkFn` accepts against their *plain*
+  calls whose trees (every body is printed from its tree; verdict `tree`)
+  `chkFn` accepts against their *plain*
   declarations, calls checked against the set; and every member of the set
   checks (re-checked, so the theorem needs nothing about how the set was
   found).
@@ -185,9 +185,31 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    TypeScript's does) is not written, so the step from "each primitive agrees"
    to "the program agrees" is the semantics' modelling, not a theorem.
    Go is the same: `GoLink op` (Correctness/EndToEnd/GoPrims.lean) over
-   Correctness/Runtime/Go.lean's `GoNat`/`GoInt`, linked 34: Rust's 21 and
-   `option_some none is_some is_none get_d`, `prod_mk fst snd`,
-   `list_length is_empty append`, `string_append eq`.
+   Correctness/Runtime/Go.lean's `GoNat`/`GoInt` and Correctness/Runtime/GoStd.lean
+   (the slice, list and string functions, each quoted from runtime/go/rt/rt.go
+   with its loop modelled by `goRange`/`goRangeRet` and proved equal to the
+   Lean function), linked 244 (34 before the 2026-12-15 and 2026-12-16 rounds):
+   the Nat, Int and `uintN` arithmetic, comparisons and bit operations, `list_map foldl foldr
+   filter find partition all any zip zip_with merge_sort filter_map head last
+   head_d reverse take dropn erase_idx range sum`, `array_push get_d set modify
+   extract size foldl all any filter` (the whole array and the `[a, b)` range
+   spellings), `option_map`, `except_ok error`, `nat_repr int_repr
+   string_length string_push string_intercalate string_to_utf8`, the `char_*`
+   comparisons and conversions, `nat_max min pow shl shr land lor xor`, the
+   `sintN` arithmetic and comparisons and conversions (`to_sintM`, `to_int`,
+   `to_nat`, `of_nat`, `of_int`), `string_singleton`, and the IEEE float operations (`add sub mul
+   div neg abs sqrt floor ceil eq lt le is_nan is_inf to_bits of_bits` and the
+   integer-to-float conversions). The closure helpers (`Denotes1`, `Denotes2`,
+   `DenotesP`, ...) are Rust's (RustPrims.lean), the Go statements restate them
+   with Go's own functions. Floats: a `float64` is a Lean `Float` (both IEEE 754
+   binary64: a `-- model:` clause), the runtime's NaN-canonicalising wrappers
+   (`floatCanon`) are proved to return the Lean value or a NaN when it is one
+   (`FDen`), assuming the canonical NaN is a NaN. Not linked, so a function that
+   reaches one is `runtime`: the hash and tree maps (`map_*`, `tmap_*`: a heap
+   handle, not a value), `float_round pow min max of_nat of_int of_scientific
+   to_string is_finite` and `float_to_int*`/`float_to_uint*` (the runtime's
+   algorithm against Lean's opaque C one: nothing to prove it against), and the
+   `sintN` shifts, `pow`, `abs`, `neg`, `not`, `and`, `or`, `xor` and `to_uint`.
 
 ## What stays trusted
 
@@ -254,6 +276,25 @@ Go and Rust's 2026-12-15 links):
 | TypeScript | **43 of 984** | 254 | transcription 439, target 228 (223 not taken by the tree translator, 5 trees rejected), passes 20 |
 | Rust | **39 of 961** | 104 | transcription 416, runtime 364, target 20, passes 18 |
 
+Go, after its links of 2026-12-15 and 2026-12-16 (this branch; the same command,
+`bin/dev bash tests/e2e/coverage.sh` restricted to its Go job, 84 minutes):
+
+| | proved end to end (no hypothesis) | under the transcription hypothesis | first failing link of the rest |
+|---|---|---|---|
+| Go, main before this round (362 of 984, 36.8%) | **44** | 318 | transcription 439, runtime 158, passes 25 |
+| Go, now | **44** (4.5%) | **427** | transcription 439, runtime 49 (a primitive with no link: `float_of_scientific` 5, `float_to_int64` 3, `float_to_int32` 2, `float_pow` 2, `float_of_nat` 2, `sint8_and` 2 (the `sint8/16/32` shifts, `pow`, `abs`, `neg`, `not`, bit operations, `to_uint`), `i53_*` 2, `float_min`/`max`/`round`/`is_finite`/`to_uint*`/`of_int`/`to_string`, 1 each), passes 25 |
+
+That is **471 of 984** (47.9%; measured 2026-12-16 on branch commit 7e213e4a, main 3f8dfe2d's tree plus the transcription work not yet merged): 178 before the 2026-12-15 round, 362 on main, 471 now.
+The 109 functions this round freed are all in the hypothesis bucket: their types
+(`Float`, `intN`, `Array`) are outside the denotation of link 1, so none of them
+moved the no-hypothesis count. No hash or tree map primitive appears among the unlinked primitives of any
+function in the `runtime` bucket (a map function is refused earlier, or its
+other primitives are what is missing), so linking the maps would not change this
+count; they are not linked (a map is a heap handle in the IR, not a value). Left at the runtime
+link are float algorithms with no Lean statement to prove them against
+(`of_scientific`, `round`, `pow`, `to_int*`, `to_uint*`, `of_nat`) and the
+`sint8/16/32` shifts and bit operations.
+
 Why the rest keep the hypothesis (the `hypothesis` bucket): a parameter or
 result type the denotation does not cover (structures, inductives other than
 List and Option, Float, fixed-width integers, Char: 214 TypeScript, 92 Rust),
@@ -265,7 +306,7 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command); Java below (its section). Python and Ruby: 0
+(its job alone, the same command; 2026-12-16 for the table above); Java below (its section). Python and Ruby: 0
 (no backend proof).
 
 ## Java
@@ -302,30 +343,52 @@ location and a reason. The tree keeps the IR's local and call names
 that the printer leaves out. `chkFn` (JavaCheck.lean) compares the tree with
 the IR declaration through those decorations.
 
-**Coverage** (measured 2026-12-15 on the tree merged with link 1's
-denotation check, `gen Fixtures --to java --validate` with `LEANTO_E2E_LOG`,
-44 linked primitives): of 984 exported Fixtures functions, **44 (4.5%)
-proved end to end with no hypothesis** and **180 (18.3%) under the
-transcription hypothesis**, 224 (22.8%) in all. The first failing link of the
-rest:
+**Coverage** (measured 2026-12-16, `gen Fixtures --to java --validate` with
+`LEANTO_E2E_LOG`, 113 linked primitives): of 984 exported Fixtures functions,
+**44 (4.5%) proved end to end with no hypothesis** and **309 (31.4%) under the
+transcription hypothesis**, 353 (35.9%) in all (2026-12-15, with 44 linked
+primitives: 44 and 180). The first failing link of the rest:
 
 | link | functions | largest reasons |
 |---|---|---|
-| hypothesis | 180 | `f_ir` not shown to be its IR's denotation: a parameter type 86, a result type 42, a form, primitive or call 39, kernel recursion depth 13 |
+| hypothesis | 309 | `f_ir` not shown to be its IR's denotation: a parameter type 175, a result type 59, a form, primitive or call 58, kernel recursion depth 17 |
 | transcription | 439 | `declare` before the end of a block 41, `Map` types 30, no proof found 26, does not elaborate 24, not validated 23, `map_empty` 17, `USize` 16, `TreeMap` types 14 |
-| runtime | 296 | unlinked primitive: `nat_repr` 18, `list_length` 7, `string_length` 7, `char_to_nat` 6, `uint64_add` 6, `uint8_to_nat` 6, `list_all` 5, `list_sum` 5, `array_foldl` 5, `list_filter` 5 |
+| runtime | 167 | unlinked primitive: `array_size` 5, `float_to_bits` 4, `list_merge_sort` 3, `float_mul` 3, `float_div` 3, `string_intercalate` 2, `sint64_div` 2, `sint64_mod` 2, `sint64_of_nat` 2, `sint8_add` 2 |
 | passes | 25 | lowering's loops 14, InPlace 8, dropUnusedTypeParams 2, Own 1 |
 | target | 0 | every Java tree `chkFn` sees checks |
 
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 53 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 161 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
-`string_append eq`, `prod_mk fst snd`, `except_ok error`. `foldl` and `map`
-are stated as the same run of the evaluator's monad as `evalPrim`'s.
+`string_append eq push`, `prod_mk fst snd`, `except_ok error`, `list_any all
+filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
+`array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
+of_nat and or xor shl shr not` (64, at every width the IR evaluates;
+Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean, JavaUIntDiv.lean,
+JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint64_add sub mul eq lt le`
+(JavaSInt.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
+`array_set`, `nat_land lor xor`, `string_singleton intercalate`
+(JavaLists.lean); `list_find zip_with foldr partition filter_map`,
+`array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
+`list_merge_sort` (JavaSort.lean: `Rt.mergeSort` run in the evaluator's monad
+is `mergeSortM`, the same comparator calls in the same order, for lists of
+fewer than `Integer.MAX_VALUE` elements, since `xs.size() + 1` is an `int`).
+A primitive the code spells two ways states both: `nat_shl`,
+`nat_shr`, `nat_pow` (a literal count below 2^31 inline, else `Rt` through
+`smallCount`, whose `OutOfMemoryError` is a `none` result), `array_foldl` and
+`array_extract`, `array_any`, `array_all`, `array_filter` (the whole array, or
+`Rt.arrayFoldl`/`Rt.extract`/`Rt.arrayAny`/... between clamped bounds). `foldl`, `map` and `filter` are stated as the same run of
+the evaluator's monad as `evalPrim`'s; `Rt.any` and `Rt.all` stop at the
+first decisive element, so their links say that when the evaluator's run
+returns, Rt's returns the same value after a prefix of the same closure
+calls. A `UIntN` value is the `long` of its number (the bit pattern for
+`UInt64`); a link says the template (`+ - *` then `& mask` below 64 bits,
+`Long.compareUnsigned` at 64, `Rt.uintDiv`/`uint64Div`/..., `Rt.uint64ToNat`)
+returns the `long` of the evaluator's result.
 
 **Tests.** `tests/java-ast/ParseBack.java` (java lane): javac's own parser
 reads every printed body and its fully parenthesised form
@@ -342,4 +405,70 @@ evaluated in the IR's order; a fact the builder knows (`known`, an
 injective); the entry checks of an exported function (`f` calling
 `f.unchecked`, whose tree is `f`'s) pass on encoded arguments; the
 `StackOverflowError` catch of an entry point changes nothing when the body
-returns.
+returns. A size the host bounds is a hypothesis of the link, as Rust's
+`HostLen`: `list_length` and `array_get_d` read `List.size()`, an `int`, and
+are linked for lists of at most `Integer.MAX_VALUE` (2^31 - 1) elements
+(`JHostLen`, Correctness/EndToEnd/JavaPrims.lean); the theorem says nothing
+about a longer list. The `long` operators the fixed-width templates use are
+`-- model:` definitions citing the JLS (`+ - *` wrap modulo 2^64, `& mask`
+keeps the low bits, `Long.compareUnsigned` compares the unsigned values). `nat_shr`'s link assumes its operand is below `2^Integer.MAX_VALUE`
+(`JHostBits`), the range `BigInteger`'s javadoc says it supports: `Rt.shiftRight`
+returns 0 for a count past `Integer.MAX_VALUE`, which is Lean's answer only there.
+
+## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
+
+`Leanto/Denote.lean` covers `Nat`, `Int`, `Bool`, `String`, `Unit`, `List`,
+`Option`, pairs, the program's structures and inductives without parameters
+(a universe generated by `gen --validate`, its facts `UnivOk` checked by the
+kernel; nested and mutual types left out), and `UInt8`..`UInt64`,
+`Int8`..`Int64` (Correctness/Transcription/Fixed.lean). Statically, 244 of 961
+(25.4%) exported Fixtures functions are inside it (57 before user types, 129
+with them); an upper bound, as the transcription and the kernel step are
+not checked by that count. Not covered yet: closures, lambdas and loops,
+`Char`, `Map`, `Float`, `Array`.
+
+## Where link 1 stops (bucketed 2026-12-15)
+
+Of the exported Fixtures functions in the plain IR (961), by the first
+reason link 1 fails. Two measurements, because the printer moved during
+the day:
+
+* `leanto validate --verbose Fixtures`, the whole run (86 minutes), with the
+  printer as of the merge of 02ea702e plus the `declare`, type-parameter,
+  `panic`, map and `@`-instance changes: **545 of 961 (56.7%)** have
+  `f = f_ir` proved. Of the other 416: 366 not transcribed, 26 transcribed
+  and elaborated but not proved by the automation, 24 transcribed but the
+  printed definition does not elaborate.
+* `leanto dump-ir --lean Fixtures` at 2dea99a5 (after the loop helpers,
+  their fold lemmas and `tmap`): **801 of 961 (83.4%)** transcribed; the 160
+  not transcribed, by the root refusal (a function refused for a callee is
+  counted under the callee's reason):
+
+| functions | reason |
+|---|---|
+| 26 | mutual recursion: the printer emits no `mutual` block yet (Fixtures.Trees, Fixtures.TreeRec) |
+| 18 | `USize`: lowered as `uint 64`, which the printer cannot tell from `UInt64` |
+| 14 | `var` before the end of a block: a `while` loop's state (e.g. Examples.Raft.mergeEntries) |
+| 13 | a private declaration (its name is not printable) |
+| 10 | erased arguments: the Lean function has explicit arguments the IR drops (proofs, `Inhabited`) |
+| 9 | `set_of_list` (a `HashSet`) |
+| 8 | a constructor with an erased proof field (`PosNat.mk`) |
+| 6 + 2 | `declare` not followed by the branch that assigns it |
+| 5 + 3 | `n53_lit` / `i53_lit` (Nat53/Int53 literals) |
+| 5 | a type that is not a Lean structure or inductive |
+| 5 | `string_utf8_size` |
+| 4 | `set_filter`; 4 `option_some_boxed`; 4 a lowering helper other than a loop's |
+| 4 | a `match` arm form not transcribed |
+| 18 | other primitives with no Lean function in Lower/Prims.lean, 1 or 2 each (`string_contains`, `option_get_d_boxed`, `map_keys`, `list_elem`, ...) and type arity mismatches |
+
+The 26 transcribed functions the automation does not prove, by the shape of
+the goal left: string↔`List Char` conversions (`toList` against
+`toListImpl`, `String.mk`, 6), fixed-width and `Char` operations against
+their `_ir` (`toUpper_ir`, `Int64.ofNat`, 4), instance methods against the
+printed instance (`instBEq…beq`, `instOrd…ord_ir`, 3), folds whose step is a
+`match` (3), `splitOn` and other library lemmas the rungs do not have (4),
+case splits left open on a recursive helper (4), and 2 type mismatches
+(`Vector`, `Array UInt8`). The 24 that do not elaborate are
+polymorphic positions (`Prod.mk`, `Option.getD`) given a `List` where the
+function wants an `Array`, `HashSet` against `HashMap _ Unit`, `Vector`/`Fin`,
+and an instance's field read as `beq_ir`.

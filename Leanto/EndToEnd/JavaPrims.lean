@@ -30,7 +30,19 @@ def javaLinkedPrims : List Prim := [
   .option_none, .option_some, .option_is_some, .option_is_none, .string_eq,
   .nat_max, .nat_min, .int_neg, .option_get_d,
   .nat_repr, .int_repr, .char_to_nat, .char_eq, .char_lt, .char_le, .string_length,
-  .list_length, .array_get_d]
+  .list_length, .array_get_d, .list_any, .list_all, .list_filter, .list_sum,
+  .char_of_nat, .string_push, .list_head_d, .array_push, .option_map, .nat_shl, .nat_shr,
+  .nat_pow, .array_foldl, .array_extract,
+  .array_size, .list_head, .list_last, .list_take, .list_dropn, .list_erase_idx, .array_set,
+  .list_range, .list_zip, .nat_land, .nat_lor, .nat_xor,
+  .list_find, .list_zip_with, .list_foldr, .list_partition, .list_filter_map, .array_modify,
+  .array_any, .array_all, .array_filter, .list_merge_sort, .string_singleton, .string_intercalate] ++
+  -- the unsigned fixed-width operations, at each width the IR evaluates
+  ([8, 16, 32, 64].flatMap fun w =>
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
+      "not"].map fun op => Prim.uint w op) ++
+  -- the signed 64-bit operations
+  (["add", "sub", "mul", "eq", "lt", "le"].map fun op => Prim.sint 64 op)
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 

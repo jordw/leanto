@@ -29,18 +29,18 @@ open Lean (Name)
 
 /-- A Lean function `fn` whose transcription is the meaning `sem` (the printed
 `f_ir`, uncurried), with the encodings of the conformance vectors. -/
-def LeanFn.ofSem (sem : FnSem) (fn : Ts sem.ps → sem.r.T) : LeanFn where
-  α := Ts sem.ps
-  β := sem.r.T
-  encA := encs sem.ps
-  encB := enc sem.r
+def LeanFn.ofSem {U : Univ} (sem : FnSem U) (fn : Ts U.M sem.ps → sem.r.T U.M) : LeanFn where
+  α := Ts U.M sem.ps
+  β := sem.r.T U.M
+  encA := encs U.M sem.ps
+  encB := enc U.M sem.r
   fn := fn
   fnIr := sem.fn
 
 /-- **The transcription hypothesis, discharged** for every function `G` names
 on a program that agrees with `G`. -/
-theorem transcription_faithful {p : Program} {G : Fns} (hG : GOk p G) {f : Name} {sem : FnSem}
-    (hf : G f = some sem) (fn : Ts sem.ps → sem.r.T) :
+theorem transcription_faithful {U : Univ} {p : Program} {G : Fns U} (hG : GOk p G) {f : Name} {sem : FnSem U}
+    (hf : G f = some sem) (fn : Ts U.M sem.ps → sem.r.T U.M) :
     TranscriptionFaithful p f (LeanFn.ofSem sem fn) := by
   intro a fuel v h
   exact evalCall_den hG hf a fuel h

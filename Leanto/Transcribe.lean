@@ -14,21 +14,28 @@ proposals/proofs-0.8.md, B.1: typed transcription, not a value relation).
 
 Refusing is the default. A function is printed only if
 * every primitive has a Lean function in `Lower.primTable` (or
-  `Lower.constructorPrims`) taking as many explicit arguments as the IR gives
+  `Lower.constructorPrims`, or the map tables `mapPrims` and `orderedPrims`) taking as many explicit arguments as the IR gives
   it. These are read from the tables at run time, so the printer and lowering
   cannot disagree. A comparison (`…_lt`, `…_le`, `…_eq`) whose table entry is a
   `Decidable` instance prints as the proposition it decides; the five Nat
   operations print as their notation (the same functions);
-* every form is one the printer knows: `let`, `return`, `if`, a `match` on a
+* every form is one the printer knows: `let`, `return`, `if`, a `declare`
+  followed by an `if` or `match` each of whose paths ends by assigning it
+  (printed as a `let` of that value), a `match` on a
   `List`, an `Option` or a user inductive or structure, a field access, a
   constructor application (its fields by name, all of them, so a proof field
   the IR erases refuses it), a lambda, an application of a local function
   value, a call of another printed function, a literal of Nat, Bool, String
   or unit, a variable;
-* its Lean signature has the IR's parameters: no type parameters, and as many
-  explicit arguments as the IR has parameters (erased arguments are refused);
+* its Lean signature has the IR's parameters: as many explicit arguments as
+  the IR has parameters (erased arguments are refused), and each type
+  parameter an implicit binder of its name (such a function is printed as
+  `def f_ir : type_of% @f := fun {a} [_] (x : T) … => body`, the k-th
+  implicit type binder named as the IR's k-th type parameter);
 * it is not in a mutual recursion, and every call goes to a function that is
   printed too (a callee that is refused refuses its callers).
+`panic`, `panic_unless` and `enum_eq`, which have no Lean function, are
+printed as what the evaluator computes (`primText`).
 Anything else is refused with a reason (`-- refused f: <category>: <detail>`),
 and nothing approximate is printed. The printed file is checked by Lean (the
 build of `Correctness`); a printed definition Lean rejects is a printer bug.
@@ -42,6 +49,23 @@ namespace Leanto.Transcribe
 
 open Lean Meta
 
+/-- A binder of a Lean signature: an implicit one whose type is a universe (a
+type parameter), any other implicit one, an instance, or an explicit one (an
+IR parameter, in order). -/
+inductive Binder where
+  | typeParam
+  | implicit
+  | inst
+  | explicit
+  deriving Inhabited, BEq
+
+/-- The binders of a Lean type (its syntactic `∀`s), in order. -/
+def binderKinds : Expr → List Binder
+  | .forallE _ d b bi =>
+    (if bi.isExplicit then .explicit else if bi.isInstImplicit then .inst
+     else if d.isSort then .typeParam else .implicit) :: binderKinds b
+  | _ => []
+
 /-- A Lean function a primitive is transcribed to: from `Lower/Prims.lean`. -/
 structure PrimFn where
   fn : Name
@@ -53,6 +77,12 @@ structure PrimFn where
   a type variable): which container a primitive's variable argument is, picks one of
   the functions a primitive stands for (`list_map` is `List.map` and `Array.map`) -/
   heads : List String := []
+  /-- its binders (`binderKinds`): a primitive the IR gives an instance's
+  dictionary as an argument (`list_get_bang inst xs i`) is printed with `@` -/
+  binders : List Binder := []
+  /-- the head constant of its result type: the container it builds, which
+  picks a function where the arguments do not (`list_range n` at an `Array`) -/
+  ret : String := "?"
 
 /-- The head constant of a type: its name, `→` for a function type, `?` for a
 type variable or anything else. -/
@@ -70,9 +100,13 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
   -- a transcribe-only entry whose name lowering maps is the table's entry, read once
   let transcribeOnly := Leanto.Lower.transcribeOnlyPrims.filter fun e =>
     !(Leanto.Lower.primTable.any (·.1 == e.1))
-  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly do
+  -- the map tables: `Std.HashMap` and `Std.TreeMap`'s operations (not a set's,
+  -- which appends the unit value lowering gives a set's element)
+  let maps := Leanto.Lower.mapPrims ++
+    (Leanto.Lower.orderedPrims.filterMap fun (n, op, unit) => if unit then none else some (n, op))
+  for (n, p) in Leanto.Lower.primTable ++ Leanto.Lower.constructorPrims ++ transcribeOnly ++ maps do
     let some ci := (← getEnv).find? n | continue
-    let (arity, decidable, heads) ← forallTelescopeReducing ci.type fun xs body => do
+    let (arity, decidable, heads, ret) ← forallTelescopeReducing ci.type fun xs body => do
       let mut k := 0
       let mut hs : List String := []
       for x in xs do
@@ -80,8 +114,9 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
         if d.binderInfo.isExplicit then
           k := k + 1
           hs := hs ++ [headName d.type]
-      pure (k, body.getAppFn.isConstOf ``Decidable, hs)
-    m := m.insert p.name ((m.getD p.name #[]).push { fn := n, arity, decidable, heads })
+      pure (k, body.getAppFn.isConstOf ``Decidable, hs, headName body)
+    m := m.insert p.name ((m.getD p.name #[]).push
+      { fn := n, arity, decidable, heads, binders := binderKinds ci.type, ret })
   return m
 
 /-- One constructor of a user type, as Lean declares it: its Lean name, and its
@@ -89,6 +124,8 @@ fields in order (Lean's name, and whether it is a proof, which the IR erases). -
 structure CtorShape where
   lean : Name
   fields : List (String × Bool)
+  /-- the head constant of each field's type (`headName`), by field name -/
+  heads : List (String × String) := []
 
 /-- A user inductive or structure: its number of type parameters, and its
 constructors by the IR's name (`Lower.sanitizeField` of the Lean name). -/
@@ -103,13 +140,38 @@ def userType? (tn : Name) : MetaM (Option UserType) := do
   for c in iv.ctors do
     let some (.ctorInfo cv) := (← getEnv).find? c | return none
     let fields ← forallTelescopeReducing cv.type fun xs _ => do
-      let mut out : List (String × Bool) := []
+      let mut out : List (String × Bool × String) := []
       for x in xs.extract cv.numParams xs.size do
         let d ← x.fvarId!.getDecl
-        out := out ++ [(toString d.userName, ← isProp d.type)]
+        out := out ++ [(toString d.userName, ← isProp d.type, headName (← whnfR d.type))]
       pure out
-    ctors := ctors ++ [(Leanto.Lower.sanitizeField c, { lean := c, fields })]
+    ctors := ctors ++ [(Leanto.Lower.sanitizeField c,
+      { lean := c, fields := fields.map (fun (n, p, _) => (n, p)),
+        heads := fields.map (fun (n, _, h) => (Leanto.Lower.sanitizeField (.mkSimple n), h)) })]
   return some { numParams := iv.numParams, ctors }
+
+/-- The Lean signature of a function with type parameters: its binders, and
+whether the IR has a parameter for each instance binder (lowering passes a
+type class's dictionary as an argument, `inst : BEq a`) or for none. -/
+structure Sig where
+  binders : List Binder
+  instArgs : Bool
+  deriving Inhabited
+
+/-- The signature of `f` against its IR parameters, or why they do not match:
+the IR's parameters are the Lean signature's explicit binders, or its instance
+and explicit binders, in order; its type parameters are the implicit binders
+whose type is a universe, in order. -/
+def sigOf (f : IR.FnDecl) (type : Expr) : Except String Sig := do
+  let bs := binderKinds type
+  let tps := (bs.filter (· == .typeParam)).length
+  unless tps == f.typeParams.length do
+    throw s!"signature: {f.typeParams.length} type parameters in the IR, {tps} implicit type binders in Lean"
+  let expl := (bs.filter (· == .explicit)).length
+  let insts := (bs.filter (· == .inst)).length
+  if f.params.length == expl then return { binders := bs, instArgs := false }
+  if f.params.length == expl + insts then return { binders := bs, instArgs := true }
+  throw s!"signature: {expl} explicit and {insts} instance Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
 
 /-- What a transcription reads: the primitives' functions, the user types, and
 the functions printed in this run (a call of any other function is refused). -/
@@ -125,6 +187,18 @@ structure Env where
   /-- every function the module lowered: a call of one that is not printed
   is a callee refused, a call of any other is a helper outside the set -/
   known : Std.HashMap Name Unit
+  /-- the signature of each function with type parameters (`Sig`) -/
+  sigs : Std.HashMap Name Sig := {}
+  /-- each lowered function's IR result type (the container a call returns) -/
+  rets : Std.HashMap Name IR.Ty := {}
+  /-- each lowered function's IR parameter types (the containers a call's arguments are) -/
+  paramTys : Std.HashMap Name (List IR.Ty) := {}
+  /-- the result type of the function or lambda being printed: the container a
+  `return` builds -/
+  ret : Option IR.Ty := none
+  /-- the head of the type of each local a `match` arm binds to a field of a
+  user type (`CtorShape.heads`; dropped when bound at two) -/
+  armHeads : Std.HashMap String String := {}
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String := ["Array", "List", "Option", "String", "ByteArray"]
@@ -137,6 +211,69 @@ def containerHead? : IR.Ty → Option String
   | .option _ => some "Option"
   | .string => some "String"
   | _ => none
+
+mutual
+
+/-- The container an argument of a primitive is, if the printer knows it: a
+variable's or a call's IR type, a primitive's (its chosen function's result), or a field's Lean type when every user type
+with a field of that name agrees on it. -/
+partial def argContainer? (env : Env) (e : IR.Expr) (want : Option String := none) : Option String :=
+  match e with
+  | .var n => match (env.vars.getD n none).bind containerHead? with
+    | some c => some c
+    | none => env.armHeads[n]?.bind fun h => if containerNames.contains h then some h else none
+  | .call f _ => env.rets[f]?.bind containerHead?
+  | .field e fld =>
+    -- the field of a value whose user type is known: that type's field
+    let owner : Option Name := match e with
+      | .var n => match env.vars.getD n none with
+        | some (.named t _) => some t
+        | _ => none
+      | .call f _ => match env.rets[f]? with
+        | some (.named t _) => some t
+        | _ => none
+      | _ => none
+    let exact := owner.bind fun t => env.types[t]?.bind fun ut =>
+      (ut.ctors.filterMap fun (_, cs) => cs.heads.lookup fld).head?
+    if let some h := exact then
+      if containerNames.contains h then some h else none
+    else
+    let hs := env.types.toList.flatMap fun (_, ut) =>
+      ut.ctors.filterMap fun (_, cs) => cs.heads.lookup fld
+    match hs.eraseDups with
+    | [h] => if containerNames.contains h then some h else none
+    | _ => none
+  -- a primitive's: the container of the Lean function the printer chooses
+  | .prim op args => (choosePrim env op.name args want).bind fun c =>
+    if containerNames.contains c.ret then some c.ret else none
+  | _ => none
+
+/-- The Lean function the printer chooses for a primitive with Lean functions of
+as many explicit arguments as the IR gives it: the ones its arguments'
+containers fit (a container-less candidate fits any), the plain name over a
+`…TR` one, those whose result is the container the context wants if any are,
+then the first in the table's order (what lowering maps the primitive to by
+default; a wrong one is not proved). -/
+partial def choosePrim (env : Env) (name : String) (args : List IR.Expr) (want : Option String) :
+    Option PrimFn :=
+  let fns := (env.prims.getD name #[]).filter (!·.decidable)
+  let sized := fns.filter (·.arity == args.length)
+  -- by position: an argument of a known container fits a parameter of that
+  -- container, or one of no container (a type variable: `List.cons`'s head)
+  let argCs : List (Option String) := args.map (argContainer? env · none)
+  let fits := sized.filter fun c => (argCs.zip c.heads).all fun
+    | (some h, ph) => ph == h || !containerNames.contains ph
+    | (none, _) => true
+  -- none fits: every candidate, each argument converted between a list and
+  -- an array where they differ (`valText`); any other difference does not elaborate
+  let fits := if fits.isEmpty then sized else fits
+  let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
+  let fits := match want with
+    | some w => if fits.any (fun (c : PrimFn) => c.ret == w) then fits.filter (fun (c : PrimFn) => c.ret == w) else fits
+    | none => fits
+  fits[0]?
+
+end
 
 /-- Add a local of type `t` named `n`: a name bound at two types is `none`. -/
 def addLocal (m : Std.HashMap String (Option IR.Ty)) (n : String) (t : IR.Ty) :
@@ -223,6 +360,12 @@ def tyText (env : Env) : IR.Ty → Except String String
   -- `Leanto.Nat53` and `Leanto.Int53`: the bounded numbers the prims `n53_*` and `i53_*` are of
   | .bounded false => pure (root "Leanto.Nat53")
   | .bounded true => pure (root "Leanto.Int53")
+  -- a loop's cursor (`cursorize`): a position, a natural number
+  | .index => pure (root "Nat")
+  -- a type parameter: the name of the implicit binder `defText` writes for it
+  | .var n => pure (ident n)
+  | .map k v => do pure s!"({root "Std.HashMap"} {← tyText env k} {← tyText env v})"
+  | .tmap k v => do pure s!"({root "Std.TreeMap"} {← tyText env k} {← tyText env v})"
   | .fn [] _ => throw "type fn: no argument types"
   | .fn args ret => do
     let as ← args.mapM (tyText env)
@@ -287,9 +430,52 @@ def exprKind : IR.Expr → String
   | .lambda .. => "lambda"
 
 mutual
+/-- Every variable an expression reads (bound ones included: an over-approximation). -/
+partial def exprVars : IR.Expr → List String
+  | .var n => [n]
+  | .call _ args | .prim _ args => args.flatMap exprVars
+  | .apply f args => exprVars f ++ args.flatMap exprVars
+  | .field e _ => exprVars e
+  | .construct _ _ args => args.flatMap (fun a => exprVars a.2)
+  | .lambda _ _ body => stmtsVars body
+  | .lit _ => []
+
+partial def stmtsVars (ss : List IR.Stmt) : List String := ss.flatMap fun
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => exprVars e
+  | .assign ts => ts.flatMap (fun t => exprVars t.2)
+  | .match_ sc _ arms d =>
+    exprVars sc ++ arms.flatMap (fun a => match a with | .mk _ _ b => stmtsVars b) ++ (d.map stmtsVars).getD []
+  | .if_ c t e => exprVars c ++ stmtsVars t ++ stmtsVars e
+  | .loop b => stmtsVars b
+  | _ => []
+end
+
+/-- Every name a block reads, binds or assigns, at any depth (an
+over-approximation of what it does with a name). -/
+partial def stmtsNames (ss : List IR.Stmt) : List String := stmtsVars ss ++ ss.flatMap fun
+  | .let_ n _ _ | .declare n _ | .var_ n _ _ => [n]
+  | .assign ts => ts.map (·.1)
+  | .match_ _ _ arms d =>
+    arms.flatMap (fun a => match a with | .mk _ bs b => bs.map (·.2) ++ stmtsNames b) ++ (d.map stmtsNames).getD []
+  | .if_ _ t e => stmtsNames t ++ stmtsNames e
+  | .loop b => stmtsNames b
+  | _ => []
+
+mutual
 
 /-- A value, as a Lean term (parenthesised where it is compound). -/
-partial def valText (env : Env) : IR.Expr → Except String String
+partial def valText (env : Env) (e : IR.Expr) (want : Option String := none) : Except String String := do
+  let t ← valTextRaw env e want
+  -- a list where an array is wanted, or the other way: the evaluator's
+  -- primitives take either, and it converts one to the other where a value is
+  -- bound at a declared type (`Eval.coerce`); the Lean term converts here
+  match want, argContainer? env e want with
+  | some "Array", some "List" => pure s!"({root "List.toArray"} {t})"
+  | some "List", some "Array" => pure s!"({root "Array.toList"} {t})"
+  | _, _ => pure t
+
+partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) : Except String String :=
+  match e with
   | .var n => pure (ident n)
   | .lit l => litText l
   | .call f args => do
@@ -297,8 +483,39 @@ partial def valText (env : Env) : IR.Expr → Except String String
       if env.known.contains f then throw s!"callee refused: {f}"
       throw s!"call helper: {f} (not @[leanto]; not printed)"
     let g ← irName f
-    pure s!"({g}{← argsText env args})"
-  | .prim op args => primText env op.name args
+    match env.sigs[f]? with
+    | none =>
+      let wants := (env.paramTys.getD f []).map containerHead?
+      let mut s := s!"({g}"
+      let mut i := 0
+      for a in args do
+        s := s ++ s!" ({← valText env a (wants.getD i none)})"
+        i := i + 1
+      pure (s ++ ")")
+    | some sig =>
+      -- every binder explicit: `_` for the implicit ones (and for the
+      -- instances when the IR passes none), the IR's arguments in order
+      let mut s := s!"(@{g}"
+      let mut rest := args
+      let mut wants := (env.paramTys.getD f []).map containerHead?
+      for b in sig.binders do
+        match b with
+        | .typeParam | .implicit => s := s ++ " _"
+        | .inst =>
+          if sig.instArgs then
+            let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
+            rest := r
+            wants := wants.drop 1
+            s := s ++ s!" ({← valText env a})"
+          else s := s ++ " _"
+        | .explicit =>
+          let a :: r := rest | throw s!"call {f}: fewer arguments than its signature"
+          rest := r
+          s := s ++ s!" ({← valText env a (wants.head?.getD none)})"
+          wants := wants.drop 1
+      unless rest.isEmpty do throw s!"call {f}: more arguments than its signature"
+      pure (s ++ ")")
+  | .prim op args => primText env op.name args want
   | .field e f => do pure s!"(({← valText env e}).{ident f})"
   | .construct tn ctor args => do
     let some ut := env.types[tn]? | throw s!"construct {tn}: not a Lean structure or inductive"
@@ -311,48 +528,95 @@ partial def valText (env : Env) : IR.Expr → Except String String
       throw s!"construct {tn}.{ctor}: its fields are not the constructor's (a proof field is erased)"
     let mut s := root (toString cs.lean)
     for (f, e) in args do
-      s := s ++ s!" ({ident f} := {← valText env e})"
+      s := s ++ s!" ({ident f} := {← valText env e (cs.heads.lookup f)})"
     pure s!"({s})"
   | .lambda ps ret body => do
     if ps.isEmpty then throw "form lambda: no parameters"
     let mut binders := ""
     for (p, t) in ps do
       binders := binders ++ s!" ({ident p} : {← tyText env t})"
-    pure s!"(fun{binders} => (({← blockText env 0 body}) : {← tyText env ret}))"
+    pure s!"(fun{binders} => (({← blockText { env with ret := some ret } 0 body}) : {← tyText env ret}))"
   | .apply f args => do
     if args.isEmpty then throw "form apply: no arguments"
     pure s!"({← valText env f}{← argsText env args})"
 
-partial def primText (env : Env) (name : String) (args : List IR.Expr) : Except String String := do
+partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : Option String := none) :
+    Except String String := do
+  -- the primitives with no Lean function, printed as what the evaluator
+  -- computes (Leanto/IR/EvalPrim.lean): `panic msg d` is `d`, `panic_unless ok
+  -- msg e` is `e` (Lean carries on with the same value), `enum_eq a b` is
+  -- whether `a` and `b` are the same constructor of an enum
+  match name, args with
+  | "panic", [_, d] => return (← valText env d)
+  | "panic_unless", [_, _, e] => return (← valText env e)
+  -- an empty map: `∅`, at the type of the `let` lowering binds it with
+  | "map_empty", [] => return "(∅)"
+  -- an ordered map: the literal argument names the key comparison for the
+  -- backends (`Ty.orderedKind?`); in Lean it is the default `compare`
+  | "tmap_empty", [_] => return "(∅)"
+  | "tmap_of_list", [_, xs] => return s!"({root "Std.TreeMap.ofList"} {← valText env xs (some "List")})"
+  -- a loop's cursor (Leanto/IR/EvalPrim.lean): `index_zero` is 0, `index_add`
+  -- adds, `list_done xs i` is whether `i` is past `xs`, `list_at xs i` is its
+  -- `i`-th element (the evaluator faults past the end: `[i]!` there)
+  | "index_zero", [] => return "0"
+  | "index_add", [i, k] => return s!"({← valText env i} + {← valText env k})"
+  | "index_lt", [i, k] => return s!"(decide ({← valText env i} < {← valText env k}))"
+  | "list_done", [xs, i] => return s!"(decide ({← seqLen env xs} ≤ {← valText env i}))"
+  | "list_at", [xs, i] => return s!"(({← valText env xs})[{← valText env i}]!)"
+  | "enum_eq", [a, b] =>
+    return s!"(decide (({← valText env a}).ctorIdx = ({← valText env b}).ctorIdx))"
+  | _, _ => pure ()
   if let some (_, sym) := propForm? env name then
     let [a, b] := args | throw s!"prim {name}: expects 2 arguments"
     return s!"(decide ({← valText env a} {sym} {← valText env b}))"
   let fns := (env.prims.getD name #[]).filter (!·.decidable)
   let sized := fns.filter (·.arity == args.length)
+  -- the IR gives each instance's dictionary too: every binder explicit, `_`
+  -- for the implicit ones, the IR's arguments in order for the rest
+  let withInst := fns.filter fun c =>
+    c.arity < args.length && c.arity + (c.binders.filter (· == .inst)).length == args.length
+  if sized.isEmpty && !withInst.isEmpty then
+    let argContainers : List String := args.filterMap (argContainer? env)
+    let fits := withInst.filter fun c => argContainers.all fun h =>
+      c.heads.contains h || !(c.heads.any containerNames.contains)
+    let some c := fits[0]? |
+      throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
+    let mut out := s!"(@{root (toString c.fn)}"
+    let mut rest := args
+    for b in c.binders do
+      match b with
+      | .typeParam | .implicit => out := out ++ " _"
+      | .inst | .explicit =>
+        let a :: r := rest | throw s!"prim {name}: fewer arguments than its Lean function"
+        rest := r
+        out := out ++ s!" ({← valText env a})"
+    return out ++ ")"
   if sized.isEmpty then
     if fns.isEmpty then throw s!"prim {name}: no Lean function in Lower/Prims.lean"
     throw s!"prim {name}: no Lean function of {args.length} arguments in Lower/Prims.lean"
-  -- one primitive stands for several Lean functions by container (`list_map` is
-  -- `List.map` and `Array.map`, and `ByteArray.foldl`): the containers of the
-  -- variable arguments pick the ones they fit; a container-less candidate fits any
-  let argContainers : List String := args.filterMap fun a => match a with
-    | .var n => (env.vars.getD n none).bind containerHead?
-    | _ => none
-  let fits := sized.filter fun c => argContainers.all fun h =>
-    c.heads.contains h || !(c.heads.any containerNames.contains)
-  -- `List.mapTR` and `List.map` are one function: the plain name
-  let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
-  let some f := fits[0]? |
-    throw s!"prim {name}: no Lean function takes these arguments (containers {argContainers})"
+  let some f := choosePrim env name args want |
+    throw s!"prim {name}: no Lean function takes these arguments (containers {args.filterMap (argContainer? env · none)})"
+  -- each argument at the container the function takes there
+  let wants : List (Option String) := f.heads.map fun h => if containerNames.contains h then some h else none
+  let argText (i : Nat) (a : IR.Expr) : Except String String := valText env a (wants.getD i none)
   -- the Nat operations, as their notation: the same functions (`instHAdd`,
   -- `instDivNat`, …), and the form `omega` proves termination with
   if let [a, b] := args then
     if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
-      return s!"({← valText env a} {sym} {← valText env b})"
-  -- still several candidates (the IR gives no container): the first, in the table's
-  -- order, which is what lowering maps the primitive to by default. A wrong one is
-  -- not proved (the label says tested only), so this is a guess the proof checks
-  return s!"({root (toString f.fn)}{← argsText env args})"
+      return s!"({← argText 0 a} {sym} {← argText 1 b})"
+  let mut out := s!"({root (toString f.fn)}"
+  let mut i := 0
+  for a in args do
+    out := out ++ s!" ({← argText i a})"
+    i := i + 1
+  return out ++ ")"
+
+/-- The length of a list or an array (`list_done`). -/
+partial def seqLen (env : Env) (xs : IR.Expr) : Except String String := do
+  match argContainer? env xs with
+  | some "Array" => pure s!"({← valText env xs}).size"
+  | some "List" => pure s!"({← valText env xs}).length"
+  | _ => throw "prim list_done: of a sequence the printer does not know to be a list or an array"
 
 partial def argsText (env : Env) (args : List IR.Expr) : Except String String := do
   let mut s := ""
@@ -362,6 +626,10 @@ partial def argsText (env : Env) (args : List IR.Expr) : Except String String :=
 
 /-- A Bool condition, as a proposition. -/
 partial def condText (env : Env) (c : IR.Expr) : Except String String := do
+  if let .prim .list_done [xs, i] := c then
+    return s!"{← seqLen env xs} ≤ {← valText env i}"
+  if let .prim .index_lt [i, k] := c then
+    return s!"{← valText env i} < {← valText env k}"
   if let .prim op [a, b] := c then
     if let some (_, sym) := propForm? env op.name then
       return s!"{← valText env a} {sym} {← valText env b}"
@@ -371,16 +639,72 @@ partial def condText (env : Env) (c : IR.Expr) : Except String String := do
 an `if` or `match` whose arms do. -/
 partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String String
   | [] => throw "block: no return at its end"
-  | [.return_ e] => valText env e
+  | [.return_ e] => valText env e (env.ret.bind containerHead?)
   | [.if_ c t e] => do
     let tb ← blockText env (depth + 1) t
     let eb ← blockText env (depth + 1) e
     pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
   | .let_ n ty e :: rest => do
-    let rhs ← valText env e
+    let rhs ← valText env e (containerHead? ty)
     pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
+  -- `declare n` and an `if` or `match` each of whose paths ends by assigning
+  -- `n` (and only `n`): lowering's form of a `let` whose value branches
+  | .declare n ty :: s@(.if_ ..) :: rest | .declare n ty :: s@(.match_ ..) :: rest => do
+    if rest.isEmpty then throw "form declare: no statement after the branch that assigns it"
+    let rhs ← valBlockText env (depth + 1) n [s]
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
+  -- `declare n`, then `let`s that do not read `n`, then the branch: the lets
+  -- first (they come before the branch either way)
+  | .declare n ty :: (l@(.let_ m _ e) :: rest) => do
+    if m == n || (exprVars e).contains n then
+      throw s!"form declare: a let after it reads or rebinds {n}"
+    blockText env depth (l :: .declare n ty :: rest)
+  -- `declare n`, statements that do not mention `n`, then the statement that
+  -- gives it its value: `n := e` (read as `let n := e` there, as nothing read
+  -- `n` before), or a branch that assigns it (the `declare` moves down to it)
+  | .declare n ty :: rest => do
+    let some i := rest.findIdx? (fun s => (stmtsNames [s]).contains n)
+      | throw "form declare: never assigned"
+    match rest[i]? with
+    | some (.assign [(m, e)]) =>
+      if m == n && !(exprVars e).contains n then
+        blockText env depth (rest.take i ++ .let_ n ty e :: rest.drop (i + 1))
+      else throw s!"form declare: the first statement that mentions {n} reads it"
+    | some (.if_ ..) | some (.match_ ..) =>
+      if i == 0 then throw s!"form declare: the branch after it is not the last statement"
+      blockText env depth (rest.take i ++ .declare n ty :: rest.drop i)
+    | _ => throw s!"form declare: the first statement that mentions {n} does not assign it"
   | s :: _ => throw s!"form {stmtKind s}: not transcribed here (a statement before the end of a block)"
+
+/-- A block that ends by assigning `n` (and nothing else) instead of returning,
+as the term of `n`'s value: `blockText` with `n := e` in place of `return e`. -/
+partial def valBlockText (env : Env) (depth : Nat) (n : String) : List IR.Stmt → Except String String
+  | [.assign [(m, e)]] => do
+    unless m == n do throw s!"form assign: of {m}, not of the declared {n}"
+    valText env e ((env.vars.getD n none).bind containerHead?)
+  | [.if_ c t e] => do
+    let tb ← valBlockText env (depth + 1) n t
+    let eb ← valBlockText env (depth + 1) n e
+    pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
+  | [.match_ s ty arms dflt] => do
+    let scrut ← valText env s
+    let mut alts : List String := []
+    for arm in arms do
+      match arm with
+      | .mk ctor binds body =>
+        let pat ← armPattern env ty ctor binds
+        let rhs ← valBlockText env (depth + 1) n body
+        alts := alts ++ [s!"{pat} => ({rhs})"]
+    if let some d := dflt then
+      alts := alts ++ [s!"_ => ({← valBlockText env (depth + 1) n d})"]
+    pure s!"(match {scrut} with | {" | ".intercalate alts})"
+  | .let_ m ty e :: rest => do
+    if m == n then throw s!"form let: rebinds the declared {n}"
+    let rhs ← valText env e (containerHead? ty)
+    pure s!"(let {ident m} : {← tyText env ty} := {rhs}; {← valBlockText env depth n rest})"
+  | s :: _ => throw s!"form {stmtKind s}: not transcribed here (in a branch that assigns {n})"
+  | [] => throw s!"form declare: a branch does not assign {n}"
 
 /-- The pattern of an arm of a `match` on `ty`: a list, an option, or a user
 type's constructor applied to every field (`_` for a field the arm does not bind). -/
@@ -518,14 +842,43 @@ def mutualRecursion (fns : Array IR.FnDecl) : Std.HashMap Name Name := Id.run do
         break
   return out
 
+/-- The functions of `fns` in a cycle with `f`: each reached from `f` and
+reaching it again (`f` itself included). -/
+def cycleOf (fns : Array IR.FnDecl) (f : Name) : List Name := Id.run do
+  let calls : Std.HashMap Name (List Name) :=
+    fns.foldl (fun m g => m.insert g.name ((callsS g.body).eraseDups)) {}
+  let reach (a : Name) : List Name := Id.run do
+    let mut seen : Std.HashMap Name Unit := {}
+    let mut todo := [a]
+    while !todo.isEmpty do
+      let h := todo.head!
+      todo := todo.tail!
+      if seen.contains h then continue
+      seen := seen.insert h ()
+      todo := (calls.getD h []) ++ todo
+    return seen.toList.map (·.1)
+  return (reach f).filter fun g => (reach g).contains f
+
+/-- A function lowering made, with no Lean declaration: a loop's helper
+(`f.loop1`, the last component `loop` and a number), with no type parameters. -/
+def isLoweringHelper (f : IR.FnDecl) : Bool :=
+  f.typeParams.isEmpty && match f.name with
+    | .str _ s => s.startsWith "loop" && (s.drop 4).all Char.isDigit && s.length > 4
+    | _ => false
+
 /-- Why the Lean signature of `f` is not the IR's, if it is not. -/
 def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
-  unless f.typeParams.isEmpty do
-    return some "signature: type parameters are not transcribed yet"
   let some ci := (← getEnv).find? f.name
-    | return some s!"signature: {f.name} is not in the environment"
+    | -- a helper lowering made (a `for` loop's `loop1`): printed from its IR
+      -- signature; there is no Lean function to prove it equal to
+      if isLoweringHelper f then return none
+      return some s!"signature: {f.name} is not in the environment"
   let k := explicitArity ci.type
-  if k != f.params.length then
+  -- with type parameters, the signature `sigOf` reads (the `fun` `defText`
+  -- writes binds the k-th implicit type binder by the IR's k-th type parameter)
+  unless f.typeParams.isEmpty do
+    if let .error why := sigOf f ci.type then return some why
+  if f.typeParams.isEmpty && k != f.params.length then
     return some s!"signature: {k} explicit Lean arguments, {f.params.length} in the IR (erased arguments are not transcribed)"
   -- `USize` and `UInt64` are one IR type (`uint 64`, Lower/Basic.lean): a
   -- signature with a `USize` would print as a `UInt64` one, and not typecheck
@@ -533,34 +886,202 @@ def signatureWhy (f : IR.FnDecl) : CoreM (Option String) := do
     return some "signature: USize is lowered as uint 64, which the printer does not tell from UInt64"
   return none
 
+/-- The `list_done xs i` a statement list tests first, at any depth. -/
+partial def firstDone : List IR.Stmt → Option (IR.Expr × String)
+  | [] => none
+  | s :: rest => (match s with
+    | .if_ (.prim .list_done [xs, .var i]) _ _ => some (xs, i)
+    | .if_ _ t e => (firstDone t).orElse fun _ => firstDone e
+    | .let_ _ _ _ => none
+    | _ => none).orElse fun _ => firstDone rest
+
+/-- The measure a loop helper decreases: the length of the sequence its cursor
+(a parameter of type `index`) runs over, less the cursor. -/
+def loopMeasure (env : Env) (f : IR.FnDecl) : Option String := do
+  let (xs, i) ← firstDone f.body
+  guard (f.params.any fun (p, t) => p == i && t == .index)
+  let len ← (seqLen env xs).toOption
+  return s!"{len} - {ident i}"
+
+/-- The heads of the fields a `match` on a user type binds, by the local
+bound (`Env.armHeads`); a local bound at two heads is dropped. -/
+partial def armLocalHeads (types : Std.HashMap Name UserType) (ss : List IR.Stmt) :
+    Std.HashMap String (Option String) :=
+  ss.foldl go {}
+where
+  add (m : Std.HashMap String (Option String)) (n h : String) : Std.HashMap String (Option String) :=
+    match m[n]? with
+    | some (some h') => if h' == h then m else m.insert n none
+    | some none => m
+    | none => m.insert n (some h)
+  merge (a b : Std.HashMap String (Option String)) : Std.HashMap String (Option String) :=
+    b.fold (fun m n h => match h with | some h => add m n h | none => m.insert n none) a
+  go (m : Std.HashMap String (Option String)) : IR.Stmt → Std.HashMap String (Option String)
+    | .if_ _ t e => merge (merge m (armLocalHeads types t)) (armLocalHeads types e)
+    | .loop b => merge m (armLocalHeads types b)
+    | .match_ _ ty arms d =>
+      let m := match d with | some b => merge m (armLocalHeads types b) | none => m
+      arms.foldl (fun m (.mk c binds b) =>
+        let m := merge m (armLocalHeads types b)
+        match ty with
+        | .named t _ =>
+          match (types[t]?.bind fun ut => ut.ctors.lookup c) with
+          | some cs => binds.foldl (fun m (fld, l) =>
+              match cs.heads.lookup fld with
+              | some h => add m l h
+              | none => m) m
+          | none => m
+        | _ => m) m
+    | _ => m
+
+/-- `env` for printing `f`: its locals' types, its result, its arm-bound locals' heads. -/
+def fnEnv (env : Env) (f : IR.FnDecl) : Env :=
+  { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
+             ret := some f.ret,
+             armHeads := (armLocalHeads env.types f.body).fold
+               (fun m n h => match h with | some h => m.insert n h | none => m) {} }
+
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
-  let env := { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body }
+  let env := fnEnv env f
   let g ← irName f.name
+  let ret ← tyText env f.ret
+  let body ← blockText env 0 f.body
+  if let some sig := env.sigs[f.name]? then
+    -- type parameters: f's own Lean type (`type_of%`, universes and
+    -- instances included), its binders introduced in order: the k-th
+    -- implicit type binder named as the IR's k-th type parameter (the IR's
+    -- type variables), any other implicit one and an instance anonymously,
+    -- an explicit one as the IR's parameter
+    let mut binders := ""
+    let mut ps := f.params
+    let mut tps := f.typeParams
+    for b in sig.binders do
+      match b with
+      | .typeParam =>
+        let t :: rest := tps | throw "signature: more implicit type binders than type parameters"
+        tps := rest
+        binders := binders ++ s!" \{{ident t}}"
+      | .implicit => binders := binders ++ " {_}"
+      | .inst =>
+        if sig.instArgs then
+          let (p, t) :: rest := ps | throw "signature: more instance binders than IR parameters"
+          ps := rest
+          binders := binders ++ s!" [{ident p} : {← tyText env t}]"
+        else binders := binders ++ " [_]"
+      | .explicit =>
+        let (p, t) :: rest := ps | throw "signature: more explicit binders than IR parameters"
+        ps := rest
+        binders := binders ++ s!" ({ident p} : {← tyText env t})"
+    return s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
   let mut binders := ""
   for (p, t) in f.params do
     binders := binders ++ s!" ({ident p} : {← tyText env t})"
-  let ret ← tyText env f.ret
-  let body ← blockText env 0 f.body
-  pure s!"def {g}{binders} : {ret} :=\n  {body}"
+  -- a loop over a cursor: it ends because the cursor approaches the length
+  let term := match loopMeasure env f with
+    | some m => s!"\ntermination_by {m}"
+    | none => ""
+  pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
+
+
+/-- The fold a loop's helper computes, as a theorem with its proof, when the
+helper has the plain shape lowering gives a `for` loop with no `break`: its
+parameters the sequence `xs`, the cursor `i` and the state `s`; if `list_done
+xs i` it returns `s`, else it binds the element `list_at xs i`, the next cursor
+`i + 1` and other values of the element and the state, and calls itself on `xs`,
+the next cursor and a new state `E`. Then it is the fold of `E` over the rest
+of `xs`: `g xs i s = List.foldl (fun s x => E) s (xs.drop i)` (of `xs.toList` for
+an array), proved by its functional induction. Callers' proofs rewrite with it. -/
+def foldLemma (env : Env) (f : IR.FnDecl) : Option String := do
+  let env := fnEnv env f
+  let [(xs, xsTy), (i, .index), (st, stTy)] := f.params | none
+  let [.if_ (.prim .list_done [.var xs', .var i']) [.return_ (.var st')] els] := f.body | none
+  guard (xs' == xs && i' == i && st' == st)
+  let some (.return_ (.call g [.var xs'', .var iN, e])) := els.getLast? | none
+  guard (g == f.name && xs'' == xs)
+  let lets := els.dropLast
+  -- the element and the next cursor, and the other lets (which may not read `i`)
+  let mut elem : Option (String × IR.Ty) := none
+  let mut nextOk := false
+  let mut others : List (String × IR.Ty × IR.Expr) := []
+  for l in lets do
+    match l with
+    | .let_ n t (.prim .list_at [.var a, .var b]) =>
+      if a == xs && b == i && elem.isNone then elem := some (n, t) else others := others ++ [(n, t, .prim .list_at [.var a, .var b])]
+    | .let_ n _ (.prim .index_add [.var a, .lit (.nat 1)]) =>
+      if a == i && n == iN then nextOk := true else none
+    | .let_ n t v => others := others ++ [(n, t, v)]
+    | _ => none
+  let some (x, xTy) := elem | none
+  guard nextOk
+  guard (!(others.any fun (_, _, v) => (exprVars v).contains i) && !((exprVars e).contains i))
+  let isArray := xsTy matches .array _
+  let xsT ← (tyText env xsTy).toOption
+  let stT ← (tyText env stTy).toOption
+  let xT ← (tyText env xTy).toOption
+  let mut lam := ""
+  for (n, t, v) in others do
+    lam := lam ++ s!"let {ident n} : {← (tyText env t).toOption} := {← (valText env v (containerHead? t)).toOption}; "
+  lam := lam ++ (← (valText env e (containerHead? stTy)).toOption)
+  let gName ← (irName f.name).toOption
+  let seq := if isArray then s!"({ident xs}).toList" else ident xs
+  let len := if isArray then s!"({ident xs}).size" else s!"({ident xs}).length"
+  let letNames := " ".intercalate ((List.range lets.length).map (s!"l{·}"))
+  let simps := ", ".intercalate ((List.range lets.length).map (s!"l{·}") ++ [s!"getElem!_pos {ident xs} i hb"])
+  some (s!"theorem {gName}_fold ({ident xs} : {xsT}) ({ident i} : _root_.Nat) ({ident st} : {stT}) :\n" ++
+    s!"    {gName} {ident xs} {ident i} {ident st} = _root_.List.foldl (fun ({ident st} : {stT}) ({ident x} : {xT}) => ({lam})) {ident st} (({seq}).drop {ident i}) := by\n" ++
+    s!"  fun_induction {gName} {ident xs} {ident i} {ident st} with\n" ++
+    s!"  | case1 i s h => rw [_root_.List.drop_eq_nil_of_le (by first | omega | (simp; omega) | simp_all)]; rfl\n" ++
+    s!"  | case2 i s h {letNames} ih =>\n" ++
+    s!"    have hb : i < {len} := by omega\n" ++
+    s!"    rw [ih]\n" ++
+    s!"    conv => rhs; rw [_root_.List.drop_eq_getElem_cons (by simpa using hb)]\n" ++
+    -- the step at once: `simp` alone would fold `xs[i] :: xs.drop (i+1)`
+    -- back into `xs.drop i` (`List.getElem_cons_drop`)
+    s!"    rw [_root_.List.foldl_cons]\n" ++
+    s!"    first\n" ++
+    s!"      | (simp only [{simps}]; done)\n" ++
+    s!"      | simp [{simps}]\n")
 
 /-- Each function of `fns`, in order, with its printed definition or the reason
 it is refused. Refused functions are dropped from the names other functions
 may call, until every call goes to one that is printed. -/
-def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) := do
+def transcribeAll (fns : Array IR.FnDecl) :
+    CoreM (Array (IR.FnDecl × Except String String) × Std.HashMap Name String) := do
   let prims ← primFns.run'
   let refs := fns.foldl (fun acc f =>
     acc ++ f.params.flatMap (fun p => tyRefs p.2) ++ tyRefs f.ret ++ typeRefsS f.body) ([] : List Name)
   let types ← (userTypes refs).run'
   let known : Std.HashMap Name Unit := fns.foldl (fun m f => m.insert f.name ()) {}
+  let mut sigs : Std.HashMap Name Sig := {}
+  for f in fns do
+    unless f.typeParams.isEmpty do
+      if let some ci := (← getEnv).find? f.name then
+        if let .ok sig := sigOf f ci.type then sigs := sigs.insert f.name sig
+  let rets : Std.HashMap Name IR.Ty := fns.foldl (fun m f => m.insert f.name f.ret) {}
+  let paramTys : Std.HashMap Name (List IR.Ty) := fns.foldl (fun m f => m.insert f.name (f.params.map (·.2))) {}
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known }
+    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs, rets, paramTys }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns
+  -- a mutual recursion is printed as a `mutual` block when its cycle in the
+  -- IR is exactly a Lean mutual group (no helper lowering made in it), so
+  -- that the group's `mutual_induct` proves the equations together
+  let mut groups : Std.HashMap Name (List Name) := {}
   for f in fns do
     if let some g := cyclic[f.name]? then
-      refused := refused.insert f.name s!"recursion mutual: {f.name} and {g} call each other (not printed)"
+      let cyc := cycleOf fns f.name
+      let all := match (← getEnv).find? f.name with
+        | some (.defnInfo d) => d.all
+        | _ => []
+      if !all.isEmpty && all.all cyc.contains && cyc.all all.contains && f.typeParams.isEmpty then
+        groups := groups.insert f.name all
+        match ← signatureWhy f with
+        | some why => refused := refused.insert f.name why
+        | none => live := live.push f
+      else
+        refused := refused.insert f.name s!"recursion mutual: {f.name} and {g} call each other, through a function that is not in their Lean mutual block"
     else
       match ← signatureWhy f with
       | some why => refused := refused.insert f.name why
@@ -576,15 +1097,71 @@ def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except 
       | .error why =>
         refused := refused.insert f.name why
         changed := true
-    live := next
+    -- a mutual group is printed whole or not at all
+    let liveNames := next.map (·.name)
+    let mut kept : Array IR.FnDecl := #[]
+    for f in next do
+      match groups[f.name]? with
+      | some all =>
+        match all.find? (!liveNames.contains ·) with
+        | some h =>
+          refused := refused.insert f.name s!"recursion mutual: {h}, of its mutual block, is refused"
+          changed := true
+        | none => kept := kept.push f
+      | none => kept := kept.push f
+    live := kept
   let env := mkEnv live
   let mut texts : Std.HashMap Name String := {}
+  let mut lemmas : Std.HashMap Name String := {}
   for f in live do
     if let .ok t := defText env f then texts := texts.insert f.name t
-  pure <| fns.map fun f =>
+    if isLoweringHelper f then
+      if let some l := foldLemma env f then lemmas := lemmas.insert f.name l
+  -- callees before their callers (Lean reads a name only once it is defined);
+  -- otherwise in the order of `fns`
+  let byName : Std.HashMap Name IR.FnDecl := fns.foldl (fun m f => m.insert f.name f) {}
+  let mut order : Array IR.FnDecl := #[]
+  let mut placed : Std.HashMap Name Unit := {}
+  for f in fns do
+    -- a depth-first walk, callees first; a function on the path is not entered again
+    let mut stack : List (IR.FnDecl × List Name) := [(f, (callsS f.body).eraseDups)]
+    let mut onPath : Std.HashMap Name Unit := ({} : Std.HashMap Name Unit).insert f.name ()
+    if placed.contains f.name then continue
+    while !stack.isEmpty do
+      match stack with
+      | (g, c :: cs) :: up =>
+        stack := (g, cs) :: up
+        if let some h := byName[c]? then
+          unless placed.contains c || onPath.contains c do
+            onPath := onPath.insert c ()
+            stack := (h, (callsS h.body).eraseDups) :: stack
+      | (g, []) :: up =>
+        stack := up
+        onPath := onPath.erase g.name
+        unless placed.contains g.name do
+          placed := placed.insert g.name ()
+          order := order.push g
+      | [] => pure ()
+  -- a mutual group: its block at its first function, a comment at the others
+  let mut done : Std.HashMap Name Unit := {}
+  for f in order do
+    if let some all := groups[f.name]? then
+      if done.contains f.name then
+        texts := texts.insert f.name s!"-- {f.name}: in the mutual block above\n"
+      else
+        let defs := all.filterMap (texts[·]?)
+        texts := texts.insert f.name ("mutual\n" ++ "\n".intercalate defs ++ "\nend\n")
+        for h in all do done := done.insert h ()
+  let parts := order.map fun f =>
     match texts[f.name]? with
     | some t => (f, .ok t)
     | none => (f, .error (refused.getD f.name "not transcribed"))
+  pure (parts, lemmas)
+
+/-- Each function of `fns`, in order, with its printed definition or the reason
+it is refused (`transcribeAll`). -/
+def transcribeParts (fns : Array IR.FnDecl) : CoreM (Array (IR.FnDecl × Except String String)) :=
+  return (← transcribeAll fns).1
 
 /-- The printed file for `mod`'s functions, from `transcribeParts`: each one's
 definition, or a refusal line. A refusal's reason is one line: a comment that
@@ -610,6 +1187,9 @@ def renderModule (mod : Name) (parts : Array (IR.FnDecl × Except String String)
 /-- The printed file for the functions `fns` of `mod`: each one transcribed,
 or refused with its reason (`renderModule` of `transcribeParts`). -/
 def transcribeModule (mod : Name) (fns : Array IR.FnDecl) : CoreM String := do
-  pure (renderModule mod (← transcribeParts fns))
+  let (parts, lemmas) ← transcribeAll fns
+  -- after the definitions, the fold each loop helper computes (`foldLemma`)
+  let folds := parts.filterMap fun (f, r) => if r.isOk then lemmas[f.name]? else none
+  pure (renderModule mod parts ++ String.join (folds.toList.map (· ++ "\n")))
 
 end Leanto.Transcribe
