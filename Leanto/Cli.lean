@@ -13,6 +13,7 @@ import Leanto.ExploreRecord
 import Leanto.Transcribe
 import Leanto.Validate
 import Leanto.EndToEnd
+import Leanto.Subset
 
 /-!
 # The `leanto` command line
@@ -31,6 +32,8 @@ def usage : String :=
   s!"usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
+       leanto list --subset <Module>              and whether each is in the provable subset, or why
+                                                  not (docs/provable-subset.md); reads the source only
        leanto dump-ir <Module>                    print Core IR as JSON
        leanto dump-ir --plain <Module>            the same, before the self tail call loop (Leanto/TailLoop.lean)
        leanto dump-ir --lean <Module>             each @[leanto] function as a Lean definition <f>_ir
@@ -244,6 +247,29 @@ def validateModule (mod : Name) (seqKinds := false) :
   if let some (vs, mods) := r then
     if ← batchRef.get then validateCache.modify (·.push ((mod, seqKinds), vs, mods))
   return r
+
+/-- The provable subset's verdict on `fns` (Leanto/Subset.lean). -/
+def subsetVerdicts (env : Environment) (fns : Array Name) : IO (Array (Name × Leanto.Subset.Verdict)) :=
+  runCore env (Leanto.Subset.verdicts fns).run'
+
+/-- The verdicts by name, for the functions `gen` and `validate` report on. -/
+def subsetOf (mod : Name) (fns : Array Name) : IO (Std.HashMap Name Leanto.Subset.Verdict) := do
+  let vs ← subsetVerdicts (← loadEnv mod) fns
+  return vs.foldl (fun m (f, v) => m.insert f v) {}
+
+/-- `leanto list --subset <Module>`: each `@[leanto]` declaration, `in` or
+`out: <reason>` (docs/provable-subset.md). Reads the environment only: no
+lowering, no proof. -/
+def listSubset (mod : Name) : IO UInt32 := do
+  let env ← loadEnv mod
+  let vs ← subsetVerdicts env (Leanto.exportedDecls env)
+  for (f, v) in vs do
+    IO.println (if v.isIn then s!"{f} in" else s!"{f} out: {v.reason}")
+  let outs := vs.filter (!·.2.isIn)
+  let notYet := outs.filter fun (_, v) => match v with | .out _ _ c _ => c.notYet | _ => false
+  IO.println s!"{vs.size - outs.size} of {vs.size} in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
+  IO.println "note: `in` is a reading of the source, not a check that gen translates it: a construct lowering refuses is reported by `lake build` (the @[leanto] check) and by `leanto gen` or `leanto dump-ir`, with its location"
+  return 0
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
 verdict; `--verbose` adds the first error of each failed proof. -/
@@ -1518,6 +1544,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
     for n in Leanto.exportedDecls env do
       IO.println n
     return 0
+  | ["list", "--subset", mod] => listSubset mod.toName
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
   | ["dump-ir", "--lean", mod] => dumpLean mod.toName
