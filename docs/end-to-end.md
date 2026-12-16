@@ -360,7 +360,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 219 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 244 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -372,7 +372,10 @@ Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean, JavaUIntDiv.lean,
 JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint8/16/32/64_add sub mul div
 mod eq lt le to_int to_nat of_nat of_int to_sint8 to_sint16 to_sint32 to_sint64`
 (64; JavaSInt.lean, JavaSIntW.lean, JavaSIntConv.lean: the `long` result, sign-extended
-by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `array_size`, `list_head last take dropn erase_idx range zip`,
+by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `float_add sub mul div neg floor ceil abs sqrt eq lt le is_nan is_inf is_finite to_bits of_bits
+from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity, under
+the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` that `-x` keeps a
+NaN a NaN); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
