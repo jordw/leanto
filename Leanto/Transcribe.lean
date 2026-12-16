@@ -212,6 +212,10 @@ structure Env where
   byteSigs : Std.HashMap Name (List Bool × Bool) := {}
   /-- the locals of the function being printed that are `ByteArray`s -/
   bytes : Std.HashSet String := {}
+  /-- inside a loop printed as a recursive definition (`loopText`): the start
+  of its call, `(f.loopv1_ir fv…`, and the loop's variables, which a
+  `continue` passes and an assignment rebinds -/
+  loop : Option (String × List String) := none
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String :=
@@ -676,9 +680,9 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
       match exprTy? env xs with
       | some (.array t) =>
         if mentionsNamed t then
-          return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+          return s!"(({← valText env xs})[{← valText env i}]'(by first | assumption | omega))"
         else return s!"(({← valText env xs})[{← valText env i}]!)"
-      | _ => return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+      | _ => return s!"(({← valText env xs})[{← valText env i}]'(by first | assumption | omega))"
   -- a set's insert: the IR appends the unit value a set's element maps to
   | "map_insert", [m, k, _] =>
     if argContainer? env m == some "Std.HashSet" then
@@ -780,6 +784,23 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
     let eb ← blockText env (depth + 1) e
     pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
+  -- in a loop: `continue` is the next iteration, with the variables' values
+  | [.continue_] => do
+    let some (call, vs) := env.loop | throw "form continue: not in a loop"
+    pure s!"{call} {" ".intercalate (vs.map ident)})"
+  -- in a loop: an assignment of one of its variables rebinds it
+  | .assign [(v, e)] :: rest => do
+    let some (_, vs) := env.loop | throw "form assign: not in a loop (a statement before the end of a block)"
+    unless vs.contains v do throw s!"form assign: of {v}, not a variable of the loop"
+    let some t := env.vars.getD v none | throw s!"form assign: {v} is bound at two types"
+    pure s!"(let {ident v} : {← tyText env t} := {← valTextTy env e (some t)}; {← blockText env depth rest})"
+  -- an `if` whose `then` branch leaves the block (it ends in a `return` or
+  -- a `continue` on every path: `blockText` refuses one that falls through)
+  -- and whose `else` branch is empty: the rest of the block is the `else`
+  | .if_ c t [] :: rest@(_ :: _) => do
+    let tb ← blockText env (depth + 1) t
+    let eb ← blockText env (depth + 1) rest
+    pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | .let_ n ty e :: rest => do
     -- a `ByteArray` (an array of `UInt8` in the IR) bound by name
     if ty == .array (.uint 8) && argContainer? env e == some "ByteArray" then
@@ -1106,9 +1127,71 @@ def byteSig (type : Expr) : Option (List Bool × Bool) := Id.run do
   let r := t.consumeMData.isConstOf ``ByteArray
   if r || ps.any id then some (ps, r) else none
 
+/-- A function body that ends in `var`s and a `loop` (a `for` loop lowering
+kept in place, `Examples.Raft.mergeEntries`): the loop as a recursive
+definition of its own, `f.loopv1_ir`, printed before `f_ir`, whose parameters
+are the outer locals the loop reads and the loop's variables; the body calls
+it with their initial values. The loop must first test `stop ≤ i` and return:
+`stop - i` is its measure (Lean checks that it decreases, or the definition
+does not elaborate). Gives the loop's definition and the body with the call in
+place of the loop, and `env` with the loop's definition among the callees. -/
+def loopText (env : Env) (f : IR.FnDecl) : Except String (Option (String × List IR.Stmt × Env)) := do
+  let some k := f.body.findIdx? (fun | .var_ .. => true | _ => false) | return none
+  let pre := f.body.take k
+  let tail := f.body.drop k
+  let vars := tail.takeWhile (fun | .var_ .. => true | _ => false)
+  let [.loop b] := tail.drop vars.length | return none
+  let vs : List (String × IR.Ty × IR.Expr) := vars.filterMap fun
+    | .var_ n t e => some (n, t, e)
+    | _ => none
+  let names := vs.map (·.1)
+  if vs.any (fun (_, _, e) => (exprVars e).any names.contains) then
+    throw "form var: an initial value reads a variable of the loop"
+  -- a `let` before the loop of parameters only (`stop := entries.size`) is
+  -- written in place in the loop, so the bound an index needs (`k <
+  -- entries.size`) follows from the loop's test there
+  let params := f.params.map (·.1)
+  let inlined : List (String × IR.Expr) := pre.filterMap fun
+    | .let_ n _ e => if (exprVars e).all params.contains && !names.contains n then some (n, e) else none
+    | _ => none
+  let inlined := inlined.filter fun (n, _) =>
+    !(b.any fun | .let_ m _ _ => m == n | .assign ts => ts.any (·.1 == n) | _ => false)
+  let sub : Std.HashMap String IR.Expr := inlined.foldl (fun m (n, e) => m.insert n e) {}
+  let b := IR.substBlock {} sub b
+  -- the measure, from the test that ends the loop
+  let measure ← match b.head? with
+    | some (.if_ (.prim .nat_le [x, .var i]) [.return_ _] []) =>
+      if names.contains i then pure s!"{← valText env x} - {ident i}"
+      else throw "form loop: its first test is not `stop ≤ i` on a variable of the loop"
+    | _ => throw "form loop: it does not begin by testing its end"
+  -- the outer locals it reads: parameters and the lets before it
+  let outer := f.params.map (·.1) ++ pre.filterMap (fun | .let_ n _ _ => some n | _ => none)
+  let read := stmtsNames b
+  let fvs := (outer.filter read.contains).eraseDups.filter (!names.contains ·)
+  let mut fvTys : List IR.Ty := []
+  for v in fvs do
+    let some t := env.vars.getD v none | throw s!"form loop: {v} is bound at two types"
+    fvTys := fvTys ++ [t]
+  let auxName := f.name.str "loopv1"
+  let auxIr ← irName auxName
+  let mut binders := ""
+  for (v, t) in fvs.zip fvTys ++ vs.map (fun (n, t, _) => (n, t)) do
+    binders := binders ++ s!" ({ident v} : {← tyText env t})"
+  let call := s!"({auxIr}" ++ String.join (fvs.map (" " ++ ident ·))
+  let body ← blockText { env with loop := some (call, names) } 0 b
+  let text := s!"def {auxIr}{binders} : {← tyText env f.ret} :=\n  {body}\ntermination_by {measure}\n\n"
+  let env' := { env with names := env.names.insert auxName (),
+                         paramTys := env.paramTys.insert auxName (fvTys ++ vs.map (·.2.1)),
+                         rets := env.rets.insert auxName f.ret }
+  return some (text, pre ++ [.return_ (.call auxName (fvs.map .var ++ vs.map (·.2.2)))], env')
+
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let env := fnEnv env f
+  -- a loop kept in place at the end of the body: a definition of its own first
+  let (loopDef, f, env) ← match ← loopText env f with
+    | some (t, body, env') => pure (t, { f with body }, env')
+    | none => pure ("", f, env)
   let g ← irName f.name
   let byteRet := (env.byteSigs[f.name]?.map (·.2)).getD false
   let ret ← if byteRet then pure (root "ByteArray") else tyText env f.ret
@@ -1139,7 +1222,7 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
         let (p, t) :: rest := ps | throw "signature: more explicit binders than IR parameters"
         ps := rest
         binders := binders ++ s!" ({ident p} : {← tyText env t})"
-    return s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
+    return loopDef ++ s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
   let mut binders := ""
   for (p, t) in f.params do
     let ty ← if env.bytes.contains p then pure (root "ByteArray") else tyText env t
@@ -1148,7 +1231,7 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let term := match loopMeasure env f with
     | some m => s!"\ntermination_by {m}"
     | none => ""
-  pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
+  pure s!"{loopDef}def {g}{binders} : {ret} :=\n  {body}{term}"
 
 
 /-- The fold a loop's helper computes, as a theorem with its proof, when the
