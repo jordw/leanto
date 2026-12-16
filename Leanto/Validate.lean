@@ -253,7 +253,7 @@ def isRecursive (env : Environment) (f : Name) : Bool := Id.run do
     let e := todo.head!
     todo := todo.tail!
     for c in e.getUsedConstants do
-      if c == f || c.getPrefix == `WellFounded then return true
+      if c == f || (`WellFounded).isPrefixOf c then return true
       if let .str _ s := c then
         if s == "brecOn" || s == "_unary" || s == "_mutual" then return true
       if c.getPrefix == f && !seen.contains c then
