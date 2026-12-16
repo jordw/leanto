@@ -345,8 +345,9 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | listEraseIdx (k : SeqK) (a : Ty) : Sig .list_erase_idx [k.ty a, .nat] (k.ty a)
   | listContains (k : SeqK) (a : Ty) : Sig .list_contains [k.ty a, a] .bool
   | listElem (k : SeqK) (a : Ty) : Sig .list_elem [a, k.ty a] .bool
+  /-- A sum of `Nat`s. Not of `Int`s: the evaluator returns `.nat 0` for an
+  empty sum, whatever the elements' type. -/
   | listSumNat (k : SeqK) : Sig .list_sum [k.ty .nat] .nat
-  | listSumInt (k : SeqK) : Sig .list_sum [k.ty .int] .int
   | listMap (k : SeqK) (a b : Ty) : Sig .list_map [.fn [a] b, k.ty a] (k.ty b)
   | listMapIdx (k : SeqK) (a b : Ty) : Sig .list_map_idx [.fn [.nat, a] b, k.ty a] (k.ty b)
   | listFilter (k : SeqK) (a : Ty) : Sig .list_filter [.fn [a] .bool, k.ty a] (k.ty a)
@@ -520,7 +521,6 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (PSig
   | .list_sum, [some t], _ => withSeq t fun k a =>
     match a with
     | .nat => some ⟨_, _, .listSumNat k⟩
-    | .int => some ⟨_, _, .listSumInt k⟩
     | _ => none
   | .list_map, [some (.fn [a] b), some t], _ => withSeq t fun k _ => some ⟨_, _, .listMap k a b⟩
   | .list_map_idx, [some (.fn [.nat, a] b), some t], _ => withSeq t fun k _ => some ⟨_, _, .listMapIdx k a b⟩
