@@ -57,6 +57,21 @@ def _root_.Leanto.IR.Ty.substs (σ : List (String × Ty)) : List Ty → List Ty
 end
 
 mutual
+/-- Whether a type mentions a type parameter. -/
+def _root_.Leanto.IR.Ty.hasVar : Ty → Bool
+  | .var _ => true
+  | .list t | .array t | .option t => Leanto.IR.Ty.hasVar t
+  | .except a b | .prod a b | .map a b | .tmap a b => Leanto.IR.Ty.hasVar a || Leanto.IR.Ty.hasVar b
+  | .fn as r => tysHaveVar as || Leanto.IR.Ty.hasVar r
+  | .named _ as => tysHaveVar as
+  | _ => false
+
+def tysHaveVar : List Ty → Bool
+  | [] => false
+  | t :: ts => Leanto.IR.Ty.hasVar t || tysHaveVar ts
+end
+
+mutual
 /-- Extend `σ` so that `p` (with type parameters) is `t`, if it can be. -/
 def unify (σ : List (String × Ty)) : Ty → Ty → Option (List (String × Ty))
   | .var n, t =>
@@ -153,6 +168,12 @@ def ctorFields (E : Env) (t : Ty) (c : String) : Option (List (String × Ty)) :=
 
 /-! ## Primitives -/
 
+/-- A sequence type: its element type, and the kind (`List`, `Array`). -/
+def seqK : Ty → Option (Ty × (Ty → Ty))
+  | .list a => some (a, .list)
+  | .array a => some (a, .array)
+  | _ => none
+
 /-- An operand a primitive does not read as a value of a type (`panic`'s
 message, an instance argument): any type. -/
 def anyTy : Ty := .var "*"
@@ -230,53 +251,68 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
   | .string_to_utf8, _, _ => un .string (.array (.uint 8))
   | .string_find, _, _ => some ([.string, .fn [.char] .bool, .nat], .nat)
   | .string_find_str, _, _ => some ([.string, .string, .nat], .nat)
-  -- List
+  -- List: a list primitive reads a `List` or an `Array` (`seqOf`) and returns
+  -- the kind of its first sequence (`seqVal`)
   | .list_nil, _, some (.list a) => some ([], .list a)
-  | .list_cons, [some a, _], _ => some ([a, .list a], .list a)
-  | .list_cons, [none, some (.list a)], _ => some ([a, .list a], .list a)
+  | .list_cons, [some a, some (.list _)], _ | .list_cons, [some a, none], some (.list _) => some ([a, .list a], .list a)
+  | .list_cons, [some a, some (.array _)], _ => some ([a, .array a], .array a)
+  | .list_cons, [none, some t], _ => (seqK t).map fun (a, mk) => ([a, mk a], mk a)
+  | .list_cons, [some a, none], _ => some ([a, .list a], .list a)
   | .list_cons, _, some (.list a) => some ([a, .list a], .list a)
-  | .list_length, [some (.list a)], _ => some ([.list a], .nat)
-  | .list_length, [some (.array a)], _ => some ([.array a], .nat)
-  | .list_is_empty, [some (.list a)], _ => some ([.list a], .bool)
-  | .list_is_empty, [some (.array a)], _ => some ([.array a], .bool)
-  | .list_reverse, [some (.list a)], _ => some ([.list a], .list a)
-  | .list_reverse, [some (.array a)], _ => some ([.array a], .array a)
-  | .list_append, [some (.list a), _], _ | .list_append, [_, some (.list a)], _ => some ([.list a, .list a], .list a)
-  | .list_append, [some (.array a), _], _ => some ([.array a, .array a], .array a)
+  | .list_length, [some t], _ => (seqK t).map fun _ => ([t], .nat)
+  | .list_is_empty, [some t], _ => (seqK t).map fun _ => ([t], .bool)
+  | .list_reverse, [some t], _ => (seqK t).map fun _ => ([t], t)
+  | .list_append, [some (.array a), some (.array _)], _ => some ([.array a, .array a], .array a)
+  | .list_append, [some s, some t], _ =>
+    match seqK s, seqK t with
+    | some (a, mk), some (_, mk') => some ([mk a, mk' a], .list a)
+    | _, _ => none
+  | .list_append, [some (.list a), none], _ | .list_append, [none, some (.list a)], _ =>
+    some ([.list a, .list a], .list a)
   | .list_append, _, some (.list a) => some ([.list a, .list a], .list a)
-  | .list_head, [some (.list a)], _ | .list_head_boxed, [some (.list a)], _ => some ([.list a], .option a)
-  | .list_last, [some (.list a)], _ | .list_last_boxed, [some (.list a)], _ => some ([.list a], .option a)
-  | .list_get_bang, [_, some (.list a), _], _ => some ([anyTy, .list a, .nat], a)
-  | .list_zip_idx, [some (.list a), _], _ => some ([.list a, .nat], .list (.prod a .nat))
-  | .list_merge_sort, [some (.list a), _], _ => some ([.list a, .fn [a, a] .bool], .list a)
-  | .list_partition, [some (.fn [a] .bool), _], _ => some ([.fn [a] .bool, .list a], .prod (.list a) (.list a))
-  | .list_zip_with, [some (.fn [a, b] c), _, _], _ => some ([.fn [a, b] c, .list a, .list b], .list c)
-  | .list_map_idx, [some (.fn [.nat, a] b), _], _ => some ([.fn [.nat, a] b, .list a], .list b)
-  | .list_foldr, [some (.fn [a, b] b'), _, _], _ =>
-    if b == b' then some ([.fn [a, b] b, b, .list a], b) else none
-  | .list_head_d, [some (.list a), _], _ => some ([.list a, a], a)
-  | .list_take, [_, some (.list a)], _ | .list_dropn, [_, some (.list a)], _ => some ([.nat, .list a], .list a)
+  | .list_head, [some t], _ | .list_head_boxed, [some t], _ | .list_last, [some t], _
+  | .list_last_boxed, [some t], _ => (seqK t).map fun (a, _) => ([t], .option a)
+  | .list_head_d, [some t, _], _ => (seqK t).map fun (a, _) => ([t, a], a)
+  | .list_get_bang, [_, some t, _], _ => (seqK t).map fun (a, _) => ([anyTy, t, .nat], a)
+  | .list_take, [_, some t], _ | .list_dropn, [_, some t], _ => (seqK t).map fun _ => ([.nat, t], t)
   | .list_range, _, _ => un .nat (.list .nat)
   | .list_replicate, [_, some a], _ => some ([.nat, a], .list a)
-  | .list_zip, [some (.list a), some (.list b)], _ => some ([.list a, .list b], .list (.prod a b))
-  | .list_erase_idx, [some (.list a), _], _ => some ([.list a, .nat], .list a)
-  | .list_contains, [some (.list a), _], _ => some ([.list a, a], .bool)
-  | .list_elem, [_, some (.list a)], _ => some ([a, .list a], .bool)
-  | .list_sum, [some (.list .nat)], _ => some ([.list .nat], .nat)
-  | .list_sum, [some (.list .int)], _ => some ([.list .int], .int)
-  | .list_map, [some (.fn [a] b), some (.list _)], _ => some ([.fn [a] b, .list a], .list b)
-  | .list_map, [some (.fn [a] b), some (.array _)], _ => some ([.fn [a] b, .array a], .array b)
-  | .list_filter, [some (.fn [a] .bool), _], _ => some ([.fn [a] .bool, .list a], .list a)
-  | .list_filter_map, [some (.fn [a] (.option b)), _], _ => some ([.fn [a] (.option b), .list a], .list b)
-  | .list_foldl, [some (.fn [b, a] b'), _, some (.list _)], _ =>
-    if b == b' then some ([.fn [b, a] b, b, .list a], b) else none
-  | .list_foldl, [some (.fn [b, a] b'), _, some (.array _)], _ =>
-    if b == b' then some ([.fn [b, a] b, b, .array a], b) else none
-  | .list_all, [some (.list a), _], _ | .list_any, [some (.list a), _], _ =>
-    some ([.list a, .fn [a] .bool], .bool)
-  | .list_find, [some (.fn [a] .bool), _], _ | .list_find_boxed, [some (.fn [a] .bool), _], _ =>
-    some ([.fn [a] .bool, .list a], .option a)
-  | .list_filter_map_boxed, [some (.fn [a] (.option b)), _], _ => some ([.fn [a] (.option b), .list a], .list b)
+  | .list_replicate, _, some (.list a) => some ([.nat, a], .list a)
+  | .list_zip, [some s, some t], _ =>
+    match seqK s, seqK t with
+    | some (a, _), some (b, _) => some ([s, t], .list (.prod a b))
+    | _, _ => none
+  | .list_zip_idx, [some t, _], _ => (seqK t).map fun (a, mk) => ([t, .nat], mk (.prod a .nat))
+  | .list_erase_idx, [some t, _], _ => (seqK t).map fun _ => ([t, .nat], t)
+  | .list_contains, [some t, _], _ => (seqK t).map fun (a, _) => ([t, a], .bool)
+  | .list_elem, [_, some t], _ => (seqK t).map fun (a, _) => ([a, t], .bool)
+  | .list_sum, [some t], _ =>
+    match seqK t with
+    | some (.nat, _) => some ([t], .nat)
+    | some (.int, _) => some ([t], .int)
+    | _ => none
+  | .list_map, [some (.fn [a] b), some t], _ => (seqK t).map fun (_, mk) => ([.fn [a] b, mk a], mk b)
+  | .list_map_idx, [some (.fn [.nat, a] b), some t], _ =>
+    (seqK t).map fun (_, mk) => ([.fn [.nat, a] b, mk a], mk b)
+  | .list_filter, [some (.fn [a] .bool), some t], _ => (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], mk a)
+  | .list_filter_map, [some (.fn [a] (.option b)), some t], _
+  | .list_filter_map_boxed, [some (.fn [a] (.option b)), some t], _ =>
+    (seqK t).map fun (_, mk) => ([.fn [a] (.option b), mk a], mk b)
+  | .list_foldl, [some (.fn [b, a] b'), _, some t], _ =>
+    if b == b' then (seqK t).map fun (_, mk) => ([.fn [b, a] b, b, mk a], b) else none
+  | .list_foldr, [some (.fn [a, b] b'), _, some t], _ =>
+    if b == b' then (seqK t).map fun (_, mk) => ([.fn [a, b] b, b, mk a], b) else none
+  | .list_all, [some t, _], _ | .list_any, [some t, _], _ =>
+    (seqK t).map fun (a, _) => ([t, .fn [a] .bool], .bool)
+  | .list_find, [some (.fn [a] .bool), some t], _ | .list_find_boxed, [some (.fn [a] .bool), some t], _ =>
+    (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], .option a)
+  | .list_partition, [some (.fn [a] .bool), some t], _ =>
+    (seqK t).map fun (_, mk) => ([.fn [a] .bool, mk a], .prod (mk a) (mk a))
+  | .list_zip_with, [some (.fn [a, b] c), some s, some t], _ =>
+    match seqK s, seqK t with
+    | some (_, mk), some (_, mk') => some ([.fn [a, b] c, mk a, mk' b], mk c)
+    | _, _ => none
+  | .list_merge_sort, [some t, _], _ => (seqK t).map fun (a, _) => ([t, .fn [a, a] .bool], t)
   -- Option, Except, Prod
   | .option_none, _, some (.option a) => some ([], .option a)
   | .option_some, [some a], _ | .option_some_boxed, [some a], _ => some ([a], .option a)
@@ -465,7 +501,7 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
         match ← firstError E Γ args with
         | some e => throw e
         | none => throw s!"primitive {op.name}: no signature at operands ({tysText pre}){match exp with | some t => s!", expected {t.text}" | none => ""}"
-    checkOperands E Γ op 0 args ts
+    checkOperands E Γ op 0 args ts pre
     pure r
   | .apply f args => do
     match ← infer E Γ none f with
@@ -529,8 +565,10 @@ def firstError (E : Env) (Γ : Cx) : List Expr → TyM (Option String)
   | e :: es =>
     match infer E Γ none e with
     | .error m =>
-      if m.startsWith "primitive" && (m.splitOn "no signature").length > 1 && (m.splitOn "expected").length == 1
-      then firstError E Γ es else pure (some m)
+      -- `[]`, `none`, `∅`: typed by what is expected of them, not an error
+      match e with
+      | .prim _ [] => firstError E Γ es
+      | _ => pure (some m)
     | .ok _ => firstError E Γ es
 
 /-- Each operand's type where it can be inferred without an expected type. -/
@@ -542,16 +580,20 @@ def inferOpt (E : Env) (Γ : Cx) : List Expr → TyM (List (Option Ty))
 
 /-- A primitive's operands at its operand types: each the type exactly, or a
 literal the primitive reads at its width. -/
-def checkOperands (E : Env) (Γ : Cx) (op : Prim) (i : Nat) : List Expr → List Ty → TyM Unit
-  | [], [] => pure ()
-  | e :: es, t :: ts => do
+def checkOperands (E : Env) (Γ : Cx) (op : Prim) (i : Nat) :
+    List Expr → List Ty → List (Option Ty) → TyM Unit
+  | [], [], _ => pure ()
+  | e :: es, t :: ts, pre => do
+    -- the type inferred without an expected one, where it is this one (each
+    -- operand is inferred once on the way that succeeds: no exponential walk)
+    let p := pre.head?.join
     if t == anyTy then
-      let _ ← infer E Γ none e
-    else if !litOperand op i e t then
+      if p.isNone then let _ ← infer E Γ none e
+    else if !litOperand op i e t && p != some t then
       let s ← infer E Γ (some t) e
       if s != t then throw s!"primitive {op.name}: operand {i} is a {s.text}, not a {t.text}"
-    checkOperands E Γ op (i + 1) es ts
-  | _, _ => throw s!"primitive {op.name}: {i} operands expected otherwise"
+    checkOperands E Γ op (i + 1) es ts pre.tail
+  | _, _, _ => throw s!"primitive {op.name}: {i} operands expected otherwise"
 
 /-- A closure's arguments: `coerce`d to its parameters' types. -/
 def checkArgs (E : Env) (Γ : Cx) : List Expr → List Ty → TyM Unit
@@ -567,7 +609,8 @@ parameters they fix (`σ`). -/
 def inferCall (E : Env) (Γ : Cx) : List (String × Ty) → List Expr → List (String × Ty) → TyM (List (String × Ty))
   | [], [], σ => pure σ
   | (_, p) :: ps, e :: es, σ => do
-    let s ← infer E Γ (some (p.subst σ)) e
+    -- the parameter's type is expected of the argument once `σ` fixes it
+    let s ← infer E Γ (if (p.subst σ).hasVar then none else some (p.subst σ)) e
     -- a parameter's type parameters are fixed by the argument, where `coerce`
     -- does not change its kind
     let σ' := (unify σ p s).getD σ
