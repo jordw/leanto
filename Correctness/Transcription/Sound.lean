@@ -46,7 +46,8 @@ def SoundE (d : Nat) : Prop :=
 
 def SoundB (d : Nat) : Prop :=
   ∀ (k : Nat) (Γ : Cx) (b : List Stmt) (r : STy) (g : Ctx U.M Γ → (r.T U.M)) (ρ : Ctx U.M Γ) (s s' : EvalState) (fl : Flow),
-    denB G k Γ b r = some g → runM (execBlockD d (encCtx U.M Γ ρ) b) p s = .ok (fl, s') → fl = .ret (enc U.M r (g ρ))
+    denB G k Γ b r = some g → runM (execBlockD d (encCtx U.M Γ ρ) b) p s = .ok (fl, s') →
+      ∃ w, fl = .ret w ∧ coerceS r w = enc U.M r (g ρ)
 
 def SoundC (d : Nat) : Prop :=
   ∀ (dec : FnDecl) (sem : FnSem U) (x : Ts U.M sem.ps) (s s' : EvalState) (v : Val),
@@ -358,9 +359,9 @@ theorem apply_lam {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB 
     | succ d2 =>
       simp only [runBodyD] at h2
       obtain ⟨fl, s3, h6, h7⟩ := runM_bind_inv _ _ _ _ _ _ h2
-      rw [(hB d2 (by omega)) _ _ _ _ _ _ _ _ _ hb h6] at h7
+      obtain ⟨w, rfl, hw⟩ := (hB d2 (by omega)) _ _ _ _ _ _ _ _ _ hb h6
       obtain ⟨rfl, -⟩ := runM_pure_ok' h7
-      exact coerce_enc hret _
+      exact coerce_of_coerceS hret hw
 
 theorem apply_lam1 {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB p G j)
     {Γ : Cx} {x : String} {tx ret : Ty} {body : List Stmt} {a b : STy} {k : Nat}
@@ -1043,14 +1044,14 @@ theorem cons_next_run {p : Program} {d : Nat} {env env' : Env} {st : Stmt} {rest
 
 /-- A scoped block that returns, returns. -/
 theorem scoped_ret {p : Program} {d : Nat} {outer inner : Env} {b : List Stmt} {s s' : EvalState}
-    {fl : Flow} {v : Val}
-    (hB : ∀ fl s s', runM (execBlockD d inner b) p s = .ok (fl, s') → fl = .ret v)
-    (h : runM (scopedBlockD (d + 1) outer inner b) p s = .ok (fl, s')) : fl = .ret v := by
+    {fl : Flow} {P : Val → Prop}
+    (hB : ∀ fl s s', runM (execBlockD d inner b) p s = .ok (fl, s') → ∃ w, fl = .ret w ∧ P w)
+    (h : runM (scopedBlockD (d + 1) outer inner b) p s = .ok (fl, s')) : ∃ w, fl = .ret w ∧ P w := by
   simp only [scopedBlockD] at h
   obtain ⟨fl0, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
-  rw [hB _ _ _ h1] at h2
+  obtain ⟨w, rfl, hw⟩ := hB _ _ _ h1
   obtain ⟨rfl, -⟩ := runM_pure_ok' h2
-  rfl
+  exact ⟨w, rfl, hw⟩
 
 theorem scoped_zero {p : Program} {outer inner : Env} {b : List Stmt} {s s' : EvalState} {fl : Flow}
     (h : runM (scopedBlockD 0 outer inner b) p s = .ok (fl, s')) : False := by
@@ -1205,7 +1206,7 @@ theorem arm_run {p : Program} {G : Fns U} {d2 k : Nat} (hB : SoundB p G d2) {Γ 
     (hgd : (dflt.bind fun d => denB G k Γ d r) = gd)
     (hpick : pickArm an gd = some fsel) (ρ : Ctx U.M Γ) {s s' : EvalState} {fl : Flow}
     (h : runM (armsRun (d2 + 1) (encCtx U.M Γ ρ) arms dflt c fsv) p s = .ok (fl, s')) :
-    fl = .ret (enc U.M r (fsel x ρ)) := by
+    ∃ w, fl = .ret w ∧ coerceS r w = enc U.M r (fsel x ρ) := by
   subst hfs
   unfold armsRun at h
   cases an with
@@ -1573,7 +1574,29 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
         simp only [execStmtD] at h1
         obtain ⟨v, s1, h2, h3⟩ := runM_bind_inv _ _ _ _ _ _ h1
         obtain ⟨rfl, -⟩ := runM_pure_ok' h3
-        rw [(IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ hd h2]
+        cases he : denE G k Γ e r with
+        | some g0 =>
+          rw [he] at hd
+          simp only [Option.some.injEq] at hd
+          subst hd
+          rw [(IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ he h2]
+          exact ⟨_, rfl, coerceS_enc _ _⟩
+        | none =>
+          rw [he] at hd
+          dsimp only at hd
+          cases r with
+          | list b =>
+            dsimp only at hd
+            cases ha : denE G k Γ e (.array b) with
+            | none => rw [ha] at hd; simp at hd
+            | some ga =>
+            rw [ha] at hd
+            simp only [Option.map_some, Option.some.injEq] at hd
+            subst hd
+            rw [(IH d1 (by omega)).1 _ _ _ _ _ _ _ _ _ ha h2]
+            refine ⟨_, rfl, ?_⟩
+            simp [coerceS, enc]
+          | _ => simp at hd
   | let_ n ty e =>
     cases rest with
     | nil => simp [denB] at hd
@@ -1693,7 +1716,9 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
           obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "nil") (fs := []) rfl hcf
           dsimp only at h5
           have := arm_run (x := ()) hB2 rfl hn hgd hpn ρ h5
-          rw [this]
+          obtain ⟨w, rfl, hw⟩ := this
+          refine ⟨w, rfl, ?_⟩
+          rw [hw]
           simp [matchList, hx]
         | cons hd tl =>
           rw [hx] at hcf
@@ -1701,7 +1726,9 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
             (fs := [("head", enc U.M u hd), ("tail", .list (tl.map (enc U.M u)))]) rfl hcf
           dsimp only at h5
           have := arm_run (fs := [("head", u), ("tail", .list u)]) (x := (hd, tl, ())) hB2 rfl hcn hgd hpc ρ h5
-          rw [this]
+          obtain ⟨w, rfl, hw⟩ := this
+          refine ⟨w, rfl, ?_⟩
+          rw [hw]
           simp [matchList, hx]
       | option u =>
         dsimp only at hd
@@ -1732,14 +1759,18 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
           obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "none") (fs := []) rfl hcf
           dsimp only at h5
           have := arm_run (x := ()) hB2 rfl hn hgd hpn ρ h5
-          rw [this]
+          obtain ⟨w, rfl, hw⟩ := this
+          refine ⟨w, rfl, ?_⟩
+          rw [hw]
           simp [matchOpt, hx]
         | some a =>
           rw [hx] at hcf
           obtain ⟨rfl, rfl⟩ := ctorOf_run (c := "some") (fs := [("val", enc U.M u a)]) rfl hcf
           dsimp only at h5
           have := arm_run (fs := [("val", u)]) (x := (a, ())) hB2 rfl hcn hgd hpc ρ h5
-          rw [this]
+          obtain ⟨w, rfl, hw⟩ := this
+          refine ⟨w, rfl, ?_⟩
+          rw [hw]
           simp [matchOpt, hx]
       | user n =>
         dsimp only at hd
@@ -1763,8 +1794,9 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
         rw [hmk, (allL_mem (univ_ok hU hD).1 hmem) x] at hcf
         obtain ⟨rfl, rfl⟩ := ctorOf_run (c := ci.name) (fs := encFields U.M ci.fields x) rfl hcf
         dsimp only at h5
-        have := arm_run (x := x) hB2 rfl han hgd hpick ρ h5
-        rw [this]
+        obtain ⟨w, rfl, hw⟩ := arm_run (x := x) hB2 rfl han hgd hpick ρ h5
+        refine ⟨w, rfl, ?_⟩
+        rw [hw]
         dsimp only
         rw [hres]
       | nat | int | bool | string | unit | prod _ _ | fixed _ | array _ | float | char | hmap _ _ | hset _ =>
@@ -1864,9 +1896,9 @@ theorem C_step {p : Program} {G : Fns U} {d : Nat} (IH : ∀ j ≤ d, Sound p G 
         | succ d1 =>
           simp only [runBodyD] at h5
           obtain ⟨fl, s3, h6, h7⟩ := runM_bind_inv _ _ _ _ _ _ h5
-          rw [(IH d1 (by omega)).2.1 _ _ _ _ _ _ _ _ _ hb h6] at h7
+          obtain ⟨w, rfl, hw⟩ := (IH d1 (by omega)).2.1 _ _ _ _ _ _ _ _ _ hb h6
           obtain ⟨rfl, -⟩ := runM_pure_ok' h7
-          exact coerce_enc hret _
+          exact coerce_of_coerceS hret hw
     · simp [hret] at hden
   · simp [hps] at hden
 

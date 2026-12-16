@@ -79,6 +79,27 @@ theorem enc_ne_undef (t : STy) (x : (t.T U.M)) : enc U.M t x ≠ .undef := by
   | hset k => simp [enc, encSet]
   | _ => simp [enc]
 
+/-- What `coerce` does at a covered type `r` that a block's result can need:
+a `List` returned as an `Array` (a primitive on an array keeps its kind,
+`seqVal`) is converted where it is returned. -/
+def coerceS : STy → Val → Val
+  | .list _, .array xs => .list xs.toList
+  | _, v => v
+
+theorem coerceS_enc (r : STy) (x : (r.T U.M)) : coerceS r (enc U.M r x) = enc U.M r x := by
+  cases r <;> rfl
+
+theorem ofTy_list {ty : Ty} {b : STy} (h : ofTy ty = some (.list b)) : ∃ t, ty = .list t := by
+  cases ty
+  case list t => exact ⟨t, rfl⟩
+  case named n as => cases as <;> simp [ofTy] at h
+  case map k v =>
+    unfold ofTy at h
+    split at h <;> (try split at h) <;> simp_all [Option.map_eq_some_iff]
+  all_goals (try simp only [ofTy] at h)
+  all_goals (try split at h)
+  all_goals simp_all [Option.map_eq_some_iff]
+
 /-- A covered type's values pass `coerce` unchanged. -/
 theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : (u.T U.M)) : coerce ty (enc U.M u x) = enc U.M u x := by
   cases ty
@@ -101,6 +122,18 @@ theorem coerce_enc {ty : Ty} {u : STy} (h : ofTy ty = some u) (x : (u.T U.M)) : 
        obtain ⟨k, hk, rfl⟩ := hx
        unfold FW.ofS at hk
        split at hk <;> cases hk <;> rfl)
+
+/-- A block's result, `coerceS` the encoding, is the encoding once `coerce`
+converts it at the declared return type. -/
+theorem coerce_of_coerceS {ty : Ty} {r : STy} {w : Val} {x : (r.T U.M)} (h : ofTy ty = some r)
+    (hw : coerceS r w = enc U.M r x) : coerce ty w = enc U.M r x := by
+  cases r
+  case list b =>
+    obtain ⟨t, rfl⟩ := ofTy_list h
+    cases w
+    case array xs => simpa [coerce, coerceS] using hw
+    all_goals (simp only [coerceS] at hw; rw [hw]; exact coerce_enc h x)
+  all_goals (simp only [coerceS] at hw; rw [hw]; exact coerce_enc h x)
 
 theorem lookup_cons_eq' (n : String) (v : Val) (env : Env) : List.lookup n ((n, v) :: env) = some v := by
   simp [List.lookup]

@@ -1253,7 +1253,16 @@ def denArgs (G : Fns U) : Nat → (Γ : Cx) → List Expr → (ts : List STy) �
 ends in a `return`, or in an `if` or a `match` whose branches do. -/
 def denB (G : Fns U) : Nat → (Γ : Cx) → List Stmt → (r : STy) → Option (Ctx U.M Γ → (r.T U.M))
   | 0, _, _, _ => none
-  | k + 1, Γ, [.return_ e], r => denE G k Γ e r
+  | k + 1, Γ, [.return_ e], r =>
+    match denE G k Γ e r with
+    | some g => some g
+    | none =>
+      -- a `List` built as an `Array` (a primitive on an array keeps its kind):
+      -- the evaluator converts it where it is returned (`coerce`), and the
+      -- transcription prints the `Array.toList`
+      match r with
+      | .list b => (denE G k Γ e (.array b)).map fun g ρ => (g ρ).toList
+      | _ => none
   | k + 1, Γ, [.if_ c t e], r =>
     match denB G k Γ t r, denB G k Γ e r with
     | some gt, some ge => condIf G (fun u x => denE G k Γ x u) c gt ge
