@@ -340,7 +340,8 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | listLast (k : SeqK) (a : Ty) : Sig .list_last [k.ty a] (.option a)
   | listLastBoxed (k : SeqK) (a : Ty) : Sig .list_last_boxed [k.ty a] (.option a)
   | listHeadD (k : SeqK) (a : Ty) : Sig .list_head_d [k.ty a, a] a
-  | listGetBang (k : SeqK) (a : Ty) : Sig .list_get_bang [anyTy, k.ty a, .nat] a
+  /-- `xs[i]!`: past the end, the `Inhabited` dictionary's `default`. -/
+  | listGetBang (k : SeqK) (a : Ty) : Sig .list_get_bang [.named ``Inhabited [a], k.ty a, .nat] a
   | listTake (k : SeqK) (a : Ty) : Sig .list_take [.nat, k.ty a] (k.ty a)
   | listDropn (k : SeqK) (a : Ty) : Sig .list_dropn [.nat, k.ty a] (k.ty a)
   | listReplicate (a : Ty) : Sig .list_replicate [.nat, a] (.list a)
