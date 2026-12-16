@@ -6,7 +6,7 @@ import Correctness.Target.TS.IRInv
 
 `denMisc` (Leanto/Denote.lean) gives `max`, `min`, `repr`, `Int.neg`,
 `String.length`, `List.range`, `List.reverse`, `List.append`, `some`,
-`Option.getD`, `isSome` and `isNone` the Lean functions the transcription
+`Option.getD`, `isSome`, `isNone` and `none` the Lean functions the transcription
 prints. Each is the evaluator's arm (Leanto/IR/EvalPrim.lean) on encoded
 arguments.
 -/
@@ -60,6 +60,8 @@ theorem denMisc_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List 
   · split at h
     · misc_run; simp [enc]
     · simp at h
+  · -- option_none
+    misc_run; rfl
   · simp at h
 
 end

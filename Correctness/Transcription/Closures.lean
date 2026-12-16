@@ -56,6 +56,16 @@ theorem zip_filter_map {α : Type} (e : α → Val) (g : α → Bool) :
   | y :: l => by
     cases hy : g y <;> simp [hy, zip_filter_map e g l]
 
+/-- The options `List.map g` gives, with their payloads encoded, keep after
+`filterMap id` the encodings of `List.filterMap g`'s. -/
+theorem filterMap_enc {α β γ : Type} (e : β → γ) (g : α → Option β) :
+    ∀ l : List α, ((l.map g).map (Option.map e)).filterMap id = (l.filterMap g).map e
+  | [] => rfl
+  | y :: l => by
+    have ih := filterMap_enc e g l
+    cases hy : g y <;>
+      simp only [List.map_cons, List.filterMap_cons, hy, Option.map_none, Option.map_some, id, ih]
+
 /-- `Array.foldl` between `s` and `e` is the evaluator's fold over
 `(xs.toList.drop s).take (e - s)`. -/
 theorem array_foldl_eq {α β : Type} (g : β → α → β) (i : β) (xs : Array α) (s e : Nat) :

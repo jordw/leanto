@@ -707,6 +707,7 @@ def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List 
     match hs with
     | some [.option u] => some ⟨[.option u], fun x => Option.isNone x.1⟩
     | _ => none
+  | .option_none, .option u => some ⟨[], fun _ => Option.none⟩
   | _, _ => none
 
 /-- A signed width's conversion to another signed width, as Lean names it
@@ -1082,6 +1083,15 @@ def denHO (G : Fns U) : Nat → (Γ : Cx) → Prim → List Expr → (t : STy) �
         | some gb, some gx => some fun ρ => List.filter (under1 gb ρ) (gx ρ)
         | _, _ => none
       else none
+    | .list_filter_map, [.lambda [(x, tx)] ret body, xs], .list b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some (.option b) then
+          match denB G k (Γ ++ [(x, a)]) body (.option b), denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.filterMap (under1 gb ρ) (gx ρ)
+          | _, _ => none
+        else none
     | .list_all, [xs, .lambda [(x, tx)] ret body], .bool =>
       match ofTy tx with
       | none => none

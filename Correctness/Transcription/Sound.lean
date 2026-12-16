@@ -538,6 +538,38 @@ theorem denHO_sound {p : Program} {G : Fns U} {d : Nat} (hE : SoundE p G d) (hB 
     rw [decideAll_run hB hta hrt hb ρ _ hbs]
     simp only [seqVal, Bool.false_eq_true, ite_false, enc]
     rw [zip_filter_map]
+  · -- list_filter_map
+    rename_i x tx ret body xs b
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some (.option b)
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body (.option b) <;> cases hx : denE G k Γ xs (.list a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨w, s3, vs'', hw, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    obtain ⟨rs, s4, hrs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [mapM_enc_run _ (enc U.M a) (Option.map (enc U.M b)) (under1 gb ρ)
+      (fun y s v s' h => by
+        obtain ⟨w, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+        rw [apply_lam1 hB hta hrt hb ρ y h1] at h2
+        simp only [enc, optOf] at h2
+        exact (runM_pure_ok' h2).1) _ _ _ _ hrs]
+    simp only [seqVal, Bool.false_eq_true, ite_false, enc]
+    rw [filterMap_enc]
   · -- list_all
     rename_i xs x tx ret body
     cases hta : ofTy tx with

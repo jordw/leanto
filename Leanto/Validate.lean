@@ -389,14 +389,15 @@ def primCovered (op : IR.Prim) : Bool :=
       [none, some [.array .nat, .nat], some [.array .nat]].any fun hs =>
         (Denote.denArr (U := ⟨fun _ => none, []⟩) op t hs).isSome) ||
     -- the primitives that take a lambda (`Denote.denHO`)
-    [IR.Prim.list_map, .option_map, .list_filter, .list_all, .list_any, .list_foldl, .array_foldl,
+    [IR.Prim.list_map, .option_map, .list_filter, .list_filter_map, .list_all, .list_any, .list_foldl, .array_foldl,
       .array_modify, .array_all, .array_any].contains op ||
     -- the map and set primitives (`Denote.denMap`)
     [IR.Prim.map_empty, .map_insert, .map_erase, .map_get, .map_get_d, .map_contains, .map_size,
       .map_is_empty].contains op ||
     -- `Denote.denMisc`
     [IR.Prim.nat_max, .nat_min, .nat_repr, .int_neg, .string_length, .list_range, .list_reverse,
-      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none].contains op ||
+      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none,
+      .option_none].contains op ||
     -- `Denote.denFixed`, `Denote.denFC` and `Denote.denConv`, at the result types they take
     ([Denote.STy.nat, .int, .bool, .string, .char, .float, .list .char] ++
       [Denote.FW.u8, .u16, .u32, .u64, .i8, .i16, .i32, .i64].map Denote.STy.fixed).any fun t =>
