@@ -437,6 +437,19 @@ def DenotesLe (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs 
     (g : Val → Val → Bool) : Prop :=
   ∀ x ∈ xs, ∀ y ∈ xs, ∀ (s1 s2 : EvalState) (b : Bool), runM (ap f [x, y]) p s1 = .ok (.bool b, s2) → g x y = b
 
+-- model: `strings.Join(elems, sep)` (package strings): the elements concatenated with `sep` between
+-- them, as `String.intercalate`.
+/- source: runtime/go/rt/rt.go
+func Intercalate(sep string, xs []string) string {
+	return strings.Join(xs, sep)
+}
+-/
+def goIntercalate (sep : String) (xs : List String) : String := String.intercalate sep xs
+
+-- model: `[]uint8(s)` (the Go specification, "Conversions to and from a string type"): the bytes of
+-- the string, which is the UTF-8 text Lean's `String.toUTF8` gives.
+def goStrBytes (s : String) : List Nat := s.toUTF8.toList.map fun b => b.toNat
+
 /-- A host closure `g` denotes the IR closure `f` for a right fold: wherever the IR applies `f`
 to an element and an accumulator (in that order) and returns, `g` returns that value. -/
 def Denotes2R (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)
@@ -695,6 +708,13 @@ def GoLink : Prim → Prop
         v = .list (goConcat xs ys)
   | .string_append => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .string_append [.str a, .str b]) p s = .ok (v, s') → v = .str (goStrCat a b)
+  | .string_intercalate => ∀ (sep : String) (xs : List String) (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s = .ok (v, s') →
+      v = .str (goIntercalate sep xs)
+  | .string_to_utf8 => ∀ (a : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_to_utf8 [.str a]) p s = .ok (v, s') →
+      v = .array ((goStrBytes a).map fun b => Val.uint 8 b).toArray
   | .string_eq => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .string_eq [.str a, .str b]) p s = .ok (v, s') → v = .bool (goStrEq a b)
   | .list_map => ∀ (f : Val) (xs : List Val) (g : Val → Val) (z : Val) (ap : Val → List Val → EvalM Val)
@@ -2467,6 +2487,43 @@ theorem link_sint64_of_int : GoLink (.sint 64 "of_int") := by
   rw [Int.bmod_def, Int.bmod_def]
   omega
 
+theorem mapM_strOf (xs : List String) (p : Program) (s : EvalState) :
+    runM ((xs.map Val.str).mapM strOf) p s = .ok (xs, s) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.map_cons, List.mapM_cons]
+    rw [runM_bind_ok _ _ p s x s rfl]
+    show runM ((xs.map Val.str).mapM strOf >>= fun ys => pure (x :: ys)) p s = _
+    rw [runM_bind_ok _ _ p s xs s ih]
+    rfl
+
+theorem string_intercalate_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState)
+    (sep : String) (xs : List String) :
+    runM (evalPrimArms ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s =
+      .ok (.str (String.intercalate sep xs), s) := by
+  unfold evalPrimArms; dsimp only
+  show runM (((xs.map Val.str).mapM strOf) >>= fun parts => pure (Val.str (String.intercalate sep parts))) p s = _
+  rw [runM_bind_ok _ _ p s xs s (mapM_strOf xs p s)]
+  rfl
+
+theorem link_string_intercalate : GoLink .string_intercalate := by
+  intro sep xs ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [string_intercalate_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem link_string_to_utf8 : GoLink .string_to_utf8 := by
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  have e : runM (evalPrimArms ap .string_to_utf8 [.str a]) p s =
+      .ok (.array ((a.toUTF8.toList.map fun b => Val.uint 8 b.toNat)).toArray, s) := by rfl
+  rw [e] at h
+  have := (Prod.mk.inj (Except.ok.inj h)).1
+  rw [← this]
+  show _ = Val.array _
+  simp [goStrBytes, List.map_map, Function.comp_def]
+
 theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
     ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
       Denotes1 ap p f xs (fun x => .opt (g x)) →
@@ -3395,6 +3452,8 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_float_from_int32
     · exact link_float_from_int64
   case list_find => exact link_list_find
+  case string_intercalate => exact link_string_intercalate
+  case string_to_utf8 => exact link_string_to_utf8
   case list_merge_sort => exact link_list_merge_sort
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set
