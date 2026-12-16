@@ -83,6 +83,26 @@ theorem _root_.Leanto.IR.Ty.substFs_substFs (ρ₁ ρ₂ : String → Ty) :
 end
 
 mutual
+/-- The instance that keeps every parameter. -/
+theorem _root_.Leanto.IR.Ty.substF_var : ∀ t : Ty, Ty.substF Ty.var t = t
+  | .list t | .array t | .option t => by simp only [Ty.substF, Ty.substF_var t]
+  | .except a b | .prod a b | .map a b | .tmap a b => by simp only [Ty.substF, Ty.substF_var a, Ty.substF_var b]
+  | .fn as r => by simp only [Ty.substF, Ty.substFs_var as, Ty.substF_var r]
+  | .named n as => by simp only [Ty.substF, Ty.substFs_var as]
+  | .var n => rfl
+  | .nat | .int | .bool | .string | .unit | .float | .char | .uint _ | .sint _ | .index
+  | .bounded _ | .strBuf => rfl
+
+theorem _root_.Leanto.IR.Ty.substFs_var : ∀ ts : List Ty, Ty.substFs Ty.var ts = ts
+  | [] => rfl
+  | t :: ts => by simp only [Ty.substFs, Ty.substF_var t, Ty.substFs_var ts]
+end
+
+theorem _root_.Leanto.IR.Ty.subst_nil (t : Ty) : t.subst [] = t := by
+  rw [Ty.subst_eq]
+  exact Ty.substF_var t
+
+mutual
 /-- A type with no parameter is its own instance. -/
 theorem _root_.Leanto.IR.Ty.substF_closed (ρ : String → Ty) :
     ∀ t : Ty, t.hasVar = false → Ty.substF ρ t = t
