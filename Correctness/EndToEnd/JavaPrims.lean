@@ -9,6 +9,7 @@ import Correctness.EndToEnd.JavaSIntConv
 import Correctness.EndToEnd.JavaFloat
 import Correctness.EndToEnd.JavaMisc
 import Correctness.EndToEnd.JavaIndex
+import Correctness.EndToEnd.JavaString
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -263,6 +264,7 @@ def JavaLink : Prim → Prop
   | .list_done => JLListDone
   | .list_at => JLListAt
   | .n53_to_nat => JLN53ToNat
+  | .string_lt => JLStringLt
   -- `double` (Correctness/EndToEnd/JavaFloat.lean)
   | .float .add => JFBin .add jFloatAdd
   | .float .sub => JFBin .sub jFloatSub
@@ -1054,6 +1056,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_done => exact jlink_list_done
   case list_at => exact jlink_list_at
   case n53_to_nat => exact jlink_n53_to_nat
+  case string_lt => exact jlink_string_lt
   case float fop =>
     cases fop
     case add => exact jlink_float_add
