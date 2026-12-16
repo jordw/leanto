@@ -1,5 +1,6 @@
 import Leanto.IR.Eval
 import Leanto.IR.Typing
+import Correctness.Eval.TypingSubst
 import Leanto.Bounded
 
 /-!
@@ -71,11 +72,14 @@ inductive HasTy (E : Typing.Env) : Val → Ty → Prop where
       (∀ d ∈ decl, (fs.lookup d.1).isSome) →
       (∀ d ∈ decl, ∀ w, fs.lookup d.1 = some w → HasTy E w d.2) →
       HasTy E (.rec_ n c fs) (.named n as)
-  /-- A closure: its parameters' and result's types, and a body the check
-  accepts in a context its captured environment has (`EnvTy`). -/
-  | fn {ps : List (String × Ty)} {r : Ty} {body : List Stmt} {env : List (String × Val)} (Γ : Cx) :
-      EnvTy E env Γ → checkBlock E (Γ ++ ps) r body = .ok () →
-      HasTy E (.fn ps r body env) (.fn (ps.map (·.2)) r)
+  /-- A closure: a body the check accepts in a context `Γ`, its captured
+  environment a value of `Γ` at an instance `ρ` of the type parameters, and its
+  type the closure's at that instance (the check types a lambda in a generic
+  function with the function's parameters rigid). -/
+  | fn {ps : List (String × Ty)} {r : Ty} {body : List Stmt} {env : List (String × Val)} (Γ : Cx)
+      (ρ : String → Ty) :
+      EnvTy E env (Γ.map fun p => (p.1, p.2.substF ρ)) → checkBlock E (Γ ++ ps) r body = .ok () →
+      HasTy E (.fn ps r body env) (.fn ((ps.map (·.2)).map (Ty.substF ρ)) (r.substF ρ))
 
 /-- An environment has the context's locals, in order, each a value of its type
 or not yet assigned (`declare`). -/

@@ -72,6 +72,21 @@ def tysHaveVar : List Ty → Bool
 end
 
 mutual
+/-- Whether every type parameter `t` mentions is one of `ps`. -/
+def _root_.Leanto.IR.Ty.varsIn (ps : List String) : Ty → Bool
+  | .var n => ps.contains n
+  | .list t | .array t | .option t => Leanto.IR.Ty.varsIn ps t
+  | .except a b | .prod a b | .map a b | .tmap a b => Leanto.IR.Ty.varsIn ps a && Leanto.IR.Ty.varsIn ps b
+  | .fn as r => Leanto.IR.Ty.varsIns ps as && Leanto.IR.Ty.varsIn ps r
+  | .named _ as => Leanto.IR.Ty.varsIns ps as
+  | _ => true
+
+def _root_.Leanto.IR.Ty.varsIns (ps : List String) : List Ty → Bool
+  | [] => true
+  | t :: ts => Leanto.IR.Ty.varsIn ps t && Leanto.IR.Ty.varsIns ps ts
+end
+
+mutual
 /-- Extend `σ` so that `p` (with type parameters) is `t`, if it can be. -/
 def unify (σ : List (String × Ty)) : Ty → Ty → Option (List (String × Ty))
   | .var n, t =>
@@ -182,10 +197,13 @@ def ctorFields (E : Env) (t : Ty) (c : String) : Option (List (String × Ty)) :=
   | .bool, "true" | .bool, "false" => some []
   | .named n as, c =>
     match E.types[n]? with
-    | some (.struct _ ps fs) => some (fs.map fun f => (f.name, f.ty.subst (ps.zip as)))
+    | some (.struct _ ps fs) =>
+      if as.length == ps.length then some (fs.map fun f => (f.name, f.ty.subst (ps.zip as))) else none
     | some (.enum _ cs _) => if cs.contains c then some [] else none
     | some (.union _ ps cs) =>
-      (cs.find? (·.name == c)).map fun k => k.fields.map fun f => (f.name, f.ty.subst (ps.zip as))
+      if as.length == ps.length then
+        (cs.find? (·.name == c)).map fun k => k.fields.map fun f => (f.name, f.ty.subst (ps.zip as))
+      else none
     | none => none
   | _, _ => none
 
@@ -770,6 +788,7 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     | .named n as, f =>
       match E.types[n]? with
       | some (.struct _ ps fs) =>
+        if as.length != ps.length then throw s!"{n} at {as.length} type arguments" else
         match fs.find? (·.name == f) with
         | some fd => pure (fd.ty.subst (ps.zip as))
         | none => throw s!"no field {f} in {n}"
@@ -934,8 +953,16 @@ def checkArms (E : Env) (Γ : Cx) (ret t : Ty) : List Arm → TyM Unit
     checkArms E Γ ret t rest
 end
 
+/-- Every declared type's fields mention only the type's own parameters. -/
+def Env.declsOk (E : Env) : Bool :=
+  E.types.toList.all fun (_, d) => match d with
+    | .struct _ ps fs => fs.all (·.ty.varsIn ps)
+    | .union _ ps cs => cs.all (·.fields.all (·.ty.varsIn ps))
+    | .enum .. => true
+
 /-- A function's body, its parameters at their types. -/
-def checkFn (E : Env) (f : FnDecl) : TyM Unit :=
+def checkFn (E : Env) (f : FnDecl) : TyM Unit := do
+  if !E.declsOk then throw "a declared type's field mentions a type parameter it does not have"
   checkBlock E f.params f.ret f.body
 
 end Leanto.IR.Typing

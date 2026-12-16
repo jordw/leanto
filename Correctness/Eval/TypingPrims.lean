@@ -110,7 +110,7 @@ theorem inhabited_fields (h : E.inhabitedOk = true) (a : Ty) (c : String) :
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       obtain ⟨hn, rfl⟩ := h
       simp only [ht, List.map, List.zip, List.zipWith, hq, hn, Ty.subst, List.lookup, BEq.rfl,
-        Option.getD_some]
+        Option.getD_some, List.length_singleton, beq_self_eq_true, ↓reduceIte]
     · cases h
   · cases h
 
