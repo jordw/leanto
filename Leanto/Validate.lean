@@ -197,7 +197,8 @@ The rungs:
   closed as soon as it can be, unfolded once and by functional induction. -/
 def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Name := [])
     (normal : List String := []) (recursive : Bool := true) (explicit : Option Nat := none)
-    (libLemmas : List String := []) (loop : Option Name := none) (lambdas : Bool := false) :
+    (libLemmas : List String := []) (loop : Option Name := none) (lambdas : Bool := false)
+    (instLemmas : List String := []) :
     List String := Id.run do
   let fs := toString f
   let gs := toString g
@@ -231,6 +232,10 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
   let back := unfolds.map (s!"{·}.eq_unfold") ++ libLemmas.map (s!"← {·}")
   let unfold := if back.isEmpty then "skip"
     else s!"(try simp only [{", ".intercalate back}] at *)"
+  -- an instance's transcription (`instInhabitedNode_ir`, the dictionary
+  -- `xs[i]!` takes) turned back into the instance: `rw`, as simp does not
+  -- rewrite an instance argument
+  let unfold := String.join (instLemmas.map (s!"(try rw [← {·}] at *); ")) ++ unfold
   let normSet := ", ".intercalate ("beq_iff_eq" :: normal ++ lemmas.filter (!libLemmas.contains ·))
   -- the transcription's branches split first (`symm` puts it on the left,
   -- where `split` looks): each case closes as soon as `simp_all` can (with
@@ -851,6 +856,8 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
   let mut proved : Array String := #[]
   -- the proved equations of library functions (`isLibrary`)
   let mut provedLib : Array String := #[]
+  -- the proved equations of instances (`instInhabitedNode = instInhabitedNode_ir`)
+  let mut provedInst : Array String := #[]
   -- an enum's `==` (derived `BEq`) is the comparison of constructor indices
   -- the transcription prints (`enum_eq`): proved per enum type, by `rfl` or
   -- by cases, and a normal-form lemma for every function
@@ -992,13 +999,15 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
         (isRecursive env f.name) explicit (provedLib.toList.filter lemmas.contains)
         (some (f.name.str "loopv1_ir") |>.filter env.contains)
-        (env.contains `Correctness.Validate.Align.evalAlign) do
+        (env.contains `Correctness.Validate.Align.evalAlign) provedInst.toList do
       let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
       let v ← verdictOf f.name r
       if v.proved then
         env := env'
         proved := proved.push s!"leantoValidate{k}"
         if isLibrary env f.name then provedLib := provedLib.push s!"leantoValidate{k}"
+        if (f.name.components.getLast?.map (·.toString.startsWith "inst")).getD false then
+          provedInst := provedInst.push s!"leantoValidate{k}"
         verdict := v
         break
       verdict := { v with why := "no proof of the transcription by the automation" }
