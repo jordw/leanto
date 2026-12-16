@@ -195,7 +195,7 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    Correctness/Runtime/Go.lean's `GoNat`/`GoInt` and Correctness/Runtime/GoStd.lean
    (the slice, list and string functions, each quoted from runtime/go/rt/rt.go
    with its loop modelled by `goRange`/`goRangeRet` and proved equal to the
-   Lean function), linked 244 (34 before the 2026-12-15 and 2026-12-16 rounds):
+   Lean function), linked 245 (34 before the 2026-12-15 and 2026-12-16 rounds):
    the Nat, Int and `uintN` arithmetic, comparisons and bit operations, `list_map foldl foldr
    filter find partition all any zip zip_with merge_sort filter_map head last
    head_d reverse take dropn erase_idx range sum`, `array_push get_d set modify
@@ -206,14 +206,15 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    `sintN` arithmetic and comparisons and conversions (`to_sintM`, `to_int`,
    `to_nat`, `of_nat`, `of_int`), `string_singleton`, and the IEEE float operations (`add sub mul
    div neg abs sqrt floor ceil eq lt le is_nan is_inf to_bits of_bits` and the
-   integer-to-float conversions). The closure helpers (`Denotes1`, `Denotes2`,
+   integer-to-float conversions), and `map_empty` (`rt.EmptyMap()`: a well-formed map with
+   no entries, as Rust's `Map::new()` and Python's `{}`). The closure helpers (`Denotes1`, `Denotes2`,
    `DenotesP`, ...) are Rust's (RustPrims.lean), the Go statements restate them
    with Go's own functions. Floats: a `float64` is a Lean `Float` (both IEEE 754
    binary64: a `-- model:` clause), the runtime's NaN-canonicalising wrappers
    (`floatCanon`) are proved to return the Lean value or a NaN when it is one
    (`FDen`), assuming the canonical NaN is a NaN. Not linked, so a function that
-   reaches one is `runtime`: the hash and tree maps (`map_*`, `tmap_*`: a heap
-   handle, not a value), `float_round pow min max of_nat of_int of_scientific
+   reaches one is `runtime`: the hash and tree maps but `map_empty` (`map_*`, `tmap_*`; the
+   others need the map invariants, Correctness/Eval/MapsOk*), `float_round pow min max of_nat of_int of_scientific
    to_string is_finite` and `float_to_int*`/`float_to_uint*` (the runtime's
    algorithm against Lean's opaque C one: nothing to prove it against), and the
    `sintN` shifts, `pow`, `abs`, `neg`, `not`, `and`, `or`, `xor` and `to_uint`.
@@ -430,7 +431,7 @@ representation relation:
 | `Float`, `Char`, `String`, `Bool` | `double`, `int` code point, `String`, `boolean` | |
 | `List`, `Array` | an immutable `java.util.List` (`List.of`, `Rt.Frozen`) | |
 | `Option`, `Except`, `Prod` | `Optional`, `Result.Ok`/`Err`, `Pair` (records) | |
-| `HashMap`, `TreeMap` | `java.util.Map`, `leanto.rt.TreeMap` | not linked |
+| `HashMap`, `TreeMap` | `java.util.Map`, `leanto.rt.TreeMap` | `map_empty` linked; the others not yet |
 | structures, inductives | records; sealed interfaces of records, enums | |
 | closures | lambdas (`Function`, `BiFunction`, `FnN`) | |
 
@@ -466,7 +467,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 298 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 299 primitives (`map_empty`, `Rt.mapEmpty()`/`Map.of()`, JavaMaps.lean, among them):
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -668,12 +669,13 @@ its link (`PyLink`); and the conversions' spellings compute `Eval.coerce`
 (`PyCoerceSpelled`). `py_end_to_end_den` drops the transcription hypothesis
 for a denoted function and discharges the premise on sequences from the
 encoding (`encs_seq`). Both depend on `propext`, `Classical.choice` and
-`Quot.sound` only. Link 4, 51 primitives: `nat_add sub mul div mod max min pow
+`Quot.sound` only. Link 4, 52 primitives: `nat_add sub mul div mod max min pow
 eq lt le`, `int_add sub mul div mod eq lt le neg of_nat to_nat nat_abs`,
 `bool_not and or`, `string_append eq`, `char_eq`, `prod_mk fst snd`,
 `list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`), `list_foldl`
 and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
-`bool_eq`, `char_lt le to_nat`, `option_map`, `list_range`, `string_to_list`, `string_of_list`.
+`bool_eq`, `char_lt le to_nat`, `option_map`, `list_range`, `string_to_list`, `string_of_list`,
+`map_empty` (`{}`).
 
 **Coverage**: to be measured (the run was lost to a host move;
 `bin/dev bash tests/e2e/coverage.sh --lang py`). On

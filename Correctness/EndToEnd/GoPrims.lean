@@ -729,6 +729,21 @@ def GoLinkS : Nat → String → Prop
   | w, "of_int" => SOfInt w
   | _, _ => False
 
+/- source: runtime/go/rt/rt.go
+func EmptyMap[K comparable, V any]() HashMap[K, V] { return HashMap[K, V]{} }
+-/
+/- source: runtime/go/rt/rt.go
+func (h HashMap[K, V]) lookup(k K) (V, bool) {
+	if h.v == nil {
+		var zero V
+		return zero, false
+	}
+-/
+-- model: `HashMap[K, V]{}` has the zero value in each field it omits, and a pointer's zero
+-- value is `nil` (Go spec, "Composite literals" and "The zero value"); so its `v` is `nil`.
+-- A Go map stands for its entries, what `lookup` finds for each key: on `v == nil`, nothing.
+def goEmptyMapEntries : Key → Option Val := fun _ => none
+
 /-- The link of each primitive (`False` for one not linked). -/
 def GoLink : Prim → Prop
   | .nat_add => NatBin .nat_add natAdd
@@ -761,6 +776,10 @@ def GoLink : Prim → Prop
       runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (goSome a).denote
   | .option_none => ∀ (z : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt (goNone z).denote
+  -- `rt.EmptyMap[K, V]()`: a well-formed map with the Go map's entries (none)
+  | .map_empty => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .map_empty []) p s = .ok (v, s') →
+      ∃ m : Std.HashMap.Raw Key Val, v = .map m ∧ m.WF ∧ ∀ k : Key, m[k]? = goEmptyMapEntries k
   | .option_is_some => ∀ (o : GoOption Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .option_is_some [.opt o.denote]) p s = .ok (v, s') → v = .bool (goIsSome o)
   | .option_is_none => ∀ (o : GoOption Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -1158,6 +1177,10 @@ theorem link_option_some : GoLink .option_some := fun a _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
 theorem link_option_none : GoLink .option_none := fun _ _ _ _ _ _ h =>
   arms_pure (by unfold evalPrimArms; rfl) h
+theorem link_map_empty : GoLink .map_empty := by
+  intro ap p s s' v h
+  refine ⟨∅, arms_pure (by unfold evalPrimArms; rfl) h, Std.HashMap.Raw.WF.empty, fun k => ?_⟩
+  simp [goEmptyMapEntries]
 theorem link_option_is_some : GoLink .option_is_some := by
   intro o ap p s s' v h
   rw [arms_pure (by unfold evalPrimArms; rfl) h, denote_some]
@@ -4216,6 +4239,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case bool_or => exact link_bool_or
   case option_some => exact link_option_some
   case option_none => exact link_option_none
+  case map_empty => exact link_map_empty
   case option_is_some => exact link_option_is_some
   case option_is_none => exact link_option_is_none
   case option_get_d => exact link_option_get_d

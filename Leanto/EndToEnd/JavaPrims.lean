@@ -43,7 +43,7 @@ def javaLinkedPrims : List Prim := [
   .n53_add, .n53_sub, .n53_min, .n53_max, .n53_eq, .n53_lt, .n53_le, .i53_add, .i53_sub, .i53_min,
   .i53_max, .i53_eq, .i53_lt, .i53_le, .n53_lit, .i53_lit, .n53_of_nat, .i53_of_int, .i53_of_nat,
   .n53_to_i53, .i53_to_n53, .i53_to_int, .i53_neg, .panic, .list_replicate, .array_to_list,
-  .list_zip_idx] ++
+  .list_zip_idx, .map_empty] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",

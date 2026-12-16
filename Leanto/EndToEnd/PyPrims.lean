@@ -33,7 +33,7 @@ def pyLinkedPrims : List Prim := [
   .option_none, .option_some, .option_is_some, .option_is_none, .option_get_d,
   .list_foldl, .list_map,
   .bool_eq, .char_lt, .char_le, .char_to_nat,
-  .option_map, .list_range, .string_to_list, .string_of_list]
+  .option_map, .list_range, .string_to_list, .string_of_list, .map_empty]
 
 def pyLinked (op : Prim) : Bool := pyLinkedPrims.any fun q => decide (q = op)
 

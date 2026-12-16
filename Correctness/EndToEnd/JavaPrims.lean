@@ -14,6 +14,7 @@ import Correctness.EndToEnd.JavaBounded
 import Correctness.EndToEnd.JavaMore
 import Correctness.EndToEnd.JavaFloatInt
 import Correctness.EndToEnd.JavaFloatSci
+import Correctness.EndToEnd.JavaMaps
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -116,6 +117,7 @@ def JavaLink : Prim → Prop
   | .list_reverse => ∀ (xs : List Val) v, Ran .list_reverse [.list xs] v → v = .list (jReversed xs)
   | .list_is_empty => ∀ (xs : List Val) v, Ran .list_is_empty [.list xs] v → v = .bool (jIsEmpty xs)
   | .option_none => ∀ v, Ran .option_none [] v → v = .opt jOptEmpty
+  | .map_empty => JLMapEmpty
   | .option_some => ∀ a v, Ran .option_some [a] v → v = .opt (jOptOf a)
   | .option_is_some => ∀ o v, Ran .option_is_some [.opt o] v → v = .bool (jOptIsPresent o)
   | .option_is_none => ∀ o v, Ran .option_is_none [.opt o] v → v = .bool (jOptIsEmpty o)
@@ -1020,6 +1022,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_reverse => exact jlink_list_reverse
   case list_is_empty => exact jlink_list_is_empty
   case option_none => exact jlink_option_none
+  case map_empty => exact jlink_map_empty
   case option_some => exact jlink_option_some
   case option_is_some => exact jlink_option_is_some
   case option_is_none => exact jlink_option_is_none

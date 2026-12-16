@@ -99,6 +99,15 @@ def hostLe (o : Ordering) : Bool := o != .gt
 -- model: std `VecDeque::new()`: the empty sequence (`List::wrap` keeps it as it is).
 def listNew {α : Type} : List α := []
 
+/- source: runtime/rs/rt.rs
+    pub fn new() -> Map<K, V> {
+        Map(Arc::new(BTreeMap::new()))
+    }
+-/
+-- model: std `BTreeMap::new()` makes an empty map (H-btree, Correctness/Runtime/RustStd.lean:
+-- a `BTreeMap` is its entries); `Arc::new` only shares it.
+def mapNew {K V : Type} : List (K × V) := []
+
 -- model: Rust's `!`, `&&` and `||` on `bool` (the Reference, "Negation operators" and
 -- "Lazy boolean operators"): negation, conjunction and disjunction.
 def hostNot (a : Bool) : Bool := !a
@@ -349,6 +358,10 @@ def RustLink : Prim → Prop
       runM (evalPrim ap .list_any [.list xs, f]) p s = .ok (v, s') → v = .bool (listAny xs g)
   | .option_none => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt hostNone
+  -- `Map::new()`: a well-formed map with the `BTreeMap`'s entries (none)
+  | .map_empty => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .map_empty []) p s = .ok (v, s') →
+      ∃ m : Std.HashMap.Raw Key Val, v = .map m ∧ m.WF ∧ ∀ k : Key, btGet (mapNew : List (Key × Val)) k = m[k]?
   | .option_some => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (hostSome a)
   | .list_reverse => ∀ (xs : List Val) (ap : Val → List Val → EvalM Val) (p : Program)
@@ -1011,6 +1024,13 @@ theorem link_list_any : RustLink .list_any := by
   rw [listAny_correct]
   simp [List.any_map, Function.comp_def]
 
+theorem link_map_empty : RustLink .map_empty := by
+  intro ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  refine ⟨∅, (runM_pure_ok' h).1, Std.HashMap.Raw.WF.empty, fun k => ?_⟩
+  simp [btGet, mapNew, List.lookup]
+
 theorem link_option_none : RustLink .option_none := by
   intro ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -1492,6 +1512,7 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
   case list_all => exact link_list_all
   case list_any => exact link_list_any
   case option_none => exact link_option_none
+  case map_empty => exact link_map_empty
   case option_some => exact link_option_some
   case list_reverse => exact link_list_reverse
   case list_range => exact link_list_range

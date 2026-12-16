@@ -466,6 +466,14 @@ def BoolBin (op : Prim) (rt : Bool → Bool → Bool) : Prop :=
     runM (evalPrim ap op [.bool a, .bool b]) p s = .ok (v, s') → v = .bool (rt a b)
 
 /-- The link of each primitive (`False` for one not linked). -/
+/- source: Leanto/Backend/Python.lean
+  | .map_empty, [] => return A "{}"
+-/
+-- model: `{}` makes a new dict with no entries (Python reference, "Dictionary displays": an
+-- empty pair of curly braces yields an empty dictionary); a dict stands for its entries, the
+-- value `d.get(k)` gives for each key (`None` for a key it does not hold).
+def pyDictEmpty : Key → Option Val := fun _ => none
+
 def PyLink : Prim → Prop
   | .nat_add => NatBin .nat_add pyAdd
   | .nat_sub => NatBin .nat_sub rt_nat_sub
@@ -554,6 +562,10 @@ def PyLink : Prim → Prop
   -- `d if o is None else o.value`
   | .option_none => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .option_none []) p s = .ok (v, s') → v = .opt pyNoneOpt
+  -- `{}`: a well-formed map holding the dict's entries (none)
+  | .map_empty => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap .map_empty []) p s = .ok (v, s') →
+      ∃ m : Std.HashMap.Raw Key Val, v = .map m ∧ m.WF ∧ ∀ k, m[k]? = pyDictEmpty k
   | .option_some => ∀ (a : Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .option_some [a]) p s = .ok (v, s') → v = .opt (pySomeOpt a)
   | .option_is_some => ∀ (o : Option Val) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
@@ -811,6 +823,13 @@ theorem link_list_is_empty : PyLink .list_is_empty := by
       have : ¬ ((r.length : Int) + 1 = 0) := by omega
       simp [this]
 
+theorem link_map_empty : PyLink .map_empty := by
+  intro ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  refine ⟨∅, (runM_pure_ok' h).1, Std.HashMap.Raw.WF.empty, fun k => ?_⟩
+  simp [pyDictEmpty]
+
 /-- **Link 4 for Python**: every primitive of the table has its link. -/
 theorem link_option_none : PyLink .option_none := by
   intro ap p s s' v h
@@ -1034,6 +1053,7 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case list_length => exact link_list_length
   case list_is_empty => exact link_list_is_empty
   case option_none => exact link_option_none
+  case map_empty => exact link_map_empty
   case option_some => exact link_option_some
   case option_is_some => exact link_option_is_some
   case option_is_none => exact link_option_is_none
