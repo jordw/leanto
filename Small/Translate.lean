@@ -14,7 +14,21 @@ open Lean Meta Elab Command
 
 /-! ## Quoting -/
 
+/-- `e` beta-reduced at its head, through annotations. -/
+partial def norm (e : Expr) : Expr :=
+  let e := e.consumeMData
+  let f := e.getAppFn
+  if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
+  else if f.isLambda && e.isApp then norm e.headBeta else e
+
+/-- From `p : m b` and `h : a = b`, `m a`. The kernel checks it. -/
+def transport (ty a b motive h p : Expr) : MetaM Expr := do
+  let u ← getLevel ty
+  let hh := mkAppN (mkConst ``congrArg [u, .succ .zero]) #[ty, mkSort .zero, a, b, motive, h]
+  return mkAppN (mkConst ``Eq.mpr [.zero]) #[motive.beta #[a], motive.beta #[b], hh, p]
+
 partial def qV : V → Expr
+  | .arr vs => mkApp (mkConst ``V.arr) (qList (mkConst ``V) (vs.map qV))
   | .nat n => mkApp (mkConst ``V.nat) (mkRawNatLit n)
   | .str s => mkApp (mkConst ``V.str) (mkStrLit s)
   | .con t vs => mkApp2 (mkConst ``V.con) (mkRawNatLit t) (qList (mkConst ``V) (vs.map qV))
@@ -28,16 +42,16 @@ def qNames (xs : List String) : Expr := mkL tStr (xs.map mkStrLit)
 def qArm (xs : List String) (b : Expr) : Expr :=
   mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) tStr) (mkConst ``E) (qNames xs) b
 
+def opName (op : Op) : String := ((toString (repr op)).splitOn ".").getLast!
+def qOp (op : Op) : Expr := mkConst (`Small.Op ++ (opName op).toName)
+
 partial def qE : E → Expr
   | .var x => mkApp (mkConst ``E.var) (mkStrLit x)
   | .lit v => mkApp (mkConst ``E.lit) (qV v)
   | .let_ x e b => mkApp3 (mkConst ``E.let_) (mkStrLit x) (qE e) (qE b)
   | .con t es => mkApp2 (mkConst ``E.con) (mkRawNatLit t) (mkL (mkConst ``E) (es.map qE))
   | .call f es => mkApp2 (mkConst ``E.call) (mkStrLit f) (mkL (mkConst ``E) (es.map qE))
-  | .natLt a b => mkApp2 (mkConst ``E.natLt) (qE a) (qE b)
-  | .natEq a b => mkApp2 (mkConst ``E.natEq) (qE a) (qE b)
-  | .natAdd a b => mkApp2 (mkConst ``E.natAdd) (qE a) (qE b)
-  | .natMul a b => mkApp2 (mkConst ``E.natMul) (qE a) (qE b)
+  | .prim op es => mkApp2 (mkConst ``E.prim) (qOp op) (mkL (mkConst ``E) (es.map qE))
   | .case e arms => mkApp2 (mkConst ``E.case) (qE e) (mkL tArm (arms.map fun (xs, b) => qArm xs (qE b)))
 
 /-! ## The view of a Lean term both passes share -/
@@ -46,10 +60,12 @@ inductive View where
   | nat (n : Nat) | str (s : String)
   | let_ (n : Name) (ty v b : Expr)
   | ctor (i : Nat) (fields : List Expr)
-  /-- `natLt`, … -/
-  | prim (op : String) (a b : Expr)
+  /-- An operation, its arguments, and its rule at them. -/
+  | prim (op : Op) (args : List Expr) (rule : Expr)
   /-- `if c then x else y`; `c` is `b = true` when `eqTrue` -/
   | ite (c inst x y : Expr)
+  /-- `if h : c then x h else y h` -/
+  | dite (c inst x y : Expr)
   /-- `T.casesOn`: the whole application, the scrutinee's argument index, the alternatives -/
   | cases (app : Expr) (major : Nat) (ctors : List Name) (alts : List Expr)
   | proj (e : Expr) (ctor : Name) (i : Nat)
@@ -57,8 +73,105 @@ inductive View where
 
 def isNat (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``Nat
 
+def isStr (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``String
+def isU64 (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``UInt64
+
+/-- The Lean functions that are operations. -/
+def op? (c : Name) (args : Array Expr) : MetaM (Option (Op × List Expr)) := do
+  let bin (n u : Option Op) (s : Option Op := none) : MetaM (Option (Op × List Expr)) := do
+    let #[t, t', _, _, a, b] := args | return none
+    unless ← isDefEq t t' do return none
+    let op ← if ← isNat t then pure n else if ← isU64 t then pure u else if ← isStr t then pure s else pure none
+    return op.map (·, [a, b])
+  match c with
+  | ``HAdd.hAdd => bin (some .natAdd) (some .u64Add)
+  | ``HSub.hSub => bin (some .natSub) none
+  | ``HMul.hMul => bin (some .natMul) (some .u64Mul)
+  | ``HDiv.hDiv => bin (some .natDiv) none
+  | ``HMod.hMod => bin (some .natMod) none
+  | ``HShiftRight.hShiftRight => bin none (some .u64Shr)
+  | ``HAppend.hAppend => bin none none (some .strAppend)
+  | ``UInt64.toNat => return some (.u64ToNat, args.toList)
+  | ``UInt64.ofNat => return some (.u64OfNat, args.toList)
+  | ``Nat.repr => return some (.natRepr, args.toList)
+  | _ => return none
+
+/-- A `match` with an "all other cases" arm is `T._sparseCasesOn`, whose last alternative takes a
+proof that no other one matched. Rewritten to `T.casesOn` with that arm repeated; with the proof
+that the two are equal (each case by `rfl`). -/
+def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let .const c ls := e.getAppFn | return none
+  unless c.getString!.startsWith "_sparseCasesOn" do return none
+  let args := e.getAppArgs
+  let T ← lambdaTelescope ((← getConstInfoDefn c).value) fun _ b => return b.getAppFn.constName!.getPrefix
+  let some (.inductInfo iv) := (← getEnv).find? T | return none
+  let m := iv.numParams + 1
+  unless args.size == (← getConstInfoDefn c).type.getNumHeadForalls && iv.numIndices == 0 do return none
+  let β ← lambdaTelescope args[iv.numParams]! fun ys b => do
+    let b ← Core.betaReduce b
+    if ys.any fun y => b.containsFVar y.fvarId! then throwError "a match whose type depends on its value"
+    return b
+  let .lam _ _ dflt _ := norm args.back! | throwError "unexpected alternative{indentExpr args.back!}"
+  if dflt.hasLooseBVars then throwError "an arm uses the proof that the others don't match"
+  let at_ (y : Expr) : MetaM Expr := do
+    let f := mkAppN e.getAppFn ((args.set! m y).pop)
+    let .forallE _ d _ _ ← whnf (← inferType f) | throwError "sparse casesOn {c}"
+    let .forallE _ p _ _ ← whnf d | throwError "sparse casesOn {c}"
+    return mkApp f (.lam `h p dflt .default)
+  let xT ← inferType args[m]!
+  let alts ← iv.ctors.toArray.mapM fun cn => do
+    let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
+    forallBoundedTelescope (← instantiateForall cv.type (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
+      let y := mkAppN (mkConst cn xT.getAppFn.constLevels!) (xT.getAppArgs ++ ys)
+      -- the arm this constructor reaches
+      let some r ← delta? (← at_ y) | throwError "sparse casesOn {c}"
+      let r := r.headBeta
+      let some r' ← reduceRecMatcher? r | throwError "sparse casesOn {c}:{indentExpr r}"
+      mkLambdaFVars ys (norm r')
+  let u ← getLevel β
+  let cases (y : Expr) : Expr := mkAppN (mkConst (mkCasesOnName T) (u :: xT.getAppFn.constLevels!))
+    (args.extract 0 iv.numParams ++ #[.lam `x xT β .default, y] ++ alts)
+  let motive ← withLocalDeclD `y xT fun y => do mkLambdaFVars #[y] (← mkEq (← at_ y) (cases y))
+  let rfls ← iv.ctors.toArray.mapM fun cn => do
+    let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
+    forallBoundedTelescope (← instantiateForall cv.type (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
+      let y := mkAppN (mkConst cn xT.getAppFn.constLevels!) (xT.getAppArgs ++ ys)
+      mkLambdaFVars ys (← mkEqRefl (cases y))
+  let pf := mkAppN (mkConst (mkCasesOnName T) (.zero :: xT.getAppFn.constLevels!))
+    (args.extract 0 iv.numParams ++ #[motive, args[m]!] ++ rfls)
+  let _ := ls
+  return some (cases args[m]!, pf)
+
+/-- `e` with its `match` unfolded as far as a sparse one. -/
+partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let e := norm e
+  let .const c _ := e.getAppFn | return none
+  if (← getMatcherInfo? c).isSome then
+    let some e' ← delta? e | return none
+    return ← toSparse? (norm e')
+  unsparse? e
+
+def primAt (op : Op) (as : List Expr) (inst : Option Expr) : View :=
+  .prim op as (mkAppN (mkConst (`Small.Op ++ (opName op ++ "_ok").toName)) (as.toArray ++ inst.toArray))
+
+/-- Array operations: their rules take the element type and its encoding too. -/
+def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
+  let mk (op : Op) (as : List Expr) (rule : Name) (ra : Array Expr) : MetaM (Option View) :=
+    return some (.prim op as (← mkAppM rule ra))
+  match c, args with
+  | ``Array.size, #[_, xs] => mk .arrSize [xs] ``Op.arrSize_ok #[xs]
+  | ``Array.push, #[_, xs, x] => mk .arrPush [xs, x] ``Op.arrPush_ok #[xs, x]
+  | ``Array.set, #[_, xs, i, x, h] => mk .arrSet [xs, i, x] ``Op.arrSet_ok #[xs, i, x, h]
+  | ``GetElem.getElem, #[coll, idx, _, _, _, xs, i, h] =>
+    if (← whnf coll).isAppOf ``Array && (← isNat idx) then mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
+    else return none
+  | ``Array.getInternal, #[_, xs, i, h] => mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
+  | ``Array.empty, #[t] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
+  | ``Array.mkEmpty, #[t, _] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
+  | _, _ => return none
+
 partial def view (e : Expr) : MetaM View := do
-  let e := e.consumeMData.headBeta
+  let e := norm e
   match e with
   | .lit (.natVal n) => return .nat n
   | .lit (.strVal s) => return .str s
@@ -68,21 +181,27 @@ partial def view (e : Expr) : MetaM View := do
     return .proj x iv.ctors.head! i
   | _ =>
   let .const c _ := e.getAppFn | throwError "no rule for{indentExpr e}"
+  if let some (e', _) ← toSparse? e then return ← view e'
   let args := e.getAppArgs
   let env ← getEnv
   match c, args with
   | ``OfNat.ofNat, #[t, .lit (.natVal n), _] => if ← isNat t then return .nat n
   | ``ite, #[_, p, inst, x, y] => return .ite p inst x y
-  | ``Decidable.decide, #[p, _] =>
+  | ``dite, #[_, p, inst, x, y] => return .dite p inst x y
+  | ``Decidable.decide, #[p, inst] =>
     match p.getAppFnArgs with
-    | (``LT.lt, #[t, _, a, b]) => if ← isNat t then return .prim "natLt" a b
-    | (``Eq, #[t, a, b]) => if ← isNat t then return .prim "natEq" a b
+    | (``LT.lt, #[t, _, a, b]) => if ← isNat t then return primAt .natLt [a, b] inst
+    | (``LE.le, #[t, _, a, b]) => if ← isNat t then return primAt .natLe [a, b] inst
+    | (``GT.gt, #[t, _, a, b]) => if ← isNat t then return primAt .natLt [b, a] inst
+    | (``GE.ge, #[t, _, a, b]) => if ← isNat t then return primAt .natLe [b, a] inst
+    | (``Eq, #[t, a, b]) =>
+      if ← isNat t then return primAt .natEq [a, b] inst
+      if ← isStr t then return primAt .strEq [a, b] inst
     | _ => pure ()
     throwError "no rule for the condition{indentExpr p}"
-  | ``BEq.beq, #[t, _, a, b] => if ← isNat t then return .prim "natEq" a b
-  | ``HAdd.hAdd, #[t, _, _, _, a, b] => if ← isNat t then return .prim "natAdd" a b
-  | ``HMul.hMul, #[t, _, _, _, a, b] => if ← isNat t then return .prim "natMul" a b
   | _, _ => pure ()
+  if let some v ← arrOp? c args then return v
+  if let some (op, as) ← op? c args then return primAt op as none
   if let some (.ctorInfo cv) := env.find? c then
     return .ctor cv.cidx (args.toList.drop cv.numParams)
   if let some pi ← getProjectionFnInfo? c then
@@ -106,7 +225,7 @@ partial def view (e : Expr) : MetaM View := do
             (args.extract 0 np ++ args.extract (np + rv.numMinors) (m + 1) ++ args.extract np (np + rv.numMinors)))
   if (← getMatcherInfo? c).isSome then
     let some e' ← delta? e | throwError "matcher {c}"
-    return ← view e'.headBeta
+    return ← view (norm e')
   -- a definition: a function of its own if its unfolding theorem exists and it isn't a small wrapper
   if let some e' ← unfoldSmall? e then return ← view e'
   return .call c args
@@ -181,7 +300,7 @@ def sameStatic (a b : Array (Option Expr)) : MetaM Bool := do
 
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
-  let e := (← instantiateMVars e).consumeMData.headBeta
+  let e := norm (← instantiateMVars e)
   if let some (_, x) := ρ.find? (·.1 == e) then return .var x
   match ← view e with
   | .nat n => return .lit (.nat n)
@@ -191,15 +310,11 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let x ← fresh n
     withLocalDeclD n ty fun y => return .let_ x v' (← gen ((y, x) :: ρ) (b.instantiate1 y))
   | .ctor i fs => return .con i (← fs.mapM (gen ρ))
-  | .prim op a b =>
-    let a ← gen ρ a; let b ← gen ρ b
-    return match op with
-      | "natLt" => .natLt a b | "natEq" => .natEq a b | "natAdd" => .natAdd a b | _ => .natMul a b
-  | .ite c inst x y =>
-    let c ← match c.eq? with
-      | some (_, b, t) => if t.isConstOf ``Bool.true then gen ρ b else gen ρ (mkApp2 (mkConst ``Decidable.decide) c inst)
-      | none => gen ρ (mkApp2 (mkConst ``Decidable.decide) c inst)
-    return .case c [([], ← gen ρ y), ([], ← gen ρ x)]
+  | .prim op as _ => return .prim op (← as.mapM (gen ρ))
+  | .ite c inst x y => return .case (← genCond ρ c inst) [([], ← gen ρ y), ([], ← gen ρ x)]
+  | .dite c inst x y =>
+    let under (p f : Expr) : M E := withLocalDeclD `h p fun h => gen ρ (f.beta #[h])
+    return .case (← genCond ρ c inst) [([], ← under (mkNot c) y), ([], ← under c x)]
   | .cases app m ctors alts =>
     let s ← gen ρ app.getAppArgs[m]!
     let arms ← (ctors.zip alts).mapM fun (c, alt) => do
@@ -217,6 +332,11 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let (st, caps, dyn) ← split args
     let g ← fnFor f st caps dyn
     return .call g ((← caps.toList.mapM (gen ρ)) ++ (← dyn.toList.mapM (gen ρ)))
+
+/-- A condition, as the Bool it decides. -/
+partial def genCond (ρ : Ctx) (c inst : Expr) : M E := do
+  if let some (_, b, t) := c.eq? then if t.isConstOf ``Bool.true then return ← gen ρ b
+  gen ρ (mkApp2 (mkConst ``Decidable.decide) c inst)
 
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
@@ -285,13 +405,18 @@ def mkCase (c : PCtx) (ρ s : Expr) (t : Nat) (vs : List Expr) (arms : List (Lis
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
-  let e := (← instantiateMVars e).consumeMData.headBeta
+  let e := norm (← instantiateMVars e)
   let ve ← mkEnc e
   match t with
   | .var x => return mkAppN (mkConst ``Ev.var) #[c.P, ρ, mkStrLit x, ve,
       rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) ve)]
   | .lit v => return mkApp3 (mkConst ``Ev.lit) c.P ρ (qV v)
   | _ =>
+  if let some (e', h) ← toSparse? e then
+    -- `h : e = e'`
+    let p ← prove c ρ t e'
+    let motive ← withLocalDeclD `z (← inferType e) fun z => do mkLambdaFVars #[z] (evT c ρ (qE t) (← mkEnc z))
+    return ← transport (← inferType e) e e' motive h p
   match t, ← view e with
   | .let_ x tv tb, .let_ _ ty v b =>
     let hv ← prove c ρ tv v
@@ -301,21 +426,23 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   | .con i ts, .ctor _ fs =>
     let (hs, vs) ← proves c ρ ts fs
     return mkAppN (mkConst ``Ev.con) #[c.P, ρ, mkRawNatLit i, mkL (mkConst ``E) (ts.map qE), vs, hs]
-  | .natLt a b, .prim _ x y => prim c ρ ``Ev.natLt a b x y
-  | .natEq a b, .prim _ x y => prim c ρ ``Ev.natEq a b x y
-  | .natAdd a b, .prim _ x y => prim c ρ ``Ev.natAdd a b x y
-  | .natMul a b, .prim _ x y => prim c ρ ``Ev.natMul a b x y
+  | .prim op ts, .prim _ xs ok =>
+    let (hs, vs) ← proves c ρ ts xs
+    return mkAppN (mkConst ``Ev.prim) #[c.P, ρ, qOp op, mkL (mkConst ``E) (ts.map qE), vs, ve, hs, ok]
   | .case s [(_, t0), (_, t1)], .ite p inst x y =>
-    let hs ← match p.eq? with
-      | some (_, b, tt) =>
-        if tt.isConstOf ``Bool.true then
-          pure (mkAppN (mkConst ``Ev.eqTrue) #[c.P, ρ, qE s, b, inst, ← prove c ρ s b])
-        else prove c ρ s (mkApp2 (mkConst ``Decidable.decide) p inst)
-      | none => prove c ρ s (mkApp2 (mkConst ``Decidable.decide) p inst)
+    let hs ← proveCond c ρ s p inst
     let ty ← inferType e
     let i ← synthInstance (← mkAppM ``Enc #[ty])
     return mkAppN (mkConst ``Ev.ite) #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
       ← prove c ρ t1 x, ← prove c ρ t0 y]
+  | .case s [(_, t0), (_, t1)], .dite p inst x y =>
+    let hs ← proveCond c ρ s p inst
+    let ty ← inferType e
+    let i ← synthInstance (← mkAppM ``Enc #[ty])
+    let under (q : Expr) (t : E) (f : Expr) : MetaM Expr :=
+      withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t (f.beta #[h]))
+    return mkAppN (mkConst ``Ev.dite) #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
+      ← under p t1 x, ← under (mkNot p) t0 y]
   | .case s arms, .proj x cn i =>
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     let .const ind _ := (← whnf (← inferType x)).getAppFn | unreachable!
@@ -366,8 +493,11 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
         (mkApp2 (mkConst ``Option.some [0]) tArm (qArm fn.params (qE fn.code))), natRfl xs.length, body]
   | _, _ => throwError "the code and the term differ at{indentExpr e}"
 
-partial def prim (c : PCtx) (ρ : Expr) (r : Name) (a b : E) (x y : Expr) : MetaM Expr := do
-  return mkAppN (mkConst r) #[c.P, ρ, qE a, qE b, x, y, ← prove c ρ a x, ← prove c ρ b y]
+partial def proveCond (c : PCtx) (ρ : Expr) (s : E) (p inst : Expr) : MetaM Expr := do
+  if let some (_, b, tt) := p.eq? then
+    if tt.isConstOf ``Bool.true then
+      return mkAppN (mkConst ``Ev.eqTrue) #[c.P, ρ, qE s, b, inst, ← prove c ρ s b]
+  prove c ρ s (mkApp2 (mkConst ``Decidable.decide) p inst)
 
 partial def proves (c : PCtx) (ρ : Expr) (ts : List E) (es : List Expr) : MetaM (Expr × Expr) := do
   match ts, es with
@@ -409,11 +539,11 @@ def statement (c : PCtx) (fn : Fn) : MetaM Expr :=
 /-- The body's proof at `xs`, carried from the unfolded right-hand side to the call. -/
 def bodyProof (c : PCtx) (fn : Fn) (xs : Array Expr) : MetaM Expr := do
   let eqn := fn.eqn.beta xs
-  let some (ty, _, rhs) := (← instantiateMVars (← inferType eqn)).eq? | unreachable!
+  let some (ty, lhs, rhs) := (← instantiateMVars (← inferType eqn)).eq? | unreachable!
   let ρ := mkEnv (fn.params.zip (← xs.toList.mapM mkEnc)) envNil
   let p ← prove c ρ fn.code rhs
   let motive ← withLocalDeclD `z ty fun z => do mkLambdaFVars #[z] (evT c ρ (qE fn.code) (← mkEnc z))
-  mkAppOptM ``Eq.mpr #[none, none, ← mkAppM ``congrArg #[motive, eqn], p]
+  transport ty lhs rhs motive eqn p
 
 def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
   unless fn.recursive do
