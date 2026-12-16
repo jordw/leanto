@@ -5,9 +5,9 @@ ballot comparison swapped, proved by the same `prove`. -/
 open Examples.Paxos Small Lean Meta Elab Command
 enc_instance Ballot
 partial def swapArms : E → E
-  | .case c [([], a), ([], b)] => .case c [([], swapArms b), ([], swapArms a)]
-  | .case c arms => .case (swapArms c) (arms.map fun (xs, b) => (xs, swapArms b))
-  | .con t es => .con t (es.map swapArms)
+  | .case ty c [([], a), ([], b)] => .case ty c [([], swapArms b), ([], swapArms a)]
+  | .case ty c arms => .case ty (swapArms c) (arms.map fun (xs, b) => (xs, swapArms b))
+  | .con ty t es => .con ty t (es.map swapArms)
   | .call f es => .call f (es.map swapArms)
   | e => e
 run_cmd liftTermElabM do

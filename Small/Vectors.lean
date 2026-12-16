@@ -1,0 +1,49 @@
+import Small.Ops
+import Examples.Cart
+/-! Lean's own answers for the functions of Small/Ops.lean and Cart, as JSON. -/
+open Lean Small Small.Test
+class J (α : Type) where j : α → Json
+open J
+instance : J Nat := ⟨fun n => .str (toString n)⟩
+instance : J Int := ⟨fun n => .str (toString n)⟩
+instance : J UInt8 := ⟨fun n => .str (toString n)⟩
+instance : J UInt16 := ⟨fun n => .str (toString n)⟩
+instance : J UInt32 := ⟨fun n => .str (toString n)⟩
+instance : J UInt64 := ⟨fun n => .str (toString n)⟩
+instance : J Char := ⟨fun c => .str (toString c.toNat)⟩
+instance : J String := ⟨fun s => .str s⟩
+instance : J Bool := ⟨.bool⟩
+instance [J α] [J β] : J (α × β) := ⟨fun p => .arr #[j p.1, j p.2]⟩
+instance [J α] : J (Array α) := ⟨fun a => .arr (a.map j)⟩
+instance [J α] : J (List α) := ⟨fun a => .arr (a.map j).toArray⟩
+instance [Key α] [J α] [J β] : J (Map α β) := ⟨fun m => j m.toList⟩
+def row [J α] (f : String) (args : List Json) (r : α) : Json := .arr #[.str f, .arr args.toArray, j r]
+def ns : List Nat := [0, 1, 2, 7, 8, 31, 255, 256, 65535, 65536, 4294967295, 4294967296, 2^53 + 1, 2^64 - 1, 2^64, 10^30]
+def is : List Int := ns.flatMap fun (n : Nat) => [Int.ofNat n, -Int.ofNat n]
+def ss : List String := ["", "a", "ab", "b", "B", "é", "z\u0301", "\uFFFD", "\uE000", "😀", "😀a", "a😀", "0", "42", "4x", "\n\"\\"]
+def mkMap (n : Nat) : Map String Nat := (ss.take n).foldl (fun m s => m.insert s s.length) Map.empty
+def rows : List Json :=
+  (ns.flatMap fun a => ns.map fun b => row "nats" [j a, j b] (nats a b)) ++
+  (is.flatMap fun a => is.map fun b => row "ints" [j a, j b] (ints a b)) ++
+  (is.flatMap fun a => (ns.take 4).map fun n => row "intConv" [j a, j n] (intConv a n)) ++
+  (ns.flatMap fun a => ns.flatMap fun b => [
+    row "u8" [j (UInt8.ofNat a), j (UInt8.ofNat b)] (u8 (.ofNat a) (.ofNat b)),
+    row "u16" [j (UInt16.ofNat a), j (UInt16.ofNat b)] (u16 (.ofNat a) (.ofNat b)),
+    row "u32" [j (UInt32.ofNat a), j (UInt32.ofNat b)] (u32 (.ofNat a) (.ofNat b)),
+    row "u64" [j (UInt64.ofNat a), j (UInt64.ofNat b)] (u64 (.ofNat a) (.ofNat b)),
+    row "uConv" [j (UInt8.ofNat a), j b] (uConv (.ofNat a) b)]) ++
+  (ss.flatMap fun a => ss.map fun b => row "strs" [j a, j b] (strs a b)) ++
+  (List.range 17).map (fun n => row "initials" [j (ss.take n)] (initials (ss.take n))) ++
+  ss.map (fun s => row "digits" [j s] (digits s)) ++
+  ns.map (fun n => row "total" [j n] (total n)) ++
+  ["a", (Char.ofNat 0xD7FF).toString, (Char.ofNat 0x10FFFF).toString, "\uFFFF"].map (fun s => row "shift" [j s.front] (shift s.front)) ++
+  (List.range 5).map (fun i => row "arrs" [j #[5, 6, 7], j i, j 9] (arrs #[5, 6, 7] i 9)) ++
+  [row "noNats" [] noNats, row "noStock" [] noStock] ++
+  ([0, 1, 5, 16].flatMap fun k => row "stockTotal" [j (mkMap k)] (stockTotal (mkMap k)) ::
+    ss.flatMap fun s => [0, 3].map fun n => row "stock" [j (mkMap k), j s, j n] (stock (mkMap k) s n)) ++
+  (List.range 6).map (fun n =>
+    let xs := (ns.take (3 * n)).map fun u => ({ sku := "x", unitCents := u, qty := u + 1 } : Examples.Cart.LineItem)
+    row "subtotal" [.arr (xs.map fun x => Json.mkObj [("unitCents", j x.unitCents), ("qty", j x.qty)]).toArray] (Examples.Cart.subtotal xs)) ++
+  [row "tierPct" [.str "basic"] (Examples.Cart.tierPct .basic), row "tierPct" [.str "silver"] (Examples.Cart.tierPct .silver),
+   row "tierPct" [.str "gold"] (Examples.Cart.tierPct .gold)]
+def main : IO Unit := IO.println (Json.arr rows.toArray).compress

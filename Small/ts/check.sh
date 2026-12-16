@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Proofs, then the generated TypeScript: type-checked, and compared with Lean's own answers.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=.lake/ts-new; mkdir -p $out
+cp Small/ts/rt.ts $out/; echo '{"type":"module"}' > $out/package.json
+sed 's#"include".*#"include": ["*.ts"]#' tests/ts/tsconfig.json > $out/tsconfig.json
+touch Small/Show.lean
+bin/dev --dev lake build Small.Ops Small.Paxos Small.Cart Small.Reject Small.Show > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+bin/dev bash -c "cd $out && tsc -p ."
+bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json
+node Small/ts/ops.test.mts $out/ops.json

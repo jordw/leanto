@@ -156,10 +156,13 @@ inductive E where
   | var (x : String)
   | lit (v : V)
   | let_ (x : String) (e b : E)
-  | con (tag : Nat) (args : List E)
+  /-- A value of type `ty`. Here and below `ty` is a name for printers; the meaning ignores it. -/
+  | con (ty : String) (tag : Nat) (args : List E)
+  /-- Field `i` of a value of a type with one constructor. -/
+  | field (ty : String) (i : Nat) (e : E)
   | call (f : String) (args : List E)
   | prim (op : Op) (args : List E)
-  | case (e : E) (arms : List (List String × E))
+  | case (ty : String) (e : E) (arms : List (List String × E))
 
 instance : Inhabited E := ⟨.lit (.nat 0)⟩
 
@@ -171,12 +174,13 @@ inductive Ev (P : Prog) : Env → E → V → Prop where
   | var {ρ x v} : ρ.lookup x = some v → Ev P ρ (.var x) v
   | lit {ρ v} : Ev P ρ (.lit v) v
   | let_ {ρ x e b v w} : Ev P ρ e v → Ev P ((x, v) :: ρ) b w → Ev P ρ (.let_ x e b) w
-  | con {ρ t es vs} : Evs P ρ es vs → Ev P ρ (.con t es) (.con t vs)
+  | con {ρ ty t es vs} : Evs P ρ es vs → Ev P ρ (.con ty t es) (.con t vs)
+  | field {ρ ty i e t vs v} : Ev P ρ e (.con t vs) → vs[i]? = some v → Ev P ρ (.field ty i e) v
   | call {ρ f es vs ps b v} : Evs P ρ es vs → P.lookup f = some (ps, b) → ps.length = vs.length →
       Ev P (ps.zip vs) b v → Ev P ρ (.call f es) v
   | prim {ρ op es vs v} : Evs P ρ es vs → op.run vs = some v → Ev P ρ (.prim op es) v
-  | case {ρ e t vs arms xs b v} : Ev P ρ e (.con t vs) → arms[t]? = some (xs, b) → xs.length = vs.length →
-      Ev P (xs.zip vs ++ ρ) b v → Ev P ρ (.case e arms) v
+  | case {ρ ty e t vs arms xs b v} : Ev P ρ e (.con t vs) → arms[t]? = some (xs, b) → xs.length = vs.length →
+      Ev P (xs.zip vs ++ ρ) b v → Ev P ρ (.case ty e arms) v
 inductive Evs (P : Prog) : Env → List E → List V → Prop where
   | nil {ρ} : Evs P ρ [] []
   | cons {ρ e es v vs} : Ev P ρ e v → Evs P ρ es vs → Evs P ρ (e :: es) (v :: vs)
@@ -335,7 +339,7 @@ theorem Op.arrPush_ok {α} [Enc α] (xs : Array α) (x : α) :
 /-- `if h : c then x else y`. -/
 theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x : c → α} {y : ¬c → α}
     (h : Ev P ρ t (enc (decide c))) (h1 : ∀ hc, Ev P ρ e1 (enc (x hc))) (h0 : ∀ hc, Ev P ρ e0 (enc (y hc))) :
-    Ev P ρ (.case t [([], e0), ([], e1)]) (enc (if hc : c then x hc else y hc)) := by
+    Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if hc : c then x hc else y hc)) := by
   by_cases hc : c
   · rw [dif_pos hc]; rw [decide_eq_true hc] at h; exact .case h rfl rfl (h1 hc)
   · rw [dif_neg hc]; rw [decide_eq_false hc] at h; exact .case h rfl rfl (h0 hc)
@@ -343,7 +347,7 @@ theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable
 /-- `if c then x else y`, from the Bool the condition decides. -/
 theorem Ev.ite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
     (h : Ev P ρ t (enc (decide c))) (h1 : Ev P ρ e1 (enc x)) (h0 : Ev P ρ e0 (enc y)) :
-    Ev P ρ (.case t [([], e0), ([], e1)]) (enc (if c then x else y)) := by
+    Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if c then x else y)) := by
   by_cases hc : c
   · rw [ite_eq_left hc]; rw [decide_eq_true hc] at h; exact .case h rfl rfl h1
   · rw [ite_eq_right hc]; rw [decide_eq_false hc] at h; exact .case h rfl rfl h0
