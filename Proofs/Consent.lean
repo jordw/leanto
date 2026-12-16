@@ -271,6 +271,35 @@ theorem deniedIsTerminal : Examples.Consent.Spec.deniedIsTerminal := by
   cases inp <;> simp [stepPhase]
 
 
+theorem dropLeading_spec (xs : List Char) : ∃ a, xs = a ++ dropLeading xs ∧ (∀ c ∈ a, isSpace c = true) ∧
+    ∀ c, (dropLeading xs).head? = some c → isSpace c = false := by
+  induction xs with
+  | nil => exact ⟨[], by simp [dropLeading]⟩
+  | cons x xs ih =>
+    obtain ⟨a, h1, h2, h3⟩ := ih
+    by_cases h : isSpace x = true
+    · simp only [dropLeading, h, ite_true]
+      exact ⟨x :: a, by rw [List.cons_append, ← h1], by simpa [h] using h2, h3⟩
+    · simp only [dropLeading, h]
+      exact ⟨[], by simp, by simp, by simpa using h⟩
+
+/-- Trimming takes whitespace off both ends and nothing else, and leaves none there. -/
+theorem trimText_spec (s : String) : ∃ a b, s.toList = a ++ (trimText s).toList ++ b ∧
+    (∀ c ∈ a, isSpace c = true) ∧ (∀ c ∈ b, isSpace c = true) ∧
+    (∀ c, (trimText s).toList.head? = some c → isSpace c = false) ∧
+    (∀ c, (trimText s).toList.getLast? = some c → isSpace c = false) := by
+  obtain ⟨a, ha, ha', hh⟩ := dropLeading_spec s.toList
+  obtain ⟨b, hb, hb', hl⟩ := dropLeading_spec (dropLeading s.toList).reverse
+  have e : (trimText s).toList = (dropLeading (dropLeading s.toList).reverse).reverse := by simp [trimText, dropTrailing]
+  have hy : dropLeading s.toList = (trimText s).toList ++ b.reverse := by
+    rw [e, ← List.reverse_append, ← hb, List.reverse_reverse]
+  refine ⟨a, b.reverse, ?_, ha', by simpa using hb', ?_, ?_⟩
+  · rw [List.append_assoc, ← hy]; exact ha
+  · intro c hc
+    apply hh; rw [hy, List.head?_append, hc]; rfl
+  · intro c hc
+    apply hl; rw [e, List.getLast?_reverse] at hc; exact hc
+
 theorem containsStr_true_mem (x : String) (xs : List String) :
     containsStr x xs = true ↔ x ∈ xs := by
   induction xs with

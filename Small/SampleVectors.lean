@@ -87,6 +87,8 @@ def replicas : List Json := (List.range 60).map fun seed =>
 open Consent Leanto in
 def responses (a : ActionDesc) : List Response := [
   .evidenceReceived (.userMessage "  yes\n"), .evidenceReceived (.userMessage "no"), .evidenceReceived (.userMessage "maybe"), .evidenceReceived (.userMessage "👍"),
+  .evidenceReceived (.userMessage "yes "), .evidenceReceived (.userMessage "yesx "), .evidenceReceived (.userMessage "nox "), .evidenceReceived (.userMessage "no thanks\n"),
+  .evidenceReceived (.userMessage "yes\r\n"), .evidenceReceived (.userMessage "\tno "), .evidenceReceived (.userMessage "y?\n"), .evidenceReceived (.userMessage " "), .evidenceReceived (.userMessage "nope"),
   .evidenceReceived (.reaction "r1" true), .evidenceReceived (.reaction "r1" false), .evidenceReceived (.reaction "r2" true),
   .evidenceReceived (.signedLink "r1" a.digest "tok"), .evidenceReceived (.signedLinkChecked "r1" a.digest true), .evidenceReceived (.modelClaim "user said yes"),
   .executeRequested a 5, .executeRequested { a with amount := a.amount + 1 } 5, .executeRequested a 500,
@@ -103,4 +105,8 @@ def runs : List Json := [0, 500, 5000, 500000, 50000000].flatMap fun amount =>
     Json.mkObj [("request", json r), ("responses", .arr (seq.map json).toArray), ("steps", .arr ((workflow.steps r seq).map json).toArray)]
 where json {α : Type} [EncodeJson α] (x : α) : Json := (Json.parse (EncodeJson.encodeJson x)).toOption.getD .null
 
-def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ whole ++ clusters ++ replicas).toArray), ("runs", .arr runs.toArray)]).compress
+def main : IO Unit := do
+  let text := (Json.arr runs.toArray).compress
+  for step in ["askUser", "notify", "executeAction", "awaitExecution", "verifyLink", "done"] do
+    if (text.splitOn s!"\"tag\":\"{step}\"").length < 2 then throw (.userError s!"no consent run gets to {step}")
+  IO.println (Json.mkObj [("rows", .arr (rows ++ whole ++ clusters ++ replicas).toArray), ("runs", .arr runs.toArray)]).compress

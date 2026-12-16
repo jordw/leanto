@@ -151,10 +151,7 @@ def dropLeading (cs : List Char) : List Char :=
   | [] => []
   | c :: cs => if isSpace c then dropLeading cs else c :: cs
 
-def dropTrailing : List Char → List Char
-  | [] => []
-  | [c] => if isSpace c then [] else [c]
-  | c :: cs => if dropLeading cs == [] then [] else c :: dropTrailing cs
+def dropTrailing (cs : List Char) : List Char := (dropLeading cs.reverse).reverse
 
 /-- Trim ASCII whitespace from both ends. -/
 def trimText (s : String) : String := String.ofList (dropTrailing (dropLeading s.toList))
