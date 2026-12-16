@@ -81,7 +81,8 @@ def normalLemmas : List Name := [
   `Correctness.Validate.Hints.beq_mk_decide, `Correctness.Validate.Hints.list_beq_eq,
   ``Nat.isValidChar, `Correctness.Validate.Hints.string_toListImpl,
   `Correctness.Validate.Hints.array_dite_getElem?, `Correctness.Validate.Hints.list_dite_getElem?,
-  `Correctness.Validate.Hints.array_isEqv_decide]
+  `Correctness.Validate.Hints.array_isEqv_decide, `Correctness.Validate.Hints.array_beq_isEqv,
+  `Correctness.Validate.Hints.nat_min_eq, `Correctness.Validate.Hints.nat_max_eq]
 
 /-- Core functions a rung never unfolds: the logic every transcription shares,
 whose unfolding only turns `a && b` into a `match`. -/
@@ -194,7 +195,8 @@ The rungs:
   closed as soon as it can be, unfolded once and by functional induction. -/
 def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Name := [])
     (normal : List String := []) (recursive : Bool := true) (explicit : Option Nat := none)
-    (libLemmas : List String := []) (loop : Option Name := none) : List String := Id.run do
+    (libLemmas : List String := []) (loop : Option Name := none) (lambdas : Bool := false) :
+    List String := Id.run do
   let fs := toString f
   let gs := toString g
   -- functional induction takes the explicit arguments only (`theoremText`
@@ -239,6 +241,12 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
     rungs := rungs ++ [
       s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); (try rfl); done",
       s!"unfold {fs} {gs}; {unfold}; symm; repeat' ({close})"]
+    -- the same lambdas written two ways (a `match`'s arms in another order,
+    -- under `Array.all`): `leanto_lambdas` (Correctness/Validate/Align.lean)
+    -- proves each pair equal inside, at every depth
+    if lambdas then
+      rungs := rungs ++ [
+        s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); leanto_lambdas"]
     if arity > 0 then
       rungs := rungs ++ [
         s!"{fi} <;> (try unfold {gs}) <;> {unfold} <;> symm <;> repeat' ({close})"]
@@ -852,6 +860,21 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
       if (← verdictOf n r).proved then
         env := env'
         enumLemmas := enumLemmas ++ [s!"leantoEnumBeq{i}"]
+  -- a structure's or inductive's derived `BEq` (`instBEqEntry`, whose `beq`
+  -- the transcription calls, `instBEqEntry.beq_ir`): `a == b` is that `beq`,
+  -- by `rfl`, so a proved `beq = beq_ir` rewrites the source's `==`
+  for t in types do
+    let n := t.name
+    let some last := n.components.getLast? | continue
+    let inst := n.getPrefix.str s!"instBEq{last}"
+    if !env.contains (inst.str "beq") || (t matches .enum ..) then continue
+    let i := enumLemmas.length
+    let thm := s!"theorem leantoEnumBeq{i} (a b : {n}) : (a == b) = {inst}.beq a b := rfl\n" ++
+      s!"#print axioms leantoEnumBeq{i}\n"
+    let (env', r) ← elabChunk thm env
+    if (← verdictOf n r).proved then
+      env := env'
+      enumLemmas := enumLemmas ++ [s!"leantoEnumBeq{i}"]
   let mut k := 0
   -- each Lean mutual block's joint proof, by its first function: its index
   -- and the block, or none when it was not found
@@ -964,7 +987,8 @@ def verdictsOf (env : Environment) (fns : Array IR.FnDecl)
     let explicit := bs.map fun bs => (bs.filter (fun b => b == .explicit || b == .proof)).length
     for tac in tactics f.name g f.params.length lemmas (inlinedLib env f.name g) normal
         (isRecursive env f.name) explicit (provedLib.toList.filter lemmas.contains)
-        (some (f.name.str "loopv1_ir") |>.filter env.contains) do
+        (some (f.name.str "loopv1_ir") |>.filter env.contains)
+        (env.contains `Correctness.Validate.Align.evalAlign) do
       let (env', r) ← elabChunk (theoremText k f.name g f.params.length tac bs) env
       let v ← verdictOf f.name r
       if v.proved then

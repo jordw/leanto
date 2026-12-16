@@ -1,3 +1,4 @@
+import Correctness.Validate.Align
 /-!
 # Hint lemmas for translation validation (proofs-0.8 M2)
 
@@ -93,6 +94,18 @@ theorem array_isEqv_decide {α : Type u} [DecidableEq α] (xs ys : Array α) :
     xs.isEqv ys (fun a b => decide (a = b)) = decide (xs = ys) := by
   show (xs == ys) = _
   exact Bool.beq_eq_decide_eq xs ys
+
+/-- `==` on arrays is `Array.isEqv` of the elements' `==` (the instance's
+definition), as the transcription prints it for an element type with a
+derived `BEq` and no decidable equality. -/
+theorem array_beq_isEqv {α : Type u} [BEq α] (xs ys : Array α) :
+    (xs == ys) = xs.isEqv ys (fun a b => a == b) := rfl
+
+/-- The transcription's `Nat.min` and `Nat.max` (the primitives' functions)
+are the source's `min` and `max`. -/
+theorem nat_min_eq (a b : Nat) : Nat.min a b = min a b := rfl
+
+theorem nat_max_eq (a b : Nat) : Nat.max a b = max a b := rfl
 
 /-- One step of a loop that `G` continues: `done` ends it, `yield` goes on at `i + 1`. -/
 def loopNext {β : Type u} (G : Nat → β → β) (i : Nat) : ForInStep β → β
