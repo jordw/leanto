@@ -733,6 +733,15 @@ signed widths (`FW.sconv`), a `String` to and from its `List Char`, and a
 `Float` to a fixed width. -/
 def denConv (op : Prim) (t : STy) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
   match op, t with
+  -- the same bits at the other signedness (Lean has these only at one width)
+  | .uint 8 "to_sint8", .fixed .i8 => some ⟨[.fixed .u8], fun x => UInt8.toInt8 x.1⟩
+  | .uint 16 "to_sint16", .fixed .i16 => some ⟨[.fixed .u16], fun x => UInt16.toInt16 x.1⟩
+  | .uint 32 "to_sint32", .fixed .i32 => some ⟨[.fixed .u32], fun x => UInt32.toInt32 x.1⟩
+  | .uint 64 "to_sint64", .fixed .i64 => some ⟨[.fixed .u64], fun x => UInt64.toInt64 x.1⟩
+  | .sint 8 "to_uint", .fixed .u8 => some ⟨[.fixed .i8], fun x => Int8.toUInt8 x.1⟩
+  | .sint 16 "to_uint", .fixed .u16 => some ⟨[.fixed .i16], fun x => Int16.toUInt16 x.1⟩
+  | .sint 32 "to_uint", .fixed .u32 => some ⟨[.fixed .i32], fun x => Int32.toUInt32 x.1⟩
+  | .sint 64 "to_uint", .fixed .u64 => some ⟨[.fixed .i64], fun x => Int64.toUInt64 x.1⟩
   | .sint b o, .fixed k =>
     match FW.ofS b with
     | some a =>

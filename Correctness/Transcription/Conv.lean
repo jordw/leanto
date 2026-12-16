@@ -7,7 +7,8 @@ import Correctness.Transcription.Fixed
 the transcription prints (`Int64.toInt8`, `Int8.toInt64`, …), and
 `string_to_list`, `string_of_list` `String.toList` and `String.ofList`, and
 `float_to_int8..64`, `float_to_uint8..64` `Float.toInt8` … `Float.toUInt64`, and
-`char_val` `Char.val`. Each is
+`char_val` `Char.val`, and the same-width conversions between signed and
+unsigned (`UInt8.toInt8`, `Int8.toUInt8`, …). Each is
 the evaluator's arm (Leanto/IR/EvalPrim.lean) on encoded arguments: a signed
 conversion is the value wrapped to the target width (`sintTo`), which is what
 Lean's sign extension of the bits computes.
@@ -40,7 +41,34 @@ theorem denConv_sound {op : Prim} {t : STy} {ts : List STy} {f : Ts U.M ts → t
     (hr : runM (evalPrimArms ap op (encs U.M ts x)) p s = .ok (v, s')) : v = enc U.M t (f x) := by
   unfold denConv at h
   split at h
-  · rename_i b o k
+  -- the same bits at the other signedness
+  iterate 4
+    · simp only [Option.some.injEq, Sigma.mk.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      cases h
+      simp only [encs, enc, FW.val] at hr
+      rw [uintArms_eq _ _ _ _ (Or.inl (by simp))] at hr
+      simp only [evalPrimArms.uintPrim, evalPrimArms.sintBitcast, wrapSigned, sops, mkSOps, uops,
+        uintOf, bind_pure_comp, Option.map_some, bne_self_eq_false, Bool.false_eq_true, ite_false] at hr
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+      simp only [enc, FW.val]
+      congr 2
+      first
+        | (apply Int8.toBitVec_inj.mp; simp [Int8.toBitVec_ofInt, UInt8.toBitVec_toInt8])
+        | (apply Int16.toBitVec_inj.mp; simp [Int16.toBitVec_ofInt, UInt16.toBitVec_toInt16])
+        | (apply Int32.toBitVec_inj.mp; simp [Int32.toBitVec_ofInt, UInt32.toBitVec_toInt32])
+        | (apply Int64.toBitVec_inj.mp; simp [Int64.toBitVec_ofInt, UInt64.toBitVec_toInt64])
+  iterate 4
+    · simp only [Option.some.injEq, Sigma.mk.injEq] at h
+      obtain ⟨rfl, h⟩ := h
+      cases h
+      simp only [encs, enc, FW.val] at hr
+      rw [sintArms_eq _ _ _ _ (Or.inl (by simp))] at hr
+      simp only [evalPrimArms.sintPrim, sops, mkSOps, sintOf] at hr
+      simp [uintOfNat] at hr
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+      simp [enc, FW.val]
+  · rename_i b o k _ _ _ _
     split at h
     · rename_i a ha
       split at h
