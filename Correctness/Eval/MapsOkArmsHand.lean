@@ -5,7 +5,7 @@ import Correctness.Eval.MapsOkTac
 
 The arms of `evalPrimArms` that `mo_go` does not close in time: map updates
 that run a closure on a looked-up value (`alter`, `modify`) and the loops
-that insert a list's pairs one by one (`insertMany`, `ofList`). Same
+that insert a list's pairs or keys one by one (`insertMany`, `ofList`). Same
 statements as the generated ones (docs/spikes/mapsok/gen_arms.py skips these
 names); the wrong-arity cases still go to `mo_go`.
 -/
@@ -13,6 +13,9 @@ names); the wrong-arity cases still go to `mo_go`.
 namespace Correctness.Eval.MapsOk
 
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
+
+-- `hG` is unused in the arms that call no closure; every arm keeps one signature.
+set_option linter.unusedVariables false
 
 set_option maxHeartbeats 1000000 in
 theorem arm_map_alter (G : Val → List Val → EvalM Val)
