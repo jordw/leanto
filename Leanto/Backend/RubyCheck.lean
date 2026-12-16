@@ -333,7 +333,7 @@ def seqR : RExpr → Bool
   | .coerce _ _ r => seqR r
   | .prim .list_nil _ [] | .prim .list_cons _ [_, _] | .prim .list_drop _ [_, _]
   | .prim .list_range _ [_] | .prim .list_replicate _ [_, _] | .prim .array_empty _ []
-  | .prim .array_push _ [_, _] => true
+  | .prim .array_push _ [_, _] | .prim .array_to_list _ [_] => true
   | _ => false
 
 /-- The conversion `fn` (`arr`: to an array) is the IR's binding at `t`, on `r`'s value. -/

@@ -332,4 +332,324 @@ theorem arms_sint_stable {ap : Val → List Val → EvalM Val} {w : Nat} {o : St
   exact shape_stable (bits := w) (sintPrim_shape ho ho' h)
 end uint
 
+/-! ## Calls: the IR binds the result at the function's type -/
+
+section calls
+open Correctness.Eval
+variable {p : Program} {s s' : EvalState} {v : Val}
+
+theorem runBodyD_stable {d : Nat} {env : Env} {ret : Ty} {body : List Stmt}
+    (h : runM (runBodyD d env ret body) p s = .ok (v, s')) : Stable ret v := by
+  cases d with
+  | zero => exact (runM_failWith_ne (by simpa [runBodyD, depthExhausted] using h)).elim
+  | succ d =>
+    simp only [runBodyD] at h
+    obtain ⟨fl, s1, -, h⟩ := runM_bind_inv _ _ _ _ _ _ h
+    cases fl with
+    | ret w => obtain ⟨rfl, -⟩ := runM_pure_ok' h; exact stable_coerce _ _
+    | next _ => exact (runM_failWith_ne h).elim
+    | cont _ => exact (runM_failWith_ne h).elim
+
+theorem callFnD_stable {d : Nat} {dec : FnDecl} {vs : List Val}
+    (h : runM (callFnD d dec vs) p s = .ok (v, s')) : Stable dec.ret v := by
+  cases d with
+  | zero => exact (runM_failWith_ne (by simpa [callFnD, depthExhausted] using h)).elim
+  | succ d =>
+    simp only [callFnD] at h
+    obtain ⟨u, s1, -, h⟩ := runM_bind_inv _ _ _ _ _ _ h
+    have key : ∀ s2, runM (tryCatch (runBodyD d (List.map (fun x => (x.1.fst, coerce x.1.snd x.snd))
+        (dec.params.zip vs)) dec.ret dec.body) fun e =>
+          throw { kind := e.kind, msg := e.msg, path := e.path ++ [dec.name.toString] }) p s2 =
+          .ok (v, s') → Stable dec.ret v := by
+      intro s2 h
+      cases hx : runM (runBodyD d (List.map (fun x => (x.1.fst, coerce x.1.snd x.snd))
+          (dec.params.zip vs)) dec.ret dec.body) p s2 with
+      | ok r =>
+        rw [runM_try_ok _ _ p s2 r hx] at h
+        rw [h] at hx
+        exact runBodyD_stable hx
+      | error e =>
+        rw [runM_try_error _ _ p s2 e hx] at h
+        exact (runM_throw_ne h).elim
+    split at h
+    · obtain ⟨u, s2, -, h⟩ := runM_bind_inv _ _ _ _ _ _ h
+      exact (runM_failWith_ne (by assumption)).elim
+    · exact key _ h
+
+theorem runM_read_bind {α : Type} {k : Program → EvalM α} {r' : Res α} :
+    runM (read >>= k) p s = r' → runM (k p) p s = r' := fun h => h
+
+end calls
+
+/-! ## `stableR` and `seqR` are sound -/
+
+theorem stableR_strip (sig : Name → Option Ty) (Γ : TGam) (t : Ty) :
+    ∀ r, stableR sig Γ t r = stableR sig Γ t (stripR r)
+  | .coerce _ _ r => by rw [stableR, stripR]; exact stableR_strip sig Γ t r
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. | .apply .. => rfl
+
+theorem seqR_strip : ∀ r, seqR r = seqR (stripR r)
+  | .coerce _ _ r => by rw [seqR, stripR]; exact seqR_strip r
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. | .apply .. => rfl
+
+theorem chkE_strip' : ∀ (r : RExpr) (e : Expr), chkE r e = true → chkE (stripR r) e = true
+  | .coerce _ _ r, e, h => chkE_strip' r e (by simpa [chkE] using h)
+  | .var .., _, h | .lit .., _, h | .call .., _, h | .prim .., _, h | .field .., _, h
+  | .construct .., _, h | .lam .., _, h | .apply .., _, h => h
+
+def NoCoerce : RExpr → Prop
+  | .coerce .. => False
+  | _ => True
+
+theorem stripR_nocoerce : ∀ r, NoCoerce (stripR r)
+  | .coerce _ _ e => stripR_nocoerce e
+  | .var .. | .lit .. | .call .. | .prim .. | .field .. | .construct .. | .lam .. | .apply .. => trivial
+
+/-- A successful `mapM`: each value is what the function gives of its element, from some state. -/
+theorem mapM_ok_FA {α β : Type} {f : α → EvalM β} {p : Program} :
+    ∀ {xs : List α} {vs : List β} {s s' : EvalState}, runM (xs.mapM f) p s = .ok (vs, s') →
+      Rust.FA (fun x v => ∃ s1 s2, runM (f x) p s1 = .ok (v, s2)) xs vs
+  | [], vs, s, s', h => by
+    simp only [List.mapM_nil] at h
+    obtain ⟨rfl, -⟩ := Correctness.Eval.runM_pure_ok' h
+    exact .nil
+  | x :: xs, vs, s, s', h => by
+    simp only [List.mapM_cons] at h
+    obtain ⟨v, s1, hv, h⟩ := Correctness.Eval.runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨ws, s2, hws, h⟩ := Correctness.Eval.runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rfl, -⟩ := Correctness.Eval.runM_pure_ok' h
+    exact .cons ⟨_, _, hv⟩ (mapM_ok_FA hws)
+
+theorem chkEs_FA' : ∀ (rs : List RExpr) (es : List Expr), chkEs rs es = true →
+    Rust.FA (fun r e => chkE r e = true) rs es
+  | [], [], _ => .nil
+  | r :: rs, e :: es, h => by
+    simp only [chkEs, Bool.and_eq_true] at h
+    exact .cons h.1 (chkEs_FA' rs es h.2)
+  | [], _ :: _, h | _ :: _, [], h => by simp [chkEs] at h
+
+theorem not_stable_list_arr {t : Ty} (ht : tyCls t = (2, 0)) {xs : List Val} : ¬ Stable t (.list xs) := by
+  unfold Stable; rw [coerce_eq_C, ht]; simp [coerceC]
+
+theorem not_stable_arr_list {t : Ty} (ht : tyCls t = (1, 0)) {xs : Array Val} : ¬ Stable t (.array xs) := by
+  unfold Stable; rw [coerce_eq_C, ht]; simp [coerceC]
+
+/-- The evaluation of a primitive's operands, from the IR's `evalExprD`. -/
+theorem ir_prim_ops {d : Nat} {env : Env} {op : Prim} {bs : List Expr} {p : Program} {s s' : EvalState}
+    {v : Val} (h1 : op ≠ .bool_and) (h2 : op ≠ .bool_or)
+    (h : runM (evalExprD (d + 1) env (.prim op bs)) p s = .ok (v, s')) :
+    ∃ vs s1 s2, Rust.FA (fun e w => ∃ s1 s2, runM (evalExprD d env e) p s1 = .ok (w, s2)) bs vs ∧
+      runM (evalPrimArms (applyValD d) op vs) p s1 = .ok (v, s2) := by
+  rw [Correctness.Target.TS.evalExprD_prim_gen h1 h2] at h
+  obtain ⟨vs, s1, hm, h⟩ := Correctness.Eval.runM_bind_inv _ _ _ _ _ _ h
+  exact ⟨vs, s1, s', mapM_ok_FA hm, Correctness.Eval.evalPrim_ok _ _ _ _ _ _ _ h⟩
+
+theorem FA_nil_inv {α β : Type} {r : α → β → Prop} {bs : List β} (h : Rust.FA r [] bs) : bs = [] := by
+  cases h; rfl
+
+theorem FA_one_inv {α β : Type} {r : α → β → Prop} {a : α} {bs : List β} (h : Rust.FA r [a] bs) :
+    ∃ b, bs = [b] ∧ r a b := by
+  cases h with | cons h1 h2 => cases h2; exact ⟨_, rfl, h1⟩
+
+theorem FA_two_inv {α β : Type} {r : α → β → Prop} {a a' : α} {bs : List β} (h : Rust.FA r [a, a'] bs) :
+    ∃ b b', bs = [b, b'] ∧ r a b ∧ r a' b' := by
+  cases h with | cons h1 h2 => cases h2 with | cons h3 h4 => cases h4; exact ⟨_, _, rfl, h1, h3⟩
+
+theorem FA_three_inv {α β : Type} {r : α → β → Prop} {a a' a'' : α} {bs : List β}
+    (h : Rust.FA r [a, a', a''] bs) : ∃ b b' b'', bs = [b, b', b''] ∧ r a b ∧ r a' b' ∧ r a'' b'' := by
+  cases h with | cons h1 h2 => cases h2 with | cons h3 h4 => cases h4 with
+    | cons h5 h6 => cases h6; exact ⟨_, _, _, rfl, h1, h3, h5⟩
+
+theorem FA_trans {α β γ : Type} {r : α → β → Prop} {q : β → γ → Prop} :
+    ∀ {as : List α} {bs : List β} {cs : List γ}, Rust.FA r as bs → Rust.FA q bs cs →
+      Rust.FA (fun a c => ∃ b, r a b ∧ q b c) as cs
+  | _, _, _, .nil, .nil => .nil
+  | _, _, _, .cons h1 h2, .cons h3 h4 => .cons ⟨_, h1, h3⟩ (FA_trans h2 h4)
+
+/-- **What `stableR` accepts is stable**: in an environment whose `Γ` locals are stable at
+their types, the IR value of an expression `stableR` accepts at `t` is stable at `t`. -/
+theorem stableR_sound {p : Program} {Γ : TGam} {t : Ty} :
+    ∀ (d : Nat) {env : Env} {r : RExpr} {e : Expr} {v : Val} {s s' : EvalState}, EnvT Γ env →
+      chkE r e = true → stableR (progSig p) Γ t r = true →
+      runM (evalExprD d env e) p s = .ok (v, s') → Stable t v
+  | 0, env, r, e, v, s, s', _, _, _, h =>
+    (Correctness.Eval.runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+  | d + 1, env, r, e, v, s, s', hT, hc, hs, h => by
+    rw [stableR_strip] at hs
+    have hc' := chkE_strip' r e hc
+    have hnd := stripR_nocoerce r
+    generalize stripR r = r' at hc' hs hnd
+    by_cases h0 : tyCls t = (0, 0)
+    · exact coerce_none h0 v
+    have h0' : (tyCls t == (0, 0)) = false := by simpa using h0
+    cases r' with
+    | coerce => exact hnd.elim
+    | var x id =>
+      cases e <;> simp [chkE] at hc'
+      subst hc'
+      simp only [stableR, h0', Bool.false_or] at hs
+      have hl := Correctness.Target.TS.ir_var_inv h
+      cases hg : Γ.lookup x with
+      | none => simp [hg] at hs
+      | some t' =>
+        simp only [hg, beq_iff_eq] at hs
+        exact (hT x v (lookup_mem hl) t' hg).cls hs
+    | lit l txt pr =>
+      cases e <;> simp [chkE] at hc'
+      have := Rust.litEq_eq _ _ hc'; subst this
+      simp only [evalExprD] at h
+      obtain ⟨rfl, -⟩ := Correctness.Eval.runM_pure_ok' h
+      simp only [stableR, h0', Bool.false_or] at hs
+      cases l with
+      | nat n =>
+        simp only [litStab, Bool.and_eq_true, bne_iff_ne, ne_eq] at hs
+        unfold Stable; rw [coerce_eq_C]
+        rcases hk : tyCls t with ⟨_ | _ | _ | _ | _ | k, b⟩ <;> simp_all [coerceC, litVal]
+      | _ => exact stable_notNum (by simp [NotNum, litVal]) (by simp [IsList, litVal]) (by simp [IsArr, litVal])
+    | call f id args =>
+      cases e <;> simp [chkE] at hc'
+      rename_i g bs
+      obtain ⟨rfl, -⟩ := hc'
+      simp only [stableR, h0', Bool.false_or] at hs
+      cases hsig : progSig p f with
+      | none => simp [hsig] at hs
+      | some rt =>
+        simp only [hsig, beq_iff_eq] at hs
+        simp only [progSig, Option.map_eq_some_iff] at hsig
+        obtain ⟨dec, hdec, rfl⟩ := hsig
+        simp only [evalExprD] at h
+        obtain ⟨vs, s1, -, h⟩ := Correctness.Eval.runM_bind_inv _ _ _ _ _ _ h
+        have h := runM_read_bind h
+        simp only [hdec] at h
+        exact (callFnD_stable h).cls hs
+    | prim op form args =>
+      cases e <;> simp [chkE] at hc'
+      rename_i op' bs
+      obtain ⟨rfl, hcs⟩ := hc'
+      have hfa := chkEs_FA' _ _ hcs
+      unfold stableR at hs
+      simp only [h0', Bool.false_or] at hs
+      split at hs <;> (try simp at hs) <;> rename_i heq <;> cases heq
+      · -- list_nil
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        cases FA_nil_inv hfa; cases FA_nil_inv hvs
+        exact stable_list hs (arms_list_nil' ha)
+      · -- list_drop
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact stable_list hs (arms_list_drop ha)
+      · -- list_range
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, rfl, -⟩ := FA_one_inv hfa
+        obtain ⟨w1, rfl, -⟩ := FA_one_inv hvs
+        exact stable_list hs (arms_list_range ha)
+      · -- list_replicate
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact stable_list hs (arms_list_replicate ha)
+      · -- array_empty
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        cases FA_nil_inv hfa; cases FA_nil_inv hvs
+        exact stable_arr hs (arms_array_empty' ha)
+      · -- array_push
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact stable_arr hs (arms_array_push ha)
+      · -- list_cons
+        rename_i hd tl
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, b2, rfl, -, hb2⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, ⟨s3, s4, hw2⟩⟩ := FA_two_inv hvs
+        rcases arms_list_cons ha with ⟨hl, hv⟩ | ⟨hl, hv⟩
+        · rcases hs with hw | hst
+          · exact stable_seq_wide (by simpa using hw) (Or.inl hv)
+          · have := stableR_sound d hT hb2 hst hw2
+            obtain ⟨xs, rfl⟩ := hl
+            refine stable_list ?_ hv
+            intro h2; exact not_stable_list_arr h2 this
+        · rcases hs with hw | hst
+          · exact stable_seq_wide (by simpa using hw) (Or.inr hv)
+          · have := stableR_sound d hT hb2 hst hw2
+            obtain ⟨xs, rfl⟩ := hl
+            refine stable_arr ?_ hv
+            intro h2; exact not_stable_arr_list h2 this
+      · -- panic_unless
+        rename_i a b c
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+        obtain ⟨b1, b2, b3, rfl, -, -, hb3⟩ := FA_three_inv hfa
+        obtain ⟨w1, w2, w3, rfl, -, -, ⟨s3, s4, hw3⟩⟩ := FA_three_inv hvs
+        rw [arms_panic_unless ha]
+        exact stableR_sound d hT hb3 hs hw3
+      · -- uint
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by simp) (by simp) h
+        exact arms_uint_stable (by simpa using hs) ha
+      · -- sint
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by simp) (by simp) h
+        exact arms_sint_stable (by simp_all) (by simp_all) ha
+    | field => simp [stableR, h0'] at hs
+    | construct => simp [stableR, h0'] at hs
+    | lam => simp [stableR, h0'] at hs
+    | apply => simp [stableR, h0'] at hs
+
+theorem arms_array_to_list {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState} {a v : Val}
+    (hr : runM (evalPrimArms ap .array_to_list [a]) p s = .ok (v, s')) : IsList v ∨ IsArr v := by
+  unfold evalPrimArms at hr; dsimp only at hr
+  cases a <;> simp only at hr <;> first
+    | exact (Correctness.Eval.runM_failWith_ne hr).elim
+    | (obtain ⟨rfl, -⟩ := Correctness.Eval.runM_pure_ok' hr; first | exact Or.inl ⟨_, rfl⟩ | exact Or.inr ⟨_, rfl⟩)
+
+/-- **What `seqR` accepts is a sequence** (so `Rt.as_array` of it is the IR's binding). -/
+theorem seqR_sound {p : Program} :
+    ∀ {d : Nat} {env : Env} {r : RExpr} {e : Expr} {v : Val} {s s' : EvalState},
+      chkE r e = true → seqR r = true → runM (evalExprD d env e) p s = .ok (v, s') → IsList v ∨ IsArr v
+  | 0, env, r, e, v, s, s', _, _, h =>
+    (Correctness.Eval.runM_failWith_ne (by simpa [evalExprD, depthExhausted] using h)).elim
+  | d + 1, env, r, e, v, s, s', hc, hs, h => by
+    rw [seqR_strip] at hs
+    have hc' := chkE_strip' r e hc
+    have hnd := stripR_nocoerce r
+    generalize stripR r = r' at hc' hs hnd
+    cases r' with
+    | coerce => exact hnd.elim
+    | prim op form args =>
+      cases e <;> simp [chkE] at hc'
+      rename_i op' bs
+      obtain ⟨rfl, hcs⟩ := hc'
+      have hfa := chkEs_FA' _ _ hcs
+      unfold seqR at hs
+      split at hs <;> (try simp at hs) <;> rename_i heq <;> cases heq <;>
+        obtain ⟨vs, s1, s2, hvs, ha⟩ := ir_prim_ops (by decide) (by decide) h
+      · cases FA_nil_inv hfa; cases FA_nil_inv hvs; exact Or.inl (arms_list_nil' ha)
+      · obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        rcases arms_list_cons ha with ⟨-, hv⟩ | ⟨-, hv⟩
+        · exact Or.inl hv
+        · exact Or.inr hv
+      · obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact Or.inl (arms_list_drop ha)
+      · obtain ⟨b1, rfl, -⟩ := FA_one_inv hfa
+        obtain ⟨w1, rfl, -⟩ := FA_one_inv hvs
+        exact Or.inl (arms_list_range ha)
+      · obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact Or.inl (arms_list_replicate ha)
+      · cases FA_nil_inv hfa; cases FA_nil_inv hvs; exact Or.inr (arms_array_empty' ha)
+      · obtain ⟨b1, b2, rfl, -, -⟩ := FA_two_inv hfa
+        obtain ⟨w1, w2, rfl, -, -⟩ := FA_two_inv hvs
+        exact Or.inr (arms_array_push ha)
+      · obtain ⟨b1, rfl, -⟩ := FA_one_inv hfa
+        obtain ⟨w1, rfl, -⟩ := FA_one_inv hvs
+        exact arms_array_to_list ha
+    | var => simp [seqR] at hs
+    | lit => simp [seqR] at hs
+    | call => simp [seqR] at hs
+    | field => simp [seqR] at hs
+    | construct => simp [seqR] at hs
+    | lam => simp [seqR] at hs
+    | apply => simp [seqR] at hs
+
 end Correctness.Target.Ruby
