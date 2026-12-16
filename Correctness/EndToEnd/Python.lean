@@ -121,12 +121,22 @@ theorem py_end_to_end {p : Program} {trees : Std.HashMap Name PFn} {S : Std.Hash
   · intro op hop
     exact pyLink_of_linked (hprims op hop)
 
-/-- The encoding of Lean values meets `py_end_to_end`'s premise: a parameter of a list type
-gets a list (a covered type is never an array). -/
-theorem encs_seq : ∀ (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy)),
-    Leanto.Denote.ofParams params = some Γ → ∀ (a : Leanto.Denote.Ts (Γ.map Prod.snd)),
+/-- The encoding of a Lean value at a parameter of a list or an array type is a list or an
+array: what `py_end_to_end` asks of its arguments. -/
+theorem enc_seq {M : Leanto.Denote.TyMap} {t : Ty} {u : Leanto.Denote.STy} (hu : Leanto.Denote.ofTy t = some u)
+    (x : u.T M) : KV (coerceKind t) (Leanto.Denote.enc M u x) := by
+  cases t <;> simp only [coerceKind, KV] <;> first
+    | trivial
+    | (simp only [Leanto.Denote.ofTy] at hu
+       obtain ⟨u', -, rfl⟩ := Option.map_eq_some_iff.mp hu
+       first
+         | exact .inr (.inl ⟨_, rfl⟩)
+         | exact .inr (.inr ⟨_, rfl⟩))
+
+theorem encs_seq {M : Leanto.Denote.TyMap} : ∀ (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy)),
+    Leanto.Denote.ofParams params = some Γ → ∀ (a : Leanto.Denote.Ts M (Γ.map Prod.snd)),
       FA (fun (t : Ty) v => KV (coerceKind t) v) (params.map (·.2))
-        (Correctness.Transcription.encs (Γ.map Prod.snd) a)
+        (Leanto.Denote.encs M (Γ.map Prod.snd) a)
   | [], Γ, h, a => by
     simp only [Leanto.Denote.ofParams, Option.some.injEq] at h
     subst h
@@ -137,49 +147,43 @@ theorem encs_seq : ∀ (params : List (String × Ty)) (Γ : List (String × Lean
     · rename_i u us hu hus
       simp only [Option.some.injEq] at h
       subst h
-      refine .cons ?_ (encs_seq ps us hus a.2)
-      cases t <;> simp only [coerceKind, KV] <;> first
-        | trivial
-        | (simp only [Leanto.Denote.ofTy] at hu
-           first
-             | (cases hu)
-             | (obtain ⟨u', -, rfl⟩ := Option.map_eq_some_iff.mp hu
-                exact .inr (.inl ⟨_, rfl⟩)))
+      exact .cons (enc_seq hu a.1) (encs_seq ps us hus a.2)
     · cases h
 
-theorem encs_seq' (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy))
+theorem encs_seq' {M : Leanto.Denote.TyMap} (params : List (String × Ty)) (Γ : List (String × Leanto.Denote.STy))
     (hΓ : Leanto.Denote.ofParams params = some Γ) :
-    ∀ (ps : List Leanto.Denote.STy), Γ.map Prod.snd = ps → ∀ (a : Leanto.Denote.Ts ps),
-      FA (fun (t : Ty) v => KV (coerceKind t) v) (params.map (·.2)) (Correctness.Transcription.encs ps a) := by
+    ∀ (ps : List Leanto.Denote.STy), Γ.map Prod.snd = ps → ∀ (a : Leanto.Denote.Ts M ps),
+      FA (fun (t : Ty) v => KV (coerceKind t) v) (params.map (·.2)) (Leanto.Denote.encs M ps a) := by
   intro ps h a
   subst h
   exact encs_seq params Γ hΓ a
 
 /-- **Python, end to end, with no hypothesis** for a function whose transcription
 is a denotation (as `go_end_to_end_den`, Correctness/EndToEnd/Go.lean): the encoded
-arguments meet the premise on lists (`encs_seq`). -/
+arguments meet the premise on lists and arrays (`encs_seq`). -/
 theorem py_end_to_end_den {p : Program} {trees : Std.HashMap Name PFn} {S : Std.HashSet Name} {f : Name}
-    {G : Leanto.Denote.Fns} {sem : Leanto.Denote.FnSem} (hS : pyOkSetValid p trees S = true)
-    (hok : pyE2eOk p S f = true)
+    {U : Leanto.Denote.Univ} {G : Leanto.Denote.Fns U} {sem : Leanto.Denote.FnSem U}
+    (hS : pyOkSetValid p trees S = true) (hok : pyE2eOk p S f = true)
     (hG : Correctness.Transcription.GOk p G) (hf : G f = some sem)
-    {fn : Leanto.Denote.Ts sem.ps → sem.r.T} (hval : fn = sem.fn) :
+    {fn : Leanto.Denote.Ts U.M sem.ps → sem.r.T U.M} (hval : fn = sem.fn) :
     ∃ pf dec, pyGP trees S f = some pf ∧ p.fns[f]? = some dec ∧
       (∀ a fuel,
         evalCallP p (pyGP trees S) pf
-            (List.zipWith coerce (dec.params.map (·.2)) (Correctness.Transcription.encs sem.ps a)) fuel =
-          evalCall p f (Correctness.Transcription.encs sem.ps a) fuel) ∧
+            (List.zipWith coerce (dec.params.map (·.2)) (Leanto.Denote.encs U.M sem.ps a)) fuel =
+          evalCall p f (Leanto.Denote.encs U.M sem.ps a) fuel) ∧
       (∀ a fuel v,
         evalCallP p (pyGP trees S) pf
-            (List.zipWith coerce (dec.params.map (·.2)) (Correctness.Transcription.encs sem.ps a)) fuel = .ok v →
-          v = Correctness.Transcription.enc sem.r (fn a)) ∧
+            (List.zipWith coerce (dec.params.map (·.2)) (Leanto.Denote.encs U.M sem.ps a)) fuel = .ok v →
+          v = Leanto.Denote.enc U.M sem.r (fn a)) ∧
       (∀ g ∈ reach p f, ∃ pg, pyGP trees S g = some pg) ∧
       (∀ op ∈ primsOf p (reach p f), PyLink op) := by
   obtain ⟨pf, dec, hgp, hd, heq, hv, hr, hl⟩ :=
     py_end_to_end (F := LeanFn.ofSem sem fn) hS hok hval (transcription_faithful hG hf fn)
   -- the parameters' covered types are `sem.ps`
   have hpar : ∀ a, FA (fun (t : Ty) v => KV (coerceKind t) v) (dec.params.map (·.2))
-      (Correctness.Transcription.encs sem.ps a) := by
-    obtain ⟨dec', hd', g, hden, -⟩ := hG f sem hf
+      (Leanto.Denote.encs U.M sem.ps a) := by
+    obtain ⟨-, hG⟩ := hG
+    obtain ⟨dec', hd', G', -, g, hden, -⟩ := hG f sem hf
     rw [hd] at hd'
     cases hd'
     unfold Leanto.Denote.denFn at hden
