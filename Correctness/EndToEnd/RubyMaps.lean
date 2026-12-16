@@ -261,4 +261,114 @@ theorem rlink_map_erase : RLMapErase := by
   obtain ⟨hI', ⟨g, hg, he⟩, hk'⟩ := rbMapErase_spec vnil ha.inv ha.den hr
   exact ⟨_, g, rfl, ⟨hI', hg, (ha.rep.erase hk).heq he, ha.closed⟩, hk'⟩
 
+/-! ## Union -/
+
+theorem lookup_none_of_pairwise {k : Key} {v : Val} {l : List (Key × Val)}
+    (h : ∀ q ∈ l, ((k, v).1 == q.1) = false) : l.lookup k = none := by
+  induction l with
+  | nil => rfl
+  | cons q l ih =>
+    obtain ⟨a, b⟩ := q
+    have h1 := h (a, b) (List.mem_cons_self ..)
+    simp only [beq_eq_false_iff_ne, ne_eq] at h1
+    simp only [List.lookup_cons, show (k == a) = false from beq_eq_false_iff_ne.mpr h1]
+    exact ih fun q hq => h q (List.mem_cons_of_mem _ hq)
+
+/-- Inserting a list's pairs, under `Closed`: `insertNorm` is `insert`, and a key reads as
+its pair in the list (the first; keys distinct), else as before. -/
+theorem fold_insertNorm {S : Key → Prop} (hc : Closed S) : ∀ (l : List (Key × Val)),
+    l.Pairwise (fun a b => (a.1 == b.1) = false) → (∀ q ∈ l, S q.1) →
+    ∀ (acc : Std.HashMap.Raw Key Val), acc.WF → (∀ k, k ∈ acc → S k) →
+    let r := l.foldl (fun acc q => insertNorm acc q.1 q.2) acc
+    r.WF ∧ (∀ k, k ∈ r → S k) ∧ ∀ k, r[k]? = (l.lookup k).or acc[k]?
+  | [], _, _, acc, hw, hS => ⟨hw, hS, fun k => by simp⟩
+  | q :: l, hd, hl, acc, hw, hS => by
+    obtain ⟨k1, x1⟩ := q
+    have hq : S k1 := hl _ (List.mem_cons_self ..)
+    have hins : insertNorm acc k1 x1 = acc.insert k1 x1 := by
+      unfold insertNorm; rw [mapKeyIn_closed hw hS hc hq]
+    have hd' := List.pairwise_cons.mp hd
+    simp only [List.foldl_cons, hins]
+    obtain ⟨hw', hS', hg⟩ := fold_insertNorm hc l hd'.2 (fun q hq' => hl q (List.mem_cons_of_mem _ hq'))
+      (acc.insert k1 x1) hw.insert (fun k hk => by
+        rcases (Std.HashMap.Raw.mem_insert hw).mp hk with e | e
+        · rw [beq_iff_eq] at e; subst e; exact hq
+        · exact hS k e)
+    refine ⟨hw', hS', fun k => ?_⟩
+    rw [hg k, Std.HashMap.Raw.getElem?_insert hw, List.lookup_cons]
+    by_cases e : k = k1
+    · subst e
+      rw [lookup_none_of_pairwise hd'.1]
+      simp
+    · simp [beq_eq_false_iff_ne.mpr e, beq_eq_false_iff_ne.mpr (Ne.symm e)]
+
+theorem lookup_iff_mem : ∀ (l : List (Key × Val)), l.Pairwise (fun a b => (a.1 == b.1) = false) →
+    ∀ k v, l.lookup k = some v ↔ (k, v) ∈ l
+  | [], _, k, v => by simp
+  | (a, b) :: l, hd, k, v => by
+    have hd' := List.pairwise_cons.mp hd
+    rw [List.lookup_cons, List.mem_cons]
+    by_cases e : k = a
+    · subst e
+      simp only [BEq.rfl, Option.some.injEq, Prod.mk.injEq, true_and]
+      constructor
+      · intro h; exact .inl h.symm
+      · rintro (h | h)
+        · exact h.symm
+        · have := hd'.1 (k, v) h; simp at this
+    · simp only [beq_eq_false_iff_ne.mpr e, Prod.mk.injEq, e, false_and, false_or]
+      exact lookup_iff_mem l hd'.2 k v
+
+/-- A well-formed map's list of pairs, looked up, is the map. -/
+theorem lookup_toList {n : Std.HashMap.Raw Key Val} (hw : n.WF) (k : Key) : n.toList.lookup k = n[k]? := by
+  apply Option.ext
+  intro v
+  rw [lookup_iff_mem _ (Std.HashMap.Raw.distinct_keys_toList hw),
+    Std.HashMap.Raw.mem_toList_iff_getElem?_eq_some hw]
+
+theorem union_run {ap : Val → List Val → EvalM Val} {p : Program} {s s' : EvalState}
+    {m n : Std.HashMap.Raw Key Val} {v : Val}
+    (h : runM (evalPrim ap .map_union [.map m, .map n]) p s = .ok (v, s')) :
+    v = .map (n.toList.foldl (fun acc q => insertNorm acc q.1 q.2) m) := by
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1
+  simp only [pure_bind, List.forIn_pure_yield_eq_foldl] at h1
+  exact (runM_pure_ok' h1).1
+
+def RLMapUnion : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (ao bo : RMap R Val)
+    (ha hb : RH R Val) (m n : Std.HashMap.Raw Key Val) (vnil : Val),
+    MapArg rk S H ao ha m → MDen H bo hb → MRep rk S hb n →
+    ∀ v, (∃ ap p s s', runM (evalPrim ap .map_union [.map m, .map n]) p s = .ok (v, s')) →
+    (∃ k r, rbMapUnion vnil k ao bo H = some r) ∧
+    ∀ k mo' H', rbMapUnion vnil k ao bo H = some (mo', H') →
+      ∃ m' g, v = .map m' ∧ MapArg rk S H' mo' g m' ∧ Keeps H H'
+
+theorem rlink_map_union : RLMapUnion := by
+  intro R _ rk S H ao bo ha hb m n vnil hA hDb hRb v ⟨ap, p, s, s', hrun⟩
+  have hv := union_run hrun
+  subst hv
+  refine ⟨rbMapUnion_total vnil hA.inv hA.den hDb, fun k mo' H' hr => ?_⟩
+  obtain ⟨hI', ⟨g, hg, he⟩, hk'⟩ := rbMapUnion_spec vnil hA.inv hA.den hDb hr
+  obtain ⟨hw, hS, hget⟩ := fold_insertNorm hA.closed n.toList (Std.HashMap.Raw.distinct_keys_toList hRb.wf)
+    (fun q hq => hRb.keys q.1 (raw_mem_of_toList hRb.wf hq)) m hA.rep.wf hA.rep.keys
+  refine ⟨_, g, rfl, ⟨hI', hg, ⟨hw, fun k hk => ?_, hS, hA.rep.inj, fun r hs => ?_⟩, hA.closed⟩, hk'⟩
+  · rw [he, hget k, lookup_toList hRb.wf, hRb.get k hk, hA.rep.get k hk]
+  · rw [he] at hs
+    cases hbr : hGet hb r with
+    | some y => exact hRb.rkeys r (by rw [hbr]; rfl)
+    | none => rw [hbr] at hs; exact hA.rep.rkeys r hs
+
 end Correctness.EndToEnd
+
+/-- info: 'Correctness.EndToEnd.rlink_map_union' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.rlink_map_union
+
+/-- info: 'Correctness.EndToEnd.rlink_map_insert' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.rlink_map_insert
+
+/-- info: 'Correctness.EndToEnd.rlink_map_get_d' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.rlink_map_get_d

@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyMisc
+import Correctness.EndToEnd.RubyMaps
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -52,6 +52,14 @@ What each primitive's spelling calls:
   (RubySInt.lean). Each is stated for `IntN` arguments, values in the width's range.
 * `char_val`: `String#ord`; `string_to_utf8`: `String#bytes`; `n53_to_nat`: the operand;
   `list_get_bang`: the runtime's function, branch by branch (RubyMisc.lean).
+* `map_empty`, `map_insert`, `map_get_d`, `map_get`, `map_contains`, `map_erase`,
+  `map_union`: the runtime's functions on a frozen `Hash` or a `PMap` version
+  (Correctness/Runtime/RubyPMap.lean proves them, every version keeping its map), related
+  to the evaluator's `Std.HashMap.Raw` (RubyMaps.lean, `MRep`). Stated under hypotheses
+  the end-to-end theorem does not discharge: the evaluator's map is `WF`; its keys and
+  the key looked up are of one kind (`Closed`: `mapKeyIn` converts nothing, so a map
+  keyed by literals the evaluator re-kinds is not covered); Ruby's `eql?` tells them
+  apart. Only lookups are claimed, not iteration order.
 * `uint<w>_<op>` at 8, 16, 32 and 64 bits, every op but the conversions to `IntN`: the
   backend's `Integer` templates, `+ - * << ~` masked with `& (2^w - 1)`, `& | ^ >> == < <=`
   bare, `Rt.nat_div`, `Rt.nat_mod`, `to_nat` the operand itself, `of_nat` the masked
@@ -179,6 +187,13 @@ def RubyLink : Prim → Prop
   | .string_to_utf8 => RLStringToUtf8
   | .n53_to_nat => RLN53ToNat
   | .list_get_bang => RLListGetBang
+  | .map_empty => RLMapEmpty
+  | .map_insert => RLMapInsert
+  | .map_get_d => RLMapGetD
+  | .map_get => RLMapGet
+  | .map_contains => RLMapContains
+  | .map_erase => RLMapErase
+  | .map_union => RLMapUnion
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -640,6 +655,13 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case string_to_utf8 => exact rlink_string_to_utf8
   case n53_to_nat => exact rlink_n53_to_nat
   case list_get_bang => exact rlink_list_get_bang
+  case map_empty => exact rlink_map_empty
+  case map_insert => exact rlink_map_insert
+  case map_get_d => exact rlink_map_get_d
+  case map_get => exact rlink_map_get
+  case map_contains => exact rlink_map_contains
+  case map_erase => exact rlink_map_erase
+  case map_union => exact rlink_map_union
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨
