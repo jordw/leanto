@@ -1,6 +1,7 @@
 import Correctness.Target.TS.Mono
 import Leanto.IR.Eval
 import Leanto.Backend.TSLower
+import Leanto.Backend.TSCheck
 
 /-!
 # IR values and their TypeScript representations (proofs-0.8, link 3)
@@ -53,6 +54,30 @@ theorem mem_ctorLabels {ty : Types} {n : Name} {d : TypeDecl} (h : ty.get? n = s
   simp only [List.mem_flatMap, List.mem_map]
   exact ⟨(n, d), this, c, hc, rfl⟩
 
+namespace K
+open Leanto.Backend.TS.Check (Kind)
+
+/-- The fact a kind states of a host value. -/
+def KOk : Kind → TVal → Prop
+  | .any, _ => True
+  | .solid, t => t ≠ .null ∧ t ≠ .undef
+  | .ubig b, t => ∃ i : Int, t = .big i ∧ 0 ≤ i ∧ i < 2 ^ b
+  | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
+  | .lst, t => ∃ xs, t = chainOf xs
+  | .jarr, t => ∃ xs, t = .arr xs
+  | .opt, t => t = .obj (some "none") [] ∨ ∃ x, t = .obj (some "some") [("val", x)]
+  | .unbound, _ => False
+
+/-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
+only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
+kind of a variable a `match` reads as a list says the IR value is one.) -/
+def KV : Kind → Val → Prop
+  | .lst, v => ∃ xs, v = .list xs
+  | .opt, v => ∃ o, v = .opt o
+  | _, _ => True
+
+end K
+
 mutual
 inductive Rep (ty : Types) : Val → TVal → Prop
   | nat (n : Nat) : Rep ty (.nat n) (.big n)
@@ -96,9 +121,12 @@ inductive RepL (ty : Types) : List Val → List TVal → Prop
 
 inductive RepF (ty : Types) : List (String × Val) → List (String × TVal) → Prop
   | nil : RepF ty [] []
+  /-- Each field holds a value of the kind of its name (`fieldKind`: a construction checks it). -/
   | cons {n : String} {v : Val} {t : TVal} {vs : List (String × Val)} {ts : List (String × TVal)}
       (hn : n ≠ "tag_") :
-      Rep ty v t → RepF ty vs ts → RepF ty ((n, v) :: vs) ((Leanto.Backend.Common.fieldId n, t) :: ts)
+      Rep ty v t → K.KOk (Leanto.Backend.TS.Check.fieldKind ty n) t →
+      K.KV (Leanto.Backend.TS.Check.fieldKind ty n) v →
+      RepF ty vs ts → RepF ty ((n, v) :: vs) ((Leanto.Backend.Common.fieldId n, t) :: ts)
 end
 
 /-- The IR's bindings and the host's: the same names in the same order, each value
@@ -232,7 +260,7 @@ theorem RepF.lookup {ty : Types} {fs : List (String × Val)} {tfs : List (String
   | cons p fs ih =>
     obtain ⟨m, v⟩ := p
     cases h with
-    | @cons _ _ t _ ts hm hv h' =>
+    | @cons _ _ t _ ts hm hv _ _ h' =>
       by_cases hnm : m = f
       · subst hnm
         rw [lookup_cons_eq] at hw
@@ -243,6 +271,38 @@ theorem RepF.lookup {ty : Types} {fs : List (String × Val)} {tfs : List (String
           fun heq => hnm (fieldId_inj hm hf heq)
         rw [lookup_cons_ne hne]
         exact ih h' hw
+
+/-- `RepF.lookup`, with the kind of the field's name (`fieldKind`). -/
+theorem RepF.lookupK {ty : Types} {fs : List (String × Val)} {tfs : List (String × TVal)}
+    (h : RepF ty fs tfs) {f : String} (hf : f ≠ "tag_") {w : Val} (hw : fs.lookup f = some w) :
+    ∃ tw, tfs.lookup (Leanto.Backend.Common.fieldId f) = some tw ∧ Rep ty w tw ∧
+      K.KOk (Leanto.Backend.TS.Check.fieldKind ty f) tw ∧ K.KV (Leanto.Backend.TS.Check.fieldKind ty f) w := by
+  induction fs generalizing tfs with
+  | nil => simp [List.lookup] at hw
+  | cons p fs ih =>
+    obtain ⟨m, v⟩ := p
+    cases h with
+    | @cons _ _ t _ ts hm hv hk hkv h' =>
+      by_cases hnm : m = f
+      · subst hnm
+        rw [lookup_cons_eq] at hw
+        cases hw
+        exact ⟨t, lookup_cons_eq _ _ _, hv, hk, hkv⟩
+      · rw [lookup_cons_ne hnm] at hw
+        have hne : ¬ Leanto.Backend.Common.fieldId m = Leanto.Backend.Common.fieldId f :=
+          fun heq => hnm (fieldId_inj hm hf heq)
+        rw [lookup_cons_ne hne]
+        exact ih h' hw
+
+/-- The names the host forms of lists and options use hold values of kind `any`. -/
+theorem fieldKind_head (ty : Types) : Leanto.Backend.TS.Check.fieldKind ty "head" = .any := by
+  unfold Leanto.Backend.TS.Check.fieldKind; simp
+
+theorem fieldKind_tail (ty : Types) : Leanto.Backend.TS.Check.fieldKind ty "tail" = .any := by
+  unfold Leanto.Backend.TS.Check.fieldKind; simp
+
+theorem fieldKind_val (ty : Types) : Leanto.Backend.TS.Check.fieldKind ty "val" = .any := by
+  unfold Leanto.Backend.TS.Check.fieldKind; simp
 
 /-- The binding of a value at a type: the IR converts a list to an array and back
 at a binding of the other kind, and widens a numeral at a fixed width. Neither happens at

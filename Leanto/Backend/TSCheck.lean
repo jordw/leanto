@@ -72,6 +72,28 @@ def paramKind (t : Ty) : Kind :=
   | .array _ => .jarr
   | _ => .any
 
+/-- The kind a field of type `t` holds: a list, an option or an array (its host form). -/
+def fieldTyKind : Ty → Kind
+  | .list _ => .lst
+  | .option _ => .opt
+  | .array _ => .jarr
+  | _ => .any
+
+/-- The kind of the values a field named `f` holds: the one every declared field of that name
+agrees on (`any` if they differ, or for a name the host forms of lists and options use). A
+record's representation states it of each field (`RepF`), and a construction is checked at
+it, so it holds whatever this function says: it decides only what is accepted. -/
+def fieldKind (types : Std.HashMap Name TypeDecl) (f : String) : Kind :=
+  if f == "head" || f == "tail" || f == "val" || f == "tag_" then .any else
+  let ks : List Kind := types.toList.flatMap fun (_, d) => match d with
+    | .struct _ _ fl => fl.filterMap fun fd => if fd.name == f then some (fieldTyKind fd.ty) else none
+    | .union _ _ cs => cs.flatMap fun c =>
+        c.fields.filterMap fun fd => if fd.name == f then some (fieldTyKind fd.ty) else none
+    | .enum .. => []
+  match ks with
+  | k :: rest => if rest.all (· == k) then k else .any
+  | [] => .any
+
 /-- The widths the IR evaluates (`uops`, `sops`). -/
 def widthOk (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
 
@@ -259,7 +281,7 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
     | _ => false
   | .field e f => match strip t with
     | .member t' g => f == g && f != "fst" && f != "snd" && f != "val" && f != "tag_" &&
-      (k == .any && chkE cx .any t' e)
+      ((fieldKind cx.types f).le k && chkE cx .any t' e)
     | _ => false
   | .construct tn c fs => Kind.solid.le k && match strip t with
     | .obj tag ps => consOk cx tn c tag && chkFs cx ps fs
@@ -386,7 +408,8 @@ def chkEsK (cx : CCx) : List Kind → List TExpr → List Expr → Bool
 /-- An object's properties are the fields of a construct, in order. -/
 def chkFs (cx : CCx) : List (String × TExpr) → List (String × Expr) → Bool
   | [], [] => true
-  | (n, t) :: ps, (m, e) :: fs => n == m && n != "tag_" && chkE cx .any t e && chkFs cx ps fs
+  | (n, t) :: ps, (m, e) :: fs =>
+    n == m && n != "tag_" && chkE cx (fieldKind cx.types n) t e && chkFs cx ps fs
   | _, _ => false
 end
 
@@ -600,10 +623,29 @@ end
 /-- An expression of option type that is an IR option with a tagged host value, given the
 kinds of the variables bound so far (a guess: `chkE` checks): `some x`, `none`, a variable
 of kind `opt`, or a call of a function whose result is of kind `opt`. -/
-def optish (acc : List (String × Kind)) (t : Ty) : Expr → Bool
+def optish (types : Std.HashMap Name TypeDecl) (acc : List (String × Kind)) (t : Ty) : Expr → Bool
   | .var y => (t matches .option _) && acc.lookup y == some .opt
   | .prim op _ => (t matches .option _) && (op == .option_some || op == .option_none)
+  | .field _ f => (t matches .option _) && fieldKind types f == .opt
   | _ => false
+
+mutual
+/-- The expressions a block assigns to the variable `n`. -/
+def assignsB (n : String) : List Stmt → List Expr
+  | [] => []
+  | st :: rest => assignsS n st ++ assignsB n rest
+
+def assignsS (n : String) : Stmt → List Expr
+  | .assign ts => ts.filterMap fun (m, e) => if m == n then some e else none
+  | .match_ _ _ arms d => assignsArms n arms ++ (match d with | some b => assignsB n b | none => [])
+  | .loop b => assignsB n b
+  | .if_ _ t e => assignsB n t ++ assignsB n e
+  | _ => []
+
+def assignsArms (n : String) : List Arm → List Expr
+  | [] => []
+  | .mk _ _ b :: arms => assignsB n b ++ assignsArms n arms
+end
 
 /-- The kind of a parameter of type `t` (in a function with body `b`, parameter `n`): its
 type's (`paramKind`), or `opt` for an option the body matches on (a caller passes an IR
@@ -620,25 +662,33 @@ def armKinds : Ty → List (String × String) → List (String × Kind)
 
 mutual
 /-- The kinds the bindings of a block give their variables, in order. -/
-def kindsB (acc : List (String × Kind)) : List Stmt → List (String × Kind)
+def kindsB (types : Std.HashMap Name TypeDecl) (body : List Stmt) (acc : List (String × Kind)) :
+    List Stmt → List (String × Kind)
   | [] => acc
-  | st :: rest => kindsB (kindsS acc st) rest
+  | st :: rest => kindsB types body (kindsS types body acc st) rest
 
-def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
+def kindsS (types : Std.HashMap Name TypeDecl) (body : List Stmt) (acc : List (String × Kind)) :
+    Stmt → List (String × Kind)
   | .let_ n t e =>
     acc ++ [(n, match tyKind t with
-      | .any => if optish acc t e then .opt else if solidish acc e then .solid else .any
+      | .any => if optish types acc t e then .opt else if solidish acc e then .solid else .any
       | k => k)]
   | .var_ n t _ => acc ++ [(n, tyKind t)]
-  | .declare n t => acc ++ [(n, tyKind t)]
-  | .loop b => kindsB acc b
-  | .if_ _ t e => kindsB (kindsB acc t) e
-  | .match_ _ mty arms d => kindsArms mty (match d with | some b => kindsB acc b | none => acc) arms
+  | .declare n t =>
+    -- an option every assignment of which is an IR option with a tagged host value
+    let es := assignsB n body
+    acc ++ [(n, if (t matches .option _) && !es.isEmpty && es.all (optish types acc t) then .opt
+      else tyKind t)]
+  | .loop b => kindsB types body acc b
+  | .if_ _ t e => kindsB types body (kindsB types body acc t) e
+  | .match_ _ mty arms d =>
+    kindsArms types body mty (match d with | some b => kindsB types body acc b | none => acc) arms
   | _ => acc
 
-def kindsArms (mty : Ty) (acc : List (String × Kind)) : List Arm → List (String × Kind)
+def kindsArms (types : Std.HashMap Name TypeDecl) (body : List Stmt) (mty : Ty)
+    (acc : List (String × Kind)) : List Arm → List (String × Kind)
   | [] => acc
-  | .mk _ bs b :: arms => kindsArms mty (kindsB (acc ++ armKinds mty bs) b) arms
+  | .mk _ bs b :: arms => kindsArms types body mty (kindsB types body (acc ++ armKinds mty bs) b) arms
 end
 
 mutual
@@ -684,8 +734,8 @@ def sigOf (dec : FnDecl) : List Kind × Kind :=
 /-- The kind of each variable of `d`: a lambda's parameter is `unbound` (`chkE` binds it in
 the lambda's body), a parameter's from its type (`paramKind`), a local's from its first binding
 (a fixed-width type's, or `solid` for a `let` of a value that is never `null`), else `any`. -/
-def kindsOf (d : FnDecl) : String → Kind :=
-  let tab := kindsB (d.params.map fun pt => (pt.1, paramKindIn d.body pt.1 pt.2)) d.body
+def kindsOf (types : Std.HashMap Name TypeDecl) (d : FnDecl) : String → Kind :=
+  let tab := kindsB types d.body (d.params.map fun pt => (pt.1, paramKindIn d.body pt.1 pt.2)) d.body
   let lps := lamParamsB d.body
   fun n => if lps.contains n then .unbound else (tab.lookup n).getD .any
 
@@ -693,9 +743,9 @@ def kindsOf (d : FnDecl) : String → Kind :=
 types whose IR values are the host's at that kind (`tyKindOk`), and a body the check
 accepts with the kinds `kindsOf d`. -/
 def chkFn (cx : CCx) (tf : TFn) (d : FnDecl) : Bool :=
-  let cx' := { cx with kind := kindsOf d, ret := tyKind d.ret }
+  let cx' := { cx with kind := kindsOf cx.types d, ret := tyKind d.ret }
   tf.decl.params.map (·.1) == d.params.map (·.1) &&
-  d.params.all (fun (n, t) => kindsOf d n == paramKindIn d.body n t && tyKindOk t (paramKindIn d.body n t)) &&
+  d.params.all (fun (n, t) => kindsOf cx.types d n == paramKindIn d.body n t && tyKindOk t (paramKindIn d.body n t)) &&
   tyKindOk d.ret (tyKind d.ret) && chkB cx' tf.body d.body
 
 end Leanto.Backend.TS.Check

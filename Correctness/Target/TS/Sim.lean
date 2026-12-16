@@ -113,6 +113,7 @@ inductive Pure (ty : Types) (ok : Name → Prop) : Expr → Prop
   /-- A structure's constructor is named `mk` (see `Rep`). -/
   | construct (t : Name) (c : String) (fs : List (String × Expr)) :
       (∀ nm ps fl, ty.get? t = some (.struct nm ps fl) → c = "mk") →
+      (∀ q ∈ fs, Leanto.Backend.TS.Check.fieldKind ty q.1 = .any) →
       (∀ q ∈ fs, Pure ty ok q.2) → Pure ty ok (.construct t c fs)
   /-- A call of a function the proof has already covered (`ok`), on pure arguments. -/
   | call (f : Name) (as : List Expr) : ok f → (∀ a ∈ as, Pure ty ok a) → Pure ty ok (.call f as)
@@ -494,6 +495,36 @@ theorem lowerFields_cons {cx : Cx} {n : String} {e : Expr} {fs : List (String ×
       | none => simp [he, hf] at h
       | some xs => simp [he, hf] at h; exact ⟨by simpa using hn, x, xs, rfl, rfl, h.symm⟩
 
+/-- Fields named as `RepF` names them, each value represented, with no statement of kinds
+(what a construction on this path, or a parallel assignment, gives). -/
+inductive RepFV (ty : Types) : List (String × Val) → List (String × TVal) → Prop
+  | nil : RepFV ty [] []
+  | cons {n : String} {v : Val} {t : TVal} {vs : List (String × Val)} {ts : List (String × TVal)}
+      (hn : n ≠ "tag_") :
+      Rep ty v t → RepFV ty vs ts → RepFV ty ((n, v) :: vs) ((Leanto.Backend.Common.fieldId n, t) :: ts)
+
+/-- Fields whose names are all of kind `any` (`fieldKind`) are a record's fields. -/
+theorem RepFV.toRepF {ty : Types} : ∀ {vs : List (String × Val)} {ts : List (String × TVal)},
+    RepFV ty vs ts → (∀ q ∈ vs, Leanto.Backend.TS.Check.fieldKind ty q.1 = .any) → RepF ty vs ts
+  | _, _, .nil, _ => RepF.nil
+  | _, _, .cons hn hv hr, hk => by
+    have h0 := hk _ (List.mem_cons_self ..)
+    exact RepF.cons hn hv (by rw [h0]; trivial) (by rw [h0]; trivial)
+      (RepFV.toRepF hr fun q hq => hk q (List.mem_cons_of_mem _ hq))
+
+theorem RepFV.vals {ty : Types} : ∀ {vs : List (String × Val)} {tfs : List (String × TVal)},
+    RepFV ty vs tfs → RepL ty (vs.map (·.2)) (tfs.map (·.2))
+  | _, _, .nil => RepL.nil
+  | _, _, .cons _ hv hr => RepL.cons hv (RepFV.vals hr)
+
+theorem RepFV.names {ty : Types} : ∀ {vs : List (String × Val)} {tfs : List (String × TVal)},
+    RepFV ty vs tfs → ∀ q ∈ vs, q.1 ≠ "tag_"
+  | _, _, .nil, _, hq => by cases hq
+  | _, _, .cons hn _ hr, q, hq => by
+    rcases List.mem_cons.mp hq with rfl | hq
+    · exact hn
+    · exact RepFV.names hr q hq
+
 theorem sim_fields {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx} :
     ∀ (fs : List (String × Expr)), (∀ q ∈ fs, SimE ty tp p ok cx q.2) →
     ∀ {ps : List (String × TExpr)}, lowerFields cx fs = some ps →
@@ -501,13 +532,13 @@ theorem sim_fields {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} 
       CallsOK ty tp p ok d → REnv ty env tenv →
       runM (fs.mapM fun q => do pure (q.1, ← evalExprD d env q.2) : EvalM (List (String × Val))) p s
         = .ok (vs, s') →
-      ∃ n tfs, evalProps tp n tenv ps = some tfs ∧ RepF ty vs tfs
+      ∃ n tfs, evalProps tp n tenv ps = some tfs ∧ RepFV ty vs tfs ∧ vs.map (·.1) = fs.map (·.1)
   | [], _, ps, hl, d, env, tenv, s, s', vs, hc, hr, h => by
     simp only [lowerFields, Option.some.injEq] at hl
     subst hl
     simp only [List.mapM_nil] at h
     obtain ⟨rfl, rfl⟩ := runM_pure_ok h
-    exact ⟨1, [], rfl, RepF.nil⟩
+    exact ⟨1, [], rfl, RepFV.nil, rfl⟩
   | (n, e) :: fs, hS, ps, hl, d, env, tenv, s, s', vs, hc, hr, h => by
     obtain ⟨hnt, x, xs, hx, hxs, rfl⟩ := lowerFields_cons hl
     simp only [List.mapM_cons] at h
@@ -517,12 +548,12 @@ theorem sim_fields {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} 
     obtain ⟨rest, s3, hrest, h3⟩ := runM_bind_inv _ _ _ _ _ _ h2
     obtain ⟨rfl, rfl⟩ := runM_pure_ok h3
     obtain ⟨n1, tv, he1, hrv⟩ := hS (n, e) (by simp) hx hc hr hv
-    obtain ⟨n2, tfs, hps, hrf⟩ := sim_fields fs (fun q hq => hS q (by simp [hq])) hxs hc hr hrest
+    obtain ⟨n2, tfs, hps, hrf, hnm⟩ := sim_fields fs (fun q hq => hS q (by simp [hq])) hxs hc hr hrest
     obtain ⟨n1', he1'⟩ := evalE_wrap he1 x.2 1
     have a1 : evalE tp (max n1' n2) tenv (wrapP x 1) = some tv :=
       evalE_mono (Nat.le_max_left n1' n2) he1'
     have a2 := evalProps_mono (Nat.le_max_right n1' n2) hps
-    refine ⟨max n1' n2 + 1, _, ?_, RepF.cons hnt hrv hrf⟩
+    refine ⟨max n1' n2 + 1, _, ?_, RepFV.cons hnt hrv hrf, by simp [hnm]⟩
     show (do let v ← evalE tp (max n1' n2) tenv (wrapP x 1)
              let vs ← evalProps tp (max n1' n2) tenv xs
              some ((Leanto.Backend.Common.fieldId n, v) :: vs)) = _
@@ -690,6 +721,17 @@ theorem Rep.rec_inv {ty : Types} {n : Name} {c : String} {fs : List (String × V
   | enum => simp [List.lookup] at hw
   | union _ _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookup hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
 
+/-- `Rep.rec_inv`, with the kind of the field's name. -/
+theorem Rep.recK_inv {ty : Types} {n : Name} {c : String} {fs : List (String × Val)} {t : TVal}
+    (h : Rep ty (.rec_ n c fs) t) {f : String} {w : Val} (hw : fs.lookup f = some w) (hf : f ≠ "tag_") :
+    ∃ tag tfs tw, t = .obj tag tfs ∧ tfs.lookup (Leanto.Backend.Common.fieldId f) = some tw ∧
+      Rep ty w tw ∧ K.KOk (Leanto.Backend.TS.Check.fieldKind ty f) tw ∧
+      K.KV (Leanto.Backend.TS.Check.fieldKind ty f) w := by
+  cases h with
+  | struct _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookupK hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
+  | enum => simp [List.lookup] at hw
+  | union _ _ _ hr => obtain ⟨tw, h1, h2⟩ := hr.lookupK hf hw; exact ⟨_, _, tw, rfl, h1, h2⟩
+
 theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {cx : Cx}
     (hT : cx.types = ty) {e : Expr} (hp : Pure ty ok e) : SimE ty tp p ok cx e := by
   induction hp with
@@ -779,7 +821,7 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       show (do let r ← evalE tp n1' tenv (wrapP x 19); memberOf r (Leanto.Backend.Common.fieldId f)) = _
       rw [show evalE tp n1' tenv (wrapP x 19) = some (.obj tag tfs) from he1']
       simpa [memberOf] using hlk'
-  | construct t c fs hsc hfs ih =>
+  | construct t c fs hsc hfk hfs ih =>
     intro te pr hl d env tenv s s' v hk hr h
     obtain ⟨ps, hlf, hct⟩ := lowerE_construct hl
     cases d with
@@ -788,7 +830,11 @@ theorem sim_pure {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {c
       simp only [evalExprD] at h
       obtain ⟨fv, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
       obtain ⟨rfl, rfl⟩ := runM_pure_ok h2
-      obtain ⟨n, tfs, hev, hrf⟩ := sim_fields fs (fun q hq => ih q hq) hlf (hk.mono (Nat.le_succ _)) hr hm
+      obtain ⟨n, tfs, hev, hrf0, hnm⟩ := sim_fields fs (fun q hq => ih q hq) hlf (hk.mono (Nat.le_succ _)) hr hm
+      have hrf : RepF ty fv tfs := hrf0.toRepF fun q hq => by
+        have : q.1 ∈ fs.map (·.1) := hnm ▸ List.mem_map_of_mem hq
+        obtain ⟨q', hq', he⟩ := List.mem_map.mp this
+        rw [← he]; exact hfk q' hq'
       unfold constructTpl at hct
       rw [hT] at hct
       cases hd : ty.get? t with

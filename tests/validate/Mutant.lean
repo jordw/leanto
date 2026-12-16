@@ -3,6 +3,7 @@ import Leanto.Validate
 import Fixtures.Validate
 import Fixtures.ValidateForms
 import Fixtures.ValidateMore
+import Fixtures.ValidateNormal
 
 /-!
 # A wrong transcription is not proved (tests/validate/run.sh)
@@ -13,7 +14,9 @@ literal or primitive mapping would make. The right transcription must be proved,
 and the wrong one tested only: a proof of a false equation does not exist, so the
 automation cannot close it. There is one case per form of proofs-0.8 M2 (the
 first set, `gap`; field access and construction, `match`, a helper call and a
-function value; the literals, `Except`, `Option` and the list primitives).
+function value; the literals, `Except`, `Option` and the list primitives; the
+forms of the normal-form rungs: an inlined library function, fixed-width
+notation, a nested list match, a `Char` from its code point, `==`).
 
 Prints, per case, `mutant <fn>: made` (or `NOT MADE`), then `right <fn> <label>`
 and `wrong <fn> <label>`; tests/validate/run.sh compares them.
@@ -37,7 +40,7 @@ def cases : List (Name × Name × String × String) := [
   -- a character literal: its code point
   (`Fixtures.ValidateMore, `Fixtures.ValidateMore.bang, "Char.ofNat 33", "Char.ofNat 34"),
   -- a signed literal: its sign
-  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.minusOne, "(-1)", "(1)"),
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.minusOne, "(-1 :", "(1 :"),
   -- a Float literal: its mantissa
   (`Fixtures.ValidateMore, `Fixtures.ValidateMore.half, "Float.ofScientific (5)", "Float.ofScientific (6)"),
   -- Except: the value of the `ok` arm
@@ -51,7 +54,17 @@ def cases : List (Name × Name × String × String) := [
   -- an array primitive: its size, plus one
   (`Fixtures.ValidateMore, `Fixtures.ValidateMore.arrSize, "Array.size (xs)", "Array.size (xs) + 1"),
   -- an array fold: the lambda's operator
-  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.arrSum, "acc + x", "acc * x")
+  (`Fixtures.ValidateMore, `Fixtures.ValidateMore.arrSum, "acc + x", "acc * x"),
+  -- the normal-form rungs (Fixtures/ValidateNormal.lean): an inlined `Char.isDigit`'s bound
+  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.allDigits, "Char.ofNat 57", "Char.ofNat 58"),
+  -- a fixed-width operator printed as notation
+  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.mix, "&&&", "|||"),
+  -- a nested list match: the second cell's head
+  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.firstTwo, "(head + head2)", "(head + head)"),
+  -- a `Char` built from its code point: the offset
+  (`Fixtures.ValidateNormal, `Char.toUpper, "(65 - 97", "(66 - 97"),
+  -- `==` as `decide (· = ·)`, with an `Int64` literal
+  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.bounded, "(10 :", "(12 :")
 ]
 
 /-- The cases of `mod`, with their function, text and replacement. -/

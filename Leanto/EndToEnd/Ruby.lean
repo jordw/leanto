@@ -15,7 +15,8 @@ A tree counts when `chkFn` accepts it against the function's *plain*
 declaration, `bindsOk` proves each of its bindings the IR's (a value bound at a type as
 it is or converted by `Rt.as_list`/`Rt.as_array`, proved: Correctness/Target/Ruby/Check.lean)
 and `trustOk` holds of it (`rbCheckedOne`): `trustOk` checks what the Ruby semantics'
-model assumes of a tree (Correctness/Target/Ruby/Sem.lean: every path returns, a block
+model assumes of a tree (Correctness/Target/Ruby/Sem.lean: its returns and closures only:
+an implicit return only where a body ends, a lambda or block
 captures no local it reassigns). A function a pass (ownership, in-place updates,
 erased option boxes) changed does not check, and is reported. `f` is proved end
 to end when every function a call of `f` can reach has such a tree, and every
@@ -28,7 +29,7 @@ namespace Leanto.EndToEnd
 open Leanto.IR Leanto.Backend.Ruby.Ast
 open Lean (Name)
 
-/-- The plain program's return types and parameter types, for `trustOk`. -/
+/-- The plain program's return types and parameter types, for `bindsOk`. -/
 def rbSig (p : Eval.Program) (g : Name) : Option Ty := (p.fns[g]?).map (·.ret)
 def rbArgs (p : Eval.Program) (g : Name) : Option (List Ty) := (p.fns[g]?).map (·.params.map (·.2))
 
