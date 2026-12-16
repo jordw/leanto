@@ -395,6 +395,75 @@ def jCharOfNat (n : Int) : Int :=
     let c := jIntValue n
     if c < 0xD800 ∨ (c > 0xDFFF ∧ c ≤ 0x10FFFF) then c else 0
 
+
+-- model: `Optional.map(f)` applies `f` to the value when one is present and holds the
+-- result (`Optional.ofNullable`: the generated functions never return `null`), and is
+-- empty otherwise (javadoc of `java.util.Optional`).
+def jOptMap (ap : Val → List Val → EvalM Val) (f : Val) : Option Val → EvalM (Option Val)
+  | some a => do return jOptOf (← jApply ap f [a])
+  | none => pure jOptEmpty
+
+
+/-! ### Shifts and powers on `BigInteger`
+
+A count is an `int`: the generated code writes `a.shiftLeft(k)`, `a.shiftRight(k)`,
+`a.pow(k)` for a literal `k < 2^31`, and otherwise calls `Rt.shiftLeft`, `shiftRight`,
+`natPow`, which go through `smallCount` (out of memory past an `int`, where Lean runs out
+too). A link states both spellings. -/
+
+-- model: `shiftLeft(n)` is `this * 2^n`, `shiftRight(n)` is `floor(this / 2^n)`, `pow(n)`
+-- is `this^n`, for `n >= 0` (javadoc of `BigInteger`).
+def bigShiftLeft (a : Int) (n : Nat) : Int := a * 2 ^ n
+def bigShiftRight (a : Int) (n : Nat) : Int := a / 2 ^ n
+def bigPow (a : Int) (n : Nat) : Int := a ^ n
+-- model: `signum()` is -1, 0 or 1 as the value is negative, zero or positive (javadoc).
+def bigSignum (a : Int) : Int := if a < 0 then -1 else if a = 0 then 0 else 1
+
+-- model: a `BigInteger` is below `2^Integer.MAX_VALUE` (javadoc of `BigInteger`: it "must
+-- support values in the range -2^Integer.MAX_VALUE (exclusive) to +2^Integer.MAX_VALUE
+-- (exclusive)", and the JDK's throws `ArithmeticException` beyond it). `JHostBits n` is
+-- that bound: a link that relies on it holds on values within it.
+def JHostBits (n : Nat) : Prop := n < 2 ^ 2147483647
+
+/- source: runtime/java/leanto/rt/Rt.java
+  static int smallCount(BigInteger k) {
+    if (k.compareTo(INT_MAX) > 0) throw new OutOfMemoryError("leanto: a result of 2^" + k + " bits or elements");
+    return k.intValue();
+  }
+-/
+/-- `Rt.smallCount`: `none` is the `OutOfMemoryError`. -/
+def jSmallCount (k : Int) : Option Int :=
+  if jLt 0 (bigCompareTo k 2147483647) then none else some (jIntValue k)
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static BigInteger shiftRight(BigInteger a, BigInteger k) {
+    return k.compareTo(INT_MAX) > 0 ? BigInteger.ZERO : a.shiftRight(k.intValue());
+  }
+-/
+def jRtShiftRight (a k : Int) : Int :=
+  if jLt 0 (bigCompareTo k 2147483647) then 0 else bigShiftRight a (jIntValue k).toNat
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static BigInteger shiftLeft(BigInteger a, BigInteger k) {
+    if (a.signum() == 0) return a;
+    return a.shiftLeft(smallCount(k));
+  }
+-/
+def jRtShiftLeft (a k : Int) : Option Int :=
+  if bigSignum a = 0 then some a else (jSmallCount k).map fun n => bigShiftLeft a n.toNat
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static BigInteger natPow(BigInteger a, BigInteger b) {
+    if (b.signum() == 0) return BigInteger.ONE;
+    if (a.signum() == 0 || a.equals(BigInteger.ONE)) return a;
+    return a.pow(smallCount(b));
+  }
+-/
+def jRtNatPow (a b : Int) : Option Int :=
+  if bigSignum b = 0 then some 1
+  else if bigSignum a = 0 ∨ a = 1 then some a
+  else (jSmallCount b).map fun n => bigPow a n.toNat
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -496,6 +565,18 @@ def JavaLink : Prim → Prop
       JHostLen xs.length → Ran .array_get_d [a, .nat i, d] v → v = jArrayGetD xs i d
   | .array_push => ∀ (a : Val) (xs : List Val) x v, (a = .array xs.toArray ∨ a = .list xs) →
       Ran .array_push [a, x] v → v = .array (jPush xs x).toArray
+  | .option_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
+      (o : Option Val) (v : Val), runM (evalPrim ap .option_map [f, .opt o]) p s = .ok (v, s') →
+      runM (do return Val.opt (← jOptMap ap f o)) p s = .ok (v, s')
+  | .nat_shl => ∀ (a b : Nat) v, Ran .nat_shl [.nat a, .nat b] v →
+      (∀ r, jRtShiftLeft a b = some r → ∃ n : Nat, v = .nat n ∧ (n : Int) = r) ∧
+      (b < 2147483648 → ∃ n : Nat, v = .nat n ∧ (n : Int) = bigShiftLeft a b)
+  | .nat_shr => ∀ (a b : Nat) v, JHostBits a → Ran .nat_shr [.nat a, .nat b] v →
+      (∃ n : Nat, v = .nat n ∧ (n : Int) = jRtShiftRight a b) ∧
+      (b < 2147483648 → ∃ n : Nat, v = .nat n ∧ (n : Int) = bigShiftRight a b)
+  | .nat_pow => ∀ (a b : Nat) v, Ran .nat_pow [.nat a, .nat b] v →
+      (∀ r, jRtNatPow a b = some r → ∃ n : Nat, v = .nat n ∧ (n : Int) = r) ∧
+      (b < 2147483648 → ∃ n : Nat, v = .nat n ∧ (n : Int) = bigPow a b)
   | .list_head_d => ∀ (xs : List Val) d v, Ran .list_head_d [.list xs, d] v → v = jHeadD xs d
   | .string_push => ∀ (a : String) (c : Char) v, Ran .string_push [.str a, .char c] v →
       v = .str (jConcat a (jCharToString c))
@@ -1120,6 +1201,92 @@ theorem jlink_array_push : JavaLink .array_push := by
     rw [(runM_pure_ok' h).1, jPush.eq_1, jAddAllAdd.eq_1]
     simp
 
+theorem jlink_option_map : JavaLink .option_map := by
+  intro ap p s s' f o v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [optOf] at h
+  cases o <;> simpa [jOptMap, jOptOf, jOptEmpty, jApply] using h
+
+theorem compare_lt_rev (a b : Int) : jLt 0 (bigCompareTo a b) = decide (b < a) := by
+  unfold jLt bigCompareTo; split <;> (try split) <;> simp_all <;> omega
+
+theorem jIntValue_small {k : Int} (h0 : 0 ≤ k) (h1 : k ≤ 2147483647) : jIntValue k = k := by
+  rw [jIntValue.eq_1]; omega
+
+theorem jSmallCount_some {k : Nat} {n : Int} (h : jSmallCount k = some n) : n = k ∧ k ≤ 2147483647 := by
+  rw [jSmallCount.eq_1, compare_lt_rev] at h
+  split at h
+  · cases h
+  · rename_i hk
+    simp at hk
+    rw [← Option.some.inj h]
+    exact ⟨jIntValue_small (by omega) (by omega), by omega⟩
+
+theorem run_nat_shl {a b : Nat} {v : Val} (h : Ran .nat_shl [.nat a, .nat b] v) : v = .nat (a * 2 ^ b) := by
+  obtain ⟨ap, p, s, s', h⟩ := h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1, show a.shiftLeft b = a <<< b from rfl, Nat.shiftLeft_eq]
+
+theorem run_nat_shr {a b : Nat} {v : Val} (h : Ran .nat_shr [.nat a, .nat b] v) : v = .nat (a / 2 ^ b) := by
+  obtain ⟨ap, p, s, s', h⟩ := h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1, show a.shiftRight b = a >>> b from rfl, Nat.shiftRight_eq_div_pow]
+
+theorem run_nat_pow {a b : Nat} {v : Val} (h : Ran .nat_pow [.nat a, .nat b] v) : v = .nat (a ^ b) := by
+  obtain ⟨ap, p, s, s', h⟩ := h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [natOf] at h
+  simp only [pure_bind] at h
+  rw [(runM_pure_ok' h).1]; rfl
+
+theorem jlink_nat_shl : JavaLink .nat_shl := by
+  intro a b v h
+  rw [run_nat_shl h]
+  refine ⟨fun r hr => ⟨_, rfl, ?_⟩, fun _ => ⟨_, rfl, by rw [bigShiftLeft.eq_1]; push_cast; rfl⟩⟩
+  rw [jRtShiftLeft.eq_1, bigSignum.eq_1] at hr
+  by_cases ha : a = 0
+  · subst ha; simp at hr; rw [← hr]; simp
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false (by split <;> (try split) <;> simp_all <;> omega))] at hr
+    obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp hr
+    obtain ⟨rfl, -⟩ := jSmallCount_some hn
+    rw [bigShiftLeft.eq_1]; push_cast; rfl
+
+theorem jlink_nat_shr : JavaLink .nat_shr := by
+  intro a b v ha h
+  rw [run_nat_shr h]
+  refine ⟨⟨_, rfl, ?_⟩, fun _ => ⟨_, rfl, by rw [bigShiftRight.eq_1]; push_cast; rfl⟩⟩
+  rw [jRtShiftRight.eq_1, compare_lt_rev]
+  by_cases hb : 2147483647 < b
+  · have hd : decide ((2147483647 : Int) < (b : Int)) = true := by simp; omega
+    rw [hd, ite_eq_left_of_eq_true _ _ (eq_true rfl)]
+    have hp := Nat.pow_le_pow_right (n := 2) (by decide) (show 2147483647 ≤ b by omega)
+    rw [Nat.div_eq_of_lt (Nat.lt_of_lt_of_le ha hp)]; rfl
+  · have hd : decide ((2147483647 : Int) < (b : Int)) = false := by simp; omega
+    rw [hd, ite_eq_right_of_eq_false _ _ (eq_false Bool.false_ne_true),
+      jIntValue_small (by omega) (by omega), bigShiftRight.eq_1]
+    push_cast; rfl
+
+theorem jlink_nat_pow : JavaLink .nat_pow := by
+  intro a b v h
+  rw [run_nat_pow h]
+  refine ⟨fun r hr => ⟨_, rfl, ?_⟩, fun _ => ⟨_, rfl, by rw [bigPow.eq_1]; push_cast; rfl⟩⟩
+  rw [jRtNatPow.eq_1, bigSignum.eq_1, bigSignum.eq_1] at hr
+  by_cases hb : b = 0
+  · subst hb; simp at hr; rw [← hr]; simp
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false (by split <;> (try split) <;> simp_all <;> omega))] at hr
+    by_cases ha : a = 0 ∨ a = 1
+    · rcases ha with rfl | rfl
+      · simp at hr; rw [← hr]; simp [Nat.zero_pow (Nat.pos_of_ne_zero hb)]
+      · simp at hr; rw [← hr]; simp
+    · rw [ite_eq_right_of_eq_false _ _ (eq_false (by split <;> (try split) <;> simp_all <;> omega))] at hr
+      obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp hr
+      obtain ⟨rfl, -⟩ := jSmallCount_some hn
+      rw [bigPow.eq_1]; push_cast; rfl
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -1184,6 +1351,10 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case string_push => exact jlink_string_push
   case list_head_d => exact jlink_list_head_d
   case array_push => exact jlink_array_push
+  case option_map => exact jlink_option_map
+  case nat_shl => exact jlink_nat_shl
+  case nat_shr => exact jlink_nat_shr
+  case nat_pow => exact jlink_nat_pow
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
