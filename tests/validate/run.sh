@@ -5,7 +5,7 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: four in TypeScript, five in Rust, Go and Java,
+#      (Leanto/EndToEnd.lean) say so instead: five in TypeScript, Rust, Go and Java,
 #      none in the languages with no backend proof; none is under the transcription
 #      hypothesis (`total`, a lambda, was until Leanto/Denote.lean covered lambda-taking
 #      primitives); without --validate, no label is written;
@@ -42,7 +42,7 @@ for lang in ts rb py java go rs; do
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
   h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=5; want_h=0;; go) want_e=5; want_h=0;; java) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
+  case "$lang" in ts) want_e=5; want_h=0;; rs) want_e=5; want_h=0;; go) want_e=5; want_h=0;; java) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
   if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
     echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
     status=1
@@ -112,6 +112,6 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
 fi
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 5 in Rust, in Java and in Go; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 5 end to end in TypeScript, in Rust, in Java and in Go; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"
