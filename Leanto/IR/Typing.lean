@@ -380,14 +380,18 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | prodSnd (a b : Ty) : Sig .prod_snd [.prod a b] b
   -- Array
   | arrayEmpty (a : Ty) : Sig .array_empty [] (.array a)
-  | arraySize (a : Ty) : Sig .array_size [.array a] .nat
+  -- `array_size`, `array_get`, `array_get_d` read either kind (`arrayOf`)
+  | arraySize (k : SeqK) (a : Ty) : Sig .array_size [k.ty a] .nat
   | arrayPush (a : Ty) : Sig .array_push [.array a, a] (.array a)
-  | arrayGet (a : Ty) : Sig .array_get [.array a, .nat] a
-  | arrayGetD (a : Ty) : Sig .array_get_d [.array a, .nat, a] a
+  | arrayGet (k : SeqK) (a : Ty) : Sig .array_get [k.ty a, .nat] a
+  | arrayGetD (k : SeqK) (a : Ty) : Sig .array_get_d [k.ty a, .nat, a] a
   | arraySet (a : Ty) : Sig .array_set [.array a, .nat, a] (.array a)
   | arrayModify (a : Ty) : Sig .array_modify [.array a, .nat, .fn [a] a] (.array a)
   | arrayExtract (a : Ty) : Sig .array_extract [.array a, .nat, .nat] (.array a)
   | arrayToList (a : Ty) : Sig .array_to_list [.array a] (.list a)
+  /-- `array_to_list` converts either way: a `List` to an `Array` too (the
+  `seqKinds` lowering writes `List.toArray` with it). -/
+  | listToArray (a : Ty) : Sig .array_to_list [.list a] (.array a)
   | arrayFoldl (a b : Ty) : Sig .array_foldl [.fn [b, a] b, b, .array a, .nat, .nat] b
   | arrayAll (a : Ty) : Sig .array_all [.array a, .fn [a] .bool, .nat, .nat] .bool
   | arrayAny (a : Ty) : Sig .array_any [.array a, .fn [a] .bool, .nat, .nat] .bool
@@ -559,14 +563,17 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (PSig
   | .prod_snd, [some (.prod a b)], _ => some ⟨_, _, .prodSnd a b⟩
   -- Array
   | .array_empty, _, some (.array a) => some ⟨_, _, .arrayEmpty a⟩
-  | .array_size, [some (.array a)], _ => some ⟨_, _, .arraySize a⟩
+  | .array_size, [some t], _ => withSeq t fun k a => some ⟨_, _, .arraySize k a⟩
   | .array_push, [some (.array a), _], _ => some ⟨_, _, .arrayPush a⟩
-  | .array_get, [some (.array a), _], _ => some ⟨_, _, .arrayGet a⟩
-  | .array_get_d, [some (.array a), _, _], _ => some ⟨_, _, .arrayGetD a⟩
+  | .array_get, [some t, _], _ => withSeq t fun k a => some ⟨_, _, .arrayGet k a⟩
+  | .array_get_d, [some t, _, _], _ => withSeq t fun k a => some ⟨_, _, .arrayGetD k a⟩
   | .array_set, [some (.array a), _, _], _ => some ⟨_, _, .arraySet a⟩
   | .array_modify, [some (.array a), _, _], _ => some ⟨_, _, .arrayModify a⟩
   | .array_extract, [some (.array a), _, _], _ => some ⟨_, _, .arrayExtract a⟩
   | .array_to_list, [some (.array a)], _ => some ⟨_, _, .arrayToList a⟩
+  | .array_to_list, [some (.list a)], _ | .array_to_list, _, some (.array a) =>
+    some ⟨_, _, .listToArray a⟩
+  | .array_to_list, _, some (.list a) => some ⟨_, _, .arrayToList a⟩
   | .array_foldl, [some (.fn [b, a] b'), _, _, _, _], _ =>
     if b == b' then some ⟨_, _, .arrayFoldl a b⟩ else none
   | .array_all, [some (.array a), _, _, _], _ => some ⟨_, _, .arrayAll a⟩

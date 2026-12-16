@@ -318,8 +318,8 @@ def listSubset (mod : Name) : IO UInt32 := do
 /-- `leanto typecheck [--verbose] <Module>`: whether each exported function of
 the module's plain IR is well typed (Leanto/IR/Typing.lean), it and every
 function it can call; `--verbose` prints the reason for each that is not. -/
-def typecheckCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
-  let some mods ← lowerModule mod (plain := true) | return 1
+def typecheckCmd (mod : Name) (verbose : Bool) (seqKinds := false) : IO UInt32 := do
+  let some mods ← lowerModule mod (plain := true) (seqKinds := seqKinds) | return 1
   let E := Leanto.IR.Typing.Env.ofModules mods
   let p := Leanto.IR.Eval.Program.ofModules mods
   let own : Std.HashMap Name (Option String) := E.fns.fold (init := {}) fun acc n f =>
@@ -1648,6 +1648,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
   | ["dump-ir", "--lean", mod] => dumpLean mod.toName
   | ["typecheck", mod] => typecheckCmd mod.toName false
   | ["typecheck", "--verbose", mod] => typecheckCmd mod.toName true
+  | ["typecheck", "--verbose", "--seq-kinds", mod] => typecheckCmd mod.toName true (seqKinds := true)
   | ["validate", mod] => validateCmd mod.toName false
   | ["validate", "--verbose", mod] => validateCmd mod.toName true
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
