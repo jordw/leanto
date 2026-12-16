@@ -214,7 +214,8 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    with Go's own functions. Floats: a `float64` is a Lean `Float` (both IEEE 754
    binary64: a `-- model:` clause), the runtime's NaN-canonicalising wrappers
    (`floatCanon`) are proved to return the Lean value or a NaN when it is one
-   (`FDen`), assuming the canonical NaN is a NaN. Not linked, so a function that
+   (`FDen`); that the canonical NaN is a NaN and that `-x` keeps a NaN a NaN are theorems
+   (Correctness/EndToEnd/FloatNaN.lean, from the `Float` model), not assumptions. Not linked, so a function that
    reaches one is `runtime`: the hash and tree maps (`map_*`, `tmap_*`: a heap
    handle, not a value), `float_round pow min max of_nat of_int of_scientific
    to_string is_finite` and `float_to_int*`/`float_to_uint*` (the runtime's
@@ -482,9 +483,8 @@ JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and 
 mod eq lt le to_int to_nat of_nat of_int to_sint8 to_sint16 to_sint32 to_sint64`
 (64; JavaSInt.lean, JavaSIntW.lean, JavaSIntConv.lean: the `long` result, sign-extended
 by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `float_add sub mul div neg floor ceil abs sqrt eq lt le is_nan is_inf is_finite to_bits of_bits
-from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity, under
-the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` that `-x` keeps a
-NaN a NaN); `enum_eq bool_eq array_get list_get_bang panic_unless string_to_list string_of_list
+from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity; the canonical
+NaN and `-x` of a NaN being NaNs are proved in FloatNaN.lean); `enum_eq bool_eq array_get list_get_bang panic_unless string_to_list string_of_list
 string_to_utf8 char_val array_empty sint8..64_neg` (JavaMisc.lean), `index_zero add lt list_done
 list_at array_erase_idx_bang n53_to_nat` (JavaIndex.lean; `index_add` for a sum within `int`) and
 `string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `n53_add sub min max eq lt le lit of_nat to_i53`, `i53_add sub min max eq lt le lit of_int

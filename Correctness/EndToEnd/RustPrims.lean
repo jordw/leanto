@@ -3,6 +3,7 @@ import Correctness.Runtime.RustStr
 import Correctness.Runtime.RustFmt
 import Correctness.EndToEnd.RustUInt
 import Correctness.EndToEnd.RustSInt
+import Correctness.EndToEnd.FloatNaN
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RustPrims
 
@@ -421,13 +422,13 @@ def FDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
 
 /-- A binary float primitive is the runtime's `f`, assuming the canonical NaN is a NaN. -/
 def RFBin (op : FloatPrim) (f : Float → Float → Float) : Prop :=
-  rsCanonNaN.isNaN = true → ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+  ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program)
     (s s' : EvalState) (v : Val),
     runM (evalPrim ap (.float op) [.float a, .float b]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a b) r
 
 /-- A unary float primitive is the runtime's `f`. -/
 def RFUn (op : FloatPrim) (f : Float → Float) : Prop :=
-  rsCanonNaN.isNaN = true → ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+  ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program)
     (s s' : EvalState) (v : Val),
     runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a) r
 
@@ -455,7 +456,7 @@ def RFromS (w : Nat) (op : FloatPrim) : Prop :=
 def RustLinkF : FloatPrim → Prop
   | .to_bits => ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap (.float .to_bits) [.float a]) p s = .ok (v, s') → v = .uint 64 (rsFloatToBits a).toNat
-  | .of_bits => rsCanonNaN.isNaN = true → ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program)
+  | .of_bits => ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val),
       runM (evalPrim ap (.float .of_bits) [.uint 64 n]) p s = .ok (v, s') →
       ∃ r, v = .float r ∧ FDen (rsFloatOfBits (UInt64.ofNat n)) r
@@ -2261,10 +2262,10 @@ theorem link_option_map : RustLink .option_map := by
     show _ = Val.opt (some (g a))
     rw [this]
 
-theorem rs_fden_canon {r : Float} (hn : rsCanonNaN.isNaN = true) : FDen (rsFloatCanon r) r := by
+theorem rs_fden_canon {r : Float} : FDen (rsFloatCanon r) r := by
   unfold rsFloatCanon
   by_cases h : r.isNaN = true
-  · rw [if_pos h]; exact Or.inr ⟨hn, h⟩
+  · rw [if_pos h]; exact Or.inr ⟨canonNaN_isNaN, h⟩
   · rw [if_neg h]; exact Or.inl rfl
 
 theorem rs_float_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
@@ -2273,11 +2274,11 @@ theorem rs_float_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_add : RustLink (.float .add) := by
   show RustLinkF .add
   simp only [RustLinkF, RFBin]
-  intro hn a b ap p s s' v h
+  intro a b ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_add_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatAdd; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatAdd; exact rs_fden_canon⟩
 
 theorem rs_float_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
     runM (evalPrimArms ap (.float .sub) [.float a, .float b]) p s = .ok (.float (a - b), s) := by rfl
@@ -2285,11 +2286,11 @@ theorem rs_float_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_sub : RustLink (.float .sub) := by
   show RustLinkF .sub
   simp only [RustLinkF, RFBin]
-  intro hn a b ap p s s' v h
+  intro a b ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_sub_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatSub; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatSub; exact rs_fden_canon⟩
 
 theorem rs_float_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
     runM (evalPrimArms ap (.float .mul) [.float a, .float b]) p s = .ok (.float (a * b), s) := by rfl
@@ -2297,11 +2298,11 @@ theorem rs_float_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_mul : RustLink (.float .mul) := by
   show RustLinkF .mul
   simp only [RustLinkF, RFBin]
-  intro hn a b ap p s s' v h
+  intro a b ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_mul_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatMul; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatMul; exact rs_fden_canon⟩
 
 theorem rs_float_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
     runM (evalPrimArms ap (.float .div) [.float a, .float b]) p s = .ok (.float (a / b), s) := by rfl
@@ -2309,11 +2310,11 @@ theorem rs_float_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_div : RustLink (.float .div) := by
   show RustLinkF .div
   simp only [RustLinkF, RFBin]
-  intro hn a b ap p s s' v h
+  intro a b ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_div_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatDiv; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatDiv; exact rs_fden_canon⟩
 
 theorem rs_float_abs_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
     runM (evalPrimArms ap (.float .abs) [.float a]) p s = .ok (.float (Float.abs a), s) := by rfl
@@ -2321,11 +2322,11 @@ theorem rs_float_abs_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_abs : RustLink (.float .abs) := by
   show RustLinkF .abs
   simp only [RustLinkF, RFUn]
-  intro hn a ap p s s' v h
+  intro a ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_abs_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatAbs; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatAbs; exact rs_fden_canon⟩
 
 theorem rs_float_sqrt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
     runM (evalPrimArms ap (.float .sqrt) [.float a]) p s = .ok (.float (Float.sqrt a), s) := by rfl
@@ -2333,11 +2334,11 @@ theorem rs_float_sqrt_run (ap : Val → List Val → EvalM Val) (p : Program) (s
 theorem link_float_sqrt : RustLink (.float .sqrt) := by
   show RustLinkF .sqrt
   simp only [RustLinkF, RFUn]
-  intro hn a ap p s s' v h
+  intro a ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_sqrt_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatSqrt; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatSqrt; exact rs_fden_canon⟩
 
 theorem rs_float_floor_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
     runM (evalPrimArms ap (.float .floor) [.float a]) p s = .ok (.float (Float.floor a), s) := by rfl
@@ -2345,11 +2346,11 @@ theorem rs_float_floor_run (ap : Val → List Val → EvalM Val) (p : Program) (
 theorem link_float_floor : RustLink (.float .floor) := by
   show RustLinkF .floor
   simp only [RustLinkF, RFUn]
-  intro hn a ap p s s' v h
+  intro a ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_floor_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatFloor; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatFloor; exact rs_fden_canon⟩
 
 theorem rs_float_ceil_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
     runM (evalPrimArms ap (.float .ceil) [.float a]) p s = .ok (.float (Float.ceil a), s) := by rfl
@@ -2357,11 +2358,11 @@ theorem rs_float_ceil_run (ap : Val → List Val → EvalM Val) (p : Program) (s
 theorem link_float_ceil : RustLink (.float .ceil) := by
   show RustLinkF .ceil
   simp only [RustLinkF, RFUn]
-  intro hn a ap p s s' v h
+  intro a ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_ceil_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatCeil; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatCeil; exact rs_fden_canon⟩
 
 theorem rs_float_neg_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
     runM (evalPrimArms ap (.float .neg) [.float a]) p s = .ok (.float (Float.neg a), s) := by rfl
@@ -2369,13 +2370,13 @@ theorem rs_float_neg_run (ap : Val → List Val → EvalM Val) (p : Program) (s 
 theorem link_float_neg : RustLink (.float .neg) := by
   show RustLinkF .neg
   simp only [RustLinkF, RFUn]
-  intro hn a ap p s s' v h
+  intro a ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_neg_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
   refine ⟨_, h.symm, ?_⟩
   unfold rsFloatNeg
-  exact rs_fden_canon hn
+  exact rs_fden_canon
 
 theorem rs_float_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
     runM (evalPrimArms ap (.float .eq) [.float a, .float b]) p s = .ok (.bool (Float.beq a b), s) := by rfl
@@ -2447,11 +2448,11 @@ theorem rs_float_of_bits_run (ap : Val → List Val → EvalM Val) (p : Program)
 theorem link_float_of_bits : RustLink (.float .of_bits) := by
   show RustLinkF .of_bits
   simp only [RustLinkF]
-  intro hn n ap p s s' v h
+  intro n ap p s s' v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [rs_float_of_bits_run] at h
   have h := (Prod.mk.inj (Except.ok.inj h)).1
-  exact ⟨_, h.symm, by unfold rsFloatOfBits; exact rs_fden_canon hn⟩
+  exact ⟨_, h.symm, by unfold rsFloatOfBits; exact rs_fden_canon⟩
 
 theorem rs_float_from_uint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
     runM (evalPrimArms ap (.float .from_uint8) [.uint 8 n]) p s = .ok (.float (rsUToFloat 8 n), s) := by rfl

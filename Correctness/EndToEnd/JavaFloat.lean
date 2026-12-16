@@ -1,5 +1,6 @@
 import Correctness.EndToEnd.JavaModels
 import Correctness.EndToEnd.JavaSIntConv
+import Correctness.EndToEnd.FloatNaN
 
 /-!
 # Java's `double` primitives (link 4)
@@ -156,11 +157,11 @@ def jFloatFromUint64 (n : Int) : Float := jUToFloat 64 (jPattern n)
 def JFDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
 
 def JFBin (op : FloatPrim) (f : Float → Float → Float) : Prop :=
-  jCanonNaN.isNaN = true → ∀ (a b : Float) (v : Val), Ran (.float op) [.float a, .float b] v →
+  ∀ (a b : Float) (v : Val), Ran (.float op) [.float a, .float b] v →
     ∃ r, v = .float r ∧ JFDen (f a b) r
 
 def JFUn (op : FloatPrim) (f : Float → Float) : Prop :=
-  jCanonNaN.isNaN = true → ∀ (a : Float) (v : Val), Ran (.float op) [.float a] v →
+  ∀ (a : Float) (v : Val), Ran (.float op) [.float a] v →
     ∃ r, v = .float r ∧ JFDen (f a) r
 
 /-- `a == b`, `a < b`, `a <= b` on `double`s. -/
@@ -177,7 +178,7 @@ def JFToBits : Prop :=
 
 /-- `Rt.floatOfBits(n)`, on the `long` holding the `UInt64` `n`. -/
 def JFOfBits : Prop :=
-  jCanonNaN.isNaN = true → ∀ (n : Nat), n < 2 ^ 64 → ∀ (v : Val),
+  ∀ (n : Nat), n < 2 ^ 64 → ∀ (v : Val),
     Ran (.float .of_bits) [.uint 64 n] v → ∃ r, v = .float r ∧ JFDen (jFloatOfBits (jlong n)) r
 
 /-- `Rt.floatFromUintN(n)`, on the `long` holding the `UIntN` `n`. -/
@@ -190,10 +191,10 @@ def JFFromS (w : Nat) (op : FloatPrim) : Prop :=
 
 /-! ### The proofs -/
 
-theorem jfden_canon {r : Float} (hn : jCanonNaN.isNaN = true) : JFDen (jFloatCanon r) r := by
+theorem jfden_canon {r : Float} : JFDen (jFloatCanon r) r := by
   unfold jFloatCanon
   by_cases h : r.isNaN = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; exact Or.inr ⟨hn, h⟩
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; exact Or.inr ⟨canonNaN_isNaN, h⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; exact Or.inl rfl
 
 theorem jfloat_out {op : Prim} {args : List Val} {v w : Val}
@@ -204,32 +205,30 @@ theorem jfloat_out {op : Prim} {args : List Val} {v w : Val}
   rw [hr] at h
   exact (Prod.mk.inj (Except.ok.inj h)).1.symm
 
-theorem jlink_float_add : JFBin .add jFloatAdd := fun hn _ _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_sub : JFBin .sub jFloatSub := fun hn _ _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_mul : JFBin .mul jFloatMul := fun hn _ _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_div : JFBin .div jFloatDiv := fun hn _ _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_floor : JFUn .floor jFloatFloor := fun hn _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_ceil : JFUn .ceil jFloatCeil := fun hn _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_abs : JFUn .abs jFloatAbs := fun hn _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
-theorem jlink_float_sqrt : JFUn .sqrt jFloatSqrt := fun hn _ _ h =>
-  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon hn⟩
+theorem jlink_float_add : JFBin .add jFloatAdd := fun _ _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_sub : JFBin .sub jFloatSub := fun _ _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_mul : JFBin .mul jFloatMul := fun _ _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_div : JFBin .div jFloatDiv := fun _ _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_floor : JFUn .floor jFloatFloor := fun _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_ceil : JFUn .ceil jFloatCeil := fun _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_abs : JFUn .abs jFloatAbs := fun _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
+theorem jlink_float_sqrt : JFUn .sqrt jFloatSqrt := fun _ _ h =>
+  ⟨_, jfloat_out (fun _ _ _ => rfl) h, jfden_canon⟩
 
-/-- `-x` keeps a NaN a NaN (IEEE 754 §5.5.1 flips only the sign bit): the link's hypothesis,
-as Go's. -/
-theorem jlink_float_neg (hneg : ∀ x : Float, x.isNaN = true → (Float.neg x).isNaN = true) :
-    JFUn .neg jFloatNeg := by
-  intro hn a v h
+/-- `-x` keeps a NaN a NaN (IEEE 754 §5.5.1 flips only the sign bit): `float_neg_isNaN`. -/
+theorem jlink_float_neg : JFUn .neg jFloatNeg := by
+  intro a v h
   refine ⟨_, jfloat_out (fun _ _ _ => rfl) h, ?_⟩
   unfold jFloatNeg
   by_cases hx : a.isNaN = true
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true hx)]; exact Or.inr ⟨hn, hneg a hx⟩
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hx)]; exact Or.inr ⟨canonNaN_isNaN, float_neg_isNaN a hx⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hx)]; exact Or.inl rfl
 
 -- model: `==`, `<`, `<=` on `double` are the IEEE comparisons (JLS §15.21.1, §15.20.1: a NaN is
@@ -250,11 +249,11 @@ theorem jlink_float_is_finite : JFPred .is_finite Float.isFinite := fun _ _ h =>
 theorem jlink_float_to_bits : JFToBits := fun _ _ h => ⟨_, jfloat_out (fun _ _ _ => rfl) h, rfl⟩
 
 theorem jlink_float_of_bits : JFOfBits := by
-  intro hn n hn64 v h
+  intro n hn64 v h
   refine ⟨_, jfloat_out (fun _ _ _ => rfl) h, ?_⟩
   unfold jFloatOfBits
   rw [jPattern_jlong (by have : n < 18446744073709551616 := hn64; omega)]
-  exact jfden_canon hn
+  exact jfden_canon
 
 theorem jlink_float_from_uint8 : JFFromU 8 .from_uint8 jFloatFromUint8 := by
   intro n hn v h

@@ -301,7 +301,7 @@ def JavaLink : Prim → Prop
   | .float .sub => JFBin .sub jFloatSub
   | .float .mul => JFBin .mul jFloatMul
   | .float .div => JFBin .div jFloatDiv
-  | .float .neg => (∀ x : Float, x.isNaN = true → (Float.neg x).isNaN = true) → JFUn .neg jFloatNeg
+  | .float .neg => JFUn .neg jFloatNeg
   | .float .floor => JFUn .floor jFloatFloor
   | .float .ceil => JFUn .ceil jFloatCeil
   | .float .abs => JFUn .abs jFloatAbs
