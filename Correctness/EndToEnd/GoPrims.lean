@@ -264,6 +264,18 @@ def goULe (a b : Nat) : Bool := decide (a ≤ b)
 def goUDiv (a b : Nat) : Nat := (uDiv a b).toNat
 def goUMod (a b : Nat) : Nat := (uMod a b).toNat
 
+-- model: `&`, `|`, `^` on `uintN` are bitwise on the numbers, `x << c` and `x >> c` shift by `c`
+-- (a left shift discards the bits beyond the width), and the generated code reduces the count
+-- `c` modulo the width, as Lean's `UIntN` shifts do; `^x` is the bitwise complement within the
+-- width (the Go specification, "Arithmetic operators": "&", "|", "^", "<<", ">>", and for `^x`
+-- "m ^ x with m = "all bits set to 1" for unsigned x").
+def goUAnd (a b : Nat) : Nat := a &&& b
+def goUOr (a b : Nat) : Nat := a ||| b
+def goUXor (a b : Nat) : Nat := a ^^^ b
+def goUShl (w a b : Nat) : Nat := (a <<< (b % w)) % 2 ^ w
+def goUShr (w a b : Nat) : Nat := a >>> (b % w)
+def goUNot (w a : Nat) : Nat := 2 ^ w - 1 - a
+
 -- model: `NatOf(uint64(x))` of a `uintN` value `x` is the canonical Nat of the number `x`
 -- (below 2^64: Go specification, "Conversions between numeric types").
 def goUToNat (x : Nat) : GoNat := natOf x
@@ -563,6 +575,14 @@ def GoLinkU : Nat → String → Prop
   | w, "eq" => URel "eq" w goUEq
   | w, "lt" => URel "lt" w goULt
   | w, "le" => URel "le" w goULe
+  | w, "and" => UBin "and" w goUAnd
+  | w, "or" => UBin "or" w goUOr
+  | w, "xor" => UBin "xor" w goUXor
+  | w, "shl" => UBin "shl" w (goUShl w)
+  | w, "shr" => UBin "shr" w (goUShr w)
+  | w, "not" => wOk w → ∀ (a : Nat), a < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
+      (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.uint w "not") [.uint w a]) p s = .ok (v, s') → v = .uint w (goUNot w a)
   | w, "to_nat" => wOk w → ∀ (x : Nat), x < 2 ^ w → ∀ (ap : Val → List Val → EvalM Val)
       (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap (.uint w "to_nat") [.uint w x]) p s = .ok (v, s') →
@@ -715,6 +735,8 @@ def GoLink : Prim → Prop
   | .string_to_utf8 => ∀ (a : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .string_to_utf8 [.str a]) p s = .ok (v, s') →
       v = .array ((goStrBytes a).map fun b => Val.uint 8 b).toArray
+  | .string_singleton => ∀ (c : Char) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
+      (v : Val), runM (evalPrim ap .string_singleton [.char c]) p s = .ok (v, s') → v = .str (goStrOfRune c)
   | .string_eq => ∀ (a b : String) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState)
       (v : Val), runM (evalPrim ap .string_eq [.str a, .str b]) p s = .ok (v, s') → v = .bool (goStrEq a b)
   | .list_map => ∀ (f : Val) (xs : List Val) (g : Val → Val) (z : Val) (ap : Val → List Val → EvalM Val)
@@ -1727,6 +1749,216 @@ theorem link_uint_le (w : Nat) : GoLink (.uint w "le") := by
   cases hx'; cases hy'
   rw [hle a b ha hb]; rfl
 
+theorem uops8_bits : ∃ o, uops 8 = some o ∧
+    (∀ a b, a < 2 ^ 8 → b < 2 ^ 8 → o.land a b = a &&& b) ∧
+    (∀ a b, a < 2 ^ 8 → b < 2 ^ 8 → o.lor a b = a ||| b) ∧
+    (∀ a b, a < 2 ^ 8 → b < 2 ^ 8 → o.xor a b = a ^^^ b) ∧
+    (∀ a b, a < 2 ^ 8 → b < 2 ^ 8 → o.shl a b = (a <<< (b % 8)) % 2 ^ 8) ∧
+    (∀ a b, a < 2 ^ 8 → b < 2 ^ 8 → o.shr a b = a >>> (b % 8)) ∧
+    (∀ a, a < 2 ^ 8 → o.cpl a = 2 ^ 8 - 1 - a) := by
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt8, x.land y = x &&& y from fun _ _ => rfl, UInt8.toNat_and,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt8, x.lor y = x ||| y from fun _ _ => rfl, UInt8.toNat_or,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt8, x.xor y = x ^^^ y from fun _ _ => rfl, UInt8.toNat_xor,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt8, x.shiftLeft y = x <<< y from fun _ _ => rfl, UInt8.toNat_shiftLeft,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt8, x.shiftRight y = x >>> y from fun _ _ => rfl, UInt8.toNat_shiftRight,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a ha
+    simp only [mkUOps, show ∀ x : UInt8, x.complement = ~~~x from fun _ => rfl, UInt8.toNat_not,
+      UInt8.toNat_ofNat', Nat.mod_eq_of_lt ha]
+
+theorem uops16_bits : ∃ o, uops 16 = some o ∧
+    (∀ a b, a < 2 ^ 16 → b < 2 ^ 16 → o.land a b = a &&& b) ∧
+    (∀ a b, a < 2 ^ 16 → b < 2 ^ 16 → o.lor a b = a ||| b) ∧
+    (∀ a b, a < 2 ^ 16 → b < 2 ^ 16 → o.xor a b = a ^^^ b) ∧
+    (∀ a b, a < 2 ^ 16 → b < 2 ^ 16 → o.shl a b = (a <<< (b % 16)) % 2 ^ 16) ∧
+    (∀ a b, a < 2 ^ 16 → b < 2 ^ 16 → o.shr a b = a >>> (b % 16)) ∧
+    (∀ a, a < 2 ^ 16 → o.cpl a = 2 ^ 16 - 1 - a) := by
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt16, x.land y = x &&& y from fun _ _ => rfl, UInt16.toNat_and,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt16, x.lor y = x ||| y from fun _ _ => rfl, UInt16.toNat_or,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt16, x.xor y = x ^^^ y from fun _ _ => rfl, UInt16.toNat_xor,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt16, x.shiftLeft y = x <<< y from fun _ _ => rfl, UInt16.toNat_shiftLeft,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt16, x.shiftRight y = x >>> y from fun _ _ => rfl, UInt16.toNat_shiftRight,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a ha
+    simp only [mkUOps, show ∀ x : UInt16, x.complement = ~~~x from fun _ => rfl, UInt16.toNat_not,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt ha]
+
+theorem uops32_bits : ∃ o, uops 32 = some o ∧
+    (∀ a b, a < 2 ^ 32 → b < 2 ^ 32 → o.land a b = a &&& b) ∧
+    (∀ a b, a < 2 ^ 32 → b < 2 ^ 32 → o.lor a b = a ||| b) ∧
+    (∀ a b, a < 2 ^ 32 → b < 2 ^ 32 → o.xor a b = a ^^^ b) ∧
+    (∀ a b, a < 2 ^ 32 → b < 2 ^ 32 → o.shl a b = (a <<< (b % 32)) % 2 ^ 32) ∧
+    (∀ a b, a < 2 ^ 32 → b < 2 ^ 32 → o.shr a b = a >>> (b % 32)) ∧
+    (∀ a, a < 2 ^ 32 → o.cpl a = 2 ^ 32 - 1 - a) := by
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt32, x.land y = x &&& y from fun _ _ => rfl, UInt32.toNat_and,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt32, x.lor y = x ||| y from fun _ _ => rfl, UInt32.toNat_or,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt32, x.xor y = x ^^^ y from fun _ _ => rfl, UInt32.toNat_xor,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt32, x.shiftLeft y = x <<< y from fun _ _ => rfl, UInt32.toNat_shiftLeft,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt32, x.shiftRight y = x >>> y from fun _ _ => rfl, UInt32.toNat_shiftRight,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a ha
+    simp only [mkUOps, show ∀ x : UInt32, x.complement = ~~~x from fun _ => rfl, UInt32.toNat_not,
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha]
+
+theorem uops64_bits : ∃ o, uops 64 = some o ∧
+    (∀ a b, a < 2 ^ 64 → b < 2 ^ 64 → o.land a b = a &&& b) ∧
+    (∀ a b, a < 2 ^ 64 → b < 2 ^ 64 → o.lor a b = a ||| b) ∧
+    (∀ a b, a < 2 ^ 64 → b < 2 ^ 64 → o.xor a b = a ^^^ b) ∧
+    (∀ a b, a < 2 ^ 64 → b < 2 ^ 64 → o.shl a b = (a <<< (b % 64)) % 2 ^ 64) ∧
+    (∀ a b, a < 2 ^ 64 → b < 2 ^ 64 → o.shr a b = a >>> (b % 64)) ∧
+    (∀ a, a < 2 ^ 64 → o.cpl a = 2 ^ 64 - 1 - a) := by
+  refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt64, x.land y = x &&& y from fun _ _ => rfl, UInt64.toNat_and,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt64, x.lor y = x ||| y from fun _ _ => rfl, UInt64.toNat_or,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt64, x.xor y = x ^^^ y from fun _ _ => rfl, UInt64.toNat_xor,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt64, x.shiftLeft y = x <<< y from fun _ _ => rfl, UInt64.toNat_shiftLeft,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a b ha hb
+    simp only [mkUOps, show ∀ x y : UInt64, x.shiftRight y = x >>> y from fun _ _ => rfl, UInt64.toNat_shiftRight,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb]
+  · intro a ha
+    simp only [mkUOps, show ∀ x : UInt64, x.complement = ~~~x from fun _ => rfl, UInt64.toNat_not,
+      UInt64.toNat_ofNat', Nat.mod_eq_of_lt ha]
+
+theorem uops_bits {w : Nat} (hw : wOk w) : ∃ o, uops w = some o ∧
+    (∀ a b, a < 2 ^ w → b < 2 ^ w → o.land a b = a &&& b) ∧
+    (∀ a b, a < 2 ^ w → b < 2 ^ w → o.lor a b = a ||| b) ∧
+    (∀ a b, a < 2 ^ w → b < 2 ^ w → o.xor a b = a ^^^ b) ∧
+    (∀ a b, a < 2 ^ w → b < 2 ^ w → o.shl a b = (a <<< (b % w)) % 2 ^ w) ∧
+    (∀ a b, a < 2 ^ w → b < 2 ^ w → o.shr a b = a >>> (b % w)) ∧
+    (∀ a, a < 2 ^ w → o.cpl a = 2 ^ w - 1 - a) := by
+  rcases wOk_cases hw with rfl | rfl | rfl | rfl
+  · exact uops8_bits
+  · exact uops16_bits
+  · exact uops32_bits
+  · exact uops64_bits
+
+theorem link_uint_and (w : Nat) : GoLink (.uint w "and") := by
+  show GoLinkU w "and"
+  simp only [GoLinkU, UBin]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "and") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hand a b ha hb]
+  rfl
+
+theorem link_uint_or (w : Nat) : GoLink (.uint w "or") := by
+  show GoLinkU w "or"
+  simp only [GoLinkU, UBin]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "or") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hor a b ha hb]
+  rfl
+
+theorem link_uint_xor (w : Nat) : GoLink (.uint w "xor") := by
+  show GoLinkU w "xor"
+  simp only [GoLinkU, UBin]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "xor") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hxor a b ha hb]
+  rfl
+
+theorem link_uint_shl (w : Nat) : GoLink (.uint w "shl") := by
+  show GoLinkU w "shl"
+  simp only [GoLinkU, UBin]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "shl") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hshl a b ha hb]
+  rfl
+
+theorem link_uint_shr (w : Nat) : GoLink (.uint w "shr") := by
+  show GoLinkU w "shr"
+  simp only [GoLinkU, UBin]
+  intro hw a b ha hb ap p s s' v h
+  have h2 := arms_uint2 (o := "shr") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c1, x⟩, ⟨c2, y⟩, s1, s2, hx, hy, rfl, -⟩ := bin_arm h2
+  simp only [uintOf] at hx hy
+  obtain ⟨hx', -⟩ := runM_pure_ok' hx
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hx'; cases hy'
+  rw [hshr a b ha hb]
+  rfl
+
+theorem link_uint_not (w : Nat) : GoLink (.uint w "not") := by
+  show GoLinkU w "not"
+  simp only [GoLinkU]
+  intro hw a ha ap p s s' v h
+  have h2 := arms_uint1 (o := "not") rfl (evalPrim_ok _ _ _ _ _ _ _ h)
+  obtain ⟨u, hu, hand, hor, hxor, hshl, hshr, hcpl⟩ := uops_bits hw
+  simp only [evalPrimArms.uintPrim, hu, litU] at h2
+  obtain ⟨⟨c, y⟩, s1, hy, hv, -⟩ := un_arm h2
+  simp only [uintOf] at hy
+  obtain ⟨hy', -⟩ := runM_pure_ok' hy
+  cases hy'
+  rw [hv, hcpl a ha]
+  rfl
+
 theorem link_uint_to_nat (w : Nat) : GoLink (.uint w "to_nat") := by
   show GoLinkU w "to_nat"
   simp only [GoLinkU]
@@ -2523,6 +2755,13 @@ theorem link_string_to_utf8 : GoLink .string_to_utf8 := by
   rw [← this]
   show _ = Val.array _
   simp [goStrBytes, List.map_map, Function.comp_def]
+
+theorem link_string_singleton : GoLink .string_singleton := by
+  intro c ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  have e : runM (evalPrimArms ap .string_singleton [.char c]) p s = .ok (.str (String.singleton c), s) := by rfl
+  rw [e] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
 
 theorem mapM_opt {ap : Val → List Val → EvalM Val} {p : Program} {f : Val} {g : Val → Option Val} :
     ∀ (xs : List Val) (s : EvalState) (rs : List (Option Val)) (s' : EvalState),
@@ -3346,10 +3585,11 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case nat_pow => exact link_nat_pow
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
-        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
+        op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "and" ∨ op = "or" ∨ op = "xor" ∨
+        op = "shl" ∨ op = "shr" ∨ op = "not" := by
       simp [goLinked, goLinkedPrims] at h
       grind
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact link_uint_add w
     · exact link_uint_sub w
     · exact link_uint_mul w
@@ -3360,6 +3600,12 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
     · exact link_uint_le w
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
+    · exact link_uint_and w
+    · exact link_uint_or w
+    · exact link_uint_xor w
+    · exact link_uint_shl w
+    · exact link_uint_shr w
+    · exact link_uint_not w
   case sint b op =>
     by_cases hc : op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64"
     · have hb : b = 8 ∨ b = 16 ∨ b = 32 ∨ b = 64 := by
@@ -3454,6 +3700,7 @@ theorem goLink_of_linked {op : Prim} (h : goLinked op = true) : GoLink op := by
   case list_find => exact link_list_find
   case string_intercalate => exact link_string_intercalate
   case string_to_utf8 => exact link_string_to_utf8
+  case string_singleton => exact link_string_singleton
   case list_merge_sort => exact link_list_merge_sort
   case list_filter_map => exact link_list_filter_map
   case array_set => exact link_array_set

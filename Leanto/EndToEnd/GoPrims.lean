@@ -33,14 +33,15 @@ def goLinkedPrims : List Prim := [
   .int_of_nat, .int_neg, .int_to_nat, .int_nat_abs, .nat_max, .nat_min, .nat_pow,
   .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
   .nat_shl, .nat_shr, .array_foldl, .array_filter, .array_all, .array_any, .list_filter_map, .array_set, .array_modify, .nat_land, .nat_lor, .nat_xor, .list_merge_sort,
-  .string_intercalate, .string_to_utf8] ++
+  .string_intercalate, .string_to_utf8, .string_singleton] ++
   -- the float operations that are IEEE's own (not `pow`, `round`, `min`, `max`, the conversions)
   ([8, 16, 32, 64].flatMap fun a => ["to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint a op) ++
   ([FloatPrim.add, .sub, .mul, .div, .neg, .abs, .sqrt, .floor, .ceil, .eq, .lt, .le, .is_nan, .is_inf, .to_bits, .of_bits,
     .from_uint8, .from_uint16, .from_uint32, .from_uint64, .from_int8, .from_int16, .from_int32, .from_int64].map fun o => Prim.float o) ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
-    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op) ++
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
+      "not"].map fun op => Prim.uint w op) ++
   -- the signed `int64` operations (Go's native `int64`)
   (["add", "sub", "mul", "div", "mod", "eq", "lt", "le"].map fun op => Prim.sint 64 op) ++
   -- the conversions to and from `Nat` and `Int`, at each width
