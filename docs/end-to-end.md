@@ -475,8 +475,8 @@ and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
 
 **Coverage**: to be measured (the run was lost to a host move;
 `bin/dev env E2E_LANGS=py bash tests/e2e/coverage.sh`). On
-Fixtures.Validate, 4 of 6 exported functions are proved end to end
-(tests/validate/run.sh); `total` is not, its `list_foldl` has no Python link.
+Fixtures.Validate, 5 of 6 exported functions are proved end to end
+(tests/validate/run.sh; the sixth is refused by the printer, as in every language).
 
 ## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
 
