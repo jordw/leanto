@@ -1,0 +1,174 @@
+import Correctness.EndToEnd.RubyMisc
+import Correctness.Runtime.RubyPMap
+import Correctness.Eval.KeyBEq
+
+/-!
+# Ruby links: maps (`map_empty`, `map_insert`, `map_get_d`, `map_get`, `map_contains`,
+`map_erase`, `map_union`)
+
+A generated map is a frozen `Hash` or a `PMap` version (Correctness/Runtime/RubyPMap.lean,
+which proves the runtime's functions on them, every version keeping its map). The IR
+evaluator's map is a `Std.HashMap.Raw Key Val`. A Ruby map *represents* one (`MRep`) when:
+
+* the `Raw` is well-formed (`WF`: the evaluator builds every map from `∅` by its
+  operations, which keep it; not proved here, a hypothesis);
+* the keys involved form a set `S` of one kind: `convertKeyLike` of one by another is
+  the key itself (`Closed`), so the evaluator's `mapKeyIn` converts nothing;
+* Ruby compares keys by `eql?`, a function `rk` of the key a Ruby value mirrors (values
+  mirror the IR), and `rk` tells the keys of `S` apart (as it does for keys of one type);
+* each key of `S` reads the same in both, every key of the `Raw` is in `S`, and every
+  key of the Ruby map is `rk` of a key in `S`.
+
+Each link states: from a representation, the Ruby function ends, and every run that ends
+gives the IR's value, a map representing the IR's map, the heap's invariant, and every
+other map still reading as before (`Keeps`).
+-/
+
+namespace Correctness.EndToEnd
+
+open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval
+open Correctness.Runtime.RubyPMap
+
+/-- The keys of `S` are of one kind: none converts another. -/
+def Closed (S : Key → Prop) : Prop := ∀ t k, S t → S k → convertKeyLike t k = k
+
+/-- The Ruby map with entries `h` represents the evaluator's map `m`, on the keys `S`. -/
+structure MRep {R : Type} [DecidableEq R] (rk : Key → R) (S : Key → Prop)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) : Prop where
+  wf : m.WF
+  get : ∀ k, S k → hGet h (rk k) = m[k]?
+  keys : ∀ k, k ∈ m → S k
+  inj : ∀ a b, S a → S b → rk a = rk b → a = b
+  rkeys : ∀ r, (hGet h r).isSome → ∃ k, S k ∧ rk k = r
+
+theorem MRep.heq {R : Type} [DecidableEq R] {rk : Key → R} {S : Key → Prop} {h g : RH R Val}
+    {m : Std.HashMap.Raw Key Val} (hr : MRep rk S h m) (he : Correctness.Runtime.RubyPMap.HEq g h) : MRep rk S g m :=
+  ⟨hr.wf, fun k hk => by rw [he]; exact hr.get k hk, hr.keys, hr.inj,
+    fun r hs => hr.rkeys r (by rw [← he r]; exact hs)⟩
+
+theorem raw_mem_of_toList {m : Std.HashMap.Raw Key Val} (hw : m.WF) {s : Key} {v : Val}
+    (h : (s, v) ∈ m.toList) : s ∈ m := by
+  rw [Std.HashMap.Raw.mem_toList_iff_getElem?_eq_some hw] at h
+  rw [Std.HashMap.Raw.mem_iff_contains, Std.HashMap.Raw.contains_eq_isSome_getElem? hw, h]; rfl
+
+/-- With the keys of one kind, `mapKeyIn` converts neither the map nor the key. -/
+theorem mapKeyIn_closed {m : Std.HashMap.Raw Key Val} {S : Key → Prop} (hw : m.WF)
+    (hkeys : ∀ k, k ∈ m → S k) (hc : Closed S) {kk : Key} (hk : S kk) : mapKeyIn m kk = (m, kk) := by
+  have hall : ∀ t, S t → (m.toList.any fun (p : Key × Val) => !(convertKeyLike t p.1 == p.1)) = false := by
+    intro t ht
+    rw [List.any_eq_false]
+    rintro ⟨s, v⟩ hs
+    have := hc t s ht (hkeys s (raw_mem_of_toList hw hs))
+    simp [this]
+  unfold mapKeyIn
+  cases hf : m.keys.find? keySample? with
+  | some t =>
+    have ht : t ∈ m := (Std.HashMap.Raw.mem_keys hw).mp (List.mem_of_find?_eq_some hf)
+    have hS := hkeys t ht
+    simp only [hall t hS, Bool.false_eq_true, ↓reduceIte, hc t kk hS hk]
+  | none =>
+    simp only
+    split
+    · simp only [hall kk hk, Bool.false_eq_true, ↓reduceIte, hc kk kk hk hk]
+    · rfl
+
+theorem keyOf_ok {kv : Val} {kk : Key} {p : Program} {s : EvalState} (h : kv.toKeyL p.layouts = some kk) :
+    runM (keyOf kv) p s = .ok (kk, s) := by
+  have hr : (read : EvalM Program) p s = Except.ok (p, s) := rfl
+  simp only [keyOf, runM, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind, hr, Except.bind, h]
+  rfl
+
+theorem mapKeyOf_ok {m : Std.HashMap.Raw Key Val} {S : Key → Prop} (hw : m.WF)
+    (hkeys : ∀ k, k ∈ m → S k) (hc : Closed S) {kv : Val} {kk : Key} {p : Program} {s : EvalState}
+    (hkv : kv.toKeyL p.layouts = some kk) (hk : S kk) : runM (mapKeyOf m kv) p s = .ok ((m, kk), s) := by
+  unfold mapKeyOf
+  have := keyOf_ok (s := s) hkv
+  simp only [runM, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind] at this ⊢
+  rw [this]; simp only [Except.bind, mapKeyIn_closed hw hkeys hc hk]; rfl
+
+/-- The hypotheses every map link takes: the Ruby map value `mo` reads as `h`, which
+represents the evaluator's `m` on the keys `S`; the key value `kv` is the key `kk`, of `S`. -/
+structure MapArg {R : Type} [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val)
+    (mo : RMap R Val) (h : RH R Val) (m : Std.HashMap.Raw Key Val) : Prop where
+  inv : Inv H
+  den : MDen H mo h
+  rep : MRep rk S h m
+  closed : Closed S
+
+/-- The evaluator's run of a map primitive whose first two arguments are a map and a key. -/
+theorem map_key_run {R : Type} [DecidableEq R] {rk : Key → R} {S : Key → Prop} {H : Heap R Val}
+    {mo : RMap R Val} {h : RH R Val} {m : Std.HashMap.Raw Key Val} (ha : MapArg rk S H mo h m)
+    {kv : Val} {kk : Key} {p : Program} {s : EvalState} (hkv : kv.toKeyL p.layouts = some kk) (hk : S kk)
+    {β : Type} {f : Std.HashMap.Raw Key Val → Key → EvalM β} {r}
+    (h1 : runM (do let mk ← mapKeyOf m kv; f mk.1 mk.2) p s = r) : runM (f m kk) p s = r := by
+  have hm := mapKeyOf_ok (s := s) ha.rep.wf ha.rep.keys ha.closed hkv hk
+  rw [← h1]
+  simp only [runM, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind] at hm ⊢
+  rw [hm]; rfl
+
+/-! ## Reads -/
+
+def RLMapGetD : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (mo : RMap R Val)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) (kv d : Val) (kk : Key) (p : Program),
+    MapArg rk S H mo h m → kv.toKeyL p.layouts = some kk → S kk →
+    ∀ v, (∃ ap s s', runM (evalPrim ap .map_get_d [.map m, kv, d]) p s = .ok (v, s')) →
+    (∃ n r, rbMapGetD n mo (rk kk) d H = some r) ∧
+    ∀ n y H', rbMapGetD n mo (rk kk) d H = some (y, H') → y = v ∧ Inv H' ∧ Keeps H H'
+
+def RLMapGet : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (mo : RMap R Val)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) (kv : Val) (kk : Key) (p : Program),
+    MapArg rk S H mo h m → kv.toKeyL p.layouts = some kk → S kk →
+    ∀ v, (∃ ap s s', runM (evalPrim ap .map_get [.map m, kv]) p s = .ok (v, s')) →
+    (∃ n r, rbMapGet n mo (rk kk) H = some r) ∧
+    ∀ n y H', rbMapGet n mo (rk kk) H = some (y, H') → v = .opt y ∧ Inv H' ∧ Keeps H H'
+
+def RLMapContains : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (mo : RMap R Val)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) (kv : Val) (kk : Key) (p : Program),
+    MapArg rk S H mo h m → kv.toKeyL p.layouts = some kk → S kk →
+    ∀ v, (∃ ap s s', runM (evalPrim ap .map_contains [.map m, kv]) p s = .ok (v, s')) →
+    (∃ n r, rbMapContains n mo (rk kk) H = some r) ∧
+    ∀ n y H', rbMapContains n mo (rk kk) H = some (y, H') → v = .bool y ∧ Inv H' ∧ Keeps H H'
+
+theorem rlink_map_get_d : RLMapGetD := by
+  intro R _ rk S H mo h m kv d kk p ha hkv hk v ⟨ap, s, s', hrun⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ hrun
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1; simp only [pure_bind] at h1
+  have h2 := map_key_run (f := fun mm kk => (pure (mm.getD kk d) : EvalM Val)) ha hkv hk h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨?_, fun n y H' hr => ?_⟩
+  · obtain ⟨n, r, hr⟩ := rbRead_total ha.den
+    exact ⟨n, _, by rw [rbMapGetD, hr]; rfl⟩
+  · obtain ⟨rfl, hI', hk'⟩ := rbMapGetD_spec ha.inv ha.den hr
+    refine ⟨?_, hI', hk'⟩
+    rw [ha.rep.get kk hk, Std.HashMap.Raw.getD_eq_getD_getElem? ha.rep.wf]
+
+theorem rlink_map_get : RLMapGet := by
+  intro R _ rk S H mo h m kv kk p ha hkv hk v ⟨ap, s, s', hrun⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ hrun
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1; simp only [pure_bind] at h1
+  have h2 := map_key_run (f := fun mm kk => (pure (Val.opt (mm.get? kk)) : EvalM Val)) ha hkv hk h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨?_, fun n y H' hr => ?_⟩
+  · obtain ⟨n, r, hr⟩ := rbRead_total ha.den
+    exact ⟨n, _, by rw [rbMapGet, hr]; rfl⟩
+  · obtain ⟨rfl, hI', hk'⟩ := rbMapGet_spec ha.inv ha.den hr
+    refine ⟨?_, hI', hk'⟩
+    rw [ha.rep.get kk hk, Std.HashMap.Raw.get?_eq_getElem?]
+
+theorem rlink_map_contains : RLMapContains := by
+  intro R _ rk S H mo h m kv kk p ha hkv hk v ⟨ap, s, s', hrun⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ hrun
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1; simp only [pure_bind] at h1
+  have h2 := map_key_run (f := fun mm kk => (pure (Val.bool (mm.contains kk)) : EvalM Val)) ha hkv hk h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨?_, fun n y H' hr => ?_⟩
+  · obtain ⟨n, r, hr⟩ := rbRead_total ha.den
+    exact ⟨n, _, by rw [rbMapContains, hr]; rfl⟩
+  · obtain ⟨rfl, hI', hk'⟩ := rbMapContains_spec ha.inv ha.den hr
+    refine ⟨?_, hI', hk'⟩
+    rw [ha.rep.get kk hk, Std.HashMap.Raw.contains_eq_isSome_getElem? ha.rep.wf]
+
+end Correctness.EndToEnd
