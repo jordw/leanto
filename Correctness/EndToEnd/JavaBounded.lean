@@ -108,11 +108,11 @@ theorem ofInt53_val (i : Int) :
     (Leanto.Int53.ofInt i).val = max (-9007199254740991) (min i 9007199254740991) := by
   unfold Leanto.Int53.ofInt
   by_cases h1 : i > (Leanto.max53 : Int)
-  · rw [dif_pos h1]; simp only [Leanto.max53] at h1 ⊢; omega
-  · rw [dif_neg h1]
+  · simp only [h1, ↓reduceDIte]; simp only [Leanto.max53] at h1 ⊢; omega
+  · simp only [h1, ↓reduceDIte]
     by_cases h2 : i < -(Leanto.max53 : Int)
-    · rw [dif_pos h2]; simp only [Leanto.max53] at h1 h2 ⊢; omega
-    · rw [dif_neg h2]; simp only [Leanto.max53] at h1 h2 ⊢; omega
+    · simp only [h2, ↓reduceDIte]; simp only [Leanto.max53] at h1 h2 ⊢; omega
+    · simp only [h2, ↓reduceDIte]; simp only [Leanto.max53] at h1 h2 ⊢; omega
 
 theorem compare_gt (a b : Int) : jGt (bigCompareTo a b) 0 = decide (a > b) := by
   unfold jGt bigCompareTo; split <;> (try split) <;> simp_all <;> omega
@@ -149,8 +149,8 @@ theorem jlink_n53_min : JN53Bin .n53_min jMathMin := by
   have ea : (Leanto.Nat53.ofNat a).val = a := by simp [Leanto.Nat53.ofNat, Leanto.max53]; omega
   have eb : (Leanto.Nat53.ofNat b).val = b := by simp [Leanto.Nat53.ofNat, Leanto.max53]; omega
   by_cases hc : (Leanto.Nat53.ofNat a).val ≤ (Leanto.Nat53.ofNat b).val
-  · rw [if_pos hc]; omega
-  · rw [if_neg hc]; omega
+  · simp only [hc, ↓reduceIte]; omega
+  · simp only [hc, ↓reduceIte]; omega
 
 theorem jlink_n53_max : JN53Bin .n53_max jMathMax := by
   intro a b v ha hb h
@@ -160,8 +160,8 @@ theorem jlink_n53_max : JN53Bin .n53_max jMathMax := by
   have ea : (Leanto.Nat53.ofNat a).val = a := by simp [Leanto.Nat53.ofNat, Leanto.max53]; omega
   have eb : (Leanto.Nat53.ofNat b).val = b := by simp [Leanto.Nat53.ofNat, Leanto.max53]; omega
   by_cases hc : (Leanto.Nat53.ofNat a).val ≤ (Leanto.Nat53.ofNat b).val
-  · rw [if_pos hc]; omega
-  · rw [if_neg hc]; omega
+  · simp only [hc, ↓reduceIte]; omega
+  · simp only [hc, ↓reduceIte]; omega
 
 theorem jlink_n53_eq : JN53Rel .n53_eq jLEq := by
   intro a b v _ _ h
@@ -200,8 +200,8 @@ theorem jlink_i53_min : JI53Bin .i53_min jMathMin := by
   have ea := ofInt53_val a
   have eb := ofInt53_val b
   by_cases hc : (Leanto.Int53.ofInt a).val ≤ (Leanto.Int53.ofInt b).val
-  · rw [if_pos hc]; omega
-  · rw [if_neg hc]; omega
+  · simp only [hc, ↓reduceIte]; omega
+  · simp only [hc, ↓reduceIte]; omega
 
 theorem jlink_i53_max : JI53Bin .i53_max jMathMax := by
   intro a b v ha hb h
@@ -212,18 +212,18 @@ theorem jlink_i53_max : JI53Bin .i53_max jMathMax := by
   have ea := ofInt53_val a
   have eb := ofInt53_val b
   by_cases hc : (Leanto.Int53.ofInt a).val ≤ (Leanto.Int53.ofInt b).val
-  · rw [if_pos hc]; omega
-  · rw [if_neg hc]; omega
+  · simp only [hc, ↓reduceIte]; omega
+  · simp only [hc, ↓reduceIte]; omega
 
 theorem jlink_i53_eq : JI53Rel .i53_eq jLEq := by
   intro a b v _ _ h
-  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jLEq, Val.bool.injEq]; try exact decide_eq_decide.mpr (by omega)
+  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jLEq]; try exact decide_eq_decide.mpr (by omega)
 theorem jlink_i53_lt : JI53Rel .i53_lt jULtL := by
   intro a b v _ _ h
-  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jULtL, Val.bool.injEq]; try exact decide_eq_decide.mpr (by omega)
+  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jULtL]; try exact decide_eq_decide.mpr (by omega)
 theorem jlink_i53_le : JI53Rel .i53_le jULeL := by
   intro a b v _ _ h
-  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jULeL, Val.bool.injEq]; try exact decide_eq_decide.mpr (by omega)
+  rw [jfloat_out (fun _ _ _ => rfl) h]; simp only [jULeL]; try exact decide_eq_decide.mpr (by omega)
 
 theorem jlink_n53_lit : JLN53Lit := by
   intro k v hk h
@@ -237,7 +237,7 @@ theorem jlink_i53_lit : JLI53Lit := by
   unfold N53 at hk
   refine congrArg Val.int ?_
   rw [ofInt53_val]
-  simp only [Int.ofNat_eq_coe]
+  simp only [Int.ofNat_eq_natCast]
   omega
 
 theorem jlink_n53_of_nat : JLN53OfNat := by
@@ -274,7 +274,7 @@ theorem jlink_i53_of_nat : JLI53OfNat := by
   unfold jI53
   rw [compare_gt, compare_lt]
   rw [ofInt53_val]
-  simp only [Int.ofNat_eq_coe]
+  simp only [Int.ofNat_eq_natCast]
   have hM : jMax53 = 9007199254740991 := rfl
   by_cases h1 : (n : Int) > jMax53
   · rw [ite_eq_left_of_eq_true _ _ (eq_true (decide_eq_true h1))]; omega
