@@ -19,6 +19,8 @@ partial def norm (e : Expr) : Expr :=
   let e := e.consumeMData
   let f := e.getAppFn
   if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
+  -- a local function (`do` makes them) is written where it is used
+  else if e.isLet && e.letType!.isForall then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
 
 /-- From `p : m b` and `h : a = b`, `m a`. The kernel checks it. -/
@@ -161,7 +163,7 @@ def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let xT ← inferType args[m]!
   let alts ← iv.ctors.toArray.mapM fun cn => do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
-    forallBoundedTelescope (← instantiateForall cv.type (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
+    forallBoundedTelescope (← instantiateForall (cv.instantiateTypeLevelParams xT.getAppFn.constLevels!) (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
       let y := mkAppN (mkConst cn xT.getAppFn.constLevels!) (xT.getAppArgs ++ ys)
       -- the arm this constructor reaches
       let some r ← delta? (← at_ y) | throwError "sparse casesOn {c}"
@@ -174,7 +176,7 @@ def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let motive ← withLocalDeclD `y xT fun y => do mkLambdaFVars #[y] (← mkEq (← at_ y) (cases y))
   let rfls ← iv.ctors.toArray.mapM fun cn => do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
-    forallBoundedTelescope (← instantiateForall cv.type (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
+    forallBoundedTelescope (← instantiateForall (cv.instantiateTypeLevelParams xT.getAppFn.constLevels!) (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
       let y := mkAppN (mkConst cn xT.getAppFn.constLevels!) (xT.getAppArgs ++ ys)
       mkLambdaFVars ys (← mkEqRefl (cases y))
   let pf := mkAppN (mkConst (mkCasesOnName T) (.zero :: xT.getAppFn.constLevels!))
@@ -182,10 +184,99 @@ def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let _ := ls
   return some (cases args[m]!, pf)
 
+/-- `T.small.eq`: equality of a structure or a non-recursive inductive, field by field, and the proof that it is. -/
+def eqOf (t : Name) : MetaM Name := do
+  let n := t ++ `small ++ `eq
+  if (← getEnv).contains n then return n ++ `ok
+  let some (.inductInfo iv) := (← getEnv).find? t | throwError "no equality for {t}"
+  if iv.isRec || iv.numParams + iv.numIndices > 0 then throwError "no equality for {t}: recursive, or with parameters"
+  let T := mkConst t
+  let bool := mkConst ``Bool
+  let tt := mkConst ``Bool.true; let ff := mkConst ``Bool.false
+  let cases (x : Expr) (arm : Name → Array Expr → MetaM Expr) : MetaM Expr := do
+    let alts ← iv.ctors.toArray.mapM fun cn => do
+      forallTelescope (← inferType (mkConst cn)) fun ys _ => do mkLambdaFVars ys (← arm cn ys)
+    return mkAppN (mkConst (mkCasesOnName t) [1]) (#[.lam `x T bool .default, x] ++ alts)
+  let value ← withLocalDeclsDND #[(`a, T), (`b, T)] fun xs => do
+    mkLambdaFVars xs <| ← cases xs[0]! fun c ys => cases xs[1]! fun c' zs => do
+      unless c == c' do return ff
+      let eqs ← (ys.zip zs).mapM fun (y, z) => do mkDecide (← mkEq y z)
+      if eqs.isEmpty then return tt
+      return eqs.pop.foldr (fun a b => mkApp2 (mkConst ``Bool.and) a b) eqs.back!
+  addDecl <| .defnDecl { name := n, levelParams := [], type := ← mkArrow T (← mkArrow T bool), value
+                         hints := .abbrev, safety := .safe }
+  enableRealizationsForConst n
+  let eq := mkCIdent n; let T' := mkCIdent t
+  let stmt ← `(∀ (a b : $T') [i : Decidable (a = b)], @decide (a = b) i = $eq a b)
+  let pf ← `(by intro a b i; rw [Bool.eq_iff_iff]; cases a <;> cases b <;> simp [$eq:ident])
+  let (stmt, pf) ← Term.TermElabM.run' do
+    let stmt ← instantiateMVars (← Term.elabTermEnsuringType stmt (mkSort .zero))
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let stmt ← instantiateMVars stmt
+    let pf ← Term.elabTermEnsuringType pf stmt
+    Term.synthesizeSyntheticMVarsNoPostponing
+    return (stmt, ← instantiateMVars pf)
+  addDecl <| .thmDecl { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
+  return n ++ `ok
+
+/-- `e` in terms of the operations, by a proved equation of `asOp`; a character's number, written down. -/
+def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
+  let .const c _ := e.getAppFn | return none
+  let args := e.getAppArgs
+  if c == ``Char.toNat then
+    if args.size == 1 && args[0]!.isAppOfArity ``Char.ofNat 1 then
+      let k := args[0]!.appArg!
+      if let some n := (← whnfR k).rawNatLit? <|> k.nat? then
+        if n.isValidChar then
+          let r := mkRawNatLit n
+          return some (r, mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Nat) r)
+    return none
+  let t ← if c == ``Decidable.decide then pure (← instantiateMVars args[0]!) else pure e
+  let .const h _ := t.getAppFn | return none
+  let by_ (thm : Name) : MetaM (Option (Expr × Expr)) := do
+    let th ← mkConstWithFreshMVarLevels thm
+    let (ms, _, stmt) ← forallMetaTelescope (← inferType th)
+    let some (_, l, r) := stmt.eq? | return none
+    -- the equation may be applied to more arguments
+    let k := l.getAppNumArgs
+    if args.size < k then return none
+    let more := args.extract k args.size
+    unless ← withReducibleAndInstances (isDefEq l (mkAppN e.getAppFn (args.extract 0 k))) do return none
+    -- proofs are all equal to Lean, so the unifier leaves them open
+    for m in l.getAppArgs, a in args do
+      if m.isMVar then unless ← m.mvarId!.isAssigned do m.mvarId!.assign a
+    for m in ms do
+      unless ← m.mvarId!.isAssigned do
+        m.mvarId!.assign (← synthInstance (← instantiateMVars (← m.mvarId!.getType)))
+    let mut pf ← instantiateMVars (mkAppN th ms)
+    for a in more do pf ← mkCongrFun pf a
+    return some ((← instantiateMVars (mkAppN r more)).headBeta, pf)
+  let tyArg ← if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast] then
+      match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
+    else pure none
+  for (h', ty, thm) in asOp do
+    unless h' == h do continue
+    if ty.isSome && tyArg.bind (·.getAppFn.constName?) != ty then continue
+    if let some r ← by_ thm then return some r
+  if h == ``Eq && c == ``Decidable.decide then
+    if let some (.const T _) := tyArg then
+      if T ∈ [``Nat, ``Int, ``String] then return none
+      return ← by_ (← eqOf T)
+  return none
+
+/-- The variable that `e` unfolds to through instances (`toString s` of a string). -/
+partial def toVar? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
+  if fuel == 0 then return none
+  let some e' ← unfoldProjInst? e | return none
+  let e' := norm e'
+  if e'.isFVar then return some e' else toVar? e' (fuel - 1)
+
 /-- `e` with its `match` unfolded as far as a sparse one. -/
 partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let e := norm e
   let .const c _ := e.getAppFn | return none
+  if let some r ← asOp? e then return some r
+  if let some x ← toVar? e then return some (x, ← mkEqRefl x)
   if (← getMatcherInfo? c).isSome then
     let some e' ← delta? e | return none
     return ← toSparse? (norm e')
@@ -213,6 +304,11 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
     let ty ← tyOf t
     return some (.prim (.arrEmpty ty) [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none, some (toExpr ty)]))
   | _, _ => return none
+
+/-- The arguments of a call that stay in the code: not types, instances, proofs or functions. -/
+def isStatic (a : Expr) : MetaM Bool := do
+  let t ← whnf (← inferType a)
+  return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome
 
 partial def view (e : Expr) : MetaM View := do
   let e := norm e
@@ -279,8 +375,22 @@ partial def view (e : Expr) : MetaM View := do
     return ← view (norm e')
   -- a definition: a function of its own if its unfolding theorem exists and it isn't a small wrapper
   if let some e' ← unfoldSmall? e then return ← view e'
+  if ← dependent c args then
+    let some e' ← delta? e | throwError "a proof or an instance about its arguments{indentExpr e}"
+    return ← view e'
   return .call c args
 where
+  /-- A proof or instance argument that is about the others: the function is not one of the others alone. -/
+  dependent (c : Name) (args : Array Expr) : MetaM Bool := do
+    if loopEqn.any (·.1 == c) then return false
+    let static ← args.mapM isStatic
+    forallBoundedTelescope (← inferType (← mkConstWithFreshMVarLevels c)) args.size fun xs _ => do
+      for i in [0:xs.size] do
+        if static[i]! then
+          let t ← inferType xs[i]!
+          for j in [0:i] do
+            if !static[j]! && t.containsFVar xs[j]!.fvarId! then return true
+      return false
   /-- Bool connectives and instance methods are unfolded in place. -/
   unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
     let .const c _ := e.getAppFn | return none
@@ -288,11 +398,6 @@ where
       return (← delta? e).map (·.headBeta)
     if let some e' ← unfoldProjInst? e then return some e'.headBeta
     return none
-
-/-- The arguments of a call that stay in the code: not types, instances, proofs or functions. -/
-def isStatic (a : Expr) : MetaM Bool := do
-  let t ← whnf (← inferType a)
-  return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome
 
 structure Fn where
   name : String
@@ -427,11 +532,29 @@ def sameStatic (a b : Array (Option Expr)) : MetaM Bool := do
     | _, _ => return false
   return true
 
+/-- Code that the targets write as statements: it can't be an argument in place. -/
+partial def big : E → Bool
+  | .let_ .. => true
+  | .case _ s arms => arms.length > 2 || big s || arms.any fun (_, b) => big b || (b matches .case ..)
+  | _ => false
+
+/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. -/
+def nameFirst (e a : Expr) : MetaM Expr := do
+  let b ← kabstract e a
+  unless b.hasLooseBVars do throwError "no place for{indentExpr a}\nin{indentExpr e}"
+  return .letE `v (← inferType a) a b false
+
+/-- The names of a function's, or a constructor's, last `n` arguments. -/
+def argNames (c : Name) (n : Nat) : MetaM (List Name) := do
+  forallTelescope (← inferType (← mkConstWithFreshMVarLevels c)) fun xs _ => do
+    return (← xs.toList.mapM (·.fvarId!.getUserName)).drop (xs.size - n)
+
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
   let e := norm (← instantiateMVars e)
   if let some (_, x) := ρ.find? (·.1 == e) then return .var x
   regTy (← inferType e)
+  if let some (e', _) ← toSparse? e then return ← gen ρ e'
   match ← view e with
   | .nat n => return .lit (.nat n)
   | .str s => return .lit (.str s)
@@ -440,8 +563,12 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let v' ← gen ρ v
     let x ← fresh n
     withLocalDeclD n ty fun y => return .let_ x v' (← gen ((y, x) :: ρ) (b.instantiate1 y))
-  | .ctor i fs => return .con (← label (← inferType e)) i (← fs.mapM (gen ρ))
-  | .prim op as _ => return .prim op (← as.mapM (gen ρ))
+  | .ctor i fs =>
+    let names ← match (← whnf (← inferType e)).getAppFn.constName?.bind (← getEnv).find? with
+      | some (.inductInfo iv) => argNames iv.ctors[i]! fs.length
+      | _ => pure []
+    place names (← fs.mapM (gen ρ)) (.con (← label (← inferType e)) i)
+  | .prim op as _ => place [] (← as.mapM (gen ρ)) (.prim op)
   | .ite c inst x y => return .case "Bool" (← genCond ρ c inst) [([], ← gen ρ y), ([], ← gen ρ x)]
   | .dite c inst x y =>
     let under (p f : Expr) : M E := withLocalDeclD `h p fun h => gen ρ (f.beta #[h])
@@ -454,11 +581,26 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
         let xs ← ys.toList.mapM fun y => do fresh (← y.fvarId!.getUserName)
         return (xs, ← gen (ys.toList.zip xs ++ ρ) (alt.beta ys))
     return .case (← label (← inferType app.getAppArgs[m]!)) s arms
-  | .proj x _ i => return .field (← label (← inferType x)) i (← gen ρ x)
+  | .proj x _ i =>
+    let l ← label (← inferType x)
+    place [] [← gen ρ x] fun ts => .field l i ts.head!
   | .call f args =>
     let (st, caps, dyn) ← split args
     let g ← fnFor f st caps dyn
-    return .call g ((← caps.toList.mapM (gen ρ)) ++ (← dyn.toList.mapM (gen ρ)))
+    let ts := (← caps.toList.mapM (gen ρ)) ++ (← dyn.toList.mapM (gen ρ))
+    let names := (((← get).fns.find? (·.name == g)).map (·.params.map Name.mkSimple)).getD []
+    place names ts (.call g)
+
+/-- `f ts`, the parts that are statements named first. -/
+partial def place (names : List Name) (ts : List E) (f : List E → E) : M E := do
+  let mut lets := []
+  let mut out := []
+  for t in ts, i in [0:ts.length] do
+    if big t then
+      let x ← fresh ((names[i]?).getD `v)
+      lets := lets ++ [(x, t)]; out := out ++ [.var x]
+    else out := out ++ [t]
+  return lets.foldr (fun (x, t) b => .let_ x t b) (f out)
 
 /-- A condition, as the Bool it decides. -/
 partial def genCond (ρ : Ctx) (c inst : Expr) : M E := do
@@ -548,6 +690,13 @@ def mkCase (c : PCtx) (ty : String) (ρ s : Expr) (t : Nat) (vs : List Expr) (ar
     rflOf (mkApp (mkConst ``Option [0]) tArm) (mkApp2 (mkConst ``Option.some [0]) tArm (qArm xs (qE b))),
     natRfl xs.length, hb]
 
+/-- That a recursive call's argument is smaller, as Lean shows it for the definition itself. -/
+def smaller (t : Expr) : MetaM Expr := do
+  Term.TermElabM.run' do
+    let pf ← Term.elabTermEnsuringType (← `(by first | decreasing_tactic | (simp at *; omega) | omega)) t
+    Term.synthesizeSyntheticMVarsNoPostponing
+    instantiateMVars pf
+
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
@@ -563,7 +712,19 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let p ← prove c ρ t e'
     let motive ← withLocalDeclD `z (← inferType e) fun z => do mkLambdaFVars #[z] (evT c ρ (qE t) (← mkEnc z))
     return ← transport (← inferType e) e e' motive h p
-  match t, ← view e with
+  let v ← view e
+  if let .let_ x _ tb := t then unless v matches .let_ .. do
+    -- a part that gen named first
+    let rec inner : E → E | .let_ _ _ b => inner b | b => b
+    let some i := (match inner tb with | .con _ _ ts | .prim _ ts | .call _ ts => ts | .field _ _ s => [s] | _ => []).findIdx? (fun t => match t with | E.var y => y == x | _ => false)
+      | throwError "no place for {x}"
+    let as ← match v with
+      | .ctor _ as | .prim _ as _ => pure as
+      | .proj y _ _ => pure [y]
+      | .call f args => do let (_, caps, dyn) ← split args; let _ := f; pure (caps ++ dyn).toList
+      | _ => throwError "no place for {x}"
+    return ← prove c ρ t (← nameFirst e as[i]!)
+  match t, v with
   | .let_ x tv tb, .let_ _ ty v b =>
     let hv ← prove c ρ tv v
     let hb ← withLocalDeclD `y ty fun y => do
@@ -579,8 +740,10 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let hs ← proveCond c ρ s p inst
     let ty ← inferType e
     let i ← synthInstance (← mkAppM ``Enc #[ty])
-    return mkAppN (mkConst ``Ev.ite) #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
-      ← prove c ρ t1 x, ← prove c ρ t0 y]
+    let under (q : Expr) (t : E) (x : Expr) : MetaM Expr :=
+      withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t x)
+    return mkAppN (mkConst ``Ev.ite') #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
+      ← under p t1 x, ← under (mkNot p) t0 y]
   | .case _ s [(_, t0), (_, t1)], .dite p inst x y =>
     let hs ← proveCond c ρ s p inst
     let ty ← inferType e
@@ -671,7 +834,11 @@ partial def proofOf (c : PCtx) (fn : Fn) (xs : List Expr) : MetaM Expr := do
     let want := evT c (mkEnv (fn.params.zip (← xs.mapM mkEnc)) envNil) (qE fn.code) (← mkEnc (fn.lean.beta xs.toArray))
     for ih in ihs do
       let (ms, _, t) ← forallMetaTelescope (← inferType ih)
-      if ← isDefEq t want then return ← instantiateMVars (mkAppN ih ms)
+      if ← isDefEq t want then
+        for m in ms do
+          let t ← instantiateMVars (← m.mvarId!.getType)
+          if (← isProp t) && !(← m.mvarId!.isAssigned) then m.mvarId!.assign (← smaller t)
+        return ← instantiateMVars (mkAppN ih ms)
     throwError "no induction hypothesis for{indentExpr (fn.lean.beta xs.toArray)}"
   | none => throwError "{fn.name} is not proved yet"
 end
@@ -690,6 +857,48 @@ def bodyProof (c : PCtx) (fn : Fn) (xs : Array Expr) : MetaM Expr := do
   let p ← prove c ρ fn.code rhs
   let motive ← withLocalDeclD `z ty fun z => do mkLambdaFVars #[z] (evT c ρ (qE fn.code) (← mkEnc z))
   transport ty lhs rhs motive eqn p
+
+/-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
+def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
+  let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let mut err := m!"no argument gets smaller"
+  let nat := mkConst ``Nat
+  for j in List.range n do
+    let s ← saveState
+    try
+      let some μ ← lambdaTelescope fn.lean fun xs _ => do
+          let x := xs[j]!
+          let t ← whnf (← inferType x)
+          let m? ← if t.isConstOf ``Nat then pure (some x)
+            else if t.isConstOf ``Int then pure (some (mkApp (mkConst ``Int.natAbs) x))
+            else if t.isAppOf ``List then pure (some (← mkAppM ``List.length #[x]))
+            else if t.isAppOf ``Array then pure (some (← mkAppM ``Array.size #[x]))
+            else pure none
+          m?.mapM fun m => mkLambdaFVars xs m
+        | continue
+      let stmt ← statement c fn
+      -- `P k`: the statement wherever the size is less than `k`
+      let P ← withLocalDeclD `k nat fun k => do
+        forallBoundedTelescope stmt n fun xs b => do
+          mkLambdaFVars #[k] (← mkForallFVars xs (← mkArrow (← mkAppM ``LT.lt #[μ.beta xs, k]) b))
+      let zero ← forallBoundedTelescope stmt n fun xs b => do
+        withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkRawNatLit 0]) fun h => do
+          mkLambdaFVars (xs.push h) (← mkAppOptM ``absurd #[none, some b, some h, some (← mkAppM ``Nat.not_lt_zero #[μ.beta xs])])
+      let succ ← withLocalDeclD `k nat fun k => do
+        withLocalDeclD `ih (P.beta #[k]) fun ih => do
+          forallBoundedTelescope stmt n fun xs _ => do
+            withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkApp (mkConst ``Nat.succ) k]) fun h => do
+              let ih' ← forallBoundedTelescope stmt n fun ys _ => do
+                withLocalDeclD `h' (← mkAppM ``LT.lt #[μ.beta ys, μ.beta xs]) fun h' => do
+                  mkLambdaFVars (ys.push h') (mkApp (mkAppN ih ys) (← mkAppM ``Nat.lt_of_lt_of_le #[h', ← mkAppM ``Nat.le_of_lt_succ #[h]]))
+              let pf ← withLetDecl `smaller (← inferType ih') ih' fun i => do
+                mkLetFVars #[i] (← bodyProof { c with thms := c.thms.insert fn.name (.inr [i]) } fn xs)
+              mkLambdaFVars #[k, ih] (← mkLambdaFVars (xs.push h) pf)
+      let all := fun k => mkAppN (mkConst ``Nat.rec [.zero]) #[P, zero, succ, k]
+      return ← instantiateMVars (← forallBoundedTelescope stmt n fun xs _ => do
+        mkLambdaFVars xs (mkApp (mkAppN (all (mkApp (mkConst ``Nat.succ) (μ.beta xs))) xs) (← mkAppM ``Nat.lt_succ_self #[μ.beta xs])))
+    catch e => s.restore; err := e.toMessageData
+  throwError "{fn.name}: {err}"
 
 def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
   unless fn.recursive do
@@ -723,7 +932,7 @@ def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
           g.assign (← bodyProof { c with thms := c.thms.insert fn.name (.inr ihs) } fn args)
       return ← instantiateMVars goal
     catch e => s.restore; err := e.toMessageData
-  throwError "{fn.name}: {err}"
+  try bySize c fn catch e => throwError "{fn.name}: {err}\nand by size: {e.toMessageData}"
 
 /-- `fs` and what they call, translated; callees first. -/
 def translateAll (fs : List Name) : MetaM St := do
@@ -761,39 +970,43 @@ elab "#small " id:ident : command => liftTermElabM do
   let f ← realizeGlobalConstNoOverloadWithInfo id
   proveAll (f ++ `small) (← translate f) true
 
-/-- `enc_instance T`: the encoding of a structure or a non-recursive inductive without parameters. -/
-def encInstance (t : Name) : MetaM Unit := do
+/-- The encoding of a structure or a non-recursive inductive, at given type arguments. -/
+def encInstance (T : Expr) : MetaM Unit := do
+  let .const t us := T.getAppFn | throwError "not an inductive type"
   let some (.inductInfo iv) := (← getEnv).find? t | throwError "not an inductive type"
-  if iv.isRec || iv.numParams + iv.numIndices > 0 then throwError "recursive, or with parameters"
-  let T := mkConst t
+  if iv.isRec || iv.numIndices > 0 then throwError "a recursive type of your own is not supported yet: {t}"
   let fn ← withLocalDeclD `x T fun x => do
     let alts ← iv.ctors.mapM fun cn => do
       let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
-      forallTelescope cv.type fun ys _ => do
+      forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) T.getAppArgs) fun ys _ => do
         mkLambdaFVars ys (mkApp2 (mkConst ``V.con) (mkRawNatLit cv.cidx) (mkL (mkConst ``V) (← ys.toList.mapM fun y => (mkEnc y : MetaM Expr))))
-    mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName t) [1])
-      (#[← mkLambdaFVars #[x] (mkConst ``V), x] ++ alts.toArray))
+    mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName t) (1 :: us))
+      (T.getAppArgs ++ #[← mkLambdaFVars #[x] (mkConst ``V), x] ++ alts.toArray))
   let n := t ++ `small ++ `enc
+  let key := (← tyOf T).key
+  let n := if T.isConst then n else n ++ Name.mkSimple key
   addDecl <| .defnDecl { name := n, levelParams := [], type := mkApp (mkConst ``Enc) T
                          value := mkApp2 (mkConst ``Enc.mk) T fn, hints := .abbrev, safety := .safe }
   setReducibilityStatus n .reducible
   addInstance n .global 1000
 
-elab "enc_instance " id:ident : command => liftTermElabM do encInstance (← realizeGlobalConstNoOverloadWithInfo id)
+/-- `enc_instance T`: the encoding of `T`. -/
+elab "enc_instance " id:ident : command => liftTermElabM do encInstance (mkConst (← realizeGlobalConstNoOverloadWithInfo id))
 
 /-- The encodings of the types of `t` that have none, inner types first. -/
 partial def ensureEnc (t : Expr) : MetaM Unit := do
   let t ← whnf t
   for a in t.getAppArgs do ensureEnc a
   if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
-  let .const c _ := t | throwError "no encoding for{indentExpr t}"
+  let .const c us := t.getAppFn | throwError "no encoding for{indentExpr t}"
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "no encoding for{indentExpr t}"
   for cn in iv.ctors do
-    forallTelescope (← inferType (mkConst cn)) fun ys _ => do
+    let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
+    forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) t.getAppArgs) fun ys _ => do
       for y in ys do
         let yt ← inferType y
-        if yt.isConstOf c then throwError "a recursive type of your own is not supported yet: {c}"
+        if yt == t then throwError "a recursive type of your own is not supported yet: {c}"
         ensureEnc yt
-  encInstance c
+  encInstance t
 
 end Small

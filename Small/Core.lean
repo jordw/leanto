@@ -286,6 +286,11 @@ theorem Ev.ite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable 
   · rw [ite_eq_left hc]; rw [decide_eq_true hc] at h; exact .case h rfl rfl h1
   · rw [ite_eq_right hc]; rw [decide_eq_false hc] at h; exact .case h rfl rfl h0
 
+/-- The same, each branch proved knowing the condition. -/
+theorem Ev.ite' {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
+    (h : Ev P ρ t (enc (decide c))) (h1 : c → Ev P ρ e1 (enc x)) (h0 : ¬c → Ev P ρ e0 (enc y)) :
+    Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if c then x else y)) := Ev.dite h h1 h0
+
 /-- The condition `b = true` of a Bool is the Bool. -/
 theorem Ev.eqTrue {P ρ t} {b : Bool} [Decidable (b = true)] (h : Ev P ρ t (enc b)) :
     Ev P ρ t (enc (decide (b = true))) := by

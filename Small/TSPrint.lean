@@ -138,8 +138,12 @@ partial def tsType (t : Expr) : MetaM String := do
     if ← nullable args[0]! then return s!"rt.Boxed<{← tsType args[0]!}>" else return s!"{← tsType args[0]!} | null"
   | some ``Prod => return s!"readonly [{← tsType args[0]!}, {← tsType args[1]!}]"
   | some ``Map => return s!"rt.Map<{← tsType args[0]!}, {← tsType args[1]!}>"
-  | some c => return c.getString!
-  | none => throwError "no TypeScript type for{indentExpr t}"
+  | some c =>
+    if args.isEmpty then return c.getString!
+    return s!"{c.getString!}<{", ".intercalate (← args.toList.mapM tsType)}>"
+  | none =>
+    if t.isFVar then return clean (← t.fvarId!.getUserName)
+    throwError "no TypeScript type for{indentExpr t}"
 
 /-- The types of users' own that `t` mentions, after those they mention. -/
 partial def userTypes (t : Expr) (seen : Array Name) : MetaM (Array Name) := do
@@ -151,11 +155,11 @@ partial def userTypes (t : Expr) (seen : Array Name) : MetaM (Array Name) := do
     c == ``Map || seen.contains c then return seen
   let some (.inductInfo iv) := (← getEnv).find? c | return seen
   for cn in iv.ctors do
-    seen ← forallTelescope (← inferType (mkConst cn)) fun ys _ => do
+    seen ← forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let mut s := seen
       for y in ys do
         let yt ← inferType y
-        unless yt.isConstOf c do s ← userTypes yt s
+        unless yt.isAppOf c do s ← userTypes yt s
       return s
   return seen.push c
 
@@ -168,12 +172,13 @@ def shapeOf (t : TyInfo) : Shape :=
     | cs => if cs.all (·.2.isEmpty) then .enum else if cs.length == 1 then .struct else .union
 
 def declType (st : St) (c : Name) : MetaM String := do
-  let n := c.getString!
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
-  let some ti := st.types.find? (·.label == toString c) | return ""
+  let some ti := st.types.find? (·.lean.isAppOf c) | return ""
+  let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => xs.toList.mapM fun x => return clean (← x.fvarId!.getUserName)
+  let n := if params.isEmpty then c.getString! else s!"{c.getString!}<{", ".intercalate params}>"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
-    forallTelescope (← inferType (mkConst cn)) fun ys _ => do
-      let ts ← ys.toList.mapM fun y => do tsType (← inferType y)
+    forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
+      let ts ← (ys.toList.drop iv.numParams).mapM fun y => do tsType (← inferType y)
       return (name, (fs.zip ts).map fun ((f, _), t) => s!"readonly {f}: {t}")
   match shapeOf ti with
   | .enum => return s!"export type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"

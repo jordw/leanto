@@ -159,6 +159,156 @@ theorem arrayMap_eq (f : α → β) (xs : Array α) : xs.map f = (xs.toList.map 
   apply Array.toList_inj.mp; exact Array.toList_map
 end Loop
 
+/-! ## Conditions and conversions in terms of the operations -/
+namespace Loop
+/-- Equality of lists, options, from equality of their elements. -/
+def eqList {α : Type} (eq : α → α → Bool) : List α → List α → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => if eq x y then eqList eq xs ys else false
+  | _, _ => false
+def eqOption {α : Type} (eq : α → α → Bool) : Option α → Option α → Bool
+  | none, none => true
+  | some x, some y => eq x y
+  | _, _ => false
+end Loop
+
+namespace AsOp
+theorem not_ (p : Prop) [i : Decidable (¬p)] [j : Decidable p] : @decide (¬p) i = !(@decide p j) := by
+  by_cases h : p <;> simp [h]
+theorem and_ (p q : Prop) [i : Decidable (p ∧ q)] [Decidable p] [Decidable q] : @decide (p ∧ q) i = (decide p && decide q) := by
+  by_cases h : p <;> by_cases h' : q <;> simp [h, h']
+theorem or_ (p q : Prop) [i : Decidable (p ∨ q)] [Decidable p] [Decidable q] : @decide (p ∨ q) i = (decide p || decide q) := by
+  by_cases h : p <;> by_cases h' : q <;> simp [h, h']
+theorem charEq (a b : Char) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]
+  exact ⟨fun h => h ▸ rfl, fun h => Char.ext (UInt32.toNat_inj.mp h)⟩
+theorem charLe (a b : Char) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charLt (a b : Char) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charVal (c : Char) : c.val = UInt32.ofNat c.toNat := UInt32.ofNat_toNat.symm
+theorem u8Eq (a b : UInt8) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt8.toNat_inj.symm
+theorem u8Le (a b : UInt8) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u8Lt (a b : UInt8) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u16Eq (a b : UInt16) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt16.toNat_inj.symm
+theorem u16Le (a b : UInt16) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u16Lt (a b : UInt16) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u32Eq (a b : UInt32) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt32.toNat_inj.symm
+theorem u32Le (a b : UInt32) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u32Lt (a b : UInt32) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u64Eq (a b : UInt64) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt64.toNat_inj.symm
+theorem u64Le (a b : UInt64) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u64Lt (a b : UInt64) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charValNat (c : Char) : c.val.toNat = c.toNat := rfl
+theorem intNeg (a : Int) : -a = 0 - a := by omega
+theorem natAbs (a : Int) : a.natAbs = if a < 0 then (0 - a).toNat else a.toNat := by split <;> omega
+theorem strIsEmpty (s : String) : s.isEmpty = decide (s = "") := by
+  rw [Bool.eq_iff_iff]; simp
+theorem strLength (s : String) : s.length = s.toList.length := String.length_toList.symm
+theorem natCases {β : Type} (n : Nat) (z : β) (s : Nat → β) :
+    @Nat.casesOn (fun _ => β) n z s = if n = 0 then z else s (n - 1) := by cases n <;> rfl
+theorem ndrecSymm {α β : Type} {a b : α} (m : β) (h : b = a) : @Eq.ndrec_symm α a (fun _ => β) m b h = m := by cases h; rfl
+theorem ndrec {α β : Type} {a b : α} (m : β) (h : a = b) : @Eq.ndrec α a (fun _ => β) m b h = m := by cases h; rfl
+theorem eqRec {α β : Type} {a b : α} (m : β) (h : a = b) : @Eq.rec α a (fun _ _ => β) m b h = m := by cases h; rfl
+theorem boolEq (a b : Bool) [i : Decidable (a = b)] : @decide (a = b) i = if a then b else !b := by
+  cases a <;> cases b <;> simp
+theorem listEq {α : Type} (a b : List α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = Loop.eqList (fun x y => decide (x = y)) a b := by
+  rw [Bool.eq_iff_iff]
+  induction a generalizing b with
+  | nil => cases b <;> simp [Loop.eqList]
+  | cons x xs ih => cases b with
+    | nil => simp [Loop.eqList]
+    | cons y ys =>
+      have : DecidableEq (List α) := inferInstance
+      have := @ih ys (this _ _)
+      simp only [decide_eq_true_eq] at this
+      simp [Loop.eqList, ← this]
+theorem optionEq {α : Type} (a b : Option α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = Loop.eqOption (fun x y => decide (x = y)) a b := by
+  rw [Bool.eq_iff_iff]; cases a <;> cases b <;> simp [Loop.eqOption]
+theorem pairEq {α β : Type} (a b : α × β) [i : Decidable (a = b)] [DecidableEq α] [DecidableEq β] :
+    @decide (a = b) i = (decide (a.1 = b.1) && decide (a.2 = b.2)) := by
+  rw [Bool.eq_iff_iff]; simp [Prod.ext_iff]
+theorem arrayEq {α : Type} (a b : Array α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = decide (a.toList = b.toList) := by
+  rw [Bool.eq_iff_iff]; simp
+theorem strCompare (a b : String) : compare a b = if a < b then .lt else if a = b then .eq else .gt := by
+  by_cases h : a < b
+  · rw [if_pos h]; exact Std.compare_eq_lt.mpr h
+  · rw [if_neg h]
+    by_cases e : a = b
+    · rw [if_pos e]; exact Std.LawfulEqOrd.compare_eq_iff_eq.mpr e
+    · rw [if_neg e]
+      cases hc : compare a b with
+      | lt => exact absurd (Std.compare_eq_lt.mp hc) h
+      | eq => exact absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mp hc) e
+      | gt => rfl
+theorem natCast (n : Nat) : @Nat.cast Int instNatCastInt n = Int.ofNat n := rfl
+theorem natCast' (n : Nat) : @IntCast.intCast Int instIntCastInt (Int.ofNat n) = Int.ofNat n := rfl
+theorem ofNat_val {n : Nat} (h : n < 55296) : (Char.ofNat n).val.toNat = n := by
+  have hv : n.isValidChar := .inl h
+  simp [Char.ofNat, hv, Char.ofNatAux]
+theorem toUpper (c : Char) : c.toUpper = if 97 ≤ c.toNat ∧ c.toNat ≤ 122 then Char.ofNat (c.toNat - 32) else c := by
+  have hc : ('a'.val ≤ c.val ∧ c.val ≤ 'z'.val) ↔ (97 ≤ c.toNat ∧ c.toNat ≤ 122) := Iff.rfl
+  unfold Char.toUpper
+  by_cases h : 97 ≤ c.toNat ∧ c.toNat ≤ 122
+  · rw [dif_pos (hc.mpr h), if_pos h]
+    apply Char.ext; apply UInt32.toNat_inj.mp
+    rw [ofNat_val (by omega)]
+    show (c.val + ('A'.val - 'a'.val)).toNat = _
+    have h1 : ('A'.val - 'a'.val).toNat = 4294967264 := by decide
+    have h2 : c.val.toNat = c.toNat := rfl
+    rw [UInt32.toNat_add, h1, h2]; omega
+  · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
+theorem toLower (c : Char) : c.toLower = if 65 ≤ c.toNat ∧ c.toNat ≤ 90 then Char.ofNat (c.toNat + 32) else c := by
+  have hc : (c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val) ↔ (65 ≤ c.toNat ∧ c.toNat ≤ 90) := Iff.rfl
+  unfold Char.toLower
+  by_cases h : 65 ≤ c.toNat ∧ c.toNat ≤ 90
+  · rw [dif_pos (hc.mpr h), if_pos h]
+    apply Char.ext; apply UInt32.toNat_inj.mp
+    rw [ofNat_val (by omega)]
+    show (c.val + ('a'.val - 'A'.val)).toNat = _
+    have h1 : ('a'.val - 'A'.val).toNat = 32 := by decide
+    have h2 : c.val.toNat = c.toNat := rfl
+    rw [UInt32.toNat_add, h1, h2]; omega
+  · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
+end AsOp
+
+/-- Rewrites by the head of the term; for `decide p`, by the head of `p` and the type it compares (`none`: any). -/
+def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
+  (``Not, none, ``AsOp.not_), (``Ne, none, ``AsOp.not_), (``And, none, ``AsOp.and_), (``Or, none, ``AsOp.or_),
+  (``Eq, some ``Char, ``AsOp.charEq), (``LE.le, some ``Char, ``AsOp.charLe), (``LT.lt, some ``Char, ``AsOp.charLt),
+  (``GE.ge, some ``Char, ``AsOp.charLe), (``GT.gt, some ``Char, ``AsOp.charLt),
+  (``Eq, some ``UInt8, ``AsOp.u8Eq), (``LE.le, some ``UInt8, ``AsOp.u8Le), (``LT.lt, some ``UInt8, ``AsOp.u8Lt),
+  (``GE.ge, some ``UInt8, ``AsOp.u8Le), (``GT.gt, some ``UInt8, ``AsOp.u8Lt),
+  (``Eq, some ``UInt16, ``AsOp.u16Eq), (``LE.le, some ``UInt16, ``AsOp.u16Le), (``LT.lt, some ``UInt16, ``AsOp.u16Lt),
+  (``GE.ge, some ``UInt16, ``AsOp.u16Le), (``GT.gt, some ``UInt16, ``AsOp.u16Lt),
+  (``Eq, some ``UInt32, ``AsOp.u32Eq), (``LE.le, some ``UInt32, ``AsOp.u32Le), (``LT.lt, some ``UInt32, ``AsOp.u32Lt),
+  (``GE.ge, some ``UInt32, ``AsOp.u32Le), (``GT.gt, some ``UInt32, ``AsOp.u32Lt),
+  (``Eq, some ``UInt64, ``AsOp.u64Eq), (``LE.le, some ``UInt64, ``AsOp.u64Le), (``LT.lt, some ``UInt64, ``AsOp.u64Lt),
+  (``GE.ge, some ``UInt64, ``AsOp.u64Le), (``GT.gt, some ``UInt64, ``AsOp.u64Lt),
+  (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
+  (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
+  (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
+  (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
+  (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
+  (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
+  (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
+  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength)]
+
 /-- The equation a library function is translated by, instead of its definition. -/
 def loopEqn : List (Lean.Name × Lean.Name) := [
   (``List.length, ``Loop.length_eq), (``List.map, ``Loop.map_eq), (``List.filter, ``Loop.filter_eq),
