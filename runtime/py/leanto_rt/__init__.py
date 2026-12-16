@@ -18,6 +18,7 @@ import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import (
+    TYPE_CHECKING,
     Any,
     Final,
     Literal,
@@ -25,6 +26,7 @@ from typing import (
     NoReturn,
     Protocol,
     cast,
+    final,
     overload,
     override,
 )
@@ -66,11 +68,357 @@ type Except[E, A] = Ok[A] | Err[E]
 
 @dataclass(frozen=True, slots=True)
 class Some[A]:
-    """`some v` of an `Option` whose argument can itself be `None`
-    (`Option (Option α)`, `Option Unit`): boxed, so that `some none` is
-    `Some(None)` and `none` is `None`. Other `Option`s are not boxed."""
+    """`some v` of an `Option`. Inside generated code every `Option` is
+    `Some(v)` or `None` ("Lists and options", below); host code sees one only
+    where its argument can itself be `None` (`Option (Option α)`, `Option
+    Unit`), and `T | None` otherwise."""
 
     value: A
+
+
+# ---------------------------------------------------------------------------
+# Lists and options inside generated code: the Core IR's values. A `List` is
+# an immutable cons cell (`Cons(head, tail)`, ending in `NIL`), an `Option` is
+# `Some(value)` or `None` at every type (nested options included), an `Array`
+# a tuple. Host code keeps the forms it always had (a `List` a tuple, an
+# `Option` `T | None`, boxed in `Some` where `T` can be `None`): exported
+# functions convert at the boundary (`list_of`, `tuple_of`, `opt`, `nullable`).
+# Nothing here recurses on the Python stack along a list: constructing,
+# comparing, hashing, printing and converting one walks it in a loop.
+
+
+@final
+class Nil:
+    """The empty list (`[]`). One value, `NIL`; any two `Nil`s are equal."""
+
+    __slots__ = ()
+
+    def __iter__(self) -> Iterator[Never]:
+        return iter(())
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Nil)
+
+    @override
+    def __hash__(self) -> int:
+        return 0x4E494C
+
+    @override
+    def __repr__(self) -> str:
+        return "rt.NIL"
+
+
+NIL: Final = Nil()
+
+
+@final
+class Cons[A]:
+    """`head :: tail`: a cell nothing changes after it is made. Iterating over
+    a list walks its cells in a loop; `==`, `hash` and `repr` do too."""
+
+    if TYPE_CHECKING:
+
+        @property
+        def head(self) -> A: ...
+        @property
+        def tail(self) -> List[A]: ...
+        def __init__(self, head: A, tail: List[A]) -> None: ...
+
+    else:
+        __slots__ = ("head", "tail")
+
+        def __init__(self, head, tail):
+            self.head = head
+            self.tail = tail
+
+    def __iter__(self) -> Iterator[A]:
+        xs: List[A] = self
+        while isinstance(xs, Cons):
+            yield xs.head
+            xs = xs.tail
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        a: object = self
+        b: object = other
+        while isinstance(a, Cons) and isinstance(b, Cons):
+            if a is b:
+                return True
+            if a.head != b.head:  # pyright: ignore[reportUnknownMemberType]
+                return False
+            a = a.tail  # pyright: ignore[reportUnknownMemberType]
+            b = b.tail  # pyright: ignore[reportUnknownMemberType]
+        return isinstance(a, Nil) and isinstance(b, Nil)
+
+    @override
+    def __hash__(self) -> int:
+        return hash(tuple(self))
+
+    @override
+    def __repr__(self) -> str:
+        return f"rt.list_of({tuple(self)!r})"
+
+
+type List[A] = Cons[A] | Nil
+
+
+def list_of[A](xs: Iterable[A]) -> List[A]:
+    """The list of the elements of `xs`, in order (a tuple, a list, a map's keys)."""
+    out: List[A] = NIL
+    for x in reversed(xs if isinstance(xs, (tuple, list)) else list(xs)):
+        out = Cons(x, out)
+    return out
+
+
+def list_of_map[A, B](xs: Iterable[A], f: Callable[[A], B]) -> List[B]:
+    """The list of `f` of each element of `xs` (a boundary conversion)."""
+    return list_of([f(x) for x in xs])
+
+
+def tuple_of[A](xs: List[A]) -> tuple[A, ...]:
+    """The elements of a list, as a tuple (host code's form)."""
+    return tuple(xs)
+
+
+def tuple_of_map[A, B](xs: Iterable[A], f: Callable[[A], B]) -> tuple[B, ...]:
+    """`f` of each element of `xs`, as a tuple (a boundary conversion)."""
+    return tuple([f(x) for x in xs])
+
+
+def opt[A](x: A | None) -> Some[A] | None:
+    """`T | None` as an `Option` (`T` itself never `None`): `None` stays
+    `None`, anything else is `Some(x)`."""
+    return None if x is None else Some(x)
+
+
+def opt_map[A, B](x: A | None, f: Callable[[A], B]) -> Some[B] | None:
+    """`T | None` as an `Option`, converting the value."""
+    return None if x is None else Some(f(x))
+
+
+def nullable[A](o: Some[A] | None) -> A | None:
+    """An `Option` of a `T` that is never `None`, as host code's `T | None`."""
+    return None if o is None else o.value
+
+
+def nullable_map[A, B](o: Some[A] | None, f: Callable[[A], B]) -> B | None:
+    """An `Option` as host code's `T | None`, converting the value."""
+    return None if o is None else f(o.value)
+
+
+def boxed_map[A, B](o: Some[A] | None, f: Callable[[A], B]) -> Some[B] | None:
+    """An `Option`, its value converted (host code boxes a nullable `T` too)."""
+    return None if o is None else Some(f(o.value))
+
+
+# Lists: the primitives whose result is a list (`Leanto/IR/EvalPrim.lean`:
+# a list primitive keeps the kind of its sequence; these are the ones on a
+# list, the tuple ones above are on an array).
+
+
+def cons_length(xs: List[object]) -> int:
+    n = 0
+    while isinstance(xs, Cons):
+        n += 1
+        xs = xs.tail
+    return n
+
+
+def _onto[A](xs: list[A], tail: List[A]) -> List[A]:
+    """The elements of `xs` (in order) consed onto `tail`."""
+    out = tail
+    for x in reversed(xs):
+        out = Cons(x, out)
+    return out
+
+
+def cons_append[A](xs: List[A], ys: List[A]) -> List[A]:
+    """`xs ++ ys`: copies `xs`, shares `ys`."""
+    if isinstance(ys, Nil):
+        return xs
+    return _onto(list(xs), ys)
+
+
+def cons_reverse[A](xs: List[A]) -> List[A]:
+    out: List[A] = NIL
+    while isinstance(xs, Cons):
+        out = Cons(xs.head, out)
+        xs = xs.tail
+    return out
+
+
+def cons_take[A](n: int, xs: List[A]) -> List[A]:
+    out: list[A] = []
+    while n > 0 and isinstance(xs, Cons):
+        out.append(xs.head)
+        xs = xs.tail
+        n -= 1
+    if isinstance(xs, Nil):
+        return (
+            _onto(out, NIL) if n >= 0 and out else (NIL if not out else _onto(out, NIL))
+        )
+    return _onto(out, NIL)
+
+
+def cons_dropn[A](n: int, xs: List[A]) -> List[A]:
+    while n > 0 and isinstance(xs, Cons):
+        xs = xs.tail
+        n -= 1
+    return xs
+
+
+def cons_map[A, B](f: Callable[[A], B], xs: List[A]) -> List[B]:
+    return _onto([f(x) for x in xs], NIL)
+
+
+def cons_map_idx[A, B](f: Callable[[int, A], B], xs: List[A]) -> List[B]:
+    return _onto([f(i, x) for i, x in enumerate(xs)], NIL)
+
+
+def cons_filter[A](p: Callable[[A], bool], xs: List[A]) -> List[A]:
+    return _onto([x for x in xs if p(x)], NIL)
+
+
+def cons_filter_map[A, B](f: Callable[[A], Some[B] | None], xs: List[A]) -> List[B]:
+    return _onto([y.value for x in xs if (y := f(x)) is not None], NIL)
+
+
+def cons_zip_idx[A](xs: List[A], n: int) -> List[tuple[A, int]]:
+    return _onto([(x, i + n) for i, x in enumerate(xs)], NIL)
+
+
+def cons_erase_idx[A](xs: List[A], i: int) -> List[A]:
+    """`List.eraseIdx`: out of range leaves the list unchanged."""
+    out: list[A] = []
+    ys = xs
+    while i > 0 and isinstance(ys, Cons):
+        out.append(ys.head)
+        ys = ys.tail
+        i -= 1
+    if isinstance(ys, Nil):
+        return xs
+    return _onto(out, ys.tail)
+
+
+def cons_partition[A](p: Callable[[A], bool], xs: List[A]) -> tuple[List[A], List[A]]:
+    yes: list[A] = []
+    no: list[A] = []
+    for x in xs:
+        (yes if p(x) else no).append(x)
+    return (_onto(yes, NIL), _onto(no, NIL))
+
+
+def cons_zip_with[A, B, C](
+    f: Callable[[A, B], C], xs: List[A], ys: Iterable[B]
+) -> List[C]:
+    return _onto([f(x, y) for x, y in zip(xs, ys)], NIL)
+
+
+def cons_merge_sort[A](xs: List[A], le: Callable[[A, A], bool]) -> List[A]:
+    return list_of(merge_sort(tuple(xs), le))
+
+
+def cons_at[A](xs: List[A], k: int) -> A:
+    """The element `k` cells in (the cursor's `list_at`)."""
+    while k > 0 and isinstance(xs, Cons):
+        xs = xs.tail
+        k -= 1
+    if isinstance(xs, Nil):
+        raise IndexError("list_at past the end")
+    return xs.head
+
+
+def cons_done(xs: List[object], k: int) -> bool:
+    """Has the list at most `k` elements (the cursor's `list_done`)?"""
+    while k > 0 and isinstance(xs, Cons):
+        xs = xs.tail
+        k -= 1
+    return isinstance(xs, Nil)
+
+
+def cons_get_bang[A](inst: Inhabited[A], xs: List[A], i: int) -> A:
+    """`xs[i]!` on a list: out of range, `default` (see `get_bang`)."""
+    while i > 0 and isinstance(xs, Cons):
+        xs = xs.tail
+        i -= 1
+    return xs.head if isinstance(xs, Cons) else inst.default
+
+
+def cons_head_d[A](xs: List[A], d: A) -> A:
+    return xs.head if isinstance(xs, Cons) else d
+
+
+# The primitives whose result is always a list, from any sequence.
+
+
+def list_range(n: int) -> List[int]:
+    return list_of(range(n))
+
+
+def list_replicate[A](n: int, a: A) -> List[A]:
+    out: List[A] = NIL
+    for _ in range(n):
+        out = Cons(a, out)
+    return out
+
+
+def list_zip[A, B](xs: Iterable[A], ys: Iterable[B]) -> List[tuple[A, B]]:
+    return list_of(list(zip(xs, ys)))
+
+
+# Any sequence (a list or an array: both iterate) to something else.
+
+
+def seq_foldr[A, B](f: Callable[[A, B], B], init: B, xs: Iterable[A]) -> B:
+    """`List.foldr f init xs`: from the right, without recursion."""
+    acc = init
+    for x in reversed(list(xs)):
+        acc = f(x, acc)
+    return acc
+
+
+def seq_find[A](p: Callable[[A], bool], xs: Iterable[A]) -> Some[A] | None:
+    for x in xs:
+        if p(x):
+            return Some(x)
+    return None
+
+
+def seq_head[A](xs: Iterable[A]) -> Some[A] | None:
+    for x in xs:
+        return Some(x)
+    return None
+
+
+def seq_last[A](xs: Iterable[A]) -> Some[A] | None:
+    if isinstance(xs, tuple):
+        t = cast("tuple[A, ...]", xs)
+        return Some(t[-1]) if t else None
+    out: Some[A] | None = None
+    for x in xs:
+        out = Some(x)
+    return out
+
+
+# Options.
+
+
+def option_get_d[A](o: Some[A] | None, d: A) -> A:
+    return d if o is None else o.value
+
+
+def option_map[A, B](f: Callable[[A], B], o: Some[A] | None) -> Some[B] | None:
+    return None if o is None else Some(f(o.value))
+
+
+def map_get[K, V](m: Mapping[K, V], k: K) -> Some[V] | None:
+    """`m[k]?`: `Some` of the value, `None` if `k` has none."""
+    return Some(m[k]) if k in m else None
+
+
+def tree_map_get_opt[K, V](m: TreeMap[K, V], k: K) -> Some[V] | None:
+    return Some(m[k]) if k in m else None
 
 
 def nat_sub(a: int, b: int) -> int:
@@ -358,9 +706,11 @@ def string_replace(s: str, p: str, r: str) -> str:
     return s.replace(p, r)
 
 
-def filter_map[A, B](f: Callable[[A], B | None], xs: tuple[A, ...]) -> tuple[B, ...]:
-    """`List.filterMap`."""
-    return tuple([y for x in xs if (y := f(x)) is not None])
+def filter_map[A, B](
+    f: Callable[[A], Some[B] | None], xs: tuple[A, ...]
+) -> tuple[B, ...]:
+    """`List.filterMap` (on an array)."""
+    return tuple([y.value for x in xs if (y := f(x)) is not None])
 
 
 # The callbacks of a function that recurses (Leanto/Backend/Python.lean,
@@ -384,25 +734,18 @@ def filter_list[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> tuple[A, ...]:
     return tuple([x for x in xs if p(x)])
 
 
-def any_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> bool:
+def any_of[A](p: Callable[[A], bool], xs: Iterable[A]) -> bool:
     for x in xs:
         if p(x):
             return True
     return False
 
 
-def all_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> bool:
+def all_of[A](p: Callable[[A], bool], xs: Iterable[A]) -> bool:
     for x in xs:
         if not p(x):
             return False
     return True
-
-
-def find_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> A | None:
-    for x in xs:
-        if p(x):
-            return x
-    return None
 
 
 def zip_with[A, B, C](
@@ -425,16 +768,6 @@ def partition[A](
 def erase_idx[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
     """`List.eraseIdx`: out of range leaves the list unchanged."""
     return xs if i >= len(xs) else xs[:i] + xs[i + 1 :]
-
-
-def head[A](xs: tuple[A, ...]) -> A | None:
-    """`List.head?`."""
-    return xs[0] if xs else None
-
-
-def last[A](xs: tuple[A, ...]) -> A | None:
-    """`List.getLast?`."""
-    return xs[-1] if xs else None
 
 
 def head_d[A](xs: tuple[A, ...], d: A) -> A:
@@ -735,65 +1068,6 @@ def array_set[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
     return xs if i >= len(xs) else xs[:i] + (v,) + xs[i + 1 :]
 
 
-def option_map[A, B](f: Callable[[A], B], o: A | None) -> B | None:
-    """`Option.map`, for `A` and `B` that are never `None`."""
-    return None if o is None else f(o)
-
-
-def option_map_by_f[A, B](f: Callable[[A], B], o: object) -> B | None:
-    """`option_map` for an `Option` of a union type, typed by `f` alone: mypy
-    solves `A | None` against `B | C | None` as `A = object` and then
-    rejects `f` (audit/py F5)."""
-    return None if o is None else f(cast(A, o))
-
-
-def get_d[A](o: A | None, d: A) -> A:
-    """`Option.getD`."""
-    return d if o is None else o
-
-
-# The primitives on boxed `Option`s (`Some`).
-
-
-def option_get_d_boxed[A](o: Some[A] | None, d: A) -> A:
-    return d if o is None else o.value
-
-
-def option_map_boxed_in[A, B](f: Callable[[A], B], o: Some[A] | None) -> B | None:
-    return None if o is None else f(o.value)
-
-
-def option_map_boxed_out[A, B](f: Callable[[A], B], o: A | None) -> Some[B] | None:
-    return None if o is None else Some(f(o))
-
-
-def option_map_boxed_both[A, B](
-    f: Callable[[A], B], o: Some[A] | None
-) -> Some[B] | None:
-    return None if o is None else Some(f(o.value))
-
-
-def list_find_boxed[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> Some[A] | None:
-    for x in xs:
-        if p(x):
-            return Some(x)
-    return None
-
-
-def list_head_boxed[A](xs: tuple[A, ...]) -> Some[A] | None:
-    return Some(xs[0]) if xs else None
-
-
-def list_last_boxed[A](xs: tuple[A, ...]) -> Some[A] | None:
-    return Some(xs[-1]) if xs else None
-
-
-def list_filter_map_boxed[A, B](
-    f: Callable[[A], Some[B] | None], xs: tuple[A, ...]
-) -> tuple[B, ...]:
-    return tuple([y.value for x in xs if (y := f(x)) is not None])
-
-
 # `Std.HashMap` with keys of a builtin type (compared by value) is a
 # `Mapping`. An update returns a new map and the argument keeps its entries,
 # as in Lean (see `PMap`). Operations whose result depends on iteration order
@@ -1040,23 +1314,10 @@ def map_erase[K, V](m: Mapping[K, V], k: K) -> Mapping[K, V]:
 
 
 def map_alter[K, V](
-    m: Mapping[K, V], k: K, f: Callable[[V | None], V | None]
-) -> Mapping[K, V]:
-    """`m.alter k f`, for values that are never `None`."""
-    v = f(m.get(k))
-    return map_erase(m, k) if v is None else map_insert(m, k, v)
-
-
-def map_get_boxed[K, V](m: Mapping[K, V], k: K) -> Some[V] | None:
-    """`m[k]?` for values that can be `None`."""
-    return Some(m[k]) if k in m else None
-
-
-def map_alter_boxed[K, V](
     m: Mapping[K, V], k: K, f: Callable[[Some[V] | None], Some[V] | None]
 ) -> Mapping[K, V]:
-    """`m.alter k f` for values that can be `None`."""
-    v = f(map_get_boxed(m, k))
+    """`m.alter k f` (`f` takes and gives an `Option`)."""
+    v = f(Some(m[k]) if k in m else None)
     return map_erase(m, k) if v is None else map_insert(m, k, v.value)
 
 
@@ -1100,17 +1361,18 @@ def map_any[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
 
 
 def map_insert_many[K, V](
-    m: Mapping[K, V], kvs: tuple[tuple[K, V], ...]
+    m: Mapping[K, V], kvs: Iterable[tuple[K, V]]
 ) -> Mapping[K, V]:
     """`HashMap.insertMany`/`ofList`: on a repeated key, the last value."""
+    kvs = tuple(kvs)
     return _update(m, kvs) if kvs else m
 
 
-def map_of_list[K, V](kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
+def map_of_list[K, V](kvs: Iterable[tuple[K, V]]) -> Mapping[K, V]:
     return PMap(dict(kvs))
 
 
-def set_of_list[K](xs: tuple[K, ...]) -> Mapping[K, None]:
+def set_of_list[K](xs: Iterable[K]) -> Mapping[K, None]:
     return PMap({x: None for x in xs})
 
 
@@ -1133,7 +1395,8 @@ def set_any[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
     return False
 
 
-def set_insert_many[K](m: Mapping[K, None], xs: tuple[K, ...]) -> Mapping[K, None]:
+def set_insert_many[K](m: Mapping[K, None], xs: Iterable[K]) -> Mapping[K, None]:
+    xs = tuple(xs)
     return _update(m, ((x, None) for x in xs)) if xs else m
 
 
@@ -2331,7 +2594,16 @@ class WorkflowRecorder[I, S, P, T]:
     format `leanto replay` reads (docs/workflows.md). `text()` is the trace
     so far, as JSON."""
 
-    __slots__ = ("_input", "_name", "_response", "_resume", "_start", "_step", "_steps", "_trace_input")
+    __slots__ = (
+        "_input",
+        "_name",
+        "_response",
+        "_resume",
+        "_start",
+        "_step",
+        "_steps",
+        "_trace_input",
+    )
 
     def __init__(
         self,
@@ -2381,7 +2653,11 @@ class WorkflowRecorder[I, S, P, T]:
 
     def trace(self) -> dict[str, Json]:
         """The trace so far, as JSON data."""
-        return {"workflow": self._name, "input": self._trace_input, "steps": [dict(e) for e in self._steps]}
+        return {
+            "workflow": self._name,
+            "input": self._trace_input,
+            "steps": [dict(e) for e in self._steps],
+        }
 
     def text(self) -> str:
         """The trace so far as JSON text, the file `leanto replay` reads."""
@@ -2872,7 +3148,9 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
 class _TNode:
     __slots__ = ("height", "key", "left", "right", "size", "value")
 
-    def __init__(self, key: object, value: object, left: _TNode | None, right: _TNode | None) -> None:
+    def __init__(
+        self, key: object, value: object, left: _TNode | None, right: _TNode | None
+    ) -> None:
         self.key = key
         self.value = value
         self.left = left
@@ -2889,7 +3167,9 @@ def _ts(n: _TNode | None) -> int:
     return 0 if n is None else n.size
 
 
-def _tbalance(key: object, value: object, left: _TNode | None, right: _TNode | None) -> _TNode:
+def _tbalance(
+    key: object, value: object, left: _TNode | None, right: _TNode | None
+) -> _TNode:
     hl = _th(left)
     hr = _th(right)
     if hl > hr + 1:
@@ -2897,13 +3177,23 @@ def _tbalance(key: object, value: object, left: _TNode | None, right: _TNode | N
         if _th(l.left) >= _th(l.right):
             return _TNode(l.key, l.value, l.left, _TNode(key, value, l.right, right))
         lr = cast(_TNode, l.right)
-        return _TNode(lr.key, lr.value, _TNode(l.key, l.value, l.left, lr.left), _TNode(key, value, lr.right, right))
+        return _TNode(
+            lr.key,
+            lr.value,
+            _TNode(l.key, l.value, l.left, lr.left),
+            _TNode(key, value, lr.right, right),
+        )
     if hr > hl + 1:
         r = cast(_TNode, right)
         if _th(r.right) >= _th(r.left):
             return _TNode(r.key, r.value, _TNode(key, value, left, r.left), r.right)
         rl = cast(_TNode, r.left)
-        return _TNode(rl.key, rl.value, _TNode(key, value, left, rl.left), _TNode(r.key, r.value, rl.right, r.right))
+        return _TNode(
+            rl.key,
+            rl.value,
+            _TNode(key, value, left, rl.left),
+            _TNode(r.key, r.value, rl.right, r.right),
+        )
     return _TNode(key, value, left, right)
 
 
@@ -2957,7 +3247,9 @@ def _tbuild(es: list[tuple[object, object]], lo: int, hi: int) -> _TNode | None:
     if lo >= hi:
         return None
     mid = (lo + hi) // 2
-    return _TNode(es[mid][0], es[mid][1], _tbuild(es, lo, mid), _tbuild(es, mid + 1, hi))
+    return _TNode(
+        es[mid][0], es[mid][1], _tbuild(es, lo, mid), _tbuild(es, mid + 1, hi)
+    )
 
 
 def _twalk(n: _TNode | None, out: list[tuple[object, object]]) -> None:
@@ -3004,7 +3296,7 @@ def tree_map_empty() -> TreeMap[Any, Any]:
     return _TREE_EMPTY
 
 
-def tree_map_of[K, V](kvs: tuple[tuple[K, V], ...]) -> TreeMap[K, V]:
+def tree_map_of[K, V](kvs: Iterable[tuple[K, V]]) -> TreeMap[K, V]:
     """`Std.TreeMap.ofList`: a later pair for a key replaces an earlier one."""
     root: _TNode | None = None
     for k, v in kvs:
@@ -3012,7 +3304,7 @@ def tree_map_of[K, V](kvs: tuple[tuple[K, V], ...]) -> TreeMap[K, V]:
     return TreeMap(root)
 
 
-def tree_set_of[K](xs: tuple[K, ...]) -> TreeMap[K, None]:
+def tree_set_of[K](xs: Iterable[K]) -> TreeMap[K, None]:
     return tree_map_of(tuple((x, None) for x in xs))
 
 
@@ -3124,7 +3416,8 @@ def _tree_increasing(kvs: list[tuple[object, object]], path: str) -> None:
     for i in range(1, len(kvs)):
         if not kvs[i - 1][0] < kvs[i][0]:  # type: ignore[operator]
             raise DecodeError(
-                f"{path}[{i}]", "keys must be strictly increasing: this key is not after the one before it"
+                f"{path}[{i}]",
+                "keys must be strictly increasing: this key is not after the one before it",
             )
 
 
@@ -3144,7 +3437,12 @@ def tree_map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[TreeMap[K, V]]:
             kv = _as_list(e)
             if kv is None or len(kv) != 2:
                 _fail(f"{path}[{i}]", "a [key, value] pair", e)
-            kvs.append((k.decode_in(kv[0], path, f"[{i}][0]"), v.decode_in(kv[1], path, f"[{i}][1]")))
+            kvs.append(
+                (
+                    k.decode_in(kv[0], path, f"[{i}][0]"),
+                    v.decode_in(kv[1], path, f"[{i}][1]"),
+                )
+            )
         _tree_increasing(kvs, path)
         return TreeMap(_tbuild(kvs, 0, len(kvs)))
 
@@ -3161,7 +3459,9 @@ def tree_set_codec[K](k: Codec[K]) -> Codec[TreeMap[K, None]]:
         if not isinstance(j, list):
             _fail(path, "an array", j)
         xs = cast(list[object], j)
-        kvs: list[tuple[object, object]] = [(k.decode_in(x, path, f"[{i}]"), None) for i, x in enumerate(xs)]
+        kvs: list[tuple[object, object]] = [
+            (k.decode_in(x, path, f"[{i}]"), None) for i, x in enumerate(xs)
+        ]
         _tree_increasing(kvs, path)
         return TreeMap(_tbuild(kvs, 0, len(kvs)))
 
@@ -3300,6 +3600,8 @@ def float_of_int(n: int) -> float:
         return float(n)
     except OverflowError:
         return math.inf if n > 0 else -math.inf
+
+
 float_from_uint64 = float_of_nat
 float_from_i64 = float_of_nat
 float_from_uint32 = float_of_nat
@@ -3489,7 +3791,11 @@ def float_min(a: float, b: float) -> float:
         return math.nan
     if a == b:
         if a == 0:
-            return -0.0 if (math.copysign(1.0, a) < 0 or math.copysign(1.0, b) < 0) else 0.0
+            return (
+                -0.0
+                if (math.copysign(1.0, a) < 0 or math.copysign(1.0, b) < 0)
+                else 0.0
+            )
         return a
     if a < b:
         return a
@@ -3502,7 +3808,11 @@ def float_max(a: float, b: float) -> float:
         return math.nan
     if a == b:
         if a == 0:
-            return -0.0 if (math.copysign(1.0, a) < 0 and math.copysign(1.0, b) < 0) else 0.0
+            return (
+                -0.0
+                if (math.copysign(1.0, a) < 0 and math.copysign(1.0, b) < 0)
+                else 0.0
+            )
         return a
     if a > b:
         return a
@@ -3806,7 +4116,11 @@ def _api_check_exponent(text: str) -> None:
             m = _API_TOKEN.match(text, i)
             if m is not None:
                 digits = (m.group(2) or "").lstrip("0")
-                if m.group(1) != "-" and digits and (len(digits) > 6 or (len(digits) == 6 and digits > "100000")):
+                if (
+                    m.group(1) != "-"
+                    and digits
+                    and (len(digits) > 6 or (len(digits) == 6 and digits > "100000"))
+                ):
                     raise ValueError(f"offset {m.end()}: exponent too large")
                 i = m.end()
                 continue
@@ -3826,7 +4140,11 @@ def _api_clean_str(s: str) -> str:
     i = 0
     while i < len(s):
         c = ord(s[i])
-        if 0xD800 <= c <= 0xDBFF and i + 1 < len(s) and 0xDC00 <= ord(s[i + 1]) <= 0xDFFF:
+        if (
+            0xD800 <= c <= 0xDBFF
+            and i + 1 < len(s)
+            and 0xDC00 <= ord(s[i + 1]) <= 0xDFFF
+        ):
             out.append(chr(0x10000 + ((c - 0xD800) << 10) + (ord(s[i + 1]) - 0xDC00)))
             i += 2
         elif 0xD800 <= c <= 0xDFFF:
@@ -3848,7 +4166,10 @@ def _api_clean(j: object) -> object:
             xs[i] = _api_clean(x)
         return xs
     if isinstance(j, dict):
-        return {_api_clean_str(k): _api_clean(v) for k, v in cast(dict[str, object], j).items()}
+        return {
+            _api_clean_str(k): _api_clean(v)
+            for k, v in cast(dict[str, object], j).items()
+        }
     return j
 
 
@@ -3968,7 +4289,9 @@ def api_object_codec[V](v: Codec[V]) -> Codec[Mapping[str, V]]:
 
     def dec(j: object, path: str) -> Mapping[str, V]:
         if isinstance(j, ApiNumber):
-            raise DecodeError(path, f"expected an object, got the number {_api_number_text(j.text)}")
+            raise DecodeError(
+                path, f"expected an object, got the number {_api_number_text(j.text)}"
+            )
         if not isinstance(j, dict):
             _fail(path, "an object", j)
         o = cast(dict[str, object], j)
@@ -3995,9 +4318,7 @@ def api_prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
     return Codec(c.encoder, dec)
 
 
-def api_decode_field[T](
-    o: Mapping[str, object], path: str, key: str, c: Codec[T]
-) -> T:
+def api_decode_field[T](o: Mapping[str, object], path: str, key: str, c: Codec[T]) -> T:
     """`decode_field` in the API encoding: a missing field of a nullable type
     (an `Option`, `Unit`) is `null`, as Lean's `DecodeApiJson.field` reads it."""
     if key not in o and c.nullable:
