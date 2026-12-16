@@ -130,6 +130,7 @@ inductive STy where
   | prod (a b : STy)
   | user (n : Name)
   | fixed (k : FW)
+  | array (t : STy)
   deriving DecidableEq, Repr, Inhabited
 
 /-- A user type of the program: its Lean type and the IR value each of its
@@ -159,6 +160,7 @@ abbrev TyMap := Name → Option UTy
   | .prod a b => a.T M × b.T M
   | .user n => UT (M n)
   | .fixed k => k.T
+  | .array t => Array (t.T M)
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
 @[reducible] def Ts (M : TyMap) : List STy → Type
@@ -231,6 +233,9 @@ def ofTy : Ty → Option STy
     | _, _ => none
   | .named n [] => some (.user n)
   | .uint b => (FW.ofU b).map .fixed
+  | .array t => (ofTy t).map .array
+  -- a loop's cursor is a `Nat` (Leanto/IR/EvalPrim.lean, `index_add`)
+  | .index => some .nat
   | .sint b => (FW.ofS b).map .fixed
   | _ => none
 
@@ -270,6 +275,7 @@ def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .prod a b, x => .prod (enc M a x.1) (enc M b x.2)
   | .user n, x => UEnc (M n) x
   | .fixed k, x => k.val x
+  | .array t, xs => .array (xs.map (enc M t))
 
 /-- A tuple of arguments, as the IR values a call passes. -/
 def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
@@ -489,6 +495,58 @@ def denFixed : Prim → (t : STy) → Option ((ts : List STy) × (Ts U.M ts → 
   | .sint b o, t => match FW.ofS b with | some k => denFixedAt k o t | none => none
   | _, _ => none
 
+/-- The `Inhabited` instance `xs[i]!` takes at `t`, as instance search finds
+it for the printed type (none for a user type). -/
+def STy.inh? (M : TyMap) : (t : STy) → Option (Inhabited (t.T M))
+  | .nat => some inferInstance
+  | .int => some inferInstance
+  | .bool => some inferInstance
+  | .string => some inferInstance
+  | .unit => some inferInstance
+  | .list _ => some inferInstance
+  | .option _ => some inferInstance
+  | .array _ => some inferInstance
+  | .prod a b =>
+    match a.inh? M, b.inh? M with
+    | some ia, some ib => some (@instInhabitedProd _ _ ia ib)
+    | _, _ => none
+  | .fixed .u8 => some inferInstance | .fixed .u16 => some inferInstance
+  | .fixed .u32 => some inferInstance | .fixed .u64 => some inferInstance
+  | .fixed .i8 => some inferInstance | .fixed .i16 => some inferInstance
+  | .fixed .i32 => some inferInstance | .fixed .i64 => some inferInstance
+  | .user _ => none
+
+/-- An array primitive, or a loop cursor's (`index_*`, `list_done`,
+`list_at`), at result type `t`; `hs`: its arguments' types, where they do
+not follow from `t`. -/
+def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .array_push, .array u => some ⟨[.array u, u], fun x => x.1.push x.2.1⟩
+  | .array_set, .array u => some ⟨[.array u, .nat, u], fun x => x.1.set! x.2.1 x.2.2.1⟩
+  | .array_empty, .array _ => some ⟨[], fun _ => Array.empty⟩
+  | .array_get_d, u => some ⟨[.array u, .nat, u], fun x => x.1.getD x.2.1 x.2.2.1⟩
+  | .array_to_list, .list u => some ⟨[.array u], fun x => x.1.toList⟩
+  | .index_zero, .nat => some ⟨[], fun _ => 0⟩
+  | .index_add, .nat => some ⟨[.nat, .nat], fun x => x.1 + x.2.1⟩
+  | .index_lt, .bool => some ⟨[.nat, .nat], fun x => decide (x.1 < x.2.1)⟩
+  | .array_size, .nat =>
+    match hs with
+    | some [.array u] => some ⟨[.array u], fun x => x.1.size⟩
+    | _ => none
+  | .list_done, .bool =>
+    match hs with
+    | some [.array u, _] => some ⟨[.array u, .nat], fun x => decide (x.1.size ≤ x.2.1)⟩
+    | some [.list u, _] => some ⟨[.list u, .nat], fun x => decide (x.1.length ≤ x.2.1)⟩
+    | _ => none
+  | .list_at, u =>
+    match hs, u.inh? U.M with
+    | some [.array u', _], some inst =>
+      if u' = u then some ⟨[.array u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
+    | some [.list u', _], some inst =>
+      if u' = u then some ⟨[.list u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
+    | _, _ => none
+  | _, _ => none
+
 /-- A primitive at result type `t`: `denPrim`, else, for a hinted one, `denPrimH`
 at the hinted argument types. -/
 def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
@@ -497,7 +555,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
   | none =>
     match denFixed op t with
     | some r => some r
-    | none => if isHinted op then hs.bind (denPrimH op t) else none
+    | none =>
+      match denArr op t hs with
+      | some r => some r
+      | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -609,6 +670,23 @@ def armsFor {n : Name} {Γ : Cx} {r : STy}
       | some f, some fs => some fun ρ => (fun x => f x ρ, fs ρ)
       | _, _ => none
 
+/-- `Γ`'s locals, then `Δ`'s: the context a closure's body runs in. The
+evaluator binds `env ++ bound` (`applyValD`): the environment the closure
+captured, then its parameters, looked up first to last. -/
+def Ctx.app {M : TyMap} : (Γ : Cx) → {Δ : Cx} → Ctx M Γ → Ctx M Δ → Ctx M (Γ ++ Δ)
+  | [], _, _, δ => δ
+  | _ :: Γ, _, ρ, δ => (ρ.1, Ctx.app Γ ρ.2 δ)
+
+/-- A one-parameter lambda's body, `g`, as the Lean function of its parameter. -/
+def under1 {Γ : Cx} {x : String} {a b : STy} (g : Ctx U.M (Γ ++ [(x, a)]) → b.T U.M)
+    (ρ : Ctx U.M Γ) (y : a.T U.M) : b.T U.M :=
+  g (Ctx.app Γ ρ (y, ()))
+
+/-- A two-parameter lambda's body, `g`, as the Lean function of its parameters. -/
+def under2 {Γ : Cx} {x z : String} {a c b : STy} (g : Ctx U.M (Γ ++ [(x, a), (z, c)]) → b.T U.M)
+    (ρ : Ctx U.M Γ) (y : a.T U.M) (w : c.T U.M) : b.T U.M :=
+  g (Ctx.app Γ ρ (y, w, ()))
+
 mutual
 
 /-- The Lean function an expression denotes at type `t` in context `Γ`. -/
@@ -617,9 +695,12 @@ def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx 
   | _ + 1, Γ, .var n, t => denVar Γ n t
   | _ + 1, _, .lit l, t => (denLit l t).map fun x _ => x
   | k + 1, Γ, .prim op args, t =>
-    match denPrimA op t (args.mapM (synTy G Γ)) with
-    | none => none
-    | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
+    match denHO G k Γ op args t with
+    | some g => some g
+    | none =>
+      match denPrimA op t (args.mapM (synTy G Γ)) with
+      | none => none
+      | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
   | k + 1, Γ, .call fn args, t =>
     match G fn with
     | none => none
@@ -655,6 +736,91 @@ def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx 
       | none => none
     | _ => none
   | _ + 1, _, _, _ => none
+
+/-- A primitive that takes a function, given as a lambda (`under1`,
+`under2`: its body in the context `Γ ++ params`, as the evaluator runs it). -/
+def denHO (G : Fns U) : Nat → (Γ : Cx) → Prim → List Expr → (t : STy) → Option (Ctx U.M Γ → (t.T U.M))
+  | 0, _, _, _, _ => none
+  | k + 1, Γ, op, args, t =>
+    match op, args, t with
+    | .list_map, [.lambda [(x, tx)] ret body, xs], .list b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.map (under1 gb ρ) (gx ρ)
+          | _, _ => none
+        else none
+    | .list_map, [.lambda [(x, tx)] ret body, xs], .array b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ xs (.array a) with
+          | some gb, some gx => some fun ρ => Array.map (under1 gb ρ) (gx ρ)
+          | _, _ => none
+        else none
+    | .option_map, [.lambda [(x, tx)] ret body, o], .option b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ o (.option a) with
+          | some gb, some go => some fun ρ => Option.map (under1 gb ρ) (go ρ)
+          | _, _ => none
+        else none
+    | .list_filter, [.lambda [(x, tx)] ret body, xs], .list a =>
+      if ofTy tx = some a ∧ ofTy ret = some .bool then
+        match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+        | some gb, some gx => some fun ρ => List.filter (under1 gb ρ) (gx ρ)
+        | _, _ => none
+      else none
+    | .list_all, [xs, .lambda [(x, tx)] ret body], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.all (gx ρ) (under1 gb ρ)
+          | _, _ => none
+        else none
+    | .list_any, [xs, .lambda [(x, tx)] ret body], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.any (gx ρ) (under1 gb ρ)
+          | _, _ => none
+        else none
+    | .list_foldl, [.lambda [(x, tx), (z, tz)] ret body, init, xs], b =>
+      match ofTy tz with
+      | none => none
+      | some a =>
+        if ofTy tx = some b ∧ ofTy ret = some b then
+          match denB G k (Γ ++ [(x, b), (z, a)]) body b, denE G k Γ init b, denE G k Γ xs (.list a) with
+          | some gb, some gi, some gx => some fun ρ => List.foldl (under2 gb ρ) (gi ρ) (gx ρ)
+          | _, _, _ => none
+        else none
+    | .array_foldl, [.lambda [(x, tx), (z, tz)] ret body, init, xs, st, en], b =>
+      match ofTy tz with
+      | none => none
+      | some a =>
+        if ofTy tx = some b ∧ ofTy ret = some b then
+          match denB G k (Γ ++ [(x, b), (z, a)]) body b, denE G k Γ init b, denE G k Γ xs (.array a),
+              denE G k Γ st .nat, denE G k Γ en .nat with
+          | some gb, some gi, some gx, some gs, some ge =>
+            some fun ρ => Array.foldl (under2 gb ρ) (gi ρ) (gx ρ) (gs ρ) (ge ρ)
+          | _, _, _, _, _ => none
+        else none
+    | .array_modify, [xs, i, .lambda [(x, tx)] ret body], .array a =>
+      if ofTy tx = some a ∧ ofTy ret = some a then
+        match denB G k (Γ ++ [(x, a)]) body a, denE G k Γ xs (.array a), denE G k Γ i .nat with
+        | some gb, some gx, some gi => some fun ρ => Array.modify (gx ρ) (gi ρ) (under1 gb ρ)
+        | _, _, _ => none
+      else none
+    | _, _, _ => none
 
 /-- Arguments at the types `ts`. -/
 def denArgs (G : Fns U) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx U.M Γ → Ts U.M ts)
@@ -798,6 +964,7 @@ def STy.text : STy → String
   | .prod a b => s!"(Leanto.Denote.STy.prod {a.text} {b.text})"
   | .user n => s!"(Leanto.Denote.STy.user `{n})"
   | .fixed k => s!"(Leanto.Denote.STy.fixed {reprStr k})"
+  | .array t => s!"(Leanto.Denote.STy.array {t.text})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

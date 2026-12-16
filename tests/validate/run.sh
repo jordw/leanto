@@ -5,10 +5,10 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: three in TypeScript, four in Rust, Go, Java and Ruby,
-#      none in the languages with no backend proof; `total` (a lambda, outside the denotation
-#      of Leanto/Denote.lean) is proved end to end in Rust, Go, Java and Ruby only under the
-#      transcription hypothesis, and labelled so; without --validate, no label is written;
+#      (Leanto/EndToEnd.lean) say so instead: four in TypeScript, five in Rust, Go, Java and Ruby,
+#      none in the languages with no backend proof; none is under the transcription
+#      hypothesis (`total`, a lambda, was until Leanto/Denote.lean covered lambda-taking
+#      primitives); without --validate, no label is written;
 #   1b. --require-proved refuses, naming each function not proved end to end and its first
 #      failing link, and writes nothing; in Python it refuses all six (no backend proof);
 #   2. tests/validate/Mutant.lean: for each form of M2 (Fixtures/ValidateForms.lean,
@@ -33,7 +33,7 @@ proved='leanto: translation proved (pre-pass IR = source, mechanically checked)'
 tested='leanto: translation tested only ('
 e2e='leanto: proved end to end ('
 # every link holds, but link 1 only under the transcription hypothesis: f_ir
-# was not shown to be its IR's denotation (`total`, a lambda)
+# was not shown to be its IR's denotation (no function of Fixtures.Validate)
 hyp='leanto: proved end to end under the transcription hypothesis ('
 for lang in ts rb py java go rs; do
   out="$work/$lang"
@@ -42,13 +42,9 @@ for lang in ts rb py java go rs; do
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
   h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=4; want_h=1;; go) want_e=4; want_h=1;; java) want_e=4; want_h=1;; rb) want_e=4; want_h=1;; *) want_e=0; want_h=0;; esac
+  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=5; want_h=0;; go) want_e=5; want_h=0;; java) want_e=5; want_h=0;; rb) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
   if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
     echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
-    status=1
-  fi
-  if [ "$h" != 0 ] && ! grep -rF -A3 "$hyp" "$out" | grep -qi 'total'; then
-    echo "$lang: the function under the transcription hypothesis is not total (a lambda, outside the denotation)" >&2
     status=1
   fi
   if [ "$e" != 0 ]; then
@@ -116,6 +112,6 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
 fi
 
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 4 in Rust, in Java, in Go and in Ruby (and 1 under the transcription hypothesis in each of those four); none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 5 in Rust, in Java, in Go and in Ruby; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"
