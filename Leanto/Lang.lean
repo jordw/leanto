@@ -63,6 +63,12 @@ structure GenOptions where
   its location and the first link that fails; nothing is written. Every
   language but TypeScript and Rust refuses every function (no backend proof). -/
   requireProved : Bool := false
+  /-- `--e2e-count <dir>` (implies `validate`; tests/e2e/coverage.sh): the end-to-end
+  measurement. Each exported function's link-1 verdict comes from the cache in
+  `<dir>` where its key matches (Leanto/E2eCache.lean), the gap log
+  (`LEANTO_E2E_LOG`) is written, and nothing else is: no generated code, so
+  no label ever comes from the cache. -/
+  e2eCount : Option String := none
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/
