@@ -116,4 +116,6 @@ theorem encs_ok {M : TyMap} (hU : ∀ n (x : (STy.user n).T M), MapsOk (UEnc (M 
     simp only [encs, List.mem_cons, forall_eq_or_imp]
     exact ⟨enc_ok hU t x.1, encs_ok hU ts x.2⟩
 
+#print axioms encs_ok
+
 end Correctness.Eval.MapsOk

@@ -287,4 +287,7 @@ theorem evalCall_mapsOk (p : Program) (f : Lean.Name)
       exact (evalD_mapsOk (depthBound p fuel)).2.1 d args ha p { fuel } v' s hr
     · cases h
 
+#print axioms evalD_mapsOk
+#print axioms evalCall_mapsOk
+
 end Correctness.Eval.MapsOk

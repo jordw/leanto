@@ -383,4 +383,6 @@ theorem evalPrim_mapsOk (G : Val → List Val → EvalM Val)
     | refine post_bind_any (fun _ => ?_)
     | split
 
+#print axioms evalPrim_mapsOk
+
 end Correctness.Eval.MapsOk

@@ -48,4 +48,6 @@ theorem mapKeyIn_eq_self {m : Std.HashMap.Raw Key Val} {k : Key}
     simp [hm s hs]
   simp [mapKeyIn, hf, hk]
 
+#print axioms mapKeyIn_eq_self
+
 end Correctness.Eval.MapsOk
