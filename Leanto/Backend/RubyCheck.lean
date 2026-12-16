@@ -8,23 +8,27 @@ The Ruby backend builds its tree with unproved code (`Ruby.bBlock`, which reads
 types, the kinds of sequences and how a `match` is written) and this file is the
 small part that is proved: `chkFn` compares the finished tree with the IR it
 claims to implement, node by node, and says yes only when they are the same
-program up to what Ruby adds (a conversion of a sequence where a value is bound,
-spelling, an implicit `return`, how a loop and a `match` are written).
+program up to what Ruby adds (a conversion of a sequence, spelling, an implicit
+`return`, how a loop and a `match` are written).
 `Correctness/Target/Ruby/Check.lean` proves that when it says yes, the tree
 evaluates (`Correctness/Target/Ruby/Sem.lean`) exactly as the IR does, in every
 state. Java's checker (Leanto/Backend/JavaCheck.lean) is the template.
 
-Three more checks are decidable and are not used by the proofs: they are what
-the semantics' model of Ruby assumes of a tree (`trustOk`), so that the model is
-faithful to what the printed text does.
+`bindsOk` is the second proved check. The IR turns a list into an array, and back, where
+a value is bound at a type (`Eval.coerce`: a parameter, a `let`, a `var`, a `return`), and
+wraps a `Nat` bound at a fixed width; Ruby binds the value as it is. `bindsOk` accepts a
+tree only where each binding is the IR's: the tree converts it (`Rt.as_list`; `Rt.as_array`
+of a value that is a sequence), or the value is stable at the type (`stableR`, over the
+locals `Γ` whose every value is, `gamOf`). A conversion anywhere else must be the
+identity; a lambda converts only its list parameters. Correctness/Target/Ruby/Check.lean
+proves the Ruby semantics, which binds as Ruby does, equal to the IR's on what both checks
+accept. The builder converts where the kinds it knows say (`kindE`, over `gammaOf`), and
+`fixBinds` then keeps a conversion at a binding exactly where `bindsOk` needs one.
 
-* **Kinds** (`kindsOk`). The IR turns a list into an array, and back, where a value
-  is bound at a type (`Eval.coerce`: a parameter, a `let`, a `var`, a `return`).
-  Ruby does not: the tree converts (`coerce`) where the kind of the value is not
-  known to be the type's, and binds it as it is where it is (`kindE`, over the
-  locals whose kind their type says, `gammaOf`). The semantics converts at every
-  binding, as the IR does, which is what Ruby does exactly when these hold.
-  A constructor's field is not converted by the IR, so a `coerce` there is refused.
+Two more checks are decidable and are not used by the proofs: they are what the
+semantics' model of Ruby assumes of a tree (`trustOk`), so that the model is faithful to
+what the printed text does.
+
 * **Returns** (`retsOk`). A `return` written as the value of the body (`ret true`)
   only where the body ends.
 * **Closures** (`capturesOk`). A Ruby lambda or block sees the variables it reads
@@ -99,13 +103,14 @@ def chkB : List RStmt → List Stmt → Bool
   | _, _ => false
 end
 
-/-! ## Kinds: where a sequence is bound
+/-! ## Kinds: what the builder knows of a sequence
 
 `tyKind t`: an `Array` type is `some true`, a `List` type `some false`, any other
-`none` (the IR's `coerce` leaves those values alone). `kindE` is what the builder and
-this check know of the kind of an expression's value: a local of `Γ` (bound at its
-type, never assigned a value of the other kind), a call (the callee's `return` binds at
-its result type), and the primitives whose result's kind is fixed or is their tail's. -/
+`none` (the IR's `coerce` leaves those values alone). `kindE` is what the builder knows
+of the kind of an expression's value, to choose a primitive's form and where to convert:
+a local of `Γ` (bound at its type, never assigned a value of the other kind), a call (the
+callee's `return` binds at its result type), and the primitives whose result's kind is
+fixed or is their tail's. No proof uses it: `bindsOk` (below) is what is proved. -/
 
 def tyKind : Ty → Option Bool
   | .array _ => some true
@@ -204,69 +209,6 @@ def gammaOf (sig : Name → Option Ty) (d : FnDecl) : Gam :=
   let asg := assignsB d.body
   gammaIter sig binds asg (cand.length + 1) cand
 
-mutual
-/-- Each binding at a list or array type converts, or binds a value of the kind, and
-no `coerce` is anywhere else (`want`: the kind of the binding the expression is at). -/
-def kindsE (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) (want : Option Bool) :
-    RExpr → Expr → Bool
-  | .coerce k _ r, e => want == some k && kindsE sig args Γ none r e
-  | r, e =>
-    (want.isNone || kindE sig Γ e == want) &&
-    match r, e with
-    | .call _ _ as, .call f bs =>
-      match args f with
-      | some ts => ts.length == as.length && kindsArgs sig args Γ ts as bs
-      | none => kindsEs sig args Γ as bs
-    | .prim _ _ as, .prim _ bs => kindsEs sig args Γ as bs
-    | .field r _ _, .field e _ => kindsE sig args Γ none r e
-    | .construct _ _ _ fs, .construct _ _ as => kindsFs sig args Γ fs as
-    | .apply f as, .apply g bs => kindsE sig args Γ none f g && kindsEs sig args Γ as bs
-    | _, _ => true
-
-def kindsEs (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) :
-    List RExpr → List Expr → Bool
-  | r :: rs, e :: es => kindsE sig args Γ none r e && kindsEs sig args Γ rs es
-  | _, _ => true
-
-def kindsArgs (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) :
-    List Ty → List RExpr → List Expr → Bool
-  | t :: ts, r :: rs, e :: es => kindsE sig args Γ (tyKind t) r e && kindsArgs sig args Γ ts rs es
-  | _, _, _ => true
-
-def kindsFs (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) :
-    List RField → List (String × Expr) → Bool
-  | .mk _ _ r :: rs, (_, e) :: es => kindsE sig args Γ none r e && kindsFs sig args Γ rs es
-  | _, _ => true
-
-def kindsS (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) (ret : Ty) :
-    RStmt → Stmt → Bool
-  | .local _ _ ty _ r, .let_ _ _ e | .local _ _ ty _ r, .var_ _ _ e => kindsE sig args Γ (tyKind ty) r e
-  | .assign ts, .assign us => kindsAs sig args Γ ts us
-  | .if_ c t e, .if_ c' t' e' => kindsE sig args Γ none c c' && kindsB sig args Γ ret t t' && kindsB sig args Γ ret e e'
-  | .loop _ b, .loop b' => kindsB sig args Γ ret b b'
-  | .ret _ r, .return_ e => kindsE sig args Γ (tyKind ret) r e
-  | .match_ r _ arms d _, .match_ e _ arms' d' =>
-    kindsE sig args Γ none r e && kindsArms sig args Γ ret arms arms' &&
-      match d, d' with
-      | some b, some b' => kindsB sig args Γ ret b b'
-      | _, _ => true
-  | _, _ => true
-
-def kindsAs (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) :
-    List RAssign → List (String × Expr) → Bool
-  | .mk _ _ r :: ts, (_, e) :: us => kindsE sig args Γ none r e && kindsAs sig args Γ ts us
-  | _, _ => true
-
-def kindsArms (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) (ret : Ty) :
-    List RArm → List Arm → Bool
-  | .mk _ _ _ _ b :: rs, .mk _ _ b' :: es => kindsB sig args Γ ret b b' && kindsArms sig args Γ ret rs es
-  | _, _ => true
-
-def kindsB (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : Gam) (ret : Ty) :
-    List RStmt → List Stmt → Bool
-  | s :: ss, st :: sts => kindsS sig args Γ ret s st && kindsB sig args Γ ret ss sts
-  | _, _ => true
-end
 
 /-! ## Bindings: where `Eval.coerce` acts (proved: Correctness/Target/Ruby/Check.lean)
 
@@ -763,8 +705,8 @@ def capturesOk (b : List RStmt) : Bool :=
   let asg := assignedB b
   (lamsB b).all (!asg.contains ·) && loopsOkB b
 
-/-- What the model of Ruby assumes of the tree of `d` (see the header): its kinds,
-returns and closures. `sig`/`args`: each function's result and parameter types. -/
+/-- What the model of Ruby assumes of the tree of `d` (see the header): its returns and
+closures. `sig`/`args`: each function's result and parameter types. -/
 def trustOk (_sig : Name → Option Ty) (_args : Name → Option (List Ty)) (rf : RFn) (_d : FnDecl) : Bool :=
   retsB true rf.body && capturesOk rf.body
 

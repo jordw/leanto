@@ -592,7 +592,7 @@ partial def coerceTo (want : Ty) (e : IR.Expr) : PM RExpr := do
     | .array _ => pure true
     | .list _ => pure false
     | _ => return ← bE e
-  -- (`Ast.kindE`: what the check knows, `Ast.kindsOk`)
+  -- (`Ast.kindE`; `Ast.fixBinds` then keeps a conversion only where `Ast.bindsOk` needs it)
   match Ast.kindE (sigRet (← read)) (← get).gam e with
   | some k =>
     if k == wantArr then bE e

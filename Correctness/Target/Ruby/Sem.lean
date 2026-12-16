@@ -29,7 +29,7 @@ differences):
   same fuel and depth accounting as `Leanto/IR/Eval.lean`, so that the two
   compare exactly (`Correctness/Target/Ruby/Check.lean`):
   - arguments are evaluated left to right; a method's parameters are bound to
-    the argument values;
+    the argument values as they are;
   - `if c … else … end`: only `nil` and `false` are false, every other value
     true. The semantics takes the IR's `boolOf`, which agrees on the booleans
     and fails on any other value: wherever the semantics returns, the
@@ -41,10 +41,13 @@ differences):
     the method or lambda they are written in; `next` in a `while true` loop or
     in a `loop do` block starts the next iteration; a `return` in a `loop do`
     block returns from the method (a block is not a lambda);
-  - a lambda (`->(x) { … }`) is a closure of its erased IR body (`toIRB`, as
-    Java's): `RubyCheck.capturesOk` makes Ruby's capture by reference agree
-    with the IR's copy, and the lambda converts its parameters of a list or
-    array type first, which is the IR's apply binding them at their types;
+  - a lambda value (`->(x) { … }`) is represented by the IR closure of its
+    erased body (`toIRB`, as Java's), which a primitive taking a function
+    applies with the IR's `applyValD`; a call of the lambda as Ruby runs it
+    (arity check, parameters bound as they are, its `x = Rt.as_list(x)` lines,
+    its body) is `runLamR`, and `Check.lean` proves the two equal for every
+    lambda the check accepts (`ruby_lambda_eq_ir`). `RubyCheck.capturesOk`
+    makes Ruby's capture by reference agree with the IR's copy;
   - a `match` is written `if x.nil?` (a list), `if x.equal?(Rt::NONE)` (an
     option), `x.is_a?(Rt::Ok)` (an `Except`) or `case x when C` (a structure
     or union); on a value of the matched type, each picks the IR's arm
