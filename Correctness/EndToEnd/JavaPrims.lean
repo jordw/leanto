@@ -10,6 +10,8 @@ import Correctness.EndToEnd.JavaFloat
 import Correctness.EndToEnd.JavaMisc
 import Correctness.EndToEnd.JavaIndex
 import Correctness.EndToEnd.JavaString
+import Correctness.EndToEnd.JavaBounded
+import Correctness.EndToEnd.JavaMore
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -265,6 +267,33 @@ def JavaLink : Prim → Prop
   | .list_at => JLListAt
   | .n53_to_nat => JLN53ToNat
   | .string_lt => JLStringLt
+  | .n53_add => JN53Bin .n53_add jAddN53
+  | .n53_sub => JN53Bin .n53_sub jSubN53
+  | .n53_min => JN53Bin .n53_min jMathMin
+  | .n53_max => JN53Bin .n53_max jMathMax
+  | .n53_eq => JN53Rel .n53_eq jLEq
+  | .n53_lt => JN53Rel .n53_lt jULtL
+  | .n53_le => JN53Rel .n53_le jULeL
+  | .i53_add => JI53Bin .i53_add jAddI53
+  | .i53_sub => JI53Bin .i53_sub jSubI53
+  | .i53_min => JI53Bin .i53_min jMathMin
+  | .i53_max => JI53Bin .i53_max jMathMax
+  | .i53_eq => JI53Rel .i53_eq jLEq
+  | .i53_lt => JI53Rel .i53_lt jULtL
+  | .i53_le => JI53Rel .i53_le jULeL
+  | .n53_lit => JLN53Lit
+  | .i53_lit => JLI53Lit
+  | .n53_of_nat => JLN53OfNat
+  | .i53_of_int => JLI53OfInt
+  | .i53_of_nat => JLI53OfNat
+  | .n53_to_i53 => JLN53ToI53
+  | .i53_to_n53 => JLI53ToN53
+  | .i53_to_int => JLI53ToInt
+  | .i53_neg => JLI53Neg
+  | .panic => JLPanic
+  | .list_replicate => JLListReplicate
+  | .array_to_list => JLArrayToList
+  | .list_zip_idx => JLListZipIdx
   -- `double` (Correctness/EndToEnd/JavaFloat.lean)
   | .float .add => JFBin .add jFloatAdd
   | .float .sub => JFBin .sub jFloatSub
@@ -1057,6 +1086,33 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_at => exact jlink_list_at
   case n53_to_nat => exact jlink_n53_to_nat
   case string_lt => exact jlink_string_lt
+  case n53_add => exact jlink_n53_add
+  case n53_sub => exact jlink_n53_sub
+  case n53_min => exact jlink_n53_min
+  case n53_max => exact jlink_n53_max
+  case n53_eq => exact jlink_n53_eq
+  case n53_lt => exact jlink_n53_lt
+  case n53_le => exact jlink_n53_le
+  case i53_add => exact jlink_i53_add
+  case i53_sub => exact jlink_i53_sub
+  case i53_min => exact jlink_i53_min
+  case i53_max => exact jlink_i53_max
+  case i53_eq => exact jlink_i53_eq
+  case i53_lt => exact jlink_i53_lt
+  case i53_le => exact jlink_i53_le
+  case n53_lit => exact jlink_n53_lit
+  case i53_lit => exact jlink_i53_lit
+  case n53_of_nat => exact jlink_n53_of_nat
+  case i53_of_int => exact jlink_i53_of_int
+  case i53_of_nat => exact jlink_i53_of_nat
+  case n53_to_i53 => exact jlink_n53_to_i53
+  case i53_to_n53 => exact jlink_i53_to_n53
+  case i53_to_int => exact jlink_i53_to_int
+  case i53_neg => exact jlink_i53_neg
+  case panic => exact jlink_panic
+  case list_replicate => exact jlink_list_replicate
+  case array_to_list => exact jlink_array_to_list
+  case list_zip_idx => exact jlink_list_zip_idx
   case float fop =>
     cases fop
     case add => exact jlink_float_add

@@ -39,7 +39,11 @@ def javaLinkedPrims : List Prim := [
   .array_any, .array_all, .array_filter, .list_merge_sort, .string_singleton, .string_intercalate,
   .enum_eq, .bool_eq, .array_get, .list_get_bang, .panic_unless, .string_to_list, .string_of_list,
   .string_to_utf8, .char_val, .array_empty, .array_erase_idx_bang, .index_zero, .index_add,
-  .index_lt, .list_done, .list_at, .n53_to_nat, .string_lt] ++
+  .index_lt, .list_done, .list_at, .n53_to_nat, .string_lt,
+  .n53_add, .n53_sub, .n53_min, .n53_max, .n53_eq, .n53_lt, .n53_le, .i53_add, .i53_sub, .i53_min,
+  .i53_max, .i53_eq, .i53_lt, .i53_le, .n53_lit, .i53_lit, .n53_of_nat, .i53_of_int, .i53_of_nat,
+  .n53_to_i53, .i53_to_n53, .i53_to_int, .i53_neg, .panic, .list_replicate, .array_to_list,
+  .list_zip_idx] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
