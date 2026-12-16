@@ -39,7 +39,31 @@ inductive Key where
   the type's declaration and its fields in declared order: Lean's derived
   `Hashable` and `BEq` on it (`Key.hash`). -/
   | obj (ty : Name) (ctor : String) (idx : Nat) (fields : List (String × Key))
-  deriving BEq
+
+mutual
+/-- Lean's derived `BEq` on a key, written out: `deriving BEq` on this nested
+inductive gives an `opaque` function, about which nothing can be proved
+(Correctness/Eval/KeyEq.lean proves this one lawful). Structural (mutual with
+`Key.beqFields`), as `Key.hash`. -/
+def Key.beq : Key → Key → Bool
+  | .nat a, .nat b => a == b
+  | .int a, .int b => a == b
+  | .uint w a, .uint v b => w == v && a == b
+  | .sint w a, .sint v b => w == v && a == b
+  | .bool a, .bool b => a == b
+  | .str a, .str b => a == b
+  | .char a, .char b => a == b
+  | .prod a b, .prod c d => Key.beq a c && Key.beq b d
+  | .obj t c i fs, .obj t' c' i' fs' => t == t' && c == c' && i == i' && Key.beqFields fs fs'
+  | _, _ => false
+
+def Key.beqFields : List (String × Key) → List (String × Key) → Bool
+  | [], [] => true
+  | (n, k) :: r, (n', k') :: r' => n == n' && Key.beq k k' && Key.beqFields r r'
+  | _, _ => false
+end
+
+instance : BEq Key := ⟨Key.beq⟩
 
 mutual
 /-- Lean's `hash` for a key. A derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`)
