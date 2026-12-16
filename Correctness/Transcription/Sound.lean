@@ -1,4 +1,5 @@
 import Correctness.Transcription.Basic
+import Correctness.Transcription.Closures
 
 /-!
 # The denotation is what the IR evaluator computes (proofs-0.8, link 1)
@@ -197,6 +198,39 @@ theorem fieldGet_lookup : ∀ (fs : List (String × STy)) (f : String) (u : STy)
         rw [lookup_cons_ne' _ _ hg]
         exact fieldGet_lookup fs f u get' hf x.2
 
+/-! ## A call's parameters -/
+
+theorem ofParams_length : ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
+    ∀ x : Ctx U.M Γ, params.length = (encs U.M (Γ.map Prod.snd) x).length
+  | [], Γ, h, _ => by
+    simp only [ofParams, Option.some.injEq] at h
+    subst h; rfl
+  | (n, t) :: ps, Γ, h, x => by
+    simp only [ofParams] at h
+    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
+    rename_i u us
+    subst h
+    show ps.length + 1 = (encs U.M (us.map Prod.snd) x.2).length + 1
+    rw [ofParams_length ps us hps x.2]
+
+/-- The environment a call binds: the parameters, each argument coerced to its
+type, is the context of the denotation. -/
+theorem ofParams_env (F : (String × Ty) × Val → String × Val)
+    (hF : ∀ n t v, F ((n, t), v) = (n, coerce t v)) :
+    ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
+    ∀ x : Ctx U.M Γ, (params.zip (encs U.M (Γ.map Prod.snd) x)).map F = encCtx U.M Γ x
+  | [], Γ, h, _ => by
+    simp only [ofParams, Option.some.injEq] at h
+    subst h; rfl
+  | (n, t) :: ps, Γ, h, x => by
+    simp only [ofParams] at h
+    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
+    rename_i u us
+    subst h
+    show F ((n, t), enc U.M u x.1) :: ((ps.zip (encs U.M (us.map Prod.snd) x.2)).map F) =
+      (n, enc U.M u x.1) :: encCtx U.M us x.2
+    rw [hF, coerce_enc ht, ofParams_env F hF ps us hps x.2]
+
 /-! ## Expressions -/
 
 theorem evalExprD_strict (d : Nat) (env : Env) (op : Prim) (args : List Expr)
@@ -235,10 +269,367 @@ theorem boolOf_enc {p : Program} {s s1 : EvalState} {b c : Bool}
   cases h1
   exact ⟨rfl, h2⟩
 
+/-! ## Primitives that take a lambda -/
+
+theorem encCtx_app : ∀ (Γ : Cx) {Δ : Cx} (ρ : Ctx U.M Γ) (δ : Ctx U.M Δ),
+    encCtx U.M (Γ ++ Δ) (Ctx.app Γ ρ δ) = encCtx U.M Γ ρ ++ encCtx U.M Δ δ
+  | [], _, _, _ => rfl
+  | (n, t) :: Γ, Δ, ρ, δ => by
+    show (n, enc U.M t ρ.1) :: encCtx U.M (Γ ++ Δ) (Ctx.app Γ ρ.2 δ) = _
+    rw [encCtx_app Γ ρ.2 δ]
+    rfl
+
+/-- **Applying a lambda's closure** runs its body in the context `Γ ++ Δ`:
+the captured environment, then the parameters (`applyValD`). -/
+theorem apply_lam {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB p G j)
+    {Γ Δ : Cx} {ps : List (String × Ty)} {ret : Ty} {body : List Stmt} {b : STy} {k : Nat}
+    {gb : Ctx U.M (Γ ++ Δ) → b.T U.M} (hps : ofParams ps = some Δ) (hret : ofTy ret = some b)
+    (hb : denB G k (Γ ++ Δ) body b = some gb) (ρ : Ctx U.M Γ) (δ : Ctx U.M Δ) {s s' : EvalState} {v : Val}
+    (hr : runM (applyValD d (.fn ps ret body (encCtx U.M Γ ρ)) (encs U.M (Δ.map Prod.snd) δ)) p s = .ok (v, s')) :
+    v = enc U.M b (gb (Ctx.app Γ ρ δ)) := by
+  cases d with
+  | zero => simp only [applyValD, depthExhausted] at hr; exact (runM_failWith_ne hr).elim
+  | succ d1 =>
+    simp only [applyValD] at hr
+    obtain ⟨_, s1, -, h2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+    have hlen := ofParams_length ps Δ hps δ
+    have hne : (ps.length != (encs U.M (Δ.map Prod.snd) δ).length) = false := by simp [hlen]
+    rw [hne] at h2
+    simp only [Bool.false_eq_true, ite_false] at h2
+    rw [ofParams_env _ (fun _ _ _ => rfl) ps Δ hps δ, ← encCtx_app] at h2
+    cases d1 with
+    | zero => simp only [runBodyD, depthExhausted] at h2; exact (runM_failWith_ne h2).elim
+    | succ d2 =>
+      simp only [runBodyD] at h2
+      obtain ⟨fl, s3, h6, h7⟩ := runM_bind_inv _ _ _ _ _ _ h2
+      rw [(hB d2 (by omega)) _ _ _ _ _ _ _ _ _ hb h6] at h7
+      obtain ⟨rfl, -⟩ := runM_pure_ok' h7
+      exact coerce_enc hret _
+
+theorem apply_lam1 {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB p G j)
+    {Γ : Cx} {x : String} {tx ret : Ty} {body : List Stmt} {a b : STy} {k : Nat}
+    {gb : Ctx U.M (Γ ++ [(x, a)]) → b.T U.M} (hta : ofTy tx = some a) (hret : ofTy ret = some b)
+    (hb : denB G k (Γ ++ [(x, a)]) body b = some gb) (ρ : Ctx U.M Γ) (y : a.T U.M) {s s' : EvalState} {v : Val}
+    (hr : runM (applyValD d (.fn [(x, tx)] ret body (encCtx U.M Γ ρ)) [enc U.M a y]) p s = .ok (v, s')) :
+    v = enc U.M b (under1 gb ρ y) :=
+  apply_lam hB (by simp [ofParams, hta]) hret hb ρ (y, ()) hr
+
+theorem apply_lam2 {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB p G j)
+    {Γ : Cx} {x z : String} {tx tz ret : Ty} {body : List Stmt} {a c b : STy} {k : Nat}
+    {gb : Ctx U.M (Γ ++ [(x, a), (z, c)]) → b.T U.M} (hta : ofTy tx = some a) (htc : ofTy tz = some c)
+    (hret : ofTy ret = some b)
+    (hb : denB G k (Γ ++ [(x, a), (z, c)]) body b = some gb) (ρ : Ctx U.M Γ) (y : a.T U.M) (w : c.T U.M)
+    {s s' : EvalState} {v : Val}
+    (hr : runM (applyValD d (.fn [(x, tx), (z, tz)] ret body (encCtx U.M Γ ρ)) [enc U.M a y, enc U.M c w]) p s = .ok (v, s')) :
+    v = enc U.M b (under2 gb ρ y w) :=
+  apply_lam hB (by simp [ofParams, hta, htc]) hret hb ρ (y, w, ()) hr
+
+/-- A predicate's flags (`decideAll`) are the Lean predicate's. -/
+theorem decideAll_run {p : Program} {G : Fns U} {d : Nat} (hB : ∀ j ≤ d, SoundB p G j)
+    {Γ : Cx} {x : String} {tx ret : Ty} {body : List Stmt} {a : STy} {k : Nat}
+    {gb : Ctx U.M (Γ ++ [(x, a)]) → Bool} (hta : ofTy tx = some a) (hret : ofTy ret = some .bool)
+    (hb : denB G k (Γ ++ [(x, a)]) body .bool = some gb) (ρ : Ctx U.M Γ) (l : List (a.T U.M))
+    {s s' : EvalState} {bs : List Bool}
+    (hr : runM (decideAll (applyValD d) (.fn [(x, tx)] ret body (encCtx U.M Γ ρ)) (l.map (enc U.M a))) p s = .ok (bs, s')) :
+    bs = l.map (under1 (b := .bool) gb ρ) := by
+  unfold decideAll at hr
+  have h := mapM_enc_run (α := a.T U.M) (β := Bool) (γ := Bool) (p := p) _ (enc U.M a) id (under1 (b := .bool) gb ρ)
+    (fun y s v s' h => by
+      obtain ⟨w, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+      rw [apply_lam1 hB hta hret hb ρ y h1] at h2
+      exact (boolOf_enc h2).1) l s bs s' hr
+  rw [h, List.map_id]
+
+/-- The lambda argument of a primitive evaluates to its closure. -/
+theorem lam_run {p : Program} {d : Nat} {env : Env} {ps : List (String × Ty)} {ret : Ty} {body : List Stmt}
+    {s s' : EvalState} {v : Val} (h : runM (evalExprD d env (.lambda ps ret body)) p s = .ok (v, s')) :
+    v = .fn ps ret body env ∧ s' = s := by
+  cases d with
+  | zero => simp only [evalExprD, depthExhausted] at h; exact (runM_failWith_ne h).elim
+  | succ d => simp only [evalExprD] at h; exact runM_pure_ok' h
+
+set_option hygiene false in
+/-- A primitive's arguments, evaluated: the evaluator's generic path
+(`evalExprD_strict`), down to `evalPrimArms` on the argument values. -/
+local macro "ho_eval" : tactic => `(tactic| (
+  rw [evalExprD_strict _ _ _ _ (fun _ _ h => by cases h.1) (fun _ _ h => by cases h.1)] at hr
+  obtain ⟨vs, s1, hvs, hr2⟩ := runM_bind_inv _ _ _ _ _ _ hr
+  have hr3 := evalPrim_ok _ _ _ _ _ _ _ hr2
+  clear hr hr2))
+
+/-- **A primitive that takes a lambda is the evaluator's**: the closure's
+applications are the Lean function's (`apply_lam`), and the evaluator's loop
+over them is the Lean operation (Correctness/Transcription/Closures.lean). -/
+theorem denHO_sound {p : Program} {G : Fns U} {d : Nat} (hE : SoundE p G d) (hB : ∀ j ≤ d, SoundB p G j)
+    {k : Nat} {Γ : Cx} {op : Prim} {args : List Expr} {t : STy} {g : Ctx U.M Γ → t.T U.M}
+    (h : denHO G k Γ op args t = some g) (ρ : Ctx U.M Γ) {s s' : EvalState} {v : Val}
+    (hr : runM (evalExprD (d + 1) (encCtx U.M Γ ρ) (.prim op args)) p s = .ok (v, s')) :
+    v = enc U.M t (g ρ) := by
+  cases k with
+  | zero => simp [denHO] at h
+  | succ k =>
+  simp only [denHO] at h
+  split at h
+  · -- list_map on a List
+    rename_i x tx ret body xs b
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some b
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body b <;> cases hx : denE G k Γ xs (.list a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨w, s3, vs'', hw, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    obtain ⟨rs, s4, hrs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [mapM_enc_run _ (enc U.M a) (enc U.M b) (under1 gb ρ)
+      (fun y s v s' h => apply_lam1 hB hta hrt hb ρ y h) _ _ _ _ hrs]
+    simp [seqVal, enc]
+  · -- list_map on an Array
+    rename_i x tx ret body xs b
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some b
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body b <;> cases hx : denE G k Γ xs (.array a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨w, s3, vs'', hw, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind, Array.toList_map] at hr3
+    obtain ⟨rs, s4, hrs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [mapM_enc_run _ (enc U.M a) (enc U.M b) (under1 gb ρ)
+      (fun y s v s' h => apply_lam1 hB hta hrt hb ρ y h) _ _ _ _ hrs]
+    simp only [seqVal, enc, ite_true]
+    congr 1
+    apply Array.toList_inj.mp
+    simp
+  · -- option_map
+    rename_i x tx ret body o b
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some b
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body b <;> cases hx : denE G k Γ o (.option a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb go
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨w, s3, vs'', hw, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    cases hgo : go ρ with
+    | none =>
+      simp only [hgo, enc, optOf, pure_bind, Option.map] at hr3
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr3
+      simp [hgo, enc]
+    | some y =>
+      simp only [hgo, enc, optOf, pure_bind, Option.map] at hr3
+      obtain ⟨r, s4, hr4, hr5⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr5
+      rw [apply_lam1 hB hta hrt hb ρ y hr4]
+      simp [hgo, enc]
+  · -- list_filter
+    rename_i x tx ret body xs a
+    by_cases hc : ofTy tx = some a ∧ ofTy ret = some .bool
+    case neg => simp only [hc, ↓reduceIte, reduceCtorEq] at h
+    obtain ⟨hta, hrt⟩ := hc
+    simp only [hta, hrt, and_self, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body .bool <;> cases hx : denE G k Γ xs (.list a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨w, s3, vs'', hw, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    obtain ⟨bs, s4, hbs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [decideAll_run hB hta hrt hb ρ _ hbs]
+    simp only [seqVal, Bool.false_eq_true, ite_false, enc]
+    rw [zip_filter_map]
+  · -- list_all
+    rename_i xs x tx ret body
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some .bool
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body .bool <;> cases hx : denE G k Γ xs (.list a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨w, s2, vs', hw, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨f, s3, vs'', hf, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    obtain ⟨bs, s4, hbs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [decideAll_run hB hta hrt hb ρ _ hbs]
+    simp [enc, List.all_map]
+  · -- list_any
+    rename_i xs x tx ret body
+    cases hta : ofTy tx with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hrt : ofTy ret = some .bool
+    case neg => simp [hrt] at h
+    simp only [hrt, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body .bool <;> cases hx : denE G k Γ xs (.list a) <;>
+      simp only [hb, hx, reduceCtorEq] at h
+    rename_i gb gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨w, s2, vs', hw, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨f, s3, vs'', hf, hnil, rfl⟩ := mapM_cons_run hvs'
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    obtain ⟨bs, s4, hbs, hr4⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr4
+    rw [decideAll_run hB hta hrt hb ρ _ hbs]
+    simp [enc, List.any_map]
+  · -- list_foldl
+    rename_i x tx z tz ret body init xs
+    cases hta : ofTy tz with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hc : ofTy tx = some t ∧ ofTy ret = some t
+    case neg => simp only [hc, ↓reduceIte, reduceCtorEq] at h
+    obtain ⟨htx, hrt⟩ := hc
+    simp only [htx, hrt, and_self, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, t), (z, a)]) body t <;> cases hi : denE G k Γ init t <;>
+      cases hx : denE G k Γ xs (.list a) <;> simp only [hb, hi, hx, reduceCtorEq] at h
+    rename_i gb gi gx
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs', hf, hvs', rfl⟩ := mapM_cons_run hvs
+    obtain ⟨wi, s3, vs'', hwi, hvs'', rfl⟩ := mapM_cons_run hvs'
+    obtain ⟨w, s4, vs3, hw, hnil, rfl⟩ := mapM_cons_run hvs''
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hi hwi, hE _ _ _ _ _ _ _ _ _ hx hw] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, seqOf, pure_bind] at hr3
+    exact foldlM_enc_run _ (enc U.M t) (enc U.M a) (under2 gb ρ)
+      (fun acc y s v s' h => apply_lam2 hB htx hta hrt hb ρ acc y h) _ _ _ _ _ hr3
+  · -- array_foldl
+    rename_i x tx z tz ret body init xs st en
+    cases hta : ofTy tz with
+    | none => simp [hta] at h
+    | some a =>
+    simp only [hta] at h
+    by_cases hc : ofTy tx = some t ∧ ofTy ret = some t
+    case neg => simp only [hc, ↓reduceIte, reduceCtorEq] at h
+    obtain ⟨htx, hrt⟩ := hc
+    simp only [htx, hrt, and_self, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, t), (z, a)]) body t <;> cases hi : denE G k Γ init t <;>
+      cases hx : denE G k Γ xs (.array a) <;> cases hs : denE G k Γ st .nat <;>
+      cases he : denE G k Γ en .nat <;> simp only [hb, hi, hx, hs, he, reduceCtorEq] at h
+    rename_i gb gi gx gs ge
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨f, s2, vs1, hf, hvs1, rfl⟩ := mapM_cons_run hvs
+    obtain ⟨wi, s3, vs2, hwi, hvs2, rfl⟩ := mapM_cons_run hvs1
+    obtain ⟨w, s4, vs3, hw, hvs3, rfl⟩ := mapM_cons_run hvs2
+    obtain ⟨ws, s5, vs4, hws, hvs4, rfl⟩ := mapM_cons_run hvs3
+    obtain ⟨we, s6, vs5, hwe, hnil, rfl⟩ := mapM_cons_run hvs4
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hi hwi, hE _ _ _ _ _ _ _ _ _ hx hw, hE _ _ _ _ _ _ _ _ _ hs hws,
+      hE _ _ _ _ _ _ _ _ _ he hwe] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, arrayOf, natOf, pure_bind, Array.toList_map, ← List.map_drop, ← List.map_take] at hr3
+    show v = enc U.M t (Array.foldl (under2 gb ρ) (gi ρ) (gx ρ) (gs ρ) (ge ρ))
+    rw [array_foldl_eq]
+    exact foldlM_enc_run _ (enc U.M t) (enc U.M a) (under2 gb ρ)
+      (fun acc y s v s' h => apply_lam2 hB htx hta hrt hb ρ acc y h) _ _ _ _ _ hr3
+  · -- array_modify
+    rename_i xs i x tx ret body a
+    by_cases hc : ofTy tx = some a ∧ ofTy ret = some a
+    case neg => simp only [hc, ↓reduceIte, reduceCtorEq] at h
+    obtain ⟨hta, hrt⟩ := hc
+    simp only [hta, hrt, and_self, ↓reduceIte] at h
+    cases hb : denB G k (Γ ++ [(x, a)]) body a <;> cases hx : denE G k Γ xs (.array a) <;>
+      cases hi : denE G k Γ i .nat <;> simp only [hb, hx, hi, reduceCtorEq] at h
+    rename_i gb gx gi
+    simp only [Option.some.injEq] at h
+    subst h
+    ho_eval
+    obtain ⟨w, s2, vs1, hw, hvs1, rfl⟩ := mapM_cons_run hvs
+    obtain ⟨wi, s3, vs2, hwi, hvs2, rfl⟩ := mapM_cons_run hvs1
+    obtain ⟨f, s4, vs3, hf, hnil, rfl⟩ := mapM_cons_run hvs2
+    rw [mapM_nil_run hnil] at hr3
+    obtain ⟨rfl, rfl⟩ := lam_run hf
+    rw [hE _ _ _ _ _ _ _ _ _ hx hw, hE _ _ _ _ _ _ _ _ _ hi hwi] at hr3
+    unfold evalPrimArms at hr3
+    simp only [enc, arrayOf, natOf, pure_bind, Array.size_map] at hr3
+    by_cases hk : gi ρ < (gx ρ).size
+    · simp only [hk, ↓reduceDIte, Array.getElem_map] at hr3
+      obtain ⟨r, s5, hr4, hr5⟩ := runM_bind_inv _ _ _ _ _ _ hr3
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr5
+      rw [apply_lam1 hB hta hrt hb ρ _ hr4]
+      simp only [enc]
+      rw [array_modify_map _ _ _ _ hk]
+    · simp only [hk, ↓reduceDIte] at hr3
+      obtain ⟨rfl, -⟩ := runM_pure_ok' hr3
+      simp only [enc]
+      rw [array_modify_out _ _ _ hk]
+  · simp at h
+
 theorem E_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U)
     (hG : ∀ fn sem, G fn = some sem → ∃ dec, p.fns[fn]? = some dec ∧
       ∃ G', FnOk G' dec.params dec.ret dec.body sem ∧ SoundC p G' d)
-    (hE : SoundE p G d) :
+    (hE : SoundE p G d) (hB : ∀ j ≤ d, SoundB p G j) :
     SoundE p G (d + 1) := by
   intro k Γ e t g ρ s s' v hd hr
   cases k with
@@ -264,6 +655,15 @@ theorem E_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U)
       exact denLit_val hl
   | prim op args =>
     simp only [denE] at hd
+    cases hh : denHO G k Γ op args t with
+    | some gh =>
+      rw [hh] at hd
+      simp only [Option.some.injEq] at hd
+      subst hd
+      exact denHO_sound hE hB hh ρ hr
+    | none =>
+    rw [hh] at hd
+    dsimp only at hd
     cases hp : denPrimA op t (args.mapM (synTy G Γ)) with
     | none => rw [hp] at hd; simp at hd
     | some tf =>
@@ -1007,37 +1407,6 @@ theorem B_step {p : Program} {G : Fns U} {d : Nat} (hU : UnivOk U) (IH : ∀ j �
 
 /-! ## The call step -/
 
-theorem ofParams_length : ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
-    ∀ x : Ctx U.M Γ, params.length = (encs U.M (Γ.map Prod.snd) x).length
-  | [], Γ, h, _ => by
-    simp only [ofParams, Option.some.injEq] at h
-    subst h; rfl
-  | (n, t) :: ps, Γ, h, x => by
-    simp only [ofParams] at h
-    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
-    rename_i u us
-    subst h
-    show ps.length + 1 = (encs U.M (us.map Prod.snd) x.2).length + 1
-    rw [ofParams_length ps us hps x.2]
-
-/-- The environment a call binds: the parameters, each argument coerced to its
-type, is the context of the denotation. -/
-theorem ofParams_env (F : (String × Ty) × Val → String × Val)
-    (hF : ∀ n t v, F ((n, t), v) = (n, coerce t v)) :
-    ∀ (params : List (String × Ty)) (Γ : Cx), ofParams params = some Γ →
-    ∀ x : Ctx U.M Γ, (params.zip (encs U.M (Γ.map Prod.snd) x)).map F = encCtx U.M Γ x
-  | [], Γ, h, _ => by
-    simp only [ofParams, Option.some.injEq] at h
-    subst h; rfl
-  | (n, t) :: ps, Γ, h, x => by
-    simp only [ofParams] at h
-    cases ht : ofTy t <;> cases hps : ofParams ps <;> rw [ht, hps] at h <;> simp at h
-    rename_i u us
-    subst h
-    show F ((n, t), enc U.M u x.1) :: ((ps.zip (encs U.M (us.map Prod.snd) x.2)).map F) =
-      (n, enc U.M u x.1) :: encCtx U.M us x.2
-    rw [hF, coerce_enc ht, ofParams_env F hF ps us hps x.2]
-
 theorem try_ok {α : Type} {x : EvalM α} {hdl : Fault → EvalM α} {p : Program} {s : EvalState}
     {r : α × EvalState} (h : runM (tryCatch x hdl) p s = .ok r)
     (hh : ∀ e, ∀ r', runM (hdl e) p s ≠ .ok r') : runM x p s = .ok r := by
@@ -1129,7 +1498,7 @@ theorem sound_upto {p : Program} {G : Fns U} (hG : GOk p G) :
         intro fn sem h
         obtain ⟨dec, hdec, G'', hsub', hok⟩ := hG.2 fn sem (hsub fn sem h)
         exact ⟨dec, hdec, G'', hok, (ih d (Nat.le_refl d) G'' hsub').2.2⟩
-      exact ⟨E_step hG.1 hcall (ih' d (Nat.le_refl d)).1, B_step hG.1 ih', C_step ih'⟩
+      exact ⟨E_step hG.1 hcall (ih' d (Nat.le_refl d)).1 (fun j hj => (ih' j hj).2.1), B_step hG.1 ih', C_step ih'⟩
 
 theorem sound {p : Program} {G : Fns U} (hG : GOk p G) (d : Nat) {G' : Fns U} (hsub : Sub G' G) :
     Sound p G' d :=

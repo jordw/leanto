@@ -236,7 +236,7 @@ def tyHead : IR.Ty → String
 /-- The first IR type in `t` the denotation does not cover. -/
 def tyWhy (t : IR.Ty) : String :=
   match t with
-  | .list u | .option u => if (Denote.ofTy u).isSome then s!"type {tyHead t}" else tyWhy u
+  | .list u | .option u | .array u => if (Denote.ofTy u).isSome then s!"type {tyHead t}" else tyWhy u
   | .prod a b => if (Denote.ofTy a).isNone then tyWhy a else if (Denote.ofTy b).isNone then tyWhy b
     else s!"type {tyHead t}"
   | _ => s!"type {tyHead t}"
@@ -244,7 +244,13 @@ def tyWhy (t : IR.Ty) : String :=
 /-- Whether the denotation has the primitive `op` at some result type. -/
 def primCovered (op : IR.Prim) : Bool :=
   Denote.isHinted op ||
-    [Denote.STy.nat, .int, .bool, .string, .list .nat, .prod .nat .nat].any fun t => (Denote.denPrim (U := ⟨fun _ => none, []⟩) op t).isSome
+    [Denote.STy.nat, .int, .bool, .string, .list .nat, .prod .nat .nat].any (fun t => (Denote.denPrim (U := ⟨fun _ => none, []⟩) op t).isSome) ||
+    [Denote.STy.nat, .bool, .list .nat, .array .nat].any (fun t =>
+      [none, some [.array .nat, .nat], some [.array .nat]].any fun hs =>
+        (Denote.denArr (U := ⟨fun _ => none, []⟩) op t hs).isSome) ||
+    -- the primitives that take a lambda (`Denote.denHO`)
+    [IR.Prim.list_map, .option_map, .list_filter, .list_all, .list_any, .list_foldl, .array_foldl,
+      .array_modify].contains op
 
 mutual
 /-- The first construct of an expression outside the denotation's subset
@@ -255,6 +261,7 @@ partial def exprWhy : IR.Expr → Option String
     | .nat _ | .str _ | .bool _ | .unit => none
     | _ => some "a literal of a type it does not cover"
   | .call _ args => args.findSome? exprWhy
+  | .lambda _ _ b => blockWhy b
   | .prim op args =>
     if primCovered op then args.findSome? exprWhy else some s!"primitive {repr op}"
   | e => some s!"expression {Transcribe.exprKind e}"

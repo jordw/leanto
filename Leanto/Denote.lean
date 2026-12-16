@@ -670,6 +670,23 @@ def armsFor {n : Name} {Γ : Cx} {r : STy}
       | some f, some fs => some fun ρ => (fun x => f x ρ, fs ρ)
       | _, _ => none
 
+/-- `Γ`'s locals, then `Δ`'s: the context a closure's body runs in. The
+evaluator binds `env ++ bound` (`applyValD`): the environment the closure
+captured, then its parameters, looked up first to last. -/
+def Ctx.app {M : TyMap} : (Γ : Cx) → {Δ : Cx} → Ctx M Γ → Ctx M Δ → Ctx M (Γ ++ Δ)
+  | [], _, _, δ => δ
+  | _ :: Γ, _, ρ, δ => (ρ.1, Ctx.app Γ ρ.2 δ)
+
+/-- A one-parameter lambda's body, `g`, as the Lean function of its parameter. -/
+def under1 {Γ : Cx} {x : String} {a b : STy} (g : Ctx U.M (Γ ++ [(x, a)]) → b.T U.M)
+    (ρ : Ctx U.M Γ) (y : a.T U.M) : b.T U.M :=
+  g (Ctx.app Γ ρ (y, ()))
+
+/-- A two-parameter lambda's body, `g`, as the Lean function of its parameters. -/
+def under2 {Γ : Cx} {x z : String} {a c b : STy} (g : Ctx U.M (Γ ++ [(x, a), (z, c)]) → b.T U.M)
+    (ρ : Ctx U.M Γ) (y : a.T U.M) (w : c.T U.M) : b.T U.M :=
+  g (Ctx.app Γ ρ (y, w, ()))
+
 mutual
 
 /-- The Lean function an expression denotes at type `t` in context `Γ`. -/
@@ -678,9 +695,12 @@ def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx 
   | _ + 1, Γ, .var n, t => denVar Γ n t
   | _ + 1, _, .lit l, t => (denLit l t).map fun x _ => x
   | k + 1, Γ, .prim op args, t =>
-    match denPrimA op t (args.mapM (synTy G Γ)) with
-    | none => none
-    | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
+    match denHO G k Γ op args t with
+    | some g => some g
+    | none =>
+      match denPrimA op t (args.mapM (synTy G Γ)) with
+      | none => none
+      | some ⟨ts, f⟩ => (denArgs G k Γ args ts).map fun ga ρ => f (ga ρ)
   | k + 1, Γ, .call fn args, t =>
     match G fn with
     | none => none
@@ -716,6 +736,91 @@ def denE (G : Fns U) : Nat → (Γ : Cx) → Expr → (t : STy) → Option (Ctx 
       | none => none
     | _ => none
   | _ + 1, _, _, _ => none
+
+/-- A primitive that takes a function, given as a lambda (`under1`,
+`under2`: its body in the context `Γ ++ params`, as the evaluator runs it). -/
+def denHO (G : Fns U) : Nat → (Γ : Cx) → Prim → List Expr → (t : STy) → Option (Ctx U.M Γ → (t.T U.M))
+  | 0, _, _, _, _ => none
+  | k + 1, Γ, op, args, t =>
+    match op, args, t with
+    | .list_map, [.lambda [(x, tx)] ret body, xs], .list b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.map (under1 gb ρ) (gx ρ)
+          | _, _ => none
+        else none
+    | .list_map, [.lambda [(x, tx)] ret body, xs], .array b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ xs (.array a) with
+          | some gb, some gx => some fun ρ => Array.map (under1 gb ρ) (gx ρ)
+          | _, _ => none
+        else none
+    | .option_map, [.lambda [(x, tx)] ret body, o], .option b =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some b then
+          match denB G k (Γ ++ [(x, a)]) body b, denE G k Γ o (.option a) with
+          | some gb, some go => some fun ρ => Option.map (under1 gb ρ) (go ρ)
+          | _, _ => none
+        else none
+    | .list_filter, [.lambda [(x, tx)] ret body, xs], .list a =>
+      if ofTy tx = some a ∧ ofTy ret = some .bool then
+        match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+        | some gb, some gx => some fun ρ => List.filter (under1 gb ρ) (gx ρ)
+        | _, _ => none
+      else none
+    | .list_all, [xs, .lambda [(x, tx)] ret body], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.all (gx ρ) (under1 gb ρ)
+          | _, _ => none
+        else none
+    | .list_any, [xs, .lambda [(x, tx)] ret body], .bool =>
+      match ofTy tx with
+      | none => none
+      | some a =>
+        if ofTy ret = some .bool then
+          match denB G k (Γ ++ [(x, a)]) body .bool, denE G k Γ xs (.list a) with
+          | some gb, some gx => some fun ρ => List.any (gx ρ) (under1 gb ρ)
+          | _, _ => none
+        else none
+    | .list_foldl, [.lambda [(x, tx), (z, tz)] ret body, init, xs], b =>
+      match ofTy tz with
+      | none => none
+      | some a =>
+        if ofTy tx = some b ∧ ofTy ret = some b then
+          match denB G k (Γ ++ [(x, b), (z, a)]) body b, denE G k Γ init b, denE G k Γ xs (.list a) with
+          | some gb, some gi, some gx => some fun ρ => List.foldl (under2 gb ρ) (gi ρ) (gx ρ)
+          | _, _, _ => none
+        else none
+    | .array_foldl, [.lambda [(x, tx), (z, tz)] ret body, init, xs, st, en], b =>
+      match ofTy tz with
+      | none => none
+      | some a =>
+        if ofTy tx = some b ∧ ofTy ret = some b then
+          match denB G k (Γ ++ [(x, b), (z, a)]) body b, denE G k Γ init b, denE G k Γ xs (.array a),
+              denE G k Γ st .nat, denE G k Γ en .nat with
+          | some gb, some gi, some gx, some gs, some ge =>
+            some fun ρ => Array.foldl (under2 gb ρ) (gi ρ) (gx ρ) (gs ρ) (ge ρ)
+          | _, _, _, _, _ => none
+        else none
+    | .array_modify, [xs, i, .lambda [(x, tx)] ret body], .array a =>
+      if ofTy tx = some a ∧ ofTy ret = some a then
+        match denB G k (Γ ++ [(x, a)]) body a, denE G k Γ xs (.array a), denE G k Γ i .nat with
+        | some gb, some gx, some gi => some fun ρ => Array.modify (gx ρ) (gi ρ) (under1 gb ρ)
+        | _, _, _ => none
+      else none
+    | _, _, _ => none
 
 /-- Arguments at the types `ts`. -/
 def denArgs (G : Fns U) : Nat → (Γ : Cx) → List Expr → (ts : List STy) → Option (Ctx U.M Γ → Ts U.M ts)
