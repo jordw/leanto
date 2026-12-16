@@ -464,6 +464,41 @@ def jRtNatPow (a b : Int) : Option Int :=
   else if bigSignum a = 0 ∨ a = 1 then some a
   else (jSmallCount b).map fun n => bigPow a n.toNat
 
+
+/-! ### `Array.foldl` on a range -/
+
+/- source: runtime/java/leanto/rt/Rt.java
+  private static int clampStop(List<?> xs, BigInteger stop) {
+    return stop.compareTo(BigInteger.valueOf(xs.size())) >= 0 ? xs.size() : stop.intValue();
+  }
+-/
+def jClampStop (xs : List Val) (stop : Int) : Int :=
+  if jLe 0 (bigCompareTo stop (bigValueOf (jSize xs))) then jSize xs else jIntValue stop
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A, B> B arrayFoldl(BiFunction<B, A, B> f, B init, List<A> xs, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    B acc = init;
+    for (int i = clampStop(xs, start); i < end; i++) acc = f.apply(acc, xs.get(i));
+    return acc;
+  }
+-/
+/-- The loop of `Rt.arrayFoldl`, from index `i` to `fin` (`xs.get(i)` for `i < size()`; the
+`getD` is never reached past the end, since `fin` is clamped to the size). -/
+def jArrayFoldlLoop (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) (fin : Int) :
+    Int → Val → EvalM Val
+  | i, acc =>
+    if i < fin then do
+      let acc ← jApply ap f [acc, (jGet? xs i.toNat).getD acc]
+      jArrayFoldlLoop ap f xs fin (i + 1) acc
+    else pure acc
+termination_by i => (fin - i).toNat
+
+/-- `Rt.arrayFoldl`. -/
+def jArrayFoldl (ap : Val → List Val → EvalM Val) (f init : Val) (xs : List Val) (start stop : Int) :
+    EvalM Val :=
+  jArrayFoldlLoop ap f xs (jClampStop xs stop) (jClampStop xs start) init
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -577,6 +612,11 @@ def JavaLink : Prim → Prop
   | .nat_pow => ∀ (a b : Nat) v, Ran .nat_pow [.nat a, .nat b] v →
       (∀ r, jRtNatPow a b = some r → ∃ n : Nat, v = .nat n ∧ (n : Int) = r) ∧
       (b < 2147483648 → ∃ n : Nat, v = .nat n ∧ (n : Int) = bigPow a b)
+  | .array_foldl => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f init a : Val)
+      (xs : List Val) (i j : Nat) (v : Val), (a = .array xs.toArray ∨ a = .list xs) → JHostLen xs.length →
+      runM (evalPrim ap .array_foldl [f, init, a, .nat i, .nat j]) p s = .ok (v, s') →
+      runM (jArrayFoldl ap f init xs i j) p s = .ok (v, s') ∧
+      (i = 0 → j = xs.length → runM (jFoldl ap f init xs) p s = .ok (v, s'))
   | .list_head_d => ∀ (xs : List Val) d v, Ran .list_head_d [.list xs, d] v → v = jHeadD xs d
   | .string_push => ∀ (a : String) (c : Char) v, Ran .string_push [.str a, .char c] v →
       v = .str (jConcat a (jCharToString c))
@@ -1151,8 +1191,8 @@ theorem jlink_list_sum : JavaLink .list_sum := by
 theorem charOfNat_toNat (n : Nat) : (Char.ofNat n).toNat = if n.isValidChar then n else 0 := by
   unfold Char.ofNat
   by_cases h : n.isValidChar
-  · rw [dif_pos h, ite_eq_left_of_eq_true _ _ (eq_true h)]; rfl
-  · rw [dif_neg h, ite_eq_right_of_eq_false _ _ (eq_false h)]; rfl
+  · simp only [h, ↓reduceDIte, ↓reduceIte]; rfl
+  · simp only [h, ↓reduceDIte, ↓reduceIte]; rfl
 
 theorem jlink_char_of_nat : JavaLink .char_of_nat := by
   rintro n v ⟨ap, p, s, s', h⟩
@@ -1287,6 +1327,58 @@ theorem jlink_nat_pow : JavaLink .nat_pow := by
       obtain ⟨rfl, -⟩ := jSmallCount_some hn
       rw [bigPow.eq_1]; push_cast; rfl
 
+theorem compare_ge (a b : Int) : jLe 0 (bigCompareTo a b) = decide (b ≤ a) := by
+  unfold jLe bigCompareTo; split <;> (try split) <;> simp_all <;> omega
+
+theorem jClampStop_eq (xs : List Val) (hx : JHostLen xs.length) (k : Nat) :
+    jClampStop xs k = (min k xs.length : Nat) := by
+  rw [jClampStop.eq_1, compare_ge, bigValueOf, jSize]
+  unfold JHostLen at hx
+  by_cases hk : xs.length ≤ k
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true (by simp; omega))]; omega
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp; omega)), jIntValue_small (by omega) (by omega)]
+    omega
+
+theorem jArrayFoldlLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) (fin : Nat)
+    (hf : fin ≤ xs.length) : ∀ (n i : Nat) (acc : Val), fin - i = n →
+    jArrayFoldlLoop ap f xs fin i acc = ((xs.drop i).take (fin - i)).foldlM (fun acc x => ap f [acc, x]) acc
+  | 0, i, acc, hn => by
+    rw [jArrayFoldlLoop, ite_eq_right_of_eq_false _ _ (eq_false (by omega)),
+      show fin - i = 0 by omega, List.take_zero]
+    rfl
+  | n + 1, i, acc, hn => by
+    rw [jArrayFoldlLoop, ite_eq_left_of_eq_true _ _ (eq_true (by omega))]
+    have hi : i < xs.length := by omega
+    rw [List.drop_eq_getElem_cons hi, show fin - i = (fin - (i + 1)) + 1 by omega, List.take_succ_cons,
+      List.foldlM_cons]
+    simp only [jApply, jGet?, Int.toNat_natCast, List.getElem?_eq_getElem hi, Option.getD_some]
+    congr 1; funext a
+    have := jArrayFoldlLoop_eq ap f xs fin hf n (i + 1) a (by omega)
+    rw [← this]; rfl
+
+theorem range_sub (xs : List Val) (i j : Nat) :
+    (xs.drop (min i xs.length)).take (min j xs.length - min i xs.length) = (xs.drop i).take (j - i) := by
+  by_cases hi : xs.length ≤ i
+  · rw [List.drop_of_length_le (by omega), List.drop_of_length_le hi]; simp
+  · rw [Nat.min_eq_left (by omega : i ≤ xs.length), List.take_eq_take_iff, List.length_drop]
+    omega
+
+theorem jlink_array_foldl : JavaLink .array_foldl := by
+  intro ap p s s' f init a xs i j v ha hx h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  have hsub : runM (((xs.drop i).take (j - i)).foldlM (fun acc x => ap f [acc, x]) init) p s = .ok (v, s') := by
+    rcases ha with rfl | rfl
+    all_goals
+      unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
+      simpa using h
+  refine ⟨?_, ?_⟩
+  · rw [jArrayFoldl.eq_1, jClampStop_eq xs hx, jClampStop_eq xs hx,
+      jArrayFoldlLoop_eq ap f xs _ (Nat.min_le_right _ _) _ _ _ rfl]
+    rw [range_sub]; exact hsub
+  · rintro rfl rfl
+    rw [jFoldl_eq]
+    simpa using hsub
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -1355,6 +1447,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_shl => exact jlink_nat_shl
   case nat_shr => exact jlink_nat_shr
   case nat_pow => exact jlink_nat_pow
+  case array_foldl => exact jlink_array_foldl
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
