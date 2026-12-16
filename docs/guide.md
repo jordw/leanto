@@ -1474,18 +1474,20 @@ knowingly (there is no "verified" tier):
 - `--validate` only writes translation labels into doc comments; it never
   fails a build. `--require-proved` (which implies `--validate`) is the
   translation gate: it refuses to write when an exported function is not
-  proved end to end. **Today it is TypeScript, Rust, Go and Java only**: Python
-  and Ruby have no backend proof, so `--require-proved` refuses every
-  function there with `backend: no proof of the <Language> backend yet`.
+  proved end to end. **Today it covers TypeScript, Rust, Go, Java and Ruby**:
+  the languages without a backend proof (Python) get every function refused
+  with `backend: no proof of the <Language> backend yet`.
   Even for those, only functions in the checked subset and
   whose runtime primitives are linked are proved end to end, and one named
   transcription hypothesis remains ([end-to-end.md](end-to-end.md)); other
   functions are tested against Lean, not proved.
 
 A practical production gate is `--proofs Specs Proofs --require-spec=all`
-for every language, plus `--require-proved` for TypeScript, Rust, Go or Java when the
-exported functions are inside today's proved subset (check `leanto validate`
-or the generated doc labels first). Generated-code conformance still comes
+for every language, plus `--require-proved` for TypeScript, Rust, Go, Java or Ruby when the
+exported functions are proved today (check `leanto validate` or the generated
+doc labels first). Which functions leanto means to prove at all is the
+[provable subset](provable-subset.md): `leanto list --subset <Module>` says,
+in seconds and before any proof, which are in and why the others are not. Generated-code conformance still comes
 from the replay/vector/fuzz suites, not from the Lean proofs.
 
 **Vacuous specs.** A proved spec can say nothing about the function it names:
@@ -1609,11 +1611,13 @@ repository, which has them; a host project gets the proofs that need none of
 them. The numbers for leanto's own fixtures and examples are in
 [findings.md](findings.md).
 
-**`--require-proved` (TypeScript, Rust, Go and Java only today).** `--require-proved`
+**`--require-proved` (TypeScript, Rust, Go, Java and Ruby today).** `--require-proved`
 implies `--validate` and refuses to write when any exported function is not
-proved end to end; the error gives its first failing link. It is accurate for
-TypeScript, Rust, Go and Java only: Python and Ruby have no proved backend, so
-it refuses every function there (see "What to gate in CI" above and
+proved end to end; the error gives its first failing link, and says whether
+the function is outside the [provable subset](provable-subset.md) (your code
+uses something leanto does not promise to prove) or in it and not proved yet
+(a gap in leanto). It covers TypeScript, Rust, Go, Java and Ruby: the
+languages without a proved backend (Python) get every function refused (see "What to gate in CI" above and
 [end-to-end.md](end-to-end.md) for the current coverage and the named
 transcription hypothesis).
 

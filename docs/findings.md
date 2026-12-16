@@ -102,6 +102,36 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **The provable subset: a rule on the source, and its check (2026-12-16).** Branch `proofs-subset`.
+  docs/provable-subset.md defines which functions leanto means to prove;
+  `leanto list --subset <Module>` (Leanto/Subset.lean) checks it from the
+  elaborated environment in seconds (Fixtures: 4 s), and `gen --validate`,
+  `leanto validate` and `--require-proved` now split "outside the provable
+  subset: <reason>" from "in the subset, not proved yet: <link>".
+  - The check reads the environment, not the IR: lowering drops instance
+    arguments, monomorphizes at `Option`, eta-expands, and unfolds `IO` and
+    `StateM` into functions, so the IR no longer shows the source facts.
+    Bodies are read from the unfold equations, as lowering reads them.
+  - Judging a library call by its type arguments was wrong: `String.takeWhile`
+    and `String.split` are generic over a pattern type, which is a function
+    type for an in-place predicate (6 false "function value" in Fixtures).
+    Judging by the call's result type, and not looking into the library's
+    own types (iterators, searchers), removed them.
+  - `while` is not `partial` on Lean 4.36 (`Lean.Loop.forIn` is `repeatM`),
+    and a counting `while` loop is provably equal to a terminating recursion
+    via `Lean.Loop.forIn_eq_of_monadTail` (docs/spikes/provable-subset/WhileLoop.lean,
+    standard axioms). It is out only because lowering refuses `for` over
+    `Lean.Loop` ("not supported yet"); `StateM` likewise (`unsupported
+    expression`), and `for` over a `Subarray`.
+  - Measured: Examples 102 of 102 functions in (none generic, function-taking
+    or function-storing: confirms the old text scan's 0, whose 121 total is
+    not reproduced); Fixtures 860 of 962 in; the 102 out are function values
+    48, `USize` 19, generic user types 17, type parameters 16, a library type
+    in a signature 2. None is out as not supported yet, because those
+    constructs fail the `@[leanto]` check at build time.
+  - Every In row of the page is a function of Fixtures/SubsetIn.lean that gen
+    translates in all six languages (tests/subset/run.sh): the page promises
+    nothing gen refuses.
 - **TypeScript: `filter`, `find`, `filterMap`, `Option.map`, `all`, `any` of a lambda written in place, proved (2026-12-16).** Branch `proofs-e2e-ts-next`.
   - **Coverage**: Fixtures 581 -> 595 of 1508; Examples/ 85 -> 89 of 273 (Paxos 13, Raft 12, RaftKit 28, Semver 8, Validators 12; the rest unchanged). The Examples gain is small because the handlers in Raft and Paxos also read option and list fields at kind `any` (next item).
   - **How.** The same `hof` node, now for every runtime function that takes an arrow: first operand (`listFilter`, `listFind`, `listFilterMap`, `optionMapT`) or last (`listAll`, `listAny`; `hofArgs` puts it back in place, so the text is unchanged). Each is quoted and transcribed (`filterL` is `Array.prototype.filter` over `elems`, then `sameKind`). One lemma, `post_elems`, covers the IR's loops that read each result (`decideAll`'s `boolOf`, `optOf`).
