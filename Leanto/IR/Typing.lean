@@ -253,8 +253,8 @@ def fixedSig : Prim → Option (List Ty × Ty)
   | .string_extract => some ([.string, .nat, .nat], .string)
   | .string_is_valid => some ([.string, .nat], .bool)
   | .string_to_utf8 => some ([.string], .array (.uint 8))
-  | .string_find => some ([.string, .fn [.char] .bool, .nat], .nat)
-  | .string_find_str => some ([.string, .string, .nat], .nat)
+  | .string_find => some ([.string, .fn [.char] .bool, .nat], .option .nat)
+  | .string_find_str => some ([.string, .string, .nat], .option .nat)
   | .list_range => some ([.nat], .list .nat)
   | .float p =>
     match p with
