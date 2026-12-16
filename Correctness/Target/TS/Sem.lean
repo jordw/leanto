@@ -143,6 +143,71 @@ def inV (k : String) : TVal → Option TVal
   | .obj _ fs => some (.bool (fs.any (·.1 == k)))
   | _ => none
 
+/-! ## Higher-order runtime functions with an arrow written in place
+
+`rt.listMap((x: T): R => body, xs)` and `rt.listFoldl((a: A, x: T): R => body, init, xs)`
+(a `hof` node). The arrow is called by the runtime function with the environment of the call
+(the arrow's scope, ECMA-262 arrow function definitions); an expression body assigns nothing, so
+every call sees the same bindings. The tree evaluator has no function value: the runtime
+function is transcribed below with its function operand a Lean function, which `evalE`
+gives as "evaluate `body` with the parameters bound before the environment of the call". -/
+
+/- source: runtime/ts/runtime.ts
+export function listOfArray<A>(xs: readonly A[]): List<A> {
+  let out: List<A> = NIL;
+  for (let i = xs.length - 1; i >= 0; i--) out = { tag: "cons", head: xs[i] as A, tail: out };
+  return out;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listMap<A, B>(f: (a: A) => B, xs: Seq<A>): Seq<B> {
+  if (Array.isArray(xs)) return (xs as readonly A[]).map((x) => f(x));
+  const out: B[] = [];
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) out.push(f(c.head));
+  return listOfArray(out);
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listFoldl<A, B>(f: (b: B, a: A) => B, init: B, xs: Seq<A>): B {
+  let acc = init;
+  if (Array.isArray(xs)) { for (const x of xs as readonly A[]) acc = f(acc, x); return acc; }
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) acc = f(acc, c.head);
+  return acc;
+}
+-/
+
+/-- `listMap`'s loop over a chain: `f` of each cell's head, in order, until a value whose tag
+is not `"cons"` (a cell with other properties is not modelled: a fault). -/
+def mapCells (f : TVal → Option TVal) : TVal → Option (List TVal)
+  | .obj (some "cons") [("head", h), ("tail", t)] => do
+    let y ← f h
+    let ys ← mapCells f t
+    some (y :: ys)
+  | .obj (some "cons") _ => none
+  | _ => some []
+
+/-- `listMap(f, xs)`: the loop's results as a chain (`listOfArray`, which builds `chainOf`
+from the last element back). The array branch is not modelled (a fault): a list is a chain. -/
+def listMapT (f : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => (mapCells f xs).map chainOf
+
+/-- `listFoldl`'s loop over a chain: `acc = f(acc, c.head)` for each cell, in order. -/
+def foldCells (f : TVal → TVal → Option TVal) : TVal → TVal → Option TVal
+  | acc, .obj (some "cons") [("head", h), ("tail", t)] => do foldCells f (← f acc h) t
+  | _, .obj (some "cons") _ => none
+  | acc, _ => some acc
+
+/-- `listFoldl(f, init, xs)`; the array branch is not modelled (a fault). -/
+def listFoldlT (f : TVal → TVal → Option TVal) (init : TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => foldCells f init xs
+
+/-- The name an arrow's parameter is written with: `_n` for one its body does not read. -/
+def paramName (n : String) (used : Bool) : String := if used then n else "_" ++ n
+
 /-- `env` with the first binding of `n` replaced by `v`; `none` if `n` is unbound. -/
 def setVar (env : Env) (n : String) (v : TVal) : Option Env :=
   if env.any (·.1 == n) then
@@ -223,6 +288,17 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
     | .gcall f args => do gcallOf f (← evalEs tp d env args)
+    -- an arrow written in place as the function of `listMap`, `listFoldl`: its body runs in
+    -- the environment of the call with the parameters bound first
+    | .hof "listMap" [(x, _)] [u] _ body [xs] => do
+      listMapT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listFoldl" [(a, _), (x, _)] [ua, ux] _ body [init, xs] => do
+      let i ← evalE tp d env init
+      let c ← evalE tp d env xs
+      -- (two parameters of one name are a SyntaxError, ECMA-262 arrow parameters)
+      if paramName a ua == paramName x ux then none else
+      listFoldlT (fun acc h => evalE tp d ((paramName x ux, h) :: (paramName a ua, acc) :: env) body) i c
+    | .hof .. => none
     -- function values (and the forms only the unchecked part of a tree uses: a
     -- conditional, a key helper) are not modelled yet: no value
     | .spread _ | .nonnull _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none
