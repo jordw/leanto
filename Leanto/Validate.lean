@@ -500,6 +500,15 @@ def buildUniv (env : Environment) (types : List IR.TypeDecl) :
     throw (IO.userError s!"the universe of user types does not elaborate: {e}")
   return (envU, why)
 
+/-- The heartbeat bound (thousands of small allocations, Lean's
+`maxHeartbeats`; the kernel counts them too) of each function's denotation
+check. A right transcription's check is a few hundred; a check that runs
+away ends as a deterministic timeout, so the function keeps the
+transcription hypothesis, instead of taking the machine's memory (at
+Lean's default, 200000, a kernel check can hold some 38 GB). Measured
+2026-12-16: 20000 heartbeats hold about 2.3 GB above the process's own. -/
+def denHeartbeats : Nat := 20000
+
 /-- The functions of `printed` that the kernel accepts as the denotation of
 their plain IR, and why each other one is not. `univText` defines
 `leantoDenU`, the universe of the program's user types. -/
@@ -581,7 +590,8 @@ def denotedOf (env : Environment) (printed : Array (IR.FnDecl × Name))
         "(Leanto.Denote.Fns.nil (U := leantoDenU))"
       let subProof := part.foldr (fun _ acc => s!"(Leanto.Denote.Sub_cons (by kernel_rfl) {acc})")
         "(Leanto.Denote.Sub_nil _)"
-      let thm := s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++
+      let thm := s!"set_option maxHeartbeats {denHeartbeats} in\n" ++
+        s!"theorem leantoDen{round}_{j} : ∃ G', Leanto.Denote.Sub G' leantoDenG{round} ∧ " ++
         s!"Leanto.Denote.FnOk G' leantoDenIr{j}.1 leantoDenIr{j}.2.1 leantoDenIr{j}.2.2 leantoDenSem{j} := by\n" ++
         s!"  refine ⟨{gPart}, {subProof}, ?_⟩\n" ++
         s!"  refine ⟨_, rfl, ?_⟩\n  intro x\n" ++

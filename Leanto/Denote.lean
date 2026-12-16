@@ -1080,12 +1080,26 @@ open Lean Elab Tactic Meta in
 the kernel when the declaration is added: the elaborator's `isDefEq` does not
 unfold one `match`'s auxiliary matcher into another's, and the kernel does. A
 goal that is not an equality, or whose sides are not definitionally equal, is
-refused (by the kernel, then). -/
+refused (by the kernel, then).
+
+Both sides are beta-reduced first, and the proof is `Eq.refl a` at the
+reduced type (`@id (a = b) (Eq.refl a)`), so the kernel compares the reduced
+sides before the goal's own (which differ from them by beta alone). The denotation of a
+literal is a constant function of the environment `ρ`, which depends on the
+function's argument: unreduced, the literal reaches the kernel as an open
+term (`(fun v _ => v) 5 ρ`), and when the sides differ the kernel, unable to
+evaluate an open term as a closed one, unfolds what surrounds it, Float's
+model under `Float.ofScientific` among them, past any memory a machine has
+(2026-12-16, a wrong `Float` transcription in tests/validate/Mutant.lean).
+Reduced, the literal is closed and a wrong side is refused at once. -/
 elab "kernel_rfl" : tactic => do
   let g ← getMainGoal
   let t ← whnfR (← instantiateMVars (← g.getType))
-  let some (_, a, _) := t.eq? | throwError "kernel_rfl: the goal is not an equality"
-  g.assign (← mkEqRefl a)
+  let some (_, a, b) := t.eq? | throwError "kernel_rfl: the goal is not an equality"
+  let a ← Core.betaReduce a
+  let b ← Core.betaReduce b
+  -- `@id (a = b) (Eq.refl a)`: the kernel compares the reduced sides first
+  g.assign (← mkExpectedTypeHint (← mkEqRefl a) (← mkEq a b))
   replaceMainGoal []
 
 end Leanto.Denote

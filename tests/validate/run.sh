@@ -89,7 +89,15 @@ done
 mutant="$work/mutant.txt"
 : > "$mutant"
 for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore; do
-  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant"
+  # a run that dies (an out-of-memory kill is exit 137, with no message) is
+  # reported with its exit code, not only as missing lines
+  rc=0
+  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant" 2> "$work/mutant.err" || rc=$?
+  if [ "$rc" != 0 ]; then
+    echo "tests/validate/Mutant.lean $mod: exited with code $rc$([ "$rc" = 137 ] && echo ' (killed: SIGKILL, often out of memory)')" >&2
+    cat "$work/mutant.err" >&2
+    status=1
+  fi
 done
 check() { # $1: what is counted, $2: the count, $3: the expected count
   if [ "$2" != "$3" ]; then
