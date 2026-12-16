@@ -1,6 +1,7 @@
 import Leanto.Lang
 import Leanto.Backend.Python
 import Leanto.Backend.PyCheck
+import Leanto.EndToEnd.Python
 
 /-! # `leanto gen --to py` (Leanto/Lang.lean) -/
 
@@ -52,5 +53,8 @@ def py : Lang where
         h.putStrLn (Lean.Json.mkObj [("name", pf.name.toString), ("file", file), ("fn", fn),
           ("canon", canon), ("verdict", if ok then "accepted" else "rejected")]).compress
     return .ok <| pkg o Runtime.python files
+  endToEnd := some fun _ o mods plain fns =>
+    let (_, trees, _) := Python.generateAll mods (!o.noCodecs) o.jsonApi
+    Leanto.EndToEnd.pyGaps (trees.map (·.1)) plain fns
 
 end Leanto.Langs
