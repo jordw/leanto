@@ -52,6 +52,9 @@ inductive Piece where
   `return e`, else `recv.meth(extra, &f)`: argument `r` the receiver, `extra` the
   arguments before the function, `dot` `.` or `&.` -/
   | fn (r : Nat) (meth : String) (extra : List Nat) (f : Nat) (dot : String)
+  /-- `head(extra) { |ps| e }`, or `head(extra, &f)`: a runtime function that takes the
+  function argument `f` as its block -/
+  | rfn (head : String) (extra : List Nat) (f : Nat)
   deriving Inhabited, BEq, Repr
 
 /-- How a primitive is written. -/
@@ -60,10 +63,13 @@ inductive Form where
   | tmpl (ps : List Piece) (own : Nat)
   /-- Argument `i` alone, at its own precedence. -/
   | pass (i : Nat)
-  /-- A chain of `list_cons` as one array literal, `[a, b, *t]`: the node's arguments
-  `[h, t]`, then `t`'s while it is a `list_cons`; `t` is left out when it is a
-  `list_nil`. -/
-  | consLit
+  /-- A chain of `list_cons` as one call: the node's arguments `[h, t]`, then `t`'s while
+  it is a `list_cons`, ending in a `list_nil` (`many(a, b, c)`) or another tail
+  (`one(a, t)` for one element, `onto(a, b, t)`). -/
+  | consLit (one many onto : String)
+  /-- `array_to_list` of a chain of `list_cons` ending in `list_nil`: the array literal
+  `[a, b, c]`. -/
+  | arrOfList
   /-- A chain of `array_push` as one array literal, `[*a, x, y]`. -/
   | pushLit
   deriving Inhabited, BEq, Repr
@@ -97,6 +103,9 @@ inductive RExpr where
   | lam (ps : List (String × Ty)) (ret : Ty) (ids : List String) (body : List RStmt)
   /-- A call of a function value: `f.(args)`. -/
   | apply (f : RExpr) (args : List RExpr)
+  /-- `e` bound at a type whose kind is an array (`arr`) or a list: `fn(e)`, the runtime's
+  conversion (the IR's `Eval.coerce`) -/
+  | coerce (arr : Bool) (fn : String) (e : RExpr)
   deriving Inhabited
 
 /-- One field of a `construct`: the IR field `f`, written `txt:`. -/
@@ -177,8 +186,8 @@ def paren (full : Bool) (p min : Nat) (s : String) : String :=
 
 /-- `[a, b, c]`, broken into lines of about 100 columns when long (in a
 statement at indentation `ind`). -/
-def arrayLit (items : List String) (ind : Nat) : String := Id.run do
-  let one := "[" ++ ", ".intercalate items ++ "]"
+def seqLit (opn close : String) (items : List String) (ind : Nat) : String := Id.run do
+  let one := opn ++ ", ".intercalate items ++ close
   if one.length ≤ 100 || items.length < 3 || items.any (·.contains '\n') then return one
   let mut lines : Array String := #[]
   let mut cur := ""
@@ -190,7 +199,9 @@ def arrayLit (items : List String) (ind : Nat) : String := Id.run do
     else cur := cur ++ ", " ++ it
   lines := lines.push cur
   let pad := String.join (List.replicate ind "  ")
-  return "[\n" ++ "\n".intercalate (lines.toList.map (pad ++ "  " ++ ·)) ++ "\n" ++ pad ++ "]"
+  return opn ++ "\n" ++ "\n".intercalate (lines.toList.map (pad ++ "  " ++ ·)) ++ "\n" ++ pad ++ close
+
+def arrayLit (items : List String) (ind : Nat) : String := seqLit "[" "]" items ind
 
 /-- The elements of a chain of `list_cons` (any form), and its tail unless it is `[]`. -/
 def consItems : RExpr → List RExpr × Option RExpr
@@ -224,6 +235,7 @@ partial def pE (full : Bool) (ind : Nat) : RExpr → String × Nat
   | .apply f as =>
     let (s, p) := pE full ind f
     (s!"{paren full p 19 s}.({pArgs full ind as})", 19)
+  | .coerce _ fn e => (s!"{fn}({exprText full ind e 1})", 19)
   | .field e _ txt => let (s, p) := pE full ind e; (s!"{paren full p 19 s}.{txt}", 19)
   | .construct _ _ how fs =>
     match how with
@@ -244,15 +256,20 @@ partial def pE (full : Bool) (ind : Nat) : RExpr → String × Nat
       | some a => pE full ind a
       | none => ("?", 20)
     | .tmpl ps own => (pPieces full ind as.toArray ps, own)
-    | .consLit =>
+    | .consLit one many onto =>
       match as with
       | [h, t] =>
         let (xs, rest) := consItems t
         let items := (h :: xs).map (exprText full ind · 1)
-        let items := match rest with
-          | some r => items ++ ["*" ++ exprText full ind r 19]
-          | none => items
-        (arrayLit items ind, 20)
+        match rest, items with
+        | none, [i] => (s!"{one}({i}, nil)", 19)
+        | none, _ => (seqLit s!"{many}(" ")" items ind, 19)
+        | some r, [i] => (s!"{one}({i}, {exprText full ind r 1})", 19)
+        | some r, _ => (seqLit s!"{onto}(" ")" (items ++ [exprText full ind r 1]) ind, 19)
+      | _ => ("?", 20)
+    | .arrOfList =>
+      match as with
+      | [l] => (arrayLit ((consItems l).1.map (exprText full ind · 1)) ind, 20)
       | _ => ("?", 20)
     | .pushLit =>
       match as with
@@ -316,7 +333,20 @@ partial def pPieces (full : Bool) (ind : Nat) (as : Array RExpr) (ps : List Piec
         let fa := match as[f]? with
           | some a => "&" ++ exprText full ind a 19
           | none => "?"
-        s!"{recv}.{meth}({", ".intercalate (ex ++ [fa])})")
+        s!"{recv}.{meth}({", ".intercalate (ex ++ [fa])})"
+    | .rfn head extra f =>
+      let ex := extra.map fun i => match as[i]? with
+        | some a => exprText full ind a 1
+        | none => "?"
+      match as[f]?.bind blockBody? with
+      | some (ids, e) =>
+        let bps := if ids.isEmpty then "" else s!"|{", ".intercalate ids}| "
+        s!"{head}({", ".intercalate ex}) \{ {bps}{exprText full ind e 0} }"
+      | none =>
+        let fa := match as[f]? with
+          | some a => "&" ++ exprText full ind a 19
+          | none => "?"
+        s!"{head}({", ".intercalate (ex ++ [fa])})")
 
 /-- An `if`'s text at indentation `ind`: `unless` when the `then` block is empty, an
 `else` that is one `if` with a `then` written `elsif`. -/
