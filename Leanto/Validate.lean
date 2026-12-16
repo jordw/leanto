@@ -256,7 +256,10 @@ def primCovered (op : IR.Prim) : Bool :=
       .array_modify, .array_all, .array_any].contains op ||
     -- the map and set primitives (`Denote.denMap`)
     [IR.Prim.map_empty, .map_insert, .map_erase, .map_get, .map_get_d, .map_contains, .map_size,
-      .map_is_empty].contains op
+      .map_is_empty].contains op ||
+    -- `Denote.denMisc`
+    [IR.Prim.nat_max, .nat_min, .nat_repr, .int_neg, .string_length, .list_range, .list_reverse,
+      .list_append, .option_some, .option_get_d, .option_is_some, .option_is_none].contains op
 
 mutual
 /-- The first construct of an expression outside the denotation's subset

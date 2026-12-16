@@ -681,6 +681,34 @@ def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List S
     | _, _ => none
   | _, _ => none
 
+/-- Primitives of `Nat`, `Int`, `String`, `List` and `Option` outside
+`denPrim`'s first set, at result type `t` (`hs`: the arguments' types, where
+`t` does not fix them): the Lean function `Lower/Prims.lean` maps each to
+first, as the transcription prints it. `list_range`, `list_append` and
+`list_reverse` on a `List` only (on an `Array` the evaluator's arm returns
+another kind of sequence). -/
+def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .nat_max, .nat => some ⟨[.nat, .nat], fun x => Nat.max x.1 x.2.1⟩
+  | .nat_min, .nat => some ⟨[.nat, .nat], fun x => Nat.min x.1 x.2.1⟩
+  | .nat_repr, .string => some ⟨[.nat], fun x => Nat.repr x.1⟩
+  | .int_neg, .int => some ⟨[.int], fun x => Int.neg x.1⟩
+  | .string_length, .nat => some ⟨[.string], fun x => String.length x.1⟩
+  | .list_range, .list .nat => some ⟨[.nat], fun x => List.range x.1⟩
+  | .list_reverse, .list u => some ⟨[.list u], fun x => List.reverse x.1⟩
+  | .list_append, .list u => some ⟨[.list u, .list u], fun x => List.append x.1 x.2.1⟩
+  | .option_some, .option u => some ⟨[u], fun x => Option.some x.1⟩
+  | .option_get_d, u => some ⟨[.option u, u], fun x => Option.getD x.1 x.2.1⟩
+  | .option_is_some, .bool =>
+    match hs with
+    | some [.option u] => some ⟨[.option u], fun x => Option.isSome x.1⟩
+    | _ => none
+  | .option_is_none, .bool =>
+    match hs with
+    | some [.option u] => some ⟨[.option u], fun x => Option.isNone x.1⟩
+    | _ => none
+  | _, _ => none
+
 /-- A map primitive (`Std.HashMap`, `Std.HashSet`) at result type `t`; `hs`:
 its arguments' types, where they do not follow from `t`. A key argument is
 of the key type as an `STy` (`KTy.toSTy`), read back by `KTy.ofS`. -/
@@ -782,7 +810,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
         | none =>
           match denMap op t hs with
           | some r => some r
-          | none => if isHinted op then hs.bind (denPrimH op t) else none
+          | none =>
+            match denMisc op t hs with
+            | some r => some r
+            | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
