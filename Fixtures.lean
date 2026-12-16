@@ -61,6 +61,7 @@ import Fixtures.SpecGateAll
 import Fixtures.SpecGateTested
 import Fixtures.VacuousSpec
 import Fixtures.LazyBool
+import Fixtures.MinimalCore
 
 /-!
 # Fixtures: every test input
