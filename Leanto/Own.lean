@@ -151,6 +151,9 @@ structure TyEnv where
   decls : Std.HashMap Name TypeDecl := {}
   /-- The constructor name a structure's `construct` uses. -/
   ctors : Std.HashMap Name String := {}
+  /-- Lists are places too (not where they are the IR's cons cells, which are never
+  updated in place: Python). -/
+  lists : Bool := true
 
 partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .var n => ((s.find? (·.1 == n)).map (·.2)).getD (.var n)
@@ -201,7 +204,8 @@ def fieldsBuilt? : Expr → Option (List (String × Expr))
 structure fields and pair components. -/
 partial def seqPaths (te : TyEnv) (t : Ty) (depth : Nat := 8) : List Path :=
   match t with
-  | .array _ | .list _ => [[]]
+  | .array _ => [[]]
+  | .list _ => if te.lists then [[]] else []
   | _ =>
     if depth == 0 then [] else
     match structFields te t with
@@ -1226,10 +1230,10 @@ end
 `sharedConsts`: the backend computes each constant (a function without
 parameters) once and shares its value (Ruby), so no caller owns a
 constant's result. -/
-def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostConsume := false) :
-    Array Module := Id.run do
+def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostConsume := false)
+    (lists := true) : Array Module := Id.run do
   let allFns := mods.toList.flatMap (·.fns)
-  let mut te : TyEnv := {}
+  let mut te : TyEnv := { lists }
   for m in mods do
     for d in m.types do te := { te with decls := te.decls.insert d.name d }
   for f in allFns do

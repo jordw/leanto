@@ -89,7 +89,7 @@ class Some[A]:
 
 @final
 class Nil:
-    """The empty list (`[]`). One value, `NIL`; any two `Nil`s are equal."""
+    """The empty list (`[]`): one value, `NIL`."""
 
     __slots__ = ()
 
@@ -296,7 +296,7 @@ def cons_erase_idx[A](xs: List[A], i: int) -> List[A]:
         out.append(ys.head)
         ys = ys.tail
         i -= 1
-    if isinstance(ys, Nil):
+    if not isinstance(ys, Cons):
         return xs
     return _onto(out, ys.tail)
 
@@ -324,7 +324,7 @@ def cons_at[A](xs: List[A], k: int) -> A:
     while k > 0 and isinstance(xs, Cons):
         xs = xs.tail
         k -= 1
-    if isinstance(xs, Nil):
+    if not isinstance(xs, Cons):
         raise IndexError("list_at past the end")
     return xs.head
 
@@ -343,6 +343,11 @@ def cons_get_bang[A](inst: Inhabited[A], xs: List[A], i: int) -> A:
         xs = xs.tail
         i -= 1
     return xs.head if isinstance(xs, Cons) else inst.default
+
+
+def cons_drop[A](xs: List[A], k: int) -> List[A]:
+    """The list after `k` elements (a list cursor's `list_drop`)."""
+    return cons_dropn(k, xs)
 
 
 def cons_head_d[A](xs: List[A], d: A) -> A:
@@ -728,13 +733,13 @@ def stack_push[A](s: List[A], x: A) -> List[A]:
 
 
 def stack_top[A](s: List[A]) -> A:
-    if isinstance(s, Nil):
+    if not isinstance(s, Cons):
         raise IndexError("stack_top of an empty stack")
     return s.head
 
 
 def stack_pop[A](s: List[A]) -> List[A]:
-    if isinstance(s, Nil):
+    if not isinstance(s, Cons):
         raise IndexError("stack_pop of an empty stack")
     return s.tail
 
@@ -1245,7 +1250,7 @@ def set_owned[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
     return cast(tuple[A, ...], ys)
 
 
-def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
+def append_owned[A](xs: tuple[A, ...], ys: Iterable[A]) -> tuple[A, ...]:
     """`xs ++ ys` on a list from `own` (or on a list of cons cells: `list_append`)."""
     if isinstance(cast(object, xs), (Cons, Nil)):
         return cast(tuple[A, ...], list_append(cast("List[A]", xs), cast("Seq[A]", ys)))

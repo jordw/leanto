@@ -201,6 +201,9 @@ structure Ctx where
   twins : Std.HashSet Name := {}
   /-- Every function's type parameters, parameter types and result type. -/
   sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
+  /-- The second pass: the internal twins the first named (a union's alias is written
+  only if something names it: ruff PYI047). -/
+  twinsUsed : Option (Std.HashSet Name) := none
   /-- The result type of the function (or function value) whose body is being built:
   a `return` binds its value at it (`Eval.coerce`). -/
   ret : Ty := .unit
@@ -236,6 +239,8 @@ structure St where
   generated code's (`convFn`): by key, their names, and their text. -/
   convNames : Std.HashMap String String := {}
   convDefs : Array String := #[]
+  /-- The user types whose internal twin a type names (`ty`). -/
+  usedTwins : Std.HashSet Name := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -339,7 +344,9 @@ partial def ty : Ty → PM String
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
   | .named n as => do
     let ctx ← read
-    let id ← useSymbol (if !ctx.host && ctx.conv.contains n then twinName n else n)
+    let twin := !ctx.host && ctx.conv.contains n
+    if twin then modify fun st => { st with usedTwins := st.usedTwins.insert n }
+    let id ← useSymbol (if twin then twinName n else n)
     if as.isEmpty then return id
     return s!"{id}[{", ".intercalate (← as.mapM ty)}]"
   | .var n => typeVarM n
@@ -542,6 +549,7 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
       match ← typeOf a with
       | some t => return some t
       | none => typeOf b
+    | .panic_unless, [_, _, v] => typeOf v
     | .array_to_list, [xs] => return match ← typeOf xs with
       | some (.array t) => some (.list t)
       | some (.list t) => some (.array t)
@@ -632,7 +640,7 @@ partial def foldInitSp (f init : IR.Expr) (i : Nat) : PM PyE := do
   let types := (← read).types
   let rec empty : IR.Expr → Bool
     | .prim .list_nil [] | .prim .array_empty _ | .prim .option_none [] => true
-    | .prim .array_own [e] => empty e
+    | .prim .array_own [e] | .prim .array_to_list [e] => empty e
     | .construct t _ _ => match types[t]? with | some (.union ..) => true | _ => false
     | .prim .prod_mk [a, b] => empty a || empty b
     | _ => false
@@ -746,7 +754,16 @@ partial def exprP : IR.Expr → PM Ast.PExpr
   | .field e f => return .field (← ex e) f (.cat [H 0 16, A s!".{member f}"] 16)
   | .construct t c fs => do
     let ctx ← read
-    let kids ← fs.mapM fun (n, e) => do return Ast.PField.mk n (← ex e)
+    -- a field holds the kind its declared type says (`Array.replicate` is
+    -- `list_replicate`, whose value is a list): converted as at a binding
+    let ftys : List Field := match ctx.types[t]? with
+      | some (.struct _ _ fs) => fs
+      | some (.union _ _ cs) => ((cs.find? (·.name == c)).map (·.fields)).getD []
+      | _ => []
+    let kids ← fs.mapM fun (n, e) => do
+      match ftys.find? (·.name == n) with
+      | some f => return Ast.PField.mk n (← bindE f.ty e)
+      | none => return Ast.PField.mk n (← ex e)
     let kw : List PyE := ((fs.mapIdx fun i p => [A s!"{member p.1}=", H i 1]).intersperse [A ", "]).flatten
     -- (an internal twin has no checks to skip)
     let twin := ctx.conv.contains t
@@ -924,15 +941,21 @@ partial def seqSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
     if (← kindOf t) == some true then return none
     if ← known t then return some (.cat [A "isinstance(", .hole [0, 0] 1, A s!", {← rt "Cons"})"] 16)
     return some (.cat [A "not ", .cat [A s!"{← rt "list_is_empty"}(", .hole [0, 0] 1, A ")"] 16] 5)
-  | .list_reverse, [_] | .list_take, [_, _] | .list_dropn, [_, _] | .list_map, [_, _]
-  | .list_map_idx, [_, _] | .list_filter, [_, _] | .list_filter_map, [_, _] | .list_erase_idx, [_, _]
-  | .list_zip_idx, [_, _] | .list_merge_sort, [_, _]
-  | .list_partition, [_, _] | .list_head_d, [_, _] | .list_get_bang, [_, _, _]
-  | .list_done, [_, _] | .list_at, [_, _] => r op.name
-  -- whatever the kind (`list_drop` gives a list; `list_zip_with` reads two sequences)
-  | .list_drop, [_, _] | .list_zip_with, [_, _, _]
+  -- a list known to be one: the runtime's functions on cons cells (`rt.cons_…`, not
+  -- overloaded: mypy solves an overload's type variables member by member of
+  -- `rt.Cons[A] | rt.Nil`); a sequence of unknown kind: the dispatching ones
+  | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t] | .list_map, [_, t]
+  | .list_map_idx, [_, t] | .list_filter, [_, t] | .list_filter_map, [_, t] | .list_erase_idx, [t, _]
+  | .list_zip_idx, [t, _] | .list_merge_sort, [t, _]
+  | .list_partition, [_, t] | .list_head_d, [t, _] | .list_get_bang, [_, t, _]
+  | .list_done, [t, _] | .list_at, [t, _] | .list_drop, [t, _] | .list_zip_with, [_, t, _] =>
+    if ← known t then r ("cons_" ++ (op.name.drop 5).toString) else r op.name
+  | .list_append, [a, b] =>
+    if (← known a) && (← known b) then r "cons_append" else r op.name
+  -- whatever the kind
   | .list_head, [_] | .list_last, [_] | .list_find, [_, _] | .list_foldr, [_, _, _]
-  | .list_append, [_, _] | .list_range, [_] | .list_replicate, [_, _] | .list_zip, [_, _] => r op.name
+  | .list_range, [_] | .list_replicate, [_, _] | .list_zip, [_, _] => r op.name
+  | .array_to_list, [.prim .list_nil []] => return some (A "()")
   | .array_to_list, [l] =>
     -- `#[a, b]` (`array_to_list` of the list literal, `seqKinds`): a tuple literal
     if let some xs@(h :: _) := listLit l then
@@ -1191,7 +1214,10 @@ partial def blockT (b : List Stmt) : PM (List Ast.PStmt) := b.mapM stmtT
 /-- Does `e` need a type annotation where it is bound (its inferred type
 would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
-  | .prim .array_own [e] => needsAnnot e
+  | .prim .array_own [e] | .prim .array_to_list [e] => needsAnnot e
+  -- a list literal: its elements' types are joined (`rt.NIL` and `rt.Cons[int]`)
+  | e@(.prim .list_cons _) => (listLit e).isSome || needsAnnotCons e
+  | e@(.prim .array_push _) => needsAnnotCons e
   | .prim .list_nil _ | .prim .array_empty _ | .prim .option_none _ | .prim .except_ok _
   | .prim .except_error _ | .prim .map_empty _ | .prim (IR.Prim.tmap .empty) _ | .lit .unit => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
@@ -1201,9 +1227,12 @@ partial def needsAnnot : IR.Expr → Bool
   -- a == b)`), or to such calls (`Array.instBEq (instBEqOfDecidableEq …)`):
   -- pyright cannot infer their parameters
   | .call _ as => as.all fun a => a matches .lambda .. || (a matches .call ..) && needsAnnot a
-  -- a list or array literal with a lambda in it: only the annotation types
-  -- the lambda's parameters
-  | .prim .list_cons [h, t] => h matches .lambda .. || (t matches .prim .list_cons _) && needsAnnot t
+  | _ => false
+
+/-- A list built by `::` with a lambda in it: only the annotation types the lambda's
+parameters. -/
+partial def needsAnnotCons : IR.Expr → Bool
+  | .prim .list_cons [h, t] => h matches .lambda .. || (t matches .prim .list_cons _) && needsAnnotCons t
   | .prim .array_push [a, x] => x matches .lambda .. || (a matches .prim .array_push _) && needsAnnot a
   | _ => false
 
@@ -1542,11 +1571,12 @@ partial def convFn (toI : Bool) (t : Ty) : PM String := do
     | .option a =>
       match ← elem a, a.nullable, toI with
       | none, true, _ => pure "return v"
-      | some f, true, _ => pure s!"return {← rt "boxed_map"}(v, {f})"
-      | none, false, true => pure s!"return {← rt "opt"}(v)"
-      | none, false, false => pure s!"return {← rt "nullable"}(v)"
-      | some f, false, true => pure s!"return {← rt "opt_map"}(v, {f})"
-      | some f, false, false => pure s!"return {← rt "nullable_map"}(v, {f})"
+      | some f, true, _ => pure s!"return None if v is None else {← rt "Some"}({f}(v.value))"
+      -- (written out: mypy solves `A | None` against a union `B | C | None` as `object`)
+      | none, false, true => pure s!"return None if v is None else {← rt "Some"}(v)"
+      | none, false, false => pure "return None if v is None else v.value"
+      | some f, false, true => pure s!"return None if v is None else {← rt "Some"}({f}(v))"
+      | some f, false, false => pure s!"return None if v is None else {f}(v.value)"
     | .prod a b => pure s!"return ({← convE toI a "v[0]"}, {← convE toI b "v[1]"})"
     | .except e a =>
       pure s!"if isinstance(v, {← rt "Ok"}):\n        return {← rt "Ok"}({← convE toI a "v.value"})\n    return {← rt "Err"}({← convE toI e "v.error"})"
@@ -1683,7 +1713,9 @@ def twinDecl (d : TypeDecl) : PM (List String) := do
       let cls ← useSymbol (twinName (n ++ Name.mkSimple c.name))
       let vs ← cps.mapM typeVarM
       return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
-    return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
+    let used := ((← read).twinsUsed.map (·.contains n)).getD true
+    let tps ← typeParams ps
+    return classes ++ (if used then [s!"type {name}{tps} = {" | ".intercalate alts}\n"] else [])
 
 def typeDeclHost (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
@@ -2196,7 +2228,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   -- pass 2
   let ctx : Ctx := { module := m.name, symbols, types, refs, globals, mod := m,
                      cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split,
-                     conv, twins, sigs }
+                     conv, twins, sigs, twinsUsed := some st0.usedTwins }
   let (body, st) := (body.run ctx).run {}
   -- imports
   let mut stdLines : Array String := #[]

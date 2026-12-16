@@ -697,7 +697,8 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- exports a consuming entry point (`stepConsume`, `StepConsume`,
   -- `step_consume`) for a state machine the host drives (Leanto/Own.lean, "The boundary with host code")
   let mods := if ["ts", "rb", "java", "go"].contains langCode then Leanto.IR.Own.run mods (sharedConsts := langCode == "rb") (hostConsume := true)
-    else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
+    else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) (lists := false)
+    else mods
   stages := stages.push ("Own (Leanto/Own.lean)", mods)
   -- (not TypeScript, whose lists are the IR's cons cells: `::` is O(1) already, and a
   -- builder would make a list an array)
