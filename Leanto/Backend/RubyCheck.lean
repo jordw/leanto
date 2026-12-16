@@ -40,13 +40,6 @@ open Leanto.IR
 open Lean (Name)
 open Leanto.Backend.Rust.Ast (tyEq litEq paramsEq)
 
-/-- The leading conversions of a lambda's parameters (`p = as_list(p)`): the IR's apply
-binds each parameter at its type, so the lambda converts the ones of a list or array
-type first. Not a statement of the IR. -/
-def dropPre : List RStmt → List RStmt
-  | b@(.assign [.mk x _ (.coerce _ _ (.var y _))] :: rest) => if x == y then dropPre rest else b
-  | b => b
-
 mutual
 /-- The tree `r` is the expression `e`, with Ruby's decorations on. -/
 def chkE : RExpr → Expr → Bool
@@ -58,7 +51,7 @@ def chkE : RExpr → Expr → Bool
   | .field r f _, .field e g => f == g && chkE r e
   | .construct t c _ fs, .construct t' c' as => t == t' && c == c' && chkFs fs as
   | .apply f as, .apply g bs => chkE f g && chkEs as bs
-  | .lam ps r _ b, .lambda ps' r' b' => paramsEq ps ps' && tyEq r r' && chkB (dropPre b) b'
+  | .lam ps r _ _ b, .lambda ps' r' b' => paramsEq ps ps' && tyEq r r' && chkB b b'
   | _, _ => false
 
 def chkEs : List RExpr → List Expr → Bool
@@ -294,7 +287,7 @@ def lamReadsE : RExpr → List String
   | .call _ _ as | .prim _ _ as => lamReadsEs as
   | .construct _ _ _ fs => lamReadsFs fs
   | .apply f as => lamReadsE f ++ lamReadsEs as
-  | .lam _ _ _ b => readsB b
+  | .lam _ _ _ _ b => readsB b
   | .var .. | .lit .. => []
 
 def lamReadsEs : List RExpr → List String
@@ -312,7 +305,7 @@ def readsE : RExpr → List String
   | .call _ _ as | .prim _ _ as => readsEs as
   | .construct _ _ _ fs => readsFs fs
   | .apply f as => readsE f ++ readsEs as
-  | .lam _ _ _ b => readsB b
+  | .lam _ _ _ _ b => readsB b
   | .lit .. => []
 
 def readsEs : List RExpr → List String
@@ -404,8 +397,7 @@ def assignedE : RExpr → List String
   | .call _ _ as | .prim _ _ as => assignedEs as
   | .construct _ _ _ fs => assignedFs fs
   | .apply f as => assignedE f ++ assignedEs as
-  -- (not the lambda's own parameters, which its first lines convert: `dropPre`)
-  | .lam ps _ _ b => (assignedB b).filter fun x => !ps.any (·.1 == x)
+  | .lam _ _ _ _ b => assignedB b
   | .var .. | .lit .. => []
 
 def assignedEs : List RExpr → List String

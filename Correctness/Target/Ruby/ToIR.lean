@@ -5,9 +5,9 @@ import Correctness.Target.Rust.ToIR
 # A Ruby tree erased back to the IR it was checked against
 
 A tree (`Leanto/Backend/RubyAst.lean`) is the IR with Ruby's decorations on: a
-conversion of a sequence where a value is bound (`coerce`), the written names,
-how a `return`, a loop and a `match` are written, and a lambda's conversions of
-its parameters (`dropPre`). `toIRE`/`toIRB` take them off. `chkE_toIR` /
+conversion of a sequence where a value is bound (`coerce`, and a lambda's of its
+parameters), the written names, how a `return`, a loop and a `match` are
+written. `toIRE`/`toIRB` take them off. `chkE_toIR` /
 `chkB_toIR` say what the checker (`Leanto/Backend/RubyCheck.lean`) buys: a tree
 it accepts against an IR expression or block erases to exactly that IR. The
 semantics of a lambda (`Sem.lean`) is the IR closure of its erased body, so a
@@ -30,7 +30,7 @@ def toIRE : RExpr → Expr
   | .prim op _ as => .prim op (toIREs as)
   | .field e f _ => .field (toIRE e) f
   | .construct t c _ fs => .construct t c (toIRFs fs)
-  | .lam ps r _ b => .lambda ps r (toIRB (dropPre b))
+  | .lam ps r _ _ b => .lambda ps r (toIRB b)
   | .apply f as => .apply (toIRE f) (toIREs as)
 
 def toIREs : List RExpr → List Expr
@@ -98,10 +98,10 @@ theorem chkE_toIR : ∀ (r : RExpr) (e : Expr), chkE r e = true → toIRE r = e
     cases e <;> simp [chkE] at h
     obtain ⟨h1, h2⟩ := h
     simp [toIRE, chkE_toIR f _ h1, chkEs_toIR as _ h2]
-  | .lam ps r _ b, e, h => by
+  | .lam ps r _ _ b, e, h => by
     cases e <;> simp [chkE] at h
     obtain ⟨⟨h1, h2⟩, h3⟩ := h
-    simp [toIRE, paramsEq_eq _ _ h1, tyEq_eq' _ _ h2, chkB_toIR (dropPre b) _ h3]
+    simp [toIRE, paramsEq_eq _ _ h1, tyEq_eq' _ _ h2, chkB_toIR b _ h3]
 
 theorem chkEs_toIR : ∀ (rs : List RExpr) (es : List Expr), chkEs rs es = true → toIREs rs = es
   | [], [], _ => rfl

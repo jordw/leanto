@@ -99,8 +99,11 @@ inductive RExpr where
   | field (e : RExpr) (f : String) (txt : String)
   /-- A structure value or a constructor, written as `how` says. -/
   | construct (ty : Name) (ctor : String) (how : CHow) (fs : List RField)
-  /-- A function value: `->(ids) { body }`, of the IR parameters `ps` and result `ret`. -/
-  | lam (ps : List (String × Ty)) (ret : Ty) (ids : List String) (body : List RStmt)
+  /-- A function value: `->(ids) { body }`, of the IR parameters `ps` and result `ret`.
+  `conv`: the parameters of a list or array type it converts first, each `id = fn(id)`
+  (the IR's apply binds a parameter at its type, `Eval.coerce`). -/
+  | lam (ps : List (String × Ty)) (ret : Ty) (ids : List String) (conv : List (String × String))
+      (body : List RStmt)
   /-- A call of a function value: `f.(args)`. -/
   | apply (f : RExpr) (args : List RExpr)
   /-- `e` bound at a type whose kind is an array (`arr`) or a list: `fn(e)`, the runtime's
@@ -217,7 +220,7 @@ def pushItems : RExpr → Option RExpr × List RExpr
 
 /-- Whether a lambda is written as a block (`{ |x| e }`): its body is one `return`. -/
 def blockBody? : RExpr → Option (List String × RExpr)
-  | .lam _ _ ids [.ret _ e] => some (ids, e)
+  | .lam _ _ ids [] [.ret _ e] => some (ids, e)
   | _ => none
 
 /-- The text of a number literal, through `pass` forms (`int_of_nat 1`). -/
@@ -245,11 +248,13 @@ partial def pE (full : Bool) (ind : Nat) : RExpr → String × Nat
     | .with _ id meth copied =>
       let rest := fs.filter fun | .mk f _ _ => !copied.contains f
       if rest.isEmpty then (id, 20) else (s!"{id}.{meth}({pKw full ind rest})", 19)
-  | .lam _ _ ids body =>
+  | .lam _ _ ids conv body =>
     let head := if ids.isEmpty then "->" else s!"->({", ".intercalate ids})"
-    match body with
-    | [.ret _ e] => (s!"{head} \{ {exprText full ind e 0} }", 20)
-    | _ => (s!"{head} \{\n{pBlock full body (ind + 1)}{padOf ind}}", 20)
+    let pad1 := padOf (ind + 1)
+    let convs := String.join (conv.map fun (id, fn) => s!"{pad1}{id} = {fn}({id})\n")
+    match conv, body with
+    | [], [.ret _ e] => (s!"{head} \{ {exprText full ind e 0} }", 20)
+    | _, _ => (s!"{head} \{\n{convs}{pBlock full body (ind + 1)}{padOf ind}}", 20)
   | .prim _ form as =>
     match form with
     | .pass i => match as[i]? with

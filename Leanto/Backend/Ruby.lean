@@ -607,20 +607,18 @@ partial def bLambda (ps : List (String × Ty)) (r : Ty) (body : List Stmt) : PM 
     let id ← idOf n
     return if used.contains n then id else "_" ++ id
   -- a parameter of a list or array type is bound at it (`Eval.coerce`)
-  let mut pre : List RStmt := []
-  for ((n, t), id) in ps.zip ids do
+  let mut conv : List (String × String) := []
+  for ((_, t), id) in ps.zip ids do
     if id.startsWith "_" then continue
     match t with
-    | .array _ | .list _ =>
-      let isArr := match t with | .array _ => true | _ => false
-      let fn ← rt (if isArr then "as_array" else "as_list")
-      pre := pre ++ [.assign [RAssign.mk n id (.coerce isArr fn (.var n id))]]
+    | .array _ => conv := conv ++ [(id, ← rt "as_array")]
+    | .list _ => conv := conv ++ [(id, ← rt "as_list")]
     | _ => pure ()
   let saved := (← get).ret
   modify fun st => { st with ret := some r }
   let b ← bBlock body true
   modify fun st => { st with ret := saved }
-  return .lam ps r ids (pre ++ b)
+  return .lam ps r ids conv b
 
 /-- `uint<bits>_<op>`: `Integer` arithmetic masked to the width. -/
 partial def bUint (op : IR.Prim) (as : List IR.Expr) : PM (Option RExpr) := do
