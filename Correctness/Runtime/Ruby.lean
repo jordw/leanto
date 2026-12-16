@@ -377,7 +377,9 @@ def rb_sint_shift (a bits : Int) : Int :=
   HostRbFloorMod (HostRbFloorMod a bits + bits) bits
 
 /- source: Leanto/Backend/Ruby.lean
-  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
+  let half := 2 ^ (bits - 1)
+  [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
 -/
 def backendWrapRb (bits : Nat) (e : Int) : Int :=
   HostRbBitAnd (e + 2 ^ (bits - 1)) (2 ^ bits - 1) - 2 ^ (bits - 1)
@@ -880,71 +882,54 @@ JSON codecs.
 
 
 /- source: Leanto/Backend/Ruby.lean
-  let wrap (e : String) : String := s!"({e}) & {mask bits}"
+def uWrap (bits : Nat) (ps : List Piece) : List Piece :=
+  [.s "("] ++ ps ++ [.s s!") & {mask bits}"]
 -/
 
 /- source: Leanto/Backend/Ruby.lean
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 14), 12)
-  | "sub", _ => return some (wrap (← bin "-" 14), 12)
-  | "mul", _ => return some (wrap (← bin "*" 15), 12)
-  | "div", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_div)}({← args [a, b]})", 19)
-  | "mod", [a, b] => return some (s!"{← rt (IR.Prim.name .nat_mod)}({← args [a, b]})", 19)
-  | "and", _ => return some (← bit "&", 12)
-  | "or", _ => return some (← bit "|", 11)
-  | "xor", _ => return some (← bit "^", 11)
+  | "add", [_, _] => mk (uWrap bits (bin "+" 14)) 12
+  | "sub", [_, _] => mk (uWrap bits (bin "-" 14)) 12
+  | "mul", [_, _] => mk (uWrap bits (bin "*" 15)) 12
+  | "div", [_, _] => mk (callPs s!"{← rt (IR.Prim.name .nat_div)}(" [0, 1]) 19
+  | "mod", [_, _] => mk (callPs s!"{← rt (IR.Prim.name .nat_mod)}(" [0, 1]) 19
+  | "and", [_, _] => mk (bit "&") 12
+  | "or", [_, _] => mk (bit "|") 11
+  | "xor", [_, _] => mk (bit "^") 11
   -- Lean shifts by the amount modulo the width
-  | "shl", [a, b] => return some (wrap s!"{← bitOperand a} << {← shiftBy b bits}", 12)
-  | "shr", [a, b] => return some (s!"{← bitOperand a} >> {← shiftBy b bits}", 13)
-  | "not", [a] => return some (s!"~{← expr a 17} & {mask bits}", 12)
-  | "eq", _ => return some (← bin "==" 10, 9)
-  | "lt", _ => return some (← bin "<" 11, 10)
-  | "le", _ => return some (← bin "<=" 11, 10)
-  | "to_nat", [a] => return some (← exprP a)
-  | "of_nat", [a] => return some (s!"{← bitOperand a} & {mask bits}", 12)
+  | "shl", [_, _] => mk (uWrap bits ([.a 0 16, .s " << "] ++ shiftBy)) 12
+  | "shr", [_, _] => mk ([.a 0 16, .s " >> "] ++ shiftBy) 13
+  | "not", [_] => mk [.s "~", .a 0 17, .s s!" & {mask bits}"] 12
+  | "eq", [_, _] => mk (bin "==" 10) 9
+  | "lt", [_, _] => mk (bin "<" 11) 10
+  | "le", [_, _] => mk (bin "<=" 11) 10
+  | "to_nat", [_] => return some (.prim op (.pass 0) (← bArgs as))
+  | "of_nat", [_] => mk [.a 0 16, .s s!" & {mask bits}"] 12
   | _, _ => return none
 -/
 
 /- source: Leanto/Backend/Ruby.lean
-  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
+  let half := 2 ^ (bits - 1)
+  [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
 -/
 
 /- source: Leanto/Backend/Ruby.lean
   match name, as with
-  | "add", _ => return some (wrap (← bin "+" 14), 12)
-  | "sub", _ => return some (wrap (← bin "-" 14), 12)
-  | "mul", _ => return some (wrap (← bin "*" 15), 12)
-  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 19)
-  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 19)
-  | "and", _ => return some (wrap (← bin "&" 12), 8)
-  | "or", _ => return some (wrap (← bin "|" 11), 7)
-  | "xor", _ => return some (wrap (← bin "^" 11), 7)
-  | "shl", [a, b] => return some (wrap s!"{← expr a 16} << {← shiftBy b}", 12)
-  | "shr", [a, b] => return some (wrap s!"{← expr a 16} >> {← shiftBy b}", 13)
-  | "not", [a] => return some (wrap s!"~{← expr a 17}", 12)
-  | "neg", [a] => do
-    let s ← expr a 16
-    return some (wrap s!"-{if s.startsWith "-" then s!"({s})" else s}", 12)
-  | "abs", [a] => return some (wrap s!"{← expr a 19}.abs", 12)
-  | "pow", [a, b] => return some (wrap s!"{← rt "sint_pow"}({bits}, {← args [a, b]})", 19)
-  | "eq", _ => return some (← bin "==" 10, 9)
-  | "lt", _ => return some (← bin "<" 11, 10)
-  | "le", _ => return some (← bin "<=" 11, 10)
-  | "to_nat", [a] => return some (s!"[0, {← expr a 1}].max", 19)
-  | "to_int", [a] => return some (← exprP a)
-  | "to_uint", [a] => return some (s!"({← expr a 1}) & {m}", 12)
-  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 12)
-  | "of_int", [a] => return some (wrap (← expr a 1), 12)
-  | "of_bool", [a] => return some (s!"{← expr a 1} ? 1 : 0", 3)
-  | name', [a] =>
-    if name'.startsWith "to_sint" then
-      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
-      let toBits := (name'.drop 7).toNat!
-      let th2 := 2 ^ (toBits - 1)
-      let tm := mask toBits
-      return some (s!"(({← expr a 1} + {th2}) & {tm}) - {th2}", 12)
-    else return none
-  | _, _ => return none
+  | "add", [_, _] => mk (w (bin "+" 14)) 12
+  | "sub", [_, _] => mk (w (bin "-" 14)) 12
+  | "mul", [_, _] => mk (w (bin "*" 15)) 12
+  | "div", [_, _] => mk (w (callPs s!"{← rt "sint_div"}(" [0, 1])) 12
+  | "mod", [_, _] => mk (w (callPs s!"{← rt "sint_mod"}(" [0, 1])) 12
+  | "and", [_, _] => mk (w (bin "&" 12)) 12
+  | "or", [_, _] => mk (w (bin "|" 11)) 12
+  | "xor", [_, _] => mk (w (bin "^" 11)) 12
+  | "shl", [_, _] => mk (w ([.a 0 16, .s " << "] ++ (← shiftBy))) 12
+  | "shr", [_, _] => mk (w ([.a 0 16, .s " >> "] ++ (← shiftBy))) 12
+  | "not", [_] => mk (w [.s "~", .a 0 17]) 12
+  | "neg", [_] => mk (w [.neg 0 16]) 12
+  | "abs", [_] => mk (w [.a 0 19, .s ".abs"]) 12
+  | "pow", [_, _] => mk (w ([.s s!"{← rt "sint_pow"}({bits}, ", .a 0 1, .s ", ", .a 1 1, .s ")"])) 12
 -/
 
 /-- H8: `&`, `|`, `^` on nonnegative `int`s are the bitwise operations on their binary digits. -/

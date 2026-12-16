@@ -84,7 +84,7 @@ RUNTIME = {
 # Rust `primTy`) nor naming helpers.
 PRINTER_FUNCS = {
     "TS": ["prim", "primIndex", "uintPrim", "sintPrim", "binOps"],
-    "Ruby": ["prim", "uintPrim", "sintPrim", "binOps"],
+    "Ruby": ["bPrim", "bUint", "bSint", "binOps"],
     "Python": ["prim", "uintPrim", "sintPrim", "binOps"],
     "Java": ["bPrim", "uintPrim", "sintPrim", "isBigCompare"],
     "Go": ["prim", "uintPrim", "sintPrim", "eqTy", "tmapPrim", "fallbackPrim"],
@@ -138,7 +138,7 @@ def pass_gates() -> dict[str, frozenset[str]]:
     freeze = {need(r'langCode == "(\w+)" then Leanto\.IR\.Own\.run mods \(freeze := true\)', "freeze pass").group(1)}
     inplace = ALL - langs(need(r'let mods := if [^\n]* then mods else Leanto\.IR\.InPlace\.inPlace', "in-place gate").group(0))
     # where it runs, the in-place pass makes builders of strings too (`strings := true`)
-    need(r'strings := true \} mods', "strings gate")
+    need(r'strings := true[^}\n]*\} mods', "strings gate")
     strings = inplace
     erased = langs(need(r'\[[^\]\n]*\]\.contains langCode then Leanto\.IR\.eraseOptionBoxes', "boxed-option erasure").group(0))
     return {"own": frozenset(own | freeze), "freeze": frozenset(freeze), "inplace": frozenset(inplace),

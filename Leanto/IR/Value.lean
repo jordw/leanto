@@ -107,14 +107,15 @@ inductive Val where
   | opt (o : Option Val)
   | exc (e : Except Val Val)
   | prod (a b : Val)
-  /-- A `Std.HashMap` (keys: `Key`), by its handle in the evaluator's heap
-  (`EvalState.heap`): `Std.HashMap` carries a proof, which an inductive may not
-  contain, so the map lives beside the values. A new map is a new handle, so
-  an old value of a map still means the map it was. -/
-  | map (h : Nat)
-  /-- A `Std.TreeMap` (ordered by `Key.cmp`), by its handle in `EvalState.tree`
-  (the same reason as `map`). -/
-  | tmap (h : Nat)
+  /-- A `Std.HashMap` (keys: `Key`), as the map itself: `Std.HashMap.Raw`, the
+  map without its well-formedness proof (which an inductive may not contain).
+  The evaluator builds every map with `Raw`'s operations from `∅`, so each is
+  well formed, and `Raw`'s operations are then `Std.HashMap`'s (each unfolds to
+  the same `Raw₀` function): the same entries in the same order. -/
+  | map (m : Std.HashMap.Raw Key Val)
+  /-- A `Std.TreeMap` (ordered by `Key.cmp`), as the map itself (`Raw`, the same
+  reason as `map`). -/
+  | tmap (m : Std.TreeMap.Raw Key Val Key.cmp)
   /-- A structure or an inductive's constructor: `ty` names the type, `ctor`
   the constructor (`""` for a structure), the fields by name. -/
   | rec_ (ty : Name) (ctor : String) (fields : List (String × Val))
@@ -156,16 +157,9 @@ structure Program where
   /-- The constructors and fields of the program's types (`Layouts`). -/
   layouts : Layouts := {}
 
-/-- The evaluator's state: the fuel left (one unit per statement and per call),
-and the maps made so far by handle. -/
+/-- The evaluator's state: the fuel left (one unit per statement and per call). -/
 structure EvalState where
   fuel : Nat
-  /-- The `Std.HashMap`s, by handle. -/
-  heap : Std.HashMap Nat (Std.HashMap Key Val) := {}
-  /-- The `Std.TreeMap`s, by handle. -/
-  tree : Std.HashMap Nat (Std.TreeMap Key Val Key.cmp) := {}
-  /-- The next handle, for both. -/
-  next : Nat := 0
 
 /-- The evaluator's monad: the program it reads, its state, and faults. -/
 abbrev EvalM := ReaderT Program (StateT EvalState (Except Fault))
@@ -183,30 +177,6 @@ def tick : EvalM Unit := do
   let s ← get
   if s.fuel == 0 then failWith "fuel exhausted (a non-terminating evaluation, or a budget too small)"
   set { s with fuel := s.fuel - 1 }
-
-/-- A new map, as a value. -/
-def newMap (m : Std.HashMap Key Val) : EvalM Val := do
-  let s ← get
-  set { s with heap := s.heap.insert s.next m, next := s.next + 1 }
-  return .map s.next
-
-/-- A new ordered map, as a value. -/
-def newTMap (m : Std.TreeMap Key Val Key.cmp) : EvalM Val := do
-  let s ← get
-  set { s with tree := s.tree.insert s.next m, next := s.next + 1 }
-  return .tmap s.next
-
-/-- The ordered map a handle names. -/
-def readTMap (h : Nat) : EvalM (Std.TreeMap Key Val Key.cmp) := do
-  match (← get).tree[h]? with
-  | some m => pure m
-  | none => failWith s!"no ordered map with handle {h}"
-
-/-- The map a handle names. -/
-def readMap (h : Nat) : EvalM (Std.HashMap Key Val) := do
-  match (← get).heap[h]? with
-  | some m => pure m
-  | none => failWith s!"no map with handle {h}"
 
 /-! ## Keys of a native map
 

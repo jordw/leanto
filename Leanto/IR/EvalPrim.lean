@@ -91,9 +91,9 @@ def optOf (v : Val) : EvalM (Option Val) :=
   | .opt o => pure o
   | v => failWith s!"expected an Option, got {v.describe}"
 
-def mapOf (v : Val) : EvalM (Std.HashMap Key Val) :=
+def mapOf (v : Val) : EvalM (Std.HashMap.Raw Key Val) :=
   match v with
-  | .map h => readMap h
+  | .map m => pure m
   | v => failWith s!"expected a HashMap, got {v.describe}"
 
 def floatOf (v : Val) : EvalM Float :=
@@ -119,9 +119,9 @@ def keyOf (k : Val) : EvalM Key := do
   | none => refuse s!"a map keyed by {k.describe}" "only builtin scalars, pairs, and structures or enums of keys are evaluated"
 
 /-- An ordered map of the evaluator, by its handle. -/
-def tmapOf (v : Val) : EvalM (Std.TreeMap Key Val Key.cmp) :=
+def tmapOf (v : Val) : EvalM (Std.TreeMap.Raw Key Val Key.cmp) :=
   match v with
-  | .tmap h => readTMap h
+  | .tmap m => pure m
   | v => failWith s!"expected a TreeMap, got {v.describe}"
 
 /-- A key of an ordered map: a scalar (`Ty.orderedKind?`). -/
@@ -423,21 +423,33 @@ end
 
 /-- The map `m` and the key `k` in `m`'s kind: stored literal keys are
 converted to that kind (once), and `k` is read in it. -/
-def mapKeyIn (m : Std.HashMap Key Val) (k : Key) : Std.HashMap Key Val × Key :=
-  let rebuild (tmpl : Key) : Std.HashMap Key Val × Key :=
+def mapKeyIn (m : Std.HashMap.Raw Key Val) (k : Key) : Std.HashMap.Raw Key Val × Key :=
+  let rebuild (tmpl : Key) : Std.HashMap.Raw Key Val × Key :=
     (if m.toList.any (fun (s, _) => !(convertKeyLike tmpl s == s)) then
-      Std.HashMap.ofList (m.toList.map fun (s, v) => (convertKeyLike tmpl s, v))
+      Std.HashMap.Raw.ofList (m.toList.map fun (s, v) => (convertKeyLike tmpl s, v))
     else m, convertKeyLike tmpl k)
   match m.keys.find? keySample? with
   | some tmpl => rebuild tmpl
   | none => if keySample? k then rebuild k else (m, k)
 
 /-- `mapKeyIn` for a value key, in the evaluator. -/
-def mapKeyOf (m : Std.HashMap Key Val) (kv : Val) : EvalM (Std.HashMap Key Val × Key) := do
+def mapKeyOf (m : Std.HashMap.Raw Key Val) (kv : Val) : EvalM (Std.HashMap.Raw Key Val × Key) := do
   pure (mapKeyIn m (← keyOf kv))
 
+/-- `Std.HashMap.alter` on a map of the evaluator: the `Raw₀` function
+`HashMap.alter` runs (`DHashMap.Const.alter`). `Std.HashMap.Raw.alter` runs it
+too, but its signature asks for `EquivBEq Key`, which `HashMap.alter` does not;
+the branch with no buckets is `Raw`'s, and a map the evaluator builds from `∅`
+always has buckets. -/
+def rawAlter (m : Std.HashMap.Raw Key Val) (a : Key) (f : Option Val → Option Val) : Std.HashMap.Raw Key Val :=
+  if h : 0 < m.inner.buckets.size then ⟨Std.DHashMap.Internal.Raw₀.Const.alter ⟨m.inner, h⟩ a f⟩ else ∅
+
+/-- `Std.HashMap.modify` on a map of the evaluator (as `rawAlter`). -/
+def rawModify (m : Std.HashMap.Raw Key Val) (a : Key) (f : Val → Val) : Std.HashMap.Raw Key Val :=
+  if h : 0 < m.inner.buckets.size then ⟨Std.DHashMap.Internal.Raw₀.Const.modify ⟨m.inner, h⟩ a f⟩ else ∅
+
 /-- Insert `(k, v)` into `acc`, in `acc`'s key kind (see `mapKeyIn`). -/
-def insertNorm (acc : Std.HashMap Key Val) (k : Key) (v : Val) : Std.HashMap Key Val :=
+def insertNorm (acc : Std.HashMap.Raw Key Val) (k : Key) (v : Val) : Std.HashMap.Raw Key Val :=
   let (acc', kk) := mapKeyIn acc k
   acc'.insert kk v
 
@@ -854,7 +866,7 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     let keep ← decideAll apply p sub
     return .array ((sub.zip keep).filter (·.2) |>.map (·.1)).toArray
   -- Maps (`Std.HashMap`), and sets (`Std.HashSet`, a map to `Unit`)
-  | .map_empty, [] => return (← newMap {})
+  | .map_empty, [] => return Val.map ∅
   | .map_size, [m] => return .nat (← mapOf m).size
   | .map_is_empty, [m] => return .bool (← mapOf m).isEmpty
   | .map_contains, [m, k] => do
@@ -862,13 +874,13 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     return .bool (mm.contains kk)
   | .map_get, [m, k] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    return .opt (mm[kk]?)
+    return .opt (mm.get? kk)
   | .map_get_boxed, [m, k] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    return .opt (mm[kk]?)
+    return .opt (mm.get? kk)
   | .map_get_present, [m, k] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    match mm[kk]? with
+    match mm.get? kk with
     | some v => return v
     | none => failWith "HashMap.get of an absent key"
   | .map_get_d, [m, k, d] => do
@@ -876,27 +888,27 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     return (mm.getD kk d)
   | .map_insert, [m, k, v] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    return (← newMap (mm.insert kk v))
+    return .map (mm.insert kk v)
   | .map_insert_if_new, [m, k, v] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    return (← newMap (mm.insertIfNew kk v))
+    return .map (mm.insertIfNew kk v)
   | .map_erase, [m, k] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    return (← newMap (mm.erase kk))
+    return .map (mm.erase kk)
   | .map_insert_many, [m, xs] => do
     let mut acc ← mapOf m
     for x in ← listOf xs do
       match x with
       | .prod k v => acc := insertNorm acc (← keyOf k) v
       | v => failWith s!"HashMap.insertMany of {v.describe}"
-    return (← newMap acc)
+    return .map acc
   | .map_of_list, [xs] => do
-    let mut acc : Std.HashMap Key Val := {}
+    let mut acc : Std.HashMap.Raw Key Val := {}
     for x in ← listOf xs do
       match x with
       | .prod k v => acc := insertNorm acc (← keyOf k) v
       | v => failWith s!"HashMap.ofList of {v.describe}"
-    return (← newMap acc)
+    return .map acc
   | .map_to_list, [m] => return .list ((← mapOf m).toList.map fun (k, v) => .prod k.toVal v)
   | .map_keys, [m] => return .list ((← mapOf m).keys.map Key.toVal)
   | .map_values, [m] => return .list (← mapOf m).values
@@ -904,35 +916,35 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     let mut acc ← mapOf m
     for (k, v) in (← mapOf n).toList do
       acc := insertNorm acc k v
-    return (← newMap acc)
+    return .map acc
   | .map_inter, [m, n] => do
     let b ← mapOf n
     let a ← mapOf m
-    return (← newMap (a.filter fun k _ => b.contains (mapKeyIn b k).2))
+    return .map (a.filter fun k _ => b.contains (mapKeyIn b k).2)
   | .map_diff, [m, n] => do
     let b ← mapOf n
     let a ← mapOf m
-    return (← newMap (a.filter fun k _ => !b.contains (mapKeyIn b k).2))
+    return .map (a.filter fun k _ => !b.contains (mapKeyIn b k).2)
   | .map_alter, [m, k, f] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    let r ← optOf (← apply f [.opt mm[kk]?])
-    return (← newMap (mm.alter kk (fun _ => r)))
+    let r ← optOf (← apply f [.opt (mm.get? kk)])
+    return .map (rawAlter mm kk (fun _ => r))
   | .map_alter_boxed, [m, k, f] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    let r ← optOf (← apply f [.opt mm[kk]?])
-    return (← newMap (mm.alter kk (fun _ => r)))
+    let r ← optOf (← apply f [.opt (mm.get? kk)])
+    return .map (rawAlter mm kk (fun _ => r))
   | .map_modify, [m, k, f] => do
     let (mm, kk) ← mapKeyOf (← mapOf m) k
-    match mm[kk]? with
+    match mm.get? kk with
     | some v =>
       let r ← apply f [v]
-      return (← newMap (mm.modify kk (fun _ => r)))
-    | none => return (← newMap mm)
+      return .map (rawModify mm kk (fun _ => r))
+    | none => return .map mm
   | .map_filter, [f, m] => do
     let mm ← mapOf m
     let ds ← mm.toList.mapM fun (k, v) => do return (k, ← boolOf (← apply f [k.toVal, v]))
     let keep : Std.HashMap Key Bool := Std.HashMap.ofList ds
-    return (← newMap (mm.filter fun k _ => keep.getD k false))
+    return .map (mm.filter fun k _ => keep.getD k false)
   | .map_all, [m, p] => do
     let mm ← mapOf m
     let ds ← mm.toList.mapM fun (k, v) => do boolOf (← apply p [k.toVal, v])
@@ -943,22 +955,22 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     return .bool (ds.any id)
   -- sets
   | .set_of_list, [xs] => do
-    let mut acc : Std.HashMap Key Val := {}
+    let mut acc : Std.HashMap.Raw Key Val := {}
     for x in ← listOf xs do
       acc := insertNorm acc (← keyOf x) Val.unit
-    return (← newMap acc)
+    return .map acc
   | .set_insert_many, [s, xs] => do
     let mut acc ← mapOf s
     for x in ← listOf xs do
       acc := insertNorm acc (← keyOf x) Val.unit
-    return (← newMap acc)
+    return .map acc
   | .set_eq, [s, t] => do
     let a ← mapOf s
     let b ← mapOf t
     match (a.keys ++ b.keys).find? keySample? with
     | some tmpl =>
-      let conv (mm : Std.HashMap Key Val) : Std.HashMap Key Val :=
-        Std.HashMap.ofList (mm.toList.map fun (k, v) => (convertKeyLike tmpl k, v))
+      let conv (mm : Std.HashMap.Raw Key Val) : Std.HashMap.Raw Key Val :=
+        Std.HashMap.Raw.ofList (mm.toList.map fun (k, v) => (convertKeyLike tmpl k, v))
       let a' := conv a
       let b' := conv b
       return .bool (a'.size == b'.size && a'.toList.all fun (k, _) => b'.contains k)
@@ -968,7 +980,7 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     let mm ← mapOf s
     let ds ← mm.toList.mapM fun (k, _) => do return (k, ← boolOf (← apply p [k.toVal]))
     let keep : Std.HashMap Key Bool := Std.HashMap.ofList ds
-    return (← newMap (mm.filter fun k _ => keep.getD k false))
+    return .map (mm.filter fun k _ => keep.getD k false)
   | .set_all, [s, p] => do
     let mm ← mapOf s
     let ds ← mm.toList.mapM fun (k, _) => do boolOf (← apply p [k.toVal])
@@ -983,9 +995,9 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
   -- comparator is dropped, since the map orders keys by their type's builtin
   -- `compare` (`Leanto/Lower/Basic.lean`, `orderedKeyError?`: no other is
   -- translated). Keys are checked against the kind.
-  | .tmap .empty, [_] => return (← newTMap (Std.TreeMap.empty (cmp := Key.cmp)))
-  | .tmap .insert, [m, k, v] => do newTMap ((← tmapOf m).insert (← orderedKeyOf k) v)
-  | .tmap .erase, [m, k] => do newTMap ((← tmapOf m).erase (← orderedKeyOf k))
+  | .tmap .empty, [_] => return (← pure <| Val.tmap <| ((∅ : Std.TreeMap.Raw Key Val Key.cmp)))
+  | .tmap .insert, [m, k, v] => do pure <| Val.tmap <| ((← tmapOf m).insert (← orderedKeyOf k) v)
+  | .tmap .erase, [m, k] => do pure <| Val.tmap <| ((← tmapOf m).erase (← orderedKeyOf k))
   | .tmap .get, [m, k] => return .opt ((← tmapOf m).get? (← orderedKeyOf k))
   | .tmap .get_d, [m, k, d] => return ((← tmapOf m).getD (← orderedKeyOf k) d)
   | .tmap .contains, [m, k] => return .bool ((← tmapOf m).contains (← orderedKeyOf k))
@@ -1000,7 +1012,7 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     let ps ← (← listOf xs).mapM fun x => match x with
       | .prod k v => do pure ((← orderedKeyOfKind kind k), v)
       | v => failWith s!"TreeMap.ofList of {v.describe}"
-    return (← newTMap (Std.TreeMap.ofList ps Key.cmp))
+    return (← pure <| Val.tmap <| (Std.TreeMap.Raw.ofList ps Key.cmp))
   | .tmap .foldl, [f, init, m] => do
     (← tmapOf m).toList.foldlM (fun acc (k, v) => apply f [acc, k.toVal, v]) init
   | .tmap .set_foldl, [f, init, s] => do
@@ -1009,12 +1021,12 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     let t ← tmapOf m
     let ds ← t.toList.mapM fun (k, v) => do return (k, ← boolOf (← apply p [k.toVal, v]))
     let keep : Std.HashMap Key Bool := Std.HashMap.ofList ds
-    newTMap (t.filter fun k _ => keep.getD k false)
+    pure <| Val.tmap <| (t.filter fun k _ => keep.getD k false)
   | .tmap .set_filter, [p, s] => do
     let t ← tmapOf s
     let ds ← t.toList.mapM fun (k, _) => do return (k, ← boolOf (← apply p [k.toVal]))
     let keep : Std.HashMap Key Bool := Std.HashMap.ofList ds
-    newTMap (t.filter fun k _ => keep.getD k false)
+    pure <| Val.tmap <| (t.filter fun k _ => keep.getD k false)
   | .tmap .any, [m, p] => do
     let ds ← (← tmapOf m).toList.mapM fun (k, v) => do boolOf (← apply p [k.toVal, v])
     return .bool (ds.any id)
@@ -1029,7 +1041,7 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
     return .bool (ds.all id)
   | .tmap .set_of_list, [kind, xs] => do
     let ks ← (← listOf xs).mapM (orderedKeyOfKind kind)
-    return (← newTMap (Std.TreeMap.ofList (ks.map fun k => (k, Val.unit)) Key.cmp))
+    return (← pure <| Val.tmap <| (Std.TreeMap.Raw.ofList (ks.map fun k => (k, Val.unit)) Key.cmp))
   -- Fixed-width integers: `UIntN` and `IntN` in Lean's own operations
   | .uint bits op, args => uintPrim bits op (literalsAs (fun n => .uint bits (n % 2 ^ bits)) (fun i => .uint bits (Int.toNat (i % 2 ^ bits))) op args)
   | .sint bits op, args => sintPrim bits op (literalsAsSint bits op args)

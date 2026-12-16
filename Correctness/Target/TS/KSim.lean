@@ -33,6 +33,7 @@ def KOk : Kind → TVal → Prop
   | .lst, t => ∃ xs, t = chainOf xs
   | .jarr, t => ∃ xs, t = .arr xs
   | .opt, t => t = .obj (some "none") [] ∨ ∃ x, t = .obj (some "some") [("val", x)]
+  | .unbound, _ => False
 
 /-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
 only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
@@ -45,9 +46,16 @@ def KV : Kind → Val → Prop
 /-- `v` is represented by `t`, of kind `k`. -/
 def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t ∧ KV k v
 
-/-- A binding: `RepK`, or a variable declared and not yet assigned. -/
+/-- A binding: `RepK`, or a variable declared and not yet assigned (of a kind other than
+`unbound`: no binding has a name of that kind). -/
 def RepB (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop :=
-  (v = .undef ∧ t = .undef) ∨ RepK ty k v t
+  (v = .undef ∧ t = .undef ∧ k ≠ .unbound) ∨ RepK ty k v t
+
+/-- No binding is of kind `unbound`. -/
+theorem RepB.not_unbound {ty : Types} {v : Val} {t : TVal} (h : RepB ty .unbound v t) : False := by
+  rcases h with ⟨-, -, h⟩ | ⟨-, h, -⟩
+  · exact h rfl
+  · exact h
 
 theorem RepK.rep {ty : Types} {k : Kind} {v : Val} {t : TVal} (h : RepK ty k v t) : Rep ty v t := h.1
 
@@ -296,7 +304,8 @@ theorem StmtSim.single {ty : Types} {tp : TProg} {p : Program} {ok : Name → Pr
   obtain ⟨n, tfl, hx, hrf⟩ := h hk hr hrun
   exact ⟨n + 1, tfl, by rw [execBlock_single]; exact hx, hrf⟩
 
-theorem sim_declare {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {n : String} {t : Ty} :
+theorem sim_declare {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} {n : String} {t : Ty}
+    (hn : Γ n ≠ .unbound) :
     StmtSim ty Γ r tp p ok (.declare n t) [.letD n t] := by
   refine StmtSim.single ?_
   intro d env tenv s s' fl hk hr h
@@ -306,7 +315,7 @@ theorem sim_declare {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop}
     simp only [execStmtD] at h
     obtain ⟨u, s0, htick, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
     obtain ⟨rfl, rfl⟩ := runM_pure_ok h2
-    exact ⟨1, _, rfl, RFlowK.next (REnvK.cons (Or.inl ⟨rfl, rfl⟩) hr)⟩
+    exact ⟨1, _, rfl, RFlowK.next (REnvK.cons (Or.inl ⟨rfl, rfl, hn⟩) hr)⟩
 
 theorem sim_continue {ty : Types} {tp : TProg} {p : Program} {ok : Name → Prop} :
     StmtSim ty Γ r tp p ok .continue_ [.cont] := by
@@ -540,7 +549,7 @@ theorem sim_match_core {ty : Types} {tp : TProg} {p : Program} {ok : Name → Pr
   have hlk := ir_var_inv hv
   obtain ⟨tv, htv, hrepB⟩ := hr.lookup hlk
   have hrep : Rep ty v tv := by
-    rcases hrepB with ⟨rfl, rfl⟩ | h
+    rcases hrepB with ⟨rfl, rfl, -⟩ | h
     · exact Rep.undef
     · exact h.rep
   have hmem : Arm.mk c' bs b ∈ arms := find_mem hf

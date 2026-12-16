@@ -1,0 +1,21 @@
+---
+section: Added
+---
+- Proved end to end, Ruby: every Ruby function body is built as a tree
+  (`Leanto/Backend/RubyAst.lean`) and printed from it, the only body path;
+  `tests/rb-ast` parses each printed body back with Prism to the tree it came
+  from. `chkFn` (`Leanto/Backend/RubyCheck.lean`) checks a tree against the
+  plain IR and `ruby_eval_eq_ir` (`Correctness/Target/Ruby/`) proves a checked
+  tree evaluates exactly as its IR. `ruby_end_to_end`
+  (`Correctness/EndToEnd/Ruby.lean`) chains the links for each function
+  `rbE2eOk` accepts; 51 primitives are linked to their proofs (`RubyLink`).
+  `gen --to rb --validate` labels such a function `leanto: proved end to end
+  (Ruby)`, `--require-proved` accepts it, and `tests/e2e/coverage.sh` counts
+  Ruby. The boundary conversions are proved to round-trip
+  (`Correctness/Runtime/RubyBoundary.lean`).
+- Ruby: inside generated code a `List` is a chain of immutable `Rt::Cons`
+  cells (`nil` is the empty list) and an `Option` is `Rt::NONE` or an
+  `Rt::Some`, nested ones included, as the IR's values are; exported
+  signatures, codecs and the ABI are unchanged: the exported wrapper converts
+  arguments and results between those and host code's frozen arrays and
+  `nil`-or-the-value.

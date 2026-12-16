@@ -8,7 +8,7 @@ of Examples/.
     bin/dev bash tests/e2e/coverage.sh [options] [<Module>]
 
 Options:
-  --lang ts,rs,go,java   the languages to measure (default: all four)
+  --lang ts,rs,go,java,rb  the languages to measure (default: all five)
   --cache DIR            the verdict cache (default .lake/e2e-cache); link 1's
                          verdict of an unchanged function is read, not proved
                          (Leanto/E2eCache.lean). It serves this measurement only:
@@ -35,8 +35,8 @@ several modules export (a module's imports are exported with it) counts once.
 import collections, concurrent.futures, os, re, shutil, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LANGS = ["ts", "rs", "go", "java"]
-NAMES = {"ts": "TypeScript", "rs": "Rust", "go": "Go", "java": "Java"}
+LANGS = ["ts", "rs", "go", "java", "rb"]
+NAMES = {"ts": "TypeScript", "rs": "Rust", "go": "Go", "java": "Java", "rb": "Ruby"}
 
 
 def parse(argv):
