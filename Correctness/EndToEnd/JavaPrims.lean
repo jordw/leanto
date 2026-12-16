@@ -3,7 +3,7 @@ import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
-import Correctness.EndToEnd.JavaArrays
+import Correctness.EndToEnd.JavaSort
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -189,6 +189,9 @@ def JavaLink : Prim → Prop
   | .array_any => JLArrayAny
   | .array_all => JLArrayAll
   | .array_filter => JLArrayFilter
+  | .list_merge_sort => JLListMergeSort
+  | .string_singleton => JLStringSingleton
+  | .string_intercalate => JLStringIntercalate
   -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
   | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
@@ -953,6 +956,9 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case array_any => exact jlink_array_any
   case array_all => exact jlink_array_all
   case array_filter => exact jlink_array_filter
+  case list_merge_sort => exact jlink_list_merge_sort
+  case string_singleton => exact jlink_string_singleton
+  case string_intercalate => exact jlink_string_intercalate
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by

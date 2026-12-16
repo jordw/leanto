@@ -11,7 +11,8 @@ what the generated Java calls returns `v`.
 * `list_head`, `list_last`: `Rt.head`, `Rt.last`;
 * `list_take`, `list_dropn`, `list_erase_idx`, `array_set`: `Rt.take`, `Rt.drop`,
   `Rt.eraseIdx`, `Rt.set`; `list_range`: `Rt.range`; `list_zip`: `Rt.zip`;
-* `nat_land`, `nat_lor`, `nat_xor`: `a.and(b)`, `a.or(b)`, `a.xor(b)`.
+* `nat_land`, `nat_lor`, `nat_xor`: `a.and(b)`, `a.or(b)`, `a.xor(b)`;
+* `string_singleton`: `Character.toString(c)`; `string_intercalate`: `String.join(sep, xs)`.
 
 A link that reads a size or an index as an `int` assumes the lists have at most
 `Integer.MAX_VALUE` elements (`JHostLen`).
@@ -149,7 +150,15 @@ def jMathMin (a b : Int) : Int := min a b
 def jZip (xs ys : List Val) : List Val :=
   frozen (jZipLoop jPair xs ys (jMathMin (jSize xs) (jSize ys)) 0 jListOf)
 
+-- model: `String.join(delimiter, elements)` is the elements in order with `delimiter` between
+-- each two (javadoc of `String.join(CharSequence, Iterable)`).
+def jJoin (sep : String) (xs : List String) : String := String.intercalate sep xs
+
 /-! ## Statements -/
+
+def JLStringSingleton : Prop := ∀ (c : Char) v, Ran .string_singleton [.char c] v → v = .str (jCharToString c)
+def JLStringIntercalate : Prop := ∀ (sep : String) (xs : List String) v,
+  Ran .string_intercalate [.str sep, .list (xs.map .str)] v → v = .str (jJoin sep xs)
 
 def JLArraySize : Prop := ∀ (a : Val) (xs : List Val) v, (a = .array xs.toArray ∨ a = .list xs) →
   JHostLen xs.length → Ran .array_size [a] v → ∃ n : Nat, v = .nat n ∧ (n : Int) = bigValueOf (jSize xs)
@@ -346,5 +355,24 @@ theorem jlink_nat_xor : JNatBin .nat_xor bigXor := by
   exact ⟨_, (runM_pure_ok' h).1, by simp only [bigXor, Int.toNat_natCast]; rfl⟩
 
 end
+
+theorem jlink_string_singleton : JLStringSingleton := by
+  rintro c v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [charOf] at h
+  simp only [pure_bind] at h
+  exact (runM_pure_ok' h).1
+
+theorem mapM_strOf (xs : List String) : (xs.map Val.str).mapM strOf = (pure xs : EvalM (List String)) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons, List.mapM_cons, ih]; rfl
+
+theorem jlink_string_intercalate : JLStringIntercalate := by
+  rintro sep xs v ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only [listOf, strOf] at h
+  simp only [pure_bind, mapM_strOf] at h
+  exact (runM_pure_ok' h).1
 
 end Correctness.EndToEnd
