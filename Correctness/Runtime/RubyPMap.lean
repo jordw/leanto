@@ -541,6 +541,7 @@ theorem den_data {H : Heap K V} {v d : Nat} {ver : Ver K V} (hv : H.vs v = some 
 theorem Den.of_data {H : Heap K V} {v d : Nat} {ver : Ver K V} {h : RH K V} (hv : H.vs v = some ver)
     (hd : ver.data = some d) (hD : Den H v h) : h = H.hs d := Den.unique hD (den_data hv hd)
 
+omit [DecidableEq K] in
 theorem allocH_inv {H : Heap K V} (hI : Inv H) {h : RH K V} (hn : ND h) : Inv (allocH H h).2 :=
   ⟨hI.fresh, fun w ver d hw hd => by have := hI.data_lt w ver d hw hd; simp [allocH]; omega, hI.excl,
     hI.frozen_data, fun x => by
@@ -1061,7 +1062,7 @@ inductive RMap (K V : Type) where
 
 /-- What a map value reads as. -/
 def MDen (H : Heap K V) : RMap K V → RH K V → Prop
-  | .hash e, h => h = e
+  | .hash e, h => h = e ∧ ND e
   | .pmap v, h => Den H v h
 
 /-- Every map value reads as before, up to lookups. -/
@@ -1074,7 +1075,7 @@ theorem Keeps.trans {H1 H2 H3 : Heap K V} (a : Keeps H1 H2) (b : Keeps H2 H3) : 
 
 theorem Keeps.mden {H H' : Heap K V} (hk : Keeps H H') : ∀ (m : RMap K V) g, MDen H m g →
     ∃ g', MDen H' m g' ∧ HEq g' g
-  | .hash e, g, h => ⟨e, rfl, by rw [h]; exact HEq.refl _⟩
+  | .hash e, g, h => ⟨e, ⟨rfl, h.2⟩, by rw [h.1]; exact HEq.refl _⟩
   | .pmap v, g, h => hk v g h
 
 /- source: runtime/rb/lib/leanto/runtime.rb
@@ -1139,7 +1140,7 @@ theorem rbRead_spec {H : Heap K V} (hI : Inv H) {n : Nat} {m : RMap K V} {h c : 
   | hash e =>
     simp only [rbRead, Option.some.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
-    exact ⟨hD.symm, hI, Keeps.refl _⟩
+    exact ⟨hD.1.symm, hI, Keeps.refl _⟩
   | pmap v => exact pread_spec hI hD hr
 
 theorem rbRead_total {H : Heap K V} {m : RMap K V} {h : RH K V} (hD : MDen H m h) :
@@ -1250,4 +1251,276 @@ def rbMapUnion (vnil : V) (n : Nat) (a b : RMap K V) (H : Heap K V) : Option (RM
       | none => none
       | some (cb', H2) => rbUpdate vnil n a cb' [] H2
 
+/-! ## The map functions' specifications -/
+
+theorem den_nd {H : Heap K V} (hI : Inv H) : ∀ (n v : Nat) (h : RH K V), den H n v = some h → ND h
+  | 0, _, _, h0 => by simp [den] at h0
+  | n + 1, v, h, h1 => by
+    unfold den at h1
+    cases hv : H.vs v with
+    | none => simp [hv] at h1
+    | some ver =>
+      simp only [hv] at h1
+      cases hd : ver.data with
+      | some d => simp only [hd, Option.some.injEq] at h1; subst h1; exact hI.nodup d
+      | none =>
+        cases hs : ver.succ with
+        | none => simp [hd, hs] at h1
+        | some s =>
+          simp only [hd, hs] at h1
+          obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp h1
+          exact (den_nd hI n s g hg).undo _
+
+theorem MDen.nd {H : Heap K V} (hI : Inv H) {m : RMap K V} {h : RH K V} (hD : MDen H m h) : ND h := by
+  cases m with
+  | hash e => rw [hD.1]; exact hD.2
+  | pmap v => obtain ⟨n, hn⟩ := hD; exact den_nd hI n v h hn
+
+theorem hGet_hMerge (a : RH K V) {s : RH K V} (hs : ND s) (k : K) :
+    hGet (hMerge a s) k = (hGet s k).or (hGet a k) := by
+  induction s generalizing a with
+  | nil => rfl
+  | cons p s ih =>
+    obtain ⟨k1, x1⟩ := p
+    have hs' : ND s := (List.nodup_cons.mp hs).2
+    have hk1 : k1 ∉ s.map Prod.fst := (List.nodup_cons.mp hs).1
+    show hGet (hMerge (hSet a k1 x1) s) k = _
+    rw [ih _ hs', hGet_hSet]
+    by_cases h' : k = k1
+    · subst h'
+      have : hGet s k = none := by
+        clear ih hs hs'
+        induction s with
+        | nil => rfl
+        | cons q s ih2 =>
+          obtain ⟨a2, b2⟩ := q
+          simp only [List.map_cons, List.mem_cons, not_or] at hk1
+          simp only [hGet, show a2 ≠ k from fun e => hk1.1 e.symm, ↓reduceIte]
+          exact ih2 hk1.2
+      simp [this, hGet]
+    · simp [h', hGet, Ne.symm h']
+
+theorem hGet_hExcept_nil (a : RH K V) : hExcept a [] = a := rfl
+
+/-- `PMap.update`: the new map is `h` without `dels`, with `sets` set. -/
+theorem rbUpdate_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n : Nat} {m m' : RMap K V}
+    {sets : List (K × V)} {dels : List K} {h : RH K V} {H' : Heap K V}
+    (hD : MDen H m h) (hu : rbUpdate vnil n m sets dels H = some (m', H')) :
+    Inv H' ∧ (∃ g, MDen H' m' g ∧ HEq g (hMerge (hExcept h dels) sets)) ∧ Keeps H H' := by
+  cases m with
+  | hash e =>
+    simp only [rbUpdate, Option.some.injEq, Prod.mk.injEq] at hu
+    obtain ⟨rfl, rfl⟩ := hu
+    obtain ⟨hI', hD', hk⟩ := new_version hI ((hD.2.hExcept dels).hMerge sets) 0
+    refine ⟨hI', ⟨_, hD', ?_⟩, hk⟩
+    rw [hD.1]; exact HEq.refl _
+  | pmap v =>
+    simp only [rbUpdate] at hu
+    obtain ⟨⟨out, H2⟩, hu', he⟩ := Option.map_eq_some_iff.mp hu
+    simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+    exact updateP_spec vnil hI hD hu'
+
+theorem rbUpdate_total (vnil : V) {H : Heap K V} (hI : Inv H) {m : RMap K V} {h : RH K V}
+    (hD : MDen H m h) (sets : List (K × V)) (dels : List K) : ∃ n r, rbUpdate vnil n m sets dels H = some r := by
+  cases m with
+  | hash e => exact ⟨0, _, rfl⟩
+  | pmap v =>
+    obtain ⟨n, ⟨d, H1⟩, ho⟩ := own_total hD
+    obtain ⟨-, -, ⟨ver1, hv1, -, -⟩, -, -, -⟩ := own_spec hI hD ho
+    refine ⟨n, ?_⟩
+    simp only [rbUpdate, updateP]
+    cases hv : H.vs v with
+    | none => obtain ⟨m, hm⟩ := hD; cases m <;> simp [den, hv] at hm
+    | some ver =>
+      simp only
+      split
+      · rename_i hf
+        cases hd : ver.data with
+        | none => exact absurd hd (hI.frozen_data v ver hv hf)
+        | some d => simp
+      · simp only [ho, hv1]; split <;> simp
+
+theorem rbUpdate_mono (vnil : V) {H : Heap K V} {n n' : Nat} (hnn : n ≤ n') {m : RMap K V}
+    {sets : List (K × V)} {dels : List K} {r} (h : rbUpdate vnil n m sets dels H = some r) :
+    rbUpdate vnil n' m sets dels H = some r := by
+  cases m with
+  | hash e => exact h
+  | pmap v =>
+    simp only [rbUpdate, updateP] at h ⊢
+    cases hv : H.vs v with
+    | none => simp [hv] at h
+    | some ver =>
+      simp only [hv] at h ⊢
+      split
+      · simpa [*] using h
+      · rename_i hf
+        simp only [hf, Bool.false_eq_true, ↓reduceIte] at h
+        cases ho : own n v H with
+        | none => simp [ho] at h
+        | some r' => rw [own_mono hnn ho]; simpa [ho] using h
+
+/-- `map_insert`: the new map is `h` with `k` set. -/
+theorem rbMapInsert_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n : Nat} {m m' : RMap K V}
+    {k : K} {x : V} {h : RH K V} {H' : Heap K V}
+    (hD : MDen H m h) (hu : rbMapInsert vnil n m k x H = some (m', H')) :
+    Inv H' ∧ (∃ g, MDen H' m' g ∧ HEq g (hSet h k x)) ∧ Keeps H H' := by
+  cases m with
+  | hash e => exact rbUpdate_spec vnil hI hD (show rbUpdate vnil n (.hash e) [(k, x)] [] H = _ from hu)
+  | pmap v =>
+    simp only [rbMapInsert] at hu
+    obtain ⟨⟨out, H2⟩, hu', he⟩ := Option.map_eq_some_iff.mp hu
+    simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+    exact insertP_spec vnil hI hD hu'
+
+theorem rbMapInsert_total (vnil : V) {H : Heap K V} (hI : Inv H) {m : RMap K V} {h : RH K V}
+    (hD : MDen H m h) (k : K) (x : V) : ∃ n r, rbMapInsert vnil n m k x H = some r := by
+  cases m with
+  | hash e => exact ⟨0, _, rfl⟩
+  | pmap v =>
+    obtain ⟨n, ⟨d, H1⟩, ho⟩ := own_total hD
+    obtain ⟨-, -, ⟨ver1, hv1, -, -⟩, -, -, -⟩ := own_spec hI hD ho
+    refine ⟨n, ?_⟩
+    simp only [rbMapInsert, insertP]
+    cases hv : H.vs v with
+    | none => obtain ⟨m, hm⟩ := hD; cases m <;> simp [den, hv] at hm
+    | some ver =>
+      simp only
+      split
+      · rename_i hf
+        cases hd : ver.data with
+        | none => exact absurd hd (hI.frozen_data v ver hv hf)
+        | some d => simp
+      · simp only [ho, hv1]; split <;> simp
+
+/-- A read's value is the map's. -/
+theorem rbMapGetD_spec {H : Heap K V} (hI : Inv H) {n : Nat} {m : RMap K V} {k : K} {dflt y : V}
+    {h : RH K V} {H' : Heap K V} (hD : MDen H m h) (hr : rbMapGetD n m k dflt H = some (y, H')) :
+    y = (hGet h k).getD dflt ∧ Inv H' ∧ Keeps H H' := by
+  obtain ⟨⟨c, H1⟩, hr', he⟩ := Option.map_eq_some_iff.mp hr
+  simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨rfl, hI', hk⟩ := rbRead_spec hI hD hr'
+  exact ⟨rfl, hI', hk⟩
+
+theorem rbMapGet_spec {H : Heap K V} (hI : Inv H) {n : Nat} {m : RMap K V} {k : K} {y : Option V}
+    {h : RH K V} {H' : Heap K V} (hD : MDen H m h) (hr : rbMapGet n m k H = some (y, H')) :
+    y = hGet h k ∧ Inv H' ∧ Keeps H H' := by
+  obtain ⟨⟨c, H1⟩, hr', he⟩ := Option.map_eq_some_iff.mp hr
+  simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨rfl, hI', hk⟩ := rbRead_spec hI hD hr'
+  exact ⟨rfl, hI', hk⟩
+
+theorem rbMapContains_spec {H : Heap K V} (hI : Inv H) {n : Nat} {m : RMap K V} {k : K} {y : Bool}
+    {h : RH K V} {H' : Heap K V} (hD : MDen H m h) (hr : rbMapContains n m k H = some (y, H')) :
+    y = (hGet h k).isSome ∧ Inv H' ∧ Keeps H H' := by
+  obtain ⟨⟨c, H1⟩, hr', he⟩ := Option.map_eq_some_iff.mp hr
+  simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨rfl, hI', hk⟩ := rbRead_spec hI hD hr'
+  exact ⟨rfl, hI', hk⟩
+
+/-- `map_erase`: the new map is `h` without `k`. -/
+theorem rbMapErase_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n : Nat} {m m' : RMap K V} {k : K}
+    {h : RH K V} {H' : Heap K V} (hD : MDen H m h) (hu : rbMapErase vnil n m k H = some (m', H')) :
+    Inv H' ∧ (∃ g, MDen H' m' g ∧ HEq g (hDel h k)) ∧ Keeps H H' := by
+  unfold rbMapErase at hu
+  cases hr : rbRead n m H with
+  | none => simp [hr] at hu
+  | some r =>
+    obtain ⟨c, H1⟩ := r
+    obtain ⟨rfl, hI1, hk1⟩ := rbRead_spec hI hD hr
+    simp only [hr] at hu
+    obtain ⟨g1, hD1, he1⟩ := hk1.mden m c hD
+    split at hu
+    · obtain ⟨hI', ⟨g, hg, he⟩, hk⟩ := rbUpdate_spec vnil hI1 hD1 hu
+      exact ⟨hI', ⟨g, hg, he.trans ((he1.hExcept [k]).hMerge [])⟩, hk1.trans hk⟩
+    · rename_i hk
+      simp only [Option.some.injEq, Prod.mk.injEq] at hu; obtain ⟨rfl, rfl⟩ := hu
+      refine ⟨hI1, ⟨g1, hD1, he1.trans fun k' => ?_⟩, hk1⟩
+      rw [hGet_hDel]
+      by_cases h' : k' = k
+      · subst h'; unfold hKey at hk; simp only [↓reduceIte]
+        cases hg : hGet c k' with
+        | none => rfl
+        | some y => simp [hg] at hk
+      · simp [h']
+
+theorem rbRead_keeps_m {H : Heap K V} (hI : Inv H) {n : Nat} {m : RMap K V} {h : RH K V} {r}
+    (hD : MDen H m h) (hr : rbRead n m H = some r) : Inv r.2 ∧ ∃ g, MDen r.2 m g ∧ HEq g h := by
+  obtain ⟨c, H1⟩ := r
+  obtain ⟨rfl, hI1, hk1⟩ := rbRead_spec hI hD hr
+  exact ⟨hI1, hk1.mden m c hD⟩
+
+theorem rbMapErase_total (vnil : V) {H : Heap K V} (hI : Inv H) {m : RMap K V} {h : RH K V}
+    (hD : MDen H m h) (k : K) : ∃ n r, rbMapErase vnil n m k H = some r := by
+  obtain ⟨n1, ⟨c, H1⟩, hr⟩ := rbRead_total hD
+  obtain ⟨hI1, g1, hD1, -⟩ := rbRead_keeps_m hI hD hr
+  obtain ⟨n2, r2, hu⟩ := rbUpdate_total vnil hI1 hD1 [] [k]
+  refine ⟨max n1 n2, ?_⟩
+  unfold rbMapErase
+  rw [rbRead_mono (Nat.le_max_left _ _) hr]
+  simp only
+  split
+  · exact ⟨_, rbUpdate_mono vnil (Nat.le_max_right _ _) hu⟩
+  · exact ⟨_, rfl⟩
+
+/-- `map_union(a, b)`: a key of `b` reads as in `b`, any other as in `a`. -/
+theorem rbMapUnion_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n : Nat} {a b m' : RMap K V}
+    {ha hb : RH K V} {H' : Heap K V} (hDa : MDen H a ha) (hDb : MDen H b hb)
+    (hu : rbMapUnion vnil n a b H = some (m', H')) :
+    Inv H' ∧ (∃ g, MDen H' m' g ∧ ∀ k, hGet g k = (hGet hb k).or (hGet ha k)) ∧ Keeps H H' := by
+  unfold rbMapUnion at hu
+  cases hr : rbRead n b H with
+  | none => simp [hr] at hu
+  | some r =>
+    obtain ⟨cb, H1⟩ := r
+    obtain ⟨rfl, hI1, hk1⟩ := rbRead_spec hI hDb hr
+    simp only [hr] at hu
+    obtain ⟨ga, hDa1, hea⟩ := hk1.mden a ha hDa
+    obtain ⟨gb, hDb1, heb⟩ := hk1.mden b cb hDb
+    split at hu
+    · rename_i hemp
+      simp only [Option.some.injEq, Prod.mk.injEq] at hu; obtain ⟨rfl, rfl⟩ := hu
+      refine ⟨hI1, ⟨ga, hDa1, fun k => ?_⟩, hk1⟩
+      rw [List.isEmpty_iff.mp hemp, hea k]; rfl
+    · cases hr2 : rbRead n b H1 with
+      | none => simp [hr2] at hu
+      | some r2 =>
+        obtain ⟨cb', H2⟩ := r2
+        obtain ⟨rfl, hI2, hk2⟩ := rbRead_spec hI1 hDb1 hr2
+        simp only [hr2] at hu
+        obtain ⟨ga2, hDa2, hea2⟩ := hk2.mden a ga hDa1
+        obtain ⟨hI', ⟨g, hg, he⟩, hk⟩ := rbUpdate_spec vnil hI2 hDa2 hu
+        refine ⟨hI', ⟨g, hg, fun k => ?_⟩, hk1.trans (hk2.trans hk)⟩
+        rw [he k, hGet_hExcept_nil, hGet_hMerge _ (hDb1.nd hI1), heb k, hea2 k, hea k]
+
+theorem rbMapUnion_total (vnil : V) {H : Heap K V} (hI : Inv H) {a b : RMap K V} {ha hb : RH K V}
+    (hDa : MDen H a ha) (hDb : MDen H b hb) : ∃ n r, rbMapUnion vnil n a b H = some r := by
+  obtain ⟨n1, ⟨cb, H1⟩, hr⟩ := rbRead_total hDb
+  obtain ⟨rfl, hI1, hk1⟩ := rbRead_spec hI hDb hr
+  obtain ⟨gb, hDb1, -⟩ := hk1.mden b cb hDb
+  obtain ⟨ga, hDa1, -⟩ := hk1.mden a ha hDa
+  obtain ⟨n2, ⟨cb', H2⟩, hr2⟩ := rbRead_total hDb1
+  obtain ⟨rfl, hI2, hk2⟩ := rbRead_spec hI1 hDb1 hr2
+  obtain ⟨ga2, hDa2, -⟩ := hk2.mden a ga hDa1
+  obtain ⟨n3, r3, hu⟩ := rbUpdate_total vnil hI2 hDa2 cb' []
+  refine ⟨max n1 (max n2 n3), ?_⟩
+  unfold rbMapUnion
+  rw [rbRead_mono (Nat.le_max_left _ _) hr]
+  simp only
+  split
+  · exact ⟨_, rfl⟩
+  · rw [rbRead_mono (Nat.le_trans (Nat.le_max_left n2 n3) (Nat.le_max_right _ _)) hr2]
+    exact ⟨_, rbUpdate_mono vnil (Nat.le_trans (Nat.le_max_right n2 n3) (Nat.le_max_right _ _)) hu⟩
+
 end Correctness.Runtime.RubyPMap
+
+/-- info: 'Correctness.Runtime.RubyPMap.rbMapUnion_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Runtime.RubyPMap.rbMapUnion_spec
+
+/-- info: 'Correctness.Runtime.RubyPMap.rbMapErase_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Runtime.RubyPMap.rbMapErase_spec
+
+/-- info: 'Correctness.Runtime.RubyPMap.rbMapInsert_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Runtime.RubyPMap.rbMapInsert_spec
