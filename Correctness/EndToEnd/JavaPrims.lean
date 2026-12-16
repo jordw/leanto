@@ -5,6 +5,11 @@ import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
 import Correctness.EndToEnd.JavaSort
 import Correctness.EndToEnd.JavaUBits
+import Correctness.EndToEnd.JavaSIntConv
+import Correctness.EndToEnd.JavaFloat
+import Correctness.EndToEnd.JavaMisc
+import Correctness.EndToEnd.JavaIndex
+import Correctness.EndToEnd.JavaString
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -220,6 +225,72 @@ def JavaLink : Prim → Prop
   | .sint 64 "eq" => JSRel "eq" jLEq
   | .sint 64 "lt" => JSRel "lt" jULtL
   | .sint 64 "le" => JSRel "le" jULeL
+  | .sint 64 "div" => JSBin "div" fun x y => jSintSignExtend (jSintDiv x y 64) 64
+  | .sint 64 "mod" => JSBin "mod" fun x y => jSintSignExtend (jSintMod x y 64) 64
+  -- `Int8`..`Int32` (Correctness/EndToEnd/JavaSIntW.lean), conversions (JavaSIntConv.lean)
+  | .sint w "add" => JSBinW w "add" fun x y => jSintSignExtend (jLAdd x y) w
+  | .sint w "sub" => JSBinW w "sub" fun x y => jSintSignExtend (jLSub x y) w
+  | .sint w "mul" => JSBinW w "mul" fun x y => jSintSignExtend (jLMul x y) w
+  | .sint w "div" => JSBinW w "div" fun x y => jSintSignExtend (jSintDiv x y w) w
+  | .sint w "mod" => JSBinW w "mod" fun x y => jSintSignExtend (jSintMod x y w) w
+  | .sint w "eq" => JSRelW w "eq" jLEq
+  | .sint w "lt" => JSRelW w "lt" jULtL
+  | .sint w "le" => JSRelW w "le" jULeL
+  | .sint w "to_int" => JSToInt w
+  | .sint w "to_nat" => JSToNat w
+  | .sint w "of_nat" => JSOfNat w
+  | .sint w "of_int" => JSOfInt w
+  | .sint s "to_sint8" => JSConv s 8 "to_sint8"
+  | .sint s "to_sint16" => JSConv s 16 "to_sint16"
+  | .sint s "to_sint32" => JSConv s 32 "to_sint32"
+  | .sint s "to_sint64" => JSConv s 64 "to_sint64"
+  | .sint w "neg" => JSNeg w
+  -- Correctness/EndToEnd/JavaMisc.lean
+  | .enum_eq => JLEnumEq
+  | .bool_eq => JLBoolEq
+  | .array_get => JLArrayGet
+  | .list_get_bang => JLListGetBang
+  | .panic_unless => JLPanicUnless
+  | .string_to_list => JLStringToList
+  | .string_of_list => JLStringOfList
+  | .string_to_utf8 => JLStringToUtf8
+  | .char_val => JLCharVal
+  | .array_empty => JLArrayEmpty
+  -- Correctness/EndToEnd/JavaIndex.lean
+  | .array_erase_idx_bang => JLArrayEraseIdxBang
+  | .index_zero => JLIndexZero
+  | .index_add => JLIndexAdd
+  | .index_lt => JLIndexLt
+  | .list_done => JLListDone
+  | .list_at => JLListAt
+  | .n53_to_nat => JLN53ToNat
+  | .string_lt => JLStringLt
+  -- `double` (Correctness/EndToEnd/JavaFloat.lean)
+  | .float .add => JFBin .add jFloatAdd
+  | .float .sub => JFBin .sub jFloatSub
+  | .float .mul => JFBin .mul jFloatMul
+  | .float .div => JFBin .div jFloatDiv
+  | .float .neg => (∀ x : Float, x.isNaN = true → (Float.neg x).isNaN = true) → JFUn .neg jFloatNeg
+  | .float .floor => JFUn .floor jFloatFloor
+  | .float .ceil => JFUn .ceil jFloatCeil
+  | .float .abs => JFUn .abs jFloatAbs
+  | .float .sqrt => JFUn .sqrt jFloatSqrt
+  | .float .eq => JFRel .eq jDEq
+  | .float .lt => JFRel .lt jDLt
+  | .float .le => JFRel .le jDLe
+  | .float .is_nan => JFPred .is_nan Float.isNaN
+  | .float .is_inf => JFPred .is_inf Float.isInf
+  | .float .is_finite => JFPred .is_finite Float.isFinite
+  | .float .to_bits => JFToBits
+  | .float .of_bits => JFOfBits
+  | .float .from_uint8 => JFFromU 8 .from_uint8 jFloatFromUint8
+  | .float .from_uint16 => JFFromU 16 .from_uint16 jFloatFromUint16
+  | .float .from_uint32 => JFFromU 32 .from_uint32 jFloatFromUint32
+  | .float .from_uint64 => JFFromU 64 .from_uint64 jFloatFromUint64
+  | .float .from_int8 => JFFromS 8 .from_int8
+  | .float .from_int16 => JFFromS 16 .from_int16
+  | .float .from_int32 => JFFromS 32 .from_int32
+  | .float .from_int64 => JFFromS 64 .from_int64
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -968,6 +1039,52 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case list_merge_sort => exact jlink_list_merge_sort
   case string_singleton => exact jlink_string_singleton
   case string_intercalate => exact jlink_string_intercalate
+  case enum_eq => exact jlink_enum_eq
+  case bool_eq => exact jlink_bool_eq
+  case array_get => exact jlink_array_get
+  case list_get_bang => exact jlink_list_get_bang
+  case panic_unless => exact jlink_panic_unless
+  case string_to_list => exact jlink_string_to_list
+  case string_of_list => exact jlink_string_of_list
+  case string_to_utf8 => exact jlink_string_to_utf8
+  case char_val => exact jlink_char_val
+  case array_empty => exact jlink_array_empty
+  case array_erase_idx_bang => exact jlink_array_erase_idx_bang
+  case index_zero => exact jlink_index_zero
+  case index_add => exact jlink_index_add
+  case index_lt => exact jlink_index_lt
+  case list_done => exact jlink_list_done
+  case list_at => exact jlink_list_at
+  case n53_to_nat => exact jlink_n53_to_nat
+  case string_lt => exact jlink_string_lt
+  case float fop =>
+    cases fop
+    case add => exact jlink_float_add
+    case sub => exact jlink_float_sub
+    case mul => exact jlink_float_mul
+    case div => exact jlink_float_div
+    case neg => exact jlink_float_neg
+    case floor => exact jlink_float_floor
+    case ceil => exact jlink_float_ceil
+    case abs => exact jlink_float_abs
+    case sqrt => exact jlink_float_sqrt
+    case eq => exact jlink_float_eq
+    case lt => exact jlink_float_lt
+    case le => exact jlink_float_le
+    case is_nan => exact jlink_float_is_nan
+    case is_inf => exact jlink_float_is_inf
+    case is_finite => exact jlink_float_is_finite
+    case to_bits => exact jlink_float_to_bits
+    case of_bits => exact jlink_float_of_bits
+    case from_uint8 => exact jlink_float_from_uint8
+    case from_uint16 => exact jlink_float_from_uint16
+    case from_uint32 => exact jlink_float_from_uint32
+    case from_uint64 => exact jlink_float_from_uint64
+    case from_int8 => exact jlink_float_from_int8
+    case from_int16 => exact jlink_float_from_int16
+    case from_int32 => exact jlink_float_from_int32
+    case from_int64 => exact jlink_float_from_int64
+    all_goals simp [javaLinked, javaLinkedPrims] at h
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "and" ∨ op = "or" ∨ op = "xor" ∨
@@ -992,16 +1109,80 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_uint_shr w
     · exact jlink_uint_not w
   case sint w op =>
-    have hop : w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "eq" ∨ op = "lt" ∨ op = "le") := by
+    have hw : w = 8 ∨ w = 16 ∨ w = 32 ∨ w = 64 := by
       simp [javaLinked, javaLinkedPrims] at h <;> grind
-    obtain ⟨rfl, hop⟩ := hop
-    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨ op = "lt" ∨ op = "le" ∨ op = "to_int" ∨ op = "to_nat" ∨ op = "of_nat" ∨ op = "of_int" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64" ∨ op = "neg" := by
+      simp [javaLinked, javaLinkedPrims] at h <;> grind
+    rcases hw with rfl | rfl | rfl | rfl <;>
+      rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact jlink_sint8_add
+    · exact jlink_sint8_sub
+    · exact jlink_sint8_mul
+    · exact jlink_sint8_div
+    · exact jlink_sint8_mod
+    · exact jlink_sint8_eq
+    · exact jlink_sint8_lt
+    · exact jlink_sint8_le
+    · exact jlink_sint8_to_int
+    · exact jlink_sint8_to_nat
+    · exact jlink_sint8_of_nat
+    · exact jlink_sint8_of_int
+    · exact jlink_sint8_to_sint8
+    · exact jlink_sint8_to_sint16
+    · exact jlink_sint8_to_sint32
+    · exact jlink_sint8_to_sint64
+    · exact jlink_sint8_neg
+    · exact jlink_sint16_add
+    · exact jlink_sint16_sub
+    · exact jlink_sint16_mul
+    · exact jlink_sint16_div
+    · exact jlink_sint16_mod
+    · exact jlink_sint16_eq
+    · exact jlink_sint16_lt
+    · exact jlink_sint16_le
+    · exact jlink_sint16_to_int
+    · exact jlink_sint16_to_nat
+    · exact jlink_sint16_of_nat
+    · exact jlink_sint16_of_int
+    · exact jlink_sint16_to_sint8
+    · exact jlink_sint16_to_sint16
+    · exact jlink_sint16_to_sint32
+    · exact jlink_sint16_to_sint64
+    · exact jlink_sint16_neg
+    · exact jlink_sint32_add
+    · exact jlink_sint32_sub
+    · exact jlink_sint32_mul
+    · exact jlink_sint32_div
+    · exact jlink_sint32_mod
+    · exact jlink_sint32_eq
+    · exact jlink_sint32_lt
+    · exact jlink_sint32_le
+    · exact jlink_sint32_to_int
+    · exact jlink_sint32_to_nat
+    · exact jlink_sint32_of_nat
+    · exact jlink_sint32_of_int
+    · exact jlink_sint32_to_sint8
+    · exact jlink_sint32_to_sint16
+    · exact jlink_sint32_to_sint32
+    · exact jlink_sint32_to_sint64
+    · exact jlink_sint32_neg
     · exact jlink_sint64_add
     · exact jlink_sint64_sub
     · exact jlink_sint64_mul
+    · exact jlink_sint64_div
+    · exact jlink_sint64_mod
     · exact jlink_sint64_eq
     · exact jlink_sint64_lt
     · exact jlink_sint64_le
+    · exact jlink_sint64_to_int
+    · exact jlink_sint64_to_nat
+    · exact jlink_sint64_of_nat
+    · exact jlink_sint64_of_int
+    · exact jlink_sint64_to_sint8
+    · exact jlink_sint64_to_sint16
+    · exact jlink_sint64_to_sint32
+    · exact jlink_sint64_to_sint64
+    · exact jlink_sint64_neg
   all_goals first | exact absurd h (by decide) | simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd

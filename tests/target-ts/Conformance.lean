@@ -133,6 +133,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut skipped := 0
     let mut seen : Std.HashSet String := {}
     let mut unchecked : Std.HashSet String := {}
+    -- calls on which the IR runs out of fuel: its result is unknown, and the tree evaluator,
+    -- whose budget bounds the depth and not the work, would run the whole computation
+    let mut irFuel := 0
     for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true do
       for (name, j) in dumps do
         let some irName := (j.getObjValAs? String "ir").toOption | continue
@@ -149,9 +152,12 @@ unsafe def main (args : List String) : IO UInt32 := do
         for i in [0:6] do
           let vs := ds.mapIdx fun j xs => xs[(i + j) % xs.length]!
           let some targs := vs.mapM rec_ | continue
+          let irR := evalCall prog d.name vs 10000000
+          if let .error e := irR then
+            if e.msg.startsWith "fuel exhausted" then irFuel := irFuel + 1; continue
           called := called + 1
           -- `none`: the IR faults; `some none`: a result this test does not represent
-          let ir : Option (Option TVal) := match evalCall prog d.name vs 10000000 with
+          let ir : Option (Option TVal) := match irR with
             | .ok v => some (rec_ v)
             | .error _ => none
           let ts := tsCall tp 5000 d.name targs
@@ -172,7 +178,7 @@ unsafe def main (args : List String) : IO UInt32 := do
             ("exported", exported), ("args", Json.arr (targs.map tj).toArray),
             ("ts", match ts with | some v => tj v | none => Json.null)])
     IO.FS.writeFile out (Json.arr cases).compress
-    IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn; {unchecked.size} more not compared: the checker does not accept their tree): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions outside ts_call_rep's set (a checked tree calling an unchecked function) where the tree evaluator faults and the IR does not, {bad.size} differ"
+    IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn; {unchecked.size} more not compared: the checker does not accept their tree; {irFuel} calls not made: the IR runs out of fuel): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions outside ts_call_rep's set (a checked tree calling an unchecked function) where the tree evaluator faults and the IR does not, {bad.size} differ"
     for f in faulted.toList do IO.println s!"  tree evaluator faults (not covered): {f}"
     for b in bad.toList.take 20 do IO.println s!"DIFFER {b}"
     return if bad.isEmpty then 0 else 1

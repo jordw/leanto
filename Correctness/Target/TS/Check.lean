@@ -1,6 +1,7 @@
 import Correctness.Target.TS.UInt
 import Correctness.Target.TS.SInt
 import Correctness.Target.TS.OptMatch
+import Correctness.Target.TS.Hof
 import Leanto.Backend.TSCheck
 
 /-!
@@ -449,7 +450,8 @@ theorem evalE_strip {n : Nat} {env : Env} {tv : TVal} :
   | .bin .., h | .un .., h | .call .., h | .rt .., h | .member .., h | .prop .., h
   | .method .., h | .index .., h | .arr .., h | .asConst .., h | .obj .., h | .kv1 .., h
   | .inn .., h | .tagOf .., h | .bigintOf .., h | .opq .., h | .gcall .., h | .spread .., h
-  | .nonnull .., h | .lam .., h | .lamB .., h | .app .., h | .cond .., h | .keyFn .., h =>
+  | .nonnull .., h | .lam .., h | .lamB .., h | .app .., h | .hof .., h | .cond .., h
+  | .keyFn .., h =>
     ⟨n, by simpa [strip] using h⟩
 
 theorem ESimK.of_strip {k : Kind} {e : Expr} {t : TExpr} (h : ESimK ty Γ tp p ok k e (strip t)) :
@@ -515,6 +517,382 @@ theorem ir_prim_inv {d : Nat} {env : Eval.Env} {op : Prim} {as : List Expr} {s s
   obtain ⟨vs, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
   exact ⟨vs, s1, hm, evalPrim_ok _ _ _ _ _ _ _ h2⟩
 
+/-- `rt.listMap((x) => body, xs)` is `list_map` of a lambda whose body is `return b`: the
+parameter is bound nowhere in the environment (`unbound`), the element is of kind `any` at its
+type, and the body's value is of its type's kind (`Hof.lean`). -/
+theorem ESimK.list_map {k : Kind} {x : String} {tx r t1 r' : Ty} {b xs : Expr} {body txs : TExpr}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r (tyKind r) = true)
+    (hk : Kind.lst.le k = true)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok (tyKind r) b body) :
+    ESimK ty Γ tp p ok k (.prim .list_map [.lambda [(x, tx)] r [.return_ b], xs])
+      (.hof "listMap" [(x, t1)] [true] r' body [txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨xv, s3, vs'', hxv, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  unfold evalPrimArms at h3
+  simp only [seqOf, pure_bind] at h3
+  obtain ⟨ws, s4, hws, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+  obtain ⟨-, hxt⟩ := hrenv.lookup_unbound hx
+  have hΓ : ∀ n, (fun n => if (n == x) = true then Kind.any else Γ n) n ≠ Γ n → Γ n = .unbound := by
+    intro n hn
+    by_cases hnx : n = x
+    · subst hnx; exact hx
+    · simp [hnx] at hn
+  have step : ∀ y th s1 s2 w, Rep ty y th →
+      runM (applyValD d (.fn [(x, tx)] r [.return_ b] env) [y]) p s1 = .ok (w, s2) →
+      ∃ n tw, evalE tp n ((x, th) :: tenv) body = some tw ∧ Rep ty w tw := by
+    intro y th s1 s2 w hy hap
+    obtain ⟨d', s5, s6, w0, hd', hrun', rfl⟩ := apply_ret_inv hap
+    simp only [List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil] at hrun'
+    have hbind : RepB ty ((fun n => if (n == x) = true then Kind.any else Γ n) x) (coerce tx y) th :=
+      Or.inr (by simpa using RepK.coerce htx (RepK.any hy))
+    have hre := (hrenv.retarget hΓ).append (REnvK.cons hbind REnvK.nil)
+    obtain ⟨n, tw, he, hw⟩ := hb d' _ _ _ _ _ (hc.mono (by omega)) hre hrun'
+    refine ⟨n, tw, ?_, (RepK.coerce hr hw).rep⟩
+    rw [evalE_congr (LkEq.snoc hxt th)]; exact he
+  obtain ⟨N, tws, hN, hws'⟩ := map_elems (F := fun m th => evalE tp m ((x, th) :: tenv) body)
+    (fun n m th tw hnm h => evalE_mono hnm h) step hys hws
+  refine ⟨max n1 N + 1, chainOf tws, ?_, ?_⟩
+  · rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listMapT_chain, mapCells_chain, hN (max n1 N) (Nat.le_max_right _ _),
+      Option.map_some]
+  · exact RepK.mono hk ⟨Rep.list hws', ⟨tws, rfl⟩, ⟨ws, rfl⟩⟩
+
+/-- `rt.listFoldl((a, x) => body, init, xs)` is `list_foldl` of a lambda whose body is
+`return b`: two distinct parameters bound nowhere in the environment, the accumulator of its
+type's kind, the element of kind `any`. -/
+theorem ESimK.list_foldl {k : Kind} {a x : String} {ta tx r t1 t2 r' : Ty} {b init xs : Expr}
+    {body tinit txs : TExpr}
+    (ha : Γ a = .unbound) (hx : Γ x = .unbound) (hax : a ≠ x)
+    (htx : tyKindOk tx .any = true) (hta : tyKindOk ta (tyKind ta) = true)
+    (hr : tyKindOk r (tyKind ta) = true) (hk : (tyKind ta).le k = true)
+    (hi : ESimK ty Γ tp p ok (tyKind ta) init tinit)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else if (n == a) = true then tyKind ta else Γ n)
+      tp p ok (tyKind ta) b body) :
+    ESimK ty Γ tp p ok k (.prim .list_foldl [.lambda [(a, ta), (x, tx)] r [.return_ b], init, xs])
+      (.hof "listFoldl" [(a, t1), (x, t2)] [true, true] r' body [tinit, txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨iv, s3, vs'', hiv, hvs'', rfl⟩ := hof_mapM_cons hvs'
+  obtain ⟨xv, s4, vs3, hxv, hnil, rfl⟩ := hof_mapM_cons hvs''
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n0, tiv, htiv, hri⟩ := hi d env tenv _ _ iv (hc.mono (Nat.le_succ _)) hrenv hiv
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  unfold evalPrimArms at h3
+  simp only [seqOf, pure_bind] at h3
+  obtain ⟨-, hat⟩ := hrenv.lookup_unbound ha
+  obtain ⟨-, hxt⟩ := hrenv.lookup_unbound hx
+  have hΓ : ∀ n, (fun n => if (n == x) = true then Kind.any else if (n == a) = true then tyKind ta else Γ n) n
+      ≠ Γ n → Γ n = .unbound := by
+    intro n hn
+    by_cases hnx : n = x
+    · subst hnx; exact hx
+    · by_cases hna : n = a
+      · subst hna; exact ha
+      · simp [hnx, hna] at hn
+  have step : ∀ acc tacc y th s1 s2 w, RepK ty (tyKind ta) acc tacc → Rep ty y th →
+      runM (applyValD d (.fn [(a, ta), (x, tx)] r [.return_ b] env) [acc, y]) p s1 = .ok (w, s2) →
+      ∃ n tw, evalE tp n ((x, th) :: (a, tacc) :: tenv) body = some tw ∧ RepK ty (tyKind ta) w tw := by
+    intro acc tacc y th s1 s2 w hacc hy hap
+    obtain ⟨d', s5, s6, w0, hd', hrun', rfl⟩ := apply_ret_inv hap
+    simp only [List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil] at hrun'
+    have hba : RepB ty ((fun n => if (n == x) = true then Kind.any else if (n == a) = true then tyKind ta
+        else Γ n) a) (coerce ta acc) tacc :=
+      Or.inr (by simpa [hax] using RepK.coerce hta hacc)
+    have hbx : RepB ty ((fun n => if (n == x) = true then Kind.any else if (n == a) = true then tyKind ta
+        else Γ n) x) (coerce tx y) th :=
+      Or.inr (by simpa using RepK.coerce htx (RepK.any hy))
+    have hre := (hrenv.retarget hΓ).append (REnvK.cons hba (REnvK.cons hbx REnvK.nil))
+    obtain ⟨n, tw, he, hw⟩ := hb d' _ _ _ _ _ (hc.mono (by omega)) hre hrun'
+    refine ⟨n, tw, ?_, RepK.coerce hr hw⟩
+    rw [evalE_congr (LkEq.snoc2 hat hxt hax tacc th)]; exact he
+  obtain ⟨N, tv, hN, hv⟩ := fold_elems (F := fun m tacc th => evalE tp m ((x, th) :: (a, tacc) :: tenv) body)
+    (fun n m _ th tw hnm h => evalE_mono hnm h) step hys hri h3
+  refine ⟨max (max n0 n1) N + 1, tv, ?_, RepK.mono hk hv⟩
+  rw [evalE.eq_def]
+  simp only [paramName, ite_true, Option.bind_eq_bind]
+  rw [evalE_mono (by omega) htiv, evalE_mono (by omega) htxs]
+  have hne : (a == x) = false := by simpa using hax
+  simp only [Option.bind_some, hne, Bool.false_eq_true, ite_false, listFoldlT_chain, foldCells_chain]
+  exact hN _ (by omega)
+
+theorem Rep.opt_kok {o : Option Val} {t : TVal} (h : Rep ty (.opt o) t) : KOk .opt t := by
+  generalize hv : Val.opt o = v at h
+  cases h <;> first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩ | cases hv
+
+/-- One application of a one-parameter lambda whose body is `return b`, its parameter bound
+nowhere in the environment: the arrow's body, run with the parameter bound first, gives a value
+of the body's kind (the step of every loop below). -/
+theorem hof_step {kb : Kind} {x : String} {tx r : Ty} {b : Expr} {body : TExpr} {d : Nat}
+    {env : Eval.Env} {tenv : Env}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r kb = true)
+    (hc : CallsOK ty tp p ok (d + 1)) (hrenv : REnvK ty Γ env tenv)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok kb b body) :
+    ∀ y th s1 s2 w, Rep ty y th →
+      runM (applyValD d (.fn [(x, tx)] r [.return_ b] env) [y]) p s1 = .ok (w, s2) →
+      ∃ n tw, evalE tp n ((x, th) :: tenv) body = some tw ∧ RepK ty kb w tw := by
+  obtain ⟨-, hxt⟩ := hrenv.lookup_unbound hx
+  have hΓ : ∀ n, (fun n => if (n == x) = true then Kind.any else Γ n) n ≠ Γ n → Γ n = .unbound := by
+    intro n hn
+    by_cases hnx : n = x
+    · subst hnx; exact hx
+    · simp [hnx] at hn
+  intro y th s1 s2 w hy hap
+  obtain ⟨d', s5, s6, w0, hd', hrun', rfl⟩ := apply_ret_inv hap
+  simp only [List.zip_cons_cons, List.zip_nil_right, List.map_cons, List.map_nil] at hrun'
+  have hbind : RepB ty ((fun n => if (n == x) = true then Kind.any else Γ n) x) (coerce tx y) th :=
+    Or.inr (by simpa using RepK.coerce htx (RepK.any hy))
+  have hre := (hrenv.retarget hΓ).append (REnvK.cons hbind REnvK.nil)
+  obtain ⟨n, tw, he, hw⟩ := hb d' _ _ _ _ _ (hc.mono (by omega)) hre hrun'
+  refine ⟨n, tw, ?_, RepK.coerce hr hw⟩
+  rw [evalE_congr (LkEq.snoc hxt th)]; exact he
+
+/-- `rt.listFilter((x) => body, xs)` is `list_filter` of a lambda whose body is `return b`
+(`listFilterT`: `elems`, `Array.prototype.filter`, `sameKind`). -/
+theorem ESimK.list_filter {k : Kind} {x : String} {tx r t1 r' : Ty} {b xs : Expr} {body txs : TExpr}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r .any = true)
+    (hk : Kind.lst.le k = true)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok .any b body) :
+    ESimK ty Γ tp p ok k (.prim .list_filter [.lambda [(x, tx)] r [.return_ b], xs])
+      (.hof "listFilter" [(x, t1)] [true] r' body [txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨xv, s3, vs'', hxv, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  unfold evalPrimArms at h3
+  simp only [seqOf, pure_bind] at h3
+  obtain ⟨bs, s4, hbs, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+  unfold decideAll at hbs
+  have step := hof_step hx htx hr hc hrenv hb
+  obtain ⟨N, tws, hN, hpw⟩ := post_elems (F := fun m th => evalE tp m ((x, th) :: tenv) body)
+    (R := fun b tw => tw = TVal.bool b)
+    (fun n m th tw hnm h => evalE_mono hnm h)
+    (fun y th s1 s2 w hy hap => (step y th s1 s2 w hy hap).imp fun _ ⟨tw, he, hw⟩ => ⟨tw, he, hw.rep⟩)
+    (fun w tw _ _ b hw hp => by rw [boolOf_inv hp] at hw; exact Rep.bool_inv hw) hys hbs
+  obtain rfl := pw_bool hpw
+  obtain ⟨tzs, hz, hrz⟩ := filterL_bools _ hys bs (hN (max n1 N) (Nat.le_max_right _ _))
+  refine ⟨max n1 N + 1, chainOf tzs, ?_, ?_⟩
+  · rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listFilterT_chain, hz, Option.map_some]
+  · exact RepK.mono hk ⟨Rep.list hrz, ⟨tzs, rfl⟩, ⟨_, rfl⟩⟩
+
+/-- `rt.listFind((x) => body, xs)` is `list_find` of a lambda whose body is `return b`. -/
+theorem ESimK.list_find {k : Kind} {x : String} {tx r t1 r' : Ty} {b xs : Expr} {body txs : TExpr}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r .any = true)
+    (hk : Kind.opt.le k = true)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok .any b body) :
+    ESimK ty Γ tp p ok k (.prim .list_find [.lambda [(x, tx)] r [.return_ b], xs])
+      (.hof "listFind" [(x, t1)] [true] r' body [txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨xv, s3, vs'', hxv, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  unfold evalPrimArms at h3
+  simp only [seqOf, pure_bind] at h3
+  obtain ⟨bs, s4, hbs, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+  unfold decideAll at hbs
+  have step := hof_step hx htx hr hc hrenv hb
+  obtain ⟨N, tws, hN, hpw⟩ := post_elems (F := fun m th => evalE tp m ((x, th) :: tenv) body)
+    (R := fun b tw => tw = TVal.bool b)
+    (fun n m th tw hnm h => evalE_mono hnm h)
+    (fun y th s1 s2 w hy hap => (step y th s1 s2 w hy hap).imp fun _ ⟨tw, he, hw⟩ => ⟨tw, he, hw.rep⟩)
+    (fun w tw _ _ b hw hp => by rw [boolOf_inv hp] at hw; exact Rep.bool_inv hw) hys hbs
+  obtain rfl := pw_bool hpw
+  obtain ⟨tv, hz, hrz⟩ := findCells_bools _ hys bs (hN (max n1 N) (Nat.le_max_right _ _))
+  refine ⟨max n1 N + 1, tv, ?_, ?_⟩
+  · rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listFindT_chain, hz]
+  · exact RepK.mono hk ⟨hrz, Rep.opt_kok hrz, ⟨_, rfl⟩⟩
+
+/-- `rt.listFilterMap((x) => body, xs)` is `list_filter_map` of a lambda whose body is
+`return b`, of an `Option` type read at kind `opt`. -/
+theorem ESimK.list_filter_map {k : Kind} {x : String} {tx r t1 r' : Ty} {b xs : Expr} {body txs : TExpr}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r .opt = true)
+    (hk : Kind.lst.le k = true)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok .opt b body) :
+    ESimK ty Γ tp p ok k (.prim .list_filter_map [.lambda [(x, tx)] r [.return_ b], xs])
+      (.hof "listFilterMap" [(x, t1)] [true] r' body [txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨xv, s3, vs'', hxv, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  unfold evalPrimArms at h3
+  simp only [seqOf, pure_bind] at h3
+  obtain ⟨rs, s4, hrs, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+  have step := hof_step hx htx hr hc hrenv hb
+  obtain ⟨N, tws, hN, hpw⟩ := post_elems (F := fun m th => evalE tp m ((x, th) :: tenv) body)
+    (R := fun o tw => Rep ty (.opt o) tw)
+    (fun n m th tw hnm h => evalE_mono hnm h)
+    (fun y th s1 s2 w hy hap => (step y th s1 s2 w hy hap).imp fun _ ⟨tw, he, hw⟩ => ⟨tw, he, hw.rep⟩)
+    (fun w tw _ _ o hw hp => by rw [optOf_inv hp] at hw; exact hw) hys hrs
+  obtain ⟨tzs, hz, hrz⟩ := filterMapL_opts _ tys hpw (hN (max n1 N) (Nat.le_max_right _ _))
+  refine ⟨max n1 N + 1, chainOf tzs, ?_, ?_⟩
+  · rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listFilterMapT_chain, hz, Option.map_some]
+  · exact RepK.mono hk ⟨Rep.list hrz, ⟨tzs, rfl⟩, ⟨_, rfl⟩⟩
+
+/-- `rt.optionMapT((x) => body, o)` is `option_map` of a lambda whose body is `return b`, the
+option read at kind `opt` (a tagged object). -/
+theorem ESimK.option_map {k : Kind} {x : String} {tx r t1 r' : Ty} {b o : Expr} {body to : TExpr}
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r (tyKind r) = true)
+    (hk : Kind.opt.le k = true)
+    (ho : ESimK ty Γ tp p ok .opt o to)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok (tyKind r) b body) :
+    ESimK ty Γ tp p ok k (.prim .option_map [.lambda [(x, tx)] r [.return_ b], o])
+      (.hof "optionMapT" [(x, t1)] [true] r' body [to]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv (by decide) (by decide) hrun
+  obtain ⟨fv, s2, vs', hf, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨ov, s3, vs'', hov, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, tov, htov, hro⟩ := ho d env tenv _ _ ov (hc.mono (Nat.le_succ _)) hrenv hov
+  obtain ⟨hrep, -, ⟨oo, rfl⟩⟩ := hro
+  unfold evalPrimArms at h3
+  simp only [optOf, pure_bind] at h3
+  have step := hof_step hx htx hr hc hrenv hb
+  cases hrep with
+  | optNone =>
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h3
+    refine ⟨n1 + 1, .obj (some "none") [], ?_, RepK.mono hk ⟨Rep.optNone, Or.inl rfl, ⟨_, rfl⟩⟩⟩
+    rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind, htov, Option.bind_some, optionMapTT]
+  | optSome ha =>
+    rename_i a ta
+    dsimp only at h3
+    obtain ⟨w, s4, hw, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+    obtain ⟨n2, tw, he, hrw⟩ := step a ta _ _ w ha hw
+    refine ⟨max n1 n2 + 1, .obj (some "some") [("val", tw)], ?_,
+      RepK.mono hk ⟨Rep.optSome hrw.rep, Or.inr ⟨_, rfl⟩, ⟨_, rfl⟩⟩⟩
+    rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htov]
+    simp only [Option.bind_some, optionMapTT, evalE_mono (Nat.le_max_right n1 n2) he]
+    rfl
+
+/-- `rt.listAll(xs, (x) => body)` and `rt.listAny(xs, (x) => body)`: `list_all` and
+`list_any` of a lambda whose body is `return b` (the runtime stops at the first element that
+decides; the IR applies the lambda to every element, so where the IR succeeds every application
+the runtime makes succeeds). -/
+theorem ESimK.list_all_any {k : Kind} {x : String} {tx r t1 r' : Ty} {b xs : Expr} {body txs : TExpr}
+    {op : Prim} {f : String} (hop : (op = .list_all ∧ f = "listAll") ∨ (op = .list_any ∧ f = "listAny"))
+    (hx : Γ x = .unbound) (htx : tyKindOk tx .any = true) (hr : tyKindOk r .any = true)
+    (hk : Kind.any.le k = true)
+    (hxs : ESimK ty Γ tp p ok .lst xs txs)
+    (hb : ESimK ty (fun n => if (n == x) = true then .any else Γ n) tp p ok .any b body) :
+    ESimK ty Γ tp p ok k (.prim op [xs, .lambda [(x, tx)] r [.return_ b]])
+      (.hof f [(x, t1)] [true] r' body [txs]) := by
+  intro d env tenv s s' v hc hrenv hrun
+  cases d with
+  | zero => exact (depth0_expr hrun).elim
+  | succ d =>
+  have hnb : op ≠ .bool_and ∧ op ≠ .bool_or := by rcases hop with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
+  obtain ⟨vs, s1, hm, h3⟩ := ir_prim_inv hnb.1 hnb.2 hrun
+  obtain ⟨xv, s2, vs', hxv, hvs', rfl⟩ := hof_mapM_cons hm
+  obtain ⟨fv, s3, vs'', hf, hnil, rfl⟩ := hof_mapM_cons hvs'
+  obtain rfl := hof_mapM_nil hnil
+  obtain ⟨rfl, rfl⟩ := hof_lam_run hf
+  obtain ⟨n1, txv, htxs, hrx⟩ := hxs d env tenv _ _ xv (hc.mono (Nat.le_succ _)) hrenv hxv
+  obtain ⟨hrep, ⟨tys, rfl⟩, ⟨ys, rfl⟩⟩ := hrx
+  have hys := Rep.list_chain hrep
+  have step := hof_step hx htx hr hc hrenv hb
+  have post : ∀ {s s' : EvalState} {bs : List Bool},
+      runM (decideAll (applyValD d) (.fn [(x, tx)] r [.return_ b] env) ys) p s = .ok (bs, s') →
+      ∃ N, ∀ m, N ≤ m → tys.mapM (fun th => evalE tp m ((x, th) :: tenv) body) = some (bs.map .bool) := by
+    intro s s' bs hbs
+    unfold decideAll at hbs
+    obtain ⟨N, tws, hN, hpw⟩ := post_elems (F := fun m th => evalE tp m ((x, th) :: tenv) body)
+      (R := fun b tw => tw = TVal.bool b)
+      (fun n m th tw hnm h => evalE_mono hnm h)
+      (fun y th s1 s2 w hy hap => (step y th s1 s2 w hy hap).imp fun _ ⟨tw, he, hw⟩ => ⟨tw, he, hw.rep⟩)
+      (fun w tw _ _ b hw hp => by rw [boolOf_inv hp] at hw; exact Rep.bool_inv hw) hys hbs
+    obtain rfl := pw_bool hpw
+    exact ⟨N, hN⟩
+  rcases hop with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · unfold evalPrimArms at h3
+    simp only [seqOf, pure_bind] at h3
+    obtain ⟨bs, s4, hbs, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+    obtain ⟨N, hN⟩ := post hbs
+    refine ⟨max n1 N + 1, .bool (bs.all id), ?_, RepK.mono hk (RepK.any (Rep.bool _))⟩
+    rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listAllT_chain,
+      allCells_bools _ tys bs (hN (max n1 N) (Nat.le_max_right _ _)), Option.map_some]
+  · unfold evalPrimArms at h3
+    simp only [seqOf, pure_bind] at h3
+    obtain ⟨bs, s4, hbs, h5⟩ := runM_bind_inv _ _ _ _ _ _ h3
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h5
+    obtain ⟨N, hN⟩ := post hbs
+    refine ⟨max n1 N + 1, .bool (bs.any id), ?_, RepK.mono hk (RepK.any (Rep.bool _))⟩
+    rw [evalE.eq_def]
+    simp only [paramName, ite_true, Option.bind_eq_bind]
+    rw [evalE_mono (by omega) htxs]
+    simp only [Option.bind_some, listAnyT_chain,
+      anyCells_bools _ tys bs (hN (max n1 N) (Nat.le_max_right _ _)), Option.map_some]
+
 theorem chkEs_len {cx : CCx} : ∀ {ts : List TExpr} {es : List Expr}, chkEs cx ts es = true →
     ts.length = es.length
   | [], [], _ => rfl
@@ -579,7 +957,7 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
                have h' : (Except.ok (_, s) : Res Val) = .ok (v, s') := hrun
                have h5 := Except.ok.inj h'
                obtain ⟨rfl, rfl⟩ := Prod.mk.inj h5
-               rcases hw with ⟨hu, -⟩ | hw
+               rcases hw with ⟨hu, -, -⟩ | hw
                · cases hu
                exact ⟨1, t, by simpa [evalE] using ht, RepK.mono hle hw⟩)
     · cases h
@@ -612,6 +990,7 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         | lst => simp [bigFits] at hfit
         | jarr => simp [bigFits] at hfit
         | opt => simp [bigFits] at hfit
+        | unbound => simp [bigFits] at hfit
       · rename_i s1 s2 hx
         rw [hx]
         simp only [Bool.and_eq_true, beq_iff_eq] at h
@@ -771,7 +1150,7 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           | union => cases hc
     · cases h
   | k, .prim op as, t, h => by
-    simp only [chkE] at h
+    rw [chkE.eq_def] at h; simp only at h
     split at h
     -- an unsigned fixed-width primitive
     · rename_i w o
@@ -1439,8 +1818,51 @@ theorem chkE_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
           exact ⟨m + 1, _, by simp [evalE, ha], Rep.exOk hw⟩
         · obtain ⟨rfl, -⟩ := arms_except_error h3
           exact ⟨m + 1, _, by simp [evalE, ha], Rep.exErr hw⟩
+      -- a runtime function with an arrow written in place (`Hof.lean`)
+      · rename_i f ps us rt body targs hx
+        rw [hx]
+        split at h
+        · rename_i x tx r b xs x' t1 txs
+          simp only [Bool.and_eq_true, Bool.or_eq_true] at h
+          obtain ⟨⟨⟨⟨hus, hxx⟩, hxk⟩, htx⟩, h⟩ := h
+          simp only [beq_iff_eq] at hus hxx hxk
+          subst hus hxx
+          rcases h with ((((h | h) | h) | h) | h) <;>
+            obtain ⟨⟨⟨⟨⟨hop, hf⟩, hr⟩, hk⟩, hxs⟩, hb⟩ := h <;>
+            simp only [decide_eq_true_eq] at hop <;> simp only [beq_iff_eq] at hf <;> subst hop hf
+          · exact ESimK.list_map hxk htx hr hk (chkE_sim hT hG .lst xs txs hxs)
+              (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+          · exact ESimK.list_filter hxk htx hr hk (chkE_sim hT hG .lst xs txs hxs)
+              (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+          · exact ESimK.list_find hxk htx hr hk (chkE_sim hT hG .lst xs txs hxs)
+              (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+          · exact ESimK.list_filter_map hxk htx hr hk (chkE_sim hT hG .lst xs txs hxs)
+              (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+          · exact ESimK.option_map hxk htx hr hk (chkE_sim hT hG .opt xs txs hxs)
+              (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+        · rename_i xs x tx r b x' t1 txs _
+          simp only [Bool.and_eq_true] at h
+          obtain ⟨⟨⟨⟨⟨⟨⟨⟨hus, hxx⟩, hxk⟩, htx⟩, hr⟩, hk⟩, hxs⟩, hb⟩, hop⟩ := h
+          simp only [beq_iff_eq] at hus hxx hxk
+          simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hop
+          subst hus hxx
+          exact ESimK.list_all_any hop hxk htx hr hk (chkE_sim hT hG .lst xs txs hxs)
+            (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else cx.kind n }) hT hG _ b body hb)
+        · rename_i a ta x tx r b init xs a' t1 x' t2 tinit txs
+          simp only [Bool.and_eq_true] at h
+          obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hop, hf⟩, hus⟩, haa⟩, hxx⟩, hax⟩, hak⟩, hxk⟩, htx⟩, hta⟩, hr⟩, hk⟩, hi⟩, hxs⟩, hb⟩ := h
+          simp only [decide_eq_true_eq] at hop
+          simp only [beq_iff_eq] at hf hus haa hxx hak hxk
+          simp only [bne_iff_ne, ne_eq] at hax
+          subst hop hf hus haa hxx
+          exact ESimK.list_foldl hak hxk hax htx hta hr hk (chkE_sim hT hG _ init tinit hi)
+            (chkE_sim hT hG .lst xs txs hxs)
+            (chkE_sim (cx := { cx with kind := fun n => if n == x then .any else if n == a then tyKind ta else cx.kind n })
+              hT hG _ b body hb)
+        · cases h
       · cases h
   | _, .apply .., _, h | _, .lambda .., _, h => by simp [chkE] at h
+termination_by _ e _ _ => sizeOf e
 
 theorem chkEs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     ∀ (es : List Expr) (ts : List TExpr), chkEs cx ts es = true →
@@ -1466,6 +1888,7 @@ theorem chkEs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     refine ⟨max n1 n2 + 1, tv :: tvs, ?_, RepL.cons hrv hrs⟩
     simp [evalEs, a1, a2]
   | [], _ :: _, h | _ :: _, [], h => by simp [chkEs] at h
+termination_by es _ _ => sizeOf es
 
 theorem chkEsK_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     ∀ (ks : List Kind) (es : List Expr) (ts : List TExpr), chkEsK cx ks ts es = true →
@@ -1492,6 +1915,7 @@ theorem chkEsK_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     simp [evalEs, a1, a2]
   | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by
     simp [chkEsK] at h
+termination_by _ es _ _ => sizeOf es
 
 theorem chkFs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     ∀ (fs : List (String × Expr)) (ps : List (String × TExpr)), chkFs cx ps fs = true →
@@ -1520,6 +1944,7 @@ theorem chkFs_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
     refine ⟨max n1 n2 + 1, _, ?_, RepF.cons hnt hrv hrf⟩
     simp [evalProps, a1, a2]
   | [], _ :: _, h | _ :: _, [], h => by simp [chkFs] at h
+termination_by fs _ _ => sizeOf fs
 end
 set_option maxHeartbeats 200000
 
@@ -1828,8 +2253,8 @@ theorem chkS_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
   | .declare n t0, s, h => by
     cases s with
     | letD m t' =>
-      simp only [chkS, beq_iff_eq] at h
-      subst h
+      simp only [chkS, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at h
+      obtain ⟨rfl, hn⟩ := h
       refine StmtSim.single ?_
       intro d env tenv s s' fl hk hr hrun
       cases d with
@@ -1838,7 +2263,7 @@ theorem chkS_sim {cx : CCx} (hT : cx.types = ty) (hG : SigOk p cx) :
         simp only [execStmtD] at hrun
         obtain ⟨u, s0, htick, h2⟩ := runM_bind_inv _ _ _ _ _ _ hrun
         obtain ⟨rfl, rfl⟩ := runM_pure_ok h2
-        exact ⟨1, _, rfl, RFlowK.next (REnvK.cons (Or.inl ⟨rfl, rfl⟩) hr)⟩
+        exact ⟨1, _, rfl, RFlowK.next (REnvK.cons (Or.inl ⟨rfl, rfl, hn⟩) hr)⟩
     | _ => simp [chkS] at h
   | .assign ts, s, h => by
     cases s with

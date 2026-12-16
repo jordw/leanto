@@ -636,12 +636,12 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   if o.validate then validateRef.set true
   -- TypeScript keeps the conversions between lists and arrays (`seqKinds`, Lower/Basic.lean)
-  let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := langCode == "ts") | return 1
+  let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := ["ts", "rb"].contains langCode) | return 1
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
   let loweredMods := mods
   let (mods, verdicts) ← if !o.validate then pure (mods, none) else
-    match ← validateModule mod (seqKinds := langCode == "ts") with
+    match ← validateModule mod (seqKinds := ["ts", "rb"].contains langCode) with
     | none => return 1
     | some (vs, plain) =>
       IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"
@@ -679,11 +679,11 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   stages := stages.push ("renameTyVars", mods)
   -- Java, Go and Rust options nest natively, and TypeScript's are tagged objects at every
   -- type (runtime.ts, "Lists and options"): no boxed `Option`s (IR.lean)
-  let mods := if ["ts", "java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  let mods := if ["ts", "rb", "java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
   stages := stages.push ("eraseOptionBoxes", mods)
   -- TypeScript's lists are linked: a loop walks one by the list itself, not by an index
   -- (Leanto/IR/ListCursors.lean)
-  let mods := if langCode == "ts" then Leanto.IR.ListCursors.run mods else mods
+  let mods := if ["ts", "rb"].contains langCode then Leanto.IR.ListCursors.run mods else mods
   stages := stages.push ("ListCursors (Leanto/IR/ListCursors.lean)", mods)
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
   stages := stages.push ("dropUnitLets", mods)
@@ -705,7 +705,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- (not TypeScript, whose lists are the IR's cons cells: `::` is O(1) already, and a
   -- builder would make a list an array)
   let mods := if langCode == "rs" || langCode == "ts" then mods else Leanto.IR.InPlace.inPlace
-    { strings := true } mods
+    { strings := true, lists := langCode != "rb" } mods
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved

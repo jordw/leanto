@@ -52,6 +52,7 @@ partial def callsE : TExpr → List Name
   | .paren e | .un _ e | .member e _ | .prop e _ | .cast e _ | .asConst e | .kv1 _ e
   | .inn _ e | .tagOf e | .bigintOf e => callsE e
   | .opq _ as _ => as.flatMap callsE
+  | .hof _ _ _ _ b as => callsE b ++ as.flatMap callsE
   | .gcall _ as => as.flatMap callsE
   | .spread e | .nonnull e => callsE e
   | .bin _ a b | .index a b => callsE a ++ callsE b
@@ -77,6 +78,22 @@ open Leanto.IR Leanto.Backend.TS in
 mutual
 /-- The first reason a body is outside the subset that is visible without running the translator. -/
 partial def blockerE (p : Leanto.IR.Prim → Bool) : Expr → Option String
+  -- a lambda written in place as the function of `list_map`, `list_foldl` (`Check.chkE`)
+  | .prim .list_map [.lambda [(_, tx)] r b, xs] =>
+    match b with
+    | [.return_ e] =>
+      if !Check.tyKindOk tx .any then some "an inline lambda of list_map: element of a list, array or fixed-width type"
+      else if !Check.tyKindOk r (Check.tyKind r) then some "an inline lambda of list_map: result of a float or function type"
+      else blockerE p e <|> blockerE p xs
+    | _ => some "an inline lambda of list_map with a block body"
+  | .prim .list_foldl [.lambda [(_, ta), (_, tx)] r b, init, xs] =>
+    match b with
+    | [.return_ e] =>
+      if !Check.tyKindOk tx .any then some "an inline lambda of list_foldl: element of a list, array or fixed-width type"
+      else if !(Check.tyKindOk ta (Check.tyKind ta) && Check.tyKindOk r (Check.tyKind ta)) then
+        some "an inline lambda of list_foldl: accumulator of a float or function type"
+      else blockerE p e <|> blockerE p init <|> blockerE p xs
+    | _ => some "an inline lambda of list_foldl with a block body"
   | .lambda .. => some "a local function value (lambda)"
   | .apply .. => some "a local function value (apply)"
   | .prim op as => if p op then as.findSome? (blockerE p) else some s!"primitive {repr op}"

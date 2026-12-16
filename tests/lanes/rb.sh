@@ -1,5 +1,6 @@
 # Lane rb: ruby -wc over the generated Ruby (no warnings: tests/rb/gen and the
-# API JSON tree tests/rb/apigen), the Minitest behaviour tests with warnings on
+# API JSON tree tests/rb/apigen), the printed function bodies parsed back by
+# Prism to the trees they were printed from (tests/rb-ast), the Minitest behaviour tests with warnings on
 # (among them tests/rb/apicodec_test.rb, the API JSON codecs against Lean's
 # vectors), rbs validate over the generated signatures (the tests under RBS's
 # runtime type checks: lane rbs), then tests/rb/host (Lean names that collide
@@ -16,6 +17,12 @@ for f in $(find tests/rb/gen tests/rb/apigen -name "*.rb" | sort); do
   if [ -n "$out" ]; then echo "$out"; status=1; fi
 done
 [ $status = 0 ]
+step "rb: the printed function bodies parse back (Prism) to the trees they were printed from (tests/rb-ast, Leanto/Backend/RubyAst.lean)"
+# generate Fixtures once more with the tree log on (LEANTO_RB_AST_LOG: no effect on the output); every body
+# as printed and fully parenthesised must parse to the same syntax tree, parentheses dropped
+rastd="$S/rb-ast"; rm -rf "$rastd"; mkdir -p "$rastd"
+(cd /work/dev && LEANTO_RB_AST_LOG="$rastd/ast.log" lake exe leanto gen Fixtures --to rb --out "$rastd/gen" >/dev/null)
+ruby tests/rb-ast/parse_back.rb "$rastd/ast.log"
 step "minitest"
 # (tests/rb/apicodec_test.rb loads the API JSON tree, whose runtime differs from
 # tests/rb/gen's (--json api adds the API helpers), and one process refuses two

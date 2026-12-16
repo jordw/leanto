@@ -95,49 +95,17 @@ theorem equiv_orderedKeyOfKind (kind k : Val) : Equiv (orderedKeyOfKind kind k) 
   all_goals first | exact equiv_pure _ | exact equiv_throw _
 
 
-/-! ## Heap helpers: the state is read, the fuel is not used -/
-
-theorem equiv_readMap (h : Nat) : Equiv (readMap h) := by
-  intro p s k _
-  unfold readMap
-  rw [runM_bind_ok get _ p s s s (runM_get p s),
-    runM_bind_ok get _ p (shiftS s k) (shiftS s k) (shiftS s k) (runM_get p _)]
-  rw [show (shiftS s k).heap[h]? = s.heap[h]? from rfl]
-  cases s.heap[h]? <;> rfl
-
-theorem equiv_readTMap (h : Nat) : Equiv (readTMap h) := by
-  intro p s k _
-  unfold readTMap
-  rw [runM_bind_ok get _ p s s s (runM_get p s),
-    runM_bind_ok get _ p (shiftS s k) (shiftS s k) (shiftS s k) (runM_get p _)]
-  rw [show (shiftS s k).tree[h]? = s.tree[h]? from rfl]
-  cases s.tree[h]? <;> rfl
-
-theorem runM_newMap (m : Std.HashMap Key Val) (p : Program) (s : EvalState) :
-    runM (newMap m) p s = .ok (.map s.next, { s with heap := s.heap.insert s.next m, next := s.next + 1 }) := rfl
-
-theorem equiv_newMap (m : Std.HashMap Key Val) : Equiv (newMap m) := by
-  intro p s k _
-  rw [runM_newMap, runM_newMap]
-  simp [shiftS, shiftR]
-
-theorem runM_newTMap (m : Std.TreeMap Key Val Key.cmp) (p : Program) (s : EvalState) :
-    runM (newTMap m) p s = .ok (.tmap s.next, { s with tree := s.tree.insert s.next m, next := s.next + 1 }) := rfl
-
-theorem equiv_newTMap (m : Std.TreeMap Key Val Key.cmp) : Equiv (newTMap m) := by
-  intro p s k _
-  rw [runM_newTMap, runM_newTMap]
-  simp [shiftS, shiftR]
+/-! ## Maps: values, read without the state -/
 
 theorem equiv_mapOf (v : Val) : Equiv (mapOf v) := by
   unfold mapOf; repeat' split
-  all_goals first | exact equiv_readMap _ | exact equiv_throw _
+  all_goals first | exact equiv_pure _ | exact equiv_throw _
 
 theorem equiv_tmapOf (v : Val) : Equiv (tmapOf v) := by
   unfold tmapOf; repeat' split
-  all_goals first | exact equiv_readTMap _ | exact equiv_throw _
+  all_goals first | exact equiv_pure _ | exact equiv_throw _
 
-theorem equiv_mapKeyOf (m : Std.HashMap Key Val) (kv : Val) : Equiv (mapKeyOf m kv) := by
+theorem equiv_mapKeyOf (m : Std.HashMap.Raw Key Val) (kv : Val) : Equiv (mapKeyOf m kv) := by
   unfold mapKeyOf
   exact equiv_bind (equiv_keyOf _) (fun _ => equiv_pure _)
 
@@ -360,8 +328,6 @@ macro "solve_equiv_leaf" : tactic => `(tactic| first
   | exact equiv_orderedKeyOfKind _ _
   | exact equiv_mapKeyOf _ _
   | exact equiv_keyEqM _ _
-  | exact equiv_newMap _
-  | exact equiv_newTMap _
   | exact equiv_refuse _ _
   | exact equiv_failWith _)
 

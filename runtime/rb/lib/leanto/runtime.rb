@@ -63,6 +63,59 @@ module Leanto
     # `Some.new(nil)` and `none` is nil. Other `Option`s are not boxed.
     Some = Data.define(:value)
 
+    # Lists and options as the Core IR has them (docs/design.md §3.3). Inside
+    # generated code a Lean `List` is an immutable chain of cons cells ending
+    # in `nil`, the empty list: `x :: xs` is O(1) and shares `xs`. An `Option`
+    # is `NONE` or `Some.new(v)` at every type, nested ones included. A Lean
+    # `Array` is a Ruby `Array`. Host code sees arrays and nil-or-value (boxed
+    # in `Some` where the value can be nil), as before: exported functions
+    # convert at the boundary (`list_in`, `list_out`, `opt_in`, `opt_out`, …).
+    # Nothing here recurses along a list: a list of any length is built,
+    # compared, hashed and printed in a loop.
+    class Cons
+      attr_reader :head, :tail
+
+      def initialize(head, tail)
+        @head = head
+        @tail = tail
+      end
+
+      # Two lists are equal when they have equal elements, in order (`==` on
+      # the elements; `eql?` and `hash` agree with `eql?` on them).
+      def ==(other) = Rt.list_eq(self, other) { |a, b| a == b }
+
+      def eql?(other) = Rt.list_eq(self, other) { |a, b| a.eql?(b) }
+
+      def hash
+        h = 7
+        c = self
+        while c
+          h = (h * 31 + c.head.hash) & 0xFFFF_FFFF_FFFF
+          c = c.tail
+        end
+        h
+      end
+
+      # The elements, in order.
+      def to_a = Rt.array_of_list(self)
+
+      def inspect = "list#{to_a.inspect}"
+
+      alias to_s inspect
+    end
+
+    # `none`, at every type.
+    class OptNone
+      def inspect = "none"
+
+      alias to_s inspect
+    end
+    NONE = OptNone.new.freeze
+
+    # (what `map_get` reads for a key not there: no value is this object)
+    ABSENT = Object.new.freeze
+    private_constant :ABSENT
+
     # One version of a map (docs/design.md §3.4, "Map updates"). The newest
     # version of a line of updates holds the entries in a Hash; an update
     # changes that Hash in place, hands it to the new version and leaves the
@@ -453,6 +506,407 @@ module Leanto
 
     module_function
 
+    # Lists (see `Cons`). The IR applies its list primitives to arrays too
+    # (`Array.map` is `list_map`), keeping the kind of the sequence
+    # (Leanto/IR/EvalPrim.lean, `seqOf`): so does each function here, by
+    # `is_a?(Array)`.
+
+    # `h :: t`.
+    def cons(h, t) = t.is_a?(Array) ? [h, *t] : Cons.new(h, t)
+
+    # `[a, b, c]`.
+    def list(*xs) = list_of_array(xs)
+
+    # `a :: b :: t`: the elements, then the tail (last).
+    def list_to(*xs)
+      t = xs.pop
+      return xs.concat(t) if t.is_a?(Array)
+
+      i = xs.length - 1
+      while i >= 0
+        t = Cons.new(xs[i], t)
+        i -= 1
+      end
+      t
+    end
+
+    # The list of an array's elements, in order (each by the block, if given).
+    def list_of_array(xs)
+      l = nil
+      i = xs.length - 1
+      if block_given?
+        while i >= 0
+          l = Cons.new(yield(xs[i]), l)
+          i -= 1
+        end
+      else
+        while i >= 0
+          l = Cons.new(xs[i], l)
+          i -= 1
+        end
+      end
+      l
+    end
+
+    # The elements of a list, in order, as a new array (each by the block, if given).
+    def array_of_list(l)
+      out = []
+      if block_given?
+        while l
+          out << yield(l.head)
+          l = l.tail
+        end
+      else
+        while l
+          out << l.head
+          l = l.tail
+        end
+      end
+      out
+    end
+
+    # The elements of a sequence (a list or an array) as an array: the array itself.
+    def seq_a(xs) = xs.is_a?(Array) ? xs : array_of_list(xs)
+
+    # A sequence bound at an `Array` type, or at a `List` type: the IR turns a list into
+    # an array there, and back (`Eval.coerce`, Leanto/IR/Eval.lean).
+    def as_array(xs) = xs.is_a?(Array) ? xs : array_of_list(xs)
+
+    def as_list(xs) = xs.is_a?(Array) ? list_of_array(xs) : xs
+
+    # The elements `ys` (an array) as a sequence of the kind of `like`.
+    def same_kind(like, ys) = like.is_a?(Array) ? ys : list_of_array(ys)
+
+    # Whether two lists have the same elements by the block, in order.
+    def list_eq(a, b)
+      return false unless b.nil? || b.is_a?(Cons)
+
+      while a && b
+        return true if a.equal?(b)
+        return false unless yield(a.head, b.head)
+
+        a = a.tail
+        b = b.tail
+      end
+      a.nil? && b.nil?
+    end
+
+    # `List.toArray` and `Array.toList`: one primitive, which turns an array
+    # into a list and a list into an array.
+    def array_to_list(xs) = xs.is_a?(Array) ? list_of_array(xs) : array_of_list(xs)
+
+    # `Array.toListAppend xs acc`: the elements of `xs` before `acc`.
+    def array_to_list_aux(xs, acc)
+      return seq_a(xs) + acc if acc.is_a?(Array)
+
+      a = seq_a(xs)
+      i = a.length - 1
+      while i >= 0
+        acc = Cons.new(a[i], acc)
+        i -= 1
+      end
+      acc
+    end
+
+    def list_length(xs)
+      return xs.length if xs.is_a?(Array)
+
+      n = 0
+      while xs
+        n += 1
+        xs = xs.tail
+      end
+      n
+    end
+
+    def list_is_empty(xs) = xs.is_a?(Array) ? xs.empty? : xs.nil?
+
+    def list_reverse(xs)
+      return xs.reverse if xs.is_a?(Array)
+
+      out = nil
+      while xs
+        out = Cons.new(xs.head, out)
+        xs = xs.tail
+      end
+      out
+    end
+
+    # `xs ++ ys`: a list unless both are arrays; the cells of `xs` are copied,
+    # `ys` is shared.
+    def list_append(xs, ys)
+      return xs + ys if xs.is_a?(Array) && ys.is_a?(Array)
+
+      ys = list_of_array(ys) if ys.is_a?(Array)
+      return ys if xs.nil?
+
+      array_to_list_aux(xs, ys)
+    end
+
+    def list_head(xs)
+      if xs.is_a?(Array)
+        xs.empty? ? NONE : Some.new(xs[0])
+      else
+        xs.nil? ? NONE : Some.new(xs.head)
+      end
+    end
+
+    def list_last(xs)
+      return (xs.empty? ? NONE : Some.new(xs[-1])) if xs.is_a?(Array)
+      return NONE if xs.nil?
+
+      xs = xs.tail while xs.tail
+      Some.new(xs.head)
+    end
+
+    def list_head_d(xs, d)
+      if xs.is_a?(Array)
+        xs.empty? ? d : xs[0]
+      else
+        xs.nil? ? d : xs.head
+      end
+    end
+
+    # The element at `i`, or nil past the end.
+    def list_nth(xs, i)
+      return xs[i] if xs.is_a?(Array) && i < xs.length
+      return nil if xs.is_a?(Array)
+
+      while xs && i.positive?
+        xs = xs.tail
+        i -= 1
+      end
+      xs&.head
+    end
+
+    # `xs[i]!`: out of range, Lean panics (a message, then continues) and
+    # returns `default`; here it returns `default`.
+    def list_get_bang(inst, xs, i) = i < list_length(xs) ? list_nth(xs, i) : inst.default
+
+    # `List.take`/`drop`: a count past the end (even a bignum, which
+    # `Array#take` rejects) takes or drops everything.
+    def list_take(n, xs)
+      return (n >= xs.length ? xs : xs.take(n)) if xs.is_a?(Array)
+
+      out = []
+      while xs && n.positive?
+        out << xs.head
+        xs = xs.tail
+        n -= 1
+      end
+      list_of_array(out)
+    end
+
+    def list_dropn(n, xs)
+      return (n >= xs.length ? [] : xs.drop(n)) if xs.is_a?(Array)
+
+      while xs && n.positive?
+        xs = xs.tail
+        n -= 1
+      end
+      xs
+    end
+
+    # `List.range n`: `[0, 1, …, n - 1]`.
+    def list_range(n)
+      l = nil
+      i = n - 1
+      while i >= 0
+        l = Cons.new(i, l)
+        i -= 1
+      end
+      l
+    end
+
+    def list_replicate(n, a)
+      l = nil
+      n.times { l = Cons.new(a, l) }
+      l
+    end
+
+    # `List.zip` stops at the shorter sequence; the result is a list of pairs.
+    def list_zip(xs, ys)
+      a = seq_a(xs)
+      b = seq_a(ys)
+      n = [a.length, b.length].min
+      out = nil
+      i = n - 1
+      while i >= 0
+        out = Cons.new([a[i], b[i]].freeze, out)
+        i -= 1
+      end
+      out
+    end
+
+    # `List.zipIdx xs n`: each element with its index plus `n`.
+    def list_zip_idx(xs, n) = same_kind(xs, seq_a(xs).each_with_index.map { |x, i| [x, i + n].freeze })
+
+    # `List.eraseIdx`: out of range leaves the list unchanged.
+    def list_erase_idx(xs, i)
+      a = seq_a(xs)
+      return xs if i >= a.length
+
+      same_kind(xs, a[0...i] + a[(i + 1)..])
+    end
+
+    def list_contains(xs, x)
+      if xs.is_a?(Array)
+        xs.include?(x)
+      else
+        while xs
+          return true if xs.head == x
+
+          xs = xs.tail
+        end
+        false
+      end
+    end
+
+    def list_sum(xs)
+      return xs.sum if xs.is_a?(Array)
+
+      s = 0
+      while xs
+        s += xs.head
+        xs = xs.tail
+      end
+      s
+    end
+
+    # The higher-order primitives take the function as a block: a single
+    # expression is written as one (`{ |x| x + 1 }`), any other function is
+    # passed with `&`.
+    def list_map(xs)
+      return xs.map { |x| yield(x) } if xs.is_a?(Array)
+
+      out = []
+      while xs
+        out << yield(xs.head)
+        xs = xs.tail
+      end
+      list_of_array(out)
+    end
+
+    # `List.mapIdx`/`Array.mapIdx`: the block gets each element's index.
+    def list_map_idx(xs) = same_kind(xs, seq_a(xs).each_with_index.map { |x, i| yield(i, x) })
+
+    def list_filter(xs) = same_kind(xs, seq_a(xs).select { |x| yield(x) })
+
+    # `List.filterMap`: the block gives an option.
+    def list_filter_map(xs)
+      out = []
+      seq_a(xs).each do |x|
+        y = yield(x)
+        out << y.value unless y.equal?(NONE)
+      end
+      same_kind(xs, out)
+    end
+
+    def list_foldl(init, xs)
+      acc = init
+      if xs.is_a?(Array)
+        xs.each { |x| acc = yield(acc, x) }
+      else
+        while xs
+          acc = yield(acc, xs.head)
+          xs = xs.tail
+        end
+      end
+      acc
+    end
+
+    # `List.foldr f init xs`: from the right, without recursion.
+    def list_foldr(init, xs) = seq_a(xs).reverse_each.reduce(init) { |acc, x| yield(x, acc) }
+
+    def list_all(xs)
+      if xs.is_a?(Array)
+        xs.all? { |x| yield(x) }
+      else
+        while xs
+          return false unless yield(xs.head)
+
+          xs = xs.tail
+        end
+        true
+      end
+    end
+
+    def list_any(xs)
+      if xs.is_a?(Array)
+        xs.any? { |x| yield(x) }
+      else
+        while xs
+          return true if yield(xs.head)
+
+          xs = xs.tail
+        end
+        false
+      end
+    end
+
+    def list_find(xs)
+      if xs.is_a?(Array)
+        xs.each { |x| return Some.new(x) if yield(x) }
+      else
+        while xs
+          return Some.new(xs.head) if yield(xs.head)
+
+          xs = xs.tail
+        end
+      end
+      NONE
+    end
+
+    # `List.partition`: the pair of the kept and the others.
+    def list_partition(xs)
+      yes, no = seq_a(xs).partition { |x| yield(x) }
+      [same_kind(xs, yes), same_kind(xs, no)].freeze
+    end
+
+    # `List.zipWith` stops at the shorter sequence; the kind is `xs`'s.
+    def list_zip_with(xs, ys)
+      a = seq_a(xs)
+      b = seq_a(ys)
+      same_kind(xs, (0...[a.length, b.length].min).map { |i| yield(a[i], b[i]) })
+    end
+
+    # The cursors of a loop over a sequence (`IR.cursorize`; on a list the
+    # cursor is the list from the position on: Leanto/IR/ListCursors.lean).
+    def list_done(xs, i) = xs.is_a?(Array) ? i >= xs.length : list_dropn(i, xs).nil?
+
+    def list_at(xs, i) = xs.is_a?(Array) ? xs[i] : list_nth(xs, i)
+
+    def list_drop(xs, i) = list_dropn(i, xs)
+
+    # Options (see `NONE`).
+    def opt(v) = Some.new(v)
+
+    def option_get_d(o, d) = o.equal?(NONE) ? d : o.value
+
+    def option_map(o) = o.equal?(NONE) ? NONE : Some.new(yield(o.value))
+
+    # The boundary with host code: an exported function's arguments come in
+    # (`*_in`) and its result goes out (`*_out`), each element by the block.
+    def list_in(xs, &) = list_of_array(xs, &)
+
+    def list_out(xs, &) = xs.is_a?(Array) ? (block_given? ? xs.map(&) : xs) : array_of_list(xs, &)
+
+    # An option whose value is never nil: `nil` is none.
+    def opt_in(v) = v.nil? ? NONE : Some.new(block_given? ? yield(v) : v)
+
+    def opt_out(o) = o.equal?(NONE) ? nil : (block_given? ? yield(o.value) : o.value)
+
+    # An option whose value can be nil (`Option (Option α)`, `Option Unit`):
+    # boxed in `Some` for host code.
+    def boxed_in(v) = v.nil? ? NONE : (block_given? ? Some.new(yield(v.value)) : v)
+
+    def boxed_out(o) = o.equal?(NONE) ? nil : (block_given? ? Some.new(yield(o.value)) : o)
+
+    # A map's keys and values, each pair by the block (a `PMap` or a frozen Hash).
+    def map_conv(m) = PMap.new(m.to_h.to_h { |k, v| yield(k, v) })
+
+    def tmap_conv(m) = TreeMap.of(m.entries.map { |k, v| yield(k, v) })
+
     # `Nat` subtraction truncates at zero: `3 - 5 = 0`.
     def nat_sub(a, b) = a > b ? a - b : 0
 
@@ -510,27 +964,7 @@ module Leanto
 
     def int_to_nat(a) = a.negative? ? 0 : a
 
-    # `List.filterMap`. Not `Array#filter_map`, which also drops `false`.
-    def filter_map(f, xs)
-      xs.each_with_object([]) do |x, out|
-        y = f.(x)
-        out << y unless y.nil?
-      end
-    end
-
-    # `List.zip` and `List.zipWith` stop at the shorter list (`Array#zip`
-    # pads with nil).
-    def zip(xs, ys) = xs.take(ys.length).each_with_index.map { |x, i| [x, ys[i]] }
-
-    def zip_with(f, xs, ys) = xs.take(ys.length).each_with_index.map { |x, i| f.(x, ys[i]) }
-
-    # `List.take`/`drop`: a count past the end (even a bignum, which `Array#take`
-    # rejects) takes or drops everything.
-    def take(n, xs) = n >= xs.length ? xs : xs.take(n)
-
-    def drop(n, xs) = n >= xs.length ? [] : xs.drop(n)
-
-    # `List.eraseIdx`: out of range leaves the list unchanged.
+    # `Array.eraseIdx`: out of range leaves the array unchanged.
     def erase_idx(xs, i)
       return xs if i >= xs.length
 
@@ -545,7 +979,7 @@ module Leanto
     # are kept (`split` with a negative limit, which still maps `""` to `[]`),
     # and the separator is matched literally (`split(" ")` would split on runs
     # of whitespace).
-    def string_split_on(s, sep) = sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1)
+    def string_split_on(s, sep) = list_of_array(sep.empty? || s.empty? ? [s] : s.split(Regexp.new(Regexp.escape(sep)), -1))
 
     # String positions (`String.Pos`): UTF-8 byte offsets, as in Lean, and a
     # Ruby string's own bytes (`getbyte`, `byteslice`: O(1) per character).
@@ -600,10 +1034,10 @@ module Leanto
       i = q
       while i < s.bytesize
         c = char_at(s, i)
-        return i if p.(c)
+        return Some.new(i) if p.(c)
         i += c.bytesize
       end
-      nil
+      NONE
     end
 
     # `revFind?` and `Pos.revFind?`: the last position before `q` (a valid
@@ -613,14 +1047,14 @@ module Leanto
       while i.positive?
         i -= 1
         i -= 1 while i.positive? && !char_start?(s, i)
-        return i if p.(char_at(s, i))
+        return Some.new(i) if p.(char_at(s, i))
       end
-      nil
+      NONE
     end
 
     # `find?` and `Pos.find` with a string: where `pat` first occurs at or
     # after `q` (a valid position; the empty string occurs at `q`).
-    def string_find_str(s, pat, q) = s.byteindex(pat, q)
+    def string_find_str(s, pat, q) = (i = s.byteindex(pat, q)).nil? ? NONE : Some.new(i)
 
     # `String.contains` with a string pattern (the empty one occurs everywhere).
     def string_contains(s, p) = s.include?(p)
@@ -648,23 +1082,9 @@ module Leanto
       val
     end
 
-    # `List.foldr f init xs`: from the right, without recursion.
-    def list_foldr(f, init, xs) = xs.reverse_each.reduce(init) { |acc, x| f.(x, acc) }
-
-    # `List.mapIdx`/`Array.mapIdx`: `f` gets each element's index.
-    def list_map_idx(f, xs) = xs.each_with_index.map { |x, i| f.(i, x) }.freeze
-
-    # `List.zipIdx xs n`: each element with its index plus `n`.
-    def list_zip_idx(xs, n) = xs.each_with_index.map { |x, i| [x, i + n].freeze }.freeze
-
-    def head_d(xs, d) = xs.empty? ? d : xs[0]
-
-    # `xs[i]!`: out of range, Lean panics (a message, then continues) and
-    # returns `default`; here it returns `default`.
-    def get_bang(inst, xs, i) = i < xs.length ? xs[i] : inst.default
-
     # `Array.set!`: out of range leaves the array unchanged.
     def array_set(xs, i, v)
+      xs = seq_a(xs)
       return xs if i >= xs.length
 
       xs.dup.tap { |out| out[i] = v }
@@ -674,12 +1094,15 @@ module Leanto
     # decides which): in place, returning the array. A frozen one (a
     # decoder's, or one host code froze, passed to a consuming function) is
     # copied first, once: the copy is the array updated in place from then on.
-    def push_owned(xs, x) = (xs.frozen? ? xs.dup : xs) << x
+    # Leanto/Own.lean makes `xs ++ [x]` of a list this too: a list is never updated in
+    # place, and stays a list.
+    def push_owned(xs, x) = xs.is_a?(Array) ? (xs.frozen? ? xs.dup : xs) << x : list_append(xs, Cons.new(x, nil))
 
     # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
     def append_owned(xs, ys) = (xs.frozen? ? xs.dup : xs).concat(ys)
 
     def array_set_owned(xs, i, v)
+      return array_set(xs, i, v) unless xs.is_a?(Array)
       return xs if i >= xs.length
 
       xs = xs.dup if xs.frozen?
@@ -740,35 +1163,6 @@ module Leanto
     # booleans or strings (which are never updated in place).
     def consumable?(v) = !(v.nil? || v == true || v == false || v.is_a?(Numeric) || v.is_a?(Symbol) || v.is_a?(String))
 
-    def option_map(f, o) = o.nil? ? nil : f.(o)
-
-    def get_d(o, d) = o.nil? ? d : o
-
-    # The primitives on boxed `Option`s (`Some`).
-    def option_get_d_boxed(o, d) = o.nil? ? d : o.value
-
-    def option_map_boxed_in(f, o) = o.nil? ? nil : f.(o.value)
-
-    def option_map_boxed_out(f, o) = o.nil? ? nil : Some.new(f.(o))
-
-    def option_map_boxed_both(f, o) = o.nil? ? nil : Some.new(f.(o.value))
-
-    def list_find_boxed(p, xs)
-      xs.each { |x| return Some.new(x) if p.(x) }
-      nil
-    end
-
-    def list_head_boxed(xs) = xs.empty? ? nil : Some.new(xs[0])
-
-    def list_last_boxed(xs) = xs.empty? ? nil : Some.new(xs[-1])
-
-    def list_filter_map_boxed(f, xs)
-      xs.each_with_object([]) do |x, out|
-        y = f.(x)
-        out << y.value unless y.nil?
-      end
-    end
-
     # `Std.HashMap` with keys of a builtin type (compared by value). An
     # update returns a new map and the argument keeps its entries, as in Lean
     # (see `PMap`). Operations whose result depends on iteration order are not
@@ -779,7 +1173,7 @@ module Leanto
 
     def map_insert_if_new(m, k, v) = m.key?(k) ? m : map_insert(m, k, v)
 
-    def map_get(m, k) = m[k]
+    def map_get(m, k) = (v = m.fetch(k, ABSENT)).equal?(ABSENT) ? NONE : Some.new(v)
 
     def map_get_present(m, k) = m.fetch(k)
 
@@ -794,18 +1188,10 @@ module Leanto
 
     def map_is_empty(m) = m.empty?
 
-    # `m.alter k f`, for values that are never nil.
+    # `m.alter k f`: `f` takes and gives an option.
     def map_alter(m, k, f)
-      v = f.(m[k])
-      v.nil? ? map_erase(m, k) : map_insert(m, k, v)
-    end
-
-    # `m[k]?` and `m.alter k f` for values that can be nil.
-    def map_get_boxed(m, k) = m.key?(k) ? Some.new(m[k]) : nil
-
-    def map_alter_boxed(m, k, f)
-      v = f.(map_get_boxed(m, k))
-      v.nil? ? map_erase(m, k) : map_insert(m, k, v.value)
+      v = f.(map_get(m, k))
+      v.equal?(NONE) ? map_erase(m, k) : map_insert(m, k, v.value)
     end
 
     def map_modify(m, k, f) = m.key?(k) ? map_insert(m, k, f.(m[k])) : m
@@ -827,7 +1213,7 @@ module Leanto
     # `HashMap.ofList`/`insertMany`: on a repeated key, the last value.
     def map_of_list(kvs) = map_insert_many({}, kvs)
 
-    def map_insert_many(m, kvs) = kvs.empty? ? m : PMap.update(m, kvs)
+    def map_insert_many(m, kvs) = (kvs = seq_a(kvs)).empty? ? m : PMap.update(m, kvs)
 
     # `Std.HashSet α` is a map from `α` to nil.
     def set_filter(p, m) = PMap.new(m.to_h.select { |k, _| p.(k) })
@@ -838,20 +1224,20 @@ module Leanto
 
     def set_of_list(xs) = set_insert_many({}, xs)
 
-    def set_insert_many(m, xs) = xs.empty? ? m : PMap.update(m, xs.map { |x| [x, nil] })
+    def set_insert_many(m, xs) = (xs = seq_a(xs)).empty? ? m : PMap.update(m, xs.map { |x| [x, nil] })
 
     def set_eq(a, b) = a.size == b.size && a.keys.all? { |k| b.key?(k) }
 
     # The entries in Ruby's order: only used where Lean's order cannot matter.
-    def map_keys(m) = m.keys.freeze
+    def map_keys(m) = list_of_array(m.keys)
 
-    def map_to_list(m) = m.to_a.freeze
+    def map_to_list(m) = list_of_array(m.to_a) { |kv| kv.freeze }
 
-    def map_values(m) = m.values.freeze
+    def map_values(m) = list_of_array(m.values)
 
     # `Array` functions with a `start`/`stop` range: `stop` is clamped to the
     # size, and an empty range does nothing.
-    def array_range(xs, start, stop) = start < [stop, xs.length].min ? xs[start...[stop, xs.length].min] : []
+    def array_range(xs, start, stop) = (xs = seq_a(xs)) && start < [stop, xs.length].min ? xs[start...[stop, xs.length].min] : []
 
     def array_foldl(f, init, xs, start, stop) = array_range(xs, start, stop).reduce(init) { |acc, x| f.(acc, x) }
 
@@ -864,26 +1250,39 @@ module Leanto
     def array_extract(xs, start, stop) = array_range(xs, start, stop)
 
     # `Array.eraseIdx!`: out of range, Lean panics and returns `default` (#[]).
-    def array_erase_idx_bang(xs, i) = i < xs.length ? erase_idx(xs, i) : []
+    def array_erase_idx_bang(xs, i) = (xs = seq_a(xs)) && i < xs.length ? erase_idx(xs, i) : []
 
     # `Array.modify`: out of range leaves the array unchanged.
     def array_modify(xs, i, f)
+      xs = seq_a(xs)
       return xs if i >= xs.length
 
       xs.dup.tap { |out| out[i] = f.(xs[i]) }
     end
 
-    def array_get_d(xs, i, d) = i < xs.length ? xs[i] : d
+    def array_get_d(xs, i, d) = (xs = seq_a(xs)) && i < xs.length ? xs[i] : d
+
+    # `Array.size`, `push`, `xs[i]` and `array_own` (Leanto/Own.lean) where the
+    # builder does not know `xs` is an array (it may be a list: `arrayOf`).
+    def array_size(xs) = xs.is_a?(Array) ? xs.length : list_length(xs)
+
+    def array_push(xs, v) = [*seq_a(xs), v]
+
+    def array_get(xs, i) = xs.is_a?(Array) ? xs[i] : list_nth(xs, i)
+
+    def array_own(xs) = xs.is_a?(Array) ? xs.dup : xs
 
     # `List.mergeSort`, the same algorithm as Lean's (so the result is the
     # same even when `le` is not a total preorder): split after `(n + 1) / 2`,
     # merge taking from the left when `le x y`. Stable.
-    def list_merge_sort(xs, le)
+    def list_merge_sort(xs, le) = same_kind(xs, merge_sort(seq_a(xs), le))
+
+    def merge_sort(xs, le)
       return xs if xs.length < 2
 
       mid = (xs.length + 1) / 2
-      l = list_merge_sort(xs[0...mid], le)
-      r = list_merge_sort(xs[mid..], le)
+      l = merge_sort(xs[0...mid], le)
+      r = merge_sort(xs[mid..], le)
       out = []
       i = j = 0
       while i < l.length && j < r.length
@@ -941,6 +1340,12 @@ module Leanto
     # strings and structures in it, so that nothing can change it.
     def frozen(v)
       case v
+      when Cons
+        c = v
+        while c
+          frozen(c.head)
+          c = c.tail
+        end
       when Array then v.each { |x| frozen(x) }
       when Data then v.to_h.each_value { |x| frozen(x) }
       end
@@ -1855,7 +2260,7 @@ module Leanto
       r.equal?(m.root) ? m : TreeMap.new(r)
     end
 
-    def tmap_get(m, k) = TreeMap.find(m.root, k)&.value
+    def tmap_get(m, k) = (n = TreeMap.find(m.root, k)).nil? ? NONE : Some.new(n.value)
 
     def tmap_get_d(m, k, d)
       n = TreeMap.find(m.root, k)
@@ -1868,11 +2273,11 @@ module Leanto
 
     def tmap_is_empty(m) = m.root.nil?
 
-    def tmap_to_list(m) = m.entries.freeze
+    def tmap_to_list(m) = list_of_array(m.entries) { |kv| kv.freeze }
 
-    def tmap_keys(m) = m.entries.map(&:first).freeze
+    def tmap_keys(m) = list_of_array(m.entries.map(&:first))
 
-    def tmap_values(m) = m.entries.map(&:last).freeze
+    def tmap_values(m) = list_of_array(m.entries.map(&:last))
 
     def tmap_foldl(f, init, m) = m.entries.reduce(init) { |acc, (k, v)| f.(acc, k, v) }
 
@@ -1890,13 +2295,13 @@ module Leanto
 
     def tmap_set_any(m, f) = m.entries.any? { |k, _| f.(k) }
 
-    def tmap_of_list(_kind, kvs) = TreeMap.of(kvs)
+    def tmap_of_list(_kind, kvs) = TreeMap.of(seq_a(kvs))
 
-    def tmap_set_of_list(_kind, xs) = TreeMap.of(xs.map { |x| [x, nil] })
+    def tmap_set_of_list(_kind, xs) = TreeMap.of(seq_a(xs).map { |x| [x, nil] })
 
-    def tmap_min_key(m) = m.root && TreeMap.walk_min(m.root).key
+    def tmap_min_key(m) = m.root ? Some.new(TreeMap.walk_min(m.root).key) : NONE
 
-    def tmap_max_key(m) = m.root && TreeMap.walk_max(m.root).key
+    def tmap_max_key(m) = m.root ? Some.new(TreeMap.walk_max(m.root).key) : NONE
 
     # `Std.TreeMap κ ν`: an array of [key, value] pairs in key order (strictly
     # increasing keys, on decode).
