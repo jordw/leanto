@@ -438,11 +438,6 @@ def goSToFloat : Nat → Int → Float
   | 64, i => (Int64.ofInt i).toFloat
   | _, _ => 0
 
-/-- The runtime's float is the Lean one: equal, or both a NaN (the runtime returns its one canonical
-NaN; Lean's `Float` result may carry another payload or sign, which `Float` equality does not see
-and no backend's value distinguishes). -/
-def FDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
-
 /-- A host comparison `g` denotes the IR closure `f` on the elements of `xs`: wherever the IR applies
 `f` to two of them and gets a Boolean, it is `g` of them. -/
 def DenotesLe (ap : Val → List Val → EvalM Val) (p : Program) (f : Val) (xs : List Val)

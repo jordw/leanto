@@ -33,6 +33,11 @@ def rustLinkedPrims : List Prim := [
   .string_to_list, .panic_unless, .list_get_bang, .array_size, .list_is_empty, .char_val,
   .enum_eq, .panic, .option_is_some, .list_find, .list_partition, .list_foldr, .list_zip, .list_zip_with,
   .list_filter_map, .array_set, .array_modify, .string_intercalate] ++
+  -- the float operations that are IEEE's own, through the runtime's canonical-NaN wrappers (not
+  -- `pow`, `round`, `min`, `max`, `of_nat`, `of_int`, `to_string`, the `to_int*` / `to_uint*` conversions)
+  ([FloatPrim.add, .sub, .mul, .div, .neg, .abs, .sqrt, .floor, .ceil, .eq, .lt, .le, .is_nan, .is_inf,
+    .to_bits, .of_bits, .from_uint8, .from_uint16, .from_uint32, .from_uint64, .from_int8, .from_int16,
+    .from_int32, .from_int64].map fun o => Prim.float o) ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op)

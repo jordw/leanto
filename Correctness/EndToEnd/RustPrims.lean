@@ -60,6 +60,9 @@ What each operator of the generated Rust calls:
 
 namespace Correctness.EndToEnd
 
+-- the equation lemmas of `RustLink` (one match arm per primitive) cost more than the default limit
+set_option maxHeartbeats 1000000
+
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval Correctness.EndToEnd.UInt
 open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustStr
   Correctness.Runtime.RustFmt
@@ -286,6 +289,191 @@ def BoolUn (op : Prim) (rt : Bool → Bool) : Prop :=
 def BoolBin (op : Prim) (rt : Bool → Bool → Bool) : Prop :=
   ∀ (a b : Bool) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
     runM (evalPrim ap op [.bool a, .bool b]) p s = .ok (v, s') → v = .bool (rt a b)
+
+/-! ### Floats: `f64` is IEEE 754 binary64, as Lean's `Float` -/
+
+-- model: a Rust `f64` is a Lean `Float`: both are IEEE 754-2019 binary64 (the Reference, "Numeric
+-- types": "f64 ... IEEE 754-2008 binary64"). `a + b`, `a - b`, `a * b`, `a / b` and `-x` are the IEEE
+-- operations, round to nearest even, as Lean's `Float` instances compute (C's double arithmetic);
+-- `==`, `<`, `<=` are the IEEE comparisons (`PartialEq` and `PartialOrd` for `f64`: a NaN is unequal
+-- and unordered), as `Float.beq`, `<`, `≤`; `f64::floor`, `ceil`, `abs`, `sqrt` are the exact IEEE
+-- operations, as `Float.floor`, `Float.ceil`, `Float.abs`, `Float.sqrt`; `is_nan` and `is_infinite`
+-- (an infinity of either sign) are `Float.isNaN` and `Float.isInf`; `to_bits` and `from_bits` are the
+-- IEEE 754 encoding, as `Float.toBits` and `Float.ofBits`; `n as f64` for an integer is the
+-- round-to-nearest-even conversion (the Reference, "Numeric cast"), as `UIntN.toFloat`, `IntN.toFloat`.
+-- model: `canon`'s test, `(r.to_bits() & 0x7fff…) > 0x7ff0…`, holds exactly for a NaN: in the IEEE 754
+-- binary64 encoding a NaN has all exponent bits set and a non-zero fraction, so its magnitude bits
+-- exceed those of infinity. `canon r` is the one canonical NaN for a NaN and `r` otherwise.
+def rsCanonNaN : Float := Float.ofBits 0x7ff8000000000000
+
+/- source: runtime/rs/rt.rs
+fn canon(r: f64) -> f64 {
+    if (r.to_bits() & 0x7fff_ffff_ffff_ffff) > 0x7ff0_0000_0000_0000 {
+        f64::from_bits(0x7ff8000000000000)
+    } else {
+        r
+    }
+}
+-/
+def rsFloatCanon (r : Float) : Float := if r.isNaN then rsCanonNaN else r
+
+/- source: runtime/rs/rt.rs
+pub fn float_add(a: f64, b: f64) -> f64 {
+    canon(a + b)
+}
+-/
+def rsFloatAdd (a b : Float) : Float := rsFloatCanon (a + b)
+/- source: runtime/rs/rt.rs
+pub fn float_sub(a: f64, b: f64) -> f64 {
+    canon(a - b)
+}
+-/
+def rsFloatSub (a b : Float) : Float := rsFloatCanon (a - b)
+/- source: runtime/rs/rt.rs
+pub fn float_mul(a: f64, b: f64) -> f64 {
+    canon(a * b)
+}
+-/
+def rsFloatMul (a b : Float) : Float := rsFloatCanon (a * b)
+/- source: runtime/rs/rt.rs
+pub fn float_div(a: f64, b: f64) -> f64 {
+    canon(a / b)
+}
+-/
+def rsFloatDiv (a b : Float) : Float := rsFloatCanon (a / b)
+/- source: runtime/rs/rt.rs
+pub fn float_abs(x: f64) -> f64 {
+    canon(x.abs())
+}
+-/
+def rsFloatAbs (x : Float) : Float := rsFloatCanon (Float.abs x)
+/- source: runtime/rs/rt.rs
+pub fn float_sqrt(x: f64) -> f64 {
+    canon(x.sqrt())
+}
+-/
+def rsFloatSqrt (x : Float) : Float := rsFloatCanon (Float.sqrt x)
+/- source: runtime/rs/rt.rs
+pub fn float_neg(x: f64) -> f64 {
+    canon(-x)
+}
+-/
+def rsFloatNeg (x : Float) : Float := rsFloatCanon (Float.neg x)
+/- source: runtime/rs/rt.rs
+pub fn float_floor(x: f64) -> f64 {
+    canon(x.floor())
+}
+-/
+def rsFloatFloor (x : Float) : Float := rsFloatCanon (Float.floor x)
+/- source: runtime/rs/rt.rs
+pub fn float_ceil(x: f64) -> f64 {
+    canon(x.ceil())
+}
+-/
+def rsFloatCeil (x : Float) : Float := rsFloatCanon (Float.ceil x)
+/- source: runtime/rs/rt.rs
+pub fn float_of_bits(bits: u64) -> f64 {
+    canon(f64::from_bits(bits))
+}
+-/
+def rsFloatOfBits (n : UInt64) : Float := rsFloatCanon (Float.ofBits n)
+def rsFloatToBits (x : Float) : UInt64 := x.toBits
+def rsFloatIsNaN (x : Float) : Bool := x.isNaN
+def rsFloatIsInf (x : Float) : Bool := x.isInf
+
+/- source: runtime/rs/rt.rs
+pub fn float_from_int8(n: i8) -> f64 { n as f64 }
+-/
+/- source: runtime/rs/rt.rs
+pub fn float_from_int16(n: i16) -> f64 { n as f64 }
+-/
+/- source: runtime/rs/rt.rs
+pub fn float_from_int32(n: i32) -> f64 { n as f64 }
+-/
+/- source: runtime/rs/rt.rs
+pub fn float_from_int64(n: i64) -> f64 { n as f64 }
+-/
+def rsSToFloat : Nat → Int → Float
+  | 8, i => (Int8.ofInt i).toFloat
+  | 16, i => (Int16.ofInt i).toFloat
+  | 32, i => (Int32.ofInt i).toFloat
+  | 64, i => (Int64.ofInt i).toFloat
+  | _, _ => 0
+def rsUToFloat : Nat → Nat → Float
+  | 8, n => (UInt8.ofNat n).toFloat
+  | 16, n => (UInt16.ofNat n).toFloat
+  | 32, n => (UInt32.ofNat n).toFloat
+  | 64, n => (UInt64.ofNat n).toFloat
+  | _, _ => 0
+
+/-- The runtime's float is the Lean one: equal, or both a NaN (the runtime returns its one canonical
+NaN; Lean's `Float` result may carry another payload or sign, which `Float` equality does not see
+and no backend's value distinguishes). -/
+def FDen (x y : Float) : Prop := x = y ∨ (x.isNaN = true ∧ y.isNaN = true)
+
+/-- A binary float primitive is the runtime's `f`, assuming the canonical NaN is a NaN. -/
+def RFBin (op : FloatPrim) (f : Float → Float → Float) : Prop :=
+  rsCanonNaN.isNaN = true → ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a, .float b]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a b) r
+
+/-- A unary float primitive is the runtime's `f`. -/
+def RFUn (op : FloatPrim) (f : Float → Float) : Prop :=
+  rsCanonNaN.isNaN = true → ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → ∃ r, v = .float r ∧ FDen (f a) r
+
+/-- A float comparison is the host's `f`. -/
+def RFRel (op : FloatPrim) (f : Float → Float → Bool) : Prop :=
+  ∀ (a b : Float) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a, .float b]) p s = .ok (v, s') → v = .bool (f a b)
+
+/-- A float predicate is the host's `f`. -/
+def RFPred (op : FloatPrim) (f : Float → Bool) : Prop :=
+  ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.float a]) p s = .ok (v, s') → v = .bool (f a)
+
+/-- `n as f64` for a `uN`. -/
+def RFromU (w : Nat) (op : FloatPrim) : Prop :=
+  ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.uint w n]) p s = .ok (v, s') → v = .float (rsUToFloat w n)
+
+/-- `float_from_intN`. -/
+def RFromS (w : Nat) (op : FloatPrim) : Prop :=
+  ∀ (i : Int) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.float op) [.sint w i]) p s = .ok (v, s') → v = .float (rsSToFloat w i)
+
+/-- The link of a float primitive (the others are not linked). -/
+def RustLinkF : FloatPrim → Prop
+  | .to_bits => ∀ (a : Float) (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.float .to_bits) [.float a]) p s = .ok (v, s') → v = .uint 64 (rsFloatToBits a).toNat
+  | .of_bits => rsCanonNaN.isNaN = true → ∀ (n : Nat) (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val),
+      runM (evalPrim ap (.float .of_bits) [.uint 64 n]) p s = .ok (v, s') →
+      ∃ r, v = .float r ∧ FDen (rsFloatOfBits (UInt64.ofNat n)) r
+  | .from_uint8 => RFromU 8 .from_uint8
+  | .from_uint16 => RFromU 16 .from_uint16
+  | .from_uint32 => RFromU 32 .from_uint32
+  | .from_uint64 => RFromU 64 .from_uint64
+  | .from_int8 => RFromS 8 .from_int8
+  | .from_int16 => RFromS 16 .from_int16
+  | .from_int32 => RFromS 32 .from_int32
+  | .from_int64 => RFromS 64 .from_int64
+  | .add => RFBin .add rsFloatAdd
+  | .sub => RFBin .sub rsFloatSub
+  | .mul => RFBin .mul rsFloatMul
+  | .div => RFBin .div rsFloatDiv
+  | .neg => RFUn .neg rsFloatNeg
+  | .abs => RFUn .abs rsFloatAbs
+  | .sqrt => RFUn .sqrt rsFloatSqrt
+  | .floor => RFUn .floor rsFloatFloor
+  | .ceil => RFUn .ceil rsFloatCeil
+  | .eq => RFRel .eq (fun a b => Float.beq a b)
+  | .lt => RFRel .lt (fun a b => decide (a < b))
+  | .le => RFRel .le (fun a b => decide (a ≤ b))
+  | .is_nan => RFPred .is_nan rsFloatIsNaN
+  | .is_inf => RFPred .is_inf rsFloatIsInf
+  | _ => False
 
 /-- The link of each primitive (`False` for one not linked). -/
 def RustLink : Prim → Prop
@@ -545,6 +733,7 @@ def RustLink : Prim → Prop
       (p : Program) (s s' : EvalState) (v : Val),
       runM (evalPrim ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s = .ok (v, s') →
       v = .str (strIntercalate sep xs)
+  | .float op => RustLinkF op
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1841,6 +2030,280 @@ theorem link_option_map : RustLink .option_map := by
     show _ = Val.opt (some (g a))
     rw [this]
 
+theorem rs_fden_canon {r : Float} (hn : rsCanonNaN.isNaN = true) : FDen (rsFloatCanon r) r := by
+  unfold rsFloatCanon
+  by_cases h : r.isNaN = true
+  · rw [if_pos h]; exact Or.inr ⟨hn, h⟩
+  · rw [if_neg h]; exact Or.inl rfl
+
+theorem rs_float_add_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .add) [.float a, .float b]) p s = .ok (.float (a + b), s) := by rfl
+
+theorem link_float_add : RustLink (.float .add) := by
+  show RustLinkF .add
+  simp only [RustLinkF, RFBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_add_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatAdd; exact rs_fden_canon hn⟩
+
+theorem rs_float_sub_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .sub) [.float a, .float b]) p s = .ok (.float (a - b), s) := by rfl
+
+theorem link_float_sub : RustLink (.float .sub) := by
+  show RustLinkF .sub
+  simp only [RustLinkF, RFBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_sub_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatSub; exact rs_fden_canon hn⟩
+
+theorem rs_float_mul_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .mul) [.float a, .float b]) p s = .ok (.float (a * b), s) := by rfl
+
+theorem link_float_mul : RustLink (.float .mul) := by
+  show RustLinkF .mul
+  simp only [RustLinkF, RFBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_mul_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatMul; exact rs_fden_canon hn⟩
+
+theorem rs_float_div_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .div) [.float a, .float b]) p s = .ok (.float (a / b), s) := by rfl
+
+theorem link_float_div : RustLink (.float .div) := by
+  show RustLinkF .div
+  simp only [RustLinkF, RFBin]
+  intro hn a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_div_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatDiv; exact rs_fden_canon hn⟩
+
+theorem rs_float_abs_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .abs) [.float a]) p s = .ok (.float (Float.abs a), s) := by rfl
+
+theorem link_float_abs : RustLink (.float .abs) := by
+  show RustLinkF .abs
+  simp only [RustLinkF, RFUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_abs_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatAbs; exact rs_fden_canon hn⟩
+
+theorem rs_float_sqrt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .sqrt) [.float a]) p s = .ok (.float (Float.sqrt a), s) := by rfl
+
+theorem link_float_sqrt : RustLink (.float .sqrt) := by
+  show RustLinkF .sqrt
+  simp only [RustLinkF, RFUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_sqrt_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatSqrt; exact rs_fden_canon hn⟩
+
+theorem rs_float_floor_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .floor) [.float a]) p s = .ok (.float (Float.floor a), s) := by rfl
+
+theorem link_float_floor : RustLink (.float .floor) := by
+  show RustLinkF .floor
+  simp only [RustLinkF, RFUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_floor_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatFloor; exact rs_fden_canon hn⟩
+
+theorem rs_float_ceil_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .ceil) [.float a]) p s = .ok (.float (Float.ceil a), s) := by rfl
+
+theorem link_float_ceil : RustLink (.float .ceil) := by
+  show RustLinkF .ceil
+  simp only [RustLinkF, RFUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_ceil_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatCeil; exact rs_fden_canon hn⟩
+
+theorem rs_float_neg_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .neg) [.float a]) p s = .ok (.float (Float.neg a), s) := by rfl
+
+theorem link_float_neg : RustLink (.float .neg) := by
+  show RustLinkF .neg
+  simp only [RustLinkF, RFUn]
+  intro hn a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_neg_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  refine ⟨_, h.symm, ?_⟩
+  unfold rsFloatNeg
+  exact rs_fden_canon hn
+
+theorem rs_float_eq_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .eq) [.float a, .float b]) p s = .ok (.bool (Float.beq a b), s) := by rfl
+
+theorem link_float_eq : RustLink (.float .eq) := by
+  show RustLinkF .eq
+  simp only [RustLinkF, RFRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_eq_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_lt_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .lt) [.float a, .float b]) p s = .ok (.bool (decide (a < b)), s) := by rfl
+
+theorem link_float_lt : RustLink (.float .lt) := by
+  show RustLinkF .lt
+  simp only [RustLinkF, RFRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_lt_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_le_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a b : Float) :
+    runM (evalPrimArms ap (.float .le) [.float a, .float b]) p s = .ok (.bool (decide (a ≤ b)), s) := by rfl
+
+theorem link_float_le : RustLink (.float .le) := by
+  show RustLinkF .le
+  simp only [RustLinkF, RFRel]
+  intro a b ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_le_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_is_nan_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .is_nan) [.float a]) p s = .ok (.bool (a.isNaN), s) := by rfl
+
+theorem link_float_is_nan : RustLink (.float .is_nan) := by
+  show RustLinkF .is_nan
+  simp only [RustLinkF, RFPred]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_is_nan_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_is_inf_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .is_inf) [.float a]) p s = .ok (.bool (a.isInf), s) := by rfl
+
+theorem link_float_is_inf : RustLink (.float .is_inf) := by
+  show RustLinkF .is_inf
+  simp only [RustLinkF, RFPred]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_is_inf_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_to_bits_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (a : Float) :
+    runM (evalPrimArms ap (.float .to_bits) [.float a]) p s = .ok (.uint 64 (Float.toBits a).toNat, s) := by rfl
+theorem link_float_to_bits : RustLink (.float .to_bits) := by
+  show RustLinkF .to_bits
+  simp only [RustLinkF]
+  intro a ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_to_bits_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_of_bits_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .of_bits) [.uint 64 n]) p s = .ok (.float (Float.ofBits (UInt64.ofNat n)), s) := by rfl
+theorem link_float_of_bits : RustLink (.float .of_bits) := by
+  show RustLinkF .of_bits
+  simp only [RustLinkF]
+  intro hn n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_of_bits_run] at h
+  have h := (Prod.mk.inj (Except.ok.inj h)).1
+  exact ⟨_, h.symm, by unfold rsFloatOfBits; exact rs_fden_canon hn⟩
+
+theorem rs_float_from_uint8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint8) [.uint 8 n]) p s = .ok (.float (rsUToFloat 8 n), s) := by rfl
+theorem link_float_from_uint8 : RustLink (.float .from_uint8) := by
+  show RustLinkF .from_uint8
+  simp only [RustLinkF, RFromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_uint8_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_int8_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int8) [.sint 8 i]) p s = .ok (.float (rsSToFloat 8 i), s) := by rfl
+theorem link_float_from_int8 : RustLink (.float .from_int8) := by
+  show RustLinkF .from_int8
+  simp only [RustLinkF, RFromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_int8_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_uint16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint16) [.uint 16 n]) p s = .ok (.float (rsUToFloat 16 n), s) := by rfl
+theorem link_float_from_uint16 : RustLink (.float .from_uint16) := by
+  show RustLinkF .from_uint16
+  simp only [RustLinkF, RFromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_uint16_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_int16_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int16) [.sint 16 i]) p s = .ok (.float (rsSToFloat 16 i), s) := by rfl
+theorem link_float_from_int16 : RustLink (.float .from_int16) := by
+  show RustLinkF .from_int16
+  simp only [RustLinkF, RFromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_int16_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_uint32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint32) [.uint 32 n]) p s = .ok (.float (rsUToFloat 32 n), s) := by rfl
+theorem link_float_from_uint32 : RustLink (.float .from_uint32) := by
+  show RustLinkF .from_uint32
+  simp only [RustLinkF, RFromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_uint32_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_int32_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int32) [.sint 32 i]) p s = .ok (.float (rsSToFloat 32 i), s) := by rfl
+theorem link_float_from_int32 : RustLink (.float .from_int32) := by
+  show RustLinkF .from_int32
+  simp only [RustLinkF, RFromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_int32_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_uint64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (n : Nat) :
+    runM (evalPrimArms ap (.float .from_uint64) [.uint 64 n]) p s = .ok (.float (rsUToFloat 64 n), s) := by rfl
+theorem link_float_from_uint64 : RustLink (.float .from_uint64) := by
+  show RustLinkF .from_uint64
+  simp only [RustLinkF, RFromU]
+  intro n ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_uint64_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+theorem rs_float_from_int64_run (ap : Val → List Val → EvalM Val) (p : Program) (s : EvalState) (i : Int) :
+    runM (evalPrimArms ap (.float .from_int64) [.sint 64 i]) p s = .ok (.float (rsSToFloat 64 i), s) := by rfl
+theorem link_float_from_int64 : RustLink (.float .from_int64) := by
+  show RustLinkF .from_int64
+  simp only [RustLinkF, RFromS]
+  intro i ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  rw [rs_float_from_int64_run] at h
+  exact (Prod.mk.inj (Except.ok.inj h)).1.symm
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 10000 in
 /-- **Every primitive of the table is linked.** -/
 theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op := by
   cases op
@@ -1948,6 +2411,34 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
     · exact link_uint_le w
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
+  case float op =>
+    have hop : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .neg ∨ op = .abs ∨ op = .sqrt ∨ op = .floor ∨ op = .ceil ∨ op = .eq ∨ op = .lt ∨ op = .le ∨ op = .is_nan ∨ op = .is_inf ∨ op = .to_bits ∨ op = .of_bits ∨ op = .from_uint8 ∨ op = .from_uint16 ∨ op = .from_uint32 ∨ op = .from_uint64 ∨ op = .from_int8 ∨ op = .from_int16 ∨ op = .from_int32 ∨ op = .from_int64 := by
+      cases op <;> simp [rustLinked, rustLinkedPrims] at h ⊢
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_float_add
+    · exact link_float_sub
+    · exact link_float_mul
+    · exact link_float_div
+    · exact link_float_neg
+    · exact link_float_abs
+    · exact link_float_sqrt
+    · exact link_float_floor
+    · exact link_float_ceil
+    · exact link_float_eq
+    · exact link_float_lt
+    · exact link_float_le
+    · exact link_float_is_nan
+    · exact link_float_is_inf
+    · exact link_float_to_bits
+    · exact link_float_of_bits
+    · exact link_float_from_uint8
+    · exact link_float_from_uint16
+    · exact link_float_from_uint32
+    · exact link_float_from_uint64
+    · exact link_float_from_int8
+    · exact link_float_from_int16
+    · exact link_float_from_int32
+    · exact link_float_from_int64
   all_goals simp [rustLinked, rustLinkedPrims] at h
 
 end Correctness.EndToEnd
