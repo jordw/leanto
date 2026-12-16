@@ -171,4 +171,94 @@ theorem rlink_map_contains : RLMapContains := by
     refine ⟨?_, hI', hk'⟩
     rw [ha.rep.get kk hk, Std.HashMap.Raw.contains_eq_isSome_getElem? ha.rep.wf]
 
+/-! ## Changes -/
+
+theorem MRep.empty {R : Type} [DecidableEq R] (rk : Key → R) (S : Key → Prop)
+    (hinj : ∀ a b, S a → S b → rk a = rk b → a = b) : MRep rk S [] (∅ : Std.HashMap.Raw Key Val) :=
+  ⟨Std.HashMap.Raw.WF.empty, fun k _ => by simp [hGet, Std.HashMap.Raw.getElem?_empty],
+    fun k hk => absurd hk Std.HashMap.Raw.not_mem_empty, hinj, fun r hr => by simp [hGet] at hr⟩
+
+theorem MRep.insert {R : Type} [DecidableEq R] {rk : Key → R} {S : Key → Prop} {h : RH R Val}
+    {m : Std.HashMap.Raw Key Val} (hr : MRep rk S h m) {kk : Key} (hk : S kk) (x : Val) :
+    MRep rk S (hSet h (rk kk) x) (m.insert kk x) := by
+  refine ⟨hr.wf.insert, fun k hk' => ?_, fun k hm => ?_, hr.inj, fun r hs => ?_⟩
+  · rw [hGet_hSet, Std.HashMap.Raw.getElem?_insert hr.wf, hr.get k hk']
+    by_cases e : k = kk
+    · subst e; simp
+    · have : rk k ≠ rk kk := fun e' => e (hr.inj _ _ hk' hk e')
+      simp [this, Ne.symm e]
+  · rcases (Std.HashMap.Raw.mem_insert hr.wf).mp hm with e | e
+    · rw [beq_iff_eq] at e; subst e; exact hk
+    · exact hr.keys k e
+  · rw [hGet_hSet] at hs
+    by_cases e : r = rk kk
+    · exact ⟨kk, hk, e.symm⟩
+    · simp only [e, ↓reduceIte] at hs; exact hr.rkeys r hs
+
+theorem MRep.erase {R : Type} [DecidableEq R] {rk : Key → R} {S : Key → Prop} {h : RH R Val}
+    {m : Std.HashMap.Raw Key Val} (hr : MRep rk S h m) {kk : Key} (hk : S kk) :
+    MRep rk S (hDel h (rk kk)) (m.erase kk) := by
+  refine ⟨hr.wf.erase, fun k hk' => ?_, fun k hm => ?_, hr.inj, fun r hs => ?_⟩
+  · rw [hGet_hDel, Std.HashMap.Raw.getElem?_erase hr.wf, hr.get k hk']
+    by_cases e : k = kk
+    · subst e; simp
+    · have : rk k ≠ rk kk := fun e' => e (hr.inj _ _ hk' hk e')
+      simp [this, Ne.symm e]
+  · exact hr.keys k ((Std.HashMap.Raw.mem_erase hr.wf).mp hm).2
+  · rw [hGet_hDel] at hs
+    by_cases e : r = rk kk
+    · simp [e] at hs
+    · simp only [e, ↓reduceIte] at hs; exact hr.rkeys r hs
+
+def RLMapEmpty : Prop :=
+  ∀ v, RRan .map_empty [] v → v = .map ∅ ∧
+    ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val),
+      (∀ a b, S a → S b → rk a = rk b → a = b) →
+      MDen H (rbMapEmpty : RMap R Val) [] ∧ MRep rk S [] (∅ : Std.HashMap.Raw Key Val)
+
+theorem rlink_map_empty : RLMapEmpty := by
+  rintro v ⟨ap, p, s, s', h⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h1; dsimp only at h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h1
+  exact ⟨rfl, fun R _ rk S H hinj => ⟨⟨rfl, List.nodup_nil⟩, MRep.empty rk S hinj⟩⟩
+
+def RLMapInsert : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (mo : RMap R Val)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) (kv x : Val) (kk : Key) (p : Program) (vnil : Val),
+    MapArg rk S H mo h m → kv.toKeyL p.layouts = some kk → S kk →
+    ∀ v, (∃ ap s s', runM (evalPrim ap .map_insert [.map m, kv, x]) p s = .ok (v, s')) →
+    (∃ n r, rbMapInsert vnil n mo (rk kk) x H = some r) ∧
+    ∀ n mo' H', rbMapInsert vnil n mo (rk kk) x H = some (mo', H') →
+      ∃ m' g, v = .map m' ∧ MapArg rk S H' mo' g m' ∧ Keeps H H'
+
+def RLMapErase : Prop :=
+  ∀ (R : Type) [DecidableEq R] (rk : Key → R) (S : Key → Prop) (H : Heap R Val) (mo : RMap R Val)
+    (h : RH R Val) (m : Std.HashMap.Raw Key Val) (kv : Val) (kk : Key) (p : Program) (vnil : Val),
+    MapArg rk S H mo h m → kv.toKeyL p.layouts = some kk → S kk →
+    ∀ v, (∃ ap s s', runM (evalPrim ap .map_erase [.map m, kv]) p s = .ok (v, s')) →
+    (∃ n r, rbMapErase vnil n mo (rk kk) H = some r) ∧
+    ∀ n mo' H', rbMapErase vnil n mo (rk kk) H = some (mo', H') →
+      ∃ m' g, v = .map m' ∧ MapArg rk S H' mo' g m' ∧ Keeps H H'
+
+theorem rlink_map_insert : RLMapInsert := by
+  intro R _ rk S H mo h m kv x kk p vnil ha hkv hk v ⟨ap, s, s', hrun⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ hrun
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1; simp only [pure_bind] at h1
+  have h2 := map_key_run (f := fun mm kk => (pure (Val.map (mm.insert kk x)) : EvalM Val)) ha hkv hk h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨rbMapInsert_total vnil ha.inv ha.den (rk kk) x, fun n mo' H' hr => ?_⟩
+  obtain ⟨hI', ⟨g, hg, he⟩, hk'⟩ := rbMapInsert_spec vnil ha.inv ha.den hr
+  exact ⟨_, g, rfl, ⟨hI', hg, (ha.rep.insert hk x).heq he, ha.closed⟩, hk'⟩
+
+theorem rlink_map_erase : RLMapErase := by
+  intro R _ rk S H mo h m kv kk p vnil ha hkv hk v ⟨ap, s, s', hrun⟩
+  have h1 := evalPrim_ok _ _ _ _ _ _ _ hrun
+  unfold evalPrimArms at h1; dsimp only [mapOf] at h1; simp only [pure_bind] at h1
+  have h2 := map_key_run (f := fun mm kk => (pure (Val.map (mm.erase kk)) : EvalM Val)) ha hkv hk h1
+  obtain ⟨rfl, -⟩ := runM_pure_ok' h2
+  refine ⟨rbMapErase_total vnil ha.inv ha.den (rk kk), fun n mo' H' hr => ?_⟩
+  obtain ⟨hI', ⟨g, hg, he⟩, hk'⟩ := rbMapErase_spec vnil ha.inv ha.den hr
+  exact ⟨_, g, rfl, ⟨hI', hg, (ha.rep.erase hk).heq he, ha.closed⟩, hk'⟩
+
 end Correctness.EndToEnd
