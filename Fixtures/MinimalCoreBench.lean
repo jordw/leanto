@@ -29,8 +29,9 @@ def anyReps (xs : List Nat) (n reps : Nat) : Nat :=
 steps, then its log-matching check (`find?` per client request, `filter`
 in `Cluster.init` and per pair of nodes in `logMatching`). -/
 def raft (n : Nat) : Nat :=
-  let cfg : Examples.Raft.Config := { size := 5, timeoutPct := 3, heartbeatPct := 8, clientPct := 5,
-    crashPct := 1, partitionPct := 1, dropPct := 10, dupPct := 5 }
+  let cfg : Examples.Raft.Config :=
+    { size := 5, timeoutPct := 3, heartbeatPct := 8, clientPct := 5, crashPct := 1,
+      partitionPct := 1, dropPct := 10, dupPct := 5 }
   let c := Examples.Raft.simulate cfg 4242 n
   c.requests + c.leaders.length + (if c.logMatching then 1 else 0)
 
