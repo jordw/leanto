@@ -145,4 +145,23 @@ data["runs"].each do |run|
   end
 end
 puts "#{n - bad + before} of #{n} sample answers agree with Lean; consent asked for: #{asked.join(", ")}"
+
+# What is not a value of the argument's type is refused, and says where.
+refused = [
+  ["a", -> { Cart.tier_pct("basic") }], ["a", -> { Cart.tier_pct(:gold_) }], ["cents", -> { Money.format(1.5) }], ["cents", -> { Money.format(nil) }],
+  ["s", -> { Money.parse(nil) }], ["s", -> { Money.parse("\xff") }], ["s", -> { Money.parse("a".b) }], ["seed", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 2**64, 1) }],
+  ["steps", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 1, -1) }], ["cfg", -> { Paxos.simulate(nil, 1, 1) }], ["Config#size", -> { Paxos::Config.new("3", 0, 0) }],
+  ["Ballot#node", -> { Paxos::Ballot.new(1, 2).with(node: -1) }], ["charges", -> { Money.ledger_balance([1, 2]) }], ["charges", -> { Money.ledger_balance(Rt.list([1, "2"])) }]
+]
+refused.each do |place, f|
+  f.call
+  bad += 1
+  puts "not refused: #{place}"
+rescue ArgumentError => e
+  next if e.message.start_with?("#{place}: expected")
+
+  bad += 1
+  puts "refused for another reason: #{place}: #{e.message}"
+end
+puts "#{refused.length} wrong arguments tried"
 exit 1 if bad.positive?

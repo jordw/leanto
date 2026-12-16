@@ -81,6 +81,54 @@ module Leanto
     end
 
     class << self
+      # Checks: each returns `x`, or raises. `place` is what `x` was given for.
+
+      def nat(x, place) = x.is_a?(::Integer) && x >= 0 ? x : refuse(x, "an Integer, not negative", place)
+      def int(x, place) = x.is_a?(::Integer) ? x : refuse(x, "an Integer", place)
+      def bool(x, place) = x == true || x == false ? x : refuse(x, "true or false", place)
+      def is(x, type, place) = x.is_a?(type) ? x : refuse(x, type, place)
+      def optional(x, type, place) = x.nil? || x.is_a?(type) ? x : refuse(x, "#{type} or nil", place)
+      def one_of(x, names, place) = names.include?(x) ? x : refuse(x, "one of #{names.map(&:inspect).join(", ")}", place)
+
+      def unsigned(x, bits, place)
+        x.is_a?(::Integer) && x >= 0 && x.bit_length <= bits ? x : refuse(x, "an Integer of #{bits} bits, not negative", place)
+      end
+
+      def char(x, place)
+        x.is_a?(::Integer) && x >= 0 && char_of_nat(x) == x ? x : refuse(x, "a character's number", place)
+      end
+
+      def string(x, place)
+        return x if x.is_a?(::String) && (x.encoding == ::Encoding::UTF_8 || x.encoding == ::Encoding::US_ASCII) && x.valid_encoding?
+
+        refuse(x, "a String of UTF-8", place)
+      end
+
+      def tuple(x, length, place)
+        refuse(x, "an Array of #{length}", place) unless x.is_a?(::Array) && x.length == length
+        yield(*x)
+        x
+      end
+
+      def array_of(x, place, &)
+        is(x, ::Array, place).each(&)
+        x
+      end
+
+      def list_of(x, place)
+        l = x
+        until l.nil?
+          is(l, Cons, place)
+          yield l.head
+          l = l.tail
+        end
+        x
+      end
+
+      def refuse(x, want, place)
+        raise ::ArgumentError, "#{place}: expected #{want}, got #{x.class}: #{x.inspect[0, 80]}"
+      end
+
       def nat_sub(a, b) = a > b ? a - b : 0
       def nat_div(a, b) = b.zero? ? 0 : a / b
       def nat_mod(a, b) = b.zero? ? a : a % b

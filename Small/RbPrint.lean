@@ -9,6 +9,8 @@ Ruby that does what the tree means:
 * `null` is `nil`; an object of fields is an instance of a class with a reader for each field;
 * an object with a `tag` (`Shape.union`) is an instance of its constructor's class, and a test of the
   tag is a test of the class; a constructor's name (`Shape.enum`) is a symbol;
+* what other code passes in is checked: an object's fields when it is made, and a public method's
+  arguments; a value that holds one of Lean's passes as it is;
 * `{ ...e, f: v }` is `e.with(f: v)`, a method that each such class has.
 
 A Ruby method has one scope, so a variable that a block declares gets a name that no other variable
@@ -43,7 +45,8 @@ def reserved : List String := keywords ++
 def fieldName (s : String) : String := let s := snake s; if reserved.contains s then s ++ "_" else s
 
 def quote (s : String) : String :=
-  "\"" ++ String.join (s.toList.map fun c =>
+  let plain := !(["#{", "#$", "#@"].any fun p => (s.splitOn p).length > 1)
+  "\"" ++ String.join (s.toList.map fun c => if c == '#' && plain then "#" else
     if c == '"' then "\\\"" else if c == '\\' then "\\\\" else if c == '#' then "\\#" else if c == '\n' then "\\n" else if c == '\t' then "\\t"
     else if 32 ≤ c.toNat && c.toNat < 127 then c.toString else "\\u{" ++ String.ofList (Nat.toDigits 16 c.toNat) ++ "}") ++ "\""
 
@@ -343,24 +346,58 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
 def distinct (what : String) (xs : List String) : MetaM Unit := do
   for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in Ruby"
 
+/-- An expression that is the value of `x`, or raises if that is not a `t`; `place` is its name in the error.
+`deep`: what is in a list or an array is checked too. What an object holds was checked when it was made. -/
+partial def check (types : List (String × Data)) (deep : Bool) (place x : String) (t : Ty) : String :=
+  let w := quote place
+  match t with
+  | .nat => s!"Rt.nat({x}, {w})" | .int => s!"Rt.int({x}, {w})" | .str => s!"Rt.string({x}, {w})" | .char => s!"Rt.char({x}, {w})"
+  | .u n => s!"Rt.unsigned({x}, {n}, {w})"
+  | .arr t => if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
+  | .data l =>
+    if l == "Bool" then s!"Rt.bool({x}, {w})" else
+    match types.lookup l with
+    | none => x
+    | some d => match d.kind, d.shape, d.ctors with
+      | .list, _, [_, (_, (_, t) :: _)] =>
+        if deep then s!"Rt.list_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.optional({x}, Rt::Cons, {w})"
+      | _, .opt, [_, (_, [(_, t)])] => s!"({check types deep place x t} unless {x}.nil?)"
+      | _, .nul, _ => s!"Rt.optional({x}, {d.base}, {w})"
+      | _, .pair, [(_, fs)] =>
+        let n := fs.length
+        let vs := (List.range n).map fun i => "abcdefgh".toList[i]?.elim "x" (·.toString)
+        s!"Rt.tuple({x}, {n}, {w}) \{ |{", ".intercalate vs}| {"; ".intercalate ((vs.zip fs).map fun (v, _, t) => check types deep place v t)} }"
+      | _, .enum, _ => s!"Rt.one_of({x}, {d.base}::VALUES, {w})"
+      | _, _, _ => s!"Rt.is({x}, {d.base}, {w})"
+
 /-- The Ruby declaration of a user's type, and its name. -/
-def declType (st : St) (c : Name) : MetaM (List String × List String) := do
+def declType (st : St) (modName : String) (data : List (String × Data)) (c : Name) : MetaM (List String × List String) := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let n := constant c.getString!
-  let body (n : String) (fs : List String) (more : List String) : MetaM (List String) := do
+  -- inside the module of a type, a constructor hides a type of the same name
+  let hidden := if TS.shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
+  let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"{modName}::{d.base}" } else d)
+  -- a type with parameters is written once: a field is checked if every use of the type asks the same
+  let all := st.types.toList.filter (·.lean.isAppOf c)
+  let checked (k : Nat) (i : Nat) (place f : String) : String :=
+    let cs := all.map fun t => match t.ctors[k]? with
+      | some (_, fs) => match fs[i]? with | some (_, t) => check data false place f t | none => f
+      | none => f
+    match cs with | a :: r => if r.all (· == a) then a else f | [] => f
+  let body (k : Nat) (n : String) (fs : List String) (more : List String) : MetaM (List String) := do
     distinct n fs
     let ps := ", ".intercalate fs
     if fs.isEmpty then return more
     return more ++ [s!"attr_reader {", ".intercalate (fs.map (":" ++ ·))}", ""] ++
-      [s!"def initialize({ps})"] ++ inner (fs.map fun f => s!"@{f} = {f}") ++ ["end"]
+      [s!"def initialize({ps})"] ++ inner (fs.zipIdx.map fun (f, i) => s!"@{f} = {checked k i s!"{n}#{f}" f}") ++ ["end"]
   match TS.shapeOf ti with
   | .enum =>
     let cs := ti.ctors.map (snake ·.1)
     distinct n cs
-    return ([s!"# {n} is one of {", ".intercalate (cs.map (":" ++ ·))}."], [n])
+    return ([s!"# One of {", ".intercalate (cs.map (":" ++ ·))}.", s!"module {n}", s!"  VALUES = %i[{" ".intercalate cs}].freeze", "end"], [n])
   | .struct =>
     let fs := ti.ctors.head!.2.map (fieldName ·.1)
-    let b ← body n fs []
+    let b ← body 0 n fs []
     let ps := fs.map fun f => s!"{f}: @{f}"
     let copy := if fs.isEmpty then [] else ["", "# A copy with other values for some fields."] ++ lines (call "def with" ps) ++
       inner (lines (call s!"{n}.new" fs)) ++ ["end"]
@@ -368,10 +405,28 @@ def declType (st : St) (c : Name) : MetaM (List String × List String) := do
   | _ =>
     let cs := ti.ctors.map (constant ·.1)
     distinct n (n :: cs)
-    let ds ← ti.ctors.mapM fun (k, fs) => do
-      let b ← body (constant k) (fs.map (fieldName ·.1)) [s!"include {n}"]
+    let ds ← ti.ctors.zipIdx.mapM fun ((k, fs), i) => do
+      let b ← body i (constant k) (fs.map (fieldName ·.1)) [s!"include {n}"]
       return [s!"class {constant k} < Rt::Record"] ++ inner (match b with | i :: r@(_ :: _) => i :: "" :: r | b => b) ++ ["end"]
     return ([s!"# {n} is one of {", ".intercalate cs}.", s!"module {n}"] ++ inner (["", ""].tail.intercalate ds) ++ ["end"], [n])
+
+mutual
+/-- The functions that an expression, or a statement, calls. -/
+partial def calledE : JE → List String
+  | .call f es => f :: es.flatMap calledE
+  | .obj _ es | .arr es | .prim _ es => es.flatMap calledE
+  | .spread e _ es => calledE e ++ es.flatMap calledE
+  | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => calledE e
+  | .and a b | .or a b | .ncmp _ a b => calledE a ++ calledE b
+  | .cond c a b => calledE c ++ calledE a ++ calledE b
+  | _ => []
+partial def called : JS → List String
+  | .const _ _ e | .set _ e | .ret e => calledE e
+  | .block b => b.flatMap called
+  | .ifS c a b => calledE c ++ (a ++ b).flatMap called
+  | .switch k cs d => calledE k ++ (cs.flatMap (·.2) ++ d).flatMap called
+  | _ => []
+end
 
 /-- The Ruby of a translated program. -/
 def moduleText (st : St) (roots : List Name) (modName : String) : MetaM String := do
@@ -385,30 +440,42 @@ def moduleText (st : St) (roots : List Name) (modName : String) : MetaM String :
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← TS.userTypes t types
-  let ds ← types.toList.mapM (declType st)
-  distinct "types" ("Rt" :: ds.flatMap (·.2))
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
+  let ds ← types.toList.mapM (declType st modName data)
+  distinct "types" ("Rt" :: ds.flatMap (·.2))
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   -- the names that others use are chosen first
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
     fns := fns ++ [(f.name, freeName (reserved ++ fns.map (·.2)) (fieldName f.name))]
+  -- a method that others use too: what they call does not check
+  let calls := js.flatMap fun (_, fn) => fn.body.flatMap called
+  let shared := (st.fns.toList.filter fun f => isRoot f && calls.contains f.name).map fun f => (f.name, (fns.lookup f.name).get!)
+  fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("unchecked_" ++ n)) else (f, n)
   let mut shown : List (List String) := []
   let mut hidden : List (List String) := []
   for (f, (_, fn)) in st.fns.toList.zip js do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
     let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
-    let text : P (List String) := do
+    let text : P (List (List String)) := do
       let body ← stmts c r (!fn.loop) fn.loop fn.body
       let ps ← fn.params.mapM c.name
-      let head := s!"def {(fns.lookup f.name).get!}" ++ (if ps.isEmpty then "" else s!"({", ".intercalate ps})")
-      if fn.loop then return [head] ++ inner (["while true"] ++ inner body ++ ["end"]) ++ ["end"]
-      match body with
-      | [l] => if head.length + l.length ≤ 110 then return [s!"{head} = {l}"] else return [head] ++ inner body ++ ["end"]
-      | _ => return [head] ++ inner body ++ ["end"]
+      let head (n : String) : String := s!"def {n}" ++ (if ps.isEmpty then "" else s!"({", ".intercalate ps})")
+      let checks := if isRoot f then (ps.zip ts).map fun (p, t) => check data true p p t else []
+      let whole (n : String) (checks body : List String) : List String :=
+        match checks, body with
+        | [], [l] => if (head n).length + l.length ≤ 110 && !fn.loop then [s!"{head n} = {l}"] else [head n] ++ inner body ++ ["end"]
+        | [], _ => [head n] ++ inner body ++ ["end"]
+        | _, _ => [head n] ++ inner (checks ++ body) ++ ["end"]
+      let body := if fn.loop then ["while true"] ++ inner body ++ ["end"] else body
+      let some n := fns.lookup f.name | throw f.name
+      match shared.lookup f.name with
+      | none => return [whole n checks body]
+      | some shownAs => return [whole n [] body, whole shownAs checks [call n ps]]
     match text.run {} with
-    | .ok (t, _) => if isRoot f then shown := shown ++ [t] else hidden := hidden ++ [t]
+    | .ok ([t], _) => if isRoot f then shown := shown ++ [t] else hidden := hidden ++ [t]
+    | .ok (ts, _) => do shown := shown ++ ts.drop 1; hidden := hidden ++ ts.take 1
     | .error e => throwError "{f.name}: {e}"
   let sep (ls : List (List String)) : List String := [""].intercalate ls
   let fnsText := ["class << self"] ++ inner (sep shown ++ (if hidden.isEmpty then [] else ["", "private", ""] ++ sep hidden)) ++ ["end"]
