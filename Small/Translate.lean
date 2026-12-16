@@ -29,6 +29,9 @@ def transport (ty a b motive h p : Expr) : MetaM Expr := do
 
 partial def qV : V → Expr
   | .arr vs => mkApp (mkConst ``V.arr) (qList (mkConst ``V) (vs.map qV))
+  | .int i => mkApp (mkConst ``V.int) (toExpr i)
+  | .map es => mkApp (mkConst ``V.map) <| qList (mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``V) (mkConst ``V)) <|
+      es.map fun p => mkApp4 (mkConst ``Prod.mk [0, 0]) (mkConst ``V) (mkConst ``V) (qV p.1) (qV p.2)
   | .nat n => mkApp (mkConst ``V.nat) (mkRawNatLit n)
   | .str s => mkApp (mkConst ``V.str) (mkStrLit s)
   | .con t vs => mkApp2 (mkConst ``V.con) (mkRawNatLit t) (qList (mkConst ``V) (vs.map qV))
@@ -42,8 +45,10 @@ def qNames (xs : List String) : Expr := mkL tStr (xs.map mkStrLit)
 def qArm (xs : List String) (b : Expr) : Expr :=
   mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) tStr) (mkConst ``E) (qNames xs) b
 
-def opName (op : Op) : String := ((toString (repr op)).splitOn ".").getLast!
-def qOp (op : Op) : Expr := mkConst (`Small.Op ++ (opName op).toName)
+/-- `natAdd`, `uAdd32`: the name its rule starts with. -/
+def opName (op : Op) : String := (((toString (repr op)).splitOn ".").getLast!).replace " " ""
+deriving instance ToExpr for Op
+def qOp (op : Op) : Expr := toExpr op
 
 partial def qE : E → Expr
   | .var x => mkApp (mkConst ``E.var) (mkStrLit x)
@@ -57,7 +62,7 @@ partial def qE : E → Expr
 /-! ## The view of a Lean term both passes share -/
 
 inductive View where
-  | nat (n : Nat) | str (s : String)
+  | nat (n : Nat) | str (s : String) | int (n : Nat)
   | let_ (n : Name) (ty v b : Expr)
   | ctor (i : Nat) (fields : List Expr)
   /-- An operation, its arguments, and its rule at them. -/
@@ -74,26 +79,42 @@ inductive View where
 def isNat (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``Nat
 
 def isStr (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``String
-def isU64 (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``UInt64
+def isInt (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``Int
+def uWidth? (t : Expr) : MetaM (Option Nat) := return match (← whnf t).constName? with
+  | some ``UInt8 => some 8 | some ``UInt16 => some 16 | some ``UInt32 => some 32 | some ``UInt64 => some 64
+  | _ => none
 
 /-- The Lean functions that are operations. -/
 def op? (c : Name) (args : Array Expr) : MetaM (Option (Op × List Expr)) := do
-  let bin (n u : Option Op) (s : Option Op := none) : MetaM (Option (Op × List Expr)) := do
+  let bin (n i : Option Op) (u : Option (Nat → Op)) (s : Option Op := none) : MetaM (Option (Op × List Expr)) := do
     let #[t, t', _, _, a, b] := args | return none
     unless ← isDefEq t t' do return none
-    let op ← if ← isNat t then pure n else if ← isU64 t then pure u else if ← isStr t then pure s else pure none
+    let op ← if ← isNat t then pure n else if ← isInt t then pure i else if ← isStr t then pure s
+      else pure <| (← uWidth? t).bind fun w => u.map (· w)
     return op.map (·, [a, b])
+  let w? : Option Nat := match c.getPrefix with
+    | ``UInt8 => some 8 | ``UInt16 => some 16 | ``UInt32 => some 32 | ``UInt64 => some 64 | _ => none
+  if let some w := w? then
+    match c.getString! with
+    | "toNat" => return some (.uToNat w, args.toList)
+    | "ofNat" => return some (.uOfNat w, args.toList)
+    | _ => pure ()
   match c with
-  | ``HAdd.hAdd => bin (some .natAdd) (some .u64Add)
-  | ``HSub.hSub => bin (some .natSub) none
-  | ``HMul.hMul => bin (some .natMul) (some .u64Mul)
-  | ``HDiv.hDiv => bin (some .natDiv) none
-  | ``HMod.hMod => bin (some .natMod) none
-  | ``HShiftRight.hShiftRight => bin none (some .u64Shr)
-  | ``HAppend.hAppend => bin none none (some .strAppend)
-  | ``UInt64.toNat => return some (.u64ToNat, args.toList)
-  | ``UInt64.ofNat => return some (.u64OfNat, args.toList)
+  | ``HAdd.hAdd => bin (some .natAdd) (some .intAdd) (some .uAdd)
+  | ``HSub.hSub => bin (some .natSub) (some .intSub) (some .uSub)
+  | ``HMul.hMul => bin (some .natMul) (some .intMul) (some .uMul)
+  | ``HDiv.hDiv => bin (some .natDiv) (some .intDiv) none
+  | ``HMod.hMod => bin (some .natMod) (some .intMod) none
+  | ``HXor.hXor => bin none none (some .uXor)
+  | ``HShiftRight.hShiftRight => bin none none (some .uShr)
+  | ``HAppend.hAppend => bin none none none (some .strAppend)
+  | ``Int.ofNat => return some (.intOfNat, args.toList)
+  | ``Int.toNat => return some (.intToNat, args.toList)
   | ``Nat.repr => return some (.natRepr, args.toList)
+  | ``String.toList => return some (.strChars, args.toList)
+  | ``String.ofList => return some (.strOfChars, args.toList)
+  | ``Char.toNat => return some (.charToNat, args.toList)
+  | ``Char.ofNat => return some (.charOfNat, args.toList)
   | _ => return none
 
 /-- A `match` with an "all other cases" arm is `T._sparseCasesOn`, whose last alternative takes a
@@ -166,6 +187,12 @@ def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
     if (← whnf coll).isAppOf ``Array && (← isNat idx) then mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
     else return none
   | ``Array.getInternal, #[_, xs, i, h] => mk .arrGet [xs, i] ``Op.arrGet_ok #[xs, i, h]
+  | ``Map.empty, #[a, b] => return some (.prim .mapEmpty [] (← mkAppOptM ``Op.mapEmpty_ok #[some a, some b, none, none]))
+  | ``Map.get?, #[_, _, _, m, k] => mk .mapGet [m, k] ``Op.mapGet_ok #[m, k]
+  | ``Map.insert, #[_, _, _, m, k, v] => mk .mapInsert [m, k, v] ``Op.mapInsert_ok #[m, k, v]
+  | ``Map.erase, #[_, _, _, m, k] => mk .mapErase [m, k] ``Op.mapErase_ok #[m, k]
+  | ``Map.size, #[_, _, m] => mk .mapSize [m] ``Op.mapSize_ok #[m]
+  | ``Map.toList, #[_, _, m] => mk .mapToList [m] ``Op.mapToList_ok #[m]
   | ``Array.empty, #[t] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
   | ``Array.mkEmpty, #[t, _] => return some (.prim .arrEmpty [] (← mkAppOptM ``Op.arrEmpty_ok #[some t, none]))
   | _, _ => return none
@@ -177,6 +204,7 @@ partial def view (e : Expr) : MetaM View := do
   | .lit (.strVal s) => return .str s
   | .letE n ty v b _ => return .let_ n ty v b
   | .proj t i x =>
+    if t == ``Map then throwError "a map is used only through its operations"
     let some (.inductInfo iv) := (← getEnv).find? t | throwError "projection of {t}"
     return .proj x iv.ctors.head! i
   | _ =>
@@ -185,23 +213,30 @@ partial def view (e : Expr) : MetaM View := do
   let args := e.getAppArgs
   let env ← getEnv
   match c, args with
-  | ``OfNat.ofNat, #[t, .lit (.natVal n), _] => if ← isNat t then return .nat n
+  | ``OfNat.ofNat, #[t, .lit (.natVal n), _] =>
+    if ← isNat t then return .nat n
+    if ← isInt t then return .int n
   | ``ite, #[_, p, inst, x, y] => return .ite p inst x y
   | ``dite, #[_, p, inst, x, y] => return .dite p inst x y
   | ``Decidable.decide, #[p, inst] =>
-    match p.getAppFnArgs with
-    | (``LT.lt, #[t, _, a, b]) => if ← isNat t then return primAt .natLt [a, b] inst
-    | (``LE.le, #[t, _, a, b]) => if ← isNat t then return primAt .natLe [a, b] inst
-    | (``GT.gt, #[t, _, a, b]) => if ← isNat t then return primAt .natLt [b, a] inst
-    | (``GE.ge, #[t, _, a, b]) => if ← isNat t then return primAt .natLe [b, a] inst
-    | (``Eq, #[t, a, b]) =>
-      if ← isNat t then return primAt .natEq [a, b] inst
-      if ← isStr t then return primAt .strEq [a, b] inst
-    | _ => pure ()
+    let cmp (t : Expr) (n i : Op) (s : Option Op) (a b : Expr) : MetaM (Option View) := do
+      if ← isNat t then return some (primAt n [a, b] inst)
+      if ← isInt t then return some (primAt i [a, b] inst)
+      if ← isStr t then return s.map (primAt · [a, b] inst)
+      return none
+    let v? ← match p.getAppFnArgs with
+      | (``LT.lt, #[t, _, a, b]) => cmp t .natLt .intLt (some .strLt) a b
+      | (``LE.le, #[t, _, a, b]) => cmp t .natLe .intLe none a b
+      | (``GT.gt, #[t, _, a, b]) => cmp t .natLt .intLt (some .strLt) b a
+      | (``GE.ge, #[t, _, a, b]) => cmp t .natLe .intLe none b a
+      | (``Eq, #[t, a, b]) => cmp t .natEq .intEq (some .strEq) a b
+      | _ => pure none
+    if let some v := v? then return v
     throwError "no rule for the condition{indentExpr p}"
   | _, _ => pure ()
   if let some v ← arrOp? c args then return v
   if let some (op, as) ← op? c args then return primAt op as none
+  if c.getPrefix == ``Map then throwError "a map is used only through its operations{indentExpr e}"
   if let some (.ctorInfo cv) := env.find? c then
     return .ctor cv.cidx (args.toList.drop cv.numParams)
   if let some pi ← getProjectionFnInfo? c then
@@ -305,6 +340,7 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
   match ← view e with
   | .nat n => return .lit (.nat n)
   | .str s => return .lit (.str s)
+  | .int n => return .lit (.int n)
   | .let_ n ty v b =>
     let v' ← gen ρ v
     let x ← fresh n
@@ -602,9 +638,13 @@ elab "#small " id:ident : command => liftTermElabM do
     let ty ← instantiateMVars (← statement c fn)
     let pf ← instantiateMVars (← proveFn c fn)
     let n := base ++ fn.name.toName
-    addDecl <| .thmDecl { name := n, levelParams := [], type := ty, value := pf }
+    -- checked now, so that nothing is reported proved before the kernel has accepted it
+    withOptions (Elab.async.set · false) do
+      addDecl <| .thmDecl { name := n, levelParams := [], type := ty, value := pf }
     c := { c with thms := c.thms.insert fn.name (.inl (mkConst n)) }
     let axs ← collectAxioms n
+    if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
+      throwError "{n} depends on {a}"
     logInfo m!"proved {n}\n  {ty}\n  axioms: {axs.toList}"
 
 /-- `enc_instance T`: the encoding of a structure or a non-recursive inductive without parameters. -/
