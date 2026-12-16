@@ -268,6 +268,229 @@ def kindsB (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : G
   | _, _ => true
 end
 
+/-! ## Bindings: where `Eval.coerce` acts (proved: Correctness/Target/Ruby/Check.lean)
+
+The IR binds a value at a type (a parameter, a `let`, a `var`, a `return`) through
+`Eval.coerce`: a list bound at an array type becomes an array and back, a `Nat` bound at a
+fixed width is wrapped. Ruby binds the value as it is, or converts it where the tree says
+(`coerce`: `Rt.as_list`, `Rt.as_array`). `bindsOk` accepts a tree only where the two agree,
+for every value, and `Correctness/Target/Ruby/Check.lean` proves the Ruby semantics, which
+binds as Ruby does, then gives exactly what the IR gives:
+
+* at a binding of type `t`, either the tree converts with the function of `t`'s kind
+  (`as_list` for a list, which is `coerce` on every value; `as_array` for an array, which
+  is `coerce` on every value but `()`, which is `nil` like the empty list, so only of a
+  value that is a sequence, `seqR`), or the value is *stable* at `t` (`coerce t v = v`,
+  `stableR`);
+* anywhere else a conversion is the identity (`as_list` of a value stable at a list type);
+* `Γ` names the locals every value bound to which is stable at their type: a parameter,
+  `let` or `var` of the same class of type (the IR's `coerce` makes the bound value
+  stable), never a `match` binder, and every assignment of one assigns a stable value.
+
+A lambda runs with an empty `Γ` (it reads what it captures as it is). -/
+
+/-- `coerce t` depends on `t` only through this: `(1, 0)` a list, `(2, 0)` an array,
+`(3, b)` `UInt b`, `(4, b)` `Int b`, `(0, 0)` any other type, which `coerce` leaves alone. -/
+def tyCls : Ty → Nat × Nat
+  | .list _ => (1, 0)
+  | .array _ => (2, 0)
+  | .uint b => (3, b)
+  | .sint b => (4, b)
+  | _ => (0, 0)
+
+/-- A literal is stable at `t`: not a `Nat` bound at a fixed width. -/
+def litStab (t : Ty) : Lit → Bool
+  | .nat _ => (tyCls t).1 != 3 && (tyCls t).1 != 4
+  | _ => true
+
+/-- The locals of `Γ`, with the type every value bound to them is stable at. -/
+abbrev TGam := List (String × Ty)
+
+/-- The IR value of `r` (its conversions erased) is stable at `t`, whatever it is. -/
+def stableR (sig : Name → Option Ty) (Γ : TGam) (t : Ty) : RExpr → Bool
+  | .coerce _ _ r => stableR sig Γ t r
+  | r => tyCls t == (0, 0) ||
+    match r with
+    | .var x _ => match Γ.lookup x with
+      | some t' => tyCls t' == tyCls t
+      | none => false
+    | .call f _ _ => match sig f with
+      | some r => tyCls r == tyCls t
+      | none => false
+    | .lit l _ _ => litStab t l
+    | .prim .list_nil _ [] | .prim .list_drop _ [_, _] | .prim .list_range _ [_]
+    | .prim .list_replicate _ [_, _] => tyCls t != (2, 0)
+    | .prim .array_empty _ [] | .prim .array_push _ [_, _] => tyCls t != (1, 0)
+    | .prim .list_cons _ [_, tl] => (tyCls t).1 == 3 || (tyCls t).1 == 4 || stableR sig Γ t tl
+    | .prim .panic_unless _ [_, _, e] => stableR sig Γ t e
+    | _ => false
+
+/-- The IR value of `r` is a list or an array (so not `()`, which is `nil` in Ruby). -/
+def seqR : RExpr → Bool
+  | .coerce _ _ r => seqR r
+  | .prim .list_nil _ [] | .prim .list_cons _ [_, _] | .prim .list_drop _ [_, _]
+  | .prim .list_range _ [_] | .prim .list_replicate _ [_, _] | .prim .array_empty _ []
+  | .prim .array_push _ [_, _] => true
+  | _ => false
+
+/-- The conversion `fn` (`arr`: to an array) is the IR's binding at `t`, on `r`'s value. -/
+def convAt (t : Ty) (arr : Bool) (fn : String) (r : RExpr) : Bool :=
+  if arr then fn.endsWith "as_array" && tyCls t == (2, 0) && seqR r
+  else fn.endsWith "as_list" && tyCls t == (1, 0)
+
+/-- `x` may be bound at `t`: it is not in `Γ`, or at a type of the same class. -/
+def gOk (Γ : TGam) (x : String) (t : Ty) : Bool :=
+  match Γ.lookup x with
+  | some t' => tyCls t' == tyCls t
+  | none => true
+
+/-- A lambda's parameters: of a type `coerce` leaves alone, or of a list type converted by
+`as_list` first (each once, in order). -/
+def lamParamsOk : List (String × Ty) → List (String × String) → Bool
+  | [], [] => true
+  | (_, t) :: ps, conv =>
+    if tyCls t == (0, 0) then lamParamsOk ps conv
+    else match conv with
+      | (_, fn) :: conv => tyCls t == (1, 0) && fn.endsWith "as_list" && lamParamsOk ps conv
+      | [] => false
+  | [], _ :: _ => false
+
+mutual
+/-- Every conversion in `r` outside a binding is the identity, and every binding in it (a
+call's arguments) is the IR's (`args`: each function's parameter types). -/
+def eOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : RExpr → Bool
+  | .coerce arr fn r => !arr && fn.endsWith "as_list" && stableR sig Γ (.list .unit) r && eOk sig args Γ r
+  | .var .. | .lit .. => true
+  | .call f _ as => match args f with
+    | some ts => ts.length == as.length && argsOk sig args Γ ts as
+    | none => esOk sig args Γ as
+  | .prim _ _ as => esOk sig args Γ as
+  | .field r _ _ => eOk sig args Γ r
+  | .construct _ _ _ fs => fsOk sig args Γ fs
+  | .apply f as => eOk sig args Γ f && esOk sig args Γ as
+  | .lam ps ret _ conv b => lamParamsOk ps conv && sOkB sig args [] ret b
+
+def esOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : List RExpr → Bool
+  | [] => true
+  | r :: rs => eOk sig args Γ r && esOk sig args Γ rs
+
+def fsOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : List RField → Bool
+  | [] => true
+  | .mk _ _ r :: rs => eOk sig args Γ r && fsOk sig args Γ rs
+
+def argsOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) :
+    List Ty → List RExpr → Bool
+  | t :: ts, .coerce arr fn r :: rs => (convAt t arr fn r && eOk sig args Γ r) && argsOk sig args Γ ts rs
+  | t :: ts, r :: rs => (stableR sig Γ t r && eOk sig args Γ r) && argsOk sig args Γ ts rs
+  | _, _ => true
+
+def sOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) (ret : Ty) : RStmt → Bool
+  | .local x _ ty _ (.coerce arr fn r) => gOk Γ x ty && convAt ty arr fn r && eOk sig args Γ r
+  | .local x _ ty _ r => gOk Γ x ty && stableR sig Γ ty r && eOk sig args Γ r
+  | .declare .. | .continue_ | .unreachable _ => true
+  | .assign ts => asOk sig args Γ ts
+  | .if_ c t e => eOk sig args Γ c && sOkB sig args Γ ret t && sOkB sig args Γ ret e
+  | .loop _ b => sOkB sig args Γ ret b
+  | .ret _ (.coerce arr fn r) => convAt ret arr fn r && eOk sig args Γ r
+  | .ret _ r => stableR sig Γ ret r && eOk sig args Γ r
+  | .match_ r _ arms d _ =>
+    eOk sig args Γ r && armsOk sig args Γ ret arms &&
+      match d with
+      | some b => sOkB sig args Γ ret b
+      | none => true
+
+def asOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : List RAssign → Bool
+  | [] => true
+  | .mk x _ r :: ts =>
+    eOk sig args Γ r &&
+      (match Γ.lookup x with
+       | some t => stableR sig Γ t r
+       | none => true) && asOk sig args Γ ts
+
+def armsOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) (ret : Ty) :
+    List RArm → Bool
+  | [] => true
+  | .mk _ bs _ _ b :: as =>
+    bs.all (fun (_, l) => (Γ.lookup l).isNone) && sOkB sig args Γ ret b && armsOk sig args Γ ret as
+
+def sOkB (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) (ret : Ty) :
+    List RStmt → Bool
+  | [] => true
+  | s :: ss => sOk sig args Γ ret s && sOkB sig args Γ ret ss
+
+end
+
+/-- The locals of a function that `Γ` may name: its parameters and the locals its `let`s and
+`var`s bind (not its lambdas'), each at the type of its first binding. -/
+def bindersB : List RStmt → List (String × Ty)
+  | [] => []
+  | s :: ss => bindersS s ++ bindersB ss
+where
+  bindersS : RStmt → List (String × Ty)
+    | .local x _ ty _ _ => [(x, ty)]
+    | .if_ _ t e => bindersB t ++ bindersB e
+    | .loop _ b => bindersB b
+    | .match_ _ _ arms d _ => bindersArms arms ++ (match d with | some b => bindersB b | none => [])
+    | _ => []
+  bindersArms : List RArm → List (String × Ty)
+    | [] => []
+    | .mk _ _ _ _ b :: as => bindersB b ++ bindersArms as
+
+/-- The names a `match` binds anywhere in a block (never in `Γ`). -/
+def matchBindsB : List RStmt → List String
+  | [] => []
+  | s :: ss => matchBindsS s ++ matchBindsB ss
+where
+  matchBindsS : RStmt → List String
+    | .if_ _ t e => matchBindsB t ++ matchBindsB e
+    | .loop _ b => matchBindsB b
+    | .match_ _ _ arms d _ => matchBindsArms arms ++ (match d with | some b => matchBindsB b | none => [])
+    | _ => []
+  matchBindsArms : List RArm → List String
+    | [] => []
+    | .mk _ bs _ _ b :: as => bs.map (·.2) ++ matchBindsB b ++ matchBindsArms as
+
+/-- `Γ` less the locals some assignment gives a value not stable at their type. -/
+def gamStep (sig : Name → Option Ty) (body : List RStmt) (Γ : TGam) : TGam :=
+  Γ.filter fun (x, t) => (assignsOf body).all fun (y, r) => y != x || stableR sig Γ t r
+where
+  assignsOf (b : List RStmt) : List (String × RExpr) := asgB b
+  asgB : List RStmt → List (String × RExpr)
+    | [] => []
+    | s :: ss => asgS s ++ asgB ss
+  asgS : RStmt → List (String × RExpr)
+    | .assign ts => ts.map fun t => (t.x, t.e)
+    | .if_ _ t e => asgB t ++ asgB e
+    | .loop _ b => asgB b
+    | .match_ _ _ arms d _ => asgArms arms ++ (match d with | some b => asgB b | none => [])
+    | _ => []
+  asgArms : List RArm → List (String × RExpr)
+    | [] => []
+    | .mk _ _ _ _ b :: as => asgB b ++ asgArms as
+
+def gamIter (sig : Name → Option Ty) (body : List RStmt) : Nat → TGam → TGam
+  | 0, Γ => Γ
+  | n + 1, Γ =>
+    let Γ' := gamStep sig body Γ
+    if Γ'.length == Γ.length then Γ else gamIter sig body n Γ'
+
+/-- `Γ` for a function (any `Γ` `bindsOk` accepts is sound; this is the one the builder
+and the check use): its parameters and `let`/`var` locals bound at one class of type and
+never by a `match`, less those an assignment makes unstable, at the greatest fixed point. -/
+def gamOf (sig : Name → Option Ty) (ps : List (String × Ty)) (body : List RStmt) : TGam :=
+  let all := ps ++ bindersB body
+  let mb := matchBindsB body
+  let cand : TGam := (all.filter fun (x, t) =>
+      !mb.contains x && all.all (fun (y, t') => y != x || tyCls t' == tyCls t)).foldl
+    (fun acc (x, t) => if (acc.lookup x).isSome then acc else acc ++ [(x, t)]) []
+  gamIter sig body (cand.length + 1) cand
+
+/-- **Every binding of the tree is the IR's** (proved: `Correctness/Target/Ruby/Check.lean`):
+the parameters may be in `Γ`, and the body passes `sOkB`. -/
+def bindsOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (rf : RFn) : Bool :=
+  let Γ := gamOf sig rf.params rf.body
+  rf.params.all (fun (x, t) => gOk Γ x t) && sOkB sig args Γ rf.ret rf.body
+
 /-! ## Returns and closures -/
 
 mutual
@@ -445,8 +668,8 @@ def capturesOk (b : List RStmt) : Bool :=
 
 /-- What the model of Ruby assumes of the tree of `d` (see the header): its kinds,
 returns and closures. `sig`/`args`: each function's result and parameter types. -/
-def trustOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (rf : RFn) (d : FnDecl) : Bool :=
-  kindsB sig args (gammaOf sig d) d.ret rf.body d.body && retsB true rf.body && capturesOk rf.body
+def trustOk (_sig : Name → Option Ty) (_args : Name → Option (List Ty)) (rf : RFn) (_d : FnDecl) : Bool :=
+  retsB true rf.body && capturesOk rf.body
 
 /-- The function tree `rf` is the declaration `d`. -/
 def chkFn (rf : RFn) (d : FnDecl) : Bool :=

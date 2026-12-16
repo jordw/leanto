@@ -49,14 +49,14 @@ differences):
     option), `x.is_a?(Rt::Ok)` (an `Except`) or `case x when C` (a structure
     or union); on a value of the matched type, each picks the IR's arm
     (`ctorOf`), and the semantics fails on any other value.
-* **Sequences are bound as the IR binds them.** Where a value is bound at a
-  list or array type (a parameter, a `let`, a `var`, a `return`), the IR
-  converts a list into an array and back (`Eval.coerce`); so does the semantics.
-  Ruby converts where the tree says (`coerce`: `Rt.as_list`, `Rt.as_array`,
-  `Rt.array_to_list`, proved in Correctness/Runtime/RubyList.lean) and binds the
-  value as it is elsewhere, where `RubyCheck.kindsOk` knows the value already
-  has the type's kind (on which `Eval.coerce` is the identity). A `coerce` node
-  is therefore transparent here: the binding converts.
+* **A value is bound as it is.** A method's parameters are bound to the
+  argument values, a local to its value, and `return e` returns `e`'s value
+  (Ruby converts nothing). A conversion node (`coerce`, written `Rt.as_list(e)`
+  or `Rt.as_array(e)`) is the runtime function it calls, quoted below
+  (`rbAsList`, `rbAsArray`). The IR binds through `Eval.coerce` instead (a list
+  bound at an array type becomes an array, and back; a `Nat` bound at a fixed
+  width is wrapped): `RubyCheck.bindsOk` accepts a tree only where the two
+  agree, which `Check.lean` proves.
 * **A `declare`** writes nothing: a Ruby local assigned in a branch exists after
   it, and the IR never reads one before it is assigned (`.undef`).
 
@@ -81,12 +81,60 @@ def stripR : RExpr → RExpr
   | .coerce _ _ e => stripR e
   | e => e
 
+/-- The outermost conversions of a tree, outermost first. -/
+def convsOf : RExpr → List (Bool × String)
+  | .coerce arr fn e => (arr, fn) :: convsOf e
+  | _ => []
+
+-- model: an IR value is a Ruby value as the header says: `x.is_a?(Array)` (Ruby docs,
+-- Object#is_a?) is true exactly of the IR's arrays, and a list is a chain of `Rt::Cons`
+-- cells ending in `nil`.
+
+/- source: runtime/rb/lib/leanto/runtime.rb
+    def as_list(xs) = xs.is_a?(Array) ? list_of_array(xs) : xs
+-/
+/-- `Rt.as_list` (`list_of_array` makes the chain of an array's elements:
+Correctness/Runtime/RubyBoundary.lean, `listOfArray_eq`). -/
+def rbAsList : Val → Val
+  | .array xs => .list xs.toList
+  | v => v
+
+/- source: runtime/rb/lib/leanto/runtime.rb
+    def as_array(xs) = xs.is_a?(Array) ? xs : array_of_list(xs)
+-/
+/-- `Rt.as_array` of a sequence (`array_of_list` makes the array of a chain's elements:
+`arrayOfList_eq`). Of any other value it is outside the semantics: `nil` is `()` as well as
+the empty list, so `as_array(nil)` is `[]` either way, and the checker converts only a
+value that is a sequence. -/
+def rbAsArray : Val → EvalM Val
+  | .array xs => pure (.array xs)
+  | .list xs => pure (.array xs.toArray)
+  | v => refuse s!"Rt.as_array of {v.describe}" "outside the Ruby semantics: only a sequence is converted"
+
+/-- Whether `fn` names the runtime function `name` (`Rt.name`, as the tree prints it). -/
+def isConv (fn name : String) : Bool := fn == name || fn.endsWith ("." ++ name)
+
+/-- A conversion node: the runtime function it calls. -/
+def convR : Bool × String → Val → EvalM Val
+  | (false, fn), v =>
+    if isConv fn "as_list" then pure (rbAsList v)
+    else refuse s!"conversion {fn}" "outside the Ruby semantics"
+  | (true, fn), v =>
+    if isConv fn "as_array" then rbAsArray v
+    else refuse s!"conversion {fn}" "outside the Ruby semantics"
+
+/-- The conversions `cs` (outermost first) of a value. -/
+def applyConvs : List (Bool × String) → Val → EvalM Val
+  | [], v => pure v
+  | c :: cs, v => do convR c (← applyConvs cs v)
+
 mutual
 
 def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
   | 0, _, _ => depthExhausted
-  | d + 1, env, e =>
-    match stripR e with
+  | d + 1, env, e => do
+    -- a conversion is evaluated with its operand, at its depth
+    let v ← match stripR e with
     | .var x _ => lookupVar env x
     | .lit l _ _ => pure (litVal l)
     | .call f _ args => do
@@ -119,6 +167,7 @@ def evalRE (rp : RP) : Nat → Env → RExpr → EvalM Val
       let vs ← fs.mapM fun (.mk f _ e) => do pure (f, ← evalRE rp d env e)
       pure (.rec_ ty c vs)
     | .coerce .. => failWith "a conversion is not an expression"
+    applyConvs (convsOf e) v
 
 def callR (rp : RP) : Nat → RFn → List Val → EvalM Val
   | 0, _, _ => depthExhausted
@@ -127,16 +176,16 @@ def callR (rp : RP) : Nat → RFn → List Val → EvalM Val
     if rf.params.length != args.length then
       failWith s!"{rf.name} takes {rf.params.length} arguments, given {args.length}"
     try
-      let env := (rf.params.zip args).map fun ((n, t), v) => (n, coerce t v)
+      let env := (rf.params.zip args).map fun ((n, _), v) => (n, v)
       runBodyR rp d env rf.ret rf.body
     catch e =>
       throw { e with path := e.path ++ [rf.name.toString] }
 
 def runBodyR (rp : RP) : Nat → Env → Ty → List RStmt → EvalM Val
   | 0, _, _, _ => depthExhausted
-  | d + 1, env, ret, body => do
+  | d + 1, env, _, body => do
     match ← execBlockR rp d env body with
-    | .ret v => pure (coerce ret v)
+    | .ret v => pure v
     | .next _ => failWith "a body ended without returning"
     | .cont _ => failWith "continue outside a loop"
 
@@ -162,9 +211,9 @@ def execStmtR (rp : RP) : Nat → Env → RStmt → EvalM Flow
   | 0, _, _ => depthExhausted
   | d + 1, env, st =>
     match st with
-    | .local x _ ty _ e => do
+    | .local x _ _ _ e => do
       tick
-      pure (.next ((x, coerce ty (← evalRE rp d env e)) :: env))
+      pure (.next ((x, ← evalRE rp d env e) :: env))
     | .declare x _ => do
       tick
       pure (.next ((x, .undef) :: env))
