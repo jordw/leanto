@@ -50,12 +50,13 @@ open Lean (Name)
 /-- A checked tree is its declaration's. -/
 theorem rbCheckedOne_spec {p : Program} {trees : Std.HashMap Name RFn} {g : Name}
     (h : rbCheckedOne p trees g = true) :
-    ∃ dec rf, p.fns[g]? = some dec ∧ trees[g]? = some rf ∧ rf.name = g ∧ chkFn rf dec = true := by
+    ∃ dec rf, p.fns[g]? = some dec ∧ trees[g]? = some rf ∧ rf.name = g ∧ chkFn rf dec = true ∧
+      bindsOk (progSig p) (progArgs p) rf = true := by
   unfold rbCheckedOne at h
   split at h
   · rename_i dec rf hd ht
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ⟨dec, rf, hd, ht, h.1.1, h.1.2⟩
+    exact ⟨dec, rf, hd, ht, h.1.1.1, h.1.1.2, h.1.2⟩
   · cases h
 
 /-- The checked trees are `Valid` against the plain program. -/
@@ -64,10 +65,10 @@ theorem valid_rbRP (p : Program) (trees : Std.HashMap Name RFn) : Valid (rbRP p 
   unfold rbRP at h
   split at h
   · rename_i hc
-    obtain ⟨dec, rf', hd, ht, -, hchk⟩ := rbCheckedOne_spec hc
+    obtain ⟨dec, rf', hd, ht, -, hchk, hbo⟩ := rbCheckedOne_spec hc
     rw [ht] at h
     cases h
-    exact ⟨dec, hd, hchk⟩
+    exact ⟨dec, hd, hchk, hbo⟩
   · cases h
 
 /-- **Ruby, end to end.** -/
@@ -81,19 +82,19 @@ theorem ruby_end_to_end {p : Program} {trees : Std.HashMap Name RFn} {f : Name} 
       (∀ op ∈ primsOf p (reach p f), Correctness.EndToEnd.RubyLink op) := by
   simp only [rbE2eOk, Bool.and_eq_true, List.all_eq_true] at hok
   obtain ⟨⟨hf, hreach⟩, hprims⟩ := hok
-  obtain ⟨dec, rf, hd, ht, hn, hchk⟩ := rbCheckedOne_spec hf
+  obtain ⟨dec, rf, hd, ht, hn, hchk, hbo⟩ := rbCheckedOne_spec hf
   have hrp : rbRP p trees f = some rf := by simp [rbRP, hf, ht]
   have heq : ∀ a fuel, evalCallR p (rbRP p trees) rf (F.encA a) fuel = evalCall p f (F.encA a) fuel := by
     intro a fuel
     have := ruby_eval_eq_ir (valid_rbRP p trees) (rf := rf) (dec := dec) (by rw [hn]; exact hd)
-      hchk (F.encA a) fuel
+      hchk hbo (F.encA a) fuel
     rw [this, hn]
   refine ⟨rf, hrp, heq, ?_, ?_, ?_⟩
   · intro a fuel v h
     rw [heq] at h
     exact lean_value hval hT h
   · intro g hg
-    obtain ⟨_, rg, _, htg, _⟩ := rbCheckedOne_spec (hreach g hg)
+    obtain ⟨_, rg, _, htg, -⟩ := rbCheckedOne_spec (hreach g hg)
     exact ⟨rg, by simp [rbRP, hreach g hg, htg]⟩
   · intro op hop
     exact Correctness.EndToEnd.rubyLink_of_linked (hprims op hop)

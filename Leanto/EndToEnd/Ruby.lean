@@ -12,9 +12,10 @@ body the tree cannot carry stops `gen`) and the *plain* IR program `p`
 (`gen --validate` transcribes it).
 
 A tree counts when `chkFn` accepts it against the function's *plain*
-declaration and `trustOk` holds of it (`rbCheckedOne`): `trustOk` checks what the
-Ruby semantics' model assumes of a tree (Correctness/Target/Ruby/Sem.lean: each
-sequence is converted where the IR converts it, every path returns, a block
+declaration, `bindsOk` proves each of its bindings the IR's (a value bound at a type as
+it is or converted by `Rt.as_list`/`Rt.as_array`, proved: Correctness/Target/Ruby/Check.lean)
+and `trustOk` holds of it (`rbCheckedOne`): `trustOk` checks what the Ruby semantics'
+model assumes of a tree (Correctness/Target/Ruby/Sem.lean: every path returns, a block
 captures no local it reassigns). A function a pass (ownership, in-place updates,
 erased option boxes) changed does not check, and is reported. `f` is proved end
 to end when every function a call of `f` can reach has such a tree, and every
@@ -34,7 +35,9 @@ def rbArgs (p : Eval.Program) (g : Name) : Option (List Ty) := (p.fns[g]?).map (
 /-- `g`'s tree checks against its plain declaration. -/
 def rbCheckedOne (p : Eval.Program) (trees : Std.HashMap Name RFn) (g : Name) : Bool :=
   match p.fns[g]?, trees[g]? with
-  | some dec, some rf => decide (rf.name = g) && chkFn rf dec && trustOk (rbSig p) (rbArgs p) rf dec
+  | some dec, some rf =>
+    decide (rf.name = g) && chkFn rf dec && bindsOk (rbSig p) (rbArgs p) rf &&
+      trustOk (rbSig p) (rbArgs p) rf dec
   | _, _ => false
 
 /-- The trees the Ruby semantics runs: the checked ones. -/
@@ -61,8 +64,10 @@ def rbGaps (trees : Array RFn) (plain : Eval.Program) (fns : List Name) :
         | none, _ => "not in the plain IR"
         | some _, none => "no tree (not printed by the Ruby backend)"
         | some d, some rf =>
-          if chkFn rf d then "its tree breaks an assumption of the Ruby model (trustOk)"
-          else "its tree does not check against its plain IR"
+          if !chkFn rf d then "its tree does not check against its plain IR"
+          else if !bindsOk (rbSig plain) (rbArgs plain) rf then
+            "a binding the check cannot prove the IR's (bindsOk: a value not known stable at its type, or a lambda's)"
+          else "its tree breaks an assumption of the Ruby model (trustOk)"
       (f, some (bad, why))
     | none =>
       let op := (primsOf plain r).find? (!rubyLinked ·)

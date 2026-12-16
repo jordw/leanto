@@ -344,6 +344,18 @@ def convAt (t : Ty) (arr : Bool) (fn : String) (r : RExpr) : Bool :=
   if arr then isConvFn fn "as_array" && tyCls t == (2, 0) && seqR r
   else isConvFn fn "as_list" && tyCls t == (1, 0)
 
+/-- The `nil?` form of `list_is_empty` (`xs.nil?`): the runtime function's branch for a value
+that is not an `Array` (`list_is_empty(xs) = xs.is_a?(Array) ? xs.empty? : xs.nil?`). -/
+def isNilQ : Form → Bool
+  | .tmpl ps _ => ps.contains (.s ".nil?")
+  | _ => false
+
+/-- A primitive's form chosen by the kind of its operand holds of the operand: `xs.nil?` for
+`list_is_empty` only of a value stable at a list type (so not an array: `Bind.lean`). -/
+def primFormOk (sig : Name → Option Ty) (Γ : TGam) : Prim → Form → List RExpr → Bool
+  | .list_is_empty, f, [xs] => !isNilQ f || stableR sig Γ (.list .unit) xs
+  | _, _, _ => true
+
 /-- `x` may be bound at `t`: it is not in `Γ`, or at a type of the same class. -/
 def gOk (Γ : TGam) (x : String) (t : Ty) : Bool :=
   match Γ.lookup x with
@@ -370,7 +382,7 @@ def eOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam
   | .call f _ as => match args f with
     | some ts => ts.length == as.length && argsOk sig args Γ ts as
     | none => esOk sig args Γ as
-  | .prim _ _ as => esOk sig args Γ as
+  | .prim op f as => primFormOk sig Γ op f as && esOk sig args Γ as
   | .field r _ _ => eOk sig args Γ r
   | .construct _ _ _ fs => fsOk sig args Γ fs
   | .apply f as => eOk sig args Γ f && esOk sig args Γ as
@@ -496,6 +508,84 @@ the parameters may be in `Γ`, and the body passes `sOkB`. -/
 def bindsOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (rf : RFn) : Bool :=
   let Γ := gamOf sig rf.params rf.body
   rf.params.all (fun (x, t) => gOk Γ x t) && sOkB sig args Γ rf.ret rf.body
+
+
+/-! ## The builder's pass: each binding converts exactly where `bindsOk` needs it
+
+The builder converts where the kinds it knows say (`coerceTo`); `fixBinds` then decides
+each binding again with what `bindsOk` proves: a value stable at the binding's type binds
+as it is, any other is converted by the type's function (`Rt.as_list`, `Rt.as_array`); a
+conversion elsewhere (a constructor's field) is dropped where it is the identity (its
+operand stable at its target type). Dropping or adding a conversion of a stable value
+changes nothing at run time (`as_list`/`as_array` of a value already of the kind is that
+value). The `nil?` form of `list_is_empty` stays only where its operand is proved a list. -/
+
+/-- The conversions as the tree spells them, and `list_is_empty`'s runtime-call form. -/
+structure ConvNames where
+  asList : String
+  asArray : String
+  isEmptyForm : Form
+
+/-- A tree without its outermost conversions. -/
+def stripTop : RExpr → RExpr
+  | .coerce _ _ e => stripTop e
+  | e => e
+
+mutual
+partial def fixE (sig : Name → Option Ty) (args : Name → Option (List Ty)) (cn : ConvNames)
+    (Γ : TGam) : RExpr → RExpr
+  | .coerce arr fn r =>
+    let r' := fixE sig args cn Γ r
+    if stableR sig Γ (if arr then .array .unit else .list .unit) r' && (!arr || seqR r') then r'
+    else .coerce arr fn r'
+  | .call f id as =>
+    match args f with
+    | some ts =>
+      if ts.length == as.length then .call f id ((ts.zip as).map fun (t, a) => fixBind sig args cn Γ t a)
+      else .call f id (as.map (fixE sig args cn Γ))
+    | none => .call f id (as.map (fixE sig args cn Γ))
+  | .prim op form as =>
+    let as' := as.map (fixE sig args cn Γ)
+    let form' := if primFormOk sig Γ op form as' then form else cn.isEmptyForm
+    .prim op form' as'
+  | .field r f txt => .field (fixE sig args cn Γ r) f txt
+  | .construct t c how fs =>
+    .construct t c how (fs.map fun (.mk f txt r) => .mk f txt (fixE sig args cn Γ r))
+  | .apply f as => .apply (fixE sig args cn Γ f) (as.map (fixE sig args cn Γ))
+  | .lam ps ret ids conv b => .lam ps ret ids conv (fixB sig args cn [] ret b)
+  | r => r
+
+partial def fixBind (sig : Name → Option Ty) (args : Name → Option (List Ty)) (cn : ConvNames)
+    (Γ : TGam) (t : Ty) (r : RExpr) : RExpr :=
+  let core := fixE sig args cn Γ (stripTop r)
+  if stableR sig Γ t core then core
+  else match tyCls t with
+    | (1, _) => .coerce false cn.asList core
+    | (2, _) => .coerce true cn.asArray core
+    | _ => core
+
+partial def fixS (sig : Name → Option Ty) (args : Name → Option (List Ty)) (cn : ConvNames)
+    (Γ : TGam) (ret : Ty) : RStmt → RStmt
+  | .local x id ty m e => .local x id ty m (fixBind sig args cn Γ ty e)
+  | .assign ts => .assign (ts.map fun (.mk x id e) => .mk x id (fixE sig args cn Γ e))
+  | .if_ c t e => .if_ (fixE sig args cn Γ c) (fixB sig args cn Γ ret t) (fixB sig args cn Γ ret e)
+  | .loop sc b => .loop sc (fixB sig args cn Γ ret b)
+  | .ret imp e => .ret imp (fixBind sig args cn Γ ret e)
+  | .match_ r ty arms d how =>
+    .match_ (fixE sig args cn Γ r) ty
+      (arms.map fun (.mk c bs pat pre b) => .mk c bs pat pre (fixB sig args cn Γ ret b))
+      (d.map (fixB sig args cn Γ ret)) how
+  | s => s
+
+partial def fixB (sig : Name → Option Ty) (args : Name → Option (List Ty)) (cn : ConvNames)
+    (Γ : TGam) (ret : Ty) (b : List RStmt) : List RStmt :=
+  b.map (fixS sig args cn Γ ret)
+end
+
+/-- A function's tree, each binding converting exactly where `bindsOk` needs it. -/
+def fixBinds (sig : Name → Option Ty) (args : Name → Option (List Ty)) (cn : ConvNames)
+    (ps : List (String × Ty)) (ret : Ty) (body : List RStmt) : List RStmt :=
+  fixB sig args cn (gamOf sig ps body) ret body
 
 /-! ## Returns and closures -/
 

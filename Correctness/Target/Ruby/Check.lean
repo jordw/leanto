@@ -309,7 +309,8 @@ theorem E_nc {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp 
     obtain ⟨ho', h1⟩ := h'
     subst ho'
     unfold eOk at ho
-    have hfa := esOk_FA h1 ho
+    simp only [Bool.and_eq_true] at ho
+    have hfa := esOk_FA h1 ho.2
     by_cases hA : ∃ a b, op = .bool_and ∧ args = [a, b]
     · obtain ⟨a, b, rfl, rfl⟩ := hA
       cases hfa with

@@ -609,7 +609,6 @@ partial def bLambda (ps : List (String × Ty)) (r : Ty) (body : List Stmt) : PM 
   -- a parameter of a list or array type is bound at it (`Eval.coerce`)
   let mut conv : List (String × String) := []
   for ((_, t), id) in ps.zip ids do
-    if id.startsWith "_" then continue
     match t with
     | .array _ => conv := conv ++ [(id, ← rt "as_array")]
     | .list _ => conv := conv ++ [(id, ← rt "as_list")]
@@ -1365,6 +1364,13 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
   -- the body as a tree (Leanto/Backend/RubyAst.lean), printed: the only path to its text
   let errs0 := (← get).errors.size
   let tree ← bBlock f.body true
+  -- each binding converts exactly where the check (`Ast.bindsOk`) needs it
+  let ctx ← read
+  let asL ← rt "as_list"
+  let asA ← rt "as_array"
+  let isE ← rt "list_is_empty"
+  let cn : Ast.ConvNames := ⟨asL, asA, .tmpl (callPs (isE ++ "(") [0]) 19⟩
+  let tree := Ast.fixBinds (sigRet ctx) (fun g => (ctx.sigs[g]?).map (·.1)) cn f.params f.ret tree
   let errs := (← get).errors
   if errs.size > errs0 then
     let loc := match f.source with
