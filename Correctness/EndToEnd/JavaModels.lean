@@ -549,4 +549,67 @@ theorem jClampStop_eq (xs : List Val) (hx : JHostLen xs.length) (k : Nat) :
   · rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp; omega)), jIntValue_small (by omega) (by omega)]
     omega
 
+theorem decideAll_cons_inv {ap : Val → List Val → EvalM Val} {f x : Val} {xs : List Val} {p : Program}
+    {s s' : EvalState} {bs : List Bool}
+    (h : runM (decideAll ap f (x :: xs)) p s = .ok (bs, s')) :
+    ∃ b rest s1, runM (jApplyBool ap f x) p s = .ok (b, s1) ∧
+      runM (decideAll ap f xs) p s1 = .ok (rest, s') ∧ bs = b :: rest := by
+  unfold decideAll at h
+  rw [List.mapM_cons] at h
+  obtain ⟨b, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  obtain ⟨rest, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+  obtain ⟨rfl, rfl⟩ := runM_pure_ok' h4
+  exact ⟨b, rest, s1, h1, h3, rfl⟩
+
+theorem decideAll_nil_inv {ap : Val → List Val → EvalM Val} {f : Val} {p : Program}
+    {s s' : EvalState} {bs : List Bool}
+    (h : runM (decideAll ap f []) p s = .ok (bs, s')) : bs = [] ∧ s' = s := by
+  unfold decideAll at h
+  exact runM_pure_ok' h
+
+/-- `Rt.any` runs a prefix of the applications the evaluator runs, and decides the same. -/
+theorem jAny_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
+    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
+      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAny ap f xs) p s = .ok (bs.any id, s'')
+  | [], s, bs, s', h => by
+    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
+    exact ⟨s, rfl⟩
+  | x :: xs, s, bs, s', h => by
+    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
+    simp only [jAny]
+    rw [runM_bind_ok _ _ _ _ _ _ h1]
+    cases b
+    · obtain ⟨s'', h3⟩ := jAny_prefix ap f p xs s1 rest s' h2
+      exact ⟨s'', by simpa using h3⟩
+    · exact ⟨s1, by simp; rfl⟩
+
+/-- `Rt.all` likewise. -/
+theorem jAll_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
+    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
+      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAll ap f xs) p s = .ok (bs.all id, s'')
+  | [], s, bs, s', h => by
+    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
+    exact ⟨s, rfl⟩
+  | x :: xs, s, bs, s', h => by
+    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
+    simp only [jAll]
+    rw [runM_bind_ok _ _ _ _ _ _ h1]
+    cases b
+    · exact ⟨s1, by simp [jNot]; rfl⟩
+    · obtain ⟨s'', h3⟩ := jAll_prefix ap f p xs s1 rest s' h2
+      exact ⟨s'', by simpa [jNot] using h3⟩
+
+/-- `Rt.filter` runs the evaluator's applications, in order, and keeps the same elements. -/
+theorem jFilterLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (out xs : List Val), jFilterLoop ap f out xs =
+      (do let keep ← decideAll ap f xs; pure (out ++ ((xs.zip keep).filter (·.2) |>.map (·.1))))
+  | out, [] => by simp [jFilterLoop, frozen, decideAll]
+  | out, x :: xs => by
+    simp only [jFilterLoop, decideAll, List.mapM_cons, bind_assoc, jApplyBool, jApply]
+    congr 1; funext fv
+    congr 1; funext b
+    cases b
+    · rw [jFilterLoop_eq ap f out xs]; simp [decideAll]
+    · rw [jFilterLoop_eq ap f (jArrayListAdd out x) xs]; simp [decideAll, jArrayListAdd]
+
 end Correctness.EndToEnd

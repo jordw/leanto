@@ -3,7 +3,7 @@ import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
-import Correctness.EndToEnd.JavaLists
+import Correctness.EndToEnd.JavaClosures
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -180,6 +180,12 @@ def JavaLink : Prim → Prop
   | .nat_land => JNatBin .nat_land bigAnd
   | .nat_lor => JNatBin .nat_lor bigOr
   | .nat_xor => JNatBin .nat_xor bigXor
+  | .list_find => JLListFind
+  | .list_zip_with => JLListZipWith
+  | .list_foldr => JLListFoldr
+  | .list_partition => JLListPartition
+  | .list_filter_map => JLListFilterMap
+  | .array_modify => JLArrayModify
   -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
   | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
@@ -569,69 +575,6 @@ theorem jlink_array_get_d : JavaLink .array_get_d := by
       simp only [this, Bool.false_eq_true, ↓reduceIte]
       simp [List.getElem?_eq_none (show xs.length ≤ i by omega)]
 
-theorem decideAll_cons_inv {ap : Val → List Val → EvalM Val} {f x : Val} {xs : List Val} {p : Program}
-    {s s' : EvalState} {bs : List Bool}
-    (h : runM (decideAll ap f (x :: xs)) p s = .ok (bs, s')) :
-    ∃ b rest s1, runM (jApplyBool ap f x) p s = .ok (b, s1) ∧
-      runM (decideAll ap f xs) p s1 = .ok (rest, s') ∧ bs = b :: rest := by
-  unfold decideAll at h
-  rw [List.mapM_cons] at h
-  obtain ⟨b, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
-  obtain ⟨rest, s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
-  obtain ⟨rfl, rfl⟩ := runM_pure_ok' h4
-  exact ⟨b, rest, s1, h1, h3, rfl⟩
-
-theorem decideAll_nil_inv {ap : Val → List Val → EvalM Val} {f : Val} {p : Program}
-    {s s' : EvalState} {bs : List Bool}
-    (h : runM (decideAll ap f []) p s = .ok (bs, s')) : bs = [] ∧ s' = s := by
-  unfold decideAll at h
-  exact runM_pure_ok' h
-
-/-- `Rt.any` runs a prefix of the applications the evaluator runs, and decides the same. -/
-theorem jAny_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
-    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
-      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAny ap f xs) p s = .ok (bs.any id, s'')
-  | [], s, bs, s', h => by
-    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
-    exact ⟨s, rfl⟩
-  | x :: xs, s, bs, s', h => by
-    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
-    simp only [jAny]
-    rw [runM_bind_ok _ _ _ _ _ _ h1]
-    cases b
-    · obtain ⟨s'', h3⟩ := jAny_prefix ap f p xs s1 rest s' h2
-      exact ⟨s'', by simpa using h3⟩
-    · exact ⟨s1, by simp; rfl⟩
-
-/-- `Rt.all` likewise. -/
-theorem jAll_prefix (ap : Val → List Val → EvalM Val) (f : Val) (p : Program) :
-    ∀ (xs : List Val) (s : EvalState) (bs : List Bool) (s' : EvalState),
-      runM (decideAll ap f xs) p s = .ok (bs, s') → ∃ s'', runM (jAll ap f xs) p s = .ok (bs.all id, s'')
-  | [], s, bs, s', h => by
-    obtain ⟨rfl, -⟩ := decideAll_nil_inv h
-    exact ⟨s, rfl⟩
-  | x :: xs, s, bs, s', h => by
-    obtain ⟨b, rest, s1, h1, h2, rfl⟩ := decideAll_cons_inv h
-    simp only [jAll]
-    rw [runM_bind_ok _ _ _ _ _ _ h1]
-    cases b
-    · exact ⟨s1, by simp [jNot]; rfl⟩
-    · obtain ⟨s'', h3⟩ := jAll_prefix ap f p xs s1 rest s' h2
-      exact ⟨s'', by simpa [jNot] using h3⟩
-
-/-- `Rt.filter` runs the evaluator's applications, in order, and keeps the same elements. -/
-theorem jFilterLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) :
-    ∀ (out xs : List Val), jFilterLoop ap f out xs =
-      (do let keep ← decideAll ap f xs; pure (out ++ ((xs.zip keep).filter (·.2) |>.map (·.1))))
-  | out, [] => by simp [jFilterLoop, frozen, decideAll]
-  | out, x :: xs => by
-    simp only [jFilterLoop, decideAll, List.mapM_cons, bind_assoc, jApplyBool, jApply]
-    congr 1; funext fv
-    congr 1; funext b
-    cases b
-    · rw [jFilterLoop_eq ap f out xs]; simp [decideAll]
-    · rw [jFilterLoop_eq ap f (jArrayListAdd out x) xs]; simp [decideAll, jArrayListAdd]
-
 theorem jlink_list_any : JavaLink .list_any := by
   intro ap p s s' f xs v h
   have h := evalPrim_ok _ _ _ _ _ _ _ h
@@ -1005,6 +948,12 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_land => exact jlink_nat_land
   case nat_lor => exact jlink_nat_lor
   case nat_xor => exact jlink_nat_xor
+  case list_find => exact jlink_list_find
+  case list_zip_with => exact jlink_list_zip_with
+  case list_foldr => exact jlink_list_foldr
+  case list_partition => exact jlink_list_partition
+  case list_filter_map => exact jlink_list_filter_map
+  case array_modify => exact jlink_array_modify
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
