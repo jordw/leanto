@@ -39,7 +39,7 @@ partial def rec_ : Val → Option TVal
   | .str s => some (.str s)
   | .char c => some (.str (String.singleton c))
   | .unit => some .undef
-  | .list xs => (xs.mapM rec_).map .arr
+  | .list xs => (xs.mapM rec_).map chainOf
   | .array xs => (xs.toList.mapM rec_).map .arr
   | .prod a b => do pure (.arr [← rec_ a, ← rec_ b])
   | .exc (.ok a) => do pure (.obj none [("ok", ← rec_ a)])
@@ -47,16 +47,6 @@ partial def rec_ : Val → Option TVal
   | .opt none => some (.obj (some "none") [])
   | .opt (some a) => do pure (.obj (some "some") [("val", ← rec_ a)])
   | _ => none
-
-/-- A sequence of either host form as an array (`Rep` relates a list or an array to both:
-a JavaScript array and a chain of cons cells), everywhere in a value. -/
-partial def norm (t : TVal) : TVal :=
-  match unchain t with
-  | some ts => .arr (ts.map norm)
-  | none => match t with
-    | .arr xs => .arr (xs.map norm)
-    | .obj tag fs => .obj tag (fs.map fun (k, v) => (k, norm v))
-    | t => t
 
 partial def tj : TVal → Json
   | .big i => Json.mkObj [("big", toString i)]
@@ -110,7 +100,29 @@ unsafe def main (args : List String) : IO UInt32 := do
     let fns : Std.HashMap Name Leanto.Backend.TS.Ast.TFn :=
       (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, v, _, t) =>
         match t with | some tf => if v == "tree" then acc.insert n tf else acc | none => acc
-    let tp : TProg := { fns }
+    -- the tree evaluator runs every tree the translator made (a compared function may call
+    -- one the checker does not accept); only the accepted ones are compared
+    let all : Std.HashMap Name Leanto.Backend.TS.Ast.TFn :=
+      (Leanto.Backend.TS.treeLog ms).foldl (init := {}) fun acc (n, _, _, t) =>
+        match t with | some tf => acc.insert n tf | none => acc
+    let tp : TProg := { fns := all }
+    -- the functions `ts_call_rep` covers (as `leanto-target-ts coverage` counts them): the
+    -- greatest set of accepted trees whose calls are all to members of the set. On these
+    -- the theorem says the tree returns whenever the IR does, so a fault is a failure.
+    let types : Std.HashMap Name TypeDecl := (Leanto.Backend.TS.renameTyVars ms).foldl
+      (init := {}) fun acc m => m.types.foldl (init := acc) fun acc t => acc.insert t.name t
+    let log := Leanto.Backend.TS.treeLog ms
+    let sigs : Std.HashMap Name (List Leanto.Backend.TS.Check.Kind × Leanto.Backend.TS.Check.Kind) :=
+      log.foldl (init := {}) fun acc (n, _, f, _) => acc.insert n (Leanto.Backend.TS.Check.sigOf f)
+    let mut cov : Std.HashSet Name := fns.fold (init := {}) fun acc n _ => acc.insert n
+    let mut again := true
+    while again do
+      again := false
+      for (n, _, f, tf?) in log do
+        if let some tf := tf? then
+          if cov.contains n && !Leanto.Backend.TS.Check.chkFn { types, ok := cov.contains, sig := (sigs[·]?) } tf f then
+            cov := cov.erase n
+            again := true
     let mut cases : Array Json := #[]
     let mut called := 0
     let mut agree := 0
@@ -120,13 +132,16 @@ unsafe def main (args : List String) : IO UInt32 := do
     let mut faulted : Std.HashSet String := {}
     let mut skipped := 0
     let mut seen : Std.HashSet String := {}
+    let mut unchecked : Std.HashSet String := {}
     for (path, _, dumps) in Leanto.Backend.TS.generateWith ms true do
       for (name, j) in dumps do
         let some irName := (j.getObjValAs? String "ir").toOption | continue
         let exported := (j.getObjValAs? Bool "exported").toOption.getD false
         let some d := prog.fns[irName.toName]? | continue
-        unless fns.contains d.name do continue
         let key := path ++ "/" ++ name
+        unless fns.contains d.name do
+          unchecked := unchecked.insert key
+          continue
         if seen.contains key then continue
         seen := seen.insert key
         let some ds := (d.params.mapM fun (_, t) => draws t) | skipped := skipped + 1; continue
@@ -142,20 +157,23 @@ unsafe def main (args : List String) : IO UInt32 := do
           let ts := tsCall tp 5000 d.name targs
           match ir, ts with
           | some (some a), some b =>
-            if tj (norm a) == tj (norm b) then agree := agree + 1
+            if tj a == tj b then agree := agree + 1
             else bad := bad.push s!"{d.name}: IR {(tj a).compress}, TS tree {(tj b).compress} at {(Json.arr (targs.map tj).toArray).compress}"
           | some none, some _ => unrep := unrep + 1
           | none, none => agree := agree + 1
           | _, none =>
-            tsFault := tsFault + 1
-            faulted := faulted.insert d.name.toString
+            if cov.contains d.name then
+              bad := bad.push s!"{d.name}: covered by ts_call_rep, the IR returns and the tree faults at {(Json.arr (targs.map tj).toArray).compress}"
+            else
+              tsFault := tsFault + 1
+              faulted := faulted.insert d.name.toString
           | none, some _ => bad := bad.push s!"{d.name}: the IR faults, the tree does not"
           cases := cases.push (Json.mkObj [("file", path), ("name", name), ("ir", irName),
             ("exported", exported), ("args", Json.arr (targs.map tj).toArray),
-            ("ts", match ts with | some v => tj (norm v) | none => Json.null)])
+            ("ts", match ts with | some v => tj v | none => Json.null)])
     IO.FS.writeFile out (Json.arr cases).compress
-    IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions where the tree evaluator faults and the IR does not, {bad.size} differ"
-    for f in faulted.toList do IO.println s!"  tree evaluator faults: {f}"
+    IO.println s!"{called} calls of {seen.size} functions ({skipped} skipped: argument types not drawn; {unchecked.size} more not compared: the checker does not accept their tree): {agree} agree between the IR evaluator and the tree evaluator, {unrep} results not represented, {tsFault} calls in {faulted.size} functions outside ts_call_rep's set (a checked tree calling an unchecked function) where the tree evaluator faults and the IR does not, {bad.size} differ"
+    for f in faulted.toList do IO.println s!"  tree evaluator faults (not covered): {f}"
     for b in bad.toList.take 20 do IO.println s!"DIFFER {b}"
     return if bad.isEmpty then 0 else 1
   | _ =>
