@@ -7,6 +7,7 @@ The trees of Small/JS.lean, with Go's operations (Small/GoOps.lean). The text is
 Go that does what the tree means:
 
 * `null` and an object of fields (`Shape.nul`: a list, a map, an option) are `nil` and a pointer;
+* a list of characters is an `rt.Chars`, whose fields are read with `Head()` and `Tail()`;
 * an object with a `tag` (`Shape.union`) is an interface value that holds a struct per constructor,
   and what reads a field of it first asserts which one it is, which an enclosing test has settled;
 * a constructor's name (`Shape.enum`) is a named constant.
@@ -50,7 +51,8 @@ def runeLit (n : Nat) : String :=
 
 /-! ## What the printer knows -/
 
-inductive Kind where | bool | list | opt | map | pair | set | user deriving BEq, Inhabited
+/-- `chars`: a list of characters. -/
+inductive Kind where | bool | list | chars | opt | map | pair | set | user deriving BEq, Inhabited
 /-- A type with constructors: `text`, its Go name with its arguments `args`. -/
 structure Data where
   kind : Kind
@@ -59,7 +61,7 @@ structure Data where
   args : String
   ctors : List (String × List (String × Ty))
   deriving Inhabited
-def Data.text (d : Data) : String := if d.kind == .bool then "bool" else if d.shape == .nul then s!"*{d.base}{d.args}" else d.base ++ d.args
+def Data.text (d : Data) : String := if d.kind == .bool then "bool" else if d.kind == .chars then "rt.Chars" else if d.shape == .nul then s!"*{d.base}{d.args}" else d.base ++ d.args
 /-- The struct of a constructor. -/
 def Data.ctor (d : Data) (c : String) : String := d.base ++ exported c ++ d.args
 
@@ -179,6 +181,8 @@ end
 
 def try? (c : Ctx) (e : JE) : P (Option Ty) := do try return some (← tyOf c e) catch _ => return none
 
+def isChars (c : Ctx) : Ty → P Bool | .data l => return (← c.data l).kind == .chars | _ => return false
+
 /-- What `c` being `b` says: constructors that values have, and have not. -/
 partial def says (b : Bool) : JE → List (JE × String) × List (JE × String)
   | .not e => says (!b) e
@@ -234,6 +238,7 @@ def braces (head : String) (parts : List (String × String)) : String :=
 /-- Go cannot tell the type of this text: it is `nil`, or the struct of one constructor. -/
 def Ctx.vague (c : Ctx) (t : Ty) (e : JE) : P Bool := do
   match e, t with
+  | .null, .data l => return (← c.data l).kind != .chars
   | .null, _ => return true
   | .obj .., .data l => return (← c.data l).shape == .union
   | .prim .. , _ | _, _ => return false
@@ -259,7 +264,7 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     | .data l => return ((← c.data l).base ++ exported s, 7)
     | _ => return (quote s, 7)
   | .bool b => return (toString b, 7)
-  | .null => return ("nil", 7)
+  | .null => return (if ← isChars c t then "rt.Chars{}" else "nil", 7)
   | .obj fs es => do
     let .data l := t | throw "an object of no type"
     let d ← c.data l
@@ -291,10 +296,20 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     | .struct, [(k, _)], _ => build (d.base ++ d.args) k fs es
     | .nul, [_, (_, [(_, t)])], [e] => if d.kind == .opt then func c "rt.Some" [(t, e)] [t] else throw l
     | .nul, [_, (k, ts)], _ =>
+      if d.kind == .chars then
+        let [x, y] := es | throw l
+        -- a list written out
+        let rec all : JE → Option (List JE)
+          | .obj _ [x, l] => (all l).map (x :: ·)
+          | .null => some []
+          | _ => none
+        match all y with
+        | some ys => return ← func c "rt.CharsOf" ((x :: ys).map (.char, ·)) []
+        | none => return ← func c "rt.ConsChar" [(.char, x), (t, y)] []
       if d.kind == .list then
         match ts, es with
         | [(_, a), (_, b)], [x, y] =>
-          if y matches .null then func c "rt.Cons" [(a, x), (b, y)] [a] (byFirst := true) else func c "rt.Cons" [(a, x), (b, y)] [a]
+          if y matches .null then func c "rt.Cons" [(a, x), (b, y)] [a] else func c "rt.Cons" [(a, x), (b, y)] [a]
         | _, _ => throw l
       else let (s, _) ← build ("&" ++ d.base ++ d.args) k fs es; return (s, 6)
     | _, _, _ => throw s!"an object of type {l}"
@@ -307,12 +322,15 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   | .mem e f => do
     let (d, ctor, _) ← field c e f
     if d.kind == .opt then return (s!"*{paren 6 (← expr c t e)}", 6)
+    if d.kind == .chars then return (s!"{paren 7 (← operand c e)}.{exported f}()", 7)
     if d.shape == .union then
       if let some ⟨_, _, some y⟩ := c.known d e then use y; return (s!"{y}.{exported f}", 7)
       return (s!"{paren 7 (← operand c e)}.({d.ctor ctor}).{exported f}", 7)
     return (s!"{paren 7 (← operand c e)}.{exported f}", 7)
   | .idx e i => return (s!"{paren 7 (← operand c e)}.{if i == 0 then "A" else "B"}", 7)
-  | .isNull e => return (s!"{paren 4 (← expr c (← tyOf c e) e)} == nil", 3)
+  | .isNull e => do
+    if ← isChars c (← tyOf c e) then return (s!"{paren 7 (← operand c e)}.IsEmpty()", 7)
+    return (s!"{paren 4 (← expr c (← tyOf c e) e)} == nil", 3)
   | .eqs (.mem e "tag") s => do
     let et ← tyOf c e
     let .data l := et | throw "tag"
@@ -322,7 +340,9 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   | .eqs e s => do
     let et ← tyOf c e
     return (s!"{paren 4 (← expr c et e)} == {(← expr c et (.str s)).1}", 3)
-  | .not (.isNull e) => return (s!"{paren 4 (← expr c (← tyOf c e) e)} != nil", 3)
+  | .not (.isNull e) => do
+    if ← isChars c (← tyOf c e) then return neg (← bool (.isNull e))
+    return (s!"{paren 4 (← expr c (← tyOf c e) e)} != nil", 3)
   | .not (.eqs (.mem e "tag") s) => return neg (← bool (.eqs (.mem e "tag") s))
   | .not (.eqs e s) => do
     let et ← tyOf c e
@@ -361,12 +381,12 @@ partial def operand (c : Ctx) (e : JE) : P (String × Nat) := do
   expr c (← tyOf c e) e
 
 /-- A call of a generic function of rt.go, with its type arguments `ts` if Go cannot find them. -/
-partial def func (c : Ctx) (f : String) (as : List (Ty × JE)) (ts : List Ty) (byFirst := false) : P (String × Nat) := do
-  let vague ← (if byFirst then as.take 1 else as).anyM fun (t, e) => c.vague t e
+partial def func (c : Ctx) (f : String) (as : List (Ty × JE)) (ts : List Ty) (more := "") : P (String × Nat) := do
+  let vague ← as.anyM fun (t, e) => c.vague t e
   let targs ← if vague then ts.mapM c.go else pure []
   let targs := if targs.isEmpty then "" else s!"[{", ".intercalate targs}]"
   let as ← as.mapM fun (t, e) => return (← expr c t e).1
-  return (s!"{f}{targs}({", ".intercalate as})", 7)
+  return (s!"{f}{targs}({", ".intercalate as}{more})", 7)
 
 partial def infix' (c : Ctx) (o : String) (p : Nat) (t : Ty) (a b : JE) : P (String × Nat) :=
   return (s!"{paren p (← expr c t a)} {o} {paren (p + 1) (← expr c t b)}", p)
@@ -445,11 +465,12 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
   | .arrSet, [a, i, x] => do let e ← arrOf t; func c "rt.SetAt" [(t, a), (.nat, i), (e, x)] [e]
   | .arrPush, [a, x] => do let e ← arrOf t; func c "rt.Push" [(t, a), (e, x)] [e]
   | .listRevAppend, [a, b] => do
-    if b matches .null then func c "rt.Reverse" [(t, a)] [] else func c "rt.ReverseOnto" [(t, a), (t, b)] []
+    let f := if ← isChars c t then "rt.ReverseChars" else "rt.Reverse"
+    if b matches .null then func c f [(t, a)] [] else func c (f ++ "Onto") [(t, a), (t, b)] []
   | .arrAppend, [a, b] => func c "rt.Append" [(t, a), (t, b)] []
   | .arrSlice, [a, i, j] => func c "rt.Slice" [(t, a), (.nat, i), (.nat, j)] []
-  | .arrOfList, [a] => do let e ← arrOf t; func c "rt.OfList" [(← listL c e, a)] [e]
-  | .arrToList, [a] => do let e ← c.elem (← labelOf t); func c "rt.ToList" [(.arr e, a)] [e]
+  | .arrOfList, [a] => do let e ← arrOf t; if e == .char then func c "rt.SliceOfChars" [(← listL c e, a)] [] else func c "rt.OfList" [(← listL c e, a)] [e]
+  | .arrToList, [a] => do let e ← c.elem (← labelOf t); if e == .char then func c "rt.CharsOf" [(.arr e, a)] [] (more := "...") else func c "rt.ToList" [(.arr e, a)] [e]
   | _, _ => throw s!"operation {opName o}"
 end
 
@@ -499,7 +520,7 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
     let y ← c.name x
     let (ls, used) ← tracked x (stmts c r last rest)
     if !used then return lines s!"_ = {s}" ++ ls
-    let typed := (e matches .null) || (← c.vague t e)
+    let typed ← c.vague t e
     let ty ← c.go t
     return lines (if typed then s!"var {y} {ty} = {s}" else s!"{y} := {s}") ++ ls
   | .decl x t :: .block b :: rest => do
@@ -610,7 +631,7 @@ partial def goType (t : Expr) : MetaM String := do
   | some ``UInt64 => return "uint64" | some ``UInt32 => return "uint32"
   | some ``UInt16 => return "uint16" | some ``UInt8 => return "uint8"
   | some ``Char => return "rune" | some ``String => return "string" | some ``Bool => return "bool"
-  | some ``List => return s!"*rt.List[{← goType args[0]!}]"
+  | some ``List => if (← whnfR args[0]!).isConstOf ``Char then return "rt.Chars" else return s!"*rt.List[{← goType args[0]!}]"
   | some ``Array => return s!"[]{← goType args[0]!}"
   | some ``Option => return s!"*{← goType args[0]!}"
   | some ``Prod => return s!"rt.Pair[{← goType args[0]!}, {← goType args[1]!}]"
@@ -637,7 +658,8 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
   let base := match e.getAppFn.constName? with
     | some ``List => "rt.List" | some ``Map => "rt.Map" | some ``Set => "rt.Set" | some ``Prod => "rt.Pair"
     | some c => exported c.getString! | none => "?"
-  let kind : Kind := if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
+  let ofChars ← if e.isAppOf ``List then (do pure ((← whnfR e.appArg!).isConstOf ``Char)) else pure false
+  let kind : Kind := if ofChars then .chars else if e.isAppOf ``List then .list else if e.isAppOf ``Option then .opt else if e.isAppOf ``Map then .map
     else if e.isAppOf ``Set then .set else if e.isAppOf ``Prod then .pair else .user
   if kind == .opt then return ⟨kind, s, ← goType e.getAppArgs[0]!, "", t.ctors⟩
   return ⟨kind, s, base, args, t.ctors⟩

@@ -6,7 +6,7 @@ out=.lake/go-new; rm -rf $out/rt $out/check; mkdir -p $out/rt $out/check
 cp Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
 printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
 touch Small/ShowGo.lean
-bin/dev --dev lake build Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+bin/dev --dev lake build Proofs Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 # rt/num.go is the proved number code of the old runtime
 python3 - <<'PY'
 new = open("Small/go/rt/num.go").read().split("\n)\n", 1)[1]
@@ -16,4 +16,4 @@ for part in new.strip().split("\n\n"):
 PY
 bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
 bin/dev --dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
-bin/dev bash -c "cd $out && gofmt -w . && go vet ./... && go run ./check ops.json samples.json"
+bin/dev bash -c "cd $out && gofmt -w . && go vet ./... && go test -race ./rt && go run ./check ops.json samples.json"

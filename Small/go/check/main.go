@@ -125,6 +125,12 @@ func out(v reflect.Value) any {
 		return v.Interface().(fmt.Stringer).String()
 	case enums[t] != nil:
 		return enums[t][v.Uint()]
+	case t == of[rt.Chars]():
+		r := []any{}
+		for l := v.Interface().(rt.Chars); !l.IsEmpty(); l = l.Tail() {
+			r = append(r, fmt.Sprint(l.Head()))
+		}
+		return r
 	case isRt(t, "Map"):
 		return out(reflect.ValueOf(ops.StockList(v.Interface().(*rt.Map[string, rt.Nat]))))
 	case isRt(t, "List"):

@@ -76,29 +76,6 @@ func cells[T any](n int) []List[T] {
 	return c
 }
 
-// StrChars is the characters of s.
-func StrChars(s string) *List[rune] {
-	if s == "" {
-		return nil
-	}
-	c := cells[rune](utf8.RuneCountInString(s))
-	i := 0
-	for _, r := range s {
-		c[i].Head = r
-		i++
-	}
-	return &c[0]
-}
-
-// StrOfChars is the string of some characters.
-func StrOfChars(l *List[rune]) string {
-	var b []byte
-	for ; l != nil; l = l.Tail {
-		b = utf8.AppendRune(b, l.Head)
-	}
-	return string(b)
-}
-
 // Len is how many elements xs has.
 func Len[T any](xs []T) Nat { return NatOf(uint64(len(xs))) }
 
