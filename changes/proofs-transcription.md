@@ -32,3 +32,7 @@ section: Added
   `tests/validate/hypothesis.sh` checks the "under the transcription
   hypothesis" label and its `--require-proved` refusal on
   `Fixtures/ValidateHyp.lean` in TypeScript, Rust, Go and Java.
+- `gen --validate` refuses a wrong denotation at once: the kernel check
+  compares beta-reduced sides (an open literal made it unfold Lean's Float
+  model, past 15 GB), and each check is bounded at 20000 heartbeats, beyond
+  which the function keeps the transcription hypothesis.
