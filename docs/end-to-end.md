@@ -466,7 +466,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 293 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 298 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -487,7 +487,11 @@ list_at array_erase_idx_bang n53_to_nat` (JavaIndex.lean; `index_add` for a sum 
 `string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `n53_add sub min max eq lt le lit of_nat to_i53`, `i53_add sub min max eq lt le lit of_int
 of_nat to_n53 to_int neg` (JavaBounded.lean: the `long` templates on values within `2^53 - 1`,
 which a literal always is, since the IR clamps it before it becomes `n53_lit`); `panic
-list_replicate array_to_list list_zip_idx` (JavaMore.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
+list_replicate array_to_list list_zip_idx` (JavaMore.lean); `float_to_int8..64` (JavaFloatInt.lean: Lean's
+`Float.toIntN` is `Float.Model`'s clamp of `UnpackedFloat.roundToInt`, proved to be truncation;
+Java's `>=`, `<` and `(long)` are modelled on the same IEEE decoding); `float_of_scientific` (JavaFloatSci.lean: Lean's
+`Float.ofScientific` and `Rt.floatOfScientific` take the same two paths; `pow10_exact` checks
+Lean's table of `10^0..10^22` by `decide`, the doubles `Math.pow(10, k)` returns exactly); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
