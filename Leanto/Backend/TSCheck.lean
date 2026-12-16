@@ -337,19 +337,20 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       -- kind `any` (a type whose binding the IR's `coerce` leaves alone) and an accumulator at
       -- its type's kind, and returns a value its return type leaves alone.
       | .hof f ps us _ body targs =>
-        match op, as, f, ps, us, targs with
-        | .list_map, [.lambda [(x, tx)] r [.return_ b], xs], "listMap", [(x', _)], [true], [txs] =>
+        match as, ps, targs with
+        | [.lambda [(x, tx)] r [.return_ b], xs], [(x', _)], [txs] =>
+          decide (op = .list_map) && f == "listMap" && us == [true] &&
           x == x' && cx.kind x == .unbound && tyKindOk tx .any && tyKindOk r (tyKind r) &&
           Kind.lst.le k && chkE cx .lst txs xs &&
           chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b
-        | .list_foldl, [.lambda [(a, ta), (x, tx)] r [.return_ b], init, xs], "listFoldl",
-            [(a', _), (x', _)], [true, true], [tinit, txs] =>
+        | [.lambda [(a, ta), (x, tx)] r [.return_ b], init, xs], [(a', _), (x', _)], [tinit, txs] =>
+          decide (op = .list_foldl) && f == "listFoldl" && us == [true, true] &&
           a == a' && x == x' && a != x && cx.kind a == .unbound && cx.kind x == .unbound &&
           tyKindOk tx .any && tyKindOk ta (tyKind ta) && tyKindOk r (tyKind ta) &&
           (tyKind ta).le k && chkE cx (tyKind ta) tinit init && chkE cx .lst txs xs &&
           chkE { cx with kind := fun n => if n == x then .any else if n == a then tyKind ta else cx.kind n }
             (tyKind ta) body b
-        | _, _, _, _, _, _ => false
+        | _, _, _ => false
       | _ => false
   | _ => false
 

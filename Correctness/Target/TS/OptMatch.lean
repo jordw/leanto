@@ -57,7 +57,7 @@ theorem opt_match_core {x : String} {mty : Ty} {arms : List Arm} {dflt : Option 
   have hlk := ir_var_inv hv
   obtain ⟨tv, htv, hrepB⟩ := hr.lookup hlk
   rw [hx] at hrepB
-  rcases hrepB with ⟨rfl, rfl⟩ | ⟨hrep, -, ⟨o, rfl⟩⟩
+  rcases hrepB with ⟨rfl, rfl, -⟩ | ⟨hrep, -, ⟨o, rfl⟩⟩
   · simp only [ctorOf] at hc; exact (runM_throw_ne hc).elim
   have hk' : CallsOK ty tp p ok (D + 1) := hk.mono (by omega)
   cases o with
