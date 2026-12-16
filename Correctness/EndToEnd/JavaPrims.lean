@@ -499,6 +499,24 @@ def jArrayFoldl (ap : Val → List Val → EvalM Val) (f init : Val) (xs : List 
     EvalM Val :=
   jArrayFoldlLoop ap f xs (jClampStop xs stop) (jClampStop xs start) init
 
+
+/- source: runtime/java/leanto/rt/Rt.java
+  public static <A> List<A> extract(List<A> xs, BigInteger start, BigInteger stop) {
+    int end = clampStop(xs, stop);
+    int from = clampStop(xs, start);
+    return from >= end ? List.of() : xs.subList(from, end);
+  }
+-/
+-- model: `subList(from, to)` is the elements at indices `from` (inclusive) to `to`
+-- (exclusive), for `0 <= from <= to <= size()` (javadoc of `List.subList`).
+def jSubList (xs : List Val) (i j : Int) : List Val := (xs.drop i.toNat).take (j - i).toNat
+
+/-- `Rt.extract`. -/
+def jExtract (xs : List Val) (start stop : Int) : List Val :=
+  let fin := jClampStop xs stop
+  let lo := jClampStop xs start
+  if jLe fin lo then jListOf else jSubList xs lo fin
+
 /-! ## The links -/
 
 /-- Arguments the IR accepts, the run that returned. -/
@@ -617,6 +635,9 @@ def JavaLink : Prim → Prop
       runM (evalPrim ap .array_foldl [f, init, a, .nat i, .nat j]) p s = .ok (v, s') →
       runM (jArrayFoldl ap f init xs i j) p s = .ok (v, s') ∧
       (i = 0 → j = xs.length → runM (jFoldl ap f init xs) p s = .ok (v, s'))
+  | .array_extract => ∀ (a : Val) (xs : List Val) (i j : Nat) v, (a = .array xs.toArray ∨ a = .list xs) →
+      JHostLen xs.length → Ran .array_extract [a, .nat i, .nat j] v →
+      v = .array (jExtract xs i j).toArray ∧ (i = 0 → j = xs.length → v = .array xs.toArray)
   | .list_head_d => ∀ (xs : List Val) d v, Ran .list_head_d [.list xs, d] v → v = jHeadD xs d
   | .string_push => ∀ (a : String) (c : Char) v, Ran .string_push [.str a, .char c] v →
       v = .str (jConcat a (jCharToString c))
@@ -1379,6 +1400,36 @@ theorem jlink_array_foldl : JavaLink .array_foldl := by
     rw [jFoldl_eq]
     simpa using hsub
 
+theorem jlink_array_extract : JavaLink .array_extract := by
+  rintro a xs i j v ha hx ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  have hv : v = .array (xs.toArray.extract i j) := by
+    rcases ha with rfl | rfl
+    all_goals
+      unfold evalPrimArms at h; dsimp only [arrayOf, natOf] at h
+      simp only [pure_bind] at h
+      exact (runM_pure_ok' h).1
+  subst hv
+  have hl : (xs.toArray.extract i j).toList = (xs.drop i).take (j - i) := by
+    simp
+  refine ⟨?_, ?_⟩
+  · congr 1; apply Array.ext'
+    rw [hl, List.toList_toArray, jExtract.eq_1, jClampStop_eq xs hx, jClampStop_eq xs hx, ← range_sub]
+    simp only [jLe, jListOf, jSubList, Int.toNat_natCast]
+    by_cases hle : min j xs.length ≤ min i xs.length
+    · have hd : decide (((min j xs.length : Nat) : Int) ≤ ((min i xs.length : Nat) : Int)) = true := by
+        simp only [decide_eq_true_eq]; omega
+      simp only [hd, ↓reduceIte]
+      rw [show min j xs.length - min i xs.length = 0 by omega, List.take_zero]
+    · have hd : decide (((min j xs.length : Nat) : Int) ≤ ((min i xs.length : Nat) : Int)) = false := by
+        simp only [decide_eq_false_iff_not]; omega
+      simp only [hd, Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      omega
+  · rintro rfl rfl
+    congr 1; apply Array.ext'
+    rw [hl]; simp
+
 /-- **Every primitive of the table is linked.** -/
 theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op := by
   cases op
@@ -1448,6 +1499,7 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_shr => exact jlink_nat_shr
   case nat_pow => exact jlink_nat_pow
   case array_foldl => exact jlink_array_foldl
+  case array_extract => exact jlink_array_extract
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
