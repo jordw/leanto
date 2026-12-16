@@ -16,3 +16,9 @@ section: Added
   mutual block's equations together and a loop helper as a fold; the
   denotation covers more primitives. `validate --verbose` names what keeps a
   proved function under the transcription hypothesis.
+- Link 1 without the transcription hypothesis covers structures and
+  inductives (a universe `gen --validate` generates per program and the
+  kernel checks) and fixed-width integers (`UInt8`..`Int64`, proved once in
+  Correctness/Transcription/Fixed.lean). The printer prints a `declare`
+  before its assignment, callees before their callers, and proves more
+  fold lemmas.
