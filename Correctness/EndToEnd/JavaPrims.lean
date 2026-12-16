@@ -2,6 +2,7 @@ import Correctness.Runtime.Java
 import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
+import Correctness.EndToEnd.JavaSInt
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -667,6 +668,13 @@ def JavaLink : Prim → Prop
       ∃ n : Nat, v = .nat n ∧ (n : Int) = jUToNat w (jlong a)
   | .uint w "of_nat" => wOk w → ∀ (n : Nat) v, URan (.uint w "of_nat") [.nat n] v →
       ∃ r, v = .uint w r ∧ jlong r = jUWrap w (jLongValue n)
+  -- `Int64` (Correctness/EndToEnd/JavaSInt.lean)
+  | .sint 64 "add" => JSBin "add" fun x y => jSintSignExtend (jLAdd x y) 64
+  | .sint 64 "sub" => JSBin "sub" fun x y => jSintSignExtend (jLSub x y) 64
+  | .sint 64 "mul" => JSBin "mul" fun x y => jSintSignExtend (jLMul x y) 64
+  | .sint 64 "eq" => JSRel "eq" jLEq
+  | .sint 64 "lt" => JSRel "lt" jULtL
+  | .sint 64 "le" => JSRel "le" jULeL
   | _ => False
 
 /-- Under a `!`, the printer writes `a.compareTo(b) < 0` as `a.compareTo(b) >= 0`. -/
@@ -1516,6 +1524,17 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
     · exact jlink_uint_le w
     · exact jlink_uint_to_nat w
     · exact jlink_uint_of_nat w
+  case sint w op =>
+    have hop : w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "eq" ∨ op = "lt" ∨ op = "le") := by
+      simp [javaLinked, javaLinkedPrims] at h <;> grind
+    obtain ⟨rfl, hop⟩ := hop
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact jlink_sint64_add
+    · exact jlink_sint64_sub
+    · exact jlink_sint64_mul
+    · exact jlink_sint64_eq
+    · exact jlink_sint64_lt
+    · exact jlink_sint64_le
   all_goals simp [javaLinked, javaLinkedPrims] at h
 
 end Correctness.EndToEnd
