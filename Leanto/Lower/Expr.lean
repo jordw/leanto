@@ -528,11 +528,103 @@ def ctorIdxExpr? (env : Environment) (e : Expr) : Option (Name × Expr) :=
 
 /-! ## Main expression lowering -/
 
+/-! ## Trial: a minimal set of primitives (docs/spikes/minimal-core)
+
+With `LEANTO_MINIMAL_CORE` set (`State.minimalCore`), `List.filter`,
+`List.find?` and `List.any` are not primitives: they are compiled from Lean's
+own definitions (`List.filter` through its `@[csimp]` replacement
+`List.filterTR`), like any library function without a primitive. -/
+
+/-- The library functions the trial compiles from Lean (and `List.filterTR`,
+`List.filter`'s `@[csimp]` replacement, also a primitive today). -/
+def minimalCoreFns : List Name := [``List.filter, `List.filterTR, ``List.find?, ``List.any]
+
+/-- (`minimalCore` 1) For each library function copied per call site: the
+positions of its arguments that are fixed in a copy (the type and the
+function), and the copy's name stem. -/
+def specStatics : List (Name × List Nat × String) := [
+  (`List.filterTR, [0, 1], "filter"), (`List.filterTR.loop, [0, 1], "filter_loop"),
+  (``List.find?, [0, 1], "find"), (``List.any, [0, 2], "any")
+]
+
+/-- `lookupPrim?`, except for `minimalCoreFns` when the trial is on. -/
+def primOf? (c : Name) : FnM (Option IR.Prim) := do
+  if (← getThe State).minimalCore != 0 && minimalCoreFns.contains c then return none
+  return lookupPrim? c
+
+/-- The free variables of `es` and of their types, in the order of the local
+context (so a type comes before what has it). -/
+def capturedFVars (es : Array Expr) : MetaM (Array Expr) := do
+  let lctx ← getLCtx
+  let mut seen : Std.HashSet FVarId := {}
+  let mut todo : Array FVarId := es.foldl (fun acc e => (collectFVars {} e).fvarIds ++ acc) #[]
+  while !todo.isEmpty do
+    let id := todo.back!
+    todo := todo.pop
+    if seen.contains id then continue
+    seen := seen.insert id
+    if let some ld := lctx.find? id then
+      todo := todo ++ (collectFVars {} (← instantiateMVars ld.type)).fvarIds
+  let decls := seen.toArray.filterMap lctx.find?
+  let decls := decls.qsort (·.index < ·.index)
+  return decls.map (·.toExpr)
+
+/-- `fun (x₁ : T₁) … (xₙ : Tₙ) => e` for the free variables `fvs` (a `let`
+variable becomes a parameter, its value forgotten). -/
+def closeOverFVars (fvs : Array Expr) (e : Expr) : MetaM Expr := do
+  let mut r := e.abstract fvs
+  for i' in [0:fvs.size] do
+    let i := fvs.size - 1 - i'
+    let ld ← fvs[i]!.fvarId!.getDecl
+    let t := (← instantiateMVars ld.type).abstractRange i fvs
+    r := .lam ld.userName t r .default
+  return r
+
+/-- (`minimalCore` 1) The definition of a copy of `c` at `args`: `c`'s
+unfolding, applied to the fixed arguments (`statics`), as a function of the
+others. -/
+partial def specBodyOf (c : Name) (lvls : List Level) (args : Array Expr) (statics : List Nat) :
+    MetaM Expr := do
+  let ci ← getConstInfo c
+  let rhs ← match ← getUnfoldEqnFor? c with
+    | some eqName =>
+      let eqCi ← getConstInfo eqName
+      let eqTy := eqCi.type.instantiateLevelParams eqCi.levelParams lvls
+      forallTelescope eqTy fun xs eq => do
+        match eq.eq? with
+        | some (_, _, rhs) => mkLambdaFVars xs rhs
+        | none => throwError "unfold equation `{eqName}` is not an equality"
+    | none =>
+      match ci.value? with
+      | some v => pure (v.instantiateLevelParams ci.levelParams lvls)
+      | none => throwError "`{c}` is implemented natively (`@[extern]`); not supported"
+  let ty := ci.type.instantiateLevelParams ci.levelParams lvls
+  let rec go (i : Nat) (appArgs dyns : Array Expr) (cur : Expr) : MetaM Expr := do
+    if i == args.size then
+      return ← mkLambdaFVars dyns (rhs.beta appArgs)
+    match ← whnf cur with
+    | .forallE n d b bi =>
+      if statics.contains i then
+        let a := args[i]!
+        if !a.isFVar && (← whnf d).isForall && !(← isProp d) then
+          -- a function: a `let` the copy writes in place where applied
+          withLetDecl n d a fun x => go (i + 1) (appArgs.push x) (dyns.push x) (b.instantiate1 x)
+        else
+          go (i + 1) (appArgs.push a) dyns (b.instantiate1 a)
+      else
+        withLocalDecl n bi d fun x => go (i + 1) (appArgs.push x) (dyns.push x) (b.instantiate1 x)
+    | _ => throwError "`{c}`: fewer parameters than arguments"
+  go 0 #[] #[] ty
+
 mutual
 
 partial def normHead (e : Expr) (fuel : Nat := 32) : FnM Expr := do
   if fuel == 0 then return e
   let e := e.consumeMData
+  -- (minimal-core trial) a copy's fixed function argument, in place
+  if let .fvar id := e.getAppFn then
+    if let some v := (← get).inlineLams[id]? then
+      return ← normHead (mkAppN v e.getAppArgs).headBeta (fuel - 1)
   let fn := e.getAppFn
   let args := e.getAppArgs
   if let some c := fn.constName? then
@@ -682,10 +774,100 @@ partial def lowerOrderFreeVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := 
       if let [m] := vs then
         return (pre, .prim op [m])
     if let some pos := orderBlindMaps.lookup c then
-      if let some op := lookupPrim? c then
+      if let some op ← primOf? c then
         let op' ← boxedOp c args op
         return ← applyConst c fn.constLevels! args (.prim op') (orderFreePos? := some pos)
+      -- trial (docs/spikes/minimal-core): `List.filter` compiled from Lean
+      let mc := (← getThe State).minimalCore
+      if mc != 0 && minimalCoreFns.contains c then
+        let c' := if c == ``List.filter && (← getEnv).contains `List.filterTR then `List.filterTR else c
+        if mc == 1 then
+          if let some r ← lowerSpecCall c' fn.constLevels! args (some pos) then return r
+        else
+          queueFn c' (some (← read).self)
+          return ← applyConst c' fn.constLevels! args (.call c') (orderFreePos? := some pos)
   lowerVal e
+
+/-- (`minimalCore` 1, docs/spikes/minimal-core) A call of `c` (a
+`specStatics` function, fully applied) as a call of a copy of `c` whose fixed
+arguments (its type and its function) are those of this call: the locals
+they capture become the copy's first parameters. The copy is made once per
+module and closed fixed arguments; its own recursive call has the same fixed
+arguments, so it is a self call (a loop when in tail position). -/
+partial def lowerSpecCall (c : Name) (lvls : List Level) (args : Array Expr)
+    (orderFreePos? : Option Nat := none) : FnM (Option (List Stmt × Leanto.IR.Expr)) := do
+  let some (_, statics, stem) := specStatics.find? (·.1 == c) | return none
+  let env ← getEnv
+  let ci ← getConstInfo c
+  let arity ← forallTelescopeReducing (ci.type.instantiateLevelParams ci.levelParams lvls) fun xs _ => pure xs.size
+  if args.size != arity then return none
+  if lvls.any (·.hasParam) || args.any (·.hasMVar) then return none
+  -- a local bound to a lambda is that lambda (so the copy's recursive call,
+  -- whose function argument a `match` bound to a local, has the same key)
+  let lamVars := (← get).lamVars
+  let lamVars := (← get).inlineLams.fold (fun m k v => m.insert k v) lamVars
+  let through (e : Expr) : Expr := Id.run do
+    let mut e := e
+    for _ in [0:8] do
+      e := e.replace fun
+        | .fvar id => lamVars[id]?
+        | _ => none
+    return e
+  let args := args.mapIdx fun i a => if statics.contains i then through a else a
+  let staticArgs := (statics.map (args[·]!)).toArray
+  let fvs ← capturedFVars staticArgs
+  let key ← closeOverFVars fvs (mkAppN (.const c lvls) staticArgs)
+  let self := (← read).self
+  let st ← getThe State
+  let root := (st.specRoot.find? self).getD self
+  -- the copy is named in the root function's namespace (generated into its module)
+  let b := Id.run do
+    let mut n := root
+    while !env.contains n && !n.getPrefix.isAnonymous do
+      n := n.getPrefix
+    return n
+  let rootMod := match env.getModuleIdxFor? b with
+    | some idx => env.header.moduleNames[idx.toNat]!
+    | none => env.mainModule
+  let name ← match st.specNames[(rootMod, key)]? with
+    | some n => pure n
+    | none => do
+      let mut nm := b.str s!"{stem}_spec"
+      let mut k := 2
+      while env.contains nm || (← getThe State).fnSeen.contains nm do
+        nm := b.str s!"{stem}_spec{k}"
+        k := k + 1
+      let body ← closeOverFVars fvs (← specBodyOf c lvls args statics)
+      modifyThe State fun s => { s with
+        specs := s.specs.insert nm (c, body),
+        specNames := s.specNames.insert (rootMod, key) nm,
+        specRoot := s.specRoot.insert nm root }
+      pure nm
+  queueFn name (some self)
+  -- the arguments: the captured locals, then the others (as `walkFnParams`
+  -- takes the copy's parameters: types and proofs have no value)
+  let mut pre : List Stmt := []
+  let mut vs : List Leanto.IR.Expr := []
+  for fv in fvs do
+    let t ← fv.fvarId!.getType
+    if (← isProp t) || (← isErasedType t) then continue
+    let (p, v) ← lowerVal fv
+    pre := pre ++ p
+    vs := vs ++ [v]
+  for i in [0:args.size] do
+    if statics.contains i then continue
+    let a := args[i]!
+    if ← isErasedArg a then continue
+    let (p, v) ← if orderFreePos? == some i then lowerOrderFreeVal a else lowerVal a
+    -- a bare `[]` gets a typed `let`, for the hosts that infer type arguments
+    let (p, v) ← match v with
+      | .prim .list_nil [] | .prim .array_empty [] => do
+        let tmp ← fresh `_nil (isTemp := false)
+        pure (p ++ [.let_ tmp (← tyOfExpr a) v], Leanto.IR.Expr.var tmp)
+      | _ => pure (p, v)
+    pre := pre ++ p
+    vs := vs ++ [v]
+  return some (pre, .call name vs)
 
 /-- Lower a `HashMap`/`HashSet`/typed primitive, dropping `[BEq]`/`[Hashable]`/`[Add]`/`[Zero]`
 instance arguments, checking key `BEq` instances, and handling `Array` collection args. -/
@@ -907,6 +1089,8 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
+      if vN.consumeMData.isLambda then
+        modify fun s => { s with lamVars := s.lamVars.insert x.fvarId! vN }
       let (preB, bE) ← lowerVal (body.instantiate1 x)
       return (preV ++ (.let_ vnm irT vE :: preB), bE)
   | .app (.lam nm t body _) v =>
@@ -922,6 +1106,8 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
+      if vN.consumeMData.isLambda then
+        modify fun s => { s with lamVars := s.lamVars.insert x.fvarId! vN }
       let (preB, bE) ← lowerVal (body.instantiate1 x)
       return (preV ++ (.let_ vnm irT vE :: preB), bE)
   | _ =>
@@ -1308,7 +1494,7 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         let skipInst (_ : Nat) (d : Expr) (bi : BinderInfo) : Bool :=
           bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable || d.isAppOf ``Add || d.isAppOf ``Zero
         return some (← applyConst c lvls args (.prim op') (skipParam := skipInst) (orderFreePos? := some sinkPos))
-    else if let some op := lookupPrim? c then
+    else if let some op ← primOf? c then
       let op' ← boxedOp c args op
       let (pre, res) ← applyConst c lvls args (fun vs =>
         match op', vs with
@@ -1325,7 +1511,7 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   if let some (a, b) := uintConv? c then
     return some (← applyConst c lvls args fun vs => .prim (.uint b "of_nat") [.prim (.uint a "to_nat") vs])
   -- Standard primitives (with `_boxed` marks and partial application via `applyConst`)
-  if let some op := lookupPrim? c then
+  if let some op ← primOf? c then
     let op' ← boxedOp c args op
     let (pre, res) ← applyConst c lvls args fun vs =>
       match op', vs with
@@ -1468,6 +1654,10 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
           c == ``String.Slice.Pos.next || c == ``ByteArray.append || c == ``Array.pmap || c == ``Vector.pmap
         if !skipCSimp && env.contains entry.toDeclName then entry.toDeclName else (lookupTrRedirect? env c).getD c
       | none => (lookupTrRedirect? env c).getD c
+    -- trial (docs/spikes/minimal-core): a copy per function argument
+    if (← getThe State).minimalCore == 1 then
+      if let some r ← lowerSpecCall c lvls args (← orderFreeSinkPos? c args) then
+        return some r
     let target := (← instCall? c args).getD c
     queueFn target (some (← read).self)
     let specKey := ((← getThe State).insts.find? target).map (·.2) |>.getD #[]
@@ -1556,6 +1746,8 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
+      if vN.consumeMData.isLambda then
+        modify fun s => { s with lamVars := s.lamVars.insert x.fvarId! vN }
       let kStmts ← lowerTo (body.instantiate1 x) dest
       return pre ++ (.let_ vnm irT vE :: kStmts)
   if let .app (.lam nm t body _) v := e then
@@ -1571,6 +1763,8 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
+      if vN.consumeMData.isLambda then
+        modify fun s => { s with lamVars := s.lamVars.insert x.fvarId! vN }
       let kStmts ← lowerTo (body.instantiate1 x) dest
       return pre ++ (.let_ vnm irT vE :: kStmts)
   if e.getAppFn.isLambda && e.getAppNumArgs > 0 then
@@ -2254,6 +2448,12 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     (unnamed : Array Bool) (xtps : List String) (key : Array (Option Expr))
     (cur : Expr) (i : Nat) (tps : List String) (vps : List (String × Ty)) :
     FnM (FnDecl × Std.HashMap String Ty) := do
+  -- (minimal-core trial) a copy's fixed function argument (`specBodyOf`)
+  if let .letE nm t v b _ := cur.consumeMData then
+    if (← getThe State).specs.contains n then
+      return ← withLocalDeclD nm t fun x => do
+        modify fun s => { s with inlineLams := s.inlineLams.insert x.fvarId! v }
+        walkFnParams n src exported hasInst noLoop plain unnamed xtps key (b.instantiate1 x) i tps vps
   match cur.consumeMData with
   | .lam nm domTy body _ =>
     if let some (some tExpr) := key[i]? then
@@ -2367,7 +2567,13 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
 /-- Lower one function `n` (or a `_boxed` monomorphized instance of `src`) into a `FnDecl`. -/
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   let inst := (← get).insts.find? n
-  let src := match inst with | some (b, _) => b | none => n
+  -- (trial, docs/spikes/minimal-core) a copy of a library function at one
+  -- function argument: its definition is the closed term `lowerSpecCall` made
+  let spec := (← get).specs.find? n
+  let src := match inst, spec with
+    | some (b, _), _ => b
+    | none, some (b, _) => b
+    | none, none => n
   checkTrust src
   let env ← getEnv
   -- Reject `partial`, `opaque`, `unsafe` explicitly
@@ -2380,7 +2586,7 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   | _ => pure ()
   let ci ← getConstInfo src
   let concreteLvls := if inst.isSome then some (concreteLevelsFor ci) else none
-  let rawFnExpr ← match ← getUnfoldEqnFor? src with
+  let rawFnExpr ← if let some (_, body) := spec then pure body else match ← getUnfoldEqnFor? src with
     | some eqName =>
       let eqCi ← getConstInfo eqName
       let eqTy := match concreteLvls with
@@ -2399,9 +2605,10 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
         | some lvls => pure (v.instantiateLevelParams ci.levelParams lvls)
         | none => pure v
       | none => throwError "`{src}` is implemented natively (`@[extern]`); not supported"
-  let targetArity ← forallTelescopeReducing ci.type fun xs _ => pure xs.size
+  let targetArity ← if spec.isSome then lambdaTelescope rawFnExpr fun xs _ => pure xs.size
+    else forallTelescopeReducing ci.type fun xs _ => pure xs.size
   let fnExpr ← etaExpandFnExpr targetArity rawFnExpr
-  let unnamed ← if inst.isNone then unnamedParams src else pure #[]
+  let unnamed ← if inst.isNone && spec.isNone then unnamedParams src else pure #[]
   let go (noLoop := false) (plain := false) : FnM (FnDecl × Std.HashMap String Ty) := do
     let instVarNames := ((← getThe State).instVars.find? n).getD #[]
     let rec withExtraTyVars (idx : Nat) (extra : Array Expr) (xtps : List String) :

@@ -83,6 +83,21 @@ structure State where
   cons cells, an array a JavaScript array). The other languages' lists and arrays need no
   conversion, and their IR is as before. -/
   seqKinds : Bool := false
+  /-- Trial (docs/spikes/minimal-core), the environment variable
+  `LEANTO_MINIMAL_CORE`: 0 (unset, the default) lowers `List.filter`,
+  `List.find?` and `List.any` to their primitives; 1 (`1` or `spec`) compiles
+  them from Lean's own definitions, one copy per call site's function argument
+  (`specs`), so no function value remains; 2 (`generic`) compiles them from
+  Lean's definitions as one library function that takes the function. -/
+  minimalCore : Nat := 0
+  /-- (`minimalCore` 1) Each copy: the library function it is a copy of, and
+  its definition as a closed Lean term (the captured locals first, then the
+  library function's other parameters). -/
+  specs : NameMap (Name × Expr) := {}
+  /-- (`minimalCore` 1) The copy for a (module, closed static arguments). -/
+  specNames : Std.HashMap (Name × Expr) Name := {}
+  /-- (`minimalCore` 1) The user function a copy was first made for. -/
+  specRoot : NameMap Name := {}
   types : Std.HashMap Name TypeInfo := {}
   typeOrder : Array Name := #[]
   fnQueue : Array Name := #[]
@@ -277,6 +292,14 @@ structure FnState where
   tys : Std.HashMap FVarId Ty := {}
   tyVars : Std.HashMap FVarId String := {}
   ctorIdxVars : Std.HashMap FVarId (Name × Expr) := {}
+  /-- Locals bound to a lambda (`let p := fun x => …`, or a matcher's pattern
+  variable bound to one): `lowerSpecCall` (the minimal-core trial) reads
+  through them, so a copy's own recursive call has its fixed arguments. -/
+  lamVars : Std.HashMap FVarId Expr := {}
+  /-- (minimal-core trial) In a copy made by `lowerSpecCall`, its fixed
+  function argument: a local that stands for the lambda, written in place
+  wherever it is applied (`normHead`), so no closure is made. -/
+  inlineLams : Std.HashMap FVarId Expr := {}
   used : Std.HashSet String := {}
   temps : Std.HashSet String := {}
 

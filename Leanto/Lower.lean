@@ -35,7 +35,12 @@ def lowerAll (traits : Bool := false) (plain : Bool := false) (seqKinds : Bool :
     -- `dump-ir --plain`: the bodies before the self tail call loop
     if plain then plainPass
     return impls
-  let (impls, s) ← go.run { seqKinds }
+  -- trial (docs/spikes/minimal-core): off unless set
+  let minimalCore := match ← IO.getEnv "LEANTO_MINIMAL_CORE" with
+    | some "1" | some "spec" => 1
+    | some "2" | some "generic" => 2
+    | _ => 0
+  let (impls, s) ← go.run { seqKinds, minimalCore }
   let ((), s) ← lowerChecks.run s
   let env ← getEnv
   -- calls of a function that is just `a == b` on an enum-like inductive (a
