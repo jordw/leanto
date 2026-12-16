@@ -37,6 +37,7 @@ open Leanto.IR Leanto.IR.Eval Correctness.Eval
 TAC = '''  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG'''
 def arm(name, pat):
     return f'''theorem {name} [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)

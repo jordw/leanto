@@ -16,6 +16,7 @@ theorem arm_i53_to_n53 [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_index_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -24,6 +25,7 @@ theorem arm_index_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_index_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -32,6 +34,7 @@ theorem arm_index_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_index_zero [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -40,6 +43,7 @@ theorem arm_index_zero [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -48,6 +52,7 @@ theorem arm_int_add [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -56,6 +61,7 @@ theorem arm_int_div [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -64,6 +70,7 @@ theorem arm_int_eq [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -72,6 +79,7 @@ theorem arm_int_le [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -80,6 +88,7 @@ theorem arm_int_lt [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val →
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -88,6 +97,7 @@ theorem arm_int_mod [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -96,6 +106,7 @@ theorem arm_int_mul [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_nat_abs [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -104,6 +115,7 @@ theorem arm_int_nat_abs [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_neg [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -112,6 +124,7 @@ theorem arm_int_neg [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_of_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -120,6 +133,7 @@ theorem arm_int_of_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_repr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -128,6 +142,7 @@ theorem arm_int_repr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -136,6 +151,7 @@ theorem arm_int_sub [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_int_to_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -144,6 +160,7 @@ theorem arm_int_to_nat [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_all [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -152,6 +169,7 @@ theorem arm_list_all [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_any [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -160,6 +178,7 @@ theorem arm_list_any [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_append [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -168,6 +187,7 @@ theorem arm_list_append [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_append_owned [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -176,6 +196,7 @@ theorem arm_list_append_owned [EquivBEq Key] [LawfulHashable Key] (G : Val → L
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_at [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -184,6 +205,7 @@ theorem arm_list_at [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_cons [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -192,6 +214,7 @@ theorem arm_list_cons [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_contains [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -200,6 +223,7 @@ theorem arm_list_contains [EquivBEq Key] [LawfulHashable Key] (G : Val → List 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_done [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -208,6 +232,7 @@ theorem arm_list_done [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_drop [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -216,6 +241,7 @@ theorem arm_list_drop [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_dropn [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -224,6 +250,7 @@ theorem arm_list_dropn [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_elem [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -232,6 +259,7 @@ theorem arm_list_elem [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_erase_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -240,6 +268,7 @@ theorem arm_list_erase_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_filter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -248,6 +277,7 @@ theorem arm_list_filter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_filter_map [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -256,6 +286,7 @@ theorem arm_list_filter_map [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_filter_map_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -264,6 +295,7 @@ theorem arm_list_filter_map_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_find [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -272,6 +304,7 @@ theorem arm_list_find [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_find_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -280,6 +313,7 @@ theorem arm_list_find_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_foldl [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -288,6 +322,7 @@ theorem arm_list_foldl [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_foldr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -296,6 +331,7 @@ theorem arm_list_foldr [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_get_bang [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -304,6 +340,7 @@ theorem arm_list_get_bang [EquivBEq Key] [LawfulHashable Key] (G : Val → List 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_head [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -312,6 +349,7 @@ theorem arm_list_head [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_head_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -320,6 +358,7 @@ theorem arm_list_head_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_head_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -328,6 +367,7 @@ theorem arm_list_head_d [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_is_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -336,6 +376,7 @@ theorem arm_list_is_empty [EquivBEq Key] [LawfulHashable Key] (G : Val → List 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_last [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -344,6 +385,7 @@ theorem arm_list_last [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_last_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -352,6 +394,7 @@ theorem arm_list_last_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_length [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -360,6 +403,7 @@ theorem arm_list_length [EquivBEq Key] [LawfulHashable Key] (G : Val → List Va
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_map [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -368,6 +412,7 @@ theorem arm_list_map [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_map_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -376,6 +421,7 @@ theorem arm_list_map_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_merge_sort [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -384,6 +430,7 @@ theorem arm_list_merge_sort [EquivBEq Key] [LawfulHashable Key] (G : Val → Lis
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_nil [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -392,6 +439,7 @@ theorem arm_list_nil [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_partition [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -400,6 +448,7 @@ theorem arm_list_partition [EquivBEq Key] [LawfulHashable Key] (G : Val → List
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_range [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -408,6 +457,7 @@ theorem arm_list_range [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_replicate [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -416,6 +466,7 @@ theorem arm_list_replicate [EquivBEq Key] [LawfulHashable Key] (G : Val → List
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_rev_own [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -424,6 +475,7 @@ theorem arm_list_rev_own [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_reverse [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -432,6 +484,7 @@ theorem arm_list_reverse [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_sum [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -440,6 +493,7 @@ theorem arm_list_sum [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_take [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -448,6 +502,7 @@ theorem arm_list_take [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_unrev [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -456,6 +511,7 @@ theorem arm_list_unrev [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_zip [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -464,6 +520,7 @@ theorem arm_list_zip [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_zip_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -472,6 +529,7 @@ theorem arm_list_zip_idx [EquivBEq Key] [LawfulHashable Key] (G : Val → List V
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_list_zip_with [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -480,6 +538,7 @@ theorem arm_list_zip_with [EquivBEq Key] [LawfulHashable Key] (G : Val → List 
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 theorem arm_map_all [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
@@ -488,6 +547,7 @@ theorem arm_map_all [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>
+    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
 end Correctness.Eval.MapsOk
