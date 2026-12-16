@@ -250,6 +250,85 @@ theorem rt_list_of_eq (t : List Val) : rt_list_of t = t := by
   | nil => rfl
   | cons x t ih => simp [ih]
 
+/-! ## Folds over a lambda
+
+`rt.foldl(f, xs, init)` calls the closure from Python, once per element in order. -/
+
+-- model: calling a function value, `f(a, b)`, runs it as the IR evaluator's `apply` does
+-- (the Python semantics, Correctness/Target/Py/Sem.lean, evaluates a closure call so; a
+-- lambda written in place is such a value).
+def pyCall (ap : Val → List Val → EvalM Val) (f : Val) (args : List Val) : EvalM Val := ap f args
+
+-- model: `for x in xs` visits a tuple's items in order, and a chain's heads as `Cons.__iter__`
+-- yields them (Correctness/Runtime/PyCons.lean, `iter`); `typing.cast(T, x)` returns `x`
+-- (Python library reference, `typing.cast`: it does nothing at run time).
+def pySeqItems : PySeq → List Val
+  | .tuple t => t
+  | .chain xs => Correctness.Runtime.PyCons.iter xs
+def pyTypingCast (v : Val) : Val := v
+
+/- source: runtime/py/leanto_rt/__init__.py
+def foldl[A, B](f: Callable[[B, A], B], xs: Iterable[A], init: B) -> B:
+    """`List.foldl f init xs` (`functools.reduce` with the callback called from Python)."""
+    for x in xs:
+        init = f(init, x)
+    return init
+-/
+def rt_foldl (ap : Val → List Val → EvalM Val) (f : Val) : Val → List Val → EvalM Val
+  | acc, [] => pure acc
+  | acc, x :: xs => do
+    let acc ← pyCall ap f [acc, x]
+    rt_foldl ap f acc xs
+
+theorem rt_foldl_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (acc : Val) (xs : List Val), rt_foldl ap f acc xs = xs.foldlM (fun acc x => ap f [acc, x]) acc
+  | acc, [] => rfl
+  | acc, x :: xs => by
+    simp only [rt_foldl, pyCall, List.foldlM_cons]
+    exact congrArg _ (funext fun a => rt_foldl_eq ap f a xs)
+
+/- source: runtime/py/leanto_rt/__init__.py
+def _onto[A](xs: list[A], tail: List[A]) -> List[A]:
+    """The elements of `xs` (in order) consed onto `tail`."""
+    out = tail
+    for x in reversed(xs):
+        out = Cons(x, out)
+    return out
+-/
+def rt_onto (xs tail : List Val) : List Val := (pyReversed xs).foldl (fun out x => pyCons x out) tail
+
+theorem rt_onto_eq (xs tail : List Val) : rt_onto xs tail = xs ++ tail := by
+  unfold rt_onto pyReversed pyCons
+  rw [List.foldl_reverse]
+  induction xs with
+  | nil => rfl
+  | cons x t ih => simp [ih]
+
+-- model: `[f(x) for x in xs]` calls `f` on each item in order and lists the results (Python
+-- reference, "Displays for lists, sets and dictionaries": a comprehension runs its `for`
+-- clause in order); a call of `f` is `pyCall`.
+def pyCompMap (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Val) :=
+  xs.mapM fun x => pyCall ap f [x]
+
+/- source: runtime/py/leanto_rt/__init__.py
+def map_list[A, B](f: Callable[[A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
+    return tuple([f(x) for x in xs])
+-/
+/- source: runtime/py/leanto_rt/__init__.py
+def cons_map[A, B](f: Callable[[A], B], xs: List[A]) -> List[B]:
+    return _onto([f(x) for x in xs], NIL)
+-/
+/- source: runtime/py/leanto_rt/__init__.py
+def list_map[A, B](f: Callable[[A], B], xs: Seq[A]) -> Seq[B]:
+    t = _arr(xs)
+    return map_list(f, t) if t is not None else cons_map(f, cast("List[A]", xs))
+-/
+/-- `rt.map_list(f, t)` on a tuple, `rt.cons_map(f, xs)` on a chain, and `rt.list_map`,
+which picks one of them by the kind: the comprehension's results, as a tuple or a chain. -/
+def rt_list_map (ap : Val → List Val → EvalM Val) (f : Val) : PySeq → EvalM PySeq
+  | .tuple t => do return .tuple (Correctness.Runtime.PyCons.pyTuple (← pyCompMap ap f t))
+  | .chain xs => do return .chain (rt_onto (← pyCompMap ap f (Correctness.Runtime.PyCons.iter xs)) pyNil)
+
 /-! ## The conversions at a binding
 
 Where a value is bound at a `List` or `Array` type (a `let`, a `var`, an argument, a field,
@@ -446,6 +525,14 @@ def PyLink : Prim → Prop
   | .option_get_d => ∀ (o : Option Val) (d : Val) (ap : Val → List Val → EvalM Val) (p : Program)
       (s s' : EvalState) (v : Val), runM (evalPrim ap .option_get_d [.opt o, d]) p s = .ok (v, s') →
       v = rt_option_get_d o d
+  -- `rt.foldl(f, xs, init)`, the initial value under `typing.cast` when it is empty
+  | .list_foldl => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f init : Val)
+      (sq : PySeq) (v : Val), runM (evalPrim ap .list_foldl [f, init, sq.val]) p s = .ok (v, s') →
+      runM (rt_foldl ap f (pyTypingCast init) (pySeqItems sq)) p s = .ok (v, s')
+  -- `rt.map_list(f, xs)` (a tuple), `rt.cons_map(f, xs)` (a chain), `rt.list_map(f, xs)`
+  | .list_map => ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (f : Val)
+      (sq : PySeq) (v : Val), runM (evalPrim ap .list_map [f, sq.val]) p s = .ok (v, s') →
+      ∃ r : PySeq, runM (rt_list_map ap f sq) p s = .ok (r, s') ∧ v = r.val
   | _ => False
 where
   /-- `rt.nat_pow` on ints (the exponent of a `Nat` power is nonnegative). -/
@@ -708,6 +795,38 @@ theorem link_option_get_d : PyLink .option_get_d := by
   obtain ⟨rfl, -⟩ := runM_pure_ok' h2
   cases r <;> rfl
 
+theorem link_list_foldl : PyLink .list_foldl := by
+  intro ap p s s' f init sq v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  rw [rt_foldl_eq]
+  cases sq <;> simpa [seqOf, PySeq.val, pySeqItems, pyTypingCast, Correctness.Runtime.PyCons.iter_eq] using h
+
+theorem link_list_map : PyLink .list_map := by
+  intro ap p s s' f sq v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h
+  cases sq with
+  | tuple t =>
+    simp only [PySeq.val, seqOf, seqVal, pure_bind, ite_true] at h
+    obtain ⟨ys, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' h2
+    refine ⟨.tuple ys, ?_, rfl⟩
+    have hm' : runM (pyCompMap ap f t) p s = .ok (ys, s') := by simpa [pyCompMap, pyCall] using hm
+    simp only [rt_list_map]
+    rw [Correctness.Eval.runM_bind_ok _ _ _ _ _ _ hm']
+    rfl
+  | chain xs =>
+    simp only [PySeq.val, seqOf, seqVal, pure_bind, Bool.false_eq_true, ite_false] at h
+    obtain ⟨ys, s1, hm, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨rfl, rfl⟩ := runM_pure_ok' h2
+    refine ⟨.chain ys, ?_, rfl⟩
+    have hm' : runM (pyCompMap ap f (Correctness.Runtime.PyCons.iter xs)) p s = .ok (ys, s') := by
+      simpa [pyCompMap, pyCall, Correctness.Runtime.PyCons.iter_eq] using hm
+    simp only [rt_list_map]
+    rw [Correctness.Eval.runM_bind_ok _ _ _ _ _ _ hm', rt_onto_eq, pyNil, List.append_nil]
+    rfl
+
 theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   cases op
   case nat_add => exact link_nat_add
@@ -751,6 +870,8 @@ theorem pyLink_of_linked {op : Prim} (h : pyLinked op = true) : PyLink op := by
   case option_is_some => exact link_option_is_some
   case option_is_none => exact link_option_is_none
   case option_get_d => exact link_option_get_d
+  case list_foldl => exact link_list_foldl
+  case list_map => exact link_list_map
   all_goals simp [pyLinked, pyLinkedPrims] at h
 
 end Correctness.EndToEnd.Py
