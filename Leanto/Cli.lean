@@ -13,6 +13,8 @@ import Leanto.ExploreRecord
 import Leanto.Transcribe
 import Leanto.Validate
 import Leanto.EndToEnd
+import Leanto.Subset
+import Leanto.E2eCache
 
 /-!
 # The `leanto` command line
@@ -31,6 +33,8 @@ def usage : String :=
   s!"usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
+       leanto list --subset <Module>              and whether each is in the provable subset, or why
+                                                  not (docs/provable-subset.md); reads the source only
        leanto dump-ir <Module>                    print Core IR as JSON
        leanto dump-ir --plain <Module>            the same, before the self tail call loop (Leanto/TailLoop.lean)
        leanto dump-ir --lean <Module>             each @[leanto] function as a Lean definition <f>_ir
@@ -216,7 +220,7 @@ def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   return 0
 
 /-- The verdicts of `mod`'s exported functions, uncached (`validateModule`). -/
-def validateModuleUncached (mod : Name) (seqKinds := false) :
+def validateModuleUncached (mod : Name) (seqKinds := false) (cache : Option String := none) :
     IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   let some mods ← lowerModule mod (plain := true) (seqKinds := seqKinds) | return none
   let env ← loadEnv mod
@@ -225,6 +229,12 @@ def validateModuleUncached (mod : Name) (seqKinds := false) :
   -- exported one, proved first); only the exported ones get a verdict
   let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   let types := mods.foldl (init := []) fun acc m => acc ++ m.types
+  -- the measurement (`--e2e-count`) takes the verdicts of unchanged functions from its cache
+  if let some dir := cache then
+    if let some (vs, st) ← Leanto.E2eCache.cachedVerdicts dir env fns types (tagged.contains ·) then
+      IO.eprintln s!"leanto: e2e cache {dir}: {st.hits} hit(s), {st.misses} miss(es) ({st.reproved} function(s) proved again; {st.msFingerprint} ms fingerprints, {st.msKeys} ms keys, {st.msProofs} ms proofs)"
+      return some (vs, mods)
+    IO.eprintln "leanto: e2e cache off: the validator's sources are not found; every verdict is proved"
   let vs ← Leanto.Validate.verdicts env fns types
   return some (vs.filter fun v => tagged.contains v.fn, mods)
 
@@ -236,27 +246,91 @@ their plain IR, transcribed and proved equal to the functions in the
 environment (Leanto/Validate.lean), and the plain IR. `none` if the module does
 not lower. In a batch (whose jobs name one module) the first is kept, so
 `gen --validate` to two languages proves the transcriptions once. -/
-def validateModule (mod : Name) (seqKinds := false) :
+def validateModule (mod : Name) (seqKinds := false) (cache : Option String := none) :
     IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   if let some (_, vs, mods) := (← validateCache.get).find? (·.1 == (mod, seqKinds)) then
     return some (vs, mods)
-  let r ← validateModuleUncached mod seqKinds
+  let r ← validateModuleUncached mod seqKinds cache
   if let some (vs, mods) := r then
     if ← batchRef.get then validateCache.modify (·.push ((mod, seqKinds), vs, mods))
   return r
+
+/-- The provable subset's verdict on `fns` (Leanto/Subset.lean). -/
+def subsetVerdicts (env : Environment) (fns : Array Name) : IO (Array (Name × Leanto.Subset.Verdict)) :=
+  runCore env (Leanto.Subset.verdicts fns).run'
+
+/-- The verdicts by name, for the functions `gen` and `validate` report on. -/
+def subsetOf (mod : Name) (fns : Array Name) : IO (Std.HashMap Name Leanto.Subset.Verdict) := do
+  let vs ← subsetVerdicts (← loadEnv mod) fns
+  return vs.foldl (fun m (f, v) => m.insert f v) {}
+
+/-- The line `gen --validate` prints after its summary: how the exported
+functions not proved end to end split between those outside the provable
+subset (by root cause) and those in it, not proved yet (by first failing
+link). Labels and `--require-proved` do not read it. -/
+def subsetSplit (langName : String) (gaps : Array (Name × Option Leanto.EndToEnd.Gap))
+    (sub : Std.HashMap Name Leanto.Subset.Verdict) : String :=
+  let bad := gaps.filterMap fun (f, g) => g.map (f, ·)
+  let isOut (f : Name) : Bool := ((sub[f]?).map (!·.isIn)).getD false
+  let outs := bad.filter (isOut ·.1)
+  let ins := bad.filter (!isOut ·.1)
+  let count (ks : Array String) : String :=
+    ", ".intercalate (ks.toList.eraseDups.map fun k => s!"{(ks.filter (· == k)).size} {k}")
+  let outKinds := outs.map fun (f, _) => ((sub[f]?).map (·.kind)).getD ""
+  let inLinks := ins.map (·.2.link)
+  s!"leanto: of the {bad.size} not proved end to end ({langName}): {outs.size} outside the provable subset" ++
+    (if outs.isEmpty then "" else s!" ({count outKinds})") ++
+    s!", {ins.size} in the subset, not proved yet" ++
+    (if ins.isEmpty then "" else s!" ({count inLinks})") ++ " (docs/provable-subset.md)"
+
+/-- What `--require-proved` and `validate` say of one function not proved:
+`outside the provable subset: <reason>` or `in the subset, not proved yet`. -/
+def subsetClause (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) : String :=
+  match sub[f]? with
+  | some v => if v.isIn then "in the subset, not proved yet" else s!"outside the provable subset: {v.reason}"
+  | none => "in the subset, not proved yet"
+
+/-- `--require-proved`'s reason for one function: its first failing link as
+before (tests and tools match on that text), then `; in the subset, not proved
+yet` or `; outside the provable subset: <reason>`. -/
+def requiredWhy (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) (gap : String) : String :=
+  s!"{gap}; {subsetClause sub f}"
+
+/-- `leanto list --subset <Module>`: each `@[leanto]` declaration, `in` or
+`out: <reason>` (docs/provable-subset.md). Reads the environment only: no
+lowering, no proof. -/
+def listSubset (mod : Name) : IO UInt32 := do
+  let env ← loadEnv mod
+  let vs ← subsetVerdicts env (Leanto.exportedDecls env)
+  let isType (f : Name) : Bool := env.find? f matches some (.inductInfo _)
+  for (f, v) in vs do
+    let what := if isType f then s!"{f} (type)" else toString f
+    IO.println (if v.isIn then s!"{what} in" else s!"{what} out: {v.reason}")
+  -- the counts are of functions; tagged types are listed, not counted
+  let fns := vs.filter fun (f, _) => !isType f
+  let outs := fns.filter (!·.2.isIn)
+  let notYet := outs.filter fun (_, v) => match v with | .out _ _ c _ => c.notYet | _ => false
+  IO.println s!"{fns.size - outs.size} of {fns.size} exported functions in the provable subset; {outs.size - notYet.size} out by design, {notYet.size} not supported yet"
+  IO.println "note: `in` reads the source only; it does not check that gen translates the function. A construct lowering refuses is reported, with its location, by `lake build` (the @[leanto] check) and by `leanto gen` or `leanto dump-ir`"
+  return 0
 
 /-- `leanto validate [--verbose] <Module>`: one line per exported function, its
 verdict; `--verbose` adds the first error of each failed proof. -/
 def validateCmd (mod : Name) (verbose : Bool) : IO UInt32 := do
   validateRef.set true
   let some (vs, _) ← validateModule mod | return 1
+  let sub ← subsetOf mod ((vs.filter (!·.proved)).map (·.fn))
   for v in vs do
     IO.println s!"{v.fn} {if v.proved then "proved" else s!"tested only: {v.why}"}"
+    if !v.proved then IO.println s!"  {subsetClause sub v.fn}"
     if verbose && !v.detail.isEmpty then IO.println s!"  {v.detail}"
     -- a proved function whose f_ir is not shown to be its IR's denotation
     -- keeps the transcription hypothesis (Leanto/Denote.lean)
     if verbose && v.proved && !v.denoted then IO.println s!"  not its IR's denotation: {v.denWhy}"
+  let unproved := vs.filter (!·.proved)
+  let outN := (unproved.filter fun v => ((sub[v.fn]?).map (!·.isIn)).getD false).size
   IO.println s!"{vs.filter (·.proved) |>.size} of {vs.size} exported functions proved"
+  IO.println s!"of the {unproved.size} not proved: {outN} outside the provable subset, {unproved.size - outN} in the subset, not proved yet (docs/provable-subset.md)"
   IO.println s!"{vs.filter (fun v => v.proved && v.denoted) |>.size} of {vs.size} proved with f_ir its IR's denotation (no transcription hypothesis)"
   return 0
 
@@ -635,17 +709,22 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   if o.validate then validateRef.set true
-  -- TypeScript keeps the conversions between lists and arrays (`seqKinds`, Lower/Basic.lean)
-  let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := ["ts", "rb"].contains langCode) | return 1
+  -- TypeScript, Ruby and Python keep the conversions between lists and arrays
+  -- (`seqKinds`, Lower/Basic.lean)
+  let seqKinds := ["ts", "rb", "py"].contains langCode
+  let tStart ← IO.monoMsNow
+  let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := seqKinds) | return 1
+  let tLowered ← IO.monoMsNow
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
   let loweredMods := mods
   let (mods, verdicts) ← if !o.validate then pure (mods, none) else
-    match ← validateModule mod (seqKinds := ["ts", "rb"].contains langCode) with
+    match ← validateModule mod (seqKinds := seqKinds) (cache := o.e2eCount) with
     | none => return 1
     | some (vs, plain) =>
       IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"
       pure (Leanto.Validate.attach mods vs, some (vs, plain))
+  let tVal ← IO.monoMsNow
   -- `--proofs`: each public function's contract, printed in its doc comment
   -- by every backend (one renderer: Backend/Common.lean). Without it
   -- nothing changes.
@@ -677,13 +756,14 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
   let mods := Leanto.Backend.TyVars.renameTyVars mods
   stages := stages.push ("renameTyVars", mods)
-  -- Java, Go and Rust options nest natively, and TypeScript's are tagged objects at every
-  -- type (runtime.ts, "Lists and options"): no boxed `Option`s (IR.lean)
-  let mods := if ["ts", "rb", "java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  -- Java, Go and Rust options nest natively, and TypeScript's, Ruby's and Python's are
+  -- tagged at every type (runtime.ts, runtime/py, "Lists and options"): no boxed `Option`s
+  -- (IR.lean)
+  let mods := if ["ts", "rb", "java", "go", "rs", "py"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
   stages := stages.push ("eraseOptionBoxes", mods)
-  -- TypeScript's lists are linked: a loop walks one by the list itself, not by an index
-  -- (Leanto/IR/ListCursors.lean)
-  let mods := if ["ts", "rb"].contains langCode then Leanto.IR.ListCursors.run mods else mods
+  -- TypeScript's, Ruby's and Python's lists are linked: a loop walks one by the list
+  -- itself, not by an index (Leanto/IR/ListCursors.lean)
+  let mods := if seqKinds then Leanto.IR.ListCursors.run mods else mods
   stages := stages.push ("ListCursors (Leanto/IR/ListCursors.lean)", mods)
   let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
   stages := stages.push ("dropUnitLets", mods)
@@ -700,17 +780,33 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- exports a consuming entry point (`stepConsume`, `StepConsume`,
   -- `step_consume`) for a state machine the host drives (Leanto/Own.lean, "The boundary with host code")
   let mods := if ["ts", "rb", "java", "go"].contains langCode then Leanto.IR.Own.run mods (sharedConsts := langCode == "rb") (hostConsume := true)
-    else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
+    else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) (lists := false)
+    else mods
   stages := stages.push ("Own (Leanto/Own.lean)", mods)
   -- (not TypeScript, whose lists are the IR's cons cells: `::` is O(1) already, and a
   -- builder would make a list an array)
+  -- (Ruby's and Python's lists are cons cells too: only their strings)
   let mods := if langCode == "rs" || langCode == "ts" then mods else Leanto.IR.InPlace.inPlace
-    { strings := true, lists := langCode != "rb" } mods
+    { strings := true, lists := langCode != "rb" && langCode != "py" } mods
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved
+  let tPasses ← IO.monoMsNow
   let gaps ← endToEndGaps lang mod o mods stages verdicts
   IO.eprintln (Leanto.EndToEnd.summary lang.name gaps)
+  -- `LEANTO_E2E_PROFILE=<file>`: where this job's time went, in ms, one
+  -- `<lang>\t<module>\t<phase>\t<ms>` line each (tests/e2e/coverage.sh --profile)
+  if let some path := (← IO.getEnv "LEANTO_E2E_PROFILE") then
+    let h ← IO.FS.Handle.mk path .append
+    let tEnd ← IO.monoMsNow
+    for (ph, ms) in [("lowering", tLowered - tStart), ("validation", tVal - tLowered),
+        ("passes", tPasses - tVal), ("target-checks", tEnd - tPasses)] do
+      h.putStrLn s!"{langCode}\t{mod}\t{ph}\t{ms}"
+  -- the provable subset (Leanto/Subset.lean): with --validate, which of the
+  -- functions not proved are outside it, and which are leanto's gaps
+  let sub ← if !o.validate then pure {} else
+    subsetOf mod ((gaps.filter (·.2.isSome)).map (·.1))
+  if o.validate && gaps.any (·.2.isSome) then IO.eprintln (subsetSplit lang.name gaps sub)
   -- `LEANTO_E2E_LOG=<file>`: append each exported function's verdict,
   -- `<lang>\t<function>\tproved` or `<lang>\t<function>\t<link>\t<why>`
   -- (tests/e2e/coverage.sh); no effect on the output
@@ -720,6 +816,8 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
       h.putStrLn <| match g with
         | none => s!"{langCode}\t{f}\tproved"
         | some g => s!"{langCode}\t{f}\t{g.link}\t{g.why}"
+  -- the measurement writes nothing else (`GenOptions.e2eCount`)
+  if o.e2eCount.isSome then return 0
   if o.requireProved then
     let bad := gaps.filter (·.2.isSome)
     unless bad.isEmpty do
@@ -728,7 +826,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
         let loc := match fns[f]?.bind (·.source) with
           | some l => s!"{l.file}:{l.line}:{l.col}: "
           | none => ""
-        IO.eprintln s!"{loc}error: --require-proved: {f} is not proved end to end ({lang.name}): {(g.map Leanto.EndToEnd.Gap.render).getD ""}"
+        IO.eprintln s!"{loc}error: --require-proved: {f} is not proved end to end ({lang.name}): {requiredWhy sub f ((g.map Leanto.EndToEnd.Gap.render).getD "")}"
       IO.eprintln s!"leanto: --require-proved: {bad.size} exported function(s) not proved end to end ({lang.name}); nothing written"
       return 1
   let mods := if !o.validate then mods else
@@ -831,6 +929,8 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
   | "--borrow-params" :: rest, o =>
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | "--e2e-count" :: dir :: rest, o =>
+    if o.e2eCount.isSome then none else genOptions lang rest { o with e2eCount := some dir, validate := true }
   | "--validate" :: rest, o => if o.validate then none else genOptions lang rest { o with validate := true }
   | "--require-proved" :: rest, o =>
     if o.requireProved then none else genOptions lang rest { o with requireProved := true, validate := true }
@@ -1518,6 +1618,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
     for n in Leanto.exportedDecls env do
       IO.println n
     return 0
+  | ["list", "--subset", mod] => listSubset mod.toName
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
   | ["dump-ir", "--lean", mod] => dumpLean mod.toName

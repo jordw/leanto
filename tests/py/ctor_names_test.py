@@ -56,8 +56,10 @@ def test_not_equal_compares_directly() -> None:
     assert ITEMS_CODEC.encode(C.others(ITEMS, 1)) == LEAN["others items 1"]
     assert ITEMS_CODEC.encode(C.others(ITEMS, 4)) == LEAN["others items 4"]
     assert ITEMS_CODEC.encode(C.without_name(ITEMS, "a")) == LEAN["withoutName items a"]
-    for f in (C.others, C.without_name):
-        src = inspect.getsource(f)
+    # (the body is the internal twin's, `_<name>_internal`: the exported
+    # function converts the lists host code passes, Leanto/Backend/Python.lean)
+    for name in ("others", "without_name"):
+        src = inspect.getsource(getattr(C, f"_{name}_internal"))
         assert "!=" in src and ".beq(" not in src, src
 
 

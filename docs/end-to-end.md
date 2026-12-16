@@ -247,19 +247,118 @@ entry pass on represented arguments.
   failing link: `transcription` (no `--validate`, or its proof failed),
   `passes`, `hypothesis` (every link holds, but the first only under the
   transcription hypothesis: the printed `f_ir` was not shown to be its IR's
-  denotation), `target`, `runtime` (Rust, Go, Java: a primitive with no link),
-  `backend` (Python: no backend proof yet).
+  denotation), `target`, `runtime` (Rust, Go, Java, Ruby, Python: a primitive with no
+  link).
 * With `--validate`, a function proved end to end is labelled
-  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)` or `(Ruby)` in its doc
-  comment; one proved only under the transcription hypothesis, `leanto: proved end to end
-  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`); the others
-  keep `leanto: translation proved (…)` or `leanto: translation tested only (…)`.
+  `leanto: proved end to end (TS)`, `(Rust)`, `(Go)`, `(Java)`, `(Ruby)` or `(Python)` in its
+  doc comment; one proved only under the transcription hypothesis, `leanto: proved end to end
+  under the transcription hypothesis (TS)` (or `(Rust)`, `(Go)`, `(Java)`, `(Ruby)`,
+  `(Python)`); the others keep `leanto: translation proved (…)` or
+  `leanto: translation tested only (…)`.
 * `--require-proved` (opt-in; implies `--validate`) refuses, writing nothing,
   if any exported function is not proved end to end: one located error per
-  function, with its first failing link. In Python it
-  refuses every function (`backend: no proof of the <Language> backend yet`).
+  function, with its first failing link.
+* With `--validate`, a second line after the summary splits the functions not
+  proved: `outside the provable subset` (by root cause) and `in the subset,
+  not proved yet` (by first failing link); `--require-proved`'s errors say the
+  same per function. The [provable subset](provable-subset.md) is a rule on
+  the Lean source (`leanto list --subset <Module>`): a function in it that is
+  not proved is a gap in leanto, one outside it uses something leanto does not
+  promise to prove. It changes no label and no refusal.
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
-  `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
+  `bin/dev bash tests/e2e/coverage.sh [--lang rs,go] [<Module>]` counts them
+  ("Measuring it fast", below).
+
+## Measuring it fast
+
+`tests/e2e/coverage.sh` used to prove every transcription of Fixtures in one
+`leanto batch` per language (1 h 47 min on the maintainer's machine; the Go job
+alone took 85 minutes here, `validate Fixtures` once 3 h 19 min on this 2-core
+box), so nobody knew the current numbers. Where the time goes, profiled by
+timing `Lean.Elab.process` around each chunk `Validate.verdictsOf` elaborates:
+
+* **Almost all of it is `--validate`** (92% on Examples/; lowering 6%, the
+  target checks and passes under 2%).
+* Inside it, **the proof attempts of the functions that end "tested only"**:
+  `Validate.tactics` tries up to seven tactics, each running to its heartbeat
+  limit, and a function none of them proves is paid for in full every run.
+  On Examples.Money 29 failing proofs took 78.9 s of 82.3 s; on Validators 112
+  failed attempts 50 s of 67 s; the successful proofs 2%. On the whole of
+  Fixtures (non-TypeScript lowering): 3,758 theorem elaborations took 11,753 s
+  of 11,913 s (99%), the printed definitions 79 s, `denotedOf` 642 s (5%; on
+  modules whose functions all prove quickly, such as Paxos, it is most of the
+  rest: 16.5 of 22.7 s).
+* Two modules are most of the rest: Fixtures.Cases (3,535 s) and
+  Fixtures.Replay.All (3,280 s) of 7,914 s of cold jobs; Fuzz, GoHost, Trees
+  and Batch14 follow at 50 to 140 s.
+* TypeScript's lowering differs from the others' (`seqKinds`), so it is
+  validated again, but a function nothing of whose transcription differs has
+  the same key (below) and is read, not proved.
+
+What changed:
+
+* **A verdict cache** (Leanto/E2eCache.lean), consulted only by `gen
+  --e2e-count <dir>`, which writes no generated code: `gen --validate` never
+  reads it, so no label comes from it. Each exported function's link-1 verdict
+  (proved, why not, denoted) is stored under the SHA-256 of what it depends
+  on: the toolchain; the validator's own sources (Validate.lean, this file and
+  every `Leanto` module they import, transitively: Transcribe.lean,
+  Denote.lean, ...); the bytes of every imported library `.olean` (the `Leanto`
+  runtime, the hint lemmas of Correctness/Validate/Hints.lean, ...: any module
+  that is neither the toolchain's nor a `Fixtures`/`Examples` one); the user
+  modules' theorems and instances, by statement (what `simp_all` may use); the
+  module's type declarations; and, for the function and each function it calls
+  (and its Lean mutual block), transitively, its printed transcription, its
+  fold lemma, and a structural digest of the statement and body of each
+  constant its Lean source uses in a user module. A miss proves the function
+  with its callees (`Validate.verdictsOf`, unchanged, on that closure) and
+  stores it. It over-invalidates: any change to the validator or a library
+  module misses everything. Not tracked: a `macro` or `notation` declared in a
+  user module; and a proof in the full run also sees the lemmas of unrelated
+  functions proved before it, which the key does not name (checked below).
+  `tests/e2e/cache.sh` checks that a changed callee misses (it and its caller,
+  not an unrelated function), that a changed theorem, validator source or
+  imported validator module (Denote.lean) misses, that a library `.olean` and
+  the toolchain's version are in the key (`tests/e2e/CacheUnit.lean`), that
+  nothing changed hits, that `--e2e-count` writes no code and that `gen
+  --validate` does not touch the cache.
+* **Modules in parallel**: Fixtures is measured as the modules `Fixtures.lean`
+  imports and Examples/ as its files, one `leanto batch` each, `-j` at a time
+  (default: the cores, and what `--mem` (5 GB per job) allows of the machine's
+  memory; a job above it is killed and reported). A function several modules
+  export counts once.
+* **`--lang rs,go`** measures only those languages; `--raw FILE` writes every
+  function's verdict (`lang module function verdict reason`); `--profile` prints
+  where the jobs' time went; `--no-cache` proves everything, as before.
+* **Reports**: Fixtures per language (proved with no hypothesis, under it,
+  total, and the first failing link of the rest), and Examples/ per module,
+  with the modules proved completely.
+
+Measured 2026-12-16 on commit ff294e73 (main adda4c82 and this change), Fixtures:
+
+| | proved, no hypothesis | under the hypothesis | proved end to end | first failing link of the rest |
+|---|---|---|---|---|
+| TypeScript | 218 | 122 | **340 of 984** (34.6%) | target 339, transcription 281, passes 24 |
+| Rust | 197 | 179 | **376 of 961** (39.1%) | transcription 269, runtime 231, target 57, passes 28 |
+| Go | 267 | 253 | **520 of 984** (52.8%) | transcription 292, runtime 132, passes 40 |
+| Java | 229 | 211 | **440 of 984** (44.7%) | transcription 292, runtime 212, passes 40 |
+
+Examples/ (each module's own exported functions; no hypothesis + under it, of the
+module's functions), Go: Cart 2+0 of 2 (completely proved, with no hypothesis),
+Consent 3+1 of 19, FeatureFlags 0 of 3, Money 4+3 of 14, ORSet 0 of 10, Paxos
+0+4 of 12, Raft 0+5 of 18, RaftKit 8+4 of 17, Semver 0+1 of 6, Validators
+1+10 of 24; 18+28 of 125. Only Cart is proved completely in Rust, Go and Java
+(none in TypeScript, whose Cart has one function proved). `coverage.sh` prints
+every language's table.
+
+Times on this 2-core machine (2026-12-16): a first run with an empty cache,
+72 modules, 2 at a time, about 3 hours of CPU (it was interrupted once by a
+move of the machine and resumed from the cache); **a rerun with nothing
+changed, 116 s**; Examples/ and six Fixtures modules, uncached 263 s, cached
+22 s. The cached count was compared with the uncached one: those 16 modules'
+1,382 verdicts (four languages) are identical, and so are the Examples modules
+sharded against `Examples` as one module (420 of 420). The whole of Fixtures
+was not run uncached (it takes hours), so the rest of its verdicts are not compared.
 
 ## Coverage (Fixtures, which imports Examples)
 
@@ -313,8 +412,8 @@ TypeScript counts 23 more exported functions: the consuming entry points
 The transcription bucket is link 1's (`--validate`): printer refusals
 (`declare` before the end of a block 41, `Map` types 30, `map_empty` 17, `USize`
 16, ...), and 26 proofs the automation did not find. Go measured 2026-12-15
-(its job alone, the same command; 2026-12-16 for the table above); Java and Ruby below (their sections). Python: 0
-(no backend proof).
+(its job alone, the same command; 2026-12-16 for the table above); Java, Ruby and Python
+below (their sections).
 
 ## Java
 
@@ -367,7 +466,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 266 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 293 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -385,7 +484,10 @@ the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` th
 NaN a NaN); `enum_eq bool_eq array_get list_get_bang panic_unless string_to_list string_of_list
 string_to_utf8 char_val array_empty sint8..64_neg` (JavaMisc.lean), `index_zero add lt list_done
 list_at array_erase_idx_bang n53_to_nat` (JavaIndex.lean; `index_add` for a sum within `int`) and
-`string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `array_size`, `list_head last take dropn erase_idx range zip`,
+`string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `n53_add sub min max eq lt le lit of_nat to_i53`, `i53_add sub min max eq lt le lit of_int
+of_nat to_n53 to_int neg` (JavaBounded.lean: the `long` templates on values within `2^53 - 1`,
+which a literal always is, since the IR clamps it before it becomes `n53_lit`); `panic
+list_replicate array_to_list list_zip_idx` (JavaMore.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
@@ -489,11 +591,90 @@ body back with Prism and compares it with its tree).
 **Statement** (`Correctness.EndToEnd.Ruby.ruby_end_to_end`): as Java's, with `evalCallR`
 (the arguments at their parameters' types, as the wrapper passes them), `rbRP`, `rbE2eOk`
 and `RubyLink`. Axioms: `propext`, `Classical.choice`, `Quot.sound`. Link 4
-(`rubyLink_of_linked`), 51 primitives: `nat_add sub mul div mod eq lt le max min repr`,
+(`rubyLink_of_linked`), 179 primitives: `nat_add sub mul div mod eq lt le max min repr`,
 `int_add sub mul div mod eq lt le of_nat to_nat nat_abs neg repr`, `bool_not and or`,
-`string_append eq length`, `char_to_nat eq`, `prod_mk fst snd`, `except_ok error`,
-`option_none some is_some is_none get_d`, `list_nil cons length is_empty reverse append
-foldl map`, `array_get_d`.
+`string_append eq length lt to_list of_list intercalate to_utf8`, `char_to_nat eq le
+of_nat val`, `prod_mk fst snd`, `except_ok error`, `option_none some is_some is_none get_d
+map`, `list_nil cons length is_empty reverse append foldl map all any filter filter_map
+head_d take dropn last erase_idx range at done get_bang find merge_sort`, `array_get_d to_list
+extract size get set push foldl all empty modify erase_idx_bang`, `bool_eq`, `nat_shr`, `index_zero add`, `panic_unless`, `enum_eq`, `n53_to_nat`,
+`sint64_add sub mul div mod lt le neg of_nat to_sint8/16/32`, `sint8/16/32_to_sint64`,
+`sint<w>_eq`, and at every width `uint<w>_add sub mul div mod and or xor shl shr not eq lt
+le to_nat of_nat` (Correctness/EndToEnd/RubyPrims.lean's header names the files). Fixed
+widths are stated for operands in range; `enum_eq` for constructors whose Ruby Symbols
+differ (`localId` injective, as the lowering's `checkDistinct` ensures).
+
+Maps: the runtime's `PMap` is proved persistent (Correctness/Runtime/RubyPMap.lean: every
+version keeps reading as its map, up to lookups, across `own`, `insert!`, `update!`), and
+`map_insert`, `map_erase`, `map_union`, `map_get_d`, `map_get`, `map_contains` are
+specified over it, and proved against the IR's `Std.HashMap.Raw` (Correctness/EndToEnd/RubyMaps.lean,
+`MRep`) under two hypotheses the theorem does not discharge: the evaluator's map is `WF`, and its
+keys are of one kind (`mapKeyIn` converts nothing). So they are **not in the link table**, and a
+function using a map is not counted, until both are proved of the evaluator. Iteration (`map_keys`, `set_filter`, ...) is
+not linked: Ruby's order is not `Raw`'s (findings, 2026-12-16).
+
+## Python
+
+Python follows TypeScript's shape: generated code mirrors the IR, and the
+semantics of the tree runs IR values (Leanto/Backend/PyAst.lean,
+PyCheck.lean; Correctness/Target/Py/; Correctness/EndToEnd/Python.lean,
+PyPrims.lean; Correctness/Runtime/PyCons.lean).
+
+**Values mirror the IR's** inside generated code: a `List` is a chain of the
+runtime's immutable `Cons` cells ending in `NIL`, an `Array` a tuple, an
+`Option` `rt.Some(v)` or `None` at every type (nested options included).
+Host code keeps tuples and `T | None`; an exported function converts at the
+boundary (`convFn`: `rt.list_of`, `tuple_of`, `list_of_map`, `tuple_of_map`
+and the option forms), and Correctness/Runtime/PyCons.lean proves those
+conversions inverse to each other. tests/abi is unchanged.
+
+**The tree and its checker.** Every body is built as a `PFn` tree and printed
+from it; tests/py-ast parses each printed body back with Python's `ast`.
+`chkFn` (PyCheck.lean) checks a tree against the function's *plain* IR, with
+kinds: a local of a `List` type holds a list (`KV .lst v`: `v` is an IR
+list), of an `Array` type an array; a match's `tail` binder on a list is a
+list. Without the kinds the theorem is false: a `.rec_ _ "cons"` value whose
+tail is an array is converted by the IR when bound at a `List` parameter and
+not by Python. Calls are checked against the set of functions whose trees
+check (`pyOkSet`, the largest such set closed under calls, as `tsOkSet`), so a
+call's result has its type's kind. `capturesOk` refuses a closure that
+captures a variable the function assigns (Python's closures read a variable
+when they run, the IR's copy it when made).
+
+**Conversions at a binding.** Where the IR converts a list to an array or
+back at a binding (`Eval.coerce`: a `let`, a `var`, an argument, a field, a
+`return`), the tree has a `coerce` node, printed `rt.list_of(x)` or
+`tuple(x)` when the printer knows `x`'s kind, else `rt.as_list(x)` or
+`rt.as_array(x)`. `pyCoerceLink` (PyPrims.lean) proves each spelling computes
+`Eval.coerce` on a tuple and on a chain alike, so no proof rests on the
+printer's knowledge of a kind; `py_end_to_end` concludes it. A primitive the
+printer spells by the kind of an argument (`len(x)` or `rt.cons_length(x)`, a
+tuple slice or `rt.cons_…`, a bare array or `rt.as_array(x)`) records that kind
+in the tree (`PExpr.prim`'s `ak`), and `chkE` requires the argument to have it,
+so a checked tree never holds a spelling for the wrong kind.
+
+**Statement** (`Correctness.EndToEnd.Py.py_end_to_end`): for `f` that
+`pyE2eOk` accepts, with every tree of the set checked (`pyOkSetValid`), on
+arguments whose every `List`/`Array` parameter gets a list or an array,
+converted at their types as the wrapper does: the Python call means what
+`evalCall` on the plain IR means, value, fault and fuel alike
+(`py_eval_eq_ir_conv`), so its value is the Lean function's (link 1); every
+function a call reaches has its checked tree; every primitive evaluated has
+its link (`PyLink`); and the conversions' spellings compute `Eval.coerce`
+(`PyCoerceSpelled`). `py_end_to_end_den` drops the transcription hypothesis
+for a denoted function and discharges the premise on sequences from the
+encoding (`encs_seq`). Both depend on `propext`, `Classical.choice` and
+`Quot.sound` only. Link 4, 51 primitives: `nat_add sub mul div mod max min pow
+eq lt le`, `int_add sub mul div mod eq lt le neg of_nat to_nat nat_abs`,
+`bool_not and or`, `string_append eq`, `char_eq`, `prod_mk fst snd`,
+`list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`), `list_foldl`
+and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
+`bool_eq`, `char_lt le to_nat`, `option_map`, `list_range`, `string_to_list`, `string_of_list`.
+
+**Coverage**: to be measured (the run was lost to a host move;
+`bin/dev bash tests/e2e/coverage.sh --lang py`). On
+Fixtures.Validate, 5 of 6 exported functions are proved end to end
+(tests/validate/run.sh; the sixth is refused by the printer, as in every language).
 
 ## Link 1 without the hypothesis: what the denotation covers (2026-12-16)
 
@@ -518,10 +699,33 @@ Statically 347 of 961 (36.1%). On a 17-module subset (222 exported
 functions) the functions really proved with no hypothesis went 41 → 102
 (fixed width) → 107 (lambdas) → 113 (cursor tests, Float, Char).
 
+Third batch (2026-12-16): maps are values in the evaluator now
+(`Val.map` holds a `Std.HashMap.Raw Key Val`), and the denotation covers
+`Std.HashMap` and `Std.HashSet` keyed by `Nat`, `Int`, `String`, `Bool`,
+`Char`, the fixed widths and pairs of them, with any covered value type:
+`empty`, `insert`, `erase`, `get?`, `getD`, `contains`, `size`, `isEmpty`. A
+Lean map is encoded as itself relabelled bucket by bucket (keys by
+`KTy.toKey`, values by their encoding, the layout kept), so iteration order
+is the same by construction; each operation commutes with the encoding
+(Correctness/Transcription/MapRelabel.lean, MapKeys.lean, Maps.lean). Also
+`max`, `min`, `Nat.repr`, `Int.neg`, `String.length`, `List.range`/
+`reverse`/`append` on a List, and `Option.some`/`getD`/`isSome`/`isNone`
+(Misc.lean). Statically 431 of 961 (44.8%; 371 with maps alone). Measured on
+Examples (10 modules, 138 exported functions), proved with no hypothesis:
+24 → 36 (Raft 0 → 4, RaftKit 8 → 15, Money 5 → 6, Cart 2, Consent 3,
+Validators 6; ORSet, Paxos, Semver, FeatureFlags 0).
+
 Not covered, and why:
-- `Std.HashMap`/`HashSet`/`TreeMap`: the evaluator holds a map as a handle
-  into its state (`Val.map h`, `readMap`), so a Lean map has no state-free
-  encoding; covering maps needs an encoding relation indexed by the heap.
+- Maps keyed by a user type (ORSet's `String × Tag`): the evaluator reads a
+  structure key through the program's layouts (`Val.toKeyL`), which the
+  universe does not relate to its types yet. `TreeMap`, and the map
+  primitives that take a lambda or iterate (`fold`, `filter`, `toList`,
+  `union`): not yet.
+- `Examples.Raft.Node.init`: its `log : Array Entry := #[]` is lowered to
+  `list_nil` and the evaluator's `construct` does not coerce fields, so the
+  value holds a List where the Lean value has an Array; the encodings differ
+  and the function stays under the hypothesis until lowering or `construct`
+  changes.
 - Function values other than a lambda passed straight to a primitive, and
   type parameters: by the denotation's design (a value is encoded as the IR
   value it is, and an IR closure carries IR code; the types are closed).

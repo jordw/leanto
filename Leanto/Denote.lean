@@ -121,6 +121,96 @@ def FW.ops : (k : FW) → FOps k.T
       Int64.shiftLeft Int64.shiftRight Int64.complement Int64.neg Int64.abs (fun a b => decide (a = b))
       (fun a b => decide (a < b)) (fun a b => decide (a ≤ b)) Int64.toNatClampNeg Int64.ofNat Int64.toInt Int64.ofInt
 
+/-- The key types of a map the denotation covers: Lean's `BEq` and `Hashable` on
+each are what the evaluator's `Key` does (`KTy.toKey`). -/
+inductive KTy where
+  | nat | int | string | bool | char
+  | fixed (k : FW)
+  | prod (a b : KTy)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The Lean type of a key type. -/
+@[reducible] def KTy.T : KTy → Type
+  | .nat => Nat
+  | .int => Int
+  | .string => String
+  | .bool => Bool
+  | .char => Char
+  | .fixed k => k.T
+  | .prod a b => a.T × b.T
+
+/-- The `BEq` instance the printed map type elaborates with. -/
+@[reducible] def KTy.beqI : (k : KTy) → BEq k.T
+  | .nat => inferInstance | .int => inferInstance | .string => inferInstance
+  | .bool => inferInstance | .char => inferInstance
+  | .fixed .u8 => inferInstance | .fixed .u16 => inferInstance
+  | .fixed .u32 => inferInstance | .fixed .u64 => inferInstance
+  | .fixed .i8 => inferInstance | .fixed .i16 => inferInstance
+  | .fixed .i32 => inferInstance | .fixed .i64 => inferInstance
+  | .prod a b => @instBEqProd _ _ a.beqI b.beqI
+
+/-- The `Hashable` instance the printed map type elaborates with. -/
+@[reducible] def KTy.hashI : (k : KTy) → Hashable k.T
+  | .nat => inferInstance | .int => inferInstance | .string => inferInstance
+  | .bool => inferInstance | .char => inferInstance
+  | .fixed .u8 => inferInstance | .fixed .u16 => inferInstance
+  | .fixed .u32 => inferInstance | .fixed .u64 => inferInstance
+  | .fixed .i8 => inferInstance | .fixed .i16 => inferInstance
+  | .fixed .i32 => inferInstance | .fixed .i64 => inferInstance
+  | .prod a b => @instHashableProd _ _ a.hashI b.hashI
+
+instance (k : KTy) : BEq k.T := k.beqI
+instance (k : KTy) : Hashable k.T := k.hashI
+
+/-- A key, as the evaluator's `Key` (the `Key` of `FW.val`'s value). -/
+def KTy.toKey : (k : KTy) → k.T → Leanto.IR.Eval.Key
+  | .nat, n => .nat n
+  | .int, i => .int i
+  | .string, s => .str s
+  | .bool, b => .bool b
+  | .char, c => .char c
+  | .fixed .u8, x => .uint 8 x.toNat | .fixed .u16, x => .uint 16 x.toNat
+  | .fixed .u32, x => .uint 32 x.toNat | .fixed .u64, x => .uint 64 x.toNat
+  | .fixed .i8, x => .sint 8 x.toInt | .fixed .i16, x => .sint 16 x.toInt
+  | .fixed .i32, x => .sint 32 x.toInt | .fixed .i64, x => .sint 64 x.toInt
+  | .prod a b, x => .prod (a.toKey x.1) (b.toKey x.2)
+
+/-- The key type an IR type is, if it is one. -/
+def ofKTy : Ty → Option KTy
+  | .nat => some .nat
+  | .int => some .int
+  | .string => some .string
+  | .bool => some .bool
+  | .char => some .char
+  | .uint b => (FW.ofU b).map .fixed
+  | .sint b => (FW.ofS b).map .fixed
+  | .prod a b =>
+    match ofKTy a, ofKTy b with
+    | some a', some b' => some (.prod a' b')
+    | _, _ => none
+  | _ => none
+
+/-- A bucket of a hash map, its keys mapped by `φ` and its values by `ψ`. -/
+def relAL {α α' β β' : Type} (φ : α → α') (ψ : β → β') :
+    Std.DHashMap.Internal.AssocList α (fun _ => β) → Std.DHashMap.Internal.AssocList α' (fun _ => β')
+  | .nil => .nil
+  | .cons a b l => .cons (φ a) (ψ b) (relAL φ ψ l)
+
+/-- A hash map, each bucket relabelled, its layout kept: the evaluator's map of
+a Lean map (Correctness/Transcription/MapRelabel.lean: every operation commutes
+with it). -/
+def relabel {α α' β β' : Type} (φ : α → α') (ψ : β → β') (m : Std.DHashMap.Raw α (fun _ => β)) :
+    Std.DHashMap.Raw α' (fun _ => β') :=
+  ⟨m.size, m.buckets.map (relAL φ ψ)⟩
+
+/-- A Lean map as the evaluator's, its values encoded by `ψ`. -/
+def encMap (k : KTy) {β : Type} (ψ : β → Val) (m : @Std.HashMap k.T β k.beqI k.hashI) : Val :=
+  .map ⟨relabel k.toKey ψ m.inner.inner⟩
+
+/-- A Lean set as the evaluator's (a map to `unit`). -/
+def encSet (k : KTy) (m : @Std.HashSet k.T k.beqI k.hashI) : Val :=
+  .map ⟨relabel k.toKey (fun _ => Val.unit) m.inner.inner.inner⟩
+
 /-- The IR types the denotation covers: a user type by its name, its Lean
 type and values given by a universe (`TyMap`, `Univ`). -/
 inductive STy where
@@ -133,6 +223,10 @@ inductive STy where
   | array (t : STy)
   | float
   | char
+  /-- `Std.HashMap`; a map to `Unit` is a `hset`. -/
+  | hmap (k : KTy) (v : STy)
+  /-- `Std.HashSet` (the IR's map to `Unit`). -/
+  | hset (k : KTy)
   deriving DecidableEq, Repr, Inhabited
 
 /-- A user type of the program: its Lean type and the IR value each of its
@@ -165,6 +259,20 @@ abbrev TyMap := Name → Option UTy
   | .array t => Array (t.T M)
   | .float => Float
   | .char => Char
+  | .hmap k v => @Std.HashMap k.T (v.T M) k.beqI k.hashI
+  | .hset k => @Std.HashSet k.T k.beqI k.hashI
+
+/-- A key type as a covered type (the type of a key argument). -/
+def KTy.toSTy : KTy → STy
+  | .nat => .nat | .int => .int | .string => .string | .bool => .bool | .char => .char
+  | .fixed k => .fixed k
+  | .prod a b => .prod a.toSTy b.toSTy
+
+/-- A key argument's value, as the key type's (the identity, by cases). -/
+@[reducible] def KTy.ofS (M : TyMap) : (k : KTy) → (k.toSTy).T M → k.T
+  | .nat, x => x | .int, x => x | .string, x => x | .bool, x => x | .char, x => x
+  | .fixed _, x => x
+  | .prod a b, x => (a.ofS M x.1, b.ofS M x.2)
 
 /-- A tuple of values of the types `ts`, ending in `()`. -/
 @[reducible] def Ts (M : TyMap) : List STy → Type
@@ -243,6 +351,11 @@ def ofTy : Ty → Option STy
   | .float => some .float
   | .char => some .char
   | .sint b => (FW.ofS b).map .fixed
+  | .map k .unit => (ofKTy k).map .hset
+  | .map k v =>
+    match ofKTy k, ofTy v with
+    | some k', some v' => some (.hmap k' v')
+    | _, _ => none
   | _ => none
 
 /-- The parameters of a function, as a context of covered types. -/
@@ -284,6 +397,8 @@ def enc (M : TyMap) : (t : STy) → t.T M → Val
   | .array t, xs => .array (xs.map (enc M t))
   | .float, x => .float x
   | .char, c => .char c
+  | .hmap k v, m => encMap k (enc M v) m
+  | .hset k, m => encSet k m
 
 /-- A tuple of arguments, as the IR values a call passes. -/
 def encs (M : TyMap) : (ts : List STy) → Ts M ts → List Val
@@ -526,6 +641,8 @@ def STy.inh? (M : TyMap) : (t : STy) → Option (Inhabited (t.T M))
   | .fixed .i8 => some inferInstance | .fixed .i16 => some inferInstance
   | .fixed .i32 => some inferInstance | .fixed .i64 => some inferInstance
   | .user _ => none
+  | .hmap _ _ => none
+  | .hset _ => none
 
 /-- An array primitive, or a loop cursor's (`index_*`, `list_done`,
 `list_at`), at result type `t`; `hs`: its arguments' types, where they do
@@ -562,6 +679,70 @@ def denArr (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List S
     | some [.list u', _], some inst =>
       if u' = u then some ⟨[.list u, .nat], fun x => @getElem! _ _ _ _ _ inst x.1 x.2.1⟩ else none
     | _, _ => none
+  | _, _ => none
+
+/-- Primitives of `Nat`, `Int`, `String`, `List` and `Option` outside
+`denPrim`'s first set, at result type `t` (`hs`: the arguments' types, where
+`t` does not fix them): the Lean function `Lower/Prims.lean` maps each to
+first, as the transcription prints it. `list_range`, `list_append` and
+`list_reverse` on a `List` only (on an `Array` the evaluator's arm returns
+another kind of sequence). -/
+def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .nat_max, .nat => some ⟨[.nat, .nat], fun x => Nat.max x.1 x.2.1⟩
+  | .nat_min, .nat => some ⟨[.nat, .nat], fun x => Nat.min x.1 x.2.1⟩
+  | .nat_repr, .string => some ⟨[.nat], fun x => Nat.repr x.1⟩
+  | .int_neg, .int => some ⟨[.int], fun x => Int.neg x.1⟩
+  | .string_length, .nat => some ⟨[.string], fun x => String.length x.1⟩
+  | .list_range, .list .nat => some ⟨[.nat], fun x => List.range x.1⟩
+  | .list_reverse, .list u => some ⟨[.list u], fun x => List.reverse x.1⟩
+  | .list_append, .list u => some ⟨[.list u, .list u], fun x => List.append x.1 x.2.1⟩
+  | .option_some, .option u => some ⟨[u], fun x => Option.some x.1⟩
+  | .option_get_d, u => some ⟨[.option u, u], fun x => Option.getD x.1 x.2.1⟩
+  | .option_is_some, .bool =>
+    match hs with
+    | some [.option u] => some ⟨[.option u], fun x => Option.isSome x.1⟩
+    | _ => none
+  | .option_is_none, .bool =>
+    match hs with
+    | some [.option u] => some ⟨[.option u], fun x => Option.isNone x.1⟩
+    | _ => none
+  | _, _ => none
+
+/-- A map primitive (`Std.HashMap`, `Std.HashSet`) at result type `t`; `hs`:
+its arguments' types, where they do not follow from `t`. A key argument is
+of the key type as an `STy` (`KTy.toSTy`), read back by `KTy.ofS`. -/
+def denMap (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List STy) × (Ts U.M ts → (t.T U.M))) :=
+  match op, t with
+  | .map_empty, .hmap _ _ => some ⟨[], fun _ => ∅⟩
+  | .map_empty, .hset _ => some ⟨[], fun _ => ∅⟩
+  | .map_insert, .hmap k v => some ⟨[.hmap k v, k.toSTy, v], fun x => x.1.insert (k.ofS U.M x.2.1) x.2.2.1⟩
+  | .map_insert, .hset k => some ⟨[.hset k, k.toSTy, .unit], fun x => x.1.insert (k.ofS U.M x.2.1)⟩
+  | .map_erase, .hmap k v => some ⟨[.hmap k v, k.toSTy], fun x => x.1.erase (k.ofS U.M x.2.1)⟩
+  | .map_erase, .hset k => some ⟨[.hset k, k.toSTy], fun x => x.1.erase (k.ofS U.M x.2.1)⟩
+  | .map_get_d, v =>
+    match hs with
+    | some [.hmap k v', _, _] => if v' = v then some ⟨[.hmap k v, k.toSTy, v], fun x => x.1.getD (k.ofS U.M x.2.1) x.2.2.1⟩ else none
+    | _ => none
+  | .map_get, .option v =>
+    match hs with
+    | some [.hmap k v', _] => if v' = v then some ⟨[.hmap k v, k.toSTy], fun x => x.1.get? (k.ofS U.M x.2.1)⟩ else none
+    | _ => none
+  | .map_contains, .bool =>
+    match hs with
+    | some [.hmap k v, _] => some ⟨[.hmap k v, k.toSTy], fun x => x.1.contains (k.ofS U.M x.2.1)⟩
+    | some [.hset k, _] => some ⟨[.hset k, k.toSTy], fun x => x.1.contains (k.ofS U.M x.2.1)⟩
+    | _ => none
+  | .map_size, .nat =>
+    match hs with
+    | some [.hmap k v] => some ⟨[.hmap k v], fun x => x.1.size⟩
+    | some [.hset k] => some ⟨[.hset k], fun x => x.1.size⟩
+    | _ => none
+  | .map_is_empty, .bool =>
+    match hs with
+    | some [.hmap k v] => some ⟨[.hmap k v], fun x => x.1.isEmpty⟩
+    | some [.hset k] => some ⟨[.hset k], fun x => x.1.isEmpty⟩
+    | _ => none
   | _, _ => none
 
 /-- A `Float` or `Char` primitive at result type `t`: the Lean function the
@@ -626,7 +807,13 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
       | none =>
         match denFC op t with
         | some r => some r
-        | none => if isHinted op then hs.bind (denPrimH op t) else none
+        | none =>
+          match denMap op t hs with
+          | some r => some r
+          | none =>
+            match denMisc op t hs with
+            | some r => some r
+            | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
@@ -1058,6 +1245,16 @@ deriving instance Lean.ToExpr for Leanto.IR.Expr, Leanto.IR.Arm, Leanto.IR.Stmt
 
 namespace Leanto.Denote
 
+/-- The Lean text of a key type. -/
+def KTy.text : KTy → String
+  | .nat => "Leanto.Denote.KTy.nat"
+  | .int => "Leanto.Denote.KTy.int"
+  | .string => "Leanto.Denote.KTy.string"
+  | .bool => "Leanto.Denote.KTy.bool"
+  | .char => "Leanto.Denote.KTy.char"
+  | .fixed k => s!"(Leanto.Denote.KTy.fixed {reprStr k})"
+  | .prod a b => s!"(Leanto.Denote.KTy.prod {a.text} {b.text})"
+
 /-- The Lean text of a covered type (for the meaning `gen --validate` states;
 a wrong text only makes the kernel's check fail). -/
 def STy.text : STy → String
@@ -1074,6 +1271,8 @@ def STy.text : STy → String
   | .array t => s!"(Leanto.Denote.STy.array {t.text})"
   | .float => "Leanto.Denote.STy.float"
   | .char => "Leanto.Denote.STy.char"
+  | .hmap k v => s!"(Leanto.Denote.STy.hmap {k.text} {v.text})"
+  | .hset k => s!"(Leanto.Denote.STy.hset {k.text})"
 
 open Lean Elab Tactic Meta in
 /-- Close a goal `a = b` with `Eq.refl a`, leaving the definitional equality to

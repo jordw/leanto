@@ -83,6 +83,10 @@ structure PrimFn where
   /-- the head constant of its result type: the container it builds, which
   picks a function where the arguments do not (`list_range n` at an `Array`) -/
   ret : String := "?"
+  /-- whether Lean deprecates it, or it is an implementation (`String.toListImpl`):
+  another function of the primitive is printed when there is one, so the
+  transcription reads as the source does (`String.toList`, `String.ofList`) -/
+  avoid : Bool := false
 
 /-- The head constant of a type: its name, `→` for a function type, `?` for a
 type variable or anything else. -/
@@ -116,8 +120,10 @@ def primFns : MetaM (Std.HashMap String (Array PrimFn)) := do
           k := k + 1
           hs := hs ++ [headName d.type]
       pure (k, body.getAppFn.isConstOf ``Decidable, hs, headName body)
+    let avoid := Lean.Linter.isDeprecated (← getEnv) n ||
+      (match n with | .str _ s => s.endsWith "Impl" | _ => false)
     m := m.insert p.name ((m.getD p.name #[]).push
-      { fn := n, arity, decidable, heads, binders := binderKinds ci.type, ret })
+      { fn := n, arity, decidable, heads, binders := binderKinds ci.type, ret, avoid })
   return m
 
 /-- One constructor of a user type, as Lean declares it: its Lean name, and its
@@ -200,6 +206,16 @@ structure Env where
   /-- the head of the type of each local a `match` arm binds to a field of a
   user type (`CtorShape.heads`; dropped when bound at two) -/
   armHeads : Std.HashMap String String := {}
+  /-- for each function whose Lean signature has a `ByteArray` (the IR types
+  one as an array of `UInt8`, which it cannot tell from an `Array UInt8`):
+  which of its explicit parameters are, and whether its result is (`byteSig`) -/
+  byteSigs : Std.HashMap Name (List Bool × Bool) := {}
+  /-- the locals of the function being printed that are `ByteArray`s -/
+  bytes : Std.HashSet String := {}
+  /-- inside a loop printed as a recursive definition (`loopText`): the start
+  of its call, `(f.loopv1_ir fv…`, and the loop's variables, which a
+  `continue` passes and an assignment rebinds -/
+  loop : Option (String × List String) := none
 
 /-- The containers a primitive's Lean functions are told apart by. -/
 def containerNames : List String :=
@@ -224,10 +240,12 @@ variable's or a call's IR type, a primitive's (its chosen function's result), or
 with a field of that name agrees on it. -/
 partial def argContainer? (env : Env) (e : IR.Expr) (want : Option String := none) : Option String :=
   match e with
-  | .var n => match (env.vars.getD n none).bind containerHead? with
+  | .var n => if env.bytes.contains n then some "ByteArray" else
+    match (env.vars.getD n none).bind containerHead? with
     | some c => some c
     | none => env.armHeads[n]?.bind fun h => if containerNames.contains h then some h else none
-  | .call f _ => env.rets[f]?.bind containerHead?
+  | .call f _ => if (env.byteSigs[f]?.map (·.2)).getD false then some "ByteArray" else
+    env.rets[f]?.bind containerHead?
   | .field e fld =>
     -- the field of a value whose user type is known: that type's field
     let owner : Option Name := match e with
@@ -280,6 +298,7 @@ partial def choosePrim (env : Env) (name : String) (args : List IR.Expr) (want :
     | (none, _) => true
   let fits := if mapArg && !exact.isEmpty then exact else fits
   let fits := if fits.size > 1 then fits.filter (fun c => !((toString c.fn).endsWith "TR")) else fits
+  let fits := if fits.any (!·.avoid) then fits.filter (!·.avoid) else fits
   let fits := match want with
     | some w => if fits.any (fun (c : PrimFn) => c.ret == w) then fits.filter (fun (c : PrimFn) => c.ret == w) else fits
     | none => fits
@@ -395,11 +414,12 @@ def litText : IR.Lit → Except String String
   | .unit => pure "()"
   -- a `Char` is its code point: `Char.ofNat` of it (the value the literal is)
   | .char c => pure s!"({root "Char.ofNat"} {c.toNat})"
-  -- `Int8.ofInt` and the wider ones: the signed value, wrapped as the type does
-  | .sint 8 n => pure s!"({root "Int8.ofInt"} ({n}))"
-  | .sint 16 n => pure s!"({root "Int16.ofInt"} ({n}))"
-  | .sint 32 n => pure s!"({root "Int32.ofInt"} ({n}))"
-  | .sint 64 n => pure s!"({root "Int64.ofInt"} ({n}))"
+  -- a signed literal as the source writes it: `(5 : Int64)`, `(-1 : Int8)`
+  -- (`OfNat` and `Neg`, which wrap as `Int64.ofInt` does)
+  | .sint 8 n => pure s!"({n} : {root "Int8"})"
+  | .sint 16 n => pure s!"({n} : {root "Int16"})"
+  | .sint 32 n => pure s!"({n} : {root "Int32"})"
+  | .sint 64 n => pure s!"({n} : {root "Int64"})"
   | .sint _ _ => throw "literal sint of this width has no transcription yet"
   -- a `Float` by its IEEE-754 bits, through `Float.ofBits` (the lowering's own fold)
   | .float bits => pure s!"({root "Float.ofBits"} ({bits} : {root "UInt64"}))"
@@ -421,6 +441,23 @@ def propForm? (env : Env) (op : String) : Option (Name × String) :=
 /-- The Nat operations written as their notation (the same functions). -/
 def infixNat : List (Name × String) := [
   (``Nat.add, "+"), (``Nat.sub, "-"), (``Nat.mul, "*"), (``Nat.div, "/"), (``Nat.mod, "%")]
+
+/-- The `Int` and fixed-width operations written as their notation: each is
+the function its notation's instance unfolds to (`Int.ediv` is `/`, `UInt32.land`
+is `&&&`), checked by `rfl` for every entry (Correctness/Validate/Infix.lean),
+so the printed term is the same function and reads as the source does. -/
+def infixOps : List (Name × String) := Id.run do
+  let mut out : List (Name × String) := [
+    (``Int.add, "+"), (``Int.sub, "-"), (``Int.mul, "*"), (``Int.ediv, "/"), (``Int.emod, "%")]
+  for t in [`UInt8, `UInt16, `UInt32, `UInt64, `Int8, `Int16, `Int32, `Int64] do
+    for (f, sym) in [("add", "+"), ("sub", "-"), ("mul", "*"), ("div", "/"), ("mod", "%"),
+        ("land", "&&&"), ("lor", "|||"), ("xor", "^^^"), ("shiftLeft", "<<<"), ("shiftRight", ">>>")] do
+      out := out ++ [(.str t f, sym)]
+  return out
+
+/-- The negations written as `-x` (the same functions, Correctness/Validate/Infix.lean). -/
+def prefixNeg : List Name :=
+  [``Int.neg, ``Int8.neg, ``Int16.neg, ``Int32.neg, ``Int64.neg]
 
 /-- The statement kinds the printer does not transcribe (for a reason). -/
 def stmtKind : IR.Stmt → String
@@ -537,10 +574,12 @@ partial def valTextRaw (env : Env) (e : IR.Expr) (want : Option String := none) 
     match env.sigs[f]? with
     | none =>
       let tys := env.paramTys.getD f []
+      let bs := (env.byteSigs[f]?.map (·.1)).getD []
       let mut s := s!"({g}"
       let mut i := 0
       for a in args do
-        s := s ++ s!" ({← valTextTy env a tys[i]?})"
+        if bs.getD i false then s := s ++ s!" ({← valText env a (some "ByteArray")})"
+        else s := s ++ s!" ({← valTextTy env a tys[i]?})"
         i := i + 1
       pure (s ++ ")")
     | some sig =>
@@ -641,9 +680,9 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
       match exprTy? env xs with
       | some (.array t) =>
         if mentionsNamed t then
-          return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+          return s!"(({← valText env xs})[{← valText env i}]'(by first | assumption | omega))"
         else return s!"(({← valText env xs})[{← valText env i}]!)"
-      | _ => return s!"(({← valText env xs})[{← valText env i}]'(by assumption))"
+      | _ => return s!"(({← valText env xs})[{← valText env i}]'(by first | assumption | omega))"
   -- a set's insert: the IR appends the unit value a set's element maps to
   | "map_insert", [m, k, _] =>
     if argContainer? env m == some "Std.HashSet" then
@@ -694,6 +733,16 @@ partial def primText (env : Env) (name : String) (args : List IR.Expr) (want : O
   if let [a, b] := args then
     if let some (_, sym) := infixNat.find? (·.1 == f.fn) then
       return s!"({← argText 0 a} {sym} {← argText 1 b})"
+    -- `Int` and fixed-width: the type written out when both are literals
+    -- (`(65 - 97 : UInt32)`), which nothing else would fix
+    if let some (_, sym) := infixOps.find? (·.1 == f.fn) then
+      let lit : IR.Expr → Bool := fun | .lit _ => true | _ => false
+      if lit a && lit b then
+        return s!"({← argText 0 a} {sym} {← argText 1 b} : {root (toString f.fn.getPrefix)})"
+      return s!"({← argText 0 a} {sym} {← argText 1 b})"
+  if let [a] := args then
+    if prefixNeg.contains f.fn then
+      return s!"(-{← argText 0 a})"
   let mut out := s!"({root (toString f.fn)}"
   let mut i := 0
   for a in args do
@@ -735,7 +784,28 @@ partial def blockText (env : Env) (depth : Nat) : List IR.Stmt → Except String
     let eb ← blockText env (depth + 1) e
     pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | [.match_ s ty arms dflt] => matchText env depth s ty arms dflt
+  -- in a loop: `continue` is the next iteration, with the variables' values
+  | [.continue_] => do
+    let some (call, vs) := env.loop | throw "form continue: not in a loop"
+    pure s!"{call} {" ".intercalate (vs.map ident)})"
+  -- in a loop: an assignment of one of its variables rebinds it
+  | .assign [(v, e)] :: rest => do
+    let some (_, vs) := env.loop | throw "form assign: not in a loop (a statement before the end of a block)"
+    unless vs.contains v do throw s!"form assign: of {v}, not a variable of the loop"
+    let some t := env.vars.getD v none | throw s!"form assign: {v} is bound at two types"
+    pure s!"(let {ident v} : {← tyText env t} := {← valTextTy env e (some t)}; {← blockText env depth rest})"
+  -- an `if` whose `then` branch leaves the block (it ends in a `return` or
+  -- a `continue` on every path: `blockText` refuses one that falls through)
+  -- and whose `else` branch is empty: the rest of the block is the `else`
+  | .if_ c t [] :: rest@(_ :: _) => do
+    let tb ← blockText env (depth + 1) t
+    let eb ← blockText env (depth + 1) rest
+    pure s!"(if h{depth} : {← condText env c} then ({tb}) else ({eb}))"
   | .let_ n ty e :: rest => do
+    -- a `ByteArray` (an array of `UInt8` in the IR) bound by name
+    if ty == .array (.uint 8) && argContainer? env e == some "ByteArray" then
+      let env' := { env with bytes := env.bytes.insert n }
+      return s!"(let {ident n} : {root "ByteArray"} := {← valText env e (some "ByteArray")}; {← blockText env' depth rest})"
     let rhs ← valTextTy env e (some ty)
     pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← blockText env depth rest})"
   -- `declare n` and an `if` or `match` each of whose paths ends by assigning
@@ -1026,17 +1096,106 @@ where
 
 /-- `env` for printing `f`: its locals' types, its result, its arm-bound locals' heads. -/
 def fnEnv (env : Env) (f : IR.FnDecl) : Env :=
+  let bs := (env.byteSigs[f.name]?.map (·.1)).getD []
   { env with vars := stmtLocals (f.params.foldl (fun m (p, t) => addLocal m p t) {}) f.body,
              ret := some f.ret,
+             bytes := (f.params.zip (List.range f.params.length)).foldl
+               (fun s ((p, _), i) => if bs.getD i false then s.insert p else s) {},
              armHeads := (armLocalHeads env.types f.body).fold
                (fun m n h => match h with | some h => m.insert n h | none => m) {} }
+
+/-- The body of a function whose result is a `ByteArray`: one `return`, or
+`let`s then one, its value printed at `ByteArray` (any other form is refused). -/
+partial def valBlockReturn (env : Env) : List IR.Stmt → Except String String
+  | [.return_ e] => valText env e (some "ByteArray")
+  | .let_ n ty e :: rest => do
+    let rhs ← valTextTy env e (some ty)
+    pure s!"(let {ident n} : {← tyText env ty} := {rhs}; {← valBlockReturn env rest})"
+  | _ => throw "signature: a ByteArray result from a body other than lets and one return"
+
+/-- Which explicit parameters of the Lean type `type` are `ByteArray`s, and
+whether its result is; `none` when none is (`Env.byteSigs`). -/
+def byteSig (type : Expr) : Option (List Bool × Bool) := Id.run do
+  let mut ps : List Bool := []
+  let mut t := type
+  repeat
+    match t with
+    | .forallE _ d b bi =>
+      if bi.isExplicit then ps := ps ++ [d.consumeMData.isConstOf ``ByteArray]
+      t := b
+    | _ => break
+  let r := t.consumeMData.isConstOf ``ByteArray
+  if r || ps.any id then some (ps, r) else none
+
+/-- A function body that ends in `var`s and a `loop` (a `for` loop lowering
+kept in place, `Examples.Raft.mergeEntries`): the loop as a recursive
+definition of its own, `f.loopv1_ir`, printed before `f_ir`, whose parameters
+are the outer locals the loop reads and the loop's variables; the body calls
+it with their initial values. The loop must first test `stop ≤ i` and return:
+`stop - i` is its measure (Lean checks that it decreases, or the definition
+does not elaborate). Gives the loop's definition and the body with the call in
+place of the loop, and `env` with the loop's definition among the callees. -/
+def loopText (env : Env) (f : IR.FnDecl) : Except String (Option (String × List IR.Stmt × Env)) := do
+  let some k := f.body.findIdx? (fun | .var_ .. => true | _ => false) | return none
+  let pre := f.body.take k
+  let tail := f.body.drop k
+  let vars := tail.takeWhile (fun | .var_ .. => true | _ => false)
+  let [.loop b] := tail.drop vars.length | return none
+  let vs : List (String × IR.Ty × IR.Expr) := vars.filterMap fun
+    | .var_ n t e => some (n, t, e)
+    | _ => none
+  let names := vs.map (·.1)
+  if vs.any (fun (_, _, e) => (exprVars e).any names.contains) then
+    throw "form var: an initial value reads a variable of the loop"
+  -- a `let` before the loop of parameters only (`stop := entries.size`) is
+  -- written in place in the loop, so the bound an index needs (`k <
+  -- entries.size`) follows from the loop's test there
+  let params := f.params.map (·.1)
+  let inlined : List (String × IR.Expr) := pre.filterMap fun
+    | .let_ n _ e => if (exprVars e).all params.contains && !names.contains n then some (n, e) else none
+    | _ => none
+  let inlined := inlined.filter fun (n, _) =>
+    !(b.any fun | .let_ m _ _ => m == n | .assign ts => ts.any (·.1 == n) | _ => false)
+  let sub : Std.HashMap String IR.Expr := inlined.foldl (fun m (n, e) => m.insert n e) {}
+  let b := IR.substBlock {} sub b
+  -- the measure, from the test that ends the loop
+  let measure ← match b.head? with
+    | some (.if_ (.prim .nat_le [x, .var i]) [.return_ _] []) =>
+      if names.contains i then pure s!"{← valText env x} - {ident i}"
+      else throw "form loop: its first test is not `stop ≤ i` on a variable of the loop"
+    | _ => throw "form loop: it does not begin by testing its end"
+  -- the outer locals it reads: parameters and the lets before it
+  let outer := f.params.map (·.1) ++ pre.filterMap (fun | .let_ n _ _ => some n | _ => none)
+  let read := stmtsNames b
+  let fvs := (outer.filter read.contains).eraseDups.filter (!names.contains ·)
+  let mut fvTys : List IR.Ty := []
+  for v in fvs do
+    let some t := env.vars.getD v none | throw s!"form loop: {v} is bound at two types"
+    fvTys := fvTys ++ [t]
+  let auxName := f.name.str "loopv1"
+  let auxIr ← irName auxName
+  let mut binders := ""
+  for (v, t) in fvs.zip fvTys ++ vs.map (fun (n, t, _) => (n, t)) do
+    binders := binders ++ s!" ({ident v} : {← tyText env t})"
+  let call := s!"({auxIr}" ++ String.join (fvs.map (" " ++ ident ·))
+  let body ← blockText { env with loop := some (call, names) } 0 b
+  let text := s!"def {auxIr}{binders} : {← tyText env f.ret} :=\n  {body}\ntermination_by {measure}\n\n"
+  let env' := { env with names := env.names.insert auxName (),
+                         paramTys := env.paramTys.insert auxName (fvTys ++ vs.map (·.2.1)),
+                         rets := env.rets.insert auxName f.ret }
+  return some (text, pre ++ [.return_ (.call auxName (fvs.map .var ++ vs.map (·.2.2)))], env')
 
 /-- The definition of `f_ir`, with the names of `env`. -/
 def defText (env : Env) (f : IR.FnDecl) : Except String String := do
   let env := fnEnv env f
+  -- a loop kept in place at the end of the body: a definition of its own first
+  let (loopDef, f, env) ← match ← loopText env f with
+    | some (t, body, env') => pure (t, { f with body }, env')
+    | none => pure ("", f, env)
   let g ← irName f.name
-  let ret ← tyText env f.ret
-  let body ← blockText env 0 f.body
+  let byteRet := (env.byteSigs[f.name]?.map (·.2)).getD false
+  let ret ← if byteRet then pure (root "ByteArray") else tyText env f.ret
+  let body ← if byteRet then valBlockReturn env f.body else blockText env 0 f.body
   if let some sig := env.sigs[f.name]? then
     -- type parameters: f's own Lean type (`type_of%`, universes and
     -- instances included), its binders introduced in order: the k-th
@@ -1063,15 +1222,16 @@ def defText (env : Env) (f : IR.FnDecl) : Except String String := do
         let (p, t) :: rest := ps | throw "signature: more explicit binders than IR parameters"
         ps := rest
         binders := binders ++ s!" ({ident p} : {← tyText env t})"
-    return s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
+    return loopDef ++ s!"def {g} : type_of% @{f.name} := fun{binders} =>\n  (({body}) : {ret})"
   let mut binders := ""
   for (p, t) in f.params do
-    binders := binders ++ s!" ({ident p} : {← tyText env t})"
+    let ty ← if env.bytes.contains p then pure (root "ByteArray") else tyText env t
+    binders := binders ++ s!" ({ident p} : {ty})"
   -- a loop over a cursor: it ends because the cursor approaches the length
   let term := match loopMeasure env f with
     | some m => s!"\ntermination_by {m}"
     | none => ""
-  pure s!"def {g}{binders} : {ret} :=\n  {body}{term}"
+  pure s!"{loopDef}def {g}{binders} : {ret} :=\n  {body}{term}"
 
 
 /-- The fold a loop's helper computes, as a theorem with its proof, when the
@@ -1150,8 +1310,13 @@ def transcribeAll (fns : Array IR.FnDecl) :
         if let .ok sig := sigOf f ci.type then sigs := sigs.insert f.name sig
   let rets : Std.HashMap Name IR.Ty := fns.foldl (fun m f => m.insert f.name f.ret) {}
   let paramTys : Std.HashMap Name (List IR.Ty) := fns.foldl (fun m f => m.insert f.name (f.params.map (·.2))) {}
+  let mut byteSigs : Std.HashMap Name (List Bool × Bool) := {}
+  for f in fns do
+    if let some ci := (← getEnv).find? f.name then
+      if let some b := byteSig ci.type then byteSigs := byteSigs.insert f.name b
   let mkEnv (live : Array IR.FnDecl) : Env :=
-    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs, rets, paramTys }
+    { prims, types, vars := {}, names := live.foldl (fun m f => m.insert f.name ()) {}, known, sigs, rets,
+      paramTys, byteSigs }
   let mut refused : Std.HashMap Name String := {}
   let mut live : Array IR.FnDecl := #[]
   let cyclic := mutualRecursion fns
