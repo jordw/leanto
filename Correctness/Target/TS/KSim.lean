@@ -663,7 +663,9 @@ theorem RepK.coerce {ty : Types} {t : Ty} {k : Kind} (ht : tyKindOk t k = true) 
     | _ =>
       refine ⟨Rep.coerce (by simp [Ty.safe]) hv, hk, ?_⟩
       simp only [tyKindOk, Bool.or_eq_true, beq_iff_eq] at ht
-      rcases ht with rfl | rfl <;> trivial
+      first
+        | (rcases ht with (rfl | rfl) | rfl <;> trivial)
+        | (rcases ht with rfl | rfl <;> trivial)
 
 theorem renv_params {ty : Types} {Γ : String → Kind} (pk : String → Ty → Kind) :
     ∀ (ps : List (String × Ty)) (args : List Val) (targs : List TVal),
