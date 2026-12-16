@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubyMaps
+import Correctness.EndToEnd.RubyClosures
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -60,6 +60,8 @@ What each primitive's spelling calls:
   the key looked up are of one kind (`Closed`: `mapKeyIn` converts nothing, so a map
   keyed by literals the evaluator re-kinds is not covered); Ruby's `eql?` tells them
   apart. Only lookups are claimed, not iteration order.
+* `bool_eq`, `nat_shr`, `array_empty`: `==`, `>>`, `[]`; `list_find`, `array_modify`,
+  `array_erase_idx_bang`: the runtime's functions (RubyClosures.lean);
 * `uint<w>_<op>` at 8, 16, 32 and 64 bits, every op but the conversions to `IntN`: the
   backend's `Integer` templates, `+ - * << ~` masked with `& (2^w - 1)`, `& | ^ >> == < <=`
   bare, `Rt.nat_div`, `Rt.nat_mod`, `to_nat` the operand itself, `of_nat` the masked
@@ -194,6 +196,12 @@ def RubyLink : Prim → Prop
   | .map_contains => RLMapContains
   | .map_erase => RLMapErase
   | .map_union => RLMapUnion
+  | .bool_eq => RLBoolEq
+  | .nat_shr => RNatBin .nat_shr rbNatShr
+  | .array_empty => RLArrayEmpty
+  | .list_find => RLListFind
+  | .array_modify => RLArrayModify
+  | .array_erase_idx_bang => RLArrayEraseIdxBang
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -662,6 +670,12 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case map_contains => exact rlink_map_contains
   case map_erase => exact rlink_map_erase
   case map_union => exact rlink_map_union
+  case bool_eq => exact rlink_bool_eq
+  case nat_shr => exact rlink_nat_shr
+  case array_empty => exact rlink_array_empty
+  case list_find => exact rlink_list_find
+  case array_modify => exact rlink_array_modify
+  case array_erase_idx_bang => exact rlink_array_erase_idx_bang
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨
