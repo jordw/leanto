@@ -24,25 +24,6 @@ open Leanto.Backend.TS.Ast Leanto.Backend.TS.Lower Leanto.Backend.TS.Check
 open Correctness.Target.TS
 open Lean (Name)
 
-/-- The fact a kind states of a host value. -/
-def KOk : Kind → TVal → Prop
-  | .any, _ => True
-  | .solid, t => t ≠ .null ∧ t ≠ .undef
-  | .ubig b, t => ∃ i : Int, t = .big i ∧ 0 ≤ i ∧ i < 2 ^ b
-  | .sbig b, t => ∃ i : Int, t = .big i ∧ -(2 ^ (b - 1)) ≤ i ∧ i < 2 ^ (b - 1)
-  | .lst, t => ∃ xs, t = chainOf xs
-  | .jarr, t => ∃ xs, t = .arr xs
-  | .opt, t => t = .obj (some "none") [] ∨ ∃ x, t = .obj (some "some") [("val", x)]
-  | .unbound, _ => False
-
-/-- What a kind states of the IR value: `lst`, a list. (A chain of cons cells represents
-only a list, but a union value whose tags are `nil` and `cons` has the same host form: the
-kind of a variable a `match` reads as a list says the IR value is one.) -/
-def KV : Kind → Val → Prop
-  | .lst, v => ∃ xs, v = .list xs
-  | .opt, v => ∃ o, v = .opt o
-  | _, _ => True
-
 /-- `v` is represented by `t`, of kind `k`. -/
 def RepK (ty : Types) (k : Kind) (v : Val) (t : TVal) : Prop := Rep ty v t ∧ KOk k t ∧ KV k v
 
