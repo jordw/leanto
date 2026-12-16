@@ -709,10 +709,15 @@ def startsBrace : Ast.TExpr → Bool
 /-- A runtime call `rt.f(args)` at precedence 19: a `hof` node when `f` is a higher-order
 function the tree evaluator models and its function operand an arrow with an expression body. -/
 def rtc (f : String) (xs : List Ast.TExpr) : Ast.TExpr × Nat :=
-  match f, xs with
-  | "listMap", .lam ps us r b :: rest | "listFoldl", .lam ps us r b :: rest =>
-    (.hof f ps us r b rest, 19)
-  | _, _ => (.rt f xs, 19)
+  if Ast.hofFirst.contains f then
+    match xs with
+    | .lam ps us r b :: rest => (.hof f ps us r b rest, 19)
+    | _ => (.rt f xs, 19)
+  else if Ast.hofLast.contains f then
+    match xs.reverse with
+    | .lam ps us r b :: rest => (.hof f ps us r b rest.reverse, 19)
+    | _ => (.rt f xs, 19)
+  else (.rt f xs, 19)
 
 /-- The sequence primitives written as the checked forms of `TSLower.opqTpl` (`seqPrim`). -/
 def checkedSeq : List IR.Prim :=
@@ -1618,7 +1623,7 @@ partial def pE : Ast.TExpr → PM String
     let ps ← (ps.zip used).mapM fun ((n, t), u) => return s!"{if u then n else "_" ++ n}: {← ty t}"
     return s!"({", ".intercalate ps}): {← ty r} => {← pE b}"
   | .app f as => return s!"{← pE f}({← pEs as})"
-  | .hof f ps used r b as => pE (.rt f (.lam ps used r b :: as))
+  | .hof f ps used r b as => pE (.rt f (Ast.hofArgs f (.lam ps used r b) as))
   | .lamB ps used r b => do
     let ps ← (ps.zip used).mapM fun ((n, t), u) => return s!"{if u then n else "_" ++ n}: {← ty t}"
     let ind := (← read).ind
@@ -1746,7 +1751,7 @@ partial def dE : Ast.TExpr → PM Json
       return Json.mkObj [("n", Json.str (if u then n else "_" ++ n)), ("t", Json.str (← ty t))]
     return Json.mkObj [("k", Json.str "arrow"), ("ps", Json.arr ps.toArray), ("r", Json.str (← ty r)), ("b", ← dE b)]
   | .app f as => return Json.mkObj [("k", Json.str "call"), ("f", ← dE f), ("args", Json.arr (← as.mapM dE).toArray)]
-  | .hof f ps used r b as => dE (.rt f (.lam ps used r b :: as))
+  | .hof f ps used r b as => dE (.rt f (Ast.hofArgs f (.lam ps used r b) as))
   | .lamB ps used r b => do
     let ps ← (ps.zip used).mapM fun ((n, t), u) => do
       return Json.mkObj [("n", Json.str (if u then n else "_" ++ n)), ("t", Json.str (← ty t))]

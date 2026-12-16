@@ -339,10 +339,27 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       | .hof f ps us _ body targs =>
         match as, ps, targs with
         | [.lambda [(x, tx)] r [.return_ b], xs], [(x', _)], [txs] =>
-          decide (op = .list_map) && f == "listMap" && us == [true] &&
-          x == x' && cx.kind x == .unbound && tyKindOk tx .any && tyKindOk r (tyKind r) &&
-          Kind.lst.le k && chkE cx .lst txs xs &&
-          chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b
+          us == [true] && x == x' && cx.kind x == .unbound && tyKindOk tx .any &&
+          ((decide (op = .list_map) && f == "listMap" && tyKindOk r (tyKind r) &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b) ||
+            (decide (op = .list_filter) && f == "listFilter" && tyKindOk r .any &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b) ||
+            (decide (op = .list_find) && f == "listFind" && tyKindOk r .any &&
+              Kind.opt.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b) ||
+            (decide (op = .list_filter_map) && f == "listFilterMap" && tyKindOk r .opt &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .opt body b) ||
+            (decide (op = .option_map) && f == "optionMapT" && tyKindOk r (tyKind r) &&
+              Kind.opt.le k && chkE cx .opt txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b))
+        | [xs, .lambda [(x, tx)] r [.return_ b]], [(x', _)], [txs] =>
+          us == [true] && x == x' && cx.kind x == .unbound && tyKindOk tx .any &&
+          tyKindOk r .any && Kind.any.le k && chkE cx .lst txs xs &&
+          chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b &&
+          ((decide (op = .list_all) && f == "listAll") || (decide (op = .list_any) && f == "listAny"))
         | [.lambda [(a, ta), (x, tx)] r [.return_ b], init, xs], [(a', _), (x', _)], [tinit, txs] =>
           decide (op = .list_foldl) && f == "listFoldl" && us == [true, true] &&
           a == a' && x == x' && a != x && cx.kind a == .unbound && cx.kind x == .unbound &&
