@@ -1007,4 +1007,18 @@ def checkFn (E : Env) (f : FnDecl) : TyM Unit := do
   if !E.declsOk then throw "a declared type's field mentions a type parameter it does not have"
   checkBlock E f.params f.ret f.body
 
+/-- `E` with the functions `S` of `fns` only (a set the check sees whole:
+a call of a function outside it does not check). -/
+def Env.restrictTo (E : Env) (fns : Std.HashMap Name FnDecl) (S : List Name) : Env :=
+  { E with fns := S.foldl (init := {}) fun m g => match fns[g]? with
+      | some d => m.insert g d
+      | none => m }
+
+/-- Every function of `E` passes the check: what the typing theorem asks of a
+set of functions (Correctness/Eval/TypingEval.lean, `FnsOk`). -/
+def Env.fnsOk (E : Env) : Bool :=
+  E.fns.toList.all fun (_, d) => match checkFn E d with
+    | .ok () => true
+    | .error _ => false
+
 end Leanto.IR.Typing

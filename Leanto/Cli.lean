@@ -327,14 +327,16 @@ def typecheckCmd (mod : Name) (verbose : Bool) (seqKinds := false) : IO UInt32 :
   let exported := mods.foldl (fun acc m => acc ++ (m.fns.filter (·.exported)).toArray) #[]
   let mut ok := 0
   for f in exported do
-    let bad := (Leanto.EndToEnd.reach p f.name).findSome? fun g =>
-      match own[g]? with
-      | some (some why) => some (if g == f.name then why else s!"{g}: {why}")
-      | some none => none
-      | none => some s!"{g}: not in the program"
-    match bad with
-    | none => ok := ok + 1; IO.println s!"{f.name} well typed"
-    | some why => IO.println s!"{f.name} not well typed{if verbose then s!": {why}" else ""}"
+    if Leanto.EndToEnd.typeOk p E f.name then
+      ok := ok + 1; IO.println s!"{f.name} well typed"
+    else
+      -- the reason: the first function the call reaches that fails on its own
+      let why := (Leanto.EndToEnd.reach p f.name).findSome? fun g =>
+        match own[g]? with
+        | some (some why) => some (if g == f.name then why else s!"{g}: {why}")
+        | some none => none
+        | none => some s!"{g}: not in the program"
+      IO.println s!"{f.name} not well typed{if verbose then s!": {why.getD "a call it reaches does not check against the functions the call reaches"}" else ""}"
   IO.println s!"{ok} of {exported.size} exported functions well typed"
   return 0
 

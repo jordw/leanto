@@ -1,5 +1,6 @@
 import Leanto.IR
 import Leanto.IR.Eval
+import Leanto.IR.Typing
 
 /-!
 # Proved end to end: the decidable part (proofs-0.8, the composed chain)
@@ -127,6 +128,20 @@ def reach (p : Eval.Program) (f : Name) : List Name := Id.run do
           if !seen.contains c && !todo.contains c then todo := todo ++ [c]
   -- (never left over: see above; kept, so a check over the list sees them)
   return seen ++ todo
+
+/-- The check's view of what a call of `f` can reach: `E`'s types, and the
+program's functions that a call of `f` reaches (`reach`). -/
+def typedEnv (p : Eval.Program) (E : Leanto.IR.Typing.Env) (f : Name) : Leanto.IR.Typing.Env :=
+  E.restrictTo p.fns (reach p f)
+
+/-- **The typing invariant applies to `f`**: every function a call of `f` can
+reach is in the program and passes the check against the others
+(Leanto/IR/Typing.lean). Then the IR evaluator keeps types on every call of
+`f` with typed arguments, and every primitive it evaluates gets operands of
+its types (Correctness/Eval/TypingEval.lean, `evalCall_hasTy`). -/
+def typeOk (p : Eval.Program) (E : Leanto.IR.Typing.Env) (f : Name) : Bool :=
+  let E' := typedEnv p E f
+  E'.fns.contains f && E'.fnsOk
 
 /-- The primitives the bodies of `fs` evaluate, each once. -/
 def primsOf (p : Eval.Program) (fs : List Name) : List Prim :=
