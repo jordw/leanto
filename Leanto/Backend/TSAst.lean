@@ -112,6 +112,13 @@ inductive TExpr where
   | app (f : TExpr) (args : List TExpr)
   /-- `(a: T, _b: U): R => { body }`: an arrow function with a block body. -/
   | lamB (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : List TStmt)
+  /-- `rt.f((a: T, ...): R => body, args)`: a runtime function whose first operand is an
+  arrow function with an expression body written in place (`listMap`, `listFoldl`); the text
+  is that of `rt f (lam ps used ret body :: args)`. The tree evaluator runs `body` for each
+  element in the environment of the call (`Correctness/Target/TS/Sem.lean`), with no
+  function value. -/
+  | hof (f : String) (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : TExpr)
+      (args : List TExpr)
   /-- `c ? a : b`. -/
   | cond (c a b : TExpr)
   /-- The `KeyFn` the map operations take for keys of type `t` (a helper of the module,

@@ -62,6 +62,40 @@ theorem monoAt_zero (tp : TProg) : MonoAt tp 0 := by
   · intro env bs; refine OLe.intro fun r h => ?_; simp [runCases] at h
   · intro env b; refine OLe.intro fun r h => ?_; simp [runLoop] at h
 
+theorem mapCells_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ c ys, mapCells f c = some ys → mapCells g c = some ys := by
+  intro c
+  induction c using mapCells.induct with
+  | case1 hd tl ih =>
+    intro ys h
+    simp only [mapCells, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨y, hy, ys', hys, he⟩ := h
+    exact ⟨y, (hfg hd).apply hy, ys', ih ys' hys, he⟩
+  | case2 fs hfs => intro ys h; unfold mapCells at h; split at h <;> simp_all
+  | case3 c hc1 hc2 => intro ys h; unfold mapCells at h ⊢; split at h <;> simp_all
+
+theorem listMapT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listMapT f c) (listMapT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listMapT, Option.map_eq_some_iff] at h ⊢ <;>
+    first | (obtain ⟨ys, hys, rfl⟩ := h; exact ⟨ys, mapCells_ole hfg _ _ hys, rfl⟩) | cases h
+
+theorem foldCells_ole {f g : TVal → TVal → Option TVal} (hfg : ∀ a h, OLe (f a h) (g a h)) :
+    ∀ acc c r, foldCells f acc c = some r → foldCells g acc c = some r := by
+  intro acc c
+  induction acc, c using foldCells.induct with
+  | case1 acc hd tl ih =>
+    intro r h
+    simp only [foldCells, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨a', ha, hr⟩ := h
+    exact ⟨a', (hfg acc hd).apply ha, ih a' r hr⟩
+  | case2 acc fs hfs => intro r h; unfold foldCells at h; split at h <;> simp_all
+  | case3 acc c hc1 hc2 => intro r h; unfold foldCells at h ⊢; split at h <;> simp_all
+
+theorem listFoldlT_ole {f g : TVal → TVal → Option TVal} (hfg : ∀ a h, OLe (f a h) (g a h))
+    (i c : TVal) : OLe (listFoldlT f i c) (listFoldlT g i c) := by
+  cases c <;> simp only [listFoldlT] <;> first | exact OLe.refl _ | exact OLe.intro (foldCells_ole hfg _ _)
+
 set_option hygiene false in
 syntax "ole_close" : tactic
 
@@ -72,6 +106,8 @@ macro_rules
     | exact hE k hk _ _ | exact hEs k hk _ _ | exact hP k hk _ _ | exact hC k hk _ _
     | exact hS k hk _ _ _ | exact hB k hk _ _ | exact hSt k hk _ _ | exact hEl k hk _ _
     | exact hCs k hk _ _ | exact hL k hk _ _
+    | exact listMapT_ole (fun _ => hE k hk _ _) _
+    | exact listFoldlT_ole (fun _ _ => hE k hk _ _) _ _
     | refine OLe.bind (hE k hk _ _) ?_ | refine OLe.bind (hEs k hk _ _) ?_
     | refine OLe.bind (hP k hk _ _) ?_ | refine OLe.bind (hC k hk _ _) ?_
     | refine OLe.bind (hS k hk _ _ _) ?_ | refine OLe.bind (hB k hk _ _) ?_
