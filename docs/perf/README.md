@@ -22,3 +22,12 @@ later change can be compared with them on the same kind of machine.
   Over all benchmarks: 1.54. Worst five: listGet 16.3, posFindStr 10.0,
   posFresh 4.7, forLet 3.8, runEffects 3.5. consShared 0.29 and prependLoop
   0.68 (both linear now, as Lean).
+- `rb-proofs-e2e-ruby-2ea3c971.run{1,2}.tsv` and `rb-main-50aff2c8.same-host.run{1,2}.tsv`:
+  branch proofs-e2e-ruby 2ea3c971 (`nat_sub` of locals written in place) and
+  origin/main 50aff2c8 (lists as arrays), regenerated and timed on one host,
+  alternating branch, main, branch, main (`ruby tests/rb/perf.rb`, dev image,
+  2 cores, aarch64, 2026-12-16). This host is about 1.6x faster than the one
+  of the runs above, so only ratios within one host compare. Median of the
+  two runs per size, geometric mean over sizes: over all 58 benchmarks 1.44;
+  listGet 13.5 (14.2 at 16000), posFindStr 8.0 (5.6 at 16000), posFresh 4.0,
+  runEffects 3.9, revFlat 3.5.

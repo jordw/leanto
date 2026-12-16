@@ -66,6 +66,9 @@ def HostRbNulChar : Nat := 0
 /- source: runtime/rb/lib/leanto/runtime.rb
 def nat_sub(a, b) = a > b ? a - b : 0
 -/
+-- model: generated code also writes this body in place, `a > b ? a - b : 0`, where `a` and
+-- `b` are locals or literals (Leanto/Backend/Ruby.lean, `bPrim`): reading a local twice
+-- gives its value twice, so it is the same `Integer#>` and `Integer#-` on the same values.
 def rb_nat_sub (a b : Int) : Int := if a > b then a - b else 0
 
 /- source: runtime/rb/lib/leanto/runtime.rb
