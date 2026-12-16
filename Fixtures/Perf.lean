@@ -6,6 +6,7 @@ import Fixtures.MapUpdate
 import Fixtures.NestedFold
 import Fixtures.OrderedMapPerf
 import Fixtures.ListLoopPerf
+import Fixtures.MinimalCoreBench
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -279,6 +280,8 @@ def countSteps : Spine → Nat
 
 @[leanto] def runPerf (w : String) (n : Nat) : String :=
   toString <| match w with
+  -- the minimal-core trial (docs/spikes/minimal-core/benches.tsv)
+  | "mcFilter" | "mcFind" | "mcAny" | "mcRaft" => Fixtures.MinimalCoreBench.check w n
   -- lists
   | "consLoop" => (consGo [] n).length
   | "consShared" => consSharedGo [] [] n

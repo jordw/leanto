@@ -1,0 +1,6 @@
+# The minimal-core trial benchmarks (Fixtures/MinimalCoreBench.lean), run by
+# the perf runners of every language: tests/<lang>/perf.* <this file>.
+mcFilter	10 1000 100000
+mcFind	10 1000 100000
+mcAny	10 1000 100000
+mcRaft	250 1000 4000
