@@ -209,4 +209,16 @@ theorem ok_tgetD {m : Std.TreeMap.Raw Key Val Key.cmp} (h : MapsOk (.tmap m)) {k
     (hd : MapsOk d) : MapsOk (m.getD k d) :=
   vok_getD hd (tmap_iff'.mp h).2
 
+theorem ok_tget {m : Std.TreeMap.Raw Key Val Key.cmp} (h : MapsOk (.tmap m)) {k : Key} {v : Val}
+    (hv : m.get? k = some v) : MapsOk v :=
+  vok_get? (tmap_iff'.mp h).2 hv
+
+theorem ok_ttoList' {m : Std.TreeMap.Raw Key Val Key.cmp} (h : MapsOk (.tmap m)) :
+    ∀ (k : Key) (v : Val), (k, v) ∈ m.toList → MapsOk v :=
+  fun _ _ hm => ok_ttoList h _ hm
+
+theorem ok_tofList_unit (ks : List Key) :
+    MapsOk (.tmap (Std.TreeMap.Raw.ofList (ks.map fun k => (k, Val.unit)) Key.cmp)) :=
+  ok_tofList (by simp)
+
 end Correctness.Eval.MapsOk

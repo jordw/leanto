@@ -10,24 +10,6 @@ namespace Correctness.Eval.MapsOk
 
 open Leanto.IR Leanto.IR.Eval Correctness.Eval
 
-theorem arm_map_alter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_alter args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
-theorem arm_map_alter_boxed [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_alter_boxed args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
 theorem arm_map_any [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_any args) := by
@@ -136,15 +118,6 @@ theorem arm_map_insert_if_new [EquivBEq Key] [LawfulHashable Key] (G : Val → L
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_map_insert_many [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_insert_many args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
 theorem arm_map_inter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_inter args) := by
@@ -175,24 +148,6 @@ theorem arm_map_keys [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val �
 theorem arm_map_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_list args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
-theorem arm_map_modify [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_modify args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
-theorem arm_map_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.map_of_list args) := by
   rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
     (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
       imp_true_iff] at ha) <;>

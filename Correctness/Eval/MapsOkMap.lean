@@ -122,6 +122,10 @@ theorem ok_getElem? {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) {k : Key
   simp only [opt_iff]
   exact fun v hv => ok_get h hv
 
+theorem ok_toList' {m : Std.HashMap.Raw Key Val} (h : MapsOk (.map m)) :
+    ∀ (k : Key) (v : Val), (k, v) ∈ m.toList → MapsOk v :=
+  fun _ _ hm => ok_toList h _ hm
+
 /-- A well-formed map as a `Std.HashMap`. -/
 def hmOf (m : Std.HashMap.Raw Key Val) (hw : m.WF) : Std.HashMap Key Val := ⟨⟨m.inner, hw.out⟩⟩
 

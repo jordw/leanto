@@ -3,6 +3,7 @@ import Correctness.Eval.MapsOkArms2
 import Correctness.Eval.MapsOkArms3
 import Correctness.Eval.MapsOkArms4
 import Correctness.Eval.MapsOkArms5
+import Correctness.Eval.MapsOkArmsHand
 
 /-!
 # Every primitive keeps `MapsOk`
