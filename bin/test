@@ -52,6 +52,8 @@
 # one both GNU and BSD mktemp take), mounted into the containers.
 # A lane running longer than LEANTO_LANE_TIMEOUT seconds (default 1800;
 # build: LEANTO_BUILD_TIMEOUT, 7200) is stopped and fails as timed out.
+# LEANTO_MINIMAL_CORE (the minimal-core trial, docs/spikes/minimal-core) is
+# passed to leanto when set.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -120,7 +122,8 @@ env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
   LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
   ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
-  ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT})
+  ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT}
+  ${LEANTO_MINIMAL_CORE:+LEANTO_MINIMAL_CORE=$LEANTO_MINIMAL_CORE})
 
 t0=$(date +%s)
 status=0
