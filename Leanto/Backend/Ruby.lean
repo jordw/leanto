@@ -762,7 +762,7 @@ partial def bPrim (op : IR.Prim) (as : List IR.Expr) : PM RExpr := do
   | .char_to_nat, [_] | .char_val, [_] => prop "ord"
   | .string_to_list, [_] => mk [.s s!"{← rt "list_of_array"}(", .a 0 19, .s ".chars)"] 19
   | .string_to_utf8, [_] => prop "bytes"
-  | .string_of_list, [_] => mk [.s s!"{← rt "seq_a"}(", .a 0 1, .s ").join"] 19
+  | .string_of_list, [_] => call "string_of_list"
   | .string_singleton, [_] => pass 0
   -- Lists are cons cells ending in nil, inside generated code (runtime.rb, `Cons`)
   | .list_nil, [] => mk [.s "nil"] 20

@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubySeqs
+import Correctness.EndToEnd.RubyStrings
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -42,6 +42,9 @@ What each primitive's spelling calls:
   `array_to_list`, `array_extract`: the runtime's functions of those names
   (RubySeqs.lean); `array_to_list` of a list literal is the array literal of its
   elements (`[a, b]`: Ruby docs, Array literals).
+* `char_le`, `string_lt`: `<=`, `<`; `char_of_nat`, `string_of_list`: the runtime's
+  functions; `string_to_list`: `Rt.list_of_array(s.chars)`; `string_intercalate`:
+  `Rt.seq_a(xs).join(sep)` (RubyStrings.lean).
 -/
 
 namespace Correctness.EndToEnd
@@ -124,6 +127,12 @@ def RubyLink : Prim → Prop
   | .list_head_d => RLListHeadD
   | .array_to_list => RLArrayToList
   | .array_extract => RLArrayExtract
+  | .char_le => RLCharLe
+  | .string_lt => RLStringLt
+  | .char_of_nat => RLCharOfNat
+  | .string_to_list => RLStringToList
+  | .string_of_list => RLStringOfList
+  | .string_intercalate => RLStringIntercalate
   | _ => False
 
 
@@ -523,6 +532,12 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case list_head_d => exact rlink_list_head_d
   case array_to_list => exact rlink_array_to_list
   case array_extract => exact rlink_array_extract
+  case char_le => exact rlink_char_le
+  case string_lt => exact rlink_string_lt
+  case char_of_nat => exact rlink_char_of_nat
+  case string_to_list => exact rlink_string_to_list
+  case string_of_list => exact rlink_string_of_list
+  case string_intercalate => exact rlink_string_intercalate
   all_goals simp [rubyLinked, rubyLinkedPrims] at h
 
 end Correctness.EndToEnd

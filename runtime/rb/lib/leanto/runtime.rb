@@ -574,6 +574,18 @@ module Leanto
 
     def as_list(xs) = xs.is_a?(Array) ? list_of_array(xs) : xs
 
+    # `String.ofList`: the characters of a sequence, appended from its cells
+    # without an intermediate array.
+    def string_of_list(xs)
+      return xs.join if xs.is_a?(Array)
+      s = +""
+      while xs
+        s << xs.head
+        xs = xs.tail
+      end
+      s
+    end
+
     # The elements `ys` (an array) as a sequence of the kind of `like`.
     def same_kind(like, ys) = like.is_a?(Array) ? ys : list_of_array(ys)
 
@@ -720,7 +732,10 @@ module Leanto
 
     def list_replicate(n, a)
       l = nil
-      n.times { l = Cons.new(a, l) }
+      while n > 0
+        l = Cons.new(a, l)
+        n -= 1
+      end
       l
     end
 

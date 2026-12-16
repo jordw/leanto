@@ -30,7 +30,8 @@ def rubyLinkedPrims : List Prim := [
   .list_nil, .list_cons, .list_length, .list_is_empty, .list_reverse, .list_append,
   .list_foldl, .list_map, .string_length, .char_to_nat, .char_eq, .array_get_d,
   .list_all, .list_any, .list_filter, .list_filter_map, .list_head_d, .array_to_list,
-  .array_extract]
+  .array_extract, .char_le, .string_lt, .char_of_nat, .string_to_list, .string_of_list,
+  .string_intercalate]
 
 def rubyLinked (op : Prim) : Bool := rubyLinkedPrims.any fun q => decide (q = op)
 
