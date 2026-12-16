@@ -12,6 +12,11 @@ const F: Record<string, (...a: any[]) => any> = {
   compare: (a, b) => semver.Version_compare(V(a), V(b)), satisfies: (r, v) => semver.satisfies(r, V(v)),
   luhnValid: s => validators.luhnValid(s), luhnCheckDigit: s => validators.luhnCheckDigit(s), ibanValid: s => validators.ibanValid(s),
   fnv1a: s => flags.fnv1a(s), bucket: (f, u) => flags.bucket(f, u), inRollout: (f, u, p) => flags.inRollout(f, u, BigInt(p)),
+  ...Object.fromEntries((["convertCents", "percentOf", "splitCharge", "chargeRemainder", "centsAdd", "roundDiv"] as const).map(f => [f, (a, b) => money[f](BigInt(a), BigInt(b))])),
+  ledgerBalance: cs => money.ledgerBalance(cs.reduceRight((tail: any, c: string) => ({ head: BigInt(c), tail }), null)),
+  ...Object.fromEntries((["fitsI8", "fitsI16", "fitsI32"] as const).map(f => [f, v => validators[f](BigInt(v))])),
+  ...Object.fromEntries((["parseInt64", "parseI8", "parseI16", "parseI32", "wireCount", "byteChecksum"] as const).map(f => [f, s => validators[f](s)])),
+  frameValid: (c, k, p) => validators.frameValid(BigInt(c), BigInt(k), p),
   paxos: (...a) => { const [size, dropPct, timeoutPct, seed, steps] = a.map(BigInt) as any; const c = paxos.simulate({ size, dropPct, timeoutPct }, seed, steps);
     return [arr(paxos.Cluster_chosen(c)), paxos.Cluster_agrees(c), c.steps, c.delivered, c.dropped, arr(c.inflight).length, c.seed]; },
   orset: (n, ops: any) => orset.run(BigInt(n as any), (ops as any[]).reduceRight((tail, [k, a, b, e]) => ({ head: k === 0 || k === "0" ? { tag: "add", replica: BigInt(a), elem: e }

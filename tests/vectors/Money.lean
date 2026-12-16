@@ -37,61 +37,21 @@ def strings : List String :=
     "$a.00", "$1a.00", "$¹.00", "$١.٠٠", "€1.00", "USD 1.00", "$1,000,000", "$1e3.00",
     "$12,345,678,901,234,567,890.12", "$12345678901234567890.12", "$12,345678901234567890.12"]
 
-def intN (n : Int64) : Json := .str (toString n.toInt)
-def optN : Option Int64 → Json
-  | some n => intN n
-  | none => .null
+/- Conversions and percentages at rates in ten-thousandths, splits, sums and ledgers. -/
 
-/-- A `Float`'s IEEE-754 bits as a decimal string (§3.5), so a language
-test can reconstruct the *exact* double (`Float.toString` is C `%f`, six
-decimals, and does not round-trip `5e-324`/`1e300`). -/
-def floatBits (x : Float) : Json := .str (toString (Float.toBits x).toNat)
+def pairs (f : String) (g : Int → Int → Int) (as bs : List Int) : List Json :=
+  as.flatMap fun a => bs.map fun b => Json.mkObj [("a", int a), ("b", int b), (f, int (g a b))]
 
-/- ## Float and Int64 (§3.4): round to a cent, convert at a Float rate,
-apply a percentage, truncating splits, and the wrapping ledger. `x`/`rate`/
-`pct` are `Float.toString` (C `%f`) for readability and `bits`/`rateBits`/
-`pctBits` the exact IEEE-754 bits; the answers under test are
-`round`/`convert`/`percent`/`split`/`remainder`/`sum`/`balance`. The `Float`
-inputs (including `Float.nan`/`inf`) are derived by the Lean here, never by
-a person. -/
+def cents : List Int := [0, 1, 2, 7, 100, 999, 1490, 12345, 123456, 9223372036854775807].flatMap fun n => [n, -n]
+def rates : List Int := [0, 1, 100, 3333, 5000, 7333, 10000, 10050, 11500, 12500, 25000, -1000]
 
-def roundV : List Json :=
-  [1.15, -1.15, 0.0, 2.5, -2.5, 123.5, -123.5, 124.5, -124.5, 0.3333,
-   123.456, -0.5, 5e-324, 1e300, Float.nan, Float.inf, -Float.inf].map fun x =>
-  Json.mkObj [("x", .str (Float.toString x)), ("bits", floatBits x), ("round", intN (roundCents x))]
-
-def convV : List Json :=
-  [(0, 1.25), (7, 0.5), (7, 2.5), (7, 2.0 / 3.0), (100, 1.5), (100, 1.005),
-   (100, 0.3333333333), (12345, 1.15), (-12345, 1.15), (123456, 0.733333),
-   (1, 0.01), (2, 0.1)].map fun (a, r) =>
-  Json.mkObj [("amount", intN (Int64.ofInt a)), ("rate", .str (Float.toString r)),
-    ("rateBits", floatBits r), ("convert", intN (convertCents (Int64.ofInt a) r))]
-
-def pctV : List Json :=
-  [(0, 100.0), (1, 12.5), (100, 50.0), (100, 3.3333333333), (100, -10.0),
-   (100, 1.0 / 3.0), (12345, 15.0), (12345, 7.5), (-12345, 10.0), (7, 2.5)].map fun (a, p) =>
-  Json.mkObj [("amount", intN (Int64.ofInt a)), ("pct", .str (Float.toString p)),
-    ("pctBits", floatBits p), ("percent", intN (percentOf (Int64.ofInt a) p))]
-
-def splitV : List Json :=
-  [(0, 3), (7, 2), (-7, 2), (100, 3), (-100, 3), (100, 1), (999, 10), (-7, 3),
-   (Int64.maxValue.toInt, 3), (-9, 4)].map fun (a, n) =>
-  let am := Int64.ofInt a
-  let nn := Int64.ofInt n
-  Json.mkObj [("amount", intN am), ("n", intN nn), ("split", intN (splitCharge am nn)),
-    ("remainder", intN (chargeRemainder am nn))]
-
-/-- every ledger and pair, including the wraps `max + 1 = min`, `min + (-1) = max`. -/
-def addV : List Json :=
-  [(0, 0), (100, 50), (-100, 50), (Int64.maxValue.toInt, 1), (Int64.minValue.toInt, -1),
-   (Int64.maxValue.toInt, Int64.maxValue.toInt)].map fun (a, b) =>
-  Json.mkObj [("a", intN (Int64.ofInt a)), ("b", intN (Int64.ofInt b)),
-    ("sum", intN (centsAdd (Int64.ofInt a) (Int64.ofInt b)))]
-
-def ledgerV : List Json :=
-  [([] : List Int64), ([100, -30, 5] : List Int64), ([Int64.maxValue, 1] : List Int64),
-   ([-1, Int64.minValue] : List Int64)].map fun cs =>
-  Json.mkObj [("charges", .arr (cs.map intN).toArray), ("balance", intN (ledgerBalance cs))]
+def convV : List Json := pairs "convert" convertCents cents rates
+def pctV : List Json := pairs "percent" percentOf cents rates
+def splitV : List Json := (cents.flatMap fun a => ([0, 1, 2, 3, 4, 10, -3] : List Int).map fun n =>
+  Json.mkObj [("amount", int a), ("n", int n), ("split", int (splitCharge a n)), ("remainder", int (chargeRemainder a n))])
+def addV : List Json := pairs "sum" centsAdd cents [1, -1, 9223372036854775807]
+def ledgerV : List Json := ([[], [100, -30, 5], [9223372036854775807, 1], cents] : List (List Int)).map fun cs =>
+  Json.mkObj [("charges", .arr (cs.map int).toArray), ("balance", int (ledgerBalance cs))]
 
 def main : IO Unit := do
   let fmt := amounts.map fun x =>
@@ -101,6 +61,6 @@ def main : IO Unit := do
       ("parsePlain", opt (parse (String.ofList (s.toList.filter (· != ',')))))]
   let prs := strings.map fun s => Json.mkObj [("input", .str s), ("parse", opt (parse s))]
   IO.println (Json.mkObj [("format", .arr fmt.toArray), ("parse", .arr prs.toArray),
-    ("round", .arr roundV.toArray), ("convert", .arr convV.toArray),
+    ("convert", .arr convV.toArray),
     ("percent", .arr pctV.toArray), ("split", .arr splitV.toArray),
     ("add", .arr addV.toArray), ("ledger", .arr ledgerV.toArray)]).pretty

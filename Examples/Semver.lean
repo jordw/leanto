@@ -67,19 +67,15 @@ def parseIdent (s : String) : Option Ident :=
 def parseBuild (s : String) : Option String :=
   if s.isEmpty || !s.toList.all isIdentChar then none else some s
 
-/-- The identifiers between dots, each read by `f`. -/
-def parseDotted {α : Type} (f : String → Option α) (cs : List Char) : Option (List α) :=
-  mapAll (fun part => f (String.ofList part)) (splitChar '.' cs)
-
 /-- `-PRE`, or nothing. -/
 def parsePre : List (List Char) → Option (List Ident)
   | [] => some []
-  | parts => parseDotted parseIdent (['-'].intercalate parts)
+  | parts => mapAll (fun part => parseIdent (String.ofList part)) (splitChar '.' (['-'].intercalate parts))
 
 /-- `+BUILD`, or nothing. -/
 def parseBuilds : List (List Char) → Option (List String)
   | [] => some []
-  | [b] => parseDotted parseBuild b
+  | [b] => mapAll (fun part => parseBuild (String.ofList part)) (splitChar '.' b)
   | _ => none
 
 /-- `MAJOR.MINOR.PATCH`, with what comes after it. -/

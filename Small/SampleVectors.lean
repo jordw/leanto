@@ -37,6 +37,26 @@ def rows : List Json :=
     row "fnv1a" [.str u] (nat (FeatureFlags.fnv1a u).toNat), row "bucket" [.str "new-checkout", .str u] (nat (FeatureFlags.bucket "new-checkout" u)),
     row "inRollout" [.str "dark-mode", .str u, nat 50] (.bool (FeatureFlags.inRollout "dark-mode" u 50))])
 
+def cents : List Int := [0, 1, -1, 7, -7, 100, -100, 999, 1490, -1490, 12345, -12345, 9223372036854775807, -9223372036854775808, 10 ^ 30 + 7]
+def fields : List String := ["", "-", "+5", "0", "-0", "007", "abc", "12x4", "--1", "٣", "127", "128", "-128", "-129", "32767", "32768", "-32768", "-32769",
+  "2147483647", "2147483648", "-2147483648", "-2147483649", "9223372036854775807", "9223372036854775808", "-9223372036854775807", "-9223372036854775808"]
+def payloads : List String := ["", "0", "9", "123", "4111111111111111", "a1", "é"] ++ ([127, 128, 255, 256, 300].map fun n => String.ofList ((List.range n).map fun i => Validators.digitChar (i % 10)))
+
+/-- Amounts, rates, splits; fields and frames. -/
+def whole : List Json :=
+  (cents.flatMap fun a => ([0, 1, 5000, 10000, 10050, 11500, 33333, -1250] : List Int).flatMap fun r =>
+    [row "convertCents" [int a, int r] (int (Money.convertCents a r)), row "percentOf" [int a, int r] (int (Money.percentOf a r))]) ++
+  (cents.flatMap fun a => ([0, 1, 2, 3, -3, 7, 1000] : List Int).flatMap fun n =>
+    [row "splitCharge" [int a, int n] (int (Money.splitCharge a n)), row "chargeRemainder" [int a, int n] (int (Money.chargeRemainder a n)),
+     row "centsAdd" [int a, int n] (int (Money.centsAdd a n)), row "roundDiv" [int a, nat n.natAbs] (int (Money.roundDiv a n.natAbs))]) ++
+  ((List.range cents.length).map fun k => row "ledgerBalance" [.arr ((cents.take k).map int).toArray] (int (Money.ledgerBalance (cents.take k)))) ++
+  (cents ++ [127, 128, -128, -129, 32767, 32768, -32768, -32769, 2147483647, 2147483648, -2147483648, -2147483649]).flatMap (fun v =>
+    [row "fitsI8" [int v] (.bool (Validators.fitsI8 v)), row "fitsI16" [int v] (.bool (Validators.fitsI16 v)), row "fitsI32" [int v] (.bool (Validators.fitsI32 v))]) ++
+  (fields.flatMap fun s => [row "parseInt64" [.str s] (opt int (Validators.parseInt64 s)), row "parseI8" [.str s] (opt int (Validators.parseI8 s)),
+    row "parseI16" [.str s] (opt int (Validators.parseI16 s)), row "parseI32" [.str s] (opt int (Validators.parseI32 s))]) ++
+  (payloads.flatMap fun p => [row "wireCount" [.str p] (int (Validators.wireCount p)), row "byteChecksum" [.str p] (int (Validators.byteChecksum p))] ++
+    ([0, 1, 3, 127, -128, -1] : List Int).map fun c => row "frameValid" [int c, int (Validators.byteChecksum p), .str p] (.bool (Validators.frameValid c (Validators.byteChecksum p) p)))
+
 /-- Whole simulated clusters: what each ended with. -/
 def clusters : List Json :=
   ((List.range 25).map fun seed =>
@@ -83,4 +103,4 @@ def runs : List Json := [0, 500, 5000, 500000, 50000000].flatMap fun amount =>
     Json.mkObj [("request", json r), ("responses", .arr (seq.map json).toArray), ("steps", .arr ((workflow.steps r seq).map json).toArray)]
 where json {α : Type} [EncodeJson α] (x : α) : Json := (Json.parse (EncodeJson.encodeJson x)).toOption.getD .null
 
-def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ clusters ++ replicas).toArray), ("runs", .arr runs.toArray)]).compress
+def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ whole ++ clusters ++ replicas).toArray), ("runs", .arr runs.toArray)]).compress

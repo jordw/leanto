@@ -467,8 +467,8 @@ expire the run — see proposals/consent-example.md. -/
   | .notifying o, .notified => .done o
   | .notifying o, _ => .await s (.notify (outcomeMessage s.request o))
 
-/-- The workflow, for Lean (vectors, proofs, `leanto replay`) and the
- generated trace recorder. -/
-@[leanto] def workflow : Workflow ConsentRequest State Request Response Outcome := { start, resume }
+/-- The two functions together, for Lean (vectors, proofs). Generated code has
+`start` and `resume`. -/
+def workflow : Workflow ConsentRequest State Request Response Outcome := { start, resume }
 
 end Examples.Consent

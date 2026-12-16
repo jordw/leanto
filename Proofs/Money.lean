@@ -390,3 +390,44 @@ theorem Examples.Money.separatorsExact : Examples.Money.Spec.separatorsExact := 
   rcases (Examples.Money.parseExact s x).1 hp with e | e
   · exact e
   · rw [e] at hc; simp at hc
+
+/-! ## Rounding and splitting -/
+
+/-- `roundDiv n d` is within half of `n / d`. -/
+theorem Examples.Money.roundDiv_near (n : Int) (d : Nat) (h : 0 < d) :
+    2 * (Examples.Money.roundDiv n d * d - n).natAbs ≤ d := by
+  have hm := Nat.div_add_mod (2 * n.natAbs + d) (2 * d)
+  have hl := Nat.mod_lt (2 * n.natAbs + d) (show 0 < 2 * d by omega)
+  simp only [Examples.Money.roundDiv]
+  generalize (2 * n.natAbs + d) / (2 * d) = q at *
+  have e : 2 * d * q = 2 * (q * d) := by rw [Nat.mul_assoc, Nat.mul_comm d q]
+  have c : ((q * d : Nat) : Int) = (q : Int) * d := by simp
+  rw [e] at hm
+  split
+  · rw [Int.neg_mul, ← c]; omega
+  · rw [← c]; omega
+
+/-- A half rounds away from zero. -/
+theorem Examples.Money.roundDiv_half (k : Nat) (d : Nat) (h : 0 < d) :
+    Examples.Money.roundDiv ((2 * k + 1) * d : Nat) (2 * d) = k + 1 ∧
+    Examples.Money.roundDiv (-((2 * k + 1) * d : Nat)) (2 * d) = -(k + 1) := by
+  have hp : 0 < (2 * k + 1) * d := Nat.mul_pos (by omega) h
+  have q : (2 * ((2 * k + 1) * d) + 2 * d) / (2 * (2 * d)) = k + 1 := by
+    rw [show 2 * ((2 * k + 1) * d) + 2 * d = (k + 1) * (2 * (2 * d)) by grind]
+    exact Nat.mul_div_cancel _ (by omega)
+  simp only [Examples.Money.roundDiv]
+  constructor
+  · rw [if_neg (by omega), Int.natAbs_natCast, q]; rfl
+  · rw [if_pos (by omega), Int.natAbs_neg, Int.natAbs_natCast, q]; rfl
+
+/-- `splitCharge` is Lean's division toward zero. -/
+theorem Examples.Money.splitCharge_eq (a n : Int) : Examples.Money.splitCharge a n = a.tdiv n := by
+  cases a <;> cases n <;> simp [Examples.Money.splitCharge, Int.tdiv] <;> grind
+
+theorem Examples.Money.chargeRemainder_eq (a n : Int) : Examples.Money.chargeRemainder a n = a.tmod n := by
+  rw [Examples.Money.chargeRemainder, Examples.Money.splitCharge_eq, Int.tmod_def, Int.mul_comm]
+
+/-- Nothing is lost: the charges and the remainder are the amount. -/
+theorem Examples.Money.split_exact (a n : Int) :
+    Examples.Money.splitCharge a n * n + Examples.Money.chargeRemainder a n = a := by
+  simp only [Examples.Money.chargeRemainder]; omega
