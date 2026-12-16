@@ -6,7 +6,8 @@ import Correctness.Target.TS.IRInv
 
 `denMisc` (Leanto/Denote.lean) gives `max`, `min`, `repr`, `Int.neg`,
 `String.length`, `List.range`, `List.reverse`, `List.append`, `some`,
-`Option.getD`, `isSome`, `isNone` and `none` the Lean functions the transcription
+`Option.getD`, `isSome`, `isNone`, `none`, `List.take`, `List.drop`,
+`List.headD` and `String.intercalate` the Lean functions the transcription
 prints. Each is the evaluator's arm (Leanto/IR/EvalPrim.lean) on encoded
 arguments.
 -/
@@ -14,6 +15,12 @@ arguments.
 namespace Correctness.Transcription
 
 open Leanto.IR Leanto.IR.Eval Leanto.Denote Correctness.Eval
+
+theorem strOf_mapM (ss : List String) :
+    List.mapM strOf (ss.map Val.str) = (pure ss : EvalM (List String)) := by
+  induction ss with
+  | nil => rfl
+  | cons a ss ih => simp only [List.map_cons, List.mapM_cons, ih]; rfl
 
 section
 variable {U : Univ}
@@ -62,6 +69,23 @@ theorem denMisc_sound {op : Prim} {t : STy} {hs : Option (List STy)} {ts : List 
     · simp at h
   · -- option_none
     misc_run; rfl
+  · -- list_take
+    misc_run; simp [seqVal, enc, List.map_take]
+  · -- list_dropn
+    misc_run; simp [seqVal, enc, List.map_drop]
+  · -- list_head_d
+    misc_run
+    obtain ⟨l, d, _⟩ := x
+    cases l <;> rfl
+  · -- string_intercalate
+    simp only [Option.some.injEq, Sigma.mk.injEq] at h
+    obtain ⟨rfl, h⟩ := h
+    cases h
+    simp only [encs] at hr
+    unfold evalPrimArms at hr
+    simp only [enc, listOf, strOf_mapM, strOf, pure_bind] at hr
+    obtain ⟨rfl, -⟩ := runM_pure_ok' hr
+    rfl
   · simp at h
 
 end

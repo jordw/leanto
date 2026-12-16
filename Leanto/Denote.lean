@@ -708,6 +708,10 @@ def denMisc (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List 
     | some [.option u] => some ⟨[.option u], fun x => Option.isNone x.1⟩
     | _ => none
   | .option_none, .option u => some ⟨[], fun _ => Option.none⟩
+  | .list_take, .list u => some ⟨[.nat, .list u], fun x => List.take x.1 x.2.1⟩
+  | .list_dropn, .list u => some ⟨[.nat, .list u], fun x => List.drop x.1 x.2.1⟩
+  | .list_head_d, u => some ⟨[.list u, u], fun x => List.headD x.1 x.2.1⟩
+  | .string_intercalate, .string => some ⟨[.string, .list .string], fun x => String.intercalate x.1 x.2.1⟩
   | _, _ => none
 
 /-- A signed width's conversion to another signed width, as Lean names it
