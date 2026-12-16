@@ -1474,10 +1474,7 @@ knowingly (there is no "verified" tier):
 - `--validate` only writes translation labels into doc comments; it never
   fails a build. `--require-proved` (which implies `--validate`) is the
   translation gate: it refuses to write when an exported function is not
-  proved end to end. **The languages with a backend proof today: TypeScript,
-  Rust, Go, Java, Ruby.** In any other, it refuses every function with
-  `backend: no proof of the <Language> backend yet`.
-  Even for those, only functions in the checked subset and
+  proved end to end. All six languages have a backend proof, but only functions in the checked subset and
   whose runtime primitives are linked are proved end to end, and one named
   transcription hypothesis remains ([end-to-end.md](end-to-end.md)); other
   functions are tested against Lean, not proved.
@@ -1611,15 +1608,14 @@ repository, which has them; a host project gets the proofs that need none of
 them. The numbers for leanto's own fixtures and examples are in
 [findings.md](findings.md).
 
-**`--require-proved` (languages with a backend proof: TypeScript, Rust, Go, Java, Ruby).** `--require-proved`
+**`--require-proved` (all six languages).** `--require-proved`
 implies `--validate` and refuses to write when any exported function is not
 proved end to end; the error gives its first failing link, and says whether
 the function is outside the [provable subset](provable-subset.md) (your code
 uses something leanto does not promise to prove) or in it and not proved yet
-(a gap in leanto). In a language without a proved backend it refuses every
-function (see "What to gate in CI" above and
+(a gap in leanto). See "What to gate in CI" above, and
 [end-to-end.md](end-to-end.md) for the current coverage and the named
-transcription hypothesis).
+transcription hypothesis.
 
 ## Appendix: setting up by hand
 

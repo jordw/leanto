@@ -55,12 +55,14 @@ if ! grep -q '^leanto: of the 1 not proved end to end (TypeScript): 1 outside th
   cat "$work/v.err" >&2
   status=1
 fi
-if leanto gen Fixtures.Validate --to py --out "$work/r" --require-proved > /dev/null 2> "$work/r.err"; then
-  echo "--require-proved accepted Fixtures.Validate in Python" >&2
+# Fixtures.ValidateHyp: `pick` is out (a type parameter), `twiceLocal` is in and not proved yet
+if leanto gen Fixtures.ValidateHyp --to py --out "$work/r" --require-proved > /dev/null 2> "$work/r.err"; then
+  echo "--require-proved accepted Fixtures.ValidateHyp in Python" >&2
   status=1
 fi
-if [ "$(grep -c 'error: --require-proved: .*(Python): backend: no proof of the Python backend yet; in the subset, not proved yet$' "$work/r.err" || true)" != 5 ] ||
-   ! grep -q 'bumpUSize is not proved end to end (Python): backend: no proof of the Python backend yet; outside the provable subset: Fixtures/Validate.lean:[0-9]*:[0-9]*: the signature uses USize' "$work/r.err"; then
+if [ "$(grep -c 'error: --require-proved: ' "$work/r.err" || true)" != 2 ] ||
+   ! grep -q 'twiceLocal is not proved end to end (Python): hypothesis: .*; in the subset, not proved yet$' "$work/r.err" ||
+   ! grep -q 'pick is not proved end to end (Python): hypothesis: .*; outside the provable subset: Fixtures/ValidateHyp.lean:[0-9]*:[0-9]*: type parameter' "$work/r.err"; then
   echo "--require-proved: the errors do not separate the subset's reasons from leanto's gaps:" >&2
   cat "$work/r.err" >&2
   status=1

@@ -14,6 +14,7 @@ import Leanto.Transcribe
 import Leanto.Validate
 import Leanto.EndToEnd
 import Leanto.Subset
+import Leanto.E2eCache
 
 /-!
 # The `leanto` command line
@@ -219,7 +220,7 @@ def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   return 0
 
 /-- The verdicts of `mod`'s exported functions, uncached (`validateModule`). -/
-def validateModuleUncached (mod : Name) (seqKinds := false) :
+def validateModuleUncached (mod : Name) (seqKinds := false) (cache : Option String := none) :
     IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   let some mods ← lowerModule mod (plain := true) (seqKinds := seqKinds) | return none
   let env ← loadEnv mod
@@ -228,6 +229,12 @@ def validateModuleUncached (mod : Name) (seqKinds := false) :
   -- exported one, proved first); only the exported ones get a verdict
   let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns
   let types := mods.foldl (init := []) fun acc m => acc ++ m.types
+  -- the measurement (`--e2e-count`) takes the verdicts of unchanged functions from its cache
+  if let some dir := cache then
+    if let some (vs, st) ← Leanto.E2eCache.cachedVerdicts dir env fns types (tagged.contains ·) then
+      IO.eprintln s!"leanto: e2e cache {dir}: {st.hits} hit(s), {st.misses} miss(es) ({st.reproved} function(s) proved again; {st.msFingerprint} ms fingerprints, {st.msKeys} ms keys, {st.msProofs} ms proofs)"
+      return some (vs, mods)
+    IO.eprintln "leanto: e2e cache off: the validator's sources are not found; every verdict is proved"
   let vs ← Leanto.Validate.verdicts env fns types
   return some (vs.filter fun v => tagged.contains v.fn, mods)
 
@@ -239,11 +246,11 @@ their plain IR, transcribed and proved equal to the functions in the
 environment (Leanto/Validate.lean), and the plain IR. `none` if the module does
 not lower. In a batch (whose jobs name one module) the first is kept, so
 `gen --validate` to two languages proves the transcriptions once. -/
-def validateModule (mod : Name) (seqKinds := false) :
+def validateModule (mod : Name) (seqKinds := false) (cache : Option String := none) :
     IO (Option (Array Leanto.Validate.Verdict × Array Leanto.IR.Module)) := do
   if let some (_, vs, mods) := (← validateCache.get).find? (·.1 == (mod, seqKinds)) then
     return some (vs, mods)
-  let r ← validateModuleUncached mod seqKinds
+  let r ← validateModuleUncached mod seqKinds cache
   if let some (vs, mods) := r then
     if ← batchRef.get then validateCache.modify (·.push ((mod, seqKinds), vs, mods))
   return r
@@ -705,16 +712,19 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- TypeScript, Ruby and Python keep the conversions between lists and arrays
   -- (`seqKinds`, Lower/Basic.lean)
   let seqKinds := ["ts", "rb", "py"].contains langCode
+  let tStart ← IO.monoMsNow
   let some mods ← lowerModule mod (traits := langCode == "rs") (seqKinds := seqKinds) | return 1
+  let tLowered ← IO.monoMsNow
   -- `--validate`: each exported function's translation label (Leanto/Validate.lean),
   -- in its doc comment; without it nothing changes
   let loweredMods := mods
   let (mods, verdicts) ← if !o.validate then pure (mods, none) else
-    match ← validateModule mod (seqKinds := seqKinds) with
+    match ← validateModule mod (seqKinds := seqKinds) (cache := o.e2eCount) with
     | none => return 1
     | some (vs, plain) =>
       IO.eprintln s!"leanto: {mod}: {vs.filter (·.proved) |>.size} of {vs.size} exported functions proved; {vs.filter (!·.proved) |>.size} tested only"
       pure (Leanto.Validate.attach mods vs, some (vs, plain))
+  let tVal ← IO.monoMsNow
   -- `--proofs`: each public function's contract, printed in its doc comment
   -- by every backend (one renderer: Backend/Common.lean). Without it
   -- nothing changes.
@@ -781,8 +791,17 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved
+  let tPasses ← IO.monoMsNow
   let gaps ← endToEndGaps lang mod o mods stages verdicts
   IO.eprintln (Leanto.EndToEnd.summary lang.name gaps)
+  -- `LEANTO_E2E_PROFILE=<file>`: where this job's time went, in ms, one
+  -- `<lang>\t<module>\t<phase>\t<ms>` line each (tests/e2e/coverage.sh --profile)
+  if let some path := (← IO.getEnv "LEANTO_E2E_PROFILE") then
+    let h ← IO.FS.Handle.mk path .append
+    let tEnd ← IO.monoMsNow
+    for (ph, ms) in [("lowering", tLowered - tStart), ("validation", tVal - tLowered),
+        ("passes", tPasses - tVal), ("target-checks", tEnd - tPasses)] do
+      h.putStrLn s!"{langCode}\t{mod}\t{ph}\t{ms}"
   -- the provable subset (Leanto/Subset.lean): with --validate, which of the
   -- functions not proved are outside it, and which are leanto's gaps
   let sub ← if !o.validate then pure {} else
@@ -797,6 +816,8 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
       h.putStrLn <| match g with
         | none => s!"{langCode}\t{f}\tproved"
         | some g => s!"{langCode}\t{f}\t{g.link}\t{g.why}"
+  -- the measurement writes nothing else (`GenOptions.e2eCount`)
+  if o.e2eCount.isSome then return 0
   if o.requireProved then
     let bad := gaps.filter (·.2.isSome)
     unless bad.isEmpty do
@@ -908,6 +929,8 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
   | "--borrow-params" :: rest, o =>
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | "--e2e-count" :: dir :: rest, o =>
+    if o.e2eCount.isSome then none else genOptions lang rest { o with e2eCount := some dir, validate := true }
   | "--validate" :: rest, o => if o.validate then none else genOptions lang rest { o with validate := true }
   | "--require-proved" :: rest, o =>
     if o.requireProved then none else genOptions lang rest { o with requireProved := true, validate := true }

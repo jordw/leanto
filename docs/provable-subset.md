@@ -195,15 +195,14 @@ adds `; in the subset, not proved yet` or `; outside the provable subset:
 
 ```
 Validate.lean:30:1: error: --require-proved: Fixtures.Validate.bumpUSize is not proved end to end (Python):
-  backend: no proof of the Python backend yet; outside the provable subset: Validate.lean:30:1: the signature uses USize ...
+  transcription: not transcribed: signature: USize is lowered as uint 64 ...; outside the provable subset: Validate.lean:30:1: the signature uses USize ...
 ```
  `leanto validate` adds the same clause under each
 function whose translation is not proved. The labels in generated code are
 unchanged.
 
 The rule is the same in all six languages: it reads the Lean, not a backend.
-What differs per language is only which in-subset functions are proved today
-(the `backend` link: Python has no backend proof yet).
+What differs per language is only which in-subset functions are proved today.
 
 ## Measured (2026-12-16)
 

@@ -266,7 +266,99 @@ entry pass on represented arguments.
   not proved is a gap in leanto, one outside it uses something leanto does not
   promise to prove. It changes no label and no refusal.
 * `LEANTO_E2E_LOG=<file>` appends each function's verdict;
-  `bin/dev bash tests/e2e/coverage.sh [<Module>]` counts them.
+  `bin/dev bash tests/e2e/coverage.sh [--lang rs,go] [<Module>]` counts them
+  ("Measuring it fast", below).
+
+## Measuring it fast
+
+`tests/e2e/coverage.sh` used to prove every transcription of Fixtures in one
+`leanto batch` per language (1 h 47 min on the maintainer's machine; the Go job
+alone took 85 minutes here, `validate Fixtures` once 3 h 19 min on this 2-core
+box), so nobody knew the current numbers. Where the time goes, profiled by
+timing `Lean.Elab.process` around each chunk `Validate.verdictsOf` elaborates:
+
+* **Almost all of it is `--validate`** (92% on Examples/; lowering 6%, the
+  target checks and passes under 2%).
+* Inside it, **the proof attempts of the functions that end "tested only"**:
+  `Validate.tactics` tries up to seven tactics, each running to its heartbeat
+  limit, and a function none of them proves is paid for in full every run.
+  On Examples.Money 29 failing proofs took 78.9 s of 82.3 s; on Validators 112
+  failed attempts 50 s of 67 s; the successful proofs 2%. On the whole of
+  Fixtures (non-TypeScript lowering): 3,758 theorem elaborations took 11,753 s
+  of 11,913 s (99%), the printed definitions 79 s, `denotedOf` 642 s (5%; on
+  modules whose functions all prove quickly, such as Paxos, it is most of the
+  rest: 16.5 of 22.7 s).
+* Two modules are most of the rest: Fixtures.Cases (3,535 s) and
+  Fixtures.Replay.All (3,280 s) of 7,914 s of cold jobs; Fuzz, GoHost, Trees
+  and Batch14 follow at 50 to 140 s.
+* TypeScript's lowering differs from the others' (`seqKinds`), so it is
+  validated again, but a function nothing of whose transcription differs has
+  the same key (below) and is read, not proved.
+
+What changed:
+
+* **A verdict cache** (Leanto/E2eCache.lean), consulted only by `gen
+  --e2e-count <dir>`, which writes no generated code: `gen --validate` never
+  reads it, so no label comes from it. Each exported function's link-1 verdict
+  (proved, why not, denoted) is stored under the SHA-256 of what it depends
+  on: the toolchain; the validator's own sources (Validate.lean, this file and
+  every `Leanto` module they import, transitively: Transcribe.lean,
+  Denote.lean, ...); the bytes of every imported library `.olean` (the `Leanto`
+  runtime, the hint lemmas of Correctness/Validate/Hints.lean, ...: any module
+  that is neither the toolchain's nor a `Fixtures`/`Examples` one); the user
+  modules' theorems and instances, by statement (what `simp_all` may use); the
+  module's type declarations; and, for the function and each function it calls
+  (and its Lean mutual block), transitively, its printed transcription, its
+  fold lemma, and a structural digest of the statement and body of each
+  constant its Lean source uses in a user module. A miss proves the function
+  with its callees (`Validate.verdictsOf`, unchanged, on that closure) and
+  stores it. It over-invalidates: any change to the validator or a library
+  module misses everything. Not tracked: a `macro` or `notation` declared in a
+  user module; and a proof in the full run also sees the lemmas of unrelated
+  functions proved before it, which the key does not name (checked below).
+  `tests/e2e/cache.sh` checks that a changed callee misses (it and its caller,
+  not an unrelated function), that a changed theorem, validator source or
+  imported validator module (Denote.lean) misses, that a library `.olean` and
+  the toolchain's version are in the key (`tests/e2e/CacheUnit.lean`), that
+  nothing changed hits, that `--e2e-count` writes no code and that `gen
+  --validate` does not touch the cache.
+* **Modules in parallel**: Fixtures is measured as the modules `Fixtures.lean`
+  imports and Examples/ as its files, one `leanto batch` each, `-j` at a time
+  (default: the cores, and what `--mem` (5 GB per job) allows of the machine's
+  memory; a job above it is killed and reported). A function several modules
+  export counts once.
+* **`--lang rs,go`** measures only those languages; `--raw FILE` writes every
+  function's verdict (`lang module function verdict reason`); `--profile` prints
+  where the jobs' time went; `--no-cache` proves everything, as before.
+* **Reports**: Fixtures per language (proved with no hypothesis, under it,
+  total, and the first failing link of the rest), and Examples/ per module,
+  with the modules proved completely.
+
+Measured 2026-12-16 on commit ff294e73 (main adda4c82 and this change), Fixtures:
+
+| | proved, no hypothesis | under the hypothesis | proved end to end | first failing link of the rest |
+|---|---|---|---|---|
+| TypeScript | 218 | 122 | **340 of 984** (34.6%) | target 339, transcription 281, passes 24 |
+| Rust | 197 | 179 | **376 of 961** (39.1%) | transcription 269, runtime 231, target 57, passes 28 |
+| Go | 267 | 253 | **520 of 984** (52.8%) | transcription 292, runtime 132, passes 40 |
+| Java | 229 | 211 | **440 of 984** (44.7%) | transcription 292, runtime 212, passes 40 |
+
+Examples/ (each module's own exported functions; no hypothesis + under it, of the
+module's functions), Go: Cart 2+0 of 2 (completely proved, with no hypothesis),
+Consent 3+1 of 19, FeatureFlags 0 of 3, Money 4+3 of 14, ORSet 0 of 10, Paxos
+0+4 of 12, Raft 0+5 of 18, RaftKit 8+4 of 17, Semver 0+1 of 6, Validators
+1+10 of 24; 18+28 of 125. Only Cart is proved completely in Rust, Go and Java
+(none in TypeScript, whose Cart has one function proved). `coverage.sh` prints
+every language's table.
+
+Times on this 2-core machine (2026-12-16): a first run with an empty cache,
+72 modules, 2 at a time, about 3 hours of CPU (it was interrupted once by a
+move of the machine and resumed from the cache); **a rerun with nothing
+changed, 116 s**; Examples/ and six Fixtures modules, uncached 263 s, cached
+22 s. The cached count was compared with the uncached one: those 16 modules'
+1,382 verdicts (four languages) are identical, and so are the Examples modules
+sharded against `Examples` as one module (420 of 420). The whole of Fixtures
+was not run uncached (it takes hours), so the rest of its verdicts are not compared.
 
 ## Coverage (Fixtures, which imports Examples)
 
@@ -561,7 +653,7 @@ and `list_map` over a lambda (the same run of the evaluator's monad, as Java's),
 `bool_eq`, `char_lt le to_nat`, `option_map`, `list_range`, `string_to_list`, `string_of_list`.
 
 **Coverage**: to be measured (the run was lost to a host move;
-`bin/dev env E2E_LANGS=py bash tests/e2e/coverage.sh`). On
+`bin/dev bash tests/e2e/coverage.sh --lang py`). On
 Fixtures.Validate, 5 of 6 exported functions are proved end to end
 (tests/validate/run.sh; the sixth is refused by the printer, as in every language).
 
