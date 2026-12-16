@@ -636,9 +636,11 @@ module Leanto
     # `ys` is shared.
     def list_append(xs, ys)
       return xs + ys if xs.is_a?(Array) && ys.is_a?(Array)
+
+      ys = list_of_array(ys) if ys.is_a?(Array)
       return ys if xs.nil?
 
-      array_to_list_aux(xs, ys.is_a?(Array) ? list_of_array(ys) : ys)
+      array_to_list_aux(xs, ys)
     end
 
     def list_head(xs)

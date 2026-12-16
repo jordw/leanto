@@ -1,0 +1,35 @@
+import Leanto.IR.Prim
+
+/-!
+# Ruby primitives whose runtime function is linked to its proof (link 4)
+
+The Ruby semantics (Correctness/Target/Ruby/Sem.lean) evaluates a primitive as
+the IR does (`evalPrim`); the generated Ruby calls a runtime function, a core
+method or a Ruby operator for it (`Leanto/Backend/Ruby.lean`, `bPrim`). A
+primitive is *linked* when Correctness/EndToEnd/RubyPrims.lean proves, for it,
+that what the generated Ruby calls (as the quoted runtime functions of
+`runtime/rb/lib/leanto/runtime.rb` are transcribed there, or as a `-- model:`
+clause states Ruby's core method) returns the value `evalPrim` returns, on every
+argument the IR evaluator accepts (`RubyLink`, `rubyLink_of_linked`). A
+function that evaluates any other primitive is not proved end to end.
+-/
+
+namespace Leanto.EndToEnd
+
+open Leanto.IR
+
+/-- The linked primitives (the table `Correctness.EndToEnd.rubyLink_of_linked`
+proves, entry by entry). -/
+def rubyLinkedPrims : List Prim := [
+  .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_eq, .nat_lt, .nat_le,
+  .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_eq, .int_lt, .int_le,
+  .int_of_nat, .int_to_nat, .int_nat_abs, .int_neg, .nat_max, .nat_min,
+  .bool_not, .bool_and, .bool_or, .string_append, .string_eq, .nat_repr, .int_repr,
+  .prod_mk, .prod_fst, .prod_snd, .except_ok, .except_error,
+  .option_none, .option_some, .option_is_some, .option_is_none, .option_get_d,
+  .list_nil, .list_cons, .list_length, .list_is_empty, .list_reverse, .list_append,
+  .list_foldl, .list_map, .string_length, .char_to_nat, .char_eq, .array_get_d]
+
+def rubyLinked (op : Prim) : Bool := rubyLinkedPrims.any fun q => decide (q = op)
+
+end Leanto.EndToEnd
