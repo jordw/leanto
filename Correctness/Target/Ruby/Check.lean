@@ -525,7 +525,7 @@ theorem asOk_FA {sig : Name → Option Ty} {args : Name → Option (List Ty)} {�
     exact .cons ⟨by simpa using hc.1.1, hc.1.2, ho.1.1⟩ (asOk_FA hc.2 ho.2)
   | [], _ :: _, hc, _ | _ :: _, [], hc, _ => by simp [chkAssign] at hc
 
-theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+theorem S_step {rp : RP} {p : Program} {d : Nat} (_hv : Valid rp p) (IH : Sound rp p d) :
     ∀ Γ ret env s st, EnvT Γ env → chkS s st = true → sOk (progSig p) (progArgs p) Γ ret s = true →
       (execStmtR rp (d + 1) env s).run p = (execStmtD (d + 1) env st >>= fun fl => pure (mapF ret fl)).run p := by
   obtain ⟨hE, hBd, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
@@ -625,4 +625,132 @@ theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound r
     cases st <;> simp [chkS] at h'
     rfl
 
+theorem step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+    Sound rp p (d + 1) := by
+  have IHd := IH
+  obtain ⟨hE, hBd, hS, hB, hSc, hBo, hCa, hLo⟩ := id IHd
+  refine ⟨fun Γ env r e => E_step hv IHd r Γ env e, Bd_step hv IHd, S_step hv IHd, ?_, ?_, ?_, ?_, ?_⟩
+  · -- blocks
+    intro Γ ret env b sts hT h hs
+    cases b with
+    | nil => rw [chkB_nil' h]; simp only [execBlockR, execBlockD, pure_bind, mapF]
+    | cons s ss =>
+      obtain ⟨st, sts', rfl, h1, h2⟩ := chkB_cons' h
+      obtain ⟨hs1, hs2⟩ := sOkB_cons hs
+      simp only [execBlockR, execBlockD, bind_assoc]
+      refine bind_conv (K := fun (fl : Flow) => match fl with
+          | .next env' => execBlockR rp d env' ss
+          | fl => pure fl) (hS _ _ _ _ _ hT h1 hs1) |>.trans ?_
+      refine bind_congr_inv rfl (P := FlowT Γ)
+        (fun s a s' h => (inv p Γ d).1 _ _ _ _ _ _ _ _ hT h1 hs1 h) ?_
+      intro fl hfl
+      cases fl with
+      | next e => exact hB _ _ _ _ _ hfl h2 hs2
+      | ret v => simp only [mapF, pure_bind]
+      | cont e => simp only [mapF, pure_bind]
+  · -- scoped blocks
+    intro Γ ret outer inner b sts hT h hs
+    simp only [scopedBlockR, scopedBlockD, bind_assoc]
+    refine bind_conv (K := fun (fl : Flow) => match fl with
+        | .next e => pure (Flow.next (e.drop (e.length - outer.length)))
+        | .cont e => pure (Flow.cont (e.drop (e.length - outer.length)))
+        | .ret v => pure (Flow.ret v)) (hB _ _ _ _ _ hT h hs) |>.trans ?_
+    apply Rust.bind_congr rfl
+    intro fl
+    cases fl <;> simp only [mapF, pure_bind]
+  · -- bodies
+    intro Γ env ret b sts hT h hs
+    simp only [runBodyR, runBodyD]
+    refine bind_conv (K := fun (fl : Flow) => match fl with
+        | .ret v => (pure v : EvalM Val)
+        | .next _ => failWith "a body ended without returning"
+        | .cont _ => failWith "continue outside a loop") (hB _ _ _ _ _ hT h hs) |>.trans ?_
+    apply Rust.bind_congr rfl
+    intro fl
+    cases fl <;> rfl
+  · -- calls
+    intro rf dec vs hchk hbo hst
+    simp only [chkFn, Bool.and_eq_true, beq_iff_eq] at hchk
+    obtain ⟨⟨⟨hname, hps⟩, hret⟩, hbody⟩ := hchk
+    have hps := paramsEq_eq _ _ hps
+    have hret := tyEq_eq _ _ hret
+    simp only [bindsOk, Bool.and_eq_true, List.all_eq_true] at hbo
+    obtain ⟨hgo, hbo⟩ := hbo
+    have hT : EnvT (gamOf (progSig p) rf.params rf.body)
+        ((rf.params.zip vs).map fun ((n, t), v) => (n, coerce t v)) := by
+      intro x v hm t ht
+      obtain ⟨⟨⟨n, ty⟩, w⟩, hmz, he⟩ := List.mem_map.mp hm
+      simp only [Prod.mk.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      have hg := hgo (n, ty) (List.of_mem_zip hmz).1
+      simp only [gOk, ht, beq_iff_eq] at hg
+      exact (stable_coerce ty w).cls hg.symm
+    rw [← hps] at hst
+    simp only [callR, callFnD]
+    rw [hname, ← hps, ← hret, zip_stable hst]
+    apply Rust.bind_congr rfl; intro _
+    split
+    · apply Rust.bind_congr rfl; intro _
+      apply tryCatch_congr
+      exact hBo _ _ _ _ _ hT hbody hbo
+    · apply tryCatch_congr
+      exact hBo _ _ _ _ _ hT hbody hbo
+  · -- loops
+    intro Γ ret outer b sts hT h hs
+    simp only [runLoopR, runLoopD, bind_assoc]
+    apply Rust.bind_congr rfl; intro _
+    refine bind_conv (K := fun (fl : Flow) => match fl with
+        | .ret v => pure (Flow.ret v)
+        | .next e | .cont e => runLoopR rp d e b) (hSc _ _ _ _ _ _ hT h hs) |>.trans ?_
+    refine bind_congr_inv rfl (P := FlowT Γ)
+      (fun s a s' h' => (inv p Γ d).2.2 _ _ _ _ _ _ _ _ _ hT h hs h') ?_
+    intro fl hfl
+    cases fl with
+    | ret v => simp only [mapF, pure_bind]
+    | next e => exact hLo _ _ _ _ _ hfl h hs
+    | cont e => exact hLo _ _ _ _ _ hfl h hs
+
+theorem sound_zero (rp : RP) (p : Program) : Sound rp p 0 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro _ env r e _ _ _; rfl
+  · intro _ env t r e _ _ _; rfl
+  · intro _ _ env s st _ _ _; rfl
+  · intro _ _ env b sts _ h _
+    cases b with
+    | nil => rw [chkB_nil' h]; simp only [execBlockR, execBlockD, pure_bind, mapF]
+    | cons s ss =>
+      obtain ⟨st, sts', rfl, -, -⟩ := chkB_cons' h
+      rfl
+  · intros; rfl
+  · intros; rfl
+  · intros; rfl
+  · intros; rfl
+
+/-- At every depth, the Ruby evaluator and the IR evaluator do the same thing on a checked
+tree, in an environment whose locals of `Γ` are stable. -/
+theorem sound {rp : RP} {p : Program} (hv : Valid rp p) : ∀ d, Sound rp p d
+  | 0 => sound_zero rp p
+  | d + 1 => step hv (sound hv d)
+
+/-- **The Ruby AST means what the IR means.** `rf` is a tree `chkFn` accepted against the
+declaration `dec` of the program `p`, every binding of which `bindsOk` accepted (whose other
+trees, `rp`, are checked the same way): calling `rf` with `fuel` units of work, its arguments
+in the form generated code takes them at its parameters' types (`evalCallR`), gives the same
+value or the same fault as calling `dec` does, as `Eval.evalCall` does. -/
+theorem ruby_eval_eq_ir {rp : RP} {p : Program} (hv : Valid rp p) {rf : RFn} {dec : FnDecl}
+    (hdec : p.fns[rf.name]? = some dec) (hchk : chkFn rf dec = true)
+    (hbo : bindsOk (progSig p) (progArgs p) rf = true) (args : List Val) (fuel : Nat) :
+    evalCallR p rp rf args fuel = evalCall p rf.name args fuel := by
+  have hps : rf.params = dec.params := by
+    simp only [chkFn, Bool.and_eq_true] at hchk
+    exact paramsEq_eq _ _ hchk.1.1.2
+  simp only [evalCallR, evalCall, hdec]
+  rw [(sound hv _).2.2.2.2.2.2.1 rf dec _ hchk hbo (by rw [hps]; exact stable_coerceTs _ _), hps,
+    callFnD_coerceTs]
+  rfl
+
 end Correctness.Target.Ruby
+
+/-- info: 'Correctness.Target.Ruby.ruby_eval_eq_ir' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Target.Ruby.ruby_eval_eq_ir
