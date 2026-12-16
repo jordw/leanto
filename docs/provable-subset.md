@@ -189,9 +189,15 @@ leanto: 1 of 6 exported functions not proved end to end (TypeScript): 1 transcri
 leanto: of the 1 not proved end to end (TypeScript): 1 outside the provable subset (1 USize/ISize), 0 in the subset, not proved yet (docs/provable-subset.md)
 ```
 
-`--require-proved`'s error for each function says `in the subset, not proved
-yet: <first failing link>` or `outside the provable subset: <reason>; first
-failing link: <link>`. `leanto validate` adds the same clause under each
+`--require-proved`'s error for each function keeps its first failing link and
+adds `; in the subset, not proved yet` or `; outside the provable subset:
+<reason>`:
+
+```
+Validate.lean:30:1: error: --require-proved: Fixtures.Validate.bumpUSize is not proved end to end (Python):
+  backend: no proof of the Python backend yet; outside the provable subset: Validate.lean:30:1: the signature uses USize ...
+```
+ `leanto validate` adds the same clause under each
 function whose translation is not proved. The labels in generated code are
 unchanged.
 

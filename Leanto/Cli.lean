@@ -283,14 +283,11 @@ def subsetClause (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) : Str
   | some v => if v.isIn then "in the subset, not proved yet" else s!"outside the provable subset: {v.reason}"
   | none => "in the subset, not proved yet"
 
-/-- `--require-proved`'s reason for one function: `in the subset, not proved
-yet: <first failing link>`, or `outside the provable subset: <reason>; first
-failing link: <link>`. -/
+/-- `--require-proved`'s reason for one function: its first failing link as
+before (tests and tools match on that text), then `; in the subset, not proved
+yet` or `; outside the provable subset: <reason>`. -/
 def requiredWhy (sub : Std.HashMap Name Leanto.Subset.Verdict) (f : Name) (gap : String) : String :=
-  match sub[f]? with
-  | some v => if v.isIn then s!"in the subset, not proved yet: {gap}"
-    else s!"outside the provable subset: {v.reason}; first failing link: {gap}"
-  | none => s!"in the subset, not proved yet: {gap}"
+  s!"{gap}; {subsetClause sub f}"
 
 /-- `leanto list --subset <Module>`: each `@[leanto]` declaration, `in` or
 `out: <reason>` (docs/provable-subset.md). Reads the environment only: no

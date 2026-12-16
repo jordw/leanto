@@ -107,7 +107,8 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
   `leanto list --subset <Module>` (Leanto/Subset.lean) checks it from the
   elaborated environment in seconds (Fixtures: 4 s), and `gen --validate`,
   `leanto validate` and `--require-proved` now split "outside the provable
-  subset: <reason>" from "in the subset, not proved yet: <link>".
+  subset: <reason>" from "in the subset, not proved yet" (after the
+  first failing link, whose text tests match, so it is kept as it was).
   - The check reads the environment, not the IR: lowering drops instance
     arguments, monomorphizes at `Option`, eta-expands, and unfolds `IO` and
     `StateM` into functions, so the IR no longer shows the source facts.

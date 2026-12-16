@@ -59,14 +59,14 @@ if leanto gen Fixtures.Validate --to py --out "$work/r" --require-proved > /dev/
   echo "--require-proved accepted Fixtures.Validate in Python" >&2
   status=1
 fi
-if [ "$(grep -c 'error: --require-proved: .*(Python): in the subset, not proved yet: backend: ' "$work/r.err" || true)" != 5 ] ||
-   ! grep -q 'bumpUSize is not proved end to end (Python): outside the provable subset: Fixtures/Validate.lean:[0-9]*:[0-9]*: .*; first failing link: backend: ' "$work/r.err"; then
+if [ "$(grep -c 'error: --require-proved: .*(Python): backend: no proof of the Python backend yet; in the subset, not proved yet$' "$work/r.err" || true)" != 5 ] ||
+   ! grep -q 'bumpUSize is not proved end to end (Python): backend: no proof of the Python backend yet; outside the provable subset: Fixtures/Validate.lean:[0-9]*:[0-9]*: the signature uses USize' "$work/r.err"; then
   echo "--require-proved: the errors do not separate the subset's reasons from leanto's gaps:" >&2
   cat "$work/r.err" >&2
   status=1
 fi
 
 if [ "$status" = 0 ]; then
-  echo "tests/subset: $(grep -c ' in$' "$work/in.txt") In rows in and generated in six languages; $(grep -c ' out: ' "$work/out.txt") Out rows out with their reasons; gen --validate and --require-proved separate the two"
+  echo "tests/subset: $(grep -c ' in$' "$work/in.txt") declarations of Fixtures.SubsetIn in, generated in six languages; $(grep -c ' out: ' "$work/out.txt") of Fixtures.SubsetOut out with their reasons; gen --validate and --require-proved separate the two"
 fi
 exit "$status"
