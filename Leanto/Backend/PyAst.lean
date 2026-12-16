@@ -104,6 +104,10 @@ inductive PExpr where
   | lam (ps : List (String × Ty)) (ret : Ty) (body : List PStmt) (form : LamForm)
   /-- A call of a function value; the children are `f`, then the arguments. -/
   | apply (f : PExpr) (sp : PyE) (args : List PExpr)
+  /-- `e` where a value of type `ty` is bound (a `let`, a `var`, an argument, a
+  `return`): the IR converts a list to an array there and back (`Eval.coerce`),
+  and so does the spelling (`rt.as_list`, `rt.list_of`, ...); the child is `e`. -/
+  | coerce (ty : Ty) (sp : PyE) (e : PExpr)
 
 /-- One field of a `construct`: the IR field `f`. -/
 inductive PField where
@@ -176,6 +180,7 @@ def kidsOf : PExpr → List PExpr
   | .field e _ _ => [e]
   | .construct _ _ _ fs => fs.map fun | .mk _ e => e
   | .apply f _ as => f :: as
+  | .coerce _ _ e => [e]
   | _ => []
 
 /-! ## The printer
@@ -208,8 +213,8 @@ partial def rE (canon : Bool) (ind : Nat) (e : PExpr) : String × Nat :=
       | _ => ("?", 17)
     | .def_ name _ | .ref name => (name, 17)
   | .lit _ sp => fill canon ind [] sp
-  | .call _ sp _ | .prim _ sp _ | .field _ _ sp | .construct _ _ sp _ | .apply _ sp _ =>
-    fill canon ind (kidsOf e) sp
+  | .call _ sp _ | .prim _ sp _ | .field _ _ sp | .construct _ _ sp _ | .apply _ sp _
+  | .coerce _ sp _ => fill canon ind (kidsOf e) sp
 
 /-- A spelling with its holes filled from `kids`. -/
 partial def fill (canon : Bool) (ind : Nat) (kids : List PExpr) : PyE → String × Nat

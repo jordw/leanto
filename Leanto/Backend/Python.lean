@@ -201,6 +201,9 @@ structure Ctx where
   twins : Std.HashSet Name := {}
   /-- Every function's type parameters, parameter types and result type. -/
   sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
+  /-- The result type of the function (or function value) whose body is being built:
+  a `return` binds its value at it (`Eval.coerce`). -/
+  ret : Ty := .unit
 
 structure St where
   /-- Symbols of other modules used. -/
@@ -229,6 +232,10 @@ structure St where
   (tests/py-ast), and the refusals, `<function>\t<why>`. -/
   trees : Array (Ast.PFn × String × String) := #[]
   refusals : Array String := #[]
+  /-- The module-level functions converting values between host code's forms and
+  generated code's (`convFn`): by key, their names, and their text. -/
+  convNames : Std.HashMap String String := {}
+  convDefs : Array String := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -242,10 +249,12 @@ def useSymbol (n : Name) : PM String := do
     return s.ident
   | none => return snakeId (fnIdent ctx.module n)
 
-/-- A function generated code calls: an exported function's
-`<name>_unchecked` when it has one (`Ctx.split`). -/
+/-- A function generated code calls: an exported function's internal twin when it has
+one (`Ctx.twins`), else its `<name>_unchecked` when it has one (`Ctx.split`). -/
 def callee (n : Name) : PM String := do
-  if (← read).split.contains n then useSymbol (.str n "«leanto unchecked»") else useSymbol n
+  let ctx ← read
+  if ctx.twins.contains n then useSymbol (.str n "«leanto internal»")
+  else if ctx.split.contains n then useSymbol (.str n "«leanto unchecked»") else useSymbol n
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -337,6 +346,13 @@ partial def ty : Ty → PM String
 
 /-- `t` as host code sees it (`Ctx.host`). -/
 def tyH (t : Ty) : PM String := withReader ({ · with host := true }) (ty t)
+
+/-- The class of constructor `c` of union `n` (structure: `c = ""`) inside generated code
+(`host = false`: its twin when the type has one) or in host code. -/
+def classOf (n : Name) (c : String) (host : Bool) : PM String := do
+  let base := if c.isEmpty then n else n ++ Name.mkSimple c
+  if !host && (← read).conv.contains n then useSymbol (twinName base) else useSymbol base
+
 
 /-- Substitute type arguments for type parameters. -/
 partial def substTy (s : List (String × Ty)) : Ty → Ty
@@ -531,7 +547,6 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
       | some (.list t) => some (.array t)
       | _ => none
     | _, _ => return none
-  | _ => return none
 
 /-- The elements of a list literal (`a :: b :: []`), if `e` is one. -/
 partial def listLit : IR.Expr → Option (List IR.Expr)
@@ -551,8 +566,9 @@ partial def kindOf (e : IR.Expr) : PM (Option Bool) := do
     match op, as with
     | .list_nil, [] | .list_range, _ | .list_replicate, _ | .list_zip, _ | .string_to_list, _
     | .string_split_on, _ | .map_keys, _ | .map_values, _ | .map_to_list, _ | (IR.Prim.tmap .to_list), _
-    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _ | .array_to_list_aux, _
+    | (IR.Prim.tmap .keys), _ | (IR.Prim.tmap .values), _
     | .list_drop, _ | .stack_new, _ | .stack_push, _ | .stack_pop, _ => return some false
+    | .array_to_list_aux, _
     | .array_empty, _ | .array_push, _ | .array_set, _ | .array_extract, _ | .array_filter, _
     | .array_modify, _ | .array_erase_idx_bang, _ | .array_set_owned, _ | .array_push_owned, _
     | .string_to_utf8, _ => return some true
@@ -655,7 +671,7 @@ partial def defSig (name : String) (ps : List (String × Ty)) (ret : Ty) (body :
 /-- A function value as a local `def` named `name`. -/
 partial def defLam (name : String) (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : PM Ast.PExpr := do
   let sig ← defSig name ps ret body
-  let b ← withReader ({ · with loopBound := {} }) (blockT body)
+  let b ← withReader ({ · with loopBound := {}, ret }) (blockT body)
   return .lam ps ret b (.def_ name sig)
 
 /-- A function value: `f` for `fun x y => f x y`, a `lambda` when its body is
@@ -670,7 +686,7 @@ partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) (in
   | [.return_ (.call f as)] =>
     let isParam (p : String × Ty) (a : IR.Expr) : Bool := match a with | .var v => v == p.1 | _ => false
     if !ps.isEmpty && as.length == ps.length && (ps.zip as).all (fun (p, a) => isParam p a) then
-      let b ← blockT body
+      let b ← withReader ({ · with ret }) (blockT body)
       return .lam ps ret b (.ref (← callee f))
   | _ => pure ()
   match body with
@@ -678,13 +694,31 @@ partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) (in
     if inline && !captures then
       let s0 ← get
       let names ← ps.mapM fun (n, t) => do addLocal n t; localId n
-      let b ← ex e
+      let b ← bindE ret e
       if !needsHoist b then
         let head := if names.isEmpty then "lambda" else s!"lambda {", ".intercalate names}"
         return .lam ps ret [.ret b] (.inline head)
       set s0
   | _ => pure ()
   defLam (← freshFn) ps ret body
+
+/-- `e` where a value of type `want` is bound (a `let`, a `var`, an argument, a
+`return`): the IR's evaluator turns a list into an array there and back
+(`Eval.coerce`), and so does the spelling, unless the printer knows the kinds agree. -/
+partial def bindE (want : Ty) (e : IR.Expr) : PM Ast.PExpr := do
+  let v ← ex e
+  match want with
+  | .list _ =>
+    match ← kindOf e with
+    | some false => return v
+    | some true => return .coerce want (← rtCall "list_of" 1) v
+    | none => return .coerce want (← rtCall "as_list" 1) v
+  | .array _ =>
+    match ← kindOf e with
+    | some true => return v
+    | some false => return .coerce want (plainCall "tuple" 1) v
+    | none => return .coerce want (← rtCall "as_array" 1) v
+  | _ => return v
 
 partial def exprP : IR.Expr → PM Ast.PExpr
   | .var n => return .var n (← localId n)
@@ -697,22 +731,34 @@ partial def exprP : IR.Expr → PM Ast.PExpr
     | .unit => return .lit l (A "None")
     -- a negative literal binds as a unary minus (`(-5) ** 2`)
     | .sint _ n => return .lit l (if n < 0 then .cat [A (toString n)] 13 else A (toString n))
-  | .call f as => return .call f (PyE.callN (← callee f) as.length) (← exs as)
+  | .call f as => do
+    -- each argument is bound at its parameter's type (`Eval.coerce`)
+    let args ← match (← read).sigs[f]? with
+      | some (_, ps, _) => if ps.length == as.length then (ps.zip as).mapM fun (t, a) => bindE t a else exs as
+      | none => exs as
+    return .call f (PyE.callN (← callee f) as.length) args
   | .apply f as => do
     let args := (List.range as.length).map fun i => H (i + 1) 1
-    return .apply (← ex f) (.cat ([H 0 16, A "("] ++ args.intersperse (A ", ") ++ [A ")"]) 16) (← exs as)
+    let kids ← match ← typeOf f with
+      | some (.fn ps _) => if ps.length == as.length then (ps.zip as).mapM fun (t, a) => bindE t a else exs as
+      | _ => exs as
+    return .apply (← ex f) (.cat ([H 0 16, A "("] ++ args.intersperse (A ", ") ++ [A ")"]) 16) kids
   | .field e f => return .field (← ex e) f (.cat [H 0 16, A s!".{member f}"] 16)
   | .construct t c fs => do
     let ctx ← read
     let kids ← fs.mapM fun (n, e) => do return Ast.PField.mk n (← ex e)
     let kw : List PyE := ((fs.mapIdx fun i p => [A s!"{member p.1}=", H i 1]).intersperse [A ", "]).flatten
+    -- (an internal twin has no checks to skip)
+    let twin := ctx.conv.contains t
     let newOf (cls : String) : PyE :=
-      if fs.isEmpty then A s!"{cls}()" else .cat ([A s!"{cls}.unchecked("] ++ kw ++ [A ")"]) 16
+      if fs.isEmpty then A s!"{cls}()"
+      else if twin then .cat ([A s!"{cls}("] ++ kw ++ [A ")"]) 16
+      else .cat ([A s!"{cls}.unchecked("] ++ kw ++ [A ")"]) 16
     match ctx.types[t]? with
     -- an enum value is its JSON string, Lean's name
     | some (.enum _ cs ts) => return .construct t c (A (strLit (enumTag cs ts c))) kids
-    | some (.union ..) => return .construct t c (newOf (← useSymbol (t ++ Name.mkSimple c))) kids
-    | _ => return .construct t c (newOf (← useSymbol t)) kids
+    | some (.union ..) => return .construct t c (newOf (← classOf t c false)) kids
+    | _ => return .construct t c (newOf (← classOf t "" false)) kids
   | .lambda ps r body => fnValue ps r body
   | .prim op as => do
     let sp ← prim op as
@@ -819,6 +865,122 @@ partial def enumCast (x : IR.Expr) (tup : PyE) : PM PyE := do
     return tup
   | _ => return tup
 
+/-- The position of the array an array primitive reads (`arrayOf`, which takes a list
+too), for the ones written with tuple operations. -/
+partial def arrayArg : IR.Prim → Option Nat
+  | .array_get | .array_get_d | .array_size | .array_set | .array_push | .array_extract
+  | .array_all | .array_any | .array_modify | .array_erase_idx_bang => some 0
+  | .array_filter => some 1
+  | .array_foldl => some 2
+  | _ => none
+
+/-- `sp` with the top-level hole `i` (an array primitive's array, not known to be
+one) read as an array: `rt.as_array(…)`. -/
+partial def asArrayAt (i : Nat) (asArr : String) : PyE → PyE
+  | .hole [j] p => if j == i then .cat [A s!"{asArr}(", .hole [j] 1, A ")"] 16 else .hole [j] p
+  | .same [j] => if j == i then .cat [A s!"{asArr}(", .hole [j] 1, A ")"] 16 else .same [j]
+  | .cat parts p => .cat (parts.map (asArrayAt i asArr)) p
+  | e => e
+
+/-- A list literal of `k` elements (`rt.list_of((a, b))`, one `rt.Cons` for one
+element), its elements at the paths `base ++ [1, …, 1, 0]`. -/
+partial def listLitSp (base : List Nat) (k : Nat) (h : IR.Expr) : PM PyE := do
+  if k == 0 then return A (← rt "NIL")
+  if k == 1 then return .cat [A s!"{← rt "Cons"}(", .hole (base ++ [0]) 1, A s!", {← rt "NIL"})"] 16
+  let elems := (List.range k).map fun i => PyE.hole (base ++ List.replicate i 1 ++ [0]) 1
+  let tup ← enumCast h (.cat ([A "("] ++ elems.intersperse (A ", ") ++ [A ")"]) 17)
+  return .cat [A s!"{← rt "list_of"}(", tup, A ")"] 16
+
+/-- The spellings of the primitives over lists and options, which are the Core IR's
+values inside generated code (runtime/py, "Lists and options"); `none` for the others
+and for a list primitive on a sequence known to be an array (the tuple spellings,
+`prim`). A list primitive on a list, or on a sequence of unknown kind, calls the
+runtime's function of the primitive's name, which dispatches on the kind as `seqOf`
+does. -/
+partial def seqSp (op : IR.Prim) (as : List IR.Expr) : PM (Option PyE) := do
+  let n := as.length
+  let r (f : String) : PM (Option PyE) := do return some (← rtCall f n)
+  let seqArg : Option IR.Expr := match op, as with
+    | .list_cons, [_, t] | .list_reverse, [t] | .list_take, [_, t] | .list_dropn, [_, t]
+    | .list_map, [_, t] | .list_map_idx, [_, t] | .list_filter, [_, t] | .list_filter_map, [_, t]
+    | .list_erase_idx, [t, _] | .list_zip_idx, [t, _] | .list_merge_sort, [t, _] | .list_partition, [_, t]
+    | .list_length, [t] | .list_is_empty, [t] | .list_head_d, [t, _] | .list_get_bang, [_, t, _]
+    | .list_done, [t, _] | .list_at, [t, _] => some t
+    | _, _ => none
+  if let some t := seqArg then
+    if (← kindOf t) == some true then return none
+  let known (t : IR.Expr) : PM Bool := do return (← kindOf t) == some false
+  match op, as with
+  | .list_nil, [] => return some (A (← rt "NIL"))
+  | .list_cons, [h, t] =>
+    match listLit (.prim .list_cons [h, t]) with
+    | some xs => return some (← listLitSp [] xs.length h)
+    | none => if ← known t then return some (← rtCall "Cons" 2) else r "list_cons"
+  | .list_length, [t] => if ← known t then r "cons_length" else r "list_length"
+  | .list_is_empty, [t] =>
+    if ← known t then return some (.cat [A "isinstance(", H 0 1, A s!", {← rt "Nil"})"] 16)
+    else r "list_is_empty"
+  | .bool_not, [.prim .list_is_empty [t]] =>
+    if (← kindOf t) == some true then return none
+    if ← known t then return some (.cat [A "isinstance(", .hole [0, 0] 1, A s!", {← rt "Cons"})"] 16)
+    return some (.cat [A "not ", .cat [A s!"{← rt "list_is_empty"}(", .hole [0, 0] 1, A ")"] 16] 5)
+  | .list_reverse, [_] | .list_take, [_, _] | .list_dropn, [_, _] | .list_map, [_, _]
+  | .list_map_idx, [_, _] | .list_filter, [_, _] | .list_filter_map, [_, _] | .list_erase_idx, [_, _]
+  | .list_zip_idx, [_, _] | .list_merge_sort, [_, _]
+  | .list_partition, [_, _] | .list_head_d, [_, _] | .list_get_bang, [_, _, _]
+  | .list_done, [_, _] | .list_at, [_, _] => r op.name
+  -- whatever the kind (`list_drop` gives a list; `list_zip_with` reads two sequences)
+  | .list_drop, [_, _] | .list_zip_with, [_, _, _]
+  | .list_head, [_] | .list_last, [_] | .list_find, [_, _] | .list_foldr, [_, _, _]
+  | .list_append, [_, _] | .list_range, [_] | .list_replicate, [_, _] | .list_zip, [_, _] => r op.name
+  | .array_to_list, [l] =>
+    -- `#[a, b]` (`array_to_list` of the list literal, `seqKinds`): a tuple literal
+    if let some xs@(h :: _) := listLit l then
+      let k := xs.length
+      let elems := (List.range k).map fun i => PyE.hole ([0] ++ List.replicate i 1 ++ [0]) 1
+      let tup : PyE := if k == 1 then .cat [A "(", .hole [0, 0] 1, A ",)"] 17
+        else .cat ([A "("] ++ elems.intersperse (A ", ") ++ [A ")"]) 17
+      return some (← enumCast h tup)
+    match ← kindOf l with
+    | some true => r "list_of"
+    | some false => return some (plainCall "tuple" 1)
+    | none => r "array_to_list"
+  | .array_to_list_aux, [_, _] =>
+    return some (.cat [H 1 11, A s!" + {← rt "as_array"}(", H 0 1, A ")"] 11)
+  | .string_to_list, [_] => r "list_of"
+  | .string_split_on, [_, _] =>
+    return some (.cat [A s!"{← rt "list_of"}({← rt "string_split_on"}(", H 0 1, A ", ", H 1 1, A "))"] 16)
+  | .string_find, [_, _, _] | .string_rev_find, [_, _, _] | .string_find_str, [_, _, _] =>
+    return some (.cat [A s!"{← rt "opt"}({← rt op.name}(", H 0 1, A ", ", H 1 1, A ", ", H 2 1, A "))"] 16)
+  | .map_keys, [_] => r "list_of"
+  | .map_to_list, [_] => return some (.cat [A s!"{← rt "list_of"}(", H 0 16, A ".items())"] 16)
+  | .map_values, [_] => return some (.cat [A s!"{← rt "list_of"}(", H 0 16, A ".values())"] 16)
+  | (IR.Prim.tmap .to_list), [_] =>
+    return some (.cat [A s!"{← rt "list_of"}({← rt "tree_map_entries"}(", H 0 1, A "))"] 16)
+  | (IR.Prim.tmap .keys), [_] =>
+    return some (.cat [A s!"{← rt "list_of"}({← rt "tree_map_keys"}(", H 0 1, A "))"] 16)
+  | (IR.Prim.tmap .values), [_] =>
+    return some (.cat [A s!"{← rt "list_of"}({← rt "tree_map_values"}(", H 0 1, A "))"] 16)
+  | (IR.Prim.tmap .get), [_, _] => r "tree_map_get_opt"
+  | (IR.Prim.tmap .min_key), [_] | (IR.Prim.tmap .max_key), [_] =>
+    return some (.cat [A s!"{← rt "opt"}({← rt (if op == IR.Prim.tmap .min_key then "tree_map_min_key" else "tree_map_max_key")}(", H 0 1, A "))"] 16)
+  | .map_get, [_, _] => r "map_get"
+  | .stack_new, [] => return some (A (← rt "NIL"))
+  -- options: `rt.Some(v)` or `None`, at every type
+  | .option_none, [] => return some (A "None")
+  | .option_some, [_] => r "Some"
+  | .option_is_some, [_] => return some (.cat [H 0 7, A " is not None"] 6)
+  | .option_is_none, [_] => return some (.cat [H 0 7, A " is None"] 6)
+  | .option_get_d, [.var _, _] =>
+    return some (.cat [H 1 3, A " if ", H 0 7, A " is None else ", H 0 16, A ".value"] 2)
+  | .option_get_d, [_, _] => r "option_get_d"
+  | .option_map, [_, _] => r "option_map"
+  -- the ownership pass's updates (Leanto/Own.lean), which it makes of lists too: a list
+  -- is never updated in place
+  | .array_own, [e] | .array_freeze, [e] =>
+    if ← known e then return some (.same [0]) else return none
+  | _, _ => return none
+
 /-- The spelling of primitive `op` applied to `as` (its holes are `as`, in order). -/
 partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   -- `a <= x and x <= b` is `a <= x <= b`, which evaluates `x` once and stops
@@ -831,6 +993,20 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
         return .cat [.hole [0, 0] 7, A s!" {o1} ", .hole [0, 1] 7, A s!" {o2} ", .hole [1, 1] 7] 6
       else pure ()
     | _, _ => pure ()
+  if let some sp ← seqSp op as then return sp
+  -- an array primitive reads a list as an array (`arrayOf`)
+  let wrapArr ← match arrayArg op with
+    | some i => match as[i]? with
+      | some a => do pure (if (← kindOf a) == some true then none else some i)
+      | none => pure none
+    | none => pure none
+  let sp ← primSp op as
+  match wrapArr with
+  | some i => return asArrayAt i (← rt "as_array") sp
+  | none => return sp
+
+/-- `prim`, before an array primitive's list argument is read as an array. -/
+partial def primSp (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   if let some (_, o, p, isCmp) := binOps.find? (·.1 == op) then
     if let [_, _] := as then
       if o == ">>" || o == "<<" then return .cat [H 0 13, A s!" {o} ", H 1 13] p
@@ -865,7 +1041,6 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   -- Python strings are sequences of code points, like Lean's
   | .string_length, [_] => return plainCall "len" 1
   | .char_to_nat, [_] | .char_val, [_] => return plainCall "ord" 1
-  | .string_to_list, [_] => return plainCall "tuple" 1
   | .string_to_utf8, [_] => return .cat [A "tuple(", H 0 16, A ".encode())"] 16
   | .string_of_list, [_] => return .cat [A "\"\".join(", H 0 1, A ")"] 16
   | .string_singleton, [_] => return .same [0]
@@ -878,11 +1053,8 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   | .list_filter, [_, _] => r "filter_list"
   | .list_any, [_, _] => return .cat [A s!"{← rt "any_of"}(", H 1 1, A ", ", H 0 1, A ")"] 16
   | .list_all, [_, _] => return .cat [A s!"{← rt "all_of"}(", H 1 1, A ", ", H 0 1, A ")"] 16
-  | .list_find, [_, _] => r "find_of"
-  | .list_zip_with, [_, _, _] => r "zip_with"
   | .list_length, [_] | .array_size, [_] => return plainCall "len" 1
   | .list_reverse, [_] => return .cat [H 0 16, A "[::-1]"] 16
-  | .list_nil, [] => return A "()"
   -- a list literal (`[a, b, c]`): a tuple literal, which also keeps the
   -- elements' literal types (enum constants: audit/py F9, F15)
   | .list_cons, [h, t] => do
@@ -952,43 +1124,23 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   | .n53_min, [_, _] | .i53_min, [_, _] | .nat_min, [_, _] => return plainCall "min" 2
   | .n53_max, [_, _] | .i53_max, [_, _] | .nat_max, [_, _] => return plainCall "max" 2
   | .i53_neg, [_] => return .cat [A "-", H 0 13] 13
-  | .stack_new, [] => r (IR.Prim.name .stack_new)
   | .index_zero, [] => return A "0"
   | .index_add, [_, _] => return PyE.bin "+" 11
   | .index_lt, [_, _] => return PyE.cmp "<"
   | .list_done, [_, _] => return .cat [H 1 7, A " >= len(", H 0 1, A ")"] 6
   | .list_at, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
-  | .list_drop, [_, _] => return .cat [H 0 16, A "[", H 1 1, A ":]"] 16
   | .list_filter_map, [_, _] => r "filter_map"
   | .list_erase_idx, [_, _] => r "erase_idx"
-  | .list_range, [_] => return .cat [A "tuple(range(", H 0 1, A "))"] 16
   | .list_head_d, [_, _] => r "head_d"
   | .list_get_bang, [_, _, _] => r "get_bang"
   | .list_sum, [_] => return plainCall "sum" 1
   | .list_contains, [_, _] => return .cat [H 1 7, A " in ", H 0 7] 6
   | .list_elem, [_, _] => return PyE.cmp "in"
   | .list_is_empty, [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
-  | .list_head, [_] => r "head"
-  | .list_last, [_] => r "last"
   | .list_partition, [_, _] => r "partition"
   | .list_take, [_, _] => return .cat [H 1 16, A "[:", H 0 1, A "]"] 16
   | .list_dropn, [_, _] => return .cat [H 1 16, A "[", H 0 1, A ":]"] 16
-  | .list_zip, [_, _] => return .cat [A "tuple(zip(", H 0 1, A ", ", H 1 1, A "))"] 16
-  | .list_replicate, [_, _] => return .cat [A "(", H 1 1, A ",) * ", H 0 13] 12
-  | .option_map, [f, _] =>
-    -- an `Option` of a union type: `rt.option_map_by_f` (audit/py F5)
-    let types := (← read).types
-    let union := match f with
-      | .lambda [(_, .named n _)] _ _ => match types[n]? with | some (.union ..) => true | _ => false
-      | _ => false
-    r (IR.Prim.name (if union then .option_map_by_f else .option_map))
-  | .option_get_d, [.var _, _] => return .cat [H 1 3, A " if ", H 0 7, A " is None else ", H 0 2] 2
-  | .option_get_d, [_, _] => r "get_d"
-  | .option_is_some, [_] => return .cat [H 0 7, A " is not None"] 6
-  | .option_is_none, [_] => return .cat [H 0 7, A " is None"] 6
   | .array_empty, _ => return A "()"
-  | .array_to_list, [_] => return .same [0]
-  | .array_to_list_aux, [_, _] => return .cat [H 1 11, A " + ", H 0 12] 11
   | .array_get, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
   | .nat_repr, [_] | .int_repr, [_] => r (IR.Prim.name .nat_repr)
   | .string_intercalate, [_, _] => return .cat [H 0 16, A ".join(", H 1 1, A ")"] 16
@@ -1000,29 +1152,21 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   | .array_extract, [_, _, _] => return .cat [H 0 16, A "[", H 1 1, A ":", H 2 1, A "]"] 16
   | .list_merge_sort, [_, _] => r "merge_sort"
   | .map_empty, [] => return A "{}"
-  | .map_get, [_, _] => return .cat [H 0 16, A ".get(", H 1 1, A ")"] 16
   | .map_get_present, [_, _] => return .cat [H 0 16, A "[", H 1 1, A "]"] 16
   | .map_contains, [_, _] => return .cat [H 1 7, A " in ", H 0 7] 6
   | .map_size, [_] => return plainCall "len" 1
   | .map_is_empty, [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
   | .map_of_list, [_] => r (IR.Prim.name .map_of_list)
   | .set_of_list, [_] => r (IR.Prim.name .set_of_list)
-  | .map_keys, [_] => return plainCall "tuple" 1
-  | .map_to_list, [_] => return .cat [A "tuple(", H 0 16, A ".items())"] 16
-  | .map_values, [_] => return .cat [A "tuple(", H 0 16, A ".values())"] 16
   | .set_eq, [_, _] => return .cat [H 0 16, A ".keys() == ", H 1 16, A ".keys()"] 6
   -- ordered maps (`Std.TreeMap`, `Std.TreeSet`): a persistent tree in key order
   | (IR.Prim.tmap .empty), [_] => return A s!"{← rt "tree_map_empty"}()"
   | (IR.Prim.tmap .insert), [_, _, _] => r "tree_map_insert"
   | (IR.Prim.tmap .erase), [_, _] => r "tree_map_erase"
-  | (IR.Prim.tmap .get), [_, _] => r "tree_map_get"
   | (IR.Prim.tmap .get_d), [_, _, _] => r "tree_map_get_d"
   | (IR.Prim.tmap .contains), [_, _] => r "tree_map_has"
   | (IR.Prim.tmap .size), [_] => return plainCall "len" 1
   | (IR.Prim.tmap .is_empty), [_] => return .cat [A "len(", H 0 1, A ") == 0"] 6
-  | (IR.Prim.tmap .to_list), [_] => r "tree_map_entries"
-  | (IR.Prim.tmap .keys), [_] => r "tree_map_keys"
-  | (IR.Prim.tmap .values), [_] => r "tree_map_values"
   | (IR.Prim.tmap .foldl), [_, _, _] => r "tree_map_foldl"
   | (IR.Prim.tmap .set_foldl), [_, _, _] => r "tree_set_foldl"
   | (IR.Prim.tmap .filter), [_, _] => r "tree_map_filter"
@@ -1033,11 +1177,6 @@ partial def prim (op : IR.Prim) (as : List IR.Expr) : PM PyE := do
   | (IR.Prim.tmap .set_any), [_, _] => r "tree_set_any"
   | (IR.Prim.tmap .of_list), [_, _] => return .cat [A s!"{← rt "tree_map_of"}(", H 1 1, A ")"] 16
   | (IR.Prim.tmap .set_of_list), [_, _] => return .cat [A s!"{← rt "tree_set_of"}(", H 1 1, A ")"] 16
-  | (IR.Prim.tmap .min_key), [_] => r "tree_map_min_key"
-  | (IR.Prim.tmap .max_key), [_] => r "tree_map_max_key"
-  | .option_none, [] => return A "None"
-  | .option_some, [_] => return .same [0]
-  | .option_some_boxed, [_] => r "Some"
   | .prod_mk, [_, _] => return .cat [A "(", H 0 1, A ", ", H 1 1, A ")"] 17
   | .prod_fst, [_] => return .cat [H 0 16, A "[0]"] 16
   | .prod_snd, [_] => return .cat [H 0 16, A "[1]"] 16
@@ -1084,7 +1223,7 @@ partial def stmtT (s : Stmt) : PM Ast.PStmt := do
     let name ← localId n
     return .let_ n name t false none (← defLam name ps r body)
   | .let_ n t e =>
-    let v ← ex e
+    let v ← bindE t e
     addLocal n t
     -- an enum value would be inferred as `str`, a generic one with unknown arguments
     let types := (← read).types
@@ -1112,14 +1251,14 @@ partial def stmtT (s : Stmt) : PM Ast.PStmt := do
   -- a join point parameter, assigned in each branch
   | .declare n t => do addLocal n t; return .declare n (← localId n) t (← ty t)
   | .var_ n t e =>
-    let v ← ex e
+    let v ← bindE t e
     addLocal n t
     return .let_ n (← localId n) t true (some (← ty t)) v
   | .assign ts =>
     let ts ← ts.mapM fun (n, e) => do return Ast.PAssign.mk n (← localId n) (← ex e)
     return .assign ts
   | .continue_ => return .continue_
-  | .return_ e => return .ret (← ex e)
+  | .return_ e => return .ret (← bindE (← read).ret e)
   | .unreachable_ => return .unreachable (A s!"{← rt "unreachable"}()")
   | .loop b =>
     let body ← withReader (fun c => { c with loopBound := c.loopBound.union (loopState b) }) (blockT b)
@@ -1165,12 +1304,16 @@ partial def matchT (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     return .match_ sc t arms' dfltT (.twoWay (cond inCond) (negCond inCond) a b) unreach
   match t with
   | .list et =>
-    twoWay (fun _ => .cat [A "len(", inCall, A ") == 0"] 6) (fun _ => .cat [A "len(", inCall, A ") > 0"] 6) "nil" "cons"
-      (fun _ f => if f == "head" then .cat [inArm, A "[0]"] 16 else .cat [inArm, A "[1:]"] 16)
+    -- a chain of cons cells (`rt.Nil` or `rt.Cons`, which pyright narrows by)
+    let nil ← rt "Nil"
+    let cons ← rt "Cons"
+    twoWay (fun _ => .cat [A "isinstance(", inCall, A s!", {nil})"] 16)
+      (fun _ => .cat [A "isinstance(", inCall, A s!", {cons})"] 16) "nil" "cons"
+      (fun _ f => .cat [inArm, A s!".{f}"] 16)
       (fun _ f => if f == "head" then et else .list et)
   | .option et =>
     twoWay (fun x => .cat [x, A " is None"] 6) (fun x => .cat [x, A " is not None"] 6) "none" "some"
-      (fun _ _ => if et.nullable then .cat [inArm, A ".value"] 16 else (match tmp with | some t => A t | none => .same [0]))
+      (fun _ _ => .cat [inArm, A ".value"] 16)
       (fun _ _ => et)
   | .except e a =>
     let arms' ← arms.mapM fun (.mk c bs body) => do
@@ -1201,7 +1344,7 @@ partial def matchT (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let sub := tparams.zip targs
     let arms' ← arms.mapM fun (.mk c bs b) => do
       let pat ← if isEnum then pure (strLit (enumStr c)) else do
-        let cls ← useSymbol (n ++ Name.mkSimple c)
+        let cls ← classOf n c false
         let counts := countBlock none {} b
         let fty (f : String) : Ty := ((ctorFields c).find? (fun (x : Field) => x.name == f)).map (fun (x : Field) => substTy sub x.ty) |>.getD .unit
         let kws ← bs.filterMapM fun (f, l) => do
@@ -1329,19 +1472,131 @@ def checkConst (e : String) : PM String := do
   modify fun st => { st with checks := st.checks.push (n, e) }
   return n
 
+/-! ## Host code's values and generated code's
+
+A `List` is a tuple to host code and a chain of cons cells inside generated code, an
+`Option` is `T | None` (boxed where `T` can be `None`) to host code and `rt.Some(v)` or
+`None` inside. A user type one of whose fields holds either has an internal twin class
+(`_<Name>Internal`, the same fields at their internal types); an exported function
+whose signature mentions any of them has an internal twin (`_<name>_internal`) that
+generated code calls, and the exported function converts its arguments and result
+(`convE`, the runtime's `list_of`, `tuple_of`, `opt`, `nullable`). -/
+
+/-- Values of `t` have another form inside generated code than in host code. -/
+partial def needsConvIn (conv : Std.HashSet Name) : Ty → Bool
+  | .list _ | .option _ => true
+  | .array t => needsConvIn conv t
+  | .except a b | .prod a b | .map a b | .tmap a b => needsConvIn conv a || needsConvIn conv b
+  | .fn as r => as.any (needsConvIn conv) || needsConvIn conv r
+  | .named n as => conv.contains n || as.any (needsConvIn conv)
+  | _ => false
+
+def needsConv (t : Ty) : PM Bool := do return needsConvIn (← read).conv t
+
+/-- The user types whose values have another form inside generated code (a field holds
+a list or an option, directly or through another such type): the least fixed point. -/
+def convTypes (types : Std.HashMap Name TypeDecl) : Std.HashSet Name := Id.run do
+  let mut s : Std.HashSet Name := {}
+  for _ in [0:types.size + 1] do
+    let s' := types.fold (init := s) fun acc n d =>
+      if acc.contains n then acc else
+      let fs := (declFields d ((declParams d).map Ty.var)).flatMap (·.2)
+      if fs.any (needsConvIn acc ·.ty) then acc.insert n else acc
+    if s'.size == s.size then break
+    s := s'
+  return s
+
+mutual
+/-- `v : t` converted to generated code's form (`toI`) or to host code's: an expression. -/
+partial def convE (toI : Bool) (t : Ty) (v : String) : PM String := do
+  if !(← needsConv t) then return v
+  return s!"{← convFn toI t}({v})"
+
+/-- A module-level function converting a value of `t` (`_to_i3`, `_to_h3`): its name. -/
+partial def convFn (toI : Bool) (t : Ty) : PM String := do
+  let key := s!"{toI} {repr t}"
+  if let some n := (← get).convNames[key]? then return n
+  let globals := (← read).globals
+  let mut name := s!"_to_{if toI then "i" else "h"}{(← get).convDefs.size + 1}"
+  while globals.contains name do name := name ++ "_"
+  -- (named before its body is built: a recursive type's converts itself)
+  modify fun st => { st with convNames := st.convNames.insert key name, convDefs := st.convDefs.push "" }
+  let slot := (← get).convDefs.size - 1
+  let src ← if toI then tyH t else ty t
+  let dst ← if toI then ty t else tyH t
+  let tps ← typeParams (tyVars t).eraseDups
+  let elem (a : Ty) : PM (Option String) := do
+    if !(← needsConv a) then return none
+    return some (← convFn toI a)
+  let body : String ← match t with
+    | .list a =>
+      match ← elem a, toI with
+      | none, true => pure s!"return {← rt "list_of"}(v)"
+      | none, false => pure s!"return {← rt "tuple_of"}(v)"
+      | some f, true => pure s!"return {← rt "list_of_map"}(v, {f})"
+      | some f, false => pure s!"return {← rt "tuple_of_map"}(v, {f})"
+    | .array a =>
+      match ← elem a with
+      | some f => pure s!"return {← rt "tuple_of_map"}(v, {f})"
+      | none => pure "return v"
+    | .option a =>
+      match ← elem a, a.nullable, toI with
+      | none, true, _ => pure "return v"
+      | some f, true, _ => pure s!"return {← rt "boxed_map"}(v, {f})"
+      | none, false, true => pure s!"return {← rt "opt"}(v)"
+      | none, false, false => pure s!"return {← rt "nullable"}(v)"
+      | some f, false, true => pure s!"return {← rt "opt_map"}(v, {f})"
+      | some f, false, false => pure s!"return {← rt "nullable_map"}(v, {f})"
+    | .prod a b => pure s!"return ({← convE toI a "v[0]"}, {← convE toI b "v[1]"})"
+    | .except e a =>
+      pure s!"if isinstance(v, {← rt "Ok"}):\n        return {← rt "Ok"}({← convE toI a "v.value"})\n    return {← rt "Err"}({← convE toI e "v.error"})"
+    | .map k x =>
+      pure s!"return {← rt "map_of_list"}([({← convE toI k "k"}, {← convE toI x "x"}) for k, x in v.items()])"
+    | .tmap k x =>
+      pure s!"return {← rt "tree_map_of"}([({← convE toI k "k"}, {← convE toI x "x"}) for k, x in {← rt "tree_map_entries"}(v)])"
+    | .fn as r =>
+      let ps := as.mapIdx fun i _ => s!"a{i}"
+      let cargs ← (as.zip ps).mapM fun (a, p) => convE (!toI) a p
+      pure s!"return lambda {", ".intercalate ps}: {← convE toI r s!"v({", ".intercalate cargs})"}"
+    | .named n args =>
+      let types := (← read).types
+      let build (c : String) (fs : List Field) : PM String := do
+        let cls ← classOf n c (!toI)
+        let kws ← fs.mapM fun f => do return s!"{member f.name}={← convE toI f.ty s!"v.{member f.name}"}"
+        -- a host class is made without its checks (the values are a Lean value's)
+        let twin := toI && (← read).conv.contains n
+        if fs.isEmpty then return s!"{cls}()"
+        if twin then return s!"{cls}({", ".intercalate kws})"
+        return s!"{cls}.unchecked({", ".intercalate kws})"
+      match types[n]? with
+      | some d@(.struct ..) =>
+        pure s!"return {← build "" (((declFields d args).head?.map (·.2)).getD [])}"
+      | some d@(.union ..) =>
+        let mut cases := ""
+        for (c, fs) in declFields d args do
+          cases := cases ++ s!"if isinstance(v, {← classOf n c toI}):\n        return {← build c fs}\n    "
+        pure s!"{cases}return {← rt "not_a_value"}(v, {strLit n.toString})"
+      | _ => pure "return v"
+    | _ => pure "return v"
+  let text := s!"def {name}{tps}(v: {src}) -> {dst}:\n    {body}\n"
+  modify fun st => { st with convDefs := st.convDefs.set! slot text }
+  return name
+end
+
 /-- The field checks of a dataclass (`(("x", rt.ck_nat), …)`). -/
 def fieldChecks (fs : List Field) : PM String := do
   let items ← fs.mapM fun f => return s!"({strLit (member f.name)}, {← checkOf f.ty f.refine})"
   return s!"({", ".intercalate items}{if items.length == 1 then "," else ""})"
 
 def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool := false)
-    (invs : List (Invariant × Name × List String) := []) : PM String := do
+    (invs : List (Invariant × Name × List String) := []) (twin : Bool := false) : PM String := do
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
   -- host code constructing one: its fields are checked, a `dict` copied
   -- into a `PMap` (audit/py F8), its invariants checked as decoders do
-  let post ← if fs.isEmpty then pure "" else do
+  -- (an internal twin: only generated code makes one)
+  let post ← if fs.isEmpty || twin then pure "" else do
     let spec ← checkConst (← fieldChecks fs)
     -- one checker call per field (in a `try`: free until it raises), the
     -- field named only on failure (`rt.in_field`)
@@ -1359,7 +1614,7 @@ def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool 
       return s!"        if not {← callee f}({args}):\n            {fail}\n"
     pure (s!"\n    def __post_init__(self) -> None:\n{checks}" ++ String.join invLines)
   -- generated code constructing one: no checks (its values are Lean's)
-  let mk ← if fs.isEmpty then pure "" else do
+  let mk ← if fs.isEmpty || twin then pure "" else do
     let fnames := fs.map (member ·.name)
     let mut o := "o"
     while fnames.contains o do o := o ++ "_"
@@ -1408,7 +1663,29 @@ def genericFields (ps : List String) (classes : List (String × List Field)) : P
     let text := s!"def {fn}({params}) -> {fc}:\n    return {spec}\n\n\n{reg}({cls}, {fn})\n"
     modify fun st => { st with checkDefs := st.checkDefs.push text }
 
-def typeDecl (d : TypeDecl) : PM (List String) := do
+/-- The internal twin classes of type `d`: no checks, the fields at the types generated
+code gives them. -/
+def twinDecl (d : TypeDecl) : PM (List String) := do
+  let types := (← read).types
+  let name ← useSymbol (twinName d.name)
+  match d with
+  | .struct _ ps fs => return [← dataclass name ps fs (recursiveType types d.name) (twin := true)]
+  | .enum .. => return []
+  | .union n ps cs =>
+    let classes ← cs.mapM fun c => do
+      let used := c.fields.flatMap (tyVars ·.ty)
+      let cps := ps.filter used.contains
+      dataclass (← useSymbol (twinName (n ++ Name.mkSimple c.name))) cps c.fields (recursiveType types n)
+        (twin := true)
+    let alts ← cs.mapM fun c => do
+      let used := c.fields.flatMap (tyVars ·.ty)
+      let cps := ps.filter used.contains
+      let cls ← useSymbol (twinName (n ++ Name.mkSimple c.name))
+      let vs ← cps.mapM typeVarM
+      return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
+    return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
+
+def typeDeclHost (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
   let mod := (← read).mod
   match d with
@@ -1433,6 +1710,13 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
       return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
     return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
 
+/-- The declarations of type `d`: its host classes, then (a type whose values differ
+inside generated code, `Ctx.conv`) its internal twins. -/
+def typeDecl (d : TypeDecl) : PM (List String) := do
+  let host ← withReader ({ · with host := true }) (typeDeclHost d)
+  if !(← read).conv.contains d.name then return host
+  return host ++ (← twinDecl d)
+
 /-- The symbol of `<f>_unchecked`, an exported function without its checks. -/
 def uncheckedSym (n : Name) : Name := .str n "«leanto unchecked»"
 
@@ -1456,6 +1740,8 @@ def fnDecl (f : FnDecl) : PM String := do
   let ps ← f.params.mapM fun (n, t) => do
     addLocal n t
     return s!"{← localId n}: {← ty t}"
+  -- the parameters as host code passes them
+  let psH ← f.params.mapM fun (n, t) => do return s!"{← localId n}: {← tyH t}"
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
@@ -1472,9 +1758,12 @@ def fnDecl (f : FnDecl) : PM String := do
   -- code does not see is not an entry point)
   let entry := f.exported && !ctx.mod.isHidden f.name
   let split := entry && ctx.split.contains f.name
+  -- an entry point whose signature differs inside generated code: its body is its
+  -- internal twin's, which generated code calls (`Ctx.twins`)
+  let twin := entry && ctx.twins.contains f.name
   let checked ← if !entry then pure [] else f.params.filterMapM fun (n, t) => do
     if t matches .unit then return none
-    let copy ← if checkKeeps t then pure none else do pure (some (← ty t))
+    let copy ← if checkKeeps t then pure none else do pure (some (← tyH t))
     return some (← localId n, ← checkConst (← checkOf t), copy)
   -- one checker call per argument (in a `try`: free until it raises), the
   -- argument named only on failure (`rt.in_argument`)
@@ -1496,7 +1785,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- an entry point turns the host's `RecursionError` into a leanto error
   -- that names it (`rt.too_deep`; docs/limitations.md, "Recursion depth")
   let wrapped := entry && !split
-  let tbody ← withReader ({ · with recursive }) (blockT f.body)
+  let tbody ← withReader ({ · with recursive, ret := f.ret }) (blockT f.body)
   -- a form the tree cannot express refuses the function, with the reason
   for e in (← get).errors do
     modify fun st => { st with refusals := st.refusals.push s!"{f.name}\t{e}" }
@@ -1519,9 +1808,30 @@ def fnDecl (f : FnDecl) : PM String := do
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
   let sig (n : String) : PM String := do
     return s!"def {n}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n"
+  let sigH (n : String) : PM String := do
+    return s!"def {n}{← typeParams f.typeParams}({", ".intercalate psH}) -> {← tyH f.ret}:{ignore}\n"
   -- the function holding the tree, printed (`canon = false`) or in its
   -- canonical form (tests/py-ast)
   let pfn : Ast.PFn := { name := f.name, params := f.params, ret := f.ret, body := tbody }
+  if twin then
+    let tname ← useSymbol (twinName f.name)
+    let twinText (canon : Bool) : PM String := do
+      return s!"{← sig tname}    \"\"\"`{name}` inside generated code (its lists are cons cells, its options tagged).\"\"\"\n{Ast.pBlock canon tbody 1}"
+    let canonText ← twinText true
+    modify fun st => { st with trees := st.trees.push (pfn, tname, canonText) }
+    -- host code's arguments converted, the twin called, its result converted back
+    let args ← f.params.mapM fun (n, t) => do convE true t (← localId n)
+    let res ← convE false f.ret s!"{tname}({", ".intercalate args})"
+    let host ← if split then do
+        let impl ← useSymbol (uncheckedSym f.name)
+        let names ← f.params.mapM (localId ·.1)
+        let ret ← guard s!"        return {impl}({", ".intercalate names})\n"
+        pure (s!"{← sigH name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++
+          s!"{← sigH impl}    \"\"\"`{name}` without checking its arguments.\"\"\"\n    return {res}\n")
+      else do
+        let ret ← guard s!"        return {res}\n"
+        pure s!"{← sigH name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}"
+    return host ++ "\n\n" ++ (← twinText false)
   if split then
     let impl ← useSymbol (uncheckedSym f.name)
     let args ← f.params.mapM (localId ·.1)
@@ -1837,29 +2147,36 @@ structure Calls where
   split : Std.HashSet Name := {}
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) (calls : Calls := {}) (api : Bool := false) :
+    (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) (calls : Calls := {}) (api : Bool := false)
+    (conv : Std.HashSet Name := {}) (twins : Std.HashSet Name := {})
+    (sigs : Std.HashMap Name (List String × List Ty × Ty) := {}) :
     String × Array (Ast.PFn × String × String) × Array String := Id.run do
   let path := modulePath dirs m.name
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
-    let cs ← (m.types.filter (codable.contains ·.name)).mapM codecDecl
+    -- codecs and recorders read and give host code's values
+    let hostM {α} (x : PM α) : PM α := withReader ({ · with host := true }) x
+    let cs ← hostM <| (m.types.filter (codable.contains ·.name)).mapM codecDecl
     -- the API JSON codecs (`--json api`), after the canonical ones
     let acs : List String ← if api then
-        withReader (fun c => { c with api := true }) ((m.types.filter (codable.contains ·.name)).mapM codecDecl)
+        withReader (fun c => { c with api := true, host := true }) ((m.types.filter (codable.contains ·.name)).mapM codecDecl)
       else pure []
-    let rs ← (Common.workflows m codable.contains).mapM fun (f, args) => recorderDecl f args
+    let rs ← hostM <| (Common.workflows m codable.contains).mapM fun (f, args) => recorderDecl f args
     -- the checkers of host values, after the classes they name
     let st ← get
     let consts := st.checks.toList.map fun (n, e) => s!"{n} = {e}\n"
     let checks := if consts.isEmpty && st.checkDefs.isEmpty then [] else
       st.checkDefs.toList ++ (if consts.isEmpty then [] else [String.join consts])
-    return "\n\n".intercalate (ts.flatten ++ checks ++ fs ++ cs ++ acs ++ rs)
+    -- the conversions between host code's values and generated code's
+    let convs := st.convDefs.toList
+    return "\n\n".intercalate (ts.flatten ++ checks ++ convs ++ fs ++ cs ++ acs ++ rs)
   -- pass 1: which symbols of other modules are used
   let own : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
     if sym.module == m.name then s.insert sym.ident else s
   let ctx0 : Ctx := { module := m.name, symbols, types, globals := own.insertMany moduleLevel, mod := m,
-                      cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split }
+                      cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split,
+                      conv, twins, sigs }
   let (_, st0) := (body.run ctx0).run {}
   let ext := st0.external.toArray.qsort (fun a b => a.lt b) |>.toList
   let extSyms := ext.filterMap fun n => symbols[n]?.map (n, ·)
@@ -1878,7 +2195,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     (aliased.map alias)
   -- pass 2
   let ctx : Ctx := { module := m.name, symbols, types, refs, globals, mod := m,
-                     cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split }
+                     cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split,
+                     conv, twins, sigs }
   let (body, st) := (body.run ctx).run {}
   -- imports
   let mut stdLines : Array String := #[]
@@ -1933,6 +2251,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
         !m.isHidden n.getPrefix
       else if n.isStr && n.getString! == "«leanto recorder»" then !m.isHidden n.getPrefix
       else if n.isStr && n.getString! == "«leanto unchecked»" then false
+      else if n.isStr && n.getString! == "«leanto internal»" then false
       else !m.isHidden n
   let pub := symbols.toList.filterMap fun (n, sym) =>
     if sym.module == m.name && isPublic n sym then some sym.ident else none
@@ -2120,6 +2439,35 @@ def generateAll (mods : Array Module) (codecs := true) (api := false) :
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (uncheckedSym f.name) { module := m.name, ident := id, kind := .fn }
+  -- internal twins (`Ctx.conv`, `Ctx.twins`): `_<Type>Internal`, `_<name>_internal`
+  let conv := convTypes types
+  let mut twins : Std.HashSet Name := {}
+  let mut sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
+  for m in mods do
+    let mut taken : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
+      if sym.module == m.name then s.insert sym.ident else s
+    let fresh (taken : Std.HashSet String) (base : String) : String := Id.run do
+      let mut id := base
+      while taken.contains id do id := id ++ "_"
+      return id
+    for t in m.types do
+      if conv.contains t.name then
+        let mut names := [t.name]
+        if let .union n _ cs := t then names := names ++ cs.map fun c => n ++ Name.mkSimple c.name
+        for n in names do
+          let base := (symbols[n]?.map (·.ident)).getD (className n.toString)
+          let id := fresh taken ("_" ++ (base.dropWhile (· == '_')).toString ++ "Internal")
+          taken := taken.insert id
+          symbols := symbols.insert (twinName n) { module := m.name, ident := id, kind := .type }
+    for f in m.fns do
+      sigs := sigs.insert f.name (f.typeParams, f.params.map (·.2), f.ret)
+      let entry := f.exported && !m.isHidden f.name
+      if entry && (f.params.any (needsConvIn conv ·.2) || needsConvIn conv f.ret) then
+        twins := twins.insert f.name
+        let base := (symbols[f.name]?.map (·.ident)).getD (snakeId f.name.toString)
+        let id := fresh taken ("_" ++ (base.dropWhile (· == '_')).toString ++ "_internal")
+        taken := taken.insert id
+        symbols := symbols.insert (twinName f.name) { module := m.name, ident := id, kind := .fn }
   -- a trace recorder per workflow (Common.workflows): `workflow_recorder`
   for m in mods do
     let mut taken : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
@@ -2138,7 +2486,7 @@ def generateAll (mods : Array Module) (codecs := true) (api := false) :
       dirs := dirs.insert ("/".intercalate (parts.take k))
   let printed := mods.map fun m =>
     let path := modulePath dirs m.name
-    let (text, trees, refusals) := printModule m symbols types dirs codable calls api
+    let (text, trees, refusals) := printModule m symbols types dirs codable calls api conv twins sigs
     ((path, text), trees.map (fun (x : Ast.PFn × String × String) => (x.1, path, x.2.1, x.2.2)), refusals)
   let mut files := printed.map (·.1)
   let trees := printed.flatMap (·.2.1)
