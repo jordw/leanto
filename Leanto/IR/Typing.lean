@@ -457,6 +457,16 @@ inductive Sig : Prim → List Ty → Ty → Prop where
   | tmapSetAny (k : Ty) : Sig (.tmap .set_any) [.tmap k .unit, .fn [k] .bool] .bool
   | tmapSetAll (k : Ty) : Sig (.tmap .set_all) [.tmap k .unit, .fn [k] .bool] .bool
 
+/-- The program's `Inhabited` is the structure `list_get_bang` reads: one
+type parameter, one field `default` of that type. -/
+def Env.inhabitedOk (E : Env) : Bool :=
+  match E.types[``Inhabited]? with
+  | some (.struct _ [p] [f]) =>
+    match f.ty with
+    | .var q => f.name == "default" && q == p
+    | _ => false
+  | _ => false
+
 /-- A signature, with the rule that gives it. -/
 structure PSig (op : Prim) where
   ts : List Ty
@@ -702,6 +712,9 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
         match ← firstError E Γ args with
         | some e => throw e
         | none => throw s!"primitive {op.name}: no signature at operands ({tysText pre}){match exp with | some t => s!", expected {t.text}" | none => ""}"
+    -- `xs[i]!` past the end reads the dictionary's `default`
+    if (match op with | .list_get_bang => true | _ => false) && !E.inhabitedOk then
+      throw "list_get_bang: the program's Inhabited is not a structure with one field default"
     checkOperands E Γ op 0 args ts pre
     pure r
   | .apply f args => do
