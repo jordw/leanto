@@ -115,6 +115,18 @@ module Leanto
         x
       end
 
+      def all(x, type, place)
+        return x if x.is_a?(::Array) && x.all?(type)
+
+        array_of(x, place) { |v| is(v, type, place) }
+      end
+
+      def nats(x, place)
+        return x if x.is_a?(::Array) && x.all?(::Integer) && (x.empty? || x.min >= 0)
+
+        array_of(x, place) { |v| nat(v, place) }
+      end
+
       def list_of(x, place)
         l = x
         until l.nil?

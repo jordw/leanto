@@ -348,12 +348,17 @@ def distinct (what : String) (xs : List String) : MetaM Unit := do
 
 /-- An expression that is the value of `x`, or raises if that is not a `t`; `place` is its name in the error.
 `deep`: what is in a list or an array is checked too. What an object holds was checked when it was made. -/
-partial def check (types : List (String × Data)) (deep : Bool) (place x : String) (t : Ty) : String :=
+partial def check (types : List (String × Data)) (deep : Bool) (place x : String) (t : Ty) : String := Id.run do
   let w := quote place
   match t with
   | .nat => s!"Rt.nat({x}, {w})" | .int => s!"Rt.int({x}, {w})" | .str => s!"Rt.string({x}, {w})" | .char => s!"Rt.char({x}, {w})"
   | .u n => s!"Rt.unsigned({x}, {n}, {w})"
-  | .arr t => if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
+  | .arr t =>
+    -- one call for a whole array, where there is one
+    if deep && t == .nat then s!"Rt.nats({x}, {w})" else
+    if deep then if let some d := (match t with | .data l => types.lookup l | _ => none) then
+      if d.kind == .user && d.shape != .enum then return s!"Rt.all({x}, {d.base}, {w})"
+    if deep then s!"Rt.array_of({x}, {w}) \{ |v| {check types deep place "v" t} }" else s!"Rt.is({x}, ::Array, {w})"
   | .data l =>
     if l == "Bool" then s!"Rt.bool({x}, {w})" else
     match types.lookup l with
