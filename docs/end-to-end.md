@@ -161,8 +161,9 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 4. **Runtime = Lean.** TypeScript's semantics evaluates a runtime call as the
    function Correctness/Runtime/TS*.lean transcribes from runtime.ts and
    proves; an unmodelled one is a fault, outside the theorem. A lambda has no value in
-   it, except one written in place as the function of `rt.listMap` or `rt.listFoldl`
-   (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
+   it, except one written in place as the function of `rt.listMap`, `rt.listFoldl`,
+   `rt.listFilter`, `rt.listFind`, `rt.listFilterMap`, `rt.optionMapT`, `rt.listAll`
+   or `rt.listAny` (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
    Sem.lean, with the arrow's body evaluated in the environment of the call (Hof.lean
    relates it to the IR's closure, which binds the parameters after the captured
    environment: the checker gives a lambda's parameters the kind `unbound` outside
@@ -366,7 +367,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 244 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 266 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -381,7 +382,10 @@ mod eq lt le to_int to_nat of_nat of_int to_sint8 to_sint16 to_sint32 to_sint64`
 by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `float_add sub mul div neg floor ceil abs sqrt eq lt le is_nan is_inf is_finite to_bits of_bits
 from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity, under
 the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` that `-x` keeps a
-NaN a NaN); `array_size`, `list_head last take dropn erase_idx range zip`,
+NaN a NaN); `enum_eq bool_eq array_get list_get_bang panic_unless string_to_list string_of_list
+string_to_utf8 char_val array_empty sint8..64_neg` (JavaMisc.lean), `index_zero add lt list_done
+list_at array_erase_idx_bang n53_to_nat` (JavaIndex.lean; `index_add` for a sum within `int`) and
+`string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);

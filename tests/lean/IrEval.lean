@@ -35,7 +35,7 @@ def faultOf (x : EvalM Val) : Option Fault :=
 #guard (faultOf (evalPrim noApply .nat_add [])).map (·.kind) == some .failed
 #guard (faultOf (evalPrim noApply (.uint 8 "add") [.uint 8 1])).map (·.kind) == some .failed
 #guard (faultOf (evalPrim noApply (.float .add) [.float 1])).map (·.kind) == some .failed
-#guard (faultOf (evalPrim noApply (.tmap .size) [.tmap 0, .tmap 0])).map (·.kind) == some .failed
+#guard (faultOf (evalPrim noApply (.tmap .size) [.tmap ∅, .tmap ∅])).map (·.kind) == some .failed
 
 -- An operation the evaluator does not mean at all is still refused.
 #guard (faultOf (evalPrim noApply (.uint 8 "nope_op") [.uint 8 1, .uint 8 2])).map (·.kind) == some .refused

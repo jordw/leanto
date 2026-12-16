@@ -96,6 +96,119 @@ theorem listFoldlT_ole {f g : TVal → TVal → Option TVal} (hfg : ∀ a h, OLe
     (i c : TVal) : OLe (listFoldlT f i c) (listFoldlT g i c) := by
   cases c <;> simp only [listFoldlT] <;> first | exact OLe.refl _ | exact OLe.intro (foldCells_ole hfg _ _)
 
+theorem allCells_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ c r, allCells f c = some r → allCells g c = some r := by
+  intro c
+  induction c using allCells.induct with
+  | case1 hd tl ih =>
+    intro r h
+    simp only [allCells, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, hm⟩ := h
+    refine ⟨v, (hfg hd).apply hv, ?_⟩
+    split at hm <;> simp_all
+  | case2 fs hfs => intro r h; unfold allCells at h; split at h <;> simp_all
+  | case3 c hc1 hc2 => intro r h; unfold allCells at h ⊢; split at h <;> simp_all
+
+theorem anyCells_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ c r, anyCells f c = some r → anyCells g c = some r := by
+  intro c
+  induction c using anyCells.induct with
+  | case1 hd tl ih =>
+    intro r h
+    simp only [anyCells, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, hm⟩ := h
+    refine ⟨v, (hfg hd).apply hv, ?_⟩
+    split at hm <;> simp_all
+  | case2 fs hfs => intro r h; unfold anyCells at h; split at h <;> simp_all
+  | case3 c hc1 hc2 => intro r h; unfold anyCells at h ⊢; split at h <;> simp_all
+
+theorem findCells_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ c r, findCells f c = some r → findCells g c = some r := by
+  intro c
+  induction c using findCells.induct with
+  | case1 hd tl ih =>
+    intro r h
+    simp only [findCells, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, hm⟩ := h
+    refine ⟨v, (hfg hd).apply hv, ?_⟩
+    split at hm <;> simp_all
+  | case2 fs hfs => intro r h; unfold findCells at h; split at h <;> simp_all
+  | case3 c hc1 hc2 => intro r h; unfold findCells at h ⊢; split at h <;> simp_all
+
+theorem filterL_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ xs r, filterL f xs = some r → filterL g xs = some r := by
+  intro xs
+  induction xs with
+  | nil => intro r h; simpa [filterL] using h
+  | cons x xs ih =>
+    intro r h
+    simp only [filterL, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, hm⟩ := h
+    refine ⟨v, (hfg x).apply hv, ?_⟩
+    split at hm
+    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hm ⊢
+      obtain ⟨zs, hz, he⟩ := hm
+      exact ⟨zs, ih _ hz, he⟩
+    · exact ih _ hm
+    · cases hm
+
+theorem filterMapL_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) :
+    ∀ xs r, filterMapL f xs = some r → filterMapL g xs = some r := by
+  intro xs
+  induction xs with
+  | nil => intro r h; simpa [filterMapL] using h
+  | cons x xs ih =>
+    intro r h
+    simp only [filterMapL, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, hm⟩ := h
+    refine ⟨v, (hfg x).apply hv, ?_⟩
+    split at hm
+    · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hm ⊢
+      obtain ⟨zs, hz, he⟩ := hm
+      exact ⟨zs, ih _ hz, he⟩
+    · exact ih _ hm
+    · cases hm
+
+theorem listAllT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listAllT f c) (listAllT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listAllT, Option.map_eq_some_iff] at h ⊢ <;>
+    first | (obtain ⟨ys, hys, rfl⟩ := h; exact ⟨ys, allCells_ole hfg _ _ hys, rfl⟩) | cases h
+
+theorem listAnyT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listAnyT f c) (listAnyT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listAnyT, Option.map_eq_some_iff] at h ⊢ <;>
+    first | (obtain ⟨ys, hys, rfl⟩ := h; exact ⟨ys, anyCells_ole hfg _ _ hys, rfl⟩) | cases h
+
+theorem listFindT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listFindT f c) (listFindT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listFindT] at h ⊢ <;> first | exact findCells_ole hfg _ _ h | cases h
+
+theorem listFilterT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listFilterT f c) (listFilterT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listFilterT, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢ <;>
+    first | (obtain ⟨ys, hys, zs, hzs, he⟩ := h; exact ⟨ys, hys, zs, filterL_ole hfg _ _ hzs, he⟩) | cases h
+
+theorem listFilterMapT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (listFilterMapT f c) (listFilterMapT g c) := by
+  refine OLe.intro fun r h => ?_
+  cases c <;> simp only [listFilterMapT, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢ <;>
+    first | (obtain ⟨ys, hys, zs, hzs, he⟩ := h; exact ⟨ys, hys, zs, filterMapL_ole hfg _ _ hzs, he⟩) | cases h
+
+theorem optionMapTT_ole {f g : TVal → Option TVal} (hfg : ∀ h, OLe (f h) (g h)) (c : TVal) :
+    OLe (optionMapTT f c) (optionMapTT g c) := by
+  refine OLe.intro fun r h => ?_
+  unfold optionMapTT at h ⊢
+  split at h
+  · exact h
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
+    obtain ⟨v, hv, he⟩ := h
+    exact ⟨v, (hfg _).apply hv, he⟩
+  · cases h
+
 set_option hygiene false in
 syntax "ole_close" : tactic
 
@@ -108,6 +221,10 @@ macro_rules
     | exact hCs k hk _ _ | exact hL k hk _ _
     | exact listMapT_ole (fun _ => hE k hk _ _) _
     | exact listFoldlT_ole (fun _ _ => hE k hk _ _) _ _
+    | exact listAllT_ole (fun _ => hE k hk _ _) _ | exact listAnyT_ole (fun _ => hE k hk _ _) _
+    | exact listFindT_ole (fun _ => hE k hk _ _) _ | exact listFilterT_ole (fun _ => hE k hk _ _) _
+    | exact listFilterMapT_ole (fun _ => hE k hk _ _) _
+    | exact optionMapTT_ole (fun _ => hE k hk _ _) _
     | refine OLe.bind (hE k hk _ _) ?_ | refine OLe.bind (hEs k hk _ _) ?_
     | refine OLe.bind (hP k hk _ _) ?_ | refine OLe.bind (hC k hk _ _) ?_
     | refine OLe.bind (hS k hk _ _ _) ?_ | refine OLe.bind (hB k hk _ _) ?_
