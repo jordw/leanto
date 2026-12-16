@@ -1,15 +1,17 @@
-import Correctness.Eval.TypingList
+import Correctness.Eval.TypingMap
 import Correctness.Eval.Combinators
 
 /-!
-# Every primitive keeps `HasTy` (part (a), maps aside)
+# Every primitive keeps `HasTy` (part (a), tree maps aside)
 
 `evalPrimArms_hasTy`: a primitive whose signature is a rule of `Sig`
 (Leanto/IR/Typing.lean), on operands of the rule's types, returns a value of
 its result type, given that the closures it calls do (`ApOk`). An operand is
 `ArgTy`: a value of its type, or a numeral at a fixed width's operand (which
-`literalsAs` re-kinds). The map and tree map rules are not covered here yet:
-the theorem takes `mapLike op = false`.
+`literalsAs` re-kinds). A map operand is well formed (`TopWF`) and every
+`HashMap` in the rule is keyed by a covered type (`mapKeysOk`, which the check
+asks for). The tree map rules are not covered yet: the theorem takes
+`tmapLike op = false`.
 
 The rules are stated without type parameters' instantiation: `Sig.subst`
 (below) gives the rule at the instantiated types, which is what (b) uses.
@@ -33,14 +35,16 @@ def IsLit (op : Prim) (t : Ty) (v : Val) : Prop :=
 def ArgTy (E : Typing.Env) (op : Prim) (t : Ty) (v : Val) : Prop :=
   HasTy E v t ∨ IsLit op t v
 
-/-- The map and tree map primitives (not covered here yet). -/
-def mapLike : Prim → Bool
-  | .map_empty | .map_size | .map_is_empty | .map_contains | .map_get | .map_get_d | .map_insert
-  | .map_insert_if_new | .map_erase | .map_keys | .map_values | .map_to_list | .map_get_boxed
-  | .map_get_present | .map_of_list | .map_insert_many | .map_union | .map_inter | .map_diff
-  | .map_alter | .map_alter_boxed | .map_modify | .map_filter | .map_all | .map_any
-  | .set_of_list | .set_insert_many | .set_eq | .set_filter | .set_all | .set_any | .tmap _ => true
+/-- The tree map and tree set primitives (not covered here yet: `Key.cmp` is
+not transitive across key kinds, so `Std.TreeMap`'s lemmas do not apply). -/
+def tmapLike : Prim → Bool
+  | .tmap _ => true
   | _ => false
+
+theorem keyOk_of {ts : List Ty} {k v : Ty} (h : mapKeysOk ts = true) (hm : Ty.map k v ∈ ts) :
+    keyTy k = true := by
+  have := List.all_eq_true.1 h _ hm
+  simpa using this
 
 variable {E : Typing.Env} {ap : Val → List Val → EvalM Val}
 
@@ -130,12 +134,13 @@ theorem ar_list_get_bang {k : SeqK} {a : Ty} (inst xs i : Val) (hinh : E.inhabit
 
 /-! ## The theorem -/
 
-/-- **Part (a)**, maps aside: a primitive whose signature is a rule of `Sig`,
+/-- **Part (a)**, tree maps aside: a primitive whose signature is a rule of `Sig`,
 on operands of the rule's types, returns a value of its result type, given
 that the closures it calls return values of their result types. -/
 theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : mapLike op = false) (hinh : E.inhabitedOk = true) (hap : ApOk E ap) (args : List Val)
-    (hargs : All2 (ArgTy E op) ts args) : Post (evalPrimArms ap op args) (fun v => HasTy E v r) := by
+    (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
+    (hap : ApOk E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
+    Post (evalPrimArms ap op args) (fun v => HasTy E v r) := by
   cases hs with
   | fixed h =>
     exact arm_fixed_ty (fun _ hv => hv.poly (fixedSig_not_fixedWidth h)) h ap args hargs
@@ -354,37 +359,99 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
   | arrayEraseIdxBang =>
     obtain ⟨x0, x1, rfl, h0, _⟩ := hargs.inv2
     exact ar_array_erase_idx_bang x0 x1 (h0.poly rfl)
-  | mapEmpty => cases hm
-  | mapSize => cases hm
-  | mapIsEmpty => cases hm
-  | mapContains => cases hm
-  | mapGet => cases hm
-  | mapGetD => cases hm
-  | mapInsert => cases hm
-  | mapInsertIfNew => cases hm
-  | mapErase => cases hm
-  | mapKeys => cases hm
-  | mapValues => cases hm
-  | mapToList => cases hm
-  | mapGetBoxed => cases hm
-  | mapGetPresent => cases hm
-  | mapOfList => cases hm
-  | mapInsertMany => cases hm
-  | mapUnion => cases hm
-  | mapInter => cases hm
-  | mapDiff => cases hm
-  | mapAlter => cases hm
-  | mapAlterBoxed => cases hm
-  | mapModify => cases hm
-  | mapFilter => cases hm
-  | mapAll => cases hm
-  | mapAny => cases hm
-  | setOfList => cases hm
-  | setInsertMany => cases hm
-  | setEq => cases hm
-  | setFilter => cases hm
-  | setAll => cases hm
-  | setAny => cases hm
+  | mapEmpty =>
+    obtain ⟨rfl⟩ := hargs.inv0
+    exact ar_map_empty
+  | mapSize =>
+    obtain ⟨x0, rfl, _⟩ := hargs.inv1
+    exact ar_map_size x0
+  | mapIsEmpty =>
+    obtain ⟨x0, rfl, _⟩ := hargs.inv1
+    exact ar_map_is_empty x0
+  | mapContains =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_map_contains x0 x1
+  | mapGet =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_get (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | mapGetD =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_get_d (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapInsert =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_insert (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapInsertIfNew =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_insert_if_new (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 x2 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapErase =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_erase (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | mapKeys =>
+    obtain ⟨x0, rfl, h0⟩ := hargs.inv1
+    exact ar_map_keys x0 (h0.poly rfl) (hw _ (by simp))
+  | mapValues =>
+    obtain ⟨x0, rfl, h0⟩ := hargs.inv1
+    exact ar_map_values x0 (h0.poly rfl) (hw _ (by simp))
+  | mapToList =>
+    obtain ⟨x0, rfl, h0⟩ := hargs.inv1
+    exact ar_map_to_list x0 (h0.poly rfl) (hw _ (by simp))
+  | mapGetBoxed =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_get_boxed (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | mapGetPresent =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_get_present (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | mapOfList =>
+    obtain ⟨x0, rfl, h0⟩ := hargs.inv1
+    exact ar_map_of_list (keyOk_of hkeys (List.mem_cons_self ..)) x0 (h0.poly rfl)
+  | mapInsertMany =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_insert_many (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | mapUnion =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_map_union (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (hw _ (by simp))
+  | mapInter =>
+    obtain ⟨x0, x1, rfl, h0, _⟩ := hargs.inv2
+    exact ar_map_inter x0 x1 (h0.poly rfl) (hw _ (by simp))
+  | mapDiff =>
+    obtain ⟨x0, x1, rfl, h0, _⟩ := hargs.inv2
+    exact ar_map_diff x0 x1 (h0.poly rfl) (hw _ (by simp))
+  | mapAlter =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_alter (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapAlterBoxed =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_alter_boxed (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapModify =>
+    obtain ⟨x0, x1, x2, rfl, h0, h1, h2⟩ := hargs.inv3
+    exact ar_map_modify (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) x2 x0 x1 hap (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl) (h2.poly rfl)
+  | mapFilter =>
+    obtain ⟨x0, x1, rfl, _, h1⟩ := hargs.inv2
+    exact ar_map_filter x0 x1 (h1.poly rfl) (hw _ (by simp))
+  | mapAll =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_map_all x0 x1
+  | mapAny =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_map_any x0 x1
+  | setOfList =>
+    obtain ⟨x0, rfl, h0⟩ := hargs.inv1
+    exact ar_set_of_list (keyOk_of hkeys (List.mem_cons_self ..)) (k := .list) x0 (h0.poly rfl)
+  | setInsertMany =>
+    obtain ⟨x0, x1, rfl, h0, h1⟩ := hargs.inv2
+    exact ar_set_insert_many (keyOk_of hkeys (List.mem_cons_of_mem _ (List.mem_cons_self ..))) (k := .list) x0 x1 (h0.poly rfl) (hw _ (by simp)) (h1.poly rfl)
+  | setEq =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_set_eq x0 x1
+  | setFilter =>
+    obtain ⟨x0, x1, rfl, _, h1⟩ := hargs.inv2
+    exact ar_set_filter x0 x1 (h1.poly rfl) (hw _ (by simp))
+  | setAll =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_set_all x0 x1
+  | setAny =>
+    obtain ⟨x0, x1, rfl, _, _⟩ := hargs.inv2
+    exact ar_set_any x0 x1
   | tmapEmpty => cases hm
   | tmapInsert => cases hm
   | tmapErase => cases hm
@@ -437,8 +504,9 @@ theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
 
 /-- **Part (a)** at `evalPrim`, the function the evaluator calls. -/
 theorem evalPrim_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : mapLike op = false) (hinh : E.inhabitedOk = true) (hap : ApOk E ap) (args : List Val)
-    (hargs : All2 (ArgTy E op) ts args) : Post (evalPrim ap op args) (fun v => HasTy E v r) :=
-  post_evalPrim (evalPrimArms_hasTy hs hm hinh hap args hargs)
+    (hm : tmapLike op = false) (hkeys : mapKeysOk (r :: ts) = true) (hinh : E.inhabitedOk = true)
+    (hap : ApOk E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) (hw : ∀ x ∈ args, TopWF x) :
+    Post (evalPrim ap op args) (fun v => HasTy E v r) :=
+  post_evalPrim (evalPrimArms_hasTy hs hm hkeys hinh hap args hargs hw)
 
 end Correctness.Eval.Typing
