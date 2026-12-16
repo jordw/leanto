@@ -1,4 +1,4 @@
-import Correctness.EndToEnd.RubySInt
+import Correctness.EndToEnd.RubyArrays
 
 /-!
 # Ruby primitives: what the generated Ruby calls returns what `evalPrim` returns (link 4)
@@ -53,6 +53,13 @@ What each primitive's spelling calls:
 * `enum_eq`: `==` on the constructors' Symbols (RubyStrings.lean), for two constructors
   whose Ruby names differ when they do (the lowering's `checkDistinct`; the link's
   hypothesis).
+* `option_map`, `array_size`, `array_get`, `array_set`, `array_push`, `array_foldl`,
+  `array_all`, `list_take`, `list_dropn`, `list_last`, `list_erase_idx`, `list_range`,
+  `list_at`, `list_done`, `panic_unless`: the runtime's functions of those names, or,
+  where the printer knows the sequence is an Array (or a list, at index 0), the
+  function's branch for that kind written inline (`xs.length`, `xs[i]`, `[*xs, x]`,
+  `xs.head`, `xs.nil?`, `i >= xs.length`); `index_zero`, `index_add`: `0`, `+`
+  (RubyArrays.lean).
 * `bool_not` of an equality (`nat_eq`, `int_eq`, `string_eq`, `char_eq`, `enum_eq`, ...)
   is printed `a != b`, which Ruby defines as `!(a == b)` (Ruby docs, BasicObject#!=):
   the two links composed.
@@ -145,6 +152,23 @@ def RubyLink : Prim → Prop
   | .string_of_list => RLStringOfList
   | .string_intercalate => RLStringIntercalate
   | .enum_eq => RLEnumEq
+  | .option_map => RLOptionMap
+  | .array_size => RLArraySize
+  | .array_get => RLArrayGet
+  | .list_at => RLListAt
+  | .list_done => RLListDone
+  | .array_set => RLArraySet
+  | .array_push => RLArrayPush
+  | .list_take => RLListTake
+  | .list_dropn => RLListDropn
+  | .list_last => RLListLast
+  | .list_erase_idx => RLListEraseIdx
+  | .list_range => RLListRange
+  | .panic_unless => RLPanicUnless
+  | .index_zero => RLIndexZero
+  | .index_add => RLIndexAdd
+  | .array_foldl => RLArrayFoldl
+  | .array_all => RLArrayAll
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -567,6 +591,23 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case string_of_list => exact rlink_string_of_list
   case string_intercalate => exact rlink_string_intercalate
   case enum_eq => exact rlink_enum_eq
+  case option_map => exact rlink_option_map
+  case array_size => exact rlink_array_size
+  case array_get => exact rlink_array_get
+  case list_at => exact rlink_list_at
+  case list_done => exact rlink_list_done
+  case array_set => exact rlink_array_set
+  case array_push => exact rlink_array_push
+  case list_take => exact rlink_list_take
+  case list_dropn => exact rlink_list_dropn
+  case list_last => exact rlink_list_last
+  case list_erase_idx => exact rlink_list_erase_idx
+  case list_range => exact rlink_list_range
+  case panic_unless => exact rlink_panic_unless
+  case index_zero => exact rlink_index_zero
+  case index_add => exact rlink_index_add
+  case array_foldl => exact rlink_array_foldl
+  case array_all => exact rlink_array_all
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨

@@ -31,7 +31,10 @@ def rubyLinkedPrims : List Prim := [
   .list_foldl, .list_map, .string_length, .char_to_nat, .char_eq, .array_get_d,
   .list_all, .list_any, .list_filter, .list_filter_map, .list_head_d, .array_to_list,
   .array_extract, .char_le, .string_lt, .char_of_nat, .string_to_list, .string_of_list,
-  .string_intercalate, .enum_eq] ++
+  .string_intercalate, .enum_eq,
+  .option_map, .array_size, .array_get, .list_at, .list_done, .array_set, .array_push, .list_take,
+  .list_dropn, .list_last, .list_erase_idx, .list_range, .panic_unless, .index_zero, .index_add,
+  .array_foldl, .array_all] ++
   -- the signed 64-bit operations, and the conversions between signed widths
   (["add", "sub", "mul", "div", "mod", "lt", "le", "neg", "of_nat", "to_sint8", "to_sint16",
     "to_sint32"].map fun op => Prim.sint 64 op) ++
