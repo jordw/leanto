@@ -89,15 +89,17 @@ def broadcast (n : Node) (m : Msg) : List Packet :=
 
 def reply (n : Node) (dst : NodeId) (m : Msg) : List Packet := [{ src := n.id, dst, msg := m }]
 
+/-- Of the best accepted proposal so far and one more, the one with the higher
+ballot. -/
+def higher : Option (Ballot × Value) → Option (Ballot × Value) → Option (Ballot × Value)
+  | none, a => a
+  | some b, some a => if b.1.lt a.1 then some a else some b
+  | some b, none => some b
+
 /-- The value to propose after a quorum of promises: the one accepted with
 the highest ballot, else our own. -/
 def pickValue (own : Value) (promises : List (NodeId × Option (Ballot × Value))) : Value :=
-  let best := promises.foldl (init := none) fun best (_, acc) =>
-    match best, acc with
-    | none, a => a
-    | some b, some a => if b.1.lt a.1 then some a else some b
-    | some b, none => some b
-  match best with
+  match promises.foldl (fun best p => higher best p.2) none with
   | some (_, v) => v
   | none => own
 
