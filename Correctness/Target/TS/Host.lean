@@ -36,13 +36,16 @@ def opqOps : List Prim :=
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
-   .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
+   .list_append, .array_set, .array_get_d, .option_none, .option_get_d, .option_some,
+   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty,
+   .array_to_list]
 
 /-- How many operands each primitive of `opqOps` takes. -/
 def opArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
-  | .list_reverse | .list_range => 1
+  | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none
+  | .list_length | .array_size | .list_is_empty | .array_to_list => 1
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
@@ -54,6 +57,29 @@ def opArity : Prim → Nat
 def OpqOp (op : Prim) : Prop := opqOps.any (· == op) = true
 
 instance (op : Prim) : Decidable (OpqOp op) := inferInstanceAs (Decidable (_ = true))
+
+/-- -- model: a chain of cons cells (runtime.ts, `List`): `{ tag: "nil" }`, or
+`{ tag: "cons", head, tail }` before the chain of the rest (an object whose properties are
+those, ECMA-262 object literals). -/
+def chainOf : List TVal → TVal
+  | [] => .obj (some "nil") []
+  | h :: t => .obj (some "cons") [("head", h), ("tail", chainOf t)]
+
+/-- The elements of a chain of cons cells. -/
+def unchain : TVal → Option (List TVal)
+  | .obj (some "nil") [] => some []
+  | .obj (some "cons") [("head", h), ("tail", t)] => (unchain t).map (h :: ·)
+  | _ => none
+
+/-- -- model: the elements of a sequence and whether it is a JavaScript array
+(`Array.isArray`, ECMA-262): the runtime's sequence functions dispatch on it, as the IR's
+`seqOf` does on a list and an array. -/
+def seqT : TVal → Option (List TVal × Bool)
+  | .arr xs => some (xs, true)
+  | t => (unchain t).map (·, false)
+
+/-- A sequence of the kind `arr` says, with the elements `xs` (the runtime's `sameKind`). -/
+def seqValT (arr : Bool) (xs : List TVal) : TVal := if arr then .arr xs else chainOf xs
 
 def strOfT : TVal → Option String
   | .str s => some s
@@ -87,8 +113,8 @@ def hostOf : Prim → List TVal → Option TVal
     some (.str (String.Pos.Raw.extract s ⟨b.toNat⟩ ⟨e.toNat⟩))
   | .string_push, [.str s, .str c] => some (.str (s ++ c))
   | .string_singleton, [.str c] => some (.str c)
-  | .string_to_list, [.str s] => some (.arr (s.toList.map fun c => .str (String.singleton c)))
-  | .string_of_list, [.arr xs] => (strsOfT xs).map fun ss => .str (String.join ss)
+  | .string_to_list, [.str s] => some (chainOf (s.toList.map fun c => .str (String.singleton c)))
+  | .string_of_list, [x] => (seqT x).bind fun (xs, _) => (strsOfT xs).map fun ss => .str (String.join ss)
   | .char_lt, [.str a, .str b] => match a.toList, b.toList with
     | x :: _, y :: _ => some (.bool (decide (x < y)))
     | _, _ => none
@@ -99,25 +125,33 @@ def hostOf : Prim → List TVal → Option TVal
   | .nat_min, [.big a, .big b] => some (.big (min a b))
   | .string_lt, [.str a, .str b] => some (.bool (decide (a < b)))
   | .string_contains, [.str s, .str p] => some (.bool (String.contains s p))
-  | .string_split_on, [.str s, .str sep] => some (.arr ((String.splitOn s sep).map .str))
-  | .list_reverse, [.arr xs] => some (.arr xs.reverse)
-  | .list_head_d, [.arr xs, d] => some (xs.headD d)
-  | .list_cons, [h, .arr xs] => some (.arr (h :: xs))
-  | .array_push, [.arr xs, v] => some (.arr (xs ++ [v]))
-  | .list_append, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
-  | .array_set, [.arr xs, .big i, v] =>
-    some (.arr (xs.set i.toNat v))
-  | .array_get_d, [.arr xs, .big i, d] => some (xs[i.toNat]?.getD d)
-  | .list_replicate, [.big n, a] => some (.arr (List.replicate n.toNat a))
-  | .list_range, [.big n] => some (.arr ((List.range n.toNat).map fun (i : Nat) => .big (i : Int)))
-  | .string_intercalate, [.str sep, .arr xs] =>
-    (strsOfT xs).map fun ss => .str (sep.intercalate ss)
-  -- the literal `null`
-  | .option_none, [] => some .null
-  -- ECMAScript `??` (CoalesceExpression): the right operand when the left is `null` or
-  -- `undefined`, else the left
-  | .option_get_d, [.null, d] | .option_get_d, [.undef, d] => some d
-  | .option_get_d, [x, _] => some x
+  | .string_split_on, [.str s, .str sep] => some (chainOf ((String.splitOn s sep).map .str))
+  -- the sequence functions dispatch on an array and a chain (`seqT`) and give a sequence of
+  -- the same kind (runtime.ts `cons`, `listReverse`, `listAppend`, `seqPush`, `seqSet`, ...)
+  | .list_reverse, [x] => (seqT x).map fun (xs, b) => seqValT b xs.reverse
+  | .list_head_d, [x, d] => (seqT x).map fun (xs, _) => xs.headD d
+  | .list_cons, [h, t] => (seqT t).map fun (xs, b) => seqValT b (h :: xs)
+  | .array_push, [x, v] => (seqT x).map fun (xs, _) => .arr (xs ++ [v])
+  | .list_append, [x, y] => (seqT x).bind fun (xs, b1) => (seqT y).map fun (ys, b2) =>
+    seqValT (b1 && b2) (xs ++ ys)
+  | .array_set, [x, .big i, v] => (seqT x).map fun (xs, _) => .arr (xs.set i.toNat v)
+  | .array_to_list, [x] => (seqT x).map fun (xs, b) => seqValT (!b) xs
+  | .array_get_d, [x, .big i, d] => (seqT x).map fun (xs, _) => xs[i.toNat]?.getD d
+  | .list_length, [x] | .array_size, [x] => (seqT x).map fun (xs, _) => .big xs.length
+  | .list_is_empty, [x] => (seqT x).map fun (xs, _) => .bool xs.isEmpty
+  | .list_replicate, [.big n, a] => some (chainOf (List.replicate n.toNat a))
+  | .list_range, [.big n] => some (chainOf ((List.range n.toNat).map fun (i : Nat) => .big (i : Int)))
+  | .string_intercalate, [.str sep, x] =>
+    (seqT x).bind fun (xs, _) => (strsOfT xs).map fun ss => .str (sep.intercalate ss)
+  -- options (runtime.ts `none`, `some`, `optionGetD`; `o.tag === "some"`)
+  | .option_none, [] => some (.obj (some "none") [])
+  | .option_some, [v] => some (.obj (some "some") [("val", v)])
+  | .option_get_d, [.obj (some "none") [], d] => some d
+  | .option_get_d, [.obj (some "some") [("val", v)], _] => some v
+  | .option_is_some, [.obj (some "none") []] => some (.bool false)
+  | .option_is_some, [.obj (some "some") [("val", _)]] => some (.bool true)
+  | .option_is_none, [.obj (some "none") []] => some (.bool true)
+  | .option_is_none, [.obj (some "some") [("val", _)]] => some (.bool false)
   | _, _ => none
 
 end Correctness.Target.TS

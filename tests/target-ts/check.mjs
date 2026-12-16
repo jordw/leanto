@@ -1,7 +1,7 @@
 // The round trip of the TypeScript backend's function bodies (proofs-0.8, link 3):
 // `node check.mjs <typescript module dir> <dir>` reads every `<file>.ts.ast.json`
-// under <dir> (the trees `leanto-target-ts dump` wrote: one per function printed
-// from a syntax tree) and the printed `<file>.ts` beside it, parses the text with
+// under <dir> (the trees `leanto-target-ts dump` wrote: one per function, each
+// printed from its syntax tree) and the printed `<file>.ts` beside it, parses the text with
 // TypeScript's own parser (`ts.createSourceFile`) and converts the parse of each
 // function body to the same JSON shape (parentheses kept, shorthand properties
 // spelled out). The two trees must be equal: what the printer wrote reads back
@@ -44,6 +44,14 @@ function expr(sf, n) {
     case K.ArrayLiteralExpression: return { k: "arr", xs: n.elements.map(a => expr(sf, a)) };
     case K.SpreadElement: return { k: "spread", e: expr(sf, n.expression) };
     case K.NonNullExpression: return { k: "nn", e: expr(sf, n.expression) };
+    case K.ConditionalExpression:
+      return { k: "cond", c: expr(sf, n.condition), a: expr(sf, n.whenTrue), b: expr(sf, n.whenFalse) };
+    case K.ArrowFunction:
+      if (n.body.kind === K.Block)
+        return { k: "arrowb", ps: n.parameters.map(p => ({ n: p.name.getText(sf), t: p.type.getText(sf) })),
+                 r: n.type.getText(sf), b: block(sf, n.body.statements) };
+      return { k: "arrow", ps: n.parameters.map(p => ({ n: p.name.getText(sf), t: p.type.getText(sf) })),
+               r: n.type.getText(sf), b: expr(sf, n.body) };
     case K.AsExpression:
       return { k: "as", e: expr(sf, n.expression), t: n.type.getText(sf) };
     case K.ObjectLiteralExpression:

@@ -448,6 +448,91 @@ theorem sliceDrop_eq {α : Type} (xs : List α) {n : GoNat} (hn : n.Ok) (hl : Go
     rw [List.drop_length, List.drop_of_length_le (show xs.length ≤ n.val by omega)]
 
 /- source: runtime/go/rt/rt.go
+func FilterMap[A, B any](xs []A, f func(A) Option[B]) []B {
+	var out []B
+	for _, x := range xs {
+		if y := f(x); y.some {
+			out = append(out, y.value)
+		}
+	}
+	return out
+}
+-/
+def goFilterMap {α β : Type} (xs : List α) (f : α → GoOption β) : List β :=
+  goRange xs [] fun _ x out => if (f x).some then goAppend out (f x).value else out
+
+theorem goFilterMap_eq {α β : Type} (xs : List α) (f : α → GoOption β) :
+    goFilterMap xs f = xs.filterMap fun x => (f x).denote := by
+  unfold goFilterMap goRange goAppend
+  have key : ∀ (ys : List α) (out : List β),
+      ys.foldl (fun out x => if (f x).some then out ++ [(f x).value] else out) out =
+        out ++ ys.filterMap fun x => (f x).denote := by
+    intro ys
+    induction ys with
+    | nil => intro out; simp
+    | cons y ys ih =>
+      intro out
+      rw [List.foldl_cons, List.filterMap_cons]
+      by_cases hy : (f y).some = true
+      · have hd : (f y).denote = some (f y).value := by simp [GoOption.denote, hy]
+        simp only [hy, ite_true, hd]; rw [ih]; simp
+      · have hd : (f y).denote = none := by simp [GoOption.denote, hy]
+        simp only [hy, Bool.false_eq_true, ite_false, hd]; rw [ih]
+  have := goRange_fold (fun out x => if (f x).some then out ++ [(f x).value] else out) xs 0 []
+  rw [this, key]
+  simp
+
+/- source: runtime/go/rt/rt.go
+func Set[A any](xs []A, i Nat, v A) []A {
+	k := clampIndex(i, len(xs))
+	if k == len(xs) {
+		return xs
+	}
+	out := slices.Clone(xs)
+	out[k] = v
+	return out
+}
+-/
+def goSetA {α : Type} (xs : List α) (i : GoNat) (v : α) : List α :=
+  let k := clampIndex i xs.length
+  if k < xs.length then goSet (goClone xs) k v else xs
+
+theorem goSetA_eq {α : Type} (xs : List α) {i : GoNat} (hi : i.Ok) (hl : GoLen xs.length) (v : α) :
+    goSetA xs i v = if i.val < xs.length then xs.set i.val v else xs := by
+  unfold goSetA
+  simp only [clampIndex_spec hi hl]
+  by_cases h : i.val < xs.length
+  · have : min i.val xs.length = i.val := Nat.min_eq_left (by omega)
+    simp [this, h, goSet, goClone]
+  · have : min i.val xs.length = xs.length := Nat.min_eq_right (by omega)
+    simp [this, h]
+
+/- source: runtime/go/rt/rt.go
+func Modify[A any](xs []A, i Nat, f func(A) A) []A {
+	k := clampIndex(i, len(xs))
+	if k == len(xs) {
+		return xs
+	}
+	out := slices.Clone(xs)
+	out[k] = f(xs[k])
+	return out
+}
+-/
+def goModify {α : Type} (xs : List α) (i : GoNat) (f : α → α) : List α :=
+  let k := clampIndex i xs.length
+  if h : k < xs.length then goSet (goClone xs) k (f (goIndex xs k h)) else xs
+
+theorem goModify_eq {α : Type} (xs : List α) {i : GoNat} (hi : i.Ok) (hl : GoLen xs.length) (f : α → α) :
+    goModify xs i f = match xs[i.val]? with | some x => xs.set i.val (f x) | none => xs := by
+  unfold goModify
+  simp only [clampIndex_spec hi hl]
+  by_cases h : i.val < xs.length
+  · have : min i.val xs.length = i.val := Nat.min_eq_left (by omega)
+    simp [this, h, goSet, goClone, goIndex]
+  · have : min i.val xs.length = xs.length := Nat.min_eq_right (by omega)
+    simp [this, h]
+
+/- source: runtime/go/rt/rt.go
 func GetD[A any](xs []A, i Nat, d A) A {
 	if k := clampIndex(i, len(xs)); k < len(xs) {
 		return xs[k]
@@ -957,5 +1042,214 @@ theorem goZipWith_eq {α β γ : Type} (xs : List α) (ys : List β) (f : α →
     have hy : i < ys.length := by omega
     simp [goAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx,
       List.getElem?_eq_getElem hy]
+
+/-! ## Bitwise Nat operations (rt.go:530-555) -/
+
+-- model: math/big Int.And, Int.Or, Int.Xor on non-negative operands (package math/big:
+-- "And sets z = x & y", with the two's-complement semantics of the bitwise operators; for
+-- non-negative x and y these are the bitwise operations on the numbers).
+def bigAnd (x y : Int) : Int := ((x.toNat &&& y.toNat : Nat) : Int)
+def bigOr (x y : Int) : Int := ((x.toNat ||| y.toNat : Nat) : Int)
+def bigXor (x y : Int) : Int := ((x.toNat ^^^ y.toNat : Nat) : Int)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) And(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small & m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.And(n.view(&x), m.view(&y)))
+}
+
+-/
+def natAnd (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small &&& m.small, none⟩
+  else natOwned (bigAnd n.view m.view)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Or(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small | m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.Or(n.view(&x), m.view(&y)))
+}
+
+-/
+def natOr (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small ||| m.small, none⟩
+  else natOwned (bigOr n.view m.view)
+
+/- source: runtime/go/rt/rt.go
+func (n Nat) Xor(m Nat) Nat {
+	if n.big == "" && m.big == "" {
+		return Nat{small: n.small ^ m.small}
+	}
+	var x, y, z big.Int
+	return natOwned(z.Xor(n.view(&x), m.view(&y)))
+}
+
+-/
+def natXor (n m : GoNat) : GoNat :=
+  if n.big = none ∧ m.big = none then ⟨n.small ^^^ m.small, none⟩
+  else natOwned (bigXor n.view m.view)
+
+theorem natAnd_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natAnd n m).Ok ∧ (natAnd n m).val = n.val &&& m.val := by
+  unfold natAnd
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.and_lt_two_pow _ hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigAnd n.view m.view = ((n.val &&& m.val : Nat) : Int) := by
+      unfold bigAnd GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
+theorem natOr_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natOr n m).Ok ∧ (natOr n m).val = n.val ||| m.val := by
+  unfold natOr
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.or_lt_two_pow hn' hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigOr n.view m.view = ((n.val ||| m.val : Nat) : Int) := by
+      unfold bigOr GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
+theorem natXor_correct (n m : GoNat) (hn : n.Ok) (hm : m.Ok) :
+    (natXor n m).Ok ∧ (natXor n m).val = n.val ^^^ m.val := by
+  unfold natXor
+  by_cases h : n.big = none ∧ m.big = none
+  · obtain ⟨h1, h2⟩ := h
+    have hn' := (ok_none_nat h1).mp hn
+    have hm' := (ok_none_nat h2).mp hm
+    rw [if_pos ⟨h1, h2⟩, val_none_nat h1, val_none_nat h2]
+    exact ⟨ok_mk_none (Nat.xor_lt_two_pow hn' hm'), rfl⟩
+  · rw [if_neg h]
+    have e : bigXor n.view m.view = ((n.val ^^^ m.val : Nat) : Int) := by
+      unfold bigXor GoNat.view; simp
+    rw [e, natOwned_nat]; exact natOf_spec _
+
+/-! ## `MergeSort` (rt.go:1493) -/
+
+/-- Lean's `List.merge` as a function: the left head goes first when `le` holds of it and the right
+head. -/
+def pmerge {α : Type} (le : α → α → Bool) : List α → List α → List α
+  | [], ys => ys
+  | xs, [] => xs
+  | x :: xs, y :: ys => if le x y then x :: pmerge le xs (y :: ys) else y :: pmerge le (x :: xs) ys
+termination_by xs ys => xs.length + ys.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals omega
+
+/-- Lean's `List.mergeSort`: split after `(n + 1) / 2`, sort the halves, merge. -/
+def msort {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
+  if h : xs.length < 2 then xs
+  else pmerge le (msort le (xs.take ((xs.length + 1) / 2))) (msort le (xs.drop ((xs.length + 1) / 2)))
+termination_by xs.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals (try simp only [List.length_take, List.length_drop] at *)
+  all_goals omega
+
+-- model: the loop `for i < len(l) && j < len(r) { body }` (the Go specification, "For statements
+-- with for clause"): while the condition holds the body runs; `goMergeLoop` is that loop's state
+-- (`i`, `j`, `out`) after each run, ending with the two `append`s after the loop.
+def goMergeLoop {α : Type} (le : α → α → Bool) (l r : List α) (i j : Nat) (out : List α) : List α :=
+  if h : i < l.length ∧ j < r.length then
+    if le l[i] r[j] then goMergeLoop le l r (i + 1) j (out ++ [l[i]])
+    else goMergeLoop le l r i (j + 1) (out ++ [r[j]])
+  else (out ++ goSlice l i l.length) ++ goSlice r j r.length
+termination_by (l.length - i) + (r.length - j)
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals omega
+
+/- source: runtime/go/rt/rt.go
+func MergeSort[A any](xs []A, le func(A, A) bool) []A {
+	if len(xs) < 2 {
+		return xs
+	}
+	mid := (len(xs) + 1) / 2
+	l, r := MergeSort(xs[:mid:mid], le), MergeSort(xs[mid:], le)
+	out := make([]A, 0, len(xs))
+	i, j := 0, 0
+	for i < len(l) && j < len(r) {
+		if le(l[i], r[j]) {
+			out = append(out, l[i])
+			i++
+		} else {
+			out = append(out, r[j])
+			j++
+		}
+	}
+	out = append(out, l[i:]...)
+	return append(out, r[j:]...)
+}
+-/
+def goMergeSort {α : Type} (le : α → α → Bool) (xs : List α) : List α :=
+  if h : xs.length < 2 then xs
+  else
+    let mid := (xs.length + 1) / 2
+    let l := goMergeSort le (goSlice xs 0 mid)
+    let r := goMergeSort le (goSlice xs mid xs.length)
+    goMergeLoop le l r 0 0 []
+termination_by xs.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals (try simp only [goSlice, List.length_take, List.length_drop] at *)
+  all_goals omega
+
+theorem goMergeLoop_eq {α : Type} (le : α → α → Bool) (l r : List α) :
+    ∀ (i j : Nat) (out : List α), i ≤ l.length → j ≤ r.length →
+      goMergeLoop le l r i j out = out ++ pmerge le (l.drop i) (r.drop j) := by
+  intro i j
+  induction h : (l.length - i) + (r.length - j) using Nat.strongRecOn generalizing i j with
+  | _ n ih =>
+    intro out hi hj
+    rw [goMergeLoop]
+    by_cases hc : i < l.length ∧ j < r.length
+    · rw [dif_pos hc]
+      have e1 : l.drop i = l[i] :: l.drop (i + 1) := List.drop_eq_getElem_cons hc.1
+      have e2 : r.drop j = r[j] :: r.drop (j + 1) := List.drop_eq_getElem_cons hc.2
+      by_cases hle : le l[i] r[j] = true
+      · rw [if_pos hle, ih ((l.length - (i + 1)) + (r.length - j)) (by omega) (i + 1) j rfl (out ++ [l[i]]) (by omega) hj]
+        rw [e1, e2, pmerge, if_pos hle, ← e2]; simp
+      · rw [if_neg hle, ih ((l.length - i) + (r.length - (j + 1))) (by omega) i (j + 1) rfl (out ++ [r[j]]) hi (by omega)]
+        rw [e1, e2, pmerge, if_neg hle, ← e1]; simp
+    · rw [dif_neg hc]
+      rw [goSlice_drop, goSlice_drop]
+      by_cases h1 : i < l.length
+      · have h2 : r.length ≤ j := by omega
+        have : r.drop j = [] := List.drop_of_length_le h2
+        rw [this]
+        cases hl : l.drop i with
+        | nil => simp [pmerge]
+        | cons a t => simp [pmerge]
+      · have h1' : l.length ≤ i := by omega
+        have : l.drop i = [] := List.drop_of_length_le h1'
+        rw [this]; simp [pmerge]
+
+theorem goMergeSort_eq {α : Type} (le : α → α → Bool) : ∀ (xs : List α), goMergeSort le xs = msort le xs := by
+  intro xs
+  induction h : xs.length using Nat.strongRecOn generalizing xs with
+  | _ n ih =>
+    rw [goMergeSort, msort]
+    by_cases hc : xs.length < 2
+    · rw [dif_pos hc, dif_pos hc]
+    · rw [dif_neg hc, dif_neg hc]
+      have e1 : (xs.take ((xs.length + 1) / 2)).length < n := by simp only [List.length_take]; omega
+      have e2 : (xs.drop ((xs.length + 1) / 2)).length < n := by simp only [List.length_drop]; omega
+      simp only [goSlice_take, goSlice_drop]
+      rw [ih _ e1 _ rfl, ih _ e2 _ rfl]
+      rw [goMergeLoop_eq le _ _ 0 0 [] (Nat.zero_le _) (Nat.zero_le _)]
+      simp
 
 end RuntimeGo

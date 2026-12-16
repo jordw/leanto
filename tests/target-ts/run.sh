@@ -2,9 +2,7 @@
 # The TypeScript syntax tree (proofs-0.8, link 3), run in the dev container by
 # lane ts (tests/lanes/ts.sh): `run.sh <scratch dir>`. Checks, over Fixtures
 # (and the Examples it imports):
-#   1. printing from the tree: every module printed with every body from its
-#      text-as-before and with the bodies the translator takes printed from
-#      their trees is byte-identical (leanto-target-ts compare);
+#   1. (every function body is printed from its tree: there is no other path)
 #   2. the round trip: the printed text parsed by TypeScript's own parser
 #      (ts.createSourceFile) reads back as the tree each function was printed
 #      from (check.mjs), with a negative control (a tampered tree is caught);
@@ -12,7 +10,7 @@
 #      and the IR evaluator return the same host value on drawn arguments, and
 #      node running the printed function returns it too (conform.mjs), with a
 #      negative control.
-# Coverage: leanto-target-ts coverage prints how many functions are translated.
+# Coverage: leanto-target-ts coverage prints how many functions the checker covers.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,7 +19,6 @@ rm -rf "$d"; mkdir -p "$d"
 tool() { (cd "$here/../../dev" && lake exe "$@"); }
 tsmod=/opt/node/lib/node_modules/typescript/lib/typescript.js
 
-tool leanto-target-ts compare Fixtures
 tool leanto-target-ts coverage Fixtures | head -3
 
 tool leanto-target-ts dump "$d/out" Fixtures

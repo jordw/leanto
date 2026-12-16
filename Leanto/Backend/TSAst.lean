@@ -4,15 +4,16 @@ import Leanto.IR
 # The TypeScript subset leanto emits for function bodies: its syntax tree
 
 `proposals/proofs-0.8.md`, link 3 (the IR becomes a TypeScript program). A
-function body goes IR → this tree (`Leanto.Backend.TS.Lower`, a function the
-proofs in `Correctness/Target/TS/` are about) → text (`Leanto.Backend.TS.printFn`,
-which only concatenates). `tests/target-ts/` parses the printed text with the
+function body goes IR → this tree (`Leanto.Backend.TS.block`, in `TS.lean`) → text
+(`Leanto.Backend.TS.pBlock`, which only concatenates): the only way a body is
+written. `TSCheck.chkFn` accepts the tree of a function or not, and the proofs in
+`Correctness/Target/TS/` are about what it accepts. `tests/target-ts/` parses the printed text with the
 real TypeScript parser and checks that it is this tree again, so the printer is
 not trusted.
 
 The tree is exactly what the printer writes, parentheses included (`paren`):
-the translator puts them where the precedence table of the old printer did, so
-the text is byte for byte what it was, and the round trip catches a missing one.
+the translator puts them by its precedence table, and the round trip catches a
+missing one.
 Type annotations (`Ty`) are carried for the printer and mean nothing to the
 semantics (TypeScript erases them).
 
@@ -35,15 +36,22 @@ inductive BinOp where
   | eqq | neq
   | lt | le
   | and | or
-  /-- `??`: only as the written form of an `opq` node (`option_get_d`). -/
+  /-- `??`. -/
   | nullish
+  /-- `>=`. -/
+  | ge
+  /-- `&`, `|`, `^`, `<<`, `>>`, `**`, `%`. -/
+  | band | bor | bxor | shl | shr | pow | rem
   deriving BEq, DecidableEq, Repr, Inhabited
 
 inductive UnOp where
   | not
   | neg
+  /-- `~`. -/
+  | bnot
   deriving BEq, Repr, Inhabited
 
+mutual
 /-- An expression. -/
 inductive TExpr where
   | id (n : String)
@@ -97,8 +105,19 @@ inductive TExpr where
   | spread (e : TExpr)
   /-- `e!`, the non-null assertion (erased). -/
   | nonnull (e : TExpr)
+  /-- `(a: T, _b: U): R => body`: an arrow function with an expression body. `used` says,
+  per parameter, whether the body reads it (one it does not is written `_b`). -/
+  | lam (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : TExpr)
+  /-- `f(args)` for a function value `f`. -/
+  | app (f : TExpr) (args : List TExpr)
+  /-- `(a: T, _b: U): R => { body }`: an arrow function with a block body. -/
+  | lamB (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : List TStmt)
+  /-- `c ? a : b`. -/
+  | cond (c a b : TExpr)
+  /-- The `KeyFn` the map operations take for keys of type `t` (a helper of the module,
+  `$key_T`): an identifier the printer resolves. -/
+  | keyFn (t : Ty)
 
-mutual
 /-- The `else` of an `if`. -/
 inductive TElse where
   | none
@@ -137,6 +156,9 @@ inductive TStmt where
   unless its body does not fall through. -/
   | switch (d : TExpr) (cases : List (String × List TStmt)) (dflt : TDefault)
 end
+
+instance : Inhabited TExpr := ⟨.undef⟩
+instance : Inhabited TStmt := ⟨.cont⟩
 
 /-- A translated function: the declaration it came from (its signature is
 printed from it) and the statements of its body. -/

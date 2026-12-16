@@ -7,8 +7,8 @@ import Fixtures.Deep
 -- The printer names every `if` hypothesis and match variable, used or not.
 set_option linter.unusedVariables false
 
--- refused List.getLast: signature: type parameters are not transcribed yet
--- refused List.getLastD: signature: type parameters are not transcribed yet
+-- refused List.getLast: signature: 2 explicit and 0 instance Lean arguments, 1 in the IR (erased arguments are not transcribed)
+-- refused List.getLastD: callee refused: List.getLast
 def Fixtures.Deep.sumList_ir (x : (_root_.List _root_.Nat)) : _root_.Nat :=
   (match x with | [] => (0) | (head :: tail) => ((head + (Fixtures.Deep.sumList_ir (tail)))))
 

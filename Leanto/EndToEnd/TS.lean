@@ -6,8 +6,7 @@ import Leanto.Backend.TS
 
 `Correctness/EndToEnd/TS.lean` proves what `tsE2eOk` guarantees. The inputs:
 the types the backend prints with (`ty`), the trees it printed functions from
-(`trees`: the functions whose printed text is their tree's,
-`Leanto.Backend.TS.treeLog`, verdict `tree`), and the *plain* IR program `p`
+(`trees`: every function's body is printed from its tree, `Leanto.Backend.TS.treeLog`), and the *plain* IR program `p`
 (`gen --validate` transcribes it).
 
 The functions with a proof are a set `S` closed under calls: every one has a
@@ -61,10 +60,10 @@ def tsGaps (final : Array Module) (plain : Eval.Program) (fns : List Name) :
     List (Name × Option (Name × String)) :=
   let log := Leanto.Backend.TS.treeLog final
   let verdict : Std.HashMap Name String := log.foldl (fun m (n, v, _, _) => m.insert n v) {}
-  let trees : Std.HashMap Name TFn := log.foldl (init := {}) fun m (n, v, _, t) =>
-    match v, t with
-    | "tree", some tf => m.insert n tf
-    | _, _ => m
+  let trees : Std.HashMap Name TFn := log.foldl (init := {}) fun m (n, _, _, t) =>
+    match t with
+    | some tf => m.insert n tf
+    | none => m
   let ty : Std.HashMap Name TypeDecl := (Leanto.Backend.TS.renameTyVars final).foldl
     (fun m md => md.types.foldl (fun m t => m.insert t.name t) m) {}
   let S := tsOkSet ty trees plain
@@ -81,9 +80,7 @@ def tsGaps (final : Array Module) (plain : Eval.Program) (fns : List Name) :
     let why := match verdict[bad]?, plain.fns[bad]? with
       | _, none => "not in the plain IR"
       | none, _ => "no tree (not printed by the TypeScript backend)"
-      | some "untranslated", _ => "the tree translator does not take it"
       | some "rejected", _ => "the checker rejects its tree"
-      | some "text differs", _ => "its tree prints other text than the printer's"
       | some _, _ =>
         if !alone bad then "its tree does not check against its plain IR"
         else "it calls a function not proved"

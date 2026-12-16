@@ -91,7 +91,7 @@ theorem literalsAs_eq (w : Nat) {o : String} (ho : (o == "of_nat") = false) (vs 
 theorem uintOf_litU {ty : Types} {w : Nat} {va : Val} {ta : TVal} (hk : RepK ty (.ubig w) va ta)
     {p : Program} {s s' : EvalState} {c n : Nat}
     (h : runM (uintOf (litU w va)) p s = .ok ((c, n), s')) : ta = .big n ∧ n < 2 ^ w ∧ s' = s := by
-  obtain ⟨hrep, i, rfl, h0, h1⟩ := hk
+  obtain ⟨hrep, ⟨i, rfl, h0, h1⟩, -⟩ := hk
   cases va with
   | nat m =>
     cases hrep
@@ -249,6 +249,6 @@ theorem asUintN_sub (w x y : Nat) (hy : y < 2 ^ w) :
 
 theorem RepK.uint {ty : Types} {w r : Nat} (hr : r < 2 ^ w) :
     RepK ty (.ubig w) (.uint w r) (.big r) :=
-  ⟨Rep.uint w r, ⟨r, rfl, by omega, by exact_mod_cast hr⟩⟩
+  ⟨Rep.uint w r, ⟨r, rfl, by omega, by exact_mod_cast hr⟩, trivial⟩
 
 end Correctness.Target.TS.K

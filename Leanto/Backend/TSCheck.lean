@@ -5,9 +5,9 @@ import Leanto.Backend.TSLower
 /-!
 # The checker that accepts a TypeScript tree for an IR function (proofs-0.8, link 3)
 
-The TypeScript backend builds a body's tree with unproved code (`TSLower.lean`'s
-`lowerFn`, which makes every decision the old printer made: parentheses,
-annotations, the shape of an `if` chain). This file is the small part the proof is
+The TypeScript backend builds a body's tree with unproved code (`TS.lean`'s
+`block`, which makes every decision of the text: parentheses, annotations, the
+shape of an `if` chain). This file is the small part the proof is
 about: `chkFn` compares a finished tree with the IR declaration it claims to
 implement, node by node, and says yes only when the tree is that program written in
 TypeScript. `Correctness/Target/TS/Check.lean` proves, once, that a tree it accepts
@@ -20,9 +20,9 @@ are looked through (`strip`). What it knows of the program: the type declaration
 (`types`, for constructors and `switch`es) and which functions have a checked tree
 (`ok`: a call is accepted only of those).
 
-A tree is printed only when this checker accepts it and its text is the old printer's
-(`TS.fnDecl`), so the generated TypeScript is the same text whatever the translator
-builds.
+Every function body is printed from its tree (`TS.fnDecl`); a tree this checker
+accepts is in the checked path (`TS.treeLog`, verdict `tree`), and one it refuses is
+printed all the same and reported as not proved (`rejected`).
 -/
 
 namespace Leanto.Backend.TS.Check
@@ -34,39 +34,40 @@ open Leanto.Backend.TS.Lower
 
 /-- What the checker knows of a host value beyond that it represents the IR's (`Rep`):
 `solid`, not `null` or `undefined`; `ubig b`, a `bigint` in `[0, 2^b)`; `sbig b`, a
-`bigint` in `[-2^(b-1), 2^(b-1))`. A variable has one kind in a function (`kindsOf`). -/
+`bigint` in `[-2^(b-1), 2^(b-1))`; `lst`, a chain of cons cells (so the IR's value is a
+list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list). A
+variable has one kind in a function (`kindsOf`). -/
 inductive Kind where
-  | any | solid | ubig (b : Nat) | sbig (b : Nat)
+  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr
   deriving DecidableEq, Repr, Inhabited
 
 /-- A host value of kind `k` is one of kind `k'`. -/
 def Kind.le (k k' : Kind) : Bool :=
   match k, k' with
   | _, .any => true
-  | .solid, .solid | .ubig _, .solid | .sbig _, .solid => true
+  | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid => true
   | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
+  | .lst, .lst | .jarr, .jarr => true
   | _, _ => false
 
 /-- The kind a binding of type `t` must have: the IR wraps a number bound at a
-fixed-width type (`Eval.coerce`), which a host value in range makes a no-op. -/
+fixed-width type and converts a list bound at an array type and back (`Eval.coerce`), which a
+host value in range, or of the binding's kind, makes a no-op. -/
 def tyKind : Ty → Kind
   | .uint b => .ubig b
   | .sint b => .sbig b
+  | .list _ => .lst
+  | .array _ => .jarr
   | _ => .any
 
-/-- The kind of a parameter of a fixed-width type `t`. -/
+/-- The kind of a parameter of type `t`: its binding's. -/
 def paramKind (t : Ty) : Kind :=
   match t with
   | .uint b => .ubig b
   | .sint b => .sbig b
+  | .list _ => .lst
+  | .array _ => .jarr
   | _ => .any
-
-/-- The types none of whose values is `none`, `()` or a type parameter's (the only IR values
-written `null` or `undefined`, `Rep`). -/
-def solidTy : Ty → Bool
-  | .nat | .int | .bool | .string | .char | .list _ | .array _ | .except .. | .prod ..
-  | .named .. => true
-  | _ => false
 
 /-- The widths the IR evaluates (`uops`, `sops`). -/
 def widthOk (b : Nat) : Bool := b == 8 || b == 16 || b == 32 || b == 64
@@ -78,6 +79,8 @@ def tyKindOk (t : Ty) (k : Kind) : Bool :=
   | .uint b => widthOk b && k == .ubig b
   | .sint b => widthOk b && k == .sbig b
   | .float | .fn .. | .strBuf => false
+  | .list _ => k == .lst
+  | .array _ => k == .jarr
   | _ => k == .any || k == .solid
 
 /-- What the checker knows of the program. -/
@@ -116,19 +119,42 @@ def opqPrims : List Prim :=
    .string_push, .string_singleton, .string_to_list, .string_of_list, .char_lt, .char_le,
    .nat_max, .nat_min, .string_lt, .string_contains, .string_split_on, .list_reverse,
    .list_head_d, .list_replicate, .list_range, .string_intercalate, .list_cons, .array_push,
-   .list_append, .array_set, .array_get_d, .option_none, .option_get_d]
+   .list_append, .array_set, .array_get_d, .option_none, .option_get_d, .option_some,
+   .option_is_some, .option_is_none, .list_length, .array_size, .list_is_empty,
+   .array_to_list]
 
 /-- The `opq` primitives whose host result is never `null` or `undefined`: all but those
 that pass an operand through. -/
 def opqSolid : Prim → Bool
-  | .panic_unless | .list_head_d | .array_get_d | .option_none | .option_get_d => false
+  | .panic_unless | .list_head_d | .array_get_d | .option_get_d => false
   | _ => true
+
+/-- The kinds an `opq` primitive's operands must have for its host value to be of the
+sequence kind `k` (`lst` or `jarr`): its host model gives a sequence of the kind of an
+operand, or always of one kind (`Host.lean`). -/
+def opqSeqArgs : Prim → Kind → Option (List Kind)
+  | .list_cons, .lst => some [.any, .lst]
+  | .list_cons, .jarr => some [.any, .jarr]
+  | .list_reverse, .lst => some [.lst]
+  | .list_reverse, .jarr => some [.jarr]
+  | .list_append, .lst => some [.lst, .any]
+  | .list_append, .jarr => some [.jarr, .jarr]
+  | .array_push, .jarr => some [.any, .any]
+  | .array_set, .jarr => some [.any, .any, .any]
+  | .list_range, .lst => some [.any]
+  | .list_replicate, .lst => some [.any, .any]
+  | .string_to_list, .lst => some [.any]
+  | .string_split_on, .lst => some [.any, .any]
+  | .array_to_list, .lst => some [.jarr]
+  | .array_to_list, .jarr => some [.lst]
+  | _, _ => none
 
 /-- The number of operands of each of `opqPrims`. -/
 def opqArity : Prim → Nat
   | .nat_repr | .int_repr | .string_length | .char_to_nat | .char_of_nat | .int_neg
   | .string_utf8_size | .string_singleton | .string_to_list | .string_of_list
-  | .list_reverse | .list_range => 1
+  | .list_reverse | .list_range | .option_some | .option_is_some | .option_is_none
+  | .list_length | .array_size | .list_is_empty | .array_to_list => 1
   | .panic_unless | .string_extract | .array_set | .array_get_d => 3
   | .string_get | .string_is_valid | .string_prev | .string_push | .char_lt | .char_le
   | .nat_max | .nat_min | .string_lt | .string_contains | .string_split_on | .list_head_d
@@ -201,6 +227,7 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
 def bigFits (k : Kind) (i : Int) : Bool :=
   match k with
   | .any | .solid => true
+  | .lst | .jarr => false
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
@@ -273,28 +300,25 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       | _ => false)
     | _ =>
       if decide (op = .int_of_nat) then chkEsK cx [k] [t] as else
-      if decide (op = .option_some) then Kind.solid.le k && chkEsK cx [.solid] [t] as else
       match strip t with
       | .bin o x y => Kind.solid.le k && (
         ((decide (binPrim op = some o) || (decide (op = .bool_and) && decide (o = .and)) || (decide (op = .bool_or) && decide (o = .or))) &&
-          chkEs cx [x, y] as) ||
-        -- `xs.length === 0`
-        (decide (op = .list_is_empty) && decide (o = .eqq) &&
-          (match x, y with
-           | .prop x' "length", .num 0 => chkEs cx [x'] as
-           | _, _ => false)))
+          chkEs cx [x, y] as))
       | .un .not x => Kind.solid.le k && (decide (op = .bool_not) && chkEs cx [x] as)
-      | .rt f xs => Kind.solid.le k && (
+      | .rt f xs => (Kind.solid.le k || (k == .lst && f == "nil")) && (
         ((rtPrim op == some f && xs.length == 2) ||
           ((decide (op = .int_to_nat) && f == "intToNat" || decide (op = .int_nat_abs) && f == "intNatAbs") &&
-            xs.length == 1)) && chkEs cx xs as)
-      | .opq op' xs _ => (k == .any || (Kind.solid.le k && opqSolid op)) && (decide (op = op') && opqPrims.any (· == op) &&
-        as.length == opqArity op && chkEs cx xs as)
+            xs.length == 1) ||
+          -- `rt.nil()`: the empty chain
+          (decide (op = .list_nil) && f == "nil" && xs.length == 0)) && chkEs cx xs as)
+      | .opq op' xs _ => decide (op = op') && opqPrims.any (· == op) && as.length == opqArity op &&
+        (((k == .any || (Kind.solid.le k && opqSolid op)) && chkEs cx xs as) ||
+         (match opqSeqArgs op k with
+          | some ks => chkEsK cx ks xs as
+          | none => false))
       | .index x i => k == .any && (
         ((decide (op = .prod_fst) && isNum 0 i) || (decide (op = .prod_snd) && isNum 1 i)) && chkEs cx [x] as)
-      | .bigintOf (.prop x "length") => Kind.solid.le k && (
-        (decide (op = .list_length) || decide (op = .array_size)) && chkEs cx [x] as)
-      | .arr [] => Kind.solid.le k && ((decide (op = .list_nil) || decide (op = .array_empty)) && chkEs cx [] as)
+      | .arr [] => (Kind.solid.le k || k == .jarr) && (decide (op = .array_empty) && chkEs cx [] as)
       | .asConst (.arr [x, y]) => Kind.solid.le k && (decide (op = .prod_mk) && chkEs cx [x, y] as)
       | .kv1 k' x => Kind.solid.le k && (
         ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&
@@ -320,6 +344,26 @@ def chkFs (cx : CCx) : List (String × TExpr) → List (String × Expr) → Bool
   | (n, t) :: ps, (m, e) :: fs => n == m && n != "tag_" && chkE cx .any t e && chkFs cx ps fs
   | _, _ => false
 end
+
+/-- An arm of the constructor `nm`. -/
+def armIs (nm : String) : Arm → Bool
+  | .mk c _ _ => c == nm
+
+/-- A `match` on a list held by the variable `x`, written as a test of its tag
+`x.tag === "nil"` (or `!==`, `o`). -/
+def listShape (sc : Expr) (mty : Ty) (c : TExpr) : Option (String × BinOp) :=
+  match sc, mty, c with
+  | .var x, .list _, .bin o (.tagOf (.id y)) (.str "nil") => if y == x then some (x, o) else none
+  | _, _, _ => none
+
+/-- The branches of a `match` on a list (`TS.lean`, `matchOn`): `if (x.tag === "nil") { nil }
+else { cons }`, either branch empty, or `if (x.tag !== "nil") { cons }` when the nil branch
+writes nothing. The tree blocks of the nil and the cons arms. -/
+def listBranches : BinOp → List TStmt → TElse → Option (List TStmt × List TStmt)
+  | .eqq, tn, .blk tc => some (tn, tc)
+  | .eqq, tn, .none => some (tn, [])
+  | .neq, tc, .none => some ([], tc)
+  | _, _, _ => none
 
 mutual
 /-- The tree statement `s` is the IR statement `st`. -/
@@ -360,20 +404,38 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
        | .un .not (.paren x), .none => chkE cx .any x c && chkB cx [] t && chkB cx tt e
        | _, _ => false)
     | _ => false
-  | .match_ sc mty arms dflt => match sc, mty, dflt, s with
-    | .var x, .named n _, none, .switch disc cs (.bad tn (.id y)) =>
-      match cx.types.get? n with
-      | some d =>
-        (match d with | .struct .. => false | _ => true) &&
-        tagsDistinct d && armsOk d x arms && armsCoherentC cx.types d arms &&
-        arms.all (fun | .mk _ bs _ => bs.all fun q => cx.kind q.2 == .any) &&
-        (match d, disc with
-         | .enum .., .id z => z == x
-         | .union .., .tagOf (.id z) => z == x
-         | _, _ => false) &&
-        tn == n.toString && y == x && chkArms cx x d cs arms
-      | none => false
-    | _, _, _, _ => false
+  | .match_ sc mty arms dflt => match s with
+    -- a list held by a variable of kind `lst` (an IR list, a chain): the arm the IR takes
+    -- for `nil` and for `cons`, else the default, is the branch of the tag
+    | .ifS c t1 te =>
+      match listShape sc mty c, dflt with
+      | some (x, o), none =>
+        match listBranches o t1 te with
+        | some (tn, tc) => cx.kind x == .lst && chkListArms cx x tn tc false false arms
+        | none => false
+      | some (x, o), some db =>
+        match listBranches o t1 te with
+        | some (tn, tc) =>
+          cx.kind x == .lst && chkListArms cx x tn tc false false arms &&
+          (arms.any (armIs "nil") || chkB cx tn db) &&
+          (arms.any (armIs "cons") || chkB cx tc db)
+        | none => false
+      | none, _ => false
+    | .switch disc cs (.bad tn (.id y)) => match sc, mty, dflt with
+      | .var x, .named n _, none =>
+        match cx.types.get? n with
+        | some d =>
+          (match d with | .struct .. => false | _ => true) &&
+          tagsDistinct d && armsOk d x arms && armsCoherentC cx.types d arms &&
+          arms.all (fun | .mk _ bs _ => bs.all fun q => cx.kind q.2 == .any) &&
+          (match d, disc with
+           | .enum .., .id z => z == x
+           | .union .., .tagOf (.id z) => z == x
+           | _, _ => false) &&
+          tn == n.toString && y == x && chkArms cx x d cs arms
+        | none => false
+      | _, _, _ => false
+    | _ => false
 
 /-- The names and values of a (simultaneous) assignment. -/
 def chkAs (cx : CCx) : List String → List TExpr → List (String × Expr) → Bool
@@ -395,6 +457,20 @@ def chkArms (cx : CCx) (x : String) (d : TypeDecl) : List (String × List TStmt)
       else rest.getLast? matches some .brk && chkB cx rest.dropLast b)) &&
     chkArms cx x d cs arms
   | _, _ => false
+
+/-- The arms of a `match` on a list against the branches `tn` (nil) and `tc` (cons): the
+first arm of each name (the one the IR takes; `seenN`, `seenC`: one came before) is its
+branch, the nil arm binding nothing and the cons arm its fields first (`lowerBinds`: no
+local named `x`, the head of kind `any`, the tail of kind `any` or `lst`). -/
+def chkListArms (cx : CCx) (x : String) (tn tc : List TStmt) : Bool → Bool → List Arm → Bool
+  | _, _, [] => true
+  | seenN, seenC, .mk c bs b :: arms =>
+    (if c == "nil" && !seenN then bs.isEmpty && chkB cx tn b
+     else if c == "cons" && !seenC then
+       bs.all (fun q => q.2 != x && (cx.kind q.2 == .any || (q.1 == "tail" && cx.kind q.2 == .lst))) &&
+       bindsOk x b bs (tc.take bs.length) && chkB cx (tc.drop bs.length) b
+     else true) &&
+    chkListArms cx x tn tc (seenN || c == "nil") (seenC || c == "cons") arms
 
 /-- The tree block `tb` is the IR block `b`. An IR `if` whose branches write nothing is
 left out of the tree (its condition has no effect). -/
@@ -421,41 +497,19 @@ def solidish (acc : List (String × Kind)) : Expr → Bool
   | .lit .unit => false
   | .lit _ | .construct .. => true
   | .prim op _ => (binPrim op).isSome || (rtPrim op).isSome ||
-    [Prim.option_some, .bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
+    [Prim.bool_not, .bool_and, .bool_or, .list_length, .array_size, .list_nil,
      .array_empty, .prod_mk, .except_ok, .except_error, .list_is_empty, .int_to_nat,
      .int_nat_abs].contains op || (opqPrims.contains op && opqSolid op)
   | _ => false
 
-mutual
-/-- Some expression of the block satisfies `f` (a search for `kindsOf`, not proved). -/
-partial def anyE (f : Expr → Bool) : Expr → Bool
-  | e@(.call _ as) | e@(.prim _ as) => f e || as.any (anyE f)
-  | e@(.apply g as) => f e || anyE f g || as.any (anyE f)
-  | e@(.field x _) => f e || anyE f x
-  | e@(.construct _ _ fs) => f e || fs.any (anyE f ·.2)
-  | e@(.lambda _ _ b) => f e || anyB f b
-  | e => f e
+/-- The kind of a parameter of type `t` (in a function with body `_b`, parameter `_n`):
+its type's (`paramKind`; options are tagged objects, so no parameter needs to be non-`null`). -/
+def paramKindIn (_b : List Stmt) (_n : String) (t : Ty) : Kind := paramKind t
 
-partial def anyB (f : Expr → Bool) (b : List Stmt) : Bool := b.any (anyS f)
-
-partial def anyS (f : Expr → Bool) : Stmt → Bool
-  | .let_ _ _ e | .var_ _ _ e | .return_ e => anyE f e
-  | .assign ts => ts.any (anyE f ·.2)
-  | .loop b => anyB f b
-  | .if_ c t e => anyE f c || anyB f t || anyB f e
-  | .match_ sc _ arms d => anyE f sc || arms.any (fun | .mk _ _ b => anyB f b) ||
-    (match d with | some b => anyB f b | none => false)
-  | _ => false
-end
-
-/-- The kind of a parameter `n` of type `t` in a function with body `b`: a fixed-width
-type's; `solid` when its type allows it (`solidTy`) and the body passes it to `some`
-(callers must then pass a non-`null` value); else `any`. -/
-def paramKindIn (b : List Stmt) (n : String) (t : Ty) : Kind :=
-  match paramKind t with
-  | .any => if solidTy t && anyB (fun | .prim .option_some [.var y] => y == n | _ => false) b
-    then .solid else .any
-  | k => k
+/-- The kinds of the fields an arm binds: the tail of a list is a chain of an IR list. -/
+def armKinds : Ty → List (String × String) → List (String × Kind)
+  | .list _, bs => bs.filterMap fun (f, l) => if f == "tail" then some (l, .lst) else none
+  | _, _ => []
 
 mutual
 /-- The kinds the bindings of a block give their variables, in order. -/
@@ -470,12 +524,12 @@ def kindsS (acc : List (String × Kind)) : Stmt → List (String × Kind)
   | .declare n t => acc ++ [(n, tyKind t)]
   | .loop b => kindsB acc b
   | .if_ _ t e => kindsB (kindsB acc t) e
-  | .match_ _ _ arms d => kindsArms (match d with | some b => kindsB acc b | none => acc) arms
+  | .match_ _ mty arms d => kindsArms mty (match d with | some b => kindsB acc b | none => acc) arms
   | _ => acc
 
-def kindsArms (acc : List (String × Kind)) : List Arm → List (String × Kind)
+def kindsArms (mty : Ty) (acc : List (String × Kind)) : List Arm → List (String × Kind)
   | [] => acc
-  | .mk _ _ b :: arms => kindsArms (kindsB acc b) arms
+  | .mk _ bs b :: arms => kindsArms mty (kindsB (acc ++ armKinds mty bs) b) arms
 end
 
 /-- The kinds of a declaration's parameters and result. -/
