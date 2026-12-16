@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Lean
 
 /-!
 # A hash map relabelled: its keys and values mapped, its layout kept
@@ -13,6 +14,16 @@ between keys (`KeyMap`). Each lemma below is one operation; they are proved
 once here, for any `φ`, and the denotation instantiates them per key type
 (Correctness/Transcription/Maps.lean).
 -/
+
+/-- A private constant of Std's hash map, by its module and its name: `expand`'s
+loop (`Raw₀.expand.go`, a `where` of `expand`) and its equations are private
+to Std.Data.DHashMap.Internal.Defs, and a private name is not an identifier. -/
+syntax "std_private%" ident ident : term
+
+open Lean Meta Elab Term in
+elab_rules : term
+  | `(std_private% $m:ident $n:ident) => do
+    mkConstWithFreshMVarLevels ((Name.mkNum (`_private ++ m.getId) 0) ++ n.getId)
 
 namespace Correctness.Transcription.MapRelabel
 
@@ -101,6 +112,17 @@ theorem relAL_foldl {δ : Type} (φ : α → α') (ψ : β → β') (f : δ → 
     rw [← h d a b] at this ⊢
     exact this
 
+/-- A fold over a relabelled bucket, from a related start, ends related. -/
+theorem relAL_foldl_sim {δ δ' : Type} (φ : α → α') (ψ : β → β') (R : δ → δ')
+    (f : δ' → α' → β' → δ') (g : δ → α → β → δ) (h : ∀ d a b, f (R d) (φ a) (ψ b) = R (g d a b)) :
+    ∀ (l : AssocList α (fun _ => β)) (d : δ), (relAL φ ψ l).foldl f (R d) = R (l.foldl g d)
+  | .nil, _ => rfl
+  | .cons a b l, d => by
+    have := relAL_foldl_sim φ ψ R f g h l (g d a b)
+    simp only [AssocList.foldl, AssocList.foldlM, relAL, Id.run, bind, pure] at this ⊢
+    rw [h d a b]
+    exact this
+
 theorem relAL_length (φ : α → α') (ψ : β → β') (l : AssocList α (fun _ => β)) :
     (relAL φ ψ l).length = l.length :=
   relAL_foldl φ ψ _ _ (fun _ _ _ => rfl) l 0
@@ -148,6 +170,76 @@ theorem map_uset {γ δ : Type} (f : γ → δ) (xs : Array γ) (i : USize) (v :
 section
 variable [BEq α] [Hashable α] [BEq α'] [Hashable α'] {φ : α → α'} {ψ : β → β'}
 
+/-- The bucket arrays of `expand`, relabelled. -/
+def relD (φ : α → α') (ψ : β → β') (d : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }) :
+    { d : Array (AssocList α' (fun _ => β')) // 0 < d.size } :=
+  ⟨d.1.map (relAL φ ψ), by simpa using d.2⟩
+
+theorem reinsertAux_rel (hh : ∀ a, hash (φ a) = hash a)
+    (d : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }) (a : α) (b : β) :
+    Raw₀.reinsertAux hash (relD φ ψ d) (φ a) (ψ b) = relD φ ψ (Raw₀.reinsertAux hash d a b) := by
+  obtain ⟨d, hd⟩ := d
+  have hI : (mkIdx (d.map (relAL φ ψ)).size (by simpa using hd) (hash (φ a))).1 = (mkIdx d.size hd (hash a)).1 :=
+    mkIdx_val (Array.size_map ..) (hh a)
+  have hb := bucket_rel hh d a (by simpa using hd) hd (f := relAL φ ψ)
+  apply Subtype.ext
+  simp only [Raw₀.reinsertAux, relD, map_uset, relAL]
+  simp only [Array.uset, hI]
+  congr 2
+  exact Array.getElem_map ..
+
+theorem expand_go_rel (hh : ∀ a, hash (φ a) = hash a) :
+    ∀ (i : Nat) (src : Array (AssocList α (fun _ => β))) (t : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }),
+    (std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go)
+        i (src.map (relAL φ ψ)) (relD φ ψ t) =
+      relD φ ψ ((std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go) i src t) := by
+  refine (std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go.induct) _ ?_ ?_
+  · intro i src t h es src' t' ih
+    simp only [es, src', t'] at ih
+    rw [std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go.eq_def,
+      std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go.eq_def]
+    have h' : i < (src.map (relAL φ ψ)).size := by simpa using h
+    simp only [h, h', dite_true]
+    have hs : (src.map (relAL φ ψ)).set i .nil h' = (src.set i .nil h).map (relAL φ ψ) := by
+      simp [Array.map_set, relAL]
+    have hf := relAL_foldl_sim φ ψ (relD φ ψ) (Raw₀.reinsertAux hash) (Raw₀.reinsertAux hash)
+      (fun d a b => reinsertAux_rel hh d a b) src[i] t
+    simp only [AssocList.foldl] at hf ⊢
+    rw [hs, Array.getElem_map, hf]
+    exact ih
+  · intro i src t h
+    rw [std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go.eq_def,
+      std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go.eq_def]
+    have h' : ¬ i < (src.map (relAL φ ψ)).size := by simpa using h
+    simp only [h, h', dite_false]
+
+theorem expand_rel (hh : ∀ a, hash (φ a) = hash a) (d : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }) :
+    Raw₀.expand (relD φ ψ d) = relD φ ψ (Raw₀.expand d) := by
+  obtain ⟨d, hd⟩ := d
+  have hr : (⟨(d.map (relAL φ ψ)).propagateMark (Array.replicate ((d.map (relAL φ ψ)).size * 2) AssocList.nil),
+      by simpa using Nat.mul_pos hd Nat.two_pos⟩ : { d : Array (AssocList α' (fun _ => β')) // 0 < d.size }) =
+      relD φ ψ ⟨d.propagateMark (Array.replicate (d.size * 2) AssocList.nil), by simpa using Nat.mul_pos hd Nat.two_pos⟩ := by
+    apply Subtype.ext
+    simp [relD, relAL]
+  simp only [Raw₀.expand, relD] at hr ⊢
+  rw [hr]
+  exact expand_go_rel (ψ := ψ) hh 0 d ⟨d.propagateMark (Array.replicate (d.size * 2) AssocList.nil), _⟩
+
+/-- `expandIfNecessary` on a relabelled `Raw₀`. -/
+theorem expandIfNecessary_rel (hh : ∀ a, hash (φ a) = hash a) (sz : Nat) (bs : Array (AssocList α (fun _ => β)))
+    (bs' : Array (AssocList α' (fun _ => β'))) (he : bs' = bs.map (relAL φ ψ))
+    (h1 : 0 < bs'.size) (h2 : 0 < bs.size) :
+    (Raw₀.expandIfNecessary ⟨⟨sz, bs'⟩, h1⟩).1 =
+      relabel φ ψ (Raw₀.expandIfNecessary ⟨⟨sz, bs⟩, h2⟩).1 := by
+  subst he
+  simp only [Raw₀.expandIfNecessary, Array.size_map]
+  split
+  · rfl
+  · have := expand_rel (ψ := ψ) hh ⟨bs, h2⟩
+    simp only [relD] at this
+    rw [this]
+    rfl
+
 theorem contains_rel (hφ : KeyMap φ) (sz : Nat) (bs : Array (AssocList α (fun _ => β)))
     (h1 : 0 < (bs.map (relAL φ ψ)).size) (h2 : 0 < bs.size) (a : α) :
     Raw₀.contains ⟨⟨sz, bs.map (relAL φ ψ)⟩, h1⟩ (φ a) = Raw₀.contains ⟨⟨sz, bs⟩, h2⟩ a := by
@@ -168,6 +260,25 @@ theorem getD_rel (hφ : KeyMap φ) (sz : Nat) (bs : Array (AssocList α (fun _ =
   show ((bs.map (relAL φ ψ))[(mkIdx (bs.map (relAL φ ψ)).size h1 (hash (φ a))).1]'(mkIdx _ h1 _).2).getD (φ a) (ψ d) =
     ψ ((bs[(mkIdx bs.size h2 (hash a)).1]'(mkIdx _ h2 _).2).getD a d)
   rw [bucket_rel hφ.hash_eq bs a h1 h2, relAL_getD hφ]
+
+theorem insert_rel (hφ : KeyMap φ) (sz : Nat) (bs : Array (AssocList α (fun _ => β)))
+    (h1 : 0 < (bs.map (relAL φ ψ)).size) (h2 : 0 < bs.size) (a : α) (b : β) :
+    (Raw₀.insert ⟨⟨sz, bs.map (relAL φ ψ)⟩, h1⟩ (φ a) (ψ b)).1 = relabel φ ψ (Raw₀.insert ⟨⟨sz, bs⟩, h2⟩ a b).1 := by
+  have hI : (mkIdx (bs.map (relAL φ ψ)).size h1 (hash (φ a))).1 = (mkIdx bs.size h2 (hash a)).1 :=
+    mkIdx_val (Array.size_map ..) (hφ.hash_eq a)
+  have hb := bucket_rel hφ.hash_eq bs a h1 h2 (f := relAL φ ψ)
+  have hc : AssocList.contains (φ a) ((bs.map (relAL φ ψ))[(mkIdx (bs.map (relAL φ ψ)).size h1 (hash (φ a))).1]'(mkIdx _ h1 _).2) =
+      AssocList.contains a (bs[(mkIdx bs.size h2 (hash a)).1]'(mkIdx _ h2 _).2) := by
+    rw [hb, relAL_contains hφ]
+  simp only [Raw₀.insert]
+  cases hk : AssocList.contains a (bs[(mkIdx bs.size h2 (hash a)).1]'(mkIdx _ h2 _).2)
+  · simp only [hc, hk, Bool.false_eq_true, ↓reduceIte]
+    apply expandIfNecessary_rel hφ.hash_eq
+    simp only [hb, map_uset, relAL]
+    simp only [Array.uset, hI]
+  · simp only [hc, hk, ↓reduceIte]
+    simp only [relabel, hb, relAL_replace hφ, map_uset]
+    simp only [relAL, Array.uset, hI]
 
 theorem erase_rel (hφ : KeyMap φ) (sz : Nat) (bs : Array (AssocList α (fun _ => β)))
     (h1 : 0 < (bs.map (relAL φ ψ)).size) (h2 : 0 < bs.size) (a : α) :
