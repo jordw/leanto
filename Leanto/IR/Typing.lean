@@ -169,7 +169,7 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
   | .panic, _, some a => some ([anyTy, a], a)
   | .panic_unless, [_, _, some a], _ => some ([.bool, anyTy, a], a)
   | .panic_unless, _, some a => some ([.bool, anyTy, a], a)
-  | .enum_eq, [some (.named n []), _], _ => bin (.named n []) .bool
+  | .enum_eq, [some (.named n []), _], _ | .enum_eq, [_, some (.named n [])], _ => bin (.named n []) .bool
   -- Bool
   | .bool_and, _, _ | .bool_or, _, _ | .bool_eq, _, _ => bin .bool .bool
   | .bool_not, _, _ => un .bool .bool
@@ -381,6 +381,7 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
     | .is_nan | .is_inf | .is_finite => un .float .bool
     | .to_string => un .float .string
     | .of_nat => un .nat .float
+    | .of_scientific => some ([.nat, .bool, .nat], .float)
     | .of_int => un .int .float
     | .to_bits => un .float (.uint 64)
     | .of_bits => un (.uint 64) .float
@@ -392,7 +393,6 @@ def primSig (op : Prim) (exp : Option Ty) (as : List (Option Ty)) : Option (List
     | .from_uint32 => un (.uint 32) .float | .from_uint64 => un (.uint 64) .float
     | .from_int8 => un (.sint 8) .float | .from_int16 => un (.sint 16) .float
     | .from_int32 => un (.sint 32) .float | .from_int64 => un (.sint 64) .float
-    | _ => none
   -- fixed width
   | .uint b o, _, _ =>
     if !isWidth b then none else
@@ -487,9 +487,22 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
       | _ => throw s!"field {f} of {n}, not a structure"
     | t, f => throw s!"field {f} of a {t.text}"
   | .construct ty c args => do
-    let targs : List Ty := match exp with
-      | some (.named n as) => if n == ty then as else []
+    let ps : List String := match E.types[ty]? with
+      | some (.struct _ ps _) | some (.union _ ps _) => ps
       | _ => []
+    let given : Option (List Ty) := match exp with
+      | some (.named n as) => if n == ty then some as else none
+      | _ => none
+    let targs ← match given with
+      | some as => pure as
+      | none =>
+        -- no type expected of it: its type arguments as its fields fix them
+        if ps.isEmpty then pure [] else do
+          let some fs0 := ctorFields E (.named ty (ps.map Ty.var)) c | throw s!"constructor {c} of {ty}"
+          let σ ← unifyFields E Γ fs0 args []
+          ps.mapM fun p => match σ.lookup p with
+            | some t => pure t
+            | none => throw s!"constructor {c} of {ty}: its type argument {p} is not fixed by its fields"
     let some fs := ctorFields E (.named ty targs) c | throw s!"constructor {c} of {ty}"
     if (args.map (·.1)) != (fs.map (·.1)) then
       if !(args.length == fs.length && fs.all fun (n, _) => args.any (·.1 == n)) then
@@ -500,6 +513,14 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     -- the evaluator binds `env ++ bound`: the captured locals first
     checkBlock E (Γ ++ ps) r body
     pure (.fn (ps.map (·.2)) r)
+
+/-- `σ` extended so that each field's declared type is its value's. -/
+def unifyFields (E : Env) (Γ : Cx) (fs : List (String × Ty)) : List (String × Expr) → List (String × Ty) → TyM (List (String × Ty))
+  | [], σ => pure σ
+  | (n, e) :: rest, σ =>
+    match fs.lookup n, infer E Γ none e with
+    | some t, .ok s => unifyFields E Γ fs rest ((unify σ t s).getD σ)
+    | _, _ => unifyFields E Γ fs rest σ
 
 /-- The first operand whose type cannot be inferred for a reason other than a
 missing expected type, with that reason. -/
