@@ -2,6 +2,7 @@ import Correctness.Runtime.RustStd
 import Correctness.Runtime.RustStr
 import Correctness.Runtime.RustFmt
 import Correctness.EndToEnd.RustUInt
+import Correctness.EndToEnd.RustSInt
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RustPrims
 
@@ -64,6 +65,9 @@ namespace Correctness.EndToEnd
 set_option maxHeartbeats 1000000
 
 open Leanto.IR Leanto.IR.Eval Leanto.EndToEnd Correctness.Eval Correctness.EndToEnd.UInt
+open Correctness.EndToEnd.SInt (RsRng hostWrapS hostSDiv hostSMod sops_some sops_ofInt_any sops_add sops_sub sops_mul
+  sops_div sops_mod sops_lt sops_le sops_neg sint_add_run sint_sub_run sint_mul_run sint_div_run sint_mod_run
+  sint_eq_run sint_lt_run sint_le_run sint_neg_run sint_of_nat_run sint_to_sint_run)
 open Correctness.Runtime.Rust Correctness.Runtime.RustStd Correctness.Runtime.RustStr
   Correctness.Runtime.RustFmt
 open Lean (Name)
@@ -475,6 +479,53 @@ def RustLinkF : FloatPrim → Prop
   | .is_inf => RFPred .is_inf rsFloatIsInf
   | _ => False
 
+/-! ### Signed fixed-width operations (`iN`), at the widths the IR evaluates -/
+
+-- model: `n.to_i8_wrapping()` ... `to_i64_wrapping()` of a `Nat` (the runtime's, Correctness/Runtime/Rust.lean).
+def hostIWrap (w : Nat) (a : N) : Int :=
+  if w = 8 then a.toI8Wrapping else if w = 16 then a.toI16Wrapping
+  else if w = 32 then a.toI32Wrapping else a.toI64Wrapping
+
+/-- A binary `sintN` primitive is the host's `f` (on operands in range). -/
+def RSBin (w : Nat) (op : String) (f : Int → Int → Int) : Prop :=
+  wOk w → ∀ (a b : Int), RsRng w a → RsRng w b → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint w op) [.sint w a, .sint w b]) p s = .ok (v, s') → v = .sint w (f a b)
+
+/-- A `sintN` comparison is the host's `f`. -/
+def RSRel (w : Nat) (op : String) (f : Int → Int → Bool) : Prop :=
+  wOk w → ∀ (a b : Int), RsRng w a → RsRng w b → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint w op) [.sint w a, .sint w b]) p s = .ok (v, s') → v = .bool (f a b)
+
+/-- `sintN_to_sintT` is `a as iT`. -/
+def RSConv (w t : Nat) (op : String) : Prop :=
+  wOk w → wOk t → ∀ (a : Int), RsRng w a → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+    (s s' : EvalState) (v : Val),
+    runM (evalPrim ap (.sint w op) [.sint w a]) p s = .ok (v, s') → v = .sint t (hostWrapS t a)
+
+/-- The link of a signed fixed-width primitive. -/
+def RustLinkS (w : Nat) : String → Prop
+  | "add" => RSBin w "add" (fun a b => hostWrapS w (a + b))
+  | "sub" => RSBin w "sub" (fun a b => hostWrapS w (a - b))
+  | "mul" => RSBin w "mul" (fun a b => hostWrapS w (a * b))
+  | "div" => RSBin w "div" (hostSDiv w)
+  | "mod" => RSBin w "mod" (hostSMod w)
+  | "eq" => RSRel w "eq" (fun a b => decide (a = b))
+  | "lt" => RSRel w "lt" (fun a b => decide (a < b))
+  | "le" => RSRel w "le" (fun a b => decide (a ≤ b))
+  | "neg" => wOk w → ∀ (a : Int), RsRng w a → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap (.sint w "neg") [.sint w a]) p s = .ok (v, s') →
+      v = .sint w (hostWrapS w (-a))
+  | "of_nat" => wOk w → ∀ (a : N), a.Ok → ∀ (ap : Val → List Val → EvalM Val) (p : Program)
+      (s s' : EvalState) (v : Val), runM (evalPrim ap (.sint w "of_nat") [.nat a.val]) p s = .ok (v, s') →
+      v = .sint w (hostIWrap w a)
+  | "to_sint8" => RSConv w 8 "to_sint8"
+  | "to_sint16" => RSConv w 16 "to_sint16"
+  | "to_sint32" => RSConv w 32 "to_sint32"
+  | "to_sint64" => RSConv w 64 "to_sint64"
+  | _ => False
+
 /-- The link of each primitive (`False` for one not linked). -/
 def RustLink : Prim → Prop
   | .nat_add => NatBin .nat_add natAdd
@@ -734,6 +785,7 @@ def RustLink : Prim → Prop
       runM (evalPrim ap .string_intercalate [.str sep, .list (xs.map Val.str)]) p s = .ok (v, s') →
       v = .str (strIntercalate sep xs)
   | .float op => RustLinkF op
+  | .sint w op => RustLinkS w op
   | _ => False
 
 /-! ## The arms, from an ok run of `evalPrim` -/
@@ -1702,6 +1754,142 @@ theorem link_string_intercalate : RustLink .string_intercalate := by
   have h := evalPrim_ok _ _ _ _ _ _ _ h
   rw [string_intercalate_run] at h
   rw [← (Prod.mk.inj (Except.ok.inj h)).1, strIntercalate_spec]
+theorem link_sint_add (w : Nat) : RustLink (.sint w "add") := by
+  show RSBin w "add" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_add_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_add hw ho ha hb]
+
+theorem link_sint_sub (w : Nat) : RustLink (.sint w "sub") := by
+  show RSBin w "sub" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_sub_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_sub hw ho ha hb]
+
+theorem link_sint_mul (w : Nat) : RustLink (.sint w "mul") := by
+  show RSBin w "mul" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_mul_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_mul hw ho ha hb]
+
+theorem link_sint_div (w : Nat) : RustLink (.sint w "div") := by
+  show RSBin w "div" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_div_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_div hw ho ha hb]
+
+theorem link_sint_mod (w : Nat) : RustLink (.sint w "mod") := by
+  show RSBin w "mod" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_mod_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_mod hw ho ha hb]
+
+theorem link_sint_lt (w : Nat) : RustLink (.sint w "lt") := by
+  show RSRel w "lt" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_lt_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_lt hw ho ha hb]
+
+theorem link_sint_le (w : Nat) : RustLink (.sint w "le") := by
+  show RSRel w "le" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_le_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_le hw ho ha hb]
+
+theorem link_sint_eq (w : Nat) : RustLink (.sint w "eq") := by
+  show RSRel w "eq" _
+  intro hw a b ha hb ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_eq_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1]
+
+theorem link_sint_neg (w : Nat) : RustLink (.sint w "neg") := by
+  show wOk w → _
+  intro hw a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_neg_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_neg hw ho ha]
+
+theorem hostIWrap_eq {w : Nat} (hw : wOk w) {a : N} (ha : a.Ok) :
+    hostIWrap w a = hostWrapS w (Int.ofNat a.val) := by
+  rcases Correctness.EndToEnd.SInt.rng_wOk hw with rfl | rfl | rfl | rfl
+  · rw [show hostIWrap 8 a = a.toI8Wrapping by simp [hostIWrap]]
+    rw [N.toI8Wrapping_spec ha, Int8.toInt_ofNat']
+    unfold hostWrapS
+    simp only [Int8.size]
+    rfl
+  · rw [show hostIWrap 16 a = a.toI16Wrapping by simp [hostIWrap]]
+    rw [N.toI16Wrapping_spec ha, Int16.toInt_ofNat']
+    unfold hostWrapS
+    simp only [Int16.size]
+    rfl
+  · rw [show hostIWrap 32 a = a.toI32Wrapping by simp [hostIWrap]]
+    rw [N.toI32Wrapping_spec ha, Int32.toInt_ofNat']
+    unfold hostWrapS
+    simp only [Int32.size]
+    rfl
+  · rw [show hostIWrap 64 a = a.toI64Wrapping by simp [hostIWrap]]
+    rw [N.toI64Wrapping_spec ha, Int64.toInt_ofNat']
+    unfold hostWrapS
+    simp only [Int64.size]
+    rfl
+
+theorem link_sint_of_nat (w : Nat) : RustLink (.sint w "of_nat") := by
+  show wOk w → _
+  intro hw a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some hw
+  rw [sint_of_nat_run hw ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any hw ho, hostIWrap_eq hw ha]
+
+theorem link_sint_to_sint8 (w : Nat) : RustLink (.sint w "to_sint8") := by
+  show RSConv w 8 "to_sint8"
+  intro hw ht a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some ht
+  rw [show "to_sint8" = s!"to_sint{8}" from rfl, sint_to_sint_run hw ht ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any ht ho]
+
+theorem link_sint_to_sint16 (w : Nat) : RustLink (.sint w "to_sint16") := by
+  show RSConv w 16 "to_sint16"
+  intro hw ht a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some ht
+  rw [show "to_sint16" = s!"to_sint{16}" from rfl, sint_to_sint_run hw ht ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any ht ho]
+
+theorem link_sint_to_sint32 (w : Nat) : RustLink (.sint w "to_sint32") := by
+  show RSConv w 32 "to_sint32"
+  intro hw ht a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some ht
+  rw [show "to_sint32" = s!"to_sint{32}" from rfl, sint_to_sint_run hw ht ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any ht ho]
+
+theorem link_sint_to_sint64 (w : Nat) : RustLink (.sint w "to_sint64") := by
+  show RSConv w 64 "to_sint64"
+  intro hw ht a ha ap p s s' v h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  obtain ⟨o, ho⟩ := sops_some ht
+  rw [show "to_sint64" = s!"to_sint{64}" from rfl, sint_to_sint_run hw ht ho] at h
+  rw [← (Prod.mk.inj (Except.ok.inj h)).1, sops_ofInt_any ht ho]
+
 
 theorem link_list_sum : RustLink .list_sum := by
   constructor
@@ -2411,6 +2599,25 @@ theorem rustLink_of_linked {op : Prim} (h : rustLinked op = true) : RustLink op 
     · exact link_uint_le w
     · exact link_uint_to_nat w
     · exact link_uint_of_nat w
+  case sint w op =>
+    have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨ op = "lt" ∨ op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32" ∨ op = "to_sint64" := by
+      simp [rustLinked, rustLinkedPrims] at h
+      grind
+    rcases hop with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact link_sint_add w
+    · exact link_sint_sub w
+    · exact link_sint_mul w
+    · exact link_sint_div w
+    · exact link_sint_mod w
+    · exact link_sint_eq w
+    · exact link_sint_lt w
+    · exact link_sint_le w
+    · exact link_sint_neg w
+    · exact link_sint_of_nat w
+    · exact link_sint_to_sint8 w
+    · exact link_sint_to_sint16 w
+    · exact link_sint_to_sint32 w
+    · exact link_sint_to_sint64 w
   case float op =>
     have hop : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .neg ∨ op = .abs ∨ op = .sqrt ∨ op = .floor ∨ op = .ceil ∨ op = .eq ∨ op = .lt ∨ op = .le ∨ op = .is_nan ∨ op = .is_inf ∨ op = .to_bits ∨ op = .of_bits ∨ op = .from_uint8 ∨ op = .from_uint16 ∨ op = .from_uint32 ∨ op = .from_uint64 ∨ op = .from_int8 ∨ op = .from_int16 ∨ op = .from_int32 ∨ op = .from_int64 := by
       cases op <;> simp [rustLinked, rustLinkedPrims] at h ⊢
