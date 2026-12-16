@@ -269,4 +269,22 @@ theorem evalD_mapsOk [EquivBEq Key] [LawfulHashable Key] : ∀ d, EvalOk d
     exact ⟨step_evalExprD ih, step_callFnD ih, step_applyValD ih, step_runBodyD ih,
       step_scopedBlockD ih, step_execBlockD ih, step_execStmtD ih, step_runLoopD ih⟩
 
+/-- **The evaluator keeps `MapsOk`.** A call whose arguments are `MapsOk`
+(for the denotation's arguments: `encs_ok`) returns a `MapsOk` value: every map
+inside it, however deeply nested, is well formed, and so is every map inside
+its values. The key laws are instance arguments: `EquivBEq Key` and
+`LawfulHashable Key` (the hand-written `Key.beq`'s, proved elsewhere). -/
+theorem evalCall_mapsOk [EquivBEq Key] [LawfulHashable Key] (p : Program) (f : Lean.Name)
+    (args : List Val) (fuel : Nat) (ha : ∀ a ∈ args, MapsOk a) {v : Val}
+    (h : evalCall p f args fuel = .ok v) : MapsOk v := by
+  unfold evalCall at h
+  split at h
+  · cases h
+  · rename_i d _
+    split at h
+    · rename_i v' s hr
+      cases h
+      exact (evalD_mapsOk (depthBound p fuel)).2.1 d args ha p { fuel } v' s hr
+    · cases h
+
 end Correctness.Eval.MapsOk
