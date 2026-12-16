@@ -2,7 +2,7 @@ import Correctness.Target.TS.ListMatch
 import Correctness.Target.TS.Mono
 
 /-!
-# Link 3, TypeScript: `listMap` and `listFoldl` with an arrow written in place
+# Link 3, TypeScript: runtime functions with an arrow written in place
 
 `rt.listMap((x) => body, xs)` and `rt.listFoldl((a, x) => body, init, xs)` (a `hof` node of
 `Leanto/Backend/TSAst.lean`) stand for the IR's `list_map` and `list_foldl` applied to a lambda
@@ -23,7 +23,10 @@ environment has a parameter's name: the checker gives a lambda's parameters the 
 * `REnvK.retarget`, `REnvK.append`: the relation of environments under the body's kinds;
 * `apply_ret_inv`: an IR application of a closure whose body is one `return` runs the
   returned expression in the captured environment followed by the parameters;
-* `mapCells_chain`, `foldCells_chain`: the runtime loops over a chain are `mapM`, `foldlM`.
+* `mapCells_chain`, `foldCells_chain`: the runtime loops over a chain are `mapM`, `foldlM`;
+* `post_elems`: the IR's loops that read each application's result (`decideAll`'s `boolOf`,
+  `list_filter_map`'s `optOf`); `allCells_bools`, `anyCells_bools`, `findCells_bools`,
+  `filterL_bools`, `filterMapL_opts`: the runtime's loops over the same results.
 -/
 
 namespace Correctness.Target.TS.K
@@ -279,5 +282,204 @@ theorem fold_elems {d : Nat} {fn : Val} {ka : Kind} {F : Nat → TVal → TVal �
     refine ⟨max n N, tv, fun m hm => ?_, hv⟩
     rw [List.foldlM_cons, mono n m tacc th tw (by omega) hn]
     exact hN m (by omega)
+
+/-! ## `listAll`, `listAny`, `listFind`, `listFilter`, `listFilterMap` -/
+
+/-- `R` relates the lists element by element. -/
+inductive Pw {α β : Type} (R : α → β → Prop) : List α → List β → Prop
+  | nil : Pw R [] []
+  | cons {a : α} {b : β} {as : List α} {bs : List β} : R a b → Pw R as bs → Pw R (a :: as) (b :: bs)
+
+/-- A loop of the IR applying a closure to each element and then reading its result (`post`:
+`boolOf`, `optOf`): each application represented by `F` at some depth, each read result
+related to the host value by `R`. -/
+theorem post_elems {β : Type} {d : Nat} {fn : Val} {F : Nat → TVal → Option TVal}
+    {post : Val → EvalM β} {R : β → TVal → Prop}
+    (mono : ∀ n m th tw, n ≤ m → F n th = some tw → F m th = some tw)
+    (step : ∀ y th s1 s2 w, Rep ty y th → runM (applyValD d fn [y]) p s1 = .ok (w, s2) →
+      ∃ n tw, F n th = some tw ∧ Rep ty w tw)
+    (hpost : ∀ w tw s1 s2 b, Rep ty w tw → runM (post w) p s1 = .ok (b, s2) → R b tw) :
+    ∀ {ys : List Val} {tys : List TVal}, RepL ty ys tys → ∀ {s s' : EvalState} {bs : List β},
+      runM (ys.mapM fun y => do post (← applyValD d fn [y])) p s = .ok (bs, s') →
+      ∃ N tws, (∀ m, N ≤ m → tys.mapM (F m) = some tws) ∧ Pw R bs tws
+  | _, _, .nil, s, s', bs, h => by
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h
+    exact ⟨0, [], fun _ _ => rfl, .nil⟩
+  | _, _, .cons (v := y) (t := th) hy hrest, s, s', bs, h => by
+    rw [List.mapM_cons] at h
+    obtain ⟨b, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+    obtain ⟨bs', s2, h3, h4⟩ := runM_bind_inv _ _ _ _ _ _ h2
+    obtain ⟨rfl, -⟩ := runM_pure_ok' h4
+    obtain ⟨w, s3, h5, h6⟩ := runM_bind_inv _ _ _ _ _ _ h1
+    obtain ⟨n, tw, hn, hw⟩ := step y th s s3 w hy h5
+    obtain ⟨N, tws, hN, hws⟩ := post_elems mono step hpost hrest h3
+    refine ⟨max n N, tw :: tws, fun m hm => ?_, .cons (hpost w tw _ _ b hw h6) hws⟩
+    rw [List.mapM_cons, mono n m th tw (by omega) hn, hN m (by omega)]
+    rfl
+
+theorem boolOf_inv {w : Val} {s s' : EvalState} {b : Bool}
+    (h : runM (boolOf w) p s = .ok (b, s')) : w = .bool b := by
+  unfold boolOf at h
+  split at h
+  · obtain ⟨rfl, -⟩ := runM_pure_ok' h; rfl
+  · exact (runM_failWith_ne h).elim
+
+theorem optOf_inv {w : Val} {s s' : EvalState} {o : Option Val}
+    (h : runM (optOf w) p s = .ok (o, s')) : w = .opt o := by
+  unfold optOf at h
+  split at h
+  · obtain ⟨rfl, -⟩ := runM_pure_ok' h; rfl
+  · exact (runM_failWith_ne h).elim
+
+theorem Rep.bool_inv {b : Bool} {t : TVal} (h : Rep ty (.bool b) t) : t = .bool b := by
+  cases h; rfl
+
+theorem pw_bool {bs : List Bool} {tws : List TVal}
+    (h : Pw (fun b tw => tw = TVal.bool b) bs tws) : tws = bs.map .bool := by
+  induction h with
+  | nil => rfl
+  | cons h _ ih => subst h; simp [ih]
+
+theorem allCells_bools (f : TVal → Option TVal) :
+    ∀ (tys : List TVal) (bs : List Bool), tys.mapM f = some (bs.map .bool) →
+      allCells f (chainOf tys) = some (bs.all id)
+  | [], bs, h => by
+    cases bs with
+    | nil => simp [chainOf, allCells]
+    | cons => simp at h
+  | t :: tys, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨w, hw, ws, hws, he⟩ := h
+    cases bs with
+    | nil => simp at he
+    | cons b bs =>
+      simp only [List.map_cons, List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      simp only [chainOf, allCells, hw, Option.bind_eq_bind, Option.bind_some]
+      cases b
+      · simp
+      · simp [allCells_bools f tys bs hws]
+
+theorem anyCells_bools (f : TVal → Option TVal) :
+    ∀ (tys : List TVal) (bs : List Bool), tys.mapM f = some (bs.map .bool) →
+      anyCells f (chainOf tys) = some (bs.any id)
+  | [], bs, h => by
+    cases bs with
+    | nil => simp [chainOf, anyCells]
+    | cons => simp at h
+  | t :: tys, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨w, hw, ws, hws, he⟩ := h
+    cases bs with
+    | nil => simp at he
+    | cons b bs =>
+      simp only [List.map_cons, List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      simp only [chainOf, anyCells, hw, Option.bind_eq_bind, Option.bind_some]
+      cases b
+      · simp [anyCells_bools f tys bs hws]
+      · simp
+
+theorem findCells_bools (f : TVal → Option TVal) :
+    ∀ {ys : List Val} {tys : List TVal}, RepL ty ys tys → ∀ (bs : List Bool),
+      tys.mapM f = some (bs.map .bool) →
+      ∃ tv, findCells f (chainOf tys) = some tv ∧
+        Rep ty (.opt ((ys.zip bs).find? (·.2) |>.map (·.1))) tv
+  | _, _, .nil, bs, h => by
+    cases bs with
+    | nil => exact ⟨.obj (some "none") [], by simp [chainOf, findCells], by simpa using Rep.optNone⟩
+    | cons => simp at h
+  | _, _, .cons (v := y) (t := t) hy hrest, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨w, hw, ws, hws, he⟩ := h
+    cases bs with
+    | nil => simp at he
+    | cons b bs =>
+      simp only [List.map_cons, List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      simp only [chainOf, findCells, hw, Option.bind_eq_bind, Option.bind_some]
+      cases b
+      · simpa using findCells_bools f hrest bs hws
+      · exact ⟨_, rfl, by simpa using Rep.optSome hy⟩
+
+theorem filterL_bools (f : TVal → Option TVal) :
+    ∀ {ys : List Val} {tys : List TVal}, RepL ty ys tys → ∀ (bs : List Bool),
+      tys.mapM f = some (bs.map .bool) →
+      ∃ tzs, filterL f tys = some tzs ∧
+        RepL ty ((ys.zip bs).filter (·.2) |>.map (·.1)) tzs
+  | _, _, .nil, bs, h => by
+    cases bs with
+    | nil => exact ⟨[], by simp [filterL], by simpa using RepL.nil⟩
+    | cons => simp at h
+  | _, _, .cons (v := y) (t := t) hy hrest, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨w, hw, ws, hws, he⟩ := h
+    cases bs with
+    | nil => simp at he
+    | cons b bs =>
+      simp only [List.map_cons, List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      obtain ⟨tzs, hz, hr⟩ := filterL_bools f hrest bs hws
+      simp only [filterL, hw, Option.bind_eq_bind, Option.bind_some]
+      cases b
+      · exact ⟨tzs, hz, by simpa using hr⟩
+      · exact ⟨t :: tzs, by simp [hz], by simpa using RepL.cons hy hr⟩
+
+theorem filterMapL_opts (f : TVal → Option TVal) :
+    ∀ (tys : List TVal) {rs : List (Option Val)} {tws : List TVal},
+      Pw (fun o tw => Rep ty (.opt o) tw) rs tws → tys.mapM f = some tws →
+      ∃ tzs, filterMapL f tys = some tzs ∧ RepL ty (rs.filterMap id) tzs
+  | [], _, _, hr, h => by
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h
+    cases hr
+    exact ⟨[], by simp [filterMapL], RepL.nil⟩
+  | t :: tys, _, _, hr, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨w, hw, ws, hws, rfl⟩ := h
+    cases hr with
+    | cons hrw hrest =>
+    obtain ⟨tzs, hz, hrz⟩ := filterMapL_opts f tys hrest hws
+    simp only [filterMapL, hw, Option.bind_eq_bind, Option.bind_some]
+    cases hrw with
+    | optNone => exact ⟨tzs, hz, by simpa using hrz⟩
+    | optSome hv => exact ⟨_ :: tzs, by simp only [hz]; rfl, by simpa using RepL.cons hv hrz⟩
+
+theorem mapM_some : ∀ (l : List TVal), l.mapM some = some l
+  | [] => rfl
+  | x :: l => by simp [List.mapM_cons, mapM_some l]
+
+theorem listAllT_chain (f : TVal → Option TVal) (ts : List TVal) :
+    listAllT f (chainOf ts) = (allCells f (chainOf ts)).map .bool := by
+  cases ts <;> rfl
+
+theorem listAnyT_chain (f : TVal → Option TVal) (ts : List TVal) :
+    listAnyT f (chainOf ts) = (anyCells f (chainOf ts)).map .bool := by
+  cases ts <;> rfl
+
+theorem listFindT_chain (f : TVal → Option TVal) (ts : List TVal) :
+    listFindT f (chainOf ts) = findCells f (chainOf ts) := by
+  cases ts <;> rfl
+
+theorem listFilterT_chain (f : TVal → Option TVal) (ts : List TVal) :
+    listFilterT f (chainOf ts) = (filterL f ts).map chainOf := by
+  have : listFilterT f (chainOf ts) =
+      (mapCells some (chainOf ts)).bind fun ys => (filterL f ys).bind fun zs => some (chainOf zs) := by
+    cases ts <;> rfl
+  rw [this, mapCells_chain, mapM_some, Option.bind_some]
+  cases filterL f ts <;> rfl
+
+theorem listFilterMapT_chain (f : TVal → Option TVal) (ts : List TVal) :
+    listFilterMapT f (chainOf ts) = (filterMapL f ts).map chainOf := by
+  have : listFilterMapT f (chainOf ts) =
+      (mapCells some (chainOf ts)).bind fun ys => (filterMapL f ys).bind fun zs => some (chainOf zs) := by
+    cases ts <;> rfl
+  rw [this, mapCells_chain, mapM_some, Option.bind_some]
+  cases filterMapL f ts <;> rfl
 
 end Correctness.Target.TS.K

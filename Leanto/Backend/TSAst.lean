@@ -112,9 +112,9 @@ inductive TExpr where
   | app (f : TExpr) (args : List TExpr)
   /-- `(a: T, _b: U): R => { body }`: an arrow function with a block body. -/
   | lamB (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : List TStmt)
-  /-- `rt.f((a: T, ...): R => body, args)`: a runtime function whose first operand is an
-  arrow function with an expression body written in place (`listMap`, `listFoldl`); the text
-  is that of `rt f (lam ps used ret body :: args)`. The tree evaluator runs `body` for each
+  /-- `rt.f((a: T, ...): R => body, args)`: a runtime function whose function operand is an
+  arrow function with an expression body written in place (`hofFirst`: the first operand;
+  `hofLast`: the last); the text is that of `rt f (hofArgs f (lam ps used ret body) args)`. The tree evaluator runs `body` for each
   element in the environment of the call (`Correctness/Target/TS/Sem.lean`), with no
   function value. -/
   | hof (f : String) (ps : List (String × Ty)) (used : List Bool) (ret : Ty) (body : TExpr)
@@ -174,5 +174,15 @@ structure TFn where
   /-- The parameters the body reads (the others are printed `_`-prefixed). -/
   used : List String
   body : List TStmt
+
+/-- The runtime functions whose first operand is the arrow of a `hof` node. -/
+def hofFirst : List String := ["listMap", "listFoldl", "listFilter", "listFilterMap", "listFind", "optionMapT"]
+
+/-- The runtime functions whose last operand is the arrow of a `hof` node. -/
+def hofLast : List String := ["listAll", "listAny"]
+
+/-- The operands of a `hof` node's call, the arrow `lam` in its place. -/
+def hofArgs (f : String) (lam : TExpr) (args : List TExpr) : List TExpr :=
+  if hofLast.contains f then args ++ [lam] else lam :: args
 
 end Leanto.Backend.TS.Ast
