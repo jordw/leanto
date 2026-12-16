@@ -107,6 +107,20 @@ theorem nat_min_eq (a b : Nat) : Nat.min a b = min a b := rfl
 
 theorem nat_max_eq (a b : Nat) : Nat.max a b = max a b := rfl
 
+/-- The transcription's `get!Internal` (the function `list_get_bang`
+stands for) is the source's `xs[i]!`. -/
+theorem array_get!Internal {α : Type u} [Inhabited α] (xs : Array α) (i : Nat) :
+    xs.get!Internal i = xs[i]! := rfl
+
+theorem list_get!Internal {α : Type u} [Inhabited α] (xs : List α) (i : Nat) :
+    xs.get!Internal i = xs[i]! := rfl
+
+/-- A string interpolation's pieces: `toString` of a `String` is itself, and
+the transcription's `String.append` is the source's `++`. -/
+theorem string_toString (s : String) : toString s = s := rfl
+
+theorem string_append_eq (a b : String) : a.append b = a ++ b := rfl
+
 /-- One step of a loop that `G` continues: `done` ends it, `yield` goes on at `i + 1`. -/
 def loopNext {β : Type u} (G : Nat → β → β) (i : Nat) : ForInStep β → β
   | .done c => c

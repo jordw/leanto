@@ -82,7 +82,9 @@ def normalLemmas : List Name := [
   ``Nat.isValidChar, `Correctness.Validate.Hints.string_toListImpl,
   `Correctness.Validate.Hints.array_dite_getElem?, `Correctness.Validate.Hints.list_dite_getElem?,
   `Correctness.Validate.Hints.array_isEqv_decide, `Correctness.Validate.Hints.array_beq_isEqv,
-  `Correctness.Validate.Hints.nat_min_eq, `Correctness.Validate.Hints.nat_max_eq]
+  `Correctness.Validate.Hints.nat_min_eq, `Correctness.Validate.Hints.nat_max_eq,
+  `Correctness.Validate.Hints.array_get!Internal, `Correctness.Validate.Hints.list_get!Internal,
+  `Correctness.Validate.Hints.string_toString, `Correctness.Validate.Hints.string_append_eq]
 
 /-- Core functions a rung never unfolds: the logic every transcription shares,
 whose unfolding only turns `a && b` into a `match`. -/
@@ -241,12 +243,14 @@ def tactics (f g : Name) (arity : Nat) (lemmas : List String) (unfolds : List Na
     rungs := rungs ++ [
       s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); (try rfl); done",
       s!"unfold {fs} {gs}; {unfold}; symm; repeat' ({close})"]
-    -- the same lambdas written two ways (a `match`'s arms in another order,
-    -- under `Array.all`): `leanto_lambdas` (Correctness/Validate/Align.lean)
-    -- proves each pair equal inside, at every depth
+    -- the same `match` with its arms in another order, which `rfl` does not
+    -- see through: split, and the other side rewritten by the case's
+    -- equation; or under lambdas (`Array.all`): `leanto_lambdas`
+    -- (Correctness/Validate/Align.lean) does that inside, at every depth
     if lambdas then
       rungs := rungs ++ [
-        s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); leanto_lambdas"]
+        s!"unfold {fs} {gs}; {unfold}; (try simp_all [{normSet}]); " ++
+        "first | (split <;> (rename_i h; simp only [h]); done) | leanto_lambdas"]
     if arity > 0 then
       rungs := rungs ++ [
         s!"{fi} <;> (try unfold {gs}) <;> {unfold} <;> symm <;> repeat' ({close})"]
