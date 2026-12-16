@@ -65,6 +65,6 @@ def keys : List Key :=
 #guard keys.all fun a => keys.all fun b => (a == b) == (toD a == toD b)
 -- the set is not trivially equal or unequal
 #guard (keys.flatMap fun a => keys.filter fun b => a == b).length == keys.length
-#guard keys.length > 40
+#guard keys.length == 55
 
 end KeyBeqTest
