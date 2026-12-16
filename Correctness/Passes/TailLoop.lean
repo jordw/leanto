@@ -373,11 +373,10 @@ theorem shiftS_back (s : EvalState) (K : Nat) : { shiftS s K with fuel := s.fuel
   cases s; rfl
 
 theorem shiftS_inj {s t : EvalState} {K : Nat} (h : shiftS s K = shiftS t K) : s = t := by
-  have hf : s.fuel = t.fuel := by
-    have := congrArg EvalState.fuel h
-    simp only [shiftS] at this
-    omega
-  rw [← shiftS_back s K, ← shiftS_back t K, h, hf]
+  cases s; cases t
+  have := congrArg EvalState.fuel h
+  simp only [shiftS] at this
+  congr; omega
 
 theorem assignVar_run (env : Env) (n : String) (v : Val) (p : Program) (s : EvalState)
     (h : n ∈ env.map Prod.fst) : runM (assignVar env n v) p s = .ok (assignVar.go n v env, s) := by
