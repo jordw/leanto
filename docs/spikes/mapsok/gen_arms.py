@@ -48,7 +48,7 @@ def arm(name, pat):
 '''
 # Proved by hand in Correctness/Eval/MapsOkArmsHand.lean (mo_go times out on them).
 HAND = {'arm_map_alter', 'arm_map_alter_boxed', 'arm_map_modify', 'arm_map_insert_many',
-        'arm_map_of_list', 'arm_set_insert_many'}
+        'arm_map_of_list', 'arm_set_insert_many', 'arm_set_of_list'}
 def write(path, what, items):
     out = [HDR.replace('{what}', what)]
     for name, pat in items:

@@ -163,15 +163,6 @@ theorem arm_set_filter [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val
     (repeat (obtain ⟨_, ha⟩ := ha)) <;>
     (unfold evalPrimArms; dsimp only) <;> mo_go hG
 
-theorem arm_set_of_list [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
-    (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
-    (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.set_of_list args) := by
-  rcases args with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨f, rest⟩⟩⟩⟩⟩⟩ <;>
-    (try simp only [List.mem_cons, forall_eq_or_imp, List.not_mem_nil, false_imp_iff,
-      imp_true_iff] at ha) <;>
-    (repeat (obtain ⟨_, ha⟩ := ha)) <;>
-    (unfold evalPrimArms; dsimp only) <;> mo_go hG
-
 theorem arm_set_owned [EquivBEq Key] [LawfulHashable Key] (G : Val → List Val → EvalM Val)
     (hG : ∀ f xs, MapsOk f → (∀ x ∈ xs, MapsOk x) → Post (G f xs)) (args : List Val)
     (ha : ∀ x ∈ args, MapsOk x) : Post (evalPrimArms G Prim.set_owned args) := by
