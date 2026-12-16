@@ -36,10 +36,11 @@ open Leanto.Backend.TS.Lower
 `solid`, not `null` or `undefined`; `ubig b`, a `bigint` in `[0, 2^b)`; `sbig b`, a
 `bigint` in `[-2^(b-1), 2^(b-1))`; `lst`, a chain of cons cells (so the IR's value is a
 list, not an array); `jarr`, a JavaScript array (so the IR's value is not a list); `opt`, a
-tagged option (`{tag: "none"}` or `{tag: "some", val}`) of an IR option. A variable has one
-kind in a function (`kindsOf`). -/
+tagged option (`{tag: "none"}` or `{tag: "some", val}`) of an IR option; `unbound`, a name
+no binding of the environment has: an arrow's parameter outside its body (no host value is of
+this kind). A variable has one kind in a function (`kindsOf`). -/
 inductive Kind where
-  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr | opt
+  | any | solid | ubig (b : Nat) | sbig (b : Nat) | lst | jarr | opt | unbound
   deriving DecidableEq, Repr, Inhabited
 
 /-- A host value of kind `k` is one of kind `k'`. -/
@@ -49,7 +50,7 @@ def Kind.le (k k' : Kind) : Bool :=
   | .solid, .solid | .ubig _, .solid | .sbig _, .solid | .lst, .solid | .jarr, .solid
   | .opt, .solid => true
   | .ubig b, .ubig b' | .sbig b, .sbig b' => b == b'
-  | .lst, .lst | .jarr, .jarr | .opt, .opt => true
+  | .lst, .lst | .jarr, .jarr | .opt, .opt | .unbound, .unbound => true
   | _, _ => false
 
 /-- The kind a binding of type `t` must have: the IR wraps a number bound at a
@@ -230,7 +231,7 @@ def enumOk (cx : CCx) (tn : Name) (c s : String) : Bool :=
 def bigFits (k : Kind) (i : Int) : Bool :=
   match k with
   | .any | .solid => true
-  | .lst | .jarr | .opt => false
+  | .lst | .jarr | .opt | .unbound => false
   | .ubig b => decide (0 ≤ i) && decide (i < 2 ^ b)
   | .sbig b => decide (-(2 ^ (b - 1)) ≤ i) && decide (i < 2 ^ (b - 1))
 
@@ -328,6 +329,45 @@ def chkE (cx : CCx) (k : Kind) (t : TExpr) : Expr → Bool
       | .kv1 k' x => Kind.solid.le k && (
         ((decide (op = .except_ok) && k' == "ok") || (decide (op = .except_error) && k' == "error")) &&
         chkEs cx [x] as)
+      -- `rt.listMap((x) => body, xs)`, `rt.listFoldl((a, x) => body, init, xs)`: a lambda whose
+      -- body is one `return`, written in place. Its parameters are bound nowhere else in the
+      -- function (kind `unbound`: no binding of the environment where the lambda is evaluated
+      -- has their names, so the IR's closure, which binds them after the captured environment,
+      -- reads the same values as the arrow); the body is checked with them bound, an element at
+      -- kind `any` (a type whose binding the IR's `coerce` leaves alone) and an accumulator at
+      -- its type's kind, and returns a value its return type leaves alone.
+      | .hof f ps us _ body targs =>
+        match as, ps, targs with
+        | [.lambda [(x, tx)] r [.return_ b], xs], [(x', _)], [txs] =>
+          us == [true] && x == x' && cx.kind x == .unbound && tyKindOk tx .any &&
+          ((decide (op = .list_map) && f == "listMap" && tyKindOk r (tyKind r) &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b) ||
+            (decide (op = .list_filter) && f == "listFilter" && tyKindOk r .any &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b) ||
+            (decide (op = .list_find) && f == "listFind" && tyKindOk r .any &&
+              Kind.opt.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b) ||
+            (decide (op = .list_filter_map) && f == "listFilterMap" && tyKindOk r .opt &&
+              Kind.lst.le k && chkE cx .lst txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .opt body b) ||
+            (decide (op = .option_map) && f == "optionMapT" && tyKindOk r (tyKind r) &&
+              Kind.opt.le k && chkE cx .opt txs xs &&
+              chkE { cx with kind := fun n => if n == x then .any else cx.kind n } (tyKind r) body b))
+        | [xs, .lambda [(x, tx)] r [.return_ b]], [(x', _)], [txs] =>
+          us == [true] && x == x' && cx.kind x == .unbound && tyKindOk tx .any &&
+          tyKindOk r .any && Kind.any.le k && chkE cx .lst txs xs &&
+          chkE { cx with kind := fun n => if n == x then .any else cx.kind n } .any body b &&
+          ((decide (op = .list_all) && f == "listAll") || (decide (op = .list_any) && f == "listAny"))
+        | [.lambda [(a, ta), (x, tx)] r [.return_ b], init, xs], [(a', _), (x', _)], [tinit, txs] =>
+          decide (op = .list_foldl) && f == "listFoldl" && us == [true, true] &&
+          a == a' && x == x' && a != x && cx.kind a == .unbound && cx.kind x == .unbound &&
+          tyKindOk tx .any && tyKindOk ta (tyKind ta) && tyKindOk r (tyKind ta) &&
+          (tyKind ta).le k && chkE cx (tyKind ta) tinit init && chkE cx .lst txs xs &&
+          chkE { cx with kind := fun n => if n == x then .any else if n == a then tyKind ta else cx.kind n }
+            (tyKind ta) body b
+        | _, _, _ => false
       | _ => false
   | _ => false
 
@@ -387,7 +427,7 @@ def chkS (cx : CCx) (s : TStmt) : Stmt → Bool
     | .letI m _ v => m == n && tyKindOk ty (cx.kind n) && chkE cx (cx.kind n) v e
     | _ => false
   | .declare n _ => match s with
-    | .letD m _ => m == n
+    | .letD m _ => m == n && cx.kind n != .unbound
     | _ => false
   | .assign ts => match s with
     | .assign m v => chkAs cx [m] [v] ts
@@ -601,16 +641,53 @@ def kindsArms (mty : Ty) (acc : List (String × Kind)) : List Arm → List (Stri
   | .mk _ bs b :: arms => kindsArms mty (kindsB (acc ++ armKinds mty bs) b) arms
 end
 
+mutual
+/-- The parameters of the lambdas of an expression (a guess for `kindsOf`: `chkE` checks). -/
+def lamParamsE : Expr → List String
+  | .var _ | .lit _ => []
+  | .call _ as | .prim _ as => lamParamsEs as
+  | .apply f as => lamParamsE f ++ lamParamsEs as
+  | .field e _ => lamParamsE e
+  | .construct _ _ fs => lamParamsFs fs
+  | .lambda ps _ b => ps.map (·.1) ++ lamParamsB b
+
+def lamParamsEs : List Expr → List String
+  | [] => []
+  | e :: es => lamParamsE e ++ lamParamsEs es
+
+def lamParamsFs : List (String × Expr) → List String
+  | [] => []
+  | (_, e) :: fs => lamParamsE e ++ lamParamsFs fs
+
+def lamParamsB : List Stmt → List String
+  | [] => []
+  | st :: rest => lamParamsS st ++ lamParamsB rest
+
+def lamParamsS : Stmt → List String
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => lamParamsE e
+  | .assign ts => lamParamsFs ts
+  | .match_ sc _ arms d =>
+    lamParamsE sc ++ lamParamsArms arms ++ (match d with | some b => lamParamsB b | none => [])
+  | .if_ c t e => lamParamsE c ++ lamParamsB t ++ lamParamsB e
+  | .loop b => lamParamsB b
+  | .declare .. | .continue_ | .unreachable_ => []
+
+def lamParamsArms : List Arm → List String
+  | [] => []
+  | .mk _ _ b :: arms => lamParamsB b ++ lamParamsArms arms
+end
+
 /-- The kinds of a declaration's parameters and result. -/
 def sigOf (dec : FnDecl) : List Kind × Kind :=
   (dec.params.map fun pt => paramKindIn dec.body pt.1 pt.2, tyKind dec.ret)
 
-/-- The kind of each variable of `d`: a parameter's from its type (`paramKind`), a local's
-from its first binding (a fixed-width type's, or `solid` for a `let` of a value that is never
-`null`), else `any`. -/
+/-- The kind of each variable of `d`: a lambda's parameter is `unbound` (`chkE` binds it in
+the lambda's body), a parameter's from its type (`paramKind`), a local's from its first binding
+(a fixed-width type's, or `solid` for a `let` of a value that is never `null`), else `any`. -/
 def kindsOf (d : FnDecl) : String → Kind :=
   let tab := kindsB (d.params.map fun pt => (pt.1, paramKindIn d.body pt.1 pt.2)) d.body
-  fun n => (tab.lookup n).getD .any
+  let lps := lamParamsB d.body
+  fun n => if lps.contains n then .unbound else (tab.lookup n).getD .any
 
 /-- The tree `tf` is the declaration `d`: the same parameters, each of its type's kind,
 types whose IR values are the host's at that kind (`tyKindOk`), and a body the check

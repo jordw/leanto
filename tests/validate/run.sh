@@ -5,7 +5,7 @@
 #   1. Fixtures.Validate (fixtures/tests in Fixtures/Validate.lean): in each language's
 #      generated code, five functions' translations are proved and one (a USize signature,
 #      which the printer refuses) is tested only; of the five, those proved end to end
-#      (Leanto/EndToEnd.lean) say so instead: four in TypeScript, five in Rust, Go, Java and Ruby,
+#      (Leanto/EndToEnd.lean) say so instead: five in TypeScript, Rust, Go, Java and Ruby,
 #      none in the languages with no backend proof; none is under the transcription
 #      hypothesis (`total`, a lambda, was until Leanto/Denote.lean covered lambda-taking
 #      primitives); without --validate, no label is written;
@@ -42,7 +42,7 @@ for lang in ts rb py java go rs; do
   t="$( (grep -rF "$tested" "$out" || true) | wc -l)"
   e="$( (grep -rF "$e2e" "$out" || true) | wc -l)"
   h="$( (grep -rF "$hyp" "$out" || true) | wc -l)"
-  case "$lang" in ts) want_e=4; want_h=0;; rs) want_e=5; want_h=0;; go) want_e=5; want_h=0;; java) want_e=5; want_h=0;; rb) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
+  case "$lang" in ts|rs|go|java|rb) want_e=5; want_h=0;; *) want_e=0; want_h=0;; esac
   if [ "$((p + e + h))" != 5 ] || [ "$t" != 1 ] || [ "$e" != "$want_e" ] || [ "$h" != "$want_h" ]; then
     echo "$lang: --validate labelled $e proved end to end, $h under the transcription hypothesis, $p translation proved and $t tested only; Fixtures/Validate.lean has 5 proved ($want_e end to end, $want_h under the hypothesis) and 1 refused" >&2
     status=1
@@ -89,7 +89,15 @@ done
 mutant="$work/mutant.txt"
 : > "$mutant"
 for mod in Fixtures.Validate Fixtures.ValidateForms Fixtures.ValidateMore; do
-  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant"
+  # a run that dies (an out-of-memory kill is exit 137, with no message) is
+  # reported with its exit code, not only as missing lines
+  rc=0
+  (cd dev && lake env lean --run "$root/tests/validate/Mutant.lean" "$mod") >> "$mutant" 2> "$work/mutant.err" || rc=$?
+  if [ "$rc" != 0 ]; then
+    echo "tests/validate/Mutant.lean $mod: exited with code $rc$([ "$rc" = 137 ] && echo ' (killed: SIGKILL, often out of memory)')" >&2
+    cat "$work/mutant.err" >&2
+    status=1
+  fi
 done
 check() { # $1: what is counted, $2: the count, $3: the expected count
   if [ "$2" != "$3" ]; then
@@ -111,7 +119,10 @@ if ! (cd dev && lake env lean "$root/tests/validate/Denote.lean") > "$work/denot
   status=1
 fi
 
+# the hypothesis label and its refusal, on a fixture of its own
+bash tests/validate/hypothesis.sh || status=1
+
 if [ "$status" = 0 ]; then
-  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 4 end to end in TypeScript, 5 in Rust, in Java, in Go and in Ruby; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
+  echo "tests/validate: labels in six languages (5 proved, 1 tested only; 5 end to end in TypeScript, in Rust, in Java, in Go and in Ruby; none without --validate); --require-proved refuses; $n wrong transcriptions are tested only; a wrong IR is not a transcription's denotation"
 fi
 exit "$status"

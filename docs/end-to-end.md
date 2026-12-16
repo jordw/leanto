@@ -160,7 +160,14 @@ are `Bool` functions of the backend's trees and the plain program, computed by
    from the check (`checked_of_tsE2eOk`, `valid_rsRP`).
 4. **Runtime = Lean.** TypeScript's semantics evaluates a runtime call as the
    function Correctness/Runtime/TS*.lean transcribes from runtime.ts and
-   proves; an unmodelled one is a fault, outside the theorem. Rust's semantics
+   proves; an unmodelled one is a fault, outside the theorem. A lambda has no value in
+   it, except one written in place as the function of `rt.listMap`, `rt.listFoldl`,
+   `rt.listFilter`, `rt.listFind`, `rt.listFilterMap`, `rt.optionMapT`, `rt.listAll`
+   or `rt.listAny` (a `hof` node): the semantics runs the runtime's loop, quoted and transcribed in
+   Sem.lean, with the arrow's body evaluated in the environment of the call (Hof.lean
+   relates it to the IR's closure, which binds the parameters after the captured
+   environment: the checker gives a lambda's parameters the kind `unbound` outside
+   its body). Rust's semantics
    evaluates a primitive with `evalPrim`; `RustLink op`
    (Correctness/EndToEnd/RustPrims.lean) says that whenever `evalPrim` returns a
    value on the values the runtime's arguments denote, the runtime function
@@ -360,7 +367,7 @@ primitives: 44 and 180). The first failing link of the rest:
 **Statement** (`Correctness.EndToEnd.Java.java_end_to_end`): as Rust's, with
 `evalCallJ`, `jvRP`, `jvE2eOk` and `JavaLink`. Link 3 is `java_eval_eq_ir`
 (Correctness/Target/Java/Check.lean): a checked tree evaluates as the IR does,
-value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 161 primitives:
+value, fault and fuel alike. Link 4 (`javaLink_of_linked`), 266 primitives:
 `nat_add sub mul div mod eq lt le`, `int_add sub mul div mod eq lt le`,
 `int_of_nat to_nat nat_abs neg`, `nat_max min repr`, `int_repr`, `char_to_nat eq lt le`, `string_length`, `list_length`, `array_get_d` (the last two on lists of at most `Integer.MAX_VALUE` elements), `option_get_d`, `list_nil cons append foldl map reverse
 is_empty`, `option_none some is_some is_none`, `bool_not and or`,
@@ -369,8 +376,16 @@ filter sum head_d`, `char_of_nat`, `option_map`, `nat_shl shr pow`,
 `array_push foldl extract`, `uint8/16/32/64_add sub mul div mod eq lt le to_nat
 of_nat and or xor shl shr not` (64, at every width the IR evaluates;
 Correctness/EndToEnd/JavaUInt.lean, JavaUIntCmp.lean, JavaUIntDiv.lean,
-JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint64_add sub mul eq lt le`
-(JavaSInt.lean); `array_size`, `list_head last take dropn erase_idx range zip`,
+JavaUBits.lean; a literal shift count `k` is printed as the number `k % w`) and `sint8/16/32/64_add sub mul div
+mod eq lt le to_int to_nat of_nat of_int to_sint8 to_sint16 to_sint32 to_sint64`
+(64; JavaSInt.lean, JavaSIntW.lean, JavaSIntConv.lean: the `long` result, sign-extended
+by `Rt.sintSignExtend`, keeps the `bmod 2^w` Lean's `IntN` computes); `float_add sub mul div neg floor ceil abs sqrt eq lt le is_nan is_inf is_finite to_bits of_bits
+from_uint8..64 from_int8..64` (JavaFloat.lean: as Go's, a result up to a NaN's identity, under
+the hypothesis that `Float.ofBits 0x7ff8000000000000` is a NaN, and for `neg` that `-x` keeps a
+NaN a NaN); `enum_eq bool_eq array_get list_get_bang panic_unless string_to_list string_of_list
+string_to_utf8 char_val array_empty sint8..64_neg` (JavaMisc.lean), `index_zero add lt list_done
+list_at array_erase_idx_bang n53_to_nat` (JavaIndex.lean; `index_add` for a sum within `int`) and
+`string_lt` (JavaString.lean: `Rt.stringLt`'s code point walk is Lean's lexicographic order); `array_size`, `list_head last take dropn erase_idx range zip`,
 `array_set`, `nat_land lor xor`, `string_singleton intercalate`
 (JavaLists.lean); `list_find zip_with foldr partition filter_map`,
 `array_modify` (JavaClosures.lean); `array_any all filter` (JavaArrays.lean);
@@ -489,8 +504,29 @@ kernel; nested and mutual types left out), and `UInt8`..`UInt64`,
 `Int8`..`Int64` (Correctness/Transcription/Fixed.lean). Statically, 244 of 961
 (25.4%) exported Fixtures functions are inside it (57 before user types, 129
 with them); an upper bound, as the transcription and the kernel step are
-not checked by that count. Not covered yet: closures, lambdas and loops,
-`Char`, `Map`, `Float`, `Array`.
+not checked by that count.
+
+Since then (2026-12-16, second batch) it covers `Array` (`push`, `set!`,
+`getD`, `size`, `extract`, `toList`, `xs[i]!`), a lowered loop's cursor
+(`index_*`, `list_done`, `list_at`, and its test printed as `i < k`,
+`xs.size ≤ i`), the primitives that take a lambda (`List.map` on a List or
+an Array, `Option.map`, `List.filter`/`all`/`any`/`foldl`, `Array.foldl`/
+`all`/`any`/`modify`: the lambda's body denoted in the context
+`Γ ++ params`, as the evaluator applies a closure), `Float` and `Char`
+(values and the primitives whose evaluator arm is one Lean function).
+Statically 347 of 961 (36.1%). On a 17-module subset (222 exported
+functions) the functions really proved with no hypothesis went 41 → 102
+(fixed width) → 107 (lambdas) → 113 (cursor tests, Float, Char).
+
+Not covered, and why:
+- `Std.HashMap`/`HashSet`/`TreeMap`: the evaluator holds a map as a handle
+  into its state (`Val.map h`, `readMap`), so a Lean map has no state-free
+  encoding; covering maps needs an encoding relation indexed by the heap.
+- Function values other than a lambda passed straight to a primitive, and
+  type parameters: by the denotation's design (a value is encoded as the IR
+  value it is, and an IR closure carries IR code; the types are closed).
+  `Fixtures/ValidateHyp.lean` (`pick`, `twiceLocal`) is the test of the
+  label these keep: `tests/validate/hypothesis.sh`.
 
 ## Where link 1 stops (bucketed 2026-12-15)
 

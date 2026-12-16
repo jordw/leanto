@@ -218,7 +218,7 @@ theorem denFixedAt_sound {k : FW} {o : String} {t : STy} {ts : List STy} {f : Ts
       simp only [↓reduceIte] at h
       cases k <;> simp [FW.ops, mkU, mkS] at h <;> obtain ⟨rfl, h⟩ := h <;> cases h <;> fixed_op
     · simp [h1] at h
-  | string | unit | list _ | option _ | prod _ _ | user _ | array _ => simp [denFixedAt] at h
+  | string | unit | list _ | option _ | prod _ _ | user _ | array _ | float | char => simp [denFixedAt] at h
 
 theorem FW.ofU_prim {b : Nat} {k : FW} (h : FW.ofU b = some k) (o : String) : Prim.uint b o = k.prim o := by
   unfold FW.ofU at h

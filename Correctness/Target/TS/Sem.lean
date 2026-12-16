@@ -143,6 +143,222 @@ def inV (k : String) : TVal → Option TVal
   | .obj _ fs => some (.bool (fs.any (·.1 == k)))
   | _ => none
 
+/-! ## Higher-order runtime functions with an arrow written in place
+
+`rt.listMap((x: T): R => body, xs)` and `rt.listFoldl((a: A, x: T): R => body, init, xs)`
+(a `hof` node). The arrow is called by the runtime function with the environment of the call
+(the arrow's scope, ECMA-262 arrow function definitions); an expression body assigns nothing, so
+every call sees the same bindings. The tree evaluator has no function value: the runtime
+function is transcribed below with its function operand a Lean function, which `evalE`
+gives as "evaluate `body` with the parameters bound before the environment of the call". -/
+
+/- source: runtime/ts/runtime.ts
+export function listOfArray<A>(xs: readonly A[]): List<A> {
+  let out: List<A> = NIL;
+  for (let i = xs.length - 1; i >= 0; i--) out = { tag: "cons", head: xs[i] as A, tail: out };
+  return out;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listMap<A, B>(f: (a: A) => B, xs: Seq<A>): Seq<B> {
+  if (Array.isArray(xs)) return (xs as readonly A[]).map((x) => f(x));
+  const out: B[] = [];
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) out.push(f(c.head));
+  return listOfArray(out);
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listFoldl<A, B>(f: (b: B, a: A) => B, init: B, xs: Seq<A>): B {
+  let acc = init;
+  if (Array.isArray(xs)) { for (const x of xs as readonly A[]) acc = f(acc, x); return acc; }
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) acc = f(acc, c.head);
+  return acc;
+}
+-/
+
+/-- `listMap`'s loop over a chain: `f` of each cell's head, in order, until a value whose tag
+is not `"cons"` (a cell with other properties is not modelled: a fault). -/
+def mapCells (f : TVal → Option TVal) : TVal → Option (List TVal)
+  | .obj (some "cons") [("head", h), ("tail", t)] => do
+    let y ← f h
+    let ys ← mapCells f t
+    some (y :: ys)
+  | .obj (some "cons") _ => none
+  | _ => some []
+
+/-- `listMap(f, xs)`: the loop's results as a chain (`listOfArray`, which builds `chainOf`
+from the last element back). The array branch is not modelled (a fault): a list is a chain. -/
+def listMapT (f : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => (mapCells f xs).map chainOf
+
+/-- `listFoldl`'s loop over a chain: `acc = f(acc, c.head)` for each cell, in order. -/
+def foldCells (f : TVal → TVal → Option TVal) : TVal → TVal → Option TVal
+  | acc, .obj (some "cons") [("head", h), ("tail", t)] => do foldCells f (← f acc h) t
+  | _, .obj (some "cons") _ => none
+  | acc, _ => some acc
+
+/-- `listFoldl(f, init, xs)`; the array branch is not modelled (a fault). -/
+def listFoldlT (f : TVal → TVal → Option TVal) (init : TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => foldCells f init xs
+
+/- source: runtime/ts/runtime.ts
+export function listAll<A>(xs: Seq<A>, p: (a: A) => boolean): boolean {
+  if (Array.isArray(xs)) return (xs as readonly A[]).every((x) => p(x));
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (!p(c.head)) return false;
+  return true;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listAny<A>(xs: Seq<A>, p: (a: A) => boolean): boolean {
+  if (Array.isArray(xs)) return (xs as readonly A[]).some((x) => p(x));
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (p(c.head)) return true;
+  return false;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listFilter<A>(p: (a: A) => boolean, xs: Seq<A>): Seq<A> {
+  return sameKind(xs, elems(xs).filter((x) => p(x)));
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+function elems<A>(xs: Seq<A>): readonly A[] {
+  return Array.isArray(xs) ? (xs as readonly A[]) : arrayOfList(xs as List<A>);
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+function sameKind<A, B>(like: Seq<A>, ys: B[]): Seq<B> {
+  return Array.isArray(like) ? ys : listOfArray(ys);
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function arrayOfList<A>(xs: List<A>): A[] {
+  const out: A[] = [];
+  for (let c = xs; c.tag === "cons"; c = c.tail) out.push(c.head);
+  return out;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listFilterMap<A, B>(f: (a: A) => Option<B>, xs: Seq<A>): Seq<B> {
+  const out: B[] = [];
+  for (const x of elems(xs)) {
+    const y = f(x);
+    if (y.tag === "some") out.push(y.val);
+  }
+  return sameKind(xs, out);
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function listFind<A>(p: (a: A) => boolean, xs: Seq<A>): Option<A> {
+  if (Array.isArray(xs)) {
+    for (const x of xs as readonly A[]) if (p(x)) return { tag: "some", val: x };
+    return NONE;
+  }
+  for (let c = xs as List<A>; c.tag === "cons"; c = c.tail) if (p(c.head)) return { tag: "some", val: c.head };
+  return NONE;
+}
+-/
+
+/- source: runtime/ts/runtime.ts
+export function optionMapT<A, B>(f: (a: A) => B, o: Option<A>): Option<B> {
+  return o.tag === "none" ? NONE : { tag: "some", val: f(o.val) };
+}
+-/
+
+/-- `listAll`'s loop over a chain: `false` at the first head `p` is `false` of (a result that is
+not a boolean is not modelled: a fault). -/
+def allCells (p : TVal → Option TVal) : TVal → Option Bool
+  | .obj (some "cons") [("head", h), ("tail", t)] => do
+    match ← p h with
+    | .bool false => some false
+    | .bool true => allCells p t
+    | _ => none
+  | .obj (some "cons") _ => none
+  | _ => some true
+
+/-- `listAny`'s loop over a chain: `true` at the first head `p` is `true` of. -/
+def anyCells (p : TVal → Option TVal) : TVal → Option Bool
+  | .obj (some "cons") [("head", h), ("tail", t)] => do
+    match ← p h with
+    | .bool true => some true
+    | .bool false => anyCells p t
+    | _ => none
+  | .obj (some "cons") _ => none
+  | _ => some false
+
+/-- `listFind`'s loop over a chain: the first head `p` is `true` of, as a tagged option. -/
+def findCells (p : TVal → Option TVal) : TVal → Option TVal
+  | .obj (some "cons") [("head", h), ("tail", t)] => do
+    match ← p h with
+    | .bool true => some (.obj (some "some") [("val", h)])
+    | .bool false => findCells p t
+    | _ => none
+  | .obj (some "cons") _ => none
+  | _ => some (.obj (some "none") [])
+
+/-- `Array.prototype.filter` with `p` (ECMA-262): the elements `p` is `true` of, in order. -/
+def filterL (p : TVal → Option TVal) : List TVal → Option (List TVal)
+  | [] => some []
+  | x :: xs => do
+    match ← p x with
+    | .bool true => do some (x :: (← filterL p xs))
+    | .bool false => filterL p xs
+    | _ => none
+
+/-- `listFilterMap`'s loop: the `val` of each tagged `some` `f` gives, in order. -/
+def filterMapL (f : TVal → Option TVal) : List TVal → Option (List TVal)
+  | [] => some []
+  | x :: xs => do
+    match ← f x with
+    | .obj (some "some") [("val", v)] => do some (v :: (← filterMapL f xs))
+    | .obj (some "none") [] => filterMapL f xs
+    | _ => none
+
+/-- `listAll(xs, p)`; the array branch is not modelled (a fault). -/
+def listAllT (p : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => (allCells p xs).map .bool
+
+/-- `listAny(xs, p)`. -/
+def listAnyT (p : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => (anyCells p xs).map .bool
+
+/-- `listFind(p, xs)`. -/
+def listFindT (p : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => findCells p xs
+
+/-- `listFilter(p, xs)`: `elems` of a chain is `arrayOfList` (the heads, `mapCells some`), then
+`filter`, then `sameKind` of a chain is `listOfArray` (`chainOf`). -/
+def listFilterT (p : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => do some (chainOf (← filterL p (← mapCells some xs)))
+
+/-- `listFilterMap(f, xs)`. -/
+def listFilterMapT (f : TVal → Option TVal) : TVal → Option TVal
+  | .arr _ => none
+  | xs => do some (chainOf (← filterMapL f (← mapCells some xs)))
+
+/-- `optionMapT(f, o)`. -/
+def optionMapTT (f : TVal → Option TVal) : TVal → Option TVal
+  | .obj (some "none") [] => some (.obj (some "none") [])
+  | .obj (some "some") [("val", v)] => do some (.obj (some "some") [("val", ← f v)])
+  | _ => none
+
+/-- The name an arrow's parameter is written with: `_n` for one its body does not read. -/
+def paramName (n : String) (used : Bool) : String := if used then n else "_" ++ n
+
 /-- `env` with the first binding of `n` replaced by `v`; `none` if `n` is unbound. -/
 def setVar (env : Env) (n : String) (v : TVal) : Option Env :=
   if env.any (·.1 == n) then
@@ -223,6 +439,29 @@ def evalE (tp : TProg) : Nat → Env → TExpr → Option TVal
       | _ => none
     | .opq op args _ => do hostOf op (← evalEs tp d env args)
     | .gcall f args => do gcallOf f (← evalEs tp d env args)
+    -- an arrow written in place as the function of `listMap`, `listFoldl`: its body runs in
+    -- the environment of the call with the parameters bound first
+    | .hof "listMap" [(x, _)] [u] _ body [xs] => do
+      listMapT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listFoldl" [(a, _), (x, _)] [ua, ux] _ body [init, xs] => do
+      let i ← evalE tp d env init
+      let c ← evalE tp d env xs
+      -- (two parameters of one name are a SyntaxError, ECMA-262 arrow parameters)
+      if paramName a ua == paramName x ux then none else
+      listFoldlT (fun acc h => evalE tp d ((paramName x ux, h) :: (paramName a ua, acc) :: env) body) i c
+    | .hof "listAll" [(x, _)] [u] _ body [xs] => do
+      listAllT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listAny" [(x, _)] [u] _ body [xs] => do
+      listAnyT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listFind" [(x, _)] [u] _ body [xs] => do
+      listFindT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listFilter" [(x, _)] [u] _ body [xs] => do
+      listFilterT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "listFilterMap" [(x, _)] [u] _ body [xs] => do
+      listFilterMapT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env xs)
+    | .hof "optionMapT" [(x, _)] [u] _ body [o] => do
+      optionMapTT (fun h => evalE tp d ((paramName x u, h) :: env) body) (← evalE tp d env o)
+    | .hof .. => none
     -- function values (and the forms only the unchecked part of a tree uses: a
     -- conditional, a key helper) are not modelled yet: no value
     | .spread _ | .nonnull _ | .lam .. | .lamB .. | .app .. | .cond .. | .keyFn _ => none

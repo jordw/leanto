@@ -127,7 +127,7 @@ theorem list_match_core {x : String} {mty : Ty} {arms : List Arm} {dflt : Option
   have hlk := ir_var_inv hv
   obtain ⟨tv, htv, hrepB⟩ := hr.lookup hlk
   rw [hx] at hrepB
-  rcases hrepB with ⟨rfl, rfl⟩ | ⟨hrep, ⟨tl, rfl⟩, ⟨l, rfl⟩⟩
+  rcases hrepB with ⟨rfl, rfl, -⟩ | ⟨hrep, ⟨tl, rfl⟩, ⟨l, rfl⟩⟩
   · simp only [ctorOf] at hc; exact (runM_throw_ne hc).elim
   refine ⟨tl, htv, ?_⟩
   have hl := Rep.list_chain hrep
