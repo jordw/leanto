@@ -70,7 +70,12 @@ claimed). The parts, each merged on its own:
 
 * (a) every primitive keeps `HasTy`: operands of its operand types give a
   result of its result type;
-* (b) `evalCall` keeps it, and its primitives' operands have their types;
+* (b) `evalCall` keeps it, and its primitives' operands have their types.
+  The induction's own statements are public lemmas, for a backend's checker
+  proof that goes by induction on the same expression: `evalExpr_hasTy` (`e`
+  infers `t` in `Γ`, `EnvTy E env Γ`, `e` evaluates to `v`: `HasTy E v t`),
+  and the same for a block's result and for the environment after it;
+  `evalCall_hasTy` follows from them;
 * (c) the lemmas backends use: a `uint b` value's range, a `sint b` value's
   range, `Nat53`/`Int53` bounds, a `List`/`Array` value's kind, a map's keys
   of its key type.
