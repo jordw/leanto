@@ -61,7 +61,7 @@ What each primitive's spelling calls:
   keyed by literals the evaluator re-kinds is not covered); Ruby's `eql?` tells them
   apart. Only lookups are claimed, not iteration order.
 * `bool_eq`, `nat_shr`, `array_empty`: `==`, `>>`, `[]`; `list_find`, `array_modify`,
-  `array_erase_idx_bang`: the runtime's functions (RubyClosures.lean);
+  `array_erase_idx_bang`, `list_merge_sort`: the runtime's functions (RubyClosures.lean);
 * `uint<w>_<op>` at 8, 16, 32 and 64 bits, every op but the conversions to `IntN`: the
   backend's `Integer` templates, `+ - * << ~` masked with `& (2^w - 1)`, `& | ^ >> == < <=`
   bare, `Rt.nat_div`, `Rt.nat_mod`, `to_nat` the operand itself, `of_nat` the masked
@@ -202,6 +202,7 @@ def RubyLink : Prim → Prop
   | .list_find => RLListFind
   | .array_modify => RLArrayModify
   | .array_erase_idx_bang => RLArrayEraseIdxBang
+  | .list_merge_sort => RLListMergeSort
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -676,6 +677,7 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case list_find => exact rlink_list_find
   case array_modify => exact rlink_array_modify
   case array_erase_idx_bang => exact rlink_array_erase_idx_bang
+  case list_merge_sort => exact rlink_list_merge_sort
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨

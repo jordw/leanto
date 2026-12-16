@@ -3,13 +3,16 @@ import Correctness.EndToEnd.JavaClosures
 
 /-!
 # Ruby links: `bool_eq`, `nat_shr`, `array_empty`, `list_find`, `array_modify`,
-`array_erase_idx_bang`
+`array_erase_idx_bang`, `list_merge_sort`
 
 `bool_eq` and `nat_shr` print `==` and `>>`, and `array_empty` prints `[]`. The others call the
 runtime (runtime/rb/lib/leanto/runtime.rb, quoted below). `list_find` returns at the first
 element its block accepts, so it runs a prefix of the evaluator's applications (which decide
 every element first): its link says it finds the same value, as `list_any`'s does.
 `array_modify` runs the closure once, on the element at `i`, as the evaluator does.
+`merge_sort` is Lean's algorithm with indices (split after `(n + 1) / 2`, merge taking from
+the left when `le x y`): the evaluator's `mergeSortM`, the same comparator applications in the
+same order (`rbMergeSort_eq`, after Java's `jMergeSort_eq`; Ruby's Integers need no bound).
 -/
 
 namespace Correctness.EndToEnd
@@ -86,6 +89,62 @@ def rbArrayEraseIdxBang (q : RSeq) (i : Nat) : List Val :=
   let xs := rbSeqA q
   if i < xs.length then (if i ≥ xs.length then xs else xs.take i ++ xs.drop (i + 1)) else []
 
+/- source: runtime/rb/lib/leanto/runtime.rb
+    def merge_sort(xs, le)
+      return xs if xs.length < 2
+
+      mid = (xs.length + 1) / 2
+      l = merge_sort(xs[0...mid], le)
+      r = merge_sort(xs[mid..], le)
+      out = []
+      i = j = 0
+      while i < l.length && j < r.length
+        if le.(l[i], r[j])
+          out << l[i]
+          i += 1
+        else
+          out << r[j]
+          j += 1
+        end
+      end
+      out.concat(l[i..]).concat(r[j..])
+    end
+-/
+-- model: the `while` loop runs while both indices are in range; `le.(a, b)` calls the
+-- comparator (Proc#call), tested for truth as `if` does (`boolOf`, as `rbYieldBool`); `out <<
+-- x` appends (Array#<<); `l[i]`, `0 <= i < l.length`, is the element at `i`; `l[i..]`, for
+-- `i <= l.length`, is the elements from `i` (Array#[] with a Range); `concat` appends
+-- (Array#concat). The `getD` is never reached: `i < l.length`.
+/-- `merge_sort`'s `while` loop and the two `concat`s. -/
+def rbMergeLoop (ap : Val → List Val → EvalM Val) (f : Val) (l r : List Val) :
+    Nat → Nat → List Val → EvalM (List Val)
+  | i, j, out =>
+    if _h : i < l.length ∧ j < r.length then do
+      if (← boolOf (← rbCall ap f [l.getD i .unit, r.getD j .unit])) then
+        rbMergeLoop ap f l r (i + 1) j (out ++ [l.getD i .unit])
+      else rbMergeLoop ap f l r i (j + 1) (out ++ [r.getD j .unit])
+    else pure (out ++ l.drop i ++ r.drop j)
+termination_by i j => (l.length - i) + (r.length - j)
+decreasing_by all_goals omega
+
+-- model: `xs[0...mid]` is the first `mid` elements and `xs[mid..]` the rest (Array#[] with a
+-- Range); `(xs.length + 1) / 2` on non-negative Integers is the Nat division.
+def rbMergeSort (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Val) :=
+  if _h : xs.length < 2 then pure xs else do
+    let mid := (xs.length + 1) / 2
+    let l ← rbMergeSort ap f (xs.take mid)
+    let r ← rbMergeSort ap f (xs.drop mid)
+    rbMergeLoop ap f l r 0 0 []
+termination_by xs.length
+decreasing_by
+  all_goals (simp only [List.length_take, List.length_drop]; omega)
+
+/- source: runtime/rb/lib/leanto/runtime.rb
+    def list_merge_sort(xs, le) = same_kind(xs, merge_sort(seq_a(xs), le))
+-/
+def rbListMergeSort (ap : Val → List Val → EvalM Val) (f : Val) (q : RSeq) : EvalM RSeq := do
+  return rbSameKind q (← rbMergeSort ap f (rbSeqA q))
+
 /-! ## Statements -/
 
 def RLBoolEq : Prop := ∀ (a b : Bool) v, RRan .bool_eq [.bool a, .bool b] v → v = .bool (rbBoolEq a b)
@@ -105,6 +164,11 @@ def RLArrayModify : Prop :=
 def RLArrayEraseIdxBang : Prop :=
   ∀ (a : Val) (q : RSeq) (i : Nat) v, rseqOf a = some q → RRan .array_erase_idx_bang [a, .nat i] v →
     v = .array (rbArrayEraseIdxBang q i).toArray
+
+def RLListMergeSort : Prop :=
+  ∀ (ap : Val → List Val → EvalM Val) (p : Program) (s s' : EvalState) (a f : Val) (q : RSeq) (v : Val),
+    rseqOf a = some q → runM (evalPrim ap .list_merge_sort [a, f]) p s = .ok (v, s') →
+    runM (do return (← rbListMergeSort ap f q).val) p s = .ok (v, s')
 
 /-! ## Proofs -/
 
@@ -195,6 +259,73 @@ theorem rlink_array_erase_idx_bang : RLArrayEraseIdxBang := by
   · simp only [List.size_toArray, hi, ↓reduceIte] at h2
     rw [(runM_pure_ok' h2).1]
     simp [hi]
+
+theorem mergeM_nil_right' (ap : Val → List Val → EvalM Val) (f : Val) (xs : List Val) :
+    mergeM ap f xs [] = pure xs := by
+  cases xs <;> rw [mergeM] <;> simp
+
+theorem rbMergeLoop_eq (ap : Val → List Val → EvalM Val) (f : Val) (l r : List Val) :
+    ∀ (n i j : Nat) (out : List Val), l.length - i + (r.length - j) = n → i ≤ l.length → j ≤ r.length →
+    rbMergeLoop ap f l r i j out = (do let m ← mergeM ap f (l.drop i) (r.drop j); pure (out ++ m))
+  | n, i, j, out, hn, hi, hj => by
+    rw [rbMergeLoop]
+    by_cases hc : i < l.length ∧ j < r.length
+    · obtain ⟨hil, hjr⟩ := hc
+      simp only [hil, hjr, and_self, ↓reduceDIte, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem hil, List.getElem?_eq_getElem hjr, Option.getD_some,
+        List.drop_eq_getElem_cons hil, List.drop_eq_getElem_cons hjr]
+      rw [mergeM]
+      simp only [rbCall, bind_assoc]
+      congr 1; funext fv
+      congr 1; funext b
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [rbMergeLoop_eq ap f l r (l.length - i + (r.length - (j + 1))) i (j + 1) _ rfl hi (by omega),
+          ← List.drop_eq_getElem_cons hil]
+        simp
+      · simp only [↓reduceIte]
+        rw [rbMergeLoop_eq ap f l r (l.length - (i + 1) + (r.length - j)) (i + 1) j _ rfl (by omega) hj,
+          ← List.drop_eq_getElem_cons hjr]
+        simp
+    · simp only [hc, ↓reduceDIte]
+      by_cases hil : i < l.length
+      · have hjr : r.length ≤ j := by omega
+        rw [List.drop_of_length_le hjr, mergeM_nil_right']
+        simp
+      · rw [List.drop_of_length_le (show l.length ≤ i by omega), mergeM]
+        simp
+termination_by n => n
+decreasing_by all_goals omega
+
+theorem rbMergeSort_eq (ap : Val → List Val → EvalM Val) (f : Val) :
+    ∀ (n : Nat) (xs : List Val), xs.length = n → rbMergeSort ap f xs = mergeSortM ap f xs
+  | n, xs, hn => by
+    rw [rbMergeSort, mergeSortM]
+    by_cases h2 : xs.length < 2
+    · simp [h2]
+    · simp only [h2, ↓reduceDIte]
+      rw [rbMergeSort_eq ap f _ (xs.take ((xs.length + 1) / 2)) rfl,
+        rbMergeSort_eq ap f _ (xs.drop ((xs.length + 1) / 2)) rfl]
+      refine congrArg (_ >>= ·) (funext fun l => ?_)
+      refine congrArg (_ >>= ·) (funext fun r => ?_)
+      rw [rbMergeLoop_eq ap f l r _ 0 0 [] rfl (Nat.zero_le _) (Nat.zero_le _)]
+      simp
+termination_by n => n
+decreasing_by all_goals (subst hn; simp; omega)
+
+theorem rlink_list_merge_sort : RLListMergeSort := by
+  intro ap p s s' a f q v hq h
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  obtain ⟨⟨xs, arr⟩, s1, h1, h2⟩ := runM_bind_inv _ _ _ _ _ _ h
+  rw [rseqOf_elems hq] at h1; cases h1
+  simp only [rbListMergeSort, rbSeqA_elems, rbMergeSort_eq ap f _ q.elems rfl, bind_assoc, pure_bind,
+    rbSameKind_val]
+  exact h2
+
+/-- info: 'Correctness.EndToEnd.rlink_list_merge_sort' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.EndToEnd.rlink_list_merge_sort
 
 /-- info: 'Correctness.EndToEnd.rlink_list_find' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
