@@ -80,7 +80,8 @@ def normalLemmas : List Name := [
   `Correctness.Validate.Hints.char_mk_eq_ofNat, `Correctness.Validate.Hints.char_ofNat_val,
   `Correctness.Validate.Hints.beq_mk_decide, `Correctness.Validate.Hints.list_beq_eq,
   ``Nat.isValidChar, `Correctness.Validate.Hints.string_toListImpl,
-  `Correctness.Validate.Hints.array_dite_getElem?, `Correctness.Validate.Hints.list_dite_getElem?]
+  `Correctness.Validate.Hints.array_dite_getElem?, `Correctness.Validate.Hints.list_dite_getElem?,
+  `Correctness.Validate.Hints.array_isEqv_decide]
 
 /-- Core functions a rung never unfolds: the logic every transcription shares,
 whose unfolding only turns `a && b` into a `match`. -/

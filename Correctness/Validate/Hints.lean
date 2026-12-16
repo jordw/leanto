@@ -86,6 +86,14 @@ theorem list_dite_getElem? {α : Type u} (xs : List α) (i : Nat) :
     (if h : i < xs.length then some xs[i] else none) = xs[i]? := by
   simp [getElem?_def]
 
+/-- `==` on arrays of a type with decidable equality, as the transcription
+prints it (lowering inlines the instance: `Array.isEqv` of `decide (a = b)`),
+in simp's normal form, `decide (xs = ys)`. -/
+theorem array_isEqv_decide {α : Type u} [DecidableEq α] (xs ys : Array α) :
+    xs.isEqv ys (fun a b => decide (a = b)) = decide (xs = ys) := by
+  show (xs == ys) = _
+  exact Bool.beq_eq_decide_eq xs ys
+
 /-- One step of a loop that `G` continues: `done` ends it, `yield` goes on at `i + 1`. -/
 def loopNext {β : Type u} (G : Nat → β → β) (i : Nat) : ForInStep β → β
   | .done c => c
