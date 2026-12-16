@@ -896,7 +896,27 @@ theorem py_eval_eq_ir {gp : PP} {p : Program} (hv : Valid gp p) {pf : PFn} {dec 
   rw [(sound hv _).2.2.2.2.2.1 pf dec args hchk hargs]
   rfl
 
+theorem fa_zipWith_coerce : ∀ (ts : List Ty) (vs : List Val), ts.length = vs.length →
+    FA (fun (t : Ty) v => KV (tyKind t) v) ts (List.zipWith coerce ts vs)
+  | [], [], _ => .nil
+  | t :: ts, v :: vs, hl => .cons (kv_coerce t v) (fa_zipWith_coerce ts vs (by simpa using hl))
+  | [], _ :: _, hl | _ :: _, [], hl => by simp at hl
+
+/-- **The same, on any arguments**, converted to their parameters' types first (what
+the exported function's wrapper does at the boundary): the IR converts them on entry
+too (`callFnD`), so the call means what the IR's call on the unconverted ones means. -/
+theorem py_eval_eq_ir_conv {gp : PP} {p : Program} (hv : Valid gp p) {pf : PFn} {dec : FnDecl}
+    (hdec : p.fns[pf.name]? = some dec) (hchk : chkFn (sigsOf p.fns) pf dec = true)
+    (args : List Val) (hl : dec.params.length = args.length) (fuel : Nat) :
+    evalCallP p gp pf (List.zipWith coerce (dec.params.map (·.2)) args) fuel = evalCall p pf.name args fuel := by
+  rw [py_eval_eq_ir hv hdec hchk _ (fa_zipWith_coerce _ _ (by simpa using hl))]
+  simp only [evalCall, hdec, callFnD_coerce _ dec args hl]
+
 end Correctness.Target.Py
+
+/-- info: 'Correctness.Target.Py.py_eval_eq_ir_conv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Target.Py.py_eval_eq_ir_conv
 
 /-- info: 'Correctness.Target.Py.py_eval_eq_ir' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

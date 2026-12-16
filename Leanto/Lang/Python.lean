@@ -1,5 +1,6 @@
 import Leanto.Lang
 import Leanto.Backend.Python
+import Leanto.Backend.PyCheck
 
 /-! # `leanto gen --to py` (Leanto/Lang.lean) -/
 
@@ -37,13 +38,19 @@ def py : Lang where
         IO.eprintln s!"{loc}error: Python: {f}: {why}"
       | _ => IO.eprintln s!"error: Python: {r}"
     if !refusals.isEmpty then return .error 1
-    -- `LEANTO_PY_AST_LOG=<file>`: append each tree, where it is printed and its
-    -- canonical form (tests/py-ast, one JSON object per line); no effect on the output
+    -- `LEANTO_PY_AST_LOG=<file>`: append each tree, where it is printed, its
+    -- canonical form and whether `chkFn` accepts it against the IR it was built
+    -- from (tests/py-ast, one JSON object per line); no effect on the output
     if let some path := (← IO.getEnv "LEANTO_PY_AST_LOG") then
       let h ← IO.FS.Handle.mk path .append
+      let sig := Python.Ast.sigsOf decls
       for (pf, file, fn, canon) in trees do
+        -- whether `chkFn` accepts the tree against the IR it was built from
+        let ok := match decls[pf.name]? with
+          | some d => Python.Ast.chkFn sig pf d && Python.Ast.capturesOk pf d
+          | none => false
         h.putStrLn (Lean.Json.mkObj [("name", pf.name.toString), ("file", file), ("fn", fn),
-          ("canon", canon)]).compress
+          ("canon", canon), ("verdict", if ok then "accepted" else "rejected")]).compress
     return .ok <| pkg o Runtime.python files
 
 end Leanto.Langs

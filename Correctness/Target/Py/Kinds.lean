@@ -117,10 +117,11 @@ theorem arms_list {op : Prim} (hal : alwaysList op = true) {vs : List Val}
 theorem arms_array {op : Prim} (hal : alwaysArray op = true) {vs : List Val}
     (h : runM (evalPrimArms ap op vs) p s = .ok (v, s')) : ∃ ys, v = .array ys := by
   cases op <;> simp only [alwaysArray, Bool.false_eq_true] at hal <;>
-  · rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨e, vs⟩⟩⟩⟩ <;> unfold evalPrimArms at h <;> dsimp only at h <;>
+  · rcases vs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨e, _ | ⟨f, vs⟩⟩⟩⟩⟩ <;> unfold evalPrimArms at h <;> dsimp only at h <;>
       first
         | exact (runM_refuse_ne h).elim
         | (peel h; obtain ⟨rfl, -⟩ := runM_pure_ok' h; exact ⟨_, rfl⟩)
+        | (peel h; split at h <;> (try peel h) <;> obtain ⟨rfl, -⟩ := runM_pure_ok' h <;> exact ⟨_, rfl⟩)
 
 /-- A sequence of the kind of the sequence `seqOf` read. -/
 def SameSeq (a v : Val) : Prop :=

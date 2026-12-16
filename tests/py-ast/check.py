@@ -65,6 +65,7 @@ def main() -> int:
     root = Path(sys.argv[2])
     files: dict[str, dict[str, ast.FunctionDef]] = {}
     n = bad = 0
+    verdicts: dict[str, int] = {}
     for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -74,6 +75,7 @@ def main() -> int:
             files[file] = functions(ast.parse((root / file).read_text(encoding="utf-8"), file))
         printed = files[file].get(fn)
         n += 1
+        verdicts[rec.get("verdict", "?")] = verdicts.get(rec.get("verdict", "?"), 0) + 1
         if printed is None:
             print(f"{name}: no function {fn} in {file}")
             bad += 1
@@ -90,7 +92,8 @@ def main() -> int:
                 print(f"{name} ({fn} in {file}): the printed function is not the tree's")
                 print("  canonical:\n" + canon)
                 print("  printed:\n" + ast.unparse(printed))
-    print(f"py-ast: {n} function bodies parsed back, {bad} differ from their trees")
+    print(f"py-ast: {n} function bodies parsed back, {bad} differ from their trees"
+          f" (trees checked against the IR they were built from: {verdicts})")
     return 1 if bad or n == 0 else 0
 
 

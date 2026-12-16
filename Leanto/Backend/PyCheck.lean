@@ -81,12 +81,13 @@ Each entry is proved against `evalPrim` (Correctness/Target/Py/Kinds.lean). -/
 /-- A primitive whose result is always a list. -/
 def alwaysList : Prim → Bool
   | .list_nil | .list_range | .list_replicate | .list_zip | .string_to_list | .stack_new
-  | .stack_push | .list_drop => true
+  | .stack_push | .list_drop | .string_split_on => true
   | _ => false
 
 /-- A primitive whose result is always an array. -/
 def alwaysArray : Prim → Bool
-  | .array_empty | .array_push | .array_set | .array_extract => true
+  | .array_empty | .array_push | .array_set | .array_extract | .array_modify | .array_filter
+  | .string_to_utf8 | .array_erase_idx_bang => true
   | _ => false
 
 /-- A primitive whose result is a sequence of the kind of its argument at the position
@@ -386,5 +387,6 @@ def chkFn (sig : Name → Option (List Ty × Ty)) (pf : PFn) (d : FnDecl) : Bool
   pf.name == d.name && pf.params.length == d.params.length &&
   (pf.params.zip d.params).all (fun ((a, s), (b, t)) => a == b && tyEq s t && kind b == tyKind t) &&
   tyEq pf.ret d.ret && chkB { sig, kind, ret := d.ret } pf.body d.body
+
 
 end Leanto.Backend.Python.Ast
