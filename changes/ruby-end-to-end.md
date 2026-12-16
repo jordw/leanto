@@ -8,7 +8,7 @@ section: Added
   plain IR and `ruby_eval_eq_ir` (`Correctness/Target/Ruby/`) proves a checked
   tree evaluates exactly as its IR. `ruby_end_to_end`
   (`Correctness/EndToEnd/Ruby.lean`) chains the links for each function
-  `rbE2eOk` accepts; 172 primitives are linked to their proofs (`RubyLink`).
+  `rbE2eOk` accepts; 186 primitives are linked to their proofs (`RubyLink`).
   `gen --to rb --validate` labels such a function `leanto: proved end to end
   (Ruby)`, `--require-proved` accepts it, and `tests/e2e/coverage.sh` counts
   Ruby. The boundary conversions are proved to round-trip
@@ -25,3 +25,8 @@ section: Added
   nested `Key` was opaque to proofs.
 - Ruby's persistent map (`PMap`) is proved to keep every version's map across
   updates (`Correctness/Runtime/RubyPMap.lean`).
+- Ruby: `map_empty`, `map_insert`, `map_erase`, `map_get`, `map_get_d`,
+  `map_contains`, `map_union` are linked to the IR's `Std.HashMap.Raw`
+  (`Correctness/EndToEnd/RubyMaps.lean`), for well-formed maps with keys of
+  one kind; also `list_find`, `list_merge_sort`, `array_modify`,
+  `array_erase_idx_bang`, `array_empty`, `bool_eq`, `nat_shr`.
