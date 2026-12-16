@@ -704,7 +704,7 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
   -- builder would make a list an array)
   -- (Python's lists are cons cells too: only its strings)
   let mods := if langCode == "rs" || langCode == "ts" then mods else Leanto.IR.InPlace.inPlace
-    { strings := true, lists := langCode != "py" } mods
+    { lists := langCode != "py", strings := true } mods
   stages := stages.push ("InPlace (Leanto/InPlace.lean)", mods)
   -- proved end to end (Leanto/EndToEnd.lean): each exported function's verdict,
   -- its label (with --validate), the summary line, and --require-proved
