@@ -4,6 +4,8 @@ import Fixtures.Validate
 import Fixtures.ValidateForms
 import Fixtures.ValidateMore
 import Fixtures.ValidateNormal
+import Fixtures.ValidateLoop
+import Fixtures.ValidateErased
 
 /-!
 # A wrong transcription is not proved (tests/validate/run.sh)
@@ -16,7 +18,9 @@ automation cannot close it. There is one case per form of proofs-0.8 M2 (the
 first set, `gap`; field access and construction, `match`, a helper call and a
 function value; the literals, `Except`, `Option` and the list primitives; the
 forms of the normal-form rungs: an inlined library function, fixed-width
-notation, a nested list match, a `Char` from its code point, `==`).
+notation, a nested list match, a `Char` from its code point, `==`; a `for` loop over
+a range printed as a recursive definition: its step, first index and index;
+proof parameters the IR erased, given by tactic at a call).
 
 Prints, per case, `mutant <fn>: made` (or `NOT MADE`), then `right <fn> <label>`
 and `wrong <fn> <label>`; tests/validate/run.sh compares them.
@@ -64,7 +68,16 @@ def cases : List (Name × Name × String × String) := [
   -- a `Char` built from its code point: the offset
   (`Fixtures.ValidateNormal, `Char.toUpper, "(65 - 97", "(66 - 97"),
   -- `==` as `decide (· = ·)`, with an `Int64` literal
-  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.bounded, "(10 :", "(12 :")
+  (`Fixtures.ValidateNormal, `Fixtures.ValidateNormal.bounded, "(10 :", "(12 :"),
+  -- a for loop printed as `f.loopv1_ir` (Fixtures/ValidateLoop.lean): its step
+  (`Fixtures.ValidateLoop, `Fixtures.ValidateLoop.merge, "(i + 1)", "(i + 2)"),
+  -- its first index
+  (`Fixtures.ValidateLoop, `Fixtures.ValidateLoop.merge, "(0) (log2)", "(1) (log2)"),
+  -- the index the body reads: the next one, not this one
+  (`Fixtures.ValidateLoop, `Fixtures.ValidateLoop.countZeros, "(c3 + i2)", "(c3 + i)"),
+  -- erased proof parameters (Fixtures/ValidateErased.lean): Array.isEqvAux
+  -- comparing the element before the one it should
+  (`Fixtures.ValidateErased, `Array.isEqvAux, "(x - 1)", "(x - 2)")
 ]
 
 /-- The cases of `mod`, with their function, text and replacement. -/
