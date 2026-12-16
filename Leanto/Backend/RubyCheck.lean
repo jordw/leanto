@@ -362,16 +362,17 @@ def gOk (Γ : TGam) (x : String) (t : Ty) : Bool :=
   | some t' => tyCls t' == tyCls t
   | none => true
 
-/-- A lambda's parameters: of a type `coerce` leaves alone, or of a list type converted by
-`as_list` first (each once, in order). -/
-def lamParamsOk : List (String × Ty) → List (String × String) → Bool
-  | [], [] => true
-  | (_, t) :: ps, conv =>
-    if tyCls t == (0, 0) then lamParamsOk ps conv
-    else match conv with
-      | (_, fn) :: conv => tyCls t == (1, 0) && isConvFn fn "as_list" && lamParamsOk ps conv
-      | [] => false
-  | [], _ :: _ => false
+/-- A lambda's parameters (`ids` as written) and its conversions `conv` (`id = fn(id)` lines,
+each of a parameter, once): a parameter of a type `coerce` leaves alone is not converted, one
+of a list type is converted by `as_list`, and there is no other (an array's `as_array`, of a
+value that may be `()`, is not proved). -/
+def lamOk (ps : List (String × Ty)) (ids : List String) (conv : List (String × String)) : Bool :=
+  ps.length == ids.length && conv.all (fun (id, _) => ids.contains id) &&
+  (conv.map (·.1)).eraseDups.length == conv.length && (ps.zip ids).all fun ((_, t), id) =>
+    if tyCls t == (0, 0) then (conv.lookup id).isNone
+    else tyCls t == (1, 0) && match conv.lookup id with
+      | some fn => isConvFn fn "as_list"
+      | none => false
 
 mutual
 /-- Every conversion in `r` outside a binding is the identity, and every binding in it (a
@@ -386,7 +387,7 @@ def eOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam
   | .field r _ _ => eOk sig args Γ r
   | .construct _ _ _ fs => fsOk sig args Γ fs
   | .apply f as => eOk sig args Γ f && esOk sig args Γ as
-  | .lam ps ret _ conv b => lamParamsOk ps conv && sOkB sig args [] ret b
+  | .lam ps ret ids conv b => lamOk ps ids conv && sOkB sig args [] ret b
 
 def esOk (sig : Name → Option Ty) (args : Name → Option (List Ty)) (Γ : TGam) : List RExpr → Bool
   | [] => true

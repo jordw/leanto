@@ -733,6 +733,74 @@ theorem sound {rp : RP} {p : Program} (hv : Valid rp p) : ∀ d, Sound rp p d
   | 0 => sound_zero rp p
   | d + 1 => step hv (sound hv d)
 
+/-! ## Lambdas -/
+
+theorem EnvT.empty (env : Env) : EnvT [] env := fun _ _ _ _ ht => by simp at ht
+
+/-- A lambda's parameters, bound and converted as `lamOk` accepts: as the IR binds them. -/
+theorem lam_bound {conv : List (String × String)} :
+    ∀ {ps : List (String × Ty)} {ids : List String} {args : List Val},
+      ps.length = ids.length → ps.length = args.length →
+      (∀ x ∈ ps.zip ids, (fun (((_, t), id) : (String × Ty) × String) =>
+        if tyCls t == (0, 0) then (conv.lookup id).isNone
+        else tyCls t == (1, 0) && match conv.lookup id with
+          | some fn => isConvFn fn "as_list"
+          | none => false) x = true) →
+      (((ps.zip ids).zip args).mapM fun ((((n, _), id), v) : ((String × Ty) × String) × Val) =>
+        match conv.lookup id with
+        | some fn => do pure (n, ← convR (!isConv fn "as_list", fn) v)
+        | none => (pure (n, v) : EvalM (String × Val))) =
+        pure ((ps.zip args).map fun ((n, t), v) => (n, coerce t v))
+  | [], [], [], _, _, _ => rfl
+  | (n, t) :: ps, id :: ids, v :: args, hl1, hl2, hall => by
+    have h1 := hall ((n, t), id) (by simp)
+    have hrest := lam_bound (ps := ps) (ids := ids) (args := args) (by simpa using hl1)
+      (by simpa using hl2) (fun x hx => hall x (by simp [hx]))
+    simp only [List.zip_cons_cons, List.mapM_cons, List.map_cons, hrest]
+    by_cases h0 : tyCls t = (0, 0)
+    · simp only [h0, beq_self_eq_true, ↓reduceIte, Option.isNone_iff_eq_none] at h1
+      simp only [h1, pure_bind, coerce_none h0]
+    · have h0' : (tyCls t == (0, 0)) = false := by simpa using h0
+      simp only [h0', Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at h1
+      obtain ⟨hcls, hfn⟩ := h1
+      cases hlk : conv.lookup id with
+      | none => simp [hlk] at hfn
+      | some fn =>
+        simp only [hlk] at hfn
+        have hfn' : isConv fn "as_list" = true := hfn
+        simp only [hfn', Bool.not_true, convR, ↓reduceIte, pure_bind,
+          rbAsList_eq .unit v, coerce_cls (t := .list .unit) (t' := t) (by rw [hcls]; rfl)]
+  | [], _ :: _, _, hl1, _, _ | _ :: _, [], _, hl1, _, _ => by simp at hl1
+  | [], [], _ :: _, _, hl2, _ | _ :: _, _ :: _, [], _, hl2, _ => by simp at hl2
+
+/-- **A Ruby lambda means its IR closure.** For a lambda the check accepts (`lamOk`, its body
+`sOkB` with no local known stable), calling it as Ruby does (`runLamR`) gives what the IR's
+application of the closure of its IR body gives: the closure the semantics represents the
+lambda value by. -/
+theorem ruby_lambda_eq_ir {rp : RP} {p : Program} (hv : Valid rp p) (d : Nat)
+    {ps : List (String × Ty)} {ret : Ty} {ids : List String} {conv : List (String × String)}
+    {body : List RStmt} {b' : List Stmt} (hc : chkB body b' = true) (hok : lamOk ps ids conv = true)
+    (hs : sOkB (progSig p) (progArgs p) [] ret body = true) (env : Env) (args : List Val) :
+    (runLamR rp d ps ret ids conv body env args).run p = (applyValD d (.fn ps ret b' env) args).run p := by
+  cases d with
+  | zero => rfl
+  | succ d =>
+    simp only [lamOk, Bool.and_eq_true, List.all_eq_true] at hok
+    obtain ⟨⟨⟨hl, -⟩, -⟩, hall⟩ := hok
+    have hl : ps.length = ids.length := by simpa using hl
+    simp only [runLamR, applyValD]
+    apply Rust.bind_congr rfl; intro _
+    by_cases ha : ps.length = args.length
+    · have hne : (ps.length != args.length) = false := by simpa using ha
+      simp only [hne, Bool.false_eq_true, ↓reduceIte]
+      have hb := lam_bound (conv := conv) hl ha hall
+      simp only at hb
+      erw [hb, pure_bind]
+      exact (sound hv d).2.2.2.2.2.1 [] _ ret body b' (EnvT.empty _) hc hs
+    · have hne : (ps.length != args.length) = true := by simpa using ha
+      simp only [hne, ↓reduceIte]
+      rfl
+
 /-- **The Ruby AST means what the IR means.** `rf` is a tree `chkFn` accepted against the
 declaration `dec` of the program `p`, every binding of which `bindsOk` accepted (whose other
 trees, `rp`, are checked the same way): calling `rf` with `fuel` units of work, its arguments
@@ -755,3 +823,7 @@ end Correctness.Target.Ruby
 /-- info: 'Correctness.Target.Ruby.ruby_eval_eq_ir' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Correctness.Target.Ruby.ruby_eval_eq_ir
+
+/-- info: 'Correctness.Target.Ruby.ruby_lambda_eq_ir' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Correctness.Target.Ruby.ruby_lambda_eq_ir

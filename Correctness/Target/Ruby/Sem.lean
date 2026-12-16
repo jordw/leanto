@@ -258,6 +258,27 @@ def runLoopR (rp : RP) : Nat → Env → List RStmt → EvalM Flow
 
 end
 
+/-- **A call of a Ruby lambda**, as Ruby runs it: `->(ids) { id = fn(id) …; body }` closed
+over `env`, called with `args`. Ruby checks the arity (a lambda's `ArgumentError`), binds
+each parameter to its argument as it is, runs the conversion lines (`conv`: each parameter
+named there is rebound to the runtime function of it, `convR`), then the body; the captured
+locals come first, as in the IR's `applyValD` (`capturesOk` keeps a lambda from reading a
+captured local a parameter shadows). The semantics represents a lambda value by the IR
+closure of its erased body (`evalRE`'s `.lam`); `Check.lean` proves, for every lambda the
+check accepts, that applying that closure is this run (`ruby_lambda_eq_ir`). -/
+def runLamR (rp : RP) : Nat → List (String × Ty) → Ty → List String → List (String × String) →
+    List RStmt → Env → List Val → EvalM Val
+  | 0, _, _, _, _, _, _, _ => depthExhausted
+  | d + 1, ps, ret, ids, conv, body, env, args => do
+    tick
+    if ps.length != args.length then
+      failWith s!"a closure takes {ps.length} arguments, given {args.length}"
+    let bound ← ((ps.zip ids).zip args).mapM fun (((n, _), id), v) =>
+      match conv.lookup id with
+      | some fn => do pure (n, ← convR (!isConv fn "as_list", fn) v)
+      | none => pure (n, v)
+    runBodyR rp d (env ++ bound) ret body
+
 /-- The values `vs` bound at the types `ts` as the IR binds them (`coerce`), each in turn;
 values past the last type as they are. -/
 def coerceTs : List Ty → List Val → List Val
