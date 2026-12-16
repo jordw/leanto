@@ -1,8 +1,9 @@
 import Correctness.EndToEnd.RubySeqs
+import Leanto.Backend.Ruby
 
 /-!
-# Ruby links: characters and strings (`char_le`, `char_of_nat`, `string_lt`,
-`string_to_list`, `string_of_list`, `string_intercalate`)
+# Ruby links: characters, strings and enums (`char_le`, `char_of_nat`, `string_lt`,
+`string_to_list`, `string_of_list`, `string_intercalate`, `enum_eq`)
 
 Generated code's strings are UTF-8 and a `Char` is a string of its one code point
 (RubyModels.lean), so a Ruby string is its characters, Lean's `String`. The
@@ -177,5 +178,37 @@ theorem rlink_string_intercalate : RLStringIntercalate := by
   unfold rbIntercalate rbJoinSep
   rw [rbSeqA_elems, runM_bind_ok _ _ _ _ _ _ h3]
   rfl
+
+/-! ## Enums -/
+
+/- source: Leanto/Backend/Ruby.lean
+      else return .construct t c (.sym (":" ++ localId c)) []
+-/
+-- model: a value of an enum is the Symbol `:<localId c>` of its constructor `c`, and
+-- `a == b` on two Symbols is true iff they are the same Symbol, which is iff their names
+-- are equal (Ruby docs, Symbol#==, class Symbol: a name has one Symbol).
+def rbSymEq (a b : String) : Bool := decide (a = b)
+
+/-- `enum_eq` is `a == b` on the constructors' Symbols. Stated for two constructors whose
+Ruby names differ when they do (`localId` injective on them): the lowering refuses an enum
+two of whose constructors are equal after dropping underscores and case
+(`Leanto.Lower.checkDistinct`), which `localId` (`snake`, and a `_` after a keyword) keeps
+apart; that argument is not a theorem here, so it is this link's hypothesis. -/
+def RLEnumEq : Prop :=
+  ∀ (t t' : Lean.Name) (c d : String) v, (Leanto.Backend.Ruby.localId c = Leanto.Backend.Ruby.localId d → c = d) →
+    RRan .enum_eq [.rec_ t c [], .rec_ t' d []] v →
+    v = .bool (rbSymEq (Leanto.Backend.Ruby.localId c) (Leanto.Backend.Ruby.localId d))
+
+theorem rlink_enum_eq : RLEnumEq := by
+  rintro t t' c d v hinj ⟨ap, p, s, s', h⟩
+  have h := evalPrim_ok _ _ _ _ _ _ _ h
+  unfold evalPrimArms at h; dsimp only at h
+  rw [(runM_pure_ok' h).1]
+  congr 1
+  unfold rbSymEq
+  by_cases hcd : c = d
+  · subst hcd; simp
+  · have hne : Leanto.Backend.Ruby.localId c ≠ Leanto.Backend.Ruby.localId d := fun e => hcd (hinj e)
+    simp [hcd, hne]
 
 end Correctness.EndToEnd

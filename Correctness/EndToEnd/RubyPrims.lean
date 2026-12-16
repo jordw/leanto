@@ -50,6 +50,12 @@ What each primitive's spelling calls:
   `lt`, `le`, `eq` (also at 8, 16, 32 bits): `<`, `<=`, `==`; `of_nat`: the wrap of
   the `Integer`; `sint<s>_to_sint<t>` (64 to 8, 16, 32 and back): the wrap to `t` bits
   (RubySInt.lean). Each is stated for `IntN` arguments, values in the width's range.
+* `enum_eq`: `==` on the constructors' Symbols (RubyStrings.lean), for two constructors
+  whose Ruby names differ when they do (the lowering's `checkDistinct`; the link's
+  hypothesis).
+* `bool_not` of an equality (`nat_eq`, `int_eq`, `string_eq`, `char_eq`, `enum_eq`, ...)
+  is printed `a != b`, which Ruby defines as `!(a == b)` (Ruby docs, BasicObject#!=):
+  the two links composed.
 -/
 
 namespace Correctness.EndToEnd
@@ -138,6 +144,7 @@ def RubyLink : Prim → Prop
   | .string_to_list => RLStringToList
   | .string_of_list => RLStringOfList
   | .string_intercalate => RLStringIntercalate
+  | .enum_eq => RLEnumEq
   | .sint 64 "add" => RSBin "add" fun x y => backendWrapRb 64 (rbAdd x y)
   | .sint 64 "sub" => RSBin "sub" fun x y => backendWrapRb 64 (rbSub x y)
   | .sint 64 "mul" => RSBin "mul" fun x y => backendWrapRb 64 (rbMul x y)
@@ -559,6 +566,7 @@ theorem rubyLink_of_linked {op : Prim} (h : rubyLinked op = true) : RubyLink op 
   case string_to_list => exact rlink_string_to_list
   case string_of_list => exact rlink_string_of_list
   case string_intercalate => exact rlink_string_intercalate
+  case enum_eq => exact rlink_enum_eq
   case sint w op =>
     have hop : (w = 64 ∧ (op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "lt" ∨
         op = "le" ∨ op = "neg" ∨ op = "of_nat" ∨ op = "to_sint8" ∨ op = "to_sint16" ∨ op = "to_sint32")) ∨
