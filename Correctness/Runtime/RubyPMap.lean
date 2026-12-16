@@ -663,4 +663,248 @@ theorem insertP_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n v : Nat} {k : K} 
                 refine ⟨restore (hSet (H1.hs d) k x) (noteOf vnil (H1.hs d) k), ⟨2, ?_⟩, restore_set vnil _ k x⟩
                 simp [den, setV, pnew, allocV, setH, show H1.nv ≠ v by omega, undo]
 
+/-! ## A change in place, with its undo notes -/
+
+/-- Version `v` (record `ver1`, holding `Hash` `d`) hands `d`, changed to `c`, to a new
+version and keeps the notes `ns`. -/
+def mutate (H : Heap K V) (v : Nat) (ver1 : Ver K V) (d : Nat) (c : RH K V) (ns : List (Note K V))
+    (run : Nat) : Nat × Heap K V :=
+  let r := pnew (setH H d c) d run
+  (r.1, setV r.2 v { ver1 with data := none, succ := some r.1, notes := ns, run := 0 })
+
+theorem mutate_spec {H : Heap K V} (hI : Inv H) {v d : Nat} {ver1 : Ver K V}
+    (hv : H.vs v = some ver1) (hd : ver1.data = some d) (c : RH K V) (ns : List (Note K V))
+    (hu : HEq (undo ns c) (H.hs d)) (run : Nat) :
+    let r := mutate H v ver1 d c ns run
+    Inv r.2 ∧ Den r.2 r.1 c ∧ ∀ w g, Den H w g → ∃ g', Den r.2 w g' ∧ HEq g' g := by
+  intro r
+  have hdlt := hI.data_lt v ver1 d hv hd
+  have hvlt : v < H.nv := Nat.lt_of_not_le fun hc => by rw [hI.fresh v hc] at hv; simp at hv
+  have hnv : H.nv ≠ v := by omega
+  refine ⟨?_, ⟨1, ?_⟩, ?_⟩
+  · constructor
+    · intro w hw
+      simp only [r, mutate, setV, pnew, allocV, setH] at hw ⊢
+      simp [show w ≠ v by omega, show w ≠ H.nv by omega, hI.fresh w (by omega)]
+    · intro w ver d' hw hd'
+      simp only [r, mutate, setV, pnew, allocV, setH] at hw ⊢
+      by_cases h1 : w = v
+      · simp only [h1, ↓reduceIte, Option.some.injEq] at hw; subst hw; simp at hd'
+      · by_cases h2 : w = H.nv
+        · subst h2; simp only [hnv, ↓reduceIte, Option.some.injEq] at hw; subst hw; simp at hd'; omega
+        · simp only [h1, h2, ↓reduceIte] at hw; exact hI.data_lt w ver d' hw hd'
+    · intro w w' a a' d' ha ha' hda hda'
+      simp only [r, mutate, setV, pnew, allocV, setH] at ha ha'
+      by_cases h1 : w = v
+      · simp only [h1, ↓reduceIte, Option.some.injEq] at ha; subst ha; simp at hda
+      by_cases h1' : w' = v
+      · simp only [h1', ↓reduceIte, Option.some.injEq] at ha'; subst ha'; simp at hda'
+      simp only [h1, h1', ↓reduceIte] at ha ha'
+      by_cases h2 : w = H.nv <;> by_cases h2' : w' = H.nv
+      · omega
+      · simp only [h2, ↓reduceIte, Option.some.injEq] at ha; subst ha; simp at hda; subst hda
+        simp only [h2', ↓reduceIte] at ha'
+        exact absurd (hI.excl _ _ _ _ _ ha' hv hda' hd) h1'
+      · simp only [h2', ↓reduceIte, Option.some.injEq] at ha'; subst ha'; simp at hda'; subst hda'
+        simp only [h2, ↓reduceIte] at ha
+        exact absurd (hI.excl _ _ _ _ _ ha hv hda hd) h1
+      · simp only [h2, h2', ↓reduceIte] at ha ha'; exact hI.excl _ _ _ _ _ ha ha' hda hda'
+  · simp [r, mutate, den, setV, pnew, allocV, setH, hnv]
+  · intro w g ⟨m, hm⟩
+    refine frame (fun w => w = v) ?_ ?_ ?_ m w g hm
+    · intro w ver hne h1
+      have : w ≠ H.nv := fun e => by rw [e, hI.fresh _ (Nat.le_refl _)] at h1; simp at h1
+      simp [r, mutate, setV, pnew, allocV, setH, hne, this, h1]
+    · intro w ver d' hne h1 h2
+      have : d' ≠ d := fun e => hne (hI.excl _ _ _ _ _ h1 hv (e ▸ h2) hd)
+      simp [r, mutate, setV, pnew, allocV, setH, this]
+    · intro w g hw hg
+      rw [hw] at hg ⊢
+      rw [Den.of_data hv hd hg]
+      refine ⟨undo ns c, ⟨2, ?_⟩, hu⟩
+      simp [r, mutate, den, setV, pnew, allocV, setH, hnv]
+
+/-! ## `update!` -/
+
+theorem hExcept_cons (h : RH K V) (k : K) (ks : List K) : hExcept h (k :: ks) = hExcept (hDel h k) ks := rfl
+
+theorem HEq.hExcept {a b : RH K V} (h : HEq a b) (ks : List K) : HEq (hExcept a ks) (hExcept b ks) := by
+  induction ks generalizing a b with
+  | nil => exact h
+  | cons k ks ih => exact ih (h.hDel k)
+
+theorem HEq.hMerge {a b : RH K V} (h : HEq a b) (sets : List (K × V)) : HEq (hMerge a sets) (hMerge b sets) := by
+  induction sets generalizing a b with
+  | nil => exact h
+  | cons p sets ih => exact ih (h.hSet p.1 p.2)
+
+/-- `dels.each { |k| undo << [k, true, d.delete(k)] if d.key?(k) }`
+(`Hash#delete` returns the deleted value). -/
+def delLoop (vnil : V) : RH K V → List (Note K V) → List K → RH K V × List (Note K V)
+  | d, acc, [] => (d, acc)
+  | d, acc, k :: ks =>
+    if hKey d k then delLoop vnil (hDel d k) (acc ++ [(k, true, (hGet d k).getD vnil)]) ks
+    else delLoop vnil d acc ks
+
+/-- `sets.each do |k, v| undo << (d.key?(k) ? … : …); d[k] = v end`. -/
+def setLoop (vnil : V) : RH K V → List (Note K V) → List (K × V) → RH K V × List (Note K V)
+  | d, acc, [] => (d, acc)
+  | d, acc, (k, x) :: s => setLoop vnil (hSet d k x) (acc ++ [noteOf vnil d k]) s
+
+theorem delLoop_spec (vnil : V) : ∀ (ks : List K) (d : RH K V) (acc : List (Note K V)),
+    ∃ ns, (delLoop vnil d acc ks).2 = acc ++ ns ∧ HEq (undo ns (delLoop vnil d acc ks).1) d ∧
+      HEq (delLoop vnil d acc ks).1 (hExcept d ks)
+  | [], d, acc => ⟨[], by simp [delLoop], HEq.refl _, HEq.refl _⟩
+  | k :: ks, d, acc => by
+    unfold delLoop
+    split
+    · rename_i hk
+      obtain ⟨ns, h1, h2, h3⟩ := delLoop_spec vnil ks (hDel d k) (acc ++ [(k, true, (hGet d k).getD vnil)])
+      refine ⟨(k, true, (hGet d k).getD vnil) :: ns, by simp [h1], ?_, h3⟩
+      rw [show (k, true, (hGet d k).getD vnil) :: ns = [(k, true, (hGet d k).getD vnil)] ++ ns from rfl,
+        undo_append]
+      refine (h2.undo _).trans ?_
+      rw [undo_one]
+      intro k'
+      simp only [restore, hGet_hSet, hGet_hDel]
+      by_cases h' : k' = k
+      · subst h'; unfold hKey at hk
+        cases hg : hGet d k' with
+        | none => simp [hg] at hk
+        | some y => simp
+      · simp [h']
+    · rename_i hk
+      obtain ⟨ns, h1, h2, h3⟩ := delLoop_spec vnil ks d acc
+      refine ⟨ns, h1, h2, h3.trans ?_⟩
+      rw [hExcept_cons]
+      refine HEq.hExcept (fun k' => ?_) ks
+      rw [hGet_hDel]
+      by_cases h' : k' = k
+      · subst h'; unfold hKey at hk; simp only [↓reduceIte]
+        cases hg : hGet d k' with
+        | none => rfl
+        | some y => simp [hg] at hk
+      · simp [h']
+
+theorem setLoop_spec (vnil : V) : ∀ (s : List (K × V)) (d : RH K V) (acc : List (Note K V)),
+    ∃ ns, (setLoop vnil d acc s).2 = acc ++ ns ∧ HEq (undo ns (setLoop vnil d acc s).1) d ∧
+      (setLoop vnil d acc s).1 = hMerge d s
+  | [], d, acc => ⟨[], by simp [setLoop], HEq.refl _, rfl⟩
+  | (k, x) :: s, d, acc => by
+    obtain ⟨ns, h1, h2, h3⟩ := setLoop_spec vnil s (hSet d k x) (acc ++ [noteOf vnil d k])
+    refine ⟨noteOf vnil d k :: ns, by simp [setLoop, h1], ?_, by simp [setLoop, h3, hMerge]⟩
+    simp only [setLoop]
+    rw [show noteOf vnil d k :: ns = [noteOf vnil d k] ++ ns from rfl, undo_append]
+    exact (h2.undo _).trans (by rw [undo_one]; exact restore_set vnil d k x)
+
+/- source: runtime/rb/lib/leanto/runtime.rb
+      def update!(sets, dels)
+        return PMap.update(@data, sets, dels) if frozen?
+
+        @lock.synchronize do
+          d = own
+          # Cut the line once its notes outnumber 2n + 16: this version
+          # keeps its entries and the update gets a copy (amortized O(1)),
+          # so a kept older version holds O(n), not every later update.
+          return PMap.new(d.except(*dels).merge!(sets.to_h)) if @run > (2 * d.size) + 16
+
+          # detached before it changes: a lock-free read of this version
+          # that overlaps reads again under the lock
+          @data = nil
+          undo = []
+          dels.each { |k| undo << [k, true, d.delete(k)] if d.key?(k) }
+          sets.each do |k, v|
+            undo << (d.key?(k) ? [k, true, d[k]] : [k, false, nil])
+            d[k] = v
+          end
+          out = PMap.new(d, @lock, @run + undo.size)
+          @succ = out
+          @notes = undo
+          @run = 0
+          out
+        end
+      end
+-/
+-- model: `PMap.update(@data, …)` on a frozen version is the Hash path of `PMap.update`
+-- (quoted below `update!`'s callers): a new version of a changed copy.
+/-- `update!` on version `v` (`fuel` for `own`). -/
+def updateP (vnil : V) (n v : Nat) (sets : List (K × V)) (dels : List K) (H : Heap K V) :
+    Option (Nat × Heap K V) :=
+  match H.vs v with
+  | none => none
+  | some ver =>
+    if ver.frozen then
+      match ver.data with
+      | none => none
+      | some d => let r := allocH H (hMerge (hExcept (H.hs d) dels) sets); some (pnew r.2 r.1 0)
+    else match own n v H with
+      | none => none
+      | some (d, H1) => match H1.vs v with
+        | none => none
+        | some ver1 =>
+          if ver1.run > 2 * (H1.hs d).length + 16 then
+            let r := allocH H1 (hMerge (hExcept (H1.hs d) dels) sets); some (pnew r.2 r.1 0)
+          else
+            let r1 := delLoop vnil (H1.hs d) [] dels
+            let r2 := setLoop vnil r1.1 r1.2 sets
+            some (mutate H1 v ver1 d r2.1 r2.2 (ver1.run + r2.2.length))
+
+/-- **`update!`**: the new version reads as the map without `dels` and with `sets` set;
+every version reads as it did; the invariant holds. -/
+theorem updateP_spec (vnil : V) {H : Heap K V} (hI : Inv H) {n v : Nat} {sets : List (K × V)}
+    {dels : List K} {h : RH K V} {out : Nat} {H' : Heap K V}
+    (hD : Den H v h) (hup : updateP vnil n v sets dels H = some (out, H')) :
+    Inv H' ∧ (∃ g, Den H' out g ∧ HEq g (hMerge (hExcept h dels) sets)) ∧
+      ∀ w g, Den H w g → ∃ g', Den H' w g' ∧ HEq g' g := by
+  unfold updateP at hup
+  cases hv : H.vs v with
+  | none => simp [hv] at hup
+  | some ver =>
+    simp only [hv] at hup
+    split at hup
+    · cases hd : ver.data with
+      | none => simp [hd] at hup
+      | some d =>
+        simp only [hd, Option.some.injEq] at hup
+        obtain ⟨hI', hD', hk⟩ := new_version hI (hMerge (hExcept (H.hs d) dels) sets) 0
+        have e1 := congrArg Prod.fst hup; have e2 := congrArg Prod.snd hup
+        simp only at e1 e2; subst e1 e2
+        refine ⟨hI', ⟨_, hD', ?_⟩, hk⟩
+        rw [Den.of_data hv hd hD]; exact HEq.refl _
+    · cases ho : own n v H with
+      | none => simp [ho] at hup
+      | some r =>
+        obtain ⟨d, H1⟩ := r
+        obtain ⟨hh1, hI1, ⟨ver1', hv1', hd1'⟩, hk1, -, -⟩ := own_spec hI hD ho
+        simp only [ho] at hup
+        cases hv1 : H1.vs v with
+        | none => simp [hv1] at hup
+        | some ver1 =>
+          simp only [hv1] at hup
+          rw [hv1'] at hv1; cases hv1
+          split at hup
+          · simp only [Option.some.injEq] at hup
+            obtain ⟨hI', hD', hk⟩ := new_version hI1 (hMerge (hExcept (H1.hs d) dels) sets) 0
+            have e1 := congrArg Prod.fst hup; have e2 := congrArg Prod.snd hup
+            simp only at e1 e2; subst e1 e2
+            refine ⟨hI', ⟨_, hD', by rw [hh1]; exact HEq.refl _⟩, keeps_trans hk1 hk⟩
+          · simp only [Option.some.injEq] at hup
+            obtain ⟨ns1, e1, u1, x1⟩ := delLoop_spec vnil dels (H1.hs d) []
+            obtain ⟨ns2, e2, u2, x2⟩ := setLoop_spec vnil sets (delLoop vnil (H1.hs d) [] dels).1
+              (delLoop vnil (H1.hs d) [] dels).2
+            have hu : HEq (undo (setLoop vnil (delLoop vnil (H1.hs d) [] dels).1
+                (delLoop vnil (H1.hs d) [] dels).2 sets).2
+                (setLoop vnil (delLoop vnil (H1.hs d) [] dels).1 (delLoop vnil (H1.hs d) [] dels).2 sets).1)
+                (H1.hs d) := by
+              rw [e2, undo_append]
+              exact (u2.undo _).trans (by rw [e1, List.nil_append]; exact u1)
+            obtain ⟨hI', hD', hk⟩ := mutate_spec hI1 hv1' hd1' _ _ hu
+              (ver1'.run + (setLoop vnil (delLoop vnil (H1.hs d) [] dels).1
+                (delLoop vnil (H1.hs d) [] dels).2 sets).2.length)
+            have e3 := congrArg Prod.fst hup; have e4 := congrArg Prod.snd hup
+            simp only at e3 e4; subst e3 e4
+            refine ⟨hI', ⟨_, hD', ?_⟩, keeps_trans hk1 hk⟩
+            rw [x2, ← hh1]
+            exact x1.hMerge sets
+
 end Correctness.Runtime.RubyPMap
