@@ -32,7 +32,9 @@ def javaLinkedPrims : List Prim := [
   .nat_repr, .int_repr, .char_to_nat, .char_eq, .char_lt, .char_le, .string_length,
   .list_length, .array_get_d, .list_any, .list_all, .list_filter, .list_sum,
   .char_of_nat, .string_push, .list_head_d, .array_push, .option_map, .nat_shl, .nat_shr,
-  .nat_pow, .array_foldl, .array_extract] ++
+  .nat_pow, .array_foldl, .array_extract,
+  .array_size, .list_head, .list_last, .list_take, .list_dropn, .list_erase_idx, .array_set,
+  .list_range, .list_zip, .nat_land, .nat_lor, .nat_xor] ++
   -- the unsigned fixed-width operations, at each width the IR evaluates
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat"].map fun op => Prim.uint w op) ++

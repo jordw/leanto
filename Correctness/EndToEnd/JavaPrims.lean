@@ -3,6 +3,7 @@ import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.JavaUIntCmp
 import Correctness.EndToEnd.JavaUIntDiv
 import Correctness.EndToEnd.JavaSInt
+import Correctness.EndToEnd.JavaLists
 import Leanto.EndToEnd.JavaPrims
 
 /-!
@@ -167,6 +168,18 @@ def JavaLink : Prim → Prop
       runM (do return Val.list (← jFilterLoop ap f [] xs)) p s = .ok (v, s')
   | .list_sum => ∀ (xs : List Val) (zs : List Int) v, IntVs xs zs →
       Ran .list_sum [.list xs] v → IntV v (jSum zs)
+  | .array_size => JLArraySize
+  | .list_head => JLListHead
+  | .list_last => JLListLast
+  | .list_take => JLListTake
+  | .list_dropn => JLListDropn
+  | .list_erase_idx => JLListEraseIdx
+  | .array_set => JLArraySet
+  | .list_range => JLListRange
+  | .list_zip => JLListZip
+  | .nat_land => JNatBin .nat_land bigAnd
+  | .nat_lor => JNatBin .nat_lor bigOr
+  | .nat_xor => JNatBin .nat_xor bigXor
   -- `UInt8`..`UInt64` (Correctness/EndToEnd/JavaUInt*.lean)
   | .uint w "add" => JUBin "add" w fun x y => jUWrap w (jLAdd x y)
   | .uint w "sub" => JUBin "sub" w fun x y => jUWrap w (jLSub x y)
@@ -980,6 +993,18 @@ theorem javaLink_of_linked {op : Prim} (h : javaLinked op = true) : JavaLink op 
   case nat_pow => exact jlink_nat_pow
   case array_foldl => exact jlink_array_foldl
   case array_extract => exact jlink_array_extract
+  case array_size => exact jlink_array_size
+  case list_head => exact jlink_list_head
+  case list_last => exact jlink_list_last
+  case list_take => exact jlink_list_take
+  case list_dropn => exact jlink_list_dropn
+  case list_erase_idx => exact jlink_list_erase_idx
+  case array_set => exact jlink_array_set
+  case list_range => exact jlink_list_range
+  case list_zip => exact jlink_list_zip
+  case nat_land => exact jlink_nat_land
+  case nat_lor => exact jlink_nat_lor
+  case nat_xor => exact jlink_nat_xor
   case uint w op =>
     have hop : op = "add" ∨ op = "sub" ∨ op = "mul" ∨ op = "div" ∨ op = "mod" ∨ op = "eq" ∨
         op = "lt" ∨ op = "le" ∨ op = "to_nat" ∨ op = "of_nat" := by
