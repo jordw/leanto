@@ -234,4 +234,395 @@ def Sound (rp : RP) (p : Program) (d : Nat) : Prop :=
     sOkB (progSig p) (progArgs p) Γ ret b = true →
     (runLoopR rp d outer b).run p = (runLoopD d outer sts >>= fun fl => pure (mapF ret fl)).run p)
 
+/-- Arguments bound at types `ts`: the IR's values, bound at `ts`. -/
+theorem mapM_bnd {rp : RP} {p : Program} {d : Nat} {env : Env} {Γ : TGam}
+    (hBd : ∀ t r e, chkE r e = true → BOk (progSig p) (progArgs p) Γ t r →
+      (evalRE rp d env r).run p = (evalExprD d env e >>= fun v => pure (coerce t v)).run p) :
+    ∀ {ts : List Ty} {rs : List RExpr} {es : List Expr},
+      FA (fun t r => BOk (progSig p) (progArgs p) Γ t r) ts rs → FA (fun r e => chkE r e = true) rs es →
+      (rs.mapM (evalRE rp d env)).run p = (es.mapM (evalExprD d env) >>= fun vs => pure (coerceTs ts vs)).run p
+  | [], [], [], .nil, .nil => by simp [coerceTs]
+  | t :: ts, r :: rs, e :: es, .cons h1 h2, .cons h3 h4 => by
+    simp only [List.mapM_cons]
+    calc ((evalRE rp d env r >>= fun v => rs.mapM (evalRE rp d env) >>= fun vs => pure (v :: vs))).run p
+        = ((evalExprD d env e >>= fun v => pure (coerce t v)) >>= fun v =>
+            rs.mapM (evalRE rp d env) >>= fun vs => pure (v :: vs)).run p :=
+          Rust.bind_congr (hBd t r e h3 h1) (fun _ => rfl)
+      _ = (evalExprD d env e >>= fun v => rs.mapM (evalRE rp d env) >>= fun vs => pure (coerce t v :: vs)).run p := by
+          simp only [bind_assoc, pure_bind]
+      _ = (evalExprD d env e >>= fun v =>
+            (es.mapM (evalExprD d env) >>= fun ws => pure (coerceTs ts ws)) >>= fun vs => pure (coerce t v :: vs)).run p :=
+          Rust.bind_congr rfl (fun v => Rust.bind_congr (mapM_bnd hBd h2 h4) (fun _ => rfl))
+      _ = _ := by simp only [bind_assoc, pure_bind, coerceTs]
+
+theorem mapM_eOk {rp : RP} {p : Program} {d : Nat} {env : Env} {Γ : TGam}
+    (hE : ∀ r e, chkE r e = true → eOk (progSig p) (progArgs p) Γ r = true →
+      (evalRE rp d env r).run p = (evalExprD d env e).run p)
+    {rs : List RExpr} {es : List Expr}
+    (h : FA (fun r e => chkE r e = true ∧ eOk (progSig p) (progArgs p) Γ r = true) rs es) :
+    (rs.mapM (evalRE rp d env)).run p = (es.mapM (evalExprD d env)).run p :=
+  mapM_congr (rel := fun r e => chkE r e = true ∧ eOk (progSig p) (progArgs p) Γ r = true)
+    (fun a b hab => hE a b hab.1 hab.2) h
+
+theorem mapM_length_ok {p : Program} {d : Nat} {env : Env} {es : List Expr} {s s' : EvalState} {vs : List Val}
+    (h : runM (es.mapM (evalExprD d env)) p s = .ok (vs, s')) : vs.length = es.length :=
+  (FA_length (mapM_ok_FA h)).symm
+
+theorem progArgs_some {p : Program} {f : Name} {ts : List Ty} (h : progArgs p f = some ts) :
+    ∃ dec, p.fns[f]? = some dec ∧ ts = dec.params.map (·.2) := by
+  simp only [progArgs, Option.map_eq_some_iff] at h
+  obtain ⟨dec, hd, rfl⟩ := h
+  exact ⟨dec, hd, rfl⟩
+
+theorem progArgs_none {p : Program} {f : Name} (h : progArgs p f = none) : p.fns[f]? = none := by
+  simpa [progArgs] using h
+
+/-- Expressions other than a conversion. -/
+theorem E_nc {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+    ∀ Γ env r e, NoCoerce r → EnvT Γ env → chkE r e = true → eOk (progSig p) (progArgs p) Γ r = true →
+      (evalRE rp (d + 1) env r).run p = (evalExprD (d + 1) env e).run p := by
+  obtain ⟨hE, hBd, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
+  intro Γ env r e hnd hT h' ho
+  cases r with
+  | coerce => exact hnd.elim
+  | var x id =>
+    cases e <;> simp [chkE] at h'
+    subst h'
+    simp [evalRE, evalExprD, stripR, convsOf, applyConvs]
+  | lit l txt pr =>
+    cases e <;> simp [chkE] at h'
+    have := litEq_eq _ _ h'
+    subst this
+    simp [evalRE, evalExprD, stripR, convsOf, applyConvs]
+  | field r1 f txt =>
+    cases e <;> simp [chkE] at h'
+    rename_i e1 g
+    obtain ⟨hf, h1⟩ := h'
+    subst hf
+    unfold eOk at ho
+    simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+    apply Rust.bind_congr (hE _ _ _ _ hT h1 ho)
+    intro v; rfl
+  | prim op form args =>
+    cases e <;> simp [chkE] at h'
+    rename_i op' bs
+    obtain ⟨ho', h1⟩ := h'
+    subst ho'
+    unfold eOk at ho
+    have hfa := esOk_FA h1 ho
+    by_cases hA : ∃ a b, op = .bool_and ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hA
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+      apply Rust.bind_congr (hE _ env a a' hT ha.1 ha.2)
+      intro v
+      apply Rust.bind_congr rfl
+      intro c
+      cases c
+      · rfl
+      · simp only [↓reduceIte]
+        apply Rust.bind_congr (hE _ env b b' hT hb.1 hb.2)
+        intro w; rfl
+    by_cases hO : ∃ a b, op = .bool_or ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hO
+      cases hfa with
+      | cons ha hr =>
+      cases hr with
+      | cons hb hr =>
+      cases hr
+      rename_i a' b'
+      simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+      apply Rust.bind_congr (hE _ env a a' hT ha.1 ha.2)
+      intro v
+      apply Rust.bind_congr rfl
+      intro c
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        apply Rust.bind_congr (hE _ env b b' hT hb.1 hb.2)
+        intro w; rfl
+      · rfl
+    have hbs : ∀ a b, ¬ (op = .bool_and ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hA ⟨_, _, rfl, rfl⟩
+    have hbs' : ∀ a b, ¬ (op = .bool_or ∧ bs = [a, b]) := by
+      intro a b ⟨h1, h2⟩; subst h1; subst h2
+      cases hfa with
+      | cons ha hr => cases hr with
+        | cons hb hr => cases hr; exact hO ⟨_, _, rfl, rfl⟩
+    rw [evalRE_prim_gen _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
+      evalExprD_prim_gen _ _ _ _ hbs hbs']
+    apply Rust.bind_congr (mapM_eOk (hE Γ env · · hT) hfa)
+    intro vs; rfl
+  | call f id args =>
+    cases e <;> simp [chkE] at h'
+    rename_i g bs
+    obtain ⟨hf, h1⟩ := h'
+    subst hf
+    unfold eOk at ho
+    simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+    cases hag : progArgs p f with
+    | none =>
+      simp only [hag] at ho
+      have hnone := progArgs_none hag
+      have hrp : rp f = none := by
+        cases hr : rp f with
+        | none => rfl
+        | some rf =>
+          obtain ⟨dec, hdec, -⟩ := hv f rf hr
+          rw [hnone] at hdec; cases hdec
+      apply Rust.bind_congr (mapM_eOk (hE Γ env · · hT) (esOk_FA h1 ho))
+      intro vs
+      simp only [hrp]
+      try rfl
+    | some ts =>
+      simp only [hag, Bool.and_eq_true, beq_iff_eq] at ho
+      obtain ⟨hlen, hargs⟩ := ho
+      obtain ⟨dec, hdec, rfl⟩ := progArgs_some hag
+      have hm := mapM_bnd (fun t r e => hBd Γ env t r e hT) (argsOk_FA hlen hargs) (chkEs_FA' _ _ h1)
+      calc _ = ((bs.mapM (evalExprD d env) >>= fun vs => pure (coerceTs (dec.params.map (·.2)) vs)) >>= fun vs =>
+              match rp f with
+              | some rf => callR rp d rf vs
+              | none => do
+                let p ← read
+                match p.fns[f]? with
+                | some dec => callFnD d dec vs
+                | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p :=
+            Rust.bind_congr hm (fun _ => rfl)
+        _ = _ := by
+          rw [bind_assoc]
+          apply Rust.bind_congr rfl
+          intro vs
+          simp only [pure_bind]
+          cases hrp : rp f with
+          | some rf =>
+            obtain ⟨dec', hdec', hchk, hbo⟩ := hv f rf hrp
+            rw [hdec] at hdec'; cases hdec'
+            refine (hCa rf dec _ hchk hbo (stable_coerceTs _ _)).trans ?_
+            show (callFnD d dec _).run p = (match p.fns[f]? with
+              | some dec => callFnD d dec vs
+              | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p
+            rw [hdec]; simp only [callFnD_coerceTs]
+          | none =>
+            show (match p.fns[f]? with
+              | some dec => callFnD d dec _
+              | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p =
+              (match p.fns[f]? with
+              | some dec => callFnD d dec vs
+              | none => refuse s!"call of {f.toString}" "no function of that name in the program").run p
+            rw [hdec]; simp only [callFnD_coerceTs]
+  | apply f as =>
+    cases e <;> simp [chkE] at h'
+    rename_i g bs
+    obtain ⟨h1, h2⟩ := h'
+    unfold eOk at ho
+    simp only [Bool.and_eq_true] at ho
+    simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+    apply Rust.bind_congr (hE _ _ _ _ hT h1 ho.1)
+    intro fv
+    apply Rust.bind_congr (mapM_eOk (hE Γ env · · hT) (esOk_FA h2 ho.2))
+    intro vs; rfl
+  | lam ps r ids cv b =>
+    cases e <;> simp [chkE] at h'
+    rename_i ps' r' b'
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h'
+    have e1 := paramsEq_eq _ _ h1
+    have e2 := tyEq_eq _ _ h2
+    have e3 := chkB_toIR b _ h3
+    subst e1; subst e2; subst e3
+    simp [evalRE, evalExprD, stripR, convsOf, applyConvs]
+  | construct ty c how fs =>
+    cases e <;> simp [chkE] at h'
+    rename_i t' c' as
+    obtain ⟨⟨ht, hc⟩, h1⟩ := h'
+    subst ht; subst hc
+    unfold eOk at ho
+    simp only [evalRE, evalExprD, stripR, convsOf, applyConvs, bind_pure]
+    apply Rust.bind_congr
+    · apply mapM_congr (rel := fun (t : RField) (u : String × Expr) => (match t with
+        | .mk f _ r => f = u.1 ∧ chkE r u.2 = true ∧ eOk (progSig p) (progArgs p) Γ r = true))
+      · rintro ⟨f, txt, r⟩ ⟨n, e⟩ ⟨hf, he, heo⟩
+        simp only at hf
+        subst hf
+        apply Rust.bind_congr (hE _ _ _ _ hT he heo)
+        intro v; rfl
+      · exact fsOk_FA h1 ho
+    · intro vs; rfl
+
+theorem E_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+    ∀ r Γ env e, EnvT Γ env → chkE r e = true → eOk (progSig p) (progArgs p) Γ r = true →
+      (evalRE rp (d + 1) env r).run p = (evalExprD (d + 1) env e).run p
+  | .coerce arr fn r', Γ, env, e, hT, hc, ho => by
+    unfold eOk at ho
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ho
+    obtain ⟨⟨⟨harr, hfn⟩, hst⟩, ho'⟩ := ho
+    subst harr
+    have hc' : chkE r' e = true := by simpa [chkE] using hc
+    rw [evalRE_coerce]
+    conv => rhs; rw [← bind_pure (evalExprD (d + 1) env e)]
+    apply bind_congr_inv (E_step hv IH r' Γ env e hT hc' ho') (P := Stable (.list .unit))
+      (fun s a s' h => stableR_sound _ hT hc' hst h)
+    intro v hsv
+    rw [convR_list hfn .unit v, hsv]
+  | .var .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .lit .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .call .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .prim .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .field .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .construct .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .lam .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+  | .apply .., Γ, env, e, hT, hc, ho => E_nc hv IH Γ env _ e trivial hT hc ho
+
+theorem Bd_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+    ∀ Γ env t r e, EnvT Γ env → chkE r e = true → BOk (progSig p) (progArgs p) Γ t r →
+      (evalRE rp (d + 1) env r).run p = (evalExprD (d + 1) env e >>= fun v => pure (coerce t v)).run p := by
+  intro Γ env t r e hT hc hb
+  cases r
+  case coerce arr fn r' =>
+    obtain ⟨hconv, ho⟩ := hb
+    have hc' : chkE r' e = true := by simpa [chkE] using hc
+    rw [evalRE_coerce]
+    cases arr with
+    | false =>
+      simp only [convAt, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hconv
+      obtain ⟨hfn, hcls⟩ := hconv
+      apply bind_congr_inv (E_step hv IH r' Γ env e hT hc' ho) (P := fun _ => True) (fun _ _ _ _ => trivial)
+      intro v _
+      rw [convR_list hfn .unit v, coerce_cls (t := .list .unit) (t' := t) (by rw [hcls]; rfl)]
+    | true =>
+      simp only [convAt, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hconv
+      obtain ⟨⟨hfn, hcls⟩, hseq⟩ := hconv
+      apply bind_congr_inv (E_step hv IH r' Γ env e hT hc' ho) (P := fun v => IsList v ∨ IsArr v)
+        (fun s a s' h => seqR_sound hc' hseq h)
+      intro v hsv
+      rw [convR_array hfn .unit hsv, coerce_cls (t := .array .unit) (t' := t) (by rw [hcls]; rfl)]
+  all_goals
+    obtain ⟨hst, ho⟩ := hb
+    rw [bind_pure_fix (fun s a s' h => stableR_sound _ hT hc hst h)]
+    exact E_nc hv IH Γ env _ e trivial hT hc ho
+
+/-- An action equal to another followed by a conversion, followed by `K`. -/
+theorem bind_conv {α β γ : Type} {x : EvalM α} {y : EvalM β} {c : β → α} {K : α → EvalM γ} {p : Program}
+    (hx : x.run p = (y >>= fun v => pure (c v)).run p) :
+    (x >>= K).run p = (y >>= fun v => K (c v)).run p := by
+  rw [Rust.bind_congr hx (fun _ => rfl)]
+  simp only [bind_assoc, pure_bind]
+
+theorem asOk_FA {sig : Name → Option Ty} {args : Name → Option (List Ty)} {Γ : TGam} :
+    ∀ {ts : List RAssign} {us : List (String × Expr)}, chkAssign ts us = true → asOk sig args Γ ts = true →
+      FA (fun (t : RAssign) (u : String × Expr) => t.x = u.1 ∧ chkE t.e u.2 = true ∧
+        eOk sig args Γ t.e = true) ts us
+  | [], [], _, _ => .nil
+  | .mk x id r :: ts, (n, e) :: us, hc, ho => by
+    simp only [chkAssign, Bool.and_eq_true] at hc
+    simp only [asOk, Bool.and_eq_true] at ho
+    exact .cons ⟨by simpa using hc.1.1, hc.1.2, ho.1.1⟩ (asOk_FA hc.2 ho.2)
+  | [], _ :: _, hc, _ | _ :: _, [], hc, _ => by simp [chkAssign] at hc
+
+theorem S_step {rp : RP} {p : Program} {d : Nat} (hv : Valid rp p) (IH : Sound rp p d) :
+    ∀ Γ ret env s st, EnvT Γ env → chkS s st = true → sOk (progSig p) (progArgs p) Γ ret s = true →
+      (execStmtR rp (d + 1) env s).run p = (execStmtD (d + 1) env st >>= fun fl => pure (mapF ret fl)).run p := by
+  obtain ⟨hE, hBd, hS, hB, hSc, hBo, hCa, hLo⟩ := IH
+  intro Γ ret env s st hT h' ho
+  cases s with
+  | «local» x id ty m e =>
+    have hb := sOk_local ho
+    cases st <;> simp [chkS] at h' <;> obtain ⟨⟨⟨hm, hx⟩, hty⟩, h1⟩ := h' <;> subst hx <;>
+      (have hty := tyEq_eq _ _ hty; subst hty) <;>
+      simp only [execStmtR, execStmtD, bind_assoc, pure_bind, mapF] <;>
+      (apply Rust.bind_congr rfl; intro _; exact bind_conv (hBd _ _ _ _ _ hT h1 hb))
+  | declare x ty =>
+    cases st <;> simp [chkS] at h'
+    obtain ⟨h1, -⟩ := h'
+    subst h1
+    simp only [execStmtR, execStmtD, bind_assoc, pure_bind, mapF]
+  | assign ts =>
+    cases st <;> simp [chkS] at h'
+    rename_i us
+    unfold sOk at ho
+    simp only [execStmtR, execStmtD, bind_assoc, pure_bind, mapF]
+    apply Rust.bind_congr rfl; intro _
+    apply Rust.bind_congr
+    · apply mapM_congr (rel := fun (t : RAssign) (u : String × Expr) => t.x = u.1 ∧ chkE t.e u.2 = true ∧
+        eOk (progSig p) (progArgs p) Γ t.e = true)
+      · rintro t ⟨n, e⟩ ⟨hx, he, heo⟩
+        simp only at hx
+        subst hx
+        apply Rust.bind_congr (hE _ _ _ _ hT he heo)
+        intro v; rfl
+      · exact asOk_FA h' ho
+    · intro vs; rfl
+  | if_ c t e =>
+    cases st <;> simp [chkS] at h'
+    obtain ⟨⟨h1, h2⟩, h3⟩ := h'
+    unfold sOk at ho
+    simp only [Bool.and_eq_true] at ho
+    obtain ⟨⟨hoc, hot⟩, hoe⟩ := ho
+    simp only [execStmtR, execStmtD, bind_assoc]
+    apply Rust.bind_congr rfl; intro _
+    apply Rust.bind_congr (hE _ _ _ _ hT h1 hoc)
+    intro v
+    match v with
+    | .bool true => exact hSc _ _ _ _ _ _ hT h2 hot
+    | .bool false => exact hSc _ _ _ _ _ _ hT h3 hoe
+    | .nat _ | .int _ | .uint .. | .sint .. | .float _ | .str _ | .char _ | .unit | .list _ | .array _
+    | .opt _ | .exc _ | .prod .. | .map _ | .tmap _ | .rec_ .. | .fn .. | .undef => rfl
+  | match_ sc mty arms dflt how =>
+    cases st <;> simp [chkS] at h'
+    rename_i e mty' arms' d'
+    obtain ⟨⟨⟨h1, -⟩, h2⟩, h3⟩ := h'
+    unfold sOk at ho
+    simp only [Bool.and_eq_true] at ho
+    obtain ⟨⟨hosc, hoarms⟩, hod⟩ := ho
+    rw [execStmtD_match]
+    simp only [execStmtR, bind_assoc]
+    apply Rust.bind_congr rfl; intro _
+    apply Rust.bind_congr (hE _ _ _ _ hT h1 hosc)
+    intro v
+    apply Rust.bind_congr rfl
+    rintro ⟨c, fs⟩
+    dsimp only
+    rcases find_rel _ (RArm.isCtor c) (ictor c)
+        (by rintro ⟨c1, _, _, _, _⟩ ⟨c2, _, _⟩ ⟨hc, -, -⟩; simp [hc, RArm.isCtor, ictor]) (chkArms_FA' _ _ h2) with
+      ⟨hn1, hn2⟩ | ⟨a, b, hf1, hf2, hab⟩
+    · rw [hn1, hn2]
+      cases dflt with
+      | none => cases d' with
+        | none => rfl
+        | some _ => simp [chkD] at h3
+      | some b => cases d' with
+        | none => simp [chkD] at h3
+        | some b' => exact hSc _ _ _ _ _ _ hT (by simpa [chkD] using h3) (by simpa using hod)
+    · rw [hf1, hf2]
+      have hmem := List.mem_of_find?_eq_some hf1
+      obtain ⟨c1, bs, pat, pre, body⟩ := a
+      obtain ⟨c2, bs', body'⟩ := b
+      obtain ⟨-, rfl, hb⟩ := hab
+      obtain ⟨hbs, hsb⟩ := armsOk_mem hoarms _ hmem
+      simp only [bind_assoc]
+      refine bind_congr_inv rfl (P := EnvT Γ) (fun s a s' h => binds_EnvT hT hbs (by exact h)) ?_
+      intro env' hT'
+      exact hSc _ _ _ _ _ _ hT' hb hsb
+  | loop _ b =>
+    cases st <;> simp [chkS] at h'
+    unfold sOk at ho
+    simp only [execStmtR, execStmtD]
+    exact hLo _ _ _ _ _ hT h' ho
+  | continue_ =>
+    cases st <;> simp [chkS] at h'
+    simp only [execStmtR, execStmtD, pure_bind, mapF]
+  | ret imp e =>
+    cases st <;> simp [chkS] at h'
+    simp only [execStmtR, execStmtD, bind_assoc, pure_bind, mapF]
+    exact bind_conv (hBd _ _ _ _ _ hT h' (sOk_ret ho))
+  | unreachable tl =>
+    cases st <;> simp [chkS] at h'
+    rfl
+
 end Correctness.Target.Ruby
