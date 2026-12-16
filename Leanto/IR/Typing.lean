@@ -742,6 +742,27 @@ def litOperand (op : Prim) (i : Nat) (e : Expr) (t : Ty) : Bool :=
 
 /-! ## Expressions and statements -/
 
+/-- `, expected t`, where a type is expected. -/
+def expectedText : Option Ty → String
+  | some t => s!", expected {t.text}"
+  | none => ""
+
+/-- `xs[i]!`. -/
+def _root_.Leanto.IR.Prim.isGetBang : Prim → Bool
+  | .list_get_bang => true
+  | _ => false
+
+/-- The tree map and tree set primitives. -/
+def _root_.Leanto.IR.Prim.isTmap : Prim → Bool
+  | .tmap _ => true
+  | _ => false
+
+/-- The type arguments of a constructor of `ty`, where its type is expected. -/
+def givenArgs (exp : Option Ty) (ty : Name) : Option (List Ty) :=
+  match exp with
+  | some (.named n as) => if n == ty then some as else none
+  | _ => none
+
 /-- A typing context: each local's type, looked up first to last (as the
 evaluator's environment is). -/
 abbrev Cx := List (String × Ty)
@@ -777,11 +798,11 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
       | -- an operand that has no type of its own says why first
         match ← firstError E Γ args with
         | some e => throw e
-        | none => throw s!"primitive {op.name}: no signature at operands ({tysText pre}){match exp with | some t => s!", expected {t.text}" | none => ""}"
+        | none => throw s!"primitive {op.name}: no signature at operands ({tysText pre}){expectedText exp}"
     -- `xs[i]!` past the end reads the dictionary's `default`
-    if (match op with | .list_get_bang => true | _ => false) && !E.inhabitedOk then
+    if op.isGetBang && !E.inhabitedOk then
       throw "list_get_bang: the program's Inhabited is not a structure with one field default"
-    if (match op with | .tmap _ => true | _ => false) then
+    if op.isTmap then
       throw s!"primitive {op.name}: tree maps are not covered (Key.cmp is not a lawful order across key kinds)"
     if !mapKeysOk (r :: ts) then
       throw s!"primitive {op.name}: a map keyed by {tysText' (r :: ts)} (only scalar and pair keys are covered)"
@@ -811,9 +832,7 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
     let ps : List String := match E.types[ty]? with
       | some (.struct _ ps _) | some (.union _ ps _) => ps
       | _ => []
-    let given : Option (List Ty) := match exp with
-      | some (.named n as) => if n == ty then some as else none
-      | _ => none
+    let given := givenArgs exp ty
     let targs ← match given with
       | some as => pure as
       | none =>

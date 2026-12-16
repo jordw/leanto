@@ -68,12 +68,12 @@ inductive HasTy (E : Typing.Env) : Val → Ty → Prop where
       (∀ p ∈ m.toList, HasTy E p.1.toVal k) → (∀ p ∈ m.toList, HasTy E p.2 v) →
       HasTy E (.tmap m) (.tmap k v)
   /-- A structure or a constructor: the declaration's fields, each present
-  (`fieldOf` and `match` read them by name) at its declared type, the type's
-  parameters replaced by its arguments. -/
+  (`fieldOf` and `match` read them by name, the first of a name) at its
+  declared type, the type's parameters replaced by its arguments. -/
   | rec_ {n : Lean.Name} {c : String} {fs : List (String × Val)} {as : List Ty} {decl : List (String × Ty)} :
       ctorFields E (.named n as) c = some decl →
       (∀ d ∈ decl, (fs.lookup d.1).isSome) →
-      (∀ d ∈ decl, ∀ w, fs.lookup d.1 = some w → HasTy E w d.2) →
+      (∀ f w t, fs.lookup f = some w → decl.lookup f = some t → HasTy E w t) →
       HasTy E (.rec_ n c fs) (.named n as)
   /-- A closure: a body the check accepts in a context `Γ`, its captured
   environment a value of `Γ` at an instance `ρ` of the type parameters, and its

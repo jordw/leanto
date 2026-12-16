@@ -127,7 +127,7 @@ theorem ar_list_get_bang {k : SeqK} {a : Ty} (inst xs i : Val) (hinh : E.inhabit
         | rec_ hc _ hfs =>
           rw [inhabited_fields hinh] at hc
           cases hc
-          exact post_pure (hfs ("default", a) (List.mem_singleton_self _) d hdf)
+          exact post_pure (hfs "default" d a hdf (by simp [List.lookup]))
       · exact post_failWith _
     · exact post_failWith _
 
@@ -137,7 +137,7 @@ theorem ar_list_get_bang {k : SeqK} {a : Ty} (inst xs i : Val) (hinh : E.inhabit
 on operands of the rule's types, returns a value of its result type, given
 that the closures it calls return values of their result types. -/
 theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : tmapLike op = false) (hinh : E.inhabitedOk = true)
+    (hm : tmapLike op = false) (hinh : op = .list_get_bang → E.inhabitedOk = true)
     (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) :
     Post L (evalPrimArms ap op args) (fun v => HasTy E v r) := by
   cases hs with
@@ -195,7 +195,7 @@ theorem evalPrimArms_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r
     exact ar_list_head_d x0 x1 (h0.poly rfl) (h1.poly rfl)
   | listGetBang =>
     obtain ⟨x0, x1, x2, rfl, h0, h1, _⟩ := hargs.inv3
-    exact ar_list_get_bang x0 x1 x2 hinh (h0.poly rfl) (h1.poly rfl)
+    exact ar_list_get_bang x0 x1 x2 (hinh rfl) (h0.poly rfl) (h1.poly rfl)
   | listTake =>
     obtain ⟨x0, x1, rfl, _, h1⟩ := hargs.inv2
     exact ar_list_take x0 x1 (h1.poly rfl)
@@ -503,7 +503,7 @@ theorem post_evalPrim {op : Prim} {args : List Val} {Q : Val → Prop}
 
 /-- **Part (a)** at `evalPrim`, the function the evaluator calls. -/
 theorem evalPrim_hasTy {op : Prim} {ts : List Ty} {r : Ty} (hs : Sig op ts r)
-    (hm : tmapLike op = false) (hinh : E.inhabitedOk = true)
+    (hm : tmapLike op = false) (hinh : op = .list_get_bang → E.inhabitedOk = true)
     (hap : ApOk L E ap) (args : List Val) (hargs : All2 (ArgTy E op) ts args) :
     Post L (evalPrim ap op args) (fun v => HasTy E v r) :=
   post_evalPrim (evalPrimArms_hasTy hs hm hinh hap args hargs)
