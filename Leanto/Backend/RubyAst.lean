@@ -209,6 +209,12 @@ def blockBody? : RExpr → Option (List String × RExpr)
   | .lam _ _ ids [.ret _ e] => some (ids, e)
   | _ => none
 
+/-- The text of a number literal, through `pass` forms (`int_of_nat 1`). -/
+def numLit? : RExpr → Option String
+  | .lit (.nat _) txt _ | .lit (.sint _ _) txt _ => some txt
+  | .prim _ (.pass 0) [a] => numLit? a
+  | _ => none
+
 mutual
 /-- The text of an expression in a statement at indentation `ind`, and its precedence level. -/
 partial def pE (full : Bool) (ind : Nat) : RExpr → String × Nat
@@ -286,9 +292,13 @@ partial def pPieces (full : Bool) (ind : Nat) (as : Array RExpr) (ps : List Piec
       | _ => "?"
     | .neg i m => match as[i]? with
       | some a =>
-        let (s, p) := pE full ind a
-        let s := paren full p m s
-        "-" ++ (if s.startsWith "-" then s!"({s})" else s)
+        -- `-1` is read as one literal, in the parenthesised text too
+        match numLit? a with
+        | some txt => if txt.startsWith "-" then s!"-({txt})" else "-" ++ txt
+        | none =>
+          let (s, p) := pE full ind a
+          let s := paren full p m s
+          "-" ++ (if s.startsWith "-" then s!"({s})" else s)
       | none => "?"
     | .fn r meth extra f dot =>
       let recv := match as[r]? with
