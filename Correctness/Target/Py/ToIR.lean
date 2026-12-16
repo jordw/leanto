@@ -102,9 +102,13 @@ theorem chkE_toIR : ∀ (cx : PCx) (k : Kind) (r : PExpr) (e : Expr), chkE cx k 
     · cases h2
   | cx, k, .prim op _ _ as, e, h => by
     cases e <;> simp [chkE] at h
-    obtain ⟨⟨h1, -⟩, h2⟩ := h
+    obtain ⟨h1, h2⟩ := h
     subst h1
-    simp [toIRE, chkEsK_toIR cx _ as _ h2]
+    split at h2
+    · split at h2
+      · simp [toIRE, chkEsK_toIR cx _ as _ h2]
+      · cases h2
+    · cases h2
   | cx, k, .field r f _, e, h => by
     cases e <;> simp [chkE] at h
     obtain ⟨⟨-, h1⟩, h2⟩ := h

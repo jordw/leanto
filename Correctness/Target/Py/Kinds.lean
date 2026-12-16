@@ -35,6 +35,24 @@ theorem KV.mono {k k' : Kind} (hle : k.le k' = true) {v : Val} (h : KV k v) : KV
     | trivial | exact h
     | (rcases h with h | h <;> simp [h])
 
+theorem Kind.meet_le {k k' m : Kind} (h : k.meet k' = some m) : m.le k = true ∧ m.le k' = true := by
+  revert h; cases k <;> cases k' <;> cases m <;> decide
+
+/-- Values of the kinds' meets are of the first kinds. -/
+theorem fa_meets_left : ∀ {ks ks' ms : List Kind} {vs : List Val}, meets ks ks' = some ms →
+    FA KV ms vs → FA KV ks vs
+  | [], [], _, _, h, hv => by simp only [meets, Option.some.injEq] at h; subst h; exact hv
+  | k :: ks, k' :: ks', _, _, h, hv => by
+    simp only [meets] at h
+    split at h
+    · rename_i m ms hm hms
+      simp only [Option.some.injEq] at h
+      subst h
+      cases hv with
+      | cons h1 h2 => exact .cons (KV.mono (Kind.meet_le hm).1 h1) (fa_meets_left hms h2)
+    · cases h
+  | [], _ :: _, _, _, h, _ | _ :: _, [], _, _, h, _ => by simp [meets] at h
+
 theorem kv_lst_array {xs : Array Val} (h : KV .lst (.array xs)) : False := by
   rcases h with h | ⟨_, h⟩ <;> cases h
 

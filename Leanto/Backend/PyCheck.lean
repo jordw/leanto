@@ -162,6 +162,18 @@ def akKind : Option Bool → Kind
   | some false => .lst
   | none => .any
 
+/-- The kind that is both `k` and `k'`, when one is a case of the other. -/
+def Kind.meet (k k' : Kind) : Option Kind :=
+  if k.le k' then some k else if k'.le k then some k' else none
+
+/-- `Kind.meet`, operand by operand. -/
+def meets : List Kind → List Kind → Option (List Kind)
+  | [], [] => some []
+  | k :: ks, k' :: ks' => match k.meet k', meets ks ks' with
+    | some m, some ms => some (m :: ms)
+    | _, _ => none
+  | _, _ => none
+
 /-- What the checker knows of the program and the function. -/
 structure PCx where
   /-- The parameter and result types of each function of the program. -/
@@ -187,10 +199,14 @@ def chkE (cx : PCx) (k : Kind) : PExpr → Expr → Bool
     f == g && match cx.sig f with
       | some (ps, r) => (tyKind r).le k && chkArgs cx ps as bs
       | none => false
+  -- an operand has the kind the result needs and the one the spelling was chosen for: one
+  -- check at their meet (a check at each doubles the work at every level of nesting)
   | .prim op _ ak as, .prim op' bs =>
-    decide (op = op') && (match primArgs op k as.length with
-      | some ks => chkEsK cx ks as bs
-      | none => false) && chkEsK cx (ak.map akKind) as bs
+    decide (op = op') && match primArgs op k as.length with
+      | some ks => (match meets ks (ak.map akKind) with
+        | some ms => chkEsK cx ms as bs
+        | none => false)
+      | none => false
   | .field r f _, .field e g => k == .any && f == g && chkE cx .any r e
   | .construct t c _ fs, .construct t' c' as => k.weak && t == t' && c == c' && chkFs cx fs as
   | .apply f _ as, .apply g bs => k == .any && chkE cx .any f g && chkEsK cx (as.map fun _ => .any) as bs

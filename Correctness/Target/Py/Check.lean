@@ -394,11 +394,15 @@ theorem E_step (hv : Valid gp p sig) (IH : Sound gp p sig d) : SoundE gp p sig (
     cases e <;> simp only [chkE, Bool.false_eq_true] at h'
     rename_i op' bs
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h'
-    obtain ⟨⟨rfl, h1⟩, -⟩ := h'
+    obtain ⟨rfl, h1⟩ := h'
     cases hpa : primArgs op k args.length with
     | none => simp [hpa] at h1
-    | some ks =>
+    | some ks0 =>
     simp only [hpa] at h1
+    cases hm : meets ks0 (ak.map akKind) with
+    | none => simp [hm] at h1
+    | some ks =>
+    simp only [hm] at h1
     have hfa := argsK_sound hE hcx henv ks args bs h1
     have hlen : args.length = bs.length := by
       have := Correctness.Target.Py.chkEsK_toIR cx ks args bs h1
@@ -448,7 +452,7 @@ theorem E_step (hv : Valid gp p sig) (IH : Sound gp p sig d) : SoundE gp p sig (
     rw [evalPE_prim_gen _ _ _ _ _ _ _ (fun a b h => hA ⟨a, b, h⟩) (fun a b h => hO ⟨a, b, h⟩),
       Rust.evalExprD_prim_gen _ _ _ _ hbs hbs']
     refine ⟨Rust.bind_congr hfa.1 fun vs => rfl, ?_⟩
-    exact Post.bind hfa.2 fun vs hvs => fun s v s' hr => prim_kv hpa hvs hr
+    exact Post.bind hfa.2 fun vs hvs => fun s v s' hr => prim_kv hpa (fa_meets_left hm hvs) hr
   | call f sp args =>
     cases e <;> simp only [chkE, Bool.false_eq_true] at h'
     rename_i g bs

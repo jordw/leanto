@@ -102,6 +102,7 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **Python's checker doubled its work at every level of nesting (2026-12-16).** Found merging `proofs-e2e-python`: `LEANTO_PY_AST_LOG=... leanto gen Fixtures --to py` (tests/lanes/py.sh, tests/py-ast) did not end in 15 minutes. `chkE` checked a primitive's operands twice, once at the kinds the result needs (`primArgs`) and once at the kinds its spelling was chosen for (`ak`), so an expression nested n deep took 2^n checks; `gen --to py --validate` runs the same check. Now each operand is checked once, at the meet of the two kinds (`meets`, PyCheck.lean; `fa_meets_left`, Correctness/Target/Py/Kinds.lean). The step takes 3 s: 1550 trees, 1240 accepted. A checker that calls itself twice on one subtree is the pattern to look for.
 - **The provable subset: a rule on the source, and its check (2026-12-16).** Branch `proofs-subset`.
   docs/provable-subset.md defines which functions leanto means to prove;
   `leanto list --subset <Module>` (Leanto/Subset.lean) checks it from the
