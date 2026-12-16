@@ -770,6 +770,24 @@ abbrev Cx := List (String × Ty)
 /-- Why a check fails, for the report. -/
 abbrev TyM := Except String
 
+/-- A constructor's type arguments: the expected type's, or those its fields
+fix (`uf fs0`: the type parameters unified with the fields' types). -/
+def ctorArgs (E : Env) (exp : Option Ty) (ty : Name) (c : String)
+    (uf : List (String × Ty) → TyM (List (String × Ty))) : TyM (List Ty) := do
+  let ps : List String := match E.types[ty]? with
+    | some (.struct _ ps _) | some (.union _ ps _) => ps
+    | _ => []
+  match givenArgs exp ty with
+  | some as => pure as
+  | none =>
+    -- no type expected of it: its type arguments as its fields fix them
+    if ps.isEmpty then pure [] else do
+      let some fs0 := ctorFields E (.named ty (ps.map Ty.var)) c | throw s!"constructor {c} of {ty}"
+      let σ ← uf fs0
+      ps.mapM fun p => match σ.lookup p with
+        | some t => pure t
+        | none => throw s!"constructor {c} of {ty}: its type argument {p} is not fixed by its fields"
+
 mutual
 /-- The type of the value `e` evaluates to (before any `coerce`), given the
 type expected of it where that is known (a literal list, `none` or `∅` take
@@ -829,20 +847,7 @@ def infer (E : Env) (Γ : Cx) (exp : Option Ty) : Expr → TyM Ty
       | _ => throw s!"field {f} of {n}, not a structure"
     | t, f => throw s!"field {f} of a {t.text}"
   | .construct ty c args => do
-    let ps : List String := match E.types[ty]? with
-      | some (.struct _ ps _) | some (.union _ ps _) => ps
-      | _ => []
-    let given := givenArgs exp ty
-    let targs ← match given with
-      | some as => pure as
-      | none =>
-        -- no type expected of it: its type arguments as its fields fix them
-        if ps.isEmpty then pure [] else do
-          let some fs0 := ctorFields E (.named ty (ps.map Ty.var)) c | throw s!"constructor {c} of {ty}"
-          let σ ← unifyFields E Γ fs0 args []
-          ps.mapM fun p => match σ.lookup p with
-            | some t => pure t
-            | none => throw s!"constructor {c} of {ty}: its type argument {p} is not fixed by its fields"
+    let targs ← ctorArgs E exp ty c fun fs0 => unifyFields E Γ fs0 args []
     let some fs := ctorFields E (.named ty targs) c | throw s!"constructor {c} of {ty}"
     if (args.map (·.1)) != (fs.map (·.1)) then
       if !(args.length == fs.length && fs.all fun (n, _) => args.any (·.1 == n)) then
