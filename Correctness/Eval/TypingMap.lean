@@ -383,4 +383,93 @@ theorem ar_set_eq (x y : Val) : Post (evalPrimArms ap .set_eq [x, y]) (fun v => 
   · exact post_pure (.bool _)
   · exact post_pure (.bool _)
 
+/-! ## The arms with a loop -/
+
+theorem post_forIn {α β : Type} {I : β → Prop} {f : α → β → EvalM (ForInStep β)} :
+    ∀ (xs : List α), (∀ x ∈ xs, ∀ b, I b → Post (f x b) (fun r => I r.value)) →
+      ∀ init, I init → Post (forIn xs init f) I
+  | [], _, init, h0 => by rw [List.forIn_nil]; exact post_pure h0
+  | x :: xs, hf, init, h0 => by
+    rw [List.forIn_cons]
+    refine post_bind (hf x (List.mem_cons_self ..) init h0) fun r hr => ?_
+    cases r with
+    | done b => exact post_pure hr
+    | yield b => exact post_forIn xs (fun y hy => hf y (List.mem_cons_of_mem _ hy)) b hr
+
+/-- A loop's map so far: well formed and typed. -/
+def MapInv (E : Typing.Env) (kt vt : Ty) (acc : Std.HashMap.Raw Key Val) : Prop :=
+  acc.WF ∧ HasTy E (.map acc) (.map kt vt)
+
+theorem insertNorm_inv {kt vt : Ty} (ht : KeyTy kt = true) {acc : Std.HashMap.Raw Key Val} {k : Key}
+    {v : Val} (h : MapInv E kt vt acc) (hk : HasTy E k.toVal kt) (hv : HasTy E v vt) :
+    MapInv E kt vt (insertNorm acc k v) := by
+  unfold insertNorm
+  rw [mapKeyIn_typed h.1 ht (map_keys_typed h.2) hk]
+  exact ⟨h.1.insert, hasTy_map_insert h.1 h.2 hk hv⟩
+
+theorem post_never {α : Type} {Q : α → Prop} {g : PUnit → EvalM α} (msg : String) :
+    Post ((failWith msg : EvalM PUnit) >>= g) Q :=
+  post_bind (P := fun _ => False) (post_failWith _) fun _ h => h.elim
+
+/-- The pair loop of `ofList` and `insertMany`. -/
+theorem post_pairLoop {kt vt : Ty} (ht : KeyTy kt = true) (xs : List Val)
+    (hxs : ElemsTy E xs (.prod kt vt)) (init : Std.HashMap.Raw Key Val) (h0 : MapInv E kt vt init)
+    (what : String) :
+    Post (forIn xs init fun x acc =>
+      match x with
+      | .prod k v => do
+        let kk ← keyOf k
+        pure (ForInStep.yield (insertNorm acc kk v))
+      | v => do
+        failWith (toString what ++ toString v.describe)
+        pure (ForInStep.yield acc)) (MapInv E kt vt) := by
+  refine post_forIn xs (fun x hx acc hacc => ?_) init h0
+  have hx' := hxs x hx
+  split
+  · cases hx' with
+    | prod hk hv => exact post_bind (post_keyOf_ty ht hk) fun _ ⟨_, hkt⟩ => post_pure (insertNorm_inv ht hacc hkt hv)
+  · exact post_never _
+
+theorem ar_map_of_list {kt vt : Ty} (ht : KeyTy kt = true) (x : Val) (h : HasTy E x (.list (.prod kt vt))) :
+    Post (evalPrimArms ap .map_of_list [x]) (fun v => HasTy E v (.map kt vt)) :=
+  post_bind (post_listOf_ty (k := .list) h) fun xs hxs =>
+    post_bind (post_pairLoop ht xs hxs ∅ ⟨Std.HashMap.Raw.WF.empty, hasTy_map_empty kt vt⟩ "HashMap.ofList of ")
+      fun _ hacc => post_pure hacc.2
+
+theorem ar_map_insert_many {kt vt : Ty} (ht : KeyTy kt = true) (m x : Val) (hm : HasTy E m (.map kt vt))
+    (hw : TopWF m) (h : HasTy E x (.list (.prod kt vt))) :
+    Post (evalPrimArms ap .map_insert_many [m, x]) (fun v => HasTy E v (.map kt vt)) :=
+  post_bind (post_mapOf_ty hm hw) fun m0 h0 => post_bind (post_listOf_ty (k := .list) h) fun xs hxs =>
+    post_bind (post_pairLoop ht xs hxs m0 h0 "HashMap.insertMany of ") fun _ hacc => post_pure hacc.2
+
+theorem ar_map_union {kt vt : Ty} (ht : KeyTy kt = true) (m n : Val) (hm : HasTy E m (.map kt vt))
+    (hw : TopWF m) (hn : HasTy E n (.map kt vt)) (hwn : TopWF n) :
+    Post (evalPrimArms ap .map_union [m, n]) (fun v => HasTy E v (.map kt vt)) := by
+  refine post_bind (post_mapOf_ty hm hw) fun m0 h0 => post_bind (post_mapOf_ty hn hwn) fun n0 ⟨_, hn0⟩ => ?_
+  refine post_bind (post_forIn (I := MapInv E kt vt) _ (fun p hp acc hacc => ?_) m0 h0) fun _ hacc =>
+    post_pure hacc.2
+  cases hn0 with
+  | map hk hv => exact post_pure (insertNorm_inv ht hacc (hk p hp) (hv p hp))
+
+/-- The key loop of `HashSet.ofList` and `insertMany`. -/
+theorem post_setLoop {kt : Ty} (ht : KeyTy kt = true) (xs : List Val) (hxs : ElemsTy E xs kt)
+    (init : Std.HashMap.Raw Key Val) (h0 : MapInv E kt .unit init) :
+    Post (forIn xs init fun x acc => do
+        let kk ← keyOf x
+        pure (ForInStep.yield (insertNorm acc kk Val.unit))) (MapInv E kt .unit) :=
+  post_forIn xs (fun x hx _ hacc => post_bind (post_keyOf_ty ht (hxs x hx)) fun _ ⟨_, hkt⟩ =>
+    post_pure (insertNorm_inv ht hacc hkt .unit)) init h0
+
+theorem ar_set_of_list {kt : Ty} (ht : KeyTy kt = true) {k : SeqK} (x : Val) (h : HasTy E x (k.ty kt)) :
+    Post (evalPrimArms ap .set_of_list [x]) (fun v => HasTy E v (.map kt .unit)) :=
+  post_bind (post_listOf_ty h) fun xs hxs =>
+    post_bind (post_setLoop ht xs hxs ∅ ⟨Std.HashMap.Raw.WF.empty, hasTy_map_empty kt .unit⟩)
+      fun _ hacc => post_pure hacc.2
+
+theorem ar_set_insert_many {kt : Ty} (ht : KeyTy kt = true) {k : SeqK} (s x : Val)
+    (hs : HasTy E s (.map kt .unit)) (hw : TopWF s) (h : HasTy E x (k.ty kt)) :
+    Post (evalPrimArms ap .set_insert_many [s, x]) (fun v => HasTy E v (.map kt .unit)) :=
+  post_bind (post_mapOf_ty hs hw) fun m0 h0 => post_bind (post_listOf_ty h) fun xs hxs =>
+    post_bind (post_setLoop ht xs hxs m0 h0) fun _ hacc => post_pure hacc.2
+
 end Correctness.Eval.Typing
