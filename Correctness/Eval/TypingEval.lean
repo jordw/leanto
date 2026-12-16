@@ -121,6 +121,129 @@ theorem all2_length {R : Ty → Val → Prop} : ∀ {ts : List Ty} {vs : List Va
   | [], [], .nil => rfl
   | _ :: _, _ :: _, .cons _ h => by simp [all2_length h]
 
+/-! ## Expressions: helpers -/
+
+theorem post_read {L : Program → Prop} {β : Type} {g : Program → EvalM β} {Q : β → Prop}
+    (h : ∀ p, L p → Post L (g p) Q) : Post L (read >>= g) Q := by
+  intro p hp s a s' hr
+  rw [runM_read_bind] at hr
+  exact h p hp p hp s a s' hr
+
+theorem post_mapM_pw {L : Program → Prop} {α β γ : Type} {f : α → EvalM β} {R : α → γ → Prop}
+    {Q : γ → β → Prop} (hf : ∀ a c, R a c → Post L (f a) (Q c)) :
+    ∀ {as : List α} {cs : List γ}, Pw R as cs → Post L (as.mapM f) (fun bs => Pw Q cs bs)
+  | [], [], .nil => by rw [List.mapM_nil]; exact post_pure .nil
+  | _ :: _, _ :: _, .cons h hs => by
+    rw [List.mapM_cons]
+    exact post_bind (hf _ _ h) fun b hb => post_bind (post_mapM_pw hf hs) fun bs hbs => post_pure (.cons hb hbs)
+
+theorem all2_of_pw {ρ : String → Ty} : ∀ {ts : List Ty} {vs : List Val},
+    Pw (fun t v => HasTy E v (t.substF ρ)) ts vs → All2 (fun t v => HasTy E v t) (ts.map (Ty.substF ρ)) vs
+  | [], [], .nil => .nil
+  | _ :: _, _ :: _, .cons h hs => .cons h (all2_of_pw hs)
+
+theorem lookup_map_snd {g : Ty → Ty} {f : String} :
+    ∀ l : List (String × Ty), (l.map fun p => (p.1, g p.2)).lookup f = (l.lookup f).map g
+  | [] => rfl
+  | (n, t) :: l => by
+    simp only [List.map_cons, List.lookup]
+    cases f == n
+    · exact lookup_map_snd l
+    · rfl
+
+theorem CxAt_lookup_map (ρ : String → Ty) (Γ : Cx) (n : String) :
+    (CxAt ρ Γ).lookup n = (Γ.lookup n).map (Ty.substF ρ) := lookup_map_snd Γ
+
+theorem lit_hasTy {Γ : Cx} {exp : Option Ty} {l : Lit} {s : Ty} (ρ : String → Ty)
+    (h : infer E Γ exp (.lit l) = .ok s) : HasTy E (litVal l) (s.substF ρ) := by
+  cases l with
+  | nat n => rw [infer] at h; cases h; exact .nat n
+  | str x => rw [infer] at h; cases h; exact .str x
+  | char c => rw [infer] at h; cases h; exact .char c
+  | bool b => rw [infer] at h; cases h; exact .bool b
+  | unit => rw [infer] at h; cases h; exact .unit
+  | float x => rw [infer] at h; cases h; exact .float _
+  | sint b i =>
+    rw [infer] at h
+    split at h
+    · rename_i hc
+      cases h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+      exact .sint b i hc.1.1 ⟨hc.1.2, hc.2⟩
+    · cases h
+
+theorem field_hasTy {L : Program → Prop} (hd : E.declsOk = true) {ρ : String → Ty} {t s : Ty}
+    {f : String} {v : Val} (hv : HasTy E v (t.substF ρ)) (hf : FieldTy E t f s) :
+    Post L (fieldOf v f) (fun w => HasTy E w (s.substF ρ)) := by
+  rcases hf with ⟨b, rfl, rfl⟩ | ⟨a, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨n, as, rfl, hfs⟩
+  · cases hv with
+    | prod hx _ => exact post_pure hx
+  · cases hv with
+    | prod _ hy => exact post_pure hy
+  · cases hv with
+    | n53 n _ => exact post_pure (.nat n)
+  · cases hv with
+    | i53 i _ => exact post_pure (.int i)
+  · cases hv with
+    | @rec_ _ c vfs _ decl hc _ hvf =>
+      obtain ⟨decl0, h0, hl⟩ := hfs c
+      have h1 := ctorFields_substF ρ hd h0
+      simp only [Ty.substF] at h1
+      rw [h1] at hc
+      cases hc
+      simp only [fieldOf]
+      split
+      · rename_i w hw
+        exact post_pure (hvf f w _ hw (by rw [lookup_map_snd, hl]; rfl))
+      · exact post_failWith _
+
+/-- A constructor's or an assignment's named values, each of the type its
+name has (`G`). -/
+theorem post_named {L : Program → Prop} {env : List (String × Val)} {ρ : String → Ty} {G : String → Option Ty}
+    {d : Nat} {Γ : Cx}
+    (hx : ∀ e s, InfOk E Γ e s → Post L (evalExprD d env e) (fun v => HasTy E v (s.substF ρ))) :
+    ∀ {args : List (String × Expr)}, (∀ p ∈ args, ∃ t, G p.1 = some t ∧ InfOk E Γ p.2 t) →
+      Post L (args.mapM fun (n, e) => do pure (n, ← evalExprD d env e))
+        (fun vs => vs.map (·.1) = args.map (·.1) ∧ ∀ q ∈ vs, ∃ t, G q.1 = some t ∧ HasTy E q.2 (t.substF ρ))
+  | [], _ => by rw [List.mapM_nil]; exact post_pure ⟨rfl, fun _ h => nomatch h⟩
+  | (n, e) :: args, h => by
+    rw [List.mapM_cons]
+    obtain ⟨t, ht, hi⟩ := h (n, e) (List.mem_cons_self ..)
+    have hpair : Post L (do pure (n, ← evalExprD d env e))
+        (fun q => q.1 = n ∧ HasTy E q.2 (t.substF ρ)) :=
+      post_bind (hx e t hi) fun v hv => post_pure ⟨rfl, hv⟩
+    refine post_bind hpair fun q ⟨hq, hv⟩ => ?_
+    obtain ⟨n', v⟩ := q
+    dsimp only at hq hv
+    subst hq
+    refine post_bind (post_named hx fun p hp => h p (List.mem_cons_of_mem _ hp)) fun vs ⟨hn, hvs⟩ => post_pure ⟨?_, ?_⟩
+    · simp [hn]
+    · intro q hq
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact ⟨t, ht, hv⟩
+      · exact hvs q hq
+
+theorem lookup_isSome_of_mem {α : Type} {k : String} : ∀ {l : List (String × α)}, k ∈ l.map (·.1) →
+    (l.lookup k).isSome
+  | [], h => nomatch h
+  | (n, _) :: l, h => by
+    simp only [List.lookup]
+    cases hk : (k == n)
+    · simp only [List.map_cons, List.mem_cons] at h
+      rcases h with rfl | h
+      · simp at hk
+      · exact lookup_isSome_of_mem h
+    · rfl
+
+theorem mem_of_lookup {α : Type} {k : String} {w : α} : ∀ {l : List (String × α)}, l.lookup k = some w →
+    (k, w) ∈ l
+  | [], h => nomatch h
+  | (n, x) :: l, h => by
+    simp only [List.lookup] at h
+    cases hk : (k == n)
+    · rw [hk] at h; exact List.mem_cons_of_mem _ (mem_of_lookup h)
+    · rw [hk] at h; cases h; rw [beq_iff_eq.1 hk]; exact List.mem_cons_self ..
+
 /-! ## Bodies, blocks and loops -/
 
 section succ
@@ -205,6 +328,129 @@ theorem apply_succ : ApOk (ProgOk E) E (applyValD (d + 1)) := by
     split
     · exact post_bind_any fun _ => hrun
     · exact hrun
+
+omit ih in
+/-- A numeral, at any depth that does not run out. -/
+theorem post_natLit {L : Program → Prop} (d : Nat) (env : List (String × Val)) (n : Nat) :
+    Post L (evalExprD d env (.lit (.nat n))) (fun v => v = .nat n) := by
+  cases d with
+  | zero => rw [evalExprD]; exact post_depthExhausted
+  | succ d => rw [evalExprD]; exact post_pure rfl
+
+/-- A primitive's operands, evaluated: each an operand of its type (`ArgTy`),
+at the instance `ρ`. -/
+theorem operands_argTy {env : List (String × Val)} {Γ : Cx} {ρ : String → Ty} {op : Prim}
+    {args : List Expr} {ts : List Ty} (henv : EnvTy E env (CxAt ρ Γ)) (h : Pw (OpOk E Γ op) args ts) :
+    Post (ProgOk E) (args.mapM (evalExprD d env)) (fun vs => All2 (ArgTy E op) (ts.map (Ty.substF ρ)) vs) := by
+  have hpw := post_mapM_pw (f := evalExprD d env) (Q := fun t v => ArgTy E op (t.substF ρ) v)
+    (fun e t ho => by
+      rcases ho with ⟨exp, hi⟩ | ⟨n, rfl, hl⟩
+      · exact post_mono (ih.expr env Γ ρ exp e t hi henv) fun v hv => .inl hv
+      · refine post_mono (post_natLit d env n) fun v hv => ?_
+        subst hv
+        rcases hl with rfl | ⟨b, o, rfl, rfl⟩ | ⟨b, o, rfl, rfl⟩
+        · exact .inl (.index n)
+        · exact .inr ⟨n, rfl, .inl ⟨b, o, rfl, rfl⟩⟩
+        · exact .inr ⟨n, rfl, .inr ⟨b, o, rfl, rfl⟩⟩) h
+  refine post_mono hpw fun vs hvs => ?_
+  clear hpw h
+  induction hvs with
+  | nil => exact .nil
+  | cons hv _ ihv => exact .cons hv ihv
+
+omit ih in
+theorem sig_bool {op : Prim} {ts : List Ty} {r : Ty} (hop : op = .bool_and ∨ op = .bool_or) (h : Sig op ts r) :
+    r = .bool := by
+  rcases hop with rfl | rfl <;> cases h <;> rename_i h <;> simp [fixedSig] at h <;> exact h.2.symm
+
+omit ih in
+/-- The values of a call's arguments, `coerce`d to their parameters at the
+callee's instance. -/
+theorem pw_coerce {σ : List (String × Ty)} {ρ : String → Ty} :
+    ∀ {ps : List (String × Ty)} {ss : List Ty} {vs : List Val},
+    Pw (fun (pt : String × Ty) s' => coerceOk σ s' pt.2 = true) ps ss →
+    Pw (fun s v => HasTy E v (s.substF ρ)) ss vs →
+    Pw (fun (pt : String × Ty) v => HasTy E (coerce pt.2 v) (pt.2.substF fun n => (lookupSub σ n).substF ρ)) ps vs
+  | [], [], [], .nil, .nil => .nil
+  | _ :: _, _ :: _, _ :: _, .cons hc hcs, .cons hv hvs => by
+    refine .cons ?_ (pw_coerce hcs hvs)
+    have := coerce_hasTy hc hv
+    rwa [Ty.subst_eq, Ty.substF_substF] at this
+
+theorem expr_succ (hd : E.declsOk = true) (hfns : FnsOk E) (env : List (String × Val)) (Γ : Cx)
+    (ρ : String → Ty) (exp : Option Ty) (e : Expr) (s : Ty) (h : infer E Γ exp e = .ok s)
+    (henv : EnvTy E env (CxAt ρ Γ)) :
+    Post (ProgOk E) (evalExprD (d + 1) env e) (fun v => HasTy E v (s.substF ρ)) := by
+  cases e with
+  | var n =>
+    rw [evalExprD]
+    exact post_lookupVar henv (CxAt_lookup ρ Γ n s (infer_var h))
+  | lit l => rw [evalExprD]; exact post_pure (lit_hasTy ρ h)
+  | call f args =>
+    obtain ⟨dec, σ, ss, hdec, hargs, hco, rfl⟩ := infer_call h
+    rw [evalExprD]
+    refine post_bind (post_mapM_pw (Q := fun s v => HasTy E v (s.substF ρ))
+      (fun e s ⟨exp, hi⟩ => ih.expr env Γ ρ exp e s hi henv) hargs) fun vs hvs => ?_
+    refine post_read fun p hp => ?_
+    rw [hp f dec hdec]
+    have := ih.call dec _ vs (hfns f dec hdec) (pw_coerce hco hvs)
+    rwa [Ty.subst_eq, Ty.substF_substF]
+  | prim op args =>
+    obtain ⟨ts, hs, hops, hinh, htm⟩ := infer_prim h
+    by_cases hand : ∃ a b, op = .bool_and ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hand
+      obtain rfl := sig_bool (.inl rfl) hs
+      rw [evalExprD]
+      refine post_bind_any fun _ => post_bind_any fun c => ?_
+      split
+      · exact post_bind_any fun _ => post_bind_any fun c => post_pure (.bool _)
+      · exact post_pure (.bool _)
+    by_cases hor : ∃ a b, op = .bool_or ∧ args = [a, b]
+    · obtain ⟨a, b, rfl, rfl⟩ := hor
+      obtain rfl := sig_bool (.inr rfl) hs
+      rw [evalExprD]
+      refine post_bind_any fun _ => post_bind_any fun c => ?_
+      split
+      · exact post_pure (.bool _)
+      · exact post_bind_any fun _ => post_bind_any fun c => post_pure (.bool _)
+    rw [evalExprD.eq_7 env d op args (fun a b h1 h2 => hand ⟨a, b, h1, h2⟩)
+      (fun a b h1 h2 => hor ⟨a, b, h1, h2⟩)]
+    refine post_bind (operands_argTy ih henv hops) fun vs hvs => ?_
+    exact evalPrim_hasTy (Sig.substF ρ hs) htm hinh ih.apply vs hvs
+  | apply f args =>
+    obtain ⟨ts, hf, hargs⟩ := infer_apply h
+    have hargs' := checkArgs_ok hargs
+    rw [evalExprD]
+    refine post_bind (ih.expr env Γ ρ none f _ hf henv) fun fv hfv => ?_
+    refine post_bind (post_mapM_pw (Q := fun s v => HasTy E v (s.substF ρ))
+      (fun e s ⟨exp, hi⟩ => ih.expr env Γ ρ exp e s hi henv) hargs') fun vs hvs => ?_
+    simp only [Ty.substF, Ty.substFs_eq_map] at hfv
+    exact ih.apply fv _ _ vs hfv (all2_of_pw hvs)
+  | field e f =>
+    obtain ⟨t, ht, hf⟩ := infer_field h
+    rw [evalExprD]
+    exact post_bind (ih.expr env Γ ρ none e t ht henv) fun v hv => field_hasTy hd hv hf
+  | construct ty c args =>
+    obtain ⟨targs, fs, rfl, hfs, hgiven, hargs⟩ := infer_construct h
+    rw [evalExprD]
+    refine post_bind (post_named (G := fun n => List.lookup n fs) (fun e s ⟨exp, hi⟩ => ih.expr env Γ ρ exp e s hi henv)
+      hargs) fun vals ⟨hn, hvals⟩ => post_pure ?_
+    have h1 := ctorFields_substF ρ hd hfs
+    simp only [Ty.substF] at h1 ⊢
+    refine .rec_ h1 (fun dd hdd => ?_) (fun f w t hw ht => ?_)
+    · obtain ⟨d0, hd0, rfl⟩ := List.mem_map.1 hdd
+      obtain ⟨e, he⟩ := hgiven d0 hd0
+      exact lookup_isSome_of_mem (hn ▸ List.mem_map_of_mem (f := (·.1)) he)
+    · obtain ⟨t0, ht0, hw0⟩ := hvals (f, w) (mem_of_lookup hw)
+      rw [lookup_map_snd, ht0] at ht
+      cases ht
+      exact hw0
+  | lambda ps r body =>
+    obtain ⟨rfl, hb⟩ := infer_lambda h
+    rw [evalExprD]
+    refine post_pure ?_
+    simp only [Ty.substF, Ty.substFs_eq_map]
+    exact .fn Γ ρ henv hb
 
 end succ
 
