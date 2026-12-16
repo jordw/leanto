@@ -3,49 +3,42 @@ import Specs.ORSet
 /-!
 # Proofs: the OR-Set is a CRDT with add-wins semantics
 
-Everything reduces to membership: `merge` is a union of hash sets, `remove`
-a union with a filter, and `contains` an `any`, and Std's hash set lemmas
-describe each by membership (the element type has a lawful `BEq`).
+Everything reduces to membership: `merge` is a union of sets, `remove`
+a union with a filter, and `contains` an `any`, and `Small.Set`'s lemmas
+describe each by membership.
 -/
 
 namespace Examples.ORSet
-open Std Spec
+open Small Spec
 
 /-! ## Membership -/
 
-theorem mem_filter_iff {m : HashSet (String × Tag)} {f : String × Tag → Bool} {x} :
-    x ∈ m.filter f ↔ x ∈ m ∧ f x = true := by
-  rw [HashSet.mem_filter]
-  constructor
-  · rintro ⟨h, hf⟩; rw [HashSet.get_eq h] at hf; exact ⟨h, hf⟩
-  · rintro ⟨h, hf⟩; exact ⟨h, by rw [HashSet.get_eq h]; exact hf⟩
-
 @[simp] theorem mem_merge_adds {a b : State} {x} : x ∈ (a.merge b).adds ↔ x ∈ a.adds ∨ x ∈ b.adds :=
-  HashSet.mem_union_iff
+  Set.mem_union
 
 @[simp] theorem mem_merge_removed {a b : State} {x} :
     x ∈ (a.merge b).removed ↔ x ∈ a.removed ∨ x ∈ b.removed :=
-  HashSet.mem_union_iff
+  Set.mem_union
 
 @[simp] theorem mem_remove_adds {s : State} {e x} : x ∈ (s.remove e).adds ↔ x ∈ s.adds := Iff.rfl
 
 @[simp] theorem mem_remove_removed {s : State} {e x} :
     x ∈ (s.remove e).removed ↔ x ∈ s.removed ∨ (x ∈ s.adds ∧ x.1 = e) := by
   unfold State.remove
-  exact HashSet.mem_union_iff.trans (or_congr Iff.rfl (mem_filter_iff.trans (by simp)))
+  exact Set.mem_union.trans (or_congr Iff.rfl (Set.mem_filter.trans (by simp)))
 
 /-- `contains e`: an add of `e` that was not removed. -/
 theorem contains_iff {s : State} {e : String} :
     s.contains e = true ↔ ∃ c, (e, c) ∈ s.adds ∧ (e, c) ∉ s.removed := by
   unfold State.contains
-  rw [HashSet.any_eq_true_iff_exists_mem]
+  rw [Set.any_iff]
   constructor
   · rintro ⟨⟨x, c⟩, hx, h⟩
-    simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', HashSet.contains_eq_false_iff_not_mem] at h
+    simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', ← Bool.not_eq_true, Set.contains_iff] at h
     obtain ⟨rfl, hr⟩ := h
     exact ⟨c, hx, hr⟩
   · rintro ⟨c, hx, hr⟩
-    exact ⟨(e, c), hx, by simp [HashSet.contains_eq_false_iff_not_mem.mpr hr]⟩
+    exact ⟨(e, c), hx, by simpa [← Bool.not_eq_true, Set.contains_iff] using hr⟩
 
 /-! ## A join semilattice -/
 
@@ -69,20 +62,19 @@ theorem containsRespects : Spec.containsRespects := by
 
 theorem elementsIff : Spec.elementsIff := by
   intro s e
-  rw [State.elements, HashSet.mem_ofList, List.contains_iff_mem, List.mem_map, contains_iff]
+  rw [State.elements, Set.mem_ofList, List.mem_map, contains_iff]
   constructor
   · rintro ⟨⟨x, c⟩, hx, rfl⟩
-    rw [HashSet.mem_toList, HashSet.mem_diff_iff] at hx
+    rw [Set.mem_toList, Set.mem_diff] at hx
     exact ⟨c, hx⟩
   · rintro ⟨c, hx⟩
-    exact ⟨(e, c), by rw [HashSet.mem_toList, HashSet.mem_diff_iff]; exact hx, rfl⟩
+    exact ⟨(e, c), by rw [Set.mem_toList, Set.mem_diff]; exact hx, rfl⟩
 
 /-! ## Add wins, observed remove -/
 
 @[simp] theorem mem_add_adds {r : Replica} {e x} :
     x ∈ (r.add e).state.adds ↔ x = (e, ⟨r.id, r.clock⟩) ∨ x ∈ r.state.adds := by
-  simp only [Replica.add, HashSet.mem_insert, beq_iff_eq]
-  exact or_congr_left eq_comm
+  exact Set.mem_insert
 
 @[simp] theorem mem_add_removed {r : Replica} {e x} : x ∈ (r.add e).state.removed ↔ x ∈ r.state.removed :=
   Iff.rfl

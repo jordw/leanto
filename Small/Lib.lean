@@ -13,18 +13,70 @@ namespace Small
 
 /-! ## Maps -/
 
-/-- A type that can be a map's key. `lt` must be a strict total order. -/
+/-- A type that can be a map's key: `lt` is a strict total order. -/
 class Key (α : Type) where
   lt : α → α → Bool
+  trans {a b c} : lt a b = true → lt b c = true → lt a c = true
+  irrefl (a) : lt a a = false
+  total {a b} : lt a b = false → lt b a = false → a = b
 
-instance : Key Nat := ⟨fun a b => decide (a < b)⟩
-instance : Key Int := ⟨fun a b => decide (a < b)⟩
-instance : Key String := ⟨fun a b => decide (a < b)⟩
-
-instance : Key Char := ⟨fun a b => decide (a < b)⟩
+instance : Key Nat where
+  lt a b := decide (a < b)
+  trans := by simp; omega
+  irrefl := by simp
+  total := by simp; omega
+instance : Key Int where
+  lt a b := decide (a < b)
+  trans := by simp; omega
+  irrefl := by simp
+  total := by simp; omega
+instance : Key Char where
+  lt a b := decide (a < b)
+  trans h h' := by simp only [decide_eq_true_eq] at *; exact Char.lt_trans h h'
+  irrefl a := by simp
+  total h h' := by
+    simp only [decide_eq_false_iff_not, Char.not_lt] at *; exact Char.le_antisymm h' h
+instance : Key String where
+  lt a b := decide (a < b)
+  trans h h' := by simp only [decide_eq_true_eq] at *; exact Std.lt_trans h h'
+  irrefl a := by simp only [decide_eq_false_iff_not]; exact Std.lt_irrefl
+  total h h' := by
+    simp only [decide_eq_false_iff_not, Std.not_lt] at *; exact Std.le_antisymm h' h
 /-- By the first part, then by the second. -/
-instance {α β} [Key α] [Key β] : Key (α × β) :=
-  ⟨fun a b => Key.lt a.1 b.1 || (!Key.lt b.1 a.1 && Key.lt a.2 b.2)⟩
+def Key.pair {α β} [Key α] [Key β] (a b : α × β) : Bool :=
+  Key.lt a.1 b.1 || (!Key.lt b.1 a.1 && Key.lt a.2 b.2)
+instance {α β} [Key α] [Key β] : Key (α × β) where
+  lt := Key.pair
+  trans {a b c} h h' := by
+    simp only [Key.pair, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at *
+    rcases h with h | ⟨h, h2⟩ <;> rcases h' with h' | ⟨h', h2'⟩
+    · exact .inl (Key.trans h h')
+    · cases e : Key.lt b.1 c.1 with
+      | true => exact .inl (Key.trans h e)
+      | false => exact .inl (Key.total e h' ▸ h)
+    · cases e : Key.lt a.1 b.1 with
+      | true => exact .inl (Key.trans e h')
+      | false => exact .inl (Key.total e h ▸ h')
+    · cases e : Key.lt a.1 b.1 with
+      | true => cases e' : Key.lt b.1 c.1 with
+        | true => exact .inl (Key.trans e e')
+        | false => exact .inl (Key.total e' h' ▸ e)
+      | false =>
+        have e1 := Key.total e h
+        cases e' : Key.lt b.1 c.1 with
+        | true => exact .inl (e1 ▸ e')
+        | false => exact .inr ⟨e1 ▸ h', Key.trans h2 h2'⟩
+  irrefl a := by simp [Key.pair, Key.irrefl]
+  total {a b} h h' := by
+    simp only [Key.pair, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false'] at *
+    obtain ⟨h1, h2⟩ := h; obtain ⟨h1', h2'⟩ := h'
+    refine Prod.ext (Key.total h1 h1') (Key.total ?_ ?_)
+    · rcases h2 with h2 | h2
+      · rw [h1'] at h2; cases h2
+      · exact h2
+    · rcases h2' with h2 | h2
+      · rw [h1] at h2; cases h2
+      · exact h2
 
 /-- A map: a search tree, balanced by size. Two maps with the same entries can be different trees:
 compare `toList`. -/
@@ -109,7 +161,174 @@ def toListGo (m : Map α β) (acc : List (α × β)) : List (α × β) :=
 /-- The entries, in key order. -/
 def toList (m : Map α β) : List (α × β) := m.toListGo []
 def ofList [Key α] (es : List (α × β)) : Map α β := es.foldl (fun m e => m.insert e.1 e.2) empty
+
+/-! ### What a map's keys are -/
+
+/-- The keys, left to right. -/
+def keys : Map α β → List α
+  | leaf => []
+  | node _ k _ l r => l.keys ++ k :: r.keys
+
+theorem keys_mk (k : α) (v : β) (l r : Map α β) : (mk k v l r).keys = l.keys ++ k :: r.keys := rfl
+theorem keys_rotateL (k : α) (v : β) (l r : Map α β) : (rotateL k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold rotateL; split
+  · rfl
+  · split
+    · simp [keys_mk, keys]
+    · split <;> simp [keys_mk, keys]
+theorem keys_rotateR (k : α) (v : β) (l r : Map α β) : (rotateR k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold rotateR; split
+  · rfl
+  · split
+    · simp [keys_mk, keys]
+    · split <;> simp [keys_mk, keys]
+theorem keys_balance (k : α) (v : β) (l r : Map α β) : (balance k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold balance; repeat' split
+  all_goals first | exact keys_mk .. | exact keys_rotateL .. | exact keys_rotateR ..
+
+theorem toListGo_eq (m : Map α β) (acc : List (α × β)) :
+    (m.toListGo acc).map (·.1) = m.keys ++ acc.map (·.1) := by
+  induction m generalizing acc with
+  | leaf => rfl
+  | node _ k v l r ihl ihr => simp [toListGo, keys, ihl, ihr]
+theorem toList_keys (m : Map α β) : m.toList.map (·.1) = m.keys := by simp [toList, toListGo_eq]
+
+variable [Key α]
+
+/-- The keys are in order, so that a search finds what there is. -/
+def Sorted (m : Map α β) : Prop := m.keys.Pairwise (Key.lt · · = true)
+
+theorem mem_insert {m : Map α β} {k x : α} {v : β} : x ∈ (m.insert k v).keys ↔ x = k ∨ x ∈ m.keys := by
+  induction m with
+  | leaf => simp [insert, keys]
+  | node _ a b l r ihl ihr =>
+    unfold insert; split
+    · simp only [keys_balance, keys, List.mem_append, List.mem_cons, ihl, or_assoc]
+    · split
+      · simp only [keys_balance, keys, List.mem_append, List.mem_cons, ihr]
+        constructor
+        · rintro (h | h | h | h) <;> simp [h]
+        · rintro (h | h | h | h) <;> simp [h]
+      · rename_i h h'
+        have e : k = a := Key.total (by simpa using h) (by simpa using h')
+        subst e
+        simp only [keys, List.mem_append, List.mem_cons]
+        constructor
+        · rintro (h | h | h) <;> simp [h]
+        · rintro (h | h | h | h) <;> simp [h]
+
+theorem sorted_insert {m : Map α β} (h : m.Sorted) (k : α) (v : β) : (m.insert k v).Sorted := by
+  induction m with
+  | leaf => simp [insert, Sorted, keys]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at *
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, hlr⟩ := h
+    unfold insert; split
+    · rename_i hk
+      simp only [keys_balance, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+      refine ⟨ihl hl, ⟨har, hr⟩, fun x hx y hy => ?_⟩
+      rcases mem_insert.mp hx with rfl | hx
+      · rcases hy with rfl | hy
+        · exact hk
+        · exact Key.trans hk (har _ hy)
+      · exact hlr x hx y hy
+    · split
+      · rename_i hk
+        simp only [keys_balance, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+        refine ⟨hl, ⟨fun y hy => ?_, ihr hr⟩, fun x hx y hy => ?_⟩
+        · rcases mem_insert.mp hy with rfl | hy
+          · exact hk
+          · exact har _ hy
+        · rcases hy with rfl | hy
+          · exact hlr x hx _ (.inl rfl)
+          · rcases mem_insert.mp hy with rfl | hy
+            · exact Key.trans (hlr x hx _ (.inl rfl)) hk
+            · exact hlr x hx _ (.inr hy)
+      · rename_i h h'
+        have e : k = a := Key.total (by simpa using h) (by simpa using h')
+        subst e
+        simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+        exact ⟨hl, ⟨har, hr⟩, hlr⟩
+
+theorem contains_iff {m : Map α β} (h : m.Sorted) {k : α} : m.contains k = true ↔ k ∈ m.keys := by
+  induction m with
+  | leaf => simp [contains, keys]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at *
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, hlr⟩ := h
+    have no {x y : α} (h : Key.lt x y = true) (h' : Key.lt y x = true) : False := by
+      have := Key.trans h h'; rw [Key.irrefl] at this; cases this
+    simp only [contains, keys, List.mem_append, List.mem_cons]
+    split
+    · rename_i hk
+      rw [ihl hl]
+      refine ⟨.inl, ?_⟩
+      rintro (h | rfl | h)
+      · exact h
+      · exact (no hk hk).elim
+      · exact (no hk (har _ h)).elim
+    · split
+      · rename_i hk
+        rw [ihr hr]
+        refine ⟨fun h => .inr (.inr h), ?_⟩
+        rintro (h | rfl | h)
+        · exact (no hk (hlr _ h _ (.inl rfl))).elim
+        · exact (no hk hk).elim
+        · exact h
+      · rename_i h h'
+        simp [Key.total (by simpa using h) (by simpa using h')]
 end Map
+
+/-! ## Sets -/
+
+/-- A set: a map's keys, with the proof that they are in order. Generated code has no proofs.
+Two sets with the same elements can be different trees: compare `toList`. -/
+structure Set (α : Type) [Key α] where
+  tree : Map α Bool
+  sorted : tree.Sorted
+
+namespace Set
+variable {α : Type} [Key α]
+
+def empty : Set α := ⟨.empty, .nil⟩
+instance : EmptyCollection (Set α) := ⟨empty⟩
+instance : Inhabited (Set α) := ⟨empty⟩
+def size (s : Set α) : Nat := s.tree.size
+def insert (s : Set α) (x : α) : Set α := ⟨s.tree.insert x true, Map.sorted_insert s.sorted x true⟩
+def contains (s : Set α) (x : α) : Bool := s.tree.contains x
+/-- The elements, in order. -/
+def toList (s : Set α) : List α := s.tree.toList.map (·.1)
+def insertAll (s : Set α) (xs : List α) : Set α := xs.foldl insert s
+def ofList (xs : List α) : Set α := insertAll {} xs
+def filter (p : α → Bool) (s : Set α) : Set α := ofList (s.toList.filter p)
+def any (p : α → Bool) (s : Set α) : Bool := s.toList.any p
+instance : Union (Set α) := ⟨fun a b => a.insertAll b.toList⟩
+instance : SDiff (Set α) := ⟨fun a b => a.filter fun x => !b.contains x⟩
+instance : Membership α (Set α) := ⟨fun s x => x ∈ s.tree.keys⟩
+
+@[simp] theorem mem_toList {s : Set α} {x} : x ∈ s.toList ↔ x ∈ s := by
+  unfold toList; rw [Map.toList_keys]; exact Iff.rfl
+@[simp] theorem not_mem_empty {x : α} : ¬ x ∈ ({} : Set α) := fun h => nomatch h
+@[simp] theorem mem_insert {s : Set α} {x y} : x ∈ s.insert y ↔ x = y ∨ x ∈ s := Map.mem_insert
+theorem contains_iff {s : Set α} {x} : s.contains x = true ↔ x ∈ s := Map.contains_iff s.sorted
+@[simp] theorem mem_insertAll {xs : List α} {s : Set α} {x} : x ∈ s.insertAll xs ↔ x ∈ xs ∨ x ∈ s := by
+  induction xs generalizing s with
+  | nil => simp [insertAll]
+  | cons y ys ih =>
+    rw [show s.insertAll (y :: ys) = (s.insert y).insertAll ys from rfl, ih, mem_insert, List.mem_cons]
+    constructor
+    · rintro (h | h | h) <;> simp [h]
+    · rintro ((h | h) | h) <;> simp [h]
+@[simp] theorem mem_ofList {xs : List α} {x} : x ∈ ofList xs ↔ x ∈ xs := by simp [ofList]
+@[simp] theorem mem_union {a b : Set α} {x} : x ∈ a ∪ b ↔ x ∈ a ∨ x ∈ b :=
+  (mem_insertAll (xs := b.toList) (s := a)).trans (by simp [or_comm])
+@[simp] theorem mem_filter {p : α → Bool} {s : Set α} {x} : x ∈ s.filter p ↔ x ∈ s ∧ p x = true := by simp [filter]
+@[simp] theorem mem_diff {a b : Set α} {x} : x ∈ a \ b ↔ x ∈ a ∧ ¬ x ∈ b :=
+  (mem_filter (p := fun x => !b.contains x)).trans (by simp [← contains_iff])
+theorem any_iff {p : α → Bool} {s : Set α} : s.any p = true ↔ ∃ x, x ∈ s ∧ p x = true := by simp [any]
+end Set
 
 /-! ## Lean's list functions as loops -/
 namespace Loop

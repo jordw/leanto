@@ -101,3 +101,5 @@ export function arrToList<A>(xs: readonly A[]): List<A> {
 export type Map<K, V> = null | {
   readonly size: bigint; readonly key: K; readonly val: V; readonly left: Map<K, V>; readonly right: Map<K, V>;
 };
+/** A set: a map's keys, in order. */
+export interface Set<A> { readonly tree: Map<A, boolean> }

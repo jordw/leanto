@@ -91,6 +91,20 @@ def uWidth? (t : Expr) : MetaM (Option Nat) := return match (← whnf t).constNa
   | some ``UInt8 => some 8 | some ``UInt16 => some 16 | some ``UInt32 => some 32 | some ``UInt64 => some 64
   | _ => none
 
+/-- Which of a constructor's fields are data: the others are proofs, and the code has none. -/
+def dataFields (cn : Name) : MetaM (Array Bool) := do
+  let some (.ctorInfo cv) := (← getEnv).find? cn | throwError "{cn} is not a constructor"
+  forallTelescope cv.type fun xs _ => (xs.extract cv.numParams xs.size).mapM fun x => do
+    return !(← isProp (← inferType x))
+
+/-- Of the fields `xs` of `cn`, those that are data. -/
+def dataOf {α} (cn : Name) (xs : List α) : MetaM (List α) := do
+  return (xs.zip (← dataFields cn).toList).filterMap fun (x, d) => if d then some x else none
+
+/-- A type's arguments that are types: a type can also take an instance (`Set α` takes an order). -/
+def typeArgs (t : Expr) : MetaM (List Expr) := t.getAppArgs.toList.filterM fun a => do
+  return (← whnf (← inferType a)).isSort
+
 /-- Types with a value that is represented by the host's null: `Option`, `List`. -/
 def nullable (t : Expr) : MetaM Bool := do
   let t ← whnf t
@@ -107,7 +121,7 @@ partial def tyOf (t : Expr) : MetaM Ty := do
   | _ =>
     let n := match c with
       | ``List => "List" | ``Option => "Option" | ``Prod => "Pair" | ``Map => "Map" | ``Bool => "Bool" | _ => toString c
-    let as ← t.getAppArgs.toList.mapM fun a => return (← tyOf a).key
+    let as ← (← typeArgs t).mapM fun a => return (← tyOf a).key
     return .data (if as.isEmpty then n else s!"{n}<{", ".intercalate as}>")
 
 /-- The Lean functions that are operations. -/
@@ -228,7 +242,7 @@ def eqOf (t : Name) : MetaM Name := do
   let value ← withLocalDeclsDND #[(`a, T), (`b, T)] fun xs => do
     mkLambdaFVars xs <| ← cases xs[0]! fun c ys => cases xs[1]! fun c' zs => do
       unless c == c' do return ff
-      let eqs ← (ys.zip zs).mapM fun (y, z) => do mkDecide (← mkEq y z)
+      let eqs ← (← dataOf c (ys.zip zs).toList).toArray.mapM fun (y, z) => do mkDecide (← mkEq y z)
       if eqs.isEmpty then return tt
       return eqs.pop.foldr (fun a b => mkApp2 (mkConst ``Bool.and) a b) eqs.back!
   addDecl <| .defnDecl { name := n, levelParams := [], type := ← mkArrow T (← mkArrow T bool), value
@@ -305,6 +319,13 @@ partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let .const c _ := e.getAppFn | return none
   if let some r ← asOp? e then return some r
   if let some x ← toVar? e then return some (x, ← mkEqRefl x)
+  -- a field of a value that is written out is that field
+  if let some pi ← getProjectionFnInfo? c then
+    if !pi.fromClass && e.getAppNumArgs == pi.numParams + 1 then
+      let x := norm e.appArg!
+      if x.isAppOf pi.ctorName then
+        let y := x.getAppArgs[pi.numParams + pi.i]!
+        return some (y, ← mkEqRefl y)
   -- an instance's method, when what it stands for has an equation
   if (← op? c e.getAppArgs).isNone && (← arrOp? c e.getAppArgs).isNone then
     if let some e' ← unfoldProjInst? e then
@@ -360,7 +381,7 @@ partial def view (e : Expr) : MetaM View := do
   if let some v ← arrOp? c args then return v
   if let some (op, as) ← op? c args then return primAt op as none
   if let some (.ctorInfo cv) := env.find? c then
-    return .ctor cv.cidx (args.toList.drop cv.numParams)
+    return .ctor cv.cidx (← dataOf c (args.toList.drop cv.numParams))
   if let some pi ← getProjectionFnInfo? c then
     unless pi.fromClass do
       if args.size == pi.numParams + 1 then return .proj args.back! pi.ctorName pi.i
@@ -498,7 +519,7 @@ def encInstance (T : Expr) : MetaM Unit := do
     let alts ← iv.ctors.mapM fun cn => do
       let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
       forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) T.getAppArgs) fun ys _ => do
-        mkLambdaFVars ys (mkApp2 (mkConst ``V.con) (mkRawNatLit cv.cidx) (mkL (mkConst ``V) (← ys.toList.mapM fun y => (mkEnc y : MetaM Expr))))
+        mkLambdaFVars ys (mkApp2 (mkConst ``V.con) (mkRawNatLit cv.cidx) (mkL (mkConst ``V) (← (← dataOf cn ys.toList).mapM fun y => (mkEnc y : MetaM Expr))))
     mkLambdaFVars #[x] (mkAppN (mkConst (mkCasesOnName t) (1 :: us))
       (T.getAppArgs ++ #[← mkLambdaFVars #[x] (mkConst ``V), x] ++ alts.toArray))
   let n := t ++ `small ++ `enc
@@ -515,14 +536,14 @@ elab "enc_instance " id:ident : command => liftTermElabM do encInstance (mkConst
 /-- The encodings of the types of `t` that have none, inner types first. -/
 partial def ensureEnc (t : Expr) : MetaM Unit := do
   let t ← whnf t
-  for a in t.getAppArgs do ensureEnc a
+  for a in ← typeArgs t do ensureEnc a
   if (← synthInstance? (mkApp (mkConst ``Enc) t)).isSome then return
   let .const c us := t.getAppFn | throwError "no encoding for{indentExpr t}"
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "no encoding for{indentExpr t}"
   for cn in iv.ctors do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) t.getAppArgs) fun ys _ => do
-      for y in ys do
+      for y in ← dataOf cn ys.toList do
         let yt ← inferType y
         if yt == t then throwError "a recursive type of your own is not supported yet: {c}"
         ensureEnc yt
@@ -542,7 +563,7 @@ partial def regTy (t : Expr) : M Unit := do
     let ct ← instantiateForall (← inferType (mkConst cn t.getAppFn.constLevels!)) (t.getAppArgs.extract 0 iv.numParams)
     forallTelescope ct fun ys _ => do
       let mut fs := []
-      for y in ys do
+      for y in ← dataOf cn ys.toList do
         let n := clean (← y.fvarId!.getUserName)
         let n := free (fs.foldl (fun (s : NameSet) (p : String × Ty) => s.insert p.1.toName) (NameSet.empty.insert `tag)) n
         let yt ← inferType y
@@ -619,7 +640,7 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     withLocalDeclD n ty fun y => return .let_ x v' (← gen ((y, x) :: ρ) (b.instantiate1 y))
   | .ctor i fs =>
     let names ← match (← whnf (← inferType e)).getAppFn.constName?.bind (← getEnv).find? with
-      | some (.inductInfo iv) => argNames iv.ctors[i]! fs.length
+      | some (.inductInfo iv) => do dataOf iv.ctors[i]! (← argNames iv.ctors[i]! (← dataFields iv.ctors[i]!).size)
       | _ => pure []
     place names (← fs.mapM (gen ρ)) (.con (← label (← inferType e)) i)
   | .prim op as _ => place [] (← as.mapM (gen ρ)) (.prim op)
@@ -632,10 +653,12 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let arms ← (ctors.zip alts).mapM fun (c, alt) => do
       let some (.ctorInfo cv) := (← getEnv).find? c | unreachable!
       forallBoundedTelescope (← inferType alt) cv.numFields fun ys _ => do
-        let xs ← ys.toList.mapM fun y => do fresh (← y.fvarId!.getUserName)
-        return (xs, ← gen (ys.toList.zip xs ++ ρ) (alt.beta ys))
+        let ds ← dataOf c ys.toList
+        let xs ← ds.mapM fun y => do fresh (← y.fvarId!.getUserName)
+        return (xs, ← gen (ds.zip xs ++ ρ) (alt.beta ys))
     return .case (← label (← inferType app.getAppArgs[m]!)) s arms
-  | .proj x _ i =>
+  | .proj x cn i =>
+    let i := ((← dataFields cn).toList.take i).count true
     let l ← label (← inferType x)
     place [] [← gen ρ x] fun ts => .field l i ts.head!
   | .call f args =>
@@ -809,10 +832,10 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   | .field ty j s, .proj x cn i =>
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     let .const ind _ := (← whnf (← inferType x)).getAppFn | unreachable!
-    let vs ← (List.range cv.numFields).mapM fun j => mkEnc (mkProj ind j x)
+    let vs ← (← dataOf cn (List.range cv.numFields)).mapM fun j => mkEnc (mkProj ind j x)
     let hs ← prove c ρ s x
     return mkAppN (mkConst ``Ev.field) #[c.P, ρ, mkStrLit ty, mkRawNatLit j, qE s, mkRawNatLit 0, mkL (mkConst ``V) vs, ve, hs,
-      rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) vs[i]!)]
+      rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) vs[j]!)]
   | .case ty s arms, .cases app m ctors alts =>
     let args := app.getAppArgs
     let x := args[m]!
@@ -821,7 +844,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     if let .const k _ := x.getAppFn then
       if let some (.ctorInfo cv) := (← getEnv).find? k then
         let fs := x.getAppArgs.toList.drop cv.numParams
-        let vs ← fs.mapM mkEnc
+        let vs ← (← dataOf k fs).mapM mkEnc
         let (xs, b) := arms[cv.cidx]!
         let hb ← prove c (mkEnv (xs.zip vs) ρ) b (alts[cv.cidx]!.beta fs.toArray)
         return mkCase c ty ρ (qE s) cv.cidx vs arms ve hs hb
@@ -838,7 +861,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
         -- what the value is, for recursion on a smaller one
         withLocalDeclD `is (← mkEq x y) fun is => do
         withLocalDeclD `h (evT c ρ (qE s) (← mkEnc y)) fun h => do
-          let vs ← ys.toList.mapM mkEnc
+          let vs ← (← dataOf cn ys.toList).mapM mkEnc
           let (xs, b) := arms[cv.cidx]!
           let v ← mkEnc (mkAppN app.getAppFn (args.set! m y))
           let hb ← prove c (mkEnv (xs.zip vs) ρ) b (alt.beta ys)

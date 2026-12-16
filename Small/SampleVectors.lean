@@ -5,6 +5,7 @@ import Examples.Validators
 import Examples.FeatureFlags
 import Examples.Paxos
 import Examples.Raft
+import Examples.ORSet
 /-! Lean's own answers for the samples, as JSON: rows `[function, [arguments], result]`, and whole runs of
 the consent workflow. Nat and Int are strings. -/
 open Lean Examples
@@ -52,6 +53,17 @@ def clusters : List Json :=
         .bool c.electionSafety, .bool c.logMatching, .bool c.stateMachineSafety, .bool c.leaderCompleteness,
         nat c.delivered, nat c.dropped, nat c.duplicated, nat c.crashes, nat c.partitions, nat c.requests, nat c.seed.toNat]))
 
+/-- Replicas after a run of operations that a seed picks: each one's elements, in order, and its set sizes. -/
+def replicas : List Json := (List.range 60).map fun seed =>
+  let ops := (List.range 120).map fun i =>
+    let r := (Raft.nextSeed (.ofNat (seed * 7919 + i * 104729))).toNat / 2 ^ 20
+    let a := r % 4; let b := r / 8 % 5; let e := s!"e{r / 64 % 9}"
+    if r / 1024 % 8 < 4 then (0, a, 0, e) else if r / 1024 % 8 < 6 then (1, a, 0, e) else (2, a, b, "")
+  let rs := ORSet.run 4 (ops.map fun (k, a, b, e) => if k == 0 then .add a e else if k == 1 then .remove a e else .merge a b)
+  row "orset" [nat 4, .arr (ops.map fun (k, a, b, e) => .arr #[nat k, nat a, nat b, .str e]).toArray]
+    (.arr (rs.map fun r => .arr #[.arr (r.state.elements.toList.map Json.str).toArray, nat r.state.adds.size, nat r.state.removed.size,
+      .bool (r.state.contains "e3")]))
+
 open Consent Leanto in
 def responses (a : ActionDesc) : List Response := [
   .evidenceReceived (.userMessage "  yes\n"), .evidenceReceived (.userMessage "no"), .evidenceReceived (.userMessage "maybe"), .evidenceReceived (.userMessage "👍"),
@@ -71,4 +83,4 @@ def runs : List Json := [0, 500, 5000, 500000, 50000000].flatMap fun amount =>
     Json.mkObj [("request", json r), ("responses", .arr (seq.map json).toArray), ("steps", .arr ((workflow.steps r seq).map json).toArray)]
 where json {α : Type} [EncodeJson α] (x : α) : Json := (Json.parse (EncodeJson.encodeJson x)).toOption.getD .null
 
-def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ clusters).toArray), ("runs", .arr runs.toArray)]).compress
+def main : IO Unit := IO.println (Json.mkObj [("rows", .arr (rows ++ clusters ++ replicas).toArray), ("runs", .arr runs.toArray)]).compress

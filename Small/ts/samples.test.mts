@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import * as money from "../../.lake/ts-new/money.ts"; import * as semver from "../../.lake/ts-new/semver.ts";
 import * as validators from "../../.lake/ts-new/validators.ts"; import * as flags from "../../.lake/ts-new/flags.ts"; import * as consent from "../../.lake/ts-new/consent.ts";
-import * as paxos from "../../.lake/ts-new/paxos.ts"; import * as raft from "../../.lake/ts-new/raft.ts";
+import * as paxos from "../../.lake/ts-new/paxos.ts"; import * as orset from "../../.lake/ts-new/orset.ts"; import * as raft from "../../.lake/ts-new/raft.ts";
 const { rows, runs } = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
 const V = (s: string) => semver.Version_parse(s)!;
 const F: Record<string, (...a: any[]) => any> = {
@@ -14,6 +14,9 @@ const F: Record<string, (...a: any[]) => any> = {
   fnv1a: s => flags.fnv1a(s), bucket: (f, u) => flags.bucket(f, u), inRollout: (f, u, p) => flags.inRollout(f, u, BigInt(p)),
   paxos: (...a) => { const [size, dropPct, timeoutPct, seed, steps] = a.map(BigInt) as any; const c = paxos.simulate({ size, dropPct, timeoutPct }, seed, steps);
     return [arr(paxos.Cluster_chosen(c)), paxos.Cluster_agrees(c), c.steps, c.delivered, c.dropped, arr(c.inflight).length, c.seed]; },
+  orset: (n, ops: any) => orset.run(BigInt(n as any), (ops as any[]).reduceRight((tail, [k, a, b, e]) => ({ head: k === 0 || k === "0" ? { tag: "add", replica: BigInt(a), elem: e }
+      : k === 1 || k === "1" ? { tag: "remove", replica: BigInt(a), elem: e } : { tag: "merge", dst: BigInt(a), src: BigInt(b) }, tail }), null) as any)
+    .map(r => [arr(orset.elements(orset.State_elements(r.state))), r.state.adds.tree?.size ?? 0n, r.state.removed.tree?.size ?? 0n, orset.State_contains(r.state, "e3")]),
   raft: (...a) => { const [size, dropPct, seed, steps] = a.map(BigInt) as any;
     const c = raft.simulate({ size, timeoutPct: 4n, heartbeatPct: 12n, clientPct: 6n, crashPct: 2n, partitionPct: 2n, dropPct, dupPct: 5n }, seed, steps);
     return [arr(raft.Cluster_leaders(c)), c.committed.map(e => [e.term, e.cmd]), c.nodes.map(n => [n.currentTerm, n.log.length, n.commitIndex]), raft.Cluster_electionSafety(c), raft.Cluster_logMatching(c),

@@ -3,6 +3,7 @@ import Small.Ops
 import Examples.Cart
 import Examples.Paxos
 import Examples.Raft
+import Examples.ORSet
 import Examples.RaftKit
 import Examples.Consent
 import Examples.Money
@@ -19,3 +20,5 @@ import Examples.FeatureFlags
 #small_ts "../.lake/ts-new/consent.ts" Examples.Consent.mkAction Examples.Consent.emailAction Examples.Consent.defaultPolicy Examples.Consent.decideConsent Examples.Consent.stepPhase Examples.Consent.start Examples.Consent.resume
 #small_ts "../.lake/ts-new/raft.ts" Examples.Raft.Node.init Examples.Raft.Node.restart Examples.Raft.step Examples.Raft.simulate Examples.Raft.Cluster.electionSafety Examples.Raft.Cluster.logMatching Examples.Raft.Cluster.stateMachineSafety Examples.Raft.Cluster.leaderCompleteness Examples.Raft.Cluster.leaders
 #small_ts "../.lake/ts-new/raftkit.ts" Examples.RaftKit.Audit.init Examples.RaftKit.Audit.step Examples.RaftKit.audit Examples.RaftKit.Audit.observed Examples.RaftKit.Audit.conforms Examples.RaftKit.Faults.spec Examples.RaftKit.Faults.none Examples.RaftKit.Faults.names
+def Small.Test.elements (s : Small.Set String) : List String := s.toList
+#small_ts "../.lake/ts-new/orset.ts" Examples.ORSet.run Examples.ORSet.State.contains Examples.ORSet.State.elements Small.Test.elements
