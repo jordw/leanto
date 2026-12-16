@@ -1226,8 +1226,14 @@ def rbMapErase (vnil : V) (n : Nat) (m : RMap K V) (k : K) (H : Heap K V) : Opti
 
 /- source: runtime/rb/lib/leanto/runtime.rb
       def size = read(&:size)
+-/
+/- source: runtime/rb/lib/leanto/runtime.rb
       def empty? = size.zero?
+-/
+/- source: runtime/rb/lib/leanto/runtime.rb
       def to_h = frozen? ? @data : read(&:dup).freeze
+-/
+/- source: runtime/rb/lib/leanto/runtime.rb
       def to_a = to_h.to_a.freeze
 -/
 /- source: runtime/rb/lib/leanto/runtime.rb
