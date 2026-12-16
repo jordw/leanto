@@ -41,8 +41,10 @@ def javaLinkedPrims : List Prim := [
   ([8, 16, 32, 64].flatMap fun w =>
     ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_nat", "of_nat", "and", "or", "xor", "shl", "shr",
       "not"].map fun op => Prim.uint w op) ++
-  -- the signed 64-bit operations
-  (["add", "sub", "mul", "eq", "lt", "le"].map fun op => Prim.sint 64 op)
+  -- the signed operations and conversions, at each width
+  ([8, 16, 32, 64].flatMap fun w =>
+    ["add", "sub", "mul", "div", "mod", "eq", "lt", "le", "to_int", "to_nat", "of_nat", "of_int",
+      "to_sint8", "to_sint16", "to_sint32", "to_sint64"].map fun op => Prim.sint w op)
 
 def javaLinked (op : Prim) : Bool := javaLinkedPrims.any fun q => decide (q = op)
 
