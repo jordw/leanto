@@ -178,7 +178,7 @@ theorem foldRev_rel {δ δ' : Type} (φ : α → α') (ψ : β → β') (R : δ 
   induction m.buckets.toList with
   | nil => rfl
   | cons l ls ih =>
-    simp only [List.foldrM_cons, Id.run] at ih ⊢
+    simp only [List.foldrM_cons] at ih ⊢
     rw [ih]
     have := relAL_foldr_sim φ ψ R (fun a b d => f d a b) (fun a b d => g d a b) (fun a b d => h d a b) l
     simp only [AssocList.foldr, Id.run] at this
@@ -195,6 +195,7 @@ def relD (φ : α → α') (ψ : β → β') (d : { d : Array (AssocList α (fun
     { d : Array (AssocList α' (fun _ => β')) // 0 < d.size } :=
   ⟨d.1.map (relAL φ ψ), by simpa using d.2⟩
 
+omit [BEq α] [BEq α'] in
 theorem reinsertAux_rel (hh : ∀ a, hash (φ a) = hash a)
     (d : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }) (a : α) (b : β) :
     Raw₀.reinsertAux hash (relD φ ψ d) (φ a) (ψ b) = relD φ ψ (Raw₀.reinsertAux hash d a b) := by
@@ -208,6 +209,7 @@ theorem reinsertAux_rel (hh : ∀ a, hash (φ a) = hash a)
   congr 2
   exact Array.getElem_map ..
 
+omit [BEq α] [BEq α'] in
 theorem expand_go_rel (hh : ∀ a, hash (φ a) = hash a) :
     ∀ (i : Nat) (src : Array (AssocList α (fun _ => β))) (t : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }),
     (std_private% Std.Data.DHashMap.Internal.Defs Std.DHashMap.Internal.Raw₀.expand.go)
@@ -233,6 +235,7 @@ theorem expand_go_rel (hh : ∀ a, hash (φ a) = hash a) :
     have h' : ¬ i < (src.map (relAL φ ψ)).size := by simpa using h
     simp only [h, h', dite_false]
 
+omit [BEq α] [BEq α'] in
 theorem expand_rel (hh : ∀ a, hash (φ a) = hash a) (d : { d : Array (AssocList α (fun _ => β)) // 0 < d.size }) :
     Raw₀.expand (relD φ ψ d) = relD φ ψ (Raw₀.expand d) := by
   obtain ⟨d, hd⟩ := d

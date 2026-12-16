@@ -152,6 +152,41 @@ theorem toKeyL_enc (M : TyMap) (lay : Layouts) : ∀ (k : KTy) (y : (k.toSTy).T 
     rw [Val.toKeyL]
     simp [toKeyL_enc M lay a, toKeyL_enc M lay b, KTy.toKey]
 
+/-- `==` on a key type is equality. -/
+theorem lawfulK : (k : KTy) → @LawfulBEq k.T k.beqI
+  | .nat => inferInstance | .int => inferInstance | .string => inferInstance
+  | .bool => inferInstance | .char => inferInstance
+  | .fixed .u8 => inferInstance | .fixed .u16 => inferInstance
+  | .fixed .u32 => inferInstance | .fixed .u64 => inferInstance
+  | .fixed .i8 => inferInstance | .fixed .i16 => inferInstance
+  | .fixed .i32 => inferInstance | .fixed .i64 => inferInstance
+  | .prod a b => by
+    letI := a.beqI; letI := b.beqI; letI := lawfulK a; letI := lawfulK b
+    exact inferInstance
+
+/-- Replacing a key of a set by an equal key changes nothing. -/
+theorem replace_unit {α : Type} [BEq α] [LawfulBEq α] (a : α) :
+    ∀ l : Std.DHashMap.Internal.AssocList α (fun _ => Unit), l.replace a () = l
+  | .nil => rfl
+  | .cons k v l => by
+    simp only [Std.DHashMap.Internal.AssocList.replace]
+    cases hk : k == a with
+    | true => rw [eq_of_beq hk]; rfl
+    | false => simp only [Bool.cond_false]; rw [replace_unit a l]
+
+/-- On a set (a map to `Unit`) with a lawful `==`, `insert` is `insertIfNew`:
+the evaluator runs the first for `HashSet.insert` (`map_insert`), Lean the
+second. -/
+theorem insert_unit {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (m : Std.DHashMap.Internal.Raw₀ α (fun _ => Unit)) (a : α) :
+    Std.DHashMap.Internal.Raw₀.insert m a () = Std.DHashMap.Internal.Raw₀.insertIfNew m a () := by
+  obtain ⟨⟨sz, bs⟩, hm⟩ := m
+  simp only [Std.DHashMap.Internal.Raw₀.insert, Std.DHashMap.Internal.Raw₀.insertIfNew]
+  split
+  · apply Subtype.ext
+    simp only [replace_unit, Array.uset]
+    simp
+  · rfl
+
 /-! ## The map's operations, on an encoded map -/
 
 section
@@ -207,6 +242,17 @@ theorem empty_enc : (∅ : Std.HashMap.Raw Key Val) = rmap k ψ (∅ : @Std.Hash
     ⟨⟨0, (Array.replicate _ Std.DHashMap.Internal.AssocList.nil).map _⟩⟩
   rw [Array.map_replicate]
   rfl
+
+/-- The evaluator's set of a Lean set: its map to `unit`. -/
+theorem encSet_eq (m : @Std.HashSet k.T k.beqI k.hashI) :
+    encSet k m = .map (rmap k (fun _ => Val.unit) m.inner) := rfl
+
+theorem set_insert_enc (m : @Std.HashSet k.T k.beqI k.hashI) (a : k.T) :
+    (rmap k (fun _ => Val.unit) m.inner).insert (k.toKey a) .unit = rmap k (fun _ => Val.unit) (m.insert a).inner := by
+  letI := lawfulK k
+  rw [insert_enc k (fun _ => Val.unit) m.inner a ()]
+  simp only [Std.HashSet.insert, Std.HashMap.insert, Std.HashMap.insertIfNew, Std.DHashMap.insert,
+    Std.DHashMap.insertIfNew, insert_unit]
 
 end
 

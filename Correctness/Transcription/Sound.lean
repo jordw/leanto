@@ -249,7 +249,7 @@ theorem denPrim_bool_and {t : STy} {hs : Option (List STy)} {ts : List STy} {f :
     (h : denPrimA .bool_and t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 && (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, denMap, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩
@@ -258,7 +258,7 @@ theorem denPrim_bool_or {t : STy} {hs : Option (List STy)} {ts : List STy} {f : 
     (h : denPrimA .bool_or t hs = some ⟨ts, f⟩) :
     ∃ (ht : t = .bool) (hts : ts = [.bool, .bool]),
       ∀ x, f x = cast (congrArg (STy.T U.M) ht.symm) ((cast (congrArg (Ts U.M) hts) x).1 || (cast (congrArg (Ts U.M) hts) x).2.1) := by
-  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, isHinted] at h
+  cases t <;> simp [denPrimA, denPrim, denFixed, denArr, denFC, denMap, isHinted] at h
   obtain ⟨rfl, h⟩ := h
   cases h
   exact ⟨rfl, rfl, fun _ => rfl⟩

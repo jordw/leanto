@@ -779,7 +779,10 @@ def denPrimA (op : Prim) (t : STy) (hs : Option (List STy)) : Option ((ts : List
       | none =>
         match denFC op t with
         | some r => some r
-        | none => if isHinted op then hs.bind (denPrimH op t) else none
+        | none =>
+          match denMap op t hs with
+          | some r => some r
+          | none => if isHinted op then hs.bind (denPrimH op t) else none
 
 /-- The fields a constructor of a covered type has, as `ctorOf` names them. -/
 def ctorFields : STy → String → Option (List (String × STy))
