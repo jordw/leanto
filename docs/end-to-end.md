@@ -462,10 +462,10 @@ its link (`PyLink`); and the conversions' spellings compute `Eval.coerce`
 (`PyCoerceSpelled`). `py_end_to_end_den` drops the transcription hypothesis
 for a denoted function and discharges the premise on sequences from the
 encoding (`encs_seq`). Both depend on `propext`, `Classical.choice` and
-`Quot.sound` only. Link 4, 36 primitives: `nat_add sub mul div mod max min pow
+`Quot.sound` only. Link 4, 41 primitives: `nat_add sub mul div mod max min pow
 eq lt le`, `int_add sub mul div mod eq lt le neg of_nat to_nat nat_abs`,
 `bool_not and or`, `string_append eq`, `char_eq`, `prod_mk fst snd`,
-`list_nil cons length is_empty` (lists as chains, arrays as tuples).
+`list_nil cons length is_empty` (lists as chains, arrays as tuples), `option_none some is_some is_none get_d` (`None`, `rt.Some(v)`).
 
 **Coverage**: to be measured (the run was lost to a host move;
 `bin/dev env E2E_LANGS=py bash tests/e2e/coverage.sh`). On
