@@ -19,8 +19,10 @@ backend's link needs of a value and the IR's types imply:
 * a structure's fields, a constructor's fields, a closure's body: at the
   declared types.
 
-It says nothing about a map being well formed: that is `MapsOk`
-(Correctness/Eval/MapsOk.lean); the invariant a call keeps is both.
+A `HashMap` value of a map type is well formed (`Std.HashMap.Raw.WF`), so a
+typed value's maps are the ones `MapsOk` (Correctness/Eval/MapsOk.lean) asks
+for at every level: a closure a primitive applies gets only typed arguments,
+and its map operations need them well formed.
 
 A type parameter has no case: the check (`Leanto.IR.Typing.checkFn`) keeps
 them rigid, and the theorem is stated for every instantiation, at the types
@@ -57,8 +59,9 @@ inductive HasTy (E : Typing.Env) : Val → Ty → Prop where
   | error {x : Val} {e a : Ty} : HasTy E x e → HasTy E (.exc (.error x)) (.except e a)
   | ok {x : Val} {e a : Ty} : HasTy E x a → HasTy E (.exc (.ok x)) (.except e a)
   | prod {x y : Val} {a b : Ty} : HasTy E x a → HasTy E y b → HasTy E (.prod x y) (.prod a b)
-  /-- A map: each key a key of type `k` (as a value: `Key.toVal`), each value of `v`. -/
-  | map {m : Std.HashMap.Raw Key Val} {k v : Ty} :
+  /-- A map: well formed, each key a key of type `k` (as a value: `Key.toVal`),
+  each value of `v`. -/
+  | map {m : Std.HashMap.Raw Key Val} {k v : Ty} : m.WF →
       (∀ p ∈ m.toList, HasTy E p.1.toVal k) → (∀ p ∈ m.toList, HasTy E p.2 v) →
       HasTy E (.map m) (.map k v)
   | tmap {m : Std.TreeMap.Raw Key Val Key.cmp} {k v : Ty} :
