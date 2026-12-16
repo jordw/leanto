@@ -80,8 +80,8 @@ are `Bool` functions of the backend's trees and the plain program, computed by
 `gen` for every exported function, and the theorems' first premise:
 
 * TypeScript: `f` is in `tsOkSet`, the largest set of functions closed under
-  calls whose trees (the ones the backend printed from: verdict `tree`, text
-  equal to the old printer's) `chkFn` accepts against their *plain*
+  calls whose trees (every body is printed from its tree; verdict `tree`)
+  `chkFn` accepts against their *plain*
   declarations, calls checked against the set; and every member of the set
   checks (re-checked, so the theorem needs nothing about how the set was
   found).
