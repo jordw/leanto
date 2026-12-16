@@ -120,8 +120,17 @@ def kindE (sig : Name → Option Ty) (Γ : Gam) : Expr → Option Bool
   | .call f _ => (sig f).bind tyKind
   | .prim .list_nil [] => some false
   | .prim .list_cons [_, t] => kindE sig Γ t
+  -- (the IR's `list_drop` gives a list; generated code keeps an array's kind, so only a
+  -- list's is claimed)
+  | .prim .list_drop [xs, _] => if kindE sig Γ xs == some false then some false else none
   | .prim .array_empty [] => some true
   | .prim .array_push [_, _] => some true
+  -- (`array_set` gives an array in the IR and in the runtime, which turns a list into one;
+  -- so does `array_set_owned`, the ownership pass's form of it)
+  | .prim .array_set [_, _, _] => some true
+  | .prim .array_set_owned [_, _, _] => some true
+  | .prim .array_own [t] => kindE sig Γ t
+  | .prim .panic_unless [_, _, e] => kindE sig Γ e
   | _ => none
 
 mutual
