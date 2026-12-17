@@ -12,8 +12,7 @@ satisfies the rules you approved.
 Write a rule once and generate **TypeScript, Python, Ruby, Go, Java or Rust**.
 Your app calls the generated functions directly. Lean runs at build time.
 
-[Try the demos](https://jordw.github.io/leanto/) · [Quick start](#quick-start) ·
-[Install the release](#using-it-in-your-own-project)
+[Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project)
 
 ## One rule, six languages
 
@@ -274,8 +273,7 @@ approved contract as a change to the requirements.
 ## Quick start
 
 Run the examples from the repository root with Docker running. The first
-command builds the development image, the examples and the experimental
-`leanto` generator.
+command builds the development image, the examples and `leanto`.
 
 ```sh
 bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto
@@ -304,9 +302,8 @@ There are two questions to ask about a generated function.
    against its statement. Pass `--proofs` to include the results in generated
    comments. Add `--require-spec=all` to require every public function to
    have a specification and every associated specification to be proved.
-2. **Does the translation preserve the Lean function?** On this branch,
-   `leanto` constructs a proof for each exported function, even
-   without `--proofs`. If it can't prove a translation, generation fails
+2. **Does the translation preserve the Lean function?** `leanto gen`
+   constructs a proof for each exported function, even without `--proofs`. If it can't prove a translation, generation fails
    before writing the module. A successful translation alone says nothing
    about which business requirements you specified.
 
@@ -325,24 +322,21 @@ state machines written in this style.
 
 ## Using it in your own project
 
-The [v0.7.3 release](https://github.com/jordw/leanto/releases/tag/v0.7.3)
-uses Lean v4.36.0 and ships the earlier `leanto` generator. Its translation
-checks and supported features differ from `leanto`. The
-[installation guide](docs/guide.md#quick-start-leanto-init) covers the
-released workflow. Review [init.sh](init.sh) before running the installer
-in your project.
+Review [init.sh](init.sh), then run it in your project. It installs Lean
+if needed, creates a Lean project in `logic/` that requires leanto, and
+wires generation into your build.
 
 ```sh
 curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh
 ```
 
-For a TypeScript project the installer creates a Lean project in `logic/`,
-generates code into `src/logic/` and adds `npm run logic:gen` and
-`npm run logic:check`.
+For a TypeScript project it generates code into `src/logic/` and adds
+`npm run logic:gen` and `npm run logic:check`; other languages get
+`bin/logic gen` and `bin/logic check`. The [guide](docs/guide.md) covers
+the commands and each language.
 
-Generated code calls a small runtime library: `@leanto/runtime` on npm and
-`leanto-runtime` for Rust, Python and Ruby. The
-[guide](docs/guide.md) has the install line for each language.
+Generated code needs no package: `leanto gen` writes the small runtime it
+calls next to the code.
 
 Start with one rule you already test. Ask your agent to extract the
 decision, preserve the existing tests and propose a contract for review.
@@ -353,9 +347,9 @@ code, fail on unexpected differences and run the application's tests.
 ## More
 
 - [Working with coding agents](docs/agents.md)
-- [Billing application](apps/billing/) and [database adapters](docs/adapters.md)
+- [Billing application](apps/billing/)
 - [Refund workflow](apps/refund/) and [replaying traces](docs/workflows.md)
-- [Examples and their specifications](docs/examples.md)
+- [What Lean leanto accepts](docs/provable-subset.md)
 - [Assumptions about networks and storage](docs/assumptions.md)
 - [Changelog](CHANGELOG.md)
 

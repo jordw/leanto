@@ -4,19 +4,15 @@
 # Nothing here blocks a push.
 #   nightly   the full suite (bin/test: a build job, then one job per lane)
 #   weekly    the release rehearsal (job release) and the latest published
-#             release tag installed in every language (job release-tags,
-#             bin/verify-release)
+#             release tag installed (job release-tags, bin/verify-release)
 #   release   by hand (`what=release`), and Sundays with weekly: the release
 #             path rehearsed without a tag: bin/release, then what it packs
 #             is checked (docs/releasing.md, step 4). Publishes nothing.
 #   release-tags
 #             Sundays with weekly, and by hand (`what=release-tags`, with an
 #             optional `version`): bin/verify-release on the latest vX.Y.Z
-#             tag (or the given version): the binary, and every language's
-#             install from the real tag, each printing the version. Registry
-#             versions whose trusted publishing is not enabled are SKIPPED;
-#             enabling the repository variable turns a missing version into
-#             a failure, as in verify-release.yml.
+#             tag (or the given version): the binary, and a Lake project
+#             requiring leanto at the tag, each printing the version.
 #   by hand   workflow_dispatch, choosing which
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
@@ -189,9 +185,9 @@ jobs:
 
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---
   # release.yml's linux-x64 job, with no tag: bin/release in the dev image,
-  # then what a release would publish, checked: dist/ holds exactly the two
-  # files it names, the packed binary says the version lakefile.toml says,
-  # and the npm tarball installs and says it. Publishes nothing, needs no
+  # then what a release would publish, checked: dist/ holds exactly the
+  # tarball, and the packed binary says the version lakefile.toml says.
+  # Publishes nothing, needs no
   # secrets. The real install of a published tag is verify-release.yml.
   release:
     if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["release","weekly","all"]'), inputs.what)
@@ -213,9 +209,7 @@ jobs:
         timeout-minutes: 2
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
-          want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" \
-            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" \
-            "leanto-runtime-$version.gem" "leanto-runtime-$version.crate" | sort | paste -sd' ' -)"
+          want="leanto-$version-linux-x64.tar.gz"
           got="$(ls -A dist | sort | paste -sd' ' -)"
           if [ "$got" != "$want" ]; then
             echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
@@ -230,61 +224,11 @@ jobs:
           got="$("$RUNNER_TEMP/leanto-$VERSION-linux-x64/bin/leanto" --version)"
           echo "$got"
           case "$got" in "leanto $VERSION "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $VERSION" >&2; exit 1 ;; esac
-      - name: The PyPI package passes twine, installs from its wheel file, and says the version
-        timeout-minutes: 10
-        run: |
-          # in the dev image (twine, python 3.12); /work is this checkout
-          bin/dev sh -c '
-            set -eu
-            version="$(sed -n "s/^version = \"\(.*\)\"/\1/p" lakefile.toml)"
-            python -m twine check --strict dist/leanto_runtime-*
-            venv=/tmp/pypi-check; rm -rf "$venv"; python -m venv "$venv"
-            "$venv/bin/pip" install -q --no-index --disable-pip-version-check "dist/leanto_runtime-$version-py3-none-any.whl"
-            got="$("$venv/bin/python" -c "import leanto_rt as rt; print(rt.VERSION)")"
-            echo "leanto_rt (the wheel): $got"
-            [ "$got" = "$version" ] || { echo "::error::leanto_rt says $got, expected $version" >&2; exit 1; }
-          '
-      - name: The RubyGems gem installs from its file into a clean GEM_HOME, and says the version
-        timeout-minutes: 10
-        run: |
-          # in the dev image (ruby, gem); /work is this checkout
-          bin/dev sh -c '
-            set -eu
-            version="$(sed -n "s/^version = \"\(.*\)\"/\1/p" lakefile.toml)"
-            export GEM_HOME=/tmp/rubygems-check GEM_PATH=/tmp/rubygems-check
-            rm -rf "$GEM_HOME"; mkdir -p "$GEM_HOME"
-            gem install --local --no-document "dist/leanto-runtime-$version.gem"
-            got="$(ruby -e "require \"leanto/runtime\"; puts Leanto::Rt::VERSION")"
-            echo "Leanto::Rt::VERSION (the gem): $got"
-            [ "$got" = "$version" ] || { echo "::error::Leanto::Rt::VERSION says $got, expected $version" >&2; exit 1; }
-          '
-      - name: The npm tarball installs and imports, and says the version
-        timeout-minutes: 10
-        run: |
-          tgz="$GITHUB_WORKSPACE/dist/leanto-runtime-$VERSION.tgz"
-          app="$RUNNER_TEMP/npm-app"
-          mkdir -p "$app" && cd "$app"
-          npm init -y > /dev/null
-          npm install --save-exact --no-audit --no-fund "$tgz"
-          got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
-          echo "@leanto/runtime: $got"
-          if [ "$got" != "$VERSION" ]; then
-            echo "::error::@leanto/runtime says '$got', expected $VERSION" >&2; exit 1
-          fi
-          # release.yml's publish command, minus auth and provenance, as a dry
-          # run: it failed on the path form once, after the tag
-          cd "$GITHUB_WORKSPACE"
-          npm publish "./dist/leanto-runtime-$VERSION.tgz" --access public --dry-run 2>&1 | tee "$RUNNER_TEMP/npm-dry-run.log"
-          grep -q "name: @leanto/runtime" "$RUNNER_TEMP/npm-dry-run.log"
-          grep -q "version: $VERSION" "$RUNNER_TEMP/npm-dry-run.log"
 
   # --- a published release, installed from its real tag ---
   # The weekly install check for the latest release: bin/verify-release on the
   # latest vX.Y.Z tag (or what=release-tags + version). Fails on any failed
-  # install; a registry version that is not published yet is reported as
-  # SKIPPED, and a missing one fails once its *_TRUSTED_PUBLISHING variable is
-  # enabled (bin/verify-release). --strict is not used because the scheduled
-  # run must pass while PyPI/RubyGems publishing is still disabled.
+  # install (bin/verify-release).
   release-tags:
     if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["release-tags","weekly","all"]'), inputs.what)
     runs-on: ubuntu-latest
@@ -316,12 +260,8 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      - name: Install the release from its tag, every language (bin/verify-release)
+      - name: Install the release from its tag (bin/verify-release)
         timeout-minutes: 45
-        env:
-          PYPI_TRUSTED_PUBLISHING: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
-          RUBYGEMS_TRUSTED_PUBLISHING: ${{ vars.RUBYGEMS_TRUSTED_PUBLISHING }}
-          CRATES_TRUSTED_PUBLISHING: ${{ vars.CRATES_TRUSTED_PUBLISHING }}
         run: |
           set -o pipefail
           bin/dev bin/verify-release "$VERSION" 2>&1 | tee verify-release.log

@@ -2,12 +2,12 @@
 
 Status: implemented (`Leanto/CostLint.lean`, run by `leanto gen`).
 This note records the design and the sweep that justified its patterns;
-the user-facing contract is in [docs/costs.md](../docs/costs.md),
+the user-facing contract is in docs/costs.md,
 "Cost lint".
 
 ## The problem
 
-[docs/costs.md](../docs/costs.md) lists each primitive's cost per
+docs/costs.md lists each primitive's cost per
 language, and the perf lane (`bin/test --perf`, `tests/perf/`) checks
 that generated code does not grow faster than the Lean it came from.
 That cannot catch the other case: Lean source that is itself

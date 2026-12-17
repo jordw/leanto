@@ -2,7 +2,7 @@
 
 A dated log of what was learned building leanto: spikes, backend notes,
 measurements, bugs and open questions, newest first. Section numbers (§N)
-refer to [design.md](design.md). Paths are as they were when an entry was
+refer to design.md. Paths are as they were when an entry was
 written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see "Layout" in the
@@ -574,7 +574,7 @@ file in `archive/` covering their period, and update the links above.
 
 - **API JSON numbers: Lean's text on every API error path, not only the object codec (2026-12-11).** Follow-up to 232010efd/733c19427, each point verified first: TypeScript's canonical `describe` no longer recognises an `ApiNumber`, so a number inside an API structure read `expected …, got an object`; TS printed `12345678901234568000000` for `12345678901234567890123` and Python `1.2345678901234568e+22` (both parsed the literal to a double / through a float), Ruby printed `0` for `0e-11` (Lean: `0.e-1`, from `JsonNumber.toString` on `⟨0, 11⟩`); Rust capped a long exponent at `2^100` and printed the cap (`1e-999…` with 5000 nines); Python raised a raw `ValueError` from `int()` on that exponent (the 4300-digit limit), not a `DecodeError`. Fixes, all in the API-only runtime sections so every canonical prefix is unchanged (`bin/gen-diff main` touches only the six `apigen` trees): TS `parseApiJson` keeps a literal whenever Lean's text differs from its double's, and generated API codecs use `apiDecodeObject`/`apiDecodeEnum`/`apiDecodeTag` and `api*Codec` wrappers that refuse a number in Lean's words; Python `api_parse_json` reads integers as `_ApiInt` (text-carrying) and `_describe` is rebound in the API section, as Ruby already did (Ruby now also names an `Integer` exactly, and a whole zero whose Lean text is not `0` stays an `ApiFloat`); Go/Java/Rust gain `Api*` wrappers the generators emit in API mode, Rust's exponent is adjusted as a decimal string (Go's `addSmall` port) instead of capped. Python's `_api_number_text` likewise never `int()`s a long exponent. New vectors in `tests/vectors/ApiCodecs.lean` (big integer and `0e-11` in the object codec, a structure, its string/Nat/enum/tag/list/pair fields, and a 5000-digit exponent) fail before and pass after in all six; Go/Java/Rust test harnesses gained the missing `mixed` decode case the new vectors exposed. Residual: a number a host hands a decoder already parsed (a plain `int`/`float` in Python, a `Float` in Ruby) keeps the canonical JS naming — only literals read by `api_parse_json` (the `ApiCodec.decode(text)` path) are exact; TypeScript converts host numbers through `String(v)` as the object codec already did. Two backend files gained the `include_str` rebuild comment Java's already had: lake does not track it, and a stale embedded runtime silently shipped the old Python `int()` conversion.
 
-- **Cost lint: the sweep found only deliberate quadratics (2026-12-10).** `leanto gen` now warns on Lean source that is itself superlinear (`Leanto/CostLint.lean`, [costs.md](costs.md) "Cost lint"): append-at-end in a loop/fold/recursion, a varying list index, a per-iteration rescan, a copying array update after `Leanto/Own.lean`, and constant-shrink double recursion. It runs on the lowered IR and again on the post-Own IR for the copy pattern (Rust exempt), never mutates the IR, warns by default, `--cost-lint=error` fails before writing, and `@[leanto_cost_lint "<reason>"]` opts a declaration out with a required reason. Sweeping this repo (`gen --to ts` over `Fixtures`, every `Examples.*`, `Billing`, `Refund`, `Examples.Consent` and the standalone fixture modules) gave 34 hits in Fixtures+Examples and 2 in billing: every one deliberate (the aliasing/shared/benchmark/fuzz fixtures, replayed at small `n`) or bounded (`Examples.Money` digits, `Billing.groupDigits`, `Billing.Account.renew`'s fuel, `Raft.mergeEntries` truncation), now each carrying its reason at the declaration; Apps and the remaining modules are clean. Precision mattered more than recall: a string only appended to is linear (builder/rope) and does not warn, map `alter`/`modify` warns only when its function updates an array value, and the first rounds' false positives (interpolated small strings in `StrPos`, let-bound locals mistaken for captured variables) are gone. Design note: [proposals/cost-lint.md](../proposals/cost-lint.md).
+- **Cost lint: the sweep found only deliberate quadratics (2026-12-10).** `leanto gen` now warns on Lean source that is itself superlinear (`Leanto/CostLint.lean`, costs.md "Cost lint"): append-at-end in a loop/fold/recursion, a varying list index, a per-iteration rescan, a copying array update after `Leanto/Own.lean`, and constant-shrink double recursion. It runs on the lowered IR and again on the post-Own IR for the copy pattern (Rust exempt), never mutates the IR, warns by default, `--cost-lint=error` fails before writing, and `@[leanto_cost_lint "<reason>"]` opts a declaration out with a required reason. Sweeping this repo (`gen --to ts` over `Fixtures`, every `Examples.*`, `Billing`, `Refund`, `Examples.Consent` and the standalone fixture modules) gave 34 hits in Fixtures+Examples and 2 in billing: every one deliberate (the aliasing/shared/benchmark/fuzz fixtures, replayed at small `n`) or bounded (`Examples.Money` digits, `Billing.groupDigits`, `Billing.Account.renew`'s fuel, `Raft.mergeEntries` truncation), now each carrying its reason at the declaration; Apps and the remaining modules are clean. Precision mattered more than recall: a string only appended to is linear (builder/rope) and does not warn, map `alter`/`modify` warns only when its function updates an array value, and the first rounds' false positives (interpolated small strings in `StrPos`, let-bound locals mistaken for captured variables) are gone. Design note: [proposals/cost-lint.md](../proposals/cost-lint.md).
 
 - **The hard corpus could not run, and its numbers were stale (2026-12-10).** `bin/corpus --set hard` died in its build step: `lake build CorpusHard` fails on the five intentionally refused modules, so nothing was measured and `corpus/hard/REPORT.md` kept Ruby at 155 with 28 harness failures after the harness was fixed. The build step now builds the manifest's non-refused modules one by one (a real failure still stops the run) and drops stale refused oleans. Full rerun: lowered 201/221, Ruby 183/221. Corpus vector JSON is computed at run time and not committed, like `tests/vectors/*.json`; slow.yml runs the hard corpus weekly. The markdown link checker ignored `#fragments`; it now applies GitHub's slug rules. `bin/verify-release` skipped a missing PyPI version even with trusted publishing enabled and never compared PyPI files with SHA256SUMS; both fixed, tested against a local index.
 
@@ -717,7 +717,7 @@ file in `archive/` covering their period, and update the links above.
   only when host code does not call it (`Leanto/Backend/Ruby.lean`, `memo`),
   so no host-callable constant is cached in any language. The committed ABI
   snapshots (`tests/abi/`) have no constant, so this was read from generated
-  code. The call forms are in [guide.md](guide.md#constants).
+  code. The call forms are in [guide.md](guide.md).
 
 - **Types with no constructors generated invalid code (2026-12-09).**
   `@[leanto] inductive Never : Type where` (and `Empty`, `PEmpty`, or a
@@ -2413,3 +2413,15 @@ every function's evaluation to the end. It is now proved from chunks of 40
 functions (`toJS_isSome_of`, `allOf_of_okUpTo` in ToJSProof.lean): 5.7 GB and
 52 s, against 10 GB and 42 s; one function per check was 3 GB but 185 s.
 `bin/slot` runs the large gens a few at a time (one slot per 6 GB).
+
+## 2026-12-17: docs and the release cut to what 0.8 ships
+
+docs/ was about 11,000 lines, most of it about the old compiler. Cut to a
+short guide, the subset page, one page per language and the release
+procedure; deleted design, end-to-end, limitations, costs, examples,
+adapters and transcription-examples. Releases ship the binaries only (user
+decision: bundled runtimes): no npm/PyPI/RubyGems/crates/JitPack/Go-module
+packages, no registry jobs. runtime/ stays, because it is the reference the
+runtime models quote (320 `/- source: runtime/…` blocks) and that the small
+core's runtimes are checked against word for word; re-pointing those quotes
+at Leanto/Small's runtime files would let runtime/ go.
