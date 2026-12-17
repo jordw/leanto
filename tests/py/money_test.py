@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from gen import leanto_rt as rt
 from gen.examples import money as M
 
 V: dict[str, Any] = json.loads((Path(__file__).parent / "../vectors/money.json").read_text())
@@ -31,35 +30,24 @@ def test_parse_accepts_and_rejects_as_lean_does() -> None:
         assert opt(M.parse(c["input"])) == c["parse"], repr(c["input"])
 
 
-def fbits(bits: str) -> float:
-    """Reconstruct the exact double from its IEEE-754 bits (`Float.toString`
-    is C `%f` and does not round-trip 5e-324/1e300)."""
-    return rt.f64_from_bits(int(bits))
-
-
-def test_float_int64_money_ops() -> None:
-    """Float and Int64 money ops (Examples/Money.lean): round to a cent,
-    convert at a Float rate, apply a percentage, truncating splits, and the
-    wrapping ledger (against tests/vectors/money.json)."""
-    rnd: list[dict[str, Any]] = V["round"]
-    assert len(rnd) == 17
-    for c in rnd:
-        assert str(M.round_cents(fbits(c["bits"]))) == c["round"], c["x"]
+def test_money_ops() -> None:
+    """Whole-number money ops (Examples/Money.lean): convert at a rate, apply a percentage, split, add and sum a ledger
+    (against tests/vectors/money.json)."""
     conv: list[dict[str, Any]] = V["convert"]
-    assert len(conv) == 12
+    assert len(conv) == 240
     for c in conv:
-        assert str(M.convert_cents(int(c["amount"]), fbits(c["rateBits"]))) == c["convert"], c["rate"]
+        assert str(M.convert_cents(int(c["a"]), int(c["b"]))) == c["convert"], c
     pct: list[dict[str, Any]] = V["percent"]
-    assert len(pct) == 10
+    assert len(pct) == 240
     for c in pct:
-        assert str(M.percent_of(int(c["amount"]), fbits(c["pctBits"]))) == c["percent"], c["pct"]
+        assert str(M.percent_of(int(c["a"]), int(c["b"]))) == c["percent"], c
     split: list[dict[str, Any]] = V["split"]
-    assert len(split) == 10
+    assert len(split) == 140
     for c in split:
         assert str(M.split_charge(int(c["amount"]), int(c["n"]))) == c["split"]
         assert str(M.charge_remainder(int(c["amount"]), int(c["n"]))) == c["remainder"]
     add: list[dict[str, Any]] = V["add"]
-    assert len(add) == 6
+    assert len(add) == 60
     for c in add:
         assert str(M.cents_add(int(c["a"]), int(c["b"]))) == c["sum"], c["a"]
     ledger: list[dict[str, Any]] = V["ledger"]

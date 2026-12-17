@@ -15,7 +15,7 @@ fn generated_rollouts_reproduce_every_lean_bucket() {
     for c in cases {
         let (flag, user) = (s(c, "flag"), s(c, "userId"));
         let actual = json!({
-            "hash": fnv1a(format!("{flag}:{user}").bytes().collect()).to_string(),
+            "hash": fnv1a(&format!("{flag}:{user}")).to_string(),
             "bucket": bucket(flag.into(), user).to_string(),
             "inRollout": percents.iter().map(|p| in_rollout(flag.into(), user, &nat(p))).collect::<Vec<_>>(),
         });

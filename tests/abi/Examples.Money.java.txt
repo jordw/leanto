@@ -7,11 +7,11 @@ public static java.math.BigInteger digitsValue(java.util.List<java.lang.Integer>
 public static boolean canonical(java.util.List<java.lang.Integer> ds);
 public static java.util.Optional<java.math.BigInteger> parseUnsigned(java.util.List<java.lang.Integer> cs);
 public static java.util.Optional<java.math.BigInteger> parse(java.lang.String s);
-public static long roundCents(double x);
-public static long convertCents(long amountCents, double rate);
-public static long percentOf(long amountCents, double pct);
-public static long centsAdd(long a, long b);
-public static long ledgerBalance(java.util.List<java.lang.Long> charges);
-public static long splitCharge(long amount, long n);
-public static long chargeRemainder(long amount, long n);
+public static java.math.BigInteger roundDiv(java.math.BigInteger n, java.math.BigInteger d);
+public static java.math.BigInteger convertCents(java.math.BigInteger amountCents, java.math.BigInteger rate);
+public static java.math.BigInteger percentOf(java.math.BigInteger amountCents, java.math.BigInteger pct);
+public static java.math.BigInteger centsAdd(java.math.BigInteger a, java.math.BigInteger b);
+public static java.math.BigInteger ledgerBalance(java.util.List<java.math.BigInteger> charges);
+public static java.math.BigInteger splitCharge(java.math.BigInteger amount, java.math.BigInteger n);
+public static java.math.BigInteger chargeRemainder(java.math.BigInteger amount, java.math.BigInteger n);
 }

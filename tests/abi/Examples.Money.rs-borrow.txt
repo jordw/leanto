@@ -5,10 +5,10 @@ pub fn digits_value(ds: List<char>) -> Nat
 pub fn canonical(ds: List<char>) -> bool
 pub fn parse_unsigned(cs: List<char>) -> Option<Nat>
 pub fn parse(s: &str) -> Option<Int>
-pub fn round_cents(x: f64) -> i64
-pub fn convert_cents(amount_cents: i64, rate: f64) -> i64
-pub fn percent_of(amount_cents: i64, pct: f64) -> i64
-pub fn cents_add(a: i64, b: i64) -> i64
-pub fn ledger_balance(charges: List<i64>) -> i64
-pub fn split_charge(amount: i64, n: i64) -> i64
-pub fn charge_remainder(amount: i64, n: i64) -> i64
+pub fn round_div(n: &Int, d: &Nat) -> Int
+pub fn convert_cents(amount_cents: &Int, rate: &Int) -> Int
+pub fn percent_of(amount_cents: &Int, pct: &Int) -> Int
+pub fn cents_add(a: &Int, b: &Int) -> Int
+pub fn ledger_balance(charges: List<Int>) -> Int
+pub fn split_charge(amount: &Int, n: &Int) -> Int
+pub fn charge_remainder(amount: &Int, n: &Int) -> Int

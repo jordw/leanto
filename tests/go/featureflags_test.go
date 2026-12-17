@@ -27,7 +27,7 @@ func TestGeneratedRolloutsReproduceEveryLeanBucket(t *testing.T) {
 		t.Fatalf("%d cases", len(v.Cases))
 	}
 	for _, c := range v.Cases {
-		hash := fmt.Sprint(featureflags.Fnv1a([]uint8(c.Flag + ":" + c.UserID)))
+		hash := fmt.Sprint(featureflags.Fnv1a(c.Flag + ":" + c.UserID))
 		b := featureflags.Bucket(c.Flag, c.UserID).String()
 		var in []bool
 		for _, p := range v.Percents {

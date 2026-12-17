@@ -2,11 +2,10 @@
 //! tests/ts/validators.test.ts), against tests/vectors/validators.json.
 
 use fixtures::examples::validators::{
-    byte_checksum, fits_i16, fits_i32, fits_i8, float_to_i32, frame_valid, iban_check_digits, iban_valid,
+    byte_checksum, fits_i16, fits_i32, fits_i8, frame_valid, iban_check_digits, iban_valid,
     luhn_check_digit, luhn_valid, parse_i16, parse_i32, parse_i8, parse_int64, wire_count,
 };
-use fixtures::rt::float_of_bits;
-use leanto_rs_tests::{s, vectors};
+use leanto_rs_tests::{int, s, vectors};
 use serde_json::{json, Value};
 
 #[test]
@@ -41,18 +40,17 @@ fn iban_reproduces_every_lean_verdict_and_check_digits() {
     }
 }
 
-// Fixed-width integer fields (Examples/Validators.lean; §3.4 IntN): fits-
-// checks (narrow-then-widen round trips), signed decimal parses that reject
-// on overflow, a Float-to-Int32 wire count, and the 8-bit frame's
-// length/checksum bytes, against tests/vectors/validators.json.
+// Fixed-width integer fields (Examples/Validators.lean): range checks, signed
+// decimal parses that reject what does not fit, and the signed bytes of a
+// frame's length and checksum, against tests/vectors/validators.json.
 #[test]
 fn fixed_width_fields() {
     let v = vectors("validators.json");
     let fits = v["fits"].as_array().unwrap();
-    assert_eq!(fits.len(), 18);
+    assert_eq!(fits.len(), 19);
     for c in fits {
-        let x: i64 = s(c, "v").parse().unwrap();
-        assert_eq!(json!({ "fitsI8": fits_i8(x), "fitsI16": fits_i16(x), "fitsI32": fits_i32(x) }),
+        let x = int(s(c, "v"));
+        assert_eq!(json!({ "fitsI8": fits_i8(&x), "fitsI16": fits_i16(&x), "fitsI32": fits_i32(&x) }),
             json!({ "fitsI8": c["fitsI8"], "fitsI16": c["fitsI16"], "fitsI32": c["fitsI32"] }), "{}", s(c, "v"));
     }
     let parses = v["parses"].as_array().unwrap();
@@ -66,12 +64,6 @@ fn fixed_width_fields() {
                            "i64": opt(parse_int64(input).map(|x| x.to_string())) }),
             json!({ "i8": c["i8"], "i16": c["i16"], "i32": c["i32"], "i64": c["i64"] }), "{input:?}");
     }
-    let ftoi = v["floatToI32"].as_array().unwrap();
-    assert_eq!(ftoi.len(), 11);
-    for c in ftoi {
-        let x = float_of_bits(s(c, "bits").parse().unwrap());
-        assert_eq!(float_to_i32(x).to_string(), s(c, "i32"), "{}", s(c, "x"));
-    }
     let bytes = v["bytes"].as_array().unwrap();
     assert_eq!(bytes.len(), 6);
     for c in bytes {
@@ -81,9 +73,9 @@ fn fixed_width_fields() {
     let frames = v["frames"].as_array().unwrap();
     assert_eq!(frames.len(), 6);
     for c in frames {
-        let count: i8 = s(c, "count").parse().unwrap();
-        let chk: i8 = s(c, "checksum").parse().unwrap();
-        assert_eq!(frame_valid(count, chk, s(c, "payload")), c["valid"].as_bool().unwrap(), "{}", json!(c));
+        let count = int(s(c, "count"));
+        let chk = int(s(c, "checksum"));
+        assert_eq!(frame_valid(&count, &chk, s(c, "payload")), c["valid"].as_bool().unwrap(), "{}", json!(c));
     }
 }
 

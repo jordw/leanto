@@ -16,11 +16,11 @@ module Examples
 
     def self.parse: (::String) -> ::Integer?
 
-    def self.round_cents: (::Float) -> ::Integer
+    def self.round_div: (::Integer, ::Integer) -> ::Integer
 
-    def self.convert_cents: (::Integer, ::Float) -> ::Integer
+    def self.convert_cents: (::Integer, ::Integer) -> ::Integer
 
-    def self.percent_of: (::Integer, ::Float) -> ::Integer
+    def self.percent_of: (::Integer, ::Integer) -> ::Integer
 
     def self.cents_add: (::Integer, ::Integer) -> ::Integer
 
@@ -44,5 +44,5 @@ ledger_balance(req charges)
 parse(req s)
 parse_unsigned(req cs)
 percent_of(req amount_cents, req pct)
-round_cents(req x)
+round_div(req n, req d)
 split_charge(req amount, req n)

@@ -6,10 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import examples.FeatureFlags;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +23,8 @@ class FeatureFlagsTest {
     assertEquals(1326, cases.size());
     for (Map<String, Object> c : cases) {
       String flag = (String) c.get("flag"), user = (String) c.get("userId");
-      List<Long> bytes = new ArrayList<>();
-      for (byte b : (flag + ":" + user).getBytes(StandardCharsets.UTF_8)) bytes.add((long) (b & 0xff));
       Map<String, Object> actual = new LinkedHashMap<>();
-      actual.put("hash", Long.toString(FeatureFlags.fnv1a(bytes)));
+      actual.put("hash", Long.toString(FeatureFlags.fnv1a(flag + ":" + user)));
       actual.put("bucket", FeatureFlags.bucket(flag, user).toString());
       actual.put("inRollout", percents.stream().map(p -> FeatureFlags.inRollout(flag, user, new BigInteger(p))).toList());
       Map<String, Object> expected = new LinkedHashMap<>();

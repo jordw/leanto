@@ -30,9 +30,9 @@ module Examples
 
     def self.fits_i32: (::Integer) -> bool
 
-    def self.digit_i64: (::String) -> ::Integer
+    def self.digits_from: (::Integer, ::Array[::String]) -> ::Integer?
 
-    def self.acc_i64: (::Integer, ::Array[::String]) -> ::Integer?
+    def self.parse_magnitude: (::Array[::String]) -> ::Integer?
 
     def self.parse_int64: (::String) -> ::Integer?
 
@@ -42,7 +42,7 @@ module Examples
 
     def self.parse_i32: (::String) -> ::Integer?
 
-    def self.float_to_i32: (::Float) -> ::Integer
+    def self.signed_byte: (::Integer) -> ::Integer
 
     def self.wire_count: (::String) -> ::Integer
 
@@ -52,15 +52,13 @@ module Examples
   end
 end
 # Method#parameters, from the loaded module:
-acc_i64(req a, req x)
 byte_checksum(req payload)
 digit_char(req d)
-digit_i64(req c)
 digit_val(req c)
+digits_from(req n, req x)
 fits_i16(req v)
 fits_i32(req v)
 fits_i8(req v)
-float_to_i32(req x)
 frame_valid(req count, req checksum, req payload)
 iban_check_digits(req country, req bban)
 iban_valid(req s)
@@ -75,4 +73,6 @@ parse_i16(req s)
 parse_i32(req s)
 parse_i8(req s)
 parse_int64(req s)
+parse_magnitude(req cs)
+signed_byte(req n)
 wire_count(req payload)

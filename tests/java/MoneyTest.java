@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import leanto.rt.Rt;
 import org.junit.jupiter.api.Test;
 
 class MoneyTest {
@@ -23,12 +22,6 @@ class MoneyTest {
 
   static String str(Optional<BigInteger> x) {
     return x.map(BigInteger::toString).orElse(null);
-  }
-
-  // reconstruct the exact double from its IEEE-754 bits (`Float.toString` is
-  // C `%f` and does not round-trip 5e-324/1e300)
-  static double fbits(String bits) {
-    return Rt.floatFromBits(Long.parseUnsignedLong(bits));
   }
 
   @Test
@@ -53,44 +46,39 @@ class MoneyTest {
     }
   }
 
-  // Float and Int64 money ops (Examples/Money.lean): round to a cent, convert
-  // at a Float rate, apply a percentage, truncating splits, and the wrapping
-  // ledger (against tests/vectors/money.json).
+  // Whole-number money ops (Examples/Money.lean): convert at a rate, apply a
+  // percentage, split, add and sum a ledger (against tests/vectors/money.json).
   @Test
   @SuppressWarnings("unchecked")
-  void floatInt64MoneyOps() throws IOException {
-    List<Map<String, Object>> round = (List<Map<String, Object>>) vectors().get("round");
-    assertEquals(17, round.size());
-    for (Map<String, Object> c : round)
-      assertEquals(Long.parseLong((String) c.get("round")), Money.roundCents(fbits((String) c.get("bits"))), (String) c.get("x"));
+  void moneyOps() throws IOException {
     List<Map<String, Object>> conv = (List<Map<String, Object>>) vectors().get("convert");
-    assertEquals(12, conv.size());
+    assertEquals(240, conv.size());
     for (Map<String, Object> c : conv)
-      assertEquals(Long.parseLong((String) c.get("convert")),
-          Money.convertCents(Long.parseLong((String) c.get("amount")), fbits((String) c.get("rateBits"))), (String) c.get("rate"));
+      assertEquals(new BigInteger((String) c.get("convert")),
+          Money.convertCents(new BigInteger((String) c.get("a")), new BigInteger((String) c.get("b"))), c.toString());
     List<Map<String, Object>> pct = (List<Map<String, Object>>) vectors().get("percent");
-    assertEquals(10, pct.size());
+    assertEquals(240, pct.size());
     for (Map<String, Object> c : pct)
-      assertEquals(Long.parseLong((String) c.get("percent")),
-          Money.percentOf(Long.parseLong((String) c.get("amount")), fbits((String) c.get("pctBits"))), (String) c.get("pct"));
+      assertEquals(new BigInteger((String) c.get("percent")),
+          Money.percentOf(new BigInteger((String) c.get("a")), new BigInteger((String) c.get("b"))), c.toString());
     List<Map<String, Object>> split = (List<Map<String, Object>>) vectors().get("split");
-    assertEquals(10, split.size());
+    assertEquals(140, split.size());
     for (Map<String, Object> c : split) {
-      long amount = Long.parseLong((String) c.get("amount")), n = Long.parseLong((String) c.get("n"));
-      assertEquals(Long.parseLong((String) c.get("split")), Money.splitCharge(amount, n));
-      assertEquals(Long.parseLong((String) c.get("remainder")), Money.chargeRemainder(amount, n));
+      BigInteger amount = new BigInteger((String) c.get("amount")), n = new BigInteger((String) c.get("n"));
+      assertEquals(new BigInteger((String) c.get("split")), Money.splitCharge(amount, n));
+      assertEquals(new BigInteger((String) c.get("remainder")), Money.chargeRemainder(amount, n));
     }
     List<Map<String, Object>> add = (List<Map<String, Object>>) vectors().get("add");
-    assertEquals(6, add.size());
+    assertEquals(60, add.size());
     for (Map<String, Object> c : add)
-      assertEquals(Long.parseLong((String) c.get("sum")),
-          Money.centsAdd(Long.parseLong((String) c.get("a")), Long.parseLong((String) c.get("b"))), (String) c.get("a"));
+      assertEquals(new BigInteger((String) c.get("sum")),
+          Money.centsAdd(new BigInteger((String) c.get("a")), new BigInteger((String) c.get("b"))), (String) c.get("a"));
     List<Map<String, Object>> ledger = (List<Map<String, Object>>) vectors().get("ledger");
     assertEquals(4, ledger.size());
     for (Map<String, Object> c : ledger) {
-      List<Long> charges = ((List<String>) c.get("charges")).stream()
-          .map(Long::parseLong).collect(Collectors.toList());
-      assertEquals(Long.parseLong((String) c.get("balance")), Money.ledgerBalance(charges), c.get("charges").toString());
+      List<BigInteger> charges = ((List<String>) c.get("charges")).stream()
+          .map(BigInteger::new).collect(Collectors.toList());
+      assertEquals(new BigInteger((String) c.get("balance")), Money.ledgerBalance(charges), c.get("charges").toString());
     }
   }
 }

@@ -14,9 +14,8 @@ const v: { percents: string[]; cases: Case[] } = JSON.parse(
 test(`generated rollouts reproduce ${v.cases.length} Lean buckets exactly`, () => {
   assert.equal(v.cases.length, 1326);
   for (const c of v.cases) {
-    const bytes = Array.from(new TextEncoder().encode(`${c.flag}:${c.userId}`), BigInt);
     const actual = {
-      hash: String(fnv1a(bytes)), bucket: String(bucket(c.flag, c.userId)),
+      hash: String(fnv1a(`${c.flag}:${c.userId}`)), bucket: String(bucket(c.flag, c.userId)),
       inRollout: v.percents.map((p) => inRollout(c.flag, c.userId, BigInt(p))),
     };
     assert.deepEqual(actual, { hash: c.hash, bucket: c.bucket, inRollout: c.inRollout },

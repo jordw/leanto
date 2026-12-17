@@ -95,13 +95,13 @@ the widths are ranges that the functions check.
 -/
 
 /-- `v` fits 8 bits: `-128..127`. -/
-@[leanto] def fitsI8 (v : Int) : Bool := -128 ≤ v && v ≤ 127
+@[leanto] def fitsI8 (v : Int) : Bool := 0 ≤ v + 128 && v ≤ 127
 
 /-- `v` fits 16 bits. -/
-@[leanto] def fitsI16 (v : Int) : Bool := -32768 ≤ v && v ≤ 32767
+@[leanto] def fitsI16 (v : Int) : Bool := 0 ≤ v + 32768 && v ≤ 32767
 
 /-- `v` fits 32 bits. -/
-@[leanto] def fitsI32 (v : Int) : Bool := -2147483648 ≤ v && v ≤ 2147483647
+@[leanto] def fitsI32 (v : Int) : Bool := 0 ≤ v + 2147483648 && v ≤ 2147483647
 
 /-- The number that decimal digits spell after `n`; `none` on another character. -/
 @[leanto] def digitsFrom (n : Nat) : List Char → Option Nat

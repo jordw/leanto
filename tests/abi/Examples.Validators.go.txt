@@ -9,16 +9,16 @@ func Mod97(cs []rune) rt.Nat
 func Normalize(s string) []rune
 func IbanValid(s string) bool
 func IbanCheckDigits(country string, bban string) string
-func FitsI8(v int64) bool
-func FitsI16(v int64) bool
-func FitsI32(v int64) bool
-func DigitI64(c rune) int64
-func AccI64(a int64, x []rune) rt.Option[int64]
-func ParseInt64(s string) rt.Option[int64]
-func ParseI8(s string) rt.Option[int8]
-func ParseI16(s string) rt.Option[int16]
-func ParseI32(s string) rt.Option[int32]
-func FloatToI32(x float64) int32
-func WireCount(payload string) int8
-func ByteChecksum(payload string) int8
-func FrameValid(count int8, checksum int8, payload string) bool
+func FitsI8(v rt.Int) bool
+func FitsI16(v rt.Int) bool
+func FitsI32(v rt.Int) bool
+func DigitsFrom(n rt.Nat, x []rune) rt.Option[rt.Nat]
+func ParseMagnitude(cs []rune) rt.Option[rt.Int]
+func ParseInt64(s string) rt.Option[rt.Int]
+func ParseI8(s string) rt.Option[rt.Int]
+func ParseI16(s string) rt.Option[rt.Int]
+func ParseI32(s string) rt.Option[rt.Int]
+func SignedByte(n rt.Int) rt.Int
+func WireCount(payload string) rt.Int
+func ByteChecksum(payload string) rt.Int
+func FrameValid(count rt.Int, checksum rt.Int, payload string) bool

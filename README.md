@@ -128,7 +128,7 @@ modeled. We compare generated programs with Lean's answers in
 The generator supports a subset of Lean. For example, use a fold or
 recursion for a `for` loop and [Leanto.Map or Leanto.Set](Leanto/Small/Lib.lean)
 for collections. User-defined recursive data types aren't supported yet.
-See [Paxos](Examples/Paxos.lean) and [Raft](Examples/Raft.lean) for larger
+See [Paxos](Examples/Paxos.lean) and [Raft](Small/Samples/Raft.lean) for larger
 state machines written in this style.
 
 ## Using it in your own project
@@ -147,6 +147,10 @@ curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh
 For a TypeScript project the installer creates a Lean project in `logic/`,
 generates code into `src/logic/` and adds `npm run logic:gen` and
 `npm run logic:check`.
+
+Generated code calls a small runtime library: `@leanto/runtime` on npm and
+`leanto-runtime` for Rust, Python and Ruby. The
+[guide](docs/guide.md) has the install line for each language.
 
 Start with one rule you already test. Ask your agent to extract the
 decision, preserve the existing tests and propose a contract for review.

@@ -16,7 +16,7 @@ class FeatureFlagsTest < Minitest::Test
     assert_equal 1326, V["cases"].length
     V["cases"].each do |c|
       actual = {
-        "hash" => F.fnv1a("#{c['flag']}:#{c['userId']}".bytes).to_s,
+        "hash" => F.fnv1a("#{c['flag']}:#{c['userId']}").to_s,
         "bucket" => F.bucket(c["flag"], c["userId"]).to_s,
         "inRollout" => percents.map { F.in_rollout(c["flag"], c["userId"], _1) }
       }

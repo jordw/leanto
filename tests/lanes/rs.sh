@@ -66,7 +66,7 @@ done
 # have distinct codec names (the build lane greps those; cargo is the arbiter
 # for the whole generated crate)
 (cd "$S/gen/apinameclash" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated crate under $S/gen/apinameclash fails clippy"; exit 1; }
-# the Float/IntN examples (Examples/Money.lean, Examples/Validators.lean)
+# the examples (Examples/Money.lean, Examples/Validators.lean)
 # compile and lint clean under both ABIs too: by-value (money_val,
 # validators_val) and --borrow-params (money_ref, validators_ref)
 for d in "$S/gen/money_val" "$S/gen/money_ref" "$S/gen/validators_val" "$S/gen/validators_ref"; do

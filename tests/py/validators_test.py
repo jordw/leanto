@@ -5,14 +5,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from gen import leanto_rt as rt
 from gen.examples import validators as W
 
 V: dict[str, Any] = json.loads((Path(__file__).parent / "../vectors/validators.json").read_text())
-
-
-def fbits(bits: str) -> float:
-    return rt.f64_from_bits(int(bits))
 
 
 def test_luhn_reproduces_every_lean_verdict_and_check_digit() -> None:
@@ -37,12 +32,11 @@ def test_iban_reproduces_every_lean_verdict_and_check_digits() -> None:
 
 
 def test_fixed_width_fields() -> None:
-    """Fixed-width integer fields (Examples/Validators.lean): fits-checks
-    (narrow-then-widen round trips), signed decimal parses that reject on
-    overflow, a Float-to-Int32 wire count, and the 8-bit frame's
-    length/checksum bytes (against tests/vectors/validators.json)."""
+    """Fixed-width integer fields (Examples/Validators.lean): range checks,
+    signed decimal parses that reject what does not fit, and the signed bytes
+    of a frame's length and checksum (against tests/vectors/validators.json)."""
     fits: list[dict[str, Any]] = V["fits"]
-    assert len(fits) == 18
+    assert len(fits) == 19
     for c in fits:
         actual = {"fitsI8": W.fits_i8(int(c["v"])), "fitsI16": W.fits_i16(int(c["v"])), "fitsI32": W.fits_i32(int(c["v"]))}
         assert actual == {k: c[k] for k in actual}, c["v"]
@@ -54,10 +48,6 @@ def test_fixed_width_fields() -> None:
                   "i32": None if W.parse_i32(c["input"]) is None else str(W.parse_i32(c["input"])),
                   "i64": None if W.parse_int64(c["input"]) is None else str(W.parse_int64(c["input"]))}
         assert actual == {k: c[k] for k in actual}, c["input"]
-    ftoi: list[dict[str, Any]] = V["floatToI32"]
-    assert len(ftoi) == 11
-    for c in ftoi:
-        assert str(W.float_to_i32(fbits(c["bits"]))) == c["i32"], c["x"]
     bytes_: list[dict[str, Any]] = V["bytes"]
     assert len(bytes_) == 6
     for c in bytes_:

@@ -2,7 +2,7 @@
 
 module Examples
   module FeatureFlags
-    def self.fnv1a: (::Array[::Integer]) -> ::Integer
+    def self.fnv1a: (::String) -> ::Integer
 
     def self.bucket: (::String, ::String) -> ::Integer
 
@@ -11,5 +11,5 @@ module Examples
 end
 # Method#parameters, from the loaded module:
 bucket(req flag, req user_id)
-fnv1a(req bytes)
+fnv1a(req s)
 in_rollout(req flag, req user_id, req percent)

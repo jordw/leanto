@@ -17,7 +17,7 @@ def test_generated_rollouts_reproduce_every_lean_bucket() -> None:
     assert len(cases) == 1326
     for c in cases:
         actual: dict[str, Any] = {
-            "hash": str(F.fnv1a(tuple(f"{c['flag']}:{c['userId']}".encode()))),
+            "hash": str(F.fnv1a(f"{c['flag']}:{c['userId']}")),
             "bucket": str(F.bucket(c["flag"], c["userId"])),
             "inRollout": [F.in_rollout(c["flag"], c["userId"], p) for p in percents],
         }

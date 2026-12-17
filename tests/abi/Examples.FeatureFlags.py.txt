@@ -1,7 +1,7 @@
 __all__: list[str] = ['bucket', 'fnv1a', 'in_rollout']
-def fnv1a(bytes_: tuple[int, ...]) -> int:
+def fnv1a(s: str) -> int:
     ...
-def fnv1a_unchecked(bytes_: tuple[int, ...]) -> int:
+def fnv1a_unchecked(s: str) -> int:
     ...
 def bucket(flag: str, user_id: str) -> int:
     ...
