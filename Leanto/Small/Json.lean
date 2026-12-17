@@ -13,6 +13,7 @@ escaped lone surrogate, a map whose keys are not in order and a missing field ar
 have is ignored; an error names the place (`$.items[2].qty: expected …, got …`).
 -/
 namespace Leanto.Small
+open Leanto (Key)
 
 /-- A map is its entries in key order. -/
 instance {κ ν : Type} [Leanto.EncodeJson κ] [Leanto.EncodeJson ν] : Leanto.EncodeJson (Map κ ν) :=

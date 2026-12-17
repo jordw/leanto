@@ -2062,6 +2062,11 @@ Rust are not measured.
   compared to share a helper.
 - pyright never finished on one loop whose branches narrow three variables.
 
+**Found by the full suite.** A class named `Leanto.Key` took the name of a
+user's own `Key` after `open Leanto`; it is protected (Small/Fixtures/OwnKey.lean).
+Not fixed: the first compiler's Rust for `-128 ≤ v` of an `Int` is
+`Int::from(-128) <= *v`, which is right but fails clippy's `cmp_owned`.
+
 **Open.** `toUpper`/`toLower` and `<=` on strings in a sort are refused with
 errors that do not say what to write instead; `Nat53` is a structure in the
 output, not a plain number; numbers in JSON are strings of digits only; the Go

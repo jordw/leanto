@@ -18,11 +18,14 @@ namespace Leanto
 /-! ## Maps -/
 
 /-- A type that can be a map's key: `lt` is a strict total order. -/
-class Key (α : Type) where
+protected class Key (α : Type) where
   lt : α → α → Bool
   trans {a b c} : lt a b = true → lt b c = true → lt a c = true
   irrefl (a) : lt a a = false
   total {a b} : lt a b = false → lt b a = false → a = b
+
+/- Protected: a `Key` of your own stays yours after `open Leanto`. -/
+open Leanto (Key)
 
 instance : Key Nat where
   lt a b := decide (a < b)
