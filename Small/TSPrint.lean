@@ -228,6 +228,22 @@ partial def userTypes (t : Expr) (seen : Array Name) : MetaM (Array Name) := do
       return s
   return seen.push c
 
+/-- The lines of the doc comment of `n`, a type or function in Lean. -/
+def docOf (n : Name) : MetaM (List String) := do
+  let some d ← findDocString? (← getEnv) n | return []
+  return (d.trimAscii.toString.splitOn "\n").map fun l => l.trimAsciiEnd.toString
+/-- That of the function that `f` is the code of, if others can call it. -/
+def fnDoc (st : St) (roots : List Name) (f : Fn) : MetaM (List String) := do
+  let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | return []
+  docOf l
+/-- `/** … */`, where a line may hold neither end of it. -/
+def starDoc (ls : List String) : List String :=
+  match ls.map (·.replace "*/" "*\u200b/") with
+  | [] => []
+  | [l] => [s!"/** {l} */"]
+  | ls => ["/**"] ++ ls.map (fun l => if l.isEmpty then " *" else s!" * {l}") ++ [" */"]
+def above (ls : List String) : String := String.join (ls.map (· ++ "\n"))
+
 /-- How a type's values are written. -/
 def shapeOf (t : TyInfo) : Shape :=
   if t.lean.isAppOf ``List || t.lean.isAppOf ``Map then .nul
@@ -281,7 +297,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
   -- and those that only a body mentions
   for t in st.types do types ← userTypes t.lean types
   let mut out := s!"import * as rt from \"{runtime}\";\n\n"
-  for c in types do out := out ++ (← declType st c) ++ "\n"
+  for c in types do
+    let d ← declType st c
+    unless d.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ d ++ "\n"
   let texts ← st.types.toList.mapM fun t => return (t.label, ← tsType t.lean)
   let rec deep (n : Nat) (t : Ty) : Bool :=
     match n, t with
@@ -303,7 +321,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
     let body := stmts several Γ [] fn.loop fn.body
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if st.plain.toList.any fun (l, n) => n == f.name && roots.contains l then "export " else ""
-    out := out ++ s!"{exp}function {f.name}({sig.1}): {sig.2} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
+    out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {f.name}({sig.1}): {sig.2} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
   return out
 
 /-! ## The theorem of each exported function, from Lean to TypeScript -/

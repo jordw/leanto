@@ -771,7 +771,11 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
   for t in st.types do types ← TS.userTypes t.lean types
   distinct "types" (reservedTypes ++ types.toList.map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
-  let ds ← types.toList.mapM (declType st)
+  let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
+  let ds ← types.toList.mapM fun c => do
+    let d ← declType st c
+    if d.isEmpty then return d
+    return comment (← TS.docOf c) ++ d
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
@@ -803,7 +807,7 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
       let body := if fn.loop then "loop {" :: inner body ++ ["}"] else body
       return lines (call s!"{if isRoot f then "pub " else ""}fn {(fns.lookup f.name).get!}" ps ++ s!" -> {text data r} \{") ++ inner body ++ ["}"]
     match go.run {} with
-    | .ok (t, _) => out := out ++ [t]
+    | .ok (t, _) => out := out ++ [comment (← TS.fnDoc st roots f) ++ t]
     | .error e => throwError "{f.name}: {e}"
   let body := [""].intercalate (ds.filter (!·.isEmpty) ++ out)
   let has (s : String) : Bool := body.any fun l => (l.splitOn s).length > 1
