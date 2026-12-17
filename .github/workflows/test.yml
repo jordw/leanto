@@ -68,6 +68,9 @@ jobs:
       - name: The changelog fragments (bin/changelog)
         timeout-minutes: 1
         run: bin/changelog > /dev/null
+      - name: No workflow or bin/ script calls a missing bin/ command (tests/workflows/check_bin_refs.py)
+        timeout-minutes: 1
+        run: python3 tests/workflows/check_bin_refs.py
       - name: Every place names the version (bin/bump-version --check)
         timeout-minutes: 1
         run: bin/bump-version --check "$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
