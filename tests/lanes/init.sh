@@ -11,3 +11,5 @@ cat "$S/init-a.log" "$S/init-b.log"
 [ $st = 0 ]
 step "leanto init and init.sh: --leanto-path (tests/init/path.sh)"
 sh tests/init/path.sh "$S/init-path"
+step "leanto init: agent workflow - skill, proposals, approved contracts (tests/init/workflow.sh)"
+sh tests/init/workflow.sh "$S/init-workflow"

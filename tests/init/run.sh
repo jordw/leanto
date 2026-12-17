@@ -10,7 +10,7 @@
 #        idempotence (a second run changes nothing), an edited file of
 #        leanto's kept (--force replaces it), the user's Lean never replaced,
 #        even with --force
-#   rb   (also) a broken proof does not block `bin/logic gen`, only `check`;
+#   rb   (also) a broken proof blocks `bin/logic gen` and `check`, not `bin/logic gen-dev`;
 #        `bin/logic eval` gives what the generated Ruby computes; RuboCop and
 #        Steep configurations get the exclude
 #   py   (also) a src layout: generated inside the package; ruff's exclude;
@@ -92,8 +92,12 @@ const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/ts.out" 2>&1 || { cat "$t/ts.out"; fail "init.sh (ts) failed"; }
-grep -qF '"logic:gen": "PATH=$PATH:$HOME/.elan/bin && cd logic && lake build Logic && lake exe leanto gen Logic --to ts --out ../src/logic --ts-imports js"' "$h/package.json" \
-  || { cat "$h/package.json"; fail "package.json has no logic:gen script"; }
+grep -qF '"logic:gen": "PATH=$PATH:$HOME/.elan/bin && cd logic && lake build Logic Specs Proofs && lake exe leanto gen Logic --to ts --out ../src/logic --ts-imports js --proofs Specs Proofs"' "$h/package.json" \
+  || { cat "$h/package.json"; fail "package.json has no logic:gen script (with --proofs)"; }
+grep -qF '"logic:gen-dev": "PATH=$PATH:$HOME/.elan/bin && cd logic && lake build Logic && lake exe leanto gen Logic --to ts --out ../src/logic --ts-imports js"' "$h/package.json" \
+  || { cat "$h/package.json"; fail "package.json has no rules-only logic:gen-dev script"; }
+grep -qF '"logic:check": "PATH=$PATH:$HOME/.elan/bin && cd logic && lake build && lake exe leanto check Specs proposals Proofs"' "$h/package.json" \
+  || { cat "$h/package.json"; fail "package.json: logic:check does not check proposals"; }
 grep -q '"test": "node --test"' "$h/package.json" || fail "package.json lost its own script"
 grep -q '^src/logic/\*\* linguist-generated$' "$h/.gitattributes" || fail ".gitattributes"
 grep -q 'run: npm run logic:gen' "$h/.github/workflows/logic.yml" || fail "the CI workflow"
@@ -158,7 +162,9 @@ printf 'AllCops:\n  NewCops: enable\n\nStyle/StringLiterals:\n  EnforcedStyle: d
 printf 'target :lib do\n  signature "sig"\n  check "lib"\nend\n' > "$h/Steepfile"
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/rb.out" 2>&1 || { cat "$t/rb.out"; fail "init.sh (rb) failed"; }
 [ -x "$h/bin/logic" ] || fail "bin/logic"
-grep -qF 'lake build Logic && lake exe leanto gen Logic --to rb --out ../lib/logic' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen"; }
+grep -qF 'lake build Logic Specs Proofs && lake exe leanto gen Logic --to rb --out ../lib/logic --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen"; }
+grep -qF 'gen-dev) cd "$dir" && lake build Logic && lake exe leanto gen Logic --to rb --out ../lib/logic ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen-dev"; }
+grep -qF 'check Specs proposals Proofs' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): check does not check proposals"; }
 # RuboCop: AllCops gets an Exclude; Steep: the signatures and an ignore, in the target
 [ "$(sed -n 1,4p "$h/.rubocop.yml")" = 'AllCops:
   Exclude:
@@ -193,12 +199,13 @@ if (cd "$h" && bin/logic eval 'subtotal' nope.json) > /dev/null 2>&1; then fail 
 if (cd "$h" && bin/logic eval 'subtotal #[] +' ) > /dev/null 2> "$t/rb-eval.err"; then fail "eval of a bad term succeeded"; fi
 grep -q 'leanto eval' "$t/rb-eval.err" || { cat "$t/rb-eval.err"; fail "eval: no error for a bad term"; }
 rm "$h/items.json"
-echo "== init: a broken proof blocks bin/logic check, not bin/logic gen"
+echo "== init: a broken proof blocks bin/logic gen and check, not bin/logic gen-dev"
 cp "$h/logic/Proofs/Logic.lean" "$t/Proofs.lean"
 sed -i 's/  omega/  rfl/' "$h/logic/Proofs/Logic.lean"
 echo '@[leanto] def doubled (n : Nat) : Nat := 2 * n' >> "$h/logic/Logic.lean"
-(cd "$h" && bin/logic gen) > "$t/rb-gen.out" 2>&1 || { cat "$t/rb-gen.out"; fail "bin/logic gen with a broken proof"; }
-grep -q 'def doubled\|def self.doubled' "$h/lib/logic/logic.rb" || fail "bin/logic gen did not regenerate"
+if (cd "$h" && bin/logic gen) > "$t/rb-gen.out" 2>&1; then fail "bin/logic gen passed with a broken proof"; fi
+(cd "$h" && bin/logic gen-dev) > "$t/rb-gendev.out" 2>&1 || { cat "$t/rb-gendev.out"; fail "bin/logic gen-dev with a broken proof"; }
+grep -q 'def doubled\|def self.doubled' "$h/lib/logic/logic.rb" || fail "bin/logic gen-dev did not regenerate"
 if (cd "$h" && bin/logic check) > "$t/rb-check.out" 2>&1; then fail "bin/logic check passed with a broken proof"; fi
 cp "$t/Proofs.lean" "$h/logic/Proofs/Logic.lean"
 sed -i '$d' "$h/logic/Logic.lean"
@@ -291,7 +298,7 @@ public final class Main {
 }
 EOF
 (cd "$h" && "$leanto" init --leanto-path "$root") > "$t/java.out" 2>&1 || { cat "$t/java.out"; fail "leanto init (java) failed"; }
-grep -qF 'lake exe leanto gen Logic --to java --out ../src/generated/java --package com.acme ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (java)"; }
+grep -qF 'lake exe leanto gen Logic --to java --out ../src/generated/java --package com.acme --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (java)"; }
 grep -q '^src/generated/java/\*\* linguist-generated$' "$h/.gitattributes" || fail "java: .gitattributes"
 if grep -q 'Never edit `src/main/java\|src/main/java/\*\*\|diff --exit-code -- src/main/java' "$h/AGENTS.md" "$h/.github/workflows/logic.yml" "$h/.gitattributes"; then fail "java: src/main/java marked generated"; fi
 # the plugin in <build><plugins>, not in <pluginManagement>
@@ -327,7 +334,7 @@ func main() {
 }
 EOF
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/go.out" 2>&1 || { cat "$t/go.out"; fail "init.sh (go) failed"; }
-grep -qF 'lake build Logic && lake exe leanto gen Logic --to go --out ../gen/logic --module example.com/shop/gen/logic --no-go-mod' "$h/bin/logic" \
+grep -qF 'lake build Logic Specs Proofs && lake exe leanto gen Logic --to go --out ../gen/logic --module example.com/shop/gen/logic --no-go-mod --proofs Specs Proofs' "$h/bin/logic" \
   || { cat "$h/bin/logic"; fail "bin/logic (go): not generating into the host's module"; }
 [ ! -e "$h/gen/logic/go.mod" ] || fail "go: a nested go.mod in gen/logic"
 grep -qF 'import "example.com/shop/gen/logic/logic"' "$t/go.out" || { cat "$t/go.out"; fail "go: the import hint"; }
@@ -347,7 +354,7 @@ h="$t/gomod"; mkdir -p "$h/cmd/shop"
 printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
 sed 's|example.com/shop/gen/logic/|logic/|' "$t/go/cmd/shop/main.go" > "$h/cmd/shop/main.go"
 (cd "$h" && "$leanto" init --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
-grep -qF -- 'lake exe leanto gen Logic --to go --out ../gen/logic --module logic ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
+grep -qF -- 'lake exe leanto gen Logic --to go --out ../gen/logic --module logic --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
 grep -qF '`go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic`' "$t/gomod.out" || { cat "$t/gomod.out"; fail "--go-module: the require/replace hint"; }
 (cd "$h" && go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic && go build ./... && go vet ./...) || fail "go build (--go-module host)"
 [ "$(cd "$h" && go run ./cmd/shop)" = "849 722 0" ] || fail "go run (--go-module host)"
