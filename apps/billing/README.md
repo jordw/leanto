@@ -36,7 +36,7 @@ proofs, generates the code, recomputes the vectors (checked against
 checker, checks the TypeScript adapter against `db/schema.sql`
 (`host/ts/schema_check.ts`), and runs the host tests. The demo site's
 Billing portal runs the same generated
-TypeScript in the browser. [docs/adapters.md](../../docs/adapters.md)
+TypeScript in the browser. docs/adapters.md
 explains the adapter boundary and the schema check.
 
 Out of scope for now: several currencies on one account, usage-based and

@@ -338,6 +338,6 @@ function the decidable check `tsE2eOk`/`rsE2eOk` (Leanto/EndToEnd/) accepts.
 The statement, its one remaining hypothesis (`TranscriptionFaithful`: the
 printed transcription computes what the IR evaluator computes on the plain
 IR), the passes and their status, what stays trusted, and the coverage are in
-[docs/end-to-end.md](../docs/end-to-end.md). Deviation from the plan above:
+docs/end-to-end.md. Deviation from the plan above:
 the passes between the plain IR and the backend need no whole-pass proof,
 because the backends' trees are checked against the plain IR itself.

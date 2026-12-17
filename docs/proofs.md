@@ -118,5 +118,5 @@ If instead the rule is wrong, fix `Logic.lean` and regenerate. If you
 weaken a spec to make a proof go through, say so in its docstring, because
 reviewers read specs, not proofs.
 
-More: [guide.md](guide.md#proving-things-about-your-code) (definitions with `let`),
+More: [guide.md](guide.md#specify-and-prove) (definitions with `let`),
 [Theorem Proving in Lean 4](https://lean-lang.org/theorem_proving_in_lean4/).
