@@ -359,9 +359,11 @@ partial def unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
     if let .const m _ := e'.getAppFn then
       if let some i ← getMatcherInfo? m then
         let mut args := e'.getAppArgs
+        let mut known := true
         for j in [i.getFirstDiscrPos : i.getFirstDiscrPos + i.numDiscrs] do
-          if let some x ← toCtor? args[j]! then args := args.set! j x
-        if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
+          if let some x ← toCtor? args[j]! then args := args.set! j x else known := false
+        -- Lean would run the step to find out, and a step can be a search in a table
+        if known then if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
     return some e'
   return none
 /-- The constructor that a step of a `do` is, if it's plain from unfolding it. -/
