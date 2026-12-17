@@ -42,16 +42,15 @@ REQUIRED="build apps workflows rs java ts go py rb fixtures host init"
 # every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they
 # are, so a document, a proposal or a logo never needs
 # a new stamp. Left IN the hash, on purpose: everything under tests/ (the
-# checks), templates/ (`leanto init` embeds them), runtime/ (its README.md
-# files ship in the packages) and docs/costs.md (tests/perf parse it).
+# checks), templates/ (`leanto init` embeds them) and runtime/ (the source
+# the runtime models quote).
 # The documents that machines parse are checked on every push without a
 # build (test.yml: bin/bump-version --check), so leaving them
 # out of the hash loses nothing.
 excluded() {
   git ls-tree -r --name-only HEAD |
     grep -E '\.(md|svg)$|^audit/.*\.(md|txt)$' |
-    grep -vE '^(tests|templates|runtime)/' |
-    grep -v '^docs/costs\.md$' || true
+    grep -vE '^(tests|templates|runtime)/' || true
 }
 
 tree() {

@@ -106,9 +106,8 @@ hash, since it is left out; nor does editing prose that no lane reads: every `*.
 file (the top-level documents, `docs/`, `proposals/*.md`, the
 READMEs) and the `audit/` reports (`bin/stamp excluded` lists them;
 `tests/stamp/run.sh`, run on every push, checks the rule). Only code is
-hashed: `docs/costs.md` stays in, and so do `templates/` (`leanto init`
-embeds them), `runtime/` (its READMEs ship in the packages) and everything
-under `tests/`. The prose that machines
+hashed: `templates/` (`leanto init` embeds them), `runtime/` (the source
+the runtime models quote) and everything under `tests/` stay in. The prose that machines
 read is checked on every push without a build: `bin/bump-version --check`. Any other change moves the hash, including a
 merge or a rebase onto a moved `main`. So whoever lands a merge
 runs `bin/test --stamp` on the result, then pushes. `bin/stamp tree`

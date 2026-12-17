@@ -30,7 +30,7 @@ for f in README.md CHANGELOG.md docs/guide.md docs/archive/findings-2026-11-27_2
 done
 
 # everything a lane reads: the hash moves, each file on its own
-for f in docs/costs.md templates/agents.md Leanto/Small/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
+for f in templates/agents.md Leanto/Small/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
          tests/lanes/build.sh runtime/rs/README.md templates/README.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/stamp excluded' but lanes read it"
