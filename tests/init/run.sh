@@ -482,7 +482,7 @@ chmod +x "$t/elan/src/elan-init"
 tar -czf "$t/elan.tar.gz" -C "$t/elan/src" elan-init
 elan_sum=$(shasum -a 256 "$t/elan.tar.gz" | cut -d' ' -f1)
 echo '{}' > "$t/elan/package.json"
-(cd "$t/elan" && env -u ELAN_HOME HOME="$home2" PATH="$nopath" LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/elan.out" 2>&1 \
+(cd "$t/elan" && env -u ELAN_HOME HOME="$home2" PATH="$nolake" LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/elan.out" 2>&1 \
   || { cat "$t/elan.out"; fail "init.sh installing elan failed"; }
 [ -x "$home2/.elan/bin/lake" ] || { cat "$t/elan.out"; fail "the stand-in elan installer did not run"; }
 grep -q 'add .*\.elan/bin to PATH' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no add-to-PATH hint after installing elan"; }
