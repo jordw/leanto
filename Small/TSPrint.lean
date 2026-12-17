@@ -235,7 +235,9 @@ def docOf (n : Name) : MetaM (List String) := do
 /-- That of the function that `f` is the code of, if others can call it. -/
 def fnDoc (st : St) (roots : List Name) (f : Fn) : MetaM (List String) := do
   let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | return []
-  docOf l
+  let doc ← docOf l
+  let notes := st.notes.lookup l |>.getD []
+  return doc ++ (if doc.isEmpty || notes.isEmpty then [] else [""]) ++ notes
 /-- `/** … */`, where a line may hold neither end of it. -/
 def starDoc (ls : List String) : List String :=
   match ls.map (·.replace "*/" "*\u200b/") with

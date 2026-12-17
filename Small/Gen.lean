@@ -22,6 +22,8 @@ structure Opts where
   noGoMod : Bool := false
   rbNamespace : List String := []
   javaPackage : List String := []
+  /-- `--proofs`, `--explored`, `--require-spec` and `--check`. -/
+  contract : Leanto.GenOptions := {}
 
 /-- What the files of one language are. -/
 structure Target where
@@ -90,8 +92,8 @@ def rust : Target where
 def targets : List Target := [ts, go, rb, py, java, rust]
 
 /-- Translate `roots` together, write the text, and prove each of them. -/
-def build (t : Target) (o : Opts) (mod : Name) (roots : List Name) : MetaM (Nat × List (String × String)) := do
-  let st ← translateAll roots t.forms
+def build (t : Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := []) : MetaM (Nat × List (String × String)) := do
+  let st := { ← translateAll roots t.forms with notes }
   let files ← t.files o (mod.components.map (·.toString)) st roots
   let base := `leanto ++ t.suffix ++ mod
   proveAll base st false
@@ -114,10 +116,62 @@ def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
     catch e => return .error (← e.toMessageData.toString)
   return (← (go.run' {}).toIO ctx { env }).1
 
-def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO UInt32 := do
+/-- What a caller must know that the generated signature does not say: the hypotheses that `f` takes, and
+the types among its arguments' that have a proof in them. -/
+def required (f : Name) : MetaM (Array String × Array String) := do
+  let line (e : Expr) : MetaM String := do
+    return " ".intercalate (((← ppExpr e).pretty.replace "\n" " ").splitOn " " |>.filter (· != ""))
+  forallTelescope (← getConstInfo f).type fun xs _ => do
+    let mut hyps := #[]
+    let mut types := #[]
+    for x in xs do
+      let t ← inferType x
+      if ← isProp t then hyps := hyps.push s!"{(← x.fvarId!.getUserName).eraseMacroScopes} : {← line t}"; continue
+      let mut found := #[]
+      for c in (← TS.userTypes t #[]) do
+        let .inductInfo iv ← getConstInfo c | continue
+        for k in iv.ctors do
+          let ps ← forallTelescope (← getConstInfo k).type fun ys _ => do
+            (← ys.filterM fun y => do isProp (← inferType y)).mapM fun y => do
+              return s!"{(← y.fvarId!.getUserName).eraseMacroScopes} : {← line (← inferType y)}"
+          unless ps.isEmpty do found := found.push s!"{c} ({"; ".intercalate ps.toList})"
+      unless found.isEmpty do types := types.push s!"`{← x.fvarId!.getUserName}`: {", ".intercalate found.toList}"
+    return (hyps, types)
+
+/-- What the contract says about the code itself. -/
+def translated : String := "proved, from the Lean definition to this code; the runtime's operations are tested against Lean"
+
+/-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
+unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.GenOptions) :
+    IO (Except UInt32 (List (Name × List String))) := do
+  if o.proofs.isEmpty then return .ok []
+  let mut fns := []
+  for r in roots do
+    let source := match ← run1 env (findDeclarationRanges? r) with
+      | .ok (some d) => some { file := path (mod.components.map (·.toString)) ++ ".lean", line := d.range.pos.line, col := d.range.pos.column + 1 }
+      | _ => none
+    fns := fns ++ [{ name := r, typeParams := [], params := [], ret := .unit, body := [], source, exported := true }]
+  match ← Leanto.Cli.contractsFor mod #[{ name := mod, types := [], fns }] o with
+  | .error c => return .error c
+  | .ok cs =>
+    let mut out := []
+    let mut all := #[]
+    for c in cs do
+      let (hyps, types) ← match ← run1 env (required c.fn.toName) with
+        | .ok r => pure r
+        | .error e => IO.eprintln s!"error: {c.fn}: {e}"; return .error 1
+      let c := { c with notChecked := hyps ++ c.notChecked, refinedTypes := types }
+      all := all.push c
+      out := out ++ [(c.fn.toName, Leanto.Backend.Common.contractLinesOf c (translation := translated))]
+    if let some e := Leanto.Cli.requireSpecError all o then IO.eprintln e; return .error 1
+    return .ok out
+
+unsafe def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO UInt32 := do
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
-  let env ← unsafe importModules #[{ module := mod }, { module := t.imports }] {} (trustLevel := 0) (loadExts := true)
+  if o.contract.checkBlocks then
+    if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
+  let env ← importModules #[{ module := mod }, { module := t.imports }] {} (trustLevel := 0) (loadExts := true)
   -- a type is written with the functions that use it
   let kind (n : Name) : MetaM (Option Name) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun xs r => do
@@ -131,8 +185,12 @@ def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO UInt32
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  match ← run1 env (build t o mod roots) with
+  let notes ← match ← contracts env mod roots o.contract with
+    | .ok n => pure n
+    | .error c => return c
+  match ← run1 env (build t o mod roots notes) with
   | .ok (n, files) =>
+    if o.contract.checkBlocks then return ← Leanto.Cli.checkBlocksIn out files.toArray
     Leanto.Cli.writeOut out files.toArray
     IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name} ({n} with what they call)"
     return 0
@@ -148,20 +206,33 @@ def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO UInt32
     else IO.eprintln s!"leanto: {mod}: {roots.length - bad} of {roots.length} functions proved from Lean to {t.name}; nothing written"
     return 1
 
-def opts (code : String) : List String → Opts → Option Opts
+partial def opts (code : String) : List String → Opts → Option Opts
   | [], o => some o
   | "--module" :: m :: r, o => if code == "go" then opts code r { o with goModule := m } else none
   | "--no-go-mod" :: r, o => if code == "go" then opts code r { o with noGoMod := true } else none
   | "--rb-namespace" :: n :: r, o => if code == "rb" then opts code r { o with rbNamespace := n.splitOn "::" } else none
   | "--package" :: p :: r, o => if code == "java" then opts code r { o with javaPackage := p.splitOn "." } else none
+  | "--proofs" :: r, o => names r fun ms => if o.contract.proofs.isEmpty then some { o with contract.proofs := ms } else none
+  | "--explored" :: r, o | "--records" :: r, o => names r fun ms => if o.contract.explored.isEmpty then some { o with contract.explored := ms } else none
+  | "--require-spec" :: r, o | "--require-spec=one" :: r, o => opts code r { o with contract.requireSpec := some .one }
+  | "--require-spec=any" :: r, o => opts code r { o with contract.requireSpec := some .any }
+  | "--require-spec=all" :: r, o => opts code r { o with contract.requireSpec := some .all }
+  | "--check" :: r, o => opts code r { o with contract.checkBlocks := true }
   | _, _ => none
+where
+  names (r : List String) (set : List String → Option Opts) : Option Opts :=
+    let (ms, r) := r.span (!·.startsWith "--")
+    if ms.isEmpty then none else (set ms).bind (opts code r)
 
-def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java)"
+def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
 
-def main : List String → IO UInt32
+unsafe def main : List String → IO UInt32
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: rest => do
     let some t := targets.find? (·.code == code) | IO.eprintln usage; return 2
     let some o := opts code rest {} | IO.eprintln usage; return 2
+    let c := o.contract
+    if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks || !c.explored.isEmpty) then
+      IO.eprintln "error: --require-spec, --check and --explored need --proofs <Modules...>"; return 2
     gen t mod.toName out o
   | _ => do IO.eprintln usage; return 2
 

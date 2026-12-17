@@ -571,6 +571,8 @@ structure St where
   /-- the translated functions without captures: Lean function, static arguments, name -/
   shared : List (Name × Array (Option Expr) × String) := []
   types : Array TyInfo := #[]
+  /-- for the doc comments: what to say of a Lean function beside what its source does -/
+  notes : List (Name × List String) := []
 
 abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)

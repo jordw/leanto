@@ -80,7 +80,8 @@ def exploredLine (e : ExploredRef) : String :=
 open Leanto.Contract in
 /-- The block for a function, one string per line, each starting with two
 spaces except the header; `[]` when there is no contract. -/
-def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.run do
+def contractLinesOf (c : FnContract) (cap : Bool := true)
+    (translation : String := translation ++ "; the proofs are about the Lean definition") : List String := Id.run do
   let mut out := [contractHeader]
   if c.checked.isEmpty then
     out := out ++ ["  checked at the call: argument types only"]
@@ -114,7 +115,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
       let hidden := hidden.drop contractCap
       let kinds := hidden.eraseDups.map fun k => s!"{(hidden.filter (· == k)).length} {k}"
       out := out ++ [s!"  and {lines.size - contractCap} more: {", ".intercalate kinds} (`leanto contract`)"]
-  out := out ++ [s!"  {contractEnd}{translation}; the proofs are about the Lean definition"]
+  out := out ++ [s!"  {contractEnd}{translation}"]
   -- each line becomes one comment line: a line break inside one (a long type,
   -- wrapped by Lean's printer) would end the comment in `///`, `//` and `#`
   return out.map fun l => (l.replace "\r" " ").replace "\n" " "
