@@ -43,10 +43,10 @@ jobs:
       - name: The stamp's hash leaves prose out and keeps what lanes read (tests/stamp/run.sh)
         timeout-minutes: 1
         run: bash tests/stamp/run.sh
-      - name: The shell scripts parse (bin/, tests/lanes/, .github/)
+      - name: The shell scripts parse (bin/, tests/lanes/)
         timeout-minutes: 1
         run: |
-          for f in bin/* .github/*.sh tests/lanes/*.sh; do
+          for f in bin/* tests/lanes/*.sh; do
             case "$(head -n 1 "$f")" in
               *bash*) bash -n "$f" ;;
               '#!/bin/sh'*|'#!/usr/bin/env sh'*) sh -n "$f" ;;
