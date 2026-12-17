@@ -1,5 +1,9 @@
 import Leanto.Small.GoOps
 import Leanto.Runtime.RustStd
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Rust: how it holds numbers, and its operations
 
@@ -427,4 +431,3 @@ theorem rustOK : @LangOK rustLang where
 
 end
 end Leanto.Small.Rust
-#print axioms Leanto.Small.Rust.rustOK

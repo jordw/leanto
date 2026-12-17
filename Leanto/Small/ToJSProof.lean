@@ -1,4 +1,8 @@
 import Leanto.Small.ToJSStmt
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # The generated JavaScript gives the core's value
 
@@ -8,7 +12,6 @@ the JavaScript program gives that value, held as its type says.
 namespace Leanto.Small.ToJS
 open Leanto.Small
 variable [Lang]
-set_option linter.unusedSectionVars false
 variable [LangOK]
 
 variable {C : Cfg} {P : Prog} {JP : JProg}
@@ -770,5 +773,3 @@ theorem ts_ok (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f
   exact ⟨JP, fn, w, hJ, a⟩
 
 end Leanto.Small.ToJS
-#print axioms Leanto.Small.ToJS.toJS_ok
-#check @Leanto.Small.ToJS.ts_ok

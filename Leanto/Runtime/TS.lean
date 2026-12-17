@@ -1,5 +1,9 @@
 import Leanto.Runtime.HostTS
 import Leanto.Bounded
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # `runtime/ts/runtime.ts`: the arithmetic cores equal Lean's primitives (M4)

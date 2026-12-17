@@ -1,5 +1,9 @@
 import Leanto.Small.RbPrint
 import Leanto.Small.JavaOps
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # The same trees to Java text, and classes
 

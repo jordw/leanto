@@ -1,5 +1,9 @@
 import Leanto.Small.ToJSOps
 import Leanto.Runtime.GoStd
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Go: how it holds numbers, and its operations
 
@@ -488,4 +492,3 @@ theorem goOK : @LangOK goLang where
 
 end
 end Leanto.Small.Go
-#print axioms Leanto.Small.Go.goOK

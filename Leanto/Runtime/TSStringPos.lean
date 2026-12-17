@@ -1,4 +1,8 @@
 import Leanto.Runtime.TSStringUtf8
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # `runtime/ts/runtime.ts`: the UTF-8 position functions equal Lean's (M4, strings, part 3)

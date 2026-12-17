@@ -1,5 +1,9 @@
 import Leanto.Small.ToJSOps
 import Leanto.Runtime.Ruby
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Ruby: how it holds numbers, and its operations
 
@@ -416,4 +420,3 @@ theorem rbOK : @LangOK rbLang where
     rw [← h]; congr 1; simp only [Int.toNat_natCast]; split <;> simp_all [HostRbChr] <;> omega
 end
 end Leanto.Small.Rb
-#print axioms Leanto.Small.Rb.rbOK

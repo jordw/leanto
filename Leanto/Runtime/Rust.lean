@@ -1,5 +1,9 @@
 import Leanto.Runtime.HostRust
 import Leanto.Runtime.TS
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # Rust runtime `Nat`/`Int` equal Lean's (link 4 of the end-to-end chain, proofs-0.8)
