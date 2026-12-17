@@ -141,20 +141,25 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       | some (_, st, base) => pure (st, base)
       | none => do
         let t0 ← IO.monoMsNow
+        progress s!"translating {roots.length} functions (and what they call)..."
         let st := { ← translateAll roots t.forms with notes }
         let t1 ← IO.monoMsNow
         smallLog s!"translated in {t1 - t0} ms"
+        progress s!"translated in {secs (t1 - t0)}; proving to the core..."
         let base := `leanto ++ (if t.forms then `core else `coreStatements) ++ mod
         proveAll base st false
         smallLog s!"proved to the core in {(← IO.monoMsNow) - t1} ms"
+        progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
     cores := (t.forms, st, base) :: cores
     let t2 ← IO.monoMsNow
     let files ← t.files o (mod.components.map (·.toString)) st roots
     let t3 ← IO.monoMsNow
     smallLog s!"printed {t.name} in {t3 - t2} ms"
+    progress s!"proving to {t.name}..."
     let thms ← TS.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
+    progress s!"proved to {t.name} in {secs ((← IO.monoMsNow) - t3)}" 
     unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
     out := out ++ [(st.fns.size, files)]
   return out
@@ -366,6 +371,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
   | .ok results =>
     -- nothing is written unless every target was proved; then each in turn
+    progress "writing generated code..."
     for ((t, out), (n, files)) in targets.zip results do
       if o.contract.checkBlocks then
         let c ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
