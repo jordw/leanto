@@ -158,14 +158,17 @@ def checkLine (l : Line) : Except String Line :=
   else if l.pctOffBp > 10000 then .error s!"{l.sku}: discount above 100%"
   else .ok l
 
-/-- The net total of an invoice, if every line is valid. -/
-@[leanto] def checkedNet (lines : List (String × Nat × Nat × String × Nat × Nat)) : Except String Nat := do
-  let mut total := 0
-  for (s, u, q, c, p, f) in lines do
+/-- `total` and the net of every line, up to the first line that isn't valid. -/
+def checkedNetFrom (total : Nat) : List (String × Nat × Nat × String × Nat × Nat) → Except String Nat
+  | [] => .ok total
+  | (s, u, q, c, p, f) :: rest => do
     let some l := mkLine s u q c p f | throw s!"{s}: unknown tax class {c}"
     let l ← checkLine l
-    total := total + l.net
-  pure total
+    checkedNetFrom (total + l.net) rest
+
+/-- The net total of an invoice, if every line is valid. -/
+@[leanto] def checkedNet (lines : List (String × Nat × Nat × String × Nat × Nat)) : Except String Nat :=
+  checkedNetFrom 0 lines
 
 /-! ## Rounding helpers exposed to hosts -/
 

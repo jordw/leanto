@@ -101,11 +101,9 @@ a balance of zero. -/
 @[leanto] def discrepancies (wire : List (String × String × Int)) (counted : List (String × Int)) : Option (List (String × Int)) := do
   let rows ← parseRows wire
   let bal := balancesOf rows
-  let mut diffs : Map String Int := {}
-  for (sku, n) in counted do
+  let diffs : Map String Int := counted.foldl (fun diffs (sku, n) =>
     let d := n - bal.getD sku 0
-    if d != 0 then
-      diffs := diffs.insert sku d
+    if d != 0 then diffs.insert sku d else diffs) {}
   pure diffs.toList
 
 /-- The number of rows of each kind: (receipts, issues, adjustments). -/

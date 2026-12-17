@@ -1,21 +1,26 @@
 import Leanto
 import CorpusHard.Inventory.Ledger
 
-/-! # Inventory: the value of stock (hard corpus, program 6, refused)
+/-! # Inventory: the value of stock (hard corpus, program 6)
 
 Stock valuation: the on-hand quantity of each SKU times its unit price, in
 cents, summed. A SKU with no price has no value, so the valuation is refused
 (`none`) rather than valued at zero.
 
-This is the version that takes the SKUs from the ledger itself, through a
-`HashMap`'s `toList`. leanto refuses that (the order of a hash table is not
-reproduced, `docs/limitations.md`), so the module is refused as a whole. The
-same valuation with the SKUs kept in a list is `ValuationKeys` (lowered).
-Keeping the two apart lets the report show the workaround's outcome on its own. -/
+This is the version that takes the SKUs from the ledger itself, through
+`Map.toList`, whose order is that of the keys. `ValuationKeys` is the same
+valuation with the SKUs given by the caller. -/
 
 namespace Valuation
 
-open Std Ledger
+open Ledger
+
+/-- `total` and the value of the stock of `skus`; `none` if one of them has no price. -/
+def valueFrom (bal : Small.Map String Int) (prices : List (String × Nat)) (total : Int) : List String → Option Int
+  | [] => some total
+  | sku :: rest => do
+    let p ← prices.find? (fun q => q.1 == sku)
+    valueFrom bal prices (total + bal.getD sku 0 * (p.2 : Int)) rest
 
 /-- The value, in cents, of the on-hand stock at the given unit prices. A SKU
 with no price is an error (`none`), since its value cannot be stated. -/
@@ -23,10 +28,6 @@ with no price is an error (`none`), since its value cannot be stated. -/
   let rows ← parseRows wire
   let bal := balancesOf rows
   let skus := bal.toList.map (·.1)
-  let mut total : Int := 0
-  for sku in skus do
-    let some p := prices.find? (fun q => q.1 == sku) | none
-    total := total + bal.getD sku 0 * (p.2 : Int)
-  pure total
+  valueFrom bal prices 0 skus
 
 end Valuation
