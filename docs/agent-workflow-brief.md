@@ -89,9 +89,14 @@ flags, custom output directories and user-owned scripts working.
       regeneration path works while that proof is broken.
 - [ ] Follow the installed skill from a fresh host without access to this
       checkout. Validate its metadata, links and executable examples.
-- [ ] Run targeted init checks, record findings and a changelog fragment,
-      then follow the repository's clean-tree verification process. Report
-      commands, results, remaining gaps and any migration steps for 0.7 users.
+- [ ] Run targeted init checks (`bin/test --no-build-checks --lang init`)
+      and record a short findings entry. No changelog fragment (there are
+      none now). Report commands, results, remaining gaps and any migration
+      steps for 0.7 users.
+
+New init tests go in files of their own under tests/init/ (tests/init/run.sh
+is split into parts a and b that run side by side; tests/lanes/init.sh runs
+them).
 
 **Out of scope** — new CI policy for detecting weakened or removed specs,
 new status or diff commands, automated completeness analysis, a separate
