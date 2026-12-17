@@ -50,7 +50,7 @@ def rows : List Json :=
   ["a", (Char.ofNat 0xD7FF).toString, (Char.ofNat 0x10FFFF).toString, "\uFFFF"].map (fun s => row "shift" [j s.front] (shift s.front)) ++
   ((List.range 6).flatMap fun a => [0, 1, 3, 4, 2 ^ 70].map fun b => row "slices" [j #[5, 6, 7, 8], j #[1, 2], j a, j b] (slices #[5, 6, 7, 8] #[1, 2] a b)) ++
   (List.range 5).map (fun i => row "arrs" [j #[5, 6, 7], j i, j 9] (arrs #[5, 6, 7] i 9)) ++
-  [row "noNats" [] noNats, row "bigSum" [] bigSum] ++
+  [row "noNats" [] noNats, row "bigSum" [] bigSum, row "bigMap" [] bigMap, row "bigFilter" [] bigFilter, row "bigFoldr" [] bigFoldr, row "bigAppend" [] bigAppend, row "bigFlatMap" [] bigFlatMap] ++
   [0, 1, 10, 1000, 100000].map (fun n => row "sumDown" [j n, j 0] (sumDown n 0)) ++
   (List.range 17).flatMap (fun n => [
     row "stockUp" [j (ss.take n ++ ss.take 3)] (stockUp (ss.take n ++ ss.take 3)).toList, row "notes" [j (ss.take n)] (notes (ss.take n)),

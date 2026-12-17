@@ -31,6 +31,12 @@ def sumDown : Nat → Nat → Nat
   | n + 1, acc => sumDown n (acc + (n + 1))
 /-- A fold over 100,000 elements: stack-safe in every language. -/
 def bigSum : Nat := (List.range 100000).foldl (· + ·) 0
+/-- 100k-element list operations: generated code must not recurse per element. -/
+def bigMap : List Nat := (List.range 100000).map (· + 1)
+def bigFilter : List Nat := (List.range 100000).filter (· % 2 == 0)
+def bigFoldr : Nat := (List.range 100000).foldr (· + ·) 0
+def bigAppend : List Nat := List.range 50000 ++ List.range 50000
+def bigFlatMap : List Nat := (List.range 1000).flatMap (fun i => List.range 100)
 def stockUp (names : List String) : Map String Nat := names.foldl (fun m s => stock m s 1) Map.empty
 def remove (m : Map String Nat) (s : String) : Map String Nat := m.erase s
 def stockList (m : Map String Nat) : List (String × Nat) := m.toList
@@ -125,4 +131,9 @@ set_option maxHeartbeats 2000000 in
 #small noStock
 #small sumDown
 #small bigSum
+#small bigMap
+#small bigFilter
+#small bigFoldr
+#small bigAppend
+#small bigFlatMap
 end Leanto.Small.Test
