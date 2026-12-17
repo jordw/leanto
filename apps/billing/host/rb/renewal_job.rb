@@ -3,11 +3,10 @@
 # account what day it is, performs the charges the generated code asks for
 # through the payment gateway, reports each outcome back, and mails the
 # customer whatever the generated code says to. Every rule is generated.
-require_relative "../../gen/rb/billing/account"
+require_relative "../../gen/rb/billing"
 
 class RenewalJob
-  B = Billing::Account
-  Rt = Leanto::Rt
+  B = Billing
 
   # store: #each_id, #load(id), #save(account); gateway: #charge(account_id,
   # invoice, cents) → true/false; mailer: #deliver(account_id, message)
@@ -24,15 +23,17 @@ class RenewalJob
   private
 
   def renew(id, today)
-    account, actions = apply(@store.load(id), B::Event::Advance.new(day: today))
+    account, actions = apply(@store.load(id), B::Event::Advance.new(today))
+    # the generated lists are linked (nil is empty): the job works on an array
+    actions = actions.to_a
     until actions.empty?
       action, *actions = actions
       case action
       in B::Action::Charge[invoice:, amount:]
         paid = @gateway.charge(account.id, invoice, amount)
-        event = paid ? B::Event::PaymentSucceeded.new(invoice:) : B::Event::PaymentFailed.new(invoice:)
+        event = paid ? B::Event::PaymentSucceeded.new(invoice) : B::Event::PaymentFailed.new(invoice)
         account, more = apply(account, event)
-        actions += more
+        actions += more.to_a
       in B::Action::Notify[message:]
         @mailer.deliver(account.id, message)
       end
@@ -42,8 +43,8 @@ class RenewalJob
 
   def apply(account, event)
     case B.step(account, event)
-    in Rt::Ok[value: [account, actions]] then [account, actions]
-    in Rt::Err[error:] then raise ArgumentError, "#{account.id}: #{error}"
+    in B::Except::Ok[a: [account, actions]] then [account, actions]
+    in B::Except::Error[a: error] then raise ArgumentError, "#{account.id}: #{error}"
     end
   end
 end

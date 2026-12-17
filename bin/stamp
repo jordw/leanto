@@ -36,7 +36,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
-REQUIRED="build fuzz rs apps init host java ts go py rb runtimes ir"
+REQUIRED="build apps rs java ts go py rb fixtures host init"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:
 # every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they

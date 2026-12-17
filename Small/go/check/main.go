@@ -181,9 +181,8 @@ func churn(k uint64) *rt.Map[string, rt.Nat] {
 	return m
 }
 
-func n(i int) rt.Nat { return rt.NatOf(uint64(i)) }
+func n(i int) rt.Nat              { return rt.NatOf(uint64(i)) }
 func ver(s string) semver.Version { return *semver.VersionParse(s) }
-
 
 var funcs = map[string]any{
 	"nats": ops.Nats, "ints": ops.Ints, "intConv": ops.IntConv, "u8": ops.U8, "u16": ops.U16, "u32": ops.U32, "u64": ops.U64, "uConv": ops.UConv,

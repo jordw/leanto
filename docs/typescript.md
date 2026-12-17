@@ -68,7 +68,7 @@ upgrade leanto, regenerate and bump the package in the same change.
 The package is ES2022 modules with type declarations (`dist/runtime.js`,
 `dist/runtime.d.ts`) and no dependencies. It needs no ambient types, so it
 type-checks with `"types": []`, and it works with every `--ts-imports`
-style (bundlers, `tsc` with `nodenext`, Node). [`tests/npm/`](../tests/npm/)
+style (bundlers, `tsc` with `nodenext`, Node). `tests/npm/`
 is a host app that installs the packed tarball, uses two separately
 generated trees, type-checks under the strictest settings with
 `"types": []`, and runs under Node.
@@ -105,10 +105,10 @@ In a project with no `tsconfig.json`, `leanto init` writes one for `ts`
 `dist/`), so that plain `tsc` checks and emits the generated code. After
 that, the file is yours to change.
 
-`bin/test` checks each style. [`tests/imports/`](../tests/imports/) runs
+`bin/test` checks each style. `tests/imports/` runs
 `tsc --noEmit` with bundler resolution for `bare`, and for `js` a `tsc`
 emit with `nodenext` followed by `node` on the output, as ESM and as
-CommonJS. [`tests/ts/`](../tests/ts/) covers `ts`. The generated code is
+CommonJS. `tests/ts/` covers `ts`. The generated code is
 ES2022 modules with `bigint` literals, so it needs `"target": "es2020"` or
 later. It type-checks under the strictest settings (`strict`,
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,

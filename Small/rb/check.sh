@@ -2,27 +2,31 @@
 # Proofs, then the generated Ruby: loaded with warnings on, and compared with Lean's own answers.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash Small/rb/check.sh)
+dev() { (cd dev && "$@"); }
 out=.lake/rb-new; mkdir -p $out
 cp Leanto/Small/rb/rt.rb $out/
-rm -f dev/.lake/build/lib/lean/Small/ShowRb.{trace,olean}  # so that it writes its files again
-bin/dev --dev lake build Proofs Leanto.Small.RbOps Small.ShowRb > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
-bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
-bin/dev --dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
-bin/dev ruby -w Small/rb/check.rb
+if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
+  rm -f dev/.lake/build/lib/lean/Small/ShowRb.{trace,olean}  # so that it writes its files again
+  dev lake build Proofs Leanto.Small.RbOps Small.ShowRb > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+fi
+dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
+dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
+ruby -w Small/rb/check.rb
 
 # The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.
 cp Leanto/Small/rb/rt.rbs $out/sig/rt.rbs
-bin/dev rbs -I $out/sig validate
-bin/dev ruby -w Small/rb/sigcheck.rb $out
+rbs -I $out/sig validate
+ruby -w Small/rb/sigcheck.rb $out
 # ... and the check fails on a wrong signature: one more argument, a method left out, a type that is not there
 neg=.lake/rb-neg
 mutate() { # <what> <sed script> <the complaint to expect>
   rm -rf $neg; cp -R $out $neg; sed -i.bak "$2" $neg/sig/cart.rbs && rm $neg/sig/cart.rbs.bak
   if cmp -s $out/sig/cart.rbs $neg/sig/cart.rbs; then echo "negative control '$1' changed nothing"; exit 1; fi
   if [ "$1" = "an unknown type" ]; then
-    bin/dev rbs -I $neg/sig validate > $neg/out 2>&1 && { echo "rbs validate accepted $1"; exit 1; }
+    rbs -I $neg/sig validate > $neg/out 2>&1 && { echo "rbs validate accepted $1"; exit 1; }
   else
-    bin/dev ruby Small/rb/sigcheck.rb $neg > $neg/out 2>&1 && { echo "sigcheck accepted $1"; exit 1; }
+    ruby Small/rb/sigcheck.rb $neg > $neg/out 2>&1 && { echo "sigcheck accepted $1"; exit 1; }
   fi
   grep -q "$3" $neg/out || { echo "negative control '$1' failed for another reason:"; cat $neg/out; exit 1; }
   echo "negative control ok: $1"
@@ -33,7 +37,7 @@ mutate "a field that is not there" 's/attr_reader unit_cents:/attr_reader price:
 mutate "an unknown type" 's/::Cart::tier)/::Cart::Missing)/' "Missing"
 # ... and the values: the checks above run again under RBS's runtime type checks of the public functions (their
 # arguments and results against the signatures, whatever they hold), and fail with a wrong result type.
-typed() { bin/dev env RBS_TEST_TARGET="$targets" RBS_TEST_OPT="-I $1" RBS_TEST_LOGLEVEL=error ruby -rrbs/test/setup Small/rb/check.rb; }
+typed() { env RBS_TEST_TARGET="$targets" RBS_TEST_OPT="-I $1" RBS_TEST_LOGLEVEL=error ruby -rrbs/test/setup Small/rb/check.rb; }
 targets=$(cd $out && sed -n 's/^module \([A-Za-z]*\)$/\1/p' sig/*.rbs | sort -u | paste -sd, -)
 typed $out/sig
 rm -rf $neg; cp -R $out $neg; sed -i.bak 's/def self.tier_pct: (::Cart::tier) -> ::Integer/def self.tier_pct: (::Cart::tier) -> ::String/' $neg/sig/cart.rbs

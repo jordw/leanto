@@ -1,13 +1,7 @@
 import Leanto.Cli
-import Leanto.Lang.TS
-import Leanto.Lang.Ruby
-import Leanto.Lang.Python
-import Leanto.Lang.Go
-import Leanto.Lang.Java
-import Leanto.Lang.Rust
+import Leanto.Small.Gen
 
-/-! `leanto`: the command line (Leanto/Cli.lean) with every language. -/
+/-! `leanto`: `gen` (Leanto/Small/Gen.lean) and the other commands (Leanto/Cli.lean). -/
 
-open Leanto.Langs in
 unsafe def main (args : List String) : IO UInt32 :=
-  Leanto.Cli.main [ts, rb, py, go, java, rs] args
+  Leanto.Cli.main Leanto.Small.Gen.main args

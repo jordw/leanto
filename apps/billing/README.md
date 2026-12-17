@@ -35,7 +35,7 @@ proofs, generates the code, recomputes the vectors (checked against
 `vectors/SHA256SUMS`), replays them in all six languages under each language's strictest
 checker, checks the TypeScript adapter against `db/schema.sql`
 (`host/ts/schema_check.ts`), and runs the host tests. The demo site's
-[Billing portal](../../demo/billing/page.html) runs the same generated
+Billing portal runs the same generated
 TypeScript in the browser. [docs/adapters.md](../../docs/adapters.md)
 explains the adapter boundary and the schema check.
 

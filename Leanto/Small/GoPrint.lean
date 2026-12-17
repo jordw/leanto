@@ -223,7 +223,134 @@ def copyOf (fs : List String) (es : List JE) : Option JE :=
       if 2 ≤ n ∧ es.length ≤ 2 * n then some e else none
     | _ => none
 
+/-! ### Spaces around binary operators, as gofmt puts them
+
+gofmt leaves out the spaces around some binary operators, by where the expression is
+(go/printer's `binaryExpr`, `cutoff` and `walkBinary`). Expressions are written with
+markers, which `spaced` replaces once the function is whole: around a binary
+expression and its operator, around the arguments of a call that has more than one,
+around parentheses, and around the elements of a composite literal. A string literal
+has no control characters (`quote`), so no marker is ever part of one. -/
+
+def mBin : Char := '\x01'
+def mOp : Char := '\x02'
+def mRight : Char := '\x03'
+def mEnd : Char := '\x04'
+def mArgs : Char := '\x05'
+def mArgsEnd : Char := '\x06'
+def mParen : Char := '\x0e'
+def mParenEnd : Char := '\x0f'
+def mElems : Char := '\x10'
+def mElemsEnd : Char := '\x11'
+
+/-- `l o r`, the operator's spaces left to `spaced`. -/
+def bin (o l r : String) : String := s!"{mBin}{o}{mOp}{l}{mRight}{r}{mEnd}"
+/-- The arguments of a call: with more than one, the expressions in them are deeper. -/
+def args (as : List String) : String :=
+  if as.length > 1 then s!"{mArgs}{", ".intercalate as}{mArgsEnd}" else ", ".intercalate as
+
+/-- `x`, in parentheses if its precedence is below `want` (the other printers use it too). -/
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
+/-- `paren`, marked for `spaced`. -/
+def gparen (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"{mParen}({x.1}){mParenEnd}" else x.1
+
+/-- Text with markers, read. -/
+inductive Marked where
+  | text (s : String)
+  | seq (parts : Array Marked)
+  | bin (o : String) (l r : Marked)
+  | args (x : Marked)
+  | paren (x : Marked)
+  | elems (x : Marked)
+  deriving Inhabited
+
+/-- The text up to `stop`, and what follows it. -/
+partial def Marked.read (cs : List Char) (stop : Char) : Marked × List Char :=
+  let rec go (cs : List Char) (acc : Array Marked) (txt : String) : Marked × List Char :=
+    let acc := if txt.isEmpty then acc else acc.push (.text txt)
+    let done : Marked := if acc.size == 1 then acc[0]! else .seq acc
+    match cs with
+    | [] => (done, [])
+    | c :: r =>
+      if c == stop then (done, r)
+      else if c == mBin then
+        let (o, r) := (r.takeWhile (· != mOp), (r.dropWhile (· != mOp)).drop 1)
+        let (l, r) := Marked.read r mRight
+        let (x, r) := Marked.read r mEnd
+        go r (acc.push (.bin (String.ofList o) l x)) ""
+      else if c == mArgs then let (x, r) := Marked.read r mArgsEnd; go r (acc.push (.args x)) ""
+      else if c == mParen then let (x, r) := Marked.read r mParenEnd; go r (acc.push (.paren x)) ""
+      else if c == mElems then let (x, r) := Marked.read r mElemsEnd; go r (acc.push (.elems x)) ""
+      else
+        let (t, r) := (cs.takeWhile fun c => !(c == stop || c == mBin || c == mArgs || c == mParen || c == mElems),
+                       cs.dropWhile fun c => !(c == stop || c == mBin || c == mArgs || c == mParen || c == mElems))
+        go r acc (txt ++ String.ofList t)
+  go cs #[] ""
+
+def precOf : String → Nat
+  | "||" => 1 | "&&" => 2
+  | "==" | "!=" | "<" | "<=" | ">" | ">=" => 3
+  | "+" | "-" | "|" | "^" => 4
+  | _ => 5
+
+partial def Marked.first : Marked → Option Char
+  | .text s => s.toList.head?
+  | .seq ps => ps.toList.findSome? Marked.first
+  | .bin _ l _ => l.first
+  | .args x | .elems x => x.first
+  | .paren _ => some '('
+
+/-- go/printer's `walkBinary`: whether there are operators of precedence 4 and 5, and a
+precedence that keeps the spaces (as in `x - -y` or `x / *p`). -/
+partial def walkBinary : Marked → Bool × Bool × Nat
+  | .bin o l r =>
+    let p := precOf o
+    let (h4, h5, m) := (p == 4, p == 5, 0)
+    let (h4, h5, m) := match l with
+      | .bin o' .. => if precOf o' < p then (h4, h5, m) else
+        let (a, b, n) := walkBinary l; (h4 || a, h5 || b, max m n)
+      | _ => (h4, h5, m)
+    match r with
+    | .bin o' .. => if precOf o' ≤ p then (h4, h5, m) else
+      let (a, b, n) := walkBinary r; (h4 || a, h5 || b, max m n)
+    | _ =>
+      match o, r.first with
+      | "/", some '*' | "&", some '&' | "&", some '^' => (h4, h5, 5)
+      | "+", some '+' | "-", some '-' => (h4, h5, max m 4)
+      | _, _ => (h4, h5, m)
+  | _ => (false, false, 0)
+
+def cutoff (e : Marked) (depth : Nat) : Nat :=
+  let (h4, h5, m) := walkBinary e
+  if m > 0 then m + 1
+  else if h4 && h5 then (if depth == 1 then 5 else 4)
+  else if depth == 1 then 6 else 4
+
+/-- The text, spaced as go/printer spaces it at `depth`. -/
+partial def Marked.render (depth : Nat) : Marked → String
+  | .text s => s
+  | .seq ps => String.join (ps.toList.map (Marked.render depth))
+  | .args x => x.render (depth + 1)
+  | .paren x => x.render (if depth > 1 then depth - 1 else 1)
+  | .elems x => x.render 1
+  | e@(.bin o l r) =>
+    let p := precOf o
+    let blank := p < cutoff e depth
+    let ld := match l with | .bin o' .. => if precOf o' == p then depth else depth + 1 | _ => depth + 1
+    let op := if blank then s!" {o} " else o
+    l.render ld ++ op ++ r.render (depth + 1)
+
+/-- A doc comment's bulleted lists as gofmt writes them: `  - item`, its next lines under the
+item's text. -/
+def goDocLists (ls : List String) : List String :=
+  let bullet (l : String) : Bool := l.startsWith "* " || l.startsWith "- " || l.startsWith "+ "
+  (ls.foldl (fun (acc, inList) l =>
+    if bullet l then (acc.push ("  - " ++ (String.ofList ((l.toList.drop 2).dropWhile (· == ' ')))), true)
+    else if inList && l.startsWith " " then (acc.push ("    " ++ String.ofList (l.toList.dropWhile (· == ' '))), true)
+    else (acc.push l, false)) (#[], false)).1.toList
+
+/-- Go text with markers, as gofmt spaces it. -/
+def spaced (s : String) : String := ((Marked.read s.toList '\x00').1).render 1
 def indentMore (s : String) : String := s.replace "\n" "\n\t"
 /-- Rows with their second parts below each other. -/
 def align (rows : List (String × String)) : List String :=
@@ -233,8 +360,9 @@ def align (rows : List (String × String)) : List String :=
 /-- `head{a, b}`, on one line if that is not long. -/
 def braces (head : String) (parts : List (String × String)) : String :=
   let one := s!"{head}\{{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}}"
-  if one.length ≤ 100 && !one.contains '\n' then one
-  else head ++ "{\n" ++ String.join ((align parts).map fun p => "\t" ++ indentMore p ++ ",\n") ++ "}"
+  if (spaced one).length ≤ 100 && !one.contains '\n' then
+    s!"{head}\{{mElems}{", ".intercalate (parts.map fun (a, b) => a ++ " " ++ b)}{mElemsEnd}}"
+  else head ++ "{\n" ++ String.join ((align parts).map fun p => "\t" ++ mElems.toString ++ indentMore p ++ mElemsEnd.toString ++ ",\n") ++ "}"
 
 /-- Go cannot tell the type of this text: it is `nil`, or the struct of one constructor. -/
 def Ctx.vague (c : Ctx) (t : Ty) (e : JE) : P Bool := do
@@ -263,7 +391,7 @@ mutual
 /-- The text of `e`, a value of type `t`, and how tightly it binds: 7 for an operand, 6 for a unary operator. -/
 partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   let bool (e : JE) : P (String × Nat) := expr c boolTy e
-  let neg (s : String × Nat) : String × Nat := (s!"!{paren 6 s}", 6)
+  let neg (s : String × Nat) : String × Nat := (s!"!{gparen 6 s}", 6)
   match e with
   | .var x => use x; return (← c.name x, 7)
   | .big i true =>
@@ -334,16 +462,16 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   | .spread .. | .cond .. => throw "a form that Go has not"
   | .mem e f => do
     let (d, ctor, _) ← field c e f
-    if d.kind == .opt then return (s!"*{paren 6 (← expr c t e)}", 6)
-    if d.kind == .chars then return (s!"{paren 7 (← operand c e)}.{exported f}()", 7)
+    if d.kind == .opt then return (s!"*{gparen 6 (← expr c t e)}", 6)
+    if d.kind == .chars then return (s!"{gparen 7 (← operand c e)}.{exported f}()", 7)
     if d.shape == .union then
       if let some ⟨_, _, some y⟩ := c.known d e then use y; return (s!"{y}.{exported f}", 7)
-      return (s!"{paren 7 (← operand c e)}.({d.ctor ctor}).{exported f}", 7)
-    return (s!"{paren 7 (← operand c e)}.{exported f}", 7)
-  | .idx e i => return (s!"{paren 7 (← operand c e)}.{if i == 0 then "A" else "B"}", 7)
+      return (s!"{gparen 7 (← operand c e)}.({d.ctor ctor}).{exported f}", 7)
+    return (s!"{gparen 7 (← operand c e)}.{exported f}", 7)
+  | .idx e i => return (s!"{gparen 7 (← operand c e)}.{if i == 0 then "A" else "B"}", 7)
   | .isNull e => do
-    if ← isChars c (← tyOf c e) then return (s!"{paren 7 (← operand c e)}.IsEmpty()", 7)
-    return (s!"{paren 4 (← expr c (← tyOf c e) e)} == nil", 3)
+    if ← isChars c (← tyOf c e) then return (s!"{gparen 7 (← operand c e)}.IsEmpty()", 7)
+    return (bin "==" (gparen 4 (← expr c (← tyOf c e) e)) "nil", 3)
   | .eqs (.mem e "tag") s => do
     let et ← tyOf c e
     let .data l := et | throw "tag"
@@ -352,14 +480,14 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     return (s!"rt.Is[{d.ctor s}]({(← expr c et e).1})", 7)
   | .eqs e s => do
     let et ← tyOf c e
-    return (s!"{paren 4 (← expr c et e)} == {(← expr c et (.str s)).1}", 3)
+    return (bin "==" (gparen 4 (← expr c et e)) (← expr c et (.str s)).1, 3)
   | .not (.isNull e) => do
     if ← isChars c (← tyOf c e) then return neg (← bool (.isNull e))
-    return (s!"{paren 4 (← expr c (← tyOf c e) e)} != nil", 3)
+    return (bin "!=" (gparen 4 (← expr c (← tyOf c e) e)) "nil", 3)
   | .not (.eqs (.mem e "tag") s) => return neg (← bool (.eqs (.mem e "tag") s))
   | .not (.eqs e s) => do
     let et ← tyOf c e
-    return (s!"{paren 4 (← expr c et e)} != {(← expr c et (.str s)).1}", 3)
+    return (bin "!=" (gparen 4 (← expr c et e)) (← expr c et (.str s)).1, 3)
   | .not (.ncmp .eq a b) => compare c "!=" a b
   | .not (.ncmp .lt a b) => compare c ">=" a b
   | .not (.ncmp .le a b) => compare c ">" a b
@@ -372,8 +500,8 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
   | .not (.prim .natLe [a, b]) => method c "Lt" .nat b a
   | .not (.prim .intLe [a, b]) => method c "Lt" .int b a
   | .not e => return neg (← bool e)
-  | .and a b => return (s!"{paren 2 (← bool a)} && {paren 3 (← expr { c.learn true a with certain := false } boolTy b)}", 2)
-  | .or a b => return (s!"{paren 1 (← bool a)} || {paren 2 (← expr { c.learn false a with certain := false } boolTy b)}", 1)
+  | .and a b => return (bin "&&" (gparen 2 (← bool a)) (gparen 3 (← expr { c.learn true a with certain := false } boolTy b)), 2)
+  | .or a b => return (bin "||" (gparen 1 (← bool a)) (gparen 2 (← expr { c.learn false a with certain := false } boolTy b)), 1)
   | .ncmp .eq a b => compare c "==" a b
   | .ncmp .lt a b => compare c "<" a b
   | .ncmp .le a b => compare c "<=" a b
@@ -381,7 +509,7 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
-    return (s!"{g}({", ".intercalate as})", 7)
+    return (s!"{g}({args as})", 7)
   | .prim o es => op c t o es
 
 /-- `e`, whose field is read: a pointer is followed without being told to. -/
@@ -399,12 +527,12 @@ partial def func (c : Ctx) (f : String) (as : List (Ty × JE)) (ts : List Ty) (m
   let targs ← if vague then ts.mapM c.go else pure []
   let targs := if targs.isEmpty then "" else s!"[{", ".intercalate targs}]"
   let as ← as.mapM fun (t, e) => return (← expr c t e).1
-  return (s!"{f}{targs}({", ".intercalate as}{more})", 7)
+  return (s!"{f}{targs}({args as}{more})", 7)
 
 partial def infix' (c : Ctx) (o : String) (p : Nat) (t : Ty) (a b : JE) : P (String × Nat) :=
-  return (s!"{paren p (← expr c t a)} {o} {paren (p + 1) (← expr c t b)}", p)
+  return (bin o (gparen p (← expr c t a)) (gparen (p + 1) (← expr c t b)), p)
 partial def method (c : Ctx) (m : String) (t : Ty) (a b : JE) : P (String × Nat) :=
-  return (s!"{paren 7 (← expr c t a)}.{m}({(← expr c t b).1})", 7)
+  return (s!"{gparen 7 (← expr c t a)}.{m}({(← expr c t b).1})", 7)
 
 /-- Two machine numbers, as `uint64` unless they have one type. -/
 partial def compare (c : Ctx) (o : String) (a b : JE) : P (String × Nat) := do
@@ -415,21 +543,21 @@ partial def compare (c : Ctx) (o : String) (a b : JE) : P (String × Nat) := do
     match e with
     | .num n _ => return (if !as64 && t == .char then runeLit n else toString n, 7)
     | _ => let x ← expr c t e; return if as64 && t != .u 64 then (s!"uint64({x.1})", 7) else x
-  if isLit a && isLit b then return (s!"uint64({lit a}) {o} {lit b}", 3)
+  if isLit a && isLit b then return (bin o s!"uint64({lit a})" (toString (lit b)), 3)
   let t ← tyOf c (if isLit a then b else a)
   let same : Bool ← if isLit a then pure (lit a < max t) else if isLit b then pure (lit b < max t) else pure (t == (← tyOf c b))
   let ta := t
   let tb ← if isLit a || isLit b then pure t else tyOf c b
-  return (s!"{paren 4 (← side (!same) ta a)} {o} {paren 4 (← side (!same) tb b)}", 3)
+  return (bin o (gparen 4 (← side (!same) ta a)) (gparen 4 (← side (!same) tb b)), 3)
 
 partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) := do
   let call (f : String) (t : Ty) (e : JE) : P (String × Nat) := return (s!"{f}({(← expr c t e).1})", 7)
-  let post (f : String) (t : Ty) (e : JE) : P (String × Nat) := return (s!"{paren 7 (← expr c t e)}.{f}()", 7)
+  let post (f : String) (t : Ty) (e : JE) : P (String × Nat) := return (s!"{gparen 7 (← expr c t e)}.{f}()", 7)
   -- Go works constants out exactly, and refuses one that does not fit
   let wrap (w : Nat) (s : String) (p : Nat) (a b : JE) : P (String × Nat) := do
     let x ← expr c (.u w) a
     let x := if isConst a && isConst b then (s!"rt.Same({x.1})", 7) else x
-    return (s!"{paren p x} {s} {paren (p + 1) (← expr c (.u w) b)}", p)
+    return (bin s (gparen p x) (gparen (p + 1) (← expr c (.u w) b)), p)
   match o, es with
   | .natAdd, [a, b] => method c "Add" .nat a b | .intAdd, [a, b] => method c "Add" .int a b
   | .natSub, [a, b] => method c "Sub" .nat a b | .intSub, [a, b] => method c "Sub" .int a b
@@ -460,8 +588,8 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
     let x ← expr c (.u w) a
     let y ← match b with
       | .prim (.uOfNat _) [.big n _] => pure (toString (n.toNat % 2 ^ w % w))
-      | _ => pure s!"({paren 5 (← expr c (.u w) b)} & {w - 1})"
-    return (s!"{paren 5 (if isConst a then (s!"rt.Same({x.1})", 7) else x)} >> {y}", 5)
+      | _ => pure (gparen 6 (bin "&" (gparen 5 (← expr c (.u w) b)) (toString (w - 1)), 5))
+    return (bin ">>" (gparen 5 (if isConst a then (s!"rt.Same({x.1})", 7) else x)) y, 5)
   | .strLt, [a, b] => func c "rt.StrLt" [(.str, a), (.str, b)] []
   | .strAppend, [a, b] => infix' c "+" 4 .str a b
   | .strChars, [a] => call "rt.StrChars" .str a
@@ -476,7 +604,7 @@ partial def op (c : Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat) :=
     let i ← match i with
       | .big n _ => pure (toString n)
       | i => pure (← post "Int" .nat i).1
-    return (s!"{paren 7 (← expr c (← tyOf c a) a)}[{i}]", 7)
+    return (s!"{gparen 7 (← expr c (← tyOf c a) a)}[{i}]", 7)
   | .arrSet, [a, i, x] => do let e ← arrOf t; func c "rt.SetAt" [(t, a), (.nat, i), (e, x)] [e]
   | .arrPush, [a, x] => do let e ← arrOf t; func c "rt.Push" [(t, a), (e, x)] [e]
   | .listRevAppend, [a, b] => do
@@ -599,7 +727,7 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
       let label (n : String) : String := if tagOf.isSome then dt.ctor n else dt.base ++ exported n
       let head ← match tagOf, binder with
         | some e, some y => do
-          let s := paren 7 (← expr c kt e)
+          let s := gparen 7 (← expr c kt e)
           pure (if arms.any (·.2.2.2) then s!"switch {y} := {s}.(type) \{" else s!"switch {s}.(type) \{")
         | _, _ => pure s!"switch {(← expr c kt k).1} \{"
       return [head] ++ (groups.flatMap fun (ns, ls, _) => [s!"case {", ".intercalate (ns.map label)}:"] ++ inner ls) ++
@@ -613,7 +741,7 @@ partial def ifThen (c : Ctx) (r : Ty) (q : JE) (a : List JS) : P (String × List
     if (c.known d e).isNone then
       let y ← c.nameFor e
       let some p := pathKey e | throw "tag"
-      let s := paren 7 (← expr c (.data l) e)
+      let s := gparen 7 (← expr c (.data l) e)
       let (ls, used) ← tracked y (stmts { c with facts := ⟨p, n, some y⟩ :: c.facts, taken := y :: c.taken } r false a)
       return (s!"if {if used then y else "_"}, ok := {s}.({d.ctor n}); ok \{", a, ls)
   let s := (← expr c boolTy q).1
@@ -635,7 +763,7 @@ partial def assuming (c : Ctx) (r : Ty) (last : Bool) (qs : List (Bool × JE)) (
       let y ← c'.nameFor e
       let (ls, used) ← tracked y (go { c' with facts := ⟨p, k.ctor, some y⟩ :: c'.facts, taken := y :: c'.taken } (p :: seen) es)
       if !used then return ls
-      return [s!"{y} := {paren 7 (← expr c (.data l) e)}.({d.ctor k.ctor})"] ++ ls
+      return [s!"{y} := {gparen 7 (← expr c (.data l) e)}.({d.ctor k.ctor})"] ++ ls
   go c' [] paths
 end
 
@@ -728,7 +856,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
-  let comment (ls : List String) : String := String.join (ls.map fun l => if l.isEmpty then "//\n" else s!"// {l}\n")
+  let comment (ls : List String) : String := String.join ((goDocLists ls).map fun l => if l.isEmpty then "//\n" else s!"// {l}\n")
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st c
     if d.isEmpty then return (d, ns)
@@ -761,7 +889,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     | .error e => throwError "{f.name}: {e}"
   out := String.join (ds.map ("\n" ++ ·.1)) ++ out
   let imp := if (out.splitOn "rt.").length > 1 then s!"\nimport \"{goModule}/rt\"\n" else ""
-  return s!"// Code generated by leanto. DO NOT EDIT.\n\npackage {package}\n{imp}{out}"
+  return s!"// Code generated by leanto. DO NOT EDIT.\n\n// Package {package} is generated by leanto from Lean.\npackage {package}\n{imp}{spaced out}"
 
 open Elab Command in
 /-- `#small_go "file.go" f g`: prove `f`, `g` and what they call, Lean to Go, and write the Go. -/

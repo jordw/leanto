@@ -16,8 +16,19 @@ theorem discountNeverRaises : Spec.discountNeverRaises := by
   simp only [discounted]
   omega
 
+/-- Adding up from `start` is `start` plus adding up from zero. -/
+theorem foldl_total (start : Nat) (items : List LineItem) :
+    items.foldl (fun acc item => acc + item.total) start
+      = start + items.foldl (fun acc item => acc + item.total) 0 := by
+  induction items generalizing start with
+  | nil => simp
+  | cons item rest ih => simp only [List.foldl_cons]; rw [ih, ih (0 + _)]; omega
+
 theorem subtotalOfAppend : Spec.subtotalOfAppend := by
   intro a b
-  simp [subtotal]
+  rcases a with ⟨a⟩
+  rcases b with ⟨b⟩
+  simp only [subtotal, List.append_toArray, List.foldl_toArray', List.foldl_append]
+  rw [foldl_total]
 
 end {{name}}

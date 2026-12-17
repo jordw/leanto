@@ -1,5 +1,6 @@
 // Lean's Nat and Int. Taken verbatim from runtime/go/rt/rt.go, where
 // Leanto/Runtime/Go.lean and GoStd.lean transcribe and prove it.
+
 package rt
 
 import (

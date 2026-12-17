@@ -1,3 +1,0 @@
-func Fnv1a(s string) uint32
-func Bucket(flag string, userId string) rt.Nat
-func InRollout(flag string, userId string, percent rt.Nat) bool

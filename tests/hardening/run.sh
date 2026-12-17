@@ -63,7 +63,7 @@ mkdir "$tmp/a"; ln -s "$victim" "$tmp/a/lnk"; echo lnk/a.txt > "$tmp/a/.leanto-f
 out="$(gen "$tmp/a")"; kept a.txt "manifest through a symlink"
 case "$out" in *"exit 0"*) ;; *) fail "manifest through a symlink: run failed: $out";; esac
 # B: a directory leanto writes into is a symlink to one outside
-mkdir "$tmp/b" "$tmp/victimb"; ln -s "$tmp/victimb" "$tmp/b/shop"
+mkdir "$tmp/b" "$tmp/victimb"; ln -s "$tmp/victimb" "$tmp/b/sig"
 out="$(gen "$tmp/b")"
 [ -z "$(ls "$tmp/victimb")" ] || fail "wrote through a symlinked directory: $(ls "$tmp/victimb")"
 case "$out" in *"not a directory"*"exit 1"*) ;; *) fail "symlinked directory not refused: $out";; esac
@@ -73,7 +73,7 @@ out="$(gen "$tmp/c")"
 case "$out" in *"exit 0"*) ;; *) fail "directory in the manifest: $out";; esac
 [ -d "$tmp/c/shop/keep" ] || fail "directory in the manifest removed"
 # D: a file leanto writes is a symlink to one outside
-mkdir -p "$tmp/d/shop"; ln -s "$victim/d.txt" "$tmp/d/shop/cart.rb"
+mkdir -p "$tmp/d"; ln -s "$victim/d.txt" "$tmp/d/shop.rb"
 out="$(gen "$tmp/d")"; kept d.txt "symlinked file"
 case "$out" in *"not a regular file"*"exit 1"*) ;; *) fail "symlinked file not refused: $out";; esac
 # E: the manifest itself is a symlink to a file outside
@@ -88,7 +88,7 @@ case "$out" in *"exit 0"*) ;; *) fail "path leaving --out: $out";; esac
 # G: the normal case: written, then a stale file it wrote removed
 mkdir "$tmp/g"
 out="$(gen "$tmp/g")"
-[ -f "$tmp/g/shop/cart.rb" ] || fail "normal gen: $out"
+[ -f "$tmp/g/shop.rb" ] || fail "normal gen: $out"
 echo stale > "$tmp/g/old.rb"; echo old.rb >> "$tmp/g/.leanto-files"
 out="$(gen "$tmp/g")"
 [ ! -e "$tmp/g/old.rb" ] || fail "stale file not removed: $out"

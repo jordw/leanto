@@ -15,7 +15,6 @@ checked by `leanto check Specs proposals Proofs`).
 | `host/ts/consent.ts` | the agent-tool wrapper: the model proposes, `buyWithConsent` runs the generated workflow, and the charge happens only on `executeAction` |
 | `host/ts/consent.test.ts` | scripted user channels: happy path, refused injection (`modelClaim` "buy it" never executes), expiry, double execute, signed link, forged `signedLinkChecked` evidence (downgraded to a model claim; no verification round trip, no execution), denied; writes traces to `.lake/traces/` |
 | `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 14 scenarios, including an action changed 1000 -> 999 with its digest field kept — refused, since execution binds full `ActionDesc` equality; checksum committed in `SHA256SUMS`) |
-| `vectors/decisions/` | `leanto vectors` output on the pure decision functions (`decideConsent`, `tierOf`, `isConsentText`, `evidenceSuffices`: 50 seeded draws each, committed, `--check`ed by `run.sh`) plus its generated TypeScript replay test |
 | `check/conformance.test.ts` | the generated TypeScript takes Lean's steps on every vector, and its recorder reproduces Lean's trace byte for byte |
 | `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
 

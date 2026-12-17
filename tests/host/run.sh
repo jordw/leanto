@@ -2,8 +2,8 @@
 # End-to-end test of leanto as a Lake dependency (run inside the dev image,
 # from the repo root: bin/dev sh tests/host/run.sh [--gen]). tests/host is a
 # host Lean project requiring leanto by path; this does what a host repo's
-# CI does: build, generate TypeScript and Ruby (gen/, not committed: bin/gen
-# --list), then run the generated code. --gen stops after generating.
+# CI does: build, generate TypeScript and Ruby (gen/, not committed), then
+# run the generated code. --gen stops after generating.
 set -eu
 cd "$(dirname "$0")"
 lake build -q
@@ -21,16 +21,16 @@ diff -ru gen/rb "$out/bin-rb"
 cd gen
 node --input-type=module -e '
   import assert from "node:assert/strict";
-  import { subtotal, discounted } from "./ts/Shop/Cart.ts";
-  const items = [{ sku: "a", unitCents: 250n, qty: 3n }, { sku: "b", unitCents: 99n, qty: 1n }];
+  import { subtotal, discounted } from "./ts/Shop.ts";
+  const items = { head: { sku: "a", unitCents: 250n, qty: 3n }, tail: { head: { sku: "b", unitCents: 99n, qty: 1n }, tail: null } };
   assert.equal(subtotal(items), 849n);
-  assert.equal(subtotal([]), 0n);
+  assert.equal(subtotal(null), 0n);
   assert.equal(discounted(849n, 15n), 722n);
   assert.equal(discounted(10n, 200n), 0n);'
 ruby -w -e '
-  require_relative "rb/shop/cart"
-  c = Shop::Cart
-  items = [c::LineItem.new(sku: "a", unit_cents: 250, qty: 3), c::LineItem.new(sku: "b", unit_cents: 99, qty: 1)]
-  raise "subtotal" unless c.subtotal(items) == 849 && c.subtotal([]) == 0
+  require_relative "rb/shop"
+  c = Shop
+  items = Leanto::Rt::Cons.new(c::LineItem.new("a", 250, 3), Leanto::Rt::Cons.new(c::LineItem.new("b", 99, 1), nil))
+  raise "subtotal" unless c.subtotal(items) == 849 && c.subtotal(nil) == 0
   raise "discounted" unless c.discounted(849, 15) == 722 && c.discounted(10, 200) == 0'
 echo "host project: build, gen ts+rb, node and ruby checks ok"

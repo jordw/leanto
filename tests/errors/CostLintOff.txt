@@ -1,1 +1,0 @@
-leanto: 23 of 23 exported functions not proved end to end (TypeScript): 23 transcription

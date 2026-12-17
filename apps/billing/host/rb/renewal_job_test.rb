@@ -2,13 +2,10 @@
 # a mailer that records what it was asked to send.
 require "minitest/autorun"
 require_relative "renewal_job"
-require_relative "../../gen/rb/billing/calendar"
-require_relative "../../gen/rb/billing/sim"
+require_relative "../../gen/rb/billing"
 
 class RenewalJobTest < Minitest::Test
-  B = Billing::Account
-  Cal = Billing::Calendar
-  Sim = Billing::Sim
+  B = Billing
 
   class Store
     def initialize = @rows = {}
@@ -39,16 +36,16 @@ class RenewalJobTest < Minitest::Test
     def deliver(id, message) = @sent << [id, message]
   end
 
-  def day(s) = Cal.parse_date(s) || raise("bad date #{s}")
+  def day(s) = B.parse_date(s) || raise("bad date #{s}")
 
   def setup
     @store = Store.new
-    plan = Sim.catalog.find { |p| p.id == "team-m" }
-    tax = Sim.tax_rates.find { |t| t.region == "US-OR" }
+    plan = B.catalog.find { |p| p.id == "team-m" }
+    tax = B.tax_rates.find { |t| t.region == "US-OR" }
     result = B.open_account("acct-1", :usd, tax, plan, 4, day("2026-01-31"))
-    account, = result.value
+    account, = result.a
     # the first invoice was paid at signup
-    account, = B.step(account, B::Event::PaymentSucceeded.new(invoice: 1)).value
+    account, = B.step(account, B::Event::PaymentSucceeded.new(1)).a
     @store.save(account)
   end
 
