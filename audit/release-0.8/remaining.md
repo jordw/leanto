@@ -74,7 +74,48 @@ fall back to MemTotal. Add `LEANTO_DEV_MEMORY` to `bin/dev` (passed to
 `docker run --memory`), and run `bin/test` once with an 8 GB cap: report
 whether it passes and the wall time.
 
-## 5. The 0.8 changelog section
+## 5. Managed Lean setup for new projects and fresh clones
+
+A developer or coding agent should be able to initialize a project, clone
+an initialized one, regenerate code and verify contracts without installing
+Lean by hand, editing PATH or invoking Lake. Lean stays a build dependency.
+The generated app must still run without it.
+
+- Offer `npx leanto init` for Node users. Verify control of the npm name
+  before advertising it. If unavailable, propose a scoped command and
+  document the exact invocation. Test with a locally packed CLI before
+  publication. Keep the shell installer and standalone `leanto init`
+  available without Node. The npm entry point is a thin bootstrap for the
+  matching release, separate from the retired runtime packages.
+- Share setup across init, the generated npm scripts and bin/logic,
+  and generated CI. Today init.sh bootstraps elan but a fresh clone's
+  scripts assume lake is installed. Reuse elan for toolchain selection,
+  download and caching. Respect ELAN_HOME and the project's lean-toolchain.
+  Check the selected version even if another lake is on PATH. Keep the
+  Leanto dependency pinned. Never silently change a project's pins.
+- Show what will be installed and where. Use a user-local cache without
+  sudo, global default changes or shell profile edits. Keep interactive
+  consent and an explicit noninteractive path for agents and CI. Reuse
+  the pinned checksums in docker/install-elan.sh for supported platforms.
+  Give actionable errors for missing prerequisites, unsupported platforms,
+  failed downloads and incompatible versions. Keep eval stdout machine-readable.
+- Preserve existing init options, custom paths, host edits and the installed
+  skill. Update the README, guide and agent instructions to lead with the
+  host commands. Include a short explanation of first-run downloads and
+  offline reuse.
+
+Acceptance tests in tests/init should cover a clean machine without Lean,
+a second developer's fresh checkout, an existing compatible toolchain,
+a conflicting PATH, custom ELAN_HOME, interrupted setup and a warm offline
+run with dependencies cached. Check gen, check, gen-dev and eval on a
+TypeScript and a non-Node host. Use isolated homes and pinned local test
+assets so CI does not depend on live registry access. Verify no downloads
+on a warm run, no unintended changes outside the cache and host, and
+unchanged proof failures. Report cold and warm timings separately.
+Keep publication and credential changes out of this implementation task.
+
+## 6. The 0.8 changelog section
+
 
 Draft `## [0.8.0] - <date>` in CHANGELOG.md from `git log v0.7.3..main`: what a
 user notices, under Breaking, Added, Changed, Fixed. The migration note in
