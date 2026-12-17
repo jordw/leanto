@@ -2,16 +2,19 @@
 
 # leanto
 
-**Prove the critical rules in an agent-written codebase. Keep using tests
-where tests are enough.**
+**Your code will change. Your guarantees shouldn't.**
 
-leanto turns [Lean](https://lean-lang.org) functions into source code your
-app can call in **TypeScript, Python, Ruby, Go, Java or Rust**. You can start
-with one decision in an existing application. Lean checks the proofs at
-build time. Your application runs without Lean.
+With leanto, you can turn a critical requirement into a machine-checked
+contract. A coding agent can refactor the implementation or rewrite it
+from scratch. If the new code no longer satisfies the contract, the proof
+fails and the build stops.
 
-Suppose a coding agent rewrites how you roll out a feature. You want to
-keep one promise through every rewrite.
+Start with one decision in an existing app. Write the rule and prove it
+in [Lean](https://lean-lang.org). leanto generates source code your app
+can call in **TypeScript, Python, Ruby, Go, Java or Rust**. Your application
+runs without Lean.
+
+Take a feature rollout. Here's one promise worth preserving.
 
 > When we raise the rollout percentage, everyone who already had the
 > feature keeps it.
