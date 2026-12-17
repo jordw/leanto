@@ -9,3 +9,35 @@ bin/dev --dev lake build Proofs Small.RbOps Small.ShowRb > $out/build.log 2>&1 |
 bin/dev --dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
 bin/dev --dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
 bin/dev ruby -w Small/rb/check.rb
+
+# The signatures (sig/, written beside each .rb): well formed, and about this code, both ways.
+cp Small/rb/rt.rbs $out/sig/rt.rbs
+bin/dev rbs -I $out/sig validate
+bin/dev ruby -w Small/rb/sigcheck.rb $out
+# ... and the check fails on a wrong signature: one more argument, a method left out, a type that is not there
+neg=.lake/rb-neg
+mutate() { # <what> <sed script> <the complaint to expect>
+  rm -rf $neg; cp -R $out $neg; sed -i.bak "$2" $neg/sig/cart.rbs && rm $neg/sig/cart.rbs.bak
+  if cmp -s $out/sig/cart.rbs $neg/sig/cart.rbs; then echo "negative control '$1' changed nothing"; exit 1; fi
+  if [ "$1" = "an unknown type" ]; then
+    bin/dev rbs -I $neg/sig validate > $neg/out 2>&1 && { echo "rbs validate accepted $1"; exit 1; }
+  else
+    bin/dev ruby Small/rb/sigcheck.rb $neg > $neg/out 2>&1 && { echo "sigcheck accepted $1"; exit 1; }
+  fi
+  grep -q "$3" $neg/out || { echo "negative control '$1' failed for another reason:"; cat $neg/out; exit 1; }
+  echo "negative control ok: $1"
+}
+mutate "an extra argument" 's/def self.tier_pct: (\(.*\)) ->/def self.tier_pct: (\1, ::Integer) ->/' "tier_pct"
+mutate "a method left out" '/def self.subtotal/d' "subtotal: public in the Ruby"
+mutate "a field that is not there" 's/attr_reader unit_cents:/attr_reader price:/' "price: in the signatures"
+mutate "an unknown type" 's/::Cart::tier)/::Cart::Missing)/' "Missing"
+# ... and the values: the checks above run again under RBS's runtime type checks of the public functions (their
+# arguments and results against the signatures, whatever they hold), and fail with a wrong result type.
+typed() { bin/dev env RBS_TEST_TARGET="$targets" RBS_TEST_OPT="-I $1" RBS_TEST_LOGLEVEL=error ruby -rrbs/test/setup Small/rb/check.rb; }
+targets=$(cd $out && sed -n 's/^module \([A-Za-z]*\)$/\1/p' sig/*.rbs | sort -u | paste -sd, -)
+typed $out/sig
+rm -rf $neg; cp -R $out $neg; sed -i.bak 's/def self.tier_pct: (::Cart::tier) -> ::Integer/def self.tier_pct: (::Cart::tier) -> ::String/' $neg/sig/cart.rbs
+if typed $neg/sig > $neg/out 2>&1; then echo "the runtime type checks accepted a wrong result type"; exit 1; fi
+grep -q "tier_pct" $neg/out || { echo "negative control failed for another reason:"; head -20 $neg/out; exit 1; }
+echo "negative control ok: a wrong result type, at run time"
+rm -rf $neg
