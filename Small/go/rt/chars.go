@@ -19,18 +19,24 @@ type Chars struct {
 // putting a character in front of the list is writing it after s, and reversing
 // a list is reading the same s the other way.
 type ext struct {
-	used atomic.Int64 // the bytes of a room up to here are in some list, and never change; -1: none
-	size int          // the room's bytes, 0 when it is not a room
-	next Chars
+	used atomic.Int64   // the bytes of a room up to here are in some list, and never change; -1: none
+	size int            // the room's bytes, 0 when it is not a room
+	buf  unsafe.Pointer // the room's bytes
+	next *Chars         // the list after s, if any
 	back bool
 }
 
-// room is where the text of a list that is read backwards can grow. A list that
-// ends where used says can claim the bytes after it, once.
+// room is an ext with bytes, where the text of a list that is read backwards
+// can grow. A list that ends where used says can claim the bytes after it, once.
 type room struct {
 	ext
-	b     []byte
 	small [32]byte
+}
+
+// tied is an ext with the list after s.
+type tied struct {
+	ext
+	rest Chars
 }
 
 // ascii is the one-byte strings.
@@ -55,6 +61,9 @@ func (l Chars) Head() rune {
 // head is Head for a character of more than one byte, or a list that is read from its end.
 func (l Chars) head() rune {
 	if l.x != nil && l.x.back {
+		if c := l.s[len(l.s)-1]; c < utf8.RuneSelf {
+			return rune(c)
+		}
 		c, _ := utf8.DecodeLastRuneInString(l.s)
 		return c
 	}
@@ -72,7 +81,10 @@ func (l Chars) Tail() Chars {
 
 func (l Chars) tail() Chars {
 	if l.x != nil && l.x.back {
-		_, n := utf8.DecodeLastRuneInString(l.s)
+		n := 1
+		if l.s[len(l.s)-1] >= utf8.RuneSelf {
+			_, n = utf8.DecodeLastRuneInString(l.s)
+		}
 		l.s = l.s[:len(l.s)-n]
 	} else {
 		_, n := utf8.DecodeRuneInString(l.s)
@@ -81,10 +93,10 @@ func (l Chars) tail() Chars {
 	if l.s != "" {
 		return l
 	}
-	if l.x == nil {
+	if l.x == nil || l.x.next == nil {
 		return Chars{}
 	}
-	return l.x.next
+	return *l.x.next
 }
 
 // ConsChar is the list of c, then l.
@@ -92,8 +104,8 @@ func ConsChar(c rune, l Chars) Chars {
 	if x := l.x; x != nil && x.back {
 		// l ends where the bytes in use end, unless it is a tail or was grown already
 		if at := len(l.s); at+utf8.UTFMax <= x.size && x.used.CompareAndSwap(int64(at), int64(at+utf8.RuneLen(c))) {
-			r := (*room)(unsafe.Pointer(x))
-			l.s = text(r.b[:at+utf8.EncodeRune(r.b[at:], c)])
+			b := unsafe.Slice((*byte)(x.buf), x.size)
+			l.s = text(b[:at+utf8.EncodeRune(b[at:], c)])
 			return l
 		}
 	}
@@ -109,40 +121,39 @@ func consNew(c rune, l Chars) Chars {
 		return Chars{s: ascii[c : c+1]} // a list of one character needs no room
 	}
 	r := new(room)
-	r.b = r.small[:]
+	b := r.small[:]
 	r.back = true
 	at := 0
 	switch {
 	case l.x != nil && l.x.back && len(l.s) <= copied:
-		if size := 4 * len(l.s); size > len(r.b) {
-			r.b = make([]byte, size)
+		if size := 4 * len(l.s); size > len(b) {
+			b = make([]byte, size)
 		}
-		at = copy(r.b, l.s)
+		at = copy(b, l.s)
 		r.next = l.x.next
 	case l.x == nil && len(l.s) <= copied:
 		// a short text, read the other way
-		if size := 4 * len(l.s); size > len(r.b) {
-			r.b = make([]byte, size)
+		if size := 4 * len(l.s); size > len(b) {
+			b = make([]byte, size)
 		}
 		for s := l.s; s != ""; {
 			_, n := utf8.DecodeRuneInString(s)
-			at += copy(r.b[len(l.s)-at-n:], s[:n])
+			at += copy(b[len(l.s)-at-n:], s[:n])
 			s = s[n:]
 		}
-		at = len(l.s)
 	default:
 		if l.x != nil && l.x.back {
-			r.b = make([]byte, min(4*len(l.s), 4096))
+			b = make([]byte, min(4*len(l.s), 4096))
 		}
-		r.next = l
+		if l.s != "" {
+			r.next = new(Chars)
+			*r.next = l
+		}
 	}
-	at += utf8.EncodeRune(r.b[at:], c)
-	r.size = len(r.b)
+	at += utf8.EncodeRune(b[at:], c)
+	r.size, r.buf = len(b), unsafe.Pointer(unsafe.SliceData(b))
 	r.used.Store(int64(at))
-	if r.next.s == "" {
-		r.next = Chars{}
-	}
-	return Chars{s: text(r.b[:at]), x: &r.ext}
+	return Chars{s: text(b[:at]), x: &r.ext}
 }
 
 // CharsOf is the list of cs.
@@ -153,14 +164,11 @@ func StrChars(s string) Chars { return Chars{s: s} }
 
 // StrOfChars is the string of some characters.
 func StrOfChars(l Chars) string {
-	if l.x == nil {
-		return l.s
-	}
-	if l.x.next.s == "" && !l.x.back {
+	if l.x == nil || l.x.next == nil && !l.x.back {
 		return l.s
 	}
 	b := make([]byte, 0, l.bytes())
-	for k := l; ; k = k.x.next {
+	for k := &l; k != nil; {
 		if k.x == nil || !k.x.back {
 			b = append(b, k.s...)
 		} else {
@@ -170,16 +178,18 @@ func StrOfChars(l Chars) string {
 				s = s[:len(s)-n]
 			}
 		}
-		if k.x == nil || k.x.next.s == "" {
-			return text(b)
+		if k.x == nil {
+			break
 		}
+		k = k.x.next
 	}
+	return text(b)
 }
 
 func (l Chars) bytes() int {
 	n := len(l.s)
-	for l.x != nil && l.x.next.s != "" {
-		l = l.x.next
+	for l.x != nil && l.x.next != nil {
+		l = *l.x.next
 		n += len(l.s)
 	}
 	return n
@@ -193,7 +203,7 @@ func ReverseChars(l Chars) Chars {
 	if l.x == nil {
 		return Chars{s: l.s, x: noRoom}
 	}
-	if l.x.next.s != "" {
+	if l.x.next != nil {
 		return Chars{s: StrOfChars(l), x: noRoom}
 	}
 	if l.x.back {
@@ -209,9 +219,10 @@ func ReverseCharsOnto(l, rest Chars) Chars {
 	}
 	l = ReverseChars(l)
 	if rest.s != "" {
-		x := &ext{back: l.x != nil, next: rest}
-		x.used.Store(-1)
-		l.x = x
+		t := &tied{rest: rest}
+		t.back, t.next = l.x != nil, &t.rest
+		t.used.Store(-1)
+		l.x = &t.ext
 	}
 	return l
 }
