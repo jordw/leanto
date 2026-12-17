@@ -23,6 +23,17 @@ def smallLog (s : String) : IO Unit := do
       pure ((st.splitOn "\n").find? (·.startsWith "VmRSS") |>.getD "")
     catch _ => pure ""
   h.putStrLn s!"{s} [{rss}]"
+/-- Human progress on stderr during a long `gen` (flushed per line):
+stdout stays machine-readable (`eval`), and the generated files are
+unaffected. Mirrors the phase lines `smallLog` writes to SMALL_TIME. -/
+def progress (s : String) : IO Unit := do
+  let h ← IO.getStderr
+  h.putStrLn s!"leanto: {s}"
+  h.flush
+
+/-- Milliseconds as `63.4s`, for progress lines. -/
+def secs (ms : Nat) : String := s!"{ms / 1000}.{(ms % 1000) / 100}s"
+
 open Lean Meta Elab Command
 
 /-! ## Quoting -/
@@ -128,6 +139,7 @@ partial def tyOf (t : Expr) : MetaM Ty := do
   let t ← whnf t
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
+  | ``Float => throwError "Float is not supported (no exact host twin): use Nat or Int (for money, integer cents)"
   | ``Nat => return .nat | ``Int => return .int | ``String => return .str | ``Char => return .char
   | ``UInt8 => return .u 8 | ``UInt16 => return .u 16 | ``UInt32 => return .u 32 | ``UInt64 => return .u 64
   | ``Array => return .arr (← tyOf t.appArg!)

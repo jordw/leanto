@@ -186,6 +186,16 @@ def tyVar (n : Name) : String :=
   (([("α", "A"), ("β", "B"), ("γ", "C"), ("δ", "D"), ("ε", "E"), ("ι", "I"), ("κ", "K"), ("π", "P"), ("ρ", "R"), ("σ", "S"), ("τ", "T")] :
     List (String × String)).lookup s).getD (clean n)
 
+def reservedTypeNames : List String :=
+  ["Array", "BigInt", "Boolean", "Date", "Error", "Function", "JSON", "Map", "Math", "Number", "Object",
+   "Promise", "Proxy", "RegExp", "Set", "String", "Symbol", "WeakMap", "WeakSet"]
+/-- A user type's name, renamed with `_` when it would shadow a built-in
+the generated module itself uses (`Date`, `RegExp`, …), matching the
+other printers' collision rule (Go/Java/Python/Rust rename theirs). -/
+def dataTypeName (c : Name) : String :=
+  let n := c.getString!
+  if reservedTypeNames.contains n then n ++ "_" else n
+
 partial def tsType (t : Expr) : MetaM String := do
   let t ← whnfR (noId t)
   let args := t.getAppArgs
@@ -204,8 +214,8 @@ partial def tsType (t : Expr) : MetaM String := do
   | some ``Set => return s!"rt.Set<{← tsType args[0]!}>"
   | some c =>
     let args ← typeArgs t
-    if args.isEmpty then return c.getString!
-    return s!"{c.getString!}<{", ".intercalate (← args.mapM tsType)}>"
+    if args.isEmpty then return dataTypeName c
+    return s!"{dataTypeName c}<{", ".intercalate (← args.mapM tsType)}>"
   | none =>
     if t.isFVar then return tyVar (← t.fvarId!.getUserName)
     throwError "no TypeScript type for{indentExpr t}"
@@ -259,17 +269,20 @@ def declType (st : St) (c : Name) : MetaM String := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ""
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
     (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return tyVar (← x.fvarId!.getUserName)
-  let n := if params.isEmpty then c.getString! else s!"{c.getString!}<{", ".intercalate params}>"
+  let n := if params.isEmpty then dataTypeName c else s!"{dataTypeName c}<{", ".intercalate params}>"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do tsType (← inferType y)
       return (name, (fs.zip ts).map fun ((f, _), t) => s!"readonly {f}: {t}")
+  -- the JSON codec internals (Leanto.Small.Json.* are types, not API):
+  -- other helpers are already unexported functions, types should be too
+  let exp := if (c.toString.splitOn ".").take 3 == ["Leanto", "Small", "Json"] then "" else "export "
   match shapeOf ti with
-  | .enum => return s!"export type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
-  | .struct => return s!"export interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
+  | .enum => return s!"{exp}type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
+  | .struct => return s!"{exp}interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
   | _ =>
     let cs := ctors.map fun (c, fs) => s!"  | \{ {"; ".intercalate (s!"readonly tag: {quote c}" :: fs)} }"
-    return s!"export type {n} =\n{"\n".intercalate cs};\n"
+    return s!"{exp}type {n} =\n{"\n".intercalate cs};\n"
 
 def cfgOf (st : St) : Cfg where
   D := st.types.toList.map fun t =>
@@ -371,6 +384,7 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
       let mut pf := mkConst ``True.intro
       let starts := (List.range ((elems.size + chunk - 1) / chunk)).map (· * chunk)
       for i in starts.reverse do
+        progress s!"{as}: hasJS chunk {i / chunk + 1}/{starts.length} ({elems.size} functions)..."
         let k := min chunk (elems.size - i)
         let okk := mkApp4 (mkConst ``okUpTo) C names (toExpr k) (tail i)
         let n := kb ++ (`chunk).appendIndexAfter i

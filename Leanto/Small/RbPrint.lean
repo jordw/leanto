@@ -33,7 +33,12 @@ def snake (s : String) : String :=
 def constant (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
 
 /-- A type's name: `Rt` is the runtime's. -/
-def typeName (s : String) : String := let s := constant s; if s == "Rt" then "Rt_" else s
+def reservedTypeNames : List String :=
+  ["Array", "Class", "Comparable", "Date", "Encoding", "Enumerable", "FalseClass", "Float", "Hash", "Integer",
+   "MatchData", "Module", "NilClass", "Numeric", "Object", "Range", "Regexp", "String", "Struct", "Symbol", "Time", "TrueClass"]
+/-- A type's name: `Rt` is the runtime's, and a built-in class name gets
+`_` (`Date` would shadow Ruby's own inside the module). -/
+def typeName (s : String) : String := let s := constant s; if s == "Rt" || reservedTypeNames.contains s then s ++ "_" else s
 
 def keywords : List String :=
   ["alias", "and", "begin", "break", "case", "class", "def", "defined", "do", "else", "elsif", "end", "ensure", "false", "for",
