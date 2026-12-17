@@ -2277,3 +2277,34 @@ the code in the branches changes its variable and uses the part again. Of 35 gen
 (`CorpusHard.Text.Csv`, `CorpusHard.Text.Expr`, `Examples.Consent`, `Examples.Paxos`), each by a line `head = a[0]` or
 `tail = a2[1]` and its uses. Not understood: why exactly one test is fine and two are not (a guess: the
 binder's merge at `continue` in a loop).
+
+## 2026-12-17: removing the old compiler
+
+`leanto gen` is now the small core alone; Leanto/Lower*, the IR, the six old
+backends, Fixtures/, Correctness/, demo/ and the old test trees are deleted.
+runtime/ stays: Leanto/Runtime quotes it, and tests/runtime-quotes checks the
+quotes. What moving the tests over found:
+
+- The new Go printer was not gofmt-clean. gofmt leaves out the spaces around
+  some binary operators: those in an argument of a call with more than one
+  argument (`f("a"+b, c)`), and the tighter operator where precedences mix
+  (`s*k + c`). It also rewrites bulleted lists in doc comments. The Go lane
+  ran `gofmt -w`, which fixed the output before checking it, so only billing
+  (which runs `gofmt -l`) showed it. The printer now marks operators,
+  argument lists, parentheses and composite literals while it writes, and
+  applies go/printer's rule (`cutoff`, `walkBinary`) to the whole file; the
+  lanes fail on any gofmt difference. The other printers share `paren` with
+  Go, so the marked version is Go's own (`gparen`): the first try leaked
+  markers into Ruby.
+- `include_str` does not make Lake rebuild a module when the included file
+  changes: a changed template in templates/ is not in leanto until
+  Leanto/Scaffold.lean is rebuilt.
+- The new compiler does not translate `Array.sum` (it is a `foldr`), and does
+  not treat `Nat53` as a plain number; the init template uses `foldl` and
+  `Nat`.
+- Not carried over, for now: consent's `leanto vectors` decision tests, the
+  contract and explore-record end-to-end tests (tests/contract), the demo
+  site, fuzzing, the corpus measurement, the Kani proofs of the old Rust
+  runtime, and the API snapshots. The release scripts (bin/release,
+  release.yml, verify-release) still call the deleted bin/gen and are to be
+  rewritten for 0.8.

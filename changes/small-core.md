@@ -1,8 +1,8 @@
 ---
 section: Added
 ---
-- A second compiler, `leanto-small gen <Module> --to ts|rb|py|go|java|rs --out
-  <dir>`, beside `leanto gen`, which is unchanged. It accepts a small set of
+- A new compiler behind `leanto gen <Module> --to ts|rb|py|go|java|rs --out
+  <dir>` (it replaces the old one: see Breaking). It accepts a small set of
   operations (Leanto/Small/Core.lean) and writes a module only when every
   exported function has a proof, checked by Lean's kernel, that the code
   returns what the Lean returns. What the proofs assume is listed in
