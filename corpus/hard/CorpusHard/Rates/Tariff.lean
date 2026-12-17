@@ -1,6 +1,5 @@
 import Leanto
-import Std.Data.HashMap
-import Std.Data.TreeMap
+import Small.Lib
 
 /-! # Rates: the parcel tariff (hard corpus, program 21)
 
@@ -9,11 +8,11 @@ multiplier, plus a surcharge for the service. The tariff sheet has three
 tables, and each has its own shape:
 
 * **Weight brackets** are ordered by their upper limit (grams), in a
-  `TreeMap`, so the bracket of a weight is the first limit at or above it.
+  `Map`, so the bracket of a weight is the first limit at or above it.
   A parcel above the last limit is not carried (`none`), never priced at the
   top bracket.
 * **Zone multipliers** are per destination zone, in basis points (10000 is
-  1.0), in a `HashMap`. An unknown zone is refused, not priced at 1.0.
+  1.0), in a `Map`. An unknown zone is refused, not priced at 1.0.
 * **Service surcharges** are per service, in cents, in a list: a service the
   sheet does not name has no surcharge and is refused.
 
@@ -26,16 +25,16 @@ none: one refused parcel refuses the batch, and the refusal names the parcel.
 
 namespace Tariff
 
-open Std
+open Small (Map Set)
 
 /-- The base charge per weight bracket, by the bracket's upper limit in grams. -/
-def brackets : TreeMap Nat Nat :=
-  TreeMap.ofList ([(500, 350), (1000, 480), (2000, 640), (5000, 1020), (10000, 1590),
+def brackets : Map Nat Nat :=
+  Map.ofList ([(500, 350), (1000, 480), (2000, 640), (5000, 1020), (10000, 1590),
     (20000, 2480), (30000, 3290)] : List (Nat × Nat))
 
 /-- The zone multipliers, in basis points. -/
-def zones : HashMap String Nat :=
-  HashMap.ofList [("local", 10000), ("regional", 12500), ("national", 16000),
+def zones : Map String Nat :=
+  Map.ofList [("local", 10000), ("regional", 12500), ("national", 16000),
     ("remote", 21000)]
 
 /-- The service surcharges, in cents. -/

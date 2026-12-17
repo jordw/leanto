@@ -1,5 +1,5 @@
 import Leanto
-import Std.Data.HashSet
+import Small.Lib
 import CorpusHard.Calendar.Recur
 
 /-! # Calendar: business days and settlement (hard corpus, program 14)
@@ -8,7 +8,7 @@ Payments and deliveries settle on business days: Monday to Friday, and not a
 public holiday. A settlement date is "the trade date plus `n` business days",
 and a settlement that falls on a non-business day moves forward, never back.
 Holidays are kept as day numbers (see `CorpusHard.Calendar.Recur`) in a
-`HashSet`, so a membership test is cheap and the list can be long.
+`Set`, so a membership test is cheap and the list can be long.
 
 Business rules:
 
@@ -29,7 +29,8 @@ Dates are returned as (year, month, day) with the same validity rules as
 
 namespace Business
 
-open Std Recur
+open Small (Map Set)
+open Recur
 
 /-- The (year, month, day) of a day number: the inverse of `dayNumber`, by the
 civil-calendar algorithm (days counted from 0000-03-01). -/
@@ -45,15 +46,15 @@ def civilOf (z : Nat) : Nat × Nat × Nat :=
   (if m ≤ 2 then y + 1 else y, m, d)
 
 /-- The holidays as a set of day numbers. -/
-def holidaySet (holidays : List Nat) : HashSet Nat :=
+def holidaySet (holidays : List Nat) : Set Nat :=
   holidays.foldl (fun s h => s.insert h) {}
 
 /-- Whether a day number is a business day under a holiday set. -/
-def isBusinessNumber (hol : HashSet Nat) (n : Nat) : Bool :=
+def isBusinessNumber (hol : Set Nat) (n : Nat) : Bool :=
   weekdayOfNumber n < 5 && !hol.contains n
 
 /-- Walks forward from `cur`, counting `left` business days, with `fuel` steps. -/
-def walk (hol : HashSet Nat) : Nat → Nat → Nat → Option Nat
+def walk (hol : Set Nat) : Nat → Nat → Nat → Option Nat
   | 0, _, _ => none
   | fuel + 1, cur, left =>
     if left == 0 then some cur
@@ -100,7 +101,7 @@ invalid. -/
 
 /-- The first business day number at or after `n`, searching at most `fuel`
 days. -/
-def firstFrom (hol : HashSet Nat) : Nat → Nat → Option Nat
+def firstFrom (hol : Set Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | fuel + 1, n => if isBusinessNumber hol n then some n else firstFrom hol fuel (n + 1)
 

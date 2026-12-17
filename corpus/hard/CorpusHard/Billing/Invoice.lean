@@ -1,5 +1,5 @@
 import Leanto
-import Std.Data.TreeMap
+import Small.Lib
 
 /-! # Billing: invoice totals (hard corpus, program 2)
 
@@ -17,14 +17,14 @@ per line (each line's tax is a whole cent) or once on the sum of its taxable
 amounts. The two differ by a few cents on a large invoice, and a product
 chooses one. Both are computed here, and the difference is reported.
 
-Rates live in a `TreeMap` keyed by jurisdiction code, so their iteration order
+Rates live in a `Map` keyed by jurisdiction code, so their iteration order
 is the key order in every language. A jurisdiction with no table is an error,
 not a zero rate.
 -/
 
 namespace Invoice
 
-open Std
+open Small (Map Set)
 
 /-- The tax classes. -/
 inductive TaxClass where
@@ -53,8 +53,8 @@ def Rates.of (r : Rates) : TaxClass → Nat
   | .zero => 0
 
 /-- The rate tables, by jurisdiction code. -/
-def tables : TreeMap String Rates :=
-  TreeMap.ofList ([
+def tables : Map String Rates :=
+  Map.ofList ([
     ("AU", ⟨1000, 500⟩),
     ("DE", ⟨1900, 700⟩),
     ("GB", ⟨2000, 500⟩),
@@ -177,7 +177,7 @@ def checkLine (l : Line) : Except String Line :=
 @[leanto] def known (jurisdiction : String) : Bool :=
   (tables.get? jurisdiction).isSome
 
-/-- The number of rate tables in the rates `TreeMap`. -/
+/-- The number of rate tables in the rates `Map`. -/
 @[leanto] def tableCount : Nat := tables.size
 
 /-- The first jurisdiction code (in key order) whose standard rate is at

@@ -1,6 +1,5 @@
 import Leanto
-import Std.Data.TreeSet
-import Std.Data.HashMap
+import Small.Lib
 
 /-! # Policy: role-based access control (hard corpus, program 11)
 
@@ -30,7 +29,7 @@ name it does not cover.
 
 namespace Rbac
 
-open Std
+open Small (Map Set)
 
 /-- A grant or a deny: the permission pattern it names. -/
 structure Rule where
@@ -79,7 +78,7 @@ def reachesItself (inherits : List (String × String)) (role : String) : Bool :=
 /-- A map from each role to the number of its direct grants, for a report.
 Looked up by role name; roles with no grants are absent (0). -/
 @[leanto] def grantCount (rules : List (String × Rule)) (role : String) : Nat :=
-  let m : HashMap String Nat := rules.foldl (fun m (r, rule) =>
+  let m : Map String Nat := rules.foldl (fun m (r, rule) =>
     if rule.deny then m else m.insert r (m.getD r 0 + 1)) {}
   m.getD role 0
 

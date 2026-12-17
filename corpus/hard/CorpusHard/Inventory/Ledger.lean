@@ -1,7 +1,5 @@
 import Leanto
-import Std.Data.HashMap
-import Std.Data.HashSet
-import Std.Data.TreeMap
+import Small.Lib
 
 /-! # Inventory: the stock ledger (hard corpus, program 4)
 
@@ -17,7 +15,7 @@ Business rules:
   would drive some SKU negative, so the host can refuse the batch.
 * Balances are per SKU. The ledger is read in order, so a receipt after an
   issue can cover it only once it is posted.
-* A reconciliation report lists discrepancies in SKU order (a `TreeMap`),
+* A reconciliation report lists discrepancies in SKU order (a `Map`),
   so two runs print the same lines.
 
 Entries are wire rows: (SKU, kind, quantity) with kind `receipt`, `issue` or
@@ -26,7 +24,7 @@ Entries are wire rows: (SKU, kind, quantity) with kind `receipt`, `issue` or
 
 namespace Ledger
 
-open Std
+open Small (Map Set)
 
 /-- The kind of a ledger row. -/
 inductive Kind where
@@ -63,7 +61,7 @@ def parseRows (wire : List (String × String × Int)) : Option (List Row) :=
   if rows.length == wire.length then some rows else none
 
 /-- The on-hand quantities after the rows, per SKU. -/
-def balancesOf (rows : List Row) : HashMap String Int :=
+def balancesOf (rows : List Row) : Map String Int :=
   rows.foldl (fun m r => m.insert r.sku (m.getD r.sku 0 + r.delta)) {}
 
 /-- The on-hand quantity of one SKU after the wire rows (zero if the SKU is
@@ -79,7 +77,7 @@ use `onHandChecked`. -/
 
 /-- The index (0-based) of the first row after which some SKU is negative, or
 none if the ledger never goes negative. Rows are applied in order. -/
-def firstNegativeFrom (m : HashMap String Int) (i : Nat) : List Row → Option Nat
+def firstNegativeFrom (m : Map String Int) (i : Nat) : List Row → Option Nat
   | [] => none
   | r :: rs =>
     let now := m.getD r.sku 0 + r.delta
@@ -94,7 +92,7 @@ def firstNegativeFrom (m : HashMap String Int) (i : Nat) : List Row → Option N
 
 /-- The number of distinct SKUs in the ledger. -/
 @[leanto] def skuCount (wire : List (String × String × Int)) : Nat :=
-  let skus : HashSet String := wire.foldl (fun s (sku, _, _) => s.insert sku) {}
+  let skus : Set String := wire.foldl (fun s (sku, _, _) => s.insert sku) {}
   skus.size
 
 /-- A count against the ledger: a discrepancy per SKU whose count differs from
@@ -103,7 +101,7 @@ a balance of zero. -/
 @[leanto] def discrepancies (wire : List (String × String × Int)) (counted : List (String × Int)) : Option (List (String × Int)) := do
   let rows ← parseRows wire
   let bal := balancesOf rows
-  let mut diffs : TreeMap String Int := {}
+  let mut diffs : Map String Int := {}
   for (sku, n) in counted do
     let d := n - bal.getD sku 0
     if d != 0 then
