@@ -2031,6 +2031,42 @@ file in `archive/` covering their period, and update the links above.
   `sint*_correct` theorems of `TS.lean` and `Java.lean`. Still not covered:
   `sintShift` at the `Int8` level (`a <<< b`), and `toNat`.
 
+## 2026-12-17: the small core in the package, and what its first users found
+
+`leanto-small gen` (Leanto/Small/Gen.lean) is beside `leanto gen`. One
+translation and one proof serve six languages: Lean's kernel checks, for each
+function it writes, that the code's evaluation is the Lean function's value.
+
+**Assumed, not proved.** That each language runs the code forms and the
+operations as Leanto/Small/JS.lean and the `*Ops.lean` files say; the printers;
+the checks of what a host passes in; `jsonTokens` and `jsonQuote`, which are
+defined in Lean (Leanto/Small/JsonText.lean) and tested; Go's rt/chars.go,
+rt/rt.go and Rust's lists. `Small/<lang>/check.sh` compares the operations and
+the samples with Lean's answers in each language.
+
+**JSON.** With the tokens in Lean too, Python and Ruby were 10 to 95 times
+slower than the first compiler's codecs; with two native operations, joins in
+pairs and no copies, 5 to 8 times on 1.2 MB, TypeScript 2.6 times. Go, Java and
+Rust are not measured.
+
+**Found by trying it on real rules** (13,000 host runs agreed with Lean):
+- Go had no place for the text of an `Int` in JSON: the part to name first was
+  behind an instance (Small/Fixtures/NegativeJson.lean).
+- `gen` of a second module into the same `--out` removed the first one's files.
+  The manifest now names each file's modules. A type that two modules use is
+  still written twice.
+- A type called `Copy` was refused in Rust (Small/Fixtures/Names.lean has 58
+  such names).
+- `gen` took minutes when a `do` step was a search in a table (the step was run
+  to see whether it fails), and never ended when two long functions were
+  compared to share a helper.
+- pyright never finished on one loop whose branches narrow three variables.
+
+**Open.** `toUpper`/`toLower` and `<=` on strings in a sort are refused with
+errors that do not say what to write instead; `Nat53` is a structure in the
+output, not a plain number; numbers in JSON are strings of digits only; the Go
+output is about 1.5 times slower than the first compiler's.
+
 ## 2026-12-12: the unrecursion loop, machine side (partial)
 
 `Correctness/Passes/UnrecurseLoop.lean` models the loop `Leanto.IR.unrecurse`

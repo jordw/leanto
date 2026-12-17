@@ -118,15 +118,15 @@ There are two questions to ask about a generated function.
    before writing the module. A successful translation alone says nothing
    about which business requirements you specified.
 
-The proof connects the Lean definition to a [small core](Small/Core.lean)
-and then to a [model of target execution](Small/ToJSProof.lean) for
+The proof connects the Lean definition to a [small core](Leanto/Small/Core.lean)
+and then to a [model of target execution](Leanto/Small/ToJSProof.lean) for
 inputs that represent valid Lean values. We still trust the printers to
 emit the modeled code and the runtime and host language to behave as
 modeled. We compare generated programs with Lean's answers in
 [conformance tests](Small/SampleVectors.lean).
 
 The generator supports a subset of Lean. For example, use a fold or
-recursion for a `for` loop and [Small.Map or Small.Set](Small/Lib.lean)
+recursion for a `for` loop and [Leanto.Map or Leanto.Set](Leanto/Small/Lib.lean)
 for collections. User-defined recursive data types aren't supported yet.
 See [Paxos](Examples/Paxos.lean) and [Raft](Examples/Raft.lean) for larger
 state machines written in this style.
