@@ -1,3 +1,0 @@
-pub fn fnv1a(s: &str) -> u32
-pub fn bucket(flag: String, user_id: &str) -> Nat
-pub fn in_rollout(flag: String, user_id: &str, percent: &Nat) -> bool

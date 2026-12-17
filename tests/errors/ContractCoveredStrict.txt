@@ -1,3 +1,0 @@
-error: --require-spec: 1 public function(s) without a proved spec:
-  Fixtures.ContractCovered.clampLow (Fixtures/ContractCovered.lean:11): tested only
-

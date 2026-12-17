@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Small/Fixtures in all six languages: generated (two modules into one
+# directory too: the second keeps the first's files) and compiled with each
+# language's strictest checks. In the dev image: tests/lanes/fixtures.sh, or
+#   bin/dev bash Small/fixtures.sh [<scratch dir>]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
+rm -rf "$out/gen"; mkdir -p "$out/gen"
+(cd dev && lake build -q Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey)
+gen() { (cd dev && lake exe leanto --root .. gen "$@" > /dev/null); }
+for l in ts py rb go java rs; do
+  for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m --to $l --out "$out/gen/$l"; done
+  grep -q "Small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "Small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
+    { echo "$l: the second module's gen removed the first's files"; exit 1; }
+  gen Small.Fixtures.Names --to $l --out "$out/gen/names_$l" --no-codecs
+done
+cd "$out/gen"
+for p in "" names_; do
+  (cd ${p}ts && echo '{"type":"module"}' > package.json &&
+    sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
+  (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 300 pyright > /dev/null && timeout 300 mypy --strict --no-incremental .)
+  (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
+  (cd ${p}go && go vet ./...)
+  (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
+  (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" cargo check -q)
+done
+echo "fixtures: six languages generated and compiled"

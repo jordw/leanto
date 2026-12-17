@@ -27,8 +27,8 @@ fi
 
 echo "== billing: generate TypeScript and Ruby (gen/ts, gen/rb)"
 rm -rf gen
-lake exe leanto-small gen Billing --to ts --out gen/ts > /dev/null
-lake exe leanto-small gen Billing --to rb --out gen/rb > /dev/null
+lake exe leanto gen Billing --to ts --out gen/ts > /dev/null
+lake exe leanto gen Billing --to rb --out gen/rb > /dev/null
 
 echo "== billing: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/billing.json
@@ -41,10 +41,10 @@ fi
 
 echo "== billing: generate$(on py && echo ' Python')$(on java && echo ' Java')$(on go && echo ' Go')$(on rs && echo ' Rust')"
 rm -rf .lake/conf check/rs/gen
-if on py; then lake exe leanto-small gen Billing --to py --out .lake/conf/pygen > /dev/null; fi
-if on java; then lake exe leanto-small gen Billing --to java --out .lake/conf/java > /dev/null; fi
-if on go; then lake exe leanto-small gen Billing --to go --out .lake/conf/go > /dev/null; fi
-if on rs; then lake exe leanto-small gen Billing --to rs --out check/rs/gen > /dev/null; fi
+if on py; then lake exe leanto gen Billing --to py --out .lake/conf/pygen > /dev/null; fi
+if on java; then lake exe leanto gen Billing --to java --out .lake/conf/java > /dev/null; fi
+if on go; then lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null; fi
+if on rs; then lake exe leanto gen Billing --to rs --out check/rs/gen > /dev/null; fi
 
 echo "== billing: TypeScript (tsc strict, schema check, conformance)"
 tsc -p tsconfig.json
@@ -66,7 +66,7 @@ fi
 if on java; then
   echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
   javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
-    $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/java/Json.java
+    $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../Small/java/Json.java
   java -cp .lake/conf/jout Conformance vectors/billing.json
 fi
 

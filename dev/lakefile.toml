@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "Correctness", "leanto-explore", "leanto-kit", "leanto-ir-eval"]
+defaultTargets = ["Small", "Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
 
 [[require]]
 name = "leanto"
@@ -19,21 +19,12 @@ name = "Examples"
 srcDir = ".."
 globs = ["Examples", "Examples.+"]
 
-# Test inputs: every module under Fixtures/, by glob (the same 61 modules
-# the hand list of roots built), so a new fixture needs no line here. The
-# root `Fixtures` (generated into tests/<lang>/gen) imports Examples and the
-# fixtures every language is tested on; a new one is imported there
-# (Fixtures.lean merges with merge=union, .gitattributes). The others are
-# inputs bin/test generates or checks on their own: Fixtures.Unsupported
-# holds expected errors, Fixtures.ModuleClash(.Root) modules that would share
-# a generated file, Fixtures.Explore the checks of @[leanto_explore],
-# Fixtures.SpecCheck the expected `#leanto_check_specs` problems,
-# Fixtures.PyOnly, Fixtures.JavaTypeVars and Fixtures.Plain* one language's
-# cases.
+# Inputs of the tests of the commands other than gen: the explorer
+# (tests/explore) and gen's writing rules and contracts (tests/genout).
 [[lean_lib]]
 name = "Fixtures"
 srcDir = ".."
-globs = ["Fixtures", "Fixtures.+"]
+globs = ["Fixtures.+"]
 
 [[lean_lib]]
 name = "Specs"
@@ -52,49 +43,11 @@ name = "Proofs"
 srcDir = ".."
 globs = ["Proofs.+"]
 
-# Proofs about leanto itself (Correctness/Basic.lean): the IR evaluator, the
-# passes, translation validation, the runtimes' arithmetic against Lean.
-# tests/correctness/run.sh (build lane) refuses sorry/axiom and stale quotes.
-[[lean_lib]]
-name = "Correctness"
-srcDir = ".."
-globs = ["Correctness.+"]
-
 # The explorer, over the example models (Examples.Explore.*).
 [[lean_exe]]
 name = "leanto-explore"
 srcDir = ".."
 root = "Explore"
-
-# The Lean-computed vectors through the Core IR evaluator (tests/ir/Eval.lean,
-# proposals/ir-eval.md): `lake exe leanto-ir-eval ../tests/vectors/replay.json`.
-[[lean_exe]]
-name = "leanto-ir-eval"
-srcDir = ".."
-root = "tests.ir.Eval"
-supportInterpreter = true
-
-# The TypeScript syntax tree against the old printer and against TypeScript's
-# own parser (tests/target-ts/, proofs-0.8 link 3).
-[[lean_exe]]
-name = "leanto-target-ts"
-srcDir = ".."
-root = "tests.«target-ts».Main"
-supportInterpreter = true
-
-[[lean_exe]]
-name = "leanto-target-ts-conform"
-srcDir = ".."
-root = "tests.«target-ts».Conformance"
-supportInterpreter = true
-
-# The VERINA corpus through the evaluator (tests/ir/Corpus.lean; corpus/README.md):
-# `lake exe leanto-corpus-eval ../corpus/manifest.json ../corpus/vectors`.
-[[lean_exe]]
-name = "leanto-corpus-eval"
-srcDir = ".."
-root = "tests.ir.Corpus"
-supportInterpreter = true
 
 # The measurement corpus (corpus/README.md): not a default target and not
 # imported by Examples, so `lake build` and the snapshots ignore it.
@@ -119,7 +72,7 @@ name = "leanto-kit"
 srcDir = ".."
 root = "Kit"
 
-# Tests of the small core (Leanto/Small): not a default target.
+# Tests of the compiler (Leanto/Small): its operations, samples and fixtures.
 [[lean_lib]]
 name = "Small"
 srcDir = ".."

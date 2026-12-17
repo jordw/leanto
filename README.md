@@ -275,13 +275,13 @@ approved contract as a change to the requirements.
 
 Run the examples from the repository root with Docker running. The first
 command builds the development image, the examples and the experimental
-`leanto-small` generator.
+`leanto` generator.
 
 ```sh
-bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto-small
-bin/dev --dev lake exe leanto-small gen Examples.Cart \
+bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto
+bin/dev --dev lake exe leanto gen Examples.Cart \
   --to ts --out ../.lake/readme-cart/ts --no-codecs
-bin/dev --dev lake exe leanto-small gen Examples.FeatureFlags \
+bin/dev --dev lake exe leanto gen Examples.FeatureFlags \
   --to ts --out ../.lake/readme-rollout \
   --proofs Specs.FeatureFlags Proofs.FeatureFlags
 ```
@@ -305,7 +305,7 @@ There are two questions to ask about a generated function.
    comments. Add `--require-spec=all` to require every public function to
    have a specification and every associated specification to be proved.
 2. **Does the translation preserve the Lean function?** On this branch,
-   `leanto-small` constructs a proof for each exported function, even
+   `leanto` constructs a proof for each exported function, even
    without `--proofs`. If it can't prove a translation, generation fails
    before writing the module. A successful translation alone says nothing
    about which business requirements you specified.
@@ -327,7 +327,7 @@ state machines written in this style.
 
 The [v0.7.3 release](https://github.com/jordw/leanto/releases/tag/v0.7.3)
 uses Lean v4.36.0 and ships the earlier `leanto` generator. Its translation
-checks and supported features differ from `leanto-small`. The
+checks and supported features differ from `leanto`. The
 [installation guide](docs/guide.md#quick-start-leanto-init) covers the
 released workflow. Review [init.sh](init.sh) before running the installer
 in your project.

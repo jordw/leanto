@@ -25,12 +25,12 @@ fi
 
 echo "== refund: generate TypeScript, Ruby, Python, Java, Go and Rust (gen/ts, gen/rb, gen/py/logic, gen/java, gen/go, gen/rs)"
 rm -rf gen
-lake exe leanto-small gen Refund.Workflow --to ts --out gen/ts > /dev/null
-lake exe leanto-small gen Refund.Workflow --to rb --out gen/rb > /dev/null
-lake exe leanto-small gen Refund.Workflow --to py --out gen/py/logic > /dev/null
-lake exe leanto-small gen Refund.Workflow --to java --out gen/java > /dev/null
-lake exe leanto-small gen Refund.Workflow --to go --out gen/go > /dev/null
-lake exe leanto-small gen Refund.Workflow --to rs --out gen/rs > /dev/null
+lake exe leanto gen Refund.Workflow --to ts --out gen/ts > /dev/null
+lake exe leanto gen Refund.Workflow --to rb --out gen/rb > /dev/null
+lake exe leanto gen Refund.Workflow --to py --out gen/py/logic > /dev/null
+lake exe leanto gen Refund.Workflow --to java --out gen/java > /dev/null
+lake exe leanto gen Refund.Workflow --to go --out gen/go > /dev/null
+lake exe leanto gen Refund.Workflow --to rs --out gen/rs > /dev/null
 
 echo "== refund: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/refund.json

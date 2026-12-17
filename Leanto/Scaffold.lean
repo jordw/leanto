@@ -22,8 +22,7 @@ parent of the current directory when that is a Lake project):
 
 then builds the project, generates the code, runs `leanto check` and
 prints what to do next. The templates are in `templates/` (embedded here,
-so the release binary carries them). The scripts run `leanto-<lang>`, the
-command with the host's language only, so a host builds one backend.
+so the release binary carries them). The scripts run `leanto gen`.
 
 Run again at any time. Two kinds of file:
 - **the user's**: the Lean sources, specs and proofs. Created when missing,
@@ -216,7 +215,7 @@ def defaultOut : String → String
   | "java" => "src/generated/java" | _ => "gen/logic"
 
 /-- The command with this host's language only (lakefile.toml). -/
-def Config.exe (c : Config) : String := s!"leanto-{c.lang}"
+def Config.exe (_ : Config) : String := "leanto"
 
 /-- `out` as seen from `dir` (both relative to the host). -/
 def Config.outFromDir (c : Config) : String :=
@@ -230,8 +229,7 @@ def shQuote (s : String) : String :=
   else "'" ++ s.replace "'" "'\\''" ++ "'"
 
 def Config.genOpts (c : Config) : String :=
-  if c.lang == "ts" && c.tsImports != "ts" then s!" --ts-imports {c.tsImports}"
-  else if c.lang == "go" then s!" --module {shQuote c.goModule}{if c.goInHost then " --no-go-mod" else ""}"
+  if c.lang == "go" then s!" --module {shQuote c.goModule}{if c.goInHost then " --no-go-mod" else ""}"
   else if c.lang == "java" && !c.javaPackage.isEmpty then s!" --package {c.javaPackage}"
   else ""
 
