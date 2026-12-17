@@ -1,5 +1,5 @@
 import Leanto
-import Leanto.Small.Lib
+import Std.Data.HashSet
 
 /-!
 # Observed-remove set (OR-Set)
@@ -20,6 +20,9 @@ grouping of the merges.
 `run` is a cluster driven by a list of operations (adds, removes and merges
 between replicas), so that the generated code can be compared run for run
 with Lean.
+
+Written as a Lean programmer would write it, not to fit leanto's current
+subset.
 -/
 
 namespace Examples.ORSet
@@ -31,29 +34,14 @@ counter at the time. -/
 @[leanto] structure Tag where
   replica : ReplicaId
   counter : Nat
-  deriving DecidableEq, Repr
-
-/-- Tags in order: by replica, then by counter. -/
-def Tag.lt (a b : Tag) : Bool := a.replica < b.replica || (a.replica == b.replica && a.counter < b.counter)
-
-instance : Leanto.Key Tag where
-  lt := Tag.lt
-  trans {a b c} h h' := by
-    obtain ⟨a, a'⟩ := a; obtain ⟨b, b'⟩ := b; obtain ⟨c, c'⟩ := c
-    simp only [Tag.lt, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at *
-    unfold ReplicaId at *; omega
-  irrefl := by simp [Tag.lt]
-  total {a b} h h' := by
-    obtain ⟨a, a'⟩ := a; obtain ⟨b, b'⟩ := b
-    simp only [Tag.lt, Bool.or_eq_false_iff, Bool.and_eq_false_imp, decide_eq_false_iff_not, beq_iff_eq, Tag.mk.injEq] at *
-    unfold ReplicaId at *; omega
+  deriving BEq, Hashable, ReflBEq, LawfulBEq, DecidableEq, Repr
 
 /-- The replicated state. -/
 @[leanto] structure State where
   /-- Every add observed: the element and the add's tag. -/
-  adds : Leanto.Set (String × Tag) := {}
+  adds : Std.HashSet (String × Tag) := {}
   /-- The observed adds that were removed (tombstones). -/
-  removed : Leanto.Set (String × Tag) := {}
+  removed : Std.HashSet (String × Tag) := {}
 
 /-- A replica: its id, the counter of its next tag, and its state. -/
 @[leanto] structure Replica where
@@ -72,8 +60,8 @@ instance : Leanto.Key Tag where
 @[leanto] def State.contains (s : State) (e : String) : Bool :=
   s.adds.any fun x => x.1 == e && !s.removed.contains x
 
-@[leanto] def State.elements (s : State) : Leanto.Set String :=
-  Leanto.Set.ofList ((s.adds \ s.removed).toList.map (·.1))
+@[leanto] def State.elements (s : State) : Std.HashSet String :=
+  Std.HashSet.ofList ((s.adds \ s.removed).toList.map (·.1))
 
 @[leanto] def Replica.init (id : ReplicaId) : Replica := { id }
 

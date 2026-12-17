@@ -4,11 +4,11 @@ import Examples.Semver
 import Examples.Validators
 import Examples.FeatureFlags
 import Examples.Paxos
-import Examples.Raft
-import Examples.ORSet
+import Small.Samples.Raft
+import Small.Samples.ORSet
 /-! Lean's own answers for the samples, as JSON: rows `[function, [arguments], result]`, and whole runs of
 the consent workflow. Nat and Int are strings. -/
-open Lean Examples
+open Lean Examples Small.Samples
 def nat (n : Nat) : Json := .str (toString n)
 def int (n : Int) : Json := .str (toString n)
 def opt (f : α → Json) : Option α → Json | none => .null | some x => f x

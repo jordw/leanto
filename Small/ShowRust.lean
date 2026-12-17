@@ -2,9 +2,9 @@ import Leanto.Small.RustPrint
 import Small.Ops
 import Examples.Cart
 import Examples.Paxos
-import Examples.Raft
-import Examples.ORSet
-import Examples.RaftKit
+import Small.Samples.Raft
+import Small.Samples.ORSet
+import Small.Samples.RaftKit
 import Examples.Consent
 import Examples.Money
 import Examples.Semver
@@ -18,7 +18,7 @@ import Examples.FeatureFlags
 #small_rust "../.lake/rust-new/src/semver.rs" Examples.Semver.Version.parse Examples.Semver.Version.toString Examples.Semver.Version.compare Examples.Semver.Range.parse Examples.Semver.Range.test Examples.Semver.satisfies
 #small_rust "../.lake/rust-new/src/validators.rs" Examples.Validators.luhnValid Examples.Validators.luhnCheckDigit Examples.Validators.ibanValid Examples.Validators.ibanCheckDigits Examples.Validators.mod97 Examples.Validators.fitsI8 Examples.Validators.fitsI16 Examples.Validators.fitsI32 Examples.Validators.parseInt64 Examples.Validators.parseI8 Examples.Validators.parseI16 Examples.Validators.parseI32 Examples.Validators.wireCount Examples.Validators.byteChecksum Examples.Validators.frameValid
 #small_rust "../.lake/rust-new/src/consent.rs" Examples.Consent.mkAction Examples.Consent.emailAction Examples.Consent.defaultPolicy Examples.Consent.decideConsent Examples.Consent.stepPhase Examples.Consent.start Examples.Consent.resume
-#small_rust "../.lake/rust-new/src/raft.rs" Examples.Raft.Node.init Examples.Raft.Node.restart Examples.Raft.step Examples.Raft.simulate Examples.Raft.Cluster.electionSafety Examples.Raft.Cluster.logMatching Examples.Raft.Cluster.stateMachineSafety Examples.Raft.Cluster.leaderCompleteness Examples.Raft.Cluster.leaders
-#small_rust "../.lake/rust-new/src/raftkit.rs" Examples.RaftKit.Audit.init Examples.RaftKit.Audit.step Examples.RaftKit.audit Examples.RaftKit.Audit.observed Examples.RaftKit.Audit.conforms Examples.RaftKit.Faults.spec Examples.RaftKit.Faults.none Examples.RaftKit.Faults.names
+#small_rust "../.lake/rust-new/src/raft.rs" Small.Samples.Raft.Node.init Small.Samples.Raft.Node.restart Small.Samples.Raft.step Small.Samples.Raft.simulate Small.Samples.Raft.Cluster.electionSafety Small.Samples.Raft.Cluster.logMatching Small.Samples.Raft.Cluster.stateMachineSafety Small.Samples.Raft.Cluster.leaderCompleteness Small.Samples.Raft.Cluster.leaders
+#small_rust "../.lake/rust-new/src/raftkit.rs" Small.Samples.RaftKit.Audit.init Small.Samples.RaftKit.Audit.step Small.Samples.RaftKit.audit Small.Samples.RaftKit.Audit.observed Small.Samples.RaftKit.Audit.conforms Small.Samples.RaftKit.Faults.spec Small.Samples.RaftKit.Faults.none Small.Samples.RaftKit.Faults.names
 def Leanto.Small.Test.elements (s : Leanto.Set String) : List String := s.toList
-#small_rust "../.lake/rust-new/src/orset.rs" Examples.ORSet.run Examples.ORSet.State.contains Examples.ORSet.State.elements Leanto.Small.Test.elements
+#small_rust "../.lake/rust-new/src/orset.rs" Small.Samples.ORSet.run Small.Samples.ORSet.State.contains Small.Samples.ORSet.State.elements Leanto.Small.Test.elements

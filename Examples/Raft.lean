@@ -1,5 +1,5 @@
 import Leanto
-import Leanto.Small.Lib
+import Std.Data.HashMap
 
 /-!
 # Raft
@@ -19,12 +19,13 @@ reorders packets, crashes and restarts nodes (keeping only persistent state),
 and splits the network into two sides that heal after a while. The checkers
 below it state Raft's safety properties over a run.
 
-The peer maps are `Leanto.Map`s, in key order; the log is an `Array` indexed
-from 1.
+Written the way a Lean programmer would write Raft, not to fit leanto: the
+peer maps are `Std.HashMap`s, the log is an `Array` indexed from 1, merging
+entries is a `do` block with `let mut`. What leanto fails on here is the next
+work.
 -/
 
 namespace Examples.Raft
-open Leanto (Map)
 
 abbrev NodeId := Nat
 abbrev Term := Nat
@@ -79,8 +80,8 @@ def Msg.term : Msg → Term
   heard : Bool := false
   votes : List NodeId := []
   -- leader state, per peer
-  nextIndex : Map NodeId Index := {}
-  matchIndex : Map NodeId Index := {}
+  nextIndex : Std.HashMap NodeId Index := {}
+  matchIndex : Std.HashMap NodeId Index := {}
   deriving Inhabited
 
 @[leanto] inductive Event where
@@ -164,17 +165,16 @@ def onVote (n : Node) (src : NodeId) (term : Term) (granted : Bool) : Node × Li
     if n.votes.length ≥ quorum n then becomeLeader n else (n, [])
   else (n, [])
 
-/-- Add entries after position `i`: an entry already present with the same
-term is kept, the first conflicting one truncates the log there. -/
-def mergeFrom (log : Array Entry) (i : Index) : List Entry → Array Entry
-  | [] => log
-  | e :: es =>
-    match log[i]? with
-    | some old => mergeFrom (if old.term != e.term then (log.extract 0 i).push e else log) (i + 1) es
-    | none => mergeFrom (log.push e) (i + 1) es
-
-def mergeEntries (log : Array Entry) (prev : Index) (entries : Array Entry) : Array Entry :=
-  mergeFrom log prev entries.toList
+/-- Add `entries` after position `prev`: an entry already present with the
+same term is kept, the first conflicting one truncates the log there. -/
+@[leanto_cost_lint "merges a bounded batch of entries into the log; the copy on conflict is inherent to truncating the log there"] def mergeEntries (log : Array Entry) (prev : Index) (entries : Array Entry) : Array Entry := Id.run do
+  let mut log := log
+  for h : k in [0:entries.size] do
+    let e := entries[k]
+    match log[prev + k]? with
+    | some old => if old.term != e.term then log := (log.extract 0 (prev + k)).push e
+    | none => log := log.push e
+  return log
 
 def onAppendEntries (n : Node) (src : NodeId) (term : Term) (prevIndex : Index) (prevTerm : Term)
     (entries : Array Entry) (commit : Index) : Node × List Packet :=
@@ -300,8 +300,11 @@ it leads (clients retry until they find one); with none, it is lost. -/
     { c.apply ((start + k) % n) (.clientRequest s!"c{c.requests}") with requests := c.requests + 1 }
   | none => c
 
-@[leanto] def Cluster.heartbeat (c : Cluster) : Cluster :=
-  (List.range c.nodes.size).foldl (fun c i => c.apply i .heartbeat) c
+@[leanto] def Cluster.heartbeat (c : Cluster) : Cluster := Id.run do
+  let mut c := c
+  for i in [0:c.nodes.size] do
+    c := c.apply i .heartbeat
+  return c
 
 /-- One scheduler step. -/
 @[leanto] def Cluster.tick (cfg : Config) (c : Cluster) : Cluster :=

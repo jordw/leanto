@@ -2,9 +2,9 @@ import Leanto.Small.PyPrint
 import Small.Ops
 import Examples.Cart
 import Examples.Paxos
-import Examples.Raft
-import Examples.ORSet
-import Examples.RaftKit
+import Small.Samples.Raft
+import Small.Samples.ORSet
+import Small.Samples.RaftKit
 import Examples.Consent
 import Examples.Money
 import Examples.Semver
@@ -18,7 +18,7 @@ import Examples.FeatureFlags
 #small_py "../.lake/py-new/gen/semver.py" Examples.Semver.Version.parse Examples.Semver.Version.toString Examples.Semver.Version.compare Examples.Semver.Range.parse Examples.Semver.Range.test Examples.Semver.satisfies
 #small_py "../.lake/py-new/gen/validators.py" Examples.Validators.luhnValid Examples.Validators.luhnCheckDigit Examples.Validators.ibanValid Examples.Validators.ibanCheckDigits Examples.Validators.mod97 Examples.Validators.fitsI8 Examples.Validators.fitsI16 Examples.Validators.fitsI32 Examples.Validators.parseInt64 Examples.Validators.parseI8 Examples.Validators.parseI16 Examples.Validators.parseI32 Examples.Validators.wireCount Examples.Validators.byteChecksum Examples.Validators.frameValid
 #small_py "../.lake/py-new/gen/consent.py" Examples.Consent.mkAction Examples.Consent.emailAction Examples.Consent.defaultPolicy Examples.Consent.decideConsent Examples.Consent.stepPhase Examples.Consent.start Examples.Consent.resume
-#small_py "../.lake/py-new/gen/raft.py" Examples.Raft.Node.init Examples.Raft.Node.restart Examples.Raft.step Examples.Raft.simulate Examples.Raft.Cluster.electionSafety Examples.Raft.Cluster.logMatching Examples.Raft.Cluster.stateMachineSafety Examples.Raft.Cluster.leaderCompleteness Examples.Raft.Cluster.leaders
-#small_py "../.lake/py-new/gen/raftkit.py" Examples.RaftKit.Audit.init Examples.RaftKit.Audit.step Examples.RaftKit.audit Examples.RaftKit.Audit.observed Examples.RaftKit.Audit.conforms Examples.RaftKit.Faults.spec Examples.RaftKit.Faults.none Examples.RaftKit.Faults.names
+#small_py "../.lake/py-new/gen/raft.py" Small.Samples.Raft.Node.init Small.Samples.Raft.Node.restart Small.Samples.Raft.step Small.Samples.Raft.simulate Small.Samples.Raft.Cluster.electionSafety Small.Samples.Raft.Cluster.logMatching Small.Samples.Raft.Cluster.stateMachineSafety Small.Samples.Raft.Cluster.leaderCompleteness Small.Samples.Raft.Cluster.leaders
+#small_py "../.lake/py-new/gen/raftkit.py" Small.Samples.RaftKit.Audit.init Small.Samples.RaftKit.Audit.step Small.Samples.RaftKit.audit Small.Samples.RaftKit.Audit.observed Small.Samples.RaftKit.Audit.conforms Small.Samples.RaftKit.Faults.spec Small.Samples.RaftKit.Faults.none Small.Samples.RaftKit.Faults.names
 def Leanto.Small.Test.elements (s : Leanto.Set String) : List String := s.toList
-#small_py "../.lake/py-new/gen/orset.py" Examples.ORSet.run Examples.ORSet.State.contains Examples.ORSet.State.elements Leanto.Small.Test.elements
+#small_py "../.lake/py-new/gen/orset.py" Small.Samples.ORSet.run Small.Samples.ORSet.State.contains Small.Samples.ORSet.State.elements Leanto.Small.Test.elements
