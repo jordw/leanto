@@ -25,6 +25,12 @@ def stock (m : Map String Nat) (sku : String) (n : Nat) : Map String Nat :=
   | none => m.insert sku n
 def stockTotal (m : Map String Nat) : Nat := m.toList.foldl (fun t p => t + p.2) m.size
 def noStock : Map String Nat := Map.empty
+/-- Tail-recursive countdown sum (100k deep: a loop in generated code, not stack). -/
+def sumDown : Nat → Nat → Nat
+  | 0, acc => acc
+  | n + 1, acc => sumDown n (acc + (n + 1))
+/-- A fold over 100,000 elements: stack-safe in every language. -/
+def bigSum : Nat := (List.range 100000).foldl (· + ·) 0
 def stockUp (names : List String) : Map String Nat := names.foldl (fun m s => stock m s 1) Map.empty
 def remove (m : Map String Nat) (s : String) : Map String Nat := m.erase s
 def stockList (m : Map String Nat) : List (String × Nat) := m.toList
@@ -117,4 +123,6 @@ set_option maxHeartbeats 2000000 in
 #small stock
 #small stockTotal
 #small noStock
+#small sumDown
+#small bigSum
 end Leanto.Small.Test

@@ -210,6 +210,8 @@ fn op(f: &str, a: &[Value]) -> Value {
         "slices" => ops::slices(g(a, 0), &g(a, 1), &g(a, 2), &g(a, 3)).out(),
         "arrs" => ops::arrs(g(a, 0), &g(a, 1), g(a, 2)).out(),
         "noNats" => ops::no_nats().out(),
+        "sumDown" => ops::sum_down(g(a, 0), g(a, 1)).out(),
+        "bigSum" => ops::big_sum().out(),
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),
         "lists" => ops::lists(g(a, 0), g(a, 1)).out(),

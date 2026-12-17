@@ -855,6 +855,17 @@ partial def genCond (ρ : Ctx) (c inst : Expr) : M E := do
   if let some (_, b, t) := c.eq? then if t.isConstOf ``Bool.true then return ← gen ρ b
   gen ρ (mkApp2 (mkConst ``Decidable.decide) c inst)
 
+/-- A call to `g` somewhere not in tail position (root, let-body and
+case arms are tail positions; arguments are not). -/
+partial def nonTailCall (g : String) : E → Bool → Bool
+  | .call f args, tail => (f == g && !tail) || args.any (nonTailCall g · false)
+  | .let_ _ e b, tail => nonTailCall g e false || nonTailCall g b tail
+  | .case _ e arms, _ => nonTailCall g e false || arms.any (fun (_, b) => nonTailCall g b true)
+  | .con _ _ args, _ => args.any (nonTailCall g · false)
+  | .field _ _ e, _ => nonTailCall g e false
+  | .prim _ args, _ => args.any (nonTailCall g · false)
+  | _, _ => false
+
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
   for (f', st', g, _) in (← get).stack do
@@ -908,6 +919,19 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     for y in caps ++ ys do regTy (← inferType y)
     regTy (← inferType app)
     let sig := (← (caps ++ ys).toList.mapM fun x => do tyOf (← inferType x), ← tyOf (← inferType app))
+    -- Recursion over a list/array/nat that is not a tail call grows the
+    -- host stack per element (overflows around 100k in generated code).
+    -- Tail-recursive shapes already become loops in every printer;
+    -- refuse the rest here, by name, instead of crashing at runtime.
+    -- (Recursion over a user's own inductive is left alone: its depth
+    -- is the value's depth, not a list length.)
+    -- library/test code is exempt (its recursion is trusted and
+    -- bounded by construction); user modules are checked
+    let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Small.Loop",
+      "Leanto.Small.AsOp", "Leanto.Small.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
+      "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
+    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .nat => true | .data l => l.startsWith "List<" | _ => false) then
+      throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
     let fn : Fn := {
       name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := ← mkLambdaFVars (caps ++ ys) thm
       params := (capNames ++ yNames).toList, sig, code, recursive := (← get).recs.contains g.toName }
