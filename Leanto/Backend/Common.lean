@@ -54,7 +54,7 @@ the generated code by tests/contract/drift.py. -/
 def n53CheckLangs (usedInBody : Bool) : List String :=
   if usedInBody then ["ts", "rb", "py", "java", "go"] else ["py", "java", "go"]
 
-/-- At most this many spec lines, then "and N more (`leanto contract`)". -/
+/-- At most this many spec lines, then "and N more: <kinds>". -/
 def contractCap : Nat := 5
 
 open Leanto.Contract in
@@ -114,7 +114,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true)
       let hidden := (sorted.map (rank ·.1)).toList ++ assumes.toList.map (fun _ => "assumes")
       let hidden := hidden.drop contractCap
       let kinds := hidden.eraseDups.map fun k => s!"{(hidden.filter (· == k)).length} {k}"
-      out := out ++ [s!"  and {lines.size - contractCap} more: {", ".intercalate kinds} (`leanto contract`)"]
+      out := out ++ [s!"  and {lines.size - contractCap} more: {", ".intercalate kinds}"]
   out := out ++ [s!"  {contractEnd}{translation}"]
   -- each line becomes one comment line: a line break inside one (a long type,
   -- wrapped by Lean's printer) would end the comment in `///`, `//` and `#`

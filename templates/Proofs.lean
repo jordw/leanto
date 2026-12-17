@@ -3,8 +3,13 @@ import Specs.{{name}}
 /-!
 # Proofs of `Specs/{{name}}.lean`
 
-One theorem per promise, its type the promise's name. Lean checks each
-proof when it builds; `{{check}}` checks that every promise has one.
+One theorem per promise — approved (`Specs/`) or proposed
+(`proposals/`) — its type the promise's name. Lean checks each proof
+when it builds; `{{check}}` checks that every promise has one, drafts
+included (a draft stays proved until adopted or dropped). While a
+proof here is being repaired, `{{gen_dev}}` regenerates host code from
+the rules alone; `{{gen}}` (which refuses until the proof is fixed)
+writes the committed output.
 The tactics these use, and what to do when one fails:
 https://github.com/jordw/leanto/blob/main/docs/proofs.md
 -/

@@ -12,7 +12,13 @@ parent of the current directory when that is a Lake project):
 - `<dir>/` (default `logic/`): `lean-toolchain`, `lakefile.toml` requiring
   leanto (created, or completed with the libraries when `init.sh` or the
   user wrote only the `[[require]]`), `.gitignore`, a root module with an
-  example, `Specs/<Name>.lean` and `Proofs/<Name>.lean`;
+  example, `Specs/<Name>.lean`, `proposals/README.md` and
+  `Proofs/<Name>.lean`;
+- the leanto skill in `.agents/skills/leanto/SKILL.md` and
+  `.claude/skills/leanto/SKILL.md` (embedded from `skills/leanto/`, so a
+  packaged binary carries the version it ships; like leanto's other
+  files, a locally edited copy is kept and reported, `--force` restores
+  it);
 - the host wiring: `package.json` scripts (TypeScript; and a
   `tsconfig.json` if there is none) or `bin/logic` (other languages),
   `.gitattributes` marking the output generated, a CI workflow, a block for
@@ -76,6 +82,11 @@ def tWorkflow : String := include_str "../templates/logic.yml"
 def tBinLogic : String := include_str "../templates/bin-logic"
 def tAgents : String := include_str "../templates/agents.md"
 def tTsconfig : String := include_str "../templates/tsconfig.json"
+def tProposalsReadme : String := include_str "../templates/proposals-readme.md"
+/-- The skill, from its one canonical source in this repository
+(`skills/leanto/SKILL.md`): embedded, so packaged binaries and Lake
+dependencies install the version that ships with the compiler. -/
+def tSkill : String := include_str "../skills/leanto/SKILL.md"
 
 def beginMarker : String := "<!-- leanto:begin (written by leanto init; it replaces this block only with --force) -->"
 def endMarker : String := "<!-- leanto:end -->"
@@ -237,13 +248,25 @@ def Config.genOpts (c : Config) : String :=
 /-- The commands, run from the host's root. Elan's bin directory goes last
 on PATH: `lake` is found right after init.sh installed elan, before a new
 shell has read ~/.profile, and a `lake` already on PATH still wins. `gen`
-builds the rules only, so that a proof being reworked never blocks
-regenerating; `check` builds everything. -/
+builds the rules, specs and proofs and passes `--proofs Specs Proofs`;
+`gen-dev` (the rules only) is for while a proof is being reworked;
+`check` builds everything and checks drafts in `proposals/` too. -/
 def lakePath : String := "PATH=$PATH:$HOME/.elan/bin && "
+/-- Normal generation: build the rules, the approved specs and the proofs
+of both approved and proposed specs, then generate with
+`--proofs Specs Proofs`, so the approved specs land in the generated
+comments and a broken or missing proof fails the run. Proposals are
+deliberately not passed: a proved draft never appears as approved
+(`contractsFor` only counts specs whose module is one of the
+`--proofs` modules). -/
 def Config.genScript (c : Config) : String :=
+  s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} Specs Proofs && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts} --proofs Specs Proofs"
+/-- Regeneration while a proof is being repaired: the rules only, no
+contract blocks. Never the committed output. -/
+def Config.genDevScript (c : Config) : String :=
   s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts}"
 def Config.checkScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe {c.exe} check Specs Proofs"
+  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe {c.exe} check Specs proposals Proofs"
 /-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
 root (no `cd`, so file names are relative to it; elan is told the
 toolchain, which it would otherwise look for in the current directory). -/
@@ -252,6 +275,8 @@ def Config.evalScript (c : Config) : String :=
 /-- What the user types. -/
 def Config.gen (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:gen" else "bin/logic gen"
+def Config.genDev (c : Config) : String :=
+  if c.lang == "ts" then "npm run logic:gen-dev" else "bin/logic gen-dev"
 def Config.check (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:check" else "bin/logic check"
 def Config.eval (c : Config) : String :=
@@ -296,7 +321,7 @@ def Config.notes (c : Config) (srcLayout : Bool) : String :=
 
 def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
   [("name", c.name), ("dir", c.dir), ("out", c.out), ("lang", c.lang), ("exe", c.exe),
-   ("lang_name", langName c.lang), ("gen", c.gen), ("check", c.check), ("eval", c.eval),
+   ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang),
    ("lang_notes", c.notes srcLayout)]
@@ -400,7 +425,7 @@ def snippet (c : Config) (rel key snippet : String) (insert : String → Option 
 
 /-! ## lakefile.toml -/
 
-def libNames (c : Config) : String := s!"[\"{c.name}\", \"Specs\", \"Proofs\"]"
+def libNames (c : Config) : String := s!"[\"{c.name}\", \"Specs\", \"Proposals\", \"Proofs\"]"
 
 /-- Create `lakefile.toml`, or complete one that requires leanto but has
 no libraries yet (as `init.sh` writes it). -/
@@ -442,7 +467,7 @@ def packageJson (c : Config) : M Unit := do
   let p := c.host / rel
   let some text ← readIfExists p
     | note "skipped" s!"{rel} (none; run `{c.genScript}` to regenerate)"; return
-  let wanted := [("logic:gen", c.genScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)]
+  let wanted := [("logic:gen", c.genScript), ("logic:gen-dev", c.genDevScript), ("logic:check", c.checkScript), ("logic:eval", c.evalScript)]
   let .ok json := Json.parse text | keep rel "it is not valid JSON"; return
   let scripts := (json.getObjVal? "scripts").toOption
   let current k := scripts.bind fun s => (s.getObjValAs? String k).toOption
@@ -1034,13 +1059,13 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       | none => "") ++
     (if built then "" else s!"  - Build and generate: {c.gen}\n") ++
     s!"  - Use the generated code: {use}\n" ++
-    s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules only, not the proofs). Never edit {c.out}/ by hand.\n" ++
+    s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
     s!"  - State what must hold in {d}/Specs/{c.name}.lean, prove it in {d}/Proofs/{c.name}.lean; `{c.check}` checks.\n" ++
     s!"  - Expected values for your tests, from Lean: `{c.eval} '<expr>' [<arg.json>...]` prints the value as JSON\n" ++
     s!"    (the generated codecs read it). Guide: \"Golden tests\".\n" ++
     s!"  - In VS Code, install the \"Lean 4\" extension and open {d}/ to see errors and proof goals as you type.\n" ++
     s!"  - Commit {d}/ (lake-manifest.json and {stateFile} too), {c.out}/, .gitattributes, .github/workflows/logic.yml,\n" ++
-    s!"    AGENTS.md and CLAUDE.md{if c.lang == "ts" then ", package.json" else ", bin/logic"}. Coding agents read the leanto block in AGENTS.md/CLAUDE.md.\n" ++
+    s!"    AGENTS.md and CLAUDE.md{if c.lang == "ts" then ", package.json" else ", bin/logic"}, .agents/skills/leanto/ and .claude/skills/leanto/. Coding agents read the leanto block in AGENTS.md/CLAUDE.md and the skill it points to.\n" ++
     "  - Guide: https://github.com/jordw/leanto/blob/main/docs/guide.md\n"
 
 def main (args : List String) : IO UInt32 := do
@@ -1058,7 +1083,10 @@ def main (args : List String) : IO UInt32 := do
     place c s!"{d}/.gitignore" tGitignore
     placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
     placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+    placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
     placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
+    place c ".agents/skills/leanto/SKILL.md" tSkill
+    place c ".claude/skills/leanto/SKILL.md" tSkill
     if c.lang == "ts" then packageJson c else place c "bin/logic" (← c.render tBinLogic) (exec := true)
     -- a TypeScript project with no tsconfig.json gets `.ts` imports
     -- (`tsImportsFor`), which plain `tsc` rejects (TS5097) without one that

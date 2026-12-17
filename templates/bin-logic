@@ -1,9 +1,15 @@
 #!/bin/sh
 # Written by leanto init. The Lean rules in {{dir}}/, through leanto's {{lang_name}}
 # command ({{exe}}):
-#   bin/logic gen     builds the rules ({{name}}) and regenerates {{out}}/ (commit
-#                     the result); a proof you are still fixing does not block it
-#   bin/logic check   builds everything, and checks that every promise in Specs/ is proved
+#   bin/logic gen     builds the rules, specs and proofs, regenerates {{out}}/
+#                     with the approved specs (Specs/) in its contract comments,
+#                     and fails if a proof is broken (commit the result)
+#   bin/logic gen-dev builds the rules only and regenerates {{out}}/ without
+#                     contracts, so a proof you are still fixing does not block
+#                     host work; do not commit its output as final — finish
+#                     with `bin/logic gen`
+#   bin/logic check   builds everything, and checks that every promise in Specs/
+#                     and proposals/ is proved
 #   bin/logic eval '<expr>' [<arg.json>|-]...
 #                     prints the Lean value of <expr> (applied to the arguments, read
 #                     from JSON files; - is stdin) as JSON, in the format the generated
@@ -14,8 +20,9 @@ set -eu
 command -v lake >/dev/null 2>&1 || PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
 dir="$(dirname "$0")/../{{dir}}"
 case "${1:-gen}" in
-  gen) cd "$dir" && lake build {{name}} && lake exe {{exe}} gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} ;;
-  check) cd "$dir" && lake build && lake exe {{exe}} check Specs Proofs ;;
+  gen) cd "$dir" && lake build {{name}} Specs Proofs && lake exe {{exe}} gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} --proofs Specs Proofs ;;
+  gen-dev) cd "$dir" && lake build {{name}} && lake exe {{exe}} gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} ;;
+  check) cd "$dir" && lake build && lake exe {{exe}} check Specs proposals Proofs ;;
   eval)
     shift
     [ $# -ge 1 ] || { echo "usage: bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
@@ -24,5 +31,5 @@ case "${1:-gen}" in
     ELAN_TOOLCHAIN=$(cat "$dir/lean-toolchain"); export ELAN_TOOLCHAIN
     lake -d "$dir" build -q {{name}} >&2
     lake -d "$dir" exe {{exe}} --root "$dir" eval {{name}} "$@" ;;
-  *) echo "usage: bin/logic [gen|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
+  *) echo "usage: bin/logic [gen|gen-dev|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
 esac

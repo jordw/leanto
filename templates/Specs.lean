@@ -3,10 +3,16 @@ import {{name}}
 /-!
 # What {{name}} promises
 
-Each `def` of type `Prop` in a `Spec` namespace is a promise about the
-code, stated so that a reviewer can read it without reading the proof.
-Its proof is the theorem of that type in `Proofs/`; `{{check}}` fails if a
-promise has no proof, or a proof uses `sorry`.
+Each `def` of type `Prop` in a `Spec` namespace is an approved promise
+about the code, stated so that a reviewer can read it without reading
+the proof. Its proof is the theorem of that type in `Proofs/`;
+`{{check}}` fails if a promise has no proof, or a proof uses `sorry`.
+
+This directory is human-owned: approved requirements live here, and a
+spec here appears in generated code's contract comments. To propose a
+new or changed promise, draft and prove it under `proposals/` first
+and ask for approval (see `proposals/README.md`); it joins this file
+only when a person adopts it.
 -/
 
 namespace {{name}}.Spec
