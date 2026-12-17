@@ -143,6 +143,10 @@ partial def tyOf (t : Expr) : MetaM Ty := do
   | ``Nat => return .nat | ``Int => return .int | ``String => return .str | ``Char => return .char
   | ``UInt8 => return .u 8 | ``UInt16 => return .u 16 | ``UInt32 => return .u 32 | ``UInt64 => return .u 64
   | ``Array => return .arr (← tyOf t.appArg!)
+  | ``Std.HashMap | ``Std.DHashMap | ``Std.TreeMap | ``Std.DTreeMap | ``Std.ExtHashMap =>
+    throwError "Std.HashMap isn't supported (its order depends on hashing): use Leanto.Map, which every language has and whose order is the keys'"
+  | ``Std.HashSet | ``Std.TreeSet | ``Std.ExtHashSet =>
+    throwError "Std.HashSet isn't supported (its order depends on hashing): use Leanto.Set, which every language has and whose order is the keys'"
   | _ =>
     let n := match c with
       | ``List => "List" | ``Option => "Option" | ``Prod => "Pair" | ``Map => "Map" | ``Bool => "Bool" | _ => toString c
@@ -354,8 +358,8 @@ partial def toVar? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
 
 /-- Lean's own collections, whose insides depend on how they were filled, and what to use. -/
 def stdOnly : List (Name × Name) :=
-  [(`Std.HashMap, ``Map), (`Std.TreeMap, ``Map), (`Std.DHashMap, ``Map), (`Std.DTreeMap, ``Map), (`Std.ExtHashMap, ``Map),
-   (`Std.HashSet, ``Set), (`Std.TreeSet, ``Set), (`Std.ExtHashSet, ``Set)]
+  [(`Std.HashMap, ``Leanto.Map), (`Std.TreeMap, ``Leanto.Map), (`Std.DHashMap, ``Leanto.Map), (`Std.DTreeMap, ``Leanto.Map), (`Std.ExtHashMap, ``Leanto.Map),
+   (`Std.HashSet, ``Leanto.Set), (`Std.TreeSet, ``Leanto.Set), (`Std.ExtHashSet, ``Leanto.Set)]
 
 /-- What `do` is made of: unfolded in place, as a person would write the `match`. -/
 def plumbing : List Name :=

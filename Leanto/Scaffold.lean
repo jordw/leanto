@@ -1124,10 +1124,25 @@ def main (args : List String) : IO UInt32 := do
     lakefile c
     place c s!"{d}/.gitignore" tGitignore
     place c s!"{d}/bootstrap.sh" tBootstrap (exec := true)
-    placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
-    placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+    -- Starter example files are for new projects only: an existing
+    -- project (any .lean already in the Lean dir, Specs/ or Proofs/)
+    -- never gains a starter Specs/<Name>.lean naming rules it may not
+    -- have, even when its root module is not called <Name>.
+    let anyLean (sub : String) : IO Bool := do
+      try
+        let es ← (c.host / d / sub).readDir
+        return es.any fun e => e.path.extension == some "lean"
+      catch _ => return false
+    let existing ← do pure ((← anyLean ".") || (← anyLean "Specs") || (← anyLean "Proofs"))
+    if existing then
+      note "skipped" s!"{d}/{c.name}.lean (existing project: starter example is for new projects only)"
+      note "skipped" s!"{d}/Specs/{c.name}.lean (existing project: starter specs are for new projects only)"
+      note "skipped" s!"{d}/Proofs/{c.name}.lean (existing project: starter proofs are for new projects only)"
+    else
+      placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
+      placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+      placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
     placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
-    placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
     place c ".agents/skills/leanto/SKILL.md" tSkill
     place c ".claude/skills/leanto/SKILL.md" tSkill
     if c.lang == "ts" then packageJson c else place c "bin/logic" (← c.render tBinLogic) (exec := true)

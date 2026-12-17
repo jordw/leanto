@@ -68,4 +68,36 @@ assert discounted(750, 10) == 675') \
   || fail "the upgraded py host does not run"
 (cd "$h" && bin/logic check) > /dev/null 2>&1 || fail "bin/logic check after upgrade (py)"
 
+echo "== upgrade: a git-pinned v0.7.3 host, upgraded with --ref (and the path form above)"
+h="$t/gitpin"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && LEANTO_GIT_URL="file://$root" sh "$t/tag/init.sh" --yes --ref v0.7.3 --no-build) > "$t/old-git.out" 2>&1 \
+  || { cat "$t/old-git.out"; fail "v0.7.3 init (git-pinned)"; }
+grep -qF 'rev = "v0.7.3"' "$h/logic/lakefile.toml" || { cat "$h/logic/lakefile.toml"; fail "the git-pinned host does not pin v0.7.3 by git rev"; }
+specsum=$(cksum < "$h/logic/Specs/Logic.lean")
+(cd "$h" && LEANTO_GIT_URL="file://$root" sh "$root/init.sh" --yes --ref main --no-build) > "$t/new-git.out" 2>&1 \
+  || { cat "$t/new-git.out"; fail "git-pinned upgrade (--ref main)"; }
+grep -q 'updated the leanto requirement' "$t/new-git.out" || { cat "$t/new-git.out"; fail "the git-pinned upgrade did not run the new init (require not rewritten)"; }
+grep -q 'name = "Proposals"' "$h/logic/lakefile.toml" || fail "git-pinned upgrade did not add Proposals (old init ran?)"
+[ -x "$h/logic/bootstrap.sh" ] || fail "git-pinned upgrade wrote no bootstrap.sh (old init ran?)"
+[ "$specsum" = "$(cksum < "$h/logic/Specs/Logic.lean")" ] || fail "git-pinned upgrade changed the host's specs"
+if grep -q 'rev = "v0.7.3"' "$h/logic/lakefile.toml"; then fail "git-pinned upgrade kept the v0.7.3 rev"; fi
+
+echo "== upgrade: an existing project with its own module name gets no starter files"
+h="$t/shopmod"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --name Shop --no-build) > "$t/old-shop.out" 2>&1 \
+  || { cat "$t/old-shop.out"; fail "v0.7.3 init (--name Shop)"; }
+[ -f "$h/logic/Specs/Shop.lean" ] || fail "v0.7.3 --name Shop scaffold is not what this test expects"
+specsum=$(cksum < "$h/logic/Specs/Shop.lean")
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/new-shop.out" 2>&1 \
+  || { cat "$t/new-shop.out"; fail "upgrade of the Shop project"; }
+[ ! -e "$h/logic/Logic.lean" ] || fail "upgrade wrote a starter Logic.lean into an existing project"
+[ ! -e "$h/logic/Specs/Logic.lean" ] || fail "upgrade wrote starter Specs/Logic.lean (naming discounted/subtotal) into an existing project"
+[ ! -e "$h/logic/Proofs/Logic.lean" ] || fail "upgrade wrote starter Proofs/Logic.lean into an existing project"
+[ "$specsum" = "$(cksum < "$h/logic/Specs/Shop.lean")" ] || fail "upgrade changed Specs/Shop.lean"
+grep -q 'starter' "$t/new-shop.out" || { cat "$t/new-shop.out"; fail "upgrade does not report skipping starter files"; }
+
 echo "upgrade: v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"
