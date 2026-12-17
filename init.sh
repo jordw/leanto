@@ -76,15 +76,29 @@ lake_ok() {
 }
 installed=false
 if ! lake_ok; then
+  elan_present=false
+  if [ -x "${ELAN_HOME:-$HOME/.elan}/bin/elan" ]; then elan_present=true; fi
   echo "leanto needs elan, Lean's installer and version manager (like rustup or nvm)."
-  echo "It installs a pinned, checksummed elan into ${ELAN_HOME:-$HOME/.elan} without sudo and"
-  echo "does not edit your shell profile; each project's lean-toolchain picks the Lean version."
+  if $elan_present; then
+    echo "Elan is installed in ${ELAN_HOME:-$HOME/.elan}, but not Lean $toolchain: this run"
+    echo "downloads only that toolchain (elan itself is left alone)."
+  else
+    echo "It installs a pinned, checksummed elan into ${ELAN_HOME:-$HOME/.elan} without sudo and"
+    echo "does not edit your shell profile; each project's lean-toolchain picks the Lean version."
+  fi
   echo "The first run downloads elan and Lean $toolchain (a few minutes), then it is cached."
   if ! $yes; then
     printf 'Install elan now? [y/N] '
     ans=$( (read -r a </dev/tty && echo "$a") 2>/dev/null ) || ans=
     case "$ans" in y|Y|yes) ;; *) echo; die "rerun with --yes, or install elan yourself: https://lean-lang.org/install";; esac
   fi
+  if $elan_present; then
+    # elan is already there (maybe a newer one): install only the
+    # missing toolchain, never elan over it
+    echo "init.sh: downloading Lean $toolchain into ${ELAN_HOME:-$HOME/.elan} (first use only)..."
+    ELAN_TOOLCHAIN=$toolchain lake --version >/dev/null 2>&1 || die "downloading Lean $toolchain failed (network?); check the connection and rerun init.sh"
+    lake_ok || die "elan is installed, but its lake does not answer for $toolchain"
+  else
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64)  target=x86_64-unknown-linux-gnu;   sum=0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 ;;
     Linux-aarch64) target=aarch64-unknown-linux-gnu;  sum=45cde3006f82f98804c94cf2ca4949d117060a5f3cc8afa62f523759947ee21f ;;
@@ -109,6 +123,7 @@ if ! lake_ok; then
   ELAN_TOOLCHAIN=$toolchain lake --version >/dev/null 2>&1 || true
   lake_ok || die "elan installed, but its lake does not answer for $toolchain"
   installed=true
+  fi
 fi
 
 # 2. the smallest Lean project that can run leanto

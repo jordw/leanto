@@ -497,6 +497,19 @@ echo '{}' > "$t/elan/package.json"
 [ -x "$home2/.elan/bin/lake" ] || { cat "$t/elan.out"; fail "the stand-in elan installer did not run"; }
 grep -q 'add .*\.elan/bin to PATH' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no add-to-PATH hint after installing elan"; }
 if grep -q 'add .*\.elan/bin to PATH' "$t/ts.out"; then fail "init.sh: the add-to-PATH hint without installing elan"; fi
+# init.sh with elan present but the toolchain missing: install only the
+# toolchain (a bogus tarball path proves elan-init never runs)
+fakeelan="$t/fake-elan"; mkdir -p "$fakeelan/bin" "$t/tconly"
+lv=$(sed -n 's/.*v//p' lean-toolchain)
+printf '#!/bin/sh\nif [ -f "$ELAN_HOME/toolchain-downloaded" ]; then echo "leanprover/lean4:v%s"; fi\n' "$lv" > "$fakeelan/bin/elan"
+printf '#!/bin/sh\nif [ "${1:-}" = "--version" ] && [ -n "${ELAN_TOOLCHAIN:-}" ]; then : > "$ELAN_HOME/toolchain-downloaded"; fi\nELAN_HOME=/elan exec /elan/bin/lake "$@"\n' > "$fakeelan/bin/lake"
+chmod +x "$fakeelan/bin/elan" "$fakeelan/bin/lake"
+echo '{}' > "$t/tconly/package.json"
+(cd "$t/tconly" && env ELAN_HOME="$fakeelan" HOME="$home2" PATH="$nolake" LEANTO_ELAN_TARBALL=/nonexistent/elan.tar.gz sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/tconly.out" 2>&1 \
+  || { cat "$t/tconly.out"; fail "init.sh with elan present but no toolchain"; }
+[ -f "$fakeelan/toolchain-downloaded" ] || fail "init.sh did not install the missing toolchain"
+grep -q 'downloading Lean' "$t/tconly.out" || { cat "$t/tconly.out"; fail "init.sh did not say it was downloading only the toolchain"; }
+if grep -q 'downloading elan' "$t/tconly.out"; then fail "init.sh reinstalled elan over an existing elan"; fi
 
 fi
 
