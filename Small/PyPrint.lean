@@ -291,7 +291,7 @@ end
 /-! ## Modules -/
 
 partial def pyType (t : Expr) : MetaM String := do
-  let t ← whnfR t
+  let t ← whnfR (noId t)
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat | some ``Int | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "int"
@@ -312,7 +312,7 @@ partial def pyType (t : Expr) : MetaM String := do
     throwError "no Python type for{indentExpr t}"
 
 def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
-  let e ← whnfR t.lean
+  let e ← whnfR (noId t.lean)
   let args ← typeArgs e
   let args ← if e.isAppOf ``Map || e.isAppOf ``Set then pure e.getAppArgs.toList else pure args
   let targs ← if e.isAppOf ``Map then args.take 2 |>.mapM pyType else if e.isAppOf ``Set then args.take 1 |>.mapM pyType else args.mapM pyType
@@ -373,15 +373,18 @@ def declType (st : St) (data : List (String × Data)) (c : Name) : MetaM (List S
   let ps := if params.isEmpty then "" else s!"[{", ".intercalate params}]"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
-  let checked (k i : Nat) (f : String) : Option (Text × String) :=
-    let cs := all.map fun t => do let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?; check data false f t
+  let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
+    let cs := all.map fun t => do
+      let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
+      -- a field of one of the type's parameters is what the uses say it is
+      check data false (if params.contains ty && (t matches .nat | .u _ | .char) then s!"rt.untyped({f})" else f) t
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do pyType (← inferType y)
       let fs := (((ti.ctors[k]?.map (·.2)).getD []).map (·.1)).map safe
       distinct n fs
-      let cs := fs.zipIdx.flatMap fun (f, i) => match checked k i s!"self.{f}" with | some c => refuse s!"{n}.{f}" s!"self.{f}" c | none => []
+      let cs := (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i s!"self.{f}" ty with | some c => refuse s!"{n}.{f}" s!"self.{f}" c | none => []
       let fields := (fs.zip ts).map fun (f, t) => s!"{f}: {t}"
       return ["@rt.record", s!"class {n}{ps}:"] ++ inner (fields ++ (if cs.isEmpty then [] else ["", "def __post_init__(self) -> None:"] ++ inner cs))
   match TS.shapeOf ti with
@@ -404,6 +407,8 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← TS.userTypes t types
+  -- and those that only a body mentions
+  for t in st.types do types ← TS.userTypes t.lean types
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
   let ds ← types.toList.mapM (declType st data)
   let typeNames := ds.flatMap (·.2)
@@ -446,7 +451,7 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
 
 open Elab Command in
 /-- `#small_py "file.py" f g`: prove `f`, `g` and what they call, Lean to Python, and write the Python. -/
-elab "#small_py " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
+elab "#small_py " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let st ← translateAll roots true
   let path : System.FilePath := file.getString

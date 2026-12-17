@@ -624,7 +624,7 @@ end
 
 /-- A type of a user's: its Go name and its type arguments' text. -/
 partial def goType (t : Expr) : MetaM String := do
-  let t ← whnfR t
+  let t ← whnfR (noId t)
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat => return "rt.Nat" | some ``Int => return "rt.Int"
@@ -653,7 +653,7 @@ def cfgOf (st : St) : Cfg where
   forms := false
 
 def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
-  let e ← whnfR t.lean
+  let e ← whnfR (noId t.lean)
   let args ← goType.targs e
   let base := match e.getAppFn.constName? with
     | some ``List => "rt.List" | some ``Map => "rt.Map" | some ``Set => "rt.Set" | some ``Prod => "rt.Pair"
@@ -707,6 +707,8 @@ def moduleText (st : St) (roots : List Name) (package : String) : MetaM String :
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← TS.userTypes t types
+  -- and those that only a body mentions
+  for t in st.types do types ← TS.userTypes t.lean types
   let ds ← types.toList.mapM (declType st)
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
@@ -740,7 +742,7 @@ def moduleText (st : St) (roots : List Name) (package : String) : MetaM String :
 
 open Elab Command in
 /-- `#small_go "file.go" f g`: prove `f`, `g` and what they call, Lean to Go, and write the Go. -/
-elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
+elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let st ← translateAll roots false
   let path : System.FilePath := file.getString

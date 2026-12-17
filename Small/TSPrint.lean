@@ -100,30 +100,70 @@ partial def leaves (b : List JS) : Bool :=
   | some (.block b) => leaves b
   | _ => false
 
+/-- What `e` says of its value's constructor is less than its type does: TypeScript would take it for the whole type. -/
+partial def written : JE → Bool
+  | .null | .arr _ | .str _ | .obj .. | .spread .. => true
+  | .cond _ a b => written a || written b
+  | _ => false
+/-- `e`, given a name. `T`: the text of a type that has several constructors somewhere, if it does. -/
+def value (T : Ty → Option String) (t : Option Ty) (e : JE) : String :=
+  match t.bind T with
+  | some ty => if written e then s!"{paren 4 (expr e)} as {ty}" else (expr e).1
+  | none => (named e).1
+
+/-- What the code before has found: `key`, a constructor's name, is `name`, or isn't. TypeScript knows it too, and refuses to
+test it again. -/
+structure Fact where
+  key : String
+  name : String
+  is : Bool
+def told (F : List Fact) (key n : String) : Option Bool :=
+  F.findSome? fun f => if f.key != key then none else if f.name == n then some f.is else if f.is then some false else none
+/-- The variables that a statement gives a value. -/
+partial def sets : JS → List String
+  | .set x _ | .const x _ _ | .decl x _ => [x]
+  | .block b => b.flatMap sets
+  | .ifS _ a b => (a ++ b).flatMap sets
+  | .switch _ cs d => (cs.flatMap (·.2) ++ d).flatMap sets
+  | _ => []
+def forget (s : JS) (F : List Fact) : List Fact :=
+  let xs := sets s
+  F.filter fun f => !xs.any fun x => f.key == x || f.key.startsWith (x ++ ".") || f.key.startsWith (x ++ "[")
+
 mutual
 /-- The lines of some statements. `loop`: they are the end of the loop's body, where `continue` says nothing. -/
-partial def stmts (last : Bool) : List JS → List String
+partial def stmts (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) : List JS → List String
   | [] => []
-  | [s] => stmt last s
-  | s :: r => stmt false s ++ stmts last r
-partial def stmt (last : Bool) (s : JS) : List String :=
+  | [s] => stmt T Γ F last s
+  | s :: r => stmt T Γ F false s ++ stmts T (match s with | .const x t _ | .decl x t => (x, t) :: Γ | _ => Γ) (forget s F) last r
+partial def stmt (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) (s : JS) : List String :=
   let inner (b : List String) : List String := b.map ("  " ++ ·)
   match s with
-  | .const x _ e => [s!"const {x} = {(named e).1};"]
+  | .const x t e => [s!"const {x} = {value T (some t) e};"]
   | .decl x _ => [s!"let {x};"]
-  | .set x e => [s!"{x} = {(named e).1};"]
+  | .set x e => [s!"{x} = {value T (Γ.lookup x) e};"]
   | .ret e => [s!"return {(expr e).1};"]
   | .cont => if last then [] else ["continue;"]
   | .block b =>
     let names := b.any fun | .const .. | .decl .. => true | _ => false
-    if names then ["{"] ++ inner (stmts false b) ++ ["}"] else stmts false b
+    if names then ["{"] ++ inner (stmts T Γ F false b) ++ ["}"] else stmts T Γ F false b
+  | .ifS (.eqs k n) a b =>
+    let key := (expr k).1
+    match told F key n with
+    | some true => stmt T Γ F last (.block a)
+    | some false => stmt T Γ F last (.block b)
+    | none =>
+      [s!"if ({(expr (.eqs k n)).1}) \{"] ++ inner (stmts T Γ (⟨key, n, true⟩ :: F) false a) ++
+        (if b.isEmpty then [] else ["} else {"] ++ inner (stmts T Γ (⟨key, n, false⟩ :: F) false b)) ++ ["}"]
   | .ifS c a b =>
-    [s!"if ({(expr c).1}) \{"] ++ inner (stmts false a) ++ (if b.isEmpty then [] else ["} else {"] ++ inner (stmts false b)) ++ ["}"]
+    [s!"if ({(expr c).1}) \{"] ++ inner (stmts T Γ F false a) ++ (if b.isEmpty then [] else ["} else {"] ++ inner (stmts T Γ F false b)) ++ ["}"]
   | .switch k cs d =>
     let end_ (b : List JS) : List String := if leaves b then [] else ["break;"]
-    let dl := stmts false d
+    let key := (expr k).1
+    let dl := stmts T Γ (cs.map (fun (n, _) => ⟨key, n, false⟩) ++ F) false d
+    let cs := cs.filter fun (n, _) => told F key n != some false
     -- cases that do what the default does are the default; cases that do the same are written together
-    let cs := (cs.map fun (n, b) => (n, stmts false b, end_ b)).filter (·.2.1 != dl)
+    let cs := (cs.map fun (n, b) => (n, stmts T Γ (⟨key, n, true⟩ :: F) false b, end_ b)).filter (·.2.1 != dl)
     match cs with
     | [] => dl
     | [(n, b, e)] =>
@@ -147,7 +187,7 @@ def tyVar (n : Name) : String :=
     List (String × String)).lookup s).getD (clean n)
 
 partial def tsType (t : Expr) : MetaM String := do
-  let t ← whnfR t
+  let t ← whnfR (noId t)
   let args := t.getAppArgs
   let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
@@ -172,7 +212,7 @@ partial def tsType (t : Expr) : MetaM String := do
 
 /-- The types of users' own that `t` mentions, after those they mention. -/
 partial def userTypes (t : Expr) (seen : Array Name) : MetaM (Array Name) := do
-  let t ← whnfR t
+  let t ← whnfR (noId t)
   let mut seen := seen
   for a in ← typeArgs t do seen ← userTypes a seen
   let some c := t.getAppFn.constName? | return seen
@@ -238,14 +278,29 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← userTypes t types
+  -- and those that only a body mentions
+  for t in st.types do types ← userTypes t.lean types
   let mut out := s!"import * as rt from \"{runtime}\";\n\n"
   for c in types do out := out ++ (← declType st c) ++ "\n"
+  let texts ← st.types.toList.mapM fun t => return (t.label, ← tsType t.lean)
+  let rec deep (n : Nat) (t : Ty) : Bool :=
+    match n, t with
+    | n + 1, .arr t => deep n t
+    | n + 1, .data l => match st.types.find? (·.label == l) with
+      | some t => !(t.lean.isAppOf ``List || t.lean.isAppOf ``Map || t.lean.isConstOf ``Bool) &&
+          ((shapeOf t matches .enum | .union | .opt) || t.ctors.any fun (_, fs) => fs.any fun (_, t) => deep n t)
+      | none => false
+    | _, _ => false
+  let several (t : Ty) : Option String := do
+    let .data l := t | none
+    if deep 8 t then texts.lookup l else none
   for (f, (_, fn)) in st.fns.toList.zip js do
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     let sig ← lambdaTelescope f.lean fun xs b => do
       let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsType (← inferType x)}"
       return (", ".intercalate ps, ← tsType (← inferType b))
-    let body := stmts fn.loop fn.body
+    let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
+    let body := stmts several Γ [] fn.loop fn.body
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if st.plain.toList.any fun (l, n) => n == f.name && roots.contains l then "export " else ""
     out := out ++ s!"{exp}function {f.name}({sig.1}): {sig.2} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
@@ -296,7 +351,7 @@ register_option small.forms : Bool := { defValue := true }
 
 open Elab Command in
 /-- `#small_ts "file.ts" f g`: prove `f`, `g` and what they call, Lean to TypeScript, and write the TypeScript. -/
-elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
+elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let t0 ← IO.monoMsNow
   let st ← translateAll roots (small.forms.get (← getOptions))

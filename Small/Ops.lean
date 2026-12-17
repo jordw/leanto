@@ -37,6 +37,58 @@ def lists (xs ys : List Nat) : List Nat × List Nat × List Nat × Nat × Nat :=
   (xs ++ ys, xs.filter (· < 100), xs.flatMap (fun x => [x, x]), (xs.map (· + 1)).length, ys.foldr (fun a b => a - b) 3)
 def slices (xs ys : Array Nat) (a b : Nat) : Array Nat × Array Nat × Array Nat := (xs ++ ys, xs.extract a b, if a < xs.size then xs.eraseIdx! a else xs)
 def arrays (xs : Array Nat) : Array Nat × List Nat := (xs.map (· + 1), xs.toList)
+/-! Lean's own functions and `do`, as ordinary code has them. -/
+def yes (b : Bool) : String := if b then "yes" else "no"
+def nat? (n : Option Nat) : String := match n with | none => "none" | some n => toString n
+/-- The string functions, of `a`, with `b` as what to look for. -/
+def text (a b : String) : List String :=
+  [yes (a.startsWith b), yes (a.endsWith b), yes (a.contains b), yes (a.contains 'a'), yes (a.startsWith 'a'), yes (a.endsWith 'b'),
+   yes (a.any Char.isDigit), yes (a.all Char.isDigit), a.trimAscii.toString, a.trimAsciiStart.toString, a.trimAsciiEnd.toString,
+   (a.take 2).toString, (a.drop 2).toString, (a.takeEnd 2).toString, (a.dropEnd 2).toString, ((a.drop 1).dropEnd 1).toString,
+   (a.takeWhile Char.isAlpha).toString, (a.dropWhile Char.isAlpha).toString, a.toUpper, a.toLower, a.push 'x',
+   nat? a.toNat?, nat? (a.drop 1).toNat?, (match a.toInt? with | none => "none" | some i => s!"{i}"),
+   toString (a.foldl (fun n c => n * 31 + c.toNat) 7), b.intercalate [a, "-", a], s!"{a.length}{yes a.isEmpty}"]
+def splits (a b : String) : List String × List String × List String :=
+  (a.splitOn b, (a.split ',').toList.map (·.copy), (a.split Char.isWhitespace).toList.map (·.copy))
+/-- `do` in `Except`, with `throw`. -/
+def addUnder (limit t x : Nat) : Except String Nat := do
+  if x > limit then throw s!"{x} is over {limit}"
+  let t := t + x
+  if t == 8 then throw "eight"
+  return t
+def sumUnder (limit t : Nat) : List Nat → Except String Nat
+  | [] => return t
+  | x :: xs => do sumUnder limit (← addUnder limit t x) xs
+def checked (xs : List Nat) (limit : Nat) : String :=
+  match sumUnder limit 0 xs with | .ok n => s!"ok {n}" | .error e => e
+inductive Shape where | dot | line (n : Nat) | box (w h : Nat)
+/-- A value with a constructor that is known in part, matched on all of them. -/
+def narrow (n : Nat) : Nat × Nat :=
+  let s := if n < 8 then Shape.line n else .box n 2
+  let t := Shape.dot
+  let area : Shape → Nat := fun s => match s with | .dot => 0 | .line n => n | .box w h => w * h
+  let u := match s with | .dot => 1 | .line n => n + 1 | .box w h => w * h + (match s with | .line _ => 5 | _ => 7)
+  (u, area t + area s)
+mutual
+/-- Two functions that call each other: the depth of brackets, and what is left. -/
+def open_ (fuel : Nat) (cs : List Char) : Nat × List Char :=
+  match fuel, cs with
+  | fuel + 1, '(' :: cs => let (d, cs) := close fuel cs; let (e, cs) := open_ fuel cs; (max (d + 1) e, cs)
+  | _, cs => (0, cs)
+def close (fuel : Nat) (cs : List Char) : Nat × List Char :=
+  match fuel with
+  | 0 => (0, cs)
+  | fuel + 1 => match open_ fuel cs with
+    | (d, ')' :: cs) => (d, cs)
+    | (d, cs) => (d, cs)
+end
+def depth (s : String) : List Nat := let (d, cs) := open_ (s.length * 2 + 1) s.toList; [d, cs.length]
+set_option maxHeartbeats 2000000 in
+#small text
+#small narrow
+#small splits
+#small checked
+#small depth
 #small stockUp
 #small remove
 #small stockList

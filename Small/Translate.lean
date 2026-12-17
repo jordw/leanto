@@ -1,6 +1,5 @@
 import Lean
 import Small.Strings
-import Small.ForIn
 /-!
 # Translate and prove (trial, step 1)
 
@@ -28,6 +27,11 @@ partial def norm (e : Expr) : Expr :=
   -- a local function (`do` makes them), a condition or a slice is written where it is used
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
+
+/-- A type without `Id`, which `do` leaves around it. -/
+partial def noId (t : Expr) : Expr := t.replace fun
+  | .app (.const ``Id _) a => some (noId a)
+  | _ => none
 
 /-- From `p : m b` and `h : a = b`, `m a`. The kernel checks it. -/
 def transport (ty a b motive h p : Expr) : MetaM Expr := do
@@ -309,7 +313,7 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let tyArg ← if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
     else pure none
-  for (h', ty, thm) in asOp ++ Str.table ++ For.table do
+  for (h', ty, thm) in asOp ++ Str.table do
     unless h' == h do continue
     if ty.isSome && tyArg.bind (·.getAppFn.constName?) != ty then continue
     if let some r ← by_ thm then return some r
@@ -339,6 +343,34 @@ def plumbing : List Name :=
    ``ExceptT.bind, ``ExceptT.bindCont, ``ExceptT.pure, ``ExceptT.map, ``ExceptT.mk, ``ExceptT.run, ``ExceptT.lift, ``ExceptT.tryCatch,
    ``OptionT.bind, ``OptionT.pure, ``OptionT.mk, ``OptionT.run, ``OptionT.lift, ``OptionT.fail,
    ``ReaderT.bind, ``ReaderT.pure, ``ReaderT.run, ``ReaderT.read, ``modify, ``getModify]
+
+mutual
+/-- Bool connectives and instance methods are unfolded in place. -/
+partial def unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
+  let .const c _ := e.getAppFn | return none
+  if [``or, ``and, ``not, ``Bool.or, ``Bool.and, ``Bool.not].contains c then
+    return (← delta? e).map (·.headBeta)
+  if let some e' ← unfoldProjInst? e then return some e'.headBeta
+  if plumbing.contains c then
+    let some e' := (← delta? e).map (·.headBeta) | return none
+    -- `throw e >>= f` and `pure a >>= f` are known already
+    if let .const m _ := e'.getAppFn then
+      if let some i ← getMatcherInfo? m then
+        let mut args := e'.getAppArgs
+        for j in [i.getFirstDiscrPos : i.getFirstDiscrPos + i.numDiscrs] do
+          if let some x ← toCtor? args[j]! then args := args.set! j x
+        if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
+    return some e'
+  return none
+/-- The constructor that a step of a `do` is, if it's plain from unfolding it. -/
+partial def toCtor? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
+  if fuel == 0 then return none
+  let e := norm e
+  let .const c _ := e.getAppFn | return none
+  if (← getEnv).find? c matches some (.ctorInfo _) then return some e
+  let some e' ← unfoldSmall? e | return none
+  toCtor? e' (fuel - 1)
+end
 
 /-- `e` with its `match` unfolded as far as a sparse one. -/
 partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -432,6 +464,8 @@ partial def view (e : Expr) : MetaM View := do
     return .proj x iv.ctors.head! i
   | _ =>
   let .const c _ := e.getAppFn | throwError "no rule for{indentExpr e}"
+  if c == ``ForIn.forIn || c == ``ForIn'.forIn' then
+    throwError "`for` isn't supported: use a fold (`xs.foldl (fun total x => total + x) 0`), or a recursive function to stop early"
   if let some (e', _) ← toSparse? e then return ← view e'
   let args := e.getAppArgs
   let env ← getEnv
@@ -502,31 +536,6 @@ where
           for j in [0:i] do
             if !static[j]! && t.containsFVar xs[j]!.fvarId! then return true
       return false
-  /-- Bool connectives and instance methods are unfolded in place. -/
-  unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
-    let .const c _ := e.getAppFn | return none
-    if [``or, ``and, ``not, ``Bool.or, ``Bool.and, ``Bool.not].contains c then
-      return (← delta? e).map (·.headBeta)
-    if let some e' ← unfoldProjInst? e then return some e'.headBeta
-    if plumbing.contains c then
-      let some e' := (← delta? e).map (·.headBeta) | return none
-      -- `throw e >>= f` and `pure a >>= f` are known already
-      if let .const m _ := e'.getAppFn then
-        if let some i ← getMatcherInfo? m then
-          let mut args := e'.getAppArgs
-          for j in [i.getFirstDiscrPos : i.getFirstDiscrPos + i.numDiscrs] do
-            if let some x ← toCtor? args[j]! then args := args.set! j x
-          if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
-      return some e'
-    return none
-  /-- The constructor that a step of a `do` is, if it's plain from unfolding it. -/
-  toCtor? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
-    if fuel == 0 then return none
-    let e := norm e
-    let .const c _ := e.getAppFn | return none
-    if (← getEnv).find? c matches some (.ctorInfo _) then return some e
-    let some e' ← unfoldSmall? e | return none
-    toCtor? e' (fuel - 1)
 
 structure Fn where
   name : String
@@ -607,7 +616,7 @@ def freshFn (f : Name) (outer : List String) : M String := do
   return x
 
 def mkEnc (e : Expr) : MetaM Expr := do
-  let t ← inferType e
+  let t := noId (← inferType e)
   mkAppOptM ``Small.enc #[some t, none, some e]
 
 /-- The encoding of a structure or a non-recursive inductive, at given type arguments. -/
@@ -707,10 +716,13 @@ def sameStatic (a b : Array (Option Expr)) : MetaM Bool := do
     | _, _ => return false
   return true
 
+/-- A variable, or a field of one: what a `match` in an expression can be on. -/
+def path : E → Bool | .var _ => true | .field _ _ e => path e | _ => false
+
 /-- Code that the targets write as statements: it can't be an argument in place. -/
 partial def big (forms : Bool) : E → Bool
   | .let_ .. => true
-  | .case _ s arms => arms.length > 2 || big forms s || (arms.any fun (_, b) => big forms b || (b matches .case ..)) ||
+  | .case l s arms => arms.length > 2 || (l != "Bool" && !path s) || big forms s || (arms.any fun (_, b) => big forms b || (b matches .case ..)) ||
     -- with a constant on one side it is `&&` or `||`
     (!forms && !(arms.any fun (_, b) => (b matches .con "Bool" _ _)))
   | _ => false
@@ -925,7 +937,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     return mkAppN (mkConst ``Ev.prim) #[c.P, ρ, qOp op, mkL (mkConst ``E) (ts.map qE), vs, ve, hs, ok]
   | .case _ s [(_, t0), (_, t1)], .ite p inst x y =>
     let hs ← proveCond c ρ s p inst
-    let ty ← inferType e
+    let ty := noId (← inferType e)
     let i ← synthInstance (← mkAppM ``Enc #[ty])
     let under (q : Expr) (t : E) (x : Expr) : MetaM Expr :=
       withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t x)
@@ -933,7 +945,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
       ← under p t1 x, ← under (mkNot p) t0 y]
   | .case _ s [(_, t0), (_, t1)], .dite p inst x y =>
     let hs ← proveCond c ρ s p inst
-    let ty ← inferType e
+    let ty := noId (← inferType e)
     let i ← synthInstance (← mkAppM ``Enc #[ty])
     let under (q : Expr) (t : E) (f : Expr) : MetaM Expr :=
       withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t (f.beta #[h]))
@@ -1224,6 +1236,10 @@ def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
       return ← instantiateMVars goal
     catch e => s.restore; err := e.toMessageData
   try bySize c fn catch e => throwError "{fn.name}: {err}\nand by size: {e.toMessageData}"
+
+/-- Lean's limit on work, for each function (an option alone changes nothing once a command runs). -/
+def withLimit (n : Nat) (x : MetaM α) : MetaM α :=
+  withTheReader Core.Context ({ · with maxHeartbeats := n * 1000 }) x
 
 /-- `fs` and what they call, translated; callees first. -/
 def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do

@@ -428,7 +428,7 @@ structure Names where
   hidden : List String
 
 partial def javaType (m : Names) (box : Bool) (t : Expr) : MetaM String := do
-  let t ← whnfR t
+  let t ← whnfR (noId t)
   let args := t.getAppArgs
   let of (n : String) (as : Array Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.toList.mapM (javaType m true))}>"
   match t.getAppFn.constName? with
@@ -453,7 +453,7 @@ partial def javaType (m : Names) (box : Bool) (t : Expr) : MetaM String := do
     throwError "no Java type for{indentExpr t}"
 
 def dataOf (m : Names) (t : TyInfo) (s : Shape) : MetaM Data := do
-  let e ← whnfR t.lean
+  let e ← whnfR (noId t.lean)
   let full ← javaType m true (if e.isAppOf ``Option then mkConst ``Nat else e)
   let (base, args) := match full.splitOn "<" with
     | [a] => (a, "")
@@ -516,15 +516,18 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (c : Name) : M
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
-  let checked (k i : Nat) (f : String) : Option (Text × String) :=
-    let cs := all.map fun t => do let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?; check data false false 0 f t
+  let checked (k i : Nat) (f ty : String) : Option (Text × String) :=
+    let cs := all.map fun t => do
+      let (_, fs) ← t.ctors[k]?; let (_, t) ← fs[i]?
+      -- a field of one of the type's parameters is what the uses say it is
+      check data false false 0 (if params.contains ty then s!"(({text data true t}) (Object) {f})" else f) t
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n shown impl vis : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do javaType m false (← inferType y)
       let fs := (((ti.ctors[k]?.map (·.2)).getD []).map (·.1)).map safe
       distinct n fs
-      let cs := fs.zipIdx.flatMap fun (f, i) => match checked k i f with | some c => refuse s!"{shown}.{f}" f c | none => []
+      let cs := (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i f ty with | some c => refuse s!"{shown}.{f}" f c | none => []
       let head := call s!"{vis}record {n}{ps}" ((ts.zip fs).map fun (t, f) => s!"{t} {f}") ++ impl
       if cs.isEmpty then return lines (head ++ " {}")
       return lines (head ++ " {") ++ inner (s!"public {n} \{" :: inner cs ++ ["}"]) ++ ["}"]
@@ -549,6 +552,8 @@ def moduleText (st : St) (roots : List Name) (outer : String) : MetaM String := 
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← TS.userTypes t types
+  -- and those that only a body mentions
+  for t in st.types do types ← TS.userTypes t.lean types
   let typeNames := types.toList.map fun c => typeName c.getString!
   distinct "types" (reservedTypes ++ [outer] ++ typeNames)
   let mut hidden := []
@@ -599,7 +604,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) : MetaM String := 
 
 open Elab Command in
 /-- `#small_java "File.java" f g`: prove `f`, `g` and what they call, Lean to Java, and write the Java. -/
-elab "#small_java " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
+elab "#small_java " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let st ← translateAll roots true
   let path : System.FilePath := file.getString

@@ -336,7 +336,7 @@ end
 /-! ## Modules -/
 
 def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
-  let e ← whnfR t.lean
+  let e ← whnfR (noId t.lean)
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("Rt::Cons", .list) | some ``Map => ("Rt::Node", .map) | some ``Set => ("Rt::Set", .set)
     | some ``Option => ("Rt::Some", .opt) | some ``Prod => ("", .pair)
@@ -445,6 +445,8 @@ def moduleText (st : St) (roots : List Name) (modName : String) : MetaM String :
   for f in st.fns do
     let (ts, r) ← lambdaTelescope f.lean fun xs b => return (← xs.mapM inferType, ← inferType b)
     for t in ts.push r do types ← TS.userTypes t types
+  -- and those that only a body mentions
+  for t in st.types do types ← TS.userTypes t.lean types
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
   let ds ← types.toList.mapM (declType st modName data)
   distinct "types" ("Rt" :: ds.flatMap (·.2))
@@ -490,7 +492,7 @@ def moduleText (st : St) (roots : List Name) (modName : String) : MetaM String :
 
 open Elab Command in
 /-- `#small_rb "file.rb" f g`: prove `f`, `g` and what they call, Lean to Ruby, and write the Ruby. -/
-elab "#small_rb " file:str ids:ident+ : command => liftTermElabM <| withOptions (maxHeartbeats.set · 1000000) do
+elab "#small_rb " file:str ids:ident+ : command => liftTermElabM <| (withTheReader Core.Context ({ · with maxHeartbeats := 2000000 * 1000 }) : TermElabM Unit → TermElabM Unit) do
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let st ← translateAll roots true
   let path : System.FilePath := file.getString

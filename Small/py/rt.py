@@ -155,6 +155,11 @@ def reverse_onto[A](l: List[A], rest: List[A]) -> List[A]:
 # Checks of what other code passes in: whether `x` is not what it should be.
 
 
+def untyped(x: object) -> Any:
+    """`x`, for a check of what a type parameter stands for."""
+    return x
+
+
 def bad_str(x: object) -> bool:
     if type(x) is not str:
         return True

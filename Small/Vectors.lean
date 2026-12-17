@@ -21,6 +21,8 @@ def row [J α] (f : String) (args : List Json) (r : α) : Json := .arr #[.str f,
 def ns : List Nat := [0, 1, 2, 7, 8, 31, 255, 256, 65535, 65536, 4294967295, 4294967296, 2^53 + 1, 2^64 - 1, 2^64, 10^30]
 def is : List Int := ns.flatMap fun (n : Nat) => [Int.ofNat n, -Int.ofNat n]
 def ss : List String := ["", "a", "ab", "b", "B", "é", "z\u0301", "\uFFFD", "\uE000", "😀", "😀a", "a😀", "0", "42", "4x", "\n\"\\"]
+def texts : List String := ss ++ ["abab", "aaa", "ab--cd----e", "--", "a=b=c", "=", " \t a b \r\n", "12", "-12", "1_000", "_1", "1_", "1__0", "-", "--1",
+  "x42", "007", "a,b,,c", ",", "😀😀", "é=é", "Straße ÀÉ", "a b\tc\nd"]
 def mkMap (n : Nat) : Map String Nat := (ss.take n).foldl (fun m s => m.insert s s.length) Map.empty
 def rows : List Json :=
   (ns.flatMap fun a => ns.map fun b => row "nats" [j a, j b] (nats a b)) ++
@@ -43,6 +45,11 @@ def rows : List Json :=
   (List.range 17).flatMap (fun n => [
     row "stockUp" [j (ss.take n ++ ss.take 3)] (stockUp (ss.take n ++ ss.take 3)).toList, row "notes" [j (ss.take n)] (notes (ss.take n)),
     row "lists" [j (ns.take n), j (ns.drop n)] (lists (ns.take n) (ns.drop n)), row "arrays" [j (ns.take n).toArray] (arrays (ns.take n).toArray)]) ++
+  (texts.flatMap fun a => ["", "a", "ab", "--", "=", "😀"].flatMap fun b => [row "text" [j a, j b] (text a b), row "splits" [j a, j b] (splits a b)]) ++
+  ((List.range 8).flatMap fun n => [0, 8, 300].map fun k => row "checked" [j (ns.take n), j k] (checked (ns.take n) k)) ++
+  ns.map (fun n => row "narrow" [j n] (narrow n)) ++
+  (["checked"].map fun f => row f [j [1, 7], j 9] (checked [1, 7] 9)) ++
+  ["", "()", "(())()", "((", "())", "(()(()))x", ")(", "((((((((((()))))"].map (fun s => row "depth" [j s] (depth s)) ++
   -- larger maps: keys in order, in reverse, and scattered; half of them removed again
   ([1, 7, 11, 37].map fun k =>
     let m := (List.range 200).foldl (fun m i => stock m (toString (i * k % 211)) (i + 1)) noStock
