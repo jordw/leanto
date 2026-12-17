@@ -248,6 +248,16 @@ def isConst : JE → Bool
     isConst a && isConst b
   | _ => false
 
+/-- The list `x :: xs` made of the head and the tail of one list `e` (a name or a field path),
+which is `e`: Lean's pattern match took `e` apart, and the Go does not put it together again. -/
+partial def rebuilt : List JE → Option JE
+  | [.mem p "head", y] =>
+    let ys := match y with | .obj _ ys => rebuilt ys | _ => none
+    match ys.getD y with
+    | .mem q "tail" => if (pathKey p).isSome && pathKey p == pathKey q then some p else none
+    | _ => none
+  | _ => none
+
 mutual
 /-- The text of `e`, a value of type `t`, and how tightly it binds: 7 for an operand, 6 for a unary operator. -/
 partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
@@ -296,6 +306,8 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     | .struct, [(k, _)], _ => build (d.base ++ d.args) k fs es
     | .nul, [_, (_, [(_, t)])], [e] => if d.kind == .opt then func c "rt.Some" [(t, e)] [t] else throw l
     | .nul, [_, (k, ts)], _ =>
+      if d.kind == .chars || d.kind == .list then
+        if let some e := rebuilt es then return ← expr c t e
       if d.kind == .chars then
         let [x, y] := es | throw l
         -- a list written out
