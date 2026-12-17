@@ -7,7 +7,7 @@ The Java semantics (Correctness/Target/Java/Sem.lean) evaluates a primitive as
 the IR does (`evalPrim`); the generated Java calls a runtime method, a JDK
 method or a host operator for it (`Leanto/Backend/Java.lean`, `bPrim`). A
 primitive is *linked* when Correctness/EndToEnd/JavaPrims.lean proves, for it,
-that what the generated Java calls (as Correctness/Runtime/Java.lean transcribes
+that what the generated Java calls (as Leanto/Runtime/Java.lean transcribes
 `runtime/java/leanto/rt/Rt.java`, or as a `-- model:` clause states the JDK's
 method) returns the value `evalPrim` returns, on every argument the IR
 evaluator accepts (`JavaLink`, `javaLink_of_linked`). A function that evaluates

@@ -8,7 +8,7 @@ import Proofs.Validators
 import Proofs.Semver
 import Proofs.ORSet
 import Proofs.PaxosStable
-import Proofs.Impl
+import Leanto.ImplProofs
 import Proofs.Consent
 
 import Leanto.Specs

@@ -4,12 +4,12 @@ import Specs.ORSet
 # Proofs: the OR-Set is a CRDT with add-wins semantics
 
 Everything reduces to membership: `merge` is a union of sets, `remove`
-a union with a filter, and `contains` an `any`, and `Small.Set`'s lemmas
+a union with a filter, and `contains` an `any`, and `Leanto.Set`'s lemmas
 describe each by membership.
 -/
 
 namespace Examples.ORSet
-open Small Spec
+open Leanto Spec
 
 /-! ## Membership -/
 

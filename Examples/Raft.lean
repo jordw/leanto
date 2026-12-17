@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-!
 # Raft
@@ -19,12 +19,12 @@ reorders packets, crashes and restarts nodes (keeping only persistent state),
 and splits the network into two sides that heal after a while. The checkers
 below it state Raft's safety properties over a run.
 
-The peer maps are `Small.Map`s, in key order; the log is an `Array` indexed
+The peer maps are `Leanto.Map`s, in key order; the log is an `Array` indexed
 from 1.
 -/
 
 namespace Examples.Raft
-open Small (Map)
+open Leanto (Map)
 
 abbrev NodeId := Nat
 abbrev Term := Nat

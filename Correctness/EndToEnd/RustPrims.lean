@@ -1,4 +1,4 @@
-import Correctness.Runtime.RustStd
+import Leanto.Runtime.RustStd
 import Correctness.Runtime.RustStr
 import Correctness.Runtime.RustFmt
 import Correctness.EndToEnd.RustUInt
@@ -24,7 +24,7 @@ end.
 
 What each operator of the generated Rust calls:
 * `+ - * / %` on `Nat`/`Int` are the runtime's `nat_add` … `int_rem` (the
-  `binop!` impls, quoted below), proved in Correctness/Runtime/Rust.lean
+  `binop!` impls, quoted below), proved in Leanto/Runtime/Rust.lean
   (`natAdd_spec` …);
 * `==` is the derived `PartialEq` of `Nat`/`Int` (structural, `natEq_spec`,
   `intEq_spec`); `<` and `<=` are `PartialOrd`'s, whose `partial_cmp` is

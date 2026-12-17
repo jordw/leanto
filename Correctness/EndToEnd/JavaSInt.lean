@@ -3,7 +3,7 @@ import Correctness.EndToEnd.JavaUInt
 /-!
 # Java's `Int64` primitives: the `long` templates return what `evalPrim` returns (link 4)
 
-An `IntN` value is the `long` of its number (Correctness/Runtime/HostJava.lean, J1). The
+An `IntN` value is the `long` of its number (Leanto/Runtime/HostJava.lean, J1). The
 printer's templates (`Leanto/Backend/Java.lean`, `sintPrim`): `Rt.sintSignExtend(a + b, 64)`
 and likewise for `-`, `*`; `==`, `<`, `<=` on `long`. Linked at 64 bits: the IR evaluator
 computes in Lean's `Int64` (`sops`), whose results are the `bmod 2^64` of the exact ones

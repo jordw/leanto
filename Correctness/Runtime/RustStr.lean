@@ -1,4 +1,4 @@
-import Correctness.Runtime.RustStd
+import Leanto.Runtime.RustStd
 import Leanto.IR.EvalPrim
 
 namespace Correctness.Runtime.RustStr

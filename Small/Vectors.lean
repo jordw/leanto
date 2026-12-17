@@ -1,7 +1,7 @@
 import Small.Ops
 import Examples.Cart
 /-! Lean's own answers for the functions of Small/Ops.lean and Cart, as JSON. -/
-open Lean Small Small.Test
+open Lean Leanto Leanto.Small Leanto.Small.Test
 class J (α : Type) where j : α → Json
 open J
 instance : J Nat := ⟨fun n => .str (toString n)⟩

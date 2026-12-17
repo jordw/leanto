@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 import CorpusHard.Calendar.Recur
 
 /-! # Calendar: business days and settlement (hard corpus, program 14)
@@ -29,7 +29,7 @@ Dates are returned as (year, month, day) with the same validity rules as
 
 namespace Business
 
-open Small (Map Set)
+open Leanto (Map Set)
 open Recur
 
 /-- The (year, month, day) of a day number: the inverse of `dayNumber`, by the

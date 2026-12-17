@@ -1,6 +1,6 @@
 import Leanto.Backend.TSAst
 import Leanto.Backend.Common
-import Correctness.Runtime.TS
+import Leanto.Runtime.TS
 import Correctness.Target.TS.Host
 import Std.Data.HashMap
 
@@ -22,7 +22,7 @@ What is *modelled* (trusted, each marked `-- model:`):
   `+ - *` on `bigint` and string `+`, `===` on primitives (and `false`
   between values of different types), `<`/`<=` on `bigint`;
 * runtime calls (`rtCall`): each is the Lean function
-  `Correctness/Runtime/TS.lean` proves equal to the Lean primitive it stands
+  `Leanto/Runtime/TS.lean` proves equal to the Lean primitive it stands
   for; a runtime function not modelled there is a fault, so a program that
   calls one is outside every theorem;
 * block scoping: `const`/`let` bind in the block, a block's bindings end with
@@ -67,7 +67,7 @@ def strictEq : TVal → TVal → Option Bool
   | _, _ => some false
 
 -- model: ECMAScript binary operators on the types the subset uses: `+ - *` on `bigint`
--- are exact (H1, Correctness/Runtime/HostTS.lean), `+` on strings concatenates, `+` on
+-- are exact (H1, Leanto/Runtime/HostTS.lean), `+` on strings concatenates, `+` on
 -- `number` adds exactly while the sum is below 2^53 (IEEE 754 binary64 represents every
 -- integer up to 2^53, ECMA-262 Number::add rounds to nearest; above it the model has no
 -- value), `<` and `<=` on `bigint` are the order of the integers.
@@ -89,7 +89,7 @@ def unOp : UnOp → TVal → Option TVal
   | .neg, .big a => some (.big (-a))
   | _, _ => none
 
-/-- Runtime calls: the Lean functions `Correctness/Runtime/TS.lean` transcribes from
+/-- Runtime calls: the Lean functions `Leanto/Runtime/TS.lean` transcribes from
 `runtime/ts/runtime.ts` and proves equal to Lean's primitives. Any other runtime
 function, and `rt.unreachable`/`rt.badTag` (which throw), is a fault. -/
 def rtCall : String → List TVal → Option TVal

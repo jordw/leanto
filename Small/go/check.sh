@@ -3,13 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=.lake/go-new; rm -rf $out/rt $out/check; mkdir -p $out/rt $out/check
-cp Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
+cp Leanto/Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
 printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
 rm -f dev/.lake/build/lib/lean/Small/ShowGo.{trace,olean}  # so that it writes its files again
-bin/dev --dev lake build Proofs Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+bin/dev --dev lake build Proofs Leanto.Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 # rt/num.go is the proved number code of the old runtime
 python3 - <<'PY'
-new = open("Small/go/rt/num.go").read().split("\n)\n", 1)[1]
+new = open("Leanto/Small/go/rt/num.go").read().split("\n)\n", 1)[1]
 old = open("runtime/go/rt/rt.go").read()
 for part in new.strip().split("\n\n"):
     assert part.strip() in old, "not in runtime/go/rt/rt.go:\n" + part

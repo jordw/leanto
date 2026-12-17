@@ -3,13 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=.lake/java-new; rm -rf $out/cls $out/gen; mkdir -p $out/gen $out/leanto
-cp Small/java/Rt.java $out/leanto/
+cp Leanto/Small/java/Rt.java $out/leanto/
 rm -f dev/.lake/build/lib/lean/Small/ShowJava.{trace,olean}  # so that it writes its files again
-bin/dev --dev lake build Proofs Small.JavaOps Small.ShowJava > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
-# the functions that divide are the ones that Correctness/Runtime/Java.lean transcribes
+bin/dev --dev lake build Proofs Leanto.Small.JavaOps Small.ShowJava > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+# the functions that divide are the ones that Leanto/Runtime/Java.lean transcribes
 python3 - <<'PY'
 import re
-new, old = open("Small/java/Rt.java").read(), open("runtime/java/leanto/rt/Rt.java").read()
+new, old = open("Leanto/Small/java/Rt.java").read(), open("runtime/java/leanto/rt/Rt.java").read()
 for f in ["natSub", "natDiv", "natMod", "intDiv", "intMod"]:
     part = re.search(r"  public static BigInteger %s\(.*?\n  }\n" % f, new, re.S)
     assert part and part[0] in old, f + " is not the one in runtime/java"

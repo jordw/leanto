@@ -10,7 +10,7 @@ The model, stated once:
   (docs/end-to-end-go.md): a slice is the list of its elements, `rt.Option`,
   `rt.Except`, `rt.Pair`, a struct, a constructor's struct are the IR's option,
   except, pair and record, and `rt.Nat`/`rt.Int` denote their value under the
-  representation invariant Correctness/Runtime/Go.lean proves the runtime
+  representation invariant Leanto/Runtime/Go.lean proves the runtime
   keeps. Go never mutates a value generated code shares: a slice is written in
   place only by the runtime's `...Owned` functions on a slice nothing else holds
   (Leanto/Own.lean), so an update denotes the IR's functional update.

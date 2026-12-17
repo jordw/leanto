@@ -738,7 +738,7 @@ partial def bPrim (op : IR.Prim) (as : List IR.Expr) : PM RExpr := do
       let lp := if nonAssoc then p' + 1 else p'
       return ← mk [.a 0 (if o == ">>" || o == "<<" then 16 else lp), .s s!" {o} ", .a 1 (p' + 1)] p
   -- `Nat` subtraction of a local or a literal from one: the runtime's `nat_sub` written in
-  -- place (`a > b ? a - b : 0`, its body: Correctness/Runtime/Ruby.lean, `rb_nat_sub`), which
+  -- place (`a > b ? a - b : 0`, its body: Leanto/Runtime/Ruby.lean, `rb_nat_sub`), which
   -- reads each operand twice and saves a method call (a list walk's `n - 1`)
   let atom : IR.Expr → Bool
     | .var _ | .lit (.nat _) => true

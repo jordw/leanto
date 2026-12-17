@@ -232,11 +232,11 @@ deriving instance BEq for Packet
   events : Nat := 0
   /-- Transmissions so far (their ids are `0 … sentCount - 1`). -/
   sentCount : Nat := 0
-  packets : Small.Map Nat Packet := {}
-  deliveries : Small.Map Nat Nat := {}
+  packets : Leanto.Map Nat Packet := {}
+  deliveries : Leanto.Map Nat Nat := {}
   /-- Per link (source, destination): the highest transmission id delivered
   on it, plus one. -/
-  linkTop : Small.Map (Nat × Nat) Nat := {}
+  linkTop : Leanto.Map (Nat × Nat) Nat := {}
   /-- Per node: the persistent state after its latest step, and before it. -/
   current : Array Persistent
   previous : Array Persistent

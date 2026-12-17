@@ -3,15 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=.lake/rust-new; rm -rf $out/src; mkdir -p $out/src
-cp Small/rust/{rt,num,check}.rs $out/src/
+cp Leanto/Small/rust/{rt,num}.rs Small/rust/check.rs $out/src/
 cp Small/rust/Cargo.toml Small/rust/Cargo.lock $out/
 rm -f dev/.lake/build/lib/lean/Small/ShowRust.{trace,olean}  # so that it writes its files again
-bin/dev --dev lake build Proofs Small.RustOps Small.ShowRust > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
-# the numbers are the ones that Correctness/Runtime/Rust.lean transcribes
+bin/dev --dev lake build Proofs Leanto.Small.RustOps Small.ShowRust > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+# the numbers are the ones that Leanto/Runtime/Rust.lean transcribes
 python3 - <<'PY'
 import re
 old = open("runtime/rs/rt.rs").read().replace('#[cfg(feature = "bigint")]\n', "")
-new = open("Small/rust/num.rs").read()
+new = open("Leanto/Small/rust/num.rs").read()
 new = new[new.index("/// Lean's `Nat`"):]
 for part in re.split(r"\n\n(?=\S)", new):
     assert part.strip() in old, "not in runtime/rs/rt.rs:\n" + part

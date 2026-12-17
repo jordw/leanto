@@ -1,0 +1,683 @@
+import Leanto.Small.Core
+/-!
+# What generated code gets from Lean itself
+
+Ordinary Lean, translated and proved like a user's code: nothing here is an operation, and no
+target language has its own version.
+
+* A map: a balanced tree.
+* Lean's list functions as loops, each proved equal to Lean's own, so that a long list does not
+  exhaust the stack.
+-/
+namespace Leanto
+
+/-! ## Maps -/
+
+/-- A type that can be a map's key: `lt` is a strict total order. -/
+class Key (α : Type) where
+  lt : α → α → Bool
+  trans {a b c} : lt a b = true → lt b c = true → lt a c = true
+  irrefl (a) : lt a a = false
+  total {a b} : lt a b = false → lt b a = false → a = b
+
+instance : Key Nat where
+  lt a b := decide (a < b)
+  trans := by simp; omega
+  irrefl := by simp
+  total := by simp; omega
+instance : Key Int where
+  lt a b := decide (a < b)
+  trans := by simp; omega
+  irrefl := by simp
+  total := by simp; omega
+instance : Key Char where
+  lt a b := decide (a < b)
+  trans h h' := by simp only [decide_eq_true_eq] at *; exact Char.lt_trans h h'
+  irrefl a := by simp
+  total h h' := by
+    simp only [decide_eq_false_iff_not, Char.not_lt] at *; exact Char.le_antisymm h' h
+instance : Key String where
+  lt a b := decide (a < b)
+  trans h h' := by simp only [decide_eq_true_eq] at *; exact Std.lt_trans h h'
+  irrefl a := by simp only [decide_eq_false_iff_not]; exact Std.lt_irrefl
+  total h h' := by
+    simp only [decide_eq_false_iff_not, Std.not_lt] at *; exact Std.le_antisymm h' h
+/-- By the first part, then by the second. -/
+def Key.pair {α β} [Key α] [Key β] (a b : α × β) : Bool :=
+  Key.lt a.1 b.1 || (!Key.lt b.1 a.1 && Key.lt a.2 b.2)
+instance {α β} [Key α] [Key β] : Key (α × β) where
+  lt := Key.pair
+  trans {a b c} h h' := by
+    simp only [Key.pair, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at *
+    rcases h with h | ⟨h, h2⟩ <;> rcases h' with h' | ⟨h', h2'⟩
+    · exact .inl (Key.trans h h')
+    · cases e : Key.lt b.1 c.1 with
+      | true => exact .inl (Key.trans h e)
+      | false => exact .inl (Key.total e h' ▸ h)
+    · cases e : Key.lt a.1 b.1 with
+      | true => exact .inl (Key.trans e h')
+      | false => exact .inl (Key.total e h ▸ h')
+    · cases e : Key.lt a.1 b.1 with
+      | true => cases e' : Key.lt b.1 c.1 with
+        | true => exact .inl (Key.trans e e')
+        | false => exact .inl (Key.total e' h' ▸ e)
+      | false =>
+        have e1 := Key.total e h
+        cases e' : Key.lt b.1 c.1 with
+        | true => exact .inl (e1 ▸ e')
+        | false => exact .inr ⟨e1 ▸ h', Key.trans h2 h2'⟩
+  irrefl a := by simp [Key.pair, Key.irrefl]
+  total {a b} h h' := by
+    simp only [Key.pair, Bool.or_eq_false_iff, Bool.and_eq_false_iff, Bool.not_eq_false'] at *
+    obtain ⟨h1, h2⟩ := h; obtain ⟨h1', h2'⟩ := h'
+    refine Prod.ext (Key.total h1 h1') (Key.total ?_ ?_)
+    · rcases h2 with h2 | h2
+      · rw [h1'] at h2; cases h2
+      · exact h2
+    · rcases h2' with h2 | h2
+      · rw [h1] at h2; cases h2
+      · exact h2
+
+/-- A map: a search tree, balanced by size. Two maps with the same entries can be different trees:
+compare `toList`. -/
+inductive Map (α β : Type) where
+  | leaf
+  | node (size : Nat) (key : α) (val : β) (left right : Map α β)
+  deriving Inhabited
+
+open Small in
+noncomputable instance {α β} [Enc α] [Enc β] : Enc (Map α β) :=
+  ⟨fun m => Map.rec (.con 0 []) (fun n k v _ _ l r => .con 1 [enc n, enc k, enc v, l, r]) m⟩
+
+namespace Map
+variable {α β : Type}
+
+def empty : Map α β := .leaf
+def size : Map α β → Nat
+  | leaf => 0
+  | node n .. => n
+def mk (k : α) (v : β) (l r : Map α β) : Map α β := node (l.size + r.size + 1) k v l r
+
+def rotateL (k : α) (v : β) (l r : Map α β) : Map α β :=
+  match r with
+  | leaf => mk k v l r
+  | node _ rk rv rl rr =>
+    if rl.size < 2 * rr.size then mk rk rv (mk k v l rl) rr
+    else match rl with
+      | leaf => mk rk rv (mk k v l rl) rr
+      | node _ k' v' a b => mk k' v' (mk k v l a) (mk rk rv b rr)
+def rotateR (k : α) (v : β) (l r : Map α β) : Map α β :=
+  match l with
+  | leaf => mk k v l r
+  | node _ lk lv ll lr =>
+    if lr.size < 2 * ll.size then mk lk lv ll (mk k v lr r)
+    else match lr with
+      | leaf => mk lk lv ll (mk k v lr r)
+      | node _ k' v' a b => mk k' v' (mk lk lv ll a) (mk k v b r)
+/-- A node of trees that were balanced before one entry came or went. -/
+def balance (k : α) (v : β) (l r : Map α β) : Map α β :=
+  if l.size + r.size ≤ 1 then mk k v l r
+  else if 3 * l.size < r.size then rotateL k v l r
+  else if 3 * r.size < l.size then rotateR k v l r
+  else mk k v l r
+
+def get? [Key α] (m : Map α β) (k : α) : Option β :=
+  match m with
+  | leaf => none
+  | node _ a b l r => if Key.lt k a then l.get? k else if Key.lt a k then r.get? k else some b
+def getD [Key α] (m : Map α β) (k : α) (d : β) : β := (m.get? k).getD d
+def contains [Key α] (m : Map α β) (k : α) : Bool :=
+  match m with
+  | leaf => false
+  | node _ a _ l r => if Key.lt k a then l.contains k else if Key.lt a k then r.contains k else true
+def insert [Key α] (m : Map α β) (k : α) (v : β) : Map α β :=
+  match m with
+  | leaf => node 1 k v leaf leaf
+  | node n a b l r =>
+    if Key.lt k a then balance a b (l.insert k v) r
+    else if Key.lt a k then balance a b l (r.insert k v)
+    else node n k v l r
+instance : EmptyCollection (Map α β) := ⟨empty⟩
+/-- The first entry, and the rest. -/
+def popFirst : Map α β → Option ((α × β) × Map α β)
+  | leaf => none
+  | node _ k v l r => match l.popFirst with
+    | none => some ((k, v), r)
+    | some (e, l') => some (e, balance k v l' r)
+def join (l r : Map α β) : Map α β :=
+  match r.popFirst with
+  | none => l
+  | some ((k, v), r') => balance k v l r'
+def erase [Key α] (m : Map α β) (k : α) : Map α β :=
+  match m with
+  | leaf => leaf
+  | node _ a b l r =>
+    if Key.lt k a then balance a b (l.erase k) r
+    else if Key.lt a k then balance a b l (r.erase k)
+    else join l r
+def toListGo (m : Map α β) (acc : List (α × β)) : List (α × β) :=
+  match m with
+  | leaf => acc
+  | node _ k v l r => l.toListGo ((k, v) :: r.toListGo acc)
+/-- The entries, in key order. -/
+def toList (m : Map α β) : List (α × β) := m.toListGo []
+def ofList [Key α] (es : List (α × β)) : Map α β := es.foldl (fun m e => m.insert e.1 e.2) empty
+
+/-! ### What a map's keys are -/
+
+/-- The keys, left to right. -/
+def keys : Map α β → List α
+  | leaf => []
+  | node _ k _ l r => l.keys ++ k :: r.keys
+
+theorem keys_mk (k : α) (v : β) (l r : Map α β) : (mk k v l r).keys = l.keys ++ k :: r.keys := rfl
+theorem keys_rotateL (k : α) (v : β) (l r : Map α β) : (rotateL k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold rotateL; split
+  · rfl
+  · split
+    · simp [keys_mk, keys]
+    · split <;> simp [keys_mk, keys]
+theorem keys_rotateR (k : α) (v : β) (l r : Map α β) : (rotateR k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold rotateR; split
+  · rfl
+  · split
+    · simp [keys_mk, keys]
+    · split <;> simp [keys_mk, keys]
+theorem keys_balance (k : α) (v : β) (l r : Map α β) : (balance k v l r).keys = l.keys ++ k :: r.keys := by
+  unfold balance; repeat' split
+  all_goals first | exact keys_mk .. | exact keys_rotateL .. | exact keys_rotateR ..
+
+theorem toListGo_eq (m : Map α β) (acc : List (α × β)) :
+    (m.toListGo acc).map (·.1) = m.keys ++ acc.map (·.1) := by
+  induction m generalizing acc with
+  | leaf => rfl
+  | node _ k v l r ihl ihr => simp [toListGo, keys, ihl, ihr]
+theorem toList_keys (m : Map α β) : m.toList.map (·.1) = m.keys := by simp [toList, toListGo_eq]
+
+variable [Key α]
+
+/-- The keys are in order, so that a search finds what there is. -/
+def Sorted (m : Map α β) : Prop := m.keys.Pairwise (Key.lt · · = true)
+
+theorem mem_insert {m : Map α β} {k x : α} {v : β} : x ∈ (m.insert k v).keys ↔ x = k ∨ x ∈ m.keys := by
+  induction m with
+  | leaf => simp [insert, keys]
+  | node _ a b l r ihl ihr =>
+    unfold insert; split
+    · simp only [keys_balance, keys, List.mem_append, List.mem_cons, ihl, or_assoc]
+    · split
+      · simp only [keys_balance, keys, List.mem_append, List.mem_cons, ihr]
+        constructor
+        · rintro (h | h | h | h) <;> simp [h]
+        · rintro (h | h | h | h) <;> simp [h]
+      · rename_i h h'
+        have e : k = a := Key.total (by simpa using h) (by simpa using h')
+        subst e
+        simp only [keys, List.mem_append, List.mem_cons]
+        constructor
+        · rintro (h | h | h) <;> simp [h]
+        · rintro (h | h | h | h) <;> simp [h]
+
+theorem sorted_insert {m : Map α β} (h : m.Sorted) (k : α) (v : β) : (m.insert k v).Sorted := by
+  induction m with
+  | leaf => simp [insert, Sorted, keys]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at *
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, hlr⟩ := h
+    unfold insert; split
+    · rename_i hk
+      simp only [keys_balance, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+      refine ⟨ihl hl, ⟨har, hr⟩, fun x hx y hy => ?_⟩
+      rcases mem_insert.mp hx with rfl | hx
+      · rcases hy with rfl | hy
+        · exact hk
+        · exact Key.trans hk (har _ hy)
+      · exact hlr x hx y hy
+    · split
+      · rename_i hk
+        simp only [keys_balance, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+        refine ⟨hl, ⟨fun y hy => ?_, ihr hr⟩, fun x hx y hy => ?_⟩
+        · rcases mem_insert.mp hy with rfl | hy
+          · exact hk
+          · exact har _ hy
+        · rcases hy with rfl | hy
+          · exact hlr x hx _ (.inl rfl)
+          · rcases mem_insert.mp hy with rfl | hy
+            · exact Key.trans (hlr x hx _ (.inl rfl)) hk
+            · exact hlr x hx _ (.inr hy)
+      · rename_i h h'
+        have e : k = a := Key.total (by simpa using h) (by simpa using h')
+        subst e
+        simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons]
+        exact ⟨hl, ⟨har, hr⟩, hlr⟩
+
+theorem contains_iff {m : Map α β} (h : m.Sorted) {k : α} : m.contains k = true ↔ k ∈ m.keys := by
+  induction m with
+  | leaf => simp [contains, keys]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at *
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, hlr⟩ := h
+    have no {x y : α} (h : Key.lt x y = true) (h' : Key.lt y x = true) : False := by
+      have := Key.trans h h'; rw [Key.irrefl] at this; cases this
+    simp only [contains, keys, List.mem_append, List.mem_cons]
+    split
+    · rename_i hk
+      rw [ihl hl]
+      refine ⟨.inl, ?_⟩
+      rintro (h | rfl | h)
+      · exact h
+      · exact (no hk hk).elim
+      · exact (no hk (har _ h)).elim
+    · split
+      · rename_i hk
+        rw [ihr hr]
+        refine ⟨fun h => .inr (.inr h), ?_⟩
+        rintro (h | rfl | h)
+        · exact (no hk (hlr _ h _ (.inl rfl))).elim
+        · exact (no hk hk).elim
+        · exact h
+      · rename_i h h'
+        simp [Key.total (by simpa using h) (by simpa using h')]
+end Map
+
+/-! ## Sets -/
+
+/-- A set: a map's keys, with the proof that they are in order. Generated code has no proofs.
+Two sets with the same elements can be different trees: compare `toList`. -/
+structure Set (α : Type) [Key α] where
+  tree : Map α Bool
+  sorted : tree.Sorted
+
+namespace Set
+variable {α : Type} [Key α]
+
+def empty : Set α := ⟨.empty, .nil⟩
+instance : EmptyCollection (Set α) := ⟨empty⟩
+instance : Inhabited (Set α) := ⟨empty⟩
+def size (s : Set α) : Nat := s.tree.size
+def insert (s : Set α) (x : α) : Set α := ⟨s.tree.insert x true, Map.sorted_insert s.sorted x true⟩
+def contains (s : Set α) (x : α) : Bool := s.tree.contains x
+/-- The elements, in order. -/
+def toList (s : Set α) : List α := s.tree.toList.map (·.1)
+def insertAll (s : Set α) (xs : List α) : Set α := xs.foldl insert s
+def ofList (xs : List α) : Set α := insertAll {} xs
+def filter (p : α → Bool) (s : Set α) : Set α := ofList (s.toList.filter p)
+def any (p : α → Bool) (s : Set α) : Bool := s.toList.any p
+instance : Union (Set α) := ⟨fun a b => a.insertAll b.toList⟩
+instance : SDiff (Set α) := ⟨fun a b => a.filter fun x => !b.contains x⟩
+instance : Membership α (Set α) := ⟨fun s x => x ∈ s.tree.keys⟩
+
+@[simp] theorem mem_toList {s : Set α} {x} : x ∈ s.toList ↔ x ∈ s := by
+  unfold toList; rw [Map.toList_keys]; exact Iff.rfl
+@[simp] theorem not_mem_empty {x : α} : ¬ x ∈ ({} : Set α) := fun h => nomatch h
+@[simp] theorem mem_insert {s : Set α} {x y} : x ∈ s.insert y ↔ x = y ∨ x ∈ s := Map.mem_insert
+theorem contains_iff {s : Set α} {x} : s.contains x = true ↔ x ∈ s := Map.contains_iff s.sorted
+@[simp] theorem mem_insertAll {xs : List α} {s : Set α} {x} : x ∈ s.insertAll xs ↔ x ∈ xs ∨ x ∈ s := by
+  induction xs generalizing s with
+  | nil => simp [insertAll]
+  | cons y ys ih =>
+    rw [show s.insertAll (y :: ys) = (s.insert y).insertAll ys from rfl, ih, mem_insert, List.mem_cons]
+    constructor
+    · rintro (h | h | h) <;> simp [h]
+    · rintro ((h | h) | h) <;> simp [h]
+@[simp] theorem mem_ofList {xs : List α} {x} : x ∈ ofList xs ↔ x ∈ xs := by simp [ofList]
+@[simp] theorem mem_union {a b : Set α} {x} : x ∈ a ∪ b ↔ x ∈ a ∨ x ∈ b :=
+  (mem_insertAll (xs := b.toList) (s := a)).trans (by simp [or_comm])
+@[simp] theorem mem_filter {p : α → Bool} {s : Set α} {x} : x ∈ s.filter p ↔ x ∈ s ∧ p x = true := by simp [filter]
+@[simp] theorem mem_diff {a b : Set α} {x} : x ∈ a \ b ↔ x ∈ a ∧ ¬ x ∈ b :=
+  (mem_filter (p := fun x => !b.contains x)).trans (by simp [← contains_iff])
+theorem any_iff {p : α → Bool} {s : Set α} : s.any p = true ↔ ∃ x, x ∈ s ∧ p x = true := by simp [any]
+end Set
+end Leanto
+
+namespace Leanto.Small
+
+/-! ## Lean's list functions as loops -/
+namespace Loop
+variable {α β : Type}
+
+def length (n : Nat) : List α → Nat
+  | [] => n
+  | _ :: t => length (n + 1) t
+def map (f : α → β) (acc : List β) : List α → List β
+  | [] => acc.reverse
+  | x :: t => map f (f x :: acc) t
+def filter (p : α → Bool) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if p x then filter p (x :: acc) t else filter p acc t
+def filterMap (f : α → Option β) (acc : List β) : List α → List β
+  | [] => acc.reverse
+  | x :: t => match f x with
+    | none => filterMap f acc t
+    | some y => filterMap f (y :: acc) t
+def flatMap (f : α → List β) (acc : List β) : List α → List β
+  | [] => acc.reverse
+  | x :: t => flatMap f ((f x).reverseAux acc) t
+
+def take (acc : List α) (n : Nat) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if n = 0 then acc.reverse else take (x :: acc) (n - 1) t
+def takeWhile (p : α → Bool) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if p x then takeWhile p (x :: acc) t else acc.reverse
+def zipWith {γ : Type} (f : α → β → γ) (acc : List γ) : List α → List β → List γ
+  | x :: t, y :: u => zipWith f (f x y :: acc) t u
+  | _, _ => acc.reverse
+
+theorem take_go (xs : List α) : ∀ n acc, take acc n xs = acc.reverse ++ xs.take n := by
+  induction xs with
+  | nil => intro n acc; simp [take]
+  | cons x _ ih => intro n acc; cases n <;> simp [take, ih]
+theorem takeWhile_go (p : α → Bool) (xs : List α) : ∀ acc, takeWhile p acc xs = acc.reverse ++ xs.takeWhile p := by
+  induction xs with
+  | nil => intro acc; simp [takeWhile]
+  | cons x _ ih => intro acc; cases h : p x <;> simp [takeWhile, ih, h]
+theorem zipWith_go {γ : Type} (f : α → β → γ) (xs : List α) : ∀ ys acc, zipWith f acc xs ys = acc.reverse ++ xs.zipWith f ys := by
+  induction xs with
+  | nil => intro ys acc; simp [zipWith]
+  | cons x _ ih => intro ys acc; cases ys <;> simp [zipWith, ih]
+def merge (le : α → α → Bool) (acc : List α) : List α → List α → List α
+  | [], ys => acc.reverseAux ys
+  | xs, [] => acc.reverseAux xs
+  | x :: xs, y :: ys => if le x y then merge le (x :: acc) xs (y :: ys) else merge le (y :: acc) (x :: xs) ys
+theorem merge_go (le : α → α → Bool) (xs ys : List α) (acc : List α) :
+    merge le acc xs ys = acc.reverse ++ List.merge xs ys le := by
+  fun_induction merge le acc xs ys <;> simp_all [List.merge, List.reverseAux_eq]
+theorem merge_eq (xs ys : List α) (le : α → α → Bool) : List.merge xs ys le = merge le [] xs ys := by simp [merge_go]
+theorem mergeSort_eq (xs : List α) (le : α → α → Bool) : xs.mergeSort le = if xs.length ≤ 1 then xs else
+    List.merge ((xs.take ((xs.length + 1) / 2)).mergeSort le) ((xs.drop ((xs.length + 1) / 2)).mergeSort le) le := by
+  match xs with
+  | [] => simp
+  | [a] => simp
+  | a :: b :: xs =>
+    rw [if_neg (by simp)]
+    conv => lhs; rw [List.mergeSort]
+    simp [List.MergeSort.Internal.splitInTwo_fst, List.MergeSort.Internal.splitInTwo_snd]
+theorem getLast_eq (xs : List α) : xs.getLast? = xs.foldl (fun _ x => some x) none := by
+  have : ∀ (xs : List α) (o : Option α), xs.foldl (fun _ x => some x) o = if xs = [] then o else xs.getLast? := by
+    intro xs
+    induction xs with
+    | nil => intro o; simp
+    | cons x xs ih =>
+      intro o; rw [List.foldl_cons, ih]
+      cases xs <;> simp [List.getLast?_cons]
+  rw [this]; split <;> simp_all
+theorem arrSetBang (xs : Array α) (i : Nat) (x : α) : xs.set! i x = if h : i < xs.size then xs.set i x h else xs := by
+  simp only [Array.set!, Array.setIfInBounds]
+theorem arrModify (xs : Array α) (i : Nat) (f : α → α) :
+    xs.modify i f = if h : i < xs.size then xs.set i (f xs[i]) h else xs := by
+  apply Array.ext
+  · split <;> simp
+  · intro j h1 h2
+    rw [Array.getElem_modify]
+    split
+    · rename_i e; subst e
+      have hj : i < xs.size := by simpa using h1
+      simp [hj]
+    · split <;> simp_all [Array.getElem_set]
+theorem arrEraseBang (xs : Array α) (i : Nat) :
+    xs.eraseIdx! i = if i < xs.size then (xs.extract 0 i).append (xs.extract (i + 1) xs.size) else #[] := by
+  unfold Array.eraseIdx!
+  split
+  · apply Array.toList_inj.mp; simp [List.eraseIdx_eq_take_drop_succ, List.extract_eq_take_drop]
+    rw [List.take_of_length_le (by simp)]
+  · rfl
+theorem arrAll (xs : Array α) (p : α → Bool) : xs.all p = xs.toList.all p := by simp
+theorem arrAny (xs : Array α) (p : α → Bool) : xs.any p = xs.toList.any p := by simp
+theorem arrFoldl (f : β → α → β) (i : β) (xs : Array α) : xs.foldl f i = xs.toList.foldl f i := by simp
+theorem arrFilter (p : α → Bool) (xs : Array α) : xs.filter p = (xs.toList.filter p).toArray := by
+  apply Array.toList_inj.mp; simp
+theorem arrContains [BEq α] (xs : Array α) (a : α) : xs.contains a = xs.toList.contains a := by simp
+theorem arrIsEmpty (xs : Array α) : xs.isEmpty = decide (xs.size = 0) := rfl
+theorem take_eq (n : Nat) (xs : List α) : xs.take n = take [] n xs := by simp [take_go]
+theorem takeWhile_eq (p : α → Bool) (xs : List α) : xs.takeWhile p = takeWhile p [] xs := by simp [takeWhile_go]
+theorem zipWith_eq {γ : Type} (f : α → β → γ) (xs : List α) (ys : List β) : xs.zipWith f ys = zipWith f [] xs ys := by simp [zipWith_go]
+theorem length_go (xs : List α) : ∀ n, length n xs = n + xs.length := by
+  induction xs with
+  | nil => intro n; rfl
+  | cons _ _ ih => intro n; simp [length, ih]; omega
+theorem map_go (f : α → β) (xs : List α) : ∀ acc, map f acc xs = acc.reverse ++ xs.map f := by
+  induction xs with
+  | nil => intro acc; simp [map]
+  | cons _ _ ih => intro acc; simp [map, ih]
+theorem filter_go (p : α → Bool) (xs : List α) : ∀ acc, filter p acc xs = acc.reverse ++ xs.filter p := by
+  induction xs with
+  | nil => intro acc; simp [filter]
+  | cons x _ ih => intro acc; cases h : p x <;> simp [filter, ih, h]
+theorem filterMap_go (f : α → Option β) (xs : List α) : ∀ acc, filterMap f acc xs = acc.reverse ++ xs.filterMap f := by
+  induction xs with
+  | nil => intro acc; simp [filterMap]
+  | cons x _ ih => intro acc; cases h : f x <;> simp [filterMap, ih, h]
+theorem flatMap_go (f : α → List β) (xs : List α) : ∀ acc, flatMap f acc xs = acc.reverse ++ xs.flatMap f := by
+  induction xs with
+  | nil => intro acc; simp [flatMap]
+  | cons x _ ih => intro acc; simp [flatMap, ih, List.reverseAux_eq]
+
+def flatten (acc : List α) : List (List α) → List α
+  | [] => acc.reverse
+  | x :: t => flatten (x.reverseAux acc) t
+def intersperse (sep : α) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | [x] => (x :: acc).reverse
+  | x :: y :: t => intersperse sep (sep :: x :: acc) (y :: t)
+def eraseIdx (acc : List α) (n : Nat) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if n = 0 then acc.reverseAux t else eraseIdx (x :: acc) (n - 1) t
+def erase [BEq α] (a : α) (acc : List α) : List α → List α
+  | [] => acc.reverse
+  | x :: t => if x == a then acc.reverseAux t else erase a (x :: acc) t
+/-- `n`, halved `k` times. -/
+def halve (n : Nat) : Nat → Nat
+  | 0 => n
+  | k + 1 => halve (n / 2) k
+theorem flatten_go (xs : List (List α)) : ∀ acc, flatten acc xs = acc.reverse ++ xs.flatten := by
+  induction xs with
+  | nil => intro acc; simp [flatten]
+  | cons x _ ih => intro acc; simp [flatten, ih, List.reverseAux_eq]
+theorem intersperse_go (sep : α) (acc xs : List α) : intersperse sep acc xs = acc.reverse ++ xs.intersperse sep := by
+  fun_induction intersperse sep acc xs <;> simp_all [List.intersperse]
+theorem eraseIdx_go (xs : List α) : ∀ n acc, eraseIdx acc n xs = acc.reverse ++ xs.eraseIdx n := by
+  induction xs with
+  | nil => intro n acc; simp [eraseIdx]
+  | cons x _ ih => intro n acc; cases n <;> simp [eraseIdx, ih, List.reverseAux_eq]
+theorem erase_go [BEq α] (a : α) (xs : List α) : ∀ acc, erase a acc xs = acc.reverse ++ xs.erase a := by
+  induction xs with
+  | nil => intro acc; simp [erase]
+  | cons x _ ih => intro acc; cases h : x == a <;> simp [erase, ih, h, List.erase_cons, List.reverseAux_eq]
+theorem flatten_eq (xs : List (List α)) : xs.flatten = flatten [] xs := by simp [flatten_go]
+theorem intersperse_eq (sep : α) (xs : List α) : xs.intersperse sep = intersperse sep [] xs := by simp [intersperse_go]
+theorem eraseIdx_eq (xs : List α) (n : Nat) : xs.eraseIdx n = eraseIdx [] n xs := by simp [eraseIdx_go]
+theorem erase_eq [BEq α] (xs : List α) (a : α) : xs.erase a = erase a [] xs := by simp [erase_go]
+theorem shiftRight_eq (n k : Nat) : n.shiftRight k = halve n k := by
+  induction k generalizing n with
+  | zero => rfl
+  | succ k ih => rw [halve, ← ih]; exact Nat.shiftRight_succ_inside n k
+
+theorem length_eq (xs : List α) : xs.length = length 0 xs := by simp [length_go]
+theorem map_eq (f : α → β) (xs : List α) : xs.map f = map f [] xs := by simp [map_go]
+theorem filter_eq (p : α → Bool) (xs : List α) : xs.filter p = filter p [] xs := by simp [filter_go]
+theorem filterMap_eq (f : α → Option β) (xs : List α) : xs.filterMap f = filterMap f [] xs := by simp [filterMap_go]
+theorem flatMap_eq (f : α → List β) (xs : List α) : xs.flatMap f = flatMap f [] xs := by simp [flatMap_go]
+theorem append_eq (xs ys : List α) : xs.append ys = xs.reverse.reverseAux ys := by
+  simp [List.reverseAux_eq]
+theorem foldr_eq (f : α → β → β) (b : β) (xs : List α) : xs.foldr f b = xs.reverse.foldl (fun b a => f a b) b := by
+  simp
+theorem arrayMap_eq (f : α → β) (xs : Array α) : xs.map f = (xs.toList.map f).toArray := by
+  apply Array.toList_inj.mp; exact Array.toList_map
+end Loop
+
+/-! ## Conditions and conversions in terms of the operations -/
+namespace Loop
+/-- Equality of lists, options, from equality of their elements. -/
+def eqList {α : Type} (eq : α → α → Bool) : List α → List α → Bool
+  | [], [] => true
+  | x :: xs, y :: ys => if eq x y then eqList eq xs ys else false
+  | _, _ => false
+def eqOption {α : Type} (eq : α → α → Bool) : Option α → Option α → Bool
+  | none, none => true
+  | some x, some y => eq x y
+  | _, _ => false
+end Loop
+
+namespace AsOp
+theorem not_ (p : Prop) [i : Decidable (¬p)] [j : Decidable p] : @decide (¬p) i = !(@decide p j) := by
+  by_cases h : p <;> simp [h]
+theorem and_ (p q : Prop) [i : Decidable (p ∧ q)] [Decidable p] [Decidable q] : @decide (p ∧ q) i = (decide p && decide q) := by
+  by_cases h : p <;> by_cases h' : q <;> simp [h, h']
+theorem or_ (p q : Prop) [i : Decidable (p ∨ q)] [Decidable p] [Decidable q] : @decide (p ∨ q) i = (decide p || decide q) := by
+  by_cases h : p <;> by_cases h' : q <;> simp [h, h']
+theorem charEq (a b : Char) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]
+  exact ⟨fun h => h ▸ rfl, fun h => Char.ext (UInt32.toNat_inj.mp h)⟩
+theorem charLe (a b : Char) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charLt (a b : Char) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charVal (c : Char) : c.val = UInt32.ofNat c.toNat := UInt32.ofNat_toNat.symm
+theorem u8Eq (a b : UInt8) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt8.toNat_inj.symm
+theorem u8Le (a b : UInt8) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u8Lt (a b : UInt8) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u16Eq (a b : UInt16) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt16.toNat_inj.symm
+theorem u16Le (a b : UInt16) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u16Lt (a b : UInt16) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u32Eq (a b : UInt32) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt32.toNat_inj.symm
+theorem u32Le (a b : UInt32) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u32Lt (a b : UInt32) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u64Eq (a b : UInt64) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.toNat = b.toNat) := by
+  simp only [decide_eq_decide]; exact UInt64.toNat_inj.symm
+theorem u64Le (a b : UInt64) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.toNat ≤ b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem u64Lt (a b : UInt64) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
+  simp only [decide_eq_decide]; exact Iff.rfl
+theorem charValNat (c : Char) : c.val.toNat = c.toNat := rfl
+theorem intNeg (a : Int) : -a = 0 - a := by omega
+theorem natAbs (a : Int) : a.natAbs = if a < 0 then (0 - a).toNat else a.toNat := by split <;> omega
+theorem strIsEmpty (s : String) : s.isEmpty = decide (s = "") := by
+  rw [Bool.eq_iff_iff]; simp
+theorem strLength (s : String) : s.length = s.toList.length := String.length_toList.symm
+theorem natCases {β : Type} (n : Nat) (z : β) (s : Nat → β) :
+    @Nat.casesOn (fun _ => β) n z s = if n = 0 then z else s (n - 1) := by cases n <;> rfl
+theorem ndrecSymm {α β : Type} {a b : α} (m : β) (h : b = a) : @Eq.ndrec_symm α a (fun _ => β) m b h = m := by cases h; rfl
+theorem ndrec {α β : Type} {a b : α} (m : β) (h : a = b) : @Eq.ndrec α a (fun _ => β) m b h = m := by cases h; rfl
+theorem eqRec {α β : Type} {a b : α} (m : β) (h : a = b) : @Eq.rec α a (fun _ _ => β) m b h = m := by cases h; rfl
+theorem boolEq (a b : Bool) [i : Decidable (a = b)] : @decide (a = b) i = if a then b else !b := by
+  cases a <;> cases b <;> simp
+theorem listEq {α : Type} (a b : List α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = Loop.eqList (fun x y => decide (x = y)) a b := by
+  rw [Bool.eq_iff_iff]
+  induction a generalizing b with
+  | nil => cases b <;> simp [Loop.eqList]
+  | cons x xs ih => cases b with
+    | nil => simp [Loop.eqList]
+    | cons y ys =>
+      have : DecidableEq (List α) := inferInstance
+      have := @ih ys (this _ _)
+      simp only [decide_eq_true_eq] at this
+      simp [Loop.eqList, ← this]
+theorem optionEq {α : Type} (a b : Option α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = Loop.eqOption (fun x y => decide (x = y)) a b := by
+  rw [Bool.eq_iff_iff]; cases a <;> cases b <;> simp [Loop.eqOption]
+theorem pairEq {α β : Type} (a b : α × β) [i : Decidable (a = b)] [DecidableEq α] [DecidableEq β] :
+    @decide (a = b) i = (decide (a.1 = b.1) && decide (a.2 = b.2)) := by
+  rw [Bool.eq_iff_iff]; simp [Prod.ext_iff]
+theorem arrayEq {α : Type} (a b : Array α) [i : Decidable (a = b)] [DecidableEq α] :
+    @decide (a = b) i = decide (a.toList = b.toList) := by
+  rw [Bool.eq_iff_iff]; simp
+theorem strCompare (a b : String) : compare a b = if a < b then .lt else if a = b then .eq else .gt := by
+  by_cases h : a < b
+  · rw [if_pos h]; exact Std.compare_eq_lt.mpr h
+  · rw [if_neg h]
+    by_cases e : a = b
+    · rw [if_pos e]; exact Std.LawfulEqOrd.compare_eq_iff_eq.mpr e
+    · rw [if_neg e]
+      cases hc : compare a b with
+      | lt => exact absurd (Std.compare_eq_lt.mp hc) h
+      | eq => exact absurd (Std.LawfulEqOrd.compare_eq_iff_eq.mp hc) e
+      | gt => rfl
+theorem bne_ {α : Type} [BEq α] (a b : α) : (a != b) = !(a == b) := rfl
+theorem arrGetBang {α : Type} [Inhabited α] (xs : Array α) (i : Nat) : xs[i]! = if h : i < xs.size then xs[i] else default := by
+  split <;> simp_all
+theorem listGetBang {α : Type} [Inhabited α] (xs : List α) (i : Nat) : xs[i]! = xs.getD i default := by simp [List.getD]
+theorem arrEq {α : Type} [BEq α] (xs ys : Array α) : (xs == ys) = (xs.toList == ys.toList) := by simp
+theorem id_ {α : Type} (a : α) : id a = a := rfl
+theorem natZero : Nat.zero = 0 := rfl
+theorem natSucc (n : Nat) : Nat.succ n = n + 1 := rfl
+theorem natCast (n : Nat) : @Nat.cast Int instNatCastInt n = Int.ofNat n := rfl
+theorem natCast' (n : Nat) : @IntCast.intCast Int instIntCastInt (Int.ofNat n) = Int.ofNat n := rfl
+theorem ofNat_val {n : Nat} (h : n < 55296) : (Char.ofNat n).val.toNat = n := by
+  have hv : n.isValidChar := .inl h
+  simp [Char.ofNat, hv, Char.ofNatAux]
+theorem toUpper (c : Char) : c.toUpper = if 97 ≤ c.toNat ∧ c.toNat ≤ 122 then Char.ofNat (c.toNat - 32) else c := by
+  have hc : ('a'.val ≤ c.val ∧ c.val ≤ 'z'.val) ↔ (97 ≤ c.toNat ∧ c.toNat ≤ 122) := Iff.rfl
+  unfold Char.toUpper
+  by_cases h : 97 ≤ c.toNat ∧ c.toNat ≤ 122
+  · rw [dif_pos (hc.mpr h), if_pos h]
+    apply Char.ext; apply UInt32.toNat_inj.mp
+    rw [ofNat_val (by omega)]
+    show (c.val + ('A'.val - 'a'.val)).toNat = _
+    have h1 : ('A'.val - 'a'.val).toNat = 4294967264 := by decide
+    have h2 : c.val.toNat = c.toNat := rfl
+    rw [UInt32.toNat_add, h1, h2]; omega
+  · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
+theorem toLower (c : Char) : c.toLower = if 65 ≤ c.toNat ∧ c.toNat ≤ 90 then Char.ofNat (c.toNat + 32) else c := by
+  have hc : (c.val ≥ 'A'.val ∧ c.val ≤ 'Z'.val) ↔ (65 ≤ c.toNat ∧ c.toNat ≤ 90) := Iff.rfl
+  unfold Char.toLower
+  by_cases h : 65 ≤ c.toNat ∧ c.toNat ≤ 90
+  · rw [dif_pos (hc.mpr h), if_pos h]
+    apply Char.ext; apply UInt32.toNat_inj.mp
+    rw [ofNat_val (by omega)]
+    show (c.val + ('a'.val - 'A'.val)).toNat = _
+    have h1 : ('a'.val - 'A'.val).toNat = 32 := by decide
+    have h2 : c.val.toNat = c.toNat := rfl
+    rw [UInt32.toNat_add, h1, h2]; omega
+  · rw [dif_neg (fun x => h (hc.mp x)), if_neg h]
+end AsOp
+
+/-- Rewrites by the head of the term; for `decide p`, by the head of `p` and the type it compares (`none`: any). -/
+def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
+  (``Not, none, ``AsOp.not_), (``Ne, none, ``AsOp.not_), (``And, none, ``AsOp.and_), (``Or, none, ``AsOp.or_),
+  (``Eq, some ``Char, ``AsOp.charEq), (``LE.le, some ``Char, ``AsOp.charLe), (``LT.lt, some ``Char, ``AsOp.charLt),
+  (``GE.ge, some ``Char, ``AsOp.charLe), (``GT.gt, some ``Char, ``AsOp.charLt),
+  (``Eq, some ``UInt8, ``AsOp.u8Eq), (``LE.le, some ``UInt8, ``AsOp.u8Le), (``LT.lt, some ``UInt8, ``AsOp.u8Lt),
+  (``GE.ge, some ``UInt8, ``AsOp.u8Le), (``GT.gt, some ``UInt8, ``AsOp.u8Lt),
+  (``Eq, some ``UInt16, ``AsOp.u16Eq), (``LE.le, some ``UInt16, ``AsOp.u16Le), (``LT.lt, some ``UInt16, ``AsOp.u16Lt),
+  (``GE.ge, some ``UInt16, ``AsOp.u16Le), (``GT.gt, some ``UInt16, ``AsOp.u16Lt),
+  (``Eq, some ``UInt32, ``AsOp.u32Eq), (``LE.le, some ``UInt32, ``AsOp.u32Le), (``LT.lt, some ``UInt32, ``AsOp.u32Lt),
+  (``GE.ge, some ``UInt32, ``AsOp.u32Le), (``GT.gt, some ``UInt32, ``AsOp.u32Lt),
+  (``Eq, some ``UInt64, ``AsOp.u64Eq), (``LE.le, some ``UInt64, ``AsOp.u64Le), (``LT.lt, some ``UInt64, ``AsOp.u64Lt),
+  (``GE.ge, some ``UInt64, ``AsOp.u64Le), (``GT.gt, some ``UInt64, ``AsOp.u64Lt),
+  (``Nat.casesOn, none, ``AsOp.natCases), (``Eq.ndrec_symm, none, ``AsOp.ndrecSymm), (``Eq.ndrec, none, ``AsOp.ndrec),
+  (``Eq.rec, none, ``AsOp.eqRec), (``Eq, some ``Bool, ``AsOp.boolEq), (``Eq, some ``List, ``AsOp.listEq),
+  (``Eq, some ``Option, ``AsOp.optionEq), (``Eq, some ``Prod, ``AsOp.pairEq), (``Eq, some ``Array, ``AsOp.arrayEq),
+  (``id, none, ``AsOp.id_), (``bne, none, ``AsOp.bne_), (``Nat.zero, none, ``AsOp.natZero), (``Nat.succ, none, ``AsOp.natSucc), (``Array.all, none, ``Loop.arrAll), (``Array.any, none, ``Loop.arrAny), (``Array.isEmpty, none, ``Loop.arrIsEmpty),
+  (``Array.foldl, none, ``Loop.arrFoldl), (``Array.filter, none, ``Loop.arrFilter), (``Array.contains, none, ``Loop.arrContains), (``GetElem?.getElem!, some ``Array, ``AsOp.arrGetBang), (``GetElem?.getElem!, some ``List, ``AsOp.listGetBang),
+  (``BEq.beq, some ``Array, ``AsOp.arrEq), (``Ord.compare, some ``String, ``AsOp.strCompare), (``Nat.cast, some ``Int, ``AsOp.natCast),
+  (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
+  (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
+  (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
+  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength)]
+
+/-- The equation a library function is translated by, instead of its definition. -/
+def loopEqn : List (Lean.Name × Lean.Name) := [
+  (``List.length, ``Loop.length_eq), (``List.map, ``Loop.map_eq), (``List.filter, ``Loop.filter_eq),
+  (``List.filterMap, ``Loop.filterMap_eq), (``List.flatMap, ``Loop.flatMap_eq), (``List.append, ``Loop.append_eq),
+  (``List.foldr, ``Loop.foldr_eq), (``List.take, ``Loop.take_eq), (``List.getLast?, ``Loop.getLast_eq),
+  (``List.merge, ``Loop.merge_eq), (``List.mergeSort, ``Loop.mergeSort_eq),
+  (``List.flatten, ``Loop.flatten_eq), (``List.intersperse, ``Loop.intersperse_eq), (``List.eraseIdx, ``Loop.eraseIdx_eq),
+  (``List.erase, ``Loop.erase_eq), (``Nat.shiftRight, ``Loop.shiftRight_eq),
+  (``Array.set!, ``Loop.arrSetBang), (``Array.modify, ``Loop.arrModify),
+  (``Array.eraseIdx!, ``Loop.arrEraseBang),
+  (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
+
+end Leanto.Small

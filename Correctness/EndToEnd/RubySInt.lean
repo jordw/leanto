@@ -7,7 +7,7 @@ import Correctness.EndToEnd.JavaSInt
 
 A value of `IntN` is an `Integer` in `IntN`'s range (RubyModels.lean); the backend wraps
 an operation's exact result to the width (`sWrap`, quoted in
-Correctness/Runtime/Ruby.lean: `(((e) + 2^(w-1)) & (2^w - 1)) - 2^(w-1)`,
+Leanto/Runtime/Ruby.lean: `(((e) + 2^(w-1)) & (2^w - 1)) - 2^(w-1)`,
 `backendWrapRb w e`). The IR evaluator computes in Lean's `IntN` (`sops`), whose
 `ofInt` is that wrap (`intN_ofInt_wrap`), and `Rt.sint_div`/`Rt.sint_mod` are proved
 equal to `IntN.div`/`mod` there (`rb_sint_div_wrap_int64`, `rb_sint_mod_eq_int64`).

@@ -1,8 +1,8 @@
-import Small.Translate
+import Leanto.Small.Translate
 import Examples.Paxos
 /-! The kernel refuses a proof for wrong code: `pickValue`'s code with the two results of the
 ballot comparison swapped, proved by the same `prove`. -/
-open Examples.Paxos Small Lean Meta Elab Command
+open Examples.Paxos Leanto.Small Lean Meta Elab Command
 enc_instance Ballot
 partial def swapArms : E → E
   | .case ty c [([], a), ([], b)] => .case ty c [([], swapArms b), ([], swapArms a)]
@@ -18,7 +18,7 @@ run_cmd liftTermElabM do
     let c : PCtx := { P := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) [], fns := #[fn], thms := {} }
     let r ← try
         let pf ← instantiateMVars (← proveFn c fn)
-        addDecl (.thmDecl { name := (`Small.Reject).str what, levelParams := [], type := ← statement c fn, value := pf })
+        addDecl (.thmDecl { name := (`Leanto.Small.Reject).str what, levelParams := [], type := ← statement c fn, value := pf })
         pure "accepted"
       catch _ => pure "refused"
     logInfo m!"{what} code: {r}"

@@ -1,7 +1,7 @@
-import Small.Json
+import Leanto.Small.Json
 /-! The JSON that `gen` writes is that of `deriving Leanto.EncodeJson`, and `FromJson` reads it back. -/
-namespace Small.JsonTest
-open Small
+namespace Leanto.Small.JsonTest
+open Leanto.Small
 
 inductive Color where | red | darkBlue
   deriving DecidableEq, Repr
@@ -59,4 +59,4 @@ def bad (a b : String) : String := at_ (((recs[2]?.map theirs).getD "").replace 
 #guard ["", "{", "[1,]", "[,1]", "{\"a\"}", "{\"a\":}", "{\"a\":1,}", "{1:2}", "[1 2]", "1 2", "}", "\"", "nul", "[1}", "{]", "01", "1.", ".5", "1e", "+1", "'a'", ":", "{\"a\":1 \"b\":2}", "{\"a\",1}"].all
   fun s => (at_ s).startsWith "$: not JSON: "
 #guard ["1", "-0.5e+3", "[]", "{}", " [ ] ", "[[],{}]", "{\"\":{}}", "\"\"", "null", "[true,false]"].all fun s => !(at_ s).startsWith "$: not JSON: "
-end Small.JsonTest
+end Leanto.Small.JsonTest

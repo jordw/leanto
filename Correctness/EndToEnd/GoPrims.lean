@@ -1,4 +1,4 @@
-import Correctness.Runtime.GoStd
+import Leanto.Runtime.GoStd
 import Correctness.EndToEnd.RustPrims
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.GoPrims
@@ -11,7 +11,7 @@ IR evaluator does, `evalPrim`; the generated Go calls the runtime's method or
 the host's operator for it (`Leanto/Backend/Go.lean`, `prim`, `numOp`, `eqOp`).
 `GoLink op` states, for one primitive, that the two agree: whenever `evalPrim`
 returns a value `v` on the values the runtime's arguments denote, the runtime
-function, as Correctness/Runtime/Go.lean transcribes it from
+function, as Leanto/Runtime/Go.lean transcribes it from
 `runtime/go/rt/rt.go` (over the representations `GoNat` and `GoInt` with their
 invariants `Ok`, and Lean's `List` for a Go slice), returns a value that
 denotes `v`.
@@ -23,7 +23,7 @@ end.
 
 What each spelling of the generated Go calls:
 * `a.Add(b)` … `a.Mod(b)` on `rt.Nat`/`rt.Int` are the runtime's methods,
-  proved in Correctness/Runtime/Go.lean (`natAdd_correct` …);
+  proved in Leanto/Runtime/Go.lean (`natAdd_correct` …);
 * `a.Lt(b)`, `a.Le(b)` are `a.Cmp(b) < 0`, `a.Cmp(b) <= 0` (quoted below);
 * `a == b` on `rt.Nat`/`rt.Int` is Go's struct equality (`-- model:` below),
   which is equality of the values because the representation is canonical

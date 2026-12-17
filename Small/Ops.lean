@@ -1,6 +1,6 @@
-import Small.Translate
+import Leanto.Small.Translate
 /-! Every operation, reached from ordinary Lean, translated and proved. -/
-namespace Small.Test
+namespace Leanto.Small.Test
 def nats (a b : Nat) : Nat × Nat × Nat × Nat × Nat × Bool × Bool × Bool :=
   (a + b, a - b, a * b, a / b, a % b, decide (a < b), decide (a ≤ b), a == b)
 def ints (a b : Int) : Int × Int × Int × Int × Int × Bool × Bool × Bool :=
@@ -117,4 +117,4 @@ set_option maxHeartbeats 2000000 in
 #small stock
 #small stockTotal
 #small noStock
-end Small.Test
+end Leanto.Small.Test

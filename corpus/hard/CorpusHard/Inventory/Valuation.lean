@@ -16,7 +16,7 @@ namespace Valuation
 open Ledger
 
 /-- `total` and the value of the stock of `skus`; `none` if one of them has no price. -/
-def valueFrom (bal : Small.Map String Int) (prices : List (String × Nat)) (total : Int) : List String → Option Int
+def valueFrom (bal : Leanto.Map String Int) (prices : List (String × Nat)) (total : Int) : List String → Option Int
   | [] => some total
   | sku :: rest => do
     let p ← prices.find? (fun q => q.1 == sku)

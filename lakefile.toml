@@ -52,3 +52,9 @@ supportInterpreter = true
 name = "leanto-java"
 root = "Leanto.Exe.Java"
 supportInterpreter = true
+
+# `leanto gen`, proved from Lean to the generated code (Leanto/Small/Gen.lean).
+[[lean_exe]]
+name = "leanto-small"
+root = "Leanto.Small.Gen"
+supportInterpreter = true

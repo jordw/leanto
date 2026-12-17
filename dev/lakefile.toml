@@ -119,15 +119,8 @@ name = "leanto-kit"
 srcDir = ".."
 root = "Kit"
 
-# The small core trial (proposals/first-principles.md): not a default target.
+# Tests of the small core (Leanto/Small): not a default target.
 [[lean_lib]]
 name = "Small"
 srcDir = ".."
 globs = ["Small.+"]
-
-# `leanto gen`, proved (Small/Gen.lean): `lake exe leanto-small gen Examples.Cart --to ts --out <dir>`.
-[[lean_exe]]
-name = "leanto-small"
-srcDir = ".."
-root = "Small.Gen"
-supportInterpreter = true

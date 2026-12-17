@@ -1,4 +1,4 @@
-import Correctness.Runtime.Java
+import Leanto.Runtime.Java
 import Correctness.EndToEnd.RustUInt
 
 /-!
@@ -31,10 +31,10 @@ def jUValueOf (a : Int) : Int := a
 /-! ### `UInt8`..`UInt64` on `long`
 
 A `UIntN` value `n` is the `long` `jlong n`: `n` itself below 64 bits, the bit pattern
-for `UInt64` (Correctness/Runtime/HostJava.lean, J1). The printer's templates
+for `UInt64` (Leanto/Runtime/HostJava.lean, J1). The printer's templates
 (`Leanto/Backend/Java.lean`, `uintPrim`): `+ - *` on `long`, then `& mask` below 64
 bits; `==`; `<`, `<=` below 64 bits and `Long.compareUnsigned(a, b) < 0`, `<= 0` at 64;
-`Rt.uintDiv`, `uintMod`, `uint64Div`, `uint64Mod` (Correctness/Runtime/Java.lean);
+`Rt.uintDiv`, `uintMod`, `uint64Div`, `uint64Mod` (Leanto/Runtime/Java.lean);
 `BigInteger.valueOf(a)` below 64 bits and `Rt.uint64ToNat(a)` at 64 for `to_nat`. -/
 
 -- model: `+`, `-`, `*` on `long` wrap modulo 2^64 (JLS §15.18.2, §15.17.1; J1).

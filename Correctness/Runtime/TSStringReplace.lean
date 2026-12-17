@@ -1,4 +1,4 @@
-import Correctness.Runtime.TSStringSplit
+import Leanto.Runtime.TSStringSplit
 import Correctness.Runtime.RustStrReplace
 
 namespace Correctness.Runtime.TSString

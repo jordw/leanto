@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-! # Inventory: the stock ledger (hard corpus, program 4)
 
@@ -24,7 +24,7 @@ Entries are wire rows: (SKU, kind, quantity) with kind `receipt`, `issue` or
 
 namespace Ledger
 
-open Small (Map Set)
+open Leanto (Map Set)
 
 /-- The kind of a ledger row. -/
 inductive Kind where

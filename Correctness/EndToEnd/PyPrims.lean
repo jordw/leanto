@@ -1,4 +1,4 @@
-import Correctness.Runtime.Python
+import Leanto.Runtime.Python
 import Correctness.Runtime.PyCons
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.PyPrims
@@ -26,12 +26,12 @@ end.
 
 What each spelling is:
 * `a + b`, `a - b`, `a * b`, `a == b`, `a < b`, `a <= b`, `-a`, `min(a, b)`,
-  `max(a, b)` on ints: H1 of Correctness/Runtime/Python.lean (Python's `int` is
+  `max(a, b)` on ints: H1 of Leanto/Runtime/Python.lean (Python's `int` is
   arbitrary precision and these are Lean's `Int` operations), named below
   (`pyAdd` …) so that each link says which one it uses;
 * `rt.nat_sub`, `rt.nat_div`, `rt.nat_mod`, `rt.nat_pow`, `rt.int_div`,
   `rt.int_mod`: the runtime's functions, transcribed and proved in
-  Correctness/Runtime/Python.lean (`rt_nat_sub_eq` …); `a ** k` for a literal
+  Leanto/Runtime/Python.lean (`rt_nat_sub_eq` …); `a ** k` for a literal
   `k`: H7 there; `abs(a)`: H5 (`HostPyAbs`); `max(a, 0)`: H1;
 * `not`, `and`, `or` on `bool`; `+` and `==` on `str`; `(a, b)`, `p[0]`, `p[1]`
   on tuples: the `-- model:` clauses below.
@@ -51,7 +51,7 @@ open Lean (Name)
 
 /-! ## The host operations each spelling uses -/
 
--- model: H1 (Correctness/Runtime/Python.lean): `a + b`, `a - b`, `a * b` and `-a` on Python ints
+-- model: H1 (Leanto/Runtime/Python.lean): `a + b`, `a - b`, `a * b` and `-a` on Python ints
 -- are exact (Python reference, "Numeric Types": integers have unlimited precision).
 def pyAdd (a b : Int) : Int := a + b
 def pySub (a b : Int) : Int := a - b
@@ -69,7 +69,7 @@ def pyLe (a b : Int) : Bool := decide (a ≤ b)
 def pyMin (a b : Int) : Int := min a b
 def pyMax (a b : Int) : Int := max a b
 
--- model: H7 (Correctness/Runtime/Python.lean): `a ** k` with a nonnegative int exponent is the
+-- model: H7 (Leanto/Runtime/Python.lean): `a ** k` with a nonnegative int exponent is the
 -- exact power (Python reference, "The power operator").
 def pyPow (a : Int) (k : Nat) : Int := a ^ k
 

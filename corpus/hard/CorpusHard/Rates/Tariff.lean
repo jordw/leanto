@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-! # Rates: the parcel tariff (hard corpus, program 21)
 
@@ -25,7 +25,7 @@ none: one refused parcel refuses the batch, and the refusal names the parcel.
 
 namespace Tariff
 
-open Small (Map Set)
+open Leanto (Map Set)
 
 /-- The base charge per weight bracket, by the bracket's upper limit in grams. -/
 def brackets : Map Nat Nat :=

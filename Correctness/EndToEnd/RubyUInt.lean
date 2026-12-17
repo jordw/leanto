@@ -7,7 +7,7 @@ import Correctness.EndToEnd.JavaUBits
 
 A value of `UIntN` is the nonnegative `Integer` below `2^N` (RubyModels.lean). The
 backend's templates (`bUint`, quoted with their models `rb_u_*` in
-Correctness/Runtime/Ruby.lean) compute on `Integer`s and mask with `& (2^N - 1)` where
+Leanto/Runtime/Ruby.lean) compute on `Integer`s and mask with `& (2^N - 1)` where
 the result can leave the range; `to_nat` passes the value through. The IR evaluator
 computes in Lean's `UIntN` (`uops`); `uops_spec` and `juops_bits` (the Rust and Java
 links) say what each of those operations is on the numbers, and each link below closes

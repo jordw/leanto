@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-! # Scheduler: shift assignment (hard corpus, program 15)
 
@@ -28,7 +28,7 @@ reaches the output: every answer is in the order of the input lists.
 
 namespace Shifts
 
-open Small (Map Set)
+open Leanto (Map Set)
 
 /-- A shift to fill: an id, a skill, the hours, and its start and end hour on
 the week's timeline. -/

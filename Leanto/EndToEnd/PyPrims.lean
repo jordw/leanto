@@ -8,7 +8,7 @@ the IR does (`evalPrim`); the generated Python spells it as a host operator or
 a call of the runtime (`Leanto/Backend/Python.lean`, `prim`, `primSp`,
 `binOps`). A primitive is *linked* when Correctness/EndToEnd/PyPrims.lean
 proves that every spelling the printer gives it (the host operator, under its
-`-- model:` clause, or the runtime function, as Correctness/Runtime/Python.lean
+`-- model:` clause, or the runtime function, as Leanto/Runtime/Python.lean
 transcribes it from `runtime/py/leanto_rt/__init__.py`) returns the value
 `evalPrim` returns, on every argument the IR evaluator accepts (`PyLink`,
 `pyLink_of_linked`). A function that evaluates any other primitive is not

@@ -1,4 +1,4 @@
-import Correctness.Runtime.Ruby
+import Leanto.Runtime.Ruby
 import Correctness.Target.TS.IRInv
 import Leanto.EndToEnd.RubyPrims
 

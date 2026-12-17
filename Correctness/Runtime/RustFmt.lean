@@ -1,4 +1,4 @@
-import Correctness.Runtime.Rust
+import Leanto.Runtime.Rust
 
 /-!
 # Rust runtime: `Display` of `Nat` and `Int` (link 4 of the end-to-end chain)

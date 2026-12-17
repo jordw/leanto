@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-! # Billing: invoice totals (hard corpus, program 2)
 
@@ -24,7 +24,7 @@ not a zero rate.
 
 namespace Invoice
 
-open Small (Map Set)
+open Leanto (Map Set)
 
 /-- The tax classes. -/
 inductive TaxClass where

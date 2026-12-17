@@ -1,4 +1,4 @@
-import Correctness.Runtime.Java
+import Leanto.Runtime.Java
 import Correctness.Target.TS.IRInv
 import Correctness.EndToEnd.RustUInt
 import Leanto.EndToEnd.JavaPrims
@@ -22,7 +22,7 @@ open Lean (Name)
 /-! ## The host and runtime models -/
 
 -- model: `BigInteger.add`, `subtract`, `multiply` return `this + val`, `this - val`,
--- `this * val` exactly (BigInteger javadoc; J5 of Correctness/Runtime/HostJava.lean).
+-- `this * val` exactly (BigInteger javadoc; J5 of Leanto/Runtime/HostJava.lean).
 def bigAdd (a b : Int) : Int := a + b
 def bigSub (a b : Int) : Int := a - b
 def bigMul (a b : Int) : Int := a * b

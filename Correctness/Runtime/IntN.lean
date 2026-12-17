@@ -1,5 +1,5 @@
-import Correctness.Runtime.TS
-import Correctness.Runtime.Java
+import Leanto.Runtime.TS
+import Leanto.Runtime.Java
 
 /-!
 # Width bridges: `Int8`..`Int64` operations against the runtime functions

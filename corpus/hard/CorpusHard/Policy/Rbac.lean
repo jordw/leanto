@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-! # Policy: role-based access control (hard corpus, program 11)
 
@@ -29,7 +29,7 @@ name it does not cover.
 
 namespace Rbac
 
-open Small (Map Set)
+open Leanto (Map Set)
 
 /-- A grant or a deny: the permission pattern it names. -/
 structure Rule where

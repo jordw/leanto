@@ -37,7 +37,7 @@ What each primitive's spelling calls:
   `multiply`, `subtract` (exact, J5);
 * `nat_sub`, `nat_div`, `nat_mod`, `int_div`, `int_mod`: the runtime's
   `Rt.natSub` … `Rt.intMod`, transcribed and proved in
-  Correctness/Runtime/Java.lean (`natSub_correct` …);
+  Leanto/Runtime/Java.lean (`natSub_correct` …);
 * `nat_eq`, `int_eq`: `BigInteger.equals`; `_lt`, `_le`: `a.compareTo(b) < 0`,
   `<= 0` (and, under a `!`, the printer's `>= 0`, `> 0`: `not_compare_lt`,
   `not_compare_le`);

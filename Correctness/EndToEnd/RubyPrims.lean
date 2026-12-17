@@ -24,7 +24,7 @@ What each primitive's spelling calls:
   `int_of_nat`: nothing; `int_neg`: unary `-`; `int_nat_abs`: `Integer#abs`;
   `nat_max`, `nat_min`: `[a, b].max`, `.min`;
 * `nat_sub`, `nat_div`, `nat_mod`, `int_div`, `int_mod`, `int_to_nat`: the
-  runtime's `Rt.nat_sub` … `Rt.int_to_nat` (Correctness/Runtime/Ruby.lean); `nat_sub` of
+  runtime's `Rt.nat_sub` … `Rt.int_to_nat` (Leanto/Runtime/Ruby.lean); `nat_sub` of
   locals and literals is its body written in place, `a > b ? a - b : 0`;
 * `bool_not`, `bool_and`, `bool_or`: `!`, `&&`, `||`; `string_append`,
   `string_eq`: `String#+`, `String#==`; `nat_repr`, `int_repr`: `Integer#to_s`;

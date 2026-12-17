@@ -1,4 +1,4 @@
-import Correctness.Runtime.TSStringFindStr
+import Leanto.Runtime.TSStringFindStr
 
 /-!
 # `runtime/ts/runtime.ts`: the argument checks accept exactly Lean's values

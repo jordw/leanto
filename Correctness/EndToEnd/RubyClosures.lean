@@ -26,7 +26,7 @@ open Correctness.Runtime.Ruby
 -- FalseClass#==): on the booleans, equality.
 def rbBoolEq (a b : Bool) : Bool := decide (a = b)
 
-/-- `a >> b`, on `Integer`s: floor division by `2^b` (`HostRbShr`, Correctness/Runtime/Ruby.lean). -/
+/-- `a >> b`, on `Integer`s: floor division by `2^b` (`HostRbShr`, Leanto/Runtime/Ruby.lean). -/
 def rbNatShr (a b : Int) : Int := HostRbShr a b.toNat
 
 /- source: runtime/rb/lib/leanto/runtime.rb

@@ -19,3 +19,4 @@ import Leanto.Summary
 import Leanto.Backend.Common
 import Leanto.Backend.Runtime
 import Leanto.Explore
+import Leanto.Small.Lib

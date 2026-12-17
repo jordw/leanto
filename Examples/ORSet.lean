@@ -1,5 +1,5 @@
 import Leanto
-import Small.Lib
+import Leanto.Small.Lib
 
 /-!
 # Observed-remove set (OR-Set)
@@ -36,7 +36,7 @@ counter at the time. -/
 /-- Tags in order: by replica, then by counter. -/
 def Tag.lt (a b : Tag) : Bool := a.replica < b.replica || (a.replica == b.replica && a.counter < b.counter)
 
-instance : Small.Key Tag where
+instance : Leanto.Key Tag where
   lt := Tag.lt
   trans {a b c} h h' := by
     obtain ⟨a, a'⟩ := a; obtain ⟨b, b'⟩ := b; obtain ⟨c, c'⟩ := c
@@ -51,9 +51,9 @@ instance : Small.Key Tag where
 /-- The replicated state. -/
 @[leanto] structure State where
   /-- Every add observed: the element and the add's tag. -/
-  adds : Small.Set (String × Tag) := {}
+  adds : Leanto.Set (String × Tag) := {}
   /-- The observed adds that were removed (tombstones). -/
-  removed : Small.Set (String × Tag) := {}
+  removed : Leanto.Set (String × Tag) := {}
 
 /-- A replica: its id, the counter of its next tag, and its state. -/
 @[leanto] structure Replica where
@@ -72,8 +72,8 @@ instance : Small.Key Tag where
 @[leanto] def State.contains (s : State) (e : String) : Bool :=
   s.adds.any fun x => x.1 == e && !s.removed.contains x
 
-@[leanto] def State.elements (s : State) : Small.Set String :=
-  Small.Set.ofList ((s.adds \ s.removed).toList.map (·.1))
+@[leanto] def State.elements (s : State) : Leanto.Set String :=
+  Leanto.Set.ofList ((s.adds \ s.removed).toList.map (·.1))
 
 @[leanto] def Replica.init (id : ReplicaId) : Replica := { id }
 
