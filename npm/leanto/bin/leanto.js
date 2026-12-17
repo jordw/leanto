@@ -40,19 +40,48 @@ if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'hel
   process.exit(args.length ? 0 : 2);
 }
 if (args[0] !== 'init') die(`only 'init' goes through the npm launcher; run the leanto binary (./init.sh installs it) for '${args[0]}' (exit code)`, 2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(`usage: npx leanto init [leanto init options]\n\nAsking for help installs nothing. After a first successful init,\n'leanto init --help' lists every option. This launcher provisions\nthe pinned Lean toolchain (${TOOLCHAIN}) into $ELAN_HOME (default\n~/.elan) with consent (LEANTO_BOOTSTRAP_YES=1 or CI=true), seeds\nlogic/lean-toolchain and a lakefile requiring leanto ${version},\nthen runs that release's init with your arguments.`);
+  process.exit(0);
+}
 
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : null; };
 const force = args.includes('--force');
 const hostArg = opt('--host');
 const host = hostArg ? path.resolve(hostArg) : process.cwd();
 const dirName = opt('--dir') || 'logic';
+// validate before writing anything: the Lean project must be a
+// directory inside the host (absolute paths and `..` are refused, as
+// `leanto init` itself refuses them -- but this launcher seeds files
+// first, so it must refuse them before mkdir/write, not after)
+if (path.isAbsolute(dirName) || dirName === '.' || dirName.split(/[\\/]/).includes('..'))
+  die(`--dir ${dirName}: give a directory inside the host project, relative to it`);
+if (!fs.existsSync(host) || !fs.statSync(host).isDirectory())
+  die(`--host ${host}: no such directory`);
 const dir = path.resolve(host, dirName);
+if (fs.existsSync(dir) && !fs.realpathSync(dir).startsWith(fs.realpathSync(host) + path.sep))
+  die(`--dir ${dirName}: ${dir} resolves outside the host project ${host}`);
 const elanHome = process.env.ELAN_HOME || path.join(os.homedir(), '.elan');
 const elanBin = path.join(elanHome, 'bin');
 const lakePath = path.join(elanBin, 'lake');
 const env = { ...process.env, ELAN_HOME: elanHome, ELAN_TOOLCHAIN: TOOLCHAIN, PATH: elanBin + path.delimiter + (process.env.PATH || '') };
 
+function toolchainInstalled() {
+  // presence only: asking elan's lake for its version with
+  // ELAN_TOOLCHAIN set would download the toolchain, which must not
+  // happen before consent. `elan toolchain list` never downloads.
+  const elan = path.join(elanBin, 'elan');
+  if (fs.existsSync(elan)) {
+    const r = spawnSync(elan, ['toolchain', 'list'], { env, encoding: 'utf8' });
+    if (r.status === 0 && (r.stdout + r.stderr).includes(TOOLCHAIN)) return true;
+    if (r.status === 0 && !(r.stdout + r.stderr).includes(LEAN_VER)) return false;
+  }
+  const tcDir = path.join(elanHome, 'toolchains');
+  try { return fs.readdirSync(tcDir).some((d) => d.includes(LEAN_VER)); } catch { return false; }
+}
 function lakeVersionOk() {
+  // only called once the toolchain is known present (or just
+  // installed): with the pin installed this downloads nothing
   if (!fs.existsSync(lakePath)) return false;
   const r = spawnSync(lakePath, ['--version'], { env, encoding: 'utf8' });
   return r.status === 0 && (r.stdout + r.stderr).includes(LEAN_VER);
@@ -70,45 +99,47 @@ function consent() {
   return /^y(es)?$/i.test(buf.subarray(0, n).toString().trim());
 }
 function sleep(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
-function withLock(fn) {
+async function withLock(fn) {
   fs.mkdirSync(elanHome, { recursive: true });
   const lock = path.join(elanHome, '.leanto-bootstrap.lock');
   for (let i = 0; ; i++) {
     try { fs.mkdirSync(lock); break; }
     catch { if (i > 600) die(`timed out waiting for another bootstrap (${lock}); if none is running, remove it and retry`); sleep(1000); }
   }
-  try { return fn(); } finally { try { fs.rmdirSync(lock); } catch {} }
+  try { return await fn(); } finally { try { fs.rmdirSync(lock); } catch {} }
 }
 async function fetchTo(url, dest, redirects = 5) {
   const res = await fetch(url, { redirect: 'follow' });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
 }
-function installElan() {
+async function installElan() {
   const key = `${process.platform}-${process.arch}`;
   const pinned = ELAN_SUMS[key];
   if (!pinned) die(`no pinned elan for ${process.platform}-${process.arch}; install elan yourself (https://lean-lang.org/install), then rerun: ${cmd}`);
   const sum = process.env.LEANTO_ELAN_SUM || pinned.sum;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'leanto-elan-'));
+  let failure = null;
   try {
     console.error(`leanto(npm): downloading elan ${ELAN_VERSION} into ${elanHome} (first use only)...`);
     const tgz = path.join(tmp, 'elan.tar.gz');
     if (process.env.LEANTO_ELAN_TARBALL) fs.copyFileSync(process.env.LEANTO_ELAN_TARBALL, tgz);
-    else return fetchTo(`https://github.com/leanprover/elan/releases/download/${ELAN_VERSION}/elan-${pinned.target}.tar.gz`, tgz)
-      .then(() => finishInstall(tmp, tgz, sum))
-      .catch((e) => die(`${cmd}: downloading elan failed (${e.message}); check the connection and rerun: ${cmd}`));
-    return finishInstall(tmp, tgz, sum);
-  } catch (e) { fs.rmSync(tmp, { recursive: true, force: true }); throw e; }
+    else await fetchTo(`https://github.com/leanprover/elan/releases/download/${ELAN_VERSION}/elan-${pinned.target}.tar.gz`, tgz);
+    finishInstall(tmp, tgz, sum);
+  } catch (e) {
+    failure = e; // cleaned up in finally below, reported after it
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  if (failure) die(`${cmd}: ${failure.message}; check the connection and rerun: ${cmd}`);
 }
 function finishInstall(tmp, tgz, sum) {
   const got = crypto.createHash('sha256').update(fs.readFileSync(tgz)).digest('hex');
-  if (got !== sum) { fs.rmSync(tmp, { recursive: true, force: true }); die(`elan download failed its checksum: refusing to run it; rerun: ${cmd}`); }
-  let r = spawnSync('tar', ['-xzf', tgz, '-C', tmp], { encoding: 'utf8' });
-  if (r.status !== 0) { fs.rmSync(tmp, { recursive: true, force: true }); die(`elan download is not a readable tarball; rerun: ${cmd}`); }
-  r = spawnSync(path.join(tmp, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env, stdio: 'inherit' });
-  fs.rmSync(tmp, { recursive: true, force: true });
-  if (r.status !== 0) die(`elan's installer failed; rerun: ${cmd}`);
-  if (!lakeVersionOk()) die(`elan installed, but its lake does not answer for ${TOOLCHAIN}; rerun: ${cmd}`);
+  if (got !== sum) throw new Error('elan download failed its checksum: refusing to run it');
+  const r = spawnSync('tar', ['-xzf', tgz, '-C', tmp], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('elan download is not a readable tarball');
+  const r2 = spawnSync(path.join(tmp, 'elan-init'), ['-y', '--no-modify-path', '--default-toolchain', 'none'], { env, stdio: 'inherit' });
+  if (r2.status !== 0) throw new Error("elan's installer failed (a partial install is replaced on retry)");
 }
 
 function relpath(from, to) {
@@ -120,10 +151,19 @@ function relpath(from, to) {
 }
 
 async function main() {
-  if (!lakeVersionOk()) {
+  if (!toolchainInstalled()) {
     if (!consent()) die(`${cmd}: Lean ${TOOLCHAIN} is not installed, and downloading needs consent.\nleanto(npm): rerun with: LEANTO_BOOTSTRAP_YES=1 ${cmd}`, 2);
-    await withLock(async () => { if (!lakeVersionOk()) await installElan(); });
+    await withLock(async () => {
+      if (!toolchainInstalled()) {
+        if (!fs.existsSync(lakePath)) await installElan();
+        console.error(`leanto(npm): downloading Lean ${TOOLCHAIN} (first use only)...`);
+        const r = spawnSync(lakePath, ['--version'], { env, encoding: 'utf8' });
+        if (r.status !== 0 || !(r.stdout + r.stderr).includes(LEAN_VER))
+          die(`${cmd}: downloading Lean ${TOOLCHAIN} failed (${(r.stderr || r.stdout || '').trim()}); check the connection and rerun: ${cmd}`);
+      }
+    });
   }
+  if (!lakeVersionOk()) die(`elan installed, but its lake does not answer for ${TOOLCHAIN}; rerun: ${cmd}`);
   // seed the smallest project init needs (mirrors init.sh; leanto init
   // completes it and never rewrites these once they require leanto)
   fs.mkdirSync(dir, { recursive: true });
