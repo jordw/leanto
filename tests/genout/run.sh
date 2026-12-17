@@ -68,4 +68,15 @@ else
   else ok "a write failure leaves the stale file, the manifest and no staging directory"; fi
 fi
 
+# 7. several targets sharing one --out: written merged, neither target's
+# files are stale-deleted by the other's write (and a rerun keeps both)
+o7="$d/shared"
+if leanto gen $B --to py --out "$o7" --to ts --out "$o7" > "$d/log" 2>&1 \
+   && [ -f "$o7/$K" ] && [ -f "$o7/rt.ts" ] && [ -f "$o7/fixtures/contract_positions_lib.py" ]; then
+  if leanto gen $B --to py --out "$o7" --to ts --out "$o7" > "$d/log" 2>&1 \
+     && [ -f "$o7/$K" ] && [ -f "$o7/rt.ts" ]; then
+    ok "targets sharing an --out coexist, on first write and on rerun"
+  else bad "shared --out: a rerun deleted a target's files"; cat "$d/log"; fi
+else bad "shared --out: a target's files are missing after gen"; cat "$d/log"; ls -R "$o7" 2>/dev/null; fi
+
 [ $fail -eq 0 ] && echo "genout: all cases passed" || { echo "genout: FAILED"; exit 1; }

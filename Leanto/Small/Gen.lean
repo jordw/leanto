@@ -370,8 +370,12 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
   match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
   | .ok results =>
-    -- nothing is written unless every target was proved; then each in turn
-    progress "writing generated code..."
+    -- Nothing is written unless every target was proved. Targets that
+    -- share an --out are merged and written once: writing them in turn
+    -- would let each writeOut treat the previous target's files (same
+    -- owner, not in its own file list) as stale and delete them.
+    let mut byOut : Array (System.FilePath × List (String × String)) := #[]
+    let mut proved : List String := []
     for ((t, out), (n, files)) in targets.zip results do
       if o.contract.checkBlocks then
         let c ← Leanto.Cli.checkBlocksIn out files.toArray (owner := mod.toString)
@@ -380,8 +384,24 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let files ← match ← shared t mod out files with
         | .ok fs => pure fs
         | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
+      proved := proved ++ [s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {(codecs.length - 3 * workflows.length) / 2} types{if workflows.isEmpty then "" else s!" and the trace of {", ".intercalate (workflows.map toString)}"}"} ({n} with what they call)"]
+      match byOut.findIdx? (·.1 == out) with
+      | some i =>
+        let (o, acc) := byOut[i]!
+        let mut acc := acc
+        for (path, contents) in files do
+          match acc.find? (·.1 == path) with
+          | some (_, kept) =>
+            if kept != contents then
+              IO.eprintln s!"error: {mod}: targets writing to {o} disagree on {path} (the same file with different contents); give them different --out directories"
+              return 1
+          | none => acc := acc ++ [(path, contents)]
+        byOut := byOut.set! i (o, acc)
+      | none => byOut := byOut.push (out, files)
+    progress "writing generated code..."
+    for (out, files) in byOut do
       Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
-      IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {(codecs.length - 3 * workflows.length) / 2} types{if workflows.isEmpty then "" else s!" and the trace of {", ".intercalate (workflows.map toString)}"}"} ({n} with what they call)"
+    for line in proved do IO.eprintln line
     return 0
   | .error e =>
     -- which of them it is
