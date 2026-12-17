@@ -2,6 +2,7 @@ package leanto;
 
 import java.math.BigInteger;
 import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
@@ -206,6 +207,96 @@ public final class Rt {
     StringBuilder b = new StringBuilder();
     for (; l != null; l = l.tail) b.appendCodePoint(l.head);
     return b.toString();
+  }
+
+  /** The pieces of JSON text (Small/JsonText.lean); {@code ["!"]} if a string is malformed. */
+  public static List<String> jsonTokens(String text) {
+    ArrayList<String> out = new ArrayList<>();
+    int n = text.length();
+    for (int i = 0; i < n; ) {
+      char c = text.charAt(i);
+      if (c == '"') {
+        int j = i + 1;
+        while (j < n && (c = text.charAt(j)) != '"' && c != '\\' && c >= ' ') j++;
+        out.add("\"");
+        if (j < n && c == '"') {
+          out.add(text.substring(i + 1, j));
+        } else {
+          StringBuilder b = new StringBuilder().append(text, i + 1, j);
+          j = jsonString(text, j, b);
+          if (j < 0) return new List<>("!", null);
+          out.add(b.toString());
+        }
+        i = j + 1;
+      } else if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+        i++;
+      } else {
+        int j = i + 1;
+        if (",:{}[]".indexOf(c) < 0) while (j < n && ",:{}[]\" \n\r\t".indexOf(text.charAt(j)) < 0) j++;
+        out.add(text.substring(i, j));
+        i = j;
+      }
+    }
+    List<String> r = null;
+    for (int i = out.size() - 1; i >= 0; i--) r = new List<>(out.get(i), r);
+    return r;
+  }
+
+  /** Reads the rest of a string from {@code i} into {@code b}: where its last quote is, or -1. */
+  private static int jsonString(String text, int i, StringBuilder b) {
+    for (int n = text.length(); i < n; i++) {
+      char c = text.charAt(i);
+      if (c == '"') return i;
+      if (c < ' ') return -1;
+      if (c != '\\') {
+        b.append(c);
+        continue;
+      }
+      if (++i == n) return -1;
+      c = text.charAt(i);
+      int k = "\"\\/ntrbf".indexOf(c);
+      if (k >= 0) {
+        b.append("\"\\/\n\t\r\b\f".charAt(k));
+        continue;
+      }
+      if (c != 'u') return -1;
+      int h = hex4(text, i + 1);
+      i += 4;
+      if (h < 0 || Character.isLowSurrogate((char) h)) return -1;
+      b.append((char) h);
+      if (Character.isHighSurrogate((char) h)) {
+        if (!text.startsWith("\\u", i + 1)) return -1;
+        int l = hex4(text, i + 3);
+        if (l < 0 || !Character.isLowSurrogate((char) l)) return -1;
+        b.append((char) l);
+        i += 6;
+      }
+    }
+    return -1;
+  }
+
+  private static int hex4(String text, int i) {
+    if (i + 4 > text.length()) return -1;
+    int r = 0;
+    for (int j = i; j < i + 4; j++) {
+      char c = text.charAt(j);
+      int d = c < 128 ? Character.digit(c, 16) : -1;
+      if (d < 0) return -1;
+      r = 16 * r + d;
+    }
+    return r;
+  }
+
+  public static String jsonQuote(String s) {
+    StringBuilder b = new StringBuilder(s.length() + 2).append('"');
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      int k = "\"\\\n\t\r\b\f".indexOf(c);
+      if (k >= 0) b.append('\\').append("\"\\ntrbf".charAt(k));
+      else if (c < ' ') b.append(c < 16 ? "\\u000" : "\\u00").append(Integer.toHexString(c));
+      else b.append(c);
+    }
+    return b.append('"').toString();
   }
 
   public static <A> Array<A> empty() {

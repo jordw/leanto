@@ -168,6 +168,20 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       refine ⟨.str (String.ofList (ns.map Char.ofNat)), ?_, .str⟩
       simp only [jop, hj, this.1, Option.bind_eq_bind, Option.bind_some, this.2, ite_true]
     · cases h
+  · -- jsonTokens
+    obtain ⟨l, rfl, hl⟩ := list_of h
+    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
+    obtain ⟨a, rfl, rfl⟩ := rep_str h1
+    simp only [Op.run, Option.some.injEq] at hv; subst hv
+    refine ⟨_, rfl, ?_⟩
+    rw [enc_strs]
+    exact list_rep hl (strs_rep _)
+  · -- jsonQuote
+    cases h
+    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
+    obtain ⟨a, rfl, rfl⟩ := rep_str h1
+    simp only [Op.run, Option.some.injEq] at hv; subst hv
+    exact ⟨_, rfl, .str⟩
   · -- natRepr
     cases h
     obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr

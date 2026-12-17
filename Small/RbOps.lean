@@ -60,6 +60,9 @@ def rbop : Op → List J → Option J
   | .strOfChars, [l] => do
     let ns ← J.nums? (← l.list?)
     if ns.all fun n => decide n.isValidChar then some (.str (String.ofList (ns.map Char.ofNat))) else none
+  -- the two that are defined by what they return: tested, not derived
+  | .jsonTokens, [.str a] => some (jlist ((Json.tokens a).map .str))
+  | .jsonQuote, [.str a] => some (.str (Leanto.EncodeJson.str a))
   | .natRepr, [.big a] => some (.str (Nat.repr a.toNat))
   | .charOfNat, [.big a] => some (.num (rb_char_of_nat a.toNat))
   | .arrEmpty _, [] => some (.arr [])
@@ -271,6 +274,20 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       refine ⟨.str (String.ofList (ns.map Char.ofNat)), ?_, .str⟩
       simp only [rbop, hj, this.1, Option.bind_eq_bind, Option.bind_some, this.2, ite_true]
     · cases h
+  · -- jsonTokens
+    obtain ⟨l, rfl, hl⟩ := list_of h
+    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
+    obtain ⟨a, rfl, rfl⟩ := rep_str h1
+    simp only [Op.run, Option.some.injEq] at hv; subst hv
+    refine ⟨_, rfl, ?_⟩
+    rw [enc_strs]
+    exact list_rep hl (strs_rep _)
+  · -- jsonQuote
+    cases h
+    obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
+    obtain ⟨a, rfl, rfl⟩ := rep_str h1
+    simp only [Op.run, Option.some.injEq] at hv; subst hv
+    exact ⟨_, rfl, .str⟩
   · -- natRepr
     cases h
     obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr

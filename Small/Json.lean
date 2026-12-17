@@ -29,12 +29,6 @@ inductive JsonToken where
 
 /-! ## Tokens -/
 
-def isSpace (c : Char) : Bool := c = ' ' || c = '\n' || c = '\r' || c = '\t'
-def punct (c : Char) : Option JsonToken :=
-  if c = ',' then some .comma else if c = ':' then some .colon
-  else if c = '{' then some .openObj else if c = '}' then some .closeObj
-  else if c = '[' then some .openArr else if c = ']' then some .closeArr else none
-
 /-- Where a number's text is. -/
 inductive JsonNumber where
   | start | minus | zero | whole | dot | frac | exp | expSign | expDigits
@@ -57,86 +51,25 @@ def isNumber (at_ : JsonNumber) (cs : List Char) : Bool :=
     | .expSign => digit && isNumber .expDigits cs
     | .expDigits => digit && isNumber .expDigits cs
 
-/-- The token of a run of characters that is neither punctuation nor a string. -/
-def word (rev : List Char) : Except String JsonToken :=
-  let s := String.ofList rev.reverse
-  if s = "true" then .ok .yes else if s = "false" then .ok .no else if s = "null" then .ok .null
-  else if isNumber .start rev.reverse then .ok (.num s)
-  else .error ("unexpected " ++ Leanto.EncodeJson.str s)
-
-def hexDigit (c : Char) : Option Nat :=
-  if '0' ≤ c && c ≤ '9' then some (c.toNat - 48)
-  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 87)
-  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 55) else none
-def escaped (c : Char) : Option Char :=
-  if c = '"' || c = '\\' || c = '/' then some c
-  else if c = 'n' then some '\n' else if c = 't' then some '\t' else if c = 'r' then some '\r'
-  else if c = 'b' then some '\x08' else if c = 'f' then some '\x0c' else none
-
-/-- What is being read. `rev` is the text so far, last first. -/
-inductive JsonLexer where
-  | top
-  | word (rev : List Char)
-  | str (rev : List Char)
-  /-- after `\` -/
-  | esc (rev : List Char)
-  /-- after `\u` and `count` digits, with value `n`; `high` is the first half of a pair, or 0 -/
-  | hex (rev : List Char) (high n count : Nat)
-  /-- between the halves of a pair, before or after the second `\` -/
-  | pair (rev : List Char) (high : Nat) (slash : Bool)
-
-def lone : String := "a string with a lone surrogate is not a Lean String"
-
-def lex (st : JsonLexer) (out : List JsonToken) (cs : List Char) : Except String (List JsonToken) :=
-  match cs with
-  | [] => match st with
-    | .top => .ok out.reverse
-    | .word rev => match word rev with
-      | .ok t => .ok (t :: out).reverse
-      | .error e => .error e
-    | _ => .error "the text ends inside a string"
-  | c :: cs => match st with
-    | .str rev =>
-      if c = '"' then lex .top (.str (String.ofList rev.reverse) :: out) cs
-      else if c = '\\' then lex (.esc rev) out cs
-      else if c < ' ' then .error "a control character in a string"
-      else lex (.str (c :: rev)) out cs
-    | .top =>
-      if c = '"' then lex (.str []) out cs
-      else if isSpace c then lex .top out cs
-      else match punct c with
-        | some t => lex .top (t :: out) cs
-        | none => lex (.word [c]) out cs
-    | .word rev =>
-      if c = '"' then .error "a string right after a word"
-      else if isSpace c then match word rev with
-        | .ok w => lex .top (w :: out) cs
-        | .error e => .error e
-      else match punct c with
-        | some t => match word rev with
-          | .ok w => lex .top (t :: w :: out) cs
-          | .error e => .error e
-        | none => lex (.word (c :: rev)) out cs
-    | .esc rev =>
-      if c = 'u' then lex (.hex rev 0 0 0) out cs
-      else match escaped c with
-        | some d => lex (.str (d :: rev)) out cs
-        | none => .error "an escape that JSON does not have"
-    | .hex rev high n count => match hexDigit c with
-      | none => .error "\\u needs 4 hex digits"
-      | some d =>
-        let n := 16 * n + d
-        if count < 3 then lex (.hex rev high n (count + 1)) out cs
-        else if high = 0 then
-          if n < 0xd800 || 0xdfff < n then lex (.str (Char.ofNat n :: rev)) out cs
-          else if n < 0xdc00 then lex (.pair rev n false) out cs
-          else .error lone
-        else if 0xdc00 ≤ n && n ≤ 0xdfff then
-          lex (.str (Char.ofNat (0x10000 + (high - 0xd800) * 1024 + (n - 0xdc00)) :: rev)) out cs
-        else .error lone
-    | .pair rev high slash =>
-      if slash then if c = 'u' then lex (.hex rev high 0 0) out cs else .error lone
-      else if c = '\\' then lex (.pair rev high true) out cs else .error lone
+/-- What the pieces of `tokens` are; `string`: the next one is what a string says. -/
+def classify (string : Bool) (out : List JsonToken) (ps : List String) : Except String (List JsonToken) :=
+  match ps with
+  | [] => .ok out.reverse
+  | p :: ps =>
+    if string then classify false (.str p :: out) ps
+    else if p = "\"" then classify true out ps
+    else if p = "," then classify false (.comma :: out) ps
+    else if p = ":" then classify false (.colon :: out) ps
+    else if p = "{" then classify false (.openObj :: out) ps
+    else if p = "}" then classify false (.closeObj :: out) ps
+    else if p = "[" then classify false (.openArr :: out) ps
+    else if p = "]" then classify false (.closeArr :: out) ps
+    else if p = "null" then classify false (.null :: out) ps
+    else if p = "true" then classify false (.yes :: out) ps
+    else if p = "false" then classify false (.no :: out) ps
+    else if p = "!" then .error "a malformed string (a control character, a bad escape, or no end)"
+    else if isNumber .start p.toList then classify false (.num p :: out) ps
+    else .error ("unexpected " ++ Leanto.EncodeJson.str p)
 
 /-! ## Grammar -/
 
@@ -389,7 +322,7 @@ instance [Key α] [FromJson α] : FromJson (Set α) := ⟨readSet, false⟩
 
 /-- The value that a text is. -/
 def parse [FromJson α] (text : String) : Except String α :=
-  match lex .top [] text.toList with
+  match classify false [] (tokens text) with
   | .error e => .error ("$: not JSON: " ++ e)
   | .ok ts => match check [] .value ts with
     | .error e => .error ("$: not JSON: " ++ e)

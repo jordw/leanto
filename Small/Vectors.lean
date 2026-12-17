@@ -23,6 +23,14 @@ def is : List Int := ns.flatMap fun (n : Nat) => [Int.ofNat n, -Int.ofNat n]
 def ss : List String := ["", "a", "ab", "b", "B", "é", "z\u0301", "\uFFFD", "\uE000", "😀", "😀a", "a😀", "0", "42", "4x", "\n\"\\"]
 def texts : List String := ss ++ ["abab", "aaa", "ab--cd----e", "--", "a=b=c", "=", " \t a b \r\n", "12", "-12", "1_000", "_1", "1_", "1__0", "-", "--1",
   "x42", "007", "a,b,,c", ",", "😀😀", "é=é", "Straße ÀÉ", "a b\tc\nd"]
+/-- JSON text, well formed or not: every run of up to three of these, and every character in and out of a string. -/
+def jsonTexts : List String :=
+  let bits := ["\"", "\\", "\\u", "\\\"", "\\n", "\\ud83d", "\\uDE00", "\\u00e9", "\\u0000", "\\x", "a", "é", "😀", " ", "\n", "\u00A0", "\x01", "[", ",", "!", "-1.5e3", "12"]
+  let two := bits.flatMap fun a => bits.map fun b => a ++ b
+  bits ++ two ++ two.map (fun s => "\"" ++ s ++ "\"") ++ two.map (fun s => "\"\\" ++ s) ++ two.map (fun s => "\"\\ud83d" ++ s ++ "\"") ++
+  (List.range 300).flatMap (fun n => let c := (Char.ofNat n).toString; [c, "\"" ++ c ++ "\"", "\"\\" ++ c ++ "\"", "\"\\u00" ++ c ++ "1\"", "a" ++ c ++ "b"]) ++
+  ["{\"a\": [1, true, null, \"x\\\\\"], \"b\" : {}}", "\"\\ud83d\\ude0\"", "\"\\ud83d\\ud83d\\ude00\"", "\"\\ude00\\ud83d\"", "\"\\udbff\\udfff\"", "\"\\ud800\\udc00\"",
+   "\"\\uD7FF\\uE000\\uFFFF\"", "\"\\u+123\"", "\"\\u 123\"", "\"\\u12\"", "\"abc", "\"abc\\", "\"\\u١٢٣٤\"", "\x7f\u2028\u2029\uFEFF", "[\"\\q\"]", "\"a\"\"b\"", "tru\"x\""]
 def mkMap (n : Nat) : Map String Nat := (ss.take n).foldl (fun m s => m.insert s s.length) Map.empty
 def rows : List Json :=
   (ns.flatMap fun a => ns.map fun b => row "nats" [j a, j b] (nats a b)) ++
@@ -34,6 +42,7 @@ def rows : List Json :=
     row "u32" [j (UInt32.ofNat a), j (UInt32.ofNat b)] (u32 (.ofNat a) (.ofNat b)),
     row "u64" [j (UInt64.ofNat a), j (UInt64.ofNat b)] (u64 (.ofNat a) (.ofNat b)),
     row "uConv" [j (UInt8.ofNat a), j b] (uConv (.ofNat a) b)]) ++
+  (texts ++ jsonTexts).map (fun s => row "json" [j s] (json s)) ++
   (ss.flatMap fun a => ss.map fun b => row "strs" [j a, j b] (strs a b)) ++
   (List.range 17).map (fun n => row "initials" [j (ss.take n)] (initials (ss.take n))) ++
   ss.map (fun s => row "digits" [j s] (digits s)) ++

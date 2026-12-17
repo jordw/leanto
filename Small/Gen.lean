@@ -5,6 +5,7 @@ import Small.RbPrint
 import Small.PyPrint
 import Small.JavaPrint
 import Small.RustPrint
+import Small.Json
 
 /-!
 # `leanto gen <Module> --to <language> --out <dir>`, proved
@@ -22,6 +23,7 @@ structure Opts where
   noGoMod : Bool := false
   rbNamespace : List String := []
   javaPackage : List String := []
+  noCodecs : Bool := false
   /-- `--proofs`, `--explored`, `--require-spec` and `--check`. -/
   contract : Leanto.GenOptions := {}
 
@@ -55,7 +57,7 @@ def go : Target where
     let p := m.getLastD "x"
     let p := if Go.reserved.contains p || p == "main" || p == "rt" then p ++ "_" else p
     return [(path (m ++ [p]) ++ ".go", ← Go.moduleText st roots p o.goModule), ("rt/rt.go", include_str "go/rt/rt.go"),
-      ("rt/num.go", include_str "go/rt/num.go"), ("rt/chars.go", include_str "go/rt/chars.go")] ++
+      ("rt/num.go", include_str "go/rt/num.go"), ("rt/chars.go", include_str "go/rt/chars.go"), ("rt/json.go", include_str "go/rt/json.go")] ++
       if o.noGoMod then [] else [("go.mod", s!"module {o.goModule}\n\ngo 1.23\n")]
 
 def rb : Target where
@@ -116,6 +118,89 @@ def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
     catch e => return .error (← e.toMessageData.toString)
   return (← (go.run' {}).toIO ctx { env }).1
 
+/-! ## JSON -/
+
+/-- The types with constructors of their own, with their arguments, in what `t` is made of: those that a
+field has come first. -/
+partial def jsonTypes (t : Expr) (seen : Array Expr) : MetaM (Array Expr) := do
+  let t ← whnf t
+  if seen.contains t then return seen
+  if t.isForall then return ← forallTelescope t fun xs r => do
+    let mut s := seen
+    for x in xs do
+      unless (← isProp (← inferType x)) || (← inferType x).isSort do s ← jsonTypes (← inferType x) s
+    jsonTypes r s
+  let .const c us := t.getAppFn | return seen
+  let some (.inductInfo iv) := (← getEnv).find? c | return seen
+  let mut s := seen
+  for a in t.getAppArgs do
+    if (← whnf (← inferType a)).isSort then s ← jsonTypes a s
+  if iv.isRec || iv.numIndices > 0 || [``Nat, ``Int, ``Bool, ``Char, ``String, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
+      ``Array, ``Option, ``Prod, ``Except, ``Small.Set, ``Unit, ``PUnit].contains c then return s
+  for k in iv.ctors do
+    let kt ← instantiateForall (← inferType (.const k us)) (t.getAppArgs.extract 0 iv.numParams)
+    s ← forallTelescope kt fun ys _ => do
+      let mut s := s
+      for y in ys do
+        let yt ← inferType y
+        unless (← isProp yt) || yt.hasFVar do s ← jsonTypes yt s
+      return s
+  return s.push t
+
+def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Except String (Environment × α)) := do
+  let opts := maxRecDepth.set {} 50000
+  match ← ((x.run { fileName := "<leanto>", fileMap := default, snap? := none, cancelTk? := none }).run
+      (Elab.Command.mkState env {} opts)).toIO' with
+  | .error e => return .error (← e.toMessageData.toString)
+  | .ok (a, st) =>
+    for m in st.messages.toList do
+      if m.severity == .error then return .error (← m.data.toString)
+    return .ok (st.env, a)
+
+/-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
+what to say of each; a type that JSON does not carry has none. -/
+def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except String (Environment × List (Name × List String))) := do
+  let types ← match ← run1 env (do
+      let mut s := #[]
+      for r in roots do s ← jsonTypes (← getConstInfo r).type s
+      return s) with
+    | .ok ts => pure ts
+    | .error e => return .error e
+  let mut env := env
+  let mut out := []
+  let mut taken := roots.map (·.getString!)
+  for t in types do
+    let c := t.getAppFn.constName!
+    let derive (cls : Name) : IO (Option Environment) := do
+      let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
+      if let .ok true := have_ then return some env
+      match ← runCommands env (Elab.applyDerivingHandlers cls #[c]) with
+      | .ok (env, _) => return some env
+      | .error _ => return none
+    let some env1 ← derive ``Leanto.EncodeJson | continue
+    env := env1
+    let some env2 ← derive ``Small.FromJson | continue
+    env := env2
+    let short := match c with | .str _ s => s | _ => "Value"
+    let name := if taken.contains ("encode" ++ short) || taken.contains ("decode" ++ short) then none else some short
+    let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: their names are taken"; continue
+    taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
+    let pre := mod ++ `json
+    let define : MetaM Environment := do
+      let enc ← mkAppOptM ``Leanto.encodeJson #[t, none]
+      let dec ← mkAppOptM ``Small.Json.parse #[t, none]
+      for (n, v) in [("encode" ++ name, ← etaExpand enc), ("decode" ++ name, ← etaExpand dec)] do
+        let v ← instantiateMVars v
+        addDecl (.defnDecl { name := .str pre n, levelParams := [], type := ← inferType v, value := v, hints := .abbrev, safety := .safe })
+      getEnv
+    match ← run1 env define with
+    | .error e => return .error s!"JSON of {c}: {e}"
+    | .ok e =>
+      env := e
+      out := out ++ [(.str pre ("encode" ++ name), [s!"The JSON text of a `{name}`."]),
+        (.str pre ("decode" ++ name), [s!"The `{name}` that a JSON text is, or the place in it that is wrong and why."])]
+  return .ok (env, out)
+
 /-- What a caller must know that the generated signature does not say: the hypotheses that `f` takes, and
 the types among its arguments' that have a proof in them. -/
 def required (f : Name) : MetaM (Array String × Array String) := do
@@ -171,7 +256,7 @@ unsafe def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO
   initSearchPath sysroot sp
   if o.contract.checkBlocks then
     if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
-  let env ← importModules #[{ module := mod }, { module := t.imports }] {} (trustLevel := 0) (loadExts := true)
+  let env ← importModules #[{ module := mod }, { module := t.imports }, { module := `Small.Json }] {} (trustLevel := 0) (loadExts := true)
   -- a type is written with the functions that use it
   let kind (n : Name) : MetaM (Option Name) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun xs r => do
@@ -188,15 +273,22 @@ unsafe def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO
   let notes ← match ← contracts env mod roots o.contract with
     | .ok n => pure n
     | .error c => return c
-  match ← run1 env (build t o mod roots notes) with
+  let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots with
+    | .ok r => pure r
+    | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
+  match ← run1 jsonEnv (build t o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
   | .ok (n, files) =>
     if o.contract.checkBlocks then return ← Leanto.Cli.checkBlocksIn out files.toArray
     Leanto.Cli.writeOut out files.toArray
-    IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name} ({n} with what they call)"
+    IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {codecs.length / 2} types"} ({n} with what they call)"
     return 0
   | .error e =>
     -- which of them it is
     let mut bad := 0
+    for (r, _) in codecs do
+      if let .error e ← run1 jsonEnv (build t o mod [r]) then
+        bad := bad + 1
+        IO.eprintln s!"error: {r} (--no-codecs leaves JSON out): {e}"
     for r in roots do
       if let .error e ← run1 env (build t o mod [r]) then
         bad := bad + 1
@@ -208,6 +300,7 @@ unsafe def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO
 
 partial def opts (code : String) : List String → Opts → Option Opts
   | [], o => some o
+  | "--no-codecs" :: r, o => opts code r { o with noCodecs := true }
   | "--module" :: m :: r, o => if code == "go" then opts code r { o with goModule := m } else none
   | "--no-go-mod" :: r, o => if code == "go" then opts code r { o with noGoMod := true } else none
   | "--rb-namespace" :: n :: r, o => if code == "rb" then opts code r { o with rbNamespace := n.splitOn "::" } else none
@@ -224,7 +317,7 @@ where
     let (ms, r) := r.span (!·.startsWith "--")
     if ms.isEmpty then none else (set ms).bind (opts code r)
 
-def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
+def usage : String := "usage: leanto gen <Module> --to ts|rb|py|go|rs|java --out <dir> [--no-codecs] [--module <path>] [--no-go-mod] (Go) [--rb-namespace <A::B>] (Ruby) [--package <a.b>] (Java) [--proofs <Modules...>] [--explored <records...>] [--require-spec[=one|any|all]] [--check]"
 
 unsafe def main : List String → IO UInt32
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: rest => do

@@ -205,6 +205,9 @@ def jop : Op → List J → Option J
   | .strOfChars, [l] => do
     let ns ← J.nums? (← l.list?)
     if ns.all fun n => decide n.isValidChar then some (.str (String.ofList (ns.map Char.ofNat))) else none
+  -- the two that are defined by what they return: tested, not derived
+  | .jsonTokens, [.str a] => some (jlist ((Json.tokens a).map .str))
+  | .jsonQuote, [.str a] => some (.str (Leanto.EncodeJson.str a))
   | .natRepr, [.big a] => some (.str (Nat.repr a.toNat))
   | .charToNat, [.num a] => some (.big a)
   | .charOfNat, [.big a] => some (.num (if a < 0xD800 ∨ (0xDFFF < a ∧ a < 0x110000) then a.toNat else 0))

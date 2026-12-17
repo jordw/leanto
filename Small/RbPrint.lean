@@ -234,6 +234,8 @@ partial def op (c : Go.Ctx) (t : Ty) (o : Op) (es : List JE) : P (String × Nat)
     return (s!"{paren 7 (← expr c (.u w) a)} >> {y}", 7)
   | .strChars, [a] => rt "chars" [(.str, a)]
   | .strOfChars, [a] => do rt "str" [(← Go.listL c .char, a)]
+  | .jsonTokens, [a] => rt "json_tokens" [(.str, a)]
+  | .jsonQuote, [a] => rt "json_quote" [(.str, a)]
   | .natRepr, [a] => return (s!"{paren 12 (← expr c .nat a)}.to_s", 12)
   | .charOfNat, [a] => rt "char_of_nat" [(.nat, a)]
   | .arrEmpty _, [] => return ("[]", 12)

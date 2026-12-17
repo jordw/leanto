@@ -499,6 +499,8 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
     return ⟨s!"{← wide (c.first b) w a} >> {y}", 7, .temp⟩
   | .strChars, [a] => fn "chars" [(.str, a, false)]
   | .strOfChars, [a] => do fn "string" [(← look (Go.listL c.go .char), a, false)]
+  | .jsonTokens, [a] => fn "json_tokens" [(.str, a, false)]
+  | .jsonQuote, [a] => fn "json_quote" [(.str, a, false)]
   | .natRepr, [a] => return { s := s!"{← on .nat a}.to_string()" }
   | .charOfNat, [a] => fn "char_of_nat" [(.nat, a, false)]
   | .arrEmpty _, [] => return { s := "rt::Array::new()" }
