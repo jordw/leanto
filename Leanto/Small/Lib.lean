@@ -573,6 +573,12 @@ theorem natAbs (a : Int) : a.natAbs = if a < 0 then (0 - a).toNat else a.toNat :
 theorem strIsEmpty (s : String) : s.isEmpty = decide (s = "") := by
   rw [Bool.eq_iff_iff]; simp
 theorem strLength (s : String) : s.length = s.toList.length := String.length_toList.symm
+theorem strLe (a b : String) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = !(decide (b < a)) := by
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+  exact Iff.rfl
+theorem strGe (a b : String) [i : Decidable (a ≥ b)] : @decide (a ≥ b) i = !(decide (a < b)) :=
+  strLe b a
 theorem natCases {β : Type} (n : Nat) (z : β) (s : Nat → β) :
     @Nat.casesOn (fun _ => β) n z s = if n = 0 then z else s (n - 1) := by cases n <;> rfl
 theorem ndrecSymm {α β : Type} {a b : α} (m : β) (h : b = a) : @Eq.ndrec_symm α a (fun _ => β) m b h = m := by cases h; rfl
@@ -673,7 +679,8 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
   (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
   (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
-  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength)]
+  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength),
+  (``LE.le, some ``String, ``AsOp.strLe), (``GE.ge, some ``String, ``AsOp.strGe)]
 
 /-- The equation a library function is translated by, instead of its definition. -/
 def loopEqn : List (Lean.Name × Lean.Name) := [

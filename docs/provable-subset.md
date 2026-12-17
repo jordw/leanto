@@ -47,7 +47,7 @@ out.
   tuples, nested patterns, wildcard arms. `if`, `if h : c`, `if let`, `let`,
   `let (a, b) := …`, structure construction `{ x with f := … }` and projection.
 - **Comparison**: `=`, `==`, `≠`, `<`, `≤`, `>`, `≥` on `Nat`, `Int`, `Char`,
-  `UIntN` and `String` (`<` only), `&&`, `||`, `!`. `=`/`==` also works on
+  `UIntN` and `String` (all of `<`, `≤`, `>`, `≥`), `&&`, `||`, `!`. `=`/`==` also works on
   `Bool`, `Option`, pairs, `List`, `Array`, and structures and inductives
   of your own that are not recursive and take no type parameters.
 - **`do` blocks** over `Option` and `Except`: `←`, `throw`, `pure`,
