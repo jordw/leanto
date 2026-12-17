@@ -354,6 +354,15 @@ reported (`--force` restores init's version).
 Generated code needs no package: `leanto gen` writes the small runtime it
 calls next to the code.
 
+Nobody installs Lean by hand. `leanto init` commits
+`logic/bootstrap.sh`, and the host commands above go through it: on a
+fresh clone the first `logic:check`/`bin/logic check` downloads the
+pinned, checksummed elan and Lean into `$ELAN_HOME` (default
+`~/.elan`) — asking first on a terminal, or taking
+`LEANTO_BOOTSTRAP_YES=1`/`CI=true` as consent — then reuses the cache
+offline. A thin npm launcher (`npx leanto init`, in `npm/leanto/`)
+does the same from Node; it is not published yet (see its README).
+
 Start with one rule you already test. Ask your agent to extract the
 decision, preserve the existing tests and propose a contract for review.
 Once you approve it, have the agent prove it and call the generated code

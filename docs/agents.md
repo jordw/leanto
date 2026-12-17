@@ -69,6 +69,14 @@ Rules:
    valid proof — fix the proof. The translation proof is unconditional;
    there is no tested-only output and no flag to ask for it.
 
+The host commands provision the pinned Lean toolchain themselves
+through `logic/bootstrap.sh` (cached in `$ELAN_HOME`): in a fresh
+clone, just run them. First use downloads elan and Lean, asking on a
+terminal or taking `LEANTO_BOOTSTRAP_YES=1`/`CI=true` as consent; a
+warm cache runs offline. `logic/lean-toolchain` pins the version —
+do not change it, or leanto's version in `logic/lakefile.toml`, unless
+asked.
+
 Commands (run `bin/logic` from the repository root; the `lake` commands
 run in `logic/`):
 

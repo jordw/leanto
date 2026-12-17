@@ -14,12 +14,43 @@ code and wires generation into your build:
 
 | | |
 | --- | --- |
-| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `Logic.lean` (your rules), `Specs.lean`, `Proofs.lean` |
+| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `bootstrap.sh` (the managed toolchain setup above), `Logic.lean` (your rules), `Specs/`, `proposals/`, `Proofs/` |
 | the output directory | the generated code (`src/logic`, `lib/logic`, `logic_gen`, `gen/logic` or `src/generated/java`, by language) |
 | `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | build the Lean and regenerate; build and check the proofs |
 | `.github/workflows/logic.yml` | CI: check the proofs, regenerate, fail if the committed code differs |
 | `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked ([agents.md](agents.md)) |
 | `.gitattributes` | the output directory marked `linguist-generated` |
+
+### No manual Lean setup: the managed bootstrap
+
+Setup has three entry points, all ending in the same `leanto init`:
+`./init.sh` (or the curl one-liner in the README), a standalone
+`leanto init` binary, and `npx leanto init` from the thin npm
+launcher in `npm/leanto/` (not yet published; see its README for the
+maintainer's publication steps — until then use a local tarball).
+
+Thereafter nobody installs Lean by hand. `leanto init` commits
+`logic/bootstrap.sh`, and every host command (`bin/logic …`,
+`npm run logic:…`) goes through it. On a fresh clone it is the whole
+setup: the first command reads `logic/lean-toolchain`, and if the
+pinned elan/Lean are not in `$ELAN_HOME` (default `~/.elan`) it
+downloads them — elan is a pinned release, sha256-verified before it
+runs, installed with `--no-modify-path`, and concurrent first runs
+wait for one installation instead of racing. A warm cache is reused
+with no network and no prompt. It never edits shell profiles, pins
+or lakefiles, and it puts the pinned lake first on PATH, so a
+different lake on `PATH` cannot shadow the version the project asks
+for (a mismatch is reported against the host command you ran).
+
+Downloads need consent: an interactive terminal is asked, and
+`LEANTO_BOOTSTRAP_YES=1` (or `CI=true`, as the generated CI workflow
+sets) counts as yes for agents and CI. Without consent a
+noninteractive run exits promptly and prints the retry command, e.g.
+`LEANTO_BOOTSTRAP_YES=1 bin/logic check`. Set `ELAN_HOME` to cache
+elsewhere (CI caches do); a failed download or checksum refusal
+leaves nothing half-installed — fix the connection and rerun the
+same command. Once cached, everything runs offline and the app
+itself never needs Lean.
 
 `leanto init --help` lists the options: `--lang`, `--dir`, `--out`, `--name`,
 `--ts-imports`, `--go-module`, `--package` (Java), `--ref` or `--leanto-path`

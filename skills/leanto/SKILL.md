@@ -30,7 +30,15 @@ host, `npm run logic:gen`, `logic:gen-dev`, `logic:check` and
 `npm run -s logic:eval -- '<expr>' [...]` are the same commands.
 `<dir>/.leanto-init.json` records what `leanto init` wrote; rerunning init
 updates its own files, keeps yours, and never replaces your Lean sources,
-specs, proofs or proposals.
+specs, proofs or proposals. The host commands provision the pinned Lean
+toolchain themselves through `<dir>/bootstrap.sh` (cached in
+`$ELAN_HOME`): in a fresh clone, just run them. First use downloads
+elan and Lean; a terminal is asked for consent, and
+`LEANTO_BOOTSTRAP_YES=1` or `CI=true` counts as yes in agents and CI.
+Without consent a noninteractive run exits before downloading and
+prints the retry command — rerun exactly that. If it reports a failed
+download or checksum, fix the network (or set `ELAN_HOME`/`LEANTO_ELAN_TARBALL`
+mirrors) and rerun the same host command; a warm cache runs offline.
 
 ## Ownership: proposals are drafts, Specs are approved
 

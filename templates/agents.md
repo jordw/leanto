@@ -40,4 +40,10 @@ a rule or a spec.
   files, as JSON the generated decoders read.
 - `{{dir}}/lean-toolchain` pins the Lean version leanto supports; do not
   change it, or leanto's version in `{{dir}}/lakefile.toml`, unless asked.
+  The commands above provision that toolchain themselves through
+  `{{dir}}/bootstrap.sh` (cached in `$ELAN_HOME`); on a machine without
+  it they download it once, asking first, or taking
+  `LEANTO_BOOTSTRAP_YES=1`/`CI=true` as consent. A warm cache needs no
+  network; if a bootstrap message names a missing tool or a failed
+  download, fix that (or set `ELAN_HOME`) and rerun the same command.
 - In {{lang_name}}: {{lang_notes}}
