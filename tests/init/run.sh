@@ -97,7 +97,7 @@ grep -qE '"logic:gen": "LEANTO_HOST_COMMAND=.npm run logic:gen. sh logic/bootstr
 grep -qE '"logic:gen-dev": "LEANTO_HOST_COMMAND=.npm run logic:gen-dev. sh logic/bootstrap.sh lake -d logic build Logic && .*--out src/logic --ts-imports js"' "$h/package.json" \
   || { cat "$h/package.json"; fail "package.json has no rules-only logic:gen-dev script"; }
 if grep -q 'logic:gen-dev.*--proofs' "$h/package.json"; then fail "logic:gen-dev passes --proofs (it must stay rules-only)"; fi
-grep -qE '"logic:check": "LEANTO_HOST_COMMAND=.npm run logic:check. sh logic/bootstrap.sh lake -d logic build && .*exe leanto check Specs proposals Proofs"' "$h/package.json" \
+grep -qE '"logic:check": "LEANTO_HOST_COMMAND=.npm run logic:check. sh logic/bootstrap.sh lake -d logic build && .*exe leanto --root logic check Specs proposals Proofs"' "$h/package.json" \
   || { cat "$h/package.json"; fail "package.json: logic:check does not check proposals"; }
 grep -q '"test": "node --test"' "$h/package.json" || fail "package.json lost its own script"
 grep -q '^src/logic/\*\* linguist-generated$' "$h/.gitattributes" || fail ".gitattributes"
