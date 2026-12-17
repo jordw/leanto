@@ -476,6 +476,13 @@ def lakefile (c : Config) : M Unit := do
     note "unchanged" rel; return
   -- an existing host (say, from 0.7) keeps its lakefile and its specs;
   -- init only adds what is missing, so a rerun adds nothing twice
+  -- completing init.sh's bare require (every library missing) writes
+  -- the same appended template a fresh lakefile gets, so the two
+  -- bootstrap paths agree byte for byte (tests/init compares them)
+  if missing.length == wanted.length then
+    let sep := if base.endsWith "\n" then "" else "\n"
+    write p (base ++ sep ++ (← c.render tLibs))
+    note "completed" rel; return
   let sep := if base.isEmpty || base.endsWith "\n\n" then "" else if base.endsWith "\n" then "\n" else "\n\n"
   let extra := "\n".intercalate (missing.map (·.2))
   write p (base ++ sep ++ extra)
