@@ -25,7 +25,5 @@ PY
   for f in $out/src/*.rs; do b=$(basename $f .rs); case $b in num|rt|check|lib) ;; *) echo "pub mod $b;" ;; esac; done; } > $out/src/lib.rs
 dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
 dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
-# clippy would rather have `map` for `if let Some`, `?` for `let … else`, ranges for two comparisons, and names for long types;
-# it takes a Nat's `a - 1`, which stops at 0, for a machine number's (int_plus_one)
-bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings -A clippy::manual_map -A clippy::question_mark \
-  -A clippy::manual_range_contains -A clippy::type_complexity -A clippy::int_plus_one && cargo run -q --release --locked --bin check ."
+# the generated modules allow the clippy lints they knowingly break (Leanto/Small/RustPrint.lean)
+bash -c "cd $out && cargo clippy -q --locked --color never --lib -- -D warnings && cargo run -q --release --locked --bin check ."
