@@ -32,6 +32,9 @@ def snake (s : String) : String :=
   if s.isEmpty then "x" else if s.front.isDigit then "x" ++ s else s
 def constant (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
 
+/-- A type's name: `Rt` is the runtime's. -/
+def typeName (s : String) : String := let s := constant s; if s == "Rt" then "Rt_" else s
+
 def keywords : List String :=
   ["alias", "and", "begin", "break", "case", "class", "def", "defined", "do", "else", "elsif", "end", "ensure", "false", "for",
    "if", "in", "module", "next", "nil", "not", "or", "redo", "rescue", "retry", "return", "self", "super", "then", "true",
@@ -342,11 +345,11 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("Rt::Cons", .list) | some ``Map => ("Rt::Node", .map) | some ``Set => ("Rt::Set", .set)
     | some ``Option => ("Rt::Some", .opt) | some ``Prod => ("", .pair)
-    | some c => (constant c.getString!, .user) | none => ("?", .user)
+    | some c => (typeName c.getString!, .user) | none => ("?", .user)
   return ⟨kind, s, base, "", t.ctors⟩
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
-  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in Ruby"
+  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
 
 /-- An expression that is the value of `x`, or raises if that is not a `t`; `place` is its name in the error.
 `deep`: what is in a list or an array is checked too. What an object holds was checked when it was made. -/
@@ -380,7 +383,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
 /-- The Ruby declaration of a user's type, and its name. -/
 def declType (st : St) (modName : String) (data : List (String × Data)) (c : Name) : MetaM (List String × List String) := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
-  let n := constant c.getString!
+  let n := typeName c.getString!
   -- inside the module of a type, a constructor hides a type of the same name
   let hidden := if TS.shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
   let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"{modName}::{d.base}" } else d)
