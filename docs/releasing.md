@@ -282,9 +282,8 @@ That pushed tag's run then:
 3. `assemble` (after `linux` and `macos`, for a pushed tag only): checks
    the tagged tree's verification stamp (`bin/stamp check`), that the tag is
    `v` + `lakefile.toml`'s version and that `CHANGELOG.md` has its section.
-   It takes the release's files from the platform jobs, adds
-   `leanto-$V-generated.tar.gz` (the `generated` job's tree of the tagged
-   commit, so users can diff versions), writes `SHA256SUMS` and keeps the set
+   It takes the release's files from the platform jobs, writes `SHA256SUMS`
+   and keeps the set
    as the `release-dist` artifact.
 4. `preflight` (after `assemble`): every check that can fail, on that exact set,
    and publishes nothing. `sha256sum -c SHA256SUMS`; the `.crate` through
@@ -347,7 +346,7 @@ That pushed tag's run then:
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
-# leanto-$V-generated.tar.gz leanto-runtime-$V.tgz leanto_runtime-$V.tar.gz
+# leanto-runtime-$V.tgz leanto_runtime-$V.tar.gz
 # leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem leanto-runtime-$V.crate SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
