@@ -339,6 +339,15 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     if let some e := Leanto.Cli.requireSpecError all o then IO.eprintln e; return .error 1
     return .ok out
 
+/-- Error text for users: no internal names (`Nat.brecOn✝`, `casesOn`,
+matcher internals) -- say the construct in the user's terms instead. -/
+def userError (s : String) : String :=
+  s.replace "brecOn✝" "recursion"
+   |>.replace "WellFounded.fix" "recursion"
+   |>.replace "_unsafeDbg_" "the dump"
+   |>.replace "✝" ""
+   |>.replace "casesOn" "match"
+
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : IO UInt32 := do
   let some (t, _) := targets.head? | return 2
@@ -367,7 +376,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | .error c => return c
   let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
     | .ok r => pure r
-    | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
+    | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
   match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
   | .ok results =>
     -- Nothing is written unless every target was proved. Targets that
@@ -383,7 +392,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         continue
       let files ← match ← shared t mod out files with
         | .ok fs => pure fs
-        | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
+        | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       proved := proved ++ [s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {(codecs.length - 3 * workflows.length) / 2} types{if workflows.isEmpty then "" else s!" and the trace of {", ".intercalate (workflows.map toString)}"}"} ({n} with what they call)"]
       match byOut.findIdx? (·.1 == out) with
       | some i =>
@@ -414,8 +423,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       if let .error e ← run1 env (build [t] o mod [r]) then
         bad := bad + 1
         let at_ := match ← run1 env (place r) with | .ok p => p | .error _ => ""
-        IO.eprintln s!"{at_}error: {r}: {e}"
-    if bad == 0 then IO.eprintln s!"error: {mod}: {e}"
+        IO.eprintln s!"{at_}error: {r}: {userError e}"
+    if bad == 0 then IO.eprintln s!"error: {mod}: {userError e}"
     else IO.eprintln s!"leanto: {mod}: {roots.length - bad} of {roots.length} functions proved from Lean to {t.name}; nothing written"
     return 1
 

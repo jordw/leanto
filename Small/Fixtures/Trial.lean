@@ -16,4 +16,10 @@ open Leanto (EncodeJson DecodeJson)
 
 @[leanto] def strLt (a b : String) : Bool := a < b
 
+@[leanto] def int53Le (a b : Leanto.Int53) : Bool := a ≤ b
+
+@[leanto] def int53Lt (a b : Leanto.Int53) : Bool := a < b
+
+@[leanto] def nat53Ge (a b : Leanto.Nat53) : Bool := a ≥ b
+
 end Small.Fixtures.Trial
