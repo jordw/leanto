@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
 (cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey)
-gen() { (cd dev && lake exe leanto --root .. gen "$@" > /dev/null); }
+gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 # each gen does all six languages at once (the shared proofs once); the chain

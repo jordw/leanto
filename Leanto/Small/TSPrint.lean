@@ -345,11 +345,40 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
     addDecl <| .defnDecl { name := kb ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := mkApp3 (mkConst ``Cfg.mk) D S (toExpr cfg.forms), hints := .abbrev, safety := .safe }
     let isSome := mkApp2 (mkConst ``Option.isSome [0]) (mkConst ``JProg) (mkApp2 (mkConst ``toJS) C P)
     let tt := mkConst ``Bool.true
+    let refl := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tt
     let h0 ← IO.monoMsNow
+    -- one kernel check per function, each with a cache of its own (toJS_isSome_of)
+    let lem := mkApp2 (mkConst ``toJS_isSome_of) C P
+    let .forallE _ tD (.forallE _ _ _ _) _ ← whnfD (← inferType lem) | throwError "toJS_isSome_of: unexpected type"
+    let fnOK := mkApp2 (mkConst ``fnOK) C (mkApp (mkConst ``fnNames) P)
+    let tElem := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``String) (mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``String)) (mkConst ``E))
+    let some (.defnInfo pv) := (← getEnv).find? (base ++ `prog) | throwError "no {base ++ `prog}"
+    let mut elems := #[]
+    let mut l := pv.value
+    while l.isAppOfArity ``List.cons 3 do
+      elems := elems.push (l.appFn!.appArg!, l.appArg!); l := l.appArg!
+    unless l.isAppOfArity ``List.nil 1 do throwError "{base ++ `prog} is not a list literal"
+    -- chunks of functions: a chunk shares the kernel's cache, which goes when it ends. On billing
+    -- (331 functions) the whole program at once peaked at 10 GB; chunks of 40 at 5.7 GB, 10 s slower;
+    -- one at a time at 3 GB, but 4× slower (docs/findings.md, 2026-12-17)
+    let chunk := 40
+    let names := mkApp (mkConst ``fnNames) P
+    let allOf (t : Expr) := mkApp3 (mkConst ``allOf) tElem fnOK t
+    let tail (i : Nat) : Expr := if h : i < elems.size then mkApp3 (mkConst ``List.cons [0]) tElem elems[i].1 elems[i].2 else l
     withOptions (Elab.async.set · false) do
+      addDecl <| .thmDecl { name := kb ++ `shapes, levelParams := [], type := tD, value := refl }
+      -- from the last chunk back: allOf of the tail at i, from the chunk at i and allOf of the tail after it
+      let mut pf := mkConst ``True.intro
+      let starts := (List.range ((elems.size + chunk - 1) / chunk)).map (· * chunk)
+      for i in starts.reverse do
+        let k := min chunk (elems.size - i)
+        let okk := mkApp4 (mkConst ``okUpTo) C names (toExpr k) (tail i)
+        let n := kb ++ (`chunk).appendIndexAfter i
+        addDecl <| .thmDecl { name := n, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) okk tt, value := refl }
+        pf := mkAppN (mkConst ``allOf_of_okUpTo) #[C, names, toExpr k, tail i, mkConst n, pf]
       addDecl <| .thmDecl { name := kb ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt
-                            value := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tt }
-    smallLog s!"{as}: the whole program translates (hasJS) in {(← IO.monoMsNow) - h0} ms"
+                            value := mkApp2 lem (mkConst (kb ++ `shapes)) pf }
+    smallLog s!"{as}: the whole program translates (hasJS, {elems.size} functions) in {(← IO.monoMsNow) - h0} ms"
   let mut out := []
   for f in st.fns do
     let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | continue

@@ -39,10 +39,10 @@ js="--to ts --out gen/ts --to rb --out gen/rb"
 if [ "$mode" != "--gen" ]; then
   if on py; then js="$js --to py --out .lake/conf/pygen"; fi
   if on java; then js="$js --to java --out .lake/conf/java"; fi
-  if on go; then job go lake exe leanto gen Billing --to go --out .lake/conf/go; fi
-  if on rs; then job rs lake exe leanto gen Billing --to rs --out check/rs/gen; fi
+  if on go; then job go ../../bin/slot lake exe leanto gen Billing --to go --out .lake/conf/go; fi
+  if on rs; then job rs ../../bin/slot lake exe leanto gen Billing --to rs --out check/rs/gen; fi
 fi
-job js lake exe leanto gen Billing $js
+job js ../../bin/slot lake exe leanto gen Billing $js
 job vectors sh -c 'lake env lean --run vectors/Vectors.lean > .lake/billing.json'
 wait
 for n in $(cat .lake/jobs/started); do

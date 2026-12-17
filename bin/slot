@@ -1,0 +1,26 @@
+#!/bin/sh
+# bin/slot <command>...: run a command that needs several GB (a leanto gen of a
+# large module peaks near 6 GB) once one of a few slots is free, so the lanes,
+# which run side by side, do not run out of memory together. The slots are
+# directories in $LEANTO_SCRATCH/slots (bin/test's scratch, shared by all its
+# lanes) or $TMPDIR; their number is LEANTO_SLOTS, or one per 6 GB of memory.
+set -u
+d="${LEANTO_SCRATCH:-${TMPDIR:-/tmp}}/slots"
+n="${LEANTO_SLOTS:-}"
+if [ -z "$n" ]; then
+  kb=$(awk '/^MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
+  n=$(( ${kb:-0} / 6000000 )); [ "$n" -ge 1 ] || n=1
+fi
+mkdir -p "$d"
+while :; do
+  i=0
+  while [ $i -lt "$n" ]; do
+    if mkdir "$d/$i" 2>/dev/null; then
+      trap 'rmdir "$d/$i" 2>/dev/null' EXIT
+      trap 'exit 143' INT TERM
+      "$@"; exit $?
+    fi
+    i=$((i + 1))
+  done
+  sleep 1
+done

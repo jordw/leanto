@@ -2333,3 +2333,11 @@ Not done yet: why `hasJS` takes 40 s (a guess, unmeasured: name
 comparisons as `String` equality in kernel evaluation, and `List.lookup`
 over the signatures for each call), and caching proofs across runs (as
 declarations in a module's olean, so an unchanged module costs nothing).
+
+Memory, measured the same day: a billing gen peaked at 10 GB, and three side
+by side were killed in the 16 GB dev container. It was the kernel's check
+that the whole program translates (`hasJS` by `Eq.refl`), whose cache holds
+every function's evaluation to the end. It is now proved from chunks of 40
+functions (`toJS_isSome_of`, `allOf_of_okUpTo` in ToJSProof.lean): 5.7 GB and
+52 s, against 10 GB and 42 s; one function per check was 3 GB but 185 s.
+`bin/slot` runs the large gens a few at a time (one slot per 6 GB).

@@ -18,7 +18,11 @@ namespace Leanto.Small
 def smallLog (s : String) : IO Unit := do
   let some f ← IO.getEnv "SMALL_TIME" | return
   let h ← IO.FS.Handle.mk f .append
-  h.putStrLn s
+  let rss ← try
+      let st ← IO.FS.readFile "/proc/self/status"
+      pure ((st.splitOn "\n").find? (·.startsWith "VmRSS") |>.getD "")
+    catch _ => pure ""
+  h.putStrLn s!"{s} [{rss}]"
 open Lean Meta Elab Command
 
 /-! ## Quoting -/

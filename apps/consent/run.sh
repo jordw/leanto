@@ -24,7 +24,7 @@ echo "== consent: generate all six languages (apps/consent/gen)"
 rm -rf apps/consent/gen
 # one gen for the languages that share their proofs, Go and Rust beside it
 (cd dev && lake build -q leanto)
-g() { (cd dev && lake exe leanto --root .. gen Examples.Consent "$@" > /dev/null); }
+g() { (cd dev && ../bin/slot lake exe leanto --root .. gen Examples.Consent "$@" > /dev/null); }
 o=../apps/consent/gen
 g --to ts --out $o/ts --to rb --out $o/rb --to py --out $o/py --to java --out $o/java & a=$!
 g --to go --out $o/go & b=$!

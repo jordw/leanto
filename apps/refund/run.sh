@@ -27,9 +27,9 @@ echo "== refund: generate TypeScript, Ruby, Python, Java, Go and Rust (gen/ts, g
 rm -rf gen
 # one gen for the languages that share their proofs, Go and Rust beside it
 lake build -q leanto
-lake exe leanto gen Refund.Workflow --to ts --out gen/ts --to rb --out gen/rb --to py --out gen/py/logic --to java --out gen/java > /dev/null & a=$!
-lake exe leanto gen Refund.Workflow --to go --out gen/go > /dev/null & b=$!
-lake exe leanto gen Refund.Workflow --to rs --out gen/rs > /dev/null & c=$!
+../../bin/slot lake exe leanto gen Refund.Workflow --to ts --out gen/ts --to rb --out gen/rb --to py --out gen/py/logic --to java --out gen/java > /dev/null & a=$!
+../../bin/slot lake exe leanto gen Refund.Workflow --to go --out gen/go > /dev/null & b=$!
+../../bin/slot lake exe leanto gen Refund.Workflow --to rs --out gen/rs > /dev/null & c=$!
 st=0; wait $a || st=1; wait $b || st=1; wait $c || st=1
 [ $st = 0 ] || { echo "refund: gen failed" >&2; exit 1; }
 
