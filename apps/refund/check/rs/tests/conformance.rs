@@ -1,10 +1,8 @@
 //! The generated Rust against Lean's own runs (vectors/refund.json, computed
 //! by vectors/Vectors.lean). Fed Lean's responses, the generated workflow
-//! takes Lean's steps, and the generated trace recorder (`workflow_recorder`)
-//! writes Lean's trace text, byte for byte (docs/workflows.md, "Recording
-//! traces in the host").
+//! takes Lean's steps, and the generated `workflow_trace` of the run is Lean's
+//! trace text, byte for byte.
 
-use refund::lean::LeantoStep;
 use refund::refund::workflow as w;
 
 const VECTORS: &str = "../../vectors/refund.json";
@@ -25,40 +23,38 @@ fn vector_traces() -> Vec<String> {
     traces
 }
 
-/// Runs the generated workflow through its trace recorder on a vector's
-/// input and responses; returns the trace it wrote.
+fn ok<A>(r: w::Except<String, A>) -> A {
+    match r {
+        w::Except::Ok { a } => a,
+        w::Except::Error { a } => panic!("{a}"),
+    }
+}
+
+/// Runs the generated workflow (`workflow_start`, `workflow_next`) on a
+/// vector's input and responses; returns its trace.
 fn record_trace(line: &str) -> String {
-    let input = w::refund_request_codec().decode(field(line, "input")).expect("input");
-    let resp_c = w::response_codec();
-    let mut run = w::workflow_recorder();
-    let mut step = run.start(input);
+    let mut run = w::workflow_start(ok(w::decode_refund_request(field(line, "input"))));
     let steps = elements(field(line, "steps"));
     for (k, e) in steps.iter().enumerate() {
         let response = field(e, "response");
         if response == "null" {
             break;
         }
-        let state = match step {
-            LeantoStep::Await { state, .. } => state,
-            LeantoStep::Done { .. } => panic!("step {k} is done, but Lean recorded a response after it"),
-        };
-        let r = resp_c.decode(response).expect("response");
-        step = run.resume(state, r);
+        assert!(matches!(run.step, w::Step::Await { .. }), "step {k} is done, but Lean recorded a response after it");
+        run = w::workflow_next(run, ok(w::decode_response(response)));
     }
-    run.text()
+    w::workflow_trace(&run)
 }
 
+// Was "resume before start panics": a run only comes from `workflow_start`
+// now. What is left to check is a run that is done: a response changes nothing.
 #[test]
-#[should_panic(expected = "resume before start")]
-fn resume_before_start_panics() {
-    let input = w::refund_request_codec()
-        .decode(r#"{"refundId":"re_1","paymentId":"pay_1","amountCents":"2500","reason":"damaged"}"#)
-        .expect("input");
-    let state = match w::start(input) {
-        LeantoStep::Await { state, .. } => state,
-        LeantoStep::Done { .. } => panic!("the workflow awaits a payment"),
-    };
-    let _ = w::workflow_recorder().resume(state, w::Response::Notified);
+fn a_response_to_a_done_run_changes_nothing() {
+    let input = ok(w::decode_refund_request(r#"{"refundId":"re_1","paymentId":"pay_1","amountCents":"0","reason":"x"}"#));
+    let run = w::workflow_start(input);
+    assert!(matches!(run.step, w::Step::Done { .. }), "an amount of 0 is rejected at once");
+    let before = w::workflow_trace(&run);
+    assert_eq!(w::workflow_trace(&w::workflow_next(run, w::Response::Notified)), before);
 }
 
 #[test]

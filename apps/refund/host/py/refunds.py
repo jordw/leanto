@@ -1,17 +1,13 @@
 """The Python side of the refund workflow: a synchronous interpreter (a
 worker process, say) around the generated code (gen/py/logic). It performs
-the requests and records the run's trace with the generated recorder, for
-`leanto replay`; every rule is generated."""
+the requests and writes the run's trace (`workflow_trace`), for `leanto
+replay`; every rule is generated."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Protocol
 
-from logic.lean import Leanto_Step, Leanto_StepAwait, Leanto_StepDone
-from logic.leanto_rt import WorkflowRecorder
 from logic.refund import workflow as w
-
-# A run of the refund workflow, as `workflow_recorder()` makes it.
-Run = WorkflowRecorder[w.RefundRequest, w.State, w.Response, Leanto_Step[w.State, w.Request, w.Outcome]]
 
 
 class Effects(Protocol):
@@ -39,14 +35,15 @@ def perform(fx: Effects, q: w.Request) -> w.Response:
             return w.ResponseNotified()
 
 
-def refund(fx: Effects, request: w.RefundRequest, run: Run | None = None) -> w.Outcome:
-    """Runs the workflow for `request`, recording the trace in `run` (a new
-    recorder when none is given). The trace is `run.text()`."""
-    run = run if run is not None else w.workflow_recorder()
-    step = run.start(request)
-    while True:
-        match step:
-            case Leanto_StepDone(result=result):
-                return result
-            case Leanto_StepAwait(state=state, request=q):
-                step = run.resume(state, perform(fx, q))
+def refund(fx: Effects, request: w.RefundRequest, trace: Callable[[str], None] | None = None) -> w.Outcome:
+    """Runs the workflow for `request`. `trace` receives the run's trace, also
+    when an effect raises: the latest run is kept in a variable."""
+    run = w.workflow_start(request)
+    try:
+        while isinstance(run.step, w.StepAwait):
+            run = w.workflow_next(run, perform(fx, run.step.request))
+        assert isinstance(run.step, w.StepDone)
+        return run.step.result
+    finally:
+        if trace is not None:
+            trace(w.workflow_trace(run))

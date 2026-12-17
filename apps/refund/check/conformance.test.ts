@@ -1,18 +1,18 @@
 // The generated TypeScript against Lean's own runs (vectors/refund.json,
 // computed by vectors/Vectors.lean): fed the same responses, the generated
 // workflow takes the same steps. The runs go through the generated trace
-// recorder, so this also checks that it records exactly the trace Lean writes.
+// trace (workflowTrace), so this also checks that it writes exactly the trace
+// Lean writes.
 //
 // The expected text is Lean's raw line, byte for byte (as the Go, Java and
 // Rust checks compare it): never a re-encoding of the parsed value, which
 // would hide a byte difference in key order, escape style or number form.
-// Each field's raw bytes are read from the line without parsing them; only
-// the input and response spans are parsed, to decode values through the
-// generated codecs.
+// Each field's raw bytes are read from the line without parsing them; the
+// input and response spans are handed to the generated decoders as text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RefundRequestCodec, ResponseCodec, workflowRecorder } from "../gen/ts/Refund/Workflow.codec.ts";
+import { type Except, decodeRefundRequest, decodeResponse, workflowNext, workflowStart, workflowTrace } from "../gen/ts/Refund/Workflow.ts";
 
 const rawText = readFileSync(new URL("../vectors/refund.json", import.meta.url), "utf8");
 const lines = rawText.split("\n").map((l) => l.endsWith(",") ? l.slice(0, -1) : l).filter((l) => l.startsWith("{"));
@@ -80,23 +80,31 @@ function elements(s: string): string[] {
   return members(s).map(([, v]) => v);
 }
 
-test("the generated workflow takes Lean's steps, and records Lean's trace", () => {
+function ok<A>(r: Except<string, A>): A {
+  if (r.tag === "error") assert.fail(r.a);
+  return r.a;
+}
+
+test("the generated workflow takes Lean's steps, and writes Lean's trace", () => {
   assert.ok(lines.length > 40);
   for (const [i, line] of lines.entries()) {
     assert.ok(line.endsWith("}"), `vector ${i} is not one trace on one line`);
-    const run = workflowRecorder();
-    let step = run.start(RefundRequestCodec.decode(JSON.parse(field(line, "input"))));
+    let run = workflowStart(ok(decodeRefundRequest(field(line, "input"))));
     for (const e of elements(field(line, "steps"))) {
       const raw = field(e, "response");
       if (raw === "null") break;
-      assert.equal(step.tag, "await", `vector ${i}`);
-      if (step.tag !== "await") break;
-      step = run.resume(step.state, ResponseCodec.decode(JSON.parse(raw)));
+      assert.equal(run.step.tag, "await", `vector ${i}`);
+      if (run.step.tag !== "await") break;
+      run = workflowNext(run, ok(decodeResponse(raw)));
     }
-    assert.equal(run.text(), line, `vector ${i}`);
+    assert.equal(workflowTrace(run), line, `vector ${i}`);
   }
 });
 
-test("resume before start is an error", () => {
-  assert.throws(() => workflowRecorder().resume(undefined as never, { tag: "notified" }), /resume before start/);
+// Was "resume before start is an error": a run can only come from workflowStart
+// now. What is left to check is a run that is done: it stays as it is.
+test("a response to a run that is done changes nothing", () => {
+  const run = workflowStart({ refundId: "re_1", paymentId: "pay_1", amountCents: 0n, reason: "x" });
+  assert.equal(run.step.tag, "done");
+  assert.equal(workflowNext(run, { tag: "notified" }), run);
 });

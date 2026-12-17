@@ -1,13 +1,12 @@
 # The generated Ruby against Lean's own runs (vectors/refund.json): fed the
-# same responses, the generated workflow takes the same steps, and its
-# generated trace recorder writes the trace Lean writes, byte for byte.
+# same responses, the generated workflow takes the same steps, and the
+# generated workflow_trace of the run is the trace Lean writes, byte for byte.
 #
 # The expected text is Lean's raw line, byte for byte (as the Go, Java and
 # Rust checks compare it): never a re-encoding of the parsed value, which
 # would hide a byte difference in key order, escape style or number form.
-# Each field's raw bytes are read from the line without parsing them; only
-# the input and response spans are parsed, to decode values through the
-# generated codecs.
+# Each field's raw bytes are read from the line without parsing them;
+# the input and response spans are handed to the generated decoders as text.
 require "minitest/autorun"
 require "json"
 require_relative "../gen/rb/refund/workflow"
@@ -90,24 +89,32 @@ class ConformanceTest < Minitest::Test
     members(s).map { |_k, v| v }
   end
 
+  def ok(result)
+    assert_instance_of W::Except::Ok, result
+    result.a
+  end
+
   def test_vectors
     assert_operator LINES.length, :>, 40
     LINES.each_with_index do |line, i|
       assert line.end_with?("}"), "vector #{i} is not one trace on one line"
-      run = W.workflow_recorder
-      step = run.start(W.refund_request_codec.decode_value(JSON.parse(field(line, "input"))))
+      run = W.workflow_start(ok(W.decode_refund_request(field(line, "input"))))
       elements(field(line, "steps")).each do |e|
         raw = field(e, "response")
         break if raw == "null"
 
-        step = run.resume(step.state, W.response_codec.decode_value(JSON.parse(raw)))
+        assert_instance_of W::Step::Await, run.step, "vector #{i}"
+        run = W.workflow_next(run, ok(W.decode_response(raw)))
       end
-      assert_equal line, run.text, "vector #{i}"
+      assert_equal line, W.workflow_trace(run), "vector #{i}"
     end
   end
 
-  def test_resume_before_start
-    error = assert_raises(RuntimeError) { W.workflow_recorder.resume(nil, W::Response::Notified.new) }
-    assert_match(/resume before start/, error.message)
+  # Was "resume before start is an error": a run only comes from
+  # workflow_start now. What is left to check is a run that is done.
+  def test_response_to_a_done_run
+    run = W.workflow_start(W::RefundRequest.new("re_1", "pay_1", 0, "x"))
+    assert_instance_of W::Step::Done, run.step
+    assert_equal run, W.workflow_next(run, W::Response::Notified.new)
   end
 end

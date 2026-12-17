@@ -2,15 +2,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import lean.Lean;
+import java.math.BigInteger;
 import refund.Workflow;
 
 /*
  * The generated Java against Lean's own runs (vectors/refund.json, computed by
  * vectors/Vectors.lean). Fed Lean's responses, the generated workflow takes
- * Lean's steps, and the generated trace recorder (workflowRecorder) writes
- * Lean's trace text, byte for byte (docs/workflows.md, "Recording traces in
- * the host"). Run by apps/refund/run.sh from apps/refund, which writes gen/java.
+ * Lean's steps, and the generated workflowTrace of the run is Lean's trace
+ * text, byte for byte. Run by apps/refund/run.sh from apps/refund, which writes gen/java.
  */
 public final class Conformance {
   public static void main(String[] args) throws Exception {
@@ -22,7 +21,7 @@ public final class Conformance {
       if (!got.equals(line))
         throw new AssertionError("vector " + i + " differs from Lean's trace text:\n lean: " + line + "\n java: " + got);
     }
-    checkResumeBeforeStart();
+    checkResponseToADoneRun();
     System.out.println("conformance: " + traces.size() + " traces, byte for byte Lean's");
   }
 
@@ -38,30 +37,35 @@ public final class Conformance {
     return out;
   }
 
-  /** Runs the generated workflow through its trace recorder on a vector's input and responses; returns the trace it wrote. */
+  static <A> A ok(Workflow.Except<String, A> r) {
+    if (r instanceof Workflow.Except.Ok<String, A> ok) return ok.a();
+    throw new AssertionError(((Workflow.Except.Error<String, A>) r).a());
+  }
+
+  /** Runs the generated workflow (workflowStart, workflowNext) on a vector's input and responses; returns its trace. */
   static String recordTrace(String line) {
-    var run = Workflow.workflowRecorder();
-    var step = run.start(Workflow.RefundRequest.CODEC.decode(field(line, "input")));
+    var run = Workflow.workflowStart(ok(Workflow.decodeRefundRequest(field(line, "input"))));
     var steps = elements(field(line, "steps"));
     for (int k = 0; k < steps.size(); k++) {
       String response = field(steps.get(k), "response");
       if (response.equals("null")) break;
-      if (!(step instanceof Lean.Leanto_Step.Await<Workflow.State, Workflow.Request, Workflow.Outcome> aw))
+      if (!(run.step() instanceof Workflow.Step.Await<Workflow.State, Workflow.Request, Workflow.Outcome>))
         throw new AssertionError("step " + k + " is done, but Lean recorded a response after it");
-      step = run.resume(aw.state(), Workflow.Response.CODEC.decode(response));
+      run = Workflow.workflowNext(run, ok(Workflow.decodeResponse(response)));
     }
-    return run.text();
+    return Workflow.workflowTrace(run);
   }
 
-  /** Resume before start is an error, which the recorder reports. */
-  static void checkResumeBeforeStart() {
-    try {
-      Workflow.workflowRecorder().resume(null, null);
-    } catch (IllegalStateException e) {
-      if (e.getMessage().contains("resume before start")) return;
-      throw e;
-    }
-    throw new AssertionError("resume before start did not throw");
+  /**
+   * Was "resume before start is an error": a run only comes from workflowStart
+   * now. What is left to check is a run that is done: a response changes nothing.
+   */
+  static void checkResponseToADoneRun() {
+    var run = Workflow.workflowStart(new Workflow.RefundRequest("re_1", "pay_1", BigInteger.ZERO, "x"));
+    if (!(run.step() instanceof Workflow.Step.Done<Workflow.State, Workflow.Request, Workflow.Outcome>))
+      throw new AssertionError("an amount of 0 is rejected at once");
+    if (!Workflow.workflowTrace(Workflow.workflowNext(run, new Workflow.Response.Notified())).equals(Workflow.workflowTrace(run)))
+      throw new AssertionError("a response to a done run changed its trace");
   }
 
   /** The raw text of member {@code key} of the JSON object {@code object}. */

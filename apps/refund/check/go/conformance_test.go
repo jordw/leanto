@@ -1,8 +1,7 @@
 // The generated Go against Lean's own runs (vectors/refund.json, computed by
 // vectors/Vectors.lean). Fed Lean's responses, the generated workflow takes
-// Lean's steps, and the generated trace recorder (WorkflowRecorder) writes
-// Lean's trace text, byte for byte (docs/workflows.md, "Recording traces in
-// the host").
+// Lean's steps, and the generated WorkflowTrace of the run is Lean's trace
+// text, byte for byte.
 package refundcheck
 
 import (
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"leanto.gen/lean"
 	"leanto.gen/refund/workflow"
 )
 
@@ -49,7 +47,7 @@ type rawTrace struct {
 	} `json:"steps"`
 }
 
-// recordTrace runs the generated workflow through its trace recorder on a
+// recordTrace runs the generated workflow (WorkflowStart, WorkflowNext) on a
 // vector's input and responses, and returns the trace it wrote.
 func recordTrace(t *testing.T, line string) string {
 	t.Helper()
@@ -57,29 +55,25 @@ func recordTrace(t *testing.T, line string) string {
 	if err := json.Unmarshal([]byte(line), &raw); err != nil {
 		t.Fatal(err)
 	}
-	input, err := workflow.RefundRequestCodec().Decode(string(raw.Input))
-	if err != nil {
-		t.Fatalf("input: %v", err)
+	in, ok := workflow.DecodeRefundRequest(string(raw.Input)).(workflow.ExceptOk[string, workflow.RefundRequest])
+	if !ok {
+		t.Fatalf("input: %s", raw.Input)
 	}
-	respC := workflow.ResponseCodec()
-
-	run := workflow.WorkflowRecorder()
-	step := run.Start(input)
+	run := workflow.WorkflowStart(in.A)
 	for k, e := range raw.Steps {
 		if string(e.Response) == "null" {
 			break
 		}
-		aw, ok := step.(lean.LeantoStepAwait[workflow.State, workflow.Request, workflow.Outcome])
-		if !ok {
+		if _, ok := run.Step.(workflow.StepAwait[workflow.State, workflow.Request, workflow.Outcome]); !ok {
 			t.Fatalf("step %d is done, but Lean recorded a response after it", k)
 		}
-		r, err := respC.Decode(string(e.Response))
-		if err != nil {
-			t.Fatalf("response %d: %v", k, err)
+		r, ok := workflow.DecodeResponse(string(e.Response)).(workflow.ExceptOk[string, workflow.Response])
+		if !ok {
+			t.Fatalf("response %d: %s", k, e.Response)
 		}
-		step = run.Resume(aw.State, r)
+		run = workflow.WorkflowNext(run, r.A)
 	}
-	return run.Text()
+	return workflow.WorkflowTrace(run)
 }
 
 func TestTracesAreLeans(t *testing.T) {
@@ -90,11 +84,14 @@ func TestTracesAreLeans(t *testing.T) {
 	}
 }
 
-func TestResumeBeforeStartPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("Resume before Start did not panic")
-		}
-	}()
-	workflow.WorkflowRecorder().Resume(workflow.State{}, workflow.ResponseNotified{})
+// Was "Resume before Start panics": a run only comes from WorkflowStart now.
+// What is left to check is a run that is done: a response changes nothing.
+func TestResponseToADoneRun(t *testing.T) {
+	run := workflow.WorkflowStart(workflow.RefundRequest{})
+	if _, done := run.Step.(workflow.StepDone[workflow.State, workflow.Request, workflow.Outcome]); !done {
+		t.Fatal("an amount of 0 is rejected at once")
+	}
+	if got := workflow.WorkflowTrace(workflow.WorkflowNext(run, workflow.ResponseNotified{})); got != workflow.WorkflowTrace(run) {
+		t.Fatalf("a response to a done run changed its trace:\n %s\n %s", workflow.WorkflowTrace(run), got)
+	}
 }
