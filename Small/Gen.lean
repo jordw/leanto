@@ -7,6 +7,7 @@ import Small.PyPrint
 import Small.JavaPrint
 import Small.RustPrint
 import Small.Json
+import Small.Workflow
 
 /-!
 # `leanto gen <Module> --to <language> --out <dir>`, proved
@@ -170,10 +171,12 @@ def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Exc
 
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
-def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except String (Environment × List (Name × List String))) := do
+def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
   let types ← match ← run1 env (do
       let mut s := #[]
       for r in roots do s ← jsonTypes (← getConstInfo r).type s
+      for w in workflows do
+        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← jsonTypes a s
       return s) with
     | .ok ts => pure ts
     | .error e => return .error e
@@ -212,6 +215,29 @@ def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except Strin
       env := e
       out := out ++ [(.str pre ("encode" ++ name), [s!"The JSON text of a `{name}`."]),
         (.str pre ("decode" ++ name), [s!"The `{name}` that a JSON text is, or the place in it that is wrong and why."])]
+  for w in workflows do
+    let pre := mod ++ `json
+    let name := w.getString!
+    let names := ["Start", "Next", "Trace"].map (name ++ ·)
+    if let some n := names.find? taken.contains then return .error s!"the workflow {w} needs the name {n}, which a function has"
+    taken := names ++ taken
+    let define : MetaM Environment := do
+      let wf := mkConst w
+      let as := (← whnf (← inferType wf)).getAppArgs
+      let trace ← withLocalDeclD `run (← mkAppM ``Small.WorkflowRun #[as[1]!, as[2]!, as[4]!]) fun run => do
+        mkLambdaFVars #[run] (← mkAppM ``Small.WorkflowRun.text #[toExpr w.toString, run])
+      for (n, v) in names.zip [← etaExpand (← mkAppM ``Small.WorkflowRun.start #[wf]), ← etaExpand (← mkAppM ``Small.WorkflowRun.next #[wf]), trace] do
+        let v ← instantiateMVars v
+        addDecl (.defnDecl { name := .str pre n, levelParams := [], type := ← inferType v, value := v, hints := .abbrev, safety := .safe })
+      getEnv
+    match ← run1 env define with
+    | .error e => return .error s!"the trace of {w} (--no-codecs leaves it out): {e}"
+    | .ok e =>
+      env := e
+      out := out ++ ((names.map (Name.str pre)).zip [
+        [s!"A run of the workflow `{w}`: perform the request in its `step`, and give the response to `{name}Next`, until `step` is done."],
+        [s!"The run after the response to its request; a run that is done stays as it is."],
+        [s!"The run so far as JSON, for `leanto replay`."]] : List (Name × List String))
   return .ok (env, out)
 
 /-- What a caller must know that the generated signature does not say: the hypotheses that `f` takes, and
@@ -269,31 +295,32 @@ unsafe def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO
   initSearchPath sysroot sp
   if o.contract.checkBlocks then
     if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
-  let env ← importModules #[{ module := mod }, { module := t.imports }, { module := `Small.Json }] {} (trustLevel := 0) (loadExts := true)
+  let env ← importModules #[{ module := mod }, { module := t.imports }, { module := `Small.Json }, { module := `Small.Workflow }] {} (trustLevel := 0) (loadExts := true)
   -- a type is written with the functions that use it
   let kind (n : Name) : MetaM (Option Name) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun xs r => do
       if r.isSort then return some `type
       return if xs.isEmpty && r.getAppFn.isConstOf ``Leanto.Workflow then some `workflow else none
   let mut roots := []
+  let mut workflows := []
   for n in Leanto.exportedDecls env do
     match ← run1 env (kind n) with
     | .ok (some `type) => pure ()
-    | .ok (some _) => IO.eprintln s!"leanto: {n} is not written: it only names its functions, which are written if they have `@[leanto]`"
+    | .ok (some _) => workflows := workflows ++ [n]
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
   let notes ← match ← contracts env mod roots o.contract with
     | .ok n => pure n
     | .error c => return c
-  let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots with
+  let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
     | .ok r => pure r
     | .error e => IO.eprintln s!"error: {mod}: {e}"; return 1
   match ← run1 jsonEnv (build t o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
   | .ok (n, files) =>
     if o.contract.checkBlocks then return ← Leanto.Cli.checkBlocksIn out files.toArray
     Leanto.Cli.writeOut out files.toArray
-    IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {codecs.length / 2} types"} ({n} with what they call)"
+    IO.eprintln s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {(codecs.length - 3 * workflows.length) / 2} types{if workflows.isEmpty then "" else s!" and the trace of {", ".intercalate (workflows.map toString)}"}"} ({n} with what they call)"
     return 0
   | .error e =>
     -- which of them it is

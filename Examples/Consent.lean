@@ -466,6 +466,6 @@ expire the run — see proposals/consent-example.md. -/
 
 /-- The two functions together, for Lean (vectors, proofs). Generated code has
 `start` and `resume`. -/
-def workflow : Workflow ConsentRequest State Request Response Outcome := { start, resume }
+@[leanto] def workflow : Workflow ConsentRequest State Request Response Outcome := { start, resume }
 
 end Examples.Consent
