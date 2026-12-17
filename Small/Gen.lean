@@ -2,6 +2,7 @@ import Leanto.Cli
 import Small.TSPrint
 import Small.GoPrint
 import Small.RbPrint
+import Small.RbSig
 import Small.PyPrint
 import Small.JavaPrint
 import Small.RustPrint
@@ -61,8 +62,11 @@ def go : Target where
 def rb : Target where
   code := "rb"; name := "Ruby"; imports := `Small.RbPrint; lang := ``Rb.rbLang; ok := ``Rb.rbOK; suffix := `ruby
   files o m st roots := do
-    return [(path (m.map Rb.snake) ++ ".rb", ← Rb.moduleText st roots ("::".intercalate (o.rbNamespace ++ m.map Rb.constant)) (up m ++ "rt")),
-      ("rt.rb", include_str "rb/rt.rb")]
+    let mod := "::".intercalate (o.rbNamespace ++ m.map Rb.constant)
+    let (text, pub) ← Rb.moduleTexts st roots mod (up m ++ "rt")
+    let p := path (m.map Rb.snake)
+    return [(p ++ ".rb", text), ("rt.rb", include_str "rb/rt.rb"),
+      ("sig/" ++ p ++ ".rbs", ← Rb.moduleSig st roots mod pub), ("sig/rt.rbs", include_str "rb/rt.rbs")]
 
 def py : Target where
   code := "py"; name := "Python"; imports := `Small.PyPrint; lang := ``Py.pyLang; ok := ``Py.pyOK; suffix := `python

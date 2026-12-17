@@ -1,0 +1,91 @@
+# Generated Ruby's runtime (rt.rb), as types: the values that generated code
+# returns and takes, and the checks and helpers that it calls.
+module Leanto
+  module Rt
+    # A value with fields, which never change. Two are equal when their classes and fields are.
+    class Record
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+      def hash: () -> Integer
+      def to_h: () -> Hash[Symbol, untyped]
+      def deconstruct_keys: (untyped names) -> Hash[Symbol, untyped]
+      def inspect: () -> String
+      def to_s: () -> String
+    end
+
+    # A list that is not empty; `nil` is the empty one.
+    class Cons[A]
+      include Enumerable[A]
+
+      attr_reader head: A
+      attr_reader tail: Cons[A]?
+      def initialize: (A head, Cons[A]? tail) -> void
+      def each: () { (A) -> void } -> void
+      def ==: (untyped other) -> bool
+      def eql?: (untyped other) -> bool
+      def hash: () -> Integer
+      def inspect: () -> String
+      def to_s: () -> String
+    end
+
+    # An optional value that is there, when the value itself can be `nil`.
+    class Some[A] < Record
+      attr_reader val: A
+      def initialize: (A val) -> void
+    end
+
+    # A map that is not empty, a balanced tree; `nil` is the empty one.
+    class Node[K, V] < Record
+      attr_reader size: Integer
+      attr_reader key: K
+      attr_reader val: V
+      attr_reader left: Node[K, V]?
+      attr_reader right: Node[K, V]?
+      def initialize: (Integer size, K key, V val, Node[K, V]? left, Node[K, V]? right) -> void
+    end
+
+    # A set: a map's keys, in order.
+    class Set[A] < Record
+      attr_reader tree: Node[A, bool]?
+      def initialize: (Node[A, bool]? tree) -> void
+    end
+
+    # Checks: each returns `x`, or raises. `place` is what `x` was given for.
+    def self.nat: (untyped x, String place) -> Integer
+    def self.int: (untyped x, String place) -> Integer
+    def self.bool: (untyped x, String place) -> bool
+    def self.is: (untyped x, Module | String type, String place) -> untyped
+    def self.optional: (untyped x, Module | String type, String place) -> untyped
+    def self.one_of: (untyped x, Array[untyped] names, String place) -> untyped
+    def self.unsigned: (untyped x, Integer bits, String place) -> Integer
+    def self.char: (untyped x, String place) -> Integer
+    def self.string: (untyped x, String place) -> String
+    def self.tuple: (untyped x, Integer length, String place) { (*untyped) -> untyped } -> untyped
+    def self.array_of: (untyped x, String place) { (untyped) -> untyped } -> untyped
+    def self.all: (untyped x, Module type, String place) -> untyped
+    def self.nats: (untyped x, String place) -> untyped
+    def self.list_of: (untyped x, String place) { (untyped) -> untyped } -> untyped
+    def self.refuse: (untyped x, untyped want, String place) -> bot
+
+    def self.nat_sub: (Integer a, Integer b) -> Integer
+    def self.nat_div: (Integer a, Integer b) -> Integer
+    def self.nat_mod: (Integer a, Integer b) -> Integer
+    def self.int_div: (Integer a, Integer b) -> Integer
+    def self.int_mod: (Integer a, Integer b) -> Integer
+    def self.int_to_nat: (Integer a) -> Integer
+
+    # A string's characters, as numbers.
+    def self.chars: (String s) -> Cons[Integer]?
+    def self.str: (Cons[Integer]? l) -> String
+    def self.char_of_nat: (Integer n) -> Integer
+
+    def self.arr_set: [T] (Array[T] xs, Integer i, T x) -> Array[T]
+    def self.arr_slice: [T] (Array[T] xs, Integer a, Integer b) -> Array[T]
+
+    # A list as an array, and an array as a list.
+    def self.array: [T] (Cons[T]? l) -> Array[T]
+    def self.list: [T] (Array[T] xs) -> Cons[T]?
+    def self.reverse: [T] (Cons[T]? l) -> Cons[T]?
+    def self.reverse_onto: [T] (Cons[T]? l, Cons[T]? rest) -> Cons[T]?
+  end
+end
