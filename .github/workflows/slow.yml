@@ -203,12 +203,13 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
+      - run: bin/release
+        timeout-minutes: 45
       - name: Rehearse the tag-only release jobs locally (assemble/preflight/publish dry-run)
         env:
-          LEANTO_DEV_IMAGE: leanto-dev:ci
-        timeout-minutes: 60
-        run: |
-          bin/dev bash tests/release/rehearse.sh
+          REHEARSE_SKIP_RELEASE: "1"
+        timeout-minutes: 10
+        run: bash tests/release/rehearse.sh
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
           tar -xzf "dist/leanto-$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           got="$("$RUNNER_TEMP/leanto-$version-linux-x64/bin/leanto" --version)"

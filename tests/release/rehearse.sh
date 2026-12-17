@@ -19,8 +19,12 @@ export GITHUB_ENV="$scratch/github_env"; : > "$GITHUB_ENV"
 export RUNNER_TEMP="$scratch/runner_temp"
 fail() { echo "rehearse: $*" >&2; exit 1; }
 
-echo "== rehearse: bin/release (linux-x64 tarball)"
-bin/release > "$scratch/bin-release.log" 2>&1 || { tail -n 30 "$scratch/bin-release.log"; fail "bin/release failed"; }
+if [ "${REHEARSE_SKIP_RELEASE:-}" = 1 ]; then
+  echo "== rehearse: REHEARSE_SKIP_RELEASE=1: using the existing dist/"
+else
+  echo "== rehearse: bin/release (linux-x64 tarball; needs docker on the host, so run this on the host, not in bin/dev)"
+  bin/release > "$scratch/bin-release.log" 2>&1 || { tail -n 30 "$scratch/bin-release.log"; fail "bin/release failed"; }
+fi
 version="${GITHUB_REF_NAME#v}"
 for p in linux-arm64 darwin-arm64; do
   cp "dist/leanto-$version-linux-x64.tar.gz" "dist/leanto-$version-$p.tar.gz"
