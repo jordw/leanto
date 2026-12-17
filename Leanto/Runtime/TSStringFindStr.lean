@@ -1,4 +1,8 @@
 import Leanto.Runtime.TSStringFind
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # `runtime/ts/runtime.ts`: `strFindStr` equals Lean's string search (M4, strings, part 5)

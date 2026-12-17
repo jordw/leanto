@@ -1,6 +1,10 @@
 import Leanto.Runtime.Rust
 import Leanto.Bounded
 import Std.Data.HashMap
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # Rust runtime: `Nat53`/`Int53`, `char`, `List` and `Map`/`TreeMap` equal Lean's

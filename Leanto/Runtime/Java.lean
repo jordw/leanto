@@ -1,6 +1,10 @@
 import Leanto.Runtime.HostJava
 import Leanto.Runtime.TS
 import Leanto.Bounded
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # `runtime/java/leanto/rt/Rt.java`: the arithmetic cores equal Lean's primitives (M4)

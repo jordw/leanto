@@ -1,5 +1,9 @@
 import Leanto.Runtime.HostGoSpec
 import Leanto.Runtime.HostGoBig
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # Go runtime arithmetic equals Lean's (M4, proofs-0.8)

@@ -1,6 +1,10 @@
 import Leanto.Small.GoOps
 import Leanto.Runtime.Java
 import Leanto.Runtime.Python
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Java: how it holds numbers, and its operations
 
@@ -368,4 +372,3 @@ theorem javaOK : @LangOK javaLang where
     rw [← h]; congr 1; simp only [Int.toNat_natCast]; split <;> simp_all <;> omega
 end
 end Leanto.Small.Java
-#print axioms Leanto.Small.Java.javaOK

@@ -1,6 +1,10 @@
 import Leanto.Small.Lib
 import Leanto.ImplProofs
 import Leanto.Runtime.TSStringSplit
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Lean's string functions as loops over characters
 

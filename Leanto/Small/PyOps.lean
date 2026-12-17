@@ -1,5 +1,9 @@
 import Leanto.Small.GoOps
 import Leanto.Runtime.Python
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # Python: how it holds numbers, and its operations
 
@@ -362,4 +366,3 @@ theorem pyOK : @LangOK pyLang where
     rw [← h]; congr 1; simp only [Int.toNat_natCast]; split <;> simp_all [HostPyChr] <;> omega
 end
 end Leanto.Small.Py
-#print axioms Leanto.Small.Py.pyOK

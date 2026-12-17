@@ -1,4 +1,8 @@
 import Leanto.Small.JsonText
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 /-!
 # The small core (trial)
 

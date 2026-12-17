@@ -1,4 +1,8 @@
 import Leanto.Runtime.Go
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # Go runtime: the slice, option, string and number-to-text functions equal Lean's

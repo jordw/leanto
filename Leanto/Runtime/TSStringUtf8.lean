@@ -1,4 +1,8 @@
 import Leanto.Runtime.TSString
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
 
 /-!
 # `runtime/ts/runtime.ts`: string positions are UTF-8 byte offsets, as in Lean (M4, strings, part 2)
