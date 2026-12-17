@@ -147,6 +147,13 @@ data["runs"].each do |run|
 end
 puts "#{n - bad + before} of #{n} sample answers agree with Lean; consent asked for: #{asked.join(", ")}"
 
+# Under RBS's runtime type checks (check.sh) the signatures are the test: every call above checked its arguments and its
+# result against them, and raised if they did not fit. Wrong arguments are refused by the checker before the code sees them.
+if ENV.key?("RBS_TEST_TARGET")
+  puts "#{n} sample calls checked against the signatures" if bad.zero?
+  exit(bad.positive? ? 1 : 0)
+end
+
 # What is not a value of the argument's type is refused, and says where.
 refused = [
   ["a", -> { Cart.tier_pct("basic") }], ["a", -> { Cart.tier_pct(:gold_) }], ["cents", -> { Money.format(1.5) }], ["cents", -> { Money.format(nil) }],

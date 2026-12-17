@@ -1,4 +1,4 @@
-import Small.RbPrint
+import Small.RbSig
 import Small.Ops
 import Examples.Cart
 import Examples.Paxos
