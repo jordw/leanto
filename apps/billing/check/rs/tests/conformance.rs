@@ -1,6 +1,6 @@
 //! Conformance: every seeded simulation in vectors/billing.json, computed by
 //! Lean, must come out the same from the generated Rust.
-use billing::billing::sim::{run_summary, simulate};
+use billing::billing::{run_summary, simulate};
 use billing::rt::Nat;
 
 #[test]

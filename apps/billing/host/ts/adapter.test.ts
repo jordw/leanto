@@ -4,9 +4,8 @@
 // that corrupt rows are rejected rather than coerced.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openAccount } from "../../gen/ts/Billing/Account.ts";
-import { parseDate } from "../../gen/ts/Billing/Calendar.ts";
-import { catalog, taxRates } from "../../gen/ts/Billing/Sim.ts";
+import { catalog, openAccount, parseDate, taxRates } from "../../gen/ts/Billing.ts";
+import { arrOfList } from "../../gen/ts/rt.ts";
 import {
   ACCOUNT_COLUMNS,
   ACCOUNT_FIELD_COLUMNS,
@@ -26,12 +25,12 @@ function day(s: string): bigint {
 }
 
 function team() {
-  const plan = catalog().find((p) => p.id === "team-m");
-  const tax = taxRates().find((t) => t.region === "US-NY");
+  const plan = arrOfList(catalog()).find((p) => p.id === "team-m");
+  const tax = arrOfList(taxRates()).find((t) => t.region === "US-NY");
   if (plan === undefined || tax === undefined) throw new Error("catalog");
   const r = openAccount("acct-1", "usd", tax, plan, 4n, day("2026-01-15"));
-  if ("error" in r) throw new Error(r.error);
-  return r.ok;
+  if (r.tag === "error") throw new Error(r.a);
+  return [r.a[0], arrOfList(r.a[1])] as const;
 }
 
 test("db/schema.sql matches the accounts adapter and every Account field", () => {

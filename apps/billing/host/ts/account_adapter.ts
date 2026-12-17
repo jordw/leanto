@@ -5,12 +5,12 @@
 // Scalar fields are columns (with the snake_case database names); the nested
 // Subscription and List Invoice are canonical JSON in TEXT columns, encoded
 // and decoded by the generated codecs, so every field, enum, refinement and
-// nested value is still checked with Lean's message and JSON path.
-import type { Account } from "../../gen/ts/Billing/Account.ts";
-import { encodeSubscription } from "../../gen/ts/Billing/Account.codec.ts";
-import { decodeAccount } from "../../gen/ts/Billing/Account.codec.ts";
-import { encodeInvoice } from "../../gen/ts/Billing/Invoice.codec.ts";
-import * as rt from "../../gen/ts/runtime.ts";
+// nested value is still checked with Lean's message and JSON path. The
+// generated codecs take and return JSON text: a row becomes the text of an
+// Account (built here with JSON.stringify, the nested columns spliced in as
+// the text they already are) and decodeAccount reads it.
+import { decodeAccount, encodeInvoice, encodeSubscription, type Account } from "../../gen/ts/Billing.ts";
+import { arrOfList } from "../../gen/ts/rt.ts";
 import type { ColumnSpec, TableSpec } from "./sql_schema.ts";
 
 /** The columns the adapter reads and writes, and what db/schema.sql says. */
@@ -90,31 +90,42 @@ function nat(v: unknown, column: string): string {
   return String(v);
 }
 
-function jsonText(v: unknown, column: string): rt.Json {
+/** A JSON column's text, checked to be JSON so that splicing it in keeps the Account text well formed. */
+function jsonText(v: unknown, column: string): string {
   const s = text(v, column);
   try {
-    return JSON.parse(s) as rt.Json;
+    JSON.parse(s);
   } catch {
     throw new TypeError(`accounts.${column}: invalid JSON text`);
   }
+  return s;
+}
+
+/** An integer column as a number: errors outside the safe range instead of losing digits. */
+function toNumber(n: bigint): number {
+  if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < BigInt(Number.MIN_SAFE_INTEGER)) {
+    throw new RangeError(`${n} is outside the safe integer range`);
+  }
+  return Number(n);
 }
 
 /** Decode one database row into Billing.Account, with the generated checks. */
 export function rowToAccount(row: AccountRow): Account {
-  return decodeAccount({
-    id: text(row.id, "id"),
-    currency: text(row.currency, "currency"),
-    tax: {
-      region: text(row.tax_region, "tax_region"),
-      bps: nat(row.tax_bps, "tax_bps"),
-      mode: text(row.tax_mode, "tax_mode"),
-    },
-    credit: nat(row.credit_cents, "credit_cents"),
-    sub: jsonText(row.subscription_json, "subscription_json"),
-    invoices: jsonText(row.invoices_json, "invoices_json"),
-    nextNumber: nat(row.next_number, "next_number"),
-    today: nat(row.today, "today"),
+  const tax = JSON.stringify({
+    region: text(row.tax_region, "tax_region"),
+    bps: nat(row.tax_bps, "tax_bps"),
+    mode: text(row.tax_mode, "tax_mode"),
   });
+  const json =
+    `{"id":${JSON.stringify(text(row.id, "id"))},"currency":${JSON.stringify(text(row.currency, "currency"))}` +
+    `,"tax":${tax},"credit":${JSON.stringify(nat(row.credit_cents, "credit_cents"))}` +
+    `,"sub":${jsonText(row.subscription_json, "subscription_json")}` +
+    `,"invoices":${jsonText(row.invoices_json, "invoices_json")}` +
+    `,"nextNumber":${JSON.stringify(nat(row.next_number, "next_number"))}` +
+    `,"today":${JSON.stringify(nat(row.today, "today"))}}`;
+  const r = decodeAccount(json);
+  if (r.tag === "error") throw new TypeError(`accounts row ${row.id}: ${r.a}`);
+  return r.a;
 }
 
 /** Encode Billing.Account as one database row (throws if it does not fit). */
@@ -123,12 +134,12 @@ export function accountToRow(a: Account): AccountRow {
     id: a.id,
     currency: a.currency,
     tax_region: a.tax.region,
-    tax_bps: rt.toNumber(a.tax.bps),
+    tax_bps: toNumber(a.tax.bps),
     tax_mode: a.tax.mode,
-    credit_cents: rt.toNumber(a.credit),
-    subscription_json: rt.stringifyJson(encodeSubscription(a.sub)),
-    invoices_json: rt.stringifyJson(a.invoices.map(encodeInvoice)),
-    next_number: rt.toNumber(a.nextNumber),
-    today: rt.toNumber(a.today),
+    credit_cents: toNumber(a.credit),
+    subscription_json: encodeSubscription(a.sub),
+    invoices_json: `[${arrOfList(a.invoices).map(encodeInvoice).join(",")}]`,
+    next_number: toNumber(a.nextNumber),
+    today: toNumber(a.today),
   };
 }

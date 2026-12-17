@@ -3,7 +3,7 @@
 // from the generated Billing.Account; schema_check.ts checks the two agree.
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import type { Account } from "../../gen/ts/Billing/Account.ts";
+import type { Account } from "../../gen/ts/Billing.ts";
 import { ACCOUNT_COLUMNS, type AccountRow, accountToRow, rowToAccount } from "./account_adapter.ts";
 
 const SCHEMA_URL = new URL("../../db/schema.sql", import.meta.url);

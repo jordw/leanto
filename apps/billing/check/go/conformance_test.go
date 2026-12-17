@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"testing"
 
-	"leanto.gen/billing/sim"
+	"leanto.gen/billing"
 	"leanto.gen/rt"
 )
 
@@ -33,7 +33,7 @@ func TestSimulatedRunsMatchLean(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := sim.RunSummary(sim.Simulate(seed, rt.NatFromString(v.FailPct), rt.NatFromString(v.Steps)))
+		got := billing.RunSummary(billing.Simulate(seed, rt.NatFromString(v.FailPct), rt.NatFromString(v.Steps)))
 		if got != v.Summary {
 			t.Fatalf("seed %s, %s steps differs from Lean", v.Seed, v.Steps)
 		}
