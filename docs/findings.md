@@ -102,6 +102,25 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **Small core, Go: where the time went, and what was changed (2026-12-16).**
+  New/old geometric mean 1.98x -> about 1.4 to 1.6x (a loaded machine; old and
+  new measured in the same run, `go test -bench . -count 7`, `.lake/go-bench`).
+  Allocation was the cause, not the code: with `GOGC=off` MoneyParse, VersionParse
+  and Luhn are 2.0x, 2.2x and 1.5x of the old, with it 2.3x, 3.5x and 2.3x.
+  Changes: (1) the printer writes `x :: xs` made of the head and tail of one list
+  as that list (groupThousands allocated a string room per loop; MoneyParse
+  4.5x -> 2.1x); (2) `rt.Chars` is `{s string; x *ext}`, 24 bytes, so that
+  `Head` (cost 80) and `Tail` (cost 79) inline; a list of one ASCII character is
+  a slice of a constant; a short plain string put a character in front of is
+  copied into a room; rooms are 80 bytes, not 112; (3) no `a = a`.
+  Not done, needs a decision: an inlinable small-number path in `rt/num.go`
+  (`Add`, `Sub`, `Mul`, `Div`, `Mod`, `Lt`, `Le` of Nat; `Add`, `Sub`, `Lt`, `Le` of
+  Int), the old ones kept as `addSlow` and so on: with it 1.42x. Option values
+  are a heap `*T` (`rt.Some`): ParseI32 makes 3 allocations of 24 bytes for a
+  number. Accumulate-and-reverse loops (`Cons` per element, then `Reverse`)
+  allocate twice per element; reversing in place is valid where the
+  accumulator is built by the loop alone, which the printer would have to know.
+
 - **f = f_ir for `for` loops, erased proof parameters, `xs[i]?` and derived `==`: Examples 93 to 98 of 121 (2026-12-16).** Branch `proofs-transcription-eq`, cb629b20 (measured there with `leanto validate --verbose` per module, each function once: Raft 10 to 14 of 19, ORSet 7 to 8 of 10).
   - **A `for` over a range, kept in place** (`var`s and a `loop` at the end of the body: `Examples.Raft.mergeEntries`, `Cluster.heartbeat`) was refused ("form var"). The printer now writes the loop as a definition of its own, `f.loopv1_ir`, whose parameters are the outer locals it reads and the loop's variables: `continue` is the recursive call, an assignment rebinds, `termination_by stop - i` comes from the loop's first test (Lean checks it). A `let` of parameters only before the loop (`stop := xs.size`) is written in place, so an index's bound follows from the test; index proofs try `omega` after `assumption`.
   - **The proof against the source's loop.** Core Lean's `Std.Legacy.Range.forIn'` runs a private `loop`, so it cannot be unfolded by name. `Hints.forIn'_range` (and `forIn_range`, for `for i in` without `h :`) states, by induction on `List.range'`, that the loop of `Id` is `G start b` for any `G` that stops at `stop` and is otherwise the body followed by `G (i + 1)` (`loopNext`, a named step, so that `split` only sees the body's own matches). The rung `apply`s it with `G` the printed loop (unification finds it) and proves the two cases with the normal-form closer. `Id.run` and `Id` were being unfolded as inlined library functions, which broke `Id.run_pure`; they are kept folded.
