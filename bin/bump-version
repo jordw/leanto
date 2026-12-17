@@ -30,7 +30,8 @@ cd "$root"
 PLACES='lakefile.toml
 Leanto/Host.lean
 README.md
-init.sh'
+init.sh
+npm/leanto/package.json'
 
 # Never changed: the version here is history (docs/releasing.md's example version and its one-off notes;
 # test inputs, such as tests/init/run.sh's tag in a scratch repository;

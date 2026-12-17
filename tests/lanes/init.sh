@@ -17,3 +17,5 @@ step "leanto init: an existing (0.7) host gains the Proposals library (tests/ini
 sh tests/init/existing.sh "$S/init-existing"
 step "leanto init: managed Lean bootstrap in fresh hosts and clones (tests/init/bootstrap.sh)"
 sh tests/init/bootstrap.sh "$S/init-bootstrap"
+step "leanto init: the npm launcher from a packed tarball (tests/init/npm.sh)"
+sh tests/init/npm.sh "$S/init-npm"
