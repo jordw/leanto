@@ -296,7 +296,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
     for t in ts.push r do types ← userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← userTypes t.lean types
-  let mut out := s!"import * as rt from \"{runtime}\";\n\n"
+  let mut out := ""
   for c in types do
     let d ← declType st c
     unless d.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ d ++ "\n"
@@ -322,7 +322,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if st.plain.toList.any fun (l, n) => n == f.name && roots.contains l then "export " else ""
     out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {f.name}({sig.1}): {sig.2} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
-  return out
+  return (if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out
 
 /-! ## The theorem of each exported function, from Lean to TypeScript -/
 

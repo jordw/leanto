@@ -269,6 +269,11 @@ def named {α} (c : Env) (e : JE) (k : String) (body : Env → P α) : P (α × 
   modify ({ · with temps := before })
   return (a, pattern d k fs, !fs.isEmpty)
 
+/-- For the first of two operands: what the second reads isn't used up by it. -/
+def Env.first (c : Env) (b : JE) : Env := { c with busy := c.busy ++ c.pins (vars b) }
+/-- For the second: what the first is still borrowed from isn't either. -/
+def Env.second (c : Env) (a : JE) : Env := if (root a).isSome then { c with busy := c.busy ++ c.pins (vars a) } else c
+
 mutual
 /-- `e`, a value of type `t`. -/
 partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
@@ -410,7 +415,7 @@ partial def plain (c : Env) (o : Cmp) (no : Bool) (a b : JE) : P R := do
   let ta ← ty a; let tb ← ty b
   let t := ta <|> tb
   let same := match ta, tb with | some a, some b => a == b | _, _ => true
-  let side (e : JE) (t' : Option Ty) : P Text := do
+  let side (c : Env) (e : JE) (t' : Option Ty) : P Text := do
     match e, t with
     | .num n _, some .char => if same && n.isValidChar then return (s!"'{charText '\'' (Char.ofNat n)}'", 12) else return (toString n, 12)
     | .num n _, _ => return (toString n, 12)
@@ -420,22 +425,22 @@ partial def plain (c : Env) (o : Cmp) (no : Bool) (a b : JE) : P R := do
       return if cast then (s!"({paren 10 x} as u64)", 12) else x
   let s := match o, no with
     | .eq, false => "==" | .eq, true => "!=" | .lt, false => "<" | .lt, true => ">=" | .le, false => "<=" | .le, true => ">"
-  return ⟨s!"{paren 4 (← side a ta)} {s} {paren 4 (← side b tb)}", 3, .temp⟩
+  return ⟨s!"{paren 4 (← side (c.first b) a ta)} {s} {paren 4 (← side (c.second a) b tb)}", 3, .temp⟩
 
 /-- Two `Nat`s, or two `Int`s. -/
 partial def compare (c : Env) (o : Cmp) (no : Bool) (a b : JE) : P R := do
   let s := match o, no with
     | .eq, false => "==" | .eq, true => "!=" | .lt, false => "<" | .lt, true => ">=" | .le, false => "<=" | .le, true => ">"
-  let side (e : JE) (lit : Bool) : P Text := do
+  let side (c : Env) (e : JE) (lit : Bool) : P Text := do
     match (if lit then small e else none) with | some x => return x | none => return (← expr c (← c.type e) e).read
-  return ⟨s!"{paren 4 (← side a ((small b).isNone))} {s} {paren 4 (← side b true)}", 3, .temp⟩
+  return ⟨s!"{paren 4 (← side (c.first b) a ((small b).isNone))} {s} {paren 4 (← side (c.second a) b true)}", 3, .temp⟩
 
 partial def strEq (c : Env) (no : Bool) (a b : JE) : P R := do
   if b matches .str "" then
     let x := s!"{(← expr c .str a).on}.is_empty()"
     return if no then ⟨"!" ++ x, 11, .temp⟩ else { s := x }
   let s := if no then "!=" else "=="
-  let x ← expr c .str a; let y ← expr c .str b
+  let x ← expr (c.first b) .str a; let y ← expr (c.second a) .str b
   -- a name of the same kind on both sides
   let (x, y) := if x.k == y.k then (x.text, y.text) else match a, b with
     | _, .str _ => (if x.k == .ref then x.ref else x.read, y.text)
@@ -446,14 +451,14 @@ partial def strEq (c : Env) (no : Bool) (a b : JE) : P R := do
 partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
   let fn (f : String) (as : List (Ty × JE × Bool)) : P R := return { s := call s!"rt::{f}" (← args c as) }
   let arith (s : String) (p : Nat) (t : Ty) (a b : JE) : P R := do
-    let side (e : JE) (lit : Bool) : P Text := do
+    let side (c : Env) (e : JE) (lit : Bool) : P Text := do
       match (if lit then small e else none) with
       | some x => return x
       | none => let r ← expr c t e; return if r.k == .temp then r.text else r.ref
-    return ⟨s!"{paren p (← side a ((small b).isNone))} {s} {paren (p + 1) (← side b true)}", p, .temp⟩
+    return ⟨s!"{paren p (← side (c.first b) a ((small b).isNone))} {s} {paren (p + 1) (← side (c.second a) b true)}", p, .temp⟩
   let on (t : Ty) (e : JE) : P String := return (← expr c t e).on
   -- a number whose width its text says
-  let wide (w : Nat) (e : JE) : P String := do match e with
+  let wide (c : Env) (w : Nat) (e : JE) : P String := do match e with
     | .prim (.uOfNat _) [.big n _] => return s!"{n.toNat % 2 ^ w}u{w}"
     | e => return paren 12 (← value c (.u w) e)
   match o, es with
@@ -469,7 +474,7 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
   | .strEq, [a, b] => strEq c false a b
   | .strLt, [a, b] => fn "str_lt" [(.str, a, false), (.str, b, false)]
   | .strAppend, [a, b] => do
-    let x ← value { c with busy := c.busy ++ c.pins (vars b) } .str a
+    let x ← value (c.first b) .str a
     return ⟨s!"{paren 8 x} + {paren 9 (← expr c .str b).ref}", 8, .temp⟩
   | .intOfNat, [.big i _] => expr c .int (.big i false)
   | .intOfNat, [a] => return { s := s!"Int::from({(← value c .nat a).1})" }
@@ -483,15 +488,15 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
     return if v == w then ⟨x.1, x.2, .temp⟩ else ⟨s!"{paren 10 x} as u{w}", 10, .temp⟩
   | .uOfNat w, [.prim .charToNat [x]] => return ⟨s!"{paren 10 (← value c .char x)} as u32{if w == 32 then "" else s!" as u{w}"}", 10, .temp⟩
   | .uOfNat w, [a] => return { s := s!"{← on .nat a}.to_u{w}_wrapping()" }
-  | .uAdd w, [a, b] => return { s := s!"{← wide w a}.wrapping_add({(← value c (.u w) b).1})" }
-  | .uSub w, [a, b] => return { s := s!"{← wide w a}.wrapping_sub({(← value c (.u w) b).1})" }
-  | .uMul w, [a, b] => return { s := s!"{← wide w a}.wrapping_mul({(← value c (.u w) b).1})" }
-  | .uXor w, [a, b] => return ⟨s!"{paren 6 (← value c (.u w) a)} ^ {paren 6 (← value c (.u w) b)}", 5, .temp⟩
+  | .uAdd w, [a, b] => return { s := s!"{← wide (c.first b) w a}.wrapping_add({(← value c (.u w) b).1})" }
+  | .uSub w, [a, b] => return { s := s!"{← wide (c.first b) w a}.wrapping_sub({(← value c (.u w) b).1})" }
+  | .uMul w, [a, b] => return { s := s!"{← wide (c.first b) w a}.wrapping_mul({(← value c (.u w) b).1})" }
+  | .uXor w, [a, b] => return ⟨s!"{paren 6 (← value (c.first b) (.u w) a)} ^ {paren 6 (← value c (.u w) b)}", 5, .temp⟩
   | .uShr w, [a, b] => do
     let y ← match b with
       | .prim (.uOfNat _) [.big n _] => pure (toString (n.toNat % 2 ^ w % w))
       | _ => pure s!"({paren 6 (← value c (.u w) b)} & {w - 1})"
-    return ⟨s!"{← wide w a} >> {y}", 7, .temp⟩
+    return ⟨s!"{← wide (c.first b) w a} >> {y}", 7, .temp⟩
   | .strChars, [a] => fn "chars" [(.str, a, false)]
   | .strOfChars, [a] => do fn "string" [(← look (Go.listL c.go .char), a, false)]
   | .natRepr, [a] => return { s := s!"{← on .nat a}.to_string()" }
@@ -499,7 +504,8 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
   | .arrEmpty _, [] => return { s := "rt::Array::new()" }
   | .arrSize, [a] => return { s := s!"{← on (← c.type a) a}.size()" }
   | .arrGet, [a, i] => do
-    let x ← on (← c.type a) a
+    let x := (← expr (c.first i) (← c.type a) a).on
+    let c := c.second a
     match i with
     | .big i _ => return ⟨s!"{x}[{i}]", 12, .place⟩
     | i => return ⟨s!"{x}[rt::index({(← expr c .nat i).ref.1})]", 12, .place⟩
@@ -810,8 +816,10 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
     | .ok (t, _) => out := out ++ [comment (← TS.fnDoc st roots f) ++ t]
     | .error e => throwError "{f.name}: {e}"
   let body := [""].intercalate (ds.filter (!·.isEmpty) ++ out)
-  let has (s : String) : Bool := body.any fun l => (l.splitOn s).length > 1
-  let names := (if has "rt::" then ["self"] else []) ++ (if has "Int" then ["Int"] else []) ++ (if has "Nat" then ["Nat"] else [])
+  let code := body.filter fun l => !l.trimAsciiStart.startsWith "//"
+  let has (s : String) : Bool := code.any fun l => (l.splitOn s).length > 1
+  let word (s : String) : Bool := code.any fun l => (l.split fun c => !(c.isAlphanum || c == '_')).toList.any (·.toString == s)
+  let names := (if has "rt::" then ["self"] else []) ++ (if word "Int" then ["Int"] else []) ++ (if word "Nat" then ["Nat"] else [])
   let imports := if names.isEmpty then [] else if names == ["self"] then ["use crate::rt;", ""] else [s!"use crate::rt::\{{", ".intercalate names}};", ""]
   return "\n".intercalate (["// Generated by leanto. Do not edit."] ++ imports ++ body ++ [""])
 
