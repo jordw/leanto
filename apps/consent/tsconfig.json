@@ -19,5 +19,5 @@
     "types": ["node"],
     "typeRoots": ["/opt/node/lib/node_modules/@types"]
   },
-  "include": ["gen/ts", "check/*.ts", "host/ts"]
+  "include": ["gen/ts", "gen-old/ts", "check/*.ts", "host/ts"]
 }

@@ -9,9 +9,10 @@ import type {
   Outcome,
   Request,
   Response,
+  State,
 } from "../../gen/ts/Examples/Consent.ts";
-import { defaultPolicy, purchaseAction } from "../../gen/ts/Examples/Consent.ts";
-import { workflowRecorder } from "../../gen/ts/Examples/Consent.codec.ts";
+import { defaultPolicy, purchaseAction, workflowNext, workflowStart, workflowTrace } from "../../gen/ts/Examples/Consent.ts";
+import type { WorkflowRun } from "../../gen/ts/Examples/Consent.ts";
 
 /** The effects a host provides. Provenance is the host's job: `waitInput`
 must return `userMessage`/`reaction` evidence only for events on the
@@ -62,24 +63,26 @@ async function perform(fx: Effects, q: Request, lastActionOk: boolean): Promise<
 }
 
 /** Run one consent request to its end, recording its trace (for
-`leanto replay`) through the generated recorder. */
+`leanto replay`) with the generated `workflowTrace`. A run is a plain
+value, so the latest one is kept in a variable and its trace is written in
+`finally`, also when an effect throws. */
 export async function runConsent(
   fx: Effects,
   request: ConsentRequest,
   trace?: (json: string) => void,
 ): Promise<Outcome> {
-  const run = workflowRecorder();
+  let run: WorkflowRun<State, Request, Outcome> = workflowStart(request);
   try {
-    let step = run.start(request);
     let lastActionOk = false;
-    while (step.tag === "await") {
-      const response = await perform(fx, step.request, lastActionOk);
-      if (step.request.tag === "executeAction") lastActionOk = response.tag === "actionDone" && response.ok;
-      step = run.resume(step.state, response);
+    while (run.step.tag === "await") {
+      const asked = run.step.request;
+      const response = await perform(fx, asked, lastActionOk);
+      if (asked.tag === "executeAction") lastActionOk = response.tag === "actionDone" && response.ok;
+      run = workflowNext(run, response);
     }
-    return step.result;
+    return run.step.result;
   } finally {
-    trace?.(run.text());
+    trace?.(workflowTrace(run));
   }
 }
 
@@ -93,7 +96,7 @@ export async function buyWithConsent(
   trace?: (json: string) => void,
 ): Promise<Outcome> {
   const request: ConsentRequest = {
-    action: purchaseAction(args.id, args.merchant, args.item, args.amountCents, args.currency),
+    action: purchaseAction(args.id, args.merchant, args.item, { val: BigInt(args.amountCents) }, args.currency),
     agentId: args.agentId,
     requestedAt: args.now,
     expiresAt: args.expiresAt,
