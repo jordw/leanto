@@ -8,58 +8,93 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 /// A list. A copy of it shares its elements.
-pub struct List<T>(Option<Arc<Cons<T>>>);
+///
+/// The elements are in blocks, the first element of the list last, so that one more goes in place if
+/// nothing else holds the block; `1` is how many of the block's elements this list has.
+pub struct List<T>(Option<Arc<Block<T>>>, usize);
 
-struct Cons<T> {
-    head: T,
+struct Block<T> {
+    items: Vec<T>,
     tail: List<T>,
 }
 
-pub fn cons<T>(head: T, tail: List<T>) -> List<T> {
-    List(Some(Arc::new(Cons { head, tail })))
+pub fn cons<T>(head: T, mut tail: List<T>) -> List<T> {
+    let n = tail.1;
+    if let Some(block) = tail.0.as_mut().and_then(Arc::get_mut) {
+        block.items.truncate(n);
+        block.items.push(head);
+        tail.1 = n + 1;
+        return tail;
+    }
+    List(Some(Arc::new(Block { items: vec![head], tail })), 1)
 }
 
 impl<T> List<T> {
     pub const fn new() -> List<T> {
-        List(None)
+        List(None, 0)
     }
 
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }
 
-    fn cell(&self) -> &Cons<T> {
-        self.0.as_ref().expect("a list that is not empty")
-    }
-
     /// The first element, of a list that is not empty.
     pub fn head(&self) -> &T {
-        &self.cell().head
+        &self.block().items[self.1 - 1]
     }
 
     /// What follows the first element, of a list that is not empty.
-    pub fn tail(&self) -> &List<T> {
-        &self.cell().tail
+    pub fn tail(mut self) -> List<T> {
+        if self.1 > 1 {
+            self.1 -= 1;
+            return self;
+        }
+        self.block().tail.clone()
+    }
+
+    /// The element that `n` others come before, of a list that has it.
+    pub fn nth(&self, n: usize) -> &T {
+        self.iter().nth(n).expect("a list that is long enough")
+    }
+
+    /// Whether there are `n` elements, of a list that has as many.
+    pub fn ends_at(&self, n: usize) -> bool {
+        self.iter().nth(n).is_none()
     }
 
     pub fn iter(&self) -> Iter<'_, T> {
-        Iter(self)
+        Iter { items: self.items().iter().rev(), list: self }
+    }
+
+    fn block(&self) -> &Block<T> {
+        self.0.as_ref().expect("a list that is not empty")
+    }
+
+    /// This list's elements in its first block, the last one first.
+    fn items(&self) -> &[T] {
+        self.0.as_ref().map_or(&[], |b| &b.items[..self.1])
+    }
+
+    /// The list whose elements are `items`, the last one first, and then `tail`'s.
+    fn of(items: Vec<T>, tail: List<T>) -> List<T> {
+        let n = items.len();
+        if n == 0 { tail } else { List(Some(Arc::new(Block { items, tail })), n) }
     }
 }
 
-// One cell after another: the tail's own drop would call itself once for each element.
+// One block after another: the tail's own drop would call itself once for each.
 impl<T> Drop for List<T> {
     fn drop(&mut self) {
         let mut next = self.0.take();
-        while let Some(mut cell) = next.and_then(Arc::into_inner) {
-            next = cell.tail.0.take();
+        while let Some(mut block) = next.and_then(Arc::into_inner) {
+            next = block.tail.0.take();
         }
     }
 }
 
 impl<T> Clone for List<T> {
     fn clone(&self) -> List<T> {
-        List(self.0.clone())
+        List(self.0.clone(), self.1)
     }
 }
 
@@ -71,17 +106,7 @@ impl<T> Default for List<T> {
 
 impl<T: PartialEq> PartialEq for List<T> {
     fn eq(&self, other: &List<T>) -> bool {
-        let (mut a, mut b) = (self, other);
-        while let (Some(x), Some(y)) = (&a.0, &b.0) {
-            if Arc::ptr_eq(x, y) {
-                return true;
-            }
-            if x.head != y.head {
-                return false;
-            }
-            (a, b) = (&x.tail, &y.tail);
-        }
-        a.is_empty() && b.is_empty()
+        self.iter().eq(other.iter())
     }
 }
 
@@ -93,14 +118,21 @@ impl<T: fmt::Debug> fmt::Debug for List<T> {
     }
 }
 
-pub struct Iter<'a, T>(&'a List<T>);
+pub struct Iter<'a, T> {
+    items: std::iter::Rev<std::slice::Iter<'a, T>>,
+    list: &'a List<T>,
+}
 
 impl<'a, T> Iterator for Iter<'a, T> {
     type Item = &'a T;
     fn next(&mut self) -> Option<&'a T> {
-        let cell = self.0.0.as_ref()?;
-        self.0 = &cell.tail;
-        Some(&cell.head)
+        loop {
+            if let Some(x) = self.items.next() {
+                return Some(x);
+            }
+            self.list = &self.list.0.as_ref()?.tail;
+            self.items = self.list.items().iter().rev();
+        }
     }
 }
 
@@ -113,8 +145,9 @@ impl<'a, T> IntoIterator for &'a List<T> {
 }
 
 impl<T> From<Vec<T>> for List<T> {
-    fn from(xs: Vec<T>) -> List<T> {
-        xs.into_iter().rev().fold(List::new(), |l, x| cons(x, l))
+    fn from(mut xs: Vec<T>) -> List<T> {
+        xs.reverse();
+        List::of(xs, List::new())
     }
 }
 
@@ -230,7 +263,7 @@ pub fn str_lt(a: &str, b: &str) -> bool {
 }
 
 pub fn chars(s: &str) -> List<char> {
-    s.chars().rev().fold(List::new(), |l, c| cons(c, l))
+    List::of(s.chars().rev().collect(), List::new())
 }
 
 pub fn string(l: &List<char>) -> String {
@@ -264,14 +297,23 @@ pub fn array<T: Clone>(l: &List<T>) -> Array<T> {
 }
 
 pub fn list_of<T: Clone>(xs: &Array<T>) -> List<T> {
-    xs.iter().rev().fold(List::new(), |l, x| cons(x.clone(), l))
+    xs.to_vec().into()
 }
 
-pub fn reverse<T: Clone>(l: &List<T>) -> List<T> {
+pub fn reverse<T: Clone>(l: List<T>) -> List<T> {
     reverse_onto(l, List::new())
 }
 
 /// `l` backwards, then `rest`.
-pub fn reverse_onto<T: Clone>(l: &List<T>, rest: List<T>) -> List<T> {
+pub fn reverse_onto<T: Clone>(mut l: List<T>, rest: List<T>) -> List<T> {
+    let n = l.1;
+    if rest.is_empty()
+        && let Some(block) = l.0.as_mut().and_then(Arc::get_mut)
+        && block.tail.is_empty()
+    {
+        block.items.truncate(n);
+        block.items.reverse();
+        return l;
+    }
     l.iter().fold(rest, |r, x| cons(x.clone(), r))
 }

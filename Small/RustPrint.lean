@@ -138,7 +138,7 @@ partial def sets : List JS → List (String × JE)
 
 /-- Which arguments an operation keeps. -/
 def opOwns : Op → List Bool
-  | .arrPush => [true, true] | .arrSet => [true, false, true] | .arrAppend | .strAppend => [true] | .listRevAppend => [false, true] | .intOfNat => [true]
+  | .arrPush => [true, true] | .arrSet => [true, false, true] | .arrAppend | .strAppend => [true] | .listRevAppend => [true, true] | .intOfNat => [true]
   | _ => []
 /-- The variables whose values `e` keeps; `own`: the value of `e` itself is kept. -/
 partial def eats (owns : List (String × List Bool)) (own : Bool) : JE → List String
@@ -149,6 +149,8 @@ partial def eats (owns : List (String × List Bool)) (own : Bool) : JE → List 
   | .call f es => (es.zipIdx).flatMap fun (e, i) => eats owns (((owns.lookup f).getD [])[i]?.getD false) e
   | .prim o es => (es.zipIdx).flatMap fun (e, i) => eats owns ((opOwns o)[i]?.getD false) e
   | .ncmp _ a b | .and a b | .or a b => eats owns false a ++ eats owns false b
+  -- a list is given away for what follows its first element
+  | .mem e "tail" => eats owns true e
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => eats owns false e
   | _ => []
 partial def eatsS (owns : List (String × List Bool)) : List JS → List String
@@ -160,9 +162,16 @@ partial def eatsS (owns : List (String × List Bool)) : List JS → List String
   | .switch _ cs d :: r => cs.flatMap (eatsS owns ·.2) ++ eatsS owns d ++ eatsS owns r
   | _ :: r => eatsS owns r
 
+/-- What `e` is a tail of, and after how many elements. -/
+def tails : JE → JE × Nat
+  | .mem e "tail" => let (e, n) := tails e; (e, n + 1)
+  | e => (e, 0)
+
 /-- The variable that `e` is a part of, if it is one. -/
 partial def root : JE → Option String
   | .var x => some x
+  | .mem e "head" => root (tails e).1
+  | .mem _ "tail" => none
   | .mem e _ | .idx e _ => root e
   | .prim .arrGet [e, _] => root e
   | _ => none
@@ -315,9 +324,13 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
       match k.name with
       | some y => let y ← look (c.go.name s!"{y}.{f}"); use y; return ⟨y, 12, .ref⟩
       | none => return ⟨s!"match {(← expr c t e).ref.1} \{ {pattern d k.ctor [(f, "x")]} => x, _ => unreachable!() }", 0, .ref⟩
+    if d.kind == .list then
+      if f == "tail" then return { s := s!"{paren 12 (← value c t e)}.tail()" }
+      let (e, n) := tails e
+      let x := (← expr c t e).on
+      return ⟨if n == 0 then s!"{x}.head()" else s!"{x}.nth({n})", 12, .ref⟩
     let x := (← expr c t e).on
     match d.kind with
-    | .list => return ⟨s!"{x}.{f}()", 12, .ref⟩
     | .map => return ⟨s!"{x}.node().{f}", 12, .place⟩
     | .opt => return ⟨s!"{x}.as_ref().unwrap()", 12, .ref⟩
     | _ => return ⟨s!"{x}.{safe f}", 12, .place⟩
@@ -381,8 +394,13 @@ partial def args (c : Env) (as : List (Ty × JE × Bool)) : P (List String) :=
 
 partial def isNull (c : Env) (e : JE) (no : Bool) : P R := do
   let t ← c.type e
+  let d ← c.data t
+  let (e, n) := if d.kind == .list then tails e else (e, 0)
   let x := (← expr c t e).on
-  match (← c.data t).kind with
+  if n > 0 then
+    let x := s!"{x}.ends_at({n})"
+    return if no then ⟨"!" ++ x, 11, .temp⟩ else { s := x }
+  match d.kind with
   | .opt => return { s := s!"{x}.{if no then "is_some" else "is_none"}()" }
   | _ => return if no then ⟨s!"!{x}.is_empty()", 11, .temp⟩ else { s := s!"{x}.is_empty()" }
 
@@ -491,7 +509,7 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
   | .arrSlice, [a, i, j] => fn "slice" [(t, a, false), (.nat, i, false), (.nat, j, false)]
   | .arrOfList, [a] => do fn "array" [(← look do Go.listL c.go (← arrOf t), a, false)]
   | .arrToList, [a] => do fn "list_of" [(.arr (← look do c.go.elem (← labelOf t)), a, false)]
-  | .listRevAppend, [a, b] => if b matches .null then fn "reverse" [(t, a, false)] else fn "reverse_onto" [(t, a, false), (t, b, true)]
+  | .listRevAppend, [a, b] => if b matches .null then fn "reverse" [(t, a, true)] else fn "reverse_onto" [(t, a, true), (t, b, true)]
   | _, _ => throw s!"operation {opName o}"
 end
 

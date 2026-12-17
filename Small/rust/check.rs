@@ -197,23 +197,23 @@ fn op(f: &str, a: &[Value]) -> Value {
         "u64" => ops::u64(g(a, 0), g(a, 1)).out(),
         "uConv" => ops::u_conv(g(a, 0), &g(a, 1)).out(),
         "strs" => ops::strs(g(a, 0), s(1)).out(),
-        "initials" => ops::initials(&g(a, 0)).out(),
+        "initials" => ops::initials(g(a, 0)).out(),
         "digits" => ops::digits(s(0)).out(),
         "total" => ops::total(&g(a, 0)).out(),
         "shift" => ops::shift(g(a, 0)).out(),
         "slices" => ops::slices(g(a, 0), &g(a, 1), &g(a, 2), &g(a, 3)).out(),
         "arrs" => ops::arrs(g(a, 0), &g(a, 1), g(a, 2)).out(),
         "noNats" => ops::no_nats().out(),
-        "stockUp" => ops::stock_up(&g(a, 0)).out(),
-        "notes" => ops::notes(&g(a, 0)).out(),
-        "lists" => ops::lists(&g(a, 0), g(a, 1)).out(),
+        "stockUp" => ops::stock_up(g(a, 0)).out(),
+        "notes" => ops::notes(g(a, 0)).out(),
+        "lists" => ops::lists(g(a, 0), g(a, 1)).out(),
         "arrays" => ops::arrays(&g(a, 0)).out(),
         "churn" => churn(s(0).parse().unwrap()).out(),
         "stockTotal" => ops::stock_total(g(a, 0)).out(),
         "stock" => ops::stock(&g(a, 0), g(a, 1), g(a, 2)).out(),
         "stockList" => ops::stock_list(g(a, 0)).out(),
         "remove" => ops::remove(&g(a, 0), s(1)).out(),
-        "subtotal" => cart::subtotal(&g(a, 0)).out(),
+        "subtotal" => cart::subtotal(g(a, 0)).out(),
         "tierPct" => cart::tier_pct(tier(s(0))).out(),
         "parse" => money::parse(s(0)).out(),
         "format" => money::format(&g(a, 0)).out(),
@@ -223,7 +223,7 @@ fn op(f: &str, a: &[Value]) -> Value {
         "chargeRemainder" => money::charge_remainder(&g(a, 0), &g(a, 1)).out(),
         "centsAdd" => money::cents_add(&g(a, 0), &g(a, 1)).out(),
         "roundDiv" => money::round_div(&g(a, 0), &g(a, 1)).out(),
-        "ledgerBalance" => money::ledger_balance(&g(a, 0)).out(),
+        "ledgerBalance" => money::ledger_balance(g(a, 0)).out(),
         "luhnValid" => validators::luhn_valid(s(0)).out(),
         "luhnCheckDigit" => validators::luhn_check_digit(s(0)).out(),
         "ibanValid" => validators::iban_valid(s(0)).out(),
@@ -265,7 +265,7 @@ fn op(f: &str, a: &[Value]) -> Value {
             fn size<T>(s: &rt::Set<T>) -> Value {
                 if s.tree.is_empty() { "0".into() } else { s.tree.node().size.out() }
             }
-            orset::run(g(a, 0), &ops)
+            orset::run(g(a, 0), ops)
                 .iter()
                 .map(|r| {
                     let s = &r.state;
@@ -285,6 +285,37 @@ fn op(f: &str, a: &[Value]) -> Value {
                 c.duplicated.out(), c.crashes.out(), c.partitions.out(), c.requests.out(), c.seed.out()])
         }
         _ => panic!("no function {f}"),
+    }
+}
+
+/// What rt.rs does with lists, against vectors: many lists that share elements, each changed at random.
+fn lists() {
+    let mut seed = 1u64;
+    let mut rand = |n: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    let mut all: Vec<(List<u64>, Vec<u64>)> = vec![(List::new(), vec![]); 8];
+    for step in 0..200_000u64 {
+        let (i, j) = (rand(8), rand(8));
+        let (l, v) = if rand(3) == 0 { all[i].clone() } else { std::mem::take(&mut all[i]) };
+        all[j] = match rand(8) {
+            0..=3 if v.len() < 40 => (rt::cons(step, l), [vec![step], v].concat()),
+            4 | 5 if !v.is_empty() => (l.tail(), v[1..].to_vec()),
+            6 => (rt::reverse(l), v.into_iter().rev().collect()),
+            7 if v.len() < 40 => {
+                let (m, w) = all[j].clone();
+                (rt::reverse_onto(l, m), v.into_iter().rev().chain(w).collect())
+            }
+            _ => (l, v),
+        };
+        for (l, v) in &all {
+            assert!(l.iter().eq(v) && l.is_empty() == v.is_empty() && l.ends_at(v.len()));
+            assert!(v.is_empty() || *l.head() == v[0]);
+        }
+        let ((l, v), (m, w)) = (&all[i], &all[j]);
+        assert!((l == m) == (v == w) && (0..v.len()).all(|k| *l.nth(k) == v[k] && !l.ends_at(k)));
+        assert!(rt::list_of(&rt::array(l)) == *l);
     }
 }
 
@@ -340,8 +371,9 @@ fn main() {
     // a list as long as this one is compared, printed and dropped without a call for each element
     let long = || (0..1_000_000u64).collect::<List<u64>>();
     let (a, b) = (long(), long());
-    assert!(a == b && a != *a.tail() && *a.tail() != a && format!("{a:?}").len() > 1_000_000);
-    assert!(rt::reverse(&rt::reverse(&a)) == b);
+    assert!(a == b && a != a.clone().tail() && a.clone().tail() != a && format!("{a:?}").len() > 1_000_000);
+    assert!(rt::reverse(rt::reverse(a.clone())) == b && rt::reverse(rt::reverse(a)) == b);
+    lists();
     if t.bad + u.bad > 0 {
         std::process::exit(1);
     }
