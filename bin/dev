@@ -8,6 +8,8 @@
 # LEANTO_DEV_NETWORK=none runs it with no network (bin/test's offline steps).
 # LEANTO_DEV_MOUNT=<dir> also mounts <dir>, a directory outside the
 # repository (bin/test's scratch directory), at the same path.
+# LEANTO_DEV_MEMORY caps the container's memory (docker --memory value,
+# e.g. 8g); unset means no cap. bin/slot reads the cap back via cgroup.
 # LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
 # leanto-cargo-registry): a new name starts from an empty one, as CI does.
 # bin/dev --image prints the image's name (building it if needed).
@@ -31,12 +33,14 @@ tty=()
 [ -t 0 ] && [ -t 1 ] && tty=(-it)
 net=()
 [ -n "${LEANTO_DEV_NETWORK:-}" ] && net=(--network "$LEANTO_DEV_NETWORK")
+mem=()
+[ -n "${LEANTO_DEV_MEMORY:-}" ] && mem=(--memory "$LEANTO_DEV_MEMORY")
 mnt=()
 [ -n "${LEANTO_DEV_MOUNT:-}" ] && mnt=(-v "$LEANTO_DEV_MOUNT:$LEANTO_DEV_MOUNT")
 
 # Run as the host user so files written to the repo (.lake, generated code)
 # are not owned by root.
-exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
+exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} ${mem[@]+"${mem[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -e PYPI_TRUSTED_PUBLISHING -e RUBYGEMS_TRUSTED_PUBLISHING -e CRATES_TRUSTED_PUBLISHING \
   -v "$root":/work -w "$workdir" \
