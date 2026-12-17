@@ -59,7 +59,7 @@ namespace Billing
              actions := r.actions + acts.length }
   | .error msg => { r with errors := r.errors ++ [msg], events := r.events + 1 }
 
-@[leanto] def pick (xs : List α) [Inhabited α] (r : Nat) : α := xs[r % xs.length]!
+def pick (xs : List α) [Inhabited α] (r : Nat) : α := xs[r % xs.length]!
 
 /-- One simulated day or action. -/
 @[leanto] def Run.tick (failPct : Nat) (r : Run) : Run :=

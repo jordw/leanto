@@ -119,12 +119,15 @@ def gen (t : Target) (mod : Name) (out : System.FilePath) (o : Opts) : IO UInt32
   initSearchPath sysroot sp
   let env ← unsafe importModules #[{ module := mod }, { module := t.imports }] {} (trustLevel := 0) (loadExts := true)
   -- a type is written with the functions that use it
-  let isType (n : Name) : MetaM Bool := do
-    forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun _ r => return r.isSort
+  let kind (n : Name) : MetaM (Option Name) := do
+    forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun xs r => do
+      if r.isSort then return some `type
+      return if xs.isEmpty && r.getAppFn.isConstOf ``Leanto.Workflow then some `workflow else none
   let mut roots := []
   for n in Leanto.exportedDecls env do
-    match ← run1 env (isType n) with
-    | .ok true => pure ()
+    match ← run1 env (kind n) with
+    | .ok (some `type) => pure ()
+    | .ok (some _) => IO.eprintln s!"leanto: {n} is not written: it only names its functions, which are written if they have `@[leanto]`"
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1

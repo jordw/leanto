@@ -193,7 +193,7 @@ difference, invoiced now (a credit if it is cheaper). -/
       .ok (({ a with sub := { s with plan, seats, period, anchorDay } }).issue [credit, charge] false)
 
 /-- Replace invoice `n`. -/
-@[leanto] def Account.setInvoice (a : Account) (n : Nat) (f : Invoice → Invoice) : Account :=
+def Account.setInvoice (a : Account) (n : Nat) (f : Invoice → Invoice) : Account :=
   { a with invoices := a.invoices.map fun i => if i.number == n then f i else i }
 
 @[leanto] def Account.findInvoice (a : Account) (n : Nat) : Except String Invoice :=
