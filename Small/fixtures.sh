@@ -7,22 +7,30 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey)
 gen() { (cd dev && lake exe leanto --root .. gen "$@" > /dev/null); }
-for l in ts py rb go java rs; do
-  for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m --to $l --out "$out/gen/$l"; done
+langs="ts py rb go java rs"
+to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
+# each gen does all six languages at once (the shared proofs once); the chain
+# into one directory per language keeps its order, Names runs beside it
+( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & chain=$!
+gen Small.Fixtures.Names $(to names_) --no-codecs & names=$!
+wait $chain; wait $names
+for l in $langs; do
   grep -q "Small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "Small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
     { echo "$l: the second module's gen removed the first's files"; exit 1; }
-  gen Small.Fixtures.Names --to $l --out "$out/gen/names_$l" --no-codecs
 done
 cd "$out/gen"
-for p in "" names_; do
+check() {
+  p=$1
   (cd ${p}ts && echo '{"type":"module"}' > package.json &&
     sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
   (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 300 pyright > /dev/null && timeout 300 mypy --strict --no-incremental .)
   (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
   (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...)
   (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
-  (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" cargo check -q)
-done
+  (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target-$p RUSTFLAGS="-D warnings" cargo check -q)
+}
+check "" & a=$!; check names_ & b=$!
+st=0; wait $a || st=1; wait $b || st=1; [ $st = 0 ] || exit 1
 echo "fixtures: six languages generated and compiled"

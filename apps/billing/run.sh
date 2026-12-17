@@ -32,7 +32,9 @@ fi
 echo "== billing: generate TypeScript, Ruby$(on py && echo ', Python')$(on java && echo ', Java')$(on go && echo ', Go')$(on rs && echo ', Rust'), and Lean's vectors, side by side"
 rm -rf gen .lake/conf check/rs/gen .lake/jobs; mkdir -p .lake/jobs
 lake build -q leanto   # once, so the jobs below do not race to build it
-job() { name=$1; shift; ("$@" > ".lake/jobs/$name.log" 2>&1; echo $? > ".lake/jobs/$name.exit") & }
+# a job writes its status whatever happens (set -e would leave none on a failure)
+job() { name=$1; shift; echo "$name" >> .lake/jobs/started
+  (set +e; "$@" > ".lake/jobs/$name.log" 2>&1; echo $? > ".lake/jobs/$name.exit") & }
 js="--to ts --out gen/ts --to rb --out gen/rb"
 if [ "$mode" != "--gen" ]; then
   if on py; then js="$js --to py --out .lake/conf/pygen"; fi
@@ -43,8 +45,9 @@ fi
 job js lake exe leanto gen Billing $js
 job vectors sh -c 'lake env lean --run vectors/Vectors.lean > .lake/billing.json'
 wait
-for f in .lake/jobs/*.exit; do
-  if [ "$(cat "$f")" != 0 ]; then n=$(basename "$f" .exit); echo "billing: $n failed:" >&2; cat ".lake/jobs/$n.log" >&2; exit 1; fi
+for n in $(cat .lake/jobs/started); do
+  r=$(cat ".lake/jobs/$n.exit" 2>/dev/null || echo "no status")
+  if [ "$r" != 0 ]; then echo "billing: $n failed ($r; 137 is killed, likely out of memory):" >&2; cat ".lake/jobs/$n.log" >&2; exit 1; fi
 done
 
 echo "== billing: vectors (Lean's own runs; vectors/SHA256SUMS)"

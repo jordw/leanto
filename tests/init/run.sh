@@ -1,6 +1,6 @@
 #!/bin/sh
 # `leanto init` and init.sh end to end (run inside the dev image, from the
-# repo root: bin/dev sh tests/init/run.sh [<dir>]; bin/test runs it). Fresh host
+# repo root: bin/dev sh tests/init/run.sh [<dir> [a|b]]; bin/test runs it). Fresh host
 # projects in <dir> (default ${TMPDIR:-/tmp}/leanto-init-test: outside the
 # repository), leanto required from this checkout
 # (--leanto-path; elan is already in the image, so init.sh installs nothing):
@@ -51,6 +51,11 @@ rendered() {
 strict='"strict": true, "noUncheckedIndexedAccess": true, "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true, "noUnusedParameters": true, "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true, "noEmit": true, "types": [], "skipLibCheck": false'
+
+# part a: TypeScript, Ruby, Python, and what reuses their hosts; part b: Java,
+# Go, init.sh's hints and pins. tests/lanes/init.sh runs the two side by side.
+part="${2:-all}"
+if [ "$part" != b ]; then
 
 echo "== init: TypeScript host, through init.sh"
 h="$t/ts"; mkdir -p "$h/src"
@@ -242,6 +247,9 @@ before=$(tree "$h")
 (cd "$h/logic" && lake exe leanto init --no-build) > "$t/pymove2.out" 2>&1 || { cat "$t/pymove2.out"; fail "init after --out"; }
 [ "$before" = "$(tree "$h")" ] || fail "init after --out changed files (it forgot --out?)"
 
+fi
+if [ "$part" != a ]; then
+
 echo "== init: Java host (Maven): src/generated/java, --package from the groupId, the pom wired"
 h="$t/java"; mkdir -p "$h/src/main/java/com/acme/shop"
 cat > "$h/pom.xml" <<'EOF'
@@ -343,7 +351,7 @@ grep -qF -- 'lake exe leanto gen Logic --to go --out ../gen/logic --module logic
 grep -qF '`go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic`' "$t/gomod.out" || { cat "$t/gomod.out"; fail "--go-module: the require/replace hint"; }
 (cd "$h" && go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic && go build ./... && go vet ./...) || fail "go build (--go-module host)"
 [ "$(cd "$h" && go run ./cmd/shop)" = "849 722 0" ] || fail "go run (--go-module host)"
-# moving to the default layout, as changes/init-go-host-module.md says (this
+# moving to the default layout (this
 # project remembers --go-module: forget it too)
 rm "$h/bin/logic" "$h/logic/.leanto-init.json"
 (cd "$h/logic" && lake exe leanto init --no-build) > "$t/gomove.out" 2>&1 || { cat "$t/gomove.out"; fail "init (moving to the host's module)"; }
@@ -396,6 +404,9 @@ grep -qx "rev = \"$sha\"" "$t/pin/logic/lakefile.toml" || fail "init.sh rewrote 
 rm -rf "$t/pin/logic"
 (cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --ref v0.3.0) > "$t/pin.out" 2>&1 || true
 grep -qx 'rev = "v0.3.0"' "$t/pin/logic/lakefile.toml" || fail "init.sh pinned a tag"
+
+fi
+if [ "$part" != b ]; then
 
 echo "== init: the leanto binary directly, no init.sh"
 h="$t/bin"; mkdir -p "$h/src"
@@ -463,5 +474,7 @@ echo '{}' > "$t/elan/package.json"
 [ -x "$home2/.elan/bin/lake" ] || { cat "$t/elan.out"; fail "the stand-in elan installer did not run"; }
 grep -q 'open a new terminal or run \. ~/\.elan/env' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no new-terminal hint after installing elan"; }
 if grep -q 'open a new terminal' "$t/ts.out"; then fail "init.sh: the new-terminal hint without installing elan"; fi
+
+fi
 
 echo "init: init.sh (ts, rb, py, go) and leanto init (py src layout, java, gradle): build, gen, check, eval, tsc/node/ruby/python/go/javac, idempotence, --out, --ref pinning ok"

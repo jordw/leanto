@@ -2308,3 +2308,28 @@ quotes. What moving the tests over found:
   runtime, and the API snapshots. The release scripts (bin/release,
   release.yml, verify-release) still call the deleted bin/gen and are to be
   rewritten for 0.8.
+
+## 2026-12-17: where a gen's time goes, and sharing it between languages
+
+Measured with `SMALL_TIME=<file>` on billing (49 roots, 331 functions with
+what they call), Go: translation 0.3 s, printing under 0.1 s, the proof
+from Lean to the core 63 s, the kernel's check that the whole program
+translates to the language (`hasJS`, by `Eq.refl`) 47 s, and the 89
+per-function theorems 15 s (about 170 ms each). So 90% of a gen was the
+core proof and `hasJS`, and every language did both again.
+
+Neither depends on the language as such: the core translation and its
+proof depend only on whether the language has expression forms (Go has
+not), and `hasJS` only on the printer's configuration (TypeScript, Ruby,
+Python and Java share `TS.cfgOf`). `leanto gen` now takes several
+`--to/--out` pairs and does each once per group. All six of billing in
+one run: 333 s, against about 750 s for six runs, and the files are byte
+for byte the same. The remaining cost is per language: 15 s of theorems
+each, plus `hasJS` for Go and Rust (36–42 s each) and the core again for
+Go (63 s), which is why billing's run.sh runs Go and Rust as their own
+jobs beside the shared one.
+
+Not done yet: why `hasJS` takes 40 s (a guess, unmeasured: name
+comparisons as `String` equality in kernel evaluation, and `List.lookup`
+over the signatures for each call), and caching proofs across runs (as
+declarations in a module's olean, so an unchanged module costs nothing).
