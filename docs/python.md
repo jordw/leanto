@@ -107,7 +107,7 @@ Every constructor class is named after its type and its constructor:
 The rule depends on nothing else, so adding a constructor or a type
 elsewhere never renames a class your code imports. (Before 0.4 a class
 was prefixed only when its bare name collided with another declaration in
-the module; changes/py-ctor-names.md has the migration.) The one
+the module.) The one
 exception is a name that is already taken, by a type (`structure
 ShapeCircle` next to `Shape.circle`) or by another type's constructor
 (`A.bC` and `AB.c`). The later one gets a trailing `_` (`ShapeCircle_`).

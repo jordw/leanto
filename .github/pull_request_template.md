@@ -13,4 +13,3 @@
 - [ ] Expected values computed by Lean (`tests/vectors/`), not written by hand
 - [ ] New unsupported cases added to `Fixtures/Unsupported.lean` with their error
 - [ ] If specs changed: `leanto check Specs proposals Proofs` passes, and `leanto summary Specs proposals Proofs` is pasted below
-- [ ] a changelog fragment, `changes/<slug>.md`, if users will notice (CONTRIBUTING.md#changelog)

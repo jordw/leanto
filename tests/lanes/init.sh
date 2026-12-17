@@ -1,9 +1,13 @@
-# Lane init: init.sh and `leanto init` in fresh TypeScript, Ruby, Python and Go
-# host projects (in the scratch directory): build, gen, check, run the
-# output, idempotence. Then --leanto-path (tests/init/path.sh): the lakefile's
-# path, relative or warned about.
+# Lane init: init.sh and `leanto init` in fresh TypeScript, Ruby, Python, Java
+# and Go host projects (in the scratch directory): build, gen, check, run the
+# output, idempotence, in two halves side by side. Then --leanto-path
+# (tests/init/path.sh): the lakefile's path, relative or warned about.
 . tests/lanes/lib.sh
-step "leanto init and init.sh (fresh host projects: tests/init/run.sh)"
-sh tests/init/run.sh "$S/init"
+step "leanto init and init.sh (fresh host projects: tests/init/run.sh, its two parts side by side)"
+sh tests/init/run.sh "$S/init-a" a > "$S/init-a.log" 2>&1 & a=$!
+sh tests/init/run.sh "$S/init-b" b > "$S/init-b.log" 2>&1 & b=$!
+st=0; wait $a || st=1; wait $b || st=1
+cat "$S/init-a.log" "$S/init-b.log"
+[ $st = 0 ]
 step "leanto init and init.sh: --leanto-path (tests/init/path.sh)"
 sh tests/init/path.sh "$S/init-path"

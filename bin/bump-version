@@ -7,9 +7,9 @@
 #
 # The places are PLACES below (the version leanto, each runtime and each
 # manifest name, which leanto checks when it builds; the install snippets in
-# the docs). Generated code is not committed (bin/gen writes it), so a bump
+# the docs). Generated code is not committed (leanto gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
-# version must be in EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings, audit reports, proposals,
+# version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports, proposals,
 # design.md's survey of other tools, whose versions are theirs), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
@@ -54,14 +54,12 @@ docs/java.md
 docs/ruby.md
 init.sh'
 
-# Never changed: the version here is history (changes/: changelog fragments,
-# bin/changelog; docs/releasing.md's example version and its one-off notes;
+# Never changed: the version here is history (docs/releasing.md's example version and its one-off notes;
 # test inputs, such as tests/init/run.sh's tag in a scratch repository;
 # bin/crates-upload's docstring, which records the 0.6.0 re-packaging
 # measurement that is its reason to exist),
 # or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
-changes/*
 bin/bump-version
 bin/crates-upload
 docs/findings.md

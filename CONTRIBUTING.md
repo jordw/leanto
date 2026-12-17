@@ -36,7 +36,7 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`) and `leanto replay` of their hosts' traces |
 | `tests/` | the lanes (`tests/lanes/`), the stamp check, and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `hardening/`, `links/`, `runtime-quotes/`, `workflows/` |
-| `bin/` | `dev` (run anything in the dev container), `test`, `stamp` (the verification stamp, `.verified`), `changelog`, `bump-version`, and the release scripts |
+| `bin/` | `dev` (run anything in the dev container), `test`, `stamp` (the verification stamp, `.verified`), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
 | `audit/` | read-only reviews and their smallest reproducers ([audit/README.md](audit/README.md)); reports are outside the stamp hash, no untracked notes live there |
 
@@ -68,8 +68,9 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
   Lean's own answers (`Small/<lang>/check.sh`);
 - `fixtures`: `Small/Fixtures` generated in all six languages and compiled
   (`Small/fixtures.sh`);
-- `apps`: `apps/billing` (all six languages), `apps/refund` and
-  `apps/consent`, each with its own `run.sh`;
+- `apps`: `apps/billing` in all six languages (`apps/billing/run.sh`,
+  which generates the six side by side);
+- `workflows`: `apps/refund` and `apps/consent`, each with its own `run.sh`;
 - `host`: bounded exploration (`tests/explore`), a host Lean project that
   requires leanto by path (`tests/host`) and `tests/hardening`;
 - `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`).
@@ -93,7 +94,7 @@ removes what they no longer hold (`bin/stamp clean`, `tests/stamp/run.sh`):
 ```
 tree     the input hash: the git tree of HEAD, without .verified and the prose (below)
 lanes    the lanes that ran and passed
-full     yes for bin/test --full
+full     yes for bin/test --full (it adds no lanes now)
 image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, java, go, rustc
 date, machine, wall    when, where (arch, cores), how long
 ```
@@ -102,14 +103,13 @@ Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
 `.verified` itself when the run passes; a plain `bin/test` writes it and
 prints the `git commit` command. Committing the stamp does not change the
 hash, since it is left out; nor does editing prose that no lane reads: every `*.md` and `*.svg`
-file (the top-level documents, `docs/`, `proposals/*.md`, `changes/`, the
+file (the top-level documents, `docs/`, `proposals/*.md`, the
 READMEs) and the `audit/` reports (`bin/stamp excluded` lists them;
 `tests/stamp/run.sh`, run on every push, checks the rule). Only code is
 hashed: `docs/costs.md` stays in, and so do `templates/` (`leanto init`
 embeds them), `runtime/` (its READMEs ship in the packages) and everything
 under `tests/`. The prose that machines
-read is checked on every push without a build: `bin/changelog` and
-`bin/bump-version --check`. Any other change moves the hash, including a
+read is checked on every push without a build: `bin/bump-version --check`. Any other change moves the hash, including a
 merge or a rebase onto a moved `main`. So whoever lands a merge
 runs `bin/test --stamp` on the result, then pushes. `bin/stamp tree`
 prints the hash and `bin/stamp check` does what CI does. Two branches'
@@ -132,7 +132,7 @@ a false claim. Don't make one.
 every push and pull request, takes about a minute: no Lean build, no dev
 image, no language lanes. It checks the stamp (`bin/stamp check`) and runs
 checks that need no build: shellcheck, that the workflows parse,
-`bin/changelog`, `bin/bump-version --check`. A red `test` almost always
+`bin/bump-version --check`. A red `test` almost always
 means "run `bin/test --stamp` and push again".
 
 **Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, scheduled
@@ -158,8 +158,8 @@ procedure.
 ### Lanes
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
-says what it checks). The lanes are `build apps rs java ts go py rb fixtures
-host init` (`bin/stamp lanes`). `build` runs first, alone; the others run in
+says what it checks). The lanes are `build apps workflows rs java ts go py rb
+fixtures host init` (`bin/stamp lanes`). `build` runs first, alone; the others run in
 parallel in one dev container and use what it generated. Each logs to
 `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it was in,
 the end of its log and the log's path.
@@ -210,7 +210,6 @@ A new case goes in files of its own, so parallel branches don't conflict.
    type the number yourself.
 4. Run `bin/test --lang fixtures` (or `Small/check.sh fixtures`), and the
    language lane you touched.
-5. Add a changelog fragment (Changelog, below).
 
 ### A construct leanto cannot translate
 
@@ -277,30 +276,9 @@ place that names it, and `bin/bump-version --check <version>` lists what it
 would change and fails when a place is missed; the `build` lane runs the
 check.
 
-## Changelog
-
-Every change a user could notice gets an entry, but not in `CHANGELOG.md`:
-add a file `changes/<slug>.md` (one per change, named after it) with its
-section in front matter, in the style of CHANGELOG.md's entries:
-
-```md
----
-section: Fixed
----
-- Ruby: `String.splitOn` with an empty separator looped forever; now it
-  returns the whole string, as Lean does (Small/Fixtures/SplitOn.lean).
-```
-
-`section` is `Breaking`, `Added`, `Changed`, `Fixed` or `Security`.
-`bin/changelog` checks every fragment and prints the section they make. At
-release, `bin/changelog <version>` writes them into `CHANGELOG.md` and
-deletes them ([docs/releasing.md](docs/releasing.md), step 3). Two branches
-that each add a fragment never conflict; two that each appended to
-`CHANGELOG.md` always did.
-
 ## Pull requests
 
-Keep a pull request to one change, with its changelog fragment. Say in the
+Keep a pull request to one change. Say in the
 description what changes in generated code and why. Bug reports that show
 generated code giving a different answer from Lean are the most valuable
 kind: please use the "Wrong output" issue template.

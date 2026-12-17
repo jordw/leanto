@@ -22,9 +22,15 @@ fi
 
 echo "== consent: generate all six languages (apps/consent/gen)"
 rm -rf apps/consent/gen
-for l in ts rb py java go rs; do
-  (cd dev && lake exe leanto --root .. gen Examples.Consent --to $l --out ../apps/consent/gen/$l > /dev/null)
-done
+# one gen for the languages that share their proofs, Go and Rust beside it
+(cd dev && lake build -q leanto)
+g() { (cd dev && ../bin/slot lake exe leanto --root .. gen Examples.Consent "$@" > /dev/null); }
+o=../apps/consent/gen
+g --to ts --out $o/ts --to rb --out $o/rb --to py --out $o/py --to java --out $o/java & a=$!
+g --to go --out $o/go & b=$!
+g --to rs --out $o/rs & c=$!
+st=0; wait $a || st=1; wait $b || st=1; wait $c || st=1
+[ $st = 0 ] || { echo "consent: gen failed" >&2; exit 1; }
 
 echo "== consent: vectors (Lean's own runs; vectors/SHA256SUMS)"
 mkdir -p apps/consent/.lake

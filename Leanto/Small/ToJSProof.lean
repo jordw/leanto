@@ -772,4 +772,56 @@ theorem ts_ok (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f
   obtain ⟨fn, w, a⟩ := toJS_ok hJ hf hS hr hv
   exact ⟨JP, fn, w, hJ, a⟩
 
+
+end Leanto.Small.ToJS
+
+namespace Leanto.Small.ToJS
+open Leanto.Small
+
+/-! ## That the whole program translates, one function at a time
+
+The kernel can check `(toJS C P).isSome = true` by evaluating it, but for a large program that is
+one evaluation of every function at once, whose cache it keeps to the end (about 8 GB for 331
+functions). These split it: one small check per function (`fnOK`), and once that the types have a
+shape the language can hold (`shapesOK`); `toJS_isSome_of` puts them together. -/
+
+/-- The names of a program's functions, as `toJS` passes them. -/
+abbrev fnNames (P : Prog) : List String := P.map (·.1)
+
+/-- That one function translates, as `toJS` translates it. -/
+def fnOK (C : Cfg) (names : List String) (x : String × List String × E) : Prop :=
+  (fnJS C 200 names x.1 x.2.1 x.2.2).isSome = true
+
+/-- `p` of each element. -/
+def allOf {α : Type} (p : α → Prop) : List α → Prop
+  | [] => True
+  | a :: l => p a ∧ allOf p l
+
+theorem fnsJS_isSome {C : Cfg} {names : List String} :
+    ∀ {Q : Prog}, allOf (fnOK C names) Q → (fnsJS C 200 names Q).isSome = true
+  | [], _ => rfl
+  | (f, ps, e) :: Q, ⟨h, hs⟩ => by
+    obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨gs, hgs⟩ := Option.isSome_iff_exists.mp (fnsJS_isSome hs)
+    simp only [fnsJS, hg, hgs, Option.bind_eq_bind, Option.bind_some, Option.isSome_some]
+
+theorem toJS_isSome_of {C : Cfg} {P : Prog} (hD : C.D.all (fun (_, d) => okShape C.D d) = true)
+    (hF : allOf (fnOK C (fnNames P)) P) : (toJS C P).isSome = true := by
+  unfold toJS; rw [if_pos hD]; exact fnsJS_isSome hF
+
+
+/-- That the first `k` functions of `l` translate, as one value the kernel works out. -/
+def okUpTo (C : Cfg) (names : List String) : Nat → Prog → Bool
+  | 0, _ => true
+  | _, [] => true
+  | k + 1, (f, ps, e) :: l => (fnJS C 200 names f ps e).isSome && okUpTo C names k l
+
+theorem allOf_of_okUpTo {C : Cfg} {names : List String} :
+    ∀ {k : Nat} {l : Prog}, okUpTo C names k l = true → allOf (fnOK C names) (l.drop k) → allOf (fnOK C names) l
+  | 0, _, _, h => h
+  | _ + 1, [], _, _ => trivial
+  | k + 1, (f, ps, e) :: l, hk, h => by
+    simp only [okUpTo, Bool.and_eq_true] at hk
+    exact ⟨hk.1, allOf_of_okUpTo hk.2 h⟩
+
 end Leanto.Small.ToJS
