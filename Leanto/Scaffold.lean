@@ -50,7 +50,7 @@ def usage : String :=
   --go-module <path>           Go: generate a module of its own with this path (and a go.mod
                                in --out) instead of packages of the host's module (default
                                when go.mod is found: <its module path>/<out>, no go.mod)
-  --package <prefix>           Java: the generated packages' prefix (com.acme.billing.logic, ...;
+  --package <name>             Java: the generated classes' package (com.acme: com.acme.Logic;
                                default: pom.xml's groupId or build.gradle's group)
   --host <dir>                 the host project (default: the current directory, or its
                                parent when the current directory is a Lake project)
@@ -229,7 +229,8 @@ def shQuote (s : String) : String :=
   else "'" ++ s.replace "'" "'\\''" ++ "'"
 
 def Config.genOpts (c : Config) : String :=
-  if c.lang == "go" then s!" --module {shQuote c.goModule}{if c.goInHost then " --no-go-mod" else ""}"
+  if c.lang == "ts" && c.tsImports != "ts" then s!" --ts-imports {c.tsImports}"
+  else if c.lang == "go" then s!" --module {shQuote c.goModule}{if c.goInHost then " --no-go-mod" else ""}"
   else if c.lang == "java" && !c.javaPackage.isEmpty then s!" --package {c.javaPackage}"
   else ""
 
@@ -267,10 +268,10 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint` (convert at the boundary with the runtime's helpers, `rt.nat(n)`); declare ids, counts and timestamps `Leanto.Nat53`/`Int53` instead and they are plain `number`s. Structures are readonly interfaces, `Option` is `T | null`. https://github.com/jordw/leanto/blob/main/docs/typescript.md"
-  | "rb" => "structures are `Data` objects with snake_case fields, functions are module functions (`Logic.subtotal(items)`)."
-  | "py" => "structures are frozen dataclasses with snake_case fields, lists are tuples."
-  | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; declare ids, counts and timestamps `Leanto.Nat53`/`Int53` and they are plain 64-bit integers."
+  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` is a readonly array, a `List` is the runtime's linked list (`rt.List`). https://github.com/jordw/leanto/blob/main/docs/typescript.md"
+  | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array."
+  | "py" => "structures are frozen records with snake_case fields, an `Array` is a tuple."
+  | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."
 
 /-- Go: the import path of the root module's package. -/
 def Config.goImport (c : Config) : String :=
@@ -290,7 +291,7 @@ def Config.notes (c : Config) (srcLayout : Bool) : String :=
   else if c.lang == "py" then
     n ++ s!" Import `{pyModule c.out srcLayout}.{c.name.toLower}`."
   else if c.lang == "java" && !c.javaPackage.isEmpty then
-    n ++ s!" The packages are under `{c.javaPackage}` (`{c.javaPackage}.{c.name.toLower}`); {c.out}/ is a source root of the build, beside the hand-written src/main/java."
+    n ++ s!" The classes are in package `{c.javaPackage}` (`{c.javaPackage}.{c.name}`); {c.out}/ is a source root of the build, beside the hand-written src/main/java."
   else n
 
 def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
@@ -1025,8 +1026,8 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
         s!"module {c.goModule} in {c.out}/: `go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
     | "rs" => s!"the crate in {c.out}/: add it to Cargo.toml's [dependencies] as a path dependency ({snakeCase c.name} = \{ path = \"{c.out}\" }), then `use {snakeCase c.name}::{snakeCase c.name}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
     | _ =>
-      let pkg := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++ c.name.toLower
-      s!"import {pkg}.*; ({c.out}/ is a source root{if c.out == "src/main/java" then "" else ": pom.xml or build.gradle adds it"})"
+      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++ c.name
+      s!"import {cls}; ({c.out}/ is a source root{if c.out == "src/main/java" then "" else ": pom.xml or build.gradle adds it"})"
   return "\nNext:\n" ++
     (match c.goOld with
       | some v => s!"  - go.mod says go {v}, and the generated code needs go {Leanto.Backend.Go.goVersion} or later: run `go mod edit -go={Leanto.Backend.Go.goVersion}`.\n"
