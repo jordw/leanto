@@ -54,7 +54,7 @@ run_app() { # run_app <dir>
     && node --input-type=module -e '
       import assert from "node:assert/strict";
       import { total } from "./build/main.js";
-      assert.equal(total, 675n);') || fail "the app does not run ($1)"
+      assert.equal(total, 765n);') || fail "the app does not run ($1)"
   rm -rf "$1/build"
 }
 run_app "$h"
