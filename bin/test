@@ -1,26 +1,20 @@
 #!/usr/bin/env bash
 # Run leanto's checks in the dev container, as lanes (tests/lanes/<lane>.sh;
 # each file's header says what it checks):
-#   build     lake build (leanto, dev/), leanto check/summary of Specs,
-#             proposals and Proofs, tests/lean, then generation in place
-#             (what bin/gen core writes: leanto batch, one process per
-#             module) of the languages the lanes use, and the conformance
-#             vectors (tests/vectors/SHA256SUMS); the error snapshots and
-#             the public API snapshots (tests/abi); docs/costs.md;
-#             tests/visibility.sh
+#   build     lake build (leanto, dev/, the small core's tests: building
+#             Small.Show* writes the generated samples), leanto check of
+#             Specs, proposals and Proofs, the runtime quotes, tests/lean,
+#             links, release gates, tests/genout, bump-version --check
 #   ts rb py java go rs
-#             one language each: compilers and linters over the generated
-#             code, the behaviour tests, that language's extra checks
+#             one language each (Small/<lang>/check.sh): the generated
+#             samples compiled and linted, and compared with Lean's answers
+#   fixtures  Small/fixtures.sh: the fixtures in all six languages
 #   host      tests/explore, tests/host, tests/hardening
 #   init      leanto init and init.sh in fresh host projects
-#   apps      apps/billing (TS and Ruby; all six with --full), apps/refund,
-#             the demo site
-#   fuzz      differential fuzzing, a fixed seed, every language
-#   runtimes  every runtime installed from the repository's layout (no network)
-#   rbs       the Ruby tests under RBS's runtime type checks (--full)
-#   perf      the scaling benchmarks (--full, or --lang perf)
+#   apps      apps/billing in all six languages
+#   workflows apps/refund and apps/consent, and leanto replay of their traces
 # build runs first, alone, in one container; then the other lanes run in
-# parallel in a second one (runtimes in a third, with no network). Each
+# parallel in a second one. Each
 # lane's log is .lake/lanes/<lane>.log; a failed lane prints its name, its
 # last step, the end of its log and the log's path.
 #
@@ -32,18 +26,15 @@
 # verification stamp").
 #
 #   bin/test [--update] [--full] [--stamp] [--lang <lane>[,<lane>...]] [-j <n>]
-#   --update      rewrite the committed expectations (tests/errors,
-#                 tests/explore, tests/abi, the vectors' SHA256SUMS)
-#                 instead of comparing
-#   --full        the slow extras too: lanes rbs and perf, billing in all six
-#                 languages, go vet and staticcheck (CI runs --full, but not perf)
+#   --update      rewrite the committed expectations (tests/explore, the
+#                 apps' vectors/SHA256SUMS) instead of comparing
+#   --full        accepted, and recorded in the stamp; there are no extra
+#                 lanes now
 #   --stamp       require a clean tree, and commit the .verified a passing
 #                 run writes (git commit .verified)
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone
 #   -j <n>        lanes at once (default: the number of cores)
-#   --perf        the same as --lang perf
-#   --prepare     only generate (bin/gen)
 #   --no-build-checks
 #                 build only builds and generates (CI's lane jobs: the build
 #                 job ran its checks)
@@ -77,8 +68,6 @@ while [ $# -gt 0 ]; do
     --update) update=1 ;;
     --full) full=1 ;;
     --stamp) stamp=1 ;;
-    --perf) lanes="perf" ;;
-    --prepare) exec "$root/bin/gen" ;;
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
             lanes="$(echo "$2" | tr ',' ' ')"; shift ;;
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;
@@ -88,13 +77,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 gen_all=0
-if [ -z "$lanes" ]; then lanes="$all"; gen_all=1; [ $full = 1 ] && lanes="rbs $lanes perf"; fi
+if [ -z "$lanes" ]; then lanes="$all"; gen_all=1; fi
 lanes="$(without_build "$lanes")"
 # --lang build: everything generated, as bin/gen core does
 [ -z "$(echo $lanes)" ] && gen_all=1
 for l in $lanes; do
   [ -f "tests/lanes/$l.sh" ] && [ "$l" != lib ] && [ "$l" != run ] ||
-    { echo "bin/test: no lane '$l' (lanes: build $all rbs perf)" >&2; exit 2; }
+    { echo "bin/test: no lane '$l' (lanes: build $all)" >&2; exit 2; }
 done
 
 # Can this run stamp the tree? Every lane, with the build's checks, from a
@@ -127,17 +116,8 @@ status=0
 echo "== lane build"
 "$root/bin/dev" "${env[@]}" bash tests/lanes/run.sh build || status=1
 if [ $status = 0 ] && [ -n "$(echo $lanes)" ]; then
-  main="$(echo " $lanes " | sed 's/ runtimes / /')"
   echo "== lanes:" $lanes
-  pids=()
-  if [ -n "$(echo $main)" ]; then
-    "$root/bin/dev" "${env[@]}" bash tests/lanes/run.sh $main & pids+=($!)
-  fi
-  if [ "$main" != " $lanes " ]; then
-    # tests/runtimes installs every runtime with no network
-    LEANTO_DEV_NETWORK=none "$root/bin/dev" "${env[@]}" bash tests/lanes/run.sh runtimes & pids+=($!)
-  fi
-  for p in "${pids[@]}"; do wait "$p" || status=1; done
+  "$root/bin/dev" "${env[@]}" bash tests/lanes/run.sh $lanes || status=1
 fi
 
 echo "== summary ($(( $(date +%s) - t0 ))s; logs in .lake/lanes)"

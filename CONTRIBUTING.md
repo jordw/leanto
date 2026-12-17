@@ -68,8 +68,9 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
   Lean's own answers (`Small/<lang>/check.sh`);
 - `fixtures`: `Small/Fixtures` generated in all six languages and compiled
   (`Small/fixtures.sh`);
-- `apps`: `apps/billing` (all six languages), `apps/refund` and
-  `apps/consent`, each with its own `run.sh`;
+- `apps`: `apps/billing` in all six languages (`apps/billing/run.sh`,
+  which generates the six side by side);
+- `workflows`: `apps/refund` and `apps/consent`, each with its own `run.sh`;
 - `host`: bounded exploration (`tests/explore`), a host Lean project that
   requires leanto by path (`tests/host`) and `tests/hardening`;
 - `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`).
@@ -93,7 +94,7 @@ removes what they no longer hold (`bin/stamp clean`, `tests/stamp/run.sh`):
 ```
 tree     the input hash: the git tree of HEAD, without .verified and the prose (below)
 lanes    the lanes that ran and passed
-full     yes for bin/test --full
+full     yes for bin/test --full (it adds no lanes now)
 image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, java, go, rustc
 date, machine, wall    when, where (arch, cores), how long
 ```
@@ -158,8 +159,8 @@ procedure.
 ### Lanes
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
-says what it checks). The lanes are `build apps rs java ts go py rb fixtures
-host init` (`bin/stamp lanes`). `build` runs first, alone; the others run in
+says what it checks). The lanes are `build apps workflows rs java ts go py rb
+fixtures host init` (`bin/stamp lanes`). `build` runs first, alone; the others run in
 parallel in one dev container and use what it generated. Each logs to
 `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it was in,
 the end of its log and the log's path.

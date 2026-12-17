@@ -47,7 +47,7 @@ env:
   LEANTO_DEV_IMAGE: leanto-dev:ci
 
 jobs:
-  # --- the full suite: what bin/test --full runs, as CI jobs ---
+  # --- the full suite: what bin/test runs, as CI jobs ---
 
   # The arm64 dev image's layer cache, saved on main for release.yml's
   # arm build (a tag's run reads only its own and the default branch's
@@ -124,7 +124,7 @@ jobs:
       fail-fast: false
       matrix:
         # tests/lanes/<lane>.sh
-        lane: [apps, rs, java, ts, go, py, rb, fixtures, host, init]
+        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

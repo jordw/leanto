@@ -22,7 +22,7 @@
 # The stamp is text, one "key value" line each (lines starting # are comments):
 #   tree     the input hash
 #   lanes    the lanes that ran and passed
-#   full     yes if bin/test --full (lanes rbs and perf, the slow extras)
+#   full     yes if bin/test --full (recorded; it adds no lanes now)
 #   image    the dev image's ID (docker/ itself is part of the tree)
 #   lean     lean-toolchain
 #   tools    the versions of node, ruby, python, java, go and rustc in the image
@@ -36,7 +36,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
-REQUIRED="build apps rs java ts go py rb fixtures host init"
+REQUIRED="build apps workflows rs java ts go py rb fixtures host init"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:
 # every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they
