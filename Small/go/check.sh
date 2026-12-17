@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 out=.lake/go-new; rm -rf $out/rt $out/check; mkdir -p $out/rt $out/check
 cp Small/go/rt/*.go $out/rt/; cp Small/go/check/*.go $out/check/
 printf 'module leanto\n\ngo 1.23\n' > $out/go.mod
-touch Small/ShowGo.lean
+rm -f dev/.lake/build/lib/lean/Small/ShowGo.{trace,olean}  # so that it writes its files again
 bin/dev --dev lake build Proofs Small.GoOps Small.ShowGo > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 # rt/num.go is the proved number code of the old runtime
 python3 - <<'PY'

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=.lake/java-new; rm -rf $out/cls $out/gen; mkdir -p $out/gen $out/leanto
 cp Small/java/Rt.java $out/leanto/
-touch Small/ShowJava.lean
+rm -f dev/.lake/build/lib/lean/Small/ShowJava.{trace,olean}  # so that it writes its files again
 bin/dev --dev lake build Proofs Small.JavaOps Small.ShowJava > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 # the functions that divide are the ones that Correctness/Runtime/Java.lean transcribes
 python3 - <<'PY'

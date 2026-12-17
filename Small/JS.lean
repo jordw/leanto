@@ -2,6 +2,7 @@ import Small.Core
 import Correctness.Runtime.TS
 import Correctness.Runtime.TSString
 import Correctness.Runtime.Go
+import Correctness.Runtime.Rust
 /-!
 # The JavaScript that generated code uses, and its meaning
 
@@ -50,6 +51,8 @@ inductive J where
   | obj (fs : List (String × J)) | arr (xs : List J)
   /-- Go's `rt.Nat` and `rt.Int`. -/
   | gnat (n : RuntimeGo.GoNat) | gint (n : RuntimeGo.GoInt)
+  /-- Rust's `rt::Nat` and `rt::Int`. -/
+  | rnat (n : Correctness.Runtime.Rust.N) | rint (n : Correctness.Runtime.Rust.Z)
   deriving Inhabited
 
 /-- What differs between target languages: how numbers are held, and what the operations do. -/
