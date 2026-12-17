@@ -413,7 +413,7 @@ def sint_shift(a: int, bits: int) -> int:
 def rt_sint_shift (a bits : Int) : Int :=
   HostPyFloorMod (HostPyFloorMod a bits + bits) bits
 
-/- source: Leanto/Backend/Python.lean
+/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
 -/
 def backendWrapPy (bits : Nat) (e : Int) : Int :=
@@ -903,11 +903,11 @@ JSON codecs.
 
 
 
-/- source: Leanto/Backend/Python.lean
+/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   let wrap (inner : List PyE) : PyE := .cat ([A "("] ++ inner ++ [A s!") & {m}"]) 9
 -/
 
-/- source: Leanto/Backend/Python.lean
+/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   match name, as with
   | "add", _ => return some (wrap (bin "+" 11))
   | "sub", _ => return some (wrap (bin "-" 11))
@@ -929,11 +929,11 @@ JSON codecs.
   | _, _ => return none
 -/
 
-/- source: Leanto/Backend/Python.lean
+/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
 -/
 
-/- source: Leanto/Backend/Python.lean
+/- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   match name, as with
   | "add", _ => return some (wrap (bin "+" 11))
   | "sub", _ => return some (wrap (bin "-" 11))

@@ -379,7 +379,7 @@ def sint_shift(a, bits) = (a % bits + bits) % bits
 def rb_sint_shift (a bits : Int) : Int :=
   HostRbFloorMod (HostRbFloorMod a bits + bits) bits
 
-/- source: Leanto/Backend/Ruby.lean
+/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
 def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
   let half := 2 ^ (bits - 1)
   [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
@@ -884,12 +884,12 @@ JSON codecs.
 
 
 
-/- source: Leanto/Backend/Ruby.lean
+/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
 def uWrap (bits : Nat) (ps : List Piece) : List Piece :=
   [.s "("] ++ ps ++ [.s s!") & {mask bits}"]
 -/
 
-/- source: Leanto/Backend/Ruby.lean
+/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
   match name, as with
   | "add", [_, _] => mk (uWrap bits (bin "+" 14)) 12
   | "sub", [_, _] => mk (uWrap bits (bin "-" 14)) 12
@@ -911,13 +911,13 @@ def uWrap (bits : Nat) (ps : List Piece) : List Piece :=
   | _, _ => return none
 -/
 
-/- source: Leanto/Backend/Ruby.lean
+/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
 def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
   let half := 2 ^ (bits - 1)
   [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
 -/
 
-/- source: Leanto/Backend/Ruby.lean
+/- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
   match name, as with
   | "add", [_, _] => mk (w (bin "+" 14)) 12
   | "sub", [_, _] => mk (w (bin "-" 14)) 12
