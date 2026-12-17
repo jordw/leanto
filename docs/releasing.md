@@ -31,13 +31,13 @@ bin/patch-release [--dry-run] [--from <step>] X.Y.Z <commit>...
 ```
 
 It cuts `release-X.Y.Z` from the latest `v*` tag, cherry-picks the commits (in
-order), runs `bin/bump-version X.Y.Z`, `bin/changelog X.Y.Z` and the commit
+order), runs `bin/bump-version X.Y.Z` and the commit
 "Release X.Y.Z", runs `bin/test --update` and `bin/test --stamp` (the release
 commit's own stamp), pushes `release-X.Y.Z` and nothing else, tags the stamped
 commit `vX.Y.Z` and pushes the tag (which starts the release workflow), waits
 for that run, asks JitPack to build the tag, runs
 `bin/dev bin/verify-release X.Y.Z` (a registry not enabled yet is a skip), and merges the branch into local
-`main`. The steps, in order, are `check fetch cut pick bump changelog commit
+`main`. The steps, in order, are `check fetch cut pick bump commit
 update stamp push tag watch jitpack verify merge`.
 
 - **One line per step.** A failed step exits 1 and names itself. Fix what it
@@ -48,7 +48,7 @@ update stamp push tag watch jitpack verify merge`.
   pick the commits after it by hand (`git cherry-pick -x <commit>...`), then
   rerun with `--from bump`.
 - **`--dry-run`** does everything that is local: the cut, the picks, the bump,
-  the changelog, the commit, `bin/test --update` and `--stamp`, and a merge
+  the commit, `bin/test --update` and `--stamp`, and a merge
   test that is aborted, so `main` is untouched. It pushes nothing, tags nothing,
   waits for nothing and downloads nothing from GitHub. The branch is left for
   inspection: `git switch main && git branch -D release-X.Y.Z` discards it,
@@ -110,7 +110,7 @@ git diff --stat
 | `init.sh` | `ref=v…` (the release the script belongs to; `tests/init/run.sh` checks it) and the tag in its usage comment |
 | `tests/runtimes/rb/Gemfile` | the tag of the gem (`tests/runtimes/run.sh` points it at a local copy) |
 
-It leaves alone `CHANGELOG.md`, `changes/`, `docs/findings.md`, `audit/` and every line
+It leaves alone `CHANGELOG.md`, `docs/findings.md`, `audit/` and every line
 that tells history ("after 0.2.0", "predates"). It stops, changing nothing,
 in any of these cases:
 
@@ -129,18 +129,9 @@ in `docs/typescript.md` whether `@leanto/runtime` is on npm (step 6).
 
 ## 3. Changelog
 
-Each change since the last release is a fragment in `changes/`
-(changes/README.md). Fold them into `CHANGELOG.md`:
-
-```sh
-bin/changelog            # checks every fragment, prints the section; changes nothing
-bin/changelog "$V"       # writes "## [$V] - <today, UTC>" above the last release; deletes the fragments
-git diff --stat CHANGELOG.md changes/
-```
-
-Read the section through once. The fragments come from different changes,
-so merge entries that say the same thing, and fill in the "Breaking
-changes" intro if it needs more than the default sentence. The release
+Write the section `## [$V] - <today, UTC>` above the last release in
+`CHANGELOG.md`, from `git log` since the last tag: what a user will notice,
+under Breaking, Added, Changed, Fixed or Security. The release
 workflow publishes this section as the release notes, and fails if it is
 missing. Check that it is there:
 

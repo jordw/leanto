@@ -65,9 +65,6 @@ jobs:
       - name: The workflows parse as YAML
         timeout-minutes: 1
         run: ruby -ryaml -e 'ARGV.each { |p| YAML.load_file(p) }; puts "#{ARGV.size} workflow files parse"' .github/workflows/*.yml
-      - name: The changelog fragments (bin/changelog)
-        timeout-minutes: 1
-        run: bin/changelog > /dev/null
       - name: Every place names the version (bin/bump-version --check)
         timeout-minutes: 1
         run: bin/bump-version --check "$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"

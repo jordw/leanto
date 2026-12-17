@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A patch release, unattended (docs/releasing.md, "A patch release"): cut
 # release-<version> from the latest v* tag, cherry-pick the given commits onto
-# it, bump the version, write the changelog, commit "Release <version>", run
+# it, bump the version, commit "Release <version>", run
 # bin/test --update and bin/test --stamp, push the release branch, tag the
 # stamped commit v<version> and push the tag, watch the release workflow, ask
 # JitPack to build the tag, check every install (bin/verify-release), and merge
@@ -12,8 +12,8 @@
 #
 #   <version>    X.Y.Z: a patch of the latest v* tag (same X.Y, larger Z)
 #   <commit>...  the commits on main to cherry-pick, in order
-#   --dry-run    everything that is local: the cut, the picks, the bump, the
-#                changelog, the commit, bin/test --update and --stamp, and a
+#   --dry-run    everything that is local: the cut, the picks, the bump,
+#                the commit, bin/test --update and --stamp, and a
 #                merge of the branch into main that is aborted. Pushes nothing,
 #                tags nothing, waits for nothing, asks nobody. It leaves the
 #                local branch release-<version> for inspection.
@@ -30,7 +30,6 @@
 #   cut        release-<version> from the latest v* tag
 #   pick       git cherry-pick -x of each commit, in order (stops on a conflict)
 #   bump       bin/bump-version <version>, then bin/bump-version --check <version>
-#   changelog  bin/changelog <version> (writes the section, deletes the fragments)
 #   commit     "Release <version>"
 #   update     bin/test --update, and a commit of what it rewrote (if anything)
 #   stamp      bin/test --stamp: the release commit's own verification stamp
@@ -50,7 +49,7 @@ set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 2
-STEPS="check fetch cut pick bump changelog commit update stamp push tag watch jitpack verify merge"
+STEPS="check fetch cut pick bump commit update stamp push tag watch jitpack verify merge"
 
 usage() { sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 
@@ -159,16 +158,10 @@ s_bump() {
   note="every place names $V"
 }
 
-s_changelog() {
-  bin/changelog "$V" > "$logdir/changelog.log" 2>&1 || { cat "$logdir/changelog.log" >&2; return 1; }
-  grep -qF "## [$V]" CHANGELOG.md || { echo "CHANGELOG.md has no section $V after bin/changelog" >&2; return 1; }
-  note="the $V section is in CHANGELOG.md"
-}
-
 s_commit() {
   git add -u || return 1
   if git diff --cached --quiet; then
-    echo "nothing to commit: the bump and the changelog changed nothing" >&2; return 1
+    echo "nothing to commit: the bump changed nothing" >&2; return 1
   fi
   git commit -q -m "Release $V" || return 1
   note="$(git rev-parse --short HEAD)"
