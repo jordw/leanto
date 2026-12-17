@@ -185,8 +185,8 @@ lfpath=$(awk '/^[ \t]*name = "leanto"[ \t]*$/ { f = 1; next }
 case "$lfpath" in /*) echo "init.sh: warning: lakefile.toml requires leanto from $lfpath (an absolute path of this machine): other machines and CI cannot build it; commit a git \`rev\` instead" >&2 ;; esac
 
 # 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
-cd "$dir"
 if $rewrote_require; then (cd "$dir" && lake update leanto >/dev/null 2>&1) || true; fi
+cd "$dir"
 lake env true >/dev/null 2>&1 || true    # clones leanto (git), writes the manifest
 echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
 lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
