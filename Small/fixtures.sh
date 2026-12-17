@@ -21,7 +21,7 @@ for p in "" names_; do
     sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
   (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 300 pyright > /dev/null && timeout 300 mypy --strict --no-incremental .)
   (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
-  (cd ${p}go && go vet ./...)
+  (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...)
   (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
   (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" cargo check -q)
 done
