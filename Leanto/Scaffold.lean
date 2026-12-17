@@ -442,19 +442,44 @@ def lakefile (c : Config) : M Unit := do
   let old ← if created then pure (lakefileHeader pkg c.source) else IO.FS.readFile p
   if !(old.splitOn "name = \"leanto\"").length > 1 then
     keep rel "it does not require leanto"; return
-  if (old.splitOn s!"[[lean_lib]]\nname = \"{c.name}\"").length > 1 then
-    note "unchanged" rel; return
-  -- complete it: default targets (top-level, so after the `name = ` line)
-  -- and the libraries (appended)
+  -- the libraries init wires, and the tables that declare them
+  let wanted : List (String × String) :=
+    [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n"),
+     ("Specs", "[[lean_lib]]\nname = \"Specs\"\nglobs = [\"Specs.+\"]\n"),
+     ("Proposals", "[[lean_lib]]\nname = \"Proposals\"\nglobs = [\"proposals.+\"]\n"),
+     ("Proofs", "[[lean_lib]]\nname = \"Proofs\"\nglobs = [\"Proofs.+\"]\n")]
+  let hasLib (n : String) := (old.splitOn s!"[[lean_lib]]\nname = \"{n}\"").length > 1
+  let missing := wanted.filter fun (n, _) => !hasLib n
+  -- default targets: a single-line `defaultTargets = [...]` gains the
+  -- missing libraries (keeping the host's own entries and order); with
+  -- none, one is added after the package's `name = ` line (the first
+  -- one: the others are in tables). A multi-line array is left alone:
+  -- the libraries are still declared, buildable by name.
+  let quoted (l : String) : List String :=
+    (l.splitOn "\"").zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
   let lines := old.splitOn "\n"
-  -- after the package's own `name = ` (the first one: the others are in tables)
-  let lines := if lines.any (·.startsWith "defaultTargets") then lines
-    else match lines.findIdx? (·.startsWith "name = ") with
+  let lines := match lines.findIdx? (·.startsWith "defaultTargets") with
+    | some i =>
+      let l := lines[i]!
+      let present := quoted l
+      let add := (wanted.map (·.1)).filter fun n => !present.contains n
+      if add.isEmpty || !(l.splitOn "]").length > 1 then lines
+      else lines.take i ++ [s!"defaultTargets = [{", ".intercalate ((present ++ add).map fun n => s!"\"{n}\"")}]"] ++ lines.drop (i + 1)
+    | none => match lines.findIdx? (·.startsWith "name = ") with
       | some i => lines.take (i + 1) ++ [s!"defaultTargets = {libNames c}"] ++ lines.drop (i + 1)
       | none => s!"defaultTargets = {libNames c}" :: lines
-  let new := "\n".intercalate lines ++ (← c.render tLibs)
-  write p new
-  note (if created then "created" else "completed") rel
+  let base := "\n".intercalate lines
+  if created then
+    write p (base ++ (← c.render tLibs))
+    note "created" rel; return
+  if missing.isEmpty && base == old then
+    note "unchanged" rel; return
+  -- an existing host (say, from 0.7) keeps its lakefile and its specs;
+  -- init only adds what is missing, so a rerun adds nothing twice
+  let sep := if base.isEmpty || base.endsWith "\n\n" then "" else if base.endsWith "\n" then "\n" else "\n\n"
+  let extra := "\n".intercalate (missing.map (·.2))
+  write p (base ++ sep ++ extra)
+  note "completed" rel
 
 /-! ## Host files -/
 
