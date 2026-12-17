@@ -98,9 +98,9 @@ partial def typeOf (c : Go.Ctx) (e : JE) : P Ty := do
     | .prim .arrSet (a :: _) | .prim .arrPush (a :: _) | .prim .arrAppend (a :: _) | .prim .arrSlice (a :: _) | .prim .listRevAppend (a :: _) => typeOf c a
     | .prim .arrOfList (a :: _) => do
       let .data l ← typeOf c a | pure unknown
-      return .arr (← c.elem l)
+      pure (.arr (← c.elem l))
     | .prim .arrToList (a :: _) => do match ← typeOf c a with | .arr t => Go.listL c t | _ => pure unknown
-    | e => return (← try? c e).getD unknown
+    | e => pure ((← try? c e).getD unknown)
   return held c t
 
 /-- The class of constructor `k` of a type that has several. -/

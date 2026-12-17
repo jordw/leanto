@@ -276,6 +276,7 @@ theorem toString_ (s : Slice) : s.toString = s.copy := rfl
 
 theorem map_ (f : Char → Char) (s : String) : s.map f = String.ofList (s.toList.map f) :=
   String.toList_injective (by rw [String.toList_map, String.toList_ofList])
+theorem mk_ (cs : List Char) : String.mk cs = String.ofList cs := rfl
 theorem push_ (s : String) (c : Char) : s.push c = s ++ String.ofList [c] := String.toList_injective (by simp)
 theorem singleton_ (c : Char) : String.singleton c = String.ofList [c] := String.singleton_eq_ofList
 theorem foldl_ {β : Type} (f : β → Char → β) (b : β) (s : String) : s.foldl f b = s.toList.foldl f b := String.foldl_eq_foldl_toList
@@ -296,7 +297,7 @@ def table : List (Lean.Name × Option Lean.Name × Lean.Name) :=
     (``Slice.copy, [``copy_toSlice_, ``take_, ``takeS, ``drop_, ``dropS, ``dropEnd_, ``dropEndS, ``takeEnd_, ``takeEndS,
       ``takeWhile_, ``takeWhileS, ``dropWhile_, ``dropWhileS, ``trim_, ``trimS, ``trimStart_, ``trimStartS, ``trimEnd_, ``trimEndS]),
     (``List.map, [``split_, ``splitChar, ``splitT, ``splitCharT]),
-    (``Slice.toString, [``toString_]), (``String.map, [``map_]), (``String.push, [``push_]), (``String.singleton, [``singleton_]),
+    (``Slice.toString, [``toString_]), (``String.map, [``map_]), (``String.push, [``push_]), (``String.mk, [``mk_]), (``String.singleton, [``singleton_]),
     (``String.foldl, [``foldl_]), (``Slice.foldl, [``foldlS]), (``Int.repr, [``intRepr])] : List (Lean.Name × List Lean.Name)).flatMap
     fun (f, ts) => ts.map fun t => (f, none, t)
 end Small.Str

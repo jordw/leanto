@@ -25,8 +25,8 @@ partial def norm (e : Expr) : Expr :=
   let e := e.consumeMData
   let f := e.getAppFn
   if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
-  -- a local function (`do` makes them), or a condition, is written where it is used
-  else if e.isLet && (e.letType!.isForall || e.letType!.isSort) then norm (e.letBody!.instantiate1 e.letValue!)
+  -- a local function (`do` makes them), a condition or a slice is written where it is used
+  else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
 
 /-- From `p : m b` and `h : a = b`, `m a`. The kernel checks it. -/
@@ -326,6 +326,20 @@ partial def toVar? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
   let e' := norm e'
   if e'.isFVar then return some e' else toVar? e' (fuel - 1)
 
+/-- Lean's own collections, whose insides depend on how they were filled, and what to use. -/
+def stdOnly : List (Name × Name) :=
+  [(`Std.HashMap, ``Map), (`Std.TreeMap, ``Map), (`Std.DHashMap, ``Map), (`Std.DTreeMap, ``Map), (`Std.ExtHashMap, ``Map),
+   (`Std.HashSet, ``Set), (`Std.TreeSet, ``Set), (`Std.ExtHashSet, ``Set)]
+
+/-- What `do` is made of: unfolded in place, as a person would write the `match`. -/
+def plumbing : List Name :=
+  [``Option.bind, ``Option.map, ``Except.bind, ``Except.pure, ``Except.map, ``Except.mapError, ``Except.toOption, ``Except.tryCatch,
+   ``throwThe, ``tryCatchThe, ``Id.run, ``Function.comp, ``Option.elim, ``Option.tryCatch, ``Option.orElse, ``Except.orElseLazy,
+   ``StateT.bind, ``StateT.pure, ``StateT.map, ``StateT.get, ``StateT.set, ``StateT.modifyGet, ``StateT.lift, ``StateT.run, ``StateT.run',
+   ``ExceptT.bind, ``ExceptT.bindCont, ``ExceptT.pure, ``ExceptT.map, ``ExceptT.mk, ``ExceptT.run, ``ExceptT.lift, ``ExceptT.tryCatch,
+   ``OptionT.bind, ``OptionT.pure, ``OptionT.mk, ``OptionT.run, ``OptionT.lift, ``OptionT.fail,
+   ``ReaderT.bind, ``ReaderT.pure, ``ReaderT.run, ``ReaderT.read, ``modify, ``getModify]
+
 /-- `e` with its `match` unfolded as far as a sparse one. -/
 partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let e := norm e
@@ -494,7 +508,25 @@ where
     if [``or, ``and, ``not, ``Bool.or, ``Bool.and, ``Bool.not].contains c then
       return (← delta? e).map (·.headBeta)
     if let some e' ← unfoldProjInst? e then return some e'.headBeta
+    if plumbing.contains c then
+      let some e' := (← delta? e).map (·.headBeta) | return none
+      -- `throw e >>= f` and `pure a >>= f` are known already
+      if let .const m _ := e'.getAppFn then
+        if let some i ← getMatcherInfo? m then
+          let mut args := e'.getAppArgs
+          for j in [i.getFirstDiscrPos : i.getFirstDiscrPos + i.numDiscrs] do
+            if let some x ← toCtor? args[j]! then args := args.set! j x
+          if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
+      return some e'
     return none
+  /-- The constructor that a step of a `do` is, if it's plain from unfolding it. -/
+  toCtor? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
+    if fuel == 0 then return none
+    let e := norm e
+    let .const c _ := e.getAppFn | return none
+    if (← getEnv).find? c matches some (.ctorInfo _) then return some e
+    let some e' ← unfoldSmall? e | return none
+    toCtor? e' (fuel - 1)
 
 structure Fn where
   name : String
@@ -761,6 +793,8 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       if ← sameStatic st st' then
         modify fun s => { s with recs := s.recs.insert g.toName }
         return g
+  if let some (t, use) := stdOnly.find? fun (t, _) => t.isPrefixOf f then
+    throwError "{t} isn't supported: use {use}, which every language has and whose order is the keys'"
   let eqn ← match ← loopOf? f with
     | some thm => pure thm
     | none => match ← unfolding? f with
@@ -1013,12 +1047,10 @@ def bodyProof (c : PCtx) (fn : Fn) (xs : Array Expr) : MetaM Expr := do
   let motive ← withLocalDeclD `z ty fun z => do mkLambdaFVars #[z] (evT c ρ (qE fn.code) (← mkEnc z))
   transport ty lhs rhs motive eqn p
 
-/-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
-def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
-  let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
-  let mut err := m!"no argument gets smaller"
+/-- The sizes of a function's arguments, and of two at a time. -/
+def sizesOf (fn : Fn) : MetaM (List Expr) := do
   let nat := mkConst ``Nat
-  let sizes ← lambdaTelescope fn.lean fun xs _ => do
+  lambdaTelescope fn.lean fun xs _ => do
     let ms ← xs.toList.filterMapM fun x => do
       let t ← whnf (← inferType x)
       if t.isConstOf ``Nat then return some x
@@ -1027,7 +1059,111 @@ def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
       else if t.isAppOf ``Array then return some (← mkAppM ``Array.size #[x])
       else return none
     let two := ms.flatMap fun a => (ms.filter (· != a)).map fun b => mkApp2 (mkConst ``Nat.add) a b
+    let _ := nat
     (ms ++ two.take 6).mapM fun m => mkLambdaFVars xs m
+
+/-- Functions that call each other: one induction for all of them, on a size of each one's arguments, where of two of the
+same size the one that comes first (or last) is the smaller. `∀ k, P k`, with `P k` their statements for sizes under `k`, and
+each one's size. -/
+def together (c : PCtx) (fns : List Fn) : MetaM (Expr × Expr × List Expr) := do
+  let nat := mkConst ``Nat
+  let sizes ← fns.mapM sizesOf
+  let ns ← fns.mapM fun fn => lambdaTelescope fn.lean fun xs _ => return xs.size
+  let stmts ← fns.mapM (statement c)
+  let mut err := m!"no argument gets smaller"
+  for i in [0 : (sizes.map List.length).foldl max 0] do
+    for up in [true, false] do
+      let s ← saveState
+      try
+        let μs ← (fns.zip sizes).zipIdx.mapM fun ((fn, ms), j) => lambdaTelescope fn.lean fun xs _ => do
+          let m := match ms[min i (ms.length - 1)]? with | some m => m.beta xs | none => mkRawNatLit 0
+          let rank := if up then j else fns.length - 1 - j
+          mkLambdaFVars xs (← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[m, mkNatLit fns.length], mkNatLit rank])
+        let under (k : Expr) : MetaM (List Expr) := ((ns.zip stmts).zip μs).mapM fun ((n, stmt), μ) =>
+          forallBoundedTelescope stmt n fun xs b => do mkForallFVars xs (← mkArrow (← mkAppM ``LT.lt #[μ.beta xs, k]) b)
+        let conj : List Expr → Expr := fun ps => ps.dropLast.foldr (fun p q => mkApp2 (mkConst ``And) p q) ps.getLast!
+        let intro_ (ps hs : List Expr) : MetaM Expr := do
+          let mut pf := hs.getLast!
+          for h in hs.dropLast.reverse do pf ← mkAppM ``And.intro #[h, pf]
+          let _ := ps
+          return pf
+        let rec at_ (pf : Expr) (j m : Nat) : MetaM Expr := do
+          match j, m with
+          | _, 0 | _, 1 => return pf
+          | 0, _ => mkAppM ``And.left #[pf]
+          | j + 1, m + 1 => do at_ (← mkAppM ``And.right #[pf]) j m
+        let P ← withLocalDeclD `k nat fun k => do mkLambdaFVars #[k] (conj (← under k))
+        let zero ← intro_ [] (← ((ns.zip stmts).zip μs).mapM fun ((n, stmt), μ) =>
+          forallBoundedTelescope stmt n fun xs b => do
+            withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkRawNatLit 0]) fun h => do
+              mkLambdaFVars (xs.push h) (← mkAppOptM ``absurd #[none, some b, some h, some (← mkAppM ``Nat.not_lt_zero #[μ.beta xs])]))
+        let succ ← withLocalDeclD `k nat fun k => do
+          withLocalDeclD `ih (P.beta #[k]) fun ih => do
+            let hs ← (((fns.zip ns).zip stmts).zip μs).mapM fun (((fn, n), stmt), μ) =>
+              forallBoundedTelescope stmt n fun xs _ => do
+                withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkApp (mkConst ``Nat.succ) k]) fun h => do
+                  let ihs ← ((ns.zip stmts).zip μs).zipIdx.mapM fun (((n, stmt), μ'), j) =>
+                    forallBoundedTelescope stmt n fun ys _ => do
+                      withLocalDeclD `h' (← mkAppM ``LT.lt #[μ'.beta ys, μ.beta xs]) fun h' => do
+                        mkLambdaFVars (ys.push h') (mkApp (mkAppN (← at_ ih j fns.length) ys)
+                          (← mkAppM ``Nat.lt_of_lt_of_le #[h', ← mkAppM ``Nat.le_of_lt_succ #[h]]))
+                  let rec go (c : PCtx) (is : List Expr) : List (Fn × Expr) → MetaM Expr
+                    | [] => do mkLetFVars is.toArray (← bodyProof c fn xs)
+                    | (g, i) :: r => do
+                      withLetDecl `smaller (← inferType i) i fun x => do
+                        go { c with thms := c.thms.insert g.name (.inr [x]) } (is ++ [x]) r
+                  mkLambdaFVars (xs.push h) (← go c [] (fns.zip ihs))
+            mkLambdaFVars #[k, ih] (← intro_ [] hs)
+        let all ← withLocalDeclD `k nat fun k => do mkLambdaFVars #[k] (mkAppN (mkConst ``Nat.rec [.zero]) #[P, zero, succ, k])
+        let ty ← withLocalDeclD `k nat fun k => do mkForallFVars #[k] (P.beta #[k])
+        return (← instantiateMVars all, ← instantiateMVars ty, μs)
+      catch e => s.restore; err := e.toMessageData
+  throwError "{fns.map (·.name)}: {err}"
+
+/-- The proof for the `j`-th of them, from the theorem `g : ∀ k, P k`. -/
+def oneOf (c : PCtx) (g : Expr) (fns : List Fn) (μs : List Expr) (j : Nat) : MetaM Expr := do
+  let fn := fns[j]!
+  lambdaTelescope fn.lean fun xs _ => do
+    let m := μs[j]!.beta xs
+    let _ := c
+    let mut pf := mkApp g (mkApp (mkConst ``Nat.succ) m)
+    let mut t ← inferType pf
+    for _ in [0:j] do
+      pf ← mkAppM ``And.right #[pf]
+    if j + 1 < fns.length then pf ← mkAppM ``And.left #[pf]
+    t ← inferType pf
+    let _ := t
+    mkLambdaFVars xs (mkApp (mkAppN pf xs) (← mkAppM ``Nat.lt_succ_self #[m]))
+
+partial def callsOf : E → List String
+  | .call f ts => f :: ts.flatMap callsOf
+  | .let_ _ a b => callsOf a ++ callsOf b
+  | .con _ _ ts | .prim _ ts => ts.flatMap callsOf
+  | .case _ s arms => callsOf s ++ arms.flatMap fun (_, b) => callsOf b
+  | .field _ _ s => callsOf s
+  | _ => []
+/-- The functions that call each other with `fn`, in order, with `fn`. -/
+partial def groupOf (fns : Array Fn) : Fn → List Fn := fun fn =>
+  let graph : Std.HashMap String (List String) := .ofList (fns.toList.map fun f => (f.name, (callsOf f.code).eraseDups))
+  let reach (f : String) : Std.HashSet String := Id.run do
+    let mut seen : Std.HashSet String := {}
+    let mut todo := graph.getD f []
+    while !todo.isEmpty do
+      let x := todo.head!
+      todo := todo.tail!
+      unless seen.contains x do
+        seen := seen.insert x
+        todo := graph.getD x [] ++ todo
+    return seen
+  let mine := reach fn.name
+  fns.toList.filter fun g => g.name == fn.name || (mine.contains g.name && (reach g.name).contains fn.name)
+
+/-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
+def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
+  let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let mut err := m!"no argument gets smaller"
+  let nat := mkConst ``Nat
+  let sizes ← sizesOf fn
   for μ in sizes do
     let s ← saveState
     try
@@ -1107,11 +1243,25 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   addDecl <| .defnDecl { name := base ++ `prog, levelParams := [], type := mkConst ``Prog, value := prog
                          hints := .abbrev, safety := .safe }
   let mut c : PCtx := { P := mkConst (base ++ `prog), fns := st.fns, thms := {} }
-  for fn in st.fns do
+  let mut joint : Std.HashMap String (Name × List Fn × List Expr) := {}
+  -- those that call each other wait for the last of them
+  let order := st.fns.toList.flatMap fun fn =>
+    let g := groupOf st.fns fn
+    if g.length == 1 then [fn] else if g.getLast?.map (·.name) == some fn.name then g else []
+  for fn in order do
     -- the limit is for one function, not for the program
     let t0 ← IO.monoMsNow
     let ty ← instantiateMVars (← statement c fn)
-    let pf ← withCurrHeartbeats do instantiateMVars (← proveFn c fn)
+    let group := groupOf st.fns fn
+    if group.length > 1 && !joint.contains fn.name then
+      let (pf, gty, μs) ← withCurrHeartbeats do together c group
+      let n := base ++ .mkSimple s!"{fn.name}_together"
+      withOptions (Elab.async.set · false) do
+        withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := gty, value := pf }
+      for g in group do joint := joint.insert g.name (n, group, μs)
+    let pf ← withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
+      | some (n, group, μs) => oneOf c (mkConst n) group μs (group.findIdx (·.name == fn.name))
+      | none => proveFn c fn)
     let t1 ← IO.monoMsNow
     smallLog s!"{fn.name}: made in {t1 - t0} ms"
     let n := base ++ fn.name.toName

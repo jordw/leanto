@@ -65,7 +65,7 @@ def call (head : String) (args : List String) : String :=
   else head ++ "(\n" ++ ",\n".intercalate (args.map fun a => "    " ++ a.replace "\n" "\n    ") ++ ")"
 
 /-- The record of constructor `k` of a type that has several. -/
-def ctorName (base k : String) : String := let n := typeName k; if base == n || base.endsWith ("." ++ n) then n ++ "Value" else n
+def ctorName (base k : String) : String := let n := typeName k; if base == n || base.endsWith ("." ++ n) || reservedTypes.contains n then n ++ "Value" else n
 def classOf (d : Data) (k : String) : String := s!"{d.base}.{ctorName d.base k}"
 
 /-- The Java of a type; `box`: as an object. -/
