@@ -331,23 +331,29 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
 def qTy (t : Ty) : Expr := toExpr t
 
 /-- For each root `f`: on arguments that hold `f`'s arguments, its code in the language `lang` returns `f`'s
-value. `ok` proves the language's operations; `as` ends the theorem's name. -/
-def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : List Name) : MetaM (List Name) := do
-  let D := mkConst (base ++ `types); let S := mkConst (base ++ `sigs); let P := mkConst (base ++ `prog)
+value. `ok` proves the language's operations; `as` ends the theorem's name. The configuration, and
+that the whole program translates (`hasJS`, which the kernel works out), are declared under
+`base ++ key`, once: languages with one configuration share them. -/
+def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : List Name) (key : Name := .anonymous) : MetaM (List Name) := do
+  let kb := base ++ key
+  let D := mkConst (kb ++ `types); let S := mkConst (kb ++ `sigs); let P := mkConst (base ++ `prog)
   let tSig := mkApp2 (mkConst ``Prod [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty)
-  addDecl <| .defnDecl { name := base ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
-  addDecl <| .defnDecl { name := base ++ `sigs, levelParams := [], type := mkConst ``Sigs, value := toExpr cfg.S, hints := .abbrev, safety := .safe }
-  let C := mkApp3 (mkConst ``Cfg.mk) D S (toExpr cfg.forms)
-  addDecl <| .defnDecl { name := base ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := C, hints := .abbrev, safety := .safe }
-  let C := mkConst (base ++ `cfg)
-  let isSome := mkApp2 (mkConst ``Option.isSome [0]) (mkConst ``JProg) (mkApp2 (mkConst ``toJS) C P)
-  let tt := mkConst ``Bool.true
-  withOptions (Elab.async.set · false) do
-    addDecl <| .thmDecl { name := base ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt
-                          value := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tt }
+  let C := mkConst (kb ++ `cfg)
+  unless (← getEnv).contains (kb ++ `hasJS) do
+    addDecl <| .defnDecl { name := kb ++ `types, levelParams := [], type := mkConst ``Types, value := toExpr cfg.D, hints := .abbrev, safety := .safe }
+    addDecl <| .defnDecl { name := kb ++ `sigs, levelParams := [], type := mkConst ``Sigs, value := toExpr cfg.S, hints := .abbrev, safety := .safe }
+    addDecl <| .defnDecl { name := kb ++ `cfg, levelParams := [], type := mkConst ``Cfg, value := mkApp3 (mkConst ``Cfg.mk) D S (toExpr cfg.forms), hints := .abbrev, safety := .safe }
+    let isSome := mkApp2 (mkConst ``Option.isSome [0]) (mkConst ``JProg) (mkApp2 (mkConst ``toJS) C P)
+    let tt := mkConst ``Bool.true
+    let h0 ← IO.monoMsNow
+    withOptions (Elab.async.set · false) do
+      addDecl <| .thmDecl { name := kb ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt
+                            value := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) tt }
+    smallLog s!"{as}: the whole program translates (hasJS) in {(← IO.monoMsNow) - h0} ms"
   let mut out := []
   for f in st.fns do
     let some (l, _) := st.plain.toList.find? fun (l, n) => n == f.name && roots.contains l | continue
+    let f0 ← IO.monoMsNow
     let (ts, r) := f.sig
     let pf ← withCurrHeartbeats <| lambdaTelescope f.lean fun xs app => do
       let vs ← xs.toList.mapM mkEnc
@@ -355,13 +361,14 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
       let hf := someE tArm (qArm f.params (qE f.code))
       let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
       let hv := mkAppN (mkConst (base ++ f.name.toName)) xs
-      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst lang, mkConst ok, C, P, mkConst (base ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst lang, mkConst ok, C, P, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
         mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
     let n := l ++ as
     withOptions (Elab.async.set · false) do
       withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ← inferType pf, value := pf }
     let axs ← collectAxioms n
     if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then throwError "{n} depends on {a}"
+    smallLog s!"{as}: {f.name} in {(← IO.monoMsNow) - f0} ms"
     out := out ++ [n]
   return out
 
