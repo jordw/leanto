@@ -36,17 +36,15 @@ func (l Chars) IsEmpty() bool { return l.s == "" }
 
 // Head is the first character of l, which is not empty.
 func (l Chars) Head() rune {
-	i := 0
-	if l.room != nil {
-		i = len(l.s) - 1
-	}
-	if c := l.s[i]; c < utf8.RuneSelf {
+	if c := l.s[0]; l.room == nil && c < utf8.RuneSelf {
 		return rune(c)
 	}
 	return l.head()
 }
 
-func (l *Chars) head() rune {
+// head is Head for a character that is not a single byte, or a list that is
+// read from its end.
+func (l Chars) head() rune {
 	if l.room != nil {
 		c, _ := utf8.DecodeLastRuneInString(l.s)
 		return c
@@ -57,7 +55,7 @@ func (l *Chars) head() rune {
 
 // Tail is l without its first character; l is not empty.
 func (l Chars) Tail() Chars {
-	if l.room == nil && len(l.s) > 1 && l.s[0] < utf8.RuneSelf {
+	if l.room == nil && l.next == nil && l.s[0] < utf8.RuneSelf {
 		l.s = l.s[1:]
 		return l
 	}
