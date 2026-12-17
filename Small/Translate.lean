@@ -415,22 +415,21 @@ def csimp? (f : Name) : MetaM (Option Lean.Compiler.CSimp.Entry) := do
     if [`Init, `Std, `Lean].contains (env.header.moduleNames[i.toNat]!).getRoot then return none
   return (Lean.Compiler.CSimp.ext.getState env).map.find? f
 
-/-- `f`'s equation with its body. Lean's own way to it can count down from a number in the body, so a definition that
-isn't recursive has another: its body is equal to it by definition. -/
-def unfolding? (f : Name) : MetaM (Option Name) :=
-  tryCatchRuntimeEx (getUnfoldEqnFor? f (nonRec := true)) fun ex => do
-    let some (.defnInfo d) := (← getEnv).find? f | throw ex
-    if ← isRecursiveDefinition f then throw ex
-    let n := f ++ `small ++ `unfold
-    if (← getEnv).contains n then return some n
-    let us := d.levelParams.map mkLevelParam
-    let (type, value) ← lambdaTelescope d.value fun xs b => do
-      let l := mkAppN (mkConst f us) xs
-      let t ← inferType b
-      let u ← getLevel t
-      return (← mkForallFVars xs (mkApp3 (mkConst ``Eq [u]) t l b), ← mkLambdaFVars xs (mkApp2 (mkConst ``Eq.refl [u]) t l))
-    addDecl <| .thmDecl { name := n, levelParams := d.levelParams, type, value }
-    return some n
+/-- `f`'s equation with its body. A definition that isn't recursive is equal to its body by definition: Lean's own way to
+that equation takes twice as long for each part of an interpolated string, and can count down from a number in the body. -/
+def unfolding? (f : Name) : MetaM (Option Name) := do
+  let some (.defnInfo d) := (← getEnv).find? f | getUnfoldEqnFor? f (nonRec := true)
+  if ← isRecursiveDefinition f then return ← getUnfoldEqnFor? f (nonRec := true)
+  let n := f ++ `small ++ `unfold
+  if (← getEnv).contains n then return some n
+  let us := d.levelParams.map mkLevelParam
+  let (type, value) ← lambdaTelescope d.value fun xs b => do
+    let l := mkAppN (mkConst f us) xs
+    let t ← inferType b
+    let u ← getLevel t
+    return (← mkForallFVars xs (mkApp3 (mkConst ``Eq [u]) t l b), ← mkLambdaFVars xs (mkApp2 (mkConst ``Eq.refl [u]) t l))
+  addDecl <| .thmDecl { name := n, levelParams := d.levelParams, type, value }
+  return some n
 
 /-- An equation for `f` whose right side is a loop: the library's, or the one that a `csimp` theorem gives. -/
 def loopOf? (f : Name) : MetaM (Option Name) := do
@@ -727,9 +726,11 @@ partial def big (forms : Bool) : E → Bool
     (!forms && !(arms.any fun (_, b) => (b matches .con "Bool" _ _)))
   | _ => false
 
-/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. -/
+/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
+would unfold every `++` of a long string to compare it). -/
 def nameFirst (e a : Expr) : MetaM Expr := do
-  let b ← kabstract e a
+  let x := mkFVar (← mkFreshFVarId)
+  let b := (e.replace fun s => if s == a then some x else none).abstract #[x]
   unless b.hasLooseBVars do throwError "no place for{indentExpr a}\nin{indentExpr e}"
   return .letE `v (← inferType a) a b false
 

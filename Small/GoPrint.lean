@@ -518,13 +518,15 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
   | .const x t e :: rest => do
     let s := (← expr c t e).1
     let y ← c.name x
-    let (ls, used) ← tracked x (stmts c r last rest)
+    -- two branches may use a name for values of two types
+    let (ls, used) ← tracked x (stmts { c with tys := (x, t) :: c.tys } r last rest)
     if !used then return lines s!"_ = {s}" ++ ls
     let typed ← c.vague t e
     let ty ← c.go t
     return lines (if typed then s!"var {y} {ty} = {s}" else s!"{y} := {s}") ++ ls
   | .decl x t :: .block b :: rest => do
     let y ← c.name x
+    let c := { c with tys := (x, t) :: c.tys }
     -- nothing follows the block that could be taken for what it declares
     let b ← stmts c r false b
     let (ls, used) ← tracked x (stmts c r last rest)
