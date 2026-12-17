@@ -61,7 +61,7 @@ specs, proofs or proposals.
   not translate a function faithfully, or could not prove the generated
   code computes what the Lean says. The error names the Lean line and the
   construct. Fix the Lean as the message says (for example the
-  workarounds in leanto's `docs/limitations.md`); never work around it in
+  workarounds in leanto's `docs/provable-subset.md`); never work around it in
   host code. This is the *translation* proof, and it is unconditional:
   there is no tested-only output.
 - **Proof-checking failures** (`check`, and the build inside `gen`):

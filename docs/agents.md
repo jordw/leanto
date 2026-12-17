@@ -64,7 +64,7 @@ Rules:
    an expected value by hand.
 7. **Two kinds of failure.** Generation refuses (exit 1, nothing written)
    when Lean cannot be translated faithfully or the translation cannot be
-   proved — fix the Lean at the named line (docs/limitations.md in
+   proved — fix the Lean at the named line (docs/provable-subset.md in
    leanto). Proof checking (`bin/logic check`) fails when a spec has no
    valid proof — fix the proof. The translation proof is unconditional;
    there is no tested-only output and no flag to ask for it.

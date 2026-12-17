@@ -331,9 +331,25 @@ curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh
 ```
 
 For a TypeScript project it generates code into `src/logic/` and adds
-`npm run logic:gen` and `npm run logic:check`; other languages get
-`bin/logic gen` and `bin/logic check`. The [guide](docs/guide.md) covers
-the commands and each language.
+`npm run logic:gen`, `logic:gen-dev`, `logic:check` and `logic:eval`;
+other languages get the same commands through `bin/logic`. Normal
+generation builds the rules, the approved specs in `logic/Specs/` and
+their proofs, and writes the approved specs into the generated
+comments; `gen-dev` regenerates from the rules alone while a proof is
+being repaired (never commit its output as final). Draft specs live in
+`logic/proposals/` -- proved there, but approved only when a person
+moves them into `Specs/`. Init also installs the coding-agent skill at
+`.agents/skills/leanto/SKILL.md` (mirrored for Claude) and a short
+`AGENTS.md`/`CLAUDE.md` block pointing to it. The [guide](docs/guide.md)
+covers each language; [working with coding agents](docs/agents.md)
+covers the propose, prove, approve, generate workflow.
+
+Upgrading a project scaffolded by 0.7: rerun `leanto init` (or
+`./init.sh`) in it. It keeps your Lean sources, specs and proofs,
+updates the scripts it wrote to the `gen`/`gen-dev` pair above, adds
+the `Proposals` library to `lakefile.toml` if it is missing, and
+installs the skill; a locally edited skill or script is kept and
+reported (`--force` restores init's version).
 
 Generated code needs no package: `leanto gen` writes the small runtime it
 calls next to the code.

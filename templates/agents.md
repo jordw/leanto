@@ -31,7 +31,7 @@ a rule or a spec.
   nothing written) when Lean cannot be translated faithfully or the
   translation cannot be proved: fix the Lean at the named line
   (no `Float`, `IO` or `partial def`;
-  https://github.com/jordw/leanto/blob/main/docs/limitations.md).
+  https://github.com/jordw/leanto/blob/main/docs/provable-subset.md).
   *Proof checking* (`lake build`, `{{check}}`) fails when a spec has
   no valid proof: fix the proof in `{{dir}}/Proofs/`.
 - Expected values in host tests come from Lean, not from you:
