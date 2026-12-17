@@ -9,8 +9,8 @@ import type { ActionDesc, Evidence, Response } from "../../gen/ts/Examples/Conse
 import { purchaseAction } from "../../gen/ts/Examples/Consent.ts";
 import { buyWithConsent, type Effects } from "./consent.ts";
 
-const buy = purchaseAction("req_1", "merchant_1", "sku_1", 1000, "USD");
-const bigBuy = purchaseAction("req_1", "merchant_1", "sku_1", 10000, "USD");
+const buy = purchaseAction("req_1", "merchant_1", "sku_1", { val: 1000n }, "USD");
+const bigBuy = purchaseAction("req_1", "merchant_1", "sku_1", { val: 10000n }, "USD");
 
 function scripted(inputs: Response[], performed: ActionDesc[], messages: string[]): Effects {
   const queue = [...inputs];

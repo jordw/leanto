@@ -43,6 +43,7 @@ __pycache__/
 /apps/refund/gen/
 /apps/refund/vectors/refund.json
 /apps/consent/gen/
+/apps/consent/gen-old/
 /apps/consent/vectors/consent.json
 
 # audit probes: regenerate with each audit/<lang> script

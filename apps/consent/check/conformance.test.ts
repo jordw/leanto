@@ -4,7 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ConsentRequestCodec, ResponseCodec, workflowRecorder } from "../gen/ts/Examples/Consent.codec.ts";
+import type { Except } from "../gen/ts/Examples/Consent.ts";
+import { decodeConsentRequest, decodeResponse, encodeResponse, workflowNext, workflowStart, workflowTrace } from "../gen/ts/Examples/Consent.ts";
+
+// decodeT takes JSON text and returns an Except instead of throwing.
+function ok<A>(r: Except<string, A>, where: string): A {
+  assert.equal(r.tag, "ok", `${where}: ${r.tag === "error" ? r.a : ""}`);
+  return (r as { tag: "ok"; a: A }).a;
+}
 
 interface Vector {
   readonly workflow: string;
@@ -17,18 +24,28 @@ const vectors = JSON.parse(readFileSync(new URL("../vectors/consent.json", impor
 test("the generated workflow takes Lean's steps, and records Lean's trace", () => {
   assert.ok(vectors.length >= 8);
   for (const [i, v] of vectors.entries()) {
-    const run = workflowRecorder();
-    let step = run.start(ConsentRequestCodec.decode(v.input));
+    let run = workflowStart(ok(decodeConsentRequest(JSON.stringify(v.input)), `vector ${i}`));
     for (const e of v.steps) {
       if (e.response === null) break;
-      assert.equal(step.tag, "await", `vector ${i}`);
-      if (step.tag !== "await") break;
-      step = run.resume(step.state, ResponseCodec.decode(e.response));
+      assert.equal(run.step.tag, "await", `vector ${i}`);
+      if (run.step.tag !== "await") break;
+      run = workflowNext(run, ok(decodeResponse(JSON.stringify(e.response)), `vector ${i}`));
     }
-    assert.equal(run.text(), JSON.stringify(v), `vector ${i}`);
+    assert.equal(workflowTrace(run), JSON.stringify(v), `vector ${i}`);
   }
 });
 
-test("resume before start is an error", () => {
-  assert.throws(() => workflowRecorder().resume(undefined as never, { tag: "notified" }), /resume before start/);
+// Replaces "resume before start is an error": a run is now a value, so there
+// is no recorder to misuse. What can go wrong instead is bad JSON input, and
+// that comes back as an error value, not a throw.
+test("decoding bad text is an error value, not a throw", () => {
+  const bad = decodeResponse('{"tag":"nope"}');
+  assert.equal(bad.tag, "error");
+  assert.equal(decodeResponse("not json").tag, "error");
+});
+
+test("a response round-trips through its JSON text", () => {
+  const r = ok(decodeResponse('{"tag":"notified"}'), "notified");
+  assert.deepEqual(r, { tag: "notified" });
+  assert.equal(encodeResponse(r), '{"tag":"notified"}');
 });

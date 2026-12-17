@@ -2,9 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import * as rt from "../../gen/ts/runtime.ts";
-import { decideConsent, evidenceSuffices, isConsentText, tierOf } from "../../gen/ts/Examples/Consent.ts";
-import { PolicyCodec, ActionDescCodec, EvidenceCodec, DecisionCodec, TierCodec } from "../../gen/ts/Examples/Consent.codec.ts";
+import * as rt from "../../gen-old/ts/runtime.ts";
+import { decideConsent, evidenceSuffices, isConsentText, tierOf } from "../../gen-old/ts/Examples/Consent.ts";
+import { PolicyCodec, ActionDescCodec, EvidenceCodec, DecisionCodec, TierCodec } from "../../gen-old/ts/Examples/Consent.codec.ts";
 
 interface Vector { readonly fn: string; readonly args: readonly rt.Json[]; readonly result: rt.Json }
 
