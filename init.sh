@@ -19,9 +19,9 @@
 set -eu
 ref=v0.7.3                          # the release this script belongs to
 toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
-dir=logic yes=false force=false path= prev=
+dir=logic yes=false force=false path= prev= ref_given=false
 for a in "$@"; do
-  case "$prev" in --dir) dir=$a;; --ref) ref=$a;; --leanto-path) path=$a;; esac
+  case "$prev" in --dir) dir=$a;; --ref) ref=$a; ref_given=true;; --leanto-path) path=$a;; esac
   case "$a" in --yes|-y) yes=true;; --force) force=true;;
     -h|--help) echo "init.sh [--yes] [--dir d] [--ref r] [--leanto-path p] [--force] [leanto init options]"
       echo "(the comments at the top of init.sh explain; leanto init --help lists its options)"; exit 0;; esac
@@ -149,9 +149,33 @@ echo "$toolchain" > "$dir/lean-toolchain"
 if [ -f "$dir/lakefile.toml" ] && ! grep -q '^name = "leanto"' "$dir/lakefile.toml" && ! $force; then
   die "$dir/lakefile.toml exists and does not require leanto (--force replaces it)"
 fi
+rewrote_require=false
 if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.toml"; then
   src=$(require_src)
   printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
+elif [ -n "$path" ] || $ref_given; then
+  # an explicit --ref/--leanto-path on an existing host is an upgrade:
+  # point its [[require]] at the requested leanto (a plain rerun keeps
+  # the host's pin). Without this the old leanto-init would run again.
+  src=$(require_src)
+  reqtmp=$(mktemp -d) || die "mktemp failed"
+  printf '%s\n' "$src" > "$reqtmp/src"
+  awk -v srcfile="$reqtmp/src" '
+    /^\[\[require\]\]/ { req = 1; skipped = 0 }
+    /^\[/ && !/^\[\[require\]\]/ { req = 0 }
+    req && skipped == 0 && /^name = "leanto"/ {
+      print
+      while ((getline line < srcfile) > 0) print line
+      close(srcfile)
+      skipped = 1
+      next
+    }
+    skipped && req { next }
+    { print }' "$dir/lakefile.toml" > "$reqtmp/lakefile.toml" \
+    && mv "$reqtmp/lakefile.toml" "$dir/lakefile.toml"
+  rm -rf "$reqtmp"
+  rewrote_require=true
+  echo "init.sh: updated the leanto requirement in $dir/lakefile.toml (explicit --ref/--leanto-path)"
 fi
 # a lakefile that requires leanto from an absolute path (this run's, or an
 # earlier one) builds on this machine only (leanto init warns the same way)
@@ -162,6 +186,7 @@ case "$lfpath" in /*) echo "init.sh: warning: lakefile.toml requires leanto from
 
 # 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
 cd "$dir"
+if $rewrote_require; then (cd "$dir" && lake update leanto >/dev/null 2>&1) || true; fi
 lake env true >/dev/null 2>&1 || true    # clones leanto (git), writes the manifest
 echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
 lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
