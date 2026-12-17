@@ -26,53 +26,66 @@ else
   bin/release > "$scratch/bin-release.log" 2>&1 || { tail -n 30 "$scratch/bin-release.log"; fail "bin/release failed"; }
 fi
 version="${GITHUB_REF_NAME#v}"
-for p in linux-arm64 darwin-arm64; do
-  cp "dist/leanto-$version-linux-x64.tar.gz" "dist/leanto-$version-$p.tar.gz"
+src_tarball=$(ls dist/leanto-$version-*.tar.gz | head -n 1)
+[ -n "$src_tarball" ] || fail "no dist/leanto-$version-*.tar.gz from bin/release"
+for p in linux-x64 linux-arm64 darwin-arm64; do
+  [ "dist/leanto-$version-$p.tar.gz" = "$src_tarball" ] || cp "$src_tarball" "dist/leanto-$version-$p.tar.gz"
 done
 ls dist
 
-extract() { # extract <job> <step-name...> : print the run blocks, one file per step
-  python3 - "$1" "$2" "$scratch" <<'PY'
+PYBIN=$(command -v python3 || command -v python)
+extract() { # extract <job> <step-names joined by |>: write one .sh per step, print filenames
+  "$PYBIN" - "$1" "$2" "$scratch" <<'PYEOF'
 import re, sys, pathlib
 job, want, scratch = sys.argv[1], sys.argv[2].split("|"), pathlib.Path(sys.argv[3])
 lines = pathlib.Path(".github/workflows/release.yml").read_text().splitlines()
-# job span: from "  <job>:" to the next job at the same indent
 start = next(i for i, l in enumerate(lines) if l == f"  {job}:")
-end = next((i for i in range(start + 1, len(lines)) if re.match(r"^  [a-z-]+:\s*$", lines[i]) or lines[i].startswith("jobs:")), len(lines))
-steps, cur, block = {}, None, None
+end = next((i for i in range(start + 1, len(lines)) if re.match(r"^  [a-z-]+:\s*$", lines[i])), len(lines))
+steps, cur, buf = {}, None, None
+def flush():
+    global cur, buf
+    if cur is not None and buf is not None: steps[cur] = buf
+    buf = None
 for l in lines[start:end]:
     m = re.match(r"^      - name: (.*)$", l)
     if m:
-        if cur and block is not None: steps[cur] = block
-        cur, block = m.group(1).strip(), None
+        flush()
+        cur = m.group(1).strip()
         continue
-    m = re.match(r"^        run: \|$", l)
-    if m and cur: block = []
-    elif block is not None:
-        if l.strip() == "" : block.append("")
-        elif l.startswith("          "): block.append(l[10:])
+    m = re.match(r"^        run: (.*)$", l)
+    if m and cur is not None:
+        if m.group(1).strip() == "|":
+            buf = []
         else:
-            steps[cur] = block; cur, block = None, None
-if cur and block is not None: steps[cur] = block
+            steps[cur] = [m.group(1).strip()]
+            buf = None
+        continue
+    if buf is not None:
+        if l.strip() == "":
+            buf.append("")
+        elif l.startswith("          "):
+            buf.append(l[10:])
+        else:
+            flush()
+            cur = None
+flush()
 scratch.mkdir(parents=True, exist_ok=True)
 for name in want:
     if name not in steps: sys.exit(f"step not found in {job}: {name} (have: {sorted(steps)})")
     n = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-")
     (scratch / f"{job}-{n}.sh").write_text("\n".join(steps[name]) + "\n")
     print(f"{job}-{n}.sh")
-PY
+PYEOF
 }
 
 run_steps() { # run_steps <job> <step names...>: run each extracted block, honouring GITHUB_ENV
   job=$1; shift
   names=$(printf '%s|' "$@")
-  for f in $(extract "$job" "${names%|*}" 2>/dev/null || extract "$job" "$names"); do :; done
-  # extract prints one filename per line; iterate properly:
   extract "$job" "${names%|*}" > "$scratch/$job-steps.txt"
   while IFS= read -r f; do
     stepfile="$scratch/$f"
     case "$f" in
-      *Publish-GitHub-release*|*Publish-the-GitHub-release*)
+      *Publish-the-GitHub-release*)
         echo "== rehearse: publish step NOT run; it would run:"
         echo "   gh release create \"$GITHUB_REF_NAME\" dist/*.tar.gz dist/SHA256SUMS --title \"leanto $version\" --notes-file notes.md --verify-tag"
         continue ;;
