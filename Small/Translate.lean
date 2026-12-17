@@ -1,5 +1,6 @@
 import Lean
-import Small.Lib
+import Small.Strings
+import Small.ForIn
 /-!
 # Translate and prove (trial, step 1)
 
@@ -24,8 +25,8 @@ partial def norm (e : Expr) : Expr :=
   let e := e.consumeMData
   let f := e.getAppFn
   if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
-  -- a local function (`do` makes them) is written where it is used
-  else if e.isLet && e.letType!.isForall then norm (e.letBody!.instantiate1 e.letValue!)
+  -- a local function (`do` makes them), or a condition, is written where it is used
+  else if e.isLet && (e.letType!.isForall || e.letType!.isSort) then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
 
 /-- From `p : m b` and `h : a = b`, `m a`. The kernel checks it. -/
@@ -179,7 +180,7 @@ def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     let .forallE _ d _ _ ← whnf (← inferType f) | throwError "sparse casesOn {c}"
     let .forallE _ p _ _ ← whnf d | throwError "sparse casesOn {c}"
     return mkApp f (.lam `h p dflt .default)
-  let xT ← inferType args[m]!
+  let xT ← whnf (← inferType args[m]!)
   let alts ← iv.ctors.toArray.mapM fun cn => do
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     forallBoundedTelescope (← instantiateForall (cv.instantiateTypeLevelParams xT.getAppFn.constLevels!) (args.extract 0 iv.numParams)) cv.numFields fun ys _ => do
@@ -202,6 +203,15 @@ def unsparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
     (args.extract 0 iv.numParams ++ #[motive, args[m]!] ++ rfls)
   let _ := ls
   return some (cases args[m]!, pf)
+
+/-- A structure of functions, like a `Workflow`. -/
+def holdsFunctions (t : Expr) : MetaM Bool := do
+  let .const c us := t.getAppFn | return false
+  unless isStructure (← getEnv) c && !(← isProp t) do return false
+  let some (.ctorInfo cv) := (← getEnv).find? (getStructureCtor (← getEnv) c).name | return false
+  forallTelescope (← instantiateForall (cv.instantiateTypeLevelParams us) t.getAppArgs) fun ys _ => do
+    let ds ← dataOf cv.name ys.toList
+    return !ds.isEmpty && (← ds.allM fun y => return (← whnf (← inferType y)).isForall)
 
 def primAt (op : Op) (as : List Expr) (inst : Option Expr) : View :=
   .prim op as (mkAppN (mkConst (`Small.Op ++ (opName op ++ "_ok").toName)) (as.toArray ++ inst.toArray))
@@ -299,7 +309,7 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let tyArg ← if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
     else pure none
-  for (h', ty, thm) in asOp do
+  for (h', ty, thm) in asOp ++ Str.table ++ For.table do
     unless h' == h do continue
     if ty.isSome && tyArg.bind (·.getAppFn.constName?) != ty then continue
     if let some r ← by_ thm then return some r
@@ -321,13 +331,22 @@ partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let e := norm e
   let .const c _ := e.getAppFn | return none
   if let some r ← asOp? e then return some r
+  -- an operation stays as it is: its unfolding could count down from a big number
+  if (← op? c e.getAppArgs).isSome then return none
   if let some x ← toVar? e then return some (x, ← mkEqRefl x)
   -- a field of a value that is written out is that field
   if let some pi ← getProjectionFnInfo? c then
     if !pi.fromClass && e.getAppNumArgs == pi.numParams + 1 then
       let x := norm e.appArg!
+      let x ← if ← holdsFunctions (← whnf (← inferType x)) then whnf x else pure x
       if x.isAppOf pi.ctorName then
         let y := x.getAppArgs[pi.numParams + pi.i]!
+        return some (y, ← mkEqRefl y)
+    if !pi.fromClass && e.getAppNumArgs > pi.numParams + 1 then
+      let args := e.getAppArgs
+      let x ← whnf args[pi.numParams]!
+      if x.isAppOf pi.ctorName then
+        let y := x.getAppArgs[pi.numParams + pi.i]!.beta (args.extract (pi.numParams + 1) args.size)
         return some (y, ← mkEqRefl y)
   -- an instance's method, when what it stands for has an equation
   if (← op? c e.getAppArgs).isNone && (← arrOp? c e.getAppArgs).isNone then
@@ -341,7 +360,7 @@ partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
 /-- The arguments of a call that stay in the code: not types, instances, proofs or functions. -/
 def isStatic (a : Expr) : MetaM Bool := do
   let t ← whnf (← inferType a)
-  return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome
+  return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome || (← holdsFunctions t)
 
 /-- `@[csimp] theorem : @f = @g`, Lean's own way to say that `g` is the `f` to run, on a function that is not the library's. -/
 def csimp? (f : Name) : MetaM (Option Lean.Compiler.CSimp.Entry) := do
@@ -349,6 +368,23 @@ def csimp? (f : Name) : MetaM (Option Lean.Compiler.CSimp.Entry) := do
   if let some i := env.getModuleIdxFor? f then
     if [`Init, `Std, `Lean].contains (env.header.moduleNames[i.toNat]!).getRoot then return none
   return (Lean.Compiler.CSimp.ext.getState env).map.find? f
+
+/-- `f`'s equation with its body. Lean's own way to it can count down from a number in the body, so a definition that
+isn't recursive has another: its body is equal to it by definition. -/
+def unfolding? (f : Name) : MetaM (Option Name) :=
+  tryCatchRuntimeEx (getUnfoldEqnFor? f (nonRec := true)) fun ex => do
+    let some (.defnInfo d) := (← getEnv).find? f | throw ex
+    if ← isRecursiveDefinition f then throw ex
+    let n := f ++ `small ++ `unfold
+    if (← getEnv).contains n then return some n
+    let us := d.levelParams.map mkLevelParam
+    let (type, value) ← lambdaTelescope d.value fun xs b => do
+      let l := mkAppN (mkConst f us) xs
+      let t ← inferType b
+      let u ← getLevel t
+      return (← mkForallFVars xs (mkApp3 (mkConst ``Eq [u]) t l b), ← mkLambdaFVars xs (mkApp2 (mkConst ``Eq.refl [u]) t l))
+    addDecl <| .thmDecl { name := n, levelParams := d.levelParams, type, value }
+    return some n
 
 /-- An equation for `f` whose right side is a loop: the library's, or the one that a `csimp` theorem gives. -/
 def loopOf? (f : Name) : MetaM (Option Name) := do
@@ -727,7 +763,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
         return g
   let eqn ← match ← loopOf? f with
     | some thm => pure thm
-    | none => match ← getUnfoldEqnFor? f (nonRec := true) with
+    | none => match ← unfolding? f with
       | some thm => pure thm
       | none => throwError "no unfolding theorem for {f}"
   -- abstract the captures and the dynamic arguments
@@ -753,13 +789,16 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   withLocalDeclsDND (dynNames.zip tys) fun ys => do
     let all := fill st ys
     let app ← mkAppOptM f (all.map some)
-    let thm ← mkAppOptM eqn (all.map some)
+    -- the equation may be about the function before its last arguments
+    let k ← forallTelescope (← inferType (← mkConstWithFreshMVarLevels eqn)) fun zs _ => return min zs.size all.size
+    let mut thm ← mkAppOptM eqn ((all.extract 0 k).map some)
+    for a in all.extract k all.size do thm ← mkCongrFun thm a
     let some (_, _, rhs) := (← instantiateMVars (← inferType thm)).eq? | throwError "unfolding theorem of {f}"
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
     modify fun s => { s with stack := (f, st, g, caps) :: s.stack }
-    let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) rhs.headBeta
+    let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) (norm rhs)
     modify fun s => { s with stack := old }
     for y in caps ++ ys do regTy (← inferType y)
     regTy (← inferType app)
@@ -813,16 +852,19 @@ mutual
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   let e := norm (← instantiateMVars e)
   let ve ← mkEnc e
+  -- `e` through its equation `h : e = e'`
+  let through (e' h : Expr) : MetaM Expr := do
+    let p ← prove c ρ t e'
+    let motive ← withLocalDeclD `z (← inferType e) fun z => do mkLambdaFVars #[z] (evT c ρ (qE t) (← mkEnc z))
+    transport (← inferType e) e e' motive h p
+  if (t matches .var _ | .lit _) && e.isApp then
+    if let some (e', h) ← toSparse? e then return ← through e' h
   match t with
   | .var x => return mkAppN (mkConst ``Ev.var) #[c.P, ρ, mkStrLit x, ve,
       rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) ve)]
   | .lit v => return mkApp3 (mkConst ``Ev.lit) c.P ρ (qV v)
   | _ =>
-  if let some (e', h) ← toSparse? e then
-    -- `h : e = e'`
-    let p ← prove c ρ t e'
-    let motive ← withLocalDeclD `z (← inferType e) fun z => do mkLambdaFVars #[z] (evT c ρ (qE t) (← mkEnc z))
-    return ← transport (← inferType e) e e' motive h p
+  if let some (e', h) ← toSparse? e then return ← through e' h
   let v ← view e
   if let .let_ x _ tb := t then unless v matches .let_ .. do
     -- a part that gen named first
@@ -884,7 +926,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
         return mkCase c ty ρ (qE s) cv.cidx vs arms ve hs hb
     let .const k ls := app.getAppFn | unreachable!
     let some (.inductInfo iv) := (← getEnv).find? k.getPrefix | unreachable!
-    let xT ← inferType x
+    let xT ← whnf (← inferType x)
     let motive ← withLocalDeclD `y xT fun y => do
       mkLambdaFVars #[y] (← mkArrow (← mkEq x y) (← mkArrow (evT c ρ (qE s) (← mkEnc y))
         (evT c ρ (qE t) (← mkEnc (mkAppN app.getAppFn (args.set! m y))))))
