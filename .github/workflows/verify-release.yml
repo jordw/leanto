@@ -1,11 +1,10 @@
-# Install a published leanto release from its real tag, in every language, the
-# way a user does: bin/verify-release (docs/releasing.md, step 8), in the dev
-# image, with every toolchain. Run it by hand after a release:
+# Install a published leanto release from its real tag, the way a user does:
+# bin/verify-release (docs/releasing.md), in the dev image. Run it by hand after a release:
 #   gh workflow run verify-release.yml -f version=0.4.0
 # It needs no secrets, publishes nothing, and gates nothing: no push or
 # schedule runs it (slow.yml's weekly `release-tags` job runs
 # bin/verify-release on the latest tag; this workflow runs any version).
-# A failure names the language and the step (its log is in the run's output).
+# A failure names the step (its log is in the run's output).
 name: verify-release
 
 on:
@@ -36,14 +35,8 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      - name: Install the release from its tag, every language (bin/verify-release)
+      - name: Install the release from its tag (bin/verify-release)
         timeout-minutes: 45
         env:
           VERSION: ${{ inputs.version }}
-          # passed through so a missing PyPI or RubyGems version fails (not
-          # skips) once trusted publishing is enabled, as in release.yml
-          PYPI_TRUSTED_PUBLISHING: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
-          RUBYGEMS_TRUSTED_PUBLISHING: ${{ vars.RUBYGEMS_TRUSTED_PUBLISHING }}
-          # likewise for crates.io (leanto-runtime)
-          CRATES_TRUSTED_PUBLISHING: ${{ vars.CRATES_TRUSTED_PUBLISHING }}
         run: bin/dev bin/verify-release "$VERSION" --strict

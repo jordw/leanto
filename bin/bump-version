@@ -5,9 +5,8 @@
 #   bin/bump-version --check 0.3.0   change nothing: list each line it would
 #                                    change, and exit 1 if a place is missed
 #
-# The places are PLACES below (the version leanto, each runtime and each
-# manifest name, which leanto checks when it builds; the install snippets in
-# the docs). Generated code is not committed (leanto gen writes it), so a bump
+# The places are PLACES below (the version leanto checks when it builds, and
+# the install snippets). Generated code is not committed (leanto gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
 # version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports, proposals,
 # design.md's survey of other tools, whose versions are theirs), or --check (and
@@ -30,38 +29,17 @@ cd "$root"
 # The version is in each of these (each must change).
 PLACES='lakefile.toml
 Leanto/Host.lean
-runtime/ts/runtime.ts
-runtime/ts/package.json
-runtime/ts/README.md
-runtime/go/rt/rt.go
-runtime/rs/rt.rs
-runtime/rs/Cargo.toml
-runtime/rs/README.md
-runtime/py/leanto_rt/__init__.py
-runtime/py/pyproject.toml
-runtime/py/README.md
-runtime/rb/lib/leanto/runtime.rb
-runtime/rb/leanto-runtime.gemspec
-runtime/rb/README.md
-runtime/java/leanto/rt/Rt.java
-runtime/java/pom.xml
 README.md
-docs/guide.md
-docs/typescript.md
-docs/python.md
-docs/go.md
-docs/java.md
-docs/ruby.md
 init.sh'
 
 # Never changed: the version here is history (docs/releasing.md's example version and its one-off notes;
 # test inputs, such as tests/init/run.sh's tag in a scratch repository;
-# bin/crates-upload's docstring, which records the 0.6.0 re-packaging
-# measurement that is its reason to exist),
+# runtime/, the reference source the runtime models quote, no longer shipped
+# as packages),
 # or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 bin/bump-version
-bin/crates-upload
+runtime/*
 docs/findings.md
 docs/archive/*
 docs/releasing.md
@@ -76,22 +54,7 @@ tests/init/run.sh'
 # TSPackage.lean) and the other manifests. @V@ is the version, @ID@ its
 # identifier form (0_3_0). A manifest left at some other version fails here.
 REQUIRED='lakefile.toml|version = "@V@"
-Leanto/Host.lean|def version : String := "@V@"
-runtime/ts/runtime.ts|export const VERSION = "@V@";
-runtime/ts/package.json|"version": "@V@",
-runtime/go/rt/rt.go|const Version = "@V@"
-runtime/go/rt/rt.go|const Version_@ID@ = Version
-runtime/rs/rt.rs|pub const VERSION: &str = "@V@";
-runtime/rs/rt.rs|pub const VERSION_@ID@: &str = VERSION;
-runtime/rs/Cargo.toml|version = "@V@"
-runtime/py/leanto_rt/__init__.py|VERSION: Final = "@V@"
-runtime/py/leanto_rt/__init__.py|def require_version(generated_by: Literal["@V@"]) -> None:
-runtime/py/pyproject.toml|version = "@V@"
-runtime/rb/lib/leanto/runtime.rb|VERSION = "@V@"
-runtime/rb/leanto-runtime.gemspec|s.version = "@V@"
-runtime/java/leanto/rt/Rt.java|public static final String VERSION = "@V@";
-runtime/java/leanto/rt/Rt.java|public static final String VERSION_@ID@ = VERSION;
-runtime/java/pom.xml|<version>@V@</version>'
+Leanto/Host.lean|def version : String := "@V@"'
 
 usage() { echo "usage: bin/bump-version [--check] <major.minor.patch>" >&2; exit 2; }
 check=false

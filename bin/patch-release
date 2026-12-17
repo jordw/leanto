@@ -3,8 +3,8 @@
 # release-<version> from the latest v* tag, cherry-pick the given commits onto
 # it, bump the version, commit "Release <version>", run
 # bin/test --update and bin/test --stamp, push the release branch, tag the
-# stamped commit v<version> and push the tag, watch the release workflow, ask
-# JitPack to build the tag, check every install (bin/verify-release), and merge
+# stamped commit v<version> and push the tag, watch the release workflow,
+# check the release (bin/verify-release), and merge
 # the branch into main. main is merged locally and not pushed: whoever lands
 # the release pushes it (AGENTS.md; the merge needs a stamp of its own).
 #
@@ -37,19 +37,17 @@
 #   tag        git tag -a v<version> on the stamped commit, pushed (the release run starts)
 #   watch      the release workflow's run for the tag, until it ends
 #              (gh run watch --exit-status; environment approvals are given in GitHub)
-#   jitpack    JitPack builds the tag (the first request starts the build; up to 20 minutes)
-#   verify     bin/dev bin/verify-release <version> (every install, from the tag; a
-#              registry not enabled yet, PyPI or RubyGems, is a skip, not a failure)
+#   verify     bin/dev bin/verify-release <version> (the binary, and a Lake project
+#              requiring leanto at the tag)
 #   merge      git switch main; git merge --no-ff release-<version> (local)
 #
-# A person does what this cannot: approve the environment gates of the release
-# run (npm, crates, pypi, rubygems), and push main after the merge, once it is
+# A person does what this cannot: push main after the merge, once it is
 # stamped (the merge's own message says whether it is).
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 2
-STEPS="check fetch cut pick bump commit update stamp push tag watch jitpack verify merge"
+STEPS="check fetch cut pick bump commit update stamp push tag watch verify merge"
 
 usage() { sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 
@@ -227,27 +225,9 @@ s_watch() {
   note="release run $id passed"
 }
 
-s_jitpack() {
-  local base="https://jitpack.io/com/github/jordw/leanto/v$V" code="" i log
-  if [ "$dry" = 1 ]; then note="dry run: would ask JitPack to build v$V"; return 0; fi
-  for i in $(seq 1 20); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$base/leanto-v$V.pom" || true)"
-    [ "$code" = 200 ] && break
-    sleep 60
-  done
-  [ "$code" = 200 ] || { echo "JitPack has not built v$V (last answer: ${code:-none}); its log: $base/build.log" >&2; return 1; }
-  log="$(curl -s --max-time 120 "$base/build.log" || true)"
-  if printf '%s' "$log" | grep -q 'BUILD FAILURE'; then
-    echo "JitPack's build of v$V failed: $base/build.log" >&2; return 1
-  fi
-  note="JitPack serves v$V"
-}
-
 s_verify() {
-  if [ "$dry" = 1 ]; then note="dry run: would verify every install of $V from its tag"; return 0; fi
-  # not --strict: it fails on the PyPI and RubyGems skips while those registries
-  # are not enabled (once every install passed and the step failed on them)
-  if ! bin/dev bin/verify-release "$V" > "$logdir/verify.log" 2>&1; then
+  if [ "$dry" = 1 ]; then note="dry run: would verify the $V release from its tag"; return 0; fi
+  if ! bin/dev bin/verify-release --strict "$V" > "$logdir/verify.log" 2>&1; then
     tail -n 40 "$logdir/verify.log" >&2
     echo "bin/verify-release failed: the full log is $logdir/verify.log" >&2; return 1
   fi

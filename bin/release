@@ -3,16 +3,6 @@
 #   bin/release            in the dev container: dist/leanto-<version>-linux-<arch>.tar.gz
 #   bin/release --native   with this machine's elan/lake: dist/leanto-<version>-<os>-<arch>.tar.gz
 #                          (e.g. darwin-arm64 on a Mac; needs elan installed)
-# In the dev container it also packs the TypeScript runtime as the npm package
-# @leanto/runtime (runtime/ts/package.json): dist/leanto-runtime-<version>.tgz
-# (runtime/ts/pack.sh; the release workflow publishes it to npm).
-# and the Python runtime as the PyPI package leanto-runtime (runtime/py/pack.sh):
-# dist/leanto_runtime-<version>.tar.gz and dist/leanto_runtime-<version>-py3-none-any.whl
-# (the release workflow publishes them to PyPI, once that is enabled), the
-# Ruby runtime as the RubyGems package leanto-runtime (runtime/rb/pack.sh):
-# dist/leanto-runtime-<version>.gem (published to RubyGems, once enabled), and
-# the Rust runtime as the crates.io package leanto-runtime (cargo package):
-# dist/leanto-runtime-<version>.crate (published to crates.io, once enabled).
 # The tarball holds bin/leanto (statically linked: libc only), the runtimes
 # (embedded in it), LICENSE, lean-toolchain and README.txt. It does not hold
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
@@ -34,37 +24,6 @@ run lake build leanto >/dev/null
 out="$(run "$here/.lake/build/bin/leanto" --version)"
 case "$out" in "leanto $version "*) ;; *)
   echo "leanto --version says '$out', lakefile.toml says $version: update Leanto/Host.lean" >&2; exit 1;; esac
-# the TypeScript runtime's npm package: its version is leanto's (checked when
-# leanto is compiled, Leanto/Backend/TSPackage.lean); built in the dev
-# container only (tsc, npm), so not with --native
-if ! $native; then
-  mkdir -p dist
-  tgz="$(run sh /work/runtime/ts/pack.sh /work/dist)"
-  [ "$tgz" = "/work/dist/leanto-runtime-$version.tgz" ] || {
-    echo "runtime/ts/pack.sh wrote $tgz, expected dist/leanto-runtime-$version.tgz" >&2; exit 1; }
-  echo "dist/leanto-runtime-$version.tgz"
-  # the PyPI package: an sdist and a wheel (runtime/py/pack.sh checks them with twine)
-  pypi="$(run sh /work/runtime/py/pack.sh /work/dist)"
-  for f in "leanto_runtime-$version.tar.gz" "leanto_runtime-$version-py3-none-any.whl"; do
-    echo "$pypi" | grep -qxF "/work/dist/$f" || {
-      echo "runtime/py/pack.sh wrote '$pypi', expected dist/$f" >&2; exit 1; }
-    echo "dist/$f"
-  done
-  # the RubyGems package: one .gem (runtime/rb/pack.sh)
-  rubygems_gem="$(run sh /work/runtime/rb/pack.sh /work/dist)"
-  [ "$rubygems_gem" = "/work/dist/leanto-runtime-$version.gem" ] || {
-    echo "runtime/rb/pack.sh wrote $rubygems_gem, expected dist/leanto-runtime-$version.gem" >&2; exit 1; }
-  echo "dist/leanto-runtime-$version.gem"
-  # the crates.io package: the .crate cargo package writes (it verifies by
-  # building, needs the num-* crates, so no --offline here; the release
-  # workflow's linux job has network)
-  run cargo package --allow-dirty --exclude-lockfile \
-    --target-dir "$here/.lake/crate-package" --manifest-path "$here/runtime/rs/Cargo.toml" >/dev/null
-  crate=".lake/crate-package/package/leanto-runtime-$version.crate"
-  [ -f "$crate" ] || { echo "cargo package wrote no $crate" >&2; exit 1; }
-  cp "$crate" dist/
-  echo "dist/leanto-runtime-$version.crate"
-fi
 os="$(run uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(run uname -m)"
 case "$arch" in x86_64|amd64) arch=x64;; aarch64|arm64) arch=arm64;; esac
@@ -103,9 +62,8 @@ Run it in the host Lean project's directory, or pass --root <dir>:
 It reads the project's build output (.lake/build/lib/lean, and each package
 in lake-manifest.json) and Init/Std/Lean from \`lean --print-prefix\` run in
 the project (or LEAN_SYSROOT). Generated code comes with its runtime file
-next to it, so there is no package to install; for TypeScript,
-\`gen --to ts --ts-runtime package\` imports the npm package @leanto/runtime
-instead (install exactly version $version).
+next to it, so there is no package to install. leanto gen --help lists the
+options.
 EOF
 
 # smoke test: the staged binary against tests/host, outside Lake, must

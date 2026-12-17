@@ -1,50 +1,23 @@
 #!/usr/bin/env bash
-# Install a published leanto release from its real tag, in every language, the
-# way a user does (docs/releasing.md, step 8), and check the version each
-# install prints:
-#   bin/verify-release <version> [--only ts,go,rs,py,rb,java,lake] [--strict]
+# Install a published leanto release from its real tag, the way a user does
+# (docs/releasing.md), and check the version it reports:
+#   bin/verify-release <version> [--only lake] [--strict]
 #
 #   binary  the release's binary tarball for this platform, checked against
 #           SHA256SUMS; its `leanto --version`. Always run.
-#   ts      the release's npm tarball (leanto-runtime-<v>.tgz, checksum
-#           verified; npm installs that very file), then @leanto/runtime@<v>
-#           from npm when it is published
-#   go      module github.com/jordw/leanto/runtime/go at the tag runtime/go/v<v>
-#   rs      leanto-runtime as a Cargo git dependency at the tag v<v>, then
-#           leanto-runtime=<v> from crates.io when it is published there
-#   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+), then
-#           leanto-runtime==<v> from PyPI when it is published there
-#   rb      leanto-runtime from git at the tag v<v> (Bundler), then
-#           leanto-runtime <v> from RubyGems when it is published there
-#   java    the runtime's jar from JitPack, com.github.jordw:leanto:v<v>
 #   lake    a host Lake project requiring leanto at the tag v<v>, with the
 #           lean-toolchain of the release's tarball
 #
-# Every install runs in an empty directory under mktemp -d, with no checkout
-# of leanto around, and prints the version it installed: it must be <version>.
-# Nothing is skipped silently. A language whose toolchain is missing is
-# SKIPPED and says why; so is an install that does not apply (npm, when
-# @leanto/runtime@<version> is not on npm; PyPI, when leanto-runtime==<version>
-# is not -- unless PYPI_TRUSTED_PUBLISHING=enabled in the environment, as
-# release.yml's repository variable sets for the workflow: then a missing
-# PyPI version fails instead of skipping, because publishing was supposed
-# to happen). --strict makes any skip a failure. The PyPI files are also
-# checked, byte for byte, against the release's SHA256SUMS before the
-# install from PyPI is trusted.
-# A failure names the language and the step it failed in, and prints the end
-# of that step's log. Exit status: 0 when nothing failed (and, with --strict,
-# nothing was skipped); 1 otherwise; 2 for bad arguments.
-#
-# Run it in the dev image, which has every toolchain (bin/dev
-# bin/verify-release 0.4.0), or on a bare machine, where the languages whose
-# tools are missing are SKIPPED. The image sets GOPROXY=off and GOFLAGS=-mod=mod;
-# the Go step resets them to Go's defaults, as a user has them. Maven is not
-# in the image, so the Java step fetches the jar from JitPack at the URL Maven
-# would use (docs/releasing.md, step 8, shows the Maven form).
+# 0.8 ships no runtime packages (generated code carries its runtime), so there
+# is nothing else to install. Every install runs in an empty directory under
+# mktemp -d, with no checkout of leanto around. A step whose tools are missing
+# is SKIPPED and says why; --strict makes a skip a failure. Exit status: 0 when
+# nothing failed; 1 otherwise; 2 for bad arguments. Run it in the dev image
+# (bin/dev bin/verify-release 0.8.0) or on a bare machine.
 set -euo pipefail
 
 usage() {
-  echo "usage: bin/verify-release <version> [--only ts,go,rs,py,rb,java,lake] [--strict]" >&2
+  echo "usage: bin/verify-release <version> [--only lake] [--strict]" >&2
   exit 2
 }
 
@@ -66,7 +39,7 @@ if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "bin/verify-release: '$version' is not a version (X.Y.Z)" >&2; exit 2
 fi
 
-all="ts go rs py rb java lake"
+all="lake"
 langs="$all"
 if [ -n "$only" ]; then
   langs=""
@@ -87,8 +60,6 @@ case "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; esac
 tag="v$version"
 asset="leanto-$version-$os-$arch.tar.gz"
 base="https://github.com/jordw/leanto/releases/download/$tag"
-# the Go module tag's identifier form (rt.Version_0_4_0, leanto_runtime::VERSION_0_4_0)
-ident="$(echo "$version" | tr . _)"
 
 for t in curl tar awk; do
   command -v "$t" >/dev/null 2>&1 || die "$t is needed to download and unpack the release"
@@ -160,346 +131,6 @@ lang_binary() {
     *) die "leanto --version printed '$got', expected 'leanto $version (...)'" ;;
   esac
   result "$got; $asset checksum ok"
-}
-
-lang_ts() {
-  need node npm
-  local tgz="leanto-runtime-$version.tgz"
-  begin "download $tgz and check it against SHA256SUMS"
-  fetch "$base/$tgz" "$d/dl/$tgz"
-  sha_check "$tgz"
-  begin "npm install the release's tarball, and import it"
-  npm init -y > /dev/null
-  npm install --save-exact --no-audit --no-fund "$d/dl/$tgz"
-  got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
-  want "$got" "@leanto/runtime (the release's tarball)"
-  begin "npm: is @leanto/runtime@$version on npm?"
-  mkdir -p "$d/npm" && cd "$d/npm"
-  if seen="$(npm view "@leanto/runtime@$version" version 2>&1)"; then
-    begin "npm install @leanto/runtime@$version, and import it"
-    npm init -y > /dev/null
-    npm install --save-exact --no-audit --no-fund "@leanto/runtime@$version"
-    got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
-    want "$got" "@leanto/runtime@$version (npm)"
-    result "$version from the release tarball; @leanto/runtime@$version on npm: $got"
-  else
-    case "$seen" in
-      *E404*) skip_piece npm "@leanto/runtime@$version is not on npm"
-              result "$version from the release tarball; npm: SKIPPED (not on npm)" ;;
-      *) die "npm view @leanto/runtime@$version failed: $seen" ;;
-    esac
-  fi
-}
-
-lang_go() {
-  need go
-  # the dev image sets GOPROXY=off and GOFLAGS=-mod=mod; a user has Go's defaults
-  unset GOFLAGS GOTOOLCHAIN GOPRIVATE GONOPROXY GONOSUMDB GONOSUMCHECK
-  export GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org
-  begin "go mod init, then go get github.com/jordw/leanto/runtime/go@v$version"
-  go mod init example.com/verify
-  go get "github.com/jordw/leanto/runtime/go@$tag"
-  printf 'package main\n\nimport (\n\t"fmt"\n\n\t"github.com/jordw/leanto/runtime/go/rt"\n)\n\nfunc main() {\n\tfmt.Println(rt.Version)\n\t_ = rt.Version_%s\n}\n' "$ident" > main.go
-  begin "go run: print rt.Version"
-  got="$(go run .)"
-  want "$got" "the Go runtime"
-  result "$got (module github.com/jordw/leanto/runtime/go at runtime/go/$tag)"
-}
-
-lang_rs() {
-  need cargo git
-  begin "cargo new; leanto-runtime as a git dependency at tag $tag"
-  cargo new -q --vcs none app
-  cd app
-  printf 'leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "%s", default-features = false, features = ["bigint"] }\n' "$tag" >> Cargo.toml
-  printf 'fn main() {\n    println!("{}", leanto_runtime::VERSION);\n    let _ = leanto_runtime::VERSION_%s;\n}\n' "$ident" > src/main.rs
-  begin "cargo run: print leanto_runtime::VERSION"
-  got="$(cargo run -q)"
-  want "$got" "the Rust runtime"
-  crates_piece
-  result "$got (crate leanto-runtime at $tag); crates.io: $crates_note"
-}
-
-lang_py() {
-  need git
-  local py="" p found
-  for p in python3.13 python3.12 python3 python; do
-    if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
-      py="$p"; break
-    fi
-  done
-  if [ -z "$py" ]; then
-    found="$(python3 -V 2>&1 || echo none)"
-    skip "needs Python 3.12 or later (python3 is: $found)"
-  fi
-  begin "venv with $py; pip install leanto-runtime from git+https at $tag (runtime/py)"
-  "$py" -m venv venv
-  venv/bin/pip install -q --disable-pip-version-check "leanto-runtime @ git+https://github.com/jordw/leanto@$tag#subdirectory=runtime/py"
-  begin "python: print leanto_rt.VERSION"
-  got="$(venv/bin/python -c 'import leanto_rt as rt; print(rt.VERSION)')"
-  want "$got" "the Python runtime"
-  pypi_piece "$py"
-  result "$got (leanto-runtime from git at $tag, $py); PyPI: $pypi_note"
-}
-
-# BEGIN pypi (tests/packaging/verify-pypi.sh runs this block, and the helpers
-# above it, against a local index)
-# pypi_sha_check <file> <url>: the file at <url> must hash to the release's
-# SHA256SUMS line for it. A file PyPI serves under our version's name but
-# with different bytes is not the release's file, whatever pip would make
-# of it.
-pypi_sha_check() {
-  local file="$1" url="$2" expected got
-  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
-  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the PyPI file cannot be checked against it"
-  # kept under its real name in $d/pypi/: pip parses a wheel's filename,
-  # so the checked file is installed as-is, not under a prefixed name
-  mkdir -p "$d/pypi"
-  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/pypi/$file" "$url" \
-    || die "PyPI: could not download $url to check it against SHA256SUMS"
-  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/pypi/$file" | awk '{ print $1 }')"
-  else got="$(shasum -a 256 "$d/pypi/$file" | awk '{ print $1 }')"; fi
-  [ "$got" = "$expected" ] \
-    || die "PyPI's $file hashes to $got, but the release's SHA256SUMS says $expected for it"
-}
-# pypi_piece <python>: leanto-runtime==$version from PyPI, once it is published
-# (as npm's piece is for @leanto/runtime). Sets pypi_note: what it printed, or
-# why it was skipped. The check reads the project's simple index entry and
-# downloads this version's files from it, checking each against the release's
-# SHA256SUMS; the install then installs those checked files themselves into a
-# fresh venv, so what is installed is exactly what was hashed (pip is not
-# sent back to the index for a second, unchecked fetch of the same names).
-# LEANTO_PYPI_INDEX
-# replaces pypi.org's simple index (the test serves a local one).
-# PYPI_TRUSTED_PUBLISHING=enabled (release.yml's repository variable, passed
-# through by verify-release.yml) turns a missing version from a skip into a
-# failure: trusted publishing was on, so the version should be there.
-pypi_piece() {
-  local py="$1" index="${LEANTO_PYPI_INDEX:-https://pypi.org/simple}" code got
-  local page="$d/pypi-simple.html" pkg="leanto-runtime==$version"
-  begin "PyPI: is $pkg in $index?"
-  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
-    -o "$page" -w '%{http_code}' "$index/leanto-runtime/")" || code=000
-  case "$code" in
-    200) ;;
-    404)
-      if [ "${PYPI_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on PyPI, but PYPI_TRUSTED_PUBLISHING=enabled: the pypi job should have published $version"; fi
-      skip_piece pypi "leanto-runtime is not on PyPI"
-      pypi_note="SKIPPED (not on PyPI)"; return 0 ;;
-    *) die "PyPI: $index/leanto-runtime/ answered HTTP $code" ;;
-  esac
-  if ! grep -Fq "leanto_runtime-$version-py3-none-any.whl" "$page" \
-      && ! grep -Fq "leanto_runtime-$version.tar.gz" "$page"; then
-    if [ "${PYPI_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on PyPI (the project has other versions), but PYPI_TRUSTED_PUBLISHING=enabled: the pypi job should have published it"; fi
-    skip_piece pypi "leanto-runtime $version is not on PyPI (the project has other versions)"
-    pypi_note="SKIPPED ($version not on PyPI)"; return 0
-  fi
-  begin "PyPI: check this version's files against the release's SHA256SUMS"
-  local file href url
-  for file in "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz"; do
-    grep -Fq "$file" "$page" || continue
-    href="$(grep -oE "href=\"[^\"]*$file[^\"]*\"" "$page" | head -n 1 | sed -e 's/^href="//' -e 's/"$//' -e 's/#.*$//')"
-    [ -n "$href" ] || die "PyPI's index page names $file but has no link to it"
-    case "$href" in
-      http://*|https://*) url="$href" ;;
-      *) url="$("$py" -c 'import sys, urllib.parse; print(urllib.parse.urljoin(sys.argv[1], sys.argv[2]))' "$index/leanto-runtime/" "$href")" ;;
-    esac
-    pypi_sha_check "$file" "$url"
-  done
-  # install the files checked above (the wheel pip would pick, else the
-  # sdist), not a fresh fetch of $pkg from the index
-  local verified=""
-  for file in "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz"; do
-    if [ -f "$d/pypi/$file" ]; then verified="$d/pypi/$file"; break; fi
-  done
-  [ -n "$verified" ] || die "PyPI: no checked file to install for $pkg"
-  begin "PyPI: pip install the SHA256SUMS-checked $verified into a fresh venv, and import it"
-  "$py" -m venv "$d/pypi-venv"
-  "$d/pypi-venv/bin/pip" install -q --disable-pip-version-check "$verified"
-  got="$("$d/pypi-venv/bin/python" -c 'import leanto_rt as rt; print(rt.VERSION)')"
-  want "$got" "leanto-runtime from PyPI"
-  pypi_note="$got from PyPI ($pkg)"
-}
-# END pypi
-
-
-# BEGIN rubygems (tests/packaging/verify-rubygems.sh runs this block, and the
-# helpers above it, against a stub of RubyGems' versions API)
-# rubygems_sha_check <file> <url>: the gem at <url> must hash to the
-# release's SHA256SUMS line for it, as pypi_sha_check does for PyPI.
-rubygems_sha_check() {
-  local file="$1" url="$2" expected got
-  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
-  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the RubyGems file cannot be checked against it"
-  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/rubygems-$file" "$url" \
-    || die "RubyGems: could not download $url to check it against SHA256SUMS"
-  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/rubygems-$file" | awk '{ print $1 }')"
-  else got="$(shasum -a 256 "$d/rubygems-$file" | awk '{ print $1 }')"; fi
-  [ "$got" = "$expected" ] \
-    || die "RubyGems' $file hashes to $got, but the release's SHA256SUMS says $expected for it"
-}
-# rubygems_piece: leanto-runtime $version from RubyGems, once it is published
-# (as pypi_piece is for PyPI). Sets rubygems_note: what it printed, or why it
-# was skipped. The check reads the versions API (whose entry's sha is the
-# gem file's SHA-256); the install uses the gem file that entry names, into a
-# clean GEM_HOME. LEANTO_RUBYGEMS_API replaces https://rubygems.org/api/v1
-# (the test serves a stub).
-# RUBYGEMS_TRUSTED_PUBLISHING=enabled (release.yml's repository variable,
-# passed through by verify-release.yml) turns a missing version from a skip
-# into a failure: trusted publishing was on, so the version should be there.
-rubygems_piece() {
-  local api="${LEANTO_RUBYGEMS_API:-https://rubygems.org/api/v1}" code got
-  local page="$d/rubygems-versions.json" file="leanto-runtime-$version.gem"
-  begin "RubyGems: is leanto-runtime $version at $api?"
-  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
-    -o "$page" -w '%{http_code}' "$api/versions/leanto-runtime.json")" || code=000
-  case "$code" in
-    200) ;;
-    404)
-      if [ "${RUBYGEMS_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on RubyGems, but RUBYGEMS_TRUSTED_PUBLISHING=enabled: the rubygems job should have published $version"; fi
-      skip_piece rubygems "leanto-runtime is not on RubyGems"
-      rubygems_note="SKIPPED (not on RubyGems)"; return 0 ;;
-    *) die "RubyGems: $api/versions/leanto-runtime.json answered HTTP $code" ;;
-  esac
-  local entry api_sha gem_uri expected
-  entry="$(ruby -rjson -e 'e = JSON.parse(File.read(ARGV[0])).find { |v| v["number"] == ARGV[1] }; puts([e && e["sha"], e && e["gem_uri"]].join("\t")) if e' "$page" "$version")"
-  if [ -z "$entry" ]; then
-    if [ "${RUBYGEMS_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on RubyGems (the project has other versions), but RUBYGEMS_TRUSTED_PUBLISHING=enabled: the rubygems job should have published it"; fi
-    skip_piece rubygems "leanto-runtime $version is not on RubyGems (the project has other versions)"
-    rubygems_note="SKIPPED ($version not on RubyGems)"; return 0
-  fi
-  api_sha="$(printf '%s' "$entry" | cut -f1)"
-  gem_uri="$(printf '%s' "$entry" | cut -f2)"
-  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
-  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the RubyGems file cannot be checked against it"
-  [ "$api_sha" = "$expected" ] \
-    || die "RubyGems' $file hashes (its API sha) to $api_sha, but the release's SHA256SUMS says $expected for it"
-  [ -n "$gem_uri" ] || gem_uri="${api%/api/v1}/gems/$file"
-  begin "RubyGems: check $file against the release's SHA256SUMS"
-  rubygems_sha_check "$file" "$gem_uri"
-  begin "RubyGems: install leanto-runtime $version from that gem into a clean GEM_HOME, and import it"
-  GEM_HOME="$d/rb-gemhome" GEM_PATH="$d/rb-gemhome" gem install --local --no-document "$d/rubygems-$file" > /dev/null
-  got="$(GEM_HOME="$d/rb-gemhome" GEM_PATH="$d/rb-gemhome" ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')"
-  want "$got" "leanto-runtime from RubyGems"
-  rubygems_note="$got from RubyGems (leanto-runtime $version)"
-}
-# END rubygems
-# BEGIN crates (tests/packaging/verify-crates.sh runs this block, and the
-# helpers above it, against a stub crates.io index)
-# crates_sha_check <file> <url>: the file at <url> must hash to the release's
-# SHA256SUMS line for it, as pypi_sha_check does for PyPI's files.
-crates_sha_check() {
-  local file="$1" url="$2" expected got
-  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
-  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the crates.io file cannot be checked against it"
-  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/crates-$file" "$url" \
-    || die "crates.io: could not download $url to check it against SHA256SUMS"
-  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/crates-$file" | awk '{ print $1 }')"
-  else got="$(shasum -a 256 "$d/crates-$file" | awk '{ print $1 }')"; fi
-  [ "$got" = "$expected" ] \
-    || die "crates.io's $file hashes to $got, but the release's SHA256SUMS says $expected for it"
-}
-# crates_piece: leanto-runtime $version from crates.io, once it is published
-# (as pypi_piece is for PyPI). Sets crates_note: what it printed, or why it
-# was skipped. The check reads the project's sparse-index entry
-# (index.crates.io/le/an/leanto-runtime, one JSON line per version, with the
-# .crate's sha256 as `cksum`); the install is a cargo project pinning
-# leanto-runtime to exactly this version. LEANTO_CRATES_INDEX replaces the
-# sparse index and LEANTO_CRATES_DOWNLOAD the download host (the test serves
-# both locally, and the piece then installs the downloaded .crate through a
-# path override of the pin, offline). CRATES_TRUSTED_PUBLISHING=enabled
-# (release.yml's repository variable, passed through by verify-release.yml)
-# turns a missing version from a skip into a failure: trusted publishing
-# was on, so the version should be there. The placeholder 0.0.1 the name
-# carries today is just another version in that index.
-crates_piece() {
-  local index="${LEANTO_CRATES_INDEX:-https://index.crates.io}"
-  local dlbase="${LEANTO_CRATES_DOWNLOAD:-https://static.crates.io/crates/leanto-runtime}"
-  local page="$d/crates-index.txt" file="leanto-runtime-$version.crate" line cksum code got app vendor
-  begin "crates.io: is leanto-runtime $version in $index?"
-  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
-    -H 'User-Agent: leanto bin/verify-release (https://github.com/jordw/leanto)' \
-    -o "$page" -w '%{http_code}' "$index/le/an/leanto-runtime")" || code=000
-  case "$code" in
-    200) ;;
-    404)
-      if [ "${CRATES_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on crates.io, but CRATES_TRUSTED_PUBLISHING=enabled: the crates job should have published $version"; fi
-      skip_piece crates "leanto-runtime is not on crates.io"
-      crates_note="SKIPPED (not on crates.io)"; return 0 ;;
-    *) die "crates.io: $index/le/an/leanto-runtime answered HTTP $code" ;;
-  esac
-  line="$(grep -F "\"vers\":\"$version\"" "$page" | head -n 1 || true)"
-  if [ -z "$line" ]; then
-    if [ "${CRATES_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on crates.io (the project has other versions), but CRATES_TRUSTED_PUBLISHING=enabled: the crates job should have published it"; fi
-    skip_piece crates "leanto-runtime $version is not on crates.io (the project has other versions)"
-    crates_note="SKIPPED ($version not on crates.io)"; return 0
-  fi
-  cksum="$(printf '%s' "$line" | sed -n 's/.*"cksum":"\([0-9a-f]*\)".*/\1/p')"
-  [ -n "$cksum" ] || die "crates.io's index entry for leanto-runtime $version has no checksum"
-  begin "crates.io: check $file against the release's SHA256SUMS and the index's checksum"
-  crates_sha_check "$file" "$dlbase/$file"
-  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/crates-$file" | awk '{ print $1 }')"
-  else got="$(shasum -a 256 "$d/crates-$file" | awk '{ print $1 }')"; fi
-  [ "$got" = "$cksum" ] \
-    || die "crates.io's $file hashes to $got, but its index entry says $cksum"
-  begin "crates.io: cargo project pinning leanto-runtime =$version, and run it"
-  local ident="$(echo "$version" | tr . _)"
-  app="$d/crates-app"
-  mkdir -p "$app/src"
-  printf '[package]\nname = "verify-crates"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n[dependencies]\nleanto-runtime = { version = "=%s", default-features = false, features = ["bigint"] }\n' "$version" \
-    > "$app/Cargo.toml"
-  printf 'fn main() {\n    println!("{}", leanto_runtime::VERSION);\n    let _ = leanto_runtime::VERSION_%s;\n}\n' "$ident" > "$app/src/main.rs"
-  if [ -n "${LEANTO_CRATES_INDEX:-}" ]; then
-    # a stub index: cargo installs the downloaded .crate through a path
-    # override of the pin ([patch.crates-io]); its other dependencies still
-    # resolve from the local registry cache, offline. (A directory source
-    # would replace the registry whole, num-* included.)
-    vendor="$d/crates-vendor"
-    mkdir -p "$vendor"
-    tar -xzf "$d/crates-$file" -C "$vendor"
-    printf '\n[patch.crates-io]\nleanto-runtime = { path = "%s" }\n' "$vendor/leanto-runtime-$version" \
-      >> "$app/Cargo.toml"
-    got="$(cd "$app" && cargo run -q --offline)"
-  else
-    got="$(cd "$app" && cargo run -q)"
-  fi
-  want "$got" "leanto-runtime from crates.io"
-  crates_note="$got from crates.io (leanto-runtime $version)"
-}
-# END crates
-
-lang_rb() {
-  need ruby bundle gem git
-  export BUNDLE_PATH="$PWD/vendor/bundle"
-  begin "bundle install: leanto-runtime from git at $tag (runtime/rb)"
-  printf 'source "https://rubygems.org"\ngem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "%s", glob: "runtime/rb/*.gemspec"\n' "$tag" > Gemfile
-  bundle install --quiet
-  begin "bundle exec: print Leanto::Rt::VERSION"
-  got="$(bundle exec ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')"
-  want "$got" "the Ruby runtime"
-  rubygems_piece
-  result "$got (gem leanto-runtime from git at $tag); RubyGems: $rubygems_note"
-}
-
-lang_java() {
-  need java curl
-  local jp="https://jitpack.io/com/github/jordw/leanto/$tag" code
-  begin "JitPack: leanto-$tag.pom (com.github.jordw:leanto:$tag)"
-  code="$(curl -sS --max-time 300 -o leanto.pom -w '%{http_code}' "$jp/leanto-$tag.pom")" || code=000
-  if [ "$code" != 200 ]; then
-    # a failed JitPack build is cached, and its log says why
-    log="$(curl -sS --max-time 60 "$jp/build.log" 2>/dev/null | grep -E 'ERROR|Build failed|exit code' | head -n 4 || true)"
-    [ -n "$log" ] || log="(no build log at $jp/build.log: JitPack may still be building it, or has not been asked yet)"
-    die "JitPack has no leanto-$tag.pom (HTTP $code). JitPack builds a tag on its first request (and caches a failed build); its build log says:
-$log"
-  fi
-  begin "JitPack: leanto-$tag.jar"
-  fetch "$jp/leanto-$tag.jar" leanto.jar
-  begin "java source launcher: print leanto.rt.Rt.VERSION from the jar"
-  printf 'public class Print { public static void main(String[] a) { System.out.println(leanto.rt.Rt.VERSION); } }\n' > Print.java
-  got="$(java -cp leanto.jar Print.java)"
-  want "$got" "the Java runtime"
-  result "$got (com.github.jordw:leanto:$tag from JitPack)"
 }
 
 lang_lake() {
