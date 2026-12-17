@@ -27,7 +27,7 @@ structure Opts where
   javaPackage : List String := []
   noCodecs : Bool := false
   /-- `--proofs`, `--explored`, `--require-spec` and `--check`. -/
-  contract : Leanto.GenOptions := {}
+  contract : Leanto.Cli.ContractOptions := {}
 
 /-- What the files of one language are. -/
 structure Target where
@@ -291,7 +291,7 @@ def required (f : Name) : MetaM (Array String × Array String) := do
 def translated : String := "proved, from the Lean definition to this code; the runtime's operations are tested against Lean"
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
-unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.GenOptions) :
+unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
     IO (Except UInt32 (List (Name × List String))) := do
   if o.proofs.isEmpty then return .ok []
   let mut fns := []
@@ -398,9 +398,3 @@ unsafe def main : List String → IO UInt32
   | _ => do IO.eprintln usage; return 2
 
 end Leanto.Small.Gen
-
-unsafe def main (args : List String) : IO UInt32 := do
-  Lean.enableInitializersExecution
-  match args with
-  | "--root" :: dir :: rest => Leanto.Cli.rootRef.set (some dir); Leanto.Small.Gen.main rest
-  | _ => Leanto.Small.Gen.main args
