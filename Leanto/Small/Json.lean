@@ -56,6 +56,48 @@ def notValue (p : String) : String :=
   if p = "!" then "a malformed string (a control character, a bad escape, or no end)"
   else "unexpected " ++ Leanto.EncodeJson.str p
 
+/-- What one piece says: what is wrong, or what is open after it, what may come next, and how many pieces it took (a
+string is two, a key with its colon three). -/
+inductive JsonStep where
+  | wrong (why : String)
+  | one (inside : List (Option (Map String Bool))) (want : JsonWant)
+  | two (inside : List (Option (Map String Bool))) (want : JsonWant)
+  | three (inside : List (Option (Map String Bool))) (want : JsonWant)
+
+-- Each on its own: a type checker goes through the branches of a loop again and again.
+def stepNext (inside : List (Option (Map String Bool))) (p : String) : JsonStep :=
+  match inside with
+  | [] => .wrong "text after the value"
+  | some keys :: up =>
+    if p = "," then .one (some keys :: up) (.key false) else if p = "}" then .one up .next
+    else .wrong "expected , or } in an object"
+  | none :: up =>
+    if p = "," then .one (none :: up) (.value false) else if p = "]" then .one up .next
+    else .wrong "expected , or ] in an array"
+/-- `rest`: the pieces after the key's quote. -/
+def stepKey (inside : List (Option (Map String Bool))) (rest : List String) : JsonStep :=
+  match inside, rest with
+  | some keys :: up, k :: c :: _ =>
+    if c ≠ ":" then .wrong "expected : after a key"
+    else if keys.contains k then .wrong ("duplicate key " ++ Leanto.EncodeJson.str k ++ " in an object")
+    else .three (some (keys.insert k true) :: up) (.value false)
+  | _, _ => .wrong "the text ends too early"
+def stepValue (inside : List (Option (Map String Bool))) (close : Bool) (p : String) : JsonStep :=
+  if p = "\"" then .two inside .next
+  else if p = "{" then .one (some .empty :: inside) (.key true)
+  else if p = "[" then .one (none :: inside) (.value true)
+  else if close && p = "]" then .one (inside.drop 1) .next
+  else if p = "true" || p = "false" || p = "null" || isNumber .start p.toList then .one inside .next
+  else .wrong (notValue p)
+def stepOf (inside : List (Option (Map String Bool))) (want : JsonWant) (p : String) (rest : List String) : JsonStep :=
+  match want with
+  | .next => stepNext inside p
+  | .key close =>
+    if p = "\"" then stepKey inside rest
+    else if close && p = "}" then .one (inside.drop 1) .next
+    else .wrong (if close then "expected a key or }" else "expected a key")
+  | .value close => stepValue inside close p
+
 /-- That the pieces (Leanto/Small/JsonText.lean) are one value; what is wrong otherwise. `inside` is what is
 open around them: an object with the keys it has had, or an array. -/
 def check (inside : List (Option (Map String Bool))) (want : JsonWant) (ps : List String) : Option String :=
@@ -63,33 +105,15 @@ def check (inside : List (Option (Map String Bool))) (want : JsonWant) (ps : Lis
   | [] => match inside, want with
     | [], .next => none
     | _, _ => some "the text ends too early"
-  | p :: ps => match want with
-    | .next => match inside with
-      | [] => some "text after the value"
-      | some keys :: up =>
-        if p = "," then check (some keys :: up) (.key false) ps else if p = "}" then check up .next ps
-        else some "expected , or } in an object"
-      | none :: up =>
-        if p = "," then check (none :: up) (.value false) ps else if p = "]" then check up .next ps
-        else some "expected , or ] in an array"
-    | .key close =>
-      if p = "\"" then match inside, ps with
-        | some keys :: up, k :: c :: ps =>
-          if c ≠ ":" then some "expected : after a key"
-          else if keys.contains k then some ("duplicate key " ++ Leanto.EncodeJson.str k ++ " in an object")
-          else check (some (keys.insert k true) :: up) (.value false) ps
-        | _, _ => some "the text ends too early"
-      else if close && p = "}" then check (inside.drop 1) .next ps
-      else some (if close then "expected a key or }" else "expected a key")
-    | .value close =>
-      if p = "\"" then match ps with
-        | _ :: ps => check inside .next ps
-        | [] => some "the text ends too early"
-      else if p = "{" then check (some .empty :: inside) (.key true) ps
-      else if p = "[" then check (none :: inside) (.value true) ps
-      else if close && p = "]" then check (inside.drop 1) .next ps
-      else if p = "true" || p = "false" || p = "null" || isNumber .start p.toList then check inside .next ps
-      else some (notValue p)
+  | p :: ps => match stepOf inside want p ps with
+    | .wrong why => some why
+    | .one inside want => check inside want ps
+    | .two inside want => match ps with
+      | _ :: ps => check inside want ps
+      | [] => some "the text ends too early"
+    | .three inside want => match ps with
+      | _ :: _ :: ps => check inside want ps
+      | _ => some "the text ends too early"
 
 /-- Where the parts between the commas of an array or an object start: each is the pieces from there on. -/
 def parts (depth : Nat) (out : List (List String)) (ps : List String) : List (List String) :=

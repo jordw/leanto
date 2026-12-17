@@ -32,7 +32,9 @@ def keywords : List String :=
    "unsized", "virtual", "yield", "rt", "_"]
 def reservedTypes : List String := ["Nat", "Int", "String", "Option", "Some", "None", "Self", "Vec", "Box", "Result", "Ok", "Err", "Clone", "Debug",
   "PartialEq", "Eq", "Copy", "Drop", "Default", "Iterator", "From", "Into", "Fn", "Send", "Sync", "Sized"]
-def typeName (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
+/-- A variant's name: it is only written after its type's, so it can be `Copy` or `None`. -/
+def variantName (s : String) : String := let s := cap (camel s); if s == "Self" then "Self_" else if s.front.isUpper then s else "X" ++ s
+def typeName (s : String) : String := let s := variantName s; if reservedTypes.contains s then s ++ "_" else s
 def safe (s : String) : String := let s := snake s; if keywords.contains s then s ++ "_" else s
 
 def charText (quote c : Char) : String :=
@@ -224,7 +226,7 @@ def small : JE → Option Text
   | .prim .intOfNat [.big i _] => if i < 2 ^ 63 then some (toString i, 12) else none
   | _ => none
 
-def variant (d : Data) (k : String) : String := s!"{d.base}::{typeName k}"
+def variant (d : Data) (k : String) : String := s!"{d.base}::{variantName k}"
 /-- A pattern of constructor `k` that names the fields `fs`. -/
 def pattern (d : Data) (k : String) (fs : List (String × String)) : String :=
   if d.kind == .opt then (if d.ctors.head?.map (·.1) == some k then "None" else s!"Some({(fs.head?.map (·.2)).getD "_"})") else
@@ -752,7 +754,7 @@ def declType (st : St) (c : Name) : MetaM (List String) := do
       let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do rustType (← inferType y)
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
-      return (typeName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")
+      return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")
   distinct n (ctors.map (·.1))
   let derive (copy : Bool) := s!"#[derive(Clone, {if copy then "Copy, " else ""}Debug, PartialEq, Eq)]"
   match TS.shapeOf ti with
@@ -777,7 +779,7 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
-  distinct "types" (reservedTypes ++ types.toList.map fun c => typeName c.getString!)
+  distinct "types" (types.toList.map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
   let ds ← types.toList.mapM fun c => do

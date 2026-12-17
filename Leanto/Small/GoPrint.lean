@@ -684,7 +684,7 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
   return ⟨kind, s, base, args, t.ctors⟩
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
-  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in Go"
+  for x in xs do if xs.count x > 1 then throwError "{what}: two things are called {x} in the generated code"
 
 /-- The Go declarations of a user's type, and the names they declare. -/
 def declType (st : St) (c : Name) : MetaM (String × List String) := do
