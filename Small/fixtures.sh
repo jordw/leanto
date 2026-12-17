@@ -7,13 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
-( for m in NegativeJson Pricing Builtins Trial NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & chain=$!
+( for m in NegativeJson Pricing Builtins Trial Lists NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & chain=$!
 gen Small.Fixtures.Names $(to names_) --no-codecs & names=$!
 wait $chain; wait $names
 for l in $langs; do
@@ -25,12 +25,14 @@ check() {
   p=$1
   (cd ${p}ts && echo '{"type":"module"}' > package.json &&
     sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
-  (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 300 pyright > /dev/null && timeout 300 mypy --strict --no-incremental .)
+  (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 600 pyright > /dev/null && timeout 600 mypy --strict --no-incremental .)
   (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
   (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...)
   (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
   (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target-$p RUSTFLAGS="-D warnings" cargo check -q)
 }
-check "" & a=$!; check names_ & b=$!
-st=0; wait $a || st=1; wait $b || st=1; [ $st = 0 ] || exit 1
+# sequentially: the two chains' checkers (mypy, cargo, javac) in parallel
+# can OOM the container silently (exit 1, no diagnostics)
+check ""
+check names_
 echo "fixtures: six languages generated and compiled"
