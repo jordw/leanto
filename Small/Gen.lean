@@ -171,15 +171,15 @@ def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except Strin
   let mut taken := roots.map (·.getString!)
   for t in types do
     let c := t.getAppFn.constName!
-    let derive (cls : Name) : IO (Option Environment) := do
+    let derive (env : Environment) (cls : Name) : IO (Option Environment) := do
       let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
       if let .ok true := have_ then return some env
-      match ← runCommands env (Elab.applyDerivingHandlers cls #[c]) with
+      match ← runCommands env (Elab.Command.withNamespace (mod ++ `json ++ c) (Elab.applyDerivingHandlers cls #[c])) with
       | .ok (env, _) => return some env
       | .error _ => return none
-    let some env1 ← derive ``Leanto.EncodeJson | continue
+    let some env1 ← derive env ``Leanto.EncodeJson | continue
     env := env1
-    let some env2 ← derive ``Small.FromJson | continue
+    let some env2 ← derive env ``Small.FromJson | continue
     env := env2
     let short := match c with | .str _ s => s | _ => "Value"
     let name := if taken.contains ("encode" ++ short) || taken.contains ("decode" ++ short) then none else some short
