@@ -23,7 +23,10 @@ lake build > /dev/null
 # the Show* modules write the generated samples when they build
 rm -f dev/.lake/build/lib/lean/Small/Show*.trace dev/.lake/build/lib/lean/Small/Show*.olean
 # and nothing a previous build wrote is left there for the lanes to test
-for d in $(grep -ho '"\.\./\.lake/[a-z]*-new/[a-z]*' Small/Show*.lean | sort -u); do rm -rf "${d#\"../}"; done
+# (a file, and the folder under .lake/<lang>-new it is in, if it is in one)
+for f in $(grep -ho '"\.\./\.lake/[a-z]*-new/[^"]*"' Small/Show*.lean | tr -d '"' | sed 's#^\.\./##' | sort -u); do
+  rm -f "$f"; case "$f" in .lake/*-new/*/*) rm -rf "$(echo "$f" | cut -d/ -f1-3)";; esac
+done
 (cd dev && lake build 2>&1 | grep -v '^✔') || true
 (cd dev && lake build Small > /dev/null)
 

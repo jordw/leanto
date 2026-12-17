@@ -384,7 +384,9 @@ elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let thms ← proveLang ``jsLang ``jsOK `typescript (cfgOf st) base st roots
   let t4 ← IO.monoMsNow
   trace[small.time] "translate {t1 - t0} ms, TypeScript {t2 - t1} ms, prove {t3 - t2} ms, prove TypeScript {t4 - t3} ms"
-  IO.FS.writeFile file.getString text
+  let path : System.FilePath := file.getString
+  if let some d := path.parent then IO.FS.createDirAll d
+  IO.FS.writeFile path text
   logInfo m!"proved from Lean to TypeScript, {st.fns.size} functions: {thms}\n{← inferType (mkConst thms.head!)}"
 
 end Leanto.Small.TS
