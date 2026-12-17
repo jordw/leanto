@@ -102,6 +102,47 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **Managed Lean setup for new and cloned hosts, plus the cleanup review (2026-12-17).**
+  `leanto init` now commits `logic/bootstrap.sh` (embedded from
+  `templates/bootstrap.sh`, the one canonical copy) and every generated
+  command goes through it: it reads `lean-toolchain`, reuses a warm
+  `$ELAN_HOME` with no network or consent, and otherwise installs the
+  pinned, checksummed elan v4.4.0 (`--no-modify-path`) and the pinned
+  Lean under a mkdir lock, after consent (interactive, or
+  `LEANTO_BOOTSTRAP_YES=1`/`CI=true`). `init.sh` installs the same
+  pinned elan instead of piping elan's master branch into sh, and the
+  new `npm/leanto/` launcher (`npx leanto init`) seeds the smallest
+  project and forwards to the matching release's `leanto init`. The
+  npm name `leanto` was 404 when checked (unregistered); publication
+  is a separate maintainer step (npm/leanto/README.md) — tests pack
+  and run a local tarball only.
+  A review of the first version found real first-run bugs, all fixed
+  with regression tests: presence must be probed with
+  `elan toolchain list`, never `lake --version` (elan's proxy downloads
+  the toolchain before consent — in the launcher, bootstrap.sh and
+  init.sh alike); the launcher's lock must be held across its async
+  download, and its temp directory cleaned on failure; `--help` must
+  install nothing; and `--dir`/`--host` must be validated before the
+  launcher writes anything. The elan version+checksums still exist in
+  four standalone copies (docker, init.sh, templates, npm) because
+  each must work alone (curled, committed, packed, imaged) — copies
+  are not generated, but `tests/init/bootstrap.sh` and
+  `tests/init/npm.sh` fail if any copy's sums or version disagree.
+  Existing-host completion (`Proposals` library, default targets) and
+  the stale-docs/dead-definition cleanup landed with this: historical
+  `corpus/` and `runtime/` are labelled as such, not deleted (runtime
+  quotes in `Leanto/Runtime/` still load-bear). Verified:
+  `tests/init/bootstrap.sh`, `tests/init/npm.sh` (packed tarball,
+  concurrency, consent, checksum, dir validation) and the new
+  `tests/init/first-run.sh` end-to-end journey (ordinary app -> init
+  -> propose/prove -> adopt -> run -> fresh clone -> offline ->
+  regression breaks proof/gen, gen-dev repairs) pass; the full
+  `bin/test --stamp` run follows this entry (prose is outside the
+  stamp hash). Remaining before users can run the public launcher:
+  the maintainer claims the npm name and publishes (steps in
+  npm/leanto/README.md); macOS/ARM paths are exercised only by the
+  fake-elan tests on this Linux container, not on real hardware.
+
 - **Agent workflow in the scaffold: skill, proposals, approved contracts by default (2026-12-17).**
   Per docs/agent-workflow-brief.md. `leanto init` now installs
   `skills/leanto/SKILL.md` (the one canonical source, embedded verbatim
