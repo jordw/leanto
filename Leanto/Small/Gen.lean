@@ -371,7 +371,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  let notes ← match ← contracts env mod roots o.contract with
+  let mut notes ← match ← contracts env mod roots o.contract with
     | .ok n => pure n
     | .error c => return c
   let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
