@@ -1,9 +1,6 @@
 ---
-section: Changed
+section: Added
 ---
-- Correctness proofs follow the lazy `&&`/`||` of the IR evaluator: the
-  non-lazy primitives' evaluation equation is `Correctness/Eval/PrimEager.lean`,
-  and the Rust tree evaluator short-circuits as the IR does
-  (Correctness/Target/Rust). The Machine whole-pass statement and its stack
-  invariant are stated in Correctness/Passes/MachineGoal.lean; the theorem is
-  not proved (docs/findings.md).
+- Internal to the old compiler: its proofs followed the IR evaluator's lazy
+  `&&`/`||`, and the Machine pass's whole-pass statement and stack invariant
+  were stated, though the theorem itself was not proved. That compiler is removed in 0.8 (see old-compiler-removed.md), and 0.8 generated code recurses where Lean recurses, so nothing shipped depends on this pass.

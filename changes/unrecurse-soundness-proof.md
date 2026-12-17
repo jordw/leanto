@@ -1,7 +1,5 @@
 ---
 section: Added
 ---
-- Proofs: `unrecurse_sound` (Correctness/Passes/UnrecurseMain.lean): for a
-  self-recursive function of the covered shape (`shapeOk`), the loop
-  `unrecurse` writes returns what the recursion returned. It covers 13 of
-  the 46 functions the pass rewrites in Examples/ and Fixtures/.
+- Internal to the old compiler: a soundness proof for its unrecurse pass on
+  the covered self-recursion shape. That compiler is removed in 0.8 (see old-compiler-removed.md), and 0.8 generated code recurses where Lean recurses, so nothing shipped depends on this pass.

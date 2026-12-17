@@ -1,12 +1,7 @@
 ---
 section: Added
 ---
-- Core IR evaluator: no `partial def` left in `Leanto/IR/Eval.lean`,
-  `EvalPrim.lean` or `Value.lean`. Evaluation takes a depth index that
-  guards the recursion, and every function now terminates by structure or
-  by a checked measure. Outputs and faults are unchanged: `bin/test --lang
-  ir` passes, and the replay over `tests/vectors` agrees on every case.
-- Correctness/Eval/Fuel.lean: a proof that a run which does not run out of
-  fuel gives the same value, fault and heap with more fuel
-  (`fuel_mono_state`, `evalCall_mono`), conditional on a stated hypothesis
-  about the primitives (`PrimsMono`), which is not yet proved.
+- Internal to the old compiler: its core IR evaluator was made total (no
+  `partial def`, a depth index guarding the recursion, termination by
+  structure or checked measure), with a fuel-monotonicity proof conditional
+  on a stated hypothesis about the primitives. That compiler is removed in 0.8 (see old-compiler-removed.md), and 0.8 generated code recurses where Lean recurses, so nothing shipped depends on this pass.

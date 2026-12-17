@@ -1,12 +1,11 @@
 ---
 section: Added
 ---
-- Proved end to end, Python: inside generated code a `List` is a chain of
-  immutable cons cells, an `Array` a tuple and an `Option` `rt.Some(v)` or
-  `None` (host code keeps tuples and `T | None`, converted at the boundary,
-  the conversions proved inverse); every body is built as a tree
-  (`Leanto/Backend/PyAst.lean`) that `chkFn` (`PyCheck.lean`) checks against
-  the IR, and `py_end_to_end` (Correctness/EndToEnd/Python.lean) chains the
-  links for each function `pyE2eOk` accepts, with 51 primitives linked.
-  `gen --to py --validate` labels such a function `leanto: proved end to
-  end (Python)`, and `--require-proved` accepts it.
+- Proved end to end, Python: `leanto gen` proves each Python function from
+  its Lean definition to the printed Python before writing anything, and
+  refuses a form it cannot carry with its location and the reason. Inside
+  generated code a `List` is a linked list (`tuple[A, List[A]] | None` in
+  the runtime, Leanto/Small/py/rt.py) and an `Option` is `rt.Some(v)` or
+  `None`; host code keeps tuples and `T | None`, converted at the boundary.
+  The runtime primitives are linked to their proofs
+  (Leanto/Small/PyOps.lean, `pyOK`).

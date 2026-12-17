@@ -1,11 +1,8 @@
 ---
 section: Added
 ---
-- Proved: the self tail call loop (`tailLoopBody`, Leanto/TailLoop.lean)
-  preserves meaning against the total IR evaluator: whenever a call of the
-  original function returns `v`, the function whose body is the loop
-  returns `v` on the same arguments with enough fuel (`tailLoop_sound`,
-  `tailLoop_evalCall` in Correctness/Passes/TailLoop.lean). Assumed:
-  `ProbeZero`, distinct parameter names, no binder named like a parameter,
-  and `coerce` the identity on the parameter types. Not proved: replacing
-  the function in place (program congruence) and `cursorize`.
+- Internal to the old compiler: a proof that its self tail-call loop
+  preserves meaning against its total IR evaluator, under stated assumptions
+  (`ProbeZero`, distinct parameter names, `coerce` the identity on the
+  parameter types), without a proof of replacing the function in place. That compiler is removed in 0.8 (see old-compiler-removed.md), and 0.8 generated code recurses where Lean recurses, so nothing shipped depends on this pass. A direct self call in
+  tail position is still a loop in 0.8.

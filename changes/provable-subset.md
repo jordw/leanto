@@ -1,10 +1,10 @@
 ---
-section: Added
+section: Breaking
 ---
-- The provable subset (docs/provable-subset.md): a rule on the Lean source
-  saying which functions leanto means to prove. `leanto list --subset
-  <Module>` reports, in seconds and without generating, each exported
-  function in or out, with the location, the construct and what to write
-  instead; `gen --validate`, `leanto validate` and `--require-proved` now say
-  whether a function not proved is outside the subset or in it and not
-  proved yet (a gap in leanto). No label or refusal changes.
+- Removed: the separate provable-subset listing and every tested-only label.
+  `leanto gen` either proves a function, in every language it is generated
+  to, or refuses it with its location, the construct it cannot carry and what
+  to write instead (docs/provable-subset.md and docs/limitations.md). Nothing
+  is generated unproved, so there is no subset to list ahead of a run: run
+  `gen` (or `leanto list <Module>` for the `@[leanto]` declarations) and the
+  refusal names the first unsupported construct.
