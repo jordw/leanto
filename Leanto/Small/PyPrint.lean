@@ -29,6 +29,7 @@ def keywords : List String :=
    "with", "yield", "match", "case", "type", "self", "cls"]
 /-- Names that generated code uses. -/
 def reserved : List String := keywords ++ ["rt", "int", "str", "bool", "tuple", "len", "isinstance", "Literal", "annotations"]
+def typeName (s : String) : String := let s := constant s; if reserved.contains s || ["True", "False", "None", "Final", "Any"].contains s then s ++ "_" else s
 def safe (s : String) : String := let s := snake s; if reserved.contains s then s ++ "_" else s
 
 def quote (s : String) : String :=
@@ -436,8 +437,8 @@ partial def pyType (t : Expr) : MetaM String := do
   | some ``Set => return s!"rt.Set[{← pyType args[0]!}]"
   | some c =>
     let args ← typeArgs t
-    if args.isEmpty then return constant c.getString!
-    return s!"{constant c.getString!}[{", ".intercalate (← args.mapM pyType)}]"
+    if args.isEmpty then return typeName c.getString!
+    return s!"{typeName c.getString!}[{", ".intercalate (← args.mapM pyType)}]"
   | none =>
     if t.isFVar then return TS.tyVar (← t.fvarId!.getUserName)
     throwError "no Python type for{indentExpr t}"
@@ -450,7 +451,7 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("", .list) | some ``Map => ("rt.Node", .map) | some ``Set => ("rt.Set", .set)
     | some ``Option => ("rt.Some", .opt) | some ``Prod => ("", .pair)
-    | some c => (constant c.getString!, .user) | none => ("?", .user)
+    | some c => (typeName c.getString!, .user) | none => ("?", .user)
   return ⟨kind, s, base, if targs.isEmpty then "" else s!"[{", ".intercalate targs}]", t.ctors⟩
 
 /-- A tuple written out. -/
@@ -500,7 +501,7 @@ def declType (st : St) (data : List (String × Data)) (c : Name) : MetaM (List S
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
     (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return TS.tyVar (← x.fvarId!.getUserName)
-  let n := constant c.getString!
+  let n := typeName c.getString!
   let ps := if params.isEmpty then "" else s!"[{", ".intercalate params}]"
   -- a type with parameters is written once: a field is checked if every use of the type asks the same
   let all := st.types.toList.filter (·.lean.isAppOf c)
@@ -546,7 +547,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM String
     if d.isEmpty then return (d, ns)
     return ((← TS.docOf c).map (fun l => if l.isEmpty then "#" else s!"# {l}") ++ d, ns)
   let typeNames := ds.flatMap (·.2)
-  distinct "types" (reserved ++ typeNames)
+  distinct "types" typeNames
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do

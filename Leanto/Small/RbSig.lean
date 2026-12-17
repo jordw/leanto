@@ -41,7 +41,7 @@ partial def sigType (st : St) (ns : String) (t : Expr) : MetaM String := do
   | some c =>
     let targs ← typeArgs t
     let enum := match st.types.find? (·.lean.isAppOf c) with | some ti => (TS.shapeOf ti matches .enum) | none => false
-    let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ constant c.getString!
+    let n := if enum then ns ++ "::" ++ snake c.getString! else ns ++ "::" ++ typeName c.getString!
     if targs.isEmpty then return n
     return s!"{n}[{", ".intercalate (← targs.mapM sub)}]"
   | none =>
@@ -71,7 +71,7 @@ def sigDecl (st : St) (ns : String) (c : Name) : MetaM (List String) := do
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
     (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return sigVar (← x.fvarId!.getUserName)
   let ps := brackets params
-  let n := constant c.getString!
+  let n := typeName c.getString!
   let me := ns ++ "::" ++ n ++ ps
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do

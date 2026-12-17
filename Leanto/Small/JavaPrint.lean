@@ -30,7 +30,8 @@ def keywords : List String :=
    "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait", "_", "each", "each2", "each3"]
 /-- Types that generated code uses. -/
 def reservedTypes : List String := ["Rt", "BigInteger", "String", "Integer", "Long", "Boolean", "Object", "Record", "Enum", "Override"]
-def typeName (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
+def upperName (s : String) : String := let s := cap (camel s); if s.front.isUpper then s else "X" ++ s
+def typeName (s : String) : String := let s := upperName s; if reservedTypes.contains s then s ++ "_" else s
 def safe (s : String) : String :=
   let s := uncap (camel s); let s := if s.front.isAlpha then s else "x" ++ s
   if keywords.contains s then s ++ "_" else s
@@ -65,7 +66,7 @@ def call (head : String) (args : List String) : String :=
   else head ++ "(\n" ++ ",\n".intercalate (args.map fun a => "    " ++ a.replace "\n" "\n    ") ++ ")"
 
 /-- The record of constructor `k` of a type that has several. -/
-def ctorName (base k : String) : String := let n := typeName k; if base == n || base.endsWith ("." ++ n) || reservedTypes.contains n then n ++ "Value" else n
+def ctorName (base k : String) : String := let n := upperName k; if base == n || base.endsWith ("." ++ n) || reservedTypes.contains n then n ++ "Value" else n
 def classOf (d : Data) (k : String) : String := s!"{d.base}.{ctorName d.base k}"
 
 /-- The Java of a type; `box`: as an object. -/
@@ -557,7 +558,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
   let typeNames := types.toList.map fun c => typeName c.getString!
-  distinct "types" (reservedTypes ++ [outer] ++ typeNames)
+  distinct "types" ([outer] ++ typeNames)
   let mut hidden := []
   for c in types do
     if let some ti := st.types.find? (·.lean.isAppOf c) then

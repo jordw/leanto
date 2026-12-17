@@ -357,6 +357,20 @@ symlink, never a directory, never a path that leaves it. -/
 /-- The name of the file in `--out` that lists what the last run wrote. -/
 def manifestName : String := ".leanto-files"
 
+/-- A line of the manifest: a path, and after a tab the modules it was written for (none: the whole run). -/
+def manifestEntry (line : String) : String × List String :=
+  match line.splitOn "\t" with
+  | p :: o :: _ => (p, (o.splitOn " ").filter (· != ""))
+  | _ => (line, [])
+
+/-- What the manifest in `out` lists. -/
+def readManifest (out : System.FilePath) : IO (Array (String × List String)) := do
+  let manifest := out / manifestName
+  match ← try pure (some (← manifest.symlinkMetadata).type) catch | .noFileOrDirectory .. => pure none | e => throw e with
+  | none => return #[]
+  | some .file => return (← IO.FS.lines manifest).map manifestEntry
+  | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+
 /-- A plain relative path: components separated by `/`, none empty, `.` or
 `..`, and no `\\` or `:` (Windows separators and drive letters), so it
 cannot leave the directory it is joined to. -/
@@ -416,15 +430,26 @@ when all of them (and the manifest) are written are they renamed over their
 targets, and stale files are removed last. A failure while writing therefore
 leaves `out` untouched (no stale file removed, no target half-written), and a
 rename failure leaves every target it did replace complete and the old
-manifest in place, which a rerun repairs. -/
-def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
+manifest in place, which a rerun repairs.
+
+With `owner` (a module), the files are that module's: what the manifest lists for
+other modules stays, and a file of several modules (the runtime) is stale only
+when none is left. -/
+def writeOut (out : System.FilePath) (files : Array (String × String)) (owner : Option String := none) : IO Unit := do
   let paths := files.map (·.1)
   IO.FS.createDirAll out
   let manifest := out / manifestName
-  let old ← match ← entryType? manifest with
-    | none => pure #[]
-    | some .file => IO.FS.lines manifest
-    | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+  let listed ← readManifest out
+  let old := listed.map (·.1)
+  -- another module's files, which stay
+  let others : Array (String × List String) := match owner with
+    | none => #[]
+    | some o => listed.filterMap fun (p, os) =>
+      let os := os.filter (· != o)
+      if os.isEmpty then none else some (p, os)
+  let line (p : String) : String :=
+    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++ owner.toList
+    if os.isEmpty then p else s!"{p}\t{" ".intercalate os}"
   -- Every target is checked before anything changes, so a refusal leaves `out`
   -- as it was (no stale file removed, no file half-written).
   let mut foreign : Array String := #[]
@@ -453,7 +478,7 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
       staged := staged.push (path, dst)
     let stagedManifest := stage / manifestName
     IO.FS.writeFile stagedManifest <| String.join <|
-      (paths.qsort (· < ·)).toList.map (· ++ "\n")
+      ((paths ++ (others.map (·.1)).filter (!paths.contains ·)).qsort (· < ·)).toList.map (line · ++ "\n")
     -- Replace targets with whole files, then remove stale files (last).
     for (path, src) in staged do
       let some file ← underOut out path (create := true) | unreachable!
@@ -463,7 +488,7 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
           s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
       IO.println s!"wrote {file}"
     for p in old do
-      if p.isEmpty || paths.contains p then continue
+      if p.isEmpty || paths.contains p || others.any (·.1 == p) then continue
       try
         let some file ← underOut out p (create := false) | continue
         match ← entryType? file with
@@ -588,7 +613,7 @@ ones already in `out`. Prints each stale block's first differing line. A
 committed file whose blocks would no longer be generated (the file is still
 written without them, or is no longer written: `.leanto-files` lists it) is
 stale too: its blocks claim what the code no longer says. -/
-def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : IO UInt32 := do
+def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (owner : Option String := none) : IO UInt32 := do
   let mut stale := 0
   let mut blocks := 0
   let committedText (path : String) : IO String := do
@@ -625,8 +650,8 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
   let manifest := out / manifestName
   if let some .file ← entryType? manifest then
     let paths := files.map (·.1)
-    for p in ← IO.FS.lines manifest do
-      if p.isEmpty || paths.contains p then continue
+    for (p, os) in (← IO.FS.lines manifest).map manifestEntry do
+      if p.isEmpty || paths.contains p || (owner.isSome && os.any (some · != owner)) then continue
       let old := Leanto.Backend.Common.contractBlocks (← try committedText p catch _ => pure "")
       unless old.isEmpty do
         stale := stale + 1

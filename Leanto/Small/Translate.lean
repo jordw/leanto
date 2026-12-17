@@ -359,9 +359,11 @@ partial def unfoldSmall? (e : Expr) : MetaM (Option Expr) := do
     if let .const m _ := e'.getAppFn then
       if let some i ← getMatcherInfo? m then
         let mut args := e'.getAppArgs
+        let mut known := true
         for j in [i.getFirstDiscrPos : i.getFirstDiscrPos + i.numDiscrs] do
-          if let some x ← toCtor? args[j]! then args := args.set! j x
-        if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
+          if let some x ← toCtor? args[j]! then args := args.set! j x else known := false
+        -- Lean would run the step to find out, and a step can be a search in a table
+        if known then if let .reduced r ← Meta.reduceMatcher? (mkAppN e'.getAppFn args) then return some r.headBeta
     return some e'
   return none
 /-- The constructor that a step of a `do` is, if it's plain from unfolding it. -/
@@ -749,12 +751,20 @@ partial def big (forms : Bool) : E → Bool
   | _ => false
 
 /-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
-would unfold every `++` of a long string to compare it). -/
+would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`encodeJson n` is
+`str (toString n)`), that is unfolded first. -/
 def nameFirst (e a : Expr) : MetaM Expr := do
   let x := mkFVar (← mkFreshFVarId)
-  let b := (e.replace fun s => if s == a then some x else none).abstract #[x]
-  unless b.hasLooseBVars do throwError "no place for{indentExpr a}\nin{indentExpr e}"
-  return .letE `v (← inferType a) a b false
+  let mut e' := e
+  for _ in [0:16] do
+    let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
+    if b.hasLooseBVars then return .letE `v (← inferType a) a b false
+    let next ← match ← unfoldProjInst? e' with
+      | some n => pure (some n)
+      | none => delta? e'
+    let some n := next | break
+    e' := norm n
+  throwError "no place for{indentExpr a}\nin{indentExpr e}"
 
 /-- The names of a function's, or a constructor's, last `n` arguments. -/
 def argNames (c : Name) (n : Nat) : MetaM (List Name) := do
