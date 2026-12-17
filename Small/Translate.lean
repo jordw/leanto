@@ -374,10 +374,21 @@ partial def toCtor? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
   toCtor? e' (fuel - 1)
 end
 
+/-- An `if` on a constant `Bool` (a type class says it: can this type's JSON be null?) is the branch it takes, by
+definition; some languages' checkers reject the other one. -/
+def known? (c : Name) (as : Array Expr) : MetaM (Option Expr) := do
+  unless c == ``ite && as.size ≥ 5 do return none
+  let some (_, b, t) := as[1]!.eq? | return none
+  if !t.isConstOf ``Bool.true || b.hasFVar || b.hasMVar then return none
+  let b ← whnf b
+  let some y := if b.isConstOf ``Bool.true then some as[3]! else if b.isConstOf ``Bool.false then some as[4]! else none | return none
+  return some (y.beta (as.extract 5 as.size))
+
 /-- `e` with its `match` unfolded as far as a sparse one. -/
 partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let e := norm e
   let .const c _ := e.getAppFn | return none
+  if let some y ← known? c e.getAppArgs then return some (y, ← mkEqRefl y)
   if let some r ← asOp? e then return some r
   -- an operation stays as it is: its unfolding could count down from a big number
   if (← op? c e.getAppArgs).isSome then return none
@@ -833,13 +844,15 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   let closed := caps.isEmpty && st.all fun a => a.all fun a => !a.hasFVar && !a.hasMVar
   if closed then
     for (f', st', g) in (← get).shared do
-      if f == f' then if ← sameStatic st st' then return g
+      -- no definitions unfolded: that two long functions differ can take forever to find out, and a miss costs one more helper
+      if f == f' then if ← withReducibleAndInstances (sameStatic st st') then return g
   -- a library function without a function argument is shared, so it isn't named after its first user
   let noFun ← st.allM fun a => do match a with
     | some a => return !(← whnf (← inferType a)).isForall
     | none => return true
   let outer := (← get).stack.map (·.2.2.1)
   let g ← freshFn f (if closed && noFun then [] else outer)
+  smallLog s!"translating {g}"
   if closed then modify fun s => { s with shared := (f, st, g) :: s.shared }
   if isPlain then modify fun s => { s with plain := s.plain.insert f g }
   let outerVars := (← get).vars

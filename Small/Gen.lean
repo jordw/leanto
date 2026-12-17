@@ -99,11 +99,18 @@ def targets : List Target := [ts, go, rb, py, java, rust]
 
 /-- Translate `roots` together, write the text, and prove each of them. -/
 def build (t : Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := []) : MetaM (Nat × List (String × String)) := do
+  let t0 ← IO.monoMsNow
   let st := { ← translateAll roots t.forms with notes }
+  let t1 ← IO.monoMsNow
+  smallLog s!"translated in {t1 - t0} ms"
   let files ← t.files o (mod.components.map (·.toString)) st roots
+  let t2 ← IO.monoMsNow
+  smallLog s!"printed in {t2 - t1} ms"
   let base := `leanto ++ t.suffix ++ mod
   proveAll base st false
+  let t3 ← IO.monoMsNow
   let thms ← TS.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots
+  smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
   unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
   return (st.fns.size, files)
 
@@ -175,6 +182,7 @@ def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except Strin
   let mut taken := roots.map (·.getString!)
   for t in types do
     let c := t.getAppFn.constName!
+    smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
     let derive (env : Environment) (cls : Name) : IO (Option Environment) := do
       let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
       if let .ok true := have_ then return some env
