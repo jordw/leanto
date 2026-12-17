@@ -102,6 +102,45 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **Agent workflow in the scaffold: skill, proposals, approved contracts by default (2026-12-17).**
+  Per docs/agent-workflow-brief.md. `leanto init` now installs
+  `skills/leanto/SKILL.md` (the one canonical source, embedded verbatim
+  like the templates, so packaged binaries ship it) into
+  `.agents/skills/leanto/` and `.claude/skills/leanto/` under the usual
+  place semantics: identical is unchanged, what init last wrote is
+  updated, a locally edited copy is kept and reported (`--force`
+  restores it, deleting it recreates it). Normal generation changed:
+  `logic:gen`/`bin/logic gen` build rules, specs and proofs and pass
+  `--proofs Specs Proofs`, so approved specs appear in generated
+  comments and a broken proof fails generation; `logic:gen-dev` /
+  `bin/logic gen-dev` is the rules-only path while repairing a proof
+  (its output has no contracts and must not be committed as final).
+  Drafts are mechanically excluded, not just conventionally:
+  `contractsFor` only counts specs from the `--proofs` modules, so a
+  proved proposal in `proposals/` (now a wired `Proposals` library,
+  checked by `check Specs proposals Proofs`) never appears as
+  approved until a person moves it into `Specs/` — verified end to
+  end in tests/init/workflow.sh (draft absent from comments, adopted
+  spec present, no duplicate declaration). Unspecified functions say
+  `specs: none` in their comments; `--require-spec` was deliberately
+  not added to default generation, which would fail generation for
+  them instead of making the absence visible. Docs reconciled
+  (docs/agents.md, templates/agents.md, starter headers): no
+  `leanto contract`, `gen --validate` or `--require-proved` advice
+  remains, and generated contract blocks no longer end their overflow
+  line with "(`leanto contract`)" (Leanto/Backend/Common.lean).
+  Verified: bin/test --no-build-checks --lang init passes (build +
+  init lanes, incl. updated run.sh assertions and the new
+  workflow.sh: ts and rb full workflow, rs scaffold, skill
+  edit/delete/force, summary from logic/). Not done, per the brief:
+  no changelog fragment, no new CI ownership policy (instructions
+  cannot enforce it; check catches unproved, not weakened-and-
+  re-proved), and no stamp renewal - the tree needs a fresh
+  bin/test --stamp before push. Existing hosts keep their lakefile:
+  the Proposals library is added only to fresh/completed lakefiles
+  (proposals/README.md gives the three-line addition), and their
+  scripts update to strict gen/gen-dev on rerun.
+
 - **0.8 release-blocker audits: dead bin/ references, stale CLI examples, changelog fragments, runtime shipping, Examples coverage (2026-12-17).**
   Full tables in `audit/release-0.8/audits.md`. (1) Dead `bin/gen` is called
   by `release.yml:151,153` and `bin/test:81` (`--prepare`); `bin/gen-diff`,
