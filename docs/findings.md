@@ -2205,3 +2205,14 @@ literal past `u64` (`UIntCompare.huge`).
   - *Partial:* `keyOf` (objects and floats, above) and `ValueMap` (the class text beyond four methods, above).
 
   **No function differing from Lean was found.** Not run: `bin/test`, `bin/test --stamp` (by instruction).
+
+## 2026-12-16: mypy drops the narrowing of a part of a reassigned variable
+
+In a `while True` body, `if x[1] is None: x = x[1]; continue`, then `if x[1][0] != 34: x = x[1]; continue`,
+then `x = x[1][1]` fails `mypy --strict` ("not indexable"): two tests of a part whose variable a branch
+reassigns lose the part's narrowing. One such test with the part used after it is fine, and so is the same
+code with `n = x[1]` named first. `Small/PyPrint.lean` (`parted`) now names a tested part (`a[1]`, `a[0]`) when
+the code in the branches changes its variable and uses the part again. Of 35 generated Python modules, 4 changed
+(`CorpusHard.Text.Csv`, `CorpusHard.Text.Expr`, `Examples.Consent`, `Examples.Paxos`), each by a line `head = a[0]` or
+`tail = a2[1]` and its uses. Not understood: why exactly one test is fine and two are not (a guess: the
+binder's merge at `continue` in a loop).

@@ -238,10 +238,139 @@ def elseLines (b : List String) : List String :=
     else "else:" :: inner b
   | [] => []
 
+/-! ### Naming a part that is tested
+
+`x[1] is None` narrows `x[1]` for a type checker only until `x` is given a new value, and mypy loses the
+narrowing across a loop's later tests and branches that give `x` one. A part of a variable that a test
+looks at, that the code goes on to use, and whose variable the code changes, is read into a name first. -/
+
+/-- The values that a condition tests before anything else. -/
+partial def looked : JE → List JE
+  | .isNull e | .eqs (.mem e "tag") _ => [e]
+  | .not x | .and x _ | .or x _ => looked x
+  | _ => []
+
+partial def rootOf : JE → Option String
+  | .var x => some x
+  | .mem e _ | .idx e _ => rootOf e
+  | _ => none
+
+def kids : JE → List JE
+  | .ncmp _ a b | .and a b | .or a b => [a, b]
+  | .obj _ es | .arr es | .call _ es | .prim _ es => es
+  | .spread e _ es => e :: es
+  | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => [e]
+  | .cond c a b => [c, a, b]
+  | _ => []
+
+/-- `e` reads the part at path `k`. -/
+partial def mentions (k : String) (e : JE) : Bool := Go.pathKey e == some k || (kids e).any (mentions k)
+
+/-- `e`, with `n` for the part at path `k`. -/
+partial def renameE (k n : String) (e : JE) : JE :=
+  if Go.pathKey e == some k then .var n else
+  let r := renameE k n
+  match e with
+  | .ncmp o a b => .ncmp o (r a) (r b)
+  | .obj fs es => .obj fs (es.map r)
+  | .arr es => .arr (es.map r)
+  | .spread e fs es => .spread (r e) fs (es.map r)
+  | .mem e f => .mem (r e) f
+  | .idx e i => .idx (r e) i
+  | .isNull e => .isNull (r e)
+  | .eqs e s => .eqs (r e) s
+  | .not e => .not (r e)
+  | .and a b => .and (r a) (r b)
+  | .or a b => .or (r a) (r b)
+  | .cond q a b => .cond (r q) (r a) (r b)
+  | .call f es => .call f (es.map r)
+  | .prim o es => .prim o (es.map r)
+  | e => e
+
+partial def mentionsS (k : String) : JS → Bool
+  | .const _ _ e | .set _ e | .ret e => mentions k e
+  | .block b => b.any (mentionsS k)
+  | .ifS q a b => mentions k q || a.any (mentionsS k) || b.any (mentionsS k)
+  | .switch e cs d => mentions k e || cs.any (·.2.any (mentionsS k)) || d.any (mentionsS k)
+  | _ => false
+
+partial def sets (v : String) : JS → Bool
+  | .set x _ => x == v
+  | .block b => b.any (sets v)
+  | .ifS _ a b => a.any (sets v) || b.any (sets v)
+  | .switch _ cs d => cs.any (·.2.any (sets v)) || d.any (sets v)
+  | _ => false
+
+partial def declared : JS → List String
+  | .const x _ _ | .decl x _ => [x]
+  | .block b => b.flatMap declared
+  | .ifS _ a b => a.flatMap declared ++ b.flatMap declared
+  | .switch _ cs d => cs.flatMap (·.2.flatMap declared) ++ d.flatMap declared
+  | _ => []
+
+/-- `ss`, with `n` for the part at path `k` of `v`, up to where `v` has a new value; and whether the
+statements after them run with the old `v` still. -/
+partial def renameSs (k n v : String) : List JS → List JS × Bool
+  | [] => ([], true)
+  | s :: rest =>
+    let r := renameE k n
+    let more (s : JS) : List JS × Bool := let (b, ok) := renameSs k n v rest; (s :: b, ok)
+    match s with
+    | .const x t e => more (.const x t (r e))
+    | .set x e => if x == v then (.set x (r e) :: rest, false) else more (.set x (r e))
+    | .ret e => (.ret (r e) :: rest, false)
+    | .cont => (s :: rest, false)
+    | .block b => let (b', ok) := renameSs k n v b; if ok then more (.block b') else (.block b' :: rest, false)
+    | .ifS q a b =>
+      let (a', ca) := renameSs k n v a
+      let (b', cb) := renameSs k n v b
+      if (ca || TS.leaves a) && (cb || TS.leaves b) then more (.ifS (r q) a' b') else (.ifS (r q) a' b' :: rest, false)
+    | .switch key cs d =>
+      let rs := cs.map fun (m, b) => (m, renameSs k n v b, TS.leaves b)
+      let (d', cd) := renameSs k n v d
+      let s' := JS.switch (r key) (rs.map fun (m, (b, _), _) => (m, b)) d'
+      if rs.all (fun (_, (_, ok), l) => ok || l) && (cd || TS.leaves d) then more s' else (s' :: rest, false)
+    | s => more s
+
+/-- When the first statement tests a part that the code goes on to use and to change the variable of,
+the statements with that part read into a name first. -/
+def parted (c : Go.Ctx) : List JS → P (Option (List JS))
+  | [] => return none
+  | s :: rest => do
+    let (seen, inside) : List JE × List JS := match s with
+      | .ifS q a b => (looked q, a ++ b)
+      | .switch (.mem e "tag") cs d => ([e], cs.flatMap (·.2) ++ d)
+      | _ => ([], [])
+    let pick (p : JE) : Bool := match p, rootOf p, Go.pathKey p with
+      | .mem .., some v, some k | .idx .., some v, some k => inside.any (sets v) && (inside ++ rest).any (mentionsS k)
+      | _, _, _ => false
+    let some p := seen.find? pick | return none
+    let some v := rootOf p | return none
+    let some k := Go.pathKey p | return none
+    let t ← typeOf c p
+    if t == unknown then return none
+    let base := match p with | .mem _ f => safe f | _ => "part"
+    let taken := c.tys.map (·.1) ++ (s :: rest).flatMap declared
+    let n := (base :: (List.range 100).map (s!"{base}{· + 2}")).find? (!taken.contains ·) |>.getD (base ++ "_")
+    let (b, ok) := (match s with
+      | .ifS q a b =>
+        let (a', ca) := renameSs k n v a
+        let (b', cb) := renameSs k n v b
+        (JS.ifS (renameE k n q) a' b', (ca || TS.leaves a) && (cb || TS.leaves b))
+      | .switch key cs d =>
+        let rs := cs.map fun (m, b) => (m, renameSs k n v b, TS.leaves b)
+        let (d', cd) := renameSs k n v d
+        (JS.switch (renameE k n key) (rs.map fun (m, (b, _), _) => (m, b)) d', rs.all (fun (_, (_, ok), l) => ok || l) && (cd || TS.leaves d))
+      | s => (s, false) : JS × Bool)
+    return some (.const n t p :: b :: (if ok then (renameSs k n v rest).1 else rest))
+
 mutual
 /-- The lines of some statements, of a function that returns `r`. `last`: they end the loop's body,
 where `continue` says nothing. -/
-partial def stmts (c : Go.Ctx) (r : Ty) (last : Bool) : List JS → P (List String)
+partial def stmts (c : Go.Ctx) (r : Ty) (last : Bool) (ss : List JS) : P (List String) := do
+  stmts1 c r last ((← parted c ss).getD ss)
+
+partial def stmts1 (c : Go.Ctx) (r : Ty) (last : Bool) : List JS → P (List String)
   | [] => return []
   | .const x t e :: rest => do
     let s := (← expr c t e).1
