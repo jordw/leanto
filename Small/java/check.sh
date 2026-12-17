@@ -4,12 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash Small/java/check.sh)
 dev() { (cd dev && "$@"); }
-out=.lake/java-new; rm -rf $out/cls $out/gen; mkdir -p $out/gen $out/leanto
-cp Leanto/Small/java/Rt.java $out/leanto/
+out=.lake/java-new; rm -rf $out/cls
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
+  rm -rf $out/gen; mkdir -p $out/gen
   rm -f dev/.lake/build/lib/lean/Small/ShowJava.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Small.JavaOps Small.ShowJava > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
+mkdir -p $out/leanto; cp Leanto/Small/java/Rt.java $out/leanto/
 # the functions that divide are the ones that Leanto/Runtime/Java.lean transcribes
 "$(command -v python3 || command -v python)" - <<'PY'
 import re

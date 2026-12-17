@@ -4,13 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash Small/rust/check.sh)
 dev() { (cd dev && "$@"); }
-out=.lake/rust-new; rm -rf $out/src; mkdir -p $out/src
-cp Leanto/Small/rust/{rt,num}.rs Small/rust/check.rs $out/src/
-cp Small/rust/Cargo.toml Small/rust/Cargo.lock $out/
+out=.lake/rust-new
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
+  rm -rf $out/src; mkdir -p $out/src
   rm -f dev/.lake/build/lib/lean/Small/ShowRust.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Small.RustOps Small.ShowRust > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
+cp Leanto/Small/rust/{rt,num}.rs Small/rust/check.rs $out/src/
+cp Small/rust/Cargo.toml Small/rust/Cargo.lock $out/
 # the numbers are the ones that Leanto/Runtime/Rust.lean transcribes
 "$(command -v python3 || command -v python)" - <<'PY'
 import re
