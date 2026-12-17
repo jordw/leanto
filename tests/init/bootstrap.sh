@@ -19,6 +19,16 @@ real_home=$(dirname "$real_bin")
 pin=$(sed -n '1p' lean-toolchain)
 echo "# my profile" > "$t/home/.profile"
 profile_sum=$(cksum < "$t/home/.profile")
+# the pinned elan release and its three checksums agree everywhere they
+# are written (the dev image, init.sh, the host bootstrap)
+for f in docker/install-elan.sh init.sh templates/bootstrap.sh; do
+  grep -o 'sum=[0-9a-f]\{64\}' "$f" | sort > "$t/$(basename "$f").sums"
+done
+cmp "$t/install-elan.sh.sums" "$t/init.sh.sums" || fail "init.sh's elan sums differ from docker/install-elan.sh"
+cmp "$t/install-elan.sh.sums" "$t/bootstrap.sh.sums" || fail "bootstrap.sh's elan sums differ from docker/install-elan.sh"
+grep -q '^ELAN_VERSION=v' docker/install-elan.sh init.sh templates/bootstrap.sh || fail "an elan version pin is missing"
+v1=$(sed -n 's/^ELAN_VERSION=//p' docker/install-elan.sh); v2=$(sed -n 's/^ELAN_VERSION=//p' init.sh); v3=$(sed -n 's/^ELAN_VERSION=//p' templates/bootstrap.sh)
+[ "$v1" = "$v2" ] && [ "$v1" = "$v3" ] || fail "elan versions disagree: $v1 $v2 $v3"
 
 # a fake-but-compatible elan home: wrappers delegating to the real elan,
 # so the pinned toolchain is "already installed" without downloading it

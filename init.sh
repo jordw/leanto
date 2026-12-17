@@ -2,7 +2,8 @@
 # Set up leanto in the project in the current directory:
 #   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh -s -- [options]
 # This script only bootstraps. It
-#   1. installs elan, Lean's version manager (in ~/.elan, no sudo), if you agree;
+#   1. installs a pinned, checksummed elan (in $ELAN_HOME or ~/.elan, no
+#      sudo, no shell-profile edits), if you agree;
 #   2. writes <dir>/lean-toolchain and a lakefile.toml requiring leanto (a
 #      branch, --ref main, is pinned to the commit it names now: a later
 #      `lake update` does not move it);
@@ -57,20 +58,47 @@ relpath() {
       print out }'
 }
 
-# 1. elan
+# 1. elan, pinned and checksummed (the same release and sums as
+# docker/install-elan.sh and templates/bootstrap.sh; tests/init checks
+# they agree). A lake that answers for the wrong Lean version does not
+# count, whatever is first on PATH.
+ELAN_VERSION=v4.4.0
 PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
+lean_ver=${toolchain##*v}
+lake_ok() { command -v lake >/dev/null 2>&1 && ELAN_TOOLCHAIN=$toolchain lake --version 2>/dev/null | grep -q "$lean_ver"; }
 installed=false
-if ! command -v lake >/dev/null 2>&1; then
+if ! lake_ok; then
   echo "leanto needs elan, Lean's installer and version manager (like rustup or nvm)."
-  echo "It installs into ~/.elan without sudo; each project's lean-toolchain picks the Lean version."
+  echo "It installs a pinned, checksummed elan into ${ELAN_HOME:-$HOME/.elan} without sudo and"
+  echo "does not edit your shell profile; each project's lean-toolchain picks the Lean version."
+  echo "The first run downloads elan and Lean $toolchain (a few minutes), then it is cached."
   if ! $yes; then
     printf 'Install elan now? [y/N] '
     ans=$( (read -r a </dev/tty && echo "$a") 2>/dev/null ) || ans=
     case "$ans" in y|Y|yes) ;; *) echo; die "rerun with --yes, or install elan yourself: https://lean-lang.org/install";; esac
   fi
-  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-    | sh -s -- -y --default-toolchain none
-  command -v lake >/dev/null 2>&1 || die "elan installed, but lake is not on PATH"
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64)  target=x86_64-unknown-linux-gnu;   sum=0e8250aa2be86c7af929ade68db617af9edc8b9ccf6eaf5ece228250d0d032e2 ;;
+    Linux-aarch64) target=aarch64-unknown-linux-gnu;  sum=45cde3006f82f98804c94cf2ca4949d117060a5f3cc8afa62f523759947ee21f ;;
+    Darwin-arm64)  target=aarch64-apple-darwin;       sum=27af24edeace839730e8c9119783f12d5f694327d4771605021ca09db1ab0a87 ;;
+    *) die "no pinned elan for $(uname -s)-$(uname -m); install elan yourself: https://lean-lang.org/install" ;;
+  esac
+  sum=${LEANTO_ELAN_SUM:-$sum}
+  tmpd=$(mktemp -d) || die "mktemp failed"
+  if [ -n "${LEANTO_ELAN_TARBALL:-}" ]; then
+    cp "$LEANTO_ELAN_TARBALL" "$tmpd/elan.tar.gz" || { rm -rf "$tmpd"; die "cannot read LEANTO_ELAN_TARBALL=$LEANTO_ELAN_TARBALL"; }
+  else
+    curl -sSfL -o "$tmpd/elan.tar.gz" \
+      "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-$target.tar.gz" \
+      || { rm -rf "$tmpd"; die "downloading elan $ELAN_VERSION failed (network?); check the connection and rerun init.sh"; }
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then printf '%s  %s\n' "$sum" "$tmpd/elan.tar.gz" | sha256sum -c - >/dev/null 2>&1; ok=$?
+  else printf '%s  %s\n' "$sum" "$tmpd/elan.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1; ok=$?; fi
+  if [ $ok != 0 ]; then rm -rf "$tmpd"; die "elan download failed its checksum: refusing to run it; rerun init.sh"; fi
+  tar -xzf "$tmpd/elan.tar.gz" -C "$tmpd" || { rm -rf "$tmpd"; die "elan download is not a readable tarball; rerun init.sh"; }
+  "$tmpd/elan-init" -y --no-modify-path --default-toolchain none || { rm -rf "$tmpd"; die "elan's installer failed; rerun init.sh"; }
+  rm -rf "$tmpd"
+  lake_ok || die "elan installed, but its lake does not answer for $toolchain"
   installed=true
 fi
 
@@ -125,9 +153,10 @@ lake exe $init --host "$here" --dir "$dir" "$@" || { s=$?
     echo "init.sh: leanto $ref predates leanto init: try --ref main" >&2
   fi
   exit $s; }
-# elan's installer added ~/.elan/bin to PATH in ~/.profile and the like,
-# which this shell's parent has not read (the generated scripts find lake anyway)
+# elan was installed without touching any shell profile, so this
+# shell's parent has no lake on PATH yet (the generated scripts find
+# it through logic/bootstrap.sh anyway)
 if $installed; then
   echo
-  echo "init.sh: elan is installed; to run lake yourself, open a new terminal or run . ~/.elan/env"
+  echo "init.sh: elan is installed; to run lake yourself, add ${ELAN_HOME:-$HOME/.elan}/bin to PATH (or open a new terminal if your profile does)"
 fi

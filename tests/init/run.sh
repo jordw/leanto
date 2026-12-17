@@ -380,8 +380,9 @@ echo "== init: init.sh's hint about old leantos, only for one without init"
 # stand-in lakes (init.sh puts $ELAN_HOME/bin first on PATH): one whose
 # leanto predates init (general usage), one with init
 fakes="$t/fakelake"; mkdir -p "$fakes/old/bin" "$fakes/new/bin" "$t/hint"
-printf '#!/bin/sh\necho "usage: leanto [--root <dir>] <command>" >&2\nexit 2\n' > "$fakes/old/bin/lake"
-printf '#!/bin/sh\ncase "$*" in *--help*) echo "usage: leanto init [options]"; exit 0;; esac\necho "leanto init: no package.json, ... go.mod ...: pass --lang" >&2\nexit 2\n' > "$fakes/new/bin/lake"
+lv=$(sed -n 's/.*v//p' lean-toolchain)
+printf '#!/bin/sh\ncase "$*" in *--version*) echo "Lake version 5.0.0 (Lean version %s)";; *) echo "usage: leanto [--root <dir>] <command>" >&2; exit 2;; esac\n' "$lv" > "$fakes/old/bin/lake"
+printf '#!/bin/sh\ncase "$*" in *--version*) echo "Lake version 5.0.0 (Lean version %s)";; *--help*) echo "usage: leanto init [options]";; *) echo "leanto init: no package.json, ... go.mod ...: pass --lang" >&2; exit 2;; esac\n' "$lv" > "$fakes/new/bin/lake"
 chmod +x "$fakes/old/bin/lake" "$fakes/new/bin/lake"
 hint() { # hint <old|new> <init.sh options>: init.sh's output (it must fail)
   k=$1; shift; rm -rf "$t/hint/logic"
@@ -472,16 +473,20 @@ nolake=$(echo "$PATH" | tr : '\n' | grep -v '^/elan/bin$' | paste -sd: -)
   || { cat "$t/nolake-ts.out"; fail "npm run logic:check without lake on PATH"; }
 (cd "$t/rb" && env -u ELAN_HOME HOME="$fake" PATH="$nolake" bin/logic check) > "$t/nolake-rb.out" 2>&1 \
   || { cat "$t/nolake-rb.out"; fail "bin/logic check without lake on PATH"; }
-# init.sh installing elan: a stand-in curl whose "installer" puts lake in ~/.elan/bin
-home2="$t/home2"; mkdir -p "$home2/bin" "$t/elan/src"
-printf '#!/bin/sh\necho "mkdir -p \\$HOME/.elan/bin && cp %s \\$HOME/.elan/bin/lake"\n' "$fake/.elan/bin/lake" > "$home2/bin/curl"
-chmod +x "$home2/bin/curl"
+# init.sh installing elan: a local pinned-format tarball (via the
+# LEANTO_ELAN_TARBALL/SUM overrides it shares with bootstrap.sh) whose
+# installer puts the image's lake in ~/.elan/bin; no network involved
+home2="$t/home2"; mkdir -p "$home2" "$t/elan/src"
+printf '#!/bin/sh\nset -eu\nmkdir -p "$ELAN_HOME/bin"\nprintf "%%s\\n" "#!/bin/sh" "ELAN_HOME=/elan exec /elan/bin/lake \"$@\"" > "$ELAN_HOME/bin/lake"\nchmod +x "$ELAN_HOME/bin/lake"\n' > "$t/elan/src/elan-init"
+chmod +x "$t/elan/src/elan-init"
+tar -czf "$t/elan.tar.gz" -C "$t/elan/src" elan-init
+elan_sum=$(shasum -a 256 "$t/elan.tar.gz" | cut -d' ' -f1)
 echo '{}' > "$t/elan/package.json"
-(cd "$t/elan" && env -u ELAN_HOME HOME="$home2" PATH="$home2/bin:$nolake" sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/elan.out" 2>&1 \
+(cd "$t/elan" && env -u ELAN_HOME HOME="$home2" PATH="$nopath" LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/elan.out" 2>&1 \
   || { cat "$t/elan.out"; fail "init.sh installing elan failed"; }
 [ -x "$home2/.elan/bin/lake" ] || { cat "$t/elan.out"; fail "the stand-in elan installer did not run"; }
-grep -q 'open a new terminal or run \. ~/\.elan/env' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no new-terminal hint after installing elan"; }
-if grep -q 'open a new terminal' "$t/ts.out"; then fail "init.sh: the new-terminal hint without installing elan"; fi
+grep -q 'add .*\.elan/bin to PATH' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no add-to-PATH hint after installing elan"; }
+if grep -q 'add .*\.elan/bin to PATH' "$t/ts.out"; then fail "init.sh: the add-to-PATH hint without installing elan"; fi
 
 fi
 
