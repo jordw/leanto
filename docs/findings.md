@@ -102,6 +102,39 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
     evaluator and the tree's `&&`/`||` already is; the tree evaluator
     short-circuits.
 
+- **0.8 release-blocker audits: dead bin/ references, stale CLI examples, changelog fragments, runtime shipping, Examples coverage (2026-12-17).**
+  Full tables in `audit/release-0.8/audits.md`. (1) Dead `bin/gen` is called
+  by `release.yml:151,153` and `bin/test:81` (`--prepare`); `bin/gen-diff`,
+  `bin/corpus` and `bin/fuzz` survive only in present-tense docs
+  (`docs/releasing.md`, `docs/design.md`) and dated findings. `bin/logic`
+  mentions are the host script `leanto init` writes, not this repo's `bin/`.
+  Per-push CI now fails on a missing `bin/` call with no build
+  (`tests/workflows/check_bin_refs.py` in `test.yml`); it is red until R1
+  repairs or retires the generated-tree job. (2) Every `leanto …` example in
+  the README, guide and language guides was checked against the
+  Gen/Cli/Scaffold parsers and the rejected forms run in the container:
+  `dump-ir`, `validate`, `contract`, `vectors`, `batch`, `list --subset`
+  and the `gen` options `--validate`, `--require-proved`, `--runtime`,
+  `--ts-runtime`, `--json`, `--borrow-params`, `--cost-lint` are all
+  rejected (exit 2), as the tarball README's `--ts-runtime package`
+  (`bin/release:107`). Generated contract blocks still print
+  "(`leanto contract`)" (`Leanto/Backend/Common.lean:117`) — reported, not
+  fixed here. (3) Changelog fragments advertising removed options were
+  rewritten to the proved-by-default `gen` (there is no tested-only
+  output); fragments about deleted passes are marked superseded.
+  `changes/migrate-0.7-to-0.8.md` drafts the migration note. (4) The
+  separate `runtime/` packages are built in `bin/release:42-68`, published
+  and checksummed through `release.yml`'s registry jobs, versioned by
+  `bin/bump-version`, and verified by `bin/verify-release` — the full
+  file:line map is in the audit. (5) Examples coverage by `leanto gen`
+  (codecs on): `leanto gen` with codecs on proves 7 of the 11 Examples modules in all
+  six languages (Cart, Consent, FeatureFlags, Money, Paxos, Semver,
+  Validators - 7 of the 10 that declare `@[leanto]` functions). ORSet, Raft
+  and RaftKit (which imports Raft) are refused in every language at the same
+  first reason, a recursive type of leanto's own,
+  `Std.DHashMap.Internal.AssocList`, reached through `run`/`simulate`;
+  Text declares no `@[leanto]` function and is refused for that alone.
+
 - **Small core: `gen --to rb` writes RBS signatures (2026-12-16).** Branch `small-rb`. `sig/<module path>.rbs` for each module (types: a class per structure and per union constructor with readers, `initialize` and, for a structure, `with`; a module that a union's classes include; a type alias of symbols and a `VALUES` module for an enum; type parameters; then the public functions, doc comments carried over) and `sig/rt.rbs` (Small/rb/rt.rbs, by hand like rt.rb, all of the runtime's public names). Small/RbSig.lean; the printer's `moduleTexts` also returns the public methods with their Ruby names, so a function that is also called inside the module (`unchecked_f`) is signed under the name hosts use. The .rb text is byte-identical (5 modules diffed against the commit before). Names are fully qualified, so a constructor named like a type cannot hide it, and `--rb-namespace` is in them. Not carried over from the old compiler: `Data` (these are `Rt::Record`), codecs, `Ok`/`Err`/`PMap`/`TreeMap` (not in the small core's output). Checked: `rbs validate` and Small/rb/sigcheck.rb (each class, method with its argument shape, constant, both ways) on all 35 modules of Examples and CorpusHard that generate (CorpusHard.Policy.Abac does not: a recursive type, as before), and under RBS's runtime type checks the ops and sample vectors of check.sh (3763 + 5724 calls) pass; negative controls: a wrong arity, a missing method, a renamed field, an unknown type and a wrong result type are each caught. Not checked: Steep (not in the container), the runtime check of the classes' own `initialize` and `with` (the hook rewrites `initialize`'s parameter names, which check.rb reads; only the modules' functions are hooked).
 - **Small core, Go: where the time went, and what was changed (2026-12-16).**
   New/old geometric mean 1.98x -> about 1.4 to 1.6x (a loaded machine; old and
