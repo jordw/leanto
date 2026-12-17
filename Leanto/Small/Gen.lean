@@ -423,6 +423,7 @@ def targetsOf : List String → List (String × String) × List String
   | rest => ([], rest)
 
 unsafe def main : List String → IO UInt32
+  | ["gen", "--help"] | ["gen", "-h"] => do IO.println usage; return 0
   | "gen" :: mod :: rest => do
     let (pairs, rest) := targetsOf rest
     if pairs.isEmpty then IO.eprintln usage; return 2
