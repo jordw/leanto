@@ -37,15 +37,32 @@ def splitGo (sep : List Char) (parts : List String) (part : List Char) (skip : N
 /-- `String.splitOn`. -/
 def splitOn (s sep : String) : List String := if sep = "" then [s] else splitGo sep.toList [] [] 0 s.toList
 
-def joinGo (sep acc : String) : List String → String
-  | [] => acc
-  | x :: xs => joinGo sep (acc ++ sep ++ x) xs
+/-- Neighbours joined, after the parts in `out`, last first. -/
+def joinPairs (sep : String) (out : List String) (xs : List String) : List String :=
+  match xs with
+  | [] => out.reverse
+  | x :: xs => match xs with
+    | [] => (x :: out).reverse
+    | y :: xs => joinPairs sep ((x ++ sep ++ y) :: out) xs
 
-/-- `String.intercalate`. -/
-def intercalate (sep : String) (xs : List String) : String :=
+def joinEach (sep acc : String) : List String → String
+  | [] => acc
+  | x :: xs => joinEach sep (acc ++ sep ++ x) xs
+
+/-- The parts joined, a pair at a time, so that a long result is copied few times. Each round halves
+them: `rounds` has at least as many elements as there are rounds. -/
+def joinGo (sep : String) (rounds xs : List String) : String :=
   match xs with
   | [] => ""
-  | x :: xs => joinGo sep x xs
+  | [x] => x
+  | [x, y] => x ++ sep ++ y
+  | [x, y, z] => x ++ sep ++ y ++ sep ++ z
+  | x :: more => match rounds with
+    | [] => joinEach sep x more
+    | _ :: rounds => joinGo sep rounds (joinPairs sep [] xs)
+
+/-- `String.intercalate`. -/
+def intercalate (sep : String) (xs : List String) : String := joinGo sep xs xs
 
 /-- The list from the first element on that isn't a space. -/
 def trimStart (cs : List Char) : List Char := cs.dropWhile Char.isWhitespace
@@ -155,18 +172,62 @@ theorem splitOn_eq (s sep : String) : s.splitOn sep = splitOn s sep := by
     have := Correctness.Runtime.TSString.splitOn_spl s.toList sep.toList hne
     simpa using this
 
-theorem joinGo_eq (sep : String) : ∀ (xs : List String) (acc : String),
-    (joinGo sep acc xs).toList = sep.toList.intercalate (acc.toList :: xs.map String.toList)
-  | [], acc => by simp [joinGo, List.intercalate]
-  | x :: xs, acc => by
-    rw [joinGo, joinGo_eq sep xs]
-    cases xs <;> simp [List.intercalate, List.intersperse]
+/-- What `sep.intercalate xs` says. -/
+def joined (sep : String) (xs : List String) : List Char := sep.toList.intercalate (xs.map String.toList)
+theorem joined_cons (sep x y : String) (xs : List String) :
+    joined sep (x :: y :: xs) = x.toList ++ (sep.toList ++ joined sep (y :: xs)) := by
+  simp [joined, List.intercalate, List.intersperse]
+theorem joined_pair (sep x y : String) (xs : List String) :
+    joined sep (x :: y :: xs) = joined sep ((x ++ sep ++ y) :: xs) := by
+  cases xs with
+  | nil => simp [joined, List.intercalate, List.intersperse]
+  | cons z xs => rw [joined_cons, joined_cons, joined_cons]; simp
+theorem joined_append (sep : String) {xs ys : List String} (h : joined sep xs = joined sep ys) (hn : xs = [] ↔ ys = []) :
+    ∀ l, joined sep (l ++ xs) = joined sep (l ++ ys)
+  | [] => h
+  | [a] => by
+    cases xs with
+    | nil => rw [hn.mp rfl]
+    | cons x xs => cases ys with
+      | nil => exact absurd (hn.mpr rfl) (by simp)
+      | cons y ys => simp only [List.cons_append, List.nil_append]; rw [joined_cons, joined_cons, h]
+  | a :: b :: l => by
+    have := joined_append sep h hn (b :: l)
+    simp only [List.cons_append] at this ⊢
+    rw [joined_cons, joined_cons, this]
+theorem joinPairs_eq (sep : String) : ∀ (n : Nat) (xs out : List String), xs.length ≤ n →
+    joined sep (joinPairs sep out xs) = joined sep (out.reverse ++ xs)
+  | _, [], out, _ => by simp [joinPairs]
+  | _, [x], out, _ => by simp [joinPairs]
+  | 0, x :: y :: xs, out, h => by simp at h
+  | n + 1, x :: y :: xs, out, h => by
+    rw [joinPairs, joinPairs_eq sep n xs _ (by simp at h; omega)]
+    simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+    exact (joined_append sep (joined_pair sep x y xs) (by simp) _).symm
+theorem joinEach_eq (sep : String) : ∀ (xs : List String) (acc : String), (joinEach sep acc xs).toList = joined sep (acc :: xs)
+  | [], acc => by simp [joinEach, joined, List.intercalate]
+  | x :: xs, acc => by rw [joinEach, joinEach_eq sep xs, joined_pair]
+theorem joinGo_eq (sep : String) (rounds : List String) : ∀ xs, (joinGo sep rounds xs).toList = joined sep xs := by
+  induction rounds with
+  | nil =>
+    intro xs; unfold joinGo
+    split
+    · simp [joined, List.intercalate]
+    · simp [joined, List.intercalate]
+    · simp [joined, List.intercalate, List.intersperse]
+    · simp [joined, List.intercalate, List.intersperse]
+    · simp only []; rw [joinEach_eq]
+  | cons r rounds ih =>
+    intro xs; unfold joinGo
+    split
+    · simp [joined, List.intercalate]
+    · simp [joined, List.intercalate]
+    · simp [joined, List.intercalate, List.intersperse]
+    · simp [joined, List.intercalate, List.intersperse]
+    · simp only []; rw [ih, joinPairs_eq sep _ _ _ (Nat.le_refl _)]; rfl
 theorem intercalate_eq (sep : String) (xs : List String) : sep.intercalate xs = intercalate sep xs := by
   apply String.toList_injective
-  rw [String.toList_intercalate]
-  cases xs with
-  | nil => simp [intercalate, List.intercalate]
-  | cons x xs => rw [intercalate, joinGo_eq]; rfl
+  rw [String.toList_intercalate, intercalate, joinGo_eq]; rfl
 
 theorem toNatGo_eq : ∀ (cs : List Char) (n : Nat) (b : Bool), toNatGo n b cs =
     if stringIsNat.go cs b then some (cs.foldl (fun n c => if c = '_' then n else n * 10 + (c.toNat - '0'.toNat)) n) else none

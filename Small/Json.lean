@@ -23,12 +23,6 @@ instance {α : Type} [Key α] [Leanto.EncodeJson α] : Leanto.EncodeJson (Set α
 
 namespace Json
 
-inductive JsonToken where
-  | openObj | closeObj | openArr | closeArr | comma | colon
-  | str (s : String) | num (text : String) | yes | no | null
-
-/-! ## Tokens -/
-
 /-- Where a number's text is. -/
 inductive JsonNumber where
   | start | minus | zero | whole | dot | frac | exp | expSign | expDigits
@@ -51,87 +45,70 @@ def isNumber (at_ : JsonNumber) (cs : List Char) : Bool :=
     | .expSign => digit && isNumber .expDigits cs
     | .expDigits => digit && isNumber .expDigits cs
 
-/-- What the pieces of `tokens` are; `string`: the next one is what a string says. -/
-def classify (string : Bool) (out : List JsonToken) (ps : List String) : Except String (List JsonToken) :=
-  match ps with
-  | [] => .ok out.reverse
-  | p :: ps =>
-    if string then classify false (.str p :: out) ps
-    else if p = "\"" then classify true out ps
-    else if p = "," then classify false (.comma :: out) ps
-    else if p = ":" then classify false (.colon :: out) ps
-    else if p = "{" then classify false (.openObj :: out) ps
-    else if p = "}" then classify false (.closeObj :: out) ps
-    else if p = "[" then classify false (.openArr :: out) ps
-    else if p = "]" then classify false (.closeArr :: out) ps
-    else if p = "null" then classify false (.null :: out) ps
-    else if p = "true" then classify false (.yes :: out) ps
-    else if p = "false" then classify false (.no :: out) ps
-    else if p = "!" then .error "a malformed string (a control character, a bad escape, or no end)"
-    else if isNumber .start p.toList then classify false (.num p :: out) ps
-    else .error ("unexpected " ++ Leanto.EncodeJson.str p)
-
 /-! ## Grammar -/
 
-/-- What may come next. -/
+/-- What may come next; `close`: or the end of the array or object that has just begun. -/
 inductive JsonWant where
-  | value | valueOrClose | key | keyOrClose | colon | next
+  | value (close : Bool) | key (close : Bool) | next
 
-/-- That the tokens are one value. `inside` is what is open around them: an object with the keys it
-has had, or an array. -/
-def check (inside : List (Option (Map String Bool))) (want : JsonWant) (ts : List JsonToken) : Except String Bool :=
-  match ts with
+/-- What is wrong with a piece that is not a value. -/
+def notValue (p : String) : String :=
+  if p = "!" then "a malformed string (a control character, a bad escape, or no end)"
+  else "unexpected " ++ Leanto.EncodeJson.str p
+
+/-- That the pieces (Small/JsonText.lean) are one value; what is wrong otherwise. `inside` is what is
+open around them: an object with the keys it has had, or an array. -/
+def check (inside : List (Option (Map String Bool))) (want : JsonWant) (ps : List String) : Option String :=
+  match ps with
   | [] => match inside, want with
-    | [], .next => .ok true
-    | _, _ => .error "the text ends too early"
-  | t :: ts => match want with
+    | [], .next => none
+    | _, _ => some "the text ends too early"
+  | p :: ps => match want with
     | .next => match inside with
-      | [] => .error "text after the value"
-      | some keys :: up => match t with
-        | .comma => check (some keys :: up) .key ts
-        | .closeObj => check up .next ts
-        | _ => .error "expected , or } in an object"
-      | none :: up => match t with
-        | .comma => check (none :: up) .value ts
-        | .closeArr => check up .next ts
-        | _ => .error "expected , or ] in an array"
-    | .colon => match t with
-      | .colon => check inside .value ts
-      | _ => .error "expected : after a key"
-    | .key => match t, inside with
-      | .str k, some keys :: up =>
-        if keys.contains k then .error ("duplicate key " ++ Leanto.EncodeJson.str k ++ " in an object")
-        else check (some (keys.insert k true) :: up) .colon ts
-      | _, _ => .error "expected a key"
-    | .keyOrClose => match t, inside with
-      | .str k, some keys :: up => check (some (keys.insert k true) :: up) .colon ts
-      | .closeObj, _ :: up => check up .next ts
-      | _, _ => .error "expected a key or }"
-    | .value => match t with
-      | .openObj => check (some .empty :: inside) .keyOrClose ts
-      | .openArr => check (none :: inside) .valueOrClose ts
-      | .closeObj | .closeArr | .comma | .colon => .error "expected a value"
-      | _ => check inside .next ts
-    | .valueOrClose => match t with
-      | .openObj => check (some .empty :: inside) .keyOrClose ts
-      | .openArr => check (none :: inside) .valueOrClose ts
-      | .closeArr => check (inside.drop 1) .next ts
-      | .closeObj | .comma | .colon => .error "expected a value or ]"
-      | _ => check inside .next ts
+      | [] => some "text after the value"
+      | some keys :: up =>
+        if p = "," then check (some keys :: up) (.key false) ps else if p = "}" then check up .next ps
+        else some "expected , or } in an object"
+      | none :: up =>
+        if p = "," then check (none :: up) (.value false) ps else if p = "]" then check up .next ps
+        else some "expected , or ] in an array"
+    | .key close =>
+      if p = "\"" then match inside, ps with
+        | some keys :: up, k :: c :: ps =>
+          if c ≠ ":" then some "expected : after a key"
+          else if keys.contains k then some ("duplicate key " ++ Leanto.EncodeJson.str k ++ " in an object")
+          else check (some (keys.insert k true) :: up) (.value false) ps
+        | _, _ => some "the text ends too early"
+      else if close && p = "}" then check (inside.drop 1) .next ps
+      else some (if close then "expected a key or }" else "expected a key")
+    | .value close =>
+      if p = "\"" then match ps with
+        | _ :: ps => check inside .next ps
+        | [] => some "the text ends too early"
+      else if p = "{" then check (some .empty :: inside) (.key true) ps
+      else if p = "[" then check (none :: inside) (.value true) ps
+      else if close && p = "]" then check (inside.drop 1) .next ps
+      else if p = "true" || p = "false" || p = "null" || isNumber .start p.toList then check inside .next ps
+      else some (notValue p)
 
-/-- The parts between the commas of an array or an object, whose first token is gone. -/
-def parts (depth : Nat) (part : List JsonToken) (out : List (List JsonToken)) (ts : List JsonToken) : List (List JsonToken) :=
-  match ts with
+/-- Where the parts between the commas of an array or an object start: each is the pieces from there on. -/
+def parts (depth : Nat) (out : List (List String)) (ps : List String) : List (List String) :=
+  match ps with
   | [] => out.reverse
-  | t :: ts => match t with
-    | .openObj | .openArr => parts (depth + 1) (t :: part) out ts
-    | .closeObj | .closeArr =>
-      if depth = 0 then match part with
-        | [] => out.reverse
-        | _ => (part.reverse :: out).reverse
-      else parts (depth - 1) (t :: part) out ts
-    | .comma => if depth = 0 then parts depth [] (part.reverse :: out) ts else parts depth (t :: part) out ts
-    | _ => parts depth (t :: part) out ts
+  | p :: ps =>
+    if p = "\"" then match ps with
+      | _ :: ps => parts depth out ps
+      | [] => out.reverse
+    else if p = "," then if depth = 0 then parts depth (ps :: out) ps else parts depth out ps
+    else if p = "{" || p = "[" then parts (depth + 1) out ps
+    else if p = "}" || p = "]" then if depth = 0 then out.reverse else parts (depth - 1) out ps
+    else parts depth out ps
+/-- The parts of what starts with `opening` and, when it is empty, ends with `closing`. -/
+def partsOf (opening closing : String) (ps : List String) : Option (List (List String)) :=
+  match ps with
+  | p :: first :: ps =>
+    if p ≠ opening then none else if first = closing then some [] else some (parts 0 [first :: ps] (first :: ps))
+  | _ => none
 
 /-! ## Errors -/
 
@@ -141,17 +118,25 @@ structure JsonError where
   why : String
 
 def fail (why : String) : JsonError := ⟨"", why⟩
-def describe (ts : List JsonToken) : String :=
-  match ts with
-  | .str s :: _ => "the string " ++ Leanto.EncodeJson.str (if 40 < s.length then String.ofList (s.toList.take 40) ++ "…" else s)
-  | .num n :: _ => "the number " ++ n
-  | .yes :: _ => "the boolean true"
-  | .no :: _ => "the boolean false"
-  | .null :: _ => "null"
-  | .openArr :: _ => "an array"
-  | .openObj :: _ => "an object"
-  | _ => "nothing"
-def expected (what : String) (ts : List JsonToken) : JsonError := fail ("expected " ++ what ++ ", got " ++ describe ts)
+def describe (ps : List String) : String :=
+  match ps with
+  | [] => "nothing"
+  | p :: ps =>
+    if p = "\"" then match ps with
+      | s :: _ => "the string " ++ Leanto.EncodeJson.str (if 40 < s.length then String.ofList (s.toList.take 40) ++ "…" else s)
+      | [] => "nothing"
+    else if p = "null" then p else if p = "[" then "an array" else if p = "{" then "an object"
+    else if p = "true" || p = "false" then "the boolean " ++ p else "the number " ++ p
+/-- What a string says. -/
+def string? (ps : List String) : Option String :=
+  match ps with
+  | q :: s :: _ => if q = "\"" then some s else none
+  | _ => none
+def isNull (ps : List String) : Bool :=
+  match ps with
+  | p :: _ => p = "null"
+  | _ => false
+def expected (what : String) (ts : List String) : JsonError := fail ("expected " ++ what ++ ", got " ++ describe ts)
 /-- An error of what is at `path`. -/
 def within (path : String) (e : JsonError) : JsonError := ⟨path ++ e.path, e.why⟩
 /-- `.key`, or `["key"]` if it is not a name. -/
@@ -162,19 +147,19 @@ def keyPath (key : String) : String :=
     else "[" ++ Leanto.EncodeJson.str key ++ "]"
   | [] => "[\"\"]"
 
-def elements (ts : List JsonToken) (what : String) : Except JsonError (List (List JsonToken)) :=
+def elements (ts : List String) (what : String) : Except JsonError (List (List String)) :=
+  match partsOf "[" "]" ts with
+  | some ps => .ok ps
+  | none => .error (expected what ts)
+def entry (ts : List String) : String × List String :=
   match ts with
-  | .openArr :: ts => .ok (parts 0 [] [] ts)
-  | _ => .error (expected what ts)
-def entry (ts : List JsonToken) : String × List JsonToken :=
-  match ts with
-  | .str k :: .colon :: v => (k, v)
+  | _ :: k :: _ :: v => (k, v)
   | _ => ("", [])
-def object (ts : List JsonToken) (what : String) : Except JsonError (List (String × List JsonToken)) :=
-  match ts with
-  | .openObj :: ts => .ok ((parts 0 [] [] ts).map entry)
-  | _ => .error (expected what ts)
-def lookup (key : String) (o : List (String × List JsonToken)) : Option (List JsonToken) :=
+def object (ts : List String) (what : String) : Except JsonError (List (String × List String)) :=
+  match partsOf "{" "}" ts with
+  | some ps => .ok (ps.map entry)
+  | none => .error (expected what ts)
+def lookup (key : String) (o : List (String × List String)) : Option (List String) :=
   match o with
   | [] => none
   | (k, v) :: o => if k = key then some v else lookup key o
@@ -183,39 +168,56 @@ end Json
 
 /-- Reads what `Leanto.EncodeJson` writes. -/
 class FromJson (α : Type) where
-  read : List Json.JsonToken → Except Json.JsonError α
+  read : List String → Except Json.JsonError α
   /-- Whether the text can be `null`: an `Option` of it then boxes `some`. -/
   nullable : Bool := false
 
 namespace Json
 
-def field {α : Type} [FromJson α] (o : List (String × List JsonToken)) (key : String) : Except JsonError α :=
+def field {α : Type} [FromJson α] (o : List (String × List String)) (key : String) : Except JsonError α :=
   match lookup key o with
   | some v => match (FromJson.read v : Except JsonError α) with
     | .ok a => .ok a
     | .error e => .error (within (keyPath key) e)
   | none => .error (fail ("missing field " ++ Leanto.EncodeJson.str key))
 
-def digits (cs : List Char) : Bool :=
+def digitsGo (n : Nat) (cs : List Char) : Option Nat :=
   match cs with
-  | [] => false
-  | c :: r => cs.all (fun c => '0' ≤ c && c ≤ '9') && (c ≠ '0' || r.isEmpty)
-def natOf (cs : List Char) : Nat := cs.foldl (fun n c => 10 * n + (c.toNat - 48)) 0
+  | [] => some n
+  | c :: cs => if '0' ≤ c && c ≤ '9' then digitsGo (10 * n + (c.toNat - 48)) cs else none
+/-- The number that the digits are, without leading zeros. -/
+def digits (cs : List Char) : Option Nat :=
+  match cs with
+  | [] => none
+  | [c] => digitsGo 0 [c]
+  | c :: r => if c = '0' then none else digitsGo 0 (c :: r)
 
-def readNat (what : String) (ts : List JsonToken) : Except JsonError Nat :=
-  match ts with
-  | .str s :: _ => if digits s.toList then .ok (natOf s.toList) else .error (expected what ts)
-  | _ => .error (expected what ts)
+def readNat (what : String) (ts : List String) : Except JsonError Nat :=
+  match string? ts with
+  | some s => match digits s.toList with
+    | some n => .ok n
+    | none => .error (expected what ts)
+  | none => .error (expected what ts)
 instance : FromJson Nat := ⟨readNat "a Nat as a string of decimal digits", false⟩
-def readInt (ts : List JsonToken) : Except JsonError Int :=
+def int (cs : List Char) : Option Int :=
+  match cs with
+  | c :: r =>
+    if c = '-' then match digits r with
+      | some n => if n = 0 then none else some (-(n : Int))
+      | none => none
+    else match digits cs with
+      | some n => some (n : Int)
+      | none => none
+  | [] => none
+def readInt (ts : List String) : Except JsonError Int :=
   let what := "an Int as a string of decimal digits"
-  match ts with
-  | .str s :: _ => match s.toList with
-    | '-' :: cs => if digits cs && natOf cs ≠ 0 then .ok (-(natOf cs : Int)) else .error (expected what ts)
-    | cs => if digits cs then .ok (natOf cs : Int) else .error (expected what ts)
-  | _ => .error (expected what ts)
+  match string? ts with
+  | some s => match int s.toList with
+    | some n => .ok n
+    | none => .error (expected what ts)
+  | none => .error (expected what ts)
 instance : FromJson Int := ⟨readInt, false⟩
-def readUInt (bits bound : Nat) (ts : List JsonToken) : Except JsonError Nat :=
+def readUInt (bits bound : Nat) (ts : List String) : Except JsonError Nat :=
   match readNat ("a UInt" ++ toString bits ++ " as a string of decimal digits") ts with
   | .ok n => if n < bound then .ok n else .error (fail (toString n ++ " is out of range for UInt" ++ toString bits))
   | .error e => .error e
@@ -223,46 +225,42 @@ instance : FromJson UInt8 := ⟨fun ts => (readUInt 8 256 ts).map UInt8.ofNat, f
 instance : FromJson UInt16 := ⟨fun ts => (readUInt 16 65536 ts).map UInt16.ofNat, false⟩
 instance : FromJson UInt32 := ⟨fun ts => (readUInt 32 4294967296 ts).map UInt32.ofNat, false⟩
 instance : FromJson UInt64 := ⟨fun ts => (readUInt 64 18446744073709551616 ts).map UInt64.ofNat, false⟩
-def readBool (ts : List JsonToken) : Except JsonError Bool :=
+def readBool (ts : List String) : Except JsonError Bool :=
   match ts with
-  | .yes :: _ => .ok true
-  | .no :: _ => .ok false
-  | _ => .error (expected "a boolean" ts)
+  | p :: _ => if p = "true" then .ok true else if p = "false" then .ok false else .error (expected "a boolean" ts)
+  | [] => .error (expected "a boolean" ts)
 instance : FromJson Bool := ⟨readBool, false⟩
-def readString (ts : List JsonToken) : Except JsonError String :=
-  match ts with
-  | .str s :: _ => .ok s
-  | _ => .error (expected "a string" ts)
+def readString (ts : List String) : Except JsonError String :=
+  match string? ts with
+  | some s => .ok s
+  | none => .error (expected "a string" ts)
 instance : FromJson String := ⟨readString, false⟩
-def readChar (ts : List JsonToken) : Except JsonError Char :=
-  match ts with
-  | .str s :: _ => match s.toList with
+def readChar (ts : List String) : Except JsonError Char :=
+  match string? ts with
+  | some s => match s.toList with
     | [c] => .ok c
     | _ => .error (expected "a Char (a string of one code point)" ts)
-  | _ => .error (expected "a Char (a string of one code point)" ts)
+  | none => .error (expected "a Char (a string of one code point)" ts)
 instance : FromJson Char := ⟨readChar, false⟩
-def readUnit (ts : List JsonToken) : Except JsonError Unit :=
-  match ts with
-  | .null :: _ => .ok ()
-  | _ => .error (expected "null" ts)
+def readUnit (ts : List String) : Except JsonError Unit := if isNull ts then .ok () else .error (expected "null" ts)
 instance : FromJson Unit := ⟨readUnit, true⟩
 
 variable {α β : Type}
 
-def readAll (read : List JsonToken → Except JsonError α) (i : Nat) (out : List α) (xs : List (List JsonToken)) : Except JsonError (List α) :=
+def readAll (read : List String → Except JsonError α) (i : Nat) (out : List α) (xs : List (List String)) : Except JsonError (List α) :=
   match xs with
   | [] => .ok out.reverse
   | x :: xs => match read x with
     | .ok a => readAll read (i + 1) (a :: out) xs
     | .error e => .error (within ("[" ++ toString i ++ "]") e)
-def readList [FromJson α] (what : String) (ts : List JsonToken) : Except JsonError (List α) :=
+def readList [FromJson α] (what : String) (ts : List String) : Except JsonError (List α) :=
   match elements ts what with
   | .ok xs => readAll FromJson.read 0 [] xs
   | .error e => .error e
 instance [FromJson α] : FromJson (List α) := ⟨readList "an array", false⟩
 instance [FromJson α] : FromJson (Array α) := ⟨fun ts => (readList "an array" ts).map List.toArray, false⟩
 
-def readPair [FromJson α] [FromJson β] (ts : List JsonToken) : Except JsonError (α × β) :=
+def readPair [FromJson α] [FromJson β] (ts : List String) : Except JsonError (α × β) :=
   match elements ts "a pair (an array of 2 elements)" with
   | .ok [a, b] => match (FromJson.read a : Except JsonError α) with
     | .error e => .error (within "[0]" e)
@@ -273,19 +271,15 @@ def readPair [FromJson α] [FromJson β] (ts : List JsonToken) : Except JsonErro
   | .error e => .error e
 instance [FromJson α] [FromJson β] : FromJson (α × β) := ⟨readPair, false⟩
 
-def readOption [FromJson α] (ts : List JsonToken) : Except JsonError (Option α) :=
-  match ts with
-  | .null :: _ => .ok none
-  | _ => (FromJson.read ts).map some
-def readBoxed [FromJson α] (ts : List JsonToken) : Except JsonError (Option α) :=
-  match ts with
-  | .null :: _ => .ok none
-  | _ => do
+def readOption [FromJson α] (ts : List String) : Except JsonError (Option α) :=
+  if isNull ts then .ok none else (FromJson.read ts).map some
+def readBoxed [FromJson α] (ts : List String) : Except JsonError (Option α) :=
+  if isNull ts then .ok none else do
     let o ← object ts "an object {\"some\": ...}"
     (field o "some").map some
 instance [inst : FromJson α] : FromJson (Option α) := ⟨fun ts => if inst.nullable then readBoxed ts else readOption ts, true⟩
 
-def readExcept [FromJson α] [FromJson β] (ts : List JsonToken) : Except JsonError (Except α β) := do
+def readExcept [FromJson α] [FromJson β] (ts : List String) : Except JsonError (Except α β) := do
   let what := "an object {\"ok\": ...} or {\"error\": ...}"
   let o ← object ts what
   match lookup "ok" o, lookup "error" o with
@@ -309,12 +303,12 @@ def inOrder [Key α] (ks : List α) : Except JsonError Bool :=
   | k :: r => match outOfOrder 1 k r with
     | none => .ok true
     | some i => .error ⟨"[" ++ toString i ++ "]", "keys must be strictly increasing: this key is not after the one before it"⟩
-def readMap [Key α] [FromJson α] [FromJson β] (ts : List JsonToken) : Except JsonError (Map α β) := do
+def readMap [Key α] [FromJson α] [FromJson β] (ts : List String) : Except JsonError (Map α β) := do
   let es : List (α × β) ← readList "an array of [key, value] pairs" ts
   let _ ← inOrder (es.map (·.1))
   .ok (Map.ofList es)
 instance [Key α] [FromJson α] [FromJson β] : FromJson (Map α β) := ⟨readMap, false⟩
-def readSet [Key α] [FromJson α] (ts : List JsonToken) : Except JsonError (Set α) := do
+def readSet [Key α] [FromJson α] (ts : List String) : Except JsonError (Set α) := do
   let xs : List α ← readList "an array" ts
   let _ ← inOrder xs
   .ok (Set.ofList xs)
@@ -322,13 +316,12 @@ instance [Key α] [FromJson α] : FromJson (Set α) := ⟨readSet, false⟩
 
 /-- The value that a text is. -/
 def parse [FromJson α] (text : String) : Except String α :=
-  match classify false [] (tokens text) with
-  | .error e => .error ("$: not JSON: " ++ e)
-  | .ok ts => match check [] .value ts with
-    | .error e => .error ("$: not JSON: " ++ e)
-    | .ok _ => match FromJson.read ts with
-      | .ok a => .ok a
-      | .error e => .error ("$" ++ e.path ++ ": " ++ e.why)
+  let ps := tokens text
+  match check [] (.value false) ps with
+  | some e => .error ("$: not JSON: " ++ e)
+  | none => match FromJson.read ps with
+    | .ok a => .ok a
+    | .error e => .error ("$" ++ e.path ++ ": " ++ e.why)
 
 /-! ## `deriving Small.FromJson` -/
 namespace Deriving
@@ -368,9 +361,9 @@ def mkBody (iv : InductiveVal) : TermElabM Term := do
   else if !data && iv.numParams == 0 then
     let mut out ← `(.error (Small.Json.expected $one ts))
     for c in iv.ctors.reverse do out ← `(if s = $(quote (name c)) then .ok $(mkIdent c) else $out)
-    `(match ts with
-      | .str s :: _ => $out
-      | _ => .error (Small.Json.expected $one ts))
+    `(match Small.Json.string? ts with
+      | some s => $out
+      | none => .error (Small.Json.expected $one ts))
   else
     let mut out ← `(.error (Small.Json.within ".tag" (Small.Json.expected $one t)))
     for c in iv.ctors.reverse do
@@ -380,8 +373,47 @@ def mkBody (iv : InductiveVal) : TermElabM Term := do
       | .error e => .error e
       | .ok o =>
         let t := (Small.Json.lookup "tag" o).getD []
-        let s := match t with | .str s :: _ => s | _ => ""
+        let s := (Small.Json.string? t).getD ""
         $out)
+
+/-- `Leanto.EncodeJson`, as `deriving` it gives, with the text between the values written out. -/
+def mkEncode (iv : InductiveVal) : TermElabM Term := do
+  let str := Leanto.EncodeJson.str
+  let data ← iv.ctors.anyM fun c => return (← getConstInfoCtor c).numFields > 0
+  let struct := isStructure (← getEnv) iv.name
+  let mut alts := #[]
+  for c in iv.ctors do
+    let tag := str c.eraseMacroScopes.getString!
+    let fs ← forallTelescopeReducing (← getConstInfoCtor c).type fun xs _ => do
+      (xs.extract iv.numParams xs.size).mapM fun x => do
+        let n ← x.fvarId!.getUserName
+        return if (← isProof x) || (← isType x) then none else some n
+    let mut vars : Array Term := #[]
+    let mut out : Option Term := none
+    let mut text := if struct then "{" else if !data && iv.numParams == 0 then tag else "{\"tag\":" ++ tag
+    for f in fs do
+      let some n := f | vars := vars.push (← `(_)); continue
+      let x := mkIdent (← mkFreshUserName `a)
+      vars := vars.push x
+      let before := text ++ (if text == "{" || text == "" && out.isNone then "" else ",") ++ str (Leanto.EncodeJson.Deriving.key n) ++ ":"
+      out := some (← match out with
+        | some o => `($o ++ $(quote before) ++ Leanto.encodeJson $x)
+        | none => `($(quote before) ++ Leanto.encodeJson $x))
+      text := ""
+    if struct || data || iv.numParams != 0 then text := text ++ "}"
+    let body ← match out with | some o => `($o ++ $(quote text)) | none => `($(quote text))
+    let under : Array Term ← (List.replicate iv.numParams 0).toArray.mapM fun _ => `(_)
+    alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | @$(mkIdent c):ident $(under ++ vars):term* => $body))
+  `(fun x => match x with $alts:matchAlt*)
+
+open TSyntax.Compat in
+def encode (n : Name) : CommandElabM Unit := do
+  let cmd ← liftTermElabM do
+    let some (.inductInfo iv) := (← getEnv).find? n | throwError "{n} is not an inductive type"
+    let args ← Deriving.mkInductArgNames iv
+    let binders := (← Deriving.mkImplicitBinders args) ++ (← Deriving.mkInstImplicitBinders ``Leanto.EncodeJson iv args)
+    `(instance $(mkIdent `instToJson):ident $binders:bracketedBinder* : Leanto.EncodeJson $(← Deriving.mkInductiveApp iv args) := ⟨$(← mkEncode iv), false⟩)
+  elabCommand cmd
 
 open TSyntax.Compat in
 def handler (names : Array Name) : CommandElabM Bool := do
@@ -393,7 +425,7 @@ def handler (names : Array Name) : CommandElabM Bool := do
       let binders := (← Deriving.mkImplicitBinders args) ++ (← Deriving.mkInstImplicitBinders ``FromJson iv args)
       let type ← Deriving.mkInductiveApp iv args
       let f := mkIdent (`_root_ ++ n ++ `readJson)
-      return #[← `(def $f:ident $binders:bracketedBinder* (ts : List Small.Json.JsonToken) : Except Small.Json.JsonError $type := $(← mkBody iv)),
+      return #[← `(def $f:ident $binders:bracketedBinder* (ts : List String) : Except Small.Json.JsonError $type := $(← mkBody iv)),
         ← `(instance $(mkIdent (`_root_ ++ n ++ `instFromJson)):ident $binders:bracketedBinder* : Small.FromJson $type := ⟨$(mkIdent (n ++ `readJson)), false⟩)]
     for c in cmds do elabCommand c
   return true

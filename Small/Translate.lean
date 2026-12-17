@@ -568,6 +568,10 @@ structure St where
   /-- the function names taken, and the variable names taken in the function being translated -/
   taken : NameSet := {}
   vars : NameSet := {}
+  /-- the variable names of all functions, and the names that functions others call must have -/
+  used : NameSet := {}
+  outside : NameSet := {}
+  roots : List Name := []
   /-- the translated function of a Lean function without static arguments -/
   plain : NameMap String := {}
   /-- the translated functions without captures: Lean function, static arguments, name -/
@@ -580,9 +584,9 @@ abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)
 
 /-- `base`, or `base2`, … when it is taken. -/
-partial def free (taken : NameSet) (base : String) (k : Nat := 1) : String :=
+partial def free (taken : Name → Bool) (base : String) (k : Nat := 1) : String :=
   let n := if k == 1 then base else s!"{base}{k}"
-  if taken.contains n.toName then free taken base (k + 1) else n
+  if taken n.toName then free taken base (k + 1) else n
 
 def clean (n : Name) : String :=
   let s := match n.eraseMacroScopes with | .str _ t => t | _ => "x"
@@ -593,8 +597,10 @@ def clean (n : Name) : String :=
       "range", "func", "map", "for", "if", "else", "while", "do", "this", "null", "true", "false", "enum"] then s ++ "_" else s
 
 def fresh (n : Name) : M String := do
-  let x := free (← get).vars (clean n)
-  modify fun s => { s with vars := s.vars.insert x.toName }
+  let st ← get
+  -- nor the name of a function, which the code could not call any more
+  let x := free (fun x => st.vars.contains x || st.taken.contains x || st.outside.contains x) (clean n)
+  modify fun s => { s with vars := s.vars.insert x.toName, used := s.used.insert x.toName }
   return x
 
 /-- A function's own name: after its type's, when it belongs to one. -/
@@ -614,7 +620,8 @@ def freshFn (f : Name) (outer : List String) : M String := do
     -- library code is named after the function that uses it
     | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Small.Loop then s!"{o}_{clean n.toName}" else own env lower f
     | _, _ => own env lower f
-  let x := free (← get).taken base
+  let st ← get
+  let x := free (fun x => st.taken.contains x || (!st.roots.contains f && (st.used.contains x || st.outside.contains x))) base
   modify fun s => { s with taken := s.taken.insert x.toName }
   return x
 
@@ -677,7 +684,7 @@ partial def regTy (t : Expr) : M Unit := do
       let mut fs := []
       for y in ← dataOf cn ys.toList do
         let n := clean (← y.fvarId!.getUserName)
-        let n := free (fs.foldl (fun (s : NameSet) (p : String × Ty) => s.insert p.1.toName) (NameSet.empty.insert `tag)) n
+        let n := free (fun x => x == `tag || fs.any fun (p : String × Ty) => p.1.toName == x) n
         let yt ← inferType y
         regTy yt
         fs := fs ++ [(n, ← tyOf yt)]
@@ -1253,7 +1260,10 @@ def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
     forallTelescope t fun xs _ => do
       let (st, caps, dyn) ← split xs
       discard <| fnFor f st caps dyn
-  return (← go.run { forms }).2
+  let env ← getEnv
+  let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
+  let outside := fs.foldl (fun s f => s.insert (own env lower f).toName) {}
+  return (← go.run { forms, outside, roots := fs }).2
 
 def translate (f : Name) : MetaM St := translateAll [f]
 

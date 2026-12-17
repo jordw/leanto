@@ -178,7 +178,8 @@ def json (env : Environment) (mod : Name) (roots : List Name) : IO (Except Strin
     let derive (env : Environment) (cls : Name) : IO (Option Environment) := do
       let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
       if let .ok true := have_ then return some env
-      match ← runCommands env (Elab.Command.withNamespace (mod ++ `json ++ c) (Elab.applyDerivingHandlers cls #[c])) with
+      match ← runCommands env (Elab.Command.withNamespace (mod ++ `json ++ c)
+          (if cls == ``Leanto.EncodeJson then Small.Json.Deriving.encode c else Elab.applyDerivingHandlers cls #[c])) with
       | .ok (env, _) => return some env
       | .error _ => return none
     let some env1 ← derive env ``Leanto.EncodeJson | continue
