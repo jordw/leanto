@@ -23,9 +23,9 @@ dir="$(dirname "$0")/../{{dir}}"
 boot="$dir/bootstrap.sh"
 run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
-  gen) shift; run gen build {{name}} Specs Proofs && run gen exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} --proofs Specs Proofs ;;
-  gen-dev) shift; run gen-dev build {{name}} && run gen-dev exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} ;;
-  check) shift; run check build && run check exe {{exe}} --root "$dir" check Specs proposals Proofs ;;
+  gen) run gen build {{name}} Specs Proofs && run gen exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} --proofs Specs Proofs ;;
+  gen-dev) run gen-dev build {{name}} && run gen-dev exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} ;;
+  check) run check build && run check exe {{exe}} --root "$dir" check Specs proposals Proofs ;;
   eval)
     shift
     [ $# -ge 1 ] || { echo "usage: bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
