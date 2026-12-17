@@ -19,3 +19,5 @@ step "leanto init: managed Lean bootstrap in fresh hosts and clones (tests/init/
 sh tests/init/bootstrap.sh "$S/init-bootstrap"
 step "leanto init: the npm launcher from a packed tarball (tests/init/npm.sh)"
 sh tests/init/npm.sh "$S/init-npm"
+step "leanto init: first-run acceptance journey (tests/init/first-run.sh)"
+sh tests/init/first-run.sh "$S/init-first-run"

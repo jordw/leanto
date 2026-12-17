@@ -1,5 +1,9 @@
 # corpus/: measuring leanto on existing Lean programs
 
+> Historical material from the retired compiler's measurement campaign.
+> It is not built by `bin/test`, nothing in it is authoritative, and
+> the supported compiler is `Leanto/Small/` (see `../CONTRIBUTING.md`).
+
 A corpus of small Lean 4 programs written by others, used to measure how much
 real Lean leanto lowers, and whether the generated TypeScript, Ruby, Python,
 Java, Go and Rust reproduce Lean's results and pass the checkers bin/test runs
