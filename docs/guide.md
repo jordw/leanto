@@ -479,9 +479,9 @@ later patch release the code rejects: `leanto-runtime = "=<version>"`, with
 the same `default-features` and `features` the generated line carries. Switching the generated default
 later is one line in `Leanto/Backend/Runtime.lean` plus a regeneration.
 
-[`tests/runtimes/`](../tests/runtimes/) installs every runtime this way
+`tests/runtimes/` installs every runtime this way
 from a local copy of the repository, offline, and runs two generated trees
-on it. [`tests/npm/`](../tests/npm/) does the same for TypeScript.
+on it. `tests/npm/` does the same for TypeScript.
 
 ## What gets generated
 
@@ -1182,7 +1182,7 @@ about a state that breaks the premise.
 So check the premise where state comes in. Write it as a `Bool` function
 leanto generates, prove that it implies the premise, and run it on every
 state you decode. The worked example is
-[Fixtures/WellFormed.lean](../Fixtures/WellFormed.lean) (built and
+Fixtures/WellFormed.lean (built and
 generated in every language by `bin/test`):
 
 ```lean

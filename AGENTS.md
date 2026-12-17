@@ -11,9 +11,10 @@ Generated code behaves exactly like the Lean it came from.
 - If leanto can't translate something faithfully, it rejects it with a
   location and a reason. Never generate approximately-right code.
 - Never hand-edit generated code (`*/gen/`, anything leanto writes):
-  change the generator and regenerate (`bin/gen`).
-- A fix in lowering (`Leanto/Lower*`, `Leanto/IR*`) beats a fix in one
-  backend; add a `Fixtures/` case that runs in all six languages.
+  change the generator (`Leanto/Small/`) and regenerate.
+- A fix in translation (`Leanto/Small/Translate.lean`, `Core.lean`) beats a
+  fix in one printer; add a `Small/Fixtures/` case that runs in all six
+  languages.
 
 ## Human-owned files
 
@@ -29,16 +30,13 @@ Generated code behaves exactly like the Lean it came from.
   lands your work.
 - Before your final checks: `git fetch origin main && git merge origin/main`.
   Resolve conflicts by keeping both sides' intent. Generated code is not
-  committed (`bin/gen` writes it); `bin/gen-diff main` shows how your change
-  moves it, and must print "byte-identical" for a pure refactor.
+  committed; the tests generate it.
 - Validate once: commit, then one `bin/test --stamp` on the clean tree
   (after a merge, `bin/test --update`, commit what it rewrote, then
   `bin/test --stamp`). It commits `.verified`, the stamp the per-push CI
   checks instead of running the suite (CONTRIBUTING.md, "The verification
   stamp"). Any later commit, a merge included, needs a new stamp. Never
-  write or edit `.verified` by hand. Don't repeat a passing run. Run
-  `bin/corpus`, `bin/test --perf` and `bin/fuzz` only when your brief
-  asks, or when you changed something they measure.
+  write or edit `.verified` by hand. Don't repeat a passing run.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
   in `slow.yml` (scheduled and by hand), never in `test.yml`.
