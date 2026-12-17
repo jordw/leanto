@@ -126,10 +126,13 @@ install_elan() {
 # ---- ensure the pinned toolchain, under a lock so concurrent first
 # runs install once and the rest reuse it. A warm cache skips consent
 # and the network entirely.
+# presence is checked with `elan toolchain list`, never by running
+# lake: elan's lake proxy would download the toolchain on --version,
+# which must not happen before consent
 if [ -x "$elan_home/bin/elan" ] && "$elan_home/bin/elan" toolchain list 2>/dev/null | grep -Fq "$lean_ver"; then
   :
-elif [ -x "$elan_home/bin/lake" ] && ELAN_TOOLCHAIN="$want" "$elan_home/bin/lake" --version 2>/dev/null | grep -Fq "$lean_ver"; then
-  :
+elif [ ! -x "$elan_home/bin/elan" ] && [ -x "$elan_home/bin/lake" ] && ELAN_TOOLCHAIN="$want" "$elan_home/bin/lake" --version 2>/dev/null | grep -Fq "$lean_ver"; then
+  : # a lake with no elan beside it is not elan's proxy: asking its version downloads nothing
 else
   consent
   lock

@@ -7,7 +7,7 @@
 #   2. writes <dir>/lean-toolchain and a lakefile.toml requiring leanto (a
 #      branch, --ref main, is pinned to the commit it names now: a later
 #      `lake update` does not move it);
-#   3. runs `lake exe leanto-init` with all your options, which does the rest:
+#   3. runs `lake exe leanto init` with all your options, which does the rest:
 #      the example rules, specs and proofs, your project's scripts, CI and
 #      agent instructions, then builds (leanto with your language's backend
 #      only) and generates (see its --help).
@@ -65,7 +65,15 @@ relpath() {
 ELAN_VERSION=v4.4.0
 PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
 lean_ver=${toolchain##*v}
-lake_ok() { command -v lake >/dev/null 2>&1 && ELAN_TOOLCHAIN=$toolchain lake --version 2>/dev/null | grep -q "$lean_ver"; }
+lake_ok() {
+  # `elan toolchain list` never downloads; a non-elan lake's --version
+  # cannot download anything either. (Elan's lake proxy --version
+  # WOULD download the pinned toolchain, before the consent below.)
+  if [ -x "${ELAN_HOME:-$HOME/.elan}/bin/elan" ]; then
+    "${ELAN_HOME:-$HOME/.elan}/bin/elan" toolchain list 2>/dev/null | grep -Fq "$lean_ver"; return
+  fi
+  command -v lake >/dev/null 2>&1 && ELAN_TOOLCHAIN=$toolchain lake --version 2>/dev/null | grep -q "$lean_ver"
+}
 installed=false
 if ! lake_ok; then
   echo "leanto needs elan, Lean's installer and version manager (like rustup or nvm)."
@@ -98,6 +106,7 @@ if ! lake_ok; then
   tar -xzf "$tmpd/elan.tar.gz" -C "$tmpd" || { rm -rf "$tmpd"; die "elan download is not a readable tarball; rerun init.sh"; }
   "$tmpd/elan-init" -y --no-modify-path --default-toolchain none || { rm -rf "$tmpd"; die "elan's installer failed; rerun init.sh"; }
   rm -rf "$tmpd"
+  ELAN_TOOLCHAIN=$toolchain lake --version >/dev/null 2>&1 || true
   lake_ok || die "elan installed, but its lake does not answer for $toolchain"
   installed=true
 fi
@@ -138,17 +147,12 @@ case "$lfpath" in /*) echo "init.sh: warning: lakefile.toml requires leanto from
 
 # 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
 cd "$dir"
-# leanto-init (leanto init without the backends) if this leanto has it, else
-# the whole leanto
 lake env true >/dev/null 2>&1 || true    # clones leanto (git), writes the manifest
-lf=.lake/packages/leanto/lakefile.toml
-[ -z "$path" ] || lf="$path/lakefile.toml"
-if grep -q '^name = "leanto-init"' "$lf" 2>/dev/null; then init="leanto-init"; else init="leanto init"; fi
-echo "init.sh: running lake exe $init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
-lake exe $init --host "$here" --dir "$dir" "$@" || { s=$?
+echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
+lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
   # a leanto without `init` prints its general usage for `init --help`; one
   # with it, init's own. Only then is the version the problem.
-  if [ $s = 2 ] && [ -z "$path" ] && [ "$ref" != main ] && [ "$init" != leanto-init ] \
+  if [ $s = 2 ] && [ -z "$path" ] && [ "$ref" != main ] \
      && ! lake exe leanto init --help 2>&1 | grep -q 'usage: leanto init'; then
     echo "init.sh: leanto $ref predates leanto init: try --ref main" >&2
   fi
