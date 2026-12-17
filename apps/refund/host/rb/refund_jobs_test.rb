@@ -12,7 +12,7 @@ class RefundJobsTest < Minitest::Test
   class Payments
     attr_reader :rows
 
-    def initialize = @rows = { "pay_1" => W::Payment.new(id: "pay_1", customer: "cus_1", amount_cents: 5000, refunded_cents: 1000) }
+    def initialize = @rows = { "pay_1" => W::Payment.new("pay_1", "cus_1", 5000, 1000) }
     def find(id) = @rows[id]
 
     def record_refund(refund_id:, payment_id:, amount_cents:, provider_ref:)
@@ -32,7 +32,7 @@ class RefundJobsTest < Minitest::Test
 
     def refund(_payment_id, _amount_cents, key)
       @keys << key
-      @script.shift || PR::Accepted.new(ref: "pr_#{key}")
+      @script.shift || PR::Accepted.new("pr_#{key}")
     end
   end
 
@@ -55,7 +55,7 @@ class RefundJobsTest < Minitest::Test
     @jobs = RefundJobs.new(store: @store, payments: @payments, provider: @provider, mailer:, timers: @timers)
   end
 
-  def request(id, cents) = W::RefundRequest.new(refund_id: id, payment_id: "pay_1", amount_cents: cents, reason: "damaged")
+  def request(id, cents) = W::RefundRequest.new(id, "pay_1", cents, "damaged")
 
   def save(name, id)
     dir = ENV["REFUND_TRACES"] or return
@@ -71,7 +71,7 @@ class RefundJobsTest < Minitest::Test
     assert_equal({ "tag" => "backoff", "attempt" => "0" }, state["waiting"])
     assert_nil @jobs.fire("job_1")
     assert_equal [["job_1", 1000], ["job_1", 2000]], @timers.pending
-    assert_equal W::Outcome::Refunded.new(provider_ref: "pr_re_1"), @jobs.fire("job_1")
+    assert_equal W::Outcome::Refunded.new("pr_re_1"), @jobs.fire("job_1")
     assert_equal %w[re_1 re_1 re_1], @provider.keys
     assert_equal 3500, @payments.rows["pay_1"].refunded_cents
     assert_equal ["cus_1: We refunded 2500 cents of payment pay_1."], @mail
@@ -80,18 +80,18 @@ class RefundJobsTest < Minitest::Test
   end
 
   def test_rejects_more_than_is_left
-    assert_equal W::Outcome::Rejected.new(reason: "at most 4000 cents of payment pay_1 can be refunded"),
+    assert_equal W::Outcome::Rejected.new("at most 4000 cents of payment pay_1 can be refunded"),
                  @jobs.submit("job_2", request("re_2", 4500))
     assert_empty @provider.keys
     save("too-much", "job_2")
   end
 
   def test_declined
-    @provider = Provider.new(PR::Declined.new(reason: "card expired"))
+    @provider = Provider.new(PR::Declined.new("card expired"))
     @jobs = RefundJobs.new(store: @store, payments: @payments, provider: @provider, mailer: Object.new.tap { |m|
       m.define_singleton_method(:deliver) { |_c, _m| nil }
     }, timers: @timers)
-    assert_equal W::Outcome::Rejected.new(reason: "the provider declined: card expired"), @jobs.submit("job_3", request("re_3", 100))
+    assert_equal W::Outcome::Rejected.new("the provider declined: card expired"), @jobs.submit("job_3", request("re_3", 100))
     save("declined", "job_3")
   end
 end

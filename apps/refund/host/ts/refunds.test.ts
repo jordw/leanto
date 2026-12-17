@@ -8,10 +8,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
-import * as rt from "../../gen/ts/runtime.ts";
-import { resume, start, type Payment, type Response, type State, type Request, type Outcome } from "../../gen/ts/Refund/Workflow.ts";
-import { RefundRequestCodec, ResponseCodec, StateCodec, RequestCodec, OutcomeCodec } from "../../gen/ts/Refund/Workflow.codec.ts";
-import { Leanto_StepCodec } from "../../gen/ts/Lean.codec.ts";
+import { resume, workflowNext, workflowStart, workflowTrace, type Payment, type Response, type State } from "../../gen/ts/Refund/Workflow.ts";
 import { httpProvider, refund, type Effects } from "./refunds.ts";
 
 function save(name: string, trace: string): void {
@@ -123,22 +120,22 @@ test("a trace is recorded even when an effect throws", async () => {
 // it actually did; `leanto replay` (run.sh) finds the step where that differs
 // from the Lean model.
 test("a host running hand-edited generated code still records its trace", async () => {
-  const patched = (s: State, r: Response): rt.Step<State, Request, Outcome> => {
+  const patched = (s: State, r: Response) => {
     const next = resume(s, r);
-    return next.tag === "await" && next.request.tag === "sleep" ? { ...next, request: { tag: "sleep", ms: 1500n } } : next;
+    return next.tag === "await" && next.request.tag === "sleep" ? { ...next, request: { tag: "sleep", ms: 1500n } as const } : next;
   };
-  const run = new rt.WorkflowRecorder("Refund.workflow", { start, resume: patched }, {
-    input: RefundRequestCodec,
-    step: Leanto_StepCodec(StateCodec, RequestCodec, OutcomeCodec),
-    response: ResponseCodec,
-  });
   const answers: Response[] = [
     { tag: "payment", payment: { id: "pay_1", customer: "cus_1", amountCents: 5000n, refundedCents: 0n } },
     { tag: "provider", result: { tag: "unavailable" } },
     { tag: "timerFired" },
   ];
-  let step = run.start(request("re_9", 2500n));
-  for (const a of answers) if (step.tag === "await") step = run.resume(step.state, a);
-  save("patched", run.text());
-  assert.equal(step.tag, "await");
+  // wNext records the step the run holds, then resumes with the generated
+  // `resume`: the hand-edited one's step is put in its place.
+  let run = workflowStart(request("re_9", 2500n));
+  for (const a of answers) {
+    if (run.step.tag !== "await") break;
+    run = { ...workflowNext(run, a), step: patched(run.step.state, a) };
+  }
+  save("patched", workflowTrace(run));
+  assert.equal(run.step.tag, "await");
 });

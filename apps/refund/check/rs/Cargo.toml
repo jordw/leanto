@@ -8,4 +8,4 @@ rust-version = "1.88"
 publish = false
 
 [dependencies]
-refund = { path = "../../gen/rs" }
+refund = { package = "workflow", path = "../../gen/rs" }

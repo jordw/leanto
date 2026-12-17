@@ -1,16 +1,16 @@
 # The Ruby side of the refund workflow, as a Rails app would run it: each
-# refund is a job row holding the workflow's state as JSON (through the
-# generated codec), so a timer can resume it in another process, hours
-# later. Requests that can be answered at once are; a `sleep` schedules a
-# timer and returns. Every rule is in the generated code (gen/rb); this file
-# performs effects, stores state and records the trace for `leanto replay`.
+# refund is a job row holding the workflow's run as JSON (the step through the
+# generated encode/decode functions), so a timer can resume it in another
+# process, hours later. Requests that can be answered at once are; a `sleep`
+# schedules a timer and returns. Every rule is in the generated code (gen/rb);
+# this file performs effects, stores runs and writes the trace for `leanto
+# replay` (workflow_trace of the run).
 require "json"
 require_relative "../../gen/rb/refund/workflow"
 
 class RefundJobs
   W = Refund::Workflow
-  Step = Refund::LeanLib::Leanto_Step
-  STEP_CODEC = Refund::LeanLib.leanto_step_codec(W.state_codec, W.request_codec, W.outcome_codec)
+  Step = W::Step
 
   # store: id → row (a Hash: "state", "outcome", "trace", all JSON text);
   # payments: #find(id) → Payment or nil, #record_refund(refund_id:,
@@ -27,50 +27,55 @@ class RefundJobs
 
   # Start a refund; its outcome, or nil while a timer is pending.
   def submit(id, request)
-    trace = { "workflow" => "Refund.workflow", "input" => W.refund_request_codec.encode_value(request), "steps" => [] }
-    drive(id, W.start(request), trace)
+    drive(id, W.workflow_start(request))
   end
 
   # A timer of job `id` fired (the scheduler calls this): resume from the
-  # stored state.
+  # stored run.
   def fire(id)
-    row = @store.fetch(id)
-    state = W.state_codec.decode(row.fetch("state"))
-    trace = JSON.parse(row.fetch("trace"))
-    response = W::Response::TimerFired.new
-    trace["steps"].last["response"] = W.response_codec.encode_value(response)
-    drive(id, W.resume(state, response), trace)
+    drive(id, W.workflow_next(load_run(@store.fetch(id).fetch("run")), W::Response::TimerFired.new))
   end
 
-  def trace(id) = @store.fetch(id).fetch("trace")
+  def trace(id) = W.workflow_trace(load_run(@store.fetch(id).fetch("run")))
 
   private
 
-  def drive(id, step, trace)
+  def drive(id, run)
     loop do
-      trace["steps"] << { "step" => STEP_CODEC.encode_value(step), "response" => nil }
-      case step
+      case run.step
       in Step::Done[result:]
-        @store[id] = { "state" => nil, "outcome" => W.outcome_codec.encode(result), "trace" => JSON.generate(trace) }
+        @store[id] = { "state" => nil, "outcome" => W.encode_outcome(result), "run" => dump_run(run) }
         return result
       in Step::Await[state:, request: W::Request::Sleep[ms:]]
-        @store[id] = { "state" => W.state_codec.encode(state), "outcome" => nil, "trace" => JSON.generate(trace) }
+        @store[id] = { "state" => W.encode_state(state), "outcome" => nil, "run" => dump_run(run) }
         @timers.schedule(id, ms)
         return nil
-      in Step::Await[state:, request:]
-        response = perform(request)
-        trace["steps"].last["response"] = W.response_codec.encode_value(response)
-        step = W.resume(state, response)
+      in Step::Await[request:]
+        run = W.workflow_next(run, perform(request))
       end
     end
+  end
+
+  # A run is a plain value: the step, the input's JSON text and the entries
+  # recorded so far (newest first, each one JSON text).
+  def dump_run(run)
+    JSON.generate("step" => W.encode_step(run.step), "input" => run.input, "answered" => Leanto::Rt.array(run.answered))
+  end
+
+  def load_run(text)
+    row = JSON.parse(text)
+    step = W.decode_step(row.fetch("step"))
+    raise "stored step: #{step.a}" if step.is_a?(W::Except::Error)
+
+    W::WorkflowRun.new(step.a, row.fetch("input"), Leanto::Rt.list(row.fetch("answered")))
   end
 
   def perform(request)
     case request
     in W::Request::LoadPayment[payment_id:]
-      W::Response::Payment.new(payment: @payments.find(payment_id))
+      W::Response::Payment.new(@payments.find(payment_id))
     in W::Request::ProviderRefund[payment_id:, amount_cents:, idempotency_key:]
-      W::Response::Provider.new(result: @provider.refund(payment_id, amount_cents, idempotency_key))
+      W::Response::Provider.new(@provider.refund(payment_id, amount_cents, idempotency_key))
     in W::Request::RecordRefund[refund_id:, payment_id:, amount_cents:, provider_ref:]
       @payments.record_refund(refund_id:, payment_id:, amount_cents:, provider_ref:)
       W::Response::Recorded.new

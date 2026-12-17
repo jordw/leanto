@@ -1,21 +1,17 @@
 """The generated Python against Lean's own runs (vectors/refund.json): fed the
 same responses, the generated workflow takes the same steps, and its generated
-trace recorder writes the trace Lean writes, byte for byte.
+trace (`workflow_trace`) is the trace Lean writes, byte for byte.
 
 The expected text is Lean's raw line, byte for byte (as the Go, Java and Rust
 checks compare it): never a re-encoding of the parsed value, which would hide
 a byte difference in key order, escape style or number form. Each field's raw
-bytes are read from the line without parsing them; only the input and response
-spans are parsed, to decode values through the generated codecs."""
+bytes are read from the line without parsing them; the input and response spans
+are handed to the generated decoders as text."""
 from __future__ import annotations
 
-import json
 import pathlib
-from typing import cast
+from typing import TypeVar
 
-import pytest
-
-from logic.lean import Leanto_StepAwait
 from logic.refund import workflow as w
 
 TEXT = (pathlib.Path(__file__).parent.parent / "vectors" / "refund.json").read_text()
@@ -96,21 +92,31 @@ def _elements(s: str) -> list[str]:
     return [v for _k, v in _members(s)]
 
 
+T = TypeVar("T")
+
+
+def _ok(r: w.Except[str, T]) -> T:
+    assert isinstance(r, w.ExceptOk), r
+    return r.a
+
+
 def test_vectors() -> None:
     assert len(LINES) > 40
     for i, line in enumerate(LINES):
         assert line.endswith("}"), f"vector {i} is not one trace on one line"
-        run = w.workflow_recorder()
-        step = run.start(w.refund_request_codec.decode_value(json.loads(_field(line, "input"))))
+        run = w.workflow_start(_ok(w.decode_refund_request(_field(line, "input"))))
         for e in _elements(_field(line, "steps")):
             raw = _field(e, "response")
             if raw == "null":
                 break
-            assert isinstance(step, Leanto_StepAwait), f"vector {i}"
-            step = run.resume(step.state, w.response_codec.decode_value(json.loads(raw)))
-        assert run.text() == line, f"vector {i}"
+            assert isinstance(run.step, w.StepAwait), f"vector {i}"
+            run = w.workflow_next(run, _ok(w.decode_response(raw)))
+        assert w.workflow_trace(run) == line, f"vector {i}"
 
 
-def test_resume_before_start() -> None:
-    with pytest.raises(RuntimeError, match="resume before start"):
-        w.workflow_recorder().resume(cast(w.State, None), w.ResponseNotified())
+# Was "resume before start is an error": a run can only come from
+# workflow_start now. What is left to check is a run that is done.
+def test_response_to_a_done_run() -> None:
+    run = w.workflow_start(w.RefundRequest(refund_id="re_1", payment_id="pay_1", amount_cents=0, reason="x"))
+    assert isinstance(run.step, w.StepDone)
+    assert w.workflow_next(run, w.ResponseNotified()) == run
