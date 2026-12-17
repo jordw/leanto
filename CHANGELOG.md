@@ -18,9 +18,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## Unreleased
 
-Changes not yet released are in [changes/](changes/), one file per change
-(changes/README.md); `bin/changelog <version>` writes them in here, as that
-version's section, at release.
+Written at release, from `git log` since the last tag.
 
 ## [0.7.3] - 2026-12-12
 

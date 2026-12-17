@@ -77,7 +77,7 @@ representation mismatches.
 Run `bin/changelog`. All 66 fragments parsed on the audit date, but several
 advertise removed options including `--validate` and `--require-proved`.
 Review changes/ against [the actual parser](../../Leanto/Small/Gen.lean)
-and [the removal fragment](../../changes/old-compiler-removed.md).
+and the removal fragment, `changes/old-compiler-removed.md` (fragments were deleted on 2026-12-17; it is in git history).
 Use the changelog tooling for assembly. Review the [README](../../README.md)
 lines 326–345, [guide](../../docs/guide.md), language guides, installer,
 tarball README and [release procedure](../../docs/releasing.md). The version
