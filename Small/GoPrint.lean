@@ -547,6 +547,8 @@ partial def stmts' (c : Ctx) (r : Ty) (last : Bool) : List JS → P (List String
   | .set x e :: rest => do
     let some t := c.tys.lookup x | throw x
     let s := (← expr c t e).1
+    -- `a = a` (go vet says so) is nothing: a list taken apart and put together again
+    if s == (← c.name x) then return ← stmts c r last rest
     return lines s!"{← c.name x} = {s}" ++ (← stmts (c.forget x) r last rest)
   | .ret e :: _ => return lines s!"return {(← expr c r e).1}"
   | .cont :: _ => return if last then [] else ["continue"]
