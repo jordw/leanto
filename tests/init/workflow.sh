@@ -196,8 +196,8 @@ printf 'fn main() { println!("shop"); }\n' > "$h/src/main.rs"
   || { cat "$t/rs.out"; fail "init (rs workflow host)"; }
 skillchecks "$h"
 rendered "$h"
-grep -qF -- '--to rs --out ../gen/logic --proofs Specs Proofs' "$h/bin/logic" || { cat "$h/bin/logic"; fail "rs: bin/logic does not generate with proofs"; }
-grep -qF 'gen-dev) cd "$dir" && lake build Logic && lake exe leanto gen Logic --to rs' "$h/bin/logic" || { cat "$h/bin/logic"; fail "rs: no gen-dev"; }
+grep -qF -- '--to rs --out gen/logic --proofs Specs Proofs' "$h/bin/logic" || { cat "$h/bin/logic"; fail "rs: bin/logic does not generate with proofs"; }
+grep -qF 'run gen-dev build Logic && run gen-dev exe leanto gen Logic --to rs' "$h/bin/logic" || { cat "$h/bin/logic"; fail "rs: no gen-dev"; }
 [ -f "$h/gen/logic/Cargo.toml" ] && [ -f "$h/gen/logic/src/lib.rs" ] && [ -f "$h/gen/logic/src/rt.rs" ] \
   || { find "$h/gen" -type f; fail "rs: generated crate missing"; }
 grep -q 'discountNeverRaises' "$h/gen/logic/src/logic.rs" || fail "rs: approved spec not in generated comments"

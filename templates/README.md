@@ -18,6 +18,7 @@ runs `lake exe leanto init`, so it uses none of these.
 | `../skills/leanto/SKILL.md` (canonical, not a template) | `.agents/skills/leanto/SKILL.md` and `.claude/skills/leanto/SKILL.md`, embedded verbatim |
 | `logic.yml` | `.github/workflows/logic.yml` |
 | `bin-logic` | `bin/logic` (hosts other than TypeScript) |
+| `bootstrap.sh` | `<dir>/bootstrap.sh`: finds/installs the pinned elan+Lean (checksummed, consented, locked), then execs the command; called by `bin/logic` and the `logic:*` npm scripts, so a fresh clone needs no setup |
 | `agents.md` | between markers in `AGENTS.md` and `CLAUDE.md` |
 | `tsconfig.json` | `tsconfig.json`, in a TypeScript project that has none (for the default `.ts` imports) |
 

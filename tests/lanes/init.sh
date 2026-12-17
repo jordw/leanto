@@ -15,3 +15,5 @@ step "leanto init: agent workflow - skill, proposals, approved contracts (tests/
 sh tests/init/workflow.sh "$S/init-workflow"
 step "leanto init: an existing (0.7) host gains the Proposals library (tests/init/existing.sh)"
 sh tests/init/existing.sh "$S/init-existing"
+step "leanto init: managed Lean bootstrap in fresh hosts and clones (tests/init/bootstrap.sh)"
+sh tests/init/bootstrap.sh "$S/init-bootstrap"

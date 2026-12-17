@@ -80,6 +80,7 @@ def tSpecs : String := include_str "../templates/Specs.lean"
 def tProofs : String := include_str "../templates/Proofs.lean"
 def tWorkflow : String := include_str "../templates/logic.yml"
 def tBinLogic : String := include_str "../templates/bin-logic"
+def tBootstrap : String := include_str "../templates/bootstrap.sh"
 def tAgents : String := include_str "../templates/agents.md"
 def tTsconfig : String := include_str "../templates/tsconfig.json"
 def tProposalsReadme : String := include_str "../templates/proposals-readme.md"
@@ -245,33 +246,6 @@ def Config.genOpts (c : Config) : String :=
   else if c.lang == "java" && !c.javaPackage.isEmpty then s!" --package {c.javaPackage}"
   else ""
 
-/-- The commands, run from the host's root. Elan's bin directory goes last
-on PATH: `lake` is found right after init.sh installed elan, before a new
-shell has read ~/.profile, and a `lake` already on PATH still wins. `gen`
-builds the rules, specs and proofs and passes `--proofs Specs Proofs`;
-`gen-dev` (the rules only) is for while a proof is being reworked;
-`check` builds everything and checks drafts in `proposals/` too. -/
-def lakePath : String := "PATH=$PATH:$HOME/.elan/bin && "
-/-- Normal generation: build the rules, the approved specs and the proofs
-of both approved and proposed specs, then generate with
-`--proofs Specs Proofs`, so the approved specs land in the generated
-comments and a broken or missing proof fails the run. Proposals are
-deliberately not passed: a proved draft never appears as approved
-(`contractsFor` only counts specs whose module is one of the
-`--proofs` modules). -/
-def Config.genScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} Specs Proofs && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts} --proofs Specs Proofs"
-/-- Regeneration while a proof is being repaired: the rules only, no
-contract blocks. Never the committed output. -/
-def Config.genDevScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts}"
-def Config.checkScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe {c.exe} check Specs proposals Proofs"
-/-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
-root (no `cd`, so file names are relative to it; elan is told the
-toolchain, which it would otherwise look for in the current directory). -/
-def Config.evalScript (c : Config) : String :=
-  s!"{lakePath}export ELAN_TOOLCHAIN=$(cat {shQuote c.dir}/lean-toolchain) && lake -d {shQuote c.dir} build -q {c.name} >&2 && lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {c.name}"
 /-- What the user types. -/
 def Config.gen (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:gen" else "bin/logic gen"
@@ -282,6 +256,42 @@ def Config.check (c : Config) : String :=
 def Config.eval (c : Config) : String :=
   if c.lang == "ts" then "npm run -s logic:eval --" else "bin/logic eval"
 
+/-- The commands, run from the host's root, through `<dir>/bootstrap.sh`:
+it puts the pinned toolchain's lake first (whatever else is on PATH),
+installing elan and Lean into `$ELAN_HOME` on first use (with consent:
+interactive, `LEANTO_BOOTSTRAP_YES=1`, or `CI=true`). `gen` builds the
+rules, specs and proofs and passes `--proofs Specs Proofs`, so the
+approved specs land in the generated comments and a broken or missing
+proof fails the run. Proposals are deliberately not passed: a proved
+draft never appears as approved (`contractsFor` only counts specs whose
+module is one of the `--proofs` modules). `gen-dev` (the rules only) is
+for while a proof is being reworked; `check` builds everything and
+checks drafts in `proposals/` too. `lake -d` keeps the caller's working
+directory, so `eval`'s file arguments stay relative to it and `--out`
+is host-relative. -/
+def Config.boot (c : Config) (hostCmd : String) : String :=
+  s!"LEANTO_HOST_COMMAND='{hostCmd}' sh {shQuote c.dir}/bootstrap.sh"
+/-- Normal generation: build the rules, the approved specs and the proofs
+of both approved and proposed specs, then generate with
+`--proofs Specs Proofs`. -/
+def Config.genScript (c : Config) : String :=
+  let b := c.boot c.gen
+  s!"{b} lake -d {shQuote c.dir} build {c.name} Specs Proofs && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts} --proofs Specs Proofs"
+/-- Regeneration while a proof is being repaired: the rules only, no
+contract blocks. Never the committed output. -/
+def Config.genDevScript (c : Config) : String :=
+  let b := c.boot c.genDev
+  s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts}"
+def Config.checkScript (c : Config) : String :=
+  let b := c.boot c.check
+  s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check Specs proposals Proofs"
+/-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
+root (no `cd`, so file names are relative to it; the bootstrap pins the
+toolchain by environment). Its build output goes to stderr, so stdout
+stays the JSON value. -/
+def Config.evalScript (c : Config) : String :=
+  let b := c.boot c.eval
+  s!"{b} lake -d {shQuote c.dir} build -q {c.name} >&2 && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {c.name}"
 def natType : String → String
   | "ts" => "`bigint`" | "rb" => "`Integer`" | "py" => "`int`"
   | "java" => "`BigInteger`" | "go" => "`rt.Nat`" | "rs" => "`Nat` (its runtime's big integer)"
@@ -1033,7 +1043,7 @@ them (`Logic.subtotal`), the root's prefix removed; only those of the root's
 namespace, without dots (a function or type the app calls by that name). -/
 def exportedNames (c : Config) : IO (List String) := do
   let some out ← runSh c "" (quiet := true)
-      s!"{lakePath}cd {shQuote c.dir} && lake exe {c.exe} list {c.name} 2>/dev/null"
+      s!"LEANTO_BOOTSTRAP_YES=1 sh {shQuote c.dir}/bootstrap.sh lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} list {c.name} 2>/dev/null"
     | return []
   return (out.splitOn "\n").filterMap fun l =>
     let l := l.trimAscii.toString
@@ -1113,6 +1123,7 @@ def main (args : List String) : IO UInt32 := do
     place c s!"{d}/lean-toolchain" (Leanto.Host.toolchain ++ "\n")
     lakefile c
     place c s!"{d}/.gitignore" tGitignore
+    place c s!"{d}/bootstrap.sh" tBootstrap (exec := true)
     placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
     placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
     placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
