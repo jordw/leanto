@@ -104,7 +104,7 @@ if ! lake_ok; then
   else printf '%s  %s\n' "$sum" "$tmpd/elan.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1; ok=$?; fi
   if [ $ok != 0 ]; then rm -rf "$tmpd"; die "elan download failed its checksum: refusing to run it; rerun init.sh"; fi
   tar -xzf "$tmpd/elan.tar.gz" -C "$tmpd" || { rm -rf "$tmpd"; die "elan download is not a readable tarball; rerun init.sh"; }
-  "$tmpd/elan-init" -y --no-modify-path --default-toolchain none || { rm -rf "$tmpd"; die "elan's installer failed; rerun init.sh"; }
+  ELAN_HOME="${ELAN_HOME:-$HOME/.elan}" "$tmpd/elan-init" -y --no-modify-path --default-toolchain none || { rm -rf "$tmpd"; die "elan's installer failed; rerun init.sh"; }
   rm -rf "$tmpd"
   ELAN_TOOLCHAIN=$toolchain lake --version >/dev/null 2>&1 || true
   lake_ok || die "elan installed, but its lake does not answer for $toolchain"

@@ -477,7 +477,7 @@ nolake=$(echo "$PATH" | tr : '\n' | grep -v '^/elan/bin$' | paste -sd: -)
 # LEANTO_ELAN_TARBALL/SUM overrides it shares with bootstrap.sh) whose
 # installer puts the image's lake in ~/.elan/bin; no network involved
 home2="$t/home2"; mkdir -p "$home2" "$t/elan/src"
-printf '#!/bin/sh\nset -eu\nmkdir -p "$ELAN_HOME/bin"\nprintf "%%s\\n" "#!/bin/sh" "ELAN_HOME=/elan exec /elan/bin/lake \"$@\"" > "$ELAN_HOME/bin/lake"\nchmod +x "$ELAN_HOME/bin/lake"\n' > "$t/elan/src/elan-init"
+printf '#!/bin/sh\nset -eu\neh=${ELAN_HOME:-$HOME/.elan}\nmkdir -p "$eh/bin"\nprintf "%%s\\n" "#!/bin/sh" "ELAN_HOME=/elan exec /elan/bin/lake \"$@\"" > "$eh/bin/lake"\nchmod +x "$eh/bin/lake"\n' > "$t/elan/src/elan-init"
 chmod +x "$t/elan/src/elan-init"
 tar -czf "$t/elan.tar.gz" -C "$t/elan/src" elan-init
 elan_sum=$(shasum -a 256 "$t/elan.tar.gz" | cut -d' ' -f1)
