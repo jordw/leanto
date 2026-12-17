@@ -1,7 +1,7 @@
 // Conformance: every seeded simulation in vectors/billing.json, computed by
 // Lean, must come out the same from the generated Java. Compiled with the
 // repo's tests/java/Json.java; exits 1 on the first difference.
-import billing.Sim;
+import gen.Billing;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,7 @@ public final class Conformance {
     for (Object o : vectors) {
       Map<?, ?> v = (Map<?, ?>) o;
       String seed = (String) v.get("seed"), steps = (String) v.get("steps");
-      String got = Sim.runSummary(Sim.simulate(Long.parseUnsignedLong(seed),
+      String got = Billing.runSummary(Billing.simulate(Long.parseUnsignedLong(seed),
           new BigInteger((String) v.get("failPct")), new BigInteger(steps)));
       if (!got.equals(v.get("summary"))) {
         System.err.println("billing: seed " + seed + ", " + steps + " steps differs from Lean");

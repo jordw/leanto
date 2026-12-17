@@ -7,7 +7,7 @@ import sys
 # the generated package (run.sh writes it to .lake/conf/pygen)
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / ".lake" / "conf"))
 
-from pygen.billing.sim import run_summary, simulate  # noqa: E402  # pyright: ignore[reportMissingImports, reportUnknownVariableType]
+from pygen.billing import run_summary, simulate  # noqa: E402  # pyright: ignore[reportMissingImports, reportUnknownVariableType]
 
 VECTORS = json.loads((pathlib.Path(__file__).parent.parent / "vectors" / "billing.json").read_text())
 
