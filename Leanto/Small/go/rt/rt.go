@@ -119,6 +119,29 @@ func ToList[T any](xs []T) *List[T] {
 	return &c[0]
 }
 
+// ListMap is a slice as a list, with each element mapped (boundary conversions).
+func ListMap[A, B any](xs []A, f func(A) B) *List[B] {
+	return ToList(MapSlice(xs, f))
+}
+
+// OfListMap is a list as a slice, with each element mapped (boundary conversions).
+func OfListMap[A, B any](l *List[A], f func(A) B) []B {
+	r := OfList(l)
+	for i := range r {
+		r[i] = f(r[i])
+	}
+	return r
+}
+
+// MapSlice is a slice with each element mapped (boundary conversions).
+func MapSlice[A, B any](xs []A, f func(A) B) []B {
+	r := make([]B, len(xs))
+	for i, x := range xs {
+		r[i] = f(x)
+	}
+	return r
+}
+
 // Reverse is l backwards.
 func Reverse[T any](l *List[T]) *List[T] { return ReverseOnto(l, nil) }
 
