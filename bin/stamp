@@ -16,6 +16,15 @@
 #                      not and exit 1
 #   bin/stamp check    exit 0 if .verified names this tree (`bin/stamp tree`)
 #                      and every required lane; else say what to run
+#   bin/stamp lanekey <lane> <salt>
+#                      the hash of what <lane> can read in the working tree
+#                      (tracked and untracked, ignored files aside): every
+#                      file but prose, the paths only other lanes read (OWN
+#                      below) and the paths no lane reads (UNREAD); build's
+#                      key leaves out only prose. bin/test reuses a lane's
+#                      pass when this key, with the same salt (dev image,
+#                      options), passed before on this machine
+#   bin/stamp own <lane> the paths only <lane> reads
 #   bin/stamp write <seconds> <full: yes|no> <lane>...
 #                      write .verified (bin/test does this when every lane
 #                      passed on a clean tree; it is not meant to be run by hand)
@@ -29,6 +38,8 @@
 #   date     when the run ended (UTC)
 #   machine  the architecture and cores it ran on
 #   wall     how long bin/test took, in seconds
+#   reused   the lanes whose earlier pass on this machine was reused (their
+#            inputs, `lanekey`, were unchanged), if any
 # It is a claim by whoever ran the tests, checked by hash, not a proof: the
 # scheduled full run (.github/workflows/slow.yml) is the backstop.
 set -euo pipefail
@@ -37,6 +48,28 @@ cd "$root"
 STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
 REQUIRED="build apps workflows rs java ts go py rb fixtures host init"
+# The paths only one lane reads (a change there reruns that lane alone). A
+# path not listed here is read by every lane, conservatively: the compiler,
+# the runtimes, Small/ (its fixtures feed the generated samples), templates,
+# bin/, docker/. Keep a path here only if no other lane, and nothing the
+# build lane generates for the others, reads it.
+own() {
+  case "$1" in
+    apps) echo "apps/billing tests/lanes/apps.sh" ;;
+    workflows) echo "apps/refund apps/consent tests/lanes/workflows.sh" ;;
+    fixtures) echo "Small/fixtures.sh tests/lanes/fixtures.sh" ;;
+    ts) echo "Small/ts tests/lanes/ts.sh" ;;
+    py) echo "Small/py tests/lanes/py.sh" ;;
+    rb) echo "Small/rb tests/lanes/rb.sh" ;;
+    go) echo "Small/go tests/lanes/go.sh" ;;
+    java) echo "Small/java tests/lanes/java.sh" ;;
+    rs) echo "Small/rust tests/lanes/rs.sh" ;;
+    host) echo "tests/host tests/explore tests/hardening tests/lanes/host.sh" ;;
+    init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
+  esac
+}
+# read by no lane (slow.yml runs them)
+UNREAD="tests/fuzz tests/release"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:
 # every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they
@@ -61,6 +94,23 @@ tree() {
     GIT_INDEX_FILE="$d/index" xargs -0 git rm --cached -q --ignore-unmatch -- > /dev/null
   GIT_INDEX_FILE="$d/index" git write-tree
   rm -rf "$d"
+}
+
+lanekey() {
+  [ $# = 2 ] || { echo "usage: bin/stamp lanekey <lane> <salt>" >&2; exit 2; }
+  local lane="$1" salt="$2" d drop="" l t
+  d="$(mktemp -d)"
+  GIT_INDEX_FILE="$d/index" git read-tree HEAD
+  GIT_INDEX_FILE="$d/index" git add -A -- . 2> /dev/null
+  if [ "$lane" != build ]; then
+    for l in $REQUIRED; do [ "$l" = "$lane" ] || drop="$drop $(own "$l")"; done
+    drop="$drop $UNREAD"
+  fi
+  { echo "$STAMP"; excluded; for l in $drop; do echo "$l"; done; } | tr '\n' '\0' |
+    GIT_INDEX_FILE="$d/index" xargs -0 git rm -r --cached -q --ignore-unmatch -- > /dev/null
+  t="$(GIT_INDEX_FILE="$d/index" git write-tree)"
+  rm -rf "$d"
+  printf '%s %s %s\n' "$lane" "$t" "$salt" | git hash-object --stdin
 }
 
 # clean: exit 0 if the working tree holds what HEAD holds, for everything a lane
@@ -145,6 +195,7 @@ SH
     echo "date $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "machine $(uname -m), $(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc) cores"
     echo "wall ${wall}s"
+    [ -z "${LEANTO_REUSED:-}" ] || echo "reused ${LEANTO_REUSED}"
   } > "$STAMP.tmp"
   mv "$STAMP.tmp" "$STAMP"
 }
@@ -155,6 +206,8 @@ case "${1:-}" in
   lanes) echo "$REQUIRED" ;;
   clean) clean ;;
   check) check ;;
+  lanekey) shift; lanekey "$@" ;;
+  own) own "${2:-}" ;;
   write) shift; write "$@" ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
 esac

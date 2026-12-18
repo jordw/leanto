@@ -58,4 +58,23 @@ git reset -q --hard HEAD
 rm -rf .ruff_cache personal-notes.txt
 bin/stamp clean > /dev/null || fail "not clean again once the stray files are removed"
 
+# lanekey: a lane's own files move only its key; shared code moves every key;
+# every path a lane owns exists (a renamed directory would silently drop out)
+for l in $(bin/stamp lanes); do
+  for p in $(bin/stamp own "$l"); do [ -e "$p" ] || fail "lane $l owns $p, which does not exist (update own in bin/stamp)"; done
+done
+keys() { for l in init ts apps; do bin/stamp lanekey "$l" s; done; }
+k0="$(keys)"
+echo x >> tests/init/run.sh
+k1="$(keys)"; git checkout -q tests/init/run.sh
+[ "$(echo "$k1" | sed -n 1p)" != "$(echo "$k0" | sed -n 1p)" ] || fail "editing tests/init did not change init's key"
+[ "$(echo "$k1" | sed -n '2,3p')" = "$(echo "$k0" | sed -n '2,3p')" ] || fail "editing tests/init changed another lane's key"
+echo x >> Leanto/Small/Core.lean
+k2="$(keys)"; git checkout -q Leanto/Small/Core.lean
+for i in 1 2 3; do
+  [ "$(echo "$k2" | sed -n ${i}p)" != "$(echo "$k0" | sed -n ${i}p)" ] || fail "editing the compiler left a lane key unchanged"
+done
+[ "$(bin/stamp lanekey ts s)" != "$(bin/stamp lanekey ts t)" ] || fail "the salt does not change the key"
+[ "$(keys)" = "$k0" ] || fail "reverting did not restore the keys"
+
 echo "bin/stamp: prose is outside the hash, everything a lane reads is in it; clean refuses what a lane can read"
