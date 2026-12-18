@@ -15,6 +15,8 @@ instance : J String := ⟨fun s => .str s⟩
 instance : J Bool := ⟨.bool⟩
 instance [J α] [J β] : J (α × β) := ⟨fun p => .arr #[j p.1, j p.2]⟩
 instance [J α] : J (Array α) := ⟨fun a => .arr (a.map j)⟩
+instance : J Nat53 := ⟨fun q => .obj (Std.TreeMap.Raw.ofList [("val", j q.val)])⟩
+instance : J Int53 := ⟨fun q => .obj (Std.TreeMap.Raw.ofList [("val", j q.val)])⟩
 instance [J α] : J (List α) := ⟨fun a => .arr (a.map j).toArray⟩
 instance [J α] [J β] : J (Map α β) := ⟨fun m => j m.toList⟩
 def row [J α] (f : String) (args : List Json) (r : α) : Json := .arr #[.str f, .arr args.toArray, j r]
@@ -50,7 +52,7 @@ def rows : List Json :=
   ["a", (Char.ofNat 0xD7FF).toString, (Char.ofNat 0x10FFFF).toString, "\uFFFF"].map (fun s => row "shift" [j s.front] (shift s.front)) ++
   ((List.range 6).flatMap fun a => [0, 1, 3, 4, 2 ^ 70].map fun b => row "slices" [j #[5, 6, 7, 8], j #[1, 2], j a, j b] (slices #[5, 6, 7, 8] #[1, 2] a b)) ++
   (List.range 5).map (fun i => row "arrs" [j #[5, 6, 7], j i, j 9] (arrs #[5, 6, 7] i 9)) ++
-  [row "noNats" [] noNats, row "bigSum" [] bigSum, row "bigMap" [] bigMap, row "bigFilter" [] bigFilter, row "bigFoldr" [] bigFoldr, row "bigAppend" [] bigAppend, row "bigFlatMap" [] bigFlatMap] ++
+  [row "noNats" [] noNats, row "bigSum" [] bigSum, row "mulN53" [j 250, j 3] (mulN53 250 3), row "addN53" [j 40, j 2] (addN53 40 2), row "mulI53" [j (-6), j 7] (mulI53 (-6) 7), row "cmp53" [j (-5), j 2] (cmp53 (-5) 2), row "cmp53" [j 3, j 3] (cmp53 3 3), row "bigMap" [] bigMap, row "bigFilter" [] bigFilter, row "bigFoldr" [] bigFoldr, row "bigAppend" [] bigAppend, row "bigFlatMap" [] bigFlatMap] ++
   [0, 1, 10, 1000, 100000].map (fun n => row "sumDown" [j n, j 0] (sumDown n 0)) ++
   (List.range 17).flatMap (fun n => [
     row "stockUp" [j (ss.take n ++ ss.take 3)] (stockUp (ss.take n ++ ss.take 3)).toList, row "notes" [j (ss.take n)] (notes (ss.take n)),

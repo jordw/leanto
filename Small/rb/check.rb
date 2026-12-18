@@ -50,7 +50,7 @@ args = {
   "nats" => two, "ints" => two, "intConv" => two, "u8" => two, "u16" => two, "u32" => two, "u64" => two, "uConv" => two,
   "strs" => [same, same], "initials" => [list], "text" => [same, same], "splits" => [same, same], "json" => [same],
   "checked" => [nums, int], "depth" => [same], "narrow" => [int], "digits" => [same], "total" => [int], "shift" => [int], "arrs" => [ints, int, int],
-  "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "stockUp" => [list], "notes" => [list], "lists" => [nums, nums], "arrays" => [ints], "slices" => [ints, ints, int, int],
+  "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "mulN53" => [int, int], "addN53" => [int, int], "mulI53" => [int, int], "cmp53" => [int, int], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "stockUp" => [list], "notes" => [list], "lists" => [nums, nums], "arrays" => [ints], "slices" => [ints, ints, int, int],
   "stock" => [map, same, int], "stockTotal" => [map], "tierPct" => [:to_sym.to_proc],
   "subtotal" => [->(xs) { Rt.list(xs.map { |x| Cart::LineItem.new(x["sku"] || "", Integer(x["unitCents"]), Integer(x["qty"])) }) }]
 }

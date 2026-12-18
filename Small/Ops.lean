@@ -31,6 +31,13 @@ def sumDown : Nat → Nat → Nat
   | n + 1, acc => sumDown n (acc + (n + 1))
 /-- A fold over 100,000 elements: stack-safe in every language. -/
 def bigSum : Nat := (List.range 100000).foldl (· + ·) 0
+/-- Nat/Int mixed with Nat53/Int53 values (constructed here from plain args). -/
+def mulN53 (n q : Nat) : Nat := n * (Leanto.Nat53.ofNat q).val
+def addN53 (a b : Nat) : Nat53 := Leanto.Nat53.ofNat a + Leanto.Nat53.ofNat b
+def mulI53 (a b : Int) : Int53 := Leanto.Int53.ofInt a * Leanto.Int53.ofInt b
+def cmp53 (a b : Int) : Bool × Bool × Bool :=
+  let x := Leanto.Int53.ofInt a; let y := Leanto.Int53.ofInt b
+  (x ≤ y, x < y, x == y)
 /-- 100k-element list operations: generated code must not recurse per element. -/
 def bigMap : List Nat := (List.range 100000).map (· + 1)
 def bigFilter : List Nat := (List.range 100000).filter (· % 2 == 0)
@@ -136,4 +143,8 @@ set_option maxHeartbeats 2000000 in
 #small bigFoldr
 #small bigAppend
 #small bigFlatMap
+#small mulN53
+#small addN53
+#small mulI53
+#small cmp53
 end Leanto.Small.Test

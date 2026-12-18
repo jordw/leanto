@@ -26,6 +26,14 @@ macro_rules! number {
 }
 number!(Nat, Int, u8, u16, u32, u64);
 
+impl Json for ops::Nat53 {
+    fn out(&self) -> Value { json!({"val": self.val.out()}) }
+    fn get(v: &Value) -> Self { ops::Nat53 { val: Nat::get(&v["val"]) } }
+}
+impl Json for ops::Int53 {
+    fn out(&self) -> Value { json!({"val": self.val.out()}) }
+    fn get(v: &Value) -> Self { ops::Int53 { val: Int::get(&v["val"]) } }
+}
 impl Json for char {
     fn out(&self) -> Value {
         (*self as u32).to_string().into()
@@ -212,6 +220,10 @@ fn op(f: &str, a: &[Value]) -> Value {
         "noNats" => ops::no_nats().out(),
         "sumDown" => ops::sum_down(g(a, 0), g(a, 1)).out(),
         "bigSum" => ops::big_sum().out(),
+        "mulN53" => ops::mul_n53(&g::<Nat>(a, 0), g(a, 1)).out(),
+        "addN53" => ops::add_n53(g(a, 0), g(a, 1)).out(),
+        "mulI53" => ops::mul_i53(g(a, 0), g(a, 1)).out(),
+        "cmp53" => ops::cmp53(g(a, 0), g(a, 1)).out(),
         "bigMap" => ops::big_map().out(),
         "bigFilter" => ops::big_filter().out(),
         "bigFoldr" => ops::big_foldr().out(),
