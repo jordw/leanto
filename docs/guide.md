@@ -180,6 +180,94 @@ new language in `names`/`pass`) is compatible and does not bump it.
 Removing or renaming a key, changing a type's spelling, or changing what a
 name or pass value means is incompatible and bumps it.
 
+## Models
+
+A **model** is a folder of your Lean project: `Placement/Api.lean` and
+`Placement/Internal.lean` are the model Placement (Placement/ is a model: a
+folder of the Lean project). A flat project (one module, `Logic.lean`) is
+one model. Modules outside any model folder — a top-level helper module,
+the standard library — are shared helpers, and any model may call them.
+
+`@[leanto]` marks a model's **public operations**; the types they mention
+are public with them (a type needs no tag of its own). `leanto gen
+Placement.Api` exports only Placement's `@[leanto]` declarations, even
+though Placement imports other models: what it calls of theirs is
+translated with it, but not exported as its own.
+
+Across models, only public operations may be called. Translation reaching
+another model's declaration that is not `@[leanto]` (or is
+`@[leanto private]`) is refused, with the caller's place and the reason:
+
+```
+error: A.score calls B.helper, which is not part of B's public API (B/ is a model: a folder of the Lean project)
+```
+
+And no private type may appear in a public signature: a function whose
+parameters or result mention a `@[leanto private]` or Lean-`private` type
+(transitively) is refused, naming the function and the type.
+
+### Models import each other's generated code
+
+When model A uses model B — B's public operations, or B's types in A's
+public signatures — A's generated file **imports B's generated file**
+instead of copying B's code into A's: a TypeScript import from B's file, a
+Rust `crate::` path, a Python relative import, a Go package import, Java's
+fully-qualified class, a Ruby `require_relative`. Inside A's code, calls
+go to B's *core* functions and type mentions are B's *core* types (lists as
+linked lists; a mirrored record's `Core` type). So B's output also exports
+its core layer under internal names (`totalCore`, `_total_core`,
+`unchecked_total`, `TotalCore`, `totalUnchecked`, `total_core`); only the
+host-shaped wrappers are B's public API, and B's schema lists only those.
+A host using A and B then has one `Decision` type (and one codec), not two.
+
+Generate the models together, into the same `--out` (B first): A's proof
+still covers B's code as part of A's program, and referring to B's file
+instead of repeating it is sound only if that file is what this leanto
+generates from this B. So `gen` checks B's file against what this run
+would write for B, and refuses — before writing anything — when it is
+missing or differs. A's own boundary converters for B's types stay in A,
+rewritten to the imported types.
+
+### The schema's model fields
+
+The `--emit-schema` JSON also carries: `"model"` (the folder, e.g.
+`"Placement"`; a flat project's module), `"targets"` (the languages
+generated), `"dependencies"` (`[{"model", "operations"}]` — the other
+models this one uses, with the public operations it reaches), and per
+operation `"guarantees"` and `"testedOnly"`: the specs from `--proofs` that
+constrain it, as `leanto summary` reports them, each with its Lean name,
+doc comment and status; tested-only specs are listed separately.
+
+### `leanto schema diff <old.json> <new.json>`
+
+Compares two schemas. Incompatible — exit 1: a removed or renamed
+operation, type, field or variant, a changed parameter list, type, passing
+convention or generated name. Compatible — exit 0: additions. One change
+per line, incompatible changes first:
+
+```
+incompatible: removed operation Placement.total
+incompatible: operation Placement.score parameter d changed type from Decision to String
+compatible: added operation Placement.extra
+```
+
+### `leanto api <schema.json>`
+
+Prints each operation as plain text: its inputs and output, its guarantees
+(the specs' doc comments) and tested-only specs, and the targets:
+
+```
+Model: Placement
+Targets: ts, go
+Placement.score
+  inputs: d: Placement.Decision
+  output: Nat
+  guarantees:
+    - Placement.Spec.score_ge (proved): Score is at least the total.
+  tested only: none
+  targets: ts, go
+```
+
 ## Specify and prove
 
 A spec is a `Prop` about your functions, in the namespace `<Module>.Spec`

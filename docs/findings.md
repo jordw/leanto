@@ -2692,3 +2692,30 @@ file's path normalized out, or every new path would miss), and cached entries
 from before this change simply fail to parse as the new `Cached` and are
 re-proved. The schema is computed (and can refuse) before anything is
 written, from the module's signatures on every run, hit or miss.
+
+- **2026-12-18: models as first-class units (0.8).** A model is a folder of
+  the Lean project (`Placement/Api.lean`, `Placement/Internal.lean` are model
+  Placement); a flat project's one module is its model; modules outside any
+  folder are shared helpers. `gen` roots at the target model's own
+  `@[leanto]` declarations only (before this, gen of A exported B's wrappers
+  just because A imported B — confirmed with `Small/Fixtures/Models`).
+  Across models only public operations may be called, and no private type
+  may appear in a public signature; both refusals name the place, the
+  functions/types, and say why (`B/ is a model: a folder of the Lean
+  project`). The schema gained `model`, `dependencies`, per-operation
+  `guarantees`/`testedOnly`, and `targets`; `leanto schema diff` (exit 1 on
+  incompatible changes, additions compatible) and `leanto api` print the
+  interface for humans. Cross-model generated code imports rather than
+  copies: B's file exports its core layer under internal names
+  (`totalCore`, `_total_core`, `unchecked_total`, `TotalCore`,
+  `totalUnchecked`, `total_core`; Ruby's cores moved into the public section
+  and its `.rbs` declares them, the drift check in the rb lane caught the
+  first version of that), A's file calls those cores and names B's core
+  types, and A's boundary converters for B's types stay in A rewritten to
+  the imports. Gen regenerates B in-process and compares its file in
+  `--out` before writing (missing or differing is refused), so referring to
+  B's file instead of repeating its code stays sound under A's unchanged
+  proof. Name qualification is a word-boundary rewrite of A's printed text
+  (comment lines left alone), with per-language import lines computed in
+  each target's `files`; B's own codec functions are excluded from A's
+  gen, so a host sees one `Decision` codec, from B.
