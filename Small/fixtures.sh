@@ -5,6 +5,7 @@
 #   bin/dev bash Small/fixtures.sh [<scratch dir>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
 (cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions)
@@ -49,8 +50,8 @@ st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || exit 1
 # foldr-shaped recursion rewrites (Foldr above); other non-tail list
 # recursion is still refused with the stack-safety message
-(cd dev && lake build -q Small.Fixtures.Refused) || exit 1
-if (cd dev && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Refused --to ts --out "$out/gen/refused" > "$out/refused.log" 2>&1); then
+(cd "$root/dev" && lake build -q Small.Fixtures.Refused) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Refused --to ts --out "$out/gen/refused" > "$out/refused.log" 2>&1); then
   echo "refused: gen accepted a non-foldr recursive definition"; exit 1
 fi
 grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }

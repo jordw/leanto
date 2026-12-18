@@ -105,7 +105,7 @@ grep -q 'run: npm run logic:gen' "$h/.github/workflows/logic.yml" || fail "the C
 grep -q 'leanto:begin' "$h/AGENTS.md" && grep -q 'leanto:begin' "$h/CLAUDE.md" || fail "the agents block"
 grep -q 'specs proved' "$t/ts.out" || grep -q 'proved' "$t/ts.out" || { cat "$t/ts.out"; fail "leanto check did not run"; }
 rendered "$h"
-grep -q '^init.sh: running lake exe leanto init --build in logic/' "$t/ts.out" || { cat "$t/ts.out"; fail "init.sh did not run leanto init"; }
+grep -q '^init.sh: running lake exe leanto init in logic/' "$t/ts.out" || { cat "$t/ts.out"; fail "init.sh did not run leanto init"; }
 # the checkout is beside the project's lakefile's directory: a relative path, no warning
 if grep -q '^path = "/' "$h/logic/lakefile.toml"; then cat "$h/logic/lakefile.toml"; fail "lakefile.toml requires leanto from an absolute path"; fi
 if grep -q 'absolute path of this machine' "$t/ts.out"; then cat "$t/ts.out"; fail "a warning for a relative path"; fi
