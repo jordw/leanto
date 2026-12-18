@@ -207,16 +207,31 @@ def refinedParams (fns : Array Name) : MetaM (Std.HashMap Name (Array String)) :
     catch _ => pure ()
   return out
 
+/-- The exports among `fns` that take no arguments (constants). -/
+def constantFns (fns : Array Name) : MetaM (Std.HashSet Name) := do
+  let mut out : Std.HashSet Name := {}
+  for n in fns do
+    let some ci := (← getEnv).find? n | continue
+    let args ← forallTelescope ci.type fun xs _ => do
+      let mut k := 0
+      for x in xs do
+        unless (← x.fvarId!.getDecl).binderInfo.isInstImplicit do k := k + 1
+      return k
+    if args == 0 then out := out.insert n
+  return out
+
 /-- Assemble every public function's contract: `fns` are the functions with
 their source (`file:line`, or empty), in order. `refs` come from `analyze`. -/
 def build (fns : Array (Name × String)) (refs : Array (Name × SpecRef))
     (refined : Std.HashMap Name (Array String) := {})
-    (explored : Name → Array ExploredRef := fun _ => #[]) : Array FnContract :=
+    (explored : Name → Array ExploredRef := fun _ => #[])
+    (constants : Std.HashSet Name := {}) : Array FnContract :=
   fns.map fun (f, source) =>
     { fn := f.toString, source
       notChecked := refined.getD f #[]
       specs := (refs.filter (·.1 == f)).map (·.2)
-      explored := explored f }
+      explored := explored f
+      constant := constants.contains f }
 
 /-- Whether a function has no constraining spec of the strength `gate` asks
 for its own status (`one`: proved or under assumptions; `any`: also
@@ -231,6 +246,7 @@ mentions the function and is not a proof (`SpecRef.isProof`): tested only,
 proved under assumptions, or vacuous. Explorations are not specs and do not
 count for `all`. -/
 def lacking (cs : Array FnContract) (gate : Gate) : Array FnContract :=
-  cs.filter fun c => c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof)
+  cs.filter fun c => !c.constant &&
+    (c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof))
 
 end Leanto.Contract

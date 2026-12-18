@@ -755,7 +755,10 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
       let c := { c with notChecked := hyps ++ c.notChecked, refinedTypes := types }
       all := all.push c
       out := out ++ [(c.fn.toName, Leanto.Contract.contractLinesOf c (translation := translated))]
-    if let some e := Leanto.Cli.requireSpecError all o then IO.eprintln e; return .error 1
+    -- the model's folder (`Placement`, or `Small/Fixtures/Models/B`): the
+    -- fix line names its Spec.lean and Proof.lean
+    let hint := "/".intercalate ((Leanto.targetModel mod).components.map toString)
+    if let some e := Leanto.Cli.requireSpecError all o hint then IO.eprintln e; return .error 1
     return .ok (out, guarantees)
 
 /-- Error text for users: no internal names (`Nat.brecOn✝`, `casesOn`,

@@ -150,6 +150,9 @@ structure FnContract where
   refinedTypes : Array String := #[]
   specs : Array SpecRef := #[]
   explored : Array ExploredRef := #[]
+  /-- The export takes no arguments (a constant): `--require-spec` exempts
+  it, its value being in the schema. -/
+  constant : Bool := false
   deriving Inhabited, BEq, Repr
 
 /-- The translation line's default (`gen` passes its own). -/

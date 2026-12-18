@@ -296,11 +296,12 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
         proofsEnvCache.set (some (want, env))
         pure env
   let fns : Std.HashSet Name := fnsSrc.foldl (init := {}) fun s (f, _) => s.insert f
-  let (a, refined) ← runCore env do
+  let (a, refined, constants) ← runCore env do
     let r ← Leanto.Specs.check proofMods.contains proofMods.contains
     let a ← Leanto.Contract.analyze r fns proofMods.contains
     let refined ← (Leanto.Contract.refinedParams fns.toArray).run'
-    pure (a, refined)
+    let constants ← (Leanto.Contract.constantFns fns.toArray).run'
+    pure (a, refined, constants)
   -- warnings (Leanto.Vacuous): a proved spec that says nothing; never a failure
   for w in a.warnings do IO.eprintln w
   unless a.problems.isEmpty do
@@ -320,28 +321,39 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
       let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
       out := out.insert n doc
     pure out
-  return .ok (Leanto.Contract.build fnsSrc a.refs refined (explored := Leanto.ExploreRecord.byFunction exps), docs)
+  return .ok (Leanto.Contract.build fnsSrc a.refs refined (explored := Leanto.ExploreRecord.byFunction exps) constants, docs)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is
 not a proof (tested only, proved under assumptions, or vacuous). -/
-def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOptions) : Option String :=
+def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOptions)
+    (model : String := "") : Option String :=
   o.requireSpec.bind fun gate =>
     let bad := Leanto.Contract.lacking cs gate
     if bad.isEmpty then none else
       let src (c : Leanto.Contract.FnContract) := if c.source.isEmpty then "" else s!" ({c.source})"
+      -- how to fix it, under the model convention (`model` is the model's
+      -- folder path, e.g. `Placement`): a spec in its Spec.lean, a proof in
+      -- its Proof.lean
+      let fix (c : Leanto.Contract.FnContract) : String :=
+        if model.isEmpty then "" else
+          let specs := (c.specs.filter (·.position == .result)).map (·.name)
+          if specs.isEmpty then
+            s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
+          else
+            s!"    prove {", ".intercalate specs.toList} in {model}/Proof.lean\n"
       match gate with
       | .all =>
         some <| s!"error: --require-spec=all: {bad.size} public function(s) not meeting it (every spec proved):\n" ++
           String.join (bad.toList.map fun c =>
             s!"  {c.fn}{src c}: {c.statusLabel}\n" ++
             String.join ((c.specs.filter (!·.isProof)).toList.map fun s =>
-              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n"))
+              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ fix c)
       | _ =>
         let any := gate == .any
         let need := if any then "a spec (proved, or tested only)" else "a proved spec"
         some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
-          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n")
+          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ fix c)
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
 ones already in `out`. Prints each stale block's first differing line. A

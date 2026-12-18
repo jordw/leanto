@@ -21,6 +21,8 @@ step "gen never overwrites a file it did not write; a refusal changes nothing (t
 bash tests/genout/run.sh "$S"
 step "gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh)"
 bash tests/genout/foreign.sh "$S"
+step "gen --require-spec: constants are exempt (tests/genout/constant.sh)"
+bash tests/genout/constant.sh
 step "gen --emit-schema: the public interface as JSON, names checked against the generated code (tests/genout/schema.sh)"
 bash tests/genout/schema.sh "$S"
 step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
