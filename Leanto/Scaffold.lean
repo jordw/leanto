@@ -788,13 +788,42 @@ def javaBuild (c : Config) : M Unit := do
 
 /-! ## Options and detection -/
 
-def detect (host : FilePath) : IO (Option (String × String)) := do
-  let probes := [("package.json", "ts"), ("Gemfile", "rb"), ("pyproject.toml", "py"),
+def hostProbes : List (String × String) :=
+  [("package.json", "ts"), ("Gemfile", "rb"), ("pyproject.toml", "py"),
     ("setup.py", "py"), ("requirements.txt", "py"), ("go.mod", "go"), ("Cargo.toml", "rs"),
     ("pom.xml", "java"), ("build.gradle", "java"), ("build.gradle.kts", "java")]
-  for (f, l) in probes do
+
+def detect (host : FilePath) : IO (Option (String × String)) := do
+  for (f, l) in hostProbes do
     if ← (host / f).pathExists then return some (l, f)
   return none
+
+/-- Host-looking projects nested in `base`'s subfolders, `depth` levels down
+(rel path from `rel`'s root, marker file): a directory with a marker is a
+candidate and is not searched deeper. Hidden directories and node_modules
+are skipped. Init never searches for its host: it names these so the user
+can pass `--host`/`--dir` instead of init writing beside them. -/
+partial def nestedBelow (base : FilePath) (rel : String) (depth : Nat) :
+    IO (List (String × String)) := do
+  if depth == 0 then return []
+  let entries : Array IO.FS.DirEntry ← try pure (← base.readDir) catch _ => pure #[]
+  let mut out : List (String × String) := []
+  for e in entries do
+    let name := e.path.fileName.getD ""
+    if name.startsWith "." || name == "node_modules" then continue
+    unless ← e.path.isDir do continue
+    let rel' := if rel.isEmpty then name else rel ++ "/" ++ name
+    let mut marker : Option String := none
+    for (f, _) in hostProbes do
+      if marker.isNone && (← (e.path / f).pathExists) then marker := some f
+    match marker with
+    | some f => out := out ++ [(rel', f)]
+    | none => out := out ++ (← nestedBelow e.path rel' (depth - 1))
+  return out
+
+/-- The nested host candidates under `host`, sorted by path. -/
+def nestedHosts (host : FilePath) : IO (List (String × String)) :=
+  return (← nestedBelow host "" 2).mergeSort (fun a b => a.1 < b.1)
 
 /-- The import style tsconfig.json's module resolution needs. -/
 def tsImportsFor (host : FilePath) : IO String := do
@@ -1065,6 +1094,25 @@ def configure (o : Opts) : IO (Except String Config) := do
       | .ok j => pure (Memory.ofJson j)
       | .error e => return .error s!"{dir}/{stateFile}: not JSON ({e}): fix or delete it"
     | none => pure {}
+  -- The host project may be nested (its package.json in a subfolder), in
+  -- which case the host init finds today -- the current directory, or the
+  -- parent of a Lake-project current directory -- is the repository root,
+  -- and the default `dir` would write beside the nested project, not
+  -- inside it. Init does not search subfolders for its host (there may be
+  -- several, and picking one silently could wire the wrong project), so
+  -- refuse and name the candidates. A previous init's state file at
+  -- host/dir exempts a rerun; an explicit --dir is the user's choice.
+  if o.dir.isNone && !(← (host / dir / stateFile).pathExists) && (← detect host).isNone then
+    let head := (dir.splitOn "/").headD dir
+    let nested ← (nestedHosts host).map (·.filter (·.1 != head))
+    unless nested.isEmpty do
+      let first := (nested.headD ("<dir>", "")).1
+      let names := ", ".intercalate (nested.map fun (rel, f) => s!"{rel} ({f})")
+      return Except.error (s!"no host project in {host} (no package.json, Gemfile, pyproject.toml, " ++
+        s!"go.mod, Cargo.toml, pom.xml or build.gradle there), but host-looking projects " ++
+        s!"are nested in it: {names}. Without --dir, init would write {dir}/ in {host}, beside " ++
+        s!"them, not inside one. Pass --host {host}/{first} so {dir} goes inside it, " ++
+        s!"or pass --dir {first}/{dir} if {host} really is the host.")
   let given : List (String × Option String) :=
     [("lang", o.lang), ("out", o.out), ("name", o.name), ("ts-imports", o.tsImports),
      ("go-module", o.goModule), ("package", o.javaPackage), ("specs", o.specs), ("proofs", o.proofs)]

@@ -8,7 +8,7 @@
 # output is printed whole when it ends, so the log reads suite by suite.
 . tests/lanes/lib.sh
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
-  bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh upgrade:upgrade.sh"
+  bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh upgrade:upgrade.sh nested:nested.sh:"
 max="${LEANTO_INIT_JOBS:-4}"
 # every host generates the same starter module: one gen cache for all of them
 # (the key holds everything a gen reads, so a hit is that gen's own output)
