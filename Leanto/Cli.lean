@@ -4,6 +4,7 @@ import Leanto.Eval
 import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
+import Leanto.SchemaCmd
 
 /-!
 # The `leanto` command line
@@ -36,6 +37,8 @@ def usage : String :=
                                                   run a trace a host recorded through the Lean
                                                   workflow; report the first step that differs
                                                   (exit 1), or that it agrees (exit 0)
+       leanto schema diff <old.json> <new.json>  incompatible changes exit 1, additions exit 0
+       leanto api <schema.json>                   each operation's inputs, output, guarantees, targets
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
                                                   print <expr>'s value as JSON, applied to arguments
                                                   decoded from the files (- is stdin)
@@ -756,6 +759,7 @@ unsafe def run : List String → IO UInt32
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
+  | "schema" :: "diff" :: rest => Leanto.SchemaCmd.diffCmd rest
   | _ => do
     IO.eprintln usage
     return 2

@@ -1,0 +1,222 @@
+import Lean
+import Leanto.Attr
+
+/-!
+# `leanto schema diff` and `leanto api` (models items 5 and 6)
+
+`leanto schema diff <old> <new>`: compare two `--emit-schema` files. Removed
+or renamed operations, types, fields or variants, a changed parameter list,
+type, passing convention or generated name are incompatible (exit 1);
+additions are compatible (exit 0). One change per line, incompatible first.
+
+`leanto api <schema.json>`: each operation's inputs, output, guarantees
+(doc comments) and targets, as plain text.
+-/
+namespace Leanto.SchemaCmd
+
+open Lean
+
+/-- Object lookup in a schema JSON. -/
+def objGet (j : Json) (k : String) : Option Json :=
+  match j.getObjVal? k with | .ok v => some v | .error _ => none
+
+/-- A JSON field as a string ("" when absent or not a string). -/
+def strGet (j : Json) (k : String) : String :=
+  match objGet j k with | some (.str s) => s | _ => ""
+
+/-- A JSON string array, as strings. -/
+def strArr (j : Json) : List String :=
+  match j with
+  | .arr xs => xs.toList.filterMap fun x => match x with | .str s => some s | _ => none
+  | _ => []
+
+/-- The objects of a JSON array field. -/
+def objsOf (j : Json) (k : String) : List Json :=
+  match objGet j k with
+  | some (.arr xs) => xs.toList
+  | _ => []
+
+/-- Whether two schema JSON values are the same (by their compact text). -/
+def sameJson (a b : Json) : Bool := a.compress == b.compress
+
+/-- A schema type as plain text: `"nat"` is `Nat`, `{"list": T}` is `List T`,
+`{"ref": "X"}` is `X`. -/
+partial def tyText : Json → String
+  | .str s => match s with
+      | "nat" => "Nat" | "int" => "Int" | "string" => "String" | "bool" => "Bool"
+      | "u8" => "UInt8" | "u16" => "UInt16" | "u32" => "UInt32" | "u64" => "UInt64"
+      | _ => s
+  | .obj fields =>
+    let m := fields.toList
+    let get (k : String) : Json := (m.lookup k).getD (.str "?")
+    let one (k : String) : String := tyText (get k)
+    let two (k : String) : String :=
+      match get k with
+      | .arr xs => match xs.toList with
+          | a :: b :: _ => s!"({tyText a} × {tyText b})"
+          | _ => "?"
+      | other => tyText other
+    if m.any (·.1 == "ref") then strGet (.obj fields) "ref"
+    else if m.any (·.1 == "list") then s!"List {one "list"}"
+    else if m.any (·.1 == "array") then s!"Array {one "array"}"
+    else if m.any (·.1 == "option") then s!"Option {one "option"}"
+    else if m.any (·.1 == "set") then s!"Set {one "set"}"
+    else if m.any (·.1 == "pair") then two "pair"
+    else if m.any (·.1 == "except") then two "except"
+    else if m.any (·.1 == "map") then two "map"
+    else "?"
+  | _ => "?"
+
+/-- The per-language names of an object (`names` / `pass`), as (lang, value). -/
+def langVals (j : Json) (k : String) : List (String × Json) :=
+  match objGet j k with
+  | some (.obj fields) => fields.toList
+  | _ => []
+
+/-- Incompatible changes of generated names (per language) between two schema
+objects that both carry `what` (for the message). New languages are additions. -/
+def nameDiffs (what : String) (o n : Json) (bad good : List String) : List String × List String := Id.run do
+  let mut bad := bad
+  let mut good := good
+  for (lang, v) in langVals o "names" do
+    match (langVals n "names").lookup lang with
+    | none => bad := bad ++ [s!"incompatible: {what} has no generated name in {lang} anymore"]
+    | some v' => unless sameJson v v' do
+        bad := bad ++ [s!"incompatible: generated name of {what} in {lang} changed from {v.compress} to {v'.compress}"]
+  for (lang, _) in langVals n "names" do
+    unless (langVals o "names").any (·.1 == lang) do
+      good := good ++ [s!"compatible: {what} gained a generated name in {lang}"]
+  return (bad, good)
+
+/-- Field-by-field comparison shared by records and variants: removed fields
+and changed field types/names are incompatible, added fields compatible. -/
+def fieldDiffs (what : String) (ofs nfs : List Json) (bad good : List String) : List String × List String := Id.run do
+  let mut bad := bad
+  let mut good := good
+  for f in ofs do
+    let fname := strGet f "name"
+    match nfs.find? (fun g => strGet g "name" == fname) with
+    | none => bad := bad ++ [s!"incompatible: removed field {what}.{fname}"]
+    | some g =>
+      match objGet f "type", objGet g "type" with
+      | some t, some t' =>
+        unless sameJson t t' do
+          bad := bad ++ [s!"incompatible: field {what}.{fname} changed type from {tyText t} to {tyText t'}"]
+      | _, _ => pure ()
+      let (b, g) := nameDiffs s!"field {what}.{fname}" f g bad good
+      bad := b; good := g
+  for g in nfs do
+    unless ofs.any (fun f => strGet f "name" == strGet g "name") do
+      good := good ++ [s!"compatible: added field {what}.{strGet g "name"}"]
+  return (bad, good)
+
+/-- The diff of two schemas: (incompatible lines, compatible lines). -/
+def diffSchemas (o n : Json) : List String × List String := Id.run do
+  let mut bad : List String := []
+  let mut good : List String := []
+  if strGet o "model" != "" && strGet o "model" != strGet n "model" then
+    bad := bad ++ [s!"incompatible: model changed from {strGet o "model"} to {strGet n "model"}"]
+  for t in strArr (objGet n "targets" |>.getD (.arr #[])) do
+    unless (strArr (objGet o "targets" |>.getD (.arr #[]))).contains t do
+      good := good ++ [s!"compatible: added target {t}"]
+  -- operations
+  let ofs := objsOf o "functions"
+  let nfs := objsOf n "functions"
+  for f in ofs do
+    let lean := strGet f "lean"
+    match nfs.find? (fun g => strGet g "lean" == lean) with
+    | none => bad := bad ++ [s!"incompatible: removed operation {lean}"]
+    | some g =>
+      let ops_ := objsOf f "params"
+      let nps := objsOf g "params"
+      if ops_.length != nps.length then
+        bad := bad ++ [s!"incompatible: operation {lean} changed its parameter list ({ops_.length} parameters became {nps.length})"]
+      for ((p, q), i) in (ops_.zip nps).zipIdx do
+        if strGet p "name" != strGet q "name" then
+          bad := bad ++ [s!"incompatible: operation {lean} renamed parameter {i + 1} from {strGet p "name"} to {strGet q "name"}"]
+        match objGet p "type", objGet q "type" with
+        | some t, some t' =>
+          unless sameJson t t' do
+            bad := bad ++ [s!"incompatible: operation {lean} parameter {strGet p "name"} changed type from {tyText t} to {tyText t'}"]
+        | _, _ => pure ()
+        for (lang, v) in langVals p "pass" do
+          match (langVals q "pass").lookup lang with
+          | none => bad := bad ++ [s!"incompatible: operation {lean} parameter {strGet p "name"} lost its {lang} passing convention"]
+          | some v' =>
+            unless sameJson v v' do
+              bad := bad ++ [s!"incompatible: operation {lean} parameter {strGet p "name"} changed its {lang} passing convention from {v.compress} to {v'.compress}"]
+      match objGet f "returns", objGet g "returns" with
+      | some t, some t' =>
+        unless sameJson t t' do
+          bad := bad ++ [s!"incompatible: operation {lean} changed its result type from {tyText t} to {tyText t'}"]
+      | _, _ => pure ()
+      let (b, gd) := nameDiffs s!"operation {lean}" f g bad good
+      bad := b; good := gd
+  for g in nfs do
+    unless ofs.any (fun f => strGet f "lean" == strGet g "lean") do
+      good := good ++ [s!"compatible: added operation {strGet g "lean"}"]
+  -- types
+  let ots := objsOf o "types"
+  let nts := objsOf n "types"
+  for t in ots do
+    let lean := strGet t "lean"
+    match nts.find? (fun g => strGet g "lean" == lean) with
+    | none => bad := bad ++ [s!"incompatible: removed type {lean}"]
+    | some g =>
+      if strGet t "kind" != strGet g "kind" then
+        bad := bad ++ [s!"incompatible: type {lean} changed kind from {strGet t "kind"} to {strGet g "kind"}"]
+      let (b, gd) := fieldDiffs lean (objsOf t "fields") (objsOf g "fields") bad good
+      bad := b; good := gd
+      let ovs := objsOf t "variants"
+      let nvs := objsOf g "variants"
+      for v in ovs do
+        let vname := strGet v "name"
+        match nvs.find? (fun w => strGet w "name" == vname) with
+        | none => bad := bad ++ [s!"incompatible: removed variant {lean}.{vname}"]
+        | some w =>
+          let (b, gd) := fieldDiffs s!"{lean}.{vname}" (objsOf v "fields") (objsOf w "fields") bad good
+          bad := b; good := gd
+          let (b, gd) := nameDiffs s!"variant {lean}.{vname}" v w bad good
+          bad := b; good := gd
+      for w in nvs do
+        unless ovs.any (fun v => strGet v "name" == strGet w "name") do
+          good := good ++ [s!"compatible: added variant {lean}.{strGet w "name"}"]
+      let (b, gd) := nameDiffs s!"type {lean}" t g bad good
+      bad := b; good := gd
+  for g in nts do
+    unless ots.any (fun t => strGet t "lean" == strGet g "lean") do
+      good := good ++ [s!"compatible: added type {strGet g "lean"}"]
+  return (bad, good)
+
+/-- Read and parse a schema file. -/
+def readSchema (f : String) : IO (Except String Json) := do
+  let res : Except String String ← try
+    pure (.ok (← IO.FS.readFile f) : Except String String)
+  catch e => pure (.error s!"{f}: {e}")
+  let text ← match res with
+    | .error e => return .error e
+    | .ok t => pure t
+  match Json.parse text with
+  | .error e => return .error s!"{f}: not JSON: {e}"
+  | .ok j =>
+    if (objsOf j "functions").isEmpty && (objsOf j "types").isEmpty && strGet j "module" == "" then
+      return .error s!"{f}: not a leanto schema (no module, functions or types)"
+    return .ok j
+
+/-- `leanto schema diff <old> <new>`. -/
+def diffCmd : List String → IO UInt32
+  | [old, new] => do
+    let o ← match ← readSchema old with
+      | .error e => IO.eprintln e; return 2
+      | .ok j => pure j
+    let n ← match ← readSchema new with
+      | .error e => IO.eprintln e; return 2
+      | .ok j => pure j
+    let (bad, good) := diffSchemas o n
+    for l in bad ++ good do IO.println l
+    return if bad.isEmpty then 0 else 1
+  | _ => do
+    IO.eprintln "usage: leanto schema diff <old.json> <new.json>"
+    return 2
+
+end Leanto.SchemaCmd

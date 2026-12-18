@@ -25,6 +25,8 @@ step "gen --emit-schema: the public interface as JSON, names checked against the
 bash tests/genout/schema.sh "$S"
 step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
 bash tests/models/schema.sh "$S"
+step "models: schema diff (tests/models/diff.sh)"
+bash tests/models/diff.sh "$S"
 step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
 v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
 sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null
