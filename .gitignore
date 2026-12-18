@@ -8,7 +8,6 @@ __pycache__/
 /dev/.lake/
 /.claude/worktrees/
 /tests/rb/host/.lake/
-/audit/rb/probe/.lake/
 # secrets and local settings: never committed
 .env
 .env.*
@@ -32,10 +31,6 @@ __pycache__/
 /tests/rs/gen/
 /tests/rs/apigen/
 /tests/vectors/*.json
-# corpus vectors: computed by bin/corpus from the committed .lean programs
-# at run time, like tests/vectors/*.json (CONTRIBUTING.md, "Generated code")
-/corpus/vectors/*.json
-/corpus/hard/vectors/*.json
 /tests/host/gen/
 /tests/rb/host/gen/
 /apps/billing/gen/
@@ -46,9 +41,6 @@ __pycache__/
 /apps/consent/gen-old/
 /apps/consent/vectors/consent.json
 
-# audit probes: regenerate with each audit/<lang> script
-/audit/*/gen/
-/audit/ts/probe/out/
 
 # local scratch space (never committed)
 /.scratch/

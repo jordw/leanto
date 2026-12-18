@@ -1,5 +1,4 @@
 import Lean
-import Leanto.Backend.Common
 
 /-!
 # Go: package paths and the Go version generated code needs
@@ -17,9 +16,13 @@ open Lean (Name)
 /-- The oldest Go generated code builds with (its go.mod's `go` line). -/
 def goVersion : String := "1.23"
 
+/-- `s` with every character but letters, digits and `_` replaced by `_`. -/
+def sanitize (s : String) : String :=
+  String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
+
 /-- A directory name for one component of a Lean module name. -/
 def pathComp (c : String) : String :=
-  let s := (Common.sanitize c).toLower
+  let s := (sanitize c).toLower
   let s := match s.toList with
     | c :: _ => if c.isAlpha then s else "x" ++ s
     | [] => "x"

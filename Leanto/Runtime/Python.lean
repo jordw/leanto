@@ -4,13 +4,13 @@ import Leanto.Runtime.FixedWidth
 /-!
 # Runtime/Python: the arithmetic core of `runtime/py/leanto_rt` equals Lean's
 
-Milestone M4 of proposals/proofs-0.8.md, for Python. Model-based: the host's
+Model-based: the host's
 operations are explicit *trusted* definitions (`HostPy*`, each marked
 `-- model:` and justified against the Python reference); every runtime
 function is transcribed line by line over them, its source quoted verbatim in
 a source block (tests/correctness/run.sh fails if the quote leaves the
 file); and a theorem says the transcription equals the Lean primitive it
-stands for (`Leanto/IR/EvalPrim.lean`, the evaluator's meaning of each prim).
+stands for (Lean's own operation).
 Nothing is an axiom, `sorry` or `native_decide`.
 
 ## H-clauses (the trusted host model)
@@ -140,7 +140,7 @@ def int_mod(a: int, b: int) -> int:
 -/
 def rt_int_mod (a b : Int) : Int := if b = 0 then a else HostPyFloorMod a (HostPyAbs b)
 
-/-- `int_div` is `Int.ediv`, Lean's `/` on `Int` (`EvalPrim.lean`: `int_div`). -/
+/-- `int_div` is `Int.ediv`, Lean's `/` on `Int`. -/
 theorem rt_int_div_eq (a b : Int) : rt_int_div a b = a / b := by
   by_cases hb : b = 0
   · subst hb; simp [rt_int_div]
@@ -168,7 +168,7 @@ theorem rt_int_div_eq (a b : Int) : rt_int_div a b = a / b := by
       simp only [hc, ↓reduceIte]
       exact hq
 
-/-- `int_mod` is `Int.emod`, Lean's `%` on `Int` (`EvalPrim.lean`: `int_mod`). -/
+/-- `int_mod` is `Int.emod`, Lean's `%` on `Int`. -/
 theorem rt_int_mod_eq (a b : Int) : rt_int_mod a b = a % b := by
   by_cases hb : b = 0
   · subst hb; simp [rt_int_mod]
@@ -888,7 +888,7 @@ theorem rt_sint_shift_eq_int64 (y : Int64) :
 `uintPrim` prints each unsigned operation as Python integer arithmetic masked to its width
 (`& (2^w - 1)`); `sintPrim` sign-wraps each signed result (`backendWrapPy`, the printer's
 `((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
-H8-H11) and proved equal to the `UIntN` / `IntN` operation that `Leanto/IR/EvalPrim.lean`
+H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
 evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
 `Leanto/Runtime/FixedWidth.lean`.
 
@@ -1197,7 +1197,7 @@ theorem py_s_le_iff (w : Nat) (x y : BitVec w) :
     x.toInt ≤ y.toInt ↔ x.sle y := by
   rw [BitVec.sle_iff_toInt_le]
 
-/-! ### Width 8: `UInt8` and `Int8` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 8: `UInt8` and `Int8` (Lean's operations) -/
 
 theorem py_uint8_add (x y : UInt8) :
     py_u_add 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.add x y).toNat :=
@@ -1311,7 +1311,7 @@ theorem py_sint8_lt (x y : Int8) :
 theorem py_sint8_le (x y : Int8) :
     x.toInt ≤ y.toInt ↔ x ≤ y := py_s_le_iff 8 x.toBitVec y.toBitVec
 
-/-! ### Width 16: `UInt16` and `Int16` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 16: `UInt16` and `Int16` (Lean's operations) -/
 
 theorem py_uint16_add (x y : UInt16) :
     py_u_add 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.add x y).toNat :=
@@ -1425,7 +1425,7 @@ theorem py_sint16_lt (x y : Int16) :
 theorem py_sint16_le (x y : Int16) :
     x.toInt ≤ y.toInt ↔ x ≤ y := py_s_le_iff 16 x.toBitVec y.toBitVec
 
-/-! ### Width 32: `UInt32` and `Int32` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 32: `UInt32` and `Int32` (Lean's operations) -/
 
 theorem py_uint32_add (x y : UInt32) :
     py_u_add 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.add x y).toNat :=
@@ -1539,7 +1539,7 @@ theorem py_sint32_lt (x y : Int32) :
 theorem py_sint32_le (x y : Int32) :
     x.toInt ≤ y.toInt ↔ x ≤ y := py_s_le_iff 32 x.toBitVec y.toBitVec
 
-/-! ### Width 64: `UInt64` and `Int64` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 64: `UInt64` and `Int64` (Lean's operations) -/
 
 theorem py_uint64_add (x y : UInt64) :
     py_u_add 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.add x y).toNat :=

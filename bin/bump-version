@@ -8,7 +8,7 @@
 # The places are PLACES below (the version leanto checks when it builds, and
 # the install snippets). Generated code is not committed (leanto gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
-# version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports, proposals,
+# version must be in EXCLUDE (history: CHANGELOG.md, findings, proposals,
 # design.md's survey of other tools, whose versions are theirs), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
@@ -43,11 +43,9 @@ bin/bump-version
 tests/init/upgrade.sh
 runtime/*
 docs/findings.md
-docs/archive/*
 docs/releasing.md
 docs/design.md
 proposals/*
-audit/*
 Fixtures/*
 tests/init/run.sh
 bin/verify-release'

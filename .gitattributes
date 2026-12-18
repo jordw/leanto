@@ -20,6 +20,6 @@
 
 # .verified, the verification stamp (bin/stamp): every branch rewrites it, and
 # any merge needs a new one. Union merges two stamps without a conflict into
-# a file bin/stamp check rejects (two tree lines), until bin/test --stamp
+# a file bin/stamp check rejects (two tree lines), until bin/test --verify --stamp
 # writes the merge's own.
 /.verified merge=union

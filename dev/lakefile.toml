@@ -1,5 +1,5 @@
 # leanto's own development package: the examples, test fixtures, specs and
-# proofs, the corpus and the explorer. It is not part of the package hosts
+# proofs and the explorer. It is not part of the package hosts
 # require (the root lakefile.toml: the `Leanto` library and the `leanto`
 # command only), so none of these generic module names (`Specs.*`,
 # `Examples.*`, ...) can clash with a host project's own. The sources stay
@@ -48,22 +48,6 @@ globs = ["Proofs.+"]
 name = "leanto-explore"
 srcDir = ".."
 root = "Explore"
-
-# The measurement corpus (corpus/README.md): not a default target and not
-# imported by Examples, so `lake build` and the snapshots ignore it.
-# Build with `lake build Corpus`; bin/corpus runs it.
-[[lean_lib]]
-name = "Corpus"
-srcDir = "../corpus"
-globs = ["Corpus.+"]
-
-# The hard corpus (corpus/hard/, proposals/hard-corpus.md): larger programs
-# written for leanto. Like Corpus, not a default target: `bin/corpus --set hard`
-# builds it.
-[[lean_lib]]
-name = "CorpusHard"
-srcDir = "../corpus/hard"
-globs = ["CorpusHard.+"]
 
 # Assumption kits (docs/assumptions.md): a model's properties under its
 # declared environment faults, stronger and weaker ones.

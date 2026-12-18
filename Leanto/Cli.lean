@@ -271,11 +271,11 @@ partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Nam
 
 /-! ## Contracted exports: `leanto contract`, `gen --proofs` (Leanto/Contract.lean) -/
 
-/-- The contracts of the public functions of `mods` (what `mod` lowered
-to): the specs of `o.proofs` that mention each, with their proofs checked as
+/-- The contracts of the public functions `fnsSrc` of `mod` (each with its
+source): the specs of `o.proofs` that mention each, with their proofs checked as
 `leanto check` does. `.error` (exit code 1, the problems printed) when a
 listed spec has no proof, a `sorry` or a non-standard axiom. -/
-unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : ContractOptions) :
+unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : ContractOptions) :
     IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
   let root? ← rootRef.get
   let (sysroot, sp) ← Leanto.Host.setup root?
@@ -295,8 +295,7 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : Contra
         let env ← importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
         proofsEnvCache.set (some (want, env))
         pure env
-  let fns : Std.HashSet Name := mods.foldl (init := {}) fun s m =>
-    m.fns.foldl (fun s f => if f.exported then s.insert f.name else s) s
+  let fns : Std.HashSet Name := fnsSrc.foldl (init := {}) fun s (f, _) => s.insert f
   let (a, refined) ← runCore env do
     let r ← Leanto.Specs.check proofMods.contains proofMods.contains
     let a ← Leanto.Contract.analyze r fns proofMods.contains
@@ -321,7 +320,7 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : Contra
       let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
       out := out.insert n doc
     pure out
-  return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps), docs)
+  return .ok (Leanto.Contract.build fnsSrc a.refs refined (explored := Leanto.ExploreRecord.byFunction exps), docs)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is
@@ -358,9 +357,9 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
       | some .file => IO.FS.readFile file
       | _ => pure ""
   for (path, text) in files do
-    let fresh := Leanto.Backend.Common.contractBlocks text
+    let fresh := Leanto.Contract.contractBlocks text
     if fresh.isEmpty then
-      let old := Leanto.Backend.Common.contractBlocks (← committedText path)
+      let old := Leanto.Contract.contractBlocks (← committedText path)
       unless old.isEmpty do
         stale := stale + 1
         IO.eprintln s!"{out / path}: stale contract block(s): {old.length} committed, none generated now"
@@ -371,7 +370,7 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
     let committed ← match ← entryType? file with
       | some .file => IO.FS.readFile file
       | _ => pure ""
-    let old := Leanto.Backend.Common.contractBlocks committed
+    let old := Leanto.Contract.contractBlocks committed
     if old == fresh then continue
     stale := stale + 1
     IO.eprintln s!"{file}: stale contract block(s): {old.length} committed, {fresh.length} generated now"
@@ -388,7 +387,7 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
     let paths := files.map (·.1)
     for (p, os) in (← IO.FS.lines manifest).map manifestEntry do
       if p.isEmpty || paths.contains p || (owner.isSome && os.any (some · != owner)) then continue
-      let old := Leanto.Backend.Common.contractBlocks (← try committedText p catch _ => pure "")
+      let old := Leanto.Contract.contractBlocks (← try committedText p catch _ => pure "")
       unless old.isEmpty do
         stale := stale + 1
         IO.eprintln s!"{out / p}: no longer generated, but has {old.length} contract block(s)"

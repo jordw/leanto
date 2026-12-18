@@ -17,7 +17,7 @@ in `Leanto/Runtime/HostTS.lean`, whose H-clauses are the trusted part:
   H4 number = IEEE binary64 round-to-nearest (`Binary64`: `exact`, `up`, `down`);
   H5 number `%` is exact; H6 `Number(bigint)` rounds as H4.
 
-Lean's primitives (Leanto/IR/EvalPrim.lean):
+Lean's operations:
 * `nat_sub` is `Nat.sub`, `nat_div`/`nat_mod` are `Nat.div`/`Nat.mod`;
 * `int_div`/`int_mod` are `Int.ediv`/`Int.emod` (Lean's `/` and `%` on `Int`);
 * `Int.toNat`, `Int.natAbs`;
@@ -92,8 +92,7 @@ def intDiv (a b : Int) : Int :=
     else if 0 < b then q - 1
     else q + 1
 
-/-- `intDiv` equals Lean's `Int.ediv`, the `int_div` primitive. Proof from
-`docs/spikes/proofs-0.8/ModelRuntime.lean`: core's `Int.ediv_eq_tdiv` gives the
+/-- `intDiv` equals Lean's `Int.ediv`, the `int_div` primitive. Core's `Int.ediv_eq_tdiv` gives the
 correction in closed form, and the runtime's branch condition is the same
 proposition. -/
 theorem intDiv_correct (a b : Int) : intDiv a b = a / b := by

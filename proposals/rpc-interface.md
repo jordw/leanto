@@ -70,8 +70,7 @@ nothing in it is written by hand and nothing claims it. It has four parts.
    reached. A model is listed as explored only from such a record, never
    from the model's existence.
 4. **Translation.** Always "tested against Lean (conformance vectors)". It
-   says "proved" only for a function whose lowering has a translation proof
-   (proposals/proofs-0.8.md, Stage 1).
+   says "proved" only for a function whose lowering has a translation proof.
 
 The status vocabulary is fixed, and no other word is used: **proved**,
 **proved under assumptions** (an assumption kit; M3), **explored within

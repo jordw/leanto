@@ -629,13 +629,13 @@ def translated : String := "proved, from the Lean definition to this code; the r
 unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
     IO (Except UInt32 (List (Name × List String) × List Leanto.Small.Schema.Guarantee)) := do
   if o.proofs.isEmpty then return .ok ([], [])
-  let mut fns := []
+  let mut fns : Array (Name × String) := #[]
   for r in roots do
     let source := match ← run1 env (findDeclarationRanges? r) with
-      | .ok (some d) => some { file := path (mod.components.map (·.toString)) ++ ".lean", line := d.range.pos.line, col := d.range.pos.column + 1 }
-      | _ => none
-    fns := fns ++ [{ name := r, typeParams := [], params := [], ret := .unit, body := [], source, exported := true }]
-  match ← Leanto.Cli.contractsFor mod #[{ name := mod, types := [], fns }] o with
+      | .ok (some d) => s!"{path (mod.components.map (·.toString))}.lean:{d.range.pos.line}"
+      | _ => ""
+    fns := fns.push (r, source)
+  match ← Leanto.Cli.contractsFor mod fns o with
   | .error c => return .error c
   | .ok (cs, docs) =>
     let mut out := []
@@ -651,7 +651,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
         | .error e => IO.eprintln s!"error: {c.fn}: {e}"; return .error 1
       let c := { c with notChecked := hyps ++ c.notChecked, refinedTypes := types }
       all := all.push c
-      out := out ++ [(c.fn.toName, Leanto.Backend.Common.contractLinesOf c (translation := translated))]
+      out := out ++ [(c.fn.toName, Leanto.Contract.contractLinesOf c (translation := translated))]
     if let some e := Leanto.Cli.requireSpecError all o then IO.eprintln e; return .error 1
     return .ok (out, guarantees)
 
