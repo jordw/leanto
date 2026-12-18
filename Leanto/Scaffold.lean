@@ -464,6 +464,20 @@ def lakefile (c : Config) : M Unit := do
   let old ← if created then pure (lakefileHeader pkg c.source) else IO.FS.readFile p
   if !(old.splitOn "name = \"leanto\"").length > 1 then
     keep rel "it does not require leanto"; return
+  -- an earlier run that did not find the host's own spec/proof
+  -- libraries wrote `Specs`/`Proofs` tables (and default targets) for
+  -- directories that do not exist; now that other libraries are chosen,
+  -- remove exactly what init wrote, and only while the directory is absent
+  let onDisk := old
+  let mut old := old
+  for (n, chosen) in [("Specs", c.specsLib), ("Proofs", c.proofsLib)] do
+    let block := s!"[[lean_lib]]\nname = \"{n}\"\nglobs = [\"{n}.+\"]\n"
+    let absent := !(← (c.host / c.dir / n).isDir) && !(← (c.host / c.dir / (n ++ ".lean")).pathExists)
+    if chosen != n && absent && (old.splitOn block).length == 2 then
+      old := (old.replace ("\n" ++ block) "").replace block ""
+      old := "\n".intercalate ((old.splitOn "\n").map fun l =>
+        if l.startsWith "defaultTargets" then (l.replace s!", \"{n}\"" "").replace s!"\"{n}\", " "" else l)
+      note "removed" s!"{c.dir}/lakefile.toml: the {n} library an earlier run added ({chosen} holds them)"
   -- the libraries init wires, and the tables that declare them
   let hasLib (n : String) := (old.splitOn s!"[[lean_lib]]\nname = \"{n}\"").length > 1
   let libEntry (n dir : String) : List (String × String) :=
@@ -499,8 +513,10 @@ def lakefile (c : Config) : M Unit := do
     else
       write p (base ++ "\n" ++ "\n".intercalate (wanted.map (·.2)))
     note "created" rel; return
-  if missing.isEmpty && base == old then
+  if missing.isEmpty && base == onDisk then
     note "unchanged" rel; return
+  if missing.isEmpty then
+    write p base; note "updated" rel; return
   -- an existing host (say, from 0.7) keeps its lakefile and its specs;
   -- init only adds what is missing, so a rerun adds nothing twice
   -- completing init.sh's bare require (every library missing) writes
@@ -955,16 +971,19 @@ def configureGo (host : FilePath) (goModule : Option String) (name out : String)
 def lakeLibsB (text : String) : List (String × List String) :=
   (text.splitOn "[[lean_lib]]").drop 1 |>.filterMap fun b =>
     let nm := tomlString b "name"
-    let roots := ((b.splitOn "globs").getD 1 "")
-      |>.foldl (fun acc c => if c == '"' then acc ++ [""] else if c == '[' || c == ']' then acc else acc) []
-    -- simpler: quoted strings on the globs line, roots before ".+"
+    -- the quoted strings on the globs line; each glob's root is before ".+"
     let quoted := ((b.splitOn "\n").find? (·.contains "globs =") |>.getD "").splitOn "\""
       |>.zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
     let roots := quoted.map fun g => ((g.splitOn ".+").headD g)
-    nm.map (·, roots)
+    -- no `globs`: Lake roots the library at `roots`, or at its own name
+    let explicit := ((b.splitOn "\n").find? (·.startsWith "roots =") |>.getD "").splitOn "\""
+      |>.zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
+    nm.map fun n => (n, if !roots.isEmpty then roots else if !explicit.isEmpty then explicit else [n])
 
-/-- Does any .lean file directly in `dir` contain `needle`? -/
+/-- Does `dir.lean`, or any .lean file directly in `dir`, contain `needle`? -/
 def dirHasB (dir : FilePath) (needle : String) : IO Bool := do
+  if let some t ← readIfExists (dir.addExtension "lean") then
+    if t.contains needle then return true
   try
     let es ← dir.readDir
     let mut found := false
@@ -980,11 +999,19 @@ lakefile + a contents scan, overridden by `--specs`/`--proofs`. -/
 def detectSpecLibsB (host : FilePath) (dir : String) (specsOpt proofsOpt : Option String) :
     IO (String × String × String × String) := do
   let text ← (readIfExists (host / dir / "lakefile.toml")).map (·.getD "")
-  let libs := lakeLibsB text
+  -- a library counts only if its sources exist: a `Specs`/`Proofs`
+  -- table an earlier init wrote before detection found the real ones
+  -- must not win over them
+  let exists_ (r : String) : IO Bool := do
+    pure ((← (host / dir / r).isDir) || (← (host / dir / (r ++ ".lean")).pathExists))
+  let mut libs : List (String × List String) := []
+  for (nm, roots) in lakeLibsB text do
+    if ← roots.anyM exists_ then libs := libs ++ [(nm, roots)]
   let byName (n : String) : Option (String × String) :=
     (libs.find? (·.1 == n)).map fun (nm, roots) => (nm, roots.headD nm)
+  -- `RwSpec`, `AppSpecs`, `spec`: a name or root ending in spec(s) or proof(s)
   let rootHas (needle : String) (l : String × List String) : Bool :=
-    l.2.any (fun r => r.toLower.contains needle)
+    (l.1 :: l.2).any fun r => let r := r.toLower; r.endsWith needle || r.endsWith (needle ++ "s")
   let mut specs : Option (String × String) :=
     match specsOpt with
     | some n => byName n |>.or (some (n, n))

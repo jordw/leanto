@@ -161,4 +161,35 @@ sed -i 's/"Specs"/"LibA"/; s/"Proofs"/"LibB"/' "$h/logic/lakefile.toml"
 grep -qF -- '--proofs LibA LibB' "$h/package.json" || { cat "$h/package.json"; fail "--specs/--proofs not wired into logic:gen"; }
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the obscure-libs host"
 
+echo "== upgrade: libraries declared without globs (Lake roots them at their name) are detected"
+h="$t/noglobs"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-noglobs.out" 2>&1 \
+  || { cat "$t/old-noglobs.out"; fail "v0.7.3 init (no-globs host)"; }
+mv "$h/logic/Specs" "$h/logic/AppSpec"; mv "$h/logic/Proofs" "$h/logic/AppProof"
+sed -i 's/import Specs\./import AppSpec./' "$h/logic/AppProof/Logic.lean"
+sed -i 's/name = "Specs"/name = "AppSpec"/; s/name = "Proofs"/name = "AppProof"/; /globs = \["Specs\.+"\]/d; /globs = \["Proofs\.+"\]/d' "$h/logic/lakefile.toml"
+sed -i 's/"Specs"/"AppSpec"/; s/"Proofs"/"AppProof"/' "$h/logic/lakefile.toml"
+grep -q 'globs = \["AppSpec' "$h/logic/lakefile.toml" && fail "test setup: AppSpec still has globs"
+# without globs, Lake builds the library's root module, which imports the rest
+printf 'import AppSpec.Logic\n' > "$h/logic/AppSpec.lean"; printf 'import AppProof.Logic\n' > "$h/logic/AppProof.lean"
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-noglobs.out" 2>&1 \
+  || { cat "$t/new-noglobs.out"; fail "upgrade of the no-globs host"; }
+grep -qF -- '--proofs AppSpec AppProof' "$h/package.json" || { cat "$h/package.json"; fail "no-globs libraries not detected (logic:gen)"; }
+grep -q 'name = "Specs"' "$h/logic/lakefile.toml" && fail "upgrade added an unused Specs library beside AppSpec"
+(cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the no-globs host"
+
+echo "== upgrade: a rerun with --specs/--proofs removes the Specs/Proofs tables an earlier run wrote"
+# the leftovers of an earlier init that did not find LibA/LibB: its
+# Specs/Proofs tables and default targets, for directories that do not exist
+h="$t/obscurelibs"
+printf '\n[[lean_lib]]\nname = "Specs"\nglobs = ["Specs.+"]\n\n[[lean_lib]]\nname = "Proofs"\nglobs = ["Proofs.+"]\n' >> "$h/logic/lakefile.toml"
+sed -i 's/^defaultTargets = \[\(.*\)\]/defaultTargets = [\1, "Specs", "Proofs"]/' "$h/logic/lakefile.toml"
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --specs LibA --proofs LibB) > "$t/fix-obscure.out" 2>&1 \
+  || { cat "$t/fix-obscure.out"; fail "rerun with --specs/--proofs after a bad init"; }
+grep -q 'name = "Specs"\|name = "Proofs"\|"Specs"\|"Proofs"' "$h/logic/lakefile.toml" \
+  && { cat "$h/logic/lakefile.toml"; fail "stale Specs/Proofs tables or targets left in the lakefile"; }
+(cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check after removing the stale tables"
+
 echo "upgrade: v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"
