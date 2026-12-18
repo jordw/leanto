@@ -153,7 +153,7 @@ rewrote_require=false
 if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.toml"; then
   src=$(require_src)
   printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
-elif [ -n "$path" ] || $ref_given; then
+elif [ -n "$path" ] || { $ref_given && grep -Eq 'rev = "v[0-9]+\.[0-9]+\.[0-9]+"' "$dir/lakefile.toml"; }; then
   # an explicit --ref/--leanto-path on an existing host is an upgrade:
   # point its [[require]] at the requested leanto (a plain rerun keeps
   # the host's pin). Without this the old leanto-init would run again.
@@ -170,7 +170,7 @@ elif [ -n "$path" ] || $ref_given; then
       skipped = 1
       next
     }
-    skipped && req { next }
+    skipped && req && (/^(git|rev|path) = / || /^#/) { next }
     { print }' "$dir/lakefile.toml" > "$reqtmp/lakefile.toml" \
     && mv "$reqtmp/lakefile.toml" "$dir/lakefile.toml"
   rm -rf "$reqtmp"
