@@ -6,8 +6,9 @@
 # only name them), then run each job's `run:` steps verbatim (extracted
 # from release.yml, so the rehearsal cannot drift from the workflow),
 # with GITHUB_REF_NAME=v<version>. The `gh release create` step is
-# printed, not run. The bin/stamp check step is reported and skipped:
-# it verifies the pushed tag's stamp, which a local tree may not have.
+# printed, not run. The "full suite passed on the tagged commit" step is
+# reported and skipped: it asks GitHub for the pushed commit's slow.yml run,
+# which a local tree does not have.
 # Run in the dev container (slow.yml's release job does):
 #   bin/dev bash tests/release/rehearse.sh [<scratch>]
 set -euo pipefail
@@ -90,10 +91,11 @@ run_steps() { # run_steps <job> <step names...>: run each extracted block, honou
         echo "   gh release create \"$GITHUB_REF_NAME\" dist/*.tar.gz dist/SHA256SUMS --title \"leanto $version\" --notes-file notes.md --verify-tag"
         continue ;;
     esac
-    if grep -q "bin/stamp check" "$stepfile"; then
-      echo "== rehearse: SKIP ($f: bin/stamp check verifies the pushed tag's stamp)"
-      continue
-    fi
+    case "$f" in
+      *The-full-suite-passed-on-the-tagged-commit*)
+        echo "== rehearse: SKIP ($f: needs the pushed commit's slow.yml run)"
+        continue ;;
+    esac
     echo "== rehearse: $f"
     set +e
     ( set -a; [ -s "$GITHUB_ENV" ] && . "$GITHUB_ENV"; set +a; VERSION="$version"; bash -e "$stepfile" )
@@ -105,14 +107,14 @@ run_steps() { # run_steps <job> <step names...>: run each extracted block, honou
 
 # pull the step lists straight from the workflow by name
 run_steps assemble \
-  "The tagged tree was verified (bin/stamp check)" \
+  "The full suite passed on the tagged commit (slow.yml)" \
   "The tag names lakefile.toml's version, and CHANGELOG.md has its section" \
   "Checksums (SHA256SUMS of the release's files)"
 run_steps preflight \
   "The release's files are the ones SHA256SUMS names" \
   "The tag names lakefile.toml's version; every tarball is there"
 run_steps publish \
-  "The tagged tree was verified (bin/stamp check)" \
+  "The full suite passed on the tagged commit (slow.yml)" \
   "The files are the ones preflight checked (SHA256SUMS)" \
   "The tag names lakefile.toml's version" \
   "Release notes from CHANGELOG.md" \

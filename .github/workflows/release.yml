@@ -4,8 +4,9 @@
 # publishes a GitHub release with the tarballs, their SHA-256 sums and the
 # CHANGELOG.md section for that version. Generated code carries its runtime
 # (leanto gen writes it next to the code), so there are no runtime packages.
-# The publish job refuses a tag whose tree has no matching
-# verification stamp (bin/stamp check; CONTRIBUTING.md).
+# The assemble and publish jobs refuse a tag whose commit has no passing
+# slow.yml run (the full suite, on a push to main or a release-* branch;
+# CONTRIBUTING.md).
 # Nothing is published until every check that can fail has passed. `assemble`
 # writes SHA256SUMS over the release's files, `preflight` checks those exact
 # bytes, and only then does `publish` create the GitHub release, from the same
@@ -80,10 +81,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: The tagged tree was verified (bin/stamp check)
-        run: bin/stamp check
+      - name: The full suite passed on the tagged commit (slow.yml)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/${{ github.repository }}/actions/workflows/slow.yml/runs?head_sha=${{ github.sha }}&event=push&status=success" --jq '.total_count')"
+          [ "$n" -gt 0 ] || { echo "::error::slow.yml has not passed on ${{ github.sha }}: push the commit to main or a release-* branch and wait for it"; exit 1; }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           # the tarballs only (the Docker build action also uploads build records)
@@ -152,10 +158,15 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: The tagged tree was verified (bin/stamp check)
-        run: bin/stamp check
+      - name: The full suite passed on the tagged commit (slow.yml)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/${{ github.repository }}/actions/workflows/slow.yml/runs?head_sha=${{ github.sha }}&event=push&status=success" --jq '.total_count')"
+          [ "$n" -gt 0 ] || { echo "::error::slow.yml has not passed on ${{ github.sha }}: push the commit to main or a release-* branch and wait for it"; exit 1; }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-dist

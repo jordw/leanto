@@ -15,8 +15,7 @@ bin/dev lake build              # leanto itself (what a host project gets)
 bin/dev --dev lake build        # the examples, specs, proofs and Small/ (dev/)
 bin/test                        # every check, lanes in parallel, the kernel's proof checks skipped
 bin/test --lang ts              # build, then one lane
-bin/test --verify               # the same with every proof kernel-checked (before a push, a release)
-bin/test --verify --stamp       # that, then commit .verified, the stamp CI checks
+bin/test --verify               # every proof checked by the kernel (what CI runs)
 Small/check.sh go               # from the host: one language's checks (ts go rb py java rust fixtures)
 ```
 
@@ -34,15 +33,14 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`) and `leanto replay` of their hosts' traces |
-| `tests/` | the lanes (`tests/lanes/`), the stamp check, and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `hardening/`, `links/`, `runtime-quotes/`, `workflows/` |
-| `bin/` | `dev` (run anything in the dev container), `test`, `stamp` (the verification stamp, `.verified`), `bump-version`, and the release scripts |
+| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `hardening/`, `links/`, `runtime-quotes/`, `workflows/` |
+| `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
 
 ## The bar: `bin/test`
 
-Every change must pass `bin/test` on a clean tree, and every pushed commit
-carries the stamp that says so (`.verified`; "The verification stamp",
-below): CI checks the stamp, it does not rerun the suite. The `build` lane
+Every change must pass `bin/test` before it is pushed. CI runs every proof
+checked by the kernel (`slow.yml`) on each push to main. The `build` lane
 runs first and checks:
 
 - `lake build` of leanto and of `dev/`, including `Small/` (building
@@ -77,65 +75,18 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
 uses an axiom other than Lean's standard three, and `Small/Reject.lean` checks
 that the kernel refuses a proof for wrong code.
 
-### The verification stamp
-
-When `bin/test` runs every lane (no `--lang`) and passes on a clean tree
-(no tracked file modified, and no untracked file inside a tracked directory;
-`.verified` aside), it writes `.verified`. An untracked file at a top-level
-name git does not track (a personal notes file, a tool's cache dir) is allowed:
-no lane reads it, because lanes read tracked files only (`git ls-files`) and
-the directories the lakefiles name. A stray file under `tests/`, `docs/` or any
-other tracked directory is refused, since a lane could pick it up. Ignored
-files are not checked: the generated trees are regenerated, and `sync_tree`
-removes what they no longer hold (`bin/stamp clean`, `tests/stamp/run.sh`):
-
-```
-tree     the input hash: the git tree of HEAD, without .verified and the prose (below)
-lanes    the lanes that ran and passed
-full     yes for bin/test --full (it adds no lanes now)
-image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, java, go, rustc
-date, machine, wall    when, where (arch, cores), how long
-```
-
-Commit it: `bin/test --verify --stamp` refuses a dirty tree up front and commits
-`.verified` itself when the run passes; a plain `bin/test` writes it and
-prints the `git commit` command. Committing the stamp does not change the
-hash, since it is left out; nor does editing prose that no lane reads: every `*.md` and `*.svg`
-file (the top-level documents, `docs/`, `proposals/*.md`, the
-READMEs) (`bin/stamp excluded` lists them;
-`tests/stamp/run.sh`, run on every push, checks the rule). Only code is
-hashed: `templates/` (`leanto init` embeds them), `runtime/` (the source
-the runtime models quote) and everything under `tests/` stay in. The prose that machines
-read is checked on every push without a build: `bin/bump-version --check`. Any other change moves the hash, including a
-merge or a rebase onto a moved `main`. So whoever lands a merge
-runs `bin/test --verify --stamp` on the result, then pushes. `bin/stamp tree`
-prints the hash and `bin/stamp check` does what CI does. Two branches'
-stamps merge without a conflict (`merge=union` in `.gitattributes`) into a
-file that `bin/stamp check` rejects, so a merge is never left with a stamp
-that looks valid.
-
-**The trust model.** A stamp is a claim by whoever ran the tests, checked
-by hash, not a proof. CI checks that the claim names exactly the tree it
-was pushed with and every required lane. It cannot check that the tests
-really ran, or ran on an honest machine. The backstop is
-[`slow.yml`](.github/workflows/slow.yml): it runs the full suite on `main`
-every night and reports any stamped commit it finds failing. A stamp
-produced any other way (editing `.verified`, `bin/stamp write` by hand) is
-a false claim. Don't make one.
-
 ### CI
 
 **Per-push jobs stay short.** [`test.yml`](.github/workflows/test.yml), on
 every push and pull request, takes about a minute: no Lean build, no dev
-image, no language lanes. It checks the stamp (`bin/stamp check`) and runs
-checks that need no build: shellcheck, that the workflows parse,
-`bin/bump-version --check`. A red `test` almost always
-means "run `bin/test --verify --stamp` and push again".
+image, no language lanes. It runs checks that need no build: shellcheck,
+that the workflows parse, and `bin/bump-version --check`.
 
-**Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, scheduled
-and by hand (`gh workflow run slow.yml -f what=suite`), never on the push
-path. Nightly: the full suite as CI jobs (a build job, then one job per
-lane). Weekly: the release rehearsal (job `release`, `what=release`: the
+**Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, which runs on
+every push to main and release-* branches, nightly, and by hand
+(`gh workflow run slow.yml -f what=suite`), never on the push path. Each run
+is the full suite as CI jobs (a build job, then one job per lane), with every
+proof checked. A red run on main is fixed with a new commit. Weekly: the release rehearsal (job `release`, `what=release`: the
 `bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
 runner, checking what it packs; it publishes nothing) and the latest
 published release installed from its real tag (job `release-tags`,
@@ -148,7 +99,7 @@ seconds belongs in a lane, which runs locally and in `slow.yml`, not in
 
 **Releases** are tag-driven: `release.yml` builds the standalone
 binaries (`bin/release`), publishes them with `SHA256SUMS` only after
-the stamp and preflight checks, and `bin/verify-release` installs the
+the preflight checks, and `bin/verify-release` installs the
 published tag to check it. [docs/releasing.md](docs/releasing.md) is
 the procedure.
 
@@ -156,7 +107,7 @@ the procedure.
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
 says what it checks). The lanes are `build apps workflows rs java ts go py rb
-fixtures host init checks` (`bin/stamp lanes`). `build` runs first, alone; the others run in
+fixtures host init checks`. `build` runs first, alone; the others run in
 parallel in one dev container and use what it generated. A lane whose inputs
 passed before on this machine is reused, not run: a language lane's inputs are
 the code build generated for it, so a compiler change that leaves a

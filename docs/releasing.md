@@ -20,19 +20,21 @@ bin/patch-release [--dry-run] [--from <step>] X.Y.Z <commit>...
 ```
 
 It cuts `release-X.Y.Z` from the latest `v*` tag, cherry-picks the commits,
-bumps the version, commits "Release X.Y.Z", runs `bin/test --update` and
-`bin/test --verify --stamp`, pushes the branch, tags and pushes `vX.Y.Z`, watches the
-release run, runs `bin/verify-release`, and merges the branch into local `main`
-(steps: `check fetch cut pick bump commit update stamp push tag watch verify
-merge`). A failed step names itself: fix it and rerun with `--from <step>`.
-`--dry-run` does only the local steps and leaves the branch for inspection.
-Write the version's `CHANGELOG.md` section before the `commit` step. A person
-pushes `main` after the merge (it needs its own `bin/test --verify --stamp`).
+bumps the version, commits "Release X.Y.Z", runs `bin/test --update`, pushes
+the branch (which starts `slow.yml`'s proof suite on the commit), waits for that
+run to pass, tags and pushes `vX.Y.Z`, watches the release run, runs
+`bin/verify-release`, and merges the branch into local `main` (steps: `check
+fetch cut pick bump commit update push suite tag watch verify merge`). A failed
+step names itself: fix it and rerun with `--from <step>`. `--dry-run` does only
+the local steps and leaves the branch for inspection. Write the version's
+`CHANGELOG.md` section before the `commit` step. A person pushes `main` after
+the merge; pushing `main` runs the suite on it.
 
 ## A minor or major release, by hand
 
-1. **Start from a green main.** `git status` clean, `bin/stamp check` passes,
-   the latest `test` run on `main` is green. Optionally rehearse in CI:
+1. **Start from a green main.** `git status` clean, and the latest `slow.yml`
+   run on `main`'s last push is green (that run is the proof suite). Optionally
+   rehearse in CI:
    `gh workflow run slow.yml -f what=all` (the suite as CI jobs, and
    `bin/release` without a tag).
 2. **Bump.** `bin/bump-version --check "$V"` lists what it would change and
@@ -43,12 +45,12 @@ pushes `main` after the merge (it needs its own `bin/test --verify --stamp`).
    `git log v<previous>..`: what a user notices, under Breaking, Added,
    Changed, Fixed or Security, with migration steps for breaking changes. The
    release workflow fails without this section.
-4. **Test and build.** Commit ("Release $V"), then `bin/test --verify --stamp` (it
-   commits `.verified`). `bin/release` builds
+4. **Test and build.** Commit ("Release $V"). `bin/test` is optional locally: the
+   check is `slow.yml`'s run on the pushed commit (step 5). `bin/release` builds
    `dist/leanto-$V-linux-<arch>.tar.gz` in the dev container and checks the
    packed binary against `tests/host` (it must write what `lake exe leanto`
    writes there).
-5. **Tag.** Push `main`, wait for its `test` run to pass, then
+5. **Tag.** Push `main`, wait for the `slow.yml` run on that push to pass, then
    `git tag -a "v$V" -m "leanto $V" && git push origin "v$V"`. Only a
    repository admin can push a `v*` tag (a repository ruleset).
 
@@ -57,13 +59,13 @@ pushes `main` after the merge (it needs its own `bin/test --verify --stamp`).
 `linux` (x64 and arm64, `bin/release` in the dev image) and `macos`
 (`bin/release --native`) build the tarballs. Then, for a pushed tag only:
 
-- `assemble`: the tagged tree's stamp holds (`bin/stamp check`), the tag is
+- `assemble`: `slow.yml` passed on the tagged commit, the tag is
   `v` + `lakefile.toml`'s version, `CHANGELOG.md` has the section; writes
   `SHA256SUMS`.
 - `preflight`: the files match `SHA256SUMS` and every tarball is there.
   Uploads nothing.
-- `publish`: checks the stamp and the sums again and creates the GitHub
-  release from exactly those files.
+- `publish`: checks that `slow.yml` passed on the tagged commit and the sums
+  again, then creates the GitHub release from exactly those files.
 
 A manual run (`workflow_dispatch`) only builds the tarballs.
 `tests/workflows/check_release_gates.py`, run on every push, checks this order

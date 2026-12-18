@@ -19,27 +19,17 @@
 # lane's log is .lake/lanes/<lane>.log; a failed lane prints its name, its
 # last step, the end of its log and the log's path.
 #
-# The verification stamp: a run of every lane (no --lang) that passes on a
-# clean tree (bin/stamp clean: nothing modified, no untracked file inside a
-# tracked directory; .verified aside) writes .verified,
-# which names the tree and how it was tested (bin/stamp); commit it, as the
-# per-push CI checks it instead of running the suite (CONTRIBUTING.md, "The
-# verification stamp").
-#
-#   bin/test [--update] [--full] [--stamp] [--lang <lane>[,<lane>...]] [-j <n>]
+#   bin/test [--update] [--full] [--lang <lane>[,<lane>...]] [-j <n>]
 #   --update      rewrite the committed expectations (tests/explore, the
 #                 apps' vectors/SHA256SUMS) instead of comparing
-#   --full        accepted, and recorded in the stamp; there are no extra
-#                 lanes now
-#   --stamp       require a clean tree and --verify, and commit the .verified
-#                 a passing run writes (git commit .verified)
+#   --full        accepted; there are no extra lanes now
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone
 #   -j <n>        lanes at once (default: the number of cores)
 #   --verify      the kernel checks every proof (the default builds each proof
 #                 but skips the kernel's check of it, LEANTO_KERNEL=skip: the
-#                 generated code is the same, in a fraction of the time). Only
-#                 a --verify run stamps. A --verify run reuses nothing, and
+#                 generated code is the same, in a fraction of the time). A
+#                 --verify run reuses nothing, and
 #                 records its passes for later default runs to reuse; it
 #                 also runs what default runs leave out (the init lane's
 #                 upgrade from the previous release). --fast is the default.
@@ -47,9 +37,9 @@
 #   --no-build-checks
 #                 accepted; the build's checks are the checks lane now
 # Reuse: a lane that passed before on this machine with exactly the inputs it
-# reads now (bin/stamp lanekey: the files it can see, the dev image, the
-# options) is not run again; the summary says "reused" and a stamp lists it
-# under `reused`. Passes are kept in ${LEANTO_CACHE:-~/.cache/leanto}/lanes,
+# reads now (bin/keys lanekey: the files it can see, the dev image, the
+# options) is not run again; the summary says "reused". Passes are kept in
+# ${LEANTO_CACHE:-~/.cache/leanto}/lanes,
 # shared by every clone. build is reused only when every lane asked for is.
 # --update never reuses. slow.yml runs every lane from scratch.
 # Scratch files go to a directory outside the repository (mktemp -d with a
@@ -73,15 +63,15 @@ fi
 # lanes (it regenerates the trees they read). Plain words, not sed's \b, which
 # macOS's sed does not have: there `build` stayed in the list and ran twice.
 without_build() { local w o=""; for w in $1; do [ "$w" = build ] || o="$o $w"; done; echo $o; }
-# the lanes a stamp needs (bin/stamp lanes), the longest first, so the
+# the lanes a run needs (bin/keys lanes), the longest first, so the
 # slowest lane starts first
-all="$(without_build "$("$root/bin/stamp" lanes)")"
-update=0 full=0 lanes="" par="" build_checks=1 stamp=0 reuse=1 verify=0
+all="$(without_build "$("$root/bin/keys" lanes)")"
+update=0 full=0 lanes="" par="" build_checks=1 reuse=1 verify=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
     --full) full=1 ;;
-    --stamp) stamp=1 ;;
+    --stamp) echo "bin/test: --stamp is gone: CI runs bin/test --verify on every push to main (slow.yml)" >&2; exit 2 ;;
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
             lanes="$(echo "$2" | tr ',' ' ')"; shift ;;
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;
@@ -102,23 +92,6 @@ for l in $lanes; do
   [ -f "tests/lanes/$l.sh" ] && [ "$l" != lib ] && [ "$l" != run ] ||
     { echo "bin/test: no lane '$l' (lanes: build $all)" >&2; exit 2; }
 done
-
-# Can this run stamp the tree? Every lane, with the build's checks, from a
-# clean tree; the tree is hashed now and again at the end.
-tree0=""
-if [ $verify = 0 ] && [ $stamp = 1 ]; then
-  echo "bin/test --stamp: a stamp needs the kernel's checks: bin/test --verify --stamp" >&2; exit 2
-fi
-if [ $verify = 1 ] && [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
-  if dirty="$("$root/bin/stamp" clean)"; then
-    tree0="$("$root/bin/stamp" tree)"
-  elif [ $stamp = 1 ]; then
-    echo "bin/test --stamp: the tree is not clean (commit or remove these first):" >&2
-    echo "$dirty" | sed 's/^/  /' >&2; exit 2
-  fi
-elif [ $stamp = 1 ]; then
-  echo "bin/test --stamp: a stamp needs every lane and the build's checks (no --lang, no --no-build-checks)" >&2; exit 2
-fi
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/leanto-test.XXXXXX")"
 trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
@@ -142,11 +115,11 @@ cache="${LEANTO_CACHE:-$HOME/.cache/leanto}/lanes"
 # default run may reuse it; --verify itself never reuses (cached, below)
 salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full"
 keys="$scratch/keys"; mkdir -p "$keys"
-langs=" $("$root/bin/stamp" langlanes) "
+langs=" $("$root/bin/keys" langlanes) "
 islang() { case "$langs" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
-# a language lane is keyed on the code build generated for it (bin/stamp
+# a language lane is keyed on the code build generated for it (bin/keys
 # outkey), so its key is taken from what is on disk, before and after build
-keyof() { if islang "$1"; then "$root/bin/stamp" outkey "$1" "$salt"; else "$root/bin/stamp" lanekey "$1" "$salt"; fi; }
+keyof() { if islang "$1"; then "$root/bin/keys" outkey "$1" "$salt"; else "$root/bin/keys" lanekey "$1" "$salt"; fi; }
 for l in build $lanes; do keyof "$l" > "$keys/$l"; done
 key() { cat "$keys/$1"; }
 cached() { [ $reuse = 1 ] && [ $verify = 0 ] && [ -f "$cache/$(key "$1")" ]; }
@@ -201,24 +174,4 @@ fi
 if [ $status = 0 ] && [ $verify = 0 ]; then echo "all checks passed (proofs built, the kernel's check of them skipped; bin/test --verify checks them)"
 elif [ $status = 0 ]; then echo "all checks passed"
 else echo "FAILED: $(cd "$logs" && grep -l '^fail' *.status 2>/dev/null | sed 's/\.status$//' | tr '\n' ' ')(see .lake/lanes/<lane>.log)" >&2; fi
-
-# the stamp: only if the tree is what it was when the run started
-if [ $status = 0 ] && [ -n "$tree0" ]; then
-  if "$root/bin/stamp" clean > /dev/null && [ "$("$root/bin/stamp" tree)" = "$tree0" ]; then
-    full_word=no; [ $full = 1 ] && full_word=yes
-    LEANTO_REUSED="$(echo $reused)" "$root/bin/stamp" write "$(( $(date +%s) - t0 ))" "$full_word" build $lanes
-    msg="Verified: bin/test passed on tree ${tree0:0:12}"
-    if [ $stamp = 1 ]; then
-      git add .verified && git commit -q -m "$msg" -- .verified
-      echo "stamped: committed .verified ($(git rev-parse --short HEAD), tree ${tree0:0:12})"
-    else
-      echo "stamped: wrote .verified (tree ${tree0:0:12}); commit it:"
-      echo "  git add .verified && git commit -m '$msg' -- .verified"
-    fi
-  else
-    echo "not stamped: the tree changed during the run (bin/test --update rewrote a snapshot?): commit, then run bin/test again"
-  fi
-elif [ $status = 0 ] && [ $verify = 1 ] && [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
-  echo "not stamped: the tree is not clean (bin/stamp clean lists what); commit, then run bin/test again"
-fi
 exit $status

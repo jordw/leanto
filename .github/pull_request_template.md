@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `bin/test --verify --stamp` passes once on the clean tree (it stamps `.verified`; AGENTS.md has the process)
+- [ ] `bin/test` passes (CI checks every proof after merge)
 - [ ] Snapshot changes (`bin/test --update`) reviewed and explained above
 - [ ] Expected values computed by Lean (`Small/Vectors.lean`, `Small/SampleVectors.lean`, `apps/*/vectors/`), not written by hand
 - [ ] New cases added in their own files (`Small/Fixtures/<Name>.lean`, wired into `Small/fixtures.sh`; a construct leanto cannot translate is rejected at `Small/Reject.lean` level, never approximated)

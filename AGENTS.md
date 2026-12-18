@@ -34,15 +34,12 @@ Generated code behaves exactly like the Lean it came from.
 - While working: `bin/test --lang <lane>` (fast: the kernel's proof checks
   are skipped, unchanged lanes are reused). Never two test runs on this
   machine at once; after stopping a test task, `docker stop` its container.
-- Validate once: commit, then one `bin/test --verify --stamp` on the clean
-  tree (after a merge, `bin/test --update`, commit what it rewrote, then
-  `bin/test --verify --stamp`). It commits `.verified`, the stamp the per-push CI
-  checks instead of running the suite (CONTRIBUTING.md, "The verification
-  stamp"). Any later commit, a merge included, needs a new stamp. Never
-  write or edit `.verified` by hand. Don't repeat a passing run.
+- Before handing over: one `bin/test` (fast) on the committed tree, then
+  commit. CI runs the full suite with every proof checked on every push to
+  main (`slow.yml`); if it fails, fix it with a new commit.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
-  in `slow.yml` (scheduled and by hand), never in `test.yml`.
+  in `slow.yml` (on pushes to main, nightly, and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.

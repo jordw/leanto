@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The hash bin/stamp uses: a git tree with comments and blank lines left out.
+"""The hash bin/keys uses: a git tree with comments and blank lines left out.
 
-  bin/stamp-hash <tree>   print the hash of <tree> (a tree id)
+  bin/keys-hash <tree>   print the hash of <tree> (a tree id)
 
 Each file is read with a small lexer for its language. Comments go and
 blank lines go; strings, character literals, heredocs and Lean's `/--` doc
 comments (generated code and schemas carry them) stay. A file in no
-language below is hashed whole. Editing a comment never needs a new stamp;
+language below is hashed whole. Editing a comment never changes a lane key;
 editing anything else, a string included, does.
 """
 import hashlib

@@ -1,7 +1,9 @@
-# The long checks, off the push path (CONTRIBUTING.md, "CI"): pushes are
-# checked by the verification stamp (test.yml, about a minute); this runs the
-# real thing on main, so a mistaken or dishonest stamp is caught within a day.
-# Nothing here blocks a push.
+# Where every proof is checked (CONTRIBUTING.md, "CI"): the full suite
+# (bin/test --verify: a build job, then one job per lane) runs on every push
+# to main and release-* branches, nightly, and by hand; the weekly release
+# checks run here too. Nothing here blocks a push: a red run on main is fixed
+# with a new commit.
+#   push      the full suite, on every push to main and release-* branches
 #   nightly   the full suite (bin/test: a build job, then one job per lane)
 #   weekly    the release rehearsal (job release) and the latest published
 #             release tag installed (job release-tags, bin/verify-release)
@@ -18,6 +20,8 @@
 # stall fails with the step's name instead of running to GitHub's 6 hours.
 name: slow
 on:
+  push:
+    branches: [main, "release-*"]
   schedule:
     - cron: "41 3 * * *"   # nightly, 03:41 UTC: the suite
     - cron: "41 4 * * 0"   # Sundays, 04:41 UTC: the release checks
@@ -36,8 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what }}
-  cancel-in-progress: false
+  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   LEANTO_DEV_IMAGE: leanto-dev:ci
@@ -49,7 +53,7 @@ jobs:
   # arm build (a tag's run reads only its own and the default branch's
   # caches; the x64 cache is the build job's, below). Seconds when current.
   image-arm:
-    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all"]'), inputs.what)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -64,16 +68,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=dev-ubuntu-24.04-arm
 
   build:
-    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
     runs-on: ubuntu-latest
     # a cold Lake build (new toolchain, no cache) is the long case
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: The stamp this commit claims (bin/stamp check)
-        run: |
-          { echo '### The verification stamp under test'; echo '```'
-            bin/stamp check 2>&1 || true; cat .verified 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         timeout-minutes: 20
@@ -162,25 +162,19 @@ jobs:
           name: logs-${{ matrix.lane }}
           path: .lake/lanes/
 
-  # Did the suite agree with the stamp? A stamp that names this tree while a
-  # lane failed was mistaken (or the lane is flaky): say so loudly.
+  # The verdict on the suite: every job above must have succeeded.
   verdict:
     needs: [build, lane]
     if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - env:
           BUILD: ${{ needs.build.result }}
           LANES: ${{ needs.lane.result }}
         run: |
-          stamped=no; bin/stamp check > /dev/null 2>&1 && stamped=yes
-          echo "build: $BUILD; lanes: $LANES; stamp names this tree: $stamped"
+          echo "build: $BUILD; lanes: $LANES"
           if [ "$BUILD" = success ] && [ "$LANES" = success ]; then exit 0; fi
-          if [ $stamped = yes ]; then
-            echo "::error::The full suite failed on a commit whose .verified says it passed ($(sed -n 's/^date //p' .verified), $(sed -n 's/^machine //p' .verified)): a mistaken stamp or a flaky lane. Rerun bin/test on this commit locally."
-          fi
           exit 1
 
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---

@@ -1,10 +1,6 @@
-# Every push and pull request: about a minute, with no Lean build, no dev
-# image and no language lanes. The full suite runs locally (bin/test), and
-# its result is the committed verification stamp, .verified (CONTRIBUTING.md,
-# "The verification stamp"); this checks that the stamp names exactly this
-# commit's tree and every required lane, then runs a few checks that need no
-# build. The full suite runs again off the push path, nightly and by hand:
-# slow.yml, the backstop for a mistaken stamp.
+# Every push and pull request: about a minute, with no Lean build and no dev
+# image. It runs the checks that need no build. The full suite, with every
+# proof checked, runs on every push to main in slow.yml (bin/test --verify).
 name: test
 on:
   push:
@@ -26,23 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # a pull request's own head commit, not GitHub's merge of it: the
-          # stamp names the tree its author tested
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: The verification stamp names this tree (bin/stamp check)
-        timeout-minutes: 1
-        run: |
-          if ! bin/stamp check; then
-            echo "::error file=.verified::.verified does not match this commit: run bin/test --verify --stamp on a clean checkout, then push"
-            exit 1
-          fi
-          { echo '### Verification stamp'; echo '```'; cat .verified; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
       # checks that need no build (each well under a minute)
-      - name: The stamp's hash leaves prose out and keeps what lanes read (tests/stamp/run.sh)
+      - name: Lane keys leave prose and comments out and keep what lanes read (tests/keys/run.sh)
         timeout-minutes: 1
-        run: bash tests/stamp/run.sh
+        run: bash tests/keys/run.sh
       - name: The shell scripts parse (bin/, tests/lanes/)
         timeout-minutes: 1
         run: |
