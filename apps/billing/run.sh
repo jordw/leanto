@@ -25,24 +25,25 @@ echo "== billing: the tested-only spec (vectors/Dates.lean)"
 lake env lean --run vectors/Dates.lean
 fi
 
-# One gen per group of languages that share their proofs (the core, and the
-# kernel's check that the program translates: TypeScript, Ruby, Python and
-# Java share both; Go and Rust have their own), the groups and Lean's vectors
-# side by side. --gen stops after TypeScript, Ruby and the vectors.
+# One gen per language, and Lean's vectors, side by side (bin/slot bounds how
+# many gens run at once). TypeScript, Ruby, Python and Java could share one
+# gen's core proof, but one after another in one process they were the
+# lane's longest step; apart, each proves the core again, in parallel.
+# --gen stops after TypeScript, Ruby and the vectors.
 echo "== billing: generate TypeScript, Ruby$(on py && echo ', Python')$(on java && echo ', Java')$(on go && echo ', Go')$(on rs && echo ', Rust'), and Lean's vectors, side by side"
 rm -rf gen .lake/conf check/rs/gen .lake/jobs; mkdir -p .lake/jobs
 lake build -q leanto   # once, so the jobs below do not race to build it
 # a job writes its status whatever happens (set -e would leave none on a failure)
 job() { name=$1; shift; echo "$name" >> .lake/jobs/started
   (set +e; "$@" > ".lake/jobs/$name.log" 2>&1; echo $? > ".lake/jobs/$name.exit") & }
-js="--to ts --out gen/ts --to rb --out gen/rb"
 if [ "$mode" != "--gen" ]; then
-  if on py; then js="$js --to py --out .lake/conf/pygen"; fi
-  if on java; then js="$js --to java --out .lake/conf/java"; fi
+  if on py; then job py ../../bin/slot lake exe leanto gen Billing --to py --out .lake/conf/pygen; fi
+  if on java; then job java ../../bin/slot lake exe leanto gen Billing --to java --out .lake/conf/java; fi
   if on go; then job go ../../bin/slot lake exe leanto gen Billing --to go --out .lake/conf/go; fi
   if on rs; then job rs ../../bin/slot lake exe leanto gen Billing --to rs --out check/rs/gen; fi
 fi
-job js ../../bin/slot lake exe leanto gen Billing $js
+job ts ../../bin/slot lake exe leanto gen Billing --to ts --out gen/ts
+job rb ../../bin/slot lake exe leanto gen Billing --to rb --out gen/rb
 job vectors sh -c 'lake env lean --run vectors/Vectors.lean > .lake/billing.json'
 wait
 for n in $(cat .lake/jobs/started); do
