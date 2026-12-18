@@ -1,6 +1,6 @@
 import Lean
 import Leanto.Small.Strings
-import Leanto.Small.ProofCache
+import Leanto.Small.Kernel
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -302,7 +302,7 @@ def eqOf (t : Name) : MetaM Name := do
     let pf ← Term.elabTermEnsuringType pf stmt
     Term.synthesizeSyntheticMVarsNoPostponing
     return (stmt, ← instantiateMVars pf)
-  ProofCache.addThmCached { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
+  Kernel.addThm { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
   return n ++ `ok
 
 /-- `e` in terms of the operations, by a proved equation of `asOp`; a character's number, written down. -/
@@ -468,7 +468,7 @@ def unfolding? (f : Name) : MetaM (Option Name) := do
     let t ← inferType b
     let u ← getLevel t
     return (← mkForallFVars xs (mkApp3 (mkConst ``Eq [u]) t l b), ← mkLambdaFVars xs (mkApp2 (mkConst ``Eq.refl [u]) t l))
-  ProofCache.addThmCached { name := n, levelParams := d.levelParams, type, value }
+  Kernel.addThm { name := n, levelParams := d.levelParams, type, value }
   return some n
 
 /-- An equation for `f` whose right side is a loop: the library's, or the one that a `csimp` theorem gives. -/
@@ -488,7 +488,7 @@ def loopOf? (f : Name) : MetaM (Option Name) := do
     let body ← if ← isRecursiveDefinition e.toDeclName then pure none else delta? rhs
     let rhs := (body.getD rhs).headBeta
     return (← mkForallFVars xs (← mkEq (mkAppN l xs) rhs), ← mkLambdaFVars xs pf)
-  ProofCache.addThmCached { name := n, levelParams := info.levelParams, type, value }
+  Kernel.addThm { name := n, levelParams := info.levelParams, type, value }
   return some n
 
 partial def view (e : Expr) : MetaM View := do
@@ -1491,7 +1491,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
       let (pf, gty, μs) ← withCurrHeartbeats do together c group
       let n := base ++ .mkSimple s!"{fn.name}_together"
       withOptions (Elab.async.set · false) do
-        withCurrHeartbeats do ProofCache.addThmCached { name := n, levelParams := [], type := gty, value := pf }
+        withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := gty, value := pf }
       for g in group do joint := joint.insert g.name (n, group, μs)
     let pf ← withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
       | some (n, group, μs) => oneOf c (mkConst n) group μs (group.findIdx (·.name == fn.name))
@@ -1501,7 +1501,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
     let n := base ++ fn.name.toName
     -- checked now, so that nothing is reported proved before the kernel has accepted it
     withOptions (Elab.async.set · false) do
-      withCurrHeartbeats do ProofCache.addThmCached { name := n, levelParams := [], type := ty, value := pf }
+      withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ty, value := pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
     c := { c with thms := c.thms.insert fn.name (.inl (mkConst n)) }
     let axs ← collectAxioms n

@@ -498,8 +498,6 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     for (out, files) in byOut do
       Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
     for line in proved do IO.eprintln line
-    let (h, n) ← ProofCache.counts.get
-    if h > 0 then IO.eprintln s!"leanto: {h} of {n} proofs were checked before on the same terms (the proof cache, .lake/leanto-proof-cache)"
     return 0
 
 /-- The options after the targets; a language's own needs that language among `codes`. -/
