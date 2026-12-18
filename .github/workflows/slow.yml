@@ -115,7 +115,7 @@ jobs:
   lane:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +124,9 @@ jobs:
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # the tags too: init's upgrade suite unpacks the previous release
+          fetch-depth: 0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         timeout-minutes: 10
@@ -152,10 +155,12 @@ jobs:
           restore-keys: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       # build again only regenerates this lane's language (Lake finds
       # everything built, the vectors are current); the build job ran its checks
+      # every proof checked by the kernel: apps takes about 20 minutes here
+      # with a cold cache
       - run: bin/test --verify --full --lang ${{ matrix.lane }}
-        timeout-minutes: 20
+        timeout-minutes: 50
         env:
-          LEANTO_LANE_TIMEOUT: "1080"
+          LEANTO_LANE_TIMEOUT: "2880"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
