@@ -219,4 +219,46 @@ def diffCmd : List String → IO UInt32
     IO.eprintln "usage: leanto schema diff <old.json> <new.json>"
     return 2
 
+/-- One guarantee line of `api`: `  name (status): doc`. -/
+def guarLine (g : Json) : String :=
+  let doc := strGet g "doc"
+  s!"{strGet g "name"} ({strGet g "status"})" ++ (if doc.isEmpty then "" else s!": {doc}")
+
+/-- `leanto api <schema.json>`: plain text. -/
+def apiText (j : Json) : String := Id.run do
+  let model := strGet j "model"
+  let targets := strArr (objGet j "targets" |>.getD (.arr #[]))
+  let mut out := s!"Model: {(if model.isEmpty then strGet j "module" else model)}"
+  out := out ++ s!"\nModule: {strGet j "module"}"
+  out := out ++ s!"\nTargets: {", ".intercalate targets}"
+  for d in objsOf j "dependencies" do
+    out := out ++ s!"\nDepends on: {strGet d "model"} ({", ".intercalate (strArr (objGet d "operations" |>.getD (.arr #[])))})"
+  out := out ++ "\n"
+  for f in objsOf j "functions" do
+    let params := objsOf f "params"
+    let ins := ", ".intercalate (params.map fun p =>
+      s!"{strGet p "name"}: {tyText ((objGet p "type").getD (.str "?"))}")
+    let ret := tyText ((objGet f "returns").getD (.str "?"))
+    out := out ++ s!"\n{strGet f "lean"}\n  inputs: {if ins.isEmpty then "()" else ins}\n  output: {ret}\n"
+    for (label, key) in [("guarantees", "guarantees"), ("tested only", "testedOnly")] do
+      let gs := objsOf f key
+      if gs.isEmpty then out := out ++ s!"  {label}: none\n"
+      else
+        out := out ++ s!"  {label}:\n"
+        for g in gs do out := out ++ s!"    - {guarLine g}\n"
+    let names := (langVals f "names").map fun (l, v) => s!"{l}: {v.compress}"
+    out := out ++ s!"  targets: {", ".intercalate targets}\n"
+    out := out ++ s!"  names: {", ".intercalate names}\n"
+  return out
+
+/-- `leanto api <schema.json>`. -/
+def apiCmd : List String → IO UInt32
+  | [f] => do
+    match ← readSchema f with
+    | .error e => IO.eprintln e; return 2
+    | .ok j => IO.print (apiText j); return 0
+  | _ => do
+    IO.eprintln "usage: leanto api <schema.json>"
+    return 2
+
 end Leanto.SchemaCmd

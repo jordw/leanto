@@ -760,6 +760,7 @@ unsafe def run : List String → IO UInt32
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
   | "schema" :: "diff" :: rest => Leanto.SchemaCmd.diffCmd rest
+  | "api" :: rest => Leanto.SchemaCmd.apiCmd rest
   | _ => do
     IO.eprintln usage
     return 2
