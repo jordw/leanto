@@ -2615,3 +2615,16 @@ line. Verified: tests/init/upgrade.sh (all nine cases) and the fixtures lane.
   checkers (tsc, pyright+mypy, ruby -w + RBS sigcheck, go vet,
   cargo check, javac). Conversions are trusted boundary code (guide,
   "What is trusted"), not part of the proved core.
+
+## 2026-12-18: the gen cache
+
+A gen's output depends only on the leanto binary (translator, printers and
+the runtimes, compiled in), the toolchain, the imported modules' `.olean`s
+and the options; `leanto gen` now keeps a successful proof's output under a
+hash of those (`.lake/leanto-gen-cache/`) and a repeat gen writes it again.
+Billing to TypeScript: 128 s cold, 1 s warm, byte-identical
+(tests/host/gencache.sh checks identity, and that an option, a language or
+a module change proves again). Lanes and `bin/logic gen` both get it: an
+edit outside the compiler no longer re-proves every app and fixture.
+Not cached: `--check` and `--explored`, which read files the key does not
+cover. `LEANTO_GEN_CACHE=0` turns it off.

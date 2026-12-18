@@ -348,8 +348,51 @@ def userError (s : String) : String :=
    |>.replace "✝" ""
    |>.replace "casesOn" "match"
 
+/-!
+## The gen cache
+
+A gen's proved output depends only on what it reads: the leanto binary (the
+translator, the printers and the bundled runtimes, all compiled in), the Lean
+toolchain, the compiled modules it imports (each `.olean`, as Lake's
+`.olean.hash` names it) and its options. `leanto gen` keeps what a successful
+proof produced under a hash of those, in `.lake/leanto-gen-cache/`, and a gen
+with the same hash writes that again instead of translating and proving: the
+proof already ran on exactly these inputs. Nothing about the output
+directory is in the key: the result is what the proof produced, before it is
+placed among the directory's files, which happens on every gen. Not cached:
+`--check` and `--explored` (they read files the key does not cover).
+`LEANTO_GEN_CACHE=0` turns it off.
+-/
+
+/-- What a proof produced: per target, the functions proved and the files; and what the summary
+line counts. -/
+structure Cached where
+  results : List (Nat × List (String × String))
+  roots : Nat
+  codecs : Nat
+  workflows : List String
+  deriving Lean.ToJson, Lean.FromJson
+
+def cacheDir : System.FilePath := ".lake" / "leanto-gen-cache"
+
+/-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
+def cacheKey (env : Environment) (mod : Name) (args : List String) (o : Opts) : IO (Option String) := do
+  if (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
+  if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
+  let sysroot ← findSysroot
+  let exe ← IO.FS.readBinFile (← IO.appPath)
+  let mut a : UInt64 := mixHash exe.hash exe.size.toUInt64
+  let mut b : UInt64 := mixHash (hash Lean.githash) (hash (toString mod :: args))
+  for m in env.header.moduleNames do
+    let f ← findOLean m
+    if f.toString.startsWith sysroot.toString then continue
+    let h ← try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
+    a := mixHash a (hash (m, h))
+    b := mixHash (hash (h, m)) b
+  return some s!"{a}-{b}"
+
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
-unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) : IO UInt32 := do
+unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : IO UInt32 := do
   let some (t, _) := targets.head? | return 2
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
@@ -371,14 +414,56 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  let mut notes ← match ← contracts env mod roots o.contract with
-    | .ok n => pure n
-    | .error c => return c
-  let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
-    | .ok r => pure r
-    | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-  match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
-  | .ok results =>
+  let key ← cacheKey env mod args o
+  let file := key.map fun k => cacheDir / (k ++ ".json")
+  let hit : Option Cached ← match file with
+    | some f => do
+      if !(← f.pathExists) then pure none else
+      match (Lean.Json.parse (← IO.FS.readFile f)).bind (Lean.FromJson.fromJson? : Lean.Json → Except String Cached) with
+      | .ok c => pure (some c)
+      | .error _ => pure none
+    | none => pure none
+  let fresh : Except UInt32 (Cached × Option String) ← match hit with
+    | some c => pure (.ok (c, none))
+    | none => do
+      let notes ← match ← contracts env mod roots o.contract with
+        | .ok n => pure n
+        | .error c => return c
+      let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
+        | .ok r => pure r
+        | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
+      match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
+      | .ok results =>
+        let c : Cached := ⟨results, roots.length, codecs.length, workflows.map toString⟩
+        pure (.ok (c, some "store"))
+      | .error e =>
+        -- which of them it is
+        let mut bad := 0
+        for (r, _) in codecs do
+          if let .error e ← run1 jsonEnv (build [t] o mod [r]) then
+            bad := bad + 1
+            IO.eprintln s!"error: {r} (--no-codecs leaves JSON out): {e}"
+        for r in roots do
+          if let .error e ← run1 env (build [t] o mod [r]) then
+            bad := bad + 1
+            let at_ := match ← run1 env (place r) with | .ok p => p | .error _ => ""
+            IO.eprintln s!"{at_}error: {r}: {userError e}"
+        if bad == 0 then IO.eprintln s!"error: {mod}: {userError e}"
+        else IO.eprintln s!"leanto: {mod}: {roots.length - bad} of {roots.length} functions proved from Lean to {t.name}; nothing written"
+        pure (.error 1)
+  match fresh with
+  | .error c => return c
+  | .ok (c, store) =>
+    if hit.isSome then progress "proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
+    if let (some "store", some f) := (store, file) then
+      try
+        IO.FS.createDirAll cacheDir
+        IO.FS.writeFile (f.toString ++ ".tmp") (Lean.ToJson.toJson c).compress
+        IO.FS.rename (f.toString ++ ".tmp") f
+      catch _ => pure ()
+    let results := c.results
+    let codecsN := c.codecs
+    let wfs := c.workflows
     -- Nothing is written unless every target was proved. Targets that
     -- share an --out are merged and written once: writing them in turn
     -- would let each writeOut treat the previous target's files (same
@@ -393,7 +478,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let files ← match ← shared t mod out files with
         | .ok fs => pure fs
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-      proved := proved ++ [s!"leanto: {mod}: {roots.length} of {roots.length} functions proved from Lean to {t.name}{if codecs.isEmpty then "" else s!", and the JSON of {(codecs.length - 3 * workflows.length) / 2} types{if workflows.isEmpty then "" else s!" and the trace of {", ".intercalate (workflows.map toString)}"}"} ({n} with what they call)"]
+      proved := proved ++ [s!"leanto: {mod}: {c.roots} of {c.roots} functions proved from Lean to {t.name}{if codecsN == 0 then "" else s!", and the JSON of {(codecsN - 3 * wfs.length) / 2} types{if wfs.isEmpty then "" else s!" and the trace of {", ".intercalate wfs}"}"} ({n} with what they call)"]
       match byOut.findIdx? (·.1 == out) with
       | some i =>
         let (o, acc) := byOut[i]!
@@ -412,21 +497,6 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
     for line in proved do IO.eprintln line
     return 0
-  | .error e =>
-    -- which of them it is
-    let mut bad := 0
-    for (r, _) in codecs do
-      if let .error e ← run1 jsonEnv (build [t] o mod [r]) then
-        bad := bad + 1
-        IO.eprintln s!"error: {r} (--no-codecs leaves JSON out): {e}"
-    for r in roots do
-      if let .error e ← run1 env (build [t] o mod [r]) then
-        bad := bad + 1
-        let at_ := match ← run1 env (place r) with | .ok p => p | .error _ => ""
-        IO.eprintln s!"{at_}error: {r}: {userError e}"
-    if bad == 0 then IO.eprintln s!"error: {mod}: {userError e}"
-    else IO.eprintln s!"leanto: {mod}: {roots.length - bad} of {roots.length} functions proved from Lean to {t.name}; nothing written"
-    return 1
 
 /-- The options after the targets; a language's own needs that language among `codes`. -/
 partial def opts (codes : List String) : List String → Opts → Option Opts
@@ -470,7 +540,7 @@ unsafe def main : List String → IO UInt32
     let c := o.contract
     if c.proofs.isEmpty && (c.requireSpec.isSome || c.checkBlocks || !c.explored.isEmpty) then
       IO.eprintln "error: --require-spec, --check and --explored need --proofs <Modules...>"; return 2
-    gen ts mod.toName o
+    gen ts mod.toName o (codes ++ rest)
   | _ => do IO.eprintln usage; return 2
 
 end Leanto.Small.Gen
