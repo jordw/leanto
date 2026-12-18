@@ -17,6 +17,21 @@ if [ "$(echo "$libs" | tr ' ' '\n' | grep -v '^$' | grep -cvx 'Leanto\|leanto')"
   echo "lakefile.toml declares more than the Leanto library and the leanto command: $libs" >&2; exit 1
 fi
 
+# include_str staleness guard: Lake does not rebuild a module when a file
+# it embeds changes (moreDeps does not feed module traces in this Lake
+# version). Touch each embedding source whose included file is newer
+# than its olean, so the build below cannot ship stale templates/runtimes.
+for src in $(grep -rl 'include_str "' Leanto --include='*.lean'); do
+  mod=$(echo "$src" | sed 's/\.lean$//; s|/|.|g')
+  olean=".lake/build/lib/lean/${mod}.olean"
+  [ -f "$olean" ] || continue
+  for inc in $(grep -o 'include_str "[^"]*"' "$src" | sed 's/include_str "//; s/"$//' | sort -u); do
+    dep=$(realpath -m "$(dirname "$src")/$inc")
+    rel=${dep#/work/}
+    if [ "$rel" -nt "$olean" ]; then touch "$src"; break; fi
+  done
+done
+
 step "lake build (leanto, then dev/ and the small core's tests)"
 lake build 2>&1 | grep -v '^✔' || true
 lake build > /dev/null
