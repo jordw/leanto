@@ -67,5 +67,12 @@ fi
 grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
 grep -q "is a function passed in as a parameter: leanto calls only definitions" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
 grep -q "callbacks are planned for 0.9" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+# models: C calling B's internal helper (not B's public API) is refused
+(cd "$root/dev" && lake build -q Small.Fixtures.Models.C.Bad) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.C.Bad --to ts --out "$out/gen/models-bad" > "$out/models-bad.log" 2>&1); then
+  echo "models-bad: gen accepted a cross-model call to a non-public declaration"; exit 1
+fi
+grep -q "calls Small.Fixtures.Models.B.helper, which is not part of Small.Fixtures.Models.B's public API" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
+grep -q "is a model: a folder of the Lean project" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
 
 echo "fixtures: six languages generated and compiled"

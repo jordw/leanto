@@ -106,6 +106,14 @@ def modelOfDecl (env : Environment) (target n : Name) : Option Name :=
   (env.getModuleIdxFor? n).bind fun i =>
     (env.header.moduleNames[i.toNat]?).bind (modelOfModule target)
 
+/-- The folder model of `n`'s declaring module, without a gen target: its
+folder for a module in one, `none` for a shared helper or system module. -/
+def declModel (env : Environment) (n : Name) : Option Name :=
+  (env.getModuleIdxFor? n).bind fun i =>
+    (env.header.moduleNames[i.toNat]?).bind fun m =>
+      if [`Init, `Std, `Lean, `Leanto].contains m.getRoot then none
+      else if m.components.length > 1 then some m.getPrefix else none
+
 /-- Whether `n` belongs to `target`'s own model. -/
 def ownModel (env : Environment) (target n : Name) : Bool :=
   modelOfDecl env target n == some (targetModel target)

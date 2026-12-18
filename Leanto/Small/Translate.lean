@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Attr
 import Leanto.Small.Strings
 import Leanto.Small.Kernel
 set_option linter.deprecated false
@@ -825,6 +826,26 @@ def argNames (c : Name) (n : Nat) : MetaM (List Name) := do
   forallTelescope (← inferType (← mkConstWithFreshMVarLevels c)) fun xs _ => do
     return (← xs.toList.mapM (·.fvarId!.getUserName)).drop (xs.size - n)
 
+/-- A declaration translation may reach but need not be public across a
+model boundary: constructors, projections, instances and generated
+matchers/recursors are machinery, not a model's operations. -/
+def modelMachinery (env : Environment) (f : Name) : MetaM Bool := do
+  if (← getProjectionFnInfo? f).isSome then return true
+  match env.find? f with
+  | some (.ctorInfo _) => return true
+  | _ =>
+    let s := f.getString!
+    return s.startsWith "inst" || s.contains "✝" || s.contains "._unfold" ||
+      s.endsWith "recOn" || s.endsWith "casesOn" || s.endsWith "brecOn" ||
+      s.endsWith ".below" || f.isInternalDetail
+
+/-- `caller`'s source place (`Module.lean:line:col:`), for a model refusal. -/
+def callerPlace (env : Environment) (n : Name) : MetaM String := do
+  let some m := (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]? | return ""
+  let file := "/".intercalate (m.components.map toString) ++ ".lean"
+  let some r ← findDeclarationRanges? n | return s!"{file}: "
+  return s!"{file}:{r.range.pos.line}:{r.range.pos.column + 1}: "
+
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
   let e := ← zeta (norm (← instantiateMVars e))
@@ -1020,6 +1041,18 @@ partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (result
 
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
+  -- across models, only public operations: a caller in one model reaching a
+  -- non-public declaration of another is refused, by name and place. Within
+  -- a model, and into shared helpers, anything goes.
+  let caller := (← get).stack.head?.map (·.1)
+  match caller, Leanto.declModel (← getEnv) f with
+  | some c, some cm =>
+    match Leanto.declModel (← getEnv) c with
+    | some km =>
+      if km != cm && !Leanto.isPublic (← getEnv) f && !(← modelMachinery (← getEnv) f) then
+        throwError "{← callerPlace (← getEnv) c}error: {c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
+    | none => pure ()
+  | _, _ => pure ()
   for (f', st', g, _) in (← get).stack do
     if f == f' then
       if ← sameStatic st st' then
