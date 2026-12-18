@@ -396,6 +396,26 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
     let h ← try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
     a := mixHash a (hash (m, h))
     b := mixHash (hash (h, m)) b
+  -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code
+  -- does not import: every module the project has built, and the sources of those named
+  unless o.contract.proofs.isEmpty do
+    let root := (← Leanto.Cli.rootRef.get).getD "."
+    let lib := root / ".lake" / "build" / "lib" / "lean"
+    unless ← lib.isDir do return none
+    let mut fs : Array System.FilePath := #[]
+    for f in ← lib.walkDir do
+      if f.toString.endsWith ".olean.hash" then fs := fs.push f
+    for d in o.contract.proofs do
+      let d : System.FilePath := if System.FilePath.isAbsolute d then d else root / d
+      if ← d.isDir then
+        for f in ← d.walkDir do
+          if f.extension == some "lean" then fs := fs.push f
+      else if ← d.pathExists then fs := fs.push d
+    if fs.isEmpty then return none
+    for f in fs.qsort (·.toString < ·.toString) do
+      let h := hash (f.toString, (← IO.FS.readBinFile f).hash)
+      a := mixHash a h
+      b := mixHash h b
   return some s!"{a}-{b}"
 
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
