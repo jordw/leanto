@@ -170,8 +170,9 @@ elif [ -n "$path" ] || { $ref_given && grep -Eq 'rev = "v[0-9]+\.[0-9]+\.[0-9]+"
       skipped = 1
       next
     }
-    skipped && req && (/^(git|rev|path) = / || /^#/) { next }
-    { print }' "$dir/lakefile.toml" > "$reqtmp/lakefile.toml" \
+    skipped && req && (/^(git|rev|path) = /) { prevgit = ($0 ~ /^git = /); next }
+    skipped && req && prevgit && /^#/ { next }
+    { prevgit = 0; print }' "$dir/lakefile.toml" > "$reqtmp/lakefile.toml" \
     && mv "$reqtmp/lakefile.toml" "$dir/lakefile.toml"
   rm -rf "$reqtmp"
   rewrote_require=true
