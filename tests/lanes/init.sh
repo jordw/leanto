@@ -10,6 +10,9 @@
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
   bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh upgrade:upgrade.sh"
 max="${LEANTO_INIT_JOBS:-4}"
+# every host generates the same starter module: one gen cache for all of them
+# (the key holds everything a gen reads, so a hit is that gen's own output)
+export LEANTO_GEN_CACHE_DIR="$S/gen-cache"
 one() { # one <name> <script> [arg]: run a suite, print its log, keep its status
   local name="$1" script="$2" st=0
   sh "tests/init/$script" "$S/init-$name" ${3:+"$3"} > "$S/init-$name.log" 2>&1 || st=$?

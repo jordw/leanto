@@ -54,7 +54,7 @@ itself never needs Lean.
 
 `leanto init --help` lists the options: `--lang`, `--dir`, `--out`, `--name`,
 `--ts-imports`, `--go-module`, `--package` (Java), `--ref` or `--leanto-path`
-(which leanto to require), `--no-build`, `--force`. Run it again at any time:
+(which leanto to require), `--build`, `--force`. Run it again at any time:
 it adds what is missing, updates what it wrote, keeps what you changed (unless
 `--force`), never touches your Lean sources, specs or proofs, and remembers its
 options in `logic/.leanto-init.json`.

@@ -85,7 +85,7 @@ h="$t/ts"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
 printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
 printf 'import { subtotal } from "./logic/Logic.js";\nexport const t = subtotal([]);\n' > "$h/src/main.ts"
-(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/ts.out" 2>&1 \
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/ts.out" 2>&1 \
   || { cat "$t/ts.out"; fail "init (ts workflow host)"; }
 skillchecks "$h"
 [ -f "$h/logic/proposals/README.md" ] || fail "no proposals/README.md in the scaffold"
@@ -164,7 +164,7 @@ case "$evalout" in *722*) ;; *) fail "ts: logic:eval gave '$evalout', expected 7
 echo "== workflow: Ruby host (non-TypeScript) through the binary"
 h="$t/rb"; mkdir -p "$h"
 printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
-(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/rb.out" 2>&1 \
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/rb.out" 2>&1 \
   || { cat "$t/rb.out"; fail "init (rb workflow host)"; }
 skillchecks "$h"
 cmp "$h/.agents/skills/leanto/SKILL.md" "$t/ts/.agents/skills/leanto/SKILL.md" \
@@ -192,7 +192,7 @@ echo "== workflow: Rust host scaffold (the sixth target)"
 h="$t/rs"; mkdir -p "$h/src"
 printf '[package]\nname = "shop"\nversion = "0.1.0"\nedition = "2021"\n' > "$h/Cargo.toml"
 printf 'fn main() { println!("shop"); }\n' > "$h/src/main.rs"
-(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/rs.out" 2>&1 \
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/rs.out" 2>&1 \
   || { cat "$t/rs.out"; fail "init (rs workflow host)"; }
 skillchecks "$h"
 rendered "$h"

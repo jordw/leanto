@@ -69,7 +69,7 @@ chmod +x "$t/wrongbin/lake"
 h="$t/with space/app"; mkdir -p "$h"
 printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
 (cd "$h" && env -u CI -u LEANTO_BOOTSTRAP_YES HOME="$t/home" ELAN_HOME="$t/warm elan" \
-  PATH="$t/wrongbin:$nopath" "$leanto" init --leanto-path "$root") > "$t/init.out" 2>&1 \
+  PATH="$t/wrongbin:$nopath" "$leanto" init --build --leanto-path "$root") > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "init with a conflicting lake on PATH (spaced path)"; }
 [ -x "$h/logic/bootstrap.sh" ] || fail "init did not write logic/bootstrap.sh"
 grep -q 'specs: none\|discountNeverRaises' "$h/lib/logic/logic.rb" || fail "init did not generate through the bootstrap"

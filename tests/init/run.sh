@@ -91,7 +91,7 @@ import { subtotal, discounted, type LineItem } from "./logic/Logic.js";
 const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/ts.out" 2>&1 || { cat "$t/ts.out"; fail "init.sh (ts) failed"; }
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/ts.out" 2>&1 || { cat "$t/ts.out"; fail "init.sh (ts) failed"; }
 grep -qE '"logic:gen": "LEANTO_HOST_COMMAND=.npm run logic:gen. sh logic/bootstrap.sh lake -d logic build Logic Specs Proofs && .*sh logic/bootstrap.sh lake -d logic exe leanto --root logic gen Logic --to ts --out src/logic --ts-imports js --proofs Specs Proofs"' "$h/package.json" \
   || { cat "$h/package.json"; fail "package.json has no logic:gen script (with --proofs)"; }
 grep -qE '"logic:gen-dev": "LEANTO_HOST_COMMAND=.npm run logic:gen-dev. sh logic/bootstrap.sh lake -d logic build Logic && .*--out src/logic --ts-imports js"' "$h/package.json" \
@@ -105,7 +105,7 @@ grep -q 'run: npm run logic:gen' "$h/.github/workflows/logic.yml" || fail "the C
 grep -q 'leanto:begin' "$h/AGENTS.md" && grep -q 'leanto:begin' "$h/CLAUDE.md" || fail "the agents block"
 grep -q 'specs proved' "$t/ts.out" || grep -q 'proved' "$t/ts.out" || { cat "$t/ts.out"; fail "leanto check did not run"; }
 rendered "$h"
-grep -q '^init.sh: running lake exe leanto init in logic/' "$t/ts.out" || { cat "$t/ts.out"; fail "init.sh did not run leanto init"; }
+grep -q '^init.sh: running lake exe leanto init --build in logic/' "$t/ts.out" || { cat "$t/ts.out"; fail "init.sh did not run leanto init"; }
 # the checkout is beside the project's lakefile's directory: a relative path, no warning
 if grep -q '^path = "/' "$h/logic/lakefile.toml"; then cat "$h/logic/lakefile.toml"; fail "lakefile.toml requires leanto from an absolute path"; fi
 if grep -q 'absolute path of this machine' "$t/ts.out"; then cat "$t/ts.out"; fail "a warning for a relative path"; fi
@@ -134,7 +134,7 @@ sed -n '/^export default tseslint.config(/,/^);/p' "$h/eslint.config.js" | sed -
 
 echo "== init: a second run changes nothing"
 before=$(tree "$h")
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/ts2.out" 2>&1 || { cat "$t/ts2.out"; fail "second init.sh (ts) failed"; }
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/ts2.out" 2>&1 || { cat "$t/ts2.out"; fail "second init.sh (ts) failed"; }
 [ "$before" = "$(tree "$h")" ] || { diff "$before" "$(tree "$h")" || true; fail "the second run changed files"; }
 if grep -E '^  (created|updated|replaced|completed|kept) ' "$t/ts2.out"; then fail "the second run reports changes (above)"; fi
 
@@ -153,7 +153,7 @@ sed -i '$d' "$h/logic/Logic.lean"
 [ "$before" = "$(tree "$h")" ] || fail "--force did not restore the tree"
 # init.sh refuses a lakefile that does not require leanto
 mkdir -p "$t/other/logic" && printf 'name = "other"\n' > "$t/other/logic/lakefile.toml" && echo '{}' > "$t/other/package.json"
-if (cd "$t/other" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/other.out" 2>&1; then fail "init.sh replaced a lakefile without --force"; fi
+if (cd "$t/other" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/other.out" 2>&1; then fail "init.sh replaced a lakefile without --force"; fi
 grep -q 'does not require leanto' "$t/other.out" || { cat "$t/other.out"; fail "init.sh's refusal"; }
 
 echo "== init: Ruby host, through init.sh"
@@ -161,7 +161,7 @@ h="$t/rb"; mkdir -p "$h"
 printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
 printf 'AllCops:\n  NewCops: enable\n\nStyle/StringLiterals:\n  EnforcedStyle: double_quotes\n' > "$h/.rubocop.yml"
 printf 'target :lib do\n  signature "sig"\n  check "lib"\nend\n' > "$h/Steepfile"
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/rb.out" 2>&1 || { cat "$t/rb.out"; fail "init.sh (rb) failed"; }
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/rb.out" 2>&1 || { cat "$t/rb.out"; fail "init.sh (rb) failed"; }
 [ -x "$h/bin/logic" ] || fail "bin/logic"
 grep -qF 'run gen build Logic Specs Proofs && run gen exe leanto --root "$dir" gen Logic --to rb --out lib/logic --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen"; }
 grep -qF 'run gen-dev build Logic && run gen-dev exe leanto --root "$dir" gen Logic --to rb --out lib/logic ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (rb): gen-dev"; }
@@ -219,7 +219,7 @@ grep -q 'Ruby already has a constant' "$t/rbdata.out" || { cat "$t/rbdata.out"; 
 echo "== init: Python host, through init.sh"
 h="$t/py"; mkdir -p "$h"
 printf '[project]\nname = "shop"\nversion = "0.1.0"\n' > "$h/pyproject.toml"
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/py.out" 2>&1 || { cat "$t/py.out"; fail "init.sh (py) failed"; }
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/py.out" 2>&1 || { cat "$t/py.out"; fail "init.sh (py) failed"; }
 rendered "$h"
 (cd "$h" && python -W error -c '
 from logic_gen.logic import LineItem, subtotal, discounted
@@ -231,7 +231,7 @@ echo "== init: Python src layout (uv init --package): generated inside the packa
 h="$t/pysrc"; mkdir -p "$h/src/shop_app"
 printf '[project]\nname = "shop-app"\nversion = "0.1.0"\n\n[project.scripts]\nshop = "shop_app:main"\n\n[tool.ruff]\nline-length = 100\n' > "$h/pyproject.toml"
 printf 'def main() -> None:\n    from shop_app.logic_gen.logic import subtotal\n    print(subtotal(()))\n' > "$h/src/shop_app/__init__.py"
-(cd "$h" && "$leanto" init --leanto-path "$root") > "$t/pysrc.out" 2>&1 || { cat "$t/pysrc.out"; fail "leanto init (py src layout) failed"; }
+(cd "$h" && "$leanto" init --build --leanto-path "$root") > "$t/pysrc.out" 2>&1 || { cat "$t/pysrc.out"; fail "leanto init (py src layout) failed"; }
 grep -qF -- '--out src/shop_app/logic_gen' "$h/bin/logic" || { cat "$h/bin/logic"; fail "py src layout: bin/logic"; }
 grep -qF 'from shop_app.logic_gen.logic import LineItem, subtotal, discounted' "$t/pysrc.out" \
   || grep -qF 'from shop_app.logic_gen.logic import subtotal, discounted, LineItem' "$t/pysrc.out" || { cat "$t/pysrc.out"; fail "py src layout: the import hint"; }
@@ -241,7 +241,7 @@ rendered "$h"
 [ "$(cd "$h" && PYTHONPATH=src python -W error -c 'import shop_app; shop_app.main()')" = 0 ] || fail "py src layout: the package imports the generated code"
 echo "== init: --out moves everything; later runs remember it; the hint names the user's functions"
 sed -i 's/^end Logic$/@[leanto] def doubled (n : Nat) : Nat := 2 * n\n\nend Logic/' "$h/logic/Logic.lean"
-(cd "$h/logic" && lake exe leanto init --out src/shop_app/rules) > "$t/pymove.out" 2>&1 || { cat "$t/pymove.out"; fail "init --out (py)"; }
+(cd "$h/logic" && lake exe leanto init --build --out src/shop_app/rules) > "$t/pymove.out" 2>&1 || { cat "$t/pymove.out"; fail "init --out (py)"; }
 for f in bin/logic .github/workflows/logic.yml AGENTS.md CLAUDE.md .gitattributes pyproject.toml; do
   grep -q 'src/shop_app/rules' "$h/$f" || { cat "$t/pymove.out"; fail "init --out: $f does not name the new output"; }
   if grep -q 'logic_gen' "$h/$f"; then cat "$h/$f"; fail "init --out: $f still names the old output"; fi
@@ -298,7 +298,7 @@ public final class Main {
   }
 }
 EOF
-(cd "$h" && "$leanto" init --leanto-path "$root") > "$t/java.out" 2>&1 || { cat "$t/java.out"; fail "leanto init (java) failed"; }
+(cd "$h" && "$leanto" init --build --leanto-path "$root") > "$t/java.out" 2>&1 || { cat "$t/java.out"; fail "leanto init (java) failed"; }
 grep -qF 'run gen exe leanto --root "$dir" gen Logic --to java --out src/generated/java --package com.acme --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (java)"; }
 grep -q '^src/generated/java/\*\* linguist-generated$' "$h/.gitattributes" || fail "java: .gitattributes"
 if grep -q 'Never edit `src/main/java\|src/main/java/\*\*\|diff --exit-code -- src/main/java' "$h/AGENTS.md" "$h/.github/workflows/logic.yml" "$h/.gitattributes"; then fail "java: src/main/java marked generated"; fi
@@ -334,7 +334,7 @@ func main() {
 	fmt.Println(s, logic.Discounted(s, rt.NatOf(15)), logic.Discounted(rt.NatOf(10), rt.NatOf(200)))
 }
 EOF
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/go.out" 2>&1 || { cat "$t/go.out"; fail "init.sh (go) failed"; }
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/go.out" 2>&1 || { cat "$t/go.out"; fail "init.sh (go) failed"; }
 grep -qF 'run gen build Logic Specs Proofs && run gen exe leanto --root "$dir" gen Logic --to go --out gen/logic --module example.com/shop/gen/logic --no-go-mod --proofs Specs Proofs' "$h/bin/logic" \
   || { cat "$h/bin/logic"; fail "bin/logic (go): not generating into the host's module"; }
 [ ! -e "$h/gen/logic/go.mod" ] || fail "go: a nested go.mod in gen/logic"
@@ -354,7 +354,7 @@ echo "== init: Go, a module of its own (--go-module), and an old go version"
 h="$t/gomod"; mkdir -p "$h/cmd/shop"
 printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
 sed 's|example.com/shop/gen/logic/|logic/|' "$t/go/cmd/shop/main.go" > "$h/cmd/shop/main.go"
-(cd "$h" && "$leanto" init --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
+(cd "$h" && "$leanto" init --build --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
 grep -qF -- 'run gen exe leanto --root "$dir" gen Logic --to go --out gen/logic --module logic --proofs Specs Proofs ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
 grep -qF '`go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic`' "$t/gomod.out" || { cat "$t/gomod.out"; fail "--go-module: the require/replace hint"; }
 (cd "$h" && go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic && go build ./... && go vet ./...) || fail "go build (--go-module host)"
@@ -386,7 +386,7 @@ printf '#!/bin/sh\ncase "$*" in *--version*) echo "Lake version 5.0.0 (Lean vers
 chmod +x "$fakes/old/bin/lake" "$fakes/new/bin/lake"
 hint() { # hint <old|new> <init.sh options>: init.sh's output (it must fail)
   k=$1; shift; rm -rf "$t/hint/logic"
-  if (cd "$t/hint" && ELAN_HOME="$fakes/$k" sh "$root/init.sh" --yes "$@") > "$t/hint.out" 2>&1; then fail "init.sh with a failing leanto succeeded"; fi
+  if (cd "$t/hint" && ELAN_HOME="$fakes/$k" sh "$root/init.sh" --yes --build "$@") > "$t/hint.out" 2>&1; then fail "init.sh with a failing leanto succeeded"; fi
 }
 hint old --ref v0.1.0
 grep -q 'leanto v0.1.0 predates leanto init: try --ref main' "$t/hint.out" || { cat "$t/hint.out"; fail "init.sh: no hint for a leanto without init"; }
@@ -402,16 +402,16 @@ repo="$t/leanto-git"; mkdir -p "$repo"
   && git -c user.name=t -c user.email=t@t commit -q -m one) || fail "a git repository for --ref"
 sha=$(cd "$repo" && git rev-parse HEAD)
 mkdir -p "$t/pin" "$t/pin2"; echo '{}' > "$t/pin/package.json"; echo '{}' > "$t/pin2/package.json"
-(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --ref main) > "$t/pin.out" 2>&1 || true
+(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --build --ref main) > "$t/pin.out" 2>&1 || true
 grep -qx "rev = \"$sha\"" "$t/pin/logic/lakefile.toml" || { cat "$t/pin.out" "$t/pin/logic/lakefile.toml"; fail "init.sh --ref main: not pinned"; }
 grep -q 'lake update leanto' "$t/pin/logic/lakefile.toml" || fail "init.sh --ref main: no update hint"
 (cd "$t/pin2" && LEANTO_GIT_URL="file://$repo" "$leanto" init --ref main --no-build) > "$t/pin2.out" 2>&1 || { cat "$t/pin2.out"; fail "leanto init --ref main"; }
 head -9 "$t/pin2/logic/lakefile.toml" | grep -v '^defaultTargets' > "$t/pin2.head"
 cmp "$t/pin2.head" "$t/pin/logic/lakefile.toml" || fail "init.sh and leanto init pin differently"
-(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --ref v0.3.0) > "$t/pin.out" 2>&1 || true
+(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --build --ref v0.3.0) > "$t/pin.out" 2>&1 || true
 grep -qx "rev = \"$sha\"" "$t/pin/logic/lakefile.toml" || fail "init.sh rewrote an existing lakefile"
 rm -rf "$t/pin/logic"
-(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --ref v0.3.0) > "$t/pin.out" 2>&1 || true
+(cd "$t/pin" && LEANTO_GIT_URL="file://$repo" ELAN_HOME="$fakes/new" sh "$root/init.sh" --yes --build --ref v0.3.0) > "$t/pin.out" 2>&1 || true
 grep -qx 'rev = "v0.3.0"' "$t/pin/logic/lakefile.toml" || fail "init.sh pinned a tag"
 
 fi
@@ -430,7 +430,7 @@ cat > "$h/src/main.ts" <<'EOF'
 import { subtotal } from "./logic/Logic";
 export const total: bigint = subtotal([]);
 EOF
-(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/bin.out" 2>&1 || { cat "$t/bin.out"; fail "leanto init (binary) failed"; }
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/bin.out" 2>&1 || { cat "$t/bin.out"; fail "leanto init (binary) failed"; }
 cmp "$h/logic/lakefile.toml" "$t/ts/logic/lakefile.toml" || fail "init.sh and leanto init write different lakefiles"
 grep -q -- '--ts-imports bare' "$h/package.json" || fail "bundler tsconfig: --ts-imports bare"
 head -3 "$h/CLAUDE.md" | grep -q 'Our own instructions.' || fail "CLAUDE.md lost its content"
@@ -451,7 +451,7 @@ cat > "$h/src/main.ts" <<'EOF'
 import { subtotal, discounted } from "./logic/Logic.ts";
 export const total: bigint = discounted(subtotal([{ sku: "a", unitCents: 250n, qty: 3n }]), 10n);
 EOF
-(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/notsconfig.out" 2>&1 || { cat "$t/notsconfig.out"; fail "leanto init (no tsconfig) failed"; }
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/notsconfig.out" 2>&1 || { cat "$t/notsconfig.out"; fail "leanto init (no tsconfig) failed"; }
 grep -q '^  created   tsconfig.json' "$t/notsconfig.out" || { cat "$t/notsconfig.out"; fail "no tsconfig.json: init did not create one"; }
 if grep -q -- '--ts-imports' "$h/package.json"; then fail "no tsconfig.json: imports should be the default, .ts"; fi
 (cd "$h" && tsc) || fail "plain tsc (no tsconfig.json before init)"

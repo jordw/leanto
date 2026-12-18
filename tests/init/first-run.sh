@@ -47,7 +47,7 @@ import { subtotal, discounted, type LineItem } from "./logic/Logic.js";
 const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }, { sku: "b", unitCents: 99n, qty: 1n }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
-(cd "$h" && setup_env "$t/elan1" sh "$root/init.sh" --yes --leanto-path "$root") > "$t/init.out" 2>&1 \
+(cd "$h" && setup_env "$t/elan1" sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "init.sh (first run)"; }
 run_app() { # run_app <dir>
   (cd "$1" && tsc -p tsconfig.json --noEmit false --outDir build > /dev/null 2>&1 \

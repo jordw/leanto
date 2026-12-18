@@ -68,7 +68,9 @@ def usage : String :=
   --leanto-path <dir>          require leanto from a local checkout instead (lakefile.toml
                                gets a path relative to itself, so it builds wherever that
                                layout exists; any absolute path draws a warning)
-  --no-build                   do not build, generate and check afterwards
+  --build                      also build, generate and check the project afterwards
+                               (init itself only writes files; `bin/logic gen` and
+                               `bin/logic check` do the rest, whenever you want)
   --force                      replace leanto's files that you changed (never your Lean
                                sources, specs or proofs)
 Run again at any time: it adds what is missing, updates what it wrote before, keeps
@@ -901,7 +903,7 @@ structure Opts where
   ref : String := s!"v{Leanto.Host.version}"
   path : Option String := none
   force : Bool := false
-  build : Bool := true
+  build : Bool := false
 
 def parse : Opts → List String → Except String Opts
   | o, [] => .ok o
@@ -918,6 +920,8 @@ def parse : Opts → List String → Except String Opts
   | o, "--ref" :: v :: r => parse { o with ref := v } r
   | o, "--leanto-path" :: v :: r => parse { o with path := some v } r
   | o, "--force" :: r => parse { o with force := true } r
+  | o, "--build" :: r => parse { o with build := true } r
+  -- the default since 0.8; kept so older scripts still run
   | o, "--no-build" :: r => parse { o with build := false } r
   -- init.sh's own option, passed through with the rest
   | o, "--yes" :: r => parse o r

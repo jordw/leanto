@@ -56,7 +56,7 @@ printf '{"name": "shop", "private": true}\n' > "$h/package.json"
 echo "== npm: without consent it refuses promptly and downloads nothing"
 if (cd "$h" && env -u CI -u LEANTO_BOOTSTRAP_YES HOME="$t/home" ELAN_HOME="$t/refuse-elan" PATH="$nopath" \
     NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-    npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/refuse.out" 2>&1; then
+    npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/refuse.out" 2>&1; then
   fail "the launcher ran without consent or an installation"
 fi
 grep -q 'LEANTO_BOOTSTRAP_YES=1' "$t/refuse.out" || { cat "$t/refuse.out"; fail "the refusal names no retry command"; }
@@ -67,7 +67,7 @@ echo "== npm: a bad checksum is refused before anything runs"
 if (cd "$h" && env HOME="$t/home" ELAN_HOME="$t/bad-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 \
     LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM=0000000000000000000000000000000000000000000000000000000000000000 \
     NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-    npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/bad.out" 2>&1; then
+    npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/bad.out" 2>&1; then
   fail "the launcher accepted a bad-checksum elan tarball"
 fi
 grep -q 'checksum' "$t/bad.out" || { cat "$t/bad.out"; fail "bad checksum not reported"; }
@@ -77,7 +77,7 @@ echo "== npm: npx leanto init from the packed tarball (spaced path, no lake on P
 (cd "$h" && env -u CI HOME="$t/home" ELAN_HOME="$t/npx-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 \
   LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" \
   NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-  npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/init.out" 2>&1 \
+  npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "npx leanto init (local tarball)"; }
 grep -q 'logic:gen' "$h/package.json" || { cat "$h/package.json"; fail "init through the launcher wrote no logic:gen script"; }
 [ -x "$h/logic/bootstrap.sh" ] || fail "init through the launcher wrote no bootstrap.sh"
@@ -100,7 +100,7 @@ grep -q 'usage: npx leanto init' "$t/help.out" || { cat "$t/help.out"; fail "--h
 echo "== npm: --dir outside the host is refused before anything is written"
 if (cd "$h" && env HOME="$t/home" ELAN_HOME="$t/npx-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 \
     NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-    npx --yes --package "$tgz" leanto init --leanto-path "$root" --dir ../escape < /dev/null) > "$t/dir.out" 2>&1; then
+    npx --yes --package "$tgz" leanto init --build --leanto-path "$root" --dir ../escape < /dev/null) > "$t/dir.out" 2>&1; then
   fail "the launcher accepted --dir ../escape"
 fi
 grep -qF -- '--dir ../escape: give a directory inside the host project' "$t/dir.out" || { cat "$t/dir.out"; fail "outside-dir refusal not explained"; }
@@ -113,7 +113,7 @@ printf '#!/bin/sh\necho invoked >> %s/lake-invoked.log\n' "$t" > "$t/stub-elan/b
 chmod +x "$t/stub-elan/bin/elan" "$t/stub-elan/bin/lake"
 if (cd "$h" && env -u CI -u LEANTO_BOOTSTRAP_YES HOME="$t/home" ELAN_HOME="$t/stub-elan" PATH="$nopath" \
     NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-    npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/nolake.out" 2>&1; then
+    npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/nolake.out" 2>&1; then
   fail "the launcher ran without consent (stub elan)"
 fi
 [ ! -e "$t/lake-invoked.log" ] || fail "lake was invoked before consent (it would download the toolchain)"
@@ -124,7 +124,7 @@ before=$(ls "$t/tmpdl" | grep -c '^leanto-elan-' || true)
 if (cd "$h" && env HOME="$t/home" ELAN_HOME="$t/fail-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 TMPDIR="$t/tmpdl" \
     LEANTO_ELAN_TARBALL=/nonexistent/elan.tar.gz LEANTO_ELAN_SUM="$elan_sum" \
     NPM_CONFIG_CACHE="$t/home/.npm" npm_config_audit=false \
-    npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/fail.out" 2>&1; then
+    npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/fail.out" 2>&1; then
   fail "the launcher accepted a missing elan tarball"
 fi
 after=$(ls "$t/tmpdl" | grep -c '^leanto-elan-' || true)
@@ -134,10 +134,10 @@ echo "== npm: two concurrent first runs share one installation (lock held across
 for i in 1 2; do mkdir -p "$t/race$i"; printf '{"name": "r%s", "private": true}\n' "$i" > "$t/race$i/package.json"; done
 (cd "$t/race1" && env HOME="$t/home" ELAN_HOME="$t/race-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 FAKE_ELAN_SLEEP=3 TMPDIR="$t/tmpdl" \
   LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" NPM_CONFIG_CACHE="$t/race-cache1" npm_config_audit=false \
-  npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/race1.out" 2>&1 & r1=$!
+  npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/race1.out" 2>&1 & r1=$!
 (cd "$t/race2" && env HOME="$t/home" ELAN_HOME="$t/race-elan" PATH="$nopath" LEANTO_BOOTSTRAP_YES=1 FAKE_ELAN_SLEEP=3 TMPDIR="$t/tmpdl" \
   LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" NPM_CONFIG_CACHE="$t/race-cache2" npm_config_audit=false \
-  npx --yes --package "$tgz" leanto init --leanto-path "$root" < /dev/null) > "$t/race2.out" 2>&1 & r2=$!
+  npx --yes --package "$tgz" leanto init --build --leanto-path "$root" < /dev/null) > "$t/race2.out" 2>&1 & r2=$!
 wait $r1 || { cat "$t/race1.out"; fail "concurrent launcher 1"; }
 wait $r2 || { cat "$t/race2.out"; fail "concurrent launcher 2"; }
 [ ! -e "$t/race-elan/.leanto-bootstrap.lock" ] || fail "the launcher lock was left behind"

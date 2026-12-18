@@ -29,7 +29,7 @@ grep -q 'name = "Proposals"' "$h/logic/lakefile.toml" && fail "v0.7.3 already ha
 echo "-- the host team's own edit" >> "$h/logic/Specs/Logic.lean"
 echo "-- the host team's own rule edit" >> "$h/logic/Logic.lean"
 specsum=$(cksum < "$h/logic/Specs/Logic.lean"); rulesum=$(cksum < "$h/logic/Logic.lean"); proofsum=$(cksum < "$h/logic/Proofs/Logic.lean")
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-ts.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/new-ts.out" 2>&1 \
   || { cat "$t/new-ts.out"; fail "rerunning this tree's init (ts upgrade)"; }
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Logic.lean")" ] || fail "upgrade changed the host's Specs/Logic.lean"
 [ "$rulesum" = "$(cksum < "$h/logic/Logic.lean")" ] || fail "upgrade changed the host's Logic.lean"
@@ -57,7 +57,7 @@ printf '[project]\nname = "shop"\nversion = "0.1.0"\n' > "$h/pyproject.toml"
 (cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-py.out" 2>&1 \
   || { cat "$t/old-py.out"; fail "v0.7.3 init (py)"; }
 specsum=$(cksum < "$h/logic/Specs/Logic.lean")
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-py.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/new-py.out" 2>&1 \
   || { cat "$t/new-py.out"; fail "rerunning this tree's init (py upgrade)"; }
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Logic.lean")" ] || fail "upgrade changed the py host's specs"
 [ -x "$h/logic/bootstrap.sh" ] || fail "py upgrade did not write bootstrap.sh"
@@ -132,7 +132,7 @@ sed -i 's/name = "Specs"/name = "Contracts"/; s/Specs\.+/Contracts.+/' "$h/logic
 sed -i 's/name = "Proofs"/name = "ContractProofs"/; s/Proofs\.+/ContractProofs.+/' "$h/logic/lakefile.toml"
 sed -i 's/"Specs"/"Contracts"/; s/"Proofs"/"ContractProofs"/' "$h/logic/lakefile.toml"
 specsum=$(cksum < "$h/logic/Contracts/Logic.lean")
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-custom.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/new-custom.out" 2>&1 \
   || { cat "$t/new-custom.out"; fail "upgrade of the custom-libs host"; }
 [ "$specsum" = "$(cksum < "$h/logic/Contracts/Logic.lean")" ] || fail "upgrade changed the custom specs"
 grep -q 'build Logic Contracts ContractProofs' "$h/package.json" || { cat "$h/package.json"; fail "logic:gen does not build Contracts/ContractProofs"; }
@@ -156,7 +156,7 @@ sed -i 's/import Specs\./import LibA./' "$h/logic/LibB/Logic.lean"
 sed -i 's/name = "Specs"/name = "LibA"/; s/Specs\.+/LibA.+/' "$h/logic/lakefile.toml"
 sed -i 's/name = "Proofs"/name = "LibB"/; s/Proofs\.+/LibB.+/' "$h/logic/lakefile.toml"
 sed -i 's/"Specs"/"LibA"/; s/"Proofs"/"LibB"/' "$h/logic/lakefile.toml"
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --specs LibA --proofs LibB) > "$t/new-obscure.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root" --specs LibA --proofs LibB) > "$t/new-obscure.out" 2>&1 \
   || { cat "$t/new-obscure.out"; fail "upgrade with --specs/--proofs"; }
 grep -qF -- '--proofs LibA LibB' "$h/package.json" || { cat "$h/package.json"; fail "--specs/--proofs not wired into logic:gen"; }
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the obscure-libs host"
@@ -174,7 +174,7 @@ sed -i 's/"Specs"/"AppSpec"/; s/"Proofs"/"AppProof"/' "$h/logic/lakefile.toml"
 grep -q 'globs = \["AppSpec' "$h/logic/lakefile.toml" && fail "test setup: AppSpec still has globs"
 # without globs, Lake builds the library's root module, which imports the rest
 printf 'import AppSpec.Logic\n' > "$h/logic/AppSpec.lean"; printf 'import AppProof.Logic\n' > "$h/logic/AppProof.lean"
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-noglobs.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/new-noglobs.out" 2>&1 \
   || { cat "$t/new-noglobs.out"; fail "upgrade of the no-globs host"; }
 grep -qF -- '--proofs AppSpec AppProof' "$h/package.json" || { cat "$h/package.json"; fail "no-globs libraries not detected (logic:gen)"; }
 grep -q 'name = "Specs"' "$h/logic/lakefile.toml" && fail "upgrade added an unused Specs library beside AppSpec"
@@ -186,7 +186,7 @@ echo "== upgrade: a rerun with --specs/--proofs removes the Specs/Proofs tables 
 h="$t/obscurelibs"
 printf '\n[[lean_lib]]\nname = "Specs"\nglobs = ["Specs.+"]\n\n[[lean_lib]]\nname = "Proofs"\nglobs = ["Proofs.+"]\n' >> "$h/logic/lakefile.toml"
 sed -i 's/^defaultTargets = \[\(.*\)\]/defaultTargets = [\1, "Specs", "Proofs"]/' "$h/logic/lakefile.toml"
-(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --specs LibA --proofs LibB) > "$t/fix-obscure.out" 2>&1 \
+(cd "$h" && sh "$root/init.sh" --yes --build --leanto-path "$root" --specs LibA --proofs LibB) > "$t/fix-obscure.out" 2>&1 \
   || { cat "$t/fix-obscure.out"; fail "rerun with --specs/--proofs after a bad init"; }
 grep -q 'name = "Specs"\|name = "Proofs"\|"Specs"\|"Proofs"' "$h/logic/lakefile.toml" \
   && { cat "$h/logic/lakefile.toml"; fail "stale Specs/Proofs tables or targets left in the lakefile"; }

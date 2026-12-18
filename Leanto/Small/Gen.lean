@@ -373,7 +373,10 @@ structure Cached where
   workflows : List String
   deriving Lean.ToJson, Lean.FromJson
 
-def cacheDir : System.FilePath := ".lake" / "leanto-gen-cache"
+/-- `LEANTO_GEN_CACHE_DIR`, or the project's `.lake/leanto-gen-cache`. Projects may share one: the
+key holds everything a gen reads, so a gen in another project with the same inputs is the same. -/
+def cacheDir : IO System.FilePath := do
+  return (← IO.getEnv "LEANTO_GEN_CACHE_DIR").map System.FilePath.mk |>.getD (".lake" / "leanto-gen-cache")
 
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (env : Environment) (mod : Name) (args : List String) (o : Opts) : IO (Option String) := do
@@ -417,7 +420,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
   let key ← cacheKey env mod args o
-  let file := key.map fun k => cacheDir / (k ++ ".json")
+  let dir ← cacheDir
+  let file := key.map fun k => dir / (k ++ ".json")
   let hit : Option Cached ← match file with
     | some f => do
       if !(← f.pathExists) then pure none else
@@ -459,9 +463,12 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     if hit.isSome then progress "proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
     if let (some "store", some f) := (store, file) then
       try
-        IO.FS.createDirAll cacheDir
-        IO.FS.writeFile (f.toString ++ ".tmp") (Lean.ToJson.toJson c).compress
-        IO.FS.rename (f.toString ++ ".tmp") f
+        IO.FS.createDirAll dir
+        -- a temporary file of this process's own, then a rename: gens sharing the directory
+        -- never see half a file
+        let tmp := f.toString ++ s!".{← IO.Process.getPID}.tmp"
+        IO.FS.writeFile tmp (Lean.ToJson.toJson c).compress
+        IO.FS.rename tmp f
       catch _ => pure ()
     let results := c.results
     let codecsN := c.codecs
