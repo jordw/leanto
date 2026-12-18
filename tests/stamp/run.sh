@@ -14,7 +14,7 @@ fail() { echo "tests/stamp: $1" >&2; exit 1; }
 git -C "$root" worktree add -q --detach "$tmp/w" HEAD
 cd "$tmp/w"
 commit() { git add -A && git -c user.name=stamp-test -c user.email=stamp-test@example.com commit -q --allow-empty -m "$1"; }
-cp "$root/bin/stamp" bin/stamp
+cp "$root/bin/stamp" bin/stamp; cp "$root/bin/stamp-hash" bin/stamp-hash
 commit "the bin/stamp under test"
 base="$(bin/stamp tree)"
 
@@ -38,6 +38,32 @@ for f in templates/agents.md Leanto/Small/Core.lean bin/test lakefile.toml apps/
   git reset -q --hard HEAD~1
   [ "$(bin/stamp tree)" = "$base" ] || fail "reverting $f did not restore the hash"
 done
+# comments and blank lines: outside the hash, in every language; strings,
+# Lean doc comments and code that looks like a comment marker stay in it
+same() { # same <file> <text to append>: the hash does not move
+  printf '%s' "$2" >> "$1"; commit "comment in $1"
+  [ "$(bin/stamp tree)" = "$base" ] || fail "a comment or blank line in $1 changed the hash: $2"
+  git reset -q --hard HEAD~1; }
+moves() { # moves <file> <text to append>: the hash moves
+  printf '%s' "$2" >> "$1"; commit "code in $1"
+  [ "$(bin/stamp tree)" != "$base" ] || fail "an edit to $1 did not change the hash: $2"
+  git reset -q --hard HEAD~1; }
+same Leanto/Small/Core.lean $'\n-- a note\n\n/-! a module note -/\n/- a block\n /- nested -/ -/\n'
+moves Leanto/Small/Core.lean $'\n/-- a doc comment -/\ndef stampProbe : String := "x"\n'
+moves Leanto/Small/Core.lean $'\ndef stampProbe : String := "-- not a comment"\n'
+same runtime/ts/runtime.ts $'\n// a note\n/* a block */\n'
+moves runtime/ts/runtime.ts $'\nconst stampProbe = "// not a comment";\n'
+same runtime/rs/rt.rs $'\n// a note\n/// a doc note\n'
+moves runtime/rs/rt.rs $'\nconst STAMP_PROBE: &str = r#"// not a comment"#;\n'
+same runtime/java/leanto/rt/Rt.java $'\n// a note\n'
+same runtime/go/rt/rt.go $'\n// a note\n'
+same runtime/py/leanto_rt/__init__.py $'\n# a note\n'
+moves runtime/py/leanto_rt/__init__.py $'\nSTAMP_PROBE = "# not a comment"\n'
+same runtime/rb/lib/leanto/runtime.rb $'\n# a note\n'
+same bin/test $'\n# a note\n'
+moves bin/test $'\necho "# not a comment" > /dev/null\n'
+moves bin/test $'\ncat <<EOF > /dev/null\n# a heredoc line\nEOF\n'
+
 # clean: an untracked file no lane can read (a top-level name git does not track:
 # a personal notes file, a tool's cache dir) keeps the tree clean; one inside a
 # tracked directory (a lane could pick it up) and a modified tracked file do not
@@ -76,4 +102,4 @@ done
 [ "$(bin/stamp lanekey ts s)" != "$(bin/stamp lanekey ts t)" ] || fail "the salt does not change the key"
 [ "$(keys)" = "$k0" ] || fail "reverting did not restore the keys"
 
-echo "bin/stamp: prose is outside the hash, everything a lane reads is in it; clean refuses what a lane can read"
+echo "bin/stamp: prose and comments are outside the hash, everything a lane reads is in it; clean refuses what a lane can read"

@@ -4,8 +4,10 @@
 # exactly this tree. bin/test writes it; CI (.github/workflows/test.yml) only
 # checks it, without building anything.
 #   bin/stamp tree     the input hash: the git tree of HEAD with .verified
-#                      and the prose no lane reads left out (so committing the
-#                      stamp, or editing a README, does not change it)
+#                      and the prose no lane reads left out, each file read
+#                      without its comments and blank lines (bin/stamp-hash),
+#                      so committing the stamp, editing a README or editing a
+#                      comment does not change it
 #   bin/stamp excluded the files `tree` leaves out besides .verified
 #   bin/stamp lanes    the lanes a stamp must list (bin/test's default run)
 #   bin/stamp clean    exit 0 if no lane can see a difference from HEAD: no
@@ -126,7 +128,7 @@ tree() {
   # $STAMP is always in the list, so xargs always has an argument
   { echo "$STAMP"; excluded; } | tr '\n' '\0' |
     GIT_INDEX_FILE="$d/index" xargs -0 git rm --cached -q --ignore-unmatch -- > /dev/null
-  GIT_INDEX_FILE="$d/index" git write-tree
+  "$root/bin/stamp-hash" "$(GIT_INDEX_FILE="$d/index" git write-tree)"
   rm -rf "$d"
 }
 
@@ -149,7 +151,7 @@ lanekey() {
   fi
   { echo "$STAMP"; excluded; for l in $drop; do echo "$l"; done; } | tr '\n' '\0' |
     GIT_INDEX_FILE="$d/index" xargs -0 git rm -r --cached -q --ignore-unmatch -- > /dev/null
-  t="$(GIT_INDEX_FILE="$d/index" git write-tree)"
+  t="$("$root/bin/stamp-hash" "$(GIT_INDEX_FILE="$d/index" git write-tree)")"
   rm -rf "$d"
   printf '%s %s %s\n' "$lane" "$t" "$salt" | git hash-object --stdin
 }
