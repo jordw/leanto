@@ -106,7 +106,7 @@ narrow() {
 UNREAD="tests/fuzz tests/release"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:
-# every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they
+# every *.md and *.svg, wherever they
 # are, so a document, a proposal or a logo never needs
 # a new stamp. Left IN the hash, on purpose: everything under tests/ (the
 # checks), templates/ (`leanto init` embeds them) and runtime/ (the source
@@ -116,7 +116,7 @@ UNREAD="tests/fuzz tests/release"
 # out of the hash loses nothing.
 excluded() {
   git ls-tree -r --name-only HEAD |
-    grep -E '\.(md|svg)$|^audit/.*\.(md|txt)$' |
+    grep -E '\.(md|svg)$' |
     grep -vE '^(tests|templates|runtime)/' || true
 }
 

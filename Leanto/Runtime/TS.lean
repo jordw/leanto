@@ -92,8 +92,7 @@ def intDiv (a b : Int) : Int :=
     else if 0 < b then q - 1
     else q + 1
 
-/-- `intDiv` equals Lean's `Int.ediv`, the `int_div` primitive. Proof from
-`docs/spikes/proofs-0.8/ModelRuntime.lean`: core's `Int.ediv_eq_tdiv` gives the
+/-- `intDiv` equals Lean's `Int.ediv`, the `int_div` primitive. Core's `Int.ediv_eq_tdiv` gives the
 correction in closed form, and the runtime's branch condition is the same
 proposition. -/
 theorem intDiv_correct (a b : Int) : intDiv a b = a / b := by

@@ -30,7 +30,6 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 | `Leanto/Small/` | what `leanto gen` runs. `Translate.lean` turns each Lean function into a core (`Core.lean`); `<Lang>Ops.lean` and `<Lang>Print.lean` give each language's operations and printer; `ToJS*.lean` and the `*OK` theorems prove the generated code against the core, checked by the kernel; `Json.lean` and `JsonText.lean` are the codecs, `Workflow.lean` the workflows, `Lib.lean` `Leanto.Map`, `Leanto.Set` and `Leanto.Key` |
 | `Leanto/Runtime/` | Lean models of each language's runtime; they quote `runtime/` verbatim |
 | `runtime/` | **legacy** reference runtimes (retired compiler, formerly published packages): not shipped and not authoritative — generated code carries the runtimes in `Leanto/Small/<lang>/`. Some models in `Leanto/Runtime/` still quote these verbatim; `tests/runtime-quotes/run.sh` checks the quotes are current |
-| `corpus/` | historical benchmarks and measurement reports (see its README); not part of `bin/test` and not a supported example |
 | `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `Small/`, the explorer); the root package is only `Leanto` and `leanto` |
 | `Small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
@@ -40,7 +39,6 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 | `tests/` | the lanes (`tests/lanes/`), the stamp check, and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `hardening/`, `links/`, `runtime-quotes/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `stamp` (the verification stamp, `.verified`), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
-| `audit/` | read-only reviews and their smallest reproducers ([audit/README.md](audit/README.md)); reports are outside the stamp hash, no untracked notes live there |
 
 ## The bar: `bin/test`
 
@@ -106,7 +104,7 @@ Commit it: `bin/test --verify --stamp` refuses a dirty tree up front and commits
 prints the `git commit` command. Committing the stamp does not change the
 hash, since it is left out; nor does editing prose that no lane reads: every `*.md` and `*.svg`
 file (the top-level documents, `docs/`, `proposals/*.md`, the
-READMEs) and the `audit/` reports (`bin/stamp excluded` lists them;
+READMEs) (`bin/stamp excluded` lists them;
 `tests/stamp/run.sh`, run on every push, checks the rule). Only code is
 hashed: `templates/` (`leanto init` embeds them), `runtime/` (the source
 the runtime models quote) and everything under `tests/` stay in. The prose that machines

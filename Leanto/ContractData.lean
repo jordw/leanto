@@ -153,8 +153,7 @@ structure FnContract where
   explored : Array ExploredRef := #[]
   deriving Inhabited, BEq, Repr
 
-/-- The translation line: always this, until a function's lowering has a
-translation proof (proposals/proofs-0.8.md). -/
+/-- The translation line's default (`gen` passes its own). -/
 def translation : String := "tested against Lean (conformance vectors)"
 
 /-- The function's own status: the strongest among the specs that constrain

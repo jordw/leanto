@@ -4,7 +4,7 @@ import Leanto.Runtime.FixedWidth
 /-!
 # Runtime/Ruby: the arithmetic core of `runtime/rb/lib/leanto/runtime.rb` equals Lean's
 
-Milestone M4 of proposals/proofs-0.8.md, for Ruby. Model-based, as
+Model-based, as
 Runtime/Python.lean: the host's operations are explicit *trusted* definitions
 (`HostRb*`, each marked `-- model:` and justified against the Ruby reference);
 every runtime function is transcribed line by line over them, its source

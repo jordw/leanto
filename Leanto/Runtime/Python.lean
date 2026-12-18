@@ -4,7 +4,7 @@ import Leanto.Runtime.FixedWidth
 /-!
 # Runtime/Python: the arithmetic core of `runtime/py/leanto_rt` equals Lean's
 
-Milestone M4 of proposals/proofs-0.8.md, for Python. Model-based: the host's
+Model-based: the host's
 operations are explicit *trusted* definitions (`HostPy*`, each marked
 `-- model:` and justified against the Python reference); every runtime
 function is transcribed line by line over them, its source quoted verbatim in

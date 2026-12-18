@@ -387,5 +387,4 @@ For security issues, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). The vendored VERINA benchmark keeps its own license
-(Apache-2.0, see [corpus/README.md](corpus/README.md)).
+[MIT](LICENSE).
