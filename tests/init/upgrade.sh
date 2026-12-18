@@ -99,4 +99,66 @@ specsum=$(cksum < "$h/logic/Specs/Shop.lean")
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Shop.lean")" ] || fail "upgrade changed Specs/Shop.lean"
 grep -q 'Specs/Shop.lean' "$t/new-shop.out" || { cat "$t/new-shop.out"; fail "upgrade does not report the host's own Specs/Shop.lean"; }
 
+echo "== upgrade: plain rerun of a newer init.sh upgrades a tag pin; a sha pin is kept with the command"
+h="$t/plainrerun"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && LEANTO_GIT_URL="file://$root" sh "$t/tag/init.sh" --yes --ref v0.7.3 --no-build) > "$t/old-plain.out" 2>&1 \
+  || { cat "$t/old-plain.out"; fail "v0.7.3 init (plain rerun host)"; }
+grep -qF 'rev = "v0.7.3"' "$h/logic/lakefile.toml" || fail "plain-rerun host does not pin the tag"
+head_sha=$(git rev-parse HEAD)
+(cd "$h" && LEANTO_GIT_URL="file://$root" LEANTO_INIT_REF="$head_sha" sh "$root/init.sh" --yes --no-build) > "$t/new-plain.out" 2>&1 \
+  || { cat "$t/new-plain.out"; fail "plain rerun upgrade"; }
+grep -q 'updated the leanto requirement' "$t/new-plain.out" || { cat "$t/new-plain.out"; fail "plain rerun did not rewrite the tag pin"; }
+grep -qF "rev = \"$head_sha\"" "$h/logic/lakefile.toml" || { cat "$h/logic/lakefile.toml"; fail "plain rerun did not pin the new ref"; }
+[ -x "$h/logic/bootstrap.sh" ] || fail "plain rerun did not run the new init (no bootstrap.sh)"
+before=$(cksum < "$h/logic/lakefile.toml")
+(cd "$h" && LEANTO_GIT_URL="file://$root" LEANTO_INIT_REF="$head_sha" sh "$root/init.sh" --yes --no-build) > "$t/new-plain2.out" 2>&1 \
+  || { cat "$t/new-plain2.out"; fail "plain rerun of a sha-pinned host"; }
+grep -q 'keeping your pinned leanto' "$t/new-plain2.out" || { cat "$t/new-plain2.out"; fail "sha-pinned plain rerun does not print the upgrade command"; }
+grep -qF 'sh init.sh --ref main' "$t/new-plain2.out" || fail "sha-pinned message lacks the exact upgrade command"
+[ "$before" = "$(cksum < "$h/logic/lakefile.toml")" ] || fail "plain rerun rewrote a sha pin"
+
+echo "== upgrade: specs/proofs in differently named libraries are detected and wired"
+h="$t/customlibs"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-custom.out" 2>&1 \
+  || { cat "$t/old-custom.out"; fail "v0.7.3 init (custom libs host)"; }
+mv "$h/logic/Specs" "$h/logic/Contracts"
+mv "$h/logic/Proofs" "$h/logic/ContractProofs"
+sed -i 's/import Specs\./import Contracts./' "$h/logic/ContractProofs/Logic.lean"
+sed -i 's/name = "Specs"/name = "Contracts"/; s/Specs\.+/Contracts.+/' "$h/logic/lakefile.toml"
+sed -i 's/name = "Proofs"/name = "ContractProofs"/; s/Proofs\.+/ContractProofs.+/' "$h/logic/lakefile.toml"
+sed -i 's/"Specs"/"Contracts"/; s/"Proofs"/"ContractProofs"/' "$h/logic/lakefile.toml"
+specsum=$(cksum < "$h/logic/Contracts/Logic.lean")
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/new-custom.out" 2>&1 \
+  || { cat "$t/new-custom.out"; fail "upgrade of the custom-libs host"; }
+[ "$specsum" = "$(cksum < "$h/logic/Contracts/Logic.lean")" ] || fail "upgrade changed the custom specs"
+grep -q 'build Logic Contracts ContractProofs' "$h/package.json" || { cat "$h/package.json"; fail "logic:gen does not build Contracts/ContractProofs"; }
+grep -qF -- '--proofs Contracts ContractProofs' "$h/package.json" || fail "logic:gen --proofs does not name the custom libs"
+grep -qF 'check Contracts proposals ContractProofs' "$h/package.json" || fail "logic:check does not name the custom dirs"
+grep -q 'name = "Specs"' "$h/logic/lakefile.toml" && fail "upgrade added an unused Specs library beside Contracts"
+(cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the custom-libs host"
+rm -rf "$h/src/logic"
+(cd "$h" && npm run logic:gen) > "$t/custom-bare.out" 2>&1 || { cat "$t/custom-bare.out"; fail "regeneration on the custom-libs host"; }
+[ -f "$h/src/logic/Logic.ts" ] || fail "regeneration did not recreate src/logic on the custom-libs host"
+grep -q 'discountNeverRaises' "$h/src/logic/Logic.ts" || fail "custom-libs gen lost the approved contracts"
+
+echo "== upgrade: obscure library names work via --specs/--proofs"
+h="$t/obscurelibs"; mkdir -p "$h/src"
+printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
+printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
+(cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-obscure.out" 2>&1 \
+  || { cat "$t/old-obscure.out"; fail "v0.7.3 init (obscure libs host)"; }
+mv "$h/logic/Specs" "$h/logic/LibA"; mv "$h/logic/Proofs" "$h/logic/LibB"
+sed -i 's/import Specs\./import LibA./' "$h/logic/LibB/Logic.lean"
+sed -i 's/name = "Specs"/name = "LibA"/; s/Specs\.+/LibA.+/' "$h/logic/lakefile.toml"
+sed -i 's/name = "Proofs"/name = "LibB"/; s/Proofs\.+/LibB.+/' "$h/logic/lakefile.toml"
+sed -i 's/"Specs"/"LibA"/; s/"Proofs"/"LibB"/' "$h/logic/lakefile.toml"
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --specs LibA --proofs LibB) > "$t/new-obscure.out" 2>&1 \
+  || { cat "$t/new-obscure.out"; fail "upgrade with --specs/--proofs"; }
+grep -qF -- '--proofs LibA LibB' "$h/package.json" || { cat "$h/package.json"; fail "--specs/--proofs not wired into logic:gen"; }
+(cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the obscure-libs host"
+
 echo "upgrade: v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"

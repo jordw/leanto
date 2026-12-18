@@ -2527,3 +2527,25 @@ packages, no registry jobs. runtime/ stays, because it is the reference the
 runtime models quote (320 `/- source: runtime/…` blocks) and that the small
 core's runtimes are checked against word for word; re-pointing those quotes
 at Leanto/Small's runtime files would let runtime/ go.
+
+- 2026-12-17 — Plain rerun upgrade (init): a newer `init.sh` rerun on a
+  host pinned to an older release tag now rewrites the requirement to
+  its own ref and says so (version-compare for tag-vs-tag; any tag pin
+  upgrades to a non-tag script ref). Commit/branch/path pins are kept
+  with the exact `--ref`/`--leanto-path` command printed. Covered by
+  `tests/init/upgrade.sh` (tag plain-rerun and sha-pin cases).
+- 2026-12-17 — Spec/proof libraries are detected, not assumed:
+  `leanto init` reads the host lakefile (names, glob roots) and scans
+  library roots for specs/proofs, falling back to `Specs`/`Proofs`
+  (created empty when nothing is found); `--specs`/`--proofs` override
+  by library name. Scripts, `bin/logic`, `gen --proofs` and `check`
+  all name the detected libraries/directories. Upgrade test covers
+  renamed and obscure library names end to end.
+- 2026-12-17 — include_str staleness: this Lake version does not
+  rebuild a module when a file it embeds changes, and `moreDeps`
+  (tried, all embedded files listed) does not feed module traces
+  either, so the hand list was reverted. Instead the build lane
+  touches each embedding source whose included file is newer than
+  its olean (list derived from `include_str` sites, so it cannot
+  rot). Bare `lake build` outside `bin/test` can still go stale;
+  revisit for 0.9 (e.g. a lakefile.lean custom target).

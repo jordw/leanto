@@ -56,6 +56,9 @@ def usage : String :=
   --go-module <path>           Go: generate a module of its own with this path (and a go.mod
                                in --out) instead of packages of the host's module (default
                                when go.mod is found: <its module path>/<out>, no go.mod)
+  --specs <lib>                the library holding your specs (default: detected
+                               from lakefile.toml, else Specs)
+  --proofs <lib>               the library holding their proofs (default: detected, else Proofs)
   --package <name>             Java: the generated classes' package (com.acme: com.acme.Logic;
                                default: pom.xml's groupId or build.gradle's group)
   --host <dir>                 the host project (default: the current directory, or its
@@ -210,6 +213,14 @@ structure Config where
   goOld : Option String := none
   /-- Java: `leanto gen --package` (empty: none). -/
   javaPackage : String := ""
+  /-- The specs library and its directory (detected from the host's
+  lakefile, or `--specs`); scripts and `check`/`gen --proofs` name it
+  instead of assuming `Specs`. -/
+  specsLib : String := "Specs"
+  specsDir : String := "Specs"
+  /-- The proofs library and its directory (as `specsLib`). -/
+  proofsLib : String := "Proofs"
+  proofsDir : String := "Proofs"
   source : Source
   force : Bool
   build : Bool
@@ -276,7 +287,7 @@ of both approved and proposed specs, then generate with
 `--proofs Specs Proofs`. -/
 def Config.genScript (c : Config) : String :=
   let b := c.boot c.gen
-  s!"{b} lake -d {shQuote c.dir} build {c.name} Specs Proofs && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts} --proofs Specs Proofs"
+  s!"{b} lake -d {shQuote c.dir} build {c.name} {c.specsLib} {c.proofsLib} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts} --proofs {c.specsLib} {c.proofsLib}"
 /-- Regeneration while a proof is being repaired: the rules only, no
 contract blocks. Never the committed output. -/
 def Config.genDevScript (c : Config) : String :=
@@ -284,7 +295,7 @@ def Config.genDevScript (c : Config) : String :=
   s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts}"
 def Config.checkScript (c : Config) : String :=
   let b := c.boot c.check
-  s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check Specs proposals Proofs"
+  s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check {c.specsDir} proposals {c.proofsDir}"
 /-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
 root (no `cd`, so file names are relative to it; the bootstrap pins the
 toolchain by environment). Its build output goes to stderr, so stdout
@@ -333,6 +344,7 @@ def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
   [("name", c.name), ("dir", c.dir), ("out", c.out), ("lang", c.lang), ("exe", c.exe),
    ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
+   ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang),
    ("lang_notes", c.notes srcLayout)]
 
@@ -435,7 +447,7 @@ def snippet (c : Config) (rel key snippet : String) (insert : String → Option 
 
 /-! ## lakefile.toml -/
 
-def libNames (c : Config) : String := s!"[\"{c.name}\", \"Specs\", \"Proposals\", \"Proofs\"]"
+def libNames (c : Config) : String := s!"[\"{c.name}\", \"{c.specsLib}\", \"Proposals\", \"{c.proofsLib}\"]"
 
 /-- Create `lakefile.toml`, or complete one that requires leanto but has
 no libraries yet (as `init.sh` writes it). -/
@@ -453,12 +465,14 @@ def lakefile (c : Config) : M Unit := do
   if !(old.splitOn "name = \"leanto\"").length > 1 then
     keep rel "it does not require leanto"; return
   -- the libraries init wires, and the tables that declare them
-  let wanted : List (String × String) :=
-    [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n"),
-     ("Specs", "[[lean_lib]]\nname = \"Specs\"\nglobs = [\"Specs.+\"]\n"),
-     ("Proposals", "[[lean_lib]]\nname = \"Proposals\"\nglobs = [\"proposals.+\"]\n"),
-     ("Proofs", "[[lean_lib]]\nname = \"Proofs\"\nglobs = [\"Proofs.+\"]\n")]
   let hasLib (n : String) := (old.splitOn s!"[[lean_lib]]\nname = \"{n}\"").length > 1
+  let libEntry (n dir : String) : List (String × String) :=
+    if hasLib n then [] else [(n, s!"[[lean_lib]]\nname = \"{n}\"\nglobs = [\"{dir}.+\"]\n")]
+  let wanted : List (String × String) :=
+    [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n")] ++
+    libEntry c.specsLib c.specsDir ++
+    [("Proposals", "[[lean_lib]]\nname = \"Proposals\"\nglobs = [\"proposals.+\"]\n")] ++
+    libEntry c.proofsLib c.proofsDir
   let missing := wanted.filter fun (n, _) => !hasLib n
   -- default targets: a single-line `defaultTargets = [...]` gains the
   -- missing libraries (keeping the host's own entries and order); with
@@ -480,7 +494,10 @@ def lakefile (c : Config) : M Unit := do
       | none => s!"defaultTargets = {libNames c}" :: lines
   let base := "\n".intercalate lines
   if created then
-    write p (base ++ (← c.render tLibs))
+    if c.specsLib == "Specs" && c.proofsLib == "Proofs" then
+      write p (base ++ (← c.render tLibs))
+    else
+      write p (base ++ "\n" ++ "\n".intercalate (wanted.map (·.2)))
     note "created" rel; return
   if missing.isEmpty && base == old then
     note "unchanged" rel; return
@@ -489,7 +506,7 @@ def lakefile (c : Config) : M Unit := do
   -- completing init.sh's bare require (every library missing) writes
   -- the same appended template a fresh lakefile gets, so the two
   -- bootstrap paths agree byte for byte (tests/init compares them)
-  if missing.length == wanted.length then
+  if missing.length == wanted.length && c.specsLib == "Specs" && c.proofsLib == "Proofs" then
     let sep := if base.endsWith "\n" then "" else "\n"
     write p (base ++ sep ++ (← c.render tLibs))
     note "completed" rel; return
@@ -856,6 +873,8 @@ def isModuleName (s : String) : Bool :=
 
 structure Opts where
   host : Option String := none
+  specs : Option String := none
+  proofs : Option String := none
   dir : Option String := none
   lang : Option String := none
   out : Option String := none
@@ -871,6 +890,8 @@ structure Opts where
 def parse : Opts → List String → Except String Opts
   | o, [] => .ok o
   | o, "--host" :: v :: r => parse { o with host := some v } r
+  | o, "--specs" :: v :: r => parse { o with specs := some v } r
+  | o, "--proofs" :: v :: r => parse { o with proofs := some v } r
   | o, "--dir" :: v :: r => parse { o with dir := some v } r
   | o, "--lang" :: v :: r => parse { o with lang := some v } r
   | o, "--out" :: v :: r => parse { o with out := some v } r
@@ -930,8 +951,67 @@ def configureGo (host : FilePath) (goModule : Option String) (name out : String)
     | _, _ => false
   return .ok (modPath ++ "/" ++ "/".intercalate comps, true, old)
 
+/-- The lean_libs of a lakefile.toml: (name, glob roots). -/
+def lakeLibsB (text : String) : List (String × List String) :=
+  (text.splitOn "[[lean_lib]]").drop 1 |>.filterMap fun b =>
+    let nm := tomlString b "name"
+    let roots := ((b.splitOn "globs").getD 1 "")
+      |>.foldl (fun acc c => if c == '"' then acc ++ [""] else if c == '[' || c == ']' then acc else acc) []
+    -- simpler: quoted strings on the globs line, roots before ".+"
+    let quoted := ((b.splitOn "\n").find? (·.contains "globs =") |>.getD "").splitOn "\""
+      |>.zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
+    let roots := quoted.map fun g => ((g.splitOn ".+").headD g)
+    nm.map (·, roots)
+
+/-- Does any .lean file directly in `dir` contain `needle`? -/
+def dirHasB (dir : FilePath) (needle : String) : IO Bool := do
+  try
+    let es ← dir.readDir
+    let mut found := false
+    for e in es do
+      if e.path.extension == some "lean" && !found then
+        let text ← IO.FS.readFile e.path
+        if text.contains needle then found := true
+    return found
+  catch _ => return false
+
+/-- Detect (specsLib, specsDir, proofsLib, proofsDir) from the host's
+lakefile + a contents scan, overridden by `--specs`/`--proofs`. -/
+def detectSpecLibsB (host : FilePath) (dir : String) (specsOpt proofsOpt : Option String) :
+    IO (String × String × String × String) := do
+  let text ← (readIfExists (host / dir / "lakefile.toml")).map (·.getD "")
+  let libs := lakeLibsB text
+  let byName (n : String) : Option (String × String) :=
+    (libs.find? (·.1 == n)).map fun (nm, roots) => (nm, roots.headD nm)
+  let rootHas (needle : String) (l : String × List String) : Bool :=
+    l.2.any (fun r => r.toLower.contains needle)
+  let mut specs : Option (String × String) :=
+    match specsOpt with
+    | some n => byName n |>.or (some (n, n))
+    | none => byName "Specs" |>.or ((libs.find? (rootHas "spec")).map fun (nm, roots) => (nm, roots.headD nm))
+  if specs.isNone then
+    for (nm, roots) in libs do
+      for r in roots do
+        if nm != "Leanto" && (← dirHasB (host / dir / r) ".Spec") then
+          specs := some (nm, r)
+          break
+  let mut proofs : Option (String × String) :=
+    match proofsOpt with
+    | some n => byName n |>.or (some (n, n))
+    | none => byName "Proofs" |>.or ((libs.find? (rootHas "proof")).map fun (nm, roots) => (nm, roots.headD nm))
+  if proofs.isNone then
+    for (nm, roots) in libs do
+      for r in roots do
+        if nm != "Leanto" && (← dirHasB (host / dir / r) (match specs with | some (s, _) => s!"import {s}" | none => "import Specs")) then
+          proofs := some (nm, r)
+          break
+  let (sl, sd) := specs.getD ("Specs", "Specs")
+  let (pl, pd) := proofs.getD ("Proofs", "Proofs")
+  return (sl, sd, pl, pd)
+
 /-- Resolve the options against the file system and what earlier runs
 remembered (an option given now wins). -/
+
 def configure (o : Opts) : IO (Except String Config) := do
   let cwd ← IO.currentDir
   let inLake ← hasLakefile cwd
@@ -956,7 +1036,7 @@ def configure (o : Opts) : IO (Except String Config) := do
     | none => pure {}
   let given : List (String × Option String) :=
     [("lang", o.lang), ("out", o.out), ("name", o.name), ("ts-imports", o.tsImports),
-     ("go-module", o.goModule), ("package", o.javaPackage)]
+     ("go-module", o.goModule), ("package", o.javaPackage), ("specs", o.specs), ("proofs", o.proofs)]
   let options := given.foldl (fun acc (k, v) => match v with
     | some v => (acc.filter (·.1 != k)).push (k, v)
     | none => acc) memory.options
@@ -1019,9 +1099,11 @@ def configure (o : Opts) : IO (Except String Config) := do
       match ← branchCommit url o.ref with
       | some sha => pure (.git url sha (some o.ref))
       | none => pure (.git url o.ref)
+  let (specsLib, specsDir, proofsLib, proofsDir) ←
+    detectSpecLibsB host dir (opt "specs") (opt "proofs")
   return .ok {
     host, dir, lang, name, tsImports, force := o.force, build := o.build, out
-    goModule, goInHost, goOld, javaPackage, source, memory, options }
+    goModule, goInHost, goOld, javaPackage, specsLib, specsDir, proofsLib, proofsDir, source, memory, options }
 
 /-! ## Running it -/
 
@@ -1102,7 +1184,7 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
     (if built then "" else s!"  - Build and generate: {c.gen}\n") ++
     s!"  - Use the generated code: {use}\n" ++
     s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
-    s!"  - State what must hold in {d}/Specs/{c.name}.lean, prove it in {d}/Proofs/{c.name}.lean; `{c.check}` checks.\n" ++
+    s!"  - State what must hold in {d}/{c.specsDir}/{c.name}.lean, prove it in {d}/{c.proofsDir}/{c.name}.lean; `{c.check}` checks.\n" ++
     s!"  - Expected values for your tests, from Lean: `{c.eval} '<expr>' [<arg.json>...]` prints the value as JSON\n" ++
     s!"    (the generated codecs read it). Guide: \"Golden tests\".\n" ++
     s!"  - In VS Code, install the \"Lean 4\" extension and open {d}/ to see errors and proof goals as you type.\n" ++

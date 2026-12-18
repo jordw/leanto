@@ -122,10 +122,14 @@ Regenerate every generated tree and review the diff (see
 
 ### Upgrading from 0.7
 
-Run `./init.sh --ref main` (or `--leanto-path <new checkout>`) in the
-project: it updates the leanto requirement, adds the `Proposals`
-library, `logic/bootstrap.sh` and the skill, and updates the scripts
-it wrote. Your Lean sources, specs and proofs are kept byte for byte;
+Run the 0.8 `init.sh` in the project (a plain rerun upgrades a host
+pinned to `v0.7.3` by tag automatically; a host pinned by commit or
+path is kept, and init prints the exact `--ref v0.8.0` /
+`--leanto-path` command to upgrade): it updates the leanto
+requirement to the script's release, adds the `Proposals` library,
+`logic/bootstrap.sh` and the skill, and updates the scripts it wrote.
+Spec and proof libraries with other names are detected from the
+lakefile (or named with `--specs`/`--proofs`). Your Lean sources, specs and proofs are kept byte for byte;
 starter example files are only written for new projects. Then run
 `logic:gen`/`bin/logic gen` into a fresh output directory, review the
 diff (signatures changed as listed under Breaking), update host call

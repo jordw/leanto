@@ -17,7 +17,7 @@
 # it builds wherever that layout exists; an absolute one draws a warning),
 # --force (replace these two files if they differ).
 set -eu
-ref=v0.7.3                          # the release this script belongs to
+ref=${LEANTO_INIT_REF:-v0.7.3}       # the release this script belongs to (LEANTO_INIT_REF overrides, for tests/mirrors)
 toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
 dir=logic yes=false force=false path= prev= ref_given=false
 for a in "$@"; do
@@ -141,6 +141,35 @@ require_src() {
       "# again, or put a tag or commit here and run \`lake update leanto\`." "rev = \"$sha\""
   else printf '%s\n' "git = \"$url\"" "rev = \"$ref\""; fi
 }
+# Plain rerun of a newer init.sh: if the host pins leanto by an older
+# release tag, that is an upgrade waiting to happen -- rewrite to this
+# script's ref (below). A sha/branch/path pin is left alone, with the
+# upgrade command printed. Only a release-tag rev counts as older.
+existing_rev=$(awk '/name = "leanto"/ { f = 1; next } /^\[/ { f = 0 } f && /^rev = "/ { sub(/rev = "/, ""); sub(/"$/, ""); print; exit }' "$dir/lakefile.toml" 2>/dev/null)
+ver_lt() { # ver_lt <a> <b>: a < b as dotted numerics (tags vX.Y.Z)
+  a1=$(echo "$1" | cut -d. -f1 | tr -d v); a2=$(echo "$1" | cut -d. -f2); a3=$(echo "$1" | cut -d. -f3)
+  b1=$(echo "$2" | cut -d. -f1 | tr -d v); b2=$(echo "$2" | cut -d. -f2); b3=$(echo "$2" | cut -d. -f3)
+  [ "$a1" -lt "$b1" ] && return 0; [ "$a1" -gt "$b1" ] && return 1
+  [ "$a2" -lt "$b2" ] && return 0; [ "$a2" -gt "$b2" ] && return 1
+  [ "$a3" -lt "$b3" ] && return 0; return 1
+}
+upgrade_wanted() {
+  case "$existing_rev" in
+    v[0-9]*.[0-9]*.[0-9]*)
+      case "$ref" in
+        v[0-9]*.[0-9]*.[0-9]*) ver_lt "$existing_rev" "$ref" ;;
+        *) [ "$existing_rev" != "$ref" ] ;;
+      esac ;;
+    *) return 1 ;;
+  esac
+}
+if [ -f "$dir/lakefile.toml" ] && [ -n "$existing_rev" ] && ! upgrade_wanted && ! [ -n "$path" ] && ! $ref_given; then
+  case "$existing_rev" in
+    v[0-9]*.[0-9]*.[0-9]*) ;;
+    *) echo "init.sh: keeping your pinned leanto (rev = $existing_rev); to upgrade: sh init.sh --ref main (or --leanto-path <checkout>)" ;;
+  esac
+fi
+
 pkg=$(basename "$dir" | tr -c 'A-Za-z0-9\n' '_')
 if [ -f "$dir/lean-toolchain" ] && [ "$(cat "$dir/lean-toolchain")" != "$toolchain" ] && ! $force; then
   die "$dir/lean-toolchain says $(cat "$dir/lean-toolchain"), leanto needs $toolchain (--force replaces it)"
@@ -153,7 +182,7 @@ rewrote_require=false
 if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.toml"; then
   src=$(require_src)
   printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
-elif [ -n "$path" ] || { $ref_given && grep -Eq 'rev = "v[0-9]+\.[0-9]+\.[0-9]+"' "$dir/lakefile.toml"; }; then
+elif [ -n "$path" ] || $ref_given || upgrade_wanted; then
   # an explicit --ref/--leanto-path on an existing host is an upgrade:
   # point its [[require]] at the requested leanto (a plain rerun keeps
   # the host's pin). Without this the old leanto-init would run again.
