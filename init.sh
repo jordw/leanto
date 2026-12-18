@@ -145,7 +145,7 @@ require_src() {
 # release tag, that is an upgrade waiting to happen -- rewrite to this
 # script's ref (below). A sha/branch/path pin is left alone, with the
 # upgrade command printed. Only a release-tag rev counts as older.
-existing_rev=$(awk '/name = "leanto"/ { f = 1; next } /^\[/ { f = 0 } f && /^rev = "/ { sub(/rev = "/, ""); sub(/"$/, ""); print; exit }' "$dir/lakefile.toml" 2>/dev/null)
+existing_rev=$(awk '/name = "leanto"/ { f = 1; next } /^\[/ { f = 0 } f && /^rev = "/ { sub(/rev = "/, ""); sub(/"$/, ""); print; exit }' "$dir/lakefile.toml" 2>/dev/null || true)
 ver_lt() { # ver_lt <a> <b>: a < b as dotted numerics (tags vX.Y.Z)
   a1=$(echo "$1" | cut -d. -f1 | tr -d v); a2=$(echo "$1" | cut -d. -f2); a3=$(echo "$1" | cut -d. -f3)
   b1=$(echo "$2" | cut -d. -f1 | tr -d v); b2=$(echo "$2" | cut -d. -f2); b3=$(echo "$2" | cut -d. -f3)
@@ -153,6 +153,9 @@ ver_lt() { # ver_lt <a> <b>: a < b as dotted numerics (tags vX.Y.Z)
   [ "$a2" -lt "$b2" ] && return 0; [ "$a2" -gt "$b2" ] && return 1
   [ "$a3" -lt "$b3" ] && return 0; return 1
 }
+# an explicit --ref moves a release-tag pin; a sha or branch-commit pin is
+# the host's choice and stays (tests/init: "rewrote an existing lakefile")
+tag_pinned() { case "$existing_rev" in v[0-9]*.[0-9]*.[0-9]*) return 0 ;; *) return 1 ;; esac; }
 upgrade_wanted() {
   case "$existing_rev" in
     v[0-9]*.[0-9]*.[0-9]*)
@@ -182,7 +185,7 @@ rewrote_require=false
 if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.toml"; then
   src=$(require_src)
   printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
-elif [ -n "$path" ] || $ref_given || upgrade_wanted; then
+elif [ -n "$path" ] || upgrade_wanted || { $ref_given && tag_pinned; }; then
   # an explicit --ref/--leanto-path on an existing host is an upgrade:
   # point its [[require]] at the requested leanto (a plain rerun keeps
   # the host's pin). Without this the old leanto-init would run again.
