@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -17,7 +17,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # NegativeJson then Pricing then NegativeJson again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="Builtins Trial Lists NatRecursion Foldr Unions"
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns"
 pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"

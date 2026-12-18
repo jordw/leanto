@@ -48,6 +48,29 @@ partial def norm (e : Expr) : Expr :=
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
 
+/-- `e` with every non-recursive `let` of function type (not a Prop) substituted
+into its body, and every application of a lambda beta-reduced, at every
+depth, under binders too. Zeta and beta are definitional, so the kernel
+proofs are unaffected; a let-bound function (`let f := fun …; …`, or a
+partial application `let g := h x`) then reaches `view` either as the lambda
+itself (when passed straight to a library function) or inlined at its call
+sites. A `let` of Prop type is left alone: it is a proof, not a function. -/
+partial def zeta : Expr → MetaM Expr
+  | .letE n ty v b d => do
+    let v' ← zeta v
+    let t ← whnf ty
+    if !d && t.isForall && !(← isProp ty) then zeta (b.instantiate1 v')
+    else if !d && (t.isSort || ty.isConstOf ``String.Slice) then zeta (b.instantiate1 v')
+    else return .letE n (← zeta ty) v' (← zeta b) d
+  | .app f a => do
+    let e := Expr.app (← zeta f) (← zeta a)
+    if e.getAppFn.isLambda then zeta e.headBeta else return e
+  | .lam n ty b bi => return .lam n (← zeta ty) (← zeta b) bi
+  | .forallE n ty b bi => return .forallE n (← zeta ty) (← zeta b) bi
+  | .proj t i s => return .proj t i (← zeta s)
+  | .mdata _ s => zeta s
+  | e => return e
+
 /-- A type without `Id`, which `do` leaves around it. -/
 partial def noId (t : Expr) : Expr := t.replace fun
   | .app (.const ``Id _) a => some (noId a)
@@ -798,7 +821,7 @@ def argNames (c : Name) (n : Nat) : MetaM (List Name) := do
 
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
-  let e := norm (← instantiateMVars e)
+  let e := ← zeta (norm (← instantiateMVars e))
   if let some (_, x) := ρ.find? (·.1 == e) then return .var x
   regTy (← inferType e)
   if let some (e', _) ← toSparse? e then return ← gen ρ e'
@@ -1111,7 +1134,7 @@ def smaller (t : Expr) : MetaM Expr := do
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
-  let e := norm (← instantiateMVars e)
+  let e := ← zeta (norm (← instantiateMVars e))
   let ve ← mkEnc e
   -- `e` through its equation `h : e = e'`
   let through (e' h : Expr) : MetaM Expr := do
