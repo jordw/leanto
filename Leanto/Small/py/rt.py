@@ -226,7 +226,7 @@ def bad_array(x: Any, bad: Callable[[Any], bool]) -> bool:
     return any(map(bad, xs))
 
 
-def bad_list(x: Any, bad: Callable[[Any], bool]) -> bool:
+def bad_list[A](x: List[A] | None, bad: Callable[[A], bool]) -> bool:
     while x is not None:
         if type(x) is not tuple:
             return True

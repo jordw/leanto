@@ -18,12 +18,7 @@ structure Bag where
   | none => 0
   | some ys => ys.foldl (· + ·) 0
 
-structure Shifted where
-  n : Nat
-  rest : List Nat
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
-
-@[leanto] def shifted (xs : List Shifted) : List Nat :=
-  xs.flatMap (fun s => s.rest.map (· + s.n))
+@[leanto] def shifted (xs : List (Nat × List Nat)) : List Nat :=
+  xs.flatMap (fun p => p.2.map (· + p.1))
 
 end Small.Fixtures.Lists
