@@ -122,6 +122,18 @@ assert _bag.label == "y" and tuple(_bag.items) == (4, 5)
 assert ops.shifted(((10, (1, 2)), (100, (3,)))) == (11, 12, 103)
 assert ops.shifted(()) == ()
 assert ops.sum_opt((1, 2)) == 3 and ops.sum_opt(None) == 0
+assert ops.cmd_size(ops.CmdLogin(sessions=("a", "b"))) == 2
+assert ops.cmd_size(ops.CmdLogin(sessions=None)) == 0
+assert ops.cmd_size(ops.CmdPing()) == 1
+assert ops.cmd_size(ops.CmdStore(inner=ops.Inner(tags=("x", "y"), n=2))) == 4
+assert type(ops.cmd_of(0)) is ops.CmdPing
+_c5 = ops.cmd_of(5)
+assert type(_c5) is ops.CmdLogin and tuple(_c5.sessions) == ("a", "b")
+_in = ops.inner_of(("t",), 3)
+assert tuple(_in.tags) == ("t",) and _in.n == 3
+_wc = ops.wrap_cmd(ops.Inner(tags=("x",), n=2))
+assert type(_wc) is ops.CmdStore and tuple(_wc.inner.tags) == ("x",) and _wc.inner.n == 2
+assert ops.cmd_total(ops.CmdPing()) == 4
 
 
 def v(s: str) -> Any:

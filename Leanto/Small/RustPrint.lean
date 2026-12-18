@@ -939,9 +939,11 @@ def mirrorConvDeclRs (st : St) (all : List Ty) (mirrors : List String) (l : Stri
         "}", ""]
     | .union =>
       let fh := ti.ctors.map fun (cn, fs) =>
-        s!"        {nm}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {nm}Core::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toCoreERs st all mirrors ft (safe f)}") } }"
+        if fs.isEmpty then s!"        {nm}::{variantName cn} => {nm}Core::{variantName cn},"
+        else s!"        {nm}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {nm}Core::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toCoreERs st all mirrors ft (safe f)}") } },"
       let fc := ti.ctors.map fun (cn, fs) =>
-        s!"        {nm}Core::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {nm}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toHostERs st all mirrors ft (safe f)}") } }"
+        if fs.isEmpty then s!"        {nm}Core::{variantName cn} => {nm}::{variantName cn},"
+        else s!"        {nm}Core::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {nm}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toHostERs st all mirrors ft (safe f)}") } },"
       [s!"fn {un}FromHost(v: {nm}) -> {nm}Core \{",
         "    match v {"] ++ fh ++
         ["    }", "}", "",

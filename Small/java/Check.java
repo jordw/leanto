@@ -255,6 +255,16 @@ public final class Check {
     if (!Ops.shifted(List.of(new Rt.Pair<>(n(10), List.of(n(1), n(2))), new Rt.Pair<>(n(100), List.of(n(3))))).equals(List.of(n(11), n(12), n(103)))) throw new AssertionError("shifted");
     if (!Ops.shifted(List.of()).isEmpty()) throw new AssertionError("shifted empty");
     if (!Ops.sumOpt(List.of(n(1), n(2))).equals(n(3)) || !Ops.sumOpt(null).equals(n(0))) throw new AssertionError("sumOpt");
+    if (!Ops.cmdSize(new Ops.Cmd.Login(List.of("a", "b"))).equals(n(2))) throw new AssertionError("cmdSize login");
+    if (!Ops.cmdSize(new Ops.Cmd.Login(null)).equals(n(0))) throw new AssertionError("cmdSize login none");
+    if (!Ops.cmdSize(new Ops.Cmd.Ping()).equals(n(1))) throw new AssertionError("cmdSize ping");
+    if (!Ops.cmdSize(new Ops.Cmd.Store(new Ops.Inner(List.of("x", "y"), n(2)))).equals(n(4))) throw new AssertionError("cmdSize store");
+    if (!(Ops.cmdOf(n(0)) instanceof Ops.Cmd.Ping)) throw new AssertionError("cmdOf 0");
+    if (!(Ops.cmdOf(n(5)) instanceof Ops.Cmd.Login c5) || !c5.sessions().equals(List.of("a", "b"))) throw new AssertionError("cmdOf 5");
+    var inn = Ops.innerOf(List.of("t"), n(3));
+    if (!inn.tags().equals(List.of("t")) || !inn.n().equals(n(3))) throw new AssertionError("innerOf");
+    if (!(Ops.wrapCmd(new Ops.Inner(List.of("x"), n(2))) instanceof Ops.Cmd.Store wc) || !wc.inner().tags().equals(List.of("x")) || !wc.inner().n().equals(n(2))) throw new AssertionError("wrapCmd");
+    if (!Ops.cmdTotal(new Ops.Cmd.Ping()).equals(n(4))) throw new AssertionError("cmdTotal");
 
     int before = bad;
     int n = 0;

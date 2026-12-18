@@ -1047,11 +1047,11 @@ def mirrorConvDeclGo (st : St) (all : List Ty) (mirrors : List String) (l : Stri
         "}", ""]
     | .union =>
       let fh := ti.ctors.flatMap fun (cn, fs) =>
-        [s!"\tcase {nm}{cn}:",
-          s!"\t\treturn {nm}Core{cn}\{{", ".intercalate (fs.map fun (f, ft) => s!"{exported f}: {toCoreEGo st all mirrors ft (s!"v.{exported f}")}")}}"]
+        [s!"\tcase {nm}{exported cn}:",
+          s!"\t\treturn {nm}Core{exported cn}\{{", ".intercalate (fs.map fun (f, ft) => s!"{exported f}: {toCoreEGo st all mirrors ft (s!"v.{exported f}")}")}}"]
       let fc := ti.ctors.flatMap fun (cn, fs) =>
-        [s!"\tcase {nm}Core{cn}:",
-          s!"\t\treturn {nm}{cn}\{{", ".intercalate (fs.map fun (f, ft) => s!"{exported f}: {toHostEGo st all mirrors ft (s!"v.{exported f}")}")}}"]
+        [s!"\tcase {nm}Core{exported cn}:",
+          s!"\t\treturn {nm}{exported cn}\{{", ".intercalate (fs.map fun (f, ft) => s!"{exported f}: {toHostEGo st all mirrors ft (s!"v.{exported f}")}")}}"]
       [s!"func {un}FromHost(v {nm}) {nm}Core \{",
         "\tswitch v := v.(type) {"] ++ fh ++
         ["\t}", "\treturn nil", "}", "",
