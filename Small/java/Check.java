@@ -247,6 +247,14 @@ public final class Check {
       check(f + " " + as, got, list(row).get(2));
     }
     System.out.println(rows.size() - bad + " of " + rows.size() + " agree with Lean, " + names.size() + " functions");
+    // Lists fixture against Lean's answers (boundary wrappers are trusted code).
+    if (!Ops.totalBag(new Ops.Bag(List.of(n(1), n(2), n(3)), "x")).equals(n(6))) throw new AssertionError("totalBag");
+    if (!Ops.totalBag(new Ops.Bag(List.of(), "")).equals(n(0))) throw new AssertionError("totalBag empty");
+    var bag = Ops.bagOf(List.of(n(4), n(5)), "y");
+    if (!bag.label().equals("y") || !bag.items().equals(List.of(n(4), n(5)))) throw new AssertionError("bagOf");
+    if (!Ops.shifted(List.of(new Rt.Pair<>(n(10), List.of(n(1), n(2))), new Rt.Pair<>(n(100), List.of(n(3))))).equals(List.of(n(11), n(12), n(103)))) throw new AssertionError("shifted");
+    if (!Ops.shifted(List.of()).isEmpty()) throw new AssertionError("shifted empty");
+    if (!Ops.sumOpt(List.of(n(1), n(2))).equals(n(3)) || !Ops.sumOpt(null).equals(n(0))) throw new AssertionError("sumOpt");
 
     int before = bad;
     int n = 0;

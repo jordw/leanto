@@ -24,5 +24,18 @@ for (const [f, args, want] of rows) {
   const got = out((f === "churn" ? churn : (ops as any)[f] ?? (cart as any)[f])(...args.map((a: any, i: number) => A[f]![i]!(a)))); used.add(f);
   if (!isDeepStrictEqual(e(got), e(want)) && bad++ < 8) console.log("DIFF", f, JSON.stringify(args), "got", JSON.stringify(got), "Lean", JSON.stringify(want));
 }
+// Lists fixture (records with list fields, options of lists, tuples in
+// lists) against Lean's answers: the wrappers are trusted code, this is
+// their only check.
+{
+  const t = (ops as any).totalBag, b = (ops as any).bagOf, s = (ops as any).shifted, o = (ops as any).sumOpt;
+  if (t({ items: [1n, 2n, 3n], label: "x" }) !== 6n) throw new Error("totalBag");
+  if (t({ items: [], label: "" }) !== 0n) throw new Error("totalBag empty");
+  const bag = b([4n, 5n], "y");
+  if (bag.label !== "y" || bag.items.length !== 2 || bag.items[0] !== 4n || bag.items[1] !== 5n) throw new Error("bagOf");
+  if (JSON.stringify(s([[10n, [1n, 2n]], [100n, [3n]]])) !== JSON.stringify([11n, 12n, 103n])) throw new Error("shifted");
+  if (s([]).length !== 0) throw new Error("shifted empty");
+  if (o([1n, 2n]) !== 3n || o(null) !== 0n) throw new Error("sumOpt");
+}
 console.log(`${rows.length - bad} of ${rows.length} agree with Lean, ${used.size} functions`);
 if (bad > 0) process.exit(1);

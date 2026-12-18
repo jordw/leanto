@@ -82,6 +82,15 @@ ops.each do |f, as, want|
 end
 puts "#{ops.length - bad} of #{ops.length} agree with Lean, #{ops.map(&:first).uniq.length} functions"
 
+# Lists fixture against Lean's answers (boundary wrappers are trusted code).
+raise "totalBag" unless Ops.total_bag(Ops::Bag.new([1, 2, 3], "x")) == 6
+raise "totalBag empty" unless Ops.total_bag(Ops::Bag.new([], "")) == 0
+_bag = Ops.bag_of([4, 5], "y")
+raise "bagOf" unless _bag.label == "y" && _bag.items == [4, 5]
+raise "shifted" unless Ops.shifted([[10, [1, 2]], [100, [3]]]) == [11, 12, 103]
+raise "shifted empty" unless Ops.shifted([]) == []
+raise "sumOpt" unless Ops.sum_opt([1, 2]) == 3 && Ops.sum_opt(nil) == 0
+
 ver = ->(s) { Semver.version_parse(s) }
 n2 = ->(m, f) { ->(a, b) { m.public_send(f, Integer(a), Integer(b)) } }
 s1 = ->(m, f) { ->(s) { m.public_send(f, s) } }

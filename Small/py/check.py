@@ -114,6 +114,15 @@ for f, args, want in rows:
     check(f"{f} {args}", got, want)
 print(f"{len(rows) - bad} of {len(rows)} agree with Lean, {len({r[0] for r in rows})} functions")
 
+# Lists fixture against Lean's answers (boundary wrappers are trusted code).
+assert ops.total_bag(ops.Bag(items=(1, 2, 3), label="x")) == 6
+assert ops.total_bag(ops.Bag(items=(), label="")) == 0
+_bag = ops.bag_of((4, 5), "y")
+assert _bag.label == "y" and tuple(_bag.items) == (4, 5)
+assert ops.shifted(((10, (1, 2)), (100, (3,)))) == (11, 12, 103)
+assert ops.shifted(()) == ()
+assert ops.sum_opt((1, 2)) == 3 and ops.sum_opt(None) == 0
+
 
 def v(s: str) -> Any:
     return semver.version_parse(s)

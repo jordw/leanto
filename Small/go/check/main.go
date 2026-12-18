@@ -337,6 +337,19 @@ func main() {
 	}
 	read(os.Args[2], &samples)
 	rows(opRows)
+	// Lists fixture against Lean's answers (boundary wrappers are trusted code).
+	{
+		nn := func(v uint64) rt.Nat { return rt.NatOf(v) }
+		if ops.TotalBag(ops.Bag{Items: []rt.Nat{nn(1), nn(2), nn(3)}, Label: "x"}) != nn(6) { panic("totalBag") }
+		if ops.TotalBag(ops.Bag{Items: []rt.Nat{}, Label: ""}) != nn(0) { panic("totalBag empty") }
+		bag := ops.BagOf([]rt.Nat{nn(4), nn(5)}, "y")
+		if bag.Label != "y" || len(bag.Items) != 2 || bag.Items[0] != nn(4) || bag.Items[1] != nn(5) { panic("bagOf") }
+		sh := ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{{A: nn(10), B: []rt.Nat{nn(1), nn(2)}}, {A: nn(100), B: []rt.Nat{nn(3)}}})
+		if len(sh) != 3 || sh[0] != nn(11) || sh[1] != nn(12) || sh[2] != nn(103) { panic("shifted") }
+		if len(ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{})) != 0 { panic("shifted empty") }
+		xs := []rt.Nat{nn(1), nn(2)}
+		if ops.SumOpt(&xs) != nn(3) || ops.SumOpt(nil) != nn(0) { panic("sumOpt") }
+	}
 	total = 0
 	rows(samples.Rows)
 	for _, r := range samples.Runs {

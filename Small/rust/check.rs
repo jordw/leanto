@@ -381,6 +381,20 @@ fn main() {
         t.check(&format!("{} {}", row[0], row[1]), op(text(&row[0]), items(&row[1])), &row[2]);
     }
     println!("{} of {} agree with Lean, {} functions", t.all - t.bad, t.all, names.len());
+    // Lists fixture against Lean's answers (boundary wrappers are trusted code).
+    {
+        use ops::*;
+        let n = |v: u64| Nat::from(v);
+        assert_eq!(total_bag(Bag { items: vec![n(1), n(2), n(3)], label: "x".to_string() }), n(6));
+        assert_eq!(total_bag(Bag { items: vec![], label: String::new() }), n(0));
+        let bag = bag_of(vec![n(4), n(5)], "y".to_string());
+        assert_eq!(bag.label, "y");
+        assert_eq!(bag.items, vec![n(4), n(5)]);
+        assert_eq!(shifted(vec![(n(10), vec![n(1), n(2)]), (n(100), vec![n(3)])]), vec![n(11), n(12), n(103)]);
+        assert!(shifted(vec![]).is_empty());
+        assert_eq!(sum_opt(Some(vec![n(1), n(2)])), n(3));
+        assert_eq!(sum_opt(None), n(0));
+    }
 
     let mut u = Tally { all: 0, bad: 0 };
     let data = read("samples");
