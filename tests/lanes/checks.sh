@@ -19,6 +19,8 @@ step "release.yml: workflow_dispatch cannot publish (tests/workflows/check_relea
 python tests/workflows/check_release_gates.py
 step "gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh)"
 bash tests/genout/run.sh "$S"
+step "gen refuses a user's file at a generated subdirectory path (tests/genout/foreign.sh)"
+bash tests/genout/foreign.sh "$S"
 step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
 v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
 sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null

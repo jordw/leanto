@@ -525,7 +525,13 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | none => byOut := byOut.push (out, files)
     progress "writing generated code..."
     for (out, files) in byOut do
-      Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
+      try
+        Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
+      catch e =>
+        -- a refusal (a file leanto did not write at a generated path, a
+        -- target that is not a regular file) is the user's to act on, not
+        -- an uncaught exception: name it and exit 1, nothing written yet
+        IO.eprintln s!"error: {mod}: {userError e.toString}"; return 1
     for line in proved do IO.eprintln line
     return 0
 
