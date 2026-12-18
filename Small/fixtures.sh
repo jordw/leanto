@@ -64,6 +64,7 @@ bash "$root/Small/Fixtures/Models/host-check.sh" "$out/gen" models_
 bash "$root/Small/Fixtures/Models/text-check.sh" "$out/gen" models_
 bash "$root/Small/Fixtures/Models/chain-check.sh" "$out"
 bash "$root/Small/Fixtures/Models/sibling-check.sh" "$out"
+bash "$root/Small/Fixtures/Models/tagged-check.sh" "$out"
 # models: A's gen refuses when B's file is missing, or differs from what this
 # leanto generates for B (its proof covers B's code; the reference to B's
 # file is sound only for that file)

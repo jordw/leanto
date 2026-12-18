@@ -220,10 +220,15 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
   let reached ← Leanto.Small.Schema.reachConsts roots
   let moduleOf (n : Name) : Name :=
     ((env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?).getD n
+  -- a type is not an operation, tagged `@[leanto]` or not: it comes through
+  -- its model's file, never makes a module of types that file
+  let isType (n : Name) : Bool := match env.find? n with
+    | some (.inductInfo _) => true
+    | _ => false
   let mut ops : List (Name × Name) := []
   for c in reached do
     match Leanto.declModel env c with
-    | some m => if m != own && Leanto.isPublic env c then ops := (m, c) :: ops
+    | some m => if m != own && Leanto.isPublic env c && !isType c then ops := (m, c) :: ops
     | none => pure ()
   let sigTypes (r : Name) : MetaM (Array Name) := do
     forallTelescope (← getConstInfo r).type fun xs res => do
@@ -242,7 +247,7 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
   let exported := Leanto.exportedDecls env
   let mut out : List DepInfo := []
   for m in models do
-    let mine := exported.toList.filter fun n => Leanto.declModel env n == some m
+    let mine := exported.toList.filter fun n => Leanto.declModel env n == some m && !isType n
     let opMods := ((ops.filter (·.1 == m)).map fun x => moduleOf x.2).eraseDups
     let mods := (mine.map moduleOf).eraseDups
     let pick (l : List Name) : Option Name := (l.toArray.qsort Name.lt)[0]?

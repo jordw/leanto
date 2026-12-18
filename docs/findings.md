@@ -2766,3 +2766,9 @@ of the model that has functions. A type that no exported function of its
 model mentions is in no generated file, and is refused with that reason.
 Test: Small/Fixtures/Models/sibling-check.sh (TypeScript type-checks, Rust
 compiles, gen in all six; the stray type refused).
+- Follow-up, same day: a type tagged `@[leanto]` itself (`@[leanto] structure
+  Session` in Owner/Data.lean) still failed when the consumer only read a
+  field: a tagged type is public, so it was counted as an operation, and its
+  file was chosen as the model's. Types are now never operations, in gen's
+  dependencies and in the schema's `dependencies` list. Test:
+  Small/Fixtures/Models/tagged-check.sh.

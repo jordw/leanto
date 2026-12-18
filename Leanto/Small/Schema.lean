@@ -217,7 +217,10 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
   let mut opDeps : List (Name × Name) := []
   for c in reached do
     match Leanto.declModel env c with
-    | some m => if m != own && Leanto.isPublic env c then opDeps := (m, c) :: opDeps
+    | some m =>
+      -- a tagged type is not an operation: it is a type the model takes
+      let isType := match env.find? c with | some (.inductInfo _) => true | _ => false
+      if m != own && Leanto.isPublic env c && !isType then opDeps := (m, c) :: opDeps
     | none => pure ()
   let mut tyModels : List Name := []
   for r in roots do
