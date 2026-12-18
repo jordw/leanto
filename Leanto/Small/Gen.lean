@@ -380,13 +380,13 @@ def cacheDir : IO System.FilePath := do
   return (← IO.getEnv "LEANTO_GEN_CACHE_DIR").map System.FilePath.mk |>.getD (".lake" / "leanto-gen-cache")
 
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
-def cacheKey (env : Environment) (mod : Name) (args : List String) (o : Opts) : IO (Option String) := do
+def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
+    IO (Option String) := do
   if (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
   -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
   -- is served only to another such gen, never to one the kernel checks
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
   if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
-  let sysroot ← findSysroot
   let exe ← IO.FS.readBinFile (← IO.appPath)
   let mut a : UInt64 := mixHash exe.hash exe.size.toUInt64
   let mut b : UInt64 := mixHash (hash Lean.githash) (hash (kernel :: toString mod :: args))
@@ -421,7 +421,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  let key ← cacheKey env mod args o
+  let key ← cacheKey sysroot env mod args o
   let dir ← cacheDir
   let file := key.map fun k => dir / (k ++ ".json")
   let hit : Option Cached ← match file with
