@@ -13,9 +13,16 @@ langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
-( for m in NegativeJson Pricing Builtins Trial Lists NatRecursion Foldr Unions NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & chain=$!
-gen Small.Fixtures.Names $(to names_) --no-codecs & names=$!
-wait $chain; wait $names
+# NegativeJson then Pricing then NegativeJson again into one directory (a
+# module's gen keeps the other's files); every other fixture into its own,
+# side by side (bin/slot bounds how many gens run at once)
+solo="Builtins Trial Lists NatRecursion Foldr Unions"
+pids=""
+( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
+gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
+for m in $solo; do gen Small.Fixtures.$m $(to "${m}_") & pids="$pids $!"; done
+st=0; for p in $pids; do wait $p || st=1; done
+[ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
   grep -q "Small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "Small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
     { echo "$l: the second module's gen removed the first's files"; exit 1; }
@@ -33,8 +40,13 @@ check() {
 }
 # sequentially: the two chains' checkers (mypy, cargo, javac) in parallel
 # can OOM the container silently (exit 1, no diagnostics)
-check ""
-check names_
+# each directory's compilers side by side; a failure names its directory
+pids=""
+for p in "" names_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+  (check "$p" > "$out/check-${p:-main}.log" 2>&1 || { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; exit 1; }) & pids="$pids $!"
+done
+st=0; for p in $pids; do wait $p || st=1; done
+[ $st = 0 ] || exit 1
 # foldr-shaped recursion rewrites (Foldr above); other non-tail list
 # recursion is still refused with the stack-safety message
 (cd dev && lake build -q Small.Fixtures.Refused) || exit 1
