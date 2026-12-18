@@ -432,6 +432,43 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
       b := mixHash h b
   return some s!"{a}-{b}"
 
+/-- The inductive types `t` mentions, transitively through constructors'
+field types (a public type with a private field exposes the private type). -/
+partial def sigTypes (t : Expr) (seen : Array Name := #[]) : MetaM (Array Name) := do
+  let mut out := seen
+  for c in t.getUsedConstants do
+    unless out.contains c do
+      out := out.push c
+      let some (.inductInfo iv) := (← getEnv).find? c | continue
+      for cn in iv.ctors do
+        let ct ← inferType (← mkConstWithFreshMVarLevels cn)
+        out ← forallTelescope ct fun ys _ => do
+          let mut acc := out
+          for y in ys do acc ← sigTypes (← inferType y) acc
+          return acc
+  return out
+
+/-- No private type in a public signature: each public root's parameters and
+result (transitively) must not mention a `@[leanto private]` or Lean-private
+type. The refusal names the function and the type. -/
+def checkPublicSigs (env : Environment) (roots : List Name) : IO (Except String Unit) :=
+  run1 env do
+    for r in roots do
+      unless Leanto.isPublic (← getEnv) r do continue
+      let bad ← forallTelescope (← getConstInfo r).type fun xs res => do
+        let mut tys : Array Name := #[]
+        for x in xs do
+          let t ← inferType x
+          unless (← isProp t) || t.isSort do tys ← sigTypes t tys
+        tys ← sigTypes res tys
+        let env ← getEnv
+        return tys.find? fun c =>
+          (match env.find? c with | some (.inductInfo _) => true | _ => false) &&
+            (Leanto.leantoAttr.getParam? env c == some true || isPrivateName c)
+      match bad with
+      | some c => throwError "{r}: its public signature mentions {c}, a private type (@[leanto private] or Lean-private): a public operation cannot expose a private type; make the type public or keep it out of the signature"
+      | none => pure ()
+
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : IO UInt32 := do
   let some (t, _) := targets.head? | return 2
@@ -457,6 +494,9 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
+  match ← checkPublicSigs env roots with
+  | .ok () => pure ()
+  | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
   -- asking for a schema is in the key, where its file's path was: an entry proved without
   -- one is never served to a gen that emits the schema, and the same schema is written
   -- wherever this gen names, on a hit too (from the cached public names)

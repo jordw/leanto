@@ -74,5 +74,11 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.M
 fi
 grep -q "calls Small.Fixtures.Models.B.helper, which is not part of Small.Fixtures.Models.B's public API" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
 grep -q "is a model: a folder of the Lean project" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
+# models: D's public operations expose private types; gen refuses each
+(cd "$root/dev" && lake build -q Small.Fixtures.Models.D.Private) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.D.Private --to ts --out "$out/gen/models-private" > "$out/models-private.log" 2>&1); then
+  echo "models-private: gen accepted a private type in a public signature"; exit 1
+fi
+grep -q "useHidden.*Hidden.*private type" "$out/models-private.log" || { cat "$out/models-private.log"; exit 1; }
 
 echo "fixtures: six languages generated and compiled"
