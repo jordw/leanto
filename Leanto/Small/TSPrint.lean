@@ -626,8 +626,10 @@ def mirrorDeclB (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo) 
     s!"export type {nm} =\n{"\n".intercalate cs};\n"
   | _ => ""
 
-/-- The TypeScript of a translated program. -/
-def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String := do
+/-- The TypeScript of a translated program, and each exported function's public name (here
+the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
+uses the same list. -/
+def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String × List (String × String × List String)) := do
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see the boundary section above)
   let isExp (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
@@ -709,7 +711,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
     let keptText := "\n".intercalate ((convEntriesB.filter (fun e => used.contains e.1)).map (·.2))
     used ++ (convEntriesB.map (·.1)).filter fun n => !used.contains n && (keptText.splitOn (n ++ "(")).length > 1) used0B
   out := out ++ "".intercalate ((convEntriesB.filter (fun e => usedB.contains e.1)).map (·.2))
-  return (if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out
+  return ((if (out.splitOn "rt.").length > 1 then s!"import * as rt from \"{runtime}\";\n\n" else "") ++ out,
+    (st.fns.toList.filter isExp).map fun f => (f.name, f.name, List.replicate f.sig.1.length "value"))
 
 /-! ## The theorem of each exported function, from Lean to TypeScript -/
 
@@ -798,7 +801,7 @@ elab "#small_ts " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   let st ← translateAll roots (small.forms.get (← getOptions))
   let t1 ← IO.monoMsNow
   let base := roots.head! ++ `module
-  let text ← moduleText st roots "./rt.ts"
+  let (text, _) ← moduleText st roots "./rt.ts"
   let t2 ← IO.monoMsNow
   proveAll base st false
   let t3 ← IO.monoMsNow
