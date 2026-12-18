@@ -9,6 +9,10 @@ d="$base/models-api"; rm -rf "$d"; mkdir -p "$d"
 norm() { grep -v '^⚠\|^warning:\|^Hint:\|^Note:\|^\[apply\]\|^$\|declared here' "$1" > "$1.clean" || true; }
 (cd /work/dev && lake build -q Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs)
 step "gen A (all six languages, with proofs) and print its api"
+for l in ts py rb go java rs; do
+  leanto gen Small.Fixtures.Models.B.Api --to $l --out "$d/$l" > "$d/b-$l.log" 2>&1 ||
+    { cat "$d/b-$l.log"; exit 1; }
+done
 leanto gen Small.Fixtures.Models.A.Api \
   --to ts --out "$d/ts" --to py --out "$d/py" --to rb --out "$d/rb" \
   --to go --out "$d/go" --to java --out "$d/java" --to rs --out "$d/rs" \

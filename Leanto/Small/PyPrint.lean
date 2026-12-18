@@ -785,6 +785,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
+  types := types.filter (!st.omitTypes.contains ·)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st data c mirrorNamesB
@@ -810,7 +811,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("_" ++ n ++ "_unchecked")) else (f, n)
   let convLinesB := convDeclsPy st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsPy st allTysB mirrorsB
   let mut out : List (List String) := []
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do pyHostType (← inferType x) mirrorNamesB

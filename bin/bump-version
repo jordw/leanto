@@ -49,7 +49,8 @@ docs/design.md
 proposals/*
 audit/*
 Fixtures/*
-tests/init/run.sh'
+tests/init/run.sh
+bin/verify-release'
 
 # Lines (leading blanks ignored) that must be in a file once it is bumped:
 # the versions leanto checks when it builds (Leanto/Host.lean,

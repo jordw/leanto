@@ -305,7 +305,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   -- the JSON codec internals (Leanto.Small.Json.* are types, not API):
   -- other helpers are already unexported functions, types should be too
   let isJson := (c.toString.splitOn ".").take 3 == ["Leanto", "Small", "Json"]
-  let exp := if !host && mirrors.contains c then "" else if isJson then "" else "export "
+  let exp := if isJson then "" else "export "
   match shapeOf ti with
   | .enum => return s!"{exp}type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"
   | .struct => return s!"{exp}interface {n} \{\n" ++ String.join (ctors.head!.2.map (s!"  {·};\n")) ++ "}\n"
@@ -660,7 +660,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   -- and those that only a body mentions
   for t in st.types do types ← userTypes t.lean types
   let mut out := ""
-  for c in types do
+  for c in types.filter (!st.omitTypes.contains ·) do
     let d ← declType st c mirrorNamesB
     unless d.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ d ++ "\n"
     if mirrorNamesB.contains c then
@@ -679,7 +679,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   let several (t : Ty) : Option String := do
     let .data l := t | none
     if deep 8 t then texts.lookup l else none
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     let sig ← lambdaTelescope f.lean fun xs b => do
       let ps ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsType (← inferType x) mirrorNamesB}"
@@ -691,7 +691,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"function {coreNameOf f.name}({psC}): {retC} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
+      out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {coreNameOf f.name}({psC}): {retC} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
       let toCoreName (ty : Ty) : String := match ty with
         | .data l => if mirrorsB.contains l then s!"__{shortOfB l}FromHost" else s!"__toCore{convKeyB ty}"
         | _ => s!"__toCore{convKeyB ty}"

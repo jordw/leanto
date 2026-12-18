@@ -58,6 +58,24 @@ for p in "" names_ models_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
 done
 st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || exit 1
+# models: a host passes one Decision (from B's API) into A's API, in all six
+# languages, and the answers agree with Lean's (Models/Answers.lean)
+bash "$root/Small/Fixtures/Models/host-check.sh" "$out/gen" models_
+# models: A's gen refuses when B's file is missing, or differs from what this
+# leanto generates for B (its proof covers B's code; the reference to B's
+# file is sound only for that file)
+rm -rf "$out/gen/models-missing"; mkdir -p "$out/gen/models-missing"
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.A.Api --to ts --out "$out/gen/models-missing" > "$out/models-missing.log" 2>&1); then
+  echo "models-missing: gen accepted A without B's file beside it"; exit 1
+fi
+grep -q "depends on Small.Fixtures.Models.B.Api" "$out/models-missing.log" && grep -q "is missing" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
+grep -q "is a model: a folder of the Lean project" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
+cp -r "$out/gen/models_ts" "$out/gen/models-tampered"
+echo "// tampered" >> "$out/gen/models-tampered/Small/Fixtures/Models/B/Api.ts"
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.A.Api --to ts --out "$out/gen/models-tampered" > "$out/models-tampered.log" 2>&1); then
+  echo "models-tampered: gen accepted a B file it did not generate"; exit 1
+fi
+grep -q "differs from what this leanto generates for Small.Fixtures.Models.B.Api" "$out/models-tampered.log" || { cat "$out/models-tampered.log"; exit 1; }
 # foldr-shaped recursion rewrites (Foldr above); other non-tail list
 # recursion is still refused with the stack-safety message
 (cd "$root/dev" && lake build -q Small.Fixtures.Refused) || exit 1

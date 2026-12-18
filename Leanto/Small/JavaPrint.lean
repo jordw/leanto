@@ -836,6 +836,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
+  types := types.filter (!st.omitTypes.contains ·)
   let typeNames := types.toList.map fun c => typeName c.getString!
   distinct "types" ([outer] ++ typeNames)
   let mut hidden := []
@@ -867,7 +868,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let convLinesB := convDeclsJava st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsJava st allTysB mirrorsB
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let mut numbers : List String := []
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
@@ -884,7 +885,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
         | some q => refuse s!"{(pub.lookup f.name).getD ""}: {p}" p q | none => []
       let some n := fns.lookup f.name | throw f.name
       match shared.lookup f.name with
-      | some shownAs => return [method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "private" n body]
+      | some shownAs => return [method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "public" n body]
       | none =>
         if wrappedB.contains f.name then
           -- the host's arguments converted (null refused where the type has no null), then
@@ -905,7 +906,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
           let pubN := (pubB.lookup f.name).getD n
           let psH := (ps.zip sigH.1).map fun (p, t) => s!"{t} {p}"
           let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner (conv ++ checksC ++ [s!"return {ret};"]) ++ ["}"]
-          return [wrapper, method "private" n body]
+          return [wrapper, method "public" n body]
         else return [if isRoot f then method "public" n (checks ++ body) else method "private" n body]
     match go.run {} with
     | .ok (t, s) => do

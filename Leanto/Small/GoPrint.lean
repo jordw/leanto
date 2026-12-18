@@ -1172,6 +1172,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
+  types := types.filter (!st.omitTypes.contains ·)
   let comment (ls : List String) : String := String.join ((goDocLists ls).map fun l => if l.isEmpty then "//\n" else s!"// {l}\n")
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st c mirrorNamesB
@@ -1184,13 +1185,13 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   for f in st.fns do
-    let n := if isRoot f && !wrappedB.contains f.name then exported f.name else uncap (camel f.name)
+    let n := if isRoot f && !wrappedB.contains f.name then exported f.name else if wrappedB.contains f.name then exported f.name ++ "Core" else uncap (camel f.name)
     fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2)) n)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
   let convLinesB := convDeclsGo st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsGo st allTysB mirrorsB
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do goHostType (← inferType x) mirrorNamesB

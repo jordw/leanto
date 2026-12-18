@@ -653,7 +653,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let types ← usedTypes st
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
-  let ds ← types.toList.mapM fun c => do
+  let ds ← (types.toList.filter (!st.omitTypes.contains ·)).mapM fun c => do
     let (d, ns) ← declType st modName data c mirrorNamesB
     if d.isEmpty then return (d, ns)
     let md := if mirrorNamesB.contains c then
@@ -676,7 +676,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mut shown : List (List String) := []
   let convLinesB := convDeclsRb st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRb st allTysB mirrorsB
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
     let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
@@ -714,7 +714,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     let doc := comment (← TS.fnDoc st roots f)
     match text.run {} with
     | .ok ([t], _) => if isRoot f then shown := shown ++ [doc ++ t] else hidden := hidden ++ [t]
-    | .ok (ts, _) => do shown := shown ++ (ts.drop 1).map (doc ++ ·); hidden := hidden ++ ts.take 1
+    | .ok (ts, _) => do shown := shown ++ ts.map (doc ++ ·)
     | .error e => throwError "{f.name}: {e}"
   let sep (ls : List (List String)) : List String := [""].intercalate ls
   let fnsText := ["class << self"] ++ inner (sep shown ++ (if hidden.isEmpty then [] else ["", "private", ""] ++ sep hidden)) ++ ["end"]

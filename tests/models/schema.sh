@@ -9,13 +9,17 @@ base="${1:?usage: bash tests/models/schema.sh <scratch>}"
 d="$base/models-schema"; rm -rf "$d"; mkdir -p "$d"
 (cd /work/dev && lake build -q Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs)
 proofs="--proofs Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs"
-step "gen A with --proofs and --emit-schema"
+step "gen B beside A, then A with --proofs and --emit-schema"
+leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/a" > "$d/ba.log" 2>&1 ||
+  { cat "$d/ba.log"; exit 1; }
 leanto gen Small.Fixtures.Models.A.Api --to ts --out "$d/a" $proofs --emit-schema "$d/a.json" > "$d/a.log" 2>&1 ||
   { cat "$d/a.log"; exit 1; }
 step "gen B with --proofs and --emit-schema"
 leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/b" $proofs --emit-schema "$d/b.json" > "$d/b.log" 2>&1 ||
   { cat "$d/b.log"; exit 1; }
 step "a gen-cache hit still writes the guarantees"
+leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/a2" > "$d/ba2.log" 2>&1 ||
+  { cat "$d/ba2.log"; exit 1; }
 leanto gen Small.Fixtures.Models.A.Api --to ts --out "$d/a2" $proofs --emit-schema "$d/a2.json" > "$d/a2.log" 2>&1 ||
   { cat "$d/a2.log"; exit 1; }
 python - "$d" <<'PY'

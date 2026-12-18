@@ -647,6 +647,14 @@ structure St where
   types : Array TyInfo := #[]
   /-- for the doc comments: what to say of a Lean function beside what its source does -/
   notes : List (Name × List String) := []
+  /-- Cross-model generation (models item 7): core functions (by their plain
+  names) and types (by their Lean names) owned by a dependency model, which
+  the printers omit -- the dependency's own file carries them, exported as
+  its core layer, and this model's file imports that file instead. -/
+  omitFns : List String := []
+  omitTypes : List Name := []
+  /-- The dependency models (model, module) this model's file imports. -/
+  deps : List (Name × Name) := []
 
 abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)

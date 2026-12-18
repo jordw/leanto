@@ -1068,6 +1068,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
+  types := types.filter (!st.omitTypes.contains ·)
   distinct "types" (types.toList.map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
@@ -1098,7 +1099,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
   let convEntriesB := convDeclsRs st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRs st allTysB mirrorsB
   let mut out : List (List String) := []
   let mut passes : List (String × List String) := []
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrorNamesB
@@ -1113,7 +1114,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
       let start := if fn.loop then live [] [] fn.body ++ fn.params else []
       let body ← stmts ⟨r, start⟩ c (if fn.loop then .round else .result) [] fn.body
       let body := if fn.loop then "loop {" :: inner body ++ ["}"] else body
-      return lines (call s!"{if isRoot f && !wrappedB.contains f.name then "pub " else ""}fn {(fns.lookup f.name).get!}" ps ++ s!" -> {text data r} \{") ++ inner body ++ ["}"]
+      return lines (call s!"{if isRoot f then "pub " else ""}fn {(fns.lookup f.name).get!}" ps ++ s!" -> {text data r} \{") ++ inner body ++ ["}"]
     if isRoot f then
       passes := passes ++ [(f.name,
         if wrappedB.contains f.name then

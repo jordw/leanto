@@ -131,6 +131,12 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
+  -- roots whose core is also public in the Ruby (wrapped, or shared with a
+  -- checked wrapper): the core layer other models call (models item 7)
+  let progB : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
+  let callsB := ((ToJS.toJS (TS.cfgOf st) progB).getD []).flatMap fun (_, fn) => fn.body.flatMap called
+  let sharedB : List String := (st.fns.toList.filter fun f =>
+    isExpB f && !wrappedB.contains f.name && callsB.contains f.name).map (·.name)
   let types ← usedTypes st
   let mut decls : List (List String) := []
   for c in types do
@@ -141,14 +147,20 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
       unless md.isEmpty do decls := decls ++ [md]
   let mut fns : List (List String) := []
   for (f, n) in pub do
-    let sig ← lambdaTelescope f.lean fun xs b => do
+    let sig : String ← lambdaTelescope f.lean fun xs b => do
       unless xs.size == f.params.length do throwError "{f.name}: {xs.size} arguments for {f.params.length} parameters"
       let ts ← xs.toList.mapM fun x => do inferType x
       let r ← inferType b
       let vars ← sigParams (r :: ts)
       let ps ← ts.mapM fun t => if wrappedB.contains f.name then sigHostType st ns t mirrorNamesB else sigType st ns t mirrorNamesB
       let rt ← if wrappedB.contains f.name then sigHostType st ns r mirrorNamesB else sigType st ns r mirrorNamesB
-      return s!"def self.{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate ps}) -> {rt}"
+      let core : List String ←
+        if wrappedB.contains f.name || sharedB.contains f.name then (do
+          let psC ← ts.mapM fun t => sigType st ns t mirrorNamesB
+          let rtC ← sigType st ns r mirrorNamesB
+          pure [s!"def self.unchecked_{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate psC}) -> {rtC}"])
+        else pure []
+      return "\n".intercalate (s!"def self.{n}: {brackets vars}{if vars.isEmpty then "" else " "}({", ".intercalate ps}) -> {rt}" :: core)
     fns := fns ++ [comment (← TS.fnDoc st roots f) ++ [sig]]
   let body := [["Rt: singleton(::Leanto::Rt)"]] ++ decls ++ [fns.flatten]
   let sep (ls : List (List String)) : List String := [""].intercalate (ls.filter (!·.isEmpty))
