@@ -34,7 +34,11 @@ structure DepInfo where
 public names), for checking its file on disk and naming its core layer. -/
 structure DepBuild where
   module : Name
+  /-- The model it is (for refusal messages). -/
+  model : Name := .anonymous
   results : List (Nat × List (String × String) × List (String × String × List String))
+  /-- Its own dependencies' builds: gen compares the whole closure with disk. -/
+  subs : List DepBuild := []
 
 structure Opts where
   /-- The name of the Go module that the packages are in. -/
@@ -236,29 +240,96 @@ def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
       ops := ((ops.filter fun x => x.2.1 == k.2).map fun x => x.2.2).eraseDups,
       types := ((tys.filter fun x => x.2.1 == k.2).map fun x => x.2.2).eraseDups }
 
-/-- Replace whole-word occurrences of `word` (as chars `w`) in `cs`. -/
-partial def replaceWordGo (w : List Char) (repl : List Char) : List Char → Bool → List Char → List Char
+/-- The characters of an identifier. -/
+def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
+
+/-- `cs` up to and including the end of the string, character or template
+literal that `close` ends (`cs` starts just after its opening quote), with
+backslash escapes; the rest after it. -/
+partial def skipQuoted (close : Char) (escapes : Bool) : List Char → List Char → List Char × List Char
+  | [], acc => (acc.reverse, [])
+  | '\\' :: c :: rest, acc => if escapes then skipQuoted close escapes rest (c :: '\\' :: acc)
+      else if '\\' == close then (('\\' :: acc).reverse, c :: rest)
+      else skipQuoted close escapes (c :: rest) ('\\' :: acc)
+  | c :: rest, acc => if c == close then ((c :: acc).reverse, rest) else skipQuoted close escapes rest (c :: acc)
+
+/-- `cs` up to the end of the line (not included), and the rest. -/
+def skipLine (cs : List Char) : List Char × List Char :=
+  (cs.takeWhile (· != '\n'), cs.dropWhile (· != '\n'))
+
+/-- `cs` through the closing `*/`, and the rest (`cs` starts after `/*`). -/
+partial def skipBlock : List Char → List Char → List Char × List Char
+  | [], acc => (acc.reverse, [])
+  | '*' :: '/' :: rest, acc => (('/' :: '*' :: acc).reverse, rest)
+  | c :: rest, acc => skipBlock rest (c :: acc)
+
+/-- Rewrite the identifiers of generated `code` text that `reps` names (an
+identifier token equal to a key, not right after `.` or `:`, so neither a
+member nor a path segment), in one pass. Strings, character and template
+literals and comments are copied unchanged: a Lean string that spells a
+dependency's name is data, and must reach the output as Lean has it. -/
+partial def rewriteIdents (code : String) (reps : Std.HashMap String String) :
+    List Char → Option Char → List Char → List Char
   | [], _, acc => acc.reverse
-  | cs@(c :: rest), prevW, acc =>
-    let isW (x : Char) : Bool := x.isAlphanum || x == '_'
-    let afterOk : Bool := match (cs.drop w.length).head? with
-      | some a => !isW a
-      | none => true
-    if !prevW && cs.take w.length == w && afterOk then
-      let lastW : Bool := match repl.getLast? with | some x => isW x | none => false
-      replaceWordGo w repl (cs.drop w.length) lastW (repl.reverse ++ acc)
-    else replaceWordGo w repl rest (isW c) (c :: acc)
+  | cs@(c :: rest), prev, acc =>
+    let slashComments := ["ts", "go", "rs", "java"].contains code
+    let hashComments := ["py", "rb"].contains code
+    let emit (lit rest' : List Char) : List Char :=
+      rewriteIdents code reps rest' (lit.getLast?.orElse fun _ => prev) (lit.reverse ++ acc)
+    match cs with
+    | '/' :: '/' :: _ => if slashComments then let (l, r) := skipLine cs; emit l r else rewriteIdents code reps rest (some c) (c :: acc)
+    | '/' :: '*' :: more => if slashComments then let (l, r) := skipBlock more ['*', '/']; emit l r else rewriteIdents code reps rest (some c) (c :: acc)
+    | '#' :: _ => if hashComments then let (l, r) := skipLine cs; emit l r else rewriteIdents code reps rest (some c) (c :: acc)
+    | '"' :: '"' :: '"' :: more =>
+      if code == "py" then
+        -- a triple-quoted string (a docstring): through the next `"""`
+        let rec go : List Char → List Char → List Char × List Char
+          | [], a => (a.reverse, [])
+          | '"' :: '"' :: '"' :: r, a => (('"' :: '"' :: '"' :: a).reverse, r)
+          | x :: r, a => go r (x :: a)
+        let (l, r) := go more ['"', '"', '"']; emit l r
+      else let (l, r) := skipQuoted '"' true rest ['"']; emit l r
+    | '"' :: _ => let (l, r) := skipQuoted '"' true rest ['"']; emit l r
+    | '`' :: _ =>
+      if code == "ts" || code == "go" then let (l, r) := skipQuoted '`' (code == "ts") rest ['`']; emit l r
+      else rewriteIdents code reps rest (some c) (c :: acc)
+    | '\'' :: _ =>
+      -- py/rb/ts strings; a Rust, Java or Go character literal (`'a'`,
+      -- `'\n'`); otherwise (a Rust lifetime) the quote alone
+      let isLit := ["py", "rb", "ts"].contains code || (match rest with
+        | '\\' :: _ => true
+        | _ :: '\'' :: _ => true
+        | _ => false)
+      if isLit then let (l, r) := skipQuoted '\'' true rest ['\'']; emit l r
+      else rewriteIdents code reps rest (some c) (c :: acc)
+    | _ =>
+      if identChar c && !(prev.map identChar).getD false then
+        let w := cs.takeWhile identChar
+        let after := cs.drop w.length
+        let word := String.ofList w
+        let member := prev == some '.' || prev == some ':'
+        match (if member || c.isDigit then none else reps[word]?) with
+        | some r => rewriteIdents code reps after (r.toList.getLast?) (r.toList.reverse ++ acc)
+        | none => rewriteIdents code reps after (w.getLast?) (w.reverse ++ acc)
+      else rewriteIdents code reps rest (some c) (c :: acc)
 
-/-- Replace whole-word occurrences of `word` in `text` by `repl` (a word
-boundary is a non-alphanumeric, non-underscore character on each side). -/
-def replaceWord (text word repl : String) : String :=
-  if word.isEmpty then text
-  else String.ofList (replaceWordGo word.toList repl.toList text.toList false [])
+/-- `text` with each occurrence of `path` that ends an identifier (the next
+character is not an identifier character) replaced by `repl`. -/
+partial def replacePath (text path repl : String) : String :=
+  let p := path.toList
+  let rec go : List Char → List Char → List Char
+    | [], acc => acc.reverse
+    | cs@(c :: rest), acc =>
+      if cs.take p.length == p && !((cs.drop p.length).head?.map identChar).getD false then
+        go (cs.drop p.length) (repl.toList.reverse ++ acc)
+      else go rest (c :: acc)
+  if p.isEmpty then text else String.ofList (go text.toList [])
 
-/-- Apply (word, replacement) pairs, longest words first. -/
-def applyReplaces (text : String) (reps : List (String × String)) : String :=
-  let reps := reps.mergeSort fun a b => a.1.length ≥ b.1.length
-  reps.foldl (fun t (w, r) => replaceWord t w r) text
+/-- Apply (identifier, replacement) pairs to generated `code` text, tokens
+only (`rewriteIdents`). -/
+def applyReplaces (code text : String) (reps : List (String × String)) : String :=
+  if reps.isEmpty then text
+  else String.ofList (rewriteIdents code (Std.HashMap.ofList reps) text.toList none [])
 
 /-- The alias/prefix a dependency's names carry in `code`'s file. -/
 def qualPrefix (code : String) (o : Opts) (dep : DepInfo) : String :=
@@ -347,16 +418,20 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
 /-- Point a generated main file at its dependencies: rewrite calls to their
 core functions and mentions of their (host and core) types to the imported
 names. The dependency's own file carries those definitions. -/
-def transformFiles (t : Target) (o : Opts) (st : St) (idx : Nat)
+def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
     (files : List (String × String)) : List (String × String) :=
   let mainText := ((files.head?).map (·.2)).getD ""
   let reps := replacesFor t o st idx mainText
   files.zipIdx.map fun ((path, text), i) =>
-    if i == 0 || (t.code == "rb" && path.endsWith ".rbs") then
-      (path, "\n".intercalate (text.splitOn "\n" |>.map fun l =>
-        let lt := l.trimAscii.toString
-        if lt.startsWith "/**" || lt.startsWith "/*" || lt.startsWith "*" || lt.startsWith "//" ||
-            lt.startsWith "#" || lt.startsWith "///" then l else applyReplaces l reps))
+    if t.code == "rb" && path.endsWith ".rbs" then
+      -- RBS names every type by its full path under this model's own
+      -- namespace (`::…::A::Api::Decision`): a dependency's type is that
+      -- path with its own namespace instead. A signature file holds types
+      -- only, so the whole path is the token.
+      let own := "::" ++ "::".intercalate (o.rbNamespace ++ (mod.components.map toString).map Rb.constant) ++ "::"
+      (path, reps.foldl (fun acc (w, r) => if r.startsWith "::" then replacePath acc (own ++ w) r else acc) text)
+    else if i == 0 then
+      (path, applyReplaces t.code text reps)
     else (path, text)
 
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
@@ -416,7 +491,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let t2 ← IO.monoMsNow
     let (files, pub) ← t.files o (mod.components.map (·.toString)) st roots
     let files := if o.deps.isEmpty then files else
-      transformFiles t o st ((ts.findIdx? (·.code == t.code)).getD 0) files
+      transformFiles t o st mod ((ts.findIdx? (·.code == t.code)).getD 0) files
     -- the public names by the Lean function they are the code of (`st.plain`)
     let pub := pub.filterMap fun (n, p, ps) => (st.plain.toList.find? (·.2 == n)).map fun (l, _) => (l.toString, p, ps)
     let t3 ← IO.monoMsNow
@@ -597,7 +672,7 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
     | .error e => return .error e
   match ← run1 jsonEnv (build (targets.map (·.1)) { o with deps := subDeps, cross := subBuilds }
       dep.module (dRoots ++ codecs.map (·.1)) codecs) with
-  | .ok results => return .ok { module := dep.module, results }
+  | .ok results => return .ok { module := dep.module, model := dep.model, results, subs := subBuilds }
   | .error e => return .error e
 
 /-- What a caller must know that the generated signature does not say: the hypotheses that `f` takes, and
@@ -805,7 +880,20 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     match ← buildDep targets o env dep with
     | .ok b => depBuilds := depBuilds ++ [b]
     | .error e => IO.eprintln s!"error: {mod}: {dep.module}: {userError e}"; return 1
-  for (dep, b) in deps.zip depBuilds do
+  -- every model A's output reaches, directly or through another model: a
+  -- stale file anywhere in the chain would leave A's proof about code that
+  -- is not on disk
+  let mut allBuilds : List DepBuild := []
+  let mut todo := depBuilds
+  while true do
+    match todo with
+    | [] => break
+    | b :: rest =>
+      todo := rest
+      unless allBuilds.any (·.module == b.module) do
+        allBuilds := allBuilds ++ [b]
+        todo := todo ++ b.subs
+  for b in allBuilds do
     for ((t, out), r) in targets.zip b.results do
       match r.2.1.head? with
       | none => pure ()
@@ -814,11 +902,11 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         match ← try IO.FS.readFile f catch _ => pure "" with
         | disk =>
           if disk != text then
-            let why := Leanto.modelWhy dep.module dep.model
+            let why := Leanto.modelWhy b.module b.model
             if disk.isEmpty && !(← f.pathExists) then
-              IO.eprintln s!"error: {mod}: depends on {dep.module} ({why}), but {f} is missing: generate {dep.module} into {out} first (same --out, same options)"
+              IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} is missing: generate {b.module} into {out} first (same --out, same options)"
             else
-              IO.eprintln s!"error: {mod}: depends on {dep.module} ({why}), but {f} differs from what this leanto generates for {dep.module}: regenerate {dep.module} into {out} (same --out, same options)"
+              IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} differs from what this leanto generates for {b.module}: regenerate {b.module} into {out} (same --out, same options)"
             return 1
   -- asking for a schema is in the key, where its file's path was: an entry proved without
   -- one is never served to a gen that emits the schema, and the same schema is written

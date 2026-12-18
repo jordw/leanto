@@ -841,18 +841,12 @@ def modelMachinery (env : Environment) (f : Name) : MetaM Bool := do
   if (← getProjectionFnInfo? f).isSome then return true
   match env.find? f with
   | some (.ctorInfo _) => return true
+  | some (.recInfo _) => return true
   | _ =>
-    let s := f.getString!
-    return s.startsWith "inst" || s.contains "✝" || s.contains "._unfold" ||
-      s.endsWith "recOn" || s.endsWith "casesOn" || s.endsWith "brecOn" ||
-      s.endsWith ".below" || f.isInternalDetail
-
-/-- `caller`'s source place (`Module.lean:line:col:`), for a model refusal. -/
-def callerPlace (env : Environment) (n : Name) : MetaM String := do
-  let some m := (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]? | return ""
-  let file := "/".intercalate (m.components.map toString) ++ ".lean"
-  let some r ← findDeclarationRanges? n | return s!"{file}: "
-  return s!"{file}:{r.range.pos.line}:{r.range.pos.column + 1}: "
+    -- by what Lean records about the declaration, never by its spelling: a
+    -- helper named `installFee` is an operation, not an instance
+    return (← isInstance f) || (← isMatcher f) || isAuxRecursor env f ||
+      isNoConfusion env f || f.hasMacroScopes || f.isInternalDetail
 
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
@@ -1058,7 +1052,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     match Leanto.declModel (← getEnv) c with
     | some km =>
       if km != cm && !Leanto.isPublic (← getEnv) f && !(← modelMachinery (← getEnv) f) then
-        throwError "{← callerPlace (← getEnv) c}error: {c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
+        throwError "{c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
     | none => pure ()
   | _, _ => pure ()
   for (f', st', g, _) in (← get).stack do
