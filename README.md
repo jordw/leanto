@@ -327,7 +327,7 @@ if needed, creates a Lean project in `logic/` that requires leanto, and
 wires generation into your build.
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.8.0/init.sh | sh
 ```
 
 For a TypeScript project it generates code into `src/logic/` and adds
