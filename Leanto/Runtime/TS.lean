@@ -17,7 +17,7 @@ in `Leanto/Runtime/HostTS.lean`, whose H-clauses are the trusted part:
   H4 number = IEEE binary64 round-to-nearest (`Binary64`: `exact`, `up`, `down`);
   H5 number `%` is exact; H6 `Number(bigint)` rounds as H4.
 
-Lean's primitives (Leanto/IR/EvalPrim.lean):
+Lean's operations:
 * `nat_sub` is `Nat.sub`, `nat_div`/`nat_mod` are `Nat.div`/`Nat.mod`;
 * `int_div`/`int_mod` are `Int.ediv`/`Int.emod` (Lean's `/` and `%` on `Int`);
 * `Int.toNat`, `Int.natAbs`;

@@ -3,7 +3,6 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import Std.Data.TreeMap
 import Std.Data.TreeSet
-import Leanto.IR
 
 /-!
 # The JSON encoding, in Lean (docs/design.md §3.5)
@@ -74,7 +73,10 @@ def sorted (xs : List (String × String)) : List (String × String) :=
 
 /-- The IEEE-754 bits of `f` as a string of 16 lowercase hex digits. -/
 def floatBitsHex (f : Float) : String :=
-  Leanto.IR.hex16 f.toBits.toNat
+  let digit (n : Nat) : Char :=
+    if n < 10 then Char.ofNat ('0'.toNat + n) else Char.ofNat ('a'.toNat + n - 10)
+  let h := (List.range 16).reverse.map fun i => digit ((f.toBits.toNat >>> (4 * i)) % 16)
+  String.ofList h
 
 /-- `Float` as `"0x"` and the 16 hex digits of its IEEE-754 bits, so a
 value round-trips exactly in every language (`-0`, `±Inf`, NaN's bits,
@@ -233,7 +235,7 @@ open Lean Elab Command Term Meta Deriving
 
 /-- The JSON key of a field: its Lean name as written (`get?`, not escaped
 as `«…»`); `tag` is `tag_` (the discriminant of unions). The generated
-codecs use the same keys (Leanto/Lower.lean, `IR.Field.key`). -/
+codecs use the same keys. -/
 def key (n : Name) : String :=
   let s := n.eraseMacroScopes.toString (escape := false)
   if s == "tag" then "tag_" else s

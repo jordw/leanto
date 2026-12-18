@@ -10,7 +10,7 @@ Runtime/Python.lean: the host's operations are explicit *trusted* definitions
 every runtime function is transcribed line by line over them, its source
 quoted verbatim in a source block (tests/correctness/run.sh fails if the quote
 leaves the file); and a theorem says the transcription equals the Lean
-primitive it stands for (`Leanto/IR/EvalPrim.lean`).
+Lean operation it stands for.
 Nothing is an axiom, `sorry` or `native_decide`.
 
 ## H-clauses (the trusted host model)
@@ -125,7 +125,7 @@ def int_mod(a, b)
 -/
 def rb_int_mod (a b : Int) : Int := if b = 0 then a else HostRbFloorMod a (HostRbAbs b)
 
-/-- `int_div` is `Int.ediv`, Lean's `/` on `Int` (`EvalPrim.lean`: `int_div`). -/
+/-- `int_div` is `Int.ediv`, Lean's `/` on `Int`. -/
 theorem rb_int_div_eq (a b : Int) : rb_int_div a b = a / b := by
   by_cases hb : b = 0
   · subst hb; simp [rb_int_div]
@@ -153,7 +153,7 @@ theorem rb_int_div_eq (a b : Int) : rb_int_div a b = a / b := by
       simp only [hc, ↓reduceIte]
       exact hq
 
-/-- `int_mod` is `Int.emod`, Lean's `%` on `Int` (`EvalPrim.lean`: `int_mod`). -/
+/-- `int_mod` is `Int.emod`, Lean's `%` on `Int`. -/
 theorem rb_int_mod_eq (a b : Int) : rb_int_mod a b = a % b := by
   by_cases hb : b = 0
   · subst hb; simp [rb_int_mod]
@@ -858,7 +858,7 @@ def int_to_nat(a) = a.negative? ? 0 : a
 -/
 def rb_int_to_nat (a : Int) : Int := if a < 0 then 0 else a
 
-/-- `int_to_nat` is `Int.toNat` (`EvalPrim.lean`: `int_to_nat`), as an `Int`. -/
+/-- `int_to_nat` is `Int.toNat`, as an `Int`. -/
 theorem rb_int_to_nat_eq (a : Int) : rb_int_to_nat a = (a.toNat : Int) := by
   by_cases h : a < 0
   · simp [rb_int_to_nat, h, Int.toNat_of_nonpos (show a ≤ 0 by omega)]
@@ -869,7 +869,7 @@ theorem rb_int_to_nat_eq (a : Int) : rb_int_to_nat a = (a.toNat : Int) := by
 `uintPrim` prints each unsigned operation as Ruby integer arithmetic masked to its width
 (`& (2^w - 1)`); `sintPrim` sign-wraps each signed result (`backendWrapRb`, the printer's
 `((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
-H8-H11) and proved equal to the `UIntN` / `IntN` operation that `Leanto/IR/EvalPrim.lean`
+H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
 evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
 `Leanto/Runtime/FixedWidth.lean`.
 
@@ -1164,7 +1164,7 @@ theorem rb_s_le_iff (w : Nat) (x y : BitVec w) :
     x.toInt ≤ y.toInt ↔ x.sle y := by
   rw [BitVec.sle_iff_toInt_le]
 
-/-! ### Width 8: `UInt8` and `Int8` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 8: `UInt8` and `Int8` (Lean's operations) -/
 
 theorem rb_uint8_add (x y : UInt8) :
     rb_u_add 8 (x.toNat : Int) (y.toNat : Int) = (UInt8.add x y).toNat :=
@@ -1278,7 +1278,7 @@ theorem rb_sint8_lt (x y : Int8) :
 theorem rb_sint8_le (x y : Int8) :
     x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 8 x.toBitVec y.toBitVec
 
-/-! ### Width 16: `UInt16` and `Int16` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 16: `UInt16` and `Int16` (Lean's operations) -/
 
 theorem rb_uint16_add (x y : UInt16) :
     rb_u_add 16 (x.toNat : Int) (y.toNat : Int) = (UInt16.add x y).toNat :=
@@ -1392,7 +1392,7 @@ theorem rb_sint16_lt (x y : Int16) :
 theorem rb_sint16_le (x y : Int16) :
     x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 16 x.toBitVec y.toBitVec
 
-/-! ### Width 32: `UInt32` and `Int32` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 32: `UInt32` and `Int32` (Lean's operations) -/
 
 theorem rb_uint32_add (x y : UInt32) :
     rb_u_add 32 (x.toNat : Int) (y.toNat : Int) = (UInt32.add x y).toNat :=
@@ -1506,7 +1506,7 @@ theorem rb_sint32_lt (x y : Int32) :
 theorem rb_sint32_le (x y : Int32) :
     x.toInt ≤ y.toInt ↔ x ≤ y := rb_s_le_iff 32 x.toBitVec y.toBitVec
 
-/-! ### Width 64: `UInt64` and `Int64` (Lean's primitives, as `EvalPrim` evaluates them) -/
+/-! ### Width 64: `UInt64` and `Int64` (Lean's operations) -/
 
 theorem rb_uint64_add (x y : UInt64) :
     rb_u_add 64 (x.toNat : Int) (y.toNat : Int) = (UInt64.add x y).toNat :=

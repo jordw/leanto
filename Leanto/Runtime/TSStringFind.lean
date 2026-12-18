@@ -1,5 +1,4 @@
 import Leanto.Runtime.TSStringPos
-import Leanto.IR.EvalPrim
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -8,22 +7,17 @@ set_option linter.unusedSectionVars false
 /-!
 # `runtime/ts/runtime.ts`: `strFind`, `strRevFind`, `strFindStr` equal Lean's searches (M4, strings, part 4)
 
-The searches are stated against the IR evaluator's own `searchFwd` / `searchRev`
-(`Leanto/IR/EvalPrim.lean`), with a pure `hit`: the evaluator's `hit` calls the closure `pred`
-on `.char c` and reads the Boolean back, which for a closure that computes the Lean predicate
-`P` is `pure (P c)`; that correspondence (closure application) is the target-language
-simulation's, not this file's, and appears here as the hypothesis `hP`
-(`P'` on `enc [c]` is `P c`).
-
-`fwdGo` / `revGo` are `searchFwdGo` / `searchRevGo` with a pure `hit`; `searchFwdGo_pure` and
-`searchRevGo_pure` show the evaluator's monadic version is `pure` of them.
+`findLoop_eq` and `revLoop_eq` show the runtime's loops equal Lean's forward and backward
+searches (`fwdGo`, `revGo`: `String.Pos.Raw.next`/`prev` from a byte offset), with the
+predicate's correspondence on characters as the hypothesis `hP` (`P'` on `enc [c]` is `P c`).
 -/
 
 namespace Correctness.Runtime.TSString
 
-open Leanto.IR Leanto.IR.Eval
+/-- A byte offset as a raw string position. -/
+def posOf (p : Nat) : String.Pos.Raw := ⟨p⟩
 
-/-- Lean's forward search as a pure function: `searchFwdGo` with a pure `hit`. -/
+/-- Lean's forward search from byte offset `p`. -/
 def fwdGo (s : String) (hit : Nat → Bool) (p : Nat) : Option Nat :=
   if hit p then some p
   else if h : p ≥ String.utf8ByteSize s then none
@@ -32,23 +26,6 @@ termination_by String.utf8ByteSize s - p
 decreasing_by
   have h2 : p < (String.Pos.Raw.next s (posOf p)).byteIdx := String.Pos.Raw.lt_next s (posOf p)
   omega
-
-theorem searchFwdGo_pure (s : String) (hit : Nat → Bool) :
-    ∀ (N p : Nat), String.utf8ByteSize s - p ≤ N →
-      searchFwdGo s (fun p => (pure (hit p) : EvalM Bool)) p = (pure (fwdGo s hit p) : EvalM (Option Nat))
-  | N, p, h => by
-    rw [searchFwdGo, fwdGo]
-    by_cases hh : hit p = true
-    · simp [hh]
-    · by_cases hp : p ≥ String.utf8ByteSize s
-      · simp [hh, hp]
-      · cases N with
-        | zero => omega
-        | succ M =>
-          have h2 : p < (String.Pos.Raw.next s (posOf p)).byteIdx := String.Pos.Raw.lt_next s (posOf p)
-          simp only [hh, hp, pure_bind, Bool.false_eq_true, ↓reduceIte, dite_false]
-          exact searchFwdGo_pure s hit M _ (by omega)
-termination_by N => N
 
 /-! ## helpers on boundaries -/
 
@@ -328,22 +305,6 @@ theorem valid_decomp' (xs : List Char) (q : Nat)
 /-- `strFind` is the loop from `q`. -/
 def strFind (A : Units) (p : Units → Bool) (q : Nat) : Option Nat := findLoop A p q
 
-/-- `strFind` is Lean's forward search (`Pos.find?`, the IR evaluator's `searchFwd`) with the
-character predicate `P`: `P'` is the runtime closure on a one-character string, `hP` says it
-computes `P`. The start `q` must be a character boundary (the evaluator refuses otherwise). -/
-theorem strFind_correct (xs : List Char) (P : Char → Bool) (P' : Units → Bool)
-    (hP : ∀ c, P' (enc [c]) = P c) (q : Nat)
-    (hq : String.Pos.Raw.isValid (String.ofList xs) ⟨q⟩ = true) :
-    searchFwd (String.ofList xs) q (fun p => (pure (hitC (String.ofList xs) P p) : EvalM Bool)) =
-      (pure (strFind (enc xs) P' q) : EvalM (Option Nat)) := by
-  obtain ⟨pre, cs, rfl, rfl⟩ := valid_decomp' xs q hq
-  unfold searchFwd
-  have hq' : String.Pos.Raw.isValid (String.ofList (pre ++ cs)) (posOf (bytesL pre).length) = true := hq
-  simp only [hq', ↓reduceIte]
-  rw [searchFwdGo_pure _ _ (String.utf8ByteSize (String.ofList (pre ++ cs))) _ (Nat.sub_le _ _)]
-  unfold strFind
-  rw [findLoop_eq P P' hP cs pre]
-
 /-! ## `strRevFind` -/
 
 def revGo (s : String) (hit : Nat → Bool) (cur : Nat) : Option Nat :=
@@ -358,27 +319,6 @@ decreasing_by
     exact h (congrArg String.Pos.Raw.byteIdx e)
   have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur := String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
   omega
-
-theorem searchRevGo_pure (s : String) (hit : Nat → Bool) :
-    ∀ (N cur : Nat), cur ≤ N →
-      searchRevGo s (fun p => (pure (hit p) : EvalM Bool)) cur = (pure (revGo s hit cur) : EvalM (Option Nat))
-  | N, cur, h => by
-    rw [searchRevGo, revGo]
-    by_cases hc : cur = 0
-    · simp [hc]
-    · cases N with
-      | zero => omega
-      | succ M =>
-        have hne : posOf cur ≠ 0 := by
-          intro e
-          exact hc (congrArg String.Pos.Raw.byteIdx e)
-        have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur :=
-          String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
-        by_cases hh : hit (String.Pos.Raw.prev s (posOf cur)).byteIdx = true
-        · simp [hc, hh]
-        · simp only [hc, hh, pure_bind, Bool.false_eq_true, ↓reduceIte, dite_false]
-          exact searchRevGo_pure s hit M _ (by omega)
-termination_by N => N
 
 theorem prevLoopB_le (B : List Nat) (i : Nat) : prevLoopB B i ≤ i := by
   induction i with
@@ -468,23 +408,5 @@ theorem revLoop_eq (xs : List Char) (P : Char → Bool) (P' : Units → Bool) (h
         exact revLoop_eq xs P P' hP _ (by omega)
 termination_by cur => cur
 decreasing_by all_goals (first | omega | (simp_wf; omega))
-
-/-- `strRevFind` is Lean's backward search (`Pos.revFind?`, the IR evaluator's `searchRev`) with
-the character predicate `P` (as `strFind_correct`); `q` must be a character boundary. -/
-theorem strRevFind_correct (xs : List Char) (P : Char → Bool) (P' : Units → Bool)
-    (hP : ∀ c, P' (enc [c]) = P c) (q : Nat)
-    (hq : String.Pos.Raw.isValid (String.ofList xs) ⟨q⟩ = true) :
-    searchRev (String.ofList xs) q
-        (fun p => (pure (P (String.Pos.Raw.get (String.ofList xs) ⟨p⟩)) : EvalM Bool)) =
-      (pure (strRevFind (enc xs) P' q) : EvalM (Option Nat)) := by
-  obtain ⟨pre, cs, hxs, hqe⟩ := valid_decomp' xs q hq
-  have hqle : q ≤ (bytesL xs).length := by
-    rw [hxs, bytesL_append] at *; rw [← hqe]; simp
-  have hq' : String.Pos.Raw.isValid (String.ofList xs) (posOf q) = true := hq
-  unfold searchRev
-  simp only [hq', ↓reduceIte]
-  rw [searchRevGo_pure _ _ q _ (Nat.le_refl _)]
-  unfold strRevFind
-  rw [revLoop_eq xs P P' hP q hqle]
 
 end Correctness.Runtime.TSString

@@ -7,7 +7,7 @@ set_option linter.unusedSectionVars false
 /-!
 # `runtime/ts/runtime.ts`: `strFindStr` equals Lean's string search (M4, strings, part 5)
 
-Lean's `Pos.find?` with a `String` pattern (the IR evaluator's `string_find_str`) tests at each
+Lean's `Pos.find?` with a `String` pattern tests at each
 character boundary from `q` (the end included) whether the rest of the string starts with the
 pattern. Here that is `fwdGo` with `hit p = (extract s p end).startsWith pat`, which is shown to be
 `splitFirst`: the characters consumed before the first suffix that has the pattern as a prefix.
@@ -15,7 +15,6 @@ pattern. Here that is `fwdGo` with `hit p = (extract s p end).startsWith pat`, w
 
 namespace Correctness.Runtime.TSString
 
-open Leanto.IR Leanto.IR.Eval
 
 theorem map_toNat_inj : ∀ (l1 l2 : List UInt8), l1.map UInt8.toNat = l2.map UInt8.toNat → l1 = l2
   | [], [], _ => rfl
@@ -564,22 +563,6 @@ theorem strFindStr_eq (ps pre cs : List Char) :
           rw [hrest, enc_append pre (mid ++ rest), enc_append mid rest, List.drop_left' rfl, List.take_left' rfl]
         rw [this, unitBytes_sum]
       rw [hd]
-
-/-- `strFindStr` is Lean's forward search with a `String` pattern (`Pos.find?`, the IR evaluator's
-`string_find_str`): the first character boundary at or after `q` (the end included) where the rest
-of the string starts with the pattern. `q` must be a character boundary. -/
-theorem strFindStr_correct (xs ps : List Char) (q : Nat)
-    (hq : String.Pos.Raw.isValid (String.ofList xs) ⟨q⟩ = true) :
-    searchFwd (String.ofList xs) q
-        (fun p => (pure ((String.Pos.Raw.extract (String.ofList xs) ⟨p⟩
-          (String.ofList xs).rawEndPos).startsWith (String.ofList ps)) : EvalM Bool)) =
-      (pure (strFindStr (enc xs) (enc ps) q) : EvalM (Option Nat)) := by
-  obtain ⟨pre, cs, rfl, rfl⟩ := valid_decomp' xs q hq
-  have hq' : String.Pos.Raw.isValid (String.ofList (pre ++ cs)) (posOf (bytesL pre).length) = true := hq
-  unfold searchFwd
-  simp only [hq', ↓reduceIte]
-  rw [searchFwdGo_pure _ _ (String.utf8ByteSize (String.ofList (pre ++ cs))) _ (Nat.sub_le _ _)]
-  rw [fwdGo_str ps cs pre, strFindStr_eq]
 
 /-! ## `strContains` -/
 

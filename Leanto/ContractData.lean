@@ -6,7 +6,7 @@ import Lean.Data.Json
 What a public function's contract is, as plain data: computed by
 `Leanto.Contract` (Leanto/Contract.lean) from the specs, proofs and
 exploration records, carried to the backends on `FnDecl.contract`, printed
-by one renderer (`Leanto.Backend.Common.contractLines`) and written as JSON
+by one renderer (`Leanto.Contract.contractLinesOf`, Leanto/ContractText.lean) and written as JSON
 by `leanto contract`. This file has no dependencies beyond JSON, so the IR
 can hold it.
 
