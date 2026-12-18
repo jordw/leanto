@@ -448,7 +448,9 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       return if xs.isEmpty && r.getAppFn.isConstOf ``Leanto.Workflow then some `workflow else none
   let mut roots := []
   let mut workflows := []
-  for n in Leanto.exportedDecls env do
+  -- only this model's own tagged declarations: gen of A does not export
+  -- B's operations just because A imports B (models, item 1)
+  for n in Leanto.ownExportedDecls env mod do
     match ← run1 env (kind n) with
     | .ok (some `type) => pure ()
     | .ok (some _) => workflows := workflows ++ [n]

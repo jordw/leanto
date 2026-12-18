@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -22,12 +22,22 @@ pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
 for m in $solo; do gen Small.Fixtures.$m $(to "${m}_") & pids="$pids $!"; done
+# Models: B (its own model) generated beside A (another model, importing B)
+# into one directory per language; A's gen exports only A's operations
+( gen Small.Fixtures.Models.B.Api $(to models_) && gen Small.Fixtures.Models.A.Api $(to models_) ) & pids="$pids $!"
 st=0; for p in $pids; do wait $p || st=1; done
 [ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
   grep -q "Small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "Small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
     { echo "$l: the second module's gen removed the first's files"; exit 1; }
 done
+# models: A's file exports A's operations, not B's (B's are in B's file)
+a_ts="$out/gen/models_ts/Small/Fixtures/Models/A/Api.ts"
+b_ts="$out/gen/models_ts/Small/Fixtures/Models/B/Api.ts"
+grep -q "export function score" "$a_ts" && grep -q "export function bumped" "$a_ts" || { echo "models: A's gen does not export A's operations"; exit 1; }
+grep -q "export function total" "$a_ts" && { echo "models: A's gen also exports B's total"; exit 1; }
+grep -q "export function bump(" "$a_ts" && { echo "models: A's gen also exports B's bump"; exit 1; }
+grep -q "export function total" "$b_ts" || { echo "models: B's gen does not export B's total"; exit 1; }
 cd "$out/gen"
 check() {
   p=$1
@@ -43,7 +53,7 @@ check() {
 # can OOM the container silently (exit 1, no diagnostics)
 # each directory's compilers side by side; a failure names its directory
 pids=""
-for p in "" names_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+for p in "" names_ models_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
   (check "$p" > "$out/check-${p:-main}.log" 2>&1 || { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; exit 1; }) & pids="$pids $!"
 done
 st=0; for p in $pids; do wait $p || st=1; done

@@ -76,4 +76,50 @@ def exportedDecls (env : Environment) : Array Name :=
     if isTagged env n then acc.push n else acc
   names.qsort Name.lt
 
+/-! ## Models
+
+A model is a folder of the Lean project: `Placement/Api.lean` and
+`Placement/Internal.lean` are the model `Placement`. A module's folder is
+everything before its last component, so `Small.Fixtures.Models.A.Api` is in
+model `Small.Fixtures.Models.A`. A flat project (one module, `Logic`) is one
+model: itself. Modules outside any model folder -- a single-component module
+that is not the model `gen` was asked for, and every system module -- are
+shared helpers: no model owns them, and any model may call them. -/
+
+/-- The model `mod` (the gen target) itself belongs to: its folder, or the
+module itself when the project is flat. -/
+def targetModel (mod : Name) : Name :=
+  if mod.components.length > 1 then mod.getPrefix else mod
+
+/-- The model of a module, given the module `gen` was asked for (`target`):
+its folder, or itself for a flat project's own module; `none` for a shared
+helper module (outside any model folder, or a system module). -/
+def modelOfModule (target : Name) (m : Name) : Option Name :=
+  if [`Init, `Std, `Lean, `Leanto].contains m.getRoot then none
+  else if m.components.length > 1 then some m.getPrefix
+  else if m == target then some m else none
+
+/-- The model a declaration belongs to, for a `gen` of `target`; `none` for a
+shared helper. The refusal/summary wording for it: "Placement/ is a model: a
+folder of the Lean project". -/
+def modelOfDecl (env : Environment) (target n : Name) : Option Name :=
+  (env.getModuleIdxFor? n).bind fun i =>
+    (env.header.moduleNames[i.toNat]?).bind (modelOfModule target)
+
+/-- Whether `n` belongs to `target`'s own model. -/
+def ownModel (env : Environment) (target n : Name) : Bool :=
+  modelOfDecl env target n == some (targetModel target)
+
+/-- `target`'s own model's tagged declarations: what its `gen` exports. -/
+def ownExportedDecls (env : Environment) (target : Name) : Array Name :=
+  (exportedDecls env).filter (ownModel env target)
+
+/-- How a refusal sentences a model: `"Placement/ is a model: a folder of the
+Lean project"` (a flat project's model is its one module). -/
+def modelWhy (target m : Name) : String :=
+  if m.components.length > 1 then
+    s!"{("/".intercalate (m.components.map toString))}/ is a model: a folder of the Lean project"
+  else if m == target then s!"{m} is a model: the project's one module (a flat project)"
+  else s!"{m}/ is a model: a folder of the Lean project"
+
 end Leanto
