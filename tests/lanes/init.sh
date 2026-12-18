@@ -10,6 +10,13 @@
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
   bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh upgrade:upgrade.sh nested:nested.sh:"
 max="${LEANTO_INIT_JOBS:-4}"
+# the upgrade from the previous release builds that release and this tree in
+# fresh hosts, most of the lane's time, and what it checks moves only when
+# init or the scaffold does: bin/test --verify runs it, a default run leaves it out
+if [ "${LEANTO_KERNEL:-}" = skip ]; then
+  suites="$(echo $suites | tr ' ' '\n' | grep -v '^upgrade:' | tr '\n' ' ')"
+  step "init: the upgrade suite runs under bin/test --verify only"
+fi
 # every host generates the same starter module: one gen cache for all of them
 # (the key holds everything a gen reads, so a hit is that gen's own output)
 export LEANTO_GEN_CACHE_DIR="$S/gen-cache"

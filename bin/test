@@ -39,8 +39,10 @@
 #   --verify      the kernel checks every proof (the default builds each proof
 #                 but skips the kernel's check of it, LEANTO_KERNEL=skip: the
 #                 generated code is the same, in a fraction of the time). Only
-#                 a --verify run stamps; its passes are kept apart from
-#                 default ones. --fast is the default and accepted.
+#                 a --verify run stamps. A --verify run reuses nothing, and
+#                 records its passes for later default runs to reuse; it
+#                 also runs what default runs leave out (the init lane's
+#                 upgrade from the previous release). --fast is the default.
 #   --no-reuse    run every lane even if an earlier pass can be reused (below)
 #   --no-build-checks
 #                 accepted; the build's checks are the checks lane now
@@ -136,7 +138,9 @@ status=0
 # reuse: each lane's key now; a lane whose key passed before is not run
 cache="${LEANTO_CACHE:-$HOME/.cache/leanto}/lanes"
 [ $update = 1 ] && reuse=0
-salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full verify=$verify"
+# not the mode: a --verify pass checked more than a default run would, so a
+# default run may reuse it; --verify itself never reuses (cached, below)
+salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full"
 keys="$scratch/keys"; mkdir -p "$keys"
 langs=" $("$root/bin/stamp" langlanes) "
 islang() { case "$langs" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -145,7 +149,7 @@ islang() { case "$langs" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 keyof() { if islang "$1"; then "$root/bin/stamp" outkey "$1" "$salt"; else "$root/bin/stamp" lanekey "$1" "$salt"; fi; }
 for l in build $lanes; do keyof "$l" > "$keys/$l"; done
 key() { cat "$keys/$1"; }
-cached() { [ $reuse = 1 ] && [ -f "$cache/$(key "$1")" ]; }
+cached() { [ $reuse = 1 ] && [ $verify = 0 ] && [ -f "$cache/$(key "$1")" ]; }
 torun="" reused=""
 for l in $lanes; do
   if cached "$l"; then reused="$reused $l"; else torun="$torun $l"; fi
