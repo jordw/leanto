@@ -185,8 +185,11 @@ name or pass value means is incompatible and bumps it.
 A **model** is a folder of your Lean project: `Placement/Api.lean` and
 `Placement/Internal.lean` are the model Placement (Placement/ is a model: a
 folder of the Lean project). A flat project (one module, `Logic.lean`) is
-one model. Modules outside any model folder — a top-level helper module,
-the standard library — are shared helpers, and any model may call them.
+one model. A model is exactly the folder that holds the module: a subfolder
+(`Placement/Internal/Fees.lean`) is a model of its own, so keep a model's
+modules side by side in one folder. Modules outside any model folder, such
+as a top-level helper module or the standard library, are shared helpers,
+and any model may call them.
 
 `@[leanto]` marks a model's **public operations**; the types they mention
 are public with them (a type needs no tag of its own). `leanto gen
@@ -226,7 +229,9 @@ instead of repeating it is sound only if that file is what this leanto
 generates from this B. So `gen` checks B's file against what this run
 would write for B, and refuses — before writing anything — when it is
 missing or differs. A's own boundary converters for B's types stay in A,
-rewritten to the imported types.
+pointed at the imported types. Only identifiers are pointed at B: string
+literals and comments are left as Lean and the printer wrote them, so a
+Lean string that spells one of B's names comes out unchanged.
 
 ### The schema's model fields
 
@@ -240,9 +245,13 @@ doc comment and status; tested-only specs are listed separately.
 
 ### `leanto schema diff <old.json> <new.json>`
 
-Compares two schemas. Incompatible — exit 1: a removed or renamed
-operation, type, field or variant, a changed parameter list, type, passing
-convention or generated name. Compatible — exit 0: additions. One change
+Compares two schemas. Incompatible (exit 1): a removed or renamed
+operation, type, field or variant; a changed parameter list, type, passing
+convention or generated name; an added record field or union variant (host
+code builds those records and matches on those unions); a removed target
+language; and a guarantee that is no longer proved, whether removed or now
+tested only. Compatible (exit 0): added operations, types, targets and
+guarantees. One change
 per line, incompatible changes first:
 
 ```

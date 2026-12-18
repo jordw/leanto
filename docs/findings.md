@@ -2719,3 +2719,36 @@ written, from the module's signatures on every run, hit or miss.
   (comment lines left alone), with per-language import lines computed in
   each target's `files`; B's own codec functions are excluded from A's
   gen, so a host sees one `Decision` codec, from B.
+
+## 2026-12-18: models review: what the cross-model text rewrite got wrong
+
+Reviewing models items 1-7 before the rc found five problems; each now has a
+test of its own (Small/Fixtures/Models/text-check.sh, chain-check.sh,
+tests/models/diff.sh).
+
+- Pointing model A's file at B's was a whole-word search and replace over the
+  printed text, string literals included: a Lean string `"Decision of "` came
+  out as `"BMod.Decision of "` in TypeScript (`"_b.…"`, `"bapi.…"`, … in the
+  others). The generated code returned a different string from Lean, after
+  the proof, so nothing caught it. Now `rewriteIdents` tokenizes the text for
+  its language and rewrites identifier tokens only, never one right after `.`
+  or `:`; strings, character and template literals and comments are copied.
+  Model A's output in all six languages differs from before only in those
+  literals and in refusal texts that named B's core types.
+- A's Ruby signatures (`.rbs`) were invalid (`…::A::Api::::Small::…::B::Api::Decision`):
+  RBS spells every type as a full path under A's namespace. They are now
+  rewritten path for path.
+- Only direct dependencies' files were compared with disk: with G using A
+  using B, a stale B file was accepted though G's proof covers B's code. Gen
+  now compares the whole chain.
+- The model boundary exempted "machinery" by spelling (`inst…`, `…recOn`): a
+  non-public `installFee` of another model could be called. It now asks Lean
+  (`isInstance`, `isMatcher`, `isAuxRecursor`, constructors, projections).
+- `schema diff` called an added record field or union variant compatible
+  (host code builds those records and matches on those unions), ignored a
+  removed target, and never compared guarantees. All are incompatible now,
+  including a guarantee that is no longer proved.
+
+Not changed: a subfolder is a model of its own (`Placement/Internal/` cannot
+call `Placement/`'s internals); it is refused with the reason, never
+miscompiled. docs/guide.md says so.
