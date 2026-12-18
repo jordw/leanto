@@ -6,8 +6,10 @@ import Leanto.Attr
 
 `leanto schema diff <old> <new>`: compare two `--emit-schema` files. Removed
 or renamed operations, types, fields or variants, a changed parameter list,
-type, passing convention or generated name are incompatible (exit 1);
-additions are compatible (exit 0). One change per line, incompatible first.
+type, passing convention or generated name, an added record field or union
+variant (host code builds and matches those), a removed target, and a
+guarantee that is no longer proved are incompatible (exit 1); added
+operations, types, targets and guarantees are compatible (exit 0). One change per line, incompatible first.
 
 `leanto api <schema.json>`: each operation's inputs, output, guarantees
 (doc comments) and targets, as plain text.
@@ -88,8 +90,10 @@ def nameDiffs (what : String) (o n : Json) (bad good : List String) : List Strin
       good := good ++ [s!"compatible: {what} gained a generated name in {lang}"]
   return (bad, good)
 
-/-- Field-by-field comparison shared by records and variants: removed fields
-and changed field types/names are incompatible, added fields compatible. -/
+/-- Field-by-field comparison shared by records and variants: removed,
+changed and added fields are all incompatible. Host code builds these values
+(a TypeScript object literal, a Rust struct literal, a Java record's
+constructor), so a new field breaks it as surely as a removed one. -/
 def fieldDiffs (what : String) (ofs nfs : List Json) (bad good : List String) : List String × List String := Id.run do
   let mut bad := bad
   let mut good := good
@@ -107,7 +111,7 @@ def fieldDiffs (what : String) (ofs nfs : List Json) (bad good : List String) : 
       bad := b; good := g
   for g in nfs do
     unless ofs.any (fun f => strGet f "name" == strGet g "name") do
-      good := good ++ [s!"compatible: added field {what}.{strGet g "name"}"]
+      bad := bad ++ [s!"incompatible: added field {what}.{strGet g "name"} (host code that builds {what} must set it)"]
   return (bad, good)
 
 /-- The diff of two schemas: (incompatible lines, compatible lines). -/
@@ -116,8 +120,13 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
   let mut good : List String := []
   if strGet o "model" != "" && strGet o "model" != strGet n "model" then
     bad := bad ++ [s!"incompatible: model changed from {strGet o "model"} to {strGet n "model"}"]
-  for t in strArr (objGet n "targets" |>.getD (.arr #[])) do
-    unless (strArr (objGet o "targets" |>.getD (.arr #[]))).contains t do
+  let oTargets := strArr (objGet o "targets" |>.getD (.arr #[]))
+  let nTargets := strArr (objGet n "targets" |>.getD (.arr #[]))
+  for t in oTargets do
+    unless nTargets.contains t do
+      bad := bad ++ [s!"incompatible: removed target {t}"]
+  for t in nTargets do
+    unless oTargets.contains t do
       good := good ++ [s!"compatible: added target {t}"]
   -- operations
   let ofs := objsOf o "functions"
@@ -152,6 +161,19 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
       | _, _ => pure ()
       let (b, gd) := nameDiffs s!"operation {lean}" f g bad good
       bad := b; good := gd
+      -- the guarantees are part of the contract: one that is no longer
+      -- proved (gone, or now tested only) weakens it
+      let proved (j : Json) : List String := (objsOf j "guarantees").map (strGet · "name")
+      let tested (j : Json) : List String := (objsOf j "testedOnly").map (strGet · "name")
+      for spec in proved f do
+        unless (proved g).contains spec do
+          if (tested g).contains spec then
+            bad := bad ++ [s!"incompatible: operation {lean} guarantee {spec} is no longer proved (tested only)"]
+          else
+            bad := bad ++ [s!"incompatible: operation {lean} lost guarantee {spec}"]
+      for spec in proved g do
+        unless (proved f).contains spec do
+          good := good ++ [s!"compatible: operation {lean} gained guarantee {spec}"]
   for g in nfs do
     unless ofs.any (fun f => strGet f "lean" == strGet g "lean") do
       good := good ++ [s!"compatible: added operation {strGet g "lean"}"]
@@ -180,7 +202,7 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
           bad := b; good := gd
       for w in nvs do
         unless ovs.any (fun v => strGet v "name" == strGet w "name") do
-          good := good ++ [s!"compatible: added variant {lean}.{strGet w "name"}"]
+          bad := bad ++ [s!"incompatible: added variant {lean}.{strGet w "name"} (host code that matches on {lean} must handle it)"]
       let (b, gd) := nameDiffs s!"type {lean}" t g bad good
       bad := b; good := gd
   for g in nts do

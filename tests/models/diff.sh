@@ -9,12 +9,12 @@ base="${1:?usage: bash tests/models/diff.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-diff"; rm -rf "$d"; mkdir -p "$d"
 norm() { grep -E '^(incompatible|compatible):' "$1" > "$1.clean" || true; }
-(cd /work/dev && lake build -q Small.Fixtures.Models.E.Old Small.Fixtures.Models.E.New Small.Fixtures.Models.E.Added Small.Fixtures.Models.B.Api)
+(cd /work/dev && lake build -q Small.Fixtures.Models.E.Old Small.Fixtures.Models.E.New Small.Fixtures.Models.E.Added Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Proofs)
 for v in Old New Added; do
   leanto gen Small.Fixtures.Models.E.$v --to ts --out "$d/$v" --emit-schema "$d/$v.json" > "$d/$v.log" 2>&1 ||
     { cat "$d/$v.log"; exit 1; }
 done
-leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/b" --emit-schema "$d/b.json" > "$d/b.log" 2>&1 ||
+leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/b" --emit-schema "$d/b.json" --proofs Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs > "$d/b.log" 2>&1 ||
   { cat "$d/b.log"; exit 1; }
 step "old -> new: incompatible (removed op/field, changed parameter type), exit 1, incompatible first"
 if leanto schema diff "$d/Old.json" "$d/New.json" > "$d/diff-new.txt" 2>&1; then
@@ -25,7 +25,7 @@ grep -q "incompatible: removed operation Small.Fixtures.Models.E.gone" "$d/diff-
 grep -q "incompatible: removed field Small.Fixtures.Models.E.Thing.label" "$d/diff-new.txt.clean" || { cat "$d/diff-new.txt.clean"; exit 1; }
 grep -q "incompatible: operation Small.Fixtures.Models.E.op parameter n changed type from Nat to String" "$d/diff-new.txt.clean" || { cat "$d/diff-new.txt.clean"; exit 1; }
 [ "$(head -n1 "$d/diff-new.txt.clean")" = "$(grep -m1 incompatible "$d/diff-new.txt.clean")" ] || { echo "FAIL: incompatible changes are not first"; cat "$d/diff-new.txt.clean"; exit 1; }
-grep -q "compatible: added field Small.Fixtures.Models.E.Thing.title" "$d/diff-new.txt.clean" || { cat "$d/diff-new.txt.clean"; exit 1; }
+grep -q "incompatible: added field Small.Fixtures.Models.E.Thing.title" "$d/diff-new.txt.clean" || { cat "$d/diff-new.txt.clean"; exit 1; }
 step "old -> added: only additions, exit 0"
 leanto schema diff "$d/Old.json" "$d/Added.json" > "$d/diff-added.txt" 2>&1 || { cat "$d/diff-added.txt"; exit 1; }
 norm "$d/diff-added.txt"
@@ -46,6 +46,14 @@ renamed["functions"][0]["names"]["ts"] = "renamedTotal"
 passed = json.loads(json.dumps(b))
 passed["functions"][0]["params"][0]["pass"]["ts"] = "ref"
 (d / "b-pass.json").write_text(json.dumps(passed))
+weaker = json.loads(json.dumps(b))
+op = next(f for f in weaker["functions"] if f["guarantees"])
+op["testedOnly"] = op["testedOnly"] + op["guarantees"][:1]
+op["guarantees"] = op["guarantees"][1:]
+(d / "b-weaker.json").write_text(json.dumps(weaker))
+fewer = json.loads(json.dumps(b))
+fewer["targets"] = []
+(d / "b-fewer.json").write_text(json.dumps(fewer))
 shorter = json.loads(json.dumps(b))
 shorter["functions"][0]["params"] = []
 (d / "b-shorter.json").write_text(json.dumps(shorter))
@@ -59,4 +67,11 @@ grep -q "passing convention" "$d/diff-pass.txt.clean" || { cat "$d/diff-pass.txt
 if leanto schema diff "$d/b.json" "$d/b-shorter.json" > "$d/diff-shorter.txt" 2>&1; then echo "FAIL: parameter-list change exited 0"; exit 1; fi
 norm "$d/diff-shorter.txt"
 grep -q "changed its parameter list" "$d/diff-shorter.txt.clean" || { cat "$d/diff-shorter.txt.clean"; exit 1; }
+step "mutations: a guarantee no longer proved, a removed target"
+if leanto schema diff "$d/b.json" "$d/b-weaker.json" > "$d/diff-weaker.txt" 2>&1; then echo "FAIL: a guarantee lost its proof and diff exited 0"; exit 1; fi
+norm "$d/diff-weaker.txt"
+grep -q "is no longer proved (tested only)" "$d/diff-weaker.txt.clean" || { cat "$d/diff-weaker.txt.clean"; exit 1; }
+if leanto schema diff "$d/b.json" "$d/b-fewer.json" > "$d/diff-fewer.txt" 2>&1; then echo "FAIL: a removed target exited 0"; exit 1; fi
+norm "$d/diff-fewer.txt"
+grep -q "incompatible: removed target ts" "$d/diff-fewer.txt.clean" || { cat "$d/diff-fewer.txt.clean"; exit 1; }
 echo "models-diff: ok"
