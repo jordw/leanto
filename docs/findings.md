@@ -2549,3 +2549,27 @@ at Leanto/Small's runtime files would let runtime/ go.
   its olean (list derived from `include_str` sites, so it cannot
   rot). Bare `lake build` outside `bin/test` can still go stale;
   revisit for 0.9 (e.g. a lakefile.lean custom target).
+- 2026-12-17 — Host-shaped boundaries: the elaborated-mirror route was
+  tried twice and abandoned for the printed-wrapper fallback (see
+  "What is trusted" in docs/guide.md). (1) Hand-built `inductDecl`
+  mirrors in Gen (no elicitor): kernel rejected them — `invalid
+  occurrence of datatype ... being declared`, missing `....match`
+  auxiliaries, `BagHost_match: no argument to do induction on` —
+  because manual declarations lack the elaborator-generated matches,
+  projections and equation lemmas that pattern matching and the
+  translator need. (2) Bounded spike (four probe files) on elaborating
+  mirror structures as commands, like deriving `EncodeJson`:
+  `Lean.Elab.Command.elabCommand` and `mkState` exist and a
+  `Command.Context` can be constructed, but *running* `CommandElabM`
+  from leanto's env-based IO pipeline has no off-the-shelf runner —
+  the action lands in `EST.Out`/`EIO` plumbing (`CoreM.run` yields
+  `Void RealWorld → EST.Out ...`); no runner was found in the probes,
+  and threading a `Command.State` through Gen plus generating syntax
+  for arbitrary recursive/generic mirrors exceeds the bounded
+  attempt. So 0.8 uses printed wrappers + runtime deep conversions
+  in each language (TS first, then the rest), converting `List` to
+  host arrays and List-containing records to host mirrors at exported
+  signatures only; core types and the proved translation are
+  untouched, and the conversions are listed as trusted in the guide.
+  Revisit for 0.9 with a proper command-elaboration entry point
+  (e.g. a `leanto_boundary` command run at scaffold time).

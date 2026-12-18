@@ -240,3 +240,20 @@ def bad_list[A](x: List[A] | None, bad: Callable[[A], bool]) -> bool:
 def refused(place: str, want: str, x: object) -> Exception:
     error = ValueError if type(x) in (int, str) else TypeError
     return error(f"{place}: expected {want}, got {type(x).__name__}: {ascii(x)[:80]}")
+
+
+def list_of_map[A, B](xs: Iterable[A], f: Callable[[A], B]) -> List[B]:
+    """As `list_of`, with each element mapped by `f` (boundary conversions)."""
+    r: List[B] = None
+    for x in reversed(tuple(xs)):
+        r = (f(x), r)
+    return r
+
+
+def tuple_of_list_map[A, B](xs: List[A], f: Callable[[A], B]) -> tuple[B, ...]:
+    """A list's elements mapped by `f`, as a tuple (boundary conversions)."""
+    r: list[B] = []
+    while xs is not None:
+        r.append(f(xs[0]))
+        xs = xs[1]
+    return tuple(r)
