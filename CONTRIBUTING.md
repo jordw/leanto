@@ -25,8 +25,7 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 |---|---|
 | `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli.lean`) |
 | `Leanto/Small/` | what `leanto gen` runs. `Translate.lean` turns each Lean function into a core (`Core.lean`); `<Lang>Ops.lean` and `<Lang>Print.lean` give each language's operations and printer; `ToJS*.lean` and the `*OK` theorems prove the generated code against the core, checked by the kernel; `Json.lean` and `JsonText.lean` are the codecs, `Workflow.lean` the workflows, `Lib.lean` `Leanto.Map`, `Leanto.Set` and `Leanto.Key` |
-| `Leanto/Runtime/` | Lean models of each language's runtime; they quote `runtime/` verbatim |
-| `runtime/` | **legacy** reference runtimes (retired compiler, formerly published packages): not shipped and not authoritative — generated code carries the runtimes in `Leanto/Small/<lang>/`. Some models in `Leanto/Runtime/` still quote these verbatim; `tests/runtime-quotes/run.sh` checks the quotes are current |
+| `Leanto/Runtime/` | Lean models of the shipped runtimes (`Leanto/Small/<lang>/`), quoting them verbatim |
 | `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `Small/`, the explorer); the root package is only `Leanto` and `leanto` |
 | `Small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
@@ -50,7 +49,7 @@ runs first and checks:
   the human-owned `Specs/`, see proposals/README.md) and `leanto summary` of
   the same;
 - `tests/runtime-quotes/run.sh` (the runtime models have no `sorry` or axiom,
-  and every quote of `runtime/` is current);
+  and every quote of a shipped runtime is current);
 - the Lean-side tests in `tests/lean/*.lean`;
 - relative links in tracked markdown (`tests/links/check.py`) and the release
   workflow's gates (`tests/workflows/check_release_gates.py`);

@@ -32,7 +32,7 @@ done
 
 # everything a lane reads: the key moves, each file on its own
 for f in templates/agents.md Leanto/Small/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
-         tests/lanes/build.sh runtime/rs/Cargo.toml templates/README.md proposals/Consent.lean; do
+         tests/lanes/build.sh Small/rust/Cargo.toml templates/README.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/keys excluded' but lanes read it"
   echo x >> "$f"; commit "edit $f"
@@ -53,15 +53,15 @@ moves() { # moves <file> <text to append>: the key moves
 same Leanto/Small/Core.lean $'\n-- a note\n\n/-! a module note -/\n/- a block\n /- nested -/ -/\n'
 moves Leanto/Small/Core.lean $'\n/-- a doc comment -/\ndef keysProbe : String := "x"\n'
 moves Leanto/Small/Core.lean $'\ndef keysProbe : String := "-- not a comment"\n'
-same runtime/ts/runtime.ts $'\n// a note\n/* a block */\n'
-moves runtime/ts/runtime.ts $'\nconst keysProbe = "// not a comment";\n'
-same runtime/rs/rt.rs $'\n// a note\n/// a doc note\n'
-moves runtime/rs/rt.rs $'\nconst KEYS_PROBE: &str = r#"// not a comment"#;\n'
-same runtime/java/leanto/rt/Rt.java $'\n// a note\n'
-same runtime/go/rt/rt.go $'\n// a note\n'
-same runtime/py/leanto_rt/__init__.py $'\n# a note\n'
-moves runtime/py/leanto_rt/__init__.py $'\nKEYS_PROBE = "# not a comment"\n'
-same runtime/rb/lib/leanto/runtime.rb $'\n# a note\n'
+same Leanto/Small/ts/rt.ts $'\n// a note\n/* a block */\n'
+moves Leanto/Small/ts/rt.ts $'\nconst keysProbe = "// not a comment";\n'
+same Leanto/Small/rust/rt.rs $'\n// a note\n/// a doc note\n'
+moves Leanto/Small/rust/rt.rs $'\nconst KEYS_PROBE: &str = r#"// not a comment"#;\n'
+same Leanto/Small/java/Rt.java $'\n// a note\n'
+same Leanto/Small/go/rt/rt.go $'\n// a note\n'
+same Leanto/Small/py/rt.py $'\n# a note\n'
+moves Leanto/Small/py/rt.py $'\nKEYS_PROBE = "# not a comment"\n'
+same Leanto/Small/rb/rt.rb $'\n# a note\n'
 same bin/test $'\n# a note\n'
 moves bin/test $'\necho "# not a comment" > /dev/null\n'
 moves bin/test $'\ncat <<EOF > /dev/null\n# a heredoc line\nEOF\n'

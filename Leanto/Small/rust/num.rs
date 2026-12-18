@@ -1,4 +1,4 @@
-//! `Nat` and `Int`: the number code of runtime/rs/rt.rs, word for word (check.sh compares them).
+//! `Nat` and `Int`.
 //! `Leanto/Runtime/Rust.lean` transcribes it and proves it.
 use num_bigint::{BigInt, BigUint};
 use num_integer::Integer;

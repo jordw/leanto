@@ -3,7 +3,7 @@ set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-!
-# `runtime/ts/runtime.ts`: strings, code points and comparison equal Lean's (M4, strings)
+# `Leanto/Small/ts/rt.ts`: strings, code points and comparison equal Lean's (M4, strings)
 
 A JavaScript string is a sequence of UTF-16 code units (ECMA-262, 6.1.4); `Units` is that
 sequence, each unit a `Nat` below 2^16. A Lean `String` is a list of `Char`s, and the
@@ -131,61 +131,9 @@ theorem decodeCP_enc (xs : List Char) (R : Units) :
 
 /-! ## `strLength` -/
 
-/- source: runtime/ts/runtime.ts
-export function strLength(s: string): bigint {
-  let n = 0n;
-  const it = s[Symbol.iterator]();
-  while (!it.next().done) n++;
-  return n;
-}
--/
-/-- The `while` loop: `n` counts the steps the iterator takes before it is done. -/
-def strLengthLoop (A : Units) (n : Nat) : Nat :=
-  match h : iterNext A with
-  | none => n
-  | some (_, R) => strLengthLoop R (n + 1)
-termination_by A.length
-decreasing_by exact iterNext_snd_length A _ R h
-
-def strLength (A : Units) : Nat := strLengthLoop A 0
-
-theorem strLengthLoop_eq (A : Units) : ∀ n, strLengthLoop A n = n + (decodeCP A).length := by
-  induction A using decodeCP.induct with
-  | case1 A h =>
-    intro n
-    rw [strLengthLoop, decodeCP]
-    split
-    · simp
-    · rename_i h'; rw [h] at h'; cases h'
-  | case2 A cp R h ih =>
-    intro n
-    rw [strLengthLoop, decodeCP]
-    split
-    · rename_i h'; rw [h] at h'; cases h'
-    · rename_i cp' R' h'
-      rw [h] at h'; cases h'
-      rw [ih]; simp; omega
-
-/-- `String.length` counts code points: the runtime's `strLength` of the string is the length
-of the character list. -/
-theorem strLength_correct (xs : List Char) :
-    strLength (enc xs) = (String.ofList xs).length := by
-  unfold strLength
-  rw [strLengthLoop_eq]
-  have := decodeCP_enc xs []
-  rw [List.append_nil, decodeCP_nil, List.append_nil] at this
-  rw [this]
-  simp
-
 /-! ## `charOfNat`, `charLt`, `charLe` -/
 
-/- source: runtime/ts/runtime.ts
-export function charOfNat(n: bigint): string {
-  return (n < 0xD800n || (0xDFFFn < n && n <= 0x10FFFFn)) ? String.fromCodePoint(Number(n)) : "\0";
-}
--/
-def charOfNat (n : Nat) : Units :=
-  if n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF) then encCP n else [0]
+/-! ## `stringLt` -/
 
 theorem ofNat_val_valid (n : Nat) (hv : n.isValidChar) : (Char.ofNat n).val.toNat = n := by
   unfold Char.ofNat
@@ -197,53 +145,8 @@ theorem ofNat_val_invalid (n : Nat) (hv : ¬ n.isValidChar) : (Char.ofNat n).val
   rw [dif_neg hv]
   rfl
 
-theorem charOfNat_correct (n : Nat) : charOfNat n = enc [Char.ofNat n] := by
-  unfold charOfNat enc
-  by_cases h : n < 0xD800 ∨ (0xDFFF < n ∧ n ≤ 0x10FFFF)
-  · rw [if_pos h]
-    have hv : n.isValidChar := by unfold Nat.isValidChar; omega
-    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    rw [ofNat_val_valid n hv]
-  · rw [if_neg h]
-    have hv : ¬ n.isValidChar := by unfold Nat.isValidChar; omega
-    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-    rw [ofNat_val_invalid n hv]
-    simp [encCP]
-
-/- source: runtime/ts/runtime.ts
-export function charLt(a: string, b: string): boolean {
-  return a.codePointAt(0)! < b.codePointAt(0)!;
-}
--/
-def charLt (a b : Units) : Bool := decide (codePointAt a 0 < codePointAt b 0)
-
-/- source: runtime/ts/runtime.ts
-export function charLe(a: string, b: string): boolean {
-  return a.codePointAt(0)! <= b.codePointAt(0)!;
-}
--/
-def charLe (a b : Units) : Bool := decide (codePointAt a 0 ≤ codePointAt b 0)
-
-theorem charLt_correct (x y : Char) : charLt (enc [x]) (enc [y]) = decide (x < y) := by
-  unfold charLt
-  have h1 := codePointAt_encCP x []
-  have h2 := codePointAt_encCP y []
-  simp only [List.append_nil] at h1 h2
-  simp only [enc, List.flatMap_cons, List.flatMap_nil, List.append_nil, h1, h2]
-  simp [Char.lt_def, UInt32.lt_iff_toNat_lt]
-
-theorem charLe_correct (x y : Char) : charLe (enc [x]) (enc [y]) = decide (x ≤ y) := by
-  unfold charLe
-  have h1 := codePointAt_encCP x []
-  have h2 := codePointAt_encCP y []
-  simp only [List.append_nil] at h1 h2
-  simp only [enc, List.flatMap_cons, List.flatMap_nil, List.append_nil, h1, h2]
-  simp [Char.le_def, UInt32.le_iff_toNat_le]
-
-/-! ## `stringLt` -/
-
-/- source: runtime/ts/runtime.ts
-export function stringLt(a: string, b: string): boolean {
+/- source: Leanto/Small/ts/rt.ts
+export function strLt(a: string, b: string): boolean {
   let i = 0;
   let j = 0;
   while (i < a.length && j < b.length) {

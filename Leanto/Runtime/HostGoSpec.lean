@@ -23,12 +23,6 @@ namespace HostGo
 -- model: Go spec "Integer operators": an int64 result wraps to two's complement, i.e. into [-2^63, 2^63).
 def wrap64 (x : Int) : Int := ((x + 2 ^ 63) % 2 ^ 64) - 2 ^ 63
 
--- model: Go spec "Integer operators": an N-bit signed result wraps to two's complement; `Int.bmod` is that representative (Int.bmod_def).
-def wrapS (w : Nat) (x : Int) : Int := x.bmod (2 ^ w)
-
--- model: Go spec "Integer operators": an N-bit unsigned result wraps modulo 2^N.
-def wrapU (w : Nat) (x : Int) : Int := x % ((2 ^ w : Nat) : Int)
-
 -- model: Go spec "Arithmetic operators": `x / y` truncates toward zero (`Int.tdiv`).
 def goQuo (x y : Int) : Int := x.tdiv y
 
