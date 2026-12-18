@@ -525,7 +525,13 @@ partial def view (e : Expr) : MetaM View := do
     let some (.inductInfo iv) := (← getEnv).find? t | throwError "projection of {t}"
     return .proj x iv.ctors.head! i
   | _ =>
-  let .const c _ := e.getAppFn | throwError "no rule for{indentExpr e}"
+  let .const c _ := e.getAppFn | do
+    if e.getAppFn.isFVar then
+      let ty ← whnf (← inferType e.getAppFn)
+      if ty.isForall then
+        let name ← e.getAppFn.fvarId!.getUserName
+        throwError "`{name}` is a function passed in as a parameter: leanto calls only definitions. Define it with `def` or in a `where` clause and pass what it uses as arguments (callbacks are planned for 0.9)"
+    throwError "no rule for{indentExpr e}"
   if c == ``ForIn.forIn || c == ``ForIn'.forIn' then
     throwError "`for` isn't supported: use a fold (`xs.foldl (fun total x => total + x) 0`), or a recursive function to stop early"
   if let some (e', _) ← toSparse? e then return ← view e'

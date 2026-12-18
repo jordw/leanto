@@ -55,5 +55,7 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.R
   echo "refused: gen accepted a non-foldr recursive definition"; exit 1
 fi
 grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+grep -q "is a function passed in as a parameter: leanto calls only definitions" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+grep -q "callbacks are planned for 0.9" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
 
 echo "fixtures: six languages generated and compiled"
