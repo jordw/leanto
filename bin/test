@@ -35,6 +35,10 @@
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone
 #   -j <n>        lanes at once (default: the number of cores)
+#   --fast        for iterating: proofs are built but the kernel's check of
+#                 them is skipped (LEANTO_KERNEL=skip; the generated code is
+#                 the same), so gens take a fraction of the time; such a run
+#                 never stamps, and its passes are kept apart from full ones
 #   --no-reuse    run every lane even if an earlier pass can be reused (below)
 #   --no-build-checks
 #                 build only builds and generates (CI's lane jobs: the build
@@ -69,7 +73,7 @@ without_build() { local w o=""; for w in $1; do [ "$w" = build ] || o="$o $w"; d
 # the lanes a stamp needs (bin/stamp lanes), the longest first, so the
 # slowest lane starts first
 all="$(without_build "$("$root/bin/stamp" lanes)")"
-update=0 full=0 lanes="" par="" build_checks=1 stamp=0 reuse=1
+update=0 full=0 lanes="" par="" build_checks=1 stamp=0 reuse=1 fast=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
@@ -80,6 +84,7 @@ while [ $# -gt 0 ]; do
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;
     --no-build-checks) build_checks=0 ;;
     --no-reuse) reuse=0 ;;
+    --fast) fast=1 ;;
     *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
   esac
   shift
@@ -97,7 +102,10 @@ done
 # Can this run stamp the tree? Every lane, with the build's checks, from a
 # clean tree; the tree is hashed now and again at the end.
 tree0=""
-if [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
+if [ $fast = 1 ] && [ $stamp = 1 ]; then
+  echo "bin/test --stamp: a stamp needs the kernel's checks (no --fast)" >&2; exit 2
+fi
+if [ $fast = 0 ] && [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
   if dirty="$("$root/bin/stamp" clean)"; then
     tree0="$("$root/bin/stamp" tree)"
   elif [ $stamp = 1 ]; then
@@ -116,6 +124,7 @@ export LEANTO_DEV_MOUNT="$scratch"
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
   LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
+  $([ $fast = 1 ] && echo LEANTO_KERNEL=skip)
   ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
   ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT})
 
@@ -124,7 +133,7 @@ status=0
 # reuse: each lane's key now; a lane whose key passed before is not run
 cache="${LEANTO_CACHE:-$HOME/.cache/leanto}/lanes"
 [ $update = 1 ] && reuse=0
-salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full"
+salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full fast=$fast"
 keys="$scratch/keys"; mkdir -p "$keys"
 for l in build $lanes; do "$root/bin/stamp" lanekey "$l" "$salt" > "$keys/$l"; done
 key() { cat "$keys/$1"; }
@@ -169,7 +178,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       echo "| $l | $r | $t |"
     done; } >> "$GITHUB_STEP_SUMMARY"
 fi
-if [ $status = 0 ]; then echo "all checks passed"
+if [ $status = 0 ] && [ $fast = 1 ]; then echo "all checks passed, with the kernel's proof checks skipped (--fast): bin/test without --fast before a stamp"
+elif [ $status = 0 ]; then echo "all checks passed"
 else echo "FAILED: $(cd "$logs" && grep -l '^fail' *.status 2>/dev/null | sed 's/\.status$//' | tr '\n' ' ')(see .lake/lanes/<lane>.log)" >&2; fi
 
 # the stamp: only if the tree is what it was when the run started

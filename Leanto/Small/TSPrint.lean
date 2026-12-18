@@ -690,7 +690,7 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
     let allOf (t : Expr) := mkApp3 (mkConst ``allOf) tElem fnOK t
     let tail (i : Nat) : Expr := if h : i < elems.size then mkApp3 (mkConst ``List.cons [0]) tElem elems[i].1 elems[i].2 else l
     withOptions (Elab.async.set · false) do
-      addDecl <| .thmDecl { name := kb ++ `shapes, levelParams := [], type := tD, value := refl }
+      ProofCache.addThmCached { name := kb ++ `shapes, levelParams := [], type := tD, value := refl }
       -- from the last chunk back: allOf of the tail at i, from the chunk at i and allOf of the tail after it
       let mut pf := mkConst ``True.intro
       let starts := (List.range ((elems.size + chunk - 1) / chunk)).map (· * chunk)
@@ -699,10 +699,9 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
         let k := min chunk (elems.size - i)
         let okk := mkApp4 (mkConst ``okUpTo) C names (toExpr k) (tail i)
         let n := kb ++ (`chunk).appendIndexAfter i
-        addDecl <| .thmDecl { name := n, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) okk tt, value := refl }
+        ProofCache.addThmCached { name := n, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) okk tt, value := refl }
         pf := mkAppN (mkConst ``allOf_of_okUpTo) #[C, names, toExpr k, tail i, mkConst n, pf]
-      addDecl <| .thmDecl { name := kb ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt
-                            value := mkApp2 lem (mkConst (kb ++ `shapes)) pf }
+      ProofCache.addThmCached { name := kb ++ `hasJS, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) isSome tt, value := mkApp2 lem (mkConst (kb ++ `shapes)) pf }
     smallLog s!"{as}: the whole program translates (hasJS, {elems.size} functions) in {(← IO.monoMsNow) - h0} ms"
   let mut out := []
   for f in st.fns do
@@ -719,7 +718,7 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
         mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
     let n := l ++ as
     withOptions (Elab.async.set · false) do
-      withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ← inferType pf, value := pf }
+      withCurrHeartbeats do ProofCache.addThmCached { name := n, levelParams := [], type := ← inferType pf, value := pf }
     let axs ← collectAxioms n
     if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then throwError "{n} depends on {a}"
     smallLog s!"{as}: {f.name} in {(← IO.monoMsNow) - f0} ms"

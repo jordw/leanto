@@ -361,7 +361,7 @@ proof already ran on exactly these inputs. Nothing about the output
 directory is in the key: the result is what the proof produced, before it is
 placed among the directory's files, which happens on every gen. Not cached:
 `--check` and `--explored` (they read files the key does not cover).
-`LEANTO_GEN_CACHE=0` turns it off.
+`LEANTO_GEN_CACHE=0` turns it off; `LEANTO_KERNEL=skip` (bin/test --fast) bypasses it.
 -/
 
 /-- What a proof produced: per target, the functions proved and the files; and what the summary
@@ -378,6 +378,8 @@ def cacheDir : System.FilePath := ".lake" / "leanto-gen-cache"
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (env : Environment) (mod : Name) (args : List String) (o : Opts) : IO (Option String) := do
   if (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
+  -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is neither stored nor served
+  if (← IO.getEnv "LEANTO_KERNEL") == some "skip" then return none
   if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
   let sysroot ← findSysroot
   let exe ← IO.FS.readBinFile (← IO.appPath)
@@ -496,6 +498,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     for (out, files) in byOut do
       Leanto.Cli.writeOut out files.toArray (owner := mod.toString)
     for line in proved do IO.eprintln line
+    let (h, n) ← ProofCache.counts.get
+    if h > 0 then IO.eprintln s!"leanto: {h} of {n} proofs were checked before on the same terms (the proof cache, .lake/leanto-proof-cache)"
     return 0
 
 /-- The options after the targets; a language's own needs that language among `codes`. -/
