@@ -13,7 +13,7 @@ const churn = (k: number) => {
   return m;
 };
 const A: Record<string, ((x: any) => any)[]> = { nats: [B, B], ints: [B, B], intConv: [B, B], u8: [N, N], u16: [N, N], u32: [N, N], u64: [B, B], uConv: [N, B],
-  strs: [id, id], initials: [id], text: [id, id], splits: [id, id], json: [id], checked: [L, B], depth: [id], narrow: [B], digits: [id], total: [B], shift: [N], arrs: [x => x.map(B), B, B], noNats: [], sumDown: [B, B], bigSum: [], mulN53: [B, B], addN53: [B, B], mulI53: [B, B], cmp53: [B, B], bigMap: [], bigFilter: [], bigFoldr: [], bigAppend: [], bigFlatMap: [], bigSumR: [], bigDblR: [], bigFilterR: [], bigIdsR: [], bigStock: [B], churn: [N], stockUp: [id], notes: [id], lists: [L, L], arrays: [x => x.map(B)], slices: [x => x.map(B), x => x.map(B), B, B], stock: [map, id, B], stockTotal: [map],
+  strs: [id, id], initials: [id], text: [id, id], splits: [id, id], json: [id], checked: [L, B], depth: [id], narrow: [B], digits: [id], total: [B], shift: [N], arrs: [x => x.map(B), B, B], noNats: [], sumDown: [B, B], bigSum: [], mulN53: [B, B], addN53: [B, B], mulI53: [B, B], cmp53: [B, B], bigMap: [], bigFilter: [], bigFoldr: [], bigAppend: [], bigFlatMap: [], bigSumR: [], bigDblR: [], bigFilterR: [], bigIdsR: [], bigCountR: [], bigPickR: [], bigStock: [B], churn: [N], stockUp: [id], notes: [id], lists: [L, L], arrays: [x => x.map(B)], slices: [x => x.map(B), x => x.map(B), B, B], stock: [map, id, B], stockTotal: [map],
   subtotal: [xs => xs.map((x: any) => ({ unitCents: B(x.unitCents), qty: B(x.qty) }))], tierPct: [id] };
 const arr = (l: any) => { const r = []; for (; l !== null; l = l.tail) r.push(l.head); return r; };
 const out = (v: any): any => v !== null && v.head !== undefined ? arr(v).map(out) : v !== null && v.size !== undefined ? out(ops.stockList(v)) : typeof v === "bigint" || typeof v === "number" ? String(v) : Array.isArray(v) ? v.map(out) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, out(x)])) : v;
@@ -36,6 +36,16 @@ for (const [f, args, want] of rows) {
   if (JSON.stringify(s([[10n, [1n, 2n]], [100n, [3n]]])) !== JSON.stringify([11n, 12n, 103n])) throw new Error("shifted");
   if (s([]).length !== 0) throw new Error("shifted empty");
   if (o([1n, 2n]) !== 3n || o(null) !== 0n) throw new Error("sumOpt");
+  const cz = (ops as any).cmdSize, co = (ops as any).cmdOf, io = (ops as any).innerOf, wc = (ops as any).wrapCmd, ct = (ops as any).cmdTotal;
+  if (cz({ tag: "login", sessions: ["a", "b"] }) !== 2n) throw new Error("cmdSize login some");
+  if (cz({ tag: "login", sessions: null }) !== 0n) throw new Error("cmdSize login none");
+  if (cz({ tag: "ping" }) !== 1n) throw new Error("cmdSize ping");
+  if (cz({ tag: "store", inner: { tags: ["x", "y"], n: 2n } }) !== 4n) throw new Error("cmdSize store");
+  if (JSON.stringify(co(0n)) !== JSON.stringify({ tag: "ping" })) throw new Error("cmdOf 0");
+  if (JSON.stringify(co(5n)) !== JSON.stringify({ tag: "login", sessions: ["a", "b"] })) throw new Error("cmdOf 5");
+  if (JSON.stringify(io(["t"], 3n)) !== JSON.stringify({ tags: ["t"], n: 3n })) throw new Error("innerOf");
+  if (JSON.stringify(wc({ tags: ["x"], n: 2n })) !== JSON.stringify({ tag: "store", inner: { tags: ["x"], n: 2n } })) throw new Error("wrapCmd");
+  if (ct({ tag: "ping" }) !== 4n) throw new Error("cmdTotal");
 }
 console.log(`${rows.length - bad} of ${rows.length} agree with Lean, ${used.size} functions`);
 if (bad > 0) process.exit(1);

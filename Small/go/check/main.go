@@ -186,7 +186,7 @@ func ver(s string) semver.Version { return *semver.VersionParse(s) }
 
 var funcs = map[string]any{
 	"nats": ops.Nats, "ints": ops.Ints, "intConv": ops.IntConv, "u8": ops.U8, "u16": ops.U16, "u32": ops.U32, "u64": ops.U64, "uConv": ops.UConv,
-	"strs": ops.Strs, "initials": ops.Initials, "text": ops.Text, "splits": ops.Splits, "json": ops.Json, "checked": ops.Checked, "depth": ops.Depth, "narrow": ops.Narrow, "digits": ops.Digits, "total": ops.Total, "shift": ops.Shift, "arrs": ops.Arrs, "noNats": ops.NoNats, "sumDown": ops.SumDown, "bigSum": ops.BigSum, "mulN53": ops.MulN53, "addN53": ops.AddN53, "mulI53": ops.MulI53, "cmp53": ops.Cmp53, "bigMap": ops.BigMap, "bigFilter": ops.BigFilter, "bigFoldr": ops.BigFoldr, "bigAppend": ops.BigAppend, "bigFlatMap": ops.BigFlatMap, "bigSumR": ops.BigSumR, "bigDblR": ops.BigDblR, "bigFilterR": ops.BigFilterR, "bigIdsR": ops.BigIdsR, "bigStock": ops.BigStock,
+	"strs": ops.Strs, "initials": ops.Initials, "text": ops.Text, "splits": ops.Splits, "json": ops.Json, "checked": ops.Checked, "depth": ops.Depth, "narrow": ops.Narrow, "digits": ops.Digits, "total": ops.Total, "shift": ops.Shift, "arrs": ops.Arrs, "noNats": ops.NoNats, "sumDown": ops.SumDown, "bigSum": ops.BigSum, "mulN53": ops.MulN53, "addN53": ops.AddN53, "mulI53": ops.MulI53, "cmp53": ops.Cmp53, "bigMap": ops.BigMap, "bigFilter": ops.BigFilter, "bigFoldr": ops.BigFoldr, "bigAppend": ops.BigAppend, "bigFlatMap": ops.BigFlatMap, "bigSumR": ops.BigSumR, "bigDblR": ops.BigDblR, "bigFilterR": ops.BigFilterR, "bigIdsR": ops.BigIdsR, "bigCountR": ops.BigCountR, "bigPickR": ops.BigPickR, "bigStock": ops.BigStock,
 	"churn": churn, "stockUp": ops.StockUp, "notes": ops.Notes, "lists": ops.Lists, "arrays": ops.Arrays, "slices": ops.Slices, "stock": ops.Stock, "stockTotal": ops.StockTotal,
 	"subtotal": cart.Subtotal, "tierPct": cart.TierPct,
 	"parse": money.Parse, "format": money.Format, "convertCents": money.ConvertCents, "percentOf": money.PercentOf, "splitCharge": money.SplitCharge,
@@ -349,6 +349,17 @@ func main() {
 		if len(ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{})) != 0 { panic("shifted empty") }
 		xs := []rt.Nat{nn(1), nn(2)}
 		if ops.SumOpt(&xs) != nn(3) || ops.SumOpt(nil) != nn(0) { panic("sumOpt") }
+		if ops.CmdSize(ops.CmdLogin{Sessions: []string{"a", "b"}}) != nn(2) { panic("cmdSize login") }
+		if ops.CmdSize(ops.CmdLogin{Sessions: nil}) != nn(0) { panic("cmdSize login none") }
+		if ops.CmdSize(ops.CmdPing{}) != nn(1) { panic("cmdSize ping") }
+		if ops.CmdSize(ops.CmdStore{Inner: ops.Inner{Tags: []string{"x", "y"}, N: nn(2)}}) != nn(4) { panic("cmdSize store") }
+		if _, ok := ops.CmdOf(nn(0)).(ops.CmdPing); !ok { panic("cmdOf 0") }
+		if c5, ok := ops.CmdOf(nn(5)).(ops.CmdLogin); !ok || len(c5.Sessions) != 2 || c5.Sessions[0] != "a" { panic("cmdOf 5") }
+		inn := ops.InnerOf([]string{"t"}, nn(3))
+		if len(inn.Tags) != 1 || inn.Tags[0] != "t" || inn.N != nn(3) { panic("innerOf") }
+		wc, _ := ops.WrapCmd(ops.Inner{Tags: []string{"x"}, N: nn(2)}).(ops.CmdStore)
+		if len(wc.Inner.Tags) != 1 || wc.Inner.N != nn(2) { panic("wrapCmd") }
+		if ops.CmdTotal(ops.CmdPing{}) != nn(4) { panic("cmdTotal") }
 	}
 	total = 0
 	rows(samples.Rows)

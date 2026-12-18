@@ -335,6 +335,35 @@ with host field types. The core function keeps the core types under a
 converts. The conversions are printed runtime code, not part of the
 proved core (see "What is trusted" in the guide). -/
 
+
+/-- Rename calls to wrapped ("Core") functions in generated bodies:
+core bodies call the core function, never the boundary wrapper. -/
+partial def renameCallsJE (wrapped : List String) : JE → JE
+  | .call f es => .call (if wrapped.contains f then f ++ "Core" else f) (es.map (renameCallsJE wrapped))
+  | .obj fs es => .obj fs (es.map (renameCallsJE wrapped))
+  | .arr es => .arr (es.map (renameCallsJE wrapped))
+  | .spread e fs es => .spread (renameCallsJE wrapped e) fs (es.map (renameCallsJE wrapped))
+  | .mem e f => .mem (renameCallsJE wrapped e) f
+  | .idx e i => .idx (renameCallsJE wrapped e) i
+  | .isNull e => .isNull (renameCallsJE wrapped e)
+  | .eqs e s => .eqs (renameCallsJE wrapped e) s
+  | .not e => .not (renameCallsJE wrapped e)
+  | .and a b => .and (renameCallsJE wrapped a) (renameCallsJE wrapped b)
+  | .or a b => .or (renameCallsJE wrapped a) (renameCallsJE wrapped b)
+  | .cond c a b => .cond (renameCallsJE wrapped c) (renameCallsJE wrapped a) (renameCallsJE wrapped b)
+  | .prim o es => .prim o (es.map (renameCallsJE wrapped))
+  | .ncmp o a b => .ncmp o (renameCallsJE wrapped a) (renameCallsJE wrapped b)
+  | e => e
+
+partial def renameCallsJS (wrapped : List String) : JS → JS
+  | .const x t e => .const x t (renameCallsJE wrapped e)
+  | .set x e => .set x (renameCallsJE wrapped e)
+  | .ret e => .ret (renameCallsJE wrapped e)
+  | .block b => .block (b.map (renameCallsJS wrapped))
+  | .ifS c a b => .ifS (renameCallsJE wrapped c) (a.map (renameCallsJS wrapped)) (b.map (renameCallsJS wrapped))
+  | .switch k cs d => .switch (renameCallsJE wrapped k) (cs.map fun (s, b) => (s, b.map (renameCallsJS wrapped))) (d.map (renameCallsJS wrapped))
+  | s => s
+
 def shortOfB (l : String) : String :=
   let n := (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
   if reservedTypeNames.contains n then n ++ "_" else n
@@ -493,7 +522,7 @@ partial def toHostEB (st : St) (all : List Ty) (mirrors : List String) (t : Ty) 
       s!"rt.arrayOfList({v}, (a) => {toHostEB st all mirrors α "a"})"
     else if headOfB l == "Option" then
       let α := elemTyB st all l 0
-      if nullableTyB α then s!"({v} === null ? null : {toHostEB st all mirrors α "v.val"})"
+      if nullableTyB α then s!"({v} === null ? null : {toHostEB st all mirrors α (v ++ ".val")})"
       else s!"({v} === null ? null : {toHostEB st all mirrors α v})"
     else if headOfB l == "Pair" then
       s!"[{toHostEB st all mirrors (elemTyB st all l 0) (v ++ "[0]")}, {toHostEB st all mirrors (elemTyB st all l 1) (v ++ "[1]")}]"
@@ -527,12 +556,12 @@ def mirrorConvDeclB (st : St) (all : List Ty) (mirrors : List String) (l : Strin
       s!"function __{nm}FromHost(v: {nm}): {nm}Core \{ return \{ {fh} }; }\n" ++
       s!"function __{nm}ToHost(v: {nm}Core): {nm} \{ return \{ {fc} }; }\n"
     | .union =>
-      let fh := ", ".intercalate (ti.ctors.map fun (cn, fs) =>
+      let fh := "\n".intercalate (ti.ctors.map fun (cn, fs) =>
         s!"    case {quote cn}: return \{ tag: {quote cn}{if fs.isEmpty then "" else ", " ++ ", ".intercalate (fs.map fun (f, ft) => s!"{f}: {toCoreEB st all mirrors ft (s!"v.{f}")}")} };")
-      let fc := ", ".intercalate (ti.ctors.map fun (cn, fs) =>
+      let fc := "\n".intercalate (ti.ctors.map fun (cn, fs) =>
         s!"    case {quote cn}: return \{ tag: {quote cn}{if fs.isEmpty then "" else ", " ++ ", ".intercalate (fs.map fun (f, ft) => s!"{f}: {toHostEB st all mirrors ft (s!"v.{f}")}")} };")
-      s!"function __{nm}FromHost(v: {nm}): {nm}Core \{\n  switch (v.tag) \{\n{fh}\n  }\n  throw new Error(\"bad tag\");\n}}\n" ++
-      s!"function __{nm}ToHost(v: {nm}Core): {nm} \{\n  switch (v.tag) \{\n{fc}\n  }\n  throw new Error(\"bad tag\");\n}}\n"
+      s!"function __{nm}FromHost(v: {nm}): {nm}Core \{\n  switch (v.tag) \{\n{fh}\n  }\n  throw new Error(\"bad tag\");\n}\n" ++
+      s!"function __{nm}ToHost(v: {nm}Core): {nm} \{\n  switch (v.tag) \{\n{fc}\n  }\n  throw new Error(\"bad tag\");\n}\n"
     | _ => ""
 
 def mirrorConvDeclsB (st : St) (all : List Ty) (mirrors : List String) : String :=
@@ -544,7 +573,7 @@ def mirrorDeclB (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo) 
   | .struct =>
     s!"export interface {nm} \{\n" ++ String.join (ti.ctors.head!.2.map fun (f, ft) => s!"  readonly {f}: {hostTyStrB st all mirrors ft};\n") ++ "}\n"
   | .union =>
-    let cs := ti.ctors.map fun (cn, fs) => s!"  | \{ tag: {quote cn}{if fs.isEmpty then "" else "; " ++ "; ".intercalate (fs.map fun (f, ft) => s!"readonly {f}: {hostTyStrB st all mirrors ft}")} }}"
+    let cs := ti.ctors.map fun (cn, fs) => s!"  | \{ tag: {quote cn}{if fs.isEmpty then "" else "; " ++ "; ".intercalate (fs.map fun (f, ft) => s!"readonly {f}: {hostTyStrB st all mirrors ft}")} }"
     s!"export type {nm} =\n{"\n".intercalate cs};\n"
   | _ => ""
 
@@ -601,7 +630,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let body := stmts several Γ [] fn.loop fn.body
+    let body := stmts several Γ [] fn.loop (fn.body.map (renameCallsJS wrappedB))
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then

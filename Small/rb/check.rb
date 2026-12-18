@@ -50,7 +50,7 @@ args = {
   "nats" => two, "ints" => two, "intConv" => two, "u8" => two, "u16" => two, "u32" => two, "u64" => two, "uConv" => two,
   "strs" => [same, same], "initials" => [same], "text" => [same, same], "splits" => [same, same], "json" => [same],
   "checked" => [ints, int], "depth" => [same], "narrow" => [int], "digits" => [same], "total" => [int], "shift" => [int], "arrs" => [ints, int, int],
-  "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "mulN53" => [int, int], "addN53" => [int, int], "mulI53" => [int, int], "cmp53" => [int, int], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "bigSumR" => [], "bigDblR" => [], "bigFilterR" => [], "bigIdsR" => [], "bigStock" => [int], "stockUp" => [same], "notes" => [same], "lists" => [ints, ints], "arrays" => [ints], "slices" => [ints, ints, int, int],
+  "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "mulN53" => [int, int], "addN53" => [int, int], "mulI53" => [int, int], "cmp53" => [int, int], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "bigSumR" => [], "bigDblR" => [], "bigFilterR" => [], "bigIdsR" => [], "bigCountR" => [], "bigPickR" => [], "bigStock" => [int], "stockUp" => [same], "notes" => [same], "lists" => [ints, ints], "arrays" => [ints], "slices" => [ints, ints, int, int],
   "stock" => [map, same, int], "stockTotal" => [map], "tierPct" => [:to_sym.to_proc],
   "subtotal" => [->(xs) { xs.map { |x| Cart::LineItem.new(x["sku"] || "", Integer(x["unitCents"]), Integer(x["qty"])) } }]
 }
@@ -90,6 +90,17 @@ raise "bagOf" unless _bag.label == "y" && _bag.items == [4, 5]
 raise "shifted" unless Ops.shifted([[10, [1, 2]], [100, [3]]]) == [11, 12, 103]
 raise "shifted empty" unless Ops.shifted([]) == []
 raise "sumOpt" unless Ops.sum_opt([1, 2]) == 3 && Ops.sum_opt(nil) == 0
+raise "cmdSize login" unless Ops.cmd_size(Ops::Cmd::Login.new(["a", "b"])) == 2
+raise "cmdSize login none" unless Ops.cmd_size(Ops::Cmd::Login.new(nil)) == 0
+raise "cmdSize ping" unless Ops.cmd_size(Ops::Cmd::Ping.new) == 1
+raise "cmdSize store" unless Ops.cmd_size(Ops::Cmd::Store.new(Ops::Inner.new(["x", "y"], 2))) == 4
+raise "cmdOf 0" unless Ops.cmd_of(0).is_a?(Ops::Cmd::Ping)
+raise "cmdOf 5" unless Ops.cmd_of(5).is_a?(Ops::Cmd::Login) && Ops.cmd_of(5).sessions == ["a", "b"]
+_in = Ops.inner_of(["t"], 3)
+raise "innerOf" unless _in.tags == ["t"] && _in.n == 3
+_wc = Ops.wrap_cmd(Ops::Inner.new(["x"], 2))
+raise "wrapCmd" unless _wc.is_a?(Ops::Cmd::Store) && _wc.inner.tags == ["x"] && _wc.inner.n == 2
+raise "cmdTotal" unless Ops.cmd_total(Ops::Cmd::Ping.new) == 4
 
 ver = ->(s) { Semver.version_parse(s) }
 n2 = ->(m, f) { ->(a, b) { m.public_send(f, Integer(a), Integer(b)) } }

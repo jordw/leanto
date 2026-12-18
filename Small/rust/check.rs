@@ -236,7 +236,7 @@ fn op(f: &str, a: &[Value]) -> Value {
         "bigFilter" => ops::big_filter().out(),
         "bigFoldr" => ops::big_foldr().out(),
         "bigAppend" => ops::big_append().out(),
-        "bigFlatMap" => ops::big_flat_map().out(), "bigSumR" => ops::big_sum_r().out(), "bigDblR" => ops::big_dbl_r().out(), "bigFilterR" => ops::big_filter_r().out(), "bigIdsR" => ops::big_ids_r().out(),
+        "bigFlatMap" => ops::big_flat_map().out(), "bigSumR" => ops::big_sum_r().out(), "bigDblR" => ops::big_dbl_r().out(), "bigFilterR" => ops::big_filter_r().out(), "bigIdsR" => ops::big_ids_r().out(), "bigCountR" => ops::big_count_r().out(), "bigPickR" => ops::big_pick_r().out(),
         "bigStock" => ops::big_stock(g(a, 0)).out(),
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),
@@ -394,6 +394,17 @@ fn main() {
         assert!(shifted(vec![]).is_empty());
         assert_eq!(sum_opt(Some(vec![n(1), n(2)])), n(3));
         assert_eq!(sum_opt(None), n(0));
+        assert_eq!(cmd_size(Cmd::Login { sessions: Some(vec!["a".to_string(), "b".to_string()]) }), n(2));
+        assert_eq!(cmd_size(Cmd::Login { sessions: None }), n(0));
+        assert_eq!(cmd_size(Cmd::Ping), n(1));
+        assert_eq!(cmd_size(Cmd::Store { inner: Inner { tags: vec!["x".to_string(), "y".to_string()], n: n(2) } }), n(4));
+        assert!(matches!(cmd_of(n(0)), Cmd::Ping));
+        assert!(matches!(cmd_of(n(5)), Cmd::Login { sessions: Some(ref v) } if v.len() == 2));
+        let inn = inner_of(vec!["t".to_string()], n(3));
+        assert_eq!(inn.tags, vec!["t".to_string()]);
+        assert_eq!(inn.n, n(3));
+        assert!(matches!(wrap_cmd(Inner { tags: vec!["x".to_string()], n: n(2) }), Cmd::Store { inner } if inner.n == n(2)));
+        assert_eq!(cmd_total(Cmd::Ping), n(4));
     }
 
     let mut u = Tally { all: 0, bad: 0 };

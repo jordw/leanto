@@ -63,6 +63,18 @@ def bigSumR : Nat := sumR (List.range 100000)
 def bigDblR : List Nat := dblR (List.range 100000)
 def bigFilterR : List Nat := filterBigR (List.range 100000)
 def bigIdsR : List String := idsR "!" ((List.range 100000).map (fun i => (i, Nat.repr i)))
+/-- Foldr shape whose result is a pair, taken apart and used twice. -/
+def countR : List Nat → List Nat × Nat
+  | [] => ([], 0)
+  | x :: xs =>
+    let (l, c) := countR xs
+    (x :: l, c + 1)
+/-- Two identical recursive calls in exclusive branches. -/
+def pickR (flag : Bool) : List Nat → Nat
+  | [] => 0
+  | x :: xs => if flag then x + pickR flag xs else x + pickR flag xs
+def bigCountR : List Nat × Nat := countR (List.range 100000)
+def bigPickR : Nat := pickR true (List.range 100000)
 set_option maxRecDepth 1000000 in
 /-- 20k-entry Leanto.Map: insert, erase, lookup, fold and toList (100k proof terms OOM the kernel; 20k keeps the same shapes)
 (countdown accumulators, so both the generated loops and the proofs
@@ -179,6 +191,8 @@ set_option maxHeartbeats 2000000 in
 #small bigDblR
 #small bigFilterR
 #small bigIdsR
+#small bigCountR
+#small bigPickR
 #small bigStock
 #small mulN53
 #small addN53
