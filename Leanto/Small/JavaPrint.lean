@@ -468,7 +468,7 @@ def dataOf (m : Names) (t : TyInfo) (s : Shape) (mirrors : List Name := []) : Me
     | [] => ("?", "")
   let kind : Kind := match e.getAppFn.constName? with
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
-  if kind == .opt then return ⟨kind, s, "Rt.Some", s!"<{← javaType m true e.appArg!}>", t.ctors⟩
+  if kind == .opt then return ⟨kind, s, "Rt.Some", s!"<{← javaType m true e.appArg! mirrors}>", t.ctors⟩
   return ⟨kind, s, base, args, t.ctors⟩
 
 /-- A condition that is true if `x` is not a `t`, how tightly it binds, and what a `t` is, in words; none if every
@@ -594,10 +594,10 @@ partial def coreTyStrJava (st : St) (all : List Ty) (mirrors : List String) (t :
     else if TS.headOfB l == "Set" then s!"Rt.Set<{coreTyStrJava st all mirrors (TS.elemTyB st all l 0)}>"
     else if TS.headOfB l == "Bool" then "Boolean"
     else
-      let nm := shortJavaB l ++ (if mirrors.contains l then "Core" else "")
+      let nm := shortJavaB l ++ (if mirrors.contains l || mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
       match TS.labelArgsB l with
       | [] => nm
-      | args => s!"{nm}<{", ".intercalate (args.map fun k => ((all.find? (·.key == k)).map (coreTyStrJava st all mirrors)).getD "Object")}>"
+      | args => s!"{nm}<{", ".intercalate (args.zipIdx.map fun (_, i) => coreTyStrJava st all mirrors (TS.elemTyB st all l i))}>"
 
 partial def hostTyStrJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
@@ -609,11 +609,11 @@ partial def hostTyStrJava (st : St) (all : List Ty) (mirrors : List String) (t :
       s!"Rt.Pair<{hostTyStrJava st all mirrors (TS.elemTyB st all l 0)}, {hostTyStrJava st all mirrors (TS.elemTyB st all l 1)}>"
     else if TS.headOfB l == "Except" then
       s!"Except<{hostTyStrJava st all mirrors (TS.elemTyB st all l 0)}, {hostTyStrJava st all mirrors (TS.elemTyB st all l 1)}>"
-    else if mirrors.contains l then
+    else if TS.headOfB l == "Map" || TS.headOfB l == "Set" then coreTyStrJava st all mirrors t
+    else
       match TS.labelArgsB l with
-      | [] => shortJavaB l
-      | args => s!"{shortJavaB l}<{", ".intercalate (args.map fun k => ((all.find? (·.key == k)).map (hostTyStrJava st all mirrors)).getD "Object")}>"
-    else coreTyStrJava st all mirrors t
+      | [] => if mirrors.contains l then shortJavaB l else coreTyStrJava st all mirrors t
+      | args => s!"{shortJavaB l}<{", ".intercalate (args.zipIdx.map fun (_, i) => hostTyStrJava st all mirrors (TS.elemTyB st all l i))}>"
   | _ => coreTyStrJava st all mirrors t
 
 partial def toCoreEJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
@@ -628,6 +628,10 @@ partial def toCoreEJava (st : St) (all : List Ty) (mirrors : List String) (t : T
     else if TS.headOfB l == "Pair" then
       s!"new Rt.Pair<>({toCoreEJava st all mirrors (TS.elemTyB st all l 0) (v ++ ".first()")}, {toCoreEJava st all mirrors (TS.elemTyB st all l 1) (v ++ ".second()")})"
     else if mirrors.contains l then s!"{safe (shortJavaB l)}FromHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"__toCore{TS.convKeyB t}({v})" else v
+      | none => v
     else v
   | _ => v
 
@@ -643,6 +647,10 @@ partial def toHostEJava (st : St) (all : List Ty) (mirrors : List String) (t : T
     else if TS.headOfB l == "Pair" then
       s!"new Rt.Pair<>({toHostEJava st all mirrors (TS.elemTyB st all l 0) (v ++ ".first()")}, {toHostEJava st all mirrors (TS.elemTyB st all l 1) (v ++ ".second()")})"
     else if mirrors.contains l then s!"{safe (shortJavaB l)}ToHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"__toHost{TS.convKeyB t}({v})" else v
+      | none => v
     else v
   | _ => v
 
@@ -652,12 +660,12 @@ def convOneJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Lis
   | .arr α =>
       [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
         s!"    var r = new java.util.ArrayList<{coreTyStrJava st all mirrors α}>();",
-        s!"    for (var a : v) r.add({if TS.needsConvB st all mirrors α then s!"__toCore{TS.convKeyB α}(a)" else "a"});",
+        s!"    for (var a : v) r.add({if TS.needsConvB st all mirrors α then toCoreEJava st all mirrors α "a" else "a"});",
         "    return Rt.Array.copyOf(r);",
         "  }", "",
         s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
         s!"    var r = new java.util.ArrayList<{hostTyStrJava st all mirrors α}>();",
-        s!"    for (var a : v) r.add({if TS.needsConvB st all mirrors α then s!"__toHost{TS.convKeyB α}(a)" else "a"});",
+        s!"    for (var a : v) r.add({if TS.needsConvB st all mirrors α then toHostEJava st all mirrors α "a" else "a"});",
         "    return r;",
         "  }", ""]
   | .data l =>
@@ -665,8 +673,8 @@ def convOneJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Lis
       let α := TS.elemTyB st all l 0
       let hc := hostTyStrJava st all mirrors α
       let cc := coreTyStrJava st all mirrors α
-      let convC := if TS.needsConvB st all mirrors α then s!"__toCore{TS.convKeyB α}(v.get(i))" else "v.get(i)"
-      let convH := if TS.needsConvB st all mirrors α then s!"__toHost{TS.convKeyB α}(l.head())" else "l.head()"
+      let convC := if TS.needsConvB st all mirrors α then toCoreEJava st all mirrors α "v.get(i)" else "v.get(i)"
+      let convH := if TS.needsConvB st all mirrors α then toHostEJava st all mirrors α "l.head()" else "l.head()"
       [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}(List<{hc}> v) \{",
         s!"    Rt.List<{cc}> r = null;",
         "    for (int i = v.size() - 1; i >= 0; i--) r = new Rt.List<>(" ++ convC ++ ", r);",
@@ -701,12 +709,60 @@ def convOneJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Lis
         s!"    return new Except.Error<{eh}, {ah}>(((Except.Error<{ec}, {ac}>) v).a());",
         "  }", ""]
     else
-      [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
-        s!"    return {toCoreEJava st all mirrors t "v"};",
-        "  }", "",
-        s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
-        s!"    return {toHostEJava st all mirrors t "v"};",
-        "  }", ""]
+      match TS.tyInfoOfB st l with
+      | some ti =>
+        if !(mirrors.contains l) && (TS.shapeOf ti matches .struct | .union) then
+          match TS.shapeOf ti with
+          | .struct =>
+            let fs := ti.ctors.head!.2
+            let coreNm := shortJavaB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
+            let fh := ", ".intercalate (fs.map fun (f, ft) => toCoreEJava st all mirrors ft (s!"v.{safe f}()"))
+            let fc := ", ".intercalate (fs.map fun (f, ft) => toHostEJava st all mirrors ft (s!"v.{safe f}()"))
+            let cInst := if (TS.labelArgsB l).isEmpty then "" else s!"<{", ".intercalate ((TS.labelArgsB l).zipIdx.map fun (_, i) => coreTyStrJava st all mirrors (TS.elemTyB st all l i))}>"
+            let hInst := if (TS.labelArgsB l).isEmpty then "" else s!"<{", ".intercalate ((TS.labelArgsB l).zipIdx.map fun (_, i) => hostTyStrJava st all mirrors (TS.elemTyB st all l i))}>"
+            [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
+              s!"    return new {coreNm}{cInst}({fh});",
+              "  }", "",
+              s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
+              s!"    return new {shortJavaB l}{hInst}({fc});",
+              "  }", ""]
+          | .union =>
+            let hArgs := ", ".intercalate ((TS.labelArgsB l).zipIdx.map fun (_, i) => hostTyStrJava st all mirrors (TS.elemTyB st all l i))
+            let cArgs := ", ".intercalate ((TS.labelArgsB l).zipIdx.map fun (_, i) => coreTyStrJava st all mirrors (TS.elemTyB st all l i))
+            let hInst := if hArgs.isEmpty then "" else s!"<{hArgs}>"
+            let cInst := if cArgs.isEmpty then "" else s!"<{cArgs}>"
+            let coreNm := shortJavaB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
+            let fh := ti.ctors.map fun (cn, fs) =>
+              s!"        if (v instanceof {shortJavaB l}.{ctorName (shortJavaB l) cn}{hInst} x) return new {coreNm}.{ctorName coreNm cn}{cInst}({", ".intercalate (fs.map fun (f, ft) => toCoreEJava st all mirrors ft (s!"x.{safe f}()"))});"
+            let fc := ti.ctors.map fun (cn, fs) =>
+              s!"        if (v instanceof {coreNm}.{ctorName coreNm cn}{cInst} x) return new {shortJavaB l}.{ctorName (shortJavaB l) cn}{hInst}({", ".intercalate (fs.map fun (f, ft) => toHostEJava st all mirrors ft (s!"x.{safe f}()"))});"
+            [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{"] ++ fh ++
+              ["    throw new AssertionError(\"tag\");",
+               "  }", "",
+               s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{"] ++ fc ++
+              ["    throw new AssertionError(\"tag\");",
+               "  }", ""]
+          | _ =>
+            [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
+              s!"    return {toCoreEJava st all mirrors t "v"};",
+              "  }", "",
+              s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
+              s!"    return {toHostEJava st all mirrors t "v"};",
+              "  }", ""]
+        else
+          [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
+            s!"    return {toCoreEJava st all mirrors t "v"};",
+            "  }", "",
+            s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
+            s!"    return {toHostEJava st all mirrors t "v"};",
+            "  }", ""]
+      | none =>
+        [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
+          s!"    return {toCoreEJava st all mirrors t "v"};",
+          "  }", "",
+          s!"private static {hostTyStrJava st all mirrors t} __toHost{k}({coreTyStrJava st all mirrors t} v) \{",
+          s!"    return {toHostEJava st all mirrors t "v"};",
+          "  }", ""]
   | _ =>
       [s!"private static {coreTyStrJava st all mirrors t} __toCore{k}({hostTyStrJava st all mirrors t} v) \{",
         s!"    return {toCoreEJava st all mirrors t "v"};",
@@ -760,9 +816,12 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TS.walkTysB st expSigTysB
-  let mirrorsB := TS.mirrorLabelsB st allTysB expSigTysB
+  let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
+  -- Except is not mirrored: its generic records hold host values as well as core ones
+  let mirrorsB := mirrorsB0 ++ ((TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).filter (· != ``Except)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    (TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
+    ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
+    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -828,19 +887,24 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
       | some shownAs => return [method "public" shownAs (checks ++ lines s!"return {call n ps};"), method "private" n body]
       | none =>
         if wrappedB.contains f.name then
-          let toCoreName (ty : Ty) : String := match ty with
-            | .data l => if mirrorsB.contains l then s!"{safe (shortJavaB l)}FromHost" else s!"__toCore{TS.convKeyB ty}"
-            | _ => s!"__toCore{TS.convKeyB ty}"
-          let toHostName (ty : Ty) : String := match ty with
-            | .data l => if mirrorsB.contains l then s!"{safe (shortJavaB l)}ToHost" else s!"__toHost{TS.convKeyB ty}"
-            | _ => s!"__toHost{TS.convKeyB ty}"
-          let wargs := (fn.params.zip f.sig.1).map fun (p, ty) =>
-            if TS.needsConvB st allTysB mirrorsB ty then s!"{toCoreName ty}({p})" else p
-          let callStr := s!"{n}({", ".intercalate wargs})"
-          let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({callStr})" else callStr
+          -- the host's arguments converted (null refused where the type has no null), then
+          -- checked like any other function's, under the core's names for them
+          let differs (ty : Ty) : Bool := hostTyStrJava st allTysB mirrorsB ty != coreTyStrJava st allTysB mirrorsB ty
+          let place (p : String) : String := s!"{(pub.lookup f.name).getD ""}: {p}"
+          let nullable (ty : Ty) : Bool := match ty with | .data l => TS.headOfB l == "Option" | _ => false
+          let conv := (ps.zip f.sig.1).flatMap fun (p, ty) =>
+            if differs ty then
+              (if nullable ty then [] else lines (s!"if ({p} == null) " ++ call "throw Rt.refused" [quote (place p), quote "a value, not null", p] ++ ";")) ++
+              lines s!"{coreTyStrJava st allTysB mirrorsB ty} {p}_ = {toCoreEJava st allTysB mirrorsB ty p};"
+            else []
+          let cps := (ps.zip f.sig.1).map fun (p, ty) => if differs ty then p ++ "_" else p
+          let checksC := (cps.zip (ps.zip ts)).flatMap fun (cp, p, t) => match check c.types true false 0 cp t with
+            | some q => refuse (place p) cp q | none => []
+          let callStr := s!"{n}({", ".intercalate cps})"
+          let ret := if hostTyStrJava st allTysB mirrorsB f.sig.2 != coreTyStrJava st allTysB mirrorsB f.sig.2 then toHostEJava st allTysB mirrorsB f.sig.2 callStr else callStr
           let pubN := (pubB.lookup f.name).getD n
           let psH := (ps.zip sigH.1).map fun (p, t) => s!"{t} {p}"
-          let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner [s!"return {ret};"] ++ ["}"]
+          let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner (conv ++ checksC ++ [s!"return {ret};"]) ++ ["}"]
           return [wrapper, method "private" n body]
         else return [if isRoot f then method "public" n (checks ++ body) else method "private" n body]
     match go.run {} with

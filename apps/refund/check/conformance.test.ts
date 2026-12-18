@@ -106,5 +106,5 @@ test("the generated workflow takes Lean's steps, and writes Lean's trace", () =>
 test("a response to a run that is done changes nothing", () => {
   const run = workflowStart({ refundId: "re_1", paymentId: "pay_1", amountCents: 0n, reason: "x" });
   assert.equal(run.step.tag, "done");
-  assert.equal(workflowNext(run, { tag: "notified" }), run);
+  assert.deepEqual(workflowNext(run, { tag: "notified" }), run); // the same value (the boundary converts: a copy)
 });

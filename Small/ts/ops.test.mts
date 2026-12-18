@@ -33,7 +33,7 @@ for (const [f, args, want] of rows) {
   if (t({ items: [], label: "" }) !== 0n) throw new Error("totalBag empty");
   const bag = b([4n, 5n], "y");
   if (bag.label !== "y" || bag.items.length !== 2 || bag.items[0] !== 4n || bag.items[1] !== 5n) throw new Error("bagOf");
-  if (JSON.stringify(s([[10n, [1n, 2n]], [100n, [3n]]])) !== JSON.stringify([11n, 12n, 103n])) throw new Error("shifted");
+  if (!isDeepStrictEqual(s([[10n, [1n, 2n]], [100n, [3n]]]), [11n, 12n, 103n])) throw new Error("shifted");
   if (s([]).length !== 0) throw new Error("shifted empty");
   if (o([1n, 2n]) !== 3n || o(null) !== 0n) throw new Error("sumOpt");
   const cz = (ops as any).cmdSize, co = (ops as any).cmdOf, io = (ops as any).innerOf, wc = (ops as any).wrapCmd, ct = (ops as any).cmdTotal;
@@ -41,10 +41,10 @@ for (const [f, args, want] of rows) {
   if (cz({ tag: "login", sessions: null }) !== 0n) throw new Error("cmdSize login none");
   if (cz({ tag: "ping" }) !== 1n) throw new Error("cmdSize ping");
   if (cz({ tag: "store", inner: { tags: ["x", "y"], n: 2n } }) !== 4n) throw new Error("cmdSize store");
-  if (JSON.stringify(co(0n)) !== JSON.stringify({ tag: "ping" })) throw new Error("cmdOf 0");
-  if (JSON.stringify(co(5n)) !== JSON.stringify({ tag: "login", sessions: ["a", "b"] })) throw new Error("cmdOf 5");
-  if (JSON.stringify(io(["t"], 3n)) !== JSON.stringify({ tags: ["t"], n: 3n })) throw new Error("innerOf");
-  if (JSON.stringify(wc({ tags: ["x"], n: 2n })) !== JSON.stringify({ tag: "store", inner: { tags: ["x"], n: 2n } })) throw new Error("wrapCmd");
+  if (!isDeepStrictEqual(co(0n), { tag: "ping" })) throw new Error("cmdOf 0");
+  if (!isDeepStrictEqual(co(5n), { tag: "login", sessions: ["a", "b"] })) throw new Error("cmdOf 5");
+  if (!isDeepStrictEqual(io(["t"], 3n), { tags: ["t"], n: 3n })) throw new Error("innerOf");
+  if (!isDeepStrictEqual(wc({ tags: ["x"], n: 2n }), { tag: "store", inner: { tags: ["x"], n: 2n } })) throw new Error("wrapCmd");
   if (ct({ tag: "ping" }) !== 4n) throw new Error("cmdTotal");
 }
 console.log(`${rows.length - bad} of ${rows.length} agree with Lean, ${used.size} functions`);

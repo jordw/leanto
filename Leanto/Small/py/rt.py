@@ -242,6 +242,15 @@ def refused(place: str, want: str, x: object) -> Exception:
     return error(f"{place}: expected {want}, got {type(x).__name__}: {ascii(x)[:80]}")
 
 
+def from_host[A](place: str, x: object, f: Callable[[], A]) -> A:
+    """An argument in the host's form (tuples for lists, the host records),
+    converted by `f`, or refused where it has another form."""
+    try:
+        return f()
+    except (TypeError, AttributeError, KeyError, IndexError):
+        raise refused(place, "a value of the argument's type", x) from None
+
+
 def list_of_map[A, B](xs: Iterable[A], f: Callable[[A], B]) -> List[B]:
     """As `list_of`, with each element mapped by `f` (boundary conversions)."""
     r: List[B] = None

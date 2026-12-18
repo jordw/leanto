@@ -460,11 +460,11 @@ def shortRbB (l : String) : String := typeName (TS.headOfB l)
 
 partial def toCoreERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
   match t with
-  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| __toCore{TS.convKeyB α}(a) }" else v
+  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| {toCoreERb st all mirrors α "a"} }" else v
   | .data l =>
     if TS.headOfB l == "List" then
       let α := TS.elemTyB st all l 0
-      if TS.needsConvB st all mirrors α then s!"Rt.list_map({v}) \{ |a| __toCore{TS.convKeyB α}(a) }" else s!"Rt.list({v})"
+      if TS.needsConvB st all mirrors α then s!"Rt.list_map({v}) \{ |a| {toCoreERb st all mirrors α "a"} }" else s!"Rt.list({v})"
     else if TS.headOfB l == "Option" then
       let α := TS.elemTyB st all l 0
       if TS.nullableTyB α then s!"{v}.nil? ? nil : Rt::Some.new({toCoreERb st all mirrors α v})"
@@ -472,16 +472,20 @@ partial def toCoreERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty)
     else if TS.headOfB l == "Pair" then
       s!"[{toCoreERb st all mirrors (TS.elemTyB st all l 0) (v ++ "[0]")}, {toCoreERb st all mirrors (TS.elemTyB st all l 1) (v ++ "[1]")}]"
     else if mirrors.contains l then s!"__{shortRbB l}FromHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"__toCore{TS.convKeyB t}({v})" else v
+      | none => v
     else v
   | _ => v
 
 partial def toHostERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
   match t with
-  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| __toHost{TS.convKeyB α}(a) }" else v
+  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| {toHostERb st all mirrors α "a"} }" else v
   | .data l =>
     if TS.headOfB l == "List" then
       let α := TS.elemTyB st all l 0
-      if TS.needsConvB st all mirrors α then s!"Rt.array_map({v}) \{ |a| __toHost{TS.convKeyB α}(a) }" else s!"Rt.array({v})"
+      if TS.needsConvB st all mirrors α then s!"Rt.array_map({v}) \{ |a| {toHostERb st all mirrors α "a"} }" else s!"Rt.array({v})"
     else if TS.headOfB l == "Option" then
       let α := TS.elemTyB st all l 0
       if TS.nullableTyB α then s!"{v}.nil? ? nil : {toHostERb st all mirrors α (v ++ ".val")}"
@@ -489,6 +493,10 @@ partial def toHostERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty)
     else if TS.headOfB l == "Pair" then
       s!"[{toHostERb st all mirrors (TS.elemTyB st all l 0) (v ++ "[0]")}, {toHostERb st all mirrors (TS.elemTyB st all l 1) (v ++ "[1]")}]"
     else if mirrors.contains l then s!"__{shortRbB l}ToHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"__toHost{TS.convKeyB t}({v})" else v
+      | none => v
     else v
   | _ => v
 
@@ -497,19 +505,62 @@ def convOneRb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : List 
   match t with
   | .data l =>
     if TS.headOfB l == "Except" then
+      let eCore := "Except" ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
       [s!"def __toCore{k}(v)",
-        s!"  v.is_a?(Except::Ok) ? Except::Ok.new({toCoreERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
+        s!"  v.is_a?(Except::Ok) ? {eCore}::Ok.new({toCoreERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : {eCore}::Error.new(v.a)",
         "end", "",
         s!"def __toHost{k}(v)",
-        s!"  v.is_a?(Except::Ok) ? Except::Ok.new({toHostERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
+        s!"  v.is_a?({eCore}::Ok) ? Except::Ok.new({toHostERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
         "end", ""]
     else
-      [s!"def __toCore{k}(v)",
-        s!"  {toCoreERb st all mirrors t "v"}",
-        "end", "",
-        s!"def __toHost{k}(v)",
-        s!"  {toHostERb st all mirrors t "v"}",
-        "end", ""]
+      match TS.tyInfoOfB st l with
+      | some ti =>
+        if !(mirrors.contains l) && (TS.shapeOf ti matches .struct | .union) then
+          match TS.shapeOf ti with
+          | .struct =>
+            let fs := ti.ctors.head!.2
+            let coreNm := shortRbB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
+            let fh := ", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))
+            let fc := ", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))
+            [s!"def __toCore{k}(v)",
+              s!"  {coreNm}.new({fh})",
+              "end", "",
+              s!"def __toHost{k}(v)",
+              s!"  {shortRbB l}.new({fc})",
+              "end", ""]
+          | .union =>
+            let coreNm := shortRbB l ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
+            let fh := ti.ctors.map fun (cn, fs) =>
+              s!"v.is_a?({shortRbB l}::{constant cn}) ? {coreNm}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))})"
+            let fc := ti.ctors.map fun (cn, fs) =>
+              s!"v.is_a?({coreNm}::{constant cn}) ? {shortRbB l}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))})"
+            [s!"def __toCore{k}(v)",
+              s!"  {" : ".intercalate (fh ++ ["raise(\"tag\")"])}",
+              "end", "",
+              s!"def __toHost{k}(v)",
+              s!"  {" : ".intercalate (fc ++ ["raise(\"tag\")"])}",
+              "end", ""]
+          | _ =>
+            [s!"def __toCore{k}(v)",
+              s!"  {toCoreERb st all mirrors t "v"}",
+              "end", "",
+              s!"def __toHost{k}(v)",
+              s!"  {toHostERb st all mirrors t "v"}",
+              "end", ""]
+        else
+          [s!"def __toCore{k}(v)",
+            s!"  {toCoreERb st all mirrors t "v"}",
+            "end", "",
+            s!"def __toHost{k}(v)",
+            s!"  {toHostERb st all mirrors t "v"}",
+            "end", ""]
+      | none =>
+        [s!"def __toCore{k}(v)",
+          s!"  {toCoreERb st all mirrors t "v"}",
+          "end", "",
+          s!"def __toHost{k}(v)",
+          s!"  {toHostERb st all mirrors t "v"}",
+          "end", ""]
   | _ =>
       [s!"def __toCore{k}(v)",
         s!"  {toCoreERb st all mirrors t "v"}",
@@ -549,10 +600,10 @@ def mirrorConvDeclRb (st : St) (all : List Ty) (mirrors : List String) (l : Stri
       let fc := ti.ctors.map fun (cn, fs) =>
         s!"v.is_a?({nm}Core::{constant cn}) ? {nm}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))})"
       [s!"def __{nm}FromHost(v)",
-        s!"  {" : ".intercalate (fh ++ ["raise \"tag\""])}",
+        s!"  {" : ".intercalate (fh ++ ["raise(\"tag\")"])}",
         "end", "",
         s!"def __{nm}ToHost(v)",
-        s!"  {" : ".intercalate (fc ++ ["raise \"tag\""])}",
+        s!"  {" : ".intercalate (fc ++ ["raise(\"tag\")"])}",
         "end", ""]
     | _ => []
 
@@ -586,9 +637,11 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TS.walkTysB st expSigTysB
-  let mirrorsB := TS.mirrorLabelsB st allTysB expSigTysB
+  let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
+  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
-    (TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
+    ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
+    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -648,12 +701,14 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
           let toHostName (ty : Ty) : String := match ty with
             | .data l => if mirrorsB.contains l then s!"__{shortRbB l}ToHost" else s!"__toHost{TS.convKeyB ty}"
             | _ => s!"__toHost{TS.convKeyB ty}"
-          let wargs := (fn.params.zip f.sig.1).map fun (p, ty) =>
-            if TS.needsConvB st allTysB mirrorsB ty then s!"{toCoreName ty}({p})" else p
-          let call := s!"{n}({", ".intercalate wargs})"
+          -- the host's arguments converted (or refused where they have another form), then
+          -- checked like any other function's
+          let conv := (ps.zip f.sig.1).filterMap fun (p, ty) =>
+            if TS.needsConvB st allTysB mirrorsB ty then some s!"{p} = Rt.from_host({p}, {quote p}) \{ {toCoreName ty}({p}) }" else none
+          let call := s!"{n}({", ".intercalate ps})"
           let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
           let pubN := (pubB.lookup f.name).getD n
-          return [whole n [] body, whole pubN [] [ret]]
+          return [whole n [] body, whole pubN (conv ++ checks) [ret]]
         else return [whole n checks body]
       | some shownAs => return [whole n [] body, whole shownAs checks [call n ps]]
     let doc := comment (← TS.fnDoc st roots f)

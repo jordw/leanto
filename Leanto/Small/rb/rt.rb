@@ -141,6 +141,14 @@ module Leanto
         raise ::ArgumentError, "#{place}: expected #{want}, got #{x.class}: #{x.inspect[0, 80]}"
       end
 
+      # An argument in the host's form (arrays for lists, the host records)
+      # converted by the block, or refused where it has another form.
+      def from_host(x, place)
+        yield
+      rescue ::NoMethodError, ::TypeError
+        refuse(x, "a value of the argument's type", place)
+      end
+
       def nat_sub(a, b) = a > b ? a - b : 0
       def nat_div(a, b) = b.zero? ? 0 : a / b
       def nat_mod(a, b) = b.zero? ? a : a % b

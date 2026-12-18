@@ -206,7 +206,7 @@ var funcs = map[string]any{
 	"fnv1a": flags.Fnv1a, "bucket": flags.Bucket, "inRollout": flags.InRollout,
 	"paxos": func(size, drop, timeout rt.Nat, seed uint64, steps rt.Nat) []any {
 		c := paxos.Simulate(paxos.Config{Size: size, DropPct: drop, TimeoutPct: timeout}, seed, steps)
-		return []any{paxos.ClusterChosen(c), paxos.ClusterAgrees(c), c.Steps, c.Delivered, c.Dropped, n(len(rt.OfList(c.Inflight))), c.Seed}
+		return []any{paxos.ClusterChosen(c), paxos.ClusterAgrees(c), c.Steps, c.Delivered, c.Dropped, n(len(c.Inflight)), c.Seed}
 	},
 	"raft": func(size, drop rt.Nat, seed uint64, steps rt.Nat) []any {
 		c := raft.Simulate(raft.Config{Size: size, TimeoutPct: n(4), HeartbeatPct: n(12), ClientPct: n(6), CrashPct: n(2), PartitionPct: n(2), DropPct: drop, DupPct: n(5)}, seed, steps)
@@ -223,8 +223,8 @@ var funcs = map[string]any{
 }
 
 func orsetRun(args []any) any {
-	var l *rt.List[orset.Op]
 	list := args[1].([]any)
+	l := make([]orset.Op, len(list))
 	nat := func(x any) rt.Nat { return in(of[rt.Nat](), x).Interface().(rt.Nat) }
 	for i := len(list) - 1; i >= 0; i-- {
 		o := list[i].([]any)
@@ -235,7 +235,7 @@ func orsetRun(args []any) any {
 		case "1":
 			op = orset.OpRemove{Replica: nat(o[1]), Elem: o[3].(string)}
 		}
-		l = rt.Cons(op, l)
+		l[i] = op
 	}
 	size := func(s rt.Set[rt.Pair[string, orset.Tag]]) rt.Nat {
 		if s.Tree == nil {
@@ -340,26 +340,56 @@ func main() {
 	// Lists fixture against Lean's answers (boundary wrappers are trusted code).
 	{
 		nn := func(v uint64) rt.Nat { return rt.NatOf(v) }
-		if ops.TotalBag(ops.Bag{Items: []rt.Nat{nn(1), nn(2), nn(3)}, Label: "x"}) != nn(6) { panic("totalBag") }
-		if ops.TotalBag(ops.Bag{Items: []rt.Nat{}, Label: ""}) != nn(0) { panic("totalBag empty") }
+		if ops.TotalBag(ops.Bag{Items: []rt.Nat{nn(1), nn(2), nn(3)}, Label: "x"}) != nn(6) {
+			panic("totalBag")
+		}
+		if ops.TotalBag(ops.Bag{Items: []rt.Nat{}, Label: ""}) != nn(0) {
+			panic("totalBag empty")
+		}
 		bag := ops.BagOf([]rt.Nat{nn(4), nn(5)}, "y")
-		if bag.Label != "y" || len(bag.Items) != 2 || bag.Items[0] != nn(4) || bag.Items[1] != nn(5) { panic("bagOf") }
+		if bag.Label != "y" || len(bag.Items) != 2 || bag.Items[0] != nn(4) || bag.Items[1] != nn(5) {
+			panic("bagOf")
+		}
 		sh := ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{{A: nn(10), B: []rt.Nat{nn(1), nn(2)}}, {A: nn(100), B: []rt.Nat{nn(3)}}})
-		if len(sh) != 3 || sh[0] != nn(11) || sh[1] != nn(12) || sh[2] != nn(103) { panic("shifted") }
-		if len(ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{})) != 0 { panic("shifted empty") }
+		if len(sh) != 3 || sh[0] != nn(11) || sh[1] != nn(12) || sh[2] != nn(103) {
+			panic("shifted")
+		}
+		if len(ops.Shifted([]rt.Pair[rt.Nat, []rt.Nat]{})) != 0 {
+			panic("shifted empty")
+		}
 		xs := []rt.Nat{nn(1), nn(2)}
-		if ops.SumOpt(&xs) != nn(3) || ops.SumOpt(nil) != nn(0) { panic("sumOpt") }
-		if ops.CmdSize(ops.CmdLogin{Sessions: []string{"a", "b"}}) != nn(2) { panic("cmdSize login") }
-		if ops.CmdSize(ops.CmdLogin{Sessions: nil}) != nn(0) { panic("cmdSize login none") }
-		if ops.CmdSize(ops.CmdPing{}) != nn(1) { panic("cmdSize ping") }
-		if ops.CmdSize(ops.CmdStore{Inner: ops.Inner{Tags: []string{"x", "y"}, N: nn(2)}}) != nn(4) { panic("cmdSize store") }
-		if _, ok := ops.CmdOf(nn(0)).(ops.CmdPing); !ok { panic("cmdOf 0") }
-		if c5, ok := ops.CmdOf(nn(5)).(ops.CmdLogin); !ok || len(c5.Sessions) != 2 || c5.Sessions[0] != "a" { panic("cmdOf 5") }
+		if ops.SumOpt(&xs) != nn(3) || ops.SumOpt(nil) != nn(0) {
+			panic("sumOpt")
+		}
+		if ops.CmdSize(ops.CmdLogin{Sessions: &[]string{"a", "b"}}) != nn(2) {
+			panic("cmdSize login")
+		}
+		if ops.CmdSize(ops.CmdLogin{Sessions: nil}) != nn(0) {
+			panic("cmdSize login none")
+		}
+		if ops.CmdSize(ops.CmdPing{}) != nn(1) {
+			panic("cmdSize ping")
+		}
+		if ops.CmdSize(ops.CmdStore{Inner: ops.Inner{Tags: []string{"x", "y"}, N: nn(2)}}) != nn(4) {
+			panic("cmdSize store")
+		}
+		if _, ok := ops.CmdOf(nn(0)).(ops.CmdPing); !ok {
+			panic("cmdOf 0")
+		}
+		if c5, ok := ops.CmdOf(nn(5)).(ops.CmdLogin); !ok || c5.Sessions == nil || len(*c5.Sessions) != 2 || (*c5.Sessions)[0] != "a" {
+			panic("cmdOf 5")
+		}
 		inn := ops.InnerOf([]string{"t"}, nn(3))
-		if len(inn.Tags) != 1 || inn.Tags[0] != "t" || inn.N != nn(3) { panic("innerOf") }
+		if len(inn.Tags) != 1 || inn.Tags[0] != "t" || inn.N != nn(3) {
+			panic("innerOf")
+		}
 		wc, _ := ops.WrapCmd(ops.Inner{Tags: []string{"x"}, N: nn(2)}).(ops.CmdStore)
-		if len(wc.Inner.Tags) != 1 || wc.Inner.N != nn(2) { panic("wrapCmd") }
-		if ops.CmdTotal(ops.CmdPing{}) != nn(4) { panic("cmdTotal") }
+		if len(wc.Inner.Tags) != 1 || wc.Inner.N != nn(2) {
+			panic("wrapCmd")
+		}
+		if ops.CmdTotal(ops.CmdPing{}) != nn(4) {
+			panic("cmdTotal")
+		}
 	}
 	total = 0
 	rows(samples.Rows)

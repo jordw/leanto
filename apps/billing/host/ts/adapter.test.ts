@@ -5,7 +5,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalog, openAccount, parseDate, taxRates } from "../../gen/ts/Billing.ts";
-import { arrOfList } from "../../gen/ts/rt.ts";
 import {
   ACCOUNT_COLUMNS,
   ACCOUNT_FIELD_COLUMNS,
@@ -25,12 +24,12 @@ function day(s: string): bigint {
 }
 
 function team() {
-  const plan = arrOfList(catalog()).find((p) => p.id === "team-m");
-  const tax = arrOfList(taxRates()).find((t) => t.region === "US-NY");
+  const plan = catalog().find((p) => p.id === "team-m");
+  const tax = taxRates().find((t) => t.region === "US-NY");
   if (plan === undefined || tax === undefined) throw new Error("catalog");
   const r = openAccount("acct-1", "usd", tax, plan, 4n, day("2026-01-15"));
   if (r.tag === "error") throw new Error(r.a);
-  return [r.a[0], arrOfList(r.a[1])] as const;
+  return [r.a[0], r.a[1]] as const;
 }
 
 test("db/schema.sql matches the accounts adapter and every Account field", () => {

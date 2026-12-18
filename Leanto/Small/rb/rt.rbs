@@ -66,6 +66,7 @@ module Leanto
     def self.nats: (untyped x, String place) -> untyped
     def self.list_of: (untyped x, String place) { (untyped) -> untyped } -> untyped
     def self.refuse: (untyped x, untyped want, String place) -> bot
+    def self.from_host: [T] (untyped x, String place) { () -> T } -> T
 
     def self.nat_sub: (Integer a, Integer b) -> Integer
     def self.nat_div: (Integer a, Integer b) -> Integer
@@ -85,6 +86,8 @@ module Leanto
     # A list as an array, and an array as a list.
     def self.array: [T] (Cons[T]? l) -> Array[T]
     def self.list: [T] (Array[T] xs) -> Cons[T]?
+    def self.list_map: [T, U] (Array[T] xs) { (T) -> U } -> Cons[U]?
+    def self.array_map: [T, U] (Cons[T]? l) { (T) -> U } -> Array[U]
     def self.reverse: [T] (Cons[T]? l) -> Cons[T]?
     def self.reverse_onto: [T] (Cons[T]? l, Cons[T]? rest) -> Cons[T]?
     def self.json_tokens: (String text) -> Cons[String]?

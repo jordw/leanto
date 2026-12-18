@@ -106,7 +106,7 @@ ver = ->(s) { Semver.version_parse(s) }
 n2 = ->(m, f) { ->(a, b) { m.public_send(f, Integer(a), Integer(b)) } }
 s1 = ->(m, f) { ->(s) { m.public_send(f, s) } }
 i1 = ->(m, f) { ->(s) { m.public_send(f, Integer(s)) } }
-arr = ->(l) { Rt.array(l) }
+arr = ->(l) { l }  # what exported functions return is an Array
 samples = {
   "parse" => s1.(Money, :parse), "format" => i1.(Money, :format),
   "roundTrip" => ->(s) { (v = ver.(s)) && Semver.version_to_string(v) },
@@ -115,7 +115,7 @@ samples = {
   "fnv1a" => s1.(Flags, :fnv1a), "bucket" => ->(f, u) { Flags.bucket(f, u) }, "inRollout" => ->(f, u, p) { Flags.in_rollout(f, u, Integer(p)) },
   "convertCents" => n2.(Money, :convert_cents), "percentOf" => n2.(Money, :percent_of), "splitCharge" => n2.(Money, :split_charge),
   "chargeRemainder" => n2.(Money, :charge_remainder), "centsAdd" => n2.(Money, :cents_add), "roundDiv" => n2.(Money, :round_div),
-  "ledgerBalance" => ->(cs) { Money.ledger_balance(nums.(cs)) },
+  "ledgerBalance" => ->(cs) { Money.ledger_balance(ints.(cs)) },
   "fitsI8" => i1.(Validators, :fits_i8), "fitsI16" => i1.(Validators, :fits_i16), "fitsI32" => i1.(Validators, :fits_i32),
   "parseInt64" => s1.(Validators, :parse_int64), "parseI8" => s1.(Validators, :parse_i8), "parseI16" => s1.(Validators, :parse_i16),
   "parseI32" => s1.(Validators, :parse_i32), "wireCount" => s1.(Validators, :wire_count), "byteChecksum" => s1.(Validators, :byte_checksum),
@@ -133,7 +133,7 @@ samples = {
       else Orset::Op::Merge.new(Integer(a), Integer(b))
       end
     end
-    Orset.run(Integer(n), list.(ops)).map do |r|
+    Orset.run(Integer(n), ops).map do |r|
       s = r.state
       [arr.(Orset.elements(Orset.state_elements(s))), s.adds.tree&.size || 0, s.removed.tree&.size || 0, Orset.state_contains(s, "e3")]
     end
@@ -179,7 +179,8 @@ refused = [
   ["a", -> { Cart.tier_pct("basic") }], ["a", -> { Cart.tier_pct(:gold_) }], ["cents", -> { Money.format(1.5) }], ["cents", -> { Money.format(nil) }],
   ["s", -> { Money.parse(nil) }], ["s", -> { Money.parse("\xff") }], ["s", -> { Money.parse("a".b) }], ["seed", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 2**64, 1) }],
   ["steps", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 1, -1) }], ["cfg", -> { Paxos.simulate(nil, 1, 1) }], ["Config#size", -> { Paxos::Config.new("3", 0, 0) }],
-  ["Ballot#node", -> { Paxos::Ballot.new(1, 2).with(node: -1) }], ["charges", -> { Money.ledger_balance([1, 2]) }], ["charges", -> { Money.ledger_balance(Rt.list([1, "2"])) }]
+  ["Ballot#node", -> { Paxos::Ballot.new(1, 2).with(node: -1) }], ["charges", -> { Money.ledger_balance(Rt.list([1, 2])) }], ["charges", -> { Money.ledger_balance([1, "2"]) }],
+  ["charges", -> { Money.ledger_balance(nil) }]
 ]
 refused.each do |place, f|
   f.call

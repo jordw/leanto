@@ -21,7 +21,7 @@ printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.jso
 printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
 # the preserved v0.7.3 example under the new compiler: Nat53 values
 # are {val: bigint} objects, lists are rt.List cons cells
-printf 'import { subtotal, discounted, type LineItem } from "./logic/Logic.js";\nconst items = { head: { sku: "a", unitCents: 250n, qty: { val: 3n } } as LineItem, tail: null } as never;\nexport const total: bigint = discounted(subtotal(items), 10n);\n' > "$h/src/main.ts"
+printf 'import { subtotal, discounted, type LineItem } from "./logic/Logic.js";\nconst items = [{ sku: "a", unitCents: 250n, qty: { val: 3n } } as LineItem];\nexport const total: bigint = discounted(subtotal(items), 10n);\n' > "$h/src/main.ts"
 (cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-ts.out" 2>&1 \
   || { cat "$t/old-ts.out"; fail "v0.7.3 init (ts)"; }
 [ -f "$h/logic/Logic.lean" ] && [ -f "$h/logic/Specs/Logic.lean" ] || fail "v0.7.3 scaffold is not what this test expects"

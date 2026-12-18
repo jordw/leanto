@@ -77,14 +77,14 @@ public final class Check {
       @SuppressWarnings("unchecked")
       var m = (Rt.Map<String, BigInteger>) v;
       List<Object> r = new ArrayList<>();
-      for (Rt.Pair<String, BigInteger> p : Rt.array(Ops.stockList(m))) r.add(Arrays.asList(p.first(), p.second().toString()));
+      for (Rt.Pair<String, BigInteger> p : Ops.stockList(m)) r.add(Arrays.asList(p.first(), p.second().toString()));
       return r;
     }
     if (v == null || c == String.class || c == boolean.class || c == Boolean.class) return v;
     if (c == long.class || c == Long.class) return Long.toUnsignedString((Long) v);
     if (c == BigInteger.class || c == int.class || c == Integer.class) return v.toString();
     if (c.isEnum()) return camel(((Enum<?>) v).name());
-    if (v instanceof Rt.Array<?> xs) {
+    if (v instanceof List<?> xs) { // an Rt.Array, or the host's list
       List<Object> r = new ArrayList<>();
       for (Object x : xs) r.add(out(x, arg(t, 0)));
       return r;
@@ -165,8 +165,8 @@ public final class Check {
 
   static Object paxos(List<?> a) {
     var c = Paxos.simulate(new Paxos.Config(n(a.get(0)), n(a.get(1)), n(a.get(2))), Long.parseUnsignedLong((String) a.get(3)), n(a.get(4)));
-    return Arrays.asList(Rt.array(Paxos.clusterChosen(c)), Paxos.clusterAgrees(c), c.steps().toString(), c.delivered().toString(),
-        c.dropped().toString(), "" + Rt.array(c.inflight()).size(), Long.toUnsignedString(c.seed()));
+    return Arrays.asList(Paxos.clusterChosen(c), Paxos.clusterAgrees(c), c.steps().toString(), c.delivered().toString(),
+        c.dropped().toString(), "" + c.inflight().size(), Long.toUnsignedString(c.seed()));
   }
 
   static Object size(Rt.Map<?, ?> m) {
@@ -187,7 +187,7 @@ public final class Check {
     List<Object> r = new ArrayList<>();
     for (ORSet.Replica x : ORSet.run(n(a.get(0)), ops)) {
       ORSet.State s = x.state();
-      r.add(Arrays.asList(Rt.array(ORSet.elements(ORSet.stateElements(s))), size(s.adds().tree()), size(s.removed().tree()), ORSet.stateContains(s, "e3")));
+      r.add(Arrays.asList(ORSet.elements(ORSet.stateElements(s)), size(s.adds().tree()), size(s.removed().tree()), ORSet.stateContains(s, "e3")));
     }
     return r;
   }

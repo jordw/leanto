@@ -39,7 +39,7 @@ def out(v: Any, t: Any) -> Any:
     if o is rt.List:
         return [out(x, a[0]) for x in rt.array(v)]
     if o is rt.Map:
-        return out(ops.stock_list(v), rt.List[tuple[a[0], a[1]]])
+        return out(ops.stock_list(v), tuple[tuple[a[0], a[1]], ...])
     if isinstance(o or t, TypeAliasType):
         alias = o or t
         if get_origin(alias.__value__) is Literal:
@@ -143,8 +143,8 @@ def v(s: str) -> Any:
 def run_paxos(*a: str) -> Any:
     size, drop, timeout, seed, steps = map(int, a)
     c = paxos.simulate(paxos.Config(size, drop, timeout), seed, steps)
-    inflight = len(rt.array(c.inflight))
-    return [list(rt.array(paxos.cluster_chosen(c))), paxos.cluster_agrees(c), str(c.steps), str(c.delivered), str(c.dropped), str(inflight), str(c.seed)]
+    inflight = len(c.inflight)
+    return [list(paxos.cluster_chosen(c)), paxos.cluster_agrees(c), str(c.steps), str(c.delivered), str(c.dropped), str(inflight), str(c.seed)]
 
 
 def op(k: Any, a: Any, b: Any, e: str) -> Any:
@@ -157,9 +157,9 @@ def run_orset(n: str, ops_: Any) -> Any:
     def size(t: Any) -> str:
         return str(t.size if t is not None else 0)
 
-    rs = orset.run(int(n), rt.list_of(op(*o) for o in ops_))
+    rs = orset.run(int(n), tuple(op(*o) for o in ops_))
     return [
-        [list(rt.array(orset.elements(orset.state_elements(r.state)))), size(r.state.adds.tree), size(r.state.removed.tree), orset.state_contains(r.state, "e3")]
+        [list(orset.elements(orset.state_elements(r.state))), size(r.state.adds.tree), size(r.state.removed.tree), orset.state_contains(r.state, "e3")]
         for r in rs
     ]
 
@@ -210,7 +210,7 @@ refused: list[tuple[str, Callable[[], object]]] = [
     ("parse: s", lambda: money.parse(None)), ("parse: s", lambda: money.parse("\ud800")), ("parse: s", lambda: money.parse(b"a")),
     ("simulate: seed", lambda: paxos.simulate(cfg, 2**64, 1)), ("simulate: steps", lambda: paxos.simulate(cfg, 1, -1)),
     ("simulate: cfg", lambda: paxos.simulate(None, 1, 1)), ("Config.size", lambda: paxos.Config("3", 0, 0)), ("Ballot.node", lambda: paxos.Ballot(1, -1)),
-    ("ledger_balance: charges", lambda: money.ledger_balance([1, 2])), ("ledger_balance: charges", lambda: money.ledger_balance((1, ("2", None)))),
+    ("ledger_balance: charges", lambda: money.ledger_balance(1)), ("ledger_balance: charges", lambda: money.ledger_balance((1, "2"))),
     ("arrs: xs", lambda: ops.arrs((1, -2), 0, 0)), ("arrs: xs", lambda: ops.arrs([1, 2], 0, 0)), ("arrs: xs", lambda: ops.arrs((1, True), 0, 0)),
 ]  # fmt: skip
 for place, g in refused:

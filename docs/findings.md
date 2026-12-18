@@ -2628,3 +2628,34 @@ a module change proves again). Lanes and `bin/logic gen` both get it: an
 edit outside the compiler no longer re-proves every app and fixture.
 Not cached: `--check` and `--explored`, which read files the key does not
 cover. `LEANTO_GEN_CACHE=0` turns it off.
+
+## 2026-12-18: fast tests by default; the boundary wrappers finished
+
+Measured in the dev container: Lake's overhead 0.12 s a call, a printer
+edit's rebuild 6 s, a core edit's 10 s; every sample in six languages
+regenerates in 10 s with the kernel's checks skipped and about two minutes
+with them. The build lane deleted the samples' traces on every run, so every
+run re-proved everything. `bin/test` now skips the kernel's checks (the code
+is the same), regenerates only what changed and keys each language lane on
+the code generated for it; `bin/test --verify` checks every proof and is the
+only run that stamps. A full default run: 7.6 min before, about 1 min after.
+
+The gen cache's key missed the specs and proofs (`--proofs`), which the code
+does not import: an adopted spec's "proved:" comment came from a stale
+entry (tests/init/first-run.sh caught it). The key now covers the project's
+built modules and the named proof sources.
+
+The host-shaped boundary (arrays for lists, host copies of records that hold
+lists), finished in all six printers:
+- Wrapped functions had lost their argument checks in Ruby, Python and
+  Java (a negative Nat passed). The wrapper now converts (Ruby and Python
+  under `from_host`, which refuses another form with the argument's place),
+  then runs the checks every exported function has.
+- Rust wrappers take what they do not convert as the core function does
+  (borrowed where it only reads), and borrow converted ones too (`&[T]`).
+- Converters of an array's, a list's or an option's elements went past the
+  mirror check (Paxos and Raft `Node`); generic `Except` is not mirrored in
+  Python, Java or Go (billing uses it at 21 types); Python refuses a
+  mirrored generic used at two types rather than write one copy for both.
+- Host code moves from linked lists to arrays: the harnesses, billing's and
+  refund's hosts. A finished run comes back equal, not the same object.

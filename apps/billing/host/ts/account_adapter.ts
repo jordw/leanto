@@ -10,7 +10,6 @@
 // Account (built here with JSON.stringify, the nested columns spliced in as
 // the text they already are) and decodeAccount reads it.
 import { decodeAccount, encodeInvoice, encodeSubscription, type Account } from "../../gen/ts/Billing.ts";
-import { arrOfList } from "../../gen/ts/rt.ts";
 import type { ColumnSpec, TableSpec } from "./sql_schema.ts";
 
 /** The columns the adapter reads and writes, and what db/schema.sql says. */
@@ -138,7 +137,7 @@ export function accountToRow(a: Account): AccountRow {
     tax_mode: a.tax.mode,
     credit_cents: toNumber(a.credit),
     subscription_json: encodeSubscription(a.sub),
-    invoices_json: `[${arrOfList(a.invoices).map(encodeInvoice).join(",")}]`,
+    invoices_json: `[${a.invoices.map(encodeInvoice).join(",")}]`,
     next_number: toNumber(a.nextNumber),
     today: toNumber(a.today),
   };
