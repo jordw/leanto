@@ -18,6 +18,6 @@ old = open("runtime/go/rt/rt.go").read()
 for part in new.strip().split("\n\n"):
     assert part.strip() in old, "not in runtime/go/rt/rt.go:\n" + part
 PY
-dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
-dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
+{ if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../Small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
+{ if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 bash -c "cd $out && { [ -z \"\$(gofmt -l .)\" ] || { gofmt -d .; exit 1; }; } && go vet ./... && go test -race ./rt && go run ./check ops.json samples.json"

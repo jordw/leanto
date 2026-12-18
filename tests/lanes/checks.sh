@@ -1,0 +1,24 @@
+# Lane checks: after build, beside the other lanes: leanto check and summary
+# of Specs, proposals and Proofs, the runtime models' quotes, the Lean-side
+# tests (tests/lean), links, the release gates, gen's writing rules
+# (tests/genout) and bin/bump-version --check.
+. tests/lanes/lib.sh
+step "leanto check Specs proposals Proofs (every spec proved, no sorry, standard axioms)"
+if out="$(leanto --root .. check Specs proposals Proofs)"; then echo "$out" | tail -n 1
+else echo "$out"; exit 1; fi
+leanto --root .. summary Specs proposals Proofs > /dev/null
+step "Leanto/Runtime: no sorry or axiom, the quoted runtime source current (tests/runtime-quotes/run.sh)"
+bash tests/runtime-quotes/run.sh
+step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
+step "relative links in tracked markdown (tests/links/check.py)"
+python tests/links/check.py
+step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"
+python tests/links/test_check.py
+step "release.yml: workflow_dispatch cannot publish (tests/workflows/check_release_gates.py)"
+python tests/workflows/check_release_gates.py
+step "gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh)"
+bash tests/genout/run.sh "$S"
+step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
+v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
+sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null

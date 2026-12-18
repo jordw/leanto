@@ -361,7 +361,8 @@ proof already ran on exactly these inputs. Nothing about the output
 directory is in the key: the result is what the proof produced, before it is
 placed among the directory's files, which happens on every gen. Not cached:
 `--check` and `--explored` (they read files the key does not cover).
-`LEANTO_GEN_CACHE=0` turns it off; `LEANTO_KERNEL=skip` (bin/test --fast) bypasses it.
+`LEANTO_GEN_CACHE=0` turns it off. A gen with `LEANTO_KERNEL=skip` (bin/test's default) has keys of
+its own, so it never serves a gen the kernel checks.
 -/
 
 /-- What a proof produced: per target, the functions proved and the files; and what the summary
@@ -381,13 +382,14 @@ def cacheDir : IO System.FilePath := do
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (env : Environment) (mod : Name) (args : List String) (o : Opts) : IO (Option String) := do
   if (← IO.getEnv "LEANTO_GEN_CACHE") == some "0" then return none
-  -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is neither stored nor served
-  if (← IO.getEnv "LEANTO_KERNEL") == some "skip" then return none
+  -- a gen whose kernel checks were skipped (LEANTO_KERNEL=skip) is kept under keys of its own: it
+  -- is served only to another such gen, never to one the kernel checks
+  let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
   if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
   let sysroot ← findSysroot
   let exe ← IO.FS.readBinFile (← IO.appPath)
   let mut a : UInt64 := mixHash exe.hash exe.size.toUInt64
-  let mut b : UInt64 := mixHash (hash Lean.githash) (hash (toString mod :: args))
+  let mut b : UInt64 := mixHash (hash Lean.githash) (hash (kernel :: toString mod :: args))
   for m in env.header.moduleNames do
     let f ← findOLean m
     if f.toString.startsWith sysroot.toString then continue

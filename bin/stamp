@@ -25,6 +25,9 @@
 #                      pass when this key, with the same salt (dev image,
 #                      options), passed before on this machine
 #   bin/stamp own <lane> the paths only <lane> reads
+#   bin/stamp outkey <lane> <salt>
+#                      a language lane's key, after build: the samples it
+#                      checks, Lean's answers, its runtime, its own files
 #   bin/stamp write <seconds> <full: yes|no> <lane>...
 #                      write .verified (bin/test does this when every lane
 #                      passed on a clean tree; it is not meant to be run by hand)
@@ -47,7 +50,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
-REQUIRED="build apps workflows rs java ts go py rb fixtures host init"
+REQUIRED="build apps workflows rs java ts go py rb fixtures host init checks"
 # The paths only one lane reads (a change there reruns that lane alone). A
 # path not listed here is read by every lane, conservatively: the compiler,
 # the runtimes, Small/ (its fixtures feed the generated samples), templates,
@@ -66,6 +69,37 @@ own() {
     rs) echo "Small/rust tests/lanes/rs.sh" ;;
     host) echo "tests/host tests/explore tests/hardening tests/lanes/host.sh" ;;
     init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
+    checks) echo "tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
+  esac
+}
+# What a language lane reads besides its own files: the samples its Show
+# module writes (by exact file: the lane copies its runtime in beside them),
+# Lean's answers (.lake/vectors, computed once by build), its runtime, the
+# compilers' configs and the lane machinery. Not the compiler's source: a
+# compiler change that leaves this language's output alone leaves its lane
+# alone (bin/test keys these lanes after build, by `outkey`).
+langlanes="ts py rb go java rs"
+langdirs() { case "$1" in ts) echo "ts-new ts Show";; py) echo "py-new py ShowPy";; rb) echo "rb-new rb ShowRb";;
+  go) echo "go-new go ShowGo";; java) echo "java-new java ShowJava";; rs) echo "rust-new rust ShowRust";; esac; }
+outkey() {
+  [ $# = 2 ] || { echo "usage: bin/stamp outkey <lane> <salt>" >&2; exit 2; }
+  local lane="$1" salt="$2" new rt show
+  read -r new rt show <<< "$(langdirs "$lane")"
+  [ -n "$new" ] || { echo "bin/stamp outkey: $lane is not a language lane ($langlanes)" >&2; exit 2; }
+  {
+    printf '%s\n' "$lane" "$salt"
+    { grep -ho "\"\.\./\.lake/$new/[^\"]*\"" "Small/$show.lean" || true; } | tr -d '"' | sed 's#^\.\./##' | sort -u
+    { find $(own "$lane") "Leanto/Small/$rt" Small/config Small/$show.lean tests/lanes/lib.sh tests/lanes/run.sh \
+      lean-toolchain .lake/vectors -type f 2>/dev/null || true; } | LC_ALL=C sort
+  } | while IFS= read -r f; do
+    if [ -f "$f" ]; then printf '%s %s\n' "$f" "$(git hash-object "$f")"; else printf '%s missing\n' "$f"; fi
+  done | git hash-object --stdin
+}
+# The init lane by default (salt verify=0): only the scaffolding it tests;
+# a --verify run keys it on everything, like the other lanes.
+narrow() {
+  case "$1" in
+    init) echo "tests/init init.sh npm templates Leanto/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
   esac
 }
 # read by no lane (slow.yml runs them)
@@ -102,6 +136,13 @@ lanekey() {
   d="$(mktemp -d)"
   GIT_INDEX_FILE="$d/index" git read-tree HEAD
   GIT_INDEX_FILE="$d/index" git add -A -- . 2> /dev/null
+  case "$salt" in *verify=0*)
+    if [ -n "$(narrow "$lane")" ]; then
+      # only these paths: everything else leaves the index
+      GIT_INDEX_FILE="$d/index" git ls-files -z | grep -zv -E "^($(narrow "$lane" | tr ' ' '\n' | sed 's/[.]/\\./g' | paste -sd'|' -))(/|$)" |
+        GIT_INDEX_FILE="$d/index" xargs -0 git rm -r --cached -q --ignore-unmatch -- > /dev/null
+    fi ;;
+  esac
   if [ "$lane" != build ]; then
     for l in $REQUIRED; do [ "$l" = "$lane" ] || drop="$drop $(own "$l")"; done
     drop="$drop $UNREAD"
@@ -141,8 +182,8 @@ clean() {
 check() {
   local want got lanes missing="" l n
   want="$(tree)"
-  fix="Run bin/test on a clean checkout of this commit (every lane; a few minutes),
-then commit the .verified it writes: bin/test --stamp does both."
+  fix="Run bin/test --verify on a clean checkout of this commit (every lane),
+then commit the .verified it writes: bin/test --verify --stamp does both."
   if [ ! -f "$STAMP" ]; then
     printf 'bin/stamp: no %s: this tree (%s) was never verified.\n%s\n' "$STAMP" "$want" "$fix" >&2; exit 1
   fi
@@ -207,6 +248,8 @@ case "${1:-}" in
   clean) clean ;;
   check) check ;;
   lanekey) shift; lanekey "$@" ;;
+  outkey) shift; outkey "$@" ;;
+  langlanes) echo "$langlanes" ;;
   own) own "${2:-}" ;;
   write) shift; write "$@" ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;

@@ -15,9 +15,10 @@ and rebuilds when `docker/` changes:
 ```sh
 bin/dev lake build              # leanto itself (what a host project gets)
 bin/dev --dev lake build        # the examples, specs, proofs and Small/ (dev/)
-bin/test                        # every check, lanes in parallel
-bin/test --stamp                # the same, then commit .verified, the stamp CI checks
+bin/test                        # every check, lanes in parallel, the kernel's proof checks skipped
 bin/test --lang ts              # build, then one lane
+bin/test --verify               # the same with every proof kernel-checked (before a push, a release)
+bin/test --verify --stamp       # that, then commit .verified, the stamp CI checks
 Small/check.sh go               # from the host: one language's checks (ts go rb py java rust fixtures)
 ```
 
@@ -100,7 +101,7 @@ image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, ja
 date, machine, wall    when, where (arch, cores), how long
 ```
 
-Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
+Commit it: `bin/test --verify --stamp` refuses a dirty tree up front and commits
 `.verified` itself when the run passes; a plain `bin/test` writes it and
 prints the `git commit` command. Committing the stamp does not change the
 hash, since it is left out; nor does editing prose that no lane reads: every `*.md` and `*.svg`
@@ -111,7 +112,7 @@ hashed: `templates/` (`leanto init` embeds them), `runtime/` (the source
 the runtime models quote) and everything under `tests/` stay in. The prose that machines
 read is checked on every push without a build: `bin/bump-version --check`. Any other change moves the hash, including a
 merge or a rebase onto a moved `main`. So whoever lands a merge
-runs `bin/test --stamp` on the result, then pushes. `bin/stamp tree`
+runs `bin/test --verify --stamp` on the result, then pushes. `bin/stamp tree`
 prints the hash and `bin/stamp check` does what CI does. Two branches'
 stamps merge without a conflict (`merge=union` in `.gitattributes`) into a
 file that `bin/stamp check` rejects, so a merge is never left with a stamp
@@ -133,7 +134,7 @@ every push and pull request, takes about a minute: no Lean build, no dev
 image, no language lanes. It checks the stamp (`bin/stamp check`) and runs
 checks that need no build: shellcheck, that the workflows parse,
 `bin/bump-version --check`. A red `test` almost always
-means "run `bin/test --stamp` and push again".
+means "run `bin/test --verify --stamp` and push again".
 
 **Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, scheduled
 and by hand (`gh workflow run slow.yml -f what=suite`), never on the push
@@ -159,8 +160,12 @@ the procedure.
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
 says what it checks). The lanes are `build apps workflows rs java ts go py rb
-fixtures host init` (`bin/stamp lanes`). `build` runs first, alone; the others run in
-parallel in one dev container and use what it generated. Each logs to
+fixtures host init checks` (`bin/stamp lanes`). `build` runs first, alone; the others run in
+parallel in one dev container and use what it generated. A lane whose inputs
+passed before on this machine is reused, not run: a language lane's inputs are
+the code build generated for it, so a compiler change that leaves a
+language's output alone leaves its lane alone; by default the init lane's
+inputs are the scaffolding only (`--verify` keys it on everything). Each logs to
 `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it was in,
 the end of its log and the log's path.
 

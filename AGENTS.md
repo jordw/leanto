@@ -31,9 +31,12 @@ Generated code behaves exactly like the Lean it came from.
 - Before your final checks: `git fetch origin main && git merge origin/main`.
   Resolve conflicts by keeping both sides' intent. Generated code is not
   committed; the tests generate it.
-- Validate once: commit, then one `bin/test --stamp` on the clean tree
-  (after a merge, `bin/test --update`, commit what it rewrote, then
-  `bin/test --stamp`). It commits `.verified`, the stamp the per-push CI
+- While working: `bin/test --lang <lane>` (fast: the kernel's proof checks
+  are skipped, unchanged lanes are reused). Never two test runs on this
+  machine at once; after stopping a test task, `docker stop` its container.
+- Validate once: commit, then one `bin/test --verify --stamp` on the clean
+  tree (after a merge, `bin/test --update`, commit what it rewrote, then
+  `bin/test --verify --stamp`). It commits `.verified`, the stamp the per-push CI
   checks instead of running the suite (CONTRIBUTING.md, "The verification
   stamp"). Any later commit, a merge included, needs a new stamp. Never
   write or edit `.verified` by hand. Don't repeat a passing run.
