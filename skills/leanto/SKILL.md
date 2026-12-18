@@ -40,6 +40,22 @@ prints the retry command — rerun exactly that. If it reports a failed
 download or checksum, fix the network (or set `ELAN_HOME`/`LEANTO_ELAN_TARBALL`
 mirrors) and rerun the same host command; a warm cache runs offline.
 
+## The model convention (new projects)
+
+A project set up by `leanto init` may instead use the model convention
+(`<dir>/leanto.toml`): each model is a folder — `<Model>/Api.lean` (its
+`@[leanto]` public API, in namespace `<prefix>.<Model>`), `Spec.lean`,
+`Proof.lean`, committed `schema.json` — and there are no top-level
+`Specs/`/`Proofs/`. Specs may import other models' Specs, proofs other
+models' Proofs. `bin/logic gen` is `leanto models update` and
+`bin/logic check` is `leanto models check`: build, check proofs,
+generate; check also fails if a schema or the generated code is stale.
+Every exported function needs a proved spec by default
+(`require-spec = "all"`, constants exempt); lowering it in
+`leanto.toml` needs a reason. A new model comes from
+`leanto model new <Name>` in `<dir>/`. In such a project the rules
+above apply per model folder (its `Spec.lean` is the approved specs).
+
 ## Ownership: proposals are drafts, Specs are approved
 
 - You may **draft and prove a new requirement immediately**: write the spec

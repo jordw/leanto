@@ -1,0 +1,16 @@
+# Written by leanto init: the model convention. Each model is a folder
+# here holding Api.lean (its `@[leanto]` exports), Spec.lean, Proof.lean
+# and a committed schema.json; `leanto models check` verifies all of it
+# and `leanto models update` regenerates the code and schemas.
+# Every exported function needs a proved spec by default
+# (require-spec = "all"); lowering it for a model needs a reason:
+#   [model.<Name>]
+#   require-spec = "one"
+#   reason = "checked by host tests for now"
+
+[out]
+{{lang}} = "../{{out}}"
+
+[defaults]
+targets = ["{{lang}}"]
+{{toml_opts}}

@@ -11,9 +11,9 @@ code and wires generation into your build:
 
 | | |
 | --- | --- |
-| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `bootstrap.sh` (the managed toolchain setup above), `Logic.lean` (your rules), `Specs/`, `proposals/`, `Proofs/` |
+| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `bootstrap.sh` (the managed toolchain setup above), `leanto.toml` and one model folder (`<Name>/Api.lean`, `Spec.lean`, `Proof.lean`, `schema.json`) — the model convention below |
 | the output directory | the generated code (`src/logic`, `lib/logic`, `logic_gen`, `gen/logic` or `src/generated/java`, by language) |
-| `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | build the Lean and regenerate; build and check the proofs |
+| `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | `leanto models update` (build, check proofs, generate); `leanto models check` (the same, to scratch) |
 | `.github/workflows/logic.yml` | CI: check the proofs, regenerate, fail if the committed code differs |
 | `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked |
 | `.gitattributes` | the output directory marked `linguist-generated` |
@@ -273,6 +273,55 @@ Placement.score
   tested only: none
   targets: ts, go
 ```
+
+### The convention: `leanto.toml` and `leanto models`
+
+A project can adopt a fixed layout and have one command check all of it.
+A **model** is a folder holding `Api.lean` — its `@[leanto]` declarations
+are the public API — beside `Spec.lean`, `Proof.lean` and a committed
+`schema.json` (`Internal.lean` is allowed too). Specs may import other
+models' Specs and proofs may import other models' Proofs, so related
+state machines can be proved jointly. Exported names live in namespace
+`<prefix>.<Model>`. `leanto.toml` at the Lean project root configures it:
+
+```toml
+prefix = "App"                       # optional
+[out]                                # one folder per language, all models
+ts = "../host/src/gen"
+rs = "../host/rules/src/gen"
+[defaults]
+targets = ["ts", "rs"]
+[model.Run]
+targets = ["rs"]
+[model.Legacy]
+require-spec = "one"
+reason = "checked by host tests for now"   # required when lowering
+```
+
+Under the convention, `require-spec` defaults to `"all"`: every exported
+function needs a proved spec (a constant export is exempt — its value is
+in the schema). Lowering it for a model needs a `reason`; the schema
+records the level and the reason. Unknown keys, models and languages in
+`leanto.toml` are refused by name, as is an export outside its model's
+namespace or a model no `[[lean_lib]]` covers (the stanza to add is
+printed).
+
+- `leanto models` — each model, its dependencies, targets and
+  require-spec level (and reason when lowered).
+- `leanto models check [Model...]` — in dependency order: build, check
+  Spec/Proof, generate with `--proofs` and the model's require-spec into
+  one shared scratch folder per language, then require the schema diff
+  clean and byte-identical to the committed one and the code identical
+  to `[out]`. Naming a model checks it and what it depends on.
+- `leanto models update [Model...]` — the same, writing code to `[out]`
+  and `schema.json` into each model's folder.
+- `leanto model new <Name>` — write a model's three files and its
+  lakefile entry, then update it; refuses if the folder exists.
+
+`leanto init` scaffolds this layout for a new project (existing projects
+keep theirs, and plain `leanto gen` keeps today's no-requirement
+default). In a project without `leanto.toml`, `leanto models` says how
+to adopt the convention and changes nothing.
 
 ## Specify and prove
 
