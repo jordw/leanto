@@ -1,11 +1,11 @@
 # bin/test passed on this tree (bin/stamp; CONTRIBUTING.md, "The verification stamp").
 # CI checks the tree line against the commit; the rest says how the run was made.
-tree 672f507500859491a0e01d01d7c25fe839fde35d
+tree 67f5e00dcd0c66e210ac3276aff071c89336e7b2428a9d4d4fc9c7fef6fc6324
 lanes build apps workflows rs java ts go py rb fixtures host init checks
 full no
 image sha256:dcfd605d71f39ff4288e39426e90d6b6b83567a9fac26c9b50ea7009e2415303
 lean leanprover/lean4:v4.36.0
 tools node v24.11.1; ruby 3.4.7; python 3.12.16; java 25.0.5; go go1.27.4; rustc 1.99.0
-date 2026-12-18T19:08:54Z
+date 2026-12-18T19:43:42Z
 machine arm64, 18 cores
-wall 637s
+wall 565s
