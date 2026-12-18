@@ -40,6 +40,7 @@ npm/leanto/package.json'
 # or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 bin/bump-version
+tests/init/upgrade.sh
 runtime/*
 docs/findings.md
 docs/archive/*
