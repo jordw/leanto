@@ -1,0 +1,16 @@
+prefix = "App"
+
+[out]
+ts = "gen/ts"
+rs = "gen/rs"
+
+[defaults]
+targets = ["ts", "rs"]
+
+[model.Alpha]
+targets = ["ts"]
+
+[model.Legacy]
+targets = ["rs"]
+require-spec = "any"
+reason = "legacy scoring is only checked by host tests for now"

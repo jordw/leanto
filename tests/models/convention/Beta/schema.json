@@ -1,0 +1,51 @@
+{"types":
+ [{"names": {"ts": "Ballot", "rs": "Ballot"},
+   "lean": "App.Beta.Ballot",
+   "kind": "record",
+   "fields":
+   [{"type": "string",
+     "names": {"ts": "choice", "rs": "choice"},
+     "name": "choice"},
+    {"type": {"list": "nat"},
+     "names": {"ts": "votes", "rs": "votes"},
+     "name": "votes"}],
+   "codec":
+   {"encode": {"ts": "encodeBallot", "rs": "encode_ballot"},
+    "decode": {"ts": "decodeBallot", "rs": "decode_ballot"}}}],
+ "targets": ["ts", "rs"],
+ "schema": 1,
+ "requireSpec": "all",
+ "module": "Beta.Api",
+ "model": "Beta",
+ "functions":
+ [{"testedOnly": [],
+   "returns": "nat",
+   "params":
+   [{"type": {"ref": "App.Beta.Ballot"},
+     "pass": {"ts": "value", "rs": "ref"},
+     "name": "b"}],
+   "names": {"ts": "total", "rs": "total"},
+   "lean": "App.Beta.total",
+   "guarantees":
+   [{"status": "proved",
+     "name": "App.Beta.Spec.total_ge",
+     "doc": "A ballot's total covers each of its votes."}]},
+  {"testedOnly": [],
+   "returns": {"ref": "App.Beta.Ballot"},
+   "params":
+   [{"type": {"ref": "App.Beta.Ballot"},
+     "pass": {"ts": "value", "rs": "owned"},
+     "name": "b"}],
+   "names": {"ts": "bumped", "rs": "bumped"},
+   "lean": "App.Beta.bumped",
+   "guarantees":
+   [{"status": "proved",
+     "name": "App.Beta.Spec.bumped_votes",
+     "doc": "`bumped` keeps the votes."}]},
+  {"testedOnly": [],
+   "returns": "nat",
+   "params": [],
+   "names": {"ts": "answer", "rs": "answer"},
+   "lean": "App.Beta.answer",
+   "guarantees": []}],
+ "dependencies": []}

@@ -1,0 +1,759 @@
+import Leanto.Small.Gen
+import Leanto.SchemaCmd
+import Leanto.ModelFiles
+
+/-!
+# The model convention: `leanto models`, `leanto model new`
+
+A project adopting the convention has `leanto.toml` at its Lean project
+root (`prefix`, `[out]`, `[defaults]`, `[model.<Name>]`) and one folder per
+model holding `Api.lean` (its `@[leanto]` exports), `Spec.lean`,
+`Proof.lean`, `schema.json` and optionally `Internal.lean`. This file is
+its checker (`models check`), writer (`models update`), lister (`models`)
+and scaffolder (`model new`); the heavy lifting is `gen`'s (run as a
+subprocess, so each model is generated exactly as plain `gen` would).
+
+Without `leanto.toml` the commands change nothing and say how to adopt
+the convention; plain `leanto gen` is unaffected.
+-/
+namespace Leanto.ModelsCmd
+
+open Lean System
+
+def usage : String :=
+  "usage: leanto models                        each model, its dependencies, targets and require-spec level\n" ++
+  "       leanto models check [Model...]      build, check proofs, generate to scratch and compare\n" ++
+  "       leanto models update [Model...]     the same, writing code to [out] and schema.json per model\n" ++
+  "       leanto model new <Name>             write <Name>/{Api,Spec,Proof}.lean and its lakefile entry, then update it"
+
+def langCodes : List String := ["ts", "rb", "py", "go", "rs", "java"]
+
+/-- `--require-spec` levels, weakest first. -/
+def levelRank : String → Nat
+  | "none" => 0 | "any" => 1 | "one" => 2 | "all" => 3 | _ => 99
+
+def identOk (s : String) : Bool :=
+  match s.toList with
+  | c :: cs => (c.isAlpha || c == '_') && cs.all (fun ch => ch.isAlphanum || ch == '_')
+  | [] => false
+
+/-! ## leanto.toml -/
+
+structure ModelCfg where
+  targets : Option (List String) := none
+  requireSpec : Option String := none
+  reason : String := ""
+
+structure Cfg where
+  rootPrefix : String := ""
+  outs : List (String × String) := []
+  defaultsTargets : Option (List String) := none
+  tsImports : String := ""
+  goModule : String := ""
+  noGoMod : Bool := false
+  javaPackage : String := ""
+  rbNamespace : String := ""
+  models : List (String × ModelCfg) := []
+
+def Cfg.modelCfg (c : Cfg) (m : String) : ModelCfg :=
+  ((c.models.find? (·.1 == m)).map (·.2)).getD {}
+
+def Cfg.targetsOf (c : Cfg) (m : String) : List String :=
+  (c.modelCfg m).targets.or c.defaultsTargets |>.getD
+    (langCodes.filter fun l => (c.outs.find? (·.1 == l)).isSome)
+
+def Cfg.levelOf (c : Cfg) (m : String) : String :=
+  (c.modelCfg m).requireSpec.getD "all"
+
+def Cfg.reasonOf (c : Cfg) (m : String) : String :=
+  (c.modelCfg m).reason
+
+def Cfg.outOf (c : Cfg) (lang : String) : Option String :=
+  ((c.outs.find? (·.1 == lang)).map (·.2))
+
+inductive TomlVal where
+  | s (v : String)
+  | arr (v : List String)
+  | b (v : Bool)
+
+def stripComment (line : String) : String :=
+  let rec go : List Char → Bool → List Char → List Char
+    | [], _, acc => acc.reverse
+    | '#' :: _, false, acc => acc.reverse
+    | '"' :: rest, inStr, acc => go rest (!inStr) ('"' :: acc)
+    | '\\' :: c :: rest, true, acc => go rest true (c :: '\\' :: acc)
+    | c :: rest, inStr, acc => go rest inStr (c :: acc)
+  String.ofList (go line.toList false [])
+
+/-- A TOML basic string token (already comment-stripped and trimmed). -/
+def parseStringLit (tok : String) : Except String String :=
+  let cs := tok.toList
+  let rec go : List Char → List Char → Except String String
+    | [], _ => .error s!"unterminated string {tok}"
+    | '"' :: rest, acc =>
+      if rest.all (·.isWhitespace) then .ok (String.ofList acc.reverse)
+      else .error s!"trailing characters after string {tok}"
+    | '\\' :: c :: rest, acc =>
+      let ch := match c with
+        | 'n' => some '\n' | 't' => some '\t' | '"' => some '"' | '\\' => some '\\' | _ => none
+      match ch with
+      | some ch => go rest (ch :: acc)
+      | none => .error s!"unsupported escape in string {tok}"
+    | c :: rest, acc => go rest (c :: acc)
+  match cs with
+  | '"' :: rest => go rest []
+  | _ => .error s!"expected a quoted string, got {tok}"
+
+def splitCommas (s : String) : List String :=
+  let rec go : List Char → Bool → List Char → List String → List String
+    | [], _, acc, done => (done ++ [String.ofList acc.reverse]).reverse
+    | ',' :: rest, false, acc, done => go rest false [] ((String.ofList acc.reverse) :: done)
+    | '"' :: rest, inStr, acc, done => go rest (!inStr) ('"' :: acc) done
+    | '\\' :: c :: rest, true, acc, done => go rest true (c :: '\\' :: acc) done
+    | c :: rest, inStr, acc, done => go rest inStr (c :: acc) done
+  (go s.toList false [] []).reverse
+
+def parseValue (tok : String) : Except String TomlVal :=
+  let t := tok.trimAscii.toString
+  if t.startsWith "\"" then (parseStringLit t).map TomlVal.s
+  else if t == "true" then .ok (.b true)
+  else if t == "false" then .ok (.b false)
+  else if t.startsWith "[" && t.endsWith "]" then
+    let inner := (t.drop 1).dropEnd 1 |>.toString.trimAscii.toString
+    if inner.isEmpty then .ok (.arr [])
+    else
+      let parts := (splitCommas inner).map (·.trimAscii.toString) |>.filter (· != "")
+      parts.foldl (fun acc p => acc.bind fun xs => (parseStringLit p).map fun x => xs ++ [x]) ((.ok [] : Except String (List String)))
+        |>.map TomlVal.arr
+  else .error s!"expected a string, boolean or array of strings, got {t}"
+
+structure Raw where
+  cfg : Cfg := {}
+  sect : String := ""
+  seenSections : List String := []
+  seenKeys : List String := []
+
+def setModel (r : Raw) (m : String) (f : ModelCfg → ModelCfg) : Raw :=
+  let ms := r.cfg.models
+  let ms := if ms.any (·.1 == m) then ms.map fun (n, c) => if n == m then (n, f c) else (n, c)
+    else ms ++ [(m, f {})]
+  { r with cfg := { r.cfg with models := ms } }
+
+def targetsError (what : String) (xs : List String) : Option String :=
+  let bad := xs.find? fun l => !langCodes.contains l
+  match bad with
+  | some l => some s!"leanto.toml: unknown language \"{l}\" in {what} (want one of {", ".intercalate langCodes})"
+  | none =>
+    if xs.eraseDups.length == xs.length then none
+    else some s!"leanto.toml: {what} names a language twice"
+
+def cfgError (c : Cfg) : Option String :=
+  if !(c.rootPrefix.isEmpty || (c.rootPrefix.splitOn ".").all identOk) then
+    some s!"leanto.toml: prefix \"{c.rootPrefix}\": a namespace (identifiers joined by `.`), or empty"
+  else
+    let badLang := c.outs.find? fun (lang, _) => !langCodes.contains lang
+    match badLang with
+    | some (lang, _) => some s!"leanto.toml: unknown language \"{lang}\" in [out] (want one of {", ".intercalate langCodes})"
+    | none =>
+    match c.defaultsTargets with
+    | some xs =>
+      match targetsError "defaults.targets" xs with
+      | some e => some e
+      | none => rest
+    | none => rest
+where
+  rest : Option String :=
+    if !(c.tsImports.isEmpty || ["ts", "js", "bare"].contains c.tsImports) then
+      some s!"leanto.toml: ts-imports \"{c.tsImports}\": ts, js or bare"
+    else
+      let bad := c.models.findSome? fun (m, mc) =>
+        match mc.targets with
+        | some xs => targetsError s!"model.{m}.targets" xs
+        | none => none
+      match bad with
+      | some e => some e
+      | none =>
+        let bad2 := c.models.findSome? fun (m, mc) =>
+          match mc.requireSpec with
+          | none => none
+          | some lv =>
+            if !["none", "any", "one", "all"].contains lv then
+              some s!"leanto.toml: model.{m}.require-spec \"{lv}\": none, any, one or all"
+            else if levelRank lv < levelRank "all" && mc.reason.trimAscii.isEmpty then
+              some s!"leanto.toml: model {m}: require-spec is lowered to \"{lv}\" without a reason: add `reason = \"...\"` in [model.{m}] (the convention proves every exported function by default)"
+            else none
+        bad2
+
+def validateCfg (c : Cfg) : Except String Cfg :=
+  match cfgError c with
+  | some e => .error e
+  | none => .ok c
+
+/-- Parse `leanto.toml`: the subset the convention uses. Unknown keys,
+sections, models and languages are refused, naming the key. -/
+def parseToml (text : String) : Except String Cfg := do
+  let mut r : Raw := {}
+  let mut err : Option String := none
+  for (rawLine, idx) in text.splitOn "\n" |>.zipIdx do
+    unless err.isSome do
+      let line := (stripComment rawLine).trimAscii.toString
+      if !line.isEmpty then
+        let loc := s!"leanto.toml:{idx + 1}"
+        if line.startsWith "[" then
+          if !(line.endsWith "]" && line.length > 2) then
+            err := some s!"{loc}: malformed section {line}"
+          else
+            let sect := ((line.drop 1).dropEnd 1).toString.trimAscii.toString
+            if r.seenSections.contains sect then
+              err := some s!"{loc}: duplicate section [{sect}]"
+            else
+              r := { r with sect := sect, seenSections := sect :: r.seenSections }
+              if sect == "out" || sect == "defaults" then pure ()
+              else if sect.startsWith "model." then
+                let m := (sect.drop 6).toString
+                if identOk m then r := setModel r m id
+                else err := some s!"{loc}: unknown section [{sect}] (a model name is one identifier)"
+              else err := some s!"{loc}: unknown section [{sect}] (want [out], [defaults] or [model.<Name>])"
+        else
+          let parts := line.splitOn "="
+          if parts.length < 2 then
+            err := some s!"{loc}: expected `key = value` or `[section]`, got {line}"
+          else
+            let key := (parts.headD "").trimAscii.toString
+            let vtok := ("=".intercalate parts.tail).trimAscii.toString
+            let seenKey := r.sect ++ "." ++ key
+            if r.seenKeys.contains seenKey then
+              err := some s!"{loc}: duplicate key \"{key}\""
+            else
+              r := { r with seenKeys := seenKey :: r.seenKeys }
+              match parseValue vtok with
+              | .error e => err := some s!"{loc}: key \"{key}\": {e}"
+              | .ok val =>
+                let sectName := if r.sect.isEmpty then "the top level" else s!"[{r.sect}]"
+                let asStr : Option String := match val with | .s s => some s | _ => none
+                let asArr : Option (List String) := match val with | .arr a => some a | _ => none
+                let asBool : Option Bool := match val with | .b b => some b | _ => none
+                let wantStr := s!"{loc}: key \"{key}\" in {sectName} wants a string"
+                match r.sect with
+                | "" =>
+                  match key, asStr with
+                  | "prefix", some s => r := { r with cfg := { r.cfg with rootPrefix := s } }
+                  | "prefix", _ => err := some wantStr
+                  | _, _ => err := some s!"{loc}: unknown key \"{key}\" in {sectName}"
+                | "out" =>
+                  match asStr with
+                  | some s =>
+                    if s.isEmpty then err := some s!"{loc}: key \"{key}\" in [out]: give a folder"
+                    else r := { r with cfg := { r.cfg with outs := r.cfg.outs ++ [(key, s)] } }
+                  | none => err := some wantStr
+                | "defaults" =>
+                  match key with
+                  | "targets" => match asArr with
+                    | some a => r := { r with cfg := { r.cfg with defaultsTargets := some a } }
+                    | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants an array of strings"
+                  | "ts-imports" => match asStr with
+                    | some s => r := { r with cfg := { r.cfg with tsImports := s } }
+                    | none => err := some wantStr
+                  | "go-module" => match asStr with
+                    | some s => r := { r with cfg := { r.cfg with goModule := s } }
+                    | none => err := some wantStr
+                  | "no-go-mod" => match asBool with
+                    | some b => r := { r with cfg := { r.cfg with noGoMod := b } }
+                    | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants true or false"
+                  | "package" => match asStr with
+                    | some s => r := { r with cfg := { r.cfg with javaPackage := s } }
+                    | none => err := some wantStr
+                  | "rb-namespace" => match asStr with
+                    | some s => r := { r with cfg := { r.cfg with rbNamespace := s } }
+                    | none => err := some wantStr
+                  | _ => err := some s!"{loc}: unknown key \"{key}\" in {sectName}"
+                | sect =>
+                  if sect.startsWith "model." then
+                    let m := (sect.drop 6).toString
+                    match key with
+                    | "targets" => match asArr with
+                      | some a => r := setModel r m (fun c => { c with targets := some a })
+                      | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants an array of strings"
+                    | "require-spec" => match asStr with
+                      | some s => r := setModel r m (fun c => { c with requireSpec := some s })
+                      | none => err := some wantStr
+                    | "reason" => match asStr with
+                      | some s => r := setModel r m (fun c => { c with reason := s })
+                      | none => err := some wantStr
+                    | _ => err := some s!"{loc}: unknown key \"{key}\" in {sectName}"
+                  else err := some s!"{loc}: unknown key \"{key}\" in {sectName}"
+  match err with
+  | some e => .error e
+  | none => validateCfg r.cfg
+
+/-! ## Discovery and lakefile coverage -/
+
+structure ModelInfo where
+  name : String
+  /-- Module names (`<Model>.Api`, ...), Api first, then alphabetical. -/
+  modules : List String
+  dir : FilePath
+deriving Inhabited
+
+def modelModules (dir : FilePath) (model : String) : IO (List String) := do
+  let entries ← try pure (← dir.readDir) catch _ => pure #[]
+  let files := (entries.toList.filterMap fun e =>
+    if e.path.extension == some "lean" then e.path.fileName.map (fun s => (s.dropEnd 5).toString) else none)
+  let names := (files.eraseDups).mergeSort (· < ·)
+  let ordered := (if names.contains "Api" then ["Api"] else []) ++ names.filter (· != "Api")
+  return ordered.map (model ++ "." ++ ·)
+
+def discover (root : FilePath) : IO (List ModelInfo) := do
+  let entries ← try pure (← root.readDir) catch _ => pure #[]
+  let mut out : List ModelInfo := []
+  for e in entries.qsort (fun a b => a.path.fileName.getD "" < b.path.fileName.getD "") do
+    let name := e.path.fileName.getD ""
+    if name.startsWith "." || name.isEmpty then continue
+    unless ← e.path.isDir do continue
+    unless ← (e.path / "Api.lean").pathExists do continue
+    out := out ++ [⟨name, ← modelModules e.path name, e.path⟩]
+  return out
+
+structure LakeLib where
+  name : String
+  roots : List String
+
+def blockStrArr (block : String) (key : String) : List String :=
+  let lines := block.splitOn "\n"
+  match lines.find? (·.trimAscii.toString.startsWith (key ++ " =")) with
+  | none => []
+  | some l =>
+    let rhs := ("=".intercalate (l.splitOn "=").tail).trimAscii.toString
+    match parseValue rhs with
+    | .ok (.arr xs) => xs
+    | _ => []
+  -- the match returns directly below via the `_` fallback
+
+def blockStr (block key : String) : Option String :=
+  let lines := block.splitOn "\n"
+  lines.findSome? fun l =>
+    let l := l.trimAscii.toString
+    if l.startsWith (key ++ " =") then
+      match parseValue (("=".intercalate (l.splitOn "=").tail).trimAscii.toString) with
+      | .ok (.s s) => some s
+      | _ => none
+    else none
+
+def lakeLibs (root : FilePath) : IO (List LakeLib) := do
+  let some text ← (try pure (some (← IO.FS.readFile (root / "lakefile.toml"))) catch _ => pure none)
+    | return []
+  return (text.splitOn "[[lean_lib]]").drop 1 |>.filterMap fun b =>
+    (blockStr b "name").map fun n =>
+      let roots := blockStrArr b "roots"
+      let globs := blockStrArr b "globs" |>.map fun g =>
+        if g.endsWith ".+" then (g.dropEnd 2).toString else g
+      ⟨n, if roots.isEmpty && globs.isEmpty then [n] else roots ++ globs⟩
+
+def libCovers (lib : LakeLib) (mod : String) : Bool :=
+  lib.roots.any fun r => mod == r || mod.startsWith (r ++ ".")
+
+def libsFor (libs : List LakeLib) (mods : List String) : List String :=
+  (libs.filter fun l => mods.any (libCovers l)).map (·.name) |>.eraseDups
+
+def uncovered (libs : List LakeLib) (mods : List String) : List String :=
+  mods.filter fun m => !(libs.any (libCovers · m))
+
+/-! ## Running steps -/
+
+def rootAbs : IO (Except String FilePath) := do
+  let r := ((← Leanto.Cli.rootRef.get).getD ".")
+  if ← r.isDir then return .ok (← IO.FS.realPath r)
+  return .error s!"{r}: not a directory (pass --root <the Lean project>)"
+
+def selfExe : IO String := return (← IO.appPath).toString
+
+/-- Run a command in `cwd`, capturing output. -/
+def runCmd (cmd : List String) (cwd : FilePath) : IO (UInt32 × String × String) := do
+  let out ← try IO.Process.output { cmd := cmd.headD "", args := cmd.tail.toArray, cwd := some cwd }
+    catch e => return (1, "", s!"{cmd.headD ""}: {e}")
+  return (out.exitCode, out.stdout, out.stderr)
+
+def showRun (out err : String) : IO Unit := do
+  unless out.isEmpty do IO.print out
+  unless err.isEmpty do IO.eprint err
+
+def failStep (model step detail : String) : String :=
+  s!"error: model {model}: step {step} failed: {detail}"
+
+def guidance (root : FilePath) : String :=
+  s!"leanto: no leanto.toml in {root}: this project does not use the model convention yet, and nothing was changed.\n" ++
+  "To adopt it:\n" ++
+  "  - put leanto.toml at the Lean project root: an optional `prefix`, an [out] folder\n" ++
+  "    per language, [defaults] targets, and [model.<Name>] per model (see `leanto models --help`);\n" ++
+  "  - give each model a folder holding Api.lean (its `@[leanto]` exports), Spec.lean\n" ++
+  "    and Proof.lean, schema.json beside them, and a [[lean_lib]] covering its modules;\n" ++
+  "    exported names live in namespace <prefix>.<Model>;\n" ++
+  "  - run `leanto models update` to write the generated code and schemas.\n" ++
+  "An existing layout keeps working with plain `leanto gen` exactly as before."
+
+def loadCfg (root : FilePath) : IO (Except String Cfg) := do
+  let f := root / "leanto.toml"
+  let held ← try pure (some (← IO.FS.readFile f)) catch _ => pure none
+  match held with
+  | none => return .error (guidance root)
+  | some text =>
+    match parseToml text with
+    | .error e => return .error e
+    | .ok c => return .ok c
+
+def expectedNs (cfg : Cfg) (model : String) : String :=
+  if cfg.rootPrefix.isEmpty then model else cfg.rootPrefix ++ "." ++ model
+
+def checkConfigured (cfg : Cfg) (found : List ModelInfo) : Except String Unit :=
+  let badModel := cfg.models.find? fun (m, _) => !(found.any (·.name == m))
+  let badTargets := found.findSome? fun m =>
+    let ts := cfg.targetsOf m.name
+    if ts.isEmpty then
+      some s!"leanto.toml: model {m.name} has no targets: add targets in [defaults] or [model.{m.name}], with an [out] folder per language"
+    else
+      (ts.find? fun l => (cfg.outOf l).isNone).map fun l =>
+        s!"leanto.toml: model {m.name} targets {l}, but [out] has no folder for {l}: add `{l} = \"...\"` to [out]"
+  match badModel, badTargets with
+  | some (m, _), _ => .error s!"leanto.toml: [model.{m}]: no such model (no {m}/Api.lean in the project): remove the section or add the folder"
+  | _, some e => .error e
+  | _, _ => .ok ()
+
+/-- A model's layout and lakefile coverage, or the failure text. -/
+def layoutProblem (_root : FilePath) (libs : List LakeLib) (m : ModelInfo) : IO (Option String) := do
+  let hasSpec ← (m.dir / "Spec.lean").pathExists
+  let hasProof ← (m.dir / "Proof.lean").pathExists
+  let missing := uncovered libs m.modules
+  return if !hasSpec then
+    some s!"missing {m.name}/Spec.lean: put the model's specs there"
+  else if !hasProof then
+    some s!"missing {m.name}/Proof.lean: put the proofs of {m.name}/Spec.lean there"
+  else if !missing.isEmpty then
+    some <| s!"no lean_lib covers {", ".intercalate missing} in lakefile.toml; add:\n" ++
+      Leanto.ModelFiles.lakeStanza m.name m.modules
+  else none
+
+/-! ## Dependencies and namespaces (from the built Api modules) -/
+
+/-- (dependencies with operations, namespace violations) for `models`,
+from one environment importing all their Api modules. -/
+unsafe def loadDeps (root : FilePath) (cfg : Cfg) (models : List ModelInfo) :
+    IO (Except String (List (String × List (String × List String)) × List (String × List (String × String)))) := do
+  let (sysroot, sp) ← Leanto.Host.setup (some root)
+  initSearchPath sysroot sp
+  enableInitializersExecution
+  let env ← try
+      importModules (models.map (fun m => ({ module := (m.name ++ ".Api").toName } : Import))).toArray
+        {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
+    catch e => return .error s!"{e}"
+  let mut deps : List (String × List (String × List String)) := []
+  let mut bad : List (String × List (String × String)) := []
+  for m in models do
+    let mod := (m.name ++ ".Api").toName
+    let (roots, _) ← Leanto.Small.Gen.rootsOf env mod
+    match ← Leanto.Small.Gen.run1 env (Leanto.Small.Gen.computeDeps mod roots) with
+    | .error e => return .error s!"model {m.name}: {e}"
+    | .ok ds => deps := deps ++ [(m.name, ds.map fun d => (d.model.toString, d.ops.map toString))]
+    let ns := expectedNs cfg m.name
+    let outs := (Leanto.ownExportedDecls env mod).toList.filter (Leanto.isPublic env)
+    let viol := outs.filterMap fun n =>
+      let s := n.toString
+      if s.startsWith (ns ++ ".") then none else some (s, ns)
+    unless viol.isEmpty do bad := bad ++ [(m.name, viol)]
+  return .ok (deps, bad)
+
+/-- Dependencies first; a cycle is refused, naming the models in it. -/
+def topoOrder (names : List String) (deps : List (String × List String)) :
+    Except String (List String) := Id.run do
+  let mut done : List String := []
+  let mut rest := names
+  while !rest.isEmpty do
+    let ready := rest.filter fun m =>
+      ((deps.find? (·.1 == m)).map (·.2)).getD [] |>.all fun d => !names.contains d || done.contains d
+    if ready.isEmpty then
+      return .error s!"dependency cycle among models: {", ".intercalate rest}"
+    for m in ready do
+      done := done ++ [m]
+      rest := rest.erase m
+  return .ok done
+
+def outAbs (root : FilePath) (p : String) : FilePath :=
+  if p.startsWith "/" then p else root / p
+
+def genOpts (cfg : Cfg) (targets : List String) : List String :=
+  (if cfg.tsImports != "" && targets.contains "ts" then ["--ts-imports", cfg.tsImports] else []) ++
+  (if cfg.goModule != "" && targets.contains "go" then ["--module", cfg.goModule] else []) ++
+  (if cfg.noGoMod && targets.contains "go" then ["--no-go-mod"] else []) ++
+  (if cfg.javaPackage != "" && targets.contains "java" then ["--package", cfg.javaPackage] else []) ++
+  (if cfg.rbNamespace != "" && targets.contains "rb" then ["--rb-namespace", cfg.rbNamespace] else [])
+
+/-- The schema text with the model's require-spec level (and reason, when
+lowered) recorded. -/
+def injectSchema (text : String) (level reason : String) : Except String String :=
+  match Json.parse text with
+  | .error e => .error s!"generated schema is not JSON: {e}"
+  | .ok j =>
+    let j := j.setObjVal! "requireSpec" (.str level)
+    let j := if reason.isEmpty then j else j.setObjVal! "requireSpecReason" (.str reason)
+    .ok (j.pretty ++ "\n")
+
+def walkFiles (dir : FilePath) : IO (List String) := do
+  unless ← dir.isDir do return []
+  let all ← dir.walkDir
+  let mut out := []
+  for f in all do
+    let rel := f.toString
+    let pre := dir.toString ++ "/"
+    unless rel.startsWith pre do continue
+    if rel.contains ".leanto-stage-" then continue
+    let ty ← try pure (some (← f.symlinkMetadata).type) catch _ => pure (none : Option IO.FS.FileType)
+    match ty with
+    | some .file => out := out ++ [(rel.drop pre.length).toString]
+    | _ => pure ()
+  return out.mergeSort (· < ·)
+
+def readText? (p : FilePath) : IO (Option String) := do
+  try return some (← IO.FS.readFile p) catch _ => return none
+
+/-! ## `models check` / `models update` -/
+
+def buildModel (root : FilePath) (libs : List LakeLib) (m : ModelInfo) (step : String) :
+    IO (Except String Unit) := do
+  let ls := libsFor libs m.modules
+  if ls.isEmpty then return .ok ()
+  let (code, out, err) ← runCmd (["lake", "build"] ++ ls) root
+  if code == 0 then return .ok ()
+  showRun out err
+  return .error s!"model {m.name}: step {step} failed: lake build {", ".intercalate ls} exited {code}"
+
+unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := do
+  let root ← match ← rootAbs with
+    | .error e => IO.eprintln e; return 2
+    | .ok r => pure r
+  let cfg ← match ← loadCfg root with
+    | .error e => IO.eprintln e; return if e.startsWith "leanto: no leanto.toml" then 1 else 2
+    | .ok c => pure c
+  let found ← discover root
+  match checkConfigured cfg found with
+  | .error e => IO.eprintln e; return 2
+  | .ok () => pure ()
+  let known := found.map (·.name)
+  for n in names do
+    unless known.contains n do
+      IO.eprintln s!"leanto: unknown model {n} (want one of {", ".intercalate known})"; return 2
+  let selected := if names.isEmpty then known else names
+  let libs ← lakeLibs root
+  for m in found.filter (fun m => selected.contains m.name) do
+    match ← layoutProblem root libs m with
+    | some e => IO.eprintln (failStep m.name "check" e); return 1
+    | none => pure ()
+  let byName (n : String) : ModelInfo := (found.find? (·.name == n)).get!
+  for n in selected do
+    match ← buildModel root libs (byName n) "build" with
+    | .error e => IO.eprintln e; return 1
+    | .ok () => pure ()
+  let (depsOps, nsBad) ← match ← loadDeps root cfg (found.filter (fun m => selected.contains m.name)) with
+    | .error e => IO.eprintln s!"error: {e}"; return 1
+    | .ok r => pure r
+  let depNames := depsOps.map fun (a, bs) => (a, bs.map (·.1))
+  -- close under dependencies (building any newly found ones, then reloading)
+  let mut wanted := selected
+  let mut allDeps := depNames
+  let mut allBad := nsBad
+  let mut allOps := depsOps
+  let mut iter := 0
+  while iter < 4 do
+    iter := iter + 1
+    let extra := (allDeps.flatMap (·.2)).eraseDups.filter (!wanted.contains ·)
+    unless extra.isEmpty do
+      for d in extra do
+        unless known.contains d do
+          IO.eprintln s!"error: a model depends on {d}, which is not a model here (no {d}/Api.lean)"; return 1
+      for m in found.filter (fun m => extra.contains m.name) do
+        match ← layoutProblem root libs m with
+        | some e => IO.eprintln (failStep m.name "check" e); return 1
+        | none => pure ()
+        match ← buildModel root libs m "build" with
+        | .error e => IO.eprintln e; return 1
+        | .ok () => pure ()
+      wanted := wanted ++ extra
+      let (d2, b2) ← match ← loadDeps root cfg (found.filter (fun m => wanted.contains m.name)) with
+        | .error e => IO.eprintln s!"error: {e}"; return 1
+        | .ok r => pure r
+      allDeps := d2.map fun (a, bs) => (a, bs.map (·.1)); allBad := b2; allOps := d2
+  let order ← match topoOrder wanted allDeps with
+    | .error e => IO.eprintln s!"error: {e}"; return 1
+    | .ok o => pure o
+  for (m, viol) in allBad do
+    unless wanted.contains m do continue
+    for (decl, ns) in viol do
+      IO.eprintln s!"error: model {m}: step namespace failed: export {decl} is outside its namespace {ns}: move it into namespace {ns}"
+    return 1
+  -- the scratch folder (shared by all models: cross-model imports need the
+  -- dependencies' files beside the dependents')
+  let pid ← IO.Process.getPID
+  let scratch := root / ".lake" / s!"leanto-models-scratch-{pid}"
+  try IO.FS.removeDirAll scratch catch _ => pure ()
+  IO.FS.createDirAll scratch
+  let cleanup := try IO.FS.removeDirAll scratch catch _ => pure ()
+  let exe ← selfExe
+  let mut schemas : List (String × String) := []
+  for mname in order do
+    let m := byName mname
+    let targets := cfg.targetsOf mname
+    let level := cfg.levelOf mname
+    let reason := if levelRank level < levelRank "all" then cfg.reasonOf mname else ""
+    match ← buildModel root libs m "build" with
+    | .error e => IO.eprintln e; cleanup; return 1
+    | .ok () => pure ()
+    let (cc, co, ce) ← runCmd [exe, "--root", root.toString, "check",
+      mname ++ ".Spec", mname ++ ".Proof"] root
+    if cc != 0 then
+      showRun co ce
+      IO.eprintln (failStep mname "check" s!"leanto check {mname}.Spec {mname}.Proof exited {cc}")
+      cleanup; return 1
+    let schemaTmp := scratch / s!"schema-{mname}.json"
+    let outs := targets.map fun l =>
+      if update then outAbs root ((cfg.outOf l).getD "") else scratch / l
+    let genArgs := [exe, "--root", root.toString, "gen", mname ++ ".Api"] ++
+      (targets.zip outs).flatMap (fun (l, o) => ["--to", l, "--out", o.toString]) ++
+      ["--proofs", mname ++ ".Spec", mname ++ ".Proof"] ++
+      (if level == "none" then [] else [s!"--require-spec={level}"]) ++
+      ["--emit-schema", schemaTmp.toString] ++ genOpts cfg targets
+    let (gc, go, ge) ← runCmd genArgs root
+    if gc != 0 then
+      showRun go ge
+      IO.eprintln (failStep mname "gen" s!"leanto gen {mname}.Api exited {gc}")
+      cleanup; return 1
+    let some schemaText ← readText? schemaTmp
+      | IO.eprintln (failStep mname "gen" "no schema was emitted"); cleanup; return 1
+    let injected ← match injectSchema schemaText level reason with
+      | .error e => IO.eprintln (failStep mname "gen" e); cleanup; return 1
+      | .ok s => pure s
+    if update then
+      IO.FS.writeFile (m.dir / "schema.json") injected
+    else
+      schemas := schemas ++ [(mname, injected)]
+    IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
+  if update then
+    IO.println s!"leanto models update: {order.length} model(s) updated"
+    cleanup
+    return 0
+  -- check: schema diff + byte equality, then generated code equality
+  for mname in order do
+    let m := byName mname
+    let newText := ((schemas.find? (·.1 == mname)).map (·.2)).getD ""
+    let some committed ← readText? (m.dir / "schema.json")
+      | IO.eprintln (failStep mname "schema" s!"{mname}/schema.json is missing: run `leanto models update`"); cleanup; return 1
+    match Json.parse committed, Json.parse newText with
+    | .ok cj, .ok nj =>
+      let (bad, good) := Leanto.SchemaCmd.diffSchemas cj nj
+      unless bad.isEmpty do
+        for l in bad do IO.eprintln l
+        for l in good do IO.eprintln l
+        IO.eprintln (failStep mname "schema diff" "incompatible changes above; run `leanto models update` only if they are intended")
+        cleanup; return 1
+    | _, _ => pure ()
+    unless committed == newText do
+      IO.eprintln (failStep mname "schema" s!"{mname}/schema.json differs from the generated schema: run `leanto models update {mname}`")
+      cleanup; return 1
+  for mname in order do
+    let targets := cfg.targetsOf mname
+    for l in targets do
+      let outDir := outAbs root ((cfg.outOf l).getD "")
+      let scratchLang := scratch / l
+      let rels ← walkFiles scratchLang
+      -- the Rust crate's lib.rs names every module in it: a subset check
+      -- (one model and its dependencies) cannot equal the full crate's
+      for rel in rels.filter fun r => r != ".leanto-files" && (r != "src/lib.rs" || names.isEmpty) do
+        let some disk ← readText? (outDir / rel)
+          | IO.eprintln (failStep mname "generated code" s!"{outDir / rel}: missing (run `leanto models update`)"); cleanup; return 1
+        let some fresh ← readText? (scratchLang / rel)
+          | continue
+        unless disk == fresh do
+          IO.eprintln (failStep mname "generated code" s!"{outDir / rel}: differs from what leanto generates (hand-edited, or stale): run `leanto models update`")
+          cleanup; return 1
+      -- files the manifest owns for this model must still be generated
+      let man ← try pure (some (← IO.FS.lines (outDir / ".leanto-files"))) catch _ => pure none
+      for line in (man.getD #[]).toList do
+        let (p, owners) := Leanto.Cli.manifestEntry line
+        unless owners.contains (mname ++ ".Api") do continue
+        unless rels.contains p do
+          IO.eprintln (failStep mname "generated code" s!"{outDir / p}: no longer generated: run `leanto models update`")
+          cleanup; return 1
+  IO.println s!"leanto models check: {order.length} model(s) ok"
+  cleanup
+  return 0
+
+/-! ## `leanto models` and `leanto model new` -/
+
+unsafe def runList : IO UInt32 := do
+  let root ← match ← rootAbs with
+    | .error e => IO.eprintln e; return 2
+    | .ok r => pure r
+  let cfg ← match ← loadCfg root with
+    | .error e => IO.eprintln e; return 0
+    | .ok c => pure c
+  let found ← discover root
+  match checkConfigured cfg found with
+  | .error e => IO.eprintln e; return 2
+  | .ok () => pure ()
+  IO.println s!"prefix: {if cfg.rootPrefix.isEmpty then "(none)" else cfg.rootPrefix}"
+  let deps ← match ← loadDeps root cfg found with
+    | .ok (d, _) => pure d
+    | .error e =>
+      IO.eprintln s!"(dependencies unavailable: {e}; run `leanto models update` to build first)"
+      pure []
+  for m in found do
+    let level := cfg.levelOf m.name
+    let reason := cfg.reasonOf m.name
+    IO.println s!"model {m.name}"
+    IO.println s!"  targets: {", ".intercalate (cfg.targetsOf m.name)}"
+    IO.println (s!"  require-spec: {level}" ++
+      (if levelRank level < levelRank "all" && !reason.isEmpty then s!" (reason: {reason})" else ""))
+    let ds := ((deps.find? (·.1 == m.name)).map (·.2)).getD []
+    if ds.isEmpty then IO.println "  dependencies: none"
+    else for (d, ops) in ds do
+      IO.println s!"  depends on: {d} ({", ".intercalate ops})"
+  return 0
+
+unsafe def runNew (name : String) : IO UInt32 := do
+  let root ← match ← rootAbs with
+    | .error e => IO.eprintln e; return 2
+    | .ok r => pure r
+  unless identOk name && name.front.isUpper do
+    IO.eprintln s!"leanto model new {name}: a model name is one capitalised identifier"; return 2
+  let cfg ← match ← loadCfg root with
+    | .error e => IO.eprintln e; return 1
+    | .ok c => pure c
+  let dir := root / name
+  if ← dir.pathExists then
+    IO.eprintln s!"leanto model new {name}: {dir} already exists"; return 1
+  let libs ← lakeLibs root
+  if libs.any (·.name == name) then
+    IO.eprintln s!"leanto model new {name}: lakefile.toml already has a lean_lib named {name}"; return 1
+  let lf := root / "lakefile.toml"
+  unless ← lf.pathExists do
+    IO.eprintln (s!"leanto model new {name}: {lf} is missing: create the lakefile first, then add:\n" ++
+      Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Spec", name ++ ".Proof"])
+    return 1
+  let ns := expectedNs cfg name
+  IO.FS.createDirAll dir
+  IO.FS.writeFile (dir / "Api.lean") (Leanto.ModelFiles.apiText ns)
+  IO.FS.writeFile (dir / "Spec.lean") (Leanto.ModelFiles.specText name ns)
+  IO.FS.writeFile (dir / "Proof.lean") (Leanto.ModelFiles.proofText name ns)
+  let old ← IO.FS.readFile lf
+  let sep := if old.endsWith "\n\n" then "" else if old.endsWith "\n" then "\n" else "\n\n"
+  IO.FS.writeFile lf (old ++ sep ++
+    Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Proof", name ++ ".Spec"])
+  IO.println s!"model {name}: wrote {name}/Api.lean, {name}/Spec.lean, {name}/Proof.lean and its lakefile entry"
+  return ← runCheckUpdate true [name]
+
+unsafe def main : List String → IO UInt32
+  | ["models"] => runList
+  | "models" :: "check" :: rest => runCheckUpdate false rest
+  | "models" :: "update" :: rest => runCheckUpdate true rest
+  | "models" :: "--help" :: _ | "model" :: "--help" :: _ => do IO.println usage; return 0
+  | ["model", "new", name] => runNew name
+  | _ => do IO.eprintln usage; return 2
+
+end Leanto.ModelsCmd

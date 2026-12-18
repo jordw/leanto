@@ -1,0 +1,36 @@
+{"types":
+ [{"names": {"ts": "Ballot"},
+   "lean": "App.Beta.Ballot",
+   "kind": "record",
+   "fields":
+   [{"type": "string", "names": {"ts": "choice"}, "name": "choice"},
+    {"type": {"list": "nat"}, "names": {"ts": "votes"}, "name": "votes"}]}],
+ "targets": ["ts"],
+ "schema": 1,
+ "requireSpec": "all",
+ "module": "Alpha.Api",
+ "model": "Alpha",
+ "functions":
+ [{"testedOnly": [],
+   "returns": "nat",
+   "params":
+   [{"type": {"ref": "App.Beta.Ballot"}, "pass": {"ts": "value"}, "name": "b"}],
+   "names": {"ts": "score"},
+   "lean": "App.Alpha.score",
+   "guarantees":
+   [{"status": "proved",
+     "name": "App.Alpha.Spec.score_ge",
+     "doc":
+     "Alpha's score is at least Beta's total (Beta.Spec.total_ge applies)."}]},
+  {"testedOnly": [],
+   "returns": {"ref": "App.Beta.Ballot"},
+   "params":
+   [{"type": "string", "pass": {"ts": "value"}, "name": "choice"},
+    {"type": {"list": "nat"}, "pass": {"ts": "value"}, "name": "votes"}],
+   "names": {"ts": "tally"},
+   "lean": "App.Alpha.tally",
+   "guarantees":
+   [{"status": "proved",
+     "name": "App.Alpha.Spec.tally_total",
+     "doc": "A tallied ballot's total is the sum of its votes."}]}],
+ "dependencies": [{"operations": ["App.Beta.total"], "model": "Beta"}]}

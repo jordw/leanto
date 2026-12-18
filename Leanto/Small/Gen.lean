@@ -881,6 +881,43 @@ def checkPublicSigs (env : Environment) (roots : List Name) : IO (Except String 
       | some c => throwError "{r}: its public signature mentions {c}, a private type (@[leanto private] or Lean-private): a public operation cannot expose a private type; make the type public or keep it out of the signature"
       | none => pure ()
 
+/-- A comparison key for a dependency's generated file: its doc comments
+replaced by one placeholder, and `#`-style contract blocks removed. The
+dependency-file check compares code, not the dep's own contract comments:
+a dependency generated with its own `--proofs` carries them (expanding its
+doc comments), this run's build of it (for the dependent's roots) does
+not, and comments do not change what the code computes. Any other
+difference -- a tampered body, an added line that is not a doc comment --
+still refuses. -/
+def depTextKey (text : String) : String := Id.run do
+  let trimmed (l : String) : String := l.trimAscii.toString
+  let stripped (l : String) : String :=
+    ((trimmed l).dropWhile fun c => c == '/' || c == '*' || c == '#' || c == ' ' || c == '\t' || c == '"').toString
+  let mut mode := 0  -- 0 code, 1 /* */ comment, 2 """ docstring, 3 # contract block
+  let mut out : List String := []
+  for raw in text.splitOn "\n" do
+    let l := trimmed raw
+    match mode with
+    | 1 =>
+      if (l.splitOn "*/").length > 1 then mode := 0
+    | 2 =>
+      if (l.splitOn "\"\"\"").length > 1 then mode := 0
+    | 3 =>
+      if (stripped raw).trimAscii.toString.startsWith Leanto.Contract.contractEnd then mode := 0
+    | _ =>
+      if l.startsWith "/*" then
+        out := out ++ ["/*doc*/"]
+        let closed := ((l.drop 2).toString.splitOn "*/").length > 1
+        unless closed do mode := 1
+      else if l.startsWith "\"\"\"" then
+        out := out ++ ["\"\"\"doc\"\"\""]
+        let closed3 := ((l.drop 3).toString.splitOn "\"\"\"").length > 1
+        unless closed3 do mode := 2
+      else if stripped raw == Leanto.Contract.contractHeader then
+        mode := 3
+      else out := out ++ [raw]
+  return "\n".intercalate out
+
 /-- Generate `mod` for each target into its directory; what they share is done once. -/
 unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Opts) (args : List String := []) : IO UInt32 := do
   let some (t, _) := targets.head? | return 2
@@ -932,7 +969,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         let f := out / path
         match ← try IO.FS.readFile f catch _ => pure "" with
         | disk =>
-          if disk != text then
+          if depTextKey disk != depTextKey text then
             let why := Leanto.modelWhy b.module b.model
             if disk.isEmpty && !(← f.pathExists) then
               IO.eprintln s!"error: {mod}: depends on {b.module} ({why}), but {f} is missing: generate {b.module} into {out} first (same --out, same options)"

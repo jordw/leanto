@@ -42,6 +42,9 @@ def usage : String :=
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
                                                   print <expr>'s value as JSON, applied to arguments
                                                   decoded from the files (- is stdin)
+       leanto models [check|update] [Model...]  the model convention (leanto.toml): list, check or
+                                                  update every model (leanto models --help)
+       leanto model new <Name>                  a new model folder, its lakefile entry, generated
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -174,7 +177,11 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
       let os := os.filter (· != o)
       if os.isEmpty then none else some (p, os)
   let line (p : String) : String :=
-    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++ owner.toList
+    -- the owner joins only the files this run writes; a preserved file
+    -- keeps the modules it was written for (else owners accumulate and
+    -- repeated/multi-model gens are not idempotent)
+    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++
+      (if paths.contains p then owner.toList else [])
     if os.isEmpty then p else s!"{p}\t{" ".intercalate os}"
   -- Every target is checked before anything changes, so a refusal leaves `out`
   -- as it was (no stale file removed, no file half-written).
@@ -776,13 +783,14 @@ matcher info, instances), which Lean allows only after
 declarations of the imported modules. So leanto runs the host project's
 initializers, as `lean` and `lake build` do: run it only on projects whose
 code you would build (SECURITY.md, "Running leanto on a project"). -/
-unsafe def main (gen : List String → IO UInt32) (args : List String) : IO UInt32 := do
+unsafe def main (gen models : List String → IO UInt32) (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
-  | "--root" :: dir :: rest => rootRef.set (some dir); main gen rest
+  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models rest
   | "gen" :: _ => gen args
+  | "models" :: _ | "model" :: _ => models args
   | _ => run args
 
 end Leanto.Cli

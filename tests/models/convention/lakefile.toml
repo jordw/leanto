@@ -1,0 +1,17 @@
+name = "models-convention"
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Beta"
+roots = ["Beta.Api", "Beta.Internal", "Beta.Proof", "Beta.Spec", "Beta.Types"]
+
+[[lean_lib]]
+name = "Alpha"
+roots = ["Alpha.Api", "Alpha.Proof", "Alpha.Spec"]
+
+[[lean_lib]]
+name = "Legacy"
+roots = ["Legacy.Api", "Legacy.Proof", "Legacy.Spec"]
