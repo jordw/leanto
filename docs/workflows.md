@@ -124,8 +124,8 @@ still in flight.
 Every backend generates a recorder for each such workflow (the same rule
 everywhere: an exported `@[leanto]` `Leanto.Workflow` whose types all have
 codecs). It runs the workflow's `start` and `resume` and records the trace,
-and its `text` is the trace so far, byte for byte as Lean writes it
-(proposals/recorders.md). In TypeScript:
+and its `text` is the trace so far, byte for byte as Lean writes it.
+In TypeScript:
 
 ```ts
 import { workflowRecorder } from "./gen/Refund/Workflow.codec.ts";

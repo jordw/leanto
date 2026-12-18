@@ -2,7 +2,7 @@ import Lean
 import Leanto.ContractData
 
 /-!
-# The contract block (proposals/rpc-interface.md, "Contracted exports")
+# The contract block
 
 One renderer, for every language: a printer supplies only its comment syntax.
 Nothing here is language specific: the text names the languages whose entry

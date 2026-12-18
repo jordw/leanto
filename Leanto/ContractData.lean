@@ -1,7 +1,7 @@
 import Lean.Data.Json
 
 /-!
-# Contracted exports: the data (proposals/rpc-interface.md)
+# Contracted exports: the data
 
 What a public function's contract is, as plain data: computed by
 `Leanto.Contract` (Leanto/Contract.lean) from the specs, proofs and
@@ -47,8 +47,7 @@ def Status.rank : Status → Nat
   | .exploredWithinBounds => 2
   | .testedOnly => 3
 
-/-- What `--require-spec` demands of a public function (proposals/rpc-interface.md,
-docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
+/-- What `--require-spec` demands of a public function (docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
 one proved under assumptions; `any`: a tested-only spec or an exploration
 also counts; `all`: every spec that mentions the function is proved (strictly:
 not under assumptions) and none is vacuous. -/

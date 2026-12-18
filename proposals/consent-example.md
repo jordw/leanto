@@ -1,6 +1,7 @@
 # Proposal: a generic agent-consent example
 
-Status: design, committed before any code (per the brief). This is a
+Status: built (Examples/Consent.lean, apps/consent); kept as the design
+reasoning the code and apps/consent/README.md point to. This is a
 worked example of the leanto workflow — rules in Lean, proved properties,
 generated code in the host's language — not a library a person maintains.
 It lives in `Examples/Consent.lean` (the pure core and workflow, beside

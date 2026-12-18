@@ -5,7 +5,7 @@ import Leanto.ContractData
 import Leanto.ContractKits
 
 /-!
-# Contracted exports: computing a function's contract (proposals/rpc-interface.md)
+# Contracted exports: computing a function's contract
 
 `leanto contract` and `leanto gen --proofs` pair each public (`@[leanto]`)
 function with the specs of the proof modules that mention it, the checks its

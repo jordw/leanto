@@ -582,7 +582,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
       | .invalid _ => code := 2
   return code
 
-/-! ## Running a Lean program (`leanto eval`, `leanto vectors`): timeouts and honest deaths -/
+/-! ## Running a Lean program (`leanto eval`): timeouts and honest deaths -/
 
 /-- What a child Lean program did: the UInt32 Lean's `wait`/`tryWait`
 returns for it, what it printed, and whether the timeout killed it.
@@ -738,13 +738,6 @@ unsafe def eval : List String → IO UInt32
       IO.eprint (tailStr 4000 shown)
     return 1
   | _ => do IO.eprintln usage; return 2
-
-/-! ## `leanto vectors`: conformance vectors for the exported functions
-
-Leanto/Vectors/Plan.lean says what can be drawn from and writes the Lean
-program; Leanto/Vectors.lean is its generators; Leanto/Backend/TSVectors.lean
-the TypeScript replay test. The program runs under `lean --run`, as
-`leanto eval` runs its own (`evalProgram`). -/
 
 unsafe def run : List String → IO UInt32
   | ["list", mod] => do

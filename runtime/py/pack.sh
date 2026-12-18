@@ -9,7 +9,7 @@
 # in a fresh temporary directory, with the repository's LICENSE copied in
 # (setuptools includes a LICENSE in the project root).
 # --no-isolation: the build uses the image's setuptools, because the container
-# has no network (proposals/pypi-package.md).
+# has no network.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$1"

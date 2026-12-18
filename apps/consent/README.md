@@ -18,32 +18,18 @@ checked by `leanto check Specs proposals Proofs`).
 | `check/conformance.test.ts` | the generated TypeScript takes Lean's steps on every vector, and its recorder reproduces Lean's trace byte for byte |
 | `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
 
-`bin/dev sh apps/consent/run.sh` (the `apps` lane of `bin/test`) builds the
-core and proofs, runs `leanto check`, generates all six languages, recomputes
-the vectors (checked against `SHA256SUMS`), replays them with
-`leanto replay`, checks the committed `leanto vectors` file (`--check`),
-type-checks and runs the TypeScript conformance and host tests (the hosts
-record traces), and replays those traces against the Lean model.
+`bin/dev sh apps/consent/run.sh` (the `workflows` lane of `bin/test`) builds
+the core and proofs, runs `leanto check`, generates all six languages,
+recomputes the vectors (checked against `SHA256SUMS`), replays them with
+`leanto replay`, type-checks and runs the TypeScript conformance and host
+tests (the hosts record traces), and replays those traces against the Lean
+model.
 
 To replay a trace yourself, from the repo root (after `run.sh`):
 
 ```
 (cd dev && lake exe leanto --root .. replay apps/consent/vectors/consent.json)
 ```
-
-## What `leanto vectors` refused
-
-Running `leanto vectors Examples.Consent` with no `--fn` refuses five
-exports, each with its reason: `purchaseAction` (its `Nat53` parameter "is
-not generated yet" — so core amounts are `Nat` in Nat53 units and hosts
-pass a `Nat53` to the builder), `start`/`resume`/`workflow` (generic
-`Leanto.Step`/`Workflow` results "are not generated yet" — the workflow is
-checked by traces and `leanto replay` instead), and `stepPhase` (its
-`Phase × ExecuteOutcome` pair result). The pure decision functions above
-are generated and replayed; the workflow vectors are the conformance check
-for the rest. Other languages are generation-checked in all six (that
-`leanto gen` succeeds); step-for-step conformance against Lean's traces is
-run in TypeScript, as in the host test.
 
 ## What this does not protect against
 

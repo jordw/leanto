@@ -3142,7 +3142,7 @@ impl<T: 'static> Codec<T> {
 }
 
 /// A workflow's `start` and `resume`, recording the run's trace in the format
-/// `leanto replay` reads (docs/workflows.md, proposals/recorders.md). Generated
+/// `leanto replay` reads (docs/workflows.md). Generated
 /// code makes one (`workflow_recorder()`); `text` is the trace so far, byte
 /// for byte as Lean writes it.
 pub struct WorkflowRecorder<I, S, P, T> {

@@ -3,7 +3,7 @@ import Leanto.Specs
 import Leanto.ContractData
 
 /-!
-# Contracted exports, M3: assumption kits (proposals/rpc-interface.md, docs/assumptions.md)
+# Contracted exports, M3: assumption kits (docs/assumptions.md)
 
 A proof about a protocol is a proof about a model of its environment. When
 the statement of a spec takes that environment as a hypothesis, the spec is
