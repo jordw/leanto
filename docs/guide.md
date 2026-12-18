@@ -104,6 +104,7 @@ Options:
 | | |
 | --- | --- |
 | `--no-codecs` | leave out the JSON encoders and decoders of the exported types |
+| `--emit-schema <file>` | also write a JSON description of the public interface (below) to `<file>` |
 | `--ts-imports ts\|js\|bare` | TypeScript: how generated files import each other (`./rt.ts`, `./rt.js` or `./rt`) |
 | `--module <path>`, `--no-go-mod` | Go: the module path; write no `go.mod` (the packages join the host's module) |
 | `--rb-namespace <A::B>` | Ruby: the module the code goes in |
@@ -117,6 +118,67 @@ The output directory gets the code, the small runtime it calls (no package to
 install) and `.leanto-files`, the list of files leanto wrote. A later run
 replaces and removes only files on that list, and refuses to overwrite a file
 of yours. Don't edit generated files: change the Lean and regenerate.
+
+### `--emit-schema`: the public interface as JSON
+
+```sh
+lake exe leanto gen Logic --to ts --out ../src/logic --to go --out ../svc/logic --emit-schema logic-schema.json
+```
+
+writes, besides the code, a machine-readable description of the generated
+public interface: what tools that enumerate exported functions and types,
+generate dispatchers, or replay calls in one language against another need
+— no function bodies, no core language, no proof details. (This replaces
+the old `dump-ir` output.)
+
+```json
+{ "schema": 1, "module": "Logic",
+  "functions": [ { "lean": "Logic.subtotal",
+                   "params": [ { "name": "items", "type": {"list": {"ref": "Logic.LineItem"}},
+                                  "pass": {"ts": "value", "go": "value"} } ],
+                   "returns": "nat",
+                   "names": {"ts": "subtotal", "go": "Subtotal"} } ],
+  "types": [ { "lean": "Logic.LineItem", "kind": "record",
+               "fields": [ { "name": "sku", "type": "string",
+                             "names": {"ts": "sku", "go": "Sku"} } ],
+               "names": {"ts": "LineItem", "go": "LineItem"},
+               "codec": {"encode": {"ts": "encodeLineItem", "go": "EncodeLineItem"},
+                          "decode": {"ts": "decodeLineItem", "go": "DecodeLineItem"}} } ] }
+```
+
+Functions and types are in declaration order. `names` holds the identifier
+as generated — after the printer's renaming for reserved words and clashes
+(`Clone_`, `match_`, `range_` where a language needs it) — for each language
+generated in that run, keyed by that language's `--to` code. A type is a
+`record` (its one constructor's `fields`), an `enum` (variants with no
+fields), or a `union` (its constructors with their fields); every variant
+and field carries its own `names`. A type with a generated JSON codec also
+carries `codec.encode`/`codec.decode` names per language; without codecs
+(`--no-codecs`) the key is absent. Every type the exported signatures
+mention is listed, transitively through fields, variants and the elements
+of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
+resolves to a type in it.
+
+A type is one small grammar: `"nat"`, `"int"`, `"u8"`–`"u64"`, `"string"`,
+`"bool"`, or `{"list": T}`, `{"array": T}`, `{"option": T}`,
+`{"pair": [T, T]}`, `{"except": [T, T]}`, `{"map": [T, T]}`, `{"set": T}`,
+`{"ref": "<Lean name>"}`. It describes the host interface callers see, not
+the core types: a `List` is an array at the boundary, and a record carrying
+a list is mirrored under its host name and fields. A type the grammar
+cannot spell (a `Char`, a type parameter) makes the gen refuse rather than
+write an approximation.
+
+Each parameter's `pass` says how that language's generated function takes
+it. Every language passes by `"value"`, except Rust, whose wrapper takes
+some parameters by reference: `"owned"` (by value), `"ref"` (`&T`),
+`"str"` (`&str`, a `String` that is only read) or `"slice"` (`&[T]`, a list
+that is only read) — the same decision the Rust printer makes for its
+wrapper.
+
+`"schema": 1` versions the format. Adding keys (a new key in an object, a
+new language in `names`/`pass`) is compatible and does not bump it.
+Removing or renaming a key, changing a type's spelling, or changing what a
+name or pass value means is incompatible and bumps it.
 
 ## Specify and prove
 

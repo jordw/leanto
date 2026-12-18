@@ -2663,3 +2663,32 @@ lists), finished in all six printers:
   mirrored generic used at two types rather than write one copy for both.
 - Host code moves from linked lists to arrays: the harnesses, billing's and
   refund's hosts. A finished run comes back equal, not the same object.
+
+## 2026-12-18: --emit-schema, and names taken from the printers
+
+`leanto gen --emit-schema <file>` replaces what tools used the removed
+`dump-ir` for: a JSON description of the generated public interface
+(`docs/guide.md`), with the host type grammar, declaration order, and
+per-language names for functions, types, fields, variants and JSON codecs.
+
+The names are not re-derived in the schema: each printer's `moduleText` now
+returns the public names it computed (Ruby already returned its list), and
+`Gen.build` keys them by Lean name through `st.plain` into the gen cache, so
+a cache hit writes the schema from the cached names. Type/field/variant
+names use the printers' own transforms (`dataTypeName`, `fieldName`,
+`safe`, `exported`, `variantName`, …) — the same functions their declarations
+use — which is what makes renamed identifiers (`Clone_`, `Range_`, `match_`)
+come out right; the test (`tests/genout/schema.sh`) checks every schema name
+against a definition pattern in the generated code, so a name the schema
+invents or un-renames fails.
+
+Rust's `pass` convention is the wrapper's own decision, factored as
+`passKind`/`passConv` next to `copy`/`borrowed` in RustPrint and used by the
+wrapper's parameter printing itself, then recorded per parameter. The other
+languages pass by value.
+
+Two cache details: the key covers `--emit-schema` being asked for (with the
+file's path normalized out, or every new path would miss), and cached entries
+from before this change simply fail to parse as the new `Cached` and are
+re-proved. The schema is computed (and can refuse) before anything is
+written, from the module's signatures on every run, hit or miss.

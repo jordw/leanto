@@ -455,9 +455,11 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
     | _ => roots := roots ++ [n]
   if roots.isEmpty then
     IO.eprintln s!"error: {mod}: no function has `@[leanto]`"; return 1
-  -- the schema file's path is not in the key, but asking for a schema is: an entry
-  -- proved without one is never served to a gen that emits the schema
-  let key ← cacheKey sysroot env mod (args ++ if o.emitSchema.isSome then ["--emit-schema"] else []) o
+  -- asking for a schema is in the key, where its file's path was: an entry proved without
+  -- one is never served to a gen that emits the schema, and the same schema is written
+  -- wherever this gen names, on a hit too (from the cached public names)
+  let keyArgs := args.map fun a => if o.emitSchema == some a then "--emit-schema" else a
+  let key ← cacheKey sysroot env mod (keyArgs ++ if o.emitSchema.isSome && !keyArgs.contains "--emit-schema" then ["--emit-schema"] else []) o
   let dir ← cacheDir
   let file := key.map fun k => dir / (k ++ ".json")
   let hit : Option Cached ← match file with
