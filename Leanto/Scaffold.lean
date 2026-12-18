@@ -1135,9 +1135,15 @@ def main (args : List String) : IO UInt32 := do
       catch _ => return false
     let existing ← do pure ((← anyLean ".") || (← anyLean "Specs") || (← anyLean "Proofs"))
     if existing then
-      note "skipped" s!"{d}/{c.name}.lean (existing project: starter example is for new projects only)"
-      note "skipped" s!"{d}/Specs/{c.name}.lean (existing project: starter specs are for new projects only)"
-      note "skipped" s!"{d}/Proofs/{c.name}.lean (existing project: starter proofs are for new projects only)"
+      if (← readIfExists (c.host / d / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
+      else note "skipped" s!"{d}/{c.name}.lean (existing project: starter example is for new projects only)"
+      if (← readIfExists (c.host / d / "Specs" / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+      else note "skipped" s!"{d}/Specs/{c.name}.lean (existing project: starter specs are for new projects only)"
+      if (← readIfExists (c.host / d / "Proofs" / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
+      else note "skipped" s!"{d}/Proofs/{c.name}.lean (existing project: starter proofs are for new projects only)"
     else
       placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
       placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)

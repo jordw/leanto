@@ -70,7 +70,9 @@ before=$(cksum < "$t/abs/app/logic/lakefile.toml")
 grep -qF "leanto init: warning: lakefile.toml $warning $abs $rev_text" "$t/abs.out" \
   || { cat "$t/abs.out"; fail "leanto init: no warning for an absolute path"; }
 [ "$before" = "$(cksum < "$t/abs/app/logic/lakefile.toml")" ] || fail "leanto init rewrote a lakefile that requires leanto"
-(cd "$t/abs/app2" && sh "$root/init.sh" --yes --leanto-path ../../sib/leanto --no-build) > "$t/abs2.out" 2>&1 || true
+# a plain init.sh rerun (no --leanto-path/--ref: no explicit upgrade) keeps
+# the absolute pin and warns; an explicit --leanto-path would rewrite it
+(cd "$t/abs/app2" && sh "$root/init.sh" --yes --no-build) > "$t/abs2.out" 2>&1 || true
 grep -qF "init.sh: warning: lakefile.toml $warning $abs $rev_text" "$t/abs2.out" \
   || { cat "$t/abs2.out"; fail "init.sh: no warning for an absolute path"; }
 [ "$before" = "$(cksum < "$t/abs/app2/logic/lakefile.toml")" ] || fail "init.sh rewrote a lakefile that requires leanto"
