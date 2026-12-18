@@ -560,9 +560,8 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
     (tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExp f && (f.sig.1 ++ [f.sig.2]).any (needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f =>
-    ((if wrappedB.contains f.name then f.name ++ "Core" else f.name), f.params, f.code)
-  let cfg := cfgOf st wrappedB
+  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
+  let cfg := cfgOf st
   let some js := toJS cfg prog |
     let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 (prog.map (·.1)) f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
@@ -601,7 +600,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM String :
       let ph ← (fn.params.zip xs.toList).mapM fun (p, x) => return s!"{p}: {← tsHostType (← inferType x) mirrorNamesB}"
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
-    let Γ := fn.params.zip ((cfg.S.lookup (if wrappedB.contains f.name then f.name ++ "Core" else f.name)).map (·.1) |>.getD [])
+    let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
     let body := stmts several Γ [] fn.loop fn.body
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if isExp f then "export " else ""

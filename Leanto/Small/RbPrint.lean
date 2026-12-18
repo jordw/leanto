@@ -591,9 +591,8 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     (TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f =>
-    ((if wrappedB.contains f.name then f.name ++ "Core" else f.name), f.params, f.code)
-  let cfg := TS.cfgOf st wrappedB
+  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
+  let cfg := TS.cfgOf st
   let some js := toJS cfg prog |
     let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 (prog.map (·.1)) f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
@@ -625,7 +624,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let convLinesB := convDeclsRb st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRb st allTysB mirrorsB
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   for (f, (_, fn)) in st.fns.toList.zip js do
-    let some (ts, r) := cfg.S.lookup (if wrappedB.contains f.name then f.name ++ "Core" else f.name) | throwError f.name
+    let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
     let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
     let text : P (List (List String)) := do

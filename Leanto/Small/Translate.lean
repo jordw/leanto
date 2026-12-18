@@ -866,6 +866,128 @@ partial def nonTailCall (g : String) : E → Bool → Bool
   | .prim _ args, _ => args.any (nonTailCall g · false)
   | _, _ => false
 
+
+/-- Subexpressions matching `p`, outermost first. -/
+partial def collectAppsB (p : Expr → Bool) : Expr → List Expr
+  | .app a b => (if p (.app a b) then [.app a b] else []) ++ collectAppsB p a ++ collectAppsB p b
+  | .lam _ t b _ => collectAppsB p t ++ collectAppsB p b
+  | .letE _ t v b _ => collectAppsB p t ++ collectAppsB p v ++ collectAppsB p b
+  | .proj _ _ s => collectAppsB p s
+  | .mdata _ s => collectAppsB p s
+  | e => if p e then [e] else []
+
+/-- Replace every occurrence of the exact subterm `from` by `to`. -/
+partial def replSubB (src to : Expr) : Expr → Expr
+  | e => if e == src then to
+    else match e with
+      | .app a b => .app (replSubB src to a) (replSubB src to b)
+      | .lam n t b bi => .lam n (replSubB src to t) (replSubB src to b) bi
+      | .letE n t v b d => .letE n (replSubB src to t) (replSubB src to v) (replSubB src to b) d
+      | .proj t i s => .proj t i (replSubB src to s)
+      | .mdata m s => .mdata m (replSubB src to s)
+      | e => e
+
+/-- Nested `Prod` of the given types (right-associated, `Unit` for []). -/
+partial def prodTyB : List Expr → Expr
+  | [] => mkConst ``Unit
+  | [t] => t
+  | t :: r => mkApp2 (mkConst ``Prod) t (prodTyB r)
+
+/-- The `i`-th component of a packed value. -/
+partial def projOfB (p : Expr) : Nat → Nat → Expr
+  | 0, _ => p
+  | 1, _ => p
+  | _, 0 => .proj ``Prod 0 p
+  | n + 2, i + 1 => projOfB (.proj ``Prod 1 p) (n + 1) i
+
+/-- Pack values into the nested-prod shape of `prodTyB`. -/
+partial def packValB : List Expr → MetaM Expr
+  | [] => pure (mkConst ``Unit.unit)
+  | [v] => pure v
+  | v :: r => do
+    let tv ← inferType v
+    let trs ← r.mapM inferType
+    let pv ← packValB r
+    mkAppM ``Prod.mk #[tv, prodTyB trs, v, pv]
+
+
+/-- If `f`'s equation is a foldr over its list argument (nil case, and
+one cons case whose only recursive call is on the tail with every
+other argument unchanged), rewrite it to `List.foldr` and return the
+new right-hand side with a proof of the new equation, by
+`Loop.foldr_of_eq` instantiated at this function (the two equations
+are the original equation at `[]` and at `x :: xs`). -/
+partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (resultTy : Expr) (rhs : Expr) :
+    MetaM (Option (Expr × Expr)) := do
+  let rhsN := norm rhs
+  let .cases app m ctors alts := ← view rhsN | return none
+  unless ctors.length == 2 && ctors[0]! == ``List.nil && ctors[1]! == ``List.cons do return none
+  let scrut := app.getAppArgs[m]!
+  unless scrut.isFVar do return none
+  let some li := all.toList.findIdx? (fun a => a.isFVar && a.fvarId! == scrut.fvarId!) | return none
+  if li < caps.size then return none
+  let listTy ← inferType scrut
+  unless listTy.isAppOf ``List do return none
+  let elemTy := listTy.getAppArgs[0]!
+  let nilBody ← forallBoundedTelescope (← inferType alts[0]!) (0 : Nat) fun ys0 _ => pure (norm (alts[0]!.beta ys0))
+  forallBoundedTelescope (← inferType alts[1]!) (2 : Nat) fun ys2 _ => do
+    let xF := ys2[0]!
+    let xsF := ys2[1]!
+    let consBody := norm (alts[1]!.beta ys2)
+    let selfApps := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).filter (fun e => e.getAppArgs.size == all.size)
+    let badSelf := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).any (fun e => e.getAppArgs.size != all.size && selfApps.all (fun s => (collectAppsB (· == e) s).isEmpty))
+    if badSelf || selfApps.isEmpty || selfApps.any (· != selfApps[0]!) then return none
+    let S := selfApps[0]!
+    let sargs := S.getAppArgs
+    unless sargs[li]!.isFVar && sargs[li]!.fvarId! == xsF.fvarId! do return none
+    for j in [0:all.size] do
+      if j != li then unless sargs[j]! == all[j]! do return none
+    if consBody == S then return none
+    if (collectAppsB (fun e => e.isFVar && e.fvarId! == xsF.fvarId!) consBody).length != selfApps.length then return none
+    if (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) nilBody).any (fun _ => true) then return none
+    -- the equation theorem, applied to chosen arguments
+    let k ← forallTelescope (← inferType (← mkConstWithFreshMVarLevels eqn0)) fun zs _ => return min zs.size all.size
+    let eqnAppFor (args : List Expr) : MetaM Expr := do
+      let mut t ← mkAppOptM eqn0 (((args.extract 0 k).map some).toArray)
+      for a in args.extract k all.size do t ← mkCongrFun t a
+      return t
+    let othersIdx := (List.range all.size).filter (· != li)
+    let otherTys ← othersIdx.mapM fun j => inferType all[j]!
+    let γT := prodTyB otherTys
+    let packVal ← packValB (othersIdx.map (all[·]!))
+    let insertArgs (lv : Expr) (other : Nat → Expr) : List Expr :=
+      all.toList.zipIdx.map fun (_, j) => if j == li then lv else other j
+    -- f̂, ĝ, b̂ over the packed others
+    let (fHat, gHat, bHat) ← withLocalDeclD `l listTy fun lF => withLocalDeclD `p γT fun pF => do
+      let proj (j : Nat) : Expr := projOfB pF othersIdx.length (othersIdx.idxOf j)
+      let fApp ← mkAppOptM f (((insertArgs lF proj).map some).toArray)
+      let bBody := othersIdx.foldl (fun e j => e.replaceFVarId all[j]!.fvarId! (proj j)) nilBody
+      withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `acc resultTy fun accF => do
+        let step1 := replSubB S accF consBody
+        let step2 := step1.replaceFVarId xF.fvarId! xF2
+        let step3 := othersIdx.foldl (fun e j => e.replaceFVarId all[j]!.fvarId! (proj j)) step2
+        let fH := ← mkLambdaFVars #[lF, pF] fApp
+        let bH := ← mkLambdaFVars #[pF] bBody
+        let gH := ← mkLambdaFVars #[xF2, pF, accF] step3
+        return (fH, gH, bH)
+    -- the two equations, from the original equation at [] and x :: xs
+    let (hnil, hcons) ← withLocalDeclD `p γT fun pF => withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `xs listTy fun xsF2 => do
+      let proj (j : Nat) : Expr := projOfB pF othersIdx.length (othersIdx.idxOf j)
+      let nilApp := mkApp (mkConst ``List.nil [0]) elemTy
+      let consApp := mkAppN (mkConst ``List.cons [0]) #[elemTy, xF2, xsF2]
+      let h1 ← eqnAppFor (insertArgs nilApp proj)
+      let h2 ← eqnAppFor (insertArgs consApp proj)
+      let hn ← mkLambdaFVars #[pF] h1
+      let hc ← mkLambdaFVars #[xF2, xsF2, pF] h2
+      return (hn, hc)
+    let key ← mkAppM ``Leanto.Small.Loop.foldr_of_eq #[gHat, bHat, fHat, hnil, hcons]
+    let eqnNew ← mkLambdaFVars (caps ++ ys) (mkAppN key #[all[li]!, packVal])
+    let rhsNew ← withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `acc resultTy fun accF => do
+      let stepLam ← mkLambdaFVars #[xF2, accF] (mkAppN gHat #[xF2, packVal, accF])
+      let bApp := mkApp bHat packVal
+      mkAppM ``List.foldr #[stepLam, bApp, all[li]!]
+    return some (rhsNew, eqnNew)
+
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
   for (f', st', g, _) in (← get).stack do
@@ -910,6 +1032,12 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let mut thm ← mkAppOptM eqn ((all.extract 0 k).map some)
     for a in all.extract k all.size do thm ← mkCongrFun thm a
     let some (_, _, rhs) := (← instantiateMVars (← inferType thm)).eq? | throwError "unfolding theorem of {f}"
+    let mut rhs := rhs
+    let mut eqnOverride : Option Expr := none
+    let tried ← try tryFoldr f eqn all caps ys (← inferType app) rhs catch _ => pure none
+    match tried with
+    | some (r', e') => rhs := r'; eqnOverride := some e'
+    | none => pure ()
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
@@ -932,8 +1060,11 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
     if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
+    let eqnFinal ← match eqnOverride with
+      | some e => pure e
+      | none => mkLambdaFVars (caps ++ ys) thm
     let fn : Fn := {
-      name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := ← mkLambdaFVars (caps ++ ys) thm
+      name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := eqnFinal
       params := (capNames ++ yNames).toList, sig, code, recursive := (← get).recs.contains g.toName }
     modify fun s => { s with fns := s.fns.push fn, vars := outerVars }
   return g

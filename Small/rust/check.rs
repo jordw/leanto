@@ -236,7 +236,7 @@ fn op(f: &str, a: &[Value]) -> Value {
         "bigFilter" => ops::big_filter().out(),
         "bigFoldr" => ops::big_foldr().out(),
         "bigAppend" => ops::big_append().out(),
-        "bigFlatMap" => ops::big_flat_map().out(),
+        "bigFlatMap" => ops::big_flat_map().out(), "bigSumR" => ops::big_sum_r().out(), "bigDblR" => ops::big_dbl_r().out(), "bigFilterR" => ops::big_filter_r().out(), "bigIdsR" => ops::big_ids_r().out(),
         "bigStock" => ops::big_stock(g(a, 0)).out(),
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),

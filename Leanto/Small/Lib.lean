@@ -512,6 +512,21 @@ theorem append_eq (xs ys : List α) : xs.append ys = xs.reverse.reverseAux ys :=
   simp [List.reverseAux_eq]
 theorem foldr_eq (f : α → β → β) (b : β) (xs : List α) : xs.foldr f b = xs.reverse.foldl (fun b a => f a b) b := by
   simp
+
+/-- A function defined by the two foldr equations is the foldr: the
+translator rewrites such recursions (the nil equation and one
+cons equation whose only recursive call is on the tail, other
+arguments unchanged) to `List.foldr`, which is stack-safe in every
+target. The extra arguments ride along as one packed parameter. -/
+theorem foldr_of_eq {α γ β : Type} (g : α → γ → β → β) (b : γ → β) (f : List α → γ → β)
+    (hnil : ∀ c, f [] c = b c) (hcons : ∀ x xs c, f (x :: xs) c = g x c (f xs c)) :
+    ∀ xs c, f xs c = xs.foldr (fun x acc => g x c acc) (b c) := by
+  intro xs
+  induction xs with
+  | nil => intro c; exact hnil c
+  | cons x xs ih =>
+    intro c
+    simp [hcons, ih]
 theorem arrayMap_eq (f : α → β) (xs : Array α) : xs.map f = (xs.toList.map f).toArray := by
   apply Array.toList_inj.mp; exact Array.toList_map
 end Loop

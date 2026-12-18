@@ -44,6 +44,25 @@ def bigFilter : List Nat := (List.range 100000).filter (· % 2 == 0)
 def bigFoldr : Nat := (List.range 100000).foldr (· + ·) 0
 def bigAppend : List Nat := List.range 50000 ++ List.range 50000
 def bigFlatMap : List Nat := (List.range 1000).flatMap (fun i => List.range 100)
+/-- Foldr-shaped recursion (cons case calls on the tail under one
+constructor): translated to `List.foldr`, stack-safe, at 100k. -/
+def sumR : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + sumR xs
+def dblR : List Nat → List Nat
+  | [] => []
+  | x :: xs => (2 * x) :: dblR xs
+def filterBigR : List Nat → List Nat
+  | [] => []
+  | x :: xs => if 50000 < x then x :: filterBigR xs else filterBigR xs
+/-- Foldr shape with a pass-through parameter. -/
+def idsR (suffix : String) : List (Nat × String) → List String
+  | [] => []
+  | p :: ps => (p.2 ++ suffix) :: idsR suffix ps
+def bigSumR : Nat := sumR (List.range 100000)
+def bigDblR : List Nat := dblR (List.range 100000)
+def bigFilterR : List Nat := filterBigR (List.range 100000)
+def bigIdsR : List String := idsR "!" ((List.range 100000).map (fun i => (i, Nat.repr i)))
 set_option maxRecDepth 1000000 in
 /-- 20k-entry Leanto.Map: insert, erase, lookup, fold and toList (100k proof terms OOM the kernel; 20k keeps the same shapes)
 (countdown accumulators, so both the generated loops and the proofs
@@ -156,6 +175,10 @@ set_option maxHeartbeats 2000000 in
 #small bigFoldr
 #small bigAppend
 #small bigFlatMap
+#small bigSumR
+#small bigDblR
+#small bigFilterR
+#small bigIdsR
 #small bigStock
 #small mulN53
 #small addN53

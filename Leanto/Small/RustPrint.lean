@@ -963,9 +963,8 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
     (TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
-  let prog : Prog := st.fns.toList.map fun f =>
-    ((if wrappedB.contains f.name then f.name ++ "Core" else f.name), f.params, f.code)
-  let cfg := cfgOf st wrappedB
+  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
+  let cfg := cfgOf st
   let some js := toJS cfg prog |
     let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 (prog.map (·.1)) f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
@@ -1006,11 +1005,11 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
   let convLinesB := convDeclsRs st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRs st allTysB mirrorsB
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   for (f, (_, fn)) in st.fns.toList.zip js do
-    let some (ts, r) := cfg.S.lookup (if wrappedB.contains f.name then f.name ++ "Core" else f.name) | throwError f.name
+    let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrorNamesB
       return (ps, ← rustHostType (← inferType b) mirrorNamesB)
-    let own := (owns.lookup (if wrappedB.contains f.name then f.name ++ "Core" else f.name)).getD []
+    let own := (owns.lookup f.name).getD []
     let set := (sets fn.body).map (·.1)
     let go : P (List String) := do
       let (c, ps) ← ((fn.params.zip ts).zip own).foldlM (init := ({ env with set }, [])) fun (c, ps) ((x, t), own) => do
