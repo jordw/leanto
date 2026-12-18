@@ -126,11 +126,7 @@ func ListMap[A, B any](xs []A, f func(A) B) *List[B] {
 
 // OfListMap is a list as a slice, with each element mapped (boundary conversions).
 func OfListMap[A, B any](l *List[A], f func(A) B) []B {
-	r := OfList(l)
-	for i := range r {
-		r[i] = f(r[i])
-	}
-	return r
+	return MapSlice(OfList(l), f)
 }
 
 // MapSlice is a slice with each element mapped (boundary conversions).
