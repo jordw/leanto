@@ -20,6 +20,120 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.8.0] - Unreleased
+
+The compiler is rebuilt around a small core with a proof per function:
+`leanto gen` proves each exported function from its Lean definition to
+the generated code, or refuses it with its location and the reason,
+and writes nothing for that module. There is no tested-only output.
+Regenerate every generated tree and review the diff (see
+"Upgrading from 0.7" below).
+
+### Breaking
+
+- **Regenerate, do not patch.** Delete the old generated trees (or
+  generate into a fresh `--out`) and commit the new output. The runtime
+  now ships inside the generated tree (`rt.ts`, `rt.py`, `rt.rb`,
+  `rt/*.go`, `leanto/Rt.java`, `src/rt.rs`): there are no runtime
+  packages to install (the npm/PyPI/RubyGems/crates/Maven runtime
+  packages are gone), and no generated-code archive. `gen` updates
+  files it wrote, removes stale ones it wrote, and refuses to overwrite
+  a file it did not write.
+- **Lists are linked lists.** A Lean `List` is the runtime's linked
+  list in every language (`rt.List<T>` in TypeScript, `Cons` in Ruby,
+  tuple pairs in Python, `rt.List[T]` in Go, `rt::List<T>` in Rust,
+  `Rt.List<T>` in Java), where 0.7 generated the host array. A Lean
+  `Array` is the host array. Host code that built or indexed a 0.7
+  `List` as an array must build and read cons cells instead. (Boundary
+  conversion to host arrays is not in 0.8; exported signatures still
+  differ from 0.7.3 exactly here, plus the renames below.)
+- **Type renames on collision.** A user type named like a target
+  language's built-in (`Date`, `Time`, `RegExp`, …) is generated with a
+  trailing underscore in every language (`Date_`), as Java/Go/Python/
+  Rust already did; TypeScript and Ruby now follow.
+- **Removed commands and options.** Commands: `dump-ir` (no
+  replacement: `gen` refusals name the construct, where it is, and the
+  workaround; use `leanto list`/`summary`/`check` for inspection),
+  `validate`, `contract`, `vectors`, `batch`, `list --subset`.
+  Executables: `leanto-ts`/`-rb`/`-py`/`-go`/`-java`/`-rs`, `leanto-init`
+  and `leanto-small` (one `leanto` binary now; `leanto init` replaces
+  `leanto-init`). `gen` options: `--validate`, `--require-proved`,
+  `--runtime`, `--ts-runtime`, `--json`, `--borrow-params`, `--cost-lint`.
+  `--require-spec` (with `--proofs`) remains as the separate optional
+  business-spec gate; it does not relax the translation proof.
+- **Unsupported Lean is refused by name.** `Float` anywhere in an
+  exported signature (use `Nat`/`Int`; integer cents for money);
+  `Std.HashMap`/`HashSet` and friends (use `Leanto.Map`/`Leanto.Set`);
+  function-typed parameters of exported functions (see Added: they are
+  refused; defunctionalise with an inductive of cases); storing,
+  returning or partially applying functions; non-tail recursion over a
+  `List`/`Array`/`Nat` parameter in user code (rewrite as a fold or a
+  tail-recursive accumulator -- tail calls already emit loops);
+  `for` loops, generic functions and function values (as before).
+
+### Added
+
+- **Managed Lean setup.** `leanto init` commits `logic/bootstrap.sh`;
+  every host command (`bin/logic …`, `npm run logic:…`) goes through
+  it: on a fresh clone it finds or (with consent: a terminal prompt,
+  or `LEANTO_BOOTSTRAP_YES=1`/`CI=true`) installs the pinned,
+  checksummed elan and Lean into `$ELAN_HOME`, caches them, and works
+  offline when warm. `init.sh` installs the same pinned elan. A thin
+  npm launcher (`npx leanto init`, in `npm/leanto/`) exists but is
+  **not yet published** (the maintainer claims the npm name first;
+  see its README).
+- **Agent workflow in host projects.** `leanto init` installs the
+  leanto skill (`.agents/skills/leanto/`, mirrored for Claude) and a
+  short AGENTS.md/CLAUDE.md block. Draft specs live in
+  `proposals/` (proved by `check`, never shown as approved);
+  `Specs/` is human-owned and a spec appears in generated comments
+  only once a person adopts it. Normal generation builds specs and
+  proofs and writes approved specs into generated comments;
+  `gen-dev` regenerates rules-only while a proof is repaired (never
+  commit its output as final).
+- **Trial-feedback language surface.** String `≤`/`≥`/`>` comparisons,
+  `Int53`/`Nat53` comparisons, and `String.toUpper`/`toLower` (ASCII,
+  as Lean defines them) all translate in every language.
+- **Generation progress.** `leanto gen` prints phase lines with
+  elapsed times to stderr (translating, proving per language, writing).
+
+### Changed
+
+- `leanto gen` proves each function to the core, then to each target;
+  multi-target runs share the core proof across languages with the
+  same configuration. Generation is much slower than 0.7.3 for large
+  modules (the kernel checks are the cost; measured on the billing
+  app's `gen` in docs/findings.md, 2026-12-17).
+- JSON codecs are generated with the module (`encodeT`/`decodeT`);
+  stored JSON from 0.7 codecs may not read back where shapes changed
+  (lists, renames above): re-encode stored values. A missing field
+  whose type can be `null` (an `Option`) now decodes as `null` in
+  generated code too, matching `leanto eval`.
+
+### Fixed
+
+- Several targets sharing one `--out` no longer delete each other's
+  files (writes are merged per output directory).
+- Bare `bin/logic` (no argument) now generates, as documented.
+- `init.sh` no longer reinstalls elan over an existing installation
+  when only the Lean version is missing, and rerunning a newer
+  `init.sh` with an explicit `--ref`/`--leanto-path` upgrades the
+  host's pinned leanto requirement (a plain rerun keeps the pin).
+
+### Upgrading from 0.7
+
+Run `./init.sh --ref main` (or `--leanto-path <new checkout>`) in the
+project: it updates the leanto requirement, adds the `Proposals`
+library, `logic/bootstrap.sh` and the skill, and updates the scripts
+it wrote. Your Lean sources, specs and proofs are kept byte for byte;
+starter example files are only written for new projects. Then run
+`logic:gen`/`bin/logic gen` into a fresh output directory, review the
+diff (signatures changed as listed under Breaking), update host call
+sites, and commit the regenerated tree. Function-typed parameters
+that 0.7 accepted must be defunctionalised: pass an inductive of
+cases and interpret it in Lean, or keep the callback in host code
+outside the exported function.
+
 ## [0.7.3] - 2026-12-12
 
 ### Added

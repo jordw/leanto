@@ -143,6 +143,67 @@ same form: `- **TypeScript: function bodies go IR -> syntax tree -> text; the se
   npm/leanto/README.md); macOS/ARM paths are exercised only by the
   fake-elan tests on this Linux container, not on real hardware.
 
+- **0.8 close-out: managed-setup fixes, 10-of-10 examples, generated-code issues, trial items, stack safety (2026-12-17).**
+  Bare `bin/logic` exited without generating (the default arm shifted an
+  empty argv); init.sh now installs only the missing toolchain when elan
+  is present, and an explicit `--ref`/`--leanto-path` rewrites the
+  `[[require]]` (plain reruns keep the pin) -- without that, an upgrade
+  reran the *old* leanto-init. Raft/RaftKit/ORSet are rewritten on
+  `Leanto.Map`/`Leanto.Set` from Small/Samples: **10 of 10 examples**
+  generate in all six languages, Specs unchanged, proofs rechecked.
+  Built-in type names (`Date`, `Time`, …) get `_` in TS/Ruby too;
+  `Float` is refused by name; TS no longer exports the JSON internals.
+  Trial items: String `≤≥>` and Int53/Nat53 comparisons translate;
+  `String.toUpper`/`toLower` already worked by unfolding. Stack safety:
+  tail recursion already emits loops; non-tail recursion over a
+  List/Array/Nat parameter in user code is now refused with a foldl
+  message (library/test modules exempt -- the first cut broke Map.insert
+  and mergeSort, hence the scoping). 100k map/filter/foldr/append/
+  flatMap/foldl/sumDown Ops cases pass in all six languages; apps and
+  fixtures lanes pass with the refusal on. Two further bugs found in
+  review and fixed: targets sharing one `--out` deleted each other's
+  files (writes now merge per output directory), and `Small.Json.field`
+  errored on missing Option fields while the evaluator's model
+  (`Leanto/JsonDecode.field`) decoded them as null -- now aligned, with
+  a guard in Small/JsonTest.lean. Upgrade test (v0.7.3 ts+py, git-pinned
+  and path-pinned, starter-file guard) passes; it also exposed a
+  generator bug, unfixed: the preserved 0.7.3 example's
+  `unitCents * qty.val` (Nat × Nat53) emits mixed BigInt/number TS
+  (`TypeError: Cannot mix BigInt and other types`) -- minimal repro is
+  that one line under the new compiler.
+- **Not landed: boundary conversion (item 1) and callbacks (item 3).**
+  Host-shaped signatures (arrays for lists) via translation-time mirror
+  structures failed on elaborator auxiliaries: manual `inductDecl`
+  mirrors lack `.match`/projections with equation lemmas, and cloned
+  auxiliaries do not satisfy the translator's proof machinery
+  (`BagHost_match: no argument to do induction on`). The sound route is
+  syntax-elaborated mirrors (full `.match`/projection infrastructure),
+  which needs the boundary phase to run as command elaboration; that is
+  future work, so 0.8 exported signatures keep `rt.List` (see the
+  changelog's Breaking list for the exact differences). Callbacks: the
+  `ext`/`callExt` design fits (`V` never holds a function; helpers
+  specialised per exported function; theorem quantified over `ext`),
+  but it touches Core.Ev, JE, ToJSProof and every printer's call
+  printing plus boundary checks -- not landable safely in this pass.
+  Both are documented in the changelog as migration notes; neither is
+  silently half-supported.
+- **Fuzz, release rehearsal, speed (2026-12-17).**
+  `tests/fuzz/run.sh` (slow.yml weekly): seeded cases for six
+  scalar/list functions in Pricing+Billing, Lean answers from one
+  `leanto eval` per function, generated answers in all six languages --
+  240/240 agree (seed 1). `tests/release/rehearse.sh` runs
+  release.yml's assemble/preflight `run:` blocks verbatim against a
+  locally built dist/ (other-platform tarballs faked by copying) and
+  prints the publish command without running it: passes.
+  Speed, billing `gen` per language, seconds (v0.7.3 → this tree):
+  ts 1→114, py 0→114, rb 1→112, go 1→119, rs 0→112, java 1→112.
+  That is ~100x, dominated by the kernel core proof + hasJS check
+  (measured 2026-12-17: 63s + 47s at billing scale); multi-target runs
+  share it. Per the close-out brief, hasJS speed is out of scope for
+  0.8; flagged here as the known regression. `bin/slot` now reads the
+  cgroup cap; final stamp run at `LEANTO_DEV_MEMORY=8g` follows this
+  entry.
+
 - **Agent workflow in the scaffold: skill, proposals, approved contracts by default (2026-12-17).**
   Per docs/agent-workflow-brief.md. `leanto init` now installs
   `skills/leanto/SKILL.md` (the one canonical source, embedded verbatim
