@@ -919,7 +919,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     for y in caps ++ ys do regTy (← inferType y)
     regTy (← inferType app)
     let sig := (← (caps ++ ys).toList.mapM fun x => do tyOf (← inferType x), ← tyOf (← inferType app))
-    -- Recursion over a list/array/nat that is not a tail call grows the
+    -- Recursion over a list/array that is not a tail call grows the
     -- host stack per element (overflows around 100k in generated code).
     -- Tail-recursive shapes already become loops in every printer;
     -- refuse the rest here, by name, instead of crashing at runtime.
@@ -930,7 +930,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Small.Loop",
       "Leanto.Small.AsOp", "Leanto.Small.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
-    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .nat => true | .data l => l.startsWith "List<" | _ => false) then
+    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
     let fn : Fn := {
       name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := ← mkLambdaFVars (caps ++ ys) thm
