@@ -121,10 +121,11 @@ trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 logs="$root/.lake/lanes"
 rm -rf "$logs"; mkdir -p "$logs"
 export LEANTO_DEV_MOUNT="$scratch"
+kernel=""; [ $fast = 0 ] || kernel=skip   # a plain test, not $(... && ...): under set -e that would exit
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
   LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
-  $([ $fast = 1 ] && echo LEANTO_KERNEL=skip)
+  ${kernel:+LEANTO_KERNEL=$kernel}
   ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
   ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT})
 
