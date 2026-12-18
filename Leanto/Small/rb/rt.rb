@@ -224,6 +224,24 @@ module Leanto
         r
       end
 
+      # An array as a list, with each element mapped (boundary conversions).
+      def list_map(xs, &f)
+        r = nil
+        i = xs.length
+        r = Cons.new(f.call(xs[i]), r) while (i -= 1) >= 0
+        r
+      end
+
+      # A list as an array, with each element mapped (boundary conversions).
+      def array_map(l, &f)
+        r = []
+        until l.nil?
+          r << f.call(l.head)
+          l = l.tail
+        end
+        r
+      end
+
       # An array as a list.
       def list(xs)
         r = nil

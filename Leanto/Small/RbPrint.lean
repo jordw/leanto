@@ -345,12 +345,12 @@ end
 
 /-! ## Modules -/
 
-def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
+def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let e ← whnfR (noId t.lean)
   let (base, kind) : String × Kind := match e.getAppFn.constName? with
     | some ``List => ("Rt::Cons", .list) | some ``Map => ("Rt::Node", .map) | some ``Set => ("Rt::Set", .set)
     | some ``Option => ("Rt::Some", .opt) | some ``Prod => ("", .pair)
-    | some c => (typeName c.getString!, .user) | none => ("?", .user)
+    | some c => (typeName c.getString! ++ (if mirrors.contains c then "Core" else ""), .user) | none => ("?", .user)
   return ⟨kind, s, base, "", t.ctors⟩
 
 def distinct (what : String) (xs : List String) : MetaM Unit := do
@@ -386,9 +386,9 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
       | _, _, _ => s!"Rt.is({x}, {d.base}, {w})"
 
 /-- The Ruby declaration of a user's type, and its name. -/
-def declType (st : St) (modName : String) (data : List (String × Data)) (c : Name) : MetaM (List String × List String) := do
+def declType (st : St) (modName : String) (data : List (String × Data)) (c : Name) (mirrors : List Name := []) : MetaM (List String × List String) := do
   let some ti := st.types.find? (·.lean.isAppOf c) | return ([], [])
-  let n := typeName c.getString!
+  let n := typeName c.getString! ++ (if mirrors.contains c then "Core" else "")
   -- inside the module of a type, a constructor hides a type of the same name
   let hidden := if TS.shapeOf ti == .union then ti.ctors.map (constant ·.1) else []
   let data := data.map fun (l, d) => (l, if hidden.contains d.base then { d with base := s!"{modName}::{d.base}" } else d)
@@ -453,36 +453,179 @@ def usedTypes (st : St) : MetaM (Array Name) := do
   for t in st.types do types ← TS.userTypes t.lean types
   return types
 
+
+/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+
+def shortRbB (l : String) : String := typeName (TS.headOfB l)
+
+partial def toCoreERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
+  match t with
+  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| __toCore{TS.convKeyB α}(a) }" else v
+  | .data l =>
+    if TS.headOfB l == "List" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"Rt.list_map({v}) \{ |a| __toCore{TS.convKeyB α}(a) }" else s!"Rt.list({v})"
+    else if TS.headOfB l == "Option" then
+      let α := TS.elemTyB st all l 0
+      if TS.nullableTyB α then s!"{v}.nil? ? nil : Rt::Some.new({toCoreERb st all mirrors α v})"
+      else s!"{v}.nil? ? nil : {toCoreERb st all mirrors α v}"
+    else if TS.headOfB l == "Pair" then
+      s!"[{toCoreERb st all mirrors (TS.elemTyB st all l 0) (v ++ "[0]")}, {toCoreERb st all mirrors (TS.elemTyB st all l 1) (v ++ "[1]")}]"
+    else if mirrors.contains l then s!"__{shortRbB l}FromHost({v})"
+    else v
+  | _ => v
+
+partial def toHostERb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
+  match t with
+  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.map \{ |a| __toHost{TS.convKeyB α}(a) }" else v
+  | .data l =>
+    if TS.headOfB l == "List" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"Rt.array_map({v}) \{ |a| __toHost{TS.convKeyB α}(a) }" else s!"Rt.array({v})"
+    else if TS.headOfB l == "Option" then
+      let α := TS.elemTyB st all l 0
+      if TS.nullableTyB α then s!"{v}.nil? ? nil : {toHostERb st all mirrors α (v ++ ".val")}"
+      else s!"{v}.nil? ? nil : {toHostERb st all mirrors α v}"
+    else if TS.headOfB l == "Pair" then
+      s!"[{toHostERb st all mirrors (TS.elemTyB st all l 0) (v ++ "[0]")}, {toHostERb st all mirrors (TS.elemTyB st all l 1) (v ++ "[1]")}]"
+    else if mirrors.contains l then s!"__{shortRbB l}ToHost({v})"
+    else v
+  | _ => v
+
+def convOneRb (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : List String :=
+  let k := TS.convKeyB t
+  match t with
+  | .data l =>
+    if TS.headOfB l == "Except" then
+      [s!"def __toCore{k}(v)",
+        s!"  v.is_a?(Except::Ok) ? Except::Ok.new({toCoreERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
+        "end", "",
+        s!"def __toHost{k}(v)",
+        s!"  v.is_a?(Except::Ok) ? Except::Ok.new({toHostERb st all mirrors (TS.elemTyB st all l 1) "v.a"}) : Except::Error.new(v.a)",
+        "end", ""]
+    else
+      [s!"def __toCore{k}(v)",
+        s!"  {toCoreERb st all mirrors t "v"}",
+        "end", "",
+        s!"def __toHost{k}(v)",
+        s!"  {toHostERb st all mirrors t "v"}",
+        "end", ""]
+  | _ =>
+      [s!"def __toCore{k}(v)",
+        s!"  {toCoreERb st all mirrors t "v"}",
+        "end", "",
+        s!"def __toHost{k}(v)",
+        s!"  {toHostERb st all mirrors t "v"}",
+        "end", ""]
+
+def convDeclsRb (st : St) (all : List Ty) (mirrors : List String) (boundary : List Ty) : List String :=
+  let needs := (TS.walkTysB st boundary).filter fun t =>
+    TS.needsConvB st all mirrors t &&
+    !(match t with | .data l => mirrors.contains l | _ => false)
+  (needs.foldl (fun (seen, out) t =>
+    let k := TS.convKeyB t
+    if seen.contains k then (seen, out)
+    else (k :: seen, out ++ convOneRb st all mirrors t)) ([], [])).2
+
+def mirrorConvDeclRb (st : St) (all : List Ty) (mirrors : List String) (l : String) : List String :=
+  match TS.tyInfoOfB st l with
+  | none => []
+  | some ti =>
+    let nm := shortRbB l
+    match TS.shapeOf ti with
+    | .struct =>
+      let fs := ti.ctors.head!.2
+      let fh := ", ".intercalate (fs.map fun (f, ft) => s!"{toCoreERb st all mirrors ft (s!"v.{fieldName f}")}")
+      let fc := ", ".intercalate (fs.map fun (f, ft) => s!"{toHostERb st all mirrors ft (s!"v.{fieldName f}")}")
+      [s!"def __{nm}FromHost(v)",
+        s!"  {nm}Core.new({fh})",
+        "end", "",
+        s!"def __{nm}ToHost(v)",
+        s!"  {nm}.new({fc})",
+        "end", ""]
+    | .union =>
+      let fh := ti.ctors.map fun (cn, fs) =>
+        s!"v.is_a?({nm}::{constant cn}) ? {nm}Core::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toCoreERb st all mirrors ft (s!"v.{fieldName f}"))})"
+      let fc := ti.ctors.map fun (cn, fs) =>
+        s!"v.is_a?({nm}Core::{constant cn}) ? {nm}::{constant cn}.new({", ".intercalate (fs.map fun (f, ft) => toHostERb st all mirrors ft (s!"v.{fieldName f}"))})"
+      [s!"def __{nm}FromHost(v)",
+        s!"  {" : ".intercalate (fh ++ ["raise \"tag\""])}",
+        "end", "",
+        s!"def __{nm}ToHost(v)",
+        s!"  {" : ".intercalate (fc ++ ["raise \"tag\""])}",
+        "end", ""]
+    | _ => []
+
+def mirrorConvDeclsRb (st : St) (all : List Ty) (mirrors : List String) : List String :=
+  mirrors.flatMap (mirrorConvDeclRb st all mirrors)
+
+def mirrorDeclRb (st : St) (ti : TyInfo) : List String :=
+  let nm := shortRbB ti.label
+  let plainBody (n : String) (fs : List String) (more : List String) : List String :=
+    if fs.isEmpty then more
+    else more ++ [s!"attr_reader {", ".intercalate (fs.map (":" ++ ·))}"] ++
+      [s!"def initialize({", ".intercalate fs})"] ++ inner (fs.map fun f => s!"@{f} = {f}") ++ ["end"]
+  match TS.shapeOf ti with
+  | .struct =>
+    let fs := ti.ctors.head!.2.map (fieldName ·.1)
+    let b := plainBody nm fs []
+    let ps := fs.map fun f => s!"{f}: @{f}"
+    let copy := if fs.isEmpty then [] else ["", "# A copy with other values for some fields."] ++ lines (call "def with" ps) ++
+      inner (lines (call s!"{nm}.new" fs)) ++ ["end"]
+    [s!"class {nm} < Rt::Record"] ++ inner (b ++ copy) ++ ["end"]
+  | .union =>
+    let ds := ti.ctors.map fun (cn, fs) =>
+      let b := plainBody (constant cn) (fs.map (fieldName ·.1)) [s!"include {nm}"]
+      [s!"class {constant cn} < Rt::Record"] ++ inner (match b with | i :: r@(_ :: _) => i :: "" :: r | b => b) ++ ["end"]
+    [s!"# {nm} is one of {", ".intercalate (ti.ctors.map (constant ·.1))}.", s!"module {nm}"] ++ inner (["", ""].tail.intercalate ds) ++ ["end"]
+  | _ => []
+
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
 name that it has there. -/
 def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") : MetaM (String × List (Fn × String)) := do
-  let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
-  let cfg := TS.cfgOf st
+  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
+  let allTysB := TS.walkTysB st expSigTysB
+  let mirrorsB := TS.mirrorLabelsB st allTysB expSigTysB
+  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
+    (TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?
+  let wrappedB : List String := (st.fns.toList.filter fun f =>
+    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
+  let prog : Prog := st.fns.toList.map fun f =>
+    ((if wrappedB.contains f.name then f.name ++ "Core" else f.name), f.params, f.code)
+  let cfg := TS.cfgOf st wrappedB
   let some js := toJS cfg prog |
     let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 (prog.map (·.1)) f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
     throwError "no Ruby for {bad.map (·.1)}; types {repr badT}"
   let types ← usedTypes st
-  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
+  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "#" else s!"# {l}"
   let ds ← types.toList.mapM fun c => do
-    let (d, ns) ← declType st modName data c
+    let (d, ns) ← declType st modName data c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    return (comment (← TS.docOf c) ++ d, ns)
+    let md := if mirrorNamesB.contains c then
+      ((st.types.find? (·.lean.isAppOf c)).map fun ti => (mirrorDeclRb st ti, [shortRbB ti.label])).getD ([], [])
+      else ([], [])
+    return (comment (← TS.docOf c) ++ d ++ md.1, ns ++ md.2)
   distinct "types" ("Rt" :: ds.flatMap (·.2))
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   -- the names that others use are chosen first
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
-    fns := fns ++ [(f.name, freeName (reserved ++ fns.map (·.2)) (fieldName f.name))]
+    let base := if wrappedB.contains f.name then "unchecked_" ++ fieldName f.name else fieldName f.name
+    fns := fns ++ [(f.name, freeName (reserved ++ fns.map (·.2)) base)]
   -- a method that others use too: what they call does not check
   let calls := js.flatMap fun (_, fn) => fn.body.flatMap called
-  let shared := (st.fns.toList.filter fun f => isRoot f && calls.contains f.name).map fun f => (f.name, (fns.lookup f.name).get!)
+  let shared := (st.fns.toList.filter fun f => isRoot f && !wrappedB.contains f.name && calls.contains f.name).map fun f => (f.name, (fns.lookup f.name).get!)
+  let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
+    acc ++ [(f.name, freeName (reserved ++ fns.map (·.2) ++ acc.map (·.2)) (fieldName f.name))]) []
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("unchecked_" ++ n)) else (f, n)
   let mut shown : List (List String) := []
-  let mut hidden : List (List String) := []
+  let convLinesB := convDeclsRb st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRb st allTysB mirrorsB
+  let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   for (f, (_, fn)) in st.fns.toList.zip js do
-    let some (ts, r) := cfg.S.lookup f.name | throwError f.name
+    let some (ts, r) := cfg.S.lookup (if wrappedB.contains f.name then f.name ++ "Core" else f.name) | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
     let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
     let text : P (List (List String)) := do
@@ -498,7 +641,21 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
       let body := if fn.loop then ["while true"] ++ inner body ++ ["end"] else body
       let some n := fns.lookup f.name | throw f.name
       match shared.lookup f.name with
-      | none => return [whole n checks body]
+      | none =>
+        if wrappedB.contains f.name then
+          let toCoreName (ty : Ty) : String := match ty with
+            | .data l => if mirrorsB.contains l then s!"__{shortRbB l}FromHost" else s!"__toCore{TS.convKeyB ty}"
+            | _ => s!"__toCore{TS.convKeyB ty}"
+          let toHostName (ty : Ty) : String := match ty with
+            | .data l => if mirrorsB.contains l then s!"__{shortRbB l}ToHost" else s!"__toHost{TS.convKeyB ty}"
+            | _ => s!"__toHost{TS.convKeyB ty}"
+          let wargs := (fn.params.zip f.sig.1).map fun (p, ty) =>
+            if TS.needsConvB st allTysB mirrorsB ty then s!"{toCoreName ty}({p})" else p
+          let call := s!"{n}({", ".intercalate wargs})"
+          let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
+          let pubN := (pubB.lookup f.name).getD n
+          return [whole n [] body, whole pubN [] [ret]]
+        else return [whole n checks body]
       | some shownAs => return [whole n [] body, whole shownAs checks [call n ps]]
     let doc := comment (← TS.fnDoc st roots f)
     match text.run {} with
@@ -510,7 +667,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let body := sep ([["Rt = Leanto::Rt"]] ++ (ds.map (·.1)).filter (!·.isEmpty) ++ [fnsText])
   let text := "\n".intercalate (["# frozen_string_literal: true", "", "# Generated by leanto. Do not edit.", "", s!"require_relative \"{rt}\"", ""] ++
     (modName.splitOn "::").foldr (fun m b => s!"module {m}" :: inner b ++ ["end"]) body ++ [""])
-  let pub := st.fns.toList.filter isRoot |>.map fun f => (f, (shared.lookup f.name <|> fns.lookup f.name).get!)
+  let pub := st.fns.toList.filter isRoot |>.map fun f => (f, ((pubB.lookup f.name) <|> (shared.lookup f.name) <|> (fns.lookup f.name)).get!)
   return (text, pub)
 
 end Leanto.Small.Rb
