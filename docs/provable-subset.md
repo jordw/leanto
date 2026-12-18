@@ -56,6 +56,13 @@ out.
   `find?`, … with a lambda written at the call. A lambda passed straight to a
   library function or to your own function is specialised away at translation
   time; it does not exist in the generated code.
+- **Local `let` functions are accepted**: `let f := fun …; body` (including a
+  partial application, `let g := h x`) is substituted into the body and
+  beta-reduced at its call sites, so it behaves exactly like the lambda
+  written in place. **Function parameters are not**: calling a function
+  passed in as a parameter (a callback) is refused — leanto calls only
+  definitions (callbacks are planned for 0.9); define it with `def` or in a
+  `where` clause and pass what it uses as arguments.
 - **Recursion** is translated as a recursive function in the core and proved by
   induction. Structural recursion on a `List`, `Nat` or one of your types works,
   and so does recursion that shrinks the length or size of a `Nat`, `Int`,
@@ -134,6 +141,7 @@ meet:
 | `no equality for T: recursive, or with parameters` | `==` on such a type |
 | `no unfolding theorem for f` | `f` is `partial`, opaque or external |
 | `no rule for …` | a term the translator has no case for; the term follows |
+| `` `<name>` is a function passed in as a parameter: leanto calls only definitions … (callbacks are planned for 0.9) `` | a call to a callback parameter; define it with `def`/`where` instead |
 | `f: no argument gets smaller` | a recursion it cannot prove terminating by size |
 
 When every function is proved, the line is
