@@ -2752,3 +2752,17 @@ tests/models/diff.sh).
 Not changed: a subfolder is a model of its own (`Placement/Internal/` cannot
 call `Placement/`'s internals); it is refused with the reason, never
 miscompiled. docs/guide.md says so.
+
+## 2026-12-18: a model's types in a file with no functions
+
+Reported from host code: model Owner keeps `Session` in Owner/Types.lean and
+its functions in Owner/Api.lean; Review, which takes an `Owner.Session`,
+failed to generate, asking for Owner/Types' file, which cannot be generated
+(no `@[leanto]` function). A dependency was keyed by the Lean file that
+declares a name, but a model's generated file is the gen of a module of it
+with functions, which carries the whole public API. Dependencies are now one
+per model, from the module of the operations reached, else the first module
+of the model that has functions. A type that no exported function of its
+model mentions is in no generated file, and is refused with that reason.
+Test: Small/Fixtures/Models/sibling-check.sh (TypeScript type-checks, Rust
+compiles, gen in all six; the stray type refused).

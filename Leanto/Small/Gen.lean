@@ -209,36 +209,59 @@ def rust : Target where
 def targets : List Target := [ts, go, rb, py, java, rust]
 
 /-- The dependencies of `mod` (for `roots`): other models whose public
-operations the roots reach, or whose types their signatures mention. -/
+operations the roots reach, or whose types their signatures mention. One per
+model: a model's generated file is the gen of a module of it that declares
+`@[leanto]` functions (its whole public API, whichever of them), so a type
+declared in a sibling file with no functions (`Owner/Types.lean`) comes
+through that file, never through its own. -/
 def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
   let env ← getEnv
   let own := Leanto.targetModel mod
   let reached ← Leanto.Small.Schema.reachConsts roots
   let moduleOf (n : Name) : Name :=
     ((env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?).getD n
-  let mut ops : List (Name × Name × Name) := []
+  let mut ops : List (Name × Name) := []
   for c in reached do
     match Leanto.declModel env c with
-    | some m => if m != own && Leanto.isPublic env c then ops := (m, moduleOf c, c) :: ops
+    | some m => if m != own && Leanto.isPublic env c then ops := (m, c) :: ops
     | none => pure ()
-  let mut tys : List (Name × Name × Name) := []
-  for r in roots do
-    let ts : Array Name ← forallTelescope (← getConstInfo r).type fun xs res => do
+  let sigTypes (r : Name) : MetaM (Array Name) := do
+    forallTelescope (← getConstInfo r).type fun xs res => do
       let mut acc : Array Name := #[]
       for x in xs do
         let t ← inferType x
         unless (← isProp t) || t.isSort do acc ← TS.userTypes t acc
       return ← TS.userTypes res acc
-    for ty in ts do
+  let mut tys : List (Name × Name × Name) := []
+  for r in roots do
+    for ty in ← sigTypes r do
       match (Leanto.declModel env ty : Option Name) with
-      | some mm => if mm != own then tys := (mm, moduleOf ty, ty) :: tys
+      | some mm => if mm != own then tys := (mm, ty, r) :: tys
       | none => pure ()
-  let keys : List (Name × Name) :=
-    ((ops.map fun x => (x.1, x.2.1)) ++ (tys.map fun x => (x.1, x.2.1))).eraseDups
-  return keys.map fun k =>
-    { model := k.1, module := k.2,
-      ops := ((ops.filter fun x => x.2.1 == k.2).map fun x => x.2.2).eraseDups,
-      types := ((tys.filter fun x => x.2.1 == k.2).map fun x => x.2.2).eraseDups }
+  let models := ((ops.map (·.1)) ++ (tys.map (·.1))).eraseDups
+  let exported := Leanto.exportedDecls env
+  let mut out : List DepInfo := []
+  for m in models do
+    let mine := exported.toList.filter fun n => Leanto.declModel env n == some m
+    let opMods := ((ops.filter (·.1 == m)).map fun x => moduleOf x.2).eraseDups
+    let mods := (mine.map moduleOf).eraseDups
+    let pick (l : List Name) : Option Name := (l.toArray.qsort Name.lt)[0]?
+    let some depMod := (pick opMods).orElse fun _ => pick mods
+      | let (_, ty, r) := (tys.find? (·.1 == m)).get!
+        throwError "{r} mentions {ty}, of model {m} ({Leanto.modelWhy mod m}), but {m} exports no `@[leanto]` function, so it has no generated file to take {ty} from: export a function of {m} that mentions {ty}"
+    -- every type taken from m must be in m's file: its exports' signatures reach it
+    let mut carried : Array Name := #[]
+    for n in mine do
+      if ← isProp (← getConstInfo n).type then continue
+      carried ← (do return carried ++ (← sigTypes n)) <|> pure carried
+    for (mm, ty, r) in tys do
+      if mm == m && !carried.contains ty then
+        throwError "{r} mentions {ty}, of model {m} ({Leanto.modelWhy mod m}), but no `@[leanto]` function of {m} mentions it, so {m}'s generated file ({depMod}) does not carry it: export a function of {m} that mentions {ty}"
+    let depOps := ((ops.filter (·.1 == m)).map (·.2)).eraseDups
+    let depTys := ((tys.filter (·.1 == m)).map (·.2.1)).eraseDups
+    let info : DepInfo := ⟨m, depMod, depOps, depTys⟩
+    out := out ++ [info]
+  return out
 
 /-- The characters of an identifier. -/
 def identChar (c : Char) : Bool := c.isAlphanum || c == '_'
