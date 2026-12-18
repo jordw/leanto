@@ -498,10 +498,13 @@
      "py": "decode_quote",
      "java": "decodeQuote",
      "go": "DecodeQuote"}}}],
+ "targets": ["ts", "py", "rb", "go", "java", "rs"],
  "schema": 1,
  "module": "Small.Fixtures.Pricing",
+ "model": "Small.Fixtures",
  "functions":
- [{"returns": "nat",
+ [{"testedOnly": [],
+   "returns": "nat",
    "params":
    [{"type": "nat",
      "pass":
@@ -528,8 +531,10 @@
     "py": "basis_points",
     "java": "basisPoints",
     "go": "BasisPoints"},
-   "lean": "Small.Fixtures.Pricing.basisPoints"},
-  {"returns": "nat",
+   "lean": "Small.Fixtures.Pricing.basisPoints",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns": "nat",
    "params":
    [{"type": {"ref": "Small.Fixtures.Pricing.Item"},
      "pass":
@@ -547,8 +552,10 @@
     "py": "line_gross",
     "java": "lineGross",
     "go": "LineGross"},
-   "lean": "Small.Fixtures.Pricing.lineGross"},
-  {"returns": {"except": [{"ref": "Small.Fixtures.Pricing.PriceError"}, "nat"]},
+   "lean": "Small.Fixtures.Pricing.lineGross",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns": {"except": [{"ref": "Small.Fixtures.Pricing.PriceError"}, "nat"]},
    "params":
    [{"type": "string",
      "pass":
@@ -575,8 +582,10 @@
     "py": "tax_rate",
     "java": "taxRate",
     "go": "TaxRate"},
-   "lean": "Small.Fixtures.Pricing.taxRate"},
-  {"returns": {"list": "nat"},
+   "lean": "Small.Fixtures.Pricing.taxRate",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns": {"list": "nat"},
    "params":
    [{"type": "nat",
      "pass":
@@ -603,8 +612,10 @@
     "py": "allocate",
     "java": "allocate",
     "go": "Allocate"},
-   "lean": "Small.Fixtures.Pricing.allocate"},
-  {"returns":
+   "lean": "Small.Fixtures.Pricing.allocate",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns":
    {"except":
     [{"ref": "Small.Fixtures.Pricing.PriceError"},
      {"ref": "Small.Fixtures.Pricing.Quote"}]},
@@ -625,8 +636,10 @@
     "py": "quote",
     "java": "quote",
     "go": "Quote2"},
-   "lean": "Small.Fixtures.Pricing.quote"},
-  {"returns": {"list": "int"},
+   "lean": "Small.Fixtures.Pricing.quote",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns": {"list": "int"},
    "params":
    [{"type": "int",
      "pass":
@@ -653,8 +666,10 @@
     "py": "instalments",
     "java": "instalments",
     "go": "Instalments"},
-   "lean": "Small.Fixtures.Pricing.instalments"},
-  {"returns": {"list": {"pair": ["string", "nat"]}},
+   "lean": "Small.Fixtures.Pricing.instalments",
+   "guarantees": []},
+  {"testedOnly": [],
+   "returns": {"list": {"pair": ["string", "nat"]}},
    "params":
    [{"type": {"list": {"ref": "Small.Fixtures.Pricing.Order"}},
      "pass":
@@ -681,4 +696,6 @@
     "py": "best_sellers",
     "java": "bestSellers",
     "go": "BestSellers"},
-   "lean": "Small.Fixtures.Pricing.bestSellers"}]}
+   "lean": "Small.Fixtures.Pricing.bestSellers",
+   "guarantees": []}],
+ "dependencies": []}

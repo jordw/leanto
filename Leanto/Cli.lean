@@ -273,7 +273,7 @@ to): the specs of `o.proofs` that mention each, with their proofs checked as
 `leanto check` does. `.error` (exit code 1, the problems printed) when a
 listed spec has no proof, a `sorry` or a non-standard axiom. -/
 unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : ContractOptions) :
-    IO (Except UInt32 (Array Leanto.Contract.FnContract)) := do
+    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
   let root? ← rootRef.get
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
@@ -308,7 +308,17 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : Contra
   -- assumption kits a spec's statement uses, join `refs` and `explored` here
   let (exps, notes) := Leanto.ExploreRecord.explored env fns recs.fresh
   for n in notes do IO.eprintln n
-  return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps))
+  -- each spec's doc comment, as `leanto summary` reports it (for `--emit-schema`'s guarantees)
+  let specNames := (a.refs.map (·.2.name)).toList.eraseDups
+  let docs ← runCore env do
+    let mut out : Std.HashMap String String := {}
+    for n in specNames do
+      let flat (d : String) : String :=
+        " ".intercalate ((d.trimAscii.toString.splitOn "\n").map fun l => l.trimAscii.toString)
+      let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
+      out := out.insert n doc
+    pure out
+  return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps), docs)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is

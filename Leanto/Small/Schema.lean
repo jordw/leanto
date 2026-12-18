@@ -24,6 +24,16 @@ use), and the function names are the lists the printers return from
 namespace Leanto.Small.Schema
 open Lean Meta
 
+/-- One spec about an operation, as `leanto summary` reports it: its Lean
+name, its doc comment, and its status ("proved", "tested only", …). -/
+structure Guarantee where
+  fn : String
+  spec : String
+  doc : String
+  status : String
+  testedOnly : Bool := false
+  deriving Lean.ToJson, Lean.FromJson, Repr
+
 /-- Declaration order: by module (as the environment loaded them), then by source
 position, then by name. A declaration without a source position sorts last in its module. -/
 def declKey (n : Name) : MetaM (Nat × Nat × Nat × String) := do
@@ -173,10 +183,65 @@ def typeJson (mod : Name) (codes : List String) (c : Name)
     return Json.mkObj (([("lean", Json.str c.toString), ("kind", Json.str (if enum then "enum" else "union")),
       ("variants", Json.arr tagged.toArray), ("names", names)] : List (String × Json)) ++ codec)
 
+/-- The constants reachable from `roots`' bodies (through this model's and
+shared helpers' definitions), for the schema's dependencies. -/
+partial def reachConsts (roots : List Name) : MetaM (Array Name) := do
+  let env ← getEnv
+  let followable (c : Name) : Bool :=
+    match env.getModuleIdxFor? c with
+    | none => false
+    | some i =>
+      let m := env.header.moduleNames[i.toNat]!
+      ![`Init, `Std, `Lean, `Leanto].contains m.getRoot == false &&
+        (match env.find? c with | some (.defnInfo _) => true | _ => false)
+  let mut seen : Array Name := roots.toArray
+  let mut frontier := roots
+  while !frontier.isEmpty do
+    let mut next : List Name := []
+    for f in frontier do
+      let some (.defnInfo d) := env.find? f | continue
+      for c in d.value.getUsedConstants do
+        unless seen.contains c do
+          seen := seen.push c
+          if followable c then next := c :: next
+    frontier := next
+  return seen
+
+/-- The schema's dependencies: other models this model uses -- its public
+operations reached from the roots, and models whose types the roots'
+signatures mention -- each with the operations used. -/
+def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
+  let env ← getEnv
+  let own := Leanto.targetModel mod
+  let reached ← reachConsts roots
+  let mut opDeps : List (Name × Name) := []
+  for c in reached do
+    match Leanto.declModel env c with
+    | some m => if m != own && Leanto.isPublic env c then opDeps := (m, c) :: opDeps
+    | none => pure ()
+  let mut tyModels : List Name := []
+  for r in roots do
+    let tys ← forallTelescope (← getConstInfo r).type fun xs res => do
+      let mut acc : Array Name := #[]
+      for x in xs do
+        let t ← inferType x
+        unless (← isProp t) || t.isSort do acc ← TS.userTypes t acc
+      return ← TS.userTypes res acc
+    for t in tys do
+      match Leanto.declModel env t with
+      | some m => if m != own then tyModels := m :: tyModels
+      | none => pure ()
+  let models := ((opDeps.map (·.1)) ++ tyModels).eraseDups.mergeSort fun a b => a.toString ≤ b.toString
+  let deps ← models.mapM fun m => do
+    let ops ← byDecl ((opDeps.filter (·.1 == m)).map (·.2)).eraseDups
+    return Json.mkObj [("model", m.toString), ("operations", Json.arr (ops.map (fun o => Json.str o.toString)).toArray)]
+  return Json.arr deps.toArray
+
 /-- The schema of `mod`: `roots` (its exported functions) in declaration order, the user
 types their signatures mention in declaration order, and `pubs` (per generated language,
 by Lean name) the public names the printers computed. -/
-def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String))) :
+def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
+    (guarantees : List Guarantee := []) :
     MetaM Json := do
   let codes := pubs.map (·.1)
   let roots ← byDecl roots
@@ -214,15 +279,24 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
       let names ← pubs.mapM fun (code, ps) => do
         let some (p, _) := ps.lookup r.toString | throwError "{r}: no public {code} name (the printer did not export it?)"
         return (code, Json.str p)
+      let guar (tested : Bool) : Json :=
+        Json.arr ((guarantees.filter fun g => g.fn == r.toString && g.testedOnly == tested).map fun g =>
+          Json.mkObj [("name", g.spec), ("doc", g.doc), ("status", g.status)]).toArray
       return Json.mkObj [("lean", r.toString), ("params", Json.arr ps.toArray),
-        ("returns", ← schemaTy res), ("names", Json.mkObj names)]
+        ("returns", ← schemaTy res), ("guarantees", guar false), ("testedOnly", guar true),
+        ("names", Json.mkObj names)]
   let tys ← ordered.mapM (typeJson mod codes · pubs)
-  return Json.mkObj [("schema", toJson 1), ("module", mod.toString), ("functions", Json.arr fns.toArray),
+  return Json.mkObj [("schema", toJson 1), ("module", mod.toString),
+    ("model", (Leanto.targetModel mod).toString),
+    ("targets", Json.arr (codes.map Json.str).toArray),
+    ("dependencies", ← dependenciesJson mod roots),
+    ("functions", Json.arr fns.toArray),
     ("types", Json.arr tys.toArray)]
 
 /-- The schema as pretty JSON text. -/
-def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String))) :
+def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List (String × String × List String)))
+    (guarantees : List Guarantee := []) :
     MetaM String := do
-  return (← schemaJson mod roots pubs).pretty ++ "\n"
+  return (← schemaJson mod roots pubs guarantees).pretty ++ "\n"
 
 end Leanto.Small.Schema

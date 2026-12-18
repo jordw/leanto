@@ -328,8 +328,8 @@ def translated : String := "proved, from the Lean definition to this code; the r
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
 unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
-    IO (Except UInt32 (List (Name × List String))) := do
-  if o.proofs.isEmpty then return .ok []
+    IO (Except UInt32 (List (Name × List String) × List Leanto.Small.Schema.Guarantee)) := do
+  if o.proofs.isEmpty then return .ok ([], [])
   let mut fns := []
   for r in roots do
     let source := match ← run1 env (findDeclarationRanges? r) with
@@ -338,10 +338,15 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
     fns := fns ++ [{ name := r, typeParams := [], params := [], ret := .unit, body := [], source, exported := true }]
   match ← Leanto.Cli.contractsFor mod #[{ name := mod, types := [], fns }] o with
   | .error c => return .error c
-  | .ok cs =>
+  | .ok (cs, docs) =>
     let mut out := []
     let mut all := #[]
+    let mut guarantees : List Leanto.Small.Schema.Guarantee := []
     for c in cs do
+      for s in c.specs.filter (·.position == .result) do
+        guarantees := guarantees ++ [⟨c.fn, s.name, docs.getD s.name "", s.statusText,
+          s.status == .testedOnly⟩]
+      let c := c
       let (hyps, types) ← match ← run1 env (required c.fn.toName) with
         | .ok r => pure r
         | .error e => IO.eprintln s!"error: {c.fn}: {e}"; return .error 1
@@ -349,7 +354,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
       all := all.push c
       out := out ++ [(c.fn.toName, Leanto.Backend.Common.contractLinesOf c (translation := translated))]
     if let some e := Leanto.Cli.requireSpecError all o then IO.eprintln e; return .error 1
-    return .ok out
+    return .ok (out, guarantees)
 
 /-- Error text for users: no internal names (`Nat.brecOn✝`, `casesOn`,
 matcher internals) -- say the construct in the user's terms instead. -/
@@ -386,6 +391,8 @@ structure Cached where
   roots : Nat
   codecs : Nat
   workflows : List String
+  /-- The `--proofs` guarantees `--emit-schema` reports (cached with the proof). -/
+  guarantees : List Leanto.Small.Schema.Guarantee := []
   deriving Lean.ToJson, Lean.FromJson
 
 /-- `LEANTO_GEN_CACHE_DIR`, or the project's `.lake/leanto-gen-cache`. Projects may share one: the
@@ -514,15 +521,15 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let fresh : Except UInt32 (Cached × Option String) ← match hit with
     | some c => pure (.ok (c, none))
     | none => do
-      let notes ← match ← contracts env mod roots o.contract with
-        | .ok n => pure n
+      let (notes, guarantees) ← match ← contracts env mod roots o.contract with
+        | .ok r => pure r
         | .error c => return c
       let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
         | .ok r => pure r
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       match ← run1 jsonEnv (build (targets.map (·.1)) o mod (roots ++ codecs.map (·.1)) (notes ++ codecs)) with
       | .ok results =>
-        let c : Cached := ⟨results, roots.length, codecs.length, workflows.map toString⟩
+        let c : Cached := ⟨results, roots.length, codecs.length, workflows.map toString, guarantees⟩
         pure (.ok (c, some "store"))
       | .error e =>
         -- which of them it is
@@ -559,7 +566,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | none => pure none
       | some _ =>
         let pubs := (targets.map (fun (t, _) => t.code)).zip (results.map (·.2.2))
-        match ← run1 env (Leanto.Small.Schema.schemaText mod roots pubs) with
+        match ← run1 env (Leanto.Small.Schema.schemaText mod roots pubs c.guarantees) with
         | .ok s => pure (some s)
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
     let codecsN := c.codecs
