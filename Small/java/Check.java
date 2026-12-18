@@ -112,7 +112,7 @@ public final class Check {
     if (v instanceof List<?> l) {
       List<Object> r = new ArrayList<>();
       for (Object x : l) r.add(into(x, arg(t, 0)));
-      return c == Rt.List.class ? Rt.List.copyOf(r) : Rt.Array.copyOf(r);
+      return c == Rt.List.class ? Rt.List.copyOf(r) : c == List.class ? r : Rt.Array.copyOf(r);
     }
     if (c.isEnum()) {
       for (Object e : c.getEnumConstants()) if (camel(((Enum<?>) e).name()).equals(v)) return e;
@@ -185,7 +185,7 @@ public final class Check {
       });
     }
     List<Object> r = new ArrayList<>();
-    for (ORSet.Replica x : ORSet.run(n(a.get(0)), Rt.List.copyOf(ops))) {
+    for (ORSet.Replica x : ORSet.run(n(a.get(0)), ops)) {
       ORSet.State s = x.state();
       r.add(Arrays.asList(Rt.array(ORSet.elements(ORSet.stateElements(s))), size(s.adds().tree()), size(s.removed().tree()), ORSet.stateContains(s, "e3")));
     }
@@ -289,13 +289,13 @@ public final class Check {
     refused("simulate: cfg", () -> Paxos.simulate(null, 1, one));
     refused("Config.size", () -> new Paxos.Config(null, one, one));
     refused("Ballot.node", () -> new Paxos.Ballot(one, n(-1)));
-    refused("ledgerBalance: charges", () -> Money.ledgerBalance(Rt.List.of(one, null)));
+    refused("ledgerBalance: charges", () -> Money.ledgerBalance(Arrays.asList(one, null)));
     refused("arrs: xs", () -> Ops.arrs(Rt.Array.of(one, n(-2)), one, one));
     refused("arrs: xs", () -> Ops.arrs(null, one, one));
     refused("shift: c", () -> Ops.shift(0xD800));
     refused("u8: a", () -> Ops.u8(256, 1));
     refused("u32: b", () -> Ops.u32(1, -1));
-    refused("initials: names", () -> Ops.initials(Rt.List.of("a", null)));
+    refused("initials: names", () -> Ops.initials(Arrays.asList("a", null)));
     System.out.println("16 wrong arguments tried");
 
     Rt.List<Integer> a = null;

@@ -74,6 +74,14 @@ impl<T: Json> Json for List<T> {
         items(v).iter().map(T::get).collect()
     }
 }
+impl<T: Json> Json for Vec<T> {
+    fn out(&self) -> Value {
+        self.iter().map(Json::out).collect()
+    }
+    fn get(v: &Value) -> Self {
+        items(v).iter().map(T::get).collect()
+    }
+}
 impl<T: Json> Json for Array<T> {
     fn out(&self) -> Value {
         self.iter().map(Json::out).collect()
@@ -280,7 +288,7 @@ fn op(f: &str, a: &[Value]) -> Value {
                 c.inflight.iter().count().to_string(), c.seed.out()])
         }
         "orset" => {
-            let ops: List<orset::Op> = items(&a[1])
+            let ops: Vec<orset::Op> = items(&a[1])
                 .iter()
                 .map(|o| match text(&o[0]) {
                     "0" => orset::Op::Add { replica: Json::get(&o[1]), elem: Json::get(&o[3]) },
