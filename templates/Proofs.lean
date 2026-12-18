@@ -10,8 +10,6 @@ included (a draft stays proved until adopted or dropped). While a
 proof here is being repaired, `{{gen_dev}}` regenerates host code from
 the rules alone; `{{gen}}` (which refuses until the proof is fixed)
 writes the committed output.
-The tactics these use, and what to do when one fails:
-https://github.com/jordw/leanto/blob/main/docs/proofs.md
 -/
 
 namespace {{name}}

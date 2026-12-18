@@ -5,8 +5,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 
 /**
- * Encodes values of {@code T} as JSON text and decodes them back, validating (docs/design.md
- * §3.5). The text is Lean's {@code Leanto.encodeJson}'s, character for character. Every generated
+ * Encodes values of {@code T} as JSON text and decodes them back, validating. The text is Lean's {@code Leanto.encodeJson}'s, character for character. Every generated
  * type has one ({@code LineItem.CODEC}, or {@code Pair.codec(Codecs.NAT)} for a generic type);
  * the builtin types' are in {@link Codecs}.
  */

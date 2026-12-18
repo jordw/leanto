@@ -1,10 +1,7 @@
 # Guide
 
 How to use leanto in a project: set it up, write rules in Lean, generate
-code, prove things about it and test against it. Each language has a page of
-its own: [TypeScript](typescript.md), [Python](python.md), [Ruby](ruby.md),
-[Go](go.md), [Java](java.md). What Lean leanto accepts is in
-[provable-subset.md](provable-subset.md).
+code, prove things about it and test against it.
 
 ## Set up: `leanto init`
 
@@ -18,7 +15,7 @@ code and wires generation into your build:
 | the output directory | the generated code (`src/logic`, `lib/logic`, `logic_gen`, `gen/logic` or `src/generated/java`, by language) |
 | `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | build the Lean and regenerate; build and check the proofs |
 | `.github/workflows/logic.yml` | CI: check the proofs, regenerate, fail if the committed code differs |
-| `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked ([agents.md](agents.md)) |
+| `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked |
 | `.gitattributes` | the output directory marked `linguist-generated` |
 
 ### No manual Lean setup: the managed bootstrap
@@ -76,8 +73,8 @@ structures and inductives they take and return.
 
 Everything an exported function calls is translated with it. Keep effects
 (I/O, the clock, randomness, the database) in your application and pass their
-results in as values; see [workflows.md](workflows.md) for state machines with
-effects. Write ordinary Lean in the subset: folds or recursion instead of
+results in as values, or write a state machine with effects as a
+`Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: folds or recursion instead of
 `for`, no function values, no generic functions, integers for money.
 
 ## Generate: `leanto gen`
@@ -308,7 +305,6 @@ spec says `specs: none`.
 
 Review specs before proofs: a spec can be proved and still say too little
 (always returning zero satisfies "a discount never raises the price").
-[proofs.md](proofs.md) is a short cookbook for the proofs themselves.
 
 ## Test with Lean's answers
 
@@ -329,7 +325,6 @@ and write, so a test can feed it straight to the generated decoder.
   `--record <file>` saves the result for `gen --explored`.
 - `leanto replay <trace.json>…` runs a trace your application recorded through
   the Lean workflow and reports the first step that differs.
-  [workflows.md](workflows.md) covers both, with apps/refund as the example.
 
 ## What is trusted
 
@@ -349,5 +344,4 @@ tested against Lean's answers like everything else, but a bug there would
 not be caught by the kernel. `Map`/`Set` parameters are not converted
 (they keep their runtime types), and neither are lists inside map keys or
 values. Callbacks (function-typed parameters) are still refused; see the
-changelog. [assumptions.md](assumptions.md) lists what your application must
-ensure (networks, storage, clocks).
+changelog.

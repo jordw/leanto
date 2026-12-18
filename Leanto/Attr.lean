@@ -15,7 +15,7 @@ either way.
 The attribute is applied after elaboration/compilation (so equation lemmas and
 kernel definitions exist) and then runs `checkHook`, which `Leanto.Check`
 sets to leanto's lowering: unsupported constructs are reported while Lean
-elaborates the file (docs/design.md §1). A module that imports only
+elaborates the file. A module that imports only
 `Leanto.Attr` (the corpus does) gets the tag without the check.
 -/
 

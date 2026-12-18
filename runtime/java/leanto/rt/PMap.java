@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * One version of a {@code Std.HashMap} (docs/design.md §3.4, "Map updates"). The newest version of
+ * One version of a {@code Std.HashMap}. The newest version of
  * a line of updates holds the entries in a {@link HashMap}; an update changes that map in place,
  * hands it to the new version and leaves the old version a note of how to undo the change. So a map
  * updated in a loop, through a structure field or across calls costs what Lean's does (Lean updates

@@ -748,7 +748,7 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
     unless l.isAppOfArity ``List.nil 1 do throwError "{base ++ `prog} is not a list literal"
     -- chunks of functions: a chunk shares the kernel's cache, which goes when it ends. On billing
     -- (331 functions) the whole program at once peaked at 10 GB; chunks of 40 at 5.7 GB, 10 s slower;
-    -- one at a time at 3 GB, but 4× slower (docs/findings.md, 2026-12-17)
+    -- one at a time at 3 GB, but 4× slower (measured 2026-12-17)
     let chunk := 40
     let names := mkApp (mkConst ``fnNames) P
     let allOf (t : Expr) := mkApp3 (mkConst ``allOf) tElem fnOK t

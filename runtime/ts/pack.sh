@@ -10,7 +10,7 @@ mkdir -p "$1"
 out="$(cd "$1" && pwd)"
 stage="$out/stage"
 rm -rf "$stage" && mkdir -p "$stage"
-cp "$here/runtime.ts" "$here/package.json" "$here/tsconfig.json" "$here/README.md" "$here/../../LICENSE" "$stage/"
+cp "$here/runtime.ts" "$here/package.json" "$here/tsconfig.json" "$here/../../LICENSE" "$stage/"
 tsc -p "$stage/tsconfig.json"
 # npm pack writes no timestamps of its own (every entry is dated 1985), so
 # the tarball depends only on the files

@@ -49,7 +49,7 @@ name = "leanto-explore"
 srcDir = ".."
 root = "Explore"
 
-# Assumption kits (docs/assumptions.md): a model's properties under its
+# Assumption kits: a model's properties under its
 # declared environment faults, stronger and weaker ones.
 [[lean_exe]]
 name = "leanto-kit"

@@ -6,7 +6,7 @@
 //
 // It holds Lean's number types (Nat, Int), the generic containers the
 // generated code is typed with (Option, Except, Pair, HashMap), and the
-// operations whose Go behaviour differs from Lean's (docs/design.md §3.4).
+// operations whose Go behaviour differs from Lean's.
 //
 // Every value is immutable. Slices are shared freely, so no function here
 // writes to a slice it did not allocate itself: appends start from
@@ -932,7 +932,7 @@ func PanicUnless[T any](ok bool, msg string, v T) T {
 
 // String positions (String.Pos): UTF-8 byte offsets, as in Lean, and a Go
 // string's own bytes. Lean's meaning on any offset: mid-character and past
-// the end too (docs/design.md §3.4).
+// the end too.
 
 // below is p as an index if it is below n, else -1.
 func below(p Nat, n int) int {
@@ -1515,7 +1515,7 @@ func MergeSort[A any](xs []A, le func(A, A) bool) []A {
 // all comparable by value). An update returns a new map and the receiver keeps
 // its entries, as in Lean. The zero value is the empty map.
 //
-// A HashMap is one version of a map (docs/design.md §3.4, "Map updates"). The
+// A HashMap is one version of a map. The
 // newest version of a line of updates holds the entries in a Go map; an update
 // changes that map in place, hands it to the new version and leaves the old
 // version a note of how to undo the change. So a map updated in a loop,
@@ -2372,7 +2372,7 @@ func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
 func FloatIsFinite(x float64) bool { return !math.IsInf(x, 0) && !math.IsNaN(x) }
 
 // ---------------------------------------------------------------------------
-// Std.TreeMap and Std.TreeSet (docs/design.md §3.3.1): a persistent AVL tree
+// Std.TreeMap and Std.TreeSet: a persistent AVL tree
 // in key order. A node is never changed once made: an update copies the nodes
 // on its path (O(log n)) and shares the rest, so an older version stays exact.
 // A map holds the comparison of its key type (TreeCmpOf): Nat and Int as Lean

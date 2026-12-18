@@ -5,7 +5,7 @@
 # Prints every answer and trace to stdout, which bin/test compares with tests/explore/explore.txt; timings and states/s go to stderr.
 # Each `q` also fails the run if a verdict changes, so `bin/test
 # --update` cannot quietly accept, say, a lost counterexample.
-# Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
+# Bounds are small so this takes seconds.
 set -eu
 leanto="$(pwd)/dev/.lake/build/bin/leanto-explore"
 status=0

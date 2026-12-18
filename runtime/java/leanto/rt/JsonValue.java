@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Parsed JSON, as the codecs (docs/design.md §3.5) read it. Strings keep their UTF-16 units, so
+ * Parsed JSON, as the codecs read it. Strings keep their UTF-16 units, so
  * that a lone surrogate can be reported as such rather than lost.
  */
 public sealed interface JsonValue {
@@ -35,7 +35,7 @@ public sealed interface JsonValue {
    * The deepest nesting of arrays and objects {@link #parse} accepts (a {@link DecodeError}
    * past it), as Go's decoders: parsing is a loop, and a document nested deeper than a thread's
    * stack allows decodes on a thread of its own with a large stack ({@link Codec#decode}), so a
-   * deep document is rejected, never a {@code StackOverflowError} (docs/limitations.md). The
+   * deep document is rejected, never a {@code StackOverflowError}. The
    * system property {@code leanto.maxJsonDepth} changes it (a 1,000,000-deep document takes about
    * 3 s and a few hundred MB of stack to decode).
    */
@@ -186,7 +186,7 @@ public sealed interface JsonValue {
       ws();
       if (peek() != '"') throw fail("expected a key");
       String k = string();
-      // Lean's parser rejects a repeated key (docs/design.md §3.5)
+      // Lean's parser rejects a repeated key
       if (kvs.containsKey(k)) {
         StringBuilder q = new StringBuilder();
         Codecs.str(q, k);

@@ -1,7 +1,7 @@
 import Examples.Consent
 
 /-!
-# Proposed spec: agent consent (`proposals/consent-example.md` is the design)
+# Proposed spec: agent consent
 
 What the consent core promises, for every request, evidence sequence,
 clock reading and host answer. Proved in `Proofs/Consent.lean`; checked

@@ -4,7 +4,7 @@ package leanto.rt;
 import java.util.ArrayList;
 
 /**
- * Malformed JSON given to a decoder (docs/design.md §3.5): the JSON path of the first malformed
+ * Malformed JSON given to a decoder: the JSON path of the first malformed
  * value ({@code $.items[2].qty}) and what was wrong with it. The message is {@code path: detail}.
  */
 public final class DecodeError extends RuntimeException {

@@ -46,9 +46,8 @@ Generated code behaves exactly like the Lean it came from.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.
-- Record what you learned: a dated entry in
-  [docs/findings.md](docs/findings.md). No changelog fragments: CHANGELOG.md
-  is written at release.
+- What you learned goes in the commit message, not in a doc. No
+  changelog fragments: CHANGELOG.md is written at release.
 - A new test or fixture goes in files of its own (CONTRIBUTING.md, "A
   regression test or a new fixture"), so parallel branches don't conflict.
 

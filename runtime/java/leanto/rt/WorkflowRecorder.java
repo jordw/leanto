@@ -8,7 +8,7 @@ import java.util.function.Function;
 
 /**
  * A workflow's start and resume, recording the run's trace in the format {@code leanto replay}
- * reads (docs/workflows.md). The generated {@code workflowRecorder()} of a
+ * reads. The generated {@code workflowRecorder()} of a
  * workflow makes one. {@link #text} is the trace so far, byte for byte as Lean writes it.
  */
 public final class WorkflowRecorder<I, S, P, T> {

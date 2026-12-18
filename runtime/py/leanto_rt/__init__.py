@@ -3,7 +3,7 @@
 installed as the package `leanto_rt` (`leanto gen --to py --runtime package`).
 
 Only the operations whose Python behaviour differs from Lean's live here
-(docs/design.md §3.4); everything else prints as a native operator or builtin.
+; everything else prints as a native operator or builtin.
 Python's int is arbitrary precision, like Lean's Nat and Int.
 """
 
@@ -905,7 +905,7 @@ def string_split_on(s: str, sep: str) -> tuple[str, ...]:
 # str holds code points, so a non-ASCII string is read through its UTF-8
 # encoding, made once and kept for the last 4 strings used; an ASCII one
 # (`isascii`, O(1)) is indexed directly. Lean's meaning on any offset:
-# mid-character and past the end too (docs/design.md §3.4).
+# mid-character and past the end too.
 
 # The encodings of the strings used last, least recent first, each keyed by
 # the string object last passed (an equal string held elsewhere would be
@@ -1414,7 +1414,7 @@ _FAST_READS: Final = bool(_gil()) if callable(_gil) else True
 
 
 class PMap[K, V](Mapping[K, V]):
-    """One version of a map (docs/design.md §3.4, "Map updates"). The newest
+    """One version of a map. The newest
     version of a line of updates holds the entries in a `dict`; an update
     changes that dict in place, hands it to the new version and leaves the old
     version a note of how to undo the change. So a map updated in a loop,
@@ -2600,7 +2600,7 @@ def in_deep[A, B](f: Callable[[A], B], v: A) -> B:
         return f(v)
 
 
-# JSON codecs (docs/design.md §3.5): the codecs of the builtin types and the
+# JSON codecs: the codecs of the builtin types and the
 # helpers of the generated ones. `Codec.encode` writes what Lean's
 # `Leanto.encodeJson` (and `JSON.stringify`) writes, character for character;
 # decoders validate, and their errors are the TypeScript decoders', word for
@@ -2615,12 +2615,12 @@ class RecursionTooDeepError(RecursionError):
     """A Lean recursion went deeper than Python's recursion limit allows: the
     host's ``RecursionError``, caught at the entry point ``fn`` that host code
     called. leanto emits recursion as recursion (a self tail call is a loop),
-    so the depth a function can reach is the host's: see docs/limitations.md,
+    so the depth a function can reach is the host's.
     "Recursion depth". leanto never changes the recursion limit."""
 
     def __init__(self, fn: str) -> None:
         super().__init__(
-            f'leanto: recursion too deep in {fn} (stack limit of Python; see docs/limitations.md, "Recursion depth")'
+            f'leanto: recursion too deep in {fn} (stack limit of Python)'
         )
         self.fn = fn
 
@@ -2730,7 +2730,7 @@ class _DuplicateKey(Exception):
 
 def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """An object, rejecting a repeated key as Lean's parser does
-    (docs/design.md §3.5)."""
+   ."""
     d = dict(pairs)
     if len(d) != len(pairs):
         seen: set[str] = set()
@@ -2933,7 +2933,7 @@ class Codec[T]:
 
 class WorkflowRecorder[I, S, P, T]:
     """A workflow's `start` and `resume`, recording the run's trace in the
-    format `leanto replay` reads (docs/workflows.md). `text()` is the trace
+    format `leanto replay` reads. `text()` is the trace
     so far, as JSON."""
 
     __slots__ = (
@@ -3401,7 +3401,7 @@ def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
 
     def dec(j: object, path: str) -> Except[E, A]:
         o = decode_object(j, path, _EXCEPT)
-        # exactly one of the two (docs/design.md §3.5)
+        # exactly one of the two
         if "ok" in o and "error" in o:
             _fail(path, _EXCEPT, j)
         if "ok" in o:
@@ -3480,7 +3480,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
 
 
 # ---------------------------------------------------------------------------
-# `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+# `Std.TreeMap` and `Std.TreeSet`: a persistent AVL
 # tree in key order. A node is never changed once made: an update copies the
 # nodes on its path (O(log n)) and shares the rest, so an older version stays
 # exact. Keys are `int`s (Nat, Int, UIntN), `bool`s (Bool) or `str`s (String,
@@ -3754,7 +3754,7 @@ def ck_tree_map(k: Check, v: Check) -> Check:
 
 
 def _tree_increasing(kvs: list[tuple[object, object]], path: str) -> None:
-    """Decoded keys must be strictly increasing (docs/design.md §3.3.1)."""
+    """Decoded keys must be strictly increasing."""
     for i in range(1, len(kvs)):
         if not kvs[i - 1][0] < kvs[i][0]:  # type: ignore[operator]
             raise DecodeError(

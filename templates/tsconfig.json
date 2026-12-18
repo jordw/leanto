@@ -3,7 +3,6 @@
   // generated code imports `./Name.ts`: Node (22.18 and later) runs it as
   // it is, and `tsc` (5.7 and later) checks it and emits JavaScript whose
   // imports name `./Name.js` (rewriteRelativeImportExtensions). With your
-  // own settings, see https://github.com/jordw/leanto/blob/main/docs/typescript.md#import-style-and-tsconfig
   "compilerOptions": {
     "target": "es2022",
     "module": "nodenext",

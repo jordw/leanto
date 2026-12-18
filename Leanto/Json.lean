@@ -5,7 +5,7 @@ import Std.Data.TreeMap
 import Std.Data.TreeSet
 
 /-!
-# The JSON encoding, in Lean (docs/design.md §3.5)
+# The JSON encoding, in Lean
 
 `Leanto.EncodeJson α` writes a value as JSON text, the encoding that the
 generated codecs read and write (TS: `<Module>.codec.ts`), character for
@@ -133,7 +133,7 @@ instance [BEq κ] [Hashable κ] [EncodeJson κ] [EncodeJson ν] : EncodeJson (St
 instance [BEq α] [Hashable α] [EncodeJson α] : EncodeJson (Std.HashSet α) :=
   ⟨fun s => arr <| (sorted (s.toList.map fun a => (encodeJson a, ""))).map (·.1), false⟩
 
-/-- An ordered map: its pairs in key order (docs/design.md §3.3.1). -/
+/-- An ordered map: its pairs in key order. -/
 instance {cmp : κ → κ → Ordering} [EncodeJson κ] [EncodeJson ν] : EncodeJson (Std.TreeMap κ ν cmp) :=
   ⟨fun m => arr <| m.toList.map fun (k, v) => arr [encodeJson k, encodeJson v], false⟩
 

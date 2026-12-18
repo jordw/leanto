@@ -1,7 +1,7 @@
 import Leanto
 
 /-!
-# Refunds: a workflow with effects (docs/design.md §3.7)
+# Refunds: a workflow with effects
 
 A customer asks for (part of) a payment back. The workflow loads the
 payment, checks the amount, asks the payment provider for the refund over

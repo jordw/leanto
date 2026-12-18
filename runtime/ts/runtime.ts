@@ -2,7 +2,7 @@
 // (`runtime.ts`), or imported from its npm package with `--ts-runtime package`.
 //
 // Only the operations whose JavaScript behaviour differs from Lean's live here
-// (docs/design.md §3.4); everything else prints as a native operator or method.
+//; everything else prints as a native operator or method.
 
 /** The leanto version this runtime belongs to (leanto checks, when it is
 compiled, that this is its own version and the npm package's). */
@@ -123,7 +123,7 @@ string is UTF-16, so the functions below read a UTF-8 copy of it, made once
 and kept for the last 4 strings used (`utf8Of`) until the host's code
 yields (a microtask), so that nothing stays held after the call; an ASCII
 string, where a byte offset is a UTF-16 index, needs none. Lean's meaning
-on any offset: mid-character and past the end too (docs/design.md §3.4). */
+on any offset: mid-character and past the end too. */
 
 // through globalThis, as `utf8` below: no DOM or Node types needed; made on
 // first use, so a program that never reads a position does not make them
@@ -544,14 +544,13 @@ export class ConsumedError extends Error {
 /** A Lean recursion went deeper than the JavaScript call stack allows: the
 host's `RangeError` ("Maximum call stack size exceeded"), caught at the entry
 point `fn` that host code called. leanto emits recursion as recursion (a self
-tail call is a loop), so the depth a function can reach is the host's: see
-docs/limitations.md, "Recursion depth". leanto never changes the stack size. */
+tail call is a loop), so the depth a function can reach is the host's. leanto never changes the stack size. */
 export class RecursionTooDeepError extends Error {
   override name = "RecursionTooDeepError";
   /** The entry point that caught the overflow. */
   readonly fn: string;
   constructor(fn: string, cause: unknown) {
-    super(`leanto: recursion too deep in ${fn} (stack limit of JavaScript; see docs/limitations.md, "Recursion depth")`, { cause });
+    super(`leanto: recursion too deep in ${fn} (stack limit of JavaScript)`, { cause });
     this.fn = fn;
   }
 }
@@ -820,7 +819,7 @@ function byValue<K, V>(m: ReadonlyMap<K, V>): boolean {
 whether it was present, and its value then. */
 type Undo<K, V> = (readonly [K, boolean, V | undefined])[];
 
-/** One version of a map (docs/design.md §3.4, "Map updates"). The newest
+/** One version of a map. The newest
 version of a line of updates holds the entries in a host `Map`; an update
 changes that `Map` in place, hands it to the new version, and leaves the old
 version a note of how to undo the change. So a map updated in a loop, through
@@ -1010,8 +1009,7 @@ version's entries, made when read. So `deepStrictEqual` (and `deepEqual`)
 compare two maps by their entries, object keys by value, in any order and
 whatever their histories; `structuredClone` throws a `DataCloneError` (a
 `Proxy` cannot be cloned; clone `rt.toMap(m)`) instead of losing the
-entries. A `Proxy` per version costs about 30 ns, and nothing until read
-(docs/findings.md). */
+entries. A `Proxy` per version costs about 30 ns, and nothing until read. */
 const contentsView: ProxyHandler<ReadonlyMap<unknown, unknown>> = {
   get: (m, k) => (k === "entries" ? new Map(m) : undefined),
   has: (_, k) => k === "entries",
@@ -1343,7 +1341,7 @@ export function badTag(type: string, v: unknown, arg?: string): never {
 }
 
 // ---------------------------------------------------------------------------
-// Lists and options as the Core IR has them (docs/design.md §3.3). Inside
+// Lists and options as the Core IR has them. Inside
 // generated code a Lean `List` is an immutable linked list of cons cells
 // (`{ tag: "cons", head, tail }`, ending in the one `nil`): `x :: xs` is O(1)
 // and shares `xs`. An `Option` is tagged (`{ tag: "none" }`, `{ tag: "some",
@@ -2046,7 +2044,7 @@ export function ckFn(v: unknown, p: string, f = ""): void {
 }
 
 // ---------------------------------------------------------------------------
-// `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+// `Std.TreeMap` and `Std.TreeSet`: a persistent AVL
 // tree in key order. A node is never changed once made: an update copies the
 // nodes on its path (O(log n)) and shares the rest, so an older version stays
 // exact. Keys are `bigint`s (Nat, Int, UIntN), `boolean`s (Bool) or strings
@@ -2395,7 +2393,7 @@ export function toNumber(b: bigint): number {
 }
 
 // ---------------------------------------------------------------------------
-// JSON codecs (docs/design.md §3.5). `leanto gen --to ts` writes a
+// JSON codecs. `leanto gen --to ts` writes a
 // `<Module>.codec.ts` next to each module with a `Codec` per type; these are
 // the codecs of the builtin types they are built from.
 
@@ -2964,7 +2962,7 @@ export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>>
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
         const o = decodeObject(j, path, `an object {"ok": ...} or {"error": ...}`);
-        // exactly one of the two (docs/design.md §3.5)
+        // exactly one of the two
         if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `an object {"ok": ...} or {"error": ...}`, j);
         if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
         if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
@@ -3058,7 +3056,7 @@ export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
 }
 
 /** Decoded `[key, value]` entries of a `TreeMap`: the keys must be strictly
-increasing (docs/design.md §3.3.1), so the text names one map. */
+increasing, so the text names one map. */
 function treeFromSortedEntries<K, V>(kvs: (readonly [K, V])[], path: string, cmp: (a: K, b: K) => number): TreeMap<K, V> {
   for (let i = 1; i < kvs.length; i++) {
     if (cmp(kvs[i - 1]![0], kvs[i]![0]) >= 0) {
@@ -3194,7 +3192,7 @@ export function decodeEnum<const T extends readonly string[]>(j: unknown, path: 
 }
 
 // Workflows (Leanto.Step, Leanto.Workflow): recording what a host did, for
-// `leanto replay` (docs/workflows.md).
+// `leanto replay`.
 
 /** `Leanto.Step` (the generated `Leanto_Step` is the same type). */
 export type Step<S, R, A> =
@@ -3461,7 +3459,7 @@ export function floatPow(x: number, y: number): number {
   return canon(Math.pow(x, y));
 }
 
-/** `Float`'s JSON encoding (docs/design.md §3.5): the IEEE-754 bits as a
+/** `Float`'s JSON encoding: the IEEE-754 bits as a
 string of 16 lowercase hex digits, `"0x…"`, so every value round-trips
 exactly (`-0`, `NaN`'s bits, subnormals, `±Inf`). */
 export const floatCodec: Codec<number> = {

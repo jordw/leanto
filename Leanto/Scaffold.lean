@@ -316,7 +316,7 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` is a readonly array, a `List` is the runtime's linked list (`rt.List`). https://github.com/jordw/leanto/blob/main/docs/typescript.md"
+  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` is a readonly array, a `List` is the runtime's linked list (`rt.List`)."
   | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array."
   | "py" => "structures are frozen records with snake_case fields, an `Array` is a tuple."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."

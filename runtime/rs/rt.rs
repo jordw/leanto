@@ -1,8 +1,7 @@
 //! leanto runtime for Rust. Copied to `src/rt.rs` by `leanto gen --to rs`, or
 //! a dependency, the crate `leanto-runtime` (`leanto gen --to rs --runtime package`).
 //!
-//! The types generated code is written in, with Lean's semantics (docs/design.md
-//! §3.4):
+//! The types generated code is written in, with Lean's semantics:
 //! - [`Nat`] and [`Int`]: arbitrary precision, stored as a `u64`/`i64` until
 //!   a result overflows, then as a shared big integer. `Nat` subtraction
 //!   truncates at zero; division by zero is zero and modulo zero is the
@@ -927,7 +926,7 @@ pub fn str_intercalate(sep: &str, xs: &List<String>) -> String {
 
 // String positions (`String.Pos`): UTF-8 byte offsets, as in Lean, and a
 // Rust string's own bytes. Lean's meaning on any offset: mid-character and
-// past the end too (docs/design.md §3.4).
+// past the end too.
 
 #[cfg(feature = "bigint")]
 /// `p` as an index if it is below `n`.
@@ -1512,7 +1511,7 @@ impl List<Int> {
 }
 
 // ---------------------------------------------------------------------------
-// Recursive fields and deep values (docs/limitations.md, "Deep values")
+// Recursive fields and deep values
 //
 // Lean frees, compares and encodes values of any depth without running out
 // of stack. Here every traversal that follows a recursive field (`Rec`) or
@@ -2377,7 +2376,7 @@ impl<K: Ord + Clone> Map<K, ()> {
 // is in range has no Rust counterpart): each operation then computes Lean's
 // definition on the values as given, exactly (in 128 bits: never an
 // overflow), and saturates the result as `Nat53.ofNat`/`Int53.ofInt` do, so
-// every result is in range (docs/limitations.md).
+// every result is in range.
 
 /// The bound of `Nat53` and `Int53`: 2^53 - 1.
 pub const MAX53: u64 = 9007199254740991;
@@ -2470,7 +2469,7 @@ pub fn i53_to_n53(a: i64) -> u64 {
 }
 
 // ---------------------------------------------------------------------------
-// JSON codecs (docs/design.md §3.5): the encoding of the TypeScript codecs and
+// JSON codecs: the encoding of the TypeScript codecs and
 // of Lean's `Leanto.EncodeJson`, character for character. Generated code has a
 // `<type>_codec()` per type (taking its parameters' codecs if generic); hosts
 // call `encode`/`decode` on it, or `to_json`/`from_json` on a value. No
@@ -2556,7 +2555,7 @@ fn decode_error<T>(path: &Path<'_>, message: String) -> Result<T, DecodeError> {
 /// (`DEEP_SEGMENT`), so JSON nests as deep as its length allows, as in Lean,
 /// and `to_json` never writes what `from_json` refuses: deep input costs
 /// memory in proportion to its length, as wide input does.
-#[deprecated(note = "JSON nesting is no longer limited (docs/limitations.md, \"Deep values\")")]
+#[deprecated(note = "JSON nesting is no longer limited")]
 pub const MAX_JSON_DEPTH: usize = usize::MAX;
 
 /// Parse JSON text.
@@ -2692,7 +2691,7 @@ impl JsonParser<'_> {
             return self.fail("expected a key");
         }
         let k = String::from_utf16_lossy(&self.string()?);
-        // Lean's parser rejects a repeated key (docs/design.md §3.5)
+        // Lean's parser rejects a repeated key
         if !seen.insert(k.clone()) {
             let mut q = String::new();
             json_str(&mut q, &k);
@@ -3142,7 +3141,7 @@ impl<T: 'static> Codec<T> {
 }
 
 /// A workflow's `start` and `resume`, recording the run's trace in the format
-/// `leanto replay` reads (docs/workflows.md). Generated
+/// `leanto replay` reads. Generated
 /// code makes one (`workflow_recorder()`); `text` is the trace so far, byte
 /// for byte as Lean writes it.
 pub struct WorkflowRecorder<I, S, P, T> {
@@ -3278,7 +3277,7 @@ pub fn nat_codec() -> Codec<Nat> {
     CODEC.clone()
 }
 
-/// `Float`: its IEEE-754 bits as a string of 16 hex digits, `"0x…"` (docs/design.md §3.5),
+/// `Float`: its IEEE-754 bits as a string of 16 hex digits, `"0x…"`,
 /// so every value round-trips exactly (`-0.0`, `±Inf`, a NaN's bits, subnormals).
 pub fn float_codec() -> Codec<f64> {
     Codec::new(
@@ -3617,7 +3616,7 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
         move |j: &JsonValue, path: &Path<'_>| {
             let what = "an object {\"ok\": ...} or {\"error\": ...}";
             let o = decode_object(j, path, what)?;
-            // exactly one of the two (docs/design.md §3.5)
+            // exactly one of the two
             if member_of(o, "ok").is_some() && member_of(o, "error").is_some() {
                 return expected(path, what, Some(j));
             }
@@ -4036,7 +4035,7 @@ pub fn float_of_scientific(m: &Nat, s: bool, e: &Nat) -> f64 {
 }
 
 // ---------------------------------------------------------------------------
-// `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+// `Std.TreeMap` and `Std.TreeSet`: a persistent AVL
 // tree in key order, its nodes shared by `Arc`. An update copies the nodes on
 // its path (O(log n)); an older version stays exact, so no copy-on-write is
 // needed. Keys compare by `Ord`, which for Nat, Int, String, char, bool and the
@@ -4320,7 +4319,7 @@ impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for TreeMap<K, V> {
 }
 
 /// `Std.TreeMap κ ν`: an array of `[key, value]` pairs in key order; decoding
-/// requires strictly increasing keys (docs/design.md §3.3.1).
+/// requires strictly increasing keys.
 pub fn tree_map_codec<K: Ord + Clone + 'static, V: Clone + 'static>(k: Codec<K>, v: Codec<V>) -> Codec<TreeMap<K, V>> {
     let dk = k.clone();
     let dv = v.clone();

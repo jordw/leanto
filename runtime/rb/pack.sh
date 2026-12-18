@@ -16,7 +16,7 @@ trap 'rm -rf "$stage"' EXIT INT TERM
 
 src="$stage/src"
 mkdir -p "$src"
-cp -r "$here/lib" "$here/sig" "$here/leanto-runtime.gemspec" "$here/README.md" "$here/../../LICENSE" "$src/"
+cp -r "$here/lib" "$here/sig" "$here/leanto-runtime.gemspec" "$here/../../LICENSE" "$src/"
 (cd "$src" && gem build leanto-runtime.gemspec) >&2
 
 n="$(ls "$src"/*.gem | wc -l | tr -d ' ')"

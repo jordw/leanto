@@ -42,9 +42,7 @@ EXCLUDE='CHANGELOG.md
 bin/bump-version
 tests/init/upgrade.sh
 runtime/*
-docs/findings.md
 docs/releasing.md
-docs/design.md
 proposals/*
 Fixtures/*
 tests/init/run.sh

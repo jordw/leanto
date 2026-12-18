@@ -69,7 +69,7 @@ def Position.label : Position → String
   | .result => "result"
   | .assumes => "assumes"
 
-/-- An assumption kit a spec's statement uses (docs/assumptions.md), and the
+/-- An assumption kit a spec's statement uses and the
 faults it excludes: the `Faults` flags `false` in the kit's `Faults.spec`. -/
 structure KitUse where
   kit : String

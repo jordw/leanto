@@ -1,7 +1,7 @@
 // leanto runtime for Java. Copied next to generated code by `leanto gen`.
 //
 // Only the operations whose Java behaviour differs from Lean's, or that the
-// JDK has no one-call form for, live here (docs/design.md §3.4); everything else
+// JDK has no one-call form for, live here; everything else
 // prints as a native operator or method. `Nat` and `Int` are `BigInteger`;
 // `UInt8`..`UInt64` are `long` holding the unsigned value (for `UInt64`, its
 // bit pattern). Lists are immutable `java.util.List`s.
@@ -696,7 +696,7 @@ public final class Rt {
    * A Lean recursion went deeper than the thread's stack allows: the JVM's {@code
    * StackOverflowError}, caught at the entry point {@code fn} that host code called. leanto emits
    * recursion as recursion (a self tail call is a loop), so the depth a function can reach is the
-   * thread's stack (-Xss): see docs/limitations.md, "Recursion depth". leanto never changes it.
+   * thread's stack (-Xss). leanto never changes it.
    */
   public static final class RecursionTooDeepException extends RuntimeException {
     private static final long serialVersionUID = 1L;
@@ -707,7 +707,7 @@ public final class Rt {
       super(
           "leanto: recursion too deep in "
               + fn
-              + " (stack limit of Java; see docs/limitations.md, \"Recursion depth\")",
+              + " (stack limit of Java)",
           cause);
       this.fn = fn;
     }
@@ -906,7 +906,7 @@ public final class Rt {
   // string is UTF-16, so the functions below read a UTF-8 copy of it, made
   // once and kept for the last 4 strings used (`utf8Of`); an ASCII string,
   // where a byte offset is a UTF-16 index, needs none. Lean's meaning on any
-  // offset: mid-character and past the end too (docs/design.md §3.4).
+  // offset: mid-character and past the end too.
 
   private static final byte[] ASCII = new byte[0];
   /** The UTF-8 bytes of the strings used last, least recent first, each keyed

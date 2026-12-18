@@ -1,5 +1,5 @@
 # A workflow with effects, written in Lean and run by hosts in TypeScript,
-# Ruby and Python (docs/design.md §3.7). Laid out as a host project would be:
+# Ruby and Python. Laid out as a host project would be:
 # a Lean project requiring leanto (by path here, by git in a real repo), the
 # workflow in Refund/, proofs beside it, the generated code under gen/
 # (committed in a host repo; written by run.sh here), and the hosts'

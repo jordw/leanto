@@ -4,7 +4,7 @@
 # installed as the gem leanto-runtime (`leanto gen --to rb --runtime package`).
 #
 # Only the operations whose Ruby behaviour differs from Lean's live here
-# (docs/design.md §3.4); everything else prints as a native operator or method.
+#; everything else prints as a native operator or method.
 # Ruby's Integer is arbitrary precision, like Lean's Nat and Int.
 
 require "json"
@@ -63,7 +63,7 @@ module Leanto
     # `Some.new(nil)` and `none` is nil. Other `Option`s are not boxed.
     Some = Data.define(:value)
 
-    # Lists and options as the Core IR has them (docs/design.md §3.3). Inside
+    # Lists and options as the Core IR has them. Inside
     # generated code a Lean `List` is an immutable chain of cons cells ending
     # in `nil`, the empty list: `x :: xs` is O(1) and shares `xs`. An `Option`
     # is `NONE` or `Some.new(v)` at every type, nested ones included. A Lean
@@ -116,7 +116,7 @@ module Leanto
     ABSENT = Object.new.freeze
     private_constant :ABSENT
 
-    # One version of a map (docs/design.md §3.4, "Map updates"). The newest
+    # One version of a map. The newest
     # version of a line of updates holds the entries in a Hash; an update
     # changes that Hash in place, hands it to the new version and leaves the
     # old version a note of how to undo the change. So a map updated in a
@@ -999,7 +999,7 @@ module Leanto
     # String positions (`String.Pos`): UTF-8 byte offsets, as in Lean, and a
     # Ruby string's own bytes (`getbyte`, `byteslice`: O(1) per character).
     # Lean's meaning on any offset: mid-character and past the end too
-    # (docs/design.md §3.4).
+    #.
 
     # `String.utf8ByteSize`.
     def string_utf8_size(s) = s.bytesize
@@ -1659,7 +1659,7 @@ module Leanto
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
 
-    # JSON codecs (docs/design.md §3.5): the codecs of the builtin types and
+    # JSON codecs: the codecs of the builtin types and
     # the helpers of the generated ones. `Codec#encode` writes what Lean's
     # `Leanto.encodeJson` (and `JSON.stringify`) writes, character for
     # character; decoders validate, and their errors are the TypeScript
@@ -1668,15 +1668,14 @@ module Leanto
     # A Lean recursion went deeper than Ruby's VM stack allows: the host's
     # `SystemStackError`, rescued at the entry point `fn` that host code
     # called. leanto emits recursion as recursion (a self tail call is a
-    # loop), so the depth a function can reach is the host's: see
-    # docs/limitations.md, "Recursion depth". leanto never changes the
+    # loop), so the depth a function can reach is the host's. leanto never changes the
     # stack size (RUBY_THREAD_VM_STACK_SIZE).
     class RecursionTooDeepError < StandardError
       attr_reader :fn
 
       def initialize(fn)
         @fn = fn
-        super("leanto: recursion too deep in #{fn} (stack limit of Ruby; see docs/limitations.md, \"Recursion depth\")")
+        super("leanto: recursion too deep in #{fn} (stack limit of Ruby)")
       end
     end
 
@@ -1777,7 +1776,7 @@ module Leanto
     end
 
     # A workflow's `start` and `resume`, recording the run's trace in the
-    # format `leanto replay` reads (docs/workflows.md). `text` is the trace so
+    # format `leanto replay` reads. `text` is the trace so
     # far, as JSON. `start` and `resume` are the workflow's; `input`, `step`
     # and `response` are the codecs of the input, of each step and of each
     # response.
@@ -2220,7 +2219,7 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
-          # exactly one of the two (docs/design.md §3.5)
+          # exactly one of the two
           fail_decode(path, EXCEPT_SHAPE, j) if o.key?("ok") && o.key?("error")
           if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
@@ -2264,7 +2263,7 @@ module Leanto
       )
     end
 
-    # `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1). The kind names
+    # `Std.TreeMap` and `Std.TreeSet`. The kind names
     # the key type; keys compare alike here (TreeMap.cmp).
     def tmap_empty(_kind = nil) = EMPTY_TREE_MAP
 

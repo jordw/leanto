@@ -30,7 +30,7 @@ Assumptions:
   stable storage before sending the packets a step returns.
 
 `electionSafetyUnderKit` (at the end) states the same property for the
-assumption kit (docs/design.md §3.8): in every environment that commits no
+assumption kit: in every environment that commits no
 fault outside `Examples.RaftKit.Faults.spec`. What a `Faults` allows is the
 relation `Examples.RaftEnv.EnvStep` below: the cluster of this file run by an
 environment that commits exactly the faults a `Faults` allows.

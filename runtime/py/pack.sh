@@ -19,7 +19,7 @@ trap 'rm -rf "$stage"' EXIT INT TERM
 
 src="$stage/src"
 mkdir -p "$src"
-cp -r "$here/leanto_rt" "$here/pyproject.toml" "$here/README.md" "$here/../../LICENSE" "$src/"
+cp -r "$here/leanto_rt" "$here/pyproject.toml" "$here/../../LICENSE" "$src/"
 # the sdist first, then the wheel built from it (python -m build's default)
 python -m build --no-isolation --outdir "$stage/dist" "$src" >&2
 

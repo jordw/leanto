@@ -15,16 +15,16 @@ No proposal is open.
 
 | Proposal | Extends | Proof |
 |---|---|---|
-| `Examples.Consent.Spec.*` (`proposals/Consent.lean`, design in `proposals/consent-example.md`) | `Examples.Consent` | `Proofs/Consent.lean` |
+| `Examples.Consent.Spec.*` (`proposals/Consent.lean`) | `Examples.Consent` | `Proofs/Consent.lean` |
 
 Adopted (2026-12-05):
 
 - `Spec.stableAgreement` (was `PaxosStable.lean`): `Specs/Paxos.lean`,
   proved in `Proofs/PaxosStable.lean`.
-- `Spec.electionSafetyUnderKit` (was text in docs/design.md §3.8):
+- `Spec.electionSafetyUnderKit`:
   `Specs/Raft.lean`, proved in `Proofs/RaftKit.lean`.
 - apps/refund's `Spec.providerCallsIdempotent` and
-  `Spec.providerCallsBounded` (were text in apps/refund/README.md):
+  `Spec.providerCallsBounded`:
   `apps/refund/Specs/Refund.lean`.
 
-`kitIsSpec` (docs/design.md §3.8) is on hold until the kit design settles.
+`kitIsSpec` is on hold until the kit design settles.

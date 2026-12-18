@@ -1,7 +1,7 @@
 import Leanto
 
-/-! The explorer's fingerprint set and the fingerprint 0 (docs/findings.md,
-2026-12-11). `hash` is the identity on `Nat`, so the states 0 and 1 of a bare
+/-! The explorer's fingerprint set and the fingerprint 0
+(2026-12-11). `hash` is the identity on `Nat`, so the states 0 and 1 of a bare
 `Nat` model have the fingerprints 0 and 1. The set used to store 0 as 1, so
 state 1 was taken for state 0, already seen, and never expanded: state 2 was
 never reached, and `twoIsBad`'s invariant was reported to hold. Run by

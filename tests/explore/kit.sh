@@ -1,5 +1,5 @@
 #!/bin/sh
-# The assumption kit's checks (leanto-kit, docs/assumptions.md), run by
+# The assumption kit's checks (leanto-kit), run by
 # bin/test after `lake build`; stdout is compared with tests/explore/kit.txt.
 # Each `q` also fails the run if a verdict line changes.
 set -eu

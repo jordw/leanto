@@ -7,7 +7,7 @@ import Std.Data.TreeSet
 import Leanto.Json
 
 /-!
-# Reading the JSON encoding back, in Lean (docs/design.md §3.5)
+# Reading the JSON encoding back, in Lean
 
 `Leanto.DecodeJson α` reads what `Leanto.EncodeJson α` writes, which is also
 what the generated codecs write in every language. `leanto replay` uses it to
@@ -86,7 +86,7 @@ instance : DecodeJson UInt32 := ⟨fun j p => (uint 32 j p).map UInt32.ofNat, fa
 instance : DecodeJson UInt64 := ⟨fun j p => (uint 64 j p).map UInt64.ofNat, false⟩
 /-- A signed decimal digit string (an optional `-`, never `-0`, no leading
 zeros) in `[-2^(bits-1), 2^(bits-1)-1]`, as the `Int8`..`Int64`/`ISize`
-decoders take (`docs/design.md §3.5`). -/
+decoders take. -/
 def sint (bits : Nat) (j : Json) (path : String) : Except String Int := do
   let n ← match j with
     | .str s =>
@@ -178,7 +178,7 @@ instance [inst : DecodeJson α] : DecodeJson (Option α) where
 instance [DecodeJson ε] [DecodeJson α] : DecodeJson (Except ε α) where
   decodeJson j path := do
     let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
-    -- exactly one of the two (docs/design.md §3.5), as every generated decoder
+    -- exactly one of the two, as every generated decoder
     match o.getObjVal? "ok", o.getObjVal? "error" with
     | .ok v, .error _ => .ok <$> decodeJson v (fieldPath path "ok")
     | .error _, .ok e => .error <$> decodeJson e (fieldPath path "error")
@@ -200,7 +200,7 @@ instance {κ ν : Type} [BEq κ] [Hashable κ] [DecodeJson κ] [DecodeJson ν] :
     return m
 
 /-- An ordered map from `[key, value]` pairs whose keys are strictly increasing
-(docs/design.md §3.3.1): a repeated or out-of-order key is an error. -/
+: a repeated or out-of-order key is an error. -/
 instance {κ ν : Type} {cmp : κ → κ → Ordering} [DecodeJson κ] [DecodeJson ν] :
     DecodeJson (Std.TreeMap κ ν cmp) where
   decodeJson j path := do

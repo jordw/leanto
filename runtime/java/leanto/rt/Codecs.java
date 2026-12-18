@@ -1,6 +1,6 @@
 // leanto runtime for Java. Copied next to generated code by `leanto gen`.
 //
-// JSON codecs (docs/design.md §3.5): the encoding of the TypeScript codecs and
+// JSON codecs: the encoding of the TypeScript codecs and
 // of Lean's `Leanto.EncodeJson`, character for character, and the same errors.
 // No dependency: `JsonValue.parse` is enough for this encoding.
 package leanto.rt;
@@ -339,7 +339,7 @@ public final class Codecs {
 
   /**
    * {@code Float} (a {@code double}): its IEEE-754 bits as a string of 16 hex digits, {@code
-   * "0x…"} (docs/design.md §3.5), so every value round-trips exactly ({@code -0.0}, {@code ±Inf},
+   * "0x…"}, so every value round-trips exactly ({@code -0.0}, {@code ±Inf},
    * a NaN's bits, subnormals). NaN is preserved bit for bit ({@code doubleToRawLongBits}).
    */
   public static final Codec<Double> FLOAT = Codec.of(
@@ -441,7 +441,7 @@ public final class Codecs {
         },
         (j, path) -> {
           Map<String, JsonValue> o = decodeObject(j, path, what);
-          // exactly one of the two (docs/design.md §3.5)
+          // exactly one of the two
           if (o.containsKey("ok") && o.containsKey("error")) throw expected(path, what, j);
           if (o.containsKey("ok")) return new Result.Ok<E, A>(decodeAt(a, o.get("ok"), path, ".ok"));
           if (o.containsKey("error")) return new Result.Err<E, A>(decodeAt(e, o.get("error"), path, ".error"));
@@ -520,7 +520,7 @@ public final class Codecs {
 
   /**
    * {@code Std.TreeMap κ ν}: an array of {@code [key, value]} pairs in key order, whose keys must be
-   * strictly increasing (docs/design.md §3.3.1). {@code kind} names the key type ({@link
+   * strictly increasing. {@code kind} names the key type ({@link
    * TreeMap#empty}).
    */
   public static <K, V> Codec<TreeMap<K, V>> treeMap(String kind, Codec<K> k, Codec<V> v) {

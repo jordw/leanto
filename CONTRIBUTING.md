@@ -2,9 +2,7 @@
 
 Thanks for helping. leanto's promise is that generated code behaves exactly
 like the Lean it came from, so most of this file is about keeping that
-checkable. Design and the reasoning behind it are in
-docs/design.md; what was learned along the way is in
-[docs/findings.md](docs/findings.md).
+checkable.
 
 ## Setting up
 
@@ -226,10 +224,8 @@ test to make things pass.
 
 ### Closing a gap
 
-Pick one from the "Open" items in [docs/findings.md](docs/findings.md) or
-docs/limitations.md. Add a minimal fixture, fix it in
-`Leanto/Small/` so every language benefits, and record what you learned as a
-dated entry in `docs/findings.md`.
+Pick an open issue. Add a minimal fixture, fix it in `Leanto/Small/` so
+every language benefits, and say what you learned in the commit message.
 
 ## Specs and proofs
 

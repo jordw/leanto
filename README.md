@@ -344,8 +344,8 @@ leanto accepts a subset of Lean. Use a fold or recursion instead of a
 `for` loop, and [Leanto.Map and Leanto.Set](Leanto/Small/Lib.lean) for
 collections. Recursive data types you define yourself aren't supported
 yet. [Paxos](Examples/Paxos.lean) and [Raft](Small/Samples/Raft.lean) are
-larger state machines written this way. The full list is in
-[what Lean leanto accepts](docs/provable-subset.md).
+larger state machines written this way. Anything else is refused with the
+line and the reason.
 
 ## Using it in your own project
 
@@ -392,17 +392,12 @@ and call the generated code from the application. In CI, check the
 proofs, regenerate the code, fail on unexpected differences and run the
 application's tests.
 
-The [guide](docs/guide.md) covers each language, and
-[working with coding agents](docs/agents.md) covers the propose, prove,
-approve, generate workflow.
+The [guide](docs/guide.md) covers setup, each language and the workflow.
 
 ## More
 
-- [Working with coding agents](docs/agents.md)
-- [Billing application](apps/billing/)
-- [Refund workflow](apps/refund/) and [replaying traces](docs/workflows.md)
-- [What Lean leanto accepts](docs/provable-subset.md)
-- [Assumptions about networks and storage](docs/assumptions.md)
+- [Guide](docs/guide.md)
+- Examples: [billing](apps/billing/), [a refund workflow](apps/refund/)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing

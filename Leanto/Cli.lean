@@ -569,7 +569,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
           match ← replayFn env wf with
           | .ok f => fns := fns.insert wf f; pure f
           | .error e => IO.eprintln s!"{label}: {e}"; return 2
-      -- `--workflow` overrides the trace's field (docs/workflows.md): replay
+      -- `--workflow` overrides the trace's field ): replay
       -- checks the name the trace gives, so give it the overriding one
       let trace := match wfOpt, trace with
         | some w, .obj _ => trace.setObjVal! "workflow" (.str w.toString)

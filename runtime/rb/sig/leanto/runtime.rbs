@@ -59,7 +59,7 @@ module Leanto
     end
 
     # A `Std.TreeMap` (a `Std.TreeSet` maps to nil): a persistent AVL tree in
-    # key order (docs/design.md §3.3.1). Read-only; `tmap_insert` and the like
+    # key order. Read-only; `tmap_insert` and the like
     # return a new one.
     class TreeMap[K, V]
       include Enumerable[[K, V]]
