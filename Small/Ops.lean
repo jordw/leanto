@@ -44,6 +44,19 @@ def bigFilter : List Nat := (List.range 100000).filter (· % 2 == 0)
 def bigFoldr : Nat := (List.range 100000).foldr (· + ·) 0
 def bigAppend : List Nat := List.range 50000 ++ List.range 50000
 def bigFlatMap : List Nat := (List.range 1000).flatMap (fun i => List.range 100)
+set_option maxRecDepth 1000000 in
+/-- 20k-entry Leanto.Map: insert, erase, lookup, fold and toList (100k proof terms OOM the kernel; 20k keeps the same shapes)
+(countdown accumulators, so both the generated loops and the proofs
+stay shallow; Map.insert itself is tree recursion of depth ~17). -/
+def buildMap : Nat → Map String Nat → Map String Nat
+  | 0, m => m
+  | n + 1, m => buildMap n (m.insert (toString n) n)
+def eraseEvens : Nat → Map String Nat → Map String Nat
+  | 0, m => m
+  | n + 1, m => eraseEvens n (m.erase (toString (2 * n)))
+def bigStock (n : Nat) : Nat :=
+  let m := eraseEvens (n / 2) (buildMap n Map.empty)
+  (m.get? (toString (n - 1))).getD 0 + m.size + m.toList.foldl (fun t p => t + p.2) 0
 def stockUp (names : List String) : Map String Nat := names.foldl (fun m s => stock m s 1) Map.empty
 def remove (m : Map String Nat) (s : String) : Map String Nat := m.erase s
 def stockList (m : Map String Nat) : List (String × Nat) := m.toList
@@ -143,6 +156,7 @@ set_option maxHeartbeats 2000000 in
 #small bigFoldr
 #small bigAppend
 #small bigFlatMap
+#small bigStock
 #small mulN53
 #small addN53
 #small mulI53

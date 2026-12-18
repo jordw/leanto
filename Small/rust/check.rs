@@ -229,6 +229,7 @@ fn op(f: &str, a: &[Value]) -> Value {
         "bigFoldr" => ops::big_foldr().out(),
         "bigAppend" => ops::big_append().out(),
         "bigFlatMap" => ops::big_flat_map().out(),
+        "bigStock" => ops::big_stock(g(a, 0)).out(),
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),
         "lists" => ops::lists(g(a, 0), g(a, 1)).out(),
