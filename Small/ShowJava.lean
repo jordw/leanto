@@ -1,5 +1,6 @@
 import Leanto.Small.JavaPrint
 import Small.Ops
+import Small.Fixtures.Lists
 import Examples.Cart
 import Examples.Paxos
 import Small.Samples.Raft
