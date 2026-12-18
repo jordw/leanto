@@ -21,13 +21,13 @@ bin/patch-release [--dry-run] [--from <step>] X.Y.Z <commit>...
 
 It cuts `release-X.Y.Z` from the latest `v*` tag, cherry-picks the commits,
 bumps the version, commits "Release X.Y.Z", runs `bin/test --update` and
-`bin/test --stamp`, pushes the branch, tags and pushes `vX.Y.Z`, watches the
+`bin/test --verify --stamp`, pushes the branch, tags and pushes `vX.Y.Z`, watches the
 release run, runs `bin/verify-release`, and merges the branch into local `main`
 (steps: `check fetch cut pick bump commit update stamp push tag watch verify
 merge`). A failed step names itself: fix it and rerun with `--from <step>`.
 `--dry-run` does only the local steps and leaves the branch for inspection.
 Write the version's `CHANGELOG.md` section before the `commit` step. A person
-pushes `main` after the merge (it needs its own `bin/test --stamp`).
+pushes `main` after the merge (it needs its own `bin/test --verify --stamp`).
 
 ## A minor or major release, by hand
 
@@ -43,7 +43,7 @@ pushes `main` after the merge (it needs its own `bin/test --stamp`).
    `git log v<previous>..`: what a user notices, under Breaking, Added,
    Changed, Fixed or Security, with migration steps for breaking changes. The
    release workflow fails without this section.
-4. **Test and build.** Commit ("Release $V"), then `bin/test --stamp` (it
+4. **Test and build.** Commit ("Release $V"), then `bin/test --verify --stamp` (it
    commits `.verified`). `bin/release` builds
    `dist/leanto-$V-linux-<arch>.tar.gz` in the dev container and checks the
    packed binary against `tests/host` (it must write what `lake exe leanto`

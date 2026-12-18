@@ -34,7 +34,7 @@ jobs:
         timeout-minutes: 1
         run: |
           if ! bin/stamp check; then
-            echo "::error file=.verified::.verified does not match this commit: run bin/test --stamp on a clean checkout, then push"
+            echo "::error file=.verified::.verified does not match this commit: run bin/test --verify --stamp on a clean checkout, then push"
             exit 1
           fi
           { echo '### Verification stamp'; echo '```'; cat .verified; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

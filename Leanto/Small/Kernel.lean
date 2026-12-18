@@ -4,7 +4,7 @@ import Lean
 # Adding a proof
 
 Every theorem `leanto gen` proves goes through `addThm`, which has the kernel check it: most of
-a gen's time, since the proofs work by evaluation. `LEANTO_KERNEL=skip` (`bin/test --fast`, for
+a gen's time, since the proofs work by evaluation. `LEANTO_KERNEL=skip` (`bin/test` without `--verify`, for
 iterating) builds the same theorem but skips the kernel's check; the generated code is the
 same, a run like that never stamps, and the gen cache neither serves nor stores it.
 -/
