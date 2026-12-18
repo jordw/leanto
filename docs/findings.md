@@ -2589,3 +2589,29 @@ check was fixed: a fresh `init.sh` exited silently (reading a lakefile that
 did not exist yet, under `set -e`); an explicit `--ref` rewrote a pin to a
 commit again; the test's own version check still expected the old `ref=`
 line. Verified: tests/init/upgrade.sh (all nine cases) and the fixtures lane.
+- 2026-12-17 — Callbacks (function-valued parameters) stay refused in
+  0.8; design for 0.9, defunctionalisation at the boundary: callbacks
+  may appear only as parameters of exported functions. The core
+  environment gains `ext : Fin k → List V → V` (one slot per callback
+  parameter) and one new core op `callExt i args`; `V` never holds a
+  function, so the core language and its proofs are unchanged in
+  shape. Translation specialises every helper per exported function
+  (the callback's identity is a static index at each use site), so
+  no closure conversion is needed; the correctness theorem is
+  quantified over every `ext`, with a one-line `callExt` rule.
+  Storing, returning or partially applying a callback, and helpers
+  mixing callbacks of different exported functions, stay refused.
+  Trusted assumption, to document in docs/guide.md when it lands:
+  the host callback is pure, total and deterministic, and boundary
+  checks (`refuse` on entry) cover what the core assumes.
+  Changelog 0.8 tells users to defunctionalise by hand meanwhile.
+- 2026-12-17 — Host-shaped boundaries landed in all six languages by
+  the printed-wrapper fallback (elaborated mirrors failed, see the
+  entry above): core types/fns get `Core`/`Unchecked`/`_core` names,
+  exported wrappers convert `List` to host arrays/slices/vecs,
+  `Option` to plain nullable, records containing lists to host
+  mirrors, and tuples/`Except` elementwise. `Map`/`Set` keep runtime
+  types. Lists fixture round-trips per language under the strict
+  checkers (tsc, pyright+mypy, ruby -w + RBS sigcheck, go vet,
+  cargo check, javac). Conversions are trusted boundary code (guide,
+  "What is trusted"), not part of the proved core.

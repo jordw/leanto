@@ -39,14 +39,19 @@ Regenerate every generated tree and review the diff (see
   packages are gone), and no generated-code archive. `gen` updates
   files it wrote, removes stale ones it wrote, and refuses to overwrite
   a file it did not write.
-- **Lists are linked lists.** A Lean `List` is the runtime's linked
-  list in every language (`rt.List<T>` in TypeScript, `Cons` in Ruby,
-  tuple pairs in Python, `rt.List[T]` in Go, `rt::List<T>` in Rust,
-  `Rt.List<T>` in Java), where 0.7 generated the host array. A Lean
-  `Array` is the host array. Host code that built or indexed a 0.7
-  `List` as an array must build and read cons cells instead. (Boundary
-  conversion to host arrays is not in 0.8; exported signatures still
-  differ from 0.7.3 exactly here, plus the renames below.)
+- **Exported signatures: hosts again, with these differences from
+  0.7.3.** A Lean `List` parameter, return or record field is the host
+  array in every language (as in 0.7), and a record containing lists
+  is mirrored at the boundary under its usual name. Behind the
+  boundary the core list is a linked list (`rt.List<T>`, `Cons`,
+  tuple pairs, `rt.List[T]`, `rt::List<T>`, `Rt.List<T>`), the core
+  record is `<Name>Core`, and the core function is `<name>Core` /
+  `unchecked_<name>` / `<name>_core` / `<name>Unchecked` depending on
+  language; host code should not use those. `Map`/`Set` values keep
+  their runtime types (lists inside map keys or values are not
+  converted). Verified against the 0.7.3 billing host code: it
+  compiles and passes unchanged except for the renames below and
+  the callback rule above.
 - **Type renames on collision.** A user type named like a target
   language's built-in (`Date`, `Time`, `RegExp`, …) is generated with a
   trailing underscore in every language (`Date_`), as Java/Go/Python/

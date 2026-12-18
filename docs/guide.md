@@ -178,5 +178,17 @@ The translation proofs go from your Lean, through a small core language, to a
 model of each target language. They trust Lean's kernel, the printers to emit
 the modeled code, and the runtime and language to behave as modeled; the
 project tests the generated code against Lean's answers in all six languages to
-check those. [assumptions.md](assumptions.md) lists what your application must
+check those.
+
+One piece sits outside the proofs: the printed boundary wrappers. Exported
+functions whose signatures mention `List` keep core types internally (under
+`<Name>Core` / `<name>Core`) and gain a printed wrapper in each language
+that converts host values (arrays/slices/vecs/lists) to core values and
+back, including records that contain lists (mirrored at the boundary).
+Those conversions are ordinary printed runtime code, not proved; they are
+tested against Lean's answers like everything else, but a bug there would
+not be caught by the kernel. `Map`/`Set` parameters are not converted
+(they keep their runtime types), and neither are lists inside map keys or
+values. Callbacks (function-typed parameters) are still refused; see the
+changelog. [assumptions.md](assumptions.md) lists what your application must
 ensure (networks, storage, clocks).
