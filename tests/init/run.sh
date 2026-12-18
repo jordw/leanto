@@ -38,7 +38,7 @@ fail() { echo "tests/init: $*" >&2; exit 1; }
 
 # init.sh's constants are the release's
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)
-grep -q "^ref=v$v " init.sh || fail "init.sh's ref is not v$v (lakefile.toml's version)"
+grep -q "^ref=\${LEANTO_INIT_REF:-v$v} " init.sh || fail "init.sh's ref is not v$v (lakefile.toml's version)"
 grep -q "^toolchain=$(cat lean-toolchain) " init.sh || fail "init.sh's toolchain is not $(cat lean-toolchain)"
 
 # a tree's files and their checksums, outside .lake

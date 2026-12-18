@@ -2573,3 +2573,19 @@ at Leanto/Small's runtime files would let runtime/ go.
   untouched, and the conversions are listed as trusted in the guide.
   Revisit for 0.9 with a proper command-elaboration entry point
   (e.g. a `leanto_boundary` command run at scaffold time).
+
+## 2026-12-17: init on real projects (second and third trial runs)
+
+A trial on a real project's two Lean packages found that spec detection
+missed libraries declared without `globs` (Lake roots those at their name:
+`RwSpec.lean` and `RwSpec/`), and that rerunning init with `--specs` and
+`--proofs` reported removing the `Specs`/`Proofs` tables an earlier run had
+wrongly added, but never wrote the file. Both fixed, with upgrade-test cases.
+The `List`/`Array` recursion refusal also caught bounded `Nat` recursion
+(`pow10`, `pow2`), a regression from 0.7: depth there is the argument's
+value, so `Nat` is no longer refused (Small/Fixtures/NatRecursion.lean).
+Three regressions from 7795a3e8, all caught by tests/init once its first
+check was fixed: a fresh `init.sh` exited silently (reading a lakefile that
+did not exist yet, under `set -e`); an explicit `--ref` rewrote a pin to a
+commit again; the test's own version check still expected the old `ref=`
+line. Verified: tests/init/upgrade.sh (all nine cases) and the fixtures lane.
