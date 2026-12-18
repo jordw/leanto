@@ -98,6 +98,6 @@ specsum=$(cksum < "$h/logic/Specs/Shop.lean")
 [ ! -e "$h/logic/Specs/Logic.lean" ] || fail "upgrade wrote starter Specs/Logic.lean (naming discounted/subtotal) into an existing project"
 [ ! -e "$h/logic/Proofs/Logic.lean" ] || fail "upgrade wrote starter Proofs/Logic.lean into an existing project"
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Shop.lean")" ] || fail "upgrade changed Specs/Shop.lean"
-grep -q 'starter' "$t/new-shop.out" || { cat "$t/new-shop.out"; fail "upgrade does not report skipping starter files"; }
+grep -q 'Specs/Shop.lean' "$t/new-shop.out" || { cat "$t/new-shop.out"; fail "upgrade does not report the host's own Specs/Shop.lean"; }
 
 echo "upgrade: v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"
