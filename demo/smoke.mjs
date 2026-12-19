@@ -16,7 +16,7 @@ for (const m of html.matchAll(/<(\w+)([^>]*?)\sid="([^"]+)"([^>]*)>/g)) {
 }
 for (const m of html.matchAll(/<select[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
   const o = /<option\b([^>]*)>([^<]*)/.exec(m[2]);
-  if (o) meta.get(m[1]).value = (/\bvalue="([^"]*)"/.exec(o[1]) || [])[1] ?? o[2]; meta.get(m[1]).text = o[2];
+  if (o) { meta.get(m[1]).value = (/\bvalue="([^"]*)"/.exec(o[1]) || [])[1] ?? o[2]; meta.get(m[1]).text = o[2]; }
 }
 const handlers = []; const errors = []; let made = 0;
 class El {
