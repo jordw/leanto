@@ -28,6 +28,13 @@ it adds what is missing, updates what it wrote, keeps what you changed (unless
 `--force`), never touches your Lean sources, specs or proofs, and remembers its
 options in `logic/.leanto-init.json`.
 
+When `logic/` requires leanto at a release tag (the default), `lake build`
+downloads the build the release published for your platform
+(`leanto-<platform>.tar.gz`, built from the tagged source) instead of
+compiling leanto. It compiles leanto from source, with a warning, when that
+fails: a platform the release has no archive for, a branch or commit instead
+of a tag, or no network.
+
 ## Write the rules
 
 Mark what your application calls with `@[leanto]`: functions, and the
