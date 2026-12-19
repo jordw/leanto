@@ -9,6 +9,16 @@ publishes a GitHub release: the three tarballs, their `SHA256SUMS`, and the
 version's section of `CHANGELOG.md` as notes. There are no runtime packages:
 `leanto gen` writes the runtime next to the code it generates.
 
+Each platform also uploads Lake's build archive of the package
+(`leanto-<Lean platform triple>.tar.gz`, from `lake pack` in `bin/release`),
+beside the tarballs and in `SHA256SUMS`. `lakefile.toml` sets `releaseRepo`
+and `preferReleaseBuild`, so a host that requires leanto at the tag downloads
+and unpacks it on `lake build` instead of compiling leanto, and compiles from
+source, with a warning, when the archive is missing for its platform or tag.
+Lake does not read `SHA256SUMS`, so the host does not checksum it. The name
+has no Lean version: a release supports one Lean version (`lean-toolchain`),
+which `Leanto/Host.lean` enforces.
+
 ```sh
 V=0.8.0
 ```
@@ -86,5 +96,6 @@ bin/dev bin/verify-release "$V" --strict      # or: gh workflow run verify-relea
 
 It downloads this platform's tarball, checks it against `SHA256SUMS` and runs
 `leanto --version`, then builds a fresh Lake project that requires leanto at
-`v$V` and prints its version. slow.yml's weekly `release-tags` job runs the
+`v$V`, checks that Lake downloaded the build archive and compiled no `Leanto`
+module, and runs `leanto --version` from it. slow.yml's weekly `release-tags` job runs the
 same on the latest tag.

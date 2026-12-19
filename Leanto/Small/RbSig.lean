@@ -60,7 +60,10 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   | some ``Bool => return "bool"
   | some ``List => return s!"::Array[{← sub args[0]!}]"
   | some ``Array => return s!"::Array[{← sub args[0]!}]"
-  | some ``Option => return sigOpt (← sub args[0]!)
+  | some ``Option =>
+    -- an option of an option or a map is a `Some` box, as in the core; a list is an array here
+    let a ← whnf args[0]!
+    if a.isAppOf ``Option || a.isAppOf ``Map then return s!"{rtName "Some"}[{← sub args[0]!}]?" else return sigOpt (← sub args[0]!)
   | some ``Prod => return s!"[{← sub args[0]!}, {← sub args[1]!}]"
   | some ``Map | some ``Set => sigType st ns t mirrors
   | some c =>

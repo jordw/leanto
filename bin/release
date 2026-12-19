@@ -8,6 +8,10 @@
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
 # project needs it anyway, to build the .olean files leanto reads). Each
 # release is checked against tests/host (built here first) before packing.
+# It also writes Lake's build archive of the package (`lake pack`:
+# dist/leanto-<Lean platform triple>.tar.gz, the name Lake looks for), which a
+# host that requires leanto at the tag downloads instead of compiling it
+# (releaseRepo and preferReleaseBuild in lakefile.toml).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -19,7 +23,7 @@ if $native; then here="$root"; else here=/work; fi
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
 toolchain="$(cat lean-toolchain)"
-run lake build leanto >/dev/null
+run lake build >/dev/null   # the default targets: Leanto and leanto, all of them
 # the binary's own idea of its version must match lakefile.toml
 out="$(run "$here/.lake/build/bin/leanto" --version)"
 case "$out" in "leanto $version "*) ;; *)
@@ -75,4 +79,18 @@ run sh -c "cd / && rm -rf '$smoke' && env -u LEAN_PATH -u LEAN_SYSROOT \
 diff -ru tests/host/gen/ts .lake/release/smoke
 
 tar -czf "dist/$name.tar.gz" -C .lake/release "$name"
+
+# Lake's build archive: the build directory as the build left it (a fresh
+# checkout has nothing else in it), under the name Lake downloads
+rm -f .lake/leanto-*.tar.gz
+run lake pack >/dev/null
+set -- .lake/leanto-*.tar.gz
+[ $# = 1 ] && [ -f "$1" ] || { echo "lake pack did not write exactly one .lake/leanto-<platform>.tar.gz" >&2; exit 1; }
+archive="$(basename "$1")"
+listing="$(tar -tzf "$1")"   # (not piped into grep -q: pipefail would see tar's SIGPIPE)
+for f in ./bin/leanto ./lib/lean/Leanto.olean ./lib/lean/Leanto/Host.olean; do
+  printf '%s\n' "$listing" | grep -qxF "$f" || { echo "$archive does not hold $f" >&2; exit 1; }
+done
+mv "$1" "dist/$archive"
 echo "dist/$name.tar.gz"
+echo "dist/$archive"
