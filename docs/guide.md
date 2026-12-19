@@ -225,8 +225,8 @@ still covers B's code as part of A's program, and referring to B's file
 instead of repeating it is sound only if that file is what this leanto
 generates from this B. So `gen` checks B's file against what this run
 would write for B, and refuses — before writing anything — when it is
-missing or differs. A's own boundary converters for B's types stay in A,
-pointed at the imported types. Only identifiers are pointed at B: string
+missing or differs. A's own boundary conversions for B's types (the
+host twins' code, proved with A) stay in A, pointed at the imported types. Only identifiers are pointed at B: string
 literals and comments are left as Lean and the printer wrote them, so a
 Lean string that spells one of B's names comes out unchanged.
 
@@ -383,14 +383,18 @@ the modeled code, and the runtime and language to behave as modeled; the
 project tests the generated code against Lean's answers in all six languages to
 check those.
 
-One piece sits outside the proofs: the printed boundary wrappers. Exported
-functions whose signatures mention `List` keep core types internally (under
-`<Name>Core` / `<name>Core`) and gain a printed wrapper in each language
-that converts host values (arrays/slices/vecs/lists) to core values and
-back, including records that contain lists (mirrored at the boundary).
-Those conversions are ordinary printed runtime code, not proved; they are
-tested against Lean's answers like everything else, but a bug there would
-not be caught by the kernel. `Map`/`Set` parameters are not converted
-(they keep their runtime types), and neither are lists inside map keys or
-values. Callbacks (function-typed parameters) are still refused; see the
-changelog.
+The boundary is proved too. An exported function whose signature holds a
+list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen
+writes, in Lean, its host twin: the same function over arrays, with a twin
+of each of your types that holds a list (arrays for lists) and the
+conversions between them. The twins are translated and proved with the
+rest, and the public function calls its twin. What stays outside the
+proofs is one step at each end in two languages: Java copies a `List`
+argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
+`Rt.Array`), and Rust moves a `Vec` into an `rt::Array` and back
+(`rt::Array::from`, `rt::into_vec`). A function whose twin can't be made (a
+recursive type holding lists) keeps a printed conversion, outside the
+proofs, and is refused if it also uses a type that has a twin. `Map`/`Set`
+values keep their runtime types, and lists inside map keys or values are
+not converted. Callbacks (function-typed parameters) are still refused;
+see the changelog.

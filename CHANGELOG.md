@@ -132,10 +132,12 @@ tested-only output. Regenerate every generated tree and review the diff.
 The proofs trust Lean's kernel, the printers to emit the code that was
 modeled, and each runtime and language to behave as modeled; the
 project's tests run the generated code against Lean's answers in all six
-languages to check that. One piece is outside the proofs: the printed
-boundary wrappers that convert host values to and from the core types
-(`Map`/`Set` parameters are not converted). They are tested like
-everything else, but a bug there would not be caught by the kernel.
+languages to check that. The boundary wrappers call proved host twins
+(see "Boundary wrappers are proved" above); outside the proofs stay
+Java's copy of a `List` argument into an `Rt.Array` and Rust's move of a
+`Vec` into an `rt::Array` and back, and the printed conversion a function
+keeps when its twin can't be made (a recursive type holding lists).
+`Map`/`Set` values are not converted.
 
 ## [0.7.3] - 2026-12-12
 

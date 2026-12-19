@@ -37,8 +37,10 @@ marks what the application can call.
 
 The generated code below is excerpted from `leanto gen` output. Numbers
 have arbitrary precision, as in Lean. Inside, `foldl` becomes a loop over
-a linked list; the exported `subtotal` takes the language's own array or
-list and converts it.
+a linked list. The exported `subtotal` takes the language's own array or
+list and calls `subtotalHost`: a Lean twin of `subtotal` over arrays,
+which leanto writes, translates and proves with the rest, so the
+conversion is proved too.
 
 **TypeScript**
 
@@ -59,11 +61,15 @@ function subtotal_foldl(init: bigint, a: rt.List<LineItem>): bigint {
   }
 }
 
-function subtotalCore(items: rt.List<LineItem>): bigint {
+export function subtotalCore(items: rt.List<LineItem>): bigint {
   return subtotal_foldl(0n, items);
 }
 
-export function subtotal(items: readonly LineItem[]): bigint { return subtotalCore(__toCore__List_Examples_Cart_LineItem_(items)); }
+export function subtotal(items: readonly LineItem[]): bigint { return subtotalHost(items); }
+
+function subtotalHost(x0: readonly LineItem[]): bigint {
+  return subtotalCore(rt.arrToList(x0));
+}
 ```
 
 <details>
@@ -95,10 +101,12 @@ def _subtotal_core(items: rt.List[LineItem]) -> int:
     return _subtotal_foldl(0, items)
 
 def subtotal(items: tuple[LineItem, ...]) -> int:
-    items_ = rt.from_host("subtotal: items", items, lambda: __toCore__List_Examples_Cart_LineItem_(items))
-    if rt.bad_list(items_, lambda v: type(v) is not LineItem):
-        raise rt.refused("subtotal: items", "a list of: LineItem", items_)
-    return _subtotal_core(items_)
+    if rt.bad_types(items, LineItem):
+        raise rt.refused("subtotal: items", "a tuple of LineItem", items)
+    return _subtotal_host(items)
+
+def _subtotal_host(x0: tuple[LineItem, ...]) -> int:
+    return _subtotal_core(rt.list_of(x0))
 ```
 
 </details>
@@ -123,10 +131,11 @@ class LineItem < Rt::Record
 end
 
 class << self
+  def unchecked_subtotal(items) = subtotal_foldl(0, items)
+
   def subtotal(items)
-    items = Rt.from_host(items, "items") { __toCore__List_Examples_Cart_LineItem_(items) }
-    Rt.list_of(items, "items") { |v| Rt.is(v, LineItem, "items") }
-    unchecked_subtotal(items)
+    Rt.all(items, LineItem, "items")
+    subtotal_host(items)
   end
 
   private
@@ -139,7 +148,7 @@ class << self
     end
   end
 
-  def unchecked_subtotal(items) = subtotal_foldl(0, items)
+  def subtotal_host(x0) = unchecked_subtotal(Rt.list(x0))
 end
 ```
 
@@ -165,12 +174,16 @@ func subtotalFoldl(init2 rt.Nat, a *rt.List[LineItem]) rt.Nat {
 	}
 }
 
-func subtotal(items *rt.List[LineItem]) rt.Nat {
+func SubtotalCore(items *rt.List[LineItem]) rt.Nat {
 	return subtotalFoldl(rt.NatOf(0), items)
 }
 
 func Subtotal(items []LineItem) rt.Nat {
-	return subtotal(toCore__List_Examples_Cart_LineItem_(items))
+	return subtotalHost(items)
+}
+
+func subtotalHost(x0 []LineItem) rt.Nat {
+	return SubtotalCore(rt.ToList(x0))
 }
 ```
 
@@ -200,13 +213,17 @@ private static BigInteger subtotalFoldl(BigInteger init, Rt.List<LineItem> a) {
 
 public static BigInteger subtotal(List<LineItem> items) {
   if (items == null) throw Rt.refused("subtotal: items", "a value, not null", items);
-  Rt.List<LineItem> items_ = __toCore__List_Examples_Cart_LineItem_(items);
-  if (Rt.badList(items_, each -> each == null)) throw Rt.refused("subtotal: items", "a list of: LineItem", items_);
-  return subtotalUnchecked(items_);
+  Rt.Array<LineItem> items_ = Rt.Array.copyOf(items);
+  if (Rt.badArray(items_, each -> each == null)) throw Rt.refused("subtotal: items", "an array of: LineItem", items_);
+  return subtotalHost(items_);
 }
 
-private static BigInteger subtotalUnchecked(Rt.List<LineItem> items) {
+public static BigInteger subtotalUnchecked(Rt.List<LineItem> items) {
   return subtotalFoldl(BigInteger.ZERO, items);
+}
+
+private static BigInteger subtotalHost(Rt.Array<LineItem> x0) {
+  return subtotalUnchecked(Rt.listOf(x0));
 }
 ```
 
@@ -233,12 +250,16 @@ fn subtotal_foldl(mut init: Nat, mut a: rt::List<LineItem>) -> Nat {
     }
 }
 
-fn subtotal_core(items: rt::List<LineItem>) -> Nat {
+pub fn subtotal_core(items: rt::List<LineItem>) -> Nat {
     subtotal_foldl(Nat::ZERO, items)
 }
 
 pub fn subtotal(items: Vec<LineItem>) -> Nat {
-    subtotal_core(to_core__List_Examples_Cart_LineItem_(items))
+    subtotal_host(&rt::Array::from(items))
+}
+
+fn subtotal_host(x0: &rt::Array<LineItem>) -> Nat {
+    subtotal_core(rt::list_of(x0))
 }
 ```
 
@@ -338,7 +359,9 @@ The translation proof goes from the Lean definition to a
 for inputs that are valid Lean values. It does not cover the printers
 writing exactly the modeled code, or the runtime and the target language
 behaving as modeled. Those are tested: generated programs are compared
-with Lean's own answers ([conformance tests](Small/SampleVectors.lean)).
+with Lean's own answers ([conformance tests](Small/SampleVectors.lean)). The public functions' conversion from the language's own arrays
+is proved too (through the host twins above), except Java's copy of a
+`List` into the runtime's array and Rust's move of a `Vec` into it.
 
 leanto accepts a subset of Lean. Use a fold or recursion instead of a
 `for` loop, and [Leanto.Map and Leanto.Set](Leanto/Small/Lib.lean) for
