@@ -20,6 +20,46 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.8.1] - 2026-12-19
+
+A patch of 0.8.0. Generated code changes only where it was wrong or missing:
+regenerate and review the diff.
+
+### Added
+
+- **A host that requires leanto at a tag downloads a prebuilt build** instead
+  of compiling leanto: each release now publishes Lake's build archive
+  (`leanto-<platform>.tar.gz`, from `lake pack`) beside the tarballs, and
+  `lakefile.toml` sets `preferReleaseBuild`. Lake builds from source when
+  there is no archive for the platform or tag, or no network.
+  `tests/release/fetch-archive.sh` checks a fresh host fetches it.
+- Proposed specs, with their proofs, in `proposals/`: Money arithmetic
+  (rounding, conversion, split, ledger), Validators (the `parseInt64`
+  grammar, narrow parsers, byte wrap, frames), Raft's step, Paxos's step and
+  Cart. They are not in `Specs/` until a person adopts them.
+- `test.yml` checks that every workflow `run:` step parses as bash.
+
+### Changed
+
+- The README's Cart excerpts are copied from 0.8.0's output, and the guide's
+  "What is trusted" says what is outside the proofs now that the boundary
+  wrappers call proved host twins.
+
+### Fixed
+
+- A host type of `Option (Option α)` (or an option of a `Map`) at a boundary
+  with a list keeps `some none` apart from `none`. TypeScript's host type was
+  `T[] | null | null`, which lost it, and the generated TypeScript did not
+  compile; it is now `rt.Boxed<…>`. The Ruby signature had the same collapse
+  and now says `Rt::Some[…]?`. The other four languages were already right.
+- A generic type used at two instantiations in the public signatures (for
+  example `Trail Nat` and `Trail (List Nat)`) got a JSON codec for the first
+  only. Later ones now get the next free name (`encodeTrail2`, `decodeTrail2`,
+  ...); a codec is still refused, with the taken name in the message, when
+  every name is taken.
+- `slow.yml`'s release rehearsal ran its version check as part of the wrong
+  step and failed before running anything; it is its own step again.
+
 ## [0.8.0] - 2026-12-19
 
 Every generated function is proved from the Lean to the code, in all six
