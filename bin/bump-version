@@ -43,6 +43,7 @@ docs/releasing.md
 proposals/*
 Fixtures/*
 tests/init/run.sh
+tests/release/coverage.sh
 bin/verify-release'
 
 # Lines (leading blanks ignored) that must be in a file once it is bumped:
@@ -52,12 +53,12 @@ bin/verify-release'
 REQUIRED='lakefile.toml|version = "@V@"
 Leanto/Host.lean|def version : String := "@V@"'
 
-usage() { echo "usage: bin/bump-version [--check] <major.minor.patch>" >&2; exit 2; }
+usage() { echo "usage: bin/bump-version [--check] <major.minor.patch[-suffix]>" >&2; exit 2; }
 check=false
 [ "${1:-}" = "--check" ] && { check=true; shift; }
 [ $# -eq 1 ] || usage
 new="$1"
-echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
+echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || usage
 
 old="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
 [ -n "$old" ] || { echo "no version = \"...\" in lakefile.toml" >&2; exit 1; }
@@ -84,7 +85,7 @@ rewrite() {
       while ((i = index(s, pat)) > 0) {
         pc = (i > 1) ? substr(s, i - 1, 1) : substr(out, length(out), 1)
         nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
-        ok = pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)
+        ok = pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/) && !(nc == "-" && nc2 ~ /[0-9A-Za-z]/)
         out = out substr(s, 1, i - 1) (ok ? by : pat)
         s = substr(s, i + n)
       }
@@ -172,7 +173,7 @@ while IFS= read -r f; do
             n = length(pat)
             while ((i = index(s, pat)) > 0) {
               pc = substr(s, i - 1, 1); nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
-              if (pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)) return 1
+              if (pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/) && !(nc == "-" && nc2 ~ /[0-9A-Za-z]/)) return 1
               s = substr(s, i + n)
             }
             return 0

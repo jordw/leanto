@@ -35,4 +35,5 @@ step "models: the convention, leanto.toml and models check/update (tests/models/
 bash tests/models/convention.sh "$S"
 step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
 v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
-sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null
+base="${v%%-*}"   # a prerelease version's next patch is its base patch + 1
+sh bin/bump-version --check "${base%.*}.$((${base##*.} + 1))" > /dev/null
