@@ -15,6 +15,7 @@ No proposal is open.
 
 | Proposal | Extends | Proof |
 |---|---|---|
+| `Examples.Money.Spec.*` rounding, conversion, split, ledger (`proposals/MoneyArith.lean`) | `Examples.Money` | `Proofs/MoneyArith.lean` |
 | `Examples.Consent.Spec.*` (`proposals/Consent.lean`) | `Examples.Consent` | `Proofs/Consent.lean` |
 
 Adopted (2026-12-05):
