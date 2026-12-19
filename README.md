@@ -2,10 +2,11 @@
 
 # leanto
 
-leanto compiles [Lean](https://lean-lang.org) to TypeScript, Rust, Python,
-Ruby, Java and Go. For each function it generates, it also builds a proof,
-checked by Lean, that the generated code computes the same result as the
-Lean definition.
+**Verified compilation from Lean to TypeScript, Rust, Python, Ruby, Java
+and Go.** Write a rule once in [Lean](https://lean-lang.org), prove it, and
+call it from any of them. For each function leanto generates, it also builds
+a proof, checked by Lean, that the generated code computes the same result
+as the Lean definition.
 
 It is meant for the small part of an application where a mistake is
 expensive: pricing, refunds, permissions, rollouts, state machines. You

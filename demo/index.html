@@ -26,8 +26,8 @@
 <div class="wrap">
   <!--NAV-->
   <section class="hero">
-    <h1>Write a rule once in Lean, prove it, and call it from TypeScript, Python, Ruby, Go, Java or Rust.</h1>
-    <p class="lede">leanto compiles <a href="https://lean-lang.org">Lean</a> to TypeScript, Rust, Python, Ruby, Java and Go. For each function it generates, it also builds a proof, checked by Lean, that the generated code computes the same result as the Lean definition. Your application calls the generated code like any other module; Lean is only needed at build time.</p>
+    <h1>Verified compilation from Lean to TypeScript, Rust, Python, Ruby, Java and Go.</h1>
+    <p class="lede">Write a rule once in <a href="https://lean-lang.org">Lean</a>, prove it, and call it from any of them. For each function leanto generates, it also builds a proof, checked by Lean, that the generated code computes the same result as the Lean definition. Your application calls the generated code like any other module; Lean is only needed at build time.</p>
     <h2>Example</h2>
     <p class="lede">A storefront and a billing service both compute a cart subtotal. With leanto they share one Lean definition (<a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Examples/Cart.lean</a>); <code>@[leanto]</code> marks what the application can call. Numbers have arbitrary precision, as in Lean. Inside, <code>foldl</code> becomes a loop over a linked list. The exported <code>subtotal</code> takes the language's own array and calls <code>subtotalHost</code>: a Lean twin of <code>subtotal</code> over arrays, which leanto writes, translates and proves with the rest, so the conversion is proved too.</p>
     <div class="example">
