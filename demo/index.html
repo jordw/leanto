@@ -59,7 +59,7 @@
         <p>Subscription billing: plans and seats, mid-cycle upgrades and downgrades with proration, coupons, sales tax, account credit, refunds, and retries of failed payments. Preview a plan change, let a card decline, refund an invoice. The repo also has TypeScript and Ruby host code that uses it.</p>
       </div>
       <div style="display:grid; gap:8px; align-content:start">
-        <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, dunning always ends.</span></span>
+        <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, and a live subscription stays below the failed-payment limit that cancels it.</span></span>
         <span class="claim"><span class="tick"></span><span>Tested, not proved: 122 customer histories simulated by Lean are reproduced exactly in all six languages (<code>apps/billing/run.sh</code>).</span></span>
       </div>
     </a>
