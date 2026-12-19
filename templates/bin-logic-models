@@ -25,7 +25,7 @@ boot="$dir/bootstrap.sh"
 run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
   gen) run gen exe {{exe}} --root "$dir" models update ;;
-  gen-dev) run gen-dev build {{name}} && run gen-dev exe {{exe}} --root "$dir" gen {{name}}.Api --to {{lang}} --out {{out}}{{gen_opts}} ;;
+  gen-dev) run gen-dev build {{name}}.Api && run gen-dev exe {{exe}} --root "$dir" gen {{name}}.Api --to {{lang}} --out {{out}}{{gen_opts}} ;;
   check) run check exe {{exe}} --root "$dir" models check ;;
   eval)
     shift

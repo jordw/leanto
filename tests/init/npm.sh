@@ -81,7 +81,7 @@ echo "== npm: npx leanto init from the packed tarball (spaced path, no lake on P
   || { cat "$t/init.out"; fail "npx leanto init (local tarball)"; }
 grep -q 'logic:gen' "$h/package.json" || { cat "$h/package.json"; fail "init through the launcher wrote no logic:gen script"; }
 [ -x "$h/logic/bootstrap.sh" ] || fail "init through the launcher wrote no bootstrap.sh"
-grep -q 'discountNeverRaises' "$h/src/logic/Logic.ts" 2>/dev/null || fail "no generated TypeScript (or no approved spec in it)"
+grep -q 'discountNeverRaises' "$h/src/logic/Logic/Api.ts" 2>/dev/null || fail "no generated TypeScript (or no approved spec in it)"
 [ "$(sed -n '1p' "$h/logic/lean-toolchain")" = "$pin" ] || fail "the seeded lean-toolchain is not the pin"
 
 echo "== npm: the host's own commands work afterwards with that ELAN_HOME"

@@ -308,7 +308,7 @@ contract blocks. Never the committed output. -/
 def Config.genDevScript (c : Config) : String :=
   let b := c.boot c.genDev
   if c.convention then
-    s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name}.Api --to {c.lang} --out {shQuote c.out}{c.genOpts}"
+    s!"{b} lake -d {shQuote c.dir} build {c.name}.Api && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name}.Api --to {c.lang} --out {shQuote c.out}{c.genOpts}"
   else
     s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts}"
 def Config.checkScript (c : Config) : String :=
@@ -1232,6 +1232,7 @@ def configure (o : Opts) : IO (Except String Config) := do
   -- the model convention; an existing 0.7-style project keeps its layout
   -- and its scripts (plain gen keeps working there)
   let convention := (← (host / dir / "leanto.toml").pathExists) ||
+    (← (host / dir / name / "Api.lean").pathExists) ||
     !(← anyLeanDeep (host / dir))
   return .ok {
     host, dir, lang, name, tsImports, force := o.force, build := o.build, out, convention

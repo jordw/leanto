@@ -38,6 +38,22 @@ setup_env() { # setup_env <elan_home> <cmd...>: run <cmd> in the consented, mirr
     LEANTO_ELAN_TARBALL="$t/elan.tar.gz" LEANTO_ELAN_SUM="$elan_sum" "$@"
 }
 
+
+# Seed an existing (0.7-style) Lean project: fresh hosts now get the model
+# convention, and the propose/adopt workflow below is that layout's; init
+# keeps an existing project's layout and scripts.
+seed_old() { # seed_old <host>: starter rules/specs/proofs from the templates
+  mkdir -p "$1/logic/Specs" "$1/logic/Proofs"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{lang_name}}/the host language/g' \
+      -e 's/{{out}}/gen/g' -e 's/{{nat_type}}/Nat/g' -e 's/{{gen_dev}}/gen-dev/g' \
+      -e 's/{{gen}}/gen/g' -e 's/{{check}}/check/g' \
+      "$root/templates/Root.lean" > "$1/logic/Logic.lean"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{check}}/check/g' \
+      "$root/templates/Specs.lean" > "$1/logic/Specs/Logic.lean"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{check}}/check/g' -e 's/{{gen_dev}}/gen-dev/g' \
+      -e 's/{{gen}}/gen/g' "$root/templates/Proofs.lean" > "$1/logic/Proofs/Logic.lean"
+}
+
 echo "== first-run: an ordinary app, no Lean anywhere, init.sh sets it up"
 h="$t/shop"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -47,6 +63,7 @@ import { subtotal, discounted, type LineItem } from "./logic/Logic.js";
 const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }, { sku: "b", unitCents: 99n, qty: 1n }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
+seed_old "$h"
 (cd "$h" && setup_env "$t/elan1" sh "$root/init.sh" --yes --build --leanto-path "$root") > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "init.sh (first run)"; }
 run_app() { # run_app <dir>

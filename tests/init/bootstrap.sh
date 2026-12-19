@@ -72,7 +72,7 @@ printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
   PATH="$t/wrongbin:$nopath" "$leanto" init --build --leanto-path "$root") > "$t/init.out" 2>&1 \
   || { cat "$t/init.out"; fail "init with a conflicting lake on PATH (spaced path)"; }
 [ -x "$h/logic/bootstrap.sh" ] || fail "init did not write logic/bootstrap.sh"
-grep -q 'specs: none\|discountNeverRaises' "$h/lib/logic/logic.rb" || fail "init did not generate through the bootstrap"
+grep -q 'specs: none\|discountNeverRaises' "$h/lib/logic/logic/api.rb" || fail "init did not generate through the bootstrap"
 toolchain_sum=$(cksum < "$h/logic/lean-toolchain")
 
 echo "== bootstrap: a fresh clone (no .lake) checks first, offline; gen/gen-dev/eval too"
@@ -92,10 +92,10 @@ chmod +x "$t/nocurl/curl"
   || fail "gen in the clone"
 (cd "$clone" && env HOME="$t/home" ELAN_HOME="$t/warm elan" PATH="$t/nocurl:$nopath" bin/logic gen-dev) >/dev/null 2>&1 \
   || fail "gen-dev in the clone"
-rm "$clone/lib/logic/logic.rb"
+rm "$clone/lib/logic/logic/api.rb"
 (cd "$clone" && env HOME="$t/home" ELAN_HOME="$t/warm elan" PATH="$t/nocurl:$nopath" bin/logic) > "$t/clone-bare.out" 2>&1 \
   || { cat "$t/clone-bare.out"; fail "bare bin/logic in the clone (the documented default is gen)"; }
-[ -f "$clone/lib/logic/logic.rb" ] || fail "bare bin/logic did not regenerate (it exited without doing anything)"
+[ -f "$clone/lib/logic/logic/api.rb" ] || fail "bare bin/logic did not regenerate (it exited without doing anything)"
 evalout=$(cd "$clone" && env HOME="$t/home" ELAN_HOME="$t/warm elan" PATH="$t/nocurl:$nopath" bin/logic eval 'discounted 849 15' 2>/dev/null) \
   || fail "eval in the clone"
 [ "$evalout" = '"722"' ] || fail "eval stdout is '$evalout', expected clean JSON \"722\""

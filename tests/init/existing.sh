@@ -76,6 +76,7 @@ path = "$root"
 [[lean_lib]]
 name = "Logic"
 EOF
+printf 'namespace Logic\n@[leanto] def mine : Nat := 1\nend Logic\n' > "$h/logic/Logic.lean"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --no-build) > "$t/bare.out" 2>&1 \
   || { cat "$t/bare.out"; fail "init (no defaultTargets)"; }
 grep -qxF 'defaultTargets = ["Logic", "Specs", "Proposals", "Proofs"]' "$h/logic/lakefile.toml" \

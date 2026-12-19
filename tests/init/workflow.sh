@@ -31,6 +31,22 @@ rendered() {
 }
 [ -x "$leanto" ] || fail "leanto was not built"
 
+
+# Seed an existing (0.7-style) Lean project: fresh hosts now get the model
+# convention, and the propose/adopt workflow below is that layout's; init
+# keeps an existing project's layout and scripts.
+seed_old() { # seed_old <host>: starter rules/specs/proofs from the templates
+  mkdir -p "$1/logic/Specs" "$1/logic/Proofs"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{lang_name}}/the host language/g' \
+      -e 's/{{out}}/gen/g' -e 's/{{nat_type}}/Nat/g' -e 's/{{gen_dev}}/gen-dev/g' \
+      -e 's/{{gen}}/gen/g' -e 's/{{check}}/check/g' \
+      "$root/templates/Root.lean" > "$1/logic/Logic.lean"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{check}}/check/g' \
+      "$root/templates/Specs.lean" > "$1/logic/Specs/Logic.lean"
+  sed -e 's/{{name}}/Logic/g' -e 's/{{check}}/check/g' -e 's/{{gen_dev}}/gen-dev/g' \
+      -e 's/{{gen}}/gen/g' "$root/templates/Proofs.lean" > "$1/logic/Proofs/Logic.lean"
+}
+
 # the draft and its proof, used in both hosts below
 draft() {
   cat > "$1/proposals/Discount.lean" <<'EOF'
@@ -85,6 +101,7 @@ h="$t/ts"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
 printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
 printf 'import { subtotal } from "./logic/Logic.js";\nexport const t = subtotal([]);\n' > "$h/src/main.ts"
+seed_old "$h"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/ts.out" 2>&1 \
   || { cat "$t/ts.out"; fail "init (ts workflow host)"; }
 skillchecks "$h"
@@ -164,6 +181,7 @@ case "$evalout" in *722*) ;; *) fail "ts: logic:eval gave '$evalout', expected 7
 echo "== workflow: Ruby host (non-TypeScript) through the binary"
 h="$t/rb"; mkdir -p "$h"
 printf 'source "https://rubygems.org"\n' > "$h/Gemfile"
+seed_old "$h"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/rb.out" 2>&1 \
   || { cat "$t/rb.out"; fail "init (rb workflow host)"; }
 skillchecks "$h"
@@ -192,6 +210,7 @@ echo "== workflow: Rust host scaffold (the sixth target)"
 h="$t/rs"; mkdir -p "$h/src"
 printf '[package]\nname = "shop"\nversion = "0.1.0"\nedition = "2021"\n' > "$h/Cargo.toml"
 printf 'fn main() { println!("shop"); }\n' > "$h/src/main.rs"
+seed_old "$h"
 (cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --build --leanto-path "$root") > "$t/rs.out" 2>&1 \
   || { cat "$t/rs.out"; fail "init (rs workflow host)"; }
 skillchecks "$h"
