@@ -361,7 +361,9 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   $("cancelEnd").addEventListener("click", () => apply("Cancelling at period end", { tag: "cancel", atPeriodEnd: true }));
   $("cancelNow").addEventListener("click", () => apply("Cancelling now", { tag: "cancel", atPeriodEnd: false }));
   $("resume").addEventListener("click", () => apply("Resuming", { tag: "resume" }));
-  for (const [id, works] of [["cardOk", true], ["cardBad", false]]) {
+  /** @type {[string, boolean][]} */
+  const cards = [["cardOk", true], ["cardBad", false]];
+  for (const [id, works] of cards) {
     $(id).addEventListener("click", () => {
       cardWorks = works;
       $("cardOk").setAttribute("aria-pressed", String(works));

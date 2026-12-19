@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Build the demo site: every page in demo/<name>/page.html, with the
-# generated TypeScript of all examples (tests/ts/gen, compiled to one AMD
-# file by demo/tsconfig.json) and a tiny loader inlined, so each page is a
+# generated TypeScript of all examples (.lake/pagesgen/ts, compiled to one AMD
+# file by demo/tsconfig.json) and of apps/billing (apps/billing/gen/ts,
+# demo/tsconfig.billing.json) and a tiny loader inlined, so each page is a
 # single self-contained file. Usage: demo/build [<out dir>] (default
-# .lake/site). TSC overrides the compiler (default: tsc in the dev image).
-# The generated code is not committed: run bin/gen first (bin/test does).
+# .lake/site). TSC overrides the compiler (default: tsc, else tsc in the dev
+# image). The generated code is not committed: tests/lanes/site.sh writes it
+# (`leanto gen Examples.<Name> --to ts --out ../.lake/pagesgen/ts` in dev/,
+# `leanto gen Billing --to ts --out gen/ts` in apps/billing).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.lake/site}"
 cd "$root"
-${TSC:-bin/dev tsc} -p demo/tsconfig.json
-${TSC:-bin/dev tsc} -p demo/tsconfig.billing.json
+tsc="${TSC:-$(command -v tsc >/dev/null && echo tsc || echo bin/dev tsc)}"
+$tsc -p demo/tsconfig.json
+$tsc -p demo/tsconfig.billing.json
 python3 - "$root" "$out" <<'PY'
 import sys, os, pathlib, re, html
 root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -40,19 +44,31 @@ def nav(current):
     return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
 
 def source(m):
-    # /*SRC:path*/ or /*SRC:path:a-b*/ (lines a..b): the file itself, escaped,
-    # so an excerpt on the site is always what is in the repo.
-    path, rng = m.group(1), m.group(2)
+    # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
+    # (from the first line matching the regex START through the first match of
+    # END after it, in the text from START on, with ^ and $ at each line): the file itself, escaped, so an excerpt on
+    # the site is always what is in the repo or in the generated code. A
+    # pattern that matches nothing fails the build, so an excerpt cannot
+    # silently drift off what it shows (line numbers were exactly that).
+    path, rng, start, end = m.group(1), m.group(2), m.group(3), m.group(4)
     lines = (root / path).read_text().splitlines()
     if rng:
         a, b = map(int, rng.split("-")); lines = lines[a - 1:b]
+    elif start:
+        i = next((k for k, l in enumerate(lines) if re.search(start, l)), None)
+        assert i is not None, f"{path}: no line matches {start!r}"
+        rest = "\n".join(lines[i:])
+        e = re.search(end, rest, re.M)
+        assert e, f"{path}: nothing matches {end!r} after line {i + 1}"
+        stop = rest.find("\n", e.end())   # through the end of the line it ends on
+        lines = (rest if stop < 0 else rest[:stop]).split("\n")
     return html.escape("\n".join(lines).strip("\n"))
 
 for name, _ in PAGES:
     if name in missing: continue
     src = demo / ("index.html" if name == "index" else f"{name}/page.html")
     page = src.read_text()
-    page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+))?\*/", source, page)
+    page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
     page = page.replace("<!--NAV-->", nav(name)).replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):

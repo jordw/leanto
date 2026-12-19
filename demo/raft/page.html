@@ -317,7 +317,7 @@ td button { padding: 2px 8px; font-size: 12px; }
   for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
     const [x1, y1] = pos(i), [x2, y2] = pos(j);
     const l = document.createElementNS(svgNS, "line");
-    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => l.setAttribute(k, v));
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => l.setAttribute(k, String(v)));
     l.setAttribute("stroke", "var(--rule)"); l.setAttribute("stroke-width", "1");
     layerEdges.append(l);
   }

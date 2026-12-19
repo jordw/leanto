@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Check the demo site (lane site, tests/lanes/site.sh): it builds, every
+# page's own script type-checks against the generated TypeScript (so a page
+# that calls what leanto no longer writes fails here, not in a visitor's
+# browser), and every inline script of every built page parses.
+# Usage: demo/check [<out dir>] (default .lake/site). TSC overrides the
+# compiler (default: tsc, else tsc in the dev image); the generated trees are the ones
+# demo/build reads.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="${1:-$root/.lake/site}"
+cd "$root"
+tsc="${TSC:-$(command -v tsc >/dev/null && echo tsc || echo bin/dev tsc)}"
+echo "== demo: build (the generated TypeScript compiles into the pages)"
+rm -rf "$out"
+demo/build "$out"
+echo "== demo: every page's script type-checks against the generated code"
+python3 - "$root" <<'PY'
+import sys, re, pathlib, shutil
+root = pathlib.Path(sys.argv[1])
+dest = root / ".lake/demo/pages"
+shutil.rmtree(dest, ignore_errors=True); dest.mkdir(parents=True)
+n = 0
+for p in sorted((root / "demo").glob("*/page.html")):
+    # the page's own script: the last <script> without a src, after the
+    # loader and bundle placeholders
+    blocks = re.findall(r"<script>(.*?)</script>", p.read_text(), re.S)
+    mine = [b for b in blocks if "/*LOADER*/" not in b and "/*BUNDLE" not in b]
+    assert len(mine) == 1, f"{p}: expected one page script, found {len(mine)}"
+    (dest / f"{p.parent.name}.js").write_text(mine[0])
+    n += 1
+print(f"extracted {n} page scripts")
+PY
+$tsc -p demo/tsconfig.pages.json
+echo "== demo: every inline script of every built page parses"
+python3 - "$out" <<'PY'
+import sys, re, pathlib, subprocess, tempfile
+out = pathlib.Path(sys.argv[1])
+pages = sorted(out.glob("*.html"))
+assert pages, f"no pages in {out}"
+with tempfile.TemporaryDirectory() as d:
+    for p in pages:
+        for i, s in enumerate(re.findall(r"<script>(.*?)</script>", p.read_text(), re.S)):
+            f = pathlib.Path(d) / f"{p.stem}-{i}.js"
+            f.write_text(s)
+            r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+            assert r.returncode == 0, f"{p.name} script {i}: {r.stderr}"
+print(f"{len(pages)} pages parse")
+PY
+echo "demo: ok"

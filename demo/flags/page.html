@@ -83,8 +83,8 @@
     <details open>
       <summary>The Lean, and the TypeScript leanto generated from it</summary>
       <div class="grid2">
-        <div class="field"><span class="label">Examples/FeatureFlags.lean</span><pre>/*SRC:Examples/FeatureFlags.lean:13-25*/</pre></div>
-        <div class="field"><span class="label">generated: Examples/FeatureFlags.ts</span><pre>/*SRC:tests/ts/gen/Examples/FeatureFlags.ts*/</pre></div>
+        <div class="field"><span class="label">Examples/FeatureFlags.lean</span><pre>/*SRC:Examples/FeatureFlags.lean::^/-- 32-bit FNV-1a::^  bucket flag userId < percent*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/FeatureFlags.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^/.. 32-bit FNV-1a::^  return bucket\(flag, userId\) < percent;\n^}*/</pre></div>
       </div>
     </details>
   </section>
@@ -124,8 +124,7 @@
   function lookup() {
     const flag = $("flag").value, user = $("user").value;
     const pct = BigInt($("pct").value);
-    const bytes = Array.from(new TextEncoder().encode(`${flag}:${user}`), BigInt);
-    const h = F.fnv1a(bytes);
+    const h = F.fnv1a(`${flag}:${user}`);
     const b = F.bucket(flag, user);
     $("myBucket").textContent = String(b);
     $("myHash").textContent = "0x" + h.toString(16).padStart(8, "0");

@@ -1,5 +1,5 @@
 {
-  // The billing app's generated TypeScript (apps/billing/gen/ts, bin/gen)
+  // The billing app's generated TypeScript (apps/billing/gen/ts, `leanto gen Billing --to ts`)
   // as one AMD file; demo/build inlines it into pages at /*BUNDLE:billing*/.
   "compilerOptions": {
     "target": "es2022", "module": "amd", "outFile": "../.lake/demo/billing.amd.js",

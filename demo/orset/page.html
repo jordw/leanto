@@ -77,8 +77,16 @@
     <details>
       <summary>The Lean, and the TypeScript leanto generated from it</summary>
       <div class="grid2">
-        <div class="field"><span class="label">Examples/ORSet.lean</span><pre>/*SRC:Examples/ORSet.lean:52-77*/</pre></div>
-        <div class="field"><span class="label">generated: Examples/ORSet.ts</span><pre>/*SRC:tests/ts/gen/Examples/ORSet.ts:25-75*/</pre></div>
+        <div class="field"><span class="label">Examples/ORSet.lean</span><pre>/*SRC:Examples/ORSet.lean::^/-- The replicated state::^  s\.adds\.any fun x*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/ORSet.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/ORSet.ts::^/.. The replicated state::^}*/
+
+…
+
+/*SRC:.lake/pagesgen/ts/Examples/ORSet.ts::^export function State_merge::^}*/
+
+…
+
+/*SRC:.lake/pagesgen/ts/Examples/ORSet.ts::^export function State_contains::^}*/</pre></div>
       </div>
     </details>
   </section>
@@ -101,7 +109,11 @@
 
   const tagStr = ([e, t]) => `${e}·${NAMES[Number(t.replica)]}${t.counter}`;
   const tagKey = ([e, t]) => JSON.stringify([e, String(t.replica), String(t.counter)]);
-  const keys = (m) => [...m.keys()];
+  // A leanto Set is a balanced tree (`{ tree }`, .lake/pagesgen/ts/rt.ts); its
+  // elements, in order. The page only reads it: every change is a generated call.
+  const inorder = (t) => (t === null ? [] : [...inorder(t.left), t.key, ...inorder(t.right)]);
+  /** @param {{ tree: any }} s */
+  const keys = (s) => inorder(s.tree);
 
   function reset() {
     reps = NAMES.map((_, i) => O.Replica_init(BigInt(i)));
@@ -147,8 +159,8 @@
         add(i, v); render(i);
         box.children[i].querySelector("input").focus();
       });
-      p.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { remove(i, b.dataset.rm); render(i); }));
-      p.querySelectorAll("[data-merge]").forEach((b) => b.addEventListener("click", () => { merge(i, Number(b.dataset.merge)); render(i); }));
+      p.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { remove(i, b.getAttribute("data-rm")); render(i); }));
+      p.querySelectorAll("[data-merge]").forEach((b) => b.addEventListener("click", () => { merge(i, Number(b.getAttribute("data-merge"))); render(i); }));
       box.appendChild(p);
     });
     const els = reps.map((r) => keys(O.State_elements(r.state)).sort().join("\u0000"));

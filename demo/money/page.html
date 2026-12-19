@@ -72,12 +72,16 @@ td.res { white-space: nowrap; }
     <details>
       <summary>The Lean, and the TypeScript leanto generated from it</summary>
       <div class="grid2">
-        <div class="field"><span class="label">Examples/Money.lean</span><pre>/*SRC:Examples/Money.lean:32-70*/</pre></div>
-        <div class="field"><span class="label">generated: Examples/Money.ts</span><pre>/*SRC:tests/ts/gen/Examples/Money.ts:31-48*/
+        <div class="field"><span class="label">Examples/Money.lean</span><pre>/*SRC:Examples/Money.lean::^/-- A separator before every third digit::^termination_by ds\.length*/
 
 …
 
-/*SRC:tests/ts/gen/Examples/Money.ts:138-178*/</pre></div>
+/*SRC:Examples/Money.lean::^/-- ..\$1,234\.56::^  sign \+\+ "\$"*/</pre></div>
+        <div class="field"><span class="label">generated: Examples/Money.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/Money.ts::^/.. A separator before every third digit::^export function groupThousands\(*/
+
+…
+
+/*SRC:.lake/pagesgen/ts/Examples/Money.ts::^/.. ..\$1,234\.56::^}*/</pre></div>
       </div>
     </details>
   </section>
