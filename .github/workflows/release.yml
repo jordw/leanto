@@ -2,7 +2,10 @@
 # builds the standalone leanto binary (bin/release) for linux-x64,
 # linux-arm64 and darwin-arm64, each smoke-tested against tests/host, and
 # publishes a GitHub release with the tarballs, their SHA-256 sums and the
-# CHANGELOG.md section for that version. Generated code carries its runtime
+# CHANGELOG.md section for that version. Each platform job also builds Lake's
+# build archive (leanto-<Lean platform triple>.tar.gz, `lake pack`, in
+# bin/release), released beside the tarballs: a host that requires leanto at
+# the tag downloads it instead of compiling leanto (lakefile.toml). Generated code carries its runtime
 # (leanto gen writes it next to the code), so there are no runtime packages.
 # The publish job refuses a tag whose tree has no matching
 # verification stamp (bin/stamp check; CONTRIBUTING.md).
@@ -140,6 +143,15 @@ jobs:
             f="dist/leanto-$version-$p.tar.gz"
             [ -f "$f" ] || { echo "::error::no $f: $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
           done
+          # Lake's build archives (no version in the name: the tag selects
+          # the release): one per platform, named by Lean's platform triple
+          for a in leanto-x86_64-unknown-linux-gnu leanto-aarch64-unknown-linux-gnu; do
+            [ -f "dist/$a.tar.gz" ] || { echo "::error::no dist/$a.tar.gz (Lake's build archive): $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
+          done
+          n="$(find dist -maxdepth 1 -name 'leanto-*-apple-darwin.tar.gz' | wc -l)"
+          [ "$n" = 1 ] || { echo "::error::expected one leanto-<arch>-apple-darwin.tar.gz (Lake's build archive), found $n: $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
+          total="$(find dist -maxdepth 1 -name 'leanto-*.tar.gz' | wc -l)"
+          [ "$total" = 6 ] || { echo "::error::expected 6 leanto-*.tar.gz in dist (3 tarballs, 3 build archives), found $total" >&2; exit 1; }
 
   publish:
     # push only, never a manual run: workflow_dispatch (even on a tag ref)
