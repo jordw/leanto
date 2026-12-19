@@ -2,10 +2,12 @@
 # Check the demo site (lane site, tests/lanes/site.sh): it builds, every
 # page's own script type-checks against the generated TypeScript (so a page
 # that calls what leanto no longer writes fails here, not in a visitor's
-# browser), and every inline script of every built page parses.
+# browser), every inline script of every built page parses, every page runs
+# against a stub DOM (demo/smoke.mjs; the dev image has no browser), and
+# README.md's Cart example is in the generated Cart.ts.
 # Usage: demo/check [<out dir>] (default .lake/site). TSC overrides the
-# compiler (default: tsc, else tsc in the dev image); the generated trees are the ones
-# demo/build reads.
+# compiler (default: tsc, else tsc in the dev image); the generated trees are
+# the ones demo/build reads (.lake/pagesgen, written by tests/lanes/site.sh).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.lake/site}"
@@ -58,4 +60,6 @@ with tempfile.TemporaryDirectory() as d:
             assert r.returncode == 0, f"{p.name} script {i}: {r.stderr}"
 print(f"{len(pages)} pages parse")
 PY
+echo "== demo: every built page runs against a stub DOM: first render, then each handler once (demo/smoke.mjs; not a browser)"
+for page in "$out"/*.html; do node demo/smoke.mjs "$page"; done
 echo "demo: ok"
