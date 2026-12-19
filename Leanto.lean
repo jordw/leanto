@@ -10,3 +10,4 @@ import Leanto.Specs
 import Leanto.Summary
 import Leanto.Explore
 import Leanto.Small.Lib
+import Leanto.Machine

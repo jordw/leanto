@@ -1,0 +1,518 @@
+import Lean
+import Std.Data.HashSet
+import Std.Data.HashMap
+import Leanto.Json
+import Leanto.JsonDecode
+import Leanto.Workflow
+
+/-!
+# Machines: TLA+-style state-machine checking (0.9)
+
+A `Leanto.Machine σ ι` is a state machine in the TLA+ style: one initial
+state, a guarded step (`none`: the input is not enabled in that state), a
+finite list of inputs, and named boolean invariants.
+
+```lean
+structure Counter where n : Nat deriving BEq, Hashable, Repr, Leanto.EncodeJson, Leanto.DecodeJson
+
+def counter : Leanto.Machine Counter Input where
+  init := ⟨0⟩
+  step s i := if s.n < 4 then some ⟨s.n + 1⟩ else none
+  inputs := [.inc]
+  invariants := [⟨"atMostFour", fun s => s.n ≤ 4⟩]
+  settled s := s.n == 4
+```
+
+Tag the machine `@[leanto_machine]` and `leanto check <Module>` runs it
+(`Leanto.Cli`): a compiled breadth-first search over the reachable states.
+On a broken invariant it prints the *shortest* input sequence reaching the
+bad state, as a JSON trace in the shape `leanto replay` uses for workflows
+(`EncodeJson`: `{"machine": …, "steps":[{"state": …, "input": …}, …]}`,
+the first step's `input` being `null`: it is the initial state).
+
+## What a result means, and what it trusts
+
+The inputs are a **bound**: every result — proved or searched — is a
+theorem (or a claim) about the bounded model whose transitions use only
+`i ∈ inputs`, never about inputs outside the list. Say so wherever you
+state one. If your input type is finite and you can prove
+`∀ i, i ∈ m.inputs` (`Machine.Complete`), `Machine.invariant_of_complete`
+lifts a bounded result to every input.
+
+Soundness is by certificate, not by proving the search. The search returns
+its visited set; `Machine.checkCertificate` is a decidable check that the
+set contains `init`, is closed under `step` for every input in the list,
+and satisfies every invariant. `Machine.checkCertificate_sound` (induction
+on `Machine.Reachable`) says the check implies every invariant on every
+reachable state. Per machine you discharge the check once:
+
+```lean
+theorem counter_ok : counter.certified = true := by native_decide
+theorem counter_invariants : ∀ s, counter.Reachable s → counter.AllInvariants s :=
+  counter.invariant_of_certified counter_ok
+```
+
+`native_decide` **trusts the Lean compiler** (it adds the
+`Lean.ofReduceBool` axiom): it is not one of leanto's kernel-checked
+proofs. `#print axioms counter_ok` shows that trust. The same warning
+applies to `leanto check`'s search itself: it re-checks its own
+certificate before reporting success, but the run is evidence, not a
+kernel proof, until the theorem above is in your tree.
+
+"No stuck states" is checked too: from every reachable state a `settled`
+state must be reachable. A backward search from the settled states gives
+each reachable state a distance; `Machine.checkSettleCertificate` checks
+that ranking (a settled state, or an input stepping to a strictly smaller
+distance), and `Machine.settled_of_certificates` proves reachability of a
+settled state from the two certificates. A state with no ranking is
+reported with the shortest trace reaching it. Fairness is not modelled.
+
+The step function is an ordinary Lean function: keep it (and the state and
+input types) in leanto's provable subset — no loops, no generics, no
+first-class functions — tag it `@[leanto]`, and `leanto gen` compiles the
+same step the checker runs. `Leanto.Workflow` is a machine leanto already
+ships: `Machine.ofWorkflow` views a workflow started on a fixed input as
+one (states are workflow steps, inputs are responses).
+-/
+
+namespace Leanto
+
+/-- A named boolean invariant of a machine's states. -/
+structure MachineInvariant (σ : Type) where
+  name : String
+  holds : σ → Bool
+
+/-- A TLA+-style state machine over states `σ` and inputs `ι`, bounded to
+`inputs`. `step s i = none` means input `i` is not enabled in `s`. -/
+structure Machine (σ ι : Type) where
+  init : σ
+  step : σ → ι → Option σ
+  /-- The bounded input alphabet: the only inputs any run (or theorem
+  about this machine) ever takes. -/
+  inputs : List ι
+  invariants : List (MachineInvariant σ) := []
+  /-- States the machine may legitimately rest in; every reachable state
+  must be able to reach one (no stuck states). -/
+  settled : σ → Bool := fun _ => true
+
+namespace Machine
+
+variable {σ ι : Type} (m : Machine σ ι)
+
+/-- A machine from a total step function (every input always enabled). -/
+def total (init : σ) (step : σ → ι → σ) (inputs : List ι)
+    (invariants : List (MachineInvariant σ) := []) (settled : σ → Bool := fun _ => true) :
+    Machine σ ι :=
+  { init, step := fun s i => some (step s i), inputs, invariants, settled }
+
+/-- Every input of the type is in the bounded list: only then does a
+bounded result speak about inputs outside the list (there are none). -/
+def Complete : Prop := ∀ i, i ∈ m.inputs
+
+/-- Reachability in the bounded model: `init`, or one enabled step on an
+input *from the list* (the membership is part of the step case). -/
+inductive Reachable : σ → Prop where
+  | init : Reachable m.init
+  | step {s s' : σ} {i : ι} : Reachable s → i ∈ m.inputs → m.step s i = some s' → Reachable s'
+
+/-- Every invariant holds of `s`, as a proposition. -/
+def AllInvariants (s : σ) : Prop := ∀ inv ∈ m.invariants, inv.holds s = true
+
+/-- Every invariant holds of `s`, decidably. -/
+def invariantsHold (s : σ) : Bool := m.invariants.all fun inv => inv.holds s
+
+theorem invariantsHold_eq_true {s : σ} : m.invariantsHold s = true ↔ m.AllInvariants s := by
+  simp [invariantsHold, AllInvariants, List.all_eq_true]
+
+/-- One or more steps on inputs from the list, from `s` to `t`. -/
+inductive StepsTo : σ → σ → Prop where
+  | refl {s : σ} : StepsTo s s
+  | step {s s' t : σ} {i : ι} : i ∈ m.inputs → m.step s i = some s' → StepsTo s' t → StepsTo s t
+
+/-- A settled state is reachable from `s` (in the bounded model). -/
+def ReachesSettled (s : σ) : Prop := ∃ t, m.StepsTo s t ∧ m.settled t = true
+
+/-! ## The certificate: a decidable check, one soundness theorem -/
+
+/-- The certificate check on a claimed visited set: it contains `init`,
+every state in it satisfies every invariant, and it is closed under
+`step` for every input in the list. Decidable and cheap; the search
+below returns a set this accepts, and per-machine theorems discharge it
+with `native_decide` (which trusts the compiler — see the module doc). -/
+def checkCertificate [BEq σ] (visited : List σ) : Bool :=
+  visited.contains m.init &&
+  visited.all m.invariantsHold &&
+  visited.all fun s => m.inputs.all fun i => (m.step s i).all (visited.contains ·)
+
+/-- The heart of the feature: if the certificate check passes, every
+invariant holds on every reachable state (of the bounded model).
+Induction on reachability; the search itself is never proved. -/
+theorem checkCertificate_sound [BEq σ] [LawfulBEq σ] {visited : List σ}
+    (h : m.checkCertificate visited = true) :
+    ∀ {s : σ}, m.Reachable s → s ∈ visited ∧ m.AllInvariants s := by
+  simp only [checkCertificate, Bool.and_eq_true] at h
+  obtain ⟨⟨hinit, hinv⟩, hclosed⟩ := h
+  have hinv' : ∀ s ∈ visited, m.AllInvariants s := fun s hs =>
+    (m.invariantsHold_eq_true).mp ((List.all_eq_true.mp hinv) s hs)
+  intro s hr
+  induction hr with
+  | init =>
+    exact ⟨(List.contains_iff_mem).mp hinit, hinv' _ ((List.contains_iff_mem).mp hinit)⟩
+  | @step s s' i _ hi hstep ih =>
+    have hmem : s' ∈ visited := by
+      have hall := (List.all_eq_true.mp hclosed) s ih.1
+      have hi' := (List.all_eq_true.mp hall) i hi
+      rw [hstep] at hi'
+      exact (List.contains_iff_mem).mp (by simpa using hi')
+    exact ⟨hmem, hinv' s' hmem⟩
+
+/-! ## No stuck states: a ranking certificate and its theorem -/
+
+/-- The distance a ranking assigns to `s`, if any. -/
+def distOf [BEq σ] (dist : List (σ × Nat)) (s : σ) : Option Nat :=
+  (dist.find? (·.1 == s)).map (·.2)
+
+/-- One state's ranking obligation: settled at distance 0, or an input in
+the list stepping to a state of strictly smaller distance. -/
+def settleStepOk [BEq σ] (dist : List (σ × Nat)) (s : σ) : Bool :=
+  match distOf dist s with
+  | none => false
+  | some d => (m.settled s && decide (d = 0)) ||
+      m.inputs.any fun i => (m.step s i).any fun s' => (distOf dist s').any (· < d)
+
+/-- The liveness certificate: every state of `visited` has a ranking
+(stepping down to a settled state). -/
+def checkSettleCertificate [BEq σ] (visited : List σ) (dist : List (σ × Nat)) : Bool :=
+  visited.all (m.settleStepOk dist)
+
+/-- From the two certificates, a settled state is reachable from every
+reachable state (of the bounded model). Strong induction on the ranking:
+each non-settled state steps to a strictly smaller one. -/
+theorem settled_of_certificates [BEq σ] [LawfulBEq σ] {visited : List σ} {dist : List (σ × Nat)}
+    (hcert : m.checkCertificate visited = true)
+    (hsettle : m.checkSettleCertificate visited dist = true) :
+    ∀ {s : σ}, m.Reachable s → m.ReachesSettled s := by
+  have key : ∀ d : Nat, ∀ s : σ, distOf dist s = some d → m.Reachable s → m.ReachesSettled s := by
+    -- strong induction on the distance, via an explicit bound `N`
+    have keyN : ∀ N d : Nat, d < N → ∀ s : σ, distOf dist s = some d →
+        m.Reachable s → m.ReachesSettled s := by
+      intro N
+      induction N with
+      | zero => intro d hd; omega
+      | succ N ih =>
+        intro d _hlt s hd hr
+        have ih' : ∀ d' : Nat, d' < d → ∀ s : σ, distOf dist s = some d' →
+            m.Reachable s → m.ReachesSettled s := fun d' hlt => ih d' (by omega)
+        -- the body below is the step for distance `d`, using `ih'` below it
+        have hmem : s ∈ visited := (m.checkCertificate_sound hcert hr).1
+        have hok := (List.all_eq_true.mp hsettle) s hmem
+        unfold settleStepOk at hok
+        rw [hd] at hok
+        cases Bool.or_eq_true _ _ |>.mp hok with
+        | inl hset =>
+          obtain ⟨hs, hd0⟩ := (Bool.and_eq_true _ _).mp hset
+          exact ⟨s, StepsTo.refl, by simpa using hs⟩
+        | inr hstep =>
+          obtain ⟨i, hi, hi'⟩ := List.any_eq_true.mp hstep
+          cases hsi : m.step s i with
+          | none => simp [hsi] at hi'
+          | some s' =>
+            rw [hsi] at hi'
+            simp only [Option.any_some] at hi'
+            cases hd' : distOf dist s' with
+            | none => simp [hd'] at hi'
+            | some d' =>
+              rw [hd'] at hi'
+              have hlt : d' < d := by simpa using hi'
+              obtain ⟨t, hsteps, ht⟩ := ih' d' hlt s' hd' (.step hr hi hsi)
+              exact ⟨t, StepsTo.step hi hsi hsteps, ht⟩
+    exact fun d s hd hr => keyN (d + 1) d (by omega) s hd hr
+  intro s hr
+  have hmem : s ∈ visited := (m.checkCertificate_sound hcert hr).1
+  have hok := (List.all_eq_true.mp hsettle) s hmem
+  unfold settleStepOk at hok
+  cases hd : distOf dist s with
+  | none => simp [hd] at hok
+  | some d => exact key d s hd hr
+
+/-! ## The compiled breadth-first search -/
+
+/-- One step of a machine trace, in `leanto replay`'s trace shape: the
+state reached, and the input that reached it (`none` for the initial
+state). -/
+structure TraceEntry (σ ι : Type) where
+  state : σ
+  input : Option ι
+  deriving Repr, BEq, Leanto.EncodeJson, Leanto.DecodeJson
+
+/-- A run of a machine, as JSON (`EncodeJson`): the machine's name and
+every step with the input that produced it — the shape of a workflow
+trace for `leanto replay`, with `machine` for `workflow` and `state`
+for `step`. -/
+structure Trace (σ ι : Type) where
+  machine : String
+  steps : List (TraceEntry σ ι)
+  deriving Repr, BEq, Leanto.EncodeJson, Leanto.DecodeJson
+
+/-- The trace of `inputs` run from `init` (`name`: the machine's name).
+States after a disabled input are not produced: the run stops there. -/
+def runTrace (name : String) (inputs : List ι) : Trace σ ι :=
+  { machine := name, steps := go m.init inputs }
+where
+  go (s : σ) : List ι → List (TraceEntry σ ι)
+    | [] => [{ state := s, input := none }]
+    | i :: is =>
+      { state := s, input := none } ::
+        match m.step s i with
+        | none => []
+        | some s' => (go s' is).map fun e => if e.input.isNone then { e with input := some i } else e
+
+/-- What the search found. `visited` is the certificate's set (as a list,
+in discovery order, and as a `Std.HashSet`); on a broken invariant,
+`failure` names it and `badState` is the first bad state found — breadth
+first, so the trace to it is a shortest counterexample. -/
+structure Result (σ ι : Type) [BEq σ] [Hashable σ] where
+  visited : Std.HashSet σ
+  visitedList : List σ
+  transitions : Nat
+  failure : Option (String × σ) := none
+  /-- For each visited state but `init`: the state and input it was
+  first reached from. -/
+  parent : Std.HashMap σ (σ × ι) := {}
+
+/-- Breadth-first search over the reachable states of the bounded model,
+compiled code (`Std.HashSet` deduplication, a parent map for traces).
+Stops at the first state breaking an invariant. -/
+def bfs [BEq σ] [Hashable σ] : Result σ ι := Id.run do
+  have : Inhabited σ := ⟨m.init⟩
+  let mut visited : Std.HashSet σ := {}
+  let mut order : Array σ := #[]
+  let mut queue : Array σ := #[m.init]
+  let mut parent : Std.HashMap σ (σ × ι) := {}
+  let mut transitions := 0
+  let mut failure : Option (String × σ) := none
+  visited := visited.insert m.init
+  order := order.push m.init
+  if !m.invariantsHold m.init then
+    failure := some ((m.invariants.find? (!·.holds m.init)).map (·.name) |>.getD "?", m.init)
+  let mut qi := 0
+  while qi < queue.size && failure.isNone do
+    let s := queue[qi]!
+    qi := qi + 1
+    for i in m.inputs do
+      if failure.isSome then break
+      transitions := transitions + 1
+      let some s' := m.step s i | continue
+      if visited.contains s' then continue
+      visited := visited.insert s'
+      order := order.push s'
+      parent := parent.insert s' (s, i)
+      queue := queue.push s'
+      if !m.invariantsHold s' then
+        failure := some ((m.invariants.find? (!·.holds s')).map (·.name) |>.getD "?", s')
+  return { visited, visitedList := order.toList, transitions, failure, parent }
+
+/-- The visited set the compiled search returns for `m` (below), checked. -/
+def certified [BEq σ] [Hashable σ] : Bool := m.checkCertificate (m.bfs.visitedList)
+
+/-- Invariants on every reachable state, from a discharged certificate
+(`by native_decide`: compiler-trusted, not kernel-checked). -/
+theorem invariant_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
+    (h : m.certified = true) : ∀ {s : σ}, m.Reachable s → m.AllInvariants s :=
+  fun hr => (m.checkCertificate_sound h hr).2
+
+/-- Reachability with *arbitrary* inputs (not just the bounded list). -/
+inductive ReachableAny : σ → Prop where
+  | init : ReachableAny m.init
+  | step {s s' : σ} {i : ι} : ReachableAny s → m.step s i = some s' → ReachableAny s'
+
+theorem reachable_of_any (hc : m.Complete) : ∀ {s : σ}, m.ReachableAny s → m.Reachable s := by
+  intro s hr
+  induction hr with
+  | init => exact Reachable.init
+  | step _ hstep ih => exact Reachable.step ih (hc _) hstep
+
+/-- With a complete input list, the bounded result is about every input:
+a run using an arbitrary input is a bounded run. -/
+theorem invariant_of_complete [BEq σ] [LawfulBEq σ] [Hashable σ]
+    (h : m.certified = true) (hc : m.Complete) :
+    ∀ {s : σ}, m.ReachableAny s → m.AllInvariants s :=
+  fun hr => m.invariant_of_certified h (m.reachable_of_any hc hr)
+
+
+/-- The shortest input sequence reaching `target` (rebuilt from the
+search's parent map), with the states along it, `init` first. -/
+def pathTo [BEq σ] [Hashable σ] (r : Result σ ι) (target : σ) : List ι × List σ := Id.run do
+  let mut inputs : List ι := []
+  let mut states : List σ := [target]
+  let mut cur := target
+  while cur != m.init do
+    match r.parent[cur]? with
+    | some (p, i) => inputs := i :: inputs; states := p :: states; cur := p
+    | none => break
+  return (inputs, states)
+
+/-- The trace to `target`, in the replay shape. -/
+def traceTo [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (target : σ) : Trace σ ι :=
+  let (inputs, states) := m.pathTo r target
+  { machine := name,
+    steps := states.zipIdx.map fun (s, k) =>
+      { state := s, input := if k == 0 then none else inputs[k - 1]? } }
+
+/-- The trace to `target` as JSON text. -/
+def traceText [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (target : σ) : String :=
+  encodeJson (m.traceTo name r target)
+
+/-- Distances to a settled state, by backward search from the settled
+visited states over the bounded model's transitions. -/
+def settleDistances [BEq σ] [Hashable σ] (visited : List σ) : List (σ × Nat) := Id.run do
+  let mut dist : List (σ × Nat) := []
+  for s in visited do
+    if m.settled s then dist := (s, 0) :: dist
+  for _ in visited do
+    for s in visited do
+      if (distOf dist s).isSome then continue
+      for i in m.inputs do
+        let some s' := m.step s i | continue
+        if let some d := distOf dist s' then
+          dist := (s, d + 1) :: dist
+          break
+  return dist
+
+/-! ## One check, as `leanto check` runs it -/
+
+/-- The outcome of checking one machine: success, the states and
+transitions counted and whether the certificates were re-checked; or a
+failure whose `text` carries the counterexample (or stuck-state) trace. -/
+structure Outcome where
+  ok : Bool
+  states : Nat := 0
+  transitions : Nat := 0
+  text : String
+
+/-- Check `m` (named `name`): search, re-check the visited set's
+certificate, then the no-stuck-states ranking. Bounded model: the
+result is about runs on `inputs` only. -/
+def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
+  let r := m.bfs
+  let bounded := "bounded model: inputs from the machine's list only"
+  match r.failure with
+  | some (inv, bad) =>
+    let (inputs, _) := m.pathTo r bad
+    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+             text := s!"{name}: FAIL invariant \"{inv}\" after {inputs.length} input(s) ({bounded})\n" ++
+               s!"shortest counterexample: {m.traceText name r bad}\n" }
+  | none => pure ()
+  if !m.checkCertificate r.visitedList then
+    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+             text := s!"{name}: internal error: the search's visited set fails its own certificate check\n" }
+  let dist := m.settleDistances r.visitedList
+  match r.visitedList.find? (fun s => (distOf dist s).isNone) with
+  | some stuck =>
+    let (inputs, _) := m.pathTo r stuck
+    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+             text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {inputs.length} input(s) ({bounded})\n" ++
+               s!"shortest trace to the stuck state: {m.traceText name r stuck}\n" }
+  | none => pure ()
+  if !m.checkSettleCertificate r.visitedList dist then
+    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+             text := s!"{name}: internal error: the ranking fails its own certificate check\n" }
+  return { ok := true, states := r.visitedList.length, transitions := r.transitions,
+           text := s!"{name}: OK: {r.visitedList.length} states, {r.transitions} transitions; " ++
+             s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
+             "certificate re-checked, search not proved — discharge it with `native_decide` for a compiler-trusted theorem)\n" }
+
+/-- A workflow started on `input`, as a machine: states are workflow
+steps, inputs are the host's responses, a `done` step enables nothing.
+Invariants and `settled` are the caller's to add. -/
+def ofWorkflow {ι σ ρ π α : Type} (w : Workflow ι σ ρ π α) (input : ι) (responses : List π)
+    (invariants : List (MachineInvariant (Step σ ρ α)) := [])
+    (settled : Step σ ρ α → Bool := fun s => s matches .done _) :
+    Machine (Step σ ρ α) π where
+  init := w.start input
+  step s r := match s with
+    | .await st _ => some (w.resume st r)
+    | .done _ => none
+  inputs := responses
+  invariants := invariants
+  settled := settled
+
+end Machine
+
+/-! ## `@[leanto_machine]`: marking a machine for `leanto check` -/
+
+/-- A machine with its types erased, for `leanto check`. -/
+structure MachineEntry where
+  /-- The tagged declaration. -/
+  decl : String
+  /-- Its docstring. -/
+  description : String
+  /-- Run the check (search + both certificate re-checks). -/
+  run : Unit → Machine.Outcome
+
+namespace Machine
+
+/-- Pack a machine for `leanto check`. -/
+def pack [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (m : Machine σ ι) (decl description : String) : MachineEntry :=
+  { decl, description, run := fun _ => m.check decl }
+
+end Machine
+
+open Lean Elab Meta Term in
+/-- The entry `@[leanto_machine]` defines for `decl`. -/
+def Machine.entryName (decl : Name) : Name := decl.str "machineEntry"
+
+namespace MachineAttr
+open Lean Elab Meta Term
+
+def mkEntry (decl : Name) : TermElabM Expr := do
+  let info ← getConstInfo decl
+  let doc := ((← findDocString? (← getEnv) decl).getD "").trimAscii.toString
+  let body ← forallTelescopeReducing info.type fun xs body => do
+    unless xs.isEmpty && body.isAppOf ``Machine do
+      throwError "@[leanto_machine]: {decl} must be a Leanto.Machine σ ι; its type is {info.type}"
+    return body
+  let σ := body.getArg! 0
+  let ι := body.getArg! 1
+  for (cls, what, ty) in [(``BEq, "BEq", σ), (``Hashable, "Hashable", σ),
+      (``EncodeJson, "Leanto.EncodeJson", σ), (``EncodeJson, "Leanto.EncodeJson", ι)] do
+    let ok ← try pure (← synthInstance? (← mkAppM cls #[ty])).isSome catch _ => pure false
+    unless ok do
+      throwError "@[leanto_machine]: {decl}: the type {ty} needs a {what} instance \
+        (states: `deriving BEq, Hashable, Leanto.EncodeJson`; inputs: `deriving Leanto.EncodeJson`)"
+  let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
+                 run := fun _ => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) } : Leanto.MachineEntry))
+  let e ← elabTermEnsuringType stx (Lean.mkConst ``MachineEntry)
+  synthesizeSyntheticMVarsNoPostponing
+  let e ← instantiateMVars e
+  if e.hasMVar then throwError "@[leanto_machine]: could not elaborate the entry for {decl}"
+  return e
+
+def addEntry (decl : Name) : AttrM Unit := do
+  let value ← (mkEntry decl).run' |>.run'
+  addAndCompile <| .defnDecl { name := Machine.entryName decl, levelParams := [],
+                               type := Lean.mkConst ``MachineEntry, value,
+                               hints := .opaque, safety := .safe }
+
+end MachineAttr
+
+/-- Tag a `Leanto.Machine` for `leanto check <Module>`: the compiled
+search, both certificates re-checked, exit 1 with the shortest trace on
+failure. -/
+initialize machineAttr : Lean.TagAttribute ←
+  Lean.registerTagAttribute `leanto_machine
+    "check this Leanto.Machine with `leanto check` (bounded model: its `inputs` list)"
+    (validate := MachineAttr.addEntry) (applicationTime := .afterCompilation)
+
+/-- Every declaration tagged `@[leanto_machine]` in `env`. -/
+def machineDecls (env : Lean.Environment) : Array Lean.Name := Id.run do
+  let mut out := #[]
+  for i in [0:env.header.moduleNames.size] do
+    out := out ++ (machineAttr.ext.getModuleEntries env i).qsort Lean.Name.lt
+  let cur := machineAttr.ext.getState env |>.toArray.qsort Lean.Name.lt
+  return out ++ cur.filter (!out.contains ·)
+
+end Leanto
