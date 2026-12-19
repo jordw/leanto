@@ -7,7 +7,8 @@
 #    --emit-schema is left out, not every argument spelled like it: a schema
 #    named `js` must not make `--ts-imports js` and `--ts-imports bare` one key.
 # 3. an --emit-schema path that is a file gen writes (or its manifest), by
-#    any spelling, is refused before anything is written.
+#    any spelling (`./x/..`, a link, a dangling link to a file gen creates, a
+#    link followed by `..`), is refused before anything is written.
 # 4. `leanto api` prints Map and Except as such, not as pairs.
 set -euo pipefail
 base="${1:?usage: bash tests/genout/audit.sh <scratch>}"
@@ -59,6 +60,17 @@ for s in "$o/rt.ts" "$o/./sub/../rt.ts" "$d/link/rt.ts" "$o/.leanto-files"; do
   elif ! grep -q "give the schema a path of its own" "$d/clash.log"; then bad "schema at $s: not the collision refusal"; cat "$d/clash.log"
   elif [ -n "$(find "$o" -mindepth 1 -print -quit)" ]; then bad "schema at $s: something was written"
   else ok "a schema at $s, which gen writes, is refused and nothing written"; fi
+done
+# a dangling link to a file gen is about to write, and a link followed by `..`
+# (the link's `..`, as the OS takes it: the directory above its target)
+mkdir -p "$d/a" "$d/b/sub"; (cd "$d" && ln -s a/rt.ts dangling && ln -s b/sub hop)
+for c in "a:$d/dangling" "b:$d/hop/../rt.ts"; do
+  out="$d/${c%%:*}"; s="${c#*:}"
+  if leanto gen Small.Fixtures.Pricing --to ts --out "$out" --emit-schema "$s" > "$d/clash.log" 2>&1; then
+    bad "schema at $s: gen exited 0"
+  elif ! grep -q "give the schema a path of its own" "$d/clash.log"; then bad "schema at $s: not the collision refusal"; cat "$d/clash.log"
+  elif [ -n "$(find "$out" -type f -print -quit)" ]; then bad "schema at $s: something was written"
+  else ok "a schema at $s, which is $out/rt.ts, is refused and nothing written"; fi
 done
 
 # 4. leanto api: Except (Pricing.quote) and Map (bestSellers' result, made one here) keep their names

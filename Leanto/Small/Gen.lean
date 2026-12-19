@@ -819,24 +819,30 @@ key holds everything a gen reads, so a gen in another project with the same inpu
 def cacheDir : IO System.FilePath := do
   return (← IO.getEnv "LEANTO_GEN_CACHE_DIR").map System.FilePath.mk |>.getD (".lake" / "leanto-gen-cache")
 
-/-- A path's one spelling, for comparing two: absolute, without `.` and `..`, through the
-links of the part that exists; on a case-insensitive file system (macOS by default) in
-lower case, a guess that errs towards refusing. -/
+/-- A path's one spelling, for comparing two: absolute, each link followed where it stands
+(a dangling one too: its target may be what gen is about to write), `.` dropped and `..`
+taken from the directory reached so far, as the OS does; on a case-insensitive file system
+(macOS by default) in lower case, a guess that errs towards refusing. -/
 partial def samePath (p : String) : IO String := do
   let cwd ← IO.currentDir
-  let abs : System.FilePath := if (p : System.FilePath).isAbsolute then p else cwd / p
-  let parts := abs.toString.splitOn "/" |>.filter (fun c => c != "" && c != ".")
-  let parts := parts.foldl (fun acc c => if c == ".." then acc.dropLast else acc ++ [c]) []
-  -- the longest prefix that exists, resolved; the rest as written
-  let rec go (n : Nat) : IO String := do
-    let pre : System.FilePath := "/" ++ "/".intercalate (parts.take n)
-    if n == 0 then return "/" ++ "/".intercalate parts
-    if ← pre.pathExists then
-      let real ← IO.FS.realPath pre
-      let rest := parts.drop n
-      return if rest.isEmpty then real.toString else (real / "/".intercalate rest).toString
-    go (n - 1)
-  let s ← go parts.length
+  let comps (s : String) : List String := (s.splitOn "/").filter (· != "")
+  -- `done`: the resolved directories so far; `todo`: what is left; `hops`: links followed
+  let rec go (done : List String) (todo : List String) (hops : Nat) : IO (List String) := do
+    match todo with
+    | [] => return done
+    | "." :: r => go done r hops
+    | ".." :: r => go done.dropLast r hops
+    | c :: r =>
+      let here : System.FilePath := "/" ++ "/".intercalate (done ++ [c])
+      let link ← try pure ((← here.symlinkMetadata).type == .symlink) catch _ => pure false
+      if !link || hops > 40 then go (done ++ [c]) r hops else
+      let out ← IO.Process.output { cmd := "readlink", args := #[here.toString] }
+      let target := String.ofList (out.stdout.toList.reverse.dropWhile (· == (Char.ofNat 10))).reverse
+      if out.exitCode != 0 || target.isEmpty then go (done ++ [c]) r hops
+      else if target.startsWith "/" then go [] (comps target ++ r) (hops + 1)
+      else go done (comps target ++ r) (hops + 1)
+  let start := if p.startsWith "/" then comps p else comps cwd.toString ++ comps p
+  let s := "/" ++ "/".intercalate (← go [] start 0)
   return if System.Platform.isOSX then s.toLower else s
 
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
@@ -1141,6 +1147,15 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         IO.eprintln s!"error: {mod}: {userError e.toString}"; return 1
     match o.emitSchema, schema with
     | some f, some s =>
+      -- and once more, by the file system itself, now that every generated file exists:
+      -- a schema path that is one of them is not written
+      if ← (f : System.FilePath).pathExists then
+        let real ← IO.FS.realPath f
+        for (out, files) in byOut do
+          for p in files.map (·.1) do
+            if real == (← try IO.FS.realPath (out / p) catch _ => pure "") then
+              IO.eprintln s!"error: {mod}: --emit-schema {f} is {out / p}, which gen wrote: give the schema a path of its own (the schema was not written)"
+              return 1
       try
         let p : System.FilePath := f
         if let some parent := p.parent then IO.FS.createDirAll parent
