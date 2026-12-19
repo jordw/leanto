@@ -20,7 +20,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
-## [0.8.0] - Unreleased
+## [0.8.0-rc1] - Unreleased
 
 Every generated function is proved from the Lean to the code, in all six
 languages. What cannot be translated faithfully is refused with a place
@@ -67,7 +67,7 @@ tested-only output. Regenerate every generated tree and review the diff.
   `logic/bootstrap.sh` and the leanto skill, and rewrites the generation
   scripts it wrote to the bootstrap forms. A host pinned to `v0.7.3` by
   tag is upgraded automatically; a host pinned by commit or path is
-  kept, and init prints the exact `--ref v0.8.0` / `--leanto-path`
+  kept, and init prints the exact `--ref v0.8.0-rc1` / `--leanto-path`
   command. Spec/proof libraries under other names are detected from the
   lakefile, or named with `--specs`/`--proofs`. Adopting the model
   convention is separate and optional: restructure into model folders

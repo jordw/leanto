@@ -13,6 +13,9 @@ version's section of `CHANGELOG.md` as notes. There are no runtime packages:
 V=0.8.0
 ```
 
+A prerelease version (`X.Y.Z-rcN`) tags `v<V>` the same way; the
+publish job passes `--prerelease`.
+
 ## Patch releases: `bin/patch-release`
 
 ```sh
