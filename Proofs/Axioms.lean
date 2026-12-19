@@ -11,6 +11,7 @@ import Proofs.PaxosStable
 import Leanto.ImplProofs
 import Proofs.Consent
 import Proofs.MoneyArith
+import Proofs.ValidatorsWire
 
 import Leanto.Specs
 

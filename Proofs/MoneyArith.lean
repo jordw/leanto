@@ -67,7 +67,7 @@ theorem roundDiv_mono (n m : Int) (d : Nat) (h : n ≤ m) : roundDiv n d ≤ rou
     · omega
     · have := bn.1 hn; have := bm.1 hm; omega
 
-theorem Examples.Money.roundDivNearest : Spec.roundDivNearest := by
+theorem _root_.Examples.Money.roundDivNearest : Spec.roundDivNearest := by
   intro n d
   refine ⟨fun h => by subst h; exact roundDiv_zero_d n, fun hd => ⟨?_, ?_⟩⟩
   · intro k
@@ -98,9 +98,9 @@ theorem Examples.Money.roundDivNearest : Spec.roundDivNearest := by
         rw [Int.natAbs_mul]; simp
       omega
 
-theorem Examples.Money.roundDivOdd : Spec.roundDivOdd := fun n d => roundDiv_odd n d
+theorem _root_.Examples.Money.roundDivOdd : Spec.roundDivOdd := fun n d => roundDiv_odd n d
 
-theorem Examples.Money.roundDivMonotone : Spec.roundDivMonotone := fun n m d h => roundDiv_mono n m d h
+theorem _root_.Examples.Money.roundDivMonotone : Spec.roundDivMonotone := fun n m d h => roundDiv_mono n m d h
 
 theorem half_cent (n : Int) : (10000 * roundDiv n 10000 - n).natAbs ≤ 5000 := by
   have b := roundDiv_bounds n 10000 (by omega)
@@ -109,8 +109,8 @@ theorem half_cent (n : Int) : (10000 * roundDiv n 10000 - n).natAbs ≤ 5000 := 
   · have := b.2 hn; simp only [e] at this; omega
   · have := b.1 hn; simp only [e] at this; omega
 
-theorem Examples.Money.convertWithinHalfCent : Spec.convertWithinHalfCent := fun a r => half_cent (a * r)
-theorem Examples.Money.percentWithinHalfCent : Spec.percentWithinHalfCent := fun a r => half_cent (a * r)
+theorem _root_.Examples.Money.convertWithinHalfCent : Spec.convertWithinHalfCent := fun a r => half_cent (a * r)
+theorem _root_.Examples.Money.percentWithinHalfCent : Spec.percentWithinHalfCent := fun a r => half_cent (a * r)
 
 theorem roundDiv_exact (a : Int) : roundDiv (a * 10000) 10000 = a := by
   have b := roundDiv_bounds (a * 10000) 10000 (by omega)
@@ -119,15 +119,15 @@ theorem roundDiv_exact (a : Int) : roundDiv (a * 10000) 10000 = a := by
   · have := b.2 hn; simp only [e] at this; omega
   · have := b.1 hn; simp only [e] at this; omega
 
-theorem Examples.Money.identityRates : Spec.identityRates := by
+theorem _root_.Examples.Money.identityRates : Spec.identityRates := by
   intro a
   refine ⟨roundDiv_exact a, roundDiv_exact a, ?_, ?_⟩ <;> simp [convertCents, percentOf, roundDiv_zero_n]
 
-theorem Examples.Money.convertMonotone : Spec.convertMonotone := by
+theorem _root_.Examples.Money.convertMonotone : Spec.convertMonotone := by
   intro a b r hr hab
   exact roundDiv_mono _ _ _ (Int.mul_le_mul_of_nonneg_right hab hr)
 
-theorem Examples.Money.percentMonotone : Spec.percentMonotone := by
+theorem _root_.Examples.Money.percentMonotone : Spec.percentMonotone := by
   intro a p q ha hpq
   exact roundDiv_mono _ _ _ (Int.mul_le_mul_of_nonneg_left hpq ha)
 
@@ -148,7 +148,7 @@ theorem perm_sum {l₁ l₂ : List Int} (h : l₁.Perm l₂) : l₁.sum = l₂.s
 theorem ledger_sum (l : List Int) : ledgerBalance l = l.sum := by
   simp [ledgerBalance, foldl_add]
 
-theorem Examples.Money.ledgerOrderFree : Spec.ledgerOrderFree := by
+theorem _root_.Examples.Money.ledgerOrderFree : Spec.ledgerOrderFree := by
   intro l₁ l₂
   refine ⟨by simp [ledger_sum], fun h => ?_⟩
   rw [ledger_sum, ledger_sum]; exact perm_sum h
@@ -158,7 +158,7 @@ theorem replicate_sum (k : Nat) (s : Int) : (List.replicate k s).sum = k * s := 
   | zero => simp
   | succ k ih => simp [List.replicate_succ, ih, Int.add_mul]; omega
 
-theorem Examples.Money.splitConserves : Spec.splitConserves := by
+theorem _root_.Examples.Money.splitConserves : Spec.splitConserves := by
   intro amount n hn
   obtain ⟨m, rfl⟩ : ∃ m : Nat, n = (m : Int) + 1 := ⟨n.toNat - 1, by omega⟩
   have : ((m : Int) + 1).toNat - 1 = m := by omega
@@ -205,7 +205,7 @@ theorem split_rem (amount n : Int) (hn : n ≠ 0) :
     have : -(q : Int) * -(m : Int) = P := by rw [Int.neg_mul_neg, hq]
     rw [this]; left; omega
 
-theorem Examples.Money.remainderBounded : Spec.remainderBounded := by
+theorem _root_.Examples.Money.remainderBounded : Spec.remainderBounded := by
   intro amount n hn
   obtain ⟨r, hr, h⟩ := split_rem amount n hn
   rcases h with ⟨h, ha⟩ | ⟨h, ha⟩
