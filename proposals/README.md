@@ -17,6 +17,7 @@ No proposal is open.
 |---|---|---|
 | `Examples.Money.Spec.*` rounding, conversion, split, ledger (`proposals/MoneyArith.lean`) | `Examples.Money` | `Proofs/MoneyArith.lean` |
 | `Examples.Validators.Spec.*` integer fields, frames (`proposals/ValidatorsWire.lean`) | `Examples.Validators` | `Proofs/ValidatorsWire.lean` |
+| `Examples.Raft.Spec.*` single-step transitions (`proposals/RaftTransitions.lean`) | `Examples.Raft` | `Proofs/RaftTransitions.lean` |
 | `Examples.Consent.Spec.*` (`proposals/Consent.lean`) | `Examples.Consent` | `Proofs/Consent.lean` |
 
 Adopted (2026-12-05):
