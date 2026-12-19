@@ -22,7 +22,10 @@ def usage : String :=
                                                   the code of the module's @[leanto] functions, each
                                                   proved to return what the Lean returns (leanto gen --help)
        leanto list <Module>                       list declarations tagged @[leanto]
-       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
+       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms;
+                                                  a module with @[leanto_machine] machines instead runs them
+                                                  (Leanto.Machine: BFS over the bounded model, certificates
+                                                  re-checked; exit 1 with the shortest trace on failure)
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
@@ -411,6 +414,37 @@ def checkSpecs (args : List String) : IO UInt32 := do
   IO.print r.render
   return if r.ok then 0 else 1
 
+/-- `leanto check` on machines: if a named module (or a module under a
+named directory) declares a `@[leanto_machine]`, run those machines and
+return the exit code; `none` when it declares none, so the caller falls
+back to the spec check. The machine's own entry runs the compiled search
+and re-checks both certificates before reporting (Leanto.Machine). -/
+unsafe def checkMachines (args : List String) : IO (Option UInt32) := do
+  let root? ← rootRef.get
+  let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
+  let (sysroot, sp) ← Leanto.Host.setup root?
+  initSearchPath sysroot sp
+  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
+  let decls := (Leanto.machineDecls env).filter fun d => mods.any (·.isPrefixOf d)
+  if decls.isEmpty then return none
+  let mut code : UInt32 := 0
+  for d in decls do
+    match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
+    | .ok e =>
+      let o := e.run ()
+      IO.print o.text
+      if !o.ok then code := 1
+    | .error err => IO.eprintln s!"leanto check: {d}: {err}"; code := 1
+  return some code
+
+/-- `leanto check <Module|Dir>...`: machines when the module marks any,
+the Spec↔Proof check otherwise. -/
+unsafe def checkCmd (args : List String) : IO UInt32 := do
+  if args.isEmpty then IO.eprintln usage; return 2
+  match ← checkMachines args with
+  | some code => return code
+  | none => checkSpecs args
+
 def summary (args : List String) : IO UInt32 := do
   let some (env, r) ← specReport args | return 2
   IO.print (← runCore env (Leanto.Summary.render r).run')
@@ -741,7 +775,7 @@ unsafe def run : List String → IO UInt32
       IO.println n
     return 0
   | "init" :: rest => Leanto.Scaffold.main rest
-  | "check" :: rest => checkSpecs rest
+  | "check" :: rest => checkCmd rest
   | "summary" :: rest => summary rest
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
