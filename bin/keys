@@ -2,7 +2,7 @@
 # The keys bin/test uses to reuse a lane's earlier pass. A key hashes what a
 # lane can read in the working tree (bin/keys-hash), so it moves when a file
 # the lane reads changes, and stays put for comments, blank lines and prose
-# (every *.md and *.svg outside tests/, templates/ and runtime/).
+# (every *.md and *.svg outside tests/ and templates/).
 #   bin/keys lanekey <lane> <salt>
 #                      the key of <lane>: every file it can read (tracked and
 #                      untracked, ignored files aside) but prose, the paths
@@ -80,15 +80,14 @@ UNREAD="tests/fuzz tests/release"
 # every *.md and *.svg, wherever they
 # are, so a document, a proposal or a logo never needs
 # a new key. Left IN the hash, on purpose: everything under tests/ (the
-# checks), templates/ (`leanto init` embeds them) and runtime/ (the source
-# the runtime models quote).
+# checks) and templates/ (`leanto init` embeds them).
 # The documents that machines parse are checked on every push without a
 # build (test.yml: bin/bump-version --check), so leaving them
 # out of the hash loses nothing.
 excluded() {
   git ls-tree -r --name-only HEAD |
     grep -E '\.(md|svg)$' |
-    grep -vE '^(tests|templates|runtime)/' || true
+    grep -vE '^(tests|templates)/' || true
 }
 
 lanekey() {

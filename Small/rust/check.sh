@@ -12,15 +12,6 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
 fi
 cp Leanto/Small/rust/{rt,num}.rs Small/rust/check.rs $out/src/
 cp Small/rust/Cargo.toml Small/rust/Cargo.lock $out/
-# the numbers are the ones that Leanto/Runtime/Rust.lean transcribes
-"$(command -v python3 || command -v python)" - <<'PY'
-import re
-old = open("runtime/rs/rt.rs").read().replace('#[cfg(feature = "bigint")]\n', "")
-new = open("Leanto/Small/rust/num.rs").read()
-new = new[new.index("/// Lean's `Nat`"):]
-for part in re.split(r"\n\n(?=\S)", new):
-    assert part.strip() in old, "not in runtime/rs/rt.rs:\n" + part
-PY
 { echo 'mod num;'; echo 'pub mod rt;'
   for f in $out/src/*.rs; do b=$(basename $f .rs); case $b in num|rt|check|lib) ;; *) echo "pub mod $b;" ;; esac; done; } > $out/src/lib.rs
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../Small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }

@@ -27,9 +27,6 @@ def bigMul (x y : Int) : Int := x * y
 -- model: math/big `Int.Neg`: z = -x.
 def bigNeg (x : Int) : Int := -x
 
--- model: math/big `Int.Exp(x, y, nil)`: z = x**y for y ≥ 0.
-def bigExp (x : Int) (y : Nat) : Int := x ^ y
-
 -- model: math/big `Int.Quo`: truncated division, "implements truncated division (like Go)".
 def bigQuo (x y : Int) : Int := x.tdiv y
 
@@ -41,15 +38,6 @@ def bigDiv (x y : Int) : Int := x / y
 
 -- model: math/big `Int.Mod`: Euclidean modulus, in [0, |y|).
 def bigMod (x y : Int) : Int := x % y
-
--- model: math/big `Int.Lsh`: z = x << n, that is x * 2^n, exact.
-def bigShl (x : Int) (n : Nat) : Int := x * 2 ^ n
-
--- model: math/big `Int.Rsh`: z = x >> n, that is floor(x / 2^n), as Go and the spec use for x ≥ 0.
-def bigRsh (x : Int) (n : Nat) : Int := x / 2 ^ n
-
--- model: math/big `Int.BitLen`: the number of bits of |x|, 0 for 0 (so 2^BitLen > |x|). It returns an int, so the value is below 2^63 (H-size: Go's BitLen is an int).
-def bigBitLen (x : Nat) : Nat := if x = 0 then 0 else Nat.log2 x + 1
 
 -- model: math/big `Int.Cmp`: -1, 0 or +1 as x < y, x = y, x > y.
 def bigCmp (x y : Int) : Int := if x < y then -1 else if x > y then 1 else 0

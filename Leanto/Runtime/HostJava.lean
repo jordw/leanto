@@ -1,7 +1,7 @@
 import Leanto.Runtime.HostTS
 
 /-!
-# Host model for `runtime/java/leanto/rt/Rt.java`: `long` and `BigInteger`
+# Host model for `Leanto/Small/java/Rt.java`: `long` and `BigInteger`
 
 Trusted: each H-clause is a clause of the Java specification or of the cited
 javadoc, stated as a Lean definition, never proved. `Leanto/Runtime/Java.lean`
@@ -49,8 +49,5 @@ def multiplyHigh (a b : Int) : Int := (a * b) / 18446744073709551616
 
 /-- J3: `x >> 63` on a `long`, arithmetic. -/
 def shr63 (x : Int) : Int := x / 9223372036854775808
-
-/-- J6: unsigned value of a `long`. -/
-def unsignedOf (x : Int) : Int := x % 18446744073709551616
 
 end Correctness.Runtime.HostJava

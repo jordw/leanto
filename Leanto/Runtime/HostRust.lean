@@ -32,8 +32,6 @@ instance (x : Int) : Decidable (I64 x) := inferInstanceAs (Decidable (_ ∧ _))
 def u64CheckedAdd (x y : Nat) : Option Nat := if x + y < 2 ^ 64 then some (x + y) else none
 -- model: Rust `u64::checked_mul`: `Some(x * y)` when it fits in a u64, else `None`.
 def u64CheckedMul (x y : Nat) : Option Nat := if x * y < 2 ^ 64 then some (x * y) else none
--- model: Rust `u64::checked_pow`: `Some(x ^ e)` when it fits in a u64, else `None`.
-def u64CheckedPow (x e : Nat) : Option Nat := if x ^ e < 2 ^ 64 then some (x ^ e) else none
 -- model: Rust `i64::checked_add`: `Some(x + y)` when it fits in an i64, else `None`.
 def i64CheckedAdd (x y : Int) : Option Int := if I64 (x + y) then some (x + y) else none
 -- model: Rust `i64::checked_sub`: `Some(x - y)` when it fits in an i64, else `None`.
@@ -51,48 +49,17 @@ def i64CheckedRemEuclid (x y : Int) : Option Int :=
 -- model: Rust `i64::unsigned_abs`: |x| as a u64.
 def i64UnsignedAbs (x : Int) : Nat := x.natAbs
 
--- model: Rust reference "Operator expressions", `x as u8/u16/u32` from a u64: the value modulo 2^N.
-def u64AsUN (w : Nat) (x : Nat) : Nat := x % 2 ^ w
--- model: Rust reference `x as i8/i16/i32/i64` from a u64: the low N bits reinterpreted as two's complement, the residue modulo 2^N in [-2^(N-1), 2^(N-1)).
-def u64AsIN (w : Nat) (x : Nat) : Int := (x : Int).bmod (2 ^ w)
--- model: Rust reference `x as i8/i16/i32` from an i64: truncation to the low N bits, two's complement.
-def i64AsIN (w : Nat) (x : Int) : Int := x.bmod (2 ^ w)
-
--- model: Rust `i8/i16/i32/i64::wrapping_mul`: the exact product reduced two's complement into the type (the residue modulo 2^N in [-2^(N-1), 2^(N-1))).
-def wrappingMulN (w : Nat) (x y : Int) : Int := (x * y).bmod (2 ^ w)
-
--- model: Rust `u64` `>>` and `<<` by a shift s < 64: `>>` is x / 2^s, `<<` is x * 2^s reduced modulo 2^64.
-def u64Shr (x s : Nat) : Nat := x / 2 ^ s
-def u64Shl (x s : Nat) : Nat := (x * 2 ^ s) % 2 ^ 64
--- model: Rust `usize::try_from(u64)` and `u32::try_from(u64)`: `Ok` iff the value fits. The target is 64-bit (`usize` is 64 bits): H-usize.
-def usizeTryFrom (x : Nat) : Option Nat := if x < 2 ^ 64 then some x else none
 def u32TryFrom (x : Nat) : Option Nat := if x < 2 ^ 32 then some x else none
 -- model: Rust `i64::try_from(u64)`: `Ok` iff the value is below 2^63.
 def i64TryFromU64 (x : Nat) : Option Int := if x < 2 ^ 63 then some (x : Int) else none
 -- model: Rust `u64::try_from(i64)`: `Ok` iff the value is nonnegative.
 def u64TryFromI64 (x : Int) : Option Nat := if 0 ≤ x then some x.toNat else none
--- model: Rust `u64::leading_zeros`: the number of leading zero bits of a 64-bit word, 64 - bit length.
-def u64LeadingZeros (x : Nat) : Nat := 64 - (if x = 0 then 0 else Nat.log2 x + 1)
-
--- model: Rust `u64` `&`, `|`, `^`: the bitwise operations on the two's-complement words, i.e. the Nat ones.
-def u64And (x y : Nat) : Nat := x &&& y
-def u64Or (x y : Nat) : Nat := x ||| y
-def u64Xor (x y : Nat) : Nat := x ^^^ y
-
--- model: num-bigint `BigUint` bitwise `&`, `|`, `^`: the Nat ones (infinite precision, nonnegative).
-def bigUAnd (x y : Nat) : Nat := x &&& y
-def bigUOr (x y : Nat) : Nat := x ||| y
-def bigUXor (x y : Nat) : Nat := x ^^^ y
 -- model: num-bigint `BigUint` `+ - * / %` and `pow`: exact Nat operations (`-` is only called when a > b; `/`,`%` only with b ≠ 0).
 def bigUAdd (x y : Nat) : Nat := x + y
 def bigUSub (x y : Nat) : Nat := x - y
 def bigUMul (x y : Nat) : Nat := x * y
 def bigUDiv (x y : Nat) : Nat := x / y
 def bigURem (x y : Nat) : Nat := x % y
-def bigUPow (x : Nat) (e : Nat) : Nat := x ^ e
--- model: num-bigint `BigUint` `<<` and `>>` by a usize: multiply or floor-divide by 2^s.
-def bigUShl (x s : Nat) : Nat := x * 2 ^ s
-def bigUShr (x s : Nat) : Nat := x / 2 ^ s
 -- model: num-bigint `BigUint::to_u64`: `Some(x)` iff x < 2^64.
 def bigUToU64 (x : Nat) : Option Nat := if x < 2 ^ 64 then some x else none
 -- model: num-bigint `BigUint::iter_u64_digits().next()`: the least significant 64-bit digit (none for zero).
@@ -115,12 +82,4 @@ def bigToI64 (x : Int) : Option Int := if I64 x then some x else none
 def bigToBigUint (x : Int) : Option Nat := if 0 ≤ x then some x.toNat else none
 -- model: num-bigint `BigInt::magnitude`: |x| as a BigUint.
 def bigMagnitude (x : Int) : Nat := x.natAbs
--- model: num-bigint `BigInt` `&` with a mask m = 2^k - 1 (two's-complement semantics for a negative left operand): `x & m` is `x mod (m+1)`. Used only with such masks (sint_from_big).
-def bigAndLowMask (x m : Int) : Int := x % (m + 1)
--- model: num-bigint `BigInt::to_u64`: `Some(x)` iff 0 ≤ x < 2^64.
-def bigToU64 (x : Int) : Option Nat := if 0 ≤ x ∧ x < 2 ^ 64 then some x.toNat else none
--- model: num-bigint `BigUint::bits`/`BigUint::bit`: the bit length, and bit i of the value.
-def bigUBits (x : Nat) : Nat := if x = 0 then 0 else Nat.log2 x + 1
-def bigUBit (x i : Nat) : Bool := x.testBit i
-
 end HostRust
