@@ -906,9 +906,13 @@ def depTextKey (text : String) : String := Id.run do
       if (stripped raw).trimAscii.toString.startsWith Leanto.Contract.contractEnd then mode := 0
     | _ =>
       if l.startsWith "/*" then
-        out := out ++ ["/*doc*/"]
-        let closed := ((l.drop 2).toString.splitOn "*/").length > 1
-        unless closed do mode := 1
+        -- what follows the comment on its line (`/* @__PURE__ */ f()`) is code
+        match (l.drop 2).toString.splitOn "*/" with
+        | [_] => out := out ++ ["/*doc*/"]; mode := 1
+        | _ :: rest =>
+          let code := ("*/".intercalate rest).trimAscii.toString
+          out := out ++ [if code.isEmpty then "/*doc*/" else "/*doc*/ " ++ code]
+        | [] => out := out ++ ["/*doc*/"]
       else if l.startsWith "\"\"\"" then
         out := out ++ ["\"\"\"doc\"\"\""]
         let closed3 := ((l.drop 3).toString.splitOn "\"\"\"").length > 1
