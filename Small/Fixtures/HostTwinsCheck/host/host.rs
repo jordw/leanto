@@ -1,7 +1,7 @@
 use host_twins::rt;
 use host_twins::rt::Nat;
 use host_twins::small::fixtures::host_twins::{
-    advance, begin, encode_step, encode_trail, extend, finish, rows_of, start_trail, trail_rows, trail_sum, Step, Trail,
+    advance, begin, encode_step, encode_trail, encode_trail2, extend, finish, rows_of, start_trail, trail_rows, trail_sum, Step, Trail,
 };
 
 type S = Step<rt::Array<String>, Nat, rt::Array<Nat>>;
@@ -49,4 +49,5 @@ fn main() {
     println!("{}", ns(&finish(&Step::Done { result: nat(&[1, 2]).into() })));
     println!("{}", encode_trail(&t));
     println!("{}", encode_step(&advance(&b, Nat::from(9u64))));
+    println!("{}", encode_trail2(&rows_of(nat(&[4, 5]))));
 }

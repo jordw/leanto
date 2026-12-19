@@ -29,4 +29,5 @@ if __FILE__ == $PROGRAM_NAME
   puts ns(H.finish(H::Step::Done.new([1, 2])))
   puts H.encode_trail(t)
   puts H.encode_step(H.advance(b, 9))
+  puts H.encode_trail2(H.rows_of([4, 5]))
 end
