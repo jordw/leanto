@@ -19,6 +19,7 @@ No proposal is open.
 | `Examples.Validators.Spec.*` integer fields, frames (`proposals/ValidatorsWire.lean`) | `Examples.Validators` | `Proofs/ValidatorsWire.lean` |
 | `Examples.Raft.Spec.*` single-step transitions (`proposals/RaftTransitions.lean`) | `Examples.Raft` | `Proofs/RaftTransitions.lean` |
 | `Examples.Paxos.Spec.*` single-step rules (`proposals/PaxosTransitions.lean`) | `Examples.Paxos` | `Proofs/PaxosTransitions.lean` |
+| `Examples.Cart.Spec.*` subtotal, tiers (`proposals/Cart.lean`) | `Examples.Cart` | `Proofs/Cart.lean` |
 | `Examples.Consent.Spec.*` (`proposals/Consent.lean`) | `Examples.Consent` | `Proofs/Consent.lean` |
 
 Adopted (2026-12-05):
