@@ -35,3 +35,5 @@ def main : IO Unit := do
   IO.println (ns (finish (.done [1, 2])))
   IO.println (Leanto.EncodeJson.encodeJson t)
   IO.println (Leanto.EncodeJson.encodeJson (advance b 9))
+  -- the second `Trail` instantiation in the signatures (`Trail (List Nat)`) has its own codec
+  IO.println (Leanto.EncodeJson.encodeJson (rowsOf [4, 5]))

@@ -618,6 +618,9 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
   let mut env := env
   let mut out := []
   let mut taken := roots.map (·.getString!)
+  -- heads that already have their codec: another instantiation of the same type takes the
+  -- next free name (`encodeTrail2`), not no codec at all
+  let mut done : List Name := []
   for t in types do
     let c := t.getAppFn.constName!
     smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
@@ -633,9 +636,16 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     let some env2 ← derive env ``Leanto.Small.FromJson | continue
     env := env2
     let short := match c with | .str _ s => s | _ => "Value"
-    let name := if taken.contains ("encode" ++ short) || taken.contains ("decode" ++ short) then none else some short
-    let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: their names are taken"; continue
+    let takenName (n : String) : Bool := taken.contains ("encode" ++ n) || taken.contains ("decode" ++ n)
+    let name := if !takenName short then some short
+      else if done.contains c then some ((List.range 100).foldl (fun acc i =>
+        if takenName acc then short ++ toString (i + 2) else acc) short)
+      else none
+    let used := ", ".intercalate (["encode", "decode"].filterMap fun p =>
+      if taken.contains (p ++ short) then some (p ++ short) else none)
+    let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: {used} already taken"; continue
     taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
+    done := c :: done
     let pre := mod ++ `json
     let define : MetaM Environment := do
       let enc ← mkAppOptM ``Leanto.encodeJson #[t, none]
@@ -648,8 +658,8 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     | .error e => return .error s!"JSON of {c}: {e}"
     | .ok e =>
       env := e
-      out := out ++ [(.str pre ("encode" ++ name), [s!"The JSON text of a `{name}`."]),
-        (.str pre ("decode" ++ name), [s!"The `{name}` that a JSON text is, or the place in it that is wrong and why."])]
+      out := out ++ [(.str pre ("encode" ++ name), [s!"The JSON text of a `{short}`."]),
+        (.str pre ("decode" ++ name), [s!"The `{short}` that a JSON text is, or the place in it that is wrong and why."])]
   for w in workflows do
     let pre := mod ++ `json
     let name := w.getString!
