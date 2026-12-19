@@ -17,7 +17,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-(cd dev && lake build -q Fixtures.MachineCounter Fixtures.MachineBuggy Specs.FeatureFlags Proofs.FeatureFlags)
+(cd dev && lake build -q Fixtures.MachineCounter Fixtures.MachineBuggy Fixtures.MachineSorry Specs.FeatureFlags Proofs.FeatureFlags)
 
 # Lean's own answers: Machine.check for both fixtures, printed by #eval.
 (cd dev && lake env lean ../tests/machine/Answers.lean) > "$d/lean.txt" 2> "$d/lean.err" || {
@@ -69,6 +69,23 @@ if [ "$code" -ne 1 ]; then bad "mixed buggy machine: exit $code, want 1"; cat "$
 elif [ "$(head -n 2 "$d/mixed-bad-machine.txt")" != "$want_buggy" ]; then bad "mixed buggy machine: FAIL text differs from Lean's"; cat "$d/mixed-bad-machine.txt"
 elif ! grep -F -q "Examples.FeatureFlags.Spec.bucketBelow100: proved" "$d/mixed-bad-machine.txt"; then bad "mixed buggy machine: spec report missing"; cat "$d/mixed-bad-machine.txt"
 else ok "mixed buggy machine + proved specs: exit 1, both parts ran"; fi
+
+# Narrow exemption, machines only: Fixtures.MachineSorry's machine is
+# good, but its sorryProof theorem uses sorryAx - not an axiom
+# native_decide introduces - so exit 1, with the bad theorem printed.
+if leanto --root .. check Fixtures.MachineSorry > "$d/sorry.txt" 2> "$d/sorry.err"; then code=0; else code=$?; fi
+if [ "$code" -ne 1 ]; then bad "sorry machine-only: exit $code, want 1"; cat "$d/sorry.txt" "$d/sorry.err"
+elif ! grep -F -q "Fixtures.MachineSorry.machine: OK" "$d/sorry.txt"; then bad "sorry machine-only: machine OK missing"; cat "$d/sorry.txt"
+elif ! grep -F -q "Fixtures.MachineSorry.sorryProof: depends on sorryAx" "$d/sorry.txt"; then bad "sorry machine-only: sorry theorem not reported"; cat "$d/sorry.txt"
+else ok "sorry theorem in a machine module (no specs): exit 1, reported"; fi
+
+# Narrow exemption, specs present: the same sorry theorem still fails
+# the check alongside proved specs.
+if leanto --root .. check Fixtures.MachineSorry Specs.FeatureFlags Proofs.FeatureFlags > "$d/sorry-mixed.txt" 2> "$d/sorry-mixed.err"; then code=0; else code=$?; fi
+if [ "$code" -ne 1 ]; then bad "sorry mixed: exit $code, want 1"; cat "$d/sorry-mixed.txt" "$d/sorry-mixed.err"
+elif ! grep -F -q "Examples.FeatureFlags.Spec.bucketBelow100: proved" "$d/sorry-mixed.txt"; then bad "sorry mixed: spec report missing"; cat "$d/sorry-mixed.txt"
+elif ! grep -F -q "Fixtures.MachineSorry.sorryProof: depends on sorryAx" "$d/sorry-mixed.txt"; then bad "sorry mixed: sorry theorem not reported"; cat "$d/sorry-mixed.txt"
+else ok "sorry theorem in a machine module (+ proved specs): exit 1, reported"; fi
 
 [ $fail = 0 ] || exit 1
 echo "machine: both fixtures agree with Lean, exit codes 0 and 1; mixed machine+spec checks run both parts"

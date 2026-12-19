@@ -417,7 +417,7 @@ theorem counter_invariants (s : Nat) (hr : counter.Reachable s) :
 ```
 
 That theorem trusts the Lean compiler (`native_decide` adds the
-`Lean.ofReduceBool` axiom) — unlike leanto's generated-code proofs, which
+generated `…._native.native_decide.ax_…` axiom) — unlike leanto's generated-code proofs, which
 the kernel checks. A `leanto check` run is likewise evidence, not a kernel
 proof, until that theorem is in your tree. Keep the step (and the state and
 input types) in leanto's provable subset — no loops, generics or

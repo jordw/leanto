@@ -53,7 +53,7 @@ theorem counter_invariants : ∀ s, counter.Reachable s → counter.AllInvariant
 ```
 
 `native_decide` **trusts the Lean compiler** (it adds the
-`Lean.ofReduceBool` axiom): it is not one of leanto's kernel-checked
+`…._native.native_decide.ax_…` axiom on this toolchain): it is not one of leanto's kernel-checked
 proofs. `#print axioms counter_ok` shows that trust. The same warning
 applies to `leanto check`'s search itself: it re-checks its own
 certificate before reporting success, but the run is evidence, not a

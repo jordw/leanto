@@ -49,7 +49,7 @@ inductive In where
   settled s := s.n == 4
 
 /-- The certificate, discharged by `native_decide`: this trusts the Lean
-compiler (`Lean.ofReduceBool`), unlike leanto's kernel-checked proofs. -/
+compiler (a generated `…._native.native_decide.ax_…` axiom), unlike leanto's kernel-checked proofs. -/
 theorem counter_certified : counter.certified = true := by native_decide
 
 /-- Every invariant on every reachable state of the bounded model. -/

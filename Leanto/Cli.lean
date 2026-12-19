@@ -463,22 +463,37 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; code := 1
   return (mods.filter fun m => decls.any (m.isPrefixOf ·), code)
 
+/-- An axiom `native_decide` introduces. Checked on this toolchain (Lean
+4.36) by `#print axioms` on a `native_decide` theorem: it adds a
+per-theorem generated axiom named `<theorem>._native.native_decide.ax_N_M`
+(e.g. `…counter_certified._native.native_decide.ax_1_1`); neither
+`Lean.ofReduceBool` nor `Lean.trustCompiler` exists here — they are still
+named so the exemption is exactly the `native_decide` mechanism, nothing
+else. `sorryAx` and every other axiom are not this. -/
+def isNativeDecideAxiom (n : Name) : Bool :=
+  n == `Lean.ofReduceBool || n == `Lean.trustCompiler ||
+  (n.components.zipIdx.any fun (c, i) =>
+    c == `_native && n.components[i + 1]? == some `native_decide &&
+    ((n.components[i + 2]?).map (·.toString.startsWith "ax_")).getD false)
+
 /-- The Spec↔Proof check over `mods`, in the already imported `env`.
-Two explicit machine interactions: when machines ran (`machineMods`
-non-empty) and the named modules hold no specs at all, zero specs is not
-a failure — there is nothing for this part to check, and the theorems a
-machine module carries (e.g. one discharged by `native_decide`,
-compiler-trusted by design) are not spec proofs, so their axioms must
-not fail it either. And even with specs present, such theorems in a
-machine module are not bad theorems; a spec proof using non-standard
-axioms still fails on the spec's own status. Everything else — the
-printed report, bad theorems in proof modules — is judged exactly as
-the spec check always did. -/
+Machine interactions, both narrow: a bad theorem in a machine module is
+exempt only when every non-standard axiom it uses is one `native_decide`
+introduces (`isNativeDecideAxiom`) — `sorryAx` or any other axiom still
+fails; and when machines ran (`machineMods` non-empty) and the named
+modules hold no specs at all, there is no spec report to print, but any
+bad theorems that remain are printed and fail the check. A spec proof
+using non-standard axioms still fails on the spec's own status.
+Everything else is judged exactly as the spec check always did. -/
 unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : Array Name) : IO UInt32 := do
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
-  if !machineMods.isEmpty && r.specs.isEmpty then return 0
-  let bad := r.badTheorems.filter fun (n, _) => !machineMods.contains (Leanto.Specs.moduleOf env n)
+  let bad := r.badTheorems.filter fun (n, axs) =>
+    !(machineMods.contains (Leanto.Specs.moduleOf env n) && axs.all isNativeDecideAxiom)
   let r := { r with badTheorems := bad }
+  if !machineMods.isEmpty && r.specs.isEmpty then
+    for (n, axs) in bad do
+      IO.print s!"{n}: depends on {if axs.contains `sorryAx then "sorryAx" else s!"non-standard axioms: {axs.toList}"}\n"
+    return if bad.isEmpty then 0 else 1
   IO.print r.render
   return if r.ok then 0 else 1
 
