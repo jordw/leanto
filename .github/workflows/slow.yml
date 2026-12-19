@@ -211,6 +211,9 @@ jobs:
           REHEARSE_SKIP_RELEASE: "1"
         timeout-minutes: 10
         run: bash tests/release/rehearse.sh
+      - name: The linux-x64 binary reports the release's version
+        timeout-minutes: 5
+        run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
           tar -xzf "dist/leanto-$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
           got="$("$RUNNER_TEMP/leanto-$version-linux-x64/bin/leanto" --version)"
