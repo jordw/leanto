@@ -116,7 +116,7 @@ lake env true >/dev/null 2>&1 || true    # clones leanto (git), writes the manif
 lf=.lake/packages/leanto/lakefile.toml
 [ -z "$path" ] || lf="$path/lakefile.toml"
 if grep -q '^name = "leanto-init"' "$lf" 2>/dev/null; then init="leanto-init"; else init="leanto init"; fi
-echo "init.sh: running lake exe $init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
+echo "init.sh: running lake exe $init in $dir/ (the first time, Lake downloads Lean $toolchain and downloads or builds leanto)"
 lake exe $init --host "$here" --dir "$dir" "$@" || { s=$?
   # a leanto without `init` prints its general usage for `init --help`; one
   # with it, init's own. Only then is the version the problem.

@@ -186,7 +186,9 @@ jobs:
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---
   # release.yml's linux-x64 job, with no tag: bin/release in the dev image,
   # then what a release would publish, checked: dist/ holds exactly the
-  # tarball, and the packed binary says the version lakefile.toml says.
+  # tarball and Lake's build archive, the packed binary says the version
+  # lakefile.toml says, and a fresh host fetches the archive (served from
+  # localhost) instead of compiling leanto (tests/release/fetch-archive.sh).
   # Publishes nothing, needs no
   # secrets. The real install of a published tag is verify-release.yml.
   release:
@@ -209,8 +211,9 @@ jobs:
         timeout-minutes: 2
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
-          want="leanto-$version-linux-x64.tar.gz"
-          got="$(ls -A dist | sort | paste -sd' ' -)"
+          want="leanto-$version-linux-x64.tar.gz leanto-x86_64-unknown-linux-gnu.tar.gz"
+          got="$(ls -A dist | LC_ALL=C sort | paste -sd' ' -)"
+          want="$(printf '%s\n' $want | LC_ALL=C sort | paste -sd' ' -)"
           if [ "$got" != "$want" ]; then
             echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
           fi
@@ -224,6 +227,9 @@ jobs:
           got="$("$RUNNER_TEMP/leanto-$VERSION-linux-x64/bin/leanto" --version)"
           echo "$got"
           case "$got" in "leanto $VERSION "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $VERSION" >&2; exit 1 ;; esac
+      - name: A fresh host fetches the build archive instead of compiling leanto
+        timeout-minutes: 15
+        run: bin/dev tests/release/fetch-archive.sh dist/leanto-x86_64-unknown-linux-gnu.tar.gz
 
   # --- a published release, installed from its real tag ---
   # The weekly install check for the latest release: bin/verify-release on the
