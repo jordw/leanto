@@ -125,10 +125,12 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
   let allTysB := TS.walkTysB st expSigTysB
   -- the same as the Ruby's (RbPrint.moduleText), generic types' bases included
   let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   -- roots whose core is also public in the Ruby (wrapped, or shared with a
@@ -142,7 +144,7 @@ def moduleSig (st : St) (roots : List Name) (modName : String) (pub : List (Fn �
   for c in types do
     let d ← sigDecl st ns c mirrorNamesB false
     unless d.isEmpty do decls := decls ++ [comment (← TS.docOf c) ++ d]
-    if mirrorNamesB.contains c then
+    if mirrorNamesB.contains c && !st.twinTypes.contains c then
       let md ← sigDecl st ns c mirrorNamesB true
       unless md.isEmpty do decls := decls ++ [md]
   let mut fns : List (List String) := []

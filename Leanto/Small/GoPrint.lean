@@ -1154,10 +1154,12 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let allTysB := TS.walkTysB st expSigTysB
   let mirrorsB0 := mirrorLabelsGo st allTysB expSigTysB
   -- Except is not mirrored: its generic types hold host values as well as core ones
-  let mirrorsB := mirrorsB0 ++ ((TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).filter (· != ``Except)).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ ((TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).filter (· != ``Except)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (needsConvGo st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -1177,7 +1179,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let ds ← types.toList.mapM fun c => do
     let (d, ns) ← declType st c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    let md ← if mirrorNamesB.contains c then declType st c mirrorNamesB true else pure ("", [])
+    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType st c mirrorNamesB true else pure ("", [])
     return (comment (← TS.docOf c) ++ d ++ (if md.1.isEmpty then "" else "\n" ++ md.1), ns ++ md.2)
   let typeNames := ds.flatMap (·.2)
   distinct "types" typeNames
@@ -1189,7 +1191,7 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     fns := fns ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2)) n)]
   let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
     acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
-  let convLinesB := convDeclsGo st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsGo st allTysB mirrorsB
+  let convLinesB := convDeclsGo st allTysB mirrorsB (TS.untwinnedSigTys st isExpB) ++ mirrorConvDeclsGo st allTysB (TS.untwinnedMirrors st mirrorsB)
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
   -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw

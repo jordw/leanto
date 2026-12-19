@@ -1050,10 +1050,12 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TS.walkTysB st expSigTysB
   let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -1069,13 +1071,14 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
   types := types.filter (!st.omitTypes.contains ·)
-  distinct "types" (types.toList.map fun c => typeName c.getString!)
+  -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
+  distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!)
   let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
   let ds ← types.toList.mapM fun c => do
     let d ← declType st c mirrorNamesB
     if d.isEmpty then return d
-    let md ← if mirrorNamesB.contains c then declType st c mirrorNamesB true else pure []
+    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType st c mirrorNamesB true else pure []
     return comment (← TS.docOf c) ++ d ++ md
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
@@ -1096,7 +1099,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
       | es => !es.all fun (_, e) => root e == some x)
   let owns := (List.range 20).foldl (fun o _ => owning o) []
   let env := { env with owns }
-  let convEntriesB := convDeclsRs st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRs st allTysB mirrorsB
+  let convEntriesB := convDeclsRs st allTysB mirrorsB (TS.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRs st allTysB (TS.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := []
   let mut passes : List (String × List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
@@ -1105,6 +1108,21 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
       let ps ← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrorNamesB
       return (ps, ← rustHostType (← inferType b) mirrorNamesB)
     let own := (owns.lookup f.name).getD []
+    -- a host twin (proved, over arrays), its name, its parameters' ownership, its types
+    let twin : Option (String × List Bool × List Ty × Ty) := (st.twins.lookup f.name).bind fun tw =>
+      match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
+      | some twN, some twF => some (twN, (owns.lookup tw).getD [], twF.sig.1, twF.sig.2)
+      | _, _ => none
+    -- with a twin: how each argument is passed (a top-level array as a vector, owned when the
+    -- core consumes it, else a slice; anything else as the twin takes it)
+    let twinPass : Option (List String) := twin.map fun (_, twOwn, twTs, _) =>
+      (List.range twTs.length).map fun i =>
+        let tw := twTs[i]!
+        match tw with
+        | .arr _ => if own.getD i false then "owned" else "slice"
+        -- owned when the core consumes it, as without a twin (the wrapper lends it, or
+        -- copies it, as the twin takes it)
+        | _ => passKind (own.getD i false || copy env tw) tw
     let set := (sets fn.body).map (·.1)
     let go : P (List String) := do
       let (c, ps) ← ((fn.params.zip ts).zip own).foldlM (init := ({ env with set }, [])) fun (c, ps) ((x, t), own) => do
@@ -1117,7 +1135,8 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
       return lines (call s!"{if isRoot f then "pub " else ""}fn {(fns.lookup f.name).get!}" ps ++ s!" -> {text data r} \{") ++ inner body ++ ["}"]
     if isRoot f then
       passes := passes ++ [(f.name,
-        if wrappedB.contains f.name then
+        if let some ks := twinPass then ks
+        else if wrappedB.contains f.name then
           (((fn.params.zip sigH.1).zip (f.sig.1.zip ts)).zip own).map fun (((_, h), ty, t), ow) =>
             if TS.needsConvB st allTysB mirrorsB ty then passConv (ow || copy env ty) h
             else passKind (ow || copy env t) t
@@ -1149,34 +1168,29 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
             if passConv (ow || copy env ty) h == "owned" then s!"{safe p}: {h}"
             else if passConv (ow || copy env ty) h == "slice" then s!"{safe p}: &[{(h.drop 4).dropEnd 1}]" else s!"{safe p}: &{h}"
           else s!"{safe p}: {if passKind (ow || copy env t) t == "owned" then text data t else borrowed data t}"
-        -- with a host twin (proved, over arrays): a vector argument moves into an array (a
-        -- slice or a borrowed vector is copied), each argument goes as the twin takes it, and
-        -- the twin's array becomes the vector (no copy: nothing else holds it)
-        let twin : Option (String × List Bool) := (st.twins.lookup f.name).bind fun tw =>
-          (fns.lookup tw).map fun twN => (twN, (owns.lookup tw).getD [])
-        let ret := match twin with
-          | some (twN, twOwn) =>
-            let args : List String := (List.range fn.params.length).map fun i =>
+        -- with a host twin: a vector argument moves into an array (a slice is copied), each
+        -- other argument goes as the twin takes it, and the twin's array result becomes the
+        -- vector (no copy: nothing else holds it)
+        let (psH, ret, retH) : List String × String × String := match twin, twinPass with
+          | some (twN, twOwn, twTs, twR), some ks =>
+            let parts : List (String × String) := (List.range twTs.length).map fun i =>
               let p := safe fn.params[i]!
-              let ty := f.sig.1[i]!
-              let t := ts[i]!
-              let ow := own.getD i false
-              let twOw := twOwn.getD i false
-              if TS.needsConvB st allTysB mirrorsB ty then
-                let h := sigH.1[i]!
-                let v := match passConv (ow || copy env ty) h with
-                  | "owned" => s!"rt::Array::from({p})"
-                  | "slice" => s!"rt::Array::from({p}.to_vec())"
-                  | _ => s!"rt::Array::from({p}.clone())"
-                if twOw then v else "&" ++ v
-              else
-                let wOwned := passKind (ow || copy env t) t == "owned"
-                let tOwned := twOw || copy env t
-                if wOwned == tOwned then p else if wOwned then "&" ++ p else p ++ ".clone()"
-            let call := s!"{twN}({", ".intercalate args})"
-            if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"rt::into_vec({call})" else call
-          | none => ret
-        out := out ++ [[s!"pub fn {pubN}({", ".intercalate psH}) -> {sigH.2} \{", s!"    {ret}", "}"]]
+              let tw := twTs[i]!
+              match tw, ks[i]! with
+              | .arr e, "owned" =>
+                (s!"{p}: Vec<{text data e}>", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p})")
+              | .arr e, _ =>
+                (s!"{p}: &[{text data e}]", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p}.to_vec())")
+              | _, k =>
+                let tOwned := twOwn.getD i false || copy env tw
+                let arg := if (k == "owned") == tOwned then p else if k == "owned" then "&" ++ p else p ++ ".to_owned()"
+                (s!"{p}: {if k == "owned" then text data tw else borrowed data tw}", arg)
+            let call := s!"{twN}({", ".intercalate (parts.map (·.2))})"
+            match twR with
+            | .arr e => (parts.map (·.1), s!"rt::into_vec({call})", s!"Vec<{text data e}>")
+            | _ => (parts.map (·.1), call, text data twR)
+          | _, _ => (psH, ret, sigH.2)
+        out := out ++ [[s!"pub fn {pubN}({", ".intercalate psH}) -> {retH} \{", s!"    {ret}", "}"]]
     | .error e => throwError "{f.name}: {e}"
   -- prune converters nothing references (warnings are errors here)
   let corpusB := "\n".intercalate (((ds.filter (!·.isEmpty)).flatten) ++ out.flatten)

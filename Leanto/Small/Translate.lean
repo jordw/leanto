@@ -658,6 +658,9 @@ structure St where
   /-- Host twins (gen's `hostTwins`): an exported function whose signature has lists, by
   its name, and the name of its twin over arrays, which its printed wrapper calls. -/
   twins : List (String × String) := []
+  /-- Types of the user's with a host twin (which prints under their name): the printers
+  print no mirror of their own for them. -/
+  twinTypes : List Name := []
 
 abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)

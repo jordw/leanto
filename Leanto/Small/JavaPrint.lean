@@ -818,10 +818,12 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let allTysB := TS.walkTysB st expSigTysB
   let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
   -- Except is not mirrored: its generic records hold host values as well as core ones
-  let mirrorsB := mirrorsB0 ++ ((TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).filter (· != ``Except)).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ ((TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).filter (· != ``Except)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -837,7 +839,8 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
   types := types.filter (!st.omitTypes.contains ·)
-  let typeNames := types.toList.map fun c => typeName c.getString!
+  -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
+  let typeNames := (types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!
   distinct "types" ([outer] ++ typeNames)
   let mut hidden := []
   for c in types do
@@ -851,7 +854,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let ds ← types.toList.mapM fun c => do
     let d ← declType m st data c mirrorNamesB
     if d.isEmpty then return d
-    let md ← if mirrorNamesB.contains c then declType m st data c mirrorNamesB true else pure []
+    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType m st data c mirrorNamesB true else pure []
     return comment (← TS.docOf c) ++ d ++ md
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
@@ -865,14 +868,24 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let pub := (st.fns.toList.filter isRoot).map fun f => (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!)
   let shared := pubPlain.filter fun (f, _) => calls.contains f
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome || wrappedB.contains f then (f, freeName (keywords ++ fns.map (·.2)) (n ++ "Unchecked")) else (f, n)
-  let convLinesB := convDeclsJava st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsJava st allTysB mirrorsB
+  let convLinesB := convDeclsJava st allTysB mirrorsB (TS.untwinnedSigTys st isExpB) ++ mirrorConvDeclsJava st allTysB (TS.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   let mut numbers : List String := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
-    let sigH ← lambdaTelescope f.lean fun xs b => do
-      let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
-      return (ps, ← javaHostType m false mirrorNamesB (← inferType b))
+    -- the public signature: with a host twin, the twin's (a top-level array a `java.util.List`,
+    -- an array inside another type the runtime's `Rt.Array`, which is one)
+    let twinF := (st.twins.lookup f.name).bind fun tw => st.fns.toList.find? (·.name == tw)
+    let sigH ← match twinF with
+      | some tf => lambdaTelescope tf.lean fun xs b => do
+        let top (t : Expr) : MetaM String := do
+          let t ← whnfR t
+          if t.isAppOfArity ``Array 1 then return s!"List<{← javaType m true t.appArg! mirrorNamesB}>"
+          javaType m false t mirrorNamesB
+        return (← xs.toList.mapM fun x => do top (← inferType x), ← top (← inferType b))
+      | none => lambdaTelescope f.lean fun xs b => do
+        let ps ← xs.toList.mapM fun x => do javaHostType m false mirrorNamesB (← inferType x)
+        return (ps, ← javaHostType m false mirrorNamesB (← inferType b))
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "boolean", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns := fns ++ pub }
     let go : P (List (List String)) := do
       let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c
@@ -914,8 +927,9 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
             | _, _ => none
           let (conv, checksC, ret) : List String × List String × String := match twin with
             | some (twN, twTs) =>
-              -- each argument, its twin's type, and whether it is copied into an array
-              let arr : List (String × Ty × Bool) := (ps.zip (f.sig.1.zip twTs)).map fun (x : String × Ty × Ty) => (x.1, x.2.2, x.2.1 != x.2.2)
+              -- each argument, its twin's type, and whether it is copied into an array (only an array is)
+              let arr : List (String × Ty × Bool) := (ps.zip twTs).map fun (x : String × Ty) =>
+                (x.1, x.2, match x.2 with | .arr _ => true | _ => false)
               let nm (a : String × Ty × Bool) : String := bif a.2.2 then a.1 ++ "_" else a.1
               let convT : List String := arr.flatMap fun (a : String × Ty × Bool) =>
                 bif a.2.2 then

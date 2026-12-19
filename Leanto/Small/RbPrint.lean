@@ -638,10 +638,12 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TS.walkTysB st expSigTysB
   let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
-  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 expSigTysB).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
@@ -656,7 +658,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let ds ← (types.toList.filter (!st.omitTypes.contains ·)).mapM fun c => do
     let (d, ns) ← declType st modName data c mirrorNamesB
     if d.isEmpty then return (d, ns)
-    let md := if mirrorNamesB.contains c then
+    let md := if mirrorNamesB.contains c && !st.twinTypes.contains c then
       ((st.types.find? (·.lean.isAppOf c)).map fun ti => (mirrorDeclRb st ti, [shortRbB ti.label])).getD ([], [])
       else ([], [])
     return (comment (← TS.docOf c) ++ d ++ md.1, ns ++ md.2)
@@ -674,7 +676,7 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
     acc ++ [(f.name, freeName (reserved ++ fns.map (·.2) ++ acc.map (·.2)) (fieldName f.name))]) []
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("unchecked_" ++ n)) else (f, n)
   let mut shown : List (List String) := []
-  let convLinesB := convDeclsRb st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsRb st allTysB mirrorsB
+  let convLinesB := convDeclsRb st allTysB mirrorsB (TS.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRb st allTysB (TS.untwinnedMirrors st mirrorsB)
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name

@@ -613,6 +613,18 @@ def mirrorConvDeclB (st : St) (all : List Ty) (mirrors : List String) (l : Strin
        (s!"__{nm}ToHost", s!"function __{nm}ToHost(v: {nm}Core): {nm} \{\n  switch (v.tag) \{\n{fc}\n    default: throw new Error(\"bad tag\");\n  }\n}\n")]
     | _ => []
 
+/-- The exported functions' signature types that keep a printed conversion: those of the
+functions without a host twin (a twin's wrapper converts nothing). -/
+def untwinnedSigTys (st : St) (isExp : Fn → Bool) : List Ty :=
+  (st.fns.toList.filter fun f => isExp f && (st.twins.lookup f.name).isNone).flatMap fun f => f.sig.1 ++ [f.sig.2]
+
+/-- The mirrored types that keep printed converters: those without a host twin. -/
+def untwinnedMirrors (st : St) (mirrors : List String) : List String :=
+  mirrors.filter fun l =>
+    match (tyInfoOfB st l).bind (·.lean.getAppFn.constName?) with
+    | some c => !st.twinTypes.contains c
+    | none => true
+
 def mirrorConvDeclsB (st : St) (all : List Ty) (mirrors : List String) : List (String × String) :=
   mirrors.flatMap (mirrorConvDeclB st all mirrors)
 
@@ -636,10 +648,12 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   let expSigTys : List Ty := st.fns.toList.filter isExp |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := walkTysB st expSigTys
   let mirrorsB0 := mirrorLabelsB st allTysB expSigTys
-  let mirrorsB := mirrorsB0 ++ (mirrorBaseConstsB st allTysB mirrorsB0 expSigTys).map (·.toString)
+  let mirrorsB := mirrorsB0 ++ (mirrorBaseConstsB st allTysB mirrorsB0 (untwinnedSigTys st isExp)).map (·.toString)
   let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
     ((tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
     ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
   let wrappedB : List String := (st.fns.toList.filter fun f =>
     isExp f && (f.sig.1 ++ [f.sig.2]).any (needsConvB st allTysB mirrorsB)).map (·.name)
   let coreRenamesB : List (String × String) := wrappedB.foldl (fun acc w =>
@@ -663,10 +677,10 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   for c in types.filter (!st.omitTypes.contains ·) do
     let d ← declType st c mirrorNamesB
     unless d.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ d ++ "\n"
-    if mirrorNamesB.contains c then
+    if mirrorNamesB.contains c && !st.twinTypes.contains c then
       let md ← declType st c mirrorNamesB true
       unless md.isEmpty do out := out ++ above (starDoc (← docOf c)) ++ md ++ "\n"
-  let convEntriesB := convDeclsB st allTysB mirrorsB expSigTys ++ mirrorConvDeclsB st allTysB mirrorsB
+  let convEntriesB := convDeclsB st allTysB mirrorsB (untwinnedSigTys st isExp) ++ mirrorConvDeclsB st allTysB (untwinnedMirrors st mirrorsB)
   let texts ← st.types.toList.mapM fun t => return (t.label, ← tsType t.lean mirrorNamesB)
   let rec deep (n : Nat) (t : Ty) : Bool :=
     match n, t with

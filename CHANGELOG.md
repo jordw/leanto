@@ -88,15 +88,26 @@ tested-only output. Regenerate every generated tree and review the diff.
   function behind the boundary are internal — do not call them.
   `Map`/`Set` values keep their runtime types, and lists inside map keys
   or values are not converted.
-- **Boundary wrappers are proved where lists are at the top of a
-  signature** (a `List` parameter or result whose elements hold no list):
-  gen adds a Lean twin over arrays and proves it with the rest; the
-  wrapper calls it. Outside the proof stay `Rt.Array.copyOf` (Java: one
-  copy of a `List` argument, none for an `Rt.Array`) and
-  `rt::Array::from` / `rt::into_vec` (Rust: a `Vec` moves in and out
-  without a copy). Java now returns an immutable `List` (`Rt.Array`)
-  where it returned an `ArrayList`. A signature with a record that holds
-  lists keeps the printed conversion, outside the proof.
+- **Boundary wrappers are proved.** For each exported function whose
+  signature holds lists, gen adds a Lean twin over arrays and proves it
+  with the rest; the wrapper calls it. Each of your types that holds a
+  list (in a field, or through another type) gets a twin type with
+  arrays, and the conversions both ways, also in Lean and proved; the
+  twin prints under the type's name, the core type as `<Name>Core`.
+  Outside the proof stay `Rt.Array.copyOf` (Java: one copy of a top-level
+  `List` argument, none for an `Rt.Array`) and `rt::Array::from` /
+  `rt::into_vec` (Rust: a top-level `Vec` moves in and out without a
+  copy). What changes for callers:
+  - Java: a list field of a record, and a list inside another type (an
+    `Option`, a pair), is an `Rt.Array` (a `java.util.List`: build one
+    with `Rt.Array.of` or `Rt.Array.copyOf`); a returned list is an
+    immutable `Rt.Array` where it was an `ArrayList`.
+  - Rust: such a field or nested list is an `rt::Array` (`.into()` from a
+    `Vec`).
+  - Python: a list field must be a `tuple`, as for arguments.
+  - A function whose twin can't be made (a recursive or indexed type
+    holding lists) is refused when it uses a type that has one; else it
+    keeps the printed conversion, outside the proof.
 - **Refused now, accepted or only warned about in 0.7.3** (gen names the
   place and the fix): `Float` in an exported signature (use `Nat`/`Int`);
   `Std.HashMap`/`HashSet` and friends (use `Leanto.Map`/`Leanto.Set`);
