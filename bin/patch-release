@@ -12,11 +12,12 @@
 #
 #   <version>    X.Y.Z: a patch of the latest v* tag (same X.Y, larger Z)
 #   <commit>...  the commits on main to cherry-pick, in order
-#   --dry-run    everything that is local: the cut, the picks, the bump,
-#                the commit, bin/test --update, and a merge of the branch into
-#                main that is aborted. Pushes nothing, waits for nothing, tags
-#                nothing, asks nobody. It leaves the local branch
-#                release-<version> for inspection.
+#   --dry-run    only the local steps: the cut, the picks, the bump, the
+#                commit, and a merge of the branch into main that is aborted.
+#                It skips update (bin/test --update) and everything remote,
+#                prints the steps it skipped and how to resume (--from
+#                update), and leaves the local branch release-<version> for
+#                inspection. Pushes nothing, waits for nothing, tags nothing.
 #   --from STEP  start at STEP, taking the earlier steps as done: for a rerun
 #                after a failure (the release branch must exist)
 #
@@ -183,7 +184,6 @@ s_update() {
 }
 
 s_push() {
-  if [ "$dry" = 1 ]; then note="dry run: would push release-$V (only that branch)"; return 0; fi
   git push -q -u origin "release-$V" || { echo "git push of release-$V failed" >&2; return 1; }
   [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/release-$V")" ] ||
     { echo "origin/release-$V is not HEAD after the push" >&2; return 1; }
@@ -192,7 +192,6 @@ s_push() {
 
 s_suite() {
   local sha id="" i url
-  if [ "$dry" = 1 ]; then note="dry run: would wait for the slow.yml suite on the pushed commit"; return 0; fi
   sha="$(git rev-parse HEAD)" || return 1
   for i in $(seq 1 20); do # 20 x 15 s: up to 5 minutes for the run to appear
     id="$(gh run list --workflow slow.yml --commit "$sha" --event push --json databaseId \
@@ -212,7 +211,6 @@ s_suite() {
 }
 
 s_tag() {
-  if [ "$dry" = 1 ]; then note="dry run: would tag $(git rev-parse --short HEAD) v$V and push the tag"; return 0; fi
   [ "$(gh run list --workflow slow.yml --commit "$(git rev-parse HEAD)" --event push --status success --json databaseId --jq length)" -gt 0 ] ||
     { echo "no passed slow.yml push run for HEAD: the tag would name an unverified commit" >&2; return 1; }
   if ! git rev-parse --verify -q "refs/tags/v$V" > /dev/null; then
@@ -226,7 +224,6 @@ s_tag() {
 
 s_watch() {
   local sha id="" i
-  if [ "$dry" = 1 ]; then note="dry run: would watch the release run for v$V"; return 0; fi
   sha="$(git rev-parse "v$V^{commit}")" || return 1
   for i in $(seq 1 60); do
     id="$(gh run list --workflow release.yml --event push --limit 50 \
@@ -245,7 +242,6 @@ s_watch() {
 }
 
 s_verify() {
-  if [ "$dry" = 1 ]; then note="dry run: would verify the $V release from its tag"; return 0; fi
   if ! bin/dev bin/verify-release --strict "$V" > "$logdir/verify.log" 2>&1; then
     tail -n 40 "$logdir/verify.log" >&2
     echo "bin/verify-release failed: the full log is $logdir/verify.log" >&2; return 1
@@ -293,9 +289,16 @@ run() { # run <step>: a step before --from is skipped; a failure ends the script
 if [ "$from_i" -gt "$(idx cut)" ] && [ "$from_i" -lt "$(idx merge)" ]; then
   git switch -q "release-$V" || { echo "bin/patch-release: --from $from needs release-$V, which does not exist" >&2; exit 2; }
 fi
-for s in $STEPS; do run "$s"; done
+for s in $STEPS; do
+  case "$dry:$s" in
+    1:update|1:push|1:suite|1:tag|1:watch|1:verify)
+      printf 'patch-release: %-9s skipped (dry run)\n' "$s"; continue ;;
+  esac
+  run "$s"
+done
 
 if [ "$dry" = 1 ]; then
+  echo "patch-release: resume with: bin/patch-release --from update $V ${commits[*]}"
   echo "patch-release: dry run done: nothing pushed, waited for, tagged, watched or verified. Left: the local branch release-$V (git switch main && git branch -D release-$V to discard it)."
 else
   echo "patch-release: $V released: tag v$V, its suite and release run passed, every install checked; main has the merge, to be pushed (pushing main runs the suite)."
