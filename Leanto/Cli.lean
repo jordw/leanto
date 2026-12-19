@@ -4,6 +4,7 @@ import Leanto.Eval
 import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
+import Leanto.SchemaCmd
 
 /-!
 # The `leanto` command line
@@ -36,9 +37,14 @@ def usage : String :=
                                                   run a trace a host recorded through the Lean
                                                   workflow; report the first step that differs
                                                   (exit 1), or that it agrees (exit 0)
+       leanto schema diff <old.json> <new.json>  incompatible changes exit 1, additions exit 0
+       leanto api <schema.json>                   each operation's inputs, output, guarantees, targets
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
                                                   print <expr>'s value as JSON, applied to arguments
                                                   decoded from the files (- is stdin)
+       leanto models [check|update] [Model...]  the model convention (leanto.toml): list, check or
+                                                  update every model (leanto models --help)
+       leanto model new <Name>                  a new model folder, its lakefile entry, generated
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -171,7 +177,11 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
       let os := os.filter (· != o)
       if os.isEmpty then none else some (p, os)
   let line (p : String) : String :=
-    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++ owner.toList
+    -- the owner joins only the files this run writes; a preserved file
+    -- keeps the modules it was written for (else owners accumulate and
+    -- repeated/multi-model gens are not idempotent)
+    let os := ((others.find? (·.1 == p)).map (·.2)).getD [] ++
+      (if paths.contains p then owner.toList else [])
     if os.isEmpty then p else s!"{p}\t{" ".intercalate os}"
   -- Every target is checked before anything changes, so a refusal leaves `out`
   -- as it was (no stale file removed, no file half-written).
@@ -268,12 +278,12 @@ partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Nam
 
 /-! ## Contracted exports: `leanto contract`, `gen --proofs` (Leanto/Contract.lean) -/
 
-/-- The contracts of the public functions of `mods` (what `mod` lowered
-to): the specs of `o.proofs` that mention each, with their proofs checked as
+/-- The contracts of the public functions `fnsSrc` of `mod` (each with its
+source): the specs of `o.proofs` that mention each, with their proofs checked as
 `leanto check` does. `.error` (exit code 1, the problems printed) when a
 listed spec has no proof, a `sorry` or a non-standard axiom. -/
-unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : ContractOptions) :
-    IO (Except UInt32 (Array Leanto.Contract.FnContract)) := do
+unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : ContractOptions) :
+    IO (Except UInt32 (Array Leanto.Contract.FnContract × Std.HashMap String String)) := do
   let root? ← rootRef.get
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
@@ -292,13 +302,13 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : Contra
         let env ← importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
         proofsEnvCache.set (some (want, env))
         pure env
-  let fns : Std.HashSet Name := mods.foldl (init := {}) fun s m =>
-    m.fns.foldl (fun s f => if f.exported then s.insert f.name else s) s
-  let (a, refined) ← runCore env do
+  let fns : Std.HashSet Name := fnsSrc.foldl (init := {}) fun s (f, _) => s.insert f
+  let (a, refined, constants) ← runCore env do
     let r ← Leanto.Specs.check proofMods.contains proofMods.contains
     let a ← Leanto.Contract.analyze r fns proofMods.contains
     let refined ← (Leanto.Contract.refinedParams fns.toArray).run'
-    pure (a, refined)
+    let constants ← (Leanto.Contract.constantFns fns.toArray).run'
+    pure (a, refined, constants)
   -- warnings (Leanto.Vacuous): a proved spec that says nothing; never a failure
   for w in a.warnings do IO.eprintln w
   unless a.problems.isEmpty do
@@ -308,28 +318,49 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : Contra
   -- assumption kits a spec's statement uses, join `refs` and `explored` here
   let (exps, notes) := Leanto.ExploreRecord.explored env fns recs.fresh
   for n in notes do IO.eprintln n
-  return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps))
+  -- each spec's doc comment, as `leanto summary` reports it (for `--emit-schema`'s guarantees)
+  let specNames := (a.refs.map (·.2.name)).toList.eraseDups
+  let docs ← runCore env do
+    let mut out : Std.HashMap String String := {}
+    for n in specNames do
+      let flat (d : String) : String :=
+        " ".intercalate ((d.trimAscii.toString.splitOn "\n").map fun l => l.trimAscii.toString)
+      let doc := ((← findDocString? (← getEnv) n.toName).map flat).getD ""
+      out := out.insert n doc
+    pure out
+  return .ok (Leanto.Contract.build fnsSrc a.refs refined (explored := Leanto.ExploreRecord.byFunction exps) constants, docs)
 
 /-- `--require-spec`: the public functions that do not meet the gate, as an
 error text, or `none`. `=all` also names each spec of such a function that is
 not a proof (tested only, proved under assumptions, or vacuous). -/
-def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOptions) : Option String :=
+def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : ContractOptions)
+    (model : String := "") : Option String :=
   o.requireSpec.bind fun gate =>
     let bad := Leanto.Contract.lacking cs gate
     if bad.isEmpty then none else
       let src (c : Leanto.Contract.FnContract) := if c.source.isEmpty then "" else s!" ({c.source})"
+      -- how to fix it, under the model convention (`model` is the model's
+      -- folder path, e.g. `Placement`): a spec in its Spec.lean, a proof in
+      -- its Proof.lean
+      let fix (c : Leanto.Contract.FnContract) : String :=
+        if model.isEmpty then "" else
+          let specs := (c.specs.filter (·.position == .result)).map (·.name)
+          if specs.isEmpty then
+            s!"    add a spec in {model}/Spec.lean and its proof in {model}/Proof.lean\n"
+          else
+            s!"    prove {", ".intercalate specs.toList} in {model}/Proof.lean\n"
       match gate with
       | .all =>
         some <| s!"error: --require-spec=all: {bad.size} public function(s) not meeting it (every spec proved):\n" ++
           String.join (bad.toList.map fun c =>
             s!"  {c.fn}{src c}: {c.statusLabel}\n" ++
             String.join ((c.specs.filter (!·.isProof)).toList.map fun s =>
-              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n"))
+              s!"    {s.name} ({s.file}{if s.line == 0 then "" else s!":{s.line}"}): {s.statusText}\n") ++ fix c)
       | _ =>
         let any := gate == .any
         let need := if any then "a spec (proved, or tested only)" else "a proved spec"
         some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
-          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n")
+          String.join (bad.toList.map fun c => s!"  {c.fn}{src c}: {c.statusLabel}\n" ++ fix c)
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
 ones already in `out`. Prints each stale block's first differing line. A
@@ -345,9 +376,9 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
       | some .file => IO.FS.readFile file
       | _ => pure ""
   for (path, text) in files do
-    let fresh := Leanto.Backend.Common.contractBlocks text
+    let fresh := Leanto.Contract.contractBlocks text
     if fresh.isEmpty then
-      let old := Leanto.Backend.Common.contractBlocks (← committedText path)
+      let old := Leanto.Contract.contractBlocks (← committedText path)
       unless old.isEmpty do
         stale := stale + 1
         IO.eprintln s!"{out / path}: stale contract block(s): {old.length} committed, none generated now"
@@ -358,7 +389,7 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
     let committed ← match ← entryType? file with
       | some .file => IO.FS.readFile file
       | _ => pure ""
-    let old := Leanto.Backend.Common.contractBlocks committed
+    let old := Leanto.Contract.contractBlocks committed
     if old == fresh then continue
     stale := stale + 1
     IO.eprintln s!"{file}: stale contract block(s): {old.length} committed, {fresh.length} generated now"
@@ -375,7 +406,7 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) (ow
     let paths := files.map (·.1)
     for (p, os) in (← IO.FS.lines manifest).map manifestEntry do
       if p.isEmpty || paths.contains p || (owner.isSome && os.any (some · != owner)) then continue
-      let old := Leanto.Backend.Common.contractBlocks (← try committedText p catch _ => pure "")
+      let old := Leanto.Contract.contractBlocks (← try committedText p catch _ => pure "")
       unless old.isEmpty do
         stale := stale + 1
         IO.eprintln s!"{out / p}: no longer generated, but has {old.length} contract block(s)"
@@ -557,7 +588,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
           match ← replayFn env wf with
           | .ok f => fns := fns.insert wf f; pure f
           | .error e => IO.eprintln s!"{label}: {e}"; return 2
-      -- `--workflow` overrides the trace's field (docs/workflows.md): replay
+      -- `--workflow` overrides the trace's field ): replay
       -- checks the name the trace gives, so give it the overriding one
       let trace := match wfOpt, trace with
         | some w, .obj _ => trace.setObjVal! "workflow" (.str w.toString)
@@ -570,7 +601,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
       | .invalid _ => code := 2
   return code
 
-/-! ## Running a Lean program (`leanto eval`, `leanto vectors`): timeouts and honest deaths -/
+/-! ## Running a Lean program (`leanto eval`): timeouts and honest deaths -/
 
 /-- What a child Lean program did: the UInt32 Lean's `wait`/`tryWait`
 returns for it, what it printed, and whether the timeout killed it.
@@ -727,13 +758,6 @@ unsafe def eval : List String → IO UInt32
     return 1
   | _ => do IO.eprintln usage; return 2
 
-/-! ## `leanto vectors`: conformance vectors for the exported functions
-
-Leanto/Vectors/Plan.lean says what can be drawn from and writes the Lean
-program; Leanto/Vectors.lean is its generators; Leanto/Backend/TSVectors.lean
-the TypeScript replay test. The program runs under `lean --run`, as
-`leanto eval` runs its own (`evalProgram`). -/
-
 unsafe def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
@@ -746,6 +770,8 @@ unsafe def run : List String → IO UInt32
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
+  | "schema" :: "diff" :: rest => Leanto.SchemaCmd.diffCmd rest
+  | "api" :: rest => Leanto.SchemaCmd.apiCmd rest
   | _ => do
     IO.eprintln usage
     return 2
@@ -757,13 +783,14 @@ matcher info, instances), which Lean allows only after
 declarations of the imported modules. So leanto runs the host project's
 initializers, as `lean` and `lake build` do: run it only on projects whose
 code you would build (SECURITY.md, "Running leanto on a project"). -/
-unsafe def main (gen : List String → IO UInt32) (args : List String) : IO UInt32 := do
+unsafe def main (gen models : List String → IO UInt32) (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
-  | "--root" :: dir :: rest => rootRef.set (some dir); main gen rest
+  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models rest
   | "gen" :: _ => gen args
+  | "models" :: _ | "model" :: _ => models args
   | _ => run args
 
 end Leanto.Cli

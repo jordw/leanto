@@ -1,7 +1,9 @@
-# The long checks, off the push path (CONTRIBUTING.md, "CI"): pushes are
-# checked by the verification stamp (test.yml, about a minute); this runs the
-# real thing on main, so a mistaken or dishonest stamp is caught within a day.
-# Nothing here blocks a push.
+# Where every proof is checked (CONTRIBUTING.md, "CI"): the full suite
+# (bin/test --verify: a build job, then one job per lane) runs on every push
+# to main and release-* branches, nightly, and by hand; the weekly release
+# checks run here too. Nothing here blocks a push: a red run on main is fixed
+# with a new commit.
+#   push      the full suite, on every push to main and release-* branches
 #   nightly   the full suite (bin/test: a build job, then one job per lane)
 #   weekly    the release rehearsal (job release) and the latest published
 #             release tag installed (job release-tags, bin/verify-release)
@@ -18,6 +20,8 @@
 # stall fails with the step's name instead of running to GitHub's 6 hours.
 name: slow
 on:
+  push:
+    branches: [main, "release-*"]
   schedule:
     - cron: "41 3 * * *"   # nightly, 03:41 UTC: the suite
     - cron: "41 4 * * 0"   # Sundays, 04:41 UTC: the release checks
@@ -26,7 +30,7 @@ on:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, release, release-tags, nightly, weekly, all]
+        options: [suite, release, release-tags, fuzz, nightly, weekly, all]
         default: suite
       version:
         description: "release-tags: version X.Y.Z (empty: latest vX.Y.Z release tag)"
@@ -36,8 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what }}
-  cancel-in-progress: false
+  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   LEANTO_DEV_IMAGE: leanto-dev:ci
@@ -49,7 +53,7 @@ jobs:
   # arm build (a tag's run reads only its own and the default branch's
   # caches; the x64 cache is the build job's, below). Seconds when current.
   image-arm:
-    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all"]'), inputs.what)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -64,16 +68,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=dev-ubuntu-24.04-arm
 
   build:
-    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
     runs-on: ubuntu-latest
     # a cold Lake build (new toolchain, no cache) is the long case
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: The stamp this commit claims (bin/stamp check)
-        run: |
-          { echo '### The verification stamp under test'; echo '```'
-            bin/stamp check 2>&1 || true; cat .verified 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         timeout-minutes: 20
@@ -94,11 +94,11 @@ jobs:
             dev/.lake
           key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-      - run: bin/test --lang build
+      - run: bin/test --verify --lang build
         timeout-minutes: 45
       # what the lane jobs start from (tar keeps the times Lake compares;
       # .lake/vectors.key lets them reuse the vectors)
-      - run: tar -cf lake-build.tar .lake/build dev/.lake .lake/*-new
+      - run: tar -cf lake-build.tar .lake/build dev/.lake .lake/*-new .lake/vectors
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         timeout-minutes: 10
         with:
@@ -115,15 +115,18 @@ jobs:
   lane:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         # tests/lanes/<lane>.sh
-        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init]
+        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, checks]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # the tags too: init's upgrade suite unpacks the previous release
+          fetch-depth: 0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         timeout-minutes: 10
@@ -133,7 +136,7 @@ jobs:
           load: true
           cache-from: type=gha
       # (a stalled download of this ~700 MB artifact once held a job until
-      # its timeout: docs/findings.md, 2026-12-06)
+      # its timeout)
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
@@ -152,35 +155,31 @@ jobs:
           restore-keys: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       # build again only regenerates this lane's language (Lake finds
       # everything built, the vectors are current); the build job ran its checks
-      - run: bin/test --full --no-build-checks --lang ${{ matrix.lane }}
-        timeout-minutes: 20
+      # every proof checked by the kernel: apps takes about 20 minutes here
+      # with a cold cache
+      - run: bin/test --verify --full --lang ${{ matrix.lane }}
+        timeout-minutes: 50
         env:
-          LEANTO_LANE_TIMEOUT: "1080"
+          LEANTO_LANE_TIMEOUT: "2880"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: logs-${{ matrix.lane }}
           path: .lake/lanes/
 
-  # Did the suite agree with the stamp? A stamp that names this tree while a
-  # lane failed was mistaken (or the lane is flaky): say so loudly.
+  # The verdict on the suite: every job above must have succeeded.
   verdict:
     needs: [build, lane]
     if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - env:
           BUILD: ${{ needs.build.result }}
           LANES: ${{ needs.lane.result }}
         run: |
-          stamped=no; bin/stamp check > /dev/null 2>&1 && stamped=yes
-          echo "build: $BUILD; lanes: $LANES; stamp names this tree: $stamped"
+          echo "build: $BUILD; lanes: $LANES"
           if [ "$BUILD" = success ] && [ "$LANES" = success ]; then exit 0; fi
-          if [ $stamped = yes ]; then
-            echo "::error::The full suite failed on a commit whose .verified says it passed ($(sed -n 's/^date //p' .verified), $(sed -n 's/^machine //p' .verified)): a mistaken stamp or a flaky lane. Rerun bin/test on this commit locally."
-          fi
           exit 1
 
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---
@@ -207,29 +206,40 @@ jobs:
           cache-from: type=gha
       - run: bin/release
         timeout-minutes: 45
-      - name: dist/ holds exactly the files the release publishes (linux-x64)
-        timeout-minutes: 2
-        run: |
+      - name: Rehearse the tag-only release jobs locally (assemble/preflight/publish dry-run)
+        env:
+          REHEARSE_SKIP_RELEASE: "1"
+        timeout-minutes: 10
+        run: bash tests/release/rehearse.sh
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
-          want="leanto-$version-linux-x64.tar.gz leanto-x86_64-unknown-linux-gnu.tar.gz"
-          got="$(ls -A dist | LC_ALL=C sort | paste -sd' ' -)"
-          want="$(printf '%s\n' $want | LC_ALL=C sort | paste -sd' ' -)"
-          if [ "$got" != "$want" ]; then
-            echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          { echo "### Release rehearsal, leanto $version (no tag; nothing published)"
-            echo '```'; (cd dist && sha256sum ./*); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: The packed binary says the version (leanto --version, on this runner)
-        timeout-minutes: 3
-        run: |
-          tar -xzf "dist/leanto-$VERSION-linux-x64.tar.gz" -C "$RUNNER_TEMP"
-          got="$("$RUNNER_TEMP/leanto-$VERSION-linux-x64/bin/leanto" --version)"
+          tar -xzf "dist/leanto-$version-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+          got="$("$RUNNER_TEMP/leanto-$version-linux-x64/bin/leanto" --version)"
           echo "$got"
-          case "$got" in "leanto $VERSION "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $VERSION" >&2; exit 1 ;; esac
+          case "$got" in "leanto $version "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $version" >&2; exit 1 ;; esac
+          { echo "### Release rehearsal, leanto $version (no tag; nothing published)"
+            (cd dist && sha256sum ./*); } >> "$GITHUB_STEP_SUMMARY"
       - name: A fresh host fetches the build archive instead of compiling leanto
         timeout-minutes: 15
         run: bin/dev tests/release/fetch-archive.sh dist/leanto-x86_64-unknown-linux-gnu.tar.gz
+
+  # --- differential fuzz (weekly): random inputs, Lean eval answers vs
+  # generated code in all six languages (tests/fuzz/run.sh, seed pinned) ---
+  fuzz:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["fuzz","weekly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - run: bin/dev bash tests/fuzz/run.sh
+        timeout-minutes: 25
 
   # --- a published release, installed from its real tag ---
   # The weekly install check for the latest release: bin/verify-release on the

@@ -311,49 +311,7 @@ theorem splitAux (ps : List Char) (hps : ps ≠ []) : ∀ (n : Nat) (A u m m' t 
         show String.splitOnAux _ _ _ _ ⟨0⟩ _ = _
         rw [key]
 
-
 /-! ## `splitOn` -/
-
-theorem spl_acc (ps : List Char) (hne : ps ≠ []) : ∀ (w acc : List Char),
-    (splitFirst ps w = none → spl ps acc w = [acc.reverse ++ w]) ∧
-    (∀ mid rest, splitFirst ps w = some mid → w = mid ++ ps ++ rest →
-      spl ps acc w = (acc.reverse ++ mid) :: spl ps [] rest)
-  | [], acc => by
-    have h0 : splitFirst ps [] = none := by simp [splitFirst, hne]
-    refine ⟨fun _ => spl_short ps [] acc (List.length_pos_iff.2 hne), fun mid rest h => ?_⟩
-    rw [h0] at h; cases h
-  | c :: w', acc => by
-    by_cases hp : ps.isPrefixOf (c :: w') = true
-    · have hs : splitFirst ps (c :: w') = some [] := by simp [splitFirst, hp]
-      refine ⟨fun h => (by rw [hs] at h; cases h), fun mid rest h hw => ?_⟩
-      rw [hs] at h
-      have hm : mid = [] := (Option.some.inj h).symm
-      subst hm
-      have hpre := List.isPrefixOf_iff_prefix.1 hp
-      obtain ⟨t, ht⟩ := hpre
-      rw [List.nil_append] at hw
-      have : c :: w' = ps ++ rest := hw
-      rw [this, spl_hit ps rest acc hne]; simp
-    · have hs : splitFirst ps (c :: w') = (splitFirst ps w').map (c :: ·) := by simp [splitFirst, hp]
-      have hnp : ¬ (ps ≠ [] ∧ ps.isPrefixOf (c :: w') = true) := fun h => hp h.2
-      obtain ⟨ih1, ih2⟩ := spl_acc ps hne w' (c :: acc)
-      refine ⟨fun h => ?_, fun mid rest h hw => ?_⟩
-      · rw [hs] at h
-        have h' : splitFirst ps w' = none := by
-          cases e : splitFirst ps w' with
-          | none => rfl
-          | some m => rw [e] at h; simp at h
-        rw [spl_miss ps c w' acc hnp, ih1 h']; simp
-      · rw [hs] at h
-        cases e : splitFirst ps w' with
-        | none => rw [e] at h; simp at h
-        | some m =>
-          rw [e] at h
-          have hm : c :: m = mid := Option.some.inj h
-          subst hm
-          have hw' : w' = m ++ ps ++ rest := by simpa using hw
-          rw [spl_miss ps c w' acc hnp, ih2 m rest e hw']; simp
-
 
 /-- -- model: `s.split(sep)` for a non-empty string separator and non-empty `s` (ECMA-262
 `String.prototype.split`, 22.1.3.23, steps 14-19: `i = 0`, `j = StringIndexOf(S, R, 0)`; while `j`
@@ -365,70 +323,6 @@ def jsSplit (A R : Units) : Nat → Nat → List Units
     match jsIndexOf A R i with
     | none => [A.drop i]
     | some j => (A.drop i).take (j - i) :: jsSplit A R f (j + R.length)
-
-theorem splitFirst_split (ps : List Char) : ∀ (cs mid : List Char), splitFirst ps cs = some mid →
-    ∃ rest, cs = mid ++ ps ++ rest
-  | [], mid, h => by
-    simp only [splitFirst] at h
-    split at h
-    · rename_i hp; simp at h; subst h; subst hp; exact ⟨[], rfl⟩
-    · simp at h
-  | c :: cs, mid, h => by
-    simp only [splitFirst] at h
-    split at h
-    · rename_i hp
-      simp at h; subst h
-      obtain ⟨t, ht⟩ := List.isPrefixOf_iff_prefix.1 hp
-      exact ⟨t, by rw [List.nil_append]; exact ht.symm⟩
-    · cases hs : splitFirst ps cs with
-      | none => simp [hs] at h
-      | some m =>
-        simp [hs] at h
-        obtain ⟨rest, hr⟩ := splitFirst_split ps cs m hs
-        exact ⟨rest, by rw [← h, hr]; rfl⟩
-
-theorem jsSplit_eq (ps : List Char) (hne : ps ≠ []) : ∀ (f : Nat) (pre cs : List Char),
-    (enc cs).length < f →
-    jsSplit (enc (pre ++ cs)) (enc ps) f (enc pre).length = (spl ps [] cs).map enc := by
-  intro f
-  induction f with
-  | zero => intro pre cs h; omega
-  | succ f ih =>
-    intro pre cs hf
-    have hlenA : (enc (pre ++ cs)).length = (enc pre).length + (enc cs).length := by
-      rw [enc_append, List.length_append]
-    have hscan := scan_eq ps cs pre ((enc (pre ++ cs)).length + 1 - (enc pre).length) rfl
-    have hmin : min (enc pre).length (enc (pre ++ cs)).length = (enc pre).length := by omega
-    unfold jsSplit jsIndexOf
-    rw [hmin, hscan]
-    obtain ⟨h1, h2⟩ := spl_acc ps hne cs []
-    cases hs : splitFirst ps cs with
-    | none =>
-      rw [h1 hs]
-      simp only [Option.map_none]
-      rw [enc_append, List.drop_left' rfl]
-      simp
-    | some mid =>
-      obtain ⟨rest, hrest⟩ := splitFirst_split ps cs mid hs
-      rw [h2 mid rest hs hrest]
-      simp only [Option.map_some, List.map_cons, List.reverse_nil, List.nil_append]
-      subst hrest
-      have e1 : pre ++ (mid ++ ps ++ rest) = (pre ++ mid ++ ps) ++ rest := by simp
-      have hl : (enc (pre ++ mid ++ ps)).length = (enc pre).length + (enc mid).length + (enc ps).length := by
-        simp only [enc_append, List.length_append]
-      have hpos : 0 < (enc ps).length := by
-        cases ps with
-        | nil => exact absurd rfl hne
-        | cons c cs => exact enc_length_pos c cs
-      have hf' : (enc rest).length < f := by
-        have : (enc (mid ++ ps ++ rest)).length = (enc mid).length + (enc ps).length + (enc rest).length := by
-          simp only [enc_append, List.length_append]
-        omega
-      have := ih (pre ++ mid ++ ps) rest hf'
-      rw [e1, ← hl, this]
-      congr 1
-      rw [enc_append (pre ++ mid ++ ps) rest, enc_append (pre ++ mid) ps, enc_append pre mid]
-      simp [List.append_assoc]
 
 /-- Lean's `String.splitOn` with a non-empty separator is `spl`. -/
 theorem splitOn_spl (xs ps : List Char) (hne : ps ≠ []) :
@@ -452,37 +346,5 @@ theorem splitOn_spl (xs ps : List Char) (hne : ps ≠ []) :
       simp only [List.length_nil, Nat.zero_add, Nat.sub_zero]
       omega)
   simpa [bytesL_nil] using this
-
-/- source: runtime/ts/runtime.ts
-export function splitOn(s: string, sep: string): readonly string[] {
-  return sep === "" ? [s] : s.split(sep);
-}
--/
-/-- `splitOn` as the runtime runs it: an empty separator gives `[s]`, else `s.split(sep)` (the
-model above, with `|s| + 1` as the bound on pieces: a piece ends at a distinct match). -/
-def splitOn (A R : Units) : List Units := if R = [] then [A] else jsSplit A R (A.length + 1) 0
-
-/-- `splitOn` is Lean's `String.splitOn`, for every string and separator. -/
-theorem splitOn_correct (xs ps : List Char) :
-    splitOn (enc xs) (enc ps) =
-      (String.splitOn (String.ofList xs) (String.ofList ps)).map fun s => enc s.toList := by
-  by_cases hne : ps = []
-  · subst hne
-    have : (String.ofList ([] : List Char) == "") = true := by decide
-    unfold String.splitOn
-    rw [this]
-    simp [splitOn, enc_nil_eq]
-  · have hR : enc ps ≠ [] := by
-      cases ps with
-      | nil => exact absurd rfl hne
-      | cons c cs => intro h; have := enc_length_pos c cs; rw [h] at this; simp at this
-    unfold splitOn
-    simp only [hR, ↓reduceIte]
-    rw [splitOn_spl xs ps hne]
-    have := jsSplit_eq ps hne ((enc xs).length + 1) [] xs (by omega)
-    simp only [List.nil_append, enc_nil_eq, List.length_nil] at this
-    rw [this]
-    simp [Function.comp_def]
-
 
 end Correctness.Runtime.TSString

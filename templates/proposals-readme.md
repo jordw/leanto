@@ -32,7 +32,8 @@ While this directory has no `.lean` module, the proposal set is empty
 and `check` passes over it. Changing, weakening, moving or deleting a
 spec in `Specs/` needs explicit human approval; drafting and proving
 here does not. If this project predates the `Proposals` library in
-`lakefile.toml`, add:
+`lakefile.toml`, rerunning `leanto init` adds it (once, keeping your
+specs and the rest of the lakefile); or add it by hand:
 
 ```toml
 [[lean_lib]]

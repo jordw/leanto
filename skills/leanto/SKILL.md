@@ -30,7 +30,31 @@ host, `npm run logic:gen`, `logic:gen-dev`, `logic:check` and
 `npm run -s logic:eval -- '<expr>' [...]` are the same commands.
 `<dir>/.leanto-init.json` records what `leanto init` wrote; rerunning init
 updates its own files, keeps yours, and never replaces your Lean sources,
-specs, proofs or proposals.
+specs, proofs or proposals. The host commands provision the pinned Lean
+toolchain themselves through `<dir>/bootstrap.sh` (cached in
+`$ELAN_HOME`): in a fresh clone, just run them. First use downloads
+elan and Lean; a terminal is asked for consent, and
+`LEANTO_BOOTSTRAP_YES=1` or `CI=true` counts as yes in agents and CI.
+Without consent a noninteractive run exits before downloading and
+prints the retry command — rerun exactly that. If it reports a failed
+download or checksum, fix the network (or set `ELAN_HOME`/`LEANTO_ELAN_TARBALL`
+mirrors) and rerun the same host command; a warm cache runs offline.
+
+## The model convention (new projects)
+
+A project set up by `leanto init` may instead use the model convention
+(`<dir>/leanto.toml`): each model is a folder — `<Model>/Api.lean` (its
+`@[leanto]` public API, in namespace `<prefix>.<Model>`), `Spec.lean`,
+`Proof.lean`, committed `schema.json` — and there are no top-level
+`Specs/`/`Proofs/`. Specs may import other models' Specs, proofs other
+models' Proofs. `bin/logic gen` is `leanto models update` and
+`bin/logic check` is `leanto models check`: build, check proofs,
+generate; check also fails if a schema or the generated code is stale.
+Every exported function needs a proved spec by default
+(`require-spec = "all"`, constants exempt); lowering it in
+`leanto.toml` needs a reason. A new model comes from
+`leanto model new <Name>` in `<dir>/`. In such a project the rules
+above apply per model folder (its `Spec.lean` is the approved specs).
 
 ## Ownership: proposals are drafts, Specs are approved
 
@@ -60,8 +84,7 @@ specs, proofs or proposals.
 - **Generation failures** (`gen`, exit 1, nothing written): leanto could
   not translate a function faithfully, or could not prove the generated
   code computes what the Lean says. The error names the Lean line and the
-  construct. Fix the Lean as the message says (for example the
-  workarounds in leanto's `docs/limitations.md`); never work around it in
+  construct. Fix the Lean as the message says; never work around it in
   host code. This is the *translation* proof, and it is unconditional:
   there is no tested-only output.
 - **Proof-checking failures** (`check`, and the build inside `gen`):

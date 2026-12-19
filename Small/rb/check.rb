@@ -48,11 +48,11 @@ same = ->(x) { x }
 two = [int, int]
 args = {
   "nats" => two, "ints" => two, "intConv" => two, "u8" => two, "u16" => two, "u32" => two, "u64" => two, "uConv" => two,
-  "strs" => [same, same], "initials" => [list], "text" => [same, same], "splits" => [same, same], "json" => [same],
-  "checked" => [nums, int], "depth" => [same], "narrow" => [int], "digits" => [same], "total" => [int], "shift" => [int], "arrs" => [ints, int, int],
-  "noNats" => [], "stockUp" => [list], "notes" => [list], "lists" => [nums, nums], "arrays" => [ints], "slices" => [ints, ints, int, int],
+  "strs" => [same, same], "initials" => [same], "text" => [same, same], "splits" => [same, same], "json" => [same],
+  "checked" => [ints, int], "depth" => [same], "narrow" => [int], "digits" => [same], "total" => [int], "shift" => [int], "arrs" => [ints, int, int],
+  "noNats" => [], "sumDown" => [int, int], "bigSum" => [], "mulN53" => [int, int], "addN53" => [int, int], "mulI53" => [int, int], "cmp53" => [int, int], "bigMap" => [], "bigFilter" => [], "bigFoldr" => [], "bigAppend" => [], "bigFlatMap" => [], "bigSumR" => [], "bigDblR" => [], "bigFilterR" => [], "bigIdsR" => [], "bigCountR" => [], "bigPickR" => [], "bigStock" => [int], "stockUp" => [same], "notes" => [same], "lists" => [ints, ints], "arrays" => [ints], "slices" => [ints, ints, int, int],
   "stock" => [map, same, int], "stockTotal" => [map], "tierPct" => [:to_sym.to_proc],
-  "subtotal" => [->(xs) { Rt.list(xs.map { |x| Cart::LineItem.new(x["sku"] || "", Integer(x["unitCents"]), Integer(x["qty"])) }) }]
+  "subtotal" => [->(xs) { xs.map { |x| Cart::LineItem.new(x["sku"] || "", Integer(x["unitCents"]), Integer(x["qty"])) } }]
 }
 churn = lambda do |k|
   m = Ops.no_stock
@@ -82,11 +82,31 @@ ops.each do |f, as, want|
 end
 puts "#{ops.length - bad} of #{ops.length} agree with Lean, #{ops.map(&:first).uniq.length} functions"
 
+# Lists fixture against Lean's answers (boundary wrappers are trusted code).
+raise "totalBag" unless Ops.total_bag(Ops::Bag.new([1, 2, 3], "x")) == 6
+raise "totalBag empty" unless Ops.total_bag(Ops::Bag.new([], "")) == 0
+_bag = Ops.bag_of([4, 5], "y")
+raise "bagOf" unless _bag.label == "y" && _bag.items == [4, 5]
+raise "shifted" unless Ops.shifted([[10, [1, 2]], [100, [3]]]) == [11, 12, 103]
+raise "shifted empty" unless Ops.shifted([]) == []
+raise "sumOpt" unless Ops.sum_opt([1, 2]) == 3 && Ops.sum_opt(nil) == 0
+raise "cmdSize login" unless Ops.cmd_size(Ops::Cmd::Login.new(["a", "b"])) == 2
+raise "cmdSize login none" unless Ops.cmd_size(Ops::Cmd::Login.new(nil)) == 0
+raise "cmdSize ping" unless Ops.cmd_size(Ops::Cmd::Ping.new) == 1
+raise "cmdSize store" unless Ops.cmd_size(Ops::Cmd::Store.new(Ops::Inner.new(["x", "y"], 2))) == 4
+raise "cmdOf 0" unless Ops.cmd_of(0).is_a?(Ops::Cmd::Ping)
+raise "cmdOf 5" unless Ops.cmd_of(5).is_a?(Ops::Cmd::Login) && Ops.cmd_of(5).sessions == ["a", "b"]
+_in = Ops.inner_of(["t"], 3)
+raise "innerOf" unless _in.tags == ["t"] && _in.n == 3
+_wc = Ops.wrap_cmd(Ops::Inner.new(["x"], 2))
+raise "wrapCmd" unless _wc.is_a?(Ops::Cmd::Store) && _wc.inner.tags == ["x"] && _wc.inner.n == 2
+raise "cmdTotal" unless Ops.cmd_total(Ops::Cmd::Ping.new) == 4
+
 ver = ->(s) { Semver.version_parse(s) }
 n2 = ->(m, f) { ->(a, b) { m.public_send(f, Integer(a), Integer(b)) } }
 s1 = ->(m, f) { ->(s) { m.public_send(f, s) } }
 i1 = ->(m, f) { ->(s) { m.public_send(f, Integer(s)) } }
-arr = ->(l) { Rt.array(l) }
+arr = ->(l) { l }  # what exported functions return is an Array
 samples = {
   "parse" => s1.(Money, :parse), "format" => i1.(Money, :format),
   "roundTrip" => ->(s) { (v = ver.(s)) && Semver.version_to_string(v) },
@@ -95,7 +115,7 @@ samples = {
   "fnv1a" => s1.(Flags, :fnv1a), "bucket" => ->(f, u) { Flags.bucket(f, u) }, "inRollout" => ->(f, u, p) { Flags.in_rollout(f, u, Integer(p)) },
   "convertCents" => n2.(Money, :convert_cents), "percentOf" => n2.(Money, :percent_of), "splitCharge" => n2.(Money, :split_charge),
   "chargeRemainder" => n2.(Money, :charge_remainder), "centsAdd" => n2.(Money, :cents_add), "roundDiv" => n2.(Money, :round_div),
-  "ledgerBalance" => ->(cs) { Money.ledger_balance(nums.(cs)) },
+  "ledgerBalance" => ->(cs) { Money.ledger_balance(ints.(cs)) },
   "fitsI8" => i1.(Validators, :fits_i8), "fitsI16" => i1.(Validators, :fits_i16), "fitsI32" => i1.(Validators, :fits_i32),
   "parseInt64" => s1.(Validators, :parse_int64), "parseI8" => s1.(Validators, :parse_i8), "parseI16" => s1.(Validators, :parse_i16),
   "parseI32" => s1.(Validators, :parse_i32), "wireCount" => s1.(Validators, :wire_count), "byteChecksum" => s1.(Validators, :byte_checksum),
@@ -113,7 +133,7 @@ samples = {
       else Orset::Op::Merge.new(Integer(a), Integer(b))
       end
     end
-    Orset.run(Integer(n), list.(ops)).map do |r|
+    Orset.run(Integer(n), ops).map do |r|
       s = r.state
       [arr.(Orset.elements(Orset.state_elements(s))), s.adds.tree&.size || 0, s.removed.tree&.size || 0, Orset.state_contains(s, "e3")]
     end
@@ -159,7 +179,8 @@ refused = [
   ["a", -> { Cart.tier_pct("basic") }], ["a", -> { Cart.tier_pct(:gold_) }], ["cents", -> { Money.format(1.5) }], ["cents", -> { Money.format(nil) }],
   ["s", -> { Money.parse(nil) }], ["s", -> { Money.parse("\xff") }], ["s", -> { Money.parse("a".b) }], ["seed", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 2**64, 1) }],
   ["steps", -> { Paxos.simulate(Paxos::Config.new(3, 0, 0), 1, -1) }], ["cfg", -> { Paxos.simulate(nil, 1, 1) }], ["Config#size", -> { Paxos::Config.new("3", 0, 0) }],
-  ["Ballot#node", -> { Paxos::Ballot.new(1, 2).with(node: -1) }], ["charges", -> { Money.ledger_balance([1, 2]) }], ["charges", -> { Money.ledger_balance(Rt.list([1, "2"])) }]
+  ["Ballot#node", -> { Paxos::Ballot.new(1, 2).with(node: -1) }], ["charges", -> { Money.ledger_balance(Rt.list([1, 2])) }], ["charges", -> { Money.ledger_balance([1, "2"]) }],
+  ["charges", -> { Money.ledger_balance(nil) }]
 ]
 refused.each do |place, f|
   f.call

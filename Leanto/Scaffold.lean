@@ -2,6 +2,7 @@ import Lean.Data.Json
 import Leanto.Host
 import Leanto.Backend.RubyConsts
 import Leanto.Backend.GoPaths
+import Leanto.ModelFiles
 
 /-!
 # `leanto init`: scaffold a Lean project for leanto in a host repository
@@ -56,6 +57,9 @@ def usage : String :=
   --go-module <path>           Go: generate a module of its own with this path (and a go.mod
                                in --out) instead of packages of the host's module (default
                                when go.mod is found: <its module path>/<out>, no go.mod)
+  --specs <lib>                the library holding your specs (default: detected
+                               from lakefile.toml, else Specs)
+  --proofs <lib>               the library holding their proofs (default: detected, else Proofs)
   --package <name>             Java: the generated classes' package (com.acme: com.acme.Logic;
                                default: pom.xml's groupId or build.gradle's group)
   --host <dir>                 the host project (default: the current directory, or its
@@ -65,7 +69,9 @@ def usage : String :=
   --leanto-path <dir>          require leanto from a local checkout instead (lakefile.toml
                                gets a path relative to itself, so it builds wherever that
                                layout exists; any absolute path draws a warning)
-  --no-build                   do not build, generate and check afterwards
+  --build                      also build, generate and check the project afterwards
+                               (init itself only writes files; `bin/logic gen` and
+                               `bin/logic check` do the rest, whenever you want)
   --force                      replace leanto's files that you changed (never your Lean
                                sources, specs or proofs)
 Run again at any time: it adds what is missing, updates what it wrote before, keeps
@@ -80,7 +86,14 @@ def tSpecs : String := include_str "../templates/Specs.lean"
 def tProofs : String := include_str "../templates/Proofs.lean"
 def tWorkflow : String := include_str "../templates/logic.yml"
 def tBinLogic : String := include_str "../templates/bin-logic"
+def tBootstrap : String := include_str "../templates/bootstrap.sh"
 def tAgents : String := include_str "../templates/agents.md"
+def tAgentsModels : String := include_str "../templates/agents-models.md"
+def tModelApi : String := include_str "../templates/ModelApi.lean"
+def tModelSpec : String := include_str "../templates/ModelSpec.lean"
+def tModelProof : String := include_str "../templates/ModelProof.lean"
+def tLeantoToml : String := include_str "../templates/leanto.toml"
+def tBinLogicModels : String := include_str "../templates/bin-logic-models"
 def tTsconfig : String := include_str "../templates/tsconfig.json"
 def tProposalsReadme : String := include_str "../templates/proposals-readme.md"
 /-- The skill, from its one canonical source in this repository
@@ -209,7 +222,18 @@ structure Config where
   goOld : Option String := none
   /-- Java: `leanto gen --package` (empty: none). -/
   javaPackage : String := ""
+  /-- The specs library and its directory (detected from the host's
+  lakefile, or `--specs`); scripts and `check`/`gen --proofs` name it
+  instead of assuming `Specs`. -/
+  specsLib : String := "Specs"
+  specsDir : String := "Specs"
+  /-- The proofs library and its directory (as `specsLib`). -/
+  proofsLib : String := "Proofs"
+  proofsDir : String := "Proofs"
   source : Source
+  /-- A new project gets the model convention (`leanto.toml`, one model
+  folder, `leanto models` scripts); an existing project keeps its layout. -/
+  convention : Bool := false
   force : Bool
   build : Bool
   /-- What the previous runs remembered. -/
@@ -245,33 +269,6 @@ def Config.genOpts (c : Config) : String :=
   else if c.lang == "java" && !c.javaPackage.isEmpty then s!" --package {c.javaPackage}"
   else ""
 
-/-- The commands, run from the host's root. Elan's bin directory goes last
-on PATH: `lake` is found right after init.sh installed elan, before a new
-shell has read ~/.profile, and a `lake` already on PATH still wins. `gen`
-builds the rules, specs and proofs and passes `--proofs Specs Proofs`;
-`gen-dev` (the rules only) is for while a proof is being reworked;
-`check` builds everything and checks drafts in `proposals/` too. -/
-def lakePath : String := "PATH=$PATH:$HOME/.elan/bin && "
-/-- Normal generation: build the rules, the approved specs and the proofs
-of both approved and proposed specs, then generate with
-`--proofs Specs Proofs`, so the approved specs land in the generated
-comments and a broken or missing proof fails the run. Proposals are
-deliberately not passed: a proved draft never appears as approved
-(`contractsFor` only counts specs whose module is one of the
-`--proofs` modules). -/
-def Config.genScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} Specs Proofs && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts} --proofs Specs Proofs"
-/-- Regeneration while a proof is being repaired: the rules only, no
-contract blocks. Never the committed output. -/
-def Config.genDevScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build {c.name} && lake exe {c.exe} gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts}"
-def Config.checkScript (c : Config) : String :=
-  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe {c.exe} check Specs proposals Proofs"
-/-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
-root (no `cd`, so file names are relative to it; elan is told the
-toolchain, which it would otherwise look for in the current directory). -/
-def Config.evalScript (c : Config) : String :=
-  s!"{lakePath}export ELAN_TOOLCHAIN=$(cat {shQuote c.dir}/lean-toolchain) && lake -d {shQuote c.dir} build -q {c.name} >&2 && lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {c.name}"
 /-- What the user types. -/
 def Config.gen (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:gen" else "bin/logic gen"
@@ -282,6 +279,52 @@ def Config.check (c : Config) : String :=
 def Config.eval (c : Config) : String :=
   if c.lang == "ts" then "npm run -s logic:eval --" else "bin/logic eval"
 
+/-- The commands, run from the host's root, through `<dir>/bootstrap.sh`:
+it puts the pinned toolchain's lake first (whatever else is on PATH),
+installing elan and Lean into `$ELAN_HOME` on first use (with consent:
+interactive, `LEANTO_BOOTSTRAP_YES=1`, or `CI=true`). `gen` builds the
+rules, specs and proofs and passes `--proofs Specs Proofs`, so the
+approved specs land in the generated comments and a broken or missing
+proof fails the run. Proposals are deliberately not passed: a proved
+draft never appears as approved (`contractsFor` only counts specs whose
+module is one of the `--proofs` modules). `gen-dev` (the rules only) is
+for while a proof is being reworked; `check` builds everything and
+checks drafts in `proposals/` too. `lake -d` keeps the caller's working
+directory, so `eval`'s file arguments stay relative to it and `--out`
+is host-relative. -/
+def Config.boot (c : Config) (hostCmd : String) : String :=
+  s!"LEANTO_HOST_COMMAND='{hostCmd}' sh {shQuote c.dir}/bootstrap.sh"
+/-- Normal generation: build the rules, the approved specs and the proofs
+of both approved and proposed specs, then generate with
+`--proofs Specs Proofs`. -/
+def Config.genScript (c : Config) : String :=
+  let b := c.boot c.gen
+  if c.convention then
+    s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} models update"
+  else
+    s!"{b} lake -d {shQuote c.dir} build {c.name} {c.specsLib} {c.proofsLib} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts} --proofs {c.specsLib} {c.proofsLib}"
+/-- Regeneration while a proof is being repaired: the rules only, no
+contract blocks. Never the committed output. -/
+def Config.genDevScript (c : Config) : String :=
+  let b := c.boot c.genDev
+  if c.convention then
+    s!"{b} lake -d {shQuote c.dir} build {c.name}.Api && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name}.Api --to {c.lang} --out {shQuote c.out}{c.genOpts}"
+  else
+    s!"{b} lake -d {shQuote c.dir} build {c.name} && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} gen {c.name} --to {c.lang} --out {shQuote c.out}{c.genOpts}"
+def Config.checkScript (c : Config) : String :=
+  let b := c.boot c.check
+  if c.convention then
+    s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} models check"
+  else
+    s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check {c.specsDir} proposals {c.proofsDir}"
+/-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
+root (no `cd`, so file names are relative to it; the bootstrap pins the
+toolchain by environment). Its build output goes to stderr, so stdout
+stays the JSON value. -/
+def Config.evalScript (c : Config) : String :=
+  let b := c.boot c.eval
+  let mod := if c.convention then c.name ++ ".Api" else c.name
+  s!"{b} lake -d {shQuote c.dir} build -q {c.name} >&2 && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} eval {mod}"
 def natType : String → String
   | "ts" => "`bigint`" | "rb" => "`Integer`" | "py" => "`int`"
   | "java" => "`BigInteger`" | "go" => "`rt.Nat`" | "rs" => "`Nat` (its runtime's big integer)"
@@ -293,14 +336,15 @@ def nat53Type : String → String
   | _ => "a 64-bit integer"
 
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` is a readonly array, a `List` is the runtime's linked list (`rt.List`). https://github.com/jordw/leanto/blob/main/docs/typescript.md"
+  | "ts" => "`Nat` and `Int` are `bigint`. Structures are readonly interfaces, an `Array` is a readonly array, a `List` is the runtime's linked list (`rt.List`)."
   | "rb" => "structures are records built with positional arguments (`LineItem.new(\"a\", 250, 3)`), functions are module functions (`Logic.subtotal(items)`), an `Array` is an Array."
   | "py" => "structures are frozen records with snake_case fields, an `Array` is a tuple."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; an `Array` is the language's own array or list."
 
 /-- Go: the import path of the root module's package. -/
 def Config.goImport (c : Config) : String :=
-  s!"{c.goModule}/{Leanto.Backend.Go.pkgDir c.name.toName}"
+  s!"{c.goModule}/{Leanto.Backend.Go.pkgDir c.name.toName}" ++
+    (if c.convention then "/api" else "")
 
 /-- Python: the generated package's import path. In a src layout
 (`src/<package>/`, no `src/__init__.py`) `src/` is not part of it. -/
@@ -319,11 +363,18 @@ def Config.notes (c : Config) (srcLayout : Bool) : String :=
     n ++ s!" The classes are in package `{c.javaPackage}` (`{c.javaPackage}.{c.name}`); {c.out}/ is a source root of the build, beside the hand-written src/main/java."
   else n
 
+def Config.tomlOpts (c : Config) : String :=
+  (if c.lang == "ts" && c.tsImports != "ts" then s!"ts-imports = \"{c.tsImports}\"\n" else "") ++
+  (if c.lang == "go" then s!"go-module = \"{c.goModule}\"\n" ++
+    (if c.goInHost then "no-go-mod = true\n" else "") else "") ++
+  (if c.lang == "java" && !c.javaPackage.isEmpty then s!"package = \"{c.javaPackage}\"\n" else "")
+
 def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
   [("name", c.name), ("dir", c.dir), ("out", c.out), ("lang", c.lang), ("exe", c.exe),
    ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
-   ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang),
+   ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
+   ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang), ("toml_opts", c.tomlOpts),
    ("lang_notes", c.notes srcLayout)]
 
 /-- `host/src` holds a src-layout package: `src/` with no `__init__.py`. -/
@@ -425,7 +476,9 @@ def snippet (c : Config) (rel key snippet : String) (insert : String → Option 
 
 /-! ## lakefile.toml -/
 
-def libNames (c : Config) : String := s!"[\"{c.name}\", \"Specs\", \"Proposals\", \"Proofs\"]"
+def libNames (c : Config) : String :=
+  if c.convention then s!"[\"{c.name}\"]"
+  else s!"[\"{c.name}\", \"{c.specsLib}\", \"Proposals\", \"{c.proofsLib}\"]"
 
 /-- Create `lakefile.toml`, or complete one that requires leanto but has
 no libraries yet (as `init.sh` writes it). -/
@@ -442,19 +495,79 @@ def lakefile (c : Config) : M Unit := do
   let old ← if created then pure (lakefileHeader pkg c.source) else IO.FS.readFile p
   if !(old.splitOn "name = \"leanto\"").length > 1 then
     keep rel "it does not require leanto"; return
-  if (old.splitOn s!"[[lean_lib]]\nname = \"{c.name}\"").length > 1 then
-    note "unchanged" rel; return
-  -- complete it: default targets (top-level, so after the `name = ` line)
-  -- and the libraries (appended)
+  -- an earlier run that did not find the host's own spec/proof
+  -- libraries wrote `Specs`/`Proofs` tables (and default targets) for
+  -- directories that do not exist; now that other libraries are chosen,
+  -- remove exactly what init wrote, and only while the directory is absent
+  let onDisk := old
+  let mut old := old
+  for (n, chosen) in [("Specs", c.specsLib), ("Proofs", c.proofsLib)] do
+    let block := s!"[[lean_lib]]\nname = \"{n}\"\nglobs = [\"{n}.+\"]\n"
+    let absent := !(← (c.host / c.dir / n).isDir) && !(← (c.host / c.dir / (n ++ ".lean")).pathExists)
+    if chosen != n && absent && (old.splitOn block).length == 2 then
+      old := (old.replace ("\n" ++ block) "").replace block ""
+      old := "\n".intercalate ((old.splitOn "\n").map fun l =>
+        if l.startsWith "defaultTargets" then (l.replace s!", \"{n}\"" "").replace s!"\"{n}\", " "" else l)
+      note "removed" s!"{c.dir}/lakefile.toml: the {n} library an earlier run added ({chosen} holds them)"
+  -- the libraries init wires, and the tables that declare them
+  let hasLib (n : String) := (old.splitOn s!"[[lean_lib]]\nname = \"{n}\"").length > 1
+  let libEntry (n dir : String) : List (String × String) :=
+    if hasLib n then [] else [(n, s!"[[lean_lib]]\nname = \"{n}\"\nglobs = [\"{dir}.+\"]\n")]
+  let wanted : List (String × String) :=
+    if c.convention then
+      [(c.name, Leanto.ModelFiles.lakeStanza c.name
+        [c.name ++ ".Api", c.name ++ ".Proof", c.name ++ ".Spec"])]
+    else
+      [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n")] ++
+      libEntry c.specsLib c.specsDir ++
+      [("Proposals", "[[lean_lib]]\nname = \"Proposals\"\nglobs = [\"proposals.+\"]\n")] ++
+      libEntry c.proofsLib c.proofsDir
+  let missing := wanted.filter fun (n, _) => !hasLib n
+  -- default targets: a single-line `defaultTargets = [...]` gains the
+  -- missing libraries (keeping the host's own entries and order); with
+  -- none, one is added after the package's `name = ` line (the first
+  -- one: the others are in tables). A multi-line array is left alone:
+  -- the libraries are still declared, buildable by name.
+  let quoted (l : String) : List String :=
+    (l.splitOn "\"").zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
   let lines := old.splitOn "\n"
-  -- after the package's own `name = ` (the first one: the others are in tables)
-  let lines := if lines.any (·.startsWith "defaultTargets") then lines
-    else match lines.findIdx? (·.startsWith "name = ") with
+  let lines := match lines.findIdx? (·.startsWith "defaultTargets") with
+    | some i =>
+      let l := lines[i]!
+      let present := quoted l
+      let add := (wanted.map (·.1)).filter fun n => !present.contains n
+      if add.isEmpty || !(l.splitOn "]").length > 1 then lines
+      else lines.take i ++ [s!"defaultTargets = [{", ".intercalate ((present ++ add).map fun n => s!"\"{n}\"")}]"] ++ lines.drop (i + 1)
+    | none => match lines.findIdx? (·.startsWith "name = ") with
       | some i => lines.take (i + 1) ++ [s!"defaultTargets = {libNames c}"] ++ lines.drop (i + 1)
       | none => s!"defaultTargets = {libNames c}" :: lines
-  let new := "\n".intercalate lines ++ (← c.render tLibs)
-  write p new
-  note (if created then "created" else "completed") rel
+  let base := "\n".intercalate lines
+  if created then
+    if c.convention then
+      write p (base ++ "\n" ++ (wanted.map (·.2)).foldl (· ++ ·) "")
+      note "created" rel; return
+    else if c.specsLib == "Specs" && c.proofsLib == "Proofs" then
+      write p (base ++ (← c.render tLibs))
+    else
+      write p (base ++ "\n" ++ "\n".intercalate (wanted.map (·.2)))
+    note "created" rel; return
+  if missing.isEmpty && base == onDisk then
+    note "unchanged" rel; return
+  if missing.isEmpty then
+    write p base; note "updated" rel; return
+  -- an existing host (say, from 0.7) keeps its lakefile and its specs;
+  -- init only adds what is missing, so a rerun adds nothing twice
+  -- completing init.sh's bare require (every library missing) writes
+  -- the same appended template a fresh lakefile gets, so the two
+  -- bootstrap paths agree byte for byte (tests/init compares them)
+  if !c.convention && missing.length == wanted.length && c.specsLib == "Specs" && c.proofsLib == "Proofs" then
+    let sep := if base.endsWith "\n" then "" else "\n"
+    write p (base ++ sep ++ (← c.render tLibs))
+    note "completed" rel; return
+  let sep := if base.isEmpty || base.endsWith "\n\n" then "" else if base.endsWith "\n" then "\n" else "\n\n"
+  let extra := "\n".intercalate (missing.map (·.2))
+  write p (base ++ sep ++ extra)
+  note "completed" rel
 
 /-! ## Host files -/
 
@@ -543,7 +656,8 @@ def gitattributes (c : Config) : M Unit := do
 
 /-- The agents block, between markers, in `host/rel`. -/
 def agentsBlock (c : Config) (rel : String) : M Unit := do
-  let block := beginMarker ++ "\n" ++ (← c.render tAgents) ++ endMarker ++ "\n"
+  let block := beginMarker ++ "\n" ++
+    (← c.render (if c.convention then tAgentsModels else tAgents)) ++ endMarker ++ "\n"
   let key := s!"{rel}#leanto"
   let p := c.host / rel
   match ← readIfExists p with
@@ -711,13 +825,42 @@ def javaBuild (c : Config) : M Unit := do
 
 /-! ## Options and detection -/
 
-def detect (host : FilePath) : IO (Option (String × String)) := do
-  let probes := [("package.json", "ts"), ("Gemfile", "rb"), ("pyproject.toml", "py"),
+def hostProbes : List (String × String) :=
+  [("package.json", "ts"), ("Gemfile", "rb"), ("pyproject.toml", "py"),
     ("setup.py", "py"), ("requirements.txt", "py"), ("go.mod", "go"), ("Cargo.toml", "rs"),
     ("pom.xml", "java"), ("build.gradle", "java"), ("build.gradle.kts", "java")]
-  for (f, l) in probes do
+
+def detect (host : FilePath) : IO (Option (String × String)) := do
+  for (f, l) in hostProbes do
     if ← (host / f).pathExists then return some (l, f)
   return none
+
+/-- Host-looking projects nested in `base`'s subfolders, `depth` levels down
+(rel path from `rel`'s root, marker file): a directory with a marker is a
+candidate and is not searched deeper. Hidden directories and node_modules
+are skipped. Init never searches for its host: it names these so the user
+can pass `--host`/`--dir` instead of init writing beside them. -/
+partial def nestedBelow (base : FilePath) (rel : String) (depth : Nat) :
+    IO (List (String × String)) := do
+  if depth == 0 then return []
+  let entries : Array IO.FS.DirEntry ← try pure (← base.readDir) catch _ => pure #[]
+  let mut out : List (String × String) := []
+  for e in entries do
+    let name := e.path.fileName.getD ""
+    if name.startsWith "." || name == "node_modules" then continue
+    unless ← e.path.isDir do continue
+    let rel' := if rel.isEmpty then name else rel ++ "/" ++ name
+    let mut marker : Option String := none
+    for (f, _) in hostProbes do
+      if marker.isNone && (← (e.path / f).pathExists) then marker := some f
+    match marker with
+    | some f => out := out ++ [(rel', f)]
+    | none => out := out ++ (← nestedBelow e.path rel' (depth - 1))
+  return out
+
+/-- The nested host candidates under `host`, sorted by path. -/
+def nestedHosts (host : FilePath) : IO (List (String × String)) :=
+  return (← nestedBelow host "" 2).mergeSort (fun a b => a.1 < b.1)
 
 /-- The import style tsconfig.json's module resolution needs. -/
 def tsImportsFor (host : FilePath) : IO String := do
@@ -814,6 +957,8 @@ def isModuleName (s : String) : Bool :=
 
 structure Opts where
   host : Option String := none
+  specs : Option String := none
+  proofs : Option String := none
   dir : Option String := none
   lang : Option String := none
   out : Option String := none
@@ -824,11 +969,13 @@ structure Opts where
   ref : String := s!"v{Leanto.Host.version}"
   path : Option String := none
   force : Bool := false
-  build : Bool := true
+  build : Bool := false
 
 def parse : Opts → List String → Except String Opts
   | o, [] => .ok o
   | o, "--host" :: v :: r => parse { o with host := some v } r
+  | o, "--specs" :: v :: r => parse { o with specs := some v } r
+  | o, "--proofs" :: v :: r => parse { o with proofs := some v } r
   | o, "--dir" :: v :: r => parse { o with dir := some v } r
   | o, "--lang" :: v :: r => parse { o with lang := some v } r
   | o, "--out" :: v :: r => parse { o with out := some v } r
@@ -839,6 +986,8 @@ def parse : Opts → List String → Except String Opts
   | o, "--ref" :: v :: r => parse { o with ref := v } r
   | o, "--leanto-path" :: v :: r => parse { o with path := some v } r
   | o, "--force" :: r => parse { o with force := true } r
+  | o, "--build" :: r => parse { o with build := true } r
+  -- the default since 0.8; kept so older scripts still run
   | o, "--no-build" :: r => parse { o with build := false } r
   -- init.sh's own option, passed through with the rest
   | o, "--yes" :: r => parse o r
@@ -888,8 +1037,89 @@ def configureGo (host : FilePath) (goModule : Option String) (name out : String)
     | _, _ => false
   return .ok (modPath ++ "/" ++ "/".intercalate comps, true, old)
 
+/-- The lean_libs of a lakefile.toml: (name, glob roots). -/
+def lakeLibsB (text : String) : List (String × List String) :=
+  (text.splitOn "[[lean_lib]]").drop 1 |>.filterMap fun b =>
+    let nm := tomlString b "name"
+    -- the quoted strings on the globs line; each glob's root is before ".+"
+    let quoted := ((b.splitOn "\n").find? (·.contains "globs =") |>.getD "").splitOn "\""
+      |>.zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
+    let roots := quoted.map fun g => ((g.splitOn ".+").headD g)
+    -- no `globs`: Lake roots the library at `roots`, or at its own name
+    let explicit := ((b.splitOn "\n").find? (·.startsWith "roots =") |>.getD "").splitOn "\""
+      |>.zipIdx.filterMap fun (tok, i) => if i % 2 == 1 then some tok else none
+    nm.map fun n => (n, if !roots.isEmpty then roots else if !explicit.isEmpty then explicit else [n])
+
+/-- Does `dir.lean`, or any .lean file directly in `dir`, contain `needle`? -/
+def dirHasB (dir : FilePath) (needle : String) : IO Bool := do
+  if let some t ← readIfExists (dir.addExtension "lean") then
+    if t.contains needle then return true
+  try
+    let es ← dir.readDir
+    let mut found := false
+    for e in es do
+      if e.path.extension == some "lean" && !found then
+        let text ← IO.FS.readFile e.path
+        if text.contains needle then found := true
+    return found
+  catch _ => return false
+
+/-- Detect (specsLib, specsDir, proofsLib, proofsDir) from the host's
+lakefile + a contents scan, overridden by `--specs`/`--proofs`. -/
+def detectSpecLibsB (host : FilePath) (dir : String) (specsOpt proofsOpt : Option String) :
+    IO (String × String × String × String) := do
+  let text ← (readIfExists (host / dir / "lakefile.toml")).map (·.getD "")
+  -- a library counts only if its sources exist: a `Specs`/`Proofs`
+  -- table an earlier init wrote before detection found the real ones
+  -- must not win over them
+  let exists_ (r : String) : IO Bool := do
+    pure ((← (host / dir / r).isDir) || (← (host / dir / (r ++ ".lean")).pathExists))
+  let mut libs : List (String × List String) := []
+  for (nm, roots) in lakeLibsB text do
+    if ← roots.anyM exists_ then libs := libs ++ [(nm, roots)]
+  let byName (n : String) : Option (String × String) :=
+    (libs.find? (·.1 == n)).map fun (nm, roots) => (nm, roots.headD nm)
+  -- `RwSpec`, `AppSpecs`, `spec`: a name or root ending in spec(s) or proof(s)
+  let rootHas (needle : String) (l : String × List String) : Bool :=
+    (l.1 :: l.2).any fun r => let r := r.toLower; r.endsWith needle || r.endsWith (needle ++ "s")
+  let mut specs : Option (String × String) :=
+    match specsOpt with
+    | some n => byName n |>.or (some (n, n))
+    | none => byName "Specs" |>.or ((libs.find? (rootHas "spec")).map fun (nm, roots) => (nm, roots.headD nm))
+  if specs.isNone then
+    for (nm, roots) in libs do
+      for r in roots do
+        if nm != "Leanto" && (← dirHasB (host / dir / r) ".Spec") then
+          specs := some (nm, r)
+          break
+  let mut proofs : Option (String × String) :=
+    match proofsOpt with
+    | some n => byName n |>.or (some (n, n))
+    | none => byName "Proofs" |>.or ((libs.find? (rootHas "proof")).map fun (nm, roots) => (nm, roots.headD nm))
+  if proofs.isNone then
+    for (nm, roots) in libs do
+      for r in roots do
+        if nm != "Leanto" && (← dirHasB (host / dir / r) (match specs with | some (s, _) => s!"import {s}" | none => "import Specs")) then
+          proofs := some (nm, r)
+          break
+  let (sl, sd) := specs.getD ("Specs", "Specs")
+  let (pl, pd) := proofs.getD ("Proofs", "Proofs")
+  return (sl, sd, pl, pd)
+
+/-- Any `.lean` file under `d` (outside `.lake`): an existing Lean project. -/
+partial def anyLeanDeep (d : FilePath) : IO Bool := do
+  let entries ← try pure (← d.readDir) catch _ => pure #[]
+  for e in entries do
+    let name := e.path.fileName.getD ""
+    if name == ".lake" then continue
+    if ← e.path.isDir then
+      if ← anyLeanDeep e.path then return true
+    else if e.path.extension == some "lean" then return true
+  return false
+
 /-- Resolve the options against the file system and what earlier runs
 remembered (an option given now wins). -/
+
 def configure (o : Opts) : IO (Except String Config) := do
   let cwd ← IO.currentDir
   let inLake ← hasLakefile cwd
@@ -912,9 +1142,28 @@ def configure (o : Opts) : IO (Except String Config) := do
       | .ok j => pure (Memory.ofJson j)
       | .error e => return .error s!"{dir}/{stateFile}: not JSON ({e}): fix or delete it"
     | none => pure {}
+  -- The host project may be nested (its package.json in a subfolder), in
+  -- which case the host init finds today -- the current directory, or the
+  -- parent of a Lake-project current directory -- is the repository root,
+  -- and the default `dir` would write beside the nested project, not
+  -- inside it. Init does not search subfolders for its host (there may be
+  -- several, and picking one silently could wire the wrong project), so
+  -- refuse and name the candidates. A previous init's state file at
+  -- host/dir exempts a rerun; an explicit --dir is the user's choice.
+  if o.dir.isNone && !(← (host / dir / stateFile).pathExists) && (← detect host).isNone then
+    let head := (dir.splitOn "/").headD dir
+    let nested ← (nestedHosts host).map (·.filter (·.1 != head))
+    unless nested.isEmpty do
+      let first := (nested.headD ("<dir>", "")).1
+      let names := ", ".intercalate (nested.map fun (rel, f) => s!"{rel} ({f})")
+      return Except.error (s!"no host project in {host} (no package.json, Gemfile, pyproject.toml, " ++
+        s!"go.mod, Cargo.toml, pom.xml or build.gradle there), but host-looking projects " ++
+        s!"are nested in it: {names}. Without --dir, init would write {dir}/ in {host}, beside " ++
+        s!"them, not inside one. Pass --host {host}/{first} so {dir} goes inside it, " ++
+        s!"or pass --dir {first}/{dir} if {host} really is the host.")
   let given : List (String × Option String) :=
     [("lang", o.lang), ("out", o.out), ("name", o.name), ("ts-imports", o.tsImports),
-     ("go-module", o.goModule), ("package", o.javaPackage)]
+     ("go-module", o.goModule), ("package", o.javaPackage), ("specs", o.specs), ("proofs", o.proofs)]
   let options := given.foldl (fun acc (k, v) => match v with
     | some v => (acc.filter (·.1 != k)).push (k, v)
     | none => acc) memory.options
@@ -977,9 +1226,17 @@ def configure (o : Opts) : IO (Except String Config) := do
       match ← branchCommit url o.ref with
       | some sha => pure (.git url sha (some o.ref))
       | none => pure (.git url o.ref)
+  let (specsLib, specsDir, proofsLib, proofsDir) ←
+    detectSpecLibsB host dir (opt "specs") (opt "proofs")
+  -- a new project (no Lean sources yet, or leanto.toml already there) gets
+  -- the model convention; an existing 0.7-style project keeps its layout
+  -- and its scripts (plain gen keeps working there)
+  let convention := (← (host / dir / "leanto.toml").pathExists) ||
+    (← (host / dir / name / "Api.lean").pathExists) ||
+    !(← anyLeanDeep (host / dir))
   return .ok {
-    host, dir, lang, name, tsImports, force := o.force, build := o.build, out
-    goModule, goInHost, goOld, javaPackage, source, memory, options }
+    host, dir, lang, name, tsImports, force := o.force, build := o.build, out, convention
+    goModule, goInHost, goOld, javaPackage, specsLib, specsDir, proofsLib, proofsDir, source, memory, options }
 
 /-! ## Running it -/
 
@@ -1000,8 +1257,9 @@ def runSh (c : Config) (title script : String) (quiet := false) : IO (Option Str
 them (`Logic.subtotal`), the root's prefix removed; only those of the root's
 namespace, without dots (a function or type the app calls by that name). -/
 def exportedNames (c : Config) : IO (List String) := do
+  let mod := if c.convention then c.name ++ ".Api" else c.name
   let some out ← runSh c "" (quiet := true)
-      s!"{lakePath}cd {shQuote c.dir} && lake exe {c.exe} list {c.name} 2>/dev/null"
+      s!"LEANTO_BOOTSTRAP_YES=1 sh {shQuote c.dir}/bootstrap.sh lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} list {mod} 2>/dev/null"
     | return []
   return (out.splitOn "\n").filterMap fun l =>
     let l := l.trimAscii.toString
@@ -1033,17 +1291,20 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
   let some3 (xs : List String) := xs.take 3
   let use := match c.lang with
     | "ts" =>
-      let file := s!"{c.out}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}"
+      let base := if c.convention then c.name ++ "/Api" else c.name
+      let file := s!"{c.out}/{base}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}"
       let ids := some3 fns ++ (some3 tys).map ("type " ++ ·)
       -- the specifier is relative to the importing file, not the host's root
-      let eg := if c.out.startsWith "src/" then s!" (from src/index.ts: \"./{(c.out.drop 4).toString}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\")" else ""
+      let eg := if c.out.startsWith "src/" then s!" (from src/index.ts: \"./{(c.out.drop 4).toString}/{base}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\")" else ""
       s!"import \{ {", ".intercalate ids} } from the path from your file to {file}{eg}; Nat is bigint, Nat53 a number"
     | "rb" =>
       let call := match fns.head? with | some f => s!"; {c.name}.{snakeCase f}(...)" | none => ""
-      s!"require_relative \"{c.out}/{snakeCase c.name}\" (relative to your file){call}"
+      let path := if c.convention then s!"{snakeCase c.name}/api" else snakeCase c.name
+      s!"require_relative \"{c.out}/{path}\" (relative to your file){call}"
     | "py" =>
       let ids := some3 (fns.map snakeCase) ++ some3 tys
-      s!"from {pyModule c.out sl}.{snakeCase c.name} import {", ".intercalate ids}"
+      let path := if c.convention then s!".{snakeCase c.name}.api" else s!".{snakeCase c.name}"
+      s!"from {pyModule c.out sl}{path} import {", ".intercalate ids}"
     | "go" =>
       if c.goInHost then
         s!"import \"{c.goImport}\" (the runtime: \"{c.goModule}/rt\"); the packages in {c.out}/ are part of your module, so `go build ./...` and `go vet ./...` cover them"
@@ -1051,7 +1312,8 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
         s!"module {c.goModule} in {c.out}/: `go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
     | "rs" => s!"the crate in {c.out}/: add it to Cargo.toml's [dependencies] as a path dependency ({snakeCase c.name} = \{ path = \"{c.out}\" }), then `use {snakeCase c.name}::{snakeCase c.name}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
     | _ =>
-      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++ c.name
+      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
+        (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
       s!"import {cls}; ({c.out}/ is a source root{if c.out == "src/main/java" then "" else ": pom.xml or build.gradle adds it"})"
   return "\nNext:\n" ++
     (match c.goOld with
@@ -1059,8 +1321,12 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       | none => "") ++
     (if built then "" else s!"  - Build and generate: {c.gen}\n") ++
     s!"  - Use the generated code: {use}\n" ++
-    s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
-    s!"  - State what must hold in {d}/Specs/{c.name}.lean, prove it in {d}/Proofs/{c.name}.lean; `{c.check}` checks.\n" ++
+    (if c.convention then
+      s!"  - Edit {d}/{c.name}/Api.lean, then `{c.gen}` regenerates {c.out}/ and {d}/{c.name}/schema.json (it builds every model, checks every proof, and requires a proved spec for every exported function). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ or schema.json by hand. A new model: `leanto model new <Name>` from {d}/.\n" ++
+      s!"  - State what must hold in {d}/{c.name}/Spec.lean, prove it in {d}/{c.name}/Proof.lean; `{c.check}` (models check) checks proofs, schemas and generated code.\n"
+    else
+      s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
+      s!"  - State what must hold in {d}/{c.specsDir}/{c.name}.lean, prove it in {d}/{c.proofsDir}/{c.name}.lean; `{c.check}` checks.\n") ++
     s!"  - Expected values for your tests, from Lean: `{c.eval} '<expr>' [<arg.json>...]` prints the value as JSON\n" ++
     s!"    (the generated codecs read it). Guide: \"Golden tests\".\n" ++
     s!"  - In VS Code, install the \"Lean 4\" extension and open {d}/ to see errors and proof goals as you type.\n" ++
@@ -1081,13 +1347,42 @@ def main (args : List String) : IO UInt32 := do
     place c s!"{d}/lean-toolchain" (Leanto.Host.toolchain ++ "\n")
     lakefile c
     place c s!"{d}/.gitignore" tGitignore
-    placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
-    placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
-    placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
-    placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
+    place c s!"{d}/bootstrap.sh" tBootstrap (exec := true)
+    -- Starter example files are for new projects only: an existing
+    -- project (any .lean already in the Lean dir, Specs/ or Proofs/)
+    -- never gains a starter Specs/<Name>.lean naming rules it may not
+    -- have, even when its root module is not called <Name>.
+    let anyLean (sub : String) : IO Bool := do
+      try
+        let es ← (c.host / d / sub).readDir
+        return es.any fun e => e.path.extension == some "lean"
+      catch _ => return false
+    let existing ← do pure ((← anyLean ".") || (← anyLean "Specs") || (← anyLean "Proofs"))
+    if c.convention then
+      place c s!"{d}/leanto.toml" (← c.render tLeantoToml)
+      placeSource c s!"{d}/{c.name}/Api.lean" (← c.render tModelApi)
+      placeSource c s!"{d}/{c.name}/Spec.lean" (← c.render tModelSpec)
+      placeSource c s!"{d}/{c.name}/Proof.lean" (← c.render tModelProof)
+    else if existing then
+      if (← readIfExists (c.host / d / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
+      else note "skipped" s!"{d}/{c.name}.lean (existing project: starter example is for new projects only)"
+      if (← readIfExists (c.host / d / "Specs" / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+      else note "skipped" s!"{d}/Specs/{c.name}.lean (existing project: starter specs are for new projects only)"
+      if (← readIfExists (c.host / d / "Proofs" / s!"{c.name}.lean")).isSome then
+        placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
+      else note "skipped" s!"{d}/Proofs/{c.name}.lean (existing project: starter proofs are for new projects only)"
+    else
+      placeSource c s!"{d}/{c.name}.lean" (← c.render tRoot)
+      placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
+      placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
+    unless c.convention do
+      placeSource c s!"{d}/proposals/README.md" (← c.render tProposalsReadme)
     place c ".agents/skills/leanto/SKILL.md" tSkill
     place c ".claude/skills/leanto/SKILL.md" tSkill
-    if c.lang == "ts" then packageJson c else place c "bin/logic" (← c.render tBinLogic) (exec := true)
+    if c.lang == "ts" then packageJson c
+    else place c "bin/logic" (← c.render (if c.convention then tBinLogicModels else tBinLogic)) (exec := true)
     -- a TypeScript project with no tsconfig.json gets `.ts` imports
     -- (`tsImportsFor`), which plain `tsc` rejects (TS5097) without one that
     -- allows them: write it, once (it is the project's from then on)
@@ -1138,7 +1433,10 @@ def main (args : List String) : IO UInt32 := do
     built := true
   let names ← if built then exportedNames c else pure []
   -- the example's names only while the rules are still the example
-  let isExample := (← readIfExists (c.host / d / s!"{c.name}.lean")) == some (← c.render tRoot)
+  let exampleFile := if c.convention then c.host / d / c.name / "Api.lean"
+    else c.host / d / s!"{c.name}.lean"
+  let exampleText ← if c.convention then c.render tModelApi else c.render tRoot
+  let isExample := (← readIfExists exampleFile) == some exampleText
   let names := if isExample then [] else names
   IO.print (← nextSteps c built (if built && !isExample && names.isEmpty then ["…"] else names))
   if r.kept > 0 then

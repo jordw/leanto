@@ -39,7 +39,7 @@ def out(v: Any, t: Any) -> Any:
     if o is rt.List:
         return [out(x, a[0]) for x in rt.array(v)]
     if o is rt.Map:
-        return out(ops.stock_list(v), rt.List[tuple[a[0], a[1]]])
+        return out(ops.stock_list(v), tuple[tuple[a[0], a[1]], ...])
     if isinstance(o or t, TypeAliasType):
         alias = o or t
         if get_origin(alias.__value__) is Literal:
@@ -114,6 +114,27 @@ for f, args, want in rows:
     check(f"{f} {args}", got, want)
 print(f"{len(rows) - bad} of {len(rows)} agree with Lean, {len({r[0] for r in rows})} functions")
 
+# Lists fixture against Lean's answers (boundary wrappers are trusted code).
+assert ops.total_bag(ops.Bag(items=(1, 2, 3), label="x")) == 6
+assert ops.total_bag(ops.Bag(items=(), label="")) == 0
+_bag = ops.bag_of((4, 5), "y")
+assert _bag.label == "y" and tuple(_bag.items) == (4, 5)
+assert ops.shifted(((10, (1, 2)), (100, (3,)))) == (11, 12, 103)
+assert ops.shifted(()) == ()
+assert ops.sum_opt((1, 2)) == 3 and ops.sum_opt(None) == 0
+assert ops.cmd_size(ops.CmdLogin(sessions=("a", "b"))) == 2
+assert ops.cmd_size(ops.CmdLogin(sessions=None)) == 0
+assert ops.cmd_size(ops.CmdPing()) == 1
+assert ops.cmd_size(ops.CmdStore(inner=ops.Inner(tags=("x", "y"), n=2))) == 4
+assert type(ops.cmd_of(0)) is ops.CmdPing
+_c5 = ops.cmd_of(5)
+assert type(_c5) is ops.CmdLogin and tuple(_c5.sessions) == ("a", "b")
+_in = ops.inner_of(("t",), 3)
+assert tuple(_in.tags) == ("t",) and _in.n == 3
+_wc = ops.wrap_cmd(ops.Inner(tags=("x",), n=2))
+assert type(_wc) is ops.CmdStore and tuple(_wc.inner.tags) == ("x",) and _wc.inner.n == 2
+assert ops.cmd_total(ops.CmdPing()) == 4
+
 
 def v(s: str) -> Any:
     return semver.version_parse(s)
@@ -122,8 +143,8 @@ def v(s: str) -> Any:
 def run_paxos(*a: str) -> Any:
     size, drop, timeout, seed, steps = map(int, a)
     c = paxos.simulate(paxos.Config(size, drop, timeout), seed, steps)
-    inflight = len(rt.array(c.inflight))
-    return [list(rt.array(paxos.cluster_chosen(c))), paxos.cluster_agrees(c), str(c.steps), str(c.delivered), str(c.dropped), str(inflight), str(c.seed)]
+    inflight = len(c.inflight)
+    return [list(paxos.cluster_chosen(c)), paxos.cluster_agrees(c), str(c.steps), str(c.delivered), str(c.dropped), str(inflight), str(c.seed)]
 
 
 def op(k: Any, a: Any, b: Any, e: str) -> Any:
@@ -136,9 +157,9 @@ def run_orset(n: str, ops_: Any) -> Any:
     def size(t: Any) -> str:
         return str(t.size if t is not None else 0)
 
-    rs = orset.run(int(n), rt.list_of(op(*o) for o in ops_))
+    rs = orset.run(int(n), tuple(op(*o) for o in ops_))
     return [
-        [list(rt.array(orset.elements(orset.state_elements(r.state)))), size(r.state.adds.tree), size(r.state.removed.tree), orset.state_contains(r.state, "e3")]
+        [list(orset.elements(orset.state_elements(r.state))), size(r.state.adds.tree), size(r.state.removed.tree), orset.state_contains(r.state, "e3")]
         for r in rs
     ]
 
@@ -189,7 +210,7 @@ refused: list[tuple[str, Callable[[], object]]] = [
     ("parse: s", lambda: money.parse(None)), ("parse: s", lambda: money.parse("\ud800")), ("parse: s", lambda: money.parse(b"a")),
     ("simulate: seed", lambda: paxos.simulate(cfg, 2**64, 1)), ("simulate: steps", lambda: paxos.simulate(cfg, 1, -1)),
     ("simulate: cfg", lambda: paxos.simulate(None, 1, 1)), ("Config.size", lambda: paxos.Config("3", 0, 0)), ("Ballot.node", lambda: paxos.Ballot(1, -1)),
-    ("ledger_balance: charges", lambda: money.ledger_balance([1, 2])), ("ledger_balance: charges", lambda: money.ledger_balance((1, ("2", None)))),
+    ("ledger_balance: charges", lambda: money.ledger_balance(1)), ("ledger_balance: charges", lambda: money.ledger_balance((1, "2"))),
     ("arrs: xs", lambda: ops.arrs((1, -2), 0, 0)), ("arrs: xs", lambda: ops.arrs([1, 2], 0, 0)), ("arrs: xs", lambda: ops.arrs((1, True), 0, 0)),
 ]  # fmt: skip
 for place, g in refused:

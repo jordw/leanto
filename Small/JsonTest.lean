@@ -48,6 +48,10 @@ def bad (a b : String) : String := at_ (((recs[2]?.map theirs).getD "").replace 
 #guard bad "\"n\":\"7\"" "\"n\":\"07\"" == "$.n: expected a Nat as a string of decimal digits, got the string \"07\""
 #guard bad "\"n\":\"7\"" "\"n\":\"0\"" == "$: pos does not hold"
 #guard bad "\"n\":\"7\"," "" == "$: missing field \"n\""
+/-- A missing Option field decodes as none (as in Leanto/JsonDecode.field,
+the evaluator's model) -- the generated decoders and `leanto eval` agree. -/
+def polyRec : Rec := { recs[6]?.getD recs[0] with shape := .poly [] none none }
+#guard (match (Json.parse ((theirs polyRec).replace "\"name\":null," "") : Except String Rec) with | .ok _ => true | .error _ => false)
 #guard bad "\"n\":\"7\"," "\"n\":\"7\",\"more\":[{\"a\":[]},-0.5e-3]," == "ok"
 #guard bad "\"n\":\"7\"," "\"n\":\"7\",\"more\":[-00]," == "$: not JSON: unexpected \"-00\""
 #guard bad "\"255\"" "\"256\"" == "$.byte: 256 is out of range for UInt8"

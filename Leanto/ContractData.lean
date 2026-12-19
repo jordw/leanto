@@ -1,12 +1,12 @@
 import Lean.Data.Json
 
 /-!
-# Contracted exports: the data (proposals/rpc-interface.md)
+# Contracted exports: the data
 
 What a public function's contract is, as plain data: computed by
 `Leanto.Contract` (Leanto/Contract.lean) from the specs, proofs and
 exploration records, carried to the backends on `FnDecl.contract`, printed
-by one renderer (`Leanto.Backend.Common.contractLines`) and written as JSON
+by one renderer (`Leanto.Contract.contractLinesOf`, Leanto/ContractText.lean) and written as JSON
 by `leanto contract`. This file has no dependencies beyond JSON, so the IR
 can hold it.
 
@@ -47,8 +47,7 @@ def Status.rank : Status → Nat
   | .exploredWithinBounds => 2
   | .testedOnly => 3
 
-/-- What `--require-spec` demands of a public function (proposals/rpc-interface.md,
-docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
+/-- What `--require-spec` demands of a public function (docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
 one proved under assumptions; `any`: a tested-only spec or an exploration
 also counts; `all`: every spec that mentions the function is proved (strictly:
 not under assumptions) and none is vacuous. -/
@@ -70,7 +69,7 @@ def Position.label : Position → String
   | .result => "result"
   | .assumes => "assumes"
 
-/-- An assumption kit a spec's statement uses (docs/assumptions.md), and the
+/-- An assumption kit a spec's statement uses and the
 faults it excludes: the `Faults` flags `false` in the kit's `Faults.spec`. -/
 structure KitUse where
   kit : String
@@ -151,10 +150,12 @@ structure FnContract where
   refinedTypes : Array String := #[]
   specs : Array SpecRef := #[]
   explored : Array ExploredRef := #[]
+  /-- The export takes no arguments (a constant): `--require-spec` exempts
+  it, its value being in the schema. -/
+  constant : Bool := false
   deriving Inhabited, BEq, Repr
 
-/-- The translation line: always this, until a function's lowering has a
-translation proof (proposals/proofs-0.8.md). -/
+/-- The translation line's default (`gen` passes its own). -/
 def translation : String := "tested against Lean (conformance vectors)"
 
 /-- The function's own status: the strongest among the specs that constrain

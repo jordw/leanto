@@ -5,7 +5,7 @@ import Leanto.Contract
 import Leanto.ContractData
 
 /-!
-# Explored models in the contract (M2, proposals/rpc-interface.md)
+# Explored models in the contract
 
 `leanto explore <Module> <model> [bounds] --record <file>` runs every
 property of a model and writes what it found: the model, its bounds, each

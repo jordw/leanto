@@ -13,20 +13,21 @@ const F: Record<string, (...a: any[]) => any> = {
   luhnValid: s => validators.luhnValid(s), luhnCheckDigit: s => validators.luhnCheckDigit(s), ibanValid: s => validators.ibanValid(s),
   fnv1a: s => flags.fnv1a(s), bucket: (f, u) => flags.bucket(f, u), inRollout: (f, u, p) => flags.inRollout(f, u, BigInt(p)),
   ...Object.fromEntries((["convertCents", "percentOf", "splitCharge", "chargeRemainder", "centsAdd", "roundDiv"] as const).map(f => [f, (a, b) => money[f](BigInt(a), BigInt(b))])),
-  ledgerBalance: cs => money.ledgerBalance(cs.reduceRight((tail: any, c: string) => ({ head: BigInt(c), tail }), null)),
+  ledgerBalance: cs => money.ledgerBalance(cs.map((c: string) => BigInt(c))),
   ...Object.fromEntries((["fitsI8", "fitsI16", "fitsI32"] as const).map(f => [f, v => validators[f](BigInt(v))])),
   ...Object.fromEntries((["parseInt64", "parseI8", "parseI16", "parseI32", "wireCount", "byteChecksum"] as const).map(f => [f, s => validators[f](s)])),
   frameValid: (c, k, p) => validators.frameValid(BigInt(c), BigInt(k), p),
   paxos: (...a) => { const [size, dropPct, timeoutPct, seed, steps] = a.map(BigInt) as any; const c = paxos.simulate({ size, dropPct, timeoutPct }, seed, steps);
     return [arr(paxos.Cluster_chosen(c)), paxos.Cluster_agrees(c), c.steps, c.delivered, c.dropped, arr(c.inflight).length, c.seed]; },
-  orset: (n, ops: any) => orset.run(BigInt(n as any), (ops as any[]).reduceRight((tail, [k, a, b, e]) => ({ head: k === 0 || k === "0" ? { tag: "add", replica: BigInt(a), elem: e }
-      : k === 1 || k === "1" ? { tag: "remove", replica: BigInt(a), elem: e } : { tag: "merge", dst: BigInt(a), src: BigInt(b) }, tail }), null) as any)
+  orset: (n, ops: any) => orset.run(BigInt(n as any), (ops as any[]).map(([k, a, b, e]) => k === 0 || k === "0" ? { tag: "add", replica: BigInt(a), elem: e }
+      : k === 1 || k === "1" ? { tag: "remove", replica: BigInt(a), elem: e } : { tag: "merge", dst: BigInt(a), src: BigInt(b) }) as any)
     .map(r => [arr(orset.elements(orset.State_elements(r.state))), r.state.adds.tree?.size ?? 0n, r.state.removed.tree?.size ?? 0n, orset.State_contains(r.state, "e3")]),
   raft: (...a) => { const [size, dropPct, seed, steps] = a.map(BigInt) as any;
     const c = raft.simulate({ size, timeoutPct: 4n, heartbeatPct: 12n, clientPct: 6n, crashPct: 2n, partitionPct: 2n, dropPct, dupPct: 5n }, seed, steps);
     return [arr(raft.Cluster_leaders(c)), c.committed.map(e => [e.term, e.cmd]), c.nodes.map(n => [n.currentTerm, n.log.length, n.commitIndex]), raft.Cluster_electionSafety(c), raft.Cluster_logMatching(c),
       raft.Cluster_stateMachineSafety(c), raft.Cluster_leaderCompleteness(c), c.delivered, c.dropped, c.duplicated, c.crashes, c.partitions, c.requests, c.seed]; } };
-function arr(l: any): any[] { const r = []; for (; l !== null; l = l.tail) r.push(l.head); return r; }
+// what exported functions return for a list is an array
+function arr(l: readonly any[]): any[] { return [...l]; }
 // what Lean's JSON has for a value: numbers as strings, lists as arrays
 const out = (v: any): any => {
   if (typeof v === "bigint" || typeof v === "number") return String(v);

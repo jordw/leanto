@@ -8,8 +8,7 @@ An agent wants to do something consequential (buy, send, delete, deploy).
 The host asks the user; evidence of consent arrives later, from different
 sources — and some of it is attacker-controlled, because text a tool or a
 web page returns can say "the user agreed". This module is the pure
-decision core plus its `Leanto.Step` workflow (docs/workflows.md,
-proposals/consent-example.md is the design):
+decision core plus its `Leanto.Step` workflow (see `Leanto.Workflow`):
 
 * `ActionDesc` is generic over the action (kind, target, parameters,
   amount, unit) with a digest the core computes; `Purchase` below is the
@@ -422,7 +421,7 @@ it knows timed out, answer `linkVerdict false`; for an action whose
 outcome is unknown it must reconcile out-of-band rather than fabricate
 `actionDone false`), or abandon the persisted run without resuming
 it. Injecting a tick past expiry while verifying/executing does not
-expire the run — see proposals/consent-example.md. -/
+expire the run. -/
 @[leanto] def resume (s : State) (resp : Response) : Step State Request Outcome :=
   match s.waiting, resp with
   | .asking, .evidenceReceived (.signedLink rid dig tok) =>
@@ -453,7 +452,7 @@ expire the run — see proposals/consent-example.md. -/
   -- carries the signed link being verified); kept for totality on a
   -- hand-constructed or corrupted persisted state, which must refuse
   -- rather than invent a verifyLink request for a non-link token, drop
-  -- to asking and lose it, or proceed. See proposals/consent-example.md,
+  -- to asking and lose it, or proceed.
   -- "Expiry while verifying or executing".
   | .verifying _, _ =>
     finish s (.refusedDone "unexpected response while verifying")

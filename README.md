@@ -2,23 +2,28 @@
 
 # leanto
 
-**Your code will change. Your guarantees shouldn't.**
+leanto compiles [Lean](https://lean-lang.org) to TypeScript, Rust, Python,
+Ruby, Java and Go. For each function it generates, it also builds a proof,
+checked by Lean, that the generated code computes the same result as the
+Lean definition.
 
-leanto lets you turn critical rules in an agent-written application into
-machine-checked contracts. An agent can rewrite the implementation. Before
-you ship it, [Lean](https://lean-lang.org) checks that the new code still
-satisfies the rules you approved.
+It is meant for the small part of an application where a mistake is
+expensive: pricing, refunds, permissions, rollouts, state machines. You
+write that logic in Lean, state the rules it has to follow, and prove
+them. Your application calls the generated code like any other module.
+Lean is only needed at build time.
 
-Write a rule once and generate **TypeScript, Python, Ruby, Go, Java or Rust**.
-Your app calls the generated functions directly. Lean runs at build time.
+This matters most when the code changes often, for example when a coding
+agent maintains it. The agent can rewrite the implementation, and the
+build fails if the rules you approved no longer hold.
 
 [Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project)
 
-## One rule, six languages
+## Example
 
-Suppose the storefront and the billing service both calculate a cart
-subtotal. Give them the same [Lean definition](Examples/Cart.lean).
-The `@[leanto]` attribute marks what your application can call.
+A storefront and a billing service both compute a cart subtotal. With
+leanto they share one [Lean definition](Examples/Cart.lean). `@[leanto]`
+marks what the application can call.
 
 ```lean
 @[leanto] structure LineItem where
@@ -30,9 +35,12 @@ The `@[leanto]` attribute marks what your application can call.
   items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
 ```
 
-Here’s how each language adds up the items. The generator turns Lean’s
-`foldl` into a loop and preserves its arbitrary-precision arithmetic.
-These excerpts show the item type, the subtotal function and its helper.
+The generated code below is excerpted from `leanto gen` output. Numbers
+have arbitrary precision, as in Lean. Inside, `foldl` becomes a loop over
+a linked list. The exported `subtotal` takes the language's own array or
+list and calls `subtotalHost`: a Lean twin of `subtotal` over arrays,
+which leanto writes, translates and proves with the rest, so the
+conversion is proved too.
 
 **TypeScript**
 
@@ -53,8 +61,14 @@ function subtotal_foldl(init: bigint, a: rt.List<LineItem>): bigint {
   }
 }
 
-export function subtotal(items: rt.List<LineItem>): bigint {
+export function subtotalCore(items: rt.List<LineItem>): bigint {
   return subtotal_foldl(0n, items);
+}
+
+export function subtotal(items: readonly LineItem[]): bigint { return subtotalHost(items); }
+
+function subtotalHost(x0: readonly LineItem[]): bigint {
+  return subtotalCore(rt.arrToList(x0));
 }
 ```
 
@@ -83,11 +97,16 @@ def _subtotal_foldl(init: int, a: rt.List[LineItem]) -> int:
         init = init + a[0].unit_cents * a[0].qty
         a = a[1]
 
-
-def subtotal(items: rt.List[LineItem]) -> int:
-    if rt.bad_list(items, lambda v: type(v) is not LineItem):
-        raise rt.refused("subtotal: items", "a list of: LineItem", items)
+def _subtotal_core(items: rt.List[LineItem]) -> int:
     return _subtotal_foldl(0, items)
+
+def subtotal(items: tuple[LineItem, ...]) -> int:
+    if rt.bad_types(items, LineItem):
+        raise rt.refused("subtotal: items", "a tuple of LineItem", items)
+    return _subtotal_host(items)
+
+def _subtotal_host(x0: tuple[LineItem, ...]) -> int:
+    return _subtotal_core(rt.list_of(x0))
 ```
 
 </details>
@@ -112,9 +131,11 @@ class LineItem < Rt::Record
 end
 
 class << self
+  def unchecked_subtotal(items) = subtotal_foldl(0, items)
+
   def subtotal(items)
-    Rt.list_of(items, "items") { |v| Rt.is(v, LineItem, "items") }
-    subtotal_foldl(0, items)
+    Rt.all(items, LineItem, "items")
+    subtotal_host(items)
   end
 
   private
@@ -126,6 +147,8 @@ class << self
       a = a.tail
     end
   end
+
+  def subtotal_host(x0) = unchecked_subtotal(Rt.list(x0))
 end
 ```
 
@@ -151,8 +174,16 @@ func subtotalFoldl(init2 rt.Nat, a *rt.List[LineItem]) rt.Nat {
 	}
 }
 
-func Subtotal(items *rt.List[LineItem]) rt.Nat {
+func SubtotalCore(items *rt.List[LineItem]) rt.Nat {
 	return subtotalFoldl(rt.NatOf(0), items)
+}
+
+func Subtotal(items []LineItem) rt.Nat {
+	return subtotalHost(items)
+}
+
+func subtotalHost(x0 []LineItem) rt.Nat {
+	return SubtotalCore(rt.ToList(x0))
 }
 ```
 
@@ -180,9 +211,19 @@ private static BigInteger subtotalFoldl(BigInteger init, Rt.List<LineItem> a) {
   }
 }
 
-public static BigInteger subtotal(Rt.List<LineItem> items) {
-  if (Rt.badList(items, each -> each == null)) throw Rt.refused("subtotal: items", "a list of: LineItem", items);
+public static BigInteger subtotal(List<LineItem> items) {
+  if (items == null) throw Rt.refused("subtotal: items", "a value, not null", items);
+  Rt.Array<LineItem> items_ = Rt.Array.copyOf(items);
+  if (Rt.badArray(items_, each -> each == null)) throw Rt.refused("subtotal: items", "an array of: LineItem", items_);
+  return subtotalHost(items_);
+}
+
+public static BigInteger subtotalUnchecked(Rt.List<LineItem> items) {
   return subtotalFoldl(BigInteger.ZERO, items);
+}
+
+private static BigInteger subtotalHost(Rt.Array<LineItem> x0) {
+  return subtotalUnchecked(Rt.listOf(x0));
 }
 ```
 
@@ -209,71 +250,76 @@ fn subtotal_foldl(mut init: Nat, mut a: rt::List<LineItem>) -> Nat {
     }
 }
 
-pub fn subtotal(items: rt::List<LineItem>) -> Nat {
+pub fn subtotal_core(items: rt::List<LineItem>) -> Nat {
     subtotal_foldl(Nat::ZERO, items)
+}
+
+pub fn subtotal(items: Vec<LineItem>) -> Nat {
+    subtotal_host(&rt::Array::from(items))
+}
+
+fn subtotal_host(x0: &rt::Array<LineItem>) -> Nat {
+    subtotal_core(rt::list_of(x0))
 }
 ```
 
 </details>
 
-## What survives a rewrite?
+## Proving properties
 
-Sharing a definition keeps two implementations in sync. A contract tells
-you what must stay true when someone changes that definition.
+Sharing a definition keeps two services in agreement. A proof tells you
+what the definition actually does.
 
-Take a feature rollout. **Raising the percentage should never remove a
-user who already has the feature.** For a given flag and user ID,
-[the rollout code](Examples/FeatureFlags.lean) computes a bucket from
-0 through 99.
+Take a feature rollout. The requirement: raising the percentage never
+removes a user who already has the feature. For each flag and user ID,
+[the rollout code](Examples/FeatureFlags.lean) computes a bucket from 0
+to 99:
 
 ```lean
 @[leanto] def inRollout (flag userId : String) (percent : Nat) : Bool :=
   bucket flag userId < percent
 ```
 
-The [specification](Specs/FeatureFlags.lean) gives the promise a precise
-meaning. Read `∀` as “for every” and `→` as “implies”.
+The [specification](Specs/FeatureFlags.lean) states the requirement.
+`∀` means "for all" and `→` means "implies".
 
 ```lean
 def monotone : Prop :=
   ∀ flag userId p q, p ≤ q → inRollout flag userId p = true → inRollout flag userId q = true
 ```
 
-The [proof](Proofs/FeatureFlags.lean) uses the fact that a bucket below
-`p` is also below any larger `q`. The same file proves that 0% admits
-nobody and 100% admits everybody.
+The [proof](Proofs/FeatureFlags.lean) rests on the fact that a bucket
+below `p` is also below any larger `q`. The same file proves that 0%
+admits nobody and 100% admits everybody. If someone changes `<` to `≤`,
+the 0% proof fails, because a user in bucket 0 would get the feature, and
+the build stops.
 
-Change `<` to `≤` and the proof about 0% fails. A user in bucket zero
-would get the feature. Lean catches the mistake when you build the proofs.
+A proof covers only what you stated. If the hash function changes, every
+statement above still holds, but users move between buckets. If
+assignments have to survive such a change, state that the new bucket
+function agrees with the old one, or keep tests for the assignments you
+care about.
 
-Now suppose an agent changes the hash function. The new version could
-satisfy every statement above **and still move users between buckets**.
-The proof compares two percentages using the same implementation. If
-you also need assignments to survive a migration, specify that the new
-bucket function agrees with the old one, or keep compatibility tests
-for the assignments you care about.
+## What to put in Lean
 
-## Where to draw the line
+Pure decisions: values in, a decision out. The code that carries out the
+decision, with its I/O, concurrency and authentication, stays in the
+application and keeps its tests.
 
-A good first module takes ordinary values and returns a decision. Put the
-rule you need to preserve in its contract. Leave the code that acts on
-the decision in your application.
-
-| Prove in a leanto module | Test in the application |
+| Prove in Lean | Test in the application |
 | --- | --- |
 | A refund never exceeds the remaining refundable balance. | Two concurrent requests can't spend the same balance. |
 | A suspended account can't approve a transfer. | The handler checks the authenticated account before sending the transfer. |
-| Increasing a rollout percentage keeps existing users in the rollout. | Both clients use the same flag name, user ID and percentage scale. |
+| Raising a rollout percentage keeps existing users in the rollout. | Both clients use the same flag name, user ID and percentage scale. |
 
-The contract is a set of precise statements about the module. An agent can
-draft those statements, implement the rule and write the proofs. **Review
-the statements and their assumptions first.** Treat any change to an
-approved contract as a change to the requirements.
+An agent can write the specifications, the code and the proofs. Review
+the specifications and their assumptions yourself, and treat a change to
+an approved one as a change to the requirements.
 
 ## Quick start
 
-Run the examples from the repository root with Docker running. The first
-command builds the development image, the examples and `leanto`.
+From the repository root, with Docker running. The first command builds
+the development image, the examples and `leanto`.
 
 ```sh
 bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto
@@ -284,83 +330,106 @@ bin/dev --dev lake exe leanto gen Examples.FeatureFlags \
   --proofs Specs.FeatureFlags Proofs.FeatureFlags
 ```
 
-Open `.lake/readme-cart/ts/Examples/Cart.ts` to see the subtotal example.
-Then open `.lake/readme-rollout/Examples/FeatureFlags.ts` and compare the
-generated contracts. `inRollout` lists three proved properties. The hash
-function `fnv1a` says `specs: none`. Both translations are proved.
-Adding `--require-spec=all` rejects this module because the hash function
-has no specification of its own.
+`.lake/readme-cart/ts/Examples/Cart.ts` has the subtotal.
+`.lake/readme-rollout/Examples/FeatureFlags.ts` has a contract comment
+above each function: `inRollout` lists three proved specifications, and
+the hash function `fnv1a` says `specs: none`. With `--require-spec=all`,
+gen refuses the module because `fnv1a` has no specification.
 
 For another language, change `--to` to `py`, `rb`, `go`, `java` or `rs`
-and choose a separate output directory.
+and use a separate output directory.
 
-## What the build checks
+## What is proved
 
-There are two questions to ask about a generated function.
+Two separate things:
 
-1. **Does the Lean function meet the contract?** Lean checks each proof
-   against its statement. Pass `--proofs` to include the results in generated
-   comments. Add `--require-spec=all` to require every public function to
-   have a specification and every associated specification to be proved.
-2. **Does the translation preserve the Lean function?** `leanto gen`
-   constructs a proof for each exported function, even without `--proofs`. If it can't prove a translation, generation fails
-   before writing the module. A successful translation alone says nothing
-   about which business requirements you specified.
+1. **The Lean function meets its specifications.** Lean checks each
+   proof. With `--proofs`, gen lists the proved specifications in the
+   comment above each function. `--require-spec=all` fails the build if a
+   public function has no specification or one of its specifications is
+   not proved.
+2. **The generated code computes what the Lean function computes.** gen
+   proves this for every exported function, with or without `--proofs`,
+   and writes nothing if a proof fails. It says nothing about whether you
+   specified the right requirements.
 
-The proof connects the Lean definition to a [small core](Leanto/Small/Core.lean)
-and then to a [model of target execution](Leanto/Small/ToJSProof.lean) for
-inputs that represent valid Lean values. We still trust the printers to
-emit the modeled code and the runtime and host language to behave as
-modeled. We compare generated programs with Lean's answers in
-[conformance tests](Small/SampleVectors.lean).
+The translation proof goes from the Lean definition to a
+[small core language](Leanto/Small/Core.lean) and then to a
+[model of how the target language runs it](Leanto/Small/ToJSProof.lean),
+for inputs that are valid Lean values. It does not cover the printers
+writing exactly the modeled code, or the runtime and the target language
+behaving as modeled. Those are tested: generated programs are compared
+with Lean's own answers ([conformance tests](Small/SampleVectors.lean)). The public functions' conversion from the language's own arrays
+is proved too (through the host twins above), except Java's copy of a
+`List` into the runtime's array and Rust's move of a `Vec` into it.
 
-The generator supports a subset of Lean. For example, use a fold or
-recursion for a `for` loop and [Leanto.Map or Leanto.Set](Leanto/Small/Lib.lean)
-for collections. User-defined recursive data types aren't supported yet.
-See [Paxos](Examples/Paxos.lean) and [Raft](Small/Samples/Raft.lean) for larger
-state machines written in this style.
+leanto accepts a subset of Lean. Use a fold or recursion instead of a
+`for` loop, and [Leanto.Map and Leanto.Set](Leanto/Small/Lib.lean) for
+collections. Recursive data types you define yourself aren't supported
+yet. [Paxos](Examples/Paxos.lean) and [Raft](Small/Samples/Raft.lean) are
+larger state machines written this way. Anything else is refused with the
+line and the reason.
 
 ## Using it in your own project
 
-Review [init.sh](init.sh), then run it in your project. It installs Lean
-if needed, creates a Lean project in `logic/` that requires leanto, and
-wires generation into your build.
+Read [init.sh](init.sh), then run it in your project:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.3/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.8.0/init.sh | sh
 ```
 
-For a TypeScript project it generates code into `src/logic/` and adds
-`npm run logic:gen` and `npm run logic:check`; other languages get
-`bin/logic gen` and `bin/logic check`. The [guide](docs/guide.md) covers
-the commands and each language.
+It creates a Lean project in `logic/` and connects generation to your
+build:
 
-Generated code needs no package: `leanto gen` writes the small runtime it
-calls next to the code.
+- A TypeScript project gets `npm run logic:gen`, `logic:gen-dev`,
+  `logic:check` and `logic:eval`, generating into `src/logic/`. Other
+  languages get the same commands through `bin/logic`.
+- `logic:gen` builds the code, the approved specifications in
+  `logic/Specs/` and their proofs, and lists the proved specifications in
+  the generated comments. `logic:gen-dev` skips the specifications, for
+  when a proof is being repaired; don't commit its output as final.
+- Proposed specifications go in `logic/proposals/`. They are proved
+  there, and approved when a person moves them into `Specs/`.
+- It installs a skill for coding agents at `.agents/skills/leanto/SKILL.md`
+  (mirrored for Claude) and a short block in `AGENTS.md`/`CLAUDE.md`
+  pointing to it.
+- It commits `logic/bootstrap.sh`. On a fresh clone, the first
+  `logic:check` or `bin/logic check` downloads the pinned, checksummed
+  Lean toolchain into `$ELAN_HOME` (default `~/.elan`), asking first on
+  a terminal (`LEANTO_BOOTSTRAP_YES=1` or `CI=true` answer yes), and
+  works offline after that.
 
-Start with one rule you already test. Ask your agent to extract the
-decision, preserve the existing tests and propose a contract for review.
-Once you approve it, have the agent prove it and call the generated code
-from the existing application. In CI, check the proofs, regenerate the
-code, fail on unexpected differences and run the application's tests.
+Generated code needs no package: gen writes the small runtime it uses
+next to it.
+
+To upgrade a project set up with 0.7, run `leanto init` (or `./init.sh`)
+again. It keeps your Lean sources, specifications and proofs, updates the
+scripts it wrote, adds the `Proposals` library to `lakefile.toml` if it is
+missing, and installs the skill. A skill or script you edited is kept and
+reported; `--force` replaces it.
+
+A good first step: pick one rule you already test, have your agent move
+the decision into Lean while keeping the existing tests, and review the
+specification it proposes. Once you approve it, have the agent prove it
+and call the generated code from the application. In CI, check the
+proofs, regenerate the code, fail on unexpected differences and run the
+application's tests.
+
+The [guide](docs/guide.md) covers setup, each language and the workflow.
 
 ## More
 
-- [Working with coding agents](docs/agents.md)
-- [Billing application](apps/billing/)
-- [Refund workflow](apps/refund/) and [replaying traces](docs/workflows.md)
-- [What Lean leanto accepts](docs/provable-subset.md)
-- [Assumptions about networks and storage](docs/assumptions.md)
+- [Guide](docs/guide.md)
+- Examples: [billing](apps/billing/), [a refund workflow](apps/refund/)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing
 
-Contributions are welcome, and [CONTRIBUTING.md](CONTRIBUTING.md) explains
-how. The bug report we most want is generated code that gives a different
-answer from Lean. Please file it with the "Wrong output" issue template.
-For security issues, see [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). The bug report we most want is
+generated code that gives a different answer from Lean; please use the
+"Wrong output" issue template. For security issues, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). The vendored VERINA benchmark keeps its own license
-(Apache-2.0, see [corpus/README.md](corpus/README.md)).
+[MIT](LICENSE).

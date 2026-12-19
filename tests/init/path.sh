@@ -62,7 +62,7 @@ echo "== an absolute path in an existing lakefile: a warning from both, not rewr
 abs="$t/sib/leanto"
 for d in app app2; do
   mkdir -p "$t/abs/$d/logic" && echo '{"name": "shop", "private": true}' > "$t/abs/$d/package.json"
-  printf 'name = "logic"\ndefaultTargets = ["Logic", "Specs", "Proofs"]\n\n[[require]]\nname = "leanto"\npath = "%s"\n\n[[lean_lib]]\nname = "Logic"\n\n[[lean_lib]]\nname = "Specs"\n\n[[lean_lib]]\nname = "Proofs"\n' "$abs" > "$t/abs/$d/logic/lakefile.toml"
+  printf 'name = "logic"\ndefaultTargets = ["Logic", "Specs", "Proposals", "Proofs"]\n\n[[require]]\nname = "leanto"\npath = "%s"\n\n[[lean_lib]]\nname = "Logic"\n\n[[lean_lib]]\nname = "Specs"\n\n[[lean_lib]]\nname = "Proposals"\n\n[[lean_lib]]\nname = "Proofs"\n' "$abs" > "$t/abs/$d/logic/lakefile.toml"
 done
 before=$(cksum < "$t/abs/app/logic/lakefile.toml")
 (cd "$t/abs/app" && "$leanto" init --leanto-path ../../sib/leanto --no-build --lang ts) > "$t/abs.out" 2>&1 \
@@ -70,7 +70,9 @@ before=$(cksum < "$t/abs/app/logic/lakefile.toml")
 grep -qF "leanto init: warning: lakefile.toml $warning $abs $rev_text" "$t/abs.out" \
   || { cat "$t/abs.out"; fail "leanto init: no warning for an absolute path"; }
 [ "$before" = "$(cksum < "$t/abs/app/logic/lakefile.toml")" ] || fail "leanto init rewrote a lakefile that requires leanto"
-(cd "$t/abs/app2" && sh "$root/init.sh" --yes --leanto-path ../../sib/leanto --no-build) > "$t/abs2.out" 2>&1 || true
+# a plain init.sh rerun (no --leanto-path/--ref: no explicit upgrade) keeps
+# the absolute pin and warns; an explicit --leanto-path would rewrite it
+(cd "$t/abs/app2" && sh "$root/init.sh" --yes --no-build) > "$t/abs2.out" 2>&1 || true
 grep -qF "init.sh: warning: lakefile.toml $warning $abs $rev_text" "$t/abs2.out" \
   || { cat "$t/abs2.out"; fail "init.sh: no warning for an absolute path"; }
 [ "$before" = "$(cksum < "$t/abs/app2/logic/lakefile.toml")" ] || fail "init.sh rewrote a lakefile that requires leanto"

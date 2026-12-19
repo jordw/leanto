@@ -36,6 +36,10 @@ def reservedTypes : List String := ["Nat", "Int", "String", "Option", "Some", "N
 def variantName (s : String) : String := let s := cap (camel s); if s == "Self" then "Self_" else if s.front.isUpper then s else "X" ++ s
 def typeName (s : String) : String := let s := variantName s; if reservedTypes.contains s then s ++ "_" else s
 def safe (s : String) : String := let s := snake s; if keywords.contains s then s ++ "_" else s
+/-- The core type of a mirrored one named `nm` (`typeName`): `Core` after the name itself, not after
+the `_` that keeps it apart from Rust's own types (`Clone_` is `CloneCore`), as `declType` names it. -/
+def withCore (nm : String) : String :=
+  (if nm.endsWith "_" && reservedTypes.contains (nm.dropEnd 1).toString then (nm.dropEnd 1).toString else nm) ++ "Core"
 
 def charText (quote c : Char) : String :=
   let n := c.toNat
@@ -102,6 +106,14 @@ partial def norm (c : Env) : JE → JE
 where tyOf (c : Env) (e : JE) : Option String := match (Leanto.Small.Rb.typeOf c.go e).run {} with | .ok (.data l, _) => some l | _ => none
 
 def Env.learn (c : Env) (b : Bool) (e : JE) : Env := { c with go := c.go.learn b (norm c e) }
+
+/-- How a parameter is passed at the boundary, as `--emit-schema` records it: `owned`,
+`ref` (`&T`), `str` (`&str`, for a `String` that is only read) or `slice` (`&[T]`, for a
+list that is only read). Decided where the wrapper below decides it. -/
+def passKind (owned : Bool) (t : Ty) : String :=
+  if owned then "owned" else if t == .str then "str" else "ref"
+def passConv (owned : Bool) (host : String) : String :=
+  if owned then "owned" else if host.startsWith "Vec<" then "slice" else "ref"
 
 /-- A value that Rust copies without being asked. -/
 def copy (c : Env) (t : Ty) : Bool :=
@@ -709,10 +721,10 @@ end
 
 /-! ## Modules -/
 
-partial def rustType (t : Expr) : MetaM String := do
+partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
   let args := t.getAppArgs
-  let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM rustType)}>"
+  let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustType a mirrors)}>"
   match t.getAppFn.constName? with
   | some ``Nat => return "Nat" | some ``Int => return "Int"
   | some ``UInt64 => return "u64" | some ``UInt8 => return "u8" | some ``UInt16 => return "u16" | some ``UInt32 => return "u32"
@@ -720,19 +732,20 @@ partial def rustType (t : Expr) : MetaM String := do
   | some ``List => of "rt::List" [args[0]!]
   | some ``Array => of "rt::Array" [args[0]!]
   | some ``Option => of "Option" [args[0]!]
-  | some ``Prod => return s!"({← rustType args[0]!}, {← rustType args[1]!})"
+  | some ``Prod => return s!"({← rustType args[0]! mirrors}, {← rustType args[1]! mirrors})"
   | some ``Map => of "rt::Map" [args[0]!, args[1]!]
   | some ``Set => of "rt::Set" [args[0]!]
   | some c =>
     let args ← typeArgs t
-    if args.isEmpty then return typeName c.getString! else of (typeName c.getString!) args
+    let nm := if mirrors.contains c then withCore (typeName c.getString!) else typeName c.getString!
+    if args.isEmpty then return nm else of nm args
   | none =>
     if t.isFVar then return TS.tyVar (← t.fvarId!.getUserName)
     throwError "no Rust type for{indentExpr t}"
 
-def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
+def dataOf (t : TyInfo) (s : Shape) (mirrors : List Name := []) : MetaM Data := do
   let e ← whnfR (noId t.lean)
-  let full ← rustType e
+  let full ← rustType e mirrors
   let (base, args) := match full.splitOn "<" with
     | [a] => (a, "")
     | a :: r => (a, "<" ++ "<".intercalate r)
@@ -741,17 +754,49 @@ def dataOf (t : TyInfo) (s : Shape) : MetaM Data := do
     | some ``List => .list | some ``Map => .map | some ``Set => .set | some ``Option => .opt | some ``Prod => .pair | _ => .user
   return ⟨kind, s, base, args, t.ctors⟩
 
+
+/-! ## Host-shaped boundaries (see TSPrint's boundary section) -/
+
+partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
+  match t.getAppFn.constName? with
+  | some ``List => true
+  | some c => mirrors.contains c || t.getAppArgs.any (exprNeedsConvRs mirrors)
+  | none => t.getAppArgs.any (exprNeedsConvRs mirrors)
+
+partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
+  let t ← whnfR (noId t)
+  let args := t.getAppArgs
+  let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustHostType a mirrors)}>"
+  match t.getAppFn.constName? with
+  | some ``Nat => return "Nat" | some ``Int => return "Int"
+  | some ``UInt64 => return "u64" | some ``UInt8 => return "u8" | some ``UInt16 => return "u16" | some ``UInt32 => return "u32"
+  | some ``Char => return "char" | some ``String => return "String" | some ``Bool => return "bool"
+  | some ``List => of "Vec" [args[0]!]
+  | some ``Array => if exprNeedsConvRs mirrors args[0]! then of "Vec" [args[0]!] else of "rt::Array" [args[0]!]
+  | some ``Option => of "Option" [args[0]!]
+  | some ``Prod => return s!"({← rustHostType args[0]! mirrors}, {← rustHostType args[1]! mirrors})"
+  | some ``Map | some ``Set => rustType t mirrors
+  | some c =>
+    let targs ← typeArgs t
+    let nm := typeName c.getString!
+    if targs.isEmpty then return nm
+    return s!"{nm}<{", ".intercalate (← targs.mapM fun a => rustHostType a mirrors)}>"
+  | none =>
+    if t.isFVar then return TS.tyVar (← t.fvarId!.getUserName)
+    return ← rustType t mirrors
+
 /-- The Rust declaration of a user's type. -/
-def declType (st : St) (c : Name) : MetaM (List String) := do
+def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := false) : MetaM (List String) := do
   let some (.inductInfo iv) := (← getEnv).find? c | throwError "{c}"
   let some ti := st.types.find? (·.lean.isAppOf c) | return []
   let params ← forallBoundedTelescope iv.type iv.numParams fun xs _ => do
     (← xs.toList.filterM fun x => return (← inferType x).isSort).mapM fun x => return TS.tyVar (← x.fvarId!.getUserName)
-  let n := typeName c.getString!
+  let n0 := variantName c.getString! ++ (if host then "" else if mirrors.contains c then "Core" else "")
+  let n := if reservedTypes.contains n0 then n0 ++ "_" else n0
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   let ctors ← (iv.ctors.zip ti.ctors).mapM fun (cn, (k, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do rustType (← inferType y)
+      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
       return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")
@@ -763,10 +808,256 @@ def declType (st : St) (c : Name) : MetaM (List String) := do
   | _ => return [derive false, s!"pub enum {n}{ps} \{"] ++ ctors.flatMap (fun (k, fs) => if fs.isEmpty then [s!"    {k},"] else inner (lines (fields k fs ++ ","))) ++ ["}"]
 
 /-- Every option is `None` or `Some`, and Rust has both `if` as an expression and a copy with changes. -/
-def cfgOf (st : St) : Cfg := { Go.cfgOf st with forms := true }
+def cfgOf (st : St) (wrapped : List String := []) : Cfg := { Go.cfgOf st wrapped with forms := true }
 
-/-- The Rust of a translated program. -/
-def moduleText (st : St) (roots : List Name) : MetaM String := do
+def shortRsB (l : String) : String := typeName (TS.headOfB l)
+
+partial def coreTyStrRs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
+  match t with
+  | .nat => "Nat"
+  | .int => "Int"
+  | .u 64 => "u64"
+  | .u 32 => "u32"
+  | .u 16 => "u16"
+  | .u 8 => "u8"
+  | .u w => s!"u{w}"
+  | .char => "char"
+  | .str => "String"
+  | .arr α => s!"rt::Array<{coreTyStrRs st all mirrors α}>"
+  | .data l =>
+    if TS.headOfB l == "List" then s!"rt::List<{coreTyStrRs st all mirrors (TS.elemTyB st all l 0)}>"
+    else if TS.headOfB l == "Option" then s!"Option<{coreTyStrRs st all mirrors (TS.elemTyB st all l 0)}>"
+    else if TS.headOfB l == "Pair" then
+      s!"({coreTyStrRs st all mirrors (TS.elemTyB st all l 0)}, {coreTyStrRs st all mirrors (TS.elemTyB st all l 1)})"
+    else if TS.headOfB l == "Map" then
+      s!"rt::Map<{coreTyStrRs st all mirrors (TS.elemTyB st all l 0)}, {coreTyStrRs st all mirrors (TS.elemTyB st all l 1)}>"
+    else if TS.headOfB l == "Set" then s!"rt::Set<{coreTyStrRs st all mirrors (TS.elemTyB st all l 0)}>"
+    else if TS.headOfB l == "Bool" then "bool"
+    else
+      let nm := if mirrors.contains l || mirrors.contains ((l.splitOn "<").headD l) then withCore (shortRsB l) else shortRsB l
+      match TS.labelArgsB l with
+      | [] => nm
+      | args => s!"{nm}<{", ".intercalate (args.zipIdx.map fun (_, i) => coreTyStrRs st all mirrors (TS.elemTyB st all l i))}>"
+
+partial def hostTyStrRs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
+  match t with
+  | .arr α => if TS.needsConvB st all mirrors α then s!"Vec<{hostTyStrRs st all mirrors α}>" else coreTyStrRs st all mirrors t
+  | .data l =>
+    if TS.headOfB l == "List" then s!"Vec<{hostTyStrRs st all mirrors (TS.elemTyB st all l 0)}>"
+    else if TS.headOfB l == "Option" then s!"Option<{hostTyStrRs st all mirrors (TS.elemTyB st all l 0)}>"
+    else if TS.headOfB l == "Pair" then
+      s!"({hostTyStrRs st all mirrors (TS.elemTyB st all l 0)}, {hostTyStrRs st all mirrors (TS.elemTyB st all l 1)})"
+    else if TS.headOfB l == "Except" then
+      s!"Except<{hostTyStrRs st all mirrors (TS.elemTyB st all l 0)}, {hostTyStrRs st all mirrors (TS.elemTyB st all l 1)}>"
+    else
+      match TS.labelArgsB l with
+      | [] => if mirrors.contains l then shortRsB l else coreTyStrRs st all mirrors t
+      | args => s!"{shortRsB l}<{", ".intercalate (args.zipIdx.map fun (_, i) => hostTyStrRs st all mirrors (TS.elemTyB st all l i))}>"
+  | _ => coreTyStrRs st all mirrors t
+
+/-- A field in a struct expression: `f` alone when its value is the variable `f` (clippy). -/
+def rsField (f e : String) : String := if e == f then f else s!"{f}: {e}"
+/-- A closure of `x` whose body is `e`: the function itself when `e` only calls one on `x` (clippy). -/
+def rsFn (x e : String) : String :=
+  let f := (e.dropEnd (x.length + 2)).toString
+  if e.endsWith s!"({x})" && !f.isEmpty && f.all (fun c => c.isAlphanum || c == '_' || c == ':') then f
+  else s!"|{x}| {e}"
+
+partial def toCoreERs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
+  match t with
+  | .arr α => if TS.needsConvB st all mirrors α then s!"rt::Array::from({v}.into_iter().map({rsFn "a" (toCoreERs st all mirrors α "a")}).collect::<Vec<_>>())" else v
+  | .data l =>
+    if TS.headOfB l == "List" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"rt::list_of(&rt::Array::from({v}.into_iter().map({rsFn "a" (toCoreERs st all mirrors α "a")}).collect::<Vec<_>>()))" else s!"rt::list_of(&rt::Array::from({v}))"
+    else if TS.headOfB l == "Option" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"{v}.map({rsFn "x" (toCoreERs st all mirrors α "x")})" else v
+    else if TS.headOfB l == "Pair" then
+      s!"({toCoreERs st all mirrors (TS.elemTyB st all l 0) (v ++ ".0")}, {toCoreERs st all mirrors (TS.elemTyB st all l 1) (v ++ ".1")})"
+    else if mirrors.contains l then s!"{uncap (shortRsB l)}FromHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"to_core{TS.convKeyB t}({v})" else v
+      | none => v
+    else v
+  | _ => v
+
+partial def toHostERs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
+  match t with
+  | .arr α => if TS.needsConvB st all mirrors α then s!"{v}.iter().map(|a| {toHostERs st all mirrors α "a.clone()"}).collect::<Vec<_>>()" else v
+  | .data l =>
+    if TS.headOfB l == "List" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"rt::array(&{v}).iter().map(|a| {toHostERs st all mirrors α "a.clone()"}).collect::<Vec<_>>()" else s!"rt::array(&{v}).to_vec()"
+    else if TS.headOfB l == "Option" then
+      let α := TS.elemTyB st all l 0
+      if TS.needsConvB st all mirrors α then s!"{v}.map({rsFn "x" (toHostERs st all mirrors α "x")})" else v
+    else if TS.headOfB l == "Pair" then
+      s!"({toHostERs st all mirrors (TS.elemTyB st all l 0) (v ++ ".0")}, {toHostERs st all mirrors (TS.elemTyB st all l 1) (v ++ ".1")})"
+    else if mirrors.contains l then s!"{uncap (shortRsB l)}ToHost({v})"
+    else if TS.needsConvB st all mirrors t then
+      match TS.tyInfoOfB st l with
+      | some ti => if TS.shapeOf ti matches .struct | .union then s!"to_host{TS.convKeyB t}({v})" else v
+      | none => v
+    else v
+  | _ => v
+
+def convOneRsText (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : List String :=
+  let k := TS.convKeyB t
+  match t with
+  | .data l =>
+    if TS.headOfB l == "Except" then
+      let eh := hostTyStrRs st all mirrors (TS.elemTyB st all l 0)
+      let ec := coreTyStrRs st all mirrors (TS.elemTyB st all l 0)
+      let ah := hostTyStrRs st all mirrors (TS.elemTyB st all l 1)
+      let ac := coreTyStrRs st all mirrors (TS.elemTyB st all l 1)
+      let eCore := "Except" ++ (if mirrors.contains ((l.splitOn "<").headD l) then "Core" else "")
+      [s!"fn to_core{k}(v: Except<{eh}, {ah}>) -> {eCore}<{ec}, {ac}> \{",
+        "    match v {",
+        s!"        Except::Ok \{ a } => {eCore}::Ok \{ a: {toCoreERs st all mirrors (TS.elemTyB st all l 1) "a"} },",
+        s!"        Except::Error \{ a } => {eCore}::Error \{ a },",
+        "    }",
+        "}", "",
+        s!"fn to_host{k}(v: {eCore}<{ec}, {ac}>) -> Except<{eh}, {ah}> \{",
+        "    match v {",
+        s!"        {eCore}::Ok \{ a } => Except::Ok \{ a: {toHostERs st all mirrors (TS.elemTyB st all l 1) "a"} },",
+        s!"        {eCore}::Error \{ a } => Except::Error \{ a },",
+        "    }",
+        "}", ""]
+    else
+      match TS.tyInfoOfB st l with
+      | some ti =>
+        if !(mirrors.contains l) && (TS.shapeOf ti matches .struct | .union) then
+          match TS.shapeOf ti with
+          | .struct =>
+            let fs := ti.ctors.head!.2
+            let fh := ", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toCoreERs st all mirrors ft (s!"v.{safe f}")}")
+            let fc := ", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toHostERs st all mirrors ft (s!"v.{safe f}")}")
+            let ctLit := match (coreTyStrRs st all mirrors t).splitOn "<" with
+              | [] => coreTyStrRs st all mirrors t
+              | b :: r => b ++ "::<" ++ "<".intercalate r
+            let htLit := match (hostTyStrRs st all mirrors t).splitOn "<" with
+              | [] => hostTyStrRs st all mirrors t
+              | b :: r => b ++ "::<" ++ "<".intercalate r
+            [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+              s!"    {ctLit} \{{fh}}",
+              "}", "",
+              s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+              s!"    {htLit} \{{fc}}",
+              "}", ""]
+          | .union =>
+            let coreShort := if mirrors.contains ((l.splitOn "<").headD l) then withCore (shortRsB l) else shortRsB l
+            let fh := ti.ctors.map fun (cn, fs) =>
+              if fs.isEmpty then s!"        {shortRsB l}::{variantName cn} => {coreShort}::{variantName cn},"
+              else s!"        {shortRsB l}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1))} } => {coreShort}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => rsField (safe f) (toCoreERs st all mirrors ft (safe f))) } },"
+            let fc := ti.ctors.map fun (cn, fs) =>
+              if fs.isEmpty then s!"        {coreShort}::{variantName cn} => {shortRsB l}::{variantName cn},"
+              else s!"        {coreShort}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1))} } => {shortRsB l}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => rsField (safe f) (toHostERs st all mirrors ft (safe f))) } },"
+            [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+              "    match v {"] ++ fh ++
+              ["    }", "}", "",
+               s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+               "    match v {"] ++ fc ++
+              ["    }", "}", ""]
+          | _ =>
+            [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+              s!"    {toCoreERs st all mirrors t "v"}",
+              "}", "",
+              s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+              s!"    {toHostERs st all mirrors t "v"}",
+              "}", ""]
+        else
+          [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+            s!"    {toCoreERs st all mirrors t "v"}",
+            "}", "",
+            s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+            s!"    {toHostERs st all mirrors t "v"}",
+            "}", ""]
+      | none =>
+        [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+          s!"    {toCoreERs st all mirrors t "v"}",
+          "}", "",
+          s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+          s!"    {toHostERs st all mirrors t "v"}",
+          "}", ""]
+  | _ =>
+      [s!"fn to_core{k}(v: {hostTyStrRs st all mirrors t}) -> {coreTyStrRs st all mirrors t} \{",
+        s!"    {toCoreERs st all mirrors t "v"}",
+        "}", "",
+        s!"fn to_host{k}(v: {coreTyStrRs st all mirrors t}) -> {hostTyStrRs st all mirrors t} \{",
+        s!"    {toHostERs st all mirrors t "v"}",
+        "}", ""]
+
+def splitConvRs (n1 n2 : String) (lines : List String) : List (String × List String) :=
+  let (a, b) := lines.span (· != "")
+  [(n1, a), (n2, b.drop 1)]
+
+def convOneRs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : List (String × List String) :=
+  splitConvRs s!"to_core{TS.convKeyB t}" s!"to_host{TS.convKeyB t}" (convOneRsText st all mirrors t)
+
+def convDeclsRs (st : St) (all : List Ty) (mirrors : List String) (boundary : List Ty) : List (String × List String) :=
+  let needs := (TS.walkTysB st boundary).filter fun t =>
+    TS.needsConvB st all mirrors t &&
+    !(match t with | .data l => mirrors.contains l | _ => false)
+  (needs.foldl (fun (seen, out) t =>
+    let es := convOneRs st all mirrors t
+    let fresh := es.filter (fun e => !seen.contains e.1)
+    (fresh.map (·.1) ++ seen, out ++ fresh)) ([], [])).2
+
+def mirrorConvDeclRsText (st : St) (all : List Ty) (mirrors : List String) (l : String) : List String :=
+  match TS.tyInfoOfB st l with
+  | none => []
+  | some ti =>
+    let nm := shortRsB l
+    let un := uncap nm
+    match TS.shapeOf ti with
+    | .struct =>
+      let fs := ti.ctors.head!.2
+      let fh := ", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toCoreERs st all mirrors ft (s!"v.{safe f}")}")
+      let fc := ", ".intercalate (fs.map fun (f, ft) => s!"{safe f}: {toHostERs st all mirrors ft (s!"v.{safe f}")}")
+      [s!"fn {un}FromHost(v: {nm}) -> {withCore nm} \{",
+        s!"    {withCore nm} \{{fh}}",
+        "}", "",
+        s!"fn {un}ToHost(v: {withCore nm}) -> {nm} \{",
+        s!"    {nm} \{{fc}}",
+        "}", ""]
+    | .union =>
+      let fh := ti.ctors.map fun (cn, fs) =>
+        if fs.isEmpty then s!"        {nm}::{variantName cn} => {withCore nm}::{variantName cn},"
+        else s!"        {nm}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {withCore nm}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => rsField (safe f) (toCoreERs st all mirrors ft (safe f))) } },"
+      let fc := ti.ctors.map fun (cn, fs) =>
+        if fs.isEmpty then s!"        {withCore nm}::{variantName cn} => {nm}::{variantName cn},"
+        else s!"        {withCore nm}::{variantName cn} \{{", ".intercalate (fs.map (safe ·.1) )} } => {nm}::{variantName cn} \{{", ".intercalate (fs.map fun (f, ft) => rsField (safe f) (toHostERs st all mirrors ft (safe f))) } },"
+      [s!"fn {un}FromHost(v: {nm}) -> {withCore nm} \{",
+        "    match v {"] ++ fh ++
+        ["    }", "}", "",
+         s!"fn {un}ToHost(v: {withCore nm}) -> {nm} \{",
+         "    match v {"] ++ fc ++
+        ["    }", "}", ""]
+    | _ => []
+
+def mirrorConvDeclRs (st : St) (all : List Ty) (mirrors : List String) (l : String) : List (String × List String) :=
+  splitConvRs s!"{uncap (shortRsB l)}FromHost" s!"{uncap (shortRsB l)}ToHost" (mirrorConvDeclRsText st all mirrors l)
+
+def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (String × List String) :=
+  mirrors.flatMap (mirrorConvDeclRs st all mirrors)
+
+/-- The module's text, and each exported function's public name with how each parameter
+is passed. `Gen`'s schema uses the same list. -/
+def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × String × List String)) := do
+  let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
+  let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
+  let allTysB := TS.walkTysB st expSigTysB
+  let mirrorsB0 := TS.mirrorLabelsB st allTysB expSigTysB
+  let mirrorsB := mirrorsB0 ++ (TS.mirrorBaseConstsB st allTysB mirrorsB0 (TS.untwinnedSigTys st isExpB)).map (·.toString)
+  let mirrorNamesB : List Name := mirrorsB.filterMap fun l =>
+    ((TS.tyInfoOfB st l).bind fun ti => ti.lean.getAppFn.constName?) <|>
+    ((st.types.find? fun ti => ti.lean.getAppFn.constName?.map (·.toString) == some l).bind fun ti => ti.lean.getAppFn.constName?)
+  -- a type with a host twin prints as `<Name>Core`, its twin under its name
+  let mirrorNamesB := mirrorNamesB ++ st.twinTypes.filter (!mirrorNamesB.contains ·)
+  let wrappedB : List String := (st.fns.toList.filter fun f =>
+    isExpB f && (f.sig.1 ++ [f.sig.2]).any (TS.needsConvB st allTysB mirrorsB)).map (·.name)
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let cfg := cfgOf st
   let some js := toJS cfg prog |
@@ -779,17 +1070,23 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
     for t in ts.push r do types ← TS.userTypes t types
   -- and those that only a body mentions
   for t in st.types do types ← TS.userTypes t.lean types
-  distinct "types" (types.toList.map fun c => typeName c.getString!)
-  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape)
+  types := types.filter (!st.omitTypes.contains ·)
+  -- (a type with a host twin prints as `<Name>Core`, its twin as `<Name>`)
+  distinct "types" ((types.toList.filter (!st.twinTypes.contains ·)).map fun c => typeName c.getString!)
+  let data ← st.types.toList.zip cfg.D |>.mapM fun (t, (l, d)) => return (l, ← dataOf t d.shape mirrorNamesB)
   let comment (ls : List String) : List String := ls.map fun l => if l.isEmpty then "///" else s!"/// {l}"
   let ds ← types.toList.mapM fun c => do
-    let d ← declType st c
+    let d ← declType st c mirrorNamesB
     if d.isEmpty then return d
-    return comment (← TS.docOf c) ++ d
+    let md ← if mirrorNamesB.contains c && !st.twinTypes.contains c then declType st c mirrorNamesB true else pure []
+    return comment (← TS.docOf c) ++ d ++ md
   let isRoot (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let mut fns : List (String × String) := []
   for f in st.fns.toList.filter isRoot ++ st.fns.toList.filter (!isRoot ·) do
-    fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) (safe f.name))]
+    let base := if wrappedB.contains f.name then safe f.name ++ "_core" else safe f.name
+    fns := fns ++ [(f.name, freeName (keywords ++ fns.map (·.2)) base)]
+  let pubB := (st.fns.toList.filter fun f => wrappedB.contains f.name).foldl (fun acc f =>
+    acc ++ [(f.name, freeName (keywords ++ fns.map (·.2) ++ acc.map (·.2)) (safe f.name))]) []
   let env : Env := { go := { types := ("Bool", ⟨.bool, .bool, "bool", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }, owns := [] }
   -- what a function keeps depends on what the functions that it calls keep
   let owning (owns : List (String × List Bool)) : List (String × List Bool) := js.map fun (f, fn) =>
@@ -802,10 +1099,30 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
       | es => !es.all fun (_, e) => root e == some x)
   let owns := (List.range 20).foldl (fun o _ => owning o) []
   let env := { env with owns }
+  let convEntriesB := convDeclsRs st allTysB mirrorsB (TS.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRs st allTysB (TS.untwinnedMirrors st mirrorsB)
   let mut out : List (List String) := []
-  for (f, (_, fn)) in st.fns.toList.zip js do
+  let mut passes : List (String × List String) := []
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
+    let sigH ← lambdaTelescope f.lean fun xs b => do
+      let ps ← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrorNamesB
+      return (ps, ← rustHostType (← inferType b) mirrorNamesB)
     let own := (owns.lookup f.name).getD []
+    -- a host twin (proved, over arrays), its name, its parameters' ownership, its types
+    let twin : Option (String × List Bool × List Ty × Ty) := (st.twins.lookup f.name).bind fun tw =>
+      match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
+      | some twN, some twF => some (twN, (owns.lookup tw).getD [], twF.sig.1, twF.sig.2)
+      | _, _ => none
+    -- with a twin: how each argument is passed (a top-level array as a vector, owned when the
+    -- core consumes it, else a slice; anything else as the twin takes it)
+    let twinPass : Option (List String) := twin.map fun (_, twOwn, twTs, _) =>
+      (List.range twTs.length).map fun i =>
+        let tw := twTs[i]!
+        match tw with
+        | .arr _ => if own.getD i false then "owned" else "slice"
+        -- owned when the core consumes it, as without a twin (the wrapper lends it, or
+        -- copies it, as the twin takes it)
+        | _ => passKind (own.getD i false || copy env tw) tw
     let set := (sets fn.body).map (·.1)
     let go : P (List String) := do
       let (c, ps) ← ((fn.params.zip ts).zip own).foldlM (init := ({ env with set }, [])) fun (c, ps) ((x, t), own) => do
@@ -816,9 +1133,75 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
       let body ← stmts ⟨r, start⟩ c (if fn.loop then .round else .result) [] fn.body
       let body := if fn.loop then "loop {" :: inner body ++ ["}"] else body
       return lines (call s!"{if isRoot f then "pub " else ""}fn {(fns.lookup f.name).get!}" ps ++ s!" -> {text data r} \{") ++ inner body ++ ["}"]
+    if isRoot f then
+      passes := passes ++ [(f.name,
+        if let some ks := twinPass then ks
+        else if wrappedB.contains f.name then
+          (((fn.params.zip sigH.1).zip (f.sig.1.zip ts)).zip own).map fun (((_, h), ty, t), ow) =>
+            if TS.needsConvB st allTysB mirrorsB ty then passConv (ow || copy env ty) h
+            else passKind (ow || copy env t) t
+        else (fn.params.zip ts).zip own |>.map fun ((_, t), ow) => passKind (ow || copy env t) t)]
     match go.run {} with
-    | .ok (t, _) => out := out ++ [comment (← TS.fnDoc st roots f) ++ t]
+    | .ok (t, _) =>
+      out := out ++ [comment (← TS.fnDoc st roots f) ++ t]
+      if wrappedB.contains f.name then
+        let toCoreName (ty : Ty) : String := match ty with
+          | .data l => if mirrorsB.contains l then s!"{uncap (shortRsB l)}FromHost" else s!"to_core{TS.convKeyB ty}"
+          | _ => s!"to_core{TS.convKeyB ty}"
+        let toHostName (ty : Ty) : String := match ty with
+          | .data l => if mirrorsB.contains l then s!"{uncap (shortRsB l)}ToHost" else s!"to_host{TS.convKeyB ty}"
+          | _ => s!"to_host{TS.convKeyB ty}"
+        let coreN := (fns.lookup f.name).get!
+        let hostOf (ty : Ty) : String := ((f.sig.1.zip sigH.1).lookup ty).getD ""
+        -- an argument that is not converted is taken as the core function takes it (borrowed
+        -- where it only reads it) and passed on; a converted one is the host's, owned
+        let wargs := ((fn.params.zip f.sig.1).zip own).map fun ((p, ty), ow) =>
+          if TS.needsConvB st allTysB mirrorsB ty then
+            if ow || copy env ty then s!"{toCoreName ty}({safe p})"
+            else s!"&{toCoreName ty}({safe p}.{if (hostOf ty).startsWith "Vec<" then "to_vec" else "clone"}())"
+          else safe p
+        let call := s!"{coreN}({", ".intercalate wargs})"
+        let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
+        let pubN := (pubB.lookup f.name).getD coreN
+        let psH := (((fn.params.zip sigH.1).zip (f.sig.1.zip ts)).zip own).map fun (((p, h), ty, t), ow) =>
+          if TS.needsConvB st allTysB mirrorsB ty then
+            if passConv (ow || copy env ty) h == "owned" then s!"{safe p}: {h}"
+            else if passConv (ow || copy env ty) h == "slice" then s!"{safe p}: &[{(h.drop 4).dropEnd 1}]" else s!"{safe p}: &{h}"
+          else s!"{safe p}: {if passKind (ow || copy env t) t == "owned" then text data t else borrowed data t}"
+        -- with a host twin: a vector argument moves into an array (a slice is copied), each
+        -- other argument goes as the twin takes it, and the twin's array result becomes the
+        -- vector (no copy: nothing else holds it)
+        let (psH, ret, retH) : List String × String × String := match twin, twinPass with
+          | some (twN, twOwn, twTs, twR), some ks =>
+            let parts : List (String × String) := (List.range twTs.length).map fun i =>
+              let p := safe fn.params[i]!
+              let tw := twTs[i]!
+              match tw, ks[i]! with
+              | .arr e, "owned" =>
+                (s!"{p}: Vec<{text data e}>", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p})")
+              | .arr e, _ =>
+                (s!"{p}: &[{text data e}]", (if twOwn.getD i false then "" else "&") ++ s!"rt::Array::from({p}.to_vec())")
+              | _, k =>
+                let tOwned := twOwn.getD i false || copy env tw
+                let arg := if (k == "owned") == tOwned then p else if k == "owned" then "&" ++ p else p ++ ".to_owned()"
+                (s!"{p}: {if k == "owned" then text data tw else borrowed data tw}", arg)
+            let call := s!"{twN}({", ".intercalate (parts.map (·.2))})"
+            match twR with
+            | .arr e => (parts.map (·.1), s!"rt::into_vec({call})", s!"Vec<{text data e}>")
+            | _ => (parts.map (·.1), call, text data twR)
+          | _, _ => (psH, ret, sigH.2)
+        out := out ++ [[s!"pub fn {pubN}({", ".intercalate psH}) -> {retH} \{", s!"    {ret}", "}"]]
     | .error e => throwError "{f.name}: {e}"
+  -- prune converters nothing references (warnings are errors here)
+  let corpusB := "\n".intercalate (((ds.filter (!·.isEmpty)).flatten) ++ out.flatten)
+  -- a converter is used where it is called, or passed (`map(f)`)
+  let mentions (text n : String) : Bool := (text.splitOn (n ++ "(")).length > 1 || (text.splitOn (n ++ ")")).length > 1
+  let used0B := (convEntriesB.map (·.1)).filter fun n => mentions corpusB n
+  let usedB := (List.range (convEntriesB.length + 1)).foldl (fun used _ =>
+    let keptText := "\n".intercalate ((convEntriesB.filter (fun e => used.contains e.1)).flatMap (·.2))
+    used ++ (convEntriesB.map (·.1)).filter fun n => !used.contains n && mentions keptText n) used0B
+  let convLinesB := (convEntriesB.filter (fun e => usedB.contains e.1)).flatMap (·.2)
+  out := (if convLinesB.isEmpty then [] else [convLinesB]) ++ out
   let body := [""].intercalate (ds.filter (!·.isEmpty) ++ out)
   let code := body.filter fun l => !l.trimAsciiStart.startsWith "//"
   let has (s : String) : Bool := code.any fun l => (l.splitOn s).length > 1
@@ -828,9 +1211,11 @@ def moduleText (st : St) (roots : List Name) : MetaM String := do
   -- clippy would rather have `map` for `if let Some`, `?` for `let … else`, ranges for two
   -- comparisons and names for long types, and takes a Nat's `a - 1`, which stops at 0, for a
   -- machine number's (int_plus_one): the code says what the proof is about, so these stay
-  return "\n".intercalate (["// Generated by leanto. Do not edit.",
-    "#![allow(clippy::manual_map, clippy::question_mark, clippy::manual_range_contains, clippy::type_complexity, clippy::int_plus_one)]"]
-    ++ imports ++ body ++ [""])
+  let pub := (st.fns.toList.filter isRoot).map fun f =>
+    (f.name, ((pubB.lookup f.name) <|> (fns.lookup f.name)).get!, (passes.lookup f.name).getD [])
+  return ("\n".intercalate (["// Generated by leanto. Do not edit.",
+    "#![allow(clippy::manual_map, clippy::question_mark, clippy::manual_range_contains, clippy::type_complexity, clippy::int_plus_one, clippy::if_same_then_else, non_snake_case)]"]
+    ++ imports ++ body ++ [""]), pub)
 
 open Elab Command in
 /-- `#small_rust "file.rs" f g`: prove `f`, `g` and what they call, Lean to Rust, and write the Rust. -/
@@ -838,7 +1223,7 @@ elab "#small_rust " file:str ids:ident+ : command => liftTermElabM <| (withTheRe
   let roots ← ids.toList.mapM fun i => realizeGlobalConstNoOverloadWithInfo i.raw
   let st ← translateAll roots true
   let path : System.FilePath := file.getString
-  let text ← moduleText st roots
+  let (text, _) ← moduleText st roots
   let base := roots.head! ++ `rustModule
   proveAll base st false
   let thms ← TS.proveLang ``rustLang ``rustOK `rust (cfgOf st) base st roots

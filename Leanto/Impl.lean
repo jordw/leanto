@@ -233,7 +233,7 @@ A position (`String.Pos.Raw`, `String.Pos s`, `String.Slice.Pos s`) is its
 UTF-8 byte offset, a `Nat`: the proof that it is valid is erased, and a
 slice's positions count from the slice's start, which is consistent with a
 slice being its contents. Five functions are runtime primitives, on each
-host's own strings (docs/design.md §3.4, "String positions"):
+host's own strings:
 `String.utf8ByteSize`, `Pos.Raw.get`, `Pos.Raw.isValid`, `Pos.Raw.prev`
 and `Pos.Raw.extract`. Everything else is defined here, over those, with
 Lean's meaning on any offset (mid-character, past the end). -/

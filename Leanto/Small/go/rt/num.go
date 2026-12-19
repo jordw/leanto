@@ -1,4 +1,4 @@
-// Lean's Nat and Int. Taken verbatim from runtime/go/rt/rt.go, where
+// Lean's Nat and Int. Leanto/Runtime/Go.lean quotes this code, where
 // Leanto/Runtime/Go.lean and GoStd.lean transcribe and prove it.
 
 package rt

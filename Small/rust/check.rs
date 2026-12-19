@@ -26,6 +26,14 @@ macro_rules! number {
 }
 number!(Nat, Int, u8, u16, u32, u64);
 
+impl Json for ops::Nat53 {
+    fn out(&self) -> Value { json!({"val": self.val.out()}) }
+    fn get(v: &Value) -> Self { ops::Nat53 { val: Nat::get(&v["val"]) } }
+}
+impl Json for ops::Int53 {
+    fn out(&self) -> Value { json!({"val": self.val.out()}) }
+    fn get(v: &Value) -> Self { ops::Int53 { val: Int::get(&v["val"]) } }
+}
 impl Json for char {
     fn out(&self) -> Value {
         (*self as u32).to_string().into()
@@ -59,6 +67,14 @@ impl<T: Json> Json for Option<T> {
     }
 }
 impl<T: Json> Json for List<T> {
+    fn out(&self) -> Value {
+        self.iter().map(Json::out).collect()
+    }
+    fn get(v: &Value) -> Self {
+        items(v).iter().map(T::get).collect()
+    }
+}
+impl<T: Json> Json for Vec<T> {
     fn out(&self) -> Value {
         self.iter().map(Json::out).collect()
     }
@@ -210,6 +226,18 @@ fn op(f: &str, a: &[Value]) -> Value {
         "slices" => ops::slices(g(a, 0), &g(a, 1), &g(a, 2), &g(a, 3)).out(),
         "arrs" => ops::arrs(g(a, 0), &g(a, 1), g(a, 2)).out(),
         "noNats" => ops::no_nats().out(),
+        "sumDown" => ops::sum_down(g(a, 0), g(a, 1)).out(),
+        "bigSum" => ops::big_sum().out(),
+        "mulN53" => ops::mul_n53(&g::<Nat>(a, 0), g(a, 1)).out(),
+        "addN53" => ops::add_n53(g(a, 0), g(a, 1)).out(),
+        "mulI53" => ops::mul_i53(g(a, 0), g(a, 1)).out(),
+        "cmp53" => ops::cmp53(g(a, 0), g(a, 1)).out(),
+        "bigMap" => ops::big_map().out(),
+        "bigFilter" => ops::big_filter().out(),
+        "bigFoldr" => ops::big_foldr().out(),
+        "bigAppend" => ops::big_append().out(),
+        "bigFlatMap" => ops::big_flat_map().out(), "bigSumR" => ops::big_sum_r().out(), "bigDblR" => ops::big_dbl_r().out(), "bigFilterR" => ops::big_filter_r().out(), "bigIdsR" => ops::big_ids_r().out(), "bigCountR" => ops::big_count_r().out(), "bigPickR" => ops::big_pick_r().out(),
+        "bigStock" => ops::big_stock(g(a, 0)).out(),
         "stockUp" => ops::stock_up(g(a, 0)).out(),
         "notes" => ops::notes(g(a, 0)).out(),
         "lists" => ops::lists(g(a, 0), g(a, 1)).out(),
@@ -260,7 +288,7 @@ fn op(f: &str, a: &[Value]) -> Value {
                 c.inflight.iter().count().to_string(), c.seed.out()])
         }
         "orset" => {
-            let ops: List<orset::Op> = items(&a[1])
+            let ops: Vec<orset::Op> = items(&a[1])
                 .iter()
                 .map(|o| match text(&o[0]) {
                     "0" => orset::Op::Add { replica: Json::get(&o[1]), elem: Json::get(&o[3]) },
@@ -353,6 +381,31 @@ fn main() {
         t.check(&format!("{} {}", row[0], row[1]), op(text(&row[0]), items(&row[1])), &row[2]);
     }
     println!("{} of {} agree with Lean, {} functions", t.all - t.bad, t.all, names.len());
+    // Lists fixture against Lean's answers (boundary wrappers are trusted code).
+    {
+        use ops::*;
+        let n = |v: u64| Nat::from(v);
+        assert_eq!(total_bag(&Bag { items: vec![n(1), n(2), n(3)], label: "x".to_string() }), n(6));
+        assert_eq!(total_bag(&Bag { items: vec![], label: String::new() }), n(0));
+        let bag = bag_of(vec![n(4), n(5)], "y".to_string());
+        assert_eq!(bag.label, "y");
+        assert_eq!(bag.items, vec![n(4), n(5)]);
+        assert_eq!(shifted(vec![(n(10), vec![n(1), n(2)]), (n(100), vec![n(3)])]), vec![n(11), n(12), n(103)]);
+        assert!(shifted(vec![]).is_empty());
+        assert_eq!(sum_opt(&Some(vec![n(1), n(2)])), n(3));
+        assert_eq!(sum_opt(&None), n(0));
+        assert_eq!(cmd_size(&Cmd::Login { sessions: Some(vec!["a".to_string(), "b".to_string()]) }), n(2));
+        assert_eq!(cmd_size(&Cmd::Login { sessions: None }), n(0));
+        assert_eq!(cmd_size(&Cmd::Ping), n(1));
+        assert_eq!(cmd_size(&Cmd::Store { inner: Inner { tags: vec!["x".to_string(), "y".to_string()], n: n(2) } }), n(4));
+        assert!(matches!(cmd_of(&n(0)), Cmd::Ping));
+        assert!(matches!(cmd_of(&n(5)), Cmd::Login { sessions: Some(ref v) } if v.len() == 2));
+        let inn = inner_of(vec!["t".to_string()], n(3));
+        assert_eq!(inn.tags, vec!["t".to_string()]);
+        assert_eq!(inn.n, n(3));
+        assert!(matches!(wrap_cmd(Inner { tags: vec!["x".to_string()], n: n(2) }), Cmd::Store { inner } if inner.n == n(2)));
+        assert_eq!(cmd_total(&Cmd::Ping), n(4));
+    }
 
     let mut u = Tally { all: 0, bad: 0 };
     let data = read("samples");

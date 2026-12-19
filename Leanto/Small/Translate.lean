@@ -1,5 +1,7 @@
 import Lean
+import Leanto.Attr
 import Leanto.Small.Strings
+import Leanto.Small.Kernel
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -23,6 +25,17 @@ def smallLog (s : String) : IO Unit := do
       pure ((st.splitOn "\n").find? (·.startsWith "VmRSS") |>.getD "")
     catch _ => pure ""
   h.putStrLn s!"{s} [{rss}]"
+/-- Human progress on stderr during a long `gen` (flushed per line):
+stdout stays machine-readable (`eval`), and the generated files are
+unaffected. Mirrors the phase lines `smallLog` writes to SMALL_TIME. -/
+def progress (s : String) : IO Unit := do
+  let h ← IO.getStderr
+  h.putStrLn s!"leanto: {s}"
+  h.flush
+
+/-- Milliseconds as `63.4s`, for progress lines. -/
+def secs (ms : Nat) : String := s!"{ms / 1000}.{(ms % 1000) / 100}s"
+
 open Lean Meta Elab Command
 
 /-! ## Quoting -/
@@ -35,6 +48,29 @@ partial def norm (e : Expr) : Expr :=
   -- a local function (`do` makes them), a condition or a slice is written where it is used
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
   else if f.isLambda && e.isApp then norm e.headBeta else e
+
+/-- `e` with every non-recursive `let` of function type (not a Prop) substituted
+into its body, and every application of a lambda beta-reduced, at every
+depth, under binders too. Zeta and beta are definitional, so the kernel
+proofs are unaffected; a let-bound function (`let f := fun …; …`, or a
+partial application `let g := h x`) then reaches `view` either as the lambda
+itself (when passed straight to a library function) or inlined at its call
+sites. A `let` of Prop type is left alone: it is a proof, not a function. -/
+partial def zeta : Expr → MetaM Expr
+  | .letE n ty v b d => do
+    let v' ← zeta v
+    let t ← whnf ty
+    if !d && t.isForall && !(← isProp ty) then zeta (b.instantiate1 v')
+    else if !d && (t.isSort || ty.isConstOf ``String.Slice) then zeta (b.instantiate1 v')
+    else return .letE n (← zeta ty) v' (← zeta b) d
+  | .app f a => do
+    let e := Expr.app (← zeta f) (← zeta a)
+    if e.getAppFn.isLambda then zeta e.headBeta else return e
+  | .lam n ty b bi => return .lam n (← zeta ty) (← zeta b) bi
+  | .forallE n ty b bi => return .forallE n (← zeta ty) (← zeta b) bi
+  | .proj t i s => return .proj t i (← zeta s)
+  | .mdata _ s => zeta s
+  | e => return e
 
 /-- A type without `Id`, which `do` leaves around it. -/
 partial def noId (t : Expr) : Expr := t.replace fun
@@ -128,9 +164,14 @@ partial def tyOf (t : Expr) : MetaM Ty := do
   let t ← whnf t
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
+  | ``Float => throwError "Float is not supported (no exact host twin): use Nat or Int (for money, integer cents)"
   | ``Nat => return .nat | ``Int => return .int | ``String => return .str | ``Char => return .char
   | ``UInt8 => return .u 8 | ``UInt16 => return .u 16 | ``UInt32 => return .u 32 | ``UInt64 => return .u 64
   | ``Array => return .arr (← tyOf t.appArg!)
+  | ``Std.HashMap | ``Std.DHashMap | ``Std.TreeMap | ``Std.DTreeMap | ``Std.ExtHashMap =>
+    throwError "Std.HashMap isn't supported (its order depends on hashing): use Leanto.Map, which every language has and whose order is the keys'"
+  | ``Std.HashSet | ``Std.TreeSet | ``Std.ExtHashSet =>
+    throwError "Std.HashSet isn't supported (its order depends on hashing): use Leanto.Set, which every language has and whose order is the keys'"
   | _ =>
     let n := match c with
       | ``List => "List" | ``Option => "Option" | ``Prod => "Pair" | ``Map => "Map" | ``Bool => "Bool" | _ => toString c
@@ -285,7 +326,7 @@ def eqOf (t : Name) : MetaM Name := do
     let pf ← Term.elabTermEnsuringType pf stmt
     Term.synthesizeSyntheticMVarsNoPostponing
     return (stmt, ← instantiateMVars pf)
-  addDecl <| .thmDecl { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
+  Kernel.addThm { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
   return n ++ `ok
 
 /-- `e` in terms of the operations, by a proved equation of `asOp`; a character's number, written down. -/
@@ -342,8 +383,8 @@ partial def toVar? (e : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
 
 /-- Lean's own collections, whose insides depend on how they were filled, and what to use. -/
 def stdOnly : List (Name × Name) :=
-  [(`Std.HashMap, ``Map), (`Std.TreeMap, ``Map), (`Std.DHashMap, ``Map), (`Std.DTreeMap, ``Map), (`Std.ExtHashMap, ``Map),
-   (`Std.HashSet, ``Set), (`Std.TreeSet, ``Set), (`Std.ExtHashSet, ``Set)]
+  [(`Std.HashMap, ``Leanto.Map), (`Std.TreeMap, ``Leanto.Map), (`Std.DHashMap, ``Leanto.Map), (`Std.DTreeMap, ``Leanto.Map), (`Std.ExtHashMap, ``Leanto.Map),
+   (`Std.HashSet, ``Leanto.Set), (`Std.TreeSet, ``Leanto.Set), (`Std.ExtHashSet, ``Leanto.Set)]
 
 /-- What `do` is made of: unfolded in place, as a person would write the `match`. -/
 def plumbing : List Name :=
@@ -451,7 +492,7 @@ def unfolding? (f : Name) : MetaM (Option Name) := do
     let t ← inferType b
     let u ← getLevel t
     return (← mkForallFVars xs (mkApp3 (mkConst ``Eq [u]) t l b), ← mkLambdaFVars xs (mkApp2 (mkConst ``Eq.refl [u]) t l))
-  addDecl <| .thmDecl { name := n, levelParams := d.levelParams, type, value }
+  Kernel.addThm { name := n, levelParams := d.levelParams, type, value }
   return some n
 
 /-- An equation for `f` whose right side is a loop: the library's, or the one that a `csimp` theorem gives. -/
@@ -471,7 +512,7 @@ def loopOf? (f : Name) : MetaM (Option Name) := do
     let body ← if ← isRecursiveDefinition e.toDeclName then pure none else delta? rhs
     let rhs := (body.getD rhs).headBeta
     return (← mkForallFVars xs (← mkEq (mkAppN l xs) rhs), ← mkLambdaFVars xs pf)
-  addDecl <| .thmDecl { name := n, levelParams := info.levelParams, type, value }
+  Kernel.addThm { name := n, levelParams := info.levelParams, type, value }
   return some n
 
 partial def view (e : Expr) : MetaM View := do
@@ -485,7 +526,13 @@ partial def view (e : Expr) : MetaM View := do
     let some (.inductInfo iv) := (← getEnv).find? t | throwError "projection of {t}"
     return .proj x iv.ctors.head! i
   | _ =>
-  let .const c _ := e.getAppFn | throwError "no rule for{indentExpr e}"
+  let .const c _ := e.getAppFn | do
+    if e.getAppFn.isFVar then
+      let ty ← whnf (← inferType e.getAppFn)
+      if ty.isForall then
+        let name ← e.getAppFn.fvarId!.getUserName
+        throwError "`{name}` is a function passed in as a parameter: leanto calls only definitions. Define it with `def` or in a `where` clause and pass what it uses as arguments (callbacks are planned for 0.9)"
+    throwError "no rule for{indentExpr e}"
   if c == ``ForIn.forIn || c == ``ForIn'.forIn' then
     throwError "`for` isn't supported: use a fold (`xs.foldl (fun total x => total + x) 0`), or a recursive function to stop early"
   if let some (e', _) ← toSparse? e then return ← view e'
@@ -600,6 +647,20 @@ structure St where
   types : Array TyInfo := #[]
   /-- for the doc comments: what to say of a Lean function beside what its source does -/
   notes : List (Name × List String) := []
+  /-- Cross-model generation (models item 7): core functions (by their plain
+  names) and types (by their Lean names) owned by a dependency model, which
+  the printers omit -- the dependency's own file carries them, exported as
+  its core layer, and this model's file imports that file instead. -/
+  omitFns : List String := []
+  omitTypes : List Name := []
+  /-- The dependency models (model, module) this model's file imports. -/
+  deps : List (Name × Name) := []
+  /-- Host twins (gen's `hostTwins`): an exported function whose signature has lists, by
+  its name, and the name of its twin over arrays, which its printed wrapper calls. -/
+  twins : List (String × String) := []
+  /-- Types of the user's with a host twin (which prints under their name): the printers
+  print no mirror of their own for them. -/
+  twinTypes : List Name := []
 
 abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)
@@ -779,9 +840,23 @@ def argNames (c : Name) (n : Nat) : MetaM (List Name) := do
   forallTelescope (← inferType (← mkConstWithFreshMVarLevels c)) fun xs _ => do
     return (← xs.toList.mapM (·.fvarId!.getUserName)).drop (xs.size - n)
 
+/-- A declaration translation may reach but need not be public across a
+model boundary: constructors, projections, instances and generated
+matchers/recursors are machinery, not a model's operations. -/
+def modelMachinery (env : Environment) (f : Name) : MetaM Bool := do
+  if (← getProjectionFnInfo? f).isSome then return true
+  match env.find? f with
+  | some (.ctorInfo _) => return true
+  | some (.recInfo _) => return true
+  | _ =>
+    -- by what Lean records about the declaration, never by its spelling: a
+    -- helper named `installFee` is an operation, not an instance
+    return (← isInstance f) || (← isMatcher f) || isAuxRecursor env f ||
+      isNoConfusion env f || f.hasMacroScopes || f.isInternalDetail
+
 mutual
 partial def gen (ρ : Ctx) (e : Expr) : M E := do
-  let e := norm (← instantiateMVars e)
+  let e := ← zeta (norm (← instantiateMVars e))
   if let some (_, x) := ρ.find? (·.1 == e) then return .var x
   regTy (← inferType e)
   if let some (e', _) ← toSparse? e then return ← gen ρ e'
@@ -839,8 +914,153 @@ partial def genCond (ρ : Ctx) (c inst : Expr) : M E := do
   if let some (_, b, t) := c.eq? then if t.isConstOf ``Bool.true then return ← gen ρ b
   gen ρ (mkApp2 (mkConst ``Decidable.decide) c inst)
 
+/-- A call to `g` somewhere not in tail position (root, let-body and
+case arms are tail positions; arguments are not). -/
+partial def nonTailCall (g : String) : E → Bool → Bool
+  | .call f args, tail => (f == g && !tail) || args.any (nonTailCall g · false)
+  | .let_ _ e b, tail => nonTailCall g e false || nonTailCall g b tail
+  | .case _ e arms, _ => nonTailCall g e false || arms.any (fun (_, b) => nonTailCall g b true)
+  | .con _ _ args, _ => args.any (nonTailCall g · false)
+  | .field _ _ e, _ => nonTailCall g e false
+  | .prim _ args, _ => args.any (nonTailCall g · false)
+  | _, _ => false
+
+
+/-- Subexpressions matching `p`, outermost first. -/
+partial def collectAppsB (p : Expr → Bool) : Expr → List Expr
+  | .app a b => (if p (.app a b) then [.app a b] else []) ++ collectAppsB p a ++ collectAppsB p b
+  | .lam _ t b _ => collectAppsB p t ++ collectAppsB p b
+  | .letE _ t v b _ => collectAppsB p t ++ collectAppsB p v ++ collectAppsB p b
+  | .proj _ _ s => collectAppsB p s
+  | .mdata _ s => collectAppsB p s
+  | e => if p e then [e] else []
+
+/-- Replace every occurrence of the exact subterm `from` by `to`. -/
+partial def replSubB (src to : Expr) : Expr → Expr
+  | e => if e == src then to
+    else match e with
+      | .app a b => .app (replSubB src to a) (replSubB src to b)
+      | .lam n t b bi => .lam n (replSubB src to t) (replSubB src to b) bi
+      | .letE n t v b d => .letE n (replSubB src to t) (replSubB src to v) (replSubB src to b) d
+      | .proj t i s => .proj t i (replSubB src to s)
+      | .mdata m s => .mdata m (replSubB src to s)
+      | e => e
+
+/-- Nested `Prod` of the given types (right-associated, `Unit` for []). -/
+partial def prodTyB : List Expr → Expr
+  | [] => mkConst ``Unit
+  | [t] => t
+  | t :: r => mkApp2 (mkConst ``Prod) t (prodTyB r)
+
+/-- The `i`-th component of a packed value. -/
+partial def projOfB (p : Expr) : Nat → Nat → Expr
+  | 0, _ => p
+  | 1, _ => p
+  | _, 0 => .proj ``Prod 0 p
+  | n + 2, i + 1 => projOfB (.proj ``Prod 1 p) (n + 1) i
+
+/-- Pack values into the nested-prod shape of `prodTyB`. -/
+partial def packValB : List Expr → MetaM Expr
+  | [] => pure (mkConst ``Unit.unit)
+  | [v] => pure v
+  | v :: r => do
+    let tv ← inferType v
+    let trs ← r.mapM inferType
+    let pv ← packValB r
+    mkAppM ``Prod.mk #[tv, prodTyB trs, v, pv]
+
+
+/-- If `f`'s equation is a foldr over its list argument (nil case, and
+one cons case whose only recursive call is on the tail with every
+other argument unchanged), rewrite it to `List.foldr` and return the
+new right-hand side with a proof of the new equation, by
+`Loop.foldr_of_eq` instantiated at this function (the two equations
+are the original equation at `[]` and at `x :: xs`). -/
+partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (resultTy : Expr) (rhs : Expr) :
+    MetaM (Option (Expr × Expr)) := do
+  let rhsN := norm rhs
+  let .cases app m ctors alts := ← view rhsN | return none
+  unless ctors.length == 2 && ctors[0]! == ``List.nil && ctors[1]! == ``List.cons do return none
+  let scrut := app.getAppArgs[m]!
+  unless scrut.isFVar do return none
+  let some li := all.toList.findIdx? (fun a => a.isFVar && a.fvarId! == scrut.fvarId!) | return none
+  if li < caps.size then return none
+  let listTy ← inferType scrut
+  unless listTy.isAppOf ``List do return none
+  let elemTy := listTy.getAppArgs[0]!
+  let nilBody ← forallBoundedTelescope (← inferType alts[0]!) (0 : Nat) fun ys0 _ => pure (norm (alts[0]!.beta ys0))
+  forallBoundedTelescope (← inferType alts[1]!) (2 : Nat) fun ys2 _ => do
+    let xF := ys2[0]!
+    let xsF := ys2[1]!
+    let consBody := norm (alts[1]!.beta ys2)
+    let selfApps := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).filter (fun e => e.getAppArgs.size == all.size)
+    let badSelf := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).any (fun e => e.getAppArgs.size != all.size && selfApps.all (fun s => (collectAppsB (· == e) s).isEmpty))
+    if badSelf || selfApps.isEmpty || selfApps.any (· != selfApps[0]!) then return none
+    let S := selfApps[0]!
+    let sargs := S.getAppArgs
+    unless sargs[li]!.isFVar && sargs[li]!.fvarId! == xsF.fvarId! do return none
+    for j in [0:all.size] do
+      if j != li then unless sargs[j]! == all[j]! do return none
+    if consBody == S then return none
+    if (collectAppsB (fun e => e.isFVar && e.fvarId! == xsF.fvarId!) consBody).length != selfApps.length then return none
+    if (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) nilBody).any (fun _ => true) then return none
+    -- the equation theorem, applied to chosen arguments
+    let k ← forallTelescope (← inferType (← mkConstWithFreshMVarLevels eqn0)) fun zs _ => return min zs.size all.size
+    let eqnAppFor (args : List Expr) : MetaM Expr := do
+      let mut t ← mkAppOptM eqn0 (((args.extract 0 k).map some).toArray)
+      for a in args.extract k all.size do t ← mkCongrFun t a
+      return t
+    let othersIdx := (List.range all.size).filter (· != li)
+    let otherTys ← othersIdx.mapM fun j => inferType all[j]!
+    let γT := prodTyB otherTys
+    let packVal ← packValB (othersIdx.map (all[·]!))
+    let insertArgs (lv : Expr) (other : Nat → Expr) : List Expr :=
+      all.toList.zipIdx.map fun (_, j) => if j == li then lv else other j
+    -- f̂, ĝ, b̂ over the packed others
+    let (fHat, gHat, bHat) ← withLocalDeclD `l listTy fun lF => withLocalDeclD `p γT fun pF => do
+      let proj (j : Nat) : Expr := projOfB pF othersIdx.length (othersIdx.idxOf j)
+      let fApp ← mkAppOptM f (((insertArgs lF proj).map some).toArray)
+      let bBody := othersIdx.foldl (fun e j => e.replaceFVarId all[j]!.fvarId! (proj j)) nilBody
+      withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `acc resultTy fun accF => do
+        let step1 := replSubB S accF consBody
+        let step2 := step1.replaceFVarId xF.fvarId! xF2
+        let step3 := othersIdx.foldl (fun e j => e.replaceFVarId all[j]!.fvarId! (proj j)) step2
+        let fH := ← mkLambdaFVars #[lF, pF] fApp
+        let bH := ← mkLambdaFVars #[pF] bBody
+        let gH := ← mkLambdaFVars #[xF2, pF, accF] step3
+        return (fH, gH, bH)
+    -- the two equations, from the original equation at [] and x :: xs
+    let (hnil, hcons) ← withLocalDeclD `p γT fun pF => withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `xs listTy fun xsF2 => do
+      let proj (j : Nat) : Expr := projOfB pF othersIdx.length (othersIdx.idxOf j)
+      let nilApp := mkApp (mkConst ``List.nil [0]) elemTy
+      let consApp := mkAppN (mkConst ``List.cons [0]) #[elemTy, xF2, xsF2]
+      let h1 ← eqnAppFor (insertArgs nilApp proj)
+      let h2 ← eqnAppFor (insertArgs consApp proj)
+      let hn ← mkLambdaFVars #[pF] h1
+      let hc ← mkLambdaFVars #[xF2, xsF2, pF] h2
+      return (hn, hc)
+    let key ← mkAppM ``Leanto.Small.Loop.foldr_of_eq #[gHat, bHat, fHat, hnil, hcons]
+    let eqnNew ← mkLambdaFVars (caps ++ ys) (mkAppN key #[all[li]!, packVal])
+    let rhsNew ← withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `acc resultTy fun accF => do
+      let stepLam ← mkLambdaFVars #[xF2, accF] (mkAppN gHat #[xF2, packVal, accF])
+      let bApp := mkApp bHat packVal
+      mkAppM ``List.foldr #[stepLam, bApp, all[li]!]
+    return some (rhsNew, eqnNew)
+
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
+  -- across models, only public operations: a caller in one model reaching a
+  -- non-public declaration of another is refused, by name and place. Within
+  -- a model, and into shared helpers, anything goes.
+  let caller := (← get).stack.head?.map (·.1)
+  match caller, Leanto.declModel (← getEnv) f with
+  | some c, some cm =>
+    match Leanto.declModel (← getEnv) c with
+    | some km =>
+      if km != cm && !Leanto.isPublic (← getEnv) f && !(← modelMachinery (← getEnv) f) then
+        throwError "{c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
+    | none => pure ()
+  | _, _ => pure ()
   for (f', st', g, _) in (← get).stack do
     if f == f' then
       if ← sameStatic st st' then
@@ -883,6 +1103,12 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let mut thm ← mkAppOptM eqn ((all.extract 0 k).map some)
     for a in all.extract k all.size do thm ← mkCongrFun thm a
     let some (_, _, rhs) := (← instantiateMVars (← inferType thm)).eq? | throwError "unfolding theorem of {f}"
+    let mut rhs := rhs
+    let mut eqnOverride : Option Expr := none
+    let tried ← try tryFoldr f eqn all caps ys (← inferType app) rhs catch _ => pure none
+    match tried with
+    | some (r', e') => rhs := r'; eqnOverride := some e'
+    | none => pure ()
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
@@ -892,8 +1118,24 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     for y in caps ++ ys do regTy (← inferType y)
     regTy (← inferType app)
     let sig := (← (caps ++ ys).toList.mapM fun x => do tyOf (← inferType x), ← tyOf (← inferType app))
+    -- Recursion over a list/array that is not a tail call grows the
+    -- host stack per element (overflows around 100k in generated code).
+    -- Tail-recursive shapes already become loops in every printer;
+    -- refuse the rest here, by name, instead of crashing at runtime.
+    -- (Recursion over a user's own inductive is left alone: its depth
+    -- is the value's depth, not a list length.)
+    -- library/test code is exempt (its recursion is trusted and
+    -- bounded by construction); user modules are checked
+    let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Small.Loop",
+      "Leanto.Small.AsOp", "Leanto.Small.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
+      "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
+    if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
+      throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
+    let eqnFinal ← match eqnOverride with
+      | some e => pure e
+      | none => mkLambdaFVars (caps ++ ys) thm
     let fn : Fn := {
-      name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := ← mkLambdaFVars (caps ++ ys) thm
+      name := g, lean := ← mkLambdaFVars (caps ++ ys) app, eqn := eqnFinal
       params := (capNames ++ yNames).toList, sig, code, recursive := (← get).recs.contains g.toName }
     modify fun s => { s with fns := s.fns.push fn, vars := outerVars }
   return g
@@ -939,7 +1181,7 @@ def smaller (t : Expr) : MetaM Expr := do
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
-  let e := norm (← instantiateMVars e)
+  let e := ← zeta (norm (← instantiateMVars e))
   let ve ← mkEnc e
   -- `e` through its equation `h : e = e'`
   let through (e' h : Expr) : MetaM Expr := do
@@ -1319,7 +1561,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
       let (pf, gty, μs) ← withCurrHeartbeats do together c group
       let n := base ++ .mkSimple s!"{fn.name}_together"
       withOptions (Elab.async.set · false) do
-        withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := gty, value := pf }
+        withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := gty, value := pf }
       for g in group do joint := joint.insert g.name (n, group, μs)
     let pf ← withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
       | some (n, group, μs) => oneOf c (mkConst n) group μs (group.findIdx (·.name == fn.name))
@@ -1329,7 +1571,7 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
     let n := base ++ fn.name.toName
     -- checked now, so that nothing is reported proved before the kernel has accepted it
     withOptions (Elab.async.set · false) do
-      withCurrHeartbeats do addDecl <| .thmDecl { name := n, levelParams := [], type := ty, value := pf }
+      withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ty, value := pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
     c := { c with thms := c.thms.insert fn.name (.inl (mkConst n)) }
     let axs ← collectAxioms n

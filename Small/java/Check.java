@@ -77,14 +77,14 @@ public final class Check {
       @SuppressWarnings("unchecked")
       var m = (Rt.Map<String, BigInteger>) v;
       List<Object> r = new ArrayList<>();
-      for (Rt.Pair<String, BigInteger> p : Rt.array(Ops.stockList(m))) r.add(Arrays.asList(p.first(), p.second().toString()));
+      for (Rt.Pair<String, BigInteger> p : Ops.stockList(m)) r.add(Arrays.asList(p.first(), p.second().toString()));
       return r;
     }
     if (v == null || c == String.class || c == boolean.class || c == Boolean.class) return v;
     if (c == long.class || c == Long.class) return Long.toUnsignedString((Long) v);
     if (c == BigInteger.class || c == int.class || c == Integer.class) return v.toString();
     if (c.isEnum()) return camel(((Enum<?>) v).name());
-    if (v instanceof Rt.Array<?> xs) {
+    if (v instanceof List<?> xs) { // an Rt.Array, or the host's list
       List<Object> r = new ArrayList<>();
       for (Object x : xs) r.add(out(x, arg(t, 0)));
       return r;
@@ -112,7 +112,7 @@ public final class Check {
     if (v instanceof List<?> l) {
       List<Object> r = new ArrayList<>();
       for (Object x : l) r.add(into(x, arg(t, 0)));
-      return c == Rt.List.class ? Rt.List.copyOf(r) : Rt.Array.copyOf(r);
+      return c == Rt.List.class ? Rt.List.copyOf(r) : c == List.class ? r : Rt.Array.copyOf(r);
     }
     if (c.isEnum()) {
       for (Object e : c.getEnumConstants()) if (camel(((Enum<?>) e).name()).equals(v)) return e;
@@ -165,8 +165,8 @@ public final class Check {
 
   static Object paxos(List<?> a) {
     var c = Paxos.simulate(new Paxos.Config(n(a.get(0)), n(a.get(1)), n(a.get(2))), Long.parseUnsignedLong((String) a.get(3)), n(a.get(4)));
-    return Arrays.asList(Rt.array(Paxos.clusterChosen(c)), Paxos.clusterAgrees(c), c.steps().toString(), c.delivered().toString(),
-        c.dropped().toString(), "" + Rt.array(c.inflight()).size(), Long.toUnsignedString(c.seed()));
+    return Arrays.asList(Paxos.clusterChosen(c), Paxos.clusterAgrees(c), c.steps().toString(), c.delivered().toString(),
+        c.dropped().toString(), "" + c.inflight().size(), Long.toUnsignedString(c.seed()));
   }
 
   static Object size(Rt.Map<?, ?> m) {
@@ -185,9 +185,9 @@ public final class Check {
       });
     }
     List<Object> r = new ArrayList<>();
-    for (ORSet.Replica x : ORSet.run(n(a.get(0)), Rt.List.copyOf(ops))) {
+    for (ORSet.Replica x : ORSet.run(n(a.get(0)), ops)) {
       ORSet.State s = x.state();
-      r.add(Arrays.asList(Rt.array(ORSet.elements(ORSet.stateElements(s))), size(s.adds().tree()), size(s.removed().tree()), ORSet.stateContains(s, "e3")));
+      r.add(Arrays.asList(ORSet.elements(ORSet.stateElements(s)), size(s.adds().tree()), size(s.removed().tree()), ORSet.stateContains(s, "e3")));
     }
     return r;
   }
@@ -247,6 +247,24 @@ public final class Check {
       check(f + " " + as, got, list(row).get(2));
     }
     System.out.println(rows.size() - bad + " of " + rows.size() + " agree with Lean, " + names.size() + " functions");
+    // Lists fixture against Lean's answers (boundary wrappers are trusted code).
+    if (!Ops.totalBag(new Ops.Bag(List.of(n(1), n(2), n(3)), "x")).equals(n(6))) throw new AssertionError("totalBag");
+    if (!Ops.totalBag(new Ops.Bag(List.of(), "")).equals(n(0))) throw new AssertionError("totalBag empty");
+    var bag = Ops.bagOf(List.of(n(4), n(5)), "y");
+    if (!bag.label().equals("y") || !bag.items().equals(List.of(n(4), n(5)))) throw new AssertionError("bagOf");
+    if (!Ops.shifted(List.of(new Rt.Pair<>(n(10), List.of(n(1), n(2))), new Rt.Pair<>(n(100), List.of(n(3))))).equals(List.of(n(11), n(12), n(103)))) throw new AssertionError("shifted");
+    if (!Ops.shifted(List.of()).isEmpty()) throw new AssertionError("shifted empty");
+    if (!Ops.sumOpt(List.of(n(1), n(2))).equals(n(3)) || !Ops.sumOpt(null).equals(n(0))) throw new AssertionError("sumOpt");
+    if (!Ops.cmdSize(new Ops.Cmd.Login(List.of("a", "b"))).equals(n(2))) throw new AssertionError("cmdSize login");
+    if (!Ops.cmdSize(new Ops.Cmd.Login(null)).equals(n(0))) throw new AssertionError("cmdSize login none");
+    if (!Ops.cmdSize(new Ops.Cmd.Ping()).equals(n(1))) throw new AssertionError("cmdSize ping");
+    if (!Ops.cmdSize(new Ops.Cmd.Store(new Ops.Inner(List.of("x", "y"), n(2)))).equals(n(4))) throw new AssertionError("cmdSize store");
+    if (!(Ops.cmdOf(n(0)) instanceof Ops.Cmd.Ping)) throw new AssertionError("cmdOf 0");
+    if (!(Ops.cmdOf(n(5)) instanceof Ops.Cmd.Login c5) || !c5.sessions().equals(List.of("a", "b"))) throw new AssertionError("cmdOf 5");
+    var inn = Ops.innerOf(List.of("t"), n(3));
+    if (!inn.tags().equals(List.of("t")) || !inn.n().equals(n(3))) throw new AssertionError("innerOf");
+    if (!(Ops.wrapCmd(new Ops.Inner(List.of("x"), n(2))) instanceof Ops.Cmd.Store wc) || !wc.inner().tags().equals(List.of("x")) || !wc.inner().n().equals(n(2))) throw new AssertionError("wrapCmd");
+    if (!Ops.cmdTotal(new Ops.Cmd.Ping()).equals(n(4))) throw new AssertionError("cmdTotal");
 
     int before = bad;
     int n = 0;
@@ -289,13 +307,13 @@ public final class Check {
     refused("simulate: cfg", () -> Paxos.simulate(null, 1, one));
     refused("Config.size", () -> new Paxos.Config(null, one, one));
     refused("Ballot.node", () -> new Paxos.Ballot(one, n(-1)));
-    refused("ledgerBalance: charges", () -> Money.ledgerBalance(Rt.List.of(one, null)));
+    refused("ledgerBalance: charges", () -> Money.ledgerBalance(Arrays.asList(one, null)));
     refused("arrs: xs", () -> Ops.arrs(Rt.Array.of(one, n(-2)), one, one));
     refused("arrs: xs", () -> Ops.arrs(null, one, one));
     refused("shift: c", () -> Ops.shift(0xD800));
     refused("u8: a", () -> Ops.u8(256, 1));
     refused("u32: b", () -> Ops.u32(1, -1));
-    refused("initials: names", () -> Ops.initials(Rt.List.of("a", null)));
+    refused("initials: names", () -> Ops.initials(Arrays.asList("a", null)));
     System.out.println("16 wrong arguments tried");
 
     Rt.List<Integer> a = null;

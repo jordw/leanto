@@ -11,6 +11,6 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   dev lake build Proofs Leanto.Small.PyOps Small.ShowPy > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
 bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright"
-dev lake env lean --run ../Small/Vectors.lean > $out/ops.json || { head -c 2000 $out/ops.json; exit 1; }
-dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json || { head -c 2000 $out/samples.json; exit 1; }
+{ if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../Small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
+{ if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../Small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
 python Small/py/check.py

@@ -31,21 +31,20 @@ Generated code behaves exactly like the Lean it came from.
 - Before your final checks: `git fetch origin main && git merge origin/main`.
   Resolve conflicts by keeping both sides' intent. Generated code is not
   committed; the tests generate it.
-- Validate once: commit, then one `bin/test --stamp` on the clean tree
-  (after a merge, `bin/test --update`, commit what it rewrote, then
-  `bin/test --stamp`). It commits `.verified`, the stamp the per-push CI
-  checks instead of running the suite (CONTRIBUTING.md, "The verification
-  stamp"). Any later commit, a merge included, needs a new stamp. Never
-  write or edit `.verified` by hand. Don't repeat a passing run.
+- While working: `bin/test --lang <lane>` (fast: the kernel's proof checks
+  are skipped, unchanged lanes are reused). Never two test runs on this
+  machine at once; after stopping a test task, `docker stop` its container.
+- Before handing over: one `bin/test` (fast) on the committed tree, then
+  commit. CI runs the full suite with every proof checked on every push to
+  main (`slow.yml`); if it fails, fix it with a new commit.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
-  in `slow.yml` (scheduled and by hand), never in `test.yml`.
+  in `slow.yml` (on pushes to main, nightly, and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.
-- Record what you learned: a dated entry in
-  [docs/findings.md](docs/findings.md). No changelog fragments: CHANGELOG.md
-  is written at release.
+- What you learned goes in the commit message, not in a doc. No
+  changelog fragments: CHANGELOG.md is written at release.
 - A new test or fixture goes in files of its own (CONTRIBUTING.md, "A
   regression test or a new fixture"), so parallel branches don't conflict.
 

@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""The hash bin/keys uses: a git tree with comments and blank lines left out.
+
+  bin/keys-hash <tree>   print the hash of <tree> (a tree id)
+
+Each file is read with a small lexer for its language. Comments go and
+blank lines go; strings, character literals, heredocs and Lean's `/--` doc
+comments (generated code and schemas carry them) stay. A file in no
+language below is hashed whole. Editing a comment never changes a lane key;
+editing anything else, a string included, does.
+"""
+import hashlib
+import re
+import subprocess
+import sys
+
+def is_ident(c):
+    return bool(c) and (c.isalnum() or c in "_'!?")
+
+
+INTERP_WORDS = ("throwError", "throwErrorAt", "logInfo", "logWarning", "logError",
+                "logInfoAt", "logWarningAt", "logErrorAt")
+
+
+def lean_interp(s, i):
+    """Whether the string opening at `i` interpolates `{…}`: `s!"`, `m!"`,
+    `f!"`, a `trace[…]`, or an argument of throwError and the log macros."""
+    if s[max(0, i - 2):i] in ("s!", "m!", "f!") and not is_ident(s[i - 3] if i >= 3 else ""):
+        return True
+    j = i
+    while j > 0 and s[j - 1] in " \t":
+        j -= 1
+    if j > 0 and s[j - 1] == "]":
+        k = s.rfind("trace[", 0, j)
+        return k >= 0 and "\n" not in s[k:j]
+    k = j
+    while k > 0 and (s[k - 1].isalnum() or s[k - 1] in "_."):
+        k -= 1
+    word = s[k:j]
+    if word in INTERP_WORDS:
+        return True
+    # throwErrorAt ref "…", logErrorAt ref "…": one argument between
+    w = k
+    while w > 0 and s[w - 1] in " \t":
+        w -= 1
+    v = w
+    while v > 0 and (s[v - 1].isalnum() or s[v - 1] in "_."):
+        v -= 1
+    return s[v:w] in ("throwErrorAt", "logInfoAt", "logWarningAt", "logErrorAt") and word != ""
+
+
+def lean_string_end(s, i):
+    """The index just after the string literal that opens at `i` (a `"`),
+    following `{…}` interpolations, and the strings in them, when it has them."""
+    n, interp = len(s), lean_interp(s, i)
+    j = i + 1
+    while j < n:
+        c = s[j]
+        if c == "\\":
+            j += 2
+        elif c == '"':
+            return j + 1
+        elif c == "{" and interp:
+            depth, j = 1, j + 1
+            while j < n and depth:
+                if s[j] == '"':
+                    j = lean_string_end(s, j)
+                    continue
+                if s[j] == "{":
+                    depth += 1
+                elif s[j] == "}":
+                    depth -= 1
+                j += 1
+        else:
+            j += 1
+    return n
+
+
+def lean(s):
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if s.startswith("--", i):
+            while i < n and s[i] != "\n":
+                i += 1
+        elif s.startswith("/-", i):
+            doc = s.startswith("/--", i) and not s.startswith("/--/", i)
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if s.startswith("/-", j):
+                    depth += 1; j += 2
+                elif s.startswith("-/", j):
+                    depth -= 1; j += 2
+                else:
+                    j += 1
+            if doc:
+                out.append(s[i:j])
+            i = j
+        elif c == '"' or (c == "r" and re.match(r'r#*"', s[i:i + 8]) and not is_ident(s[i - 1] if i else "")):
+            if c == "r":
+                m = re.match(r'r(#*)"', s[i:])
+                close = '"' + m.group(1)
+                j = s.find(close, i + len(m.group(0)))
+                j = n if j < 0 else j + len(close)
+            else:
+                j = lean_string_end(s, i)
+            out.append(s[i:j]); i = j
+        elif c == "'" and not is_ident(s[i - 1] if i else ""):
+            m = re.match(r"'(\\u\{[0-9a-fA-F]+\}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'", s[i:])
+            if m:
+                out.append(m.group(0)); i += len(m.group(0))
+            else:
+                out.append(c); i += 1
+        else:
+            out.append(c); i += 1
+    return "".join(out)
+
+
+def clike(s, lang):
+    out, i, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if s.startswith("//", i):
+            while i < n and s[i] != "\n":
+                i += 1
+        elif s.startswith("/*", i):
+            j = s.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        elif lang == "java" and s.startswith('"""', i):
+            j = s.find('"""', i + 3)
+            j = n if j < 0 else j + 3
+            out.append(s[i:j]); i = j
+        elif lang == "rs" and c == "r" and re.match(r'r#*"', s[i:i + 8]) and not is_ident(s[i - 1] if i else ""):
+            m = re.match(r'r(#*)"', s[i:])
+            close = '"' + m.group(1)
+            j = s.find(close, i + len(m.group(0)))
+            j = n if j < 0 else j + len(close)
+            out.append(s[i:j]); i = j
+        elif c == '"' or c == "`" or (c == "'" and lang == "ts"):
+            escapes = not (c == "`" and lang == "go")
+            j = i + 1
+            while j < n and s[j] != c:
+                j += 2 if (escapes and s[j] == "\\") else 1
+            j += 1
+            out.append(s[i:j]); i = j
+        elif c == "'":
+            m = re.match(r"'(\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\.|[^\\'\n])'", s[i:])
+            if m:
+                out.append(m.group(0)); i += len(m.group(0))
+            else:
+                out.append(c); i += 1
+        else:
+            out.append(c); i += 1
+    return "".join(out)
+
+
+HEREDOC = re.compile(r"<<[-~]?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# Ruby: no space, and `<<~`/`<<-` or an upper-case name (`xs << item` is a push)
+RB_HEREDOC = re.compile(r"<<(?:[-~](['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1|(['\"]?)([A-Z_][A-Z0-9_]*)\3)")
+
+
+def hashy(s, lang):
+    """`#` comments (shell, Python, Ruby, TOML, YAML): a `#` that starts a
+    line or follows a space, outside strings; heredoc bodies are copied."""
+    out, i, n = [], 0, len(s)
+    pending = []
+    while i < n:
+        c = s[i]
+        if c == "\n":
+            out.append(c); i += 1
+            for delim in pending:
+                while i < n:
+                    j = s.find("\n", i)
+                    j = n if j < 0 else j + 1
+                    line = s[i:j]
+                    out.append(line); i = j
+                    if line.strip() == delim:
+                        break
+            pending = []
+        elif c == "#" and (i == 0 or s[i - 1] in " \t\n;"):
+            while i < n and s[i] != "\n":
+                i += 1
+        elif lang in ("sh", "rb") and s.startswith("<<", i) and (HEREDOC if lang == "sh" else RB_HEREDOC).match(s, i):
+            m = (HEREDOC if lang == "sh" else RB_HEREDOC).match(s, i)
+            pending.append(m.group(2) if lang == "sh" else (m.group(2) or m.group(4)))
+            out.append(m.group(0)); i = m.end()
+        elif lang == "py" and (s.startswith('"""', i) or s.startswith("'''", i)):
+            q = s[i:i + 3]
+            j = s.find(q, i + 3)
+            j = n if j < 0 else j + 3
+            out.append(s[i:j]); i = j
+        elif c in "\"'" and not (lang == "rb" and c == "'" and is_ident(s[i - 1] if i else "")):
+            j = i + 1
+            while j < n and s[j] != c and s[j] != "\n":
+                j += 2 if (s[j] == "\\" and not (lang == "sh" and c == "'")) else 1
+            j = min(j + 1, n)
+            out.append(s[i:j]); i = j
+        else:
+            out.append(c); i += 1
+    return "".join(out)
+
+
+def lang_of(path, text):
+    ext = path.rsplit(".", 1)[-1] if "." in path.rsplit("/", 1)[-1] else ""
+    if ext == "lean":
+        return "lean"
+    if ext in ("ts", "mts", "js", "mjs", "cjs"):
+        return "ts"
+    if ext in ("rs", "go", "java"):
+        return ext
+    if ext in ("py", "rb", "toml", "yml", "yaml"):
+        return ext
+    if ext == "rbs":
+        return "rb"
+    if ext == "json":
+        return "ts"
+    if path.rsplit("/", 1)[-1] in (".gitattributes", ".gitignore", ".dockerignore", "Dockerfile"):
+        return "sh"
+    if ext in ("sh", "bash") or text.startswith("#!/bin/sh") or text.startswith("#!/usr/bin/env bash") \
+            or text.startswith("#!/bin/bash") or text.startswith("#!/usr/bin/env sh"):
+        return "sh"
+    if text.startswith("#!/usr/bin/env python"):
+        return "py"
+    return None
+
+
+def strip(path, text):
+    lang = lang_of(path, text)
+    if lang is None:
+        return text
+    if lang == "lean":
+        body = lean(text)
+    elif lang in ("ts", "rs", "go", "java"):
+        body = clike(text, lang)
+    else:
+        body = hashy(text, lang)
+    return "\n".join(l.rstrip() for l in body.split("\n") if l.strip()) + "\n"
+
+
+def main():
+    tree = sys.argv[1]
+    entries = subprocess.run(["git", "ls-tree", "-r", "-z", tree], capture_output=True, check=True).stdout
+    files = []
+    for e in entries.split(b"\0"):
+        if not e:
+            continue
+        meta, path = e.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        files.append((path.decode(), mode.decode(), kind.decode(), oid.decode()))
+    blobs = [f for f in files if f[2] == "blob"]
+    cat = subprocess.run(["git", "cat-file", "--batch"], input="".join(f[3] + "\n" for f in blobs).encode(),
+                         capture_output=True, check=True).stdout
+    h = hashlib.sha256()
+    pos = 0
+    for path, mode, kind, oid in files:
+        if kind != "blob":
+            h.update(f"{path} {mode} {kind} {oid}\n".encode()); continue
+        hdr_end = cat.index(b"\n", pos)
+        size = int(cat[pos:hdr_end].split()[2])
+        data = cat[hdr_end + 1:hdr_end + 1 + size]
+        pos = hdr_end + 1 + size + 1
+        try:
+            text = data.decode("utf-8")
+            body = strip(path, text).encode()
+        except UnicodeDecodeError:
+            body = data
+        h.update(f"{path} {mode} {hashlib.sha256(body).hexdigest()}\n".encode())
+    print(h.hexdigest())
+
+
+if __name__ == "__main__":
+    main()

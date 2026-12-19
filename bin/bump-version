@@ -8,7 +8,7 @@
 # The places are PLACES below (the version leanto checks when it builds, and
 # the install snippets). Generated code is not committed (leanto gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
-# version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports, proposals,
+# version must be in EXCLUDE (history: CHANGELOG.md, findings, proposals,
 # design.md's survey of other tools, whose versions are theirs), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
@@ -30,24 +30,21 @@ cd "$root"
 PLACES='lakefile.toml
 Leanto/Host.lean
 README.md
-init.sh'
+init.sh
+npm/leanto/package.json'
 
 # Never changed: the version here is history (docs/releasing.md's example version and its one-off notes;
-# test inputs, such as tests/init/run.sh's tag in a scratch repository;
-# runtime/, the reference source the runtime models quote, no longer shipped
-# as packages),
+# test inputs, such as tests/init/run.sh's tag in a scratch repository),
 # or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 bin/bump-version
-runtime/*
-docs/findings.md
-docs/archive/*
+tests/init/upgrade.sh
 docs/releasing.md
-docs/design.md
 proposals/*
-audit/*
 Fixtures/*
-tests/init/run.sh'
+tests/init/run.sh
+tests/release/coverage.sh
+bin/verify-release'
 
 # Lines (leading blanks ignored) that must be in a file once it is bumped:
 # the versions leanto checks when it builds (Leanto/Host.lean,
@@ -56,12 +53,12 @@ tests/init/run.sh'
 REQUIRED='lakefile.toml|version = "@V@"
 Leanto/Host.lean|def version : String := "@V@"'
 
-usage() { echo "usage: bin/bump-version [--check] <major.minor.patch>" >&2; exit 2; }
+usage() { echo "usage: bin/bump-version [--check] <major.minor.patch[-suffix]>" >&2; exit 2; }
 check=false
 [ "${1:-}" = "--check" ] && { check=true; shift; }
 [ $# -eq 1 ] || usage
 new="$1"
-echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
+echo "$new" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || usage
 
 old="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
 [ -n "$old" ] || { echo "no version = \"...\" in lakefile.toml" >&2; exit 1; }
@@ -88,7 +85,7 @@ rewrite() {
       while ((i = index(s, pat)) > 0) {
         pc = (i > 1) ? substr(s, i - 1, 1) : substr(out, length(out), 1)
         nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
-        ok = pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)
+        ok = pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/) && !(nc == "-" && nc2 ~ /[0-9A-Za-z]/)
         out = out substr(s, 1, i - 1) (ok ? by : pat)
         s = substr(s, i + n)
       }
@@ -176,7 +173,7 @@ while IFS= read -r f; do
             n = length(pat)
             while ((i = index(s, pat)) > 0) {
               pc = substr(s, i - 1, 1); nc = substr(s, i + n, 1); nc2 = substr(s, i + n + 1, 1)
-              if (pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/)) return 1
+              if (pc !~ /[0-9.]/ && nc !~ /[0-9]/ && !((nc == "." || nc == "_") && nc2 ~ /[0-9]/) && !(nc == "-" && nc2 ~ /[0-9A-Za-z]/)) return 1
               s = substr(s, i + n)
             }
             return 0

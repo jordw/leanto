@@ -5,7 +5,7 @@
 # Prints every answer and trace to stdout, which bin/test compares with tests/explore/explore.txt; timings and states/s go to stderr.
 # Each `q` also fails the run if a verdict changes, so `bin/test
 # --update` cannot quietly accept, say, a lost counterexample.
-# Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
+# Bounds are small so this takes seconds.
 set -eu
 leanto="$(pwd)/dev/.lake/build/bin/leanto-explore"
 status=0
@@ -32,7 +32,7 @@ q "no violation of agreement found" paxos --depth 12 violates agreement
 q "no violation of stableAgreement found" paxos --nodes 2 violates stableAgreement
 # Liveness sanity: the properties are not vacuous.
 q "WITNESS: someDecided holds after 9 steps" paxos witness someDecided
-# docs/archive/findings-2026-11-27_2026-12-06.md: within the bound, agreement and stableAgreement coincide on Paxos.
+# Within the bound, agreement and stableAgreement coincide on Paxos.
 q "no difference between agreement and stableAgreement" paxos --nodes 2 differ agreement stableAgreement
 
 # Mutants: the explorer must find the bug, with a shortest run.

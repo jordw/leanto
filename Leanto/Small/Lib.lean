@@ -1,4 +1,5 @@
 import Leanto.Small.Core
+import Leanto.Bounded
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -511,6 +512,21 @@ theorem append_eq (xs ys : List α) : xs.append ys = xs.reverse.reverseAux ys :=
   simp [List.reverseAux_eq]
 theorem foldr_eq (f : α → β → β) (b : β) (xs : List α) : xs.foldr f b = xs.reverse.foldl (fun b a => f a b) b := by
   simp
+
+/-- A function defined by the two foldr equations is the foldr: the
+translator rewrites such recursions (the nil equation and one
+cons equation whose only recursive call is on the tail, other
+arguments unchanged) to `List.foldr`, which is stack-safe in every
+target. The extra arguments ride along as one packed parameter. -/
+theorem foldr_of_eq {α γ β : Type} (g : α → γ → β → β) (b : γ → β) (f : List α → γ → β)
+    (hnil : ∀ c, f [] c = b c) (hcons : ∀ x xs c, f (x :: xs) c = g x c (f xs c)) :
+    ∀ xs c, f xs c = xs.foldr (fun x acc => g x c acc) (b c) := by
+  intro xs
+  induction xs with
+  | nil => intro c; exact hnil c
+  | cons x xs ih =>
+    intro c
+    simp [hcons, ih]
 theorem arrayMap_eq (f : α → β) (xs : Array α) : xs.map f = (xs.toList.map f).toArray := by
   apply Array.toList_inj.mp; exact Array.toList_map
 end Loop
@@ -567,12 +583,30 @@ theorem u64Le (a b : UInt64) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = d
   simp only [decide_eq_decide]; exact Iff.rfl
 theorem u64Lt (a b : UInt64) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.toNat < b.toNat) := by
   simp only [decide_eq_decide]; exact Iff.rfl
+theorem nat53Le (a b : Leanto.Nat53) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.val ≤ b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Nat53.le_iff a b
+theorem nat53Lt (a b : Leanto.Nat53) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.val < b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Nat53.lt_iff a b
+theorem nat53Eq (a b : Leanto.Nat53) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.val = b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Nat53.eq_iff a b
+theorem int53Le (a b : Leanto.Int53) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = decide (a.val ≤ b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Int53.le_iff a b
+theorem int53Lt (a b : Leanto.Int53) [i : Decidable (a < b)] : @decide (a < b) i = decide (a.val < b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Int53.lt_iff a b
+theorem int53Eq (a b : Leanto.Int53) [i : Decidable (a = b)] : @decide (a = b) i = decide (a.val = b.val) := by
+  simp only [decide_eq_decide]; exact Leanto.Int53.eq_iff a b
 theorem charValNat (c : Char) : c.val.toNat = c.toNat := rfl
 theorem intNeg (a : Int) : -a = 0 - a := by omega
 theorem natAbs (a : Int) : a.natAbs = if a < 0 then (0 - a).toNat else a.toNat := by split <;> omega
 theorem strIsEmpty (s : String) : s.isEmpty = decide (s = "") := by
   rw [Bool.eq_iff_iff]; simp
 theorem strLength (s : String) : s.length = s.toList.length := String.length_toList.symm
+theorem strLe (a b : String) [i : Decidable (a ≤ b)] : @decide (a ≤ b) i = !(decide (b < a)) := by
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+  exact Iff.rfl
+theorem strGe (a b : String) [i : Decidable (a ≥ b)] : @decide (a ≥ b) i = !(decide (a < b)) :=
+  strLe b a
 theorem natCases {β : Type} (n : Nat) (z : β) (s : Nat → β) :
     @Nat.casesOn (fun _ => β) n z s = if n = 0 then z else s (n - 1) := by cases n <;> rfl
 theorem ndrecSymm {α β : Type} {a b : α} (m : β) (h : b = a) : @Eq.ndrec_symm α a (fun _ => β) m b h = m := by cases h; rfl
@@ -673,7 +707,14 @@ def asOp : List (Lean.Name × Option Lean.Name × Lean.Name) := [
   (``Char.toUpper, none, ``AsOp.toUpper), (``Char.toLower, none, ``AsOp.toLower),
   (``UInt32.toNat, none, ``AsOp.charValNat), (``Char.val, none, ``AsOp.charVal),
   (``Neg.neg, some ``Int, ``AsOp.intNeg), (``Int.neg, none, ``AsOp.intNeg), (``Int.natAbs, none, ``AsOp.natAbs),
-  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength)]
+  (``String.isEmpty, none, ``AsOp.strIsEmpty), (``String.length, none, ``AsOp.strLength),
+  (``LE.le, some ``String, ``AsOp.strLe), (``GE.ge, some ``String, ``AsOp.strGe),
+  (``LE.le, some ``Leanto.Nat53, ``AsOp.nat53Le), (``LT.lt, some ``Leanto.Nat53, ``AsOp.nat53Lt),
+  (``GE.ge, some ``Leanto.Nat53, ``AsOp.nat53Le), (``GT.gt, some ``Leanto.Nat53, ``AsOp.nat53Lt),
+  (``Eq, some ``Leanto.Nat53, ``AsOp.nat53Eq),
+  (``LE.le, some ``Leanto.Int53, ``AsOp.int53Le), (``LT.lt, some ``Leanto.Int53, ``AsOp.int53Lt),
+  (``GE.ge, some ``Leanto.Int53, ``AsOp.int53Le), (``GT.gt, some ``Leanto.Int53, ``AsOp.int53Lt),
+  (``Eq, some ``Leanto.Int53, ``AsOp.int53Eq)]
 
 /-- The equation a library function is translated by, instead of its definition. -/
 def loopEqn : List (Lean.Name × Lean.Name) := [

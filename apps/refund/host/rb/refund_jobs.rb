@@ -59,7 +59,7 @@ class RefundJobs
   # A run is a plain value: the step, the input's JSON text and the entries
   # recorded so far (newest first, each one JSON text).
   def dump_run(run)
-    JSON.generate("step" => W.encode_step(run.step), "input" => run.input, "answered" => Leanto::Rt.array(run.answered))
+    JSON.generate("step" => W.encode_step(run.step), "input" => run.input, "answered" => run.answered)
   end
 
   def load_run(text)
@@ -67,7 +67,7 @@ class RefundJobs
     step = W.decode_step(row.fetch("step"))
     raise "stored step: #{step.a}" if step.is_a?(W::Except::Error)
 
-    W::WorkflowRun.new(step.a, row.fetch("input"), Leanto::Rt.list(row.fetch("answered")))
+    W::WorkflowRun.new(step.a, row.fetch("input"), row.fetch("answered"))
   end
 
   def perform(request)

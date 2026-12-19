@@ -2,7 +2,7 @@ import Lean
 import Leanto.Vacuous
 
 /-!
-# Specs ↔ Proofs (docs/design.md §2, M5)
+# Specs ↔ Proofs
 
 A *spec* is a definition of type `Prop` whose name has a `Spec` component
 (`Examples.Money.Spec.roundTrip`), in a spec module (`Specs/`). Its *proof*

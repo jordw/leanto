@@ -1,12 +1,11 @@
 import Lean
 import Leanto.Specs
-import Leanto.IR
-import Leanto.Backend.Common
+import Leanto.ContractText
 import Leanto.ContractData
 import Leanto.ContractKits
 
 /-!
-# Contracted exports: computing a function's contract (proposals/rpc-interface.md)
+# Contracted exports: computing a function's contract
 
 `leanto contract` and `leanto gen --proofs` pair each public (`@[leanto]`)
 function with the specs of the proof modules that mention it, the checks its
@@ -182,79 +181,8 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
   let refs := out.refs.qsort fun a b => a.1.lt b.1 || (a.1 == b.1 && a.2.name < b.2.name)
   return { out with refs, problems := out.problems.qsort (· < ·) }
 
-/-! ## What the entry point checks
-
-The list below is the only place that says which arguments a generated
-entry point range-checks; the contract block and `leanto contract` are
-printed from it. The backends' own checks are generated per type, so the
-list is pinned to them by `tests/contract/drift.py`, which generates a
-fixture in all six languages and looks for each listed check at the entry
-point of its languages (and for none elsewhere). Only a `Nat53`/`Int53`
-argument is listed: it is the one range check every language but Rust runs on
-a plain parameter. Fin bounds, `Vector` sizes and proof fields of a
-*parameter* are not checked at the call by any language (the signature loses
-them: `FnDecl.requires`), so they are listed as not checked. -/
-
-def entryChecks (f : IR.FnDecl) : Array ArgCheck :=
-  let used := IR.countBlock none {} f.body
-  f.params.toArray.filterMap fun (n, t) =>
-    match t with
-    | .bounded signed =>
-      some { param := n, what := if signed then "an Int53 (magnitude below 2^53)" else "a Nat53 (below 2^53)",
-             langs := (Backend.Common.n53CheckLangs (used.contains n)).toArray }
-    | _ => none
-
-/-- The refinement of a field, in words. -/
-partial def refineText : IR.Refine → String
-  | .plain => ""
-  | .fin n => s!"Fin {n}"
-  | .vector n e => s!"a vector of {n}" ++ (if e.isPlain then "" else s!" of ({refineText e})")
-  | .args rs => ", ".intercalate (rs.filter (!·.isPlain) |>.map refineText)
-
-/-- The argument types that carry a refinement: a proof field, a `Fin` or
-`Vector` field, in the structures and inductives a parameter reaches. These
-are checked by the JSON decoders in every language; a value the host builds
-itself is checked only in some languages (TypeScript at the call; Rust's,
-Go's and Java's public fields and constructors do not), so the contract
-claims the decoders only (docs/limitations.md). -/
-def refinedTypes (mods : Array IR.Module) (f : IR.FnDecl) : Array String := Id.run do
-  let decls : Std.HashMap Name IR.TypeDecl := mods.foldl (init := {}) fun m md =>
-    md.types.foldl (fun m d => m.insert d.name d) m
-  let invs : Array IR.Invariant := mods.flatMap (·.invariants.toArray)
-  let notes (d : IR.TypeDecl) : List String :=
-    let fieldNotes (fs : List IR.Field) := fs.filterMap fun fd =>
-      if fd.refine.isPlain then none else some s!"{fd.name} : {refineText fd.refine}"
-    let own := match d with
-      | .struct _ _ fs => fieldNotes fs
-      | .union _ _ cs => cs.flatMap (fieldNotes ·.fields)
-      | .enum .. => []
-    let inv := (invs.filter (·.type == d.name)).toList.map fun i => s!"{i.field} : {i.prop}"
-    own ++ inv
-  let mut out : Array String := #[]
-  for (p, t) in f.params do
-    -- the types reachable from the parameter, each once
-    let mut todo := t.names
-    let mut seen : Std.HashSet Name := {}
-    let mut found : Array String := #[]
-    let mut fuel := 200
-    while !todo.isEmpty && fuel > 0 do
-      fuel := fuel - 1
-      let n := todo.head!
-      todo := todo.tail!
-      if seen.contains n then continue
-      seen := seen.insert n
-      if let some d := decls[n]? then
-        let ns := notes d
-        unless ns.isEmpty do found := found.push s!"{n} ({"; ".intercalate ns})"
-        todo := todo ++ (match d with
-          | .struct _ _ fs => fs.flatMap (·.ty.names)
-          | .union _ _ cs => cs.flatMap (·.fields.flatMap (·.ty.names))
-          | .enum .. => [])
-    unless found.isEmpty do out := out.push s!"`{p}`: {", ".intercalate found.toList}"
-  return out
-
 /-- The parameters of the public functions whose Lean type carries a
-refinement the IR loses and no entry point checks: `Fin`, `Vector` and
+refinement that no entry point checks: `Fin`, `Vector` and
 subtypes anywhere in a parameter's type (`FnDecl.requires` has only the
 top-level `Fin` and subtype ones; both are listed once). -/
 def refinedParams (fns : Array Name) : MetaM (Std.HashMap Name (Array String)) := do
@@ -279,31 +207,31 @@ def refinedParams (fns : Array Name) : MetaM (Std.HashMap Name (Array String)) :
     catch _ => pure ()
   return out
 
-/-- Assemble every public function's contract. `refs` come from `analyze`. -/
-def build (mods : Array IR.Module) (refs : Array (Name × SpecRef))
-    (refined : Std.HashMap Name (Array String) := {})
-    (explored : Name → Array ExploredRef := fun _ => #[]) : Array FnContract := Id.run do
-  let mut out := #[]
-  for m in mods do
-    for f in m.fns do
-      unless f.exported do continue
-      let specs := (refs.filter (·.1 == f.name)).map (·.2)
-      out := out.push {
-        fn := f.name.toString
-        source := match f.source with | some l => s!"{l.file}:{l.line}" | none => ""
-        checked := entryChecks f
-        notChecked := f.requires.toArray ++ ((refined.getD f.name #[]).filter fun r =>
-          !f.requires.contains r && !f.requires.any fun q => (q.splitOn " : ").head? == (r.splitOn " : ").head?)
-        refinedTypes := refinedTypes mods f
-        specs
-        explored := explored f.name }
+/-- The exports among `fns` that take no arguments (constants). -/
+def constantFns (fns : Array Name) : MetaM (Std.HashSet Name) := do
+  let mut out : Std.HashSet Name := {}
+  for n in fns do
+    let some ci := (← getEnv).find? n | continue
+    let args ← forallTelescope ci.type fun xs _ => do
+      let mut k := 0
+      for x in xs do
+        unless (← x.fvarId!.getDecl).binderInfo.isInstImplicit do k := k + 1
+      return k
+    if args == 0 then out := out.insert n
   return out
 
-/-- Attach the contracts to the functions of `mods` (what the backends print). -/
-def attach (mods : Array IR.Module) (cs : Array FnContract) : Array IR.Module :=
-  let byName : Std.HashMap String FnContract := cs.foldl (fun m c => m.insert c.fn c) {}
-  mods.map fun m => { m with fns := m.fns.map fun f =>
-    if f.exported then { f with contract := byName[f.name.toString]? } else f }
+/-- Assemble every public function's contract: `fns` are the functions with
+their source (`file:line`, or empty), in order. `refs` come from `analyze`. -/
+def build (fns : Array (Name × String)) (refs : Array (Name × SpecRef))
+    (refined : Std.HashMap Name (Array String) := {})
+    (explored : Name → Array ExploredRef := fun _ => #[])
+    (constants : Std.HashSet Name := {}) : Array FnContract :=
+  fns.map fun (f, source) =>
+    { fn := f.toString, source
+      notChecked := refined.getD f #[]
+      specs := (refs.filter (·.1 == f)).map (·.2)
+      explored := explored f
+      constant := constants.contains f }
 
 /-- Whether a function has no constraining spec of the strength `gate` asks
 for its own status (`one`: proved or under assumptions; `any`: also
@@ -318,21 +246,7 @@ mentions the function and is not a proof (`SpecRef.isProof`): tested only,
 proved under assumptions, or vacuous. Explorations are not specs and do not
 count for `all`. -/
 def lacking (cs : Array FnContract) (gate : Gate) : Array FnContract :=
-  cs.filter fun c => c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof)
-
-/-- The contracts as JSON (`leanto contract`'s output). -/
-def toJson (modName : String) (cs : Array FnContract) : Json :=
-  Json.mkObj [("module", Json.str modName),
-    ("functions", Json.arr (cs.map FnContract.toJson))]
-
-/-- Markdown for a review (`leanto contract --md`). -/
-def render (modName : String) (cs : Array FnContract) : String := Id.run do
-  let mut out := s!"# Contracts of `{modName}`\n\n"
-  for c in cs do
-    out := out ++ s!"## `{c.fn}`{if c.source.isEmpty then "" else s!" ({c.source})"}: {c.statusLabel}\n\n"
-    for l in (Backend.Common.contractLinesOf c (cap := false)).drop 1 do
-      out := out ++ s!"- {l.trimAscii}\n"
-    out := out ++ "\n"
-  return out
+  cs.filter fun c => !c.constant &&
+    (c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof))
 
 end Leanto.Contract

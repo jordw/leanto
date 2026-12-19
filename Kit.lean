@@ -4,8 +4,7 @@ import Examples.Explore.RaftKit
 /-! # `leanto-kit`: assumption kits
 
 Checks a model's safety properties under its declared environment fault set
-(`Examples.RaftKit.Faults`), under stronger ones and under weakened ones
-(docs/assumptions.md). Only Raft has a kit so far.
+(`Examples.RaftKit.Faults`), under stronger ones and under weakened ones. Only Raft has a kit so far.
 
     leanto-kit raft list
     leanto-kit raft [bounds] [--depth D] [--max-states M] [--runs] report

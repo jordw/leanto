@@ -1,10 +1,7 @@
 # Guide
 
 How to use leanto in a project: set it up, write rules in Lean, generate
-code, prove things about it and test against it. Each language has a page of
-its own: [TypeScript](typescript.md), [Python](python.md), [Ruby](ruby.md),
-[Go](go.md), [Java](java.md). What Lean leanto accepts is in
-[provable-subset.md](provable-subset.md).
+code, prove things about it and test against it.
 
 ## Set up: `leanto init`
 
@@ -14,16 +11,47 @@ code and wires generation into your build:
 
 | | |
 | --- | --- |
-| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `Logic.lean` (your rules), `Specs.lean`, `Proofs.lean` |
+| `logic/` | the Lean project: `lakefile.toml` (requires leanto), `lean-toolchain`, `bootstrap.sh` (the managed toolchain setup above), `leanto.toml` and one model folder (`<Name>/Api.lean`, `Spec.lean`, `Proof.lean`, `schema.json`) — the model convention below |
 | the output directory | the generated code (`src/logic`, `lib/logic`, `logic_gen`, `gen/logic` or `src/generated/java`, by language) |
-| `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | build the Lean and regenerate; build and check the proofs |
+| `npm run logic:gen`, `logic:check` (TypeScript) or `bin/logic gen`, `bin/logic check` | `leanto models update` (build, check proofs, generate); `leanto models check` (the same, to scratch) |
 | `.github/workflows/logic.yml` | CI: check the proofs, regenerate, fail if the committed code differs |
-| `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked ([agents.md](agents.md)) |
+| `AGENTS.md`, `CLAUDE.md` | a short block telling coding agents how the rules are owned and checked |
 | `.gitattributes` | the output directory marked `linguist-generated` |
+
+### No manual Lean setup: the managed bootstrap
+
+Setup has three entry points, all ending in the same `leanto init`:
+`./init.sh` (or the curl one-liner in the README), a standalone
+`leanto init` binary, and `npx leanto init` from the thin npm
+launcher in `npm/leanto/` (not yet published; see its README for the
+maintainer's publication steps — until then use a local tarball).
+
+Thereafter nobody installs Lean by hand. `leanto init` commits
+`logic/bootstrap.sh`, and every host command (`bin/logic …`,
+`npm run logic:…`) goes through it. On a fresh clone it is the whole
+setup: the first command reads `logic/lean-toolchain`, and if the
+pinned elan/Lean are not in `$ELAN_HOME` (default `~/.elan`) it
+downloads them — elan is a pinned release, sha256-verified before it
+runs, installed with `--no-modify-path`, and concurrent first runs
+wait for one installation instead of racing. A warm cache is reused
+with no network and no prompt. It never edits shell profiles, pins
+or lakefiles, and it puts the pinned lake first on PATH, so a
+different lake on `PATH` cannot shadow the version the project asks
+for (a mismatch is reported against the host command you ran).
+
+Downloads need consent: an interactive terminal is asked, and
+`LEANTO_BOOTSTRAP_YES=1` (or `CI=true`, as the generated CI workflow
+sets) counts as yes for agents and CI. Without consent a
+noninteractive run exits promptly and prints the retry command, e.g.
+`LEANTO_BOOTSTRAP_YES=1 bin/logic check`. Set `ELAN_HOME` to cache
+elsewhere (CI caches do); a failed download or checksum refusal
+leaves nothing half-installed — fix the connection and rerun the
+same command. Once cached, everything runs offline and the app
+itself never needs Lean.
 
 `leanto init --help` lists the options: `--lang`, `--dir`, `--out`, `--name`,
 `--ts-imports`, `--go-module`, `--package` (Java), `--ref` or `--leanto-path`
-(which leanto to require), `--no-build`, `--force`. Run it again at any time:
+(which leanto to require), `--build`, `--force`. Run it again at any time:
 it adds what is missing, updates what it wrote, keeps what you changed (unless
 `--force`), never touches your Lean sources, specs or proofs, and remembers its
 options in `logic/.leanto-init.json`.
@@ -52,8 +80,8 @@ structures and inductives they take and return.
 
 Everything an exported function calls is translated with it. Keep effects
 (I/O, the clock, randomness, the database) in your application and pass their
-results in as values; see [workflows.md](workflows.md) for state machines with
-effects. Write ordinary Lean in the subset: folds or recursion instead of
+results in as values, or write a state machine with effects as a
+`Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: folds or recursion instead of
 `for`, no function values, no generic functions, integers for money.
 
 ## Generate: `leanto gen`
@@ -80,6 +108,7 @@ Options:
 | | |
 | --- | --- |
 | `--no-codecs` | leave out the JSON encoders and decoders of the exported types |
+| `--emit-schema <file>` | also write a JSON description of the public interface (below) to `<file>` |
 | `--ts-imports ts\|js\|bare` | TypeScript: how generated files import each other (`./rt.ts`, `./rt.js` or `./rt`) |
 | `--module <path>`, `--no-go-mod` | Go: the module path; write no `go.mod` (the packages join the host's module) |
 | `--rb-namespace <A::B>` | Ruby: the module the code goes in |
@@ -93,6 +122,213 @@ The output directory gets the code, the small runtime it calls (no package to
 install) and `.leanto-files`, the list of files leanto wrote. A later run
 replaces and removes only files on that list, and refuses to overwrite a file
 of yours. Don't edit generated files: change the Lean and regenerate.
+
+### `--emit-schema`: the public interface as JSON
+
+```sh
+lake exe leanto gen Logic --to ts --out ../src/logic --to go --out ../svc/logic --emit-schema logic-schema.json
+```
+
+writes, besides the code, a machine-readable description of the generated
+public interface: what tools that enumerate exported functions and types,
+generate dispatchers, or replay calls in one language against another need
+— no function bodies, no core language, no proof details. (This replaces
+the old `dump-ir` output.)
+
+```json
+{ "schema": 1, "module": "Logic",
+  "functions": [ { "lean": "Logic.subtotal",
+                   "params": [ { "name": "items", "type": {"list": {"ref": "Logic.LineItem"}},
+                                  "pass": {"ts": "value", "go": "value"} } ],
+                   "returns": "nat",
+                   "names": {"ts": "subtotal", "go": "Subtotal"} } ],
+  "types": [ { "lean": "Logic.LineItem", "kind": "record",
+               "fields": [ { "name": "sku", "type": "string",
+                             "names": {"ts": "sku", "go": "Sku"} } ],
+               "names": {"ts": "LineItem", "go": "LineItem"},
+               "codec": {"encode": {"ts": "encodeLineItem", "go": "EncodeLineItem"},
+                          "decode": {"ts": "decodeLineItem", "go": "DecodeLineItem"}} } ] }
+```
+
+Functions and types are in declaration order. `names` holds the identifier
+as generated — after the printer's renaming for reserved words and clashes
+(`Clone_`, `match_`, `range_` where a language needs it) — for each language
+generated in that run, keyed by that language's `--to` code. A type is a
+`record` (its one constructor's `fields`), an `enum` (variants with no
+fields), or a `union` (its constructors with their fields); every variant
+and field carries its own `names`. A type with a generated JSON codec also
+carries `codec.encode`/`codec.decode` names per language; without codecs
+(`--no-codecs`) the key is absent. Every type the exported signatures
+mention is listed, transitively through fields, variants and the elements
+of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
+resolves to a type in it.
+
+A type is one small grammar: `"nat"`, `"int"`, `"u8"`–`"u64"`, `"string"`,
+`"bool"`, or `{"list": T}`, `{"array": T}`, `{"option": T}`,
+`{"pair": [T, T]}`, `{"except": [T, T]}`, `{"map": [T, T]}`, `{"set": T}`,
+`{"ref": "<Lean name>"}`. It describes the host interface callers see, not
+the core types: a `List` is an array at the boundary, and a record carrying
+a list is mirrored under its host name and fields. A type the grammar
+cannot spell (a `Char`, a type parameter) makes the gen refuse rather than
+write an approximation.
+
+Each parameter's `pass` says how that language's generated function takes
+it. Every language passes by `"value"`, except Rust, whose wrapper takes
+some parameters by reference: `"owned"` (by value), `"ref"` (`&T`),
+`"str"` (`&str`, a `String` that is only read) or `"slice"` (`&[T]`, a list
+that is only read) — the same decision the Rust printer makes for its
+wrapper.
+
+`"schema": 1` versions the format. Adding keys (a new key in an object, a
+new language in `names`/`pass`) is compatible and does not bump it.
+Removing or renaming a key, changing a type's spelling, or changing what a
+name or pass value means is incompatible and bumps it.
+
+## Models
+
+A **model** is a folder of your Lean project: `Placement/Api.lean` and
+`Placement/Internal.lean` are the model Placement (Placement/ is a model: a
+folder of the Lean project). A flat project (one module, `Logic.lean`) is
+one model. A model is exactly the folder that holds the module: a subfolder
+(`Placement/Internal/Fees.lean`) is a model of its own, so keep a model's
+modules side by side in one folder. Modules outside any model folder, such
+as a top-level helper module or the standard library, are shared helpers,
+and any model may call them.
+
+`@[leanto]` marks a model's **public operations**; the types they mention
+are public with them (a type needs no tag of its own). `leanto gen
+Placement.Api` exports only Placement's `@[leanto]` declarations, even
+though Placement imports other models: what it calls of theirs is
+translated with it, but not exported as its own.
+
+Across models, only public operations may be called. Translation reaching
+another model's declaration that is not `@[leanto]` (or is
+`@[leanto private]`) is refused, with the caller's place and the reason:
+
+```
+error: A.score calls B.helper, which is not part of B's public API (B/ is a model: a folder of the Lean project)
+```
+
+And no private type may appear in a public signature: a function whose
+parameters or result mention a `@[leanto private]` or Lean-`private` type
+(transitively) is refused, naming the function and the type.
+
+### Models import each other's generated code
+
+When model A uses model B — B's public operations, or B's types in A's
+public signatures — A's generated file **imports B's generated file**
+instead of copying B's code into A's: a TypeScript import from B's file, a
+Rust `crate::` path, a Python relative import, a Go package import, Java's
+fully-qualified class, a Ruby `require_relative`. Inside A's code, calls
+go to B's *core* functions and type mentions are B's *core* types (lists as
+linked lists; a mirrored record's `Core` type). So B's output also exports
+its core layer under internal names (`totalCore`, `_total_core`,
+`unchecked_total`, `TotalCore`, `totalUnchecked`, `total_core`); only the
+host-shaped wrappers are B's public API, and B's schema lists only those.
+A host using A and B then has one `Decision` type (and one codec), not two.
+
+Generate the models together, into the same `--out` (B first): A's proof
+still covers B's code as part of A's program, and referring to B's file
+instead of repeating it is sound only if that file is what this leanto
+generates from this B. So `gen` checks B's file against what this run
+would write for B, and refuses — before writing anything — when it is
+missing or differs. A's own boundary conversions for B's types (the
+host twins' code, proved with A) stay in A, pointed at the imported types. Only identifiers are pointed at B: string
+literals and comments are left as Lean and the printer wrote them, so a
+Lean string that spells one of B's names comes out unchanged.
+
+### The schema's model fields
+
+The `--emit-schema` JSON also carries: `"model"` (the folder, e.g.
+`"Placement"`; a flat project's module), `"targets"` (the languages
+generated), `"dependencies"` (`[{"model", "operations"}]` — the other
+models this one uses, with the public operations it reaches), and per
+operation `"guarantees"` and `"testedOnly"`: the specs from `--proofs` that
+constrain it, as `leanto summary` reports them, each with its Lean name,
+doc comment and status; tested-only specs are listed separately.
+
+### `leanto schema diff <old.json> <new.json>`
+
+Compares two schemas. Incompatible (exit 1): a removed or renamed
+operation, type, field or variant; a changed parameter list, type, passing
+convention or generated name; an added record field or union variant (host
+code builds those records and matches on those unions); a removed target
+language; and a guarantee that is no longer proved, whether removed or now
+tested only. Compatible (exit 0): added operations, types, targets and
+guarantees. One change
+per line, incompatible changes first:
+
+```
+incompatible: removed operation Placement.total
+incompatible: operation Placement.score parameter d changed type from Decision to String
+compatible: added operation Placement.extra
+```
+
+### `leanto api <schema.json>`
+
+Prints each operation as plain text: its inputs and output, its guarantees
+(the specs' doc comments) and tested-only specs, and the targets:
+
+```
+Model: Placement
+Targets: ts, go
+Placement.score
+  inputs: d: Placement.Decision
+  output: Nat
+  guarantees:
+    - Placement.Spec.score_ge (proved): Score is at least the total.
+  tested only: none
+  targets: ts, go
+```
+
+### The convention: `leanto.toml` and `leanto models`
+
+A project can adopt a fixed layout and have one command check all of it.
+A **model** is a folder holding `Api.lean` — its `@[leanto]` declarations
+are the public API — beside `Spec.lean`, `Proof.lean` and a committed
+`schema.json` (`Internal.lean` is allowed too). Specs may import other
+models' Specs and proofs may import other models' Proofs, so related
+state machines can be proved jointly. Exported names live in namespace
+`<prefix>.<Model>`. `leanto.toml` at the Lean project root configures it:
+
+```toml
+prefix = "App"                       # optional
+[out]                                # one folder per language, all models
+ts = "../host/src/gen"
+rs = "../host/rules/src/gen"
+[defaults]
+targets = ["ts", "rs"]
+[model.Run]
+targets = ["rs"]
+[model.Legacy]
+require-spec = "one"
+reason = "checked by host tests for now"   # required when lowering
+```
+
+Under the convention, `require-spec` defaults to `"all"`: every exported
+function needs a proved spec (a constant export is exempt — its value is
+in the schema). Lowering it for a model needs a `reason`; the schema
+records the level and the reason. Unknown keys, models and languages in
+`leanto.toml` are refused by name, as is an export outside its model's
+namespace or a model no `[[lean_lib]]` covers (the stanza to add is
+printed).
+
+- `leanto models` — each model, its dependencies, targets and
+  require-spec level (and reason when lowered).
+- `leanto models check [Model...]` — in dependency order: build, check
+  Spec/Proof, generate with `--proofs` and the model's require-spec into
+  one shared scratch folder per language, then require the schema diff
+  clean and byte-identical to the committed one and the code identical
+  to `[out]`. Naming a model checks it and what it depends on.
+- `leanto models update [Model...]` — the same, writing code to `[out]`
+  and `schema.json` into each model's folder.
+- `leanto model new <Name>` — write a model's three files and its
+  lakefile entry, then update it; refuses if the folder exists.
+
+`leanto init` scaffolds this layout for a new project (existing projects
+keep theirs, and plain `leanto gen` keeps today's no-requirement
+default). In a project without `leanto.toml`, `leanto models` says how
+to adopt the convention and changes nothing.
 
 ## Specify and prove
 
@@ -125,7 +361,6 @@ spec says `specs: none`.
 
 Review specs before proofs: a spec can be proved and still say too little
 (always returning zero satisfies "a discount never raises the price").
-[proofs.md](proofs.md) is a short cookbook for the proofs themselves.
 
 ## Test with Lean's answers
 
@@ -146,7 +381,6 @@ and write, so a test can feed it straight to the generated decoder.
   `--record <file>` saves the result for `gen --explored`.
 - `leanto replay <trace.json>…` runs a trace your application recorded through
   the Lean workflow and reports the first step that differs.
-  [workflows.md](workflows.md) covers both, with apps/refund as the example.
 
 ## What is trusted
 
@@ -154,5 +388,20 @@ The translation proofs go from your Lean, through a small core language, to a
 model of each target language. They trust Lean's kernel, the printers to emit
 the modeled code, and the runtime and language to behave as modeled; the
 project tests the generated code against Lean's answers in all six languages to
-check those. [assumptions.md](assumptions.md) lists what your application must
-ensure (networks, storage, clocks).
+check those.
+
+The boundary is proved too. An exported function whose signature holds a
+list keeps core types inside (under `<Name>Core` / `<name>Core`), and gen
+writes, in Lean, its host twin: the same function over arrays, with a twin
+of each of your types that holds a list (arrays for lists) and the
+conversions between them. The twins are translated and proved with the
+rest, and the public function calls its twin. What stays outside the
+proofs is one step at each end in two languages: Java copies a `List`
+argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
+`Rt.Array`), and Rust moves a `Vec` into an `rt::Array` and back
+(`rt::Array::from`, `rt::into_vec`). A function whose twin can't be made (a
+recursive type holding lists) keeps a printed conversion, outside the
+proofs, and is refused if it also uses a type that has a twin. `Map`/`Set`
+values keep their runtime types, and lists inside map keys or values are
+not converted. Callbacks (function-typed parameters) are still refused;
+see the changelog.

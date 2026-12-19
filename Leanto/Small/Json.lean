@@ -9,7 +9,8 @@ reads it. The text becomes a list of tokens, whose grammar is checked once for t
 each type takes its tokens apart. Nothing here recurses as deep as the text is nested.
 
 The rules are those of the generated decoders before this one: an object with the same key twice, an
-escaped lone surrogate, a map whose keys are not in order and a missing field are errors; a field that the type does not
+escaped lone surrogate, a map whose keys are not in order and (unless its type
+can be `null`) a missing field are errors; a field that the type does not
 have is ignored; an error names the place (`$.items[2].qty: expected …, got …`).
 -/
 namespace Leanto.Small
@@ -199,12 +200,19 @@ class FromJson (α : Type) where
 
 namespace Json
 
-def field {α : Type} [FromJson α] (o : List (String × List String)) (key : String) : Except JsonError α :=
+def field {α : Type} [inst : FromJson α] (o : List (String × List String)) (key : String) : Except JsonError α :=
   match lookup key o with
   | some v => match (FromJson.read v : Except JsonError α) with
     | .ok a => .ok a
     | .error e => .error (within (keyPath key) e)
-  | none => .error (fail ("missing field " ++ Leanto.EncodeJson.str key))
+  | none =>
+    -- as the evaluator's model (Leanto/JsonDecode.field): a missing
+    -- field whose type can be null (an Option) decodes as null
+    if inst.nullable then
+      match (FromJson.read ["null"] : Except JsonError α) with
+      | .ok a => .ok a
+      | .error e => .error (within (keyPath key) e)
+    else .error (fail ("missing field " ++ Leanto.EncodeJson.str key))
 
 def digitsGo (n : Nat) (cs : List Char) : Option Nat :=
   match cs with

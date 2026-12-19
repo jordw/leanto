@@ -156,3 +156,16 @@ export type Map<K, V> = null | {
 };
 /** A set: a map's keys, in order. */
 export interface Set<A> { readonly tree: Map<A, boolean> }
+
+/** Boundary conversions (host arrays ⇄ core lists), used by the printed
+wrappers around exported functions whose signatures mention `List`. */
+export function listOfArray<A, B>(xs: readonly A[], f: (a: A) => B): List<B> {
+  let out: List<B> = null;
+  for (let i = xs.length - 1; i >= 0; i--) out = { head: f(xs[i]!), tail: out };
+  return out;
+}
+export function arrayOfList<A, B>(xs: List<A>, f: (a: A) => B): B[] {
+  const out: B[] = [];
+  for (let l = xs; l !== null; l = l.tail) out.push(f(l.head));
+  return out;
+}

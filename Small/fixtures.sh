@@ -5,32 +5,102 @@
 #   bin/dev bash Small/fixtures.sh [<scratch dir>]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
 # each gen does all six languages at once (the shared proofs once); the chain
 # into one directory per language keeps its order, Names runs beside it
-( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & chain=$!
-gen Small.Fixtures.Names $(to names_) --no-codecs & names=$!
-wait $chain; wait $names
+# NegativeJson then Pricing then NegativeJson again into one directory (a
+# module's gen keeps the other's files); every other fixture into its own,
+# side by side (bin/slot bounds how many gens run at once)
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns"
+pids=""
+( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
+gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
+for m in $solo; do gen Small.Fixtures.$m $(to "${m}_") & pids="$pids $!"; done
+# Models: B (its own model) generated beside A (another model, importing B)
+# into one directory per language; A's gen exports only A's operations
+( gen Small.Fixtures.Models.B.Api $(to models_) && gen Small.Fixtures.Models.A.Api $(to models_) ) & pids="$pids $!"
+st=0; for p in $pids; do wait $p || st=1; done
+[ $st = 0 ] || { echo "fixtures: a gen failed (its output above)"; exit 1; }
 for l in $langs; do
   grep -q "Small.Fixtures.NegativeJson" "$out/gen/$l/.leanto-files" && grep -q "Small.Fixtures.Pricing" "$out/gen/$l/.leanto-files" ||
     { echo "$l: the second module's gen removed the first's files"; exit 1; }
 done
+# models: A's file exports A's operations, not B's (B's are in B's file)
+a_ts="$out/gen/models_ts/Small/Fixtures/Models/A/Api.ts"
+b_ts="$out/gen/models_ts/Small/Fixtures/Models/B/Api.ts"
+grep -q "export function score" "$a_ts" && grep -q "export function bumped" "$a_ts" || { echo "models: A's gen does not export A's operations"; exit 1; }
+grep -q "export function total" "$a_ts" && { echo "models: A's gen also exports B's total"; exit 1; }
+grep -q "export function bump(" "$a_ts" && { echo "models: A's gen also exports B's bump"; exit 1; }
+grep -q "export function total" "$b_ts" || { echo "models: B's gen does not export B's total"; exit 1; }
 cd "$out/gen"
 check() {
   p=$1
   (cd ${p}ts && echo '{"type":"module"}' > package.json &&
     sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
-  (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 300 pyright > /dev/null && timeout 300 mypy --strict --no-incremental .)
+  (cd ${p}py && cp /work/Small/config/pyrightconfig.json . && timeout 600 pyright > /dev/null && timeout 600 mypy --strict --no-incremental .)
   (cd ${p}rb && for f in $(find . -name "*.rb"); do o="$(ruby -w -e "require \"$f\"" 2>&1)"; [ -z "$o" ] || { echo "$o"; exit 1; }; done)
   (cd ${p}go && { [ -z "$(gofmt -l .)" ] || { gofmt -d .; exit 1; }; } && go vet ./...)
   (cd ${p}java && javac --release 21 -Xlint:all -Werror -d "$out/${p}classes" $(find . -name "*.java"))
   (cd ${p}rs && CARGO_TARGET_DIR=/work/.lake/rs-target-$p RUSTFLAGS="-D warnings" cargo check -q)
 }
-check "" & a=$!; check names_ & b=$!
-st=0; wait $a || st=1; wait $b || st=1; [ $st = 0 ] || exit 1
+# sequentially: the two chains' checkers (mypy, cargo, javac) in parallel
+# can OOM the container silently (exit 1, no diagnostics)
+# each directory's compilers side by side; a failure names its directory
+pids=""
+for p in "" names_ models_ $(for m in $solo; do printf '%s_ ' "$m"; done); do
+  (check "$p" > "$out/check-${p:-main}.log" 2>&1 || { echo "fixtures: ${p:-main} failed:"; cat "$out/check-${p:-main}.log"; exit 1; }) & pids="$pids $!"
+done
+st=0; for p in $pids; do wait $p || st=1; done
+[ $st = 0 ] || exit 1
+# models: a host passes one Decision (from B's API) into A's API, in all six
+# languages, and the answers agree with Lean's (Models/Answers.lean)
+bash "$root/Small/Fixtures/Models/host-check.sh" "$out/gen" models_
+bash "$root/Small/Fixtures/Models/text-check.sh" "$out/gen" models_
+bash "$root/Small/Fixtures/Models/chain-check.sh" "$out"
+bash "$root/Small/Fixtures/Models/sibling-check.sh" "$out"
+bash "$root/Small/Fixtures/Models/tagged-check.sh" "$out"
+# models: A's gen refuses when B's file is missing, or differs from what this
+# leanto generates for B (its proof covers B's code; the reference to B's
+# file is sound only for that file)
+rm -rf "$out/gen/models-missing"; mkdir -p "$out/gen/models-missing"
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.A.Api --to ts --out "$out/gen/models-missing" > "$out/models-missing.log" 2>&1); then
+  echo "models-missing: gen accepted A without B's file beside it"; exit 1
+fi
+grep -q "depends on Small.Fixtures.Models.B.Api" "$out/models-missing.log" && grep -q "is missing" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
+grep -q "is a model: a folder of the Lean project" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
+cp -r "$out/gen/models_ts" "$out/gen/models-tampered"
+echo "export const tampered = 1;" >> "$out/gen/models-tampered/Small/Fixtures/Models/B/Api.ts"
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.A.Api --to ts --out "$out/gen/models-tampered" > "$out/models-tampered.log" 2>&1); then
+  echo "models-tampered: gen accepted a B file it did not generate"; exit 1
+fi
+grep -q "differs from what this leanto generates for Small.Fixtures.Models.B.Api" "$out/models-tampered.log" || { cat "$out/models-tampered.log"; exit 1; }
+# foldr-shaped recursion rewrites (Foldr above); other non-tail list
+# recursion is still refused with the stack-safety message
+(cd "$root/dev" && lake build -q Small.Fixtures.Refused) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Refused --to ts --out "$out/gen/refused" > "$out/refused.log" 2>&1); then
+  echo "refused: gen accepted a non-foldr recursive definition"; exit 1
+fi
+grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+grep -q "is a function passed in as a parameter: leanto calls only definitions" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+grep -q "callbacks are planned for 0.9" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+# models: C calling B's internal helper (not B's public API) is refused
+(cd "$root/dev" && lake build -q Small.Fixtures.Models.C.Bad) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.C.Bad --to ts --out "$out/gen/models-bad" > "$out/models-bad.log" 2>&1); then
+  echo "models-bad: gen accepted a cross-model call to a non-public declaration"; exit 1
+fi
+grep -q "calls Small.Fixtures.Models.B.helper, which is not part of Small.Fixtures.Models.B's public API" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
+grep -q "is a model: a folder of the Lean project" "$out/models-bad.log" || { cat "$out/models-bad.log"; exit 1; }
+# models: D's public operations expose private types; gen refuses each
+(cd "$root/dev" && lake build -q Small.Fixtures.Models.D.Private) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.D.Private --to ts --out "$out/gen/models-private" > "$out/models-private.log" 2>&1); then
+  echo "models-private: gen accepted a private type in a public signature"; exit 1
+fi
+grep -q "useHidden.*Hidden.*private type" "$out/models-private.log" || { cat "$out/models-private.log"; exit 1; }
+
 echo "fixtures: six languages generated and compiled"

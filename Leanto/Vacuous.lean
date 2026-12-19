@@ -6,7 +6,7 @@ import Lean
 A spec can be proved and still say nothing about the function it names:
 `∀ n, f n = f n` is proved by `rfl`, `True` is proved by `trivial`, and
 `f n = 3 → f n = 3` is proved by `id`. `--require-spec` counted those as
-proofs of `f` (docs/findings.md, 2026-12-11); this module finds them.
+proofs of `f`; this module finds them.
 
 The statement is read as an `Expr`, not as text: its leading binders are
 introduced as local hypotheses, and the conclusion (what is left) is

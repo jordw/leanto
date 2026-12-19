@@ -1,5 +1,4 @@
 import Leanto
-import Std.Data.HashMap
 import Examples.Raft
 
 /-!
@@ -168,7 +167,7 @@ restart loses no persistent write that a packet already depended on.
 /-- The faults `f` allows, by name. -/
 @[leanto] def Faults.names (f : Faults) : List String :=
   -- not `(Fault.all.filter f.allows).map Fault.name`: pyright widens the
-  -- filtered enum to `str` in the generated Python (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
+  -- filtered enum to `str` in the generated Python
   Fault.all.filterMap fun k => if f.allows k then some k.name else Option.none
 
 /-! ## Persistent state -/
@@ -197,8 +196,7 @@ theorem recover_persistent (n : Node) : Node.recover n.id n.peers n.persistent =
 @[leanto] inductive HostEvent where
   /-- Node `node`'s `step` returned: its persistent state is now `state`, it
   is leader or not, has committed `commit` entries, and returned the packets
-  `outbox`. (Not `out`: the Rust codec's buffer has that name, docs/archive/findings-2026-11-27_2026-12-06.md
-  2026-12-04.) -/
+  `outbox`. (Not `out`: the Rust codec's buffer has that name.) -/
   | stepped (node : NodeId) (state : Persistent) (leader : Bool) (commit : Nat) (outbox : List Packet)
   /-- The host's storage wrote `state` for `node`. -/
   | stored (node : NodeId) (state : Persistent)
@@ -233,11 +231,11 @@ deriving instance BEq for Packet
   events : Nat := 0
   /-- Transmissions so far (their ids are `0 … sentCount - 1`). -/
   sentCount : Nat := 0
-  packets : Std.HashMap Nat Packet := {}
-  deliveries : Std.HashMap Nat Nat := {}
+  packets : Leanto.Map Nat Packet := {}
+  deliveries : Leanto.Map Nat Nat := {}
   /-- Per link (source, destination): the highest transmission id delivered
   on it, plus one. -/
-  linkTop : Std.HashMap (Nat × Nat) Nat := {}
+  linkTop : Leanto.Map (Nat × Nat) Nat := {}
   /-- Per node: the persistent state after its latest step, and before it. -/
   current : Array Persistent
   previous : Array Persistent
@@ -285,7 +283,7 @@ def showPacket (p : Packet) : String :=
 
 /-- Remove the first occurrence of `p`; `none` if there is none. (Not a
 recursion through `Option.map`: the TypeScript backend leaves its temporary
-untyped, docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04.) -/
+untyped.) -/
 def takeOne (p : Packet) (l : List Packet) : Option (List Packet) :=
   if l.contains p then some (l.erase p) else none
 
@@ -305,7 +303,7 @@ def Audit.onStepped (a : Audit) (i : NodeId) (st : Persistent) (leader : Bool) (
 
 def Audit.onSent (a : Audit) (id : Nat) (i : NodeId) (p : Packet) : Audit :=
   -- `decide`, not `!=`: a shared Nat `BEq` instance would reach the map
-  -- insertions below un-erased (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
+  -- insertions below un-erased
   let a := if decide (id ≠ a.sentCount) then a.commit .forgery s!"transmission {id} out of sequence (expected {a.sentCount})"
     else a
   let a := match takeOne p (a.unsent.getD i []) with
@@ -353,19 +351,18 @@ def Audit.onRestarted (a : Audit) (i : NodeId) (st : Persistent) : Audit :=
   let a :=
     if lost.isEmpty then a
     -- `p.1`, not `fun (k, _)`: the TypeScript backend would declare the
-    -- unused half (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
+    -- unused half
     else if !(lost.all fun p => a.declared.allows p.1) && st == prev && a.declared.sendBeforeSync then
       a.commit .sendBeforeSync s!"n{i} restarted as it was before its last step"
     else lost.foldl (fun a (k, d) => a.commit k d) a
   { a with current := a.current.set! i st, previous := a.previous.set! i st, leading := a.leading.set! i false,
            unsent := a.unsent.set! i [] }
 
-def Audit.onQuiesced (a : Audit) : Audit := Id.run do
-  let mut a := a
-  for k in [0:a.sentCount] do
+def Audit.onQuiesced (a : Audit) : Audit :=
+  (List.range a.sentCount).foldl (init := a) fun a k =>
     if a.deliveries.getD k 0 == 0 then
-      a := a.commit .loss s!"transmission {k} ({(a.packets.get? k).map showPacket |>.getD "?"}) was never delivered"
-  return a
+      a.commit .loss s!"transmission {k} ({(a.packets.get? k).map showPacket |>.getD "?"}) was never delivered"
+    else a
 
 /-- Feed the monitor one host event. -/
 @[leanto] def Audit.step (a : Audit) (e : HostEvent) : Audit :=

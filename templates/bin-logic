@@ -14,22 +14,24 @@
 #                     prints the Lean value of <expr> (applied to the arguments, read
 #                     from JSON files; - is stdin) as JSON, in the format the generated
 #                     code reads: expected values for your tests
+# Every command goes through {{dir}}/bootstrap.sh, which finds (or, with
+# your consent, installs) the pinned Lean toolchain from
+# {{dir}}/lean-toolchain into $ELAN_HOME -- a fresh clone needs no setup
+# beyond running the command, and a warm cache needs no network.
 set -eu
-# lake: on PATH, or where elan installs it (a shell opened before elan was
-# installed has not read ~/.profile yet)
-command -v lake >/dev/null 2>&1 || PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
 dir="$(dirname "$0")/../{{dir}}"
+boot="$dir/bootstrap.sh"
+run() { c=$1; shift; LEANTO_HOST_COMMAND="bin/logic $c" sh "$boot" lake -d "$dir" "$@"; }
 case "${1:-gen}" in
-  gen) cd "$dir" && lake build {{name}} Specs Proofs && lake exe {{exe}} gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} --proofs Specs Proofs ;;
-  gen-dev) cd "$dir" && lake build {{name}} && lake exe {{exe}} gen {{name}} --to {{lang}} --out {{out_from_dir}}{{gen_opts}} ;;
-  check) cd "$dir" && lake build && lake exe {{exe}} check Specs proposals Proofs ;;
+  gen) run gen build {{name}} {{specs_lib}} {{proofs_lib}} && run gen exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} --proofs {{specs_lib}} {{proofs_lib}} ;;
+  gen-dev) run gen-dev build {{name}} && run gen-dev exe {{exe}} --root "$dir" gen {{name}} --to {{lang}} --out {{out}}{{gen_opts}} ;;
+  check) run check build && run check exe {{exe}} --root "$dir" check {{specs_dir}} proposals {{proofs_dir}} ;;
   eval)
     shift
     [ $# -ge 1 ] || { echo "usage: bin/logic eval '<expr>' [<arg.json>|-]..." >&2; exit 2; }
-    # file names stay relative to where you are: no cd (so elan is told
-    # the toolchain, which it would otherwise read in the current directory)
-    ELAN_TOOLCHAIN=$(cat "$dir/lean-toolchain"); export ELAN_TOOLCHAIN
-    lake -d "$dir" build -q {{name}} >&2
-    lake -d "$dir" exe {{exe}} --root "$dir" eval {{name}} "$@" ;;
+    # file names stay relative to where you are: bootstrap runs the
+    # command here (no cd), with the toolchain pinned by environment
+    run eval build -q {{name}} >&2
+    LEANTO_HOST_COMMAND="bin/logic eval" exec sh "$boot" lake -d "$dir" exe {{exe}} --root "$dir" eval {{name}} "$@" ;;
   *) echo "usage: bin/logic [gen|gen-dev|check|eval '<expr>' [<arg.json>|-]...]" >&2; exit 2 ;;
 esac

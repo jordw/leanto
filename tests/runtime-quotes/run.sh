@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # The runtime models (Leanto/Runtime/): nothing assumed, nothing stale.
 #   1. no sorry, admit, axiom or native_decide in their code (comments aside)
-#   2. every `/- source: <path>` block quotes text its file still contains
-#      (runtime/, the code the small core's runtimes are checked against:
-#      Leanto/Small/<lang>/, by Small/<lang>/check.sh)
+#   2. every `/- source: <path>` block quotes a runtime that gen ships
+#      (Leanto/Small/<lang>/), and the text is still in it
 # Run from the repository root (the build lane, after lake build compiled the
 # proofs: compilation is what checks them).
 set -euo pipefail
@@ -40,7 +39,9 @@ for f in files:
         quotes += 1
         src, quote = pathlib.Path(m.group(1)), m.group(2)
         line = text.count("\n", 0, m.start()) + 1
-        if not src.is_file():
+        if not str(src).startswith("Leanto/Small/"):
+            print(f"{f}:{line}: {src} is not a runtime gen ships (Leanto/Small/<lang>/)", file=sys.stderr); bad += 1
+        elif not src.is_file():
             print(f"{f}:{line}: source {src} does not exist", file=sys.stderr); bad += 1
         elif quote not in src.read_text():
             print(f"{f}:{line}: {src} no longer contains the quoted text: update the model and its proof", file=sys.stderr); bad += 1

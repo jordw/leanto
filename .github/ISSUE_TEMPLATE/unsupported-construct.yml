@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         leanto rejects what it cannot translate faithfully, so a rejection is not a bug in itself, but it tells us which gaps matter.
-        Check the README's "What doesn't work yet" and docs/findings.md first.
+        Check the README's "What doesn't work yet" first.
   - type: textarea
     id: lean
     attributes:

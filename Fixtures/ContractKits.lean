@@ -1,7 +1,6 @@
 import Leanto
 
-/-! Assumption kits in the contract (M3, proposals/rpc-interface.md,
-Leanto/ContractKits.lean): which specs are "proved under assumptions", and
+/-! Assumption kits in the contract (Leanto/ContractKits.lean): which specs are "proved under assumptions", and
 which hypotheses are ordinary preconditions. Not imported by the root
 `Fixtures`: nothing here is generated into the language trees.
 `tests/contract/kits.sh` runs `leanto contract` on it and snapshots the result

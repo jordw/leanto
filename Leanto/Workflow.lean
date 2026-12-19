@@ -2,7 +2,7 @@ import Leanto.Json
 import Leanto.JsonDecode
 
 /-!
-# Workflows: effects as data (docs/design.md §3.7)
+# Workflows: effects as data
 
 A workflow is a pure state machine. It never performs an effect: it returns
 the next request for the host to perform (an HTTP call, a database write, a

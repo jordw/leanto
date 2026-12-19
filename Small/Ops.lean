@@ -25,6 +25,69 @@ def stock (m : Map String Nat) (sku : String) (n : Nat) : Map String Nat :=
   | none => m.insert sku n
 def stockTotal (m : Map String Nat) : Nat := m.toList.foldl (fun t p => t + p.2) m.size
 def noStock : Map String Nat := Map.empty
+/-- Tail-recursive countdown sum (100k deep: a loop in generated code, not stack). -/
+def sumDown : Nat → Nat → Nat
+  | 0, acc => acc
+  | n + 1, acc => sumDown n (acc + (n + 1))
+/-- A fold over 100,000 elements: stack-safe in every language. -/
+def bigSum : Nat := (List.range 100000).foldl (· + ·) 0
+/-- Nat/Int mixed with Nat53/Int53 values (constructed here from plain args). -/
+def mulN53 (n q : Nat) : Nat := n * (Leanto.Nat53.ofNat q).val
+def addN53 (a b : Nat) : Nat53 := Leanto.Nat53.ofNat a + Leanto.Nat53.ofNat b
+def mulI53 (a b : Int) : Int53 := Leanto.Int53.ofInt a * Leanto.Int53.ofInt b
+def cmp53 (a b : Int) : Bool × Bool × Bool :=
+  let x := Leanto.Int53.ofInt a; let y := Leanto.Int53.ofInt b
+  (x ≤ y, x < y, x == y)
+/-- 100k-element list operations: generated code must not recurse per element. -/
+def bigMap : List Nat := (List.range 100000).map (· + 1)
+def bigFilter : List Nat := (List.range 100000).filter (· % 2 == 0)
+def bigFoldr : Nat := (List.range 100000).foldr (· + ·) 0
+def bigAppend : List Nat := List.range 50000 ++ List.range 50000
+def bigFlatMap : List Nat := (List.range 1000).flatMap (fun i => List.range 100)
+/-- Foldr-shaped recursion (cons case calls on the tail under one
+constructor): translated to `List.foldr`, stack-safe, at 100k. -/
+def sumR : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + sumR xs
+def dblR : List Nat → List Nat
+  | [] => []
+  | x :: xs => (2 * x) :: dblR xs
+def filterBigR : List Nat → List Nat
+  | [] => []
+  | x :: xs => if 50000 < x then x :: filterBigR xs else filterBigR xs
+/-- Foldr shape with a pass-through parameter. -/
+def idsR (suffix : String) : List (Nat × String) → List String
+  | [] => []
+  | p :: ps => (p.2 ++ suffix) :: idsR suffix ps
+def bigSumR : Nat := sumR (List.range 100000)
+def bigDblR : List Nat := dblR (List.range 100000)
+def bigFilterR : List Nat := filterBigR (List.range 100000)
+def bigIdsR : List String := idsR "!" ((List.range 100000).map (fun i => (i, Nat.repr i)))
+/-- Foldr shape whose result is a pair, taken apart and used twice. -/
+def countR : List Nat → List Nat × Nat
+  | [] => ([], 0)
+  | x :: xs =>
+    let (l, c) := countR xs
+    (x :: l, c + 1)
+/-- Two identical recursive calls in exclusive branches. -/
+def pickR (flag : Bool) : List Nat → Nat
+  | [] => 0
+  | x :: xs => if flag then x + pickR flag xs else x + pickR flag xs
+def bigCountR : List Nat × Nat := countR (List.range 100000)
+def bigPickR : Nat := pickR true (List.range 100000)
+set_option maxRecDepth 1000000 in
+/-- 20k-entry Leanto.Map: insert, erase, lookup, fold and toList (100k proof terms OOM the kernel; 20k keeps the same shapes)
+(countdown accumulators, so both the generated loops and the proofs
+stay shallow; Map.insert itself is tree recursion of depth ~17). -/
+def buildMap : Nat → Map String Nat → Map String Nat
+  | 0, m => m
+  | n + 1, m => buildMap n (m.insert (toString n) n)
+def eraseEvens : Nat → Map String Nat → Map String Nat
+  | 0, m => m
+  | n + 1, m => eraseEvens n (m.erase (toString (2 * n)))
+def bigStock (n : Nat) : Nat :=
+  let m := eraseEvens (n / 2) (buildMap n Map.empty)
+  (m.get? (toString (n - 1))).getD 0 + m.size + m.toList.foldl (fun t p => t + p.2) 0
 def stockUp (names : List String) : Map String Nat := names.foldl (fun m s => stock m s 1) Map.empty
 def remove (m : Map String Nat) (s : String) : Map String Nat := m.erase s
 def stockList (m : Map String Nat) : List (String × Nat) := m.toList
@@ -117,4 +180,22 @@ set_option maxHeartbeats 2000000 in
 #small stock
 #small stockTotal
 #small noStock
+#small sumDown
+#small bigSum
+#small bigMap
+#small bigFilter
+#small bigFoldr
+#small bigAppend
+#small bigFlatMap
+#small bigSumR
+#small bigDblR
+#small bigFilterR
+#small bigIdsR
+#small bigCountR
+#small bigPickR
+#small bigStock
+#small mulN53
+#small addN53
+#small mulI53
+#small cmp53
 end Leanto.Small.Test

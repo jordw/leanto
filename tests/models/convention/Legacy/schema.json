@@ -1,0 +1,19 @@
+{"types": [],
+ "targets": ["rs"],
+ "schema": 1,
+ "requireSpecReason": "legacy scoring is only checked by host tests for now",
+ "requireSpec": "any",
+ "module": "Legacy.Api",
+ "model": "Legacy",
+ "functions":
+ [{"testedOnly":
+   [{"status": "tested only",
+     "name": "App.Legacy.Spec.legacyScore_ge",
+     "doc":
+     "The legacy score never shrinks its input (checked by host tests)."}],
+   "returns": "nat",
+   "params": [{"type": "nat", "pass": {"rs": "ref"}, "name": "n"}],
+   "names": {"rs": "legacy_score"},
+   "lean": "App.Legacy.legacyScore",
+   "guarantees": []}],
+ "dependencies": []}

@@ -1,0 +1,12 @@
+{
+  "name": "leanto",
+  "version": "0.8.0",
+  "description": "Thin npm launcher for leanto init: provisions the pinned Lean toolchain, then runs the matching leanto release's init",
+  "license": "MIT",
+  "homepage": "https://github.com/jordw/leanto#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/jordw/leanto.git" },
+  "bin": { "leanto": "bin/leanto.js" },
+  "files": ["bin/leanto.js"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" }
+}

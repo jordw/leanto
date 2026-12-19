@@ -141,6 +141,14 @@ module Leanto
         raise ::ArgumentError, "#{place}: expected #{want}, got #{x.class}: #{x.inspect[0, 80]}"
       end
 
+      # An argument in the host's form (arrays for lists, the host records)
+      # converted by the block, or refused where it has another form.
+      def from_host(x, place)
+        yield
+      rescue ::NoMethodError, ::TypeError
+        refuse(x, "a value of the argument's type", place)
+      end
+
       def nat_sub(a, b) = a > b ? a - b : 0
       def nat_div(a, b) = b.zero? ? 0 : a / b
       def nat_mod(a, b) = b.zero? ? a : a % b
@@ -219,6 +227,24 @@ module Leanto
         r = []
         until l.nil?
           r << l.head
+          l = l.tail
+        end
+        r
+      end
+
+      # An array as a list, with each element mapped (boundary conversions).
+      def list_map(xs, &f)
+        r = nil
+        i = xs.length
+        r = Cons.new(f.call(xs[i]), r) while (i -= 1) >= 0
+        r
+      end
+
+      # A list as an array, with each element mapped (boundary conversions).
+      def array_map(l, &f)
+        r = []
+        until l.nil?
+          r << f.call(l.head)
           l = l.tail
         end
         r

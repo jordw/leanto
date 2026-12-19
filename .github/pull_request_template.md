@@ -8,8 +8,8 @@
 
 ## Checklist
 
-- [ ] `bin/test` passes, twice in a row
+- [ ] `bin/test` passes (CI checks every proof after merge)
 - [ ] Snapshot changes (`bin/test --update`) reviewed and explained above
-- [ ] Expected values computed by Lean (`tests/vectors/`), not written by hand
-- [ ] New unsupported cases added to `Fixtures/Unsupported.lean` with their error
-- [ ] If specs changed: `leanto check Specs proposals Proofs` passes, and `leanto summary Specs proposals Proofs` is pasted below
+- [ ] Expected values computed by Lean (`Small/Vectors.lean`, `Small/SampleVectors.lean`, `apps/*/vectors/`), not written by hand
+- [ ] New cases added in their own files (`Small/Fixtures/<Name>.lean`, wired into `Small/fixtures.sh`; a construct leanto cannot translate is rejected at `Small/Reject.lean` level, never approximated)
+- [ ] If specs changed: `leanto check Specs proposals Proofs` (in `dev/`) passes, and `leanto summary Specs proposals Proofs` is pasted below

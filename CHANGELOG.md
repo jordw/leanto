@@ -20,6 +20,125 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.8.0] - 2026-12-19
+
+Every generated function is proved from the Lean to the code, in all six
+languages. What cannot be translated faithfully is refused with a place
+and a reason, and nothing is written for that module. There is no
+tested-only output. Regenerate every generated tree and review the diff.
+
+### Added
+
+- **Models.** A model is a folder of the Lean project (`Api.lean` holds
+  the `@[leanto]` public API; a flat module is one model). `gen` exports
+  only the target model's own public operations, refuses calls to another
+  model's non-public declarations and private types in public signatures,
+  and imports another model's generated file instead of copying its code
+  when the models are generated together into one `--out`.
+- **The convention.** `leanto.toml` fixes a project's layout (one output
+  folder per language, per-model targets). `leanto models` lists models,
+  dependencies and spec levels; `leanto models check|update [Model...]`
+  builds, checks proofs, generates and requires the committed
+  `schema.json` and code to match; `leanto model new <Name>` scaffolds a
+  model. Under the convention `--require-spec` defaults to `all` (every
+  exported function has all its specs proved; a constant export is
+  exempt); lowering it needs a `reason` in `leanto.toml`. Plain `gen`
+  keeps its old default: no spec is required unless `--require-spec` is
+  given.
+- **`--emit-schema`, `schema diff`, `leanto api`.** `gen --emit-schema
+  <file>` writes the public interface as JSON (host types, generated
+  names per language, passing convention, model dependencies, and each
+  operation's proved specs). `leanto schema diff <old> <new>` exits 1 on
+  incompatible changes (removed operations/types/fields, changed types
+  or names, weakened guarantees). `leanto api <schema.json>` prints the
+  operations and their guarantees as plain text.
+- **Coverage over the examples and apps the lanes generate** (188
+  exported functions; `tests/release/coverage.sh` recounts them from
+  gen's output): proved 188 of 188 (100%) in each of TypeScript, Ruby,
+  Python, Go, Java and Rust; with a spec at `--require-spec=any` 27 of
+  188 (14.4%), at `one` 31 of 188 (16.5%) and at `all` 31 of 188 (16.5%).
+
+### Moving from 0.7.3
+
+- **Run the 0.8 `init.sh` in the project.** An old-layout project
+  (`logic/Logic.lean` with `Specs`/`Proofs` libraries) keeps that layout
+  and its Lean sources, specs and proofs byte for byte; no starter files
+  are written into it. The rerun adds the `Proposals` library,
+  `logic/bootstrap.sh` and the leanto skill, and rewrites the generation
+  scripts it wrote to the bootstrap forms. A host pinned to `v0.7.3` by
+  tag is upgraded automatically; a host pinned by commit or path is
+  kept, and init prints the exact `--ref v0.8.0` / `--leanto-path`
+  command. Spec/proof libraries under other names are detected from the
+  lakefile, or named with `--specs`/`--proofs`. Adopting the model
+  convention is separate and optional: restructure into model folders
+  with `Api.lean` beside `Spec.lean`/`Proof.lean`/`schema.json` and add
+  a `leanto.toml`; plain `gen` keeps working without it.
+- **Regenerate into a fresh output directory and commit the new tree.**
+  The runtime ships inside the generated tree (`rt.ts`, `rt.py`, `rt.rb`,
+  `rt/*.go`, `leanto/Rt.java`, `src/rt.rs`): remove the old runtime
+  package dependencies, there are none to install. `gen` updates and
+  removes only files it wrote, and refuses to overwrite a file it did
+  not write.
+- **Boundary types.** A Lean `List`/`Array` parameter, return or record
+  field is, at the boundary: an array in TypeScript, a tuple in Python,
+  an array in Ruby, a slice in Go, a `List` in Java and a `Vec` in Rust
+  (a read-only Rust parameter may pass as a slice or reference, as the
+  schema's `pass` says). A record containing lists is mirrored under its
+  usual name; the core record (`<Name>Core`), core list and core
+  function behind the boundary are internal — do not call them.
+  `Map`/`Set` values keep their runtime types, and lists inside map keys
+  or values are not converted.
+- **Boundary wrappers are proved.** For each exported function whose
+  signature holds lists, gen adds a Lean twin over arrays and proves it
+  with the rest; the wrapper calls it. Each of your types that holds a
+  list (in a field, or through another type) gets a twin type with
+  arrays, and the conversions both ways, also in Lean and proved; the
+  twin prints under the type's name, the core type as `<Name>Core`.
+  Outside the proof stay `Rt.Array.copyOf` (Java: one copy of a top-level
+  `List` argument, none for an `Rt.Array`) and `rt::Array::from` /
+  `rt::into_vec` (Rust: a top-level `Vec` moves in and out without a
+  copy). What changes for callers:
+  - Java: a list field of a record, and a list inside another type (an
+    `Option`, a pair), is an `Rt.Array` (a `java.util.List`: build one
+    with `Rt.Array.of` or `Rt.Array.copyOf`); a returned list is an
+    immutable `Rt.Array` where it was an `ArrayList`.
+  - Rust: such a field or nested list is an `rt::Array` (`.into()` from a
+    `Vec`).
+  - Python: a list field must be a `tuple`, as for arguments.
+  - A function whose twin can't be made (a recursive or indexed type
+    holding lists) is refused when it uses a type that has one; else it
+    keeps the printed conversion, outside the proof.
+- **Refused now, accepted or only warned about in 0.7.3** (gen names the
+  place and the fix): `Float` in an exported signature (use `Nat`/`Int`);
+  `Std.HashMap`/`HashSet` and friends (use `Leanto.Map`/`Leanto.Set`);
+  function-typed parameters, stored, returned or partially applied
+  functions (defunctionalise with an inductive of cases, or keep the
+  callback in host code); non-tail recursion over a `List`/`Array`
+  (rewrite as a fold or a tail-recursive accumulator). The cost lint and
+  its warning are gone with the other removed options below: nothing is
+  emitted on a warning any more.
+- **Removed.** Commands `dump-ir` (use `--emit-schema`),
+  `validate`, `contract`, `vectors`, `batch` and `list --subset`; the
+  per-language `leanto-ts`/`-rb`/`-py`/`-go`/`-java`/`-rs`, `leanto-init`
+  and `leanto-small` executables (one `leanto` binary; `leanto init`
+  replaces `leanto-init`); `gen` options `--validate`, `--require-proved`,
+  `--runtime`, `--ts-runtime`, `--json`, `--borrow-params` and
+  `--cost-lint`. Type names clashing with a language's built-ins gain a
+  trailing underscore in every language (`Date_`); update host code that
+  names them.
+
+### Known limits
+
+The proofs trust Lean's kernel, the printers to emit the code that was
+modeled, and each runtime and language to behave as modeled; the
+project's tests run the generated code against Lean's answers in all six
+languages to check that. The boundary wrappers call proved host twins
+(see "Boundary wrappers are proved" above); outside the proofs stay
+Java's copy of a `List` argument into an `Rt.Array` and Rust's move of a
+`Vec` into an `rt::Array` and back, and the printed conversion a function
+keeps when its twin can't be made (a recursive type holding lists).
+`Map`/`Set` values are not converted.
+
 ## [0.7.3] - 2026-12-12
 
 ### Added

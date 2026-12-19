@@ -1,0 +1,9 @@
+[package]
+name = "fuzz-driver"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pricing = { path = "../pricing/rs" }
+billing = { path = "../billing/rs" }
+serde_json = "1"

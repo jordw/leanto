@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
 # A patch release, unattended (docs/releasing.md, "A patch release"): cut
 # release-<version> from the latest v* tag, cherry-pick the given commits onto
-# it, bump the version, commit "Release <version>", run
-# bin/test --update and bin/test --stamp, push the release branch, tag the
-# stamped commit v<version> and push the tag, watch the release workflow,
-# check the release (bin/verify-release), and merge
-# the branch into main. main is merged locally and not pushed: whoever lands
-# the release pushes it (AGENTS.md; the merge needs a stamp of its own).
+# it, bump the version, commit "Release <version>", run bin/test --update,
+# push the release branch (which starts slow.yml's proof suite on it), wait for
+# that suite to pass, tag the commit v<version> and push the tag, watch the
+# release workflow, check the release (bin/verify-release), and merge the branch
+# into main. main is merged locally and not pushed: whoever lands the release
+# pushes it (AGENTS.md; pushing main runs the suite).
 #
 #   bin/patch-release [--dry-run] [--from <step>] <version> <commit>...
 #
 #   <version>    X.Y.Z: a patch of the latest v* tag (same X.Y, larger Z)
 #   <commit>...  the commits on main to cherry-pick, in order
 #   --dry-run    everything that is local: the cut, the picks, the bump,
-#                the commit, bin/test --update and --stamp, and a
-#                merge of the branch into main that is aborted. Pushes nothing,
-#                tags nothing, waits for nothing, asks nobody. It leaves the
-#                local branch release-<version> for inspection.
+#                the commit, bin/test --update, and a merge of the branch into
+#                main that is aborted. Pushes nothing, waits for nothing, tags
+#                nothing, asks nobody. It leaves the local branch
+#                release-<version> for inspection.
 #   --from STEP  start at STEP, taking the earlier steps as done: for a rerun
 #                after a failure (the release branch must exist)
 #
@@ -24,30 +24,34 @@
 # then rerun with --from <that step> and the same arguments. Logs of the test
 # runs and of the other commands are in ${TMPDIR:-/tmp}/patch-release-<version>/.
 # The steps, in order:
-#   check      the arguments; a clean tree (bin/stamp clean); each commit exists;
-#              no release-<version> branch and no v<version> tag, here or on origin
+#   check      the arguments; a clean tree (git status --porcelain is empty); each
+#              commit exists; no release-<version> branch and no v<version> tag,
+#              here or on origin
 #   fetch      git fetch --tags origin (reads only)
 #   cut        release-<version> from the latest v* tag
 #   pick       git cherry-pick -x of each commit, in order (stops on a conflict)
 #   bump       bin/bump-version <version>, then bin/bump-version --check <version>
 #   commit     "Release <version>"
 #   update     bin/test --update, and a commit of what it rewrote (if anything)
-#   stamp      bin/test --stamp: the release commit's own verification stamp
-#   push       git push -u origin release-<version> (that branch only)
-#   tag        git tag -a v<version> on the stamped commit, pushed (the release run starts)
+#   push       git push -u origin release-<version> (that branch only); CI's
+#              slow.yml runs the proof suite on the pushed commit
+#   suite      the slow.yml push run for that commit, until it ends (gh run
+#              watch --exit-status); fails if it fails
+#   tag        git tag -a v<version> on that commit, pushed (the release run
+#              starts); needs a passed slow.yml push run for the commit
 #   watch      the release workflow's run for the tag, until it ends
 #              (gh run watch --exit-status; environment approvals are given in GitHub)
 #   verify     bin/dev bin/verify-release <version> (the binary, and a Lake project
 #              requiring leanto at the tag)
 #   merge      git switch main; git merge --no-ff release-<version> (local)
 #
-# A person does what this cannot: push main after the merge, once it is
-# stamped (the merge's own message says whether it is).
+# A person does what this cannot: push main after the merge (pushing main
+# runs the slow.yml suite on it).
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 2
-STEPS="check fetch cut pick bump commit update stamp push tag watch verify merge"
+STEPS="check fetch cut pick bump commit update push suite tag watch verify merge"
 
 usage() { sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 
@@ -83,15 +87,17 @@ mkdir -p "$logdir" || { echo "bin/patch-release: cannot make $logdir" >&2; exit 
 
 note=""  # a step sets this: the detail its one line ends with
 
-latest_tag() { git tag -l 'v[0-9]*' | sort -V | tail -n 1; }
+latest_tag() { git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- '-' | sort -V | tail -n 1; }  # stable tags only: a vX.Y.Z-rcN must not become a patch base
 
 # --- the steps: each returns 0 or 1; a failure has said why on stderr ---
 
 s_check() {
   local dirty c
-  dirty="$(bin/stamp clean)" || {
+  dirty="$(git status --porcelain)"
+  if [ -n "$dirty" ]; then
     echo "the tree is not clean (commit or remove these first):" >&2
-    printf '%s\n' "$dirty" | sed 's/^/  /' >&2; return 1; }
+    printf '%s\n' "$dirty" | sed 's/^/  /' >&2; return 1
+  fi
   for c in "${commits[@]}"; do
     git rev-parse --verify -q "$c^{commit}" > /dev/null || { echo "no commit $c" >&2; return 1; }
   done
@@ -176,15 +182,6 @@ s_update() {
   note="committed the snapshots bin/test --update rewrote"
 }
 
-s_stamp() {
-  if ! "$root/bin/test" --stamp > "$logdir/stamp.log" 2>&1; then
-    tail -n 60 "$logdir/stamp.log" >&2
-    echo "bin/test --stamp failed: the full log is $logdir/stamp.log" >&2; return 1
-  fi
-  bin/stamp check > /dev/null 2>&1 || { echo "bin/stamp check fails after bin/test --stamp" >&2; return 1; }
-  note="$(git rev-parse --short HEAD): $(git log -1 --format=%s)"
-}
-
 s_push() {
   if [ "$dry" = 1 ]; then note="dry run: would push release-$V (only that branch)"; return 0; fi
   git push -q -u origin "release-$V" || { echo "git push of release-$V failed" >&2; return 1; }
@@ -193,9 +190,31 @@ s_push() {
   note="release-$V pushed"
 }
 
+s_suite() {
+  local sha id="" i url
+  if [ "$dry" = 1 ]; then note="dry run: would wait for the slow.yml suite on the pushed commit"; return 0; fi
+  sha="$(git rev-parse HEAD)" || return 1
+  for i in $(seq 1 20); do # 20 x 15 s: up to 5 minutes for the run to appear
+    id="$(gh run list --workflow slow.yml --commit "$sha" --event push --json databaseId \
+      --jq '.[0].databaseId' 2> "$logdir/suite-list.log")"
+    if [ -n "$id" ] && [ "$id" != null ]; then break; fi
+    id=""
+    sleep 15
+  done
+  [ -n "$id" ] || { echo "no slow.yml push run for $sha appeared within 5 minutes (gh run list --workflow slow.yml --commit $sha)" >&2; return 1; }
+  url="$(gh run view "$id" --json url --jq .url 2>/dev/null)"
+  # --interval 60: the default (3 s) spends the API quota other tools share
+  if ! gh run watch "$id" --exit-status --interval 60 > "$logdir/suite.log" 2>&1; then
+    tail -n 20 "$logdir/suite.log" >&2
+    echo "slow.yml suite run $id did not pass: $url" >&2; return 1
+  fi
+  note="slow.yml suite run $id passed: $url"
+}
+
 s_tag() {
   if [ "$dry" = 1 ]; then note="dry run: would tag $(git rev-parse --short HEAD) v$V and push the tag"; return 0; fi
-  bin/stamp check > /dev/null 2>&1 || { echo "HEAD is not stamped: the tag would name an unverified commit" >&2; return 1; }
+  [ "$(gh run list --workflow slow.yml --commit "$(git rev-parse HEAD)" --event push --status success --json databaseId --jq length)" -gt 0 ] ||
+    { echo "no passed slow.yml push run for HEAD: the tag would name an unverified commit" >&2; return 1; }
   if ! git rev-parse --verify -q "refs/tags/v$V" > /dev/null; then
     git tag -a "v$V" -m "leanto $V" || return 1
   fi
@@ -250,11 +269,7 @@ s_merge() {
     echo "merge conflict on main: resolve the files (git status), git add them, git commit; the merge is then done (not pushed)" >&2
     return 1
   fi
-  if bin/stamp check > /dev/null 2>&1; then
-    note="merged into main; main's stamp holds"
-  else
-    note="merged into main; main is NOT stamped: run bin/test --stamp on main, then git push origin main"
-  fi
+  note="merged into main (not pushed; pushing main runs the slow.yml suite)"
 }
 
 # --- the runner ---
@@ -281,7 +296,7 @@ fi
 for s in $STEPS; do run "$s"; done
 
 if [ "$dry" = 1 ]; then
-  echo "patch-release: dry run done: nothing pushed, tagged, watched or verified. Left: the local branch release-$V (git switch main && git branch -D release-$V to discard it)."
+  echo "patch-release: dry run done: nothing pushed, waited for, tagged, watched or verified. Left: the local branch release-$V (git switch main && git branch -D release-$V to discard it)."
 else
-  echo "patch-release: $V released: tag v$V, its release run passed, every install checked; main has the merge, to be pushed once stamped."
+  echo "patch-release: $V released: tag v$V, its suite and release run passed, every install checked; main has the merge, to be pushed (pushing main runs the suite)."
 fi
