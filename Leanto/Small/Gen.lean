@@ -819,6 +819,26 @@ key holds everything a gen reads, so a gen in another project with the same inpu
 def cacheDir : IO System.FilePath := do
   return (← IO.getEnv "LEANTO_GEN_CACHE_DIR").map System.FilePath.mk |>.getD (".lake" / "leanto-gen-cache")
 
+/-- A path's one spelling, for comparing two: absolute, without `.` and `..`, through the
+links of the part that exists; on a case-insensitive file system (macOS by default) in
+lower case, a guess that errs towards refusing. -/
+partial def samePath (p : String) : IO String := do
+  let cwd ← IO.currentDir
+  let abs : System.FilePath := if (p : System.FilePath).isAbsolute then p else cwd / p
+  let parts := abs.toString.splitOn "/" |>.filter (fun c => c != "" && c != ".")
+  let parts := parts.foldl (fun acc c => if c == ".." then acc.dropLast else acc ++ [c]) []
+  -- the longest prefix that exists, resolved; the rest as written
+  let rec go (n : Nat) : IO String := do
+    let pre : System.FilePath := "/" ++ "/".intercalate (parts.take n)
+    if n == 0 then return "/" ++ "/".intercalate parts
+    if ← pre.pathExists then
+      let real ← IO.FS.realPath pre
+      let rest := parts.drop n
+      return if rest.isEmpty then real.toString else (real / "/".intercalate rest).toString
+    go (n - 1)
+  let s ← go parts.length
+  return if System.Platform.isOSX then s.toLower else s
+
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
     IO (Option String) := do
@@ -1002,8 +1022,12 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   -- asking for a schema is in the key, where its file's path was: an entry proved without
   -- one is never served to a gen that emits the schema, and the same schema is written
   -- wherever this gen names, on a hit too (from the cached public names)
-  let keyArgs := args.map fun a => if o.emitSchema == some a then "--emit-schema" else a
-  let key ← cacheKey sysroot env mod (keyArgs ++ if o.emitSchema.isSome && !keyArgs.contains "--emit-schema" then ["--emit-schema"] else []) o
+  -- (only the path after `--emit-schema`: another argument may be the same word)
+  let rec schemaless : List String → List String
+    | "--emit-schema" :: _ :: r => "--emit-schema" :: schemaless r
+    | a :: r => a :: schemaless r
+    | [] => []
+  let key ← cacheKey sysroot env mod (schemaless args) o
   let dir ← cacheDir
   let file := key.map fun k => dir / (k ++ ".json")
   let hit : Option Cached ← match file with
@@ -1097,6 +1121,15 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
           | none => acc := acc ++ [(path, contents)]
         byOut := byOut.set! i (o, acc)
       | none => byOut := byOut.push (out, files)
+    -- the schema is written last: a path that is one of the generated files, or a
+    -- manifest, would replace it (the same file by another spelling, a `..` or a link, too)
+    if let some f := o.emitSchema then
+      let s ← samePath f
+      for (out, files) in byOut do
+        for p in files.map (·.1) ++ [Leanto.Cli.manifestName] do
+          if s == (← samePath (out / p).toString) then
+            IO.eprintln s!"error: {mod}: --emit-schema {f} is {out / p}, which gen writes: give the schema a path of its own"
+            return 1
     progress "writing generated code..."
     for (out, files) in byOut do
       try
