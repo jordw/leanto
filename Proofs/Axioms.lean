@@ -14,6 +14,7 @@ import Proofs.MoneyArith
 import Proofs.ValidatorsWire
 import Proofs.RaftTransitions
 import Proofs.PaxosTransitions
+import Proofs.Cart
 
 import Leanto.Specs
 
