@@ -13,6 +13,7 @@ import Proofs.Consent
 import Proofs.MoneyArith
 import Proofs.ValidatorsWire
 import Proofs.RaftTransitions
+import Proofs.PaxosTransitions
 
 import Leanto.Specs
 
