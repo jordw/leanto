@@ -123,7 +123,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
       <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and straight back the same day costs nothing.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:64-69*/</span></span></li>
       <li data-spec="refundsNeverExceedPayments"><span class="tick"></span><span>No sequence of events ever refunds more than was paid.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:75-79*/</span></span></li>
       <li data-spec="dunningEnds"><span class="tick"></span><span>Dunning ends: a live subscription has fewer failed payments in a row than cancel it.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:83-87*/</span></span></li>
-      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding is to the nearest cent (ties to even).<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
+      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding is to the nearest: off by at most half.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
     </ul>
   </section>
 
