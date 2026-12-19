@@ -159,8 +159,8 @@ td button { padding: 2px 8px; font-size: 12px; }
   </div>
 
   <footer class="foot">
-    <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule. The scheduler and protocol are checked in CI against 180 runs computed by Lean, in all six languages.</span>
-    <span>Election safety is proved in Lean for this model: in every execution of any cluster, with any loss, duplication or reordering of packets and crash-restarts that keep persistent state, at most one node becomes leader in a term (<code>Examples.Raft.electionSafety</code>, no <code>sorry</code>). The other three checks above are runtime checks over each run.</span>
+    <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule.</span>
+    <span>Election safety is proved in Lean for this model: in every execution of any cluster, with any loss, duplication or reordering of packets and crash-restarts that keep persistent state, at most one node becomes leader in a term (<code>Examples.Raft.Spec.electionSafety</code>, no <code>sorry</code>). The other three checks above are runtime checks over each run.</span>
   </footer>
 </div>
 

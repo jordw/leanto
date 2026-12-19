@@ -60,7 +60,7 @@
       </div>
       <div style="display:grid; gap:8px; align-content:start">
         <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, dunning always ends.</span></span>
-        <span class="claim"><span class="tick"></span><span>Tested: 122 Lean-simulated customer histories (up to 88 invoices each) reproduced exactly in all six languages.</span></span>
+        <span class="claim"><span class="tick"></span><span>Tested, not proved: 122 customer histories simulated by Lean are reproduced exactly in all six languages (<code>apps/billing/run.sh</code>).</span></span>
       </div>
     </a>
     <a class="card big" href="raft.html">
@@ -70,8 +70,7 @@
         <p>Five Raft nodes on a ring with packets in flight. Crash nodes, partition the network, and drop or deliver packets by hand to see elections, replication and commits.</p>
       </div>
       <div style="display:grid; gap:8px; align-content:start">
-        <span class="claim"><span class="tick"></span><span>Proved: at most one leader per term, in every execution, under any loss, duplication, reordering and crash-restarts.</span></span>
-        <span class="claim"><span class="tick"></span><span>Tested: 180 Lean-computed runs replayed in all six languages.</span></span>
+        <span class="claim"><span class="tick"></span><span>Proved: at most one leader per term, in every execution, under any loss, duplication and reordering of packets, and crash-restarts that keep the persisted term, vote and log.</span></span>
       </div>
     </a>
     <a class="card" href="paxos.html">
@@ -84,7 +83,7 @@
       <span class="src">Examples/ORSet.lean</span>
       <h2>OR-Set CRDT</h2>
       <p>Replicas that add and remove independently and merge in any order, converging to the same set.</p>
-      <span class="claim"><span class="tick"></span><span>Proved: merge is commutative, associative and idempotent; adds win over concurrent removes.</span></span>
+      <span class="claim"><span class="tick"></span><span>Proved: merge is commutative, associative and idempotent; an add wins over a concurrent remove (when its tag is fresh).</span></span>
     </a>
     <a class="card" href="flags.html">
       <span class="src">Examples/FeatureFlags.lean</span>
@@ -96,7 +95,7 @@
       <span class="src">Examples/Money.lean</span>
       <h2>Money Format</h2>
       <p>Format cents as <code>-$1,234.56</code> and parse it back, with tricky inputs and a 10,000-amount round trip.</p>
-      <span class="claim"><span class="tick"></span><span>Proved: parse accepts exactly what format writes, so every amount reads back as itself.</span></span>
+      <span class="claim"><span class="tick"></span><span>Proved: parse accepts exactly what format writes (with or without its commas), so every amount reads back as itself.</span></span>
     </a>
     <a class="card" href="validators.html">
       <span class="src">Examples/Validators.lean</span>

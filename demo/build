@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build the demo site: every page in demo/<name>/page.html, with the
 # generated TypeScript of all examples (.lake/pagesgen/ts, compiled to one AMD
-# file by demo/tsconfig.json) and of apps/billing (apps/billing/gen/ts,
+# file by demo/tsconfig.json) and of apps/billing (.lake/pagesgen/billing/ts,
 # demo/tsconfig.billing.json) and a tiny loader inlined, so each page is a
 # single self-contained file. Usage: demo/build [<out dir>] (default
 # .lake/site). TSC overrides the compiler (default: tsc, else tsc in the dev
 # image). The generated code is not committed: tests/lanes/site.sh writes it
 # (`leanto gen Examples.<Name> --to ts --out ../.lake/pagesgen/ts` in dev/,
-# `leanto gen Billing --to ts --out gen/ts` in apps/billing).
+# `leanto gen Billing --to ts --out ../../.lake/pagesgen/billing/ts` in
+# apps/billing).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.lake/site}"

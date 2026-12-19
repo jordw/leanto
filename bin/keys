@@ -21,7 +21,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 # bin/test's default run: build first, then these (the longest first)
-REQUIRED="build apps workflows rs java ts go py rb fixtures host init checks"
+REQUIRED="build apps workflows rs java ts go py rb fixtures host init checks site"
 # The paths only one lane reads (a change there reruns that lane alone). A
 # path not listed here is read by every lane, conservatively: the compiler,
 # the runtimes, Small/ (its fixtures feed the generated samples), templates,
@@ -40,6 +40,7 @@ own() {
     rs) echo "Small/rust tests/lanes/rs.sh" ;;
     host) echo "tests/host tests/explore tests/hardening tests/lanes/host.sh" ;;
     init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
+    site) echo "demo tests/lanes/site.sh" ;;
     checks) echo "tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
   esac
 }

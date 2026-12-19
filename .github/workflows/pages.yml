@@ -1,9 +1,12 @@
 # The demo site (demo/, built by demo/build) on GitHub Pages. The pages run
-# the generated TypeScript (tests/ts/gen, apps/billing/gen/ts), which is not
-# committed: this takes it from the `gen` artifact of slow.yml's nightly full
-# suite on main (the per-push test.yml builds nothing), so it needs only Node
-# and tsc, not Lean, and the demo follows main nightly. By hand, it deploys
-# the newest successful run that has a generated tree.
+# the TypeScript that `leanto gen --to ts` writes from Examples/*.lean and
+# apps/billing (.lake/pagesgen), which is not committed: this takes it from the
+# `gen` artifact of the site lane of slow.yml's full suite on main (the
+# per-push test.yml builds nothing), so it needs only Node and tsc, not Lean.
+# It runs after every slow.yml run on main that passed, so the site follows
+# main. By hand, it deploys the newest successful run on main that has a
+# generated tree. It deploys only from main: a run of slow.yml on any other
+# branch, and a dispatch from any other branch, builds nothing.
 name: pages
 on:
   workflow_run:
@@ -25,8 +28,11 @@ concurrency:
 
 jobs:
   build:
-    # a scheduled or dispatched slow.yml run on main that passed, or by hand
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # a slow.yml run on main that passed, or a dispatch from main
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -74,9 +80,11 @@ jobs:
       - if: steps.run.outputs.found == 'true'
         timeout-minutes: 3
         run: npm install -g typescript@5.9.3
+      # builds the site, then checks it (every page's script against the
+      # generated code); a site that does not pass is not deployed
       - if: steps.run.outputs.found == 'true'
         timeout-minutes: 5
-        run: TSC=tsc demo/build _site
+        run: TSC=tsc demo/check _site
       - if: steps.run.outputs.found == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
@@ -84,7 +92,11 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.found == 'true'
+    # (build already refuses anything but main; the deploy says it again)
+    if: >-
+      needs.build.outputs.found == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

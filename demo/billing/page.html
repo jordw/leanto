@@ -132,13 +132,13 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
       <summary>The plan change in Lean, and the TypeScript leanto generated from it</summary>
       <div class="grid2">
         <div class="field"><span class="label">apps/billing/Billing/Account.lean</span><pre>/*SRC:apps/billing/Billing/Account.lean::^/-- Move a subscription to `plan`::^      \.ok \(\(\{ a with sub := \{ s with plan, seats \} \}\)\.issue \[credit, charge\] false\)*/</pre></div>
-        <div class="field"><span class="label">generated: apps/billing/gen/ts/Billing/Account.ts</span><pre>/*SRC:apps/billing/gen/ts/Billing.ts::^export function Account_changeCore::^export function Account_change\(*/</pre></div>
+        <div class="field"><span class="label">generated: Billing.ts</span><pre>/*SRC:.lake/pagesgen/billing/ts/Billing.ts::^export function Account_changeCore::^export function Account_change\(*/</pre></div>
       </div>
     </details>
   </section>
 
   <footer class="foot">
-    <span>In CI, Lean runs 122 seeded simulations of accounts through years of renewals, plan changes, coupons, refunds and failed payments (some 4,000 steps and 88 invoices long), and the generated TypeScript, Ruby, Python, Java, Go and Rust must reproduce every invoice, line and message exactly. The TypeScript and Ruby host code in <code>apps/billing/host/</code> (a JSON store and plan-change preview; a nightly renewal job) is tested too.</span>
+    <span>In the app's conformance run (<code>apps/billing/run.sh</code>), Lean runs 122 seeded simulations of accounts through years of renewals, plan changes, coupons, refunds and failed payments (two of them 4,000 steps long), and the generated TypeScript, Ruby, Python, Java, Go and Rust must reproduce every invoice, line and message exactly. The TypeScript and Ruby host code in <code>apps/billing/host/</code> (a JSON store and plan-change preview; a nightly renewal job) is tested too.</span>
   </footer>
 </div>
 

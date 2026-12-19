@@ -32,6 +32,17 @@ for p in sorted((root / "demo").glob("*/page.html")):
 print(f"extracted {n} page scripts")
 PY
 $tsc -p demo/tsconfig.pages.json
+echo "== demo: README.md's Cart example is what leanto writes (the front page shows it)"
+python3 - "$root" <<'PY'
+import sys, re, pathlib
+root = pathlib.Path(sys.argv[1])
+ts = re.search(r"```ts\n(.*?)```", (root / "README.md").read_text(), re.S).group(1).strip("\n")
+gen = (root / ".lake/pagesgen/ts/Examples/Cart.ts").read_text()
+blocks = ts.split("\n\n")
+missing = [b.splitlines()[0] for b in blocks if b not in gen]
+assert not missing, f"README.md's TypeScript is not in the generated Examples/Cart.ts: {missing}"
+print(f"README.md's {len(blocks)} TypeScript blocks are in the generated Cart.ts")
+PY
 echo "== demo: every inline script of every built page parses"
 python3 - "$out" <<'PY'
 import sys, re, pathlib, subprocess, tempfile
