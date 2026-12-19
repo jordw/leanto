@@ -7,9 +7,6 @@ rs = "gen/rs"
 [defaults]
 targets = ["ts", "rs"]
 
-[model.Alpha]
-targets = ["ts"]
-
 [model.Legacy]
 targets = ["rs"]
 require-spec = "any"
