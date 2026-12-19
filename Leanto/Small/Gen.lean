@@ -641,6 +641,8 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
       else if done.contains c then some ((List.range 100).foldl (fun acc i =>
         if takenName acc then short ++ toString (i + 2) else acc) short)
       else none
+    -- every numbered name taken too: no codec, rather than a name that is in use
+    let name := name.filter (!takenName ·)
     let used := ", ".intercalate (["encode", "decode"].filterMap fun p =>
       if taken.contains (p ++ short) then some (p ++ short) else none)
     let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: {used} already taken"; continue
