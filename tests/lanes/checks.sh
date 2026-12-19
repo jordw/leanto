@@ -17,6 +17,8 @@ step "machines: Raft leader election, 3 nodes, 2 timeouts (tests/machine/raft.sh
 bash tests/machine/raft.sh
 step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/paxos.sh)"
 bash tests/machine/paxos.sh
+step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
+bash tests/machine/live.sh
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

@@ -82,6 +82,21 @@ structure MachineInvariant (σ : Type) where
   name : String
   holds : σ → Bool
 
+/-- A weak-fairness class: a named family of inputs (`member`). A run is
+weakly fair for it if, whenever some input of the family is enabled at
+every state from some point on, an input of the family is taken infinitely
+often. -/
+structure FairAction (ι : Type) where
+  name : String
+  member : ι → Bool
+
+/-- A liveness property of a machine's runs. `trigger := none` is `◇goal`
+from the initial state; `some p` is the leads-to `□(p → ◇goal)`. -/
+structure Liveness (σ : Type) where
+  name : String
+  goal : σ → Bool
+  trigger : Option (σ → Bool) := none
+
 /-- A TLA+-style state machine over states `σ` and inputs `ι`, bounded to
 `inputs`. `step s i = none` means input `i` is not enabled in `s`. -/
 structure Machine (σ ι : Type) where
@@ -94,6 +109,10 @@ structure Machine (σ ι : Type) where
   /-- States the machine may legitimately rest in; every reachable state
   must be able to reach one (no stuck states). -/
   settled : σ → Bool := fun _ => true
+  /-- Weak-fairness classes assumed of every run (none: any run goes). -/
+  fair : List (FairAction ι) := []
+  /-- Liveness properties checked on the fair runs (none: not checked). -/
+  live : List (Liveness σ) := []
 
 namespace Machine
 
@@ -459,6 +478,257 @@ def settleDistances [BEq σ] [Hashable σ] (visited : List σ) : List (σ × Nat
     if !changed then break
   return dist
 
+/-! ## Liveness under weak fairness (prototype)
+
+Runs are the infinite paths of the bounded model, plus the finite paths
+that end in a state enabling no input (those stutter forever). A run is
+*fair* if it is weakly fair for every class in `fair`. `◇goal` /
+`□(trigger → ◇goal)` fails iff a fair run avoids `goal` from a reachable
+trigger state on forever: a *lasso* (stem, then a cycle repeated forever,
+or a stop). Found by strongly connected components of the `¬goal` graph:
+a component is fair iff it has an edge and, for each class, a state where
+the class is disabled or an internal edge taking it (a closed walk can
+cover all of it). Design: proposals/machine-liveness.md. -/
+
+/-- A liveness counterexample in JSON (`EncodeJson`): `stem` runs from the
+initial state (first `input` is `null`) to the state where the cycle
+starts; `cycle` is the steps from there back to it (empty: the machine
+stops there). `triggerAt` is the stem position of the trigger state. -/
+structure LassoTrace (σ ι : Type) where
+  machine : String
+  property : String
+  triggerAt : Nat
+  stem : List (TraceEntry σ ι)
+  cycle : List (TraceEntry σ ι)
+  deriving Repr, BEq, Leanto.EncodeJson, Leanto.DecodeJson
+
+/-- Some input of the class is enabled in `s`. -/
+def classEnabled (c : FairAction ι) (s : σ) : Bool :=
+  m.inputs.any fun i => c.member i && (m.step s i).isSome
+
+/-- Run the entries' steps from `s`; the state reached if every entry is
+an enabled step to the state it names. -/
+def replayEntries [BEq σ] (s : σ) : List (TraceEntry σ ι) → Option σ
+  | [] => some s
+  | e :: es => match e.input with
+    | none => none
+    | some i => if m.step s i == some e.state then replayEntries e.state es else none
+
+/-- Independent check of a liveness counterexample: a real run from
+`init`, the trigger holding at `triggerAt`, `goal` false from there on,
+a closing cycle (or a stop), weakly fair for every class. -/
+def checkLasso [BEq σ] (l : Liveness σ) (t : LassoTrace σ ι) : Bool :=
+  match t.stem with
+  | [] => false
+  | e0 :: rest =>
+    let last := (e0 :: rest).getLast?.map (·.state)
+    e0.state == m.init && e0.input.isNone &&
+    (m.replayEntries e0.state rest).isSome &&
+    (match t.stem[t.triggerAt]? with
+     | none => false
+     | some e => match l.trigger with
+       | none => t.triggerAt == 0
+       | some f => f e.state) &&
+    (t.stem.drop t.triggerAt).all (fun e => !l.goal e.state) &&
+    (match last with
+     | none => false
+     | some tl =>
+       (m.replayEntries tl t.cycle == some tl) &&
+       t.cycle.all (fun e => !l.goal e.state) &&
+       (!t.cycle.isEmpty || m.inputs.all fun i => (m.step tl i).isNone) &&
+       m.fair.all fun c =>
+         (tl :: t.cycle.map (·.state)).any (fun s => !m.classEnabled c s) ||
+         t.cycle.any (fun e => e.input.any c.member))
+
+/-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`
+holds of the bounded model under the machine's fairness). `r` is the
+completed search of `m`. -/
+def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (l : Liveness σ) : Option (LassoTrace σ ι) := Id.run do
+  have : Inhabited σ := ⟨m.init⟩
+  let states := r.visitedList.toArray
+  let n := states.size
+  let nc := m.fair.length
+  let mut idx : Std.HashMap σ Nat := {}
+  for k in [0:n] do idx := idx.insert states[k]! k
+  let mem : Array (Array Bool) := m.fair.toArray.map fun c => (m.inputs.map c.member).toArray
+  -- edges: (target, input index)
+  let mut adj : Array (Array (Nat × Nat)) := #[]
+  for s in states do
+    let mut es : Array (Nat × Nat) := #[]
+    for (i, j) in m.inputs.zipIdx do
+      if let some s' := m.step s i then es := es.push (idx[s']!, j)
+    adj := adj.push es
+  let region : Array Bool := states.map fun s => !l.goal s
+  let enabled := fun (c k : Nat) => (adj[k]!).any fun (_, j) => (mem[c]!)[j]!
+  -- Tarjan, iterative, on the `¬goal` states
+  let mut index : Array Nat := Array.replicate n n
+  let mut low : Array Nat := Array.replicate n 0
+  let mut onStack : Array Bool := Array.replicate n false
+  let mut comp : Array Nat := Array.replicate n n
+  let mut ptr : Array Nat := Array.replicate n 0
+  let mut counter := 0
+  let mut ncomp := 0
+  let mut stack : Array Nat := #[]
+  for root in [0:n] do
+    if !region[root]! || index[root]! != n then continue
+    index := index.set! root counter; low := low.set! root counter; counter := counter + 1
+    stack := stack.push root; onStack := onStack.set! root true
+    let mut calls : Array Nat := #[root]
+    while !calls.isEmpty do
+      let v := calls.back!
+      if ptr[v]! < (adj[v]!).size then
+        let (w, _) := (adj[v]!)[ptr[v]!]!
+        ptr := ptr.modify v (· + 1)
+        if !region[w]! then continue
+        if index[w]! == n then
+          index := index.set! w counter; low := low.set! w counter; counter := counter + 1
+          stack := stack.push w; onStack := onStack.set! w true
+          calls := calls.push w
+        else if onStack[w]! then
+          low := low.set! v (min low[v]! index[w]!)
+      else
+        calls := calls.pop
+        if low[v]! == index[v]! then
+          let mut going := true
+          while going do
+            let w := stack.back!
+            stack := stack.pop
+            onStack := onStack.set! w false
+            comp := comp.set! w ncomp
+            if w == v then going := false
+          ncomp := ncomp + 1
+        if !calls.isEmpty then
+          let p := calls.back!
+          low := low.set! p (min low[p]! low[v]!)
+  -- per component: an internal edge; per class: a disabled state / an internal taking edge
+  let mut hasEdge : Array Bool := Array.replicate ncomp false
+  let mut disabled : Array Bool := Array.replicate (ncomp * nc) false
+  let mut taken : Array Bool := Array.replicate (ncomp * nc) false
+  for k in [0:n] do
+    if !region[k]! then continue
+    let ck := comp[k]!
+    for c in [0:nc] do
+      if !enabled c k then disabled := disabled.set! (ck * nc + c) true
+    for (w, j) in adj[k]! do
+      if region[w]! && comp[w]! == ck then
+        hasEdge := hasEdge.set! ck true
+        for c in [0:nc] do
+          if (mem[c]!)[j]! then taken := taken.set! (ck * nc + c) true
+  let fairComp := fun (ck : Nat) => hasEdge[ck]! &&
+    (List.range nc).all fun c => disabled[ck * nc + c]! || taken[ck * nc + c]!
+  -- targets: states from which a fair run can stay in `¬goal` forever
+  let target : Array Bool := (List.range n).toArray.map fun k =>
+    region[k]! && ((adj[k]!).isEmpty || fairComp comp[k]!)
+  let mut radj : Array (Array (Nat × Nat)) := Array.replicate n #[]
+  for k in [0:n] do
+    if !region[k]! then continue
+    for (w, j) in adj[k]! do
+      if region[w]! then radj := radj.modify w (·.push (k, j))
+  let mut reach := target
+  let mut nxt : Array (Option (Nat × Nat)) := Array.replicate n none
+  let mut queue : Array Nat := (List.range n).toArray.filter (target[·]!)
+  let mut qi := 0
+  while qi < queue.size do
+    let w := queue[qi]!
+    qi := qi + 1
+    for (v, j) in radj[w]! do
+      if !reach[v]! then
+        reach := reach.set! v true
+        nxt := nxt.set! v (some (w, j))
+        queue := queue.push v
+  -- the first (breadth-first) reachable trigger state that can be trapped
+  let some p := (List.range n).find? (fun k =>
+      region[k]! && reach[k]! &&
+      match l.trigger with
+      | none => k == 0
+      | some f => f states[k]!) | return none
+  -- from the trigger state to a target
+  let mut walk : Array (Nat × Nat) := #[]
+  let mut cur := p
+  while !target[cur]! do
+    let some (w, j) := nxt[cur]! | break
+    walk := walk.push (w, j)
+    cur := w
+  let t := cur
+  -- the cycle: a closed walk from `t` meeting every class's witness
+  let mut cyc : Array (Nat × Nat) := #[]
+  if !(adj[t]!).isEmpty then
+    let ct := comp[t]!
+    let members := (List.range n).toArray.filter fun v => region[v]! && comp[v]! == ct
+    let pathIn := fun (a b : Nat) => Id.run do
+      let mut prev : Std.HashMap Nat (Nat × Nat) := {}
+      let mut seen : Std.HashSet Nat := ({} : Std.HashSet Nat).insert a
+      let mut q : Array Nat := #[a]
+      let mut qi := 0
+      while qi < q.size && !seen.contains b do
+        let v := q[qi]!
+        qi := qi + 1
+        for (w, j) in adj[v]! do
+          if region[w]! && comp[w]! == ct && !seen.contains w then
+            seen := seen.insert w
+            prev := prev.insert w (v, j)
+            q := q.push w
+      let mut out : List (Nat × Nat) := []
+      let mut c := b
+      while c != a do
+        let some (v, j) := prev[c]? | break
+        out := (c, j) :: out
+        c := v
+      return out.toArray
+    let internal := fun (c : Nat) => members.findSome? fun u =>
+      (adj[u]!).findSome? fun (w, j) =>
+        if region[w]! && comp[w]! == ct && (mem[c]!)[j]! then some (u, w, j) else none
+    let anyEdge := members.findSome? fun u =>
+      (adj[u]!).findSome? fun (w, j) =>
+        if region[w]! && comp[w]! == ct then some (u, w, j) else none
+    let mut pos := t
+    for c in [0:nc] do
+      match members.find? (!enabled c ·) with
+      | some d => cyc := cyc ++ pathIn pos d; pos := d
+      | none =>
+        if let some (u, w, j) := internal c then
+          cyc := cyc ++ pathIn pos u; cyc := cyc.push (w, j); pos := w
+    if cyc.isEmpty then
+      if let some (u, w, j) := anyEdge then
+        cyc := cyc ++ pathIn pos u; cyc := cyc.push (w, j); pos := w
+    cyc := cyc ++ pathIn pos t
+  let entry := fun (w j : Nat) => ({ state := states[w]!, input := m.inputs[j]? } : TraceEntry σ ι)
+  let head := (m.traceTo name r states[p]!).steps
+  let lasso : LassoTrace σ ι :=
+    { machine := name, property := l.name, triggerAt := head.length - 1,
+      stem := head ++ walk.toList.map (fun (w, j) => entry w j),
+      cycle := cyc.toList.map fun (w, j) => entry w j }
+  return some lasso
+
+/-- The fairness assumed, for messages. -/
+def fairText : String :=
+  if m.fair.isEmpty then "no fairness (every run counts)"
+  else "weak fairness of " ++ ", ".intercalate (m.fair.map (·.name))
+
+/-- Check every liveness property: `Except` the failure text, or the
+success lines. A counterexample is re-checked by `checkLasso` before it
+is reported. -/
+def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) : Except String String := Id.run do
+  let bounded := "bounded model: inputs from the machine's list only"
+  let mut out := ""
+  for l in m.live do
+    let kind := if l.trigger.isNone then "eventually" else "leads-to"
+    match m.liveLasso name r l with
+    | some t =>
+      if !m.checkLasso l t then
+        return .error s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+      let tail := if t.cycle.isEmpty then "then the machine stops (no input is enabled)"
+        else s!"then a cycle of {t.cycle.length} input(s) forever"
+      return .error (s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
+        s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
+        s!"lasso counterexample: {encodeJson t}\n")
+    | none =>
+      out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
+        "no certificate: the verdict is the search's, only counterexamples are re-checked)\n"
+  return .ok out
+
 /-! ## One check, as `leanto check` runs it -/
 
 /-- The outcome of checking one machine: success, the states and
@@ -501,10 +771,14 @@ def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String)
   if !m.checkSettleCertificateFast r.visitedList dist then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: internal error: the ranking fails its own certificate check\n" }
-  return { ok := true, states := r.visitedList.length, transitions := r.transitions,
-           text := s!"{name}: OK: {r.visitedList.length} states, {r.transitions} transitions; " ++
+  let okText := s!"{name}: OK: {r.visitedList.length} states, {r.transitions} transitions; " ++
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
-             "certificate re-checked, search not proved — discharge it with `native_decide` for a compiler-trusted theorem)\n" }
+             "certificate re-checked, search not proved — discharge it with `native_decide` for a compiler-trusted theorem)\n"
+  match m.checkLive name r with
+  | .error text =>
+    return { ok := false, states := r.visitedList.length, transitions := r.transitions, text := text }
+  | .ok lines =>
+    return { ok := true, states := r.visitedList.length, transitions := r.transitions, text := okText ++ lines }
 
 /-- A workflow started on `input`, as a machine: states are workflow
 steps, inputs are the host's responses, a `done` step enables nothing.
