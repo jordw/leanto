@@ -13,6 +13,8 @@ step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
 for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 step "machines: leanto check exit codes and traces (tests/machine/run.sh)"
 bash tests/machine/run.sh "$S"
+step "machines: Raft leader election, 3 nodes, 2 timeouts (tests/machine/raft.sh)"
+bash tests/machine/raft.sh
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

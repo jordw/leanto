@@ -366,19 +366,28 @@ def traceText [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
   encodeJson (m.traceTo name r target)
 
 /-- Distances to a settled state, by backward search from the settled
-visited states over the bounded model's transitions. -/
+visited states over the bounded model's transitions. Passes repeat until
+one ranks nothing new (more passes would repeat it); lookups go through a
+hash map, the result is the list `checkSettleCertificate` reads. -/
 def settleDistances [BEq σ] [Hashable σ] (visited : List σ) : List (σ × Nat) := Id.run do
   let mut dist : List (σ × Nat) := []
+  let mut ranked : Std.HashMap σ Nat := {}
   for s in visited do
-    if m.settled s then dist := (s, 0) :: dist
+    if m.settled s then
+      dist := (s, 0) :: dist
+      ranked := ranked.insert s 0
   for _ in visited do
+    let mut changed := false
     for s in visited do
-      if (distOf dist s).isSome then continue
+      if ranked.contains s then continue
       for i in m.inputs do
         let some s' := m.step s i | continue
-        if let some d := distOf dist s' then
+        if let some d := ranked[s']? then
           dist := (s, d + 1) :: dist
+          ranked := ranked.insert s (d + 1)
+          changed := true
           break
+    if !changed then break
   return dist
 
 /-! ## One check, as `leanto check` runs it -/

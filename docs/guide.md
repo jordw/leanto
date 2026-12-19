@@ -422,7 +422,8 @@ the kernel checks. A `leanto check` run is likewise evidence, not a kernel
 proof, until that theorem is in your tree. Keep the step (and the state and
 input types) in leanto's provable subset — no loops, generics or
 first-class functions — and `leanto gen` compiles the same step the
-checker runs.
+checker runs. `Examples/RaftMachine.lean` is a real one: Raft's leader election,
+wrapped in a bounded model, with election safety as an invariant.
 
 ## What is trusted
 
