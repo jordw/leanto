@@ -77,9 +77,10 @@ def trustLevel : UInt32 := 0
 
 /-- Import `mod` with environment extensions loaded: without `loadExts`, the
 `@[leanto]` attribute, matcher info, instances and equation lemmas are missing. -/
-def loadEnv (mod : Name) : IO Environment := do
+unsafe def loadEnv (mod : Name) : IO Environment := do
   let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
   initSearchPath sysroot sp
+  enableInitializersExecution
   importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
@@ -429,18 +430,21 @@ def staleRecords (o : ContractOptions) : IO Bool := do
   Leanto.ExploreRecord.report l
   return !l.stale.isEmpty
 
-def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
+unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
   if args.isEmpty then IO.eprintln usage; return none
   -- the same project setup as `gen` (`--root`, toolchain check, search path)
   let root? ← rootRef.get
   let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
+  -- a prior import in this process (`checkMachines` probing for machines)
+  -- cleared it: `importModules (loadExts := true)` needs it set again
+  enableInitializersExecution
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
 
-def checkSpecs (args : List String) : IO UInt32 := do
+unsafe def checkSpecs (args : List String) : IO UInt32 := do
   let some (_, r) ← specReport args | return 2
   IO.print r.render
   return if r.ok then 0 else 1
@@ -455,6 +459,7 @@ unsafe def checkMachines (args : List String) : IO (Option UInt32) := do
   let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
+  enableInitializersExecution
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
   let decls := (Leanto.machineDecls env).filter fun d => mods.any (·.isPrefixOf d)
   if decls.isEmpty then return none
@@ -476,7 +481,7 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   | some code => return code
   | none => checkSpecs args
 
-def summary (args : List String) : IO UInt32 := do
+unsafe def summary (args : List String) : IO UInt32 := do
   let some (env, r) ← specReport args | return 2
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
@@ -522,6 +527,7 @@ unsafe def explore : List String → IO UInt32
     initSearchPath sysroot sp
     let some mod ← findModule target.toName
       | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
+    enableInitializersExecution
     let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
     let decls := Leanto.Explore.exploreDecls env
     let mut found := #[]
@@ -617,7 +623,9 @@ unsafe def replay (args : List String) : IO UInt32 := do
             | IO.eprintln s!"{label}: no module on the search path holds {wf}: pass --module <Module>"; return 2
           let env ← match envs[mod]? with
             | some e => pure e
-            | none => importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
+            | none => do
+              enableInitializersExecution
+              importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
           envs := envs.insert mod env
           match ← replayFn env wf with
           | .ok f => fns := fns.insert wf f; pure f
@@ -736,7 +744,7 @@ def derivationsOf (env : Environment) (types : Array Name) (classes : List Strin
 
 /-- `derivationsOf` for every `@[leanto]` type of `mod` (what `leanto eval`
 needs: `EncodeJson` and `DecodeJson`). -/
-def evalDerivations (mod : Name) : IO (Array String) := do
+unsafe def evalDerivations (mod : Name) : IO (Array String) := do
   let env ← loadEnv mod
   let types := (Leanto.exportedDecls env).filter fun n =>
     match env.find? n with | some (.inductInfo _) => true | _ => false
