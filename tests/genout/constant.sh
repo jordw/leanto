@@ -7,7 +7,7 @@
 set -euo pipefail
 . tests/lanes/lib.sh
 d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
-(cd dev && lake build -q Fixtures.ConstantExport Fixtures.ConstantPositionsLib)
+(cd dev && lake build -q Fixtures.ConstantExport Fixtures.ContractPositionsLib)
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
@@ -16,7 +16,7 @@ if leanto gen Fixtures.ConstantExport --to ts --out "$d/out" --proofs Fixtures.C
   ok "constant exempt from --require-spec=all (function's proved spec suffices)"
 else bad "constant: --require-spec=all refused a constant export"; cat "$d/log"; fi
 # a function with no spec still refused, naming it and the fix
-if leanto gen Fixtures.ConstantExport --to ts --out "$d/out2" --proofs Fixtures.ConstantPositionsLib --require-spec=all > "$d/log2" 2>&1; then
+if leanto gen Fixtures.ConstantExport --to ts --out "$d/out2" --proofs Fixtures.ContractPositionsLib --require-spec=all > "$d/log2" 2>&1; then
   bad "no-spec function passed --require-spec=all"
 elif grep -q "doubled" "$d/log2" && grep -q "Spec.lean" "$d/log2"; then
   ok "a function without a spec is refused by name, with the fix"
