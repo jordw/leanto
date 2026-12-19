@@ -88,7 +88,8 @@ run_steps() { # run_steps <job> <step names...>: run each extracted block, honou
     case "$f" in
       *Publish-the-GitHub-release*)
         echo "== rehearse: publish step NOT run; it would run:"
-        echo "   gh release create \"$GITHUB_REF_NAME\" dist/*.tar.gz dist/SHA256SUMS --title \"leanto $version\" --notes-file notes.md --verify-tag"
+        pre=""; case "$version" in *-*) pre=" --prerelease" ;; esac
+        echo "   gh release create \"$GITHUB_REF_NAME\" dist/*.tar.gz dist/SHA256SUMS --title \"leanto $version\" --notes-file notes.md --verify-tag$pre"
         continue ;;
     esac
     case "$f" in

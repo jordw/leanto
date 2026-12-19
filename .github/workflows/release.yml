@@ -193,5 +193,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
-            --title "leanto $VERSION" --notes-file notes.md --verify-tag
+            --title "leanto $VERSION" --notes-file notes.md --verify-tag $pre

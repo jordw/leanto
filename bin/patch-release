@@ -87,7 +87,7 @@ mkdir -p "$logdir" || { echo "bin/patch-release: cannot make $logdir" >&2; exit 
 
 note=""  # a step sets this: the detail its one line ends with
 
-latest_tag() { git tag -l 'v[0-9]*' | sort -V | tail -n 1; }
+latest_tag() { git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- '-' | sort -V | tail -n 1; }  # stable tags only: a vX.Y.Z-rcN must not become a patch base
 
 # --- the steps: each returns 0 or 1; a failure has said why on stderr ---
 
