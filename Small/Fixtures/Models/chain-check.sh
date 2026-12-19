@@ -11,7 +11,7 @@ gen() { (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen "$@"); }
 (cd "$root/dev" && lake build -q Small.Fixtures.Models.G.Api) || exit 1
 for m in B A G; do gen "Small.Fixtures.Models.$m.Api" --to ts --out "$work/ok" > "$work/$m.log" 2>&1 || { cat "$work/$m.log"; exit 1; }; done
 cp -r "$work/ok" "$work/stale"
-echo "// stale" >> "$work/stale/Small/Fixtures/Models/B/Api.ts"
+echo "export const stale = 1;" >> "$work/stale/Small/Fixtures/Models/B/Api.ts"
 if gen Small.Fixtures.Models.G.Api --to ts --out "$work/stale" > "$work/stale.log" 2>&1; then
   echo "models chain: gen of G accepted a stale B file two models down"; exit 1
 fi

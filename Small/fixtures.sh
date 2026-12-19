@@ -75,7 +75,7 @@ fi
 grep -q "depends on Small.Fixtures.Models.B.Api" "$out/models-missing.log" && grep -q "is missing" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
 grep -q "is a model: a folder of the Lean project" "$out/models-missing.log" || { cat "$out/models-missing.log"; exit 1; }
 cp -r "$out/gen/models_ts" "$out/gen/models-tampered"
-echo "// tampered" >> "$out/gen/models-tampered/Small/Fixtures/Models/B/Api.ts"
+echo "export const tampered = 1;" >> "$out/gen/models-tampered/Small/Fixtures/Models/B/Api.ts"
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.A.Api --to ts --out "$out/gen/models-tampered" > "$out/models-tampered.log" 2>&1); then
   echo "models-tampered: gen accepted a B file it did not generate"; exit 1
 fi

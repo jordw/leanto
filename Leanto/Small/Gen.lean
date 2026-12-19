@@ -881,8 +881,8 @@ def checkPublicSigs (env : Environment) (roots : List Name) : IO (Except String 
       | some c => throwError "{r}: its public signature mentions {c}, a private type (@[leanto private] or Lean-private): a public operation cannot expose a private type; make the type public or keep it out of the signature"
       | none => pure ()
 
-/-- A comparison key for a dependency's generated file: its doc comments
-replaced by one placeholder, and `#`-style contract blocks removed. The
+/-- A comparison key for a dependency's generated file: its block doc comments
+replaced by one placeholder, its line comments and `#`-style contract blocks removed. The
 dependency-file check compares code, not the dep's own contract comments:
 a dependency generated with its own `--proofs` carries them (expanding its
 doc comments), this run's build of it (for the dependent's roots) does
@@ -919,6 +919,11 @@ def depTextKey (text : String) : String := Id.run do
         unless closed3 do mode := 2
       else if stripped raw == Leanto.Contract.contractHeader then
         mode := 3
+      -- a line comment (`//`, `///` in Rust, Go, TypeScript, Java; `#` in Ruby and Python;
+      -- not a Rust attribute `#[…]`, `#![…]`): doc comments, and the contract lines a
+      -- dependency generated with its own proofs has
+      else if l.startsWith "//" || (l.startsWith "#" && !l.startsWith "#[" && !l.startsWith "#!") then
+        pure ()
       else out := out ++ [raw]
   return "\n".intercalate out
 

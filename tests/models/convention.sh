@@ -1,6 +1,7 @@
 #!/bin/bash
 # The model convention end to end on tests/models/convention (three models:
-# Alpha depends on Beta's API, Beta has a type in a file with no functions
+# Alpha depends on Beta's API (in TypeScript and Rust: a dependency's doc
+# comments differ when it is generated with its own proofs), Beta has a type in a file with no functions
 # and a constant export, Alpha/Beta have joint proofs, per-model targets,
 # Legacy's require-spec lowered with a reason): `models update` then
 # `models check` pass, update is idempotent, and check refuses, naming the
@@ -61,7 +62,7 @@ restore Beta/schema.json
 
 step "convention: hand-edited generated code"
 backup gen/ts/Beta/Api.ts
-echo "// hand edit" >> "$w/gen/ts/Beta/Api.ts"
+echo "export const handEdit = 1;" >> "$w/gen/ts/Beta/Api.ts"
 expect_fail "hand-edited generated code" "Beta" "generated code"
 restore gen/ts/Beta/Api.ts
 
