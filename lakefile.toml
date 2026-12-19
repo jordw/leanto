@@ -8,6 +8,16 @@ name = "leanto"
 version = "0.7.3"
 defaultTargets = ["Leanto", "leanto"]
 
+# A host that requires leanto at a tag downloads the build the release
+# published (leanto-<platform>.tar.gz, from `lake pack`; bin/release,
+# release.yml) instead of compiling it: Lake fetches
+# <releaseRepo>/releases/download/<tag>/<buildArchive>, where the default
+# buildArchive is leanto-<Lean's platform triple>.tar.gz, and builds from
+# source when the download fails (no archive for that platform or tag, no
+# network). Only a dependency is affected: leanto's own builds are not.
+releaseRepo = "https://github.com/jordw/leanto"
+preferReleaseBuild = true
+
 [[lean_lib]]
 name = "Leanto"
 
