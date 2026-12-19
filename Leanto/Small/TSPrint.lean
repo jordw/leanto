@@ -235,7 +235,11 @@ partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   | some ``List => return s!"readonly {paren (← tsHostType args[0]! mirrors)}[]"
   | some ``Array => return s!"readonly {paren (← tsHostType args[0]! mirrors)}[]"
   | some ``Option =>
-    return s!"{← tsHostType args[0]! mirrors} | null"
+    -- an option of a type that is `null` itself (`Option`, `Map`; not a list, which is an array
+    -- here) is a box, as in the core: `some none` is not `none`
+    let t' := (← whnf args[0]!)
+    if t'.isAppOf ``Option || t'.isAppOf ``Map then return s!"rt.Boxed<{← tsHostType args[0]! mirrors}>"
+    else return s!"{← tsHostType args[0]! mirrors} | null"
   | some ``Prod => return s!"readonly [{← tsHostType args[0]! mirrors}, {← tsHostType args[1]! mirrors}]"
   | some ``Map | some ``Set => tsType t mirrors
   | some c =>
@@ -495,7 +499,10 @@ partial def hostTyStrB (st : St) (all : List Ty) (mirrors : List String) (t : Ty
   | .data l =>
     if headOfB l == "List" then s!"readonly {paren (hostTyStrB st all mirrors (elemTyB st all l 0))}[]"
     else if headOfB l == "Option" then
-      s!"{hostTyStrB st all mirrors (elemTyB st all l 0)} | null"
+      let α := elemTyB st all l 0
+      if (match α with | .data k => ["Option", "Map"].contains (headOfB k) | _ => false) then
+        s!"rt.Boxed<{hostTyStrB st all mirrors α}>"
+      else s!"{hostTyStrB st all mirrors α} | null"
     else if headOfB l == "Pair" then
       s!"readonly [{hostTyStrB st all mirrors (elemTyB st all l 0)}, {hostTyStrB st all mirrors (elemTyB st all l 1)}]"
     else if headOfB l == "Except" then
