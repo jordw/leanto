@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Check that `bin/patch-release --dry-run` stops after `commit`.
+"""Check that `bin/patch-release --dry-run` runs only the local steps.
 
 Runs the real script in a scratch git repository with stub `bin/test` and
 `bin/bump-version`: no network, Lean build or GitHub CLI is needed beyond
 a local bare `origin` for the script's `git ls-remote` checks. The dry run
-must not call `bin/test` (the `update` step), must print every later step
-as skipped with a `--from update` resume line, and must leave the local
-`release-<version>` branch at the "Release <version>" commit.
+must not call `bin/test` (the `update` step), must print update..verify
+as skipped with a `--from update` resume line, must try the merge into
+main and abort it, and must leave the local `release-<version>` branch at
+the "Release <version>" commit.
 """
 import os
 import shutil
@@ -16,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-STEPS_AFTER_COMMIT = ["update", "push", "suite", "tag", "watch", "verify", "merge"]
+STEPS_AFTER_COMMIT = ["update", "push", "suite", "tag", "watch", "verify"]
 
 
 def run(cmd, cwd, env=None):
@@ -97,14 +98,16 @@ def main():
         remote = run(git + ["-C", str(repo), "ls-remote", "origin", "release-0.1.1"], repo)
         if remote.strip():
             problems.append("release branch was pushed to origin")
+        if "merging release-0.1.1 into main has no conflict" not in out:
+            problems.append("no trial merge into main reported")
         if problems:
             print("check_patch_release_dry_run: FAILED")
             for p in problems:
                 print(f"  {p}")
             print(out)
             return 1
-    print("check_patch_release_dry_run: --dry-run stops after commit, "
-          "skips the later steps, resumes with --from update, and calls no bin/test")
+    print("check_patch_release_dry_run: --dry-run runs the local steps, "
+          "skips update and the remote ones, resumes with --from update, and calls no bin/test")
     return 0
 
 

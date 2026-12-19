@@ -12,12 +12,12 @@
 #
 #   <version>    X.Y.Z: a patch of the latest v* tag (same X.Y, larger Z)
 #   <commit>...  the commits on main to cherry-pick, in order
-#   --dry-run    only the local steps up to commit: the cut, the picks, the
-#                bump and the commit. It stops before update (bin/test
-#                --update), prints the steps it skipped and how to resume
-#                (--from update), and leaves the local branch
-#                release-<version> for inspection. Pushes nothing, waits for
-#                nothing, tags nothing, asks nobody.
+#   --dry-run    only the local steps: the cut, the picks, the bump, the
+#                commit, and a merge of the branch into main that is aborted.
+#                It skips update (bin/test --update) and everything remote,
+#                prints the steps it skipped and how to resume (--from
+#                update), and leaves the local branch release-<version> for
+#                inspection. Pushes nothing, waits for nothing, tags nothing.
 #   --from STEP  start at STEP, taking the earlier steps as done: for a rerun
 #                after a failure (the release branch must exist)
 #
@@ -250,7 +250,16 @@ s_verify() {
 }
 
 s_merge() {
+  local rc
   git switch -q main || { echo "cannot switch to main" >&2; return 1; }
+  if [ "$dry" = 1 ]; then
+    if git merge --no-commit --no-ff -q "release-$V" > "$logdir/merge.log" 2>&1; then rc=0; else rc=1; fi
+    git merge --abort > /dev/null 2>&1 || true
+    git switch -q "release-$V" || return 1
+    if [ "$rc" != 0 ]; then cat "$logdir/merge.log" >&2; echo "merging release-$V into main conflicts (dry run: aborted)" >&2; return 1; fi
+    note="dry run: merging release-$V into main has no conflict (aborted; main is unchanged)"
+    return 0
+  fi
   if ! git merge --no-ff -q -m "Merge release-$V (leanto $V)" "release-$V" > "$logdir/merge.log" 2>&1; then
     cat "$logdir/merge.log" >&2
     echo "merge conflict on main: resolve the files (git status), git add them, git commit; the merge is then done (not pushed)" >&2
@@ -281,18 +290,14 @@ if [ "$from_i" -gt "$(idx cut)" ] && [ "$from_i" -lt "$(idx merge)" ]; then
   git switch -q "release-$V" || { echo "bin/patch-release: --from $from needs release-$V, which does not exist" >&2; exit 2; }
 fi
 for s in $STEPS; do
+  case "$dry:$s" in
+    1:update|1:push|1:suite|1:tag|1:watch|1:verify)
+      printf 'patch-release: %-9s skipped (dry run)\n' "$s"; continue ;;
+  esac
   run "$s"
-  if [ "$dry" = 1 ] && [ "$s" = commit ]; then break; fi
 done
 
 if [ "$dry" = 1 ]; then
-  seen_commit=0
-  for s in $STEPS; do
-    if [ "$seen_commit" = 1 ]; then
-      printf 'patch-release: %-9s skipped (dry run stops after commit)\n' "$s"
-    fi
-    if [ "$s" = commit ]; then seen_commit=1; fi
-  done
   echo "patch-release: resume with: bin/patch-release --from update $V ${commits[*]}"
   echo "patch-release: dry run done: nothing pushed, waited for, tagged, watched or verified. Left: the local branch release-$V (git switch main && git branch -D release-$V to discard it)."
 else

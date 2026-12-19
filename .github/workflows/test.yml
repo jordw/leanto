@@ -56,7 +56,7 @@ jobs:
       - name: No workflow or bin/ script calls a missing bin/ command (tests/workflows/check_bin_refs.py)
         timeout-minutes: 1
         run: python3 tests/workflows/check_bin_refs.py
-      - name: bin/patch-release --dry-run stops after commit (tests/workflows/check_patch_release_dry_run.py)
+      - name: bin/patch-release --dry-run runs only the local steps (tests/workflows/check_patch_release_dry_run.py)
         timeout-minutes: 1
         run: python3 tests/workflows/check_patch_release_dry_run.py
       - name: Every place names the version (bin/bump-version --check)
