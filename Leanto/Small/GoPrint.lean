@@ -1191,7 +1191,9 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
     acc ++ [(f.name, freeName (reserved ++ typeNames ++ fns.map (·.2) ++ acc.map (·.2)) (exported f.name))]) []
   let convLinesB := convDeclsGo st allTysB mirrorsB expSigTysB ++ mirrorConvDeclsGo st allTysB mirrorsB
   let mut out := if convLinesB.isEmpty then "" else "\n" ++ "\n".intercalate convLinesB
-  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
+  -- a twin whose function Go does not wrap (a list of characters is `rt.Chars` on both sides)
+  let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
+  for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let sigH ← lambdaTelescope f.lean fun xs b => do
       let ps ← xs.toList.mapM fun x => do goHostType (← inferType x) mirrorNamesB
@@ -1223,6 +1225,10 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
           if needsConvGo st allTysB mirrorsB ty then s!"{toCoreName ty}({(locals.lookup p).getD p})" else (locals.lookup p).getD p
         let call := s!"{coreN}({", ".intercalate wargs})"
         let ret := if needsConvGo st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
+        -- with a host twin (proved, over slices), the wrapper is a call of it
+        let ret := match (st.twins.lookup f.name).bind (fun tw => fns.lookup tw) with
+          | some tw => s!"{tw}({", ".intercalate (fn.params.map fun p => (locals.lookup p).getD p)})"
+          | none => ret
         let pubN := (pubB.lookup f.name).getD coreN
         let psH := (fn.params.zip sigH.1).map fun (p, t) => s!"{(locals.lookup p).getD p} {t}"
         out := out ++ s!"\nfunc {pubN}({", ".intercalate psH}) {sigH.2} \{\n\treturn {ret}\n}\n"

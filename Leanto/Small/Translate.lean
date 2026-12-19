@@ -655,6 +655,9 @@ structure St where
   omitTypes : List Name := []
   /-- The dependency models (model, module) this model's file imports. -/
   deps : List (Name × Name) := []
+  /-- Host twins (gen's `hostTwins`): an exported function whose signature has lists, by
+  its name, and the name of its twin over arrays, which its printed wrapper calls. -/
+  twins : List (String × String) := []
 
 abbrev M := StateRefT St MetaM
 abbrev Ctx := List (Expr × String)

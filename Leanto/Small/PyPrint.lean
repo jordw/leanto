@@ -851,6 +851,17 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
           let call := s!"{n}({", ".intercalate cps})"
           let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
           let pubN := (pub.lookup f.name).getD n
+          -- with a host twin (proved, over tuples), the wrapper checks the arguments as the
+          -- twin's and calls it
+          let twin := (st.twins.lookup f.name).bind fun tw =>
+            match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
+            | some twN, some twF => some (twN, twF.sig.1)
+            | _, _ => none
+          let (conv, checksC, ret) := match twin with
+            | some (twN, twTs) =>
+              ([], (ps.zip twTs).flatMap fun (p, t) => match check c.types true p t with
+                | some q => refuse (place p) p q | none => [], s!"{twN}({", ".intercalate ps})")
+            | none => (conv, checksC, ret)
           let wrapper := [s!"def {pubN}({", ".intercalate ((ps.zip sigH.1).map fun (p, t) => s!"{p}: {t}")}) -> {sigH.2}:"] ++
             inner (doc ++ conv ++ checksC ++ [s!"return {ret}"])
           return [head n ++ inner body, wrapper]

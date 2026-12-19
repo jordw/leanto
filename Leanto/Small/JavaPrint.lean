@@ -905,6 +905,28 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
           let ret := if hostTyStrJava st allTysB mirrorsB f.sig.2 != coreTyStrJava st allTysB mirrorsB f.sig.2 then toHostEJava st allTysB mirrorsB f.sig.2 callStr else callStr
           let pubN := (pubB.lookup f.name).getD n
           let psH := (ps.zip sigH.1).map fun (p, t) => s!"{t} {p}"
+          -- with a host twin (proved, over arrays): a list argument is copied into an array
+          -- (`Rt.Array.copyOf`, none for one already), checked as the twin's, and the twin's
+          -- array result is a `java.util.List` as it is
+          let twin : Option (String × List Ty) := (st.twins.lookup f.name).bind fun tw =>
+            match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
+            | some twN, some twF => some (twN, twF.sig.1)
+            | _, _ => none
+          let (conv, checksC, ret) : List String × List String × String := match twin with
+            | some (twN, twTs) =>
+              -- each argument, its twin's type, and whether it is copied into an array
+              let arr : List (String × Ty × Bool) := (ps.zip (f.sig.1.zip twTs)).map fun (x : String × Ty × Ty) => (x.1, x.2.2, x.2.1 != x.2.2)
+              let nm (a : String × Ty × Bool) : String := bif a.2.2 then a.1 ++ "_" else a.1
+              let convT : List String := arr.flatMap fun (a : String × Ty × Bool) =>
+                bif a.2.2 then
+                  lines (s!"if ({a.1} == null) " ++ call "throw Rt.refused" [quote (place a.1), quote "a value, not null", a.1] ++ ";") ++
+                  lines s!"{text data false a.2.1} {nm a} = Rt.Array.copyOf({a.1});"
+                else []
+              let checksT : List String := arr.flatMap fun (a : String × Ty × Bool) => match check c.types true false 0 (nm a) a.2.1 with
+                | some q => refuse (place a.1) (nm a) q
+                | none => []
+              (convT, checksT, s!"{twN}({", ".intercalate (arr.map nm)})")
+            | none => (conv, checksC, ret)
           let wrapper := lines (call s!"public static {sigH.2} {pubN}" psH ++ " {") ++ inner (conv ++ checksC ++ [s!"return {ret};"]) ++ ["}"]
           return [wrapper, method "public" n body]
         else return [if isRoot f then method "public" n (checks ++ body) else method "private" n body]

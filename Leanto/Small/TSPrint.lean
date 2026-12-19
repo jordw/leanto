@@ -702,6 +702,10 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
         if needsConvB st allTysB mirrorsB ty then s!"{toCoreName ty}({p})" else p
       let call := s!"{coreNameOf f.name}({", ".intercalate wargs})"
       let ret := if needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
+      -- with a host twin (proved, over arrays), the wrapper is a call of it
+      let ret := match st.twins.lookup f.name with
+        | some tw => s!"{tw}({", ".intercalate fn.params})"
+        | none => ret
       out := out ++ s!"{exp}function {f.name}({psH}): {retH} \{ return {ret}; }\n\n"
     else
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {f.name}({psC}): {retC} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"

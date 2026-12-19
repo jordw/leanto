@@ -708,7 +708,16 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
           let call := s!"{n}({", ".intercalate ps})"
           let ret := if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"{toHostName f.sig.2}({call})" else call
           let pubN := (pubB.lookup f.name).getD n
-          return [whole n [] body, whole pubN (conv ++ checks) [ret]]
+          -- with a host twin (proved, over arrays), the wrapper checks the arguments as the
+          -- twin's and calls it
+          let twin := (st.twins.lookup f.name).bind fun tw =>
+            match fns.lookup tw, st.fns.toList.find? (·.name == tw) with
+            | some twN, some twF => some (twN, twF.sig.1)
+            | _, _ => none
+          match twin with
+          | some (twN, twTs) =>
+            return [whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]]
+          | none => return [whole n [] body, whole pubN (conv ++ checks) [ret]]
         else return [whole n checks body]
       | some shownAs => return [whole n [] body, whole shownAs checks [call n ps]]
     let doc := comment (← TS.fnDoc st roots f)

@@ -93,7 +93,10 @@ public final class Rt {
       return new Array<>(Arrays.copyOf(xs, xs.length, Object[].class));
     }
 
+    /** The elements of `xs`, as they are now; an array is never changed, so it is not copied. */
+    @SuppressWarnings("unchecked")
     public static <A> Array<A> copyOf(Collection<? extends A> xs) {
+      if (xs instanceof Array<?> a) return (Array<A>) a;
       return new Array<>(Arrays.copyOf(xs.toArray(), xs.size(), Object[].class));
     }
 

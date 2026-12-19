@@ -1149,6 +1149,33 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
             if passConv (ow || copy env ty) h == "owned" then s!"{safe p}: {h}"
             else if passConv (ow || copy env ty) h == "slice" then s!"{safe p}: &[{(h.drop 4).dropEnd 1}]" else s!"{safe p}: &{h}"
           else s!"{safe p}: {if passKind (ow || copy env t) t == "owned" then text data t else borrowed data t}"
+        -- with a host twin (proved, over arrays): a vector argument moves into an array (a
+        -- slice or a borrowed vector is copied), each argument goes as the twin takes it, and
+        -- the twin's array becomes the vector (no copy: nothing else holds it)
+        let twin : Option (String × List Bool) := (st.twins.lookup f.name).bind fun tw =>
+          (fns.lookup tw).map fun twN => (twN, (owns.lookup tw).getD [])
+        let ret := match twin with
+          | some (twN, twOwn) =>
+            let args : List String := (List.range fn.params.length).map fun i =>
+              let p := safe fn.params[i]!
+              let ty := f.sig.1[i]!
+              let t := ts[i]!
+              let ow := own.getD i false
+              let twOw := twOwn.getD i false
+              if TS.needsConvB st allTysB mirrorsB ty then
+                let h := sigH.1[i]!
+                let v := match passConv (ow || copy env ty) h with
+                  | "owned" => s!"rt::Array::from({p})"
+                  | "slice" => s!"rt::Array::from({p}.to_vec())"
+                  | _ => s!"rt::Array::from({p}.clone())"
+                if twOw then v else "&" ++ v
+              else
+                let wOwned := passKind (ow || copy env t) t == "owned"
+                let tOwned := twOw || copy env t
+                if wOwned == tOwned then p else if wOwned then "&" ++ p else p ++ ".clone()"
+            let call := s!"{twN}({", ".intercalate args})"
+            if TS.needsConvB st allTysB mirrorsB f.sig.2 then s!"rt::into_vec({call})" else call
+          | none => ret
         out := out ++ [[s!"pub fn {pubN}({", ".intercalate psH}) -> {sigH.2} \{", s!"    {ret}", "}"]]
     | .error e => throwError "{f.name}: {e}"
   -- prune converters nothing references (warnings are errors here)

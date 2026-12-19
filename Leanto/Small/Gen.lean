@@ -462,11 +462,88 @@ def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
       (path, applyReplaces t.code text reps)
     else (path, text)
 
+/-- Whether `t` holds a list anywhere: in its arguments, or in a field of a type of the
+user's it names (followed through, so a record holding a record holding a list counts). -/
+partial def holdsList (t : Expr) (seen : NameSet := {}) : MetaM Bool := do
+  let t ← whnfR (← instantiateMVars t)
+  if t.isAppOf ``List then return true
+  for a in t.getAppArgs do
+    unless (← inferType a).isSort do continue
+    if ← holdsList a seen then return true
+  let some c := t.getAppFn.constName? | return false
+  if seen.contains c then return false
+  let some (.inductInfo iv) := (← getEnv).find? c | return false
+  if c.getRoot ∈ [`Nat, `Int, `String, `Bool, `Char, `Option, `Prod, `Array, `UInt8, `UInt16, `UInt32, `UInt64] then
+    return false
+  for cn in iv.ctors do
+    let some (.ctorInfo cv) := (← getEnv).find? cn | continue
+    let found ← forallTelescope cv.type fun ys _ => do
+      for y in ys do
+        if ← holdsList (← inferType y) (seen.insert c) then return true
+      return false
+    if found then return true
+  return false
+
+/-- `List α` with no list in `α` (nor in a record `α` holds), as `some α`. -/
+def topList? (t : Expr) : MetaM (Option Expr) := do
+  let t ← whnfR t
+  unless t.isAppOfArity ``List 1 do return none
+  let a := t.appArg!
+  if ← holdsList a then return none
+  return some a
+
+/-- The host twin of each root whose signature has lists, all of them at the top (a parameter
+`List α`, the result `List α`): the same function over arrays, `fun xs => (f xs.toList).toArray`,
+as a Lean definition `mod.host.<f>Host`. It is translated and proved with the rest, and the printers'
+wrapper of `f` calls it: the conversion at the boundary is proved code too. A root with a list
+deeper in its signature (in a record, an option) keeps the printed conversion. -/
+def hostTwins (mod : Name) (roots : List Name) : MetaM (List (Name × Name)) := do
+  let mut out : List (Name × Name) := []
+  for r in roots do
+    let some (.defnInfo ci) := (← getEnv).find? r | continue
+    unless ci.levelParams.isEmpty do continue
+    let some tw ← forallTelescope ci.type fun xs ret => do
+        let mut any := false
+        let mut tys : Array (Option Expr) := #[]
+        for x in xs do
+          unless (← x.fvarId!.getBinderInfo).isExplicit do return none
+          let ty ← inferType x
+          match ← topList? ty with
+          | some a => tys := tys.push (some a); any := true
+          | none =>
+            if ← holdsList ty then return none
+            tys := tys.push none
+        let retA ← topList? ret
+        if retA.isNone && (← holdsList ret) then return none
+        unless any || retA.isSome do return none
+        let hostTys ← (xs.zip tys).mapM fun (x, a?) => do
+          match a? with
+          | some a => mkAppM ``Array #[a]
+          | none => inferType x
+        let names ← xs.mapM fun x => x.fvarId!.getUserName
+        let v ← withLocalDeclsDND (names.zip hostTys) fun ys => do
+          let args ← (ys.zip tys).mapM fun (y, a?) => do
+            match a? with
+            | some _ => mkAppM ``Array.toList #[y]
+            | none => pure y
+          let call := mkAppN (mkConst r) args
+          let body ← if retA.isSome then mkAppM ``List.toArray #[call] else pure call
+          mkLambdaFVars ys body
+        return some (← instantiateMVars v)
+      | continue
+    let n := mod ++ `host ++ .str .anonymous (r.getString! ++ "Host")
+    addDecl (.defnDecl { name := n, levelParams := [], type := ← inferType tw, value := tw, hints := .abbrev, safety := .safe })
+    out := out ++ [(r, n)]
+  return out
+
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := []) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
+  let twinOf ← hostTwins mod roots
+  let pubRoots := roots
+  let roots := roots ++ twinOf.map (·.2)
   let mut cores : List (Bool × St × Name) := []
   let mut out := []
   for t in ts do
@@ -506,7 +583,11 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
             | some mm => if depModels.contains mm then some c else none
             | none => none
           | none => none
-        let st := { st with omitFns, omitTypes, deps := o.deps.map (fun d => (d.model, d.module)) }
+        let twins : List (String × String) := twinOf.filterMap fun (f, tw) =>
+          match st.plain.find? f, st.plain.find? tw with
+          | some pf, some pt => some (pf, pt)
+          | _, _ => none
+        let st := { st with omitFns, omitTypes, twins, deps := o.deps.map (fun d => (d.model, d.module)) }
         let t1 ← IO.monoMsNow
         smallLog s!"translated in {t1 - t0} ms"
         progress s!"translated in {secs (t1 - t0)}; proving to the core..."
@@ -517,7 +598,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         pure (st, base)
     cores := (t.forms, st, base) :: cores
     let t2 ← IO.monoMsNow
-    let (files, pub) ← t.files o (mod.components.map (·.toString)) st roots
+    let (files, pub) ← t.files o (mod.components.map (·.toString)) st pubRoots
     let files := if o.deps.isEmpty then files else
       transformFiles t o st mod ((ts.findIdx? (·.code == t.code)).getD 0) files
     -- the public names by the Lean function they are the code of (`st.plain`)

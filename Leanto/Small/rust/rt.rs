@@ -385,6 +385,11 @@ pub fn array<T: Clone>(l: &List<T>) -> Array<T> {
     l.iter().cloned().collect::<Vec<T>>().into()
 }
 
+/// The vector an array holds: no copy when nothing else holds it.
+pub fn into_vec<T: Clone>(xs: Array<T>) -> Vec<T> {
+    Arc::try_unwrap(xs.0).unwrap_or_else(|v| (*v).clone())
+}
+
 pub fn list_of<T: Clone>(xs: &Array<T>) -> List<T> {
     xs.to_vec().into()
 }
