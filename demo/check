@@ -9,6 +9,7 @@
 # compiler (default: tsc, else tsc in the dev image); the generated trees are
 # the ones demo/build reads (.lake/pagesgen, written by tests/lanes/site.sh).
 set -euo pipefail
+py="$(command -v python3 || command -v python)"   # the dev image has `python`
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.lake/site}"
 cd "$root"
@@ -17,7 +18,7 @@ echo "== demo: build (the generated TypeScript compiles into the pages)"
 rm -rf "$out"
 demo/build "$out"
 echo "== demo: every page's script type-checks against the generated code"
-python3 - "$root" <<'PY'
+"$py" - "$root" <<'PY'
 import sys, re, pathlib, shutil
 root = pathlib.Path(sys.argv[1])
 dest = root / ".lake/demo/pages"
@@ -35,7 +36,7 @@ print(f"extracted {n} page scripts")
 PY
 $tsc -p demo/tsconfig.pages.json
 echo "== demo: README.md's Cart example is what leanto writes (the front page shows it)"
-python3 - "$root" <<'PY'
+"$py" - "$root" <<'PY'
 import sys, re, pathlib
 root = pathlib.Path(sys.argv[1])
 ts = re.search(r"```ts\n(.*?)```", (root / "README.md").read_text(), re.S).group(1).strip("\n")
@@ -46,7 +47,7 @@ assert not missing, f"README.md's TypeScript is not in the generated Examples/Ca
 print(f"README.md's {len(blocks)} TypeScript blocks are in the generated Cart.ts")
 PY
 echo "== demo: every inline script of every built page parses"
-python3 - "$out" <<'PY'
+"$py" - "$out" <<'PY'
 import sys, re, pathlib, subprocess, tempfile
 out = pathlib.Path(sys.argv[1])
 pages = sorted(out.glob("*.html"))

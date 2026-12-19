@@ -10,13 +10,14 @@
 # `leanto gen Billing --to ts --out ../../.lake/pagesgen/billing/ts` in
 # apps/billing).
 set -euo pipefail
+py="$(command -v python3 || command -v python)"   # the dev image has `python`
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.lake/site}"
 cd "$root"
 tsc="${TSC:-$(command -v tsc >/dev/null && echo tsc || echo bin/dev tsc)}"
 $tsc -p demo/tsconfig.json
 $tsc -p demo/tsconfig.billing.json
-python3 - "$root" "$out" <<'PY'
+"$py" - "$root" "$out" <<'PY'
 import sys, os, pathlib, re, html
 root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 # The site's pages, in nav order: (file name, nav title). Each is
