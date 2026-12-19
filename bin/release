@@ -88,8 +88,8 @@ set -- .lake/leanto-*.tar.gz
 [ $# = 1 ] && [ -f "$1" ] || { echo "lake pack did not write exactly one .lake/leanto-<platform>.tar.gz" >&2; exit 1; }
 archive="$(basename "$1")"
 listing="$(tar -tzf "$1")"   # (not piped into grep -q: pipefail would see tar's SIGPIPE)
-for f in ./bin/leanto ./lib/lean/Leanto.olean ./lib/lean/Leanto/Host.olean; do
-  printf '%s\n' "$listing" | grep -qxF "$f" || { echo "$archive does not hold $f" >&2; exit 1; }
+for f in /bin/leanto /lib/lean/Leanto.olean /lib/lean/Leanto/Host.olean; do   # tar lists them as ./<path>
+  printf '%s\n' "$listing" | grep -qxF ".$f" || { echo "$archive does not hold .$f" >&2; exit 1; }
 done
 mv "$1" "dist/$archive"
 echo "dist/$name.tar.gz"
