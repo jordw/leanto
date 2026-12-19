@@ -50,6 +50,9 @@ jobs:
       - name: The workflows parse as YAML
         timeout-minutes: 1
         run: ruby -ryaml -e 'ARGV.each { |p| YAML.load_file(p) }; puts "#{ARGV.size} workflow files parse"' .github/workflows/*.yml
+      - name: Every workflow run step parses as bash (tests/workflows/check_run_steps.rb)
+        timeout-minutes: 1
+        run: ruby tests/workflows/check_run_steps.rb .github/workflows/*.yml
       - name: No workflow or bin/ script calls a missing bin/ command (tests/workflows/check_bin_refs.py)
         timeout-minutes: 1
         run: python3 tests/workflows/check_bin_refs.py
