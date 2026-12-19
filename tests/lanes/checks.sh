@@ -25,6 +25,8 @@ step "gen --require-spec: constants are exempt (tests/genout/constant.sh)"
 bash tests/genout/constant.sh
 step "gen --emit-schema: the public interface as JSON, names checked against the generated code (tests/genout/schema.sh)"
 bash tests/genout/schema.sh "$S"
+step "schema diff: field order and codecs; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh)"
+bash tests/genout/audit.sh "$S"
 step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
 bash tests/models/schema.sh "$S"
 step "models: schema diff (tests/models/diff.sh)"
