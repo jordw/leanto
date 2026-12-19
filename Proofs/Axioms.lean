@@ -12,6 +12,7 @@ import Leanto.ImplProofs
 import Proofs.Consent
 import Proofs.MoneyArith
 import Proofs.ValidatorsWire
+import Proofs.RaftTransitions
 
 import Leanto.Specs
 
