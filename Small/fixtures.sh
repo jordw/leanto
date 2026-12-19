@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -17,7 +17,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # NegativeJson then Pricing then NegativeJson again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption"
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins"
 pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
@@ -68,6 +68,10 @@ bash "$root/Small/Fixtures/Models/tagged-check.sh" "$out"
 # nested options: a host builds none, some none and some (some 5) in each language, and the
 # answers equal Lean's (NestedOptionCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" nested_option Small.Fixtures.NestedOptionCheck.Answers "$root/Small/Fixtures/NestedOptionCheck/host" "$out/gen" NestedOption_
+# generic host twins: a generic structure with a list field of its own (Trail) and a generic type
+# with a list argument only (Leanto.Step), as arguments and results of exported functions, built
+# and read by a host in each language; the answers equal Lean's (HostTwinsCheck/Answers.lean)
+bash "$root/Small/Fixtures/host-run.sh" host_twins Small.Fixtures.HostTwinsCheck.Answers "$root/Small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
 # models: A's gen refuses when B's file is missing, or differs from what this
 # leanto generates for B (its proof covers B's code; the reference to B's
 # file is sound only for that file)
