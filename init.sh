@@ -221,7 +221,7 @@ case "$lfpath" in /*) echo "init.sh: warning: lakefile.toml requires leanto from
 if $rewrote_require; then (cd "$dir" && lake update leanto >/dev/null 2>&1) || true; fi
 cd "$dir"
 lake env true >/dev/null 2>&1 || true    # clones leanto (git), writes the manifest
-echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
+echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and downloads or builds leanto)"
 lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
   # a leanto without `init` prints its general usage for `init --help`; one
   # with it, init's own. Only then is the version the problem.

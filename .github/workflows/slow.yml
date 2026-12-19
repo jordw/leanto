@@ -185,7 +185,9 @@ jobs:
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---
   # release.yml's linux-x64 job, with no tag: bin/release in the dev image,
   # then what a release would publish, checked: dist/ holds exactly the
-  # tarball, and the packed binary says the version lakefile.toml says.
+  # tarball and Lake's build archive, the packed binary says the version
+  # lakefile.toml says, and a fresh host fetches the archive (served from
+  # localhost) instead of compiling leanto (tests/release/fetch-archive.sh).
   # Publishes nothing, needs no
   # secrets. The real install of a published tag is verify-release.yml.
   release:
@@ -216,6 +218,9 @@ jobs:
           case "$got" in "leanto $version "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $version" >&2; exit 1 ;; esac
           { echo "### Release rehearsal, leanto $version (no tag; nothing published)"
             (cd dist && sha256sum ./*); } >> "$GITHUB_STEP_SUMMARY"
+      - name: A fresh host fetches the build archive instead of compiling leanto
+        timeout-minutes: 15
+        run: bin/dev tests/release/fetch-archive.sh dist/leanto-x86_64-unknown-linux-gnu.tar.gz
 
   # --- differential fuzz (weekly): random inputs, Lean eval answers vs
   # generated code in all six languages (tests/fuzz/run.sh, seed pinned) ---
