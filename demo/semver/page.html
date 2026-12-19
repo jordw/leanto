@@ -75,7 +75,7 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
       <li><span class="tick"></span><span><code>.eq</code> is exactly equal precedence (equality up to build metadata).<span class="stmt">/*SRC:Specs/Semver.lean:26-27*/
 /*SRC:Specs/Semver.lean:44-45*/</span></span></li>
       <li><span class="tick"></span><span>A pre-release is lower than its release.<span class="stmt">/*SRC:Specs/Semver.lean:48-50*/</span></span></li>
-      <li><span class="tick"></span><span>Numbers and pre-release identifiers print and parse back.<span class="stmt">/*SRC:Specs/Semver.lean:53-53*/
+      <li><span class="tick"></span><span>Numbers and pre-release identifiers print and parse back, under the conditions stated: an alphanumeric identifier is non-empty, made of <code>[0-9A-Za-z-]</code>, and not all digits.<span class="stmt">/*SRC:Specs/Semver.lean:53-53*/
 /*SRC:Specs/Semver.lean:58-61*/</span></span></li>
       <li><span class="tick tested" title="tested, not proved"></span><span><b>Tested, not proved</b> (<code>@[leanto_unproved]</code>): whatever parses prints back to the same string. <code>String.splitOn</code> has no lemmas in Lean's library yet, so this is checked by the conformance vectors instead. The “round trip” column checks it live.<span class="stmt">/*SRC:Specs/Semver.lean:66-66*/</span></span></li>
     </ul>
