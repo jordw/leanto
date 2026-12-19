@@ -52,10 +52,14 @@ partial def tyText : Json → String
     let m := fields.toList
     let get (k : String) : Json := (m.lookup k).getD (.str "?")
     let one (k : String) : String := tyText (get k)
-    let two (k : String) : String :=
+    -- `head` none: a pair, `(A × B)`; else that type applied, `Map K V`
+    let two (k : String) (head : Option String := none) : String :=
+      let arg (s : String) : String := if s.contains ' ' && !s.startsWith "(" then s!"({s})" else s
       match get k with
       | .arr xs => match xs.toList with
-          | a :: b :: _ => s!"({tyText a} × {tyText b})"
+          | a :: b :: _ => match head with
+            | none => s!"({tyText a} × {tyText b})"
+            | some h => s!"{h} {arg (tyText a)} {arg (tyText b)}"
           | _ => "?"
       | other => tyText other
     if m.any (·.1 == "ref") then strGet (.obj fields) "ref"
@@ -64,8 +68,8 @@ partial def tyText : Json → String
     else if m.any (·.1 == "option") then s!"Option {one "option"}"
     else if m.any (·.1 == "set") then s!"Set {one "set"}"
     else if m.any (·.1 == "pair") then two "pair"
-    else if m.any (·.1 == "except") then two "except"
-    else if m.any (·.1 == "map") then two "map"
+    else if m.any (·.1 == "except") then two "except" (some "Except")
+    else if m.any (·.1 == "map") then two "map" (some "Map")
     else "?"
   | _ => "?"
 
@@ -112,6 +116,12 @@ def fieldDiffs (what : String) (ofs nfs : List Json) (bad good : List String) : 
   for g in nfs do
     unless ofs.any (fun f => strGet f "name" == strGet g "name") do
       bad := bad ++ [s!"incompatible: added field {what}.{strGet g "name"} (host code that builds {what} must set it)"]
+  -- the order of the fields both have: a Java record, a Python dataclass, a Ruby `new`
+  -- take them by position, so a swap of two of one type compiles and is wrong
+  let oNames := (ofs.map (strGet · "name")).filter fun x => nfs.any (strGet · "name" == x)
+  let nNames := (nfs.map (strGet · "name")).filter fun x => ofs.any (strGet · "name" == x)
+  if oNames != nNames then
+    bad := bad ++ [s!"incompatible: the fields of {what} changed order, from {", ".intercalate oNames} to {", ".intercalate nNames} (host code that builds {what} by position breaks)"]
   return (bad, good)
 
 /-- The diff of two schemas: (incompatible lines, compatible lines). -/
@@ -205,6 +215,18 @@ def diffSchemas (o n : Json) : List String × List String := Id.run do
           bad := bad ++ [s!"incompatible: added variant {lean}.{strGet w "name"} (host code that matches on {lean} must handle it)"]
       let (b, gd) := nameDiffs s!"type {lean}" t g bad good
       bad := b; good := gd
+      -- its JSON codec, per direction and language: host code calls these by name
+      for dir in ["encode", "decode"] do
+        let oc := (objGet t "codec").map (langVals · dir) |>.getD []
+        let nc := (objGet g "codec").map (langVals · dir) |>.getD []
+        for (lang, v) in oc do
+          match nc.lookup lang with
+          | none => bad := bad ++ [s!"incompatible: type {lean} has no JSON {dir} function in {lang} anymore (was {v.compress})"]
+          | some v' => unless sameJson v v' do
+              bad := bad ++ [s!"incompatible: the JSON {dir} function of {lean} in {lang} changed from {v.compress} to {v'.compress}"]
+        for (lang, v) in nc do
+          unless oc.any (·.1 == lang) do
+            good := good ++ [s!"compatible: type {lean} gained a JSON {dir} function in {lang} ({v.compress})"]
   for g in nts do
     unless ots.any (fun t => strGet t "lean" == strGet g "lean") do
       good := good ++ [s!"compatible: added type {strGet g "lean"}"]
