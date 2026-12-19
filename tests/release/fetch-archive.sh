@@ -13,7 +13,7 @@
 #   3. leave a working bin/leanto (`leanto --version`), and
 # with no archive served, Lake must warn and compile (the fallback), checked
 # on one module (the host's build is stopped at the first one).
-# Needs lake, git, curl, python3 on PATH; run in the dev image for a Linux archive.
+# Needs lake, git, curl, python on PATH; run in the dev image for a Linux archive.
 set -euo pipefail
 archive="${1:?usage: tests/release/fetch-archive.sh <leanto-<platform>.tar.gz>}"
 archive="$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")"
@@ -28,9 +28,12 @@ since() { awk -v a="$1" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}'; }
 # the release's file layout, served locally
 mkdir -p "$work/srv/releases/download/$tag"
 cp "$archive" "$work/srv/releases/download/$tag/$(basename "$archive")"
-(cd "$work/srv" && exec python3 -I -m http.server "$port" --bind 127.0.0.1 >"$work/http.log" 2>&1) &
+py="$(command -v python3 || command -v python)"
+(cd "$work/srv" && exec "$py" -I -m http.server "$port" --bind 127.0.0.1 >"$work/http.log" 2>&1) &
 srv=$!
-for _ in $(seq 50); do curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1 && break; sleep 0.1; done
+up=false
+for _ in $(seq 50); do curl -fs "http://127.0.0.1:$port/" >/dev/null 2>&1 && { up=true; break; }; sleep 0.1; done
+$up || { echo "FAIL: the local release server did not start:"; cat "$work/http.log"; exit 1; }
 
 # a scratch copy of the tracked files at HEAD, releaseRepo pointing at the server
 git -C "$root" archive --prefix=leanto/ HEAD | tar -x -C "$work"
@@ -55,7 +58,6 @@ grep -E "unpack|Built Leanto|Compiling|Linking|warning" "$work/h1.log" | head -5
 grep -q "GET /releases/download/$tag/$(basename "$archive")" "$work/http.log" || { echo "the archive was not requested"; exit 1; }
 if grep -qE "Built Leanto\.|Compiling|Linking" "$work/h1.log"; then
   echo "FAIL: leanto was compiled although the archive was served"; cat "$work/h1.log"; exit 1; fi
-grep -q "unpacking" "$work/h1.log" || grep -qE "Fetched|fetch" "$work/h1.log" || true
 bin=.lake/packages/leanto/.lake/build/bin/leanto
 got="$("$bin" --version)"; echo "   $got"
 case "$got" in "leanto "*) ;; *) echo "FAIL: leanto --version: $got"; exit 1;; esac
