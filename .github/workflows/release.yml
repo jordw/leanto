@@ -154,8 +154,8 @@ jobs:
           for a in leanto-x86_64-unknown-linux-gnu leanto-aarch64-unknown-linux-gnu; do
             [ -f "dist/$a.tar.gz" ] || { echo "::error::no dist/$a.tar.gz (Lake's build archive): $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
           done
-          n="$(find dist -maxdepth 1 -name 'leanto-*-apple-darwin.tar.gz' | wc -l)"
-          [ "$n" = 1 ] || { echo "::error::expected one leanto-<arch>-apple-darwin.tar.gz (Lake's build archive), found $n: $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
+          n="$(find dist -maxdepth 1 -name 'leanto-*-apple-darwin*.tar.gz' | wc -l)"
+          [ "$n" = 1 ] || { echo "::error::expected one leanto-<arch>-apple-darwin<version>.tar.gz (Lake's build archive), found $n: $(find dist -maxdepth 1 -type f -printf "%f ")" >&2; exit 1; }
           total="$(find dist -maxdepth 1 -name 'leanto-*.tar.gz' | wc -l)"
           [ "$total" = 6 ] || { echo "::error::expected 6 leanto-*.tar.gz in dist (3 tarballs, 3 build archives), found $total" >&2; exit 1; }
 
