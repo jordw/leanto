@@ -131,8 +131,8 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
     <details>
       <summary>The plan change in Lean, and the TypeScript leanto generated from it</summary>
       <div class="grid2">
-        <div class="field"><span class="label">apps/billing/Billing/Account.lean</span><pre>/*SRC:apps/billing/Billing/Account.lean:160-185*/</pre></div>
-        <div class="field"><span class="label">generated: apps/billing/gen/ts/Billing/Account.ts</span><pre>/*SRC:apps/billing/gen/ts/Billing/Account.ts:273-324*/</pre></div>
+        <div class="field"><span class="label">apps/billing/Billing/Account.lean</span><pre>/*SRC:apps/billing/Billing/Account.lean::^/-- Move a subscription to `plan`::^      \.ok \(\(\{ a with sub := \{ s with plan, seats \} \}\)\.issue \[credit, charge\] false\)*/</pre></div>
+        <div class="field"><span class="label">generated: apps/billing/gen/ts/Billing/Account.ts</span><pre>/*SRC:apps/billing/gen/ts/Billing.ts::^export function Account_changeCore::^export function Account_change\(*/</pre></div>
       </div>
     </details>
   </section>
@@ -147,25 +147,23 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
 <script>
 (function () {
   "use strict";
-  const A = amdRequire("Billing/Account");
-  const S = amdRequire("Billing/Sim");
-  const C = amdRequire("Billing/Calendar");
-  const M = amdRequire("Billing/Money");
-  const I = amdRequire("Billing/Invoice");
+  const B = amdRequire("Billing");
+  // leanto's Except is { tag: "ok" | "error", a }; this page reads { ok } or { error }.
+  const result = (r) => (r.tag === "ok" ? { ok: r.a } : { error: r.a });
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const PLANS = S.catalog(), COUPONS = S.coupons(), TAXES = S.taxRates();
+  const PLANS = B.catalog(), COUPONS = B.coupons(), TAXES = B.taxRates();
 
   let acct = null;
   let cardWorks = true;
   let messages = [];
   const open = new Set(); // invoice numbers with their lines shown
 
-  const date = (d) => C.Date_toString(C.Date_ofDays(d));
-  const money = (c) => M.formatMoney(acct.currency, c);
+  const date = (d) => B.Date_toString(B.Date_ofDays(d));
+  const money = (c) => B.formatMoney(acct.currency, c);
   const interval = (p) => (p.interval === "month" ? "mo" : "yr");
   function planLabel(p) {
-    const m = (c) => M.formatMoney(p.currency, c);
+    const m = (c) => B.formatMoney(p.currency, c);
     const seat = p.seatPrice > 0n ? ` + ${m(p.seatPrice)}/seat over ${p.includedSeats}` : "";
     return `${p.name} · ${m(p.basePrice)}/${interval(p)}${seat}${p.trialDays > 0n ? `, ${p.trialDays}-day trial` : ""}`;
   }
@@ -189,9 +187,11 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
       if (act.tag === "notify") {
         messages.unshift({ day: a.today, text: act.message });
       } else {
-        const ev = cardWorks ? { tag: "paymentSucceeded", invoice: act.invoice } : { tag: "paymentFailed", invoice: act.invoice };
-        messages.unshift({ day: a.today, text: `(host) Charged ${M.formatMoney(a.currency, act.amount)} for invoice ${act.invoice}: card ${cardWorks ? "accepted" : "declined"}.` });
-        const r = A.step(a, ev);
+        /** @type {"paymentSucceeded" | "paymentFailed"} */
+        const tag = cardWorks ? "paymentSucceeded" : "paymentFailed";
+        const ev = { tag, invoice: act.invoice };
+        messages.unshift({ day: a.today, text: `(host) Charged ${B.formatMoney(a.currency, act.amount)} for invoice ${act.invoice}: card ${cardWorks ? "accepted" : "declined"}.` });
+        const r = result(B.step(a, ev));
         if ("error" in r) { showError("Reporting the payment", r.error); break; }
         a = r.ok[0];
         queue.push(...r.ok[1]);
@@ -201,7 +201,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   }
 
   function apply(what, ev) {
-    const r = A.step(acct, ev);
+    const r = result(B.step(acct, ev));
     if ("error" in r) { showError(what, r.error); render(); return false; }
     showError("", null);
     acct = perform(r.ok[0], r.ok[1]);
@@ -212,11 +212,11 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   function start() {
     const plan = PLANS.find((p) => p.id === $("newPlan").value);
     const tax = TAXES.find((t) => t.region === $("newTax").value);
-    const day = C.parseDate($("newDate").value.trim());
+    const day = B.parseDate($("newDate").value.trim());
     let seats;
     try { seats = BigInt($("newSeats").value || "0"); } catch { seats = 0n; }
     if (day === null) { showError("Opening the account", "not a date from 1970 on, written YYYY-MM-DD (parseDate)"); return; }
-    const r = A.openAccount("acct-1", plan.currency, tax, plan, seats, day);
+    const r = result(B.openAccount("acct-1", plan.currency, tax, plan, seats, day));
     if ("error" in r) { showError("Opening the account", r.error); return; }
     showError("", null);
     messages = [];
@@ -235,19 +235,19 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
     try { seats = BigInt($("seats").value || "0"); } catch { return { error: "seats must be a whole number" }; }
     const coupon = COUPONS.find((c) => c.code === $("coupon").value) ?? null;
     let a = acct, acts = [];
-    const r = A.step(a, { tag: "change", plan, seats });
+    const r = result(B.step(a, { tag: "change", plan, seats }));
     if ("error" in r) return r;
     [a, acts] = r.ok;
     const now = a.invoices.slice(acct.invoices.length);
     if (coupon !== null) {
-      const rc = A.step(a, { tag: "applyCoupon", coupon });
+      const rc = result(B.step(a, { tag: "applyCoupon", coupon }));
       if ("error" in rc) return rc;
       a = rc.ok[0];
     }
     // the next renewal, as it would be invoiced (if the account renews)
     let next = [];
     if (a.sub.status !== "canceled" && !a.sub.cancelAtPeriodEnd) {
-      const rn = A.step(a, { tag: "advance", day: a.sub.period.stop });
+      const rn = result(B.step(a, { tag: "advance", day: a.sub.period.stop }));
       if ("ok" in rn) next = rn.ok[0].invoices.slice(a.invoices.length);
     }
     return { ok: { now, next, after: a, acts, plan, seats, coupon } };
@@ -295,10 +295,10 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
       `${esc(s.coupon.code)} · ${s.coupon.duration.tag === "forever" ? "forever" : `${s.couponCycles} renewal${s.couponCycles === 1n ? "" : "s"} left`}`;
     $("facts").innerHTML =
       fact("Today", esc(date(acct.today))) +
-      fact("Status", `<span class="st ${s.status}">${esc(A.Status_name(s.status))}</span>${s.cancelAtPeriodEnd ? " · ends at period end" : ""}`) +
-      fact("Plan", esc(A.seatsText(s.plan, s.seats))) +
+      fact("Status", `<span class="st ${s.status}">${esc(B.Status_name(s.status))}</span>${s.cancelAtPeriodEnd ? " · ends at period end" : ""}`) +
+      fact("Plan", esc(B.seatsText(s.plan, s.seats))) +
       fact("Price", esc(planLabel(s.plan))) +
-      fact("Period", esc(A.Period_describe(s.period))) +
+      fact("Period", esc(B.Period_describe(s.period))) +
       fact("Billing day", `${s.anchorDay} of the month`) +
       fact("Credit", esc(money(acct.credit))) +
       fact("Tax", `${esc(acct.tax.region)} · ${Number(acct.tax.bps) / 100}% ${acct.tax.mode}`) +
@@ -317,7 +317,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
         ? `<input class="cents" data-refund="${n}" placeholder="0.00" inputmode="decimal" aria-label="Refund amount for invoice ${n}"> <button data-do-refund="${n}">Refund</button>`
         : "";
       rows.push(`<tr><td><button data-toggle="${n}" aria-expanded="${open.has(n)}">${n}</button></td><td>${esc(date(inv.day))}</td>` +
-        `<td><span class="st ${inv.status}">${esc(I.InvoiceStatus_name(inv.status))}</span></td>` +
+        `<td><span class="st ${inv.status}">${esc(B.InvoiceStatus_name(inv.status))}</span></td>` +
         `<td>${esc(money(inv.total))}</td><td>${esc(money(BigInt(inv.creditApplied)))}</td><td>${esc(money(inv.amountDue))}</td>` +
         `<td>${esc(money(inv.amountPaid))}</td><td>${esc(money(inv.refunded))}</td><td style="white-space:nowrap">${refund}</td></tr>`);
       if (open.has(n)) rows.push(`<tr class="lines"><td colspan="9">${invoiceBlock(`Invoice ${n}`, inv)}</td></tr>`);
@@ -348,7 +348,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   }
   $("newPlan").value = "team-m";
   $("coupon").innerHTML = '<option value="">none</option>' + COUPONS.map((c) => {
-    const off = c.kind.tag === "percent" ? `${Number(c.kind.bps) / 100}% off` : `${M.formatMoney("usd", c.kind.cents)} off`;
+    const off = c.kind.tag === "percent" ? `${Number(c.kind.bps) / 100}% off` : `${B.formatMoney("usd", c.kind.cents)} off`;
     const dur = c.duration.tag === "once" ? "once" : c.duration.tag === "forever" ? "forever" : `${c.duration.cycles} renewals`;
     return `<option value="${esc(c.code)}">${esc(c.code)} · ${off}, ${dur}</option>`;
   }).join("");
@@ -377,7 +377,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   $("confirm").addEventListener("click", () => {
     const p = previewResult();
     if ("error" in p) { showError("The change", p.error); return; }
-    const r = A.step(acct, { tag: "change", plan: p.ok.plan, seats: p.ok.seats });
+    const r = result(B.step(acct, { tag: "change", plan: p.ok.plan, seats: p.ok.seats }));
     if ("error" in r) { showError("The change", r.error); return; }
     showError("", null);
     acct = perform(r.ok[0], r.ok[1]);

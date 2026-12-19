@@ -9,11 +9,8 @@ declare function amdRequire(id: "Examples/FeatureFlags"): typeof import("../.lak
 declare function amdRequire(id: "Examples/Money"): typeof import("../.lake/pagesgen/ts/Examples/Money.ts");
 declare function amdRequire(id: "Examples/Validators"): typeof import("../.lake/pagesgen/ts/Examples/Validators.ts");
 declare function amdRequire(id: "Examples/Semver"): typeof import("../.lake/pagesgen/ts/Examples/Semver.ts");
-declare function amdRequire(id: "Billing/Account"): typeof import("../apps/billing/gen/ts/Billing/Account.ts");
-declare function amdRequire(id: "Billing/Sim"): typeof import("../apps/billing/gen/ts/Billing/Sim.ts");
-declare function amdRequire(id: "Billing/Calendar"): typeof import("../apps/billing/gen/ts/Billing/Calendar.ts");
-declare function amdRequire(id: "Billing/Money"): typeof import("../apps/billing/gen/ts/Billing/Money.ts");
-declare function amdRequire(id: "Billing/Invoice"): typeof import("../apps/billing/gen/ts/Billing/Invoice.ts");
+
+declare function amdRequire(id: "Billing"): typeof import("../apps/billing/gen/ts/Billing.ts");
 
 // The pages are plain scripts over the DOM: elements are looked up by id and
 // trusted to exist, so those lookups are untyped. Calls into generated code

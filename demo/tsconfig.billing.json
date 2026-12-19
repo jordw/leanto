@@ -6,6 +6,5 @@
     "rewriteRelativeImportExtensions": true, "strict": true, "exactOptionalPropertyTypes": true, "skipLibCheck": true,
     "rootDir": "../apps/billing/gen/ts", "types": []
   },
-  "files": ["../apps/billing/gen/ts/Billing/Account.ts", "../apps/billing/gen/ts/Billing/Sim.ts",
-            "../apps/billing/gen/ts/Billing/Account.codec.ts"]
+  "files": ["../apps/billing/gen/ts/Billing.ts"]
 }

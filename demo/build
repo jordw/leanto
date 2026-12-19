@@ -69,6 +69,7 @@ for name, _ in PAGES:
     src = demo / ("index.html" if name == "index" else f"{name}/page.html")
     page = src.read_text()
     page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
+    assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("<!--NAV-->", nav(name)).replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):
