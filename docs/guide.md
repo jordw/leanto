@@ -424,6 +424,9 @@ input types) in leanto's provable subset — no loops, generics or
 first-class functions — and `leanto gen` compiles the same step the
 checker runs. `Examples/RaftMachine.lean` is a real one: Raft's leader election,
 wrapped in a bounded model, with election safety as an invariant.
+`Examples/PaxosMachine.lean` is another: single-decree Paxos in a bounded
+model (3 acceptors, 1 proposer, no timeouts), with agreement and the
+proposed transition specs as invariants.
 
 ## What is trusted
 

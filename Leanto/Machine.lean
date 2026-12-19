@@ -163,6 +163,22 @@ def checkCertificate [BEq σ] (visited : List σ) : Bool :=
   visited.all m.invariantsHold &&
   visited.all fun s => m.inputs.all fun i => (m.step s i).all (visited.contains ·)
 
+/-- `checkCertificate` with the visited set as a hash set: the same check
+(membership is a hash lookup instead of a linear scan of the visited
+list, which is quadratic in the number of states). Equal to
+`checkCertificate` under a lawful hash (`checkCertificateFast_eq`); the
+list version above is the one the soundness theorem is stated about. -/
+def checkCertificateFast [BEq σ] [Hashable σ] (visited : List σ) : Bool :=
+  let set := Std.HashSet.ofList visited
+  set.contains m.init &&
+  visited.all m.invariantsHold &&
+  visited.all fun s => m.inputs.all fun i => (m.step s i).all (set.contains ·)
+
+theorem checkCertificateFast_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) :
+    m.checkCertificateFast visited = m.checkCertificate visited := by
+  simp only [checkCertificateFast, checkCertificate, Std.HashSet.contains_ofList]
+
 /-- The heart of the feature: if the certificate check passes, every
 invariant holds on every reachable state (of the bounded model).
 Induction on reachability; the search itself is never proved. -/
@@ -203,6 +219,59 @@ def settleStepOk [BEq σ] (dist : List (σ × Nat)) (s : σ) : Bool :=
 (stepping down to a settled state). -/
 def checkSettleCertificate [BEq σ] (visited : List σ) (dist : List (σ × Nat)) : Bool :=
   visited.all (m.settleStepOk dist)
+
+/-- `dist` as a hash map, the first entry for a state winning (as in
+`distOf`'s `find?`). -/
+def distMapOf [BEq σ] [Hashable σ] : List (σ × Nat) → Std.HashMap σ Nat
+  | [] => {}
+  | (s, d) :: l => (distMapOf l).insert s d
+
+theorem getElem?_distMapOf [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (dist : List (σ × Nat)) (s : σ) :
+    (distMapOf dist)[s]? = distOf dist s := by
+  induction dist with
+  | nil => simp [distMapOf, distOf]
+  | cons a l ih =>
+    obtain ⟨k, d⟩ := a
+    by_cases h : (k == s) = true
+    · have hins : ((distMapOf l).insert k d)[s]? = some d := by
+        rw [Std.HashMap.getElem?_insert]; simp [h]
+      show ((distMapOf l).insert k d)[s]? = distOf ((k, d) :: l) s
+      rw [hins]
+      simp [distOf, h]
+    · have hins : ((distMapOf l).insert k d)[s]? = (distMapOf l)[s]? := by
+        rw [Std.HashMap.getElem?_insert]; simp [h]
+      show ((distMapOf l).insert k d)[s]? = distOf ((k, d) :: l) s
+      rw [hins, ih]
+      simp [distOf, h]
+
+/-- `settleStepOk` with distances looked up in a hash map (a hash lookup
+instead of a linear scan of the distance list). -/
+def settleStepOkFast [BEq σ] [Hashable σ] (dist : Std.HashMap σ Nat) (s : σ) : Bool :=
+  match dist[s]? with
+  | none => false
+  | some d => (m.settled s && decide (d = 0)) ||
+      m.inputs.any fun i => (m.step s i).any fun s' => (dist[s']?).any (· < d)
+
+/-- The liveness certificate, with distances in a hash map. -/
+def checkSettleCertificateFast [BEq σ] [Hashable σ] (visited : List σ) (dist : List (σ × Nat)) : Bool :=
+  visited.all (m.settleStepOkFast (distMapOf dist))
+
+theorem settleStepOkFast_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (dist : List (σ × Nat)) (s : σ) :
+    m.settleStepOkFast (distMapOf dist) s = m.settleStepOk dist s := by
+  simp only [settleStepOkFast, settleStepOk, getElem?_distMapOf]
+
+theorem checkSettleCertificateFast_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (dist : List (σ × Nat)) :
+    m.checkSettleCertificateFast visited dist = m.checkSettleCertificate visited dist := by
+  induction visited with
+  | nil => rfl
+  | cons a l ih =>
+    have ih' : l.all (m.settleStepOkFast (distMapOf dist)) =
+        l.all (m.settleStepOk dist) := ih
+    simp only [checkSettleCertificateFast, checkSettleCertificate, List.all_cons,
+      settleStepOkFast_eq, ih']
 
 /-- From the two certificates, a settled state is reachable from every
 reachable state (of the bounded model). Strong induction on the ranking:
@@ -672,8 +741,11 @@ structure Outcome where
   text : String
 
 /-- Check `m` (named `name`): search, re-check the visited set's
-certificate, then the no-stuck-states ranking. Bounded model: the
-result is about runs on `inputs` only. -/
+certificate, then the no-stuck-states ranking. The re-checks use the
+hash-set/hash-map versions (`checkCertificateFast`,
+`checkSettleCertificateFast`), equal to the list versions under a lawful
+hash, so they are not quadratic in the number of states. Bounded model:
+the result is about runs on `inputs` only. -/
 def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
   let r := m.bfs
   let bounded := "bounded model: inputs from the machine's list only"
@@ -684,18 +756,19 @@ def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String)
              text := s!"{name}: FAIL invariant \"{inv}\" after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest counterexample: {m.traceText name r bad}\n" }
   | none => pure ()
-  if !m.checkCertificate r.visitedList then
+  if !m.checkCertificateFast r.visitedList then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: internal error: the search's visited set fails its own certificate check\n" }
   let dist := m.settleDistances r.visitedList
-  match r.visitedList.find? (fun s => (distOf dist s).isNone) with
+  let dmap := distMapOf dist
+  match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
   | some stuck =>
     let (inputs, _) := m.pathTo r stuck
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest trace to the stuck state: {m.traceText name r stuck}\n" }
   | none => pure ()
-  if !m.checkSettleCertificate r.visitedList dist then
+  if !m.checkSettleCertificateFast r.visitedList dist then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: internal error: the ranking fails its own certificate check\n" }
   let okText := s!"{name}: OK: {r.visitedList.length} states, {r.transitions} transitions; " ++
