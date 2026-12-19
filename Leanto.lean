@@ -5,6 +5,7 @@ import Leanto.Json
 import Leanto.Article
 import Leanto.JsonDecode
 import Leanto.Workflow
+import Leanto.Machine
 import Leanto.Bounded
 import Leanto.Specs
 import Leanto.Summary
