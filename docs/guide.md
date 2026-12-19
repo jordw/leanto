@@ -382,6 +382,45 @@ and write, so a test can feed it straight to the generated decoder.
 - `leanto replay <trace.json>…` runs a trace your application recorded through
   the Lean workflow and reports the first step that differs.
 
+### Machines: `leanto check`
+
+A **machine** (`Leanto.Machine`, tagged `@[leanto_machine]`) is a TLA+-style
+state machine written as Lean functions: an initial state, a step function
+(`none` when an input is not enabled), a finite list of inputs, named
+invariants, and a `settled` predicate (states the machine may rest in):
+
+```lean
+@[leanto_machine] def counter : Leanto.Machine Nat In where
+  init := 0
+  step := step                      -- @[leanto]: the function `gen` compiles too
+  inputs := [.add1, .add2]
+  invariants := [⟨"atMostFour", fun s => s ≤ 4⟩]
+  settled s := s == 4
+```
+
+`leanto check <Module>` searches the reachable states (breadth first),
+re-checks the visited set and the no-stuck-states ranking as certificates,
+and prints `OK` with the state and transition counts, or `FAIL` (exit 1)
+with the shortest counterexample trace. Every result is about the **bounded
+model**: only inputs from the machine's own list, never inputs outside it.
+
+To keep a per-machine result as a theorem, discharge the certificate once:
+
+```lean
+theorem counter_ok : counter.certified = true := by native_decide
+theorem counter_invariants (s : Nat) (hr : counter.Reachable s) :
+    counter.AllInvariants s :=
+  counter.invariant_of_certified counter_ok hr
+```
+
+That theorem trusts the Lean compiler (`native_decide` adds the
+`Lean.ofReduceBool` axiom) — unlike leanto's generated-code proofs, which
+the kernel checks. A `leanto check` run is likewise evidence, not a kernel
+proof, until that theorem is in your tree. Keep the step (and the state and
+input types) in leanto's provable subset — no loops, generics or
+first-class functions — and `leanto gen` compiles the same step the
+checker runs.
+
 ## What is trusted
 
 The translation proofs go from your Lean, through a small core language, to a
