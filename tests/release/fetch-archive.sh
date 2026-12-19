@@ -54,9 +54,11 @@ host "$work/h1"; cd "$work/h1"
 lake update >/dev/null 2>&1
 s=$(t0); lake build Leanto leanto >"$work/h1.log" 2>&1 || { cat "$work/h1.log"; exit 1; }
 echo "   $(since "$s") s"
-grep -E "unpack|Built Leanto|Compiling|Linking|warning" "$work/h1.log" | head -5 || true
+sed "s/^/   lake: /" "$work/h1.log" | head -12
 grep -q "GET /releases/download/$tag/$(basename "$archive")" "$work/http.log" || { echo "the archive was not requested"; exit 1; }
-if grep -qE "Built Leanto\.|Compiling|Linking" "$work/h1.log"; then
+# Lake keeps what it downloaded beside the package's build
+ls .lake/packages/leanto/.lake/leanto-*.tar.gz >/dev/null || { echo "FAIL: Lake did not download the archive"; exit 1; }
+if grep -qE "Built Leanto\.|Compiling|Linking|failed to fetch" "$work/h1.log"; then
   echo "FAIL: leanto was compiled although the archive was served"; cat "$work/h1.log"; exit 1; fi
 bin=.lake/packages/leanto/.lake/build/bin/leanto
 got="$("$bin" --version)"; echo "   $got"

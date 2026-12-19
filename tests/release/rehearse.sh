@@ -32,6 +32,13 @@ src_tarball=$(ls dist/leanto-$version-*.tar.gz | head -n 1)
 for p in linux-x64 linux-arm64 darwin-arm64; do
   [ "dist/leanto-$version-$p.tar.gz" = "$src_tarball" ] || cp "$src_tarball" "dist/leanto-$version-$p.tar.gz"
 done
+# Lake's build archive (no version in its name), likewise faked for the
+# platforms this machine is not
+src_archive=$(ls dist/leanto-[!0-9]*.tar.gz | head -n 1)
+[ -n "$src_archive" ] || fail "no dist/leanto-<platform>.tar.gz (Lake's build archive) from bin/release"
+for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu arm64-apple-darwin; do
+  [ "dist/leanto-$t.tar.gz" = "$src_archive" ] || cp "$src_archive" "dist/leanto-$t.tar.gz"
+done
 ls dist
 
 PYBIN=$(command -v python3 || command -v python)

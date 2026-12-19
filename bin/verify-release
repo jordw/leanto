@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Install a published leanto release from its real tag, the way a user does
 # (docs/releasing.md), and check the version it reports:
-#   bin/verify-release <version> [--only lake] [--strict]
+#   bin/verify-release <version> [--only archive|lake] [--strict]
 #
 #   binary  the release's binary tarball for this platform, checked against
 #           SHA256SUMS; its `leanto --version`. Always run.
-#   lake    a host Lake project requiring leanto at the tag v<v>, with the
-#           lean-toolchain of the release's tarball
+#   archive a fresh host Lake project requiring leanto at the tag v<v>, with
+#           the lean-toolchain of the release's tarball: `lake build` must
+#           download the release's build archive (leanto-<platform>.tar.gz,
+#           lakefile.toml's releaseRepo) and compile no Leanto module, and
+#           `leanto --version` must work from it
+#   lake    the same project built from source (`lake build --no-cache`):
+#           the path a host takes when the archive is missing
 #
 # 0.8 ships no runtime packages (generated code carries its runtime), so there
 # is nothing else to install. Every install runs in an empty directory under
@@ -17,7 +22,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: bin/verify-release <version> [--only lake] [--strict]" >&2
+  echo "usage: bin/verify-release <version> [--only archive|lake] [--strict]" >&2
   exit 2
 }
 
@@ -39,7 +44,7 @@ if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
   echo "bin/verify-release: '$version' is not a version (X.Y.Z[-suffix])" >&2; exit 2
 fi
 
-all="lake"
+all="archive lake"
 langs="$all"
 if [ -n "$only" ]; then
   langs=""
@@ -133,22 +138,58 @@ lang_binary() {
   result "$got; $asset checksum ok"
 }
 
-lang_lake() {
-  need lake lean git
-  begin "host project: lean-toolchain from the release tarball; lakefile requiring leanto at $tag"
+# host_project <tag>: a fresh Lake project requiring leanto at the tag, with
+# the release tarball's lean-toolchain, and `lake update` run in it
+host_project() {
   [ -f "$d/binary/leanto-$version-$os-$arch/lean-toolchain" ] \
     || die "the release tarball has no lean-toolchain (did the binary step fail?)"
   cp "$d/binary/leanto-$version-$os-$arch/lean-toolchain" .
-  printf 'name = "host"\n\n[[require]]\nname = "leanto"\ngit = "https://github.com/jordw/leanto.git"\nrev = "%s"\n' "$tag" > lakefile.toml
-  begin "lake update (clones leanto at $tag)"
+  printf 'name = "host"\n\n[[require]]\nname = "leanto"\ngit = "https://github.com/jordw/leanto.git"\nrev = "%s"\n' "$1" > lakefile.toml
+  begin "lake update (clones leanto at $1)"
   lake update
-  begin "lake build Leanto"
-  lake build Leanto
+}
+
+# the archive path: what a host does by default
+lang_archive() {
+  need lake lean git
+  begin "host project: lean-toolchain from the release tarball; lakefile requiring leanto at $tag"
+  host_project "$tag"
+  begin "lake build Leanto leanto (downloads the build archive)"
+  lake build Leanto leanto 2>&1 | tee build.log
+  # Lake prints a line for each module it compiles ("Built Leanto.Host") and
+  # warns "failed to fetch GitHub release" when it falls back to compiling;
+  # a fetched build prints neither, and keeps the archive in the package's .lake
+  if grep -E 'Built Leanto|Built Main|Compiling|failed to fetch' build.log; then
+    die "Lake compiled leanto instead of using the release's build archive (the lines above)"
+  fi
+  set -- .lake/packages/leanto/.lake/leanto-*.tar.gz
+  [ $# = 1 ] && [ -f "$1" ] \
+    || die "Lake left no leanto-<platform>.tar.gz in .lake/packages/leanto/.lake: the release has no archive for $os-$arch?"
+  archive="$(basename "$1")"
+  begin "leanto --version from the downloaded build (lake exe leanto)"
+  got="$(lake exe leanto --version)"
+  case "$got" in
+    "leanto $version "*) ;;
+    *) die "lake exe leanto --version printed '$got', expected 'leanto $version (...)'" ;;
+  esac
+  begin "lake env lean --run: print Leanto.Host.version"
+  printf 'import Leanto.Host\n\ndef main : IO Unit := IO.println Leanto.Host.version\n' > Print.lean
+  want "$(lake env lean --run Print.lean)" "the Lake host project's leanto"
+  result "$got; downloaded $archive, no Leanto module compiled (require leanto at $tag, toolchain $(cat lean-toolchain))"
+}
+
+# the compile path: no download (--no-cache), the whole library built here
+lang_lake() {
+  need lake lean git
+  begin "host project: lean-toolchain from the release tarball; lakefile requiring leanto at $tag"
+  host_project "$tag"
+  begin "lake build --no-cache Leanto (compiles leanto from source)"
+  lake build --no-cache Leanto
   begin "lake env lean --run: print Leanto.Host.version"
   printf 'import Leanto.Host\n\ndef main : IO Unit := IO.println Leanto.Host.version\n' > Print.lean
   got="$(lake env lean --run Print.lean)"
   want "$got" "the Lake host project's leanto"
-  result "$got (require leanto at $tag, toolchain $(cat lean-toolchain))"
+  result "$got (require leanto at $tag, built from source, toolchain $(cat lean-toolchain))"
 }
 
 # --- the parent: run each piece, report it, and decide the exit status ---
