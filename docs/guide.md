@@ -401,8 +401,11 @@ invariants, and a `settled` predicate (states the machine may rest in):
 `leanto check <Module>` searches the reachable states (breadth first),
 re-checks the visited set and the no-stuck-states ranking as certificates,
 and prints `OK` with the state and transition counts, or `FAIL` (exit 1)
-with the shortest counterexample trace. Every result is about the **bounded
-model**: only inputs from the machine's own list, never inputs outside it.
+with the shortest counterexample trace. `leanto check` always runs both
+parts over the named modules — the machines, then the Spec↔Proof check —
+and exits 1 if either fails; a module with machines but no specs is not a
+spec failure. Every machine result is about the **bounded model**: only
+inputs from the machine's own list, never inputs outside it.
 
 To keep a per-machine result as a theorem, discharge the certificate once:
 

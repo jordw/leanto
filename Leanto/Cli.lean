@@ -23,10 +23,11 @@ def usage : String :=
                                                   the code of the module's @[leanto] functions, each
                                                   proved to return what the Lean returns (leanto gen --help)
        leanto list <Module>                       list declarations tagged @[leanto]
-       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms;
-                                                  a module with @[leanto_machine] machines instead runs them
+       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms,
+                                                  and every @[leanto_machine] in the named modules runs
                                                   (Leanto.Machine: BFS over the bounded model, certificates
-                                                  re-checked; exit 1 with the shortest trace on failure)
+                                                  re-checked); both parts always run, exit 1 if either fails
+                                                  (a failing machine prints the shortest trace)
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
@@ -437,32 +438,21 @@ unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.S
   let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
-  -- a prior import in this process (`checkMachines` probing for machines)
-  -- cleared it: `importModules (loadExts := true)` needs it set again
+  -- a prior import in this process cleared it: `importModules
+  -- (loadExts := true)` needs it set again
   enableInitializersExecution
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
 
-unsafe def checkSpecs (args : List String) : IO UInt32 := do
-  let some (_, r) ← specReport args | return 2
-  IO.print r.render
-  return if r.ok then 0 else 1
-
-/-- `leanto check` on machines: if a named module (or a module under a
-named directory) declares a `@[leanto_machine]`, run those machines and
-return the exit code; `none` when it declares none, so the caller falls
-back to the spec check. The machine's own entry runs the compiled search
-and re-checks both certificates before reporting (Leanto.Machine). -/
-unsafe def checkMachines (args : List String) : IO (Option UInt32) := do
-  let root? ← rootRef.get
-  let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
-  let (sysroot, sp) ← Leanto.Host.setup root?
-  initSearchPath sysroot sp
-  enableInitializersExecution
-  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := 1024) (loadExts := true)
+/-- Run every `@[leanto_machine]` declared in `mods`, in the already
+imported `env`: `(machineModules, code)` — the named modules declaring a
+machine, and 1 if any machine failed. Each machine's entry runs the
+compiled search and re-checks both certificates before reporting
+(Leanto.Machine). A found machine never skips the spec check: `checkCmd`
+runs both. -/
+unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name × UInt32) := do
   let decls := (Leanto.machineDecls env).filter fun d => mods.any (·.isPrefixOf d)
-  if decls.isEmpty then return none
   let mut code : UInt32 := 0
   for d in decls do
     match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
@@ -471,15 +461,43 @@ unsafe def checkMachines (args : List String) : IO (Option UInt32) := do
       IO.print o.text
       if !o.ok then code := 1
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; code := 1
-  return some code
+  return (mods.filter fun m => decls.any (m.isPrefixOf ·), code)
 
-/-- `leanto check <Module|Dir>...`: machines when the module marks any,
-the Spec↔Proof check otherwise. -/
+/-- The Spec↔Proof check over `mods`, in the already imported `env`.
+Two explicit machine interactions: when machines ran (`machineMods`
+non-empty) and the named modules hold no specs at all, zero specs is not
+a failure — there is nothing for this part to check, and the theorems a
+machine module carries (e.g. one discharged by `native_decide`,
+compiler-trusted by design) are not spec proofs, so their axioms must
+not fail it either. And even with specs present, such theorems in a
+machine module are not bad theorems; a spec proof using non-standard
+axioms still fails on the spec's own status. Everything else — the
+printed report, bad theorems in proof modules — is judged exactly as
+the spec check always did. -/
+unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : Array Name) : IO UInt32 := do
+  let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
+  if !machineMods.isEmpty && r.specs.isEmpty then return 0
+  let bad := r.badTheorems.filter fun (n, _) => !machineMods.contains (Leanto.Specs.moduleOf env n)
+  let r := { r with badTheorems := bad }
+  IO.print r.render
+  return if r.ok then 0 else 1
+
+/-- `leanto check <Module|Dir>...`: run the `@[leanto_machine]` machines
+in the named modules, then the Spec↔Proof check over the same arguments
+— both, always (a machine under e.g. `Specs/` must never silently stop
+the spec check), importing the modules once at the spec check's trust
+level. Exit 1 if either part fails. -/
 unsafe def checkCmd (args : List String) : IO UInt32 := do
   if args.isEmpty then IO.eprintln usage; return 2
-  match ← checkMachines args with
-  | some code => return code
-  | none => checkSpecs args
+  let root? ← rootRef.get
+  let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
+  let (sysroot, sp) ← Leanto.Host.setup root?
+  initSearchPath sysroot sp
+  enableInitializersExecution
+  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  let (machineMods, machineCode) ← runMachines mods env
+  let specCode ← checkSpecsIn mods env machineMods
+  return max machineCode specCode
 
 unsafe def summary (args : List String) : IO UInt32 := do
   let some (env, r) ← specReport args | return 2
