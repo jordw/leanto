@@ -4382,6 +4382,7 @@ for general bounds -/
 def paxosSym31_symmetry :
     paxosSym31.IsSymmetryOn (WF cfg31) (canonOf (group cfg31)) :=
   (paxosSym_symmetry cfg31 (by decide)).withProvedSymmetry
+    (m := machineOf cfg31 Examples.Paxos.step (invariantsOf cfg31) true)
     (some "Examples.PaxosSymmetric.paxosSym31_symmetry")
 
 /-- Every invariant holds on every reachable state of `paxosSym31`:
@@ -4396,6 +4397,7 @@ well-formed states, by the same general proof. -/
 def paxosSym41_symmetry :
     paxosSym41.IsSymmetryOn (WF cfg41) (canonOf (group cfg41)) :=
   (paxosSym_symmetry cfg41 (by decide)).withProvedSymmetry
+    (m := machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) true)
     (some "Examples.PaxosSymmetric.paxosSym41_symmetry")
 
 /-- Every invariant holds on every reachable state of `paxosSym41`'s

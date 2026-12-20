@@ -24,7 +24,7 @@ open Fixtures.MachineSym
 /-- `canon` is a symmetry of `symGoodProved` on well-formed states:
 `symGood_symmetry`, for the machine value with the proof named. -/
 def symGoodProved_symmetry : symGoodProved.IsSymmetryOn wellFormed canon :=
-  symGood_symmetry.withProvedSymmetry
+  symGood_symmetry.withProvedSymmetry (m := symGood)
     (some "Fixtures.MachineSymProved.symGoodProved_symmetry")
 
 /-- End to end: the quotient certificate plus the proved symmetry give
