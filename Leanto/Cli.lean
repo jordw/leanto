@@ -455,7 +455,9 @@ search and re-checks both certificates before reporting
 (Leanto.Machine). A found machine never skips the spec check: `checkCmd`
 runs both. -/
 unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name × UInt32) := do
-  let decls := (Leanto.machineDecls env).filter fun d => mods.any (·.isPrefixOf d)
+  -- by the module that declares the machine (as the spec check selects its
+  -- specs), never by declaration-name prefix: a machine under any namespace runs
+  let decls := (Leanto.machineDecls env).filter fun d => mods.contains (Leanto.Specs.moduleOf env d)
   let mut failed := false
   let mut inconclusive := false
   for d in decls do
@@ -466,21 +468,44 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
       if !o.ok && !o.inconclusive then failed := true
       if o.inconclusive then inconclusive := true
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; failed := true
-  return (mods.filter fun m => decls.any (m.isPrefixOf ·),
+  return (mods.filter fun m => decls.any (Leanto.Specs.moduleOf env · == m),
     if failed then 1 else if inconclusive then 3 else 0)
 
-/-- An axiom `native_decide` introduces. Checked on this toolchain (Lean
-4.36) by `#print axioms` on a `native_decide` theorem: it adds a
-per-theorem generated axiom named `<theorem>._native.native_decide.ax_N_M`
-(e.g. `…counter_certified._native.native_decide.ax_1_1`); neither
-`Lean.ofReduceBool` nor `Lean.trustCompiler` exists here — they are still
-named so the exemption is exactly the `native_decide` mechanism, nothing
-else. `sorryAx` and every other axiom are not this. -/
-def isNativeDecideAxiom (n : Name) : Bool :=
-  n == `Lean.ofReduceBool || n == `Lean.trustCompiler ||
-  (n.components.zipIdx.any fun (c, i) =>
-    c == `_native && n.components[i + 1]? == some `native_decide &&
-    ((n.components[i + 2]?).map (·.toString.startsWith "ax_")).getD false)
+/-- An axiom `native_decide` generated, recognised by provenance and shape
+(there is no marker in the environment: on this toolchain (Lean 4.36) the
+axiom is an ordinary `axiomInfo` named `<decl>._native.native_decide.ax_N_M`
+whose type is `@Eq Bool (@Decidable.decide p inst) true`, with no aux
+definition left behind). Accepted only when ALL hold:
+- `ax` is an axiom declared in one of `machineMods` (the named modules that
+  declare a machine), and `<decl>` is a constant declared in that same module;
+- its name ends `._native.native_decide.ax_…`;
+- its type has exactly the shape above, with `p` and `inst` closed (no free
+  variables, metavariables or level parameters);
+- `decide p` evaluates to `true` here, by the compiler, which is the claim
+  `native_decide` made (so a hand-written axiom of this shape that is false
+  is rejected; one that is true adds nothing).
+`Lean.ofReduceBool`/`Lean.trustCompiler` are not exempt: they do not occur on
+this toolchain. A hand-written `False` axiom of the same name fails the shape. -/
+unsafe def isNativeDecideAxiom (env : Environment) (machineMods : Array Name) (ax : Name) : CoreM Bool := do
+  let some (.axiomInfo ci) := env.find? ax | return false
+  let .str (.str (.str decl "_native") "native_decide") last := ax | return false
+  if !last.startsWith "ax_" || decl.isAnonymous then return false
+  let m := Leanto.Specs.moduleOf env ax
+  if !machineMods.contains m || !env.contains decl || Leanto.Specs.moduleOf env decl != m then
+    return false
+  let .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.true []) :=
+    ci.type.consumeMData | return false
+  let .app (.app (.const ``Decidable.decide []) p) inst := lhs | return false
+  let closed (e : Expr) := !e.hasLooseBVars && !e.hasFVar && !e.hasMVar && !e.hasLevelParam
+  if !ci.levelParams.isEmpty || !closed p || !closed inst then return false
+  try
+    withoutModifyingEnv do
+      let aux := `_leanto_native_decide_check
+      let decl : DefinitionVal := { name := aux, levelParams := [], type := Expr.const ``Bool [],
+                                    value := lhs, hints := .abbrev, safety := .safe, all := [aux] }
+      addAndCompile (.defnDecl decl)
+      evalConst Bool aux
+  catch _ => return false
 
 /-- The Spec↔Proof check over `mods`, in the already imported `env`.
 Machine interactions, both narrow: a bad theorem in a machine module is
@@ -493,8 +518,15 @@ using non-standard axioms still fails on the spec's own status.
 Everything else is judged exactly as the spec check always did. -/
 unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : Array Name) : IO UInt32 := do
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
-  let bad := r.badTheorems.filter fun (n, axs) =>
-    !(machineMods.contains (Leanto.Specs.moduleOf env n) && axs.all isNativeDecideAxiom)
+  let mut bad := #[]
+  for (n, axs) in r.badTheorems do
+    let mut exempt := machineMods.contains (Leanto.Specs.moduleOf env n)
+    if exempt then
+      for ax in axs do
+        unless ← runCore env (isNativeDecideAxiom env machineMods ax) do
+          exempt := false
+          break
+    if !exempt then bad := bad.push (n, axs)
   let r := { r with badTheorems := bad }
   if !machineMods.isEmpty && r.specs.isEmpty then
     for (n, axs) in bad do

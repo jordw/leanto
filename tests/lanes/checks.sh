@@ -13,6 +13,8 @@ step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
 for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 step "machines: leanto check exit codes and traces (tests/machine/run.sh)"
 bash tests/machine/run.sh "$S"
+step "machines: machines by declaring module, forged native_decide axioms rejected (tests/machine/holes.sh)"
+bash tests/machine/holes.sh "$S"
 step "machines: Raft leader election, 3 nodes, 2 timeouts (tests/machine/raft.sh)"
 bash tests/machine/raft.sh
 step "machines: Raft leader-election liveness under per-packet fairness (tests/machine/raftlive.sh)"
