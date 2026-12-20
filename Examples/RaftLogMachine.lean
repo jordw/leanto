@@ -452,15 +452,80 @@ def mapEvLog (π : List Nat) : Ev → Ev
   | .restart i => .restart (imgLog π i)
   | .deliver p => .deliver (mapPacketLog π p)
 
-/-- A total order key on states (`Repr` of every field; `sent` is already
-canonical), used only to break ties between distinct states of equal fingerprints. -/
-def keyLog (s : St) : String :=
-  let nodeKey (n : CNode) : String :=
-    s!"{n.id}/{n.peers}/{n.currentTerm}/{n.votedFor}/" ++
-    s!"{n.log.toList.map (fun e => (e.term, e.cmd))}/{showRole n.role}/{n.commitIndex}/" ++
-    s!"{n.leader}/{n.heard}/{n.votes}/{n.nextIndex}/{n.matchIndex};"
-  (s.nodes.map nodeKey).toString ++ "|" ++ (repr s.sent).pretty ++ "|" ++
-  s!"{s.elections}|{s.timeouts}|{s.heartbeats}|{s.requests}|{s.restarts}|{s.lapses}"
+/-! ## A structural encoding of states, for `canonLog`'s tie-break
+
+`keyLog` below is a self-delimiting encoding of every field by lists of
+naturals (length-prefixed lists and strings, tagged options/roles/
+messages), ordered lexicographically. Its injectivity is proved in
+`Examples.RaftLogSymmetry` (`PrefLog` and friends): each component
+encoding is prefix-free, so a concatenation of fields decodes
+uniquely, and the two fingerprints are fields of the encoding too, so
+injectivity holds on every state, not only well-formed ones. This
+replaces a pretty-printed `Repr` key, whose injectivity was not
+kernel-provable. -/
+
+/-- One natural, as a one-element list. -/
+def eNatLog (n : Nat) : List Nat := [n]
+
+/-- A list, length-prefixed, with each element encoded in turn. -/
+def eListLog {α : Type} (e : α → List Nat) (l : List α) : List Nat :=
+  l.length :: (l.map e).flatten
+
+/-- A pair, componentwise. -/
+def ePairLog {α β : Type} (ea : α → List Nat) (eb : β → List Nat)
+    (p : α × β) : List Nat := ea p.1 ++ eb p.2
+
+/-- An option: tag `0`, or tag `1` then the payload. -/
+def eOptLog {α : Type} (e : α → List Nat) : Option α → List Nat
+  | none => [0]
+  | some a => 1 :: e a
+
+/-- A boolean, as `0` or `1`. -/
+def eBoolLog (b : Bool) : List Nat := [if b then 1 else 0]
+
+/-- A role, as its tag. -/
+def eRoleLog : Role → List Nat
+  | .follower => [0]
+  | .candidate => [1]
+  | .leader => [2]
+
+/-- A log entry: term, then the length-prefixed command (`entryKey`). -/
+def eEntryLog (e : Entry) : List Nat := e.term :: strKey e.cmd
+
+/-- A message: constructor tag, then the fields in order; an
+`appendEntries` entry list is length-prefixed, so it ends where the
+commit index begins. -/
+def eMsgLog : Msg → List Nat
+  | .requestVote t li lt => [0, t, li, lt]
+  | .vote t g => [1, t, if g then 1 else 0]
+  | .appendEntries t pi pt es c =>
+      [2, t, pi, pt] ++ eListLog eEntryLog es.toList ++ [c]
+  | .appendReply t s i => [3, t, if s then 1 else 0, i]
+
+/-- A packet: endpoints, then its message. -/
+def ePacketLog (p : Packet) : List Nat := p.src :: p.dst :: eMsgLog p.msg
+
+/-- A canonical node's encoding: every field, in order. The `log` array
+is encoded as its list, from which the array is recovered. -/
+def eNodeLog (n : CNode) : List Nat :=
+  eNatLog n.id ++ eListLog eNatLog n.peers ++ eNatLog n.currentTerm ++
+  eOptLog eNatLog n.votedFor ++ eListLog eEntryLog n.log.toList ++
+  eRoleLog n.role ++ eNatLog n.commitIndex ++ eOptLog eNatLog n.leader ++
+  eBoolLog n.heard ++ eListLog eNatLog n.votes ++
+  eListLog (eOptLog eNatLog) n.nextIndex ++
+  eListLog (eOptLog eNatLog) n.matchIndex
+
+/-- The tie-break key on states: a structural encoding of every field
+(fingerprints included, as naturals), used only between distinct
+states of equal fingerprints. It replaces the pretty-printed `Repr`
+key, whose injectivity could not be proved (opaque, partial
+pretty-printing); see `Examples.RaftLogSymmetry.keyLog_inj`. -/
+def keyLog (s : St) : List Nat :=
+  eNatLog s.nodesHash.toNat ++ eNatLog s.sentHash.toNat ++
+  eListLog eNodeLog s.nodes ++ eListLog ePacketLog s.sent ++
+  eNatLog s.timeouts ++ eNatLog s.heartbeats ++ eNatLog s.requests ++
+  eNatLog s.restarts ++ eListLog (ePairLog eNatLog eNatLog) s.elections ++
+  eListLog strKey s.lapses
 
 /-- The permutations of all node ids, as full maps. -/
 def groupLog (cfg : Cfg) : List (List Nat) := permsLog (List.range cfg.nodes)
@@ -478,7 +543,7 @@ def canonLog (gs : List (List Nat)) (s : St) : St :=
       if x.nodesHash < b.nodesHash ||
           (x.nodesHash == b.nodesHash && x.sentHash < b.sentHash) ||
           (x.nodesHash == b.nodesHash && x.sentHash == b.sentHash &&
-            !(x == b) && keyLog x < keyLog b)
+            !(x == b) && decide (keyLog x < keyLog b))
       then x else b) c)
 
 /-! ## The mutant: voting without the up-to-date log check -/
