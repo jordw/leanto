@@ -172,6 +172,16 @@ partial def tyOf (t : Expr) : MetaM Ty := do
     if a'.isFn then throwError "a callback takes values, not functions: `{t}` is higher-order"
     let r ← tyOf b
     if (Ty.fn a' r).uncurry.1.length > 2 then throwError "a callback takes one or two arguments: `{t}` takes more"
+    -- what crosses the boundary with no conversion: numbers, characters, strings, booleans. A list, an array,
+    -- a map, a set or a type with a host twin is converted at the edge, and that is not done for a callback
+    let plain : Ty → Bool
+      | .nat | .int | .u _ | .str | .char => true
+      | .data l => l == "Bool"
+      | _ => false
+    let (as, res) := (Ty.fn a' r).uncurry
+    for x in as ++ [res] do
+      unless plain x do
+        throwError "a callback's arguments and result must be numbers, characters, strings or booleans: `{t}` has a value of another type, which would need converting at the boundary, and that is not supported for a callback"
     return .fn a' r
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
