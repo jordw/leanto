@@ -63,12 +63,12 @@ abbrev ExplReach := Examples.CanonSim.ExplReach (State.init cfg) (events cfg)
 /-! ## (b) The step commutes -/
 
 theorem stepSt_isSome_iff (c : St) (e : Ev) :
-    (stepSt c e).isSome = true ↔ enabled (toExplore c) e = true := by
+    (stepSt cfg Examples.Paxos.step c e).isSome = true ↔ enabled cfg (toExplore c) e = true := by
   unfold stepSt
-  by_cases h : enabled (toExplore c) e = true <;> simp [h]
+  by_cases h : enabled cfg (toExplore c) e = true <;> simp [h]
 
-theorem stepSt_of_enabled (c : St) (e : Ev) (h : enabled (toExplore c) e = true) :
-    ∃ l, stepSt c e =
+theorem stepSt_of_enabled (c : St) (e : Ev) (h : enabled cfg (toExplore c) e = true) :
+    ∃ l, stepSt cfg Examples.Paxos.step c e =
       some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step (toExplore c) e) l) := by
   unfold stepSt
   simp only [h, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
@@ -428,8 +428,8 @@ theorem step_congr (stepFn : Node → Event → Node × List Packet) (s t : Stat
     obtain ⟨a, b, c⟩ := key p.dst (.recv p)
     exact ofExplore_eq_of _ _ a b c l
 
-theorem stepSt_ofExplore (s : State) (e : Ev) (hen : enabled (toExplore (ofExplore s)) e = true) :
-    ∃ l, stepSt (ofExplore s) e =
+theorem stepSt_ofExplore (s : State) (e : Ev) (hen : enabled cfg (toExplore (ofExplore s)) e = true) :
+    ∃ l, stepSt cfg Examples.Paxos.step (ofExplore s) e =
       some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e) l) := by
   obtain ⟨l, hl⟩ := stepSt_of_enabled (ofExplore s) e hen
   refine ⟨l, hl.trans ?_⟩
@@ -450,9 +450,9 @@ so are only checked (`tests/machine/canon.sh`), not proved here:
   the `native_decide` certificate establishes). -/
 structure Residual : Prop where
   hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ paxosAgreement.inputs
-  henabled : ∀ s, ExplReach s → ∀ e, enabled (toExplore (ofExplore s)) e = true ↔ e ∈ events cfg s
+  henabled : ∀ s, ExplReach s → ∀ e, enabled cfg (toExplore (ofExplore s)) e = true ↔ e ∈ events cfg s
   hlapse : ∀ s, ExplReach s → ∀ e ∈ events cfg s, ∀ l,
-    stepSt (ofExplore s) e = some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e) l) → l = []
+    stepSt cfg Examples.Paxos.step (ofExplore s) e = some (ofExplore (Examples.Explore.Paxos.step Examples.Paxos.step s e) l) → l = []
 
 theorem faithful_of_residual (r : Residual) : Faithful where
   hin := r.hin
