@@ -4391,4 +4391,125 @@ theorem mapNodeLog_id_good {cn : CNode} (hid : cn.id < 3)
     simp only [mapNodeLog, imgLog_id_all, hmap_next, hmap_match, hvoted, hleader,
       hvotes, hmap_peers, hsort]
 
+theorem mapStLog_comp_good {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    mapStLog σ (mapStLog π s) = mapStLog (permComp π σ) s := by
+  have hcomp := permComp_mem_group hπ hσ
+  obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds, helec_canon,
+    helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
+  have hnodes_eq : (mapStLog σ (mapStLog π s)).nodes =
+      (mapStLog (permComp π σ) s).nodes := by
+    apply List.ext_getElem?
+    intro j
+    by_cases hj : j < 3
+    · have hpre3 : preLog π (preLog σ j) < 3 := preLog_lt3 hπ (preLog_lt3 hσ hj)
+      obtain ⟨nC, hnC⟩ : ∃ nC, s.nodes[preLog π (preLog σ j)]? = some nC :=
+        ⟨s.nodes[preLog π (preLog σ j)]'(by rw [hlen]; exact hpre3),
+          List.getElem?_eq_getElem _⟩
+      obtain ⟨hid_eq, hpeers_eq, hlen_next, hlen_match⟩ :=
+        hnodes _ nC hnC
+      have hid3 : nC.id < 3 := hid_eq.symm ▸ hpre3
+      have hpeers_form : nC.peers = (List.range 3).filter (· != nC.id) := by
+        rw [hid_eq]; exact hpeers_eq
+      have e1 : (mapStLog σ (mapStLog π s)).nodes[j]? =
+          some (mapNodeLog σ (mapNodeLog π nC)) :=
+        mapStLog_nodes_getElem? hσ (by rw [mapStLog_nodes_length, hlen]) hj
+          (mapStLog_nodes_getElem? hπ hlen (preLog_lt3 hσ hj) hnC)
+      have e2 : (mapStLog (permComp π σ) s).nodes[j]? =
+          some (mapNodeLog (permComp π σ) nC) := by
+        apply mapStLog_nodes_getElem? hcomp hlen hj
+        rwa [preLog_permComp hπ hσ hj]
+      rw [e1, e2, mapNodeLog_comp_good hπ hσ hid3 hpeers_form hlen_next hlen_match]
+    · have hnone : ∀ n : List CNode, n.length = 3 → n[j]? = none :=
+        fun n hn => List.getElem?_eq_none_iff.mpr (by rw [hn]; omega)
+      rw [hnone _ (by rw [mapStLog_nodes_length, mapStLog_nodes_length, hlen]),
+        hnone _ (by rw [mapStLog_nodes_length, hlen])]
+  have hsent_eq : (mapStLog σ (mapStLog π s)).sent =
+      (mapStLog (permComp π σ) s).sent := by
+    show sortPacketsLog ((sortPacketsLog (s.sent.map (mapPacketLog π))).map (mapPacketLog σ)) =
+      sortPacketsLog (s.sent.map (mapPacketLog (permComp π σ)))
+    apply sortPacketsLog_eq_of_mem_iff
+    intro x
+    simp only [mem_sortPacketsLog, List.mem_map]
+    constructor
+    · rintro ⟨p, hp, rfl⟩
+      obtain ⟨q, hq, rfl⟩ := hp
+      exact ⟨q, hq, (mapPacketLog_comp hπ hσ q).symm⟩
+    · rintro ⟨q, hq, rfl⟩
+      refine ⟨mapPacketLog π q, ?_, mapPacketLog_comp hπ hσ q⟩
+      exact ⟨q, hq, rfl⟩
+  have helec_eq : (mapStLog σ (mapStLog π s)).elections =
+      (mapStLog (permComp π σ) s).elections := by
+    show canonElections ((canonElections (s.elections.map (fun e => (e.1, imgLog π e.2)))).map
+        (fun e => (e.1, imgLog σ e.2))) =
+      canonElections (s.elections.map (fun e => (e.1, imgLog (permComp π σ) e.2)))
+    apply canonElections_eq_of_mem_iff
+    intro x
+    simp only [canonElections_mem, List.mem_map]
+    constructor
+    · rintro ⟨e, ⟨e₀, he₀, rfl⟩, rfl⟩
+      exact ⟨e₀, he₀, by simp [imgLog_permComp hπ hσ]⟩
+    · rintro ⟨e₀, he₀, rfl⟩
+      refine ⟨(e₀.1, imgLog π e₀.2), ?_, by simp [imgLog_permComp hπ hσ]⟩
+      exact ⟨e₀, he₀, rfl⟩
+  cases s with
+  | mk nh sh ns se to hb rq rs el la =>
+    simp only [mapStLog, mkSt, List.length_map, List.length_range] at hnodes_eq hsent_eq helec_eq ⊢
+    rw [hnodes_eq, hsent_eq, helec_eq]
+
+theorem mapStLog_id_good {s : St} (hGood : raftLogGood s) :
+    mapStLog [0, 1, 2] s = s := by
+  obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds, helec_canon,
+    helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
+  have hid_mem : [0, 1, 2] ∈ groupLog cfgLog := by
+    rw [groupLog_cfgLog_eq]; native_decide
+  have hnodes_eq : (mapStLog [0, 1, 2] s).nodes = s.nodes := by
+    apply List.ext_getElem?
+    intro j
+    by_cases hj : j < 3
+    · obtain ⟨nC, hnC⟩ : ∃ nC, s.nodes[j]? = some nC :=
+        ⟨s.nodes[j]'(by rw [hlen]; exact hj), List.getElem?_eq_getElem _⟩
+      obtain ⟨hid_eq, hpeers_eq, hlen_next, hlen_match⟩ := hnodes j nC hnC
+      have hid3 : nC.id < 3 := hid_eq.symm ▸ hj
+      have hpeers_form : nC.peers = (List.range 3).filter (· != nC.id) := by
+        rw [hid_eq]; exact hpeers_eq
+      have e1 : (mapStLog [0, 1, 2] s).nodes[j]? = some (mapNodeLog [0, 1, 2] nC) :=
+        mapStLog_nodes_getElem? hid_mem hlen hj (by rwa [preLog_id_of_lt3 hj])
+      rw [e1, hnC, mapNodeLog_id_good hid3 hpeers_form hlen_next hlen_match]
+    · have hnone : ∀ n : List CNode, n.length = 3 → n[j]? = none :=
+        fun n hn => List.getElem?_eq_none_iff.mpr (by rw [hn]; omega)
+      rw [hnone _ (by rw [mapStLog_nodes_length, hlen]),
+        hnone _ hlen]
+  have hsent_eq : (mapStLog [0, 1, 2] s).sent = s.sent := by
+    show sortPacketsLog (s.sent.map (mapPacketLog [0, 1, 2])) = s.sent
+    rw [List.map_congr_left (g := fun a : Packet => a)
+      (fun p _ => mapPacketLog_id_all p)]
+    rw [List.map_id']
+    exact hsent_canon.symm
+  have helec_eq : (mapStLog [0, 1, 2] s).elections = s.elections := by
+    show canonElections (s.elections.map (fun e => (e.1, imgLog [0, 1, 2] e.2))) =
+      s.elections
+    have hmap : s.elections.map (fun e => (e.1, imgLog [0, 1, 2] e.2)) = s.elections := by
+      rw [List.map_congr_left (g := fun e : Nat × Nat => e)
+        (fun e _ => by simp [imgLog_id_all])]
+      exact List.map_id' _
+    rw [hmap]
+    exact helec_canon.symm
+  cases s with
+  | mk nh sh ns se to hb rq rs el la =>
+    dsimp only at hnhash hshash
+    simp only [mapStLog, mkSt, List.length_map, List.length_range] at hnodes_eq hsent_eq helec_eq ⊢
+    rw [hnodes_eq, hsent_eq, helec_eq, ← hnhash, ← hshash]
+
+theorem permComp_inv_exists {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    ∃ σ ∈ groupLog cfgLog, permComp π σ = [0, 1, 2] := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact ⟨[0, 1, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[1, 0, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[2, 0, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[0, 2, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+
 end Examples.RaftLogSymmetry
