@@ -17,21 +17,20 @@ def load_pkg(pkg, root):
     return mod
 
 load_pkg("pricinggen", sys.argv[1])
-prt = importlib.import_module("pricinggen.rt")
 pricing = importlib.import_module("pricinggen.small.fixtures.pricing")
 load_pkg("billinggen", sys.argv[2])
 billing = importlib.import_module("billinggen.billing")
+# Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+# tuple of ints where Lean has a list; instalments returns one.
 F = {
     "basisPoints": lambda a: pricing.basis_points(int(a[0]), int(a[1])),
-    "allocate": lambda a: ("list", pricing.allocate(int(a[0]), prt.list_of([int(x) for x in a[1]]))),
-    "instalments": lambda a: ("list", pricing.instalments(int(a[0]), int(a[1]))),
+    "allocate": lambda a: pricing.allocate(int(a[0]), tuple(int(x) for x in a[1])),
+    "instalments": lambda a: pricing.instalments(int(a[0]), int(a[1])),
     "isLeap": lambda a: billing.is_leap(int(a[0])),
     "daysInMonth": lambda a: billing.days_in_month(int(a[0]), int(a[1])),
     "parseDigits": lambda a: billing.parse_digits(a[0]),
 }
 def enc(v):
-    if isinstance(v, tuple) and len(v) == 2 and v[0] == "list":
-        return [str(x) if isinstance(x, int) else x for x in prt.array(v[1])]
     if isinstance(v, bool): return v
     if isinstance(v, int): return str(v)
     if v is None: return None

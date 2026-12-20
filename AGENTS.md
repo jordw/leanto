@@ -32,8 +32,7 @@ Generated code behaves exactly like the Lean it came from.
   Resolve conflicts by keeping both sides' intent. Generated code is not
   committed; the tests generate it.
 - While working: `bin/test --lang <lane>` (fast: the kernel's proof checks
-  are skipped, unchanged lanes are reused). Never two test runs on this
-  machine at once; after stopping a test task, `docker stop` its container.
+  are skipped, unchanged lanes are reused).
 - Before handing over: one `bin/test` (fast) on the committed tree, then
   commit. CI runs the full suite with every proof checked on every push to
   main (`slow.yml`); if it fails, fix it with a new commit.
