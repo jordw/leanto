@@ -2,8 +2,8 @@
 # Trust-gate review fixtures (tests/trust/project/Machines/Trust/Machine.lean):
 #   bash tests/trust/run.sh
 # Every machine in the fixture is wrong, and each assertion says what
-# the right answer is; a failed assertion is a gap. Not part of any
-# lane (it fails today, by design). Exit 1 if any gap is open.
+# the right answer is; a failed assertion is a gap. Run by lane machines
+# (tests/lanes/machines.sh). Exit 1 if any gap is open.
 set -uo pipefail
 export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-trust.XXXXXX)}"
 . tests/lanes/lib.sh
@@ -34,12 +34,28 @@ grep -qE "^$M\.divergentCanon: OK" "$d/machines.txt" && gap "T2 machines check: 
 # T3
 grep -q "$M.lossyBeq: OK" "$d/check.txt" && gap "T3 leanto check: lossyBeq OK with a sorry-built LawfulBEq (1 state visited)" || sound "T3 leanto check"
 grep -q "$M.lossyBeq: OK" "$d/machines.txt" && gap "T3 machines check: lossyBeq OK with a sorry-built LawfulBEq" || sound "T3 machines check"
-# T4
-grep -q "$M.ownMutant: mutant of $M.ownMutant: FAILS as expected" "$d/check.txt" && gap "T4 leanto check: a failing machine that is its own mutant is a pass" || sound "T4"
-grep -qE "^$M\.ownMutant: OK" "$d/machines.txt" && gap "T4 machines check: ownMutant OK" || sound "T4 machines check"
+# T4: a declaration can be a machine or a mutant, a mutant breaks another tagged machine
+(cd "$proj" && lake env lean Machines/Trust/OwnMutant.lean) > "$d/own.txt" 2>&1 && gap "T4 OwnMutant.lean elaborated" || sound "T4 OwnMutant.lean does not elaborate"
+for decl in ownMutant bothTags ofUntagged secondMutant; do
+  grep -qE "leanto_mutant\]: Machines\.Trust\.OwnMutant\.$decl:" "$d/own.txt" || gap "T4 no @[leanto_mutant] error for $decl"
+done
+grep -q "firstMutant:" "$d/own.txt" && gap "T4 firstMutant (a valid mutant) was rejected"
 # T5: exit status of leanto check must name dressedUp as bad
 grep -q "dressedUp" "$d/check.txt" || gap "T5 unrelated native_decide theorem dressedUp not reported"
+# the gate's refusals name the machine and the reason, in both commands
+refused() { # file machine pattern what
+  grep -E "^$M\.$2: REFUSED: .*$3" "$1" > /dev/null || gap "$4"
+}
+for f in check machines; do
+  refused "$d/$f.txt" bogusName "provedSymmetry .*noSuchTheorem" "T1 $f: bogusName not refused for its provedSymmetry"
+  refused "$d/$f.txt" divergentCanon "canonK.*implemented_by" "T2 $f: divergentCanon not refused for canonK's implemented_by"
+  refused "$d/$f.txt" lossyBeq "LawfulBEq.*sorry" "T3 $f: lossyBeq not refused for its sorry-built LawfulBEq"
+done
 # T6
-grep -E "neverAllowed: OK" "$d/machines.txt" | grep -qi vacuous || gap "T6 machines check summary line for an allowed-vacuous property says only OK"
+grep -E "neverAllowed: OK .*vacuous allowed: never" "$d/machines.txt" > /dev/null || gap "T6 machines check line for neverAllowed does not show 'vacuous allowed: never'"
+grep -q "emptyReason: OK" "$d/machines.txt" && gap "T6 a reason of '.' was accepted"
+grep -q "emptyReason.*no real reason" "$d/machines.txt" "$d/check.txt" || gap "T6 emptyReason not rejected for its reason"
+grep -q "dupAllowed: OK" "$d/machines.txt" && gap "T6 a duplicate vacuousAllowed was accepted"
+grep -q "dupAllowed: REFUSED: .*more than once" "$d/machines.txt" || gap "T6 dupAllowed not refused for the duplicate"
 echo "$gaps open gap(s)"
 [ "$gaps" = 0 ]

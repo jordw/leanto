@@ -124,6 +124,12 @@ unsafe initialize mutantAttr : Lean.ParametricAttribute MutantInfo ←
       let env ← getEnv
       let some ofName := resolveMachine env n ofStr
         | throwError "@[leanto_mutant]: {n}: `of := {ofStr}`: no such machine declaration (want a `Leanto.Machine` declared before this mutant)"
+      if ofName == n then
+        throwError "@[leanto_mutant]: {n}: `of := {ofStr}` names the declaration itself: a mutant is a different machine from the one it breaks (it would invert its own verdict)"
+      if (machineAttr.getParam? env n).isSome then
+        throwError "@[leanto_mutant]: {n}: this declaration is also tagged @[leanto_machine]: a declaration is a machine or a mutant, never both"
+      if (machineAttr.getParam? env ofName).isNone then
+        throwError "@[leanto_mutant]: {n}: `of := {ofStr}` ({ofName}) is not tagged @[leanto_machine]: a mutant must break a machine that is checked"
       let (invs, lives) ← propNamesM n |>.run' |>.run'
       unless failsKnown fails invs lives do
         throwError "@[leanto_mutant]: {n}: `fails := \"{fails}\"` names no property of this mutant machine (invariants: {invs}; liveness: {lives}; or \"stuck\")"

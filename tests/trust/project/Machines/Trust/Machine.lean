@@ -81,12 +81,10 @@ open Machines.Trust.Types in
   inputs := [.tick]
   invariants := [⟨"small", fun s => s.n < 2⟩]
 
-/-! ### T4. A real machine that is also its own mutant
+/-! ### T4. A machine that is also a mutant
 
-`mutantVerdict` inverts the verdict of anything carrying
-`@[leanto_mutant]`, and `of` may name the declaration itself. -/
-@[leanto_machine, leanto_mutant (of := ownMutant) (fails := "small")]
-def ownMutant : Machine Nat Tick := broken
+`ownMutant` (`OwnMutant.lean`, not part of this module: it must not
+elaborate) tags a declaration with both attributes, with `of` naming itself. -/
 
 /-! ### T5. A `native_decide` dressed as a certificate statement
 
@@ -95,12 +93,24 @@ else. -/
 theorem dressedUp : (honest.certified && decide (Nat.succ 1 = 2)) = true := by
   native_decide
 
-/-! ### T6. An allowed vacuous property is invisible in the summary
+/-! ### T6. `vacuousAllowed`
 
-`vacuousAllowed` takes any non-blank reason. -/
+An allowed vacuous property must be visible in the summary; a reason with
+no content, and a property listed twice, are not accepted. -/
 @[leanto_machine] def neverAllowed : Machine Nat Tick :=
   { honest with
     live := [⟨"never", fun s => s == 3, some fun s => s == 99⟩]
+    vacuousAllowed := [("never", "state 99 is outside the bounded model on purpose")] }
+
+@[leanto_machine] def emptyReason : Machine Nat Tick :=
+  { honest with
+    live := [⟨"never", fun s => s == 3, some fun s => s == 99⟩]
     vacuousAllowed := [("never", ".")] }
+
+@[leanto_machine] def dupAllowed : Machine Nat Tick :=
+  { honest with
+    live := [⟨"never", fun s => s == 3, some fun s => s == 99⟩]
+    vacuousAllowed := [("never", "state 99 is outside the bounded model on purpose"),
+                       ("never", "and said again, for no reason at all")] }
 
 end Machines.Trust

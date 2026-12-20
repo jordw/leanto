@@ -36,3 +36,5 @@ step "machines: parallel check (Tasks) identical to sequential at LEANTO_THREADS
 bash tests/machine/parallel.sh "$S"
 step "machines: the machines convention and `leanto machines check` (tests/machine/machines-cmd.sh)"
 bash tests/machine/machines-cmd.sh
+step "machines: the trust gate refuses an unvalidated proof, divergent compiled code, a sorry-built LawfulBEq, a machine that is a mutant, empty vacuous reasons (tests/trust/run.sh)"
+bash tests/trust/run.sh

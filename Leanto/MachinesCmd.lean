@@ -142,18 +142,30 @@ unsafe def runOne (mod decl : String) : IO UInt32 := do
   initSearchPath sysroot sp
   enableInitializersExecution
   Leanto.Compiled.prepare sysroot #[mod.toName]
-  let env ← importModules #[{ module := mod.toName }] {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
+  let env0 ← importModules #[{ module := mod.toName }] {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
+  -- as `leanto check`: a proved symmetry may live in a module that imports the machine's
+  let mut extra : Array Name := #[]
+  if let .ok e := env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName decl.toName) (checkMeta := false) then
+    if let some p := e.symmetryProof then
+      if (env0.find? p.toName).isNone then
+        if let some m ← Leanto.Cli.findProofModule p.toName then
+          unless m == mod.toName do extra := extra.push m
+  enableInitializersExecution
+  let env ← if extra.isEmpty then pure env0
+    else importModules (#[mod.toName] ++ extra |>.map ({ module := · })) {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
   match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName decl.toName) (checkMeta := false) with
   | .error err =>
     IO.eprintln s!"leanto machines: {decl}: {err}"
-    IO.println s!"{resultTag}\t{decl}\tfalse\tfalse\t0\t0\tinternal\t\t\t0"
+    IO.println s!"{resultTag}\t{decl}\tfalse\tfalse\t0\t0\tinternal\t\t\t0\t"
     return 1
   | .ok e =>
     let t0 ← IO.monoNanosNow
-    let o := e.run ()
+    let o ← match ← Leanto.Cli.gateMachine env decl.toName e with
+      | .error text => pure ({ ok := false, failureKind := "refused", text := text } : Leanto.Machine.Outcome)
+      | .ok proofChecked => pure (e.run proofChecked)
     let t1 ← IO.monoNanosNow
     IO.print o.text
-    IO.println s!"{resultTag}\t{decl}\t{o.ok}\t{o.inconclusive}\t{o.states}\t{o.transitions}\t{o.failureKind}\t{o.failureProp}\t{o.symmetry}\t{t1 - t0}"
+    IO.println s!"{resultTag}\t{decl}\t{o.ok}\t{o.inconclusive}\t{o.states}\t{o.transitions}\t{o.failureKind}\t{o.failureProp}\t{o.symmetry}\t{t1 - t0}\t{",".intercalate o.vacuousAllowed}"
     return if o.ok then 0 else if o.inconclusive then 3 else 1
 
 /-! ## The parent: discovery, tier filter, parallel children -/
@@ -176,6 +188,7 @@ structure JobResult where
   text : String := ""
   errText : String := ""
   ms : Nat := 0
+  vacuousAllowed : List String := []
   foundResult : Bool := false
 
 /-- Parse the child's last result line (tab-separated; `symmetry` may
@@ -191,6 +204,7 @@ def parseResult (job : Job) (stdout errText : String) (ms : Nat) : JobResult := 
     return { job, ok := g 2 == "true", inconclusive := g 3 == "true",
              states := (g 4).toNat?.getD 0, transitions := (g 5).toNat?.getD 0,
              failureKind := g 6, failureProp := g 7, symmetry := g 8,
+             vacuousAllowed := ((g 10).splitOn ",").filter (· != ""),
              text, errText, ms, foundResult := true }
 
 def jobOutcome (r : JobResult) : Machine.Outcome :=
@@ -261,7 +275,8 @@ def verdictLine (r : JobResult) : Bool × String := Id.run do
     let (pass, line) := mutantVerdict r.job.decl.toName info o
     (pass, s!"{r.job.decl}: {if pass then "OK" else "FAIL"} ({r.job.tier}): {counts} — {line.trimAscii.toString}")
   | none =>
-    if r.ok then (true, s!"{r.job.decl}: OK ({r.job.tier}): {counts}")
+    let allowed := if r.vacuousAllowed.isEmpty then "" else s!"; vacuous allowed: {", ".intercalate r.vacuousAllowed}"
+    if r.ok then (true, s!"{r.job.decl}: OK ({r.job.tier}{allowed}): {counts}")
     else if r.inconclusive then (false, s!"{r.job.decl}: INCONCLUSIVE (bound) ({r.job.tier}): {counts}")
     else (false, s!"{r.job.decl}: FAIL ({r.job.tier}): {counts} — {describeFailure o}")
 
