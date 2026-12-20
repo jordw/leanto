@@ -476,7 +476,7 @@ unsafe def validSymmetryProof (env : Environment) (decl proof : Name) : IO Bool 
   | .defnInfo v => if v.safety != .safe then return false
   | _ => return false
   let (head, args) := ci.type.consumeMData.getAppFnArgs
-  unless head.isConstOf ``Leanto.Machine.IsSymmetryOn && args.length == 5 do
+  unless head == ``Leanto.Machine.IsSymmetryOn && args.size == 5 do
     return false
   let mArg := args[2]!
   let cArg := args[4]!
@@ -517,9 +517,9 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
       | none => pure ()
       | some p =>
         unless ← validSymmetryProof env d p.toName do
-          IO.print s!"{d}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
+          IO.print (s!"{d}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
             "exactly `{d}.IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
-            "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n"
+            "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
           trusted := false
           failed := true
       if trusted then
