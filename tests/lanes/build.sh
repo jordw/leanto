@@ -68,3 +68,6 @@ if [ "$(cat .lake/vectors/key 2>/dev/null)" != "$vk" ] || [ ! -s .lake/vectors/o
   (cd dev && lake env lean --run ../Small/SampleVectors.lean) > .lake/vectors/samples.json
   echo "$vk" > .lake/vectors/key
 fi
+
+step "apps parallel gens under stale lake manifests (tests/apps/stale-manifest.sh)"
+bash tests/apps/stale-manifest.sh
