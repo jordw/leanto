@@ -910,3 +910,315 @@ theorem mem_group_of_isPerm {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
 theorem group_nonempty {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) :
     ∃ π, π ∈ group cfg :=
   ⟨List.range cfg.nodes, mem_group_of_isPerm hPN (isPerm_range cfg hPN)⟩
+
+/-! ## Well-formedness -/
+
+/-- Every ballot in a message belongs to a proposer. -/
+def msgBallotsLt (P : Nat) : Msg → Prop
+  | .prepare b => b.node < P
+  | .promise b acc => b.node < P ∧ ∀ b' v, acc = some (b', v) → b'.node < P
+  | .nack b p => b.node < P ∧ p.node < P
+  | .accept b _ => b.node < P
+  | .accepted b => b.node < P
+  | .decided _ => True
+
+/-- A packet between nodes of the machine, carrying proposer ballots. -/
+def packetWF (cfg : Cfg) (p : Packet) : Prop :=
+  p.src < cfg.nodes ∧ p.dst < cfg.nodes ∧ msgBallotsLt cfg.proposers p.msg
+
+theorem mapBallot_of_img_id {π : List Nat} {b : Ballot}
+    (h : img π b.node = b.node) : mapBallot π b = b := by
+  cases b
+  simp [mapBallot, h]
+
+theorem mapBallot_fix {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {b : Ballot}
+    (hb : b.node < cfg.proposers) : mapBallot π b = b :=
+  mapBallot_of_img_id (hπ.2 b.node hb)
+
+theorem mapAcc_fix {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {acc : Option (Ballot × Value)}
+    (hacc : ∀ b v, acc = some (b, v) → b.node < cfg.proposers) : mapAcc π acc = acc := by
+  cases acc with
+  | none => rfl
+  | some a =>
+    obtain ⟨b, v⟩ := a
+    have hb : b.node < cfg.proposers := hacc b v rfl
+    simp [mapAcc, mapBallot_fix hπ hb]
+
+theorem mapMsg_fix {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {m : Msg}
+    (hm : msgBallotsLt cfg.proposers m) : mapMsg π m = m := by
+  cases m with
+  | prepare b => simp [mapMsg, mapBallot_fix hπ hm]
+  | promise b acc =>
+    obtain ⟨hb, hacc⟩ := hm
+    simp [mapMsg, mapBallot_fix hπ hb, mapAcc_fix hπ hacc]
+  | nack b p =>
+    obtain ⟨hb, hp⟩ := hm
+    simp [mapMsg, mapBallot_fix hπ hb, mapBallot_fix hπ hp]
+  | accept b v => simp [mapMsg, mapBallot_fix hπ hm]
+  | accepted b => simp [mapMsg, mapBallot_fix hπ hm]
+  | decided v => rfl
+
+theorem packetWF_mapPacket {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {p : Packet} (hp : packetWF cfg p) : packetWF cfg (mapPacket π p) := by
+  obtain ⟨hsrc, hdst, hmsg⟩ := hp
+  refine ⟨?_, ?_, ?_⟩
+  · show img π p.src < cfg.nodes
+    exact hπ.img_lt hsrc
+  · show img π p.dst < cfg.nodes
+    exact hπ.img_lt hdst
+  · show msgBallotsLt cfg.proposers (mapMsg π p.msg)
+    rw [mapMsg_fix hπ hmsg]
+    exact hmsg
+
+theorem mapBallot_injective {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) :
+    Function.Injective (mapBallot π) := by
+  intro a b h
+  obtain ⟨ar, an⟩ := a
+  obtain ⟨br, bn⟩ := b
+  simp only [mapBallot, Ballot.mk.injEq] at h
+  have hn : an = bn := img_injective hπ h.2
+  simp [h.1, hn]
+
+theorem mapAcc_injective {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) :
+    Function.Injective (mapAcc π) := by
+  intro a b h
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some x => simp [mapAcc] at h
+  | some x =>
+    cases b with
+    | none => simp [mapAcc] at h
+    | some y =>
+      obtain ⟨xb, xv⟩ := x
+      obtain ⟨yb, yv⟩ := y
+      simp only [mapAcc, Option.some.injEq, Prod.mk.injEq] at h
+      simp [mapBallot_injective hπ h.1, h.2]
+
+theorem mapMsg_injective {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) :
+    Function.Injective (mapMsg π) := by
+  intro a b h
+  cases a <;> cases b <;> simp only [mapMsg] at h
+  all_goals
+    solve
+      | (exfalso; injection h)
+      | (injection h; congr 1 <;> first
+          | exact mapBallot_injective hπ (by assumption)
+          | exact mapAcc_injective hπ (by assumption)
+          | assumption)
+
+theorem mapPacket_injective {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) :
+    Function.Injective (mapPacket π) := by
+  intro a b h
+  obtain ⟨as, ad, am⟩ := a
+  obtain ⟨bs, bd, bm⟩ := b
+  simp only [mapPacket, Packet.mk.injEq] at h
+  obtain ⟨h1, h2, h3⟩ := h
+  have hs : as = bs := img_injective hπ h1
+  have hd : ad = bd := img_injective hπ h2
+  have hm : am = bm := mapMsg_injective hπ h3
+  simp [hs, hd, hm]
+
+/-- A node well-formed at position `j`. The ballot/proposal conditions are
+what keep proposer ballots (and only they) in every ballot field, so a
+permutation of acceptors fixes them all. -/
+def nodeWF (cfg : Cfg) (j : Nat) (n : Node) : Prop :=
+  n.id = j ∧ n.peers = List.range cfg.nodes ∧ n.ballot.node = n.id ∧
+  (∀ b, n.promised = some b → b.node < cfg.proposers) ∧
+  (∀ b v, n.accepted = some (b, v) → b.node < cfg.proposers) ∧
+  (∀ e ∈ n.promises, e.1 < cfg.nodes ∧
+    ∀ b v, e.2 = some (b, v) → b.node < cfg.proposers) ∧
+  (∀ a ∈ n.acks, a < cfg.nodes) ∧
+  (n.proposal.isSome → n.id < cfg.proposers) ∧
+  ((n.phase = .preparing ∨ ∃ v, n.phase = .accepting v) → n.proposal.isSome)
+
+/-- Well-formedness for the symmetry: node ids match positions, peers are
+the full range, packets are within bounds carrying proposer ballots, and
+the state is in canonical (`mkSt`/`canonPackets`) form. `mapNode` leaves
+`peers` alone, so `peers = range nodes` is essential (the `bad31`
+counterexample to the unrestricted statement has acceptor ballots, which
+the ballot conditions exclude). -/
+def WF (cfg : Cfg) (s : St) : Prop :=
+  s.nodes.length = cfg.nodes ∧
+  (∀ j n, s.nodes[j]? = some n → nodeWF cfg j n) ∧
+  (∀ p ∈ s.sent, packetWF cfg p) ∧
+  CanonSt s ∧ s.sent = canonPackets s.sent
+
+theorem getElem_eq_getD {α : Type} {l : List α} {i : Nat} (h : i < l.length) (d : α) :
+    l[i]'h = l.getD i d := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
+
+theorem getD_map_range {α : Type} (f : Nat → α) (d : α) (n i : Nat) :
+    ((List.range n).map f).getD i d = if i < n then f i else d := by
+  by_cases hi : i < n <;> simp [List.getD_eq_getElem?_getD, hi]
+
+theorem map_congr_mem {α β : Type} {f g : α → β} {l : List α}
+    (h : ∀ x ∈ l, f x = g x) : l.map f = l.map g := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.map_cons, List.cons.injEq]
+    exact ⟨h x (List.mem_cons_self),
+      ih (fun y hy => h y (List.mem_cons_of_mem x hy))⟩
+
+theorem canonPackets_eq_of_mem {l₁ l₂ : List Packet}
+    (h : ∀ x, x ∈ l₁ ↔ x ∈ l₂) : canonPackets l₁ = canonPackets l₂ := by
+  rw [canonPackets_eq, canonPackets_eq]
+  exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj) h
+
+theorem canonPackets_idem (l : List Packet) : canonPackets (canonPackets l) = canonPackets l :=
+  canonPackets_eq_of_mem (fun x => canonPackets_mem)
+
+theorem nodeWF_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {k : Nat}
+    (hk : k < cfg.nodes) {n : Node} (hwf : nodeWF cfg k n) :
+    nodeWF cfg (img π k) (mapNode π n) := by
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, hphase⟩ := hwf
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [mapNode, hid]
+  · simp [mapNode, hpeers]
+  · simp [mapNode, mapBallot, hbal, hid]
+  · intro b hb
+    have hb2 : (n.promised.map (mapBallot π)) = some b := hb
+    simp only [Option.map_eq_some_iff] at hb2
+    obtain ⟨b0, hb0, rfl⟩ := hb2
+    have hbP : b0.node < cfg.proposers := hprom b0 hb0
+    simp [mapBallot, hπ.2 b0.node hbP, hbP]
+  · intro b v hb
+    have hb2 : mapAcc π n.accepted = some (b, v) := hb
+    cases haccn : n.accepted with
+    | none => simp [haccn, mapAcc] at hb2
+    | some a =>
+      obtain ⟨b0, v0⟩ := a
+      simp [haccn, mapAcc] at hb2
+      obtain ⟨rfl, rfl⟩ := hb2
+      have hbP : b0.node < cfg.proposers := hacc b0 v0 haccn
+      simp [mapBallot, hπ.2 b0.node hbP, hbP]
+  · intro e he
+    simp only [mapNode, List.mem_map] at he
+    obtain ⟨e0, he0, rfl⟩ := he
+    obtain ⟨src, acc⟩ := e0
+    obtain ⟨hsrc, hacc2⟩ := hpromises (src, acc) he0
+    refine ⟨?_, ?_⟩
+    · show img π src < cfg.nodes
+      exact hπ.img_lt hsrc
+    · intro b v hb
+      cases acc with
+      | none => simp [mapAcc] at hb
+      | some a =>
+        obtain ⟨b0, v0⟩ := a
+        simp [mapAcc] at hb
+        obtain ⟨rfl, rfl⟩ := hb
+        have hbP : b0.node < cfg.proposers := hacc2 b0 v0 rfl
+        simp [mapBallot, hπ.2 b0.node hbP, hbP]
+  · intro a ha
+    simp only [mapNode, List.mem_map] at ha
+    obtain ⟨a0, ha0, rfl⟩ := ha
+    exact hπ.img_lt (hacks a0 ha0)
+  · intro hsome
+    have hsome2 : n.proposal.isSome = true := hsome
+    have hkP : k < cfg.proposers := by
+      have h2 : n.id < cfg.proposers := hprop hsome2
+      rw [hid] at h2
+      exact h2
+    simp [mapNode, hid, hπ.2 k hkP, hkP]
+  · intro hph
+    simp only [mapNode] at hph ⊢
+    exact hphase hph
+
+theorem mapNode_id_of {cfg : Cfg} {τ : List Nat} (hPN : cfg.proposers ≤ cfg.nodes)
+    (himg : ∀ i < cfg.nodes, img τ i = i) {j : Nat} (hj : j < cfg.nodes) {n : Node}
+    (hwf : nodeWF cfg j n) : mapNode τ n = n := by
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, -, -⟩ := hwf
+  have hidN : n.id < cfg.nodes := by rw [hid]; exact hj
+  have hballot : mapBallot τ n.ballot = n.ballot :=
+    mapBallot_of_img_id (by rw [hbal]; exact himg n.id hidN)
+  have hpromisesEq : n.promises.map (fun (src, acc) => (img τ src, mapAcc τ acc)) =
+      n.promises := by
+    refine (map_congr_mem ?_).trans (List.map_id _)
+    intro e he
+    obtain ⟨src, acc⟩ := e
+    obtain ⟨hsrc, hacc2⟩ := hpromises (src, acc) he
+    have haccEq : mapAcc τ acc = acc := by
+      cases acc with
+      | none => rfl
+      | some a =>
+        obtain ⟨b, v⟩ := a
+        have hbP : b.node < cfg.proposers := hacc2 b v rfl
+        simp [mapAcc, mapBallot_of_img_id (himg b.node (Nat.lt_of_lt_of_le hbP hPN))]
+    simp [himg src hsrc, haccEq]
+  have hacksEq : n.acks.map (img τ) = n.acks :=
+    (map_congr_mem (fun a ha => himg a (hacks a ha))).trans (List.map_id _)
+  have hpromisedEq : n.promised.map (mapBallot τ) = n.promised := by
+    cases hp : n.promised with
+    | none => simp
+    | some b =>
+      have hbP : b.node < cfg.proposers := hprom b hp
+      simp [mapBallot_of_img_id (himg b.node (Nat.lt_of_lt_of_le hbP hPN))]
+  have hacceptedEq : mapAcc τ n.accepted = n.accepted := by
+    cases ha : n.accepted with
+    | none => rfl
+    | some a =>
+      obtain ⟨b, v⟩ := a
+      have hbP : b.node < cfg.proposers := hacc b v ha
+      simp [mapAcc, mapBallot_of_img_id (himg b.node (Nat.lt_of_lt_of_le hbP hPN))]
+  simp [mapNode, himg n.id hidN, hballot, hpromisesEq, hacksEq, hpromisedEq, hacceptedEq]
+
+theorem mapNode_comp {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {σ π : List Nat} (hσ : IsPerm cfg σ) (hπ : IsPerm cfg π) {j : Nat}
+    (hj : j < cfg.nodes) {n : Node} (hwf : nodeWF cfg j n) :
+    mapNode σ (mapNode π n) = mapNode (compList cfg σ π) n := by
+  have hcomp : IsPerm cfg (compList cfg σ π) := IsPerm_compList hPN hσ hπ
+  obtain ⟨hid, -, hbal, hprom, hacc, hpromises, hacks, -, -⟩ := hwf
+  have hidN : n.id < cfg.nodes := by rw [hid]; exact hj
+  have hballotN : n.ballot.node < cfg.nodes := by rw [hbal, hid]; exact hj
+  have hpromisesEq :
+      (n.promises.map (fun (src, acc) => (img π src, mapAcc π acc))).map
+        (fun (src, acc) => (img σ src, mapAcc σ acc)) =
+      n.promises.map (fun (src, acc) => (img (compList cfg σ π) src,
+        mapAcc (compList cfg σ π) acc)) := by
+    rw [List.map_map]
+    apply map_congr_mem
+    intro e he
+    obtain ⟨src, acc⟩ := e
+    obtain ⟨hsrc, hacc2⟩ := hpromises (src, acc) he
+    have haccEq : mapAcc σ (mapAcc π acc) = mapAcc (compList cfg σ π) acc := by
+      cases acc with
+      | none => rfl
+      | some a =>
+        obtain ⟨b, v⟩ := a
+        have hbP : b.node < cfg.proposers := hacc2 b v rfl
+        simp [mapAcc, mapBallot_fix hπ hbP, mapBallot_fix hσ hbP, mapBallot_fix hcomp hbP]
+    simp [Function.comp_apply, img_compList hsrc, haccEq]
+  have hacksEq : (n.acks.map (img π)).map (img σ) =
+      n.acks.map (img (compList cfg σ π)) := by
+    rw [List.map_map]
+    exact map_congr_mem (fun a ha => (img_compList (hacks a ha)).symm)
+  have hpromisedEq :
+      (n.promised.map (mapBallot π)).map (mapBallot σ) =
+      n.promised.map (mapBallot (compList cfg σ π)) := by
+    cases hp : n.promised with
+    | none => simp
+    | some b =>
+      have hbP : b.node < cfg.proposers := hprom b hp
+      simp [mapBallot_fix hπ hbP, mapBallot_fix hσ hbP, mapBallot_fix hcomp hbP]
+  have hacceptedEq :
+      mapAcc σ (mapAcc π n.accepted) = mapAcc (compList cfg σ π) n.accepted := by
+    cases ha : n.accepted with
+    | none => rfl
+    | some a =>
+      obtain ⟨b, v⟩ := a
+      have hbP : b.node < cfg.proposers := hacc b v ha
+      simp [mapAcc, mapBallot_fix hπ hbP, mapBallot_fix hσ hbP, mapBallot_fix hcomp hbP]
+  have hballotEq : mapBallot σ (mapBallot π n.ballot) =
+      mapBallot (compList cfg σ π) n.ballot := by
+    cases hb : n.ballot with
+    | mk r node =>
+      have hnodeN : node < cfg.nodes := by
+        have h1 : n.ballot.node = node := by rw [hb]
+        rw [← h1]
+        exact hballotN
+      simp [mapBallot, img_compList hnodeN]
+  simp [mapNode, img_compList hidN, hpromisesEq, hacksEq, hpromisedEq, hacceptedEq,
+    hballotEq]
