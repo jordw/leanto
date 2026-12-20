@@ -399,4 +399,20 @@ and these bounds. -/
     ⟨"promisesRecorded", promisesRecorded⟩]
   settled s := s.timeouts == cfg.timeouts
 
+/-- The certificate, discharged by `native_decide`: this trusts the Lean
+compiler (a generated `…._native.native_decide.ax_…` axiom), unlike leanto's
+kernel-checked proofs. It says the breadth-first search's visited set
+(`paxosAgreement.bfs.visitedList`, recomputed here) contains the initial
+state, satisfies every invariant, and is closed under `stepSt` for every
+input in the bounded list — so by `Machine.checkCertificate_sound` every
+invariant holds on every reachable state of the bounded model. -/
+theorem paxosAgreement_certified : paxosAgreement.certified = true := by native_decide
+
+/-- Every invariant on every reachable state of the bounded model
+(3 nodes, 1 proposer, 0 timeouts; inputs from `paxosAgreement.inputs`
+only). -/
+theorem paxosAgreement_invariants (s : St) (hr : paxosAgreement.Reachable s) :
+    paxosAgreement.AllInvariants s :=
+  paxosAgreement.invariant_of_certified paxosAgreement_certified hr
+
 end Examples.PaxosMachine
