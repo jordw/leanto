@@ -21,6 +21,13 @@ class LangOK [Lang] : Prop where
   cmp {o c m n w} : cmpOf o = some c → Lang.op o [Lang.nat m, Lang.nat n] = some w → w = .bool (c.run m n)
   charOfNat {n : Nat} {w} : n.isValidChar → Lang.op .charOfNat [Lang.nat n] = some w → w = .num n
 
+/-- What the host's functions are to each side. The core's oracle and the language's `host` agree: the host
+function `k`, given arguments that are how the language holds some values, returns how the language holds
+what the oracle returns on those values. (A fact about the host's code; nothing else is assumed of it.) -/
+def HostOK [Oracle] (D : Types) : Prop :=
+  ∀ k τ ts r vs ws v, τ.apply ts = some r → r.isFn = false → RepL D ts vs ws → Oracle.ext k vs = some v →
+    ∃ w, Lang.host k τ ws = some w ∧ Rep D r v w
+
 theorem _root_.Leanto.Small.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by
   induction ts generalizing vs js with
   | nil => cases h; simp

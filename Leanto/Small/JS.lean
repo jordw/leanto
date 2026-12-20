@@ -53,6 +53,8 @@ inductive J where
   | gnat (n : RuntimeGo.GoNat) | gint (n : RuntimeGo.GoInt)
   /-- Rust's `rt::Nat` and `rt::Int`. -/
   | rnat (n : Correctness.Runtime.Rust.N) | rint (n : Correctness.Runtime.Rust.Z)
+  /-- The host function `k`, of type `τ`: whatever the host passed in. -/
+  | fn (k : Nat) (τ : Ty)
   deriving Inhabited
 
 /-- What differs between target languages: how numbers are held, and what the operations do. -/
@@ -62,6 +64,8 @@ class Lang where
   /-- a fixed width `w` -/
   u (w : Nat) : Nat → J
   op : Op → List J → Option J
+  /-- What the host function `k` of type `τ` returns on arguments: a host's own, a language has none. -/
+  host : Nat → Ty → List J → Option J := fun _ _ _ => none
 
 def J.isNull : J → Bool | .null => true | _ => false
 
@@ -83,6 +87,7 @@ inductive Rep [Lang] (D : Types) : Ty → V → J → Prop where
   | int {i} : Rep D .int (.int i) (Lang.int i)
   | str {s} : Rep D .str (.str s) (.str s)
   | char {n : Nat} : n.isValidChar → Rep D .char (.nat n) (.num n)
+  | fn {k a r} : Rep D (.fn a r) (.nat k) (.fn k (.fn a r))
   | u {w n} : n < 2 ^ w → Rep D (.u w) (.nat n) (Lang.u w n)
   | arr {t xs js} : RepL D (List.replicate xs.length t) xs js → Rep D (.arr t) (.arr xs) (.arr js)
   | data {l d t c fs vs js} : D.get l = some d → d.ctors[t]? = some (c, fs) → RepL D (fs.map (·.2)) vs js →
@@ -118,6 +123,8 @@ inductive JE where
   | call (f : String) (es : List JE)
   /-- an operation: an operator or a function of rt.ts -/
   | prim (o : Op) (es : List JE)
+  /-- a call of a function the host passed in -/
+  | host (f : JE) (es : List JE)
   deriving Inhabited
 
 inductive JS where
@@ -275,6 +282,7 @@ inductive JEv [Lang] (P : JProg) : JEnv → JE → J → Prop where
   | callLoop {ρ f es ws fn w} : JEvs P ρ es ws → P.lookup f = some fn → fn.params.length = ws.length → fn.loop = true →
       Loop P (fn.params.zip ws) fn.body w → JEv P ρ (.call f es) w
   | prim {ρ o es ws w} : JEvs P ρ es ws → Lang.op o ws = some w → JEv P ρ (.prim o es) w
+  | host {ρ f es k τ ws w} : JEv P ρ f (.fn k τ) → JEvs P ρ es ws → Lang.host k τ ws = some w → JEv P ρ (.host f es) w
 inductive JEvs [Lang] (P : JProg) : JEnv → List JE → List J → Prop where
   | nil {ρ} : JEvs P ρ [] []
   | cons {ρ e es w ws} : JEv P ρ e w → JEvs P ρ es ws → JEvs P ρ (e :: es) (w :: ws)

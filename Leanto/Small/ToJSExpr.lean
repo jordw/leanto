@@ -179,7 +179,7 @@ theorem mkCond_ok {P ρ c a b t w} (hc : JEv P ρ c (.bool t)) (h : JEv P ρ (if
 
 /-! ## Values of a type -/
 
-theorem Evs_get {P ρ es vs} (h : Evs P ρ es vs) : ∀ {i : Nat} {e : E}, es[i]? = some e → ∃ v, vs[i]? = some v ∧ Ev P ρ e v := by
+theorem Evs_get [Oracle] {P ρ es vs} (h : Evs P ρ es vs) : ∀ {i : Nat} {e : E}, es[i]? = some e → ∃ v, vs[i]? = some v ∧ Ev P ρ e v := by
   induction es generalizing vs with
   | nil => intro i e h; simp at h
   | cons a es ih =>
@@ -195,12 +195,12 @@ theorem JEvs_length {P ρ es ws} (h : JEvs P ρ es ws) : es.length = ws.length :
   | nil => cases h; rfl
   | cons _ _ ih => cases h with | cons _ h => simp [ih h]
 
-theorem Evs_length {P ρ es vs} (h : Evs P ρ es vs) : es.length = vs.length := by
+theorem Evs_length [Oracle] {P ρ es vs} (h : Evs P ρ es vs) : es.length = vs.length := by
   induction es generalizing vs with
   | nil => cases h; rfl
   | cons _ _ ih => cases h with | cons _ h => simp [ih h]
 
-theorem con_ok {D l d t c fs P JP u σ ρ jρ es vs js ws} (hok : okShape D d = true) (hd : D.get l = some d)
+theorem con_ok [Oracle] {D l d t c fs P JP u σ ρ jρ es vs js ws} (hok : okShape D d = true) (hd : D.get l = some d)
     (hc : d.ctors[t]? = some (c, fs)) (hes : Evs P ρ es vs) (he : EnvOK D JP u σ ρ jρ)
     (hj : Evalss JP u jρ js ws) (hr : RepL D (fs.map (·.2)) vs ws) :
     Evals JP u jρ (conE σ l d t c (fs.map (·.1)) es js) (build d.shape t c (fs.map (·.1)) ws) := by
