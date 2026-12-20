@@ -97,8 +97,21 @@ for l in $lanes; do
     { echo "bin/test: no lane '$l' (lanes: build $all)" >&2; exit 2; }
 done
 
+# One bin/test per checkout at a time: two would share .lake/lanes, the
+# build directory and bin/slot's memory budget. A second run waits; a lock
+# left by a run that no longer exists is taken over.
+lock="$root/.lake/bin-test.lock"
+mkdir -p "$root/.lake"
+waited=0
+until mkdir "$lock" 2>/dev/null; do
+  owner=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$lock"; continue; fi
+  [ $waited = 1 ] || echo "bin/test: another bin/test is running here${owner:+ (pid $owner)}; waiting for it" >&2
+  waited=1; sleep 5
+done
+echo $$ > "$lock/pid"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/leanto-test.XXXXXX")"
-trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
+trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch" "$lock"' EXIT
 logs="$root/.lake/lanes"
 rm -rf "$logs"; mkdir -p "$logs"
 export LEANTO_DEV_MOUNT="$scratch"
