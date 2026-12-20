@@ -288,6 +288,199 @@ theorem contains_iff {m : Map α β} (h : m.Sorted) {k : α} : m.contains k = tr
         · exact h
       · rename_i h h'
         simp [Key.total (by simpa using h) (by simpa using h')]
+
+theorem toListGo_append (m : Map α β) (acc : List (α × β)) :
+    m.toListGo acc = m.toList ++ acc := by
+  induction m generalizing acc with
+  | leaf => simp [toListGo, toList]
+  | node sz k v l r ihl ihr =>
+    have hn : (node sz k v l r).toList = l.toList ++ (k, v) :: r.toList := by
+      show l.toListGo ((k, v) :: r.toListGo []) = l.toList ++ (k, v) :: r.toList
+      rw [ihl, ihr]; simp
+    show l.toListGo ((k, v) :: r.toListGo acc) = (node sz k v l r).toList ++ acc
+    rw [ihl, ihr, hn]; simp [List.append_assoc]
+
+theorem toList_node (k : α) (v : β) (l r : Map α β) (n : Nat) :
+    (node n k v l r).toList = l.toList ++ (k, v) :: r.toList := by
+  show l.toListGo ((k, v) :: r.toListGo []) = l.toList ++ (k, v) :: r.toList
+  rw [toListGo_append l ((k, v) :: r.toListGo []), toListGo_append r []]
+  simp
+
+theorem toList_mk (k : α) (v : β) (l r : Map α β) :
+    (mk k v l r).toList = l.toList ++ (k, v) :: r.toList := toList_node k v l r _
+
+theorem toList_rotateL (k : α) (v : β) (l r : Map α β) :
+    (rotateL k v l r).toList = l.toList ++ (k, v) :: r.toList := by
+  unfold rotateL; split
+  · simp [toList_mk]
+  · split
+    · simp [toList_mk, toList_node, List.append_assoc]
+    · split <;> simp [toList_mk, toList_node, List.append_assoc]
+
+theorem toList_rotateR (k : α) (v : β) (l r : Map α β) :
+    (rotateR k v l r).toList = l.toList ++ (k, v) :: r.toList := by
+  unfold rotateR; split
+  · simp [toList_mk]
+  · split
+    · simp [toList_mk, toList_node, List.append_assoc]
+    · split <;> simp [toList_mk, toList_node, List.append_assoc]
+
+theorem toList_balance (k : α) (v : β) (l r : Map α β) :
+    (balance k v l r).toList = l.toList ++ (k, v) :: r.toList := by
+  unfold balance; repeat' split
+  all_goals simp [toList_mk, toList_rotateL, toList_rotateR]
+
+/-- In a sorted map, `get?` finds exactly the pairs in `toList`. -/
+theorem get?_eq_some_iff {m : Map α β} (h : m.Sorted) {k : α} {v : β} :
+    m.get? k = some v ↔ (k, v) ∈ m.toList := by
+  induction m with
+  | leaf => simp [get?, toList, toListGo]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at h
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, hlr⟩ := h
+    have hlB {x : α} (hx : x ∈ l.keys) : Key.lt x a = true := hlr x hx a (by simp)
+    have hrB {x : α} (hx : x ∈ r.keys) : Key.lt a x = true := har x hx
+    have no {x y : α} (h1 : Key.lt x y = true) (h2 : Key.lt y x = true) : False := by
+      have := Key.trans h1 h2; rw [Key.irrefl] at this; cases this
+    have memKeys {v' : β} {x : α} {t : Map α β} (hm : (x, v') ∈ t.toList) : x ∈ t.keys := by
+      have h2 : x ∈ t.toList.map Prod.fst := List.mem_map.2 ⟨(x, v'), hm, rfl⟩
+      rwa [toList_keys] at h2
+    simp only [get?, toList_node, List.mem_append, List.mem_cons, Prod.mk.injEq]
+    split
+    · rename_i hk
+      rw [ihl hl]
+      constructor
+      · exact fun hm => .inl hm
+      · rintro (hm | ⟨rfl, -⟩ | hm)
+        · exact hm
+        · exact (no hk hk).elim
+        · exact (no hk (hrB (memKeys hm))).elim
+    · split
+      · rename_i hk
+        rw [ihr hr]
+        constructor
+        · exact fun hm => .inr (.inr hm)
+        · rintro (hm | ⟨rfl, -⟩ | hm)
+          · exact (no (hlB (memKeys hm)) hk).elim
+          · exact (no hk hk).elim
+          · exact hm
+      · rename_i h1 h2
+        have e : k = a := Key.total (by simpa using h1) (by simpa using h2)
+        subst e
+        simp only [Key.irrefl, if_true, ↓reduceIte]
+        constructor
+        · intro hm
+          have hv : v = b := by injection hm with h2; exact h2.symm
+          subst hv
+          exact .inr (.inl ⟨trivial, rfl⟩)
+        · rintro (hm | ⟨-, rfl⟩ | hm)
+          · exact (no (hlB (memKeys hm)) (hlB (memKeys hm))).elim
+          · rfl
+          · exact (no (hrB (memKeys hm)) (hrB (memKeys hm))).elim
+
+/-- In a sorted map, `get?` is `none` exactly outside the keys. -/
+theorem get?_eq_none_iff {m : Map α β} (h : m.Sorted) {k : α} :
+    m.get? k = none ↔ k ∉ m.keys := by
+  constructor
+  · intro hg hk
+    have hmem : k ∈ m.toList.map (·.1) := by rwa [toList_keys]
+    obtain ⟨⟨x, v⟩, hm, hx⟩ := List.mem_map.1 hmem
+    simp only [] at hx
+    subst hx
+    rw [(get?_eq_some_iff h).2 hm] at hg; cases hg
+  · intro hk
+    cases hg : m.get? k with
+    | none => rfl
+    | some v =>
+      have hmem : k ∈ m.keys := by
+        have h2 : k ∈ m.toList.map Prod.fst :=
+          List.mem_map.2 ⟨(k, v), (get?_eq_some_iff h).1 hg, rfl⟩
+        rwa [toList_keys] at h2
+      exact absurd hmem hk
+
+/-- What inserting does to `toList`, for a sorted map. -/
+theorem toList_insert {m : Map α β} (h : m.Sorted) (k : α) (v : β) :
+    (k, v) ∈ (m.insert k v).toList ∧
+    (∀ x w, (x, w) ∈ (m.insert k v).toList → (x = k ∧ w = v) ∨ (x, w) ∈ m.toList) ∧
+    (∀ x w, (x, w) ∈ m.toList → x ≠ k → (x, w) ∈ (m.insert k v).toList) := by
+  induction m with
+  | leaf => simp [insert, toList_node, toList, toListGo]
+  | node _ a b l r ihl ihr =>
+    unfold Sorted at h
+    simp only [keys, List.pairwise_append, List.pairwise_cons, List.mem_cons] at h
+    obtain ⟨hl, ⟨har, hr⟩, -⟩ := h
+    have hhl := ihl hl
+    have hhr := ihr hr
+    simp only [toList_node, List.mem_append, List.mem_cons, Prod.mk.injEq]
+    unfold insert
+    split
+    · rw [toList_balance]
+      simp only [toList_node, List.mem_append, List.mem_cons, Prod.mk.injEq]
+      refine ⟨.inl hhl.1, fun x w hx => ?_, fun x w hx hxne => ?_⟩
+      · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+        · rcases hhl.2.1 x w hx with h | h
+          · exact .inl h
+          · exact .inr (.inl h)
+        · exact .inr (.inr (.inl ⟨rfl, rfl⟩))
+        · exact .inr (.inr (.inr hx))
+      · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+        · exact .inl (hhl.2.2 x w hx hxne)
+        · exact .inr (.inl ⟨rfl, rfl⟩)
+        · exact .inr (.inr hx)
+    · split
+      · rw [toList_balance]
+        simp only [toList_node, List.mem_append, List.mem_cons, Prod.mk.injEq]
+        refine ⟨.inr (.inr hhr.1), fun x w hx => ?_, fun x w hx hxne => ?_⟩
+        · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+          · exact .inr (.inl hx)
+          · exact .inr (.inr (.inl ⟨rfl, rfl⟩))
+          · rcases hhr.2.1 x w hx with h | h
+            · exact .inl h
+            · exact .inr (.inr (.inr h))
+        · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+          · exact .inl hx
+          · exact .inr (.inl ⟨rfl, rfl⟩)
+          · exact .inr (.inr (hhr.2.2 x w hx hxne))
+      · rename_i h1 h2
+        have e : k = a := Key.total (by simpa using h1) (by simpa using h2)
+        subst e
+        simp only [toList_node, List.mem_append, List.mem_cons, Prod.mk.injEq]
+        refine ⟨.inr (.inl trivial), fun x w hx => ?_, fun x w hx hxne => ?_⟩
+        · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+          · exact .inr (.inl hx)
+          · exact .inl ⟨rfl, rfl⟩
+          · exact .inr (.inr (.inr hx))
+        · rcases hx with hx | ⟨rfl, rfl⟩ | hx
+          · exact .inl hx
+          · exact absurd rfl hxne
+          · exact .inr (.inr hx)
+
+/-- Lookup after inserting the same key, in a sorted map. -/
+theorem get?_insert_self {m : Map α β} (h : m.Sorted) (k : α) (v : β) :
+    (m.insert k v).get? k = some v :=
+  (get?_eq_some_iff (sorted_insert h k v)).2 (toList_insert h k v).1
+
+/-- Lookup after inserting a different key, in a sorted map. -/
+theorem get?_insert_other {m : Map α β} (h : m.Sorted) {k x : α} {v : β} (hx : x ≠ k) :
+    (m.insert k v).get? x = m.get? x := by
+  have hs := sorted_insert h k v
+  have hspec := toList_insert h k v
+  cases hg : m.get? x with
+  | none =>
+    have h1 : x ∉ (m.insert k v).keys := by
+      rw [mem_insert]
+      exact fun hh => hh.elim hx ((get?_eq_none_iff h).1 hg)
+    exact (get?_eq_none_iff hs).2 h1
+  | some w =>
+    have hm : (x, w) ∈ (m.insert k v).toList := hspec.2.2 x w ((get?_eq_some_iff h).1 hg) hx
+    exact (get?_eq_some_iff hs).2 hm
+
+theorem getD_insert_self {m : Map α β} (h : m.Sorted) (k : α) (v d : β) :
+    (m.insert k v).getD k d = v := by simp [getD, get?_insert_self h]
+
+theorem getD_insert_other {m : Map α β} (h : m.Sorted) {k x : α} {v : β} (d : β) (hx : x ≠ k) :
+    (m.insert k v).getD x d = m.getD x d := by simp [getD, get?_insert_other h hx]
 end Map
 
 /-! ## Sets -/
