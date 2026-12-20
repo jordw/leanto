@@ -2219,4 +2219,217 @@ theorem renNode_step {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         exact (renNode_onAppendReply hπ hWF_obs hnd_obs hpeers3_obs hsrc_mem_obs
           t i s).2 q
 
+
+/-! ## Well-formedness for the log machine -/
+
+/-- Well-formed states of `raftLog`: 3 nodes whose ids match their
+positions, each with peers the other two nodes and per-peer lists indexed
+by those peers; `mkSt` hash sums; `sent` the canonical (sorted,
+deduplicated) packet list with in-range endpoints; elections canonical
+with in-range leaders; counters within the `cfgLog` budgets; ghost lapses
+among the seven names the step can add. -/
+def raftLogGood (s : St) : Prop :=
+  s.nodes.length = 3 ∧
+  (∀ i n, s.nodes[i]? = some n → n.id = i ∧
+    n.peers = (List.range 3).filter (· != i) ∧
+    n.nextIndex.length = n.peers.length ∧ n.matchIndex.length = n.peers.length) ∧
+  s.nodesHash = (s.nodes.zipIdx).foldl (fun h p => h + mixHash (hash p.2) (hash p.1)) 0 ∧
+  s.sentHash = s.sent.foldl (fun h p => h + hash p) 0 ∧
+  s.sent = sortPacketsLog s.sent ∧
+  (∀ p ∈ s.sent, p.src < 3 ∧ p.dst < 3 ∧ p.src ≠ p.dst) ∧
+  s.elections = canonElections s.elections ∧
+  (∀ e ∈ s.elections, e.2 < 3) ∧
+  s.timeouts ≤ 2 ∧ s.heartbeats = 0 ∧ s.requests ≤ 1 ∧ s.restarts = 0 ∧
+  (∀ x ∈ s.lapses, x ∈ ["termMonotone", "voteStable", "leaderNeedsQuorum",
+    "leaderAppendOnly", "commitMonotone", "leaderCompleteness",
+    "grantRequiresUpToDate"])
+
+theorem sortPacketsLog_idem (l : List Packet) :
+    sortPacketsLog (sortPacketsLog l) = sortPacketsLog l :=
+  sortPacketsLog_eq_of_mem_iff (fun x => by simp only [mem_sortPacketsLog])
+
+theorem canonElections_idem (l : List (Nat × Nat)) :
+    canonElections (canonElections l) = canonElections l :=
+  canonElections_eq_of_mem_iff (fun x => by simp only [canonElections_mem])
+
+theorem raftLogGood_init : raftLogGood raftLog.init := by
+  refine ⟨by native_decide, ?_, by native_decide, by native_decide,
+    by native_decide, ?_, by native_decide, ?_, by native_decide,
+    by native_decide, by native_decide, by native_decide, ?_⟩
+  · intro i n hi
+    simp [raftLog, machineLog, ofExplore, State.init, mkSt] at hi
+    obtain ⟨hi3, hrange, hn⟩ := hi
+    have hi3eq : hi3 = i := by
+      have h := List.getElem?_eq_some_iff.mp hrange
+      obtain ⟨hlt, hge⟩ := h
+      rw [List.getElem_range] at hge
+      exact hge.symm
+    subst hn
+    subst hi3eq
+    refine ⟨rfl, rfl, by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
+  · intro p hp
+    have hnil : (raftLog.init).sent = [] := by native_decide
+    rw [hnil] at hp
+    exact (List.not_mem_nil hp).elim
+  · intro e he
+    have hnil : (raftLog.init).elections = [] := by native_decide
+    rw [hnil] at he
+    exact (List.not_mem_nil he).elim
+  · intro x hx
+    simp [raftLog, machineLog, ofExplore, mkSt] at hx
+
+theorem mapStLog_nodes_length (π : List Nat) (s : St) :
+    (mapStLog π s).nodes.length = s.nodes.length := by
+  simp [mapStLog, mkSt]
+
+theorem mapStLog_nodes_getElem? {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hlen : s.nodes.length = 3) {j : Nat} (hj : j < 3)
+    {nC : CNode} (hn : s.nodes[preLog π j]? = some nC) :
+    (mapStLog π s).nodes[j]? = some (mapNodeLog π nC) := by
+  have hpre3 : preLog π j < 3 := preLog_lt3 hπ hj
+  rw [List.getElem?_eq_some_iff]
+  refine ⟨by rw [mapStLog_nodes_length, hlen]; exact hj, ?_⟩
+  simp only [mapStLog, mkSt, List.getElem_map, List.getElem_range,
+    List.getD_eq_getElem?_getD, hn, Option.getD_some]
+
+theorem mem_mapStLog_nodes {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hlen : s.nodes.length = 3) {x : CNode} :
+    x ∈ (mapStLog π s).nodes ↔ ∃ n ∈ s.nodes, x = mapNodeLog π n := by
+  constructor
+  · intro hx
+    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hx
+    have hj3 : j < 3 := by
+      have hlen' : (mapStLog π s).nodes.length = 3 := by
+        rw [mapStLog_nodes_length, hlen]
+      exact hlen' ▸ (List.getElem?_eq_some_iff.mp hj).1
+    obtain ⟨nC, hnC⟩ : ∃ nC, s.nodes[preLog π j]? = some nC := by
+      have hpre3 : preLog π j < 3 := preLog_lt3 hπ hj3
+      exact ⟨s.nodes[preLog π j]'(by rw [hlen]; exact hpre3),
+        List.getElem?_eq_getElem _⟩
+    refine ⟨nC, List.mem_iff_getElem?.mpr ⟨preLog π j, hnC⟩, ?_⟩
+    have hget := mapStLog_nodes_getElem? hπ hlen hj3 hnC
+    rw [hget] at hj
+    injection hj with hj'
+    exact hj'.symm
+  · rintro ⟨n, hn, rfl⟩
+    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hn
+    have hj3 : j < 3 := hlen ▸ (List.getElem?_eq_some_iff.mp hj).1
+    have hget := mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hj3)
+      (by rw [preLog_imgLog hπ hj3]; exact hj)
+    exact List.mem_iff_getElem?.mpr ⟨imgLog π j, hget⟩
+
+theorem mem_mapStLog_sent {π : List Nat} {s : St} {x : Packet} :
+    x ∈ (mapStLog π s).sent ↔ ∃ p ∈ s.sent, x = mapPacketLog π p := by
+  show x ∈ sortPacketsLog (s.sent.map (mapPacketLog π)) ↔ _
+  rw [mem_sortPacketsLog, List.mem_map]
+  exact ⟨fun ⟨p, hp, h⟩ => ⟨p, hp, h.symm⟩, fun ⟨p, hp, h⟩ => ⟨p, hp, h.symm⟩⟩
+
+theorem mem_mapStLog_elections {π : List Nat} {s : St} {x : Nat × Nat} :
+    x ∈ (mapStLog π s).elections ↔
+      ∃ e ∈ s.elections, x = (e.1, imgLog π e.2) := by
+  show x ∈ canonElections (s.elections.map fun e => (e.1, imgLog π e.2)) ↔ _
+  rw [canonElections_mem]
+  constructor
+  · intro hx
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+    exact ⟨e, he, rfl⟩
+  · rintro ⟨e, he, rfl⟩
+    exact List.mem_map.mpr ⟨e, he, rfl⟩
+
+theorem raftLogGood_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) : raftLogGood (mapStLog π s) := by
+  obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds,
+    helec_canon, helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
+  refine ⟨by rw [mapStLog_nodes_length]; exact hlen, ?_,
+    by simp [mapStLog, mkSt],
+    by simp [mapStLog, mkSt],
+    (sortPacketsLog_idem _).symm,
+    ?_, (canonElections_idem _).symm, ?_,
+    htimeout, hheart, hreq, hrest, hlapses⟩
+  · intro j m hj
+    have hjlen : (mapStLog π s).nodes.length = 3 := by
+      rw [mapStLog_nodes_length]; exact hlen
+    have hj3 : j < 3 := hjlen ▸ (List.getElem?_eq_some_iff.mp hj).1
+    have hpre3 : preLog π j < 3 := preLog_lt3 hπ hj3
+    obtain ⟨nC, hnC⟩ : ∃ nC, s.nodes[preLog π j]? = some nC :=
+      ⟨s.nodes[preLog π j]'(by rw [hlen]; exact hpre3), List.getElem?_eq_getElem _⟩
+    have hget := mapStLog_nodes_getElem? hπ hlen hj3 hnC
+    rw [hget] at hj
+    injection hj with hj'
+    subst hj'
+    obtain ⟨hid, hpeers, hlen_next, hlen_match⟩ :=
+      hnodes (preLog π j) nC hnC
+    refine ⟨by simp [mapNodeLog, hid, imgLog_preLog hπ hj3],
+      by rw [mapNodeLog_peers_of_good hπ (by rw [hid]; exact hpre3) (by rw [hid]; exact hpeers), hid,
+        imgLog_preLog hπ hj3],
+      by simp [mapNodeLog, hlen_next, mapNodeLog_peers_length],
+      by simp [mapNodeLog, hlen_match, mapNodeLog_peers_length]⟩
+  · intro p hp
+    rw [mem_mapStLog_sent] at hp
+    obtain ⟨p0, hp0, rfl⟩ := hp
+    obtain ⟨h1, h2, h3⟩ := hsent_bounds p0 hp0
+    refine ⟨imgLog_lt3 hπ h1, imgLog_lt3 hπ h2, fun hh => h3 ?_⟩
+    exact imgLog_injective hπ hh
+  · intro e he
+    rw [mem_mapStLog_elections] at he
+    obtain ⟨e0, he0, rfl⟩ := he
+    exact imgLog_lt3 hπ (helec_bounds e0 he0)
+
+
+/-! ## Preservation of well-formedness -/
+
+theorem lapsesOf_subset {n n' : Node} {x : String} (hx : x ∈ lapsesOf n n') :
+    x ∈ ["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly",
+      "commitMonotone"] := by
+  by_cases h1 : n.currentTerm ≤ n'.currentTerm <;>
+  by_cases h2 : (n'.currentTerm == n.currentTerm) = true <;>
+  by_cases h3 : (n.role != Role.leader && n'.role == Role.leader &&
+    n'.votes.length < quorum n') = true <;>
+  by_cases h4 : (n.role == Role.leader && n'.role == Role.leader &&
+    !(n.log.toList.isPrefixOf n'.log.toList)) = true <;>
+  by_cases h5 : n.commitIndex ≤ n'.commitIndex <;>
+  cases hv : n.votedFor with
+  | none => simp_all [lapsesOf] <;> grind
+  | some c =>
+    by_cases h6 : (n'.votedFor == some c) = true <;> simp_all [lapsesOf] <;> grind
+
+theorem grantLapseLog_eq {n : Node} {out : List Packet} {ev : Ev} {x : String}
+    (hx : x ∈ grantLapseLog n out ev) : x = "grantRequiresUpToDate" := by
+  cases ev with
+  | timeout i => simp [grantLapseLog] at hx
+  | heartbeat i => simp [grantLapseLog] at hx
+  | request i cmd => simp [grantLapseLog] at hx
+  | restart i => simp [grantLapseLog] at hx
+  | deliver p =>
+    obtain ⟨ps, pd, msg⟩ := p
+    cases msg with
+    | requestVote t li lt =>
+      simp only [grantLapseLog] at hx
+      split at hx
+      · simp at hx
+        exact hx
+      · simp at hx
+    | vote t g => simp [grantLapseLog] at hx
+    | appendEntries t pi pt es c => simp [grantLapseLog] at hx
+    | appendReply t s i => simp [grantLapseLog] at hx
+
+theorem completenessLapseLog_eq {s : St} {n n' : Node} {x : String}
+    (hx : x ∈ completenessLapseLog s n n') : x = "leaderCompleteness" := by
+  by_cases hcond : (n'.role == Role.leader &&
+      (n.role != Role.leader || n.currentTerm != n'.currentTerm) &&
+      !(s.nodes.all fun b => isPrefix (committedC b) n'.log)) = true
+  · simp only [completenessLapseLog, hcond, ↓reduceIte, List.mem_singleton] at hx
+    exact hx
+  · have hcondf : (n'.role == Role.leader &&
+        (n.role != Role.leader || n.currentTerm != n'.currentTerm) &&
+        !(s.nodes.all fun b => isPrefix (committedC b) n'.log)) = false :=
+      bool_eq_false_of_not hcond
+    simp only [completenessLapseLog, hcondf, Bool.false_eq_true, ↓reduceIte] at hx
+    simp at hx
+
+theorem cfgLog_timeouts : cfgLog.timeouts = 2 := rfl
+theorem cfgLog_heartbeats : cfgLog.heartbeats = 0 := rfl
+theorem cfgLog_requests : cfgLog.requests = 1 := rfl
+theorem cfgLog_restarts : cfgLog.restarts = 0 := rfl
+
 end Examples.RaftLogSymmetry
