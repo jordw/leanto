@@ -29,6 +29,10 @@ grep -q 'symBuggy: FAIL invariant "atMostOneCritical"' "$d/cli.txt" || bad "symB
 grep -q 'symBuggy: mutant of Fixtures.MachineSym.symGood: FAILS as expected' "$d/cli.txt" || bad "symBuggy mutant verdict missing"
 grep -q 'symWrong: FAIL symmetry audit' "$d/cli.txt" || bad "symWrong was not caught by the audit"
 grep -q 'symLive: REFUSED' "$d/cli.txt" || bad "symLive was not refused"
+# Exit is 1 for symWrong/symLive above, which would mask a bad-theorem
+# report; assert none is printed (the only native_decide left is the
+# symGood quotient certificate).
+if grep -q "depends on" "$d/cli.txt"; then bad "untrusted theorem reported (depends on ...)"; cat "$d/cli.txt"; fi
 # Reduced against plain, from Lean's own line.
 read -r red plain < <(sed -n 's/^good reduced=\([0-9]*\) plain=\([0-9]*\) .*$/\1 \2/p' "$d/lean.txt")
 [ -n "${red:-}" ] || bad "no counts line from Lean"

@@ -31,10 +31,12 @@ Machines (all bounded models, every result about those bounds only):
 * `paxosTwoProposers`: 2 nodes, 2 proposers, no timeouts; every invariant of
   `PaxosMachine`, `agreement` among them, with both proposers live. 49696
   states; not tagged, as `leanto check` takes minutes on it: tag it to run it.
-* `paxosTwoProposersOwnValue` (tagged): the same bounds with the "own value" mutant
+* `paxosTwoProposersOwnValue` (`@[leanto_mutant]` of `paxosTwoProposers`): the
+  same bounds with the "own value" mutant
   (`Examples.Explore.PaxosMutant.stepOwnValue`: the proposer ignores the
   highest accepted value in the promises) and only `agreement` as invariant:
-  it must fail, which is what makes the passing run above mean something.
+  it must fail `agreement`, which is what makes the passing run above mean
+  something.
 -/
 
 namespace Examples.PaxosSymmetric
@@ -709,7 +711,7 @@ def paxosTwoProposers : Machine St Ev :=
 
 /-- The same bounds with the proposer ignoring the highest accepted value
 (`stepOwnValue`): `agreement` must fail. -/
-@[leanto_machine] def paxosTwoProposersOwnValue : Machine St Ev :=
+@[leanto_mutant (of := paxosTwoProposers) (fails := "agreement")] def paxosTwoProposersOwnValue : Machine St Ev :=
   machineOf cfg22 Examples.Explore.PaxosMutant.stepOwnValue [⟨"agreement", agreementInv⟩] false
 
 /-- 3 nodes, 2 proposers, no timeouts (not tagged: its state space is far
@@ -718,277 +720,41 @@ reduction. -/
 def paxosThreeTwo : Machine St Ev :=
   machineOf cfg32 Examples.Paxos.step (invariantsOf cfg32) true
 
-/-! ## The symmetry, proved for `paxosSym31` on reachable states
+/-! ## The symmetry, proved analytically; not a symmetry off reachable states
 
-The permutations of the acceptor-only nodes (here: swapping nodes 1 and 2,
-proposer 0 fixed) commute with `paxosSym31`'s step, preserve its invariants
-and `settled` (timeouts, which `mapSt` does not touch), and `canonOf` picks
-the same representative throughout each orbit. That is
-`Machine.IsSymmetryOn` with `Good := Reachable`, proved below.
+The permutations of the acceptor-only nodes commute with the step, preserve
+the invariants and `settled`, and `canonOf` picks the same representative
+throughout each orbit, on well-formed states. That is
+`Machine.IsSymmetryOn` with `Good := WF cfg`, proved for general bounds at
+the end of this file (`paxosSym_symmetry`, instantiated as
+`paxosSym31_symmetry` / `paxosSym41_symmetry`); the earlier enumeration of
+the plain machine's visited states has been removed as redundant now that
+the analytic proof covers every bound, `paxosSym41` included.
 
-The obligations are discharged over the plain machine's visited set
-(`paxosPlain31.bfs.visitedList`, 6226 states): `sym31Checks` is one decidable
-check of every obligation at every visited state, discharged once by
-`native_decide` (compiler-trusted, like the machine certificates). Every
-reachable state is in that list (`checkCertificate_sound` applied to
-`paxosPlain31_checkCert`), so the
-checks cover every `Good` state; nothing is assumed from the runtime audit.
-(This enumeration is the cross-check; the analytic proof that replaces
-it is at the end of this file.)
-
-The unrestricted `Machine.IsSymmetry (canonOf (group cfg31))` is false, and
-`paxosSym31_not_isSymmetry` proves it: the ill-formed state `bad31` (an
-acceptor that accepted ballot `1.1` under promise `1.2`) satisfies every
-invariant, but its canonical form `mapSt [0,2,1] bad31` breaks
-`acceptedWithinPromise` (the swap reverses the two ballots), so `inv_iff`
+The unrestricted `Machine.IsSymmetry (canonOf (group cfg31))` is false in
+general: an ill-formed state with an acceptor that accepted ballot `1.1`
+under promise `1.2` satisfies every invariant, but swapping nodes 1 and 2
+reverses the two ballots and breaks `acceptedWithinPromise`, so `inv_iff`
 cannot hold for the pair `canon` itself relates. Ballots naming acceptors
-never occur in reachable states, which is exactly the restriction.
+never occur in reachable (well-formed) states, which is exactly the
+restriction to `WF` above. (The earlier `native_decide` proof of this on
+that one state has been removed with the enumeration: nothing downstream
+used it, and the analytic `IsSymmetryOn WF` proof is the statement the
+invariants theorem uses.)
 
-The end-to-end statement is then `paxosSym31_invariants`: the quotient
-certificate (`paxosSym31_certifiedBy`, by `native_decide`) plus this symmetry
-proof give every invariant on every reachable state of the bounded model,
-with no `symAudit` assumption. This enumeration proves only
-`paxosSym31`; the analytic proof below covers every bound, `paxosSym41`
-included.
+The end-to-end statements are `paxosSym31_invariants` and
+`paxosSym41_invariants` at the end of this file: the quotient certificate
+(`paxosSym31_certifiedBy`, a machine-certificate `native_decide`) plus the
+analytic symmetry give every invariant on every reachable state of the
+bounded model, with no `symAudit` assumption. -/
 
-This enumeration is kept only as a cross-check. The proof used for
-`paxosSym31_invariants` below is the analytic one at the end of this
-file (`paxosSym_symmetry`, for general bounds on the well-formedness
-predicate `WF`), which also covers `paxosSym41`. -/
-
--- Decidable equality for events (their fields have it), giving the lawful
--- `BEq` the list-membership lemmas need.
+-- Decidable equality for events (their fields have it).
 deriving instance DecidableEq for Ev
-
-/-- The finite checks behind `paxosSym31`'s symmetry: at every state of the
-plain machine's visited set and for every acceptor permutation, the
-permuted step matches, invariants and canonical form are unchanged, the
-canonical form is in the orbit, the identity permutation and the swap's
-involution hold; plus the initial state and the input list are fixed. -/
-def sym31Checks : Bool :=
-  ((group cfg31).all fun π => (mapSt π paxosPlain31.init == paxosPlain31.init) &&
-    ((inputs cfg31).all fun i => (inputs cfg31).any fun j => decide (j = mapEv π i))) &&
-  (paxosPlain31.bfs.visitedList.all fun s =>
-    (((group cfg31).map fun π => mapSt π s).contains (canonOf (group cfg31) s)) &&
-    (mapSt [0, 2, 1] (mapSt [0, 2, 1] s) == s) &&
-    (mapSt [0, 1, 2] s == s) &&
-    ((group cfg31).all fun π =>
-      (paxosSym31.invariantsHold (mapSt π s) == paxosSym31.invariantsHold s) &&
-      (canonOf (group cfg31) (mapSt π s) == canonOf (group cfg31) s) &&
-      ((inputs cfg31).all fun i =>
-        stepSt cfg31 Examples.Paxos.step (mapSt π s) (mapEv π i) ==
-          (stepSt cfg31 Examples.Paxos.step s i).map (mapSt π))))
-
-/-- `sym31Checks`, discharged by `native_decide` (compiler-trusted). -/
-theorem sym31Checks_true : sym31Checks = true := by native_decide
-
-/-- The components of `sym31Checks` at one visited state and permutation:
-the invariant check, the canonical-form check and the step check. -/
-theorem sym31_component {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList)
-    {π : List Nat} (hπ : π ∈ group cfg31) :
-    (paxosSym31.invariantsHold (mapSt π s) == paxosSym31.invariantsHold s) = true ∧
-    (canonOf (group cfg31) (mapSt π s) == canonOf (group cfg31) s) = true ∧
-    (inputs cfg31).all (fun i =>
-      stepSt cfg31 Examples.Paxos.step (mapSt π s) (mapEv π i) ==
-        (stepSt cfg31 Examples.Paxos.step s i).map (mapSt π)) = true := by
-  have h := sym31Checks_true
-  simp only [sym31Checks, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨-, hstates⟩ := h
-  have hπ' := (hstates s hs).2 π hπ
-  exact ⟨hπ'.1.1, hπ'.1.2, List.all_eq_true.mpr hπ'.2⟩
-
-/-- The step commutes with `mapSt π` at every visited state (hence every
-reachable state), on every input. -/
-theorem sym31_step_comm {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList)
-    {π : List Nat} (hπ : π ∈ group cfg31) {i : Ev} (hi : i ∈ inputs cfg31) :
-    stepSt cfg31 Examples.Paxos.step (mapSt π s) (mapEv π i) =
-      (stepSt cfg31 Examples.Paxos.step s i).map (mapSt π) :=
-  eq_of_beq (List.all_eq_true.mp (sym31_component hs hπ).2.2 i hi)
-
-/-- The invariants do not tell `s` and `mapSt π s` apart, at visited `s`. -/
-theorem sym31_inv_hold {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList)
-    {π : List Nat} (hπ : π ∈ group cfg31) :
-    paxosSym31.invariantsHold (mapSt π s) = paxosSym31.invariantsHold s :=
-  beq_iff_eq.mp (sym31_component hs hπ).1
-
-/-- `canonOf` is unchanged by `mapSt π`, at visited `s`. -/
-theorem sym31_canon_inv {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList)
-    {π : List Nat} (hπ : π ∈ group cfg31) :
-    canonOf (group cfg31) (mapSt π s) = canonOf (group cfg31) s :=
-  eq_of_beq (sym31_component hs hπ).2.1
-
-/-- `canonOf s` is in the orbit of `s`, at visited `s`. -/
-theorem sym31_canon_orbit {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList) :
-    ∃ π ∈ group cfg31, mapSt π s = canonOf (group cfg31) s := by
-  have h := sym31Checks_true
-  simp only [sym31Checks, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨-, hstates⟩ := h
-  obtain ⟨⟨⟨horbit, -⟩, -⟩, -⟩ := hstates s hs
-  have hmem := List.contains_iff_mem.mp horbit
-  simp only [List.mem_map] at hmem
-  obtain ⟨π, hπ, hπeq⟩ := hmem
-  exact ⟨π, hπ, hπeq⟩
-
-/-- The swap is an involution and the identity permutation is the identity,
-at visited states. -/
-theorem sym31_map_invol {s : St} (hs : s ∈ paxosPlain31.bfs.visitedList) :
-    mapSt [0, 2, 1] (mapSt [0, 2, 1] s) = s ∧ mapSt [0, 1, 2] s = s := by
-  have h := sym31Checks_true
-  simp only [sym31Checks, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨-, hstates⟩ := h
-  obtain ⟨⟨⟨-, hinv⟩, hid⟩, -⟩ := hstates s hs
-  exact ⟨eq_of_beq hinv, eq_of_beq hid⟩
-
-/-- Every acceptor permutation fixes the initial state and closes the
-input list. -/
-theorem sym31_init_map {π : List Nat} (hπ : π ∈ group cfg31) :
-    mapSt π paxosPlain31.init = paxosPlain31.init ∧
-    ∀ i ∈ inputs cfg31, mapEv π i ∈ inputs cfg31 := by
-  have h := sym31Checks_true
-  simp only [sym31Checks, Bool.and_eq_true, List.all_eq_true] at h
-  obtain ⟨hgs, -⟩ := h
-  have hπ' := hgs π hπ
-  refine ⟨eq_of_beq hπ'.1, fun i hi => ?_⟩
-  obtain ⟨j, hj, hjeq⟩ := List.any_eq_true.mp (hπ'.2 i hi)
-  exact of_decide_eq_true hjeq ▸ hj
-
-/-- The only acceptor permutations of `cfg31` are the identity and the swap. -/
-theorem group_cfg31_cases {π : List Nat} (hπ : π ∈ group cfg31) :
-    π = [0, 1, 2] ∨ π = [0, 2, 1] := by
-  have h : ∀ π ∈ group cfg31, π = [0, 1, 2] ∨ π = [0, 2, 1] := by native_decide
-  exact h π hπ
-
-/-- `paxosSym31` and `paxosPlain31` differ only in `canon`/`symAudit`, which
-`Reachable` does not read. -/
-theorem reachable_sym31 {s : St} :
-    paxosSym31.Reachable s ↔ paxosPlain31.Reachable s := by
-  constructor <;> intro hr <;> induction hr with
-  | init => exact Machine.Reachable.init
-  | step _ hi hstep ih => exact Machine.Reachable.step ih hi hstep
-
-/-- The plain machine's visited list passes the certificate check
-(`native_decide`, compiler-trusted like every machine certificate here).
-Stated directly as `checkCertificate` (`certified` now uses the hash-set
-variant, whose equality with this check needs the hash instances). -/
-theorem paxosPlain31_checkCert :
-    paxosPlain31.checkCertificate paxosPlain31.bfs.visitedList = true := by
-  native_decide
-
-/-- Every reachable state is in the plain machine's visited list. -/
-theorem mem_visited_of_reachable {s : St} (hs : paxosPlain31.Reachable s) :
-    s ∈ paxosPlain31.bfs.visitedList :=
-  (paxosPlain31.checkCertificate_sound paxosPlain31_checkCert hs).1
-
-/-- Permuting a reachable state by an acceptor permutation stays reachable
-(induction on reachability, using the checked commutation). -/
-theorem reachable_mapSt31 {π : List Nat} (hπ : π ∈ group cfg31) {s : St}
-    (hs : paxosPlain31.Reachable s) : paxosPlain31.Reachable (mapSt π s) := by
-  induction hs with
-  | init =>
-    rw [(sym31_init_map hπ).1]
-    exact Machine.Reachable.init
-  | @step s s' i hs hi hstep ih =>
-    have hstep' : stepSt cfg31 Examples.Paxos.step s i = some s' := hstep
-    have heq : stepSt cfg31 Examples.Paxos.step (mapSt π s) (mapEv π i) =
-        some (mapSt π s') := by
-      rw [sym31_step_comm (mem_visited_of_reachable hs) hπ hi, hstep']
-      rfl
-    exact Machine.Reachable.step ih ((sym31_init_map hπ).2 i hi) heq
-
-/-- Related states for `paxosSym31`'s symmetry on reachable states. -/
-def sym31Rel (s t : St) : Prop :=
-  ∃ π ∈ group cfg31, t = mapSt π s ∧
-    paxosSym31.Reachable s ∧ paxosSym31.Reachable t
-
-/-- `canonOf (group cfg31)` is a symmetry of `paxosSym31` on reachable
-states. -/
-def paxosSym31_symmetry_enum :
-    paxosSym31.IsSymmetryOn paxosSym31.Reachable (canonOf (group cfg31)) where
-  rel := sym31Rel
-  good_rel := by
-    rintro s t ⟨π, -, -, hs, ht⟩
-    exact ⟨hs, ht⟩
-  rel_symm := by
-    rintro s t ⟨π, hπ, rfl, hs, ht⟩
-    have hmem := mem_visited_of_reachable (reachable_sym31.mp hs)
-    obtain ⟨hinv, hid⟩ := sym31_map_invol hmem
-    refine ⟨π, hπ, ?_, ht, hs⟩
-    cases group_cfg31_cases hπ with
-    | inl h => subst h; rw [hid]; exact hid.symm
-    | inr h => subst h; exact hinv.symm
-  canon_rel := by
-    intro s hs
-    obtain ⟨π, hπ, hπeq⟩ :=
-      sym31_canon_orbit (mem_visited_of_reachable (reachable_sym31.mp hs))
-    refine ⟨π, hπ, hπeq.symm, hs, ?_⟩
-    rw [← hπeq]
-    exact reachable_sym31.mpr (reachable_mapSt31 hπ (reachable_sym31.mp hs))
-  canon_eq := by
-    rintro s t ⟨π, hπ, rfl, hs, -⟩
-    exact (sym31_canon_inv (mem_visited_of_reachable (reachable_sym31.mp hs)) hπ).symm
-  inv_iff := by
-    rintro s t ⟨π, hπ, rfl, hs, -⟩
-    have hhold := sym31_inv_hold (mem_visited_of_reachable (reachable_sym31.mp hs)) hπ
-    rw [← paxosSym31.invariantsHold_eq_true, ← paxosSym31.invariantsHold_eq_true, hhold]
-  settled_eq := by
-    rintro s t ⟨π, -, rfl, -, -⟩
-    rfl
-  sim := by
-    rintro s t s' i ⟨π, hπ, rfl, hs, -⟩ hi hstep
-    have hstep' : stepSt cfg31 Examples.Paxos.step s i = some s' := hstep
-    have heq : stepSt cfg31 Examples.Paxos.step (mapSt π s) (mapEv π i) =
-        some (mapSt π s') := by
-      rw [sym31_step_comm (mem_visited_of_reachable (reachable_sym31.mp hs)) hπ hi, hstep']
-      rfl
-    refine ⟨mapEv π i, (sym31_init_map hπ).2 i hi, mapSt π s', heq, π, hπ, rfl, ?_, ?_⟩
-    · exact Machine.Reachable.step hs hi hstep
-    · exact reachable_sym31.mpr
-        (reachable_mapSt31 hπ (reachable_sym31.mp (Machine.Reachable.step hs hi hstep)))
-  good_init := Machine.Reachable.init
-  good_step := fun hs hi hstep => Machine.Reachable.step hs hi hstep
-
-/-- An ill-formed state: node 2 accepted ballot `1.1` while promising `1.2`.
-Every invariant holds of it, but swapping nodes 1 and 2 breaks
-`acceptedWithinPromise`. -/
-def bad31 : St :=
-  mkSt [Node.init 0 [0, 1, 2], Node.init 1 [0, 1, 2],
-    { Node.init 2 [0, 1, 2] with promised := some ⟨1, 2⟩, accepted := some (⟨1, 1⟩, "v0") }]
-    [] 0 []
-
-/-- The unrestricted statement is false: `canonOf` relates `bad31` to
-`mapSt [0,2,1] bad31`, and `acceptedWithinPromise` differs between them, so
-`inv_iff` cannot hold. This is the lemma that blocks
-`Machine.IsSymmetry` itself for this machine. -/
-theorem paxosSym31_not_isSymmetry :
-    paxosSym31.IsSymmetry (canonOf (group cfg31)) → False := by
-  intro S
-  have hcanon : canonOf (group cfg31) bad31 = mapSt [0, 2, 1] bad31 := by native_decide
-  have hall_bad : paxosSym31.AllInvariants bad31 :=
-    paxosSym31.invariantsHold_eq_true.mp (by native_decide)
-  have hall_map : ¬ paxosSym31.AllInvariants (mapSt [0, 2, 1] bad31) := by
-    intro hbad
-    have hb : paxosSym31.invariantsHold (mapSt [0, 2, 1] bad31) = true :=
-      paxosSym31.invariantsHold_eq_true.mpr hbad
-    have hfalse : paxosSym31.invariantsHold (mapSt [0, 2, 1] bad31) = false := by
-      native_decide
-    rw [hfalse] at hb
-    exact Bool.false_ne_true hb
-  have h := S.inv_iff (S.canon_rel bad31)
-  rw [hcanon] at h
-  exact hall_map (h.mp hall_bad)
 
 /-- The quotient machine's certificate, discharged by `native_decide`
 (compiler-trusted, like every machine certificate here). -/
 theorem paxosSym31_certifiedBy :
     paxosSym31.certifiedBy (canonOf (group cfg31)) = true := by native_decide
-
-/-- Every invariant holds on every reachable state of `paxosSym31`'s bounded
-model (3 nodes, 1 proposer, 0 timeouts; inputs from `paxosSym31.inputs`
-only): the quotient certificate plus the proved symmetry, with no runtime
-audit. -/
-theorem paxosSym31_invariants_enum {s : St} (hr : paxosSym31.Reachable s) :
-    paxosSym31.AllInvariants s :=
-  paxosSym31.invariant_of_certifiedBy_on paxosSym31_symmetry_enum paxosSym31_certifiedBy hr
 
 /-! ## Permutations of node ids -/
 
@@ -1445,9 +1211,9 @@ def nodeWF (cfg : Cfg) (j : Nat) (n : Node) : Prop :=
 /-- Well-formedness for the symmetry: node ids match positions, peers are
 the full range, packets are within bounds carrying proposer ballots, and
 the state is in canonical (`mkSt`/`canonPackets`) form. `mapNode` leaves
-`peers` alone, so `peers = range nodes` is essential (the `bad31`
-counterexample to the unrestricted statement has acceptor ballots, which
-the ballot conditions exclude). -/
+`peers` alone, so `peers = range nodes` is essential (the counterexample
+to the unrestricted statement has acceptor ballots, which the ballot
+conditions exclude). -/
 def WF (cfg : Cfg) (s : St) : Prop :=
   s.nodes.length = cfg.nodes ∧
   (∀ j n, s.nodes[j]? = some n → nodeWF cfg j n) ∧
@@ -4369,9 +4135,8 @@ def paxosSym_symmetry (cfg : Cfg) (hPN : cfg.proposers ≤ cfg.nodes) :
 /-! ## The analytic symmetry for `paxosSym31` and `paxosSym41`
 
 `paxosSym_symmetry` above proves the symmetry for every table of bounds
-on `WF cfg`. Instantiated at 3/1 it gives `paxosSym31_symmetry` below,
-replacing the enumeration over the plain machine's visited states (kept
-above as `paxosSym31_symmetry_enum`, a cross-check). At 4/1 the same
+on `WF cfg`. Instantiated at 3/1 it gives `paxosSym31_symmetry` below.
+At 4/1 the same
 proof applies (`paxosSym41_symmetry`); its quotient certificate is not
 discharged by `native_decide` here - the compiled `leanto check` run
 over the reduced machine is the check that scales to it. -/
