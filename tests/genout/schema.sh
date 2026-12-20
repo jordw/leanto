@@ -7,6 +7,10 @@
 # expected file (bin/test --update rewrites it; review that diff by hand).
 # HostTwins (a generic type at two instantiations, and Leanto.Step at one)
 # checks the per-instantiation `codecs` list (schema_codecs_check.py).
+# CodecClash (ordinary types TrailNat/TrailListNat/TrailOfNat beside Trail at
+# Nat and at List Nat) checks that no codec name is attached to the wrong
+# type and that the one remaining clash is refused by name
+# (codec_clash_check.py, and the gen log line grepped below).
 # Every name in every schema must be defined by the generated code, for
 # Names (types named like built-ins, generated --no-codecs, so no `codec`
 # keys) and SchemaNames (reserved-word fields and a parameter) too. For
@@ -17,7 +21,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.SchemaNames Small.Fixtures.HostTwins)
+(cd /work/dev && lake build -q Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.SchemaNames Small.Fixtures.HostTwins Small.Fixtures.CodecClash)
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s/%s ' "$l" "$2" "$l"; done; }
 step "gen Pricing in all six languages with --emit-schema"
@@ -39,6 +43,13 @@ leanto gen Small.Fixtures.HostTwins $(to x "$d/hosttwins") --emit-schema "$d/hos
   { cat "$d/hosttwins.log"; exit 1; }
 step "the HostTwins schema carries both Trail instantiations' codecs and Step's single codec"
 python /work/tests/genout/schema_codecs_check.py "$d/hosttwins.json" "$d/hosttwins"
+step "gen CodecClash in all six languages with --emit-schema (codec names that would clash)"
+leanto gen Small.Fixtures.CodecClash $(to x "$d/codecclash") --emit-schema "$d/codecclash.json" > "$d/codecclash.log" 2>&1 ||
+  { cat "$d/codecclash.log"; exit 1; }
+grep -qF 'leanto: no JSON functions for Small.Fixtures.CodecClash.Trail Nat: encodeTrailOfNat already taken by Small.Fixtures.CodecClash.TrailOfNat' "$d/codecclash.log" ||
+  { echo "FAIL: the CodecClash log does not refuse Trail Nat naming both types"; cat "$d/codecclash.log"; exit 1; }
+step "the CodecClash schema attaches no codec to the wrong type"
+python /work/tests/genout/codec_clash_check.py "$d/codecclash.json" "$d/codecclash"
 step "a gen-cache hit still writes the schema, unchanged"
 leanto gen Small.Fixtures.Pricing $(to x "$d/pricing2") --emit-schema "$d/pricing2.json" > "$d/pricing2.log" 2>&1 ||
   { cat "$d/pricing2.log"; exit 1; }
