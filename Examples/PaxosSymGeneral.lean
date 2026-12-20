@@ -2451,3 +2451,83 @@ theorem step_nodeWF {cfg : Cfg} {j : Nat} (hj : j < cfg.nodes) {n : Node}
           simp at hw
       · intro q hq
         simp at hq
+
+theorem all_congr_mem {α : Type} {f g : α → Bool} {l : List α}
+    (h : ∀ x ∈ l, f x = g x) : l.all f = l.all g := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.all_cons, h x (List.mem_cons_self),
+      ih (fun y hy => h y (List.mem_cons_of_mem x hy))]
+
+theorem any_congr_mem {α : Type} {f g : α → Bool} {l : List α}
+    (h : ∀ x ∈ l, f x = g x) : l.any f = l.any g := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.any_cons, h x (List.mem_cons_self),
+      ih (fun y hy => h y (List.mem_cons_of_mem x hy))]
+
+theorem acceptedWithin_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {n : Node}
+    (hprom : ∀ b, n.promised = some b → b.node < cfg.proposers)
+    (hacc : ∀ b v, n.accepted = some (b, v) → b.node < cfg.proposers) :
+    acceptedWithin (mapNode π n) = acceptedWithin n := by
+  cases hp : n.promised with
+  | none =>
+    cases ha : n.accepted with
+    | none => simp [acceptedWithin, mapNode, hp, ha, mapAcc]
+    | some a =>
+      obtain ⟨b, v⟩ := a
+      simp [acceptedWithin, mapNode, hp, ha, mapAcc, mapBallot_fix hπ (hacc b v ha)]
+  | some pr =>
+    have hprP : pr.node < cfg.proposers := hprom pr hp
+    cases ha : n.accepted with
+    | none => simp [acceptedWithin, mapNode, hp, ha, mapAcc]
+    | some a =>
+      obtain ⟨b, v⟩ := a
+      have hbP : b.node < cfg.proposers := hacc b v ha
+      simp [acceptedWithin, mapNode, hp, ha, mapAcc, mapBallot_fix hπ hbP,
+        mapBallot_fix hπ hprP]
+
+theorem pickHighestOk_mapPromises {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {l : List (NodeId × Option (Ballot × Value))}
+    (hl : ∀ e ∈ l, ∀ b v, e.2 = some (b, v) → b.node < cfg.proposers)
+    (own v : Value) :
+    pickHighestOk own v (l.map (fun e => (img π e.1, mapAcc π e.2))) =
+    pickHighestOk own v l := by
+  have hall : ∀ (f : Option (Ballot × Value) → Bool),
+      (∀ e ∈ l, f (mapAcc π e.2) = f e.2) →
+      (l.map (fun e => (img π e.1, mapAcc π e.2))).all (fun e => f e.2) =
+      l.all (fun e => f e.2) := by
+    intro f hf
+    rw [List.all_map]
+    exact all_congr_mem (fun e he => hf e he)
+  unfold pickHighestOk
+  rw [hall (fun a => a.isNone) (fun e _ => by cases e.2 <;> simp [mapAcc])]
+  congr 1
+  rw [List.any_map]
+  apply any_congr_mem
+  intro e he
+  obtain ⟨src, acc⟩ := e
+  cases acc with
+  | none => simp [mapAcc]
+  | some a =>
+    obtain ⟨b1, w⟩ := a
+    have hb1P : b1.node < cfg.proposers := hl (src, some (b1, w)) he b1 w rfl
+    have hacc1 : mapAcc π (some (b1, w)) = some (b1, w) := by
+      simp [mapAcc, mapBallot_fix hπ hb1P]
+    have hInner : (l.map (fun e => (img π e.1, mapAcc π e.2))).all
+          (fun q => match q.2 with | some (b', _) => b'.le b1 | none => true) =
+        l.all (fun q => match q.2 with | some (b', _) => b'.le b1 | none => true) :=
+      hall (fun a => match a with | some (b', _) => b'.le b1 | none => true) (by
+        intro e' he'
+        cases h2 : e'.2 with
+        | none => simp [mapAcc, h2]
+        | some a' =>
+          obtain ⟨b2, w2⟩ := a'
+          have hb2P : b2.node < cfg.proposers := hl e' he' b2 w2 (by rw [h2])
+          simp [mapAcc, h2, mapBallot_fix hπ hb2P])
+    simp only [Function.comp_apply]
+    rw [hacc1]
+    dsimp only
+    exact congrArg (fun x => (w == v) && x) hInner
