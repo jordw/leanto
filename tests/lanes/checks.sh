@@ -15,12 +15,16 @@ step "machines: leanto check exit codes and traces (tests/machine/run.sh)"
 bash tests/machine/run.sh "$S"
 step "machines: Raft leader election, 3 nodes, 2 timeouts (tests/machine/raft.sh)"
 bash tests/machine/raft.sh
+step "machines: Raft leader-election liveness under per-packet fairness (tests/machine/raftlive.sh)"
+bash tests/machine/raftlive.sh
 step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/paxos.sh)"
 bash tests/machine/paxos.sh
 step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
 bash tests/machine/live.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
 bash tests/machine/bound.sh
+step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
+bash tests/machine/boundmore.sh
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

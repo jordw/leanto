@@ -151,6 +151,8 @@ fails with `go0` disabled on the cycle); `tests/machine/live.sh` compares
    Decided: keep stuttering only where no input is enabled.
 2. `atBound` and an `INCONCLUSIVE` exit code (above), or leave it to guards.
    Decided: `atBound` as above, `INCONCLUSIVE (bound)`, exit 3.
-3. A liveness failure prints only itself; on success the OK line comes first.
+3. A liveness failure prints only itself (preceded by any earlier
+   properties' `INCONCLUSIVE (bound)` reports, so neither is lost);
+   on success the OK line comes first.
 4. `checkLasso` cannot check a step's input is in `inputs` (no `BEq ι`
    required). Require it? 5. Only the first failing property is reported.
