@@ -12,18 +12,19 @@
 # first lake processes rewrite the manifest, and another reading it
 # mid-rewrite dies with "missing key: 'version'". That made this step
 # flaky in slow.yml while passing locally, where the build lane has
-# already settled the manifest. Touching dev/lakefile.toml below puts
-# the manifest in that stale state on every run, so the step is
-# exercised deterministically; the binary itself reads the manifest
-# tolerantly (Leanto/Host.lean's packageDirs) and shares only the
-# gen cache, whose writes are temp-file-plus-rename.
+# already settled the manifest. The binary itself reads the manifest
+# tolerantly (Leanto/Host.lean's packageDirs) and shares only the gen
+# cache, whose writes are temp-file-plus-rename. The stale-manifest
+# state is exercised deterministically by tests/site/stale-manifest.sh
+# (run by the build lane, alone, before the parallel lanes start:
+# making the manifest stale here would re-expose sibling lanes'
+# lake processes to the same rewrite race).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 bin="$root/.lake/build/bin/leanto"
 [ -x "$bin" ] || { echo "site: $bin missing (the build lane builds leanto first)" >&2; exit 1; }
 out="${1:?usage: parallel-gen.sh <outdir>}"
 mods="Cart Raft Paxos ORSet FeatureFlags Money Validators Semver"
-touch "$root/dev/lakefile.toml"
 rm -rf "$out"; mkdir -p "$out/parts" "$out/ts/Examples"
 for m in $mods; do
   ( "$root/bin/slot" sh -c "cd '$root/dev' && env -u LEAN_PATH -u LEAN_SYSROOT '$bin' gen Examples.$m --to ts --out '$out/parts/$m'" > "$out/parts/$m.log" 2>&1
