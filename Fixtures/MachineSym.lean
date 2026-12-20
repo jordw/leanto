@@ -383,7 +383,13 @@ simulated. This is the lemma that blocks `Machine.IsSymmetry` itself. -/
 theorem symGood_not_isSymmetry : symGood.IsSymmetry canon → False := by
   intro S
   have hstep : step ⟨[1, 0, 0, 0, 0, 0]⟩ (.leave 0) = some ⟨[2, 0, 0, 0, 0, 0]⟩ := rfl
-  have hcanon : canon ⟨[1, 0, 0, 0, 0, 0]⟩ = ⟨[0, 0, 0, 0, 0, 1]⟩ := by native_decide
+  have hcanon : canon ⟨[1, 0, 0, 0, 0, 0]⟩ = ⟨[0, 0, 0, 0, 0, 1]⟩ := by
+    apply congrArg St.mk
+    show List.mergeSort [1, 0, 0, 0, 0, 0] = [0, 0, 0, 0, 0, 1]
+    apply eq_of_pairwise_perm (fun h1 h2 => Nat.le_antisymm h1 h2)
+    · exact pairwise_mergeSort_nat _
+    · decide
+    · exact (List.mergeSort_perm _ _).trans (by decide)
   have hmem : In.leave 0 ∈ symGood.inputs := by
     simp only [symGood, inputs, List.mem_append, List.mem_map, List.mem_range]
     exact Or.inr ⟨0, by decide, rfl⟩
