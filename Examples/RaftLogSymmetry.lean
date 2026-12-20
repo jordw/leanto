@@ -3142,4 +3142,64 @@ theorem completenessLapseLog_renNode {π : List Nat} (hπ : π ∈ groupLog cfgL
     simp only [completenessLapseLog, hcondf, hcond'f, Bool.false_eq_true,
       ↓reduceIte]
 
+theorem grantLapseLog_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n m : Node} (hrel_n : NodeRel (renNode π n) m)
+    {outX outY : List Packet}
+    (hpackets : ∀ q, q ∈ outY ↔ ∃ p ∈ outX, q = mapPacketLog π p)
+    (p : Packet) :
+    grantLapseLog m outY (Ev.deliver (mapPacketLog π p)) =
+      grantLapseLog n outX (Ev.deliver p) := by
+  have hterm_m : m.currentTerm = n.currentTerm := hrel_n.currentTerm.symm
+  have hlog_m : m.log = n.log := hrel_n.log.symm
+  cases hmsg : p.msg with
+  | requestVote t li lt =>
+    have hany : (outY.any fun q => match q.msg with
+          | .vote _ true =>
+            !(m.currentTerm ≤ t &&
+              (m.lastTerm < lt || (m.lastTerm == lt && m.lastIndex ≤ li)))
+          | _ => false) =
+        (outX.any fun q => match q.msg with
+          | .vote _ true =>
+            !(n.currentTerm ≤ t &&
+              (n.lastTerm < lt || (n.lastTerm == lt && n.lastIndex ≤ li)))
+          | _ => false) := by
+      rw [Bool.eq_iff_iff]
+      simp only [List.any_eq_true]
+      constructor
+      · rintro ⟨q, hqY, hqpred⟩
+        obtain ⟨p0, hp0, rfl⟩ := (hpackets q).mp hqY
+        refine ⟨p0, hp0, ?_⟩
+        simp only [mapPacketLog] at hqpred
+        cases hqmsg : p0.msg with
+        | vote tv gv =>
+          cases gv with
+          | false => simp [hqmsg] at hqpred
+          | true =>
+            simp only [hqmsg] at hqpred ⊢
+            simp only [hterm_m, hlog_m, Node.lastTerm, Node.lastIndex] at hqpred ⊢
+            exact hqpred
+        | requestVote t2 li2 lt2 => simp [hqmsg] at hqpred
+        | appendEntries t2 pi2 pt2 es2 c2 => simp [hqmsg] at hqpred
+        | appendReply t2 s2 i2 => simp [hqmsg] at hqpred
+      · rintro ⟨p0, hp0, hppred⟩
+        refine ⟨mapPacketLog π p0, (hpackets _).mpr ⟨p0, hp0, rfl⟩, ?_⟩
+        simp only [mapPacketLog]
+        cases hqmsg : p0.msg with
+        | vote tv gv =>
+          cases gv with
+          | false => simp [hqmsg] at hppred
+          | true =>
+            simp only [hqmsg] at hppred ⊢
+            simp only [hterm_m, hlog_m, Node.lastTerm, Node.lastIndex] at hppred ⊢
+            exact hppred
+        | requestVote t2 li2 lt2 => simp [hqmsg] at hppred
+        | appendEntries t2 pi2 pt2 es2 c2 => simp [hqmsg] at hppred
+        | appendReply t2 s2 i2 => simp [hqmsg] at hppred
+    simp only [grantLapseLog, mapPacketLog, hmsg]
+    congr 1
+    exact congrArg (· = true) hany
+  | vote t g => simp [grantLapseLog, mapPacketLog, hmsg]
+  | appendEntries t pi pt es c => simp [grantLapseLog, mapPacketLog, hmsg]
+  | appendReply t s i => simp [grantLapseLog, mapPacketLog, hmsg]
+
 end Examples.RaftLogSymmetry
