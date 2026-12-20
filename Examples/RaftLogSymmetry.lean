@@ -4244,4 +4244,151 @@ theorem renMap_comp_good {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
     rw [renMap_get?_eq hπ hnd hpeers hsorted hkeys, ← preLog_permComp hπ hσ hq3]
   exact h1
 
+theorem renNode_comp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers : ∀ x ∈ n.peers, x < 3) :
+    renNode σ (renNode π n) = renNode (permComp π σ) n := by
+  have hpeers_eq : (((n.peers.map (imgLog π)).mergeSort (· ≤ ·)).map (imgLog σ)).mergeSort (· ≤ ·)
+      = ((n.peers.map (imgLog (permComp π σ))).mergeSort (· ≤ ·)) := by
+    apply mergeSort_le_eq_of_perm
+    refine ((List.mergeSort_perm _ _).map (imgLog σ)).trans ?_
+    rw [List.map_map]
+    have hmap : n.peers.map (imgLog σ ∘ imgLog π) =
+        n.peers.map (imgLog (permComp π σ)) :=
+      List.map_congr_left (fun x _ => (imgLog_permComp hπ hσ x).symm)
+    rw [hmap]
+  have hnext : renMap σ ((n.peers.map (imgLog π)).mergeSort (· ≤ ·))
+        (renMap π n.peers n.nextIndex)
+      = renMap (permComp π σ) n.peers n.nextIndex :=
+    renMap_comp_good hπ hσ hnd hpeers hWF.sortedNext hWF.keysNext
+  have hmatch : renMap σ ((n.peers.map (imgLog π)).mergeSort (· ≤ ·))
+        (renMap π n.peers n.matchIndex)
+      = renMap (permComp π σ) n.peers n.matchIndex :=
+    renMap_comp_good hπ hσ hnd hpeers hWF.sortedMatch hWF.keysMatch
+  cases n with
+  | mk id peers currentTerm votedFor log role commitIndex leader heard votes
+      nextIndex matchIndex =>
+    simp only [renNode, hpeers_eq, hnext, hmatch, Option.map_map, List.map_map,
+      Function.comp_def, ← imgLog_permComp hπ hσ]
+
+theorem mapNodeLog_comp_good {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog)
+    {cn : CNode} (hid : cn.id < 3)
+    (hpeers : cn.peers = (List.range 3).filter (· != cn.id))
+    (hlen_next : cn.nextIndex.length = cn.peers.length)
+    (hlen_match : cn.matchIndex.length = cn.peers.length) :
+    mapNodeLog σ (mapNodeLog π cn) = mapNodeLog (permComp π σ) cn := by
+  have hcomp := permComp_mem_group hπ hσ
+  have hnd : cn.peers.Nodup := by
+    rw [hpeers]
+    have hc : cn.id = 0 ∨ cn.id = 1 ∨ cn.id = 2 := by omega
+    rcases hc with hh | hh | hh <;> rw [hh] <;> decide
+  have hpeers3 : ∀ x ∈ cn.peers, x < 3 := by
+    intro x hx
+    rw [hpeers, List.mem_filter] at hx
+    exact List.mem_range.mp hx.1
+  have hWF : NodeWF (nodeOfC cn) :=
+    ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _, keys_mapOfPeers_subset _ _,
+      keys_mapOfPeers_subset _ _⟩
+  have hid' : (mapNodeLog π cn).id < 3 := by
+    simp only [mapNodeLog]
+    exact imgLog_lt3 hπ hid
+  have hpeers' : (mapNodeLog π cn).peers =
+      (List.range 3).filter (· != (mapNodeLog π cn).id) := by
+    have h := mapNodeLog_peers_of_good hπ hid hpeers
+    simpa [mapNodeLog] using h
+  have hlen_next' : (mapNodeLog π cn).nextIndex.length =
+      (mapNodeLog π cn).peers.length := by simp [mapNodeLog]
+  have hlen_match' : (mapNodeLog π cn).matchIndex.length =
+      (mapNodeLog π cn).peers.length := by simp [mapNodeLog]
+  have hnd' : (mapNodeLog π cn).peers.Nodup := by
+    rw [hpeers']
+    have hc : (mapNodeLog π cn).id = 0 ∨ (mapNodeLog π cn).id = 1 ∨
+        (mapNodeLog π cn).id = 2 := by omega
+    rcases hc with hh | hh | hh <;> rw [hh] <;> decide
+  have hpeers3' : ∀ x ∈ (mapNodeLog π cn).peers, x < 3 := by
+    intro x hx
+    rw [hpeers', List.mem_filter] at hx
+    exact List.mem_range.mp hx.1
+  have hWF' : NodeWF (nodeOfC (mapNodeLog π cn)) :=
+    ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _, keys_mapOfPeers_subset _ _,
+      keys_mapOfPeers_subset _ _⟩
+  have hrel : NodeRel (nodeOfC (mapNodeLog π cn)) (renNode π (nodeOfC cn)) :=
+    nodeOfC_mapNodeLog_rel_renNode hπ hnd hpeers3 hlen_next hlen_match
+  calc mapNodeLog σ (mapNodeLog π cn)
+      = cnodeOf (renNode σ (nodeOfC (mapNodeLog π cn))) := by
+        rw [cnodeOf_renNode_eq hσ hWF' hnd' hpeers3',
+          cnodeOf_nodeOfC hnd' hlen_next' hlen_match']
+    _ = cnodeOf (renNode σ (renNode π (nodeOfC cn))) :=
+        cnodeOf_eq_of_rel (renNode_rel_congr hσ hrel hWF' (renNode_NodeWF hWF) hnd' hpeers3')
+    _ = cnodeOf (renNode (permComp π σ) (nodeOfC cn)) := by
+        rw [renNode_comp hπ hσ hWF hnd hpeers3]
+    _ = mapNodeLog (permComp π σ) cn := by
+        rw [cnodeOf_renNode_eq hcomp hWF hnd hpeers3,
+          cnodeOf_nodeOfC hnd hlen_next hlen_match]
+
+theorem mapNodeLog_id_good {cn : CNode} (hid : cn.id < 3)
+    (hpeers : cn.peers = (List.range 3).filter (· != cn.id))
+    (hlen_next : cn.nextIndex.length = cn.peers.length)
+    (hlen_match : cn.matchIndex.length = cn.peers.length) :
+    mapNodeLog [0, 1, 2] cn = cn := by
+  have hnd : cn.peers.Nodup := by
+    rw [hpeers]
+    have hc : cn.id = 0 ∨ cn.id = 1 ∨ cn.id = 2 := by omega
+    rcases hc with hh | hh | hh <;> rw [hh] <;> decide
+  have hpeers3 : ∀ x ∈ cn.peers, x < 3 := by
+    intro x hx
+    rw [hpeers, List.mem_filter] at hx
+    exact List.mem_range.mp hx.1
+  have hpre : ∀ q ∈ cn.peers, preLog [0, 1, 2] q = q :=
+    fun q hq => preLog_id_of_lt3 (hpeers3 q hq)
+  have hmap_next : cn.peers.map (fun q => peerVal cn.peers cn.nextIndex (preLog [0, 1, 2] q))
+      = cn.nextIndex := by
+    have h1 : cn.peers.map (fun q => peerVal cn.peers cn.nextIndex (preLog [0, 1, 2] q))
+        = cn.peers.map (fun q => peerVal cn.peers cn.nextIndex q) :=
+      List.map_congr_left (fun q hq => by rw [hpre q hq])
+    rw [h1]
+    have h2 : cn.peers.map (fun q => peerVal cn.peers cn.nextIndex q)
+        = cn.peers.map ((mapOfPeers cn.peers cn.nextIndex).get? ·) :=
+      List.map_congr_left (fun q _ => peerVal_eq_get?_mapOfPeers hnd hlen_next)
+    rw [h2]
+    exact peerMap_mapOfPeers_list hnd hlen_next
+  have hmap_match : cn.peers.map (fun q => peerVal cn.peers cn.matchIndex (preLog [0, 1, 2] q))
+      = cn.matchIndex := by
+    have h1 : cn.peers.map (fun q => peerVal cn.peers cn.matchIndex (preLog [0, 1, 2] q))
+        = cn.peers.map (fun q => peerVal cn.peers cn.matchIndex q) :=
+      List.map_congr_left (fun q hq => by rw [hpre q hq])
+    rw [h1]
+    have h2 : cn.peers.map (fun q => peerVal cn.peers cn.matchIndex q)
+        = cn.peers.map ((mapOfPeers cn.peers cn.matchIndex).get? ·) :=
+      List.map_congr_left (fun q _ => peerVal_eq_get?_mapOfPeers hnd hlen_match)
+    rw [h2]
+    exact peerMap_mapOfPeers_list hnd hlen_match
+  have hvoted : cn.votedFor.map (imgLog [0, 1, 2]) = cn.votedFor := by
+    cases cn.votedFor with
+    | none => rfl
+    | some v => simp [imgLog_id_all]
+  have hleader : cn.leader.map (imgLog [0, 1, 2]) = cn.leader := by
+    cases cn.leader with
+    | none => rfl
+    | some v => simp [imgLog_id_all]
+  have hvotes : cn.votes.map (imgLog [0, 1, 2]) = cn.votes := by
+    rw [List.map_congr_left (g := fun a : Nat => a) (fun x _ => imgLog_id_all x)]
+    exact List.map_id _
+  have hmap_peers : cn.peers.map (imgLog [0, 1, 2]) = cn.peers := by
+    rw [List.map_congr_left (g := fun a : Nat => a) (fun x _ => imgLog_id_all x)]
+    exact List.map_id _
+  have hsort : cn.peers.mergeSort (· ≤ ·) = cn.peers := by
+    have hpair : cn.peers.Pairwise (· ≤ ·) := by
+      rw [hpeers]
+      exact (by decide : (List.range 3).Pairwise (· ≤ ·)).filter _
+    exact eq_of_pairwise_perm_gen (fun h1 h2 => by omega)
+      (pairwise_mergeSort_le _) hpair (List.mergeSort_perm _ _)
+  cases cn with
+  | mk id peers currentTerm votedFor log role commitIndex leader heard votes
+      nextIndex matchIndex =>
+    simp only [mapNodeLog, imgLog_id_all, hmap_next, hmap_match, hvoted, hleader,
+      hvotes, hmap_peers, hsort]
+
 end Examples.RaftLogSymmetry
