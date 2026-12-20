@@ -630,8 +630,8 @@ structure St where
   /-- the target has `c ? a : b` (`Leanto.Small.ToJS.Cfg.forms`) -/
   forms : Bool := true
   fns : Array Fn := #[]
-  /-- being translated: Lean function, static arguments, name, captures -/
-  stack : List (Name × Array (Option Expr) × String × Array Expr) := []
+  /-- being translated: Lean function, static arguments, name, captures, dynamic arguments -/
+  stack : List (Name × Array (Option Expr) × String × Array Expr × Array Expr) := []
   recs : NameSet := {}
   /-- the function names taken, and the variable names taken in the function being translated -/
   taken : NameSet := {}
@@ -1107,7 +1107,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
         throwError "{c} calls {f}, which is not part of {cm}'s public API ({Leanto.modelWhy c cm})"
     | none => pure ()
   | _, _ => pure ()
-  for (f', st', g, _) in (← get).stack do
+  for (f', st', g, _, _) in (← get).stack do
     if f == f' then
       if ← sameStatic st st' then
         modify fun s => { s with recs := s.recs.insert g.toName }
@@ -1116,20 +1116,23 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
   -- every call (`shift (fun x => f x + 1) n`, then again on that lambda, …):
   -- no finite set of copies, so refuse here instead of translating forever.
   -- A different copy nested inside this one is fine when it does not lead back
-  -- (`applyTwice (fun y => applyTwice inc y) x`), and two copies calling each
-  -- other are fine; what grows without bound is a function argument built from
-  -- an ancestor call's own function argument, or a third distinct copy in the
-  -- same chain of calls to `f` (each such call differed from every copy above it).
+  -- (`applyTwice (fun y => applyTwice inc y) x`), copies calling each other are
+  -- fine, and a helper may be specialised afresh inside another function's
+  -- body at several depths (`mapAllGo` in a parser). What grows without bound
+  -- is a function argument built out of the ancestor copy's own world: it
+  -- contains that copy's function argument, or one of its capture/dynamic
+  -- parameters (which the next copy would capture afresh, renamed).
   let ancestors := (← get).stack.filter (·.1 == f)
   unless ancestors.isEmpty do
     for i in [0:st.size] do
       match st[i]? with
       | some (some x) =>
         if ← funTy x then
-          let ys ← ancestors.filterMapM fun (_, st', _, _) => pure ((st'[i]?).bind fun o => o)
+          let ys ← ancestors.filterMapM fun (_, st', _, _, _) => pure ((st'[i]?).bind fun o => o)
+          let params := ancestors.flatMap fun (_, _, _, caps, dyn) => caps.toList ++ dyn.toList
           let xN := norm x
           if !ys.isEmpty && (← ys.allM fun y => do return !(← isDefEq x y)) &&
-              (ancestors.length ≥ 2 || ys.any fun y => xN != norm y && containsSub (norm y) xN) then
+              (params.any (containsSub · xN) || ys.any fun y => xN != norm y && containsSub (norm y) xN) then
             throwError "{f} is called recursively with a different function argument: the function changes between calls, so there is no finite specialisation (specialising it would need a fresh copy at every call). Keep the same function at recursive calls, or pass what changes as an ordinary argument"
       | _ => pure ()
   -- A function argument must be known at every call reachable from an exported
@@ -1196,7 +1199,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let capNames ← caps.mapM fun c => do fresh (← c.fvarId!.getUserName)
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
-    modify fun s => { s with stack := (f, st, g, caps) :: s.stack }
+    modify fun s => { s with stack := (f, st, g, caps, ys) :: s.stack }
     let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) (norm rhs)
     modify fun s => { s with stack := old }
     for y in caps ++ ys do regTy (← inferType y)
