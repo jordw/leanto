@@ -707,7 +707,7 @@ def paxosTwoProposers : Machine St Ev :=
 
 /-- The same bounds with the proposer ignoring the highest accepted value
 (`stepOwnValue`): `agreement` must fail. -/
-@[leanto_machine] def paxosTwoProposersOwnValue : Machine St Ev :=
+@[leanto_mutant (of := paxosTwoProposers) (fails := "agreement")] def paxosTwoProposersOwnValue : Machine St Ev :=
   machineOf cfg22 Examples.Explore.PaxosMutant.stepOwnValue [⟨"agreement", agreementInv⟩] false
 
 /-- 3 nodes, 2 proposers, no timeouts (not tagged: its state space is far

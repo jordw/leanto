@@ -52,11 +52,6 @@ def base : Machine St In where
   settled s := s.done
   live := props
 
-/-- Weak fairness of `f1` and `f2`: not enough, they are never enabled for
-good. -/
-@[leanto_machine] def lockWeak : Machine St In :=
-  { base with fair := [⟨"f1", (· == .f1)⟩, ⟨"f2", (· == .f2)⟩] }
-
 /-- Strong fairness of `f1` and `f2`: holds (a nested cut: `f1`'s states,
 then `f2`'s). -/
 @[leanto_machine] def lockStrong : Machine St In :=
@@ -67,14 +62,19 @@ then `f2`'s). -/
 @[leanto_machine] def lockMixed : Machine St In :=
   { base with fair := [⟨"ta", (· == .ta)⟩], strong := [⟨"f1", (· == .f1)⟩] }
 
+/-- Weak fairness of `f1` and `f2`: not enough, they are never enabled for
+good. -/
+@[leanto_mutant (of := lockStrong) (fails := "eventuallyDone")] def lockWeak : Machine St In :=
+  { base with fair := [⟨"f1", (· == .f1)⟩, ⟨"f2", (· == .f2)⟩] }
+
 /-- Strong fairness of `f1` alone: fails, `a` stays set and `f1` is never
 enabled. -/
-@[leanto_machine] def lockStrongF1 : Machine St In :=
+@[leanto_mutant (of := lockStrong) (fails := "eventuallyDone")] def lockStrongF1 : Machine St In :=
   { base with strong := [⟨"f1", (· == .f1)⟩] }
 
 /-- Strong fairness of `f2` alone: fails, `b` stays set and `f2` is never
 enabled. -/
-@[leanto_machine] def lockStrongF2 : Machine St In :=
+@[leanto_mutant (of := lockStrong) (fails := "eventuallyDone")] def lockStrongF2 : Machine St In :=
   { base with strong := [⟨"f2", (· == .f2)⟩] }
 
 end Fixtures.MachineStrong

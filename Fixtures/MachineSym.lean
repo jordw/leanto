@@ -10,7 +10,8 @@ the step, so `canon` (sort the cells) is a symmetry and `symAudit` lists all
 
 * `symGood`: reduced, holds `atMostOneCritical`.
 * `symBuggy`: `enter` forgets to check, so the invariant fails; the
-  counterexample is lifted from the reduced search to a real run.
+  counterexample is lifted from the reduced search to a real run. It is
+  a `@[leanto_mutant]` of `symGood`, failing `atMostOneCritical`.
 * `symWrong`: worker 0 is special (it may enter at any time) but `canon`
   still sorts: not a symmetry, caught by the audit.
 * `symLive`: a machine with `canon` and a liveness property: refused.
@@ -106,7 +107,7 @@ def atMostOne : MachineInvariant St := ⟨"atMostOneCritical", fun s => critical
 
 def symGoodPlain : Machine St In := { symGood with canon := none, symAudit := [] }
 
-@[leanto_machine] def symBuggy : Machine St In where
+@[leanto_mutant (of := symGood) (fails := "atMostOneCritical")] def symBuggy : Machine St In where
   init := start
   step := stepBuggy
   inputs := inputs
