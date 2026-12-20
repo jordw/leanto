@@ -24,14 +24,11 @@ else echo "$out"; exit 1; fi
 fi
 
 echo "== refund: generate TypeScript, Ruby, Python, Java, Go and Rust (gen/ts, gen/rb, gen/py/logic, gen/java, gen/go, gen/rs)"
-rm -rf gen
 # one gen for the languages that share their proofs, Go and Rust beside it
+# (apps/refund/parallel-gen.sh: the built binary, not lake exe, so the
+# parallel step never races on lake-manifest.json)
 lake build -q leanto
-../../bin/slot lake exe leanto gen Refund.Workflow --to ts --out gen/ts --to rb --out gen/rb --to py --out gen/py/logic --to java --out gen/java > /dev/null & a=$!
-../../bin/slot lake exe leanto gen Refund.Workflow --to go --out gen/go > /dev/null & b=$!
-../../bin/slot lake exe leanto gen Refund.Workflow --to rs --out gen/rs > /dev/null & c=$!
-st=0; wait $a || st=1; wait $b || st=1; wait $c || st=1
-[ $st = 0 ] || { echo "refund: gen failed" >&2; exit 1; }
+sh parallel-gen.sh
 
 echo "== refund: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/refund.json
