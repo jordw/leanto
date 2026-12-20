@@ -143,7 +143,7 @@ predicate (the same conditions, without building the event list for
 every input tried). A delivery is enabled once its packet was sent; a
 proposal at a proposer that has not proposed and not chosen; a timeout
 in the preparing or accepting phase while the timeout budget lasts. -/
-def enabled (s : State) : Ev → Bool
+def enabled (cfg : Examples.Explore.Paxos.Config) (s : State) : Ev → Bool
   | .propose i => i < cfg.proposers && match s.nodes[i]? with
       | some n => n.proposal.isNone && n.chosen.isNone
       | none => false
@@ -155,33 +155,36 @@ def enabled (s : State) : Ev → Bool
       | none => false
   | .deliver p => s.sent.contains p
 
-/-- `Explore.Paxos.step` with the real protocol step, recording the
-transition specs it broke. An event is enabled when `enabled` holds
-(when the explorer's `events` lists it). -/
-def stepSt (s : St) (e : Ev) : Option St :=
-  if !enabled s.core e then none
+/-- `Explore.Paxos.step` with the protocol step `stepFn` (the real one, or a
+mutant), recording the transition specs it broke. An event is enabled when
+`enabled` holds (when the explorer's `events` lists it). -/
+def stepSt (cfg : Examples.Explore.Paxos.Config) (stepFn : Node → Event → Node × List Packet := Examples.Paxos.step)
+    (s : St) (e : Ev) : Option St :=
+  if !enabled cfg s.core e then none
   else
-    let core' := Examples.Explore.Paxos.step Examples.Paxos.step s.core e
+    let core' := Examples.Explore.Paxos.step stepFn s.core e
     let (i, pe) := atEvent e
     let lapses := match s.core.nodes[i]?, core'.nodes[i]? with
-      | some n, some n' => lapsesOf n n' pe (Examples.Paxos.step n pe).2
+      | some n, some n' => lapsesOf n n' pe (stepFn n pe).2
       | _, _ => []
     some { core := core', lapses := s.lapses ++ lapses.filter (!s.lapses.contains ·) }
 
 /-- Every ballot within the bounds: rounds 1 to `timeouts + 1` (a proposer
 starts at round 1, each timeout at that node adds one), at a proposer's id. -/
-def ballots : List Ballot :=
+def ballots (cfg : Examples.Explore.Paxos.Config) : List Ballot :=
   ((List.range (cfg.timeouts + 1)).map (· + 1)).flatMap fun r =>
     (List.range cfg.proposers).map fun i => ({ round := r, node := i } : Ballot)
 
 /-- Every accepted report a promise can carry within the bounds. -/
-def acceptedReports : List (Option (Ballot × Value)) :=
-  none :: ballots.flatMap fun b =>
+def acceptedReports (cfg : Examples.Explore.Paxos.Config) : List (Option (Ballot × Value)) :=
+  none :: (ballots cfg).flatMap fun b =>
     (List.range cfg.proposers).map fun i => some (b, ownValue i)
 
 /-- Every packet that can be sent within the bounds, between any two
 nodes (a node broadcasts to itself too: `peers` includes it). -/
-def alphabet : List Packet :=
+def alphabet (cfg : Examples.Explore.Paxos.Config) : List Packet :=
+  let ballots := ballots cfg
+  let acceptedReports := acceptedReports cfg
   let ids := List.range cfg.nodes
   let values := (List.range cfg.proposers).map ownValue
   ids.flatMap fun a => ids.flatMap fun b =>
@@ -198,14 +201,15 @@ def alphabet : List Packet :=
 /-- The bounded input list: every proposer proposes, every node may time
 out, and every packet of the alphabet may be delivered (enabled once it
 is sent). -/
-def inputs : List Ev :=
+def inputs (cfg : Examples.Explore.Paxos.Config) : List Ev :=
   (List.range cfg.proposers).map .propose ++
   (List.range cfg.nodes).map .timeout ++
-  alphabet.map .deliver
+  (alphabet cfg).map .deliver
 
 /-! ## Invariants -/
 
-def packetsInAlphabet (s : St) : Bool := s.core.sent.all alphabet.contains
+/-- `alpha` is `alphabet cfg`, passed in so partial application computes it once. -/
+def packetsInAlphabet (alpha : List Packet) (s : St) : Bool := s.core.sent.all alpha.contains
 
 def agreementInv (s : St) : Bool := agreement s.core
 
@@ -260,20 +264,24 @@ def view (s : St) : StV :=
 instance : EncodeJson St := ⟨fun s => encodeJson (view s), false⟩
 instance : EncodeJson Ev := ⟨fun e => EncodeJson.str (showEv e), false⟩
 
+/-- The invariants of the machine for bounds `c`. -/
+def invariantsOf (c : Examples.Explore.Paxos.Config) : List (MachineInvariant St) :=
+  let alpha := alphabet c
+  [ ⟨"agreement", agreementInv⟩,
+    ⟨"transitionSpecsHold", transitionSpecsHold⟩,
+    ⟨"packetsInAlphabet", packetsInAlphabet alpha⟩,
+    ⟨"acceptedWithinPromise", acceptedWithinAll⟩,
+    ⟨"ballotsOwned", ballotsOwned⟩,
+    ⟨"promisesRecorded", promisesRecorded⟩]
+
 /-- Paxos (`Examples.Paxos.step`) in the bounded model `cfg`, with every
 packet ever sent deliverable at any time. Bounded model: only these inputs
 and these bounds. -/
 @[leanto_machine] def paxosAgreement : Machine St Ev where
   init := { core := State.init cfg }
-  step := stepSt
-  inputs := inputs
-  invariants := [
-    ⟨"agreement", agreementInv⟩,
-    ⟨"transitionSpecsHold", transitionSpecsHold⟩,
-    ⟨"packetsInAlphabet", packetsInAlphabet⟩,
-    ⟨"acceptedWithinPromise", acceptedWithinAll⟩,
-    ⟨"ballotsOwned", ballotsOwned⟩,
-    ⟨"promisesRecorded", promisesRecorded⟩]
+  step := stepSt cfg
+  inputs := inputs cfg
+  invariants := invariantsOf cfg
   settled s := s.core.timeouts == cfg.timeouts
 
 end Examples.PaxosMachine
