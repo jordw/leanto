@@ -54,7 +54,7 @@ def unquoteTok (s : String) : String :=
 def tokValue (toks : List String) (key : String) : Option String := Id.run do
   let rec go : List String → Option String
     | [] => none
-    | k :: ":=" :: v :: _ => if k == key then some (unquoteTok v) else none
+    | k :: ":=" :: v :: rest => if k == key then some (unquoteTok v) else go (v :: rest)
     | _ :: rest => go rest
   go toks
 
@@ -62,6 +62,7 @@ def tokValue (toks : List String) (key : String) : Option String := Id.run do
 property name. -/
 def failsKindProp (fails : String) : Option String × String :=
   match fails.splitOn ":" with
+  | [p] => (none, p)
   | k :: rest => (some k, ":".intercalate rest)
   | _ => (none, fails)
 
@@ -117,7 +118,7 @@ unsafe initialize mutantAttr : Lean.ParametricAttribute MutantInfo ←
       let fails := (tokValue toks "fails").getD ""
       let tier := machineTierOf stx
       if ofStr.isEmpty || fails.isEmpty then
-        throwError "@[leanto_mutant]: {n}: want `@[leanto_mutant (of := <machine>) (fails := \"<property>\")]`, tokens {toks}"
+        throwError "@[leanto_mutant]: {n}: want `@[leanto_mutant (of := <machine>) (fails := \"<property>\")]`, got `{stx}`"
       if tier.startsWith "?" then
         throwError "@[leanto_mutant]: {n}: unknown tier in `{stx}` (want `routine` or `extended`)"
       let env ← getEnv
