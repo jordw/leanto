@@ -1467,3 +1467,186 @@ theorem wf_init (cfg : Cfg) : WF cfg (ofExplore (State.init cfg)) := by
     exact canonSt_mkSt _ _ _ _
   · rw [hsent]
     simp [canonPackets, dedupList]
+
+/-! ## The protocol step under `mapNode` -/
+
+def mapProtoEv (π : List Nat) : Event → Event
+  | .propose v => .propose v
+  | .timeout => .timeout
+  | .recv p => .recv (mapPacket π p)
+
+theorem perm_map_img_range {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {α : Type}
+    (g : Nat → α) :
+    (((List.range cfg.nodes).map (img π)).map g).Perm ((List.range cfg.nodes).map g) :=
+  (map_img_perm_range hπ).map g
+
+theorem broadcast_mapNode_perm {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {n : Node} (hpeers : n.peers = List.range cfg.nodes) (m : Msg) :
+    (broadcast (mapNode π n) (mapMsg π m)).Perm ((broadcast n m).map (mapPacket π)) := by
+  have hrhs : (broadcast n m).map (mapPacket π) =
+      ((List.range cfg.nodes).map (img π)).map
+        (fun dst => ({ src := img π n.id, dst := dst, msg := mapMsg π m } : Packet)) := by
+    simp [broadcast, hpeers, List.map_map, mapPacket, Function.comp_apply]
+  rw [hrhs]
+  have hlhs : broadcast (mapNode π n) (mapMsg π m) =
+      (List.range cfg.nodes).map
+        (fun dst => ({ src := img π n.id, dst := dst, msg := mapMsg π m } : Packet)) := by
+    simp [broadcast, mapNode, hpeers]
+  rw [hlhs]
+  exact (perm_map_img_range hπ _).symm
+
+theorem mapNode_promised_some {π : List Nat} {n : Node} {b : Ballot}
+    (hb : mapBallot π b = b) :
+    mapNode π { n with promised := some b } = { mapNode π n with promised := some b } := by
+  cases n
+  simp [mapNode, hb]
+
+theorem mapNode_accepted_some {π : List Nat} {n : Node} {b : Ballot} {v : Value}
+    (hb : mapBallot π b = b) :
+    mapNode π { n with promised := some b, accepted := some (b, v) } =
+    { mapNode π n with promised := some b, accepted := some (b, v) } := by
+  cases n
+  simp [mapNode, mapAcc, hb]
+
+theorem mapNode_promises_cons {π : List Nat} {n : Node} {src : NodeId}
+    {acc : Option (Ballot × Value)} {l : List (NodeId × Option (Ballot × Value))} :
+    mapNode π { n with promises := (src, acc) :: l } =
+    { mapNode π n with promises :=
+      (img π src, mapAcc π acc) :: l.map (fun e => (img π e.1, mapAcc π e.2)) } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_promises_phase {π : List Nat} {n : Node}
+    {l : List (NodeId × Option (Ballot × Value))} {v : Value} :
+    mapNode π { n with promises := l, phase := .accepting v } = { mapNode π n with promises := l.map (fun e => (img π e.1, mapAcc π e.2)), phase := .accepting v } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_acks_cons {π : List Nat} {n : Node} {src : NodeId} {l : List NodeId} :
+    mapNode π { n with acks := src :: l } =
+    { mapNode π n with acks := img π src :: l.map (img π) } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_acks_done {π : List Nat} {n : Node} {l : List NodeId} {v : Value} :
+    mapNode π { n with acks := l, phase := .done, chosen := some v } =
+    { mapNode π n with acks := l.map (img π), phase := .done, chosen := some v } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_maxRound {π : List Nat} {n : Node} {m : Nat} :
+    mapNode π { n with maxRound := m } = { mapNode π n with maxRound := m } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_chosen_done {π : List Nat} {n : Node} {v : Value} :
+    mapNode π { n with chosen := some v, phase := .done } =
+    { mapNode π n with chosen := some v, phase := .done } := by
+  cases n
+  simp [mapNode]
+
+theorem mapNode_proposal {π : List Nat} {n : Node} {v : Value} :
+    mapNode π { n with proposal := some v } =
+    { mapNode π n with proposal := some v } := by
+  cases n
+  simp [mapNode]
+
+theorem startRound_some_none {n : Node} {v : Value}
+    (hp : n.proposal = some v) (hc : n.chosen = none) :
+    startRound n = ({ n with ballot := (⟨max n.ballot.round n.maxRound + 1, n.id⟩ : Ballot), phase := .preparing, promises := [], acks := [], maxRound := max n.ballot.round n.maxRound + 1 }, broadcast n (.prepare (⟨max n.ballot.round n.maxRound + 1, n.id⟩ : Ballot))) := by
+  unfold startRound
+  rw [hp, hc]
+
+theorem startRound_none_proposal {n : Node} (hp : n.proposal = none) :
+    startRound n = (n, []) := by
+  unfold startRound
+  rw [hp]
+
+theorem startRound_some_chosen {n : Node} {v : Value} {c : Value}
+    (hp : n.proposal = some v) (hc : n.chosen = some c) :
+    startRound n = (n, []) := by
+  unfold startRound
+  rw [hp, hc]
+
+theorem startRound_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {n : Node} (hpeers : n.peers = List.range cfg.nodes) :
+    (startRound (mapNode π n)).1 = mapNode π (startRound n).1 ∧
+    (startRound (mapNode π n)).2.Perm ((startRound n).2.map (mapPacket π)) := by
+  cases hp : n.proposal with
+  | none =>
+    rw [startRound_none_proposal hp,
+      startRound_none_proposal (show (mapNode π n).proposal = none from hp)]
+    exact ⟨rfl, List.Perm.refl _⟩
+  | some v =>
+    cases hc : n.chosen with
+    | some c =>
+      rw [startRound_some_chosen hp hc,
+        startRound_some_chosen (show (mapNode π n).proposal = some v from hp)
+          (show (mapNode π n).chosen = some c from hc)]
+      exact ⟨rfl, List.Perm.refl _⟩
+    | none =>
+      rw [startRound_some_none hp hc,
+        startRound_some_none (show (mapNode π n).proposal = some v from hp)
+          (show (mapNode π n).chosen = none from hc)]
+      refine ⟨?_, ?_⟩
+      · cases n
+        simp [mapNode, mapBallot]
+      · exact broadcast_mapNode_perm hπ hpeers (Msg.prepare (⟨max n.ballot.round n.maxRound + 1, n.id⟩ : Ballot))
+
+theorem broadcast_packetWF {cfg : Cfg} {n : Node} {m : Msg} (hid : n.id < cfg.nodes)
+    (hpeers : ∀ d ∈ n.peers, d < cfg.nodes) (hm : msgBallotsLt cfg.proposers m) :
+    ∀ q ∈ broadcast n m, packetWF cfg q := by
+  intro q hq
+  simp only [broadcast, List.mem_map] at hq
+  obtain ⟨d, hd, rfl⟩ := hq
+  exact ⟨hid, hpeers d hd, hm⟩
+
+theorem reply_packetWF {cfg : Cfg} {n : Node} {dst : NodeId} {m : Msg}
+    (hid : n.id < cfg.nodes) (hdst : dst < cfg.nodes)
+    (hm : msgBallotsLt cfg.proposers m) :
+    ∀ q ∈ reply n dst m, packetWF cfg q := by
+  intro q hq
+  simp only [reply, List.mem_singleton] at hq
+  rw [hq]
+  exact ⟨hid, hdst, hm⟩
+
+theorem startRound_nodeWF {cfg : Cfg} {j : Nat} (hj : j < cfg.nodes) {n : Node}
+    (hwf : nodeWF cfg j n) :
+    nodeWF cfg j (startRound n).1 ∧ ∀ q ∈ (startRound n).2, packetWF cfg q := by
+  have hwf2 := hwf
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, hphase⟩ := hwf
+  cases hp : n.proposal with
+  | none =>
+    rw [startRound_none_proposal hp]
+    refine ⟨hwf2, ?_⟩
+    intro q hq
+    simp at hq
+  | some v =>
+    cases hc : n.chosen with
+    | some c =>
+      rw [startRound_some_chosen hp hc]
+      refine ⟨hwf2, ?_⟩
+      intro q hq
+      simp at hq
+    | none =>
+      rw [startRound_some_none hp hc]
+      have hjP : j < cfg.proposers := by
+        have h1 : n.proposal.isSome = true := by simp [hp]
+        have h2 := hprop h1
+        rw [← hid]
+        exact h2
+      refine ⟨?_, ?_⟩
+      · refine ⟨hid, hpeers, rfl, hprom, hacc, by simp, by simp, ?_, ?_⟩
+        · intro _
+          rw [hid]
+          exact hjP
+        · intro _
+          simp [hp]
+      · apply broadcast_packetWF
+        · rw [hid]
+          exact hj
+        · intro d hd
+          rw [hpeers] at hd
+          exact List.mem_range.1 hd
+        · show (⟨max n.ballot.round n.maxRound + 1, n.id⟩ : Ballot).node < cfg.proposers
+          simp [hid, hjP]
