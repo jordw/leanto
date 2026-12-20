@@ -782,6 +782,9 @@ end
 /-- A type of a user's: its Go name and its type arguments' text. -/
 partial def goType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"func({", ".intercalate (← xs.toList.mapM fun x => do goType (← inferType x) mirrors)}) {← goType b mirrors}"
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat => return "rt.Nat" | some ``Int => return "rt.Int"
@@ -826,6 +829,9 @@ def distinct (what : String) (xs : List String) : MetaM Unit := do
 
 partial def goHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"func({", ".intercalate (← xs.toList.mapM fun x => do goHostType (← inferType x) mirrors)}) {← goHostType b mirrors}"
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat => return "rt.Nat" | some ``Int => return "rt.Int"

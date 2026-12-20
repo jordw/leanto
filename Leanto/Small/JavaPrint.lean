@@ -446,6 +446,14 @@ structure Names where
 
 partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ts ← xs.toList.mapM fun x => do javaType m true (← inferType x) mirrors
+      let r ← javaType m true b mirrors
+      match ts with
+      | [a] => return s!"java.util.function.Function<{a}, {r}>"
+      | [a, c] => return s!"java.util.function.BiFunction<{a}, {c}, {r}>"
+      | _ => throwError "a callback takes one or two arguments"
   let args := t.getAppArgs
   let of (n : String) (as : Array Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.toList.mapM fun a => javaType m true a mirrors)}>" 
   match t.getAppFn.constName? with
@@ -528,6 +536,14 @@ def userCtors (c : Name) : MetaM (List Name) := do
 
 partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Expr) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ts ← xs.toList.mapM fun x => do javaHostType m true mirrors (← inferType x)
+      let r ← javaHostType m true mirrors b
+      match ts with
+      | [a] => return s!"java.util.function.Function<{a}, {r}>"
+      | [a, c] => return s!"java.util.function.BiFunction<{a}, {c}, {r}>"
+      | _ => throwError "a callback takes one or two arguments"
   let args := t.getAppArgs
   let of (n : String) (as : Array Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.toList.mapM (javaHostType m true mirrors))}>"
   match t.getAppFn.constName? with
