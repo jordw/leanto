@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Liveness under strong fairness (`leanto check`, Leanto/Machine.lean):
+#   bash tests/machine/strong.sh
+# Fixtures.MachineStrong holds lockStrong and lockMixed (pass) and
+# lockWeak, lockStrongF1 and lockStrongF2 (fail with lassos), so `leanto check` exits 1;
+# each machine's stdout lines are exactly what Lean itself prints for the
+# same check (tests/machine/StrongAnswers.lean). Fixtures.MachineStrongCert
+# (built here) proves the passes' certificates. Nothing expected is typed here.
+set -euo pipefail
+. tests/lanes/lib.sh
+d="$(mktemp -d -t leanto-strong.XXXXXX)"; trap 'rm -rf "$d"' EXIT
+fail=0
+bad() { echo "FAIL: $*"; fail=1; }
+mod=Fixtures.MachineStrong
+(cd dev && lake build -q "$mod" Fixtures.MachineStrongCert)
+(cd dev && lake env lean ../tests/machine/StrongAnswers.lean) > "$d/lean.txt"
+if leanto --root .. check "$mod" > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
+[ "$code" -eq 1 ] || { bad "exit $code, want 1 (lockWeak fails)"; cat "$d/cli.txt" "$d/cli.err"; }
+for k in weak strong mixed strongf1 strongf2; do
+  want="$(awk -v m="== $k ==" 'found && /^== .* ==$/ {exit} found {print} $0 == m {found=1}' "$d/lean.txt")"
+  [ -n "$want" ] || { bad "Lean printed no answer for $k"; continue; }
+  if grep -F -x -q -f <(printf '%s\n' "$want") "$d/cli.txt" &&
+     [ "$(printf '%s\n' "$want" | grep -c .)" = "$(grep -F -x -c -f <(printf '%s\n' "$want") "$d/cli.txt")" ]
+  then echo "ok: $k: CLI output is Lean's"; else bad "$k: CLI output differs from Lean's"; fi
+done
+grep -q 'lockWeak: FAIL liveness "eventuallyDone"' "$d/cli.txt" || bad "weak: no lasso failure printed"
+grep -q 'lockStrongF1: FAIL liveness "eventuallyDone"' "$d/cli.txt" || bad "strongF1: no lasso failure printed"
+grep -q 'lockStrongF2: FAIL liveness "eventuallyDone"' "$d/cli.txt" || bad "strongF2: no lasso failure printed"
+grep -q 'lockStrong: liveness "eventuallyDone" (eventually) holds under strong fairness' "$d/cli.txt" || bad "strong: pass line missing"
+grep -q 'lockMixed: liveness "doneAfterBusy" (leads-to) holds under weak fairness of ta and strong fairness of f1' "$d/cli.txt" || bad "mixed: pass line missing"
+[ $fail = 0 ] || { cat "$d/cli.txt"; exit 1; }
+echo "strong fairness: weak fairness fails with a lasso, strong fairness holds with a re-checked certificate, as Lean prints them"
