@@ -1819,4 +1819,148 @@ theorem renNode_onVote {π : List Nat} (hπ : π ∈ groupLog cfgLog)
       rw [e2p, e1p]
       simp
 
+
+theorem renNode_onAppendReply {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) {src : NodeId} (hsrc_mem : src ∈ n.peers)
+    (t : Term) (i : Nat) (s : Bool) :
+    NodeRel (renNode π (onAppendReply n src t s i).1)
+        (onAppendReply (renNode π n) (imgLog π src) t s i).1 ∧
+    ∀ q, q ∈ (onAppendReply (renNode π n) (imgLog π src) t s i).2 ↔
+      ∃ p ∈ (onAppendReply n src t s i).2, q = mapPacketLog π p := by
+  have hsrc3 : src < 3 := hpeers3 src hsrc_mem
+  have hcond1 : ((renNode π n).role != Role.leader ||
+        t != (renNode π n).currentTerm) =
+      (n.role != Role.leader || t != n.currentTerm) := by
+    simp only [renNode]
+  have hval_next : (renNode π n).nextIndex.getD (imgLog π src) 1 =
+      n.nextIndex.getD src 1 := by
+    simp only [renNode]
+    rw [renMap_getD hπ hnd hpeers3 hWF.sortedNext hWF.keysNext,
+      preLog_imgLog hπ hsrc3]
+  have hval_match : (renNode π n).matchIndex.getD (imgLog π src) 0 =
+      n.matchIndex.getD src 0 := by
+    simp only [renNode]
+    rw [renMap_getD hπ hnd hpeers3 hWF.sortedMatch hWF.keysMatch,
+      preLog_imgLog hπ hsrc3]
+  by_cases hc1 : (n.role != Role.leader || t != n.currentTerm) = true
+  · have hc1R : ((renNode π n).role != Role.leader ||
+        t != (renNode π n).currentTerm) = true := by
+      rw [hcond1]; exact hc1
+    have e1 : (onAppendReply n src t s i).1 = n := by
+      simp only [onAppendReply, hc1, ↓reduceIte]
+    have e2 : (onAppendReply (renNode π n) (imgLog π src) t s i).1 =
+        renNode π n := by
+      simp only [onAppendReply, hc1R, ↓reduceIte]
+    have e1p : (onAppendReply n src t s i).2 = [] := by
+      simp only [onAppendReply, hc1, ↓reduceIte]
+    have e2p : (onAppendReply (renNode π n) (imgLog π src) t s i).2 = [] := by
+      simp only [onAppendReply, hc1R, ↓reduceIte]
+    constructor
+    · rw [e1, e2]
+      exact nodeRel_refl _
+    · intro q
+      rw [e2p, e1p]
+      simp
+  · have hc1f : (n.role != Role.leader || t != n.currentTerm) = false :=
+      bool_eq_false_of_not hc1
+    have hc1Rf : ((renNode π n).role != Role.leader ||
+        t != (renNode π n).currentTerm) = false := by
+      rw [hcond1]; exact hc1f
+    by_cases hs : s = true
+    · have hWF_upd : NodeWF { n with matchIndex := n.matchIndex.insert src (max (n.matchIndex.getD src 0) i), nextIndex := n.nextIndex.insert src (max (n.nextIndex.getD src 1) (i + 1)) } :=
+        ⟨Leanto.Map.sorted_insert hWF.sortedNext _ _,
+         Leanto.Map.sorted_insert hWF.sortedMatch _ _,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrc_mem
+           · exact hWF.keysNext k hk,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrc_mem
+           · exact hWF.keysMatch k hk⟩
+      have hrel_upd : NodeRel (renNode π { n with matchIndex := n.matchIndex.insert src (max (n.matchIndex.getD src 0) i), nextIndex := n.nextIndex.insert src (max (n.nextIndex.getD src 1) (i + 1)) }) { renNode π n with matchIndex := (renNode π n).matchIndex.insert (imgLog π src) (max ((renNode π n).matchIndex.getD (imgLog π src) 0) i), nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max ((renNode π n).nextIndex.getD (imgLog π src) 1) (i + 1)) } := by
+        refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], ?_, ?_⟩
+        · intro q
+          show (renMap π n.peers
+            (n.nextIndex.insert src (max (n.nextIndex.getD src 1) (i + 1)))).get? q = _
+          rw [hval_next, renMap_insert_get hπ hnd hpeers3 hWF.sortedNext hWF.keysNext
+            hsrc_mem]
+          rfl
+        · intro q
+          show (renMap π n.peers
+            (n.matchIndex.insert src (max (n.matchIndex.getD src 0) i))).get? q = _
+          rw [hval_match, renMap_insert_get hπ hnd hpeers3 hWF.sortedMatch hWF.keysMatch
+            hsrc_mem]
+          rfl
+      have e1 : (onAppendReply n src t s i).1 =
+          advanceCommit { n with matchIndex := n.matchIndex.insert src (max (n.matchIndex.getD src 0) i), nextIndex := n.nextIndex.insert src (max (n.nextIndex.getD src 1) (i + 1)) } := by
+        simp only [onAppendReply, hc1f, hs, Bool.false_eq_true, ↓reduceIte]
+      have e2 : (onAppendReply (renNode π n) (imgLog π src) t s i).1 =
+          advanceCommit { renNode π n with matchIndex := (renNode π n).matchIndex.insert (imgLog π src) (max ((renNode π n).matchIndex.getD (imgLog π src) 0) i), nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max ((renNode π n).nextIndex.getD (imgLog π src) 1) (i + 1)) } := by
+        simp only [onAppendReply, hc1Rf, hs, Bool.false_eq_true, ↓reduceIte]
+      have e1p : (onAppendReply n src t s i).2 = [] := by
+        simp only [onAppendReply, hc1f, hs, Bool.false_eq_true, ↓reduceIte]
+      have e2p : (onAppendReply (renNode π n) (imgLog π src) t s i).2 = [] := by
+        simp only [onAppendReply, hc1Rf, hs, Bool.false_eq_true, ↓reduceIte]
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_trans (renNode_advanceCommit hπ hWF_upd hnd hpeers3)
+          (advanceCommit_rel hrel_upd)
+      · intro q
+        rw [e2p, e1p]
+        simp
+    · have hsf : s = false := bool_eq_false_of_not hs
+      have hWF_upd : NodeWF { n with nextIndex := n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (i + 1))) } :=
+        ⟨Leanto.Map.sorted_insert hWF.sortedNext _ _, hWF.sortedMatch,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrc_mem
+           · exact hWF.keysNext k hk,
+         hWF.keysMatch⟩
+      have hrel_upd : NodeRel (renNode π { n with nextIndex := n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (i + 1))) }) { renNode π n with nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max 1 (min ((renNode π n).nextIndex.getD (imgLog π src) 1 - 1) (i + 1))) } := by
+        refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], ?_, fun k => by simp [renNode]⟩
+        intro q
+        show (renMap π n.peers
+          (n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (i + 1))))).get? q = _
+        rw [hval_next, renMap_insert_get hπ hnd hpeers3 hWF.sortedNext hWF.keysNext
+          hsrc_mem]
+        rfl
+      have e1 : (onAppendReply n src t s i).1 =
+          { n with nextIndex := n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (i + 1))) } := by
+        simp only [onAppendReply, hc1f, hsf, Bool.false_eq_true, ↓reduceIte]
+      have e2 : (onAppendReply (renNode π n) (imgLog π src) t s i).1 =
+          { renNode π n with nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max 1 (min ((renNode π n).nextIndex.getD (imgLog π src) 1 - 1) (i + 1))) } := by
+        simp only [onAppendReply, hc1Rf, hsf, Bool.false_eq_true, ↓reduceIte]
+      have e1p : (onAppendReply n src t s i).2 =
+          [appendFor { n with nextIndex := n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (i + 1))) } src] := by
+        simp only [onAppendReply, hc1f, hsf, Bool.false_eq_true, ↓reduceIte]
+      have e2p : (onAppendReply (renNode π n) (imgLog π src) t s i).2 =
+          [appendFor { renNode π n with nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max 1 (min ((renNode π n).nextIndex.getD (imgLog π src) 1 - 1) (i + 1))) } (imgLog π src)] := by
+        simp only [onAppendReply, hc1Rf, hsf, Bool.false_eq_true, ↓reduceIte]
+      constructor
+      · rw [e1, e2]
+        exact hrel_upd
+      · intro q
+        rw [e2p, e1p]
+        have hmem_img : imgLog π src ∈
+            { renNode π n with nextIndex := (renNode π n).nextIndex.insert (imgLog π src) (max 1 (min ((renNode π n).nextIndex.getD (imgLog π src) 1 - 1) (i + 1))) }.peers := by
+          show imgLog π src ∈ (renNode π n).peers
+          rw [show (renNode π n).peers =
+            (n.peers.map (imgLog π)).mergeSort (· ≤ ·) from rfl,
+            (List.mergeSort_perm _ _).mem_iff]
+          exact List.mem_map.mpr ⟨src, hsrc_mem, rfl⟩
+        have happ := appendFor_renNode hπ hrel_upd hWF_upd hnd hpeers3 hmem_img
+        rw [preLog_imgLog hπ hsrc3] at happ
+        simp [happ]
+
 end Examples.RaftLogSymmetry
