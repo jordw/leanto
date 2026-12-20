@@ -488,6 +488,7 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
   let fn (t : Ty) : Option (String × String) := (check types deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
   let missing : Text := (s!"{x} == null", 5)
   match t with
+  | .fn .. => some (missing, "a function")
   | .nat => some ((s!"Rt.badNat({x})", 12), "a number, not negative")
   | .int => some (missing, "a number")
   | .str => some ((s!"Rt.badString({x})", 12), "a string without half surrogate pairs")
@@ -586,6 +587,11 @@ def shortJavaB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. =>
+    match t.uncurry with
+    | ([a], r) => s!"java.util.function.Function<{coreTyStrJava st all mirrors a}, {coreTyStrJava st all mirrors r}>"
+    | ([a, b], r) => s!"java.util.function.BiFunction<{coreTyStrJava st all mirrors a}, {coreTyStrJava st all mirrors b}, {coreTyStrJava st all mirrors r}>"
+    | _ => "Object"
   | .nat | .int => "BigInteger"
   | .u 64 => "Long"
   | .u _ => "Long"

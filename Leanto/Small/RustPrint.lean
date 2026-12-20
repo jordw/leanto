@@ -829,6 +829,7 @@ def shortRsB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrRs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. => let (as, r) := t.uncurry; s!"&dyn Fn({", ".intercalate (as.map (coreTyStrRs st all mirrors))}) -> {coreTyStrRs st all mirrors r}"
   | .nat => "Nat"
   | .int => "Int"
   | .u 64 => "u64"

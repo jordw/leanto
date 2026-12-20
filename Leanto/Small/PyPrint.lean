@@ -474,6 +474,7 @@ what is in a list or a tuple is checked too. What an object holds was checked wh
 partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) : Option (Text × String) := do
   let fn (t : Ty) : Option (String × String) := (check types deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
   match t with
+  | .fn .. => some ((s!"not callable({x})", 3), "a function")
   | .nat => some ((s!"type({x}) is not int or {x} < 0", 1), "an int, not negative")
   | .int => some ((s!"type({x}) is not int", 4), "an int")
   | .str => some ((s!"rt.bad_str({x})", 12), "a str without half surrogate pairs")
@@ -569,6 +570,7 @@ def shortPyB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrPy (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. => let (as, r) := t.uncurry; s!"collections.abc.Callable[[{", ".intercalate (as.map (coreTyStrPy st all mirrors))}], {coreTyStrPy st all mirrors r}]"
   | .nat | .int | .u _ | .char => "int"
   | .str => "str"
   | .arr α => s!"tuple[{coreTyStrPy st all mirrors α}, ...]"

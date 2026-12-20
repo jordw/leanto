@@ -170,7 +170,9 @@ partial def tyOf (t : Expr) : MetaM Ty := do
       throwError "a function type that depends on its argument isn't supported as a callback{indentExpr t}"
     let a' ← tyOf a
     if a'.isFn then throwError "a callback takes values, not functions: `{t}` is higher-order"
-    return .fn a' (← tyOf b)
+    let r ← tyOf b
+    if (Ty.fn a' r).uncurry.1.length > 2 then throwError "a callback takes one or two arguments: `{t}` takes more"
+    return .fn a' r
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
   | ``Float => throwError "Float is not supported (no exact host twin): use Nat or Int (for money, integer cents)"
