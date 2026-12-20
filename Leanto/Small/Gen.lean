@@ -570,6 +570,10 @@ def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Exc
       if m.severity == .error then return .error (← m.data.toString)
     return .ok (st.env, a)
 
+/-- What `json` told the user about the module being generated (a codec name already taken),
+kept with a cached result and printed again on a hit, so a cached gen says what a fresh one does. -/
+initialize genWarnings : IO.Ref (Array String) ← IO.mkRef #[]
+
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
@@ -592,7 +596,9 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
     match assign.clash with
     | some (n, owner) =>
-      IO.eprintln s!"leanto: no JSON functions for {assign.tyStr}: {n} already taken by {owner}"
+      let msg := s!"leanto: no JSON functions for {assign.tyStr}: {n} already taken by {owner}"
+      IO.eprintln msg
+      genWarnings.modify (·.push msg)
       continue
     | none => pure ()
     let derive (env : Environment) (cls : Name) : IO (Option Environment) := do
@@ -785,6 +791,8 @@ structure Cached where
   workflows : List String
   /-- The `--proofs` guarantees `--emit-schema` reports (cached with the proof). -/
   guarantees : List Leanto.Small.Schema.Guarantee := []
+  /-- What the gen printed as warnings (see `genWarnings`), printed again on a hit. -/
+  warnings : List String := []
   deriving Lean.ToJson, Lean.FromJson
 
 /-- `LEANTO_GEN_CACHE_DIR`, or the project's `.lake/leanto-gen-cache`. Projects may share one: the
@@ -1019,6 +1027,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let fresh : Except UInt32 (Cached × Option String) ← match hit with
     | some c => pure (.ok (c, none))
     | none => do
+      genWarnings.set #[]
       let (notes, guarantees) ← match ← contracts env mod roots o.contract with
         | .ok r => pure r
         | .error c => return c
@@ -1030,7 +1039,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod (roots ++ codecs.map (·.1)) (notes ++ codecs) twinOf twinTypes) with
       | .ok results =>
-        let c : Cached := ⟨results, roots.length, codecs.length, workflows.map toString, guarantees⟩
+        let c : Cached := { results, roots := roots.length, codecs := codecs.length,
+          workflows := workflows.map toString, guarantees, warnings := (← genWarnings.get).toList }
         pure (.ok (c, some "store"))
       | .error e =>
         -- which of them it is
@@ -1050,7 +1060,9 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   match fresh with
   | .error c => return c
   | .ok (c, store) =>
-    if hit.isSome then progress "proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
+    if hit.isSome then
+      for w in c.warnings do IO.eprintln w
+      progress "proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
     if let (some "store", some f) := (store, file) then
       try
         IO.FS.createDirAll dir
