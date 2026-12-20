@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Trust-gate review fixtures (tests/trust/project/Machines/Trust/Machine.lean):
+#   bash tests/trust/run.sh
+# Every machine in the fixture is wrong, and each assertion says what
+# the right answer is; a failed assertion is a gap. Not part of any
+# lane (it fails today, by design). Exit 1 if any gap is open.
+set -uo pipefail
+export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-trust.XXXXXX)}"
+. tests/lanes/lib.sh
+set +e
+root="$PWD"
+d="$(mktemp -d -t leanto-trust.XXXXXX)"; trap 'rm -rf "$d"' EXIT
+proj="$d/project"; mkdir -p "$proj"
+cp -R "$root/tests/trust/project/." "$proj/"
+sed -i "s|path = \"../../..\"|path = \"$root\"|" "$proj/lakefile.toml"
+cp "$root/lean-toolchain" "$proj/lean-toolchain"
+(cd "$proj" && lake build MachinesTrust) > "$d/build.log" 2>&1 || { echo "FAIL: fixture build"; cat "$d/build.log"; exit 1; }
+gaps=0
+gap() { echo "GAP: $*"; gaps=$((gaps+1)); }
+sound() { echo "sound: $*"; }
+leanto --root "$proj" check Machines.Trust.Machine > "$d/check.txt" 2> "$d/check.err"; ccode=$?
+leanto --root "$proj" machines check > "$d/machines.txt" 2> "$d/machines.err"; mcode=$?
+M=Machines.Trust
+# a wrong machine must not be reported OK / must not be a passing line
+ok_line() { grep -E "^$M\.$1: (OK|.*mutant of .*FAILS as expected)" "$2" > /dev/null; }
+echo "--- leanto check (exit $ccode)"; cat "$d/check.txt"
+echo "--- leanto machines check (exit $mcode)"; cat "$d/machines.txt"
+# T1
+ok_line bogusName "$d/check.txt" && gap "T1 leanto check reports bogusName OK" || sound "T1 leanto check does not pass bogusName (REFUSED)"
+grep -qE "^$M\.bogusName: OK" "$d/machines.txt" && gap "T1 machines check passes bogusName: provedSymmetry is never validated there" || sound "T1 machines check"
+# T2
+grep -q "$M.divergentCanon: OK" "$d/check.txt" && gap "T2 leanto check: divergentCanon (implemented_by canon) OK, audit skipped" || sound "T2"
+grep -qE "^$M\.divergentCanon: OK" "$d/machines.txt" && gap "T2 machines check: divergentCanon OK" || sound "T2 machines check"
+# T3
+grep -q "$M.lossyBeq: OK" "$d/check.txt" && gap "T3 leanto check: lossyBeq OK with a sorry-built LawfulBEq (1 state visited)" || sound "T3 leanto check"
+grep -q "$M.lossyBeq: OK" "$d/machines.txt" && gap "T3 machines check: lossyBeq OK with a sorry-built LawfulBEq" || sound "T3 machines check"
+# T4
+grep -q "$M.ownMutant: mutant of $M.ownMutant: FAILS as expected" "$d/check.txt" && gap "T4 leanto check: a failing machine that is its own mutant is a pass" || sound "T4"
+grep -qE "^$M\.ownMutant: OK" "$d/machines.txt" && gap "T4 machines check: ownMutant OK" || sound "T4 machines check"
+# T5: exit status of leanto check must name dressedUp as bad
+grep -q "dressedUp" "$d/check.txt" || gap "T5 unrelated native_decide theorem dressedUp not reported"
+# T6
+grep -E "neverAllowed: OK" "$d/machines.txt" | grep -qi vacuous || gap "T6 machines check summary line for an allowed-vacuous property says only OK"
+echo "$gaps open gap(s)"
+[ "$gaps" = 0 ]
