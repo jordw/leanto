@@ -5,6 +5,8 @@
 # Pricing (records, an enum, unions, lists, options, Except, codecs) is
 # generated in all six languages and its schema compared with the committed
 # expected file (bin/test --update rewrites it; review that diff by hand).
+# HostTwins (a generic type at two instantiations, and Leanto.Step at one)
+# checks the per-instantiation `codecs` list (schema_codecs_check.py).
 # Every name in every schema must be defined by the generated code, for
 # Names (types named like built-ins, generated --no-codecs, so no `codec`
 # keys) and SchemaNames (reserved-word fields and a parameter) too. For
@@ -15,7 +17,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.SchemaNames)
+(cd /work/dev && lake build -q Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.SchemaNames Small.Fixtures.HostTwins)
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s/%s ' "$l" "$2" "$l"; done; }
 step "gen Pricing in all six languages with --emit-schema"
@@ -32,6 +34,11 @@ if $update; then cp "$d/pricing.json" "$expected"; echo "rewrote $expected (--up
 elif ! diff -u "$expected" "$d/pricing.json"; then
   echo "FAIL: the schema differs (bin/test --update rewrites the expected file)" >&2; exit 1
 else echo "ok: the schema matches the committed expected file"; fi
+step "gen HostTwins in all six languages with --emit-schema (a generic type at two instantiations)"
+leanto gen Small.Fixtures.HostTwins $(to x "$d/hosttwins") --emit-schema "$d/hosttwins.json" > "$d/hosttwins.log" 2>&1 ||
+  { cat "$d/hosttwins.log"; exit 1; }
+step "the HostTwins schema carries both Trail instantiations' codecs and Step's single codec"
+python /work/tests/genout/schema_codecs_check.py "$d/hosttwins.json" "$d/hosttwins"
 step "a gen-cache hit still writes the schema, unchanged"
 leanto gen Small.Fixtures.Pricing $(to x "$d/pricing2") --emit-schema "$d/pricing2.json" > "$d/pricing2.log" 2>&1 ||
   { cat "$d/pricing2.log"; exit 1; }

@@ -560,33 +560,6 @@ def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
 
 /-! ## JSON -/
 
-/-- The types with constructors of their own, with their arguments, in what `t` is made of: those that a
-field has come first. -/
-partial def jsonTypes (t : Expr) (seen : Array Expr) : MetaM (Array Expr) := do
-  let t ← whnf t
-  if seen.contains t then return seen
-  if t.isForall then return ← forallTelescope t fun xs r => do
-    let mut s := seen
-    for x in xs do
-      unless (← isProp (← inferType x)) || (← inferType x).isSort do s ← jsonTypes (← inferType x) s
-    jsonTypes r s
-  let .const c us := t.getAppFn | return seen
-  let some (.inductInfo iv) := (← getEnv).find? c | return seen
-  let mut s := seen
-  for a in t.getAppArgs do
-    if (← whnf (← inferType a)).isSort then s ← jsonTypes a s
-  if iv.isRec || iv.numIndices > 0 || [``Nat, ``Int, ``Bool, ``Char, ``String, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
-      ``Array, ``Option, ``Prod, ``Except, ``Leanto.Set, ``Unit, ``PUnit].contains c then return s
-  for k in iv.ctors do
-    let kt ← instantiateForall (← inferType (.const k us)) (t.getAppArgs.extract 0 iv.numParams)
-    s ← forallTelescope kt fun ys _ => do
-      let mut s := s
-      for y in ys do
-        let yt ← inferType y
-        unless (← isProp yt) || yt.hasFVar do s ← jsonTypes yt s
-      return s
-  return s.push t
-
 def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Except String (Environment × α)) := do
   let opts := maxRecDepth.set {} 50000
   match ← ((x.run { fileName := "<leanto>", fileMap := default, snap? := none, cancelTk? := none }).run
@@ -597,37 +570,14 @@ def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Exc
       if m.severity == .error then return .error (← m.data.toString)
     return .ok (st.env, a)
 
-/-- An identifier fragment for a JSON codec name: alphanumerics only, first
-character upper-case, `Value` when nothing is left. -/
-def jsonNamePartClean (s : String) : String :=
-  let t := String.ofList (s.toList.filter fun c => c.isAlphanum)
-  match t.toList with
-  | c :: r => String.ofList (c.toUpper :: r)
-  | [] => "Value"
-
-/-- The codec-name fragment of a type (argument): `Nat` for `Nat`,
-`ListNat` for `List Nat`, `Fin3` for `Fin 3`, and so on, recursively. -/
-partial def jsonNamePart (e : Expr) : String :=
-  if let some c := e.getAppFn.constName? then
-    let short := match c with | .str _ s => s | _ => "Value"
-    jsonNamePartClean short ++ String.join (e.getAppArgs.toList.map jsonNamePart)
-  else match e with
-    | .forallE _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
-    | .lam _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
-    | .lit (.natVal n) => toString n
-    | .lit (.strVal s) => jsonNamePartClean s
-    | .mdata _ inner => jsonNamePart inner
-    | .sort _ => "Sort"
-    | _ => "Value"
-
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
   let types ← match ← run1 env (do
       let mut s := #[]
-      for r in roots do s ← jsonTypes (← getConstInfo r).type s
+      for r in roots do s ← Leanto.Small.Schema.jsonTypes (← getConstInfo r).type s
       for w in workflows do
-        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← jsonTypes a s
+        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← Leanto.Small.Schema.jsonTypes a s
       return s) with
     | .ok ts => pure ts
     | .error e => return .error e
@@ -661,8 +611,8 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     env := env1
     let some env2 ← derive env ``Leanto.Small.FromJson | continue
     env := env2
-    let short := match c with | .str _ s => s | _ => "Value"
-    let base := short ++ if multi c then String.join (t.getAppArgs.toList.map jsonNamePart) else ""
+    let short := Leanto.Small.Schema.codecShort c
+    let base := Leanto.Small.Schema.codecBaseName t (multi c)
     let takenName (n : String) : Bool := taken.contains ("encode" ++ n) || taken.contains ("decode" ++ n)
     -- a name in use (a root's, or another codec's): no codec, rather than a
     -- name that is in use, and the log names the taken one
