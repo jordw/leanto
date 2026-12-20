@@ -2531,3 +2531,203 @@ theorem pickHighestOk_mapPromises {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg 
     rw [hacc1]
     dsimp only
     exact congrArg (fun x => (w == v) && x) hInner
+
+/-- `lapsesOf` (the transition-spec ghost) is respected by `mapNode`:
+permuting a node permutes the packets it sent (step commutation) and
+renames every ballot/id consistently, and all ballot comparisons in
+the specs are between proposer ballots, which the permutation fixes. -/
+theorem lapsesOf_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {j : Nat}
+    (hj : j < cfg.nodes) {n n' : Node} (hwf : nodeWF cfg j n) (hwf' : nodeWF cfg j n')
+    {e : Event} (he : ∀ p, e = .recv p → packetWF cfg p)
+    {out : List Packet} (hout : ∀ q ∈ out, packetWF cfg q)
+    {out' : List Packet} (hperm : out'.Perm (out.map (mapPacket π))) :
+    lapsesOf (mapNode π n) (mapNode π n') (mapProtoEv π e) out' =
+    lapsesOf n n' e out := by
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, hphase⟩ := hwf
+  obtain ⟨hid', hpeers', hbal', hprom', hacc', hpromises', hacks', hprop', hphase'⟩ := hwf'
+  have haccW : acceptedWithin (mapNode π n) = acceptedWithin n :=
+    acceptedWithin_mapNode hπ hprom hacc
+  have haccW' : acceptedWithin (mapNode π n') = acceptedWithin n' :=
+    acceptedWithin_mapNode hπ hprom' hacc'
+  have hpick : ∀ v, pickHighestOk ((mapNode π n').proposal.getD "") v
+        (mapNode π n').promises =
+      pickHighestOk (n'.proposal.getD "") v n'.promises :=
+    fun v => pickHighestOk_mapPromises hπ (fun e he => (hpromises' e he).2) _ _
+  have hcheck : ∀ q, packetWF cfg q →
+      (match (mapPacket π q).msg with
+        | .promise b acc => (mapNode π n').promised == some b &&
+            (mapNode π n').accepted == acc
+        | _ => true) =
+      (match q.msg with
+        | .promise b acc => n'.promised == some b && n'.accepted == acc
+        | _ => true) := by
+    intro q hq
+    obtain ⟨hqsrc, hqdst, hqmsg⟩ := hq
+    obtain ⟨src, dst, msg⟩ := q
+    cases msg with
+    | promise b acc =>
+      obtain ⟨hb, haccq⟩ := hqmsg
+      cases acc with
+      | none =>
+        cases hp' : n'.promised with
+        | none =>
+          cases ha' : n'.accepted with
+          | none => simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc]
+          | some a =>
+            obtain ⟨b2, v2⟩ := a
+            have hb2P : b2.node < cfg.proposers := hacc' b2 v2 ha'
+            simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc,
+              mapBallot_fix hπ hb2P]
+        | some b' =>
+          have hb'P : b'.node < cfg.proposers := hprom' b' hp'
+          cases ha' : n'.accepted with
+          | none => simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc,
+              mapBallot_fix hπ hb'P]
+          | some a =>
+            obtain ⟨b2, v2⟩ := a
+            have hb2P : b2.node < cfg.proposers := hacc' b2 v2 ha'
+            simp only [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc, Option.map_some,
+              mapBallot_fix hπ hb'P, mapBallot_fix hπ hb2P]
+      | some a3 =>
+        obtain ⟨b3, v3⟩ := a3
+        have hb3P : b3.node < cfg.proposers := haccq b3 v3 rfl
+        cases hp' : n'.promised with
+        | none =>
+          cases ha' : n'.accepted with
+          | none => simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc,
+              mapBallot_fix hπ hb3P]
+          | some a =>
+            obtain ⟨b2, v2⟩ := a
+            have hb2P : b2.node < cfg.proposers := hacc' b2 v2 ha'
+            simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc,
+              mapBallot_fix hπ hb3P, mapBallot_fix hπ hb2P]
+        | some b' =>
+          have hb'P : b'.node < cfg.proposers := hprom' b' hp'
+          cases ha' : n'.accepted with
+          | none => simp [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc,
+              mapBallot_fix hπ hb3P, mapBallot_fix hπ hb'P]
+          | some a =>
+            obtain ⟨b2, v2⟩ := a
+            have hb2P : b2.node < cfg.proposers := hacc' b2 v2 ha'
+            simp only [mapPacket, mapMsg, mapNode, hp', ha', mapBallot_fix hπ hb, mapAcc, Option.map_some,
+              mapBallot_fix hπ hb3P, mapBallot_fix hπ hb'P, mapBallot_fix hπ hb2P]
+    | prepare b => simp [mapPacket, mapMsg]
+    | nack b q0 => simp [mapPacket, mapMsg]
+    | accept b v => simp [mapPacket, mapMsg]
+    | accepted b => simp [mapPacket, mapMsg]
+    | decided v => simp [mapPacket, mapMsg]
+  have hbinds : (out'.all (fun q => match q.msg with
+        | .promise b acc => (mapNode π n').promised == some b &&
+            (mapNode π n').accepted == acc
+        | _ => true)) =
+      (out.all (fun q => match q.msg with
+        | .promise b acc => n'.promised == some b && n'.accepted == acc
+        | _ => true)) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true]
+    constructor
+    · intro h q hq
+      have hmem : mapPacket π q ∈ out' :=
+        hperm.mem_iff.mpr (List.mem_map.2 ⟨q, hq, rfl⟩)
+      have h1 := h (mapPacket π q) hmem
+      rwa [hcheck q (hout q hq)] at h1
+    · intro h q' hq'
+      have hmem : q' ∈ out.map (mapPacket π) := hperm.mem_iff.mp hq'
+      simp only [List.mem_map] at hmem
+      obtain ⟨q, hq, rfl⟩ := hmem
+      rw [hcheck q (hout q hq)]
+      exact h q hq
+  have hbeqBallot : ∀ a b : Ballot, (mapBallot π a == mapBallot π b) = (a == b) := by
+    intro a b
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq]
+    exact ⟨fun hh => mapBallot_injective hπ hh, fun hh => by rw [hh]⟩
+  have hc1 : (match (mapNode π n).promised with
+        | none => []
+        | some p => match (mapNode π n').promised with
+          | some p' => if p.le p' then [] else ["promiseMonotone"]
+          | none => ["promiseMonotone"]) =
+      (match n.promised with
+        | none => []
+        | some p => match n'.promised with
+          | some p' => if p.le p' then [] else ["promiseMonotone"]
+          | none => ["promiseMonotone"]) := by
+    cases hp : n.promised <;> cases hp' : n'.promised <;>
+      simp_all [mapNode, mapBallot_fix hπ]
+  have hc2 : (if acceptedWithin (mapNode π n) && !acceptedWithin (mapNode π n') then
+        ["acceptRespectsPromise"] else []) =
+      (if acceptedWithin n && !acceptedWithin n' then ["acceptRespectsPromise"] else []) := by
+    rw [haccW, haccW']
+  have hc3 : (if out'.all (fun q => match q.msg with
+        | .promise b acc => (mapNode π n').promised == some b &&
+            (mapNode π n').accepted == acc
+        | _ => true) then [] else ["promiseBinds"]) =
+      (if out.all (fun q => match q.msg with
+        | .promise b acc => n'.promised == some b && n'.accepted == acc
+        | _ => true) then [] else ["promiseBinds"]) := by
+    rw [hbinds]
+  have hc4 : (match (mapNode π n).phase, (mapNode π n').phase with
+        | .accepting _, .accepting _ => []
+        | _, .accepting v =>
+          if pickHighestOk ((mapNode π n').proposal.getD "") v (mapNode π n').promises then []
+          else ["pickValueHighest"]
+        | _, _ => []) =
+      (match n.phase, n'.phase with
+        | .accepting _, .accepting _ => []
+        | _, .accepting v =>
+          if pickHighestOk (n'.proposal.getD "") v n'.promises then []
+          else ["pickValueHighest"]
+        | _, _ => []) := by
+    cases hph : n.phase <;> cases hph' : n'.phase <;> simp [show (mapNode π n).phase = n.phase from rfl, show (mapNode π n').phase = n'.phase from rfl, hph, hph', hpick]
+  have hc5 : (match (mapNode π n).chosen, (mapNode π n').chosen with
+        | none, some v =>
+          let byDecided := match mapProtoEv π e with
+            | .recv p => match p.msg with | .decided w => w == v | _ => false
+            | _ => false
+          let byQuorum := match (mapNode π n).phase with
+            | .accepting w => w == v && quorum (mapNode π n) ≤ (mapNode π n').acks.length
+            | _ => false
+          if byDecided || byQuorum then [] else ["chosenFromQuorum"]
+        | some v, w => if w == some v then [] else ["chosenStable"]
+        | _, _ => []) =
+      (match n.chosen, n'.chosen with
+        | none, some v =>
+          let byDecided := match e with
+            | .recv p => match p.msg with | .decided w => w == v | _ => false
+            | _ => false
+          let byQuorum := match n.phase with
+            | .accepting w => w == v && quorum n ≤ n'.acks.length
+            | _ => false
+          if byDecided || byQuorum then [] else ["chosenFromQuorum"]
+        | some v, w => if w == some v then [] else ["chosenStable"]
+        | _, _ => []) := by
+    cases hc : n.chosen <;> cases hc' : n'.chosen <;> cases hph : n.phase <;> cases e with
+    | propose v => simp [mapNode, hc, hc', hph, quorum, mapProtoEv, decide_eq_true_eq] <;> split <;> simp_all
+    | timeout => simp [mapNode, hc, hc', hph, quorum, mapProtoEv, decide_eq_true_eq] <;> split <;> simp_all
+    | recv p =>
+      cases p with | mk src dst msg =>
+      cases msg <;> simp [mapNode, hc, hc', hph, quorum, mapPacket, mapMsg, mapProtoEv, decide_eq_true_eq] <;> split <;> simp_all
+  have hc6 : (if (mapNode π n).ballot.node == (mapNode π n).id then
+        let fresh := (mapNode π n').id == (mapNode π n).id &&
+            (mapNode π n').ballot.node == (mapNode π n).id &&
+            (mapNode π n).ballot.round ≤ (mapNode π n').ballot.round &&
+            ((mapNode π n').ballot == (mapNode π n).ballot ||
+              (mapNode π n).ballot.round < (mapNode π n').ballot.round)
+        if fresh then [] else ["ballotsFresh"] else []) =
+      (if n.ballot.node == n.id then
+        let fresh := n'.id == n.id && n'.ballot.node == n.id &&
+            n.ballot.round ≤ n'.ballot.round &&
+            (n'.ballot == n.ballot || n.ballot.round < n'.ballot.round)
+        if fresh then [] else ["ballotsFresh"] else []) := by
+    simp [mapNode, beq_img_eq hπ, hbeqBallot,
+      show ∀ b : Ballot, (mapBallot π b).round = b.round from fun b => rfl,
+      show ∀ b : Ballot, (mapBallot π b).node = img π b.node from fun b => rfl]
+  unfold lapsesOf
+  repeat (first
+    | exact hc1
+    | exact hc2
+    | exact hc3
+    | exact hc4
+    | exact hc5
+    | exact hc6
+    | congr 1)
