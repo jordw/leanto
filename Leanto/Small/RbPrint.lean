@@ -195,6 +195,12 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
     return (if as.isEmpty then g ++ "()" else call g as, 12)
+  | .host f es => do
+    let ft ← Go.tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
+    return (call (paren 12 fs ++ ".call") as, 12)
   | .prim o es => op c t o es
 
 /-- `a o b`; comparisons do not chain. -/

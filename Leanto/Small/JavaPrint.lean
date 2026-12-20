@@ -79,6 +79,11 @@ partial def text (types : List (String × Data)) (box : Bool) (t : Ty) : String 
   | .nat | .int => "BigInteger" | .str => "String"
   | .char => if box then "Integer" else "int" | .u _ => if box then "Long" else "long"
   | .arr t => s!"Rt.Array<{text types true t}>"
+  | t@(.fn ..) =>
+    match t.uncurry with
+    | ([a], r) => s!"java.util.function.Function<{text types true a}, {text types true r}>"
+    | ([a, b], r) => s!"java.util.function.BiFunction<{text types true a}, {text types true b}, {text types true r}>"
+    | _ => "Object"
   | .data l => if l == "Bool" then (if box then "Boolean" else "boolean") else
     match types.lookup l with
     | none => "Object"
@@ -194,6 +199,11 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
+  | .host f es => do
+    let ft ← Go.tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    return (call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
   | .prim o es => op c whole o es
 
 /-- Whether `e` was made by constructor `k`; `y`: a name for it as that record. -/

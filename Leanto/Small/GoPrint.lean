@@ -114,7 +114,10 @@ def arrOf : Ty → P Ty | .arr t => pure t | _ => throw "not an array"
 def labelOf : Ty → P String | .data l => pure l | _ => throw "no constructors"
 def Ctx.data (c : Ctx) (l : String) : P Data :=
   match c.types.lookup l with | some d => pure d | none => throw s!"no Go type for {l}"
-def Ctx.go (c : Ctx) : Ty → P String
+partial def Ctx.go (c : Ctx) : Ty → P String
+  | t@(.fn ..) => do
+    let (as, r) := t.uncurry
+    return s!"func({", ".intercalate (← as.mapM c.go)}) {← c.go r}"
   | .nat => pure "rt.Nat" | .int => pure "rt.Int" | .str => pure "string" | .char => pure "rune"
   | .u w => pure s!"uint{w}"
   | .arr t => return "[]" ++ (← c.go t)
@@ -150,6 +153,7 @@ partial def tyOf (c : Ctx) : JE → P Ty
     | [(_, fs)] => match fs[i]? with | some (_, t) => pure t | none => throw "pair"
     | _ => throw "not a pair"
   | .call f _ => match c.sigs.lookup f with | some (_, r) => pure r | none => throw s!"no function {f}"
+  | .host f _ => return (← tyOf c f).uncurry.2
   | .prim o es => do
     match o, es with
     | .natAdd, _ | .natSub, _ | .natMul, _ | .natDiv, _ | .natMod, _ | .intToNat, _ | .uToNat _, _ | .charToNat, _ | .arrSize, _ => pure .nat
@@ -510,6 +514,12 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
     return (s!"{g}({args as})", 7)
+  | .host f es => do
+    let ft ← tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
+    return (s!"{gparen 7 fs}({args as})", 7)
   | .prim o es => op c t o es
 
 /-- `e`, whose field is read: a pointer is followed without being told to. -/
@@ -890,6 +900,9 @@ def shortGoB (l : String) : String := exported (TS.headOfB l)
 
 partial def coreTyStrGo (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. =>
+    let (as, r) := t.uncurry
+    s!"func({", ".intercalate (as.map (coreTyStrGo st all mirrors))}) {coreTyStrGo st all mirrors r}"
   | .nat => "rt.Nat"
   | .int => "rt.Int"
   | .u 64 => "uint64"
