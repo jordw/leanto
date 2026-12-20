@@ -6,3 +6,5 @@
 . tests/lanes/lib.sh
 step "machines: Paxos reduced by acceptor symmetry; two-proposer mutant fails agreement (tests/machine/paxos-sym.sh)"
 bash tests/machine/paxos-sym.sh
+step "machines: Paxos agreement, 2 nodes, 2 proposers, 0 timeouts, compiled (tests/machine/paxos-two.sh)"
+bash tests/machine/paxos-two.sh

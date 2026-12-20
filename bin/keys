@@ -42,9 +42,9 @@ own() {
     init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
     site) echo "demo tests/lanes/site.sh" ;;
     checks) echo "tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
-    machines) echo "tests/machine/run.sh tests/machine/Answers.lean tests/machine/paxos.sh tests/machine/PaxosAnswers.lean tests/machine/canon-paxos.sh tests/machine/CanonPaxos.lean tests/machine/live.sh tests/machine/LiveAnswers.lean tests/machine/strong.sh tests/machine/StrongAnswers.lean tests/machine/bound.sh tests/machine/BoundAnswers.lean tests/machine/symmetry.sh tests/machine/SymAnswers.lean tests/machine/boundmore.sh tests/machine/BoundMoreAnswers.lean tests/machine/holes.sh tests/machine/HolesAnswers.lean tests/lanes/machines.sh" ;;
+    machines) echo "tests/machine/run.sh tests/machine/Answers.lean tests/machine/paxos.sh tests/machine/PaxosAnswers.lean tests/machine/canon-paxos.sh tests/machine/CanonPaxos.lean tests/machine/live.sh tests/machine/LiveAnswers.lean tests/machine/strong.sh tests/machine/StrongAnswers.lean tests/machine/bound.sh tests/machine/BoundAnswers.lean tests/machine/symmetry.sh tests/machine/SymAnswers.lean tests/machine/boundmore.sh tests/machine/BoundMoreAnswers.lean tests/machine/holes.sh tests/machine/HolesAnswers.lean tests/machine/compiled.sh tests/lanes/machines.sh" ;;
     raft) echo "tests/machine/raft.sh tests/machine/RaftAnswers.lean tests/machine/raftlive.sh tests/machine/RaftLiveAnswers.lean tests/machine/canon-raft.sh tests/machine/CanonRaft.lean tests/lanes/raft.sh" ;;
-    paxos) echo "tests/machine/paxos-sym.sh tests/machine/PaxosSymAnswers.lean tests/lanes/paxos.sh" ;;
+    paxos) echo "tests/machine/paxos-sym.sh tests/machine/PaxosSymAnswers.lean tests/machine/paxos-two.sh tests/machine/PaxosTwoAnswers.lean tests/lanes/paxos.sh" ;;
   esac
 }
 # What a language lane reads besides its own files: the samples its Show

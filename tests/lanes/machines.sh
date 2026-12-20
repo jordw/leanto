@@ -22,3 +22,5 @@ step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted 
 bash tests/machine/symmetry.sh
 step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
 bash tests/machine/boundmore.sh
+step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"
+bash tests/machine/compiled.sh
