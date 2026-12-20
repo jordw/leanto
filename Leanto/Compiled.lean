@@ -14,7 +14,9 @@ toolchain) into one shared library, loads it, and the import that follows
 runs the modules' native initializers, so the interpreter finds native code
 for every function it is asked to run (Lean's own `--load-dynlib` mechanism).
 The library is cached under `<build>/leanto-check/`, keyed by the objects it
-links. If any step is not possible (no objects, no `leanc`), `prepare` says
+links, their modules' `.olean` hashes and the toolchain (`lean --version`
+and the `leanc` path); an object older than its `.olean` is refused as
+stale. If any step is not possible (no objects, no `leanc`), `prepare` says
 so on stderr and the check runs in the interpreter, with the same output.
 `LEANTO_INTERPRET=1` forces the interpreter. Results never depend on which
 runs: the same Lean code is evaluated either way.
@@ -79,6 +81,42 @@ def stamp (f : FilePath) : IO String := do
   let md ← f.metadata
   return s!"{f}:{md.byteSize}:{md.modified.sec}.{md.modified.nsec}\n"
 
+/-- Whether `a`'s mtime is strictly older than `b`'s. -/
+def olderThan (a b : FilePath) : IO Bool := do
+  let ma ← a.metadata
+  let mb ← b.metadata
+  return ma.modified.sec < mb.modified.sec ||
+    (ma.modified.sec == mb.modified.sec && ma.modified.nsec < mb.modified.nsec)
+
+/-- The cache-key fragment for `m`'s `.olean`: the contents of the
+`<olean>.hash` file Lake writes beside it (it changes exactly when the
+`.olean` does), or the `.olean`'s `(size, mtime)` stamp when Lake wrote
+no hash file (built by plain `lean`). Keying on the `.olean` as well as
+the compiled object means a rebuilt module never reuses a `.so` linked
+from objects of its previous build. -/
+def oleanKey (m : Name) : IO String := do
+  let olean ← findOLean m
+  let hashFile : FilePath := ⟨olean.toString ++ ".hash"⟩
+  if ← hashFile.pathExists then
+    try
+      let h ← IO.FS.readFile hashFile
+      let h := (h.splitOn "\n").headD "" |>.trimAscii.toString
+      unless h.isEmpty do return s!"{m}:olean-hash:{h}\n"
+    catch _ => pure ()
+  stamp olean
+
+/-- The toolchain fragment of a cache key: the `leanc` path and
+`lean --version`'s output, so a `.so` linked with one toolchain is never
+reused by another. `lean` sits beside `leanc` in the sysroot; a failed
+version probe contributes the path alone. -/
+def toolchainKey (sysroot : FilePath) (leanc : FilePath) : IO String := do
+  let lean := sysroot / "bin" / "lean"
+  let out? ← try
+    pure (some (← IO.Process.output { cmd := lean.toString, args := #["--version"] }))
+  catch _ => pure none
+  let version := (out?.map (·.stdout.trimAscii.toString)).getD ""
+  return s!"leanc:{leanc} lean:{lean} {version}\n"
+
 /-- Link and load the compiled code of the modules `mods` need. `none`: done
 (or nothing to do); `some why`: not possible, run in the interpreter.
 A module's object is the one Lake built with its library
@@ -97,16 +135,28 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
     | some p => FilePath.mk p
     | none => sysroot / "bin" / "leanc"
   unless ← leanc.pathExists do return some s!"no leanc in the toolchain ({leanc})"
-  let mut key := ""
+  -- the cache is used only when every object is at least as new as the
+  -- `.olean` it was built from: an older object may be a stale leftover
+  -- of another build, and linking it would run different code than the
+  -- source being checked, so fall back to the interpreter instead
+  let mut key := ← toolchainKey sysroot leanc
   let mut buildDir : FilePath := "."
   -- (object, source to compile it from if the object is missing)
   let mut parts : Array (FilePath × Option FilePath) := #[]
   for m in todo do
     let (o, c, b) ← objectOf m
+    let olean ← findOLean m
     buildDir := b
+    key := key ++ (← oleanKey m)
     if ← o.pathExists then
+      if ← olderThan o olean then
+        return some s!"compiled object {o} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
+      if (← c.pathExists) && (← olderThan o c) then
+        return some s!"compiled object {o} for {m} is older than its C source {c} (a stale object from another build? rebuild with `lake build`)"
       key := key ++ (← stamp o); parts := parts.push (o, none)
     else if ← c.pathExists then
+      if ← olderThan c olean then
+        return some s!"compiled object {c} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
       key := key ++ (← stamp c); parts := parts.push (o, some c)
     else return some s!"no compiled code for {m} ({o} or {c}; build the project with `lake build` first)"
   let cache := buildDir / "leanto-check"
@@ -114,14 +164,21 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
   let id := (hash key).toNat
   let so := cache / s!"machines-{id}.so"
   unless ← so.pathExists do
-    -- compile the missing objects, in parallel
+    -- compile the missing objects, in parallel. Each intermediate object
+    -- is named for this run (pid and a monotonic timestamp), never the
+    -- bare `machines-{id}-{i}`: two concurrent runs with the same key
+    -- must not write each other's outputs.
+    let runTag := s!"{← IO.Process.getPID}-{← IO.monoNanosNow}"
+    let cleanup (objs : Array FilePath) : IO Unit := do
+      for o in objs do
+        if o.parent == some cache then try IO.FS.removeFile o catch _ => pure ()
     let mut jobs : Array (FilePath × Task (Except IO.Error IO.Process.Output)) := #[]
     let mut objs : Array FilePath := #[]
     for (o, c?) in parts, i in 0...* do
       match c? with
       | none => objs := objs.push o
       | some c =>
-        let out := cache / s!"machines-{id}-{i}.o"
+        let out := cache / s!"machines-{id}-{runTag}-{i}.o"
         objs := objs.push out
         let t ← IO.asTask (prio := .dedicated) <| IO.Process.output
           { cmd := leanc.toString,
@@ -129,14 +186,18 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
         jobs := jobs.push (c, t)
     for (c, t) in jobs do
       match t.get with
-      | .error e => return some s!"compiling {c} failed: {e}"
-      | .ok out => if out.exitCode != 0 then return some s!"compiling {c} failed: {out.stderr.trimAscii}"
-    let tmp := cache / s!"machines-{id}.{← IO.monoNanosNow}.tmp.so"
+      | .error e => cleanup objs; return some s!"compiling {c} failed: {e}"
+      | .ok out =>
+        if out.exitCode != 0 then
+          cleanup objs; return some s!"compiling {c} failed: {out.stderr.trimAscii}"
+    let tmp := cache / s!"machines-{id}.{runTag}.tmp.so"
     let out ← IO.Process.output { cmd := leanc.toString, args := #["-shared", "-o", tmp.toString] ++ objs.map (·.toString) }
     if out.exitCode != 0 then
+      try IO.FS.removeFile tmp catch _ => pure ()
+      cleanup objs
       return some s!"linking the compiled modules failed: {out.stderr.trimAscii}"
     IO.FS.rename tmp so
-    for o in objs do if o.parent == some cache then IO.FS.removeFile o
+    cleanup objs
   loadDynlib so
   return none
 
