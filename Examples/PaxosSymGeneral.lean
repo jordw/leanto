@@ -2949,3 +2949,90 @@ theorem alphabet_mapPacket {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
     exact ⟨hb, hb1, hb2⟩
   | decided v =>
     exact hmsg
+
+/-- The node of `mapSt π s` at a proposer position is the mapped node
+there (proposers are fixed pointwise). -/
+theorem mapSt_nodes_getElem?_proposer {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs : WF cfg s) {i : Nat}
+    (hi : i < cfg.proposers) :
+    (mapSt π s).nodes[i]? = some (mapNode π (s.nodes[i]'(by
+      rw [hs.1]
+      exact Nat.lt_of_lt_of_le hi hPN))) := by
+  have hlen : i < (mapSt π s).nodes.length := by
+    rw [mapSt_nodes_eq]
+    simp [hs.1, Nat.lt_of_lt_of_le hi hPN]
+  rw [List.getElem?_eq_getElem hlen, getElem_eq_getD hlen (Node.init 0 []),
+    mapSt_nodes_getD hs (Nat.lt_of_lt_of_le hi hPN) (Node.init 0 [])]
+  have hidx : π.idxOf i = i := by
+    have h1 := hπ.idxOf_img (Nat.lt_of_lt_of_le hi hPN)
+    rwa [hπ.2 i hi] at h1
+  rw [hidx, ← getElem_eq_getD (show i < s.nodes.length by have := hs.1; omega)]
+
+theorem mem_inputs_propose {cfg : Cfg} {i : NodeId}
+    (h : Ev.propose i ∈ inputs cfg) : i < cfg.proposers := by
+  simp only [inputs, List.mem_append, List.mem_map, List.mem_range] at h
+  obtain ((⟨k, hk, hkeq⟩ | ⟨k, hk, hkeq⟩) | ⟨p, hp, hpeq⟩) := h
+  · injection hkeq with hh
+    subst hh
+    exact hk
+  · injection hkeq
+  · injection hpeq
+
+theorem mem_inputs_timeout {cfg : Cfg} {i : NodeId}
+    (h : Ev.timeout i ∈ inputs cfg) : i < cfg.nodes := by
+  simp only [inputs, List.mem_append, List.mem_map, List.mem_range] at h
+  obtain ((⟨k, hk, hkeq⟩ | ⟨k, hk, hkeq⟩) | ⟨p, hp, hpeq⟩) := h
+  · injection hkeq
+  · injection hkeq with hh
+    subst hh
+    exact hk
+  · injection hpeq
+
+theorem mem_inputs_deliver {cfg : Cfg} {p : Packet}
+    (h : Ev.deliver p ∈ inputs cfg) : p ∈ alphabet cfg := by
+  simp only [inputs, List.mem_append, List.mem_map, List.mem_range] at h
+  obtain ((⟨k, hk, hkeq⟩ | ⟨k, hk, hkeq⟩) | ⟨p', hp', hpeq⟩) := h
+  · injection hkeq
+  · injection hkeq
+  · injection hpeq with hh
+    subst hh
+    exact hp'
+
+/-- `enabled` commutes with `mapSt π`/`mapEv π` on well-formed states
+and inputs in the alphabet. -/
+theorem enabled_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs : WF cfg s) {e : Ev}
+    (he : e ∈ inputs cfg) :
+    enabled cfg (toExplore (mapSt π s)) (mapEv π e) = enabled cfg (toExplore s) e := by
+  have hlen : s.nodes.length = cfg.nodes := hs.1
+  cases e with
+  | propose i =>
+    have hi : i < cfg.proposers := mem_inputs_propose he
+    simp [enabled, mapEv, toExplore, mapSt_nodes_getElem?_proposer hπ hPN hs hi,
+      List.getElem?_eq_getElem (show i < s.nodes.length by rw [hlen]; exact Nat.lt_of_lt_of_le hi hPN), mapNode, hi]
+  | timeout i =>
+    have hi : i < cfg.nodes := mem_inputs_timeout he
+    have hnodeM : (mapSt π s).nodes[img π i]? =
+        some (mapNode π (s.nodes[i]'(by rw [hlen]; exact hi))) := by
+      have h1 : (mapSt π s).nodes.getD (img π i) (Node.init 0 []) =
+          mapNode π (s.nodes.getD (π.idxOf (img π i)) (Node.init 0 [])) :=
+        mapSt_nodes_getD hs (hπ.img_lt hi) (Node.init 0 [])
+      have hlenM : img π i < (mapSt π s).nodes.length := by
+        rw [mapSt_nodes_eq]
+        simp [hlen, hπ.img_lt hi]
+      rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
+        hπ.idxOf_img hi, ← getElem_eq_getD (show i < s.nodes.length by rw [hlen]; exact hi)]
+    have htime : (mapSt π s).timeouts = s.timeouts := rfl
+    simp [enabled, mapEv, toExplore, htime, hnodeM,
+      List.getElem?_eq_getElem (show i < s.nodes.length by rw [hlen]; exact hi), mapNode]
+    try rfl
+  | deliver p =>
+    have hp' : p ∈ alphabet cfg := mem_inputs_deliver he
+    simp [enabled, mapEv, toExplore, mapSt_sent_eq]
+    simp only [canonPackets_mem, List.mem_map]
+    constructor
+    · rintro ⟨q, hq, hqq⟩
+      have hqp : q = p := mapPacket_injective hπ hqq
+      rwa [hqp] at hq
+    · intro hp
+      exact ⟨p, hp, rfl⟩
