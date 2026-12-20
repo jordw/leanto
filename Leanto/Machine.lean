@@ -1141,7 +1141,11 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   match r.failure with
   | some (inv, bad) =>
     match m.liftedTrace c q r bad name (fun s => !m.invariantsHold s) with
-    | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
+    | none =>
+      match m.auditSymmetry c r.visitedList with
+      | some why => return { ok := false, states := n, transitions := r.transitions,
+                             text := s!"{name}: FAIL symmetry audit: {why} ({reduced}; the quotient's counterexample does not lift to a real run)\n" }
+      | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
     | some (t, _) =>
       return { ok := false, states := n, transitions := r.transitions,
                text := s!"{name}: FAIL invariant \"{inv}\" after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++

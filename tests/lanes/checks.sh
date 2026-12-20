@@ -21,6 +21,8 @@ step "machines: liveness under weak fairness, a mutex with and without (tests/ma
 bash tests/machine/live.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
 bash tests/machine/bound.sh
+step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
+bash tests/machine/symmetry.sh
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"
