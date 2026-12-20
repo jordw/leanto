@@ -12,7 +12,7 @@ fn main() {
     let g = |a: Nat, b: Nat| n(10 * u(&a) + u(&b));
     let even = |x: Nat| u(&x) % 2 == 0;
     let name = |x: Nat| format!("n{}", u(&x));
-    let neg = |x: Int| Int::from(7 - x.to_i64_wrapping());
+    let neg = |x: Int| Int::from(7 - x.to_i64().unwrap());
     println!("twice {}", twice(&f, n(5)));
     println!("combine {}", combine(&g, n(2), n(3)));
     println!("pick {} {}", pick(&even, n(4), n(7)), pick(&even, n(5), n(7)));
