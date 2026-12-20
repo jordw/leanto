@@ -18,24 +18,26 @@ type Case struct {
 	Want json.RawMessage   `json:"want"`
 }
 
-func natList(xs []string) *rt.List[rt.Nat] {
-	var l *rt.List[rt.Nat]
-	for i := len(xs) - 1; i >= 0; i-- {
-		l = rt.Cons(rt.NatFromString(xs[i]), l)
-	}
-	return l
-}
-func encList(l *rt.List[rt.Nat]) []string {
-	out := []string{}
-	for ; l != nil; l = l.Tail {
-		out = append(out, l.Head.String())
+// Host twins (Leanto/Small/HostTwin.lean): Allocate takes and returns a
+// []rt.Nat where Lean has a list; Instalments returns []rt.Int.
+func natList(xs []string) []rt.Nat {
+	out := make([]rt.Nat, len(xs))
+	for i, s := range xs {
+		out[i] = rt.NatFromString(s)
 	}
 	return out
 }
-func encIntList(l *rt.List[rt.Int]) []string {
+func encList(l []rt.Nat) []string {
 	out := []string{}
-	for ; l != nil; l = l.Tail {
-		out = append(out, l.Head.String())
+	for _, x := range l {
+		out = append(out, x.String())
+	}
+	return out
+}
+func encIntList(l []rt.Int) []string {
+	out := []string{}
+	for _, x := range l {
+		out = append(out, x.String())
 	}
 	return out
 }

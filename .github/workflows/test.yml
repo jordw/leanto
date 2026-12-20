@@ -59,6 +59,12 @@ jobs:
       - name: bin/patch-release --dry-run runs only the local steps (tests/workflows/check_patch_release_dry_run.py)
         timeout-minutes: 1
         run: python3 tests/workflows/check_patch_release_dry_run.py
+      - name: bin/test waits for another run in the same checkout (tests/workflows/check_test_lock.sh)
+        timeout-minutes: 2
+        run: bash tests/workflows/check_test_lock.sh
+      - name: Terminating bin/dev stops its container (tests/workflows/check_dev_stop.sh)
+        timeout-minutes: 1
+        run: bash tests/workflows/check_dev_stop.sh
       - name: Every place names the version (bin/bump-version --check)
         timeout-minutes: 1
         run: bin/bump-version --check "$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"

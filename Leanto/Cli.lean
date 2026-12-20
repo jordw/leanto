@@ -50,6 +50,12 @@ def usage : String :=
                                                   decoded from the files (- is stdin)
        leanto models [check|update] [Model...]  the model convention (leanto.toml): list, check or
                                                   update every model (leanto models --help)
+       leanto machines check [--tier routine|extended] [--jobs N] [Machine...]
+                                                  the machines convention: run the machines discovered
+                                                  in <Model>/Machine.lean and Machines/<Name>/Machine.lean
+                                                  (routine tier by default; extended includes routine;
+                                                  @[leanto_mutant] machines pass only by failing as
+                                                  expected; exit 0/1/3 as `leanto check`)
        leanto model new <Name>                  a new model folder, its lakefile entry, generated
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
@@ -506,7 +512,7 @@ runs both. -/
 unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name × UInt32) := do
   -- by the module that declares the machine (as the spec check selects its
   -- specs), never by declaration-name prefix: a machine under any namespace runs
-  let decls := (Leanto.machineDecls env).filter fun d => mods.contains (Leanto.Specs.moduleOf env d)
+  let decls := (Leanto.allMachineDecls env).filter fun d => mods.contains (Leanto.Specs.moduleOf env d)
   let mut failed := false
   let mut inconclusive := false
   for d in decls do
@@ -525,8 +531,14 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
       if trusted then
         let o := e.run ()
         IO.print o.text
-        if !o.ok && !o.inconclusive then failed := true
-        if o.inconclusive then inconclusive := true
+        match Leanto.mutantInfo? env d with
+        | some info =>
+          let (pass, line) := Leanto.mutantVerdict d info o
+          IO.print line
+          if !pass then failed := true
+        | none =>
+          if !o.ok && !o.inconclusive then failed := true
+          if o.inconclusive then inconclusive := true
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; failed := true
   return (mods.filter fun m => decls.any (Leanto.Specs.moduleOf env · == m),
     if failed then 1 else if inconclusive then 3 else 0)
@@ -728,7 +740,7 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   -- in as well, so `runMachines` can validate it. Only the named
   -- modules' machines run and are spec-checked, as before.
   let mut extra : Array Name := #[]
-  for d in (Leanto.machineDecls env0).filter (fun d => mods.contains (Leanto.Specs.moduleOf env0 d)) do
+  for d in (Leanto.allMachineDecls env0).filter (fun d => mods.contains (Leanto.Specs.moduleOf env0 d)) do
     match env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
     | .ok e =>
       match e.symmetryProof with
@@ -1067,6 +1079,7 @@ unsafe def eval : List String → IO UInt32
   | _ => do IO.eprintln usage; return 2
 
 unsafe def run : List String → IO UInt32
+  -- `machines` is dispatched in `main` (like `models`/`model`), not here
   | ["list", mod] => do
     let env ← loadEnv mod.toName
     for n in Leanto.exportedDecls env do
@@ -1091,14 +1104,15 @@ matcher info, instances), which Lean allows only after
 declarations of the imported modules. So leanto runs the host project's
 initializers, as `lean` and `lake build` do: run it only on projects whose
 code you would build (SECURITY.md, "Running leanto on a project"). -/
-unsafe def main (gen models : List String → IO UInt32) (args : List String) : IO UInt32 := do
+unsafe def main (gen models machines : List String → IO UInt32) (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
-  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models rest
+  | "--root" :: dir :: rest => rootRef.set (some dir); main gen models machines rest
   | "gen" :: _ => gen args
   | "models" :: _ | "model" :: _ => models args
+  | "machines" :: _ => machines args
   | _ => run args
 
 end Leanto.Cli

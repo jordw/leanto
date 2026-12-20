@@ -5,7 +5,9 @@
 # paxosSym31 (3 nodes, 1 proposer, the acceptors interchangeable) passes with
 # fewer states than the same machine without `canon`; paxosTwoProposersOwnValue
 # (2 proposers, the proposer ignoring the highest accepted value) fails
-# `agreement` with a trace. The CLI's stdout is exactly what Lean prints for the
+# `agreement` with a trace, so `leanto check` exits 1. (It stays a plain
+# tagged machine, not a @[leanto_mutant]: this module's other theorems
+# are reported by the spec check, so exit 0 is not available here.) The CLI's stdout is exactly what Lean prints for the
 # same checks (tests/machine/PaxosSymAnswers.lean); counts come from Lean's own line.
 set -euo pipefail
 . tests/lanes/lib.sh

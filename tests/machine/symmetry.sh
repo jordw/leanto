@@ -26,6 +26,7 @@ for k in good buggy wrong live; do
 done
 grep -q 'symGood: OK' "$d/cli.txt" || bad "symGood did not pass"
 grep -q 'symBuggy: FAIL invariant "atMostOneCritical"' "$d/cli.txt" || bad "symBuggy did not fail its invariant"
+grep -q 'symBuggy: mutant of Fixtures.MachineSym.symGood: FAILS as expected' "$d/cli.txt" || bad "symBuggy mutant verdict missing"
 grep -q 'symWrong: FAIL symmetry audit' "$d/cli.txt" || bad "symWrong was not caught by the audit"
 grep -q 'symLive: REFUSED' "$d/cli.txt" || bad "symLive was not refused"
 # Reduced against plain, from Lean's own line.
