@@ -1039,8 +1039,8 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod (roots ++ codecs.map (·.1)) (notes ++ codecs) twinOf twinTypes) with
       | .ok results =>
-        let c : Cached := { results, roots := roots.length, codecs := codecs.length,
-          workflows := workflows.map toString, guarantees, warnings := (← genWarnings.get).toList }
+        let warnings := (← genWarnings.get).toList
+        let c : Cached := ⟨results, roots.length, codecs.length, workflows.map toString, guarantees, warnings⟩
         pure (.ok (c, some "store"))
       | .error e =>
         -- which of them it is
