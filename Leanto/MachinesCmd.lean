@@ -361,14 +361,14 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
       IO.eprintln s!"leanto machines: {r.job.decl}: no result from the child process (exit lost): {r.errText.trimAscii.toString}"
     for l in r.errText.splitOn "\n" do
       unless l.isEmpty do IO.eprintln l
+    if r.foundResult then IO.print r.text
     match r.job.mutant with
     | some _ =>
       unless pass do failed := true
-      if pass then IO.print r.text
     | none =>
       if r.ok then pure ()
-      else if r.inconclusive then inconclusive := true; IO.print r.text
-      else failed := true; IO.print r.text
+      else if r.inconclusive then inconclusive := true
+      else failed := true
   let nExt := results.filter (·.job.tier == "extended") |>.length
   let nMut := results.filter (·.job.mutant.isSome) |>.length
   let sym := results.filter (fun r => !r.symmetry.isEmpty)
