@@ -4995,6 +4995,12 @@ def raftLog_isSymmetryOn_of_keyInj (hInj : keyLogInjOnGood) :
   good_init := raftLogGood_init
   good_step := fun hGood hi hstep => raftLogGood_step hGood hi hstep
 
+/-- The symmetry-reduced search's certificate, checked by
+`native_decide` (compiler-trusted, as in `Examples.PaxosSymmetric`). -/
+theorem raftLog_certified :
+    raftLog.certifiedBy (canonLog (groupLog cfgLog)) = true := by
+  native_decide
+
 /-- End to end: from the symmetry-reduced search's certificate
 (`certifiedBy`, as re-checked by `leanto check`), every reachable
 state of the unreduced `raftLog` satisfies every invariant. The only
@@ -5005,5 +5011,12 @@ theorem raftLog_allInvariants_of_certified (hInj : keyLogInjOnGood)
     ∀ {s : St}, raftLog.Reachable s → raftLog.AllInvariants s :=
   fun hs => raftLog.invariant_of_certifiedBy_on
     (raftLog_isSymmetryOn_of_keyInj hInj) hcert hs
+
+/-- Every reachable state of the unreduced `raftLog` satisfies every
+invariant, from the checked certificate above and the symmetry proof;
+the only remaining assumption is `keyLogInjOnGood`. -/
+theorem raftLog_allInvariants (hInj : keyLogInjOnGood) :
+    ∀ {s : St}, raftLog.Reachable s → raftLog.AllInvariants s :=
+  raftLog_allInvariants_of_certified hInj raftLog_certified
 
 end Examples.RaftLogSymmetry
