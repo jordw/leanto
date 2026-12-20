@@ -55,7 +55,6 @@ deriving instance LawfulBEq for Examples.Paxos.Packet
 deriving instance ReflBEq for Examples.Paxos.Node
 deriving instance LawfulBEq for Examples.Paxos.Node
 deriving instance ReflBEq for Ev
-deriving instance LawfulBEq for Ev
 
 abbrev ExplReach := Examples.CanonSim.ExplReach (State.init cfg) (events cfg)
   (Examples.Explore.Paxos.step Examples.Paxos.step)

@@ -34,7 +34,7 @@ instance : LawfulBEq Counter where
 inductive In where
   | add1
   | add2
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- One step, guarded: an input that would pass 4 is not enabled. -/
 @[leanto] def step (s : Counter) (i : In) : Option Counter :=

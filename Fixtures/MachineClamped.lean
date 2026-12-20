@@ -16,7 +16,7 @@ open Leanto
 /-- The one input: increment (clamped at 4). -/
 inductive In where
   | inc
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- Increment, clamped: at the bound this is a self-loop. -/
 @[leanto] def step (s : Nat) (i : In) : Option Nat :=

@@ -55,7 +55,6 @@ deriving instance LawfulBEq for Examples.Raft.Msg
 deriving instance ReflBEq for Examples.Raft.Packet
 deriving instance LawfulBEq for Examples.Raft.Packet
 deriving instance ReflBEq for Ev
-deriving instance LawfulBEq for Ev
 
 /-- The explorer's model of the machine's bounds. -/
 abbrev ExplReach := Examples.CanonSim.ExplReach (State.init cfg) (events cfg)
