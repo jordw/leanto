@@ -3891,4 +3891,279 @@ theorem stepLog_mapStLog_comm {π : List Nat} (hπ : π ∈ groupLog cfgLog)
       rw [hen_eq]; exact henF
     simp [stepLog, henF, henMF]
 
+
+/-! ## Invariants are unchanged by renaming -/
+
+theorem electionSafe_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog) (s : St) :
+    electionSafe (mapStLog π s) = electionSafe s := by
+  rw [Bool.eq_iff_iff]
+  simp only [electionSafe, List.all_eq_true, decide_eq_true_eq, beq_iff_eq,
+    Bool.or_eq_true]
+  constructor
+  · intro hall x hx y hy
+    obtain ⟨t, l⟩ := x
+    obtain ⟨t', l'⟩ := y
+    have hxM : (t, imgLog π l) ∈ (mapStLog π s).elections :=
+      (mem_mapStLog_elections).mpr ⟨(t, l), hx, rfl⟩
+    have hyM : (t', imgLog π l') ∈ (mapStLog π s).elections :=
+      (mem_mapStLog_elections).mpr ⟨(t', l'), hy, rfl⟩
+    have h := hall (t, imgLog π l) hxM (t', imgLog π l') hyM
+    rcases h with h | h
+    · exact Or.inl h
+    · exact Or.inr (imgLog_injective hπ h)
+  · intro hall x hx y hy
+    obtain ⟨t, l⟩ := x
+    obtain ⟨t', l'⟩ := y
+    rw [mem_mapStLog_elections] at hx hy
+    obtain ⟨e0, he0, he0eq⟩ := hx
+    obtain ⟨e1, he1, he1eq⟩ := hy
+    injection he0eq with ht_eq hl_eq
+    injection he1eq with ht'_eq hl'_eq
+    subst ht_eq
+    subst hl_eq
+    subst ht'_eq
+    subst hl'_eq
+    have h := hall e0 he0 e1 he1
+    rcases h with h | h
+    · exact Or.inl h
+    · exact Or.inr (congrArg (imgLog π) h)
+
+theorem logMatchingC_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    logMatchingC (mapStLog π s) = logMatchingC s := by
+  rw [Bool.eq_iff_iff]
+  simp only [logMatchingC, List.all_eq_true, decide_eq_true_eq]
+  constructor
+  · intro hall a ha b hb
+    have h := hall (mapNodeLog π a) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨a, ha, rfl⟩)
+      (mapNodeLog π b) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨b, hb, rfl⟩)
+    exact h
+  · intro hall a ha b hb
+    obtain ⟨a0, ha0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp ha
+    obtain ⟨b0, hb0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp hb
+    have h := hall a0 ha0 b0 hb0
+    exact h
+
+theorem stateMachineSafetyC_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    stateMachineSafetyC (mapStLog π s) = stateMachineSafetyC s := by
+  rw [Bool.eq_iff_iff]
+  simp only [stateMachineSafetyC, List.all_eq_true, decide_eq_true_eq]
+  constructor
+  · intro hall a ha b hb
+    have h := hall (mapNodeLog π a) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨a, ha, rfl⟩)
+      (mapNodeLog π b) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨b, hb, rfl⟩)
+    exact h
+  · intro hall a ha b hb
+    obtain ⟨a0, ha0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp ha
+    obtain ⟨b0, hb0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp hb
+    have h := hall a0 ha0 b0 hb0
+    exact h
+
+theorem commitWithinLogC_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    commitWithinLogC (mapStLog π s) = commitWithinLogC s := by
+  rw [Bool.eq_iff_iff]
+  simp only [commitWithinLogC, List.all_eq_true, decide_eq_true_eq]
+  constructor
+  · intro hall a ha
+    have h := hall (mapNodeLog π a) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨a, ha, rfl⟩)
+    exact h
+  · intro hall a ha
+    obtain ⟨a0, ha0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp ha
+    have h := hall a0 ha0
+    exact h
+
+theorem leaderHasQuorumVotes_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    leaderHasQuorumVotes (mapStLog π s) = leaderHasQuorumVotes s := by
+  rw [Bool.eq_iff_iff]
+  simp only [leaderHasQuorumVotes, List.all_eq_true, decide_eq_true_eq]
+  constructor
+  · intro hall a ha
+    have h := hall (mapNodeLog π a) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨a, ha, rfl⟩)
+    have hvotes_len : (mapNodeLog π a).votes.length = a.votes.length := by
+      simp [mapNodeLog]
+    simp only [quorumC, mapNodeLog_peers_length, hvotes_len] at h ⊢
+    exact h
+  · intro hall a ha
+    obtain ⟨a0, ha0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp ha
+    have h := hall a0 ha0
+    have hvotes_len : (mapNodeLog π a0).votes.length = a0.votes.length := by
+      simp [mapNodeLog]
+    simp only [quorumC, mapNodeLog_peers_length, hvotes_len] at h ⊢
+    exact h
+
+theorem candidatesVoteForThemselves_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    candidatesVoteForThemselves (mapStLog π s) = candidatesVoteForThemselves s := by
+  rw [Bool.eq_iff_iff]
+  simp only [candidatesVoteForThemselves, List.all_eq_true, decide_eq_true_eq,
+    beq_iff_eq, Bool.or_eq_true]
+  constructor
+  · intro hall a ha
+    have h := hall (mapNodeLog π a) ((mem_mapStLog_nodes hπ hGood.1).mpr ⟨a, ha, rfl⟩)
+    rcases h with h | h
+    · exact Or.inl h
+    · refine Or.inr ?_
+      cases hv : a.votedFor with
+      | none => simp [mapNodeLog, hv] at h
+      | some v =>
+        simp only [mapNodeLog, hv, Option.map_some, Option.some.injEq] at h
+        have h2 : imgLog π v = imgLog π a.id := h
+        have h3 : v = a.id := imgLog_injective hπ h2
+        simp [hv, h3]
+  · intro hall a ha
+    obtain ⟨a0, ha0, rfl⟩ := (mem_mapStLog_nodes hπ hGood.1).mp ha
+    have h := hall a0 ha0
+    rcases h with h | h
+    · exact Or.inl h
+    · refine Or.inr ?_
+      cases hv : a0.votedFor with
+      | none => simp [mapNodeLog, hv] at h
+      | some v =>
+        have h2 : v = a0.id := Option.some.inj (hv.symm.trans h)
+        simp [mapNodeLog, hv, h2]
+
+theorem grantedVotesRecorded_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    grantedVotesRecorded (mapStLog π s) = grantedVotesRecorded s := by
+  obtain ⟨hlen, hnodes, -, -, -, hsent_bounds, -, -, -, -, -, -, -⟩ := hGood
+  rw [Bool.eq_iff_iff]
+  simp only [grantedVotesRecorded, List.all_eq_true, decide_eq_true_eq]
+  constructor
+  · intro hall p hp
+    have h := hall (mapPacketLog π p) ((mem_mapStLog_sent).mpr ⟨p, hp, rfl⟩)
+    have hp0src : p.src < 3 := (hsent_bounds p hp).1
+    obtain ⟨voter, hvoter⟩ : ∃ voter, s.nodes[p.src]? = some voter :=
+      ⟨s.nodes[p.src]'(by rw [hlen]; exact hp0src), List.getElem?_eq_getElem _⟩
+    have hvoterM : (mapStLog π s).nodes[imgLog π p.src]? =
+        some (mapNodeLog π voter) :=
+      mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hp0src)
+        (by rw [preLog_imgLog hπ hp0src]; exact hvoter)
+    simp only [mapPacketLog, hvoterM] at h
+    cases hmsg : p.msg with
+    | vote t g =>
+      cases g with
+      | false => simp [hmsg]
+      | true =>
+        simp only [hmsg, hvoter, Bool.or_eq_true, decide_eq_true_eq] at h ⊢
+        by_cases hv : voter.votedFor = none
+        · simp [mapNodeLog, hv] at h ⊢; exact h
+        · obtain ⟨v, hv'⟩ : ∃ v, voter.votedFor = some v := by
+            cases hvv : voter.votedFor with
+            | none => exact absurd hvv hv
+            | some v => exact ⟨v, rfl⟩
+          simp only [mapNodeLog, hv', Option.map_some, Option.some.injEq,
+            beq_iff_eq, Bool.or_eq_true, hvoter] at h ⊢
+          rcases h with h | h
+          · exact Or.inl h
+          · refine Or.inr ?_
+            rw [Bool.and_eq_true] at h ⊢
+            refine ⟨h.1, ?_⟩
+            simp only [beq_iff_eq, Option.some.injEq] at h ⊢
+            exact imgLog_injective hπ h.2
+    | requestVote t li lt => simp [hmsg]
+    | appendEntries t pi pt es c => simp [hmsg]
+    | appendReply t s i => simp [hmsg]
+
+  · intro hall p hp
+    obtain ⟨p0, hp0, rfl⟩ := (mem_mapStLog_sent).mp hp
+    have hp0src : p0.src < 3 := (hsent_bounds p0 hp0).1
+    obtain ⟨voter, hvoter⟩ : ∃ voter, s.nodes[p0.src]? = some voter :=
+      ⟨s.nodes[p0.src]'(by rw [hlen]; exact hp0src), List.getElem?_eq_getElem _⟩
+    have hvoterM : (mapStLog π s).nodes[imgLog π p0.src]? =
+        some (mapNodeLog π voter) :=
+      mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hp0src)
+        (by rw [preLog_imgLog hπ hp0src]; exact hvoter)
+    have h := hall p0 hp0
+    simp only [mapPacketLog, hvoterM] at h ⊢
+    cases hmsg : p0.msg with
+    | vote t g =>
+      cases g with
+      | false => simp [hmsg]
+      | true =>
+        simp only [hmsg, hvoter, Bool.or_eq_true, decide_eq_true_eq] at h ⊢
+        by_cases hv : voter.votedFor = none
+        · simp [mapNodeLog, hv] at h ⊢; exact h
+        · obtain ⟨v, hv'⟩ : ∃ v, voter.votedFor = some v := by
+            cases hvv : voter.votedFor with
+            | none => exact absurd hvv hv
+            | some v => exact ⟨v, rfl⟩
+          simp only [mapNodeLog, hv', Option.map_some, Option.some.injEq,
+            beq_iff_eq, Bool.or_eq_true, hvoter] at h ⊢
+          rcases h with h | h
+          · exact Or.inl h
+          · refine Or.inr ?_
+            rw [Bool.and_eq_true] at h ⊢
+            refine ⟨h.1, ?_⟩
+            simp only [beq_iff_eq, Option.some.injEq] at h ⊢
+            exact congrArg (imgLog π) h.2
+    | requestVote t li lt => simp [hmsg]
+    | appendEntries t pi pt es c => simp [hmsg]
+    | appendReply t s i => simp [hmsg]
+theorem packetOKLog_mapPacketLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (p : Packet) :
+    packetOKLog cfgLog (mapPacketLog π p) = packetOKLog cfgLog p := by
+  have himg_src_lt : imgLog π p.src < cfgLog.nodes ↔ p.src < cfgLog.nodes := by
+    constructor
+    · intro hh
+      refine Classical.byContradiction (fun hc => ?_)
+      have h1 : imgLog π p.src = p.src :=
+        imgLog_of_ge (a := p.src) (by rw [group_length hπ]; exact Nat.not_lt.mp hc)
+      exact hc (h1 ▸ hh)
+    · intro hh
+      exact imgLog_lt3 hπ hh
+  have himg_dst_lt : imgLog π p.dst < cfgLog.nodes ↔ p.dst < cfgLog.nodes := by
+    constructor
+    · intro hh
+      refine Classical.byContradiction (fun hc => ?_)
+      have h1 : imgLog π p.dst = p.dst :=
+        imgLog_of_ge (a := p.dst) (by rw [group_length hπ]; exact Nat.not_lt.mp hc)
+      exact hc (h1 ▸ hh)
+    · intro hh
+      exact imgLog_lt3 hπ hh
+  have himg_ne : (imgLog π p.src != imgLog π p.dst) = (p.src != p.dst) := by
+    by_cases heq : p.src = p.dst
+    · simp [heq]
+    · have himg_ne' : imgLog π p.src ≠ imgLog π p.dst :=
+        fun hh => heq (imgLog_injective hπ hh)
+      cases hb : (imgLog π p.src == imgLog π p.dst) <;>
+      cases hb2 : (p.src == p.dst) <;>
+      simp_all [bne, beq_iff_eq, (imgLog_injective hπ).eq_iff] <;> rw [Bool.eq_iff_iff] <;> simp only [beq_iff_eq, (imgLog_injective hπ).eq_iff]
+  simp [packetOKLog, mapPacketLog, himg_src_lt, himg_dst_lt, himg_ne] <;> rfl
+
+theorem packetsInAlphabetLog_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (s : St) :
+    packetsInAlphabetLog cfgLog (mapStLog π s) = packetsInAlphabetLog cfgLog s := by
+  rw [Bool.eq_iff_iff]
+  simp only [packetsInAlphabetLog, List.all_eq_true, decide_eq_true_eq,
+    mem_mapStLog_sent, packetOKLog_mapPacketLog hπ]
+  constructor
+  · intro hall p hp
+    rw [← packetOKLog_mapPacketLog hπ p]
+    exact hall (mapPacketLog π p) ⟨p, hp, rfl⟩
+  · intro hall p hp
+    refine Exists.elim hp (fun p0 hp0 => ?_)
+    obtain ⟨hp0, hpeq⟩ := hp0
+    rw [hpeq, packetOKLog_mapPacketLog hπ p0]
+    exact hall p0 hp0
+
+theorem mapStLog_invariantsHold {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    raftLog.invariantsHold (mapStLog π s) = raftLog.invariantsHold s := by
+  have h_ev := electionSafe_mapStLog hπ s
+  have h_lm := logMatchingC_mapStLog hπ hGood
+  have h_sms := stateMachineSafetyC_mapStLog hπ hGood
+  have h_cw := commitWithinLogC_mapStLog hπ hGood
+  have h_lv := leaderHasQuorumVotes_mapStLog hπ hGood
+  have h_gv := grantedVotesRecorded_mapStLog hπ hGood
+  have h_cv := candidatesVoteForThemselves_mapStLog hπ hGood
+  have h_pa := packetsInAlphabetLog_mapStLog hπ s
+  have h_lc : leaderCompleteC (mapStLog π s) = leaderCompleteC s := rfl
+  have h_gu : grantUpToDateC (mapStLog π s) = grantUpToDateC s := rfl
+  have h_ts : transitionSpecsHold (mapStLog π s) = transitionSpecsHold s := rfl
+  simp [raftLog, machineLog, invariantsLog, Machine.invariantsHold,
+    h_ev, h_lm, h_sms, h_lc, h_gu, h_cw, h_ts, h_lv, h_gv, h_cv, h_pa]
+
 end Examples.RaftLogSymmetry
