@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Small.Fixtures.HigherOrder Small.Fixtures.HigherOrderCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -17,7 +17,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # NegativeJson then Pricing then NegativeJson again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins"
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder"
 pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
@@ -81,6 +81,9 @@ bash "$root/Small/Fixtures/host-run.sh" nested_option Small.Fixtures.NestedOptio
 # with a list argument only (Leanto.Step), as arguments and results of exported functions, built
 # and read by a host in each language; the answers equal Lean's (HostTwinsCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" host_twins Small.Fixtures.HostTwinsCheck.Answers "$root/Small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
+# higher-order definitions inside Lean, specialised to the known functions they
+# are called with; the answers are Lean's (HigherOrderCheck/Answers.lean)
+bash "$root/Small/Fixtures/host-run.sh" higher_order Small.Fixtures.HigherOrderCheck.Answers "$root/Small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_
 # models: A's gen refuses when B's file is missing, or differs from what this
 # leanto generates for B (its proof covers B's code; the reference to B's
 # file is sound only for that file)
@@ -105,6 +108,14 @@ fi
 grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
 grep -q "is a function passed in as a parameter: leanto calls only definitions" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
 grep -q "callbacks are planned for 0.9" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+# recursion where the function argument changes between calls has no finite
+# specialisation: refused, by name, rather than specialised forever
+(cd "$root/dev" && lake build -q Small.Fixtures.HigherOrderRefused) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.HigherOrderRefused --to ts --out "$out/gen/refused-changing" > "$out/refused-changing.log" 2>&1); then
+  echo "refused-changing: gen accepted a function argument that changes between recursive calls"; exit 1
+fi
+grep -q "called recursively with a different function argument" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
+grep -q "no finite specialisation" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
 # models: C calling B's internal helper (not B's public API) is refused
 (cd "$root/dev" && lake build -q Small.Fixtures.Models.C.Bad) || exit 1
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.C.Bad --to ts --out "$out/gen/models-bad" > "$out/models-bad.log" 2>&1); then
