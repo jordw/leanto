@@ -2432,4 +2432,385 @@ theorem cfgLog_heartbeats : cfgLog.heartbeats = 0 := rfl
 theorem cfgLog_requests : cfgLog.requests = 1 := rfl
 theorem cfgLog_restarts : cfgLog.restarts = 0 := rfl
 
+
+theorem raftLogGood_step {s s' : St} {i : Ev} (hGood : raftLogGood s)
+    (hi : i ∈ raftLog.inputs) (hstep : raftLog.step s i = some s') :
+    raftLogGood s' := by
+  obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds,
+    helec_canon, helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
+  have hstep' : stepLog cfgLog Examples.Raft.step s i = some s' := hstep
+  have hen : enabledLog cfgLog s i = true := by
+    refine Classical.byContradiction (fun hcon => ?_)
+    have hf : enabledLog cfgLog s i = false := bool_eq_false_of_not hcon
+    simp [stepLog, hf] at hstep'
+  have hWF_nodeOfC : ∀ {nC : CNode}, NodeWF (nodeOfC nC) := fun {nC} =>
+    ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _,
+     keys_mapOfPeers_subset _ _, keys_mapOfPeers_subset _ _⟩
+  cases hev : targetLog i with
+  | none =>
+    cases h0 : s.nodes[0]? with
+    | none => simp [stepLog, hen, hev, h0] at hstep'
+    | some nC0 => simp [stepLog, hen, hev, h0] at hstep'
+  | some idx =>
+    cases hnode : s.nodes[idx]? with
+    | none => simp [stepLog, hen, hev, hnode] at hstep'
+    | some nC =>
+      obtain ⟨hid, hpeers, hlen_next, hlen_match⟩ := hnodes idx nC hnode
+      have hidx3 : idx < 3 := by
+        have hlt := (List.getElem?_eq_some_iff.mp hnode).1
+        rwa [hlen] at hlt
+      have hid3 : (nodeOfC nC).id < 3 := by
+        show nC.id < 3
+        rw [hid]; exact hidx3
+      have hpeers_nodeOfC : (nodeOfC nC).peers =
+          (List.range 3).filter (· != (nodeOfC nC).id) := by
+        show nC.peers = (List.range 3).filter (· != nC.id)
+        rw [hpeers, hid]
+      cases i with
+      | timeout j =>
+        have hidx_eq : idx = j := by
+          have h := hev
+          simp only [targetLog] at h
+          injection h with h'
+          exact h'.symm
+        rw [hidx_eq] at hnode hpeers hid hidx3
+        have henT : s.timeouts < 2 ∧ nC.role != Role.leader := by
+          have h := hen
+          simp only [enabledLog, hnode, cfgLog_timeouts, Bool.and_eq_true,
+            decide_eq_true_eq, beq_iff_eq] at h
+          exact ⟨of_decide_eq_true h.1, h.2⟩
+        simp only [stepLog, hen, show targetLog (Ev.timeout j) = some j from rfl,
+          hnode, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some] at hstep'
+        have hs' : s' = _ := (Option.some.inj hstep').symm
+        obtain ⟨hWF', hid', hpeers', hpackets⟩ :=
+          step_preserves (n := nodeOfC nC) hWF_nodeOfC hid3 hpeers_nodeOfC
+            (e := Event.electionTimeout) (fun p hp => by cases hp)
+        subst hs'
+        refine ⟨by simp [mkSt, hlen], ?_, rfl, rfl, ?_, ?_, ?_, ?_,
+          by simp only [mkSt]; omega, hheart, hreq, hrest, ?_⟩
+        · intro k m hk
+          by_cases hki : k = j
+          · rw [hki] at hk
+            have hjm : m = cnodeOf (Examples.Raft.step (nodeOfC nC)
+                Event.electionTimeout).1 := by
+              have hj2 := hk
+              simp only [mkSt, List.getElem?_set, eq_self_iff_true, ↓reduceIte, hlen, hidx3] at hj2
+              exact (Option.some.inj hj2).symm
+            subst hjm
+            refine ⟨hid'.trans (hid.trans hki.symm), hpeers'.trans (hpeers.trans (by rw [hki])),
+              by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
+          · have hjm : s.nodes[k]? = some m := by
+              have hj' := hk
+              simp only [mkSt, List.getElem?_set, show ¬(j = k) from fun h => hki h.symm, ↓reduceIte] at hj'
+              exact hj'
+            exact hnodes k m hjm
+        · show insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2 =
+            sortPacketsLog (insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2)
+          rw [hsent_canon,
+            insertPacketsLog_eq_sort _ _ (nodup_sortPacketsLog s.sent)
+              (pairwise_sortPacketsLog s.sent), sortPacketsLog_idem]
+        · intro p hp
+          have hp' : p ∈ insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2 := hp
+          rw [mem_insertPacketsLog] at hp'
+          rcases hp' with hp' | hp'
+          · exact hsent_bounds p hp'
+          · exact hpackets p hp'
+        · by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+              Event.electionTimeout).1.role == Role.leader &&
+            ((nodeOfC nC).role != Role.leader ||
+              (nodeOfC nC).currentTerm !=
+                (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte]
+            exact (canonElections_idem _).symm
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                Event.electionTimeout).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte]
+            exact helec_canon
+        · intro e he
+          by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+                Event.electionTimeout).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte] at he
+            rw [canonElections_mem] at he
+            rcases List.mem_cons.mp he with rfl | he
+            · exact hidx3
+            · exact helec_bounds _ he
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                Event.electionTimeout).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte] at he
+            exact helec_bounds _ he
+        · intro x hx
+          have hx' : x ∈ s.lapses ++ (lapsesOf (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1 ++
+              grantLapseLog (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2
+                (Ev.timeout j) ++
+              completenessLapseLog s (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1).filter
+                (!s.lapses.contains ·) := hx
+          rw [List.mem_append, List.mem_filter] at hx'
+          by_cases h1 : x ∈ s.lapses
+          · exact hlapses x h1
+          by_cases h2 : x ∈ lapsesOf (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1
+          · have hsub := lapsesOf_subset h2
+            exact (by decide : (["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone"] : List String) ⊆ ["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone", "leaderCompleteness", "grantRequiresUpToDate"]) hsub
+          by_cases h3 : x ∈ grantLapseLog (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2 (Ev.timeout j)
+          · rw [grantLapseLog_eq h3]
+            decide
+          by_cases h4 : x ∈ completenessLapseLog s (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1
+          · rw [completenessLapseLog_eq h4]
+            decide
+          · simp [h1, h2, h3, h4] at hx'
+      | heartbeat j =>
+        have hidx_eq : idx = j := by
+          have h := hev
+          simp only [targetLog] at h
+          injection h with h'
+          exact h'.symm
+        rw [hidx_eq] at hnode hpeers hid hidx3
+        simp [enabledLog, cfgLog_heartbeats] at hen
+      | request j cmd =>
+        have hidx_eq : idx = j := by
+          have h := hev
+          simp only [targetLog] at h
+          injection h with h'
+          exact h'.symm
+        rw [hidx_eq] at hnode hpeers hid hidx3
+        have henR : s.requests < 1 ∧ cmd = s!"c{s.requests}" ∧ nC.role == Role.leader := by
+          have h := hen
+          simp only [enabledLog, hnode, cfgLog_requests, Bool.and_eq_true,
+            decide_eq_true_eq, beq_iff_eq] at h
+          exact ⟨of_decide_eq_true h.1.1, h.1.2, by rw [beq_iff_eq]; exact h.2⟩
+        simp only [stepLog, hen, show targetLog (Ev.request j cmd) = some j from rfl,
+          hnode, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some] at hstep'
+        have hs' : s' = _ := (Option.some.inj hstep').symm
+        obtain ⟨hWF', hid', hpeers', hpackets⟩ :=
+          step_preserves (n := nodeOfC nC) hWF_nodeOfC hid3 hpeers_nodeOfC
+            (e := Event.clientRequest cmd) (fun p hp => by cases hp)
+        subst hs'
+        refine ⟨by simp [mkSt, hlen], ?_, rfl, rfl, ?_, ?_, ?_, ?_,
+          htimeout, hheart, by simp only [mkSt]; omega, hrest, ?_⟩
+        · intro k m hk
+          by_cases hki : k = j
+          · rw [hki] at hk
+            have hjm : m = cnodeOf (Examples.Raft.step (nodeOfC nC)
+                (Event.clientRequest cmd)).1 := by
+              have hj2 := hk
+              simp only [mkSt, List.getElem?_set, eq_self_iff_true, ↓reduceIte, hlen, hidx3] at hj2
+              exact (Option.some.inj hj2).symm
+            subst hjm
+            refine ⟨hid'.trans (hid.trans hki.symm), hpeers'.trans (hpeers.trans (by rw [hki])),
+              by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
+          · have hjm : s.nodes[k]? = some m := by
+              have hj' := hk
+              simp only [mkSt, List.getElem?_set, show ¬(j = k) from fun h => hki h.symm, ↓reduceIte] at hj'
+              exact hj'
+            exact hnodes k m hjm
+        · show insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).2 =
+            sortPacketsLog (insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).2)
+          rw [hsent_canon,
+            insertPacketsLog_eq_sort _ _ (nodup_sortPacketsLog s.sent)
+              (pairwise_sortPacketsLog s.sent), sortPacketsLog_idem]
+        · intro p hp
+          have hp' : p ∈ insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).2 := hp
+          rw [mem_insertPacketsLog] at hp'
+          rcases hp' with hp' | hp'
+          · exact hsent_bounds p hp'
+          · exact hpackets p hp'
+        · by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+              (Event.clientRequest cmd)).1.role == Role.leader &&
+            ((nodeOfC nC).role != Role.leader ||
+              (nodeOfC nC).currentTerm !=
+                (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte]
+            exact (canonElections_idem _).symm
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                (Event.clientRequest cmd)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte]
+            exact helec_canon
+        · intro e he
+          by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+                (Event.clientRequest cmd)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte] at he
+            rw [canonElections_mem] at he
+            rcases List.mem_cons.mp he with rfl | he
+            · exact hidx3
+            · exact helec_bounds _ he
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                (Event.clientRequest cmd)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte] at he
+            exact helec_bounds _ he
+        · intro x hx
+          have hx' : x ∈ s.lapses ++ (lapsesOf (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1 ++
+              grantLapseLog (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).2
+                (Ev.request j cmd) ++
+              completenessLapseLog s (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC)
+                  (Event.clientRequest cmd)).1).filter
+                (!s.lapses.contains ·) := hx
+          rw [List.mem_append, List.mem_filter] at hx'
+          by_cases h1 : x ∈ s.lapses
+          · exact hlapses x h1
+          by_cases h2 : x ∈ lapsesOf (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1
+          · have hsub := lapsesOf_subset h2
+            exact (by decide : (["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone"] : List String) ⊆ ["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone", "leaderCompleteness", "grantRequiresUpToDate"]) hsub
+          by_cases h3 : x ∈ grantLapseLog (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).2 (Ev.request j cmd)
+          · rw [grantLapseLog_eq h3]
+            decide
+          by_cases h4 : x ∈ completenessLapseLog s (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.clientRequest cmd)).1
+          · rw [completenessLapseLog_eq h4]
+            decide
+          · simp [h1, h2, h3, h4] at hx'
+      | restart j =>
+        have hidx_eq : idx = j := by
+          have h := hev
+          simp only [targetLog] at h
+          injection h with h'
+          exact h'.symm
+        rw [hidx_eq] at hnode hpeers hid hidx3
+        simp [enabledLog, cfgLog_restarts] at hen
+      | deliver p =>
+        have hidx_eq : idx = p.dst := by
+          have h := hev
+          simp only [targetLog] at h
+          injection h with h'
+          exact h'.symm
+        rw [hidx_eq] at hnode hpeers hid hidx3
+        have hsent_p : p ∈ s.sent := by
+          have h := hen
+          simp only [enabledLog, List.contains_iff_mem] at h
+          exact h
+        obtain ⟨hpsrc, hpdst, hpsrc_ne⟩ := hsent_bounds p hsent_p
+        have hsrc_mem_obs : p.src ∈ (nodeOfC nC).peers := by
+          show p.src ∈ nC.peers
+          rw [hpeers]
+          exact mem_peers_explicit.mpr ⟨hpsrc, hpsrc_ne⟩
+        simp only [stepLog, hen, show targetLog (Ev.deliver p) = some p.dst from rfl,
+          hnode, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.getD_some] at hstep'
+        have hs' : s' = _ := (Option.some.inj hstep').symm
+        obtain ⟨hWF', hid', hpeers', hpackets⟩ :=
+          step_preserves (n := nodeOfC nC) hWF_nodeOfC hid3 hpeers_nodeOfC
+            (e := Event.recv p) (fun q hq => by
+              injection hq with hq'
+              subst hq'
+              exact ⟨hpsrc, by show p.src ≠ nC.id; rw [hid]; exact hpsrc_ne, hsrc_mem_obs⟩)
+        subst hs'
+        refine ⟨by simp [mkSt, hlen], ?_, rfl, rfl, ?_, ?_, ?_, ?_,
+          htimeout, hheart, hreq, hrest, ?_⟩
+        · intro k m hk
+          by_cases hki : k = p.dst
+          · rw [hki] at hk
+            have hjm : m = cnodeOf (Examples.Raft.step (nodeOfC nC)
+                (Event.recv p)).1 := by
+              have hj2 := hk
+              simp only [mkSt, List.getElem?_set, eq_self_iff_true, ↓reduceIte, hlen, hidx3] at hj2
+              exact (Option.some.inj hj2).symm
+            subst hjm
+            refine ⟨hid'.trans (hid.trans hki.symm), hpeers'.trans (hpeers.trans (by rw [hki])),
+              by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
+          · have hjm : s.nodes[k]? = some m := by
+              have hj' := hk
+              simp only [mkSt, List.getElem?_set, show ¬(p.dst = k) from fun h => hki h.symm, ↓reduceIte] at hj'
+              exact hj'
+            exact hnodes k m hjm
+        · show insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.recv p)).2 =
+            sortPacketsLog (insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.recv p)).2)
+          rw [hsent_canon,
+            insertPacketsLog_eq_sort _ _ (nodup_sortPacketsLog s.sent)
+              (pairwise_sortPacketsLog s.sent), sortPacketsLog_idem]
+        · intro p' hp'
+          have hp'' : p' ∈ insertPacketsLog s.sent
+              (Examples.Raft.step (nodeOfC nC) (Event.recv p)).2 := hp'
+          rw [mem_insertPacketsLog] at hp''
+          rcases hp'' with hp'' | hp''
+          · exact hsent_bounds p' hp''
+          · exact hpackets p' hp''
+        · by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+              (Event.recv p)).1.role == Role.leader &&
+            ((nodeOfC nC).role != Role.leader ||
+              (nodeOfC nC).currentTerm !=
+                (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte]
+            exact (canonElections_idem _).symm
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                (Event.recv p)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte]
+            exact helec_canon
+        · intro e he
+          by_cases hle : ((Examples.Raft.step (nodeOfC nC)
+                (Event.recv p)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1.currentTerm)) = true
+          · simp only [mkSt, hle, ↓reduceIte] at he
+            rw [canonElections_mem] at he
+            rcases List.mem_cons.mp he with rfl | he
+            · exact hidx3
+            · exact helec_bounds _ he
+          · have hlef : ((Examples.Raft.step (nodeOfC nC)
+                (Event.recv p)).1.role == Role.leader &&
+              ((nodeOfC nC).role != Role.leader ||
+                (nodeOfC nC).currentTerm !=
+                  (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1.currentTerm)) = false :=
+              bool_eq_false_of_not hle
+            simp only [mkSt, hlef, Bool.false_eq_true, ↓reduceIte] at he
+            exact helec_bounds _ he
+        · intro x hx
+          have hx' : x ∈ s.lapses ++ (lapsesOf (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1 ++
+              grantLapseLog (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) (Event.recv p)).2
+                (Ev.deliver p) ++
+              completenessLapseLog s (nodeOfC nC)
+                (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1).filter
+                (!s.lapses.contains ·) := hx
+          rw [List.mem_append, List.mem_filter] at hx'
+          by_cases h1 : x ∈ s.lapses
+          · exact hlapses x h1
+          by_cases h2 : x ∈ lapsesOf (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1
+          · have hsub := lapsesOf_subset h2
+            exact (by decide : (["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone"] : List String) ⊆ ["termMonotone", "voteStable", "leaderNeedsQuorum", "leaderAppendOnly", "commitMonotone", "leaderCompleteness", "grantRequiresUpToDate"]) hsub
+          by_cases h3 : x ∈ grantLapseLog (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.recv p)).2 (Ev.deliver p)
+          · rw [grantLapseLog_eq h3]
+            decide
+          by_cases h4 : x ∈ completenessLapseLog s (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) (Event.recv p)).1
+          · rw [completenessLapseLog_eq h4]
+            decide
+          · simp [h1, h2, h3, h4] at hx'
+
 end Examples.RaftLogSymmetry
