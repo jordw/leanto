@@ -4166,4 +4166,82 @@ theorem mapStLog_invariantsHold {π : List Nat} (hπ : π ∈ groupLog cfgLog)
   simp [raftLog, machineLog, invariantsLog, Machine.invariantsHold,
     h_ev, h_lm, h_sms, h_lc, h_gu, h_cw, h_ts, h_lv, h_gv, h_cv, h_pa]
 
+/-! ## Composition and identity of renamings -/
+
+theorem imgLog_id_all (i : Nat) : imgLog [0, 1, 2] i = i := by
+  by_cases hi : i < 3
+  · exact imgLog_id_of_lt3 hi
+  · exact imgLog_of_ge (a := i) (by simp only [List.length_cons, List.length_nil]; omega)
+
+theorem imgLog_bne {π : List Nat} (hπ : π ∈ groupLog cfgLog) (a b : Nat) :
+    (imgLog π a != imgLog π b) = (a != b) := by
+  by_cases heq : a = b
+  · simp [heq]
+  · have himg_ne' : imgLog π a ≠ imgLog π b :=
+      fun hh => heq (imgLog_injective hπ hh)
+    cases hb : (imgLog π a == imgLog π b) <;>
+    cases hb2 : (a == b) <;>
+    simp_all [bne, beq_iff_eq, (imgLog_injective hπ).eq_iff] <;>
+    rw [Bool.eq_iff_iff] <;> simp only [beq_iff_eq, (imgLog_injective hπ).eq_iff]
+
+theorem mapPacketLog_comp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog) (p : Packet) :
+    mapPacketLog σ (mapPacketLog π p) = mapPacketLog (permComp π σ) p := by
+  cases p with
+  | mk src dst msg => simp [mapPacketLog, imgLog_permComp hπ hσ]
+
+theorem mapPacketLog_id_all (p : Packet) :
+    mapPacketLog [0, 1, 2] p = p := by
+  cases p with
+  | mk src dst msg => simp [mapPacketLog, imgLog_id_all]
+
+theorem pairwise_mergeSort_le (l : List Nat) :
+    (l.mergeSort (· ≤ ·)).Pairwise (· ≤ ·) := by
+  have h := List.pairwise_mergeSort (le := fun a b : Nat => decide (a ≤ b))
+    (by intro a b c h1 h2
+        simp only [decide_eq_true_eq] at h1 h2 ⊢
+        omega)
+    (by intro a b
+        simp only [decide_eq_true_eq, Bool.or_eq_true]
+        omega)
+    l
+  exact h.imp (fun h => of_decide_eq_true h)
+
+theorem mergeSort_le_eq_of_perm {l₁ l₂ : List Nat} (hp : l₁.Perm l₂) :
+    l₁.mergeSort (· ≤ ·) = l₂.mergeSort (· ≤ ·) :=
+  eq_of_pairwise_perm_gen (fun h1 h2 => by omega)
+    (pairwise_mergeSort_le l₁) (pairwise_mergeSort_le l₂)
+    ((List.mergeSort_perm l₁ _).trans (hp.trans (List.mergeSort_perm l₂ _).symm))
+
+theorem renMap_comp_good {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog)
+    {peers : List Nat} (hnd : peers.Nodup) (hpeers : ∀ x ∈ peers, x < 3)
+    {m : Leanto.Map Nat Nat} (hsorted : m.Sorted)
+    (hkeys : ∀ k ∈ m.keys, k ∈ peers) :
+    renMap σ ((peers.map (imgLog π)).mergeSort (· ≤ ·)) (renMap π peers m) =
+      renMap (permComp π σ) peers m := by
+  have hcomp := permComp_mem_group hπ hσ
+  have hpeers₁ : (((peers.map (imgLog π)).mergeSort (· ≤ ·)).map (imgLog σ)).mergeSort (· ≤ ·)
+      = ((peers.map (imgLog (permComp π σ))).mergeSort (· ≤ ·)) := by
+    apply mergeSort_le_eq_of_perm
+    refine ((List.mergeSort_perm _ _).map (imgLog σ)).trans ?_
+    rw [List.map_map]
+    have hmap : peers.map (imgLog σ ∘ imgLog π) =
+        peers.map (imgLog (permComp π σ)) :=
+      List.map_congr_left (fun x _ => (imgLog_permComp hπ hσ x).symm)
+    rw [hmap]
+  unfold renMap
+  rw [hpeers₁]
+  congr 1
+  apply List.map_congr_left
+  intro q hq
+  have hq3 : q < 3 := by
+    rw [List.mem_mergeSort, List.mem_map] at hq
+    obtain ⟨x, hx, rfl⟩ := hq
+    exact imgLog_lt3 hcomp (hpeers x hx)
+  have h1 : (renMap π peers m).get? (preLog σ q) =
+      m.get? (preLog (permComp π σ) q) := by
+    rw [renMap_get?_eq hπ hnd hpeers hsorted hkeys, ← preLog_permComp hπ hσ hq3]
+  exact h1
+
 end Examples.RaftLogSymmetry
