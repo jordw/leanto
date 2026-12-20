@@ -695,13 +695,18 @@ def own (env : Environment) (lower : String → String) (f : Name) : String :=
     else clean n.toName
   | _ => clean f
 
-def freshFn (f : Name) (outer : List String) : M String := do
+def freshFn (f : Name) (outer : List String) (hint : String := "") : M String := do
   let env ← getEnv
   let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
   let base := match f, outer with
     -- library code is named after the function that uses it
     | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Leanto.Small.Loop then s!"{o}_{clean n.toName}" else own env lower f
     | _, _ => own env lower f
+  -- a specialisation's copy is named for the known function it was specialised
+  -- to (`applyTwice_inc`, `applyTwice_addK_5`): the `_` keeps one name from
+  -- spelling another, as in the codec bases in Schema, and `free` below still
+  -- bumps the name when it is taken, so copies never clash
+  let base := if hint == "" then base else base ++ "_" ++ hint
   let st ← get
   let x := free (fun x => st.taken.contains x || (!st.roots.contains f && (st.used.contains x || st.outside.contains x))) base
   modify fun s => { s with taken := s.taken.insert x.toName }
@@ -1047,6 +1052,47 @@ partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (result
       mkAppM ``List.foldr #[stepLam, bApp, all[li]!]
     return some (rhsNew, eqnNew)
 
+/-- The type of `a` is a function type: a Pi type that is not a Prop. -/
+partial def funTy (a : Expr) : MetaM Bool := do
+  let t ← whnf (← inferType a)
+  return t.isForall && !(← isProp t)
+
+/-- A function argument that can be specialised to: a definition, whole or
+partly applied (constructors and projections included), a lambda, or a field
+access (refused in the body when the record is only a variable). A variable,
+a choice, or a match that picks the function is not known. -/
+partial def knownFun? (a : Expr) : MetaM Bool := do
+  let a := norm (← zeta a)
+  let h := a.getAppFn
+  if h.isLambda then return true
+  if h.isConst then
+    let c := h.constName!
+    return !(c == ``ite || c == ``dite || isCasesOnRecursor (← getEnv) c)
+  return a.isProj
+
+/-- The names in a known function, for a specialisation's copy name: its head
+definition, a lambda's marker, and the definitions and literals inside it. -/
+partial def funParts : Expr → List String
+  | .app a b => funParts a ++ funParts b
+  | .lam _ _ b _ => "lambda" :: funParts b
+  | .letE _ _ v b _ => funParts v ++ funParts b
+  | .proj _ _ s => funParts s
+  | .mdata _ s => funParts s
+  | .const c _ => [clean c]
+  | .lit (.natVal n) => [toString n]
+  | .lit (.strVal s) => [clean (Name.mkSimple s)]
+  | _ => []
+
+/-- `s` occurs in `e`. -/
+partial def containsSub (s : Expr) : Expr → Bool
+  | e => if e == s then true else match e with
+    | .app a b => containsSub s a || containsSub s b
+    | .lam _ t b _ => containsSub s t || containsSub s b
+    | .letE _ t v b _ => containsSub s t || containsSub s v || containsSub s b
+    | .proj _ _ x => containsSub s x
+    | .mdata _ x => containsSub s x
+    | _ => false
+
 /-- The core function of `f` at static arguments `st`, translating it if it is new. -/
 partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) : M String := do
   -- across models, only public operations: a caller in one model reaching a
@@ -1066,6 +1112,40 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       if ← sameStatic st st' then
         modify fun s => { s with recs := s.recs.insert g.toName }
         return g
+  -- Recursion that changes a function argument would specialise `f` afresh at
+  -- every call (`shift (fun x => f x + 1) n`, then again on that lambda, …):
+  -- no finite set of copies, so refuse here instead of translating forever.
+  -- A different copy nested inside this one is fine when it does not lead back
+  -- (`applyTwice (fun y => applyTwice inc y) x`), and two copies calling each
+  -- other are fine; what grows without bound is a function argument built from
+  -- an ancestor call's own function argument, or a third distinct copy in the
+  -- same chain of calls to `f` (each such call differed from every copy above it).
+  let ancestors := (← get).stack.filter (·.1 == f)
+  unless ancestors.isEmpty do
+    for i in [0:st.size] do
+      match st[i]? with
+      | some (some x) =>
+        if ← funTy x then
+          let ys ← ancestors.filterMapM fun (_, st', _, _) => pure ((st'[i]?).bind fun o => o)
+          let xN := norm x
+          if !ys.isEmpty && (← ys.allM fun y => do return !(← isDefEq x y)) &&
+              (ancestors.length ≥ 2 || ys.any fun y => xN != norm y && containsSub (norm y) xN) then
+            throwError "{f} is called recursively with a different function argument: the function changes between calls, so there is no finite specialisation (specialising it would need a fresh copy at every call). Keep the same function at recursive calls, or pass what changes as an ordinary argument"
+      | _ => pure ()
+  -- A function argument must be known at every call reachable from an exported
+  -- function: a definition, a lambda, or a partial application of a definition
+  -- to translated arguments. Anything else (a parameter, a choice between
+  -- functions) has no first-order copy.
+  for a in st do
+    match a with
+    | some a =>
+      if (← funTy a) && !(← knownFun? a) then
+        let h := (norm a).getAppFn
+        if h.isFVar then
+          let nm ← h.fvarId!.getUserName
+          throwError "`{nm}` is a function passed in as a parameter: leanto calls only definitions. Define it with `def` or in a `where` clause and pass what it uses as arguments (callbacks are planned for 0.9)"
+        throwError "{f} is called with a function that is not a definition, a lambda, or a partial application of a definition, so leanto cannot specialise it:{indentExpr a}\nPass a known function instead"
+    | none => pure ()
   if let some (t, use) := stdOnly.find? fun (t, _) => t.isPrefixOf f then
     throwError "{t} isn't supported: use {use}, which every language has and whose order is the keys'"
   let eqn ← match ← loopOf? f with
@@ -1089,7 +1169,11 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     | some a => return !(← whnf (← inferType a)).isForall
     | none => return true
   let outer := (← get).stack.map (·.2.2.1)
-  let g ← freshFn f (if closed && noFun then [] else outer)
+  let funHints ← st.toList.filterMapM fun a => do
+    match a with
+    | some a => if ← funTy a then return some ("_".intercalate (List.take 3 (funParts a).eraseDups)) else return none
+    | none => return none
+  let g ← freshFn f (if closed && noFun then [] else outer) ("_".intercalate funHints)
   smallLog s!"translating {g}"
   if closed then modify fun s => { s with shared := (f, st, g) :: s.shared }
   if isPlain then modify fun s => { s with plain := s.plain.insert f g }
@@ -1528,6 +1612,15 @@ def withLimit (n : Nat) (x : MetaM α) : MetaM α :=
 
 /-- `fs` and what they call, translated; callees first. -/
 def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
+  -- An exported function with a function-typed parameter stays refused here:
+  -- the caller would have to supply the function (host callbacks are another
+  -- feature). Inside a definition, such parameters are specialised instead.
+  for f in fs do
+    let t ← inferType (← mkConstWithFreshMVarLevels f)
+    forallTelescope t fun xs _ => xs.forM fun x => do
+      if ← funTy x then
+        let nm ← x.fvarId!.getUserName
+        throwError "exported function has a function-typed parameter `{nm}`: `{nm}` is a function passed in as a parameter: leanto calls only definitions. Define it with `def` or in a `where` clause and pass what it uses as arguments (callbacks are planned for 0.9), or keep the function inside Lean and pass a known function to a helper, which leanto specialises"
   let go : M Unit := fs.forM fun f => do
     let t ← inferType (← mkConstWithFreshMVarLevels f)
     forallTelescope t fun xs _ => do

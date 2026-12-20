@@ -82,7 +82,9 @@ Everything an exported function calls is translated with it. Keep effects
 (I/O, the clock, randomness, the database) in your application and pass their
 results in as values, or write a state machine with effects as a
 `Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: folds or recursion instead of
-`for`, no function values, no generic functions, integers for money.
+`for`, integers for money, and no generic functions — but a helper inside Lean may take a function
+parameter when every call passes a known function (a definition, a lambda, or a partial application):
+leanto specialises a first-order copy for each, while an exported function still takes no function.
 
 ## Generate: `leanto gen`
 
