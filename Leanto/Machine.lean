@@ -770,13 +770,15 @@ exists iff the property really fails, so an at-bound lasso found
 first can never hide it. Only if there is none, search for any fair
 lasso: if that one lies wholly in `atBound` states the property is
 inconclusive (reported with its lasso, and checking continues with the
-next property, so a later real failure still fails), otherwise it
-holds. A counterexample is re-checked by `checkLasso` before it is
-reported. -/
+next property, so a later real failure still fails — the failure text
+is then preceded by the earlier inconclusive reports, so neither is
+lost), otherwise it holds. A counterexample is re-checked by
+`checkLasso` before it is reported. -/
 def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (name : String) (r : Result σ ι) : LiveResult := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let mut out := ""
+  let mut incOut := ""
   let mut sawInconclusive := false
   for l in m.live do
     let kind := if l.trigger.isNone then "eventually" else "leads-to"
@@ -788,7 +790,7 @@ def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n"
       let tail := if t.cycle.isEmpty then "then the machine stops (no input is enabled)"
         else s!"then a cycle of {t.cycle.length} input(s) forever"
-      return .failed (s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
+      return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
         s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
         s!"lasso counterexample: {encodeJson t}\n")
     | none =>
@@ -799,9 +801,11 @@ def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         if !m.lassoAtBound t then
           return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n"
         sawInconclusive := true
-        out := out ++ s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
+        let incText := s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
           s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
           s!"lasso counterexample: {encodeJson t}\n"
+        incOut := incOut ++ incText
+        out := out ++ incText
       | none =>
         out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
           "no certificate: the verdict is the search's, only counterexamples are re-checked)\n"
