@@ -1971,21 +1971,21 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     match m.liveLassoReal name r l with
     | some t =>
       if !m.checkLasso l t then
-        return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+        return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n" l.name "internal"
       if m.lassoAtBound t then
-        return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n"
+        return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n" l.name "internal"
       let tail := if t.cycle.isEmpty then "then the machine stops (no input is enabled)"
         else s!"then a cycle of {t.cycle.length} input(s) forever"
       return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
         s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
-        s!"lasso counterexample: {encodeJson t}\n")
+        s!"lasso counterexample: {encodeJson t}\n") l.name "liveness"
     | none =>
       match m.liveLasso name r l with
       | some t =>
         if !m.checkLasso l t then
-          return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+          return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n" l.name "internal"
         if !m.lassoAtBound t then
-          return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n"
+          return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n" l.name "internal"
         sawInconclusive := true
         let incText := s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
           s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
@@ -1995,7 +1995,7 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       | none =>
         let cert := m.liveCert r l
         if !m.checkLiveCertFastPar r.visitedList l cert then
-          return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n"
+          return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n" l.name "internal"
         out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
           s!"certificate re-checked: {cert.rank.length} states ranked, search not proved — " ++
           "discharge it with `native_decide` (`liveCertified`) for a compiler-trusted theorem)\n"
