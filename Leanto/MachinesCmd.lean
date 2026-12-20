@@ -215,8 +215,7 @@ def spawnJob (exe : String) (root : FilePath) (threads : Nat) (job : Job) : IO R
   let cmd := [exe, "--root", root.toString, "machines", "--run-one", job.module, job.decl]
   let script := "exec " ++ " ".intercalate (cmd.map Leanto.Scaffold.shQuote) ++
     s!" >{Leanto.Scaffold.shQuote outFile.toString} 2>{Leanto.Scaffold.shQuote errFile.toString}"
-  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script],
-    env := #[("LEANTO_THREADS", some (toString (max threads 1)))] }
+  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script], env := #[("LEANTO_THREADS", some (toString (max threads 1)))] }
   return { job, outF := outFile, errF := errFile, t0 := ← IO.monoNanosNow,
            poll := child.tryWait, done := child.wait }
 
