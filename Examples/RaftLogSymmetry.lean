@@ -1384,4 +1384,236 @@ theorem renNode_becomeLeader {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     replicate_renNode_mem hπ hrel1 hWF_n1 hnd hpeers3
   exact hpack
 
+
+theorem renNode_observeTerm {π : List Nat} {n : Node} (t : Term) :
+    NodeRel (renNode π (observeTerm n t)) (observeTerm (renNode π n) t) := by
+  by_cases ht : t > n.currentTerm <;>
+    refine ⟨by simp [observeTerm, renNode, ht], by simp [observeTerm, renNode, ht],
+      by simp [observeTerm, renNode, ht], by simp [observeTerm, renNode, ht],
+      by simp [observeTerm, renNode, ht], by simp [observeTerm, renNode, ht],
+      by simp [observeTerm, renNode, ht], by simp [observeTerm, renNode, ht],
+      by simp [observeTerm, renNode, ht], by simp [observeTerm, renNode, ht],
+      fun k => by simp [observeTerm, renNode, ht],
+      fun k => by simp [observeTerm, renNode, ht]⟩
+
+theorem renNode_onRequestVote {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (src : NodeId) (t li lt : Nat) :
+    NodeRel (renNode π (onRequestVote n src t li lt).1)
+        (onRequestVote (renNode π n) (imgLog π src) t li lt).1 ∧
+      (onRequestVote (renNode π n) (imgLog π src) t li lt).2 =
+        (onRequestVote n src t li lt).2.map (mapPacketLog π) := by
+  have hfree : (match (renNode π n).votedFor with
+        | none => true | some v => v == imgLog π src) =
+      (match n.votedFor with | none => true | some v => v == src) := by
+    cases hv : n.votedFor with
+    | none => simp [renNode, hv]
+    | some v =>
+      by_cases hvs : v = src
+      · simp [renNode, hv, hvs]
+      · have himg : imgLog π v ≠ imgLog π src :=
+          fun hh => hvs ((imgLog_injective hπ) hh)
+        simp only [renNode, hv, Option.map_some, beq_eq_false_iff_ne.mpr himg,
+          beq_eq_false_iff_ne.mpr hvs]
+  have hlastT : (renNode π n).lastTerm = n.lastTerm := by
+    simp [Node.lastTerm, renNode]
+  have hlastI : (renNode π n).lastIndex = n.lastIndex := by
+    simp [Node.lastIndex, renNode]
+  have hterm : (renNode π n).currentTerm = n.currentTerm := rfl
+  have hcondR : (t == (renNode π n).currentTerm &&
+        (match (renNode π n).votedFor with
+          | none => true | some v => v == imgLog π src) &&
+        (lt > (renNode π n).lastTerm ||
+          (lt == (renNode π n).lastTerm && li ≥ (renNode π n).lastIndex))) = true ↔
+      (t == n.currentTerm &&
+        (match n.votedFor with | none => true | some v => v == src) &&
+        (lt > n.lastTerm ||
+          (lt == n.lastTerm && li ≥ n.lastIndex))) = true := by
+    simp only [hterm, hfree, hlastT, hlastI]
+  by_cases hc : (t == n.currentTerm &&
+      (match n.votedFor with | none => true | some v => v == src) &&
+      (lt > n.lastTerm ||
+        (lt == n.lastTerm && li ≥ n.lastIndex))) = true
+  · have hcR : (t == (renNode π n).currentTerm &&
+        (match (renNode π n).votedFor with
+          | none => true | some v => v == imgLog π src) &&
+        (lt > (renNode π n).lastTerm ||
+          (lt == (renNode π n).lastTerm && li ≥ (renNode π n).lastIndex))) = true :=
+      hcondR.mpr hc
+    have e1 : (onRequestVote n src t li lt).1 =
+        { n with votedFor := some src, heard := true } := by
+      simp only [onRequestVote]
+      rw [if_pos] <;> try rfl
+      exact hc
+    have e2 : (onRequestVote (renNode π n) (imgLog π src) t li lt).1 =
+        { renNode π n with votedFor := some (imgLog π src), heard := true } := by
+      simp only [onRequestVote]
+      rw [if_pos] <;> try rfl
+      exact hcR
+    have e1p : (onRequestVote n src t li lt).2 =
+        [send n src (.vote n.currentTerm true)] := by
+      simp only [onRequestVote]
+      rw [if_pos] <;> try rfl
+      exact hc
+    have e2p : (onRequestVote (renNode π n) (imgLog π src) t li lt).2 =
+        [send (renNode π n) (imgLog π src) (.vote (renNode π n).currentTerm true)] := by
+      simp only [onRequestVote]
+      rw [if_pos] <;> try rfl
+      exact hcR
+    constructor
+    · rw [e1, e2]
+      refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+        by simp [renNode], by simp [renNode], by simp [renNode],
+        by simp [renNode], by simp [renNode], by simp [renNode],
+        by simp [renNode], fun k => by simp [renNode],
+        fun k => by simp [renNode]⟩
+    · rw [e2p, e1p]
+      simp [send, mapPacketLog, renNode]
+  · have hc2 : (t == n.currentTerm &&
+        (match n.votedFor with | none => true | some v => v == src) &&
+        (lt > n.lastTerm ||
+          (lt == n.lastTerm && li ≥ n.lastIndex))) = false :=
+      bool_eq_false_of_not hc
+    have hcR2 : (t == (renNode π n).currentTerm &&
+        (match (renNode π n).votedFor with
+          | none => true | some v => v == imgLog π src) &&
+        (lt > (renNode π n).lastTerm ||
+          (lt == (renNode π n).lastTerm && li ≥ (renNode π n).lastIndex))) = false := by
+      simp only [hterm, hfree, hlastT, hlastI]
+      exact hc2
+    have e1 : (onRequestVote n src t li lt).1 = n := by
+      simp only [onRequestVote]
+      rw [if_neg] <;> try rfl
+      intro hh
+      have hfalse : false = true := by rw [← hc2]; exact hh
+      exact Bool.false_ne_true hfalse
+    have e2 : (onRequestVote (renNode π n) (imgLog π src) t li lt).1 =
+        renNode π n := by
+      simp only [onRequestVote]
+      rw [if_neg] <;> try rfl
+      intro hh
+      have hfalse : false = true := by rw [← hcR2]; exact hh
+      exact Bool.false_ne_true hfalse
+    have e1p : (onRequestVote n src t li lt).2 =
+        [send n src (.vote n.currentTerm false)] := by
+      simp only [onRequestVote]
+      rw [if_neg] <;> try rfl
+      intro hh
+      have hfalse : false = true := by rw [← hc2]; exact hh
+      exact Bool.false_ne_true hfalse
+    have e2p : (onRequestVote (renNode π n) (imgLog π src) t li lt).2 =
+        [send (renNode π n) (imgLog π src) (.vote (renNode π n).currentTerm false)] := by
+      simp only [onRequestVote]
+      rw [if_neg] <;> try rfl
+      intro hh
+      have hfalse : false = true := by rw [← hcR2]; exact hh
+      exact Bool.false_ne_true hfalse
+    constructor
+    · rw [e1, e2]
+      exact nodeRel_refl _
+    · rw [e2p, e1p]
+      simp [send, mapPacketLog, renNode]
+
+theorem renNode_onAppendEntries {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (src : NodeId) (t pi pt : Nat) (es : Array Entry) (c : Nat) :
+    NodeRel (renNode π (onAppendEntries n src t pi pt es c).1)
+        (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).1 ∧
+      (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).2 =
+        (onAppendEntries n src t pi pt es c).2.map (mapPacketLog π) := by
+  have hlastI : (renNode π n).lastIndex = n.lastIndex := by
+    simp [Node.lastIndex, renNode]
+  by_cases hc1 : t < n.currentTerm
+  · have hc1R : t < (renNode π n).currentTerm := hc1
+    have e1 : (onAppendEntries n src t pi pt es c).1 = n := by
+      simp [onAppendEntries, hc1]
+    have e2 : (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).1 =
+        renNode π n := by
+      simp [onAppendEntries, hc1R]
+    constructor
+    · rw [e1, e2]
+      exact nodeRel_refl _
+    · simp [onAppendEntries, hc1, hc1R, send, mapPacketLog, renNode]
+  · have hc1R : ¬ t < (renNode π n).currentTerm := hc1
+    by_cases hc2 : (decide (pi > n.lastIndex) ||
+        termAt n.log pi != pt) = true
+    · have hc2R : (decide (pi > (renNode π n).lastIndex) ||
+          termAt (renNode π n).log pi != pt) = true := hc2
+      have e1 : (onAppendEntries n src t pi pt es c).1 =
+          { n with role := Role.follower, leader := some src, heard := true } := by
+        simp only [onAppendEntries, hc1, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        exact hc2
+      have e2 : (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).1 =
+          { renNode π n with role := Role.follower, leader := some (imgLog π src), heard := true } := by
+        simp only [onAppendEntries, hc1R, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        exact hc2R
+      have e1p : (onAppendEntries n src t pi pt es c).2 =
+          [send n src (.appendReply n.currentTerm false
+            (min n.lastIndex (pi - 1)))] := by
+        simp only [onAppendEntries, hc1, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        exact hc2
+      have e2p : (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).2 =
+          [send (renNode π n) (imgLog π src)
+            (.appendReply (renNode π n).currentTerm false
+              (min (renNode π n).lastIndex (pi - 1)))] := by
+        simp only [onAppendEntries, hc1R, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        exact hc2R
+      constructor
+      · rw [e1, e2]
+        refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], fun k => by simp [renNode],
+          fun k => by simp [renNode]⟩
+      · rw [e2p, e1p]
+        simp [send, mapPacketLog, renNode, hlastI, Node.lastIndex]
+    · have hc2f : (decide (pi > n.lastIndex) ||
+          termAt n.log pi != pt) = false := bool_eq_false_of_not hc2
+      have hc2Rf : (decide (pi > (renNode π n).lastIndex) ||
+          termAt (renNode π n).log pi != pt) = false := hc2f
+      have e1 : (onAppendEntries n src t pi pt es c).1 =
+          { n with role := Role.follower, leader := some src, heard := true, log := mergeEntries n.log pi es, commitIndex := max n.commitIndex (min c (pi + es.size)) } := by
+        simp only [onAppendEntries, hc1, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        intro hh
+        have hcontra : (decide (pi > n.lastIndex) ||
+            termAt n.log pi != pt) = true := hh
+        rw [hc2f] at hcontra; exact (Bool.false_ne_true hcontra).elim
+      have e2 : (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).1 =
+          { renNode π n with role := Role.follower, leader := some (imgLog π src), heard := true, log := mergeEntries (renNode π n).log pi es, commitIndex := max (renNode π n).commitIndex (min c (pi + es.size)) } := by
+        simp only [onAppendEntries, hc1R, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        intro hh
+        have hcontra : (decide (pi > (renNode π n).lastIndex) ||
+            termAt (renNode π n).log pi != pt) = true := hh
+        rw [hc2Rf] at hcontra; exact (Bool.false_ne_true hcontra).elim
+      have e1p : (onAppendEntries n src t pi pt es c).2 =
+          [send n src (.appendReply n.currentTerm true (pi + es.size))] := by
+        simp only [onAppendEntries, hc1, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        intro hh
+        have hcontra : (decide (pi > n.lastIndex) ||
+            termAt n.log pi != pt) = true := hh
+        rw [hc2f] at hcontra; exact (Bool.false_ne_true hcontra).elim
+      have e2p : (onAppendEntries (renNode π n) (imgLog π src) t pi pt es c).2 =
+          [send (renNode π n) (imgLog π src)
+            (.appendReply (renNode π n).currentTerm true (pi + es.size))] := by
+        simp only [onAppendEntries, hc1R, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        intro hh
+        have hcontra : (decide (pi > (renNode π n).lastIndex) ||
+            termAt (renNode π n).log pi != pt) = true := hh
+        rw [hc2Rf] at hcontra; exact (Bool.false_ne_true hcontra).elim
+      constructor
+      · rw [e1, e2]
+        refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], fun k => by simp [renNode],
+          fun k => by simp [renNode]⟩
+      · rw [e2p, e1p]
+        simp [send, mapPacketLog, renNode]
+
 end Examples.RaftLogSymmetry
