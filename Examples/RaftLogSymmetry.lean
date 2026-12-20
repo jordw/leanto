@@ -603,4 +603,214 @@ theorem insertPacketsLog_eq_sort : ∀ (out ps : List Packet), ps.Nodup →
     rw [List.mem_append, List.mem_append, mem_insertGo]
     simp [List.mem_cons, or_assoc, or_left_comm]
 
+
+/-! ## The node permutations of `cfgLog` -/
+
+theorem groupLog_cfgLog_eq : groupLog cfgLog =
+    [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1], [2, 1, 0]] := by
+  native_decide
+
+theorem group_cases {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    π = [0, 1, 2] ∨ π = [1, 0, 2] ∨ π = [1, 2, 0] ∨
+      π = [0, 2, 1] ∨ π = [2, 0, 1] ∨ π = [2, 1, 0] := by
+  rw [groupLog_cfgLog_eq] at hπ
+  simpa using hπ
+
+theorem group_length {π : List Nat} (hπ : π ∈ groupLog cfgLog) : π.length = 3 := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem group_nodup {π : List Nat} (hπ : π ∈ groupLog cfgLog) : π.Nodup := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
+theorem group_mem_lt3 {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    ∀ x ∈ π, x < 3 := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
+theorem group_mem_range3 {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    ∀ a < 3, a ∈ π := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    intro a ha <;> (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem imgLog_of_ge {π : List Nat} {a : Nat} (hπ : π.length ≤ a) :
+    imgLog π a = a := by
+  unfold imgLog List.getD
+  rw [List.getElem?_eq_none_iff.mpr hπ]
+  rfl
+
+theorem imgLog_injective {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    Function.Injective (imgLog π) := by
+  intro a b hab
+  by_cases ha : a < 3
+  · by_cases hb : b < 3
+    · rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+        (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;>
+        (rcases (show b = 0 ∨ b = 1 ∨ b = 2 by omega) with rfl | rfl | rfl) <;>
+        simp [imgLog] at hab ⊢ <;> omega
+    · have hlen : π.length = 3 := group_length hπ
+      rw [imgLog_of_ge (a := b) (by omega)] at hab
+      have himg : imgLog π a < 3 := by
+        rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+      omega
+  · by_cases hb : b < 3
+    · have hlen : π.length = 3 := group_length hπ
+      rw [imgLog_of_ge (a := a) (by omega)] at hab
+      have himg : imgLog π b < 3 := by
+        rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          (rcases (show b = 0 ∨ b = 1 ∨ b = 2 by omega) with rfl | rfl | rfl) <;> decide
+      omega
+    · have hlen : π.length = 3 := group_length hπ
+      rw [imgLog_of_ge (a := a) (by omega), imgLog_of_ge (a := b) (by omega)] at hab
+      exact hab
+
+theorem imgLog_lt3 {π : List Nat} (hπ : π ∈ groupLog cfgLog) {a : Nat} (ha : a < 3) :
+    imgLog π a < 3 := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem preLog_lt3 {π : List Nat} (hπ : π ∈ groupLog cfgLog) {a : Nat} (ha : a < 3) :
+    preLog π a < 3 := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem preLog_imgLog {π : List Nat} (hπ : π ∈ groupLog cfgLog) {a : Nat} (ha : a < 3) :
+    preLog π (imgLog π a) = a := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem imgLog_preLog {π : List Nat} (hπ : π ∈ groupLog cfgLog) {a : Nat} (ha : a < 3) :
+    imgLog π (preLog π a) = a := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (rcases (show a = 0 ∨ a = 1 ∨ a = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem preLog_ne_of_ge {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {q k : Nat} (hq : 3 ≤ q) (hk : k < 3) : preLog π q ≠ k := by
+  have hq0 : q ≠ 0 := by omega
+  have hq1 : q ≠ 1 := by omega
+  have hq2 : q ≠ 2 := by omega
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl) <;>
+    simp [preLog, List.idxOf, List.findIdx, List.findIdx.go, hq0, hq1, hq2,
+      show ¬((0 : Nat) = q) from fun h => hq0 h.symm,
+      show ¬((1 : Nat) = q) from fun h => hq1 h.symm,
+      show ¬((2 : Nat) = q) from fun h => hq2 h.symm]
+
+/-- Composition of two group permutations, as a list over `range 3`. -/
+def permComp (π σ : List Nat) : List Nat :=
+  (List.range 3).map fun i => imgLog σ (imgLog π i)
+
+theorem permComp_mem_group {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog) : permComp π σ ∈ groupLog cfgLog := by
+  rw [groupLog_cfgLog_eq]
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases group_cases hσ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    native_decide
+
+theorem imgLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog) (i : Nat) :
+    imgLog (permComp π σ) i = imgLog σ (imgLog π i) := by
+  by_cases hi : i < 3
+  · rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rcases group_cases hσ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl) <;> decide
+  · have h1 : imgLog π i = i :=
+      imgLog_of_ge (a := i) (by rw [group_length hπ]; omega)
+    rw [h1]
+    have h2 : (permComp π σ).length ≤ i := by
+      rw [group_length (permComp_mem_group hπ hσ)]; omega
+    rw [imgLog_of_ge h2, imgLog_of_ge (a := i) (by rw [group_length hσ]; omega)]
+
+theorem preLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (hσ : σ ∈ groupLog cfgLog) {j : Nat} (hj : j < 3) :
+    preLog (permComp π σ) j = preLog π (preLog σ j) := by
+  have hcomp := permComp_mem_group hπ hσ
+  apply imgLog_injective hcomp
+  rw [imgLog_preLog hcomp hj, imgLog_permComp hπ hσ,
+    imgLog_preLog hπ (preLog_lt3 hσ hj), imgLog_preLog hσ hj]
+
+theorem permComp_id_left {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    permComp [0, 1, 2] π = π := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+
+theorem permComp_id_right {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    permComp π [0, 1, 2] = π := by
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+
+/-- The identity permutation renamed back: for `i < 3`, `imgLog [0,1,2] i = i`
+and `preLog [0,1,2] i = i` (both by the concrete-case lemmas above). -/
+theorem imgLog_id_of_lt3 {i : Nat} (hi : i < 3) : imgLog [0, 1, 2] i = i := by
+  (rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+theorem preLog_id_of_lt3 {i : Nat} (hi : i < 3) : preLog [0, 1, 2] i = i := by
+  (rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl) <;> decide
+
+/-! ## `peerVal` is the map lookup -/
+
+theorem exists_zip_eq_of_mem {peers : List Nat} {vals : List (Option Nat)} {k : Nat}
+    (hlen : vals.length = peers.length) (hk : k ∈ peers) :
+    ∃ v, (k, v) ∈ peers.zip vals := by
+  induction peers generalizing vals with
+  | nil => simp at hk
+  | cons p ps ih =>
+    cases vals with
+    | nil => simp at hlen
+    | cons v vs =>
+      rcases List.mem_cons.mp hk with rfl | hk
+      · exact ⟨v, List.mem_cons_self⟩
+      · obtain ⟨w, hw⟩ := ih (by simpa using hlen) hk
+        exact ⟨w, List.mem_cons_of_mem _ hw⟩
+
+theorem peerVal_eq_get?_mapOfPeers : ∀ {peers : List Nat} {vals : List (Option Nat)}
+    {k : Nat}, peers.Nodup → vals.length = peers.length →
+    peerVal peers vals k = (mapOfPeers peers vals).get? k := by
+  intro peers
+  induction peers with
+  | nil =>
+    intro vals k _ hlen
+    have : vals = [] := List.length_eq_zero_iff.mp (by simpa using hlen)
+    subst this
+    rfl
+  | cons p ps ih =>
+    intro vals k hnd hlen
+    cases vals with
+    | nil => simp at hlen
+    | cons v vs =>
+      have hnd_ps : ps.Nodup := (List.nodup_cons.mp hnd).2
+      have hlen_ps : vs.length = ps.length := by simpa using hlen
+      by_cases hpk : p = k
+      · subst hpk
+        have h1 : peerVal (p :: ps) (v :: vs) p = v := by
+          simp [peerVal]
+        rw [h1]
+        exact (get?_mapOfPeers_of_mem hnd (by simpa using hlen)
+          (List.mem_cons_self)).symm
+      · have hpeer : peerVal (p :: ps) (v :: vs) k = peerVal ps vs k := by
+          simp [peerVal, hpk]
+        rw [hpeer, ih hnd_ps hlen_ps]
+        by_cases hk : k ∈ ps
+        · obtain ⟨w, hw⟩ := exists_zip_eq_of_mem hlen_ps hk
+          rw [get?_mapOfPeers_of_mem hnd_ps hlen_ps hw,
+            get?_mapOfPeers_of_mem hnd (by simpa using hlen)
+              (List.mem_cons_of_mem _ hw)]
+        · have hk2 : k ∉ p :: ps := by
+            intro hmem
+            rcases List.mem_cons.mp hmem with h | h
+            · exact hpk h.symm
+            · exact hk h
+          rw [get?_mapOfPeers_of_not_mem hk2, get?_mapOfPeers_of_not_mem hk]
+
+theorem keys_mapOfPeers_subset (peers : List Nat) (vals : List (Option Nat)) :
+    ∀ k ∈ (mapOfPeers peers vals).keys, k ∈ peers := by
+  intro k hk
+  refine Classical.byContradiction (fun hknot => ?_)
+  have hsorted : (mapOfPeers peers vals).Sorted :=
+    foldl_insertStep_sorted _ _ sorted_empty
+  have hnone : (mapOfPeers peers vals).get? k = none :=
+    get?_mapOfPeers_of_not_mem hknot
+  exact (Leanto.Map.get?_eq_none_iff hsorted).mp hnone hk
+
+theorem sorted_mapOfPeers (peers : List Nat) (vals : List (Option Nat)) :
+    (mapOfPeers peers vals).Sorted :=
+  foldl_insertStep_sorted _ _ sorted_empty
+
 end Examples.RaftLogSymmetry
