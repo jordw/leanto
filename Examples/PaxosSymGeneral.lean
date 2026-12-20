@@ -3701,3 +3701,259 @@ theorem WF_stepSt {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs :
       | inl hh => exact hs.2.2.1 p' hh
       | inr hh => exact hstepWF.2 p' hh
     · exact (canonPackets_idem _).symm
+
+theorem mapPacket_invList_mapPacket {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (hPN : cfg.proposers ≤ cfg.nodes) {p : Packet} (hp : packetWF cfg p) :
+    mapPacket (invList cfg π) (mapPacket π p) = p := by
+  rw [mapPacket_comp hPN (IsPerm_invList hPN hπ) hπ hp, compList_invList hπ]
+  exact mapPacket_id_of hPN (fun i hi => img_range hi) hp
+
+theorem agreement_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {s : St}
+    (hs : WF cfg s) :
+    agreement (toExplore (mapSt π s)) = agreement (toExplore s) := by
+  have hmem : ∀ {x : Node}, x ∈ (mapSt π s).nodes ↔ ∃ n ∈ s.nodes, x = mapNode π n :=
+    fun {x} => mem_mapSt_nodes hπ hs
+  apply Bool.eq_iff_iff.mpr
+  simp only [agreement, toExplore, ← Array.all_toList, Array.toArray_toList, List.all_eq_true]
+  constructor
+  · intro h a ha b hb
+    have h1 := h (mapNode π a) ((hmem).2 ⟨a, ha, rfl⟩) (mapNode π b) ((hmem).2 ⟨b, hb, rfl⟩)
+    simpa [mapNode] using h1
+  · intro h a ha b hb
+    obtain ⟨a0, ha0, rfl⟩ := (hmem).1 ha
+    obtain ⟨b0, hb0, rfl⟩ := (hmem).1 hb
+    have h1 := h a0 ha0 b0 hb0
+    simpa [mapNode] using h1
+
+theorem nodeWF_of_mem {cfg : Cfg} {s : St} (hs : WF cfg s) {n : Node}
+    (hn : n ∈ s.nodes) : ∃ j, nodeWF cfg j n := by
+  obtain ⟨j, hj, hjn⟩ := List.mem_iff_getElem.1 hn
+  exact ⟨j, hs.2.1 j n (by rw [List.getElem?_eq_getElem hj, hjn])⟩
+
+/-- Every invariant of `invariantsOf cfg` is preserved by `mapSt π`
+on well-formed states. -/
+theorem invariantsHold_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (hPN : cfg.proposers ≤ cfg.nodes) {s : St} (hs : WF cfg s) :
+    (machineOf cfg Examples.Paxos.step (invariantsOf cfg) true).invariantsHold
+        (mapSt π s) =
+    (machineOf cfg Examples.Paxos.step (invariantsOf cfg) true).invariantsHold s := by
+  have hnodeSrc : ∀ {k : Nat} (hk : k < cfg.nodes) {n : Node},
+      s.nodes[k]? = some n → (mapSt π s).nodes[img π k]? = some (mapNode π n) := by
+    intro k hk n hn
+    have h1 : (mapSt π s).nodes.getD (img π k) (Node.init 0 []) =
+        mapNode π (s.nodes.getD (π.idxOf (img π k)) (Node.init 0 [])) :=
+      mapSt_nodes_getD hs (hπ.img_lt hk) (Node.init 0 [])
+    rw [hπ.idxOf_img hk] at h1
+    have hlenM : img π k < (mapSt π s).nodes.length := by
+      rw [mapSt_nodes_eq]
+      simp [hs.1, hπ.img_lt hk]
+    have hlenk : k < s.nodes.length := by rw [hs.1]; exact hk
+    have hnEq : s.nodes[k]'hlenk = n :=
+(Option.some.inj (hn.symm.trans (List.getElem?_eq_getElem hlenk))).symm
+    rw [List.getElem?_eq_getElem hlenM, getElem_eq_getD hlenM (Node.init 0 []), h1,
+      ← getElem_eq_getD hlenk (Node.init 0 []), hnEq]
+  have hcond : ∀ p ∈ s.sent,
+      (match (mapPacket π p).msg, (mapSt π s).nodes[(mapPacket π p).src]? with
+        | .promise b _, some sender =>
+          match sender.promised with | some cur => b.le cur | none => false
+        | _, _ => true) =
+      (match p.msg, s.nodes[p.src]? with
+        | .promise b _, some sender =>
+          match sender.promised with | some cur => b.le cur | none => false
+        | _, _ => true) := by
+    intro p hp
+    have hpWF : packetWF cfg p := hs.2.2.1 p hp
+    obtain ⟨hpsrc, -, hpmsg⟩ := hpWF
+    cases hmsg : p.msg with
+    | promise b acc =>
+      have hb : b.node < cfg.proposers := by
+        have h1 := hpmsg
+        rw [hmsg] at h1
+        exact h1.1
+      cases hsSrc : s.nodes[p.src]? with
+      | none =>
+        exfalso
+        have h1 : s.nodes[p.src]? = some (s.nodes[p.src]'(by rw [hs.1]; exact hpsrc)) :=
+          List.getElem?_eq_getElem _
+        rw [hsSrc] at h1
+        simp at h1
+      | some sender =>
+        have hwfSender : nodeWF cfg p.src sender := hs.2.1 p.src sender hsSrc
+        have hpromSender := hwfSender.2.2.2.1
+        have hnodeM := hnodeSrc hpsrc hsSrc
+        cases hpromS : sender.promised with
+        | none => simp [mapPacket, mapMsg, mapBallot_fix hπ hb, hnodeM, mapNode, hpromS, hsSrc, hmsg]
+        | some cur =>
+          have hcurP : cur.node < cfg.proposers := hpromSender cur hpromS
+          simp [mapPacket, mapMsg, mapBallot_fix hπ hb, mapBallot_fix hπ hcurP, hnodeM,
+            mapNode, hpromS, hsSrc, hmsg]
+    | prepare b => simp [mapPacket, mapMsg, hmsg]
+    | nack b q => simp [mapPacket, mapMsg, hmsg]
+    | accept b v => simp [mapPacket, mapMsg, hmsg]
+    | accepted b => simp [mapPacket, mapMsg, hmsg]
+    | decided v => simp [mapPacket, mapMsg, hmsg]
+  show (invariantsOf cfg).all (fun inv => inv.holds (mapSt π s)) =
+    (invariantsOf cfg).all (fun inv => inv.holds s)
+  apply all_congr_mem
+  intro inv hinv
+  simp [invariantsOf] at hinv
+  obtain rfl | rfl | rfl | rfl | rfl | rfl := hinv
+  · exact agreement_mapSt hπ hs
+  · rfl
+  · -- packetsInAlphabet
+    show packetsInAlphabet (alphabet cfg) (mapSt π s) = packetsInAlphabet (alphabet cfg) s
+    simp only [packetsInAlphabet, mapSt_sent_eq]
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, canonPackets_mem, List.mem_map, List.contains_iff_mem]
+    constructor
+    · intro h p hp
+      have h1 : mapPacket π p ∈ alphabet cfg := h (mapPacket π p) ⟨p, hp, rfl⟩
+      have h2 : mapPacket (invList cfg π) (mapPacket π p) ∈ alphabet cfg :=
+        alphabet_mapPacket (IsPerm_invList hPN hπ) h1
+      rwa [mapPacket_invList_mapPacket hπ hPN (hs.2.2.1 p hp)] at h2
+    · intro h p hp
+      obtain ⟨q, hq, rfl⟩ := hp
+      exact alphabet_mapPacket hπ (h q hq)
+  · show acceptedWithinAll (mapSt π s) = acceptedWithinAll s
+    simp only [acceptedWithinAll]
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true]
+    constructor
+    · intro h n hn
+      obtain ⟨j, hj⟩ := nodeWF_of_mem hs hn
+      have h1 : acceptedWithin (mapNode π n) = true :=
+        h (mapNode π n) ((mem_mapSt_nodes hπ hs).2 ⟨n, hn, rfl⟩)
+      rwa [acceptedWithin_mapNode hπ hj.2.2.2.1 hj.2.2.2.2.1] at h1
+    · intro h n hn
+      obtain ⟨n0, hn0, rfl⟩ := (mem_mapSt_nodes hπ hs).1 hn
+      obtain ⟨j, hj⟩ := nodeWF_of_mem hs hn0
+      rw [acceptedWithin_mapNode hπ hj.2.2.2.1 hj.2.2.2.2.1]
+      exact h n0 hn0
+  · show ballotsOwned (mapSt π s) = ballotsOwned s
+    simp only [ballotsOwned]
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true]
+    constructor
+    · intro h n hn
+      have h1 := h (mapNode π n) ((mem_mapSt_nodes hπ hs).2 ⟨n, hn, rfl⟩)
+      simpa [mapNode, mapBallot, beq_img_eq hπ] using h1
+    · intro h n hn
+      obtain ⟨n0, hn0, rfl⟩ := (mem_mapSt_nodes hπ hs).1 hn
+      have h1 := h n0 hn0
+      simpa [mapNode, mapBallot, beq_img_eq hπ] using h1
+  · show promisesRecorded (mapSt π s) = promisesRecorded s
+    simp only [promisesRecorded]
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, mapSt_sent_eq, canonPackets_mem, List.mem_map]
+    constructor
+    · intro h p hp
+      have h1 := h (mapPacket π p) ⟨p, hp, rfl⟩
+      have h1' : (match (mapPacket π p).msg, (mapSt π s).nodes[(mapPacket π p).src]? with
+          | .promise b _, some sender =>
+            match sender.promised with | some cur => b.le cur | none => false
+          | _, _ => true) = true := h1
+      rwa [hcond p hp] at h1'
+    · intro h p hp
+      obtain ⟨q, hq, rfl⟩ := hp
+      show (match (mapPacket π q).msg, (mapSt π s).nodes[(mapPacket π q).src]? with
+          | .promise b _, some sender =>
+            match sender.promised with | some cur => b.le cur | none => false
+          | _, _ => true) = true
+      rw [hcond q hq]
+      exact h q hq
+
+theorem mapEv_mem_inputs {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (hPN : cfg.proposers ≤ cfg.nodes) {e : Ev} (he : e ∈ inputs cfg) :
+    mapEv π e ∈ inputs cfg := by
+  cases e with
+  | propose i =>
+    have hi : i < cfg.proposers := mem_inputs_propose he
+    simp [mapEv, inputs, hi]
+  | timeout i =>
+    have hi : i < cfg.nodes := mem_inputs_timeout he
+    simp [mapEv, inputs, hπ.img_lt hi]
+  | deliver p =>
+    have hp : p ∈ alphabet cfg := mem_inputs_deliver he
+    simp [mapEv, inputs, alphabet_mapPacket hπ hp]
+
+/-- The general symmetry: for any bounds with `proposers ≤ nodes`,
+`canonOf (group cfg)` is a symmetry of the Paxos machine on
+well-formed states, permuting the non-proposing acceptors. -/
+def paxosSym_symmetry (cfg : Cfg) (hPN : cfg.proposers ≤ cfg.nodes) :
+    (machineOf cfg Examples.Paxos.step (invariantsOf cfg) true).IsSymmetryOn
+      (WF cfg) (canonOfG (group cfg)) where
+  rel := fun s t => ∃ π, IsPerm cfg π ∧ t = mapSt π s ∧ WF cfg s
+  good_rel := by
+    rintro s t ⟨π, hπ, rfl, hs⟩
+    exact ⟨hs, WF_mapSt hπ hs⟩
+  rel_symm := by
+    rintro s t ⟨π, hπ, rfl, hs⟩
+    refine ⟨invList cfg π, IsPerm_invList hPN hπ, ?_, WF_mapSt hπ hs⟩
+    rw [mapSt_comp hPN (IsPerm_invList hPN hπ) hπ hs, compList_invList hπ,
+      mapSt_range_id hPN hs]
+  canon_rel := by
+    intro s hs
+    cases canonOfG_orbit (gs := group cfg) (s := s) with
+    | inl hcanon =>
+      refine ⟨List.range cfg.nodes, isPerm_range cfg hPN, ?_, hs⟩
+      rw [hcanon, mapSt_range_id hPN hs]
+    | inr horbit =>
+      obtain ⟨π, hπmem, hπeq⟩ := horbit
+      exact ⟨π, isPerm_of_mem_group hPN hπmem, hπeq.symm, hs⟩
+  canon_eq := by
+    rintro s t ⟨π, hπ, rfl, hs⟩
+    apply canonOfG_eq_of_mem_eq
+    · intro hne
+      obtain ⟨π0, hπ0⟩ := group_nonempty hPN
+      rw [hne] at hπ0
+      simp at hπ0
+    · intro x
+      simp only [List.mem_map]
+      constructor
+      · rintro ⟨τ, hτ, rfl⟩
+        have hτπ : IsPerm cfg τ := isPerm_of_mem_group hPN hτ
+        have hinvπ : IsPerm cfg (invList cfg π) := IsPerm_invList hPN hπ
+        have hcompEq : compList cfg (compList cfg τ (invList cfg π)) π = τ := by
+          apply List.ext_getElem
+          · simp [compList, hτπ.length_eq]
+          · intro i hi1 hi2
+            have hi : i < cfg.nodes := by
+              have h1 := hi1
+              simp [compList] at h1
+              omega
+            calc (compList cfg (compList cfg τ (invList cfg π)) π)[i]'hi1
+                = img (compList cfg (compList cfg τ (invList cfg π)) π) i :=
+                  (img_eq_getElem hi1).symm
+              _ = img (compList cfg τ (invList cfg π)) (img π i) := img_compList hi
+              _ = img τ (img (invList cfg π) (img π i)) :=
+                  img_compList (hπ.img_lt hi)
+              _ = img τ i := by
+                  rw [img_invList (hπ.img_lt hi), hπ.idxOf_img hi]
+              _ = τ[i]'hi2 := img_eq_getElem hi2
+        refine ⟨compList cfg τ (invList cfg π),
+          mem_group_of_isPerm hPN (IsPerm_compList hPN hτπ hinvπ), ?_⟩
+        rw [mapSt_comp hPN (IsPerm_compList hPN hτπ hinvπ) hπ hs, hcompEq]
+      · rintro ⟨σ, hσ, rfl⟩
+        have hσπ : IsPerm cfg σ := isPerm_of_mem_group hPN hσ
+        exact ⟨compList cfg σ π,
+          mem_group_of_isPerm hPN (IsPerm_compList hPN hσπ hπ),
+          (mapSt_comp hPN hσπ hπ hs).symm⟩
+  inv_iff := by
+    rintro s t ⟨π, hπ, rfl, hs⟩
+    simp only [← Machine.invariantsHold_eq_true, invariantsHold_mapSt hπ hPN hs]
+  settled_eq := by
+    rintro s t ⟨π, hπ, rfl, hs⟩
+    rfl
+  sim := by
+    rintro s t s' i ⟨π, hπ, rfl, hs⟩ hi hstep
+    have hstep' : stepSt cfg Examples.Paxos.step s i = some s' := hstep
+    have heq : stepSt cfg Examples.Paxos.step (mapSt π s) (mapEv π i) =
+        some (mapSt π s') := by
+      rw [stepSt_mapSt hπ hPN hs hi, hstep']
+      rfl
+    refine ⟨mapEv π i, mapEv_mem_inputs hπ hPN hi, mapSt π s', heq, π, hπ, rfl,
+      WF_stepSt hPN hs hi hstep'⟩
+  good_init := wf_init cfg
+  good_step := by
+    intro s s' i hs hi hstep
+    exact WF_stepSt hPN hs hi hstep
