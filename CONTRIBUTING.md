@@ -106,7 +106,7 @@ the procedure.
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
 says what it checks). The lanes are `build apps workflows rs java ts go py rb
-fixtures host init checks`. `build` runs first, alone; the others run in
+fixtures host init checks site`. `build` runs first, alone; the others run in
 parallel in one dev container and use what it generated. A lane whose inputs
 passed before on this machine is reused, not run: a language lane's inputs are
 the code build generated for it, so a compiler change that leaves a
@@ -115,6 +115,13 @@ inputs are the scaffolding only (`--verify` keys it on everything). Each logs to
 `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it was in,
 the end of its log and the log's path.
 
+- The `site` lane builds the demo site (`demo/`, GitHub Pages): it generates
+  TypeScript from `Examples/*.lean` and `apps/billing` into `.lake/pagesgen`,
+  builds the pages and runs `demo/check` (each page's script type-checks with
+  `tsc` against the generated code; every built page's scripts parse and run
+  against a stub DOM; README.md's Cart example is what leanto writes). In
+  `slow.yml` it uploads the generated tree as the `gen` artifact that
+  `pages.yml` builds the site from, on a `slow.yml` run on `main`.
 - `bin/test --lang rb,py` runs build and those lanes; `--lang build` runs
   build alone.
 - `bin/test --update` rewrites the committed expectations (`tests/explore/*.txt`

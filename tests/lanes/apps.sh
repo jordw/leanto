@@ -3,4 +3,5 @@
 . tests/lanes/lib.sh
 u=""; $update && u=--update
 step "apps/billing, all six languages (apps/billing/run.sh)"
-sh apps/billing/run.sh $u
+# (the site lane generates apps/billing's TypeScript in the same Lake workspace: take turns)
+flock /work/.lake/billing.lock sh apps/billing/run.sh $u

@@ -120,7 +120,7 @@ jobs:
       fail-fast: false
       matrix:
         # tests/lanes/<lane>.sh
-        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, checks]
+        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, checks, site]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -171,6 +171,18 @@ jobs:
         with:
           name: logs-${{ matrix.lane }}
           path: .lake/lanes/
+      # What pages.yml builds the demo site from: the TypeScript the site lane
+      # generated (it is not committed), so pages.yml needs no Lean
+      - if: matrix.lane == 'site'
+        run: tar -czf gen.tar.gz .lake/pagesgen
+        timeout-minutes: 2
+      - if: matrix.lane == 'site'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
+        with:
+          name: gen
+          path: gen.tar.gz
+          retention-days: 30
 
   # The verdict on the suite: every job above must have succeeded.
   verdict:

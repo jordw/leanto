@@ -1,0 +1,117 @@
+<title>leanto</title>
+<style>
+/*COMMON*/
+.hero { display: grid; gap: 10px; padding-block: 12px 6px; }
+.hero h1 { font-size: 2rem; }
+.hero .lede { font-size: 15px; max-width: 72ch; }
+.hero h2 { font-size: 1.3rem; margin-top: 18px; }
+.example { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 6px; }
+.example > div { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.get { font-size: 14px; }
+.pipeline { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.pipeline span { background: var(--soft); border: 0; border-radius: 0; padding: 2px 8px; color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 28px 28px; }
+.card { background: transparent; border: 0; border-top: 1px solid var(--ink); padding: 12px 0 6px; display: grid; gap: 8px; align-content: start; color: inherit; text-decoration: none; }
+.card:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card h2 { font-size: 1.1rem; }
+.card p { margin: 0; color: var(--muted); }
+.card .src { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+.card .claim { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; font-size: 12.5px; }
+.card .claim .tick { width: 8px; height: 8px; }
+.card.big { grid-column: 1 / -1; }
+@media (min-width: 700px) { .card.big { grid-template-columns: 1fr 1fr; column-gap: 24px; } .card.big > * { grid-column: auto; } }
+</style>
+
+<div class="wrap">
+  <!--NAV-->
+  <section class="hero">
+    <h1>Verified compilation from Lean to TypeScript, Rust, Python, Ruby, Java and Go.</h1>
+    <p class="lede">Write a rule once in <a href="https://lean-lang.org">Lean</a>, prove it, and call it from any of them. For each function leanto generates, it also builds a proof, checked by Lean, that the generated code computes the same result as the Lean definition. Your application calls the generated code like any other module; Lean is only needed at build time.</p>
+    <h2>Example</h2>
+    <p class="lede">A storefront and a billing service both compute a cart subtotal. With leanto they share one Lean definition (<a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Examples/Cart.lean</a>); <code>@[leanto]</code> marks what the application can call. Numbers have arbitrary precision, as in Lean. Inside, <code>foldl</code> becomes a loop over a linked list. The exported <code>subtotal</code> takes the language's own array and calls <code>subtotalHost</code>: a Lean twin of <code>subtotal</code> over arrays, which leanto writes, translates and proves with the rest, so the conversion is proved too.</p>
+    <div class="example">
+      <div>
+        <span class="label">You write Lean</span>
+<pre>/*SRC:README.md::^@\[leanto\] structure LineItem where::^  items\.foldl [^\n]{0,80}$*/</pre>
+      </div>
+      <div>
+        <span class="label">leanto gen --to ts gives (an excerpt)</span>
+<pre>/*SRC:README.md::^export interface LineItem \{::^function subtotalHost[^\n]{0,80}\n[^\n]{0,80}\n\}*/</pre>
+      </div>
+    </div>
+    <p class="note">Both blocks are copied from the <a href="https://github.com/jordw/leanto#example">README</a> when this site is built. Python, Ruby, Go, Java and Rust get the same function in their own style; see the README.</p>
+    <h2>What is trusted</h2>
+    <p class="lede">The translation proofs go from your Lean, through a small core language, to a model of each target language. They trust Lean's kernel, the printers to emit the modeled code, and the runtime and language to behave as modeled; the project tests the generated code against Lean's answers in all six languages to check those. The boundary is proved too, except two steps: Java copies a <code>List</code> argument into an <code>Rt.Array</code>, and Rust moves a <code>Vec</code> into an <code>rt::Array</code> and back. The <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">guide</a> has the details.</p>
+    <p class="get"><a href="https://github.com/jordw/leanto">Source and docs on GitHub</a> · Lean /*LEAN*/ · leanto /*VERSION*/</p>
+  </section>
+  <section class="hero">
+    <h2>The demos</h2>
+    <p class="lede">Each page runs TypeScript that <code>leanto gen --to ts</code> wrote from a Lean file, unedited. The page draws and takes your input; every decision, hash, parse and protocol step is generated code. Each card lists what is proved about the Lean.</p>
+    <div class="pipeline" aria-label="How it works"><span>Examples/*.lean, apps/billing</span>→<span>leanto gen --to ts</span>→<span>generated *.ts</span>→<span>this page</span></div>
+  </section>
+
+  <div class="cards">
+    <a class="card big" href="billing.html">
+      <div style="display:grid; gap:8px">
+        <span class="src">apps/billing/ · a realistic app</span>
+        <h2>Billing portal</h2>
+        <p>Subscription billing: plans and seats, mid-cycle upgrades and downgrades with proration, coupons, sales tax, account credit, refunds, and retries of failed payments. Preview a plan change, let a card decline, refund an invoice. The repo also has TypeScript and Ruby host code that uses it.</p>
+      </div>
+      <div style="display:grid; gap:8px; align-content:start">
+        <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, and a live subscription stays below the failed-payment limit that cancels it.</span></span>
+        <span class="claim"><span class="tick"></span><span>Tested, not proved: 122 customer histories simulated by Lean are reproduced exactly in all six languages (<code>apps/billing/run.sh</code>).</span></span>
+      </div>
+    </a>
+    <a class="card big" href="raft.html">
+      <div style="display:grid; gap:8px">
+        <span class="src">Examples/Raft.lean</span>
+        <h2>Raft Cluster Console</h2>
+        <p>Five Raft nodes on a ring with packets in flight. Crash nodes, partition the network, and drop or deliver packets by hand to see elections, replication and commits.</p>
+      </div>
+      <div style="display:grid; gap:8px; align-content:start">
+        <span class="claim"><span class="tick"></span><span>Proved: at most one leader per term, in every execution, under any loss, duplication and reordering of packets, and crash-restarts that keep the persisted term, vote and log.</span></span>
+      </div>
+    </a>
+    <a class="card" href="paxos.html">
+      <span class="src">Examples/Paxos.lean</span>
+      <h2>Paxos</h2>
+      <p>Single-decree Paxos: proposers, acceptors and a lossy network, stepped by the generated protocol.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: no two nodes ever choose different values.</span></span>
+    </a>
+    <a class="card" href="orset.html">
+      <span class="src">Examples/ORSet.lean</span>
+      <h2>OR-Set CRDT</h2>
+      <p>Replicas that add and remove independently and merge in any order, converging to the same set.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: merge is commutative, associative and idempotent; an add wins over a concurrent remove (when its tag is fresh).</span></span>
+    </a>
+    <a class="card" href="flags.html">
+      <span class="src">Examples/FeatureFlags.lean</span>
+      <h2>Rollout Buckets</h2>
+      <p>Percentage rollouts by FNV-1a hashing. Drag the percentage to see which users are admitted.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: raising the percentage only ever adds users.</span></span>
+    </a>
+    <a class="card" href="money.html">
+      <span class="src">Examples/Money.lean</span>
+      <h2>Money Format</h2>
+      <p>Format cents as <code>-$1,234.56</code> and parse it back, with tricky inputs and a 10,000-amount round trip.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: parse accepts exactly what format writes (with or without its commas), so every amount reads back as itself.</span></span>
+    </a>
+    <a class="card" href="validators.html">
+      <span class="src">Examples/Validators.lean</span>
+      <h2>Luhn &amp; IBAN</h2>
+      <p>Check digits for card numbers and bank accounts. Mistype a digit to see Luhn catch it.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: Luhn detects every single-digit substitution; computed check digits always validate.</span></span>
+    </a>
+    <a class="card" href="semver.html">
+      <span class="src">Examples/Semver.lean</span>
+      <h2>Semantic Versions</h2>
+      <p>Parse, sort and match versions against npm-style ranges.</p>
+      <span class="claim"><span class="tick"></span><span>Proved: version comparison is a total preorder, with pre-releases below their release.</span></span>
+    </a>
+  </div>
+
+  <footer class="foot">
+    <span>Source, docs and tests: <a href="https://github.com/jordw/leanto">github.com/jordw/leanto</a>.</span>
+  </footer>
+</div>

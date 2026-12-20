@@ -1,0 +1,14 @@
+{
+  // Type-checks every page's own script (demo/check extracts them to
+  // .lake/demo/pages/*.js) against the generated TypeScript (demo/amd.d.ts).
+  "compilerOptions": {
+    "target": "es2022", "module": "esnext", "moduleResolution": "bundler", "noEmit": true,
+    "allowJs": true, "checkJs": true, "allowImportingTsExtensions": true,
+    // What is checked is the shape of every call into generated code and of
+    // every value it returns. Null checks of DOM lookups are off: the pages
+    // trust their own markup.
+    "strict": true, "strictNullChecks": false, "noImplicitAny": false, "skipLibCheck": true,
+    "lib": ["es2023", "dom", "dom.iterable"], "types": []
+  },
+  "include": ["amd.d.ts", "../.lake/demo/pages/*.js"]
+}
