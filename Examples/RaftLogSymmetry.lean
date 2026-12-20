@@ -2813,4 +2813,98 @@ theorem raftLogGood_step {s s' : St} {i : Ev} (hGood : raftLogGood s)
             decide
           · simp [h1, h2, h3, h4] at hx'
 
+
+/-! ## Step commutation helpers -/
+
+theorem nodeRel_symm {a b : Node} (h : NodeRel a b) : NodeRel b a :=
+  ⟨h.id.symm, h.peers.symm, h.currentTerm.symm, h.votedFor.symm, h.log.symm,
+    h.role.symm, h.commitIndex.symm, h.leader.symm, h.heard.symm, h.votes.symm,
+    fun k => (h.nextEq k).symm, fun k => (h.matchEq k).symm⟩
+
+theorem renNode_rel_congr {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {a b : Node} (h : NodeRel a b) (ha : NodeWF a) (hb : NodeWF b)
+    (hnd : a.peers.Nodup) (hpeers3 : ∀ x ∈ a.peers, x < 3) :
+    NodeRel (renNode π a) (renNode π b) := by
+  have hpeers3_b : ∀ x ∈ b.peers, x < 3 := h.peers ▸ hpeers3
+  have hnd_b : b.peers.Nodup := h.peers ▸ hnd
+  refine ⟨by simp [renNode, h.id], by simp [renNode, h.peers],
+    by simp [renNode, h.currentTerm], by simp [renNode, h.votedFor],
+    by simp [renNode, h.log], by simp [renNode, h.role],
+    by simp [renNode, h.commitIndex], by simp [renNode, h.leader],
+    by simp [renNode, h.heard], by simp [renNode, h.votes], ?_, ?_⟩
+  · intro q
+    show (renMap π a.peers a.nextIndex).get? q =
+      (renMap π b.peers b.nextIndex).get? q
+    rw [renMap_get?_eq hπ hnd hpeers3 ha.sortedNext ha.keysNext,
+      renMap_get?_eq hπ hnd_b hpeers3_b hb.sortedNext hb.keysNext, h.nextEq]
+  · intro q
+    show (renMap π a.peers a.matchIndex).get? q =
+      (renMap π b.peers b.matchIndex).get? q
+    rw [renMap_get?_eq hπ hnd hpeers3 ha.sortedMatch ha.keysMatch,
+      renMap_get?_eq hπ hnd_b hpeers3_b hb.sortedMatch hb.keysMatch, h.matchEq]
+
+theorem peerMap_mapOfPeers_list : ∀ {peers : List Nat} {vals : List (Option Nat)},
+    peers.Nodup → vals.length = peers.length →
+    peers.map ((mapOfPeers peers vals).get? ·) = vals := by
+  intro peers
+  induction peers with
+  | nil =>
+    intro vals _ hlen
+    have : vals = [] := List.length_eq_zero_iff.mp (by simpa using hlen)
+    subst this
+    rfl
+  | cons p ps ih =>
+    intro vals hnd hlen
+    cases vals with
+    | nil => simp at hlen
+    | cons v vs =>
+      have hnd_ps : ps.Nodup := (List.nodup_cons.mp hnd).2
+      have hlen_ps : vs.length = ps.length := by simpa using hlen
+      simp only [List.map_cons]
+      rw [get?_mapOfPeers_of_mem hnd (by simpa using hlen) (List.mem_cons_self)]
+      congr 1
+      have hcong : ps.map ((mapOfPeers (p :: ps) (v :: vs)).get? ·) =
+          ps.map ((mapOfPeers ps vs).get? ·) := by
+        apply List.map_congr_left
+        intro q hq
+        obtain ⟨w, hw⟩ := exists_zip_eq_of_mem hlen_ps hq
+        rw [get?_mapOfPeers_of_mem hnd (by simpa using hlen)
+          (List.mem_cons_of_mem _ hw),
+          get?_mapOfPeers_of_mem hnd_ps hlen_ps hw]
+      rw [hcong, ih hnd_ps hlen_ps]
+
+theorem cnodeOf_nodeOfC {Y : CNode} (hnd : Y.peers.Nodup)
+    (hlen_next : Y.nextIndex.length = Y.peers.length)
+    (hlen_match : Y.matchIndex.length = Y.peers.length) :
+    cnodeOf (nodeOfC Y) = Y := by
+  cases Y with
+  | mk id peers currentTerm votedFor log role commitIndex leader heard votes
+      nextIndex matchIndex =>
+    simp only [cnodeOf, nodeOfC, peerMap, peerMap_mapOfPeers_list hnd hlen_next,
+      peerMap_mapOfPeers_list hnd hlen_match]
+
+theorem cnodeOf_renNode_eq {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {X : Node} (hWF : NodeWF X) (hnd : X.peers.Nodup)
+    (hpeers3 : ∀ x ∈ X.peers, x < 3) :
+    cnodeOf (renNode π X) = mapNodeLog π (cnodeOf X) := by
+  have hWF_c : NodeWF (nodeOfC (cnodeOf X)) := by
+    refine ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _,
+      keys_mapOfPeers_subset _ _, keys_mapOfPeers_subset _ _⟩
+  have hlen_next_c : (cnodeOf X).nextIndex.length = (cnodeOf X).peers.length := by
+    simp [cnodeOf, peerMap]
+  have hlen_match_c : (cnodeOf X).matchIndex.length = (cnodeOf X).peers.length := by
+    simp [cnodeOf, peerMap]
+  have hrel : NodeRel (renNode π X) (nodeOfC (mapNodeLog π (cnodeOf X))) :=
+    nodeRel_trans
+      (renNode_rel_congr hπ (nodeRel_symm (rel_rebuilt hWF hnd)) hWF hWF_c
+        (by show X.peers.Nodup; exact hnd)
+        (by show ∀ x ∈ X.peers, x < 3; exact hpeers3))
+      (nodeRel_symm (nodeOfC_mapNodeLog_rel_renNode hπ
+        (by show (cnodeOf X).peers.Nodup; exact hnd)
+        (by show ∀ x ∈ (cnodeOf X).peers, x < 3; exact hpeers3)
+        hlen_next_c hlen_match_c))
+  rw [cnodeOf_eq_of_rel hrel,
+    cnodeOf_nodeOfC (nodup_mergeSort_map_img hπ hnd) (by simp [mapNodeLog])
+      (by simp [mapNodeLog])]
+
 end Examples.RaftLogSymmetry
