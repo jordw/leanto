@@ -811,13 +811,32 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
     let f0 ← IO.monoMsNow
     let (ts, r) := f.sig
     let pf ← withCurrHeartbeats <| lambdaTelescope f.lean fun xs app => do
-      let vs ← xs.toList.mapM mkEnc
       let someE (α v : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) α) (mkApp2 (mkConst ``Option.some [0]) α v)
       let hf := someE tArm (qArm f.params (qE f.code))
       let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
-      let hv := mkAppN (mkConst (base ++ f.name.toName)) xs
-      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst lang, mkConst ok, C, P, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
-        mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
+      let tJExt := mkForall `k .default (mkConst ``Nat) (mkForall `τ .default (mkConst ``Ty) (mkForall `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option [0]) (mkConst ``J))))
+      let noJ := mkLambda `k .default (mkConst ``Nat) (mkLambda `τ .default (mkConst ``Ty) (mkLambda `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option.none [0]) (mkConst ``J))))
+      let noO := mkApp (mkConst ``Oracle.mk) (mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default (mkApp (mkConst ``List [0]) (mkConst ``V)) (mkApp (mkConst ``Option.none [0]) (mkConst ``V))))
+      let thm := mkConst (base ++ f.name.toName)
+      -- the oracle is a parameter of the theorem, as are the host functions' numbers and that the oracle agrees with them
+      let hasCb ← xs.anyM isCb
+      let ea ← mkEnc app
+      let finish (o jh hh : Expr) (vs hv : Expr) : Expr :=
+        mkAppN (mkConst ``ts_ok) #[mkConst lang, jh, mkConst ok, C, P, o, hh, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+          vs, ea, hf, hS, hv]
+      if !hasCb then
+        let vs := mkL (mkConst ``V) (← xs.toList.mapM mkEnc)
+        let jh := mkApp (mkConst ``JHost.mk) noJ
+        let hh := mkAppN (mkConst ``HostOK.none) #[mkConst lang, jh, D]
+        return ← mkLambdaFVars xs (finish noO jh hh vs (mkAppN thm (#[noO] ++ xs)))
+      withLocalDeclD `o (mkConst ``Oracle) fun o => do
+      let c : PCtx := { o, P, fns := #[], thms := {} }
+      withCbs c xs fun c extra => do
+      withLocalDeclD `jext tJExt fun jext => do
+      let jh := mkApp (mkConst ``JHost.mk) jext
+      withLocalDeclD `hh (mkAppN (mkConst ``HostOK) #[mkConst lang, jh, o, D]) fun hh => do
+        let vs := mkL (mkConst ``V) (← xs.toList.mapM (encC c))
+        mkLambdaFVars (#[o] ++ xs ++ extra ++ #[jext, hh]) (finish o jh hh vs (mkAppN thm (#[o] ++ xs ++ extra)))
     let n := l ++ as
     withOptions (Elab.async.set · false) do
       withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← inferType pf, value := pf }

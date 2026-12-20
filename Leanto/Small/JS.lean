@@ -70,6 +70,9 @@ host's own; a language has none. -/
 class JHost where
   host : Nat → Ty → List J → Option J
 
+/-- Where a theorem does not mention host functions, there are none. -/
+instance (priority := low) : JHost := ⟨fun _ _ _ => none⟩
+
 def J.isNull : J → Bool | .null => true | _ => false
 
 /-- The JavaScript value of constructor `t`, named `c`, with fields `ns`, at field values `js`. -/
