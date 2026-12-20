@@ -148,7 +148,7 @@ structure Machine (σ ι : Type) where
   `Machine.invariant_of_symmetric_certificate` and
   `Machine.reachesSettled_of_symmetric_certificates`. `none` (the default):
   no reduction, the machine behaves and prints exactly as before. Liveness
-  (`fair`/`live`) is refused for a machine that declares it. -/
+  (`fair`/`strong`/`live`) is refused for a machine that declares it. -/
   canon : Option (σ → σ) := none
   /-- Optional audit of the symmetry: the maps of the symmetries `canon` is
   the orbit representative for (all of the group's, closed under inverse).
@@ -489,7 +489,7 @@ initial state and after every step. Same inputs, invariants and `settled`;
 no liveness, no further reduction. -/
 def quotientBy (c : σ → σ) : Machine σ ι :=
   { m with init := c m.init, step := fun s i => (m.step s i).map c,
-           fair := [], live := [], canon := none, symAudit := [] }
+           fair := [], strong := [], live := [], canon := none, symAudit := [] }
 
 /-- What a declared `canon` (here `c`) must satisfy. `rel s t` says `t` is
 a symmetric image of `s` (an equivalence, `rel_symm` aside). `c` picks the
@@ -1921,9 +1921,9 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
     Outcome := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let reduced := "symmetry-reduced search"
-  if !m.live.isEmpty || !m.fair.isEmpty then
+  if !m.live.isEmpty || !m.fair.isEmpty || !m.strong.isEmpty then
     return { ok := false, text :=
-      s!"{name}: REFUSED: `fair` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
+      s!"{name}: REFUSED: `fair`, `strong` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
       "a run of the machine, and fairness is not symmetric. Remove `canon` to check liveness.\n" }
   let q := m.quotientBy c
   let r := q.bfs

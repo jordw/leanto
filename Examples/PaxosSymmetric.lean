@@ -81,16 +81,11 @@ def mapNode (π : List Nat) (n : Node) : Node :=
     promises := n.promises.map fun (src, acc) => (img π src, mapAcc π acc),
     acks := n.acks.map (img π) }
 
-/-- The network and the nodes, renamed (node `k` becomes node `π k`), with the
-explorer's incremental hashes rebuilt. -/
-def mapCore (π : List Nat) (s : State) : State :=
-  let nodes := ((List.range s.nodes.size).map fun j => mapNode π s.nodes[π.idxOf j]!).toArray
-  let sent := s.sent.map (mapPacket π)
-  { nodes, sent, timeouts := s.timeouts,
-    sentHash := (sent.map hash).foldl (· + ·) 0,
-    nodesHash := ((List.range nodes.size).map fun j => nodeHash j nodes[j]!).foldl (· + ·) 0 }
-
-def mapSt (π : List Nat) (s : St) : St := { s with core := mapCore π s.core }
+/-- The nodes and the network, renamed (node `k` becomes node `π k`), back in
+`PaxosMachine`'s canonical form (`mkSt`, `canonPackets`). -/
+def mapSt (π : List Nat) (s : St) : St :=
+  mkSt ((List.range s.nodes.length).map fun j => mapNode π (s.nodes.getD (π.idxOf j) (Node.init 0 [])))
+    (canonPackets (s.sent.map (mapPacket π))) s.timeouts s.lapses
 
 /-- Proposals stay at their proposer (whose id `π` fixes). -/
 def mapEv (π : List Nat) : Ev → Ev
@@ -98,12 +93,10 @@ def mapEv (π : List Nat) : Ev → Ev
   | .timeout i => .timeout (img π i)
   | .deliver p => .deliver (mapPacket π p)
 
-/-- A total order key on states: nodes, the packets sorted, timeouts, lapses.
-(`Repr` of every field, so equal keys are equal states up to packet order.) -/
+/-- A total order key on states (`Repr` of every field; `sent` is already
+canonical), used only to break ties between distinct states of equal hash. -/
 def key (s : St) : String :=
-  let nodes := (repr s.core.nodes.toList).pretty
-  let sent := (s.core.sent.map fun p => (repr p).pretty).toArray.qsort (· < ·)
-  s!"{nodes}|{sent}|{s.core.timeouts}|{s.lapses}"
+  s!"{(repr s.nodes).pretty}|{(repr s.sent).pretty}|{s.timeouts}|{s.lapses}"
 
 /-- The permutations of the acceptor-only nodes, as full maps (proposers fixed). -/
 def group (c : Cfg) : List (List Nat) :=
@@ -131,11 +124,11 @@ acceptor-only nodes' permutations when `reduce`. -/
 def machineOf (c : Cfg) (stepFn : Node → Event → Node × List Packet)
     (invs : List (MachineInvariant St)) (reduce : Bool) : Machine St Ev :=
   let gs := group c
-  { init := { core := State.init c }
+  { init := ofExplore (State.init c)
     step := stepSt c stepFn
     inputs := inputs c
     invariants := invs
-    settled := fun s => s.core.timeouts == c.timeouts
+    settled := fun s => s.timeouts == c.timeouts
     canon := if reduce then some (canonOf gs) else none
     symAudit := if reduce then gs.map fun π => ⟨mapSt π, mapEv π⟩ else [] }
 
