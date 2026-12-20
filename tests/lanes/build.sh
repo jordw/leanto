@@ -71,3 +71,6 @@ fi
 
 step "site parallel gens under a stale lake manifest (tests/site/stale-manifest.sh)"
 bash tests/site/stale-manifest.sh
+
+step "apps parallel gens under stale lake manifests (tests/apps/stale-manifest.sh)"
+bash tests/apps/stale-manifest.sh

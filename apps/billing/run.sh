@@ -25,33 +25,22 @@ echo "== billing: the tested-only spec (vectors/Dates.lean)"
 lake env lean --run vectors/Dates.lean
 fi
 
-# One gen per language, and Lean's vectors, side by side (bin/slot bounds how
-# many gens run at once). TypeScript, Ruby, Python and Java could share one
-# gen's core proof, but one after another in one process they were the
-# lane's longest step; apart, each proves the core again, in parallel.
-# --gen stops after TypeScript, Ruby and the vectors.
-echo "== billing: generate TypeScript, Ruby$(on py && echo ', Python')$(on java && echo ', Java')$(on go && echo ', Go')$(on rs && echo ', Rust'), and Lean's vectors, side by side"
-rm -rf gen .lake/conf check/rs/gen .lake/jobs; mkdir -p .lake/jobs
-lake build -q leanto   # once, so the jobs below do not race to build it
-# a job writes its status whatever happens (set -e would leave none on a failure)
-job() { name=$1; shift; echo "$name" >> .lake/jobs/started
-  (set +e; "$@" > ".lake/jobs/$name.log" 2>&1; echo $? > ".lake/jobs/$name.exit") & }
-if [ "$mode" != "--gen" ]; then
-  if on py; then job py ../../bin/slot lake exe leanto gen Billing --to py --out .lake/conf/pygen; fi
-  if on java; then job java ../../bin/slot lake exe leanto gen Billing --to java --out .lake/conf/java; fi
-  if on go; then job go ../../bin/slot lake exe leanto gen Billing --to go --out .lake/conf/go; fi
-  if on rs; then job rs ../../bin/slot lake exe leanto gen Billing --to rs --out check/rs/gen; fi
-fi
-job ts ../../bin/slot lake exe leanto gen Billing --to ts --out gen/ts
-job rb ../../bin/slot lake exe leanto gen Billing --to rb --out gen/rb
-job vectors sh -c 'lake env lean --run vectors/Vectors.lean > .lake/billing.json'
-wait
-for n in $(cat .lake/jobs/started); do
-  r=$(cat ".lake/jobs/$n.exit" 2>/dev/null || echo "no status")
-  if [ "$r" != 0 ]; then echo "billing: $n failed ($r; 137 is killed, likely out of memory):" >&2; cat ".lake/jobs/$n.log" >&2; exit 1; fi
-done
+# One gen per language, side by side (bin/slot bounds how many gens run at
+# once; apps/billing/parallel-gen.sh runs the built binary, not lake exe,
+# so the parallel step never touches lake-manifest.json). TypeScript, Ruby,
+# Python and Java could share one gen's core proof, but one after another
+# in one process they were the lane's longest step; apart, each proves the
+# core again, in parallel. Lean's vectors follow serially: their
+# `lake env lean` is a lake process and must not run beside anything else
+# that reads the manifest (it used to be a parallel job, which is exactly
+# the race the binary removes). --gen stops after TypeScript, Ruby and
+# the vectors.
+echo "== billing: generate TypeScript, Ruby$(on py && echo ', Python')$(on java && echo ', Java')$(on go && echo ', Go')$(on rs && echo ', Rust'), side by side"
+lake build -q leanto   # the binary parallel-gen.sh runs
+sh parallel-gen.sh "$mode"
 
 echo "== billing: vectors (Lean's own runs; vectors/SHA256SUMS)"
+lake env lean --run vectors/Vectors.lean > .lake/billing.json
 mv .lake/billing.json vectors/billing.json
 [ "$mode" = "--gen" ] && exit 0
 if [ "$mode" = "--update" ]; then (cd vectors && sha256sum billing.json > SHA256SUMS)
