@@ -1616,4 +1616,207 @@ theorem renNode_onAppendEntries {π : List Nat} (hπ : π ∈ groupLog cfgLog)
       · rw [e2p, e1p]
         simp [send, mapPacketLog, renNode]
 
+
+theorem renNode_startElection {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) :
+    NodeRel (renNode π (startElection n).1) (startElection (renNode π n)).1 ∧
+    ∀ q, q ∈ (startElection (renNode π n)).2 ↔
+      ∃ p ∈ (startElection n).2, q = mapPacketLog π p := by
+  have hquorum : quorum (renNode π n) = quorum n := by
+    simp [quorum, renNode, (List.mergeSort_perm _ _).length_eq]
+  have hWF_n1 : NodeWF { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false } :=
+    ⟨hWF.sortedNext, hWF.sortedMatch, hWF.keysNext, hWF.keysMatch⟩
+  have hrel_cand : NodeRel (renNode π { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false }) { renNode π n with role := Role.candidate, currentTerm := (renNode π n).currentTerm + 1, votedFor := some (renNode π n).id, votes := [(renNode π n).id], leader := none, heard := false } := by
+    refine ⟨by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], fun k => by simp [renNode], fun k => by simp [renNode]⟩
+  by_cases hc : quorum n ≤ 1
+  · have hcR : quorum (renNode π n) ≤ 1 := by rw [hquorum]; exact hc
+    have e1 : (startElection n).1 = (becomeLeader { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false }).1 := by
+      simp only [startElection]
+      rw [if_pos] <;> try rfl
+      simp only [List.length_singleton, decide_eq_true_eq]
+      exact hc
+    have e2 : (startElection (renNode π n)).1 = (becomeLeader { renNode π n with role := Role.candidate, currentTerm := (renNode π n).currentTerm + 1, votedFor := some (renNode π n).id, votes := [(renNode π n).id], leader := none, heard := false }).1 := by
+      simp only [startElection]
+      rw [if_pos] <;> try rfl
+      simp only [List.length_singleton, decide_eq_true_eq]
+      exact hcR
+    have e1p : (startElection n).2 = (becomeLeader { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false }).2 := by
+      simp only [startElection]
+      rw [if_pos] <;> try rfl
+      simp only [List.length_singleton, decide_eq_true_eq]
+      exact hc
+    have e2p : (startElection (renNode π n)).2 = (becomeLeader { renNode π n with role := Role.candidate, currentTerm := (renNode π n).currentTerm + 1, votedFor := some (renNode π n).id, votes := [(renNode π n).id], leader := none, heard := false }).2 := by
+      simp only [startElection]
+      rw [if_pos] <;> try rfl
+      simp only [List.length_singleton, decide_eq_true_eq]
+      exact hcR
+    constructor
+    · rw [e1, e2]
+      exact nodeRel_trans (renNode_becomeLeader hπ hWF_n1 hnd hpeers3).1 (becomeLeader_rel hrel_cand).1
+    · intro q
+      rw [e2p, e1p, ← (becomeLeader_rel hrel_cand).2]
+      exact (renNode_becomeLeader hπ hWF_n1 hnd hpeers3).2 q
+  · have hc1 : ¬ ([n.id].length ≥ quorum n) := by
+      simp only [List.length_singleton]
+      omega
+    have hcR1 : ¬ ([(renNode π n).id].length ≥ quorum (renNode π n)) := by
+      simp only [List.length_singleton, hquorum]
+      omega
+    have e1 : (startElection n).1 = { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false } := by
+      simp only [startElection]
+      rw [if_neg] <;> try rfl
+      exact hc1
+    have e2 : (startElection (renNode π n)).1 = { renNode π n with role := Role.candidate, currentTerm := (renNode π n).currentTerm + 1, votedFor := some (renNode π n).id, votes := [(renNode π n).id], leader := none, heard := false } := by
+      simp only [startElection]
+      rw [if_neg] <;> try rfl
+      exact hcR1
+    have e1p : (startElection n).2 = n.peers.map (send { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false } · (.requestVote (n.currentTerm + 1) n.lastIndex n.lastTerm)) := by
+      simp only [startElection]
+      rw [if_neg] <;> try rfl
+      exact hc1
+    have e2p : (startElection (renNode π n)).2 = (renNode π n).peers.map (send { renNode π n with role := Role.candidate, currentTerm := (renNode π n).currentTerm + 1, votedFor := some (renNode π n).id, votes := [(renNode π n).id], leader := none, heard := false } · (.requestVote ((renNode π n).currentTerm + 1) (renNode π n).lastIndex (renNode π n).lastTerm)) := by
+      simp only [startElection]
+      rw [if_neg] <;> try rfl
+      exact hcR1
+    constructor
+    · rw [e1, e2]
+      exact hrel_cand
+    · intro q
+      rw [e2p, e1p]
+      simp only [List.mem_map]
+      constructor
+      · rintro ⟨q', hq', rfl⟩
+        have hpre_mem : preLog π q' ∈ n.peers := by
+          have h1 : q' ∈ (n.peers.map (imgLog π)).mergeSort (· ≤ ·) := hq'
+          exact (mem_mergeSort_map_img_pre hπ hpeers3 q').mp h1
+        have hq3 : q' < 3 := by
+          have h1 : q' ∈ (n.peers.map (imgLog π)).mergeSort (· ≤ ·) := hq'
+          rw [(List.mergeSort_perm _ _).mem_iff, List.mem_map] at h1
+          obtain ⟨p, hp, rfl⟩ := h1
+          exact imgLog_lt3 hπ (hpeers3 p hp)
+        refine ⟨send { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false } (preLog π q') (.requestVote (n.currentTerm + 1) n.lastIndex n.lastTerm), ⟨preLog π q', hpre_mem, rfl⟩, ?_⟩
+        simp [send, mapPacketLog, renNode, imgLog_preLog hπ hq3, Node.lastIndex, Node.lastTerm]
+      · rintro ⟨p', ⟨p'', hp'', rfl⟩, rfl⟩
+        refine ⟨imgLog π p'', ?_, ?_⟩
+        · show imgLog π p'' ∈ (renNode π n).peers
+          rw [show (renNode π n).peers = (n.peers.map (imgLog π)).mergeSort (· ≤ ·) from rfl, (List.mergeSort_perm _ _).mem_iff]
+          exact List.mem_map.mpr ⟨p'', hp'', rfl⟩
+        · simp [send, mapPacketLog, renNode, Node.lastIndex, Node.lastTerm]
+
+theorem renNode_onVote {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) (src : NodeId) (t : Term) (g : Bool) :
+    NodeRel (renNode π (onVote n src t g).1) (onVote (renNode π n) (imgLog π src) t g).1 ∧
+    ∀ q, q ∈ (onVote (renNode π n) (imgLog π src) t g).2 ↔
+      ∃ p ∈ (onVote n src t g).2, q = mapPacketLog π p := by
+  have hquorum : quorum (renNode π n) = quorum n := by
+    simp [quorum, renNode, (List.mergeSort_perm _ _).length_eq]
+  have hcontains : ((renNode π n).votes.contains (imgLog π src)) =
+      (n.votes.contains src) := by
+    simp [renNode, List.contains_iff_mem, List.mem_map, (imgLog_injective hπ).eq_iff]
+  have hcond : ((renNode π n).role == Role.candidate &&
+        t == (renNode π n).currentTerm && g &&
+        !(renNode π n).votes.contains (imgLog π src)) =
+      (n.role == Role.candidate && t == n.currentTerm && g &&
+        !n.votes.contains src) := by
+    rw [hcontains]
+    simp only [renNode]
+  have hWF_upd : NodeWF { n with votes := src :: n.votes } :=
+    ⟨hWF.sortedNext, hWF.sortedMatch, hWF.keysNext, hWF.keysMatch⟩
+  have hrel_upd : NodeRel (renNode π { n with votes := src :: n.votes }) { renNode π n with votes := imgLog π src :: (renNode π n).votes } := by
+    refine ⟨by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode], fun k => by simp [renNode], fun k => by simp [renNode]⟩
+  by_cases hc : (n.role == Role.candidate && t == n.currentTerm && g &&
+      !n.votes.contains src) = true
+  · have hcR : ((renNode π n).role == Role.candidate &&
+        t == (renNode π n).currentTerm && g &&
+        !(renNode π n).votes.contains (imgLog π src)) = true := by
+      rw [hcond]; exact hc
+    by_cases hc2 : quorum n ≤ (src :: n.votes).length
+    · have hc2R : quorum (renNode π n) ≤ (imgLog π src :: (renNode π n).votes).length := by
+        rw [hquorum]
+        simp only [renNode, List.length_map, List.length_cons]
+        exact hc2
+      have e1 : (onVote n src t g).1 = (becomeLeader { n with votes := src :: n.votes }).1 := by
+        simp only [onVote, hc, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      have e2 : (onVote (renNode π n) (imgLog π src) t g).1 = (becomeLeader { renNode π n with votes := imgLog π src :: (renNode π n).votes }).1 := by
+        simp only [onVote, hcR, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      have e1p : (onVote n src t g).2 = (becomeLeader { n with votes := src :: n.votes }).2 := by
+        simp only [onVote, hc, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      have e2p : (onVote (renNode π n) (imgLog π src) t g).2 = (becomeLeader { renNode π n with votes := imgLog π src :: (renNode π n).votes }).2 := by
+        simp only [onVote, hcR, ↓reduceIte]
+        rw [if_pos] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_trans (renNode_becomeLeader hπ hWF_upd hnd hpeers3).1 (becomeLeader_rel hrel_upd).1
+      · intro q
+        rw [e2p, e1p, ← (becomeLeader_rel hrel_upd).2]
+        exact (renNode_becomeLeader hπ hWF_upd hnd hpeers3).2 q
+    · have hc2f : ¬ ((src :: n.votes).length ≥ quorum n) := hc2
+      have hc2Rf : ¬ ((imgLog π src :: (renNode π n).votes).length ≥ quorum (renNode π n)) := by
+        rw [hquorum]
+        simp only [List.length_cons, renNode, List.length_map]
+        exact hc2
+      have e1 : (onVote n src t g).1 = { n with votes := src :: n.votes } := by
+        simp only [onVote, hc, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        exact hc2f
+      have e2 : (onVote (renNode π n) (imgLog π src) t g).1 = { renNode π n with votes := imgLog π src :: (renNode π n).votes } := by
+        simp only [onVote, hcR, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      have e1p : (onVote n src t g).2 = [] := by
+        simp only [onVote, hc, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        exact hc2f
+      have e2p : (onVote (renNode π n) (imgLog π src) t g).2 = [] := by
+        simp only [onVote, hcR, ↓reduceIte]
+        rw [if_neg] <;> try rfl
+        simp only [quorum, renNode, List.length_map, List.length_cons,
+          (List.mergeSort_perm _ _).length_eq]
+        exact hc2
+      constructor
+      · rw [e1, e2]
+        exact hrel_upd
+      · intro q
+        rw [e2p, e1p]
+        simp
+  · have hcf : (n.role == Role.candidate && t == n.currentTerm && g &&
+        !n.votes.contains src) = false := bool_eq_false_of_not hc
+    have hcRf : ((renNode π n).role == Role.candidate &&
+        t == (renNode π n).currentTerm && g &&
+        !(renNode π n).votes.contains (imgLog π src)) = false := by
+      rw [hcond]; exact hcf
+    have e1 : (onVote n src t g).1 = n := by
+      simp only [onVote, hcf, Bool.false_eq_true, ↓reduceIte]
+    have e2 : (onVote (renNode π n) (imgLog π src) t g).1 = renNode π n := by
+      simp only [onVote, hcRf, Bool.false_eq_true, ↓reduceIte]
+    have e1p : (onVote n src t g).2 = [] := by
+      simp only [onVote, hcf, Bool.false_eq_true, ↓reduceIte]
+    have e2p : (onVote (renNode π n) (imgLog π src) t g).2 = [] := by
+      simp only [onVote, hcRf, Bool.false_eq_true, ↓reduceIte]
+    constructor
+    · rw [e1, e2]
+      exact nodeRel_refl _
+    · intro q
+      rw [e2p, e1p]
+      simp
+
 end Examples.RaftLogSymmetry
