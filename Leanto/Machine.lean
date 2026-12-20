@@ -82,10 +82,11 @@ structure MachineInvariant (σ : Type) where
   name : String
   holds : σ → Bool
 
-/-- A weak-fairness class: a named family of inputs (`member`). A run is
-weakly fair for it if, whenever some input of the family is enabled at
-every state from some point on, an input of the family is taken infinitely
-often. -/
+/-- A fairness class: a named family of inputs (`member`). Listed in a
+machine's `fair`, a run must be weakly fair for it: if some input of the
+family is enabled at every state from some point on, an input of the family
+is taken infinitely often. Listed in `strong`, strongly fair: if some input
+of the family is enabled infinitely often, one is taken infinitely often. -/
 structure FairAction (ι : Type) where
   name : String
   member : ι → Bool
@@ -111,6 +112,10 @@ structure Machine (σ ι : Type) where
   settled : σ → Bool := fun _ => true
   /-- Weak-fairness classes assumed of every run (none: any run goes). -/
   fair : List (FairAction ι) := []
+  /-- Strong-fairness classes assumed of every run (TLA+ `SF`): a family
+  enabled infinitely often is taken infinitely often. For a family that is
+  enabled only intermittently, where weak fairness assumes nothing. -/
+  strong : List (FairAction ι) := []
   /-- Liveness properties checked on the fair runs (none: not checked). -/
   live : List (Liveness σ) := []
   /-- States that exist only because of a bound (e.g. the self-loop a
@@ -543,41 +548,73 @@ def checkLasso [BEq σ] (l : Liveness σ) (t : LassoTrace σ ι) : Bool :=
        (m.replayEntries tl t.cycle == some tl) &&
        t.cycle.all (fun e => !l.goal e.state) &&
        (!t.cycle.isEmpty || m.inputs.all fun i => (m.step tl i).isNone) &&
-       m.fair.all fun c =>
+       (m.fair.all fun c =>
          (tl :: t.cycle.map (·.state)).any (fun s => !m.classEnabled c s) ||
-         t.cycle.any (fun e => e.input.any c.member))
+         t.cycle.any (fun e => e.input.any c.member)) &&
+       (m.strong.all fun c =>
+         (tl :: t.cycle.map (·.state)).all (fun s => !m.classEnabled c s) ||
+         t.cycle.any (fun e => e.input.any c.member)))
 
-/-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`
-holds of the bounded model under the machine's fairness). `r` is the
-completed search of `m`. With `realOnly`, only targets whose cycle need
-not lie wholly in `atBound` states count: fair components with a
-non-`atBound` member and non-`atBound` stops. A component that is not
-wholly at the bound does contain a fair closed walk through one of its
-non-bound states (strong connectivity: visit it, then the fairness
-witnesses as usual), and the walk built below does visit one, so
-`realOnly` misses no non-bound lasso — in particular the search never
-stops at an at-bound lasso and overlooks a real one. Without
-`realOnly` every fair target counts, as before. -/
-def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
-    (name : String) (r : Result σ ι) (l : Liveness σ) (realOnly : Bool) :
-    Option (LassoTrace σ ι) := Id.run do
+/-- What a node of the certificate's rank tree is (see `LiveCert`). -/
+inductive CertKind where
+  /-- A component with no edge inside it: a run leaves it at once. -/
+  | trivial
+  /-- Weak class `c` (an index into `fair`) is enabled at every state of
+  the node and taken by no edge inside it. -/
+  | wf (c : Nat)
+  /-- Strong class `c` (an index into `strong`) is taken by no edge inside
+  the node; the states enabling it are cut off and the rest is ranked
+  further down. -/
+  | sf (c : Nat)
+  deriving BEq, Hashable, Repr
+
+/-- A certificate that a liveness property holds under the machine's
+fairness (`Machine.checkLiveCert`): the states `rank`ed, each with a rank
+vector (its path in a tree of strongly connected components: one Nat per
+level, an edge going to a lower index at the level where the two paths
+part), and per tree node (a vector prefix) its `kind`. -/
+structure LiveCert (σ : Type) where
+  rank : List (σ × List Nat)
+  kinds : List (List Nat × CertKind)
+
+/-- The search graph of a completed search, for the liveness analysis:
+node `k` is the `k`-th visited state; `adj[k]` lists its edges (target node,
+index in `inputs`); `mem[c][j]` says whether input `j` is in fairness class
+`c`. Classes `0 … nw - 1` are the machine's weak classes (`fair`), the rest
+its strong ones (`strong`). -/
+structure LiveGraph where
+  n : Nat
+  adj : Array (Array (Nat × Nat))
+  mem : Array (Array Bool)
+  nw : Nat
+
+/-- The graph of the search `r` of `m`. -/
+def liveGraph [BEq σ] [Hashable σ] (r : Result σ ι) : LiveGraph := Id.run do
   have : Inhabited σ := ⟨m.init⟩
   let states := r.visitedList.toArray
-  let n := states.size
-  let nc := m.fair.length
   let mut idx : Std.HashMap σ Nat := {}
-  for k in [0:n] do idx := idx.insert states[k]! k
-  let mem : Array (Array Bool) := m.fair.toArray.map fun c => (m.inputs.map c.member).toArray
-  -- edges: (target, input index)
+  for k in [0:states.size] do idx := idx.insert states[k]! k
   let mut adj : Array (Array (Nat × Nat)) := #[]
   for s in states do
     let mut es : Array (Nat × Nat) := #[]
     for (i, j) in m.inputs.zipIdx do
       if let some s' := m.step s i then es := es.push (idx[s']!, j)
     adj := adj.push es
-  let region : Array Bool := states.map fun s => !l.goal s
-  let enabled := fun (c k : Nat) => (adj[k]!).any fun (_, j) => (mem[c]!)[j]!
-  -- Tarjan, iterative, on the `¬goal` states
+  let mem := (m.fair ++ m.strong).toArray.map fun c => (m.inputs.map c.member).toArray
+  return { n := states.size, adj, mem, nw := m.fair.length }
+
+/-- Some edge of node `k` is in class `c`: the class is enabled at `k`
+(the same as `classEnabled`, on the graph). -/
+def LiveGraph.enabled (g : LiveGraph) (c k : Nat) : Bool :=
+  (g.adj[k]!).any fun (_, j) => (g.mem[c]!)[j]!
+
+/-- Strongly connected components of the subgraph on the `act` nodes
+(iterative Tarjan): each node's component number (`n` off `act`) and the
+number of components. A component's number is above those of every
+component it has an edge to. -/
+def LiveGraph.sccs (g : LiveGraph) (act : Array Bool) : Array Nat × Nat := Id.run do
+  let n := g.n
+  let adj := g.adj
   let mut index : Array Nat := Array.replicate n n
   let mut low : Array Nat := Array.replicate n 0
   let mut onStack : Array Bool := Array.replicate n false
@@ -587,7 +624,7 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
   let mut ncomp := 0
   let mut stack : Array Nat := #[]
   for root in [0:n] do
-    if !region[root]! || index[root]! != n then continue
+    if !act[root]! || index[root]! != n then continue
     index := index.set! root counter; low := low.set! root counter; counter := counter + 1
     stack := stack.push root; onStack := onStack.set! root true
     let mut calls : Array Nat := #[root]
@@ -596,7 +633,7 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       if ptr[v]! < (adj[v]!).size then
         let (w, _) := (adj[v]!)[ptr[v]!]!
         ptr := ptr.modify v (· + 1)
-        if !region[w]! then continue
+        if !act[w]! then continue
         if index[w]! == n then
           index := index.set! w counter; low := low.set! w counter; counter := counter + 1
           stack := stack.push w; onStack := onStack.set! w true
@@ -617,34 +654,126 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         if !calls.isEmpty then
           let p := calls.back!
           low := low.set! p (min low[p]! low[v]!)
-  -- per component: an internal edge; per class: a disabled state / an internal taking edge
-  let mut hasEdge : Array Bool := Array.replicate ncomp false
-  let mut disabled : Array Bool := Array.replicate (ncomp * nc) false
-  let mut taken : Array Bool := Array.replicate (ncomp * nc) false
-  for k in [0:n] do
-    if !region[k]! then continue
-    let ck := comp[k]!
-    for c in [0:nc] do
-      if !enabled c k then disabled := disabled.set! (ck * nc + c) true
-    for (w, j) in adj[k]! do
-      if region[w]! && comp[w]! == ck then
-        hasEdge := hasEdge.set! ck true
-        for c in [0:nc] do
-          if (mem[c]!)[j]! then taken := taken.set! (ck * nc + c) true
-  let fairComp := fun (ck : Nat) => hasEdge[ck]! &&
-    (List.range nc).all fun c => disabled[ck * nc + c]! || taken[ck * nc + c]!
+  return (comp, ncomp)
+
+/-- What the fairness-aware decomposition of the `¬goal` region found.
+`fcomp[k]` numbers the *fair* strongly connected sub-components (see
+`LiveGraph.decompose`), `n` for a node in none. Every other region node has
+a rank vector `vec[k]` (its path in the decomposition tree), and `kinds`
+says what each tree node is: the certificate's data. -/
+structure Decomp where
+  nfair : Nat
+  fcomp : Array Nat
+  vec : Array (List Nat)
+  kinds : Array (List Nat × CertKind)
+
+/-- Emerson–Lei decomposition of the subgraph on `region`. Work list of
+(tree node, active nodes). The strongly connected components of the active
+nodes are the children, numbered as `sccs` numbers them (an edge between two
+children goes to the lower one). For a component `C`:
+* no edge inside `C`: `trivial`;
+* a weak class enabled at every state of `C`, taken by no edge inside `C`:
+  `wf c` (no sub-run of `C` is weakly fair either: nothing to refine);
+* a strong class enabled somewhere in `C`, taken by no edge inside `C`:
+  `sf c`. A strongly fair run staying in `C` visits the states enabling `c`
+  only finitely often, so those states are cut off (they keep the rank
+  vector of `C`) and the rest of `C` is decomposed in turn;
+* otherwise `C` is *fair*: a closed walk through all of it is fair.
+Each cut removes the states enabling a class, so a class is cut at most
+once on a path and the tree has depth at most `strong.length + 1`. With no
+strong class nothing is cut: the fair components are the old weak-fairness
+ones. -/
+def LiveGraph.decompose (g : LiveGraph) (region : Array Bool) : Decomp := Id.run do
+  let n := g.n
+  let nc := g.mem.size
+  let mut fcomp : Array Nat := Array.replicate n n
+  let mut nfair := 0
+  let mut vec : Array (List Nat) := Array.replicate n []
+  let mut kinds : Array (List Nat × CertKind) := #[]
+  let mut work : Array (List Nat × Array Bool) := #[([], region)]
+  let mut wi := 0
+  while wi < work.size do
+    let (p, act) := work[wi]!
+    wi := wi + 1
+    let (comp, ncomp) := g.sccs act
+    let mut members : Array (Array Nat) := Array.replicate ncomp #[]
+    for k in [0:n] do
+      if act[k]! then members := members.modify comp[k]! (·.push k)
+    for ci in [0:ncomp] do
+      let cs := members[ci]!
+      let q := p ++ [ci]
+      let mut hasEdge := false
+      let mut taken : Array Bool := Array.replicate nc false
+      for k in cs do
+        for (w, j) in g.adj[k]! do
+          if act[w]! && comp[w]! == ci then
+            hasEdge := true
+            for c in [0:nc] do
+              if (g.mem[c]!)[j]! then taken := taken.set! c true
+      let mut verdict : Option CertKind := none
+      if !hasEdge then verdict := some .trivial
+      else
+        for c in [0:g.nw] do
+          if verdict.isNone && !taken[c]! && cs.all (g.enabled c ·) then verdict := some (.wf c)
+        for c in [g.nw:nc] do
+          if verdict.isNone && !taken[c]! && cs.any (g.enabled c ·) then verdict := some (.sf (c - g.nw))
+      match verdict with
+      | none =>
+        for k in cs do fcomp := fcomp.set! k nfair
+        nfair := nfair + 1
+      | some .trivial =>
+        kinds := kinds.push (q, .trivial)
+        for k in cs do vec := vec.set! k q
+      | some (.wf c) =>
+        kinds := kinds.push (q, .wf c)
+        for k in cs do vec := vec.set! k q
+      | some (.sf c) =>
+        kinds := kinds.push (q, .sf c)
+        let mut sub : Array Bool := Array.replicate n false
+        for k in cs do
+          if g.enabled (g.nw + c) k then vec := vec.set! k q
+          else sub := sub.set! k true
+        if cs.any (!g.enabled (g.nw + c) ·) then work := work.push (q, sub)
+  return { nfair, fcomp, vec, kinds }
+
+/-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`
+holds of the bounded model under the machine's fairness). `r` is the
+completed search of `m`. With `realOnly`, only targets whose cycle need
+not lie wholly in `atBound` states count: fair components with a
+non-`atBound` member and non-`atBound` stops. A component that is not
+wholly at the bound does contain a fair closed walk through one of its
+non-bound states (strong connectivity: visit it, then the fairness
+witnesses as usual), and the walk built below does visit one, so
+`realOnly` misses no non-bound lasso — in particular the search never
+stops at an at-bound lasso and overlooks a real one. Without
+`realOnly` every fair target counts, as before. -/
+def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (l : Liveness σ) (realOnly : Bool) :
+    Option (LassoTrace σ ι) := Id.run do
+  have : Inhabited σ := ⟨m.init⟩
+  let states := r.visitedList.toArray
+  let g := m.liveGraph r
+  let n := g.n
+  let nc := g.mem.size
+  let adj := g.adj
+  let mem := g.mem
+  let region : Array Bool := states.map fun s => !l.goal s
+  let enabled := fun (c k : Nat) => g.enabled c k
+  -- the fair strongly connected (sub-)components of the `¬goal` states
+  let d := g.decompose region
+  let fcomp := d.fcomp
   let boundState : Array Bool := states.map m.atBound
-  let mut compNonBound : Array Bool := Array.replicate ncomp false
+  let mut compNonBound : Array Bool := Array.replicate d.nfair false
   for k in [0:n] do
-    if region[k]! && !boundState[k]! then
-      compNonBound := compNonBound.set! (comp[k]!) true
+    if region[k]! && fcomp[k]! != n && !boundState[k]! then
+      compNonBound := compNonBound.set! (fcomp[k]!) true
   -- targets: states from which a fair run can stay in `¬goal` forever;
   -- with `realOnly`, only those that can do so off the bound
   let target : Array Bool := (List.range n).toArray.map fun k =>
     region[k]! && (if realOnly then
       ((adj[k]!).isEmpty && !boundState[k]!) ||
-        (fairComp (comp[k]!) && compNonBound[comp[k]!]!)
-    else (adj[k]!).isEmpty || fairComp (comp[k]!))
+        (fcomp[k]! != n && compNonBound[fcomp[k]!]!)
+    else (adj[k]!).isEmpty || fcomp[k]! != n)
   let mut radj : Array (Array (Nat × Nat)) := Array.replicate n #[]
   for k in [0:n] do
     if !region[k]! then continue
@@ -679,8 +808,8 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
   -- the cycle: a closed walk from `t` meeting every class's witness
   let mut cyc : Array (Nat × Nat) := #[]
   if !(adj[t]!).isEmpty then
-    let ct := comp[t]!
-    let members := (List.range n).toArray.filter fun v => region[v]! && comp[v]! == ct
+    let ct := fcomp[t]!
+    let members := (List.range n).toArray.filter fun v => region[v]! && fcomp[v]! == ct
     let pathIn := fun (a b : Nat) => Id.run do
       let mut prev : Std.HashMap Nat (Nat × Nat) := {}
       let mut seen : Std.HashSet Nat := ({} : Std.HashSet Nat).insert a
@@ -690,7 +819,7 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         let v := q[qi]!
         qi := qi + 1
         for (w, j) in adj[v]! do
-          if region[w]! && comp[w]! == ct && !seen.contains w then
+          if region[w]! && fcomp[w]! == ct && !seen.contains w then
             seen := seen.insert w
             prev := prev.insert w (v, j)
             q := q.push w
@@ -703,18 +832,24 @@ def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       return out.toArray
     let internal := fun (c : Nat) => members.findSome? fun u =>
       (adj[u]!).findSome? fun (w, j) =>
-        if region[w]! && comp[w]! == ct && (mem[c]!)[j]! then some (u, w, j) else none
+        if region[w]! && fcomp[w]! == ct && (mem[c]!)[j]! then some (u, w, j) else none
     let anyEdge := members.findSome? fun u =>
       (adj[u]!).findSome? fun (w, j) =>
-        if region[w]! && comp[w]! == ct then some (u, w, j) else none
+        if region[w]! && fcomp[w]! == ct then some (u, w, j) else none
     let mut pos := t
     if realOnly && boundState[t]! then
       if let some v := members.find? (fun v => !boundState[v]!) then
         cyc := cyc ++ pathIn pos v; pos := v
     for c in [0:nc] do
-      match members.find? (!enabled c ·) with
-      | some d => cyc := cyc ++ pathIn pos d; pos := d
-      | none =>
+      if c < g.nw then
+        -- weak: a state where the class is disabled, else an edge taking it
+        match members.find? (!enabled c ·) with
+        | some d => cyc := cyc ++ pathIn pos d; pos := d
+        | none =>
+          if let some (u, w, j) := internal c then
+            cyc := cyc ++ pathIn pos u; cyc := cyc.push (w, j); pos := w
+      else if members.any (enabled c ·) then
+        -- strong: enabled somewhere in the component, so an edge taking it
         if let some (u, w, j) := internal c then
           cyc := cyc ++ pathIn pos u; cyc := cyc.push (w, j); pos := w
     if cyc.isEmpty then
@@ -753,8 +888,651 @@ def lassoAtBound (t : LassoTrace σ ι) : Bool :=
 
 /-- The fairness assumed, for messages. -/
 def fairText : String :=
-  if m.fair.isEmpty then "no fairness (every run counts)"
-  else "weak fairness of " ++ ", ".intercalate (m.fair.map (·.name))
+  if m.fair.isEmpty && m.strong.isEmpty then "no fairness (every run counts)"
+  else " and ".intercalate
+    ((if m.fair.isEmpty then [] else ["weak fairness of " ++ ", ".intercalate (m.fair.map (·.name))]) ++
+     (if m.strong.isEmpty then [] else ["strong fairness of " ++ ", ".intercalate (m.strong.map (·.name))]))
+
+/-! ## Fair runs, and a certificate for a liveness pass
+
+What "a property holds under the machine's fairness" means, precisely, and
+a decidable check whose acceptance implies it (`live_sound`), so a pass is
+no longer only the search's word.
+
+A **run** of the bounded model is an infinite sequence of states with the
+input taken at each position (`Run`): position `n` is an enabled step on an
+input *from the list*, or, only where no input in the list is enabled, a
+stutter (`none`: the machine has stopped and stays). A finite run ending in
+a stop is the run that stutters from its last state on (`FiniteRun.toRun`).
+A run is *fair* if it is weakly fair for every class of `fair` and strongly
+fair for every class of `strong`. The property `Holds` is `◇goal` from the
+initial state (`trigger := none`) or `□(trigger → ◇goal)`.
+
+The certificate (`LiveCert`) ranks the `¬goal` states reachable from a
+trigger state inside `¬goal`. Each gets a vector of Nats (a path in a tree
+of strongly connected components, `LiveGraph.decompose`) and each tree node
+a kind. Its check, per ranked state `s` with vector `v`:
+* `s` is not a stop, `v` is not empty and no longer than `strong.length + 1`;
+* every proper non-empty prefix of `v` is a strong node (`sf`);
+* the node `v` itself is `trivial`, or `wf c` with class `c` enabled at `s`,
+  or `sf c` with class `c` enabled at `s`;
+* for each enabled input `i` leading to `s'` outside `goal`: `s'` is ranked
+  with vector `v'`, at the level where `v` and `v'` first differ `v'` is
+  lower (a vector that is a prefix of the other differs nowhere), and for
+  every non-empty prefix `p` common to `v` and `v'`: `p` is not `trivial`
+  and `i` is not in the class `p` names.
+And every reachable trigger state outside `goal` is ranked.
+A fair run staying outside `goal` forever is then refuted by descending the
+tree (`no_stay`): at each node either the run is at a cut-off state (the
+node's own vector) infinitely often, which makes a strong class enabled
+infinitely often yet never taken inside the node, or a weak class enabled
+all along and never taken; or it eventually stays in one child. -/
+
+/-- A run of the bounded model: the state and the input taken at each
+position (`none`: a stutter at a stop). -/
+structure Run (σ ι : Type) where
+  st : Nat → σ
+  inp : Nat → Option ι
+
+/-- Position `n`'s transition: an enabled step on an input from the list,
+or (`none`) a stutter, allowed only where no input in the list is enabled. -/
+def StepAt (s : σ) (a : Option ι) (s' : σ) : Prop :=
+  match a with
+  | some i => i ∈ m.inputs ∧ m.step s i = some s'
+  | none => (∀ i ∈ m.inputs, m.step s i = none) ∧ s' = s
+
+/-- A run of `m`: from `init`, every position a step or a stop-stutter. -/
+def IsRun (ρ : Run σ ι) : Prop :=
+  ρ.st 0 = m.init ∧ ∀ n, m.StepAt (ρ.st n) (ρ.inp n) (ρ.st (n + 1))
+
+/-- A run takes an input of the class at position `n`. -/
+def Run.Taken (ρ : Run σ ι) (c : FairAction ι) (n : Nat) : Prop :=
+  ∃ i, ρ.inp n = some i ∧ c.member i = true
+
+/-- Weak fairness for `c`: enabled at every state from some point on
+implies taken infinitely often. -/
+def WeaklyFair (c : FairAction ι) (ρ : Run σ ι) : Prop :=
+  (∃ N, ∀ n, N ≤ n → m.classEnabled c (ρ.st n) = true) → ∀ N, ∃ n, N ≤ n ∧ ρ.Taken c n
+
+/-- Strong fairness for `c`: enabled infinitely often implies taken
+infinitely often. -/
+def StronglyFair (c : FairAction ι) (ρ : Run σ ι) : Prop :=
+  (∀ N, ∃ n, N ≤ n ∧ m.classEnabled c (ρ.st n) = true) → ∀ N, ∃ n, N ≤ n ∧ ρ.Taken c n
+
+/-- A fair run: weakly fair for every class of `fair`, strongly fair for
+every class of `strong`. -/
+def Fair (ρ : Run σ ι) : Prop :=
+  (∀ c ∈ m.fair, m.WeaklyFair c ρ) ∧ (∀ c ∈ m.strong, m.StronglyFair c ρ)
+
+/-- The trigger of `l` at position `n` in state `s`: for `◇goal` only the
+initial position. -/
+def Trig (l : Liveness σ) (n : Nat) (s : σ) : Prop :=
+  match l.trigger with
+  | none => n = 0
+  | some f => f s = true
+
+/-- The property on a run: after every trigger, a goal state follows
+(possibly the trigger state itself). -/
+def Holds (l : Liveness σ) (ρ : Run σ ι) : Prop :=
+  ∀ k, Trig l k (ρ.st k) → ∃ j, k ≤ j ∧ l.goal (ρ.st j) = true
+
+/-- A finite run: `len` steps on inputs from the list, ending in a state
+where no input in the list is enabled. -/
+structure FiniteRun (σ ι : Type) where
+  len : Nat
+  st : Nat → σ
+  inp : Nat → ι
+
+/-- A finite run of `m`. -/
+def FiniteRun.Valid (f : FiniteRun σ ι) : Prop :=
+  f.st 0 = m.init ∧
+  (∀ k, k < f.len → f.inp k ∈ m.inputs ∧ m.step (f.st k) (f.inp k) = some (f.st (k + 1))) ∧
+  ∀ i ∈ m.inputs, m.step (f.st f.len) i = none
+
+/-- The infinite run a finite run stands for: it stutters at its stop. -/
+def FiniteRun.toRun (f : FiniteRun σ ι) : Run σ ι :=
+  ⟨fun k => f.st (min k f.len), fun k => if k < f.len then some (f.inp k) else none⟩
+
+theorem FiniteRun.toRun_isRun {f : FiniteRun σ ι} (h : f.Valid m) : m.IsRun f.toRun := by
+  obtain ⟨h0, hs, hend⟩ := h
+  refine ⟨by simpa [FiniteRun.toRun] using h0, fun n => ?_⟩
+  by_cases hn : n < f.len
+  · have h1 : min n f.len = n := by omega
+    have h2 : min (n + 1) f.len = n + 1 := by omega
+    simp only [StepAt, FiniteRun.toRun, h1, h2, hn, ↓reduceIte]
+    exact hs n hn
+  · have h1 : min n f.len = f.len := by omega
+    have h2 : min (n + 1) f.len = f.len := by omega
+    simp only [StepAt, FiniteRun.toRun, h1, h2, hn, ↓reduceIte]
+    exact ⟨hend, by first | rfl | trivial⟩
+
+/-- Every state of a run is reachable. -/
+theorem IsRun.reachable {ρ : Run σ ι} (h : m.IsRun ρ) : ∀ n, m.Reachable (ρ.st n) := by
+  intro n
+  induction n with
+  | zero => rw [h.1]; exact Reachable.init
+  | succ n ih =>
+    have hs := h.2 n
+    cases ha : ρ.inp n with
+    | none => rw [ha] at hs; simp only [StepAt] at hs; rw [hs.2]; exact ih
+    | some i => rw [ha] at hs; simp only [StepAt] at hs; exact Reachable.step ih hs.1 hs.2
+
+/-- The first index at which two rank vectors part, and which one is lower:
+a vector that is a prefix of the other differs nowhere. -/
+def divOk : List Nat → List Nat → Bool
+  | a :: as, b :: bs => if a == b then divOk as bs else decide (b < a)
+  | _, _ => true
+
+theorem divOk_append (p l l' : List Nat) : divOk (p ++ l) (p ++ l') = divOk l l' := by
+  induction p with
+  | nil => rfl
+  | cons a p ih => simp [divOk, ih]
+
+/-- A non-empty prefix of `v` is `v.take (j + 1)` for some `j < v.length`. -/
+theorem prefix_take {p v : List Nat} (hp : p ≠ []) (h : p <+: v) :
+    ∃ j, j < v.length ∧ p = v.take (j + 1) := by
+  refine ⟨p.length - 1, ?_, ?_⟩
+  · have := h.length_le
+    have : 0 < p.length := List.length_pos_iff.mpr hp
+    omega
+  · have hl : 0 < p.length := List.length_pos_iff.mpr hp
+    have : p.length - 1 + 1 = p.length := by omega
+    rw [this]
+    exact List.prefix_iff_eq_take.mp h
+
+/-- State obligations of the certificate check (see the section doc). -/
+def certStateOk (kd : List Nat → Option CertKind) (s : σ) (v : List Nat) : Bool :=
+  !v.isEmpty && decide (v.length ≤ m.strong.length + 1) &&
+  m.inputs.any (fun i => (m.step s i).isSome) &&
+  (List.range (v.length - 1)).all (fun j => match kd (v.take (j + 1)) with
+    | some (.sf _) => true
+    | _ => false) &&
+  (match kd v with
+   | some .trivial => true
+   | some (.wf c) => (m.fair[c]?).any (m.classEnabled · s)
+   | some (.sf c) => (m.strong[c]?).any (m.classEnabled · s)
+   | none => false)
+
+/-- Edge obligations: `v'` is lower where `v` and `v'` part, and on every
+tree node common to both, the node is not `trivial` and the input is not
+in its class. -/
+def certEdgeOk (kd : List Nat → Option CertKind) (i : ι) (v v' : List Nat) : Bool :=
+  divOk v v' && (List.range v.length).all fun j =>
+    let p := v.take (j + 1)
+    !p.isPrefixOf v' || (match kd p with
+      | some .trivial => false
+      | some (.wf c) => (m.fair[c]?).any (fun f => !f.member i)
+      | some (.sf c) => (m.strong[c]?).any (fun f => !f.member i)
+      | none => false)
+
+/-- Every enabled step of `s` (rank `v`) either reaches `goal` or a ranked
+state, by an edge `certEdgeOk` accepts. -/
+def certEdgesOk (rk : σ → Option (List Nat)) (kd : List Nat → Option CertKind)
+    (l : Liveness σ) (s : σ) (v : List Nat) : Bool :=
+  m.inputs.all fun i => match m.step s i with
+    | none => true
+    | some s' => l.goal s' || (match rk s' with
+      | none => false
+      | some v' => m.certEdgeOk kd i v v')
+
+/-- Every reachable trigger state outside `goal` is ranked. -/
+def certTrigOk (rk : σ → Option (List Nat)) (l : Liveness σ) (visited : List σ) : Bool :=
+  match l.trigger with
+  | none => l.goal m.init || (rk m.init).isSome
+  | some f => visited.all fun s => !f s || l.goal s || (rk s).isSome
+
+/-- The certificate check, with the rank and the node kind as lookups. `ws`
+lists the ranked states (soundness needs `rk s` to be `none` outside it). -/
+def checkLiveCertWith (rk : σ → Option (List Nat)) (kd : List Nat → Option CertKind)
+    (ws visited : List σ) (l : Liveness σ) : Bool :=
+  ws.all (fun s => match rk s with
+    | none => false
+    | some v => m.certStateOk kd s v && m.certEdgesOk rk kd l s v) &&
+  m.certTrigOk rk l visited
+
+theorem certStateOk_spec {kd : List Nat → Option CertKind} {s : σ} {v : List Nat}
+    (h : m.certStateOk kd s v = true) :
+    v ≠ [] ∧ v.length ≤ m.strong.length + 1 ∧ (∃ i ∈ m.inputs, (m.step s i).isSome = true) ∧
+    (∀ p, p ≠ [] → p <+: v → p ≠ v → ∃ c, kd p = some (.sf c)) ∧
+    (kd v = some .trivial ∨
+     (∃ c f, kd v = some (.wf c) ∧ m.fair[c]? = some f ∧ m.classEnabled f s = true) ∨
+     (∃ c f, kd v = some (.sf c) ∧ m.strong[c]? = some f ∧ m.classEnabled f s = true)) := by
+  unfold certStateOk at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  refine ⟨?_, by simpa using h2, ?_, ?_, ?_⟩
+  · intro hv; subst hv; simp at h1
+  · obtain ⟨i, hi, hs⟩ := List.any_eq_true.mp h3
+    exact ⟨i, hi, hs⟩
+  · intro p hp hpre hne
+    obtain ⟨j, hj, hpj⟩ := prefix_take hp hpre
+    have hlen : p.length < v.length := by
+      have := hpre.length_le
+      rcases Nat.lt_or_ge p.length v.length with h | h
+      · exact h
+      · exact absurd (hpre.eq_of_length (by omega)) hne
+    have hjl : j < v.length - 1 := by
+      have : p.length = j + 1 := by
+        rw [hpj]; simp only [List.length_take]; omega
+      omega
+    have := List.all_eq_true.mp h4 j (List.mem_range.mpr hjl)
+    rw [← hpj] at this
+    cases hk : kd p with
+    | none => rw [hk] at this; simp at this
+    | some k =>
+      cases k with
+      | sf c => exact ⟨c, rfl⟩
+      | trivial => rw [hk] at this; simp at this
+      | wf c => rw [hk] at this; simp at this
+  · cases hk : kd v with
+    | none => simp [hk] at h5
+    | some k =>
+      cases k with
+      | trivial => exact Or.inl rfl
+      | wf c =>
+        cases hf : m.fair[c]? with
+        | none => simp [hk, hf] at h5
+        | some f =>
+          simp [hk, hf] at h5
+          exact Or.inr (Or.inl ⟨c, f, rfl, hf, h5⟩)
+      | sf c =>
+        cases hf : m.strong[c]? with
+        | none => simp [hk, hf] at h5
+        | some f =>
+          simp [hk, hf] at h5
+          exact Or.inr (Or.inr ⟨c, f, rfl, hf, h5⟩)
+
+theorem certEdgeOk_spec {kd : List Nat → Option CertKind} {i : ι} {v v' : List Nat}
+    (h : m.certEdgeOk kd i v v' = true) :
+    divOk v v' = true ∧ ∀ p, p ≠ [] → p <+: v → p <+: v' →
+      (kd p ≠ some .trivial) ∧
+      (∀ c f, kd p = some (.wf c) → m.fair[c]? = some f → f.member i = false) ∧
+      (∀ c f, kd p = some (.sf c) → m.strong[c]? = some f → f.member i = false) := by
+  unfold certEdgeOk at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hd, hall⟩ := h
+  refine ⟨hd, fun p hp hpv hpv' => ?_⟩
+  obtain ⟨j, hj, hpj⟩ := prefix_take hp hpv
+  have := List.all_eq_true.mp hall j (List.mem_range.mpr hj)
+  simp only [← hpj] at this
+  have hpre : p.isPrefixOf v' = true := List.isPrefixOf_iff_prefix.mpr hpv'
+  rw [hpre] at this
+  simp only [Bool.not_true, Bool.false_or] at this
+  refine ⟨?_, ?_, ?_⟩
+  · intro hk; simp [hk] at this
+  · intro c f hk hf; simpa [hk, hf] using this
+  · intro c f hk hf; simpa [hk, hf] using this
+
+/-- Induction from `k` upward. -/
+theorem nat_le_ind {k : Nat} {P : Nat → Prop} (base : P k)
+    (step : ∀ n, k ≤ n → P n → P (n + 1)) : ∀ n, k ≤ n → P n := by
+  intro n hn
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hn
+  induction d with
+  | zero => exact base
+  | succ d ih => exact step _ (Nat.le_add_right _ _) (ih (Nat.le_add_right _ _))
+
+/-- A nonincreasing sequence of Nats is eventually constant. -/
+theorem eventually_const (x : Nat → Nat) (M : Nat) (h : ∀ n, M ≤ n → x (n + 1) ≤ x n) :
+    ∃ N, M ≤ N ∧ ∀ n, N ≤ n → x n = x N := by
+  have hle : ∀ N n, M ≤ N → N ≤ n → x n ≤ x N := by
+    intro N n hN hn
+    exact nat_le_ind (P := fun n => x n ≤ x N) (Nat.le_refl _)
+      (fun n hn ih => Nat.le_trans (h n (Nat.le_trans hN hn)) ih) n hn
+  have key : ∀ r N, M ≤ N → x N = r → ∃ N', M ≤ N' ∧ ∀ n, N' ≤ n → x n = x N' := by
+    intro r
+    induction r using Nat.strongRecOn with
+    | _ r ih =>
+      intro N hN hr
+      by_cases hc : ∀ n, N ≤ n → x n = x N
+      · exact ⟨N, hN, hc⟩
+      · have : ∃ n, N ≤ n ∧ x n ≠ x N := by
+          refine Classical.byContradiction fun hh => ?_
+          exact hc fun n hn => by
+            refine Classical.byContradiction fun h' => ?_
+            exact hh ⟨n, hn, h'⟩
+        obtain ⟨n, hn, hne⟩ := this
+        have := hle N n hN hn
+        exact ih (x n) (by omega) n (by omega) rfl
+  exact key _ M (Nat.le_refl _) rfl
+
+/-- The heart of the certificate: no fair run stays forever on ranked
+states. `V n` is the rank vector at position `n` (for `n ≥ k`), the
+hypotheses are what `certStateOk` and `certEdgeOk` give along the run. -/
+theorem no_stay {ρ : Run σ ι} (hfair : m.Fair ρ) {kd : List Nat → Option CertKind}
+    (V : Nat → List Nat) (k : Nat)
+    (hne : ∀ n, k ≤ n → V n ≠ [])
+    (hlen : ∀ n, k ≤ n → (V n).length ≤ m.strong.length + 1)
+    (hprop : ∀ n, k ≤ n → ∀ p, p ≠ [] → p <+: V n → p ≠ V n → ∃ c, kd p = some (.sf c))
+    (hleaf : ∀ n, k ≤ n → kd (V n) = some .trivial ∨
+      (∃ c f, kd (V n) = some (.wf c) ∧ m.fair[c]? = some f ∧ m.classEnabled f (ρ.st n) = true) ∨
+      (∃ c f, kd (V n) = some (.sf c) ∧ m.strong[c]? = some f ∧ m.classEnabled f (ρ.st n) = true))
+    (hstep : ∀ n, k ≤ n → ∃ i, ρ.inp n = some i ∧ divOk (V n) (V (n + 1)) = true ∧
+      ∀ p, p ≠ [] → p <+: V n → p <+: V (n + 1) →
+        (kd p ≠ some .trivial) ∧
+        (∀ c f, kd p = some (.wf c) → m.fair[c]? = some f → f.member i = false) ∧
+        (∀ c f, kd p = some (.sf c) → m.strong[c]? = some f → f.member i = false)) :
+    False := by
+  have key : ∀ i : Nat, ∃ p N, p.length = i ∧ k ≤ N ∧ ∀ n, N ≤ n → p <+: V n := by
+    intro i
+    induction i with
+    | zero => exact ⟨[], k, rfl, (Nat.le_refl _), fun n _ => List.nil_prefix⟩
+    | succ i ih =>
+      obtain ⟨p, N, hp, hN, hpre⟩ := ih
+      by_cases hA : ∃ M, N ≤ M ∧ ∀ n, M ≤ n → V n ≠ p
+      · obtain ⟨M, hM, hMne⟩ := hA
+        have hdec : ∀ n, M ≤ n → ∃ x rest, V n = p ++ x :: rest := by
+          intro n hn
+          obtain ⟨t, ht⟩ := hpre n (by omega)
+          cases t with
+          | nil => exact absurd (by simpa using ht.symm) (hMne n hn)
+          | cons x rest => exact ⟨x, rest, ht.symm⟩
+        have hdec' : ∀ n, ∃ a : Nat × List Nat, M ≤ n → V n = p ++ a.1 :: a.2 := by
+          intro n
+          by_cases hn : M ≤ n
+          · obtain ⟨x, r, h⟩ := hdec n hn
+            exact ⟨(x, r), fun _ => h⟩
+          · exact ⟨(0, []), fun h => absurd h hn⟩
+        obtain ⟨fa, hfa⟩ := Classical.axiomOfChoice hdec'
+        let x : Nat → Nat := fun n => (fa n).1
+        let rest : Nat → List Nat := fun n => (fa n).2
+        have hxr : ∀ n, M ≤ n → V n = p ++ x n :: rest n := fun n hn => hfa n hn
+        have hmono : ∀ n, M ≤ n → x (n + 1) ≤ x n := by
+          intro n hn
+          obtain ⟨i0, _, hd, _⟩ := hstep n (by omega)
+          rw [hxr n hn, hxr (n + 1) (by omega), divOk_append] at hd
+          by_cases hxy : x n = x (n + 1)
+          · omega
+          · have : (x n == x (n + 1)) = false := by simpa using hxy
+            simp [divOk, this] at hd
+            omega
+        obtain ⟨N', hN', hconst⟩ := eventually_const x M hmono
+        refine ⟨p ++ [x N'], N', by simp [hp], by omega, fun n hn => ?_⟩
+        refine ⟨rest n, ?_⟩
+        rw [hxr n (by omega), hconst n hn]
+        simp
+      · exfalso
+        have hB : ∀ M, N ≤ M → ∃ n, M ≤ n ∧ V n = p := by
+          intro M hM
+          refine Classical.byContradiction fun hc => ?_
+          exact hA ⟨M, hM, fun n hn hv => hc ⟨n, hn, hv⟩⟩
+        obtain ⟨n1, hn1, hV1⟩ := hB N (Nat.le_refl _)
+        have hpne : p ≠ [] := fun h => hne n1 (by omega) (hV1.trans h)
+        have hleaf1 := hleaf n1 (by omega)
+        rw [hV1] at hleaf1
+        have hself : ∀ n, N ≤ n → V n = p → p <+: V n := fun n _ hv => hv ▸ List.prefix_refl _
+        rcases hleaf1 with ht | ⟨c, f, hk, hf, he⟩ | ⟨c, f, hk, hf, he⟩
+        · obtain ⟨i0, _, _, hprops⟩ := hstep n1 (by omega)
+          exact (hprops p hpne (hself n1 hn1 hV1) (hpre (n1 + 1) (by omega))).1 ht
+        · -- a weak leaf: every position is at the node, the class enabled throughout
+          have hall : ∀ n, N ≤ n → V n = p := by
+            intro n hn
+            refine Classical.byContradiction fun hne' => ?_
+            obtain ⟨c', hc'⟩ := hprop n (by omega) p hpne (hpre n hn) (fun h => hne' h.symm)
+            rw [hk] at hc'; cases hc'
+          have hen : ∀ n, N ≤ n → m.classEnabled f (ρ.st n) = true := by
+            intro n hn
+            rcases hleaf n (by omega) with h1 | ⟨c', f', hk', hf', he'⟩ | ⟨c', f', hk', hf', he'⟩
+            · rw [hall n hn, hk] at h1; cases h1
+            · rw [hall n hn, hk] at hk'
+              cases hk'
+              rw [hf] at hf'; cases hf'; exact he'
+            · rw [hall n hn, hk] at hk'; cases hk'
+          obtain ⟨n, hn, i0, hinp, hmem⟩ :=
+            hfair.1 f (List.mem_of_getElem? hf) ⟨N, hen⟩ N
+          obtain ⟨i1, hi1, _, hprops⟩ := hstep n (by omega)
+          have : i1 = i0 := by rw [hinp] at hi1; exact (Option.some.inj hi1).symm
+          subst this
+          have := (hprops p hpne (hall n hn ▸ List.prefix_refl _) (hpre (n + 1) (by omega))).2.1 c f hk hf
+          rw [hmem] at this; cases this
+        · -- a strong node: the class is enabled at the cut-off states, infinitely often
+          have hinf : ∀ M, ∃ n, M ≤ n ∧ m.classEnabled f (ρ.st n) = true := by
+            intro M
+            obtain ⟨n, hn, hvn⟩ := hB (max M N) (by omega)
+            refine ⟨n, by omega, ?_⟩
+            rcases hleaf n (by omega) with h1 | ⟨c', f', hk', hf', he'⟩ | ⟨c', f', hk', hf', he'⟩
+            · rw [hvn, hk] at h1; cases h1
+            · rw [hvn, hk] at hk'; cases hk'
+            · rw [hvn, hk] at hk'
+              cases hk'
+              rw [hf] at hf'; cases hf'; exact he'
+          obtain ⟨n, hn, i0, hinp, hmem⟩ :=
+            hfair.2 f (List.mem_of_getElem? hf) hinf N
+          obtain ⟨i1, hi1, _, hprops⟩ := hstep n (by omega)
+          have : i1 = i0 := by rw [hinp] at hi1; exact (Option.some.inj hi1).symm
+          subst this
+          have := (hprops p hpne (hpre n hn) (hpre (n + 1) (by omega))).2.2 c f hk hf
+          rw [hmem] at this; cases this
+  obtain ⟨p, N, hp, hN, hpre⟩ := key (m.strong.length + 2)
+  have h1 := (hpre N (Nat.le_refl _)).length_le
+  have h2 := hlen N hN
+  omega
+
+/-- Soundness of the certificate check. If `visited` passes the safety
+certificate and the liveness certificate check (with rank lookup `rk`, node
+kinds `kd`, ranked states `ws`) accepts, then every fair run of the bounded
+model satisfies `l`: `◇goal` from `init`, or `□(trigger → ◇goal)`. -/
+theorem live_sound [BEq σ] [LawfulBEq σ] {visited : List σ}
+    (hv : m.checkCertificate visited = true) {rk : σ → Option (List Nat)}
+    {kd : List Nat → Option CertKind} {ws : List σ} {l : Liveness σ}
+    (hrk : ∀ s, (rk s).isSome = true → s ∈ ws)
+    (h : m.checkLiveCertWith rk kd ws visited l = true) :
+    ∀ ρ : Run σ ι, m.IsRun ρ → m.Fair ρ → Holds l ρ := by
+  intro ρ hrun hfair k htrig
+  refine Classical.byContradiction fun hno => ?_
+  have hgoal : ∀ j, k ≤ j → l.goal (ρ.st j) = false := by
+    intro j hj
+    cases hg : l.goal (ρ.st j)
+    · rfl
+    · exact absurd ⟨j, hj, hg⟩ hno
+  unfold checkLiveCertWith at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hws, htr⟩ := h
+  have hmem : ∀ n, ρ.st n ∈ visited := fun n =>
+    (m.checkCertificate_sound hv (IsRun.reachable m hrun n)).1
+  -- the trigger state is ranked
+  have hk0 : (rk (ρ.st k)).isSome = true := by
+    unfold certTrigOk at htr
+    unfold Trig at htrig
+    cases hl : l.trigger with
+    | none =>
+      rw [hl] at htr htrig
+      simp only at htrig htr
+      subst htrig
+      have hg := hgoal 0 (Nat.le_refl _)
+      rw [hrun.1] at hg ⊢
+      rw [hg] at htr
+      simpa using htr
+    | some f =>
+      rw [hl] at htr htrig
+      simp only at htrig
+      have := List.all_eq_true.mp htr (ρ.st k) (hmem k)
+      rw [hgoal k (Nat.le_refl _), htrig] at this
+      simpa using this
+  -- along the run, the ranks and the edges
+  have hedge : ∀ n, k ≤ n → (rk (ρ.st n)).isSome = true →
+      ∃ i, ρ.inp n = some i ∧ i ∈ m.inputs ∧ ∃ v v', rk (ρ.st n) = some v ∧
+        rk (ρ.st (n + 1)) = some v' ∧ m.certStateOk kd (ρ.st n) v = true ∧
+        m.certEdgeOk kd i v v' = true := by
+    intro n hn hs
+    obtain ⟨v, hv'⟩ := Option.isSome_iff_exists.mp hs
+    have hw := List.all_eq_true.mp hws (ρ.st n) (hrk _ hs)
+    rw [hv'] at hw
+    simp only [Bool.and_eq_true] at hw
+    obtain ⟨hst, hed⟩ := hw
+    obtain ⟨_, _, ⟨i0, hi0, hi0s⟩, _, _⟩ := m.certStateOk_spec hst
+    have hstp := hrun.2 n
+    cases ha : ρ.inp n with
+    | none =>
+      rw [ha] at hstp
+      simp only [StepAt] at hstp
+      have := hstp.1 i0 hi0
+      rw [this] at hi0s; simp at hi0s
+    | some i =>
+      rw [ha] at hstp
+      simp only [StepAt] at hstp
+      obtain ⟨hi, hst'⟩ := hstp
+      have he := List.all_eq_true.mp hed i hi
+      rw [hst'] at he
+      simp only [Bool.or_eq_true] at he
+      rcases he with hg | he
+      · have := hgoal (n + 1) (by omega); rw [this] at hg; cases hg
+      · cases hr' : rk (ρ.st (n + 1)) with
+        | none => rw [hr'] at he; simp at he
+        | some v' => rw [hr'] at he; exact ⟨i, rfl, hi, v, v', hv', rfl, hst, he⟩
+  have hrank : ∀ n, k ≤ n → (rk (ρ.st n)).isSome = true := by
+    intro n hn
+    refine nat_le_ind (P := fun n => (rk (ρ.st n)).isSome = true) hk0 ?_ n hn
+    intro n hn ih
+    obtain ⟨_, _, _, v, v', _, hr', _, _⟩ := hedge n hn ih
+    rw [hr']; rfl
+  let V : Nat → List Nat := fun n => (rk (ρ.st n)).getD []
+  have hV : ∀ n, k ≤ n → rk (ρ.st n) = some (V n) := by
+    intro n hn
+    obtain ⟨v, hv'⟩ := Option.isSome_iff_exists.mp (hrank n hn)
+    simp [V, hv']
+  refine m.no_stay hfair (kd := kd) V k ?_ ?_ ?_ ?_ ?_
+  · intro n hn
+    obtain ⟨i, _, _, v, v', h1, _, hs, _⟩ := hedge n hn (hrank n hn)
+    have := hV n hn
+    rw [h1] at this; cases this
+    exact (m.certStateOk_spec hs).1
+  · intro n hn
+    obtain ⟨i, _, _, v, v', h1, _, hs, _⟩ := hedge n hn (hrank n hn)
+    have := hV n hn
+    rw [h1] at this; cases this
+    exact (m.certStateOk_spec hs).2.1
+  · intro n hn
+    obtain ⟨i, _, _, v, v', h1, _, hs, _⟩ := hedge n hn (hrank n hn)
+    have := hV n hn
+    rw [h1] at this; cases this
+    exact (m.certStateOk_spec hs).2.2.2.1
+  · intro n hn
+    obtain ⟨i, _, _, v, v', h1, _, hs, _⟩ := hedge n hn (hrank n hn)
+    have := hV n hn
+    rw [h1] at this; cases this
+    exact (m.certStateOk_spec hs).2.2.2.2
+  · intro n hn
+    obtain ⟨i, hinp, _, v, v', h1, h2, _, he⟩ := hedge n hn (hrank n hn)
+    have e1 := hV n hn
+    have e2 := hV (n + 1) (by omega)
+    rw [h1] at e1; rw [h2] at e2; cases e1; cases e2
+    obtain ⟨hd, hp⟩ := m.certEdgeOk_spec he
+    exact ⟨i, hinp, hd, hp⟩
+
+/-! ### The certificate the search emits, and its theorems -/
+
+/-- A list of pairs as a hash map, the first pair for a key winning (as
+`List.find?` picks it). -/
+def assocMap {κ β : Type} [BEq κ] [Hashable κ] : List (κ × β) → Std.HashMap κ β
+  | [] => {}
+  | (k, v) :: l => (assocMap l).insert k v
+
+theorem getElem?_assocMap {κ β : Type} [BEq κ] [Hashable κ] [EquivBEq κ] [LawfulHashable κ]
+    (l : List (κ × β)) (k : κ) :
+    (assocMap l)[k]? = (l.find? (·.1 == k)).map (·.2) := by
+  induction l with
+  | nil => simp [assocMap]
+  | cons a l ih =>
+    obtain ⟨k', d⟩ := a
+    by_cases h : (k' == k) = true
+    · rw [assocMap, Std.HashMap.getElem?_insert]; simp [h]
+    · rw [assocMap, Std.HashMap.getElem?_insert]; simp [h, ih]
+
+/-- The rank of `s` in the certificate (a linear scan: the version the
+theorems are about; `checkLiveCertFast` is the same with hash maps). -/
+def LiveCert.rk [BEq σ] (c : LiveCert σ) (s : σ) : Option (List Nat) :=
+  (c.rank.find? (·.1 == s)).map (·.2)
+
+/-- The kind of tree node `p` in the certificate. -/
+def LiveCert.kd {σ : Type} (c : LiveCert σ) (p : List Nat) : Option CertKind :=
+  (c.kinds.find? (·.1 == p)).map (·.2)
+
+/-- The liveness certificate check on a certificate for `l`, with the
+visited set of the (safety-certified) search. -/
+def checkLiveCert [BEq σ] (visited : List σ) (l : Liveness σ) (c : LiveCert σ) : Bool :=
+  m.checkLiveCertWith c.rk c.kd (c.rank.map (·.1)) visited l
+
+/-- `checkLiveCert` with the lookups in hash maps (no quadratic scans). -/
+def checkLiveCertFast [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
+    (c : LiveCert σ) : Bool :=
+  let rm := assocMap c.rank
+  let km := assocMap c.kinds
+  m.checkLiveCertWith (fun s => rm[s]?) (fun p => km[p]?) (c.rank.map (·.1)) visited l
+
+theorem checkLiveCertFast_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (l : Liveness σ) (c : LiveCert σ) :
+    m.checkLiveCertFast visited l c = m.checkLiveCert visited l c := by
+  have h1 : (fun s => (assocMap c.rank)[s]?) = c.rk := by
+    funext s; simp [LiveCert.rk, getElem?_assocMap]
+  have h2 : (fun p => (assocMap c.kinds)[p]?) = c.kd := by
+    funext p; simp [LiveCert.kd, getElem?_assocMap]
+  simp only [checkLiveCertFast, checkLiveCert, h1, h2]
+
+theorem LiveCert.rk_mem [BEq σ] [LawfulBEq σ] (c : LiveCert σ) (s : σ)
+    (h : (c.rk s).isSome = true) : s ∈ c.rank.map (·.1) := by
+  unfold LiveCert.rk at h
+  cases hf : c.rank.find? (·.1 == s) with
+  | none => rw [hf] at h; simp at h
+  | some e =>
+    have h1 := List.mem_of_find?_eq_some hf
+    have h2 := List.find?_some hf
+    have : e.1 = s := by simpa using h2
+    exact List.mem_map.mpr ⟨e, h1, this⟩
+
+/-- A certificate for `l` from the search `r`: the `¬goal` states reachable
+inside `¬goal` from a trigger state, each with the rank vector of the
+decomposition, and the kinds of the tree nodes they use. It is only a
+claim: `checkLiveCert` decides whether it is one (the search is not
+proved), and a property with a fair lasso gets a certificate that fails. -/
+def liveCert [BEq σ] [Hashable σ] (r : Result σ ι) (l : Liveness σ) : LiveCert σ := Id.run do
+  have : Inhabited σ := ⟨m.init⟩
+  let states := r.visitedList.toArray
+  let g := m.liveGraph r
+  let n := g.n
+  let region : Array Bool := states.map fun s => !l.goal s
+  let d := g.decompose region
+  let mut inW : Array Bool := Array.replicate n false
+  let mut queue : Array Nat := #[]
+  for k in [0:n] do
+    if region[k]! && (match l.trigger with | none => k == 0 | some f => f states[k]!) then
+      inW := inW.set! k true
+      queue := queue.push k
+  let mut qi := 0
+  while qi < queue.size do
+    let v := queue[qi]!
+    qi := qi + 1
+    for (w, _) in g.adj[v]! do
+      if region[w]! && !inW[w]! then
+        inW := inW.set! w true
+        queue := queue.push w
+  let mut rank : Array (σ × List Nat) := #[]
+  let mut needed : Std.HashSet (List Nat) := {}
+  for k in [0:n] do
+    if inW[k]! then
+      let v := d.vec[k]!
+      rank := rank.push (states[k]!, v)
+      for j in [1:v.length + 1] do needed := needed.insert (v.take j)
+  return { rank := rank.toList, kinds := d.kinds.toList.filter fun (p, _) => needed.contains p }
+
+/-- Every liveness property of `m` has a certificate (from the compiled
+search) that passes the check, on top of the safety certificate. Discharge
+it per machine with `native_decide`, which trusts the Lean compiler (see
+the module doc). -/
+def liveCertified [BEq σ] [Hashable σ] : Bool :=
+  m.certified && m.live.all fun l => m.checkLiveCert m.bfs.visitedList l (m.liveCert m.bfs l)
+
+/-- Every fair run of the bounded model satisfies every liveness property
+of the machine, from a discharged `liveCertified` (compiler-trusted, not
+kernel-checked). The runs are `IsRun`: inputs from the list only; weakly
+fair for `fair`, strongly fair for `strong`. -/
+theorem live_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
+    (h : m.liveCertified = true) :
+    ∀ l ∈ m.live, ∀ ρ : Run σ ι, m.IsRun ρ → m.Fair ρ → Holds l ρ := by
+  unfold liveCertified at h
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  intro l hl
+  exact m.live_sound (visited := m.bfs.visitedList) h.1 (fun s hs => LiveCert.rk_mem _ s hs) (h.2 l hl)
 
 /-- The verdict on a machine's liveness properties: every property
 holds, the first failure text, or lines in which some property is
@@ -803,8 +1581,12 @@ def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
           s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
           s!"lasso counterexample: {encodeJson t}\n"
       | none =>
+        let cert := m.liveCert r l
+        if !m.checkLiveCertFast r.visitedList l cert then
+          return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n"
         out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
-          "no certificate: the verdict is the search's, only counterexamples are re-checked)\n"
+          s!"certificate re-checked: {cert.rank.length} states ranked, search not proved — " ++
+          "discharge it with `native_decide` (`liveCertified`) for a compiler-trusted theorem)\n"
   return if sawInconclusive then .inconclusive out else .holds out
 
 /-! ## One check, as `leanto check` runs it -/
