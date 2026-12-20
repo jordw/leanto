@@ -25,8 +25,9 @@ Machines (all bounded models, every result about those bounds only):
 
 * `paxosSym31`: 3 nodes, 1 proposer, reduced by swapping the two acceptors.
 * `paxosSym41`: 4 nodes, 1 proposer, reduced by the 6 permutations of the
-  three acceptors. Not tagged: far beyond a lane (the explorer's complete run
-  has 354010 states).
+  three acceptors. Tagged: the compiled `leanto check` explores its
+  59051 reduced states (the explorer's complete run has 354010 states)
+  in a few minutes, so it fits the `paxos` lane.
 * `paxosTwoProposers`: 2 nodes, 2 proposers, no timeouts; every invariant of
   `PaxosMachine`, `agreement` among them, with both proposers live. 49696
   states; not tagged, as `leanto check` takes minutes on it: tag it to run it.
@@ -695,7 +696,7 @@ def cfg32 : Cfg := { nodes := 3, proposers := 2, timeouts := 0 }
 def paxosPlain31 : Machine St Ev := machineOf cfg31 Examples.Paxos.step (invariantsOf cfg31) false
 
 /-- 4 nodes, 1 proposer, no timeouts, the three acceptors interchangeable. -/
-def paxosSym41 : Machine St Ev :=
+@[leanto_machine] def paxosSym41 : Machine St Ev :=
   machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) true
 
 def paxosPlain41 : Machine St Ev := machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) false
@@ -744,8 +745,9 @@ never occur in reachable states, which is exactly the restriction.
 The end-to-end statement is then `paxosSym31_invariants`: the quotient
 certificate (`paxosSym31_certifiedBy`, by `native_decide`) plus this symmetry
 proof give every invariant on every reachable state of the bounded model,
-with no `symAudit` assumption. Only `paxosSym31` is proved: `paxosSym41`'s
-visited set is far beyond a lane (see the module doc).
+with no `symAudit` assumption. This enumeration proves only
+`paxosSym31`; the analytic proof below covers every bound, `paxosSym41`
+included.
 
 This enumeration is kept only as a cross-check. The proof used for
 `paxosSym31_invariants` below is the analytic one at the end of this
