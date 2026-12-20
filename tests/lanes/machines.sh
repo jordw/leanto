@@ -24,3 +24,5 @@ step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (
 bash tests/machine/boundmore.sh
 step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"
 bash tests/machine/compiled.sh
+step "machines: a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh)"
+bash tests/machine/review.sh
