@@ -648,6 +648,19 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
         [s!"The run so far as JSON, for `leanto replay`."]] : List (Name × List String))
   return .ok (env, out)
 
+/-- The roots with a function-typed parameter (a callback). -/
+def callbackRoots (env : Environment) (roots : List Name) : IO (List Name) := do
+  let mut out := []
+  for r in roots do
+    match ← run1 env (do
+      let t ← Lean.Meta.inferType (← Lean.Meta.mkConstWithFreshMVarLevels r)
+      Lean.Meta.forallTelescope t fun xs _ => xs.anyM fun x => do
+        let t ← Lean.Meta.whnf (← Lean.Meta.inferType x)
+        return t.isForall && !(← Lean.Meta.isProp t)) with
+    | .ok true => out := out ++ [r]
+    | _ => pure ()
+  return out
+
 /-- A declaration's kind for gen's roots: `type`, `workflow`, or a function. -/
 def declKind (n : Name) : MetaM (Option Name) := do
   forallTelescope (← inferType (← mkConstWithFreshMVarLevels n)) fun xs r => do
@@ -1022,7 +1035,12 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let (notes, guarantees) ← match ← contracts env mod roots o.contract with
         | .ok r => pure r
         | .error c => return c
-      let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod roots workflows with
+      -- a function with a callback has no JSON form: it is left out of the codecs and the schema
+      let cbRoots ← callbackRoots env roots
+      unless cbRoots.isEmpty do
+        IO.println s!"note: {", ".intercalate (cbRoots.map (·.toString))}: takes a function as a parameter, so it is left out of the JSON codecs and the schema"
+      let jsonRoots := roots.filter (!cbRoots.contains ·)
+      let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod jsonRoots workflows with
         | .ok r => pure r
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       let (twEnv, twinOf, twinTypes) ← match ← Leanto.Small.HostTwin.make jsonEnv mod (roots ++ codecs.map (·.1)) run1 runCommands with
@@ -1067,7 +1085,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | none => pure none
       | some _ =>
         let pubs := (targets.map (fun (t, _) => t.code)).zip (results.map (·.2.2))
-        match ← run1 env (Leanto.Small.Schema.schemaText mod roots pubs c.guarantees workflows) with
+        match ← run1 env (Leanto.Small.Schema.schemaText mod (roots.filter (!(← callbackRoots env roots).contains ·)) pubs c.guarantees workflows) with
         | .ok s => pure (some s)
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
     let codecsN := c.codecs

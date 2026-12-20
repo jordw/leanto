@@ -125,6 +125,10 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.H
 fi
 grep -q "called recursively with a different function argument" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
 grep -q "no finite specialisation" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
+# a function with a callback has no JSON form: the schema is written without it
+(cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Callbacks --to ts --out "$out/gen/callbacks-schema" --emit-schema "$out/callbacks-schema.json" > "$out/callbacks-schema.log" 2>&1) || { cat "$out/callbacks-schema.log"; exit 1; }
+test -s "$out/callbacks-schema.json" || { echo "callbacks-schema: no schema written"; exit 1; }
+if grep -q '"twice"' "$out/callbacks-schema.json"; then echo "callbacks-schema: a function with a callback is in the schema"; exit 1; fi
 # models: C calling B's internal helper (not B's public API) is refused
 (cd "$root/dev" && lake build -q Small.Fixtures.Models.C.Bad) || exit 1
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.C.Bad --to ts --out "$out/gen/models-bad" > "$out/models-bad.log" 2>&1); then
