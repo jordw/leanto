@@ -4,6 +4,7 @@ import Std.Data.HashMap
 import Leanto.Json
 import Leanto.JsonDecode
 import Leanto.Workflow
+import Leanto.MachineChunks
 
 /-!
 # Machines: TLA+-style state-machine checking (0.9)
@@ -1862,6 +1863,66 @@ theorem live_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
   intro l hl
   exact m.live_sound (visited := m.bfs.visitedList) h.1 (fun s hs => LiveCert.rk_mem _ s hs) (h.2 l hl)
 
+/-- One ranked state's obligations in `checkLiveCertFast` (the body of
+`checkLiveCertWith`'s first `all`), with the rank/kind lookups as maps. -/
+def liveCertElemOk [BEq σ] [Hashable σ] (rm : Std.HashMap σ (List Nat))
+    (km : Std.HashMap (List Nat) CertKind) (l : Liveness σ) (s : σ) : Bool :=
+  match rm[s]? with
+  | none => false
+  | some v => m.certStateOk (fun p => km[p]?) s v &&
+      m.certEdgesOk (fun s => rm[s]?) (fun p => km[p]?) l s v
+
+/-- The chunked liveness-certificate check over explicit chunkings of the
+ranked states and of `visited`. -/
+def checkLiveCertFastChunked [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
+    (c : LiveCert σ) (cssWs cssVis : List (List σ)) : Bool :=
+  let rm := assocMap c.rank
+  let km := assocMap c.kinds
+  cssWs.all (fun chunk => chunk.all (m.liveCertElemOk rm km l)) &&
+  (match l.trigger with
+   | none => m.certTrigOk (fun s => rm[s]?) l visited
+   | some f => cssVis.all (fun chunk => chunk.all fun s => !f s || l.goal s || (rm[s]?).isSome))
+
+theorem checkLiveCertFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (l : Liveness σ) (c : LiveCert σ)
+    (cssWs cssVis : List (List σ))
+    (hWs : cssWs.flatten = c.rank.map (·.1)) (hVis : cssVis.flatten = visited) :
+    m.checkLiveCertFastChunked visited l c cssWs cssVis =
+      m.checkLiveCertFast visited l c := by
+  have htrig : (match l.trigger with
+        | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
+        | some f => cssVis.all (fun chunk => chunk.all fun s =>
+            !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)) =
+      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited := by
+    cases hl : l.trigger with
+    | none => simp [certTrigOk, hl]
+    | some f =>
+      simp only [certTrigOk, hl]
+      rw [← par_all_flatten, hVis]
+  show (cssWs.all (fun chunk => chunk.all
+        (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l)) &&
+      (match l.trigger with
+       | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
+       | some f => cssVis.all (fun chunk => chunk.all fun s =>
+           !f s || l.goal s || ((assocMap c.rank)[s]?).isSome))) =
+    ((c.rank.map (·.1)).all (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l) &&
+      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited)
+  rw [← par_all_flatten, hWs, htrig]
+
+/-- `checkLiveCertFast` over parallel chunks (shared rank/kind maps, built
+once and read by every worker). -/
+def checkLiveCertFastPar [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
+    (c : LiveCert σ) : Bool :=
+  if parWorkers ≤ 1 then m.checkLiveCertFast visited l c
+  else
+    let rm := assocMap c.rank
+    let km := assocMap c.kinds
+    parAllTasks (m.liveCertElemOk rm km l) (parChunksFor (c.rank.map (·.1))) &&
+    (match l.trigger with
+     | none => m.certTrigOk (fun s => rm[s]?) l visited
+     | some f => parAllTasks (fun s => !f s || l.goal s || (rm[s]?).isSome)
+         (parChunksFor visited))
+
 /-- The verdict on a machine's liveness properties: every property
 holds, the first failure text, or lines in which some property is
 `INCONCLUSIVE (bound)` (and none really fails). -/
@@ -1932,7 +1993,7 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         out := out ++ incText
       | none =>
         let cert := m.liveCert r l
-        if !m.checkLiveCertFast r.visitedList l cert then
+        if !m.checkLiveCertFastPar r.visitedList l cert then
           return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n"
         out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
           s!"certificate re-checked: {cert.rank.length} states ranked, search not proved — " ++
@@ -1966,6 +2027,185 @@ structure Outcome where
   transitions : Nat := 0
   text : String
 
+/-! ## Parallel search and certificate re-checks
+
+The sequential definitions above (`bfs`, `checkCertificateFast`,
+`checkSettleCertificateFast`, `checkLiveCertFast`) are the ones the
+soundness theorems are stated about, and stay untouched. Below are the
+chunked versions `leanto check` actually runs: the search is expanded one
+frontier level at a time, workers computing each state's successors from
+the level's read-only visited snapshot (shared, never copied), and the
+merge walks chunks, states and inputs in the sequential order, so
+discovery order, parents, counts and the first violation are the
+sequential ones. The re-checks split the visited list into contiguous
+chunks (`parChunksFor`), evaluate chunk-local predicates in parallel
+over shared read-only hash sets/maps, and AND (or first-match) the chunk
+verdicts in order; the `*Chunked_eq` theorems prove the chunked verdict
+equals the sequential one. `LEANTO_THREADS≤1` (or a tiny input) runs the
+sequential definitions themselves. -/
+
+/-- One state's obligations in `checkCertificateFast`, against the visited
+hash set: invariants hold, and every step lands in the set. -/
+def certStateOkFast [BEq σ] [Hashable σ] (set : Std.HashSet σ) (s : σ) : Bool :=
+  m.invariantsHold s && m.inputs.all fun i => (m.step s i).all (set.contains ·)
+
+/-- The chunked certificate check over an explicit chunking of `visited`. -/
+def checkCertificateFastChunked [BEq σ] [Hashable σ] (visited : List σ)
+    (css : List (List σ)) : Bool :=
+  let set := Std.HashSet.ofList visited
+  set.contains m.init && css.all (fun c => c.all (m.certStateOkFast set))
+
+theorem checkCertificateFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
+    m.checkCertificateFastChunked visited css = m.checkCertificateFast visited := by
+  show ((Std.HashSet.ofList visited).contains m.init &&
+      css.all (fun c => c.all fun s => m.invariantsHold s &&
+        m.inputs.all fun i => (m.step s i).all (fun x => (Std.HashSet.ofList visited).contains x))) =
+    ((Std.HashSet.ofList visited).contains m.init && visited.all m.invariantsHold &&
+      visited.all fun s => m.inputs.all fun i =>
+        (m.step s i).all (fun x => (Std.HashSet.ofList visited).contains x))
+  rw [← par_all_flatten, hcss, par_all_and, Bool.and_assoc]
+
+/-- `checkCertificateFast` over parallel chunks (one shared visited hash
+set, built once and read by every worker). -/
+def checkCertificateFastPar [BEq σ] [Hashable σ] (visited : List σ) : Bool :=
+  if parWorkers ≤ 1 then m.checkCertificateFast visited
+  else
+    let set := Std.HashSet.ofList visited
+    set.contains m.init && parAllTasks (m.certStateOkFast set) (parChunksFor visited)
+
+/-- The chunked settle-certificate check over an explicit chunking. -/
+def checkSettleCertificateFastChunked [BEq σ] [Hashable σ] (_visited : List σ)
+    (dist : List (σ × Nat)) (css : List (List σ)) : Bool :=
+  css.all (fun c => c.all (m.settleStepOkFast (distMapOf dist)))
+
+theorem checkSettleCertificateFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (dist : List (σ × Nat)) (css : List (List σ))
+    (hcss : css.flatten = visited) :
+    m.checkSettleCertificateFastChunked visited dist css =
+      m.checkSettleCertificateFast visited dist := by
+  unfold checkSettleCertificateFastChunked checkSettleCertificateFast
+  rw [← par_all_flatten, hcss]
+
+/-- `checkSettleCertificateFast` over parallel chunks (one shared distance
+map, built once and read by every worker). -/
+def checkSettleCertificateFastPar [BEq σ] [Hashable σ] (visited : List σ)
+    (dist : List (σ × Nat)) : Bool :=
+  if parWorkers ≤ 1 then m.checkSettleCertificateFast visited dist
+  else parAllTasks (m.settleStepOkFast (distMapOf dist)) (parChunksFor visited)
+
+/-- The settle ranking, computed level by level in parallel: settled
+states at distance `0`, then rounds assigning each still-unranked state
+one more than the smallest distance of a successor that is already
+ranked (workers read the round's ranked map snapshot, shared). The set
+of ranked states and the certificate's validity are the sequential
+`settleDistances`'s (both rank exactly the states that can reach a
+settled state, and every ranked state steps to a strictly smaller
+distance); the distances are the shortest ones, where the sequential
+pass order can assign larger ones. Only the map built from the result
+is ever consumed, and it is validated by
+`checkSettleCertificateFastPar` before use. -/
+def settleDistancesPar [BEq σ] [Hashable σ] (visited : List σ) : List (σ × Nat) := Id.run do
+  if parWorkers ≤ 1 then return m.settleDistances visited
+  have : Inhabited σ := ⟨m.init⟩
+  let mut ranked : Std.HashMap σ Nat := {}
+  let mut dist : List (σ × Nat) := []
+  for s in visited do
+    if m.settled s then
+      dist := (s, 0) :: dist
+      ranked := ranked.insert s 0
+  let mut unranked := visited.filter fun s => (ranked[s]?).isNone
+  while !unranked.isEmpty do
+    let snap := ranked
+    let worker : List σ → List (σ × Option Nat) := fun chunk =>
+      chunk.map fun s =>
+        (s, m.inputs.foldl (fun acc i => match m.step s i with
+          | none => acc
+          | some s' =>
+            match snap[s']? with
+            | none => acc
+            | some d => some ((acc.getD (d + 1)).min (d + 1))) none)
+    let results := parMapTasks worker (parChunksFor unranked)
+    let mut changed := false
+    let mut nextUnranked : Array σ := #[]
+    for chunkRes in results do
+      for (s, best) in chunkRes do
+        match best with
+        | none => nextUnranked := nextUnranked.push s
+        | some d =>
+          ranked := ranked.insert s d
+          dist := (s, d) :: dist
+          changed := true
+    unranked := nextUnranked.toList
+    if !changed then break
+  return dist
+
+/-- Breadth-first search, expanded one frontier level at a time with the
+level's states split into parallel chunks. Workers read the level's
+visited snapshot (shared, never copied) and emit each state's successors
+that are neither already visited nor seen earlier in the worker's chunk,
+with the first failing invariant's name if the successor breaks one.
+The merge then walks chunks, states and inputs in the sequential order
+and inserts, parents and counts exactly as `bfs` does — including
+stopping the transition count at (and including) the pair that first
+discovers a bad state — so `visitedList`, `parent`, `transitions` and
+`failure` are `bfs`'s, byte for byte. -/
+def bfsPar [BEq σ] [Hashable σ] : Result σ ι := Id.run do
+  if parWorkers ≤ 1 then return m.bfs
+  have : Inhabited σ := ⟨m.init⟩
+  let badName : σ → Option String := fun s' =>
+    if m.invariantsHold s' then none
+    else some ((m.invariants.find? (!·.holds s')).map (·.name) |>.getD "?")
+  let mut visited : Std.HashSet σ := {}
+  let mut order : Array σ := #[]
+  let mut parent : Std.HashMap σ (σ × ι) := {}
+  let mut transitions := 0
+  let mut failure : Option (String × σ) := none
+  visited := visited.insert m.init
+  order := order.push m.init
+  if !m.invariantsHold m.init then
+    failure := some ((badName m.init).getD "?", m.init)
+  let mut frontier : List σ := [m.init]
+  while !frontier.isEmpty && failure.isNone do
+    let snapshot := visited
+    let worker : List σ → List (σ × List (Nat × ι × σ × Option String)) := fun chunk => Id.run do
+      let mut seen : Std.HashSet σ := {}
+      let mut out : List (σ × List (Nat × ι × σ × Option String)) := []
+      for s in chunk do
+        let mut cands : List (Nat × ι × σ × Option String) := []
+        for (i, idx) in m.inputs.zipIdx do
+          let some s' := m.step s i | continue
+          if snapshot.contains s' || seen.contains s' then continue
+          seen := seen.insert s'
+          cands := (idx, i, s', badName s') :: cands
+        out := (s, cands.reverse) :: out
+      return out.reverse
+    let results := parMapTasks worker (parChunksFor frontier)
+    let mut nextArr : Array σ := #[]
+    let mut offset := 0
+    let mut stop := false
+    for chunkRes in results do
+      if stop then break
+      for (s, cands) in chunkRes do
+        if stop then break
+        for (idx, i, s', bad) in cands do
+          if visited.contains s' then continue
+          visited := visited.insert s'
+          order := order.push s'
+          parent := parent.insert s' (s, i)
+          nextArr := nextArr.push s'
+          if let some invName := bad then
+            transitions := transitions + (offset * m.inputs.length + idx + 1)
+            failure := some (invName, s')
+            stop := true
+            break
+        offset := offset + 1
+    if failure.isNone then
+      transitions := transitions + frontier.length * m.inputs.length
+    frontier := nextArr.toList
+  return { visited, visitedList := order.toList, transitions, failure, parent }
+
+
 /-- Check `m` (named `name`): search, re-check the visited set's
 certificate, then the no-stuck-states ranking. The re-checks use the
 hash-set/hash-map versions (`checkCertificateFast`,
@@ -1973,7 +2213,7 @@ hash-set/hash-map versions (`checkCertificateFast`,
 hash, so they are not quadratic in the number of states. Bounded model:
 the result is about runs on `inputs` only. -/
 def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
-  let r := m.bfs
+  let r := m.bfsPar
   let bounded := "bounded model: inputs from the machine's list only"
   match r.failure with
   | some (inv, bad) =>
@@ -1983,10 +2223,10 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
              text := s!"{name}: FAIL invariant \"{inv}\" after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest counterexample: {m.traceText name r bad}\n" }
   | none => pure ()
-  if !m.checkCertificateFast r.visitedList then
+  if !m.checkCertificateFastPar r.visitedList then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: internal error: the search's visited set fails its own certificate check\n" }
-  let dist := m.settleDistances r.visitedList
+  let dist := m.settleDistancesPar r.visitedList
   let dmap := distMapOf dist
   match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
   | some stuck =>
@@ -1996,7 +2236,7 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
              text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest trace to the stuck state: {m.traceText name r stuck}\n" }
   | none => pure ()
-  if !m.checkSettleCertificateFast r.visitedList dist then
+  if !m.checkSettleCertificateFastPar r.visitedList dist then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: internal error: the ranking fails its own certificate check\n" }
   let okText := s!"{name}: OK: {r.visitedList.length} states, {r.transitions} transitions; " ++
@@ -2081,6 +2321,53 @@ def inAuditOrbit [BEq σ] [Hashable σ] (s t : σ) : Bool := Id.run do
           todo := y :: todo
   return false
 
+/-- The symmetry audit's state-independent first steps: the inputs list is
+closed under every audited map, and `canon` maps `init` into its own orbit
+under the maps. The first violation, described. -/
+def auditPrelude [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) : Option String := Id.run do
+  let names := m.inputs.map encodeJson
+  for a in m.symAudit do
+    let mappedInputs := m.inputs.map a.input
+    for (_i, mi) in m.inputs.zip mappedInputs do
+      if !names.contains (encodeJson mi) then
+        return some "the inputs list is not closed under a symmetry"
+  if !m.inAuditOrbit m.init (c m.init) then
+    return some "`canon` maps a state outside its orbit under the audited symmetries"
+  return none
+
+/-- The symmetry audit's obligations at one visited state `v` (its step
+results and invariant/`settled`/`canon` verdicts computed once and reused
+for every symmetry), exactly as the state-major loop of `auditSymmetry`
+checks them: `canon` maps `v` and each of its step results into their own
+orbits, and every audited map leaves `canon`, the invariants and
+`settled` unchanged at `v` and commutes with the step there. The first
+violation at `v`, described. -/
+def auditStateViolation [BEq σ] [Hashable σ] (c : σ → σ)
+    (mappedInputsOf : List (List ι)) (v : σ) : Option String := Id.run do
+  let orbitMsg := "`canon` maps a state outside its orbit under the audited symmetries"
+  let steps := m.inputs.map (m.step v)
+  if !m.inAuditOrbit v (c v) then return some orbitMsg
+  for res in steps do
+    if let some w := res then
+      if !m.inAuditOrbit w (c w) then return some orbitMsg
+  let invV := m.invariantsHold v
+  let settledV := m.settled v
+  let canonV := c v
+  for (a, mappedInputs) in m.symAudit.zip mappedInputsOf do
+    let v' := a.state v
+    if c v' != canonV then
+      return some "`canon` is not unchanged by a symmetry on a visited state"
+    if m.invariantsHold v' != invV then
+      return some "an invariant tells a visited state from its symmetric image"
+    if m.settled v' != settledV then
+      return some "`settled` tells a visited state from its symmetric image"
+    for (mi, res) in mappedInputs.zip steps do
+      let lhs := m.step v' mi
+      let rhs := res.map a.state
+      if lhs != rhs then
+        return some "the step does not commute with a symmetry on a visited state and input"
+  return none
+
 /-- Verify the declared symmetry on the visited (canonical) states, for each
 map of `symAudit`: the inputs list is closed under it; and for every visited
 state and input, the step commutes with it, invariants and `settled` agree,
@@ -2090,42 +2377,46 @@ that state's own orbit under the maps (`IsSymmetry.canon_rel`): `symAudit`
 must therefore list the whole group, identity included. The first violation,
 described. -/
 def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
-  let names := m.inputs.map encodeJson
-  for a in m.symAudit do
-    let mappedInputs := m.inputs.map a.input
-    for (_i, mi) in m.inputs.zip mappedInputs do
-      if !names.contains (encodeJson mi) then
-        return some "the inputs list is not closed under a symmetry"
-  -- Per state, its step results and invariant/`settled`/`canon` verdicts are
-  -- computed once and reused for every symmetry (the loop is state-major
-  -- for that reason; which violation is reported first can differ, never
-  -- whether one is).
+  match m.auditPrelude c with
+  | some why => return some why
+  | none => pure ()
   let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
-  let orbitMsg := "`canon` maps a state outside its orbit under the audited symmetries"
-  if !m.inAuditOrbit m.init (c m.init) then return some orbitMsg
-  for v in visited do
-    let steps := m.inputs.map (m.step v)
-    if !m.inAuditOrbit v (c v) then return some orbitMsg
-    for res in steps do
-      if let some w := res then
-        if !m.inAuditOrbit w (c w) then return some orbitMsg
-    let invV := m.invariantsHold v
-    let settledV := m.settled v
-    let canonV := c v
-    for (a, mappedInputs) in m.symAudit.zip mappedInputsOf do
-      let v' := a.state v
-      if c v' != canonV then
-        return some "`canon` is not unchanged by a symmetry on a visited state"
-      if m.invariantsHold v' != invV then
-        return some "an invariant tells a visited state from its symmetric image"
-      if m.settled v' != settledV then
-        return some "`settled` tells a visited state from its symmetric image"
-      for (mi, res) in mappedInputs.zip steps do
-        let lhs := m.step v' mi
-        let rhs := res.map a.state
-        if lhs != rhs then
-          return some "the step does not commute with a symmetry on a visited state and input"
-  return none
+  return parFindMap (m.auditStateViolation c mappedInputsOf) visited
+
+/-- The chunked symmetry audit over an explicit chunking of `visited`:
+the first chunk (in order) whose per-state audit finds a violation
+supplies it, exactly `auditSymmetry`'s first violation. -/
+def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+    (_visited : List σ) (css : List (List σ)) : Option String :=
+  match m.auditPrelude c with
+  | some why => some why
+  | none =>
+    let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
+    parFindMap (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk) css
+
+theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+    (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
+    m.auditSymmetryChunked c visited css = m.auditSymmetry c visited := by
+  unfold auditSymmetryChunked auditSymmetry
+  cases hpre : m.auditPrelude c with
+  | some why => rfl
+  | none =>
+    simp [← hcss, par_findMap_flatten]
+
+/-- `auditSymmetry` over parallel chunks of the visited states: each
+worker audits its chunk sequentially (per state, as above) and the
+chunk verdicts are merged in order, so the reported violation is
+`auditSymmetry`'s. -/
+def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+  if parWorkers ≤ 1 then return m.auditSymmetry c visited
+  match m.auditPrelude c with
+  | some why => return some why
+  | none => pure ()
+  let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
+  let results := parMapTasks
+    (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk)
+    (parChunksFor visited)
+  return parFindMap (fun o => o) results
 
 /-- `check` for a machine with a `canon`: the search, certificates and
 ranking run on the quotient (`quotientBy`); counterexamples are lifted to
@@ -2144,7 +2435,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
       "(`Machine.IsSymmetry.canon_rel`), and a `canon` that does not makes the reduced search report a failing machine OK. " ++
       "List the whole symmetry group, identity included, in `symAudit`.\n" }
   let q := m.quotientBy c
-  let r := q.bfs
+  let r := q.bfsPar
   let n := r.visitedList.length
   let internal := fun (what : String) =>
     ({ ok := false, states := n, transitions := r.transitions,
@@ -2153,7 +2444,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   | some (inv, bad) =>
     match m.liftedTrace c q r bad name (fun s => !m.invariantsHold s) with
     | none =>
-      match m.auditSymmetry c r.visitedList with
+      match m.auditSymmetryPar c r.visitedList with
       | some why => return { ok := false, failureKind := "audit", symmetry := "audited", states := n, transitions := r.transitions,
                              text := s!"{name}: FAIL symmetry audit: {why} ({reduced}; the quotient's counterexample does not lift to a real run)\n" }
       | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
@@ -2163,12 +2454,12 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
                  "trace lifted to a run of the unreduced machine and re-checked)\n" ++
                  s!"shortest counterexample: {encodeJson t}\n" }
   | none => pure ()
-  if !q.checkCertificateFast r.visitedList then
+  if !q.checkCertificateFastPar r.visitedList then
     return internal "the search's visited set fails its own certificate check"
-  if let some why := m.auditSymmetry c r.visitedList then
+  if let some why := m.auditSymmetryPar c r.visitedList then
     return { ok := false, failureKind := "audit", symmetry := "audited", states := n, transitions := r.transitions,
              text := s!"{name}: FAIL symmetry audit: {why} ({reduced})\n" }
-  let dist := q.settleDistances r.visitedList
+  let dist := q.settleDistancesPar r.visitedList
   let dmap := distMapOf dist
   match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
   | some stuck =>
@@ -2180,7 +2471,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
                  "trace lifted to a run of the unreduced machine)\n" ++
                  s!"shortest trace to the stuck state: {encodeJson t}\n" }
   | none => pure ()
-  if !q.checkSettleCertificateFast r.visitedList dist then
+  if !q.checkSettleCertificateFastPar r.visitedList dist then
     return internal "the ranking fails its own certificate check"
   let audited := "; symmetry audited on every visited state"
   return { ok := true, symmetry := "audited", states := n, transitions := r.transitions,

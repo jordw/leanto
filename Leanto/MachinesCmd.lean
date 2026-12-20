@@ -78,18 +78,30 @@ def loadDefaults (root : FilePath) : IO Defaults := do
   | some text => return parseDefaults text
   | none => return {}
 
-/-- The default job count: the processors reported by the OS, capped at
-4 (each running search holds its visited set in memory). Reading
-`/proc/cpuinfo` is Linux's way; elsewhere, and if that fails, 2. -/
+/-- The total worker budget: `LEANTO_THREADS` in the environment if it
+parses positive (the same reading `Leanto.MachineChunks.parWorkers`
+uses in a child), else the `/proc/cpuinfo` processor count, else 8.
+`--jobs` machines each get `budget / jobs` workers (at least 1), so
+jobs × workers never oversubscribes the machine by construction. -/
+def coreBudget : IO Nat := do
+  match (← IO.getEnv "LEANTO_THREADS").bind Leanto.parParseNat with
+  | some n => if n > 0 then return n
+  | none => pure ()
+  match ← readFile? "/proc/cpuinfo" with
+  | some text =>
+    let c := (text.splitOn "\n").countP (·.startsWith "processor")
+    if c > 0 then return c
+  | none => pure ()
+  return 8
+
+/-- The default job count: the budget, capped at 4 (each running search
+holds its visited set in memory). Reading `/proc/cpuinfo` is Linux's
+way; elsewhere, and if that fails, 2. -/
 def defaultJobs : IO Nat := do
   if let some n := (← IO.getEnv "LEANTO_MACHINES_JOBS").bind String.toNat? then
     if n > 0 then return n
-  match ← readFile? "/proc/cpuinfo" with
-  | some text =>
-    let c := (text.splitOn "processor").length - 1
-    if c > 0 then return min c 4
-  | none => pure ()
-  return 2
+  let b ← coreBudget
+  return if b > 0 then max 1 (min b 4) else 2
 
 /-! ## Discovery -/
 
@@ -197,19 +209,20 @@ structure Running where
 
 /-- Spawn one child for `job`, output to temp files (as `leanto eval`'s
 runner does, so a full pipe cannot deadlock the poll). -/
-def spawnJob (exe : String) (root : FilePath) (job : Job) : IO Running := do
+def spawnJob (exe : String) (root : FilePath) (threads : Nat) (job : Job) : IO Running := do
   let (_, outFile) ← IO.FS.createTempFile
   let (_, errFile) ← IO.FS.createTempFile
   let cmd := [exe, "--root", root.toString, "machines", "--run-one", job.module, job.decl]
   let script := "exec " ++ " ".intercalate (cmd.map Leanto.Scaffold.shQuote) ++
     s!" >{Leanto.Scaffold.shQuote outFile.toString} 2>{Leanto.Scaffold.shQuote errFile.toString}"
-  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script] }
+  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script],
+    env := #[("LEANTO_THREADS", some (toString (max threads 1)))] }
   return { job, outF := outFile, errF := errFile, t0 := ← IO.monoNanosNow,
            poll := child.tryWait, done := child.wait }
 
 /-- Run all `jobs` with at most `parallel` children at once; results in
 job order. -/
-partial def runJobs (exe : String) (root : FilePath) (parallel : Nat) (jobs : List Job) :
+partial def runJobs (exe : String) (root : FilePath) (parallel threads : Nat) (jobs : List Job) :
     IO (List JobResult) := do
   let mut pending := jobs
   let mut running : List Running := []
@@ -219,7 +232,7 @@ partial def runJobs (exe : String) (root : FilePath) (parallel : Nat) (jobs : Li
       match pending with
       | job :: rest =>
         pending := rest
-        running := running ++ [← spawnJob exe root job]
+        running := running ++ [← spawnJob exe root threads job]
       | [] => break
     let mut still : List Running := []
     let mut progressed := false
@@ -293,6 +306,8 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   let parallel ← match jobsOpt, defaults.jobs with
     | some n, _ => pure (max n 1)
     | none, n => if n > 0 then pure n else defaultJobs
+  let budget ← coreBudget
+  let threadsPer := max 1 (budget / max parallel 1)
   let discovered ← discoverModules root
   -- Positional args as modules (expanding folders), else as machine
   -- name filters over the discovered modules.
@@ -337,7 +352,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
     return 1
   let exe := (← IO.appPath).toString
   let t0 ← IO.monoNanosNow
-  let results ← runJobs exe root parallel selJobs
+  let results ← runJobs exe root parallel threadsPer selJobs
   let t1 ← IO.monoNanosNow
   let mut failed := false
   let mut inconclusive := false
@@ -359,7 +374,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   let nExt := results.filter (·.job.tier == "extended") |>.length
   let nMut := results.filter (·.job.mutant.isSome) |>.length
   let sym := results.filter (fun r => !r.symmetry.isEmpty)
-  IO.println s!"leanto machines check: {results.length} machine(s) ({results.length - nExt} routine, {nExt} extended; tier {tierWanted}), {nMut} mutant(s), {max parallel 1} job(s) requested, {formatSecs (t1 - t0)}"
+  IO.println s!"leanto machines check: {results.length} machine(s) ({results.length - nExt} routine, {nExt} extended; tier {tierWanted}), {nMut} mutant(s), {max parallel 1} job(s) requested × {threadsPer} worker(s) each (LEANTO_THREADS budget {budget}), {formatSecs (t1 - t0)}"
   IO.println "results hold only within each machine's stated bounds (bounded model: inputs from the machine's list only; certificates re-checked, searches not proved)"
   if sym.isEmpty then
     IO.println "symmetry: no machine used a symmetry reduction"
