@@ -154,6 +154,7 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
       | .missing => some "no theorem has this spec as its type (or mark the spec @[leanto_unproved])"
       | .sorry => some s!"its proof {s.proof.getD .anonymous} depends on sorryAx"
       | .badAxioms axs => some s!"its proof {s.proof.getD .anonymous} depends on non-standard axioms: {axs.toList}"
+      | .nativeDecide axs => some s!"its proof {s.proof.getD .anonymous} is proved by native_decide (compiler-trusted), not kernel-checked: {axs.toList}"
       | _ => none
     if let some w := why then
       out := { out with problems := out.problems.push s!"{loc}: error: {s.name}: {w}" }

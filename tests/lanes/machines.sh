@@ -24,5 +24,9 @@ step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (
 bash tests/machine/boundmore.sh
 step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"
 bash tests/machine/compiled.sh
+step "machines: stale compiled objects refused, cache keyed on the .olean (tests/machine/compiled-stale.sh)"
+bash tests/machine/compiled-stale.sh
+step "machines: native_decide exemption narrowed to certificates; empty modules noted (tests/machine/check-hardening.sh)"
+bash tests/machine/check-hardening.sh
 step "machines: a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh)"
 bash tests/machine/review.sh
