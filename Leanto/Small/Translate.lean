@@ -1252,6 +1252,12 @@ def smaller (t : Expr) : MetaM Expr := do
     if pf.hasSorry then throwError "not shown smaller:{indentExpr t}"
     return pf
 
+partial def E.dbg : E → String
+  | .var x => x | .lit _ => "lit" | .let_ x a b => s!"(let {x} := {a.dbg}; {b.dbg})"
+  | .con t i es => s!"(con {t}.{i} {es.map E.dbg})" | .field _ i e => s!"(field {i} {e.dbg})"
+  | .call f es => s!"(call {f} {es.map E.dbg})" | .prim o es => s!"(prim {opName o} {es.map E.dbg})"
+  | .case _ s arms => s!"(case {s.dbg} {arms.map fun a => a.2.dbg})" | .host f es => s!"(host {f.dbg} {es.map E.dbg})"
+
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
@@ -1366,7 +1372,10 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     return mkAppN (mkConst ``Ev.call) #[c.o, c.P, ρ, mkStrLit g, mkL (mkConst ``E) (ts.map qE), vs, qNames fn.params,
       qE fn.code, ve, hs, rflOf (mkApp (mkConst ``Option [0]) tArm)
         (mkApp2 (mkConst ``Option.some [0]) tArm (qArm fn.params (qE fn.code))), natRfl xs.length, body]
-  | _, _ => throwError "the code and the term differ at{indentExpr e}"
+  | _, _ =>
+    let tt := match t with | .var x => s!"var {x}" | .lit _ => "lit" | .let_ .. => "let" | .con .. => "con" | .field .. => "field" | .call f _ => s!"call {f}" | .prim .. => "prim" | .case .. => "case" | .host .. => "host"
+    let vt := match v with | .nat _ => "nat" | .str _ => "str" | .int _ => "int" | .let_ .. => "let" | .ctor .. => "ctor" | .prim .. => "prim" | .ite .. => "ite" | .dite .. => "dite" | .cases .. => "cases" | .proj .. => "proj" | .call f _ => s!"call {f}" | .host .. => "host"
+    throwError "the code ({tt}: {t.dbg}) and the term ({vt}) differ at{indentExpr e}"
 
 partial def proveCond (c : PCtx) (ρ : Expr) (s : E) (p inst : Expr) : MetaM Expr := do
   if let some (_, b, tt) := p.eq? then
@@ -1553,9 +1562,10 @@ partial def groupOf (fns : Array Fn) : Fn → List Fn := fun fn =>
 
 /-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
 def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
-  if (← lambdaTelescope fn.lean fun xs _ => xs.anyM isCb) then
-    throwError "{fn.name} takes a function as a parameter: it may recurse on a part of an argument of an inductive type, but not on a size"
-  let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let nx ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let ncb ← lambdaTelescope fn.lean fun xs _ => return (← xs.filterM isCb).size
+  -- the parameters, then for each host function its number and that the oracle agrees with it
+  let n := nx + 2 * ncb
   let mut err := m!"no argument gets smaller"
   let nat := mkConst ``Nat
   let sizes ← sizesOf fn
@@ -1565,24 +1575,27 @@ def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
       let stmt ← statement c fn
       -- `P k`: the statement wherever the size is less than `k`
       let P ← withLocalDeclD `k nat fun k => do
-        forallBoundedTelescope stmt n fun xs b => do
-          mkLambdaFVars #[k] (← mkForallFVars xs (← mkArrow (← mkAppM ``LT.lt #[μ.beta xs, k]) b))
-      let zero ← forallBoundedTelescope stmt n fun xs b => do
-        withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkRawNatLit 0]) fun h => do
-          mkLambdaFVars (xs.push h) (← mkAppOptM ``absurd #[none, some b, some h, some (← mkAppM ``Nat.not_lt_zero #[μ.beta xs])])
+        forallBoundedTelescope stmt n fun all b => do
+          mkLambdaFVars #[k] (← mkForallFVars all (← mkArrow (← mkAppM ``LT.lt #[μ.beta (all.extract 0 nx), k]) b))
+      let zero ← forallBoundedTelescope stmt n fun all b => do
+        withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta (all.extract 0 nx), mkRawNatLit 0]) fun h => do
+          mkLambdaFVars (all.push h) (← mkAppOptM ``absurd #[none, some b, some h, some (← mkAppM ``Nat.not_lt_zero #[μ.beta (all.extract 0 nx)])])
       let succ ← withLocalDeclD `k nat fun k => do
         withLocalDeclD `ih (P.beta #[k]) fun ih => do
-          forallBoundedTelescope stmt n fun xs _ => do
+          forallBoundedTelescope stmt n fun all _ => do
+            let xs := all.extract 0 nx
             withLocalDeclD `h (← mkAppM ``LT.lt #[μ.beta xs, mkApp (mkConst ``Nat.succ) k]) fun h => do
               let ih' ← forallBoundedTelescope stmt n fun ys _ => do
-                withLocalDeclD `h' (← mkAppM ``LT.lt #[μ.beta ys, μ.beta xs]) fun h' => do
+                withLocalDeclD `h' (← mkAppM ``LT.lt #[μ.beta (ys.extract 0 nx), μ.beta xs]) fun h' => do
                   mkLambdaFVars (ys.push h') (mkApp (mkAppN ih ys) (← mkAppM ``Nat.lt_of_lt_of_le #[h', ← mkAppM ``Nat.le_of_lt_succ #[h]]))
+              let c' ← cbsOf c xs (all.extract nx n)
               let pf ← withLetDecl `smaller (← inferType ih') ih' fun i => do
-                mkLetFVars #[i] (← bodyProof { c with thms := c.thms.insert fn.name (.inr [i]) } fn xs)
-              mkLambdaFVars #[k, ih] (← mkLambdaFVars (xs.push h) pf)
+                mkLetFVars #[i] (← bodyProof { c' with thms := c.thms.insert fn.name (.inr [i]) } fn xs)
+              mkLambdaFVars #[k, ih] (← mkLambdaFVars (all.push h) pf)
       let all := fun k => mkAppN (mkConst ``Nat.rec [.zero]) #[P, zero, succ, k]
-      return ← instantiateMVars (← forallBoundedTelescope stmt n fun xs _ => do
-        mkLambdaFVars xs (mkApp (mkAppN (all (mkApp (mkConst ``Nat.succ) (μ.beta xs))) xs) (← mkAppM ``Nat.lt_succ_self #[μ.beta xs])))
+      return ← instantiateMVars (← forallBoundedTelescope stmt n fun al _ => do
+        let xs := al.extract 0 nx
+        mkLambdaFVars al (mkApp (mkAppN (all (mkApp (mkConst ``Nat.succ) (μ.beta xs))) al) (← mkAppM ``Nat.lt_succ_self #[μ.beta xs])))
     catch e => s.restore; err := e.toMessageData
   throwError "{fn.name}: {err}"
 
