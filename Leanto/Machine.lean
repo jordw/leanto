@@ -2037,7 +2037,7 @@ def checkCertificateFastPar [BEq σ] [Hashable σ] (visited : List σ) : Bool :=
     set.contains m.init && parAllTasks (m.certStateOkFast set) (parChunksFor visited)
 
 /-- The chunked settle-certificate check over an explicit chunking. -/
-def checkSettleCertificateFastChunked [BEq σ] [Hashable σ] (visited : List σ)
+def checkSettleCertificateFastChunked [BEq σ] [Hashable σ] (_visited : List σ)
     (dist : List (σ × Nat)) (css : List (List σ)) : Bool :=
   css.all (fun c => c.all (m.settleStepOkFast (distMapOf dist)))
 
@@ -2167,7 +2167,8 @@ def bfsPar [BEq σ] [Hashable σ] : Result σ ι := Id.run do
     frontier := nextArr.toList
   return { visited, visitedList := order.toList, transitions, failure, parent }
 
-\n/-- Check `m` (named `name`): search, re-check the visited set's
+
+/-- Check `m` (named `name`): search, re-check the visited set's
 certificate, then the no-stuck-states ranking. The re-checks use the
 hash-set/hash-map versions (`checkCertificateFast`,
 `checkSettleCertificateFast`), equal to the list versions under a lawful
@@ -2345,7 +2346,7 @@ def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visite
 the first chunk (in order) whose per-state audit finds a violation
 supplies it, exactly `auditSymmetry`'s first violation. -/
 def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
-    (visited : List σ) (css : List (List σ)) : Option String :=
+    (_visited : List σ) (css : List (List σ)) : Option String :=
   match m.auditPrelude c with
   | some why => some why
   | none =>
