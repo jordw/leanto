@@ -27,7 +27,7 @@ if __FILE__ == $PROGRAM_NAME
   puts render_step(H.advance(H::Step::Done.new([5]), 3))
   puts render_step(H.begin_([]))
   puts ns(H.finish(H::Step::Done.new([1, 2])))
-  puts H.encode_trail_nat(t)
+  puts H.encode_trail_of_nat(t)
   puts H.encode_step(H.advance(b, 9))
-  puts H.encode_trail_list_nat(H.rows_of([4, 5]))
+  puts H.encode_trail_of_list_nat(H.rows_of([4, 5]))
 end
