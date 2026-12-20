@@ -178,7 +178,7 @@ The obligations are discharged over the plain machine's visited set
 check of every obligation at every visited state, discharged once by
 `native_decide` (compiler-trusted, like the machine certificates). Every
 reachable state is in that list (`checkCertificate_sound` applied to
-`paxosAgreement_certified`, the plain machine being that machine), so the
+`paxosPlain31_checkCert`), so the
 checks cover every `Good` state; nothing is assumed from the runtime audit.
 
 The unrestricted `Machine.IsSymmetry (canonOf (group cfg31))` is false, and
@@ -305,10 +305,18 @@ theorem reachable_sym31 {s : St} :
   | init => exact Machine.Reachable.init
   | step _ hi hstep ih => exact Machine.Reachable.step ih hi hstep
 
+/-- The plain machine's visited list passes the certificate check
+(`native_decide`, compiler-trusted like every machine certificate here).
+Stated directly as `checkCertificate` (`certified` now uses the hash-set
+variant, whose equality with this check needs the hash instances). -/
+theorem paxosPlain31_checkCert :
+    paxosPlain31.checkCertificate paxosPlain31.bfs.visitedList = true := by
+  native_decide
+
 /-- Every reachable state is in the plain machine's visited list. -/
 theorem mem_visited_of_reachable {s : St} (hs : paxosPlain31.Reachable s) :
     s ∈ paxosPlain31.bfs.visitedList :=
-  (paxosPlain31.checkCertificate_sound paxosAgreement_certified hs).1
+  (paxosPlain31.checkCertificate_sound paxosPlain31_checkCert hs).1
 
 /-- Permuting a reachable state by an acceptor permutation stays reachable
 (induction on reachability, using the checked commutation). -/
