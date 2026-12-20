@@ -52,7 +52,9 @@ if $regen; then
     rm -f "$f"; case "$f" in .lake/*-new/*/*) rm -rf "$(echo "$f" | cut -d/ -f1-3)";; esac
   done
 fi
-(cd dev && lake build 2>&1 | grep -v '^✔') || true
+# lake's own exit status decides: grep -v only trims the ✔ lines (and
+# exits 1 when it prints nothing, which must not count as a failure)
+(cd dev && lake build 2>&1 | { grep -v '^✔' || true; }; exit "${PIPESTATUS[0]}")
 (cd dev && lake build Small > /dev/null)
 # Lean's answers for the language lanes (each compares its generated code
 # with them), computed once here, and again only when what they read changed:
