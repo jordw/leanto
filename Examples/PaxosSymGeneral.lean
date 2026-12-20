@@ -2731,3 +2731,221 @@ theorem lapsesOf_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {j : 
     | exact hc5
     | exact hc6
     | congr 1)
+
+/-! ## The input alphabet -/
+
+def ballotBound (cfg : Cfg) (b : Ballot) : Prop :=
+  b.node < cfg.proposers ∧ 1 ≤ b.round ∧ b.round ≤ cfg.timeouts + 1
+
+def msgAlpha (cfg : Cfg) : Msg → Prop
+  | .prepare b => ballotBound cfg b
+  | .promise b acc => ballotBound cfg b ∧ (acc = none ∨
+      ∃ b' v, acc = some (b', v) ∧ ballotBound cfg b' ∧ ∃ i < cfg.proposers, v = ownValue i)
+  | .nack b q => ballotBound cfg b ∧ ballotBound cfg q
+  | .accept b v => ballotBound cfg b ∧ ∃ i < cfg.proposers, v = ownValue i
+  | .accepted b => ballotBound cfg b
+  | .decided v => ∃ i < cfg.proposers, v = ownValue i
+
+def packetAlpha (cfg : Cfg) (p : Packet) : Prop :=
+  p.src < cfg.nodes ∧ p.dst < cfg.nodes ∧ msgAlpha cfg p.msg
+
+theorem mem_ballots_iff {cfg : Cfg} {b : Ballot} :
+    b ∈ ballots cfg ↔ ballotBound cfg b := by
+  simp only [ballots, List.mem_flatMap, List.mem_map, List.mem_range, ballotBound]
+  constructor
+  · rintro ⟨r, ⟨r0, hr0, rfl⟩, i, hi, rfl⟩
+    exact ⟨hi, by show 1 ≤ r0 + 1; omega, by show r0 + 1 ≤ cfg.timeouts + 1; omega⟩
+  · rintro ⟨hnode, h1, h2⟩
+    exact ⟨b.round, ⟨b.round - 1, by omega, by omega⟩, b.node, hnode, rfl⟩
+
+theorem mem_acceptedReports_iff {cfg : Cfg} {acc : Option (Ballot × Value)} :
+    acc ∈ acceptedReports cfg ↔ acc = none ∨
+      ∃ b' v, acc = some (b', v) ∧ ballotBound cfg b' ∧
+        ∃ i < cfg.proposers, v = ownValue i := by
+  simp only [acceptedReports, List.mem_cons, List.mem_flatMap, List.mem_map, List.mem_range]
+  constructor
+  · rintro (rfl | ⟨b, hb, i, hi, rfl⟩)
+    · exact Or.inl rfl
+    · exact Or.inr ⟨b, ownValue i, rfl, mem_ballots_iff.mp hb, i, hi, rfl⟩
+  · rintro (rfl | ⟨b', v, rfl, hb', i, hi, rfl⟩)
+    · exact Or.inl rfl
+    · exact Or.inr ⟨b', mem_ballots_iff.mpr hb', i, hi, rfl⟩
+
+theorem mem_alphabet_iff {cfg : Cfg} {p : Packet} :
+    p ∈ alphabet cfg ↔ packetAlpha cfg p := by
+  obtain ⟨src, dst, msg⟩ := p
+  simp only [alphabet, List.mem_flatMap, List.mem_map, List.mem_range, List.mem_append,
+    packetAlpha]
+  cases msg with
+  | prepare b =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · obtain ⟨t, ht, hpeq⟩ := h
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', mem_ballots_iff.mp ht⟩
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+    · rintro ⟨hsrc, hdst, hb⟩
+      exact ⟨src, hsrc, dst, hdst,
+        Or.inl (Or.inl (Or.inl (Or.inl (Or.inl ⟨b, mem_ballots_iff.mpr hb, rfl⟩))))⟩
+  | promise b acc =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · simp at h
+      · obtain ⟨t, ht, acc', hacc', hpeq⟩ := h
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', mem_ballots_iff.mp ht, mem_acceptedReports_iff.mp hacc'⟩
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+    · rintro ⟨hsrc, hdst, hb, hacc⟩
+      exact ⟨src, hsrc, dst, hdst, Or.inl (Or.inl (Or.inl (Or.inl (Or.inr
+        ⟨b, mem_ballots_iff.mpr hb, acc, mem_acceptedReports_iff.mpr hacc, rfl⟩))))⟩
+  | nack b q =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · simp at h
+      · simp at h
+      · obtain ⟨t, ht, q', hq', hpeq⟩ := h
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', mem_ballots_iff.mp ht, mem_ballots_iff.mp hq'⟩
+      · simp at h
+      · simp at h
+      · simp at h
+    · rintro ⟨hsrc, hdst, hb, hq⟩
+      exact ⟨src, hsrc, dst, hdst, Or.inl (Or.inl (Or.inl (Or.inr
+        ⟨b, mem_ballots_iff.mpr hb, q, mem_ballots_iff.mpr hq, rfl⟩)))⟩
+  | accept b v =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · simp at h
+      · simp at h
+      · simp at h
+      · obtain ⟨t, ht, w, hw, hpeq⟩ := h
+        obtain ⟨i, hi, hwi⟩ := hw
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', mem_ballots_iff.mp ht, i, hi, hwi.symm⟩
+      · simp at h
+      · simp at h
+    · rintro ⟨hsrc, hdst, hb, i, hi, rfl⟩
+      exact ⟨src, hsrc, dst, hdst, Or.inl (Or.inl (Or.inr
+        ⟨b, mem_ballots_iff.mpr hb, ownValue i, by exact ⟨i, hi, rfl⟩, rfl⟩))⟩
+  | accepted b =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+      · obtain ⟨t, ht, hpeq⟩ := h
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', mem_ballots_iff.mp ht⟩
+      · simp at h
+    · rintro ⟨hsrc, hdst, hb⟩
+      exact ⟨src, hsrc, dst, hdst, Or.inl (Or.inr
+        ⟨b, mem_ballots_iff.mpr hb, rfl⟩)⟩
+  | decided v =>
+    simp only [msgAlpha, ballotBound]
+    constructor
+    · rintro ⟨a, ha, b', hb', ((((h | h) | h) | h) | h) | h⟩
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+      · simp at h
+      · obtain ⟨w, hw, hpeq⟩ := h
+        obtain ⟨i, hi, hwi⟩ := hw
+        simp at hpeq
+        obtain ⟨rfl, rfl, rfl⟩ := hpeq
+        exact ⟨ha, hb', i, hi, hwi.symm⟩
+    · rintro ⟨hsrc, hdst, i, hi, rfl⟩
+      exact ⟨src, hsrc, dst, hdst, Or.inr ⟨ownValue i, by exact ⟨i, hi, rfl⟩, rfl⟩⟩
+
+theorem packetAlpha_packetWF {cfg : Cfg} {p : Packet} (h : packetAlpha cfg p) :
+    packetWF cfg p := by
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨h1, h2, ?_⟩
+  cases p with | mk src dst msg =>
+  cases msg with
+  | prepare b => exact h3.1
+  | promise b acc =>
+    obtain ⟨hb, hacc⟩ := h3
+    refine ⟨hb.1, ?_⟩
+    intro b' v hb'
+    cases hacc with
+    | inl hh =>
+      subst hh
+      simp at hb'
+    | inr hh =>
+      obtain ⟨b0, v0, hh0, hb0, -⟩ := hh
+      rw [hh0] at hb'
+      simp at hb'
+      obtain ⟨rfl, rfl⟩ := hb'
+      exact hb0.1
+  | nack b q => exact ⟨h3.1.1, h3.2.1⟩
+  | accept b v => exact h3.1.1
+  | accepted b => exact h3.1
+  | decided v => trivial
+
+theorem alphabet_packetWF {cfg : Cfg} {p : Packet} (hp : p ∈ alphabet cfg) :
+    packetWF cfg p :=
+  packetAlpha_packetWF (mem_alphabet_iff.mp hp)
+
+theorem alphabet_mapPacket {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {p : Packet} (hp : p ∈ alphabet cfg) : mapPacket π p ∈ alphabet cfg := by
+  rw [mem_alphabet_iff] at hp ⊢
+  obtain ⟨hsrc, hdst, hmsg⟩ := hp
+  refine ⟨hπ.img_lt hsrc, hπ.img_lt hdst, ?_⟩
+  cases p with | mk src dst msg =>
+  cases msg with
+  | prepare b =>
+    obtain ⟨hb, hb1, hb2⟩ := hmsg
+    simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, msgAlpha, ballotBound]
+    exact ⟨hb, hb1, hb2⟩
+  | promise b acc =>
+    obtain ⟨⟨hb, hb1, hb2⟩, hacc⟩ := hmsg
+    cases acc with
+    | none =>
+      simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, mapAcc, msgAlpha, ballotBound]
+      exact ⟨⟨hb, hb1, hb2⟩, Or.inl trivial⟩
+    | some a =>
+      obtain ⟨b', v⟩ := a
+      cases hacc with
+      | inl hh => simp at hh
+      | inr hh =>
+        obtain ⟨b0, v0, hh0, hb0, hv0⟩ := hh
+        simp at hh0
+        obtain ⟨rfl, rfl⟩ := hh0
+        have hb'P : b'.node < cfg.proposers := hb0.1
+        simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, mapAcc,
+          mapBallot_fix hπ hb'P, msgAlpha, ballotBound]
+        exact ⟨⟨hb, hb1, hb2⟩, Or.inr ⟨b', v, rfl, hb0, hv0⟩⟩
+  | nack b q =>
+    obtain ⟨⟨hb, hb1, hb2⟩, ⟨hq, hq1, hq2⟩⟩ := hmsg
+    simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, mapBallot_fix hπ hq, msgAlpha,
+      ballotBound]
+    exact ⟨⟨hb, hb1, hb2⟩, ⟨hq, hq1, hq2⟩⟩
+  | accept b v =>
+    obtain ⟨⟨hb, hb1, hb2⟩, hv⟩ := hmsg
+    simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, msgAlpha, ballotBound]
+    exact ⟨⟨hb, hb1, hb2⟩, hv⟩
+  | accepted b =>
+    obtain ⟨hb, hb1, hb2⟩ := hmsg
+    simp only [mapPacket, mapMsg, mapBallot_fix hπ hb, msgAlpha, ballotBound]
+    exact ⟨hb, hb1, hb2⟩
+  | decided v =>
+    exact hmsg
