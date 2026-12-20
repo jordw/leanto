@@ -2145,3 +2145,309 @@ theorem step_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {j : Nat}
         simp [Examples.Paxos.step]
       rw [h1, h2]
       exact ⟨(mapNode_chosen_done).symm, List.Perm.refl _⟩
+
+/-- A protocol step on a well-formed node stays well-formed, and every
+packet it sends is within bounds carrying proposer ballots. -/
+theorem step_nodeWF {cfg : Cfg} {j : Nat} (hj : j < cfg.nodes) {n : Node}
+    (hwf : nodeWF cfg j n) {e : Event}
+    (he : ∀ p, e = .recv p → packetWF cfg p)
+    (hpropEv : ∀ v, e = .propose v → j < cfg.proposers) :
+    nodeWF cfg j (step n e).1 ∧ ∀ q ∈ (step n e).2, packetWF cfg q := by
+  have hwf2 := hwf
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, hphase⟩ := hwf
+  have hidN : n.id < cfg.nodes := by rw [hid]; exact hj
+  have hpeersN : ∀ d ∈ n.peers, d < cfg.nodes := by
+    intro d hd
+    rw [hpeers] at hd
+    exact List.mem_range.1 hd
+  cases e with
+  | propose v =>
+    have hjP : j < cfg.proposers := hpropEv v rfl
+    cases hch : n.chosen with
+    | some c =>
+      have h1 : step n (.propose v) = (n, []) := by simp [Examples.Paxos.step, hch]
+      rw [h1]
+      refine ⟨hwf2, ?_⟩
+      intro q hq
+      simp at hq
+    | none =>
+      have h1 : step n (.propose v) = startRound { n with proposal := some v } := by
+        simp [Examples.Paxos.step, hch]
+      rw [h1]
+      apply startRound_nodeWF hj
+      refine ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, ?_, fun _ => by simp⟩
+      intro _
+      show n.id < cfg.proposers
+      rw [hid]
+      exact hjP
+  | timeout =>
+    cases hph : n.phase with
+    | idle =>
+      have h1 : step n .timeout = (n, []) := by simp [Examples.Paxos.step, hph]
+      rw [h1]
+      refine ⟨hwf2, ?_⟩
+      intro q hq
+      simp at hq
+    | preparing =>
+      have h1 : step n .timeout = startRound n := by simp [Examples.Paxos.step, hph]
+      rw [h1]
+      exact startRound_nodeWF hj hwf2
+    | accepting v =>
+      have h1 : step n .timeout = startRound n := by simp [Examples.Paxos.step, hph]
+      rw [h1]
+      exact startRound_nodeWF hj hwf2
+    | done =>
+      have h1 : step n .timeout = (n, []) := by simp [Examples.Paxos.step, hph]
+      rw [h1]
+      refine ⟨hwf2, ?_⟩
+      intro q hq
+      simp at hq
+  | recv p =>
+    have hpWF : packetWF cfg p := he p rfl
+    obtain ⟨hpsrc, hpdst, hpmsg⟩ := hpWF
+    obtain ⟨src, dst, msg⟩ := p
+    cases msg with
+    | prepare b =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hpromised : n.promised with
+      | none =>
+        have h1 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+            ({ n with promised := some b }, reply n src (.promise b n.accepted)) := by
+          simp [Examples.Paxos.step, onPrepare, hpromised]
+        rw [h1]
+        refine ⟨?_, ?_⟩
+        · refine ⟨hid, hpeers, hbal, ?_, hacc, hpromises, hacks, hprop, hphase⟩
+          intro b0 hb0
+          have hb1 : b = b0 := Option.some.inj hb0
+          subst hb1
+          exact hb
+        · exact reply_packetWF hidN hpsrc ⟨hb, hacc⟩
+      | some pr =>
+        have hprP : pr.node < cfg.proposers := hprom pr hpromised
+        by_cases hlt : pr.lt b = true
+        · have h1 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+              ({ n with promised := some b }, reply n src (.promise b n.accepted)) := by
+            simp [Examples.Paxos.step, onPrepare, hpromised, hlt]
+          rw [h1]
+          refine ⟨?_, ?_⟩
+          · refine ⟨hid, hpeers, hbal, ?_, hacc, hpromises, hacks, hprop, hphase⟩
+            intro b0 hb0
+            have hb1 : b = b0 := Option.some.inj hb0
+            subst hb1
+            exact hb
+          · exact reply_packetWF hidN hpsrc ⟨hb, hacc⟩
+        · have hltF : pr.lt b = false := by
+            cases hh : pr.lt b with
+            | false => rfl
+            | true => exact absurd hh hlt
+          have h1 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+              (n, reply n src (.nack b pr)) := by
+            simp [Examples.Paxos.step, onPrepare, hpromised, hltF]
+          rw [h1]
+          refine ⟨hwf2, ?_⟩
+          exact reply_packetWF hidN hpsrc ⟨hb, hprP⟩
+    | promise b acc =>
+      obtain ⟨hb, haccP⟩ := hpmsg
+      by_cases hc : (n.phase != .preparing || !(b == n.ballot) ||
+          n.promises.any (fun e => e.1 == src)) = true
+      · have h1 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onPromise, hc]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+      · have hcF : (n.phase != .preparing || !(b == n.ballot) ||
+            n.promises.any (fun e => e.1 == src)) = false := by
+          cases hh : (n.phase != .preparing || !(b == n.ballot) ||
+              n.promises.any (fun e => e.1 == src)) with
+          | false => rfl
+          | true => exact absurd hh hc
+        have hpromises' : ∀ e ∈ (src, acc) :: n.promises, e.1 < cfg.nodes ∧
+            ∀ b0 v, e.2 = some (b0, v) → b0.node < cfg.proposers := by
+          intro e he
+          cases List.mem_cons.1 he with
+          | inl hh =>
+            subst hh
+            exact ⟨hpsrc, haccP⟩
+          | inr hh => exact hpromises e hh
+        by_cases hlen : ((src, acc) :: n.promises).length < quorum n
+        · have hlenO : n.promises.length + 1 < quorum n := hlen
+          have h1 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) =
+              ({ n with promises := (src, acc) :: n.promises }, []) := by
+            simp [Examples.Paxos.step, onPromise, hcF, hlenO]
+          rw [h1]
+          refine ⟨?_, ?_⟩
+          · exact ⟨hid, hpeers, hbal, hprom, hacc, hpromises', hacks, hprop, hphase⟩
+          · intro q hq
+            simp at hq
+        · have hlenO : ¬ n.promises.length + 1 < quorum n := hlen
+          have hphases : n.phase = .preparing := by
+            by_cases hh : n.phase = .preparing
+            · exact hh
+            · exfalso
+              apply hc
+              simp [hh]
+          have h1 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) = ({ n with promises := (src, acc) :: n.promises, phase := .accepting (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)) }, broadcast n (.accept b (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)))) := by
+            simp [Examples.Paxos.step, onPromise, hcF, hlenO]
+          rw [h1]
+          refine ⟨?_, ?_⟩
+          · refine ⟨hid, hpeers, hbal, hprom, hacc, hpromises', hacks, hprop, ?_⟩
+            intro _
+            exact hphase (Or.inl hphases)
+          · exact broadcast_packetWF hidN hpeersN hb
+    | nack b pr =>
+      obtain ⟨hb, hprP⟩ := hpmsg
+      by_cases hbEq : (b == n.ballot) = true
+      · have h1 : step n (.recv ⟨src, dst, Msg.nack b pr⟩) =
+            ({ n with maxRound := max n.maxRound pr.round }, []) := by
+          simp [Examples.Paxos.step, onNack, hbEq]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+      · have hbEqF : (b == n.ballot) = false := by
+          cases hh : (b == n.ballot) with
+          | false => rfl
+          | true => exact absurd hh hbEq
+        have h1 : step n (.recv ⟨src, dst, Msg.nack b pr⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onNack, hbEqF]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+    | accept b v =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hpromised : n.promised with
+      | none =>
+        have h1 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+            ({ n with promised := some b, accepted := some (b, v) },
+              reply n src (.accepted b)) := by
+          simp [Examples.Paxos.step, onAccept, hpromised]
+        rw [h1]
+        refine ⟨?_, ?_⟩
+        · refine ⟨hid, hpeers, hbal, ?_, ?_, hpromises, hacks, hprop, hphase⟩
+          · intro b0 hb0
+            have hb1 : b = b0 := Option.some.inj hb0
+            subst hb1
+            exact hb
+          · intro b0 v0 hb0
+            simp at hb0
+            obtain ⟨rfl, rfl⟩ := hb0
+            exact hb
+        · exact reply_packetWF hidN hpsrc hb
+      | some pr =>
+        have hprP : pr.node < cfg.proposers := hprom pr hpromised
+        by_cases hok : pr.le b = true
+        · have h1 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+              ({ n with promised := some b, accepted := some (b, v) },
+                reply n src (.accepted b)) := by
+            simp [Examples.Paxos.step, onAccept, hpromised, hok]
+          rw [h1]
+          refine ⟨?_, ?_⟩
+          · refine ⟨hid, hpeers, hbal, ?_, ?_, hpromises, hacks, hprop, hphase⟩
+            · intro b0 hb0
+              have hb1 : b = b0 := Option.some.inj hb0
+              subst hb1
+              exact hb
+            · intro b0 v0 hb0
+              simp at hb0
+              obtain ⟨rfl, rfl⟩ := hb0
+              exact hb
+          · exact reply_packetWF hidN hpsrc hb
+        · have hokF : pr.le b = false := by
+            cases hh : pr.le b with
+            | false => rfl
+            | true => exact absurd hh hok
+          have h1 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+              (n, reply n src (.nack b pr)) := by
+            simp [Examples.Paxos.step, onAccept, hpromised, hokF]
+          rw [h1]
+          refine ⟨hwf2, ?_⟩
+          exact reply_packetWF hidN hpsrc ⟨hb, hprP⟩
+    | accepted b =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hph : n.phase with
+      | accepting v =>
+        by_cases hc : (!(b == n.ballot) || n.acks.contains src) = true
+        · have hcN : ¬b = n.ballot ∨ src ∈ n.acks := by
+            simpa [beq_iff_eq, List.contains_iff_mem] using hc
+          have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+            simp [Examples.Paxos.step, onAccepted, hcN, hph]
+          rw [h1]
+          refine ⟨hwf2, ?_⟩
+          intro q hq
+          simp at hq
+        · have hcF : (!(b == n.ballot) || n.acks.contains src) = false := by
+            cases hh : (!(b == n.ballot) || n.acks.contains src) with
+            | false => rfl
+            | true => exact absurd hh hc
+          have hcN' : ¬(¬b = n.ballot ∨ src ∈ n.acks) := by
+            intro hcond
+            apply hc
+            simpa [beq_iff_eq, List.contains_iff_mem] using hcond
+          have hacks' : ∀ a ∈ src :: n.acks, a < cfg.nodes := by
+            intro a ha
+            cases List.mem_cons.1 ha with
+            | inl hh =>
+              subst hh
+              exact hpsrc
+            | inr hh => exact hacks a hh
+          by_cases hlen : (src :: n.acks).length < quorum n
+          · have hlenO : n.acks.length + 1 < quorum n := hlen
+            have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) =
+                ({ n with acks := src :: n.acks }, []) := by
+              simp [Examples.Paxos.step, onAccepted, hcF, hcN', hph, hlenO]
+            rw [h1]
+            refine ⟨?_, ?_⟩
+            · exact ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks', hprop, hphase⟩
+            · intro q hq
+              simp at hq
+          · have hlenO : ¬ n.acks.length + 1 < quorum n := hlen
+            have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = ({ n with acks := src :: n.acks, phase := .done, chosen := some v }, broadcast n (.decided v)) := by
+              simp [Examples.Paxos.step, onAccepted, hcF, hcN', hph, hlenO]
+            rw [h1]
+            refine ⟨?_, ?_⟩
+            · refine ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks', hprop, ?_⟩
+              intro hh
+              cases hh with
+              | inl hh => simp at hh
+              | inr hh =>
+                obtain ⟨w, hw⟩ := hh
+                simp at hw
+            · exact broadcast_packetWF hidN hpeersN trivial
+      | idle =>
+        have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+      | preparing =>
+        have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+      | done =>
+        have h1 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1]
+        refine ⟨hwf2, ?_⟩
+        intro q hq
+        simp at hq
+    | decided v =>
+      have h1 : step n (.recv ⟨src, dst, Msg.decided v⟩) =
+          ({ n with chosen := some v, phase := .done }, []) := by
+        simp [Examples.Paxos.step]
+      rw [h1]
+      refine ⟨?_, ?_⟩
+      · refine ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, ?_⟩
+        intro hh
+        cases hh with
+        | inl hh => simp at hh
+        | inr hh =>
+          obtain ⟨w, hw⟩ := hh
+          simp at hw
+      · intro q hq
+        simp at hq
