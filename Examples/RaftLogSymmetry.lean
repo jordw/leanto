@@ -4657,11 +4657,11 @@ theorem prefBoolLog : PrefLog eBoolLog := by
 
 theorem prefEntryLog : PrefLog eEntryLog := by
   intro a b r s h
-  obtain ⟨at, ac⟩ := a
-  obtain ⟨bt, bc⟩ := b
+  obtain ⟨aet, ac⟩ := a
+  obtain ⟨bet, bc⟩ := b
   simp only [eEntryLog, List.cons_append, List.cons.injEq, true_and] at h
-  obtain ⟨hterm, hcmd⟩ := prefStrLog ac bc r s h.2
-  simp [h.1, hcmd]
+  obtain ⟨hcmd, hrest⟩ := prefStrLog ac bc r s h.2
+  simp [h.1, hcmd, hrest]
 
 theorem prefRoleLog : PrefLog eRoleLog := by
   intro a b r s h
@@ -4672,7 +4672,8 @@ theorem prefMsgLog : PrefLog eMsgLog := by
   cases a with
   | requestVote t1 li1 lt1 =>
     cases b with
-    | requestVote t2 li2 lt2 => simp [eMsgLog] at h ⊢; exact h
+    | requestVote t2 li2 lt2 =>
+      simp [eMsgLog] at h ⊢; exact ⟨⟨h.1, h.2.1, h.2.2.1⟩, h.2.2.2⟩
     | _ => simp [eMsgLog] at h
   | vote t1 g1 =>
     cases b with
@@ -4695,7 +4696,7 @@ theorem prefMsgLog : PrefLog eMsgLog := by
   | appendReply t1 s1 i1 =>
     cases b with
     | appendReply t2 s2 i2 =>
-      cases s1 <;> cases s2 <;> simp [eMsgLog] at h ⊢ <;> exact h
+      cases s1 <;> cases s2 <;> simp [eMsgLog] at h ⊢ <;> exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
     | _ => simp [eMsgLog] at h
 
 theorem prefPacketLog : PrefLog ePacketLog := by
@@ -4728,7 +4729,7 @@ theorem prefNodeLog : PrefLog eNodeLog := by
   obtain ⟨h11, h⟩ := prefListLog (prefOptLog prefNatLog) anext bnext _ _ h
   obtain ⟨h12, h13⟩ := prefListLog (prefOptLog prefNatLog) amatch bmatch r s h
   have hlog : alog = blog := Array.toList_inj.1 h5
-  simp [h1, h2, h3, h4, hlog, h6, h7, h8, h9, h10, h11, h12]
+  simp [h1, h2, h3, h4, hlog, h6, h7, h8, h9, h10, h11, h12, h13]
 
 /-- `keyLog` is injective on every state: the chained prefix-free field
 encodings decode uniquely, fingerprints included. -/
