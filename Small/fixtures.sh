@@ -114,9 +114,9 @@ grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.RefusedCallbacks --to ts --out "$out/gen/refused-callbacks" > "$out/refused-callbacks.log" 2>&1); then
   echo "refused-callbacks: gen accepted a stored or partly applied callback"; exit 1
 fi
-grep -q "may only be called on its arguments, not stored in a value" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
-grep -q "a callback may only be called on all of its arguments" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
-grep -c "a callback may only be called on all of its arguments" "$out/refused-callbacks.log" | grep -q '^2$' || { cat "$out/refused-callbacks.log"; exit 1; }
+grep -q "RefusedCallbacks.stored: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+grep -q "RefusedCallbacks.storedOpt: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+grep -q "applies it to only some of its arguments: a callback may only be called on all of its arguments" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
 # recursion where the function argument changes between calls has no finite
 # specialisation: refused, by name, rather than specialised forever
 (cd "$root/dev" && lake build -q Small.Fixtures.HigherOrderRefused) || exit 1
