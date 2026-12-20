@@ -1,0 +1,10 @@
+{
+  // The billing app's generated TypeScript (.lake/pagesgen/billing/ts, `leanto gen Billing --to ts` in apps/billing)
+  // as one AMD file; demo/build inlines it into pages at /*BUNDLE:billing*/.
+  "compilerOptions": {
+    "target": "es2022", "module": "amd", "outFile": "../.lake/demo/billing.amd.js",
+    "rewriteRelativeImportExtensions": true, "strict": true, "exactOptionalPropertyTypes": true, "skipLibCheck": true,
+    "rootDir": "../.lake/pagesgen/billing/ts", "types": []
+  },
+  "files": ["../.lake/pagesgen/billing/ts/Billing.ts"]
+}

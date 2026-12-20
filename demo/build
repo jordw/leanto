@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Build the demo site: every page in demo/<name>/page.html, with the
+# generated TypeScript of all examples (.lake/pagesgen/ts, compiled to one AMD
+# file by demo/tsconfig.json) and of apps/billing (.lake/pagesgen/billing/ts,
+# demo/tsconfig.billing.json) and a tiny loader inlined, so each page is a
+# single self-contained file. Usage: demo/build [<out dir>] (default
+# .lake/site). TSC overrides the compiler (default: tsc, else tsc in the dev
+# image). The generated code is not committed: tests/lanes/site.sh writes it
+# (`leanto gen Examples.<Name> --to ts --out ../.lake/pagesgen/ts` in dev/,
+# `leanto gen Billing --to ts --out ../../.lake/pagesgen/billing/ts` in
+# apps/billing).
+set -euo pipefail
+py="$(command -v python3 || command -v python)"   # the dev image has `python`
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="${1:-$root/.lake/site}"
+cd "$root"
+tsc="${TSC:-$(command -v tsc >/dev/null && echo tsc || echo bin/dev tsc)}"
+$tsc -p demo/tsconfig.json
+$tsc -p demo/tsconfig.billing.json
+"$py" - "$root" "$out" <<'PY'
+import sys, os, pathlib, re, html
+root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+# The site's pages, in nav order: (file name, nav title). Each is
+# demo/<name>/page.html, except the index.
+PAGES = [("index", "All demos"), ("billing", "Billing app"), ("raft", "Raft"), ("paxos", "Paxos"), ("orset", "OR-Set"),
+         ("flags", "Feature flags"), ("money", "Money"), ("validators", "Luhn & IBAN"),
+         ("semver", "Semver")]
+demo = root / "demo"
+loader = (demo / "loader.js").read_text()
+bundle = (root / ".lake/demo/examples.amd.js").read_text()
+billing = (root / ".lake/demo/billing.amd.js").read_text()
+common = (demo / "common.css").read_text()
+version = re.search(r'^version = "([^"]+)"', (root / "lakefile.toml").read_text(), re.M).group(1)
+lean = (root / "lean-toolchain").read_text().strip().split(":")[-1]
+assert "</script" not in bundle + billing + loader
+out.mkdir(parents=True, exist_ok=True)
+found = {p.parent.name for p in demo.glob("*/page.html")} | ({"index"} if (demo / "index.html").exists() else set())
+missing = {n for n, _ in PAGES} - found
+extra = found - {n for n, _ in PAGES}
+assert not extra, f"pages not listed in demo/build PAGES: {sorted(extra)}"
+# DEMO_PARTIAL=1 builds the pages that exist (while writing a new one).
+assert not missing or os.environ.get("DEMO_PARTIAL"), f"missing pages: {sorted(missing)}"
+
+def nav(current):
+    links = [f'<a class="home" href="index.html">leanto</a>'] + [
+        f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
+        for n, t in PAGES[1:]]
+    return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
+
+def source(m):
+    # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
+    # (from the first line matching the regex START through the first match of
+    # END after it, in the text from START on, with ^ and $ at each line): the file itself, escaped, so an excerpt on
+    # the site is always what is in the repo or in the generated code. A
+    # pattern that matches nothing fails the build, so an excerpt cannot
+    # silently drift off what it shows (line numbers were exactly that).
+    path, rng, start, end = m.group(1), m.group(2), m.group(3), m.group(4)
+    lines = (root / path).read_text().splitlines()
+    if rng:
+        a, b = map(int, rng.split("-")); lines = lines[a - 1:b]
+    elif start:
+        i = next((k for k, l in enumerate(lines) if re.search(start, l)), None)
+        assert i is not None, f"{path}: no line matches {start!r}"
+        rest = "\n".join(lines[i:])
+        e = re.search(end, rest, re.M)
+        assert e, f"{path}: nothing matches {end!r} after line {i + 1}"
+        stop = rest.find("\n", e.end())   # through the end of the line it ends on
+        lines = (rest if stop < 0 else rest[:stop]).split("\n")
+    return html.escape("\n".join(lines).strip("\n"))
+
+for name, _ in PAGES:
+    if name in missing: continue
+    src = demo / ("index.html" if name == "index" else f"{name}/page.html")
+    page = src.read_text()
+    page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
+    assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
+    page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
+    page = page.replace("<!--NAV-->", nav(name)).replace("/*COMMON*/", common)
+    page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
+    if not page.lstrip().lower().startswith("<!doctype"):
+        page = ('<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + page)
+    (out / f"{name}.html").write_text(page)
+    print(f"wrote {out / (name + '.html')} ({len(page) // 1024} KB)")
+PY
