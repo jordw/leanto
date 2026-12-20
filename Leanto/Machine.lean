@@ -97,6 +97,12 @@ structure Liveness (σ : Type) where
   goal : σ → Bool
   trigger : Option (σ → Bool) := none
 
+/-- One symmetry (e.g. a permutation of interchangeable nodes), as the maps
+it induces on states and on inputs. Only used by `Machine.symAudit`. -/
+structure SymAction (σ ι : Type) where
+  state : σ → σ
+  input : ι → ι
+
 /-- A TLA+-style state machine over states `σ` and inputs `ι`, bounded to
 `inputs`. `step s i = none` means input `i` is not enabled in `s`. -/
 structure Machine (σ ι : Type) where
@@ -120,6 +126,26 @@ structure Machine (σ ι : Type) where
   `leanto check` exits 3. Defaulted to `fun _ => false`, so machines that
   do not set it behave exactly as before. -/
   atBound : σ → Bool := fun _ => false
+  /-- Optional symmetry reduction: a canonical representative of each state's
+  orbit under the machine's symmetries (e.g. node permutations). With it,
+  `leanto check` searches the quotient (`Machine.quotientBy`): states are
+  deduplicated by `canon`, so a class of symmetric states is visited once.
+  What `canon` must satisfy for the result to be about the whole machine is
+  `Machine.IsSymmetry` (invariants and `settled` symmetric, the step
+  commuting with the symmetry); the lifting theorems are
+  `Machine.invariant_of_symmetric_certificate` and
+  `Machine.reachesSettled_of_symmetric_certificates`. `none` (the default):
+  no reduction, the machine behaves and prints exactly as before. Liveness
+  (`fair`/`live`) is refused for a machine that declares it. -/
+  canon : Option (σ → σ) := none
+  /-- Optional audit of the symmetry: the maps of the symmetries `canon` is
+  the orbit representative for (all of the group's, closed under inverse).
+  Inputs are compared by their JSON.
+  `leanto check` verifies on every visited state and input that each one
+  commutes with the step, preserves the invariants and `settled`, and
+  that `canon` is unchanged by it. This is a runtime sanity check of the
+  `IsSymmetry` obligations on the visited states, not part of the theorem. -/
+  symAudit : List (SymAction σ ι) := []
 
 namespace Machine
 
@@ -434,6 +460,162 @@ theorem invariant_of_complete [BEq σ] [LawfulBEq σ] [Hashable σ]
     ∀ {s : σ}, m.ReachableAny s → m.AllInvariants s :=
   fun hr => m.invariant_of_certified h (m.reachable_of_any hc hr)
 
+
+/-! ## Symmetry reduction: the quotient machine and its lifting theorems
+
+A machine may declare `canon`, a canonical representative per class of
+symmetric states. The search then runs on the *quotient machine*
+`quotientBy canon`: its initial state is `canon init`, its step is
+`canon ∘ step`. Nothing here is proved about the search; the certificate
+checks of the quotient are the ones above, and the theorems below lift their
+verdicts to the original machine under `IsSymmetry`, whose fields are the
+obligations of the declaration (never checked by leanto itself, only
+sanity-audited, see `symAudit`). -/
+
+/-- The machine over canonical representatives: `canon` applied to the
+initial state and after every step. Same inputs, invariants and `settled`;
+no liveness, no further reduction. -/
+def quotientBy (c : σ → σ) : Machine σ ι :=
+  { m with init := c m.init, step := fun s i => (m.step s i).map c,
+           fair := [], live := [], canon := none, symAudit := [] }
+
+/-- What a declared `canon` (here `c`) must satisfy. `rel s t` says `t` is
+a symmetric image of `s` (an equivalence, `rel_symm` aside). `c` picks the
+same representative for related states and a related one for each state;
+invariants and `settled` do not tell related states apart; and the step
+is simulated across related states (for permutations of nodes: the step at
+a permuted state on the permuted input is the permuted step). -/
+structure IsSymmetry (c : σ → σ) where
+  rel : σ → σ → Prop
+  rel_symm : ∀ {s t}, rel s t → rel t s
+  canon_rel : ∀ s, rel s (c s)
+  canon_eq : ∀ {s t}, rel s t → c s = c t
+  inv_iff : ∀ {s t}, rel s t → (m.AllInvariants s ↔ m.AllInvariants t)
+  settled_eq : ∀ {s t}, rel s t → m.settled s = m.settled t
+  sim : ∀ {s t s' i}, rel s t → i ∈ m.inputs → m.step s i = some s' →
+    ∃ j, j ∈ m.inputs ∧ ∃ t', m.step t j = some t' ∧ rel s' t'
+
+/-- The usual way to get `IsSymmetry`: a group of symmetries acting on states
+and inputs (`act`, `actI`; `inv g` the inverse of `g`), under which the inputs
+list, the invariants and `settled` are closed, the step commutes, and `c`
+picks a point of each orbit, the same one for every point of it. -/
+structure GroupSymmetry (c : σ → σ) where
+  G : Type
+  act : G → σ → σ
+  actI : G → ι → ι
+  inv : G → G
+  inv_act : ∀ g s, act (inv g) (act g s) = s
+  inputs_closed : ∀ g i, i ∈ m.inputs → actI g i ∈ m.inputs
+  step_comm : ∀ g s i, m.step (act g s) (actI g i) = (m.step s i).map (act g)
+  invariants_symm : ∀ g s, m.AllInvariants (act g s) ↔ m.AllInvariants s
+  settled_symm : ∀ g s, m.settled (act g s) = m.settled s
+  canon_orbit : ∀ s, ∃ g, c s = act g s
+  canon_inv : ∀ g s, c (act g s) = c s
+
+/-- A group symmetry is a symmetry (`rel s t`: `t` is `s` acted on by some `g`). -/
+def GroupSymmetry.isSymmetry {c : σ → σ} (S : m.GroupSymmetry c) : m.IsSymmetry c where
+  rel s t := ∃ g, t = S.act g s
+  rel_symm := by
+    rintro s t ⟨g, rfl⟩
+    exact ⟨S.inv g, (S.inv_act g s).symm⟩
+  canon_rel s := S.canon_orbit s
+  canon_eq := by
+    rintro s t ⟨g, rfl⟩
+    exact (S.canon_inv g s).symm
+  inv_iff := by
+    rintro s t ⟨g, rfl⟩
+    exact (S.invariants_symm g s).symm
+  settled_eq := by
+    rintro s t ⟨g, rfl⟩
+    exact (S.settled_symm g s).symm
+  sim := by
+    rintro s t s' i ⟨g, rfl⟩ hi hstep
+    refine ⟨S.actI g i, S.inputs_closed g i hi, S.act g s', ?_, g, rfl⟩
+    rw [S.step_comm, hstep]; rfl
+
+/-- Every reachable state's canonical form is reachable in the quotient. -/
+theorem reachable_canon {c : σ → σ} (S : m.IsSymmetry c) :
+    ∀ {s : σ}, m.Reachable s → (m.quotientBy c).Reachable (c s) := by
+  intro s hr
+  induction hr with
+  | init => exact Reachable.init
+  | @step s s' i _ hi hstep ih =>
+    obtain ⟨j, hj, t', ht', hrel⟩ := S.sim (S.canon_rel s) hi hstep
+    rw [S.canon_eq hrel]
+    exact Reachable.step ih hj (by simp [quotientBy, ht'])
+
+/-- The lifting theorem for invariants. If the quotient machine's visited
+set passes the certificate check, then for every reachable state of the
+*original* machine: its canonical form is in the visited set, and every
+invariant holds of it. -/
+theorem invariant_of_symmetric_certificate [BEq σ] [LawfulBEq σ] {c : σ → σ}
+    (S : m.IsSymmetry c) {visited : List σ}
+    (h : (m.quotientBy c).checkCertificate visited = true) :
+    ∀ {s : σ}, m.Reachable s → c s ∈ visited ∧ m.AllInvariants s := by
+  intro s hr
+  have h1 := (m.quotientBy c).checkCertificate_sound h (m.reachable_canon S hr)
+  exact ⟨h1.1, (S.inv_iff (S.canon_rel s)).mpr h1.2⟩
+
+/-- A settled state reachable in the quotient from `x` is reachable in the
+original machine from every state related to `x`. -/
+theorem reachesSettled_of_quotient {c : σ → σ} (S : m.IsSymmetry c) {x u : σ}
+    (h : (m.quotientBy c).StepsTo x u) (hu : m.settled u = true) :
+    ∀ {s : σ}, S.rel s x → m.ReachesSettled s := by
+  induction h with
+  | refl =>
+    intro s hs
+    exact ⟨s, StepsTo.refl, by rw [S.settled_eq hs]; exact hu⟩
+  | @step x x' u i hi hstep _ ih =>
+    intro s hs
+    have hstep' : (m.step x i).map c = some x' := hstep
+    cases hy : m.step x i with
+    | none => simp [hy] at hstep'
+    | some y =>
+      rw [hy] at hstep'
+      have hx' : c y = x' := Option.some.inj hstep'
+      obtain ⟨j, hj, t', ht', hrel⟩ := S.sim (S.rel_symm hs) hi hy
+      have : S.rel t' x' := by rw [← hx', S.canon_eq hrel]; exact S.canon_rel t'
+      obtain ⟨w, hw, hws⟩ := ih hu this
+      exact ⟨w, StepsTo.step hj ht' hw, hws⟩
+
+/-- The lifting theorem for "no stuck states": from the two certificates of
+the quotient, a settled state is reachable from every reachable state of the
+original machine. -/
+theorem reachesSettled_of_symmetric_certificates [BEq σ] [LawfulBEq σ] {c : σ → σ}
+    (S : m.IsSymmetry c) {visited : List σ} {dist : List (σ × Nat)}
+    (hcert : (m.quotientBy c).checkCertificate visited = true)
+    (hsettle : (m.quotientBy c).checkSettleCertificate visited dist = true) :
+    ∀ {s : σ}, m.Reachable s → m.ReachesSettled s := by
+  intro s hr
+  obtain ⟨u, hsteps, hu⟩ :=
+    (m.quotientBy c).settled_of_certificates hcert hsettle (m.reachable_canon S hr)
+  exact m.reachesSettled_of_quotient S hsteps hu (S.canon_rel s)
+
+/-- What the symmetry-reduced certificate proves, in one statement: if the
+visited set passes the quotient's certificate and `canon` is a symmetry,
+every reachable state of the original machine has its canonical form
+visited, satisfies every invariant, and reaches a settled state (given the
+ranking certificate). -/
+theorem symmetric_certificate_sound [BEq σ] [LawfulBEq σ] {c : σ → σ}
+    (S : m.IsSymmetry c) {visited : List σ} {dist : List (σ × Nat)}
+    (hcert : (m.quotientBy c).checkCertificate visited = true)
+    (hsettle : (m.quotientBy c).checkSettleCertificate visited dist = true) :
+    ∀ {s : σ}, m.Reachable s →
+      c s ∈ visited ∧ m.AllInvariants s ∧ m.ReachesSettled s :=
+  fun hr => ⟨(m.invariant_of_symmetric_certificate S hcert hr).1,
+    (m.invariant_of_symmetric_certificate S hcert hr).2,
+    m.reachesSettled_of_symmetric_certificates S hcert hsettle hr⟩
+
+/-- The visited set of the quotient's search, checked: the symmetric
+analogue of `certified` (`by native_decide`, compiler-trusted). -/
+def certifiedBy [BEq σ] [Hashable σ] (c : σ → σ) : Bool :=
+  (m.quotientBy c).checkCertificate (m.quotientBy c).bfs.visitedList
+
+/-- `symmetric_certificate_sound`'s invariant half, from `certifiedBy`. -/
+theorem invariant_of_certifiedBy [BEq σ] [LawfulBEq σ] [Hashable σ] {c : σ → σ}
+    (S : m.IsSymmetry c) (h : m.certifiedBy c = true) :
+    ∀ {s : σ}, m.Reachable s → m.AllInvariants s :=
+  fun hr => (m.invariant_of_symmetric_certificate S h hr).2
 
 /-- The shortest input sequence reaching `target` (rebuilt from the
 search's parent map), with the states along it, `init` first. -/
@@ -829,7 +1011,7 @@ hash-set/hash-map versions (`checkCertificateFast`,
 `checkSettleCertificateFast`), equal to the list versions under a lawful
 hash, so they are not quadratic in the number of states. Bounded model:
 the result is about runs on `inputs` only. -/
-def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
+def checkPlain [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
   let r := m.bfs
   let bounded := "bounded model: inputs from the machine's list only"
   match r.failure with
@@ -868,6 +1050,137 @@ def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String)
              transitions := r.transitions, text := incText ++ lines }
   | .holds lines =>
     return { ok := true, states := r.visitedList.length, transitions := r.transitions, text := okText ++ lines }
+
+/-! ## Checking a machine that declares a symmetry reduction -/
+
+/-- Lift a path of canonical states `cs` (the quotient's shortest path,
+`canon init` first) to a real run of `m` from `init`: at each step, an input
+of the list whose real step lands in the next canonical state. Gives the
+inputs and the real states (`init` first), or `none` if some step has no
+such input (the declared symmetry is not one). -/
+def liftPath [BEq σ] (c : σ → σ) (cs : List σ) : Option (List ι × List σ) := Id.run do
+  match cs with
+  | [] => return none
+  | c0 :: rest =>
+    if c m.init != c0 then return none
+    let mut cur := m.init
+    let mut ins : List ι := []
+    let mut states : List σ := [m.init]
+    for nxt in rest do
+      let found := m.inputs.findSome? fun i => match m.step cur i with
+        | some s' => if c s' == nxt then some (i, s') else none
+        | none => none
+      match found with
+      | none => return none
+      | some (i, s') => ins := i :: ins; states := s' :: states; cur := s'
+    return some (ins.reverse, states.reverse)
+
+/-- The real run `ins` from `init`, and the state it ends in. -/
+def runInputs (ins : List ι) : Option σ :=
+  ins.foldlM (fun s i => m.step s i) m.init
+
+/-- The real counterexample to `target` (a canonical state of the quotient
+search `r`), re-checked as a run of `m`: replayed from `init`, ending in a
+state in `reached` terms of `ok`. `none` if the lift or the re-check fails. -/
+def liftedTrace [BEq σ] [Hashable σ] (c : σ → σ) (q : Machine σ ι) (r : Result σ ι) (target : σ)
+    (name : String) (ok : σ → Bool) : Option (Trace σ ι × σ) :=
+  let (_, cs) := q.pathTo r target
+  match m.liftPath c cs with
+  | none => none
+  | some (ins, states) =>
+    match m.runInputs ins, states.getLast? with
+    | some e, some l =>
+      if e == l && ok e then
+        some ({ machine := name,
+                steps := states.zipIdx.map fun (s, k) =>
+                  { state := s, input := if k == 0 then none else ins[k - 1]? } }, e)
+      else none
+    | _, _ => none
+
+/-- Verify the declared symmetry on the visited (canonical) states, for each
+map of `symAudit`: the inputs list is closed under it; and for every visited
+state and input, the step commutes with it, invariants and `settled` agree,
+and `canon` is unchanged. The first violation, described. -/
+def auditSymmetry [BEq σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+  let names := m.inputs.map encodeJson
+  for a in m.symAudit do
+    for i in m.inputs do
+      if !names.contains (encodeJson (a.input i)) then
+        return some "the inputs list is not closed under a symmetry"
+    for v in visited do
+      if c (a.state v) != c v then
+        return some "`canon` is not unchanged by a symmetry on a visited state"
+      if m.invariantsHold (a.state v) != m.invariantsHold v then
+        return some "an invariant tells a visited state from its symmetric image"
+      if m.settled (a.state v) != m.settled v then
+        return some "`settled` tells a visited state from its symmetric image"
+      for i in m.inputs do
+        let lhs := m.step (a.state v) (a.input i)
+        let rhs := (m.step v i).map a.state
+        if lhs != rhs then
+          return some "the step does not commute with a symmetry on a visited state and input"
+  return none
+
+/-- `check` for a machine with a `canon`: the search, certificates and
+ranking run on the quotient (`quotientBy`); counterexamples are lifted to
+real runs of `m` and re-checked (`liftedTrace`); liveness is refused. -/
+def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ → σ) (name : String) :
+    Outcome := Id.run do
+  let bounded := "bounded model: inputs from the machine's list only"
+  let reduced := "symmetry-reduced search"
+  if !m.live.isEmpty || !m.fair.isEmpty then
+    return { ok := false, text :=
+      s!"{name}: REFUSED: `fair` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
+      "a run of the machine, and fairness is not symmetric. Remove `canon` to check liveness.\n" }
+  let q := m.quotientBy c
+  let r := q.bfs
+  let n := r.visitedList.length
+  let internal := fun (what : String) =>
+    ({ ok := false, states := n, transitions := r.transitions,
+       text := s!"{name}: internal error: {what}\n" } : Outcome)
+  match r.failure with
+  | some (inv, bad) =>
+    match m.liftedTrace c q r bad name (fun s => !m.invariantsHold s) with
+    | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
+    | some (t, _) =>
+      return { ok := false, states := n, transitions := r.transitions,
+               text := s!"{name}: FAIL invariant \"{inv}\" after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
+                 "trace lifted to a run of the unreduced machine and re-checked)\n" ++
+                 s!"shortest counterexample: {encodeJson t}\n" }
+  | none => pure ()
+  if !q.checkCertificateFast r.visitedList then
+    return internal "the search's visited set fails its own certificate check"
+  if let some why := m.auditSymmetry c r.visitedList then
+    return { ok := false, states := n, transitions := r.transitions,
+             text := s!"{name}: FAIL symmetry audit: {why} ({reduced})\n" }
+  let dist := q.settleDistances r.visitedList
+  let dmap := distMapOf dist
+  match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
+  | some stuck =>
+    match m.liftedTrace c q r stuck name (fun _ => true) with
+    | none => return internal "the quotient's stuck state does not lift to a real run (is `canon` a symmetry of the machine?)"
+    | some (t, _) =>
+      return { ok := false, states := n, transitions := r.transitions,
+               text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
+                 "trace lifted to a run of the unreduced machine)\n" ++
+                 s!"shortest trace to the stuck state: {encodeJson t}\n" }
+  | none => pure ()
+  if !q.checkSettleCertificateFast r.visitedList dist then
+    return internal "the ranking fails its own certificate check"
+  let audited := if m.symAudit.isEmpty then "" else s!"; symmetry audited on every visited state"
+  return { ok := true, states := n, transitions := r.transitions,
+           text := s!"{name}: OK: {n} states, {r.transitions} transitions; " ++
+             s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
+             s!"{reduced}: states are canonical representatives of symmetric classes{audited}; " ++
+             "certificate re-checked, search not proved; the reduction's soundness is `Machine.symmetric_certificate_sound`, " ++
+             "assuming `canon` is a symmetry, see `Machine.IsSymmetry`)\n" }
+
+/-- Check `m` (named `name`): with no `canon`, `checkPlain`; with one,
+`checkReduced`. -/
+def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome :=
+  match m.canon with
+  | none => m.checkPlain name
+  | some c => m.checkReduced c name
 
 /-- A workflow started on `input`, as a machine: states are workflow
 steps, inputs are the host's responses, a `done` step enables nothing.
