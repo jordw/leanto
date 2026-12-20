@@ -94,7 +94,7 @@ Lake writes a module's `.olean` and `.c` in one `lean` invocation,
 milliseconds apart; a `.c` older than its `.olean` by more than this
 grace was not written by that invocation (a stale leftover of another
 build), while a smaller gap is the same invocation's writing order. -/
-def muchOlderThan (graceSec : UInt64) (a b : FilePath) : IO Bool := do
+def muchOlderThan (graceSec : Int) (a b : FilePath) : IO Bool := do
   let ma ← a.metadata
   let mb ← b.metadata
   return ma.modified.sec + graceSec < mb.modified.sec
