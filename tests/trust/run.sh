@@ -47,7 +47,7 @@ refused() { # file machine pattern what
   grep -E "^$M\.$2: REFUSED: .*$3" "$1" > /dev/null || gap "$4"
 }
 for f in check machines; do
-  refused "$d/$f.txt" bogusName "provedSymmetry .*noSuchTheorem" "T1 $f: bogusName not refused for its provedSymmetry"
+  refused "$d/$f.txt" bogusName "provedSymmetry. Machines\.Trust\.noSuchTheorem" "T1 $f: bogusName not refused for its provedSymmetry"
   refused "$d/$f.txt" divergentCanon "canonK.*implemented_by" "T2 $f: divergentCanon not refused for canonK's implemented_by"
   refused "$d/$f.txt" lossyBeq "LawfulBEq.*sorry" "T3 $f: lossyBeq not refused for its sorry-built LawfulBEq"
 done
