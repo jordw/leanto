@@ -15,10 +15,11 @@ run_cmd liftTermElabM do
   let some fn := st.fns.back? | throwError "nothing translated"
   for (what, code) in [("right", fn.code), ("wrong", swapArms fn.code)] do
     let fn := { fn with code }
-    let c : PCtx := { P := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) [], fns := #[fn], thms := {} }
-    let r ← try
+    let r ← withLocalDeclD `o (mkConst ``Oracle) fun o => do
+      let c : PCtx := { o, P := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) [], fns := #[fn], thms := {} }
+      try
         let pf ← instantiateMVars (← proveFn c fn)
-        addDecl (.thmDecl { name := (`Leanto.Small.Reject).str what, levelParams := [], type := ← statement c fn, value := pf })
+        addDecl (.thmDecl { name := (`Leanto.Small.Reject).str what, levelParams := [], type := ← mkForallFVars #[o] (← statement c fn), value := ← mkLambdaFVars #[o] pf })
         pure "accepted"
       catch _ => pure "refused"
     logInfo m!"{what} code: {r}"
