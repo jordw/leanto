@@ -68,7 +68,8 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
 - `workflows`: `apps/refund` and `apps/consent`, each with its own `run.sh`;
 - `host`: bounded exploration (`tests/explore`), a host Lean project that
   requires leanto by path (`tests/host`) and `tests/hardening`;
-- `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`).
+- `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`);
+- `machines raft paxos`: the machine tests (`tests/machine`), split by measured time so they run in parallel.
 
 `Small/Axioms.lean` fails the build if a theorem the generated code rests on
 uses an axiom other than Lean's standard three, and `Small/Reject.lean` checks
@@ -106,7 +107,7 @@ the procedure.
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's header
 says what it checks). The lanes are `build apps workflows rs java ts go py rb
-fixtures host init checks site`. `build` runs first, alone; the others run in
+fixtures host init paxos checks raft machines site`. `build` runs first, alone; the others run in
 parallel in one dev container and use what it generated. A lane whose inputs
 passed before on this machine is reused, not run: a language lane's inputs are
 the code build generated for it, so a compiler change that leaves a

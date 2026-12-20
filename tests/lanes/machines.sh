@@ -1,0 +1,22 @@
+# Lane machines: `leanto check` on @[leanto_machine] machines (tests/machine):
+# exit codes and traces, the Paxos machine and its canonical half, liveness
+# under weak and strong fairness, the bound, and symmetry reduction. Split
+# out of lane checks (with lanes raft and paxos) so the machine tests run in
+# parallel; measured from checks.log, these steps add up to about 150s.
+. tests/lanes/lib.sh
+step "machines: leanto check exit codes and traces (tests/machine/run.sh)"
+bash tests/machine/run.sh "$S"
+step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/paxos.sh)"
+bash tests/machine/paxos.sh
+step "machines: canonical Paxos machine against the explorer's, exhaustively (tests/machine/canon-paxos.sh)"
+bash tests/machine/canon-paxos.sh
+step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
+bash tests/machine/live.sh
+step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
+bash tests/machine/strong.sh
+step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
+bash tests/machine/bound.sh
+step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
+bash tests/machine/symmetry.sh
+step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
+bash tests/machine/boundmore.sh
