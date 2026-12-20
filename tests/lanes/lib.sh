@@ -23,6 +23,13 @@ step() { echo "== [${SECONDS}s] $*"; }
 # leanto in the dev package (dev/lakefile.toml), where Examples, Fixtures,
 # Specs and Proofs are built; paths given to it are absolute
 leanto() { (cd /work/dev && lake exe leanto "$@"); }
+# lake build in dev/, under a lock: the lanes run side by side in one
+# checkout and tests/machine/*.sh each build their own modules there, so
+# two lanes must not build in dev/.lake at once (the apps/site lanes flock
+# apps/billing's workspace the same way). Lane build has already built
+# every module, so this is a no-op check once it has run; the lock only
+# serializes that check (and any real rebuild).
+dev_build() { flock /work/.lake/dev-build.lock sh -c 'cd /work/dev && lake build -q "$@"' sh "$@"; }
 # does this run include lane $1?
 has_lane() { case ",${LEANTO_LANES:-}," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
