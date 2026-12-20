@@ -23,7 +23,7 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 
 | Path | Contents |
 |---|---|
-| `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli.lean`) |
+| `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli.lean`); `Leanto/Machine.lean` and `Leanto/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
 | `Leanto/Small/` | what `leanto gen` runs. `Translate.lean` turns each Lean function into a core (`Core.lean`); `<Lang>Ops.lean` and `<Lang>Print.lean` give each language's operations and printer; `ToJS*.lean` and the `*OK` theorems prove the generated code against the core, checked by the kernel; `Json.lean` and `JsonText.lean` are the codecs, `Workflow.lean` the workflows, `Lib.lean` `Leanto.Map`, `Leanto.Set` and `Leanto.Key` |
 | `Leanto/Runtime/` | Lean models of the shipped runtimes (`Leanto/Small/<lang>/`), quoting them verbatim |
 | `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `Small/`, the explorer); the root package is only `Leanto` and `leanto` |
