@@ -507,5 +507,4 @@ argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
 recursive type holding lists) keeps a printed conversion, outside the
 proofs, and is refused if it also uses a type that has a twin. `Map`/`Set`
 values keep their runtime types, and lists inside map keys or values are
-not converted. Callbacks (function-typed parameters) are still refused;
-see the changelog.
+not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them; the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Storing, returning or partly applying a callback is refused.

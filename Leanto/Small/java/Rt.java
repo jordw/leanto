@@ -399,4 +399,10 @@ public final class Rt {
     return new IllegalArgumentException(
         place + ": expected " + want + ", got " + (s.length() > 80 ? s.substring(0, 80) + "..." : s));
   }
+
+  /** What a host function returned, refused where it is not of the type it should be. */
+  public static <A> A hostResult(A v, Predicate<A> bad, String want) {
+    if (bad.test(v)) throw refused("a callback's result", want, v);
+    return v;
+  }
 }

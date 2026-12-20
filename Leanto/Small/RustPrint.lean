@@ -118,6 +118,7 @@ def passConv (owned : Bool) (host : String) : String :=
 /-- A value that Rust copies without being asked. -/
 def copy (c : Env) (t : Ty) : Bool :=
   match t with
+  | .fn .. => true
   | .char | .u _ => true
   | .data l => l == "Bool" || ((c.go.types.lookup l).map (·.shape == .enum)).getD false
   | _ => false
@@ -128,6 +129,7 @@ partial def vars : JE → List String
   | .num .. | .big .. | .str _ | .bool _ | .null => []
   | .ncmp _ a b | .and a b | .or a b => vars a ++ vars b
   | .obj _ es | .arr es | .call _ es | .prim _ es => es.flatMap vars
+  | .host f es => vars f ++ es.flatMap vars
   | .spread e _ es => vars e ++ es.flatMap vars
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => vars e
   | .cond q a b => vars q ++ vars a ++ vars b
@@ -162,6 +164,7 @@ partial def eats (owns : List (String × List Bool)) (own : Bool) : JE → List 
   | .cond q a b => eats owns false q ++ eats owns own a ++ eats owns own b
   | .call f es => (es.zipIdx).flatMap fun (e, i) => eats owns (((owns.lookup f).getD [])[i]?.getD false) e
   | .prim o es => (es.zipIdx).flatMap fun (e, i) => eats owns ((opOwns o)[i]?.getD false) e
+  | .host _ es => es.flatMap (eats owns true)
   | .ncmp _ a b | .and a b | .or a b => eats owns false a ++ eats owns false b
   -- a list is given away for what follows its first element
   | .mem e "tail" => eats owns true e
@@ -200,6 +203,7 @@ partial def text (types : List (String × Data)) (t : Ty) : String :=
   match t with
   | .nat => "Nat" | .int => "Int" | .str => "String" | .char => "char" | .u w => s!"u{w}"
   | .arr t => s!"rt::Array<{text types t}>"
+  | t@(.fn ..) => let (as, r) := t.uncurry; s!"&dyn Fn({", ".intercalate (as.map (text types))}) -> {text types r}"
   | .data l => if l == "Bool" then "bool" else
     match types.lookup l with
     | none => "?"
@@ -392,6 +396,11 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let some g := c.go.fns.lookup f | throw s!"no function {f}"
     let own := (c.owns.lookup f).getD []
     return { s := call g (← args c ((ts.zip es).zipIdx.map fun ((t, e), i) => (t, e, own[i]?.getD false || copy c t))) }
+  | .host f es => do
+    let ft ← c.type f
+    let (ts, _) := ft.uncurry
+    let fx ← expr c ft f
+    return { s := call fx.on (← args c (ts.zip es |>.map fun (t, e) => (t, e, true))) }
   | .prim o es => op c t o es
 
 /-- `e` as a value that is owned. -/
@@ -722,6 +731,9 @@ end
 /-! ## Modules -/
 
 partial def rustType (t : Expr) (mirrors : List Name := []) : MetaM String := do
+  if (← whnfR (noId t)).isForall then
+    return ← forallTelescope (← whnfR (noId t)) fun xs b => do
+      return s!"&dyn Fn({", ".intercalate (← xs.toList.mapM fun x => do rustType (← inferType x) mirrors)}) -> {← rustType b mirrors}"
   let t ← whnfR (noId t)
   let args := t.getAppArgs
   let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustType a mirrors)}>"
@@ -765,6 +777,9 @@ partial def exprNeedsConvRs (mirrors : List Name) (t : Expr) : Bool :=
 
 partial def rustHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"&dyn Fn({", ".intercalate (← xs.toList.mapM fun x => do rustHostType (← inferType x) mirrors)}) -> {← rustHostType b mirrors}"
   let args := t.getAppArgs
   let of (n : String) (as : List Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.mapM fun a => rustHostType a mirrors)}>"
   match t.getAppFn.constName? with
@@ -814,6 +829,7 @@ def shortRsB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrRs (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. => let (as, r) := t.uncurry; s!"&dyn Fn({", ".intercalate (as.map (coreTyStrRs st all mirrors))}) -> {coreTyStrRs st all mirrors r}"
   | .nat => "Nat"
   | .int => "Int"
   | .u 64 => "u64"

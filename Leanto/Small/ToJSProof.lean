@@ -11,7 +11,7 @@ the JavaScript program gives that value, held as its type says.
 -/
 namespace Leanto.Small.ToJS
 open Leanto.Small
-variable [Lang]
+variable [Lang] [JHost]
 variable [LangOK]
 
 variable {C : Cfg} {P : Prog} {JP : JProg}
@@ -611,7 +611,7 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
       · exact plain_ok hex h he
     · exact plain_ok hex h he
 
-theorem main (hD : WF C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Good C JP ρ e v := by
+theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Good C JP ρ e v := by
   induction h using Ev.rec (motive_2 := fun ρ es vs _ => Goods C JP ρ es vs) with
   | var hx =>
     refine good_of_ex ?_ (fun _ _ _ _ => rfl)
@@ -716,6 +716,27 @@ theorem main (hD : WF C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Goo
       obtain ⟨w, a, b⟩ := LangOK.op_ok ht hr hrun
       exact ⟨w, fun ρ' ha => mkPrim_ok (hw ρ' ha) a, b⟩
   | case _ ha hx _ ih1 ih2 => exact case_st hD ih1 ha hx ih2
+  | @host ρ f es k vs v _ _ hx ihf ihs =>
+    refine good_of_ex ?_ (fun _ _ _ _ => rfl)
+    intro n u σ jρ j τ h he
+    cases n with
+    | zero => simp [ex] at h
+    | succ n =>
+      simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+      obtain ⟨⟨jf, tf⟩, h1, ⟨js, ts⟩, h2, h⟩ := h
+      cases tf with
+      | fn a r0 =>
+        simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+        obtain ⟨r, h3, h⟩ := h
+        split at h
+        · rename_i hr; cases h
+          obtain ⟨wf, hwf, hrf⟩ := ihf.1 _ _ _ _ _ _ h1 he
+          obtain ⟨ws, hws, hrs⟩ := ihs _ _ _ _ _ _ h2 he
+          cases hrf
+          obtain ⟨w, hw, hrw⟩ := hh k _ ts _ vs ws v h3 hr hrs hx
+          exact ⟨w, fun ρ' ha => .host (hwf ρ' ha) (hws ρ' ha) hw, hrw⟩
+        · cases h
+      | _ => simp at h
   | nil =>
     intro n u σ jρ js ts h _
     cases n with
@@ -752,7 +773,7 @@ theorem fns_ok {fuel names} : ∀ {P : Prog} {JP : JProg}, fnsJS C fuel names P 
 
 /-- **The JavaScript `toJS` gives is right**: where the core's call of `f` at `vs` gives `v`, the JavaScript
 function, called with those arguments, returns that value. -/
-theorem toJS_ok (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
+theorem toJS_ok [Oracle] (hh : HostOK C.D) (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
     (hr : RepL C.D ts vs ws) (hv : Ev P (ps.zip vs) b v) :
     ∃ fn w, JP.lookup f = some fn ∧ fn.params.length = ws.length ∧ Runs JP fn ws w ∧ Rep C.D r v w := by
   unfold toJS at h
@@ -760,16 +781,16 @@ theorem toJS_ok (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f 
   · rename_i hD
     have hP := fns_ok h
     obtain ⟨fn, fuel, names, hfn, hjs⟩ := hP f ps b hf
-    obtain ⟨a, _, w, c, d⟩ := runs_ok hS hfn hjs (main (wf_of hD) hP hv) hr
+    obtain ⟨a, _, w, c, d⟩ := runs_ok hS hfn hjs (main (wf_of hD) hh hP hv) hr
     exact ⟨fn, w, hfn, a, c, d⟩
   · cases h
 
 /-- `toJS_ok`, for a program whose JavaScript need not be written down: that there is one is a computation. -/
-theorem ts_ok (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
+theorem ts_ok [Oracle] (hh : HostOK C.D) (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
     (hv : Ev P (ps.zip vs) b v) {ws} (hr : RepL C.D ts vs ws) :
     ∃ JP fn w, toJS C P = some JP ∧ JP.lookup f = some fn ∧ fn.params.length = ws.length ∧ Runs JP fn ws w ∧ Rep C.D r v w := by
   obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨fn, w, a⟩ := toJS_ok hJ hf hS hr hv
+  obtain ⟨fn, w, a⟩ := toJS_ok hh hJ hf hS hr hv
   exact ⟨JP, fn, w, hJ, a⟩
 
 

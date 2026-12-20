@@ -54,6 +54,7 @@ partial def text (types : List (String × Data)) (t : Ty) : String :=
   match t with
   | .nat | .int | .char | .u _ => "int" | .str => "str"
   | .arr t => s!"tuple[{text types t}, ...]"
+  | t@(.fn ..) => let (as, r) := t.uncurry; s!"collections.abc.Callable[[{", ".intercalate (as.map (text types))}], {text types r}]"
   | .data l => if l == "Bool" then "bool" else
     match types.lookup l with
     | none => "object"
@@ -152,6 +153,23 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
+  | .host f es => do
+    let ft ← Go.tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    let r := call (paren 12 fs) (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let bad : Option (String × String) := match ft.uncurry.2 with
+      | .nat => some ("type(v) is not int or v < 0", "an int, not negative")
+      | .int => some ("type(v) is not int", "an int")
+      | .str => some ("rt.bad_str(v)", "a str without half surrogate pairs")
+      | .char => some ("rt.bad_char(v)", "a character's number")
+      | .u w => some (s!"type(v) is not int or not 0 <= v <= {2 ^ w - 1}", s!"an int of {w} bits, not negative")
+      | .data "Bool" => some ("type(v) is not bool", "a bool")
+      | _ => none
+    match bad with
+    | some (b, w) => return (call "rt.host_result" [r, s!"lambda v: {b}", quote w], 12)
+    | none => return (r, 12)
   | .prim o es => op c t o es
 
 /-- `a o b`; comparisons do not chain. -/
@@ -259,6 +277,7 @@ partial def rootOf : JE → Option String
 def kids : JE → List JE
   | .ncmp _ a b | .and a b | .or a b => [a, b]
   | .obj _ es | .arr es | .call _ es | .prim _ es => es
+  | .host f es => f :: es
   | .spread e _ es => e :: es
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => [e]
   | .cond c a b => [c, a, b]
@@ -285,6 +304,7 @@ partial def renameE (k n : String) (e : JE) : JE :=
   | .or a b => .or (r a) (r b)
   | .cond q a b => .cond (r q) (r a) (r b)
   | .call f es => .call f (es.map r)
+  | .host f es => .host (r f) (es.map r)
   | .prim o es => .prim o (es.map r)
   | e => e
 
@@ -424,6 +444,9 @@ end
 
 partial def pyType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"collections.abc.Callable[[{", ".intercalate (← xs.toList.mapM fun x => do pyType (← inferType x) mirrors)}], {← pyType b mirrors}]"
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat | some ``Int | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "int"
@@ -463,6 +486,7 @@ what is in a list or a tuple is checked too. What an object holds was checked wh
 partial def check (types : List (String × Data)) (deep : Bool) (x : String) (t : Ty) : Option (Text × String) := do
   let fn (t : Ty) : Option (String × String) := (check types deep "v" t).map fun (b, w) => (s!"lambda v: {b.1}", w)
   match t with
+  | .fn .. => some ((s!"not callable({x})", 3), "a function")
   | .nat => some ((s!"type({x}) is not int or {x} < 0", 1), "an int, not negative")
   | .int => some ((s!"type({x}) is not int", 4), "an int")
   | .str => some ((s!"rt.bad_str({x})", 12), "a str without half surrogate pairs")
@@ -533,6 +557,9 @@ def declType (st : St) (data : List (String × Data)) (c : Name) (mirrors : List
 
 partial def pyHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"collections.abc.Callable[[{", ".intercalate (← xs.toList.mapM fun x => do pyHostType (← inferType x) mirrors)}], {← pyHostType b mirrors}]"
   let args := t.getAppArgs
   match t.getAppFn.constName? with
   | some ``Nat | some ``Int | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "int"
@@ -555,6 +582,7 @@ def shortPyB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrPy (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. => let (as, r) := t.uncurry; s!"collections.abc.Callable[[{", ".intercalate (as.map (coreTyStrPy st all mirrors))}], {coreTyStrPy st all mirrors r}]"
   | .nat | .int | .u _ | .char => "int"
   | .str => "str"
   | .arr α => s!"tuple[{coreTyStrPy st all mirrors α}, ...]"
@@ -894,7 +922,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
   let names := lines (call "__all__ = " ((typeNames ++ pub.map (·.2)).map quote))
   let names := names.map fun l => ((l.replace "__all__ = (" "__all__ = [")).replace "\")" "\"]"
   let names := if names.length > 1 then names.dropLast ++ ["]"] else names
-  let imports := ["from __future__ import annotations", ""] ++ (if lits.any fun l => (l.splitOn "Literal[").length > 1 then ["from typing import Literal", ""] else []) ++ [s!"from {rt} import rt", ""]
+  let imports := ["from __future__ import annotations", ""] ++ (if lits.any fun l => (l.splitOn "collections.abc.").length > 1 then ["import collections.abc", ""] else []) ++ (if lits.any fun l => (l.splitOn "Literal[").length > 1 then ["from typing import Literal", ""] else []) ++ [s!"from {rt} import rt", ""]
   return ("\n".intercalate (["# Generated by leanto. Do not edit.", "# The checks of what other code passes in do not trust its types.",
     "# pyright: reportUnnecessaryIsInstance=false, reportUnnecessaryComparison=false"] ++ imports ++ names ++ ["", ""] ++
     sep ((ds.map (·.1)).filter (!·.isEmpty) ++ out) ++ [""]), pub.map fun (n, p) => (n, p, List.replicate (((st.fns.toList.find? (·.name == n)).map (·.sig.1.length)).getD 0) "value"))

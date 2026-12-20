@@ -266,3 +266,10 @@ def tuple_of_list_map[A, B](xs: List[A], f: Callable[[A], B]) -> tuple[B, ...]:
         r.append(f(xs[0]))
         xs = xs[1]
     return tuple(r)
+
+
+def host_result[A](v: A, bad: Callable[[Any], bool], want: str) -> A:
+    """What a host function returned, refused where it is not of the type it should be."""
+    if bad(v):
+        raise refused("a callback's result", want, v)
+    return v

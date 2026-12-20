@@ -75,6 +75,7 @@ partial def expr (e : JE) : String × Nat :=
   | .or a b => (s!"{paren 1 (expr a)} || {paren 2 (expr b)}", 1)
   | .cond c a b => (s!"{paren 1 (expr c)} ? {paren 0 (expr a)} : {paren 0 (expr b)}", 0)
   | .call f es => (s!"{f}({list es})", 9)
+  | .host f es => (s!"{paren 9 (expr f)}({list es})", 9)
   | .prim o es => opText o (es.map expr)
 
 /-- Without `as const` TypeScript forgets that a pair has two parts, and which tag a value has. -/
@@ -198,6 +199,10 @@ def dataTypeName (c : Name) : String :=
 
 partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsType (← inferType x) mirrors}"
+      return s!"({", ".intercalate ps}) => {← tsType b mirrors}"
   let args := t.getAppArgs
   let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
@@ -225,6 +230,10 @@ partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
 records are the host records, everything else as `tsType`. -/
 partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsHostType (← inferType x) mirrors}"
+      return s!"({", ".intercalate ps}) => {← tsHostType b mirrors}"
   let args := t.getAppArgs
   let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
@@ -357,8 +366,48 @@ partial def renameCallsJE (renames : List (String × String)) : JE → JE
   | .or a b => .or (renameCallsJE renames a) (renameCallsJE renames b)
   | .cond c a b => .cond (renameCallsJE renames c) (renameCallsJE renames a) (renameCallsJE renames b)
   | .prim o es => .prim o (es.map (renameCallsJE renames))
+  | .host f es => .host (renameCallsJE renames f) (es.map (renameCallsJE renames))
   | .ncmp o a b => .ncmp o (renameCallsJE renames a) (renameCallsJE renames b)
   | e => e
+
+/-- The runtime function that checks what a host function returned, for each result type that can go wrong. -/
+def hostCheckB : Ty → Option String
+  | .nat => some "rt.hostNat" | .int => some "rt.hostInt" | .str => some "rt.hostStr" | .char => some "rt.hostChar"
+  | .u w => some s!"rt.hostU{w}" | .data "Bool" => some "rt.hostBool" | _ => none
+
+/-- Every call of a host function in `e`, wrapped in the check of its result: `cbs` are the parameters that hold one. -/
+partial def checkHostsJE (cbs : List (String × Ty)) : JE → JE
+  | .host f es =>
+    let call := JE.host (checkHostsJE cbs f) (es.map (checkHostsJE cbs))
+    match f with
+    | .var x => match (cbs.lookup x).bind (hostCheckB ·.uncurry.2) with
+      | some c => .call c [call]
+      | none => call
+    | _ => call
+  | .call f es => .call f (es.map (checkHostsJE cbs))
+  | .obj fs es => .obj fs (es.map (checkHostsJE cbs))
+  | .arr es => .arr (es.map (checkHostsJE cbs))
+  | .spread e fs es => .spread (checkHostsJE cbs e) fs (es.map (checkHostsJE cbs))
+  | .mem e f => .mem (checkHostsJE cbs e) f
+  | .idx e i => .idx (checkHostsJE cbs e) i
+  | .isNull e => .isNull (checkHostsJE cbs e)
+  | .eqs e s => .eqs (checkHostsJE cbs e) s
+  | .not e => .not (checkHostsJE cbs e)
+  | .and a b => .and (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .or a b => .or (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .cond c a b => .cond (checkHostsJE cbs c) (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .prim o es => .prim o (es.map (checkHostsJE cbs))
+  | .ncmp o a b => .ncmp o (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | e => e
+
+partial def checkHostsJS (cbs : List (String × Ty)) : JS → JS
+  | .const x t e => .const x t (checkHostsJE cbs e)
+  | .set x e => .set x (checkHostsJE cbs e)
+  | .ret e => .ret (checkHostsJE cbs e)
+  | .block b => .block (b.map (checkHostsJS cbs))
+  | .ifS c a b => .ifS (checkHostsJE cbs c) (a.map (checkHostsJS cbs)) (b.map (checkHostsJS cbs))
+  | .switch k cs d => .switch (checkHostsJE cbs k) (cs.map fun (s, b) => (s, b.map (checkHostsJS cbs))) (d.map (checkHostsJS cbs))
+  | s => s
 
 partial def renameCallsJS (renames : List (String × String)) : JS → JS
   | .const x t e => .const x t (renameCallsJE renames e)
@@ -473,6 +522,9 @@ partial def coreTyStrB (st : St) (all : List Ty) (mirrors : List String) (t : Ty
   | .u _ | .char => "number"
   | .str => "string"
   | .arr α => s!"readonly {paren (coreTyStrB st all mirrors α)}[]"
+  | .fn .. =>
+    let (as, r) := t.uncurry
+    s!"({", ".intercalate (as.zipIdx.map fun (a, i) => s!"a{i}: {coreTyStrB st all mirrors a}")}) => {coreTyStrB st all mirrors r}"
   | .data l =>
     if headOfB l == "List" then s!"rt.List<{coreTyStrB st all mirrors (elemTyB st all l 0)}>"
     else if headOfB l == "Option" then
@@ -708,7 +760,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let body := stmts several Γ [] fn.loop (fn.body.map (renameCallsJS coreRenamesB))
+    let body := stmts several Γ [] fn.loop (fn.body.map (fun s => checkHostsJS Γ (renameCallsJS coreRenamesB s)))
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
@@ -798,13 +850,32 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
     let f0 ← IO.monoMsNow
     let (ts, r) := f.sig
     let pf ← withCurrHeartbeats <| lambdaTelescope f.lean fun xs app => do
-      let vs ← xs.toList.mapM mkEnc
       let someE (α v : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) α) (mkApp2 (mkConst ``Option.some [0]) α v)
       let hf := someE tArm (qArm f.params (qE f.code))
       let hS := someE tSig (mkApp4 (mkConst ``Prod.mk [0, 0]) (mkApp (mkConst ``List [0]) (mkConst ``Ty)) (mkConst ``Ty) (toExpr ts) (toExpr r))
-      let hv := mkAppN (mkConst (base ++ f.name.toName)) xs
-      mkLambdaFVars xs (mkAppN (mkConst ``ts_ok) #[mkConst lang, mkConst ok, C, P, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
-        mkL (mkConst ``V) vs, ← mkEnc app, hf, hS, hv])
+      let tJExt := mkForall `k .default (mkConst ``Nat) (mkForall `τ .default (mkConst ``Ty) (mkForall `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option [0]) (mkConst ``J))))
+      let noJ := mkLambda `k .default (mkConst ``Nat) (mkLambda `τ .default (mkConst ``Ty) (mkLambda `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option.none [0]) (mkConst ``J))))
+      let noO := mkApp (mkConst ``Oracle.mk) (mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default (mkApp (mkConst ``List [0]) (mkConst ``V)) (mkApp (mkConst ``Option.none [0]) (mkConst ``V))))
+      let thm := mkConst (base ++ f.name.toName)
+      -- the oracle is a parameter of the theorem, as are the host functions' numbers and that the oracle agrees with them
+      let hasCb ← xs.anyM isCb
+      let ea ← mkEnc app
+      let finish (o jh hh : Expr) (vs hv : Expr) : Expr :=
+        mkAppN (mkConst ``ts_ok) #[mkConst lang, jh, mkConst ok, C, P, o, hh, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+          vs, ea, hf, hS, hv]
+      if !hasCb then
+        let vs := mkL (mkConst ``V) (← xs.toList.mapM mkEnc)
+        let jh := mkApp (mkConst ``JHost.mk) noJ
+        let hh := mkAppN (mkConst ``HostOK.none) #[mkConst lang, jh, D]
+        return ← mkLambdaFVars xs (finish noO jh hh vs (mkAppN thm (#[noO] ++ xs)))
+      withLocalDeclD `o (mkConst ``Oracle) fun o => do
+      let c : PCtx := { o, P, fns := #[], thms := {} }
+      withCbs c xs fun c extra => do
+      withLocalDeclD `jext tJExt fun jext => do
+      let jh := mkApp (mkConst ``JHost.mk) jext
+      withLocalDeclD `hh (mkAppN (mkConst ``HostOK) #[mkConst lang, jh, o, D]) fun hh => do
+        let vs := mkL (mkConst ``V) (← xs.toList.mapM (encC c))
+        mkLambdaFVars (#[o] ++ xs ++ extra ++ #[jext, hh]) (finish o jh hh vs (mkAppN thm (#[o] ++ xs ++ extra)))
     let n := l ++ as
     withOptions (Elab.async.set · false) do
       withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← inferType pf, value := pf }

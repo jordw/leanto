@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Small.Fixtures.HigherOrder Small.Fixtures.HigherOrderCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Small.Fixtures.Callbacks Small.Fixtures.CallbacksCheck.Answers Small.Fixtures.CallbacksCountCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy Small.Fixtures.HigherOrder Small.Fixtures.HigherOrderCheck.Answers)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -17,7 +17,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # NegativeJson then Pricing then NegativeJson again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder"
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder Callbacks"
 pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen Small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen Small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
@@ -81,6 +81,13 @@ bash "$root/Small/Fixtures/host-run.sh" nested_option Small.Fixtures.NestedOptio
 # with a list argument only (Leanto.Step), as arguments and results of exported functions, built
 # and read by a host in each language; the answers equal Lean's (HostTwinsCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" host_twins Small.Fixtures.HostTwinsCheck.Answers "$root/Small/Fixtures/HostTwinsCheck/host" "$out/gen" HostTwins_
+# callbacks: a host passes functions to exported functions that call them (twice, combine, pick,
+# label, sumMapped, iterate, shift); the answers equal Lean's (CallbacksCheck/Answers.lean)
+bash "$root/Small/Fixtures/host-run.sh" callbacks Small.Fixtures.CallbacksCheck.Answers "$root/Small/Fixtures/CallbacksCheck/host" "$out/gen" Callbacks_
+# the host is called as often as Lean calls it (the counts are Lean's: CallbacksCountCheck/Answers.lean)
+bash "$root/Small/Fixtures/host-run.sh" callbacks_count Small.Fixtures.CallbacksCountCheck.Answers "$root/Small/Fixtures/CallbacksCountCheck/host" "$out/gen" Callbacks_
+# a host that breaks the type of what a callback returns: every language stops with an error
+bash "$root/Small/Fixtures/CallbacksBadHost/run.sh" "$out/gen" Callbacks_
 # higher-order definitions inside Lean, specialised to the known functions they
 # are called with; the answers are Lean's (HigherOrderCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" higher_order Small.Fixtures.HigherOrderCheck.Answers "$root/Small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_
@@ -106,8 +113,18 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.R
   echo "refused: gen accepted a non-foldr recursive definition"; exit 1
 fi
 grep -q "recursive call not in tail position" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
-grep -q "is a function passed in as a parameter: leanto calls only definitions" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
-grep -q "callbacks are planned for 0.9" "$out/refused.log" || { cat "$out/refused.log"; exit 1; }
+# a function passed in as a parameter may be called, not stored or partly applied
+(cd "$root/dev" && lake build -q Small.Fixtures.RefusedCallbacks) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.RefusedCallbacks --to ts --out "$out/gen/refused-callbacks" > "$out/refused-callbacks.log" 2>&1); then
+  echo "refused-callbacks: gen accepted a stored or partly applied callback"; exit 1
+fi
+grep -q "RefusedCallbacks.stored: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+grep -q "RefusedCallbacks.storedOpt: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+for fn in listArg listRes arrayArg mapRes setArg structArg; do
+  grep -q "RefusedCallbacks.$fn: .*a callback's arguments and result must be numbers, characters, strings or booleans" "$out/refused-callbacks.log" || { echo "refused-callbacks: $fn"; cat "$out/refused-callbacks.log"; exit 1; }
+done
+grep -q "RefusedCallbacks.returned: " "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+grep -q "applies it to only some of its arguments: a callback may only be called on all of its arguments" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
 # recursion where the function argument changes between calls has no finite
 # specialisation: refused, by name, rather than specialised forever
 (cd "$root/dev" && lake build -q Small.Fixtures.HigherOrderRefused) || exit 1
@@ -116,6 +133,10 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.H
 fi
 grep -q "called recursively with a different function argument" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
 grep -q "no finite specialisation" "$out/refused-changing.log" || { cat "$out/refused-changing.log"; exit 1; }
+# a function with a callback has no JSON form: the schema is written without it
+(cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Callbacks --to ts --out "$out/gen/callbacks-schema" --emit-schema "$out/callbacks-schema.json" > "$out/callbacks-schema.log" 2>&1) || { cat "$out/callbacks-schema.log"; exit 1; }
+test -s "$out/callbacks-schema.json" || { echo "callbacks-schema: no schema written"; exit 1; }
+if grep -q '"twice"' "$out/callbacks-schema.json"; then echo "callbacks-schema: a function with a callback is in the schema"; exit 1; fi
 # models: C calling B's internal helper (not B's public API) is refused
 (cd "$root/dev" && lake build -q Small.Fixtures.Models.C.Bad) || exit 1
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.Models.C.Bad --to ts --out "$out/gen/models-bad" > "$out/models-bad.log" 2>&1); then

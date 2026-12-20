@@ -27,6 +27,9 @@ partial def sigType (st : St) (ns : String) (t : Expr) (mirrors : List Name := [
   let t ← whnfR (noId t)
   let args := t.getAppArgs
   let sub (e : Expr) := sigType st ns e mirrors
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"^({", ".intercalate (← xs.toList.mapM fun x => do sub (← inferType x))}) -> {← sub b}"
   match t.getAppFn.constName? with
   | some ``Nat | some ``Int | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "::Integer"
   | some ``String => return "::String"
@@ -54,6 +57,9 @@ partial def sigHostType (st : St) (ns : String) (t : Expr) (mirrors : List Name)
   let t ← whnfR (noId t)
   let args := t.getAppArgs
   let sub (e : Expr) := sigHostType st ns e mirrors
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      return s!"^({", ".intercalate (← xs.toList.mapM fun x => do sub (← inferType x))}) -> {← sub b}"
   match t.getAppFn.constName? with
   | some ``Nat | some ``Int | some ``UInt64 | some ``UInt8 | some ``UInt16 | some ``UInt32 | some ``Char => return "::Integer"
   | some ``String => return "::String"

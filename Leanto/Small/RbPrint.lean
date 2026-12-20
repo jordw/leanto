@@ -195,6 +195,19 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
     return (if as.isEmpty then g ++ "()" else call g as, 12)
+  | .host f es => do
+    let ft ← Go.tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
+    let r := call (paren 12 fs ++ ".call") as
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let w := quote "a callback's result"
+    match ft.uncurry.2 with
+    | .nat => return (s!"Rt.nat({r}, {w})", 12) | .int => return (s!"Rt.int({r}, {w})", 12)
+    | .str => return (s!"Rt.string({r}, {w})", 12) | .char => return (s!"Rt.char({r}, {w})", 12)
+    | .u n => return (s!"Rt.unsigned({r}, {n}, {w})", 12) | .data "Bool" => return (s!"Rt.bool({r}, {w})", 12)
+    | _ => return (r, 12)
   | .prim o es => op c t o es
 
 /-- `a o b`; comparisons do not chain. -/
@@ -363,6 +376,7 @@ partial def check (types : List (String × Data)) (deep : Bool) (place x : Strin
   match t with
   | .nat => s!"Rt.nat({x}, {w})" | .int => s!"Rt.int({x}, {w})" | .str => s!"Rt.string({x}, {w})" | .char => s!"Rt.char({x}, {w})"
   | .u n => s!"Rt.unsigned({x}, {n}, {w})"
+  | .fn .. => s!"Rt.is({x}, ::Proc, {w})"
   | .arr t =>
     -- one call for a whole array, where there is one
     if deep && t == .nat then s!"Rt.nats({x}, {w})" else
@@ -429,6 +443,7 @@ mutual
 /-- The functions that an expression, or a statement, calls. -/
 partial def calledE : JE → List String
   | .call f es => f :: es.flatMap calledE
+  | .host f es => calledE f ++ es.flatMap calledE
   | .obj _ es | .arr es | .prim _ es => es.flatMap calledE
   | .spread e _ es => calledE e ++ es.flatMap calledE
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => calledE e

@@ -46,11 +46,28 @@ instance : Enc UInt64 := ⟨fun x => .nat x.toNat⟩
 
 inductive Ty where
   | nat | int | u (w : Nat) | str | char | arr (t : Ty) | data (label : String)
+  /-- A function the host passes in, taking an argument of type `a` and returning `r`; one that takes
+  several is curried (`fn a (fn b c)`). -/
+  | fn (a r : Ty)
   deriving DecidableEq, Repr, Inhabited
+
+/-- The type of `f ts` for `f` of type `τ` (all of its arguments, or only some). -/
+def Ty.apply : Ty → List Ty → Option Ty
+  | t, [] => some t
+  | .fn a r, b :: bs => if a = b then Ty.apply r bs else none
+  | _, _ :: _ => none
+
+def Ty.isFn : Ty → Bool | .fn .. => true | _ => false
+
+/-- The argument types of a function type, and its result. -/
+def Ty.uncurry : Ty → List Ty × Ty
+  | .fn a r => let (as, r') := r.uncurry; (a :: as, r')
+  | t => ([], t)
 
 def Ty.key : Ty → String
   | .nat => "Nat" | .int => "Int" | .u w => "UInt" ++ Nat.repr w | .str => "String" | .char => "Char"
   | .arr t => "Array<" ++ t.key ++ ">" | .data l => l
+  | .fn a r => "Fn<" ++ a.key ++ "," ++ r.key ++ ">"
 
 /-! ## Operations -/
 
@@ -130,6 +147,11 @@ def Op.run : Op → List V → Option V
   | .arrSlice, [.arr xs, .nat a, .nat b] => some (.arr ((xs.drop a).take (b - a)))
   | _, _ => none
 
+/-- The host's functions, as the core sees them: the `k`-th, on arguments, returns a value or nothing. What a
+program means is relative to an oracle; a program that calls no host function ignores it. -/
+class Oracle where
+  ext : Nat → List V → Option V
+
 inductive E where
   | var (x : String)
   | lit (v : V)
@@ -141,6 +163,9 @@ inductive E where
   | call (f : String) (args : List E)
   | prim (op : Op) (args : List E)
   | case (ty : String) (e : E) (arms : List (List String × E))
+  /-- A call of a function the host passed in: `f` evaluates to its number `k` (a parameter that holds a
+  host function holds its number), and the oracle says what it returns on the arguments. -/
+  | host (f : E) (args : List E)
 
 instance : Inhabited E := ⟨.lit (.nat 0)⟩
 
@@ -148,7 +173,7 @@ abbrev Prog := List (String × List String × E)
 abbrev Env := List (String × V)
 
 mutual
-inductive Ev (P : Prog) : Env → E → V → Prop where
+inductive Ev [Oracle] (P : Prog) : Env → E → V → Prop where
   | var {ρ x v} : ρ.lookup x = some v → Ev P ρ (.var x) v
   | lit {ρ v} : Ev P ρ (.lit v) v
   | let_ {ρ x e b v w} : Ev P ρ e v → Ev P ((x, v) :: ρ) b w → Ev P ρ (.let_ x e b) w
@@ -159,7 +184,8 @@ inductive Ev (P : Prog) : Env → E → V → Prop where
   | prim {ρ op es vs v} : Evs P ρ es vs → op.run vs = some v → Ev P ρ (.prim op es) v
   | case {ρ ty e t vs arms xs b v} : Ev P ρ e (.con t vs) → arms[t]? = some (xs, b) → xs.length = vs.length →
       Ev P (xs.zip vs ++ ρ) b v → Ev P ρ (.case ty e arms) v
-inductive Evs (P : Prog) : Env → List E → List V → Prop where
+  | host {ρ f es k vs v} : Ev P ρ f (.nat k) → Evs P ρ es vs → Oracle.ext k vs = some v → Ev P ρ (.host f es) v
+inductive Evs [Oracle] (P : Prog) : Env → List E → List V → Prop where
   | nil {ρ} : Evs P ρ [] []
   | cons {ρ e es v vs} : Ev P ρ e v → Evs P ρ es vs → Evs P ρ (e :: es) (v :: vs)
 end
@@ -300,7 +326,7 @@ theorem Op.arrSlice_ok {α} [Enc α] (xs : Array α) (a b : Nat) :
   simp [Op.run, enc, Enc.toV, List.extract_eq_take_drop, List.map_drop, List.map_take]
 
 /-- `if h : c then x else y`. -/
-theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x : c → α} {y : ¬c → α}
+theorem Ev.dite [Oracle] {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x : c → α} {y : ¬c → α}
     (h : Ev P ρ t (enc (decide c))) (h1 : ∀ hc, Ev P ρ e1 (enc (x hc))) (h0 : ∀ hc, Ev P ρ e0 (enc (y hc))) :
     Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if hc : c then x hc else y hc)) := by
   by_cases hc : c
@@ -308,7 +334,7 @@ theorem Ev.dite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable
   · rw [dif_neg hc]; rw [decide_eq_false hc] at h; exact .case h rfl rfl (h0 hc)
 
 /-- `if c then x else y`, from the Bool the condition decides. -/
-theorem Ev.ite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
+theorem Ev.ite [Oracle] {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
     (h : Ev P ρ t (enc (decide c))) (h1 : Ev P ρ e1 (enc x)) (h0 : Ev P ρ e0 (enc y)) :
     Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if c then x else y)) := by
   by_cases hc : c
@@ -316,12 +342,12 @@ theorem Ev.ite {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable 
   · rw [ite_eq_right hc]; rw [decide_eq_false hc] at h; exact .case h rfl rfl h0
 
 /-- The same, each branch proved knowing the condition. -/
-theorem Ev.ite' {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
+theorem Ev.ite' [Oracle] {P ρ t e0 e1} {α : Type} [Enc α] {c : Prop} [inst : Decidable c] {x y : α}
     (h : Ev P ρ t (enc (decide c))) (h1 : c → Ev P ρ e1 (enc x)) (h0 : ¬c → Ev P ρ e0 (enc y)) :
     Ev P ρ (.case "Bool" t [([], e0), ([], e1)]) (enc (if c then x else y)) := Ev.dite h h1 h0
 
 /-- The condition `b = true` of a Bool is the Bool. -/
-theorem Ev.eqTrue {P ρ t} {b : Bool} [Decidable (b = true)] (h : Ev P ρ t (enc b)) :
+theorem Ev.eqTrue [Oracle] {P ρ t} {b : Bool} [Decidable (b = true)] (h : Ev P ρ t (enc b)) :
     Ev P ρ t (enc (decide (b = true))) := by
   have : decide (b = true) = b := by cases b <;> simp
   rw [this]; exact h

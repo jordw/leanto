@@ -229,3 +229,19 @@ func ReverseCharsOnto(l, rest Chars) Chars {
 
 // SliceOfChars is some characters as a slice.
 func SliceOfChars(l Chars) []rune { return []rune(StrOfChars(l)) }
+
+// HostStr is what a host function returned as a string, refused if it is not valid UTF-8.
+func HostStr(s string) string {
+	if !utf8.ValidString(s) {
+		panic("a callback's result: expected a string of UTF-8")
+	}
+	return s
+}
+
+// HostChar is what a host function returned as a character, refused if it is not one.
+func HostChar(c rune) rune {
+	if c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF) {
+		panic("a callback's result: expected a character")
+	}
+	return c
+}

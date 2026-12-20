@@ -2,7 +2,7 @@ import Leanto.Small.ToJSExpr
 /-! Statements: environments, assignments, and how pieces of code fit together. -/
 namespace Leanto.Small.ToJS
 open Leanto.Small
-variable [Lang]
+variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 
 /-! ## Environments -/
@@ -107,6 +107,7 @@ theorem not_mentioned {P p} : ∀ n, (∀ e, mentions p n e = false → ∀ {ρ 
     case call => exact .call (list _ h hp ‹_›) ‹_› ‹_› ‹_› ‹_›
     case callLoop => exact .callLoop (list _ h hp ‹_›) ‹_› ‹_› ‹_› ‹_›
     case prim h1 h2 => exact .prim (list _ h hp h1) h2
+    case host h1 h2 h3 => exact .host (ih _ h.1 hp h1) (list _ h.2 hp h2) h3
 
 /-! ## The assignments before the next turn of a loop -/
 

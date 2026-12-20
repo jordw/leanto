@@ -79,6 +79,11 @@ partial def text (types : List (String × Data)) (box : Bool) (t : Ty) : String 
   | .nat | .int => "BigInteger" | .str => "String"
   | .char => if box then "Integer" else "int" | .u _ => if box then "Long" else "long"
   | .arr t => s!"Rt.Array<{text types true t}>"
+  | t@(.fn ..) =>
+    match t.uncurry with
+    | ([a], r) => s!"java.util.function.Function<{text types true a}, {text types true r}>"
+    | ([a, b], r) => s!"java.util.function.BiFunction<{text types true a}, {text types true b}, {text types true r}>"
+    | _ => "Object"
   | .data l => if l == "Bool" then (if box then "Boolean" else "boolean") else
     match types.lookup l with
     | none => "Object"
@@ -194,6 +199,24 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
+  | .host f es => do
+    let ft ← Go.tyOf c f
+    let (ts, _) := ft.uncurry
+    let fs ← expr c ft f
+    let r := call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let bad : Option (String × String) := match ft.uncurry.2 with
+      | .nat => some ("Rt.badNat(hv)", "a number, not negative")
+      | .int => some ("hv == null", "a number")
+      | .str => some ("Rt.badString(hv)", "a string without half surrogate pairs")
+      | .char => some ("Rt.badChar(hv)", "a character")
+      | .u 64 => some ("hv == null", "a long")
+      | .u w => some (s!"hv == null || (hv & ~{2 ^ w - 1}L) != 0", s!"a number of {w} bits, not negative")
+      | .data "Bool" => some ("hv == null", "a boolean")
+      | _ => none
+    match bad with
+    | some (b, w) => return (call "Rt.hostResult" [r, s!"hv -> {b}", quote w], 12)
+    | none => return (r, 12)
   | .prim o es => op c whole o es
 
 /-- Whether `e` was made by constructor `k`; `y`: a name for it as that record. -/
@@ -436,6 +459,14 @@ structure Names where
 
 partial def javaType (m : Names) (box : Bool) (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ts ← xs.toList.mapM fun x => do javaType m true (← inferType x) mirrors
+      let r ← javaType m true b mirrors
+      match ts with
+      | [a] => return s!"java.util.function.Function<{a}, {r}>"
+      | [a, c] => return s!"java.util.function.BiFunction<{a}, {c}, {r}>"
+      | _ => throwError "a callback takes one or two arguments"
   let args := t.getAppArgs
   let of (n : String) (as : Array Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.toList.mapM fun a => javaType m true a mirrors)}>" 
   match t.getAppFn.constName? with
@@ -478,6 +509,7 @@ partial def check (types : List (String × Data)) (deep box : Bool) (k : Nat) (x
   let fn (t : Ty) : Option (String × String) := (check types deep true (k + 1) v t).map fun (b, w) => (s!"{v} -> {b.1}", w)
   let missing : Text := (s!"{x} == null", 5)
   match t with
+  | .fn .. => some (missing, "a function")
   | .nat => some ((s!"Rt.badNat({x})", 12), "a number, not negative")
   | .int => some (missing, "a number")
   | .str => some ((s!"Rt.badString({x})", 12), "a string without half surrogate pairs")
@@ -517,6 +549,14 @@ def userCtors (c : Name) : MetaM (List Name) := do
 
 partial def javaHostType (m : Names) (box : Bool) (mirrors : List Name) (t : Expr) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ts ← xs.toList.mapM fun x => do javaHostType m true mirrors (← inferType x)
+      let r ← javaHostType m true mirrors b
+      match ts with
+      | [a] => return s!"java.util.function.Function<{a}, {r}>"
+      | [a, c] => return s!"java.util.function.BiFunction<{a}, {c}, {r}>"
+      | _ => throwError "a callback takes one or two arguments"
   let args := t.getAppArgs
   let of (n : String) (as : Array Expr) : MetaM String := return s!"{n}<{", ".intercalate (← as.toList.mapM (javaHostType m true mirrors))}>"
   match t.getAppFn.constName? with
@@ -576,6 +616,11 @@ def shortJavaB (l : String) : String := typeName (TS.headOfB l)
 
 partial def coreTyStrJava (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : String :=
   match t with
+  | .fn .. =>
+    match t.uncurry with
+    | ([a], r) => s!"java.util.function.Function<{coreTyStrJava st all mirrors a}, {coreTyStrJava st all mirrors r}>"
+    | ([a, b], r) => s!"java.util.function.BiFunction<{coreTyStrJava st all mirrors a}, {coreTyStrJava st all mirrors b}, {coreTyStrJava st all mirrors r}>"
+    | _ => "Object"
   | .nat | .int => "BigInteger"
   | .u 64 => "Long"
   | .u _ => "Long"
