@@ -9,20 +9,6 @@ namespace Fixtures.MachineStrong
 
 open Leanto
 
-instance : LawfulBEq St where
-  eq_of_beq {a b} h := by
-    obtain ⟨a0, b0, d0⟩ := a
-    obtain ⟨a1, b1, d1⟩ := b
-    have h' : (a0 == a1 && (b0 == b1 && d0 == d1)) = true := h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h'
-    obtain ⟨h1, h2, h3⟩ := h'
-    subst h1 h2 h3
-    rfl
-  rfl {a} := by
-    obtain ⟨a0, b0, d0⟩ := a
-    show (a0 == a0 && (b0 == b0 && d0 == d0)) = true
-    simp
-
 /-- Strong fairness of both families: the certificate, with its nested cuts,
 passes the check. -/
 theorem lockStrong_liveCertified : lockStrong.liveCertified = true := by native_decide

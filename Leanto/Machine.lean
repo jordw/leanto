@@ -150,13 +150,17 @@ structure Machine (σ ι : Type) where
   no reduction, the machine behaves and prints exactly as before. Liveness
   (`fair`/`strong`/`live`) is refused for a machine that declares it. -/
   canon : Option (σ → σ) := none
-  /-- Optional audit of the symmetry: the maps of the symmetries `canon` is
-  the orbit representative for (all of the group's, closed under inverse).
-  Inputs are compared by their JSON.
+  /-- Audit of the symmetry, required with `canon` (`leanto check` refuses a
+  `canon` with an empty `symAudit`): the maps of the symmetries `canon` is
+  the orbit representative for (the whole group, identity included, closed
+  under inverse). Inputs are compared by their JSON.
   `leanto check` verifies on every visited state and input that each one
   commutes with the step, preserves the invariants and `settled`, and
-  that `canon` is unchanged by it. This is a runtime sanity check of the
-  `IsSymmetry` obligations on the visited states, not part of the theorem. -/
+  that `canon` is unchanged by it; and that `canon` maps `init`, every
+  visited state and every step result from one into its own orbit (so a
+  `canon` that is not an orbit representative, e.g. a constant, fails).
+  This is a runtime sanity check of the `IsSymmetry` obligations on the
+  visited states, not part of the theorem. -/
   symAudit : List (SymAction σ ι) := []
 
 namespace Machine
@@ -829,17 +833,19 @@ def classEnabled (c : FairAction ι) (s : σ) : Bool :=
   m.inputs.any fun i => c.member i && (m.step s i).isSome
 
 /-- Run the entries' steps from `s`; the state reached if every entry is
-an enabled step to the state it names. -/
-def replayEntries [BEq σ] (s : σ) : List (TraceEntry σ ι) → Option σ
+an enabled step, on an input of the machine's `inputs` list, to the state
+it names. -/
+def replayEntries [BEq σ] [BEq ι] (s : σ) : List (TraceEntry σ ι) → Option σ
   | [] => some s
   | e :: es => match e.input with
     | none => none
-    | some i => if m.step s i == some e.state then replayEntries e.state es else none
+    | some i =>
+      if m.inputs.contains i && m.step s i == some e.state then replayEntries e.state es else none
 
 /-- Independent check of a liveness counterexample: a real run from
 `init`, the trigger holding at `triggerAt`, `goal` false from there on,
 a closing cycle (or a stop), weakly fair for every class. -/
-def checkLasso [BEq σ] (l : Liveness σ) (t : LassoTrace σ ι) : Bool :=
+def checkLasso [BEq σ] [BEq ι] (l : Liveness σ) (t : LassoTrace σ ι) : Bool :=
   match t.stem with
   | [] => false
   | e0 :: rest =>
@@ -1198,7 +1204,8 @@ def lassoAtBound (t : LassoTrace σ ι) : Bool :=
 
 /-- The fairness assumed, for messages. -/
 def fairText : String :=
-  if m.fair.isEmpty && m.strong.isEmpty then "no fairness (every run counts)"
+  if m.fair.isEmpty && m.strong.isEmpty then
+    "no fairness beyond the implicit weak fairness of the whole machine (a run stutters only at a stop, where no input is enabled)"
   else " and ".intercalate
     ((if m.fair.isEmpty then [] else ["weak fairness of " ++ ", ".intercalate (m.fair.map (·.name))]) ++
      (if m.strong.isEmpty then [] else ["strong fairness of " ++ ", ".intercalate (m.strong.map (·.name))]))
@@ -1864,7 +1871,7 @@ next property, so a later real failure still fails — the failure text
 is then preceded by the earlier inconclusive reports, so neither is
 lost), otherwise it holds. A counterexample is re-checked by
 `checkLasso` before it is reported. -/
-def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (name : String) (r : Result σ ι) : LiveResult := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let mut out := ""
@@ -1927,7 +1934,7 @@ hash-set/hash-map versions (`checkCertificateFast`,
 `checkSettleCertificateFast`), equal to the list versions under a lawful
 hash, so they are not quadratic in the number of states. Bounded model:
 the result is about runs on `inputs` only. -/
-def checkPlain [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
+def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
   let r := m.bfs
   let bounded := "bounded model: inputs from the machine's list only"
   match r.failure with
@@ -2013,11 +2020,35 @@ def liftedTrace [BEq σ] [Hashable σ] (c : σ → σ) (q : Machine σ ι) (r : 
       else none
     | _, _ => none
 
+/-- Whether `t` is in the orbit of `s` under the maps of `symAudit` (the
+group they generate, searched breadth-first; a bounded search, so an orbit
+too large to enumerate counts as "not found"). -/
+def inAuditOrbit [BEq σ] [Hashable σ] (s t : σ) : Bool := Id.run do
+  if s == t || m.symAudit.any (fun a => a.state s == t) then return true
+  let mut seen : Std.HashSet σ := (∅ : Std.HashSet σ).insert s
+  let mut todo := [s]
+  for _ in [0:100000] do
+    match todo with
+    | [] => return false
+    | x :: rest =>
+      todo := rest
+      for a in m.symAudit do
+        let y := a.state x
+        if y == t then return true
+        unless seen.contains y do
+          seen := seen.insert y
+          todo := y :: todo
+  return false
+
 /-- Verify the declared symmetry on the visited (canonical) states, for each
 map of `symAudit`: the inputs list is closed under it; and for every visited
 state and input, the step commutes with it, invariants and `settled` agree,
-and `canon` is unchanged. The first violation, described. -/
-def auditSymmetry [BEq σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+and `canon` is unchanged. Also `canon` must map each state the search
+touches (`init`, every visited state and every step result from one) into
+that state's own orbit under the maps (`IsSymmetry.canon_rel`): `symAudit`
+must therefore list the whole group, identity included. The first violation,
+described. -/
+def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   let names := m.inputs.map encodeJson
   for a in m.symAudit do
     let mappedInputs := m.inputs.map a.input
@@ -2029,8 +2060,14 @@ def auditSymmetry [BEq σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) :
   -- for that reason; which violation is reported first can differ, never
   -- whether one is).
   let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
+  let orbitMsg := "`canon` maps a state outside its orbit under the audited symmetries"
+  if !m.inAuditOrbit m.init (c m.init) then return some orbitMsg
   for v in visited do
     let steps := m.inputs.map (m.step v)
+    if !m.inAuditOrbit v (c v) then return some orbitMsg
+    for res in steps do
+      if let some w := res then
+        if !m.inAuditOrbit w (c w) then return some orbitMsg
     let invV := m.invariantsHold v
     let settledV := m.settled v
     let canonV := c v
@@ -2060,6 +2097,11 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
     return { ok := false, text :=
       s!"{name}: REFUSED: `fair`, `strong` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
       "a run of the machine, and fairness is not symmetric. Remove `canon` to check liveness.\n" }
+  if m.symAudit.isEmpty then
+    return { ok := false, text :=
+      s!"{name}: REFUSED: `canon` without `symAudit`: nothing checks that `canon` maps each state into its own orbit " ++
+      "(`Machine.IsSymmetry.canon_rel`), and a `canon` that does not makes the reduced search report a failing machine OK. " ++
+      "List the whole symmetry group, identity included, in `symAudit`.\n" }
   let q := m.quotientBy c
   let r := q.bfs
   let n := r.visitedList.length
@@ -2099,7 +2141,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   | none => pure ()
   if !q.checkSettleCertificateFast r.visitedList dist then
     return internal "the ranking fails its own certificate check"
-  let audited := if m.symAudit.isEmpty then "" else s!"; symmetry audited on every visited state"
+  let audited := "; symmetry audited on every visited state"
   return { ok := true, states := n, transitions := r.transitions,
            text := s!"{name}: OK: {n} states, {r.transitions} transitions; " ++
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
@@ -2109,7 +2151,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
 
 /-- Check `m` (named `name`): with no `canon`, `checkPlain`; with one,
 `checkReduced`. -/
-def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome :=
+def check [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome :=
   match m.canon with
   | none => m.checkPlain name
   | some c => m.checkReduced c name
@@ -2145,7 +2187,7 @@ structure MachineEntry where
 namespace Machine
 
 /-- Pack a machine for `leanto check`. -/
-def pack [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+def pack [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (m : Machine σ ι) (decl description : String) : MachineEntry :=
   { decl, description, run := fun _ => m.check decl }
 
@@ -2173,6 +2215,13 @@ def mkEntry (decl : Name) : TermElabM Expr := do
     unless ok do
       throwError "@[leanto_machine]: {decl}: the type {ty} needs a {what} instance \
         (states: `deriving BEq, Hashable, Leanto.EncodeJson`; inputs: `deriving Leanto.EncodeJson`)"
+  for (cls, ty) in [(``LawfulBEq, σ), (``LawfulBEq, ι)] do
+    let ok ← try pure (← synthInstance? (← mkAppOptM cls #[some ty, none])).isSome catch _ => pure false
+    unless ok do
+      throwError "@[leanto_machine]: {decl}: the type {ty} needs a LawfulBEq instance for its BEq \
+        (`deriving DecidableEq` gives one; so does `deriving instance LawfulBEq for ...`). \
+        The checker's soundness theorems assume it: a BEq that tells states apart wrongly \
+        can hide a failing state"
   let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
                  run := fun _ => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) } : Leanto.MachineEntry))
   let e ← elabTermEnsuringType stx (Lean.mkConst ``MachineEntry)

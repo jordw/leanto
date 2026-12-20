@@ -20,7 +20,7 @@ open Leanto
 inductive In where
   | inc
   | back
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- `inc` from 4 clamps back to 3; `back` is enabled only at 3 and 4. -/
 @[leanto] def step (s : Nat) (i : In) : Option Nat :=

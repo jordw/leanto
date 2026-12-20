@@ -15,7 +15,7 @@ open Leanto
 inductive In where
   | add1
   | add2
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- One step, guarded (the correct counter of `Fixtures.MachineCounter`). -/
 @[leanto] def step (s : Nat) (i : In) : Option Nat :=

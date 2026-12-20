@@ -83,11 +83,11 @@ open Leanto
 open Examples.Raft
 open Examples.Explore.Raft
 
-deriving instance BEq for Ev
 deriving instance DecidableEq for Examples.Raft.Entry
 deriving instance DecidableEq for Examples.Raft.Role
 deriving instance DecidableEq for Examples.Raft.Msg
 deriving instance DecidableEq for Examples.Raft.Packet
+deriving instance DecidableEq for Ev
 
 /-- The bounded model: 3 nodes and 2 election timeouts, nothing else. -/
 def cfg : Examples.Explore.Raft.Config := { nodes := 3, timeouts := 2 }

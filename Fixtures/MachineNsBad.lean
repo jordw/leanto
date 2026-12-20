@@ -12,7 +12,7 @@ open Leanto
 inductive In where
   | add1
   | add2
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 @[leanto] def step (s : Nat) (i : In) : Option Nat :=
   match i with
