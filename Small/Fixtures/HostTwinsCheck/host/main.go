@@ -64,7 +64,7 @@ func main() {
 	fmt.Println(renderStep(h.Advance(h.StepDone[[]string, rt.Nat, []rt.Nat]{Result: nat(5)}, rt.NatOf(3))))
 	fmt.Println(renderStep(h.Begin([]string{})))
 	fmt.Println(ns(h.Finish(h.StepDone[[]string, rt.Nat, []rt.Nat]{Result: nat(1, 2)})))
-	fmt.Println(h.EncodeTrail(t))
+	fmt.Println(h.EncodeTrailNat(t))
 	fmt.Println(h.EncodeStep(h.Advance(b, rt.NatOf(9))))
-	fmt.Println(h.EncodeTrail2(h.RowsOf(nat(4, 5))))
+	fmt.Println(h.EncodeTrailListNat(h.RowsOf(nat(4, 5))))
 }

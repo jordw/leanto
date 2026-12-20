@@ -158,7 +158,10 @@ generated in that run, keyed by that language's `--to` code. A type is a
 fields), or a `union` (its constructors with their fields); every variant
 and field carries its own `names`. A type with a generated JSON codec also
 carries `codec.encode`/`codec.decode` names per language; without codecs
-(`--no-codecs`) the key is absent. Every type the exported signatures
+(`--no-codecs`) the key is absent. A type used at several instantiations
+carries `codecs` instead: a list, ordered by codec name, with one entry per
+instantiation — its Lean type (such as `Trail Nat`) and its
+`encode`/`decode` names per language. Every type the exported signatures
 mention is listed, transitively through fields, variants and the elements
 of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
 resolves to a type in it.
@@ -166,10 +169,11 @@ resolves to a type in it.
 A type is one small grammar: `"nat"`, `"int"`, `"u8"`–`"u64"`, `"string"`,
 `"bool"`, or `{"list": T}`, `{"array": T}`, `{"option": T}`,
 `{"pair": [T, T]}`, `{"except": [T, T]}`, `{"map": [T, T]}`, `{"set": T}`,
-`{"ref": "<Lean name>"}`. It describes the host interface callers see, not
-the core types: a `List` is an array at the boundary, and a record carrying
-a list is mirrored under its host name and fields. A type the grammar
-cannot spell (a `Char`, a type parameter) makes the gen refuse rather than
+`{"ref": "<Lean name>"}`, or `{"param": "<type parameter name>"}` for a
+generic type's own parameter in a field. It describes the host interface
+callers see, not the core types: a `List` is an array at the boundary, and
+a record carrying a list is mirrored under its host name and fields. A
+type the grammar cannot spell (a `Char`) makes the gen refuse rather than
 write an approximation.
 
 Each parameter's `pass` says how that language's generated function takes
