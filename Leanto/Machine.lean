@@ -113,6 +113,13 @@ structure Machine (σ ι : Type) where
   fair : List (FairAction ι) := []
   /-- Liveness properties checked on the fair runs (none: not checked). -/
   live : List (Liveness σ) := []
+  /-- States that exist only because of a bound (e.g. the self-loop a
+  clamped counter `min (n + 1) bound` gets at `bound`, which the real
+  system lacks). A liveness lasso whose cycle lies wholly in such states
+  is not a bug and not a pass: it prints `INCONCLUSIVE (bound)` and
+  `leanto check` exits 3. Defaulted to `fun _ => false`, so machines that
+  do not set it behave exactly as before. -/
+  atBound : σ → Bool := fun _ => false
 
 namespace Machine
 
@@ -542,9 +549,18 @@ def checkLasso [BEq σ] (l : Liveness σ) (t : LassoTrace σ ι) : Bool :=
 
 /-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`
 holds of the bounded model under the machine's fairness). `r` is the
-completed search of `m`. -/
-def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
-    (name : String) (r : Result σ ι) (l : Liveness σ) : Option (LassoTrace σ ι) := Id.run do
+completed search of `m`. With `realOnly`, only targets whose cycle need
+not lie wholly in `atBound` states count: fair components with a
+non-`atBound` member and non-`atBound` stops. A component that is not
+wholly at the bound does contain a fair closed walk through one of its
+non-bound states (strong connectivity: visit it, then the fairness
+witnesses as usual), and the walk built below does visit one, so
+`realOnly` misses no non-bound lasso — in particular the search never
+stops at an at-bound lasso and overlooks a real one. Without
+`realOnly` every fair target counts, as before. -/
+def liveLassoMode [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (l : Liveness σ) (realOnly : Bool) :
+    Option (LassoTrace σ ι) := Id.run do
   have : Inhabited σ := ⟨m.init⟩
   let states := r.visitedList.toArray
   let n := states.size
@@ -617,9 +633,18 @@ def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
           if (mem[c]!)[j]! then taken := taken.set! (ck * nc + c) true
   let fairComp := fun (ck : Nat) => hasEdge[ck]! &&
     (List.range nc).all fun c => disabled[ck * nc + c]! || taken[ck * nc + c]!
-  -- targets: states from which a fair run can stay in `¬goal` forever
+  let boundState : Array Bool := states.map m.atBound
+  let mut compNonBound : Array Bool := Array.replicate ncomp false
+  for k in [0:n] do
+    if region[k]! && !boundState[k]! then
+      compNonBound := compNonBound.set! (comp[k]!) true
+  -- targets: states from which a fair run can stay in `¬goal` forever;
+  -- with `realOnly`, only those that can do so off the bound
   let target : Array Bool := (List.range n).toArray.map fun k =>
-    region[k]! && ((adj[k]!).isEmpty || fairComp comp[k]!)
+    region[k]! && (if realOnly then
+      ((adj[k]!).isEmpty && !boundState[k]!) ||
+        (fairComp (comp[k]!) && compNonBound[comp[k]!]!)
+    else (adj[k]!).isEmpty || fairComp (comp[k]!))
   let mut radj : Array (Array (Nat × Nat)) := Array.replicate n #[]
   for k in [0:n] do
     if !region[k]! then continue
@@ -683,6 +708,9 @@ def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       (adj[u]!).findSome? fun (w, j) =>
         if region[w]! && comp[w]! == ct then some (u, w, j) else none
     let mut pos := t
+    if realOnly && boundState[t]! then
+      if let some v := members.find? (fun v => !boundState[v]!) then
+        cyc := cyc ++ pathIn pos v; pos := v
     for c in [0:nc] do
       match members.find? (!enabled c ·) with
       | some d => cyc := cyc ++ pathIn pos d; pos := d
@@ -701,41 +729,96 @@ def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       cycle := cyc.toList.map fun (w, j) => entry w j }
   return some lasso
 
+/-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`
+holds of the bounded model under the machine's fairness), counting
+at-bound lassos too. `r` is the completed search of `m`. -/
+def liveLasso [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (l : Liveness σ) : Option (LassoTrace σ ι) :=
+  m.liveLassoMode name r l false
+
+/-- A fair run violating `l` whose cycle is not wholly in `atBound`
+states, if there is one. -/
+def liveLassoReal [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
+    (name : String) (r : Result σ ι) (l : Liveness σ) : Option (LassoTrace σ ι) :=
+  m.liveLassoMode name r l true
+
+/-- Whether a lasso's cycle lies wholly in `atBound` states: the state
+the cycle starts from (the last stem state) and every cycle state. For
+an empty cycle (a stop) that is just the stop state, where the run
+stutters. -/
+def lassoAtBound (t : LassoTrace σ ι) : Bool :=
+  match t.stem.getLast? with
+  | none => false
+  | some e => (e.state :: t.cycle.map (·.state)).all m.atBound
+
 /-- The fairness assumed, for messages. -/
 def fairText : String :=
   if m.fair.isEmpty then "no fairness (every run counts)"
   else "weak fairness of " ++ ", ".intercalate (m.fair.map (·.name))
 
-/-- Check every liveness property: `Except` the failure text, or the
-success lines. A counterexample is re-checked by `checkLasso` before it
-is reported. -/
+/-- The verdict on a machine's liveness properties: every property
+holds, the first failure text, or lines in which some property is
+`INCONCLUSIVE (bound)` (and none really fails). -/
+inductive LiveResult where
+  | holds (text : String)
+  | failed (text : String)
+  | inconclusive (text : String)
+
+/-- Check every liveness property. Per property, first search for a
+fair lasso that is not wholly at the bound (`liveLassoReal`): one
+exists iff the property really fails, so an at-bound lasso found
+first can never hide it. Only if there is none, search for any fair
+lasso: if that one lies wholly in `atBound` states the property is
+inconclusive (reported with its lasso, and checking continues with the
+next property, so a later real failure still fails), otherwise it
+holds. A counterexample is re-checked by `checkLasso` before it is
+reported. -/
 def checkLive [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
-    (name : String) (r : Result σ ι) : Except String String := Id.run do
+    (name : String) (r : Result σ ι) : LiveResult := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let mut out := ""
+  let mut sawInconclusive := false
   for l in m.live do
     let kind := if l.trigger.isNone then "eventually" else "leads-to"
-    match m.liveLasso name r l with
+    match m.liveLassoReal name r l with
     | some t =>
       if !m.checkLasso l t then
-        return .error s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+        return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+      if m.lassoAtBound t then
+        return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n"
       let tail := if t.cycle.isEmpty then "then the machine stops (no input is enabled)"
         else s!"then a cycle of {t.cycle.length} input(s) forever"
-      return .error (s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
+      return .failed (s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
         s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
         s!"lasso counterexample: {encodeJson t}\n")
     | none =>
-      out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
-        "no certificate: the verdict is the search's, only counterexamples are re-checked)\n"
-  return .ok out
+      match m.liveLasso name r l with
+      | some t =>
+        if !m.checkLasso l t then
+          return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+        if !m.lassoAtBound t then
+          return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n"
+        sawInconclusive := true
+        out := out ++ s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
+          s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
+          s!"lasso counterexample: {encodeJson t}\n"
+      | none =>
+        out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
+          "no certificate: the verdict is the search's, only counterexamples are re-checked)\n"
+  return if sawInconclusive then .inconclusive out else .holds out
 
 /-! ## One check, as `leanto check` runs it -/
 
-/-- The outcome of checking one machine: success, the states and
-transitions counted and whether the certificates were re-checked; or a
-failure whose `text` carries the counterexample (or stuck-state) trace. -/
+/-- The outcome of checking one machine: success (or inconclusive at
+the bound, see `inconclusive`), the states and transitions counted and
+whether the certificates were re-checked; or a failure whose `text`
+carries the counterexample (or stuck-state) trace. -/
 structure Outcome where
   ok : Bool
+  /-- A liveness lasso lay wholly in `atBound` states: not a pass and
+  not a bug. `leanto check` exits 3 for it (2 is already its usage-error
+  code). -/
+  inconclusive : Bool := false
   states : Nat := 0
   transitions : Nat := 0
   text : String
@@ -775,9 +858,15 @@ def check [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String)
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
              "certificate re-checked, search not proved — discharge it with `native_decide` for a compiler-trusted theorem)\n"
   match m.checkLive name r with
-  | .error text =>
+  | .failed text =>
     return { ok := false, states := r.visitedList.length, transitions := r.transitions, text := text }
-  | .ok lines =>
+  | .inconclusive lines =>
+    let incText := s!"{name}: INCONCLUSIVE (bound): {r.visitedList.length} states, {r.transitions} transitions; " ++
+      s!"every invariant holds and a settled state is reachable from every state, but a liveness " ++
+      s!"property is undecided at the bound ({bounded})\n"
+    return { ok := false, inconclusive := true, states := r.visitedList.length,
+             transitions := r.transitions, text := incText ++ lines }
+  | .holds lines =>
     return { ok := true, states := r.visitedList.length, transitions := r.transitions, text := okText ++ lines }
 
 /-- A workflow started on `input`, as a machine: states are workflow
@@ -857,7 +946,7 @@ end MachineAttr
 
 /-- Tag a `Leanto.Machine` for `leanto check <Module>`: the compiled
 search, both certificates re-checked, exit 1 with the shortest trace on
-failure. -/
+failure, exit 3 when a liveness lasso lies wholly at the bound. -/
 initialize machineAttr : Lean.TagAttribute ←
   Lean.registerTagAttribute `leanto_machine
     "check this Leanto.Machine with `leanto check` (bounded model: its `inputs` list)"
