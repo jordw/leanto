@@ -4582,7 +4582,7 @@ theorem prefNatLog : PrefLog eNatLog := by
   exact h
 
 /-- Equal-length prefixes of equal concatenations are equal. -/
-theorem append_inj_of_length_eqLog : ∀ {α : Type} (l₁ l₂ r s : List α),
+theorem append_inj_of_length_eqLog {α : Type} : ∀ (l₁ l₂ r s : List α),
     l₁.length = l₂.length → l₁ ++ r = l₂ ++ s → l₁ = l₂ ∧ r = s
   | [], [], _, _, _, h => ⟨rfl, by simpa using h⟩
   | [], _ :: _, _, _, hlen, _ => by simp at hlen
@@ -4653,8 +4653,7 @@ theorem prefOptLog {α : Type} {e : α → List Nat} (he : PrefLog e) :
 
 theorem prefBoolLog : PrefLog eBoolLog := by
   intro a b r s h
-  cases a <;> cases b <;> simp [eBoolLog] at h ⊢
-  exact h
+  cases a <;> cases b <;> simp [eBoolLog] at h ⊢ <;> exact h
 
 theorem prefEntryLog : PrefLog eEntryLog := by
   intro a b r s h
@@ -4666,26 +4665,25 @@ theorem prefEntryLog : PrefLog eEntryLog := by
 
 theorem prefRoleLog : PrefLog eRoleLog := by
   intro a b r s h
-  cases a <;> cases b <;> simp [eRoleLog] at h ⊢
-  all_goals exact h
+  cases a <;> cases b <;> simp [eRoleLog] at h ⊢ <;> exact h
 
 theorem prefMsgLog : PrefLog eMsgLog := by
   intro a b r s h
   cases a with
   | requestVote t1 li1 lt1 =>
     cases b with
-    | requestVote t2 li2 lt2 => simp [eMsgLog] at h ⊢; exact ⟨rfl, h⟩
+    | requestVote t2 li2 lt2 => simp [eMsgLog] at h ⊢; exact h
     | _ => simp [eMsgLog] at h
   | vote t1 g1 =>
     cases b with
     | vote t2 g2 =>
-      cases g1 <;> cases g2 <;> simp [eMsgLog] at h ⊢
-      all_goals exact ⟨rfl, h⟩
+      cases g1 <;> cases g2 <;> simp [eMsgLog] at h ⊢ <;> exact h
     | _ => simp [eMsgLog] at h
   | appendEntries t1 pi1 pt1 es1 c1 =>
     cases b with
     | appendEntries t2 pi2 pt2 es2 c2 =>
       simp only [eMsgLog, List.append_assoc] at h
+      obtain ⟨-, h⟩ := prefNatLog 2 2 _ _ h
       obtain ⟨h1, h⟩ := prefNatLog t1 t2 _ _ h
       obtain ⟨h2, h⟩ := prefNatLog pi1 pi2 _ _ h
       obtain ⟨h3, h⟩ := prefNatLog pt1 pt2 _ _ h
@@ -4697,8 +4695,7 @@ theorem prefMsgLog : PrefLog eMsgLog := by
   | appendReply t1 s1 i1 =>
     cases b with
     | appendReply t2 s2 i2 =>
-      cases s1 <;> cases s2 <;> simp [eMsgLog] at h ⊢
-      all_goals exact ⟨rfl, h⟩
+      cases s1 <;> cases s2 <;> simp [eMsgLog] at h ⊢ <;> exact h
     | _ => simp [eMsgLog] at h
 
 theorem prefPacketLog : PrefLog ePacketLog := by
@@ -4773,7 +4770,7 @@ theorem kltLog_irrefl {a : St} (h : kltLog a a) : False := by
   rcases h with h | h | h
   · exact UInt64.lt_irrefl _ h
   · exact UInt64.lt_irrefl _ h.2
-  · exact lt_irrefl _ h.2.2
+  · exact Std.lt_irrefl h.2.2
 
 theorem kltLog_trans {a b c : St} (h1 : kltLog a b) (h2 : kltLog b c) :
     kltLog a c := by
@@ -4786,7 +4783,7 @@ theorem kltLog_trans {a b c : St} (h1 : kltLog a b) (h2 : kltLog b c) :
   · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h'.2.1 ▸ h.2⟩)
   · exact Or.inl (h.1.symm ▸ h')
   · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h.2.1.symm ▸ h'.2⟩)
-  · exact Or.inr (Or.inr ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, lt_trans h.2.2 h'.2.2⟩)
+  · exact Or.inr (Or.inr ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, Std.lt_trans h.2.2 h'.2.2⟩)
 
 theorem kltLog_asymm {a b : St} (h1 : kltLog a b) (h2 : kltLog b a) : False := by
   rcases h1 with h | h | h <;> rcases h2 with h' | h' | h'
@@ -4798,7 +4795,7 @@ theorem kltLog_asymm {a b : St} (h1 : kltLog a b) (h2 : kltLog b a) : False := b
   · exact UInt64.lt_irrefl _ (h'.2.1 ▸ h.2)
   · exact UInt64.lt_irrefl _ (h.1 ▸ h')
   · exact UInt64.lt_irrefl _ (h.2.1 ▸ h'.2)
-  · exact lt_irrefl _ (lt_trans h.2.2 h'.2.2)
+  · exact Std.lt_irrefl (Std.lt_trans h.2.2 h'.2.2)
 
 theorem keqLog_symm {a b : St} (h : keqLog a b) : keqLog b a :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.symm⟩
@@ -4823,7 +4820,7 @@ theorem kltLog_trichotomy (a b : St) :
     kltLog a b ∨ keqLog a b ∨ kltLog b a := by
   rcases Std.lt_trichotomy a.nodesHash b.nodesHash with hh | hh | hh <;>
   rcases Std.lt_trichotomy a.sentHash b.sentHash with hs | hs | hs <;>
-  rcases lt_trichotomy (keyLog a) (keyLog b) with hk | hk | hk <;>
+  rcases Std.lt_trichotomy (keyLog a) (keyLog b) with hk | hk | hk <;>
     simp only [kltLog, keqLog] <;>
     first
       | exact Or.inl (Or.inl hh)
