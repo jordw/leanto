@@ -1200,7 +1200,7 @@ def encC (c : PCtx) (e : Expr) : MetaM Expr :=
   | none => mkEnc e
 
 /-- That the oracle's function `k` is `g`: on encoded arguments it returns the encoded value of `g`. -/
-def hostAgree (c : PCtx) (g k : Expr) : MetaM Expr :=
+def hostAgree (c : PCtx) (g k : Expr) : MetaM Expr := do
   forallTelescope (← inferType g) fun as _ => do
     let vs ← as.toList.mapM mkEnc
     let call := mkApp3 (mkConst ``Oracle.ext) c.o k (mkL (mkConst ``V) vs)
