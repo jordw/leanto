@@ -733,7 +733,7 @@ theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e
           obtain ⟨wf, hwf, hrf⟩ := ihf.1 _ _ _ _ _ _ h1 he
           obtain ⟨ws, hws, hrs⟩ := ihs _ _ _ _ _ _ h2 he
           cases hrf
-          obtain ⟨w, hw, hrw⟩ := hh k _ ts r vs ws v h3 hr hrs hx
+          obtain ⟨w, hw, hrw⟩ := hh k _ ts _ vs ws v h3 hr hrs hx
           exact ⟨w, fun ρ' ha => .host (hwf ρ' ha) (hws ρ' ha) hw, hrw⟩
         · cases h
       | _ => simp at h
