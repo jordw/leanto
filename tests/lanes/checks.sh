@@ -21,6 +21,8 @@ step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/
 bash tests/machine/paxos.sh
 step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
 bash tests/machine/live.sh
+step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
+bash tests/machine/strong.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
 bash tests/machine/bound.sh
 step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
