@@ -86,6 +86,10 @@ hash-based one `leanto check` re-checks (`checkCertificateFast`), and
 a list-based `certifiedBy` proof would be quadratic in the visited
 set. The theorems `Machine.invariant_of_certifiedBy` would need a
 proved `IsSymmetry`, which the run-time `symAudit` stands in for.
+(In `Examples.RaftLogSymmetry`, `raftLog_isSymmetryOn` now proves
+that symmetry, and `raftLog` names it in `provedSymmetry`: `leanto
+check` validates the theorem and skips the runtime audit for this
+machine, printing `symmetry proved: …`.)
 -/
 
 namespace Examples.RaftLogMachine
@@ -601,7 +605,8 @@ def cfgLog : Cfg := { nodes := 3, timeouts := 2, heartbeats := 0, requests := 1 
 permutation. Every invariant of `invariantsLog` must hold; see the
 module doc for the bounds. -/
 @[leanto_machine] def raftLog : Machine St Ev :=
-  machineLog cfgLog Examples.Raft.step true
+  { machineLog cfgLog Examples.Raft.step true with
+    provedSymmetry := some "Examples.RaftLogSymmetry.raftLog_isSymmetryOn" }
 
 /-- `raftLog` without the reduction, at the same bounds (for the
 cross-check against the explorer and the reduced state count). -/

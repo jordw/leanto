@@ -20,6 +20,8 @@ step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug
 bash tests/machine/bound.sh
 step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
 bash tests/machine/symmetry.sh
+step "machines: proved symmetry skips the audit; bogus proof names refused (tests/machine/symproved.sh)"
+bash tests/machine/symproved.sh
 step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
 bash tests/machine/boundmore.sh
 step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"

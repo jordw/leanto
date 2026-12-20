@@ -690,14 +690,16 @@ def cfg32 : Cfg := { nodes := 3, proposers := 2, timeouts := 0 }
 
 /-- 3 nodes, 1 proposer, no timeouts, the two acceptors interchangeable. -/
 @[leanto_machine] def paxosSym31 : Machine St Ev :=
-  machineOf cfg31 Examples.Paxos.step (invariantsOf cfg31) true
+  { machineOf cfg31 Examples.Paxos.step (invariantsOf cfg31) true with
+    provedSymmetry := some "Examples.PaxosSymmetric.paxosSym31_symmetry" }
 
 /-- `paxosSym31` without the reduction (the machine of `PaxosMachine.lean`). -/
 def paxosPlain31 : Machine St Ev := machineOf cfg31 Examples.Paxos.step (invariantsOf cfg31) false
 
 /-- 4 nodes, 1 proposer, no timeouts, the three acceptors interchangeable. -/
 @[leanto_machine] def paxosSym41 : Machine St Ev :=
-  machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) true
+  { machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) true with
+    provedSymmetry := some "Examples.PaxosSymmetric.paxosSym41_symmetry" }
 
 def paxosPlain41 : Machine St Ev := machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) false
 
@@ -4379,7 +4381,8 @@ well-formed states (hence on reachable states), proved analytically
 for general bounds -/
 def paxosSym31_symmetry :
     paxosSym31.IsSymmetryOn (WF cfg31) (canonOf (group cfg31)) :=
-  paxosSym_symmetry cfg31 (by decide)
+  (paxosSym_symmetry cfg31 (by decide)).withProvedSymmetry
+    (some "Examples.PaxosSymmetric.paxosSym31_symmetry")
 
 /-- Every invariant holds on every reachable state of `paxosSym31`:
 the quotient certificate plus the analytic symmetry, with no runtime
@@ -4392,7 +4395,8 @@ theorem paxosSym31_invariants {s : St} (hr : paxosSym31.Reachable s) :
 well-formed states, by the same general proof. -/
 def paxosSym41_symmetry :
     paxosSym41.IsSymmetryOn (WF cfg41) (canonOf (group cfg41)) :=
-  paxosSym_symmetry cfg41 (by decide)
+  (paxosSym_symmetry cfg41 (by decide)).withProvedSymmetry
+    (some "Examples.PaxosSymmetric.paxosSym41_symmetry")
 
 /-- Every invariant holds on every reachable state of `paxosSym41`'s
 bounded model, from the quotient certificate plus the analytic

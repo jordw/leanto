@@ -163,6 +163,22 @@ structure Machine (σ ι : Type) where
   This is a runtime sanity check of the `IsSymmetry` obligations on the
   visited states, not part of the theorem. -/
   symAudit : List (SymAction σ ι) := []
+  /-- The name of a proved symmetry theorem for this machine's `canon`:
+  a declaration whose type is exactly `m.IsSymmetryOn Good canon` for
+  some `Good`, with standard axioms only. `leanto check` validates that
+  (type and axioms, in the environment it imported) before trusting it;
+  with a validated name the runtime `symAudit` audit is skipped and the
+  OK text says `symmetry proved: <name>` instead. The soundness
+  statement relied on is the end-to-end theorem
+  `Machine.symmetric_certificate_sound_on_fast` (the quotient
+  certificates plus an `IsSymmetryOn` proof give every invariant, and
+  reachability of a settled state, on the unreduced machine);
+  counterexample lifting and replay in `checkReduced` are unchanged.
+  A bare string is not a proof: `Machine.check` trusts the name only as
+  the CLI validated it, and a machine whose name does not validate is
+  refused by the CLI rather than audited-or-skipped on trust. `none`
+  (the default): the audit above runs as before. -/
+  provedSymmetry : Option String := none
 
 namespace Machine
 
@@ -501,7 +517,8 @@ initial state and after every step. Same inputs, invariants and `settled`;
 no liveness, no further reduction. -/
 def quotientBy (c : σ → σ) : Machine σ ι :=
   { m with init := c m.init, step := fun s i => (m.step s i).map c,
-           fair := [], strong := [], live := [], canon := none, symAudit := [] }
+           fair := [], strong := [], live := [], canon := none, symAudit := [],
+           provedSymmetry := none }
 
 /-- What a declared `canon` (here `c`) must satisfy. `rel s t` says `t` is
 a symmetric image of `s` (an equivalence, `rel_symm` aside). `c` picks the
@@ -668,6 +685,28 @@ structure IsSymmetryOn (Good : σ → Prop) (c : σ → σ) where
   good_init : Good m.init
   good_step : ∀ {s s' i}, Good s → i ∈ m.inputs → m.step s i = some s' → Good s'
 
+/-- Naming a proved symmetry (`provedSymmetry`) does not change any
+`IsSymmetryOn` obligation: the fields mention only `init`, `step`,
+`inputs`, `invariants` and `settled` of the machine, all of which a
+structure update of `provedSymmetry` leaves definitionally unchanged,
+so the same proof terms serve the updated machine. This is what lets
+a machine attach its proof's name (`Machine.provedSymmetry`) to a
+machine value built by a generic constructor, without reproving the
+symmetry for the updated value. -/
+def IsSymmetryOn.withProvedSymmetry {Good : σ → Prop} {c : σ → σ}
+    (S : m.IsSymmetryOn Good c) (ps : Option String) :
+    ({ m with provedSymmetry := ps }).IsSymmetryOn Good c where
+  rel := S.rel
+  good_rel := S.good_rel
+  rel_symm := S.rel_symm
+  canon_rel := S.canon_rel
+  canon_eq := S.canon_eq
+  inv_iff := S.inv_iff
+  settled_eq := S.settled_eq
+  sim := S.sim
+  good_init := S.good_init
+  good_step := S.good_step
+
 /-- Every reachable state is `Good`. -/
 theorem reachable_good_on {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) :
     ∀ {s : σ}, m.Reachable s → Good s := by
@@ -747,6 +786,33 @@ theorem symmetric_certificate_sound_on [BEq σ] [LawfulBEq σ]
   fun hr => ⟨(m.invariant_of_symmetric_certificate_on S hcert hr).1,
     (m.invariant_of_symmetric_certificate_on S hcert hr).2,
     m.reachesSettled_of_symmetric_certificates_on S hcert hsettle hr⟩
+
+/-- The end-to-end soundness statement for a machine whose symmetry is
+proved (`provedSymmetry`, skipped runtime audit): the *fast* quotient
+certificates `leanto check` re-checks (`checkCertificateFast` and
+`checkSettleCertificateFast`, equal to the list certificates under a
+lawful hash by `checkCertificateFast_eq` /
+`checkSettleCertificateFast_eq`) plus a proof `S` of
+`IsSymmetryOn Good c` give, for every reachable state of the
+*unreduced* machine, that its canonical form was visited, every
+invariant holds, and a settled state is reachable. This is the
+statement the proved-symmetry fast path in `checkReduced` relies on:
+the CLI checks that the named theorem has exactly the type
+`m.IsSymmetryOn Good c` (for that machine and its `canon`) with
+standard axioms only, and the certificate re-checks are the quotient
+ones above. Counterexamples on the proved path are still lifted to
+runs of the unreduced machine and replayed (`liftedTrace`). -/
+theorem symmetric_certificate_sound_on_fast [BEq σ] [LawfulBEq σ] [Hashable σ]
+    [EquivBEq σ] [LawfulHashable σ]
+    {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) {visited : List σ}
+    {dist : List (σ × Nat)}
+    (hcert : (m.quotientBy c).checkCertificateFast visited = true)
+    (hsettle : (m.quotientBy c).checkSettleCertificateFast visited dist = true) :
+    ∀ {s : σ}, m.Reachable s →
+      c s ∈ visited ∧ m.AllInvariants s ∧ m.ReachesSettled s :=
+  m.symmetric_certificate_sound_on S
+    (by rwa [(m.quotientBy c).checkCertificateFast_eq] at hcert)
+    (by rwa [(m.quotientBy c).checkSettleCertificateFast_eq] at hsettle)
 
 /-- `symmetric_certificate_sound_on`'s invariant half, from `certifiedBy`. -/
 theorem invariant_of_certifiedBy_on [BEq σ] [LawfulBEq σ] [Hashable σ]
@@ -2388,11 +2454,11 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
     return { ok := false, text :=
       s!"{name}: REFUSED: `fair`, `strong` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
       "a run of the machine, and fairness is not symmetric. Remove `canon` to check liveness.\n" }
-  if m.symAudit.isEmpty then
+  if m.symAudit.isEmpty && m.provedSymmetry.isNone then
     return { ok := false, text :=
       s!"{name}: REFUSED: `canon` without `symAudit`: nothing checks that `canon` maps each state into its own orbit " ++
       "(`Machine.IsSymmetry.canon_rel`), and a `canon` that does not makes the reduced search report a failing machine OK. " ++
-      "List the whole symmetry group, identity included, in `symAudit`.\n" }
+      "List the whole symmetry group, identity included, in `symAudit`, or name a proved symmetry in `provedSymmetry`.\n" }
   let q := m.quotientBy c
   let r := q.bfsPar
   let n := r.visitedList.length
@@ -2403,10 +2469,13 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   | some (inv, bad) =>
     match m.liftedTrace c q r bad name (fun s => !m.invariantsHold s) with
     | none =>
-      match m.auditSymmetryPar c r.visitedList with
-      | some why => return { ok := false, states := n, transitions := r.transitions,
-                             text := s!"{name}: FAIL symmetry audit: {why} ({reduced}; the quotient's counterexample does not lift to a real run)\n" }
-      | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
+      match m.provedSymmetry with
+      | some _ => return internal "the quotient's counterexample does not lift to a real run (the declared proved symmetry should make it lift)"
+      | none =>
+        match m.auditSymmetryPar c r.visitedList with
+        | some why => return { ok := false, states := n, transitions := r.transitions,
+                               text := s!"{name}: FAIL symmetry audit: {why} ({reduced}; the quotient's counterexample does not lift to a real run)\n" }
+        | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
     | some (t, _) =>
       return { ok := false, states := n, transitions := r.transitions,
                text := s!"{name}: FAIL invariant \"{inv}\" after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
@@ -2415,9 +2484,12 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   | none => pure ()
   if !q.checkCertificateFastPar r.visitedList then
     return internal "the search's visited set fails its own certificate check"
-  if let some why := m.auditSymmetryPar c r.visitedList then
-    return { ok := false, states := n, transitions := r.transitions,
-             text := s!"{name}: FAIL symmetry audit: {why} ({reduced})\n" }
+  match m.provedSymmetry with
+  | some _ => pure ()
+  | none =>
+    if let some why := m.auditSymmetryPar c r.visitedList then
+      return { ok := false, states := n, transitions := r.transitions,
+               text := s!"{name}: FAIL symmetry audit: {why} ({reduced})\n" }
   let dist := q.settleDistancesPar r.visitedList
   let dmap := distMapOf dist
   match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
@@ -2432,13 +2504,18 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   | none => pure ()
   if !q.checkSettleCertificateFastPar r.visitedList dist then
     return internal "the ranking fails its own certificate check"
-  let audited := "; symmetry audited on every visited state"
+  let (audited, soundness) := match m.provedSymmetry with
+    | some p => (s!"; symmetry proved: {p}",
+        "the reduction's soundness is `Machine.symmetric_certificate_sound_on_fast` for that proof " ++
+        "(certificate + `IsSymmetryOn` => invariants of the unreduced machine)")
+    | none => ("; symmetry audited on every visited state",
+        "the reduction's soundness is `Machine.symmetric_certificate_sound`, " ++
+        "assuming `canon` is a symmetry, see `Machine.IsSymmetry`")
   return { ok := true, states := n, transitions := r.transitions,
            text := s!"{name}: OK: {n} states, {r.transitions} transitions; " ++
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
              s!"{reduced}: states are canonical representatives of symmetric classes{audited}; " ++
-             "certificate re-checked, search not proved; the reduction's soundness is `Machine.symmetric_certificate_sound`, " ++
-             "assuming `canon` is a symmetry, see `Machine.IsSymmetry`)\n" }
+             "certificate re-checked, search not proved; " ++ soundness ++ ")\n" }
 
 /-- Check `m` (named `name`): with no `canon`, `checkPlain`; with one,
 `checkReduced`. -/
@@ -2474,13 +2551,18 @@ structure MachineEntry where
   description : String
   /-- Run the check (search + both certificate re-checks). -/
   run : Unit → Machine.Outcome
+  /-- The machine's `provedSymmetry` name, if any: `leanto check`
+  validates the named theorem (exactly `m.IsSymmetryOn Good canon`,
+  standard axioms only) before running `run`, and refuses the machine
+  if it does not validate. -/
+  symmetryProof : Option String := none
 
 namespace Machine
 
 /-- Pack a machine for `leanto check`. -/
 def pack [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (m : Machine σ ι) (decl description : String) : MachineEntry :=
-  { decl, description, run := fun _ => m.check decl }
+  { decl, description, run := fun _ => m.check decl, symmetryProof := m.provedSymmetry }
 
 end Machine
 
@@ -2514,7 +2596,8 @@ def mkEntry (decl : Name) : TermElabM Expr := do
         The checker's soundness theorems assume it: a BEq that tells states apart wrongly \
         can hide a failing state"
   let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
-                 run := fun _ => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) } : Leanto.MachineEntry))
+                 run := fun _ => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString),
+                 symmetryProof := Leanto.Machine.provedSymmetry $(mkCIdent decl) } : Leanto.MachineEntry))
   let e ← elabTermEnsuringType stx (Lean.mkConst ``MachineEntry)
   synthesizeSyntheticMVarsNoPostponing
   let e ← instantiateMVars e

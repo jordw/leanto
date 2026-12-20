@@ -16,11 +16,12 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-raftlog.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-(cd dev && lake build -q Examples.RaftLogMachine)
+(cd dev && lake build -q Examples.RaftLogMachine Examples.RaftLogSymmetry)
 (cd dev && lake env lean --run ../tests/machine/RaftLogAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check Examples.RaftLogMachine > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 1 ] || { bad "exit $code, want 1 (the mutant fails grantRequiresUpToDate)"; cat "$d/cli.txt" "$d/cli.err"; }
 grep -q 'raftLog: OK' "$d/cli.txt" || bad "raftLog did not pass"
+grep -q 'symmetry proved: Examples.RaftLogSymmetry.raftLog_isSymmetryOn' "$d/cli.txt" || bad "raftLog did not skip its audit via the proved symmetry"
 grep -q 'raftLogNoUpToDate: FAIL invariant "grantRequiresUpToDate"' "$d/cli.txt" || bad "the mutant did not fail grantRequiresUpToDate"
 grep -q 'trace lifted to a run of the unreduced machine and re-checked' "$d/cli.txt" || bad "the mutant's trace was not lifted"
 read -r plain explorer agree < <(sed -n 's/^plain=\([0-9]*\) explorer=\([0-9]*\) agree=\(true\|false\).*$/\1 \2 \3/p' "$d/lean.txt")
