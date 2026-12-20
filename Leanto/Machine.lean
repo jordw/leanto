@@ -105,15 +105,6 @@ structure Liveness (σ : Type) where
   name : String
   goal : σ → Bool
   trigger : Option (σ → Bool) := none
-  /-- The explicit, per-property escape from the vacuous-trigger rule:
-  a property whose trigger holds in no visited state FAILs by default
-  (`trigger never reached: vacuous`), because it then says nothing.
-  Setting `allowVacuous := true` together with a non-empty
-  `vacuousReason` documents why a never-reached trigger is intended
-  here and lets the property pass (with a printed note). Either field
-  alone is a failure. -/
-  allowVacuous : Bool := false
-  vacuousReason : String := ""
 
 /-- One symmetry (e.g. a permutation of interchangeable nodes), as the maps
 it induces on states and on inputs. Only used by `Machine.symAudit`. -/
@@ -141,6 +132,15 @@ structure Machine (σ ι : Type) where
   strong : List (FairAction ι) := []
   /-- Liveness properties checked on the fair runs (none: not checked). -/
   live : List (Liveness σ) := []
+  /-- The explicit, per-property escape from the vacuous-trigger rule:
+  a liveness property whose trigger holds in no visited state FAILs by
+  default (`trigger never reached: vacuous`), because it then says
+  nothing. Listing `(property name, reason)` here documents, in the
+  Lean, why a never-reached trigger is intended for that one property
+  and lets it pass (with a printed note); an empty reason is a failure.
+  Kept off `Liveness` itself so existing `⟨name, goal, trigger⟩`
+  constructions keep compiling. -/
+  vacuousAllowed : List (String × String) := []
   /-- States that exist only because of a bound (e.g. the self-loop a
   clamped counter `min (n + 1) bound` gets at `bound`, which the real
   system lacks). A liveness lasso whose cycle lies wholly in such states
@@ -1952,20 +1952,21 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     -- Vacuous trigger: a leads-to property whose trigger holds in no
     -- visited (reachable, bounded-model) state says nothing, so it
     -- fails rather than passing silently. The only escape is the
-    -- explicit per-property `allowVacuous` with a reason (see `Liveness`).
+    -- explicit per-property entry in `vacuousAllowed` (see `Machine`).
     match l.trigger with
     | some trig =>
       if !r.visitedList.any trig then
-        if l.allowVacuous && !l.vacuousReason.trimAscii.isEmpty then
+        match (m.vacuousAllowed.find? (·.1 == l.name)).map (·.2) with
+        | some reason =>
+          if reason.trimAscii.isEmpty then
+            return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
+              s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); the `vacuousAllowed` entry for it has no reason: give one in the Lean\n") l.name "vacuous"
           out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds vacuously under {m.fairText}: " ++
-            s!"trigger never reached in any visited state, allowed by `allowVacuous` with reason: {l.vacuousReason} ({bounded})\n"
+            s!"trigger never reached in any visited state, allowed by `vacuousAllowed` with reason: {reason} ({bounded})\n"
           continue
-        else
-          let why := if l.allowVacuous then
-              "`allowVacuous` is set without a `vacuousReason`; give a reason in the Lean"
-            else "set `allowVacuous := true` with a `vacuousReason` in the Lean if this is intended"
+        | none =>
           return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
-            s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); {why}\n") l.name "vacuous"
+            s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); add a `vacuousAllowed` entry with a reason in the Lean if this is intended\n") l.name "vacuous"
     | none => pure ()
     match m.liveLassoReal name r l with
     | some t =>
