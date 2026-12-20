@@ -104,8 +104,7 @@ def failsKnown (fails : String) (invs lives : List String) : Bool :=
   | (some _, _) => false
   | (none, p) => p == "stuck" || invs.contains p || lives.contains p
 
-syntax (name := leanto_mutant) "leanto_mutant" ppSpace "(" ppSpace ident ppSpace ":=" ppSpace ident ppSpace "," ppSpace ident ppSpace ":=" ppSpace str
-  (ppSpace "," ppSpace ident ppSpace ":=" ppSpace ident)? ppSpace ")" : attr
+syntax (name := leanto_mutant) "leanto_mutant" ppSpace "(" ppSpace ident ppSpace ":=" ppSpace ident ppSpace ")" ppSpace "(" ppSpace ident ppSpace ":=" ppSpace str ppSpace ")" (ppSpace "(" ppSpace ident ppSpace ":=" ppSpace ident ppSpace ")")? : attr
 
 unsafe initialize mutantAttr : Lean.ParametricAttribute MutantInfo ←
   Lean.registerParametricAttribute {
