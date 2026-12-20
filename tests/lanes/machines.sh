@@ -30,3 +30,5 @@ step "machines: native_decide exemption narrowed to certificates; empty modules 
 bash tests/machine/check-hardening.sh
 step "machines: a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh)"
 bash tests/machine/review.sh
+step "machines: parallel check (Tasks) identical to sequential at LEANTO_THREADS=1 and default (tests/machine/parallel.sh)"
+bash tests/machine/parallel.sh "$S"
