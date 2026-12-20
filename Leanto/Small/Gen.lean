@@ -560,33 +560,6 @@ def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
 
 /-! ## JSON -/
 
-/-- The types with constructors of their own, with their arguments, in what `t` is made of: those that a
-field has come first. -/
-partial def jsonTypes (t : Expr) (seen : Array Expr) : MetaM (Array Expr) := do
-  let t ← whnf t
-  if seen.contains t then return seen
-  if t.isForall then return ← forallTelescope t fun xs r => do
-    let mut s := seen
-    for x in xs do
-      unless (← isProp (← inferType x)) || (← inferType x).isSort do s ← jsonTypes (← inferType x) s
-    jsonTypes r s
-  let .const c us := t.getAppFn | return seen
-  let some (.inductInfo iv) := (← getEnv).find? c | return seen
-  let mut s := seen
-  for a in t.getAppArgs do
-    if (← whnf (← inferType a)).isSort then s ← jsonTypes a s
-  if iv.isRec || iv.numIndices > 0 || [``Nat, ``Int, ``Bool, ``Char, ``String, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
-      ``Array, ``Option, ``Prod, ``Except, ``Leanto.Set, ``Unit, ``PUnit].contains c then return s
-  for k in iv.ctors do
-    let kt ← instantiateForall (← inferType (.const k us)) (t.getAppArgs.extract 0 iv.numParams)
-    s ← forallTelescope kt fun ys _ => do
-      let mut s := s
-      for y in ys do
-        let yt ← inferType y
-        unless (← isProp yt) || yt.hasFVar do s ← jsonTypes yt s
-      return s
-  return s.push t
-
 def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Except String (Environment × α)) := do
   let opts := maxRecDepth.set {} 50000
   match ← ((x.run { fileName := "<leanto>", fileMap := default, snap? := none, cancelTk? := none }).run
@@ -602,9 +575,9 @@ what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
   let types ← match ← run1 env (do
       let mut s := #[]
-      for r in roots do s ← jsonTypes (← getConstInfo r).type s
+      for r in roots do s ← Leanto.Small.Schema.jsonTypes (← getConstInfo r).type s
       for w in workflows do
-        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← jsonTypes a s
+        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← Leanto.Small.Schema.jsonTypes a s
       return s) with
     | .ok ts => pure ts
     | .error e => return .error e
@@ -618,9 +591,12 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
   let mut env := env
   let mut out := []
   let mut taken := roots.map (·.getString!)
-  -- heads that already have their codec: another instantiation of the same type takes the
-  -- next free name (`encodeTrail2`), not no codec at all
-  let mut done : List Name := []
+  -- a head with more than one instantiation in the module names each codec
+  -- from its type arguments (`encodeTrailNat`, `encodeTrailListNat`), so the
+  -- name does not depend on the order the types are found in; a head with
+  -- only one keeps the plain name (`encodeTrail`)
+  let heads := types.toList.filterMap (·.getAppFn.constName?)
+  let multi (c : Name) : Bool := (heads.filter (· == c)).length > 1
   for t in types do
     let c := t.getAppFn.constName!
     smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
@@ -635,19 +611,16 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     env := env1
     let some env2 ← derive env ``Leanto.Small.FromJson | continue
     env := env2
-    let short := match c with | .str _ s => s | _ => "Value"
+    let short := Leanto.Small.Schema.codecShort c
+    let base := Leanto.Small.Schema.codecBaseName t (multi c)
     let takenName (n : String) : Bool := taken.contains ("encode" ++ n) || taken.contains ("decode" ++ n)
-    let name := if !takenName short then some short
-      else if done.contains c then some ((List.range 100).foldl (fun acc i =>
-        if takenName acc then short ++ toString (i + 2) else acc) short)
-      else none
-    -- every numbered name taken too: no codec, rather than a name that is in use
-    let name := name.filter (!takenName ·)
+    -- a name in use (a root's, or another codec's): no codec, rather than a
+    -- name that is in use, and the log names the taken one
+    let name := if !takenName base then some base else none
     let used := ", ".intercalate (["encode", "decode"].filterMap fun p =>
-      if taken.contains (p ++ short) then some (p ++ short) else none)
+      if taken.contains (p ++ base) then some (p ++ base) else none)
     let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: {used} already taken"; continue
     taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
-    done := c :: done
     let pre := mod ++ `json
     let define : MetaM Environment := do
       let enc ← mkAppOptM ``Leanto.encodeJson #[t, none]

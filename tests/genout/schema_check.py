@@ -68,7 +68,10 @@ def check_ty(t, where):
     if not isinstance(t, dict) or len(t) != 1:
         bad(f"{where}: type {t!r} is not one grammar form"); return
     (k, v), = t.items()
-    if k in ("list", "array", "option", "set"):
+    if k == "param":
+        if not isinstance(v, str):
+            bad(f"{where}: param {v!r} is not a type parameter name")
+    elif k in ("list", "array", "option", "set"):
         check_ty(v, where)
     elif k in ("pair", "except", "map"):
         if not (isinstance(v, list) and len(v) == 2):
@@ -120,14 +123,15 @@ def check_schema(schema, root, expect_codecs):
         for lang, name in t["names"].items():
             if lang in texts and not defined(texts[lang], TYPE_DEF[lang], name):
                 bad(f"{lang}: type {t['lean']} is named {name!r} in the schema but not defined in the generated code")
-        if expect_codecs and "codec" not in t:
+        if expect_codecs and "codec" not in t and "codecs" not in t:
             bad(f"{t['lean']}: has no codec in the schema but codecs were generated")
-        if not expect_codecs and "codec" in t:
+        if not expect_codecs and ("codec" in t or "codecs" in t):
             bad(f"{t['lean']}: has a codec in the schema but --no-codecs was given")
-        for kind in ("encode", "decode"):
-            for lang, name in t.get("codec", {}).get(kind, {}).items():
-                if lang in texts and not defined(texts[lang], FN_DEF[lang], name):
-                    bad(f"{lang}: codec {kind} of {t['lean']} is named {name!r} in the schema but not defined")
+        for co in [t.get("codec", {})] + t.get("codecs", []):
+            for kind in ("encode", "decode"):
+                for lang, name in co.get(kind, {}).items():
+                    if lang in texts and not defined(texts[lang], FN_DEF[lang], name):
+                        bad(f"{lang}: codec {kind} of {t['lean']} is named {name!r} in the schema but not defined")
         fields = t.get("fields", [])
         for v in t.get("variants", []):
             fields = fields + v.get("fields", [])
