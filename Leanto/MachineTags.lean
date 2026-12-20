@@ -117,7 +117,7 @@ unsafe initialize mutantAttr : Lean.ParametricAttribute MutantInfo ←
       let fails := (tokValue toks "fails").getD ""
       let tier := machineTierOf stx
       if ofStr.isEmpty || fails.isEmpty then
-        throwError "@[leanto_mutant]: {n}: want `@[leanto_mutant (of := <machine>) (fails := \"<property>\")]`, got `{stx}`"
+        throwError "@[leanto_mutant]: {n}: want `@[leanto_mutant (of := <machine>) (fails := \"<property>\")]`, tokens {toks}"
       if tier.startsWith "?" then
         throwError "@[leanto_mutant]: {n}: unknown tier in `{stx}` (want `routine` or `extended`)"
       let env ← getEnv
