@@ -80,6 +80,8 @@ def divergence? (env : Environment) (n : Name) : Option String :=
   match Compiler.getImplementedBy? env n with
   | some t =>
     if t == n ++ `_unsafe_rec then none
+    -- Lean's own: the compiled form of an inductive's generated `ctorIdx`
+    else if t == n ++ `_impl && n.getString! == "ctorIdx" && (env.find? n.getPrefix).any (·.isInductive) then none
     else some s!"it is `@[implemented_by {t}]`: compiled code runs {t}, not the definition the kernel sees"
   | none =>
   if isExtern env n then some "it is `@[extern]`: compiled code runs foreign code, not the definition the kernel sees"
