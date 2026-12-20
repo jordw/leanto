@@ -23,13 +23,13 @@ structure St where
   pc0 : Pc
   pc1 : Pc
   turn : Nat
-  deriving Repr, BEq, Hashable, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, Hashable, EncodeJson, DecodeJson
 
 inductive In where
   | go0
   | go1
   | nap1
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- Process `p`'s next step, from its own counter `pc` and the turn. -/
 @[leanto] def advance (pc : Pc) (turn p : Nat) : Option (Pc × Nat) :=

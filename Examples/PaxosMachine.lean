@@ -87,12 +87,12 @@ open Leanto
 open Examples.Paxos
 open Examples.Explore.Paxos
 
-deriving instance BEq for Ev
 deriving instance DecidableEq for Examples.Paxos.Ballot
 deriving instance DecidableEq for Examples.Paxos.Phase
 deriving instance DecidableEq for Examples.Paxos.Msg
 deriving instance DecidableEq for Examples.Paxos.Packet
 deriving instance DecidableEq for Examples.Paxos.Node
+deriving instance DecidableEq for Ev
 
 /-- The bounded model: the explorer's own bounds, named here so the input
 alphabet and the explorer cross-check (`tests/machine/paxos.sh`) use the
