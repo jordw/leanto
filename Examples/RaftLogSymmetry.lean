@@ -4787,4 +4787,162 @@ theorem foldl_stepStLog_min : ∀ (l : List St) (b : St),
                 exact Bool.false_ne_true hcontra
         · exact hmin y (List.mem_cons_of_mem _ hy)
 
+/-! ## `canonLog` picks the least orbit image -/
+
+/-- The one injectivity fact about `keyLog` that the symmetry proof
+needs. `keyLog` is built from `List`/`String` repr pretty-printing
+(`Std.Format.pretty` over the private partial `Std.Format.be`), so
+its injectivity on well-formed states is not kernel-provable here;
+it is isolated as this named hypothesis. -/
+def keyLogInjOnGood : Prop :=
+  ∀ {x y : St}, raftLogGood x → raftLogGood y →
+    x.nodesHash = y.nodesHash → x.sentHash = y.sentHash →
+    keyLog x = keyLog y → x = y
+
+theorem getElem?_eq_some_imgLog {ρ : List Nat} (hρ : ρ ∈ groupLog cfgLog)
+    {k : Nat} (hk : k < 3) : ρ[k]? = some (imgLog ρ k) := by
+  rw [List.getElem?_eq_some_iff]
+  have hlen : k < ρ.length := by rw [group_length hρ]; exact hk
+  refine ⟨hlen, ?_⟩
+  have hget : ρ[k]? = some (ρ[k]'hlen) := List.getElem?_eq_getElem hlen
+  simp only [imgLog, List.getD_eq_getElem?_getD, hget, Option.getD_some]
+
+theorem permComp_injective {π σ₁ σ₂ : List Nat} (hπ : π ∈ groupLog cfgLog)
+    (h1 : σ₁ ∈ groupLog cfgLog) (h2 : σ₂ ∈ groupLog cfgLog)
+    (heq : permComp π σ₁ = permComp π σ₂) : σ₁ = σ₂ := by
+  apply List.ext_getElem?
+  intro k
+  by_cases hk : k < 3
+  · have hmem1 : (permComp π σ₁)[preLog π k]? = some (imgLog σ₁ k) := by
+      simp [permComp, List.getElem?_map, List.getElem?_range, preLog_lt3 hπ hk,
+        imgLog_preLog hπ hk]
+    have hmem2 : (permComp π σ₂)[preLog π k]? = some (imgLog σ₂ k) := by
+      simp [permComp, List.getElem?_map, List.getElem?_range, preLog_lt3 hπ hk,
+        imgLog_preLog hπ hk]
+    rw [heq] at hmem1
+    rw [hmem2] at hmem1
+    have himg : imgLog σ₁ k = imgLog σ₂ k := (Option.some.inj hmem1).symm
+    rw [getElem?_eq_some_imgLog h1 hk, getElem?_eq_some_imgLog h2 hk, himg]
+  · rw [List.getElem?_eq_none_iff.mpr (by rw [group_length h1]; omega),
+      List.getElem?_eq_none_iff.mpr (by rw [group_length h2]; omega)]
+
+theorem permComp_perm {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    List.Perm ((groupLog cfgLog).map (permComp π)) (groupLog cfgLog) := by
+  have hnd : (groupLog cfgLog).Nodup := by
+    rw [groupLog_cfgLog_eq]; native_decide
+  have hndmap : ∀ {l : List (List Nat)}, l.Nodup →
+      (∀ x ∈ l, x ∈ groupLog cfgLog) → (l.map (permComp π)).Nodup := by
+    intro l
+    induction l with
+    | nil => intro _ _; simp
+    | cons a l ih =>
+      intro hndl hall
+      simp only [List.map_cons, List.nodup_cons]
+      refine ⟨?_, ih (List.nodup_cons.mp hndl).2
+        (fun x hx => hall x (List.mem_cons_of_mem a hx))⟩
+      intro hmem
+      rw [List.mem_map] at hmem
+      obtain ⟨b, hb, hbeq⟩ := hmem
+      have hba : b = a :=
+        permComp_injective hπ (hall b (List.mem_cons_of_mem a hb))
+          (hall a List.mem_cons_self) hbeq
+      subst hba
+      exact (List.nodup_cons.mp hndl).1 hb
+  refine (List.perm_ext_iff_of_nodup ?_ hnd).mpr ?_
+  · exact hndmap hnd (fun x hx => hx)
+  · intro ρ
+    constructor
+    · intro hρ
+      rw [List.mem_map] at hρ
+      obtain ⟨σ, hσ, rfl⟩ := hρ
+      exact permComp_mem_group hπ hσ
+    · intro hρ
+      obtain ⟨σ₀, hσ₀, h_id⟩ := permComp_inv_exists hπ
+      refine List.mem_map.mpr ⟨permComp σ₀ ρ, permComp_mem_group hσ₀ hρ, ?_⟩
+      apply List.ext_getElem?
+      intro k
+      by_cases hk : k < 3
+      · have himg : imgLog σ₀ (imgLog π k) = k := by
+          have e1 : (permComp π σ₀)[k]? = some (imgLog σ₀ (imgLog π k)) := by
+            simp [permComp, List.getElem?_map, List.getElem?_range, hk]
+          have e2 : ([0, 1, 2] : List Nat)[k]? = some k := by
+            rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with rfl | rfl | rfl <;> rfl
+          rw [h_id, e2] at e1
+          exact (Option.some.inj e1).symm
+        calc (permComp π (permComp σ₀ ρ))[k]?
+            = some (imgLog (permComp σ₀ ρ) (imgLog π k)) := by
+              simp [permComp, List.getElem?_map, List.getElem?_range, hk]
+          _ = some (imgLog ρ k) := by
+              rw [imgLog_permComp hσ₀ hρ, himg]
+          _ = ρ[k]? := (getElem?_eq_some_imgLog hρ hk).symm
+      · have e1 : (permComp π (permComp σ₀ ρ))[k]? = none :=
+          List.getElem?_eq_none_iff.mpr (by rw [group_length (permComp_mem_group hπ (permComp_mem_group hσ₀ hρ))]; omega)
+        have e2 : ρ[k]? = none :=
+          List.getElem?_eq_none_iff.mpr (by rw [group_length hρ]; omega)
+        rw [e1, e2]
+
+theorem canonLog_eq_fold {gs : List (List Nat)} {s : St} {c : St} {rest : List St}
+    (h : gs.map (mapStLog · s) = c :: rest) :
+    canonLog gs s = rest.foldl stepStLog c := by
+  simp only [canonLog, h]
+  rfl
+
+theorem canonLog_mem_images {s : St} :
+    canonLog (groupLog cfgLog) s ∈ (groupLog cfgLog).map (mapStLog · s) ∧
+    ∀ x ∈ (groupLog cfgLog).map (mapStLog · s),
+      ¬kltLog x (canonLog (groupLog cfgLog) s) ∨
+        x = canonLog (groupLog cfgLog) s := by
+  have hne : (groupLog cfgLog).map (mapStLog · s) ≠ [] := by
+    rw [groupLog_cfgLog_eq]
+    simp
+  obtain ⟨c, rest, hc⟩ := List.exists_cons_of_ne_nil hne
+  rw [canonLog_eq_fold hc, hc]
+  refine ⟨(foldl_stepStLog_min rest c).1, ?_⟩
+  intro x hx
+  rcases (foldl_stepStLog_min rest c).2 x hx with h1 | h1
+  · exact Or.inl h1
+  · exact Or.inr h1.symm
+
+theorem canonLog_eq_of_rel (hInj : keyLogInjOnGood) {s : St} (hGood : raftLogGood s)
+    {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    canonLog (groupLog cfgLog) (mapStLog π s) = canonLog (groupLog cfgLog) s := by
+  have hGood_t : raftLogGood (mapStLog π s) := raftLogGood_mapStLog hπ hGood
+  obtain ⟨hmem_s, hmin_s⟩ := canonLog_mem_images (s := s)
+  obtain ⟨hmem_t, hmin_t⟩ := canonLog_mem_images (s := mapStLog π s)
+  have hperm : List.Perm ((groupLog cfgLog).map (mapStLog · (mapStLog π s)))
+      ((groupLog cfgLog).map (mapStLog · s)) := by
+    have hmap_eq : (groupLog cfgLog).map (mapStLog · (mapStLog π s)) =
+        ((groupLog cfgLog).map (permComp π)).map (mapStLog · s) := by
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro σ hσ
+      exact mapStLog_comp_good hπ hσ hGood
+    rw [hmap_eq]
+    exact List.Perm.map _ (permComp_perm hπ)
+  have hms_mem_t : canonLog (groupLog cfgLog) s ∈
+      (groupLog cfgLog).map (mapStLog · (mapStLog π s)) :=
+    hperm.mem_iff.mpr hmem_s
+  have hmt_mem_s : canonLog (groupLog cfgLog) (mapStLog π s) ∈
+      (groupLog cfgLog).map (mapStLog · s) :=
+    hperm.mem_iff.mp hmem_t
+  have hms_good : raftLogGood (canonLog (groupLog cfgLog) s) := by
+    rw [List.mem_map] at hmem_s
+    obtain ⟨ρ, hρ, hρeq⟩ := hmem_s
+    rw [← hρeq]
+    exact raftLogGood_mapStLog hρ hGood
+  have hmt_good : raftLogGood (canonLog (groupLog cfgLog) (mapStLog π s)) := by
+    rw [List.mem_map] at hmem_t
+    obtain ⟨ρ, hρ, hρeq⟩ := hmem_t
+    rw [← hρeq]
+    exact raftLogGood_mapStLog hρ hGood_t
+  rcases kltLog_trichotomy (canonLog (groupLog cfgLog) s)
+      (canonLog (groupLog cfgLog) (mapStLog π s)) with h | h | h
+  · rcases hmin_t _ hms_mem_t with h1 | h1
+    · exact absurd h h1
+    · exact h1.symm
+  · exact (hInj hms_good hmt_good h.1 h.2.1 h.2.2).symm
+  · rcases hmin_s _ hmt_mem_s with h1 | h1
+    · exact absurd h h1
+    · exact h1
+
 end Examples.RaftLogSymmetry
