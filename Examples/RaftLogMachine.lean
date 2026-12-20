@@ -26,9 +26,11 @@ after `c0` has committed, which is what makes `leaderCompleteness`
 and `grantRequiresUpToDate` bite. At the same bounds plus one
 heartbeat tick, the plain machine has 74,698 states (exactly the
 explorer's complete run for that model) and the symmetry-reduced
-search 12,456, but its quotient search and certificate re-checks take
-minutes (measured with the plain and quotient searches at those
-bounds); enlarging any bound multiplies the state space and the
+search 12,456; those bounds are tagged as `raftLogHeartbeat` below
+(audited at run time — the symmetry proof is for the bounds above)
+and its parallel check takes roughly half a minute on a many-core
+box, where the sequential check did not finish in 15 minutes;
+enlarging any bound multiplies the state space and the
 packet alphabet (see `alphabetLog`). The plain machine at the tagged
 bounds is cross-checked against the explorer's complete search in
 `tests/machine/RaftLogAnswers.lean`, which prints every number.
@@ -611,6 +613,24 @@ module doc for the bounds. -/
 /-- `raftLog` without the reduction, at the same bounds (for the
 cross-check against the explorer and the reduced state count). -/
 def raftLogPlain : Machine St Ev := machineLog cfgLog Examples.Raft.step false
+
+/-- The tagged bounds plus one heartbeat tick: 3 nodes, 2 timeouts,
+1 heartbeat, 1 request. The plain machine has 74,698 reachable
+states (the explorer's complete run for this model) and the
+symmetry-reduced search 12,456 (both recomputed by Lean in
+`tests/machine/RaftLogHeartbeatAnswers.lean`, which the raftlog
+lane compares the CLI's counts against). No proved symmetry is
+named at these bounds (the proof in `Examples.RaftLogSymmetry` is
+for `cfgLog`), so the runtime audit runs, in parallel; measured
+with `leanto check` (parallel search and re-checks) the whole
+machine takes roughly half a minute on a many-core box, where the
+sequential check did not finish in 15 minutes. -/
+def cfgLogH1 : Cfg := { nodes := 3, timeouts := 2, heartbeats := 1, requests := 1 }
+
+/-- `raftLog` at the heartbeat bounds above, symmetry-reduced by node
+permutation (audited at run time). -/
+@[leanto_machine] def raftLogHeartbeat : Machine St Ev :=
+  machineLog cfgLogH1 Examples.Raft.step true
 
 /-- The same bounds with the voter forgetting the up-to-date log check
 (`stepNoUpToDate`): `grantRequiresUpToDate` (and with it, in time,
