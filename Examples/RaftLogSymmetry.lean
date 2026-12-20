@@ -813,4 +813,232 @@ theorem sorted_mapOfPeers (peers : List Nat) (vals : List (Option Nat)) :
     (mapOfPeers peers vals).Sorted :=
   foldl_insertStep_sorted _ _ sorted_empty
 
+
+/-! ## Renaming explorer nodes and per-peer maps -/
+
+theorem mem_mergeSort_map_img_pre {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers : List Nat} (hpeers : ∀ x ∈ peers, x < 3) (q : Nat) :
+    q ∈ (peers.map (imgLog π)).mergeSort (· ≤ ·) ↔ preLog π q ∈ peers := by
+  rw [(List.mergeSort_perm _ _).mem_iff, List.mem_map]
+  constructor
+  · rintro ⟨p, hp, rfl⟩
+    rw [preLog_imgLog hπ (hpeers p hp)]
+    exact hp
+  · intro hpre
+    refine ⟨preLog π q, hpre, ?_⟩
+    by_cases hq : q < 3
+    · exact imgLog_preLog hπ hq
+    · have hpre3 : preLog π q < 3 := hpeers _ hpre
+      have : preLog π q ≠ preLog π q := by
+        have hmem : q ∈ π := by
+          have hlen : π.length = 3 := group_length hπ
+          have hlt : π.idxOf q < π.length := by rw [hlen]; exact hpre3
+          have hget : π[π.idxOf q]'hlt = q := List.getElem_idxOf hlt
+          rw [← hget]
+          exact List.getElem_mem hlt
+        have := group_mem_lt3 hπ q hmem
+        omega
+      exact absurd rfl this
+
+/-- The per-peer map of a renamed node: values at renamed peers, via
+`preLog` lookups in the original map. -/
+def renMap (π : List Nat) (peers : List Nat) (m : Leanto.Map Nat Nat) :
+    Leanto.Map Nat Nat :=
+  mapOfPeers ((peers.map (imgLog π)).mergeSort (· ≤ ·))
+    (((peers.map (imgLog π)).mergeSort (· ≤ ·)).map fun q => m.get? (preLog π q))
+
+theorem nodup_map_img {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    ∀ {peers : List Nat}, peers.Nodup → (peers.map (imgLog π)).Nodup := by
+  intro peers
+  induction peers with
+  | nil => intro _; simp
+  | cons a ps ih =>
+    intro hnd
+    simp only [List.map_cons, List.nodup_cons]
+    refine ⟨fun hmem => ?_, ih (List.nodup_cons.mp hnd).2⟩
+    obtain ⟨b, hb, hba⟩ := List.mem_map.mp hmem
+    have hba' : b = a := imgLog_injective hπ hba
+    subst hba'
+    exact (List.nodup_cons.mp hnd).1 hb
+
+theorem nodup_mergeSort_map_img {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers : List Nat} (hnd : peers.Nodup) :
+    ((peers.map (imgLog π)).mergeSort (· ≤ ·)).Nodup := by
+  rw [(List.mergeSort_perm _ _).nodup_iff]
+  exact nodup_map_img hπ hnd
+
+theorem renMap_get?_eq {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers : List Nat} (hnd : peers.Nodup) (hpeers : ∀ x ∈ peers, x < 3)
+    {m : Leanto.Map Nat Nat} (hsorted : m.Sorted)
+    (hkeys : ∀ k ∈ m.keys, k ∈ peers) (q : Nat) :
+    (renMap π peers m).get? q = m.get? (preLog π q) := by
+  have hpeers' : ((peers.map (imgLog π)).mergeSort (· ≤ ·)).Nodup :=
+    nodup_mergeSort_map_img hπ hnd
+  by_cases hq : q ∈ (peers.map (imgLog π)).mergeSort (· ≤ ·)
+  · unfold renMap
+    exact get?_mapOfPeers_of_mem hpeers' (by simp)
+      (mem_zip_map_get _ _ _ hq)
+  · have hpre : preLog π q ∉ peers := by
+      intro hh
+      exact hq ((mem_mergeSort_map_img_pre hπ hpeers q).mpr hh)
+    unfold renMap
+    rw [get?_mapOfPeers_of_not_mem hq]
+    exact ((Leanto.Map.get?_eq_none_iff hsorted).2
+      (fun hkm => hpre (hkeys _ hkm))).symm
+
+theorem renMap_getD {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers : List Nat} (hnd : peers.Nodup) (hpeers : ∀ x ∈ peers, x < 3)
+    {m : Leanto.Map Nat Nat} (hsorted : m.Sorted)
+    (hkeys : ∀ k ∈ m.keys, k ∈ peers) (q d : Nat) :
+    (renMap π peers m).getD q d = m.getD (preLog π q) d := by
+  simp [Leanto.Map.getD, renMap_get?_eq hπ hnd hpeers hsorted hkeys q]
+
+/-- An explorer node renamed by `π`: ids mapped by `imgLog`, peers the
+renamed peers re-sorted, per-peer maps via `renMap`. -/
+def renNode (π : List Nat) (n : Node) : Node :=
+  { n with
+    id := imgLog π n.id,
+    peers := (n.peers.map (imgLog π)).mergeSort (· ≤ ·),
+    votedFor := n.votedFor.map (imgLog π),
+    leader := n.leader.map (imgLog π),
+    votes := n.votes.map (imgLog π),
+    nextIndex := renMap π n.peers n.nextIndex,
+    matchIndex := renMap π n.peers n.matchIndex }
+
+/-- A protocol event renamed by `π` (host events at renamed nodes, packet
+deliveries of renamed packets). -/
+def renEvNode (π : List Nat) : Event → Event
+  | .electionTimeout => .electionTimeout
+  | .heartbeat => .heartbeat
+  | .clientRequest cmd => .clientRequest cmd
+  | .recv p => .recv (mapPacketLog π p)
+
+theorem renNode_NodeWF {π : List Nat} {n : Node} (h : NodeWF n) :
+    NodeWF (renNode π n) := by
+  refine ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _, ?_, ?_⟩
+  · intro k hk
+    exact keys_mapOfPeers_subset _ _ k hk
+  · intro k hk
+    exact keys_mapOfPeers_subset _ _ k hk
+
+theorem renNode_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) :
+    (renNode π n).peers =
+      (List.range 3).filter (· != imgLog π n.id) := by
+  generalize hgen : n.id = i
+  rw [hgen] at hid hpeers
+  have hidcases : i = 0 ∨ i = 1 ∨ i = 2 := by
+    have hle : i ≤ 2 := Nat.le_of_lt_succ hid
+    cases i with
+    | zero => exact Or.inl rfl
+    | succ i =>
+      cases i with
+      | zero => exact Or.inr (Or.inl rfl)
+      | succ i =>
+        cases i with
+        | zero => exact Or.inr (Or.inr rfl)
+        | succ i => simp at hle
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases hidcases with rfl | rfl | rfl <;>
+    simp [renNode, hpeers] <;> native_decide
+
+theorem nodeOfC_mapNodeLog_rel_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {nC : CNode} (hnd : nC.peers.Nodup) (hpeers : ∀ x ∈ nC.peers, x < 3)
+    (hlen_next : nC.nextIndex.length = nC.peers.length)
+    (hlen_match : nC.matchIndex.length = nC.peers.length) :
+    NodeRel (nodeOfC (mapNodeLog π nC)) (renNode π (nodeOfC nC)) := by
+  have hsorted_next : (mapOfPeers nC.peers nC.nextIndex).Sorted :=
+    sorted_mapOfPeers _ _
+  have hkeys_next : ∀ k ∈ (mapOfPeers nC.peers nC.nextIndex).keys, k ∈ nC.peers :=
+    keys_mapOfPeers_subset _ _
+  have hsorted_match : (mapOfPeers nC.peers nC.matchIndex).Sorted :=
+    sorted_mapOfPeers _ _
+  have hkeys_match : ∀ k ∈ (mapOfPeers nC.peers nC.matchIndex).keys, k ∈ nC.peers :=
+    keys_mapOfPeers_subset _ _
+  have hpeers'_nd : ((nC.peers.map (imgLog π)).mergeSort (· ≤ ·)).Nodup :=
+    nodup_mergeSort_map_img hπ hnd
+  refine ⟨by simp [nodeOfC, mapNodeLog, renNode], by simp [nodeOfC, mapNodeLog, renNode],
+    by simp [nodeOfC, mapNodeLog, renNode], by simp [nodeOfC, mapNodeLog, renNode],
+    by simp [nodeOfC, mapNodeLog, renNode], by simp [nodeOfC, mapNodeLog, renNode],
+    by simp [nodeOfC, mapNodeLog, renNode], by simp [nodeOfC, mapNodeLog, renNode],
+    by simp [nodeOfC, mapNodeLog, renNode], by simp [nodeOfC, mapNodeLog, renNode],
+    ?_, ?_⟩
+  · intro q
+    by_cases hq : q ∈ (nC.peers.map (imgLog π)).mergeSort (· ≤ ·)
+    · have h1 : (nodeOfC (mapNodeLog π nC)).nextIndex.get? q =
+          peerVal nC.peers nC.nextIndex (preLog π q) := by
+        show (mapOfPeers _ _).get? q = _
+        have hmem : (q, peerVal nC.peers nC.nextIndex (preLog π q)) ∈
+            ((nC.peers.map (imgLog π)).mergeSort (· ≤ ·)).zip
+              (((nC.peers.map (imgLog π)).mergeSort (· ≤ ·)).map
+                fun q => peerVal nC.peers nC.nextIndex (preLog π q)) :=
+          mem_zip_map_get _ _ _ hq
+        exact get?_mapOfPeers_of_mem hpeers'_nd (by simp [mapNodeLog, (List.mergeSort_perm _ _).length_eq, List.length_map]) hmem
+      have h2 : (renNode π (nodeOfC nC)).nextIndex.get? q =
+          (mapOfPeers nC.peers nC.nextIndex).get? (preLog π q) :=
+        renMap_get?_eq hπ hnd hpeers hsorted_next hkeys_next q
+      rw [h1, h2, peerVal_eq_get?_mapOfPeers hnd hlen_next]
+    · have hpre : preLog π q ∉ nC.peers := by
+        intro hh
+        exact hq ((mem_mergeSort_map_img_pre hπ hpeers q).mpr hh)
+      have h1 : (nodeOfC (mapNodeLog π nC)).nextIndex.get? q = none := by
+        show (mapOfPeers _ _).get? q = none
+        exact get?_mapOfPeers_of_not_mem hq
+      have h2 : (renNode π (nodeOfC nC)).nextIndex.get? q =
+          (mapOfPeers nC.peers nC.nextIndex).get? (preLog π q) :=
+        renMap_get?_eq hπ hnd hpeers hsorted_next hkeys_next q
+      rw [h1, h2, get?_mapOfPeers_of_not_mem hpre]
+  · intro q
+    by_cases hq : q ∈ (nC.peers.map (imgLog π)).mergeSort (· ≤ ·)
+    · have h1 : (nodeOfC (mapNodeLog π nC)).matchIndex.get? q =
+          peerVal nC.peers nC.matchIndex (preLog π q) := by
+        show (mapOfPeers _ _).get? q = _
+        have hmem : (q, peerVal nC.peers nC.matchIndex (preLog π q)) ∈
+            ((nC.peers.map (imgLog π)).mergeSort (· ≤ ·)).zip
+              (((nC.peers.map (imgLog π)).mergeSort (· ≤ ·)).map
+                fun q => peerVal nC.peers nC.matchIndex (preLog π q)) :=
+          mem_zip_map_get _ _ _ hq
+        exact get?_mapOfPeers_of_mem hpeers'_nd (by simp [mapNodeLog, (List.mergeSort_perm _ _).length_eq, List.length_map]) hmem
+      have h2 : (renNode π (nodeOfC nC)).matchIndex.get? q =
+          (mapOfPeers nC.peers nC.matchIndex).get? (preLog π q) :=
+        renMap_get?_eq hπ hnd hpeers hsorted_match hkeys_match q
+      rw [h1, h2, peerVal_eq_get?_mapOfPeers hnd hlen_match]
+    · have hpre : preLog π q ∉ nC.peers := by
+        intro hh
+        exact hq ((mem_mergeSort_map_img_pre hπ hpeers q).mpr hh)
+      have h1 : (nodeOfC (mapNodeLog π nC)).matchIndex.get? q = none := by
+        show (mapOfPeers _ _).get? q = none
+        exact get?_mapOfPeers_of_not_mem hq
+      have h2 : (renNode π (nodeOfC nC)).matchIndex.get? q =
+          (mapOfPeers nC.peers nC.matchIndex).get? (preLog π q) :=
+        renMap_get?_eq hπ hnd hpeers hsorted_match hkeys_match q
+      rw [h1, h2, get?_mapOfPeers_of_not_mem hpre]
+
+theorem mapNodeLog_peers_length (π : List Nat) (n : CNode) :
+    (mapNodeLog π n).peers.length = n.peers.length := by
+  simp [mapNodeLog, (List.mergeSort_perm _ _).length_eq]
+
+theorem mapNodeLog_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : CNode} (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) :
+    (mapNodeLog π n).peers =
+      (List.range 3).filter (· != imgLog π n.id) := by
+  generalize hgen : n.id = i
+  rw [hgen] at hid hpeers
+  have hidcases : i = 0 ∨ i = 1 ∨ i = 2 := by
+    have hle : i ≤ 2 := Nat.le_of_lt_succ hid
+    cases i with
+    | zero => exact Or.inl rfl
+    | succ i =>
+      cases i with
+      | zero => exact Or.inr (Or.inl rfl)
+      | succ i =>
+        cases i with
+        | zero => exact Or.inr (Or.inr rfl)
+        | succ i => simp at hle
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases hidcases with rfl | rfl | rfl <;>
+    simp [mapNodeLog, hpeers] <;> native_decide
+
 end Examples.RaftLogSymmetry
