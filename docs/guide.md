@@ -453,11 +453,15 @@ that holds only on well-formed states — it is false on ill-formed states
 for Paxos and Raft); `Machine.symmetric_certificate_sound` (and its
 `_on` form) proves what the reduced certificate then gives for every reachable state of the
 unreduced machine (its canonical form is visited and every invariant holds;
-no stuck states). leanto does not prove that obligation: `symAudit` must
-list the whole symmetry group, identity included, and `leanto check`
-verifies on every visited state that they commute with the step (and that
-`canon` stays in each state's orbit); `canon` with an empty `symAudit` is
-refused. Counterexamples are lifted to real runs and replayed;
+no stuck states). Prove that obligation and name the theorem in
+`provedSymmetry := some "<theorem>"`: `leanto check` accepts it only if its
+type is exactly `m.IsSymmetryOn Good canon` for that machine and it uses
+standard axioms only, then skips the run-time audit and says `symmetry
+proved: <theorem>` (a name that does not validate is refused). Without one,
+`symAudit` must list the whole symmetry group, identity included, and
+`leanto check` verifies on every visited state that they commute with the
+step (and that `canon` stays in each state's orbit); `canon` with neither
+is refused. Counterexamples are lifted to real runs and replayed;
 `fair`/`strong`/`live` are refused with `canon`. Paxos: only nodes that never propose
 are interchangeable (ballots order by node id): `Examples/PaxosSymmetric.lean`.
 
@@ -473,9 +477,8 @@ leanto machines check Placement.Machine Placement.counter
 
 It prints per machine its states, transitions, time and verdict, then a summary
 that keeps the trust visible: results hold only within each machine's stated
-bounds, and which machines used a symmetry reduction (audited at run time;
-proved only where a theorem in your tree discharges `IsSymmetry` (or
-`IsSymmetryOn`) with `certifiedBy`).
+bounds, and which machines used a symmetry reduction (`proved: <theorem>`
+for a validated `provedSymmetry`, otherwise audited at run time).
 Exit codes are `leanto check`'s (0/1/3, 2 on usage errors). `leanto check
 <Module>` still runs every tagged machine in the named modules.
 
