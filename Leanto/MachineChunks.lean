@@ -22,13 +22,12 @@ namespace Leanto
 
 /-- Parse a decimal natural (ASCII digits only; anything else, including
 the empty string, is `none`). -/
-def parParseNat : String → Option Nat
-  | ⟨l⟩ =>
-    let step : Option Nat → Char → Option Nat := fun acc ch =>
-      match acc with
-      | none => none
-      | some n => if '0' ≤ ch ∧ ch ≤ '9' then some (n * 10 + (ch.toNat - '0'.toNat)) else none
-    if l.isEmpty then none else l.foldl step (some 0)
+def parParseNat (s : String) : Option Nat :=
+  let step : Option Nat → Char → Option Nat := fun acc ch =>
+    match acc with
+    | none => none
+    | some n => if '0' ≤ ch ∧ ch ≤ '9' then some (n * 10 + (ch.toNat - '0'.toNat)) else none
+  if s.toList.isEmpty then none else s.toList.foldl step (some 0)
 
 /-- The number of parallel workers: `LEANTO_THREADS` if it parses to a
 positive number (unparsable or `0` means the default), else the core
@@ -145,8 +144,8 @@ theorem par_findMap_flatten {α β : Type} (f : α → Option β) :
     simp only [List.flatten_cons]
     rw [happ, ih]
     cases h : parFindMap f c with
-    | none => rfl
-    | some b => rfl
+    | none => simp [parFindMap, h]
+    | some b => simp [parFindMap, h]
 
 /-- Evaluate `f` on each chunk: in place when there is at most one chunk,
 else one spawned task per chunk, collected in chunk order. A chunk's
