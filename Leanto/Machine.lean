@@ -132,6 +132,15 @@ structure Machine (σ ι : Type) where
   strong : List (FairAction ι) := []
   /-- Liveness properties checked on the fair runs (none: not checked). -/
   live : List (Liveness σ) := []
+  /-- The explicit, per-property escape from the vacuous-trigger rule:
+  a liveness property whose trigger holds in no visited state FAILs by
+  default (`trigger never reached: vacuous`), because it then says
+  nothing. Listing `(property name, reason)` here documents, in the
+  Lean, why a never-reached trigger is intended for that one property
+  and lets it pass (with a printed note); an empty reason is a failure.
+  Kept off `Liveness` itself so existing `⟨name, goal, trigger⟩`
+  constructions keep compiling. -/
+  vacuousAllowed : List (String × String) := []
   /-- States that exist only because of a bound (e.g. the self-loop a
   clamped counter `min (n + 1) bound` gets at `bound`, which the real
   system lacks). A liveness lasso whose cycle lies wholly in such states
@@ -1919,7 +1928,7 @@ holds, the first failure text, or lines in which some property is
 `INCONCLUSIVE (bound)` (and none really fails). -/
 inductive LiveResult where
   | holds (text : String)
-  | failed (text : String)
+  | failed (text : String) (prop : String := "") (kind : String := "liveness")
   | inconclusive (text : String)
 
 /-- Check every liveness property. Per property, first search for a
@@ -1940,24 +1949,43 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
   let mut sawInconclusive := false
   for l in m.live do
     let kind := if l.trigger.isNone then "eventually" else "leads-to"
+    -- Vacuous trigger: a leads-to property whose trigger holds in no
+    -- visited (reachable, bounded-model) state says nothing, so it
+    -- fails rather than passing silently. The only escape is the
+    -- explicit per-property entry in `vacuousAllowed` (see `Machine`).
+    match l.trigger with
+    | some trig =>
+      if !r.visitedList.any trig then
+        match (m.vacuousAllowed.find? (·.1 == l.name)).map (·.2) with
+        | some reason =>
+          if reason.trimAscii.isEmpty then
+            return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
+              s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); the `vacuousAllowed` entry for it has no reason: give one in the Lean\n") l.name "vacuous"
+          out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds vacuously under {m.fairText}: " ++
+            s!"trigger never reached in any visited state, allowed by `vacuousAllowed` with reason: {reason} ({bounded})\n"
+          continue
+        | none =>
+          return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
+            s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); add a `vacuousAllowed` entry with a reason in the Lean if this is intended\n") l.name "vacuous"
+    | none => pure ()
     match m.liveLassoReal name r l with
     | some t =>
       if !m.checkLasso l t then
-        return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+        return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n" l.name "internal"
       if m.lassoAtBound t then
-        return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n"
+        return .failed s!"{name}: internal error: the real liveness counterexample for \"{l.name}\" lies wholly at the bound\n" l.name "internal"
       let tail := if t.cycle.isEmpty then "then the machine stops (no input is enabled)"
         else s!"then a cycle of {t.cycle.length} input(s) forever"
       return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
         s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
-        s!"lasso counterexample: {encodeJson t}\n")
+        s!"lasso counterexample: {encodeJson t}\n") l.name "liveness"
     | none =>
       match m.liveLasso name r l with
       | some t =>
         if !m.checkLasso l t then
-          return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n"
+          return .failed s!"{name}: internal error: the liveness counterexample for \"{l.name}\" fails its own check\n" l.name "internal"
         if !m.lassoAtBound t then
-          return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n"
+          return .failed s!"{name}: internal error: a liveness counterexample for \"{l.name}\" is neither wholly at the bound nor found by the real search\n" l.name "internal"
         sawInconclusive := true
         let incText := s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
           s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
@@ -1967,7 +1995,7 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       | none =>
         let cert := m.liveCert r l
         if !m.checkLiveCertFastPar r.visitedList l cert then
-          return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n"
+          return .failed s!"{name}: internal error: the liveness certificate for \"{l.name}\" fails its own check\n" l.name "internal"
         out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds under {m.fairText} ({bounded}; " ++
           s!"certificate re-checked: {cert.rank.length} states ranked, search not proved — " ++
           "discharge it with `native_decide` (`liveCertified`) for a compiler-trusted theorem)\n"
@@ -1981,6 +2009,17 @@ whether the certificates were re-checked; or a failure whose `text`
 carries the counterexample (or stuck-state) trace. -/
 structure Outcome where
   ok : Bool
+  /-- What failed, for `@[leanto_mutant]`: `"invariant"`, `"liveness"`,
+  `"vacuous"` (a liveness trigger never reached), `"stuck"` (no settled
+  state reachable), `"audit"`, `"refused"` or `"internal"`; `""` on a pass.
+  `failureProp` is the name of the property that failed (the invariant or
+  liveness name, or `"stuck"`). -/
+  failureKind : String := ""
+  failureProp : String := ""
+  /-- How symmetry was treated, for the summary: `""` (none) or a short
+  phrase such as `audited` (the runtime audit ran; the soundness theorem
+  is the machine author's `IsSymmetry`/`certifiedBy` proof, if any). -/
+  symmetry : String := ""
   /-- A liveness lasso lay wholly in `atBound` states: not a pass and
   not a bug. `leanto check` exits 3 for it (2 is already its usage-error
   code). -/
@@ -2180,7 +2219,8 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
   match r.failure with
   | some (inv, bad) =>
     let (inputs, _) := m.pathTo r bad
-    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+    return { ok := false, failureKind := "invariant", failureProp := inv,
+             states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: FAIL invariant \"{inv}\" after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest counterexample: {m.traceText name r bad}\n" }
   | none => pure ()
@@ -2192,7 +2232,8 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
   match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
   | some stuck =>
     let (inputs, _) := m.pathTo r stuck
-    return { ok := false, states := r.visitedList.length, transitions := r.transitions,
+    return { ok := false, failureKind := "stuck", failureProp := "stuck",
+             states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {inputs.length} input(s) ({bounded})\n" ++
                s!"shortest trace to the stuck state: {m.traceText name r stuck}\n" }
   | none => pure ()
@@ -2203,8 +2244,9 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
              "certificate re-checked, search not proved — discharge it with `native_decide` for a compiler-trusted theorem)\n"
   match m.checkLive name r with
-  | .failed text =>
-    return { ok := false, states := r.visitedList.length, transitions := r.transitions, text := text }
+  | .failed text prop kind =>
+    return { ok := false, failureKind := kind, failureProp := prop,
+             states := r.visitedList.length, transitions := r.transitions, text := text }
   | .inconclusive lines =>
     let incText := s!"{name}: INCONCLUSIVE (bound): {r.visitedList.length} states, {r.transitions} transitions; " ++
       s!"every invariant holds and a settled state is reachable from every state, but a liveness " ++
@@ -2385,11 +2427,11 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   let bounded := "bounded model: inputs from the machine's list only"
   let reduced := "symmetry-reduced search"
   if !m.live.isEmpty || !m.fair.isEmpty || !m.strong.isEmpty then
-    return { ok := false, text :=
+    return { ok := false, failureKind := "refused", symmetry := "audited", text :=
       s!"{name}: REFUSED: `fair`, `strong` and `live` are not supported with a symmetry reduction (`canon`): a lasso of the quotient is not " ++
       "a run of the machine, and fairness is not symmetric. Remove `canon` to check liveness.\n" }
   if m.symAudit.isEmpty then
-    return { ok := false, text :=
+    return { ok := false, failureKind := "refused", symmetry := "audited", text :=
       s!"{name}: REFUSED: `canon` without `symAudit`: nothing checks that `canon` maps each state into its own orbit " ++
       "(`Machine.IsSymmetry.canon_rel`), and a `canon` that does not makes the reduced search report a failing machine OK. " ++
       "List the whole symmetry group, identity included, in `symAudit`.\n" }
@@ -2404,11 +2446,11 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
     match m.liftedTrace c q r bad name (fun s => !m.invariantsHold s) with
     | none =>
       match m.auditSymmetryPar c r.visitedList with
-      | some why => return { ok := false, states := n, transitions := r.transitions,
+      | some why => return { ok := false, failureKind := "audit", symmetry := "audited", states := n, transitions := r.transitions,
                              text := s!"{name}: FAIL symmetry audit: {why} ({reduced}; the quotient's counterexample does not lift to a real run)\n" }
       | none => return internal "the quotient's counterexample does not lift to a real run (is `canon` a symmetry of the machine?)"
     | some (t, _) =>
-      return { ok := false, states := n, transitions := r.transitions,
+      return { ok := false, failureKind := "invariant", failureProp := inv, symmetry := "audited", states := n, transitions := r.transitions,
                text := s!"{name}: FAIL invariant \"{inv}\" after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
                  "trace lifted to a run of the unreduced machine and re-checked)\n" ++
                  s!"shortest counterexample: {encodeJson t}\n" }
@@ -2416,7 +2458,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   if !q.checkCertificateFastPar r.visitedList then
     return internal "the search's visited set fails its own certificate check"
   if let some why := m.auditSymmetryPar c r.visitedList then
-    return { ok := false, states := n, transitions := r.transitions,
+    return { ok := false, failureKind := "audit", symmetry := "audited", states := n, transitions := r.transitions,
              text := s!"{name}: FAIL symmetry audit: {why} ({reduced})\n" }
   let dist := q.settleDistancesPar r.visitedList
   let dmap := distMapOf dist
@@ -2425,7 +2467,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
     match m.liftedTrace c q r stuck name (fun _ => true) with
     | none => return internal "the quotient's stuck state does not lift to a real run (is `canon` a symmetry of the machine?)"
     | some (t, _) =>
-      return { ok := false, states := n, transitions := r.transitions,
+      return { ok := false, failureKind := "stuck", failureProp := "stuck", symmetry := "audited", states := n, transitions := r.transitions,
                text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
                  "trace lifted to a run of the unreduced machine)\n" ++
                  s!"shortest trace to the stuck state: {encodeJson t}\n" }
@@ -2433,7 +2475,7 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
   if !q.checkSettleCertificateFastPar r.visitedList dist then
     return internal "the ranking fails its own certificate check"
   let audited := "; symmetry audited on every visited state"
-  return { ok := true, states := n, transitions := r.transitions,
+  return { ok := true, symmetry := "audited", states := n, transitions := r.transitions,
            text := s!"{name}: OK: {n} states, {r.transitions} transitions; " ++
              s!"every invariant holds and a settled state is reachable from every state ({bounded}; " ++
              s!"{reduced}: states are canonical representatives of symmetric classes{audited}; " ++
@@ -2522,6 +2564,7 @@ def mkEntry (decl : Name) : TermElabM Expr := do
   return e
 
 def addEntry (decl : Name) : AttrM Unit := do
+  if (← getEnv).contains (Machine.entryName decl) then return
   let value ← (mkEntry decl).run' |>.run'
   addAndCompile <| .defnDecl { name := Machine.entryName decl, levelParams := [],
                                type := Lean.mkConst ``MachineEntry, value,
@@ -2529,20 +2572,54 @@ def addEntry (decl : Name) : AttrM Unit := do
 
 end MachineAttr
 
+/-- The tier named by a `@[leanto_machine (tier := …)]` syntax, scanned
+from its tokens: `routine` (the default) or `extended`. Any other tier
+word yields a `?`-prefixed marker the registration refuses. -/
+partial def machineAttrTokens : Lean.Syntax → List String
+  | Lean.Syntax.node _ _ args => args.toList.flatMap machineAttrTokens
+  | Lean.Syntax.atom _ t => [t]
+  | Lean.Syntax.ident _ _ n _ => [n.toString]
+  | Lean.Syntax.missing => []
+
+def machineTierOf (stx : Lean.Syntax) : String := Id.run do
+  let toks := machineAttrTokens stx
+  match toks with
+  | _ => Id.run do
+    let rec go : List String → Option String
+      | "tier" :: ":=" :: v :: _ => some v
+      | _ :: rest => go rest
+      | [] => none
+    match go toks with
+    | none => "routine"
+    | some "extended" => "extended"
+    | some "routine" => "routine"
+    | some v => "?" ++ v
+
 /-- Tag a `Leanto.Machine` for `leanto check <Module>`: the compiled
 search, both certificates re-checked, exit 1 with the shortest trace on
-failure, exit 3 when a liveness lasso lies wholly at the bound. -/
-initialize machineAttr : Lean.TagAttribute ←
-  Lean.registerTagAttribute `leanto_machine
-    "check this Leanto.Machine with `leanto check` (bounded model: its `inputs` list)"
-    (validate := MachineAttr.addEntry) (applicationTime := .afterCompilation)
+failure, exit 3 when a liveness lasso lies wholly at the bound.
+`@[leanto_machine (tier := extended)]` marks the machine extended
+(routine is the default); `leanto machines check` runs routine tiers
+by default and extended with `--tier extended`. -/
+syntax (name := leanto_machine) "leanto_machine"
+  (ppSpace "(" ppSpace ident ppSpace ":=" ppSpace ident ")")? : attr
 
-/-- Every declaration tagged `@[leanto_machine]` in `env`. -/
+initialize machineAttr : Lean.ParametricAttribute String ←
+  Lean.registerParametricAttribute {
+    name := `leanto_machine
+    descr := "check this Leanto.Machine with `leanto check` (bounded model: its `inputs` list); `(tier := extended)` for the extended tier"
+    applicationTime := .afterCompilation
+    getParam := fun n stx => do
+      let tier := machineTierOf stx
+      if tier.startsWith "?" then
+        throwError "@[leanto_machine]: {n}: unknown tier in `{stx}` (want `routine` or `extended`)"
+      MachineAttr.addEntry n
+      return tier }
+
+/-- Every declaration tagged `@[leanto_machine]` in `env`, sorted. -/
 def machineDecls (env : Lean.Environment) : Array Lean.Name := Id.run do
-  let mut out := #[]
-  for i in [0:env.header.moduleNames.size] do
-    out := out ++ (machineAttr.ext.getModuleEntries env i).qsort Lean.Name.lt
-  let cur := machineAttr.ext.getState env |>.toArray.qsort Lean.Name.lt
-  return out ++ cur.filter (!out.contains ·)
+  let names := env.constants.fold (init := #[]) fun acc n _ =>
+    if (machineAttr.getParam? env n).isSome then acc.push n else acc
+  names.qsort Lean.Name.lt
 
 end Leanto

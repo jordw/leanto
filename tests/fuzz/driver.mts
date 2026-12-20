@@ -15,23 +15,22 @@ const F: Record<string, (m: any) => any> = {
   parseDigits: (a) => (x: any) => billing.parseDigits(x),
 };
 const N = (s: any) => BigInt(s);
-const L = (xs: any) => xs.reduceRight((tail: any, head: any) => ({ head: N(head), tail }), null);
+// Host twins (Leanto/Small/HostTwin.lean): exported functions take and
+// return host arrays where Lean has lists, so allocate's weights and
+// result (and instalments' result) are plain bigint arrays here.
 const decode: Record<string, (v: any) => any> = {
-  basisPoints: (a) => a.map(N), allocate: (a) => [N(a[0]), L(a[1])], instalments: (a) => a.map(N),
+  basisPoints: (a) => a.map(N), allocate: (a) => [N(a[0]), a[1].map(N)], instalments: (a) => a.map(N),
   isLeap: (a) => a.map(N), daysInMonth: (a) => a.map(N), parseDigits: (a) => a,
 };
 const encode = (v: any): any =>
   typeof v === "bigint" ? String(v) : v === null ? null :
-  Array.isArray(v) ? v.map(encode) :
-  v !== null && typeof v === "object" && "head" in v ? encodeList(v) : v;
-const encodeListTop = (v: any): any => v === null ? [] : encodeList(v);
-const encodeList = (l: any): any => l === null ? [] : [encode(l.head), ...encodeList(l.tail)];
+  Array.isArray(v) ? v.map(encode) : v;
 let bad = 0, n = 0;
 for (const line of readFileSync(casesPath, "utf8").trim().split("\n")) {
   if (!line) continue;
   const c = JSON.parse(line); n++;
   const raw = F[c.fn](null)(...decode[c.fn](c.args));
-  const got = (c.fn === "allocate" || c.fn === "instalments") ? encodeListTop(raw) : encode(raw);
+  const got = encode(raw);
   if (JSON.stringify(got) !== JSON.stringify(c.want)) {
     bad++;
     if (bad <= 5) console.log("DIFF", c.fn, JSON.stringify(c.args), "got", JSON.stringify(got), "Lean", JSON.stringify(c.want));

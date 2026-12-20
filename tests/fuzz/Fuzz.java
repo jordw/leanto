@@ -8,16 +8,18 @@ import leanto.Rt;
 import gen.Billing;
 
 public class Fuzz {
-  static Rt.List<BigInteger> list(String[] xs) {
-    Rt.List<BigInteger> l = null;
-    for (int i = xs.length - 1; i >= 0; i--) l = new Rt.List<>(new BigInteger(xs[i]), l);
+  // Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+  // java.util.List<BigInteger> where Lean has a list; instalments returns one.
+  static List<BigInteger> list(String[] xs) {
+    List<BigInteger> l = new ArrayList<>();
+    for (String x : xs) l.add(new BigInteger(x));
     return l;
   }
-  static String encList(Rt.List<BigInteger> l) {
+  static String encList(List<BigInteger> l) {
     StringBuilder sb = new StringBuilder("[");
-    for (Rt.List<BigInteger> c = l; c != null; c = c.tail()) {
+    for (BigInteger c : l) {
       if (sb.length() > 1) sb.append(",");
-      sb.append('"').append(c.head()).append('"');
+      sb.append('"').append(c).append('"');
     }
     return sb.append("]").toString();
   }

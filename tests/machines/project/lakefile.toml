@@ -1,0 +1,32 @@
+name = "machinesfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["Counter", "MachinesCombined", "VacuousCase", "WrongCase"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Counter"
+roots = ["Counter.Api", "Counter.Spec", "Counter.Proof", "Counter.Machine"]
+
+[[lean_lib]]
+name = "MachinesCombined"
+roots = ["Machines.Combined.Machine"]
+
+[[lean_lib]]
+name = "VacuousCase"
+roots = ["VacuousCase.Machine"]
+
+[[lean_lib]]
+name = "WrongCase"
+roots = ["WrongCase.Machine"]
+
+[[lean_lib]]
+name = "BadCase"
+roots = ["BadCase.Machine"]
+
+[[lean_lib]]
+name = "BadPropCase"
+roots = ["BadPropCase.Machine"]

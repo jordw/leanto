@@ -69,5 +69,8 @@ if [ "$(cat .lake/vectors/key 2>/dev/null)" != "$vk" ] || [ ! -s .lake/vectors/o
   echo "$vk" > .lake/vectors/key
 fi
 
+step "site parallel gens under a stale lake manifest (tests/site/stale-manifest.sh)"
+bash tests/site/stale-manifest.sh
+
 step "apps parallel gens under stale lake manifests (tests/apps/stale-manifest.sh)"
 bash tests/apps/stale-manifest.sh

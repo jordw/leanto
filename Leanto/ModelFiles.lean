@@ -38,6 +38,34 @@ def proofText (model ns : String) : String :=
   "  intro n\n  simp only [doubled]\n  omega\n\n" ++
   "end " ++ ns ++ "\n"
 
+/-- `Machine.lean`: a small `@[leanto_machine]` beside the model, the
+machines convention's home for this model (`leanto machines check`
+discovers it). -/
+def machineText (ns : String) : String :=
+  "import Leanto\n\n" ++
+  "/-!\n# Machines against this model: `leanto machines check`\n\n" ++
+  "A `@[leanto_machine]` here is discovered by `leanto machines check`\n" ++
+  "(routine tier by default; `(tier := extended)` for the slower tier). A\n" ++
+  "broken variant is a `@[leanto_mutant (of := …) (fails := \"…\")]`: it\n" ++
+  "passes only by failing with exactly that property. -/\n\n" ++
+  "namespace " ++ ns ++ "\n\n" ++
+  "open Leanto\n\n" ++
+  "/-- The inputs: add one, add two. -/\n" ++
+  "inductive In where\n" ++
+  "  | add1\n" ++
+  "  | add2\n" ++
+  "  deriving Repr, DecidableEq, EncodeJson, DecodeJson\n\n" ++
+  "/-- A counter to 4 (bounded model: `add1`/`add2` only). -/\n" ++
+  "@[leanto_machine] def counter : Machine Nat In where\n" ++
+  "  init := 0\n" ++
+  "  step s i := match i with\n" ++
+  "    | .add1 => if s < 4 then some (s + 1) else none\n" ++
+  "    | .add2 => if s + 2 ≤ 4 then some (s + 2) else none\n" ++
+  "  inputs := [.add1, .add2]\n" ++
+  "  invariants := [⟨\"atMostFour\", fun s => s ≤ 4⟩]\n" ++
+  "  settled s := s == 4\n\n" ++
+  "end " ++ ns ++ "\n"
+
 /-- The `[[lean_lib]]` stanza covering a model's modules (in lakefile order:
 Api, then the rest sorted). -/
 def lakeStanza (model : String) (modules : List String) : String :=
