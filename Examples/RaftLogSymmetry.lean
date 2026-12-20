@@ -7,13 +7,13 @@ import Examples.RaftMachineFaithful
 
 Proved symmetry for `raftLog` (`Examples.RaftLogMachine`): with
 `raftLogGood` below, `canonLog (groupLog cfgLog)` is a
-`Machine.IsSymmetryOn` for `raftLog`, conditional on the named
-hypothesis `keyLogInjOnGood` (injectivity of the tie-breaking key on
-well-formed states): `keyLog` is built from repr pretty-printing
-(`Std.Format.pretty` over the private partial `Std.Format.be`), so that
-injectivity is not kernel-provable here. `raftLog_allInvariants_of_certified`
-then states the end-to-end consequence from the reduced search's
-certificate, with no runtime-audit assumption.
+`Machine.IsSymmetryOn` for `raftLog`, unconditionally: the tie-break
+key `keyLog` is a structural, self-delimiting encoding of the state
+(as in `Examples.PaxosSymmetric`), proved injective on every state
+below (`keyLog_inj`), replacing the former pretty-printed `Repr` key
+whose injectivity was an unprovable named hypothesis.
+`raftLog_allInvariants` then states the end-to-end consequence from
+the reduced search's certificate, with no assumption at all.
 
 The proof is analytic, for every well-formed state: renaming node ids by a
 permutation commutes with `Examples.Raft.step` on well-formed nodes
@@ -4561,6 +4561,200 @@ theorem mapEvLog_mem_inputsLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     refine Or.inr ⟨mapPacketLog π p, mapPacketLog_mem_alphabetLog hπ hp, ?_⟩
     simp [mapEvLog]
 
+/-! ## The structural encoding `keyLog` is injective
+
+Each component encoding (`eNatLog`, `eListLog`, `eOptLog`, … in
+`Examples.RaftLogMachine`) is prefix-free (`PrefLog`): appending any
+suffix to the encodings of two values gives equal lists only when the
+values are equal and the suffixes are equal, so a concatenation of
+fields decodes uniquely. Chaining the fields of a node, then of a
+state, gives `keyLog_inj` on *every* state (the fingerprints are
+encoded fields too), with no well-formedness assumption. -/
+
+/-- An encoding into lists of naturals is prefix-free if equal
+concatenations force equal values and equal remainders. -/
+def PrefLog {α : Type} (e : α → List Nat) : Prop :=
+  ∀ (a b : α) (r s : List Nat), e a ++ r = e b ++ s → a = b ∧ r = s
+
+theorem prefNatLog : PrefLog eNatLog := by
+  intro a b r s h
+  simp [eNatLog] at h
+  exact h
+
+/-- Equal-length prefixes of equal concatenations are equal. -/
+theorem append_inj_of_length_eqLog : ∀ {α : Type} (l₁ l₂ r s : List α),
+    l₁.length = l₂.length → l₁ ++ r = l₂ ++ s → l₁ = l₂ ∧ r = s
+  | [], [], _, _, _, h => ⟨rfl, by simpa using h⟩
+  | [], _ :: _, _, _, hlen, _ => by simp at hlen
+  | _ :: _, [], _, _, hlen, _ => by simp at hlen
+  | x :: xs, y :: ys, r, s, hlen, h => by
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
+    simp only [List.cons_append, List.cons.injEq] at h
+    obtain ⟨hxs, hrs⟩ := append_inj_of_length_eqLog xs ys r s hlen h.2
+    exact ⟨by rw [h.1, hxs], hrs⟩
+
+theorem prefStrLog : PrefLog strKey := by
+  intro a b r s h
+  have h' : a.toList.length :: (a.toList.map Char.toNat ++ r) =
+      b.toList.length :: (b.toList.map Char.toNat ++ s) := h
+  rw [List.cons.injEq] at h'
+  obtain ⟨hlen, htail⟩ := h'
+  have hlenmap : (a.toList.map Char.toNat).length =
+      (b.toList.map Char.toNat).length := by simp [hlen]
+  obtain ⟨htake, hdrop⟩ := append_inj_of_length_eqLog _ _ _ _ hlenmap htail
+  exact ⟨String.toList_inj.1 (map_toNat_inj _ _ htake), hdrop⟩
+
+theorem prefListLog {α : Type} {e : α → List Nat} (he : PrefLog e) :
+    PrefLog (eListLog e) := by
+  intro a b r s h
+  induction a generalizing b r s with
+  | nil =>
+    cases b with
+    | nil => exact ⟨rfl, by simpa [eListLog] using h⟩
+    | cons y ys => simp [eListLog] at h
+  | cons x xs ih =>
+    cases b with
+    | nil => simp [eListLog] at h
+    | cons y ys =>
+      simp only [eListLog, List.length_cons, List.map_cons, List.flatten_cons,
+        List.cons_append, List.append_assoc, List.cons.injEq, true_and] at h
+      obtain ⟨hlen, htail⟩ := h
+      obtain ⟨hxy, hrest⟩ := he x y _ _ htail
+      have hlen' : xs.length = ys.length := by omega
+      have h' : eListLog e xs ++ r = eListLog e ys ++ s := by
+        simp only [eListLog, hlen', List.cons_append]
+        exact congrArg _ hrest
+      obtain ⟨hxs, hrs⟩ := ih ys r s h'
+      exact ⟨by rw [hxy, hxs], hrs⟩
+
+theorem prefPairLog {α β : Type} {ea : α → List Nat} {eb : β → List Nat}
+    (ha : PrefLog ea) (hb : PrefLog eb) : PrefLog (ePairLog ea eb) := by
+  intro p q r s h
+  simp only [ePairLog, List.append_assoc] at h
+  obtain ⟨h1, h2⟩ := ha p.1 q.1 _ _ h
+  obtain ⟨h2', h3⟩ := hb p.2 q.2 _ _ h2
+  exact ⟨Prod.ext h1 h2', h3⟩
+
+theorem prefOptLog {α : Type} {e : α → List Nat} (he : PrefLog e) :
+    PrefLog (eOptLog e) := by
+  intro a b r s h
+  cases a with
+  | none =>
+    cases b with
+    | none => exact ⟨rfl, by simpa [eOptLog] using h⟩
+    | some y => simp [eOptLog] at h
+  | some x =>
+    cases b with
+    | none => simp [eOptLog] at h
+    | some y =>
+      simp only [eOptLog, List.cons_append, List.cons.injEq, true_and] at h
+      obtain ⟨h1, h2⟩ := he x y r s h
+      exact ⟨by rw [h1], h2⟩
+
+theorem prefBoolLog : PrefLog eBoolLog := by
+  intro a b r s h
+  cases a <;> cases b <;> simp [eBoolLog] at h ⊢
+  exact h
+
+theorem prefEntryLog : PrefLog eEntryLog := by
+  intro a b r s h
+  obtain ⟨at, ac⟩ := a
+  obtain ⟨bt, bc⟩ := b
+  simp only [eEntryLog, List.cons_append, List.cons.injEq, true_and] at h
+  obtain ⟨hterm, hcmd⟩ := prefStrLog ac bc r s h.2
+  simp [h.1, hcmd]
+
+theorem prefRoleLog : PrefLog eRoleLog := by
+  intro a b r s h
+  cases a <;> cases b <;> simp [eRoleLog] at h ⊢
+  all_goals exact h
+
+theorem prefMsgLog : PrefLog eMsgLog := by
+  intro a b r s h
+  cases a with
+  | requestVote t1 li1 lt1 =>
+    cases b with
+    | requestVote t2 li2 lt2 => simp [eMsgLog] at h ⊢; exact ⟨rfl, h⟩
+    | _ => simp [eMsgLog] at h
+  | vote t1 g1 =>
+    cases b with
+    | vote t2 g2 =>
+      cases g1 <;> cases g2 <;> simp [eMsgLog] at h ⊢
+      all_goals exact ⟨rfl, h⟩
+    | _ => simp [eMsgLog] at h
+  | appendEntries t1 pi1 pt1 es1 c1 =>
+    cases b with
+    | appendEntries t2 pi2 pt2 es2 c2 =>
+      simp only [eMsgLog, List.append_assoc] at h
+      obtain ⟨h1, h⟩ := prefNatLog t1 t2 _ _ h
+      obtain ⟨h2, h⟩ := prefNatLog pi1 pi2 _ _ h
+      obtain ⟨h3, h⟩ := prefNatLog pt1 pt2 _ _ h
+      obtain ⟨h4, h⟩ := prefListLog prefEntryLog es1.toList es2.toList _ _ h
+      obtain ⟨h5, h6⟩ := prefNatLog c1 c2 r s h
+      have hes : es1 = es2 := Array.toList_inj.1 h4
+      simp [h1, h2, h3, hes, h5, h6]
+    | _ => simp [eMsgLog] at h
+  | appendReply t1 s1 i1 =>
+    cases b with
+    | appendReply t2 s2 i2 =>
+      cases s1 <;> cases s2 <;> simp [eMsgLog] at h ⊢
+      all_goals exact ⟨rfl, h⟩
+    | _ => simp [eMsgLog] at h
+
+theorem prefPacketLog : PrefLog ePacketLog := by
+  intro a b r s h
+  simp only [ePacketLog, List.append_assoc] at h
+  obtain ⟨hsrc, h⟩ := prefNatLog a.src b.src _ _ h
+  obtain ⟨hdst, h⟩ := prefNatLog a.dst b.dst _ _ h
+  obtain ⟨hmsg, hr⟩ := prefMsgLog a.msg b.msg r s h
+  obtain ⟨as, ad, am⟩ := a
+  obtain ⟨bs, bd, bm⟩ := b
+  simp_all
+
+theorem prefNodeLog : PrefLog eNodeLog := by
+  intro a b r s h
+  obtain ⟨aid, apeers, aterm, avoted, alog, arole, acomp, aleader, ahead,
+    avotes, anext, amatch⟩ := a
+  obtain ⟨bid, bpeers, bterm, bvoted, blog, brole, bcomp, bleader, bhead,
+    bvotes, bnext, bmatch⟩ := b
+  simp only [eNodeLog, List.append_assoc] at h
+  obtain ⟨h1, h⟩ := prefNatLog aid bid _ _ h
+  obtain ⟨h2, h⟩ := prefListLog prefNatLog apeers bpeers _ _ h
+  obtain ⟨h3, h⟩ := prefNatLog aterm bterm _ _ h
+  obtain ⟨h4, h⟩ := prefOptLog prefNatLog avoted bvoted _ _ h
+  obtain ⟨h5, h⟩ := prefListLog prefEntryLog alog.toList blog.toList _ _ h
+  obtain ⟨h6, h⟩ := prefRoleLog arole brole _ _ h
+  obtain ⟨h7, h⟩ := prefNatLog acomp bcomp _ _ h
+  obtain ⟨h8, h⟩ := prefOptLog prefNatLog aleader bleader _ _ h
+  obtain ⟨h9, h⟩ := prefBoolLog ahead bhead _ _ h
+  obtain ⟨h10, h⟩ := prefListLog prefNatLog avotes bvotes _ _ h
+  obtain ⟨h11, h⟩ := prefListLog (prefOptLog prefNatLog) anext bnext _ _ h
+  obtain ⟨h12, h13⟩ := prefListLog (prefOptLog prefNatLog) amatch bmatch r s h
+  have hlog : alog = blog := Array.toList_inj.1 h5
+  simp [h1, h2, h3, h4, hlog, h6, h7, h8, h9, h10, h11, h12]
+
+/-- `keyLog` is injective on every state: the chained prefix-free field
+encodings decode uniquely, fingerprints included. -/
+theorem keyLog_inj {a b : St} (h : keyLog a = keyLog b) : a = b := by
+  have h' : keyLog a ++ [] = keyLog b ++ [] := by simp [h]
+  simp only [keyLog, List.append_assoc] at h'
+  obtain ⟨hnh, h⟩ := prefNatLog a.nodesHash.toNat b.nodesHash.toNat _ _ h'
+  obtain ⟨hsh, h⟩ := prefNatLog a.sentHash.toNat b.sentHash.toNat _ _ h
+  obtain ⟨hnodes, h⟩ := prefListLog prefNodeLog a.nodes b.nodes _ _ h
+  obtain ⟨hsent, h⟩ := prefListLog prefPacketLog a.sent b.sent _ _ h
+  obtain ⟨htimeout, h⟩ := prefNatLog a.timeouts b.timeouts _ _ h
+  obtain ⟨hheart, h⟩ := prefNatLog a.heartbeats b.heartbeats _ _ h
+  obtain ⟨hrequest, h⟩ := prefNatLog a.requests b.requests _ _ h
+  obtain ⟨hrestart, h⟩ := prefNatLog a.restarts b.restarts _ _ h
+  obtain ⟨helec, h⟩ :=
+    prefListLog (prefPairLog prefNatLog prefNatLog) a.elections b.elections _ _ h
+  obtain ⟨hlapses, -⟩ := prefListLog prefStrLog a.lapses b.lapses [] [] h
+  obtain ⟨anh, ash, an, as_, ato, ahe, arq, ars, ael, ala⟩ := a
+  obtain ⟨bnh, bsh, bn, bs, bto, bhe, brq, brs, bel, bla⟩ := b
+  simp only [] at hnh hsh hnodes hsent htimeout hheart hrequest hrestart helec hlapses
+  simp [UInt64.toNat_inj.1 hnh, UInt64.toNat_inj.1 hsh, hnodes, hsent, htimeout,
+    hheart, hrequest, hrestart, helec, hlapses]
+
 /-! ## The tie-breaking key order on states -/
 
 /-- The strict key order `canonLog`'s fold minimises (hashes, then
@@ -4579,7 +4773,7 @@ theorem kltLog_irrefl {a : St} (h : kltLog a a) : False := by
   rcases h with h | h | h
   · exact UInt64.lt_irrefl _ h
   · exact UInt64.lt_irrefl _ h.2
-  · exact Std.lt_irrefl h.2.2
+  · exact lt_irrefl _ h.2.2
 
 theorem kltLog_trans {a b c : St} (h1 : kltLog a b) (h2 : kltLog b c) :
     kltLog a c := by
@@ -4592,7 +4786,7 @@ theorem kltLog_trans {a b c : St} (h1 : kltLog a b) (h2 : kltLog b c) :
   · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h'.2.1 ▸ h.2⟩)
   · exact Or.inl (h.1.symm ▸ h')
   · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h.2.1.symm ▸ h'.2⟩)
-  · exact Or.inr (Or.inr ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, Std.lt_trans h.2.2 h'.2.2⟩)
+  · exact Or.inr (Or.inr ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, lt_trans h.2.2 h'.2.2⟩)
 
 theorem kltLog_asymm {a b : St} (h1 : kltLog a b) (h2 : kltLog b a) : False := by
   rcases h1 with h | h | h <;> rcases h2 with h' | h' | h'
@@ -4604,7 +4798,7 @@ theorem kltLog_asymm {a b : St} (h1 : kltLog a b) (h2 : kltLog b a) : False := b
   · exact UInt64.lt_irrefl _ (h'.2.1 ▸ h.2)
   · exact UInt64.lt_irrefl _ (h.1 ▸ h')
   · exact UInt64.lt_irrefl _ (h.2.1 ▸ h'.2)
-  · exact Std.lt_irrefl (Std.lt_trans h.2.2 h'.2.2)
+  · exact lt_irrefl _ (lt_trans h.2.2 h'.2.2)
 
 theorem keqLog_symm {a b : St} (h : keqLog a b) : keqLog b a :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.symm⟩
@@ -4629,7 +4823,7 @@ theorem kltLog_trichotomy (a b : St) :
     kltLog a b ∨ keqLog a b ∨ kltLog b a := by
   rcases Std.lt_trichotomy a.nodesHash b.nodesHash with hh | hh | hh <;>
   rcases Std.lt_trichotomy a.sentHash b.sentHash with hs | hs | hs <;>
-  rcases Std.lt_trichotomy (keyLog a) (keyLog b) with hk | hk | hk <;>
+  rcases lt_trichotomy (keyLog a) (keyLog b) with hk | hk | hk <;>
     simp only [kltLog, keqLog] <;>
     first
       | exact Or.inl (Or.inl hh)
@@ -4645,7 +4839,7 @@ def ltStLog (x b : St) : Bool :=
   x.nodesHash < b.nodesHash ||
     (x.nodesHash == b.nodesHash && x.sentHash < b.sentHash) ||
     (x.nodesHash == b.nodesHash && x.sentHash == b.sentHash && !(x == b) &&
-      keyLog x < keyLog b)
+      decide (keyLog x < keyLog b))
 
 theorem ltStLog_eq_true_iff {x b : St} :
     ltStLog x b = true ↔ kltLog x b ∧ x ≠ b := by
@@ -4792,15 +4986,8 @@ theorem foldl_stepStLog_min : ∀ (l : List St) (b : St),
 
 /-! ## `canonLog` picks the least orbit image -/
 
-/-- The one injectivity fact about `keyLog` that the symmetry proof
-needs. `keyLog` is built from `List`/`String` repr pretty-printing
-(`Std.Format.pretty` over the private partial `Std.Format.be`), so
-its injectivity on well-formed states is not kernel-provable here;
-it is isolated as this named hypothesis. -/
-def keyLogInjOnGood : Prop :=
-  ∀ {x y : St}, raftLogGood x → raftLogGood y →
-    x.nodesHash = y.nodesHash → x.sentHash = y.sentHash →
-    keyLog x = keyLog y → x = y
+/-- (Injectivity of the tie-break key is `keyLog_inj` above, proved
+for every state; no hypothesis is carried here.) -/
 
 theorem getElem?_eq_some_imgLog {ρ : List Nat} (hρ : ρ ∈ groupLog cfgLog)
     {k : Nat} (hk : k < 3) : ρ[k]? = some (imgLog ρ k) := by
@@ -4906,7 +5093,7 @@ theorem canonLog_mem_images {s : St} :
   · exact Or.inl h1
   · exact Or.inr h1.symm
 
-theorem canonLog_eq_of_rel (hInj : keyLogInjOnGood) {s : St} (hGood : raftLogGood s)
+theorem canonLog_eq_of_rel {s : St} (hGood : raftLogGood s)
     {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     canonLog (groupLog cfgLog) (mapStLog π s) = canonLog (groupLog cfgLog) s := by
   have hGood_t : raftLogGood (mapStLog π s) := raftLogGood_mapStLog hπ hGood
@@ -4928,22 +5115,12 @@ theorem canonLog_eq_of_rel (hInj : keyLogInjOnGood) {s : St} (hGood : raftLogGoo
   have hmt_mem_s : canonLog (groupLog cfgLog) (mapStLog π s) ∈
       (groupLog cfgLog).map (mapStLog · s) :=
     hperm.mem_iff.mp hmem_t
-  have hms_good : raftLogGood (canonLog (groupLog cfgLog) s) := by
-    rw [List.mem_map] at hmem_s
-    obtain ⟨ρ, hρ, hρeq⟩ := hmem_s
-    rw [← hρeq]
-    exact raftLogGood_mapStLog hρ hGood
-  have hmt_good : raftLogGood (canonLog (groupLog cfgLog) (mapStLog π s)) := by
-    rw [List.mem_map] at hmem_t
-    obtain ⟨ρ, hρ, hρeq⟩ := hmem_t
-    rw [← hρeq]
-    exact raftLogGood_mapStLog hρ hGood_t
   rcases kltLog_trichotomy (canonLog (groupLog cfgLog) s)
       (canonLog (groupLog cfgLog) (mapStLog π s)) with h | h | h
   · rcases hmin_t _ hms_mem_t with h1 | h1
     · exact absurd h h1
     · exact h1.symm
-  · exact (hInj hms_good hmt_good h.1 h.2.1 h.2.2).symm
+  · exact (keyLog_inj h.2.2).symm
   · rcases hmin_s _ hmt_mem_s with h1 | h1
     · exact absurd h h1
     · exact h1
@@ -4954,7 +5131,7 @@ theorem canonLog_eq_of_rel (hInj : keyLogInjOnGood) {s : St} (hGood : raftLogGoo
 def raftOrbitRel (s t : St) : Prop :=
   raftLogGood s ∧ ∃ π ∈ groupLog cfgLog, t = mapStLog π s
 
-def raftLog_isSymmetryOn_of_keyInj (hInj : keyLogInjOnGood) :
+def raftLog_isSymmetryOn :
     raftLog.IsSymmetryOn raftLogGood (canonLog (groupLog cfgLog)) where
   rel := raftOrbitRel
   good_rel := by
@@ -4973,7 +5150,7 @@ def raftLog_isSymmetryOn_of_keyInj (hInj : keyLogInjOnGood) :
     exact ⟨ρ, hρ, hρeq.symm⟩
   canon_eq := by
     rintro s t ⟨hGood, π, hπ, rfl⟩
-    exact (canonLog_eq_of_rel hInj hGood hπ).symm
+    exact (canonLog_eq_of_rel hGood hπ).symm
   inv_iff := by
     rintro s t ⟨hGood, π, hπ, rfl⟩
     rw [← raftLog.invariantsHold_eq_true, ← raftLog.invariantsHold_eq_true,
@@ -5003,20 +5180,21 @@ theorem raftLog_certified :
 
 /-- End to end: from the symmetry-reduced search's certificate
 (`certifiedBy`, as re-checked by `leanto check`), every reachable
-state of the unreduced `raftLog` satisfies every invariant. The only
-assumption beyond the certificate is `keyLogInjOnGood`; in particular
-there is no runtime-audit (`symAudit`) assumption. -/
-theorem raftLog_allInvariants_of_certified (hInj : keyLogInjOnGood)
+state of the unreduced `raftLog` satisfies every invariant, with no
+assumption beyond the certificate; in particular there is no
+runtime-audit (`symAudit`) assumption and no key-injectivity
+hypothesis. -/
+theorem raftLog_allInvariants_of_certified
     (hcert : raftLog.certifiedBy (canonLog (groupLog cfgLog)) = true) :
     ∀ {s : St}, raftLog.Reachable s → raftLog.AllInvariants s :=
   fun hs => raftLog.invariant_of_certifiedBy_on
-    (raftLog_isSymmetryOn_of_keyInj hInj) hcert hs
+    raftLog_isSymmetryOn hcert hs
 
 /-- Every reachable state of the unreduced `raftLog` satisfies every
-invariant, from the checked certificate above and the symmetry proof;
-the only remaining assumption is `keyLogInjOnGood`. -/
-theorem raftLog_allInvariants (hInj : keyLogInjOnGood) :
+invariant, from the checked certificate above and the symmetry proof
+(`raftLog_isSymmetryOn`, unconditional: `keyLog_inj`). -/
+theorem raftLog_allInvariants :
     ∀ {s : St}, raftLog.Reachable s → raftLog.AllInvariants s :=
-  raftLog_allInvariants_of_certified hInj raftLog_certified
+  raftLog_allInvariants_of_certified raftLog_certified
 
 end Examples.RaftLogSymmetry
