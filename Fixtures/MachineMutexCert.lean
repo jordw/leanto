@@ -15,20 +15,6 @@ instance : LawfulBEq Pc where
     cases a <;> cases b <;> first | rfl | (exfalso; revert h; decide)
   rfl {a} := by cases a <;> decide
 
-instance : LawfulBEq St where
-  eq_of_beq {a b} h := by
-    obtain ⟨p0, p1, t⟩ := a
-    obtain ⟨p0', p1', t'⟩ := b
-    have h' : (p0 == p0' && (p1 == p1' && t == t')) = true := h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h'
-    obtain ⟨h1, h2, h3⟩ := h'
-    subst h1 h2 h3
-    rfl
-  rfl {a} := by
-    obtain ⟨p0, p1, t⟩ := a
-    show (p0 == p0 && (p1 == p1 && t == t)) = true
-    simp
-
 /-- With weak fairness of each `go`, the safety and the liveness
 certificates of `mutexFair` pass. -/
 theorem mutexFair_liveCertified : mutexFair.liveCertified = true := by native_decide

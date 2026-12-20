@@ -15,7 +15,7 @@ open Leanto
 inductive In where
   | add1
   | add2
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- One step. Planted bug: `add1` at `n = 4` gives 5 (its guard should
 be `s.n < 4`, as in `Fixtures.MachineCounter.step`). -/
