@@ -4558,4 +4558,233 @@ theorem mapEvLog_mem_inputsLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     refine Or.inr ⟨mapPacketLog π p, mapPacketLog_mem_alphabetLog hπ hp, ?_⟩
     simp [mapEvLog]
 
+/-! ## The tie-breaking key order on states -/
+
+/-- The strict key order `canonLog`'s fold minimises (hashes, then
+`keyLog`), without the distinctness guard. -/
+def kltLog (a b : St) : Prop :=
+  a.nodesHash < b.nodesHash ∨
+  (a.nodesHash = b.nodesHash ∧ a.sentHash < b.sentHash) ∨
+  (a.nodesHash = b.nodesHash ∧ a.sentHash = b.sentHash ∧ keyLog a < keyLog b)
+
+/-- Equal keys. -/
+def keqLog (a b : St) : Prop :=
+  a.nodesHash = b.nodesHash ∧ a.sentHash = b.sentHash ∧ keyLog a = keyLog b
+
+theorem kltLog_irrefl {a : St} (h : kltLog a a) : False := by
+  simp only [kltLog] at h
+  rcases h with h | h | h
+  · exact UInt64.lt_irrefl _ h
+  · exact UInt64.lt_irrefl _ h.2
+  · exact Std.lt_irrefl h.2.2
+
+theorem kltLog_trans {a b c : St} (h1 : kltLog a b) (h2 : kltLog b c) :
+    kltLog a c := by
+  rcases h1 with h | h | h <;> rcases h2 with h' | h' | h'
+  · exact Or.inl (UInt64.lt_trans h h')
+  · exact Or.inl (h'.1 ▸ h)
+  · exact Or.inl (h'.1 ▸ h)
+  · exact Or.inl (h.1.symm ▸ h')
+  · exact Or.inr (Or.inl ⟨h.1.trans h'.1, UInt64.lt_trans h.2 h'.2⟩)
+  · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h'.2.1 ▸ h.2⟩)
+  · exact Or.inl (h.1.symm ▸ h')
+  · exact Or.inr (Or.inl ⟨h.1.trans h'.1, h.2.1.symm ▸ h'.2⟩)
+  · exact Or.inr (Or.inr ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, Std.lt_trans h.2.2 h'.2.2⟩)
+
+theorem kltLog_asymm {a b : St} (h1 : kltLog a b) (h2 : kltLog b a) : False := by
+  rcases h1 with h | h | h <;> rcases h2 with h' | h' | h'
+  · exact UInt64.lt_irrefl _ (UInt64.lt_trans h h')
+  · exact UInt64.lt_irrefl _ (h'.1 ▸ h)
+  · exact UInt64.lt_irrefl _ (h'.1 ▸ h)
+  · exact UInt64.lt_irrefl _ (h.1 ▸ h')
+  · exact UInt64.lt_irrefl _ (UInt64.lt_trans h.2 h'.2)
+  · exact UInt64.lt_irrefl _ (h'.2.1 ▸ h.2)
+  · exact UInt64.lt_irrefl _ (h.1 ▸ h')
+  · exact UInt64.lt_irrefl _ (h.2.1 ▸ h'.2)
+  · exact Std.lt_irrefl (Std.lt_trans h.2.2 h'.2.2)
+
+theorem keqLog_symm {a b : St} (h : keqLog a b) : keqLog b a :=
+  ⟨h.1.symm, h.2.1.symm, h.2.2.symm⟩
+
+theorem kltLog_of_keqLog_left {a b c : St} (h : keqLog a b) (h2 : kltLog b c) :
+    kltLog a c := by
+  simp only [kltLog] at h2 ⊢
+  rcases h2 with h2 | h2 | h2
+  · exact Or.inl (h.1.symm ▸ h2)
+  · exact Or.inr (Or.inl ⟨h.1.trans h2.1, h.2.1.symm ▸ h2.2⟩)
+  · exact Or.inr (Or.inr ⟨h.1.trans h2.1, h.2.1.trans h2.2.1, h.2.2.symm ▸ h2.2.2⟩)
+
+theorem kltLog_of_keqLog_right {a b c : St} (h1 : kltLog a b) (h : keqLog b c) :
+    kltLog a c := by
+  simp only [kltLog] at h1 ⊢
+  rcases h1 with h1 | h1 | h1
+  · exact Or.inl (h.1 ▸ h1)
+  · exact Or.inr (Or.inl ⟨h1.1.trans h.1, h.2.1 ▸ h1.2⟩)
+  · exact Or.inr (Or.inr ⟨h1.1.trans h.1, h1.2.1.trans h.2.1, h.2.2 ▸ h1.2.2⟩)
+
+theorem kltLog_trichotomy (a b : St) :
+    kltLog a b ∨ keqLog a b ∨ kltLog b a := by
+  rcases Std.lt_trichotomy a.nodesHash b.nodesHash with hh | hh | hh <;>
+  rcases Std.lt_trichotomy a.sentHash b.sentHash with hs | hs | hs <;>
+  rcases Std.lt_trichotomy (keyLog a) (keyLog b) with hk | hk | hk <;>
+    simp only [kltLog, keqLog] <;>
+    first
+      | exact Or.inl (Or.inl hh)
+      | exact Or.inl (Or.inr (Or.inl ⟨hh, hs⟩))
+      | exact Or.inl (Or.inr (Or.inr ⟨hh, hs, hk⟩))
+      | exact Or.inr (Or.inl ⟨hh, hs, hk⟩)
+      | exact Or.inr (Or.inr (Or.inl hh))
+      | exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hh.symm, hs⟩)))
+      | exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hh.symm, hs.symm, hk⟩)))
+
+/-- `canonLog`'s fold comparison, as a Bool. -/
+def ltStLog (x b : St) : Bool :=
+  x.nodesHash < b.nodesHash ||
+    (x.nodesHash == b.nodesHash && x.sentHash < b.sentHash) ||
+    (x.nodesHash == b.nodesHash && x.sentHash == b.sentHash && !(x == b) &&
+      keyLog x < keyLog b)
+
+theorem ltStLog_eq_true_iff {x b : St} :
+    ltStLog x b = true ↔ kltLog x b ∧ x ≠ b := by
+  constructor
+  · intro h
+    simp only [ltStLog, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      beq_iff_eq] at h
+    exact h.elim
+      (fun h => h.elim
+        (fun h => ⟨Or.inl h, fun he => by rw [he] at h; exact UInt64.lt_irrefl _ h⟩)
+        (fun h => ⟨Or.inr (Or.inl h),
+          fun he => by rw [he] at h; exact UInt64.lt_irrefl _ h.2⟩))
+      (fun h => ⟨Or.inr (Or.inr ⟨h.1.1.1, h.1.1.2, h.2⟩),
+        fun he => by rw [he] at h; exact Std.lt_irrefl h.2⟩)
+  · rintro ⟨h, hab⟩
+    simp only [kltLog] at h
+    simp only [ltStLog, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      beq_iff_eq]
+    rcases h with h | h | h
+    · exact Or.inl (Or.inl h)
+    · exact Or.inl (Or.inr h)
+    · refine Or.inr ⟨⟨⟨h.1, h.2.1⟩, ?_⟩, h.2.2⟩
+      cases hb3 : (x == b) <;> simp_all [beq_iff_eq]
+
+theorem ltStLog_self (x : St) : ltStLog x x = false := by
+  simp [ltStLog]
+
+/-- One fold step of `canonLog`'s minimisation. -/
+def stepStLog (b x : St) : St := if ltStLog x b then x else b
+
+theorem foldl_stepStLog_min : ∀ (l : List St) (b : St),
+    l.foldl stepStLog b ∈ b :: l ∧
+    ∀ x ∈ b :: l, ¬kltLog x (l.foldl stepStLog b) ∨ l.foldl stepStLog b = x := by
+  intro l
+  induction l with
+  | nil =>
+    intro b
+    refine ⟨List.mem_cons_self, ?_⟩
+    intro x hx
+    rw [List.mem_singleton] at hx
+    subst hx
+    exact Or.inr rfl
+  | cons x xs ih =>
+    intro b
+    have hstep_or : stepStLog b x = x ∨ stepStLog b x = b := by
+      unfold stepStLog
+      by_cases h : ltStLog x b = true <;> simp [h]
+    obtain ⟨hmem, hmin⟩ := ih (stepStLog b x)
+    simp only [List.foldl_cons]
+    refine ⟨?_, ?_⟩
+    · rcases List.mem_cons.mp hmem with h | h
+      · rw [h]
+        rcases hstep_or with hs | hs
+        · rw [hs]; exact List.mem_cons_of_mem b List.mem_cons_self
+        · rw [hs]; exact List.mem_cons_self
+      · exact List.mem_cons_of_mem b (List.mem_cons_of_mem x h)
+    · intro y hy
+      rcases List.mem_cons.mp hy with hby | hy
+      · rw [hby]
+        -- y = b
+        rcases List.mem_cons.mp hmem with hfold | hfold
+        · -- fold = step
+          rw [hfold]
+          rcases hstep_or with hs | hs
+          · rw [hs]
+            by_cases hlt : ltStLog x b = true
+            · left
+              exact fun hk => kltLog_asymm hk (ltStLog_eq_true_iff.mp hlt).1
+            · right
+              have hf : ltStLog x b = false := bool_eq_false_of_not hlt
+              have hsb : stepStLog b x = b := by unfold stepStLog; simp [hf]
+              rw [hs] at hsb
+              exact hsb
+          · rw [hs]
+            exact Or.inr rfl
+        · -- fold ∈ xs
+          rcases hstep_or with hs | hs
+          · have hmin_step := hmin x (by rw [hs]; exact List.mem_cons_self)
+            by_cases hlt : ltStLog x b = true
+            · left
+              intro hkb
+              have hklt : kltLog x b := (ltStLog_eq_true_iff.mp hlt).1
+              rcases hmin_step with hnx | hfx
+              · rcases kltLog_trichotomy x (xs.foldl stepStLog (stepStLog b x)) with
+                  h1 | h1 | h1
+                · exact hnx h1
+                · exact kltLog_asymm (kltLog_of_keqLog_right hkb (keqLog_symm h1)) hklt
+                · exact kltLog_asymm (kltLog_trans hkb h1) hklt
+              · exact kltLog_asymm (hfx ▸ hkb) hklt
+            · have hf : ltStLog x b = false := bool_eq_false_of_not hlt
+              have hsb : stepStLog b x = b := by unfold stepStLog; simp [hf]
+              rw [hs] at hsb
+              subst hsb
+              exact hmin_step
+          · have hmin_b := hmin (stepStLog b x) (List.mem_cons_self)
+            rw [hs] at hmin_b
+            rw [hs]
+            exact hmin_b
+      · rcases List.mem_cons.mp hy with hxy | hy
+        · rw [hxy]
+          -- y = x
+          cases hb2 : ltStLog x b with
+          | true =>
+            have hsx : stepStLog b x = x := by unfold stepStLog; simp [hb2]
+            exact hmin x (by rw [hsx]; exact List.mem_cons_self)
+          | false =>
+            have hsb : stepStLog b x = b := by unfold stepStLog; simp [hb2]
+            rcases hmin (stepStLog b x) (List.mem_cons_self) with hb1 | hb1
+            · rw [hsb] at hb1
+              rw [hsb]
+              left
+              intro hkx
+              rcases kltLog_trichotomy (xs.foldl stepStLog b) b with
+                h1 | h1 | h1
+              · have hkxb : kltLog x b := kltLog_trans hkx h1
+                have hxne : x ≠ b := by
+                  intro he
+                  rw [he] at hkx
+                  exact hb1 hkx
+                have hcontra := (ltStLog_eq_true_iff.mpr ⟨hkxb, hxne⟩)
+                rw [hb2] at hcontra
+                exact Bool.false_ne_true hcontra
+              · have hkxb : kltLog x b := kltLog_of_keqLog_right hkx h1
+                have hxne : x ≠ b := by
+                  intro he
+                  rw [he] at hkx
+                  exact hb1 hkx
+                have hcontra := (ltStLog_eq_true_iff.mpr ⟨hkxb, hxne⟩)
+                rw [hb2] at hcontra
+                exact Bool.false_ne_true hcontra
+              · exact hb1 h1
+            · by_cases he : x = b
+              · right
+                rw [hb1, he]
+                simp [stepStLog, ltStLog_self]
+              · left
+                intro hkx
+                have hFb : xs.foldl stepStLog (stepStLog b x) = b := hb1.trans hsb
+                rw [hFb] at hkx
+                have hcontra := (ltStLog_eq_true_iff.mpr ⟨hkx, he⟩)
+                rw [hb2] at hcontra
+                exact Bool.false_ne_true hcontra
+        · exact hmin y (List.mem_cons_of_mem _ hy)
+
 end Examples.RaftLogSymmetry
