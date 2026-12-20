@@ -122,7 +122,9 @@ def render (r : Report) : MetaM String := do
   let mut out := "## Specs\n\n"
   out := out ++ s!"**{count (· == .proved)} of {r.specs.size} proved**"
   let others := [(count (· == .unproved), "not proved (tested only)"), (count (· == .sorry), "`sorry`"),
-    (count (· matches .badAxioms _), "non-standard axioms"), (count (· == .missing), "missing")]
+    (count (· matches .badAxioms _), "non-standard axioms"),
+    (count (· matches .nativeDecide _), "proved by native_decide (compiler-trusted)"),
+    (count (· == .missing), "missing")]
   for (n, what) in others do
     if n > 0 then out := out ++ s!", {n} {what}"
   out := out ++ ". Axioms used: " ++

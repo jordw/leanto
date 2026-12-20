@@ -508,27 +508,138 @@ unsafe def isNativeDecideAxiom (env : Environment) (machineMods : Array Name) (a
       evalConst Bool aux
   catch _ => return false
 
+/-- The `Leanto.Machine` constants whose `Bool` verdict a machine
+certificate theorem states: the safety certificate (`certified`, and
+the `checkCertificate`/`checkCertificateFast` it wraps), the settle
+ranking (`checkSettleCertificate`/`checkSettleCertificateFast`), the
+symmetry-quotient certificate (`certifiedBy`, which checks the quotient
+machine's certificate), and the liveness certificates (`liveCertified`,
+and the `checkLiveCert*` checks it wraps). -/
+def certHeads : List Name :=
+  [``Leanto.Machine.certified, ``Leanto.Machine.certifiedBy, ``Leanto.Machine.liveCertified,
+   ``Leanto.Machine.checkCertificate, ``Leanto.Machine.checkCertificateFast,
+   ``Leanto.Machine.checkSettleCertificate, ``Leanto.Machine.checkSettleCertificateFast,
+   ``Leanto.Machine.checkLiveCert, ``Leanto.Machine.checkLiveCertFast,
+   ``Leanto.Machine.checkLiveCertWith]
+
+/-- Whether `e` mentions one of `certHeads` anywhere. -/
+partial def containsCertHead : Expr → Bool
+  | .const n _ => certHeads.contains n
+  | .app f a => containsCertHead f || containsCertHead a
+  | .lam _ t b _ => containsCertHead t || containsCertHead b
+  | .forallE _ t b _ => containsCertHead t || containsCertHead b
+  | .letE _ t v b _ => containsCertHead t || containsCertHead v || containsCertHead b
+  | .mdata _ e => containsCertHead e
+  | .proj _ _ e => containsCertHead e
+  | _ => false
+
+/-- Whether `p` is a machine-certificate statement: an equality of a
+`Bool` expression mentioning a certificate check (`certHeads`) with
+`true` or with `false` (the negative certificate: the check is rejected,
+centrepiece of the liveness fixtures). -/
+def certEq (p : Expr) : Bool :=
+  match p.consumeMData with
+  | .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.true []) =>
+    containsCertHead lhs
+  | .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.false []) =>
+    containsCertHead lhs
+  | _ => false
+
+/-- For a `native_decide` axiom (see `isNativeDecideAxiom`): the
+declaration it was generated for, and whether the proposition it
+decides is a machine-certificate statement (`certEq`). -/
+def nativeAxInfo (env : Environment) (ax : Name) : Option (Name × Bool) := do
+  let .str (.str (.str decl "_native") "native_decide") last := ax | none
+  if !last.startsWith "ax_" || decl.isAnonymous then none else
+  let some (.axiomInfo ci) := env.find? ax | none
+  let .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.true []) :=
+    ci.type.consumeMData | none
+  let .app (.app (.const ``Decidable.decide []) p) _inst := lhs | none
+  return (decl, certEq p)
+
+/-- The theorems of the machine modules that `leanto check` exempts from
+the bad-theorems report, by fixpoint over a precisely delimited class.
+A theorem `t` in a machine module is exempt when every non-standard
+axiom it uses is a validated `native_decide` axiom (`isNativeDecideAxiom`)
+and, for each such axiom, the declaration it was generated for is either
+`t` itself discharging a machine-certificate statement (`certEq` of the
+decided proposition: `<m>.certified = true`, `liveCertified`,
+`certifiedBy …`, a `checkCertificate`/`checkSettleCertificate`/
+`checkLiveCert*` equation, including `= false`), or an already-exempt
+theorem. The base is therefore exactly the certificate theorems (and
+`native_decide`s inline in a lifting proof, whose decided proposition
+is a certificate equation); the closure adds the lifting theorems built
+only from them (a theorem applying `invariant_of_certified`,
+`live_of_certified`, `settled_of_certificates`, … to a certificate
+theorem). Anything else — an unrelated `native_decide` in a machine
+module, `sorryAx`, a forged axiom — still fails. Spec proofs are never
+exempted by this: they are judged by their own status in the report. -/
+unsafe def exemptTheorems (env : Environment) (machineMods : Array Name) : CoreM NameSet := do
+  let mut candidates : Array Name := #[]
+  for (n, ci) in env.constants.toList do
+    match ci with
+    | .thmInfo _ =>
+      if !n.isInternalDetail && machineMods.contains (Leanto.Specs.moduleOf env n) then
+        candidates := candidates.push n
+    | _ => pure ()
+  let mut axsOf : Std.HashMap Name (Array Name) := {}
+  let mut validated : Std.HashMap Name Bool := {}
+  for t in candidates do
+    let allAxs ← collectAxioms t
+    let axs := allAxs.filter (fun ax => !(Leanto.Specs.standardAxioms.contains ax))
+    axsOf := axsOf.insert t axs
+    for ax in axs do
+      unless validated.contains ax do
+        validated := validated.insert ax (← isNativeDecideAxiom env machineMods ax)
+  let mut exempt : NameSet := {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for t in candidates do
+      if exempt.contains t then continue
+      let mut ok := true
+      for ax in (axsOf.getD t #[]) do
+        match nativeAxInfo env ax, validated.getD ax false with
+        | some (d, isCert), true =>
+          if !(exempt.contains d || (d == t && isCert)) then
+            ok := false
+            break
+        | _, _ =>
+          ok := false
+          break
+      if ok then
+        exempt := exempt.insert t
+        changed := true
+  return exempt
+
 /-- The Spec↔Proof check over `mods`, in the already imported `env`.
 Machine interactions, both narrow: a bad theorem in a machine module is
-exempt only when every non-standard axiom it uses is one `native_decide`
-introduces (`isNativeDecideAxiom`) — `sorryAx` or any other axiom still
-fails; and when machines ran (`machineMods` non-empty) and the named
-modules hold no specs at all, there is no spec report to print, but any
-bad theorems that remain are printed and fail the check. A spec proof
-using non-standard axioms still fails on the spec's own status.
+exempt only when it is a machine-certificate theorem or a lifting
+theorem built only from them (`exemptTheorems`) — `sorryAx`, any other
+axiom, and any unrelated `native_decide` still fail; and when machines
+ran (`machineMods` non-empty) and the named modules hold no specs at
+all, there is no spec report to print, but any bad theorems that remain
+are printed and fail the check. A spec proof using non-standard axioms
+still fails on the spec's own status (reported as `proved by
+native_decide (compiler-trusted)` when that is all it uses). A named
+module holding neither a machine nor a spec (nor a proof of one) is
+named in a note on stderr; the exit code is unchanged.
 Everything else is judged exactly as the spec check always did. -/
 unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : Array Name) : IO UInt32 := do
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
+  let exempt ← if machineMods.isEmpty then pure {} else runCore env (exemptTheorems env machineMods)
   let mut bad := #[]
   for (n, axs) in r.badTheorems do
-    let mut exempt := machineMods.contains (Leanto.Specs.moduleOf env n)
-    if exempt then
-      for ax in axs do
-        unless ← runCore env (isNativeDecideAxiom env machineMods ax) do
-          exempt := false
-          break
-    if !exempt then bad := bad.push (n, axs)
+    unless exempt.contains n do bad := bad.push (n, axs)
   let r := { r with badTheorems := bad }
+  -- a named module that checked nothing (no machine, no spec, no proof of
+  -- one) is named on stderr, never a silent success; the exit code is as
+  -- it was (0 when nothing failed)
+  let touched := machineMods ++ r.specs.map (·.module) ++
+    r.specs.filterMap (fun s => s.proof.map (Leanto.Specs.moduleOf env))
+  for m in mods do
+    unless touched.contains m do
+      IO.eprintln s!"leanto check: note: {m}: no @[leanto_machine] and no specs in this module (nothing checked)"
   if !machineMods.isEmpty && r.specs.isEmpty then
     for (n, axs) in bad do
       IO.print s!"{n}: depends on {if axs.contains `sorryAx then "sorryAx" else s!"non-standard axioms: {axs.toList}"}\n"
