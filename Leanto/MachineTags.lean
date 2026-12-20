@@ -69,8 +69,8 @@ def failsKindProp (fails : String) : Option String × String :=
 /-- The invariant and liveness names of the machine `decl`, evaluated
 from the declaration itself (elaborate time, for `@[leanto_mutant]`). -/
 unsafe def propNamesM (decl : Name) : TermElabM (List String × List String) := do
-  let listStr : Expr := (Lean.mkConst ``List).app (Lean.mkConst ``String)
-  let ty : Expr := Lean.mkApp2 (Lean.mkConst ``Prod) listStr listStr
+  let listStr : Expr := (Lean.mkConst ``List [0]).app (Lean.mkConst ``String)
+  let ty : Expr := Lean.mkApp2 (Lean.mkConst ``Prod [0, 0]) listStr listStr
   let stx ← `(let m := $(mkCIdent decl); (m.invariants.map MachineInvariant.name, m.live.map Liveness.name))
   let e ← elabTermEnsuringType stx ty
   synthesizeSyntheticMVarsNoPostponing
