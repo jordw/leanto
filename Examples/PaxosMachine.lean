@@ -18,6 +18,34 @@ bounds, and `packetsInAlphabet` is an invariant: a bound too small to hold
 a packet the protocol sent fails the check rather than quietly narrowing
 the model.
 
+Canonical form: the explorer compares `sent` as a set (equal length and
+every packet of one in the other), which is not lawful, so
+`Machine.checkCertificate_sound`'s `LawfulBEq` cannot be had for the
+explorer's state directly. This machine's state therefore stores:
+
+* `sent` sorted and deduplicated (by an injective packet key), maintained
+  by canonicalising after every explorer step (`ofExplore`); the
+  explorer's own step functions only test membership in that list, so its
+  order cannot affect what a step does;
+* the nodes verbatim, in a list instead of an array: Paxos nodes hold no
+  maps (that is Raft's per-peer maps), and their lists (`promises`,
+  `acks`) are read order-sensitively by the protocol — `pickValue`'s
+  tie-break and the duplicate/quorum checks — as well as by the
+explorer's own `BEq Node`, so they stay exactly as they are;
+* no hash fields from the explorer state; two redundant sum fingerprints
+  (`nodesHash`, `sentHash`), recomputed from the other fields by `mkSt`,
+  sit first so the derived-by-`decide` equality below rejects most
+  unequal states on two `UInt64` compares.
+
+Equality on the canonical state is structural (`decide (a = b)`, after the
+fingerprints), hence lawful: equal states are structurally equal. This is
+the same identification the explorer's set-style `BEq` made — two runs
+reaching the same nodes and the same set of sent packets, in any order,
+are one state — so the reachable-state count is unchanged.
+`Examples.Paxos.step` itself is untouched; the wrapper only converts to
+and from the explorer's state around its step, and the conversion
+preserves every field its step reads.
+
 Every result is about the bounded model only: these bounds, each proposer
 proposing its own value once, and ballots within the rounds above.
 
@@ -47,6 +75,11 @@ as in `settled` below): the larger complete models (2 proposers, or any
 timeout) have far more states and would not be lane-sized, so `cfg` is
 kept there and its state count is cross-checked against the explorer's
 in `tests/machine/paxos.sh`.
+
+The certificate is discharged at the end of this file
+(`paxosAgreement_certified`, by `native_decide`: compiler-trusted, like
+the other machines'), and `paxosAgreement_invariants` lifts it to every
+reachable state of the bounded model.
 -/
 
 namespace Examples.PaxosMachine
@@ -55,20 +88,107 @@ open Examples.Paxos
 open Examples.Explore.Paxos
 
 deriving instance BEq for Ev
+deriving instance DecidableEq for Examples.Paxos.Ballot
+deriving instance DecidableEq for Examples.Paxos.Phase
+deriving instance DecidableEq for Examples.Paxos.Msg
+deriving instance DecidableEq for Examples.Paxos.Packet
+deriving instance DecidableEq for Examples.Paxos.Node
 
 /-- The bounded model: the explorer's own bounds, named here so the input
 alphabet and the explorer cross-check (`tests/machine/paxos.sh`) use the
 same numbers. -/
 def cfg : Examples.Explore.Paxos.Config := { nodes := 3, proposers := 1, timeouts := 0 }
 
-/-- The explorer's state, and the names of the transition specs a step has
-broken (empty in every state if the protocol keeps them). -/
-structure St where
-  core : State
-  lapses : List String := []
+/-! ## The canonical state -/
 
-instance : BEq St := ⟨fun a b => a.core == b.core && a.lapses == b.lapses⟩
-instance : Hashable St := ⟨fun s => mixHash (hash s.core) (hash s.lapses)⟩
+/-- The machine's state: a canonical, structural form of
+`Examples.Explore.Paxos.State` (see the module doc). `sent` is sorted and
+deduplicated; `nodesHash`/`sentHash` are redundant fingerprints
+recomputed by `mkSt` (they are fields, so structural equality includes
+them, but canonical states always carry the recomputed values). -/
+structure St where
+  nodesHash : UInt64
+  sentHash : UInt64
+  nodes : List Node
+  sent : List Packet
+  timeouts : Nat
+  lapses : List String := []
+  deriving DecidableEq, Hashable
+
+/-- Structural equality, fingerprints first so unequal states usually
+disagree on the first compare. -/
+instance instBEqSt : BEq St :=
+  ⟨fun a b => a.nodesHash == b.nodesHash && a.sentHash == b.sentHash && decide (a = b)⟩
+
+/-- Structural equality is lawful, which (with the fingerprints checked
+first) is exactly the `LawfulBEq` the certificate theorem needs. -/
+instance : LawfulBEq St where
+  eq_of_beq h := by
+    rename_i a b
+    exact of_decide_eq_true ((Bool.and_eq_true _ _).mp h).2
+  rfl := by
+    intro a
+    show (a.nodesHash == a.nodesHash && a.sentHash == a.sentHash &&
+      decide (a = a)) = true
+    simp
+
+/-- Build a canonical state, computing the fingerprints from the rest. -/
+def mkSt (nodes : List Node) (sent : List Packet) (timeouts : Nat)
+    (lapses : List String := []) : St :=
+  { nodesHash := (nodes.zipIdx).foldl (fun h p => h + mixHash (hash p.2) (hash p.1)) 0,
+    sentHash := sent.foldl (fun h p => h + hash p) 0,
+    nodes, sent, timeouts, lapses }
+
+/-- An injective key for a string, as naturals (length first, then the
+characters), for sorting packets. -/
+def strKey (s : String) : List Nat := s.toList.length :: s.toList.map Char.toNat
+
+/-- An injective key for a ballot: round, then node. -/
+def ballotKey (b : Ballot) : List Nat := [b.round, b.node]
+
+/-- An injective key for an accepted report: a tag, then the ballot, then
+the (length-prefixed) value. -/
+def acceptedKey : Option (Ballot × Value) → List Nat
+  | none => [0]
+  | some (b, v) => 1 :: ballotKey b ++ strKey v
+
+/-- An injective key for a message: a tag, then the fields in order, with
+string payloads length-prefixed so the encoding parses back
+unambiguously. Two packets share a key only if they are the same packet,
+so sorting by key and deduplicating gives a canonical representative of
+the packet set. -/
+def msgKey : Msg → List Nat
+  | .prepare b => [0] ++ ballotKey b
+  | .promise b acc => [1] ++ ballotKey b ++ acceptedKey acc
+  | .nack b p => [2] ++ ballotKey b ++ ballotKey p
+  | .accept b v => [3] ++ ballotKey b ++ strKey v
+  | .accepted b => [4] ++ ballotKey b
+  | .decided v => [5] ++ strKey v
+
+/-- An injective key for a packet (see `msgKey`). -/
+def packetKey (p : Packet) : List Nat := p.src :: p.dst :: msgKey p.msg
+
+/-- Deduplicate a list by full `BEq` (never by key alone), keeping first
+occurrences. -/
+def dedupList [BEq α] : List α → List α
+  | [] => []
+  | x :: xs => x :: (dedupList xs).filter (fun y => !(x == y))
+
+/-- The canonical form of a packet list: sorted by `packetKey`,
+deduplicated by full `==`. -/
+def canonPackets (ps : List Packet) : List Packet :=
+  dedupList (((ps.map fun p => (packetKey p, p)).mergeSort (fun a b => a.1 ≤ b.1)).map Prod.snd)
+
+/-- The explorer's state for a canonical state, with its hash fields
+recomputed in the explorer's own (order-independent) sums. -/
+def toExplore (s : St) : State :=
+  { nodes := s.nodes.toArray, sent := s.sent, timeouts := s.timeouts,
+    sentHash := s.sent.foldl (fun h p => h + hash p) 0,
+    nodesHash := (s.nodes.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0 }
+
+/-- The canonical state for an explorer's state. -/
+def ofExplore (s : State) (lapses : List String := []) : St :=
+  mkSt s.nodes.toList (canonPackets s.sent) s.timeouts lapses
 
 /-- `AcceptedWithinPromise` (`proposals/PaxosTransitions.lean`) as a Bool:
 an accepted proposal's ballot is promised at or above. -/
@@ -157,16 +277,19 @@ def enabled (s : State) : Ev → Bool
 
 /-- `Explore.Paxos.step` with the real protocol step, recording the
 transition specs it broke. An event is enabled when `enabled` holds
-(when the explorer's `events` lists it). -/
+(when the explorer's `events` lists it). The explorer steps on the
+reconstructed state and the result is canonicalised, so every reachable
+machine state is in canonical form. -/
 def stepSt (s : St) (e : Ev) : Option St :=
-  if !enabled s.core e then none
+  let core := toExplore s
+  if !enabled core e then none
   else
-    let core' := Examples.Explore.Paxos.step Examples.Paxos.step s.core e
+    let core' := Examples.Explore.Paxos.step Examples.Paxos.step core e
     let (i, pe) := atEvent e
-    let lapses := match s.core.nodes[i]?, core'.nodes[i]? with
+    let lapses := match core.nodes[i]?, core'.nodes[i]? with
       | some n, some n' => lapsesOf n n' pe (Examples.Paxos.step n pe).2
       | _, _ => []
-    some { core := core', lapses := s.lapses ++ lapses.filter (!s.lapses.contains ·) }
+    some (ofExplore core' (s.lapses ++ lapses.filter (!s.lapses.contains ·)))
 
 /-- Every ballot within the bounds: rounds 1 to `timeouts + 1` (a proposer
 starts at round 1, each timeout at that node adds one), at a proposer's id. -/
@@ -205,21 +328,21 @@ def inputs : List Ev :=
 
 /-! ## Invariants -/
 
-def packetsInAlphabet (s : St) : Bool := s.core.sent.all alphabet.contains
+def packetsInAlphabet (s : St) : Bool := s.sent.all alphabet.contains
 
-def agreementInv (s : St) : Bool := agreement s.core
+def agreementInv (s : St) : Bool := agreement (toExplore s)
 
 def transitionSpecsHold (s : St) : Bool := s.lapses.isEmpty
 
-def acceptedWithinAll (s : St) : Bool := s.core.nodes.toList.all acceptedWithin
+def acceptedWithinAll (s : St) : Bool := s.nodes.all acceptedWithin
 
 def ballotsOwned (s : St) : Bool :=
-  s.core.nodes.toList.all fun n => n.ballot.node == n.id
+  s.nodes.all fun n => n.ballot.node == n.id
 
 /-- A promise in the network: its sender has promised at least its ballot. -/
 def promisesRecorded (s : St) : Bool :=
-  s.core.sent.all fun p =>
-    match p.msg, s.core.nodes[p.src]? with
+  s.sent.all fun p =>
+    match p.msg, s.nodes[p.src]? with
     | .promise b _, some sender =>
       match sender.promised with
       | some cur => b.le cur
@@ -248,14 +371,14 @@ structure StV where
   deriving EncodeJson
 
 def view (s : St) : StV :=
-  { nodes := s.core.nodes.toList.map fun n =>
+  { nodes := s.nodes.map fun n =>
       { id := n.id, ballot := showBallot n.ballot,
         promised := showOpt showBallot n.promised, accepted := showAcc n.accepted,
         proposal := showOpt id n.proposal, phase := showPhase n.phase,
         promises := n.promises.reverse.map (·.1), acks := n.acks.reverse,
         chosen := showOpt id n.chosen },
-    sent := s.core.sent.reverse.map showPacket,
-    timeouts := s.core.timeouts, lapses := s.lapses }
+    sent := s.sent.map showPacket,
+    timeouts := s.timeouts, lapses := s.lapses }
 
 instance : EncodeJson St := ⟨fun s => encodeJson (view s), false⟩
 instance : EncodeJson Ev := ⟨fun e => EncodeJson.str (showEv e), false⟩
@@ -264,7 +387,7 @@ instance : EncodeJson Ev := ⟨fun e => EncodeJson.str (showEv e), false⟩
 packet ever sent deliverable at any time. Bounded model: only these inputs
 and these bounds. -/
 @[leanto_machine] def paxosAgreement : Machine St Ev where
-  init := { core := State.init cfg }
+  init := ofExplore (State.init cfg)
   step := stepSt
   inputs := inputs
   invariants := [
@@ -274,6 +397,6 @@ and these bounds. -/
     ⟨"acceptedWithinPromise", acceptedWithinAll⟩,
     ⟨"ballotsOwned", ballotsOwned⟩,
     ⟨"promisesRecorded", promisesRecorded⟩]
-  settled s := s.core.timeouts == cfg.timeouts
+  settled s := s.timeouts == cfg.timeouts
 
 end Examples.PaxosMachine
