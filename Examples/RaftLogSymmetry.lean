@@ -4512,4 +4512,50 @@ theorem permComp_inv_exists {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
   · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
   · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
 
+theorem mapPacketLog_mem_alphabetLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {p : Packet} (hp : p ∈ alphabetLog cfgLog) :
+    mapPacketLog π p ∈ alphabetLog cfgLog := by
+  simp only [alphabetLog, cfgLog, List.mem_flatMap, List.mem_filter, List.mem_range,
+    List.mem_append, List.mem_map, List.mem_cons, List.mem_singleton,
+    List.not_mem_nil, Bool.and_eq_true, decide_eq_true_eq] at hp ⊢
+  obtain ⟨a, ha, b, hb, t, ht, hcase⟩ := hp
+  refine ⟨imgLog π a, imgLog_lt3 hπ ha, imgLog π b,
+    ⟨imgLog_lt3 hπ hb.1, ?_⟩, t, ht, ?_⟩
+  · rw [imgLog_bne hπ]
+    exact hb.2
+  · rcases hcase with ((((⟨li, hli, lt, hlt, rfl⟩ | rfl | rfl | hfalse) |
+        ⟨prev, hprev, pt, hpt, es, hes, hpmem⟩) | ⟨i, hi, hcase3⟩))
+    · exact Or.inl (Or.inl (Or.inl ⟨li, hli, lt, hlt, by simp [mapPacketLog]⟩))
+    · exact Or.inl (Or.inl (Or.inr (Or.inl (by simp [mapPacketLog]))))
+    · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inl (by simp [mapPacketLog])))))
+    · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inr hfalse))))
+    · by_cases hle : prev + es.length ≤ 1
+      · simp [hle] at hpmem
+        obtain ⟨c, hc, rfl⟩ := hpmem
+        refine Or.inl (Or.inr ⟨prev, hprev, pt, hpt, es, hes, ?_⟩)
+        simp [hle]
+        exact ⟨c, hc, by simp [mapPacketLog]⟩
+      · simp [hle] at hpmem
+    · rcases hcase3 with rfl | rfl | hfalse2
+      · exact Or.inr ⟨i, hi, Or.inl (by simp [mapPacketLog])⟩
+      · exact Or.inr ⟨i, hi, Or.inr (Or.inl (by simp [mapPacketLog]))⟩
+      · exact hfalse2.elim
+
+theorem mapEvLog_mem_inputsLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {e : Ev} (he : e ∈ inputsLog cfgLog) :
+    mapEvLog π e ∈ inputsLog cfgLog := by
+  simp only [inputsLog, cfgLog, List.mem_append, List.mem_flatMap, List.mem_range,
+    List.mem_map, List.mem_cons, List.mem_singleton, List.not_mem_nil] at he ⊢
+  rcases he with ⟨i, hi, hcase⟩ | ⟨p, hp, hpeq⟩
+  · refine Or.inl ⟨imgLog π i, imgLog_lt3 hπ hi, ?_⟩
+    rcases hcase with ((rfl | rfl | rfl | hfalse) | ⟨k, hk, rfl⟩)
+    · exact Or.inl (Or.inl (by simp [mapEvLog]))
+    · exact Or.inl (Or.inr (Or.inl (by simp [mapEvLog])))
+    · exact Or.inl (Or.inr (Or.inr (Or.inl (by simp [mapEvLog]))))
+    · exact hfalse.elim
+    · exact Or.inr ⟨k, hk, by simp [mapEvLog]⟩
+  · rw [← hpeq]
+    refine Or.inr ⟨mapPacketLog π p, mapPacketLog_mem_alphabetLog hπ hp, ?_⟩
+    simp [mapEvLog]
+
 end Examples.RaftLogSymmetry
