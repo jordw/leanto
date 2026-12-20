@@ -85,11 +85,15 @@ differ from the system the author means:
   and a cycle through settled states counts. Only terminal states stop runs.
 - **Clamped counters** (`min (n+1) 4`) give a self-loop at the bound that
   the real system lacks. A lasso whose cycle sits entirely on such states
-  would be reported as a bug though it is a model artefact; the prototype
-  cannot tell. Proposal (owner to decide): an optional `atBound : σ → Bool`;
-  a lasso lying wholly inside it prints `INCONCLUSIVE (bound)` and exits 2,
-  never a pass, never a plain bug. Until then write guards (`none`), not
-  clamps, so the bound shows up as a stop.
+  would be reported as a bug though it is a model artefact. Decided and
+  implemented: an optional `atBound : σ → Bool` (default `fun _ => false`);
+  a lasso whose cycle lies wholly in `atBound` states (for a stop lasso,
+  the stop state) prints `INCONCLUSIVE (bound)` with its lasso and exits 3
+  (2 was already `leanto check`'s usage-error code), never a pass, never a
+  plain bug. The search first looks for a fair lasso that is not wholly at
+  the bound and only falls back to an at-bound one, so a real bug is never
+  hidden behind a bound lasso. Until `atBound` is set, guards (`none`) show
+  the bound up as a stop instead.
 - As for safety, nothing is said of inputs outside the list.
 
 ## Counterexample format
@@ -144,7 +148,9 @@ fails with `go0` disabled on the cycle); `tests/machine/live.sh` compares
 1. Stuttering only at terminal states (above), versus TLA+'s stuttering
    everywhere with explicit `WF(Next)`. I chose the former: fewer ways to
    write a vacuous failure, but different from TLA+ models people port.
+   Decided: keep stuttering only where no input is enabled.
 2. `atBound` and an `INCONCLUSIVE` exit code (above), or leave it to guards.
+   Decided: `atBound` as above, `INCONCLUSIVE (bound)`, exit 3.
 3. A liveness failure prints only itself; on success the OK line comes first.
 4. `checkLasso` cannot check a step's input is in `inputs` (no `BEq ι`
    required). Require it? 5. Only the first failing property is reported.
