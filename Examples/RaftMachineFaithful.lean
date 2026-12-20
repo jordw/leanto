@@ -1590,6 +1590,264 @@ theorem ofExplore_eq_of {s t : State} (hlen : s.nodes.size = t.nodes.size)
     canonElections_eq_of_mem_iff hemem
   simp only [ofExplore, hc1, hc2, hnodesMap, htime, hbeat, hreq, hrest]
 
+/-! ## The explorer's step does not depend on map shapes -/
+
+theorem mem_send {s : State} {p x : Packet} : x ∈ (s.send p).sent ↔ x ∈ s.sent ∨ x = p := by
+  unfold State.send
+  by_cases hm : p ∈ s.sent
+  · simp only [List.contains_iff_mem, hm, decide_true, ↓reduceIte]
+    constructor
+    · exact .inl
+    · rintro (h | rfl) <;> assumption
+  · simp [List.contains_iff_mem, hm, or_comm]
+
+theorem mem_foldl_send (out : List Packet) (s : State) (x : Packet) :
+    x ∈ (out.foldl State.send s).sent ↔ x ∈ s.sent ∨ x ∈ out := by
+  induction out generalizing s with
+  | nil => simp
+  | cons y ys ih =>
+    simp only [List.foldl_cons, ih, mem_send, List.mem_cons]
+    grind
+
+theorem setNode_rel {s t : State} {i : Nat} {a b a' b' : Node}
+    (hrel : NodeRel a b) (hrel' : NodeRel a' b')
+    (hcnode : ∀ (j : Nat), j ≠ i → ∀ (x y : Node), s.nodes[j]? = some x → t.nodes[j]? = some y →
+      cnodeOf x = cnodeOf y)
+    (hemem : ∀ x, x ∈ s.elections ↔ x ∈ t.elections) :
+    (∀ (j : Nat) (x y : Node), (s.setNode i a a').nodes[j]? = some x →
+      (t.setNode i b b').nodes[j]? = some y → cnodeOf x = cnodeOf y) ∧
+    (∀ x, x ∈ (s.setNode i a a').elections ↔ x ∈ (t.setNode i b b').elections) := by
+  have hset_s : (s.nodes.set! i a').toList = s.nodes.toList.set i a' := by
+    simp [Array.set!_eq_setIfInBounds]
+  have hset_t : (t.nodes.set! i b').toList = t.nodes.toList.set i b' := by
+    simp [Array.set!_eq_setIfInBounds]
+  have hcont : s.elections.contains (a'.currentTerm, i) =
+      t.elections.contains (b'.currentTerm, i) := by
+    rw [hrel'.currentTerm]
+    by_cases hm : (b'.currentTerm, i) ∈ s.elections
+    · rw [List.contains_iff_mem.2 hm, List.contains_iff_mem.2 ((hemem _).1 hm)]
+    · have hm2 : (b'.currentTerm, i) ∉ t.elections := fun hmt => hm ((hemem _).2 hmt)
+      simp [List.contains_iff_mem, hm, hm2]
+  have hcond : (a'.role == Role.leader && (a.role != Role.leader || a.currentTerm != a'.currentTerm) &&
+        !s.elections.contains (a'.currentTerm, i)) =
+      (b'.role == Role.leader && (b.role != Role.leader || b.currentTerm != b'.currentTerm) &&
+        !t.elections.contains (b'.currentTerm, i)) := by
+    rw [hcont, hrel'.role, hrel.role, hrel.currentTerm, hrel'.currentTerm]
+  constructor
+  · intro j x y hx hy
+    have hx2 : (s.nodes.toList.set i a')[j]? = some x := by
+      have h1 : (s.setNode i a a').nodes.toList = s.nodes.toList.set i a' := by
+        unfold State.setNode; dsimp only; split <;> exact hset_s
+      rw [← h1, Array.getElem?_toList]
+      exact hx
+    have hy2 : (t.nodes.toList.set i b')[j]? = some y := by
+      have h1 : (t.setNode i b b').nodes.toList = t.nodes.toList.set i b' := by
+        unfold State.setNode; dsimp only; split <;> exact hset_t
+      rw [← h1, Array.getElem?_toList]
+      exact hy
+    rw [List.getElem?_set] at hx2 hy2
+    by_cases hji : j = i
+    · subst hji
+      by_cases hlt : j < s.nodes.toList.length
+      · by_cases hlt2 : j < t.nodes.toList.length
+        · simp only [eq_self_iff_true, hlt, hlt2, ↓reduceIte, Option.some.injEq] at hx2 hy2
+          rw [← hx2, ← hy2]
+          exact cnodeOf_eq_of_rel hrel'
+        · simp only [eq_self_iff_true, hlt2, ↓reduceIte] at hy2
+          cases hy2
+      · simp only [eq_self_iff_true, hlt, ↓reduceIte] at hx2
+        cases hx2
+    · have hij : i ≠ j := fun e => hji e.symm
+      simp only [hij, ↓reduceIte] at hx2 hy2
+      have hx3 : s.nodes[j]? = some x := by
+        rw [← Array.getElem?_toList]; exact hx2
+      have hy3 : t.nodes[j]? = some y := by
+        rw [← Array.getElem?_toList]; exact hy2
+      exact hcnode j hji x y hx3 hy3
+  · intro x
+    unfold State.setNode
+    dsimp only
+    by_cases hc : (a'.role == Role.leader && (a.role != Role.leader ||
+        a.currentTerm != a'.currentTerm) && !s.elections.contains (a'.currentTerm, i)) = true
+    · rw [if_pos hc, if_pos (by rw [← hcond]; exact hc)]
+      simp only [List.mem_cons]
+      constructor
+      · rintro (rfl | h)
+        · exact Or.inl (by rw [hrel'.currentTerm])
+        · exact Or.inr ((hemem x).1 h)
+      · rintro (rfl | h)
+        · exact Or.inl (by rw [hrel'.currentTerm])
+        · exact Or.inr ((hemem x).2 h)
+    · rw [if_neg hc, if_neg (by rw [← hcond]; exact hc)]
+      exact hemem x
+
+theorem apply_rel {s t : State} (hlen : s.nodes.size = t.nodes.size)
+    (hnode : ∀ (i : Nat) (a b : Node), s.nodes[i]? = some a → t.nodes[i]? = some b →
+      NodeRel a b ∧ NodeWF a ∧ NodeWF b ∧ cnodeOf a = cnodeOf b)
+    (hmem : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
+    (hemem : ∀ x, x ∈ s.elections ↔ x ∈ t.elections)
+    (htime : s.timeouts = t.timeouts) (hbeat : s.heartbeats = t.heartbeats)
+    (hreq : s.requests = t.requests) (hrest : s.restarts = t.restarts)
+    (i : Nat) (e : Event) :
+    (∀ (j : Nat) (x y : Node), (s.apply Examples.Raft.step i e).nodes[j]? = some x →
+      (t.apply Examples.Raft.step i e).nodes[j]? = some y → cnodeOf x = cnodeOf y) ∧
+    (∀ x, x ∈ (s.apply Examples.Raft.step i e).sent ↔ x ∈ (t.apply Examples.Raft.step i e).sent) ∧
+    (∀ x, x ∈ (s.apply Examples.Raft.step i e).elections ↔
+      x ∈ (t.apply Examples.Raft.step i e).elections) ∧
+    (s.apply Examples.Raft.step i e).timeouts = (t.apply Examples.Raft.step i e).timeouts ∧
+    (s.apply Examples.Raft.step i e).heartbeats = (t.apply Examples.Raft.step i e).heartbeats ∧
+    (s.apply Examples.Raft.step i e).requests = (t.apply Examples.Raft.step i e).requests ∧
+    (s.apply Examples.Raft.step i e).restarts = (t.apply Examples.Raft.step i e).restarts ∧
+    (s.apply Examples.Raft.step i e).nodes.size = (t.apply Examples.Raft.step i e).nodes.size := by
+  unfold State.apply
+  cases hs : s.nodes[i]? with
+  | none =>
+    cases ht : t.nodes[i]? with
+    | none =>
+      simp only [hs, ht]
+      exact ⟨fun j x y hx hy => (hnode j x y hx hy).2.2.2, hmem, hemem, htime, hbeat, hreq,
+        hrest, hlen⟩
+    | some b =>
+      have hi_t : i < t.nodes.size := (Array.getElem?_eq_some_iff.1 ht).1
+      have hle : s.nodes.size ≤ i := Array.getElem?_eq_none_iff.1 hs
+      exfalso; omega
+  | some a =>
+    cases ht : t.nodes[i]? with
+    | none =>
+      have hi_s : i < s.nodes.size := (Array.getElem?_eq_some_iff.1 hs).1
+      have hle : t.nodes.size ≤ i := Array.getElem?_eq_none_iff.1 ht
+      exfalso; omega
+    | some b =>
+      obtain ⟨hrel, haWF, hbWF, -⟩ := hnode i a b hs ht
+      cases hstep_a : Examples.Raft.step a e with
+      | mk a' outa =>
+        cases hstep_b : Examples.Raft.step b e with
+        | mk b' outb =>
+          have hrel' : NodeRel a' b' := by
+            simpa [hstep_a, hstep_b] using (step_rel hrel haWF hbWF e).1
+          have hpack : outa = outb := by
+            simpa [hstep_a, hstep_b] using (step_rel hrel haWF hbWF e).2
+          have hset := setNode_rel (i := i) hrel hrel'
+            (fun j _ x y hx hy => (hnode j x y hx hy).2.2.2) hemem
+          have hfold_s := foldl_send_nodes outa (s.setNode i a a')
+          have hfold_t := foldl_send_nodes outb (t.setNode i b b')
+          have hsent_s : (s.setNode i a a').sent = s.sent := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hsent_t : (t.setNode i b b').sent = t.sent := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have htime_s : (s.setNode i a a').timeouts = s.timeouts := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have htime_t : (t.setNode i b b').timeouts = t.timeouts := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hbeat_s : (s.setNode i a a').heartbeats = s.heartbeats := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hbeat_t : (t.setNode i b b').heartbeats = t.heartbeats := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hreq_s : (s.setNode i a a').requests = s.requests := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hreq_t : (t.setNode i b b').requests = t.requests := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hrest_s : (s.setNode i a a').restarts = s.restarts := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hrest_t : (t.setNode i b b').restarts = t.restarts := by
+            unfold State.setNode; dsimp only; split <;> rfl
+          have hsize_s : (s.setNode i a a').nodes.size = s.nodes.size := by
+            unfold State.setNode; dsimp only; split <;> simp
+          have hsize_t : (t.setNode i b b').nodes.size = t.nodes.size := by
+            unfold State.setNode; dsimp only; split <;> simp
+          simp only [hs, ht, hstep_a, hstep_b]
+          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · intro j x y hx hy
+            rw [hfold_s.1] at hx
+            rw [hfold_t.1] at hy
+            exact hset.1 j x y hx hy
+          · intro x
+            rw [mem_foldl_send, mem_foldl_send, hsent_s, hsent_t, hmem x, hpack]
+          · intro x
+            rw [hfold_s.2.2.2.1, hfold_t.2.2.2.1]
+            exact hset.2 x
+          · rw [hfold_s.2.2.1, hfold_t.2.2.1, htime_s, htime_t]
+            exact htime
+          · rw [hfold_s.2.2.2.2.1, hfold_t.2.2.2.2.1, hbeat_s, hbeat_t]
+            exact hbeat
+          · rw [hfold_s.2.2.2.2.2.1, hfold_t.2.2.2.2.2.1, hreq_s, hreq_t]
+            exact hreq
+          · rw [hfold_s.2.2.2.2.2.2.1, hfold_t.2.2.2.2.2.2.1, hrest_s, hrest_t]
+            exact hrest
+          · rw [hfold_s.2.2.2.2.2.2.2, hfold_t.2.2.2.2.2.2.2, hsize_s, hsize_t]
+            exact hlen
+
+theorem step_congr {s t : State} (hlen : s.nodes.size = t.nodes.size)
+    (hnode : ∀ (i : Nat) (a b : Node), s.nodes[i]? = some a → t.nodes[i]? = some b →
+      NodeRel a b ∧ NodeWF a ∧ NodeWF b ∧ cnodeOf a = cnodeOf b)
+    (hmem : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
+    (hemem : ∀ x, x ∈ s.elections ↔ x ∈ t.elections)
+    (htime : s.timeouts = t.timeouts) (hbeat : s.heartbeats = t.heartbeats)
+    (hreq : s.requests = t.requests) (hrest : s.restarts = t.restarts)
+    (e : Ev) (l : List String) :
+    ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l =
+      ofExplore (Examples.Explore.Raft.step Examples.Raft.step t e) l := by
+  cases e with
+  | timeout i =>
+      have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i .electionTimeout
+      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.timeout i))
+        (t := Examples.Explore.Raft.step Examples.Raft.step t (.timeout i))
+        h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 (by show s.timeouts + 1 = t.timeouts + 1; rw [htime]) h.2.2.2.2.1
+        h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
+  | heartbeat i =>
+      have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i .heartbeat
+      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.heartbeat i))
+        (t := Examples.Explore.Raft.step Examples.Raft.step t (.heartbeat i))
+        h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 (by show s.heartbeats + 1 = t.heartbeats + 1; rw [hbeat])
+        h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
+  | request i cmd =>
+      have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest i (.clientRequest cmd)
+      exact ofExplore_eq_of (s := Examples.Explore.Raft.step Examples.Raft.step s (.request i cmd))
+        (t := Examples.Explore.Raft.step Examples.Raft.step t (.request i cmd))
+        h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
+        (by show s.requests + 1 = t.requests + 1; rw [hreq]) h.2.2.2.2.2.2.1 l
+  | restart i =>
+      cases hs : s.nodes[i]? with
+      | none =>
+        cases ht : t.nodes[i]? with
+        | none =>
+          simp only [Examples.Explore.Raft.step, hs, ht]
+          exact ofExplore_eq_of hlen (fun j x y hx hy => (hnode j x y hx hy).2.2.2) hmem hemem
+            htime hbeat hreq hrest l
+        | some b =>
+          have hi_t : i < t.nodes.size := (Array.getElem?_eq_some_iff.1 ht).1
+          have hi_s : i < s.nodes.size := hlen ▸ hi_t
+          have hle : s.nodes.size ≤ i := Array.getElem?_eq_none_iff.1 hs
+          exact absurd hi_s (fun h => Nat.not_succ_le_self _ (Nat.le_trans h hle))
+      | some a =>
+        cases ht : t.nodes[i]? with
+        | none =>
+          have hi_s : i < s.nodes.size := (Array.getElem?_eq_some_iff.1 hs).1
+          have hi_t : i < t.nodes.size := hlen.symm ▸ hi_s
+          have hle : t.nodes.size ≤ i := Array.getElem?_eq_none_iff.1 ht
+          exact absurd hi_t (fun h => Nat.not_succ_le_self _ (Nat.le_trans h hle))
+        | some b =>
+          obtain ⟨hrel, -, -, -⟩ := hnode i a b hs ht
+          have hrel' : NodeRel a.restart b.restart :=
+            ⟨hrel.id, hrel.peers, hrel.currentTerm, hrel.votedFor, hrel.log, rfl, rfl, rfl, rfl,
+              rfl, fun k => rfl, fun k => rfl⟩
+          have hset := setNode_rel (i := i) hrel hrel'
+            (fun j _ x y hx hy => (hnode j x y hx hy).2.2.2) hemem
+          have hsize_s : (s.setNode i a a.restart).nodes.size = s.nodes.size := by
+            unfold State.setNode; dsimp only; split <;> simp
+          have hsize_t : (t.setNode i b b.restart).nodes.size = t.nodes.size := by
+            unfold State.setNode; dsimp only; split <;> simp
+          simp only [Examples.Explore.Raft.step, hs, ht]
+          exact ofExplore_eq_of (s := { s.setNode i a a.restart with restarts := s.restarts + 1 })
+            (t := { t.setNode i b b.restart with restarts := t.restarts + 1 }) (by
+            show (s.setNode i a a.restart).nodes.size = (t.setNode i b b.restart).nodes.size
+            rw [hsize_s, hsize_t]; exact hlen) hset.1 hmem hset.2
+            htime hbeat hreq (by show s.restarts + 1 = t.restarts + 1; rw [hrest]) l
+  | deliver p =>
+      have h := apply_rel hlen hnode hmem hemem htime hbeat hreq hrest p.dst (.recv p)
+      exact ofExplore_eq_of h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
+        h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
+
 /-- The machine simulates the explorer's model: the three one-step
 facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
 structure Faithful : Prop where
