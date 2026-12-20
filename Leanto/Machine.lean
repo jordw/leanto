@@ -1966,7 +1966,11 @@ def checkCertificateFastChunked [BEq σ] [Hashable σ] (visited : List σ)
 theorem checkCertificateFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
     (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
     m.checkCertificateFastChunked visited css = m.checkCertificateFast visited := by
-  unfold checkCertificateFastChunked checkCertificateFast certStateOkFast
+  show (Std.HashSet.ofList visited).contains m.init &&
+      css.all (fun c => c.all fun s => m.invariantsHold s &&
+        m.inputs.all fun i => (m.step s i).all (Std.HashSet.contains ·)) =
+    (Std.HashSet.ofList visited).contains m.init && visited.all m.invariantsHold &&
+      visited.all fun s => m.inputs.all fun i => (m.step s i).all (Std.HashSet.contains ·)
   rw [← par_all_flatten, hcss, par_all_and, Bool.and_assoc]
 
 /-- `checkCertificateFast` over parallel chunks (one shared visited hash
@@ -2069,13 +2073,21 @@ theorem checkLiveCertFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [Lawful
     (hWs : cssWs.flatten = c.rank.map (·.1)) (hVis : cssVis.flatten = visited) :
     m.checkLiveCertFastChunked visited l c cssWs cssVis =
       m.checkLiveCertFast visited l c := by
-  unfold checkLiveCertFastChunked checkLiveCertFast checkLiveCertWith liveCertElemOk
+  show cssWs.all (fun chunk => chunk.all (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l)) &&
+      (match l.trigger with
+       | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
+       | some f => cssVis.all (fun chunk => chunk.all fun s =>
+           !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)) =
+    (c.rank.map (·.1)).all (fun s => m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l s) &&
+      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
   rw [← par_all_flatten, hWs]
   congr 1
   cases hl : l.trigger with
   | none => rfl
   | some f =>
-    simp only [certTrigOk, hl]
+    show cssVis.all (fun chunk => chunk.all fun s =>
+        !f s || l.goal s || ((assocMap c.rank)[s]?).isSome) =
+      visited.all (fun s => !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)
     rw [← par_all_flatten, hVis]
 
 /-- `checkLiveCertFast` over parallel chunks (shared rank/kind maps, built
@@ -2120,16 +2132,16 @@ def bfsPar [BEq σ] [Hashable σ] : Result σ ι := Id.run do
   let mut frontier : List σ := [m.init]
   while !frontier.isEmpty && failure.isNone do
     let snapshot := visited
-    let worker : List σ → List (σ × List (Nat × σ × Option String)) := fun chunk => Id.run do
+    let worker : List σ → List (σ × List (Nat × ι × σ × Option String)) := fun chunk => Id.run do
       let mut seen : Std.HashSet σ := {}
-      let mut out : List (σ × List (Nat × σ × Option String)) := []
+      let mut out : List (σ × List (Nat × ι × σ × Option String)) := []
       for s in chunk do
-        let mut cands : List (Nat × σ × Option String) := []
+        let mut cands : List (Nat × ι × σ × Option String) := []
         for (i, idx) in m.inputs.zipIdx do
           let some s' := m.step s i | continue
           if snapshot.contains s' || seen.contains s' then continue
           seen := seen.insert s'
-          cands := (idx, s', badName s') :: cands
+          cands := (idx, i, s', badName s') :: cands
         out := (s, cands.reverse) :: out
       return out.reverse
     let results := parMapTasks worker (parChunksFor frontier)
@@ -2140,11 +2152,11 @@ def bfsPar [BEq σ] [Hashable σ] : Result σ ι := Id.run do
       if stop then break
       for (s, cands) in chunkRes do
         if stop then break
-        for (idx, s', bad) in cands do
+        for (idx, i, s', bad) in cands do
           if visited.contains s' then continue
           visited := visited.insert s'
           order := order.push s'
-          parent := parent.insert s' (s, m.inputs[idx]!)
+          parent := parent.insert s' (s, i)
           nextArr := nextArr.push s'
           if let some invName := bad then
             transitions := transitions + (offset * m.inputs.length + idx + 1)
@@ -2343,8 +2355,7 @@ theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ �
   cases hpre : m.auditPrelude c with
   | some why => rfl
   | none =>
-    simp only [hpre]
-    rw [← hcss, par_findMap_flatten]
+    simp [← hcss, par_findMap_flatten]
 
 /-- `auditSymmetry` over parallel chunks of the visited states: each
 worker audits its chunk sequentially (per state, as above) and the
