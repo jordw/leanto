@@ -20,7 +20,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-(cd dev && lake build -q Examples.RaftMachineLive)
+dev_build Examples.RaftMachineLive
 (cd dev && lake env lean ../tests/machine/RaftLiveAnswers.lean) > "$d/lean.txt"
 
 section() { # section marker file: lines after the marker, up to the next marker or verdict line
