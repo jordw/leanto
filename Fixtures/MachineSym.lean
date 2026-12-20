@@ -10,7 +10,8 @@ the step, so `canon` (sort the cells) is a symmetry and `symAudit` lists all
 
 * `symGood`: reduced, holds `atMostOneCritical`.
 * `symBuggy`: `enter` forgets to check, so the invariant fails; the
-  counterexample is lifted from the reduced search to a real run.
+  counterexample is lifted from the reduced search to a real run. It is
+  a `@[leanto_mutant]` of `symGood`, failing `atMostOneCritical`.
 * `symWrong`: worker 0 is special (it may enter at any time) but `canon`
   still sorts: not a symmetry, caught by the audit.
 * `symLive`: a machine with `canon` and a liveness property: refused.
@@ -106,7 +107,7 @@ def atMostOne : MachineInvariant St := ⟨"atMostOneCritical", fun s => critical
 
 def symGoodPlain : Machine St In := { symGood with canon := none, symAudit := [] }
 
-@[leanto_machine] def symBuggy : Machine St In where
+@[leanto_mutant (of := symGood) (fails := "atMostOneCritical")] def symBuggy : Machine St In where
   init := start
   step := stepBuggy
   inputs := inputs
@@ -382,7 +383,13 @@ simulated. This is the lemma that blocks `Machine.IsSymmetry` itself. -/
 theorem symGood_not_isSymmetry : symGood.IsSymmetry canon → False := by
   intro S
   have hstep : step ⟨[1, 0, 0, 0, 0, 0]⟩ (.leave 0) = some ⟨[2, 0, 0, 0, 0, 0]⟩ := rfl
-  have hcanon : canon ⟨[1, 0, 0, 0, 0, 0]⟩ = ⟨[0, 0, 0, 0, 0, 1]⟩ := by native_decide
+  have hcanon : canon ⟨[1, 0, 0, 0, 0, 0]⟩ = ⟨[0, 0, 0, 0, 0, 1]⟩ := by
+    apply congrArg St.mk
+    show List.mergeSort [1, 0, 0, 0, 0, 0] = [0, 0, 0, 0, 0, 1]
+    apply eq_of_pairwise_perm (fun h1 h2 => Nat.le_antisymm h1 h2)
+    · exact pairwise_mergeSort_nat _
+    · decide
+    · exact (List.mergeSort_perm _ _).trans (by decide)
   have hmem : In.leave 0 ∈ symGood.inputs := by
     simp only [symGood, inputs, List.mem_append, List.mem_map, List.mem_range]
     exact Or.inr ⟨0, by decide, rfl⟩

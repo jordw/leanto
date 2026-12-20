@@ -5,8 +5,9 @@ import Leanto
 idle → trying → critical (only when it is `p`'s turn) → idle, handing the
 turn over. Process 1 may also `nap` while idle, forever if the scheduler
 lets it. Without fairness, process 0 can wait for its turn while process 1
-naps: `mutexUnfair` fails `noStarvation0` (and `enters0`) with a lasso.
-With weak fairness of each process's `go` (`mutexFair`) both hold.
+naps: `mutexUnfair` fails `noStarvation0` (and `enters0`) with a lasso,
+so it is tagged `@[leanto_mutant]` of `mutexFair`. With weak fairness
+of each process's `go` (`mutexFair`) both hold.
 `tests/machine/live.sh` compares `leanto check` with Lean's own output. -/
 
 namespace Fixtures.MachineMutex
@@ -52,14 +53,6 @@ def props : List (Liveness St) :=
   [⟨"noStarvation0", fun s => s.pc0 == .crit, some fun s => s.pc0 == .trying⟩,
    ⟨"enters0", fun s => s.pc0 == .crit, none⟩]
 
-/-- No fairness: any run goes, including process 1 napping for ever. -/
-@[leanto_machine] def mutexUnfair : Machine St In where
-  init := start
-  step := step
-  inputs := [.go0, .go1, .nap1]
-  invariants := [⟨"mutualExclusion", fun s => !(s.pc0 == .crit && s.pc1 == .crit)⟩]
-  live := props
-
 /-- Weak fairness of each process's `go` (a `nap` is not a `go`). -/
 @[leanto_machine] def mutexFair : Machine St In where
   init := start
@@ -69,9 +62,17 @@ def props : List (Liveness St) :=
   fair := [⟨"go0", fun i => i == .go0⟩, ⟨"go1", fun i => i == .go1⟩]
   live := props
 
+/-- No fairness: any run goes, including process 1 napping for ever. -/
+@[leanto_mutant (of := mutexFair) (fails := "noStarvation0")] def mutexUnfair : Machine St In where
+  init := start
+  step := step
+  inputs := [.go0, .go1, .nap1]
+  invariants := [⟨"mutualExclusion", fun s => !(s.pc0 == .crit && s.pc1 == .crit)⟩]
+  live := props
+
 /-- Weak fairness of `go0` alone is not enough: with the turn on process 1
 and process 1 napping for ever, `go0` is disabled, so that run is fair. -/
-@[leanto_machine] def mutexHalfFair : Machine St In where
+@[leanto_mutant (of := mutexFair) (fails := "noStarvation0")] def mutexHalfFair : Machine St In where
   init := start
   step := step
   inputs := [.go0, .go1, .nap1]

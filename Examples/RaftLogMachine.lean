@@ -611,7 +611,7 @@ def raftLogPlain : Machine St Ev := machineLog cfgLog Examples.Raft.step false
 (`stepNoUpToDate`): `grantRequiresUpToDate` (and with it, in time,
 `leaderCompleteness` or `electionSafety`) must fail, with the
 counterexample lifted to a run of this machine. -/
-@[leanto_machine] def raftLogNoUpToDate : Machine St Ev :=
+@[leanto_mutant (of := raftLog) (fails := "grantRequiresUpToDate")] def raftLogNoUpToDate : Machine St Ev :=
   machineLog cfgLog stepNoUpToDate true
 
 end Examples.RaftLogMachine

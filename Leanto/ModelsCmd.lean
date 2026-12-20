@@ -48,6 +48,8 @@ structure Cfg where
   rootPrefix : String := ""
   outs : List (String × String) := []
   defaultsTargets : Option (List String) := none
+  machinesTier : String := ""
+  machinesJobs : Nat := 0
   tsImports : String := ""
   goModule : String := ""
   noGoMod : Bool := false
@@ -75,6 +77,7 @@ inductive TomlVal where
   | s (v : String)
   | arr (v : List String)
   | b (v : Bool)
+  | n (v : Nat)
 
 def stripComment (line : String) : String :=
   let rec go : List Char → Bool → List Char → List Char
@@ -116,6 +119,7 @@ def splitCommas (s : String) : List String :=
 def parseValue (tok : String) : Except String TomlVal :=
   let t := tok.trimAscii.toString
   if t.startsWith "\"" then (parseStringLit t).map TomlVal.s
+  else if t.toNat?.isSome then .ok (.n t.toNat?.get!)
   else if t == "true" then .ok (.b true)
   else if t == "false" then .ok (.b false)
   else if t.startsWith "[" && t.endsWith "]" then
@@ -163,6 +167,9 @@ def cfgError (c : Cfg) : Option String :=
     | none => rest
 where
   rest : Option String :=
+    if !(c.machinesTier.isEmpty || ["routine", "extended"].contains c.machinesTier) then
+      some s!"leanto.toml: defaults.tier \"{c.machinesTier}\": routine or extended"
+    else
     if !(c.tsImports.isEmpty || ["ts", "js", "bare"].contains c.tsImports) then
       some s!"leanto.toml: ts-imports \"{c.tsImports}\": ts, js or bare"
     else
@@ -233,6 +240,7 @@ def parseToml (text : String) : Except String Cfg := do
                 let asStr : Option String := match val with | .s s => some s | _ => none
                 let asArr : Option (List String) := match val with | .arr a => some a | _ => none
                 let asBool : Option Bool := match val with | .b b => some b | _ => none
+                let asNat : Option Nat := match val with | .n n => some n | _ => none
                 let wantStr := s!"{loc}: key \"{key}\" in {sectName} wants a string"
                 match r.sect with
                 | "" =>
@@ -251,6 +259,12 @@ def parseToml (text : String) : Except String Cfg := do
                   | "targets" => match asArr with
                     | some a => r := { r with cfg := { r.cfg with defaultsTargets := some a } }
                     | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants an array of strings"
+                  | "tier" => match asStr with
+                    | some v => r := { r with cfg := { r.cfg with machinesTier := v } }
+                    | none => err := some wantStr
+                  | "jobs" => match asNat with
+                    | some nv => r := { r with cfg := { r.cfg with machinesJobs := nv } }
+                    | none => err := some s!"{loc}: key \"{key}\" in {sectName} wants a number"
                   | "ts-imports" => match asStr with
                     | some s => r := { r with cfg := { r.cfg with tsImports := s } }
                     | none => err := some wantStr
@@ -734,18 +748,19 @@ unsafe def runNew (name : String) : IO UInt32 := do
   let lf := root / "lakefile.toml"
   unless ← lf.pathExists do
     IO.eprintln (s!"leanto model new {name}: {lf} is missing: create the lakefile first, then add:\n" ++
-      Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Spec", name ++ ".Proof"])
+      Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Spec", name ++ ".Proof", name ++ ".Machine"])
     return 1
   let ns := expectedNs cfg name
   IO.FS.createDirAll dir
   IO.FS.writeFile (dir / "Api.lean") (Leanto.ModelFiles.apiText ns)
   IO.FS.writeFile (dir / "Spec.lean") (Leanto.ModelFiles.specText name ns)
   IO.FS.writeFile (dir / "Proof.lean") (Leanto.ModelFiles.proofText name ns)
+  IO.FS.writeFile (dir / "Machine.lean") (Leanto.ModelFiles.machineText ns)
   let old ← IO.FS.readFile lf
   let sep := if old.endsWith "\n\n" then "" else if old.endsWith "\n" then "\n" else "\n\n"
   IO.FS.writeFile lf (old ++ sep ++
-    Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Proof", name ++ ".Spec"])
-  IO.println s!"model {name}: wrote {name}/Api.lean, {name}/Spec.lean, {name}/Proof.lean and its lakefile entry"
+    Leanto.ModelFiles.lakeStanza name [name ++ ".Api", name ++ ".Proof", name ++ ".Spec", name ++ ".Machine"])
+  IO.println s!"model {name}: wrote {name}/Api.lean, {name}/Spec.lean, {name}/Proof.lean, {name}/Machine.lean and its lakefile entry"
   return ← runCheckUpdate true [name]
 
 unsafe def main : List String → IO UInt32
