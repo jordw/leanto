@@ -3844,4 +3844,51 @@ theorem stepLog_mapStLog_comm_deliver {π : List Nat} (hπ : π ∈ groupLog cfg
     simp only [hgrant_eq, hlapsesOf_eq, hcompleteness_eq] <;> rfl
 
 
+
+theorem stepLog_mapStLog_comm {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) {e : Ev} (he : e ∈ inputsLog cfgLog) :
+    stepLog cfgLog Examples.Raft.step (mapStLog π s) (mapEvLog π e) =
+      (stepLog cfgLog Examples.Raft.step s e).map (mapStLog π) := by
+  have hen_eq := enabledLog_mapStLog hπ hGood e
+  by_cases hen : enabledLog cfgLog s e = true
+  · cases e with
+    | timeout j =>
+      have hj : j < 3 := by
+        refine Classical.byContradiction (fun hj3 => ?_)
+        have hnode : s.nodes[j]? = none :=
+          List.getElem?_eq_none_iff.mpr (by rw [hGood.1]; exact Nat.not_lt.mp hj3)
+        simp [enabledLog, hnode] at hen
+      have henM : enabledLog cfgLog (mapStLog π s) (mapEvLog π (Ev.timeout j)) = true := by
+        rw [hen_eq]; exact hen
+      simp only [mapEvLog] at henM ⊢
+      exact stepLog_mapStLog_comm_timeout hπ hGood hj hen
+    | heartbeat j =>
+      simp [enabledLog, cfgLog_heartbeats] at hen
+    | request j cmd =>
+      have hj : j < 3 := by
+        refine Classical.byContradiction (fun hj3 => ?_)
+        have hnode : s.nodes[j]? = none :=
+          List.getElem?_eq_none_iff.mpr (by rw [hGood.1]; exact Nat.not_lt.mp hj3)
+        simp [enabledLog, hnode] at hen
+      have henM : enabledLog cfgLog (mapStLog π s) (mapEvLog π (Ev.request j cmd)) = true := by
+        rw [hen_eq]; exact hen
+      simp only [mapEvLog] at henM ⊢
+      exact stepLog_mapStLog_comm_request hπ hGood hj cmd hen
+    | restart j =>
+      simp [enabledLog, cfgLog_restarts] at hen
+    | deliver p =>
+      have hp : p ∈ s.sent := by
+        have h := hen
+        simp only [enabledLog, List.contains_iff_mem] at h
+        exact h
+      have hpdst3 : p.dst < 3 := (hGood.2.2.2.2.2.1 p hp).2.1
+      have henM : enabledLog cfgLog (mapStLog π s) (mapEvLog π (Ev.deliver p)) = true := by
+        rw [hen_eq]; exact hen
+      simp only [mapEvLog] at henM ⊢
+      exact stepLog_mapStLog_comm_deliver hπ hGood hpdst3 p rfl hp
+  · have henF : enabledLog cfgLog s e = false := bool_eq_false_of_not hen
+    have henMF : enabledLog cfgLog (mapStLog π s) (mapEvLog π e) = false := by
+      rw [hen_eq]; exact henF
+    simp [stepLog, henF, henMF]
+
 end Examples.RaftLogSymmetry
