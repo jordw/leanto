@@ -107,7 +107,7 @@ ok "wrong mutant: FAIL (failed differently), exit 1"
 if (cd "$proj" && lake build BadCase) > "$d/bad.log" 2>&1; then bad "Bad mutant (unknown of) built"
 elif grep -q 'no such machine' "$d/bad.log"; then ok "mutant naming an unknown machine refused at elaboration"
 else bad "Bad mutant: refusal does not name the unknown machine"; cat "$d/bad.log"; fi
-if (cd "$proj" && lake build BadCaseProp) > "$d/badprop.log" 2>&1; then bad "BadProp mutant (unknown fails) built"
+if (cd "$proj" && lake build BadPropCase) > "$d/badprop.log" 2>&1; then bad "BadProp mutant (unknown fails) built"
 elif grep -q 'names no property' "$d/badprop.log"; then ok "mutant naming an unknown property refused at elaboration"
 else bad "BadProp mutant: refusal does not name the unknown property"; cat "$d/badprop.log"; fi
 

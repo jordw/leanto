@@ -239,7 +239,6 @@ partial def runJobs (exe : String) (root : FilePath) (parallel threads : Nat) (j
       match ← r.poll with
       | some _ =>
         progressed := true
-        let _ ← r.done
         let t1 ← IO.monoNanosNow
         let stdout ← (readFile? r.outF).map (·.getD "")
         let errText ← (readFile? r.errF).map (·.getD "")
