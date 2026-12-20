@@ -1854,6 +1854,66 @@ theorem live_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
   intro l hl
   exact m.live_sound (visited := m.bfs.visitedList) h.1 (fun s hs => LiveCert.rk_mem _ s hs) (h.2 l hl)
 
+/-- One ranked state's obligations in `checkLiveCertFast` (the body of
+`checkLiveCertWith`'s first `all`), with the rank/kind lookups as maps. -/
+def liveCertElemOk [BEq σ] [Hashable σ] (rm : Std.HashMap σ (List Nat))
+    (km : Std.HashMap (List Nat) CertKind) (l : Liveness σ) (s : σ) : Bool :=
+  match rm[s]? with
+  | none => false
+  | some v => m.certStateOk (fun p => km[p]?) s v &&
+      m.certEdgesOk (fun s => rm[s]?) (fun p => km[p]?) l s v
+
+/-- The chunked liveness-certificate check over explicit chunkings of the
+ranked states and of `visited`. -/
+def checkLiveCertFastChunked [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
+    (c : LiveCert σ) (cssWs cssVis : List (List σ)) : Bool :=
+  let rm := assocMap c.rank
+  let km := assocMap c.kinds
+  cssWs.all (fun chunk => chunk.all (m.liveCertElemOk rm km l)) &&
+  (match l.trigger with
+   | none => m.certTrigOk (fun s => rm[s]?) l visited
+   | some f => cssVis.all (fun chunk => chunk.all fun s => !f s || l.goal s || (rm[s]?).isSome))
+
+theorem checkLiveCertFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
+    (visited : List σ) (l : Liveness σ) (c : LiveCert σ)
+    (cssWs cssVis : List (List σ))
+    (hWs : cssWs.flatten = c.rank.map (·.1)) (hVis : cssVis.flatten = visited) :
+    m.checkLiveCertFastChunked visited l c cssWs cssVis =
+      m.checkLiveCertFast visited l c := by
+  have htrig : (match l.trigger with
+        | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
+        | some f => cssVis.all (fun chunk => chunk.all fun s =>
+            !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)) =
+      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited := by
+    cases hl : l.trigger with
+    | none => simp [certTrigOk, hl]
+    | some f =>
+      simp only [certTrigOk, hl]
+      rw [← par_all_flatten, hVis]
+  show (cssWs.all (fun chunk => chunk.all
+        (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l)) &&
+      (match l.trigger with
+       | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
+       | some f => cssVis.all (fun chunk => chunk.all fun s =>
+           !f s || l.goal s || ((assocMap c.rank)[s]?).isSome))) =
+    ((c.rank.map (·.1)).all (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l) &&
+      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited)
+  rw [← par_all_flatten, hWs, htrig]
+
+/-- `checkLiveCertFast` over parallel chunks (shared rank/kind maps, built
+once and read by every worker). -/
+def checkLiveCertFastPar [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
+    (c : LiveCert σ) : Bool :=
+  if parWorkers ≤ 1 then m.checkLiveCertFast visited l c
+  else
+    let rm := assocMap c.rank
+    let km := assocMap c.kinds
+    parAllTasks (m.liveCertElemOk rm km l) (parChunksFor (c.rank.map (·.1))) &&
+    (match l.trigger with
+     | none => m.certTrigOk (fun s => rm[s]?) l visited
+     | some f => parAllTasks (fun s => !f s || l.goal s || (rm[s]?).isSome)
+         (parChunksFor visited))
+
 /-- The verdict on a machine's liveness properties: every property
 holds, the first failure text, or lines in which some property is
 `INCONCLUSIVE (bound)` (and none really fails). -/
@@ -1929,12 +1989,6 @@ structure Outcome where
   transitions : Nat := 0
   text : String
 
-/-- Check `m` (named `name`): search, re-check the visited set's
-certificate, then the no-stuck-states ranking. The re-checks use the
-hash-set/hash-map versions (`checkCertificateFast`,
-`checkSettleCertificateFast`), equal to the list versions under a lawful
-hash, so they are not quadratic in the number of states. Bounded model:
-the result is about runs on `inputs` only. -/
 /-! ## Parallel search and certificate re-checks
 
 The sequential definitions above (`bfs`, `checkCertificateFast`,
@@ -1966,11 +2020,12 @@ def checkCertificateFastChunked [BEq σ] [Hashable σ] (visited : List σ)
 theorem checkCertificateFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
     (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
     m.checkCertificateFastChunked visited css = m.checkCertificateFast visited := by
-  show (Std.HashSet.ofList visited).contains m.init &&
+  show ((Std.HashSet.ofList visited).contains m.init &&
       css.all (fun c => c.all fun s => m.invariantsHold s &&
-        m.inputs.all fun i => (m.step s i).all (Std.HashSet.contains ·)) =
-    (Std.HashSet.ofList visited).contains m.init && visited.all m.invariantsHold &&
-      visited.all fun s => m.inputs.all fun i => (m.step s i).all (Std.HashSet.contains ·)
+        m.inputs.all fun i => (m.step s i).all (fun x => (Std.HashSet.ofList visited).contains x))) =
+    ((Std.HashSet.ofList visited).contains m.init && visited.all m.invariantsHold &&
+      visited.all fun s => m.inputs.all fun i =>
+        (m.step s i).all (fun x => (Std.HashSet.ofList visited).contains x))
   rw [← par_all_flatten, hcss, par_all_and, Bool.and_assoc]
 
 /-- `checkCertificateFast` over parallel chunks (one shared visited hash
@@ -2047,63 +2102,6 @@ def settleDistancesPar [BEq σ] [Hashable σ] (visited : List σ) : List (σ × 
     if !changed then break
   return dist
 
-/-- One ranked state's obligations in `checkLiveCertFast` (the body of
-`checkLiveCertWith`'s first `all`), with the rank/kind lookups as maps. -/
-def liveCertElemOk [BEq σ] [Hashable σ] (rm : Std.HashMap σ (List Nat))
-    (km : Std.HashMap (List Nat) CertKind) (l : Liveness σ) (s : σ) : Bool :=
-  match rm[s]? with
-  | none => false
-  | some v => m.certStateOk (fun p => km[p]?) s v &&
-      m.certEdgesOk (fun s => rm[s]?) (fun p => km[p]?) l s v
-
-/-- The chunked liveness-certificate check over explicit chunkings of the
-ranked states and of `visited`. -/
-def checkLiveCertFastChunked [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
-    (c : LiveCert σ) (cssWs cssVis : List (List σ)) : Bool :=
-  let rm := assocMap c.rank
-  let km := assocMap c.kinds
-  cssWs.all (fun chunk => chunk.all (m.liveCertElemOk rm km l)) &&
-  (match l.trigger with
-   | none => m.certTrigOk (fun s => rm[s]?) l visited
-   | some f => cssVis.all (fun chunk => chunk.all fun s => !f s || l.goal s || (rm[s]?).isSome))
-
-theorem checkLiveCertFastChunked_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ]
-    (visited : List σ) (l : Liveness σ) (c : LiveCert σ)
-    (cssWs cssVis : List (List σ))
-    (hWs : cssWs.flatten = c.rank.map (·.1)) (hVis : cssVis.flatten = visited) :
-    m.checkLiveCertFastChunked visited l c cssWs cssVis =
-      m.checkLiveCertFast visited l c := by
-  show cssWs.all (fun chunk => chunk.all (m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l)) &&
-      (match l.trigger with
-       | none => m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
-       | some f => cssVis.all (fun chunk => chunk.all fun s =>
-           !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)) =
-    (c.rank.map (·.1)).all (fun s => m.liveCertElemOk (assocMap c.rank) (assocMap c.kinds) l s) &&
-      m.certTrigOk (fun s => (assocMap c.rank)[s]?) l visited
-  rw [← par_all_flatten, hWs]
-  congr 1
-  cases hl : l.trigger with
-  | none => rfl
-  | some f =>
-    show cssVis.all (fun chunk => chunk.all fun s =>
-        !f s || l.goal s || ((assocMap c.rank)[s]?).isSome) =
-      visited.all (fun s => !f s || l.goal s || ((assocMap c.rank)[s]?).isSome)
-    rw [← par_all_flatten, hVis]
-
-/-- `checkLiveCertFast` over parallel chunks (shared rank/kind maps, built
-once and read by every worker). -/
-def checkLiveCertFastPar [BEq σ] [Hashable σ] (visited : List σ) (l : Liveness σ)
-    (c : LiveCert σ) : Bool :=
-  if parWorkers ≤ 1 then m.checkLiveCertFast visited l c
-  else
-    let rm := assocMap c.rank
-    let km := assocMap c.kinds
-    parAllTasks (m.liveCertElemOk rm km l) (parChunksFor (c.rank.map (·.1))) &&
-    (match l.trigger with
-     | none => m.certTrigOk (fun s => rm[s]?) l visited
-     | some f => parAllTasks (fun s => !f s || l.goal s || (rm[s]?).isSome)
-         (parChunksFor visited))
-
 /-- Breadth-first search, expanded one frontier level at a time with the
 level's states split into parallel chunks. Workers read the level's
 visited snapshot (shared, never copied) and emit each state's successors
@@ -2169,6 +2167,12 @@ def bfsPar [BEq σ] [Hashable σ] : Result σ ι := Id.run do
     frontier := nextArr.toList
   return { visited, visitedList := order.toList, transitions, failure, parent }
 
+\n/-- Check `m` (named `name`): search, re-check the visited set's
+certificate, then the no-stuck-states ranking. The re-checks use the
+hash-set/hash-map versions (`checkCertificateFast`,
+`checkSettleCertificateFast`), equal to the list versions under a lawful
+hash, so they are not quadratic in the number of states. Bounded model:
+the result is about runs on `inputs` only. -/
 def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome := Id.run do
   let r := m.bfsPar
   let bounded := "bounded model: inputs from the machine's list only"
