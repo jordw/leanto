@@ -27,10 +27,26 @@ structure St where
   cells : List Nat
   deriving Repr, BEq, Hashable, EncodeJson, DecodeJson
 
+/-- Structural equality on states is lawful (the derived `BEq` compares the
+cell lists), and decidable equality is structural. -/
+instance : LawfulBEq St where
+  eq_of_beq h := by
+    rename_i a b
+    cases a; cases b
+    rename_i x y
+    have hxy : x = y := LawfulBEq.eq_of_beq h
+    simp [hxy]
+  rfl := by
+    intro a
+    cases a
+    rename_i x
+    show (x == x) = true
+    exact beq_iff_eq.mpr rfl
+
 inductive In where
   | enter (i : Nat)
   | leave (i : Nat)
-  deriving Repr, BEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 def workers : Nat := 5
 
@@ -135,22 +151,6 @@ The unrestricted `Machine.IsSymmetry canon` is false, and
 all, so the simulation obligation cannot hold for the pair `canon` itself
 relates. Restricting to well-formed states is what makes the statement
 true; no machine or output changes. -/
-
-/-- Structural equality on states is lawful (the derived `BEq` compares the
-cell lists), and decidable equality is structural. -/
-instance : LawfulBEq St where
-  eq_of_beq h := by
-    rename_i a b
-    cases a; cases b
-    rename_i x y
-    have hxy : x = y := LawfulBEq.eq_of_beq h
-    simp [hxy]
-  rfl := by
-    intro a
-    cases a
-    rename_i x
-    show (x == x) = true
-    exact beq_iff_eq.mpr rfl
 
 instance : DecidableEq St := fun a b =>
   decidable_of_iff (a.cells = b.cells)

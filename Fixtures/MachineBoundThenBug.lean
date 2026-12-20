@@ -25,7 +25,7 @@ open Leanto
 inductive In where
   | inc
   | stall
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 /-- As `MachineClampedBug.step`. -/
 @[leanto] def step (s : Nat) (i : In) : Option Nat :=

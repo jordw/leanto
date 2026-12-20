@@ -22,14 +22,14 @@ structure St where
   a : Bool
   b : Bool
   done : Bool
-  deriving Repr, BEq, Hashable, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, Hashable, EncodeJson, DecodeJson
 
 inductive In where
   | ta
   | tb
   | f1
   | f2
-  deriving Repr, BEq, DecidableEq, EncodeJson, DecodeJson
+  deriving Repr, DecidableEq, EncodeJson, DecodeJson
 
 def step (s : St) (i : In) : Option St :=
   match i with
