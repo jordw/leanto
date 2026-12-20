@@ -716,6 +716,33 @@ def IsSymmetryOn.withProvedSymmetry {Good : σ → Prop} {c : σ → σ}
   good_init := S.good_init
   good_step := S.good_step
 
+/-- Transport an `IsSymmetryOn` across two canonical-choice
+functions that agree on `Good` states: only `canon_rel` and
+`canon_eq` mention the choice function, and both follow from the
+agreement (related states are `Good` by `good_rel`). This is how a
+machine whose search uses a cheaper-but-equal-on-`Good` `canon`
+(e.g. a fingerprint-first fold) reuses a proof written for the
+direct one. -/
+def IsSymmetryOn.of_canon_eq_on_good {Good : σ → Prop} {c₁ c₂ : σ → σ}
+    (S : m.IsSymmetryOn Good c₁) (heq : ∀ s, Good s → c₂ s = c₁ s) :
+    m.IsSymmetryOn Good c₂ where
+  rel := S.rel
+  good_rel := S.good_rel
+  rel_symm := S.rel_symm
+  canon_rel := by
+    intro s hs
+    rw [heq s hs]
+    exact S.canon_rel hs
+  canon_eq := by
+    intro s t hr
+    rw [heq s (S.good_rel hr).1, heq t (S.good_rel hr).2]
+    exact S.canon_eq hr
+  inv_iff := S.inv_iff
+  settled_eq := S.settled_eq
+  sim := S.sim
+  good_init := S.good_init
+  good_step := S.good_step
+
 /-- Every reachable state is `Good`. -/
 theorem reachable_good_on {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) :
     ∀ {s : σ}, m.Reachable s → Good s := by

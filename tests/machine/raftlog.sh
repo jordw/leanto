@@ -22,7 +22,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 if leanto --root .. check Examples.RaftLogMachine > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { bad "exit $code, want 0 (the mutant fails grantRequiresUpToDate as expected)"; cat "$d/cli.txt" "$d/cli.err"; }
 grep -q 'raftLog: OK' "$d/cli.txt" || bad "raftLog did not pass"
-grep -q 'symmetry proved: Examples.RaftLogSymmetry.raftLog_isSymmetryOn' "$d/cli.txt" || bad "raftLog did not skip its audit via the proved symmetry"
+grep -q 'symmetry proved: Examples.RaftLogSymmetry.raftLog_isSymmetryOnFast' "$d/cli.txt" || bad "raftLog did not skip its audit via the proved symmetry"
 grep -q 'raftLogNoUpToDate: FAIL invariant "grantRequiresUpToDate"' "$d/cli.txt" || bad "the mutant did not fail grantRequiresUpToDate"
 grep -q 'raftLogNoUpToDate: mutant of Examples.RaftLogMachine.raftLog: FAILS as expected' "$d/cli.txt" || bad "mutant verdict missing"
 grep -q 'trace lifted to a run of the unreduced machine and re-checked' "$d/cli.txt" || bad "the mutant's trace was not lifted"

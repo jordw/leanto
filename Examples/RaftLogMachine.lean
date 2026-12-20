@@ -88,8 +88,8 @@ hash-based one `leanto check` re-checks (`checkCertificateFast`), and
 a list-based `certifiedBy` proof would be quadratic in the visited
 set. The theorems `Machine.invariant_of_certifiedBy` would need a
 proved `IsSymmetry`, which the run-time `symAudit` stands in for.
-(In `Examples.RaftLogSymmetry`, `raftLog_isSymmetryOn` now proves
-that symmetry, and `raftLog` names it in `provedSymmetry`: `leanto
+(In `Examples.RaftLogSymmetry`, `raftLog_isSymmetryOnFast` now proves
+that symmetry for the fingerprint-first `canonLogFast`, and `raftLog` names it in `provedSymmetry`: `leanto
 check` validates the theorem and skips the runtime audit for this
 machine, printing `symmetry proved: …`.)
 -/
@@ -552,6 +552,60 @@ def canonLog (gs : List (List Nat)) (s : St) : St :=
             !(x == b) && decide (keyLog x < keyLog b))
       then x else b) c)
 
+/-- The renamed nodes of `mapStLog π s`, exactly as `mapStLog` builds
+them (factored out so the fingerprint below is definitionally the
+`nodesHash` `mkSt` computes over them). -/
+def mappedNodesLog (π : List Nat) (s : St) : List CNode :=
+  let total := s.nodes.length
+  let fresh := (List.range total).map fun i => cnodeInitLog i ((List.range total).filter (· != i))
+  (List.range total).map fun j =>
+    mapNodeLog π (s.nodes.getD (preLog π j) (fresh.getD j (cnodeInitLog j [])))
+
+/-- The `nodesHash` fingerprint of the permuted image, without
+building the image state: `mkSt`'s fold over the renamed nodes. -/
+def fpNodesLog (π : List Nat) (s : St) : UInt64 :=
+  ((mappedNodesLog π s).zipIdx).foldl (fun h p => h + mixHash (hash p.2) (hash p.1)) 0
+
+/-- The `sentHash` fingerprint of the permuted image, without
+sorting it: the same sum over the renamed packets in their
+original order (addition is order-insensitive, and on a
+well-formed state the renamed packets are duplicate-free, so this
+is the sum `mkSt` computes over the sorted list — proved in
+`Examples.RaftLogSymmetry`). -/
+def fpSentLog (π : List Nat) (s : St) : UInt64 :=
+  (s.sent.map (mapPacketLog π)).foldl (fun h p => h + hash p) 0
+
+/-- The fingerprint pair of a permuted image. -/
+def fpPairLog (π : List Nat) (s : St) : UInt64 × UInt64 :=
+  (fpNodesLog π s, fpSentLog π s)
+
+/-- Lexicographic `<` on fingerprint pairs, the order `canonLog`'s
+fold compares by first. -/
+def fpLtLog (a b : UInt64 × UInt64) : Bool :=
+  a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
+
+/-- One fold step of `canonLogFast`: a candidate permutation whose
+fingerprint loses outright is skipped without building its image;
+only a fingerprint winner (or a fingerprint tie, where the
+`keyLog` tie-break decides) is built. -/
+def canonStepLogFast (s : St) (acc : (UInt64 × UInt64) × St) (π : List Nat) :
+    (UInt64 × UInt64) × St :=
+  let fp := fpPairLog π s
+  if fpLtLog fp acc.1 then (fp, mapStLog π s)
+  else if fp.1 == acc.1.1 && fp.2 == acc.1.2 then
+    let img := mapStLog π s
+    if !(img == acc.2) && decide (keyLog img < keyLog acc.2) then (fp, img) else acc
+  else acc
+
+/-- `canonLog` by fingerprint first: the same least image (proved
+in `Examples.RaftLogSymmetry` on well-formed states), but only
+fingerprint-winning images are built. -/
+def canonLogFast (gs : List (List Nat)) (s : St) : St :=
+  match gs with
+  | [] => s
+  | π0 :: rest =>
+    (rest.foldl (canonStepLogFast s) ((fpPairLog π0 s), mapStLog π0 s)).2
+
 /-! ## The mutant: voting without the up-to-date log check -/
 
 /-- `onRequestVote` without the up-to-date condition: a voter grants to
@@ -591,7 +645,7 @@ def machineLog (cfg : Cfg) (stepFn : Node → Event → Node × List Packet)
     inputs := inputsLog cfg
     invariants := invariantsLog cfg
     settled := fun s => s.timeouts == cfg.timeouts
-    canon := if reduce then some (canonLog gs) else none
+    canon := if reduce then some (canonLogFast gs) else none
     symAudit := if reduce then gs.map fun π => ⟨mapStLog π, mapEvLog π⟩ else [] }
 
 /-- The lane bounds: 3 nodes, 2 timeouts, 1 request, no dedicated
@@ -608,7 +662,7 @@ permutation. Every invariant of `invariantsLog` must hold; see the
 module doc for the bounds. -/
 @[leanto_machine] def raftLog : Machine St Ev :=
   { machineLog cfgLog Examples.Raft.step true with
-    provedSymmetry := some "Examples.RaftLogSymmetry.raftLog_isSymmetryOn" }
+    provedSymmetry := some "Examples.RaftLogSymmetry.raftLog_isSymmetryOnFast" }
 
 /-- `raftLog` without the reduction, at the same bounds (for the
 cross-check against the explorer and the reduced state count). -/
