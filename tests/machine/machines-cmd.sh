@@ -29,7 +29,7 @@ cp "$root/lean-toolchain" "$proj/lean-toolchain"
   || { bad "Lean evaluation of the fixtures failed"; cat "$d/lean.err"; exit 1; }
 
 section() { # section marker file: lines after the marker, up to the next marker/verdict
-  awk -v m="$1" 'found && /^== .* ==$/ {exit} found {print} $0 == m {found=1}' "$2"
+  awk -v m="$1" 'found && /^== .* ==$/ {exit} found && /^verdict / {exit} found {print} $0 == m {found=1}' "$2"
 }
 contains_section() { # cli-file key
   local want

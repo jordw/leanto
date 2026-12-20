@@ -432,7 +432,7 @@ commute with the step. Counterexamples are lifted to real runs and replayed;
 `fair`/`live` are refused with `canon`. Paxos: only nodes that never propose
 are interchangeable (ballots order by node id): `Examples/PaxosSymmetric.lean`.
 
-**The machines convention.** Put a model's machines in `<Model>/Machine.lean`
+**The machines convention** (a stable part of 0.9). Put a model's machines in `<Model>/Machine.lean`
 beside its `Api.lean`, or one combining models in `Machines/<Name>/Machine.lean`,
 and `leanto machines check` discovers them (no hand-written entry per machine):
 
