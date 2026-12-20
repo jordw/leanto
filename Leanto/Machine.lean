@@ -65,7 +65,14 @@ each reachable state a distance; `Machine.checkSettleCertificate` checks
 that ranking (a settled state, or an input stepping to a strictly smaller
 distance), and `Machine.settled_of_certificates` proves reachability of a
 settled state from the two certificates. A state with no ranking is
-reported with the shortest trace reaching it. Fairness is not modelled.
+reported with the shortest trace reaching it.
+
+Liveness (`live`, under weak `fair` and strong `strong` fairness) is checked
+by a search too, and a pass has a certificate: `Machine.liveCertified` is
+discharged by `native_decide` like the safety one, and
+`Machine.live_of_certified` says every fair run of the bounded model
+satisfies the property (definitions and proof: "Fair runs, and a
+certificate for a liveness pass" below).
 
 The step function is an ordinary Lean function: keep it (and the state and
 input types) in leanto's provable subset — no loops, no generics, no

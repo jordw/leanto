@@ -33,9 +33,11 @@ per input). A run is weakly fair for `A` unless some `A` input is enabled
 in every state from some point on and none is ever taken. No `fair` list:
 every run counts. Enabled means `step s i ≠ none` for some `i` in `A`.
 
-Strong fairness (`SF`) is not in the prototype; it needs the SCC search to
-recurse (below). WF does not help a family enabled only intermittently
-(a lock re-taken in between): the lasso is reported, not assumed away.
+Strong fairness is declared the same way in `strong : List (FairAction ι)`
+(TLA+ `SF`): a run is strongly fair for `A` if `A` enabled infinitely often
+means `A` taken infinitely often. WF does not help a family enabled only
+intermittently (a lock re-taken in between): the lasso is reported, not
+assumed away; list it in `strong` instead.
 
 ## Algorithm on the finite graph
 
@@ -61,9 +63,17 @@ On the visited states of the completed, invariant- and settled-clean search
    closes, every family is disabled somewhere on it or taken on it, a
    stop has no enabled input. An internal error is reported if not.
 
-Cost: linear in the graph times the families. For `SF(A)`, a
-component with `A` enabled somewhere but no internal `A` edge is not
-discarded: delete the `A`-enabled states and recurse (Emerson–Lei).
+Cost: linear in the graph times the families, times the number of strong
+families (the recursion below). For `SF(A)`, a component with `A` enabled
+somewhere but no internal `A` edge is not discarded: delete the
+`A`-enabled states, take the strongly connected components of the rest and
+treat each as `C` (Emerson–Lei; `LiveGraph.decompose`). A weak family
+enabled at every state of `C` and taken by no internal edge discards `C`
+whole (nothing inside is weakly fair either). A component that survives
+has, for each strong family, an internal edge taking it or no state
+enabling it, so a closed walk through all of it is fair. A family is cut at
+most once on a path (afterwards it is enabled nowhere), so the recursion is
+at most `strong.length + 1` deep.
 
 ## Bounds: exactly how states at the bound are treated
 
@@ -112,28 +122,38 @@ stops). `triggerAt` is the stem index where the trigger holds. The text
 before it names the property, the fairness assumed and the sizes. It is
 not yet a `leanto replay` shape.
 
-## Can `native_decide` check a pass?
+## The certificate for a pass
 
-Yes for weak fairness, by a ranking certificate in the style of
-`checkSettleCertificate` (WF1 rule): a rank `r : state → Nat` for every
-`R`-state reachable (inside `R`) from a trigger state, and per rank `k` a
-family `h k`, such that for every such state `s` of rank `k`:
+Implemented (`Machine.liveCertified`, `live_sound`, `live_of_certified`).
+The search emits, per property, the `¬goal` states reachable inside `¬goal`
+from a trigger state, each with a *rank vector*, and a kind per vector
+prefix: a path in the decomposition tree above. `checkLiveCert` checks, per
+state: not a stop; every proper prefix of its vector is a strong cut
+(`sf c`); its own node is `trivial`, a weak family enabled at the state
+(`wf c`) or a strong family enabled at the state (`sf c`; these are the
+cut-off states). Per edge to a non-goal state: the target is ranked, its
+vector is lower at the first index where the two differ, and no node common
+to both is `trivial` or names a family the edge's input is in. Every
+reachable trigger state outside `goal` is ranked.
 
-1. `s` has an enabled input (not a stop);
-2. every edge `s → s'` has `s' ∉ R` (goal reached) or `r s' ≤ k`;
-3. `h k` is enabled at `s`, and every edge of `s` taking `h k` has
-   `s' ∉ R` or `r s' < k`.
+`live_sound` proves that acceptance implies `Holds` for every fair run,
+`Fair` being weak fairness of every `fair` family and strong fairness of
+every `strong` one, over runs `Nat → σ` with the input taken at each
+position (`Run`, `IsRun`: inputs from the list only, a stutter only where
+no input is enabled; `FiniteRun.toRun` is the finite run that ends in a
+stop). The proof descends the tree: at a node the run is either at the
+node's own (cut-off) states infinitely often, which contradicts the node's
+family (a weak one enabled throughout and never taken, a strong one enabled
+infinitely often and never taken), or it eventually stays in one child,
+whose index cannot rise. With no strong family every vector has length 1
+and this is the WF1 ranking sketched earlier: the SCC index plus the family
+the component fails.
 
-Then a run avoiding `Q` has non-increasing rank, so from some point it stays
-at one rank `k`, where `h k` is enabled throughout and never taken (taking
-it lowers the rank): not weakly fair. The soundness theorem is that
-argument, with fair runs defined as functions `Nat → σ`. The search
-produces the certificate: `r` is the reverse topological index of the SCC,
-`h` the family the SCC fails (enabled throughout, never taken inside), so
-completeness for WF is exactly step 3 of the algorithm. Like the settle
-certificate it is then `native_decide`d, trusting the compiler, no more.
-`SF` needs a nested ranking (one per Emerson–Lei level). Not implemented:
-the prototype's passes say "no certificate".
+What stays trusted: the search itself (it only proposes), `native_decide`
+(the compiler), and the model: bounded inputs, stuttering only at stops.
+The pass line of `leanto check` says the certificate was re-checked (the
+hash-map version, equal to the list version the theorem is about:
+`checkLiveCertFast_eq`).
 
 ## Prototype (this branch)
 
@@ -142,6 +162,9 @@ run by `check` after the safety and settled checks. `Fixtures/MachineMutex.lean`
 (turn mutex: no fairness fails, WF of both `go`s passes, WF of `go0` alone
 fails with `go0` disabled on the cycle); `tests/machine/live.sh` compares
 `leanto check` with Lean's own output; in `tests/lanes/checks.sh`.
+`Fixtures/MachineMutexCert.lean` proves the pass. Strong fairness:
+`Fixtures/MachineStrong.lean` (families enabled only intermittently: WF
+fails, SF holds), `Fixtures/MachineStrongCert.lean`, `tests/machine/strong.sh`.
 
 ## Open questions for the owner
 
