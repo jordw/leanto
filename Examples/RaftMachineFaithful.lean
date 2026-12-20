@@ -6,42 +6,41 @@ import Examples.CanonSim
 
 What is proved here about `Examples.RaftMachine` and what is not.
 
-Proved (no `sorry`, core Lean only):
+Proved (no `sorry`, no `native_decide`; core Lean only):
 
-* `stepSt_isSome_iff`, `stepSt_of_enabled`: an input is enabled at a
-  canonical state exactly when the explorer lists it at `toExplore` of that
-  state, and then the machine's step is `ofExplore` of the explorer's own
-  `step` on that state (plus the ghost `lapses`);
-* `toExplore_ofExplore_beq_of_nodes`: `toExplore (ofExplore s) == s` under
-  the explorer's `BEq`, given duplicate-free `sent` and `elections` with the
-  maintained hash sum, and that the reconstructed nodes are `==` to `s`'s
-  (everything but the nodes is proved; `canonElections_eq_of_mem_iff` and
-  the sorted-canonical-form lemmas of `Examples.CanonSim` are what make the
-  `sent`/`elections` halves work);
-* `reachable_iff`: if at every explorer-reachable state the machine's step
-  is `ofExplore` of the explorer's step and enabledness agrees
-  (`Faithful`), the machine's reachable states are exactly `ofExplore` of
-  the explorer's.
+* (a) `explReach_wf`, `toExplore_ofExplore_beq_of_reach`: every state the
+  explorer reaches is well-formed (`WF`: `sent`/`elections` without
+  duplicates, `sentHash`/`nodesHash` the sums they are maintained as, node
+  shape and per-peer maps keyed by exactly the peers, packet bounds; by
+  induction over the explorer's step, `init_wf`, `apply_wf`), and for a
+  well-formed `s`, `toExplore (ofExplore s) == s` under the explorer's
+  own `BEq` (the nodes via `peerMap_mapOfPeers`, on top of the
+  lookup-after-insert lemmas for `Leanto.Map` in `Leanto/Small/Lib.lean`);
+* (a) `ofExplore_congr`: `s == t → ofExplore s l = ofExplore t l` for
+  states with duplicate-free `sent` and `elections` (uses that
+  `packetKey` is injective, `packetKey_inj`, so sorting by it and
+  deduplicating gives one list per set of packets);
+* (b) `stepSt_isSome_iff`, `stepSt_of_enabled`, `stepSt_ofExplore`: an
+  input is enabled at a canonical state exactly when the explorer lists
+  it at `toExplore` of it, and then the machine's step is `ofExplore` of
+  the explorer's own `step` on the original `s` (plus the ghost
+  `lapses`), by `step_congr`: the protocol reads the per-peer maps only
+  through `getD` and writes them only through `insert`, so `NodeRel`
+  (equal at every key) is preserved by `Raft.step`;
+* (c) `reachable_iff`, `faithful_of_residual`, `electionSafe_ofExplore`:
+  given `Residual`, the machine's reachable states are exactly
+  `ofExplore` of the explorer's reachable states, and the one invariant
+  with an explorer counterpart, election safety, agrees.
 
 Not proved, only checked (`tests/machine/canon.sh`, on every reachable
-state): the nodes. Blocked on
+state): the three fields of `Residual`:
 
-1. `nodeOfC (cnodeOf n) == n`, i.e. `peerMap n (mapOfPeers n.peers
-   (peerMap n m)) = peerMap n m` for the AVL maps: needs lookup-after-insert
-   lemmas for `Leanto.Map` (`Leanto/Small/Lib.lean` has only key-membership
-   and sortedness lemmas), and that `peerMap` reads only `get?`;
-2. the step congruence (`Examples.Raft.step` run on the rebuilt maps gives
-   `peerMap`-equal nodes): needs a proof that the protocol reads the
-   per-peer maps only through `get?`/`getD` and writes them only through
-   `insert`;
-3. well-formedness of reachable explorer states (`sentHash`/`nodesHash`
-   the sums they are maintained as, `sent`/`elections` duplicate-free):
-   proved for Paxos (`explReach_wf`), the same bookkeeping for Raft's
-   `setNode` (with its `elections` ghost) is not done here;
-4. `packetKey` injectivity (the Raft `msgKey` has a variable-length
-   `flatMap` of entries in the middle of the key), needed for
-   `ofExplore` respecting `==`;
-5. `hlapse`/`henabled`/`hin` as for Paxos.
+* `hin`: the machine's input list covers every event the explorer lists;
+* `henabled`: the machine enables exactly the explorer's events at the
+  reconstructed state;
+* `hlapse`: no step of `Examples.Raft.step` breaks a transition spec, so
+  the ghost `lapses` stay empty (the `transitionSpecsHold` invariant the
+  `native_decide` certificate establishes).
 -/
 
 namespace Examples.RaftMachine
@@ -1848,6 +1847,98 @@ theorem step_congr {s t : State} (hlen : s.nodes.size = t.nodes.size)
       exact ofExplore_eq_of h.2.2.2.2.2.2.2 h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1
         h.2.2.2.2.2.1 h.2.2.2.2.2.2.1 l
 
+/-! ## The machine's step is the explorer's step on the original state -/
+
+theorem stepSt_ofExplore (s : State) (hs : WF s) (e : Ev)
+    (hen : e ∈ events cfg (toExplore (ofExplore s))) :
+    ∃ l, stepSt (ofExplore s) e =
+      some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l) := by
+  obtain ⟨l, hl⟩ := stepSt_of_enabled (ofExplore s) e hen
+  refine ⟨l, hl.trans ?_⟩
+  congr 1
+  apply step_congr
+  · simp [toExplore, ofExplore, mkSt]
+  · intro i a b ha hb
+    have hab : a = nodeOfC (cnodeOf b) := by
+      have h1 : (toExplore (ofExplore s)).nodes.toList[i]? = some a := by
+        rw [Array.getElem?_toList]; exact ha
+      have h2 : s.nodes.toList[i]? = some b := by
+        rw [Array.getElem?_toList]; exact hb
+      simp only [toExplore, ofExplore, mkSt, Array.toArray_toList, List.map_map, List.getElem?_map,
+        h2, Option.map_some] at h1
+      exact (Option.some.inj h1).symm
+    obtain ⟨-, -, hbWF⟩ := hs.nodesWF i b hb
+    have hnd : b.peers.Nodup := peers_nodup_of_wf hs
+      (List.mem_iff_getElem?.2 ⟨i, by rw [Array.getElem?_toList]; exact hb⟩)
+    rw [hab]
+    refine ⟨?_, NodeWF_rebuilt hbWF, hbWF, ?_⟩
+    · exact rel_rebuilt hbWF hnd
+    · exact cnodeOf_rebuilt hnd
+  · intro x; exact canonPackets_mem
+  · intro x; exact canonElections_mem
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+
+/-- What `Faithful` still needs once the step congruence above is used: the
+three facts that are about the protocol or the explorer's `events` loop, and
+so are only checked (`tests/machine/canon.sh`), not proved here:
+
+* `hin`: the machine's input list covers every event the explorer lists
+  (the alphabet is complete for the bounds);
+* `henabled`: the machine's step is enabled at `toExplore (ofExplore s)`
+  exactly on the explorer's events at `s`;
+* `hlapse`: no step of `Examples.Raft.step` breaks a transition spec, so
+  the ghost `lapses` stay empty. -/
+structure Residual : Prop where
+  hin : ∀ s, ExplReach s → ∀ e ∈ events cfg s, e ∈ raftElection.inputs
+  henabled : ∀ s, ExplReach s → ∀ e,
+    e ∈ events cfg (toExplore (ofExplore s)) ↔ e ∈ events cfg s
+  hlapse : ∀ s, ExplReach s → ∀ e ∈ events cfg s, ∀ l,
+    stepSt (ofExplore s) e = some (ofExplore (Examples.Explore.Raft.step Examples.Raft.step s e) l) →
+      l = []
+
+/-- The one invariant with an explorer counterpart agrees on every state. -/
+theorem electionSafe_ofExplore (s : State) : electionSafe (ofExplore s) = electionSafety s := by
+  have hm : ∀ x, x ∈ canonElections s.elections ↔ x ∈ s.elections := fun x => canonElections_mem
+  have hall : ∀ (a : Nat × Nat), (canonElections s.elections).all (fun b => a.1 != b.1 || a.2 == b.2) =
+      s.elections.all (fun b => a.1 != b.1 || a.2 == b.2) := by
+    intro a
+    by_cases h1 : (canonElections s.elections).all (fun b => a.1 != b.1 || a.2 == b.2) = true
+    · have h2 : s.elections.all (fun b => a.1 != b.1 || a.2 == b.2) = true := by
+        rw [List.all_eq_true] at h1 ⊢
+        exact fun b hb => h1 b ((hm b).2 hb)
+      rw [h1, h2]
+    · have h2 : ¬ s.elections.all (fun b => a.1 != b.1 || a.2 == b.2) = true := by
+        rw [List.all_eq_true] at h1 ⊢
+        intro hs2
+        apply h1
+        intro b hb
+        exact hs2 b ((hm b).1 hb)
+      simp [h1, h2]
+  show (canonElections s.elections).all
+      (fun a => (canonElections s.elections).all (fun b => a.1 != b.1 || a.2 == b.2)) =
+    s.elections.all (fun a => s.elections.all (fun b => a.1 != b.1 || a.2 == b.2))
+  by_cases h1 : (canonElections s.elections).all
+      (fun a => (canonElections s.elections).all (fun b => a.1 != b.1 || a.2 == b.2)) = true
+  · have h2 : s.elections.all (fun a => s.elections.all (fun b => a.1 != b.1 || a.2 == b.2)) =
+        true := by
+      rw [List.all_eq_true] at h1 ⊢
+      intro a ha
+      rw [← hall a]
+      exact h1 a ((hm a).2 ha)
+    rw [h1, h2]
+  · have h2 : ¬ s.elections.all (fun a => s.elections.all (fun b => a.1 != b.1 || a.2 == b.2)) =
+        true := by
+      rw [List.all_eq_true] at h1 ⊢
+      intro hs2
+      apply h1
+      intro a ha
+      rw [hall a]
+      exact hs2 a ((hm a).1 ha)
+    simp [h1, h2]
+
 /-- The machine simulates the explorer's model: the three one-step
 facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
 structure Faithful : Prop where
@@ -1860,5 +1951,14 @@ structure Faithful : Prop where
 theorem reachable_iff (h : Faithful) (m : St) :
     raftElection.Reachable m ↔ ∃ s, ExplReach s ∧ ofExplore s = m :=
   Examples.CanonSim.reachable_iff _ _ _ raftElection ofExplore rfl h.hin h.hfwd h.hback m
+
+theorem faithful_of_residual (r : Residual) : Faithful where
+  hin := r.hin
+  hfwd s hs e he := by
+    obtain ⟨l, hl⟩ := stepSt_ofExplore s (explReach_wf hs) e ((r.henabled s hs e).2 he)
+    rw [show l = [] from r.hlapse s hs e he l hl] at hl
+    exact hl
+  hback s hs e _ hsome := (r.henabled s hs e).1 ((stepSt_isSome_iff _ e).1 hsome)
+
 
 end Examples.RaftMachine
