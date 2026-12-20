@@ -405,7 +405,8 @@ with the shortest counterexample trace. `leanto check` always runs both
 parts over the named modules — the machines, then the Spec↔Proof check —
 and exits 1 if either fails; a module with machines but no specs is not a
 spec failure. Every machine result is about the **bounded model**: only
-inputs from the machine's own list, never inputs outside it.
+inputs from the machine's own list, never inputs outside it. A machine's
+`atBound` marks states that exist only because of a bound (e.g. a clamped counter's self-loop): a liveness lasso wholly there prints `INCONCLUSIVE (bound)` and `leanto check` exits 3.
 
 To keep a per-machine result as a theorem, discharge the certificate once:
 

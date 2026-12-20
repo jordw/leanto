@@ -27,7 +27,8 @@ def usage : String :=
                                                   and every @[leanto_machine] in the named modules runs
                                                   (Leanto.Machine: BFS over the bounded model, certificates
                                                   re-checked); both parts always run, exit 1 if either fails
-                                                  (a failing machine prints the shortest trace)
+                                                  (a failing machine prints the shortest trace), exit 3 if a
+                                                  machine is INCONCLUSIVE (bound), exit 2 on usage errors
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
@@ -447,21 +448,26 @@ unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.S
 
 /-- Run every `@[leanto_machine]` declared in `mods`, in the already
 imported `env`: `(machineModules, code)` — the named modules declaring a
-machine, and 1 if any machine failed. Each machine's entry runs the
-compiled search and re-checks both certificates before reporting
+machine, and 1 if any machine failed, else 3 if any was inconclusive at
+the bound (`INCONCLUSIVE (bound)`; 2 is already this command's
+usage-error code), else 0. Each machine's entry runs the compiled
+search and re-checks both certificates before reporting
 (Leanto.Machine). A found machine never skips the spec check: `checkCmd`
 runs both. -/
 unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name × UInt32) := do
   let decls := (Leanto.machineDecls env).filter fun d => mods.any (·.isPrefixOf d)
-  let mut code : UInt32 := 0
+  let mut failed := false
+  let mut inconclusive := false
   for d in decls do
     match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
     | .ok e =>
       let o := e.run ()
       IO.print o.text
-      if !o.ok then code := 1
-    | .error err => IO.eprintln s!"leanto check: {d}: {err}"; code := 1
-  return (mods.filter fun m => decls.any (m.isPrefixOf ·), code)
+      if !o.ok && !o.inconclusive then failed := true
+      if o.inconclusive then inconclusive := true
+    | .error err => IO.eprintln s!"leanto check: {d}: {err}"; failed := true
+  return (mods.filter fun m => decls.any (m.isPrefixOf ·),
+    if failed then 1 else if inconclusive then 3 else 0)
 
 /-- An axiom `native_decide` introduces. Checked on this toolchain (Lean
 4.36) by `#print axioms` on a `native_decide` theorem: it adds a
@@ -501,7 +507,8 @@ unsafe def checkSpecsIn (mods : Array Name) (env : Environment) (machineMods : A
 in the named modules, then the Spec↔Proof check over the same arguments
 — both, always (a machine under e.g. `Specs/` must never silently stop
 the spec check), importing the modules once at the spec check's trust
-level. Exit 1 if either part fails. -/
+level. Exit 1 if either part fails, else 3 if a machine was
+inconclusive at the bound; 2 is reserved for usage errors. -/
 unsafe def checkCmd (args : List String) : IO UInt32 := do
   if args.isEmpty then IO.eprintln usage; return 2
   let root? ← rootRef.get
@@ -512,7 +519,8 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let (machineMods, machineCode) ← runMachines mods env
   let specCode ← checkSpecsIn mods env machineMods
-  return max machineCode specCode
+  -- a failure (1) outranks inconclusive (3); usage errors exit 2 before this
+  return if machineCode == 1 || specCode == 1 then 1 else max machineCode specCode
 
 unsafe def summary (args : List String) : IO UInt32 := do
   let some (env, r) ← specReport args | return 2
