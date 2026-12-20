@@ -170,7 +170,13 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
     let oEx ← o.pathExists
     if cEx && (← muchOlderThan 10 c olean) then
       return some s!"compiled object {c} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
-    if oEx && (!cEx || !(← olderThan o c)) then
+    -- the `.c.o.export` is used only when it is not older than its `.c`
+    -- (never stat a missing object: `&&` with a `←` operand hoists it)
+    let mut useObj := false
+    if oEx then
+      if cEx then useObj := !(← olderThan o c)
+      else useObj := true
+    if useObj then
       if !cEx && (← muchOlderThan 10 o olean) then
         return some s!"compiled object {o} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
       key := key ++ (← stamp o); parts := parts.push (o, none)
