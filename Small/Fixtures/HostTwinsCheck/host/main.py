@@ -6,8 +6,8 @@ from genpy.small.fixtures.host_twins import (
     advance,
     begin,
     encode_step,
-    encode_trail,
-    encode_trail2,
+    encode_trail_list_nat,
+    encode_trail_nat,
     extend,
     finish,
     rows_of,
@@ -51,9 +51,9 @@ def main() -> None:
     print(render_step(advance(done, 3)))
     print(render_step(begin(())))
     print(ns(finish(StepDone((1, 2)))))
-    print(encode_trail(t))
+    print(encode_trail_nat(t))
     print(encode_step(advance(b, 9)))
-    print(encode_trail2(rows_of((4, 5))))
+    print(encode_trail_list_nat(rows_of((4, 5))))
 
 
 if __name__ == "__main__":

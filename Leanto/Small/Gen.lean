@@ -597,6 +597,29 @@ def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Exc
       if m.severity == .error then return .error (← m.data.toString)
     return .ok (st.env, a)
 
+/-- An identifier fragment for a JSON codec name: alphanumerics only, first
+character upper-case, `Value` when nothing is left. -/
+def jsonNamePartClean (s : String) : String :=
+  let t := String.ofList (s.toList.filter fun c => c.isAlphanum)
+  match t.toList with
+  | c :: r => String.ofList (c.toUpper :: r)
+  | [] => "Value"
+
+/-- The codec-name fragment of a type (argument): `Nat` for `Nat`,
+`ListNat` for `List Nat`, `Fin3` for `Fin 3`, and so on, recursively. -/
+partial def jsonNamePart (e : Expr) : String :=
+  if let some c := e.getAppFn.constName? then
+    let short := match c with | .str _ s => s | _ => "Value"
+    jsonNamePartClean short ++ String.join (e.getAppArgs.toList.map jsonNamePart)
+  else match e with
+    | .forallE _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
+    | .lam _ dom cod _ => jsonNamePart dom ++ "To" ++ jsonNamePart cod
+    | .lit (.natVal n) => toString n
+    | .lit (.strVal s) => jsonNamePartClean s
+    | .mdata _ inner => jsonNamePart inner
+    | .sort _ => "Sort"
+    | _ => "Value"
+
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
@@ -618,9 +641,12 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
   let mut env := env
   let mut out := []
   let mut taken := roots.map (·.getString!)
-  -- heads that already have their codec: another instantiation of the same type takes the
-  -- next free name (`encodeTrail2`), not no codec at all
-  let mut done : List Name := []
+  -- a head with more than one instantiation in the module names each codec
+  -- from its type arguments (`encodeTrailNat`, `encodeTrailListNat`), so the
+  -- name does not depend on the order the types are found in; a head with
+  -- only one keeps the plain name (`encodeTrail`)
+  let heads := types.toList.filterMap (·.getAppFn.constName?)
+  let multi (c : Name) : Bool := (heads.filter (· == c)).length > 1
   for t in types do
     let c := t.getAppFn.constName!
     smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
@@ -636,18 +662,15 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     let some env2 ← derive env ``Leanto.Small.FromJson | continue
     env := env2
     let short := match c with | .str _ s => s | _ => "Value"
+    let base := short ++ if multi c then String.join (t.getAppArgs.toList.map jsonNamePart) else ""
     let takenName (n : String) : Bool := taken.contains ("encode" ++ n) || taken.contains ("decode" ++ n)
-    let name := if !takenName short then some short
-      else if done.contains c then some ((List.range 100).foldl (fun acc i =>
-        if takenName acc then short ++ toString (i + 2) else acc) short)
-      else none
-    -- every numbered name taken too: no codec, rather than a name that is in use
-    let name := name.filter (!takenName ·)
+    -- a name in use (a root's, or another codec's): no codec, rather than a
+    -- name that is in use, and the log names the taken one
+    let name := if !takenName base then some base else none
     let used := ", ".intercalate (["encode", "decode"].filterMap fun p =>
-      if taken.contains (p ++ short) then some (p ++ short) else none)
+      if taken.contains (p ++ base) then some (p ++ base) else none)
     let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: {used} already taken"; continue
     taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
-    done := c :: done
     let pre := mod ++ `json
     let define : MetaM Environment := do
       let enc ← mkAppOptM ``Leanto.encodeJson #[t, none]
