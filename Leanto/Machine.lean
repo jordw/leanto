@@ -2323,7 +2323,7 @@ def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visite
   | some why => return some why
   | none => pure ()
   let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
-  return visited.findMap (m.auditStateViolation c mappedInputsOf)
+  return parFindMap (m.auditStateViolation c mappedInputsOf) visited
 
 /-- The chunked symmetry audit over an explicit chunking of `visited`:
 the first chunk (in order) whose per-state audit finds a violation
@@ -2334,7 +2334,7 @@ def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
   | some why => some why
   | none =>
     let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
-    css.findMap (fun chunk => chunk.findMap (m.auditStateViolation c mappedInputsOf))
+    parFindMap (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk) css
 
 theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
     (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
@@ -2357,9 +2357,9 @@ def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (vis
   | none => pure ()
   let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
   let results := parMapTasks
-    (fun chunk => chunk.findMap (m.auditStateViolation c mappedInputsOf))
+    (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk)
     (parChunksFor visited)
-  return results.findMap (fun o => o)
+  return parFindMap (fun o => o) results
 
 /-- `check` for a machine with a `canon`: the search, certificates and
 ranking run on the quotient (`quotientBy`); counterexamples are lifted to

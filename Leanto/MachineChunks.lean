@@ -20,6 +20,16 @@ is the machine's core count, overridable with `LEANTO_THREADS`
 
 namespace Leanto
 
+/-- Parse a decimal natural (ASCII digits only; anything else, including
+the empty string, is `none`). -/
+def parParseNat : String → Option Nat
+  | ⟨l⟩ =>
+    let step : Option Nat → Char → Option Nat := fun acc ch =>
+      match acc with
+      | none => none
+      | some n => if '0' ≤ ch ∧ ch ≤ '9' then some (n * 10 + (ch.toNat - '0'.toNat)) else none
+    if l.isEmpty then none else l.foldl step (some 0)
+
 /-- The number of parallel workers: `LEANTO_THREADS` if it parses to a
 positive number (unparsable or `0` means the default), else the core
 count (`/proc/cpuinfo`'s processor lines where that file exists, else
@@ -34,31 +44,35 @@ initialize parWorkers : Nat ← do
     catch _ => pure 8
   match ← IO.getEnv "LEANTO_THREADS" with
   | some s =>
-    match s.toNat with
-    | 0 => pure (min fallback 256)
-    | n => pure n
+    match parParseNat s with
+    | some 0 => pure (min fallback 256)
+    | some n => pure n
+    | none => pure (min fallback 256)
   | none => pure (min fallback 256)
 
 /-- Split into chunks of `size` by repeated `take`/`drop`, `fuel` bounding
 the recursion (`size = 0` still terminates: the fuel decreases). -/
 def parChunksAux {α : Type} (size : Nat) : Nat → List α → List (List α)
-  | 0, l => [l]
-  | _ + 1, [] => []
-  | fuel + 1, l => l.take size :: parChunksAux size fuel (l.drop size)
+  | 0 => fun l => [l]
+  | fuel + 1 => fun l =>
+    match l with
+    | [] => []
+    | _ => l.take size :: parChunksAux size fuel (l.drop size)
 
 /-- The chunks of `l` at `size` each flatten back to `l`, for every fuel. -/
 theorem par_flatten_chunksAux {α : Type} (size : Nat) :
     ∀ (fuel : Nat) (l : List α), (parChunksAux size fuel l).flatten = l := by
   intro fuel
   induction fuel with
-  | zero => intro l; rfl
+  | zero =>
+    intro l
+    simp [parChunksAux]
   | succ fuel ih =>
     intro l
     cases l with
-    | nil => rfl
+    | nil => simp [parChunksAux]
     | cons a t =>
-      show ((a :: t).take size :: parChunksAux size fuel ((a :: t).drop size)).flatten = a :: t
-      simp only [List.flatten_cons]
+      simp only [parChunksAux, List.flatten_cons]
       rw [ih]
       exact List.take_append_drop size (a :: t)
 
@@ -67,9 +81,7 @@ theorem par_flatten_chunksAux {α : Type} (size : Nat) :
 `parWorkers` chunks of near-equal size. -/
 def parChunksFor {α : Type} (l : List α) : List (List α) :=
   if parWorkers ≤ 1 || l.length ≤ 32 then
-    match l with
-    | [] => []
-    | _ => [l]
+    if l.isEmpty then [] else [l]
   else
     let size := (l.length + parWorkers - 1) / parWorkers
     parChunksAux size l.length l
@@ -80,9 +92,7 @@ theorem par_flatten_chunksFor {α : Type} (l : List α) :
     (parChunksFor l).flatten = l := by
   unfold parChunksFor
   split
-  · cases l with
-    | nil => rfl
-    | cons a t => rfl
+  · cases l <;> simp
   · exact par_flatten_chunksAux _ _ l
 
 /-- `(flatten css).all p` is every chunk's `all p`: chunking does not
@@ -101,19 +111,40 @@ theorem par_all_and {α : Type} (p q : α → Bool) :
   intro l
   induction l with
   | nil => rfl
-  | cons a l ih => simp [ih, Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
+  | cons a l ih => simp [ih, Bool.and_assoc, Bool.and_left_comm]
 
-/-- `findMap` over a flattening is the first chunk's `findMap` that hits:
+/-- First hit of `f` along a list, `none` if there is none. -/
+def parFindMap {α β : Type} (f : α → Option β) : List α → Option β
+  | [] => none
+  | a :: l => match f a with
+    | some b => some b
+    | none => parFindMap f l
+
+/-- `parFindMap` over a flattening is the first chunk's hit, in order:
 chunking does not change the first violation found. -/
 theorem par_findMap_flatten {α β : Type} (f : α → Option β) :
     ∀ css : List (List α),
-      css.flatten.findMap f = css.findMap (fun c => c.findMap f) := by
+      parFindMap f css.flatten = parFindMap (fun c => parFindMap f c) css := by
   intro css
   induction css with
   | nil => rfl
   | cons c css ih =>
-    simp only [List.flatten_cons, List.findMap_append, ih]
-    cases h : c.findMap f with
+    have happ : ∀ l1 l2 : List α,
+        parFindMap f (l1 ++ l2) = match parFindMap f l1 with
+          | some b => some b
+          | none => parFindMap f l2 := by
+      intro l1
+      induction l1 with
+      | nil => intro l2; rfl
+      | cons a l1 ih1 =>
+        intro l2
+        simp only [List.cons_append, parFindMap]
+        cases hfa : f a with
+        | some b => rfl
+        | none => exact ih1 l2
+    simp only [List.flatten_cons]
+    rw [happ, ih]
+    cases h : parFindMap f c with
     | none => rfl
     | some b => rfl
 
