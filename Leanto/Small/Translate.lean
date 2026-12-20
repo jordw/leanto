@@ -114,6 +114,7 @@ partial def qE : E → Expr
   | .call f es => mkApp2 (mkConst ``E.call) (mkStrLit f) (mkL (mkConst ``E) (es.map qE))
   | .prim op es => mkApp2 (mkConst ``E.prim) (qOp op) (mkL (mkConst ``E) (es.map qE))
   | .case ty e arms => mkApp3 (mkConst ``E.case) (mkStrLit ty) (qE e) (mkL tArm (arms.map fun (xs, b) => qArm xs (qE b)))
+  | .host f es => mkApp2 (mkConst ``E.host) (qE f) (mkL (mkConst ``E) (es.map qE))
 
 /-! ## The view of a Lean term both passes share -/
 
@@ -131,6 +132,8 @@ inductive View where
   | cases (app : Expr) (major : Nat) (ctors : List Name) (alts : List Expr)
   | proj (e : Expr) (ctor : Name) (i : Nat)
   | call (f : Name) (args : Array Expr)
+  /-- a call of a parameter that holds a function the host passed in, on all its arguments -/
+  | host (f : Expr) (args : Array Expr)
 
 def isNat (t : Expr) : MetaM Bool := return (← whnf t).isConstOf ``Nat
 
@@ -162,6 +165,12 @@ def nullable (t : Expr) : MetaM Bool := do
 /-- The type as the core and its printers name it; a type with constructors is named with its arguments. -/
 partial def tyOf (t : Expr) : MetaM Ty := do
   let t ← whnf t
+  if let .forallE _ a b _ := t then
+    if b.hasLooseBVars || (← isProp a) then
+      throwError "a function type that depends on its argument isn't supported as a callback{indentExpr t}"
+    let a' ← tyOf a
+    if a'.isFn then throwError "a callback takes values, not functions: `{t}` is higher-order"
+    return .fn a' (← tyOf b)
   let .const c _ := t.getAppFn | throwError "no name for the type{indentExpr t}"
   match c with
   | ``Float => throwError "Float is not supported (no exact host twin): use Nat or Int (for money, integer cents)"
@@ -470,7 +479,8 @@ partial def toSparse? (e : Expr) : MetaM (Option (Expr × Expr)) := do
 /-- The arguments of a call that stay in the code: not types, instances, proofs or functions. -/
 def isStatic (a : Expr) : MetaM Bool := do
   let t ← whnf (← inferType a)
-  return t.isSort || t.isForall || (← isProp t) || (← isClass? t).isSome || (← holdsFunctions t)
+  -- a variable of function type is a callback the host passed in: a value of the code, not a part of it
+  return t.isSort || (t.isForall && !a.isFVar) || (← isProp t) || (← isClass? t).isSome || (← holdsFunctions t)
 
 /-- `@[csimp] theorem : @f = @g`, Lean's own way to say that `g` is the `f` to run, on a function that is not the library's. -/
 def csimp? (f : Name) : MetaM (Option Lean.Compiler.CSimp.Entry) := do
@@ -531,7 +541,11 @@ partial def view (e : Expr) : MetaM View := do
       let ty ← whnf (← inferType e.getAppFn)
       if ty.isForall then
         let name ← e.getAppFn.fvarId!.getUserName
-        throwError "`{name}` is a function passed in as a parameter: leanto calls only definitions. Define it with `def` or in a `where` clause and pass what it uses as arguments (callbacks are planned for 0.9)"
+        -- a callback is called on all its arguments: the type's arrows, all of them, are the arity
+        let arity ← forallTelescope ty fun xs _ => pure xs.size
+        if e.getAppNumArgs < arity then
+          throwError "`{name}` is a function passed in as a parameter, and it is called here on {e.getAppNumArgs} of its {arity} arguments: a callback may only be called on all of its arguments"
+        return .host e.getAppFn e.getAppArgs
     throwError "no rule for{indentExpr e}"
   if c == ``ForIn.forIn || c == ``ForIn'.forIn' then
     throwError "`for` isn't supported: use a fold (`xs.foldl (fun total x => total + x) 0`), or a recursive function to stop early"
@@ -753,6 +767,8 @@ partial def ensureEnc (t : Expr) : MetaM Unit := do
 /-- Record `t`, and the types its values are made of. -/
 partial def regTy (t : Expr) : M Unit := do
   let t ← whnf t
+  if let .forallE _ a b _ := t then
+    regTy a; regTy b; return
   let .const c _ := t.getAppFn | return
   if c == ``Array then return ← regTy t.appArg!
   let .data l ← tyOf t | return
@@ -783,6 +799,9 @@ def label (t : Expr) : M String := do
 def split (args : Array Expr) : MetaM (Array (Option Expr) × Array Expr × Array Expr) := do
   let mut st := #[]; let mut dyn := #[]; let mut caps := #[]
   for a in args do
+    if a.isApp && a.getAppFn.isFVar && (← whnf (← inferType a)).isForall && !(← isProp (← inferType a)) then
+      let g ← a.getAppFn.fvarId!.getUserName
+      throwError "`{g}` is a function passed in as a parameter, and `{a}` applies it to only some of its arguments: a callback may only be called on all of its arguments"
     if ← isStatic a then
       st := st.push (some a)
       for x in (collectFVars {} (← instantiateMVars a)).fvarIds do
@@ -869,6 +888,10 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let x ← fresh n
     withLocalDeclD n ty fun y => return .let_ x v' (← gen ((y, x) :: ρ) (b.instantiate1 y))
   | .ctor i fs =>
+    for f in fs do
+      let ft ← whnf (← inferType f)
+      if ft.isForall && !(← isProp ft) then
+        throwError "a function is stored in a value here{indentExpr e}\na function passed in as a parameter may only be called on its arguments, not stored in a value"
     let names ← match (← whnf (← inferType e)).getAppFn.constName?.bind (← getEnv).find? with
       | some (.inductInfo iv) => do dataOf iv.ctors[i]! (← argNames iv.ctors[i]! (← dataFields iv.ctors[i]!).size)
       | _ => pure []
@@ -891,6 +914,9 @@ partial def gen (ρ : Ctx) (e : Expr) : M E := do
     let i := ((← dataFields cn).toList.take i).count true
     let l ← label (← inferType x)
     place [] [← gen ρ x] fun ts => .field l i ts.head!
+  | .host f args =>
+    let some (_, x) := ρ.find? (·.1 == f) | throwError "the function passed in as a parameter `{f}` is used where it isn't a parameter of the function:{indentExpr e}"
+    place [] (← args.toList.mapM (gen ρ)) fun ts => .host (.var x) ts
   | .call f args =>
     let (st, caps, dyn) ← split args
     let g ← fnFor f st caps dyn
@@ -1145,24 +1171,70 @@ end
 /-! ## The proof -/
 
 structure PCtx where
+  /-- the oracle: a variable, over which every theorem is stated -/
+  o : Expr
   P : Expr
   fns : Array Fn
   /-- each function's theorem, or its induction hypotheses while it is being proved -/
   thms : Std.HashMap String (Expr ⊕ List Expr)
+  /-- the parameters that hold a function the host passed in: the parameter, its number, and that the oracle
+  agrees with it there -/
+  cb : List (Expr × Expr × Expr) := []
 
 def tBind : Expr := mkApp2 (mkConst ``Prod [0, 0]) tStr (mkConst ``V)
 def envCons (x : String) (v ρ : Expr) : Expr :=
   mkApp3 (mkConst ``List.cons [0]) tBind (mkApp4 (mkConst ``Prod.mk [0, 0]) tStr (mkConst ``V) (mkStrLit x) v) ρ
 def envNil : Expr := mkApp (mkConst ``List.nil [0]) tBind
 def mkEnv (xs : List (String × Expr)) (ρ : Expr) : Expr := xs.foldr (fun (x, v) r => envCons x v r) ρ
-def evT (c : PCtx) (ρ t v : Expr) : Expr := mkApp4 (mkConst ``Ev) c.P ρ t v
+def evT (c : PCtx) (ρ t v : Expr) : Expr := mkApp (mkApp4 (mkConst ``Ev) c.o c.P ρ t) v
+
+/-- A variable of function type: a parameter that holds a function the host passed in. -/
+def isCb (x : Expr) : MetaM Bool := do
+  let t ← whnf (← inferType x)
+  return t.isForall && !(← isProp t)
+
+/-- How the core holds `e`: a parameter that holds a host function holds its number. -/
+def encC (c : PCtx) (e : Expr) : MetaM Expr :=
+  match c.cb.find? (·.1 == e) with
+  | some (_, k, _) => return mkApp (mkConst ``V.nat) k
+  | none => mkEnc e
+
+/-- That the oracle's function `k` is `g`: on encoded arguments it returns the encoded value of `g`. -/
+def hostAgree (c : PCtx) (g k : Expr) : MetaM Expr :=
+  forallTelescope (← inferType g) fun as _ => do
+    let vs ← as.toList.mapM mkEnc
+    let call := mkApp3 (mkConst ``Oracle.ext) c.o k (mkL (mkConst ``V) vs)
+    let some_ := mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) (← mkEnc (mkAppN g as))
+    mkForallFVars as (← mkEq call some_)
+
+/-- The binders after a function's parameters: for each parameter that holds a host function, its number and that
+the oracle agrees with it. -/
+def withCbs {α} (c : PCtx) (xs : Array Expr) (go : PCtx → Array Expr → MetaM α) : MetaM α := do
+  let gs ← xs.filterM isCb
+  let rec loop (i : Nat) (extra : Array Expr) (cb : List (Expr × Expr × Expr)) : MetaM α := do
+    if h : i < gs.size then
+      withLocalDeclD `k (mkConst ``Nat) fun k => do
+        let c' := { c with cb }
+        withLocalDeclD `hk (← hostAgree c' gs[i] k) fun hk =>
+          loop (i + 1) (extra.push k |>.push hk) (cb ++ [(gs[i], k, hk)])
+    else go { c with cb } extra
+  loop 0 #[] []
+
+/-- `withCbs` when the binders are there already (in `extra`, as `withCbs` gives them). -/
+def cbsOf (c : PCtx) (xs extra : Array Expr) : MetaM PCtx := do
+  let gs ← xs.filterM isCb
+  let mut cb := []
+  for g in gs, i in [0:gs.size] do
+    cb := cb ++ [(g, extra[2 * i]!, extra[2 * i + 1]!)]
+  return { c with cb }
+
 def rflOf (α a : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) α a
 def natRfl (n : Nat) : Expr := rflOf (mkConst ``Nat) (mkRawNatLit n)
 
 /-- `Ev.case`, taken at constructor `t` with field values `vs`. -/
 def mkCase (c : PCtx) (ty : String) (ρ s : Expr) (t : Nat) (vs : List Expr) (arms : List (List String × E)) (v hs hb : Expr) : Expr :=
   let (xs, b) := arms[t]!
-  mkAppN (mkConst ``Ev.case) #[c.P, ρ, mkStrLit ty, s, mkRawNatLit t, mkL (mkConst ``V) vs,
+  mkAppN (mkConst ``Ev.case) #[c.o, c.P, ρ, mkStrLit ty, s, mkRawNatLit t, mkL (mkConst ``V) vs,
     mkL tArm (arms.map fun (xs, b) => qArm xs (qE b)), qNames xs, qE b, v, hs,
     rflOf (mkApp (mkConst ``Option [0]) tArm) (mkApp2 (mkConst ``Option.some [0]) tArm (qArm xs (qE b))),
     natRfl xs.length, hb]
@@ -1182,7 +1254,7 @@ mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
 partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   let e := ← zeta (norm (← instantiateMVars e))
-  let ve ← mkEnc e
+  let ve ← encC c e
   -- `e` through its equation `h : e = e'`
   let through (e' h : Expr) : MetaM Expr := do
     let p ← prove c ρ t e'
@@ -1191,21 +1263,22 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   if (t matches .var _ | .lit _) && e.isApp then
     if let some (e', h) ← toSparse? e then return ← through e' h
   match t with
-  | .var x => return mkAppN (mkConst ``Ev.var) #[c.P, ρ, mkStrLit x, ve,
+  | .var x => return mkAppN (mkConst ``Ev.var) #[c.o, c.P, ρ, mkStrLit x, ve,
       rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) ve)]
-  | .lit v => return mkApp3 (mkConst ``Ev.lit) c.P ρ (qV v)
+  | .lit v => return mkApp4 (mkConst ``Ev.lit) c.o c.P ρ (qV v)
   | _ =>
   if let some (e', h) ← toSparse? e then return ← through e' h
   let v ← view e
   if let .let_ x _ tb := t then unless v matches .let_ .. do
     -- a part that gen named first
     let rec inner : E → E | .let_ _ _ b => inner b | b => b
-    let some i := (match inner tb with | .con _ _ ts | .prim _ ts | .call _ ts => ts | .field _ _ s => [s] | _ => []).findIdx? (fun t => match t with | E.var y => y == x | _ => false)
+    let some i := (match inner tb with | .con _ _ ts | .prim _ ts | .call _ ts | .host _ ts => ts | .field _ _ s => [s] | _ => []).findIdx? (fun t => match t with | E.var y => y == x | _ => false)
       | throwError "no place for {x}"
     let as ← match v with
       | .ctor _ as | .prim _ as _ => pure as
       | .proj y _ _ => pure [y]
       | .call f args => do let (_, caps, dyn) ← split args; let _ := f; pure (caps ++ dyn).toList
+      | .host _ args => pure args.toList
       | _ => throwError "no place for {x}"
     return ← prove c ρ t (← nameFirst e as[i]!)
   match t, v with
@@ -1213,20 +1286,25 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let hv ← prove c ρ tv v
     let hb ← withLocalDeclD `y ty fun y => do
       mkLambdaFVars #[y] (← prove c (envCons x (← mkEnc y) ρ) tb (b.instantiate1 y))
-    return mkAppN (mkConst ``Ev.let_) #[c.P, ρ, mkStrLit x, qE tv, qE tb, ← mkEnc v, ve, hv, mkApp hb v]
+    return mkAppN (mkConst ``Ev.let_) #[c.o, c.P, ρ, mkStrLit x, qE tv, qE tb, ← mkEnc v, ve, hv, mkApp hb v]
   | .con ty i ts, .ctor _ fs =>
     let (hs, vs) ← proves c ρ ts fs
-    return mkAppN (mkConst ``Ev.con) #[c.P, ρ, mkStrLit ty, mkRawNatLit i, mkL (mkConst ``E) (ts.map qE), vs, hs]
+    return mkAppN (mkConst ``Ev.con) #[c.o, c.P, ρ, mkStrLit ty, mkRawNatLit i, mkL (mkConst ``E) (ts.map qE), vs, hs]
   | .prim op ts, .prim _ xs ok =>
     let (hs, vs) ← proves c ρ ts xs
-    return mkAppN (mkConst ``Ev.prim) #[c.P, ρ, qOp op, mkL (mkConst ``E) (ts.map qE), vs, ve, hs, ok]
+    return mkAppN (mkConst ``Ev.prim) #[c.o, c.P, ρ, qOp op, mkL (mkConst ``E) (ts.map qE), vs, ve, hs, ok]
+  | .host ft ts, .host g args =>
+    let some (_, k, hk) := c.cb.find? (·.1 == g) | throwError "the function passed in as a parameter `{g}` is used where it isn't a parameter of the function"
+    let hf ← prove c ρ ft g
+    let (hs, vs) ← proves c ρ ts args.toList
+    return mkAppN (mkConst ``Ev.host) #[c.o, c.P, ρ, qE ft, mkL (mkConst ``E) (ts.map qE), k, vs, ve, hf, hs, mkAppN hk args]
   | .case _ s [(_, t0), (_, t1)], .ite p inst x y =>
     let hs ← proveCond c ρ s p inst
     let ty := noId (← inferType e)
     let i ← synthInstance (← mkAppM ``Enc #[ty])
     let under (q : Expr) (t : E) (x : Expr) : MetaM Expr :=
       withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t x)
-    return mkAppN (mkConst ``Ev.ite') #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
+    return mkAppN (mkConst ``Ev.ite') #[c.o, c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
       ← under p t1 x, ← under (mkNot p) t0 y]
   | .case _ s [(_, t0), (_, t1)], .dite p inst x y =>
     let hs ← proveCond c ρ s p inst
@@ -1234,14 +1312,14 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let i ← synthInstance (← mkAppM ``Enc #[ty])
     let under (q : Expr) (t : E) (f : Expr) : MetaM Expr :=
       withLocalDeclD `h q fun h => do mkLambdaFVars #[h] (← prove c ρ t (f.beta #[h]))
-    return mkAppN (mkConst ``Ev.dite) #[c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
+    return mkAppN (mkConst ``Ev.dite) #[c.o, c.P, ρ, qE s, qE t0, qE t1, ty, i, p, inst, x, y, hs,
       ← under p t1 x, ← under (mkNot p) t0 y]
   | .field ty j s, .proj x cn i =>
     let some (.ctorInfo cv) := (← getEnv).find? cn | unreachable!
     let .const ind _ := (← whnf (← inferType x)).getAppFn | unreachable!
     let vs ← (← dataOf cn (List.range cv.numFields)).mapM fun j => mkEnc (mkProj ind j x)
     let hs ← prove c ρ s x
-    return mkAppN (mkConst ``Ev.field) #[c.P, ρ, mkStrLit ty, mkRawNatLit j, qE s, mkRawNatLit 0, mkL (mkConst ``V) vs, ve, hs,
+    return mkAppN (mkConst ``Ev.field) #[c.o, c.P, ρ, mkStrLit ty, mkRawNatLit j, qE s, mkRawNatLit 0, mkL (mkConst ``V) vs, ve, hs,
       rflOf (mkApp (mkConst ``Option [0]) (mkConst ``V)) (mkApp2 (mkConst ``Option.some [0]) (mkConst ``V) vs[j]!)]
   | .case ty s arms, .cases app m ctors alts =>
     let args := app.getAppArgs
@@ -1283,7 +1361,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let xs ← callArgs fn e caps dyn
     let (hs, vs) ← proves c ρ ts xs
     let body ← proofOf c fn xs
-    return mkAppN (mkConst ``Ev.call) #[c.P, ρ, mkStrLit g, mkL (mkConst ``E) (ts.map qE), vs, qNames fn.params,
+    return mkAppN (mkConst ``Ev.call) #[c.o, c.P, ρ, mkStrLit g, mkL (mkConst ``E) (ts.map qE), vs, qNames fn.params,
       qE fn.code, ve, hs, rflOf (mkApp (mkConst ``Option [0]) tArm)
         (mkApp2 (mkConst ``Option.some [0]) tArm (qArm fn.params (qE fn.code))), natRfl xs.length, body]
   | _, _ => throwError "the code and the term differ at{indentExpr e}"
@@ -1291,7 +1369,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
 partial def proveCond (c : PCtx) (ρ : Expr) (s : E) (p inst : Expr) : MetaM Expr := do
   if let some (_, b, tt) := p.eq? then
     if tt.isConstOf ``Bool.true then
-      return mkAppN (mkConst ``Ev.eqTrue) #[c.P, ρ, qE s, b, inst, ← prove c ρ s b]
+      return mkAppN (mkConst ``Ev.eqTrue) #[c.o, c.P, ρ, qE s, b, inst, ← prove c ρ s b]
   prove c ρ s (mkApp2 (mkConst ``Decidable.decide) p inst)
 
 partial def proves (c : PCtx) (ρ : Expr) (ts : List E) (es : List Expr) : MetaM (Expr × Expr) := do
@@ -1299,10 +1377,10 @@ partial def proves (c : PCtx) (ρ : Expr) (ts : List E) (es : List Expr) : MetaM
   | t :: ts, e :: es =>
     let h ← prove c ρ t e
     let (hs, vs) ← proves c ρ ts es
-    let v ← mkEnc e
-    return (mkAppN (mkConst ``Evs.cons) #[c.P, ρ, qE t, mkL (mkConst ``E) (ts.map qE), v, vs, h, hs],
+    let v ← encC c e
+    return (mkAppN (mkConst ``Evs.cons) #[c.o, c.P, ρ, qE t, mkL (mkConst ``E) (ts.map qE), v, vs, h, hs],
       mkApp3 (mkConst ``List.cons [0]) (mkConst ``V) v vs)
-  | _, _ => return (mkApp2 (mkConst ``Evs.nil) c.P ρ, mkApp (mkConst ``List.nil [0]) (mkConst ``V))
+  | _, _ => return (mkApp3 (mkConst ``Evs.nil) c.o c.P ρ, mkApp (mkConst ``List.nil [0]) (mkConst ``V))
 
 /-- The arguments of `fn` (captures, then the rest) at which it is the call `e`. -/
 partial def callArgs (fn : Fn) (e : Expr) (_caps dyn : Array Expr) : MetaM (List Expr) := do
@@ -1315,15 +1393,28 @@ partial def callArgs (fn : Fn) (e : Expr) (_caps dyn : Array Expr) : MetaM (List
 /-- The body of `fn` at arguments `xs` evaluates to the call's value. -/
 partial def proofOf (c : PCtx) (fn : Fn) (xs : List Expr) : MetaM Expr := do
   match c.thms[fn.name]? with
-  | some (.inl thm) => return mkAppN thm xs.toArray
+  | some (.inl thm) =>
+    -- for each parameter that holds a host function: the caller's number for it, and that the oracle agrees with it
+    let ps ← lambdaTelescope fn.lean fun ys _ => ys.mapM isCb
+    let mut extra := #[]
+    for x in xs, isc in ps.toList do
+      if isc then
+        let some (_, k, hk) := c.cb.find? (·.1 == x) | throwError "{fn.name} is called on a function that isn't a parameter of the caller:{indentExpr x}"
+        extra := extra.push k |>.push hk
+    return mkAppN thm (xs.toArray ++ extra)
   | some (.inr ihs) =>
-    let want := evT c (mkEnv (fn.params.zip (← xs.mapM mkEnc)) envNil) (qE fn.code) (← mkEnc (fn.lean.beta xs.toArray))
+    let want := evT c (mkEnv (fn.params.zip (← xs.mapM (encC c))) envNil) (qE fn.code) (← mkEnc (fn.lean.beta xs.toArray))
     for ih in ihs do
       let (ms, _, t) ← forallMetaTelescope (← inferType ih)
       if ← isDefEq t want then
         for m in ms do
           let t ← instantiateMVars (← m.mvarId!.getType)
-          if (← isProp t) && !(← m.mvarId!.isAssigned) then m.mvarId!.assign (← smaller t)
+          if (← isProp t) && !(← m.mvarId!.isAssigned) then
+            -- that the oracle agrees with a host function is what the caller has
+            let mut got := false
+            for (_, _, hk) in c.cb do
+              if !got && (← isDefEq t (← inferType hk)) then m.mvarId!.assign hk; got := true
+            unless got do m.mvarId!.assign (← smaller t)
         return ← instantiateMVars (mkAppN ih ms)
     throwError "no induction hypothesis for{indentExpr (fn.lean.beta xs.toArray)}"
   | none => throwError "{fn.name} is not proved yet"
@@ -1331,15 +1422,15 @@ end
 
 /-- `∀ args, Ev P [params = enc args] code (enc (f args))` -/
 def statement (c : PCtx) (fn : Fn) : MetaM Expr :=
-  lambdaTelescope fn.lean fun xs app => do
-    let ρ := mkEnv (fn.params.zip (← xs.toList.mapM mkEnc)) envNil
-    mkForallFVars xs (evT c ρ (qE fn.code) (← mkEnc app))
+  lambdaTelescope fn.lean fun xs app => withCbs c xs fun c extra => do
+    let ρ := mkEnv (fn.params.zip (← xs.toList.mapM (encC c))) envNil
+    mkForallFVars (xs ++ extra) (evT c ρ (qE fn.code) (← mkEnc app))
 
 /-- The body's proof at `xs`, carried from the unfolded right-hand side to the call. -/
 def bodyProof (c : PCtx) (fn : Fn) (xs : Array Expr) : MetaM Expr := do
   let eqn := fn.eqn.beta xs
   let some (ty, lhs, rhs) := (← instantiateMVars (← inferType eqn)).eq? | unreachable!
-  let ρ := mkEnv (fn.params.zip (← xs.toList.mapM mkEnc)) envNil
+  let ρ := mkEnv (fn.params.zip (← xs.toList.mapM (encC c))) envNil
   let p ← prove c ρ fn.code rhs
   let motive ← withLocalDeclD `z ty fun z => do mkLambdaFVars #[z] (evT c ρ (qE fn.code) (← mkEnc z))
   transport ty lhs rhs motive eqn p
@@ -1363,6 +1454,9 @@ def sizesOf (fn : Fn) : MetaM (List Expr) := do
 same size the one that comes first (or last) is the smaller. `∀ k, P k`, with `P k` their statements for sizes under `k`, and
 each one's size. -/
 def together (c : PCtx) (fns : List Fn) : MetaM (Expr × Expr × List Expr) := do
+  for fn in fns do
+    if (← lambdaTelescope fn.lean fun xs _ => xs.anyM isCb) then
+      throwError "{fn.name} takes a function as a parameter and is recursive with another function: recurse on a part of an argument of an inductive type, in a function of its own"
   let nat := mkConst ``Nat
   let sizes ← fns.mapM sizesOf
   let ns ← fns.mapM fun fn => lambdaTelescope fn.lean fun xs _ => return xs.size
@@ -1457,6 +1551,8 @@ partial def groupOf (fns : Array Fn) : Fn → List Fn := fun fn =>
 
 /-- Recursion that isn't on a part of an argument: induction on the size of an argument, or the sizes of two. -/
 def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
+  if (← lambdaTelescope fn.lean fun xs _ => xs.anyM isCb) then
+    throwError "{fn.name} takes a function as a parameter: it may recurse on a part of an argument of an inductive type, but not on a size"
   let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
   let mut err := m!"no argument gets smaller"
   let nat := mkConst ``Nat
@@ -1490,11 +1586,13 @@ def bySize (c : PCtx) (fn : Fn) : MetaM Expr := do
 
 def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
   unless fn.recursive do
-    return ← lambdaTelescope fn.lean fun xs _ => do mkLambdaFVars xs (← bodyProof c fn xs)
+    return ← lambdaTelescope fn.lean fun xs _ => withCbs c xs fun c extra => do mkLambdaFVars (xs ++ extra) (← bodyProof c fn xs)
   -- structural recursion: induction on each argument of an inductive type in turn, last first
-  let n ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let nx ← lambdaTelescope fn.lean fun xs _ => return xs.size
+  let ncb ← lambdaTelescope fn.lean fun xs _ => return (← xs.filterM isCb).size
+  let n := nx + 2 * ncb
   let mut err := m!"no argument to do induction on"
-  for j in (List.range n).reverse do
+  for j in (List.range nx).reverse do
     let s ← saveState
     try
       let stmt ← statement c fn
@@ -1515,9 +1613,12 @@ def proveFn (c : PCtx) (fn : Fn) : MetaM Expr := do
           let major := mkAppN (mkAppN (mkConst cn t.getAppFn.constLevels!) t.getAppArgs)
             (sub.fields.extract 0 cv.numFields)
           let ys := ys.map mkFVar
-          let args := (ys.toList.take j ++ [major] ++ ys.toList.drop j).toArray
+          -- the parameters, then for each host function its number and that the oracle agrees with it
+          let args := (ys.toList.take j ++ [major] ++ (ys.toList.drop j).take (nx - 1 - j)).toArray
+          let extra := (ys.toList.drop (nx - 1)).toArray
           let ihs ← sub.fields.toList.filterM fun f => do isProp (← inferType f)
-          g.assign (← bodyProof { c with thms := c.thms.insert fn.name (.inr ihs) } fn args)
+          let c' ← cbsOf c args extra
+          g.assign (← bodyProof { c' with thms := c.thms.insert fn.name (.inr ihs) } fn args)
       return ← instantiateMVars goal
     catch e => s.restore; err := e.toMessageData
   try bySize c fn catch e => throwError "{fn.name}: {err}\nand by size: {e.toMessageData}"
@@ -1546,7 +1647,9 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
     mkApp4 (mkConst ``Prod.mk [0, 0]) tStr tArm (mkStrLit fn.name) (qArm fn.params (qE fn.code))
   addDecl <| .defnDecl { name := base ++ `prog, levelParams := [], type := mkConst ``Prog, value := prog
                          hints := .abbrev, safety := .safe }
-  let mut c : PCtx := { P := mkConst (base ++ `prog), fns := st.fns, thms := {} }
+  -- every theorem is stated for any oracle: `o` is a variable that each one is abstracted over
+  withLocalDeclD `o (mkConst ``Oracle) fun o => do
+  let mut c : PCtx := { o, P := mkConst (base ++ `prog), fns := st.fns, thms := {} }
   let mut joint : Std.HashMap String (Name × List Fn × List Expr) := {}
   -- those that call each other wait for the last of them
   let order := st.fns.toList.flatMap fun fn =>
@@ -1561,19 +1664,19 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
       let (pf, gty, μs) ← withCurrHeartbeats do together c group
       let n := base ++ .mkSimple s!"{fn.name}_together"
       withOptions (Elab.async.set · false) do
-        withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := gty, value := pf }
+        withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] gty, value := ← mkLambdaFVars #[o] pf }
       for g in group do joint := joint.insert g.name (n, group, μs)
     let pf ← withCurrHeartbeats do instantiateMVars (← match joint[fn.name]? with
-      | some (n, group, μs) => oneOf c (mkConst n) group μs (group.findIdx (·.name == fn.name))
+      | some (n, group, μs) => oneOf c (mkApp (mkConst n) o) group μs (group.findIdx (·.name == fn.name))
       | none => proveFn c fn)
     let t1 ← IO.monoMsNow
     smallLog s!"{fn.name}: made in {t1 - t0} ms"
     let n := base ++ fn.name.toName
     -- checked now, so that nothing is reported proved before the kernel has accepted it
     withOptions (Elab.async.set · false) do
-      withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ty, value := pf }
+      withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] ty, value := ← mkLambdaFVars #[o] pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
-    c := { c with thms := c.thms.insert fn.name (.inl (mkConst n)) }
+    c := { c with thms := c.thms.insert fn.name (.inl (mkApp (mkConst n) o)) }
     let axs ← collectAxioms n
     if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
       throwError "{n} depends on {a}"
