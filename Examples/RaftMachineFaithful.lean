@@ -424,6 +424,360 @@ theorem peerMap_mapOfPeers {n : Node} {m : Leanto.Map Nat Nat} (hnd : n.peers.No
   intro p hp
   exact get?_mapOfPeers_peerMap hnd hp
 
+/-! ## Well-formed nodes and the step congruence -/
+
+/-- The per-peer maps of a reachable node: sorted, and keyed only by peers
+(the only keys the protocol ever inserts, plus a packet's source, which in
+reachable states is a peer). -/
+structure NodeWF (n : Node) : Prop where
+  sortedNext : n.nextIndex.Sorted
+  sortedMatch : n.matchIndex.Sorted
+  keysNext : ∀ k ∈ n.nextIndex.keys, k ∈ n.peers
+  keysMatch : ∀ k ∈ n.matchIndex.keys, k ∈ n.peers
+
+/-- Two nodes agreeing on everything the protocol can read: every field
+verbatim, and the per-peer maps at every key (the protocol reads maps only
+through `get?`/`getD`). -/
+structure NodeRel (a b : Node) : Prop where
+  id : a.id = b.id
+  peers : a.peers = b.peers
+  currentTerm : a.currentTerm = b.currentTerm
+  votedFor : a.votedFor = b.votedFor
+  log : a.log = b.log
+  role : a.role = b.role
+  commitIndex : a.commitIndex = b.commitIndex
+  leader : a.leader = b.leader
+  heard : a.heard = b.heard
+  votes : a.votes = b.votes
+  nextEq : ∀ k, a.nextIndex.get? k = b.nextIndex.get? k
+  matchEq : ∀ k, a.matchIndex.get? k = b.matchIndex.get? k
+
+theorem NodeRel.getD_next {a b : Node} (h : NodeRel a b) (k d : Nat) :
+    a.nextIndex.getD k d = b.nextIndex.getD k d := by simp [Leanto.Map.getD, h.nextEq k]
+
+theorem NodeRel.getD_match {a b : Node} (h : NodeRel a b) (k d : Nat) :
+    a.matchIndex.getD k d = b.matchIndex.getD k d := by simp [Leanto.Map.getD, h.matchEq k]
+
+theorem NodeRel.lastIndex {a b : Node} (h : NodeRel a b) : a.lastIndex = b.lastIndex := by
+  simp [Node.lastIndex, h.log]
+
+theorem NodeRel.quorum {a b : Node} (h : NodeRel a b) : quorum a = quorum b := by
+  simp only [Examples.Raft.quorum, h.peers]
+
+theorem get?_insert_congr {m₁ m₂ : Leanto.Map Nat Nat} (h1 : m₁.Sorted) (h2 : m₂.Sorted)
+    (h : ∀ k, m₁.get? k = m₂.get? k) (k v : Nat) : ∀ x,
+    (m₁.insert k v).get? x = (m₂.insert k v).get? x := by
+  intro x
+  by_cases hx : x = k
+  · subst hx; rw [Leanto.Map.get?_insert_self h1, Leanto.Map.get?_insert_self h2]
+  · rw [Leanto.Map.get?_insert_other h1 hx, Leanto.Map.get?_insert_other h2 hx, h x]
+
+theorem appendFor_eq {a b : Node} (h : NodeRel a b) (p : Nat) : appendFor a p = appendFor b p := by
+  unfold appendFor send Node.lastIndex
+  rw [h.log, h.currentTerm, h.commitIndex, h.id, h.getD_next]
+
+theorem replicate_eq {a b : Node} (h : NodeRel a b) : replicate a = replicate b := by
+  unfold replicate
+  rw [h.peers]
+  exact List.map_congr_left fun p _ => appendFor_eq h p
+
+theorem advanceCommit_rel {a b : Node} (h : NodeRel a b) :
+    NodeRel (advanceCommit a) (advanceCommit b) := by
+  have hstored : (a.lastIndex :: a.peers.map (a.matchIndex.getD · 0)) =
+      (b.lastIndex :: b.peers.map (b.matchIndex.getD · 0)) := by
+    rw [h.lastIndex, h.peers]
+    congr 1
+    exact List.map_congr_left fun p _ => h.getD_match p 0
+  unfold advanceCommit
+  simp only [hstored, h.quorum, h.log, h.currentTerm, h.commitIndex]
+  split
+  · exact ⟨h.id, h.peers, rfl, h.votedFor, rfl, h.role, rfl, h.leader, h.heard,
+      h.votes, h.nextEq, h.matchEq⟩
+  · exact h
+
+theorem becomeLeader_rel {a b : Node} (h : NodeRel a b) :
+    NodeRel (becomeLeader a).1 (becomeLeader b).1 ∧ (becomeLeader a).2 = (becomeLeader b).2 := by
+  have hr : NodeRel { a with role := Role.leader, leader := some a.id, nextIndex := a.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (a.lastIndex + 1)) {} , matchIndex := a.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {} }
+      { b with role := Role.leader, leader := some b.id, nextIndex := b.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (b.lastIndex + 1)) {}, matchIndex := b.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {} } := by
+    have hnext : a.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (a.lastIndex + 1)) {} =
+        b.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (b.lastIndex + 1)) {} := by
+      rw [h.peers, h.lastIndex]
+    have hmatch : a.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {} =
+        b.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {} := by rw [h.peers]
+    refine ⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, rfl, h.commitIndex, ?_, h.heard,
+      h.votes, fun k => by rw [hnext], fun k => by rw [hmatch]⟩
+    exact congrArg some h.id
+  exact ⟨advanceCommit_rel hr, replicate_eq hr⟩
+
+theorem startElection_rel {a b : Node} (h : NodeRel a b) :
+    NodeRel (startElection a).1 (startElection b).1 ∧
+      (startElection a).2 = (startElection b).2 := by
+  have hr : NodeRel { a with role := Role.candidate, currentTerm := a.currentTerm + 1, votedFor := some a.id, votes := [a.id], leader := none, heard := false }
+      { b with role := Role.candidate, currentTerm := b.currentTerm + 1, votedFor := some b.id, votes := [b.id], leader := none, heard := false } := by
+    refine ⟨h.id, h.peers, by rw [h.currentTerm], congrArg some h.id, h.log, rfl,
+      h.commitIndex, rfl, rfl, by rw [h.id], h.nextEq, h.matchEq⟩
+  have hq : quorum { a with role := Role.candidate, currentTerm := a.currentTerm + 1, votedFor := some a.id, votes := [a.id], leader := none, heard := false } =
+      quorum { b with role := Role.candidate, currentTerm := b.currentTerm + 1, votedFor := some b.id, votes := [b.id], leader := none, heard := false } := hr.quorum
+  unfold startElection
+  dsimp only
+  by_cases hc : [a.id].length ≥ quorum { a with role := Role.candidate, currentTerm := a.currentTerm + 1, votedFor := some a.id, votes := [a.id], leader := none, heard := false }
+  · have hcb : [b.id].length ≥ quorum { b with role := Role.candidate, currentTerm := b.currentTerm + 1, votedFor := some b.id, votes := [b.id], leader := none, heard := false } := by
+      rw [hq] at hc; simpa [h.id] using hc
+    rw [if_pos hc, if_pos hcb]
+    exact becomeLeader_rel hr
+  · have hcb : ¬ [b.id].length ≥ quorum { b with role := Role.candidate, currentTerm := b.currentTerm + 1, votedFor := some b.id, votes := [b.id], leader := none, heard := false } := by
+      rw [hq] at hc; simpa [h.id] using hc
+    rw [if_neg hc, if_neg hcb]
+    refine ⟨hr, ?_⟩
+    rw [hr.peers]
+    apply List.map_congr_left
+    intro p _
+    simp [send, h.id, h.currentTerm, h.lastIndex, h.log, Node.lastTerm, Node.lastIndex]
+
+theorem observeTerm_rel {a b : Node} (h : NodeRel a b) (t : Term) :
+    NodeRel (observeTerm a t) (observeTerm b t) := by
+  unfold observeTerm
+  by_cases hc : t > a.currentTerm
+  · rw [if_pos hc, if_pos (by rw [h.currentTerm] at hc; exact hc)]
+    exact ⟨h.id, h.peers, rfl, rfl, h.log, rfl, h.commitIndex, rfl, h.heard, rfl,
+      h.nextEq, h.matchEq⟩
+  · rw [if_neg hc, if_neg (by rw [h.currentTerm] at hc; exact hc)]
+    exact h
+
+theorem onRequestVote_rel {a b : Node} (h : NodeRel a b) (src : NodeId) (term : Term) (li : Index) (lt : Term) :
+    NodeRel (onRequestVote a src term li lt).1 (onRequestVote b src term li lt).1 ∧
+      (onRequestVote a src term li lt).2 = (onRequestVote b src term li lt).2 := by
+  have hup : (lt > a.lastTerm || (lt == a.lastTerm && li ≥ a.lastIndex)) =
+      (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex)) := by
+    have hlt : a.lastTerm = b.lastTerm := by simp [Node.lastTerm, Node.lastIndex, h.log]
+    rw [hlt, h.lastIndex]
+  cases hv : a.votedFor with
+  | none =>
+    have hvb : b.votedFor = none := by rw [← h.votedFor]; exact hv
+    have hcast : (term == a.currentTerm && true &&
+          (lt > a.lastTerm || (lt == a.lastTerm && li ≥ a.lastIndex))) =
+        (term == b.currentTerm && true &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) := by
+      rw [h.currentTerm, hup]
+    unfold onRequestVote
+    dsimp only
+    simp only [hv, hvb]
+    by_cases hc : (term == a.currentTerm && true &&
+        (lt > a.lastTerm || (lt == a.lastTerm && li ≥ a.lastIndex))) = true
+    · have hcb : (term == b.currentTerm && true &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) = true := by
+        rw [← hcast]; exact hc
+      rw [if_pos hc, if_pos hcb]
+      refine ⟨⟨h.id, h.peers, h.currentTerm, rfl, h.log, h.role, h.commitIndex, h.leader, rfl,
+        h.votes, h.nextEq, h.matchEq⟩, ?_⟩
+      simp [send, h.id, h.currentTerm]
+    · have hcb : ¬ (term == b.currentTerm && true &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) = true := by
+        rw [← hcast]; exact hc
+      rw [if_neg hc, if_neg hcb]
+      refine ⟨h, ?_⟩
+      simp [send, h.id, h.currentTerm]
+  | some v =>
+    have hvb : b.votedFor = some v := by rw [← h.votedFor]; exact hv
+    have hcast : (term == a.currentTerm && (v == src) &&
+          (lt > a.lastTerm || (lt == a.lastTerm && li ≥ a.lastIndex))) =
+        (term == b.currentTerm && (v == src) &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) := by
+      rw [h.currentTerm, hup]
+    unfold onRequestVote
+    dsimp only
+    simp only [hv, hvb]
+    by_cases hc : (term == a.currentTerm && (v == src) &&
+        (lt > a.lastTerm || (lt == a.lastTerm && li ≥ a.lastIndex))) = true
+    · have hcb : (term == b.currentTerm && (v == src) &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) = true := by
+        rw [← hcast]; exact hc
+      rw [if_pos hc, if_pos hcb]
+      refine ⟨⟨h.id, h.peers, h.currentTerm, rfl, h.log, h.role, h.commitIndex, h.leader, rfl,
+        h.votes, h.nextEq, h.matchEq⟩, ?_⟩
+      simp [send, h.id, h.currentTerm]
+    · have hcb : ¬ (term == b.currentTerm && (v == src) &&
+          (lt > b.lastTerm || (lt == b.lastTerm && li ≥ b.lastIndex))) = true := by
+        rw [← hcast]; exact hc
+      rw [if_neg hc, if_neg hcb]
+      refine ⟨h, ?_⟩
+      simp [send, h.id, h.currentTerm]
+
+theorem onVote_rel {a b : Node} (h : NodeRel a b) (src : NodeId) (term : Term) (g : Bool) :
+    NodeRel (onVote a src term g).1 (onVote b src term g).1 ∧
+      (onVote a src term g).2 = (onVote b src term g).2 := by
+  have hcond : (a.role == Role.candidate && term == a.currentTerm && g && !a.votes.contains src) =
+      (b.role == Role.candidate && term == b.currentTerm && g && !b.votes.contains src) := by
+    rw [h.role, h.currentTerm, h.votes]
+  unfold onVote
+  by_cases hc : (a.role == Role.candidate && term == a.currentTerm && g &&
+      !a.votes.contains src) = true
+  · have hcb : (b.role == Role.candidate && term == b.currentTerm && g && !b.votes.contains src) = true := by
+      rw [← hcond]; exact hc
+    rw [if_pos hc, if_pos hcb]
+    dsimp only
+    have hr : NodeRel { a with votes := src :: a.votes } { b with votes := src :: b.votes } :=
+      ⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, h.role, h.commitIndex, h.leader,
+        h.heard, by rw [h.votes], h.nextEq, h.matchEq⟩
+    by_cases hc2 : (src :: a.votes).length ≥ quorum { a with votes := src :: a.votes }
+    · have hcb2 : (src :: b.votes).length ≥ quorum { b with votes := src :: b.votes } := by
+        rw [hr.quorum] at hc2; simpa [h.votes] using hc2
+      rw [if_pos hc2, if_pos hcb2]
+      exact becomeLeader_rel hr
+    · have hcb2 : ¬ (src :: b.votes).length ≥ quorum { b with votes := src :: b.votes } := by
+        rw [hr.quorum] at hc2; simpa [h.votes] using hc2
+      rw [if_neg hc2, if_neg hcb2]
+      exact ⟨hr, rfl⟩
+  · have hcb : ¬ (b.role == Role.candidate && term == b.currentTerm && g && !b.votes.contains src) = true := by
+      rw [← hcond]; exact hc
+    rw [if_neg hc, if_neg hcb]
+    exact ⟨h, rfl⟩
+
+theorem onAppendEntries_rel {a b : Node} (h : NodeRel a b) (src : NodeId) (term : Term) (prevIndex : Index) (prevTerm : Term)
+    (entries : Array Entry) (commit : Index) :
+    NodeRel (onAppendEntries a src term prevIndex prevTerm entries commit).1
+        (onAppendEntries b src term prevIndex prevTerm entries commit).1 ∧
+      (onAppendEntries a src term prevIndex prevTerm entries commit).2 =
+        (onAppendEntries b src term prevIndex prevTerm entries commit).2 := by
+  unfold onAppendEntries
+  by_cases hc : term < a.currentTerm
+  · have hcb : term < b.currentTerm := by rw [← h.currentTerm]; exact hc
+    rw [if_pos hc, if_pos hcb]
+    refine ⟨h, ?_⟩
+    simp [send, h.id, h.currentTerm]
+  · have hcb : ¬ term < b.currentTerm := by rw [← h.currentTerm]; exact hc
+    rw [if_neg hc, if_neg hcb]
+    have hr1 : NodeRel { a with role := Role.follower, leader := some src, heard := true }
+        { b with role := Role.follower, leader := some src, heard := true } :=
+      ⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, rfl, h.commitIndex, rfl, rfl,
+        h.votes, h.nextEq, h.matchEq⟩
+    dsimp only
+    by_cases hc2 : prevIndex > ({ a with role := Role.follower, leader := some src, heard := true }.lastIndex) || termAt ({ a with role := Role.follower, leader := some src, heard := true }.log) prevIndex != prevTerm
+    · have hcb2 : (prevIndex > ({ b with role := Role.follower, leader := some src, heard := true }.lastIndex) || termAt ({ b with role := Role.follower, leader := some src, heard := true }.log) prevIndex != prevTerm) = true := by
+        have hlast : ({ a with role := Role.follower, leader := some src, heard := true }.lastIndex) =
+            ({ b with role := Role.follower, leader := some src, heard := true }.lastIndex) := by
+          simp [Node.lastIndex, h.log]
+        have hlog : termAt ({ a with role := Role.follower, leader := some src, heard := true }.log) prevIndex =
+            termAt ({ b with role := Role.follower, leader := some src, heard := true }.log) prevIndex := by
+          show termAt a.log prevIndex = termAt b.log prevIndex
+          rw [h.log]
+        rw [hlast, hlog] at hc2; exact hc2
+      rw [if_pos hc2, if_pos hcb2]
+      refine ⟨hr1, ?_⟩
+      simp [send, hr1.id, hr1.currentTerm, hr1.lastIndex, h.id, h.currentTerm, h.log, Node.lastIndex]
+    · have hcb2 : ¬ (prevIndex > ({ b with role := Role.follower, leader := some src, heard := true }.lastIndex) || termAt ({ b with role := Role.follower, leader := some src, heard := true }.log) prevIndex != prevTerm) = true := by
+        have hlast : ({ a with role := Role.follower, leader := some src, heard := true }.lastIndex) =
+            ({ b with role := Role.follower, leader := some src, heard := true }.lastIndex) := by
+          simp [Node.lastIndex, h.log]
+        have hlog : termAt ({ a with role := Role.follower, leader := some src, heard := true }.log) prevIndex =
+            termAt ({ b with role := Role.follower, leader := some src, heard := true }.log) prevIndex := by
+          show termAt a.log prevIndex = termAt b.log prevIndex
+          rw [h.log]
+        rw [hlast, hlog] at hc2; exact hc2
+      rw [if_neg hc2, if_neg hcb2]
+      have hr2 : NodeRel {{ a with role := Role.follower, leader := some src, heard := true } with log := mergeEntries a.log prevIndex entries, commitIndex := max a.commitIndex (min commit (prevIndex + entries.size)) }
+          {{ b with role := Role.follower, leader := some src, heard := true } with log := mergeEntries b.log prevIndex entries, commitIndex := max b.commitIndex (min commit (prevIndex + entries.size)) } :=
+        ⟨hr1.id, hr1.peers, hr1.currentTerm, hr1.votedFor, by rw [h.log], hr1.role, by
+          rw [h.commitIndex], hr1.leader, hr1.heard, hr1.votes, hr1.nextEq, hr1.matchEq⟩
+      refine ⟨hr2, ?_⟩
+      simp [send, h.id, h.currentTerm]
+
+theorem onAppendReply_rel {a b : Node} (h : NodeRel a b) (ha : NodeWF a) (hb : NodeWF b)
+    (src : NodeId) (term : Term) (index : Index) (success : Bool) :
+    NodeRel (onAppendReply a src term success index).1 (onAppendReply b src term success index).1 ∧
+      (onAppendReply a src term success index).2 = (onAppendReply b src term success index).2 := by
+  have hcond : (a.role != Role.leader || term != a.currentTerm) =
+      (b.role != Role.leader || term != b.currentTerm) := by rw [h.role, h.currentTerm]
+  unfold onAppendReply
+  by_cases hc : (a.role != Role.leader || term != a.currentTerm) = true
+  · have hcb : (b.role != Role.leader || term != b.currentTerm) = true := by
+      rw [← hcond]; exact hc
+    rw [if_pos hc, if_pos hcb]
+    exact ⟨h, rfl⟩
+  · have hcb : ¬ (b.role != Role.leader || term != b.currentTerm) = true := by
+      rw [← hcond]; exact hc
+    rw [if_neg hc, if_neg hcb]
+    by_cases hs : success = true
+    · rw [if_pos hs, if_pos hs]
+      have hvm : max (a.matchIndex.getD src 0) index = max (b.matchIndex.getD src 0) index := by
+        rw [h.getD_match]
+      have hvn : max (a.nextIndex.getD src 1) (index + 1) =
+          max (b.nextIndex.getD src 1) (index + 1) := by rw [h.getD_next]
+      have hr : NodeRel { a with matchIndex := a.matchIndex.insert src (max (a.matchIndex.getD src 0) index), nextIndex := a.nextIndex.insert src (max (a.nextIndex.getD src 1) (index + 1)) }
+          { b with matchIndex := b.matchIndex.insert src (max (b.matchIndex.getD src 0) index), nextIndex := b.nextIndex.insert src (max (b.nextIndex.getD src 1) (index + 1)) } := by
+        refine ⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, h.role, h.commitIndex, h.leader,
+          h.heard, h.votes, ?_, ?_⟩
+        · intro k; rw [hvn]; exact get?_insert_congr ha.sortedNext hb.sortedNext h.nextEq src _ k
+        · intro k; rw [hvm]; exact get?_insert_congr ha.sortedMatch hb.sortedMatch h.matchEq src _ k
+      exact ⟨advanceCommit_rel hr, rfl⟩
+    · rw [if_neg hs, if_neg hs]
+      have hvn : max 1 (min (a.nextIndex.getD src 1 - 1) (index + 1)) =
+          max 1 (min (b.nextIndex.getD src 1 - 1) (index + 1)) := by rw [h.getD_next]
+      have hr : NodeRel { a with nextIndex := a.nextIndex.insert src (max 1 (min (a.nextIndex.getD src 1 - 1) (index + 1))) }
+          { b with nextIndex := b.nextIndex.insert src (max 1 (min (b.nextIndex.getD src 1 - 1) (index + 1))) } := by
+        refine ⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, h.role, h.commitIndex, h.leader,
+          h.heard, h.votes, ?_, h.matchEq⟩
+        intro k; rw [hvn]; exact get?_insert_congr ha.sortedNext hb.sortedNext h.nextEq src _ k
+      exact ⟨hr, by simp [appendFor_eq hr]⟩
+
+theorem NodeWF_observeTerm {n : Node} (h : NodeWF n) (t : Term) : NodeWF (observeTerm n t) := by
+  unfold observeTerm
+  split
+  · exact ⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩
+  · exact h
+
+theorem step_rel {a b : Node} (h : NodeRel a b) (ha : NodeWF a) (hb : NodeWF b) (e : Event) :
+    NodeRel (Examples.Raft.step a e).1 (Examples.Raft.step b e).1 ∧
+      (Examples.Raft.step a e).2 = (Examples.Raft.step b e).2 := by
+  cases e with
+  | electionTimeout =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (a.role == Role.leader) = true
+      · have hcb : (b.role == Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_pos hc, if_pos hcb]
+        exact ⟨h, rfl⟩
+      · have hcb : ¬ (b.role == Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_neg hc, if_neg hcb]
+        by_cases hc2 : a.heard = true
+        · have hcb2 : b.heard = true := by rw [← h.heard]; exact hc2
+          rw [if_pos hc2, if_pos hcb2]
+          refine ⟨⟨h.id, h.peers, h.currentTerm, h.votedFor, h.log, h.role, h.commitIndex,
+            h.leader, rfl, h.votes, h.nextEq, h.matchEq⟩, rfl⟩
+        · have hcb2 : ¬ b.heard = true := by rw [← h.heard]; exact hc2
+          rw [if_neg hc2, if_neg hcb2]
+          exact startElection_rel h
+  | heartbeat =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (a.role == Role.leader) = true
+      · have hcb : (b.role == Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_pos hc, if_pos hcb]
+        exact ⟨h, replicate_eq h⟩
+      · have hcb : ¬ (b.role == Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_neg hc, if_neg hcb]
+        exact ⟨h, rfl⟩
+  | clientRequest cmd =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (a.role != Role.leader) = true
+      · have hcb : (b.role != Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_pos hc, if_pos hcb]
+        exact ⟨h, rfl⟩
+      · have hcb : ¬ (b.role != Role.leader) = true := by rw [← h.role]; exact hc
+        rw [if_neg hc, if_neg hcb]
+        have hr : NodeRel { a with log := a.log.push { term := a.currentTerm, cmd } }
+            { b with log := b.log.push { term := b.currentTerm, cmd } } :=
+          ⟨h.id, h.peers, h.currentTerm, h.votedFor, by rw [h.log, h.currentTerm], h.role,
+            h.commitIndex, h.leader, h.heard, h.votes, h.nextEq, h.matchEq⟩
+        exact ⟨advanceCommit_rel hr, replicate_eq (advanceCommit_rel hr)⟩
+  | recv p =>
+      obtain ⟨src, dst, msg⟩ := p
+      have hobs := observeTerm_rel h msg.term
+      simp only [Examples.Raft.step]
+      cases msg with
+      | requestVote t li lt => exact onRequestVote_rel hobs src t li lt
+      | vote t g => exact onVote_rel hobs src t g
+      | appendEntries t pi pt es c => exact onAppendEntries_rel hobs src t pi pt es c
+      | appendReply t s i => exact onAppendReply_rel hobs (NodeWF_observeTerm ha _) (NodeWF_observeTerm hb _) src t i s
+
 /-- The machine simulates the explorer's model: the three one-step
 facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
 structure Faithful : Prop where
