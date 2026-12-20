@@ -378,7 +378,10 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
     IO.println "symmetry: no machine used a symmetry reduction"
   else
     for r in sym do
-      IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (proved only where a theorem in the tree discharges `IsSymmetry`/`certifiedBy`; otherwise audited at run time on the visited states)"
+      if r.symmetry.startsWith "proved:" then
+        IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (validated by the CLI: the named theorem has type exactly `IsSymmetryOn Good canon` with standard axioms only, so the runtime audit was skipped)"
+      else
+        IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (proved only where a theorem in the tree discharges `IsSymmetry`/`certifiedBy`; otherwise audited at run time on the visited states)"
   return if failed then 1 else if inconclusive then 3 else 0
 
 unsafe def main : List String → IO UInt32

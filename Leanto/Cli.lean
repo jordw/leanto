@@ -453,6 +453,54 @@ unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.S
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
 
+/-- The longest prefix of `n` that is a built module on the search
+path, if any: where a declaration named by a machine's
+`provedSymmetry` would live, even when its module was not named on
+the command line (the symmetry proof often sits in a module that
+imports the machine's). -/
+unsafe def findProofModule (n : Name) : IO (Option Name) := do
+  let mut cur := n
+  while !cur.isAnonymous do
+    let sp ← searchPathRef.get
+    if (← sp.findModuleWithExt "olean" cur).isSome then return some cur
+    cur := cur.getPrefix
+  return none
+
+/-- Whether `proof` validates as machine `decl`'s proved symmetry:
+the declaration exists (a safe definition or a theorem, never an
+axiom), depends only on the standard axioms, and its type is exactly
+`decl.IsSymmetryOn Good c` for some `Good` and the machine's own
+`canon` `c` — the machine argument definitionally the tagged machine
+declaration, and `some c` definitionally the machine's `canon`
+projection. Anything else (a missing or ill-typed or non-standard
+name) does not validate, and the machine is refused rather than
+trusted. -/
+unsafe def validSymmetryProof (env : Environment) (decl proof : Name) : IO Bool := do
+  let some ci := env.find? proof | return false
+  match ci with
+  | .thmInfo _ => pure ()
+  | .defnInfo v => if v.safety != .safe then return false
+  | _ => return false
+  let (head, args) := ci.type.consumeMData.getAppFnArgs
+  unless head == ``Leanto.Machine.IsSymmetryOn && args.size == 5 do
+    return false
+  let mArg := args[2]!
+  let cArg := args[4]!
+  let axs ← runCore env (collectAxioms proof)
+  if axs.any (fun ax => !Leanto.Specs.standardAxioms.contains ax) then return false
+  try
+    let ok ← runCore env (do
+      let x ← (Elab.Term.TermElabM.run' do
+        let declE := Expr.const decl []
+        let hm ← Meta.isDefEq mArg declE
+        let canonOpt ← Meta.mkAppM ``Leanto.Machine.canon #[declE]
+        let someC ← Meta.mkAppM ``Option.some #[cArg]
+        let hc ← Meta.isDefEq someC canonOpt
+        return hm && hc).run'
+      return x)
+    return ok
+  catch _ => return false
+
 /-- Run every `@[leanto_machine]` declared in `mods`, in the already
 imported `env`: `(machineModules, code)` — the named modules declaring a
 machine, and 1 if any machine failed, else 3 if any was inconclusive at
@@ -470,16 +518,27 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
   for d in decls do
     match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
     | .ok e =>
-      let o := e.run ()
-      IO.print o.text
-      match Leanto.mutantInfo? env d with
-      | some info =>
-        let (pass, line) := Leanto.mutantVerdict d info o
-        IO.print line
-        if !pass then failed := true
-      | none =>
-        if !o.ok && !o.inconclusive then failed := true
-        if o.inconclusive then inconclusive := true
+      let mut trusted := true
+      match e.symmetryProof with
+      | none => pure ()
+      | some p =>
+        unless ← validSymmetryProof env d p.toName do
+          IO.print (s!"{d}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
+            "exactly `IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
+            "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
+          trusted := false
+          failed := true
+      if trusted then
+        let o := e.run ()
+        IO.print o.text
+        match Leanto.mutantInfo? env d with
+        | some info =>
+          let (pass, line) := Leanto.mutantVerdict d info o
+          IO.print line
+          if !pass then failed := true
+        | none =>
+          if !o.ok && !o.inconclusive then failed := true
+          if o.inconclusive then inconclusive := true
     | .error err => IO.eprintln s!"leanto check: {d}: {err}"; failed := true
   return (mods.filter fun m => decls.any (Leanto.Specs.moduleOf env · == m),
     if failed then 1 else if inconclusive then 3 else 0)
@@ -674,7 +733,27 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   enableInitializersExecution
   -- the machines' compiled code (if built), loaded before the import runs its initializers
   Leanto.Compiled.prepare sysroot mods
-  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  let env0 ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  -- A machine's proved symmetry may live in a module that imports the
+  -- machine's (so it is not among the named modules): if such a name
+  -- is not in the environment yet, import the built module it lives
+  -- in as well, so `runMachines` can validate it. Only the named
+  -- modules' machines run and are spec-checked, as before.
+  let mut extra : Array Name := #[]
+  for d in (Leanto.allMachineDecls env0).filter (fun d => mods.contains (Leanto.Specs.moduleOf env0 d)) do
+    match env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
+    | .ok e =>
+      match e.symmetryProof with
+      | some p =>
+        if (env0.find? p.toName).isNone then
+          match ← findProofModule p.toName with
+          | some m => unless mods.contains m || extra.contains m do extra := extra.push m
+          | none => pure ()
+      | none => pure ()
+    | .error _ => pure ()
+  enableInitializersExecution
+  let env ← if extra.isEmpty then pure env0
+    else importModules ((mods ++ extra).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let (machineMods, machineCode) ← runMachines mods env
   let specCode ← checkSpecsIn mods env machineMods
   -- a failure (1) outranks inconclusive (3); usage errors exit 2 before this

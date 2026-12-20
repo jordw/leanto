@@ -611,7 +611,7 @@ theorem insertPacketsLog_eq_sort : ∀ (out ps : List Packet), ps.Nodup →
 
 theorem groupLog_cfgLog_eq : groupLog cfgLog =
     [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1], [2, 1, 0]] := by
-  native_decide
+  decide
 
 theorem group_cases {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     π = [0, 1, 2] ∨ π = [1, 0, 2] ∨ π = [1, 2, 0] ∨
@@ -707,7 +707,7 @@ theorem permComp_mem_group {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
   rw [groupLog_cfgLog_eq]
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases group_cases hσ with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    native_decide
+    decide
 
 theorem imgLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
     (hσ : σ ∈ groupLog cfgLog) (i : Nat) :
@@ -733,11 +733,11 @@ theorem preLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
 
 theorem permComp_id_left {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     permComp [0, 1, 2] π = π := by
-  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem permComp_id_right {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     permComp π [0, 1, 2] = π := by
-  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 /-- The identity permutation renamed back: for `i < 3`, `imgLog [0,1,2] i = i`
 and `preLog [0,1,2] i = i` (both by the concrete-case lemmas above). -/
@@ -944,7 +944,7 @@ theorem renNode_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         | succ i => simp at hle
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases hidcases with rfl | rfl | rfl <;>
-    simp [renNode, hpeers] <;> native_decide
+    simp [renNode, hpeers, imgLog, show List.range 3 = [0, 1, 2] from rfl]
 
 theorem nodeOfC_mapNodeLog_rel_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     {nC : CNode} (hnd : nC.peers.Nodup) (hpeers : ∀ x ∈ nC.peers, x < 3)
@@ -1042,7 +1042,7 @@ theorem mapNodeLog_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         | succ i => simp at hle
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases hidcases with rfl | rfl | rfl <;>
-    simp [mapNodeLog, hpeers] <;> native_decide
+    simp [mapNodeLog, hpeers, imgLog, show List.range 3 = [0, 1, 2] from rfl]
 
 
 /-! ## Renaming commutes with the protocol step -/
@@ -2255,10 +2255,14 @@ theorem canonElections_idem (l : List (Nat × Nat)) :
     canonElections (canonElections l) = canonElections l :=
   canonElections_eq_of_mem_iff (fun x => by simp only [canonElections_mem])
 
+theorem sortPacketsLog_nil : sortPacketsLog ([] : List Packet) = [] := by
+  simp only [sortPacketsLog, List.mergeSort]
+  rfl
+
 theorem raftLogGood_init : raftLogGood raftLog.init := by
-  refine ⟨by native_decide, ?_, by native_decide, by native_decide,
-    by native_decide, ?_, by native_decide, ?_, by native_decide,
-    by native_decide, by native_decide, by native_decide, ?_⟩
+  refine ⟨by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog_nil, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp only [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, dedupList, List.map_nil, List.mergeSort, sortPacketsLog_nil], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_⟩
   · intro i n hi
     simp [raftLog, machineLog, ofExplore, State.init, mkSt] at hi
     obtain ⟨hi3, hrange, hn⟩ := hi
@@ -2271,11 +2275,11 @@ theorem raftLogGood_init : raftLogGood raftLog.init := by
     subst hi3eq
     refine ⟨rfl, rfl, by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
   · intro p hp
-    have hnil : (raftLog.init).sent = [] := by native_decide
+    have hnil : (raftLog.init).sent = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at hp
     exact (List.not_mem_nil hp).elim
   · intro e he
-    have hnil : (raftLog.init).elections = [] := by native_decide
+    have hnil : (raftLog.init).elections = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at he
     exact (List.not_mem_nil he).elim
   · intro x hx
@@ -4466,7 +4470,7 @@ theorem mapStLog_id_good {s : St} (hGood : raftLogGood s) :
   obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds, helec_canon,
     helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
   have hid_mem : [0, 1, 2] ∈ groupLog cfgLog := by
-    rw [groupLog_cfgLog_eq]; native_decide
+    rw [groupLog_cfgLog_eq]; decide
   have hnodes_eq : (mapStLog [0, 1, 2] s).nodes = s.nodes := by
     apply List.ext_getElem?
     intro j
@@ -4508,12 +4512,12 @@ theorem mapStLog_id_good {s : St} (hGood : raftLogGood s) :
 theorem permComp_inv_exists {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     ∃ σ ∈ groupLog cfgLog, permComp π σ = [0, 1, 2] := by
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨[0, 1, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[1, 0, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[2, 0, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[0, 2, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[0, 1, 2], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[1, 0, 2], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[2, 0, 1], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[0, 2, 1], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
 
 theorem mapPacketLog_mem_alphabetLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     {p : Packet} (hp : p ∈ alphabetLog cfgLog) :
@@ -5017,7 +5021,7 @@ theorem permComp_injective {π σ₁ σ₂ : List Nat} (hπ : π ∈ groupLog cf
 theorem permComp_perm {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     List.Perm ((groupLog cfgLog).map (permComp π)) (groupLog cfgLog) := by
   have hnd : (groupLog cfgLog).Nodup := by
-    rw [groupLog_cfgLog_eq]; native_decide
+    rw [groupLog_cfgLog_eq]; decide
   have hndmap : ∀ {l : List (List Nat)}, l.Nodup →
       (∀ x ∈ l, x ∈ groupLog cfgLog) → (l.map (permComp π)).Nodup := by
     intro l
@@ -5123,6 +5127,253 @@ theorem canonLog_eq_of_rel {s : St} (hGood : raftLogGood s)
     · exact absurd h h1
     · exact h1
 
+
+/-! ## `canonLogFast`: the fingerprint-first canonical representative
+
+`canonLogFast` (in `Examples.RaftLogMachine`) picks the same least
+image as `canonLog` on well-formed states, but decides most
+candidates by their fingerprint pair alone and builds only
+fingerprint-winning images. This section proves the fingerprints
+equal the built images' `mkSt` sums and that the two folds agree. -/
+
+/-- The renamed nodes' `mkSt` fold is definitionally
+`fpNodesLog`. -/
+theorem nodesHash_mapStLog (π : List Nat) (s : St) :
+    (mapStLog π s).nodesHash = fpNodesLog π s := rfl
+
+/-- A map injective on a nodup list's elements is nodup. -/
+theorem nodup_map_on_log {α β : Type} (f : α → β) (l : List α) (hl : l.Nodup)
+    (hinj : ∀ x ∈ l, ∀ y ∈ l, f x = f y → x = y) : (l.map f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    obtain ⟨hne, hxs⟩ := List.nodup_cons.1 hl
+    simp only [List.map_cons, List.nodup_cons]
+    constructor
+    · intro hmem
+      simp only [List.mem_map] at hmem
+      obtain ⟨y, hy, hxy⟩ := hmem
+      have hxy' : x = y := hinj x (List.mem_cons_self) y (List.mem_cons_of_mem x hy) hxy.symm
+      exact hne (hxy' ▸ hy)
+    · exact ih hxs (fun a ha b hb hab =>
+        hinj a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem x hb) hab)
+
+/-- On a well-formed state the renamed packet list is duplicate-free:
+the sent list is canonical (hence nodup) and renaming is injective. -/
+theorem nodup_map_sent {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    (s.sent.map (mapPacketLog π)).Nodup := by
+  obtain ⟨-, -, -, -, hsent_canon, -, -, -, -, -, -, -, -⟩ := hGood
+  have hnd : s.sent.Nodup := by
+    rw [hsent_canon]
+    exact nodup_sortPacketsLog s.sent
+  exact nodup_map_on_log _ _ hnd (fun x _ y _ hxy =>
+    mapPacketLog_injective hπ hxy)
+
+/-- Sorting a duplicate-free packet list permutes it. -/
+theorem sortPacketsLog_perm_of_nodup {l : List Packet} (hl : l.Nodup) :
+    (sortPacketsLog l).Perm l := by
+  have hnd : (l.mergeSort packetLeLog).Nodup :=
+    (List.mergeSort_perm l packetLeLog).nodup_iff.2 hl
+  have heq : sortPacketsLog (l.mergeSort packetLeLog) = l.mergeSort packetLeLog :=
+    sortPacketsLog_of_nodup_pairwise hnd (pairwise_mergeSort_packetLeLog l)
+  have hmem : sortPacketsLog l = sortPacketsLog (l.mergeSort packetLeLog) := by
+    apply sortPacketsLog_eq_of_mem_iff
+    intro x
+    exact Iff.symm (List.mergeSort_perm l packetLeLog).mem_iff
+  rw [hmem, heq]
+  exact List.mergeSort_perm l packetLeLog
+
+/-- The packet-hash sum is permutation-invariant, at any starting
+accumulator. -/
+theorem foldl_hash_perm {l₁ l₂ : List Packet} (h : l₁.Perm l₂) :
+    ∀ init : UInt64, l₁.foldl (fun h p => h + hash p) init =
+      l₂.foldl (fun h p => h + hash p) init := by
+  induction h with
+  | nil => intro init; rfl
+  | cons a _ ih => intro init; exact ih (init + hash a)
+  | @swap a b l =>
+    intro init
+    have key : ∀ x y z : UInt64, x + y + z = x + z + y := by
+      intro x y z
+      rw [UInt64.add_assoc, UInt64.add_comm y z, ← UInt64.add_assoc]
+    show l.foldl (fun h p => h + hash p) (init + hash b + hash a) =
+      l.foldl (fun h p => h + hash p) (init + hash a + hash b)
+    exact congrArg (fun acc => l.foldl (fun h p => h + hash p) acc) (key init (hash b) (hash a))
+  | trans _ _ ih1 ih2 => intro init; exact (ih1 init).trans (ih2 init)
+
+/-- On a well-formed state, the `sentHash` fingerprint (the sum over
+renamed packets in original order) is the built image's `sentHash`
+(the sum over the sorted, deduplicated list). -/
+theorem sentHash_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    (mapStLog π s).sentHash = fpSentLog π s := by
+  have hperm := sortPacketsLog_perm_of_nodup (nodup_map_sent hπ hGood)
+  show (sortPacketsLog (s.sent.map (mapPacketLog π))).foldl (fun h p => h + hash p) 0 =
+    (s.sent.map (mapPacketLog π)).foldl (fun h p => h + hash p) 0
+  exact foldl_hash_perm hperm 0
+
+/-- The fingerprint pair of a renamed well-formed state is the built
+image's hash pair. -/
+theorem fpPairLog_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) :
+    fpPairLog π s = ((mapStLog π s).nodesHash, (mapStLog π s).sentHash) := by
+  rw [Prod.mk.injEq]
+  exact ⟨(nodesHash_mapStLog π s).symm, (sentHash_mapStLog hπ hGood).symm⟩
+
+
+/-- The fast fold and the slow fold agree, step by step, once their
+accumulators' fingerprints and images agree: a fingerprint loser is
+kept by both folds, a fingerprint winner is taken by both, and on a
+fingerprint tie both folds apply the same `keyLog` tie-break. -/
+theorem canonLogFast_foldl_eq {s : St} (hGood : raftLogGood s) :
+    ∀ (rest : List (List Nat)) (accF : (UInt64 × UInt64) × St) (accS : St),
+      (∀ π ∈ rest, π ∈ groupLog cfgLog) →
+      accF.1 = (accS.nodesHash, accS.sentHash) → accF.2 = accS →
+      (rest.foldl (canonStepLogFast s) accF).2 =
+        rest.foldl (fun b π => stepStLog b (mapStLog π s)) accS := by
+  intro rest
+  induction rest with
+  | nil =>
+    intro accF accS _ _ h2
+    exact h2
+  | cons π rest ih =>
+    intro accF accS hall hacc1 hacc2
+    have hπ : π ∈ groupLog cfgLog := hall π List.mem_cons_self
+    have hall' : ∀ σ ∈ rest, σ ∈ groupLog cfgLog :=
+      fun σ hσ => hall σ (List.mem_cons_of_mem π hσ)
+    have hfp : fpPairLog π s =
+        ((mapStLog π s).nodesHash, (mapStLog π s).sentHash) :=
+      fpPairLog_mapStLog hπ hGood
+    have hf1 : (fpPairLog π s).1 = (mapStLog π s).nodesHash :=
+      congrArg Prod.fst hfp
+    have hf2 : (fpPairLog π s).2 = (mapStLog π s).sentHash :=
+      congrArg Prod.snd hfp
+    have ha1 : accF.1.1 = accS.nodesHash := congrArg Prod.fst hacc1
+    have ha2 : accF.1.2 = accS.sentHash := congrArg Prod.snd hacc1
+    show (rest.foldl (canonStepLogFast s) (canonStepLogFast s accF π)).2 =
+      rest.foldl (fun b π => stepStLog b (mapStLog π s)) (stepStLog accS (mapStLog π s))
+    by_cases hlt : fpLtLog (fpPairLog π s) accF.1 = true
+    · -- Fingerprint winner: both folds take the image.
+      have hklt : kltLog (mapStLog π s) accS := by
+        simp only [fpLtLog, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+          beq_iff_eq] at hlt
+        rcases hlt with h | h
+        · rw [hf1, ha1] at h
+          exact Or.inl h
+        · rw [hf1, hf2, ha1, ha2] at h
+          exact Or.inr (Or.inl h)
+      have hne : mapStLog π s ≠ accS := by
+        intro heq
+        rw [heq] at hklt
+        exact kltLog_irrefl hklt
+      have hstep : stepStLog accS (mapStLog π s) = mapStLog π s := by
+        simp only [stepStLog, (ltStLog_eq_true_iff).mpr ⟨hklt, hne⟩, if_true]
+      have hfast : canonStepLogFast s accF π =
+          (fpPairLog π s, mapStLog π s) := by
+        simp only [canonStepLogFast, hlt, if_true]
+      rw [hfast, hstep]
+      exact ih (fpPairLog π s, mapStLog π s) (mapStLog π s) hall' hfp rfl
+    · have hltF : fpLtLog (fpPairLog π s) accF.1 = false := by
+        cases h : fpLtLog (fpPairLog π s) accF.1 with
+        | false => rfl
+        | true => exact absurd h hlt
+      by_cases heqB : ((fpPairLog π s).1 == accF.1.1 &&
+          (fpPairLog π s).2 == accF.1.2) = true
+      · -- Fingerprint tie: both folds apply the keyLog tie-break.
+        have heq := heqB
+        simp only [Bool.and_eq_true, beq_iff_eq] at heq
+        have hnh : (mapStLog π s).nodesHash = accS.nodesHash := by
+          rw [← hf1, ← ha1]; exact heq.1
+        have hsh : (mapStLog π s).sentHash = accS.sentHash := by
+          rw [← hf2, ← ha2]; exact heq.2
+        have hltS : ltStLog (mapStLog π s) accS =
+            (!(mapStLog π s == accS) && decide (keyLog (mapStLog π s) < keyLog accS)) := by
+          simp [ltStLog, hnh, hsh]
+        by_cases hkey : (!(mapStLog π s == accS) &&
+            decide (keyLog (mapStLog π s) < keyLog accS)) = true
+        · have hkeyF : (!(mapStLog π s == accS) &&
+              decide (keyLog (mapStLog π s) < keyLog accS)) = true := hkey
+          have hstep : stepStLog accS (mapStLog π s) = mapStLog π s := by
+            simp only [stepStLog, hltS, hkeyF, if_true]
+          have hfast : canonStepLogFast s accF π =
+              (fpPairLog π s, mapStLog π s) := by
+            have hkeyA : (!(mapStLog π s == accF.2) &&
+                decide (keyLog (mapStLog π s) < keyLog accF.2)) = true := by
+              rw [hacc2]; exact hkeyF
+            simp only [canonStepLogFast, hltF, Bool.false_eq_true, if_false, heqB, if_true, hkeyA]
+          rw [hfast, hstep]
+          exact ih (fpPairLog π s, mapStLog π s) (mapStLog π s) hall' hfp rfl
+        · have hkeyF : (!(mapStLog π s == accS) &&
+              decide (keyLog (mapStLog π s) < keyLog accS)) = false := by
+            cases h : (!(mapStLog π s == accS) &&
+                decide (keyLog (mapStLog π s) < keyLog accS)) with
+            | false => rfl
+            | true => exact absurd h hkey
+          have hstep : stepStLog accS (mapStLog π s) = accS := by
+            simp only [stepStLog, hltS, hkeyF, Bool.false_eq_true, if_false]
+          have hfast : canonStepLogFast s accF π = accF := by
+            have hkeyA : (!(mapStLog π s == accF.2) &&
+                decide (keyLog (mapStLog π s) < keyLog accF.2)) = false := by
+              rw [hacc2]; exact hkeyF
+            simp only [canonStepLogFast, hltF, Bool.false_eq_true, if_false, heqB, if_true, hkeyA, if_false]
+          rw [hfast, hstep]
+          exact ih accF accS hall' hacc1 hacc2
+      · -- Fingerprint loser: both folds keep the incumbent.
+        have heqF : ((fpPairLog π s).1 == accF.1.1 &&
+            (fpPairLog π s).2 == accF.1.2) = false := by
+          cases h : ((fpPairLog π s).1 == accF.1.1 &&
+              (fpPairLog π s).2 == accF.1.2) with
+          | false => rfl
+          | true => exact absurd h heqB
+        have hnotklt : ¬kltLog (mapStLog π s) accS := by
+          intro hk
+          simp only [kltLog] at hk
+          rcases hk with h | h | h
+          · have hcontra : fpLtLog (fpPairLog π s) accF.1 = true := by
+              simp [fpLtLog, hf1, ha1, h]
+            rw [hcontra] at hltF
+            exact Bool.noConfusion hltF
+          · have hcontra : fpLtLog (fpPairLog π s) accF.1 = true := by
+              simp [fpLtLog, hf1, hf2, ha1, ha2, h]
+            rw [hcontra] at hltF
+            exact Bool.noConfusion hltF
+          · have hcontra : ((fpPairLog π s).1 == accF.1.1 &&
+                (fpPairLog π s).2 == accF.1.2) = true := by
+              simp [hf1, hf2, ha1, ha2, h.1, h.2.1]
+            rw [hcontra] at heqF
+            exact Bool.noConfusion heqF
+        have hstep : stepStLog accS (mapStLog π s) = accS := by
+          have hltS : ltStLog (mapStLog π s) accS = false := by
+            cases hcs : ltStLog (mapStLog π s) accS with
+            | false => rfl
+            | true =>
+              exact absurd ((ltStLog_eq_true_iff).mp hcs).1 hnotklt
+          simp only [stepStLog, hltS, Bool.false_eq_true, if_false]
+        have hfast : canonStepLogFast s accF π = accF := by
+          simp only [canonStepLogFast, hltF, Bool.false_eq_true, if_false, heqF]
+        rw [hfast, hstep]
+        exact ih accF accS hall' hacc1 hacc2
+
+/-- `canonLogFast` is `canonLog` on well-formed states: both folds
+start at the identity image and agree by
+`canonLogFast_foldl_eq`. -/
+theorem canonLogFast_eq {s : St} (hGood : raftLogGood s) :
+    canonLogFast (groupLog cfgLog) s = canonLog (groupLog cfgLog) s := by
+  obtain ⟨π0, rest, hgs⟩ : ∃ π0 rest, groupLog cfgLog = π0 :: rest :=
+    ⟨[0, 1, 2], (groupLog cfgLog).tail, by rw [groupLog_cfgLog_eq]; rfl⟩
+  have hπ0 : π0 ∈ groupLog cfgLog := by
+    rw [hgs]; exact List.mem_cons_self
+  have hrest : ∀ π ∈ rest, π ∈ groupLog cfgLog := by
+    intro π hπ
+    rw [hgs]
+    exact List.mem_cons_of_mem π0 hπ
+  have hmap : (π0 :: rest).map (mapStLog · s) =
+      mapStLog π0 s :: (rest.map (mapStLog · s)) := rfl
+  rw [hgs, canonLog_eq_fold hmap, List.foldl_map]
+  exact canonLogFast_foldl_eq hGood rest _ _ hrest
+    (fpPairLog_mapStLog hπ0 hGood) rfl
+
 /-! ## The symmetry theorem and its end-to-end consequence -/
 
 /-- The orbit relation on well-formed states: `t` is a renaming of `s`. -/
@@ -5170,8 +5421,17 @@ def raftLog_isSymmetryOn :
   good_init := raftLogGood_init
   good_step := fun hGood hi hstep => raftLogGood_step hGood hi hstep
 
+/-- `canonLogFast` is a symmetry on well-formed states too: it agrees
+with `canonLog` there (`canonLogFast_eq`), and every other obligation
+matches `raftLog_isSymmetryOn` without mentioning `canon`. This is
+the proof `raftLog` names in `provedSymmetry`, for the
+fingerprint-first `canon` the search actually uses. -/
+def raftLog_isSymmetryOnFast :
+    raftLog.IsSymmetryOn raftLogGood (canonLogFast (groupLog cfgLog)) :=
+  raftLog_isSymmetryOn.of_canon_eq_on_good (m := raftLog) (fun s hs => canonLogFast_eq hs)
+
 /-- The symmetry-reduced search's certificate, checked by
-`native_decide` (compiler-trusted, as in `Examples.PaxosSymmetric`). -/
+`decide` (compiler-trusted, as in `Examples.PaxosSymmetric`). -/
 theorem raftLog_certified :
     raftLog.certifiedBy (canonLog (groupLog cfgLog)) = true := by
   native_decide
