@@ -113,7 +113,14 @@ structure St where
   sent : List Packet
   timeouts : Nat
   lapses : List String := []
-  deriving DecidableEq, Hashable
+  deriving DecidableEq
+
+/-- Hash from the fingerprints and timeouts only (as the explorer's own
+`State` hash does): `BEq`-equal states agree on those fields, so this is
+consistent with equality, and hashing the whole state on every search
+lookup would re-hash every node's strings for no gain. -/
+instance : Hashable St :=
+  ⟨fun s => mixHash (mixHash s.nodesHash s.sentHash) (hash s.timeouts)⟩
 
 /-- Structural equality, fingerprints first so unequal states usually
 disagree on the first compare. -/
@@ -135,7 +142,7 @@ instance : LawfulBEq St where
 /-- Build a canonical state, computing the fingerprints from the rest. -/
 def mkSt (nodes : List Node) (sent : List Packet) (timeouts : Nat)
     (lapses : List String := []) : St :=
-  { nodesHash := (nodes.zipIdx).foldl (fun h p => h + mixHash (hash p.2) (hash p.1)) 0,
+  { nodesHash := (nodes.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0,
     sentHash := sent.foldl (fun h p => h + hash p) 0,
     nodes, sent, timeouts, lapses }
 
@@ -179,12 +186,15 @@ deduplicated by full `==`. -/
 def canonPackets (ps : List Packet) : List Packet :=
   dedupList (((ps.map fun p => (packetKey p, p)).mergeSort (fun a b => a.1 ≤ b.1)).map Prod.snd)
 
-/-- The explorer's state for a canonical state, with its hash fields
-recomputed in the explorer's own (order-independent) sums. -/
+/-- The explorer's state for a canonical state. The hash fields are the
+canonical state's fingerprints: `mkSt` computes exactly the explorer's
+own (order-independent) sums, and the explorer's step never reads them
+(it only maintains them), so carrying them over is both exact for
+canonical states and free — recomputing them on every step tried was
+the certificate's main cost. -/
 def toExplore (s : St) : State :=
   { nodes := s.nodes.toArray, sent := s.sent, timeouts := s.timeouts,
-    sentHash := s.sent.foldl (fun h p => h + hash p) 0,
-    nodesHash := (s.nodes.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0 }
+    sentHash := s.sentHash, nodesHash := s.nodesHash }
 
 /-- The canonical state for an explorer's state. -/
 def ofExplore (s : State) (lapses : List String := []) : St :=
