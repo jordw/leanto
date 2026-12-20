@@ -629,6 +629,120 @@ theorem invariant_of_certifiedBy [BEq σ] [LawfulBEq σ] [Hashable σ] {c : σ �
     ∀ {s : σ}, m.Reachable s → m.AllInvariants s :=
   fun hr => (m.invariant_of_symmetric_certificate S h hr).2
 
+/-! ## Symmetry on well-formed states (`IsSymmetryOn`)
+
+`IsSymmetry` quantifies over *every* state of the type, and a machine whose
+state type admits ill-formed values (a worker list of the wrong length, a
+ballot naming an acceptor) can make it simply false there, while every
+obligation holds on the states the machine can actually reach. `IsSymmetryOn`
+is the same structure with every obligation restricted to a predicate `Good`
+(typically `Reachable`, or a well-formedness condition every reachable state
+satisfies): `canon` must pick a related representative of each `Good` state
+only, and the step must stay inside `Good`. The lifting theorems below are
+the `IsSymmetry` ones with `Good` carried through, and are what a machine
+whose raw `IsSymmetry` is false on ill-formed states proves instead. -/
+
+/-- What a declared `canon` (here `c`) must satisfy on `Good` states. -/
+structure IsSymmetryOn (Good : σ → Prop) (c : σ → σ) where
+  rel : σ → σ → Prop
+  good_rel : ∀ {s t}, rel s t → Good s ∧ Good t
+  rel_symm : ∀ {s t}, rel s t → rel t s
+  canon_rel : ∀ {s}, Good s → rel s (c s)
+  canon_eq : ∀ {s t}, rel s t → c s = c t
+  inv_iff : ∀ {s t}, rel s t → (m.AllInvariants s ↔ m.AllInvariants t)
+  settled_eq : ∀ {s t}, rel s t → m.settled s = m.settled t
+  sim : ∀ {s t s' i}, rel s t → i ∈ m.inputs → m.step s i = some s' →
+    ∃ j, j ∈ m.inputs ∧ ∃ t', m.step t j = some t' ∧ rel s' t'
+  good_init : Good m.init
+  good_step : ∀ {s s' i}, Good s → i ∈ m.inputs → m.step s i = some s' → Good s'
+
+/-- Every reachable state is `Good`. -/
+theorem reachable_good_on {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) :
+    ∀ {s : σ}, m.Reachable s → Good s := by
+  intro s hr
+  induction hr with
+  | init => exact S.good_init
+  | @step s s' i _ hi hstep ih => exact S.good_step ih hi hstep
+
+/-- Every reachable state's canonical form is reachable in the quotient. -/
+theorem reachable_canon_on {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) :
+    ∀ {s : σ}, m.Reachable s → (m.quotientBy c).Reachable (c s) := by
+  intro s hr
+  induction hr with
+  | init => exact Reachable.init
+  | @step s s' i hs hi hstep ih =>
+    obtain ⟨j, hj, t', ht', hrel⟩ :=
+      S.sim (S.canon_rel (m.reachable_good_on S hs)) hi hstep
+    rw [S.canon_eq hrel]
+    exact Reachable.step ih hj (by simp [quotientBy, ht'])
+
+/-- The lifting theorem for invariants, on `Good` states. -/
+theorem invariant_of_symmetric_certificate_on [BEq σ] [LawfulBEq σ]
+    {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) {visited : List σ}
+    (h : (m.quotientBy c).checkCertificate visited = true) :
+    ∀ {s : σ}, m.Reachable s → c s ∈ visited ∧ m.AllInvariants s := by
+  intro s hr
+  have h1 := (m.quotientBy c).checkCertificate_sound h (m.reachable_canon_on S hr)
+  exact ⟨h1.1, (S.inv_iff (S.canon_rel (m.reachable_good_on S hr))).mpr h1.2⟩
+
+/-- A settled state reachable in the quotient from `x` is reachable in the
+original machine from every `Good` state related to `x`. -/
+theorem reachesSettled_of_quotient_on {Good : σ → Prop} {c : σ → σ}
+    (S : m.IsSymmetryOn Good c) {x u : σ}
+    (h : (m.quotientBy c).StepsTo x u) (hu : m.settled u = true) :
+    ∀ {s : σ}, S.rel s x → m.ReachesSettled s := by
+  induction h with
+  | refl =>
+    intro s hs
+    exact ⟨s, StepsTo.refl, by rw [S.settled_eq hs]; exact hu⟩
+  | @step x x' u i hi hstep _ ih =>
+    intro s hs
+    have hstep' : (m.step x i).map c = some x' := hstep
+    cases hy : m.step x i with
+    | none => simp [hy] at hstep'
+    | some y =>
+      rw [hy] at hstep'
+      have hx' : c y = x' := Option.some.inj hstep'
+      obtain ⟨j, hj, t', ht', hrel⟩ := S.sim (S.rel_symm hs) hi hy
+      have hrel' : S.rel t' x' := by
+        rw [← hx', S.canon_eq hrel]
+        exact S.canon_rel (S.good_rel hrel).2
+      obtain ⟨w, hw, hws⟩ := ih hu hrel'
+      exact ⟨w, StepsTo.step hj ht' hw, hws⟩
+
+/-- The lifting theorem for "no stuck states", on `Good` states. -/
+theorem reachesSettled_of_symmetric_certificates_on [BEq σ] [LawfulBEq σ]
+    {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) {visited : List σ}
+    {dist : List (σ × Nat)}
+    (hcert : (m.quotientBy c).checkCertificate visited = true)
+    (hsettle : (m.quotientBy c).checkSettleCertificate visited dist = true) :
+    ∀ {s : σ}, m.Reachable s → m.ReachesSettled s := by
+  intro s hr
+  obtain ⟨u, hsteps, hu⟩ :=
+    (m.quotientBy c).settled_of_certificates hcert hsettle (m.reachable_canon_on S hr)
+  exact m.reachesSettled_of_quotient_on S hsteps hu
+    (S.canon_rel (m.reachable_good_on S hr))
+
+/-- What the symmetry-reduced certificates prove, on `Good` states, in one
+statement. -/
+theorem symmetric_certificate_sound_on [BEq σ] [LawfulBEq σ]
+    {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c) {visited : List σ}
+    {dist : List (σ × Nat)}
+    (hcert : (m.quotientBy c).checkCertificate visited = true)
+    (hsettle : (m.quotientBy c).checkSettleCertificate visited dist = true) :
+    ∀ {s : σ}, m.Reachable s →
+      c s ∈ visited ∧ m.AllInvariants s ∧ m.ReachesSettled s :=
+  fun hr => ⟨(m.invariant_of_symmetric_certificate_on S hcert hr).1,
+    (m.invariant_of_symmetric_certificate_on S hcert hr).2,
+    m.reachesSettled_of_symmetric_certificates_on S hcert hsettle hr⟩
+
+/-- `symmetric_certificate_sound_on`'s invariant half, from `certifiedBy`. -/
+theorem invariant_of_certifiedBy_on [BEq σ] [LawfulBEq σ] [Hashable σ]
+    {Good : σ → Prop} {c : σ → σ} (S : m.IsSymmetryOn Good c)
+    (h : m.certifiedBy c = true) :
+    ∀ {s : σ}, m.Reachable s → m.AllInvariants s :=
+  fun hr => (m.invariant_of_symmetric_certificate_on S h hr).2
+
 /-- The shortest input sequence reaching `target` (rebuilt from the
 search's parent map), with the states along it, `init` first. -/
 def pathTo [BEq σ] [Hashable σ] (r : Result σ ι) (target : σ) : List ι × List σ := Id.run do
