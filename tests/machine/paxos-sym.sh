@@ -12,7 +12,7 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-paxsym.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-(cd dev && lake build -q Examples.PaxosSymmetric)
+dev_build Examples.PaxosSymmetric
 (cd dev && lake env lean ../tests/machine/PaxosSymAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check Examples.PaxosSymmetric > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 1 ] || { bad "exit $code, want 1 (the mutant fails agreement)"; cat "$d/cli.txt" "$d/cli.err"; }

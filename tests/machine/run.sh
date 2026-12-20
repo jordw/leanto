@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Machines (`leanto check` on @[leanto_machine] machines, Leanto/Machine.lean):
-#   bash tests/machine/run.sh [<scratch>]      (from tests/lanes/checks.sh, in /work)
+#   bash tests/machine/run.sh [<scratch>]      (from tests/lanes/machines.sh, in /work)
 # The correct counter exits 0 and prints OK; the buggy one exits 1 (checked
 # directly, never through a pipe) and prints FAIL with the shortest
 # counterexample. Every expected line (states, transitions, trace) is what
@@ -17,7 +17,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-(cd dev && lake build -q Fixtures.MachineCounter Fixtures.MachineBuggy Fixtures.MachineSorry Specs.FeatureFlags Proofs.FeatureFlags)
+dev_build Fixtures.MachineCounter Fixtures.MachineBuggy Fixtures.MachineSorry Specs.FeatureFlags Proofs.FeatureFlags
 
 # Lean's own answers: Machine.check for both fixtures, printed by #eval.
 (cd dev && lake env lean ../tests/machine/Answers.lean) > "$d/lean.txt" 2> "$d/lean.err" || {

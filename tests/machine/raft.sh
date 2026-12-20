@@ -7,7 +7,7 @@
 set -euo pipefail
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-raft.XXXXXX)"; trap 'rm -rf "$d"' EXIT
-(cd dev && lake build -q Examples.RaftMachine)
+dev_build Examples.RaftMachine
 (cd dev && lake env lean ../tests/machine/RaftAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check Examples.RaftMachine > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { echo "FAIL: exit $code, want 0"; cat "$d/cli.txt" "$d/cli.err"; exit 1; }

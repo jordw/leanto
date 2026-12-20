@@ -1,4 +1,4 @@
-import { advance, begin, encodeStep, encodeTrailListNat, encodeTrailNat, extend, finish, rowsOf, startTrail, trailRows, trailSum } from "./Small/Fixtures/HostTwins.ts";
+import { advance, begin, encodeStep, encodeTrailOfListNat, encodeTrailOfNat, extend, finish, rowsOf, startTrail, trailRows, trailSum } from "./Small/Fixtures/HostTwins.ts";
 import type { Step, Trail } from "./Small/Fixtures/HostTwins.ts";
 
 const ns = (xs: readonly (bigint | string)[]): string => xs.join(",");
@@ -21,6 +21,6 @@ console.log(ns(finish(advance(b, 9n))));
 console.log(renderStep(advance({ tag: "done", result: [5n] }, 3n)));
 console.log(renderStep(begin([])));
 console.log(ns(finish({ tag: "done", result: [1n, 2n] })));
-console.log(encodeTrailNat(t));
+console.log(encodeTrailOfNat(t));
 console.log(encodeStep(advance(b, 9n)));
-console.log(encodeTrailListNat(rowsOf([4n, 5n])));
+console.log(encodeTrailOfListNat(rowsOf([4n, 5n])));

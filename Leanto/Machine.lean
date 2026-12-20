@@ -445,14 +445,21 @@ def bfs [BEq σ] [Hashable σ] : Result σ ι := Id.run do
         failure := some ((m.invariants.find? (!·.holds s')).map (·.name) |>.getD "?", s')
   return { visited, visitedList := order.toList, transitions, failure, parent }
 
-/-- The visited set the compiled search returns for `m` (below), checked. -/
-def certified [BEq σ] [Hashable σ] : Bool := m.checkCertificate (m.bfs.visitedList)
+/-- The visited set the compiled search returns for `m` (below), checked
+with the hash-set certificate check (`checkCertificateFast`: linear in the
+number of states; the theorem below states it for the list check, which
+the two agree on, `certified_eq`). -/
+def certified [BEq σ] [Hashable σ] : Bool := m.checkCertificateFast (m.bfs.visitedList)
+
+theorem certified_eq [BEq σ] [Hashable σ] [EquivBEq σ] [LawfulHashable σ] :
+    m.certified = m.checkCertificate (m.bfs.visitedList) :=
+  m.checkCertificateFast_eq _
 
 /-- Invariants on every reachable state, from a discharged certificate
 (`by native_decide`: compiler-trusted, not kernel-checked). -/
 theorem invariant_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
     (h : m.certified = true) : ∀ {s : σ}, m.Reachable s → m.AllInvariants s :=
-  fun hr => (m.checkCertificate_sound h hr).2
+  fun hr => (m.checkCertificate_sound (by rw [← m.certified_eq]; exact h) hr).2
 
 /-- Reachability with *arbitrary* inputs (not just the bounded list). -/
 inductive ReachableAny : σ → Prop where
@@ -1823,7 +1830,9 @@ search) that passes the check, on top of the safety certificate. Discharge
 it per machine with `native_decide`, which trusts the Lean compiler (see
 the module doc). -/
 def liveCertified [BEq σ] [Hashable σ] : Bool :=
-  m.certified && m.live.all fun l => m.checkLiveCert m.bfs.visitedList l (m.liveCert m.bfs l)
+  let r := m.bfs
+  m.checkCertificateFast r.visitedList &&
+    m.live.all fun l => m.checkLiveCertFast r.visitedList l (m.liveCert r l)
 
 /-- Every fair run of the bounded model satisfies every liveness property
 of the machine, from a discharged `liveCertified` (compiler-trusted, not
@@ -1833,7 +1842,7 @@ theorem live_of_certified [BEq σ] [LawfulBEq σ] [Hashable σ]
     (h : m.liveCertified = true) :
     ∀ l ∈ m.live, ∀ ρ : Run σ ι, m.IsRun ρ → m.Fair ρ → Holds l ρ := by
   unfold liveCertified at h
-  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  simp only [Bool.and_eq_true, List.all_eq_true, checkCertificateFast_eq, checkLiveCertFast_eq] at h
   intro l hl
   exact m.live_sound (visited := m.bfs.visitedList) h.1 (fun s hs => LiveCert.rk_mem _ s hs) (h.2 l hl)
 
