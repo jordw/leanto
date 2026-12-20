@@ -1,6 +1,7 @@
 import Lean
 import Leanto
 import Leanto.Eval
+import Leanto.Compiled
 import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
@@ -516,6 +517,8 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
   enableInitializersExecution
+  -- the machines' compiled code (if built), loaded before the import runs its initializers
+  Leanto.Compiled.prepare sysroot mods
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let (machineMods, machineCode) ← runMachines mods env
   let specCode ← checkSpecsIn mods env machineMods

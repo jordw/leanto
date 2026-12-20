@@ -21,6 +21,8 @@ step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/
 bash tests/machine/paxos.sh
 step "machines: canonical Raft/Paxos machines against the explorer's own, exhaustively (tests/machine/canon.sh)"
 bash tests/machine/canon.sh
+step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"
+bash tests/machine/compiled.sh
 step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
 bash tests/machine/live.sh
 step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
