@@ -29,6 +29,10 @@ step "machines: liveness under strong fairness, with and without (tests/machine/
 bash tests/machine/strong.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
 bash tests/machine/bound.sh
+step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
+bash tests/machine/symmetry.sh
+step "machines: Paxos reduced by acceptor symmetry; two-proposer mutant fails agreement (tests/machine/paxos-sym.sh)"
+bash tests/machine/paxos-sym.sh
 step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
 bash tests/machine/boundmore.sh
 step "relative links in tracked markdown (tests/links/check.py)"
