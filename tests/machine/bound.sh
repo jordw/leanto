@@ -15,7 +15,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-(cd dev && lake build -q Fixtures.MachineClamped Fixtures.MachineClampedBug)
+dev_build Fixtures.MachineClamped Fixtures.MachineClampedBug
 (cd dev && lake env lean ../tests/machine/BoundAnswers.lean) > "$d/lean.txt"
 
 section() { # section marker file: lines after the marker, up to the next marker

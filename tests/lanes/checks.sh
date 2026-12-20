@@ -1,7 +1,8 @@
 # Lane checks: after build, beside the other lanes: leanto check and summary
 # of Specs, proposals and Proofs, the runtime models' quotes, the Lean-side
 # tests (tests/lean), links, the release gates, gen's writing rules
-# (tests/genout) and bin/bump-version --check.
+# (tests/genout) and bin/bump-version --check. (The machine tests that used
+# to run here are lanes machines, raft and paxos.)
 . tests/lanes/lib.sh
 step "leanto check Specs proposals Proofs (every spec proved, no sorry, standard axioms)"
 if out="$(leanto --root .. check Specs proposals Proofs)"; then echo "$out" | tail -n 1
@@ -11,30 +12,6 @@ step "Leanto/Runtime: no sorry or axiom, the quoted runtime source current (test
 bash tests/runtime-quotes/run.sh
 step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
 for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
-step "machines: leanto check exit codes and traces (tests/machine/run.sh)"
-bash tests/machine/run.sh "$S"
-step "machines: Raft leader election, 3 nodes, 2 timeouts (tests/machine/raft.sh)"
-bash tests/machine/raft.sh
-step "machines: Raft leader-election liveness under per-packet fairness (tests/machine/raftlive.sh)"
-bash tests/machine/raftlive.sh
-step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/paxos.sh)"
-bash tests/machine/paxos.sh
-step "machines: canonical Raft/Paxos machines against the explorer's own, exhaustively (tests/machine/canon.sh)"
-bash tests/machine/canon.sh
-step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
-bash tests/machine/live.sh
-step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
-bash tests/machine/strong.sh
-step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
-bash tests/machine/bound.sh
-step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
-bash tests/machine/symmetry.sh
-step "machines: Paxos reduced by acceptor symmetry; two-proposer mutant fails agreement (tests/machine/paxos-sym.sh)"
-bash tests/machine/paxos-sym.sh
-step "machines: Raft log replication, symmetry-reduced; no-up-to-date voter mutant fails (tests/machine/raftlog.sh)"
-bash tests/machine/raftlog.sh
-step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
-bash tests/machine/boundmore.sh
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"
