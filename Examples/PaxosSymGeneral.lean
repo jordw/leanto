@@ -1222,3 +1222,248 @@ theorem mapNode_comp {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
       simp [mapBallot, img_compList hnodeN]
   simp [mapNode, img_compList hidN, hpromisesEq, hacksEq, hpromisedEq, hacceptedEq,
     hballotEq]
+
+theorem mapSt_nodes_eq (π : List Nat) (s : St) :
+    (mapSt π s).nodes = (List.range s.nodes.length).map
+      (fun j => mapNode π (s.nodes.getD (π.idxOf j) (Node.init 0 []))) := rfl
+
+theorem mapSt_sent_eq (π : List Nat) (s : St) :
+    (mapSt π s).sent = canonPackets (s.sent.map (mapPacket π)) := rfl
+
+theorem mapSt_nodes_getD {cfg : Cfg} {π : List Nat} {s : St} (hs : WF cfg s) {j : Nat}
+    (hj : j < cfg.nodes) (d : Node) :
+    (mapSt π s).nodes.getD j d =
+      mapNode π (s.nodes.getD (π.idxOf j) (Node.init 0 [])) := by
+  have hjl : j < s.nodes.length := by
+    have := hs.1
+    omega
+  rw [mapSt_nodes_eq, getD_map_range, if_pos hjl]
+
+theorem mem_mapSt_nodes {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {s : St}
+    (hs : WF cfg s) {x : Node} :
+    x ∈ (mapSt π s).nodes ↔ ∃ n ∈ s.nodes, x = mapNode π n := by
+  have hlen : s.nodes.length = cfg.nodes := hs.1
+  constructor
+  · intro hx
+    rw [mapSt_nodes_eq] at hx
+    simp only [List.mem_map, List.mem_range] at hx
+    obtain ⟨j, hjlen, hjx⟩ := hx
+    have hj : j < cfg.nodes := by omega
+    refine ⟨s.nodes.getD (π.idxOf j) (Node.init 0 []), ?_, hjx.symm⟩
+    have hk : π.idxOf j < s.nodes.length := by
+      have := hπ.idxOf_lt hj
+      omega
+    rw [← getElem_eq_getD hk]
+    exact List.getElem_mem hk
+  · rintro ⟨n, hn, rfl⟩
+    obtain ⟨k, hk, hnk⟩ := List.mem_iff_getElem.1 hn
+    have hkN : k < cfg.nodes := by omega
+    rw [mapSt_nodes_eq]
+    simp only [List.mem_map, List.mem_range]
+    refine ⟨img π k, by have h1 := hπ.img_lt hkN; have h2 := hs.1; omega, ?_⟩
+    show mapNode π (s.nodes.getD (π.idxOf (img π k)) (Node.init 0 [])) = mapNode π n
+    rw [hπ.idxOf_img hkN]
+    have hget : s.nodes.getD k (Node.init 0 []) = n := by
+      rw [← getElem_eq_getD hk]
+      exact hnk
+    rw [hget]
+
+theorem WF_mapSt {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {s : St} (hs : WF cfg s) :
+    WF cfg (mapSt π s) := by
+  refine ⟨?_, ?_, ?_, canonSt_mapSt π s, ?_⟩
+  · rw [mapSt_nodes_eq]
+    simp [hs.1]
+  · intro j nn hget
+    have hlenM : (mapSt π s).nodes.length = cfg.nodes := by
+      rw [mapSt_nodes_eq]
+      simp [hs.1]
+    by_cases hj : j < cfg.nodes
+    · have hjl : j < (mapSt π s).nodes.length := by omega
+      have hnn : nn = (mapSt π s).nodes[j]'hjl := by
+        have h1 : (mapSt π s).nodes[j]? = some ((mapSt π s).nodes[j]'hjl) :=
+          List.getElem?_eq_getElem hjl
+        rw [h1] at hget
+        exact (Option.some.inj hget).symm
+      rw [hnn, getElem_eq_getD hjl (Node.init 0 []), mapSt_nodes_getD hs hj (Node.init 0 [])]
+      have hk : π.idxOf j < s.nodes.length := by
+        have h1 := hπ.idxOf_lt hj
+        have h2 := hs.1
+        omega
+      rw [← getElem_eq_getD hk]
+      have hnode := hs.2.1 (π.idxOf j) _ (List.getElem?_eq_getElem hk)
+      have hmap := nodeWF_mapNode hπ (hπ.idxOf_lt hj) hnode
+      rwa [hπ.img_idxOf hj] at hmap
+    · have hnone : (mapSt π s).nodes[j]? = none := List.getElem?_eq_none (by omega)
+      rw [hnone] at hget
+      simp at hget
+  · intro p hp
+    rw [mapSt_sent_eq, canonPackets_mem] at hp
+    simp only [List.mem_map] at hp
+    obtain ⟨p0, hp0, rfl⟩ := hp
+    exact packetWF_mapPacket hπ (hs.2.2.1 p0 hp0)
+  · rw [mapSt_sent_eq]
+    exact (canonPackets_idem _).symm
+
+theorem mapPacket_comp {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {σ π : List Nat} (hσ : IsPerm cfg σ) (hπ : IsPerm cfg π) {p : Packet}
+    (hp : packetWF cfg p) :
+    mapPacket σ (mapPacket π p) = mapPacket (compList cfg σ π) p := by
+  obtain ⟨hsrc, hdst, hmsg⟩ := hp
+  have hcomp : IsPerm cfg (compList cfg σ π) := IsPerm_compList hPN hσ hπ
+  cases p with | mk src dst msg =>
+    cases msg with
+    | prepare b =>
+      simp [mapPacket, mapMsg, mapBallot_fix hπ hmsg, mapBallot_fix hσ hmsg,
+        mapBallot_fix hcomp hmsg, img_compList hsrc, img_compList hdst]
+    | promise b acc =>
+      obtain ⟨hb, hacc⟩ := hmsg
+      simp [mapPacket, mapMsg, mapBallot_fix hπ hb, mapBallot_fix hσ hb,
+        mapBallot_fix hcomp hb, mapAcc_fix hπ hacc, mapAcc_fix hσ hacc,
+        mapAcc_fix hcomp hacc, img_compList hsrc, img_compList hdst]
+    | nack b q =>
+      obtain ⟨hb, hq⟩ := hmsg
+      simp [mapPacket, mapMsg, mapBallot_fix hπ hb, mapBallot_fix hσ hb,
+        mapBallot_fix hcomp hb, mapBallot_fix hπ hq, mapBallot_fix hσ hq,
+        mapBallot_fix hcomp hq, img_compList hsrc, img_compList hdst]
+    | accept b v =>
+      simp [mapPacket, mapMsg, mapBallot_fix hπ hmsg, mapBallot_fix hσ hmsg,
+        mapBallot_fix hcomp hmsg, img_compList hsrc, img_compList hdst]
+    | accepted b =>
+      simp [mapPacket, mapMsg, mapBallot_fix hπ hmsg, mapBallot_fix hσ hmsg,
+        mapBallot_fix hcomp hmsg, img_compList hsrc, img_compList hdst]
+    | decided v =>
+      simp [mapPacket, mapMsg, img_compList hsrc, img_compList hdst]
+
+theorem mapSt_comp {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {σ π : List Nat} (hσ : IsPerm cfg σ) (hπ : IsPerm cfg π) {s : St} (hs : WF cfg s) :
+    mapSt σ (mapSt π s) = mapSt (compList cfg σ π) s := by
+  have hcomp : IsPerm cfg (compList cfg σ π) := IsPerm_compList hPN hσ hπ
+  have hsπ : WF cfg (mapSt π s) := WF_mapSt hπ hs
+  apply eq_of_canonSt_of_components (canonSt_mapSt σ _) (canonSt_mapSt _ s)
+  · -- nodes
+    have hlen1 : (mapSt σ (mapSt π s)).nodes.length = cfg.nodes := by
+      rw [mapSt_nodes_eq]
+      simp [hsπ.1]
+    have hlen2 : (mapSt (compList cfg σ π) s).nodes.length = cfg.nodes := by
+      rw [mapSt_nodes_eq]
+      simp [hs.1]
+    apply List.ext_getElem (by rw [hlen1, hlen2])
+    intro j hj1 hj2
+    have hj : j < cfg.nodes := by omega
+    rw [getElem_eq_getD hj1 (Node.init 0 []), getElem_eq_getD hj2 (Node.init 0 []),
+      mapSt_nodes_getD hsπ hj (Node.init 0 []), mapSt_nodes_getD hs hj (Node.init 0 [])]
+    have hk1 : σ.idxOf j < cfg.nodes := hσ.idxOf_lt hj
+    have hk2 : π.idxOf (σ.idxOf j) < cfg.nodes := hπ.idxOf_lt hk1
+    have hget1 : (mapSt π s).nodes.getD (σ.idxOf j) (Node.init 0 []) =
+        mapNode π (s.nodes.getD (π.idxOf (σ.idxOf j)) (Node.init 0 [])) :=
+      mapSt_nodes_getD hs hk1 _
+    rw [hget1]
+    have hidx : (compList cfg σ π).idxOf j = π.idxOf (σ.idxOf j) := by
+      apply hcomp.idxOf_eq_of_getElem hk2
+      have hlenk : π.idxOf (σ.idxOf j) < (compList cfg σ π).length := by
+        have := hcomp.length_eq
+        omega
+      rw [← img_eq_getElem hlenk, img_compList hk2, hπ.img_idxOf hk1, hσ.img_idxOf hj]
+    rw [hidx]
+    have hk : π.idxOf (σ.idxOf j) < s.nodes.length := by
+      have := hs.1
+      omega
+    rw [← getElem_eq_getD hk]
+    have hnode := hs.2.1 _ _ (List.getElem?_eq_getElem hk)
+    exact mapNode_comp hPN hσ hπ hk2 hnode
+  · -- sent
+    apply canonPackets_eq_of_mem
+    intro x
+    simp only [mapSt_sent_eq, canonPackets_mem, List.mem_map]
+    constructor
+    · rintro ⟨q, ⟨p, hp, rfl⟩, rfl⟩
+      exact ⟨p, hp, (mapPacket_comp hPN hσ hπ (hs.2.2.1 p hp)).symm⟩
+    · rintro ⟨p, hp, rfl⟩
+      exact ⟨mapPacket π p, ⟨p, hp, rfl⟩, mapPacket_comp hPN hσ hπ (hs.2.2.1 p hp)⟩
+  · rfl
+  · rfl
+
+theorem mapPacket_id_of {cfg : Cfg} {τ : List Nat} (hPN : cfg.proposers ≤ cfg.nodes)
+    (himg : ∀ i < cfg.nodes, img τ i = i) {p : Packet} (hp : packetWF cfg p) :
+    mapPacket τ p = p := by
+  obtain ⟨hsrc, hdst, hmsg⟩ := hp
+  have hfix : ∀ b : Ballot, b.node < cfg.proposers → mapBallot τ b = b :=
+    fun b hb => mapBallot_of_img_id (himg b.node (Nat.lt_of_lt_of_le hb hPN))
+  cases p with | mk src dst msg =>
+    cases msg with
+    | prepare b => simp [mapPacket, mapMsg, hfix b hmsg, himg src hsrc, himg dst hdst]
+    | promise b acc =>
+      obtain ⟨hb, hacc⟩ := hmsg
+      have haccEq : mapAcc τ acc = acc := by
+        cases acc with
+        | none => rfl
+        | some a =>
+          obtain ⟨b0, v0⟩ := a
+          simp [mapAcc, hfix b0 (hacc b0 v0 rfl)]
+      simp [mapPacket, mapMsg, hfix b hb, haccEq, himg src hsrc, himg dst hdst]
+    | nack b q =>
+      obtain ⟨hb, hq⟩ := hmsg
+      simp [mapPacket, mapMsg, hfix b hb, hfix q hq, himg src hsrc, himg dst hdst]
+    | accept b v => simp [mapPacket, mapMsg, hfix b hmsg, himg src hsrc, himg dst hdst]
+    | accepted b => simp [mapPacket, mapMsg, hfix b hmsg, himg src hsrc, himg dst hdst]
+    | decided v => simp [mapPacket, mapMsg, himg src hsrc, himg dst hdst]
+
+theorem mapSt_range_id {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {s : St}
+    (hs : WF cfg s) : mapSt (List.range cfg.nodes) s = s := by
+  apply eq_of_canonSt_of_components (canonSt_mapSt _ s) hs.2.2.2.1
+  · have hlen1 : (mapSt (List.range cfg.nodes) s).nodes.length = cfg.nodes := by
+      have e := congrArg List.length (mapSt_nodes_eq (List.range cfg.nodes) s)
+      simp only [List.length_map, List.length_range, hs.1] at e
+      exact e
+    apply List.ext_getElem (by rw [hlen1, hs.1])
+    intro j hj1 hj2
+    have hj : j < cfg.nodes := by omega
+    have hidx : (List.range cfg.nodes).idxOf j = j := by
+      have h1 := List.Nodup.idxOf_getElem (xs := List.range cfg.nodes)
+        List.nodup_range j (by simp [hj])
+      simpa using h1
+    rw [getElem_eq_getD hj1 (Node.init 0 []), getElem_eq_getD hj2 (Node.init 0 []), mapSt_nodes_getD hs hj (Node.init 0 []), hidx,
+      ← getElem_eq_getD hj2]
+    have hnode := hs.2.1 j _ (List.getElem?_eq_getElem hj2)
+    exact mapNode_id_of hPN (fun i hi => img_range hi) hj hnode
+  · show canonPackets (s.sent.map (mapPacket (List.range cfg.nodes))) = s.sent
+    have hmap : s.sent.map (mapPacket (List.range cfg.nodes)) = s.sent :=
+      (map_congr_mem (fun p hp => mapPacket_id_of hPN (fun i hi => img_range hi)
+        (hs.2.2.1 p hp))).trans (List.map_id _)
+    rw [hmap]
+    exact hs.2.2.2.2.symm
+  · rfl
+  · rfl
+
+theorem wf_init (cfg : Cfg) : WF cfg (ofExplore (State.init cfg)) := by
+  have hnodes : (ofExplore (State.init cfg)).nodes =
+      (List.range cfg.nodes).map (fun i => Node.init i (List.range cfg.nodes)) := by
+    simp [ofExplore, State.init, mkSt]
+  have hsent : (ofExplore (State.init cfg)).sent = [] := by
+    simp [ofExplore, State.init, mkSt, canonPackets, dedupList]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp [hnodes]
+  · intro j n hget
+    rw [hnodes] at hget
+    have hj : j < cfg.nodes := by
+      by_cases hj : j < cfg.nodes
+      · exact hj
+      · exfalso
+        rw [List.getElem?_eq_none (by simp; omega)] at hget
+        simp at hget
+    have hn : n = Node.init j (List.range cfg.nodes) := by
+      have h1 : ((List.range cfg.nodes).map (fun i => Node.init i (List.range cfg.nodes)))[j]?
+          = some (Node.init j (List.range cfg.nodes)) := by
+        simp [hj]
+      rw [h1] at hget
+      exact (Option.some.inj hget).symm
+    subst hn
+    refine ⟨rfl, rfl, rfl, by simp [Node.init], by simp [Node.init], by simp [Node.init],
+      by simp [Node.init], by simp [Node.init], by simp [Node.init]⟩
+  · intro p hp
+    rw [hsent] at hp
+    simp at hp
+  · unfold ofExplore
+    exact canonSt_mkSt _ _ _ _
+  · rw [hsent]
+    simp [canonPackets, dedupList]
