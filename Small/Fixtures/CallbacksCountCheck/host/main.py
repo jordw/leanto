@@ -40,10 +40,6 @@ def report(what: str, value: str) -> None:
     calls = 0
 
 
-def lean(b: bool) -> str:
-    return "true" if b else "false"
-
-
 report("twice", f"{twice(f, 5)}")
 report("combine", f"{combine(g, 2, 3)}")
 report("pick", f"{pick(even, 4, 7)}{pick(even, 5, 7)}")
