@@ -30,3 +30,5 @@ step "machines: native_decide exemption narrowed to certificates; empty modules 
 bash tests/machine/check-hardening.sh
 step "machines: a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh)"
 bash tests/machine/review.sh
+step "machines: the machines convention and `leanto machines check` (tests/machine/machines-cmd.sh)"
+bash tests/machine/machines-cmd.sh

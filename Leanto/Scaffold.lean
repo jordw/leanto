@@ -1324,6 +1324,7 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
     (if c.convention then
       s!"  - Edit {d}/{c.name}/Api.lean, then `{c.gen}` regenerates {c.out}/ and {d}/{c.name}/schema.json (it builds every model, checks every proof, and requires a proved spec for every exported function). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ or schema.json by hand. A new model: `leanto model new <Name>` from {d}/.\n" ++
       s!"  - State what must hold in {d}/{c.name}/Spec.lean, prove it in {d}/{c.name}/Proof.lean; `{c.check}` (models check) checks proofs, schemas and generated code.\n"
+      ++ s!"  - Machines against the model: `{d}/{c.name}/Machine.lean` holds its `@[leanto_machine]` machines (tiers, `@[leanto_mutant]` expected failures, vacuous-trigger rule); `{c.gen}`'s sibling `leanto machines check` discovers and runs them (routine tier by default).\n"
     else
       s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
       s!"  - State what must hold in {d}/{c.specsDir}/{c.name}.lean, prove it in {d}/{c.proofsDir}/{c.name}.lean; `{c.check}` checks.\n") ++
