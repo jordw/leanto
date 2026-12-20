@@ -31,6 +31,8 @@ step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted 
 bash tests/machine/symmetry.sh
 step "machines: Paxos reduced by acceptor symmetry; two-proposer mutant fails agreement (tests/machine/paxos-sym.sh)"
 bash tests/machine/paxos-sym.sh
+step "machines: Raft log replication, symmetry-reduced; no-up-to-date voter mutant fails (tests/machine/raftlog.sh)"
+bash tests/machine/raftlog.sh
 step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
 bash tests/machine/boundmore.sh
 step "relative links in tracked markdown (tests/links/check.py)"
