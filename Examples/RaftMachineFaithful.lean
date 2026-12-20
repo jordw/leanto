@@ -47,6 +47,8 @@ state): the nodes. Blocked on
 namespace Examples.RaftMachine
 open Leanto Examples.Raft Examples.Explore.Raft
 
+deriving instance ReflBEq for Examples.Raft.Role
+deriving instance LawfulBEq for Examples.Raft.Role
 deriving instance ReflBEq for Examples.Raft.Entry
 deriving instance LawfulBEq for Examples.Raft.Entry
 deriving instance ReflBEq for Examples.Raft.Msg
@@ -1349,6 +1351,244 @@ theorem explReach_wf {s : State} (h : ExplReach s) : WF s := by
   induction h with
   | init => exact init_wf
   | step _ he ih => exact step_wf _ _ ih he
+
+/-! ## The conversion round trip -/
+
+theorem peers_nodup_of_wf {s : State} (h : WF s) {n : Node} (hn : n ∈ s.nodes.toList) :
+    n.peers.Nodup := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.1 hn
+  have hn2 : s.nodes[i]? = some n := by rwa [Array.getElem?_toList] at hi
+  obtain ⟨-, hpeers, -⟩ := h.nodesWF i n hn2
+  rw [hpeers]
+  exact List.Nodup.sublist List.filter_sublist List.nodup_range
+
+theorem hash_rebuilt {n : Node} (hnd : n.peers.Nodup) :
+    hash (nodeOfC (cnodeOf n)) = hash n := by
+  show hash (n.id, n.currentTerm, n.votedFor, n.log, n.role, n.commitIndex, n.leader, n.heard,
+      n.votes, peerMap n (mapOfPeers n.peers (peerMap n n.nextIndex)),
+      peerMap n (mapOfPeers n.peers (peerMap n n.matchIndex))) =
+    hash (n.id, n.currentTerm, n.votedFor, n.log, n.role, n.commitIndex, n.leader, n.heard,
+      n.votes, peerMap n n.nextIndex, peerMap n n.matchIndex)
+  rw [peerMap_mapOfPeers hnd, peerMap_mapOfPeers hnd]
+
+theorem node_beq_rebuilt {n : Node} (hnd : n.peers.Nodup) :
+    ((nodeOfC (cnodeOf n)) == n) = true := by
+  show ((nodeOfC (cnodeOf n)).id == n.id && (nodeOfC (cnodeOf n)).currentTerm == n.currentTerm &&
+    (nodeOfC (cnodeOf n)).votedFor == n.votedFor && (nodeOfC (cnodeOf n)).log == n.log &&
+    (nodeOfC (cnodeOf n)).role == n.role && (nodeOfC (cnodeOf n)).commitIndex == n.commitIndex &&
+    (nodeOfC (cnodeOf n)).leader == n.leader && (nodeOfC (cnodeOf n)).heard == n.heard &&
+    (nodeOfC (cnodeOf n)).votes == n.votes && (nodeOfC (cnodeOf n)).peers == n.peers &&
+    peerMap (nodeOfC (cnodeOf n)) (nodeOfC (cnodeOf n)).nextIndex == peerMap n n.nextIndex &&
+    peerMap (nodeOfC (cnodeOf n)) (nodeOfC (cnodeOf n)).matchIndex ==
+      peerMap n n.matchIndex) = true
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, ?_⟩, ?_⟩
+  · show peerMap n (mapOfPeers n.peers (peerMap n n.nextIndex)) = peerMap n n.nextIndex
+    exact peerMap_mapOfPeers hnd
+  · show peerMap n (mapOfPeers n.peers (peerMap n n.matchIndex)) = peerMap n n.matchIndex
+    exact peerMap_mapOfPeers hnd
+
+theorem list_beq_map_rebuilt : ∀ (l : List Node), (∀ n ∈ l, n.peers.Nodup) →
+    ((l.map (fun n => nodeOfC (cnodeOf n))) == l) = true
+  | [], _ => rfl
+  | a :: t, h => by
+      show ((nodeOfC (cnodeOf a) == a) && ((t.map (fun n => nodeOfC (cnodeOf n))) == t)) = true
+      rw [node_beq_rebuilt (h a (by simp)), list_beq_map_rebuilt t (fun n hn => h n (List.mem_cons_of_mem _ hn))]
+      rfl
+
+theorem nodes_beq_rebuilt (s : State) (h : WF s) :
+    ((toExplore (ofExplore s)).nodes == s.nodes) = true := by
+  have h1 : (toExplore (ofExplore s)).nodes.toList == s.nodes.toList := by
+    show ((s.nodes.toList.map cnodeOf).map nodeOfC) == s.nodes.toList
+    rw [List.map_map]
+    exact list_beq_map_rebuilt s.nodes.toList (fun n hn => peers_nodup_of_wf h hn)
+  rwa [← Leanto.Small.AsOp.arrEq] at h1
+
+theorem foldl_nodeHash_map_rebuilt : ∀ (l : List Node) (k : Nat),
+    (∀ n ∈ l, n.peers.Nodup) →
+    (((l.map (fun n => nodeOfC (cnodeOf n))).zipIdx k).foldl
+      (fun h p => h + nodeHash p.2 p.1) 0) =
+    ((l.zipIdx k).foldl (fun h p => h + nodeHash p.2 p.1) 0)
+  | [], _, _ => rfl
+  | a :: t, k, h => by
+      have hh : nodeHash k (nodeOfC (cnodeOf a)) = nodeHash k a := by
+        unfold nodeHash
+        rw [hash_rebuilt (h a (by simp))]
+      simp only [List.map_cons, List.zipIdx_cons, List.foldl_cons, hh]
+      rw [Examples.CanonSim.foldl_add_shift (fun p : Node × Nat => nodeHash p.2 p.1)
+          (0 + nodeHash k a) ((t.map (fun n => nodeOfC (cnodeOf n))).zipIdx (k + 1)),
+        Examples.CanonSim.foldl_add_shift (fun p : Node × Nat => nodeHash p.2 p.1)
+          (0 + nodeHash k a) (t.zipIdx (k + 1)),
+        foldl_nodeHash_map_rebuilt t (k + 1) (fun n hn => h n (List.mem_cons_of_mem _ hn))]
+
+theorem nodesHash_rebuilt (s : State) (h : WF s) :
+    (toExplore (ofExplore s)).nodesHash = s.nodesHash := by
+  rw [h.nodesHashEq]
+  show (((s.nodes.toList.map cnodeOf).map nodeOfC).zipIdx).foldl
+      (fun h p => h + nodeHash p.2 p.1) 0 =
+    ((s.nodes.toList.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0)
+  rw [List.map_map]
+  exact foldl_nodeHash_map_rebuilt s.nodes.toList 0 (fun n hn => peers_nodup_of_wf h hn)
+
+/-- The strongest form of (a) for this machine: on every well-formed
+state, `toExplore (ofExplore s) == s` under the explorer's own `BEq`. -/
+theorem toExplore_ofExplore_beq (s : State) (h : WF s) : toExplore (ofExplore s) == s :=
+  toExplore_ofExplore_beq_of_nodes s h.nodupSent h.nodupElections h.sentHashEq
+    (nodes_beq_rebuilt s h) (nodesHash_rebuilt s h)
+
+theorem toExplore_ofExplore_beq_of_reach {s : State} (h : ExplReach s) :
+    toExplore (ofExplore s) == s := toExplore_ofExplore_beq s (explReach_wf h)
+
+/-! ## (a) `ofExplore` respects the explorer's `BEq` -/
+
+theorem mem_iff_of_length_all {α : Type} [BEq α] [LawfulBEq α] {l₁ l₂ : List α}
+    (hnd : l₁.Nodup) (hlen : l₁.length = l₂.length)
+    (hsub : ∀ x ∈ l₁, x ∈ l₂) : ∀ x, x ∈ l₁ ↔ x ∈ l₂ := by
+  intro x
+  refine ⟨hsub x, fun hx => ?_⟩
+  refine Classical.byContradiction fun hn => ?_
+  have hnd2 : (x :: l₁).Nodup := List.nodup_cons.2 ⟨hn, hnd⟩
+  have hss : (x :: l₁) ⊆ l₂ := by
+    intro y hy
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact hx
+    · exact hsub y hy
+  have := hnd2.length_le_of_subset hss
+  simp only [List.length_cons] at this
+  omega
+
+theorem cnodeOf_eq_of_node_beq {a b : Node} (h : (a == b) = true) : cnodeOf a = cnodeOf b := by
+  have h2 : (a.id == b.id && a.currentTerm == b.currentTerm && a.votedFor == b.votedFor &&
+      a.log == b.log && a.role == b.role && a.commitIndex == b.commitIndex &&
+      a.leader == b.leader && a.heard == b.heard && a.votes == b.votes && a.peers == b.peers &&
+      peerMap a a.nextIndex == peerMap b b.nextIndex &&
+      peerMap a a.matchIndex == peerMap b b.matchIndex) = true := h
+  simp only [Bool.and_eq_true] at h2
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hid, hterm⟩, hvoted⟩, hlog⟩, hrole⟩, hcommit⟩, hleader⟩, hheard⟩,
+    hvotes⟩, hpeers⟩, hnext⟩, hmatch⟩ := h2
+  have hlog' : a.log = b.log := by
+    have hlog2 : a.log.toList = b.log.toList := beq_iff_eq.1 (by rw [← Leanto.Small.AsOp.arrEq]; exact hlog)
+    have this := hlog2
+    exact Array.toList_inj.1 this
+  simp only [cnodeOf, beq_iff_eq.1 hid, beq_iff_eq.1 hterm, beq_iff_eq.1 hvoted, hlog',
+    beq_iff_eq.1 hrole, beq_iff_eq.1 hcommit, beq_iff_eq.1 hleader, beq_iff_eq.1 hheard,
+    beq_iff_eq.1 hvotes, beq_iff_eq.1 hpeers, beq_iff_eq.1 hnext, beq_iff_eq.1 hmatch]
+
+theorem map_cnodeOf_eq_of_beq : ∀ {l₁ l₂ : List Node}, (l₁ == l₂) = true →
+    l₁.map cnodeOf = l₂.map cnodeOf
+  | [], [], _ => rfl
+  | [], _ :: _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | a :: t, b :: u, h => by
+      have h2 : ((a == b) && (t == u)) = true := by
+        show ((a :: t) == (b :: u)) = true
+        exact h
+      simp only [Bool.and_eq_true] at h2
+      obtain ⟨h2a, h2t⟩ := h2
+      simp only [List.map_cons, cnodeOf_eq_of_node_beq h2a, map_cnodeOf_eq_of_beq h2t]
+
+theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup)
+    (hes : s.elections.Nodup) (het : t.elections.Nodup) (h : s == t) (l : List String) :
+    ofExplore s l = ofExplore t l := by
+  rw [state_beq_eq] at h
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.contains_iff_mem] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, -⟩, htimeouts⟩, hheartbeats⟩, hrequests⟩, hrestarts⟩, hnodes⟩,
+    hlensent⟩, hsubsent⟩, lenele⟩, hsubele⟩ := h
+  have hmem1 : ∀ x, x ∈ s.sent ↔ x ∈ t.sent := mem_iff_of_length_all hs hlensent hsubsent
+  have hmem2 : ∀ x, x ∈ s.elections ↔ x ∈ t.elections := mem_iff_of_length_all hes lenele hsubele
+  have hc1 : canonPackets s.sent = canonPackets t.sent := by
+    rw [canonPackets_eq, canonPackets_eq]
+    exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj) hmem1
+  have hc2 : canonElections s.elections = canonElections t.elections :=
+    canonElections_eq_of_mem_iff hmem2
+  have hnodesMap : s.nodes.toList.map cnodeOf = t.nodes.toList.map cnodeOf := by
+    have h2 : (s.nodes.toList == t.nodes.toList) = true := by
+      rw [← Leanto.Small.AsOp.arrEq]; exact hnodes
+    exact map_cnodeOf_eq_of_beq h2
+  simp only [ofExplore, hc1, hc2, hnodesMap, htimeouts, hheartbeats, hrequests, hrestarts]
+
+/-! ## The rebuilt node is related to the original -/
+
+theorem rel_rebuilt {n : Node} (h : NodeWF n) (hnd : n.peers.Nodup) :
+    NodeRel (nodeOfC (cnodeOf n)) n :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    get?_mapOfPeers_peerMap_all hnd h.sortedNext h.keysNext,
+    get?_mapOfPeers_peerMap_all hnd h.sortedMatch h.keysMatch⟩
+
+theorem keys_subset_foldl_insertStep : ∀ (l : List (Nat × Option Nat))
+    (m : Leanto.Map Nat Nat) (P : List Nat),
+    (∀ k ∈ m.keys, k ∈ P) → (∀ p ∈ l, p.1 ∈ P) →
+    ∀ k ∈ (l.foldl (fun m pv => match pv.2 with
+      | some v => m.insert pv.1 v | none => m) m).keys, k ∈ P
+  | [], _, _, hm, _, k, hk => hm k hk
+  | (_, none) :: t, m, P, hm, hl, k, hk =>
+      keys_subset_foldl_insertStep t m P hm (fun p hp => hl p (List.mem_cons_of_mem _ hp)) k hk
+  | (a, some v) :: t, m, P, hm, hl, k, hk => by
+      simp only [List.foldl_cons] at hk
+      refine keys_subset_foldl_insertStep t _ P ?_
+        (fun p hp => hl p (List.mem_cons_of_mem _ hp)) k hk
+      intro j hj
+      rw [Leanto.Map.mem_insert] at hj
+      rcases hj with rfl | hj
+      · exact hl (j, some v) List.mem_cons_self
+      · exact hm j hj
+
+theorem NodeWF_rebuilt {n : Node} (h : NodeWF n) : NodeWF (nodeOfC (cnodeOf n)) :=
+  ⟨foldl_insertStep_sorted _ _ sorted_empty,
+   foldl_insertStep_sorted _ _ sorted_empty,
+   keys_subset_foldl_insertStep _ _ _ (fun k hk => (List.not_mem_nil hk).elim)
+     (fun p hp => fst_mem_zip_aux hp),
+   keys_subset_foldl_insertStep _ _ _ (fun k hk => (List.not_mem_nil hk).elim)
+     (fun p hp => fst_mem_zip_aux hp)⟩
+
+theorem cnodeOf_rebuilt {n : Node} (hnd : n.peers.Nodup) :
+    cnodeOf (nodeOfC (cnodeOf n)) = cnodeOf n := by
+  simp only [cnodeOf, nodeOfC]
+  congr 1
+  · show peerMap n (mapOfPeers n.peers (peerMap n n.nextIndex)) = peerMap n n.nextIndex
+    exact peerMap_mapOfPeers hnd
+  · show peerMap n (mapOfPeers n.peers (peerMap n n.matchIndex)) = peerMap n n.matchIndex
+    exact peerMap_mapOfPeers hnd
+
+theorem cnodeOf_eq_of_rel {a b : Node} (h : NodeRel a b) : cnodeOf a = cnodeOf b := by
+  simp only [cnodeOf, h.id, h.peers, h.currentTerm, h.votedFor, h.log, h.role, h.commitIndex,
+    h.leader, h.heard, h.votes]
+  congr 1
+  · unfold peerMap
+    rw [h.peers]
+    exact List.map_congr_left fun k _ => h.nextEq k
+  · unfold peerMap
+    rw [h.peers]
+    exact List.map_congr_left fun k _ => h.matchEq k
+
+/-- Two explorer states with the same node canonical forms, the same sets
+of sent packets and elections, and the same counters have the same
+canonical state. -/
+theorem ofExplore_eq_of {s t : State} (hlen : s.nodes.size = t.nodes.size)
+    (hcnode : ∀ (j : Nat) (a b : Node), s.nodes[j]? = some a → t.nodes[j]? = some b → cnodeOf a = cnodeOf b)
+    (hmem : ∀ x, x ∈ s.sent ↔ x ∈ t.sent)
+    (hemem : ∀ x, x ∈ s.elections ↔ x ∈ t.elections)
+    (htime : s.timeouts = t.timeouts) (hbeat : s.heartbeats = t.heartbeats)
+    (hreq : s.requests = t.requests) (hrest : s.restarts = t.restarts)
+    (l : List String) : ofExplore s l = ofExplore t l := by
+  have hnodesMap : s.nodes.toList.map cnodeOf = t.nodes.toList.map cnodeOf := by
+    apply List.ext_getElem
+    · simp [hlen]
+    · intro i h1 h2
+      simp only [List.getElem_map]
+      have h1' : i < s.nodes.toList.length := by simpa using h1
+      have h2' : i < t.nodes.toList.length := by simpa using h2
+      apply hcnode i
+      · rw [← Array.getElem?_toList]
+        exact List.getElem?_eq_getElem h1'
+      · rw [← Array.getElem?_toList]
+        exact List.getElem?_eq_getElem h2'
+  have hc1 : canonPackets s.sent = canonPackets t.sent := by
+    rw [canonPackets_eq, canonPackets_eq]
+    exact Examples.CanonSim.canonBy_eq_of_mem_iff packetKey (fun a b => packetKey_inj) hmem
+  have hc2 : canonElections s.elections = canonElections t.elections :=
+    canonElections_eq_of_mem_iff hemem
+  simp only [ofExplore, hc1, hc2, hnodesMap, htime, hbeat, hreq, hrest]
 
 /-- The machine simulates the explorer's model: the three one-step
 facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
