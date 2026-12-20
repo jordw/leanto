@@ -1650,3 +1650,79 @@ theorem startRound_nodeWF {cfg : Cfg} {j : Nat} (hj : j < cfg.nodes) {n : Node}
           exact List.mem_range.1 hd
         · show (⟨max n.ballot.round n.maxRound + 1, n.id⟩ : Ballot).node < cfg.proposers
           simp [hid, hjP]
+
+theorem beq_img_eq {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) (a b : Nat) :
+    (img π a == img π b) = (a == b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  constructor
+  · intro hh
+    exact img_injective hπ hh
+  · intro hh
+    rw [hh]
+
+theorem beq_mapBallot_eq {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {a b : Ballot}
+    (ha : mapBallot π a = a) : (a == mapBallot π b) = (a == b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  constructor
+  · intro hh
+    apply mapBallot_injective hπ
+    rw [ha]
+    exact hh
+  · intro hh
+    subst hh
+    exact ha.symm
+
+theorem any_promises_src {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (l : List (NodeId × Option (Ballot × Value))) (src : NodeId) :
+    (l.map (fun e => (img π e.1, mapAcc π e.2))).any (fun e => e.1 == img π src) =
+    l.any (fun e => e.1 == src) := by
+  rw [List.any_map]
+  induction l with
+  | nil => rfl
+  | cons e es ih => simp [List.any_cons, Function.comp_apply, beq_img_eq hπ, ih]
+
+theorem contains_map_img {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    (l : List Nat) (src : Nat) :
+    (l.map (img π)).contains (img π src) = l.contains src := by
+  apply Bool.eq_iff_iff.mpr
+  rw [List.contains_iff_mem, List.contains_iff_mem]
+  simp only [List.mem_map]
+  constructor
+  · rintro ⟨a, ha, haa⟩
+    have h1 : a = src := img_injective hπ haa
+    rwa [h1] at ha
+  · intro ha
+    exact ⟨src, ha, rfl⟩
+
+theorem pickValue_mapPromises {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
+    {l : List (NodeId × Option (Ballot × Value))}
+    (hl : ∀ e ∈ l, ∀ b v, e.2 = some (b, v) → b.node < cfg.proposers) (own : Value) :
+    pickValue own (l.map (fun e => (img π e.1, mapAcc π e.2))) = pickValue own l := by
+  have hfold : ∀ (best : Option (Ballot × Value))
+      (l : List (NodeId × Option (Ballot × Value))),
+      (∀ e ∈ l, ∀ b v, e.2 = some (b, v) → b.node < cfg.proposers) →
+      l.foldl (fun best (_, acc) => match best, acc with
+        | none, a => a
+        | some b, some a => if b.1.lt a.1 then some a else some b
+        | some b, none => some b) best =
+      (l.map (fun e => (img π e.1, mapAcc π e.2))).foldl (fun best (_, acc) =>
+        match best, acc with
+        | none, a => a
+        | some b, some a => if b.1.lt a.1 then some a else some b
+        | some b, none => some b) best := by
+    intro best l hl
+    induction l generalizing best with
+    | nil => rfl
+    | cons e es ih =>
+      obtain ⟨src, acc⟩ := e
+      have hacc : mapAcc π acc = acc :=
+        mapAcc_fix hπ (hl (src, acc) List.mem_cons_self)
+      simp only [List.map_cons, List.foldl_cons]
+      rw [← ih _ (fun x hx => hl x (List.mem_cons_of_mem _ hx))]
+      rw [hacc]
+  unfold pickValue
+  dsimp only
+  exact congrArg (fun best => match best with | some (_, v) => v | none => own)
+    (hfold none l hl).symm
