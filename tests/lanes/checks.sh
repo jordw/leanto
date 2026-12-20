@@ -19,6 +19,8 @@ step "machines: Raft leader-election liveness under per-packet fairness (tests/m
 bash tests/machine/raftlive.sh
 step "machines: Paxos agreement, 3 nodes, 1 proposer, 0 timeouts (tests/machine/paxos.sh)"
 bash tests/machine/paxos.sh
+step "machines: Paxos agreement, 2 nodes, 2 proposers, 0 timeouts (tests/machine/paxos-two.sh)"
+bash tests/machine/paxos-two.sh
 step "machines: canonical Raft/Paxos machines against the explorer's own, exhaustively (tests/machine/canon.sh)"
 bash tests/machine/canon.sh
 step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"

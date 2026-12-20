@@ -61,3 +61,10 @@ root = "Kit"
 name = "Small"
 srcDir = ".."
 globs = ["Small.+"]
+
+# Lean's own answer for tests/machine/paxos-two.sh, compiled: the interpreter
+# takes minutes on that check.
+[[lean_exe]]
+name = "paxos-two-answers"
+srcDir = ".."
+root = "tests.machine.PaxosTwoAnswers"
