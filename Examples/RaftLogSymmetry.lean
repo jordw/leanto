@@ -3202,4 +3202,218 @@ theorem grantLapseLog_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
   | appendEntries t pi pt es c => simp [grantLapseLog, mapPacketLog, hmsg]
   | appendReply t s i => simp [grantLapseLog, mapPacketLog, hmsg]
 
+
+theorem stepLog_mapStLog_comm_timeout {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) {j : Nat} (hj : j < 3)
+    (hen : enabledLog cfgLog s (Ev.timeout j) = true) :
+    stepLog cfgLog Examples.Raft.step (mapStLog π s) (Ev.timeout (imgLog π j)) =
+      (stepLog cfgLog Examples.Raft.step s (Ev.timeout j)).map (mapStLog π) := by
+  have hGood0 := hGood
+  obtain ⟨hlen, hnodes, -, -, hsent_canon, -, helec_canon, -, -, -, -, -, -⟩ := hGood
+  obtain ⟨nC, hnode⟩ : ∃ nC, s.nodes[j]? = some nC :=
+    ⟨s.nodes[j]'(by rw [hlen]; exact hj), List.getElem?_eq_getElem _⟩
+  obtain ⟨hid, hpeers, hlen_next, hlen_match⟩ := hnodes j nC hnode
+  have hnodeM : (mapStLog π s).nodes[imgLog π j]? = some (mapNodeLog π nC) :=
+    mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hj)
+      (by rw [preLog_imgLog hπ hj]; exact hnode)
+  have hnd_nC : nC.peers.Nodup := by
+    rw [hpeers]
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl | rfl | rfl <;> decide
+  have hpeers3_nC : ∀ x ∈ nC.peers, x < 3 := by
+    rw [hpeers]
+    intro x hx
+    exact List.mem_range.mp (List.mem_filter.mp hx).1
+  have hWF_n : NodeWF (nodeOfC nC) :=
+    ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _,
+     keys_mapOfPeers_subset _ _, keys_mapOfPeers_subset _ _⟩
+  have hWF_ren : NodeWF (renNode π (nodeOfC nC)) := renNode_NodeWF hWF_n
+  have hWF_mapped : NodeWF (nodeOfC (mapNodeLog π nC)) :=
+    ⟨sorted_mapOfPeers _ _, sorted_mapOfPeers _ _,
+     keys_mapOfPeers_subset _ _, keys_mapOfPeers_subset _ _⟩
+  have hid3 : (nodeOfC nC).id < 3 := by
+    show nC.id < 3
+    rw [hid]; exact hj
+  have hpeers_nodeOfC : (nodeOfC nC).peers =
+      (List.range 3).filter (· != (nodeOfC nC).id) := by
+    show nC.peers = (List.range 3).filter (· != nC.id)
+    rw [hpeers, hid]
+  have hrel_n : NodeRel (renNode π (nodeOfC nC)) (nodeOfC (mapNodeLog π nC)) :=
+    nodeRel_symm (nodeOfC_mapNodeLog_rel_renNode hπ hnd_nC hpeers3_nC
+      hlen_next hlen_match)
+  have hstep_rel := step_rel hrel_n hWF_ren hWF_mapped Event.electionTimeout
+  have hren_step := renNode_step hπ (n := nodeOfC nC) hWF_n hnd_nC hpeers3_nC
+    Event.electionTimeout (fun p hp => by cases hp)
+  have hrel_result : NodeRel
+      (renNode π (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1)
+      (Examples.Raft.step (nodeOfC (mapNodeLog π nC)) Event.electionTimeout).1 :=
+    nodeRel_trans hren_step.1 hstep_rel.1
+  have hpres := step_preserves (n := nodeOfC nC) hWF_n hid3 hpeers_nodeOfC
+    (e := Event.electionTimeout) (fun p hp => by cases hp)
+  have hWF_step : NodeWF (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1 :=
+    hpres.1
+  have hnd_step : (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.peers.Nodup := by
+    rw [hpres.2.2.1]
+    exact hnd_nC
+  have hpeers3_step : ∀ x ∈ (Examples.Raft.step (nodeOfC nC)
+      Event.electionTimeout).1.peers, x < 3 := by
+    rw [hpres.2.2.1]
+    exact hpeers3_nC
+  have hcnode_eq : cnodeOf (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+        Event.electionTimeout).1 =
+      mapNodeLog π (cnodeOf (Examples.Raft.step (nodeOfC nC)
+        Event.electionTimeout).1) :=
+    (cnodeOf_eq_of_rel (nodeRel_symm hrel_result)).trans
+      (cnodeOf_renNode_eq hπ hWF_step hnd_step hpeers3_step)
+  have hpackets : ∀ q,
+      q ∈ (Examples.Raft.step (nodeOfC (mapNodeLog π nC)) Event.electionTimeout).2 ↔
+      ∃ p ∈ (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2,
+        q = mapPacketLog π p := by
+    intro q
+    rw [← hstep_rel.2]
+    exact hren_step.2 q
+  have henM : enabledLog cfgLog (mapStLog π s) (Ev.timeout (imgLog π j)) = true := by
+    have h := enabledLog_mapStLog hπ hGood0 (Ev.timeout j)
+    simp only [mapEvLog] at h
+    rw [h]
+    exact hen
+  simp only [stepLog, henM, hen,
+    show targetLog (Ev.timeout (imgLog π j)) = some (imgLog π j) from rfl,
+    show targetLog (Ev.timeout j) = some j from rfl,
+    hnodeM, hnode, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+    Option.getD_some]
+  congr 1
+  congr 1
+  · apply List.ext_getElem?
+    intro k
+    by_cases hk : k < 3
+    · by_cases hkj : k = imgLog π j
+      · subst hkj
+        simp only [List.getElem?_set, eq_self_iff_true, ↓reduceIte]
+        rw [if_pos (by rw [mapStLog_nodes_length, hlen]; exact imgLog_lt3 hπ hj)]
+        simp only [List.getElem?_map, List.getElem?_range, mkSt, List.length_set,
+          hlen, imgLog_lt3 hπ hj, hj, ↓reduceIte, Option.map_some, Option.getD_some,
+          preLog_imgLog hπ hj, List.getD_eq_getElem?_getD, List.getElem?_set,
+          eq_self_iff_true, hnode]
+        rw [hcnode_eq]
+      · have hpre_ne : preLog π k ≠ j := by
+          intro hh
+          apply hkj
+          have himg : imgLog π (preLog π k) = imgLog π j := by rw [hh]
+          rwa [imgLog_preLog hπ hk] at himg
+        obtain ⟨nCk, hnodek⟩ : ∃ nC, s.nodes[preLog π k]? = some nC :=
+          ⟨s.nodes[preLog π k]'(by rw [hlen]; exact preLog_lt3 hπ hk),
+            List.getElem?_eq_getElem _⟩
+        have hnodeMk : (mapStLog π s).nodes[k]? = some (mapNodeLog π nCk) :=
+          mapStLog_nodes_getElem? hπ hlen hk hnodek
+        simp only [List.getElem?_set, show ¬(imgLog π j = k) from fun h => hkj h.symm,
+          ↓reduceIte, hnodeMk]
+        simp only [List.getElem?_map, List.getElem?_range, mkSt, List.length_set,
+          hlen, hk, ↓reduceIte, Option.map_some, Option.getD_some,
+          List.getD_eq_getElem?_getD, List.getElem?_set,
+          show ¬(j = preLog π k) from fun h => hpre_ne h.symm, hnodek]
+    · rw [List.getElem?_eq_none_iff.mpr (by simp only [mkSt, List.length_set, mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hk),
+        List.getElem?_eq_none_iff.mpr (by simp only [mkSt, List.length_set, mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hk)]
+  · have hsent_eq : insertPacketsLog (mapStLog π s).sent
+        (Examples.Raft.step (nodeOfC (mapNodeLog π nC)) Event.electionTimeout).2 =
+        sortPacketsLog ((insertPacketsLog s.sent
+          (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).2).map
+            (mapPacketLog π)) := by
+      have e1 : (mapStLog π s).sent =
+          sortPacketsLog (s.sent.map (mapPacketLog π)) := rfl
+      rw [e1, insertPacketsLog_eq_sort _ _ (nodup_sortPacketsLog _)
+        (pairwise_sortPacketsLog _)]
+      apply sortPacketsLog_eq_of_mem_iff
+      intro x
+      simp only [mem_sortPacketsLog, List.mem_append, List.mem_map,
+        mem_insertPacketsLog]
+      constructor
+      · rintro (⟨p, hp, rfl⟩ | hx)
+        · exact ⟨p, Or.inl hp, rfl⟩
+        · obtain ⟨p0, hp0, rfl⟩ := (hpackets _).mp hx
+          exact ⟨p0, Or.inr hp0, rfl⟩
+      · rintro ⟨p, (hp | hp), rfl⟩
+        · exact Or.inl ⟨p, hp, rfl⟩
+        · exact Or.inr ((hpackets (mapPacketLog π p)).mpr ⟨p, hp, rfl⟩)
+    exact hsent_eq
+  · have hcond_eq : ((Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+          Event.electionTimeout).1.role == Role.leader &&
+        ((nodeOfC (mapNodeLog π nC)).role != Role.leader ||
+          (nodeOfC (mapNodeLog π nC)).currentTerm !=
+            (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+              Event.electionTimeout).1.currentTerm)) =
+        ((Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.role ==
+            Role.leader &&
+          ((nodeOfC nC).role != Role.leader ||
+            (nodeOfC nC).currentTerm !=
+              (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) := by
+      have hrole_Y : (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+          Event.electionTimeout).1.role =
+          (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.role :=
+        hrel_result.role.symm
+      have hterm_Y : (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+          Event.electionTimeout).1.currentTerm =
+          (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm :=
+        hrel_result.currentTerm.symm
+      have hrole_m : (nodeOfC (mapNodeLog π nC)).role = (nodeOfC nC).role := rfl
+      have hterm_m : (nodeOfC (mapNodeLog π nC)).currentTerm =
+          (nodeOfC nC).currentTerm := rfl
+      simp only [hrole_Y, hterm_Y, hrole_m, hterm_m]
+    by_cases hcondX : ((Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.role ==
+          Role.leader &&
+        ((nodeOfC nC).role != Role.leader ||
+          (nodeOfC nC).currentTerm !=
+            (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = true
+    · have hcondY : ((Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+            Event.electionTimeout).1.role == Role.leader &&
+          ((nodeOfC (mapNodeLog π nC)).role != Role.leader ||
+            (nodeOfC (mapNodeLog π nC)).currentTerm !=
+              (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+                Event.electionTimeout).1.currentTerm)) = true := by
+        rw [hcond_eq]; exact hcondX
+      simp only [mapStLog, mkSt, hcondY, hcondX, ↓reduceIte]
+      apply canonElections_eq_of_mem_iff
+      intro x
+      have hterm_eq : (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+          Event.electionTimeout).1.currentTerm =
+          (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm :=
+        hrel_result.currentTerm.symm
+      simp only [canonElections_mem, List.mem_cons, hterm_eq]
+      constructor
+      · rintro (rfl | hx)
+        · exact List.mem_map.mpr ⟨((Examples.Raft.step (nodeOfC nC)
+            Event.electionTimeout).1.currentTerm, j),
+            canonElections_mem.mpr List.mem_cons_self, rfl⟩
+        · obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp hx
+          exact List.mem_map.mpr ⟨e0, canonElections_mem.mpr (List.mem_cons_of_mem _ he0), rfl⟩
+      · intro hx
+        obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp hx
+        rw [canonElections_mem] at he0
+        rcases List.mem_cons.mp he0 with rfl | he0
+        · exact Or.inl rfl
+        · exact Or.inr (List.mem_map.mpr ⟨e0, he0, rfl⟩)
+    · have hcondXf : ((Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.role ==
+            Role.leader &&
+          ((nodeOfC nC).role != Role.leader ||
+            (nodeOfC nC).currentTerm !=
+              (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1.currentTerm)) = false :=
+        bool_eq_false_of_not hcondX
+      have hcondYf : ((Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+            Event.electionTimeout).1.role == Role.leader &&
+          ((nodeOfC (mapNodeLog π nC)).role != Role.leader ||
+            (nodeOfC (mapNodeLog π nC)).currentTerm !=
+              (Examples.Raft.step (nodeOfC (mapNodeLog π nC))
+                Event.electionTimeout).1.currentTerm)) = false := by
+        rw [hcond_eq]; exact hcondXf
+      simp only [mapStLog, mkSt, hcondYf, hcondXf, Bool.false_eq_true, ↓reduceIte]
+  · have hlapsesOf_eq : lapsesOf (nodeOfC (mapNodeLog π nC))
+        (Examples.Raft.step (nodeOfC (mapNodeLog π nC)) Event.electionTimeout).1 =
+      lapsesOf (nodeOfC nC) (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1 :=
+    lapsesOf_renNode hπ hrel_n hrel_result
+    have hcompleteness_eq : completenessLapseLog (mapStLog π s) (nodeOfC (mapNodeLog π nC))
+        (Examples.Raft.step (nodeOfC (mapNodeLog π nC)) Event.electionTimeout).1 =
+      completenessLapseLog s (nodeOfC nC)
+        (Examples.Raft.step (nodeOfC nC) Event.electionTimeout).1 :=
+    completenessLapseLog_renNode hπ hGood0 hrel_n hrel_result
+    simp only [grantLapseLog, hlapsesOf_eq, hcompleteness_eq] <;> rfl
+
 end Examples.RaftLogSymmetry
