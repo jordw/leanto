@@ -778,6 +778,578 @@ theorem step_rel {a b : Node} (h : NodeRel a b) (ha : NodeWF a) (hb : NodeWF b) 
       | appendEntries t pi pt es c => exact onAppendEntries_rel hobs src t pi pt es c
       | appendReply t s i => exact onAppendReply_rel hobs (NodeWF_observeTerm ha _) (NodeWF_observeTerm hb _) src t i s
 
+/-! ## Preservation: the protocol keeps well-formed nodes well-formed -/
+
+theorem mem_peers_explicit {i x : Nat} :
+    x ∈ (List.range 3).filter (· != i) ↔ x < 3 ∧ x ≠ i := by simp
+
+theorem sorted_foldl_insert_peers : ∀ (l : List Nat) (m : Leanto.Map Nat Nat) (v : Nat),
+    m.Sorted → (l.foldl (fun m p => m.insert p v) m).Sorted
+  | [], _, _, h => h
+  | p :: t, m, v, h => by
+      simp only [List.foldl_cons]
+      exact sorted_foldl_insert_peers t _ v (Leanto.Map.sorted_insert h p v)
+
+theorem keys_subset_foldl_insert : ∀ (l : List Nat) (m : Leanto.Map Nat Nat) (v : Nat)
+    (P : List Nat), (∀ k ∈ m.keys, k ∈ P) → (∀ p ∈ l, p ∈ P) →
+    ∀ k ∈ (l.foldl (fun m p => m.insert p v) m).keys, k ∈ P
+  | [], _, _, _, hm, _, k, hk => hm k hk
+  | p :: t, m, v, P, hm, hl, k, hk => by
+      simp only [List.foldl_cons] at hk
+      refine keys_subset_foldl_insert t _ v P ?_ (fun q hq => hl q (List.mem_cons_of_mem _ hq)) k hk
+      intro j hj
+      rw [Leanto.Map.mem_insert] at hj
+      rcases hj with rfl | hj
+      · exact hl j List.mem_cons_self
+      · exact hm j hj
+
+theorem appendFor_bounds {n : Node} {p : Nat} (hid : n.id < 3) (hp : p < 3) (hne : p ≠ n.id) :
+    (appendFor n p).src < 3 ∧ (appendFor n p).dst < 3 ∧ (appendFor n p).src ≠ (appendFor n p).dst :=
+  ⟨hid, hp, fun e => hne e.symm⟩
+
+theorem replicate_bounds {n : Node} (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) :
+    ∀ q ∈ replicate n, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  intro q hq
+  simp only [replicate, List.mem_map] at hq
+  obtain ⟨p, hp, rfl⟩ := hq
+  rw [hpeers] at hp
+  obtain ⟨hp3, hpne⟩ := mem_peers_explicit.1 hp
+  exact appendFor_bounds hid hp3 hpne
+
+theorem advanceCommit_preserves {n : Node} (h : NodeWF n) :
+    NodeWF (advanceCommit n) ∧ (advanceCommit n).id = n.id ∧ (advanceCommit n).peers = n.peers := by
+  unfold advanceCommit
+  dsimp only
+  split
+  · exact ⟨⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩, rfl, rfl⟩
+  · exact ⟨h, rfl, rfl⟩
+
+theorem becomeLeader_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) :
+    NodeWF (becomeLeader n).1 ∧ (becomeLeader n).1.id = n.id ∧ (becomeLeader n).1.peers = n.peers ∧
+      ∀ q ∈ (becomeLeader n).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  have hr : NodeWF { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {} } :=
+    ⟨sorted_foldl_insert_peers _ _ _ sorted_empty,
+     sorted_foldl_insert_peers _ _ _ sorted_empty,
+     keys_subset_foldl_insert _ _ _ _ (fun k hk => (List.not_mem_nil hk).elim) (fun p hp => hp),
+     keys_subset_foldl_insert _ _ _ _ (fun k hk => (List.not_mem_nil hk).elim) (fun p hp => hp)⟩
+  obtain ⟨h1, h2, h3⟩ := advanceCommit_preserves hr
+  exact ⟨h1, h2, h3, replicate_bounds hid hpeers⟩
+
+theorem startElection_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) :
+    NodeWF (startElection n).1 ∧ (startElection n).1.id = n.id ∧ (startElection n).1.peers = n.peers ∧
+      ∀ q ∈ (startElection n).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  have hr : NodeWF { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false } :=
+    ⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩
+  unfold startElection
+  dsimp only
+  by_cases hc : [n.id].length ≥ quorum { n with role := Role.candidate, currentTerm := n.currentTerm + 1, votedFor := some n.id, votes := [n.id], leader := none, heard := false }
+  · rw [if_pos hc]
+    exact becomeLeader_preserves hr hid hpeers
+  · rw [if_neg hc]
+    refine ⟨hr, rfl, rfl, ?_⟩
+    intro q hq
+    simp only [List.mem_map] at hq
+    obtain ⟨p, hp, rfl⟩ := hq
+    have hp2 : p ∈ n.peers := hp
+    rw [hpeers] at hp2
+    have hp' : p ∈ (List.range 3).filter (· != n.id) := hp2
+    obtain ⟨hp3, hpne⟩ := mem_peers_explicit.1 hp'
+    exact ⟨hid, hp3, fun e => hpne e.symm⟩
+
+theorem observeTerm_preserves {n : Node} (h : NodeWF n) (t : Term) :
+    NodeWF (observeTerm n t) ∧ (observeTerm n t).id = n.id ∧ (observeTerm n t).peers = n.peers := by
+  have h1 := NodeWF_observeTerm h t
+  have hid : (observeTerm n t).id = n.id := by unfold observeTerm; split <;> rfl
+  have hpeers : (observeTerm n t).peers = n.peers := by unfold observeTerm; split <;> rfl
+  exact ⟨h1, hid, hpeers⟩
+
+theorem onRequestVote_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    {src : NodeId} (hsrc1 : src < 3) (hsrc2 : src ≠ n.id) (term : Term) (li : Index) (lt : Term) :
+    NodeWF (onRequestVote n src term li lt).1 ∧ (onRequestVote n src term li lt).1.id = n.id ∧
+      (onRequestVote n src term li lt).1.peers = n.peers ∧
+      ∀ q ∈ (onRequestVote n src term li lt).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  cases hv : n.votedFor <;> unfold onRequestVote <;> dsimp only <;> simp only [hv] <;> split <;>
+    refine ⟨⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩, rfl, rfl, ?_⟩ <;>
+    · intro q hq
+      simp at hq
+      subst hq
+      exact ⟨hid, hsrc1, fun e => hsrc2 e.symm⟩
+
+theorem onVote_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) (src : NodeId) (term : Term) (g : Bool) :
+    NodeWF (onVote n src term g).1 ∧ (onVote n src term g).1.id = n.id ∧
+      (onVote n src term g).1.peers = n.peers ∧
+      ∀ q ∈ (onVote n src term g).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  unfold onVote
+  by_cases hc : (n.role == Role.candidate && term == n.currentTerm && g && !n.votes.contains src) = true
+  · rw [if_pos hc]
+    dsimp only
+    have hr : NodeWF { n with votes := src :: n.votes } :=
+      ⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩
+    by_cases hc2 : (src :: n.votes).length ≥ quorum { n with votes := src :: n.votes }
+    · rw [if_pos hc2]
+      exact becomeLeader_preserves hr hid hpeers
+    · rw [if_neg hc2]
+      exact ⟨hr, rfl, rfl, by simp⟩
+  · rw [if_neg hc]
+    exact ⟨h, rfl, rfl, by simp⟩
+
+theorem onAppendEntries_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    {src : NodeId} (hsrc1 : src < 3) (hsrc2 : src ≠ n.id)
+    (term : Term) (prevIndex : Index) (prevTerm : Term) (entries : Array Entry) (commit : Index) :
+    NodeWF (onAppendEntries n src term prevIndex prevTerm entries commit).1 ∧
+      (onAppendEntries n src term prevIndex prevTerm entries commit).1.id = n.id ∧
+      (onAppendEntries n src term prevIndex prevTerm entries commit).1.peers = n.peers ∧
+      ∀ q ∈ (onAppendEntries n src term prevIndex prevTerm entries commit).2,
+        q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  unfold onAppendEntries
+  by_cases hc : term < n.currentTerm
+  · rw [if_pos hc]
+    refine ⟨h, rfl, rfl, ?_⟩
+    intro q hq
+    simp at hq
+    subst hq
+    exact ⟨hid, hsrc1, fun e => hsrc2 e.symm⟩
+  · rw [if_neg hc]
+    have hr1 : NodeWF { n with role := Role.follower, leader := some src, heard := true } :=
+      ⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩
+    dsimp only
+    by_cases hc2 : prevIndex > ({ n with role := Role.follower, leader := some src, heard := true }.lastIndex) || termAt ({ n with role := Role.follower, leader := some src, heard := true }.log) prevIndex != prevTerm
+    · rw [if_pos hc2]
+      refine ⟨hr1, rfl, rfl, ?_⟩
+      intro q hq
+      simp at hq
+      subst hq
+      exact ⟨hid, hsrc1, fun e => hsrc2 e.symm⟩
+    · rw [if_neg hc2]
+      have hr2 : NodeWF {{ n with role := Role.follower, leader := some src, heard := true } with log := mergeEntries n.log prevIndex entries, commitIndex := max n.commitIndex (min commit (prevIndex + entries.size)) } :=
+        ⟨hr1.sortedNext, hr1.sortedMatch, hr1.keysNext, hr1.keysMatch⟩
+      refine ⟨hr2, rfl, rfl, ?_⟩
+      intro q hq
+      simp at hq
+      subst hq
+      exact ⟨hid, hsrc1, fun e => hsrc2 e.symm⟩
+
+theorem onAppendReply_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id))
+    {src : NodeId} (hsrc1 : src < 3) (hsrc2 : src ≠ n.id) (hsrcm : src ∈ n.peers)
+    (term : Term) (index : Index) (success : Bool) :
+    NodeWF (onAppendReply n src term success index).1 ∧
+      (onAppendReply n src term success index).1.id = n.id ∧
+      (onAppendReply n src term success index).1.peers = n.peers ∧
+      ∀ q ∈ (onAppendReply n src term success index).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  unfold onAppendReply
+  by_cases hc : (n.role != Role.leader || term != n.currentTerm) = true
+  · rw [if_pos hc]
+    exact ⟨h, rfl, rfl, by simp⟩
+  · rw [if_neg hc]
+    by_cases hs : success = true
+    · rw [if_pos hs]
+      have hr : NodeWF { n with matchIndex := n.matchIndex.insert src (max (n.matchIndex.getD src 0) index), nextIndex := n.nextIndex.insert src (max (n.nextIndex.getD src 1) (index + 1)) } :=
+        ⟨Leanto.Map.sorted_insert h.sortedNext _ _,
+         Leanto.Map.sorted_insert h.sortedMatch _ _,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrcm
+           · exact h.keysNext k hk,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrcm
+           · exact h.keysMatch k hk⟩
+      obtain ⟨h1, h2, h3⟩ := advanceCommit_preserves hr
+      exact ⟨h1, h2, h3, by simp⟩
+    · rw [if_neg hs]
+      have hr : NodeWF { n with nextIndex := n.nextIndex.insert src (max 1 (min (n.nextIndex.getD src 1 - 1) (index + 1))) } :=
+        ⟨Leanto.Map.sorted_insert h.sortedNext _ _,
+         h.sortedMatch,
+         fun k hk => by
+           rw [Leanto.Map.mem_insert] at hk
+           rcases hk with rfl | hk
+           · exact hsrcm
+           · exact h.keysNext k hk,
+         h.keysMatch⟩
+      refine ⟨hr, rfl, rfl, ?_⟩
+      intro q hq
+      simp at hq
+      subst hq
+      exact appendFor_bounds hid hsrc1 hsrc2
+
+theorem step_preserves {n : Node} (h : NodeWF n) (hid : n.id < 3)
+    (hpeers : n.peers = (List.range 3).filter (· != n.id)) {e : Event}
+    (hev : ∀ p : Packet, e = Event.recv p → p.src < 3 ∧ p.src ≠ n.id ∧ p.src ∈ n.peers) :
+    NodeWF (Examples.Raft.step n e).1 ∧ (Examples.Raft.step n e).1.id = n.id ∧
+      (Examples.Raft.step n e).1.peers = n.peers ∧
+      ∀ q ∈ (Examples.Raft.step n e).2, q.src < 3 ∧ q.dst < 3 ∧ q.src ≠ q.dst := by
+  cases e with
+  | electionTimeout =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (n.role == Role.leader) = true
+      · rw [if_pos hc]
+        exact ⟨h, rfl, rfl, by simp⟩
+      · rw [if_neg hc]
+        by_cases hc2 : n.heard = true
+        · rw [if_pos hc2]
+          exact ⟨⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩, rfl, rfl, by simp⟩
+        · rw [if_neg hc2]
+          exact startElection_preserves h hid hpeers
+  | heartbeat =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (n.role == Role.leader) = true
+      · rw [if_pos hc]
+        exact ⟨h, rfl, rfl, replicate_bounds hid hpeers⟩
+      · rw [if_neg hc]
+        exact ⟨h, rfl, rfl, by simp⟩
+  | clientRequest cmd =>
+      simp only [Examples.Raft.step]
+      by_cases hc : (n.role != Role.leader) = true
+      · rw [if_pos hc]
+        exact ⟨h, rfl, rfl, by simp⟩
+      · rw [if_neg hc]
+        dsimp only
+        have hr : NodeWF { n with log := n.log.push { term := n.currentTerm, cmd } } :=
+          ⟨h.sortedNext, h.sortedMatch, h.keysNext, h.keysMatch⟩
+        obtain ⟨h1, h2, h3⟩ := advanceCommit_preserves hr
+        exact ⟨h1, h2, h3, replicate_bounds (by rw [h2]; exact hid) (by rw [h3, h2]; exact hpeers)⟩
+  | recv p =>
+      obtain ⟨src, dst, msg⟩ := p
+      obtain ⟨h1, h2, h3⟩ := hev { src := src, dst := dst, msg := msg } rfl
+      obtain ⟨_, hid_obs, hpeers_obs⟩ := observeTerm_preserves h msg.term
+      simp only [Examples.Raft.step]
+      cases msg with
+      | requestVote t li lt =>
+          obtain ⟨hWF, hid2, hpeers2, hpack⟩ := onRequestVote_preserves (NodeWF_observeTerm h _)
+            (by rw [hid_obs]; exact hid) h1 (by rw [hid_obs]; exact h2) t li lt
+          exact ⟨hWF, hid2.trans hid_obs, hpeers2.trans hpeers_obs, hpack⟩
+      | vote t g =>
+          obtain ⟨hWF, hid2, hpeers2, hpack⟩ := onVote_preserves (NodeWF_observeTerm h _)
+            (by rw [hid_obs]; exact hid)
+            (by rw [hpeers_obs, hid_obs]; exact hpeers) src t g
+          exact ⟨hWF, hid2.trans hid_obs, hpeers2.trans hpeers_obs, hpack⟩
+      | appendEntries t pi pt es c =>
+          obtain ⟨hWF, hid2, hpeers2, hpack⟩ := onAppendEntries_preserves (NodeWF_observeTerm h _)
+            (by rw [hid_obs]; exact hid) h1 (by rw [hid_obs]; exact h2) t pi pt es c
+          exact ⟨hWF, hid2.trans hid_obs, hpeers2.trans hpeers_obs, hpack⟩
+      | appendReply t s i =>
+          obtain ⟨hWF, hid2, hpeers2, hpack⟩ := onAppendReply_preserves (NodeWF_observeTerm h _)
+            (by rw [hid_obs]; exact hid)
+            (by rw [hpeers_obs, hid_obs]; exact hpeers)
+            h1 (by rw [hid_obs]; exact h2) (by rw [hpeers_obs]; exact h3) t i s
+          exact ⟨hWF, hid2.trans hid_obs, hpeers2.trans hpeers_obs, hpack⟩
+
+/-! ## Well-formedness of explorer-reachable states -/
+
+/-- Well-formed explorer states: what `State.init` and `State.send`/`apply`
+maintain (as for Paxos, plus Raft's `elections` ghost, the node shape in a
+3-node cluster, and the bounds on sent packets). -/
+structure WF (s : State) : Prop where
+  nodupSent : s.sent.Nodup
+  nodupElections : s.elections.Nodup
+  sentHashEq : s.sentHash = hashSum s.sent
+  nodesHashEq : s.nodesHash = (s.nodes.toList.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0
+  nodesWF : ∀ i n, s.nodes[i]? = some n → n.id = i ∧
+    n.peers = (List.range cfg.nodes).filter (· != i) ∧ NodeWF n
+  nodesLen : s.nodes.size = cfg.nodes
+  packetsWF : ∀ p ∈ s.sent, p.src < 3 ∧ p.dst < 3 ∧ p.src ≠ p.dst
+
+theorem hashSum_cons (p : Packet) (l : List Packet) : hashSum (p :: l) = hash p + hashSum l := by
+  unfold hashSum
+  simp only [List.foldl_cons, Examples.CanonSim.foldl_add_shift hash (0 + hash p)]
+  simp
+
+theorem send_wf (s : State) (p : Packet) (hp : p.src < 3 ∧ p.dst < 3 ∧ p.src ≠ p.dst) (h : WF s) :
+    WF (s.send p) := by
+  unfold State.send
+  by_cases hm : p ∈ s.sent
+  · simp only [List.contains_iff_mem, hm, decide_true, ↓reduceIte]
+    exact h
+  · simp only [List.contains_iff_mem, hm, decide_false, ↓reduceIte]
+    refine ⟨List.nodup_cons.2 ⟨hm, h.nodupSent⟩, h.nodupElections, ?_, h.nodesHashEq,
+      h.nodesWF, h.nodesLen, ?_⟩
+    · show s.sentHash + hash p = hashSum (p :: s.sent)
+      rw [hashSum_cons, h.sentHashEq, UInt64.add_comm]
+    · intro q hq
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact hp
+      · exact h.packetsWF q hq
+
+theorem foldl_send_wf : ∀ (out : List Packet) (s : State),
+    (∀ p ∈ out, p.src < 3 ∧ p.dst < 3 ∧ p.src ≠ p.dst) → WF s → WF (out.foldl State.send s)
+  | [], _, _, h => h
+  | p :: t, s, hb, h => by
+      simp only [List.foldl_cons]
+      exact foldl_send_wf t _ (fun q hq => hb q (List.mem_cons_of_mem _ hq))
+        (send_wf s p (hb p (by simp)) h)
+
+theorem foldl_send_nodes : ∀ (out : List Packet) (s : State),
+    (out.foldl State.send s).nodes = s.nodes ∧ (out.foldl State.send s).nodesHash = s.nodesHash ∧
+      (out.foldl State.send s).timeouts = s.timeouts ∧ (out.foldl State.send s).elections = s.elections ∧
+      (out.foldl State.send s).heartbeats = s.heartbeats ∧ (out.foldl State.send s).requests = s.requests ∧
+      (out.foldl State.send s).restarts = s.restarts ∧ (out.foldl State.send s).nodes.size = s.nodes.size
+  | [], _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | p :: t, s => by
+      simp only [List.foldl_cons]
+      have h1 := foldl_send_nodes t (s.send p)
+      have h2 : (s.send p).nodes = s.nodes ∧ (s.send p).nodesHash = s.nodesHash ∧
+          (s.send p).timeouts = s.timeouts ∧ (s.send p).elections = s.elections ∧
+          (s.send p).heartbeats = s.heartbeats ∧ (s.send p).requests = s.requests ∧
+          (s.send p).restarts = s.restarts ∧ (s.send p).nodes.size = s.nodes.size := by
+        unfold State.send; split <;> simp
+      exact ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, h1.2.2.1.trans h2.2.2.1,
+        h1.2.2.2.1.trans h2.2.2.2.1, h1.2.2.2.2.1.trans h2.2.2.2.2.1,
+        h1.2.2.2.2.2.1.trans h2.2.2.2.2.2.1, h1.2.2.2.2.2.2.1.trans h2.2.2.2.2.2.2.1,
+        h1.2.2.2.2.2.2.2.trans h2.2.2.2.2.2.2.2⟩
+
+theorem foldl_plus_shift (a : UInt64) (l : List UInt64) :
+    l.foldl (fun h x => h + x) a = a + l.foldl (fun h x => h + x) 0 := by
+  induction l generalizing a with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.foldl_cons, ih (a + x), ih (0 + x)]
+    simp [UInt64.add_assoc]
+
+/-- The sum `mkSt` takes over a node list, from index `k`, by recursion. -/
+def nsum : Nat → List Node → UInt64
+  | _, [] => 0
+  | k, a :: t => nodeHash k a + nsum (k + 1) t
+
+theorem nsum_eq (k : Nat) (l : List Node) :
+    (l.zipIdx k).foldl (fun h p => h + nodeHash p.2 p.1) 0 = nsum k l := by
+  induction l generalizing k with
+  | nil => simp [nsum]
+  | cons a t ih =>
+    rw [List.zipIdx_cons, List.foldl_cons]
+    have := Examples.CanonSim.foldl_add_shift (fun p : Node × Nat => nodeHash p.2 p.1)
+      (0 + nodeHash k a) (t.zipIdx (k + 1))
+    rw [this, ih (k + 1)]
+    simp [nsum, UInt64.zero_add]
+
+theorem nsum_set (l : List Node) (k i : Nat) (hi : i < l.length) (n' : Node) :
+    nsum k (l.set i n') = nsum k l - nodeHash (k + i) l[i] + nodeHash (k + i) n' := by
+  induction l generalizing k i with
+  | nil => simp at hi
+  | cons a t ih =>
+    cases i with
+    | zero => simp only [List.set_cons_zero, nsum, Nat.add_zero, List.getElem_cons_zero]; grind
+    | succ i =>
+      have hi' : i < t.length := by simpa using hi
+      have hk : k + 1 + i = k + (i + 1) := by omega
+      simp only [List.set_cons_succ, nsum, List.getElem_cons_succ]
+      rw [ih (k + 1) i hi', hk]
+      grind
+
+theorem nsum_range (g : Nat → Node) (m k : Nat) :
+    nsum k ((List.range' k m).map g) = ((List.range' k m).map fun i => nodeHash i (g i)).foldl (· + ·) 0 := by
+  induction m generalizing k with
+  | zero => simp [nsum]
+  | succ m ih =>
+    rw [List.range'_succ]
+    simp only [List.map_cons, nsum, List.foldl_cons, ih (k + 1)]
+    rw [foldl_plus_shift (0 + nodeHash k (g k))]
+    simp [UInt64.zero_add]
+
+theorem zipIdx_eq_zip_range' : ∀ (l : List Node) (k : Nat),
+    l.zipIdx k = l.zip (List.range' k l.length)
+  | [], _ => rfl
+  | a :: t, k => by
+      simp only [List.zipIdx_cons, List.length_cons, List.range'_succ,
+        zipIdx_eq_zip_range' t (k + 1)]
+      rfl
+
+theorem setNode_wf (s : State) (h : WF s) {i : Nat} {n n' : Node} (hn : s.nodes[i]? = some n)
+    (hn' : n'.id = i ∧ n'.peers = (List.range cfg.nodes).filter (· != i) ∧ NodeWF n') :
+    WF (s.setNode i n n') := by
+  have hnWF_nodes : ∀ j m, (s.nodes.set! i n')[j]? = some m → m.id = j ∧
+      m.peers = (List.range cfg.nodes).filter (· != j) ∧ NodeWF m := by
+    intro j m hm
+    obtain ⟨hi, hget⟩ := Array.getElem?_eq_some_iff.1 hn
+    have hset : (s.nodes.set! i n').toList = s.nodes.toList.set i n' := by
+      simp [Array.set!_eq_setIfInBounds]
+    have hlen : i < s.nodes.toList.length := by simpa using hi
+    have h2 : (s.nodes.toList.set i n')[j]? = some m := by
+      rw [← hset, Array.getElem?_toList]; exact hm
+    rw [List.getElem?_set] at h2
+    by_cases hji : j = i
+    · subst hji
+      simp [hlen] at h2
+      have hmn : m = n' := h2.2.symm
+      subst hmn
+      exact hn'
+    · have hne : i ≠ j := fun e => hji e.symm
+      simp [hne] at h2
+      have hm2 : s.nodes[j]? = some m := h2
+      exact h.nodesWF j m hm2
+  have hnodesHash : s.nodesHash - nodeHash i n + nodeHash i n' =
+      ((s.nodes.set! i n').toList.zipIdx).foldl (fun h p => h + nodeHash p.2 p.1) 0 := by
+    obtain ⟨hi, hget⟩ := Array.getElem?_eq_some_iff.1 hn
+    have hws : s.nodesHash = nsum 0 s.nodes.toList := by rw [h.nodesHashEq, nsum_eq]
+    have hset : (s.nodes.set! i n').toList = s.nodes.toList.set i n' := by
+      simp [Array.set!_eq_setIfInBounds]
+    have hlen : i < s.nodes.toList.length := by simpa using hi
+    have hnn : s.nodes.toList[i] = n := by simpa using hget
+    rw [nsum_eq 0, hset, nsum_set _ 0 i hlen, hws]
+    simp [hnn]
+  have hnodesLen : (s.nodes.set! i n').size = cfg.nodes := by
+    have := h.nodesLen
+    simpa using this
+  unfold State.setNode
+  by_cases hc : (n'.role == Role.leader && (n.role != Role.leader || n.currentTerm != n'.currentTerm) &&
+      !s.elections.contains (n'.currentTerm, i)) = true
+  · rw [if_pos hc]
+    have hc3 : s.elections.contains (n'.currentTerm, i) = false := by
+      have h2 := (Bool.and_eq_true _ _).mp hc |>.2
+      simpa using h2
+    refine ⟨h.nodupSent, ?_, h.sentHashEq, hnodesHash, hnWF_nodes, hnodesLen, h.packetsWF⟩
+    refine List.nodup_cons.2 ⟨?_, h.nodupElections⟩
+    intro hm
+    rw [List.contains_iff_mem.2 hm] at hc3
+    cases hc3
+  · rw [if_neg hc]
+    exact ⟨h.nodupSent, h.nodupElections, h.sentHashEq, hnodesHash, hnWF_nodes, hnodesLen,
+      h.packetsWF⟩
+
+theorem mem_forIn_subset {α : Type} (p : Packet)
+    (f : α → List Ev → Id (ForInStep (List Ev)))
+    (hf : ∀ (a : α) (evs : List Ev),
+      Ev.deliver p ∈ (match f a evs with | .yield b => b | .done b => b) → Ev.deliver p ∈ evs)
+    (l : List α) (evs : List Ev) :
+    Ev.deliver p ∈ Id.run (forIn l evs f) → Ev.deliver p ∈ evs := by
+  induction l generalizing evs with
+  | nil => intro h; simpa using h
+  | cons a l ih =>
+      intro h
+      rw [List.forIn_cons] at h
+      cases hr : f a evs with
+      | yield b =>
+          simp [hr] at h
+          apply hf a evs
+          rw [hr]
+          exact ih _ h
+      | done b =>
+          simp [hr] at h
+          apply hf a evs
+          rw [hr]
+          exact h
+
+/-- The explorer only lists deliveries of packets already sent. -/
+theorem mem_events_deliver {s : State} {p : Packet}
+    (h : Ev.deliver p ∈ events cfg s) : p ∈ s.sent := by
+  simp [events] at h
+  rcases h with h | h
+  · have key : Ev.deliver p ∈ ([] : List Ev) := by
+      refine mem_forIn_subset p _ ?_ _ _ h
+      intro a evs hx
+      simp only [Pure.pure] at hx
+      by_cases h1 : s.restarts < cfg.restarts <;>
+        by_cases h2 : (s.nodes[a]!.role == Role.leader) = true <;>
+        by_cases h3 : s.requests < cfg.requests <;>
+        by_cases h4 : s.heartbeats < cfg.heartbeats <;>
+        by_cases h5 : s.timeouts < cfg.timeouts <;>
+        simp_all
+    simp at key
+  · exact h
+
+theorem apply_wf (s : State) (h : WF s) (i : Nat) (e : Event)
+    (hev : ∀ p : Packet, e = Event.recv p → p.dst = i ∧ p.src < 3 ∧ p.src ≠ i) :
+    WF (s.apply Examples.Raft.step i e) := by
+  unfold State.apply
+  cases hn : s.nodes[i]? with
+  | none => exact h
+  | some n =>
+      obtain ⟨hid_eq, hpeers_eq, hnWF⟩ := h.nodesWF i n hn
+      have hi3 : i < 3 := by
+        have h3 : cfg.nodes = 3 := rfl
+        have hlen := h.nodesLen
+        have hi : i < s.nodes.size := (Array.getElem?_eq_some_iff.1 hn).1
+        omega
+      have hpeers3 : n.peers = (List.range 3).filter (· != n.id) := by
+        simp [hpeers_eq, hid_eq, cfg]
+      have hev' : ∀ p : Packet, e = Event.recv p →
+          p.src < 3 ∧ p.src ≠ n.id ∧ p.src ∈ n.peers := by
+        intro p hp
+        obtain ⟨hdst, hsrc1, hsrc2⟩ := hev p hp
+        refine ⟨hsrc1, by rw [hid_eq]; exact hsrc2, ?_⟩
+        rw [hpeers_eq]
+        exact mem_peers_explicit.2 ⟨hsrc1, hsrc2⟩
+      cases hstep : Examples.Raft.step n e with
+      | mk n' out =>
+        obtain ⟨hWF', hid', hpeers', hpack⟩ :=
+          step_preserves hnWF (by rw [hid_eq]; exact hi3) hpeers3 hev'
+        have hWF'' : NodeWF n' := by simpa [hstep] using hWF'
+        have hid'' : n'.id = i := by simpa [hstep] using hid'.trans hid_eq
+        have hpeers'' : n'.peers = (List.range cfg.nodes).filter (· != i) := by
+          simpa [hstep] using hpeers'.trans hpeers_eq
+        have hset : WF (s.setNode i n n') :=
+          setNode_wf s h hn ⟨hid'', hpeers'', hWF''⟩
+        simp only [hn, hstep]
+        exact foldl_send_wf out (s.setNode i n n') (fun q hq => hpack q (by rw [hstep]; exact hq)) hset
+
+theorem step_wf (s : State) (e : Ev) (h : WF s) (he : e ∈ events cfg s) :
+    WF (Examples.Explore.Raft.step Examples.Raft.step s e) := by
+  cases e with
+  | timeout i =>
+      have h2 := apply_wf s h i .electionTimeout (by simp)
+      exact ⟨h2.nodupSent, h2.nodupElections, h2.sentHashEq, h2.nodesHashEq, h2.nodesWF,
+        h2.nodesLen, h2.packetsWF⟩
+  | heartbeat i =>
+      have h2 := apply_wf s h i .heartbeat (by simp)
+      exact ⟨h2.nodupSent, h2.nodupElections, h2.sentHashEq, h2.nodesHashEq, h2.nodesWF,
+        h2.nodesLen, h2.packetsWF⟩
+  | request i cmd =>
+      have h2 := apply_wf s h i (.clientRequest cmd) (by simp)
+      exact ⟨h2.nodupSent, h2.nodupElections, h2.sentHashEq, h2.nodesHashEq, h2.nodesWF,
+        h2.nodesLen, h2.packetsWF⟩
+  | restart i =>
+      cases hn : s.nodes[i]? with
+      | none =>
+          simp only [Examples.Explore.Raft.step, hn]
+          exact ⟨h.nodupSent, h.nodupElections, h.sentHashEq, h.nodesHashEq, h.nodesWF,
+            h.nodesLen, h.packetsWF⟩
+      | some n =>
+          obtain ⟨hid_eq, hpeers_eq, _⟩ := h.nodesWF i n hn
+          have hr : NodeWF n.restart :=
+            ⟨sorted_empty, sorted_empty,
+             fun k hk => (List.not_mem_nil hk).elim,
+             fun k hk => (List.not_mem_nil hk).elim⟩
+          have h2 := setNode_wf (n' := n.restart) s h hn ⟨hid_eq, hpeers_eq, hr⟩
+          simp only [Examples.Explore.Raft.step, hn]
+          exact ⟨h2.nodupSent, h2.nodupElections, h2.sentHashEq, h2.nodesHashEq, h2.nodesWF,
+            h2.nodesLen, h2.packetsWF⟩
+  | deliver p =>
+      have hp := mem_events_deliver he
+      obtain ⟨h1, h2, h3⟩ := h.packetsWF p hp
+      exact apply_wf s h p.dst (.recv p) (fun q hq => by
+        injection hq with hqq
+        subst hqq
+        exact ⟨rfl, h1, h3⟩)
+
+theorem init_wf : WF (State.init cfg) := by
+  refine ⟨by simp [State.init], by simp [State.init], by simp [State.init, hashSum], ?_, ?_,
+    by simp [State.init], by simp [State.init]⟩
+  · simp only [State.init, List.toList_toArray]
+    rw [nsum_eq 0, ← nsum_eq 0, zipIdx_eq_zip_range' _ 0]
+    simp only [List.length_map, List.length_range, ← List.range_eq_range']
+  · intro i n hn
+    simp [State.init] at hn
+    obtain ⟨hi, hhi, hn_eq⟩ := hn
+    have hi_eq : hi = i := by
+      obtain ⟨h1, h2⟩ := List.getElem?_eq_some_iff.1 hhi
+      rw [List.getElem_range] at h2
+      exact h2.symm
+    subst hi_eq
+    subst hn_eq
+    refine ⟨rfl, rfl, sorted_empty, sorted_empty, fun k hk => (List.not_mem_nil hk).elim,
+      fun k hk => (List.not_mem_nil hk).elim⟩
+
+theorem explReach_wf {s : State} (h : ExplReach s) : WF s := by
+  induction h with
+  | init => exact init_wf
+  | step _ he ih => exact step_wf _ _ ih he
+
 /-- The machine simulates the explorer's model: the three one-step
 facts of `Examples.CanonSim.reachable_iff`, at explorer-reachable states. -/
 structure Faithful : Prop where
