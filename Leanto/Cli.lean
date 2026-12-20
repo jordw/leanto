@@ -518,7 +518,7 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
       | some p =>
         unless ← validSymmetryProof env d p.toName do
           IO.print (s!"{d}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
-            "exactly `{d}.IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
+            "exactly `IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
             "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
           trusted := false
           failed := true
@@ -739,6 +739,7 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
           | none => pure ()
       | none => pure ()
     | .error _ => pure ()
+  enableInitializersExecution
   let env ← if extra.isEmpty then pure env0
     else importModules ((mods ++ extra).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let (machineMods, machineCode) ← runMachines mods env

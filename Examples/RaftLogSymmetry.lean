@@ -611,7 +611,7 @@ theorem insertPacketsLog_eq_sort : ∀ (out ps : List Packet), ps.Nodup →
 
 theorem groupLog_cfgLog_eq : groupLog cfgLog =
     [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1], [2, 1, 0]] := by
-  native_decide
+  decide
 
 theorem group_cases {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     π = [0, 1, 2] ∨ π = [1, 0, 2] ∨ π = [1, 2, 0] ∨
@@ -707,7 +707,7 @@ theorem permComp_mem_group {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
   rw [groupLog_cfgLog_eq]
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases group_cases hσ with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    native_decide
+    decide
 
 theorem imgLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
     (hσ : σ ∈ groupLog cfgLog) (i : Nat) :
@@ -733,11 +733,11 @@ theorem preLog_permComp {π σ : List Nat} (hπ : π ∈ groupLog cfgLog)
 
 theorem permComp_id_left {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     permComp [0, 1, 2] π = π := by
-  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem permComp_id_right {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     permComp π [0, 1, 2] = π := by
-  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> native_decide
+  rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 /-- The identity permutation renamed back: for `i < 3`, `imgLog [0,1,2] i = i`
 and `preLog [0,1,2] i = i` (both by the concrete-case lemmas above). -/
@@ -944,7 +944,7 @@ theorem renNode_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         | succ i => simp at hle
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases hidcases with rfl | rfl | rfl <;>
-    simp [renNode, hpeers] <;> native_decide
+    simp [renNode, hpeers, imgLog, show List.range 3 = [0, 1, 2] from rfl]
 
 theorem nodeOfC_mapNodeLog_rel_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     {nC : CNode} (hnd : nC.peers.Nodup) (hpeers : ∀ x ∈ nC.peers, x < 3)
@@ -1042,7 +1042,7 @@ theorem mapNodeLog_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         | succ i => simp at hle
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl <;>
     rcases hidcases with rfl | rfl | rfl <;>
-    simp [mapNodeLog, hpeers] <;> native_decide
+    simp [mapNodeLog, hpeers, imgLog, show List.range 3 = [0, 1, 2] from rfl]
 
 
 /-! ## Renaming commutes with the protocol step -/
@@ -2255,10 +2255,14 @@ theorem canonElections_idem (l : List (Nat × Nat)) :
     canonElections (canonElections l) = canonElections l :=
   canonElections_eq_of_mem_iff (fun x => by simp only [canonElections_mem])
 
+theorem sortPacketsLog_nil : sortPacketsLog ([] : List Packet) = [] := by
+  simp only [sortPacketsLog, List.mergeSort]
+  rfl
+
 theorem raftLogGood_init : raftLogGood raftLog.init := by
-  refine ⟨by native_decide, ?_, by native_decide, by native_decide,
-    by native_decide, ?_, by native_decide, ?_, by native_decide,
-    by native_decide, by native_decide, by native_decide, ?_⟩
+  refine ⟨by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog_nil, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp only [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, dedupList, List.map_nil, List.mergeSort, sortPacketsLog_nil], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_, by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList],
+    by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList], ?_⟩
   · intro i n hi
     simp [raftLog, machineLog, ofExplore, State.init, mkSt] at hi
     obtain ⟨hi3, hrange, hn⟩ := hi
@@ -2271,11 +2275,11 @@ theorem raftLogGood_init : raftLogGood raftLog.init := by
     subst hi3eq
     refine ⟨rfl, rfl, by simp [cnodeOf, peerMap], by simp [cnodeOf, peerMap]⟩
   · intro p hp
-    have hnil : (raftLog.init).sent = [] := by native_decide
+    have hnil : (raftLog.init).sent = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at hp
     exact (List.not_mem_nil hp).elim
   · intro e he
-    have hnil : (raftLog.init).elections = [] := by native_decide
+    have hnil : (raftLog.init).elections = [] := by simp [raftLog, machineLog, ofExplore, State.init, mkSt, cfgLog, canonPackets, canonElections, sortPacketsLog, dedupList]
     rw [hnil] at he
     exact (List.not_mem_nil he).elim
   · intro x hx
@@ -4466,7 +4470,7 @@ theorem mapStLog_id_good {s : St} (hGood : raftLogGood s) :
   obtain ⟨hlen, hnodes, hnhash, hshash, hsent_canon, hsent_bounds, helec_canon,
     helec_bounds, htimeout, hheart, hreq, hrest, hlapses⟩ := hGood
   have hid_mem : [0, 1, 2] ∈ groupLog cfgLog := by
-    rw [groupLog_cfgLog_eq]; native_decide
+    rw [groupLog_cfgLog_eq]; decide
   have hnodes_eq : (mapStLog [0, 1, 2] s).nodes = s.nodes := by
     apply List.ext_getElem?
     intro j
@@ -4508,12 +4512,12 @@ theorem mapStLog_id_good {s : St} (hGood : raftLogGood s) :
 theorem permComp_inv_exists {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     ∃ σ ∈ groupLog cfgLog, permComp π σ = [0, 1, 2] := by
   rcases group_cases hπ with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨[0, 1, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[1, 0, 2], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[2, 0, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[0, 2, 1], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
-  · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; native_decide, by native_decide⟩
+  · exact ⟨[0, 1, 2], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[1, 0, 2], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[2, 0, 1], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[0, 2, 1], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[1, 2, 0], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
+  · exact ⟨[2, 1, 0], by rw [groupLog_cfgLog_eq]; decide, by decide⟩
 
 theorem mapPacketLog_mem_alphabetLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     {p : Packet} (hp : p ∈ alphabetLog cfgLog) :
@@ -5017,7 +5021,7 @@ theorem permComp_injective {π σ₁ σ₂ : List Nat} (hπ : π ∈ groupLog cf
 theorem permComp_perm {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
     List.Perm ((groupLog cfgLog).map (permComp π)) (groupLog cfgLog) := by
   have hnd : (groupLog cfgLog).Nodup := by
-    rw [groupLog_cfgLog_eq]; native_decide
+    rw [groupLog_cfgLog_eq]; decide
   have hndmap : ∀ {l : List (List Nat)}, l.Nodup →
       (∀ x ∈ l, x ∈ groupLog cfgLog) → (l.map (permComp π)).Nodup := by
     intro l
@@ -5171,7 +5175,7 @@ def raftLog_isSymmetryOn :
   good_step := fun hGood hi hstep => raftLogGood_step hGood hi hstep
 
 /-- The symmetry-reduced search's certificate, checked by
-`native_decide` (compiler-trusted, as in `Examples.PaxosSymmetric`). -/
+`decide` (compiler-trusted, as in `Examples.PaxosSymmetric`). -/
 theorem raftLog_certified :
     raftLog.certifiedBy (canonLog (groupLog cfgLog)) = true := by
   native_decide
