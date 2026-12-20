@@ -1041,4 +1041,347 @@ theorem mapNodeLog_peers_of_good {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     rcases hidcases with rfl | rfl | rfl <;>
     simp [mapNodeLog, hpeers] <;> native_decide
 
+
+/-! ## Renaming commutes with the protocol step -/
+
+theorem nodeRel_refl (n : Node) : NodeRel n n :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl⟩
+
+theorem nodeRel_trans {a b c : Node} (h1 : NodeRel a b) (h2 : NodeRel b c) :
+    NodeRel a c :=
+  ⟨h1.id.trans h2.id, h1.peers.trans h2.peers, h1.currentTerm.trans h2.currentTerm,
+    h1.votedFor.trans h2.votedFor, h1.log.trans h2.log, h1.role.trans h2.role,
+    h1.commitIndex.trans h2.commitIndex, h1.leader.trans h2.leader,
+    h1.heard.trans h2.heard, h1.votes.trans h2.votes,
+    fun k => (h1.nextEq k).trans (h2.nextEq k),
+    fun k => (h1.matchEq k).trans (h2.matchEq k)⟩
+
+theorem eq_of_pairwise_perm_gen {α : Type} {r : α → α → Prop}
+    (anti : ∀ {a b}, r a b → r b a → a = b)
+    {l₁ l₂ : List α} (h₁ : l₁.Pairwise r) (h₂ : l₂.Pairwise r) (hp : l₁.Perm l₂) :
+    l₁ = l₂ := by
+  induction l₁ generalizing l₂ with
+  | nil =>
+    cases l₂ with
+    | nil => rfl
+    | cons b t => simp at hp
+  | cons a xs ih =>
+    cases l₂ with
+    | nil => simp at hp
+    | cons b ys =>
+      rw [List.pairwise_cons] at h₁ h₂
+      have hbmem : b ∈ a :: xs := hp.mem_iff.mpr (List.mem_cons_self : b ∈ b :: ys)
+      have hamem : a ∈ b :: ys := hp.mem_iff.mp (List.mem_cons_self : a ∈ a :: xs)
+      have hab : a = b := by
+        cases List.mem_cons.mp hbmem with
+        | inl h => exact h.symm
+        | inr hbx =>
+          cases List.mem_cons.mp hamem with
+          | inl h => exact h
+          | inr hay => exact anti (h₁.1 b hbx) (h₂.1 a hay)
+      subst hab
+      rw [ih h₁.2 h₂.2 hp.cons_inv]
+
+theorem pairwise_mergeSort_ge (l : List Nat) :
+    (l.mergeSort (· ≥ ·)).Pairwise (· ≥ ·) := by
+  have h := List.pairwise_mergeSort (le := fun a b : Nat => decide (a ≥ b))
+    (by intro a b c h1 h2
+        simp only [decide_eq_true_eq] at h1 h2 ⊢
+        omega)
+    (by intro a b
+        simp only [decide_eq_true_eq, Bool.or_eq_true]
+        omega)
+    l
+  exact h.imp (fun h => of_decide_eq_true h)
+
+theorem mergeSort_ge_eq_of_perm {l₁ l₂ : List Nat} (hp : l₁.Perm l₂) :
+    l₁.mergeSort (· ≥ ·) = l₂.mergeSort (· ≥ ·) :=
+  eq_of_pairwise_perm_gen (fun h1 h2 => by omega)
+    (pairwise_mergeSort_ge l₁) (pairwise_mergeSort_ge l₂)
+    ((List.mergeSort_perm l₁ _).trans (hp.trans (List.mergeSort_perm l₂ _).symm))
+
+theorem get?_foldl_insert_const : ∀ (l : List Nat) (m : Leanto.Map Nat Nat)
+    (v q : Nat), m.Sorted →
+    (l.foldl (fun m p => m.insert p v) m).get? q =
+      if q ∈ l then some v else m.get? q := by
+  intro l
+  induction l with
+  | nil => intro m v q _; simp
+  | cons a l ih =>
+    intro m v q hsorted
+    simp only [List.foldl_cons, ih _ _ _ (Leanto.Map.sorted_insert hsorted a v)]
+    by_cases hqa : q = a
+    · subst hqa
+      simp [Leanto.Map.get?_insert_self hsorted]
+    · by_cases hql : q ∈ l
+      · simp [hql, hqa, Leanto.Map.get?_insert_other hsorted hqa]
+      · simp [hql, hqa, Leanto.Map.get?_insert_other hsorted hqa]
+
+theorem renMap_sorted (π : List Nat) (peers : List Nat) (m : Leanto.Map Nat Nat) :
+    (renMap π peers m).Sorted := by
+  unfold renMap
+  exact sorted_mapOfPeers _ _
+
+theorem renMap_insert_get {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers : List Nat} (hnd : peers.Nodup) (hpeers3 : ∀ x ∈ peers, x < 3)
+    {m : Leanto.Map Nat Nat} (hsorted : m.Sorted)
+    (hkeys : ∀ k ∈ m.keys, k ∈ peers) {k : Nat} (hk : k ∈ peers) (v q : Nat) :
+    (renMap π peers (m.insert k v)).get? q =
+      ((renMap π peers m).insert (imgLog π k) v).get? q := by
+  have hk3 : k < 3 := hpeers3 k hk
+  have hsorted_ins : (m.insert k v).Sorted := Leanto.Map.sorted_insert hsorted k v
+  have hkeys_ins : ∀ x ∈ (m.insert k v).keys, x ∈ peers := by
+    intro x hx
+    rw [Leanto.Map.mem_insert] at hx
+    rcases hx with rfl | hx
+    · exact hk
+    · exact hkeys x hx
+  rw [renMap_get?_eq hπ hnd hpeers3 hsorted_ins hkeys_ins q]
+  by_cases hq : q = imgLog π k
+  · subst hq
+    rw [preLog_imgLog hπ hk3, Leanto.Map.get?_insert_self hsorted,
+      Leanto.Map.get?_insert_self (renMap_sorted π peers m)]
+  · have hpre_ne : preLog π q ≠ k := by
+      intro hpre
+      apply hq
+      by_cases hq3 : q < 3
+      · rw [← imgLog_preLog hπ hq3, hpre]
+      · exact absurd hpre (preLog_ne_of_ge hπ (by omega) hk3)
+    rw [Leanto.Map.get?_insert_other hsorted hpre_ne,
+      Leanto.Map.get?_insert_other (renMap_sorted π peers m) hq,
+      renMap_get?_eq hπ hnd hpeers3 hsorted hkeys q]
+
+theorem renMap_foldl_insert_get {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {peers l : List Nat} (hnd : peers.Nodup) (hpeers3 : ∀ x ∈ peers, x < 3)
+    (hlpeers : ∀ x ∈ l, x ∈ peers) (hl3 : ∀ x ∈ l, x < 3)
+    {m : Leanto.Map Nat Nat} (hsorted : m.Sorted)
+    (hkeys : ∀ k ∈ m.keys, k ∈ peers) (v q : Nat) :
+    (renMap π peers (l.foldl (fun m p => m.insert p v) m)).get? q =
+      (((l.map (imgLog π)).mergeSort (· ≤ ·)).foldl
+        (fun m p => m.insert p v) (renMap π peers m)).get? q := by
+  have hsorted_fold : (l.foldl (fun m p => m.insert p v) m).Sorted :=
+    sorted_foldl_insert_peers l m v hsorted
+  have hkeys_fold : ∀ k ∈ (l.foldl (fun m p => m.insert p v) m).keys, k ∈ peers :=
+    keys_subset_foldl_insert l m v peers hkeys hlpeers
+  rw [renMap_get?_eq hπ hnd hpeers3 hsorted_fold hkeys_fold q,
+    get?_foldl_insert_const l m v (preLog π q) hsorted,
+    get?_foldl_insert_const _ (renMap π peers m) v q (renMap_sorted π peers m),
+    renMap_get?_eq hπ hnd hpeers3 hsorted hkeys q]
+  by_cases hpre : preLog π q ∈ l
+  · have hq : q ∈ (l.map (imgLog π)).mergeSort (· ≤ ·) :=
+      (mem_mergeSort_map_img_pre hπ hl3 q).mpr hpre
+    simp [hpre, hq]
+  · have hq : q ∉ (l.map (imgLog π)).mergeSort (· ≤ ·) := by
+      intro hh
+      exact hpre ((mem_mergeSort_map_img_pre hπ hl3 q).mp hh)
+    simp [hpre, hq]
+
+theorem appendFor_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {X Y : Node} (hrel : NodeRel (renNode π X) Y) (hWF : NodeWF X)
+    (hnd : X.peers.Nodup) (hpeers3 : ∀ x ∈ X.peers, x < 3)
+    {q : Nat} (hq : q ∈ Y.peers) :
+    appendFor Y q = mapPacketLog π (appendFor X (preLog π q)) := by
+  have hYpeers : Y.peers = (X.peers.map (imgLog π)).mergeSort (· ≤ ·) := by
+    rw [← hrel.peers]
+    rfl
+  have hpre_mem : preLog π q ∈ X.peers := by
+    have := (mem_mergeSort_map_img_pre hπ hpeers3 q).mp (hYpeers ▸ hq)
+    exact this
+  have hmem3 : q < 3 := by
+    have h1 : q ∈ (X.peers.map (imgLog π)).mergeSort (· ≤ ·) := hYpeers ▸ hq
+    rw [(List.mergeSort_perm _ _).mem_iff, List.mem_map] at h1
+    obtain ⟨p, hp, rfl⟩ := h1
+    exact imgLog_lt3 hπ (hpeers3 p hp)
+  have hlog : Y.log = X.log := hrel.log.symm
+  have hprev : Y.nextIndex.getD q (Y.lastIndex + 1) =
+      X.nextIndex.getD (preLog π q) (X.lastIndex + 1) := by
+    have h1 := NodeRel.getD_next hrel q (Y.lastIndex + 1)
+    have h2 : (renNode π X).nextIndex.getD q (Y.lastIndex + 1) =
+        X.nextIndex.getD (preLog π q) (Y.lastIndex + 1) :=
+      renMap_getD hπ hnd hpeers3 hWF.sortedNext hWF.keysNext q _
+    have hlast : Y.lastIndex = X.lastIndex := by
+      simp [Node.lastIndex, hlog]
+    rw [← h1, h2, hlast]
+  have hid : Y.id = imgLog π X.id := hrel.id.symm
+  have hterm : Y.currentTerm = X.currentTerm := hrel.currentTerm.symm
+  have hcommit : Y.commitIndex = X.commitIndex := hrel.commitIndex.symm
+  have hprev2 : Y.nextIndex.getD q (Y.lastIndex + 1) - 1 =
+      X.nextIndex.getD (preLog π q) (X.lastIndex + 1) - 1 := by
+    rw [hprev]
+  have hprev3 : Y.nextIndex.getD q (X.log.size + 1) - 1 =
+      X.nextIndex.getD (preLog π q) (X.log.size + 1) - 1 := by
+    simpa [Node.lastIndex, hlog] using hprev2
+  simp [appendFor, send, mapPacketLog, hprev3, hid, hterm, hlog, hcommit,
+    imgLog_preLog hπ hmem3, Node.lastIndex]
+
+theorem replicate_renNode_mem {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {X Y : Node} (hrel : NodeRel (renNode π X) Y) (hWF : NodeWF X)
+    (hnd : X.peers.Nodup) (hpeers3 : ∀ x ∈ X.peers, x < 3) :
+    ∀ q, q ∈ replicate Y ↔ ∃ p ∈ replicate X, q = mapPacketLog π p := by
+  have hYpeers : Y.peers = (X.peers.map (imgLog π)).mergeSort (· ≤ ·) := by
+    rw [← hrel.peers]
+    rfl
+  intro q
+  simp only [replicate, List.mem_map]
+  constructor
+  · rintro ⟨q', hq', rfl⟩
+    refine ⟨appendFor X (preLog π q'), ⟨preLog π q', ?_, rfl⟩, ?_⟩
+    · have h1 : q' ∈ (X.peers.map (imgLog π)).mergeSort (· ≤ ·) := hYpeers ▸ hq'
+      exact (mem_mergeSort_map_img_pre hπ hpeers3 q').mp h1
+    · exact appendFor_renNode hπ hrel hWF hnd hpeers3 hq'
+  · rintro ⟨p', ⟨p'', hp'', rfl⟩, rfl⟩
+    refine ⟨imgLog π p'', ?_, ?_⟩
+    · rw [hYpeers, (List.mergeSort_perm _ _).mem_iff]
+      exact List.mem_map.mpr ⟨p'', hp'', rfl⟩
+    · have himg : imgLog π p'' ∈ Y.peers := by
+        rw [hYpeers, (List.mergeSort_perm _ _).mem_iff]
+        exact List.mem_map.mpr ⟨p'', hp'', rfl⟩
+      have hpre : preLog π (imgLog π p'') = p'' :=
+        preLog_imgLog hπ (hpeers3 p'' hp'')
+      have happ := appendFor_renNode hπ hrel hWF hnd hpeers3 himg
+      rw [hpre] at happ
+      exact happ
+
+
+theorem bool_eq_false_of_not {b : Bool} (h : ¬ b = true) : b = false := by
+  cases hb : b with
+  | false => rfl
+  | true => exact (h hb).elim
+
+theorem renNode_advanceCommit {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) :
+    NodeRel (renNode π (advanceCommit n)) (advanceCommit (renNode π n)) := by
+  have hlast : (renNode π n).lastIndex = n.lastIndex := by
+    simp [Node.lastIndex, renNode]
+  have hperm1 : ((renNode π n).peers.map ((renNode π n).matchIndex.getD · 0)).Perm
+      (n.peers.map (n.matchIndex.getD · 0)) := by
+    have h1 : (renNode π n).peers = (n.peers.map (imgLog π)).mergeSort (· ≤ ·) := rfl
+    rw [h1]
+    apply List.Perm.trans ((List.mergeSort_perm _ _).map _)
+    rw [List.map_map]
+    apply List.Perm.of_eq
+    apply List.map_congr_left
+    intro p hp
+    simp only [Function.comp_apply, renNode]
+    rw [renMap_getD hπ hnd hpeers3 hWF.sortedMatch hWF.keysMatch,
+      preLog_imgLog hπ (hpeers3 p hp)]
+  have hstored_eq : ((renNode π n).lastIndex ::
+        (renNode π n).peers.map ((renNode π n).matchIndex.getD · 0)).mergeSort (· ≥ ·) =
+      (n.lastIndex :: n.peers.map (n.matchIndex.getD · 0)).mergeSort (· ≥ ·) := by
+    apply mergeSort_ge_eq_of_perm
+    rw [hlast]
+    exact List.Perm.cons _ hperm1
+  have hquorum : quorum (renNode π n) = quorum n := by
+    simp [quorum, renNode, (List.mergeSort_perm _ _).length_eq]
+  generalize hstored_def : (n.lastIndex ::
+      n.peers.map (n.matchIndex.getD · 0)).mergeSort (· ≥ ·) = stored
+  generalize hidx_def : stored.getD (quorum n - 1) 0 = idx
+  generalize hstoredR_def : ((renNode π n).lastIndex ::
+      (renNode π n).peers.map ((renNode π n).matchIndex.getD · 0)).mergeSort (· ≥ ·) =
+        storedR
+  generalize hidxR_def : storedR.getD (quorum (renNode π n) - 1) 0 = idxR
+  have hidx_eq : idxR = idx := by
+    rw [← hidxR_def, ← hidx_def, ← hstoredR_def, ← hstored_def, hstored_eq, hquorum]
+  by_cases hc : (idx > n.commitIndex && termAt n.log idx == n.currentTerm) = true
+  · have hcR : (idxR > (renNode π n).commitIndex &&
+        termAt (renNode π n).log idxR == (renNode π n).currentTerm) = true := by
+      simp [renNode, hidx_eq, hc]
+    have e1 : advanceCommit n = { n with commitIndex := idx } := by
+      simp only [advanceCommit, hstored_def, hidx_def, hc, ↓reduceIte]
+    have e2 : advanceCommit (renNode π n) =
+        { renNode π n with commitIndex := idx } := by
+      have htmp : advanceCommit (renNode π n) =
+          { renNode π n with commitIndex := idxR } := by
+        simp only [advanceCommit, hstoredR_def, hidxR_def, hcR, ↓reduceIte]
+      rwa [hidx_eq] at htmp
+    rw [e1, e2]
+    refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+      by simp [renNode], by simp [renNode], by simp [renNode], by simp [renNode],
+      by simp [renNode], by simp [renNode], by simp [renNode],
+      fun k => by simp [renNode], fun k => by simp [renNode]⟩
+  · have hc2 : (idx > n.commitIndex && termAt n.log idx == n.currentTerm) = false :=
+      bool_eq_false_of_not hc
+    have hcR2 : (idxR > (renNode π n).commitIndex &&
+        termAt (renNode π n).log idxR == (renNode π n).currentTerm) = false := by
+      simp [renNode, hidx_eq, hc2]
+    have e1 : advanceCommit n = n := by
+      simp only [advanceCommit, hstored_def, hidx_def, hc2, Bool.false_eq_true, ↓reduceIte]
+    have e2 : advanceCommit (renNode π n) = renNode π n := by
+      simp only [advanceCommit, hstoredR_def, hidxR_def, hcR2, Bool.false_eq_true, ↓reduceIte]
+    rw [e1, e2]
+    exact nodeRel_refl _
+
+theorem map_get?_empty (x : Nat) : ({} : Leanto.Map Nat Nat).get? x = none := rfl
+
+theorem renNode_becomeLeader {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) :
+    NodeRel (renNode π (becomeLeader n).1) (becomeLeader (renNode π n)).1 ∧
+    ∀ q, q ∈ (becomeLeader (renNode π n)).2 ↔
+      ∃ p ∈ (becomeLeader n).2, q = mapPacketLog π p := by
+  have hWF_n1 : NodeWF { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} } :=
+    ⟨sorted_foldl_insert_peers _ _ _ sorted_empty,
+     sorted_foldl_insert_peers _ _ _ sorted_empty,
+     keys_subset_foldl_insert _ _ _ _ (fun k hk => (List.not_mem_nil hk).elim)
+       (fun p hp => hp),
+     keys_subset_foldl_insert _ _ _ _ (fun k hk => (List.not_mem_nil hk).elim)
+       (fun p hp => hp)⟩
+  have hrel1 : NodeRel (renNode π { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }) { renNode π n with role := Role.leader, leader := some (imgLog π n.id), nextIndex := (renNode π n).peers.foldl (fun m p => m.insert p ((renNode π n).lastIndex + 1)) {}, matchIndex := (renNode π n).peers.foldl (fun m p => m.insert p 0) {} } := by
+    have hlast : (renNode π n).lastIndex = n.lastIndex := by
+      simp [Node.lastIndex, renNode]
+    refine ⟨by simp [renNode], by simp [renNode],
+      by simp [renNode], by simp [renNode], by simp [renNode],
+      by simp [renNode], by simp [renNode],
+      by simp [renNode], by simp [renNode],
+      by simp [renNode], ?_, ?_⟩
+    · intro q
+      have e1 := renMap_foldl_insert_get hπ hnd hpeers3 (fun x hx => hx) hpeers3
+        sorted_empty (fun k hk => absurd hk (by show ¬k ∈ (Leanto.Map.leaf : Leanto.Map Nat Nat).keys; simp [Leanto.Map.keys])) (n.lastIndex + 1) q
+      have e2 := get?_foldl_insert_const
+        ((n.peers.map (imgLog π)).mergeSort (· ≤ ·)) (renMap π n.peers {})
+        (n.lastIndex + 1) q (renMap_sorted π _ _)
+      have e3 := get?_foldl_insert_const
+        ((n.peers.map (imgLog π)).mergeSort (· ≤ ·)) {} (n.lastIndex + 1) q
+        sorted_empty
+      show (renMap π n.peers
+        (n.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p (n.lastIndex + 1)) {})).get? q =
+        (((n.peers.map (imgLog π)).mergeSort (· ≤ ·)).foldl
+          (fun (m : Leanto.Map Nat Nat) p => m.insert p (n.lastIndex + 1)) {}).get? q
+      rw [e1, e2, e3]
+      by_cases hq : q ∈ (n.peers.map (imgLog π)).mergeSort (· ≤ ·) <;>
+        simp [hq, renMap_get?_eq hπ hnd hpeers3 sorted_empty
+          (fun k hk => absurd hk (by show ¬k ∈ (Leanto.Map.leaf : Leanto.Map Nat Nat).keys; simp [Leanto.Map.keys])) q, map_get?_empty]
+    · intro q
+      have e1 := renMap_foldl_insert_get hπ hnd hpeers3 (fun x hx => hx) hpeers3
+        sorted_empty (fun k hk => absurd hk (by show ¬k ∈ (Leanto.Map.leaf : Leanto.Map Nat Nat).keys; simp [Leanto.Map.keys])) 0 q
+      have e2 := get?_foldl_insert_const
+        ((n.peers.map (imgLog π)).mergeSort (· ≤ ·)) (renMap π n.peers {})
+        0 q (renMap_sorted π _ _)
+      have e3 := get?_foldl_insert_const
+        ((n.peers.map (imgLog π)).mergeSort (· ≤ ·)) {} 0 q sorted_empty
+      show (renMap π n.peers
+        (n.peers.foldl (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {})).get? q =
+        (((n.peers.map (imgLog π)).mergeSort (· ≤ ·)).foldl
+          (fun (m : Leanto.Map Nat Nat) p => m.insert p 0) {}).get? q
+      rw [e1, e2, e3]
+      by_cases hq : q ∈ (n.peers.map (imgLog π)).mergeSort (· ≤ ·) <;>
+        simp [hq, renMap_get?_eq hπ hnd hpeers3 sorted_empty
+          (fun k hk => absurd hk (by show ¬k ∈ (Leanto.Map.leaf : Leanto.Map Nat Nat).keys; simp [Leanto.Map.keys])) q, map_get?_empty]
+  have hrel : NodeRel (renNode π (becomeLeader n).1)
+      (becomeLeader (renNode π n)).1 := by
+    show NodeRel (renNode π (advanceCommit { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} })) (advanceCommit { renNode π n with role := Role.leader, leader := some (imgLog π n.id), nextIndex := (renNode π n).peers.foldl (fun m p => m.insert p ((renNode π n).lastIndex + 1)) {}, matchIndex := (renNode π n).peers.foldl (fun m p => m.insert p 0) {} })
+    exact nodeRel_trans (renNode_advanceCommit hπ hWF_n1 hnd hpeers3)
+      (advanceCommit_rel hrel1)
+  refine ⟨hrel, ?_⟩
+  have hWF_adv : NodeWF (advanceCommit { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }) := (advanceCommit_preserves hWF_n1).1
+  have hpeers_adv : (advanceCommit { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }).peers = n.peers :=
+    (advanceCommit_preserves hWF_n1).2.2
+  have hnd_adv : (advanceCommit { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }).peers.Nodup := by rw [hpeers_adv]; exact hnd
+  have hpeers3_adv : ∀ x ∈ (advanceCommit { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }).peers, x < 3 := by rw [hpeers_adv]; exact hpeers3
+  have hpack : ∀ q, q ∈ replicate { renNode π n with role := Role.leader, leader := some (imgLog π n.id), nextIndex := (renNode π n).peers.foldl (fun m p => m.insert p ((renNode π n).lastIndex + 1)) {}, matchIndex := (renNode π n).peers.foldl (fun m p => m.insert p 0) {} } ↔
+    ∃ p ∈ replicate { n with role := Role.leader, leader := some n.id, nextIndex := n.peers.foldl (fun m p => m.insert p (n.lastIndex + 1)) {}, matchIndex := n.peers.foldl (fun m p => m.insert p 0) {} }, q = mapPacketLog π p :=
+    replicate_renNode_mem hπ hrel1 hWF_n1 hnd hpeers3
+  exact hpack
+
 end Examples.RaftLogSymmetry
