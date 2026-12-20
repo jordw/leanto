@@ -6,6 +6,10 @@
 #   checks    leanto check of Specs, proposals and Proofs, the runtime
 #             quotes, tests/lean, links, release gates, tests/genout,
 #             bump-version --check
+#   machines  the machine tests (tests/machine) not in lanes raft/paxos:
+#             exit codes, Paxos, fairness, the bound, symmetry
+#   raft      Raft machines and the canonical Raft machine (tests/machine)
+#   paxos     Paxos under symmetry reduction (tests/machine/paxos-sym.sh)
 #   ts rb py java go rs
 #             one language each (Small/<lang>/check.sh): the generated
 #             samples compiled and linted, and compared with Lean's answers

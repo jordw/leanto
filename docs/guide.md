@@ -408,9 +408,27 @@ and prints `OK` with the state and transition counts, or `FAIL` (exit 1)
 with the shortest counterexample trace. `leanto check` always runs both
 parts over the named modules — the machines, then the Spec↔Proof check —
 and exits 1 if either fails; a module with machines but no specs is not a
-spec failure. Every machine result is about the **bounded model**: only
+spec failure. The machines' steps run as compiled code when the project is
+built (`lake build`): `leanto check` links the build's objects into a
+library under `.lake/build/leanto-check/` and loads it, many times faster
+than Lean's interpreter; if it cannot it says so on stderr and interprets
+(`LEANTO_INTERPRET=1` forces that), with the same output. Every machine result is about the **bounded model**: only
 inputs from the machine's own list, never inputs outside it. A machine's
 `atBound` marks states that exist only because of a bound (e.g. a clamped counter's self-loop): a liveness lasso wholly there prints `INCONCLUSIVE (bound)` and `leanto check` exits 3.
+
+**Symmetry reduction.** A machine whose nodes are interchangeable may declare
+`canon : some (fun s => …)`, a canonical representative of each state's class
+under the symmetries; the search then visits one state per class. The result
+is about the whole machine if `canon` is a symmetry (`Machine.IsSymmetry`, or
+`GroupSymmetry` for a group action: invariants and `settled` symmetric, the
+step commuting with the symmetry); `Machine.symmetric_certificate_sound`
+proves what the reduced certificate then gives for every reachable state of the
+unreduced machine (its canonical form is visited and every invariant holds;
+no stuck states). leanto does not prove that obligation: `symAudit` lists the
+symmetries' maps and `leanto check` verifies on every visited state that they
+commute with the step. Counterexamples are lifted to real runs and replayed;
+`fair`/`live` are refused with `canon`. Paxos: only nodes that never propose
+are interchangeable (ballots order by node id): `Examples/PaxosSymmetric.lean`.
 
 To keep a per-machine result as a theorem, discharge the certificate once:
 

@@ -11,7 +11,7 @@ d="$(mktemp -d -t leanto-live.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 mod=Fixtures.MachineMutex
-(cd dev && lake build -q "$mod")
+dev_build "$mod"
 (cd dev && lake env lean ../tests/machine/LiveAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check "$mod" > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 1 ] || { bad "exit $code, want 1 (mutexUnfair fails)"; cat "$d/cli.txt" "$d/cli.err"; }

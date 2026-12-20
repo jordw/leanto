@@ -573,33 +573,28 @@ def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Exc
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
-  let types ← match ← run1 env (do
-      let mut s := #[]
-      for r in roots do s ← Leanto.Small.Schema.jsonTypes (← getConstInfo r).type s
-      for w in workflows do
-        for a in (← whnf (← getConstInfo w).type).getAppArgs do s ← Leanto.Small.Schema.jsonTypes a s
-      return s) with
+  let types ← match ← run1 env (Leanto.Small.Schema.codecTypes mod roots workflows) with
     | .ok ts => pure ts
     | .error e => return .error e
-  -- a dependency model's types keep their own codecs, in their own file
-  let types := types.filter fun t =>
-    match t.getAppFn.constName? with
-    | some c => match Leanto.declModel env c with
-      | some mm => mm == Leanto.targetModel mod
-      | none => true
-    | none => true
+  -- the one codec-name table (Schema.codecTable): names are decided here, in
+  -- collection order, and the schema reads the same decisions; a type whose
+  -- codec name an earlier type (or a root) already took is refused below,
+  -- naming both types, rather than emitting a codec under another's name
+  let assigns ← match ← run1 env (Leanto.Small.Schema.codecTable types (roots.map (·.getString!))) with
+    | .ok ts => pure ts
+    | .error e => return .error e
   let mut env := env
   let mut out := []
   let mut taken := roots.map (·.getString!)
-  -- a head with more than one instantiation in the module names each codec
-  -- from its type arguments (`encodeTrailNat`, `encodeTrailListNat`), so the
-  -- name does not depend on the order the types are found in; a head with
-  -- only one keeps the plain name (`encodeTrail`)
-  let heads := types.toList.filterMap (·.getAppFn.constName?)
-  let multi (c : Name) : Bool := (heads.filter (· == c)).length > 1
-  for t in types do
+  -- `assigns` is in `types` order, one entry per type
+  for (t, assign) in types.zip assigns do
     let c := t.getAppFn.constName!
     smallLog s!"JSON of {c} at {← IO.monoMsNow} ms"
+    match assign.clash with
+    | some (n, owner) =>
+      IO.eprintln s!"leanto: no JSON functions for {assign.tyStr}: {n} already taken by {owner}"
+      continue
+    | none => pure ()
     let derive (env : Environment) (cls : Name) : IO (Option Environment) := do
       let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
       if let .ok true := have_ then return some env
@@ -612,14 +607,7 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     let some env2 ← derive env ``Leanto.Small.FromJson | continue
     env := env2
     let short := Leanto.Small.Schema.codecShort c
-    let base := Leanto.Small.Schema.codecBaseName t (multi c)
-    let takenName (n : String) : Bool := taken.contains ("encode" ++ n) || taken.contains ("decode" ++ n)
-    -- a name in use (a root's, or another codec's): no codec, rather than a
-    -- name that is in use, and the log names the taken one
-    let name := if !takenName base then some base else none
-    let used := ", ".intercalate (["encode", "decode"].filterMap fun p =>
-      if taken.contains (p ++ base) then some (p ++ base) else none)
-    let some name := name | IO.eprintln s!"leanto: no JSON functions for {c}: {used} already taken"; continue
+    let name := assign.base
     taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
     let pre := mod ++ `json
     let define : MetaM Environment := do
@@ -1079,7 +1067,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | none => pure none
       | some _ =>
         let pubs := (targets.map (fun (t, _) => t.code)).zip (results.map (·.2.2))
-        match ← run1 env (Leanto.Small.Schema.schemaText mod roots pubs c.guarantees) with
+        match ← run1 env (Leanto.Small.Schema.schemaText mod roots pubs c.guarantees workflows) with
         | .ok s => pure (some s)
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
     let codecsN := c.codecs

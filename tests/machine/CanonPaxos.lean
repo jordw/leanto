@@ -66,7 +66,7 @@ def verify {E St Ev : Type} [Inhabited E] [BEq E] [Hashable E] [BEq St] [Hashabl
     (Examples.Explore.Paxos.State.init cfg)
     (Examples.Explore.Paxos.events cfg)
     (Examples.Explore.Paxos.step Examples.Paxos.step)
-    (fun s => ofExplore s) toExplore stepSt inputs
+    (fun s => ofExplore s) toExplore (stepSt cfg) (inputs cfg)
     paxosAgreement.bfs.visitedList
     (fun s c => Examples.Explore.Paxos.agreement s == agreementInv c)
   IO.println s!"paxos canonical machine: {r}"

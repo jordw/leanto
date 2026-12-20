@@ -5,7 +5,7 @@
 # ordered by derived codec name, each naming the generated codec functions in
 # every language; Leanto.Step, used at one instantiation, keeps its `codec`.
 # The expected names are the ones the generator derives from the type
-# arguments (`TrailNat`, `TrailListNat`); each name is also checked to be
+# arguments (`TrailOfNat`, `TrailOfListNat`); each name is also checked to be
 # defined in the generated code beside the schema.
 #   python tests/genout/schema_codecs_check.py <schema.json> <gen root>
 import json, re, sys
@@ -32,8 +32,8 @@ def codec_pair(derived):
     return {"encode": names("encode" + derived), "decode": names("decode" + derived)}
 
 expected = {
-    "Small.Fixtures.HostTwins.Trail Nat": codec_pair("TrailNat"),
-    "Small.Fixtures.HostTwins.Trail (List Nat)": codec_pair("TrailListNat"),
+    "Small.Fixtures.HostTwins.Trail Nat": codec_pair("TrailOfNat"),
+    "Small.Fixtures.HostTwins.Trail (List Nat)": codec_pair("TrailOfListNat"),
 }
 
 schema = json.loads(Path(schema_path).read_text())
