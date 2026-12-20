@@ -40,6 +40,19 @@ open Lean Meta Elab Command
 
 /-! ## Quoting -/
 
+/-- A call of a function the host passed in occurs in `e`. -/
+def hasHostCall (e : Expr) : Bool := (e.find? fun s => s.isApp && s.getAppFn.isFVar).isSome
+
+/-- `(fun x => b) a` with a call of a host function in `a`, as `let x := a; b`: Lean computes the argument once, and
+the host is called as often as Lean calls it, not once for each place `x` is used. -/
+def betaLet? (e : Expr) : Option Expr :=
+  match e.getAppFn, e.getAppArgs[0]? with
+  | .lam n ty b _, some a =>
+    if e.isApp && !a.isLambda && hasHostCall a then
+      some (.letE n ty a (mkAppN b ((e.getAppArgs.extract 1 e.getAppNumArgs).map (·.liftLooseBVars 0 1))) false)
+    else none
+  | _, _ => none
+
 /-- `e` beta-reduced at its head, through annotations. -/
 partial def norm (e : Expr) : Expr :=
   let e := e.consumeMData
@@ -47,7 +60,7 @@ partial def norm (e : Expr) : Expr :=
   if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
   -- a local function (`do` makes them), a condition or a slice is written where it is used
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
-  else if f.isLambda && e.isApp then norm e.headBeta else e
+  else if f.isLambda && e.isApp then (match betaLet? e with | some l => l | none => norm e.headBeta) else e
 
 /-- `e` with every non-recursive `let` of function type (not a Prop) substituted
 into its body, and every application of a lambda beta-reduced, at every
@@ -65,7 +78,7 @@ partial def zeta : Expr → MetaM Expr
     else return .letE n (← zeta ty) v' (← zeta b) d
   | .app f a => do
     let e := Expr.app (← zeta f) (← zeta a)
-    if e.getAppFn.isLambda then zeta e.headBeta else return e
+    if e.getAppFn.isLambda then (match betaLet? e with | some l => zeta l | none => zeta e.headBeta) else return e
   | .lam n ty b bi => return .lam n (← zeta ty) (← zeta b) bi
   | .forallE n ty b bi => return .forallE n (← zeta ty) (← zeta b) bi
   | .proj t i s => return .proj t i (← zeta s)
@@ -350,6 +363,31 @@ def eqOf (t : Name) : MetaM Name := do
   Kernel.addThm { name := n ++ `ok, levelParams := [], type := stmt, value := pf }
   return n ++ `ok
 
+/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
+would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`encodeJson n` is
+`str (toString n)`), that is unfolded first. -/
+def nameFirst (e a : Expr) : MetaM Expr := do
+  let x := mkFVar (← mkFreshFVarId)
+  let mut e' := e
+  for _ in [0:16] do
+    let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
+    if b.hasLooseBVars then return .letE `v (← inferType a) a b false
+    let next ← match ← unfoldProjInst? e' with
+      | some n => pure (some n)
+      | none => delta? e'
+    let some n := next | break
+    e' := norm n
+  throwError "no place for{indentExpr a}\nin{indentExpr e}"
+
+/-- How many times `s` occurs in `e`. -/
+partial def countSub (s : Expr) : Expr → Nat
+  | e => if e == s then 1 else match e with
+    | .app a b => countSub s a + countSub s b
+    | .lam _ t b _ | .forallE _ t b _ => countSub s t + countSub s b
+    | .letE _ t v b _ => countSub s t + countSub s v + countSub s b
+    | .proj _ _ x | .mdata _ x => countSub s x
+    | _ => 0
+
 /-- `e` in terms of the operations, by a proved equation of `asOp`; a character's number, written down. -/
 def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
   let .const c _ := e.getAppFn | return none
@@ -381,7 +419,11 @@ def asOp? (e : Expr) : MetaM (Option (Expr × Expr)) := do
         m.mvarId!.assign (← synthInstance (← instantiateMVars (← m.mvarId!.getType)))
     let mut pf ← instantiateMVars (mkAppN th ms)
     for a in more do pf ← mkCongrFun pf a
-    return some ((← instantiateMVars (mkAppN r more)).headBeta, pf)
+    let mut r' := (← instantiateMVars (mkAppN r more)).headBeta
+    -- an argument that calls the host, used more than once by the equation, is computed once
+    for a in args.extract 0 k do
+      if !a.isLambda && hasHostCall a && countSub a r' > 1 then r' ← nameFirst r' a
+    return some (r', pf)
   let tyArg ← if c == ``Decidable.decide || h ∈ [``Neg.neg, ``Ord.compare, ``Nat.cast, ``BEq.beq, ``GetElem?.getElem!] then
       match t.getAppArgs[0]? with | some a => pure (some (← whnf a)) | none => pure none
     else pure none
@@ -854,22 +896,6 @@ partial def big (forms : Bool) : E → Bool
     -- with a constant on one side it is `&&` or `||`
     (!forms && !(arms.any fun (_, b) => (b matches .con "Bool" _ _)))
   | _ => false
-
-/-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
-would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`encodeJson n` is
-`str (toString n)`), that is unfolded first. -/
-def nameFirst (e a : Expr) : MetaM Expr := do
-  let x := mkFVar (← mkFreshFVarId)
-  let mut e' := e
-  for _ in [0:16] do
-    let b := (e'.replace fun s => if s == a then some x else none).abstract #[x]
-    if b.hasLooseBVars then return .letE `v (← inferType a) a b false
-    let next ← match ← unfoldProjInst? e' with
-      | some n => pure (some n)
-      | none => delta? e'
-    let some n := next | break
-    e' := norm n
-  throwError "no place for{indentExpr a}\nin{indentExpr e}"
 
 /-- The names of a function's, or a constructor's, last `n` arguments. -/
 def argNames (c : Name) (n : Nat) : MetaM (List Name) := do

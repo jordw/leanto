@@ -169,3 +169,31 @@ export function arrayOfList<A, B>(xs: List<A>, f: (a: A) => B): B[] {
   for (let l = xs; l !== null; l = l.tail) out.push(f(l.head));
   return out;
 }
+
+// What a host function returns is checked where it is called: a value of the wrong type is an error, not an answer.
+function hostFail(want: string, v: unknown): never {
+  throw new TypeError(`a callback's result: expected ${want}, got ${typeof v}: ${String(v).slice(0, 80)}`);
+}
+export function hostNat(v: bigint): bigint { return typeof v === "bigint" && v >= 0n ? v : hostFail("a bigint, not negative", v); }
+export function hostInt(v: bigint): bigint { return typeof v === "bigint" ? v : hostFail("a bigint", v); }
+export function hostBool(v: boolean): boolean { return typeof v === "boolean" ? v : hostFail("a boolean", v); }
+export function hostStr(v: string): string {
+  if (typeof v !== "string") return hostFail("a string", v);
+  for (let i = 0; i < v.length; i++) {
+    const c = v.charCodeAt(i);
+    if (c < 0xd800 || c > 0xdfff) continue;
+    if (c > 0xdbff || i + 1 >= v.length || (v.charCodeAt(i + 1) & 0xfc00) !== 0xdc00) return hostFail("a string without half surrogate pairs", v);
+    i++;
+  }
+  return v;
+}
+export function hostChar(v: number): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff) ? v : hostFail("a character's number", v);
+}
+function hostU(bits: number, v: unknown): void {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 2 ** bits - 1) hostFail(`a number of ${bits} bits, not negative`, v);
+}
+export function hostU8(v: number): number { hostU(8, v); return v; }
+export function hostU16(v: number): number { hostU(16, v); return v; }
+export function hostU32(v: number): number { hostU(32, v); return v; }
+export function hostU64(v: bigint): bigint { return typeof v === "bigint" && v >= 0n && v < 2n ** 64n ? v : hostFail("a bigint of 64 bits, not negative", v); }

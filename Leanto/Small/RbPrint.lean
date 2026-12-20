@@ -200,7 +200,14 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
-    return (call (paren 12 fs ++ ".call") as, 12)
+    let r := call (paren 12 fs ++ ".call") as
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let w := quote "a callback's result"
+    match ft.uncurry.2 with
+    | .nat => return (s!"Rt.nat({r}, {w})", 12) | .int => return (s!"Rt.int({r}, {w})", 12)
+    | .str => return (s!"Rt.string({r}, {w})", 12) | .char => return (s!"Rt.char({r}, {w})", 12)
+    | .u n => return (s!"Rt.unsigned({r}, {n}, {w})", 12) | .data "Bool" => return (s!"Rt.bool({r}, {w})", 12)
+    | _ => return (r, 12)
   | .prim o es => op c t o es
 
 /-- `a o b`; comparisons do not chain. -/

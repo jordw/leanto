@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Small.Fixtures.Callbacks Small.Fixtures.CallbacksCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy Small.Fixtures.HigherOrder Small.Fixtures.HigherOrderCheck.Answers)
+(cd dev && lake build -q leanto Small.Fixtures.NegativeJson Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.OwnKey Small.Fixtures.Builtins Small.Fixtures.Trial Small.Fixtures.Lists Small.Fixtures.NatRecursion Small.Fixtures.Foldr Small.Fixtures.Unions Small.Fixtures.LocalFns Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Internal Small.Fixtures.Models.A.Api Small.Fixtures.NestedOption Small.Fixtures.NestedOptionCheck.Answers Small.Fixtures.HostTwins Small.Fixtures.HostTwinsCheck.Answers Small.Fixtures.Callbacks Small.Fixtures.CallbacksCheck.Answers Small.Fixtures.CallbacksCountCheck.Answers Fixtures.MachineCounter Fixtures.MachineBuggy Small.Fixtures.HigherOrder Small.Fixtures.HigherOrderCheck.Answers)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -84,6 +84,10 @@ bash "$root/Small/Fixtures/host-run.sh" host_twins Small.Fixtures.HostTwinsCheck
 # callbacks: a host passes functions to exported functions that call them (twice, combine, pick,
 # label, sumMapped, iterate, shift); the answers equal Lean's (CallbacksCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" callbacks Small.Fixtures.CallbacksCheck.Answers "$root/Small/Fixtures/CallbacksCheck/host" "$out/gen" Callbacks_
+# the host is called as often as Lean calls it (the counts are Lean's: CallbacksCountCheck/Answers.lean)
+bash "$root/Small/Fixtures/host-run.sh" callbacks_count Small.Fixtures.CallbacksCountCheck.Answers "$root/Small/Fixtures/CallbacksCountCheck/host" "$out/gen" Callbacks_
+# a host that breaks the type of what a callback returns: every language stops with an error
+bash "$root/Small/Fixtures/CallbacksBadHost/run.sh" "$out/gen" Callbacks_
 # higher-order definitions inside Lean, specialised to the known functions they
 # are called with; the answers are Lean's (HigherOrderCheck/Answers.lean)
 bash "$root/Small/Fixtures/host-run.sh" higher_order Small.Fixtures.HigherOrderCheck.Answers "$root/Small/Fixtures/HigherOrderCheck/host" "$out/gen" HigherOrder_

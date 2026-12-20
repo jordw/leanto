@@ -370,6 +370,45 @@ partial def renameCallsJE (renames : List (String × String)) : JE → JE
   | .ncmp o a b => .ncmp o (renameCallsJE renames a) (renameCallsJE renames b)
   | e => e
 
+/-- The runtime function that checks what a host function returned, for each result type that can go wrong. -/
+def hostCheckB : Ty → Option String
+  | .nat => some "rt.hostNat" | .int => some "rt.hostInt" | .str => some "rt.hostStr" | .char => some "rt.hostChar"
+  | .u w => some s!"rt.hostU{w}" | .data "Bool" => some "rt.hostBool" | _ => none
+
+/-- Every call of a host function in `e`, wrapped in the check of its result: `cbs` are the parameters that hold one. -/
+partial def checkHostsJE (cbs : List (String × Ty)) : JE → JE
+  | .host f es =>
+    let call := JE.host (checkHostsJE cbs f) (es.map (checkHostsJE cbs))
+    match f with
+    | .var x => match (cbs.lookup x).bind (hostCheckB ·.uncurry.2) with
+      | some c => .call c [call]
+      | none => call
+    | _ => call
+  | .call f es => .call f (es.map (checkHostsJE cbs))
+  | .obj fs es => .obj fs (es.map (checkHostsJE cbs))
+  | .arr es => .arr (es.map (checkHostsJE cbs))
+  | .spread e fs es => .spread (checkHostsJE cbs e) fs (es.map (checkHostsJE cbs))
+  | .mem e f => .mem (checkHostsJE cbs e) f
+  | .idx e i => .idx (checkHostsJE cbs e) i
+  | .isNull e => .isNull (checkHostsJE cbs e)
+  | .eqs e s => .eqs (checkHostsJE cbs e) s
+  | .not e => .not (checkHostsJE cbs e)
+  | .and a b => .and (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .or a b => .or (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .cond c a b => .cond (checkHostsJE cbs c) (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | .prim o es => .prim o (es.map (checkHostsJE cbs))
+  | .ncmp o a b => .ncmp o (checkHostsJE cbs a) (checkHostsJE cbs b)
+  | e => e
+
+partial def checkHostsJS (cbs : List (String × Ty)) : JS → JS
+  | .const x t e => .const x t (checkHostsJE cbs e)
+  | .set x e => .set x (checkHostsJE cbs e)
+  | .ret e => .ret (checkHostsJE cbs e)
+  | .block b => .block (b.map (checkHostsJS cbs))
+  | .ifS c a b => .ifS (checkHostsJE cbs c) (a.map (checkHostsJS cbs)) (b.map (checkHostsJS cbs))
+  | .switch k cs d => .switch (checkHostsJE cbs k) (cs.map fun (s, b) => (s, b.map (checkHostsJS cbs))) (d.map (checkHostsJS cbs))
+  | s => s
+
 partial def renameCallsJS (renames : List (String × String)) : JS → JS
   | .const x t e => .const x t (renameCallsJE renames e)
   | .set x e => .set x (renameCallsJE renames e)
@@ -721,7 +760,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let body := stmts several Γ [] fn.loop (fn.body.map (renameCallsJS coreRenamesB))
+    let body := stmts several Γ [] fn.loop (fn.body.map (fun s => checkHostsJS Γ (renameCallsJS coreRenamesB s)))
     let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then

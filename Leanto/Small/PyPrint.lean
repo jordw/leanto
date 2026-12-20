@@ -157,7 +157,19 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let ft ← Go.tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
-    return (call (paren 12 fs) (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
+    let r := call (paren 12 fs) (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let bad : Option (String × String) := match ft.uncurry.2 with
+      | .nat => some ("type(v) is not int or v < 0", "an int, not negative")
+      | .int => some ("type(v) is not int", "an int")
+      | .str => some ("rt.bad_str(v)", "a str without half surrogate pairs")
+      | .char => some ("rt.bad_char(v)", "a character's number")
+      | .u w => some (s!"type(v) is not int or not 0 <= v <= {2 ^ w - 1}", s!"an int of {w} bits, not negative")
+      | .data "Bool" => some ("type(v) is not bool", "a bool")
+      | _ => none
+    match bad with
+    | some (b, w) => return (call "rt.host_result" [r, s!"lambda v: {b}", quote w], 12)
+    | none => return (r, 12)
   | .prim o es => op c t o es
 
 /-- `a o b`; comparisons do not chain. -/

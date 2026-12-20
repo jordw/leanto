@@ -1,23 +1,34 @@
 #!/usr/bin/env bash
-# Review repro, NOT part of bin/test: a host that returns a value of the wrong type from a callback
-# (a negative Nat, a number for a string, a truthy non-Bool, a lone surrogate) must make the generated
-# code stop with an error. Each line a host prints is `ok ...` (error) or `WRONG ...` (it returned).
-# Fails if any line is WRONG. Run from the repository root inside the dev container (bin/dev --dev bash Small/Fixtures/CallbacksBadHost/run.sh).
-set -uo pipefail
-root="$(cd "$(dirname "$0")/../../.." && pwd)"
-h="$root/Small/Fixtures/CallbacksBadHost"
-out="$(mktemp -d "${TMPDIR:-/tmp}/cbbad.XXXXXX")"; trap 'rm -rf "$out"' EXIT
-(cd "$root/dev" && lake build -q leanto Small.Fixtures.Callbacks) || exit 2
-to=""; for l in ts py rb java; do to="$to --to $l --out $out/gen$l"; done
-(cd "$root/dev" && lake exe leanto --root .. gen Small.Fixtures.Callbacks $to --no-codecs >/dev/null) || exit 2
-cp "$h/main.ts" "$out/gents/bad_host.ts"
-(cd "$out/gents" && tsc bad_host.ts --outDir "$out/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) || exit 2
-echo "-- ts"; node "$out/ts-out/bad_host.js" 2>&1 | tee "$out/ts.txt"
-mkdir -p "$out/pyhost"; ln -s "$out/genpy" "$out/pyhost/genpy"; cp "$h/main.py" "$out/genpy/bad_host.py"
-echo "-- py"; (cd "$out/pyhost" && PYTHONPATH="$out/pyhost" python -m genpy.bad_host) 2>&1 | tee "$out/py.txt"
-cp "$h/main.rb" "$out/genrb/bad_host.rb"
-echo "-- rb"; (cd "$out/genrb" && ruby bad_host.rb) 2>&1 | tee "$out/rb.txt"
-cp "$h/Main.java" "$out/genjava/Main.java"; mkdir -p "$out/cls"
-javac --release 21 -d "$out/cls" $(find "$out/genjava" -name '*.java') || exit 2
-echo "-- java"; java -cp "$out/cls" Main 2>&1 | tee "$out/java.txt"
-! grep -h '^WRONG' "$out"/*.txt >/dev/null
+# A host that returns a value of the wrong type from a callback (a negative Nat, a number for a string, a
+# truthy non-Bool, a lone surrogate, invalid UTF-8) must make the generated code stop with an error, not
+# answer. Each line a host prints is `ok ...` (it stopped) or `WRONG ...` (it returned); any WRONG fails.
+# Rust has no such host: its types hold only their own values.
+#   bash Small/Fixtures/CallbacksBadHost/run.sh <gen root> [prefix]
+# <gen root>/<prefix>{ts,py,rb,go,java} hold the generated Callbacks fixture (Small/fixtures.sh makes them).
+set -euo pipefail
+gen="${1:?usage: run.sh <gen root> [prefix]}"; pre="${2:-}"
+h="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/cbbad.XXXXXX")"; trap 'rm -rf "$work"' EXIT
+fail() { echo "callbacks-bad-host FAIL: $*" >&2; [ -f "$work/$1.log" ] && cat "$work/$1.log" >&2; exit 1; }
+check() { # <lang> <output file>
+  if grep -q '^WRONG' "$2" || ! grep -q '^ok' "$2"; then echo "callbacks-bad-host FAIL: $1" >&2; cat "$2" >&2; exit 1; fi
+  echo "callbacks-bad-host: $1 stops on every bad value ($(grep -c '^ok' "$2"))"
+}
+cp "$h/main.ts" "$gen/${pre}ts/bad_host.ts"
+(cd "$gen/${pre}ts" && tsc bad_host.ts --outDir "$work/ts-out" --module nodenext --target es2022 --moduleResolution nodenext --rewriteRelativeImportExtensions --strict --skipLibCheck) > "$work/ts.log" 2>&1 || fail ts
+node "$work/ts-out/bad_host.js" > "$work/ts.out" 2>> "$work/ts.log" || fail ts
+check ts "$work/ts.out"
+mkdir -p "$work/pyhost"; ln -s "$gen/${pre}py" "$work/pyhost/genpy"
+cp "$h/main.py" "$gen/${pre}py/bad_host.py"
+(cd "$work/pyhost" && PYTHONPATH="$work/pyhost" timeout 120 python -m genpy.bad_host) > "$work/py.out" 2> "$work/py.log" || fail py
+check py "$work/py.out"
+cp "$h/main.rb" "$gen/${pre}rb/bad_host.rb"
+(cd "$gen/${pre}rb" && timeout 120 ruby bad_host.rb) > "$work/rb.out" 2> "$work/rb.log" || fail rb
+check rb "$work/rb.out"
+mkdir -p "$gen/${pre}go/host_bad"; cp "$h/main.go" "$gen/${pre}go/host_bad/main.go"
+(cd "$gen/${pre}go" && timeout 600 go run ./host_bad) > "$work/go.out" 2> "$work/go.log" || fail go
+check go "$work/go.out"
+mkdir -p "$work/badjava"; cp "$h/Main.java" "$work/badjava/Main.java"; mkdir -p "$work/java-classes"
+javac --release 21 -d "$work/java-classes" $(find "$gen/${pre}java" -name "*.java" ! -path "$gen/${pre}java/Main.java") "$work/badjava/Main.java" > "$work/java.log" 2>&1 || fail java
+java -cp "$work/java-classes" Main > "$work/java.out" 2>> "$work/java.log" || fail java
+check java "$work/java.out"

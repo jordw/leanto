@@ -519,7 +519,12 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
-    return (s!"{gparen 7 fs}({args as})", 7)
+    let r := s!"{gparen 7 fs}({args as})"
+    -- what the host returned is checked here: a string is UTF-8, a character is one (the other types hold only their values)
+    match ft.uncurry.2 with
+    | .str => return (s!"rt.HostStr({r})", 7)
+    | .char => return (s!"rt.HostChar({r})", 7)
+    | _ => return (r, 7)
   | .prim o es => op c t o es
 
 /-- `e`, whose field is read: a pointer is followed without being told to. -/

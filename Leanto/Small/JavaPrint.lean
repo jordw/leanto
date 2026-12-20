@@ -203,7 +203,20 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let ft ← Go.tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
-    return (call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
+    let r := call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
+    -- what the host returned is checked here, as what it is given is checked where it comes in
+    let bad : Option (String × String) := match ft.uncurry.2 with
+      | .nat => some ("Rt.badNat(v)", "a number, not negative")
+      | .int => some ("v == null", "a number")
+      | .str => some ("Rt.badString(v)", "a string without half surrogate pairs")
+      | .char => some ("Rt.badChar(v)", "a character")
+      | .u 64 => some ("v == null", "a long")
+      | .u w => some (s!"v == null || (v & ~{2 ^ w - 1}L) != 0", s!"a number of {w} bits, not negative")
+      | .data "Bool" => some ("v == null", "a boolean")
+      | _ => none
+    match bad with
+    | some (b, w) => return (call "Rt.hostResult" [r, s!"v -> {b}", quote w], 12)
+    | none => return (r, 12)
   | .prim o es => op c whole o es
 
 /-- Whether `e` was made by constructor `k`; `y`: a name for it as that record. -/
