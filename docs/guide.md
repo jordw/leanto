@@ -84,7 +84,8 @@ results in as values, or write a state machine with effects as a
 `Leanto.Workflow` (apps/refund is one). Write ordinary Lean in the subset: folds or recursion instead of
 `for`, integers for money, and no generic functions — but a helper inside Lean may take a function
 parameter when every call passes a known function (a definition, a lambda, or a partial application):
-leanto specialises a first-order copy for each, while an exported function still takes no function.
+leanto specialises a first-order copy for each. An exported function may instead take a function
+parameter of one or two arguments (a callback) and only call it (see "What is trusted").
 
 ## Generate: `leanto gen`
 
@@ -125,6 +126,12 @@ install) and `.leanto-files`, the list of files leanto wrote. A later run
 replaces and removes only files on that list, and refuses to overwrite a file
 of yours. Don't edit generated files: change the Lean and regenerate.
 
+A repeat `gen` with the same inputs (the leanto binary, the toolchain, the
+imported modules' `.olean` hashes and the options) reuses the proof already
+produced, kept in `.lake/leanto-gen-cache/` — same output, same warnings;
+`--check` and `--explored` are not cached. `LEANTO_GEN_CACHE=0` turns the
+cache off; `LEANTO_GEN_CACHE_DIR` puts it elsewhere.
+
 ### `--emit-schema`: the public interface as JSON
 
 ```sh
@@ -163,7 +170,11 @@ carries `codec.encode`/`codec.decode` names per language; without codecs
 (`--no-codecs`) the key is absent. A type used at several instantiations
 carries `codecs` instead: a list, ordered by codec name, with one entry per
 instantiation — its Lean type (such as `Trail Nat`) and its
-`encode`/`decode` names per language. Every type the exported signatures
+`encode`/`decode` names per language. Those names are decided once, for gen
+and the schema alike: one instantiation keeps the plain name, several are
+named from their type arguments separated by `Of` (`encodeTrailOfNat`,
+`encodeTrailOfListNat`); a name an earlier type (or a root) already took
+leaves that type with no JSON functions, and gen says so naming both. Every type the exported signatures
 mention is listed, transitively through fields, variants and the elements
 of lists, options, pairs, maps and sets, so every `{"ref": …}` in the file
 resolves to a type in it.
@@ -414,22 +425,40 @@ spec failure. The machines' steps run as compiled code when the project is
 built (`lake build`): `leanto check` links the build's objects into a
 library under `.lake/build/leanto-check/` and loads it, many times faster
 than Lean's interpreter; if it cannot it says so on stderr and interprets
-(`LEANTO_INTERPRET=1` forces that), with the same output. Every machine result is about the **bounded model**: only
+(`LEANTO_INTERPRET=1` forces that), with the same output. The search,
+certificate re-checks and symmetry audit use all cores (`LEANTO_THREADS=N`
+sets the worker count; `LEANTO_THREADS=1` is the sequential path, with the
+same output). Tagging a machine requires `BEq`/`Hashable`/`EncodeJson` on
+its state type (and `EncodeJson` on its inputs) and a `LawfulBEq` instance
+on both — `deriving DecidableEq` gives one; without it the tag is refused
+by name. Every machine result is about the **bounded model**: only
 inputs from the machine's own list, never inputs outside it. A machine's
 `atBound` marks states that exist only because of a bound (e.g. a clamped counter's self-loop): a liveness lasso wholly there prints `INCONCLUSIVE (bound)` and `leanto check` exits 3.
+
+**Liveness.** `live` lists properties (`⟨name, goal, trigger⟩`; no trigger
+is `◇goal` from the start, a trigger `p` is the leads-to `□(p → ◇goal)`),
+checked on runs that are fair for the machine's `fair` classes (weak
+fairness: a family enabled from some point on is taken infinitely often)
+and `strong` classes (strong fairness: a family enabled infinitely often
+is taken infinitely often). A pass is certified the same way as safety
+(`liveCertified`, discharged by `native_decide`; `live_of_certified`).
 
 **Symmetry reduction.** A machine whose nodes are interchangeable may declare
 `canon : some (fun s => …)`, a canonical representative of each state's class
 under the symmetries; the search then visits one state per class. The result
 is about the whole machine if `canon` is a symmetry (`Machine.IsSymmetry`, or
 `GroupSymmetry` for a group action: invariants and `settled` symmetric, the
-step commuting with the symmetry); `Machine.symmetric_certificate_sound`
-proves what the reduced certificate then gives for every reachable state of the
+step commuting with the symmetry; or `Machine.IsSymmetryOn Good canon` when
+that holds only on well-formed states — it is false on ill-formed states
+for Paxos and Raft); `Machine.symmetric_certificate_sound` (and its
+`_on` form) proves what the reduced certificate then gives for every reachable state of the
 unreduced machine (its canonical form is visited and every invariant holds;
-no stuck states). leanto does not prove that obligation: `symAudit` lists the
-symmetries' maps and `leanto check` verifies on every visited state that they
-commute with the step. Counterexamples are lifted to real runs and replayed;
-`fair`/`live` are refused with `canon`. Paxos: only nodes that never propose
+no stuck states). leanto does not prove that obligation: `symAudit` must
+list the whole symmetry group, identity included, and `leanto check`
+verifies on every visited state that they commute with the step (and that
+`canon` stays in each state's orbit); `canon` with an empty `symAudit` is
+refused. Counterexamples are lifted to real runs and replayed;
+`fair`/`strong`/`live` are refused with `canon`. Paxos: only nodes that never propose
 are interchangeable (ballots order by node id): `Examples/PaxosSymmetric.lean`.
 
 **The machines convention** (a stable part of 0.9). Put a model's machines in `<Model>/Machine.lean`
@@ -445,7 +474,8 @@ leanto machines check Placement.Machine Placement.counter
 It prints per machine its states, transitions, time and verdict, then a summary
 that keeps the trust visible: results hold only within each machine's stated
 bounds, and which machines used a symmetry reduction (audited at run time;
-proved only where a theorem in your tree discharges `IsSymmetry`/`certifiedBy`).
+proved only where a theorem in your tree discharges `IsSymmetry` (or
+`IsSymmetryOn`) with `certifiedBy`).
 Exit codes are `leanto check`'s (0/1/3, 2 on usage errors). `leanto check
 <Module>` still runs every tagged machine in the named modules.
 
@@ -457,7 +487,8 @@ passes only if it **fails with exactly that property** — a bare name, or
 `"invariant:<name>"`, `"liveness:<name>"`, `"vacuous:<name>"`, `"stuck"` (no
 settled state reachable). Passing, inconclusive, or failing differently fails
 the run; an unknown `of` machine or property is an elaboration error naming it.
-*Vacuous triggers.* A liveness property whose trigger holds in no visited
+*Vacuous triggers* (in `leanto check` too, not only here). A liveness
+property whose trigger holds in no visited
 state fails (`trigger never reached: vacuous`) instead of passing silently;
 the only escape is explicit and per-property in the Lean:
 `vacuousAllowed := [("myProperty", "the reason it is intended")]` on the machine.
@@ -477,7 +508,10 @@ theorem counter_invariants (s : Nat) (hr : counter.Reachable s) :
 That theorem trusts the Lean compiler (`native_decide` adds the
 generated `…._native.native_decide.ax_…` axiom) — unlike leanto's generated-code proofs, which
 the kernel checks. A `leanto check` run is likewise evidence, not a kernel
-proof, until that theorem is in your tree. Keep the step (and the state and
+proof, until that theorem is in your tree. The exemption in `leanto check`
+is narrow: only a theorem discharging a machine certificate (or a lifting
+theorem built only from those) may rest on a validated `native_decide`
+axiom; an unrelated `native_decide` in a machine module still fails. Keep the step (and the state and
 input types) in leanto's provable subset — no loops, generics or
 first-class functions — and `leanto gen` compiles the same step the
 checker runs. `Examples/RaftMachine.lean` is a real one: Raft's leader election,
@@ -507,4 +541,4 @@ argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
 recursive type holding lists) keeps a printed conversion, outside the
 proofs, and is refused if it also uses a type that has a twin. `Map`/`Set`
 values keep their runtime types, and lists inside map keys or values are
-not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them; the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Storing, returning or partly applying a callback is refused.
+not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them (or pass them on unchanged to a definition that only calls them); the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Its arguments and result must be numbers, characters, strings or booleans. Storing, returning or partly applying a callback, or giving it a list, array, map, set or twin type, is refused; a function with a callback is left out of the JSON codecs and the schema, with a note.

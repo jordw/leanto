@@ -700,7 +700,8 @@ import the module, evaluate the `@[leanto_explore]` entries it sees (Lean's
 interpreter runs the model; the search itself is compiled into leanto), and
 run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
 unsafe def explore : List String → IO UInt32
-  | [] | ["--help"] => do IO.eprintln usage; return 2
+  | [] => do IO.eprintln usage; return 2
+  | ["--help"] => do IO.println usage; return 0
   | "--check" :: paths => do
     -- `leanto explore --check <record|dir>...`: fails on a stale record (M2)
     if paths.isEmpty then IO.eprintln usage; return 2
@@ -1001,6 +1002,7 @@ unsafe def eval : List String → IO UInt32
 
 unsafe def run : List String → IO UInt32
   -- `machines` is dispatched in `main` (like `models`/`model`), not here
+  | ["--help"] => do IO.println usage; return 0
   | ["list", mod] => do
     let env ← loadEnv mod.toName
     for n in Leanto.exportedDecls env do
