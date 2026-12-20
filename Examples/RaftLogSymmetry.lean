@@ -7,10 +7,13 @@ import Examples.RaftMachineFaithful
 
 Proved symmetry for `raftLog` (`Examples.RaftLogMachine`): with
 `raftLogGood` below, `canonLog (groupLog cfgLog)` is a
-`Machine.IsSymmetryOn` for `raftLog`, conditional on the named lemma
-`packetPrettyInj` (see its docstring: `Std.Format.be` is a private partial
-definition, so pretty-printing injectivity on variable packet lists is not
-kernel-provable).
+`Machine.IsSymmetryOn` for `raftLog`, conditional on the named
+hypothesis `keyLogInjOnGood` (injectivity of the tie-breaking key on
+well-formed states): `keyLog` is built from repr pretty-printing
+(`Std.Format.pretty` over the private partial `Std.Format.be`), so that
+injectivity is not kernel-provable here. `raftLog_allInvariants_of_certified`
+then states the end-to-end consequence from the reduced search's
+certificate, with no runtime-audit assumption.
 
 The proof is analytic, for every well-formed state: renaming node ids by a
 permutation commutes with `Examples.Raft.step` on well-formed nodes
@@ -4944,5 +4947,63 @@ theorem canonLog_eq_of_rel (hInj : keyLogInjOnGood) {s : St} (hGood : raftLogGoo
   · rcases hmin_s _ hmt_mem_s with h1 | h1
     · exact absurd h h1
     · exact h1
+
+/-! ## The symmetry theorem and its end-to-end consequence -/
+
+/-- The orbit relation on well-formed states: `t` is a renaming of `s`. -/
+def raftOrbitRel (s t : St) : Prop :=
+  raftLogGood s ∧ ∃ π ∈ groupLog cfgLog, t = mapStLog π s
+
+def raftLog_isSymmetryOn_of_keyInj (hInj : keyLogInjOnGood) :
+    raftLog.IsSymmetryOn raftLogGood (canonLog (groupLog cfgLog)) where
+  rel := raftOrbitRel
+  good_rel := by
+    rintro s t ⟨hGood, π, hπ, rfl⟩
+    exact ⟨hGood, raftLogGood_mapStLog hπ hGood⟩
+  rel_symm := by
+    rintro s t ⟨hGood, π, hπ, rfl⟩
+    obtain ⟨σ, hσ, hcomp⟩ := permComp_inv_exists hπ
+    refine ⟨raftLogGood_mapStLog hπ hGood, σ, hσ, ?_⟩
+    rw [mapStLog_comp_good hπ hσ hGood, hcomp]
+    exact (mapStLog_id_good hGood).symm
+  canon_rel := by
+    intro s hGood
+    refine ⟨hGood, ?_⟩
+    obtain ⟨ρ, hρ, hρeq⟩ := List.mem_map.mp (canonLog_mem_images (s := s)).1
+    exact ⟨ρ, hρ, hρeq.symm⟩
+  canon_eq := by
+    rintro s t ⟨hGood, π, hπ, rfl⟩
+    exact (canonLog_eq_of_rel hInj hGood hπ).symm
+  inv_iff := by
+    rintro s t ⟨hGood, π, hπ, rfl⟩
+    rw [← raftLog.invariantsHold_eq_true, ← raftLog.invariantsHold_eq_true,
+      mapStLog_invariantsHold hπ hGood]
+  settled_eq := by
+    rintro s t ⟨hGood, π, hπ, rfl⟩
+    rfl
+  sim := by
+    rintro s t s' i ⟨hGood, π, hπ, rfl⟩ hi hstep
+    have hstep' : stepLog cfgLog Examples.Raft.step s i = some s' := hstep
+    have hGood' : raftLogGood s' := raftLogGood_step hGood hi hstep
+    refine ⟨mapEvLog π i, mapEvLog_mem_inputsLog hπ hi, mapStLog π s', ?_,
+      ⟨hGood', π, hπ, rfl⟩⟩
+    have hcomm := stepLog_mapStLog_comm hπ hGood hi
+    show stepLog cfgLog Examples.Raft.step (mapStLog π s) (mapEvLog π i) =
+      some (mapStLog π s')
+    rw [hcomm, hstep']
+    rfl
+  good_init := raftLogGood_init
+  good_step := fun hGood hi hstep => raftLogGood_step hGood hi hstep
+
+/-- End to end: from the symmetry-reduced search's certificate
+(`certifiedBy`, as re-checked by `leanto check`), every reachable
+state of the unreduced `raftLog` satisfies every invariant. The only
+assumption beyond the certificate is `keyLogInjOnGood`; in particular
+there is no runtime-audit (`symAudit`) assumption. -/
+theorem raftLog_allInvariants_of_certified (hInj : keyLogInjOnGood)
+    (hcert : raftLog.certifiedBy (canonLog (groupLog cfgLog)) = true) :
+    ∀ {s : St}, raftLog.Reachable s → raftLog.AllInvariants s :=
+  fun hs => raftLog.invariant_of_certifiedBy_on
+    (raftLog_isSymmetryOn_of_keyInj hInj) hcert hs
 
 end Examples.RaftLogSymmetry
