@@ -39,11 +39,23 @@ mnt=()
 [ -n "${LEANTO_DEV_MOUNT:-}" ] && mnt=(-v "$LEANTO_DEV_MOUNT:$LEANTO_DEV_MOUNT")
 
 # Run as the host user so files written to the repo (.lake, generated code)
-# are not owned by root.
-exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} ${mem[@]+"${mem[@]}"} \
+# are not owned by root. Without a terminal, the container is named and
+# stopped when this script is interrupted or terminated, so stopping a test
+# task does not leave its container running.
+run=(docker run --rm --init ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} ${mem[@]+"${mem[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -e PYPI_TRUSTED_PUBLISHING -e RUBYGEMS_TRUSTED_PUBLISHING -e CRATES_TRUSTED_PUBLISHING \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \
   -v "${LEANTO_DEV_CARGO_VOLUME:-leanto-cargo-registry}":/opt/cargo/registry \
-  "$image" "$@"
+  "$image" "$@")
+if [ ${#tty[@]} -gt 0 ]; then exec "${run[@]}"; fi
+name="leanto-dev-$$-$RANDOM"
+exec 3<&0
+"${run[@]:0:3}" --name "$name" "${run[@]:3}" <&3 &
+pid=$!
+trap 'docker stop -t 5 "$name" >/dev/null 2>&1 || true' INT TERM HUP
+set +e
+wait "$pid"; rc=$?
+while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
+exit $rc
