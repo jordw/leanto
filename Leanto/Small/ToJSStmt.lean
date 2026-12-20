@@ -2,7 +2,7 @@ import Leanto.Small.ToJSExpr
 /-! Statements: environments, assignments, and how pieces of code fit together. -/
 namespace Leanto.Small.ToJS
 open Leanto.Small
-variable [Lang]
+variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 
 /-! ## Environments -/

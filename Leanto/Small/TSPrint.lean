@@ -75,6 +75,7 @@ partial def expr (e : JE) : String × Nat :=
   | .or a b => (s!"{paren 1 (expr a)} || {paren 2 (expr b)}", 1)
   | .cond c a b => (s!"{paren 1 (expr c)} ? {paren 0 (expr a)} : {paren 0 (expr b)}", 0)
   | .call f es => (s!"{f}({list es})", 9)
+  | .host f es => (s!"{paren 9 (expr f)}({list es})", 9)
   | .prim o es => opText o (es.map expr)
 
 /-- Without `as const` TypeScript forgets that a pair has two parts, and which tag a value has. -/
@@ -198,6 +199,10 @@ def dataTypeName (c : Name) : String :=
 
 partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsType (← inferType x) mirrors}"
+      return s!"({", ".intercalate ps}) => {← tsType b mirrors}"
   let args := t.getAppArgs
   let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
@@ -225,6 +230,10 @@ partial def tsType (t : Expr) (mirrors : List Name := []) : MetaM String := do
 records are the host records, everything else as `tsType`. -/
 partial def tsHostType (t : Expr) (mirrors : List Name) : MetaM String := do
   let t ← whnfR (noId t)
+  if t.isForall then
+    return ← forallTelescope t fun xs b => do
+      let ps ← xs.toList.zipIdx.mapM fun (x, i) => return s!"a{i}: {← tsHostType (← inferType x) mirrors}"
+      return s!"({", ".intercalate ps}) => {← tsHostType b mirrors}"
   let args := t.getAppArgs
   let paren (s : String) : String := if (s.splitOn " ").length > 1 && !s.startsWith "{" then s!"({s})" else s
   match t.getAppFn.constName? with
@@ -357,6 +366,7 @@ partial def renameCallsJE (renames : List (String × String)) : JE → JE
   | .or a b => .or (renameCallsJE renames a) (renameCallsJE renames b)
   | .cond c a b => .cond (renameCallsJE renames c) (renameCallsJE renames a) (renameCallsJE renames b)
   | .prim o es => .prim o (es.map (renameCallsJE renames))
+  | .host f es => .host (renameCallsJE renames f) (es.map (renameCallsJE renames))
   | .ncmp o a b => .ncmp o (renameCallsJE renames a) (renameCallsJE renames b)
   | e => e
 
@@ -473,6 +483,9 @@ partial def coreTyStrB (st : St) (all : List Ty) (mirrors : List String) (t : Ty
   | .u _ | .char => "number"
   | .str => "string"
   | .arr α => s!"readonly {paren (coreTyStrB st all mirrors α)}[]"
+  | .fn .. =>
+    let (as, r) := t.uncurry
+    s!"({", ".intercalate (as.zipIdx.map fun (a, i) => s!"a{i}: {coreTyStrB st all mirrors a}")}) => {coreTyStrB st all mirrors r}"
   | .data l =>
     if headOfB l == "List" then s!"rt.List<{coreTyStrB st all mirrors (elemTyB st all l 0)}>"
     else if headOfB l == "Option" then

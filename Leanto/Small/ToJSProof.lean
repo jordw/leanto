@@ -11,7 +11,7 @@ the JavaScript program gives that value, held as its type says.
 -/
 namespace Leanto.Small.ToJS
 open Leanto.Small
-variable [Lang]
+variable [Lang] [JHost]
 variable [LangOK]
 
 variable {C : Cfg} {P : Prog} {JP : JProg}

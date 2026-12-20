@@ -2,7 +2,7 @@ import Leanto.Small.ToJSOps
 /-! An expression `ex` writes evaluates to the term's value. -/
 namespace Leanto.Small.ToJS
 open Leanto.Small
-variable [Lang]
+variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 
 /-- The two environments give the names in `u` the same values. -/

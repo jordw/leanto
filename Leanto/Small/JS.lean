@@ -64,8 +64,11 @@ class Lang where
   /-- a fixed width `w` -/
   u (w : Nat) : Nat → J
   op : Op → List J → Option J
-  /-- What the host function `k` of type `τ` returns on arguments: a host's own, a language has none. -/
-  host : Nat → Ty → List J → Option J := fun _ _ _ => none
+
+/-- The host's functions, as the language holds them: what the function `k` of type `τ` returns on arguments. A
+host's own; a language has none. -/
+class JHost where
+  host : Nat → Ty → List J → Option J
 
 def J.isNull : J → Bool | .null => true | _ => false
 
@@ -256,7 +259,7 @@ inductive Out where
   | ret (w : J) | next (ρ : JEnv) | cont (ρ : JEnv)
 
 mutual
-inductive JEv [Lang] (P : JProg) : JEnv → JE → J → Prop where
+inductive JEv [Lang] [JHost] (P : JProg) : JEnv → JE → J → Prop where
   | var {ρ x w} : ρ.lookup x = some w → JEv P ρ (.var x) w
   | big {ρ i nat} : JEv P ρ (.big i nat) (if nat then Lang.nat i.toNat else Lang.int i)
   | num {ρ n c} : JEv P ρ (.num n c) (.num n)
@@ -282,12 +285,12 @@ inductive JEv [Lang] (P : JProg) : JEnv → JE → J → Prop where
   | callLoop {ρ f es ws fn w} : JEvs P ρ es ws → P.lookup f = some fn → fn.params.length = ws.length → fn.loop = true →
       Loop P (fn.params.zip ws) fn.body w → JEv P ρ (.call f es) w
   | prim {ρ o es ws w} : JEvs P ρ es ws → Lang.op o ws = some w → JEv P ρ (.prim o es) w
-  | host {ρ f es k τ ws w} : JEv P ρ f (.fn k τ) → JEvs P ρ es ws → Lang.host k τ ws = some w → JEv P ρ (.host f es) w
-inductive JEvs [Lang] (P : JProg) : JEnv → List JE → List J → Prop where
+  | host {ρ f es k τ ws w} : JEv P ρ f (.fn k τ) → JEvs P ρ es ws → JHost.host k τ ws = some w → JEv P ρ (.host f es) w
+inductive JEvs [Lang] [JHost] (P : JProg) : JEnv → List JE → List J → Prop where
   | nil {ρ} : JEvs P ρ [] []
   | cons {ρ e es w ws} : JEv P ρ e w → JEvs P ρ es ws → JEvs P ρ (e :: es) (w :: ws)
 /-- Statements, run in order. -/
-inductive JSs [Lang] (P : JProg) : JEnv → List JS → Out → Prop where
+inductive JSs [Lang] [JHost] (P : JProg) : JEnv → List JS → Out → Prop where
   | nil {ρ} : JSs P ρ [] (.next ρ)
   | const {ρ x t e w ss o} : JEv P ρ e w → JSs P ((x, w) :: ρ) ss o → JSs P ρ (.const x t e :: ss) o
   | decl {ρ x t ss o} : JSs P ((x, .undef) :: ρ) ss o → JSs P ρ (.decl x t :: ss) o
@@ -299,12 +302,12 @@ inductive JSs [Lang] (P : JProg) : JEnv → List JS → Out → Prop where
   | subCont {ρ s b ρ' ss} : Sel P ρ s b → JSs P ρ b (.cont ρ') → JSs P ρ (s :: ss) (.cont (pop ρ ρ'))
   | subNext {ρ s b ρ' ss o} : Sel P ρ s b → JSs P ρ b (.next ρ') → JSs P (pop ρ ρ') ss o → JSs P ρ (s :: ss) o
 /-- The statements a compound statement runs. -/
-inductive Sel [Lang] (P : JProg) : JEnv → JS → List JS → Prop where
+inductive Sel [Lang] [JHost] (P : JProg) : JEnv → JS → List JS → Prop where
   | block {ρ b} : Sel P ρ (.block b) b
   | ifS {ρ c t a b} : JEv P ρ c (.bool t) → Sel P ρ (.ifS c a b) (if t then a else b)
   | switch {ρ k s cs d} : JEv P ρ k (.str s) → Sel P ρ (.switch k cs d) ((cs.lookup s).getD d)
 /-- `while (true) { body }`, until it returns. -/
-inductive Loop [Lang] (P : JProg) : JEnv → List JS → J → Prop where
+inductive Loop [Lang] [JHost] (P : JProg) : JEnv → List JS → J → Prop where
   | done {ρ b w} : JSs P ρ b (.ret w) → Loop P ρ b w
   | again {ρ b ρ' w} : JSs P ρ b (.cont ρ') → Loop P (pop ρ ρ') b w → Loop P ρ b w
 end

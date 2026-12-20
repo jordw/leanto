@@ -59,6 +59,11 @@ def Ty.apply : Ty → List Ty → Option Ty
 
 def Ty.isFn : Ty → Bool | .fn .. => true | _ => false
 
+/-- The argument types of a function type, and its result. -/
+def Ty.uncurry : Ty → List Ty × Ty
+  | .fn a r => let (as, r') := r.uncurry; (a :: as, r')
+  | t => ([], t)
+
 def Ty.key : Ty → String
   | .nat => "Nat" | .int => "Int" | .u w => "UInt" ++ Nat.repr w | .str => "String" | .char => "Char"
   | .arr t => "Array<" ++ t.key ++ ">" | .data l => l
