@@ -15,6 +15,9 @@ seed="${SEED:-1}"; per_fn="${PER_FN:-40}"
 py=$(command -v python3 || command -v python)
 
 echo "== fuzz: generate Pricing + Billing in six languages"
+# gen and eval read the fixture's .olean: build it first (a fresh
+# checkout has none).
+(cd dev && lake build -q leanto Small.Fixtures.Pricing)
 if [ -z "${FUZZ_GEN_SKIP:-}" ]; then
   (cd dev && lake exe leanto --root .. gen Small.Fixtures.Pricing \
     --to ts --out ../.lake/fuzz-gen/pricing/ts --to py --out ../.lake/fuzz-gen/pricing/py \

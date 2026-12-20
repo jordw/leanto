@@ -41,6 +41,10 @@ inductive Status
   | sorry
   /-- The proof uses these axioms beyond the standard three (not `sorryAx`). -/
   | badAxioms (axs : Array Name)
+  /-- Every non-standard axiom has `native_decide`'s shape (by name and
+  type, in `check`): still a failure (it is not kernel-checked, so it is
+  not `proved` above), but reported for what it is. -/
+  | nativeDecide (axs : Array Name)
   deriving Inhabited, BEq
 
 def Status.ok : Status → Bool
@@ -53,6 +57,7 @@ def Status.label : Status → String
   | .missing => "missing"
   | .sorry => "sorry"
   | .badAxioms axs => s!"non-standard axioms: {", ".intercalate (axs.toList.map toString)}"
+  | .nativeDecide _ => "proved by native_decide (compiler-trusted)"
 
 structure SpecInfo where
   name : Name
@@ -87,6 +92,36 @@ def statusOf (axs : Array Name) : Status :=
   else
     let bad := axs.filter (· ∉ standardAxioms)
     if bad.isEmpty then .proved else .badAxioms bad
+
+/-- Whether `ax` has the shape of an axiom `native_decide` generated,
+on this toolchain: the name ends `._native.native_decide.ax_…`, the
+type is `@Eq Bool (@Decidable.decide p inst) true` with `p` and `inst`
+closed and no level parameters. (Shape only: whether `decide p` is
+really `true`, and any provenance condition, is `leanto check`'s
+machine-certificate exemption in `Leanto/Cli.lean`; a forged axiom of
+this shape still fails a spec, it is only labelled alike.) -/
+def isNativeDecideShape (ax : Name) : CoreM Bool := do
+  let some (.axiomInfo ci) := (← getEnv).find? ax | return false
+  let .str (.str (.str _ "_native") "native_decide") last := ax | return false
+  if !last.startsWith "ax_" then return false
+  let .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.true []) :=
+    ci.type.consumeMData | return false
+  let .app (.app (.const ``Decidable.decide []) p) inst := lhs | return false
+  let closed (e : Expr) := !e.hasLooseBVars && !e.hasFVar && !e.hasMVar && !e.hasLevelParam
+  return ci.levelParams.isEmpty && closed p && closed inst
+
+/-- `statusOf`, refined: a `.badAxioms` whose every axiom has
+`native_decide`'s shape is `.nativeDecide` (still not `ok`). -/
+def statusOfChecked (axs : Array Name) : CoreM Status := do
+  match statusOf axs with
+  | .badAxioms bad =>
+    let mut allNative := true
+    for ax in bad do
+      unless ← isNativeDecideShape ax do
+        allNative := false
+        break
+    return if allNative then .nativeDecide bad else .badAxioms bad
+  | st => return st
 
 /-- Universe levels that are distinct parameters: a constant used at them
 is used at full generality. -/
@@ -132,7 +167,7 @@ def check (specModule proofModule : Name → Bool) : CoreM Report := do
     let mut best : Option (Name × Array Name × Status) := none
     for p in candidates do
       let axs ← collectAxioms p
-      let st := statusOf axs
+      let st ← statusOfChecked axs
       if best.isNone || (st.ok && !(best.map (·.2.2.ok)).getD false) then
         best := some (p, axs, st)
     if let some (p, _) := best then proofs := proofs.insert p
@@ -163,6 +198,7 @@ def Report.problems (r : Report) : Array String := Id.run do
     | .missing => out := out.push s!"{s.name}: no theorem has this spec as its type (or mark the spec @[leanto_unproved])"
     | .sorry => out := out.push s!"{s.name}: its proof {s.proof.getD .anonymous} depends on sorryAx"
     | .badAxioms axs => out := out.push s!"{s.name}: its proof {s.proof.getD .anonymous} depends on non-standard axioms: {axs.toList}"
+    | .nativeDecide axs => out := out.push s!"{s.name}: its proof {s.proof.getD .anonymous} is proved by native_decide (compiler-trusted), not kernel-checked: {axs.toList}"
     | _ => pure ()
   for (t, axs) in r.badTheorems do
     out := out.push s!"{t}: depends on {if axs.contains ``sorryAx then "sorryAx" else s!"non-standard axioms: {axs.toList}"}"
@@ -176,7 +212,7 @@ def Report.render (r : Report) : String := Id.run do
     out := out ++ s!"{if s.status.ok then "ok  " else "FAIL"} {s.name}: {s.status.label}{proof}\n"
   let count (p : Status → Bool) := (r.specs.filter (p ·.status)).size
   out := out ++ s!"{r.specs.size} specs: {count (· == .proved)} proved, {count (· == .unproved)} not proved (tested only), " ++
-    s!"{count (· == .sorry)} sorry, {count (· matches .badAxioms _)} non-standard axioms, {count (· == .missing)} missing\n"
+    s!"{count (· == .sorry)} sorry, {count (· matches .badAxioms _ | .nativeDecide _)} non-standard axioms, {count (· == .missing)} missing\n"
   -- warnings: a proved spec that says nothing (not a problem: `ok` is unchanged)
   let warns := r.specs.filterMap fun s => s.vacuous.map fun why => s!"{s.name}: proved, but vacuous: {why}"
   unless warns.isEmpty do
