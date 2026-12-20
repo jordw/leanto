@@ -1,21 +1,18 @@
 // Differential fuzz driver (Rust): see driver.mts for the protocol.
-use pricing::rt;
 use pricing::small::fixtures::pricing as pricing_mod;
 use std::str::FromStr;
 
 fn nat(s: &str) -> pricing::rt::Nat { pricing::rt::Nat::from_str(s).unwrap() }
 fn int(s: &str) -> pricing::rt::Int { pricing::rt::Int::from_str(s).unwrap() }
-fn nat_list(xs: &[serde_json::Value]) -> rt::List<pricing::rt::Nat> {
-    let mut l = rt::List::new();
-    for x in xs.iter().rev() {
-        l = rt::cons(nat(x.as_str().unwrap()), l);
-    }
-    l
+// Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+// Vec<Nat> where Lean has a list; instalments returns a Vec<Int>.
+fn nat_vec(xs: &[serde_json::Value]) -> Vec<pricing::rt::Nat> {
+    xs.iter().map(|x| nat(x.as_str().unwrap())).collect()
 }
-fn enc_nat_list(l: &rt::List<pricing::rt::Nat>) -> Vec<String> {
+fn enc_nat_vec(l: &[pricing::rt::Nat]) -> Vec<String> {
     l.iter().map(|x| x.to_string()).collect()
 }
-fn enc_int_list(l: &rt::List<pricing::rt::Int>) -> Vec<String> {
+fn enc_int_vec(l: &[pricing::rt::Int]) -> Vec<String> {
     l.iter().map(|x| x.to_string()).collect()
 }
 fn bnat(s: &str) -> billing::rt::Nat { billing::rt::Nat::from_str(s).unwrap() }
@@ -30,8 +27,8 @@ fn main() {
         let a = &c["args"];
         let got: serde_json::Value = match f {
             "basisPoints" => pricing_mod::basis_points(&nat(a[0].as_str().unwrap()), &nat(a[1].as_str().unwrap())).to_string().into(),
-            "allocate" => serde_json::to_value(enc_nat_list(&pricing_mod::allocate(&nat(a[0].as_str().unwrap()), nat_list(a[1].as_array().unwrap())))).unwrap(),
-            "instalments" => serde_json::to_value(enc_int_list(&pricing_mod::instalments(&int(a[0].as_str().unwrap()), nat(a[1].as_str().unwrap())))).unwrap(),
+            "allocate" => serde_json::to_value(enc_nat_vec(&pricing_mod::allocate(&nat(a[0].as_str().unwrap()), nat_vec(a[1].as_array().unwrap())))).unwrap(),
+            "instalments" => serde_json::to_value(enc_int_vec(&pricing_mod::instalments(&int(a[0].as_str().unwrap()), nat(a[1].as_str().unwrap())))).unwrap(),
             "isLeap" => billing::billing::is_leap(&bnat(a[0].as_str().unwrap())).into(),
             "daysInMonth" => billing::billing::days_in_month(&bnat(a[0].as_str().unwrap()), &bnat(a[1].as_str().unwrap())).to_string().into(),
             "parseDigits" => match billing::billing::parse_digits(a[0].as_str().unwrap()) {
