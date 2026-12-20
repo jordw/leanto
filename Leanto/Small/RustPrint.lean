@@ -400,7 +400,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let ft ← c.type f
     let (ts, _) := ft.uncurry
     let fx ← expr c ft f
-    return { s := call fx.ref.1 (← args c (ts.zip es |>.map fun (t, e) => (t, e, true))) }
+    return { s := call fx.on (← args c (ts.zip es |>.map fun (t, e) => (t, e, true))) }
   | .prim o es => op c t o es
 
 /-- `e` as a value that is owned. -/
