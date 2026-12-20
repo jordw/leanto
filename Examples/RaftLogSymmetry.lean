@@ -2907,4 +2907,239 @@ theorem cnodeOf_renNode_eq {π : List Nat} (hπ : π ∈ groupLog cfgLog)
     cnodeOf_nodeOfC (nodup_mergeSort_map_img hπ hnd) (by simp [mapNodeLog])
       (by simp [mapNodeLog])]
 
+
+theorem mapPacketLog_injective {π : List Nat} (hπ : π ∈ groupLog cfgLog) :
+    Function.Injective (mapPacketLog π) := by
+  intro a b hab
+  obtain ⟨as, ad, am⟩ := a
+  obtain ⟨bs, bd, bm⟩ := b
+  simp only [mapPacketLog, Packet.mk.injEq] at hab
+  obtain ⟨h1, h2, h3⟩ := hab
+  have h1' : as = bs := imgLog_injective hπ h1
+  have h2' : ad = bd := imgLog_injective hπ h2
+  subst h1'
+  subst h2'
+  subst h3
+  rfl
+
+theorem enabledLog_mapStLog {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) (e : Ev) :
+    enabledLog cfgLog (mapStLog π s) (mapEvLog π e) = enabledLog cfgLog s e := by
+  obtain ⟨hlen, hnodes, -, -, -, -, -, -, -, -, -, -, -⟩ := hGood
+  cases e with
+  | timeout i =>
+    by_cases hi3 : i < 3
+    · obtain ⟨nC, hnode⟩ : ∃ nC, s.nodes[i]? = some nC :=
+        ⟨s.nodes[i]'(by rw [hlen]; exact hi3), List.getElem?_eq_getElem _⟩
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? =
+          some (mapNodeLog π nC) :=
+        mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hi3)
+          (by rw [preLog_imgLog hπ hi3]; exact hnode)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt, mapNodeLog]
+      rfl
+    · have hnode : s.nodes[i]? = none :=
+        List.getElem?_eq_none_iff.mpr (by rw [hlen]; exact Nat.not_lt.mp hi3)
+      have himg : imgLog π i = i := by
+        have h1 := group_length hπ
+        exact imgLog_of_ge (a := i) (by rw [group_length hπ]; exact Nat.not_lt.mp hi3)
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? = none := by
+        rw [himg]
+        exact List.getElem?_eq_none_iff.mpr (by
+          rw [mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hi3)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt]
+      rfl
+  | heartbeat i =>
+    by_cases hi3 : i < 3
+    · obtain ⟨nC, hnode⟩ : ∃ nC, s.nodes[i]? = some nC :=
+        ⟨s.nodes[i]'(by rw [hlen]; exact hi3), List.getElem?_eq_getElem _⟩
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? =
+          some (mapNodeLog π nC) :=
+        mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hi3)
+          (by rw [preLog_imgLog hπ hi3]; exact hnode)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt, mapNodeLog]
+      rfl
+    · have hnode : s.nodes[i]? = none :=
+        List.getElem?_eq_none_iff.mpr (by rw [hlen]; exact Nat.not_lt.mp hi3)
+      have himg : imgLog π i = i := by
+        have h1 := group_length hπ
+        exact imgLog_of_ge (a := i) (by rw [group_length hπ]; exact Nat.not_lt.mp hi3)
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? = none := by
+        rw [himg]
+        exact List.getElem?_eq_none_iff.mpr (by
+          rw [mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hi3)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt]
+      rfl
+  | request i cmd =>
+    by_cases hi3 : i < 3
+    · obtain ⟨nC, hnode⟩ : ∃ nC, s.nodes[i]? = some nC :=
+        ⟨s.nodes[i]'(by rw [hlen]; exact hi3), List.getElem?_eq_getElem _⟩
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? =
+          some (mapNodeLog π nC) :=
+        mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hi3)
+          (by rw [preLog_imgLog hπ hi3]; exact hnode)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt, mapNodeLog]
+      rfl
+    · have hnode : s.nodes[i]? = none :=
+        List.getElem?_eq_none_iff.mpr (by rw [hlen]; exact Nat.not_lt.mp hi3)
+      have himg : imgLog π i = i := by
+        have h1 := group_length hπ
+        exact imgLog_of_ge (a := i) (by rw [group_length hπ]; exact Nat.not_lt.mp hi3)
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? = none := by
+        rw [himg]
+        exact List.getElem?_eq_none_iff.mpr (by
+          rw [mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hi3)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt]
+      rfl
+  | restart i =>
+    by_cases hi3 : i < 3
+    · obtain ⟨nC, hnode⟩ : ∃ nC, s.nodes[i]? = some nC :=
+        ⟨s.nodes[i]'(by rw [hlen]; exact hi3), List.getElem?_eq_getElem _⟩
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? =
+          some (mapNodeLog π nC) :=
+        mapStLog_nodes_getElem? hπ hlen (imgLog_lt3 hπ hi3)
+          (by rw [preLog_imgLog hπ hi3]; exact hnode)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt]
+      rfl
+    · have hnode : s.nodes[i]? = none :=
+        List.getElem?_eq_none_iff.mpr (by rw [hlen]; exact Nat.not_lt.mp hi3)
+      have himg : imgLog π i = i := by
+        have h1 := group_length hπ
+        exact imgLog_of_ge (a := i) (by rw [group_length hπ]; exact Nat.not_lt.mp hi3)
+      have hnodeM : (mapStLog π s).nodes[imgLog π i]? = none := by
+        rw [himg]
+        exact List.getElem?_eq_none_iff.mpr (by
+          rw [mapStLog_nodes_length, hlen]; exact Nat.not_lt.mp hi3)
+      simp only [enabledLog, mapEvLog]
+      simp only [hnodeM, hnode]
+      simp only [mapStLog, mkSt]
+      rfl
+  | deliver p =>
+    rw [Bool.eq_iff_iff]
+    simp only [enabledLog, mapEvLog, List.contains_iff_mem, mem_mapStLog_sent]
+    constructor
+    · rintro ⟨p0, hp0, hpeq⟩
+      have hpp : p = p0 := mapPacketLog_injective hπ hpeq
+      subst hpp
+      exact hp0
+    · intro hp
+      exact ⟨p, hp, rfl⟩
+
+
+theorem lapsesOf_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n m X Y : Node} (hrel_n : NodeRel (renNode π n) m)
+    (hrel_X : NodeRel (renNode π X) Y) :
+    lapsesOf m Y = lapsesOf n X := by
+  have hterm_m : m.currentTerm = n.currentTerm := hrel_n.currentTerm.symm
+  have hterm_Y : Y.currentTerm = X.currentTerm := hrel_X.currentTerm.symm
+  have hrole_m : m.role = n.role := hrel_n.role.symm
+  have hrole_Y : Y.role = X.role := hrel_X.role.symm
+  have hvoted_m : m.votedFor = n.votedFor.map (imgLog π) := hrel_n.votedFor.symm
+  have hvoted_Y : Y.votedFor = X.votedFor.map (imgLog π) := hrel_X.votedFor.symm
+  have hlog_Y : Y.log = X.log := hrel_X.log.symm
+  have hcommit_m : m.commitIndex = n.commitIndex := hrel_n.commitIndex.symm
+  have hcommit_Y : Y.commitIndex = X.commitIndex := hrel_X.commitIndex.symm
+  have hvotes_len : Y.votes.length = X.votes.length := by
+    have h1 : Y.votes = X.votes.map (imgLog π) := hrel_X.votes.symm
+    rw [h1, List.length_map]
+  have hquorum_Y : quorum Y = quorum X := by
+    have h1 : Y.peers = (X.peers.map (imgLog π)).mergeSort (· ≤ ·) :=
+      hrel_X.peers.symm
+    simp [quorum, h1, (List.mergeSort_perm _ _).length_eq]
+  have hquorum_eq : quorum m = quorum n := by
+    have h1 : m.peers = (n.peers.map (imgLog π)).mergeSort (· ≤ ·) := by
+      rw [← hrel_n.peers]
+      rfl
+    simp [quorum, h1, (List.mergeSort_perm _ _).length_eq]
+  by_cases h1 : n.currentTerm ≤ X.currentTerm <;>
+  by_cases h2 : (Y.currentTerm == m.currentTerm) = true <;>
+  by_cases h3 : (m.role != Role.leader && Y.role == Role.leader &&
+    Y.votes.length < quorum Y) = true <;>
+  by_cases h4 : (m.role == Role.leader && Y.role == Role.leader &&
+    !(m.log.toList.isPrefixOf Y.log.toList)) = true <;>
+  by_cases h5 : n.commitIndex ≤ X.commitIndex <;>
+  cases hv : n.votedFor with
+  | none =>
+    simp [lapsesOf, h1, h2, h3, h4, h5, hv, hterm_m, hterm_Y, hrole_m, hrole_Y,
+      hvoted_m, hvoted_Y, hlog_Y, hcommit_m, hcommit_Y, hvotes_len, hquorum_eq, hquorum_Y,
+      show m.log = n.log from hrel_n.log.symm]
+  | some c =>
+    by_cases h6 : (Y.votedFor == some (imgLog π c)) = true <;>
+    simp [lapsesOf, h1, h2, h3, h4, h5, hv, h6, hterm_m, hterm_Y, hrole_m, hrole_Y,
+      hvoted_m, hvoted_Y, hlog_Y, hcommit_m, hcommit_Y, hvotes_len, hquorum_eq, hquorum_Y,
+      show m.log = n.log from hrel_n.log.symm,
+      show (Y.votedFor == some (imgLog π c)) = (X.votedFor == some c) from by
+        rw [hvoted_Y]
+        cases hvX : X.votedFor with
+        | none => simp
+        | some v =>
+          simp only [Option.map_some]
+          rw [Bool.eq_iff_iff]
+          simp only [beq_iff_eq, Option.some.injEq, (imgLog_injective hπ).eq_iff]]
+    all_goals congr 1
+    all_goals congr 1
+    all_goals exact propext ⟨fun ⟨a, ha, himg⟩ => by
+      have hac : a = c := imgLog_injective hπ himg
+      subst hac
+      exact ha, fun h => ⟨c, h, rfl⟩⟩
+
+theorem completenessLapseLog_renNode {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {s : St} (hGood : raftLogGood s) {n m X Y : Node}
+    (hrel_n : NodeRel (renNode π n) m) (hrel_X : NodeRel (renNode π X) Y) :
+    completenessLapseLog (mapStLog π s) m Y = completenessLapseLog s n X := by
+  have hlen : s.nodes.length = 3 := hGood.1
+  have hrole_m : m.role = n.role := hrel_n.role.symm
+  have hterm_m : m.currentTerm = n.currentTerm := hrel_n.currentTerm.symm
+  have hrole_Y : Y.role = X.role := hrel_X.role.symm
+  have hterm_Y : Y.currentTerm = X.currentTerm := hrel_X.currentTerm.symm
+  have hlog_Y : Y.log = X.log := hrel_X.log.symm
+  have hall_eq : (mapStLog π s).nodes.all
+        (fun b => isPrefix (committedC b) Y.log) =
+      s.nodes.all (fun b => isPrefix (committedC b) X.log) := by
+    rw [Bool.eq_iff_iff]
+    simp only [List.all_eq_true, mem_mapStLog_nodes hπ hlen]
+    constructor
+    · intro hall b hb
+      have h1 := hall (mapNodeLog π b) ⟨b, hb, rfl⟩
+      rw [hlog_Y] at h1
+      exact h1
+    · intro hall b hb
+      obtain ⟨b0, hb0, hb_eq⟩ := hb
+      have h1 := hall b0 hb0
+      rw [hb_eq, hlog_Y]
+      exact h1
+  by_cases hcond : (Y.role == Role.leader &&
+      (m.role != Role.leader || m.currentTerm != Y.currentTerm) &&
+      !((mapStLog π s).nodes.all fun b => isPrefix (committedC b) Y.log)) = true
+  · have hcond' : (X.role == Role.leader &&
+        (n.role != Role.leader || n.currentTerm != X.currentTerm) &&
+        !(s.nodes.all fun b => isPrefix (committedC b) X.log)) = true := by
+      simp only [hrole_Y, hrole_m, hterm_m, hterm_Y, hall_eq] at hcond
+      exact hcond
+    simp only [completenessLapseLog, hcond, hcond', ↓reduceIte]
+  · have hcondf : (Y.role == Role.leader &&
+        (m.role != Role.leader || m.currentTerm != Y.currentTerm) &&
+        !((mapStLog π s).nodes.all fun b => isPrefix (committedC b) Y.log)) = false :=
+      bool_eq_false_of_not hcond
+    have hcond'f : (X.role == Role.leader &&
+        (n.role != Role.leader || n.currentTerm != X.currentTerm) &&
+        !(s.nodes.all fun b => isPrefix (committedC b) X.log)) = false := by
+      simp only [hrole_Y, hrole_m, hterm_m, hterm_Y, hall_eq] at hcondf
+      exact hcondf
+    simp only [completenessLapseLog, hcondf, hcond'f, Bool.false_eq_true,
+      ↓reduceIte]
+
 end Examples.RaftLogSymmetry
