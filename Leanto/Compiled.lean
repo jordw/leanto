@@ -15,8 +15,9 @@ runs the modules' native initializers, so the interpreter finds native code
 for every function it is asked to run (Lean's own `--load-dynlib` mechanism).
 The library is cached under `<build>/leanto-check/`, keyed by the objects it
 links, their modules' `.olean` hashes and the toolchain (`lean --version`
-and the `leanc` path); an object older than its `.olean` is refused as
-stale. If any step is not possible (no objects, no `leanc`), `prepare` says
+and the `leanc` path); a `.c` much older than its `.olean` is refused as
+stale, and a `.c.o.export` older than its `.c` is rebuilt from the `.c`.
+If any step is not possible (no objects, no `leanc`), `prepare` says
 so on stderr and the check runs in the interpreter, with the same output.
 `LEANTO_INTERPRET=1` forces the interpreter. Results never depend on which
 runs: the same Lean code is evaluated either way.
@@ -88,6 +89,16 @@ def olderThan (a b : FilePath) : IO Bool := do
   return ma.modified.sec < mb.modified.sec ||
     (ma.modified.sec == mb.modified.sec && ma.modified.nsec < mb.modified.nsec)
 
+/-- Whether `a` is older than `b` by more than `graceSec` seconds.
+Lake writes a module's `.olean` and `.c` in one `lean` invocation,
+milliseconds apart; a `.c` older than its `.olean` by more than this
+grace was not written by that invocation (a stale leftover of another
+build), while a smaller gap is the same invocation's writing order. -/
+def muchOlderThan (graceSec : UInt64) (a b : FilePath) : IO Bool := do
+  let ma ← a.metadata
+  let mb ← b.metadata
+  return ma.modified.sec + graceSec < mb.modified.sec
+
 /-- The cache-key fragment for `m`'s `.olean`: the contents of the
 `<olean>.hash` file Lake writes beside it (it changes exactly when the
 `.olean` does), or the `.olean`'s `(size, mtime)` stamp when Lake wrote
@@ -135,10 +146,17 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
     | some p => FilePath.mk p
     | none => sysroot / "bin" / "leanc"
   unless ← leanc.pathExists do return some s!"no leanc in the toolchain ({leanc})"
-  -- the cache is used only when every object is at least as new as the
-  -- `.olean` it was built from: an older object may be a stale leftover
-  -- of another build, and linking it would run different code than the
-  -- source being checked, so fall back to the interpreter instead
+  -- Stale-object guard. The `.c` is the input every compiled object is
+  -- built from, and Lake writes it in the same `lean` invocation as the
+  -- `.olean`: a `.c` much older than its `.olean` (beyond that
+  -- invocation's writing skew) is a stale leftover of another build,
+  -- and compiling or linking anything from it could run different code
+  -- than the source being checked, so fall back to the interpreter.
+  -- A `.c.o.export` older than its `.c` is not trusted either (Lake
+  -- leaves it in place when the `.c` is rewritten with unchanged
+  -- content, freshness by mtime alone is not Lake's invariant): the
+  -- current `.c` is recompiled here instead. With no `.c`, a
+  -- `.c.o.export` much older than its `.olean` is likewise refused.
   let mut key := ← toolchainKey sysroot leanc
   let mut buildDir : FilePath := "."
   -- (object, source to compile it from if the object is missing)
@@ -148,15 +166,15 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
     let olean ← findOLean m
     buildDir := b
     key := key ++ (← oleanKey m)
-    if ← o.pathExists then
-      if ← olderThan o olean then
+    let cEx ← c.pathExists
+    let oEx ← o.pathExists
+    if cEx && (← muchOlderThan 10 c olean) then
+      return some s!"compiled object {c} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
+    if oEx && (!cEx || !(← olderThan o c)) then
+      if !cEx && (← muchOlderThan 10 o olean) then
         return some s!"compiled object {o} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
-      if (← c.pathExists) && (← olderThan o c) then
-        return some s!"compiled object {o} for {m} is older than its C source {c} (a stale object from another build? rebuild with `lake build`)"
       key := key ++ (← stamp o); parts := parts.push (o, none)
-    else if ← c.pathExists then
-      if ← olderThan c olean then
-        return some s!"compiled object {c} for {m} is older than its .olean {olean} (a stale object from another build? rebuild with `lake build`)"
+    else if cEx then
       key := key ++ (← stamp c); parts := parts.push (o, some c)
     else return some s!"no compiled code for {m} ({o} or {c}; build the project with `lake build` first)"
   let cache := buildDir / "leanto-check"
