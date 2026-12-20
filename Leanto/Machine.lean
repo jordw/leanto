@@ -2020,19 +2020,31 @@ and `canon` is unchanged. The first violation, described. -/
 def auditSymmetry [BEq σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   let names := m.inputs.map encodeJson
   for a in m.symAudit do
-    for i in m.inputs do
-      if !names.contains (encodeJson (a.input i)) then
+    let mappedInputs := m.inputs.map a.input
+    for (_i, mi) in m.inputs.zip mappedInputs do
+      if !names.contains (encodeJson mi) then
         return some "the inputs list is not closed under a symmetry"
-    for v in visited do
-      if c (a.state v) != c v then
+  -- Per state, its step results and invariant/`settled`/`canon` verdicts are
+  -- computed once and reused for every symmetry (the loop is state-major
+  -- for that reason; which violation is reported first can differ, never
+  -- whether one is).
+  let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
+  for v in visited do
+    let steps := m.inputs.map (m.step v)
+    let invV := m.invariantsHold v
+    let settledV := m.settled v
+    let canonV := c v
+    for (a, mappedInputs) in m.symAudit.zip mappedInputsOf do
+      let v' := a.state v
+      if c v' != canonV then
         return some "`canon` is not unchanged by a symmetry on a visited state"
-      if m.invariantsHold (a.state v) != m.invariantsHold v then
+      if m.invariantsHold v' != invV then
         return some "an invariant tells a visited state from its symmetric image"
-      if m.settled (a.state v) != m.settled v then
+      if m.settled v' != settledV then
         return some "`settled` tells a visited state from its symmetric image"
-      for i in m.inputs do
-        let lhs := m.step (a.state v) (a.input i)
-        let rhs := (m.step v i).map a.state
+      for (mi, res) in mappedInputs.zip steps do
+        let lhs := m.step v' mi
+        let rhs := res.map a.state
         if lhs != rhs then
           return some "the step does not commute with a symmetry on a visited state and input"
   return none
