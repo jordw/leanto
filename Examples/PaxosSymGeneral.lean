@@ -581,3 +581,332 @@ theorem canonOfG_canonSt {gs : List (List Nat)} {s : St} (h : ∃ π, π ∈ gs)
     | nil => rw [h2] at this; simp at this
     | cons c rest => simp
   exact (canonOfG_spec hl).2.1
+
+/-! ## Permutations of node ids -/
+
+/-- `π` permutes `range cfg.nodes` and fixes every proposer id. -/
+def IsPerm (cfg : Cfg) (π : List Nat) : Prop :=
+  π.Perm (List.range cfg.nodes) ∧ ∀ i < cfg.proposers, img π i = i
+
+theorem img_eq_getElem {π : List Nat} {i : Nat} (h : i < π.length) :
+    img π i = π[i]'h := by
+  simp [img, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
+
+theorem IsPerm.length_eq {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) :
+    π.length = cfg.nodes := by
+  have := h.1.length_eq
+  simpa using this
+
+theorem IsPerm.nodup {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) : π.Nodup :=
+  (List.nodup_range).perm h.1.symm
+
+/-- A map that is injective on a nodup list is nodup. -/
+theorem nodup_map_on' {α β : Type} (f : α → β) (l : List α) (hl : l.Nodup)
+    (hinj : ∀ x ∈ l, ∀ y ∈ l, f x = f y → x = y) : (l.map f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    obtain ⟨hne, hxs⟩ := List.nodup_cons.1 hl
+    simp only [List.map_cons, List.nodup_cons]
+    constructor
+    · intro hmem
+      simp only [List.mem_map] at hmem
+      obtain ⟨y, hy, hxy⟩ := hmem
+      have : x = y := hinj x (List.mem_cons_self) y (List.mem_cons_of_mem x hy) hxy.symm
+      exact hne (this ▸ hy)
+    · exact ih hxs (fun a ha b hb hab =>
+        hinj a (List.mem_cons_of_mem x ha) b (List.mem_cons_of_mem x hb) hab)
+
+theorem IsPerm.mem_iff {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) {x : Nat} :
+    x ∈ π ↔ x < cfg.nodes := by
+  rw [h.1.mem_iff]
+  exact List.mem_range
+
+theorem IsPerm.img_lt {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) {i : Nat}
+    (hi : i < cfg.nodes) : img π i < cfg.nodes := by
+  have hlen : i < π.length := h.length_eq.symm ▸ hi
+  rw [img_eq_getElem hlen]
+  exact (h.mem_iff).1 (List.getElem_mem hlen)
+
+theorem img_injective {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) :
+    Function.Injective (img π) := by
+  intro a b hab
+  have hlen := h.length_eq
+  by_cases ha : a < cfg.nodes
+  · by_cases hb : b < cfg.nodes
+    · rw [img_eq_getElem (hlen.symm ▸ ha), img_eq_getElem (hlen.symm ▸ hb)] at hab
+      exact h.nodup.getElem_inj.1 hab
+    · have h1 : img π a < cfg.nodes := h.img_lt ha
+      have h2 : img π b = b := by
+        simp [img, List.getD_eq_getElem?_getD,
+          show π[b]? = none from List.getElem?_eq_none (by omega)]
+      omega
+  · by_cases hb : b < cfg.nodes
+    · have h1 : img π b < cfg.nodes := h.img_lt hb
+      have h2 : img π a = a := by
+        simp [img, List.getD_eq_getElem?_getD,
+          show π[a]? = none from List.getElem?_eq_none (by omega)]
+      omega
+    · have h1 : img π a = a := by
+        simp [img, List.getD_eq_getElem?_getD,
+          show π[a]? = none from List.getElem?_eq_none (by omega)]
+      have h2 : img π b = b := by
+        simp [img, List.getD_eq_getElem?_getD,
+          show π[b]? = none from List.getElem?_eq_none (by omega)]
+      omega
+
+theorem IsPerm.img_idxOf {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) {j : Nat}
+    (hj : j < cfg.nodes) : img π (π.idxOf j) = j := by
+  have hlen := h.length_eq
+  have hmem : j ∈ π := (h.mem_iff).2 hj
+  have hlt : π.idxOf j < π.length := List.idxOf_lt_length_of_mem hmem
+  rw [img_eq_getElem hlt]
+  exact List.getElem_idxOf hlt
+
+theorem IsPerm.idxOf_img {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) {i : Nat}
+    (hi : i < cfg.nodes) : π.idxOf (img π i) = i := by
+  have hlen : i < π.length := h.length_eq.symm ▸ hi
+  rw [img_eq_getElem hlen]
+  exact h.nodup.idxOf_getElem i hlen
+
+theorem IsPerm.idxOf_lt {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) {j : Nat}
+    (hj : j < cfg.nodes) : π.idxOf j < cfg.nodes := by
+  have hmem : j ∈ π := (h.mem_iff).2 hj
+  have hlt := List.idxOf_lt_length_of_mem hmem
+  have hlen := h.length_eq
+  omega
+
+theorem IsPerm.idxOf_eq_of_getElem {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π)
+    {k j : Nat} (hk : k < cfg.nodes) (hjk : π[k]'(h.length_eq.symm ▸ hk) = j) :
+    π.idxOf j = k := by
+  rw [← hjk]
+  exact h.nodup.idxOf_getElem k _
+
+/-- Composition of permutations as lists: `compList cfg σ π` sends `i` to
+`img σ (img π i)`. -/
+def compList (cfg : Cfg) (σ π : List Nat) : List Nat :=
+  (List.range cfg.nodes).map fun i => img σ (img π i)
+
+theorem img_compList {cfg : Cfg} {σ π : List Nat} {i : Nat} (hi : i < cfg.nodes) :
+    img (compList cfg σ π) i = img σ (img π i) := by
+  have hlen : i < (compList cfg σ π).length := by simp [compList, hi]
+  rw [img_eq_getElem hlen]
+  simp [compList]
+
+theorem map_img_perm_range {cfg : Cfg} {π : List Nat} (h : IsPerm cfg π) :
+    ((List.range cfg.nodes).map (img π)).Perm (List.range cfg.nodes) := by
+  rw [List.perm_ext_iff_of_nodup]
+  · intro x
+    simp only [List.mem_map, List.mem_range]
+    constructor
+    · rintro ⟨i, hi, rfl⟩
+      exact h.img_lt hi
+    · intro hx
+      exact ⟨π.idxOf x, h.idxOf_lt hx, h.img_idxOf hx⟩
+  · -- nodup of the map
+    apply nodup_map_on' _ _ List.nodup_range
+    intro i hi j hj hij
+    simp only [List.mem_range] at hi hj
+    exact img_injective h hij
+  · exact List.nodup_range
+
+theorem IsPerm_compList {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {σ π : List Nat} (hσ : IsPerm cfg σ) (hπ : IsPerm cfg π) :
+    IsPerm cfg (compList cfg σ π) := by
+  constructor
+  · have h1 : ((List.range cfg.nodes).map (img π)).Perm (List.range cfg.nodes) :=
+      map_img_perm_range hπ
+    have h2 : (((List.range cfg.nodes).map (img π)).map (img σ)).Perm
+        ((List.range cfg.nodes).map (img π)) := by
+      rw [List.perm_ext_iff_of_nodup]
+      · intro x
+        simp only [List.mem_map, List.mem_range]
+        constructor
+        · rintro ⟨y, ⟨i, hi, rfl⟩, rfl⟩
+          exact ⟨π.idxOf (img σ (img π i)),
+            hπ.idxOf_lt (hσ.img_lt (hπ.img_lt hi)),
+            hπ.img_idxOf (hσ.img_lt (hπ.img_lt hi))⟩
+        · rintro ⟨i, hi, rfl⟩
+          refine ⟨img π (π.idxOf (σ.idxOf (img π i))),
+            ⟨π.idxOf (σ.idxOf (img π i)), hπ.idxOf_lt (hσ.idxOf_lt (hπ.img_lt hi)), rfl⟩, ?_⟩
+          rw [hπ.img_idxOf (hσ.idxOf_lt (hπ.img_lt hi)), hσ.img_idxOf (hπ.img_lt hi)]
+      · exact nodup_map_on' _ _ (nodup_map_on' _ _ List.nodup_range
+          (fun i _ j _ hij => img_injective hπ hij))
+          (fun i _ j _ hij => img_injective hσ hij)
+      · apply nodup_map_on' _ _ List.nodup_range
+        intro i _ j _ hij
+        exact img_injective hπ hij
+    have hmap : (compList cfg σ π) =
+        ((List.range cfg.nodes).map (img π)).map (img σ) := by
+      simp [compList, List.map_map]
+    rw [hmap]
+    exact h2.trans h1
+  · intro i hi
+    rw [img_compList (Nat.lt_of_lt_of_le hi hPN), hπ.2 i hi, hσ.2 i hi]
+
+/-- The inverse permutation list. -/
+def invList (cfg : Cfg) (π : List Nat) : List Nat :=
+  (List.range cfg.nodes).map fun j => π.idxOf j
+
+theorem img_invList {cfg : Cfg} {π : List Nat} {j : Nat} (hj : j < cfg.nodes) :
+    img (invList cfg π) j = π.idxOf j := by
+  have hlen : j < (invList cfg π).length := by simp [invList, hj]
+  rw [img_eq_getElem hlen]
+  simp [invList]
+
+theorem IsPerm_invList {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) {π : List Nat}
+    (hπ : IsPerm cfg π) : IsPerm cfg (invList cfg π) := by
+  constructor
+  · rw [List.perm_ext_iff_of_nodup]
+    · intro x
+      simp only [invList, List.mem_map, List.mem_range]
+      constructor
+      · rintro ⟨j, hj, rfl⟩
+        exact hπ.idxOf_lt hj
+      · intro hx
+        exact ⟨img π x, hπ.img_lt hx, hπ.idxOf_img hx⟩
+    · apply nodup_map_on' _ _ List.nodup_range
+      intro i hi j hj hij
+      simp only [List.mem_range] at hi hj
+      have := congrArg (img π) hij
+      rw [hπ.img_idxOf hi, hπ.img_idxOf hj] at this
+      exact this
+    · exact List.nodup_range
+  · intro i hi
+    rw [img_invList (Nat.lt_of_lt_of_le hi hPN)]
+    have : π.idxOf (img π i) = i := hπ.idxOf_img (Nat.lt_of_lt_of_le hi hPN)
+    rwa [hπ.2 i hi] at this
+
+theorem compList_invList {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) :
+    compList cfg (invList cfg π) π = List.range cfg.nodes := by
+  apply List.ext_getElem
+  · simp [compList]
+  · intro i hi1 hi2
+    have hi : i < cfg.nodes := by
+      have := hi1
+      simp [compList] at this
+      exact this
+    calc (compList cfg (invList cfg π) π)[i]'hi1
+        = img (compList cfg (invList cfg π) π) i := (img_eq_getElem hi1).symm
+      _ = img (invList cfg π) (img π i) := img_compList hi
+      _ = π.idxOf (img π i) := img_invList (hπ.img_lt hi)
+      _ = i := hπ.idxOf_img hi
+      _ = (List.range cfg.nodes)[i]'hi2 := by simp
+
+theorem img_range {n i : Nat} (hi : i < n) : img (List.range n) i = i := by
+  have hlen : i < (List.range n).length := by simp [hi]
+  rw [img_eq_getElem hlen]
+  simp
+
+theorem isPerm_range (cfg : Cfg) (hPN : cfg.proposers ≤ cfg.nodes) :
+    IsPerm cfg (List.range cfg.nodes) :=
+  ⟨List.Perm.refl _, fun i hi => img_range (Nat.lt_of_lt_of_le hi hPN)⟩
+
+/-- Two lists with the same count of every element are permutations. -/
+theorem perm_of_count_eq {l₁ l₂ : List Nat}
+    (h : ∀ a, List.count a l₁ = List.count a l₂) : l₁.Perm l₂ := by
+  induction l₁ generalizing l₂ with
+  | nil =>
+    cases l₂ with
+    | nil => exact List.Perm.refl []
+    | cons b t =>
+      have hb := h b
+      simp at hb
+  | cons a xs ih =>
+    have ha : a ∈ l₂ := by
+      rw [← List.count_pos_iff]
+      have := h a
+      rw [List.count_cons_self] at this
+      omega
+    obtain ⟨s, t, rfl⟩ := List.append_of_mem ha
+    have h' : ∀ b, List.count b xs = List.count b (s ++ t) := by
+      intro b
+      have hb := h b
+      simp only [List.count_cons, List.count_append] at hb
+      by_cases hba : a == b <;> simp [hba] at hb ⊢ <;> omega
+    exact ((List.Perm.cons a (ih h')).trans List.perm_middle.symm)
+
+theorem perm_perms {l p : List Nat} (h : p ∈ perms l) : p.Perm l := by
+  induction l generalizing p with
+  | nil =>
+    simp [perms] at h
+    rw [h]
+  | cons x xs ih =>
+    simp only [perms, List.mem_flatMap, List.mem_map, List.mem_range] at h
+    obtain ⟨q, hq, k, -, rfl⟩ := h
+    have hqperm : q.Perm xs := ih hq
+    have hmid : (q.take k ++ x :: q.drop k).Perm (x :: q) := by
+      have h0 := @List.perm_middle Nat x (q.take k) (q.drop k)
+      rwa [List.take_append_drop] at h0
+    exact hmid.trans (hqperm.cons x)
+
+theorem mem_perms_of_perm {l p : List Nat} (h : p.Perm l) : p ∈ perms l := by
+  induction l generalizing p with
+  | nil =>
+    have : p = [] := List.Perm.eq_nil h
+    simp [perms, this]
+  | cons x xs ih =>
+    have hx : x ∈ p := h.mem_iff.mpr (List.mem_cons_self)
+    obtain ⟨u, v, huv⟩ := List.append_of_mem hx
+    have h1 : (u ++ v).Perm xs := by
+      have h2 : (x :: (u ++ v)).Perm (x :: xs) := by
+        rw [huv] at h
+        exact List.perm_middle.symm.trans h
+      exact h2.cons_inv
+    have hmem := ih h1
+    have htake : (u ++ v).take u.length = u := by simp
+    have hdrop : (u ++ v).drop u.length = v := by simp
+    simp only [perms, List.mem_flatMap, List.mem_map, List.mem_range]
+    refine ⟨u ++ v, hmem, u.length, ?_, ?_⟩
+    · simp only [List.length_append]
+      omega
+    · simp only [htake, hdrop]
+      exact huv.symm
+
+theorem isPerm_of_mem_group {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {π : List Nat} (h : π ∈ group cfg) : IsPerm cfg π := by
+  simp only [group, List.mem_map] at h
+  obtain ⟨q, hq, rfl⟩ := h
+  constructor
+  · have hperm : (List.range cfg.proposers ++ q).Perm
+        (List.range cfg.proposers ++ (List.range cfg.nodes).drop cfg.proposers) :=
+      List.Perm.append_left _ (perm_perms hq)
+    refine hperm.trans ?_
+    have htake : (List.range cfg.nodes).take cfg.proposers = List.range cfg.proposers := by
+      simp [List.take_range, Nat.min_eq_left hPN]
+    rw [← htake, List.take_append_drop]
+  · intro i hi
+    have hlen : i < (List.range cfg.proposers ++ q).length := by
+      simp only [List.length_append, List.length_range]
+      omega
+    rw [img_eq_getElem hlen, List.getElem_append_left (by simp [hi])]
+    simp
+
+theorem mem_group_of_isPerm {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes)
+    {π : List Nat} (h : IsPerm cfg π) : π ∈ group cfg := by
+  have hlen : π.length = cfg.nodes := h.length_eq
+  have htake : π.take cfg.proposers = List.range cfg.proposers := by
+    apply List.ext_getElem
+    · simp [hlen, Nat.min_eq_left hPN]
+    · intro i hi1 hi2
+      have hiP : i < cfg.proposers := by
+        have h1 := hi1
+        simp only [List.length_take, hlen, Nat.min_eq_left hPN] at h1
+        exact h1
+      have hi : i < π.length := by omega
+      calc (π.take cfg.proposers)[i]'hi1 = π[i]'hi := List.getElem_take ..
+        _ = img π i := (img_eq_getElem hi).symm
+        _ = i := h.2 i hiP
+        _ = (List.range cfg.proposers)[i]'hi2 := (List.getElem_range hi2).symm
+  have hsplit : π = List.range cfg.proposers ++ π.drop cfg.proposers := by
+    rw [← htake, List.take_append_drop]
+  have hdrop : (π.drop cfg.proposers).Perm ((List.range cfg.nodes).drop cfg.proposers) := by
+    apply List.Perm.drop h.1
+    rw [htake]
+    simp [List.take_range, Nat.min_eq_left hPN]
+  simp only [group, List.mem_map]
+  exact ⟨π.drop cfg.proposers, mem_perms_of_perm hdrop, hsplit.symm⟩
+
+theorem group_nonempty {cfg : Cfg} (hPN : cfg.proposers ≤ cfg.nodes) :
+    ∃ π, π ∈ group cfg :=
+  ⟨List.range cfg.nodes, mem_group_of_isPerm hPN (isPerm_range cfg hPN)⟩
