@@ -1963,4 +1963,260 @@ theorem renNode_onAppendReply {π : List Nat} (hπ : π ∈ groupLog cfgLog)
         rw [preLog_imgLog hπ hsrc3] at happ
         simp [happ]
 
+
+theorem renNode_step {π : List Nat} (hπ : π ∈ groupLog cfgLog)
+    {n : Node} (hWF : NodeWF n) (hnd : n.peers.Nodup)
+    (hpeers3 : ∀ x ∈ n.peers, x < 3) (e : Event)
+    (hev : ∀ p : Packet, e = Event.recv p →
+      p.src < 3 ∧ p.src ≠ n.id ∧ p.src ∈ n.peers) :
+    NodeRel (renNode π (Examples.Raft.step n e).1)
+        (Examples.Raft.step (renNode π n) (renEvNode π e)).1 ∧
+    ∀ q, q ∈ (Examples.Raft.step (renNode π n) (renEvNode π e)).2 ↔
+      ∃ p ∈ (Examples.Raft.step n e).2, q = mapPacketLog π p := by
+  cases e with
+  | electionTimeout =>
+    simp only [renEvNode]
+    by_cases hleader : (n.role == Role.leader) = true
+    · have hleaderR : ((renNode π n).role == Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      have e1 : (Examples.Raft.step n Event.electionTimeout).1 = n := by
+        simp [Examples.Raft.step, hleader]
+      have e2 : (Examples.Raft.step (renNode π n) Event.electionTimeout).1 =
+          renNode π n := by
+        simp [Examples.Raft.step, hleaderR]
+      have e1p : (Examples.Raft.step n Event.electionTimeout).2 = [] := by
+        simp [Examples.Raft.step, hleader]
+      have e2p : (Examples.Raft.step (renNode π n) Event.electionTimeout).2 = [] := by
+        simp [Examples.Raft.step, hleaderR]
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_refl _
+      · intro q
+        rw [e2p, e1p]
+        simp
+    · have hleaderR : ¬ ((renNode π n).role == Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      by_cases hheard : n.heard = true
+      · have hheardR : (renNode π n).heard = true := hheard
+        have e1 : (Examples.Raft.step n Event.electionTimeout).1 =
+            { n with heard := false } := by
+          simp [Examples.Raft.step, hleader, hheard]
+        have e2 : (Examples.Raft.step (renNode π n) Event.electionTimeout).1 =
+            { renNode π n with heard := false } := by
+          simp [Examples.Raft.step, hleaderR, hheardR]
+        have e1p : (Examples.Raft.step n Event.electionTimeout).2 = [] := by
+          simp [Examples.Raft.step, hleader, hheard]
+        have e2p : (Examples.Raft.step (renNode π n) Event.electionTimeout).2 = [] := by
+          simp [Examples.Raft.step, hleaderR, hheardR]
+        constructor
+        · rw [e1, e2]
+          refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+            by simp [renNode], by simp [renNode], by simp [renNode],
+            by simp [renNode], by simp [renNode], by simp [renNode],
+            by simp [renNode], fun k => by simp [renNode],
+            fun k => by simp [renNode]⟩
+        · intro q
+          rw [e2p, e1p]
+          simp
+      · have hheardR : ¬ (renNode π n).heard = true := hheard
+        have e1 : (Examples.Raft.step n Event.electionTimeout).1 =
+            (startElection n).1 := by
+          simp [Examples.Raft.step, hleader, hheard]
+        have e2 : (Examples.Raft.step (renNode π n) Event.electionTimeout).1 =
+            (startElection (renNode π n)).1 := by
+          simp [Examples.Raft.step, hleaderR, hheardR]
+        have e1p : (Examples.Raft.step n Event.electionTimeout).2 =
+            (startElection n).2 := by
+          simp [Examples.Raft.step, hleader, hheard]
+        have e2p : (Examples.Raft.step (renNode π n) Event.electionTimeout).2 =
+            (startElection (renNode π n)).2 := by
+          simp [Examples.Raft.step, hleaderR, hheardR]
+        constructor
+        · rw [e1, e2]
+          exact (renNode_startElection hπ hWF hnd hpeers3).1
+        · intro q
+          rw [e2p, e1p]
+          exact (renNode_startElection hπ hWF hnd hpeers3).2 q
+  | heartbeat =>
+    simp only [renEvNode]
+    by_cases hleader : (n.role == Role.leader) = true
+    · have hleaderR : ((renNode π n).role == Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      have e1 : (Examples.Raft.step n Event.heartbeat).1 = n := by
+        simp [Examples.Raft.step, hleader]
+      have e2 : (Examples.Raft.step (renNode π n) Event.heartbeat).1 =
+          renNode π n := by
+        simp [Examples.Raft.step, hleaderR]
+      have e1p : (Examples.Raft.step n Event.heartbeat).2 = replicate n := by
+        simp [Examples.Raft.step, hleader]
+      have e2p : (Examples.Raft.step (renNode π n) Event.heartbeat).2 =
+          replicate (renNode π n) := by
+        simp [Examples.Raft.step, hleaderR]
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_refl _
+      · intro q
+        rw [e2p, e1p]
+        exact (replicate_renNode_mem hπ (nodeRel_refl _) hWF hnd hpeers3) q
+    · have hleaderR : ¬ ((renNode π n).role == Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      have e1 : (Examples.Raft.step n Event.heartbeat).1 = n := by
+        simp [Examples.Raft.step, hleader]
+      have e2 : (Examples.Raft.step (renNode π n) Event.heartbeat).1 =
+          renNode π n := by
+        simp [Examples.Raft.step, hleaderR]
+      have e1p : (Examples.Raft.step n Event.heartbeat).2 = [] := by
+        simp [Examples.Raft.step, hleader]
+      have e2p : (Examples.Raft.step (renNode π n) Event.heartbeat).2 = [] := by
+        simp [Examples.Raft.step, hleaderR]
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_refl _
+      · intro q
+        rw [e2p, e1p]
+        simp
+  | clientRequest cmd =>
+    simp only [renEvNode]
+    by_cases hleader : (n.role != Role.leader) = true
+    · have hleaderR : ((renNode π n).role != Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      have e1 : (Examples.Raft.step n (Event.clientRequest cmd)).1 = n := by
+        simp [Examples.Raft.step, hleader]
+      have e2 : (Examples.Raft.step (renNode π n) (Event.clientRequest cmd)).1 =
+          renNode π n := by
+        simp [Examples.Raft.step, hleaderR]
+      have e1p : (Examples.Raft.step n (Event.clientRequest cmd)).2 = [] := by
+        simp [Examples.Raft.step, hleader]
+      have e2p : (Examples.Raft.step (renNode π n) (Event.clientRequest cmd)).2 =
+          [] := by
+        simp [Examples.Raft.step, hleaderR]
+      constructor
+      · rw [e1, e2]
+        exact nodeRel_refl _
+      · intro q
+        rw [e2p, e1p]
+        simp
+    · have hleaderR : ¬ ((renNode π n).role != Role.leader) = true := by
+        simp only [renNode]
+        exact hleader
+      have hWF_upd : NodeWF { n with log := n.log.push { term := n.currentTerm, cmd := cmd } } :=
+        ⟨hWF.sortedNext, hWF.sortedMatch, hWF.keysNext, hWF.keysMatch⟩
+      have hrel_upd : NodeRel (renNode π { n with log := n.log.push { term := n.currentTerm, cmd := cmd } }) { renNode π n with log := (renNode π n).log.push { term := (renNode π n).currentTerm, cmd := cmd } } := by
+        refine ⟨by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], by simp [renNode], by simp [renNode],
+          by simp [renNode], fun k => by simp [renNode],
+          fun k => by simp [renNode]⟩
+      have e1 : (Examples.Raft.step n (Event.clientRequest cmd)).1 =
+          advanceCommit { n with log := n.log.push { term := n.currentTerm, cmd := cmd } } := by
+        simp [Examples.Raft.step, hleader]
+      have e2 : (Examples.Raft.step (renNode π n) (Event.clientRequest cmd)).1 =
+          advanceCommit { renNode π n with log := (renNode π n).log.push { term := (renNode π n).currentTerm, cmd := cmd } } := by
+        simp [Examples.Raft.step, hleaderR]
+      have e1p : (Examples.Raft.step n (Event.clientRequest cmd)).2 =
+          replicate (advanceCommit { n with log := n.log.push { term := n.currentTerm, cmd := cmd } }) := by
+        simp [Examples.Raft.step, hleader]
+      have e2p : (Examples.Raft.step (renNode π n) (Event.clientRequest cmd)).2 =
+          replicate (advanceCommit { renNode π n with log := (renNode π n).log.push { term := (renNode π n).currentTerm, cmd := cmd } }) := by
+        simp [Examples.Raft.step, hleaderR]
+      have hrel_result : NodeRel
+          (renNode π (advanceCommit { n with log := n.log.push { term := n.currentTerm, cmd := cmd } }))
+          (advanceCommit { renNode π n with log := (renNode π n).log.push { term := (renNode π n).currentTerm, cmd := cmd } }) :=
+        nodeRel_trans (renNode_advanceCommit hπ hWF_upd hnd hpeers3)
+          (advanceCommit_rel hrel_upd)
+      have hpeers_adv : (advanceCommit { n with log := n.log.push { term := n.currentTerm, cmd := cmd } }).peers = n.peers :=
+        (advanceCommit_preserves hWF_upd).2.2
+      constructor
+      · rw [e1, e2]
+        exact hrel_result
+      · intro q
+        rw [e2p, e1p]
+        have hpack := replicate_renNode_mem hπ hrel_result
+          (advanceCommit_preserves hWF_upd).1
+          (by rw [hpeers_adv]; exact hnd)
+          (by rw [hpeers_adv]; exact hpeers3)
+        -- replicate of the pre-commit nodes, via advanceCommit_rel transfer is
+        -- not needed: replicate (advanceCommit upd) vs replicate upd differ only
+        -- in commitIndex, which replicate reads; use hrel_result directly below.
+        exact hpack q
+  | recv p =>
+    simp only [renEvNode]
+    obtain ⟨hsrc3, hsrc_ne, hsrc_mem⟩ := hev p rfl
+    obtain ⟨ps, pd, msg⟩ := p
+    cases msg with
+    | requestVote t li lt =>
+      have hobs : NodeRel (renNode π (observeTerm n t))
+          (observeTerm (renNode π n) t) := renNode_observeTerm t
+      have hrel := nodeRel_trans (renNode_onRequestVote hπ (n := observeTerm n t) ps t li lt).1
+        (onRequestVote_rel hobs (imgLog π ps) t li lt).1
+      constructor
+      · exact hrel
+      · intro q
+        show q ∈ (onRequestVote (observeTerm (renNode π n) t) (imgLog π ps) t li lt).2 ↔ _
+        rw [← (onRequestVote_rel hobs (imgLog π ps) t li lt).2,
+          (renNode_onRequestVote hπ (n := observeTerm n t) ps t li lt).2]
+        simp only [Examples.Raft.step, List.mem_map]
+        constructor <;> rintro ⟨a, ha, rfl⟩ <;> exact ⟨a, ha, rfl⟩
+    | vote t g =>
+      have hobs : NodeRel (renNode π (observeTerm n t))
+          (observeTerm (renNode π n) t) := renNode_observeTerm t
+      have hWF_obs : NodeWF (observeTerm n t) := NodeWF_observeTerm hWF _
+      have hpeers_obs : (observeTerm n t).peers = n.peers :=
+        (observeTerm_preserves hWF _).2.2
+      have hnd_obs : (observeTerm n t).peers.Nodup := by
+        rw [hpeers_obs]; exact hnd
+      have hpeers3_obs : ∀ x ∈ (observeTerm n t).peers, x < 3 := by
+        rw [hpeers_obs]; exact hpeers3
+      have hrel := nodeRel_trans (renNode_onVote hπ hWF_obs hnd_obs hpeers3_obs ps t g).1
+        (onVote_rel hobs (imgLog π ps) t g).1
+      constructor
+      · exact hrel
+      · intro q
+        show q ∈ (onVote (observeTerm (renNode π n) t) (imgLog π ps) t g).2 ↔ _
+        rw [← (onVote_rel hobs (imgLog π ps) t g).2]
+        exact (renNode_onVote hπ hWF_obs hnd_obs hpeers3_obs ps t g).2 q
+    | appendEntries t pi pt es c =>
+      have hobs : NodeRel (renNode π (observeTerm n t))
+          (observeTerm (renNode π n) t) := renNode_observeTerm t
+      have hrel := nodeRel_trans (renNode_onAppendEntries hπ (n := observeTerm n t) ps t pi pt es c).1
+        (onAppendEntries_rel hobs (imgLog π ps) t pi pt es c).1
+      constructor
+      · exact hrel
+      · intro q
+        show q ∈ (onAppendEntries (observeTerm (renNode π n) t) (imgLog π ps) t pi pt es c).2 ↔ _
+        rw [← (onAppendEntries_rel hobs (imgLog π ps) t pi pt es c).2,
+          (renNode_onAppendEntries hπ (n := observeTerm n t) ps t pi pt es c).2]
+        simp only [Examples.Raft.step, List.mem_map]
+        constructor <;> rintro ⟨a, ha, rfl⟩ <;> exact ⟨a, ha, rfl⟩
+    | appendReply t s i =>
+      have hobs : NodeRel (renNode π (observeTerm n t))
+          (observeTerm (renNode π n) t) := renNode_observeTerm t
+      have hWF_obs : NodeWF (observeTerm n t) := NodeWF_observeTerm hWF _
+      have hpeers_obs : (observeTerm n t).peers = n.peers :=
+        (observeTerm_preserves hWF _).2.2
+      have hnd_obs : (observeTerm n t).peers.Nodup := by
+        rw [hpeers_obs]; exact hnd
+      have hpeers3_obs : ∀ x ∈ (observeTerm n t).peers, x < 3 := by
+        rw [hpeers_obs]; exact hpeers3
+      have hsrc_mem_obs : ps ∈ (observeTerm n t).peers := by
+        rw [hpeers_obs]; exact hsrc_mem
+      have hWF_ren : NodeWF (renNode π n) := renNode_NodeWF hWF
+      have hWF_obsR : NodeWF (observeTerm (renNode π n) t) :=
+        NodeWF_observeTerm hWF_ren _
+      have hrel := nodeRel_trans (renNode_onAppendReply hπ hWF_obs hnd_obs hpeers3_obs
+        hsrc_mem_obs t i s).1
+        (onAppendReply_rel hobs (renNode_NodeWF hWF_obs) hWF_obsR (imgLog π ps) t i s).1
+      constructor
+      · exact hrel
+      · intro q
+        show q ∈ (onAppendReply (observeTerm (renNode π n) t) (imgLog π ps) t s i).2 ↔ _
+        rw [← (onAppendReply_rel hobs (renNode_NodeWF hWF_obs) hWF_obsR (imgLog π ps) t i s).2]
+        exact (renNode_onAppendReply hπ hWF_obs hnd_obs hpeers3_obs hsrc_mem_obs
+          t i s).2 q
+
 end Examples.RaftLogSymmetry
