@@ -432,6 +432,39 @@ commute with the step. Counterexamples are lifted to real runs and replayed;
 `fair`/`live` are refused with `canon`. Paxos: only nodes that never propose
 are interchangeable (ballots order by node id): `Examples/PaxosSymmetric.lean`.
 
+**The machines convention.** Put a model's machines in `<Model>/Machine.lean`
+beside its `Api.lean`, or one combining models in `Machines/<Name>/Machine.lean`,
+and `leanto machines check` discovers them (no hand-written entry per machine):
+
+```sh
+leanto machines check                                    # routine tier
+leanto machines check --tier extended --jobs 4           # + the extended tier, 4 at a time
+leanto machines check Placement.Machine Placement.counter
+```
+
+It prints per machine its states, transitions, time and verdict, then a summary
+that keeps the trust visible: results hold only within each machine's stated
+bounds, and which machines used a symmetry reduction (audited at run time;
+proved only where a theorem in your tree discharges `IsSymmetry`/`certifiedBy`).
+Exit codes are `leanto check`'s (0/1/3, 2 on usage errors). `leanto check
+<Module>` still runs every tagged machine in the named modules.
+
+*Tiers.* `@[leanto_machine]` is routine by default;
+`@[leanto_machine (tier := extended)]` is the slower tier, included only by
+`--tier extended` (which includes routine). *Mutants.* A broken variant is
+`@[leanto_mutant (of := deployWait) (fails := "heldDeployRestarts")]`: the run
+passes only if it **fails with exactly that property** — a bare name, or
+`"invariant:<name>"`, `"liveness:<name>"`, `"vacuous:<name>"`, `"stuck"` (no
+settled state reachable). Passing, inconclusive, or failing differently fails
+the run; an unknown `of` machine or property is an elaboration error naming it.
+*Vacuous triggers.* A liveness property whose trigger holds in no visited
+state fails (`trigger never reached: vacuous`) instead of passing silently;
+the only escape is explicit and per-property in the Lean:
+`vacuousAllowed := [("myProperty", "the reason it is intended")]` on the machine.
+`leanto.toml` holds only defaults for the command, under `[defaults]`:
+`tier = "extended"`, `jobs = 4` (jobs × each child's workers share one core
+budget, so parallel machines do not oversubscribe).
+
 To keep a per-machine result as a theorem, discharge the certificate once:
 
 ```lean
