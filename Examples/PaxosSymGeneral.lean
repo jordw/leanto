@@ -1726,3 +1726,422 @@ theorem pickValue_mapPromises {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π)
   dsimp only
   exact congrArg (fun best => match best with | some (_, v) => v | none => own)
     (hfold none l hl).symm
+
+theorem reply_mapPacket {π : List Nat} {n : Node} {dst : NodeId} {m : Msg} :
+    reply (mapNode π n) (img π dst) (mapMsg π m) =
+    (reply n dst m).map (mapPacket π) := by
+  simp [reply, mapPacket, mapNode]
+
+/-- The protocol step commutes with `mapNode π` on a well-formed node:
+the new node is the mapped new node, and the packets sent are a
+permutation of the mapped packets (broadcast order differs; the
+machine canonicalises `sent`, so this is enough after `canonPackets`). -/
+theorem step_mapNode {cfg : Cfg} {π : List Nat} (hπ : IsPerm cfg π) {j : Nat}
+    (hj : j < cfg.nodes) {n : Node} (hwf : nodeWF cfg j n) {e : Event}
+    (he : ∀ p, e = .recv p → packetWF cfg p) :
+    (step (mapNode π n) (mapProtoEv π e)).1 = mapNode π (step n e).1 ∧
+    (step (mapNode π n) (mapProtoEv π e)).2.Perm ((step n e).2.map (mapPacket π)) := by
+  obtain ⟨hid, hpeers, hbal, hprom, hacc, hpromises, hacks, hprop, hphase⟩ := hwf
+  cases e with
+  | propose v =>
+    simp only [mapProtoEv]
+    cases hch : n.chosen with
+    | some c =>
+      have h1 : step (mapNode π n) (.propose v) = (mapNode π n, []) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hch]
+      have h2 : step n (.propose v) = (n, []) := by simp [Examples.Paxos.step, hch]
+      rw [h1, h2]
+      exact ⟨rfl, List.Perm.refl _⟩
+    | none =>
+      have h1 : step (mapNode π n) (.propose v) =
+          startRound { mapNode π n with proposal := some v } := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hch]
+      have h2 : step n (.propose v) = startRound { n with proposal := some v } := by
+        simp [Examples.Paxos.step, hch]
+      rw [h1, h2, ← mapNode_proposal]
+      exact startRound_mapNode hπ
+        (show (mapNode π { n with proposal := some v }).peers = List.range cfg.nodes from hpeers)
+  | timeout =>
+    simp only [mapProtoEv]
+    cases hph : n.phase with
+    | idle =>
+      have h1 : step (mapNode π n) .timeout = (mapNode π n, []) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hph]
+      have h2 : step n .timeout = (n, []) := by simp [Examples.Paxos.step, hph]
+      rw [h1, h2]
+      exact ⟨rfl, List.Perm.refl _⟩
+    | preparing =>
+      have h1 : step (mapNode π n) .timeout = startRound (mapNode π n) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hph]
+      have h2 : step n .timeout = startRound n := by simp [Examples.Paxos.step, hph]
+      rw [h1, h2]
+      exact startRound_mapNode hπ hpeers
+    | accepting v =>
+      have h1 : step (mapNode π n) .timeout = startRound (mapNode π n) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hph]
+      have h2 : step n .timeout = startRound n := by simp [Examples.Paxos.step, hph]
+      rw [h1, h2]
+      exact startRound_mapNode hπ hpeers
+    | done =>
+      have h1 : step (mapNode π n) .timeout = (mapNode π n, []) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapNode, hph]
+      have h2 : step n .timeout = (n, []) := by simp [Examples.Paxos.step, hph]
+      rw [h1, h2]
+      exact ⟨rfl, List.Perm.refl _⟩
+  | recv p =>
+    simp only [mapProtoEv]
+    have hpWF : packetWF cfg p := he p rfl
+    obtain ⟨hpsrc, hpdst, hpmsg⟩ := hpWF
+    obtain ⟨src, dst, msg⟩ := p
+    cases msg with
+    | prepare b =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hpromised : n.promised with
+      | none =>
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.prepare b⟩)) =
+            ({ mapNode π n with promised := some b },
+              reply (mapNode π n) (img π src) (.promise b (mapAcc π n.accepted))) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onPrepare, mapNode, hpromised,
+            mapBallot_fix hπ hb]
+        have h2 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+            ({ n with promised := some b }, reply n src (.promise b n.accepted)) := by
+          simp [Examples.Paxos.step, onPrepare, hpromised]
+        rw [h1, h2]
+        refine ⟨(mapNode_promised_some (mapBallot_fix hπ hb)).symm, ?_⟩
+        simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb, mapNode,
+          List.map_cons, List.map_nil]
+        exact List.Perm.refl _
+      | some pr =>
+        have hprP : pr.node < cfg.proposers := hprom pr hpromised
+        have hltEq : (mapBallot π pr).lt (mapBallot π b) = pr.lt b := by
+          rw [mapBallot_fix hπ hprP, mapBallot_fix hπ hb]
+        by_cases hlt : pr.lt b = true
+        · have hlt' : (mapBallot π pr).lt b = true := by
+            rw [mapBallot_fix hπ hprP]
+            exact hlt
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.prepare b⟩)) =
+              ({ mapNode π n with promised := some b },
+                reply (mapNode π n) (img π src) (.promise b (mapAcc π n.accepted))) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onPrepare, mapNode, hpromised,
+              mapBallot_fix hπ hb, hlt']
+          have h2 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+              ({ n with promised := some b }, reply n src (.promise b n.accepted)) := by
+            simp [Examples.Paxos.step, onPrepare, hpromised, hlt]
+          rw [h1, h2]
+          refine ⟨(mapNode_promised_some (mapBallot_fix hπ hb)).symm, ?_⟩
+          simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb, mapNode,
+            List.map_cons, List.map_nil]
+          exact List.Perm.refl _
+        · have hltF : pr.lt b = false := by
+            cases hh : pr.lt b with
+            | false => rfl
+            | true => exact absurd hh hlt
+          have hltF' : (mapBallot π pr).lt b = false := by
+            rw [mapBallot_fix hπ hprP]
+            exact hltF
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.prepare b⟩)) =
+              (mapNode π n, reply (mapNode π n) (img π src) (.nack b (mapBallot π pr))) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onPrepare, mapNode, hpromised,
+              mapBallot_fix hπ hb, hltF']
+          have h2 : step n (.recv ⟨src, dst, Msg.prepare b⟩) =
+              (n, reply n src (.nack b pr)) := by
+            simp [Examples.Paxos.step, onPrepare, hpromised, hltF]
+          rw [h1, h2]
+          refine ⟨rfl, ?_⟩
+          simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb,
+            mapBallot_fix hπ hprP, mapNode, List.map_cons, List.map_nil]
+          exact List.Perm.refl _
+    | promise b acc =>
+      obtain ⟨hb, haccP⟩ := hpmsg
+      have hbeq : (b == mapBallot π n.ballot) = (b == n.ballot) :=
+        beq_mapBallot_eq hπ (mapBallot_fix hπ hb)
+      have hcondEq : ((mapNode π n).phase != .preparing || !(b == (mapNode π n).ballot) ||
+            (mapNode π n).promises.any (fun e => e.1 == img π src)) =
+          (n.phase != .preparing || !(b == n.ballot) ||
+            n.promises.any (fun e => e.1 == src)) := by
+        rw [show (mapNode π n).promises = n.promises.map (fun e => (img π e.1, mapAcc π e.2)) from rfl,
+          show (mapNode π n).phase = n.phase from rfl,
+          show (mapNode π n).ballot = mapBallot π n.ballot from rfl,
+          any_promises_src hπ, hbeq]
+      by_cases hc : (n.phase != .preparing || !(b == n.ballot) ||
+          n.promises.any (fun e => e.1 == src)) = true
+      · have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.promise b acc⟩)) =
+            (mapNode π n, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onPromise, mapBallot_fix hπ hb,
+            mapAcc_fix hπ haccP, hcondEq, hc]
+        have h2 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onPromise, hc]
+        rw [h1, h2]
+        exact ⟨rfl, List.Perm.refl _⟩
+      · have hcF : (n.phase != .preparing || !(b == n.ballot) ||
+            n.promises.any (fun e => e.1 == src)) = false := by
+          cases hh : (n.phase != .preparing || !(b == n.ballot) ||
+              n.promises.any (fun e => e.1 == src)) with
+          | false => rfl
+          | true => exact absurd hh hc
+        have hlenEq : (((img π src, acc) :: (mapNode π n).promises).length < quorum (mapNode π n)) = (((src, acc) :: n.promises).length < quorum n) := by
+          simp [mapNode, quorum]
+        by_cases hlen : ((src, acc) :: n.promises).length < quorum n
+        · have hlenM : (mapNode π n).promises.length + 1 < quorum (mapNode π n) := by
+            have hh : ((img π src, acc) :: (mapNode π n).promises).length < quorum (mapNode π n) := by
+              rw [hlenEq]
+              exact hlen
+            exact hh
+          have hlenO : n.promises.length + 1 < quorum n := hlen
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.promise b acc⟩)) =
+              ({ mapNode π n with promises := (img π src, acc) :: (mapNode π n).promises }, []) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onPromise, mapBallot_fix hπ hb,
+              mapAcc_fix hπ haccP, hcondEq, hcF, hlenM]
+          have h2 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) =
+              ({ n with promises := (src, acc) :: n.promises }, []) := by
+            simp [Examples.Paxos.step, onPromise, hcF, hlenO]
+          rw [h1, h2]
+          refine ⟨?_, List.Perm.refl _⟩
+          cases n
+          simp [mapNode, mapAcc_fix hπ haccP]
+        · have hpick : pickValue ((mapNode π n).proposal.getD "")
+              ((img π src, acc) :: (mapNode π n).promises) =
+              pickValue (n.proposal.getD "") ((src, acc) :: n.promises) := by
+            have h1 : ((img π src, acc) :: (mapNode π n).promises) =
+                ((src, acc) :: n.promises).map (fun e => (img π e.1, mapAcc π e.2)) := by
+              simp [mapNode, mapAcc_fix hπ haccP]
+            rw [h1]
+            exact pickValue_mapPromises hπ (fun e he => by
+              cases List.mem_cons.1 he with
+              | inl hh =>
+                subst hh
+                exact haccP
+              | inr hh => exact (hpromises e hh).2) _
+          have hlenM : ¬ (mapNode π n).promises.length + 1 < quorum (mapNode π n) := by
+            intro hh
+            apply hlen
+            rw [← hlenEq]
+            exact hh
+          have hlenO : ¬ n.promises.length + 1 < quorum n := hlen
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.promise b acc⟩)) = ({ mapNode π n with promises := (img π src, acc) :: (mapNode π n).promises, phase := .accepting (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)) }, broadcast (mapNode π n) (.accept b (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)))) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onPromise, mapBallot_fix hπ hb,
+              mapAcc_fix hπ haccP, hcondEq, hcF, hlenM, hpick]
+          have h2 : step n (.recv ⟨src, dst, Msg.promise b acc⟩) = ({ n with promises := (src, acc) :: n.promises, phase := .accepting (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)) }, broadcast n (.accept b (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)))) := by
+            simp [Examples.Paxos.step, onPromise, hcF, hlenO]
+          rw [h1, h2]
+          refine ⟨?_, ?_⟩
+          · cases n
+            simp [mapNode, mapAcc_fix hπ haccP]
+          · dsimp only
+            conv =>
+              lhs
+              rw [show Msg.accept b (pickValue (n.proposal.getD "") ((src, acc) :: n.promises)) = mapMsg π (.accept b (pickValue (n.proposal.getD "") ((src, acc) :: n.promises))) from by simp [mapMsg, mapBallot_fix hπ hb]]
+            exact broadcast_mapNode_perm hπ hpeers _
+    | nack b pr =>
+      obtain ⟨hb, hprP⟩ := hpmsg
+      have hbeq : (b == mapBallot π n.ballot) = (b == n.ballot) :=
+        beq_mapBallot_eq hπ (mapBallot_fix hπ hb)
+      by_cases hbEq : (b == n.ballot) = true
+      · have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.nack b pr⟩)) =
+            ({ mapNode π n with maxRound := max n.maxRound pr.round }, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onNack, mapBallot_fix hπ hb,
+            mapBallot_fix hπ hprP, hbeq, hbEq, mapNode]
+        have h2 : step n (.recv ⟨src, dst, Msg.nack b pr⟩) =
+            ({ n with maxRound := max n.maxRound pr.round }, []) := by
+          simp [Examples.Paxos.step, onNack, hbEq]
+        rw [h1, h2]
+        refine ⟨(mapNode_maxRound).symm, List.Perm.refl _⟩
+      · have hbEqF : (b == n.ballot) = false := by
+          cases hh : (b == n.ballot) with
+          | false => rfl
+          | true => exact absurd hh hbEq
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.nack b pr⟩)) =
+            (mapNode π n, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onNack, mapBallot_fix hπ hb, hbeq, hbEqF]
+        have h2 : step n (.recv ⟨src, dst, Msg.nack b pr⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onNack, hbEqF]
+        rw [h1, h2]
+        exact ⟨rfl, List.Perm.refl _⟩
+    | accept b v =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hpromised : n.promised with
+      | none =>
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accept b v⟩)) =
+            ({ mapNode π n with promised := some b, accepted := some (b, v) },
+              reply (mapNode π n) (img π src) (.accepted b)) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onAccept, mapNode, hpromised,
+            mapBallot_fix hπ hb]
+        have h2 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+            ({ n with promised := some b, accepted := some (b, v) },
+              reply n src (.accepted b)) := by
+          simp [Examples.Paxos.step, onAccept, hpromised]
+        rw [h1, h2]
+        refine ⟨(mapNode_accepted_some (mapBallot_fix hπ hb)).symm, ?_⟩
+        simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb, mapNode,
+          List.map_cons, List.map_nil]
+        exact List.Perm.refl _
+      | some pr =>
+        have hprP : pr.node < cfg.proposers := hprom pr hpromised
+        have hleEq : (mapBallot π pr).le (mapBallot π b) = pr.le b := by
+          rw [mapBallot_fix hπ hprP, mapBallot_fix hπ hb]
+        by_cases hok : pr.le b = true
+        · have hok' : (mapBallot π pr).le b = true := by
+            rw [mapBallot_fix hπ hprP]
+            exact hok
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accept b v⟩)) =
+              ({ mapNode π n with promised := some b, accepted := some (b, v) },
+                reply (mapNode π n) (img π src) (.accepted b)) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onAccept, mapNode, hpromised,
+              mapBallot_fix hπ hb, hok']
+          have h2 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+              ({ n with promised := some b, accepted := some (b, v) },
+                reply n src (.accepted b)) := by
+            simp [Examples.Paxos.step, onAccept, hpromised, hok]
+          rw [h1, h2]
+          refine ⟨(mapNode_accepted_some (mapBallot_fix hπ hb)).symm, ?_⟩
+          simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb, mapNode,
+            List.map_cons, List.map_nil]
+          exact List.Perm.refl _
+        · have hokF : pr.le b = false := by
+            cases hh : pr.le b with
+            | false => rfl
+            | true => exact absurd hh hok
+          have hokF' : (mapBallot π pr).le b = false := by
+            rw [mapBallot_fix hπ hprP]
+            exact hokF
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accept b v⟩)) =
+              (mapNode π n, reply (mapNode π n) (img π src) (.nack b (mapBallot π pr))) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, onAccept, mapNode, hpromised,
+              mapBallot_fix hπ hb, hokF']
+          have h2 : step n (.recv ⟨src, dst, Msg.accept b v⟩) =
+              (n, reply n src (.nack b pr)) := by
+            simp [Examples.Paxos.step, onAccept, hpromised, hokF]
+          rw [h1, h2]
+          refine ⟨rfl, ?_⟩
+          simp only [reply, mapPacket, mapMsg, mapBallot_fix hπ hb,
+            mapBallot_fix hπ hprP, mapNode, List.map_cons, List.map_nil]
+          exact List.Perm.refl _
+    | accepted b =>
+      have hb : b.node < cfg.proposers := hpmsg
+      cases hph : n.phase with
+      | accepting v =>
+        have hphM : (mapNode π n).phase = .accepting v := hph
+        have hbeq : (b == mapBallot π n.ballot) = (b == n.ballot) :=
+          beq_mapBallot_eq hπ (mapBallot_fix hπ hb)
+        have hcondEq : (!(b == (mapNode π n).ballot) ||
+              (mapNode π n).acks.contains (img π src)) =
+            (!(b == n.ballot) || n.acks.contains src) := by
+          rw [show (mapNode π n).acks = n.acks.map (img π) from rfl,
+            show (mapNode π n).ballot = mapBallot π n.ballot from rfl,
+            contains_map_img hπ, hbeq]
+        by_cases hc : (!(b == n.ballot) || n.acks.contains src) = true
+        · have hcN : ¬b = n.ballot ∨ src ∈ n.acks := by
+            simpa [beq_iff_eq, List.contains_iff_mem] using hc
+          have hcMN : ¬b = (mapNode π n).ballot ∨ img π src ∈ (mapNode π n).acks := by
+            cases hcN with
+            | inl hh =>
+              refine Or.inl (fun hb2 => hh (mapBallot_injective hπ (by
+                rw [mapBallot_fix hπ hb]
+                exact hb2)))
+            | inr hh => exact Or.inr (List.mem_map.2 ⟨src, hh, rfl⟩)
+          have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+              (mapNode π n, []) := by
+            simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, mapBallot_fix hπ hb,
+              hcondEq, hcMN, hphM]
+          have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+            simp [Examples.Paxos.step, onAccepted, hcN, hph]
+          rw [h1, h2]
+          exact ⟨rfl, List.Perm.refl _⟩
+        · have hcF : (!(b == n.ballot) || n.acks.contains src) = false := by
+            cases hh : (!(b == n.ballot) || n.acks.contains src) with
+            | false => rfl
+            | true => exact absurd hh hc
+          have hcFN : b = n.ballot ∧ src ∉ n.acks := by
+            constructor
+            · by_cases hbne : b = n.ballot
+              · exact hbne
+              · exfalso
+                apply hc
+                simp [beq_iff_eq, List.contains_iff_mem, hbne]
+            · intro hsrc
+              apply hc
+              simp [beq_iff_eq, List.contains_iff_mem, hsrc]
+          have hcFN' : ¬(¬b = n.ballot ∨ src ∈ n.acks) := by simp [hcFN.1, hcFN.2]
+          have hcFM' : ¬(¬b = (mapNode π n).ballot ∨ img π src ∈ (mapNode π n).acks) := by
+            intro hcond
+            cases hcond with
+            | inl hh =>
+              apply hh
+              show b = mapBallot π n.ballot
+              rw [← hcFN.1, mapBallot_fix hπ hb]
+            | inr hh =>
+              obtain ⟨a, ha, haa⟩ := List.mem_map.1 hh
+              exact hcFN.2 ((img_injective hπ haa) ▸ ha)
+          have hlenEq : (((img π src) :: (mapNode π n).acks).length < quorum (mapNode π n)) = ((src :: n.acks).length < quorum n) := by
+            simp [mapNode, quorum]
+          by_cases hlen : (src :: n.acks).length < quorum n
+          · have hlenM : (mapNode π n).acks.length + 1 < quorum (mapNode π n) := by
+              have hh : ((img π src) :: (mapNode π n).acks).length < quorum (mapNode π n) := by
+                rw [hlenEq]
+                exact hlen
+              exact hh
+            have hlenO : n.acks.length + 1 < quorum n := hlen
+            have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+                ({ mapNode π n with acks := (img π src) :: (mapNode π n).acks }, []) := by
+              simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, mapBallot_fix hπ hb,
+                hcondEq, hcF, hcFM', hphM, hlenM]
+            have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) =
+                ({ n with acks := src :: n.acks }, []) := by
+              simp [Examples.Paxos.step, onAccepted, hcF, hcFN', hph, hlenO]
+            rw [h1, h2]
+            refine ⟨(mapNode_acks_cons).symm, List.Perm.refl _⟩
+          · have hlenM : ¬ (mapNode π n).acks.length + 1 < quorum (mapNode π n) := by
+              intro hh
+              apply hlen
+              rw [← hlenEq]
+              exact hh
+            have hlenO : ¬ n.acks.length + 1 < quorum n := hlen
+            have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+                ({ mapNode π n with acks := (img π src) :: (mapNode π n).acks, phase := .done, chosen := some v }, broadcast (mapNode π n) (.decided v)) := by
+              simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, mapBallot_fix hπ hb,
+                hcondEq, hcF, hcFM', hphM, hlenM]
+            have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) =
+                ({ n with acks := src :: n.acks, phase := .done, chosen := some v }, broadcast n (.decided v)) := by
+              simp [Examples.Paxos.step, onAccepted, hcF, hcFN', hph, hlenO]
+            rw [h1, h2]
+            refine ⟨?_, ?_⟩
+            · cases n
+              simp [mapNode]
+            · rw [show Msg.decided v = mapMsg π (.decided v) from rfl]
+              exact broadcast_mapNode_perm hπ hpeers _
+      | idle =>
+        have hphM : (mapNode π n).phase = .idle := hph
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+            (mapNode π n, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, hphM]
+        have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1, h2]
+        exact ⟨rfl, List.Perm.refl _⟩
+      | preparing =>
+        have hphM : (mapNode π n).phase = .preparing := hph
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+            (mapNode π n, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, hphM]
+        have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1, h2]
+        exact ⟨rfl, List.Perm.refl _⟩
+      | done =>
+        have hphM : (mapNode π n).phase = .done := hph
+        have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.accepted b⟩)) =
+            (mapNode π n, []) := by
+          simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, onAccepted, hphM]
+        have h2 : step n (.recv ⟨src, dst, Msg.accepted b⟩) = (n, []) := by
+          simp [Examples.Paxos.step, onAccepted, hph]
+        rw [h1, h2]
+        exact ⟨rfl, List.Perm.refl _⟩
+    | decided v =>
+      have h1 : step (mapNode π n) (.recv (mapPacket π ⟨src, dst, Msg.decided v⟩)) =
+          ({ mapNode π n with chosen := some v, phase := .done }, []) := by
+        simp [Examples.Paxos.step, mapProtoEv, mapPacket, mapMsg, mapNode, mapMsg]
+      have h2 : step n (.recv ⟨src, dst, Msg.decided v⟩) =
+          ({ n with chosen := some v, phase := .done }, []) := by
+        simp [Examples.Paxos.step]
+      rw [h1, h2]
+      exact ⟨(mapNode_chosen_done).symm, List.Perm.refl _⟩
