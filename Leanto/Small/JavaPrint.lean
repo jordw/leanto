@@ -206,16 +206,16 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let r := call (paren 12 fs ++ ".apply") (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1)
     -- what the host returned is checked here, as what it is given is checked where it comes in
     let bad : Option (String × String) := match ft.uncurry.2 with
-      | .nat => some ("Rt.badNat(v)", "a number, not negative")
-      | .int => some ("v == null", "a number")
-      | .str => some ("Rt.badString(v)", "a string without half surrogate pairs")
-      | .char => some ("Rt.badChar(v)", "a character")
-      | .u 64 => some ("v == null", "a long")
-      | .u w => some (s!"v == null || (v & ~{2 ^ w - 1}L) != 0", s!"a number of {w} bits, not negative")
-      | .data "Bool" => some ("v == null", "a boolean")
+      | .nat => some ("Rt.badNat(hv)", "a number, not negative")
+      | .int => some ("hv == null", "a number")
+      | .str => some ("Rt.badString(hv)", "a string without half surrogate pairs")
+      | .char => some ("Rt.badChar(hv)", "a character")
+      | .u 64 => some ("hv == null", "a long")
+      | .u w => some (s!"hv == null || (hv & ~{2 ^ w - 1}L) != 0", s!"a number of {w} bits, not negative")
+      | .data "Bool" => some ("hv == null", "a boolean")
       | _ => none
     match bad with
-    | some (b, w) => return (call "Rt.hostResult" [r, s!"v -> {b}", quote w], 12)
+    | some (b, w) => return (call "Rt.hostResult" [r, s!"hv -> {b}", quote w], 12)
     | none => return (r, 12)
   | .prim o es => op c whole o es
 
