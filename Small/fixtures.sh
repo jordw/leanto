@@ -116,6 +116,10 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen Small.Fixtures.R
 fi
 grep -q "RefusedCallbacks.stored: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
 grep -q "RefusedCallbacks.storedOpt: no encoding for" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
+for fn in listArg listRes arrayArg mapRes setArg structArg; do
+  grep -q "RefusedCallbacks.$fn: .*a callback's arguments and result must be numbers, characters, strings or booleans" "$out/refused-callbacks.log" || { echo "refused-callbacks: $fn"; cat "$out/refused-callbacks.log"; exit 1; }
+done
+grep -q "RefusedCallbacks.returned: " "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
 grep -q "applies it to only some of its arguments: a callback may only be called on all of its arguments" "$out/refused-callbacks.log" || { cat "$out/refused-callbacks.log"; exit 1; }
 # recursion where the function argument changes between calls has no finite
 # specialisation: refused, by name, rather than specialised forever
