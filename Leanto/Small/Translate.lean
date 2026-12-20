@@ -1172,7 +1172,12 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     | some a => return !(← whnf (← inferType a)).isForall
     | none => return true
   let outer := (← get).stack.map (·.2.2.1)
-  let funHints ← st.toList.filterMapM fun a => do
+  -- Library copies keep the names they have always had (README shows
+  -- `subtotal_foldl` verbatim); only a user's own helper is named for the
+  -- known function it was specialised to.
+  let libraryFn := ["Init.", "Std.", "Leanto.", "List.", "Array.", "String.", "Nat.", "Int.",
+    "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
+  let funHints ← if libraryFn then pure [] else st.toList.filterMapM fun a => do
     match a with
     | some a => if ← funTy a then return some ("_".intercalate (List.take 3 (funParts a).eraseDups)) else return none
     | none => return none
