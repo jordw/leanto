@@ -3,8 +3,11 @@
 # leanto
 
 **Verified compilation from Lean to TypeScript, Rust, Python, Ruby, Java
-and Go.** Write a rule once in [Lean](https://lean-lang.org), prove it, and
-call it from any of them. For each function leanto generates, it also builds
+and Go.** Write your code in [Lean](https://lean-lang.org), prove it or
+model-check it, and call it from any of them. The code you verify is the
+code you compile.
+
+For each function leanto generates, it also builds
 a proof, checked by Lean, that the generated code computes the same result
 as the Lean definition.
 
