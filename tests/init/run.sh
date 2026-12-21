@@ -105,7 +105,7 @@ grep -q '"test": "node --test"' "$h/package.json" || fail "package.json lost its
 grep -q '^src/logic/\*\* linguist-generated$' "$h/.gitattributes" || fail ".gitattributes"
 grep -q 'run: npm run logic:gen' "$h/.github/workflows/logic.yml" || fail "the CI workflow"
 grep -q 'leanto:begin' "$h/AGENTS.md" && grep -q 'leanto:begin' "$h/CLAUDE.md" || fail "the agents block"
-grep -q 'specs proved' "$t/ts.out" || grep -q 'proved' "$t/ts.out" || { cat "$t/ts.out"; fail "leanto check did not run"; }
+grep -qE 'specs proved|functions proved|build, check, gen ok' "$t/ts.out" || { cat "$t/ts.out"; fail "leanto check did not run"; }
 rendered "$h"
 grep -q '^init.sh: running lake exe leanto init in logic/' "$t/ts.out" || { cat "$t/ts.out"; fail "init.sh did not run leanto init"; }
 # the checkout is beside the project's lakefile's directory: a relative path, no warning

@@ -233,7 +233,7 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
       | none | some .file => IO.FS.rename src file
       | some _ => throw <| IO.userError <|
           s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
-      IO.println s!"wrote {file}"
+      if (← IO.getEnv "LEANTO_VERBOSE").isSome && (← IO.getEnv "LEANTO_VERBOSE") != some "0" then IO.println s!"wrote {file}"
     for p in old do
       if p.isEmpty || paths.contains p || others.any (·.1 == p) then continue
       try
@@ -242,7 +242,7 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) (owner :
         | none => pure ()
         | some .file =>
           IO.FS.removeFile file
-          IO.println s!"removed {file}"
+          if (← IO.getEnv "LEANTO_VERBOSE").isSome && (← IO.getEnv "LEANTO_VERBOSE") != some "0" then IO.println s!"removed {file}"
         | some _ => throw <| IO.userError s!"{file}: not a regular file (a symlink or a directory)"
       catch e => IO.eprintln s!"leanto: not removed: {e}"
     match ← entryType? manifest with

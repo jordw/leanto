@@ -1131,7 +1131,7 @@ def moduleText (st : St) (roots : List Name) : MetaM (String × List (String × 
       | _, _ => none
     -- with a twin: how each argument is passed (a top-level array as a vector, owned when the
     -- core consumes it, else a slice; anything else as the twin takes it)
-    let twinPass : Option (List String) := twin.map fun (_, twOwn, twTs, _) =>
+    let twinPass : Option (List String) := twin.map fun (_, _twOwn, twTs, _) =>
       (List.range twTs.length).map fun i =>
         let tw := twTs[i]!
         match tw with

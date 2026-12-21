@@ -625,9 +625,9 @@ def mirrorConvDeclRb (st : St) (all : List Ty) (mirrors : List String) (l : Stri
 def mirrorConvDeclsRb (st : St) (all : List Ty) (mirrors : List String) : List String :=
   mirrors.flatMap (mirrorConvDeclRb st all mirrors)
 
-def mirrorDeclRb (st : St) (ti : TyInfo) : List String :=
+def mirrorDeclRb (_st : St) (ti : TyInfo) : List String :=
   let nm := shortRbB ti.label
-  let plainBody (n : String) (fs : List String) (more : List String) : List String :=
+  let plainBody (_nm : String) (fs : List String) (more : List String) : List String :=
     if fs.isEmpty then more
     else more ++ [s!"attr_reader {", ".intercalate (fs.map (":" ++ ·))}"] ++
       [s!"def initialize({", ".intercalate fs})"] ++ inner (fs.map fun f => s!"@{f} = {f}") ++ ["end"]

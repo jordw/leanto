@@ -470,7 +470,7 @@ def nullableTyB (t : Ty) : Bool :=
   | .data l => ["Option", "List", "Map"].contains (headOfB l)
   | _ => false
 
-partial def mentionsListB (st : St) (all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
+partial def mentionsListB (st : St) (_all : List Ty) (mirrors : List String) (t : Ty) : Bool :=
   let rec go (seen : List String) (t : Ty) : Bool :=
     match t with
     | .arr α => go seen α
@@ -566,7 +566,7 @@ partial def hostTyStrB (st : St) (all : List Ty) (mirrors : List String) (t : Ty
   | _ => coreTyStrB st all mirrors t
 
 def convKeyB (t : Ty) : String :=
-  "__" ++ (t.key.toList.map fun c => if c.isAlpha || c.isDigit then c else '_').asString
+  "__" ++ String.ofList (t.key.toList.map fun c => if c.isAlpha || c.isDigit then c else '_')
 
 partial def toCoreEB (st : St) (all : List Ty) (mirrors : List String) (t : Ty) (v : String) : String :=
   match t with

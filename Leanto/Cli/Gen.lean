@@ -1073,7 +1073,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         allBuilds := allBuilds ++ [b]
         todo := todo ++ b.subs
   for b in allBuilds do
-    for ((t, out), r) in targets.zip b.results do
+    for ((_t, out), r) in targets.zip b.results do
       match r.2.1.head? with
       | none => pure ()
       | some (path, text) =>
@@ -1148,7 +1148,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   | .ok (c, store) =>
     if hit.isSome then
       for w in c.warnings do IO.eprintln w
-      progress "proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
+      IO.eprintln "leanto: proved before on these exact inputs (the gen cache, .lake/leanto-gen-cache); writing that"
     if let (some "store", some f) := (store, file) then
       try
         IO.FS.createDirAll dir

@@ -388,12 +388,16 @@ build:
 - A TypeScript project gets `npm run logic:gen`, `logic:gen-dev`,
   `logic:check` and `logic:eval`, generating into `src/logic/`. Other
   languages get the same commands through `bin/logic`.
-- `logic:gen` builds the code, the approved specifications in
-  `logic/Specs/` and their proofs, and lists the proved specifications in
-  the generated comments. `logic:gen-dev` skips the specifications, for
-  when a proof is being repaired; don't commit its output as final.
-- Proposed specifications go in `logic/proposals/`. They are proved
-  there, and approved when a person moves them into `Specs/`.
+- `logic:gen` builds each model in `logic/<Name>/` (`Api.lean`,
+  `Spec.lean`, `Proof.lean`), checks every proof, and lists the proved
+  specifications in the generated comments. `logic:gen-dev` skips the
+  specifications, for when a proof is being repaired; don't commit its
+  output as final. (A project set up before the model convention keeps
+  its `logic/Specs/` layout and the same commands.)
+- In that older layout, proposed specifications go in
+  `logic/proposals/`: they are proved there, and approved when a person
+  moves them into `Specs/`. A model-convention project keeps each
+  model's specs in its `Spec.lean`, proved in its `Proof.lean`.
 - It installs a skill for coding agents at `.agents/skills/leanto/SKILL.md`
   (mirrored for Claude) and a short block in `AGENTS.md`/`CLAUDE.md`
   pointing to it.
