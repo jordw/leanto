@@ -36,7 +36,7 @@ deriving instance Leanto.EncodeJson for LineItem   -- or `deriving Leanto.Encode
   so equal maps give equal text. (Generated code represents `HashSet α` and
   `HashMap α Unit` alike and encodes both as a set: in Lean, use `HashSet`.)
 
-This is what the TS codecs are tested against (tests/vectors/Codecs.lean).
+This is what the TS codecs are tested against (tests/fixtures/small/JsonTest.lean).
 -/
 
 namespace Leanto

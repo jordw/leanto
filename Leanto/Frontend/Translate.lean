@@ -755,7 +755,7 @@ def fresh (n : Name) : M String := do
   return x
 
 /-- A function's own name: after its type's, when it belongs to one. (`Leanto.Core.Loop`
-functions keep their `Loop_` names: as `Leanto.Small.Loop` they sat under the JS
+functions keep their `Loop_` names: as `Leanto.Core.Loop` they sat under the JS
 `Loop` inductive's name, so this branch named them.) -/
 def own (env : Environment) (lower : String → String) (f : Name) : String :=
   match f with

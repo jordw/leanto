@@ -158,13 +158,13 @@ hash-map version, equal to the list version the theorem is about:
 ## Prototype (this branch)
 
 `Machine.fair`/`live` (default empty), `liveLasso`, `checkLasso`, `checkLive`,
-run by `check` after the safety and settled checks. `Fixtures/MachineMutex.lean`
+run by `check` after the safety and settled checks. `tests/fixtures/machine/MachineMutex.lean`
 (turn mutex: no fairness fails, WF of both `go`s passes, WF of `go0` alone
 fails with `go0` disabled on the cycle); `tests/machine/live.sh` compares
 `leanto check` with Lean's own output; in `tests/lanes/checks.sh`.
-`Fixtures/MachineMutexCert.lean` proves the pass. Strong fairness:
-`Fixtures/MachineStrong.lean` (families enabled only intermittently: WF
-fails, SF holds), `Fixtures/MachineStrongCert.lean`, `tests/machine/strong.sh`.
+`tests/fixtures/machine/MachineMutexCert.lean` proves the pass. Strong fairness:
+`tests/fixtures/machine/MachineStrong.lean` (families enabled only intermittently: WF
+fails, SF holds), `tests/fixtures/machine/MachineStrongCert.lean`, `tests/machine/strong.sh`.
 
 ## Open questions for the owner
 
