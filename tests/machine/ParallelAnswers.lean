@@ -32,7 +32,7 @@ def cmpBfs {σ ι : Type} [BEq σ] [BEq ι] [Hashable σ] (name : String)
   let r := m.bfs
   IO.println s!"bfs {name}: eq={resultEq r m.bfsPar} states={r.visitedList.length} transitions={r.transitions} failed={r.failure.isSome}"
 
-def cmpAudit {σ ι : Type} [BEq σ] [Hashable σ] [EncodeJson ι] (name : String)
+def cmpAudit {σ ι : Type} [BEq σ] [BEq ι] [Hashable σ] (name : String)
     (m : Machine σ ι) (c : σ → σ) : IO Unit := do
   let q := m.quotientBy c
   let visited := q.bfs.visitedList
