@@ -88,18 +88,29 @@ that the workflows parse, and `bin/bump-version --check`.
 
 **Long checks go in [`verify.yml`](.github/workflows/verify.yml)**, which runs on
 every push to main and release-* branches, nightly, and by hand
-(`gh workflow run verify.yml -f what=suite`), never on the push path. Each run
-is the full suite as CI jobs (a build job, then one job per lane), with every
-proof checked. A red run on main is fixed with a new commit. Weekly: the release rehearsal (job `release`, `what=release`: the
-`bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
-runner, checking what it packs; it publishes nothing) and the latest
-published release installed from its real tag (job `release-tags`,
-`what=release-tags`, or with `version`: `bin/verify-release`). Every job and
-every step that waits on the network has a timeout, and `bin/test` stops a
-lane that runs past `LEANTO_LANE_TIMEOUT` (default 30 minutes), so a hang
-fails with its lane and step named. A new check that takes more than a few
-seconds belongs in a lane, which runs locally and in `verify.yml`, not in
-`test.yml`.
+(`gh workflow run verify.yml -f what=suite`), never on the push path. It is
+the full suite with every proof checked, and it re-checks only what a push
+changed: each lane's green result is cached under the lane's key
+(`bin/keys cikey <lane>`: every file the lane reads, comments and unread
+prose aside, and the kernel-check mode), so a lane whose inputs are unchanged
+passes in seconds, naming the run that checked them, and a build tree cached
+for the same sources is not rebuilt. A result is saved only when the lane
+passed. A push to main is never cancelled by the next, so every one gets a
+verdict; a red run on main is fixed with a new commit. If you add a lane,
+add it to the plan job's `LANES` (`tests/workflows/check_verify_lanes.py`,
+in `test.yml`, fails until you do) and, if it reads a file no other lane
+does, to `own` in `bin/keys`. Weekly (Sundays, or `what=all` / `what=fresh`)
+the suite runs from scratch, ignoring every cache, which catches a key that
+misses an input; with it the release rehearsal (job `release`,
+`what=release`: the `bin/release` step of [docs/releasing.md](docs/releasing.md)
+on a fresh runner, checking what it packs; it publishes nothing), the fuzz
+run, and the latest published release installed from its real tag (job
+`release-tags`, `what=release-tags`, or with `version`: `bin/verify-release`).
+Every job and every step that waits on the network has a timeout, and
+`bin/test` stops a lane that runs past `LEANTO_LANE_TIMEOUT` (default 30
+minutes), so a hang fails with its lane and step named. A new check that takes
+more than a few seconds belongs in a lane, which runs locally and in
+`verify.yml`, not in `test.yml`.
 
 **Releases** are tag-driven: `release.yml` builds the standalone
 binaries (`bin/release`), publishes them with `SHA256SUMS` only after
@@ -126,7 +137,9 @@ the end of its log and the log's path.
   `tsc` against the generated code; every built page's scripts parse and run
   against a stub DOM; README.md's Cart example is what leanto writes). In
   `verify.yml` it uploads the generated tree as the `gen` artifact that
-  `pages.yml` builds the site from, on a `verify.yml` run on `main`.
+  `pages.yml` builds the site from, on a `verify.yml` run on `main` (a run
+  that reuses the site lane uploads none; `pages.yml` takes the newest run
+  that has one, and the site's inputs are the same).
 - `bin/test --lang rb,py` runs build and those lanes; `--lang build` runs
   build alone.
 - `bin/test --update` rewrites the committed expectations (`tests/explore/*.txt`

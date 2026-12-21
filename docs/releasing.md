@@ -48,8 +48,8 @@ the merge; pushing `main` runs the suite on it.
 1. **Start from a green main.** `git status` clean, and the latest `verify.yml`
    run on `main`'s last push is green (that run is the proof suite). Optionally
    rehearse in CI:
-   `gh workflow run verify.yml -f what=all` (the suite as CI jobs, and
-   `bin/release` without a tag).
+   `gh workflow run verify.yml -f what=all` (the suite as CI jobs, from
+   scratch with no cached result, and `bin/release` without a tag).
 2. **Bump.** `bin/bump-version --check "$V"` lists what it would change and
    fails if a place naming the old version is missed; `bin/bump-version "$V"`
    rewrites `lakefile.toml`, `Leanto/Host.lean` (`leanto --version`), the
