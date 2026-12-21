@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # `leanto check` prints byte-identical output (modulo the elapsed time) at
 # LEANTO_THREADS=1, 3 and the default worker count, compiled and in the
-# interpreter, on the Raft and Paxos machines, a machine with a violated
-# invariant (a trace) and the symmetric Paxos with mutants. Nothing expected
+# interpreter, on the Raft and Paxos machines (Examples.PaxosSymmetric is left out: about ten minutes a run), a machine with a violated
+# invariant (a trace), a mutex and a symmetric machine. Nothing expected
 # is typed here: runs are diffed against each other:
 #   bash tests/machine/determinism.sh
 set -uo pipefail
@@ -10,7 +10,7 @@ export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-determinism.XXXXX
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-determinism.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
-mods="Examples.RaftMachine Examples.RaftLogMachine Examples.PaxosMachine Examples.PaxosSymmetric tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym"
+mods="${MODS:-Examples.RaftMachine Examples.RaftLogMachine Examples.PaxosMachine tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym}"
 dev_build $mods
 for mod in $mods; do
   ref=""
