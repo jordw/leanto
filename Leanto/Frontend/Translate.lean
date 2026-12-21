@@ -61,6 +61,8 @@ partial def norm (e : Expr) : Expr :=
   if f.isMData then norm (mkAppN f.consumeMData e.getAppArgs)
   -- a local function (`do` makes them), a condition or a slice is written where it is used
   else if e.isLet && (e.letType!.isForall || e.letType!.isSort || e.letType!.isConstOf ``String.Slice) then norm (e.letBody!.instantiate1 e.letValue!)
+  -- a `let` of a host call that its body never reads: Lean's compiler drops it, so the host is not called
+  else if e.isLet && !e.letBody!.hasLooseBVar 0 && hasHostCall e.letValue! then norm (e.letBody!.lowerLooseBVars 1 1)
   else if f.isLambda && e.isApp then (match betaLet? e with | some l => l | none => norm e.headBeta) else e
 
 /-- `e` with every non-recursive `let` of function type (not a Prop) substituted
@@ -1068,6 +1070,9 @@ partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (result
     let selfApps := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).filter (fun e => e.getAppArgs.size == all.size)
     let badSelf := (collectAppsB (fun e => e.isApp && e.getAppFn.constName? == some f) consBody).any (fun e => e.getAppArgs.size != all.size && selfApps.all (fun s => (collectAppsB (· == e) s).isEmpty))
     if badSelf || selfApps.isEmpty || selfApps.any (· != selfApps[0]!) then return none
+    -- a foldr runs its step from the last element to the first, and a recursion runs it from the first: a call
+    -- of a host function in the step would be made in the reverse order (and Lean's order is the recursion's)
+    if hasHostCall consBody then return none
     let S := selfApps[0]!
     let sargs := S.getAppArgs
     unless sargs[li]!.isFVar && sargs[li]!.fvarId! == xsF.fvarId! do return none
@@ -1289,7 +1294,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
       "Leanto.Core.AsOp", "Leanto.Core.Json", "Small.Test", "Small.JsonTest",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
     if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
-      throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
+      throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements{if hasHostCall rhs then "; and a loop from the last element would call a function passed in as a parameter in another order than Lean's" else ""}): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
     let eqnFinal ← match eqnOverride with
       | some e => pure e
       | none => mkLambdaFVars (caps ++ ys) thm
