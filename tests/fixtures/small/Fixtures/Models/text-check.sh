@@ -17,7 +17,7 @@ for f in "$gen/${pre}ts/tests/fixtures/small/Fixtures/Models/A/Api.ts" "$gen/${p
   grep -q '" (DecisionCore, total)"' "$f" || fail "$f: the string \" (DecisionCore, total)\" was rewritten"
 done
 rbs="$gen/${pre}rb/sig/tests/fixtures/small/fixtures/models/a/api.rbs"
-grep -q 'def self.score: (::Small::Fixtures::Models::B::Api::Decision)' "$rbs" || fail "$rbs: score's parameter is not B's Decision"
+grep -q 'def self.score: (::Tests::Fixtures::Small::Fixtures::Models::B::Api::Decision)' "$rbs" || fail "$rbs: score's parameter is not B's Decision"
 grep -q 'A::Api::Decision\|A::Api::::' "$rbs" && fail "$rbs: a type of B is named under A's namespace"
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.C.Install) || exit 1
 log="$(mktemp)"
