@@ -454,18 +454,73 @@ unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.S
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
   return some (env, r)
 
-/-- The longest prefix of `n` that is a built module on the search
-path, if any: where a declaration named by a machine's
-`provedSymmetry` would live, even when its module was not named on
-the command line (the symmetry proof often sits in a module that
-imports the machine's). -/
-unsafe def findProofModule (n : Name) : IO (Option Name) := do
-  let mut cur := n
+/-- Whether built module `m` imports, directly or through other modules not
+already in `env`, one of `mods`: the environment's own module index prunes
+the walk (a module `env` already imported cannot import `mods`, which come
+later). A module of the same name from an older layout does not: it imports
+the old modules. -/
+unsafe def importsAny (env : Environment) (mods : Array Name) (m : Name) : IO Bool := do
+  let known := env.header.moduleNames
+  let mut seen : NameSet := {}
+  let mut stack : Array Name := #[m]
+  while let some x := stack.back? do
+    stack := stack.pop
+    if seen.contains x then continue
+    seen := seen.insert x
+    if x != m && mods.contains x then return true
+    if x != m && known.contains x then continue
+    -- the region stays mapped: the names read from it are used below
+    let (data, _) ← readModuleData (← findOLean x)
+    stack := stack ++ data.imports.map (·.module)
+  return false
+
+/-- Where the declaration `proof`, named by a machine's `provedSymmetry` and
+not in `env` (the import of `mods`), lives: a built module that imports one
+of `mods`, never one chosen by the name alone. The candidates are the
+built modules named by prefixes of `proof` (the symmetry proof usually sits
+in a module that imports the machine's, named after it); a candidate that
+does not import any of `mods` (a stale build output of an earlier module
+layout, say) is never imported, and if no candidate qualifies the result
+says why, so the machine is refused with that reason. `.ok none`: no
+module of that name is built at all. -/
+unsafe def findProofModule (env : Environment) (mods : Array Name) (proof : Name) :
+    IO (Except String (Option Name)) := do
+  let mut cur := proof
+  let mut stale : Array String := #[]
   while !cur.isAnonymous do
     let sp ← searchPathRef.get
-    if (← sp.findModuleWithExt "olean" cur).isSome then return some cur
+    if let some path ← sp.findModuleWithExt "olean" cur then
+      if mods.contains cur then pure ()
+      else if ← importsAny env mods cur then return .ok (some cur)
+      else stale := stale.push s!"{cur} ({path}) does not import {", ".intercalate (mods.toList.map toString)}"
     cur := cur.getPrefix
-  return none
+  if stale.isEmpty then return .ok none
+  return .error s!"the built module {"; ".intercalate stale.toList}: a stale build output of a moved or renamed module? Rebuild it"
+
+/-- Import, alongside `env0` (the import of `mods`), the built modules that
+declare the `proofs` it lacks (`findProofModule`). Returns the environment
+and, per proof that cannot be had, the reason: a stale candidate, or an
+import that failed (a module whose declarations clash with `mods`'s).
+Nothing is skipped silently: `gateMachine` refuses the machine with the
+reason. -/
+unsafe def importProofModules (env0 : Environment) (mods : Array Name) (proofs : Array Name) :
+    IO (Environment × Array (Name × String)) := do
+  let mut extra : Array Name := #[]
+  let mut want : Array (Name × Name) := #[]
+  let mut notes : Array (Name × String) := #[]
+  for p in proofs do
+    if (env0.find? p).isSome then continue
+    match ← findProofModule env0 mods p with
+    | .ok (some m) => want := want.push (p, m); unless extra.contains m do extra := extra.push m
+    | .ok none => pure ()
+    | .error why => notes := notes.push (p, why)
+  if extra.isEmpty then return (env0, notes)
+  enableInitializersExecution
+  try
+    let env ← importModules ((mods ++ extra).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+    return (env, notes)
+  catch e =>
+    return (env0, notes ++ want.map fun (p, m) => (p, s!"importing the built module {m} failed: {e}"))
 
 /-- Whether `proof` validates as machine `decl`'s proved symmetry:
 the declaration exists (a safe definition or a theorem, never an
@@ -507,7 +562,8 @@ before a machine's search: the trust gate (`Leanto.MachineGate.refusal`) and,
 for a machine naming a `provedSymmetry`, `validSymmetryProof`. `.ok b`: run it
 (`b` is whether a proof validated, the only way the runtime audit is skipped);
 `.error text`: refused, with the line to print. -/
-unsafe def gateMachine (env : Environment) (decl : Name) (e : Leanto.MachineEntry) : IO (Except String Bool) := do
+unsafe def gateMachine (env : Environment) (decl : Name) (e : Leanto.MachineEntry)
+    (notes : Array (Name × String) := #[]) : IO (Except String Bool) := do
   if let some why ← runCore env (Leanto.MachineGate.refusal env decl) then
     return .error s!"{decl}: REFUSED: {why}\n"
   match e.symmetryProof with
@@ -516,7 +572,10 @@ unsafe def gateMachine (env : Environment) (decl : Name) (e : Leanto.MachineEntr
     if ← validSymmetryProof env decl p.toName then return .ok true
     return .error (s!"{decl}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
       "exactly `IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
-      "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
+      "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n" ++
+      match notes.find? (·.1 == p.toName) with
+      | some (_, why) => s!"{decl}: {why}\n"
+      | none => "")
 
 /-- Run every `@[leanto_machine]` declared in `mods`, in the already
 imported `env`: `(machineModules, code)` — the named modules declaring a
@@ -526,7 +585,8 @@ usage-error code), else 0. Each machine's entry runs the compiled
 search and re-checks both certificates before reporting
 (Leanto.Machine). A found machine never skips the spec check: `checkCmd`
 runs both. -/
-unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name × UInt32) := do
+unsafe def runMachines (mods : Array Name) (env : Environment)
+    (notes : Array (Name × String) := #[]) : IO (Array Name × UInt32) := do
   -- by the module that declares the machine (as the spec check selects its
   -- specs), never by declaration-name prefix: a machine under any namespace runs
   let decls := (Leanto.allMachineDecls env).filter fun d => mods.contains (Leanto.Specs.moduleOf env d)
@@ -535,7 +595,7 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
   for d in decls do
     match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
     | .ok e =>
-      match ← gateMachine env d e with
+      match ← gateMachine env d e notes with
       | .error text =>
         IO.print text
         failed := true
@@ -750,22 +810,12 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   -- is not in the environment yet, import the built module it lives
   -- in as well, so `runMachines` can validate it. Only the named
   -- modules' machines run and are spec-checked, as before.
-  let mut extra : Array Name := #[]
+  let mut proofs : Array Name := #[]
   for d in (Leanto.allMachineDecls env0).filter (fun d => mods.contains (Leanto.Specs.moduleOf env0 d)) do
-    match env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
-    | .ok e =>
-      match e.symmetryProof with
-      | some p =>
-        if (env0.find? p.toName).isNone then
-          match ← findProofModule p.toName with
-          | some m => unless mods.contains m || extra.contains m do extra := extra.push m
-          | none => pure ()
-      | none => pure ()
-    | .error _ => pure ()
-  enableInitializersExecution
-  let env ← if extra.isEmpty then pure env0
-    else importModules ((mods ++ extra).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
-  let (machineMods, machineCode) ← runMachines mods env
+    if let .ok e := env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) then
+      if let some p := e.symmetryProof then proofs := proofs.push p.toName
+  let (env, notes) ← importProofModules env0 mods proofs
+  let (machineMods, machineCode) ← runMachines mods env notes
   let specCode ← checkSpecsIn mods env machineMods
   -- a failure (1) outranks inconclusive (3); usage errors exit 2 before this
   return if machineCode == 1 || specCode == 1 then 1 else max machineCode specCode
