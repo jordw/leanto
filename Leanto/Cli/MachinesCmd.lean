@@ -144,15 +144,10 @@ unsafe def runOne (mod decl : String) : IO UInt32 := do
   Leanto.Compiled.prepare sysroot #[mod.toName]
   let env0 ← importModules #[{ module := mod.toName }] {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
   -- as `leanto check`: a proved symmetry may live in a module that imports the machine's
-  let mut extra : Array Name := #[]
-  if let .ok e := env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName decl.toName) (checkMeta := false) then
-    if let some p := e.symmetryProof then
-      if (env0.find? p.toName).isNone then
-        if let some m ← Leanto.Cli.findProofModule p.toName then
-          unless m == mod.toName do extra := extra.push m
-  enableInitializersExecution
-  let env ← if extra.isEmpty then pure env0
-    else importModules (#[mod.toName] ++ extra |>.map ({ module := · })) {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)
+  let proofs : Array Name := match env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName decl.toName) (checkMeta := false) with
+    | .ok e => match e.symmetryProof with | some p => #[p.toName] | none => #[]
+    | .error _ => #[]
+  let (env, notes) ← Leanto.Cli.importProofModules env0 #[mod.toName] proofs
   match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName decl.toName) (checkMeta := false) with
   | .error err =>
     IO.eprintln s!"leanto machines: {decl}: {err}"
@@ -160,7 +155,7 @@ unsafe def runOne (mod decl : String) : IO UInt32 := do
     return 1
   | .ok e =>
     let t0 ← IO.monoNanosNow
-    let o ← match ← Leanto.Cli.gateMachine env decl.toName e with
+    let o ← match ← Leanto.Cli.gateMachine env decl.toName e notes with
       | .error text => pure ({ ok := false, failureKind := "refused", text := text } : Leanto.Machine.Outcome)
       | .ok proofChecked => pure (e.run proofChecked)
     let t1 ← IO.monoNanosNow
