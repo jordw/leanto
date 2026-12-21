@@ -51,12 +51,28 @@ def isCoreConst (c : Name) : M Bool := do
   | some i => return coreRoots.contains (env.header.moduleNames[i.toNat]!).getRoot
   | none => return false
 
-/-- An instance built only from Lean's own libraries (no local instance). -/
-def isCoreInst (inst : Expr) : M Bool := do
-  if inst.hasFVar || inst.hasMVar then return false
-  for c in inst.getUsedConstants do
+/-- An instance built only from Lean's own libraries: every constant it is
+applied to is Lean's own, except that types (`List MyType`) may be anyone's
+(`List`'s membership is the same instance for every element type). A local
+instance, or an instance argument of the user's, is not. -/
+partial def isCoreInst (inst : Expr) : M Bool := do
+  if inst.hasMVar then return false
+  match inst.consumeMData with
+  | .lit _ => return true
+  | .const c _ => isCoreConst c
+  | .app .. =>
+    let f := inst.getAppFn
+    let some c := f.constName? | return false
     unless ← isCoreConst c do return false
-  return true
+    for a in inst.getAppArgs do
+      let ty ← whnfR (← inferType a)
+      if ty.isSort then continue
+      unless ← isCoreInst a do return false
+    return true
+  | _ => return false
+
+/-- A type with reducible definitions unfolded (`abbrev Term := Nat`). -/
+def reduceTy (t : Expr) : M Expr := do whnfR (← instantiateMVars t)
 
 /-- `e` as one line of Lean. -/
 def ppS (e : Expr) : M String := do
@@ -166,8 +182,11 @@ def explicitArgs (f : Expr) (args : Array Expr) : M (Option (Array Expr)) := do
     | none =>
       if ← isProof a then continue
       keep := keep.push a
-  -- implicit arguments: only types (or numbers) fixed by the explicit ones are left out
+  -- implicit arguments: a type is left out (it is only an annotation); any
+  -- other implicit argument must be fixed by an explicit one, or the term is kept as Lean
   for a in implicits do
+    let aty ← whnfR (← inferType a)
+    if aty.isSort then continue
     let mut determined := false
     for k in keep do
       let kty ← inferType k
@@ -186,6 +205,7 @@ partial def toTerm (e : Expr) : M Term := do
   | .lit (.strVal s) => return .strLit s
   | .const ``Bool.true _ => return .boolLit true
   | .const ``Bool.false _ => return .boolLit false
+  | .letE _ _ v b _ => toTerm (b.instantiate1 v)
   | .proj S i x =>
     match (getStructureFields (← getEnv) S)[i]? with
     | some f => return .field (← toTerm x) f.toString
@@ -197,30 +217,48 @@ partial def toTerm (e : Expr) : M Term := do
     let some c := f.constName? | termApp e f args
     match c, args with
     | ``OfNat.ofNat, #[α, n, inst] =>
-      match n.consumeMData, α.consumeMData with
+      match n.consumeMData, (← reduceTy α) with
       | .lit (.natVal v), α =>
-        if (isNumTy α || isOrderedTy α) && (← isCoreInst inst) then return .natLit v
+        -- only `Nat` and `Int`: a literal of `UInt8` or `Fin n` wraps around
+        if isNumTy α && (← isCoreInst inst) then return .natLit v
         else leanTerm e
       | _, _ => leanTerm e
-    | ``HAdd.hAdd, #[α, β, γ, inst, a, b] => arith .add α β γ inst a b e
-    | ``HMul.hMul, #[α, β, γ, inst, a, b] => arith .mul α β γ inst a b e
-    | ``HSub.hSub, #[α, β, γ, inst, a, b] =>
+    | ``HAdd.hAdd, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
+      arith .add α β γ inst a b e
+    | ``HMul.hMul, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
+      arith .mul α β γ inst a b e
+    | ``HSub.hSub, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
       if isNatTy α then arith .natSub α β γ inst a b e
       else if isIntTy α then arith .intSub α β γ inst a b e
       else leanTerm e
-    | ``HDiv.hDiv, #[α, β, γ, inst, a, b] =>
+    | ``HDiv.hDiv, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
       if isNatTy α then arith .natDiv α β γ inst a b e else leanTerm e
-    | ``HMod.hMod, #[α, β, γ, inst, a, b] =>
+    | ``HMod.hMod, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
       if isNatTy α then arith .natMod α β γ inst a b e else leanTerm e
-    | ``HPow.hPow, #[α, β, γ, inst, a, b] =>
+    | ``HPow.hPow, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
       if isNumTy α && isNatTy β && isNumTy γ && α == γ && (← isCoreInst inst) then
         return .arith .pow (← toTerm a) (← toTerm b)
       else leanTerm e
-    | ``Neg.neg, #[α, inst, a] =>
+    | ``HAppend.hAppend, #[α0, β0, γ0, inst, a, b] =>
+      let α ← reduceTy α0; let β ← reduceTy β0; let γ ← reduceTy γ0
+      let seq := α.isConstOf ``String || α.getAppFn.isConstOf ``List
+      if seq && α == β && β == γ && (← isCoreInst inst) then
+        return .arith .append (← toTerm a) (← toTerm b)
+      else leanTerm e
+    | ``Neg.neg, #[α0, inst, a] =>
+      let α ← reduceTy α0
       if isIntTy α && (← isCoreInst inst) then return .neg (← toTerm a) else leanTerm e
-    | ``Nat.cast, #[α, inst, a] =>
+    | ``Nat.cast, #[α0, inst, a] =>
+      let α ← reduceTy α0
       if isIntTy α && (← isCoreInst inst) then return .natToInt (← toTerm a) else leanTerm e
-    | ``NatCast.natCast, #[α, inst, a] =>
+    | ``NatCast.natCast, #[α0, inst, a] =>
+      let α ← reduceTy α0
       if isIntTy α && (← isCoreInst inst) then return .natToInt (← toTerm a) else leanTerm e
     | ``Int.ofNat, #[a] => return .natToInt (← toTerm a)
     | ``Int.toNat, #[a] => return .intToNat (← toTerm a)
@@ -229,7 +267,11 @@ partial def toTerm (e : Expr) : M Term := do
     | ``List.cons, #[_, _, _] =>
       match ← listItems e with
       | some xs => return .listLit (← xs.mapM toTerm)
-      | none => leanTerm e
+      | none =>
+        -- `a :: rest`, `rest` not a literal
+        match e.getAppArgs with
+        | #[_, h, t] => return .arith .cons (← toTerm h) (← toTerm t)
+        | _ => leanTerm e
     | _, _ =>
       -- logic on Bool, conditionals, matches and recursors read as Lean
       let n := c.eraseMacroScopes
@@ -308,11 +350,13 @@ partial def boolForm (t : Expr) (val : Bool) : M Form := do
   | (``Decidable.decide, #[p, _]) =>
     let f ← toForm p
     return if val then f else negate f
-  | (``BEq.beq, #[α, inst, a, b]) =>
+  | (``BEq.beq, #[α0, inst, a, b]) =>
+    let α ← reduceTy α0
     if (isNumTy α || α.consumeMData.isConstOf ``Bool || α.consumeMData.isConstOf ``String) && (← isCoreInst inst) then
       return .cmp (if val then .eq else .ne) (← toTerm a) (← toTerm b)
     else return .boolIs (← toTerm t) val
-  | (``bne, #[α, inst, a, b]) =>
+  | (``bne, #[α0, inst, a, b]) =>
+    let α ← reduceTy α0
     if (isNumTy α || α.consumeMData.isConstOf ``Bool || α.consumeMData.isConstOf ``String) && (← isCoreInst inst) then
       return .cmp (if val then .ne else .eq) (← toTerm a) (← toTerm b)
     else return .boolIs (← toTerm t) val
@@ -329,6 +373,7 @@ partial def boolForm (t : Expr) (val : Bool) : M Form := do
 partial def toForm (e : Expr) : M Form := do
   let e := (← instantiateMVars e).consumeMData.headBeta
   match e with
+  | .letE _ _ v b _ => toForm (b.instantiate1 v)
   | .forallE n d b bi =>
     if bi.isInstImplicit then
       let ty ← tyOf d
@@ -364,7 +409,8 @@ partial def toForm (e : Expr) : M Form := do
     | ``Or, #[a, b] => return .or (← toForm a) (← toForm b)
     | ``Iff, #[a, b] => return .iff (← toForm a) (← toForm b)
     | ``Not, #[a] => return negate (← toForm a)
-    | ``Ne, #[α, a, b] =>
+    | ``Ne, #[α0, a, b] =>
+      let α ← reduceTy α0
       if α.consumeMData.isConstOf ``Bool then
         -- `a ≠ true` is `a = false`
         match (← whnfR b).constName?, (← whnfR a).constName? with
@@ -374,7 +420,8 @@ partial def toForm (e : Expr) : M Form := do
         | _, some ``Bool.false => boolForm b true
         | _, _ => return .cmp .ne (← toTerm a) (← toTerm b)
       else return .cmp .ne (← toTerm a) (← toTerm b)
-    | ``Eq, #[α, a, b] =>
+    | ``Eq, #[α0, a, b] =>
+      let α ← reduceTy α0
       if α.consumeMData.isConstOf ``Bool then
         match b.consumeMData.constName?, a.consumeMData.constName? with
         | some ``Bool.true, _ => boolForm a true
@@ -395,7 +442,8 @@ partial def toForm (e : Expr) : M Form := do
       | _ => lean
     | ``Membership.mem, #[_, _, inst, coll, a] =>
       if ← isCoreInst inst then return .mem (← toTerm a) (← toTerm coll) else lean
-    | c, #[α, inst, a, b] =>
+    | c, #[α0, inst, a, b] =>
+      let α ← reduceTy α0
       match cmpOf c with
       | some op =>
         if isOrderedTy α && (← isCoreInst inst) then return .cmp op (← toTerm a) (← toTerm b)

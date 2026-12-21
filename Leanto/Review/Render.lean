@@ -27,8 +27,8 @@ namespace Leanto.Review.Render
 
 /-- Words that would read as logic if a name used them bare. -/
 def logicWords : List String :=
-  ["if", "then", "and", "or", "not", "every", "all", "some", "exists", "there", "no", "none", "both",
-   "either", "iff", "only", "such", "that", "holds", "equals", "least", "most", "true", "false"]
+  ["if", "then", "and", "or", "not", "every", "all", "exists", "there", "both", "either", "iff",
+   "such", "that", "holds", "equals", "least", "most", "true", "false", "call", "this", "is", "of"]
 
 /-- A name (variable or function) as shown: set in backquotes when it is
 also a word the renderer uses for logic, so it cannot be misread. -/
@@ -63,7 +63,7 @@ def tyText : Ty → String
 partial def termDoc : Term → String × Bool
   | .var n => (nameText n, true)
   | .natLit n => (toString n, true)
-  | .strLit s => (s!"\"{s}\"", true)
+  | .strLit s => (s.quote, true)
   | .boolLit b => (toString b, true)
   | .lean s => (leanMark s, true)
   | .listLit xs =>
@@ -80,6 +80,8 @@ partial def termDoc : Term → String × Bool
     | .mul => (s!"{x} × {y}", false)
     | .intSub => (s!"{x} - {y}", false)
     | .pow => (s!"{x} ^ {y}", false)
+    | .append => (s!"({x} followed by {y})", true)
+    | .cons => (s!"({x} added to the front of {y})", true)
     | .natSub => (s!"({x} minus {y}, or 0 if {y} is greater than {x})", true)
     | .natDiv => (s!"({x} divided by {y}, rounded down; 0 if {y} is 0)", true)
     | .natMod => (s!"(the remainder of {x} divided by {y}; {x} if {y} is 0)", true)

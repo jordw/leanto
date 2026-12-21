@@ -2,7 +2,7 @@
 
 Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
 
-75 specs: 63 complete, 10 partial, 2 unsupported (rendering).
+80 specs: 70 complete, 8 partial, 2 unsupported (rendering).
 
 ## `Review.Spec.altThree`
 
@@ -98,6 +98,25 @@ Lean (what was proved):
 
 ```lean
 ∀ (a : Nat), a < 5 ∧ a < 6 ∧ a < 7
+```
+
+## `Review.Spec.appendLen`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:127
+
+English (generated from the Lean below):
+
+```text
+For every l (a list of non-negative integer) and m (a list of non-negative integer):
+  length((l followed by m)) equals (length(l) + length(m))
+```
+
+Lean (what was proved):
+
+```lean
+∀ (l m : List Nat), (l ++ m).length = l.length + m.length
 ```
 
 ## `Review.Spec.boolAndFalse`
@@ -314,6 +333,25 @@ Lean (what was proved):
 
 ```lean
 ∀ (n : Nat) (i : Int), ↑n ≤ i
+```
+
+## `Review.Spec.consLen`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:128
+
+English (generated from the Lean below):
+
+```text
+For every x (a non-negative integer) and l (a list of non-negative integer):
+  length((x added to the front of l)) is greater than length(l)
+```
+
+Lean (what was proved):
+
+```lean
+∀ (x : Nat) (l : List Nat), (x :: l).length > l.length
 ```
 
 ## `Review.Spec.defaultVal`
@@ -545,13 +583,13 @@ Lean (what was proved):
 ## `Review.Spec.implicitBinder`
 
 - Proof: not proved (tested only)
-- Rendering: partial
+- Rendering: complete
 - Spec: tests/fixtures/review/Cases.lean:107
 
 English (generated from the Lean below):
 
 ```text
-For every α (a type) and l (a list of α), l equals ⟦Lean: l ++ []⟧.
+For every α (a type) and l (a list of α), l equals (l followed by the empty list).
 ```
 
 Lean (what was proved):
@@ -955,6 +993,24 @@ Lean (what was proved):
 ∀ (a b : Nat), a ≠ b
 ```
 
+## `Review.Spec.noneOpt`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:131
+
+English (generated from the Lean below):
+
+```text
+For every o (an optional non-negative integer), o equals none or o does not equal none, or both.
+```
+
+Lean (what was proved):
+
+```lean
+∀ (o : Option Nat), o = none ∨ o ≠ none
+```
+
 ## `Review.Spec.notAnd`
 
 - Proof: not proved (tested only)
@@ -1015,13 +1071,13 @@ Lean (what was proved):
 ## `Review.Spec.optionNone`
 
 - Proof: not proved (tested only)
-- Rendering: partial
+- Rendering: complete
 - Spec: tests/fixtures/review/Cases.lean:113
 
 English (generated from the Lean below):
 
 ```text
-For every o (an optional non-negative integer), o equals ⟦Lean: none⟧.
+For every o (an optional non-negative integer), o equals none.
 ```
 
 Lean (what was proved):
@@ -1146,9 +1202,9 @@ Lean (what was proved):
 
 ## `Review.Spec.provedExample`
 
-- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:134)
+- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:141)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:130
+- Spec: tests/fixtures/review/Cases.lean:137
 
 English (generated from the Lean below):
 
@@ -1160,6 +1216,24 @@ Lean (what was proved):
 
 ```lean
 ∀ (a : Nat), a ≤ a + 1
+```
+
+## `Review.Spec.quoteStr`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:130
+
+English (generated from the Lean below):
+
+```text
+For every s (a string), s does not equal "a \"quoted\" word".
+```
+
+Lean (what was proved):
+
+```lean
+∀ (s : String), s ≠ "a \"quoted\" word"
 ```
 
 ## `Review.Spec.rankAdd`
@@ -1282,13 +1356,13 @@ Lean (what was proved):
 ## `Review.Spec.strLen`
 
 - Proof: not proved (tested only)
-- Rendering: partial
+- Rendering: complete
 - Spec: tests/fixtures/review/Cases.lean:114
 
 English (generated from the Lean below):
 
 ```text
-For every s (a string) and t (a string), length(⟦Lean: s ++ t⟧) is at least length(s).
+For every s (a string) and t (a string), length((s followed by t)) is at least length(s).
 ```
 
 Lean (what was proved):
@@ -1358,7 +1432,7 @@ Lean (what was proved):
 
 - Proof: not proved (tested only)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:127
+- Spec: tests/fixtures/review/Cases.lean:134
 - Note: reads through the spec Review.Spec.leDir
 - Note: reads through the spec Review.Spec.ltDir
 
@@ -1412,4 +1486,22 @@ Lean (what was proved):
 
 ```lean
 ∀ (n : Nat), ∃ m, m = n + 1
+```
+
+## `Review.Spec.wrapLit`
+
+- Proof: not proved (tested only)
+- Rendering: partial
+- Spec: tests/fixtures/review/Cases.lean:129
+
+English (generated from the Lean below):
+
+```text
+For every b (an UInt8), b does not equal ⟦Lean: 300⟧.
+```
+
+Lean (what was proved):
+
+```lean
+∀ (b : UInt8), b ≠ 300
 ```

@@ -64,6 +64,10 @@ inductive Arith where
   | natMod
   /-- Exponentiation of a `Nat` or `Int` by a `Nat`. -/
   | pow
+  /-- `++` on two lists or two strings. -/
+  | append
+  /-- `a :: l`: `a` added at the front of the list `l`. -/
+  | cons
   deriving BEq, Inhabited
 
 inductive Term where

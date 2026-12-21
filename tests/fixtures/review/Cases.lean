@@ -123,6 +123,13 @@ namespace Spec
 @[leanto_unproved] def wholeUnread : Prop := Nat.rec (motive := fun _ => Prop) True (fun _ ih => ih) 2
 @[leanto_unproved] def instArg : Prop := ∀ (α : Type) [Inhabited α] (a : α), a = a
 
+/-! Lists and strings, literals that wrap, characters. -/
+@[leanto_unproved] def appendLen : Prop := ∀ l m : List Nat, (l ++ m).length = l.length + m.length
+@[leanto_unproved] def consLen : Prop := ∀ (x : Nat) (l : List Nat), (x :: l).length > l.length
+@[leanto_unproved] def wrapLit : Prop := ∀ b : UInt8, b ≠ 300
+@[leanto_unproved] def quoteStr : Prop := ∀ s : String, s ≠ "a \"quoted\" word"
+@[leanto_unproved] def noneOpt : Prop := ∀ o : Option Nat, o = none ∨ o ≠ none
+
 /-! A spec defined through another. -/
 @[leanto_unproved] def viaSpec : Prop := leDir ∧ ¬ ltDir
 
