@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# What generated Ruby calls. `rbop` (Leanto/Small/RbOps.lean) says what each function
-# does, and is proved equal to the operation of Leanto/Small/Core.lean.
+# What generated Ruby calls. `rbop` (Leanto/Backend/Ruby/RbOps.lean) says what each function
+# does, and is proved equal to the operation of Leanto/Core/Core.lean.
 module Leanto
   module Rt
     # A value with fields, which never change. Two are equal when their classes and fields are.
@@ -182,7 +182,7 @@ module Leanto
         .merge('"' => '\"', "\\" => "\\\\", "\n" => "\\n", "\t" => "\\t", "\r" => "\\r", "\b" => "\\b", "\f" => "\\f").freeze
       private_constant :JSON_PIECES, :JSON_ESCAPE, :JSON_UNESCAPED, :JSON_ESCAPED
 
-      # The pieces of JSON text (Leanto/Small/JsonText.lean); `["!"]` if a string is malformed.
+      # The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed.
       def json_tokens(text)
         out = []
         text.scan(JSON_PIECES) do |s, close, piece|

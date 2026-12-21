@@ -1,6 +1,6 @@
 // What generated TypeScript calls. One function per operation that has no
-// operator of its own. `jop` (Leanto/Small/JS.lean) says what each does, line by line;
-// Leanto/Small/ToJSOps.lean proves that equal to the operation of Leanto/Small/Core.lean.
+// operator of its own. `jop` (Leanto/Verification/JS.lean) says what each does, line by line;
+// Leanto/Verification/ToJSOps.lean proves that equal to the operation of Leanto/Core/Core.lean.
 
 /** A list: `null` is empty. */
 export type List<A> = null | { readonly head: A; readonly tail: List<A> };
@@ -75,7 +75,7 @@ export function strOfChars(cs: List<number>): string {
   for (let l = cs; l !== null; l = l.tail) r += String.fromCodePoint(l.head);
   return r;
 }
-/** The pieces of JSON text (Leanto/Small/JsonText.lean); `["!"]` if a string is malformed. */
+/** The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed. */
 export function jsonTokens(text: string): List<string> {
   const malformed = { head: "!", tail: null };
   const out: string[] = [];
@@ -150,7 +150,7 @@ export function arrToList<A>(xs: readonly A[]): List<A> {
   return r;
 }
 
-/** A map, a balanced tree: `null` is empty. Its functions are generated from Leanto/Small/Lib.lean. */
+/** A map, a balanced tree: `null` is empty. Its functions are generated from Leanto/Core/Lib.lean. */
 export type Map<K, V> = null | {
   readonly size: bigint; readonly key: K; readonly val: V; readonly left: Map<K, V>; readonly right: Map<K, V>;
 };

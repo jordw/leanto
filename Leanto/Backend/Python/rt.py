@@ -1,7 +1,7 @@
 """What generated Python calls.
 
-`pyop` (Leanto/Small/PyOps.lean) says what each function does, and is proved equal to
-the operation of Leanto/Small/Core.lean.
+`pyop` (Leanto/Backend/Python/PyOps.lean) says what each function does, and is proved equal to
+the operation of Leanto/Core/Core.lean.
 """
 # The checks at the end look into values of any type.
 # pyright: reportUnknownVariableType=false
@@ -112,7 +112,7 @@ _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def json_tokens(text: str) -> List[str]:
-    """The pieces of JSON text (Leanto/Small/JsonText.lean); `["!"]` if a string is malformed."""
+    """The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed."""
     r: List[str] = None
     for s, end, piece in reversed(_PIECES.findall(text)):
         if piece:

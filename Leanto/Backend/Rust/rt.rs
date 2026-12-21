@@ -1,7 +1,7 @@
 //! What generated Rust calls.
 //!
-//! `rsop` (Leanto/Small/RustOps.lean) says what each function does, and is proved equal to the operation of
-//! Leanto/Small/Core.lean. The numbers are in num.rs.
+//! `rsop` (Leanto/Backend/Rust/RustOps.lean) says what each function does, and is proved equal to the operation of
+//! Leanto/Core/Core.lean. The numbers are in num.rs.
 pub use crate::num::{Int, Nat, char_of_nat};
 use std::fmt;
 use std::ops::Deref;
@@ -270,7 +270,7 @@ pub fn string(l: &List<char>) -> String {
     l.iter().collect()
 }
 
-/// The pieces of JSON text (Leanto/Small/JsonText.lean); `["!"]` if a string is malformed.
+/// The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed.
 pub fn json_tokens(text: &str) -> List<String> {
     let mut out = Vec::new();
     let mut rest = text;

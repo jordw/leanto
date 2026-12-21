@@ -1,7 +1,7 @@
 // Package rt is what generated Go calls: the types of Lean's data, and one
 // function per operation that has no operator of its own. `gop`
-// (Leanto/Small/GoOps.lean) says what each operation does, and proves that equal to
-// the operation of Leanto/Small/Core.lean. Nothing here changes a value it was given.
+// (Leanto/Backend/Go/GoOps.lean) says what each operation does, and proves that equal to
+// the operation of Leanto/Core/Core.lean. Nothing here changes a value it was given.
 package rt
 
 import "unicode/utf8"
@@ -27,7 +27,7 @@ type Pair[A, B any] struct {
 func PairOf[A, B any](a A, b B) Pair[A, B] { return Pair[A, B]{a, b} }
 
 // Map is a map, a balanced tree: nil is empty. Its functions are generated
-// from Leanto/Small/Lib.lean.
+// from Leanto/Core/Lib.lean.
 type Map[K, V any] struct {
 	Size  Nat
 	Key   K

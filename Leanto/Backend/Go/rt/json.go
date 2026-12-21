@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 )
 
-// JSONTokens is the pieces of JSON text (Leanto/Small/JsonText.lean), or "!" alone if
+// JSONTokens is the pieces of JSON text (Leanto/Core/JsonText.lean), or "!" alone if
 // a string is malformed.
 func JSONTokens(text string) *List[string] {
 	var first *List[string]

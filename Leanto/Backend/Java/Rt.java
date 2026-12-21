@@ -14,8 +14,8 @@ import java.util.function.Predicate;
 /**
  * What generated Java calls.
  *
- * <p>`javaop` (Leanto/Small/JavaOps.lean) says what each function does, and is proved equal to the operation
- * of Leanto/Small/Core.lean.
+ * <p>`javaop` (Leanto/Backend/Java/JavaOps.lean) says what each function does, and is proved equal to the operation
+ * of Leanto/Core/Core.lean.
  */
 public final class Rt {
   private Rt() {}
@@ -212,7 +212,7 @@ public final class Rt {
     return b.toString();
   }
 
-  /** The pieces of JSON text (Leanto/Small/JsonText.lean); {@code ["!"]} if a string is malformed. */
+  /** The pieces of JSON text (Leanto/Core/JsonText.lean); {@code ["!"]} if a string is malformed. */
   public static List<String> jsonTokens(String text) {
     ArrayList<String> out = new ArrayList<>();
     int n = text.length();
