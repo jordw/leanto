@@ -1401,7 +1401,10 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       else s!"  1. Generate the code: `{c.gen}`\n") ++
     (match snippet with
       | some (loc, lang, code) =>
-        s!"  2. Use it — {loc} (prints the discounted total):\n     ```{lang}\n" ++ indented code ++ "\n     ```\n"
+        s!"  2. Use it — {loc} (prints the discounted total):\n" ++
+        (if c.lang == "go" && !c.goInHost then
+          s!"     First, in your module: `go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}`.\n" else "") ++
+        s!"     ```{lang}\n" ++ indented code ++ "\n     ```\n"
       | none => s!"  2. Use the generated code: {use}\n") ++
     s!"  3. `{c.gen}` builds the rules, specs and proofs and regenerates {c.out}/ (the output to commit); `{c.genDev}` regenerates from the rules alone while a proof is broken — do not commit its output. Never edit {c.out}/ by hand.\n" ++
     s!"  4. Edit {modelFiles}; `{c.check}` checks the proofs and that the generated code is current. Commit {d}/ (lake-manifest.json and {stateFile} too), {c.out}/, .gitattributes, .github/workflows/logic.yml, AGENTS.md, CLAUDE.md{if c.lang == "ts" then ", package.json" else ", bin/logic"}, .agents/skills/leanto/ and .claude/skills/leanto/.\n" ++
