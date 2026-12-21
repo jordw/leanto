@@ -839,6 +839,10 @@ partial def samePath (p : String) : IO String := do
   let s := "/" ++ "/".intercalate (← go [] start 0)
   return if System.Platform.isOSX then s.toLower else s
 
+/-- A compiled module's hash: what Lake's `.olean.hash` says, else the `.olean`'s own bytes. -/
+def oleanHash (f : System.FilePath) : IO String :=
+  try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
+
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
     IO (Option String) := do
@@ -853,7 +857,7 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
   for m in env.header.moduleNames do
     let f ← findOLean m
     if f.toString.startsWith sysroot.toString then continue
-    let h ← try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
+    let h ← oleanHash f
     a := mixHash a (hash (m, h))
     b := mixHash (hash (h, m)) b
   -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code
@@ -872,6 +876,15 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
           if f.extension == some "lean" then fs := fs.push f
       else if ← d.pathExists then fs := fs.push d
     if fs.isEmpty then return none
+    -- the spec and proof modules themselves, wherever they are built: one in a dependency
+    -- package is not under this project's `lib` above
+    for d in o.contract.proofs do
+      let some mods ← (try some <$> Leanto.Cli.expandModule root d catch _ => pure none) | return none
+      for m in mods do
+        let some f ← (try some <$> findOLean m catch _ => pure none) | return none
+        let h ← oleanHash f
+        a := mixHash a (hash (m, h))
+        b := mixHash (hash (h, m)) b
     for f in fs.qsort (·.toString < ·.toString) do
       let h := hash (f.toString, (← IO.FS.readBinFile f).hash)
       a := mixHash a h

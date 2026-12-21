@@ -28,6 +28,8 @@ step "gen --emit-schema: the public interface as JSON, names checked against the
 bash tests/genout/schema.sh "$S"
 step "gen cache: a hit prints the fresh gen's warnings (tests/genout/cache-warnings.sh)"
 bash tests/genout/cache-warnings.sh "$S"
+step "gen cache: no stale or unchecked entry is served (tests/genout/cache-audit.sh)"
+bash tests/genout/cache-audit.sh "$S"
 step "schema diff: field order and codecs; gen: the cache key and the schema path; api: Map and Except (tests/genout/audit.sh)"
 bash tests/genout/audit.sh "$S"
 step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
