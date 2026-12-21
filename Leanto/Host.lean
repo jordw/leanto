@@ -171,9 +171,10 @@ configuration is left alone. A build that fails throws, with Lake's output
 A module with a source under `root` that no library of the workspace builds
 ("unknown target") cannot be rebuilt by Lake. It, and what it imports under
 `root` that Lake cannot build either, is used only if its `.olean` exists and
-is newer than its source and than the `.olean` of every project module it
-imports (what some other build, such as another package's, left fresh);
-otherwise this throws, naming the module and how to have a library build it. -/
+is rebuilt by the Lake of the package whose build holds its `.olean` (another
+package of the project, such as a dev package); failing that, it is used only
+if its `.olean` is newer than its source and than the `.olean` of every
+project module it imports; otherwise this throws, naming the module and how to have a library build it. -/
 def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO Unit := do
   unless (← (root / "lakefile.toml").pathExists) || (← (root / "lakefile.lean").pathExists) do return
   let mut targets : Array String := #[]
@@ -202,7 +203,21 @@ def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO 
         seen := seen.push imp.module.toString
         more := more.push imp.module.toString
     unrooted := unrooted ++ (← lakeBuild lake root more)
+  -- a module this workspace cannot build may belong to another package that
+  -- built its `.olean` (it sits in that package's `.lake/build`): that
+  -- package's Lake can rebuild it, by content hashes as for any target
+  let mut leftover : Array String := #[]
   for m in unrooted do
+    let some olean ← try some <$> findOLean m.toName catch _ => pure none
+      | leftover := leftover.push m; continue
+    let owner := (olean.toString.splitOn "/.lake/build/lib/lean/").headD ""
+    let ownerLake := (← (FilePath.mk owner / "lakefile.toml").pathExists) || (← (FilePath.mk owner / "lakefile.lean").pathExists)
+    if owner.isEmpty || owner == olean.toString || !ownerLake ||
+        (← IO.FS.realPath owner) == (← IO.FS.realPath root) then
+      leftover := leftover.push m; continue
+    if (← lakeBuild lake (FilePath.mk owner) #[m]).isEmpty then continue
+    leftover := leftover.push m
+  for m in leftover do
     let some src ← sourceOf? root m.toName | continue
     let fix := s!"{m} is not built by any library in the lakefile, so leanto cannot rebuild it. Add it to a lean_lib's `roots` or `globs` in {root / "lakefile.toml"} so that Lake builds it"
     let some olean ← try some <$> findOLean m.toName catch _ => pure none
