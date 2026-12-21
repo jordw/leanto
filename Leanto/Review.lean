@@ -4,6 +4,7 @@ import Leanto.Summary
 import Leanto.Review.IR
 import Leanto.Review.Extract
 import Leanto.Review.Render
+import Leanto.Vocab
 
 /-!
 # `leanto review`: the specs of a module, in English
@@ -70,7 +71,7 @@ def entryOf (vocab : Name → Option VocabEntry) (s : SpecInfo) : MetaM Entry :=
       | none => pure none }
 
 /-- The vocabulary declared for each function (`@[leanto_vocab]`). -/
-def vocabOf (_env : Environment) : Name → Option VocabEntry := fun _ => none
+def vocabOf (env : Environment) : Name → Option VocabEntry := Vocab.entry? env
 
 def entries (vocab : Name → Option VocabEntry) (r : Report) : MetaM (Array Entry) :=
   r.specs.mapM (entryOf vocab)

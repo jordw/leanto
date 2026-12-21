@@ -18,7 +18,19 @@ leanto --root .. review $M > "$d/out/cases.txt"
 leanto --root .. review $M --lean > "$d/out/cases-lean.txt"
 leanto --root .. review $M --format markdown > "$d/out/cases.md"
 leanto --root .. review $M --format json > "$d/out/cases.json"
+V=tests.fixtures.review.Vocab
+step "leanto review: terminology (@[leanto_vocab]) marked apart from the renderer's own words"
+dev_build $V
+leanto --root .. review $V > "$d/out/vocab.txt"
+leanto --root .. review $V --format json > "$d/out/vocab.json"
 check "$d/out" tests/review/golden
+step "leanto review: terminology is marked, and only what the annotations say (tests/review/check.py --vocab)"
+python tests/review/check.py "$d/out/vocab.json" --vocab tests/fixtures/review/Vocab.lean
+step "@[leanto_vocab]: every malformed annotation is refused, at a location (tests/review/Reject.lean)"
+(cd dev && lake env lean ../tests/review/Reject.lean 2>&1 | grep '^\.\./tests' > "$d/reject.txt") || true
+if ! diff -u tests/review/golden-reject.txt "$d/reject.txt"; then
+  if $update; then cp "$d/reject.txt" tests/review/golden-reject.txt; else snapshots_differ="$snapshots_differ tests/review/golden-reject.txt"; fi
+fi
 step "leanto review: the English's own properties (tests/review/check.py)"
 python tests/review/check.py "$d/out/cases.json"
 step "leanto review: a usage error is exit 2; a statement it cannot read never fails it"

@@ -49,7 +49,27 @@ check(t["total"] == len(specs), "totals.total")
 for k in ("complete", "partial", "unsupported"):
     check(t[k] == sum(1 for s in specs.values() if s["rendering"] == k), f"totals.{k}")
 
-if "--against" in sys.argv:
+if "--vocab" in sys.argv:
+    # terminology: every «…» in the English is a string an annotation supplied
+    # (and nothing the renderer wrote for logic is inside one); an
+    # unannotated function shows none; every use of an annotated one shows some
+    src = open(sys.argv[sys.argv.index("--vocab") + 1]).read()
+    supplied = set(re.findall(r'"([^"]+)"', src))
+    for n, s in specs.items():
+        text = eng(n)
+        marked = re.findall(r"«([^»]*)»", text)
+        for m in marked:
+            check(m in supplied, f"{n}: «{m}» is not supplied by an annotation")
+        check(bool(s["vocabulary"]) == bool(marked), f"{n}: vocabulary list and marks disagree")
+    check(not specs["ReviewVocab.Spec.discountPlain"]["vocabulary"], "discountPlain has no terminology")
+    check(specs["ReviewVocab.Spec.discountAtMost"]["vocabulary"] == ["discounted price"], "discountAtMost vocabulary")
+    # an argument is shown once per use, labelled in order
+    t = eng("ReviewVocab.Spec.discountAtMost")
+    check("(«original price»: cents «cents»; «discount percentage»: percent «percent»)" in t, "labelled arguments, in order")
+    # a half-labelled function labels only what it names, and still shows every argument
+    t = eng("ReviewVocab.Spec.halfLabelled")
+    check("(«amount»: a «cents»; b)" in t, "half-labelled arguments")
+elif "--against" in sys.argv:
     # rendering covers exactly the specs the checker lists, with its status
     out = open(sys.argv[sys.argv.index("--against") + 1]).read()
     listed = {}

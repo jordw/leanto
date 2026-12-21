@@ -142,7 +142,7 @@ def explicitParamNames (c : Name) : M (Array String) := do
     for x in xs do
       let d ← x.fvarId!.getDecl
       if d.binderInfo == .default && !(← isProp d.type) then
-        out := out.push d.userName.eraseMacroScopes.toString
+        out := out.push (if d.userName.hasMacroScopes then "" else d.userName.toString)
     return out
 
 def mkFn (shown : String) (c : Name) : M Fn := do

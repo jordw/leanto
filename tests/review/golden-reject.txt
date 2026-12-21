@@ -1,0 +1,12 @@
+../tests/review/Reject.lean:16:24: error: `nope` is not an explicit parameter of ReviewReject.unknownParam (they are: cents)
+../tests/review/Reject.lean:20:49: error: parameter `cents` is annotated twice
+../tests/review/Reject.lean:24:24: error: `cents` is not an explicit parameter of ReviewReject.implicitParam (they are: n)
+../tests/review/Reject.lean:28:24: error: `h` is not an explicit parameter of ReviewReject.proofParam (they are: n)
+../tests/review/Reject.lean:32:15: error: the display name "not discounted" contains the word "not", which the review's own sentences use for logic: it cannot appear in terminology
+../tests/review/Reject.lean:36:30: error: the label "price at most" contains the word "at", which the review's own sentences use for logic: it cannot appear in terminology
+../tests/review/Reject.lean:40:38: error: the unit "dollars or cents" contains the word "or", which the review's own sentences use for logic: it cannot appear in terminology
+../tests/review/Reject.lean:44:15: error: the display name is empty
+../tests/review/Reject.lean:48:15: error: the display name "the discounted price of {cents}" contains `{`: only letters, digits, spaces and - ' % / . are allowed, so an annotation cannot add structure
+../tests/review/Reject.lean:52:30: error: the label "(a) price; always" contains `(`: only letters, digits, spaces and - ' % / . are allowed, so an annotation cannot add structure
+../tests/review/Reject.lean:56:27: error: `x` is not an explicit parameter of ReviewReject.noParams (it has no parameter that can be named)
+../tests/review/Reject.lean:60:25: error: `a` is not an explicit parameter of ReviewReject.unnamed (it has no parameter that can be named)
