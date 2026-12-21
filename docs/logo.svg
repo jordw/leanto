@@ -1,5 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 34" width="160" height="136" role="img" aria-labelledby="title">
-  <title id="title">leanto tent</title>
-  <path fill="#152f29" d="M0 31 16 3h5L5 31zm9 0L23 7l16 24H28L22 19l-7 12Z"/>
-  <path fill="#b8421d" d="m18 31 4-8 4 8Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">leanto: a lean-to shelter with a campfire inside</title>
+  <!-- Two posts, a roof beam that overhangs them, and a fire lighting the inside.
+       Fixed colors that read on light and dark backgrounds. -->
+  <path fill="#f2a53b" fill-opacity="0.26" d="M52 66L210 139V230H52Z"/>
+  <line x1="52" y1="62" x2="52" y2="226" stroke="#8b5e34" stroke-width="20" stroke-linecap="round"/>
+  <line x1="210" y1="140" x2="210" y2="226" stroke="#8b5e34" stroke-width="20" stroke-linecap="round"/>
+  <path fill="#e8662a" d="M131 122C135 147 168 160 168 194C168 214 152 226 131 226C110 226 94 213 94 192C94 178 101 169 107 157C112 166 116 171 122 171C128 160 125 141 131 122Z"/>
+  <path fill="#fbd052" d="M132 177C135 190 149 196 149 209C149 219 141 226 131 226C121 226 113 219 113 209C113 198 127 193 132 177Z"/>
+  <line x1="20" y1="42" x2="238" y2="143" stroke="#c8803a" stroke-width="24" stroke-linecap="round"/>
+  <line x1="18" y1="234" x2="238" y2="234" stroke="#7d8b99" stroke-width="12" stroke-linecap="round"/>
 </svg>

@@ -2,19 +2,13 @@
 <meta name="description" content="Replay a quota violation, inspect a rollout proof and compare discount specifications.">
 <style>/*HOME*/</style>
 <header>
-  <a class="brand" href="index.html" aria-label="leanto home">
-    <svg width="40" height="34" viewBox="0 0 40 34" aria-hidden="true">
-      <path fill="currentColor" d="M0 31 16 3h5L5 31zm9 0L23 7l16 24H28L22 19l-7 12Z"/>
-      <path fill="var(--orange)" d="m18 31 4-8 4 8Z"/>
-    </svg>leanto
-  </a>
-  <nav aria-label="Main"><a href="index.html">Compiler</a><a href="index.html#explore">Demos</a><a href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide ↗</a></nav>
+  <a class="brand" href="index.html"><!--LOGO-->leanto</a>
+  <nav aria-label="Main"><a href="index.html#trust">Design</a><a href="index.html#explore">Demos</a><a class="opt" href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide</a><a href="https://github.com/jordw/leanto">GitHub</a></nav>
 </header>
 <main>
-  <h1 class="examples-title">Verification examples</h1>
-  <section class="lesson" id="quota">
+  <h1>Verification examples</h1>
+  <section class="pair" id="quota">
     <div class="intro">
-      <div class="eyebrow">01 &nbsp; / &nbsp; Model checking</div>
       <h2>Exceeding a five-credit limit</h2>
       <p>Each request costs two credits. The server accepts three requests and charges six credits against a limit of five. Select “Fixed” to see where the server refuses the request.</p>
       <details><summary>Compare the two functions</summary>
@@ -35,22 +29,21 @@
       <details><summary>How leanto found this bug</summary>
         <p>The checker started at zero credits used and found the shortest sequence that exceeded five. This page replays that sequence against both versions. Lean checked them at build time. The model only covers two-credit requests.</p>
         <pre><!--GUARD--></pre>
-        <a href="https://github.com/jordw/leanto/blob/main/demo/Quota.lean">Read the replay source ↗</a>
+        <a href="https://github.com/jordw/leanto/blob/main/demo/Quota.lean">Read the replay source</a>
       </details>
     </div>
   </section>
 
-  <section class="lesson" id="review">
+  <section class="pair" id="review">
     <div class="intro">
-      <div class="eyebrow">02 &nbsp; / &nbsp; Specification review</div>
       <h2>Expanding a rollout</h2>
-      <p>Raise the rollout from 35% to 50%. More dots turn green, but none of the green ones turn gray. Everyone who had the feature keeps it.</p>
+      <p>Raise the rollout from 35% to 50%. More dots light up, and none of the lit ones go out. Everyone who had the feature keeps it.</p>
       <div class="row"><label for="pct">Rollout</label><output id="rate" for="pct"></output></div>
       <input id="pct" type="range" min="0" max="100" value="35">
       <div id="users" aria-hidden="true"></div>
       <p id="count"></p>
       <p>Each dot represents a user. The slider runs the generated TypeScript for this sample. The proof covers every user ID.</p>
-      <a href="flags.html">Try your own user ID →</a>
+      <a href="flags.html">Try your own user ID</a>
     </div>
     <div class="lab">
       <div class="row"><span class="tag">inRollout</span><strong class="pass">✓ Proved in Lean</strong></div>
@@ -70,12 +63,11 @@
     </div>
   </section>
 
-  <section class="lesson" id="discount">
+  <section class="pair" id="discount">
     <div class="intro">
-      <div class="eyebrow">03 &nbsp; / &nbsp; Requirements</div>
       <h2>Discount calculations</h2>
       <p>A 20% discount on $50 should bring the price to $40. If the only requirement is that the price can’t increase, $0 and $50 also pass.</p>
-      <a href="https://github.com/jordw/leanto/blob/main/demo/Discount.lean">Read the proofs and counterexamples ↗</a>
+      <a href="https://github.com/jordw/leanto/blob/main/demo/Discount.lean">Read the proofs and counterexamples</a>
     </div>
     <div class="lab">
       <fieldset>
@@ -93,7 +85,7 @@
     </div>
   </section>
 </main>
-<footer>leanto /*VERSION*/ &nbsp; · &nbsp; Lean /*LEAN*/ <a href="https://github.com/jordw/leanto">Source on GitHub ↗</a></footer>
+<footer><span>leanto /*VERSION*/, Lean /*LEAN*/</span><a href="https://github.com/jordw/leanto">Source on GitHub</a></footer>
 <script>/*LOADER*/</script>
 <script>/*BUNDLE*/</script>
 <script>

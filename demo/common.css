@@ -98,16 +98,13 @@ details[open] > summary { margin-bottom: 12px; }
 .note { color: var(--muted); font-size: 12.5px; margin: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-/* Shared navigation and the scope of the proof on each interactive demo. */
-.sitenav { align-items:center; border-color:var(--rule); padding-bottom:16px }
-.sitenav .home { display:flex; align-items:center; gap:7px; font: bold 26px Georgia,serif; letter-spacing:-1px; --orange:#b8421d }
-.sitenav .home svg { width:28px; height:24px }
-@media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) .sitenav .home { --orange:#df602f } }
-:root[data-theme="dark"] .sitenav .home { --orange:#df602f }
-.sitenav [aria-current] { font-weight:bold; text-decoration:underline; text-underline-offset:6px }
-.scope { background:var(--soft); border-left:3px solid var(--good); padding:12px 16px; font-size:14px }
-.scope strong { color:var(--good); margin-right:8px }
+/* The site at night (demo/home.css has the same colours), the logo in the
+   navigation, and the scope of the proof on each interactive demo. */
+:root[data-theme="dark"] { --bg:#11161d; --panel:#11161d; --ink:#f1ece3; --muted:#a9b2bc; --rule:#2a343f; --accent:#d08a45; --warn:#f0743a; --good:#7fc99a; --soft:#0b0f14 }
+.sitenav { align-items:center; font-size:14px; padding-bottom:14px; border-bottom:10px solid #7d8b99 }
+.sitenav .home { display:flex; align-items:center; gap:9px; font-size:22px; letter-spacing:-.03em }
+.sitenav .home svg { width:32px; height:32px }
+.sitenav [aria-current] { box-shadow:0 4px 0 -1px var(--accent) }
+.scope { border-left:8px solid var(--accent); padding:2px 0 2px 16px; font-size:15px; color:var(--muted) }
+.scope strong { color:var(--ink); margin-right:6px }
 .scope a { white-space:nowrap; margin-left:6px }
-@media(prefers-color-scheme:light) {
-  :root:not([data-theme="dark"]) { --bg:#faf9f4; --ink:#182f2a; --panel:#fffefa; --soft:#ebefe7; --muted:#53645d; --rule:#cad1c8; --accent:#166351 }
-}

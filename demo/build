@@ -20,7 +20,7 @@ tsc="${TSC:-$(command -v tsc >/dev/null && echo tsc || echo bin/dev tsc)}"
 $tsc -p demo/tsconfig.json
 $tsc -p demo/tsconfig.billing.json
 "$py" - "$root" "$out" <<'PY'
-import sys, os, pathlib, re, html
+import sys, os, pathlib, re, html, textwrap
 root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 # The site's pages, in nav order: (file name, nav title). Each is
 # demo/<name>/page.html, except the index.
@@ -64,10 +64,61 @@ claims = {
     "validators": "Luhn catches every single-digit substitution. A valid check digit cannot tell you whether an account exists.",
     "semver": "Version comparison is a total preorder. Version order alone cannot establish API compatibility.",
 }
+TRY = {
+    "billing": "See what an upgrade costs mid-month.",
+    "raft": "Disconnect the leader and follow the next election.",
+    "paxos": "Drop a message or start a competing proposal.",
+    "orset": "Merge edits from two replicas.",
+    "flags": "Find the percentage that lets a user in.",
+    "money": "Parse a price with a misplaced comma.",
+    "validators": "Change one digit in a card number or IBAN.",
+    "semver": "Check which releases match an npm range.",
+}
+demos = "".join(f'<tr><td><a href="{n}.html">{t}</a></td><td>{TRY[n]}</td><td>{claims[n]}</td></tr>'
+                for n, t in PAGES[1:] if n in claims)
+# language, how it holds a Nat, and where its operations are proved
+BACKENDS = [("TypeScript", "bigint", "Verification/JSOps", "jsOK"), ("Python", "int", "Backend/Python/PyOps", "pyOK"),
+            ("Ruby", "Integer", "Backend/Ruby/RbOps", "rbOK"), ("Go", "rt.Nat", "Backend/Go/GoOps", "goOK"),
+            ("Java", "BigInteger", "Backend/Java/JavaOps", "javaOK"), ("Rust", "rt::Nat", "Backend/Rust/RustOps", "rustOK")]
+for _, _, path, ok in BACKENDS:
+    assert f"theorem {ok} : @LangOK" in (root / f"Leanto/{path}.lean").read_text(), f"{path}: no {ok}"
+backends = "".join(f'<tr><td>{l}</td><td><code>{n}</code></td><td><a href="https://github.com/jordw/leanto/blob/main/Leanto/{p}.lean"><code>{ok}</code></a></td></tr>'
+                   for l, n, p, ok in BACKENDS)
+# The mark, from docs/, so the site and the README cannot differ: small in the
+# navigation and as the favicon, full size (its own ground line left out: the
+# page draws one across) in the homepage's camp.
+def inline(path):
+    svg = re.sub(r"<title.*?</title>|<!--.*?-->|\s+role=\S+|\s+aria-labelledby=\S+(?=>)", "", (root / path).read_text(), flags=re.S)
+    return re.sub(r"\s*\n\s*", "", svg).replace("<svg ", '<svg aria-hidden="true" ', 1)
+mark = inline("docs/logo-small.svg")
+camp, n = re.subn(r'<line [^>]*stroke="#7d8b99"[^>]*/>', "", inline("docs/logo.svg"))
+assert n == 1, "docs/logo.svg: expected one ground line"
+camp = camp.replace('viewBox="0 0 256 256"', 'viewBox="4 22 250 208"').replace(' width="256" height="256"', "")
+import urllib.parse
+icon = '<link rel="icon" href="data:image/svg+xml,' + urllib.parse.quote((root / "docs/logo-small.svg").read_text()) + '">\n'
+# The proof path: a roof beam over four posts, sloping as the mark's does.
+def beam():
+    xs, y = [24, 311, 598, 885], lambda x: 34 + x * .075
+    posts = "".join(f'<line x1="{x}" y1="{y(x):.0f}" x2="{x}" y2="190" stroke="#8b5e34" stroke-width="16"/>' for x in xs)
+    end = xs[3] + 22
+    solid = f'<line x1="18" y1="{y(18):.0f}" x2="{xs[2]}" y2="{y(xs[2]):.0f}" stroke="#d08a45" stroke-width="34"/>'
+    dash = f'<line x1="{xs[2] + 44}" y1="{y(xs[2] + 44):.0f}" x2="{end}" y2="{y(end):.0f}" stroke="#f0743a" stroke-width="14" stroke-dasharray="26 30"/>'
+    def label(a, b, text, fill, up):
+        x = (a + b) / 2
+        return f'<text x="{x:.0f}" y="{y(x) + up:.0f}" text-anchor="middle" fill="{fill}" transform="rotate(4.29 {x:.0f} {y(x):.0f})">{text}</text>'
+    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Lean to core is proved for each function. Core to the target model is proved once per language. Target model to source file is tested, not proved." stroke-linecap="round">'
+            + posts + solid + dash + '<g stroke="none">' + label(xs[0], xs[1], "Proved for each function", "#1c1108", 6)
+            + label(xs[1], xs[2], "Proved once per language", "#1c1108", 6) + label(xs[2], xs[3], "Tested, not proved", "#f0743a", 38) + "</g></svg>")
+KEYWORDS = ("theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
+            "return true false class self raise while is None not or and end private loop let mut pub struct fn func type for range public static "
+            "record new throw nil null").split()
+def highlight(m):
+    # comments and keywords, in the text of a <pre> that is already escaped
+    pat = r"(/--.*?-/|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
+    text = re.sub(pat, lambda k: f'<span class="{"c" if k.group(1) else "k"}">{k.group(0)}</span>', m.group(2), flags=re.S)
+    return m.group(1) + text + m.group(3)
 def nav(current):
-    # the homepage's tent mark, from its header
-    mark = re.search(r"<svg.*?</svg>", (demo / "index.html").read_text(), re.S).group(0)
-    links = [f'<a class="home" href="index.html" aria-label="leanto home">{mark}leanto</a>'] + [
+    links = [f'<a class="home" href="index.html">{mark}leanto</a>'] + [
         f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
         for n, t in PAGES[1:]]
     return ('<nav class="sitenav" aria-label="Demos">' + "".join(links) + '</nav>'
@@ -93,7 +144,7 @@ def source(m):
         assert e, f"{path}: nothing matches {end!r} after line {i + 1}"
         stop = rest.find("\n", e.end())   # through the end of the line it ends on
         lines = (rest if stop < 0 else rest[:stop]).split("\n")
-    return html.escape("\n".join(lines).strip("\n"))
+    return html.escape(textwrap.dedent("\n".join(lines).strip("\n")))
 
 for name, _ in PAGES:
     if name in missing: continue
@@ -103,8 +154,9 @@ for name, _ in PAGES:
     assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
     if name in ("index", "verification"):
-        page = page.replace("/*HOME*/", (demo / "home.css").read_text() + (demo / "gallery.css").read_text())
-        page = page.replace("<!--GALLERY-->", (demo / "gallery.html").read_text())
+        page = page.replace("/*HOME*/", (demo / "home.css").read_text())
+        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos), ("BACKENDS", backends)]:
+            page = page.replace(f"<!--{slot}-->", text)
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
@@ -116,13 +168,14 @@ for name, _ in PAGES:
         page = page.replace("<!--SAMPLES-->", "".join(
             f'<pre id="sample{i}" tabindex="0" aria-label="Generated {lang} excerpt"{"" if i == 0 else " hidden"}>{html.escape(code)}</pre>'
             for i, (lang, code) in enumerate(samples)))
+        page = re.sub(r"(<pre(?! class=\"plain\")[^>]*>)(.*?)(</pre>)", highlight, page, flags=re.S)
     else:
         page = page.replace("<!--NAV-->", nav(name))
     page = page.replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):
-        page = ('<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'
-                '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + page)
+        page = ('<!doctype html>\n<html lang="en" data-theme="dark">\n<meta charset="utf-8">\n'
+                '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + icon + page)
     (out / f"{name}.html").write_text(page)
     print(f"wrote {out / (name + '.html')} ({len(page) // 1024} KB)")
 PY
