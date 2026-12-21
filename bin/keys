@@ -2,7 +2,7 @@
 # The keys bin/test uses to reuse a lane's earlier pass. A key hashes what a
 # lane can read in the working tree (bin/keys-hash), so it moves when a file
 # the lane reads changes, and stays put for comments, blank lines and prose
-# (every *.md and *.svg outside tests/ and templates/).
+# (every *.md and *.svg a lane does not read: see excluded and readsprose).
 #   bin/keys lanekey <lane> <salt>
 #                      the key of <lane>: every file it can read (tracked and
 #                      untracked, ignored files aside) but prose, the paths
@@ -15,6 +15,11 @@
 #                      checks, Lean's answers, its runtime, its own files
 #   bin/keys own <lane> the paths only <lane> reads
 #   bin/keys excluded  the prose files the keys leave out
+#   bin/keys cikey <lane>
+#                      the key of <lane> in CI (verify.yml): lanekey with the
+#                      salt of a --verify run (every proof kernel-checked), for
+#                      every lane, language lanes included (their outkey needs
+#                      the build, which a lane that is reused never runs)
 #   bin/keys lanes     the lanes of bin/test's default run
 #   bin/keys langlanes the language lanes (keyed by outkey)
 set -euo pipefail
@@ -41,7 +46,7 @@ own() {
     host) echo "tests/host tests/explore tests/machine/hardening tests/lanes/host.sh" ;;
     init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
     site) echo "demo tests/lanes/site.sh" ;;
-    checks) echo "tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
+    checks) echo ".github tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
     machines) echo "tests/machine/run.sh tests/machine/Answers.lean tests/machine/paxos.sh tests/machine/PaxosAnswers.lean tests/machine/canon-paxos.sh tests/machine/CanonPaxos.lean tests/machine/live.sh tests/machine/LiveAnswers.lean tests/machine/strong.sh tests/machine/StrongAnswers.lean tests/machine/bound.sh tests/machine/BoundAnswers.lean tests/machine/symmetry.sh tests/machine/SymAnswers.lean tests/machine/boundmore.sh tests/machine/BoundMoreAnswers.lean tests/machine/holes.sh tests/machine/HolesAnswers.lean tests/machine/compiled.sh tests/machine/review.sh tests/machine/ReviewAnswers.lean tests/machine/trust tests/machine/project tests/machine/stale-verify.sh tests/machine/partial.sh tests/machine/partial tests/lanes/machines.sh" ;;
     raft) echo "tests/machine/raft.sh tests/machine/RaftAnswers.lean tests/machine/raftlive.sh tests/machine/RaftLiveAnswers.lean tests/machine/canon-raft.sh tests/machine/CanonRaft.lean tests/lanes/raft.sh" ;;
     paxos) echo "tests/machine/paxos-sym.sh tests/machine/PaxosSymAnswers.lean tests/machine/paxos-two.sh tests/machine/PaxosTwoAnswers.lean tests/lanes/paxos.sh" ;;
@@ -81,17 +86,25 @@ narrow() {
 UNREAD="tests/fuzz tests/release"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:
-# every *.md and *.svg, wherever they
-# are, so a document, a proposal or a logo never needs
-# a new key. Left IN the hash, on purpose: everything under tests/ (the
-# checks) and templates/ (`leanto init` embeds them).
-# The documents that machines parse are checked on every push without a
-# build (test.yml: bin/bump-version --check), so leaving them
-# out of the hash loses nothing.
+# every *.md and *.svg outside the directories below, so a document, a
+# proposal or a logo does not move a key it is not part of. Left IN the hash,
+# on purpose: everything under tests/ (the checks) and templates/ (`leanto
+# init` embeds them), skills/ (the compiler embeds skills/leanto/SKILL.md with
+# include_str, and the init lane checks it) and npm/ (the init lane packs it).
+# Prose that a lane does read is put back into that lane's key (readsprose).
 excluded() {
   git ls-tree -r --name-only HEAD |
     grep -E '\.(md|svg)$' |
-    grep -vE '^(tests|templates)/' || true
+    grep -vE '^(tests|templates|skills|npm)/' || true
+}
+# The prose a lane reads: checks (tests/links reads every tracked *.md, and
+# bin/bump-version --check the files that name the version) and site
+# (demo/build and demo/check read README.md and the logos in docs/)
+readsprose() {
+  case "$1" in
+    checks) excluded ;;
+    site) printf '%s\n' README.md docs/logo.svg docs/logo-small.svg ;;
+  esac
 }
 
 lanekey() {
@@ -111,14 +124,25 @@ lanekey() {
     for l in $REQUIRED; do [ "$l" = "$lane" ] || drop="$drop $(own "$l")"; done
     drop="$drop $UNREAD"
   fi
-  { excluded; for l in $drop; do echo "$l"; done; } | tr '\n' '\0' |
+  { excluded | grep -vxF -f <(readsprose "$lane"; echo) || true; for l in $drop; do echo "$l"; done; } | tr '\n' '\0' |
     GIT_INDEX_FILE="$d/index" xargs -0 git rm -r --cached -q --ignore-unmatch -- > /dev/null
   t="$("$root/bin/keys-hash" "$(GIT_INDEX_FILE="$d/index" git write-tree)")"
   rm -rf "$d"
   printf '%s %s %s\n' "$lane" "$t" "$salt" | git hash-object --stdin
 }
 
+# CI's salt: a --verify run, as verify.yml runs it (bin/test --verify --full),
+# in the dev image CI builds from docker/ (part of every key). The mode is in
+# the salt, unlike bin/test's own: a green default run did not check the
+# proofs, so it must never stand in for a verified one. Raise `scheme` to
+# drop every cached result at once.
+cikey() {
+  [ $# = 1 ] || { echo "usage: bin/keys cikey <lane>" >&2; exit 2; }
+  lanekey "$1" "ci scheme=1 image=leanto-dev:ci verify=1 full=1 checks=1"
+}
+
 case "${1:-}" in
+  cikey) shift; cikey "$@" ;;
   excluded) excluded ;;
   lanes) echo "$REQUIRED" ;;
   lanekey) shift; lanekey "$@" ;;

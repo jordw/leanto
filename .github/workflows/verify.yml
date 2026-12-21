@@ -1,21 +1,24 @@
-# Where every proof is checked (CONTRIBUTING.md, "CI"): the full suite
-# (bin/test --verify: a build job, then one job per lane) runs on every push
-# to main and release-* branches, nightly, and by hand; the weekly release
-# checks run here too. Nothing here blocks a push: a red run on main is fixed
-# with a new commit.
-#   push      the full suite, on every push to main and release-* branches
-#   nightly   the full suite (bin/test: a build job, then one job per lane)
-#   weekly    the release rehearsal (job release) and the latest published
-#             release tag installed (job release-tags, bin/verify-release)
-#   release   by hand (`what=release`), and Sundays with weekly: the release
-#             path rehearsed without a tag: bin/release, then what it packs
-#             is checked (docs/releasing.md, step 4). Publishes nothing.
-#   release-tags
-#             Sundays with weekly, and by hand (`what=release-tags`, with an
-#             optional `version`): bin/verify-release on the latest vX.Y.Z
-#             tag (or the given version): the binary, and a Lake project
-#             requiring leanto at the tag, each printing the version.
-#   by hand   workflow_dispatch, choosing which
+# The kernel-checked verdict on a commit (CONTRIBUTING.md, "CI"): the full
+# suite, bin/test --verify, as CI jobs, on every push to main and release-*
+# branches, nightly, and by hand. Each lane's result is cached under its lane
+# key (bin/keys cikey: everything the lane reads, with the kernel check in the
+# key), so a push re-checks only the lanes whose inputs it changed and a
+# commit that changes none is green in minutes. A result is saved only when the
+# lane passed, and reused only for identical inputs. Nothing here blocks a
+# push: a red run on main is fixed with a new commit; release.yml refuses a
+# tag whose commit has no passing run of this workflow.
+#   plan      the lane keys, and which lanes have a cached green result
+#   reuse     one job per cached lane: prints the run whose result it reuses
+#   build     when a lane must run: lake build, once, for the lane jobs
+#   lane      one job per lane that must run (bin/test --verify --lang <lane>)
+#   verdict   every job above succeeded (skipped ones are lanes reused)
+# Triggers:
+#   push      the suite, on every push to main and release-* branches
+#   nightly   the suite
+#   weekly    the release rehearsal (job release), the fuzz run and the latest
+#             published release tag installed (job release-tags)
+#   by hand   workflow_dispatch, choosing `what`: suite, release, release-tags
+#             (with an optional `version`), fuzz, nightly, weekly or all
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
 name: verify
@@ -47,8 +50,6 @@ env:
   LEANTO_DEV_IMAGE: leanto-dev:ci
 
 jobs:
-  # --- the full suite: what bin/test runs, as CI jobs ---
-
   # The arm64 dev image's layer cache, saved on main for release.yml's
   # arm build (a tag's run reads only its own and the default branch's
   # caches; the x64 cache is the build job's, below). Seconds when current.
@@ -67,8 +68,72 @@ jobs:
           cache-from: type=gha,scope=dev-ubuntu-24.04-arm
           cache-to: type=gha,mode=max,scope=dev-ubuntu-24.04-arm
 
-  build:
+  # --- the full suite: what bin/test --verify runs, as CI jobs ---
+
+  # The lane keys, and which lanes already have a green result for them.
+  plan:
     if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # the cache list
+    outputs:
+      hit: ${{ steps.plan.outputs.hit }}
+      miss: ${{ steps.plan.outputs.miss }}
+      lake_key: ${{ steps.plan.outputs.lake_key }}
+      need_build: ${{ steps.plan.outputs.need_build }}
+      fresh: ${{ steps.plan.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          # tests/workflows/check_verify_lanes.py: these are bin/test's lanes
+          LANES: apps workflows rs java ts go py rb fixtures host init checks machines raft paxos site
+          LAKE_KEY: none
+          FRESH: "false"
+        run: |
+          bin/ci-plan 2> plan.log | tee plan.out
+          grep -E '^(hit|miss|lake_key|lake_hit|need_build)=' plan.out >> "$GITHUB_OUTPUT"
+          echo "fresh=$FRESH" >> "$GITHUB_OUTPUT"
+          cat plan.log
+          {
+            echo "### Plan (from scratch: $FRESH)"
+            echo "| lane | key | |"; echo "|---|---|---|"
+            awk '{ print "| " $1 " | `" $2 "` | " $3 " |" }' plan.log
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A lane with a cached green result for its key passes in seconds, naming
+  # the run that checked it.
+  reuse:
+    needs: plan
+    if: needs.plan.outputs.hit != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.hit || '[]') }}
+    name: lane ${{ matrix.lane }} (reused)
+    steps:
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: .verify-result
+          key: verify-lane-${{ matrix.lane }}-${{ matrix.key }}
+          fail-on-cache-miss: true
+      - run: |
+          cat ".verify-result/${{ matrix.lane }}"
+          { echo "lane ${{ matrix.lane }}: reused"; echo; echo '```'; cat ".verify-result/${{ matrix.lane }}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Lake's build tree, when a lane must run and none is cached for these
+  # sources: restored from the nearest older one, built, saved.
+  build:
+    needs: plan
+    if: needs.plan.outputs.miss != '[]'
     runs-on: ubuntu-latest
     # a cold Lake build (new toolchain, no cache) is the long case
     timeout-minutes: 60
@@ -96,8 +161,8 @@ jobs:
           restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       - run: bin/test --verify --lang build
         timeout-minutes: 45
-      # what the lane jobs start from (tar keeps the times Lake compares;
-      # .lake/vectors.key lets them reuse the vectors)
+      # what the lane jobs start from (tar keeps the times Lake
+      # compares; .lake/vectors.key lets them reuse the vectors)
       - run: tar -cf lake-build.tar .lake/build dev/.lake .lake/*-new .lake/vectors
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         timeout-minutes: 10
@@ -113,20 +178,28 @@ jobs:
           path: .lake/lanes/
 
   lane:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.miss != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # tests/lanes/<lane>.sh
-        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, checks, machines, raft, paxos, site]
+        include: ${{ fromJSON(needs.plan.outputs.miss || '[]') }}
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # the tags too: init's upgrade suite unpacks the previous release
           fetch-depth: 0
+      # the lane's key, as bin/test would compute it; the result is saved
+      # under it, so it must be what plan keyed this lane on
+      - name: The lane key
+        id: key
+        run: |
+          key="$(bin/keys cikey "${{ matrix.lane }}")"
+          echo "lane ${{ matrix.lane }}: key $key (plan: ${{ matrix.key }})"
+          [ "$key" = "${{ matrix.key }}" ] || { echo "::error::the key moved since plan"; exit 1; }
       # init's upgrade suite runs `init.sh --ref main` against this checkout,
       # which has a local branch only for the ref it checked out: on a
       # release-* branch there is no refs/heads/main without this
@@ -150,6 +223,7 @@ jobs:
         timeout-minutes: 3
       # the Lake projects a lane builds itself (tests/host, the apps, ...)
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: needs.plan.outputs.fresh != 'true'
         timeout-minutes: 5
         with:
           path: |
@@ -162,17 +236,37 @@ jobs:
       # everything built, the vectors are current); the build job ran its checks
       # every proof checked by the kernel: apps takes about 20 minutes here
       # with a cold cache
-      - run: bin/test --verify --full --lang ${{ matrix.lane }}
+      - id: run
+        run: bin/test --verify --full --lang ${{ matrix.lane }}
         timeout-minutes: 50
         env:
           LEANTO_LANE_TIMEOUT: "2880"
+      # The lane passed: keep its result for these inputs. (Not on a run from
+      # scratch, which is there to check the keys.)
+      - name: Record the result under the lane key
+        if: success() && needs.plan.outputs.fresh != 'true'
+        run: |
+          mkdir -p .verify-result
+          { echo "lane ${{ matrix.lane }} passed, kernel-checked (bin/test --verify --full)"
+            echo "key     ${{ matrix.key }}"
+            echo "commit  ${{ github.sha }} (${{ github.ref_name }})"
+            echo "run     ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "at      $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > ".verify-result/${{ matrix.lane }}"
+      - if: success() && needs.plan.outputs.fresh != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: .verify-result
+          key: verify-lane-${{ matrix.lane }}-${{ matrix.key }}
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: logs-${{ matrix.lane }}
           path: .lake/lanes/
       # What pages.yml builds the demo site from: the TypeScript the site lane
-      # generated (it is not committed), so pages.yml needs no Lean
+      # generated (it is not committed), so pages.yml needs no Lean. A run that
+      # reuses the site lane uploads none: pages.yml takes the newest run that
+      # has one, and the site's inputs are the same.
       - if: matrix.lane == 'site'
         run: tar -czf gen.tar.gz .lake/pagesgen
         timeout-minutes: 2
@@ -184,19 +278,23 @@ jobs:
           path: gen.tar.gz
           retention-days: 30
 
-  # The verdict on the suite: every job above must have succeeded.
+  # The verdict on the suite: every job above must have succeeded (a lane
+  # that was reused, or a build that was cached, is skipped or green).
   verdict:
-    needs: [build, lane]
-    if: always() && needs.build.result != 'skipped'
+    needs: [plan, reuse, build, lane]
+    if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - env:
+          PLAN: ${{ needs.plan.result }}
+          REUSE: ${{ needs.reuse.result }}
           BUILD: ${{ needs.build.result }}
           LANES: ${{ needs.lane.result }}
         run: |
-          echo "build: $BUILD; lanes: $LANES"
-          if [ "$BUILD" = success ] && [ "$LANES" = success ]; then exit 0; fi
+          echo "plan: $PLAN; reused lanes: $REUSE; build: $BUILD; lanes run: $LANES"
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          if [ "$PLAN" = success ] && ok "$REUSE" && ok "$BUILD" && ok "$LANES"; then exit 0; fi
           exit 1
 
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---

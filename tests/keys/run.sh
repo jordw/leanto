@@ -2,7 +2,9 @@
 # bin/keys's lane keys (bin/keys lanekey, which bin/test uses to reuse a pass)
 # leave out the prose no lane reads (bin/keys excluded) and, through
 # bin/keys-hash, comments and blank lines, and nothing else: an edit to a
-# README keeps a lane's key, an edit to anything the lane reads does not.
+# README keeps most lanes' keys, an edit to anything the lane reads does not
+# (the prose that the checks and site lanes read, and the skill the compiler
+# embeds, are in their keys).
 # Builds nothing and takes a few seconds, so it runs on every push (test.yml).
 # Works on a throwaway worktree of HEAD, with the bin/keys under test copied in.
 set -euo pipefail
@@ -31,7 +33,7 @@ for f in README.md CHANGELOG.md docs/guide.md proposals/README.md docs/logo.svg;
 done
 
 # everything a lane reads: the key moves, each file on its own
-for f in templates/agents.md Leanto/Core/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
+for f in skills/leanto/SKILL.md npm/leanto/README.md templates/agents.md Leanto/Core/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
          tests/lanes/build.sh tests/fixtures/small/rust/Cargo.toml templates/README.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/keys excluded' but lanes read it"
@@ -84,5 +86,22 @@ for i in 1 2 3; do
 done
 [ "$(bin/keys lanekey ts s)" != "$(bin/keys lanekey ts t)" ] || fail "the salt does not change the key"
 [ "$(keys)" = "$k0" ] || fail "reverting did not restore the keys"
+
+# the prose a lane reads is in that lane's key, and in no other's (the
+# kernel-checked CI keys are keyed per lane too)
+pk() { for l in checks site ts; do bin/keys cikey "$l"; done; }
+p0="$(pk)"
+echo x >> README.md; p1="$(pk)"; git checkout -q README.md
+[ "$(echo "$p1" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to README.md did not change the checks key (tests/links reads it)"
+[ "$(echo "$p1" | sed -n 2p)" != "$(echo "$p0" | sed -n 2p)" ] || fail "an edit to README.md did not change the site key (demo/check reads it)"
+[ "$(echo "$p1" | sed -n 3p)" = "$(echo "$p0" | sed -n 3p)" ] || fail "an edit to README.md changed the ts key"
+echo x >> docs/guide.md; p2="$(pk)"; git checkout -q docs/guide.md
+[ "$(echo "$p2" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to docs/guide.md did not change the checks key"
+[ "$(echo "$p2" | sed -n '2,3p')" = "$(echo "$p0" | sed -n '2,3p')" ] || fail "an edit to docs/guide.md changed the site or ts key"
+echo x >> .github/workflows/verify.yml; p3="$(pk)"; git checkout -q .github/workflows/verify.yml
+[ "$(echo "$p3" | sed -n 1p)" != "$(echo "$p0" | sed -n 1p)" ] || fail "an edit to a workflow did not change the checks key"
+[ "$(echo "$p3" | sed -n '2,3p')" = "$(echo "$p0" | sed -n '2,3p')" ] || fail "an edit to a workflow changed a lane that does not read it"
+[ "$(bin/keys cikey ts)" != "$(bin/keys lanekey ts "image=x checks=1 full=0")" ] || fail "the CI key is a plain lane key"
+[ "$(pk)" = "$p0" ] || fail "reverting did not restore the CI keys"
 
 echo "tests/keys: prose and comments are outside the lane keys, everything a lane reads is in them"

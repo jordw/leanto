@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# verify.yml's plan: which lanes have a green, kernel-checked result for the
+# very inputs they read now (bin/keys cikey), and which must run. Prints
+# GitHub Actions outputs (name=value lines):
+#   hit    JSON [{"lane":..,"key":..}]: lanes whose result is cached, to reuse
+#   miss   the same for lanes that run
+#   lake_key, lake_hit   the Lake build tree's cache key, and whether it exists
+#   need_build           true when a lane runs and its build tree is not cached
+# Environment:
+#   LANES      the lanes (verify.yml's list; tests/workflows/check_verify_lanes.py
+#              checks it against bin/test's)
+#   LAKE_KEY   the key of Lake's build tree (toolchain, manifests, sources)
+#   FRESH      true: ignore every cache, so every lane runs and the build is
+#              from scratch (the weekly run: it catches a key that misses an input)
+#   CACHE_KEYS a file of the cache keys visible to this ref, one per line
+#              (default: asked from GitHub, `gh api`, with GH_TOKEN, REPO, REF)
+# A lane's result is the cache entry verify-lane-<lane>-<key> (written by the
+# lane job when it passes), the build tree verify-lake-<LAKE_KEY>.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${LANES:?}" "${LAKE_KEY:?}"
+fresh="${FRESH:-false}"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+
+# every lane's key, a few at a time (each hashes the tree)
+printf '%s\n' $LANES | xargs -P 8 -I{} sh -c 'bin/keys cikey "$1" > "$2/$1"' _ {} "$tmp"
+
+cached="$tmp/cache-keys"
+if [ "$fresh" = true ]; then : > "$cached"
+elif [ -n "${CACHE_KEYS:-}" ]; then cp "$CACHE_KEYS" "$cached"
+else
+  # the caches this ref can restore: its own and the default branch's
+  gh api --paginate "repos/${REPO:?}/actions/caches?per_page=100&key=verify-" \
+    --jq ".actions_caches[] | select(.ref == \"${REF:?}\" or .ref == \"refs/heads/main\") | .key" > "$cached"
+fi
+
+hit="" miss=""
+for l in $LANES; do
+  k="$(cat "$tmp/$l")"
+  item="{\"lane\":\"$l\",\"key\":\"$k\"}"
+  if grep -qxF "verify-lane-$l-$k" "$cached"; then hit="$hit${hit:+,}$item"; else miss="$miss${miss:+,}$item"; fi
+  echo "  $l  $k  $(grep -qxF "verify-lane-$l-$k" "$cached" && echo reuse || echo run)" >&2
+done
+lake_hit=false
+grep -qxF "verify-lake-$LAKE_KEY" "$cached" && lake_hit=true
+need_build=false
+if [ -n "$miss" ] && { [ "$lake_hit" = false ] || [ "$fresh" = true ]; }; then need_build=true; fi
+echo "hit=[$hit]"
+echo "miss=[$miss]"
+echo "lake_key=$LAKE_KEY"
+echo "lake_hit=$lake_hit"
+echo "need_build=$need_build"
