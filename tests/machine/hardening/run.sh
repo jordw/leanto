@@ -11,7 +11,7 @@
 #    through the manifest (.leanto-files); directories are never removed.
 # 3. check/summary take module names and paths (Specs/, ./Specs/Money.lean).
 set -eu
-root="$(cd "$(dirname "$0")/../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../.." && pwd)"
 bin="$root/.lake/build/bin/leanto"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

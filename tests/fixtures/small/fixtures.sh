@@ -19,9 +19,9 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # side by side (bin/slot bounds how many gens run at once)
 solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder Callbacks"
 pids=""
-( for m in NegativeJson Pricing NegativeJson; do gen tests.fixtures.small.tests.fixtures.machine.$m $(to ""); done ) & pids="$pids $!"
+( for m in NegativeJson Pricing NegativeJson; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
-for m in $solo; do gen tests.fixtures.small.tests.fixtures.machine.$m $(to "${m}_") & pids="$pids $!"; done
+for m in $solo; do gen tests.fixtures.small.Fixtures.$m $(to "${m}_") & pids="$pids $!"; done
 # Machines: the step functions of the @[leanto_machine] fixtures
 # (tests.fixtures.machine.MachineCounter, tests.fixtures.machine.MachineBuggy) are ordinary @[leanto]
 # functions, so each is generated and proved like any other exported
@@ -45,7 +45,7 @@ grep -q "export function bump(" "$a_ts" && { echo "models: A's gen also exports 
 grep -q "export function total" "$b_ts" || { echo "models: B's gen does not export B's total"; exit 1; }
 # machines: each fixture's gen exports its step function
 for m in MachineCounter MachineBuggy; do
-  grep -q "export function step(" "$out/gen/${m}_ts/Fixtures/$m.ts" || { echo "machines: $m's gen does not export its step"; exit 1; }
+  grep -q "export function step(" "$out/gen/${m}_ts/tests/fixtures/machine/$m.ts" || { echo "machines: $m's gen does not export its step"; exit 1; }
 done
 cd "$out/gen"
 check() {

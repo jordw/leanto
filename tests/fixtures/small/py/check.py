@@ -11,7 +11,7 @@ from functools import cache, reduce
 from pathlib import Path
 from typing import Any, Literal, TypeAliasType, get_args, get_origin, get_type_hints
 
-root = Path(__file__).parents[2] / ".lake/py-new"
+root = Path(__file__).parents[4] / ".lake/py-new"
 sys.path.insert(0, str(root))
 from gen import cart, consent, flags, money, ops, orset, paxos, raft, rt, semver, validators  # type: ignore  # noqa: E402
 

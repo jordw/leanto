@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import * as ops from "../../.lake/ts-new/ops.ts"; import * as cart from "../../.lake/ts-new/cart.ts";
+import * as ops from "../../../../.lake/ts-new/ops.ts"; import * as cart from "../../../../.lake/ts-new/cart.ts";
 const list = (xs: any[]) => xs.reduceRight((tail, head) => ({ head, tail }), null);
 const N = (s: any) => Number(s), B = (s: any) => BigInt(s), id = (s: any) => s;
 const L = (xs: any[]) => xs.map(B);

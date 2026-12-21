@@ -1,9 +1,9 @@
 // The samples' generated TypeScript against Lean's answers (tests/fixtures/small/SampleVectors.lean).
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import * as money from "../../.lake/ts-new/money.ts"; import * as semver from "../../.lake/ts-new/semver.ts";
-import * as validators from "../../.lake/ts-new/validators.ts"; import * as flags from "../../.lake/ts-new/flags.ts"; import * as consent from "../../.lake/ts-new/consent.ts";
-import * as paxos from "../../.lake/ts-new/paxos.ts"; import * as orset from "../../.lake/ts-new/orset.ts"; import * as raft from "../../.lake/ts-new/raft.ts";
+import * as money from "../../../../.lake/ts-new/money.ts"; import * as semver from "../../../../.lake/ts-new/semver.ts";
+import * as validators from "../../../../.lake/ts-new/validators.ts"; import * as flags from "../../../../.lake/ts-new/flags.ts"; import * as consent from "../../../../.lake/ts-new/consent.ts";
+import * as paxos from "../../../../.lake/ts-new/paxos.ts"; import * as orset from "../../../../.lake/ts-new/orset.ts"; import * as raft from "../../../../.lake/ts-new/raft.ts";
 const { rows, runs } = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
 const V = (s: string) => semver.Version_parse(s)!;
 const F: Record<string, (...a: any[]) => any> = {

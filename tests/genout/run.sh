@@ -10,11 +10,11 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/run.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout"; rm -rf "$d"; mkdir -p "$d"
-A=tests.fixtures.machine.ContractPositions      # writes fixtures/contract_positions.py, and rt.py
-B=tests.fixtures.machine.ContractPositionsLib   # writes fixtures/contract_positions_lib.py, and rt.py
-P=fixtures/contract_positions.py; K=rt.py
+A=tests.fixtures.machine.ContractPositions      # writes tests/fixtures/machine/contract_positions.py, and rt.py
+B=tests.fixtures.machine.ContractPositionsLib   # writes tests/fixtures/machine/contract_positions_lib.py, and rt.py
+P=tests/fixtures/machine/contract_positions.py; K=rt.py
 # a file B wrote in an earlier run and no longer writes: in the manifest as B's
-O=fixtures/old.py
+O=tests/fixtures/machine/old.py
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
@@ -72,7 +72,7 @@ fi
 # files are stale-deleted by the other's write (and a rerun keeps both)
 o7="$d/shared"
 if leanto gen $B --to py --out "$o7" --to ts --out "$o7" > "$d/log" 2>&1 \
-   && [ -f "$o7/$K" ] && [ -f "$o7/rt.ts" ] && [ -f "$o7/fixtures/contract_positions_lib.py" ]; then
+   && [ -f "$o7/$K" ] && [ -f "$o7/rt.ts" ] && [ -f "$o7/tests/fixtures/machine/contract_positions_lib.py" ]; then
   if leanto gen $B --to py --out "$o7" --to ts --out "$o7" > "$d/log" 2>&1 \
      && [ -f "$o7/$K" ] && [ -f "$o7/rt.ts" ]; then
     ok "targets sharing an --out coexist, on first write and on rerun"

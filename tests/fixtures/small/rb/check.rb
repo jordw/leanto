@@ -3,7 +3,7 @@
 # The generated Ruby against Lean's own answers (tests/fixtures/small/Vectors.lean, tests/fixtures/small/SampleVectors.lean).
 require "json"
 
-dir = File.expand_path("../../.lake/rb-new", __dir__)
+dir = File.expand_path("../../../../.lake/rb-new", __dir__)
 Dir["#{dir}/*.rb"].each { |f| require f }
 Rt = Leanto::Rt
 
