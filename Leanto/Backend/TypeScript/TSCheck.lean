@@ -25,6 +25,8 @@ partial def ofX (e : X) : E :=
   | .neg e => .un "-" (ofX e) | .not e => .un "!" (ofX e)
   | .bin o a b => .bin (if o == "===" then "==" else if o == "!==" then "!=" else o) (ofX a) (ofX b)
   | .cond c a b => .cond (ofX c) (ofX a) (ofX b)
+  -- (on each branch, so that a name given one of two values is still run as a test)
+  | .as (.cond c a b) t => .cond (ofX c) (ofX (.as a t)) (ofX (.as b t))
   | .as e t => if t == "const" then ofX e else .cast t (ofX e)
   | .bang e => ofX e
 /-- `b` never goes on to what is after it. -/
