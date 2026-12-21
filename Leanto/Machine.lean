@@ -2436,12 +2436,12 @@ def inAuditOrbit [BEq σ] [Hashable σ] (s t : σ) : Bool := Id.run do
 /-- The symmetry audit's state-independent first steps: the inputs list is
 closed under every audited map, and `canon` maps `init` into its own orbit
 under the maps. The first violation, described. -/
-def auditPrelude [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) : Option String := Id.run do
-  let names := m.inputs.map encodeJson
+def auditPrelude [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) : Option String := Id.run do
+  -- membership by the input type's `==` (lawful: the gate demands `LawfulBEq ι`),
+  -- never by a printed form: distinct inputs can print alike
   for a in m.symAudit do
-    let mappedInputs := m.inputs.map a.input
-    for (_i, mi) in m.inputs.zip mappedInputs do
-      if !names.contains (encodeJson mi) then
+    for mi in m.inputs.map a.input do
+      if !m.inputs.contains mi then
         return some "the inputs list is not closed under a symmetry"
   if !m.inAuditOrbit m.init (c m.init) then
     return some "`canon` maps a state outside its orbit under the audited symmetries"
@@ -2488,7 +2488,7 @@ touches (`init`, every visited state and every step result from one) into
 that state's own orbit under the maps (`IsSymmetry.canon_rel`): `symAudit`
 must therefore list the whole group, identity included. The first violation,
 described. -/
-def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+def auditSymmetry [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   match m.auditPrelude c with
   | some why => return some why
   | none => pure ()
@@ -2498,7 +2498,7 @@ def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visite
 /-- The chunked symmetry audit over an explicit chunking of `visited`:
 the first chunk (in order) whose per-state audit finds a violation
 supplies it, exactly `auditSymmetry`'s first violation. -/
-def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+def auditSymmetryChunked [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ)
     (_visited : List σ) (css : List (List σ)) : Option String :=
   match m.auditPrelude c with
   | some why => some why
@@ -2506,7 +2506,7 @@ def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
     let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
     parFindMap (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk) css
 
-theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+theorem auditSymmetryChunked_eq [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ)
     (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
     m.auditSymmetryChunked c visited css = m.auditSymmetry c visited := by
   unfold auditSymmetryChunked auditSymmetry
@@ -2519,7 +2519,7 @@ theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ �
 worker audits its chunk sequentially (per state, as above) and the
 chunk verdicts are merged in order, so the reported violation is
 `auditSymmetry`'s. -/
-def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+def auditSymmetryPar [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   if parWorkers ≤ 1 then return m.auditSymmetry c visited
   match m.auditPrelude c with
   | some why => return some why
@@ -2533,7 +2533,7 @@ def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (vis
 /-- `check` for a machine with a `canon`: the search, certificates and
 ranking run on the quotient (`quotientBy`); counterexamples are lifted to
 real runs of `m` and re-checked (`liftedTrace`); liveness is refused. -/
-def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ → σ) (name : String) :
+def checkReduced [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ → σ) (name : String) :
     Outcome := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let reduced := "symmetry-reduced search"
@@ -2671,10 +2671,20 @@ open Lean Elab Meta Term in
 /-- The entry `@[leanto_machine]` defines for `decl`. -/
 def Machine.entryName (decl : Name) : Name := decl.str "machineEntry"
 
+open Lean in
+/-- The evidence `@[leanto_machine]` records for the `LawfulBEq` instance of
+the state (`false`) or input (`true`) type, at the declaration, for the very
+`BEq` instance the entry captured: a definition whose type is
+`LawfulBEq τ inst` (the trust gate audits exactly these; a machine declared
+where an instance is `scoped` or local must be judged by what it captured,
+not by what the checking environment finds). -/
+def Machine.lawfulName (decl : Name) (input : Bool) : Name :=
+  decl.str (if input then "machineLawfulInput" else "machineLawfulState")
+
 namespace MachineAttr
 open Lean Elab Meta Term
 
-def mkEntry (decl : Name) : TermElabM Expr := do
+def mkEntry (decl : Name) : TermElabM (Expr × Array (Name × Expr × Expr)) := do
   let info ← getConstInfo decl
   let doc := ((← findDocString? (← getEnv) decl).getD "").trimAscii.toString
   let body ← forallTelescopeReducing info.type fun xs body => do
@@ -2696,6 +2706,15 @@ def mkEntry (decl : Name) : TermElabM Expr := do
         (`deriving DecidableEq` gives one; so does `deriving instance LawfulBEq for ...`). \
         The checker's soundness theorems assume it: a BEq that tells states apart wrongly \
         can hide a failing state"
+  -- the evidence for the BEq instances the entry captures (the ones its `check`
+  -- elaborates below, in this same scope): LawfulBEq of that very instance
+  let mut lawful : Array (Name × Expr × Expr) := #[]
+  for (input, ty) in [(false, σ), (true, ι)] do
+    let b? ← try synthInstance? (← mkAppM ``BEq #[ty]) catch _ => pure none
+    if let some b := b? then
+      let l? ← try synthInstance? (← mkAppOptM ``LawfulBEq #[some ty, some b]) catch _ => pure none
+      if let some l := l? then
+        lawful := lawful.push (Machine.lawfulName decl input, ← instantiateMVars (← inferType l), ← instantiateMVars l)
   let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
                  run := fun proofChecked => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) proofChecked,
                  symmetryProof := Leanto.Machine.provedSymmetry $(mkCIdent decl) } : Leanto.MachineEntry))
@@ -2703,11 +2722,16 @@ def mkEntry (decl : Name) : TermElabM Expr := do
   synthesizeSyntheticMVarsNoPostponing
   let e ← instantiateMVars e
   if e.hasMVar then throwError "@[leanto_machine]: could not elaborate the entry for {decl}"
-  return e
+  if lawful.any fun (_, t, v) => t.hasMVar || v.hasMVar then
+    throwError "@[leanto_machine]: could not elaborate the LawfulBEq evidence for {decl}"
+  return (e, lawful)
 
 def addEntry (decl : Name) : AttrM Unit := do
   if (← getEnv).contains (Machine.entryName decl) then return
-  let value ← (mkEntry decl).run' |>.run'
+  let (value, lawful) ← (mkEntry decl).run' |>.run'
+  for (n, type, v) in lawful do
+    addDecl <| .defnDecl { name := n, levelParams := [], type, value := v,
+                           hints := .opaque, safety := .safe }
   addAndCompile <| .defnDecl { name := Machine.entryName decl, levelParams := [],
                                type := Lean.mkConst ``MachineEntry, value,
                                hints := .opaque, safety := .safe }
