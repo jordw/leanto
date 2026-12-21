@@ -31,12 +31,17 @@ cp "$root/lean-toolchain" "$proj/lean-toolchain"
 section() { # section marker file: lines after the marker, up to the next marker/verdict
   awk -v m="$1" 'found && /^== .* ==$/ {exit} found && /^verdict / {exit} found {print} $0 == m {found=1}' "$2"
 }
-contains_section() { # cli-file key
-  local want
-  want="$(section "== $2 ==" "$d/lean.txt")"
-  [ -n "$want" ] || { bad "$1: Lean printed no answer for $2"; return; }
-  if grep -F -x -q -f <(printf '%s\n' "$want") "$1" &&
-     [ "$(printf '%s\n' "$want" | grep -c .)" = "$(grep -F -x -c -f <(printf '%s\n' "$want") "$1")" ]
+contains_section() { # cli-file key: Lean's text, line for line, in the CLI file
+  local want="$d/$2.want"
+  section "== $2 ==" "$d/lean.txt" > "$want"
+  [ -s "$want" ] || { bad "$1: Lean printed no answer for $2"; return; }
+  if awk '
+       NR == FNR { pat[++n] = $0; next }
+       {
+         if ($0 == pat[i + 1]) i++; else if ($0 == pat[1]) i = 1; else i = 0
+         if (i == n) { found = 1; exit }
+       }
+       END { exit(found ? 0 : 1) }' "$want" "$1"
   then ok "$1 contains Lean's $2 text"; else bad "$1: output differs from Lean's $2 text"; fi
 }
 verdict_code() { # from a Lean verdict line: 0 ok, 3 inconclusive, 1 otherwise

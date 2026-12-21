@@ -66,7 +66,7 @@ else ok "mixed good machine + broken specs: exit 1, both parts ran"; fi
 # text is Lean's (its first lines) and the specs are still reported proved.
 if leanto --root .. check tests.fixtures.machine.MachineBuggy Specs.FeatureFlags Proofs.FeatureFlags > "$d/mixed-bad-machine.txt" 2> "$d/mixed-bad-machine.err"; then code=0; else code=$?; fi
 if [ "$code" -ne 1 ]; then bad "mixed buggy machine: exit $code, want 1"; cat "$d/mixed-bad-machine.txt" "$d/mixed-bad-machine.err"
-elif [ "$(head -n 2 "$d/mixed-bad-machine.txt")" != "$want_buggy" ]; then bad "mixed buggy machine: FAIL text differs from Lean's"; cat "$d/mixed-bad-machine.txt"
+elif [ "$(head -n "$(printf '%s\n' "$want_buggy" | wc -l)" "$d/mixed-bad-machine.txt")" != "$want_buggy" ]; then bad "mixed buggy machine: FAIL text differs from Lean's"; cat "$d/mixed-bad-machine.txt"
 elif ! grep -F -q "Examples.FeatureFlags.Spec.bucketBelow100: proved" "$d/mixed-bad-machine.txt"; then bad "mixed buggy machine: spec report missing"; cat "$d/mixed-bad-machine.txt"
 else ok "mixed buggy machine + proved specs: exit 1, both parts ran"; fi
 

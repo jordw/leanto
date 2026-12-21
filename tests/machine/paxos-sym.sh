@@ -17,10 +17,24 @@ dev_build Examples.PaxosSymmetric
 (cd dev && lake env lean ../tests/machine/PaxosSymAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check Examples.PaxosSymmetric > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { bad "exit $code, want 0 (the mutant fails agreement as expected)"; cat "$d/cli.txt" "$d/cli.err"; }
+
+# Does file $1 appear, line for line, in file $2? (Whole-line grep counts
+# no longer work: a failure's readable steps follow its JSON line, with a
+# blank line and steps other machines also print.)
+contains_block() {
+  awk '
+    NR == FNR { pat[++n] = $0; next }
+    {
+      if ($0 == pat[i + 1]) i++; else if ($0 == pat[1]) i = 1; else i = 0
+      if (i == n) { found = 1; exit }
+    }
+    END { exit(found ? 0 : 1) }' "$1" "$2"
+}
 for k in sym mutant; do
   want="$(awk -v m="== $k ==" 'found && /^== .* ==$/ {exit} found {print} $0 == m {found=1}' "$d/lean.txt")"
   [ -n "$want" ] || { bad "Lean printed no answer for $k"; continue; }
-  if [ "$(printf '%s\n' "$want" | grep -c .)" = "$(grep -F -x -c -f <(printf '%s\n' "$want") "$d/cli.txt")" ]
+  printf '%s\n' "$want" > "$d/$k.want"
+  if contains_block "$d/$k.want" "$d/cli.txt"
   then echo "ok: $k: CLI output is Lean's"; else bad "$k: CLI output differs from Lean's"; fi
 done
 grep -q 'paxosSym31: OK' "$d/cli.txt" || bad "paxosSym31 did not pass"
