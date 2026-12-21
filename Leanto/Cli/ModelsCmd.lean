@@ -372,6 +372,25 @@ def libsFor (libs : List LakeLib) (mods : List String) : List String :=
 def uncovered (libs : List LakeLib) (mods : List String) : List String :=
   mods.filter fun m => !(libs.any (libCovers · m))
 
+/-- Machine modules present on disk (the machines convention), whether or
+not anything has run them: `<Model>.Machine` for a discovered model
+folder holding `Machine.lean`, plus `Machines.<Name>.Machine`. Shared
+by the final lines of `models check`/`update`, which do not run them. -/
+def machineModulesOnDisk (root : FilePath) (found : List ModelInfo) : IO (List String) := do
+  let mut out : List String := []
+  for m in found do
+    if ← (m.dir / "Machine.lean").pathExists then out := out ++ [m.name ++ ".Machine"]
+  let md := root / "Machines"
+  if ← md.isDir then
+    let entries ← try pure (← md.readDir) catch _ => pure #[]
+    for e in entries.qsort (fun a b => a.path.fileName.getD "" < b.path.fileName.getD "") do
+      let name := e.path.fileName.getD ""
+      if name.startsWith "." || name.isEmpty then continue
+      unless ← e.path.isDir do continue
+      if ← (e.path / "Machine.lean").pathExists then
+        out := out ++ ["Machines." ++ name ++ ".Machine"]
+  return out.eraseDups
+
 /-! ## Running steps -/
 
 def rootAbs : IO (Except String FilePath) := do
@@ -654,6 +673,11 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
     IO.println s!"model {mname}: build, check, gen ok ({", ".intercalate targets}; require-spec {level})"
   if update then
     IO.println s!"leanto models update: {order.length} model(s) updated"
+    let machines ← machineModulesOnDisk root found
+    if machines.isEmpty then
+      IO.println "leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written); no machines discovered (<Model>/Machine.lean, Machines/<Name>/Machine.lean), so no machines were run"
+    else
+      IO.println s!"leanto models update: wrote the generated code and schema.json (proofs checked above; committed-vs-generated was not compared, it was just written); machines present but NOT run here ({", ".intercalate machines}: `leanto machines check`)"
     cleanup
     return 0
   -- check: schema diff + byte equality, then generated code equality
@@ -699,6 +723,11 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
           IO.eprintln (failStep mname "generated code" s!"{outDir / p}: no longer generated: run `leanto models update`")
           cleanup; return 1
   IO.println s!"leanto models check: {order.length} model(s) ok"
+  let machines ← machineModulesOnDisk root found
+  if machines.isEmpty then
+    IO.println "leanto models check: built the models, checked their proofs (Spec/Proof), and compared the schema and generated code with the committed copies; no machines discovered (<Model>/Machine.lean, Machines/<Name>/Machine.lean), so no machines were run (`leanto machines check` runs them)"
+  else
+    IO.println s!"leanto models check: built the models, checked their proofs (Spec/Proof), and compared the schema and generated code with the committed copies; machines present but NOT run here ({", ".intercalate machines}: `leanto machines check`)"
   cleanup
   return 0
 

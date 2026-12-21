@@ -317,6 +317,12 @@ def Config.checkScript (c : Config) : String :=
     s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} models check"
   else
     s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check {c.specsDir} proposals {c.proofsDir}"
+/-- `leanto machines check` through the bootstrap, for the CI workflow:
+`check` (models check) does not run machines, so CI would otherwise
+never run a machine a project added. -/
+def Config.machinesScript (c : Config) : String :=
+  let b := c.boot c.check
+  s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} machines check"
 /-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
 root (no `cd`, so file names are relative to it; the bootstrap pins the
 toolchain by environment). Its build output goes to stderr, so stdout
@@ -374,6 +380,7 @@ def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
    ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
    ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
+   ("machines_check", c.machinesScript),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang), ("toml_opts", c.tomlOpts),
    ("lang_notes", c.notes srcLayout)]
 

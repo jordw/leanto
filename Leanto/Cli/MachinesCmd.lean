@@ -417,6 +417,10 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
         IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (validated by the CLI: the named theorem has type exactly `IsSymmetryOn Good canon` with standard axioms only, so the runtime audit was skipped)"
       else
         IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (proved only where a theorem in the tree discharges `IsSymmetry`/`certifiedBy`; otherwise audited at run time on the visited states)"
+  if tierWanted == "extended" then
+    IO.println "leanto machines check: ran the routine and extended tiers (within each machine's stated bounds); specs/proofs, schemas and generated code were NOT checked here (`leanto models check` / `leanto check` do that)"
+  else
+    IO.println "leanto machines check: ran the routine tier only; extended-tier machines (if any) were NOT run (rerun with --tier extended to include them), and specs/proofs, schemas and generated code were NOT checked here (`leanto models check` / `leanto check` do that)"
   return if failed then 1 else if inconclusive then 3 else 0
 
 unsafe def main : List String → IO UInt32
