@@ -19,5 +19,5 @@ grep -q 'from "../Owner/Api.ts"' "$work/ts/tests/fixtures/small/Fixtures/Models/
 if gen tests.fixtures.small.Fixtures.Models.Stray.Use --to ts --out "$work/ts" > "$work/stray.log" 2>&1; then
   echo "sibling: a type no generated file carries was accepted"; exit 1
 fi
-grep -q "no \`@\[leanto\]\` function of Small.Fixtures.Models.Owner mentions it" "$work/stray.log" || { cat "$work/stray.log"; exit 1; }
+grep -q "no \`@\[leanto\]\` function of tests.fixtures.small.Fixtures.Models.Owner mentions it" "$work/stray.log" || { cat "$work/stray.log"; exit 1; }
 echo "models sibling: Review takes Owner's Session through Owner/Api in six languages; Stray refused"
