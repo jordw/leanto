@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A project owns modules rooted at Std and Lean (and declares under
+# A project owns modules rooted at Std (and declares under
 # `namespace Std`): the trust gate decides by the declaring module's origin
 # (toolchain, leanto's own build), never by its name, so a machine whose
 # step is `@[implemented_by]` there is REFUSED (tests/machine/trust/shadow):
@@ -21,7 +21,7 @@ leanto --root "$proj" machines check > "$d/machines.txt" 2> "$d/machines.err"; m
 echo "--- leanto check (exit $ccode)"; cat "$d/check.txt" "$d/check.err"
 echo "--- leanto machines check (exit $mcode)"; cat "$d/machines.txt"
 for f in check machines; do
-  for m in viaStd viaLean inNamespace inRoot; do
+  for m in viaStd inNamespace inRoot; do
     if grep -qE "^Machines\.Shadow\.$m: REFUSED: .*implemented_by" "$d/$f.txt"; then echo "sound: $f refuses $m"
     else echo "GAP: $f does not refuse $m"; gaps=$((gaps+1)); fi
   done

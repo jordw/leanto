@@ -9,4 +9,4 @@ path = "../../../.."
 
 [[lean_lib]]
 name = "MachinesShadow"
-roots = ["Std.Shadow", "Lean.Shadow", "Machines.Shadow.Machine"]
+roots = ["Std.Shadow", "Machines.Shadow.Machine"]

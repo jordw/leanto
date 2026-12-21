@@ -1,9 +1,8 @@
 import Leanto
 import Std.Shadow
-import Lean.Shadow
 
 /-! Trust-gate reproducers (`tests/machine/trust/shadow.sh`): a project may
-own modules rooted at `Std` and `Lean` (Lake cannot build `Leanto.*` apart from leanto itself); their `implemented_by`
+own modules rooted at `Std` (`Lean.*` breaks `import Lean`, Lake resolves `Leanto.*` to leanto); their `implemented_by`
 must not pass as the toolchain's. Every machine's invariant fails in the
 kernel's semantics (0 → 1 → 2) and holds in the compiled code (stuck at 0),
 so `OK` is a wrong verdict. `inNamespace` declares its own code under
@@ -16,7 +15,6 @@ def bad : Machine Nat Nat :=
     invariants := [⟨"small", fun s => s < 2⟩] }
 
 @[leanto_machine] def viaStd : Machine Nat Nat := { bad with step := Std.Shadow.stepK }
-@[leanto_machine] def viaLean : Machine Nat Nat := { bad with step := Lean.Shadow.stepK }
 
 end Machines.Shadow
 
