@@ -1,7 +1,7 @@
 # Lane checks: after build, beside the other lanes: leanto check and summary
 # of Specs, proposals and Proofs, the runtime models' quotes, the Lean-side
 # tests (tests/lean), links, the release gates, gen's writing rules
-# (tests/genout) and bin/bump-version --check. (The machine tests that used
+# (tests/genout), leanto review (tests/review) and bin/bump-version --check. (The machine tests that used
 # to run here are lanes machines, raft and paxos.)
 . tests/lanes/lib.sh
 step "leanto check Specs proposals Proofs (every spec proved, no sorry, standard axioms)"
@@ -40,6 +40,8 @@ step "models: leanto api (tests/models/api.sh)"
 bash tests/models/api.sh "$S"
 step "models: the convention, leanto.toml and models check/update (tests/models/convention.sh)"
 bash tests/models/convention.sh "$S"
+step "review: leanto review, the adversarial cases and the properties of the English (tests/review/run.sh)"
+bash tests/review/run.sh "$S"
 step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
 v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
 base="${v%%-*}"   # a prerelease version's next patch is its base patch + 1

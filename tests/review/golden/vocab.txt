@@ -1,0 +1,51 @@
+ReviewVocab.Spec.discountAtMost
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:31
+  For every cents (a non-negative integer) and percent (a non-negative integer):
+    «discounted price»(«original price»: cents «cents»; «discount percentage»: percent «percent») is at most cents
+
+ReviewVocab.Spec.discountPlain
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:32
+  For every cents (a non-negative integer) and percent (a non-negative integer):
+    plain(cents, percent) is at most cents
+
+ReviewVocab.Spec.halfLabelled
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:37
+  For every a (a non-negative integer) and b (a non-negative integer):
+    «scaled amount»(«amount»: a «cents»; b) is at least 0
+
+ReviewVocab.Spec.inNegation
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:38
+  For every cents (a non-negative integer) and percent (a non-negative integer):
+    It is not the case that:
+      «discounted price»(«original price»: cents «cents»; «discount percentage»: percent «percent») is greater than cents
+
+ReviewVocab.Spec.nestedArgs
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:36
+  For every a (a non-negative integer) and b (a non-negative integer):
+    «refund»(«payment amount»: a + 1 «cents»; «requested refund amount»: (b minus 1, or 0 if 1 is greater than b) «cents») is at most (a + 1)
+
+ReviewVocab.Spec.refundAtMost
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:35
+  For every paid (a non-negative integer) and requested (a non-negative integer):
+    «refund»(«payment amount»: paid «cents»; «requested refund amount»: requested «cents») is at most paid
+
+ReviewVocab.Spec.rolloutMonotone
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Vocab.lean:33
+  For every flag (a string), userId (a string), p (a non-negative integer) and q (a non-negative integer):
+    If
+      p is at most q
+    then
+      If
+        «included in the rollout»(«feature flag»: flag; «user»: userId; «rollout percentage»: p «percent») is true
+      then
+        «included in the rollout»(«feature flag»: flag; «user»: userId; «rollout percentage»: q «percent») is true
+
+7 specs: 7 complete, 0 partial, 0 unsupported (rendering)
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
