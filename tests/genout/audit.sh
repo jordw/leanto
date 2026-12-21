@@ -14,7 +14,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/audit.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-audit"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q Small.Fixtures.Pricing)
+(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Pricing)
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
@@ -44,8 +44,8 @@ done
 # 2. a schema file named like another argument (`js`) is not that argument in the cache key
 # (run in $d, for the bare names: `leanto` runs in /work/dev)
 here() { (cd /work/dev && lake env bash -c "cd '$d' && /work/.lake/build/bin/leanto $*"); }
-here gen Small.Fixtures.Pricing --to ts --out js-out --no-codecs --ts-imports js --emit-schema js > "$d/js.log" 2>&1 &&
-  here gen Small.Fixtures.Pricing --to ts --out bare-out --no-codecs --ts-imports bare --emit-schema bare > "$d/bare.log" 2>&1 ||
+here gen tests.fixtures.small.Fixtures.Pricing --to ts --out js-out --no-codecs --ts-imports js --emit-schema js > "$d/js.log" 2>&1 &&
+  here gen tests.fixtures.small.Fixtures.Pricing --to ts --out bare-out --no-codecs --ts-imports bare --emit-schema bare > "$d/bare.log" 2>&1 ||
   { cat "$d/js.log" "$d/bare.log"; exit 1; }
 [ -f "$d/js" ] && [ -f "$d/bare" ] || bad "cache key: the schemas js and bare were not both written"
 if ! grep -rqE 'from "[^"]*\.js"' "$d/js-out"; then bad "cache key: --ts-imports js wrote no .js import"
@@ -55,7 +55,7 @@ else ok "--ts-imports js and bare, with schemas named js and bare, generate each
 # 3. a schema path that is a generated file, or the manifest, by any spelling
 o="$d/out"; mkdir -p "$o"; ln -s "$o" "$d/link"
 for s in "$o/rt.ts" "$o/./sub/../rt.ts" "$d/link/rt.ts" "$o/.leanto-files"; do
-  if leanto gen Small.Fixtures.Pricing --to ts --out "$o" --emit-schema "$s" > "$d/clash.log" 2>&1; then
+  if leanto gen tests.fixtures.small.Fixtures.Pricing --to ts --out "$o" --emit-schema "$s" > "$d/clash.log" 2>&1; then
     bad "schema at $s: gen exited 0"
   elif ! grep -q "give the schema a path of its own" "$d/clash.log"; then bad "schema at $s: not the collision refusal"; cat "$d/clash.log"
   elif [ -n "$(find "$o" -mindepth 1 -print -quit)" ]; then bad "schema at $s: something was written"
@@ -66,7 +66,7 @@ done
 mkdir -p "$d/a" "$d/b/sub"; (cd "$d" && ln -s a/rt.ts dangling && ln -s b/sub hop)
 for c in "a:$d/dangling" "b:$d/hop/../rt.ts"; do
   out="$d/${c%%:*}"; s="${c#*:}"
-  if leanto gen Small.Fixtures.Pricing --to ts --out "$out" --emit-schema "$s" > "$d/clash.log" 2>&1; then
+  if leanto gen tests.fixtures.small.Fixtures.Pricing --to ts --out "$out" --emit-schema "$s" > "$d/clash.log" 2>&1; then
     bad "schema at $s: gen exited 0"
   elif ! grep -q "give the schema a path of its own" "$d/clash.log"; then bad "schema at $s: not the collision refusal"; cat "$d/clash.log"
   elif [ -n "$(find "$out" -type f -print -quit)" ]; then bad "schema at $s: something was written"

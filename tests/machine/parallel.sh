@@ -13,8 +13,8 @@ d="$(mktemp -d -t leanto-parallel.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 
-dev_build Fixtures.MachineCounter Fixtures.MachineBuggy Fixtures.MachineMutex \
-  Fixtures.MachineSym Examples.RaftMachine
+dev_build tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex \
+  tests.fixtures.machine.MachineSym Examples.RaftMachine
 
 (cd dev && lake env lean --run ../tests/machine/ParallelAnswers.lean) > "$d/par-default.txt" 2> "$d/par.err" || {
   bad "ParallelAnswers (default threads) failed"; cat "$d/par.err"; exit 1; }
@@ -29,7 +29,7 @@ diff "$d/par-1.txt" "$d/par-default.txt" > /dev/null || bad "LEANTO_THREADS=1 ou
 diff "$d/par-3.txt" "$d/par-default.txt" > /dev/null || bad "LEANTO_THREADS=3 output differs from the default at the Lean level"
 echo "--- ParallelAnswers (default threads) ---"; cat "$d/par-default.txt"
 
-for mod in Fixtures.MachineCounter Fixtures.MachineSym; do
+for mod in tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineSym; do
   if leanto --root .. check "$mod" > "$d/cli-default.txt" 2> "$d/cli.err"; then codeD=0; else codeD=$?; fi
   if (cd dev && LEANTO_THREADS=1 lake exe leanto --root .. check "$mod") > "$d/cli-1.txt" 2>> "$d/cli.err"; then code1=0; else code1=$?; fi
   [ "$codeD" = "$code1" ] || bad "$mod: exit codes differ ($codeD vs $code1)"

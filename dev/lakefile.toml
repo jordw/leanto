@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Small", "Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
+defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
 
 [[require]]
 name = "leanto"
@@ -20,11 +20,12 @@ srcDir = ".."
 globs = ["Examples", "Examples.+"]
 
 # Inputs of the tests of the commands other than gen: the explorer
-# (tests/explore) and gen's writing rules and contracts (tests/genout).
+# (tests/explore), gen's writing rules and contracts (tests/genout) and the
+# machine checks (tests/machine): their machine and spec fixtures.
 [[lean_lib]]
-name = "Fixtures"
+name = "MachineFixtures"
 srcDir = ".."
-globs = ["Fixtures.+"]
+globs = ["tests.fixtures.machine.+"]
 
 [[lean_lib]]
 name = "Specs"
@@ -56,11 +57,12 @@ name = "leanto-kit"
 srcDir = ".."
 root = "Kit"
 
-# Tests of the compiler (the root Small/ tree): its operations, samples and fixtures.
+# Tests of the compiler (tests/fixtures/small/): its operations, samples
+# and fixtures, in every language.
 [[lean_lib]]
-name = "Small"
+name = "SmallFixtures"
 srcDir = ".."
-globs = ["Small.+"]
+globs = ["tests.fixtures.small.+"]
 
 # Lean's own answer for tests/machine/paxos-two.sh, compiled: the interpreter
 # takes minutes on that check.

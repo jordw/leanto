@@ -1,5 +1,5 @@
-import Fixtures.MachineMixedBound
-import Fixtures.MachineBoundThenBug
+import tests.fixtures.machine.MachineMixedBound
+import tests.fixtures.machine.MachineBoundThenBug
 
 /-!
 # Liveness at the bound, the mixed-SCC and two-property cases: Lean's

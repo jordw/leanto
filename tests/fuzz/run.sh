@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Differential fuzz: random inputs (seeded) for the scalar/list
-# exported functions of Small.Fixtures.Pricing and Billing.Calendar;
+# exported functions of tests.fixtures.small.Fixtures.Pricing and Billing.Calendar;
 # Lean's answers come from `leanto eval` (one call per function over
 # the whole case list), generated code's answers from per-language
 # drivers. A disagreement is a printer/runtime bug (the proofs cover
@@ -17,9 +17,9 @@ py=$(command -v python3 || command -v python)
 echo "== fuzz: generate Pricing + Billing in six languages"
 # gen and eval read the fixture's .olean: build it first (a fresh
 # checkout has none).
-(cd dev && lake build -q leanto Small.Fixtures.Pricing)
+(cd dev && lake build -q leanto tests.fixtures.small.Fixtures.Pricing)
 if [ -z "${FUZZ_GEN_SKIP:-}" ]; then
-  (cd dev && lake exe leanto --root .. gen Small.Fixtures.Pricing \
+  (cd dev && lake exe leanto --root .. gen tests.fixtures.small.Fixtures.Pricing \
     --to ts --out ../.lake/fuzz-gen/pricing/ts --to py --out ../.lake/fuzz-gen/pricing/py \
     --to rb --out ../.lake/fuzz-gen/pricing/rb --to go --out ../.lake/fuzz-gen/pricing/go \
     --to rs --out ../.lake/fuzz-gen/pricing/rs --to java --out ../.lake/fuzz-gen/pricing/java) > "$scratch/gen-pricing.log" 2>&1 \
@@ -38,7 +38,7 @@ for fn in basisPoints allocate instalments isLeap daysInMonth parseDigits; do
   mod=$("$py" -c "import json,sys; print(json.load(open('$scratch/exprs.json'))['$fn']['module'])")
   expr=$("$py" -c "import json,sys; print(json.load(open('$scratch/exprs.json'))['$fn']['expr'])")
   case "$mod" in
-    Small.*) (cd dev && lake exe leanto eval "$mod" "$expr") > "$scratch/want-$fn.json" ;;
+    tests.fixtures.small.*) (cd dev && lake exe leanto eval "$mod" "$expr") > "$scratch/want-$fn.json" ;;
     *) (cd apps/billing && lake exe leanto eval "$mod" "$expr") > "$scratch/want-$fn.json" ;;
   esac
   wantargs="$wantargs $fn=$scratch/want-$fn.json"
@@ -49,7 +49,7 @@ gen=.lake/fuzz-gen
 echo "== fuzz: TypeScript"
 (cd .lake/fuzz-gen && printf '{"type":"module"}\n' > ts-package.json)
 node tests/fuzz/driver.mts \
-  "/work/$gen/pricing/ts/Small/Fixtures/Pricing.ts" \
+  "/work/$gen/pricing/ts/tests/fixtures/small/Fixtures/Pricing.ts" \
   "/work/$gen/billing/ts/Billing.ts" \
   "$scratch/cases_with_want.jsonl"
 echo "== fuzz: Python"

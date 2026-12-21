@@ -500,8 +500,8 @@
      "go": "DecodeQuote"}}}],
  "targets": ["ts", "py", "rb", "go", "java", "rs"],
  "schema": 1,
- "module": "Small.Fixtures.Pricing",
- "model": "Small.Fixtures",
+ "module": "tests.fixtures.small.Fixtures.Pricing",
+ "model": "tests.fixtures.small.Fixtures",
  "functions":
  [{"testedOnly": [],
    "returns": "nat",

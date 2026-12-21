@@ -1,7 +1,7 @@
-import Fixtures.MachineCounter
-import Fixtures.MachineBuggy
-import Fixtures.MachineMutex
-import Fixtures.MachineSym
+import tests.fixtures.machine.MachineCounter
+import tests.fixtures.machine.MachineBuggy
+import tests.fixtures.machine.MachineMutex
+import tests.fixtures.machine.MachineSym
 import Examples.RaftMachine
 
 /-!

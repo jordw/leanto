@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The machines convention (`leanto machines check`, Leanto/Cli/MachinesCmd.lean):
 #   bash tests/machine/machines-cmd.sh
-# A small host project (tests/machines/project, a file of its own) with a
+# A small host project (tests/machine/project, a file of its own) with a
 # model folder (`Counter/`, its `Machine.lean` beside `Api.lean`), a
 # `Machines/Combined/` folder, both tiers, a mutant that fails right
 # (`deployWaitBroken`), a mutant that fails wrong (`wrongMutant`), and a
@@ -18,7 +18,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 proj="$d/project"; mkdir -p "$proj"
-cp -R "$root/tests/machines/project/." "$proj/"
+cp -R "$root/tests/machine/project/." "$proj/"
 sed -i "s|path = \"../../..\"|path = \"$root\"|" "$proj/lakefile.toml"
 grep -q "path = \"$root\"" "$proj/lakefile.toml" || { echo "FAIL: lakefile path rewrite"; exit 1; }
 cp "$root/lean-toolchain" "$proj/lean-toolchain"

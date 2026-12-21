@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Symmetry reduction (`canon`, Leanto/Machine.lean):
 #   bash tests/machine/symmetry.sh
-# Fixtures.MachineSym has four reduced machines: symGood holds, symBuggy fails
+# tests.fixtures.machine.MachineSym has four reduced machines: symGood holds, symBuggy fails
 # with a counterexample lifted to a real run, symWrong is not a symmetry
 # (the audit fails it), symLive declares liveness (refused); so `leanto check`
 # exits 1. Each machine's stdout lines are exactly what Lean prints for the
@@ -13,7 +13,7 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-sym.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-mod=Fixtures.MachineSym
+mod=tests.fixtures.machine.MachineSym
 dev_build "$mod"
 (cd dev && lake env lean ../tests/machine/SymAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check "$mod" > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Liveness at the bound, two more cases (`leanto check`, Leanto/Machine.lean):
 #   bash tests/machine/boundmore.sh
-# Fixtures.MachineMixedBound enters a mixed SCC (bound state 3 toggling
+# tests.fixtures.machine.MachineMixedBound enters a mixed SCC (bound state 3 toggling
 # with non-bound 4) at its bound state, so its real lasso FAILs exit 1.
-# Fixtures.MachineBoundThenBug has an INCONCLUSIVE (bound) first
+# tests.fixtures.machine.MachineBoundThenBug has an INCONCLUSIVE (bound) first
 # property and a really failing second one: both reports print, exit 1.
 # Each stdout and exit code are exactly what Lean itself reports
 # (tests/machine/BoundMoreAnswers.lean: the text, and ok/inconclusive
@@ -15,7 +15,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-dev_build Fixtures.MachineMixedBound Fixtures.MachineBoundThenBug
+dev_build tests.fixtures.machine.MachineMixedBound tests.fixtures.machine.MachineBoundThenBug
 (cd dev && lake env lean ../tests/machine/BoundMoreAnswers.lean) > "$d/lean.txt"
 
 section() { # section marker file: lines after the marker, up to the next marker
@@ -41,8 +41,8 @@ run_case() { # run_case key module marker verdict-key
   ok "$key: exit $wantcode, output is Lean's"
 }
 
-run_case mixed Fixtures.MachineMixedBound '== mixed ==' mixed
-run_case twoprops Fixtures.MachineBoundThenBug '== twoprops ==' twoprops
+run_case mixed tests.fixtures.machine.MachineMixedBound '== mixed ==' mixed
+run_case twoprops tests.fixtures.machine.MachineBoundThenBug '== twoprops ==' twoprops
 
 grep -q 'FAIL liveness "beyondFour"' "$d/mixed.txt" || bad "mixed: no liveness FAIL printed"
 grep -q '"back"' "$d/mixed.txt" || bad "mixed: cycle does not visit the non-bound state on back"

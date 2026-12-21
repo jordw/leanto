@@ -4,7 +4,7 @@ import Leanto.Json
 
 `tokens` cuts JSON text into pieces, and `Leanto.EncodeJson.str` writes a string in quotes. They are
 operations of the core (Leanto/Core/Core.lean): what they do is this Lean, and that each language's own
-does the same is tested (Small/Vectors.lean).
+does the same is tested (tests/fixtures/small/Vectors.lean).
 -/
 namespace Leanto.Core.Json
 

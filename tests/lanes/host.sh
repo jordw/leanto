@@ -17,5 +17,5 @@ step "host project (leanto as a Lake dependency: tests/host/run.sh)"
 sh tests/host/run.sh
 step "the gen cache (tests/host/gencache.sh)"
 sh tests/host/gencache.sh
-step "hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
-sh tests/hardening/run.sh
+step "hardening (lean-toolchain, --out, module arguments: tests/machine/hardening/run.sh)"
+sh tests/machine/hardening/run.sh

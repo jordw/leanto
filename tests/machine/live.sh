@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Liveness under weak fairness (`leanto check`, Leanto/Machine.lean):
 #   bash tests/machine/live.sh
-# Fixtures.MachineMutex holds mutexFair (passes); mutexUnfair and mutexHalfFair are
+# tests.fixtures.machine.MachineMutex holds mutexFair (passes); mutexUnfair and mutexHalfFair are
 # @[leanto_mutant]s of it that fail the same property with lassos, so the run passes
 # (exit 0) printing each expected failure; each machine's stdout lines are
 # exactly what Lean itself prints for the same check
@@ -11,7 +11,7 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-live.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-mod=Fixtures.MachineMutex
+mod=tests.fixtures.machine.MachineMutex
 dev_build "$mod"
 (cd dev && lake env lean ../tests/machine/LiveAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check "$mod" > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi

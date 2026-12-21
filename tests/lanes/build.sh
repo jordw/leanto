@@ -1,6 +1,6 @@
 # Lane build: runs first, alone; every other lane uses what it leaves.
 #   lake build of leanto and of the dev package (dev/: the examples, specs,
-#   proofs and the small core's tests, Small/; building Small.Show* writes the
+#   proofs and the small core's tests, tests/fixtures/small/; building tests.fixtures.small.Show* writes the
 #   generated samples the language lanes check). The checks that used to
 #   follow are the checks lane (tests/lanes/checks.sh).
 . tests/lanes/lib.sh
@@ -38,16 +38,16 @@ lake build > /dev/null
 # any run that finds a sample missing. A rebuild first removes what the last
 # one wrote (a file, and the folder under .lake/<lang>-new it is in), so
 # nothing stale is left for the lanes to test.
-samples="$(grep -ho '"\.\./\.lake/[a-z]*-new/[^"]*"' Small/Show*.lean | tr -d '"' | sed 's#^\.\./##' | sort -u)"
+samples="$(grep -ho '"\.\./\.lake/[a-z]*-new/[^"]*"' tests/fixtures/small/Show*.lean | tr -d '"' | sed 's#^\.\./##' | sort -u)"
 regen=false
 [ "${LEANTO_KERNEL:-}" = skip ] || regen=true
 for f in $samples; do [ -e "$f" ] || regen=true; done
 # a Show module edited since it last built: what it writes may have changed
-for m in Small/Show*.lean; do
+for m in tests/fixtures/small/Show*.lean; do
   o="dev/.lake/build/lib/lean/${m%.lean}.olean"; [ "$m" -nt "$o" ] && regen=true
 done
 if $regen; then
-  rm -f dev/.lake/build/lib/lean/Small/Show*.trace dev/.lake/build/lib/lean/Small/Show*.olean
+  rm -f dev/.lake/build/lib/lean/tests/fixtures/small/Show*.trace dev/.lake/build/lib/lean/tests/fixtures/small/Show*.olean
   for f in $samples; do
     rm -f "$f"; case "$f" in .lake/*-new/*/*) rm -rf "$(echo "$f" | cut -d/ -f1-3)";; esac
   done
@@ -55,17 +55,17 @@ fi
 # lake's own exit status decides: grep -v only trims the ✔ lines (and
 # exits 1 when it prints nothing, which must not count as a failure)
 (cd dev && lake build 2>&1 | { grep -v '^✔' || true; }; exit "${PIPESTATUS[0]}")
-(cd dev && lake build Small > /dev/null)
+(cd dev && lake build SmallFixtures > /dev/null)
 # Lean's answers for the language lanes (each compares its generated code
 # with them), computed once here, and again only when what they read changed:
 # the two vector programs and every compiled module (Lake's .olean.hash)
-step "Lean's answers (Small/Vectors.lean, Small/SampleVectors.lean -> .lake/vectors)"
-vk="$( { cat lean-toolchain Small/Vectors.lean Small/SampleVectors.lean
+step "Lean's answers (tests/fixtures/small/Vectors.lean, tests/fixtures/small/SampleVectors.lean -> .lake/vectors)"
+vk="$( { cat lean-toolchain tests/fixtures/small/Vectors.lean tests/fixtures/small/SampleVectors.lean
   find dev/.lake/build/lib/lean .lake/build/lib/lean -name '*.olean.hash' | LC_ALL=C sort | xargs cat; } | sha256sum)"
 if [ "$(cat .lake/vectors/key 2>/dev/null)" != "$vk" ] || [ ! -s .lake/vectors/ops.json ] || [ ! -s .lake/vectors/samples.json ]; then
   rm -rf .lake/vectors; mkdir -p .lake/vectors
-  (cd dev && lake env lean --run ../Small/Vectors.lean) > .lake/vectors/ops.json
-  (cd dev && lake env lean --run ../Small/SampleVectors.lean) > .lake/vectors/samples.json
+  (cd dev && lake env lean --run ../tests/fixtures/small/Vectors.lean) > .lake/vectors/ops.json
+  (cd dev && lake env lean --run ../tests/fixtures/small/SampleVectors.lean) > .lake/vectors/samples.json
   echo "$vk" > .lake/vectors/key
 fi
 

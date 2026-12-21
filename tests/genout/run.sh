@@ -10,8 +10,8 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/run.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout"; rm -rf "$d"; mkdir -p "$d"
-A=Fixtures.ContractPositions      # writes fixtures/contract_positions.py, and rt.py
-B=Fixtures.ContractPositionsLib   # writes fixtures/contract_positions_lib.py, and rt.py
+A=tests.fixtures.machine.ContractPositions      # writes fixtures/contract_positions.py, and rt.py
+B=tests.fixtures.machine.ContractPositionsLib   # writes fixtures/contract_positions_lib.py, and rt.py
 P=fixtures/contract_positions.py; K=rt.py
 # a file B wrote in an earlier run and no longer writes: in the manifest as B's
 O=fixtures/old.py

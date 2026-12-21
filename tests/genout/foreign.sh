@@ -2,7 +2,7 @@
 # A user's own file at a generated path in a subdirectory of --out, and the
 # refusal it gets (Leanto/Cli/Main.lean, writeOut; Leanto/Cli/Gen.lean):
 #   bash tests/genout/foreign.sh <scratch>      (from tests/lanes/checks.sh)
-# Fixtures.ContractPositionsLib generates
+# tests.fixtures.machine.ContractPositionsLib generates
 # fixtures/contract_positions_lib.py (and rt.py) into --out. Placing your
 # own file at that generated path, with no .leanto-files listing it, must
 # stop the run before anything is written, naming the path; a file at a
@@ -11,7 +11,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/foreign.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-foreign"; rm -rf "$d"; mkdir -p "$d"
-B=Fixtures.ContractPositionsLib
+B=tests.fixtures.machine.ContractPositionsLib
 K=fixtures/contract_positions_lib.py
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }

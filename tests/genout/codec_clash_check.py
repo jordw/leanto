@@ -1,5 +1,5 @@
-# Regression check for codec-name clashes (Small.Fixtures.CodecClash):
-# `leanto gen Small.Fixtures.CodecClash --emit-schema` must keep the plain
+# Regression check for codec-name clashes (tests.fixtures.small.Fixtures.CodecClash):
+# `leanto gen tests.fixtures.small.Fixtures.CodecClash --emit-schema` must keep the plain
 # names of the ordinary types `TrailNat` and `TrailListNat`, give
 # `Trail (List Nat)` the separated name `TrailOfListNat`, and refuse
 # `Trail Nat` -- its separated name `TrailOfNat` is the ordinary type

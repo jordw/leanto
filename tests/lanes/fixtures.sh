@@ -1,5 +1,5 @@
-# Lane fixtures: Small/Fixtures generated in all six languages, two modules into
-# one directory, and compiled (Small/fixtures.sh).
+# Lane fixtures: tests/fixtures/small/Fixtures generated in all six languages, two modules into
+# one directory, and compiled (tests/fixtures/small/fixtures.sh).
 . tests/lanes/lib.sh
-step "Small/fixtures.sh"
-bash Small/fixtures.sh "$S/fixtures"
+step "tests/fixtures/small/fixtures.sh"
+bash tests/fixtures/small/fixtures.sh "$S/fixtures"

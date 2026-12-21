@@ -68,7 +68,7 @@ building the project trusts:
   just before using it; another process changing `--out` at the same moment
   is outside this guarantee.
 
-`tests/hardening/run.sh` (part of `bin/test`) checks the last two.
+`tests/machine/hardening/run.sh` (part of `bin/test`) checks the last two.
 
 ## Supply chain
 

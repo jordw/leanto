@@ -13,7 +13,7 @@ Generated code behaves exactly like the Lean it came from.
 - Never hand-edit generated code (`*/gen/`, anything leanto writes):
   change the generator (`Leanto/Frontend/`, `Leanto/Core/`, `Leanto/Backend/<Language>/`) and regenerate.
 - A fix in translation (`Leanto/Frontend/Translate.lean`, `Leanto/Core/Core.lean`) beats a
-  fix in one printer; add a `Small/Fixtures/` case that runs in all six
+  fix in one printer; add a `tests/fixtures/small/Fixtures/` case that runs in all six
   languages.
 
 ## Human-owned files

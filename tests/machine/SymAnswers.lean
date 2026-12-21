@@ -1,4 +1,4 @@
-import Fixtures.MachineSym
+import tests.fixtures.machine.MachineSym
 
 /-!
 # Symmetry reduction: Lean's own answers for `tests/machine/symmetry.sh`

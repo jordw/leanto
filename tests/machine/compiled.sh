@@ -11,9 +11,9 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-compiled.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-(cd dev && lake build -q Fixtures.MachineCounter Fixtures.MachineBuggy)
+(cd dev && lake build -q tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy)
 cache=/work/dev/.lake/build/leanto-check
-for m in Fixtures.MachineCounter Fixtures.MachineBuggy; do
+for m in tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy; do
   if leanto --root .. check "$m" > "$d/c.txt" 2> "$d/c.err"; then cc=0; else cc=$?; fi
   if LEANTO_INTERPRET=1 leanto --root .. check "$m" > "$d/i.txt" 2> "$d/i.err"; then ic=0; else ic=$?; fi
   if LEANTO_COMPILED_LEANC=/nonexistent/leanc leanto --root .. check "$m" > "$d/f.txt" 2> "$d/f.err"; then fc=0; else fc=$?; fi
