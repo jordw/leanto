@@ -25,7 +25,9 @@ grep -q 'items = (LineItem(sku="a", unit_cents=250, qty=3), LineItem(sku="b", un
   || { cat "$t/init.out" "$h/example.py"; fail "next steps: no tuple example for the Array argument"; }
 (cd "$h" && bin/logic gen) > "$t/gen.out" 2>&1 || { cat "$t/gen.out"; fail "bin/logic gen (py)"; }
 got=$(cd "$h" && python example.py) || fail "python example.py"
-sub=$(cd "$h" && bin/logic eval 'subtotal [LineItem.mk "a" 250 3, LineItem.mk "b" 99 1]' | tr -d '"')
-want=$(cd "$h" && bin/logic eval "discounted $sub 10" | tr -d '"')
+subjson=$(cd "$h" && bin/logic eval 'subtotal #[LineItem.mk "a" 250 3, LineItem.mk "b" 99 1]')
+sub=$(printf '%s' "$subjson" | tr -d '"')
+wantjson=$(cd "$h" && bin/logic eval "discounted $sub 10")
+want=$(printf '%s' "$wantjson" | tr -d '"')
 [ "$got" = "$want" ] || fail "example printed $got, Lean (bin/logic eval) says $want"
 echo "smoke-py: init -> bin/logic gen -> example.py prints Lean's answer ($want) ok"
