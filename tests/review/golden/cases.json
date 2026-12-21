@@ -519,7 +519,7 @@
    "lean": "∀ {α : Type} (l : List α), l = l ++ []",
    "fallbacks": [],
    "english":
-   ["For every α (a type) and l (a list with elements of type α), l equals (l followed by the empty list)."],
+   ["For every α (a type) and l (a list of α values), l equals (l followed by the empty list)."],
    "author_comment": ""},
   {"with_vocabulary": false,
    "vocabulary": [],
@@ -1013,7 +1013,7 @@
    "lean": "∀ (α : Type) (l : List α), l.length ≥ 0",
    "fallbacks": [],
    "english":
-   ["For every α (a type) and l (a list with elements of type α), length(l) is at least 0."],
+   ["For every α (a type) and l (a list of α values), length(l) is at least 0."],
    "author_comment": ""},
   {"with_vocabulary": false,
    "vocabulary": [],

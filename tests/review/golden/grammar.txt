@@ -11,7 +11,7 @@ ReviewGrammar.Spec.bindersLists
 ReviewGrammar.Spec.bindersListsOfNamed
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Grammar.lean:64
-  For every l (a list with elements of type Pt), length(l) is at least 0.
+  For every l (a list of Pt values), length(l) is at least 0.
 
 ReviewGrammar.Spec.bindersMixed
   proof: not proved (tested only); rendering: complete

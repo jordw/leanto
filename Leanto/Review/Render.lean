@@ -68,7 +68,9 @@ def tyText : Ty → String
   | .sort => "type"
   | .list t => match tyPlural t with
     | some p => "list of " ++ p
-    | none => "list with elements of type " ++ tyText t
+    | none => match t with
+      | .named n => s!"list of {n} values"
+      | _ => "list with elements of type " ++ tyText t
   | .option t => "optional " ++ tyText t
   | .prod a b => "pair of " ++ tyText a ++ " and " ++ tyText b
   | .fin n => "number below " ++ n

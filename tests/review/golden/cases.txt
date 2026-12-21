@@ -165,7 +165,7 @@ Review.Spec.impRight
 Review.Spec.implicitBinder
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:107
-  For every α (a type) and l (a list with elements of type α), l equals (l followed by the empty list).
+  For every α (a type) and l (a list of α values), l equals (l followed by the empty list).
 
 Review.Spec.instArg
   proof: not proved (tested only); rendering: complete
@@ -324,7 +324,7 @@ Review.Spec.pairEq
 Review.Spec.polyLen
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:106
-  For every α (a type) and l (a list with elements of type α), length(l) is at least 0.
+  For every α (a type) and l (a list of α values), length(l) is at least 0.
 
 Review.Spec.predApp
   proof: not proved (tested only); rendering: complete

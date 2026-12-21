@@ -593,7 +593,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every α (a type) and l (a list with elements of type α), l equals (l followed by the empty list).
+For every α (a type) and l (a list of α values), l equals (l followed by the empty list).
 ```
 
 Lean specification:
@@ -1159,7 +1159,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every α (a type) and l (a list with elements of type α), length(l) is at least 0.
+For every α (a type) and l (a list of α values), length(l) is at least 0.
 ```
 
 Lean specification:

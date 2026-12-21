@@ -45,8 +45,7 @@
    "module": "tests.fixtures.review.Grammar",
    "lean": "∀ (l : List Pt), l.length ≥ 0",
    "fallbacks": [],
-   "english":
-   ["For every l (a list with elements of type Pt), length(l) is at least 0."],
+   "english": ["For every l (a list of Pt values), length(l) is at least 0."],
    "author_comment": ""},
   {"with_vocabulary": false,
    "vocabulary": [],

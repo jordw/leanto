@@ -117,6 +117,7 @@ elif "--grammar" in sys.argv:
     has("bindersMixedRuns", "a and b (non-negative integers), s and t (strings), and c (a non-negative integer)")
     has("bindersNatInt", "a (a non-negative integer) and b (an integer)")
     has("bindersNamed", "u and v (each a Pt)")
+    has("bindersListsOfNamed", "l (a list of Pt values)")
     has("bindersLists", "l and m (lists of non-negative integers)")
     has("bindersShadow", "x and x₂ (non-negative integers)")
     has("bindersStrings", "flag and userId (strings), and p and q (non-negative integers)")
