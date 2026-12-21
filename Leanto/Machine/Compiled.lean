@@ -225,48 +225,9 @@ def link (sysroot : FilePath) (mods : Array Name) : IO (Option String) := do
   loadDynlib so
   return none
 
-/-- Modules, among the closure of `mods`'s imports outside the toolchain, whose
-`.olean` is older than an import's: `(module, import)`. Lake builds a module
-after its imports, so such an `.olean` was built against an older import: a
-partial rebuild (only the helper module was rebuilt) leaves it, and its
-compiled code, stale, and both the interpreter and the compiled steps run
-the old definitions while the source says otherwise. The same holds for the
-`.olean` an `lake build`-less edit leaves behind. -/
-partial def staleImports (sysroot : FilePath) (mods : Array Name) : IO (Array (Name × Name)) := do
-  let mtime (m : Name) : IO (Option (FilePath × IO.FS.SystemTime)) := do
-    -- the project's own modules only: leanto's and the toolchain's are built by
-    -- Lake in their own packages, where an import's `.olean` can be rewritten
-    -- with the same content without rebuilding what imports it
-    if [`Init, `Std, `Lean, `Leanto, `Lake].contains m.getRoot then return none
-    let f ← findOLean m
-    if f.toString.startsWith sysroot.toString then return none
-    return some (f, (← f.metadata).modified)
-  let rec go (m : Name) (seen : Std.HashSet Name) (out : Array (Name × Name)) :
-      IO (Std.HashSet Name × Array (Name × Name)) := do
-    if seen.contains m then return (seen, out)
-    let seen := seen.insert m
-    let some (_, t) ← mtime m | return (seen, out)
-    let (data, _) ← readModuleData (← findOLean m)
-    let mut st := (seen, out)
-    for i in data.imports do
-      if let some (_, ti) ← mtime i.module then
-        if t.sec < ti.sec || (t.sec == ti.sec && t.nsec < ti.nsec) then
-          st := (st.1, st.2.push (m, i.module))
-      st ← go i.module st.1 st.2
-    return st
-  let mut st : Std.HashSet Name × Array (Name × Name) := ({}, #[])
-  for m in mods do st ← go m st.1 st.2
-  return st.2
-
 /-- Prepare compiled steps for the machines among `mods` (before the import
-that evaluates them). Prints a note on stderr when it cannot. -/
+that evaluates them; the build is current by then: `Host.ensureBuilt`). Prints a note on stderr when it cannot. -/
 def prepare (sysroot : FilePath) (mods : Array Name) : IO Unit := do
-  try
-    let stale ← staleImports sysroot mods
-    unless stale.isEmpty do
-      let (m, i) := stale[0]!
-      IO.eprintln s!"leanto check: warning: the build may be stale: {m}'s .olean is older than its import {i}'s ({stale.size} such module(s)); if {i} changed since, the machines are checked as last built, not as the source reads: run `lake build`"
-  catch _ => pure ()
   if (← IO.getEnv "LEANTO_INTERPRET") == some "1" then return
   try
     let mut machineMods := #[]

@@ -367,6 +367,8 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   let (sysroot, sp) ← Leanto.Host.setup (some root)
   initSearchPath sysroot sp
   enableInitializersExecution
+  -- the current source, not the last build's: a machine edited since must fail now
+  Leanto.Cli.refreshBuild sysroot modNames
   Leanto.Compiled.prepare sysroot modNames
   let env ← try
       importModules (modNames.map ({ module := · })) {} (trustLevel := Leanto.Cli.trustLevel) (loadExts := true)

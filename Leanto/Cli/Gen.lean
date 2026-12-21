@@ -1034,6 +1034,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   let some (t, _) := targets.head? | return 2
   let (sysroot, sp) ← Leanto.Host.setup (← Leanto.Cli.rootRef.get)
   initSearchPath sysroot sp
+  Leanto.Cli.refreshBuild sysroot #[mod]
   if o.contract.checkBlocks then
     if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
   let env ← importModules (#[{ module := mod }, { module := `Leanto.Core.Json }, { module := `Leanto.Frontend.Workflow }] ++

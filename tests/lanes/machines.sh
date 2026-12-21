@@ -32,7 +32,7 @@ step "machines: compiled steps, the interpreter and the fallback print the same 
 bash tests/machine/compiled.sh
 step "machines: stale compiled objects refused, cache keyed on the .olean (tests/machine/compiled-stale.sh)"
 bash tests/machine/compiled-stale.sh
-step "machines: a partial rebuild leaves a stale machine module: warned (tests/machine/partial.sh)"
+step "machines: a partial rebuild leaves a stale machine module: leanto rebuilds it, the answer is the full rebuild's (tests/machine/partial.sh)"
 bash tests/machine/partial.sh
 step "machines: native_decide exemption narrowed to certificates; empty modules noted (tests/machine/check-hardening.sh)"
 bash tests/machine/check-hardening.sh
@@ -52,3 +52,5 @@ step "machines: a step under namespace Std in a project module is refused as imp
 bash tests/machine/trust/namespaced.sh
 step "machines: a failing, a live and a symmetric machine print byte-identical output at LEANTO_THREADS=1, 3 and default, compiled and interpreted (tests/machine/determinism.sh)"
 bash tests/machine/determinism.sh tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym
+step "machines: check, machines check, gen and eval read the current source: edit, no rebuild, the answer is the rebuilt one's; a compile error fails (tests/machine/stale-verify.sh)"
+bash tests/machine/stale-verify.sh

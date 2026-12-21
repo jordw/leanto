@@ -85,11 +85,17 @@ never re-checked by `importModules`, at any trust level: `leanto check`
 trusts the `.olean` files `lake build` wrote.) -/
 def trustLevel : UInt32 := 0
 
+/-- Bring the build of `mods` (and what they import) up to date with the source
+before anything is imported: see `Leanto.Host.ensureBuilt`. -/
+def refreshBuild (sysroot : System.FilePath) (mods : Array Name) : IO Unit := do
+  Leanto.Host.ensureBuilt ((← rootRef.get).getD ".") sysroot mods
+
 /-- Import `mod` with environment extensions loaded: without `loadExts`, the
 `@[leanto]` attribute, matcher info, instances and equation lemmas are missing. -/
 unsafe def loadEnv (mod : Name) : IO Environment := do
   let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
   initSearchPath sysroot sp
+  refreshBuild sysroot #[mod]
   enableInitializersExecution
   importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
 
@@ -309,6 +315,7 @@ unsafe def contractsFor (mod : Name) (fnsSrc : Array (Name × String)) (o : Cont
   -- (importing clears it again, so a second import in one process needs it set)
   enableInitializersExecution
   let want := #[mod] ++ proofMods ++ Leanto.ExploreRecord.modules recs.fresh
+  refreshBuild sysroot want
   let env ← match ← proofsEnvCache.get with
     | some (ms, env) => if ms == want then pure env else
         importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
@@ -449,6 +456,7 @@ unsafe def specReport (args : List String) : IO (Option (Environment × Leanto.S
   initSearchPath sysroot sp
   -- a prior import in this process cleared it: `importModules
   -- (loadExts := true)` needs it set again
+  refreshBuild sysroot mods
   enableInitializersExecution
   let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
@@ -515,6 +523,7 @@ unsafe def importProofModules (env0 : Environment) (mods : Array Name) (proofs :
     | .ok none => pure ()
     | .error why => notes := notes.push (p, why)
   if extra.isEmpty then return (env0, notes)
+  refreshBuild (← Leanto.Host.sysroot ((← rootRef.get).getD ".")) extra
   enableInitializersExecution
   try
     let env ← importModules ((mods ++ extra).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
@@ -803,6 +812,7 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   initSearchPath sysroot sp
   enableInitializersExecution
   -- the machines' compiled code (if built), loaded before the import runs its initializers
+  refreshBuild sysroot mods
   Leanto.Compiled.prepare sysroot mods
   let env0 ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
   -- A machine's proved symmetry may live in a module that imports the
@@ -878,6 +888,7 @@ unsafe def explore : List String → IO UInt32
     initSearchPath sysroot sp
     let some mod ← findModule target.toName
       | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
+    refreshBuild sysroot #[mod]
     enableInitializersExecution
     let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
     let decls := Leanto.Explore.exploreDecls env
@@ -975,6 +986,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
           let env ← match envs[mod]? with
             | some e => pure e
             | none => do
+              refreshBuild sysroot #[mod]
               enableInitializersExecution
               importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
           envs := envs.insert mod env
