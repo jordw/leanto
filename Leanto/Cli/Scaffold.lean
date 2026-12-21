@@ -1366,13 +1366,13 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
       some ("src/main.rs in a binary crate that depends on the generated crate by path", "rust",
         s!"use {krate}::{modp}::\{discounted, subtotal, LineItem};\n" ++
-        s!"use {krate}::rt::Nat;\n\n" ++
+        s!"use {krate}::rt::\{self, Nat};\n\n" ++
         "fn main() {\n" ++
-        "    let items = vec![\n" ++
+        "    let items = rt::Array::from(vec![\n" ++
         "        LineItem { sku: \"a\".to_string(), unit_cents: Nat::from(250), qty: Nat::from(3) },\n" ++
         "        LineItem { sku: \"b\".to_string(), unit_cents: Nat::from(99), qty: Nat::from(1) },\n" ++
-        "    ];\n" ++
-        "    println!(\"{}\", discounted(subtotal(items), Nat::from(10)));\n" ++
+        "    ]);\n" ++
+        "    println!(\"{}\", discounted(&subtotal(&items), &Nat::from(10)));\n" ++
         "}")
     | _ =>
       let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
@@ -1380,10 +1380,10 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
       some ("Main.java", "java",
         s!"import {cls};\n" ++
         "import java.math.BigInteger;\n" ++
-        "import java.util.List;\n\n" ++
+        "import leanto.Rt;\n\n" ++
         "public class Main {\n" ++
         "  public static void main(String[] args) {\n" ++
-        s!"    var items = List.of(new {cls}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
+        s!"    var items = Rt.Array.of(new {cls}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
         s!"        new {cls}.LineItem(\"b\", BigInteger.valueOf(99), BigInteger.valueOf(1)));\n" ++
         s!"    System.out.println({cls}.discounted({cls}.subtotal(items), BigInteger.valueOf(10)));\n" ++
         "  }\n" ++
