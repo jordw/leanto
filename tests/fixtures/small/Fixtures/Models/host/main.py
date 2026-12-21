@@ -1,5 +1,5 @@
-from genpy.small.fixtures.models.a.api import bumped, score
-from genpy.small.fixtures.models.b.api import Decision, total
+from genpy.tests.fixtures.small.fixtures.models.a.api import bumped, score
+from genpy.tests.fixtures.small.fixtures.models.b.api import Decision, total
 
 
 def main() -> None:

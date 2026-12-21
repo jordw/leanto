@@ -1,4 +1,4 @@
-from genpy.small.fixtures.host_twins import (
+from genpy.tests.fixtures.small.fixtures.host_twins import (
     StepAwait,
     StepDone,
     Step,

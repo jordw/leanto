@@ -57,11 +57,11 @@ else ok "a directory at a target path is refused before anything changes"; fi
 
 # 6. a write fails partway (the target directory is read-only): the stale file
 # and the manifest stay as they were, and no staging directory is left behind
-o6="$d/fail"; gen $B "$o6"; stale "$o6"; chmod 555 "$o6/fixtures"; before="$(tree "$o6")"
+o6="$d/fail"; gen $B "$o6"; stale "$o6"; chmod 555 "$o6/tests/fixtures/machine"; before="$(tree "$o6")"
 if gen $B "$o6"; then
-  chmod 755 "$o6/fixtures"; bad "write failure: gen exited 0"
+  chmod 755 "$o6/tests/fixtures/machine"; bad "write failure: gen exited 0"
 else
-  chmod 755 "$o6/fixtures"
+  chmod 755 "$o6/tests/fixtures/machine"
   if [ "$(tree "$o6")" != "$before" ]; then bad "write failure: the tree changed ($O removed?)"
   elif [ -n "$(find "$o6" -maxdepth 1 -name '.leanto-stage-*' -print -quit)" ]; then
     bad "write failure: staging directory left behind"

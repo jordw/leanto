@@ -1,4 +1,4 @@
-from genpy.small.fixtures.callbacks import combine, iterate, label, pick, shift, sum_mapped, twice
+from genpy.tests.fixtures.small.fixtures.callbacks import combine, iterate, label, pick, shift, sum_mapped, twice
 
 # the functions of CallbacksCheck, each counting its calls; the same lines as Answers.lean
 calls = 0

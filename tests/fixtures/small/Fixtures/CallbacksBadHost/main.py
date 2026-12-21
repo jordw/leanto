@@ -1,6 +1,6 @@
 from typing import Any
 
-from genpy.small.fixtures.callbacks import label, pick, shift, sum_mapped, twice
+from genpy.tests.fixtures.small.fixtures.callbacks import label, pick, shift, sum_mapped, twice
 
 
 def bad(name: str, run: Any) -> None:

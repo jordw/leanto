@@ -1,5 +1,5 @@
 from genpy import rt
-from genpy.small.fixtures.nested_option import code, keep, wrap
+from genpy.tests.fixtures.small.fixtures.nested_option import code, keep, wrap
 
 
 def show(x: rt.Some[int | None] | None) -> str:

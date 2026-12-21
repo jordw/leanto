@@ -1,4 +1,4 @@
-from genpy.small.fixtures.callbacks import combine, iterate, label, pick, shift, sum_mapped, twice
+from genpy.tests.fixtures.small.fixtures.callbacks import combine, iterate, label, pick, shift, sum_mapped, twice
 
 
 # the same functions as Answers.lean's: f x = 3 x + 1, g a b = 10 a + b, even, name n = "n" ++ n, neg x = 7 - x

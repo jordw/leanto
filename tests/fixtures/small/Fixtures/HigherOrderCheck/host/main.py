@@ -1,4 +1,4 @@
-from genpy.small.fixtures.higher_order import (
+from genpy.tests.fixtures.small.fixtures.higher_order import (
     iterated,
     iterated_def,
     nested,
