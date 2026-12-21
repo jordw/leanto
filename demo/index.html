@@ -33,7 +33,7 @@
 
   <section id="trust">
     <h2>What holds it up</h2>
-    <p style="max-width:68ch">On its way to your application a function takes four forms. Where the beam is solid, Lean’s kernel has checked a theorem saying that the two forms agree. The dashed end is tested against Lean’s answers and is not proved.</p>
+    <p style="max-width:68ch">On its way to your application a function takes four forms. Where the beam is solid, Lean’s kernel has checked a theorem saying that the two forms agree. The dashed end is not proved. It is tested on sample programs.</p>
     <!--BEAM-->
     <ol class="stages">
       <li><strong>Lean definition</strong>What you wrote, as Lean elaborated it.<em>Proved for each function</em></li>
@@ -97,14 +97,16 @@
 
   <section class="pair">
     <div>
-      <h2>What you still have to trust</h2>
-      <p>Lean’s kernel, and the dashed end of the beam. Generated programs in all six languages are run against answers computed by Lean to test it. The guide has <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">the full account</a>.</p>
+      <h2>What isn’t proved</h2>
+      <p>The runtime is not simply taken on faith. Most of its arithmetic is transcribed into Lean by hand, line by line, and proved, including the <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/Go/Go.lean">switch from machine words to big integers</a> in Go and Rust. Each piece of source is quoted beside its transcription, and the build fails if the shipped runtime no longer contains it.</p>
+      <p>The rest is assumed, and tested by running sample programs in all six languages against answers computed by Lean. Like any Lean proof, all of this also relies on Lean’s kernel. The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">has more</a>.</p>
     </div>
     <ul class="unproved">
-      <li><strong>The printer</strong> writes the code that was modeled.</li>
-      <li><strong>The runtime and the language</strong> behave as the model says.</li>
-      <li><strong>Two conversions at the edge.</strong> Java copies a <code>List</code> into the runtime’s array, and Rust moves a <code>Vec</code> into its own.</li>
-      <li><strong>Your callbacks</strong> are pure and total, and agree with the Lean functions they stand in for.</li>
+      <li><strong>The printer.</strong> The text it writes is assumed to be the program that was modeled.</li>
+      <li><strong>The language.</strong> Facts such as how <code>BigInt</code> division rounds are <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">written out as Lean definitions</a>, and the proofs start from them.</li>
+      <li><strong>Some runtime helpers.</strong> Splitting JSON into tokens and quoting strings, for example, are only tested.</li>
+      <li><strong>One copy at the edge in two languages.</strong> Java copies a <code>List</code> into the runtime’s array, and Rust moves a <code>Vec</code> into its own.</li>
+      <li><strong>Callbacks you pass in.</strong> The proof holds if yours returns what the Lean function it stands in for would.</li>
     </ul>
   </section>
 
