@@ -1,6 +1,6 @@
 #!/bin/sh
 # Set up leanto in the project in the current directory:
-#   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.0/init.sh | sh -s -- [options]
+#   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.1/init.sh | sh -s -- [options]
 # This script only bootstraps. It
 #   1. installs a pinned, checksummed elan (in $ELAN_HOME or ~/.elan, no
 #      sudo, no shell-profile edits), if you agree;
@@ -17,7 +17,7 @@
 # it builds wherever that layout exists; an absolute one draws a warning),
 # --force (replace these two files if they differ).
 set -eu
-ref=${LEANTO_INIT_REF:-v0.9.0}       # the release this script belongs to (LEANTO_INIT_REF overrides, for tests/mirrors)
+ref=${LEANTO_INIT_REF:-v0.9.1}       # the release this script belongs to (LEANTO_INIT_REF overrides, for tests/mirrors)
 toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
 dir=logic yes=false force=false path= prev= ref_given=false
 for a in "$@"; do
