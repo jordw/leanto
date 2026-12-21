@@ -11,7 +11,6 @@
 #   that does not compile (Lean's error is shown, the exit is not 0), for the
 #   standalone binary and for `lake exe leanto`; gen and eval after an edit.
 set -uo pipefail
-. tests/lanes/lib.sh
 root="$PWD"
 d="$(mktemp -d -t leanto-stale-verify.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
