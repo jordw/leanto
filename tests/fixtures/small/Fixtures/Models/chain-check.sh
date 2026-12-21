@@ -9,7 +9,7 @@ work="$1/models-chain"; rm -rf "$work"; mkdir -p "$work"
 root="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 gen() { (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen "$@"); }
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.G.Api) || exit 1
-for m in B A G; do gen "Small.Fixtures.Models.$m.Api" --to ts --out "$work/ok" > "$work/$m.log" 2>&1 || { cat "$work/$m.log"; exit 1; }; done
+for m in B A G; do gen "tests.fixtures.small.Fixtures.Models.$m.Api" --to ts --out "$work/ok" > "$work/$m.log" 2>&1 || { cat "$work/$m.log"; exit 1; }; done
 cp -r "$work/ok" "$work/stale"
 echo "export const stale = 1;" >> "$work/stale/tests/fixtures/small/Fixtures/Models/B/Api.ts"
 if gen tests.fixtures.small.Fixtures.Models.G.Api --to ts --out "$work/stale" > "$work/stale.log" 2>&1; then
