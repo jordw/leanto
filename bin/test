@@ -14,7 +14,7 @@
 #             one language each (tests/fixtures/small/<lang>/check.sh): the generated
 #             samples compiled and linted, and compared with Lean's answers
 #   fixtures  tests/fixtures/small/fixtures.sh: the fixtures in all six languages
-#   host      tests/explore, tests/host, tests/hardening
+#   host      tests/explore, tests/host, tests/machine/hardening
 #   init      leanto init and init.sh in fresh host projects
 #   apps      apps/billing in all six languages
 #   workflows apps/refund and apps/consent, and leanto replay of their traces
