@@ -43,7 +43,7 @@ tests/fixtures/small/check.sh go               # from the host: one language's c
 ## The bar: `bin/test`
 
 Every change must pass `bin/test` before it is pushed. CI runs every proof
-checked by the kernel (`slow.yml`) on each push to main. The `build` lane
+checked by the kernel (`verify.yml`) on each push to main. The `build` lane
 runs first and checks:
 
 - `lake build` of leanto and of `dev/`, including `tests/fixtures/small/` (building
@@ -86,9 +86,9 @@ every push and pull request, takes about a minute: no Lean build, no dev
 image, no language lanes. It runs checks that need no build: shellcheck,
 that the workflows parse, and `bin/bump-version --check`.
 
-**Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, which runs on
+**Long checks go in [`verify.yml`](.github/workflows/verify.yml)**, which runs on
 every push to main and release-* branches, nightly, and by hand
-(`gh workflow run slow.yml -f what=suite`), never on the push path. Each run
+(`gh workflow run verify.yml -f what=suite`), never on the push path. Each run
 is the full suite as CI jobs (a build job, then one job per lane), with every
 proof checked. A red run on main is fixed with a new commit. Weekly: the release rehearsal (job `release`, `what=release`: the
 `bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
@@ -98,7 +98,7 @@ published release installed from its real tag (job `release-tags`,
 every step that waits on the network has a timeout, and `bin/test` stops a
 lane that runs past `LEANTO_LANE_TIMEOUT` (default 30 minutes), so a hang
 fails with its lane and step named. A new check that takes more than a few
-seconds belongs in a lane, which runs locally and in `slow.yml`, not in
+seconds belongs in a lane, which runs locally and in `verify.yml`, not in
 `test.yml`.
 
 **Releases** are tag-driven: `release.yml` builds the standalone
@@ -125,8 +125,8 @@ the end of its log and the log's path.
   builds the pages and runs `demo/check` (each page's script type-checks with
   `tsc` against the generated code; every built page's scripts parse and run
   against a stub DOM; README.md's Cart example is what leanto writes). In
-  `slow.yml` it uploads the generated tree as the `gen` artifact that
-  `pages.yml` builds the site from, on a `slow.yml` run on `main`.
+  `verify.yml` it uploads the generated tree as the `gen` artifact that
+  `pages.yml` builds the site from, on a `verify.yml` run on `main`.
 - `bin/test --lang rb,py` runs build and those lanes; `--lang build` runs
   build alone.
 - `bin/test --update` rewrites the committed expectations (`tests/explore/*.txt`

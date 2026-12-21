@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression test for the slow.yml site flake ("missing key: 'version'"):
+# Regression test for the verify.yml site flake ("missing key: 'version'"):
 # put dev's lake manifest in the stale state a fresh checkout (or the CI
 # lane jobs' artifact-over-checkout) has -- lakefile newer than manifest
 # -- and run the site lane's parallel gens (tests/site/parallel-gen.sh).

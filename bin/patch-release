@@ -2,7 +2,7 @@
 # A patch release, unattended (docs/releasing.md, "A patch release"): cut
 # release-<version> from the latest v* tag, cherry-pick the given commits onto
 # it, bump the version, commit "Release <version>", run bin/test --update,
-# push the release branch (which starts slow.yml's proof suite on it), wait for
+# push the release branch (which starts verify.yml's proof suite on it), wait for
 # that suite to pass, tag the commit v<version> and push the tag, watch the
 # release workflow, check the release (bin/verify-release), and merge the branch
 # into main. main is merged locally and not pushed: whoever lands the release
@@ -35,11 +35,11 @@
 #   commit     "Release <version>"
 #   update     bin/test --update, and a commit of what it rewrote (if anything)
 #   push       git push -u origin release-<version> (that branch only); CI's
-#              slow.yml runs the proof suite on the pushed commit
-#   suite      the slow.yml push run for that commit, until it ends (gh run
+#              verify.yml runs the proof suite on the pushed commit
+#   suite      the verify.yml push run for that commit, until it ends (gh run
 #              watch --exit-status); fails if it fails
 #   tag        git tag -a v<version> on that commit, pushed (the release run
-#              starts); needs a passed slow.yml push run for the commit
+#              starts); needs a passed verify.yml push run for the commit
 #   watch      the release workflow's run for the tag, until it ends
 #              (gh run watch --exit-status; environment approvals are given in GitHub)
 #   verify     bin/dev bin/verify-release <version> (the binary, and a Lake project
@@ -47,7 +47,7 @@
 #   merge      git switch main; git merge --no-ff release-<version> (local)
 #
 # A person does what this cannot: push main after the merge (pushing main
-# runs the slow.yml suite on it).
+# runs the verify.yml suite on it).
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -194,25 +194,25 @@ s_suite() {
   local sha id="" i url
   sha="$(git rev-parse HEAD)" || return 1
   for i in $(seq 1 20); do # 20 x 15 s: up to 5 minutes for the run to appear
-    id="$(gh run list --workflow slow.yml --commit "$sha" --event push --json databaseId \
+    id="$(gh run list --workflow verify.yml --commit "$sha" --event push --json databaseId \
       --jq '.[0].databaseId' 2> "$logdir/suite-list.log")"
     if [ -n "$id" ] && [ "$id" != null ]; then break; fi
     id=""
     sleep 15
   done
-  [ -n "$id" ] || { echo "no slow.yml push run for $sha appeared within 5 minutes (gh run list --workflow slow.yml --commit $sha)" >&2; return 1; }
+  [ -n "$id" ] || { echo "no verify.yml push run for $sha appeared within 5 minutes (gh run list --workflow verify.yml --commit $sha)" >&2; return 1; }
   url="$(gh run view "$id" --json url --jq .url 2>/dev/null)"
   # --interval 60: the default (3 s) spends the API quota other tools share
   if ! gh run watch "$id" --exit-status --interval 60 > "$logdir/suite.log" 2>&1; then
     tail -n 20 "$logdir/suite.log" >&2
-    echo "slow.yml suite run $id did not pass: $url" >&2; return 1
+    echo "verify.yml suite run $id did not pass: $url" >&2; return 1
   fi
-  note="slow.yml suite run $id passed: $url"
+  note="verify.yml suite run $id passed: $url"
 }
 
 s_tag() {
-  [ "$(gh run list --workflow slow.yml --commit "$(git rev-parse HEAD)" --event push --status success --json databaseId --jq length)" -gt 0 ] ||
-    { echo "no passed slow.yml push run for HEAD: the tag would name an unverified commit" >&2; return 1; }
+  [ "$(gh run list --workflow verify.yml --commit "$(git rev-parse HEAD)" --event push --status success --json databaseId --jq length)" -gt 0 ] ||
+    { echo "no passed verify.yml push run for HEAD: the tag would name an unverified commit" >&2; return 1; }
   if ! git rev-parse --verify -q "refs/tags/v$V" > /dev/null; then
     git tag -a "v$V" -m "leanto $V" || return 1
   fi
@@ -265,7 +265,7 @@ s_merge() {
     echo "merge conflict on main: resolve the files (git status), git add them, git commit; the merge is then done (not pushed)" >&2
     return 1
   fi
-  note="merged into main (not pushed; pushing main runs the slow.yml suite)"
+  note="merged into main (not pushed; pushing main runs the verify.yml suite)"
 }
 
 # --- the runner ---

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prove a host project downloads leanto's build archive instead of compiling:
 #   tests/release/fetch-archive.sh <dist/leanto-<platform>.tar.gz>
-# (bin/release writes it; slow.yml's release job runs this on it; it publishes
+# (bin/release writes it; verify.yml's release job runs this on it; it publishes
 # nothing and needs no network beyond localhost).
 #
 # The archive is served from a local http server laid out like a GitHub

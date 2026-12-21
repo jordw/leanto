@@ -7,9 +7,9 @@
 # from release.yml, so the rehearsal cannot drift from the workflow),
 # with GITHUB_REF_NAME=v<version>. The `gh release create` step is
 # printed, not run. The "full suite passed on the tagged commit" step is
-# reported and skipped: it asks GitHub for the pushed commit's slow.yml run,
+# reported and skipped: it asks GitHub for the pushed commit's verify.yml run,
 # which a local tree does not have.
-# Run in the dev container (slow.yml's release job does):
+# Run in the dev container (verify.yml's release job does):
 #   bin/dev bash tests/release/rehearse.sh [<scratch>]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -101,7 +101,7 @@ run_steps() { # run_steps <job> <step names...>: run each extracted block, honou
     esac
     case "$f" in
       *The-full-suite-passed-on-the-tagged-commit*)
-        echo "== rehearse: SKIP ($f: needs the pushed commit's slow.yml run)"
+        echo "== rehearse: SKIP ($f: needs the pushed commit's verify.yml run)"
         continue ;;
     esac
     echo "== rehearse: $f"
@@ -115,14 +115,14 @@ run_steps() { # run_steps <job> <step names...>: run each extracted block, honou
 
 # pull the step lists straight from the workflow by name
 run_steps assemble \
-  "The full suite passed on the tagged commit (slow.yml)" \
+  "The full suite passed on the tagged commit (verify.yml)" \
   "The tag names lakefile.toml's version, and CHANGELOG.md has its section" \
   "Checksums (SHA256SUMS of the release's files)"
 run_steps preflight \
   "The release's files are the ones SHA256SUMS names" \
   "The tag names lakefile.toml's version; every tarball is there"
 run_steps publish \
-  "The full suite passed on the tagged commit (slow.yml)" \
+  "The full suite passed on the tagged commit (verify.yml)" \
   "The files are the ones preflight checked (SHA256SUMS)" \
   "The tag names lakefile.toml's version" \
   "Release notes from CHANGELOG.md" \

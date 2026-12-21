@@ -45,7 +45,7 @@
 # options) is not run again; the summary says "reused". Passes are kept in
 # ${LEANTO_CACHE:-~/.cache/leanto}/lanes,
 # shared by every clone. build is reused only when every lane asked for is.
-# --update never reuses. slow.yml runs every lane from scratch.
+# --update never reuses. verify.yml runs every lane from scratch.
 # Scratch files go to a directory outside the repository (mktemp -d with a
 # template under ${TMPDIR:-/tmp}, removed on exit; the template form is the
 # one both GNU and BSD mktemp take), mounted into the containers.
@@ -75,7 +75,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
     --full) full=1 ;;
-    --stamp) echo "bin/test: --stamp is gone: CI runs bin/test --verify on every push to main (slow.yml)" >&2; exit 2 ;;
+    --stamp) echo "bin/test: --stamp is gone: CI runs bin/test --verify on every push to main (verify.yml)" >&2; exit 2 ;;
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
             lanes="$(echo "$2" | tr ',' ' ')"; shift ;;
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;

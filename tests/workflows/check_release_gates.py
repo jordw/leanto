@@ -50,6 +50,12 @@ PUBLISH_SHAPE = [
     ("sha256sum -c SHA256SUMS", "checks the files are the ones SHA256SUMS names"),
 ]
 
+# assemble and publish refuse a tag whose commit has no passing run of this
+# workflow file on a push (code lines)
+VERIFY_GATE = "actions/workflows/verify.yml/runs?head_sha="
+VERIFY_GATED = ["assemble", "publish"]
+
+
 def jobs_of(text):
     """(job -> its `if:` lines, job -> its raw block text)"""
     ifs, blocks, current = {}, {}, None
@@ -111,6 +117,9 @@ def main():
         for needle, why in UPLOAD_NEEDLES:
             if needle in code(blocks.get(job, "")):
                 bad.append(f"{job}: `{needle}` before publish ({why})")
+    for job in VERIFY_GATED:
+        if VERIFY_GATE not in code(blocks.get(job, "")):
+            bad.append(f"{job}: does not ask for a passing verify.yml run on the tagged commit")
     pre = code(blocks.get("preflight", ""))
     for needle, why in PREFLIGHT_SHAPE:
         if needle not in pre:

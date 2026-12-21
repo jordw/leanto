@@ -77,7 +77,7 @@ narrow() {
     init) echo "tests/init init.sh npm templates Leanto/Cli/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
   esac
 }
-# read by no lane (slow.yml runs them)
+# read by no lane (verify.yml runs them)
 UNREAD="tests/fuzz tests/release"
 
 # Only code is hashed. Everything else is prose no lane reads and stays out:

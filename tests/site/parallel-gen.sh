@@ -11,7 +11,7 @@
 # recreate by extracting the build artifact over a fresh checkout -- the
 # first lake processes rewrite the manifest, and another reading it
 # mid-rewrite dies with "missing key: 'version'". That made this step
-# flaky in slow.yml while passing locally, where the build lane has
+# flaky in verify.yml while passing locally, where the build lane has
 # already settled the manifest. The binary itself reads the manifest
 # tolerantly (Leanto/Host.lean's packageDirs) and shares only the gen
 # cache, whose writes are temp-file-plus-rename. The stale-manifest

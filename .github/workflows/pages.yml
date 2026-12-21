@@ -1,23 +1,23 @@
 # The demo site (demo/, built by demo/build) on GitHub Pages. The pages run
 # the TypeScript that `leanto gen --to ts` writes from Examples/*.lean and
 # apps/billing (.lake/pagesgen), which is not committed: this takes it from the
-# `gen` artifact of the site lane of slow.yml's full suite on main (the
+# `gen` artifact of the site lane of verify.yml's full suite on main (the
 # per-push test.yml builds nothing), so it needs only Node and tsc, not Lean.
-# It runs after every slow.yml run on main that passed, so the site follows
+# It runs after every verify.yml run on main that passed, so the site follows
 # main. By hand, it deploys the newest successful run on main that has a
-# generated tree. It deploys only from main: a run of slow.yml on any other
+# generated tree. It deploys only from main: a run of verify.yml on any other
 # branch, and a dispatch from any other branch, builds nothing.
 name: pages
 on:
   workflow_run:
-    workflows: [slow]
+    workflows: [verify]
     types: [completed]
     branches: [main]
   workflow_dispatch:
 
 # Only the deploy job can write Pages (and mint the OIDC token Pages
 # deployment needs); the build job, which runs the repository's code, cannot.
-# actions: read is for slow.yml's artifact.
+# actions: read is for verify.yml's artifact.
 permissions:
   contents: read
   actions: read
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   build:
-    # a slow.yml run on main that passed, or a dispatch from main
+    # a verify.yml run on main that passed, or a dispatch from main
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
@@ -49,13 +49,13 @@ jobs:
         run: |
           has_gen() { gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=gen" -q '.artifacts[0].id' | grep -q .; }
           if [ -z "$RUN" ]; then
-            for r in $(gh run list --workflow slow.yml --branch main --status success --limit 20 --json databaseId -q '.[].databaseId'); do
+            for r in $(gh run list --workflow verify.yml --branch main --status success --limit 20 --json databaseId -q '.[].databaseId'); do
               if has_gen "$r"; then RUN="$r"; break; fi
             done
             SHA="$(gh run view "$RUN" --json headSha -q .headSha 2>/dev/null || true)"
           fi
           if [ -z "$RUN" ] || ! has_gen "$RUN"; then
-            echo "::notice::slow.yml run ${RUN:-(none)} has no generated tree (not a suite run): nothing to deploy"
+            echo "::notice::verify.yml run ${RUN:-(none)} has no generated tree (not a suite run): nothing to deploy"
             echo "found=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           { echo "found=true"; echo "run=$RUN"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.run.outputs.sha }}
-      - name: The generated code (slow.yml's gen artifact)
+      - name: The generated code (verify.yml's gen artifact)
         if: steps.run.outputs.found == 'true'
         timeout-minutes: 5
         env:

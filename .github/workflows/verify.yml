@@ -18,7 +18,7 @@
 #   by hand   workflow_dispatch, choosing which
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
-name: slow
+name: verify
 on:
   push:
     branches: [main, "release-*"]
@@ -40,7 +40,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}
+  group: verify-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:

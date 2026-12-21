@@ -34,7 +34,7 @@ bin/patch-release [--dry-run] [--from <step>] X.Y.Z <commit>...
 
 It cuts `release-X.Y.Z` from the latest `v*` tag, cherry-picks the commits,
 bumps the version, commits "Release X.Y.Z", runs `bin/test --update`, pushes
-the branch (which starts `slow.yml`'s proof suite on the commit), waits for that
+the branch (which starts `verify.yml`'s proof suite on the commit), waits for that
 run to pass, tags and pushes `vX.Y.Z`, watches the release run, runs
 `bin/verify-release`, and merges the branch into local `main` (steps: `check
 fetch cut pick bump commit update push suite tag watch verify merge`). A failed
@@ -45,10 +45,10 @@ the merge; pushing `main` runs the suite on it.
 
 ## A minor or major release, by hand
 
-1. **Start from a green main.** `git status` clean, and the latest `slow.yml`
+1. **Start from a green main.** `git status` clean, and the latest `verify.yml`
    run on `main`'s last push is green (that run is the proof suite). Optionally
    rehearse in CI:
-   `gh workflow run slow.yml -f what=all` (the suite as CI jobs, and
+   `gh workflow run verify.yml -f what=all` (the suite as CI jobs, and
    `bin/release` without a tag).
 2. **Bump.** `bin/bump-version --check "$V"` lists what it would change and
    fails if a place naming the old version is missed; `bin/bump-version "$V"`
@@ -59,11 +59,11 @@ the merge; pushing `main` runs the suite on it.
    Changed, Fixed or Security, with migration steps for breaking changes. The
    release workflow fails without this section.
 4. **Test and build.** Commit ("Release $V"). `bin/test` is optional locally: the
-   check is `slow.yml`'s run on the pushed commit (step 5). `bin/release` builds
+   check is `verify.yml`'s run on the pushed commit (step 5). `bin/release` builds
    `dist/leanto-$V-linux-<arch>.tar.gz` in the dev container and checks the
    packed binary against `tests/host` (it must write what `lake exe leanto`
    writes there).
-5. **Tag.** Push `main`, wait for the `slow.yml` run on that push to pass, then
+5. **Tag.** Push `main`, wait for the `verify.yml` run on that push to pass, then
    `git tag -a "v$V" -m "leanto $V" && git push origin "v$V"`. Only a
    repository admin can push a `v*` tag (a repository ruleset).
 
@@ -72,12 +72,12 @@ the merge; pushing `main` runs the suite on it.
 `linux` (x64 and arm64, `bin/release` in the dev image) and `macos`
 (`bin/release --native`) build the tarballs. Then, for a pushed tag only:
 
-- `assemble`: `slow.yml` passed on the tagged commit, the tag is
+- `assemble`: `verify.yml` passed on the tagged commit, the tag is
   `v` + `lakefile.toml`'s version, `CHANGELOG.md` has the section; writes
   `SHA256SUMS`.
 - `preflight`: the files match `SHA256SUMS` and every tarball is there.
   Uploads nothing.
-- `publish`: checks that `slow.yml` passed on the tagged commit and the sums
+- `publish`: checks that `verify.yml` passed on the tagged commit and the sums
   again, then creates the GitHub release from exactly those files.
 
 A manual run (`workflow_dispatch`) only builds the tarballs.
@@ -97,5 +97,5 @@ bin/dev bin/verify-release "$V" --strict      # or: gh workflow run verify-relea
 It downloads this platform's tarball, checks it against `SHA256SUMS` and runs
 `leanto --version`, then builds a fresh Lake project that requires leanto at
 `v$V`, checks that Lake downloaded the build archive and compiled no `Leanto`
-module, and runs `leanto --version` from it. slow.yml's weekly `release-tags` job runs the
+module, and runs `leanto --version` from it. verify.yml's weekly `release-tags` job runs the
 same on the latest tag.

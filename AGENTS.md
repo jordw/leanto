@@ -36,10 +36,10 @@ Generated code behaves exactly like the Lean it came from.
   are skipped, unchanged lanes are reused).
 - Before handing over: one `bin/test` (fast) on the committed tree, then
   commit. CI runs the full suite with every proof checked on every push to
-  main (`slow.yml`); if it fails, fix it with a new commit.
+  main (`verify.yml`); if it fails, fix it with a new commit.
 - Per-push CI (`test.yml`) stays short, about a minute, and builds
   nothing. A check that takes longer goes in a lane (local `bin/test`) or
-  in `slow.yml` (on pushes to main, nightly, and by hand), never in `test.yml`.
+  in `verify.yml` (on pushes to main, nightly, and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.

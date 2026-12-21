@@ -6,7 +6,7 @@
 # drivers. A disagreement is a printer/runtime bug (the proofs cover
 # translation to the core). Run in the dev image:
 #   bin/dev bash tests/fuzz/run.sh [<scratch>]   (SEED/PER_FN envars)
-# slow.yml's fuzz job runs it weekly.
+# verify.yml's fuzz job runs it weekly.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 scratch="${1:-${TMPDIR:-/tmp}/leanto-fuzz}"

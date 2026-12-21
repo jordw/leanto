@@ -1,6 +1,6 @@
 # Every push and pull request: about a minute, with no Lean build and no dev
 # image. It runs the checks that need no build. The full suite, with every
-# proof checked, runs on every push to main in slow.yml (bin/test --verify).
+# proof checked, runs on every push to main in verify.yml (bin/test --verify).
 name: test
 on:
   push:

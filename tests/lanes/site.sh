@@ -3,7 +3,7 @@
 # is not committed: this generates it into .lake/pagesgen, builds the site and
 # checks that every page's script compiles against it (demo/check, tsc), that
 # every built page's scripts parse, and that README.md's Cart example is what
-# leanto writes. slow.yml uploads .lake/pagesgen as the `gen` artifact that
+# leanto writes. verify.yml uploads .lake/pagesgen as the `gen` artifact that
 # pages.yml builds the site from; per-push test.yml builds nothing.
 . tests/lanes/lib.sh
 out=/work/.lake/pagesgen
