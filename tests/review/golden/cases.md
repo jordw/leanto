@@ -2,7 +2,7 @@
 
 Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
 
-80 specs: 70 complete, 8 partial, 2 unsupported (rendering).
+82 specs: 72 complete, 8 partial, 2 unsupported (rendering).
 
 ## `Review.Spec.altThree`
 
@@ -333,6 +333,24 @@ Lean (what was proved):
 
 ```lean
 ∀ (n : Nat) (i : Int), ↑n ≤ i
+```
+
+## `Review.Spec.charIn`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:133
+
+English (generated from the Lean below):
+
+```text
+For every s (a string), if ',' is a member of toList(s), then length(s) is greater than 0.
+```
+
+Lean (what was proved):
+
+```lean
+∀ (s : String), ',' ∈ s.toList → s.length > 0
 ```
 
 ## `Review.Spec.consLen`
@@ -1127,6 +1145,24 @@ Lean (what was proved):
 ∀ (a : Nat), a < 5 ∨ a < 6 ∨ a < 7
 ```
 
+## `Review.Spec.pairEq`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:134
+
+English (generated from the Lean below):
+
+```text
+For every a (a non-negative integer) and b (a non-negative integer), (a, b) equals (b, a).
+```
+
+Lean (what was proved):
+
+```lean
+∀ (a b : Nat), (a, b) = (b, a)
+```
+
 ## `Review.Spec.polyLen`
 
 - Proof: not proved (tested only)
@@ -1202,9 +1238,9 @@ Lean (what was proved):
 
 ## `Review.Spec.provedExample`
 
-- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:141)
+- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:144)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:137
+- Spec: tests/fixtures/review/Cases.lean:140
 
 English (generated from the Lean below):
 
@@ -1432,7 +1468,7 @@ Lean (what was proved):
 
 - Proof: not proved (tested only)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:134
+- Spec: tests/fixtures/review/Cases.lean:137
 - Note: reads through the spec Review.Spec.leDir
 - Note: reads through the spec Review.Spec.ltDir
 

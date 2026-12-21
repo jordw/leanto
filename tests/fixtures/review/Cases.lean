@@ -130,6 +130,9 @@ namespace Spec
 @[leanto_unproved] def quoteStr : Prop := ∀ s : String, s ≠ "a \"quoted\" word"
 @[leanto_unproved] def noneOpt : Prop := ∀ o : Option Nat, o = none ∨ o ≠ none
 
+@[leanto_unproved] def charIn : Prop := ∀ s : String, ',' ∈ s.toList → s.length > 0
+@[leanto_unproved] def pairEq : Prop := ∀ a b : Nat, (a, b) = (b, a)
+
 /-! A spec defined through another. -/
 @[leanto_unproved] def viaSpec : Prop := leDir ∧ ¬ ltDir
 

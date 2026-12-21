@@ -74,6 +74,9 @@ inductive Term where
   | var (name : String)
   | natLit (n : Nat)
   | strLit (s : String)
+  | charLit (c : Char)
+  /-- `(a, b)`. -/
+  | pair (a b : Term)
   | boolLit (b : Bool)
   | app (f : Fn) (args : Array Term)
   /-- `x.field`: a structure projection. -/
@@ -144,7 +147,7 @@ partial def Term.fallbacks : Term → Array String
   | .lean s => #[s]
   | .app _ as | .listLit as => as.foldl (· ++ ·.fallbacks) #[]
   | .field t _ | .neg t | .natToInt t | .intToNat t => t.fallbacks
-  | .arith _ a b => a.fallbacks ++ b.fallbacks
+  | .arith _ a b | .pair a b => a.fallbacks ++ b.fallbacks
   | _ => #[]
 
 partial def Form.fallbacks : Form → Array String

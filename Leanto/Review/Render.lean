@@ -65,6 +65,8 @@ partial def termDoc : Term → String × Bool
   | .natLit n => (toString n, true)
   | .strLit s => (s.quote, true)
   | .boolLit b => (toString b, true)
+  | .charLit c => (c.quote, true)
+  | .pair a b => (s!"({(termDoc a).1}, {(termDoc b).1})", true)
   | .lean s => (leanMark s, true)
   | .listLit xs =>
     if xs.isEmpty then ("the empty list", true)
@@ -253,7 +255,7 @@ def english (f : Form) : Array String :=
 partial def termVocab : Term → Array String
   | .app f args => (match f.vocab with | some v => #[v.name] | none => #[]) ++ args.foldl (· ++ termVocab ·) #[]
   | .field t _ | .neg t | .natToInt t | .intToNat t => termVocab t
-  | .arith _ a b => termVocab a ++ termVocab b
+  | .arith _ a b | .pair a b => termVocab a ++ termVocab b
   | .listLit xs => xs.foldl (· ++ termVocab ·) #[]
   | _ => #[]
 

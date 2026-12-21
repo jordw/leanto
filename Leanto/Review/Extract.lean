@@ -260,6 +260,17 @@ partial def toTerm (e : Expr) : M Term := do
     | ``NatCast.natCast, #[α0, inst, a] =>
       let α ← reduceTy α0
       if isIntTy α && (← isCoreInst inst) then return .natToInt (← toTerm a) else leanTerm e
+    | ``Char.ofNat, #[n] =>
+      -- a character literal such as ','
+      let v? : Option Nat := match n.consumeMData with
+        | .lit (.natVal v) => some v
+        | n => match n.getAppFnArgs with
+          | (``OfNat.ofNat, #[_, k, _]) => (match k.consumeMData with | .lit (.natVal v) => some v | _ => none)
+          | _ => none
+      match v? with
+      | some v => return .charLit (Char.ofNat v)
+      | none => leanTerm e
+    | ``Prod.mk, #[_, _, a, b] => return .pair (← toTerm a) (← toTerm b)
     | ``Int.ofNat, #[a] => return .natToInt (← toTerm a)
     | ``Int.toNat, #[a] => return .intToNat (← toTerm a)
     | ``Nat.succ, #[a] => return .arith .add (← toTerm a) (.natLit 1)

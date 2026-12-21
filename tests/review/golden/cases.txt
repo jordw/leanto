@@ -95,6 +95,11 @@ Review.Spec.castLe
   spec: tests/fixtures/review/Cases.lean:103
   For every n (a non-negative integer) and i (an integer), n (taken as an integer) is at most i.
 
+Review.Spec.charIn
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:133
+  For every s (a string), if ',' is a member of toList(s), then length(s) is greater than 0.
+
 Review.Spec.consLen
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:128
@@ -337,6 +342,11 @@ Review.Spec.orThree
       (2) a is less than 6
       (3) a is less than 7
 
+Review.Spec.pairEq
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:134
+  For every a (a non-negative integer) and b (a non-negative integer), (a, b) equals (b, a).
+
 Review.Spec.polyLen
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:106
@@ -360,7 +370,7 @@ Review.Spec.propNotBool
 
 Review.Spec.provedExample
   proof: proved; rendering: complete
-  spec: tests/fixtures/review/Cases.lean:137; proof: Review.provedExample (tests/fixtures/review/Cases.lean:141)
+  spec: tests/fixtures/review/Cases.lean:140; proof: Review.provedExample (tests/fixtures/review/Cases.lean:144)
   For every a (a non-negative integer), a is at most (a + 1).
 
 Review.Spec.quoteStr
@@ -432,7 +442,7 @@ Review.Spec.twoExists
 
 Review.Spec.viaSpec
   proof: not proved (tested only); rendering: complete
-  spec: tests/fixtures/review/Cases.lean:134
+  spec: tests/fixtures/review/Cases.lean:137
   Both of the following hold:
     (1) for every a (a non-negative integer) and b (a non-negative integer), a is at most b
     (2) It is not the case that:
@@ -456,5 +466,5 @@ Review.Spec.wrapLit
   spec: tests/fixtures/review/Cases.lean:129
   For every b (an UInt8), b does not equal ⟦Lean: 300⟧.
 
-80 specs: 70 complete, 8 partial, 2 unsupported (rendering)
+82 specs: 72 complete, 8 partial, 2 unsupported (rendering)
 Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.

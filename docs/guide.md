@@ -379,6 +379,46 @@ spec says `specs: none`.
 Review specs before proofs: a spec can be proved and still say too little
 (always returning zero satisfies "a discount never raises the price").
 
+### Review specs in English: `leanto review`
+
+```sh
+lake exe leanto review Specs Proofs                    # each spec in English, with its proof status
+lake exe leanto review Specs Proofs --format markdown  # or json; --lean adds the Lean to the text format
+```
+
+For a reader who knows the business but not Lean. Each spec shows its English,
+the proof status (from the same check as `leanto check`; the English never makes
+a spec "proved"), its location, and the Lean it came from (markdown and json
+always; `--lean` for text). The English is written from the *elaborated*
+proposition, mechanically and offline: no model is involved, the same Lean
+always gives the same words. A part the renderer does not read stays Lean,
+in place, as `⟦Lean: …⟧`, and the spec's rendering is `complete`, `partial`
+(some parts stay Lean) or `unsupported` (its conclusion does); nothing is
+left out or weakened. Grouping is never left to wording: a compound operand is
+parenthesised or laid out as numbered, indented clauses, `∃` says what its value
+may depend on, `Nat` subtraction, division and remainder are spelled out
+(`a minus b, or 0 if b is greater than a`), and a shadowed name is shown under
+a subscript with a note.
+
+Trust: the English is derived from the Lean, not checked against it, and
+only the Lean statement is what was proved. Check anything the English words
+differently from what you meant against the Lean.
+
+Optional terminology names a function and labels its parameters:
+
+```lean
+@[leanto_vocab "discounted price" (cents "original price" "cents") (percent "discount percentage" "percent")]
+def discounted (cents percent : Nat) : Nat := …
+```
+
+`leanto review` then writes `«discounted price»(«original price»: cents «cents»; …)`:
+text between `«…»` is yours, everything else the renderer's. The annotation only
+labels, so each argument is still shown once, in order. It is refused, with a
+location, when it names a parameter that is not an explicit non-proof
+parameter, names one twice, or uses a name, label or unit with punctuation or
+one of the words the renderer's sentences are built from (`if`, `and`, `not`,
+`every`, `at`, `least`, …). Free-form phrase templates are not supported.
+
 ## Test with Lean's answers
 
 Expected values in tests come from Lean, never from a person:
