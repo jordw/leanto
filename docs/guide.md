@@ -424,6 +424,19 @@ may depend on, `Nat` subtraction, division and remainder are spelled out
 (`a minus b, or 0 if b is greater than a`), and a shadowed name is shown under
 a subscript with a note.
 
+For example, a rollout spec reads
+
+```text
+Examples.FeatureFlags.Spec.monotone
+  proof: proved; rendering: complete
+  For every flag and userId (strings), and p and q (non-negative integers), if p is at most q and inRollout(flag, userId, p) is true, then inRollout(flag, userId, q) is true.
+```
+
+A statement too long for one sentence is laid out as `If …,` / `then …`.
+When terminology from `@[leanto_vocab]` is used the rendering reads `complete,
+with vocabulary` (json: `"with_vocabulary": true`), so you know some words are
+the annotation author's.
+
 Trust: the English is derived from the Lean, not checked against it, and
 only the Lean statement is what was proved. Check anything the English words
 differently from what you meant against the Lean.
