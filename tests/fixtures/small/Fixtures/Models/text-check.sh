@@ -9,14 +9,14 @@ set -euo pipefail
 gen="$1"; pre="$2"
 root="$(cd "$(dirname "$0")/../../../../.." && pwd)"
 fail() { echo "models text: $*"; exit 1; }
-for f in "$gen/${pre}ts/tests/fixtures/small/Fixtures/Models/A/Api.ts" "$gen/${pre}py/small/fixtures/models/a/api.py" \
-         "$gen/${pre}rb/small/fixtures/models/a/api.rb" "$gen/${pre}go/small/fixtures/models/a/api/api.go" \
-         "$gen/${pre}java/small/fixtures/models/a/Api.java" "$gen/${pre}rs/src/small/fixtures/models/a/api.rs"; do
+for f in "$gen/${pre}ts/tests/fixtures/small/Fixtures/Models/A/Api.ts" "$gen/${pre}py/tests/fixtures/small/fixtures/models/a/api.py" \
+         "$gen/${pre}rb/tests/fixtures/small/fixtures/models/a/api.rb" "$gen/${pre}go/tests/fixtures/small/fixtures/models/a/api/api.go" \
+         "$gen/${pre}java/tests/fixtures/small/fixtures/models/a/Api.java" "$gen/${pre}rs/src/tests/fixtures/small/fixtures/models/a/api.rs"; do
   [ -f "$f" ] || fail "no $f"
   grep -q '"Decision of "' "$f" || fail "$f: the string \"Decision of \" was rewritten"
   grep -q '" (DecisionCore, total)"' "$f" || fail "$f: the string \" (DecisionCore, total)\" was rewritten"
 done
-rbs="$gen/${pre}rb/sig/small/fixtures/models/a/api.rbs"
+rbs="$gen/${pre}rb/sig/tests/fixtures/small/fixtures/models/a/api.rbs"
 grep -q 'def self.score: (::Small::Fixtures::Models::B::Api::Decision)' "$rbs" || fail "$rbs: score's parameter is not B's Decision"
 grep -q 'A::Api::Decision\|A::Api::::' "$rbs" && fail "$rbs: a type of B is named under A's namespace"
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.Models.C.Install) || exit 1
