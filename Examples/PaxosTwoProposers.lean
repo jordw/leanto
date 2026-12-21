@@ -7,7 +7,7 @@ import Examples.PaxosSymmetric
 it: 2 nodes, 2 proposers (both live), no timeouts, every invariant of
 `PaxosMachine` (`agreement`, and the transition specs, among them), the
 step of `Examples/Paxos.lean`. 49696 reachable states, about 20 seconds as
-compiled code (`Leanto/Compiled.lean`; several minutes in the interpreter),
+compiled code (`Leanto/Machine/Compiled.lean`; several minutes in the interpreter),
 and it must pass: `Examples/PaxosSymmetric.lean`'s mutant of the same bounds
 fails `agreement`, which is what makes this pass mean something. A bounded
 model: only these inputs and these bounds.

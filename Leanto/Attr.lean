@@ -23,7 +23,7 @@ elaborates the file. A module that imports only
 syntax (name := leanto) "leanto" (ppSpace &"private")? : attr
 
 /-- `@[leanto_cost_lint "<reason>"]`: opt a declaration out of the cost
-lint (`Leanto/CostLint.lean`), documenting why its apparently
+lint), documenting why its apparently
 superlinear shape is justified. The reason string is required by the
 syntax, so the attribute cannot be applied bare. -/
 syntax (name := leanto_cost_lint) "leanto_cost_lint" ppSpace str : attr

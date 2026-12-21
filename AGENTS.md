@@ -6,7 +6,8 @@ checks, specs and proofs. This file adds the rules agents keep needing.
 ## The promise
 
 Generated code behaves exactly like the Lean it came from.
-- Every expected value comes from Lean (`#eval`, `tests/vectors/*.lean`),
+- Every expected value comes from Lean (`#eval`, `tests/fixtures/small/Vectors.lean`,
+  `tests/fixtures/small/SampleVectors.lean`, `tests/vectors/*.json`),
   never from a person or a model. Don't type an expected number into a test.
 - If leanto can't translate something faithfully, it rejects it with a
   location and a reason. Never generate approximately-right code.

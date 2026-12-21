@@ -2,11 +2,11 @@
 # Proved symmetry (`provedSymmetry`, Leanto/Machine.lean and the CLI
 # validation in Leanto/Cli/Main.lean):
 #   bash tests/machine/symproved.sh
-# `symGoodProved` (Fixtures/MachineSymProved) names a proved
+# `symGoodProved` (tests/fixtures/machine/MachineSymProved) names a proved
 # `IsSymmetryOn`: the CLI validates it and skips the runtime audit,
 # printing `symmetry proved: <theorem>`; the output is exactly what
 # Lean prints for the same check (tests/machine/SymProvedAnswers.lean).
-# The machines of Fixtures/MachineSymProvedBad name a missing theorem,
+# The machines of tests/fixtures/machine/MachineSymProvedBad name a missing theorem,
 # another machine's proof, and a non-symmetry declaration: the CLI
 # refuses each (exit 1) instead of skipping the audit on trust.
 set -euo pipefail

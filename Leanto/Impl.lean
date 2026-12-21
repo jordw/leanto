@@ -6,8 +6,8 @@ specified by a body leanto cannot translate (`String.compare` compares UTF-8
 byte arrays); others go through types leanto does not support (`String.toNat?`
 works on `String.Slice`, whose positions depend on the string). Lower
 redirects a call of one of them to the definition here, which has the same
-meaning and is translated like any library code. tests/vectors/Semantics.lean
-checks each against the original.
+meaning and is translated like any library code.
+tests/fixtures/small/Fixtures/Semantics.lean checks each against the original.
 -/
 
 namespace Leanto.Impl
