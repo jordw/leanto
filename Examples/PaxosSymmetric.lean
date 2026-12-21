@@ -705,8 +705,11 @@ def paxosPlain31 : Machine St Ev := machineOf cfg31 Examples.Paxos.step (invaria
 
 def paxosPlain41 : Machine St Ev := machineOf cfg41 Examples.Paxos.step (invariantsOf cfg41) false
 
-/-- 2 nodes, 2 proposers, no timeouts: every invariant, agreement included. -/
-def paxosTwoProposers : Machine St Ev :=
+/-- 2 nodes, 2 proposers, no timeouts: every invariant, agreement included.
+Tagged because a `@[leanto_mutant]` must break a machine that is itself
+checked (`Examples/PaxosTwoProposers.lean` tags the same machine under its
+own name, for its own test). -/
+@[leanto_machine] def paxosTwoProposers : Machine St Ev :=
   machineOf cfg22 Examples.Paxos.step (invariantsOf cfg22) false
 
 /-- The same bounds with the proposer ignoring the highest accepted value

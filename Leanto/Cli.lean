@@ -6,6 +6,7 @@ import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
 import Leanto.SchemaCmd
+import Leanto.MachineGate
 
 /-!
 # The `leanto` command line
@@ -501,6 +502,22 @@ unsafe def validSymmetryProof (env : Environment) (decl proof : Name) : IO Bool 
     return ok
   catch _ => return false
 
+/-- The one validation both `leanto check` and `leanto machines check` run
+before a machine's search: the trust gate (`Leanto.MachineGate.refusal`) and,
+for a machine naming a `provedSymmetry`, `validSymmetryProof`. `.ok b`: run it
+(`b` is whether a proof validated, the only way the runtime audit is skipped);
+`.error text`: refused, with the line to print. -/
+unsafe def gateMachine (env : Environment) (decl : Name) (e : Leanto.MachineEntry) : IO (Except String Bool) := do
+  if let some why ← runCore env (Leanto.MachineGate.refusal env decl) then
+    return .error s!"{decl}: REFUSED: {why}\n"
+  match e.symmetryProof with
+  | none => return .ok false
+  | some p =>
+    if ← validSymmetryProof env decl p.toName then return .ok true
+    return .error (s!"{decl}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
+      "exactly `IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
+      "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
+
 /-- Run every `@[leanto_machine]` declared in `mods`, in the already
 imported `env`: `(machineModules, code)` — the named modules declaring a
 machine, and 1 if any machine failed, else 3 if any was inconclusive at
@@ -518,18 +535,12 @@ unsafe def runMachines (mods : Array Name) (env : Environment) : IO (Array Name 
   for d in decls do
     match env.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) with
     | .ok e =>
-      let mut trusted := true
-      match e.symmetryProof with
-      | none => pure ()
-      | some p =>
-        unless ← validSymmetryProof env d p.toName do
-          IO.print (s!"{d}: REFUSED: `provedSymmetry` {p} does not validate: it must name a declaration of type " ++
-            "exactly `IsSymmetryOn Good canon` for this machine and its `canon`, with standard axioms only " ++
-            "(the symmetry proof's module must be built; it is imported if found) — the runtime audit is not skipped on trust\n")
-          trusted := false
-          failed := true
-      if trusted then
-        let o := e.run ()
+      match ← gateMachine env d e with
+      | .error text =>
+        IO.print text
+        failed := true
+      | .ok proofChecked =>
+        let o := e.run proofChecked
         IO.print o.text
         match Leanto.mutantInfo? env d with
         | some info =>
@@ -593,27 +604,27 @@ def certHeads : List Name :=
    ``Leanto.Machine.checkLiveCert, ``Leanto.Machine.checkLiveCertFast,
    ``Leanto.Machine.checkLiveCertWith]
 
-/-- Whether `e` mentions one of `certHeads` anywhere. -/
-partial def containsCertHead : Expr → Bool
-  | .const n _ => certHeads.contains n
-  | .app f a => containsCertHead f || containsCertHead a
-  | .lam _ t b _ => containsCertHead t || containsCertHead b
-  | .forallE _ t b _ => containsCertHead t || containsCertHead b
-  | .letE _ t v b _ => containsCertHead t || containsCertHead v || containsCertHead b
-  | .mdata _ e => containsCertHead e
-  | .proj _ _ e => containsCertHead e
-  | _ => false
+/-- Whether `e` is, literally, an application of one of `certHeads`
+(`Machine.certified m`, `liveCertified m …`, `checkCertificate …`), or the
+`!` (`not`) of one. An expression that merely mentions a certificate check
+(`m.certified && decide (…)`, `decide (…) || …`) is not one. -/
+partial def isCertCheck (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .app (.const ``not []) x => isCertCheck x
+  | e => match e.getAppFn with
+    | .const n _ => certHeads.contains n
+    | _ => false
 
-/-- Whether `p` is a machine-certificate statement: an equality of a
-`Bool` expression mentioning a certificate check (`certHeads`) with
-`true` or with `false` (the negative certificate: the check is rejected,
-centrepiece of the liveness fixtures). -/
+/-- Whether `p` is a machine-certificate statement: `<check> = true` or
+`<check> = false` (the negative certificate: the check is rejected,
+centrepiece of the liveness fixtures), where `<check>` is `isCertCheck`: a
+certificate head applied to its arguments, optionally under `!`. -/
 def certEq (p : Expr) : Bool :=
   match p.consumeMData with
   | .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.true []) =>
-    containsCertHead lhs
+    isCertCheck lhs
   | .app (.app (.app (.const ``Eq [_]) (.const ``Bool [])) lhs) (.const ``Bool.false []) =>
-    containsCertHead lhs
+    isCertCheck lhs
   | _ => false
 
 /-- For a `native_decide` axiom (see `isNativeDecideAxiom`): the

@@ -137,7 +137,9 @@ structure Machine (σ ι : Type) where
   default (`trigger never reached: vacuous`), because it then says
   nothing. Listing `(property name, reason)` here documents, in the
   Lean, why a never-reached trigger is intended for that one property
-  and lets it pass (with a printed note); an empty reason is a failure.
+  and lets it pass (with a printed note, and in the verdict line); a reason
+  needs real content (`vacuousReasonOk`: 3 words, 12 characters) and each
+  property may be listed once.
   Kept off `Liveness` itself so existing `⟨name, goal, trigger⟩`
   constructions keep compiling. -/
   vacuousAllowed : List (String × String) := []
@@ -2024,6 +2026,15 @@ inductive LiveResult where
   | failed (text : String) (prop : String := "") (kind : String := "liveness")
   | inconclusive (text : String)
 
+/-- The rule for a `vacuousAllowed` reason: at least 3 whitespace-separated
+words and 12 characters once trimmed (a "." or "ok" is not a reason). -/
+def vacuousReasonMinWords : Nat := 3
+def vacuousReasonMinChars : Nat := 12
+def vacuousReasonOk (reason : String) : Bool :=
+  let t := reason.trimAscii.toString
+  t.length ≥ vacuousReasonMinChars &&
+    ((t.splitOn " ").filter (fun w => !w.trimAscii.isEmpty)).length ≥ vacuousReasonMinWords
+
 /-- Check every liveness property. Per property, first search for a
 fair lasso that is not wholly at the bound (`liveLassoReal`): one
 exists iff the property really fails, so an at-bound lasso found
@@ -2051,9 +2062,9 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       if !r.visitedList.any trig then
         match (m.vacuousAllowed.find? (·.1 == l.name)).map (·.2) with
         | some reason =>
-          if reason.trimAscii.isEmpty then
+          if !vacuousReasonOk reason then
             return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
-              s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); the `vacuousAllowed` entry for it has no reason: give one in the Lean\n") l.name "vacuous"
+              s!"trigger never reached: vacuous (no visited state satisfies the trigger), so the property says nothing ({bounded}); the `vacuousAllowed` entry for it has no real reason (want at least {vacuousReasonMinWords} words and {vacuousReasonMinChars} characters saying why): give one in the Lean\n") l.name "vacuous"
           out := out ++ s!"{name}: liveness \"{l.name}\" ({kind}) holds vacuously under {m.fairText}: " ++
             s!"trigger never reached in any visited state, allowed by `vacuousAllowed` with reason: {reason} ({bounded})\n"
           continue
@@ -2119,6 +2130,9 @@ structure Outcome where
   inconclusive : Bool := false
   states : Nat := 0
   transitions : Nat := 0
+  /-- Liveness properties that passed only by a `vacuousAllowed` entry
+  (their trigger was never reached), for the verdict line. -/
+  vacuousAllowed : List String := []
   text : String
 
 /-! ## Parallel search and certificate re-checks
@@ -2347,7 +2361,11 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
     return { ok := false, inconclusive := true, states := r.visitedList.length,
              transitions := r.transitions, text := incText ++ lines }
   | .holds lines =>
-    return { ok := true, states := r.visitedList.length, transitions := r.transitions, text := okText ++ lines }
+    let allowed := m.live.filterMap fun l => match l.trigger with
+      | some trig => if !r.visitedList.any trig && m.vacuousAllowed.any (·.1 == l.name) then some l.name else none
+      | none => none
+    return { ok := true, states := r.visitedList.length, transitions := r.transitions,
+             vacuousAllowed := allowed, text := okText ++ lines }
 
 /-! ## Checking a machine that declares a symmetry reduction -/
 
@@ -2588,10 +2606,22 @@ def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ 
 
 /-- Check `m` (named `name`): with no `canon`, `checkPlain`; with one,
 `checkReduced`. -/
-def check [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String) : Outcome :=
+def check [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (name : String)
+    (proofChecked : Bool := false) : Outcome :=
+  let names := m.vacuousAllowed.map (·.1)
+  match names.find? (fun n => (names.filter (· == n)).length > 1) with
+  | some dup =>
+    { ok := false, failureKind := "refused",
+      text := s!"{name}: REFUSED: `vacuousAllowed` lists \"{dup}\" more than once: one reason per property\n" }
+  | none =>
   match m.canon with
   | none => m.checkPlain name
-  | some c => m.checkReduced c name
+  | some c =>
+    -- The runtime audit is skipped only for a proof the caller validated
+    -- (`proofChecked`, set by the command line after `MachineGate`); a bare
+    -- `provedSymmetry` name never skips it.
+    let m' := if proofChecked then m else { m with provedSymmetry := none }
+    m'.checkReduced c name
 
 /-- A workflow started on `input`, as a machine: states are workflow
 steps, inputs are the host's responses, a `done` step enables nothing.
@@ -2618,8 +2648,10 @@ structure MachineEntry where
   decl : String
   /-- Its docstring. -/
   description : String
-  /-- Run the check (search + both certificate re-checks). -/
-  run : Unit → Machine.Outcome
+  /-- Run the check (search + both certificate re-checks); the argument is
+  whether the command line validated the machine's `provedSymmetry` proof
+  (only then is the runtime audit skipped). -/
+  run : Bool → Machine.Outcome
   /-- The machine's `provedSymmetry` name, if any: `leanto check`
   validates the named theorem (exactly `m.IsSymmetryOn Good canon`,
   standard axioms only) before running `run`, and refuses the machine
@@ -2631,7 +2663,7 @@ namespace Machine
 /-- Pack a machine for `leanto check`. -/
 def pack [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (m : Machine σ ι) (decl description : String) : MachineEntry :=
-  { decl, description, run := fun _ => m.check decl, symmetryProof := m.provedSymmetry }
+  { decl, description, run := fun proofChecked => m.check decl proofChecked, symmetryProof := m.provedSymmetry }
 
 end Machine
 
@@ -2665,7 +2697,7 @@ def mkEntry (decl : Name) : TermElabM Expr := do
         The checker's soundness theorems assume it: a BEq that tells states apart wrongly \
         can hide a failing state"
   let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
-                 run := fun _ => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString),
+                 run := fun proofChecked => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) proofChecked,
                  symmetryProof := Leanto.Machine.provedSymmetry $(mkCIdent decl) } : Leanto.MachineEntry))
   let e ← elabTermEnsuringType stx (Lean.mkConst ``MachineEntry)
   synthesizeSyntheticMVarsNoPostponing

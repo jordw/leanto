@@ -457,7 +457,7 @@ no stuck states). Prove that obligation and name the theorem in
 `provedSymmetry := some "<theorem>"`: `leanto check` accepts it only if its
 type is exactly `m.IsSymmetryOn Good canon` for that machine and it uses
 standard axioms only, then skips the run-time audit and says `symmetry
-proved: <theorem>` (a name that does not validate is refused). Without one,
+proved: <theorem>` (a name that does not validate is refused, by `leanto machines check` as well). Without one,
 `symAudit` must list the whole symmetry group, identity included, and
 `leanto check` verifies on every visited state that they commute with the
 step (and that `canon` stays in each state's orbit); `canon` with neither
@@ -489,12 +489,23 @@ Exit codes are `leanto check`'s (0/1/3, 2 on usage errors). `leanto check
 passes only if it **fails with exactly that property** — a bare name, or
 `"invariant:<name>"`, `"liveness:<name>"`, `"vacuous:<name>"`, `"stuck"` (no
 settled state reachable). Passing, inconclusive, or failing differently fails
-the run; an unknown `of` machine or property is an elaboration error naming it.
+the run; an unknown `of` machine or property is an elaboration error naming it,
+as is an `of` that is the mutant itself, a mutant, or a declaration not tagged
+`@[leanto_machine]` (and a declaration cannot be both).
+
+*What a machine may rest on.* Both commands refuse a machine (exit 1, the
+constant named) when a constant it reaches outside `Init`/`Std`/`Lean` has
+`implemented_by`, `extern`, a project `csimp` lemma or is `opaque` (the
+kernel's proofs would be about other code than the search runs; `partial def`
+is fine), or when its `BEq`/`Hashable`/`LawfulBEq` instances use anything but the standard
+axioms (no `sorry`).
 *Vacuous triggers* (in `leanto check` too, not only here). A liveness
 property whose trigger holds in no visited
 state fails (`trigger never reached: vacuous`) instead of passing silently;
 the only escape is explicit and per-property in the Lean:
-`vacuousAllowed := [("myProperty", "the reason it is intended")]` on the machine.
+`vacuousAllowed := [("myProperty", "the reason it is intended")]` on the machine
+(a reason of at least 3 words and 12 characters, one entry per property); the
+`machines check` line then reads `OK (routine; vacuous allowed: myProperty)`.
 `leanto.toml` holds only defaults for the command, under `[defaults]`:
 `tier = "extended"`, `jobs = 4` (jobs × each child's workers share one core
 budget, so parallel machines do not oversubscribe).

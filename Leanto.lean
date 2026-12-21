@@ -12,3 +12,4 @@ import Leanto.Explore
 import Leanto.Small.Lib
 import Leanto.Machine
 import Leanto.MachineTags
+import Leanto.MachineGate

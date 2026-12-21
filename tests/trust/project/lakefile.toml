@@ -1,0 +1,12 @@
+name = "trustfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["MachinesTrust"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "MachinesTrust"
+roots = ["Machines.Trust.Types", "Machines.Trust.Machine"]
