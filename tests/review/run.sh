@@ -18,12 +18,19 @@ leanto --root .. review $M > "$d/out/cases.txt"
 leanto --root .. review $M --lean > "$d/out/cases-lean.txt"
 leanto --root .. review $M --format markdown > "$d/out/cases.md"
 leanto --root .. review $M --format json > "$d/out/cases.json"
+G=tests.fixtures.review.Grammar
+step "leanto review: grammar (curried implications, grouped binders, one sentence or layout)"
+dev_build $G
+leanto --root .. review $G > "$d/out/grammar.txt"
+leanto --root .. review $G --format json > "$d/out/grammar.json"
 V=tests.fixtures.review.Vocab
 step "leanto review: terminology (@[leanto_vocab]) marked apart from the renderer's own words"
 dev_build $V
 leanto --root .. review $V > "$d/out/vocab.txt"
 leanto --root .. review $V --format json > "$d/out/vocab.json"
 check "$d/out" tests/review/golden
+step "leanto review: the grammar simplifications keep different statements different (tests/review/check.py --grammar)"
+python tests/review/check.py "$d/out/grammar.json" --grammar
 step "leanto review: terminology is marked, and only what the annotations say (tests/review/check.py --vocab)"
 python tests/review/check.py "$d/out/vocab.json" --vocab tests/fixtures/review/Vocab.lean
 step "@[leanto_vocab]: every malformed annotation is refused, at a location (tests/review/Reject.lean)"
