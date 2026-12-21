@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Edit a helper module a machine's step uses, rebuild ONLY that module (the
 # machine's own module is not rebuilt), and run `leanto check`: the compiled
-# run and the interpreter's must print the same, and so must a full rebuild
-# (tests/machine/partial/project). The expected output is the forced-interpreter
-# run's, never typed here:
+# run must warn (stderr) that the build is stale (the machine's .olean is older
+# than its import's: both runs would check the old definitions), and a full
+# rebuild must not warn and must agree compiled and interpreted
+# (tests/machine/partial/project):
 #   bash tests/machine/partial.sh
 set -uo pipefail
 export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-partial.XXXXXX)}"
@@ -29,13 +30,14 @@ sleep 12   # beyond the stale-object grace, as a real edit would be
 sed -i 's/def delta : Nat := 1/def delta : Nat := 3/' "$proj/Machines/Partial/Helper.lean"
 (cd "$proj" && lake build Machines.Partial.Helper) > "$d/b2.log" 2>&1 || { echo "FAIL: helper build"; cat "$d/b2.log"; exit 1; }
 run v2
-echo "--- partial rebuild, compiled:"; cat "$d/v2.c.txt"; echo "--- partial rebuild, interpreted:"; cat "$d/v2.i.txt"; cat "$d/v2.c.err"
-if cmp -s "$d/v2.c.txt" "$d/v2.i.txt"; then echo "ok: partial rebuild: compiled = interpreted"
-else echo "GAP: partial rebuild: compiled run differs from the interpreter's"; gaps=$((gaps+1)); fi
+cat "$d/v2.c.err"
+if grep -F -q "the build is stale: Machines.Partial.Machine's .olean is older than its import Machines.Partial.Helper's" "$d/v2.c.err" "$d/v2.i.err"; then echo "ok: partial rebuild: stale build warned (both runs)"
+else echo "GAP: partial rebuild: no stale-build warning"; gaps=$((gaps+1)); fi
 (cd "$proj" && lake build MachinesPartial) > "$d/b3.log" 2>&1 || { echo "FAIL: full build"; cat "$d/b3.log"; exit 1; }
 run v3
 if cmp -s "$d/v3.c.txt" "$d/v3.i.txt"; then echo "ok: full rebuild: compiled = interpreted"
 else echo "GAP: full rebuild: compiled differs from the interpreter's"; gaps=$((gaps+1)); fi
+if grep -F -q "stale" "$d/v1.c.err" "$d/v3.c.err" "$d/v3.i.err"; then echo "GAP: warned on a fresh build"; gaps=$((gaps+1)); else echo "ok: no warning on a fresh build"; fi
 echo "--- full rebuild:"; cat "$d/v3.c.txt"
 echo "$gaps open gap(s)"
 [ "$gaps" = 0 ]
