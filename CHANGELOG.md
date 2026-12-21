@@ -20,6 +20,216 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.9.0] - 2026-12-21
+
+A model checker. `leanto check` now also runs TLA+-style state machines
+written and tagged in Lean, exhaustively over a bounded model, with
+certificates re-checked; Paxos and Raft are checked that way, by symmetry
+reduction, and proved symmetric on well-formed states. Regenerate every
+generated tree and review the diff: codec names and the schema changed
+(see breaking changes, and Moving from 0.8.1 below).
+
+### Highlights
+
+- **Machines under `leanto check`.** A `Leanto.Machine` tagged
+  `@[leanto_machine]` is searched breadth-first over its bounded model
+  (inputs from its own list only); the visited set and the no-stuck
+  ranking are re-checked as certificates, failures print the shortest
+  counterexample trace (exit 1), and both parts — machines, then the
+  Spec↔Proof check — always run (`4b931210c`, `e7d8dd657`).
+- **Liveness, fairness, and the bound.** `live` properties are checked on
+  `fair` (weak) and `strong` (strong) fairness classes, with a liveness
+  certificate (`liveCertified`, `live_of_certified`)
+  (`ed5d9453b`, `c5c51f47b`). A lasso wholly in `atBound` states prints
+  `INCONCLUSIVE (bound)` and exits 3, never a pass or a plain failure
+  (`18f582069`); an inconclusive report survives a later real failure,
+  which still exits 1 (`299c5a2f7`).
+- **Symmetry reduction.** `canon` searches one representative per orbit;
+  counterexamples are lifted to real runs and replayed (`24c1c6fc5`).
+  `IsSymmetryOn Good canon` proves the reduction sound on well-formed
+  states where unrestricted `IsSymmetry` is false for both Paxos and
+  Raft (`4bf73d9b5`, `ee7607e94`, `614b2a7eb`). A machine may name that
+  proof in `provedSymmetry`: `leanto check` validates it (exact type,
+  standard axioms) and then skips the run-time audit (`5c1e91f02`).
+- **The machines convention.** `leanto machines check` discovers
+  `<Model>/Machine.lean` and `Machines/<Name>/Machine.lean`, runs the
+  routine tier by default (`--tier extended` adds the extended tier),
+  `--jobs N` at a time; `@[leanto_mutant]` machines pass only by failing
+  with exactly the named property, and a liveness property whose trigger
+  is never reached fails as vacuous unless `vacuousAllowed` says why in
+  the Lean (`e23340ee6`). `leanto.toml [defaults]` may set `tier`/`jobs`.
+- **Host callbacks and specialised helpers.** An exported function may
+  take a function of one or two scalar arguments and only call it — any
+  host function agreeing with the Lean one, called as often as Lean calls
+  it, its result checked (`fbbfc6934`). Inside Lean, a helper called only
+  with known functions (a definition, a lambda, a partial application) is
+  specialised into first-order copies (`fce5fe64f`).
+- **Speed.** Machine steps run as compiled code linked from the project's
+  build (`LEANTO_INTERPRET=1` forces the interpreter), certificate
+  re-checks are hash-based, and the search/re-checks/audit use all cores
+  (`LEANTO_THREADS=1` is sequential) (`c431e6bfa`, `5fda1c473`). Paxos
+  with 4 acceptors (59,051 reduced states) checks in about a minute, and
+  Raft log replication with a heartbeat tick (74,698 states, 12,456
+  reduced) in seconds (`5c1e91f02`).
+
+### Breaking changes — act on these
+
+- **Generated code and schema: codec names.** Names are decided once for
+  gen and the schema. A type at several instantiations is now named from
+  its type arguments separated by `Of` (`encodeTrailOfNat`,
+  `encodeTrailOfListNat`), replacing the numbered names of 0.8.1
+  (`encodeTrail2`); regenerate and update callers (`38e7e4980`,
+  `f6f71a5c7`). A codec name an earlier type (or a root) already took is
+  refused for that type — `leanto: no JSON functions for <type>: <name>
+  already taken by <other>` — and the schema attaches nothing to it
+  (`38e7e4980`).
+- **Schema format.** A type at several instantiations carries a `codecs`
+  list (one entry per instantiation: its Lean type and per-language
+  `encode`/`decode` names, ordered by codec name) instead of a single
+  `codec` object (`f6f71a5c7`). A generic type's own parameter is spelled
+  `{"param": "<name>"}` in type position (`f6f71a5c7`). A function with a
+  callback is left out of the schema and the JSON codecs, with a note
+  (`512e35790`).
+- **`@[leanto_machine]` requires `LawfulBEq`** on the state and input
+  types (checked at the tag, named in the error; `deriving DecidableEq`
+  gives one). A machine whose BEq is not lawful is refused instead of
+  silently hiding states (`cc28406a1`).
+- **Symmetry audit.** `canon` with an empty `symAudit` is refused:
+  `symAudit` must list the whole group, identity included, and `canon`
+  must map every touched state into its own orbit; a constant `canon`
+  fails the audit (`cc28406a1`). `fair`/`strong`/`live` are refused with
+  `canon` (`24c1c6fc5`).
+- **`native_decide` exemption narrowed.** In a machine module, only a
+  theorem discharging a machine certificate (or a lifting theorem built
+  only from those) may rest on a validated `native_decide` axiom; an
+  unrelated `native_decide` now fails `leanto check` (`3eb64bca0`,
+  `ce0b25a72`, `8b07fe52a`).
+- **What `leanto check` trusts.** Before a machine runs, both commands
+  refuse it if code it reaches outside Init/Std/Lean/Leanto uses
+  `implemented_by`, `extern`, a project `csimp` lemma or an opaque
+  implementation (the proofs are about the kernel's definitions, the
+  search runs the compiled ones); its `BEq`/`Hashable`/`LawfulBEq`
+  instances must rest on standard axioms only. `@[leanto_mutant]` must
+  name a different, tagged, non-mutant machine. A `vacuousAllowed` reason
+  needs at least three words, and the verdict line shows it (`e6d6ccfa7`).
+  The gate audits the instances the machine captured when it was tagged,
+  so a `scoped` or local instance cannot stand in for the one checked;
+  a machine compiled by an older leanto is refused until rebuilt
+  (`51e517e48`).
+- **Callbacks: accepted and refused.** Accepted: call-only callbacks of
+  one or two arguments over numbers, characters, strings, booleans
+  (`fbbfc6934`); helpers specialised per known function (`fce5fe64f`).
+  Refused: storing, returning or partly applying a callback; a callback
+  taking or returning a list, array, map, set or twin type; recursion
+  that changes the function argument between calls (`fbbfc6934`,
+  `fce5fe64f`, `08e2773c0`).
+  A non-tail recursion over a list that calls the host is refused (the
+  translation would call it in another order) (`416592329`), and so is
+  a function in which the same host call (one callback, equal arguments)
+  can run twice on one path, since Lean may call it once; bind the result
+  with `let` (`74cf2ffbc`).
+- **Public names that collide in one language's spelling are refused.**
+  Two exported functions, codecs or types whose Lean names differ but
+  whose spellings in a target language are the same (`decodeFoo` the
+  codec and a root `decode_foo` in Python, `fooBar` and `foo_bar`,
+  `BarBaz` and `Bar_Baz`) were generated with a `2` suffix on one of
+  them in Python, Ruby, Go, Java and Rust, so a host could reach the
+  wrong function; gen now refuses with both Lean names and their places
+  (`8d7c26534`). Rename one of them.
+
+### Added
+
+- The Paxos machine (6226 states, 3 acceptors / 1 proposer) and the Raft
+  election machine (1246 states) as `@[leanto_machine]`, with
+  `native_decide` certificates (`6d975141f`, `da28e8265`, `7401b4c92`);
+  Raft log replication and Raft/Paxos liveness under fairness
+  (`57909caef`, `a6b0134cd`, `c5c51f47b`). The canonical Paxos and Raft
+  machines are proved to behave like the explorers' (`f394c6caa`,
+  `d661ac6ab`).
+- `leanto check` selects machines by declaring module, always runs both
+  parts, and notes (on stderr, exit unchanged) a named module holding
+  neither a machine nor a spec (`ce0b25a72`, `e7d8dd657`, `3eb64bca0`).
+- The compiled-code library for machine steps is keyed on `.olean` hashes
+  and the toolchain, with a stale-object guard (`3eb64bca0`).
+- The demo site lane (`bbbb4594c`) and machine lanes `machines`, `raft`,
+  `paxos` (`985c8290f`).
+- `leanto check` warns (stderr, exit unchanged) when a project module's
+  `.olean` is older than one of its imports': after a partial rebuild the
+  machines are checked as last built (`005d32809`, `fe8450ce1`).
+
+### Changed
+
+- leanto's sources are reorganised: the compiler's `Leanto/Small/` is
+  now `Leanto/Core`, `Leanto/Frontend`, `Leanto/Verification`,
+  `Leanto/Schema` and `Leanto/Backend/<Language>`, the CLI is in
+  `Leanto/Cli`, and the model checker in `Leanto/Machine/` (`import
+  Leanto.Machine` is unchanged). Generated code is unchanged apart from
+  path comments in the shipped runtimes (`a59ebe040`, `2c1803857`).
+
+### Fixed
+
+- Lasso inputs are checked before a liveness counterexample is reported
+  (`cc28406a1`); a `canon` outside its orbit no longer passes a failing
+  machine (`cc28406a1`).
+- `settleDistances` is no longer cubic (`aae670e5a`); hash-based
+  certificate re-checks are proved equal to the list ones (`6d975141f`).
+- The symmetry audit compared inputs by their JSON encoding, so two
+  distinct inputs with one encoding could let a failing machine pass; it
+  now uses the input type's `==` (`51e517e48`).
+- A gen-cache hit prints the warnings the fresh gen printed (`40da8dd4c`).
+- Parallel `lake exe` processes raced on a stale `lake-manifest.json`
+  (`error: missing key: 'version'`): the site and the apps now run the
+  built leanto (`ec102d72b`, `ea3fd1184`).
+- The weekly fuzz job runs again, and all six languages agree with Lean
+  (`f40761941`, `ec102d72b`).
+- `bin/test` waits for another run in the same checkout, and stopping
+  `bin/dev` stops its container (`102fdf31b`). `leanto --help` exits 0
+  (`294430d68`).
+- The gen cache now keys `--proofs` modules built in another Lake
+  package (a path or git dependency): a changed proof there was served
+  as "proved before" (`1e5a4a1b4`).
+- A machine's `provedSymmetry` proof module is found from the module
+  graph; a stale build output of a moved module refuses the machine
+  instead of crashing the check (`49142d474`).
+- A `let` of a host call whose result is unused no longer calls the
+  host: Lean drops the call too (`416592329`).
+
+### Coverage
+
+Measured over the example and app modules the lanes generate
+(`tests/release/coverage.sh`): 188 exported functions — proved 188 of
+188 (100%) in each of TypeScript, Ruby, Python, Go, Java and Rust; with
+a spec at `--require-spec=any` 24 of 188 (12.8%), at `one` 31 of 188
+(16.5%) and at `all` 31 of 188 (16.5%) (constant exports are exempt at
+`one` and `all`, so `any` counts fewer).
+
+### Moving from 0.8.1
+
+The Lean toolchain is unchanged (v4.36.0). In order:
+
+1. Point the leanto `rev` in your `lakefile.toml` at `v0.9.0`, then
+   `lake update` and `lake build`.
+2. Regenerate every generated tree and review the diff. Expect path
+   comments in the runtimes, new callback result checks in the runtimes,
+   and new names for generated private helpers of local lambdas; exported
+   operations and types keep their names.
+3. If a generic type is used at two or more instantiations in one module,
+   its codecs are renamed: `encodeWrap`/`encodeWrap2` become
+   `encodeWrapOfNat`/`encodeWrapOfString` (decode likewise, and Go's and
+   Python's spellings of them). Update callers. Other codec names are
+   unchanged.
+4. Check your schemas with `leanto schema diff <old> <new>`: schemas of
+   non-generic APIs are unchanged; a generic type at several
+   instantiations now has a `codecs` list (0.8.1 refused to emit those).
+5. If `leanto gen` or `leanto check` now refuses something, the message
+   says why: gen refuses names that clash in one language and the
+   callback shapes listed above; check refuses a `@[leanto_machine]`
+   without `LawfulBEq`, a symmetry reduction without a full `symAudit`,
+   and a `native_decide` outside a machine certificate. Fix the Lean and
+   run it again.
+6. `leanto explore` is unchanged; `@[leanto_machine]` and `leanto
+   machines check` are new and optional.
+
 ## [0.8.1] - 2026-12-19
 
 A patch of 0.8.0. Generated code changes only where it was wrong or missing:

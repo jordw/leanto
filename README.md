@@ -379,7 +379,7 @@ line and the reason.
 Read [init.sh](init.sh), then run it in your project:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.8.1/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.0/init.sh | sh
 ```
 
 It creates a Lean project in `logic/` and connects generation to your
