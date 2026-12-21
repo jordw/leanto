@@ -56,10 +56,12 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
   match r.failure with
   | some (inv, bad) =>
     let (inputs, _) := m.pathTo r bad
+    let t := m.traceTo name r bad
     return { ok := false, failureKind := "invariant", failureProp := inv,
              states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: FAIL invariant \"{inv}\" after {inputs.length} input(s) ({bounded})\n" ++
-               s!"shortest counterexample: {m.traceText name r bad}\n" }
+               s!"shortest counterexample: {encodeJson t}\n" ++
+               humanTraceText t "invariant violated" ++ "\n" }
   | none => pure ()
   if !m.checkCertificateFastPar r.visitedList then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
@@ -69,10 +71,12 @@ def checkPlain [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (
   match r.visitedList.find? (fun s => (dmap[s]?).isNone) with
   | some stuck =>
     let (inputs, _) := m.pathTo r stuck
+    let t := m.traceTo name r stuck
     return { ok := false, failureKind := "stuck", failureProp := "stuck",
              states := r.visitedList.length, transitions := r.transitions,
              text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {inputs.length} input(s) ({bounded})\n" ++
-               s!"shortest trace to the stuck state: {m.traceText name r stuck}\n" }
+               s!"shortest trace to the stuck state: {encodeJson t}\n" ++
+               humanTraceText t "stuck (no settled state reachable from here)" ++ "\n" }
   | none => pure ()
   if !m.checkSettleCertificateFastPar r.visitedList dist then
     return { ok := false, states := r.visitedList.length, transitions := r.transitions,
@@ -297,7 +301,8 @@ def checkReduced [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       return { ok := false, failureKind := "invariant", failureProp := inv, symmetry := match m.provedSymmetry with | some p => s!"proved: {p}" | none => "audited", states := n, transitions := r.transitions,
                text := s!"{name}: FAIL invariant \"{inv}\" after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
                  "trace lifted to a run of the unreduced machine and re-checked)\n" ++
-                 s!"shortest counterexample: {encodeJson t}\n" }
+                 s!"shortest counterexample: {encodeJson t}\n" ++
+                 humanTraceText t "invariant violated" ++ "\n" }
   | none => pure ()
   if !q.checkCertificateFastPar r.visitedList then
     return internal "the search's visited set fails its own certificate check"
@@ -317,7 +322,8 @@ def checkReduced [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
       return { ok := false, failureKind := "stuck", failureProp := "stuck", symmetry := match m.provedSymmetry with | some p => s!"proved: {p}" | none => "audited", states := n, transitions := r.transitions,
                text := s!"{name}: FAIL no settled state is reachable from a reachable state, after {t.steps.length - 1} input(s) ({bounded}; {reduced}, " ++
                  "trace lifted to a run of the unreduced machine)\n" ++
-                 s!"shortest trace to the stuck state: {encodeJson t}\n" }
+                 s!"shortest trace to the stuck state: {encodeJson t}\n" ++
+                 humanTraceText t "stuck (no settled state reachable from here)" ++ "\n" }
   | none => pure ()
   if !q.checkSettleCertificateFastPar r.visitedList dist then
     return internal "the ranking fails its own certificate check"

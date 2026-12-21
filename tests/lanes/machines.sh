@@ -14,6 +14,8 @@ step "machines: canonical Paxos machine against the explorer's, exhaustively (te
 bash tests/machine/canon-paxos.sh
 step "machines: liveness under weak fairness, a mutex with and without (tests/machine/live.sh)"
 bash tests/machine/live.sh
+step "machines: human-readable traces beside the JSON counterexamples (tests/machine/human-trace.sh)"
+bash tests/machine/human-trace.sh
 step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
 bash tests/machine/strong.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"

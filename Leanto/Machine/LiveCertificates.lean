@@ -253,7 +253,8 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         else s!"then a cycle of {t.cycle.length} input(s) forever"
       return .failed (incOut ++ s!"{name}: FAIL liveness \"{l.name}\" ({kind}) under {m.fairText}: a stem of " ++
         s!"{t.stem.length - 1} input(s), {tail} ({bounded})\n" ++
-        s!"lasso counterexample: {encodeJson t}\n") l.name "liveness"
+        s!"lasso counterexample: {encodeJson t}\n" ++
+        humanLassoText t ++ "\n") l.name "liveness"
     | none =>
       match m.liveLasso name r l with
       | some t =>
@@ -264,7 +265,8 @@ def checkLive [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
         sawInconclusive := true
         let incText := s!"{name}: INCONCLUSIVE (bound) liveness \"{l.name}\" ({kind}) under {m.fairText}: " ++
           s!"every fair lasso found lies wholly in atBound states, so the bounded model does not decide it ({bounded})\n" ++
-          s!"lasso counterexample: {encodeJson t}\n"
+          s!"lasso counterexample: {encodeJson t}\n" ++
+          humanLassoText t ++ "\n"
         incOut := incOut ++ incText
         out := out ++ incText
       | none =>
