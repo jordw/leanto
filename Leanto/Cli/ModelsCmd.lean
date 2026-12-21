@@ -454,6 +454,7 @@ unsafe def loadDeps (root : FilePath) (cfg : Cfg) (models : List ModelInfo) :
     IO (Except String (List (String × List (String × List String)) × List (String × List (String × String)))) := do
   let (sysroot, sp) ← Leanto.Host.setup (some root)
   initSearchPath sysroot sp
+  Leanto.Cli.refreshBuild sysroot (models.map (fun m => (m.name ++ ".Api").toName)).toArray
   enableInitializersExecution
   let env ← try
       importModules (models.map (fun m => ({ module := (m.name ++ ".Api").toName } : Import))).toArray

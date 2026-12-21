@@ -118,4 +118,43 @@ def setup (root? : Option FilePath) : IO (FilePath × System.SearchPath) := do
       the host Lean project's directory, or pass --root <dir>"
   return (← sysroot root, ← projectSearchPath root)
 
+/-- Whether `m` is one of the modules leanto itself or the toolchain builds. -/
+def isToolchainModule (m : Name) : Bool :=
+  [`Init, `Std, `Lean, `Leanto, `Lake].contains m.getRoot
+
+/-- Rebuild the project's own modules `mods` and everything they import, with
+Lake, so that what leanto then imports is the current source: an `.olean`
+left by an earlier build must never stand for an edited file (a machine
+check would pass against the old transition function). Lake's build with
+nothing to do is fast. Only modules with a source file under `root` are
+built (a module found only as a build output, or one leanto or the
+toolchain provides, is left to the importer), and a root without a Lake
+configuration is left alone. A build that fails throws, with Lake's output
+(Lean's messages): a source that does not compile is never checked. -/
+def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO Unit := do
+  unless (← (root / "lakefile.toml").pathExists) || (← (root / "lakefile.lean").pathExists) do return
+  let mut targets : Array String := #[]
+  for m in mods do
+    if isToolchainModule m then continue
+    let rel := (m.toString.replace "." "/") ++ ".lean"
+    if ← (root / rel).pathExists then
+      unless targets.contains m.toString do targets := targets.push m.toString
+  if targets.isEmpty then return
+  let lake ← do
+    if let some l ← IO.getEnv "LAKE" then pure l
+    else
+      let p := sysroot / "bin" / "lake"
+      pure (if ← p.pathExists then p.toString else "lake")
+  let out ← try
+      IO.Process.output { cmd := lake, args := #["build", "-q"] ++ targets, cwd := root }
+    catch e =>
+      throw <| IO.userError s!"leanto: cannot run `lake build` to bring the build up to date ({e}); run it yourself, or install the Lean toolchain"
+  if out.exitCode != 0 then
+    IO.eprint out.stdout
+    IO.eprint out.stderr
+    throw <| IO.userError s!"leanto: `lake build {" ".intercalate targets.toList}` failed (exit {out.exitCode}): the source does not build, so nothing was checked"
+  -- warnings of a module that was just rebuilt
+  IO.eprint out.stdout
+  IO.eprint out.stderr
+
 end Leanto.Host
