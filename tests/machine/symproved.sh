@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proved symmetry (`provedSymmetry`, Leanto/Machine.lean and the CLI
-# validation in Leanto/Cli.lean):
+# validation in Leanto/Cli/Main.lean):
 #   bash tests/machine/symproved.sh
 # `symGoodProved` (Fixtures/MachineSymProved) names a proved
 # `IsSymmetryOn`: the CLI validates it and skips the runtime audit,

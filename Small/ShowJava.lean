@@ -1,4 +1,4 @@
-import Leanto.Small.JavaPrint
+import Leanto.Backend.Java.JavaPrint
 import Small.Ops
 import Small.Fixtures.Lists
 import Small.Fixtures.Unions

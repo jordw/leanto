@@ -31,7 +31,7 @@ for f in README.md CHANGELOG.md docs/guide.md proposals/README.md docs/logo.svg;
 done
 
 # everything a lane reads: the key moves, each file on its own
-for f in templates/agents.md Leanto/Small/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
+for f in templates/agents.md Leanto/Core/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
          tests/lanes/build.sh Small/rust/Cargo.toml templates/README.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/keys excluded' but lanes read it"
@@ -50,18 +50,18 @@ moves() { # moves <file> <text to append>: the key moves
   printf '%s' "$2" >> "$1"; commit "code in $1"
   [ "$(h)" != "$base" ] || fail "an edit to $1 did not change the key: $2"
   git reset -q --hard HEAD~1; }
-same Leanto/Small/Core.lean $'\n-- a note\n\n/-! a module note -/\n/- a block\n /- nested -/ -/\n'
-moves Leanto/Small/Core.lean $'\n/-- a doc comment -/\ndef keysProbe : String := "x"\n'
-moves Leanto/Small/Core.lean $'\ndef keysProbe : String := "-- not a comment"\n'
-same Leanto/Small/ts/rt.ts $'\n// a note\n/* a block */\n'
-moves Leanto/Small/ts/rt.ts $'\nconst keysProbe = "// not a comment";\n'
-same Leanto/Small/rust/rt.rs $'\n// a note\n/// a doc note\n'
-moves Leanto/Small/rust/rt.rs $'\nconst KEYS_PROBE: &str = r#"// not a comment"#;\n'
-same Leanto/Small/java/Rt.java $'\n// a note\n'
-same Leanto/Small/go/rt/rt.go $'\n// a note\n'
-same Leanto/Small/py/rt.py $'\n# a note\n'
-moves Leanto/Small/py/rt.py $'\nKEYS_PROBE = "# not a comment"\n'
-same Leanto/Small/rb/rt.rb $'\n# a note\n'
+same Leanto/Core/Core.lean $'\n-- a note\n\n/-! a module note -/\n/- a block\n /- nested -/ -/\n'
+moves Leanto/Core/Core.lean $'\n/-- a doc comment -/\ndef keysProbe : String := "x"\n'
+moves Leanto/Core/Core.lean $'\ndef keysProbe : String := "-- not a comment"\n'
+same Leanto/Backend/TypeScript/rt.ts $'\n// a note\n/* a block */\n'
+moves Leanto/Backend/TypeScript/rt.ts $'\nconst keysProbe = "// not a comment";\n'
+same Leanto/Backend/Rust/rt.rs $'\n// a note\n/// a doc note\n'
+moves Leanto/Backend/Rust/rt.rs $'\nconst KEYS_PROBE: &str = r#"// not a comment"#;\n'
+same Leanto/Backend/Java/Rt.java $'\n// a note\n'
+same Leanto/Backend/Go/rt/rt.go $'\n// a note\n'
+same Leanto/Backend/Python/rt.py $'\n# a note\n'
+moves Leanto/Backend/Python/rt.py $'\nKEYS_PROBE = "# not a comment"\n'
+same Leanto/Backend/Ruby/rt.rb $'\n# a note\n'
 same bin/test $'\n# a note\n'
 moves bin/test $'\necho "# not a comment" > /dev/null\n'
 moves bin/test $'\ncat <<EOF > /dev/null\n# a heredoc line\nEOF\n'
@@ -77,8 +77,8 @@ echo x >> tests/init/run.sh
 k1="$(keys)"; git checkout -q tests/init/run.sh
 [ "$(echo "$k1" | sed -n 1p)" != "$(echo "$k0" | sed -n 1p)" ] || fail "editing tests/init did not change init's key"
 [ "$(echo "$k1" | sed -n '2,3p')" = "$(echo "$k0" | sed -n '2,3p')" ] || fail "editing tests/init changed another lane's key"
-echo x >> Leanto/Small/Core.lean
-k2="$(keys)"; git checkout -q Leanto/Small/Core.lean
+echo x >> Leanto/Core/Core.lean
+k2="$(keys)"; git checkout -q Leanto/Core/Core.lean
 for i in 1 2 3; do
   [ "$(echo "$k2" | sed -n ${i}p)" != "$(echo "$k0" | sed -n ${i}p)" ] || fail "editing the compiler left a lane key unchanged"
 done

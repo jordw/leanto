@@ -1,4 +1,4 @@
-import Leanto.Small.Translate
+import Leanto.Frontend.Translate
 import Examples.Cart
 /-! All of the Cart app, from unmodified source. -/
 enc_instance Examples.Cart.Tier

@@ -1,6 +1,6 @@
 #!/bin/bash
 # `--emit-schema`: the JSON description of the generated public interface
-# (Leanto/Small/Schema.lean), checked against the generated code:
+# (Leanto/Schema/Schema.lean), checked against the generated code:
 #   bash tests/genout/schema.sh <scratch>   (from tests/lanes/checks.sh, in /work)
 # Pricing (records, an enum, unions, lists, options, Except, codecs) is
 # generated in all six languages and its schema compared with the committed

@@ -5,7 +5,7 @@ import Specs.ORSet
 
 Everything reduces to membership: `merge` is a union of `Leanto.Set`s,
 `remove` a union with a filter, and `contains` an `any`, and the set
-lemmas in `Leanto/Small/Lib.lean` (`Leanto.Set.mem_union`, `mem_filter`,
+lemmas in `Leanto/Core/Lib.lean` (`Leanto.Set.mem_union`, `mem_filter`,
 `any_iff`, …) describe each by membership.
 -/
 

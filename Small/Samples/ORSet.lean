@@ -1,5 +1,5 @@
 import Leanto
-import Leanto.Small.Lib
+import Leanto.Core.Lib
 
 /-!
 # Observed-remove set (OR-Set)

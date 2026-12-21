@@ -355,8 +355,8 @@ Two separate things:
    specified the right requirements.
 
 The translation proof goes from the Lean definition to a
-[small core language](Leanto/Small/Core.lean) and then to a
-[model of how the target language runs it](Leanto/Small/ToJSProof.lean),
+[small core language](Leanto/Core/Core.lean) and then to a
+[model of how the target language runs it](Leanto/Verification/ToJSProof.lean),
 for inputs that are valid Lean values. It does not cover the printers
 writing exactly the modeled code, or the runtime and the target language
 behaving as modeled. Those are tested: generated programs are compared
@@ -365,7 +365,7 @@ is proved too (through the host twins above), except Java's copy of a
 `List` into the runtime's array and Rust's move of a `Vec` into it.
 
 leanto accepts a subset of Lean. Use a fold or recursion instead of a
-`for` loop, and [Leanto.Map and Leanto.Set](Leanto/Small/Lib.lean) for
+`for` loop, and [Leanto.Map and Leanto.Set](Leanto/Core/Lib.lean) for
 collections. Recursive data types you define yourself aren't supported
 yet. [Paxos](Examples/Paxos.lean) and [Raft](Small/Samples/Raft.lean) are
 larger state machines written this way. Anything else is refused with the

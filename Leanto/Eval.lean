@@ -13,7 +13,7 @@ which `@[leanto]` types have), so host tests read Lean's answer with the
 generated decoders and compare. The command writes a program that
 elaborates `Leanto.Eval.applyN (<expr>) "<text 1>" ... "<text N>"` in
 `<Module>`'s namespace and prints it, and runs it with `lean --run` (Lean's
-interpreter; Leanto/Cli.lean, `evalProgram`).
+interpreter; Leanto/Cli/Main.lean, `evalProgram`).
 -/
 
 namespace Leanto.Eval

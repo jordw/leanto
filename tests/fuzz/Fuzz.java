@@ -8,7 +8,7 @@ import leanto.Rt;
 import gen.Billing;
 
 public class Fuzz {
-  // Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+  // Host twins (Leanto/Frontend/HostTwin.lean): allocate takes and returns a
   // java.util.List<BigInteger> where Lean has a list; instalments returns one.
   static List<BigInteger> list(String[] xs) {
     List<BigInteger> l = new ArrayList<>();

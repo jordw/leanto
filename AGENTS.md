@@ -11,8 +11,8 @@ Generated code behaves exactly like the Lean it came from.
 - If leanto can't translate something faithfully, it rejects it with a
   location and a reason. Never generate approximately-right code.
 - Never hand-edit generated code (`*/gen/`, anything leanto writes):
-  change the generator (`Leanto/Small/`) and regenerate.
-- A fix in translation (`Leanto/Small/Translate.lean`, `Core.lean`) beats a
+  change the generator (`Leanto/Frontend/`, `Leanto/Core/`, `Leanto/Backend/<Language>/`) and regenerate.
+- A fix in translation (`Leanto/Frontend/Translate.lean`, `Leanto/Core/Core.lean`) beats a
   fix in one printer; add a `Small/Fixtures/` case that runs in all six
   languages.
 

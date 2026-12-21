@@ -1,4 +1,4 @@
-import Leanto.Small.TSPrint
+import Leanto.Backend.TypeScript.TSPrint
 import Small.Ops
 import Small.Fixtures.Lists
 import Small.Fixtures.Unions

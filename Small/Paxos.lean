@@ -1,4 +1,4 @@
-import Leanto.Small.Translate
+import Leanto.Frontend.Translate
 import Examples.Paxos
 /-! The Paxos protocol, from unmodified source: `step` and everything it calls. -/
 open Examples.Paxos

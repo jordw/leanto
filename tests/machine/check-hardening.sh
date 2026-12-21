@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `leanto check` hardening (Leanto/Cli.lean), Fixtures.CheckHardening and
+# `leanto check` hardening (Leanto/Cli/Main.lean), Fixtures.CheckHardening and
 # Fixtures.CheckHardeningEmpty (files of their own):
 #   bash tests/machine/check-hardening.sh
 # 1. The `native_decide` exemption is narrowed to machine-certificate

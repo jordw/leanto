@@ -20,7 +20,7 @@ load_pkg("pricinggen", sys.argv[1])
 pricing = importlib.import_module("pricinggen.small.fixtures.pricing")
 load_pkg("billinggen", sys.argv[2])
 billing = importlib.import_module("billinggen.billing")
-# Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+# Host twins (Leanto/Frontend/HostTwin.lean): allocate takes and returns a
 # tuple of ints where Lean has a list; instalments returns one.
 F = {
     "basisPoints": lambda a: pricing.basis_points(int(a[0]), int(a[1])),

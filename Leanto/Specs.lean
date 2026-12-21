@@ -98,7 +98,7 @@ on this toolchain: the name ends `._native.native_decide.ax_…`, the
 type is `@Eq Bool (@Decidable.decide p inst) true` with `p` and `inst`
 closed and no level parameters. (Shape only: whether `decide p` is
 really `true`, and any provenance condition, is `leanto check`'s
-machine-certificate exemption in `Leanto/Cli.lean`; a forged axiom of
+machine-certificate exemption in `Leanto/Cli/Main.lean`; a forged axiom of
 this shape still fails a spec, it is only labelled alike.) -/
 def isNativeDecideShape (ax : Name) : CoreM Bool := do
   let some (.axiomInfo ci) := (← getEnv).find? ax | return false

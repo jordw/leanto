@@ -54,8 +54,8 @@ own() {
 # compiler change that leaves this language's output alone leaves its lane
 # alone (bin/test keys these lanes after build, by `outkey`).
 langlanes="ts py rb go java rs"
-langdirs() { case "$1" in ts) echo "ts-new ts Show";; py) echo "py-new py ShowPy";; rb) echo "rb-new rb ShowRb";;
-  go) echo "go-new go ShowGo";; java) echo "java-new java ShowJava";; rs) echo "rust-new rust ShowRust";; esac; }
+langdirs() { case "$1" in ts) echo "ts-new Leanto/Backend/TypeScript Show";; py) echo "py-new Leanto/Backend/Python ShowPy";; rb) echo "rb-new Leanto/Backend/Ruby ShowRb";;
+  go) echo "go-new Leanto/Backend/Go/rt ShowGo";; java) echo "java-new Leanto/Backend/Java ShowJava";; rs) echo "rust-new Leanto/Backend/Rust ShowRust";; esac; }
 outkey() {
   [ $# = 2 ] || { echo "usage: bin/keys outkey <lane> <salt>" >&2; exit 2; }
   local lane="$1" salt="$2" new rt show
@@ -64,7 +64,7 @@ outkey() {
   {
     printf '%s\n' "$lane" "$salt"
     { grep -ho "\"\.\./\.lake/$new/[^\"]*\"" "Small/$show.lean" || true; } | tr -d '"' | sed 's#^\.\./##' | sort -u
-    { find $(own "$lane") "Leanto/Small/$rt" Small/config Small/$show.lean tests/lanes/lib.sh tests/lanes/run.sh \
+    { find $(own "$lane") "$rt" Small/config Small/$show.lean tests/lanes/lib.sh tests/lanes/run.sh \
       lean-toolchain .lake/vectors -type f 2>/dev/null || true; } | LC_ALL=C sort
   } | while IFS= read -r f; do
     if [ -f "$f" ]; then printf '%s %s\n' "$f" "$(git hash-object "$f")"; else printf '%s missing\n' "$f"; fi
@@ -74,7 +74,7 @@ outkey() {
 # a --verify run keys it on everything, like the other lanes.
 narrow() {
   case "$1" in
-    init) echo "tests/init init.sh npm templates Leanto/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
+    init) echo "tests/init init.sh npm templates Leanto/Cli/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
   esac
 }
 # read by no lane (slow.yml runs them)

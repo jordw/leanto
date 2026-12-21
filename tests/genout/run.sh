@@ -1,5 +1,5 @@
 #!/bin/bash
-# What `gen` may do to files already in --out (Leanto/Cli.lean, writeOut):
+# What `gen` may do to files already in --out (Leanto/Cli/Main.lean, writeOut):
 #   bash tests/genout/run.sh <scratch>      (from tests/lanes/build.sh, in /work)
 # A file leanto did not write (not in .leanto-files) at a path it now
 # generates stops the run, naming it, unless it is byte-identical; the
