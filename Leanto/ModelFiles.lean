@@ -66,10 +66,12 @@ def machineText (ns : String) : String :=
   "  settled s := s == 4\n\n" ++
   "end " ++ ns ++ "\n"
 
-/-- The `[[lean_lib]]` stanza covering a model's modules (in lakefile order:
-Api, then the rest sorted). -/
-def lakeStanza (model : String) (modules : List String) : String :=
-  "[[lean_lib]]\nname = \"" ++ model ++ "\"\nroots = [" ++
-    ", ".intercalate (modules.map (fun m => "\"" ++ m ++ "\"")) ++ "]\n"
+/-- The `[[lean_lib]]` stanza covering a model's modules. A glob, not a
+`roots` list: a module added later beside the model (`Machine.lean`,
+`Internal.lean`, a subfolder) is then built and importable without
+editing the lakefile, where a roots list naming only Api/Spec/Proof
+leaves `lake build <Model>.Machine` an unknown target. -/
+def lakeStanza (model : String) (_modules : List String) : String :=
+  "[[lean_lib]]\nname = \"" ++ model ++ "\"\nglobs = [\"" ++ model ++ ".+\"]\n"
 
 end Leanto.ModelFiles

@@ -442,8 +442,12 @@ def layoutProblem (_root : FilePath) (libs : List LakeLib) (m : ModelInfo) : IO 
   else if !hasProof then
     some s!"missing {m.name}/Proof.lean: put the proofs of {m.name}/Spec.lean there"
   else if !missing.isEmpty then
-    some <| s!"no lean_lib covers {", ".intercalate missing} in lakefile.toml; add:\n" ++
-      Leanto.ModelFiles.lakeStanza m.name m.modules
+    if libs.any (·.name == m.name) then
+      some <| s!"no lean_lib covers {", ".intercalate missing} in lakefile.toml: add " ++
+        (", ".intercalate (missing.map fun x => s!"\"{x}\"")) ++ s!" to the roots of [[lean_lib]] name = \"{m.name}\", or replace its roots line with exactly:\nglobs = [\"{m.name}.+\"]"
+    else
+      some <| s!"no lean_lib covers {", ".intercalate missing} in lakefile.toml; add:\n" ++
+        Leanto.ModelFiles.lakeStanza m.name m.modules
   else none
 
 /-! ## Dependencies and namespaces (from the built Api modules) -/
