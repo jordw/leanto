@@ -44,6 +44,20 @@ def article (s : String) : String :=
   | some c => if "aeiouAEIOU".contains c then "an " ++ s else "a " ++ s
   | none => s
 
+/-- A type in the plural, where English has one that cannot be misread. -/
+def tyPlural : Ty → Option String
+  | .nat => some "non-negative integers"
+  | .int => some "integers"
+  | .bool => some "booleans"
+  | .string => some "strings"
+  | .char => some "characters"
+  | .prop => some "propositions"
+  | .sort => some "types"
+  | .list t => (tyPlural t).map ("lists of " ++ ·)
+  | .option t => (tyPlural t).map ("optional " ++ ·)
+  | .fin n => some s!"numbers below {n}"
+  | _ => none
+
 def tyText : Ty → String
   | .nat => "non-negative integer"
   | .int => "integer"
@@ -52,7 +66,9 @@ def tyText : Ty → String
   | .char => "character"
   | .prop => "proposition"
   | .sort => "type"
-  | .list t => "list of " ++ tyText t
+  | .list t => match tyPlural t with
+    | some p => "list of " ++ p
+    | none => "list with elements of type " ++ tyText t
   | .option t => "optional " ++ tyText t
   | .prod a b => "pair of " ++ tyText a ++ " and " ++ tyText b
   | .fin n => "number below " ++ n
@@ -133,7 +149,12 @@ def Doc.atom (s : String) : Doc := { flat := s, atomic := true, lines := #[(0, s
 
 def Doc.wrap (d : Doc) : String := if d.atomic then d.flat else s!"({d.flat})"
 
+/-- A clause is kept on one line when it fits this many characters. -/
 def lineWidth : Nat := 100
+
+/-- A whole statement is one sentence when it fits this many characters:
+longer than a clause, because one sentence reads better than a layout. -/
+def sentenceWidth : Nat := 180
 
 /-- One line when it fits, else the layout. -/
 def Doc.best (d : Doc) : Array (Nat × String) :=
@@ -183,6 +204,60 @@ partial def orList : Form → Array Form
 def binderText (b : Binder) : String :=
   nameText b.name ++ " (" ++ article (tyText b.ty) ++ ")"
 
+/-- Consecutive binders of the same type, in order. -/
+def runsOfType (bs : Array Binder) : List (List Binder) :=
+  (bs.foldl (fun (acc : Array (Array Binder)) b =>
+    match acc.back? with
+    | some last => if last[0]!.ty == b.ty then acc.pop.push (last.push b) else acc.push #[b]
+    | none => #[#[b]]) #[]).toList.map (·.toList)
+
+/-- Names sharing one type: `p and q (non-negative integers)`; a type with no
+plural is `(each a T)`. One name keeps `p (a non-negative integer)`. -/
+def runText : List Binder → String
+  | [b] => binderText b
+  | bs@(b :: _) =>
+    joinAnd (bs.map (nameText ·.name)) ++
+      (match tyPlural b.ty with
+        | some p => s!" ({p})"
+        | none => s!" (each {article (tyText b.ty)})")
+  | [] => ""
+
+/-- The binders of a `for every`: runs of one type each; when any run has two
+or more names the runs are separated by commas, so `x and y (strings), and n
+(a non-negative integer)` cannot be read as one list of names. -/
+def bindersText (bs : Array Binder) : String :=
+  let runs := runsOfType bs
+  if runs.all (·.length == 1) then joinAnd (runs.map runText)
+  else match runs.reverse with
+    | last :: (_ :: _ as rest) => ", ".intercalate (rest.reverse.map runText) ++ ", and " ++ runText last
+    | [only] => runText only
+    | _ => ""
+
+/-- Consecutive `∃` binders of one type (chosen together, depending on exactly
+the same outer variables), and what follows them. -/
+partial def exRun (ty : Ty) : Form → Array Binder × Form
+  | f@(.ex b _ body) =>
+    if b.ty == ty then let (bs, r) := exRun ty body; (#[b] ++ bs, r) else (#[], f)
+  | f => (#[], f)
+
+/-- Hypotheses of a curried implication `A → B → C`, with the names their
+proofs go by, and the conclusion `C` (not itself an implication). -/
+partial def impChain : Form → Array (Option String × Form) × Form
+  | .imp h a b => let (hs, c) := impChain b; (#[(h, a)] ++ hs, c)
+  | f => (#[], f)
+
+def nameNote : Option String → String
+  | some h => s!" (call this {nameText h})"
+  | none => ""
+
+/-- A document with a name note after it (a hypothesis whose proof is named). -/
+def Doc.noted (d : Doc) (h : Option String) : Doc :=
+  match h with
+  | none => d
+  | some _ =>
+    { d with flat := d.flat ++ nameNote h,
+             lines := d.lines.modify (d.lines.size - 1) fun (i, t) => (i, t ++ nameNote h) }
+
 partial def allChain : Form → Array Binder × Form
   | .all b body => let (bs, f) := allChain body; (#[b] ++ bs, f)
   | f => (#[], f)
@@ -198,29 +273,46 @@ partial def conv : Form → Doc
     .atom ((termDoc (.app f args)).1 ++ " holds")
   | f@(.all ..) =>
     let (bs, body) := allChain f
-    let head := "for every " ++ joinAnd (bs.toList.map binderText)
+    let head := "for every " ++ bindersText bs
     let bd := conv body
     { flat := head ++ ", " ++ bd.flat, atomic := false,
       lines := #[(0, capitalize head ++ ":")] ++ indentBy 1 bd.best }
   | .ex b scope body =>
-    let later := hasBinder body
+    let (more, rest) := exRun b.ty body
+    let bs := #[b] ++ more
+    let many := bs.size > 1
+    let later := hasBinder rest
     let deps := ", ".intercalate scope.toList
+    let it := if many then "they" else "it"
+    let them := if many then "them" else "it"
     let dep :=
       if scope.isEmpty then
-        (if later then ", chosen first: it cannot depend on any variable introduced after it" else "")
+        (if later then s!", chosen first: {it} cannot depend on any variable introduced after {them}" else "")
       else
-        s!", whose value may depend on {deps}" ++
-          (if later then " but not on any variable introduced after it" else "")
-    let head := s!"there exists {nameText b.name} ({article (tyText b.ty)}{dep}) such that"
-    let bd := conv body
-    { flat := head ++ " " ++ bd.flat, atomic := false,
-      lines := #[(0, capitalize head)] ++ indentBy 1 bd.best }
-  | .imp hyp a b =>
-    let da := conv a; let db := conv b
-    let name := match hyp with | some h => s!" (call this {nameText h})" | none => ""
-    { flat := s!"if {da.wrap}{name}, then {db.flat}", atomic := false,
-      lines := #[(0, "If" ++ (match hyp with | some h => s!" (call this {nameText h})" | none => ""))] ++ indentBy 1 da.best ++
-        #[(0, "then")] ++ indentBy 1 db.best }
+        s!", whose {if many then "values" else "value"} may depend on {deps}" ++
+          (if later then s!" but not on any variable introduced after {them}" else "")
+    let binder :=
+      if many then
+        s!"there exist {joinAnd (bs.toList.map (nameText ·.name))} ({(tyPlural b.ty).getD s!"each {article (tyText b.ty)}"}, not necessarily different{dep}) such that"
+      else s!"there exists {nameText b.name} ({article (tyText b.ty)}{dep}) such that"
+    let bd := conv rest
+    { flat := binder ++ " " ++ bd.flat, atomic := false,
+      lines := #[(0, capitalize binder)] ++ indentBy 1 bd.best }
+  | f@(.imp ..) =>
+    let (hs, c) := impChain f
+    let ds := hs.map fun (h, a) => (h, conv a)
+    let hyps := ds.toList.map fun (h, d) => d.wrap ++ nameNote h
+    let dc := conv c
+    let head := "if " ++ joinAnd hyps
+    let thenLines :=
+      if dc.flat.length ≤ lineWidth then #[(0, "then " ++ dc.flat)]
+      else #[(0, "then the following holds:")] ++ indentBy 1 dc.lines
+    let hypLines :=
+      if head.length + 1 ≤ lineWidth then #[(0, capitalize head ++ ",")]
+      else if ds.size == 1 then
+        #[(0, "If the following holds" ++ nameNote ds[0]!.1 ++ ":")] ++ indentBy 1 ds[0]!.2.best
+      else #[(0, "If all of the following hold:")] ++ items (ds.map fun (h, d) => d.noted h)
+    { flat := head ++ ", then " ++ dc.flat, atomic := false, lines := hypLines ++ thenLines }
   | .iff a b =>
     let da := conv a; let db := conv b
     { flat := s!"{da.wrap} if and only if {db.wrap}", atomic := false, ownLead := !da.atomic || da.ownLead,
@@ -253,7 +345,7 @@ def english (f : Form) : Array String :=
   let d := conv f
   let ls := d.best
   -- only the renderer's own first word is capitalised: an identifier keeps its case
-  let ls := if d.flat.length ≤ lineWidth then #[(0, (if d.ownLead then capitalize d.flat else d.flat) ++ ".")]
+  let ls := if d.flat.length ≤ sentenceWidth then #[(0, (if d.ownLead then capitalize d.flat else d.flat) ++ ".")]
     else ls.mapIdx fun i (n, t) => (n, if i == 0 then t else t)
   ls.map fun (n, t) => "".pushn ' ' (2 * n) ++ t
 

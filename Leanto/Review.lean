@@ -96,15 +96,24 @@ def totals (es : Array Entry) : Totals :=
 
 def legend : String :=
   "Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. \
-   The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; \
+   The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation (rendering \"with vocabulary\"); \
    ⟦Lean: …⟧ is Lean the renderer did not read, kept in place."
 
 def Totals.line (t : Totals) : String :=
   s!"{t.total} specs: {t.complete} complete, {t.partly} partial, {t.unsupported} unsupported (rendering)"
 
+/-- Whether the English uses terminology from `@[leanto_vocab]` annotations:
+the words are then partly the annotation author's, not only the renderer's. -/
+def Entry.withVocabulary (e : Entry) : Bool := !e.vocabulary.isEmpty
+
+/-- The rendering status as shown: `complete` is mechanical only; `complete,
+with vocabulary` has terms an annotation labelled. -/
+def Entry.renderingText (e : Entry) : String :=
+  e.rendering.label ++ (if e.withVocabulary then ", with vocabulary" else "")
+
 /-- The status line of one spec. -/
 def Entry.statusLine (e : Entry) : String :=
-  s!"proof: {e.info.status.label}; rendering: {e.rendering.label}"
+  s!"proof: {e.info.status.label}; rendering: {e.renderingText}"
 
 def indent (n : Nat) (ls : Array String) : String :=
   "".intercalate (ls.toList.map fun l => "".pushn ' ' n ++ l ++ "\n")
@@ -135,7 +144,7 @@ def renderMarkdown (es : Array Entry) : String := Id.run do
       (match e.info.proof, e.proofLoc with
         | some p, some l => s!" (`{p}`, {l})"
         | _, _ => "") ++ "\n"
-    out := out ++ s!"- Rendering: {e.rendering.label}\n- Spec: {e.specLoc}\n"
+    out := out ++ s!"- Rendering: {e.renderingText}\n- Spec: {e.specLoc}\n"
     if !e.doc.isEmpty then out := out ++ s!"- Author's comment (written by a person, not checked): {e.doc}\n"
     for n in e.notes do out := out ++ s!"- Note: {n}\n"
     out := out ++ "\nEnglish (generated from the Lean below):\n\n```text\n" ++ indent 0 e.english ++ "```\n"
@@ -156,6 +165,7 @@ def entryJson (e : Entry) : Json :=
     ("proof_location", match e.proofLoc with | some l => loc l | none => Json.null),
     ("spec_location", loc e.specLoc),
     ("rendering", e.rendering.label),
+    ("with_vocabulary", e.withVocabulary),
     ("english", Json.arr (e.english.map Json.str)),
     ("fallbacks", Json.arr (e.fallbacks.map Json.str)),
     ("vocabulary", Json.arr (e.vocabulary.map Json.str)),
