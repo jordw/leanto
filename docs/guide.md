@@ -94,6 +94,11 @@ lake exe leanto gen Logic --to ts --out ../src/logic
 lake exe leanto gen Logic --to ts --out ../web/logic --to go --out ../svc/logic
 ```
 
+In a project `leanto init` scaffolded with the model convention, use the
+host command instead (`npm run logic:gen` or `bin/logic gen`): it
+generates every model, with its proofs checked. Direct `gen` there names
+a model's Api module (e.g. `Logic.Api`), not the model folder.
+
 `--to` is `ts`, `py`, `rb`, `go`, `java` or `rs`. Repeat `--to … --out …` to
 write several languages in one run: the proofs they share are done once.
 
@@ -371,6 +376,10 @@ lake exe leanto check Specs Proofs     # every Spec.* proved, no sorry, no extra
 lake exe leanto summary Specs Proofs   # the specs as Markdown, for a pull request
 ```
 
+In a model-convention project the host's `check` (`bin/logic check` /
+`npm run logic:check`) runs the same checks for every model;
+`leanto check <Model>.Spec <Model>.Proof` names one model's.
+
 `leanto gen … --proofs Specs Proofs` writes each function's specs into its doc
 comment, so a reader of the generated code sees what is guaranteed. Two
 different things are proved, and the comments keep them apart: that the
@@ -386,9 +395,14 @@ Review specs before proofs: a spec can be proved and still say too little
 Expected values in tests come from Lean, never from a person:
 
 ```sh
-lake exe leanto eval Logic 'subtotal [⟨"a", 250, 2⟩]'            # 500
-lake exe leanto eval Logic 'renew' account.json now.json         # arguments decoded from JSON
+bin/logic eval 'subtotal #[⟨"a", 250, 2⟩]'   # "500" (npm: npm run -s logic:eval -- '...')
+bin/logic eval renew account.json now.json   # arguments decoded from JSON
 ```
+
+The host command opens the model's namespace and builds it first. Directly
+in the Lean project, `leanto eval <Module> '<expr>' …` takes the module
+that holds the rules (`Logic` in a flat project, `Logic.Api` in a
+model-convention one); an `Array` argument is written `#[…]`, not `[…]`.
 
 `eval` prints the value as JSON in the same encoding the generated codecs read
 and write, so a test can feed it straight to the generated decoder.
