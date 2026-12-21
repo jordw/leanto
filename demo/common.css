@@ -100,8 +100,10 @@ details[open] > summary { margin-bottom: 12px; }
 
 /* Shared navigation and the scope of the proof on each interactive demo. */
 .sitenav { align-items:center; border-color:var(--rule); padding-bottom:16px }
-.sitenav .home { font: bold 26px Georgia,serif; letter-spacing:-1px }
-.sitenav .home::before { content:"◩"; color:var(--warn); font:19px sans-serif; margin-right:7px }
+.sitenav .home { display:flex; align-items:center; gap:7px; font: bold 26px Georgia,serif; letter-spacing:-1px; --orange:#b8421d }
+.sitenav .home svg { width:28px; height:24px }
+@media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) .sitenav .home { --orange:#df602f } }
+:root[data-theme="dark"] .sitenav .home { --orange:#df602f }
 .sitenav [aria-current] { font-weight:bold; text-decoration:underline; text-underline-offset:6px }
 .scope { background:var(--soft); border-left:3px solid var(--good); padding:12px 16px; font-size:14px }
 .scope strong { color:var(--good); margin-right:8px }

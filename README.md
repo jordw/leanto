@@ -23,7 +23,7 @@ checks the proofs again.
 - [Check sequences of events](#check-sequences-of-events) to find a concrete way a rule can fail.
 - [Compile the verified logic](#compile-the-verified-logic) into a module your application imports.
 
-[Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project) · [Guide](docs/guide.md)
+[Live demos](https://jordw.github.io/leanto/) · [Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project) · [Guide](docs/guide.md)
 
 ## Review the rules in English
 

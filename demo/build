@@ -65,7 +65,9 @@ claims = {
     "semver": "Version comparison is a total preorder. Version order alone cannot establish API compatibility.",
 }
 def nav(current):
-    links = [f'<a class="home" href="index.html">leanto</a>'] + [
+    # the homepage's tent mark, from its header
+    mark = re.search(r"<svg.*?</svg>", (demo / "index.html").read_text(), re.S).group(0)
+    links = [f'<a class="home" href="index.html" aria-label="leanto home">{mark}leanto</a>'] + [
         f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
         for n, t in PAGES[1:]]
     return ('<nav class="sitenav" aria-label="Demos">' + "".join(links) + '</nav>'
