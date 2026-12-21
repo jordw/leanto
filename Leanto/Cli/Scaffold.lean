@@ -557,7 +557,9 @@ def lakefile (c : Config) : M Unit := do
     | some i =>
       let l := lines[i]!
       let present := quoted l
-      let add := (wanted.map (·.1)).filter fun n => !present.contains n
+      -- the Machines library is declared, not a default target: it is
+      -- built by `leanto machines check` when a machine is present
+      let add := (wanted.map (·.1)).filter fun n => !present.contains n && !(c.convention && n == "Machines")
       if add.isEmpty || !(l.splitOn "]").length > 1 then lines
       else lines.take i ++ [s!"defaultTargets = [{", ".intercalate ((present ++ add).map fun n => s!"\"{n}\"")}]"] ++ lines.drop (i + 1)
     | none => match lines.findIdx? (·.startsWith "name = ") with

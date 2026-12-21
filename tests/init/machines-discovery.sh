@@ -30,6 +30,13 @@ grep -qx 'globs = \["Machines.+"\]' "$h/logic/lakefile.toml" \
 if grep -q '^roots = ' "$h/logic/lakefile.toml"; then
   cat "$h/logic/lakefile.toml"; fail "fresh lakefile still lists roots"
 fi
+# A second init changes nothing in the lakefile (in particular the
+# Machines library is not added to defaultTargets).
+before=$(cksum < "$h/logic/lakefile.toml")
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --no-build --leanto-path "$root") > "$t/init2.out" 2>&1 \
+  || { cat "$t/init2.out"; fail "second init (fresh host)"; }
+[ "$before" = "$(cksum < "$h/logic/lakefile.toml")" ] \
+  || { cat "$t/init2.out"; cat "$h/logic/lakefile.toml"; fail "the second init changed the lakefile"; }
 grep -q 'Run the machines, if any' "$h/.github/workflows/logic.yml" \
   && grep -q 'machines check' "$h/.github/workflows/logic.yml" \
   || { cat "$h/.github/workflows/logic.yml"; fail "the CI workflow does not run the machines"; }

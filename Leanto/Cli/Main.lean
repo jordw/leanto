@@ -822,10 +822,12 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
   -- the final line says what was and was not run: machines are run only
   -- in the named modules, never discovered ones (`leanto machines check`)
   let modList := ", ".intercalate (mods.toList.map toString)
+  -- on stderr: stdout is exactly the machine/spec report (the machine
+  -- tests diff it against Lean's own run of the same checks)
   if nMachines == 0 then
-    IO.println s!"leanto check: checked the specs/proofs of {modList}; no machines in those modules were run (machines in other modules, e.g. <Model>/Machine.lean under the convention, are not run here: `leanto machines check` discovers them)"
+    IO.eprintln s!"leanto check: checked the specs/proofs of {modList}; no machines in those modules were run (machines in other modules, e.g. <Model>/Machine.lean under the convention, are not run here: `leanto machines check` discovers them)"
   else
-    IO.println s!"leanto check: checked the specs/proofs of {modList} and ran {nMachines} machine(s) in those modules; machines in other modules are not run here (`leanto machines check` discovers them)"
+    IO.eprintln s!"leanto check: checked the specs/proofs of {modList} and ran {nMachines} machine(s) in those modules; machines in other modules are not run here (`leanto machines check` discovers them)"
   -- a failure (1) outranks inconclusive (3); usage errors exit 2 before this
   return if machineCode == 1 || specCode == 1 then 1 else max machineCode specCode
 
