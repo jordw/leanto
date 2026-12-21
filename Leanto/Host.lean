@@ -145,16 +145,28 @@ def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO 
     else
       let p := sysroot / "bin" / "lake"
       pure (if ← p.pathExists then p.toString else "lake")
-  let out ← try
-      IO.Process.output { cmd := lake, args := #["build", "-q"] ++ targets, cwd := root }
-    catch e =>
-      throw <| IO.userError s!"leanto: cannot run `lake build` to bring the build up to date ({e}); run it yourself, or install the Lean toolchain"
-  if out.exitCode != 0 then
-    IO.eprint out.stdout
-    IO.eprint out.stderr
-    throw <| IO.userError s!"leanto: `lake build {" ".intercalate targets.toList}` failed (exit {out.exitCode}): the source does not build, so nothing was checked"
-  -- warnings of a module that was just rebuilt
-  IO.eprint out.stdout
-  IO.eprint out.stderr
+  -- Lake names one target it does not know per run ("unknown target `M`": a
+  -- module with a source under `root` that no library of this workspace
+  -- builds, e.g. the host's package builds it elsewhere): leave such a module
+  -- to the importer and build the rest.
+  let mut left := targets
+  repeat
+    if left.isEmpty then return
+    let out ← try
+        IO.Process.output { cmd := lake, args := #["build", "-q"] ++ left, cwd := root }
+      catch e =>
+        throw <| IO.userError s!"leanto: cannot run `lake build` to bring the build up to date ({e}); run it yourself, or install the Lean toolchain"
+    if out.exitCode == 0 then
+      -- warnings of a module that was just rebuilt
+      IO.eprint out.stdout
+      IO.eprint out.stderr
+      return
+    let text := out.stdout ++ out.stderr
+    let unknown := left.filter fun t => (text.splitOn s!"unknown target `{t}`").length > 1
+    if unknown.isEmpty then
+      IO.eprint out.stdout
+      IO.eprint out.stderr
+      throw <| IO.userError s!"leanto: `lake build {" ".intercalate left.toList}` failed (exit {out.exitCode}): the source does not build, so nothing was checked"
+    left := left.filter (!unknown.contains ·)
 
 end Leanto.Host
