@@ -1073,7 +1073,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         allBuilds := allBuilds ++ [b]
         todo := todo ++ b.subs
   for b in allBuilds do
-    for ((t, out), r) in targets.zip b.results do
+    for ((_t, out), r) in targets.zip b.results do
       match r.2.1.head? with
       | none => pure ()
       | some (path, text) =>
