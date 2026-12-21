@@ -97,9 +97,10 @@
 
   <section class="pair">
     <div>
-      <h2>What isn’t proved</h2>
-      <p>The runtime is not simply taken on faith. Most of its arithmetic is transcribed into Lean by hand, line by line, and proved, including the <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/Go/Go.lean">switch from machine words to big integers</a> in Go and Rust. Each piece of source is quoted beside its transcription, and the build fails if the shipped runtime no longer contains it.</p>
-      <p>The rest is assumed, and tested by running sample programs in all six languages against answers computed by Lean. Like any Lean proof, all of this also relies on Lean’s kernel. The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">has more</a>.</p>
+      <h2>Where the proof stops</h2>
+      <p>Every function you export is proved, all the way from your Lean definition to the model of the target language. If one can’t be, <code>gen</code> writes nothing.</p>
+      <p>The proof reaches into the runtime too. Most of its arithmetic is transcribed into Lean by hand, line by line, and proved, including the <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/Go/Go.lean">switch from machine words to big integers</a> in Go and Rust. Each piece of source is quoted beside its transcription, and the build fails if the shipped runtime no longer contains it.</p>
+      <p>Past that point are the things listed here. They are assumed, and tested by running sample programs in all six languages against answers computed by Lean. Like any Lean proof, all of this also relies on Lean’s kernel. The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">has more</a>.</p>
     </div>
     <ul class="unproved">
       <li><strong>The printer.</strong> The text it writes is assumed to be the program that was modeled.</li>
