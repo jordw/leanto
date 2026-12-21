@@ -8,6 +8,7 @@
 set -uo pipefail
 export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-determinism.XXXXXX)}"
 . tests/lanes/lib.sh
+set +e
 d="$(mktemp -d -t leanto-determinism.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 mods="${*:-Examples.RaftMachine Examples.RaftLogMachine Examples.PaxosMachine tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym}"
