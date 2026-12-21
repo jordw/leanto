@@ -51,9 +51,15 @@ assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
 review = json.loads((gen / "rollout.json").read_text())
 rule = next(r for r in review["specs"] if r["name"] == "Examples.FeatureFlags.Spec.monotone")
 assert rule["proof_status"] == "proved" and rule["rendering"] == "complete"
-readme = (root / "README.md").read_text()
-samples = re.findall(r"<summary>(\w+)</summary>\s*\x60{3}\w+\n(.*?)\x60{3}", readme, re.S)
-assert len(samples) == 6
+# The front page's example in each language: from its first function to the end of what leanto wrote
+def sample(path, start, end):
+    text = next((gen / "split").glob(path)).read_text()
+    m = re.search(rf"^[ ]*{start}.*?{end}", text, re.S | re.M)
+    assert m, f"split/{path}: no {start!r} … {end!r}"
+    return textwrap.dedent(m.group(0)).strip("\n")
+samples = [("TypeScript", sample("ts/**/SplitBill.ts", r"/\*\* Split", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _split_core", r"\Z")),
+           ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "// Split", r"\Z")),
+           ("Java", sample("java/**/SplitBill.java", r"/\*\* Split", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "/// Split", r"\Z"))]
 claims = {
     "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
     "raft": "At most one leader per term, assuming restarts preserve the term, vote and log. A partition can still prevent progress.",
@@ -76,14 +82,6 @@ TRY = {
 }
 demos = "".join(f'<tr><td><a href="{n}.html">{t}</a></td><td>{TRY[n]}</td><td>{claims[n]}</td></tr>'
                 for n, t in PAGES[1:] if n in claims)
-# language, how it holds a Nat, and where its operations are proved
-BACKENDS = [("TypeScript", "bigint", "Verification/JSOps", "jsOK"), ("Python", "int", "Backend/Python/PyOps", "pyOK"),
-            ("Ruby", "Integer", "Backend/Ruby/RbOps", "rbOK"), ("Go", "rt.Nat", "Backend/Go/GoOps", "goOK"),
-            ("Java", "BigInteger", "Backend/Java/JavaOps", "javaOK"), ("Rust", "rt::Nat", "Backend/Rust/RustOps", "rustOK")]
-for _, _, path, ok in BACKENDS:
-    assert f"theorem {ok} : @LangOK" in (root / f"Leanto/{path}.lean").read_text(), f"{path}: no {ok}"
-backends = "".join(f'<tr><td>{l}</td><td><code>{n}</code></td><td><a href="https://github.com/jordw/leanto/blob/main/Leanto/{p}.lean"><code>{ok}</code></a></td></tr>'
-                   for l, n, p, ok in BACKENDS)
 # The mark, from docs/, so the site and the README cannot differ: small in the
 # navigation and as the favicon, full size (its own ground line left out: the
 # page draws one across) in the homepage's camp.
@@ -106,15 +104,15 @@ def beam():
     def label(a, b, text, fill, up):
         x = (a + b) / 2
         return f'<text x="{x:.0f}" y="{y(x) + up:.0f}" text-anchor="middle" fill="{fill}" transform="rotate(4.29 {x:.0f} {y(x):.0f})">{text}</text>'
-    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Lean to core is proved for each function. Core to the target model is proved once per language. Target model to source file is checked for each function, not proved." stroke-linecap="round">'
-            + posts + solid + dash + '<g stroke="none">' + label(xs[0], xs[1], "Proved for each function", "#1c1108", 6)
-            + label(xs[1], xs[2], "Proved once per language", "#1c1108", 6) + label(xs[2], xs[3], "Checked for each function", "#f0743a", 38) + "</g></svg>")
+    return ('<svg class="beam" viewBox="0 0 1120 204" role="img" aria-label="Step 1, simplify, is proved for every function. Step 2, translate, is proved once for all functions. Step 3, write the file, is checked for every function, not proved." stroke-linecap="round">'
+            + posts + solid + dash + '<g stroke="none">' + label(xs[0], xs[1], "Proved for every function", "#1c1108", 6)
+            + label(xs[1], xs[2], "Proved once, for all functions", "#1c1108", 6) + label(xs[2], xs[3], "Checked for every function", "#f0743a", 38) + "</g></svg>")
 KEYWORDS = ("theorem partial def structure inductive where match with induction unless do throwError export interface readonly function while if else "
             "return true false class self raise while is None not or and end private loop let mut pub struct fn func type for range public static "
             "record new throw nil null").split()
 def highlight(m):
     # comments and keywords, in the text of a <pre> that is already escaped
-    pat = r"(/--.*?-/|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
+    pat = r"(/--.*?-/|/\*.*?\*/|&quot;&quot;&quot;.*?&quot;&quot;&quot;|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
     text = re.sub(pat, lambda k: f'<span class="{"c" if k.group(1) else "k"}">{k.group(0)}</span>', m.group(2), flags=re.S)
     return m.group(1) + text + m.group(3)
 def nav(current):
@@ -155,9 +153,11 @@ for name, _ in PAGES:
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
     if name in ("index", "verification"):
         page = page.replace("/*HOME*/", (demo / "home.css").read_text())
-        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos), ("BACKENDS", backends)]:
+        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
+        page = page.replace("<!--TRACE-->", "\n".join(
+            f"{'request ' + str(i) if i else 'start':<12}{s['state']} credits used" for i, s in enumerate(steps)))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
         page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))

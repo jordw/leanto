@@ -64,6 +64,11 @@ details{margin-top:18px}
 details pre{margin-top:12px}
 dl{margin:0}
 dt{font-weight:600}dd{margin:2px 0 18px;color:var(--muted)}
+.step{margin-top:44px}
+.step h3{font-size:21px}
+.said{background:var(--dark);padding:18px 20px}
+.said pre{padding:0}
+.said p{font-size:15px}
 .unproved{margin:0;padding:0;list-style:none}
 .unproved li{padding:0 0 16px 22px;border-left:4px dashed var(--ember);color:var(--muted)}
 .unproved li:last-child{padding-bottom:0}

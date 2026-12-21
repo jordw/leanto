@@ -36,7 +36,7 @@ for p in [root / "demo/index.html", *sorted((root / "demo").glob("*/page.html"))
 print(f"extracted {n} page scripts")
 PY
 $tsc -p demo/tsconfig.pages.json
-echo "== demo: README.md's Cart example is what leanto writes (the front page shows it)"
+echo "== demo: README.md's Cart example is what leanto writes"
 "$py" - "$root" <<'PY'
 import sys, re, pathlib
 root = pathlib.Path(sys.argv[1])
