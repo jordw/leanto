@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"leanto.gen/rt"
-	cb "leanto.gen/small/fixtures/callbacks"
+	cb "leanto.gen/tests/fixtures/small/fixtures/callbacks"
 )
 
 // A host that breaks the callback's type. Generated code must stop with an error; returning is the bug.

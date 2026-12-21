@@ -2,9 +2,9 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.stream.Collectors;
 import leanto.Rt;
-import small.fixtures.HostTwins;
-import small.fixtures.HostTwins.Step;
-import small.fixtures.HostTwins.Trail;
+import tests.fixtures.small.fixtures.HostTwins;
+import tests.fixtures.small.fixtures.HostTwins.Step;
+import tests.fixtures.small.fixtures.HostTwins.Trail;
 
 public class Main {
   static BigInteger n(long v) { return BigInteger.valueOf(v); }

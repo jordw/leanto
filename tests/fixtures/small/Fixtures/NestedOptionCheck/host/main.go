@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"leanto.gen/rt"
-	no "leanto.gen/small/fixtures/nestedoption"
+	no "leanto.gen/tests/fixtures/small/fixtures/nestedoption"
 )
 
 func show(x **rt.Nat) string {

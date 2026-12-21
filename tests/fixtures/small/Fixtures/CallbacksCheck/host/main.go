@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"leanto.gen/rt"
-	cb "leanto.gen/small/fixtures/callbacks"
+	cb "leanto.gen/tests/fixtures/small/fixtures/callbacks"
 )
 
 // the same functions as Answers.lean's: f x = 3 x + 1, g a b = 10 a + b, even, name n = "n" ++ n, neg x = 7 - x

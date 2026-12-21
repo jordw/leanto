@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	aapi "leanto.gen/small/fixtures/models/a/api"
-	bapi "leanto.gen/small/fixtures/models/b/api"
+	aapi "leanto.gen/tests/fixtures/small/fixtures/models/a/api"
+	bapi "leanto.gen/tests/fixtures/small/fixtures/models/b/api"
 	"leanto.gen/rt"
 )
 

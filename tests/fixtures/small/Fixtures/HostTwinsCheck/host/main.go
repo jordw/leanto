@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"leanto.gen/rt"
-	h "leanto.gen/small/fixtures/hosttwins"
+	h "leanto.gen/tests/fixtures/small/fixtures/hosttwins"
 )
 
 type step = h.Step[[]string, rt.Nat, []rt.Nat]

@@ -1,5 +1,5 @@
-require_relative "small/fixtures/models/a/api"
-require_relative "small/fixtures/models/b/api"
+require_relative "tests/fixtures/small/fixtures/models/a/api"
+require_relative "tests/fixtures/small/fixtures/models/b/api"
 
 if __FILE__ == $PROGRAM_NAME
   # One Decision type, from B's API, passed into A's API.

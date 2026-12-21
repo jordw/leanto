@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"leanto.gen/rt"
-	ho "leanto.gen/small/fixtures/higherorder"
+	ho "leanto.gen/tests/fixtures/small/fixtures/higherorder"
 )
 
 func main() {

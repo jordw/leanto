@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"leanto.gen/rt"
-	cb "leanto.gen/small/fixtures/callbacks"
+	cb "leanto.gen/tests/fixtures/small/fixtures/callbacks"
 )
 
 // the functions of CallbacksCheck, each counting its calls; the same lines as Answers.lean

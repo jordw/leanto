@@ -1,5 +1,5 @@
 import java.math.BigInteger;
-import small.fixtures.HigherOrder;
+import tests.fixtures.small.fixtures.HigherOrder;
 
 public class Main {
   static BigInteger n(long x) {

@@ -2,7 +2,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import small.fixtures.Callbacks;
+import tests.fixtures.small.fixtures.Callbacks;
 
 public class Main {
   static BigInteger n(long v) { return BigInteger.valueOf(v); }

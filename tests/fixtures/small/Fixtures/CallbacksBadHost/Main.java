@@ -2,7 +2,7 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import small.fixtures.Callbacks;
+import tests.fixtures.small.fixtures.Callbacks;
 
 public class Main {
   // A host that breaks the callback's type. Generated code must stop with an error; returning is the bug.

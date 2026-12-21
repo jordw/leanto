@@ -1,4 +1,4 @@
-require_relative "small/fixtures/higher_order"
+require_relative "tests/fixtures/small/fixtures/higher_order"
 
 H = Small::Fixtures::HigherOrder
 

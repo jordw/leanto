@@ -1,4 +1,4 @@
-require_relative "small/fixtures/nested_option"
+require_relative "tests/fixtures/small/fixtures/nested_option"
 
 N = Small::Fixtures::NestedOption
 Some = Leanto::Rt::Some

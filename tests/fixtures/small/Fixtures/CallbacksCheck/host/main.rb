@@ -1,4 +1,4 @@
-require_relative "small/fixtures/callbacks"
+require_relative "tests/fixtures/small/fixtures/callbacks"
 
 C = Small::Fixtures::Callbacks
 

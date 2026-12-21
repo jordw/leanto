@@ -1,4 +1,4 @@
-require_relative "small/fixtures/host_twins"
+require_relative "tests/fixtures/small/fixtures/host_twins"
 
 H = Small::Fixtures::HostTwins
 

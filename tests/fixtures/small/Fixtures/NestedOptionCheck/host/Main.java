@@ -1,7 +1,7 @@
 import java.math.BigInteger;
 import java.util.List;
 import leanto.Rt;
-import small.fixtures.NestedOption;
+import tests.fixtures.small.fixtures.NestedOption;
 
 public class Main {
   static String show(Rt.Some<BigInteger> x) {
