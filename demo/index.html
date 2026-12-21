@@ -33,13 +33,29 @@
   </section>
 
   <section id="specifications">
-    <h2>Say what the code must do</h2>
-    <p style="max-width:68ch">leanto translates a wrong refund rule as faithfully as a right one, so the rule needs checking too. You can do that in three ways before any code is generated.</p>
-    <dl class="three">
-      <div><dt>Prove it</dt><dd>State a requirement as a theorem, such as “a refund is never more than the payment”. Lean accepts it only with a proof that covers every input. <a href="verification.html#discount">See a requirement that says too little</a>.</dd></div>
-      <div><dt>Have someone read it</dt><dd><code>leanto review</code> prints your requirements in English and says which are proved, so a colleague who doesn’t know Lean can tell you one is wrong. <a href="verification.html#review">Read a rollout rule</a>.</dd></div>
-      <div><dt>Search for a way to break it</dt><dd>For a protocol or a workflow, <code>leanto check</code> tries every order of events up to a limit you set, and shows the shortest one that breaks a rule. <a href="verification.html#quota">Find a quota bug</a>.</dd></div>
-    </dl>
+    <h2>Make sure the rule itself is right</h2>
+    <p style="max-width:68ch">leanto translates a wrong rule as faithfully as a right one, so check the rule first. Say you’re rolling a feature out to a percentage of your users, and raising the percentage must never take it away from someone who already has it.</p>
+    <div class="pair step">
+      <div>
+        <h3>Prove it for every user</h3>
+        <p>You write the rule in Lean, then prove it. A test tries a few users. The proof covers every flag, every user ID and every percentage.</p>
+      </div>
+      <pre>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
+    </div>
+    <div class="pair step">
+      <div>
+        <h3>Ask a colleague if it’s the right rule</h3>
+        <p>You can prove a rule and still have picked <a href="verification.html#discount">one that allows too much</a>. <code>leanto review</code> puts it into English, so people who don’t read Lean can check it too.</p>
+      </div>
+      <div class="said"><blockquote><!--RULE--></blockquote><p><span class="pass">✓ Proved</span> · <a href="verification.html#review">Try the rollout</a></p></div>
+    </div>
+    <div class="pair step">
+      <div>
+        <h3>Look for a sequence that breaks it</h3>
+        <p>Some bugs take several steps to show up. Take a different rule: a customer may use five credits, and each request costs two. <code>leanto check</code> tries every sequence of requests, up to a limit you set, and gives you the shortest one that goes wrong.</p>
+      </div>
+      <div class="said"><pre class="plain"><!--TRACE--></pre><p><span class="fail">✗ Over the limit</span> · <a href="verification.html#quota">Replay it and see the fix</a></p></div>
+    </div>
   </section>
 
   <section id="trust">

@@ -150,6 +150,8 @@ for name, _ in PAGES:
         for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
+        page = page.replace("<!--TRACE-->", "\n".join(
+            f"{'request ' + str(i) if i else 'start':<12}{s['state']} credits used" for i, s in enumerate(steps)))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
         page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))
