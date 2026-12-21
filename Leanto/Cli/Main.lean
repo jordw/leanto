@@ -975,6 +975,7 @@ unsafe def replay (args : List String) : IO UInt32 := do
           let env ← match envs[mod]? with
             | some e => pure e
             | none => do
+              refreshBuild sysroot #[mod]
               enableInitializersExecution
               importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
           envs := envs.insert mod env

@@ -128,5 +128,43 @@ if [ "$(cat "$d/gen-stale.code")" = 0 ] && diff -r "$d/out-stale" "$d/out-oracle
 else bad "gen after an edit differs from gen after lake build"; cat "$d/gen-stale.log" "$d/gen.diff"; fi
 if diff -r "$d/out-before" "$d/out-oracle" > /dev/null 2>&1; then bad "gen: the edit changed no generated file"; fi
 
+# a module no lean_lib builds (init's lakefile once left Machine.lean out): Lake
+# cannot rebuild it, so leanto uses its .olean only when it is fresh
+loose="$proj/Stale/Loose.lean"
+cat > "$loose" <<'LEAN'
+import Leanto
+import Stale.Helper
+
+namespace Stale
+open Leanto
+
+@[leanto_machine] def loose : Machine Nat Nat where
+  init := 0
+  step s _ := if s < 3 then some (s + delta) else none
+  inputs := [0]
+  invariants := [⟨"small", fun s => s < 5⟩]
+
+end Stale
+LEAN
+mkdir -p "$proj/.lake/build/lib/lean/Stale"
+compile_loose() { (cd "$proj" && lake env lean -o .lake/build/lib/lean/Stale/Loose.olean Stale/Loose.lean) > "$d/loose-build.log" 2>&1 || { cat "$d/loose-build.log"; bad "compiling the loose module"; }; }
+loose_check() { "$bin" --root "$proj" check Stale.Loose > "$d/loose.out" 2> "$d/loose.err"; echo $? > "$d/loose.code"; }
+refused() { # label: exit not 0, the message names the module and the fix, no machine result printed
+  if [ "$(cat "$d/loose.code")" = 0 ]; then bad "$1: passed"; cat "$d/loose.out"
+  elif ! grep -F -q "Stale.Loose is not built by any library in the lakefile" "$d/loose.err" || ! grep -F -q "roots" "$d/loose.err"; then
+    bad "$1: no refusal naming the module and the lakefile fix"; cat "$d/loose.out" "$d/loose.err"
+  elif grep -q "small" "$d/loose.out"; then bad "$1: the machine was checked"; cat "$d/loose.out"
+  else ok "$1: refused, not checked"; fi
+}
+loose_check; refused "un-rooted module with no .olean"
+compile_loose; loose_check
+if [ "$(cat "$d/loose.code")" = 0 ]; then ok "un-rooted module with a fresh .olean is checked"; else bad "fresh un-rooted module refused"; cat "$d/loose.out" "$d/loose.err"; fi
+sleep 1; sed -i 's/some (s + delta)/some (s + 9)/' "$loose"
+loose_check; refused "un-rooted module edited after its build"
+compile_loose; loose_check
+if [ "$(cat "$d/loose.code")" = 1 ]; then ok "rebuilt by hand, the edited un-rooted module is checked and fails"; else bad "rebuilt un-rooted module: exit $(cat "$d/loose.code")"; cat "$d/loose.out" "$d/loose.err"; fi
+sleep 1; sed -i 's/def delta : Nat := 1/def delta : Nat := 2/' "$proj/Stale/Helper.lean"
+loose_check; refused "un-rooted module whose imported module changed"
+
 [ $fail = 0 ] || exit 1
 echo "stale verify: machine checks, check, gen and eval read the current source"

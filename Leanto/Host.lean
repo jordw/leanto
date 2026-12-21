@@ -122,36 +122,24 @@ def setup (root? : Option FilePath) : IO (FilePath × System.SearchPath) := do
 def isToolchainModule (m : Name) : Bool :=
   [`Init, `Std, `Lean, `Leanto, `Lake].contains m.getRoot
 
-/-- Rebuild the project's own modules `mods` and everything they import, with
-Lake, so that what leanto then imports is the current source: an `.olean`
-left by an earlier build must never stand for an edited file (a machine
-check would pass against the old transition function). Lake's build with
-nothing to do is fast. Only modules with a source file under `root` are
-built (a module found only as a build output, or one leanto or the
-toolchain provides, is left to the importer), and a root without a Lake
-configuration is left alone. A build that fails throws, with Lake's output
-(Lean's messages): a source that does not compile is never checked. -/
-def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO Unit := do
-  unless (← (root / "lakefile.toml").pathExists) || (← (root / "lakefile.lean").pathExists) do return
-  let mut targets : Array String := #[]
-  for m in mods do
-    if isToolchainModule m then continue
-    let rel := (m.toString.replace "." "/") ++ ".lean"
-    if ← (root / rel).pathExists then
-      unless targets.contains m.toString do targets := targets.push m.toString
-  if targets.isEmpty then return
-  let lake ← do
-    if let some l ← IO.getEnv "LAKE" then pure l
-    else
-      let p := sysroot / "bin" / "lake"
-      pure (if ← p.pathExists then p.toString else "lake")
-  -- Lake names one target it does not know per run ("unknown target `M`": a
-  -- module with a source under `root` that no library of this workspace
-  -- builds, e.g. the host's package builds it elsewhere): leave such a module
-  -- to the importer and build the rest.
+/-- The source file of project module `m` under `root`, if there is one. -/
+def sourceOf? (root : FilePath) (m : Name) : IO (Option FilePath) := do
+  if isToolchainModule m then return none
+  let f := root / ((m.toString.replace "." "/") ++ ".lean")
+  return if ← f.pathExists then some f else none
+
+def olderThan (a b : IO.FS.SystemTime) : Bool :=
+  a.sec < b.sec || (a.sec == b.sec && a.nsec < b.nsec)
+
+/-- Run `lake build -q` on `targets` in `root`, leaving out the ones Lake says
+are unknown targets (a module with a source under `root` that no library of
+this workspace builds: Lake names one per run). Returns those; any other
+failure throws with Lake's output (Lean's messages). -/
+def lakeBuild (lake : String) (root : FilePath) (targets : Array String) : IO (Array String) := do
   let mut left := targets
+  let mut unknown : Array String := #[]
   repeat
-    if left.isEmpty then return
+    if left.isEmpty then return unknown
     let out ← try
         IO.Process.output { cmd := lake, args := #["build", "-q"] ++ left, cwd := root }
       catch e =>
@@ -160,13 +148,76 @@ def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO 
       -- warnings of a module that was just rebuilt
       IO.eprint out.stdout
       IO.eprint out.stderr
-      return
+      return unknown
     let text := out.stdout ++ out.stderr
-    let unknown := left.filter fun t => (text.splitOn s!"unknown target `{t}`").length > 1
-    if unknown.isEmpty then
+    let now := left.filter fun t => (text.splitOn s!"unknown target `{t}`").length > 1
+    if now.isEmpty then
       IO.eprint out.stdout
       IO.eprint out.stderr
       throw <| IO.userError s!"leanto: `lake build {" ".intercalate left.toList}` failed (exit {out.exitCode}): the source does not build, so nothing was checked"
-    left := left.filter (!unknown.contains ·)
+    unknown := unknown ++ now
+    left := left.filter (!now.contains ·)
+  return unknown
+
+/-- Rebuild the project's own modules `mods` and everything they import, with
+Lake, so that what leanto then imports is the current source: an `.olean`
+left by an earlier build must never stand for an edited file (a machine
+check would pass against the old transition function). Lake's build with
+nothing to do is fast. Only modules with a source file under `root` are
+considered (leanto's and the toolchain's are not), and a root without a Lake
+configuration is left alone. A build that fails throws, with Lake's output
+(Lean's messages): a source that does not compile is never checked.
+
+A module with a source under `root` that no library of the workspace builds
+("unknown target") cannot be rebuilt by Lake. It, and what it imports under
+`root` that Lake cannot build either, is used only if its `.olean` exists and
+is newer than its source and than the `.olean` of every project module it
+imports (what some other build, such as another package's, left fresh);
+otherwise this throws, naming the module and how to have a library build it. -/
+def ensureBuilt (root : FilePath) (sysroot : FilePath) (mods : Array Name) : IO Unit := do
+  unless (← (root / "lakefile.toml").pathExists) || (← (root / "lakefile.lean").pathExists) do return
+  let mut targets : Array String := #[]
+  for m in mods do
+    if (← sourceOf? root m).isSome then
+      unless targets.contains m.toString do targets := targets.push m.toString
+  if targets.isEmpty then return
+  let lake ← do
+    if let some l ← IO.getEnv "LAKE" then pure l
+    else
+      let p := sysroot / "bin" / "lake"
+      pure (if ← p.pathExists then p.toString else "lake")
+  let mut unrooted ← lakeBuild lake root targets
+  -- the project modules an unrooted module imports: Lake builds those it can
+  let mut i := 0
+  let mut seen : Array String := targets
+  while i < unrooted.size do
+    let m := unrooted[i]!
+    i := i + 1
+    let some olean ← try some <$> findOLean m.toName catch _ => pure none | continue
+    unless ← olean.pathExists do continue
+    let (data, _) ← readModuleData olean
+    let mut more : Array String := #[]
+    for imp in data.imports do
+      if (← sourceOf? root imp.module).isSome && !seen.contains imp.module.toString then
+        seen := seen.push imp.module.toString
+        more := more.push imp.module.toString
+    unrooted := unrooted ++ (← lakeBuild lake root more)
+  for m in unrooted do
+    let some src ← sourceOf? root m.toName | continue
+    let fix := s!"{m} is not built by any library in the lakefile, so leanto cannot rebuild it. Add it to a lean_lib's `roots` or `globs` in {root / "lakefile.toml"} so that Lake builds it"
+    let some olean ← try some <$> findOLean m.toName catch _ => pure none
+      | throw <| IO.userError s!"leanto: {fix} (it has no built .olean either)."
+    unless ← olean.pathExists do
+      throw <| IO.userError s!"leanto: {fix} (it has no built .olean either)."
+    let t := (← olean.metadata).modified
+    if olderThan t (← src.metadata).modified then
+      throw <| IO.userError s!"leanto: {fix}; its .olean ({olean}) is older than its source ({src}), so checking it would use a stale build."
+    let (data, _) ← readModuleData olean
+    for imp in data.imports do
+      if (← sourceOf? root imp.module).isSome then
+        if let some io ← try some <$> findOLean imp.module catch _ => pure none then
+          if ← io.pathExists then
+            if olderThan t (← io.metadata).modified then
+              throw <| IO.userError s!"leanto: {fix}; its .olean ({olean}) is older than the .olean of {imp.module}, which it imports, so it was built against an older {imp.module} and checking it would use a stale build."
 
 end Leanto.Host
