@@ -531,14 +531,20 @@ def lakefile (c : Config) : M Unit := do
     if (old.splitOn rootsLine).length == 2 then
       old := old.replace rootsLine s!"globs = [\"{c.name}.+\"]"
       note "updated" s!"{c.dir}/lakefile.toml: the {c.name} library now uses globs = [\"{c.name}.+\"] (covers a Machine.lean beside the model)"
+  -- `Machines/<Name>/Machine.lean` (a machine combining models) is no
+  -- model's submodule: its own glob library. Declared in a new lakefile
+  -- (and when completing one) so a Machines folder created later is
+  -- covered with no lakefile edit; in an existing lakefile that covers
+  -- the model already, added only once a Machines folder is there to
+  -- cover (otherwise `leanto machines check` names the exact stanza).
+  let wantMachines := created || !hasLib c.name || (← (c.host / c.dir / "Machines").isDir)
   let wanted : List (String × String) :=
     if c.convention then
       [(c.name, Leanto.ModelFiles.lakeStanza c.name
-        [c.name ++ ".Api", c.name ++ ".Proof", c.name ++ ".Spec"]),
-       -- `Machines/<Name>/Machine.lean` (a machine combining models) is
-       -- no model's submodule: its own glob library, declared now so a
-       -- Machines folder created later is covered with no lakefile edit.
-       ("Machines", "[[lean_lib]]\nname = \"Machines\"\nglobs = [\"Machines.+\"]\n") ]
+        [c.name ++ ".Api", c.name ++ ".Proof", c.name ++ ".Spec"])] ++
+      (if wantMachines then
+        [("Machines", "[[lean_lib]]\nname = \"Machines\"\nglobs = [\"Machines.+\"]\n")]
+       else [])
     else
       [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n")] ++
       libEntry c.specsLib c.specsDir ++
