@@ -137,15 +137,13 @@ def isOrderedTy (t : Expr) : Bool :=
 /-- The parameters of constant `c`'s type that are explicit and not proofs. -/
 def explicitParamNames (c : Name) : M (Array String) := do
   let some ci := (← getEnv).find? c | return #[]
-  let mut ty := ci.type
-  let mut out := #[]
-  while true do
-    match ty with
-    | .forallE n d b bi =>
-      if bi == .default && !(← isProp d) then out := out.push n.eraseMacroScopes.toString
-      ty := b
-    | _ => break
-  return out
+  forallTelescope ci.type fun xs _ => do
+    let mut out := #[]
+    for x in xs do
+      let d ← x.fvarId!.getDecl
+      if d.binderInfo == .default && !(← isProp d.type) then
+        out := out.push d.userName.eraseMacroScopes.toString
+    return out
 
 def mkFn (shown : String) (c : Name) : M Fn := do
   return { shown, const := c, paramNames := ← explicitParamNames c, vocab := (← read).vocab c }
@@ -241,7 +239,10 @@ partial def toTerm (e : Expr) : M Term := do
          || (← isMatcher c) then
         leanTerm e
       else if let some info := (← getEnv).getProjectionFnInfo? c then
-        if !info.fromClass && args.size == info.numParams + 1 then
+        -- a class method (`++`, `default`, …) is an operator whose meaning
+        -- depends on the instance: kept as Lean
+        if info.fromClass then leanTerm e
+        else if args.size == info.numParams + 1 then
           return .field (← toTerm args[info.numParams]!) (c.components.getLast!).toString
         else termApp e f args
       else termApp e f args
@@ -284,8 +285,6 @@ def cmpOf (c : Name) : Option Cmp :=
 /-- Negation, keeping a `Bool` statement a `Bool` statement. -/
 def negate : Form → Form
   | .boolIs t b => .boolIs t !b
-  | .tru => .fls
-  | .fls => .tru
   | .cmp .eq a b => .cmp .ne a b
   | .cmp .ne a b => .cmp .eq a b
   | .not f => f
@@ -407,6 +406,9 @@ partial def toForm (e : Expr) : M Form := do
       let env ← getEnv
       if Leanto.Specs.isSpecName c && !(← read).unfolded.contains c && (← read).unfolded.length < 8 then
         if let some (.defnInfo d) := env.find? c then
+          (← read).notes.modify fun ns =>
+            let note := s!"reads through the spec {userName c}"
+            if ns.contains note then ns else ns.push note
           return ← withReader (fun ctx => { ctx with unfolded := c :: ctx.unfolded }) (toForm d.value)
       predApp e f args
     | _, _ => predApp e f args

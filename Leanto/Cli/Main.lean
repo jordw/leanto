@@ -32,6 +32,11 @@ def usage : String :=
                                                   (a failing machine prints the shortest trace), exit 3 if a
                                                   machine is INCONCLUSIVE (bound), exit 2 on usage errors
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
+       leanto review <Module|Dir>... [--format text|markdown|json] [--lean]
+                                                  each spec in English (generated from its elaborated
+                                                  Lean statement), with its proof status from the check
+                                                  above, locations and rendering status; --lean adds the
+                                                  Lean to the text format (markdown and json always have it)
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
                                                   explore a model tagged @[leanto_explore] (Leanto.Explore):
@@ -825,6 +830,34 @@ unsafe def summary (args : List String) : IO UInt32 := do
   IO.print (← runCore env (Leanto.Summary.render r).run')
   return 0
 
+/-- `leanto review <Module|Dir>... [--format text|markdown|json] [--lean]`:
+every spec of the modules in English, next to the proof status of
+`leanto check`. Rendering never changes the exit status: 0 on success, 2 on
+a usage error. -/
+unsafe def review (args : List String) : IO UInt32 := do
+  let mut mods : Array String := #[]
+  let mut format := "text"
+  let mut withLean := false
+  let mut rest := args
+  while !rest.isEmpty do
+    match rest with
+    | "--format" :: f :: tl => format := f; rest := tl
+    | "--lean" :: tl => withLean := true; rest := tl
+    | a :: tl =>
+      if a.startsWith "--" then
+        IO.eprintln s!"leanto review: unknown option {a}"; IO.eprintln usage; return 2
+      mods := mods.push a; rest := tl
+    | [] => pure ()
+  unless ["text", "markdown", "json"].contains format do
+    IO.eprintln s!"leanto review: unknown format {format} (text, markdown or json)"; return 2
+  let some (env, r) ← specReport mods.toList | return 2
+  let es ← runCore env (Leanto.Review.entries (Leanto.Review.vocabOf env) r).run'
+  IO.print <| match format with
+    | "markdown" => Leanto.Review.renderMarkdown es
+    | "json" => Leanto.Review.renderJson es
+    | _ => Leanto.Review.renderText es withLean
+  return 0
+
 /-- The longest prefix of `n` (`n` itself included) that is a built module. -/
 def findModule (n : Name) : IO (Option Name) := do
   let mut cur := n
@@ -1151,6 +1184,7 @@ unsafe def run : List String → IO UInt32
   | "init" :: rest => Leanto.Cli.Scaffold.main rest
   | "check" :: rest => checkCmd rest
   | "summary" :: rest => summary rest
+  | "review" :: rest => review rest
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest

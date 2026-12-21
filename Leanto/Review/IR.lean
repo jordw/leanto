@@ -120,7 +120,7 @@ inductive Form where
   deriving Inhabited
 
 /-- Rendering status of one spec. -/
-inductive Status where
+inductive Rendering where
   /-- Every part of the proposition is read into the IR. -/
   | complete
   /-- Some parts are kept as Lean, in place. -/
@@ -129,7 +129,7 @@ inductive Status where
   | unsupported
   deriving BEq, Inhabited
 
-def Status.label : Status → String
+def Rendering.label : Rendering → String
   | .complete => "complete"
   | .partly => "partial"
   | .unsupported => "unsupported"
@@ -158,7 +158,7 @@ partial def Form.conclusion : Form → Form
   | .imp _ _ b => b.conclusion
   | f => f
 
-def Form.status (f : Form) : Status :=
+def Form.rendering (f : Form) : Rendering :=
   if f.fallbacks.isEmpty then .complete
   else match f.conclusion with
     | .lean _ => .unsupported

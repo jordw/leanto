@@ -227,7 +227,7 @@ partial def conv : Form → Doc
   | f@(.or ..) =>
     let ds := (orList f).map conv
     if ds.size == 2 then
-      { flat := s!"{ds[0]!.wrap} or {ds[1]!.wrap} (or both)", atomic := false,
+      { flat := s!"{ds[0]!.wrap} or {ds[1]!.wrap}, or both", atomic := false,
         lines := #[(0, "At least one of the following holds (possibly both):")] ++ items ds }
     else
       { flat := "at least one of the following holds: " ++ "; ".intercalate (numbered ds),
