@@ -44,7 +44,7 @@ elab "#mutants " ids:ident+ : command => liftTermElabM do
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
   discard <| moduleText st roots fun w name f text => do
-    checked w name f text
+    Leanto.Backend.Check.insist "Rust" Check.check w name f text
     let .ok toks := Read.words #[] text.toList | throwError "{name}: words"
     for (i, what, m) in mutants toks do
       let .ok g := Read.readToks m | continue

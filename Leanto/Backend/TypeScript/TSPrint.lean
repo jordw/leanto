@@ -1,4 +1,4 @@
-import Leanto.Backend.TypeScript.TSSyntax
+import Leanto.Backend.TypeScript.TSCheck
 import Leanto.Frontend.Translate
 import Leanto.Verification.ToJSProof
 import Leanto.Verification.JSOps
@@ -693,8 +693,8 @@ def mirrorDeclB (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo) 
 
 /-- The TypeScript of a translated program, and each exported function's public name (here
 the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
-uses the same list. -/
-def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String × List (String × String × List String)) := do
+uses the same list. `look` sees each function's text. -/
+def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Look := Check.insist "TypeScript" Check.check) : MetaM (String × List (String × String × List String)) := do
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see the boundary section above)
   let isExp (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
@@ -746,6 +746,10 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   let several (t : Ty) : Option String := do
     let .data l := t | none
     if deep 8 t then texts.lookup l else none
+  let world : Check.World := {
+    types := ("Bool", ⟨.bool, .bool, "Bool", "", boolDef.ctors⟩) :: cfg.D.map fun (l, d) => (l, ⟨.user, d.shape, l, "", d.ctors⟩)
+    sigs := cfg.S, field := id
+    fns := st.fns.toList.map fun f => (f.name, if wrappedB.contains f.name then coreNameOf f.name else f.name) }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     let sig ← lambdaTelescope f.lean fun xs b => do
@@ -758,7 +762,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
     let body := (if fn.loop then [S.loop body] else body).map S.clear
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ (← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" ⟨coreNameOf f.name, fn.params, body⟩)) ++ "\n\n"
+      let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" ⟨coreNameOf f.name, fn.params, body⟩)
+      look world f.name fn text
+      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
       let toCoreName (ty : Ty) : String := match ty with
         | .data l => if mirrorsB.contains l then s!"__{shortOfB l}FromHost" else s!"__toCore{convKeyB ty}"
         | _ => s!"__toCore{convKeyB ty}"
@@ -775,7 +781,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
         | none => ret
       out := out ++ s!"{exp}function {f.name}({psH}): {retH} \{ return {ret}; }\n\n"
     else
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ (← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" ⟨f.name, fn.params, body⟩)) ++ "\n\n"
+      let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" ⟨f.name, fn.params, body⟩)
+      look world f.name fn text
+      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
   -- prune converters nothing references (tsc's noUnusedLocals rejects them)
   let used0B := (convEntriesB.map (·.1)).filter fun n => (out.splitOn (n ++ "(")).length > 1
   let usedB := (List.range (convEntriesB.length + 1)).foldl (fun used _ =>

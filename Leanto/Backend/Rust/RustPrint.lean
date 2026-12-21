@@ -1060,14 +1060,9 @@ def mirrorConvDeclRs (st : St) (all : List Ty) (mirrors : List String) (l : Stri
 def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (String × List String) :=
   mirrors.flatMap (mirrorConvDeclRs st all mirrors)
 
-/-- It is an error if `text` might not do what `f`, the proved code, does (RustCheck.lean). -/
-def checked (w : Check.World) (name : String) (f : JFn) (text : String) : MetaM Unit := do
-  if let .error e := Check.check w name f text then
-    throwError "leanto wrote {name} as Rust that it can't show to be the proved code, which is a bug in leanto:\n{e}\n{text}"
-
 /-- The module's text, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
-def moduleText (st : St) (roots : List Name) (look : Check.World → String → JFn → String → MetaM Unit := checked) : MetaM (String × List (String × String × List String)) := do
+def moduleText (st : St) (roots : List Name) (look : Check.Look := Check.insist "Rust" Check.check) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
