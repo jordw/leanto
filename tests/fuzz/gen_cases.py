@@ -26,14 +26,19 @@ def lean_int(n): return f"({n} : Int)" if n < 0 else f"({n} : Int)"
 def lean_list(xs, render): return "[" + ", ".join(render(x) for x in xs) + "]"
 def lean_str(s): return json.dumps(s)  # ASCII-only fuzz strings: JSON escapes are Lean escapes here
 
-# fn -> (module, arg generators, arg Lean renderers)
+# fn -> (module, qualified Lean name, arg generators, arg Lean renderers)
+# The module is what `leanto gen`/`leanto eval` import; the qualified name is
+# the declaration's namespace + fn. They differ for Pricing: the module is
+# tests.fixtures.small.Fixtures.Pricing but its declarations live in
+# Small.Fixtures.Pricing (`leanto eval` elaborates the expr inside the
+# module's namespace, so an unqualified name no longer resolves there).
 FNS = {
-    "basisPoints": ("tests.fixtures.small.Fixtures.Pricing", [nat, nat], [lean_nat, lean_nat]),
-    "allocate": ("tests.fixtures.small.Fixtures.Pricing", [nat, nat_list], [lean_nat, lambda xs: lean_list(xs, lean_nat)]),
-    "instalments": ("tests.fixtures.small.Fixtures.Pricing", [integer, lambda: rng.choice([0, 1, 2, 3, 4, 5, 7, 10, 12])], [lean_int, lean_nat]),
-    "isLeap": ("Billing.Calendar", [nat], [lean_nat]),
-    "daysInMonth": ("Billing.Calendar", [nat, nat], [lean_nat, lean_nat]),
-    "parseDigits": ("Billing.Calendar", [lambda: rng.choice([text(), "", "0", "007", "42", "-3", "12a", "9" * 40])], [lean_str]),
+    "basisPoints": ("tests.fixtures.small.Fixtures.Pricing", "Small.Fixtures.Pricing.basisPoints", [nat, nat], [lean_nat, lean_nat]),
+    "allocate": ("tests.fixtures.small.Fixtures.Pricing", "Small.Fixtures.Pricing.allocate", [nat, nat_list], [lean_nat, lambda xs: lean_list(xs, lean_nat)]),
+    "instalments": ("tests.fixtures.small.Fixtures.Pricing", "Small.Fixtures.Pricing.instalments", [integer, lambda: rng.choice([0, 1, 2, 3, 4, 5, 7, 10, 12])], [lean_int, lean_nat]),
+    "isLeap": ("Billing.Calendar", "Billing.isLeap", [nat], [lean_nat]),
+    "daysInMonth": ("Billing.Calendar", "Billing.daysInMonth", [nat, nat], [lean_nat, lean_nat]),
+    "parseDigits": ("Billing.Calendar", "Billing.parseDigits", [lambda: rng.choice([text(), "", "0", "007", "42", "-3", "12a", "9" * 40])], [lean_str]),
 }
 def enc(v):
     if isinstance(v, list): return [enc(x) for x in v]
@@ -42,12 +47,12 @@ def enc(v):
     return v
 
 cases, exprs = [], {}
-for fn, (mod, gens, renders) in FNS.items():
+for fn, (mod, qual, gens, renders) in FNS.items():
     calls = []
     for _ in range(per_fn):
         args = [g() for g in gens]
         cases.append({"fn": fn, "args": [enc(a) for a in args]})
-        calls.append(fn + " " + " ".join(r(a) for r, a in zip(renders, args)))
+        calls.append(qual + " " + " ".join(r(a) for r, a in zip(renders, args)))
     exprs[fn] = {"module": mod, "expr": "[" + ", ".join(calls) + "]"}
 with open(cases_path, "w") as f:
     for c in cases: f.write(json.dumps(c) + "\n")
