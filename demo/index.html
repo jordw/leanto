@@ -14,8 +14,8 @@
   <section class="hero">
     <div>
       <h1>Verified code<br>generation <em>from Lean</em></h1>
-      <p>leanto compiles Lean to TypeScript, Rust, Python, Ruby, Java and Go. For each exported function, leanto proves that the translated function returns the same result as the Lean original under its model of the target language.</p>
-      <div class="actions"><a class="solid" href="#compiler">How it works <span>↓</span></a><a href="#start">Get started →</a></div>
+      <p>leanto translates a subset of Lean 4 into TypeScript, Rust, Python, Ruby, Java and Go. For each export, it constructs a machine-checked proof that the translation preserves the result in a formal model of the target language.</p>
+      <div class="examples-links"><a href="#compiler">Compilation</a><a href="#trust">Correctness</a><a href="#specifications">Specifications</a><a href="#start">Setup</a></div>
     </div>
     <section id="code" class="code" aria-label="Cart subtotal in Lean and six target languages">
       <div class="row"><span class="tag">Lean</span><a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Cart.lean ↗</a></div>
@@ -25,73 +25,81 @@
     </section>
   </section>
 
-  <section class="lesson" id="compiler">
-    <div class="intro">
-      <div class="eyebrow">01 &nbsp; / &nbsp; Compilation</div>
-      <h2>From Lean to a module you can import</h2>
-      <p>Mark the functions and types your application uses with <code>@[leanto]</code>. The compiler follows the calls from each exported function and translates the helpers it needs.</p>
-      <p>For the cart above, a TypeScript caller passes an array of line items. The generated module handles the conversion to a Lean list and uses <code>bigint</code> for the subtotal so the arithmetic keeps Lean’s precision.</p>
-      <a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Read the cart example ↗</a>
+  <section class="reference" id="compiler">
+    <h2>Compilation</h2>
+    <div>
+      <p><code>@[leanto]</code> marks the public interface. Starting from those declarations, <code>leanto gen</code> reads the elaborated definitions from the Lake build and follows calls to their dependencies.</p>
+      <p>In the example above, Lean’s <code>List.foldl</code> takes a function as an argument. The compiler knows the function at this call site, so it can specialize the fold. The TypeScript output uses a loop with an accumulator of type <code>bigint</code> to preserve the precision of <code>Nat</code>.</p>
+      <p>The public TypeScript function takes an array. Internally, the fold traverses a linked list. leanto constructs an array-facing wrapper in Lean and translates it along with the original definition.</p>
+      <pre>lake exe leanto gen Logic.Api --to ts --out ../src/logic</pre>
+      <p>The output directory contains the generated module and its runtime. Lean is a build dependency.</p>
     </div>
-    <ol class="stages">
-      <li><h3>Lean definitions</h3><p>Lake builds the project. leanto reads the definitions after Lean has resolved names, types and implicit arguments.</p></li>
-      <li><h3>Core language</h3><p>The frontend translates those definitions into a small language shared by all six backends. Its evaluation rules are defined in Lean.</p></li>
-      <li><h3>Target language</h3><p>The backend can turn the cart’s <code>foldl</code> into a loop. It writes the source and a small runtime next to it. The application runs without Lean.</p></li>
-    </ol>
   </section>
 
-  <section class="lesson" id="trust">
-    <div class="intro">
-      <div class="eyebrow">02 &nbsp; / &nbsp; Verification</div>
-      <h2>What the compiler proves</h2>
-      <p>For every exported function, leanto builds a proof in two parts. For valid inputs, the core program computes the same result as the Lean definition. A model of the target program then computes the same result as the core program.</p>
-      <p>Lean’s kernel checks both parts. If the proof fails, generation stops.</p>
-      <p>The proof ends at the target model. To check the printers and runtimes, the conformance tests run the emitted code in all six languages and compare the results with Lean’s.</p>
-      <a href="https://github.com/jordw/leanto/tree/main/Leanto/Verification">Translation proofs ↗</a>
-    </div>
-    <div class="lab">
-      <h3>What you prove separately</h3>
-      <p>Combining two carts should give the same subtotal as adding their separate totals. This theorem establishes that property for every pair of lists.</p>
-      <pre>/*SRC:Proofs/Cart.lean::^theorem subtotal_append::^  \| cons x xs ih => rw[^\n]+omega*/</pre>
-      <p>A function that always returns zero also satisfies this equation. To rule it out, the cart example proves how each item contributes to the total.</p>
-      <a href="https://github.com/jordw/leanto/blob/main/Proofs/Cart.lean">Read the cart proofs ↗</a>
+  <section class="reference" id="trust">
+    <h2>Translation correctness</h2>
+    <div>
+      <p>For inputs representing valid Lean values, the translated function in the target model returns a value representing the Lean result. For example, if <code>subtotal items</code> is a natural number <var>n</var>, the TypeScript model must return the <code>bigint</code> representing <var>n</var>.</p>
+      <p>leanto constructs a proof for each exported function. Lean’s kernel checks the proof during generation. If the proof fails, leanto refuses the translation.</p>
+      <h3>From Lean to the core language</h3>
+      <p>The <a href="https://github.com/jordw/leanto/blob/main/Leanto/Frontend/Translate.lean">frontend</a> translates the definition into a first-order program. It proves that evaluating the function body on encoded arguments produces the encoding of the Lean result.</p>
+      <pre>Ev P ρ e v</pre>
+      <p>This is the core’s <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">big-step evaluation relation</a>. In program <code>P</code> and environment <code>ρ</code>, expression <code>e</code> terminates with value <code>v</code>.</p>
+      <h3>From the core to the target model</h3>
+      <p>The backend uses a preservation theorem parameterized by the target language’s operations. The arguments and results can have different representations in the two languages. <code>RepL</code> relates the argument lists and <code>Rep</code> relates the results.</p>
+      <details class="theorem">
+        <summary>Backend theorem in Lean · <code>ts_ok</code></summary>
+        <pre>/*SRC:Leanto/Verification/ToJSProof.lean::^theorem ts_ok ::Rep C.D r v w := by*/</pre>
+        <p>The premises include successful translation, the function and signature lookups, a core evaluation and related arguments. Under the language and host assumptions, the conclusion supplies a target program, function and result. <code>Runs</code> establishes execution in the model.</p>
+        <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/ToJSProof.lean">Full context and proof ↗</a>
+      </details>
+      <h3>Trusted components</h3>
+      <p>The theorem concerns a model of execution. It assumes the printer emits the modeled program and that the runtime and target implementation behave as modeled. Conformance tests exercise that boundary by running generated programs in all six languages against results computed by Lean.</p>
+      <p>Some host conversions also fall outside the proof, including Java’s copy from <code>List</code> into the runtime array and Rust’s moves between <code>Vec</code> and the runtime array. The <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">guide</a> lists the conversion and callback assumptions.</p>
     </div>
   </section>
-  <section class="lesson" id="subset">
-    <div class="intro">
-      <div class="eyebrow">03 &nbsp; / &nbsp; Language support</div>
-      <h2>The Lean subset</h2>
-      <p>The restrictions apply to code you generate. You can use Lean’s tactics and libraries in proofs without having to translate the proofs into your application’s language.</p>
-      <p>If leanto encounters an unsupported expression, it reports the location and the reason.</p>
-      <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#write-the-rules">Writing functions for leanto ↗</a>
+
+  <section class="reference" id="specifications">
+    <h2>Application properties</h2>
+    <div>
+      <p>Translation correctness preserves the behavior of the definition you supplied. Whether that definition calculates the right subtotal is a separate proof obligation.</p>
+      <p>For example, the subtotal of two concatenated lists should equal the sum of their subtotals. The <a href="https://github.com/jordw/leanto/blob/main/Proofs/Cart.lean">cart proof</a> proceeds by induction on the first list.</p>
+      <pre>/*SRC:Proofs/Cart.lean::^theorem subtotal_append::^  \| cons x xs ih => rw[^\n]+omega*/</pre>
+      <p>The constant-zero function also satisfies this equation. The lemma <code>subtotal_cons</code> specifies how much a single item contributes. Together with the empty-list case, it determines the subtotal for every finite list.</p>
+      <p><code>leanto review</code> renders propositions in English for inspection. Proof status refers to the Lean proposition. A bounded model check has a different scope. It covers the states reachable under the inputs and bounds of the declared machine.</p>
+      <div class="examples-links"><a href="verification.html#review">Rollout specification →</a><a href="verification.html#quota">Machine trace →</a><a href="verification.html#discount">Underspecified discount →</a></div>
     </div>
-    <dl class="subset">
-      <dt>Data</dt><dd>Integers, booleans, strings, structures, nonrecursive variants, pairs, options, lists and arrays. For maps and sets, use <code>Leanto.Map</code> and <code>Leanto.Set</code>.</dd>
-      <dt>Control flow</dt><dd>Use pattern matching, folds and recursion. Rewrite <code>for</code> loops as folds or recursive functions.</dd>
-      <dt>Functions</dt><dd>Export functions with concrete types. leanto can specialize a helper when every call supplies a known function. Host callbacks can take one or two scalar arguments.</dd>
-      <dt>Effects</dt><dd>Keep I/O in the host. Pass the current time or a database result into Lean as a value. For a sequence of requests and responses, use <code>Leanto.Workflow</code>.</dd>
-    </dl>
+  </section>
+
+  <section class="reference" id="subset">
+    <h2>Supported Lean subset</h2>
+    <div>
+      <p>These restrictions apply to executable definitions reachable from an export. Proofs can use tactics and lemmas that have no translation to the target language.</p>
+      <dl class="subset">
+        <dt>Values and data types</dt><dd><code>Nat</code>, <code>Int</code>, unsigned fixed-width integers, booleans, strings, pairs, options, lists, arrays, structures and nonrecursive inductive types. Use <code>Leanto.Map</code> and <code>Leanto.Set</code> for maps and sets.</dd>
+        <dt>Iteration and recursion</dt><dd>Pattern matching, folds and supported recursive definitions. Use a fold or explicit recursion in place of a <code>for</code> loop. User-defined recursive data types are outside the subset.</dd>
+        <dt>Higher-order functions</dt><dd>Exported functions have concrete types. A helper can take a function argument when every call site supplies a known function that leanto can specialize.</dd>
+        <dt>Host callbacks</dt><dd>A callback can take one or two scalar arguments. It must be pure, total, deterministic and agree with its Lean counterpart. Runtime checks on the return value cannot establish that agreement.</dd>
+        <dt>Effects</dt><dd>The host performs I/O. Pass values such as timestamps into Lean explicitly. <code>Leanto.Workflow</code> represents a sequence of requests to the host and responses from it.</dd>
+      </dl>
+      <p>Support also depends on the operations used on each type. When translation fails, leanto reports the unsupported construct and its source location.</p>
+    </div>
   </section>
 
   <section id="explore">
-    <div class="eyebrow">04 &nbsp; / &nbsp; Live demos</div>
-    <h2>Generated TypeScript in the browser</h2>
-    <p>Try the generated modules below, or look at the tools used to check the original Lean.</p>
-    <div class="examples-links"><a href="verification.html#quota">Model checking →</a><a href="verification.html#review">Specification review →</a><a href="verification.html#discount">Discount counterexamples →</a></div>
+    <h2>Examples</h2>
+    <p>These applications run generated TypeScript in the browser. Each page identifies the properties proved about the Lean definitions.</p>
     <!--GALLERY-->
   </section>
 
-  <section class="end" id="start">
+  <section class="reference" id="start">
+    <h2>Project setup</h2>
     <div>
-      <div class="eyebrow">05 &nbsp; / &nbsp; Get started</div>
-      <h2>TypeScript setup</h2>
-      <p>With <code>leanto</code> installed, run these commands in the directory containing <code>package.json</code>.</p>
-      <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">Installation and other languages ↗</a>
-    </div>
-    <div>
+      <p>For a TypeScript project with <code>leanto</code> installed, run the following in the directory containing <code>package.json</code>.</p>
       <pre>leanto init --lang ts
 npm run logic:gen</pre>
-      <p>Edit the Lean functions in <code>logic/Logic/Api.lean</code>. Run <code>npm run logic:gen</code> again to update <code>src/logic/</code>.</p>
+      <p>The default model lives in <code>logic/Logic/</code>. Edit <code>Api.lean</code>, state the requirements in <code>Spec.lean</code> and prove them in <code>Proof.lean</code>. The generation command checks the proofs and writes TypeScript to <code>src/logic/</code>.</p>
+      <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">Installation and other languages ↗</a>
     </div>
   </section>
 </main>
