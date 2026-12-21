@@ -9,7 +9,7 @@
 # tag whose commit has no passing run of this workflow.
 #   plan      the lane keys, and which lanes have a cached green result
 #   reuse     one job per cached lane: prints the run whose result it reuses
-#   build     when a lane must run: lake build, once, for the lane jobs
+#   build     only when a lane must run and Lake's build tree is not cached
 #   lane      one job per lane that must run (bin/test --verify --lang <lane>)
 #   verdict   every job above succeeded (skipped ones are lanes reused)
 # Triggers:
@@ -93,7 +93,10 @@ jobs:
           REF: ${{ github.ref }}
           # tests/workflows/check_verify_lanes.py: these are bin/test's lanes
           LANES: apps workflows rs java ts go py rb fixtures host init checks machines raft paxos site
-          LAKE_KEY: none
+          # Lake's build tree: the toolchain, the manifests and every source
+          # Lake builds (Lake itself rebuilds whatever differs, so a near miss
+          # restores the nearest older tree)
+          LAKE_KEY: ${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'dev/lake-manifest.json', '**/lakefile.toml', '**/*.lean', 'templates/**', 'skills/**', 'Leanto/Backend/**') }}
           FRESH: "false"
         run: |
           bin/ci-plan 2> plan.log | tee plan.out
@@ -133,7 +136,7 @@ jobs:
   # sources: restored from the nearest older one, built, saved.
   build:
     needs: plan
-    if: needs.plan.outputs.miss != '[]'
+    if: needs.plan.outputs.need_build == 'true'
     runs-on: ubuntu-latest
     # a cold Lake build (new toolchain, no cache) is the long case
     timeout-minutes: 60
@@ -148,20 +151,34 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Lake's build output. Lake rebuilds whatever changed, so restoring an
-      # older cache is safe; the key moves with every commit so the newest is saved.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # Lake rebuilds whatever changed, so an older tree is safe to start from;
+      # a from-scratch run starts from nothing
+      - if: needs.plan.outputs.fresh != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         timeout-minutes: 10
         with:
           path: |
             .lake/build
             .lake/runtime.cksum
+            .lake/*-new
+            .lake/vectors
             dev/.lake
-          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+          key: verify-lake-${{ needs.plan.outputs.lake_key }}
+          restore-keys: verify-lake-
       - run: bin/test --verify --lang build
         timeout-minutes: 45
-      # what the lane jobs start from (tar keeps the times Lake
+      - if: needs.plan.outputs.fresh != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            .lake/*-new
+            .lake/vectors
+            dev/.lake
+          key: verify-lake-${{ needs.plan.outputs.lake_key }}
+      # what the lane jobs start from, in this run (tar keeps the times Lake
       # compares; .lake/vectors.key lets them reuse the vectors)
       - run: tar -cf lake-build.tar .lake/build dev/.lake .lake/*-new .lake/vectors
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -179,7 +196,8 @@ jobs:
 
   lane:
     needs: [plan, build]
-    if: needs.plan.outputs.miss != '[]'
+    # build is skipped when Lake's tree is cached; it must not have failed
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.miss != '[]' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -213,14 +231,29 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      # (a stalled download of this ~700 MB artifact once held a job until
-      # its timeout)
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      # The build tree: the build job's, from this run (a stalled download of
+      # this ~700 MB artifact once held a job until its timeout), or, when
+      # the sources' tree was cached and no build ran, Lake's cache
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         timeout-minutes: 5
         with:
           name: lake-build
-      - run: tar -xf lake-build.tar && rm lake-build.tar
+      - if: needs.build.result == 'success'
+        run: tar -xf lake-build.tar && rm lake-build.tar
         timeout-minutes: 3
+      - if: needs.build.result != 'success'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            .lake/*-new
+            .lake/vectors
+            dev/.lake
+          key: verify-lake-${{ needs.plan.outputs.lake_key }}
+          restore-keys: verify-lake-
       # the Lake projects a lane builds itself (tests/host, the apps, ...)
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: needs.plan.outputs.fresh != 'true'
