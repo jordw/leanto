@@ -53,7 +53,6 @@ func main() {
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			panic(err)
 		}
-		n++
 		var got any
 		strs := func() []string { var s []string; _ = json.Unmarshal(c.Args[1], &s); return s }
 		switch c.Fn {
@@ -72,8 +71,9 @@ func main() {
 			_ = json.Unmarshal(c.Args[1], &b)
 			got = encIntList(pricing.Instalments(rt.IntFromString(a), rt.NatFromString(b)))
 		default:
-			continue
+			continue // Billing's cases: the Billing driver compares them
 		}
+		n++
 		gb, _ := json.Marshal(got)
 		var wantAny any
 		_ = json.Unmarshal(c.Want, &wantAny)
