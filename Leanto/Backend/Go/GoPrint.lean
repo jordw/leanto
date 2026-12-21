@@ -1279,3 +1279,5 @@ elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
   logInfo m!"proved from Lean to Go, {st.fns.size} functions: {thms}"
 
 end Leanto.Backend.Go
+
+-- ci rehearsal: a comment
