@@ -42,9 +42,11 @@ on:
 permissions:
   contents: read
 
+# A branch's push cancels that branch's earlier run. A push to main does not:
+# its group is its own commit, so every push to main runs to a verdict.
 concurrency:
-  group: verify-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  group: verify-${{ github.ref }}-${{ github.event.schedule || inputs.what || 'push' }}${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 env:
   LEANTO_DEV_IMAGE: leanto-dev:ci
