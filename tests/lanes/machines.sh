@@ -30,6 +30,8 @@ step "machines: compiled steps, the interpreter and the fallback print the same 
 bash tests/machine/compiled.sh
 step "machines: stale compiled objects refused, cache keyed on the .olean (tests/machine/compiled-stale.sh)"
 bash tests/machine/compiled-stale.sh
+step "machines: a partial rebuild leaves a stale machine module: warned (tests/machine/partial.sh)"
+bash tests/machine/partial.sh
 step "machines: native_decide exemption narrowed to certificates; empty modules noted (tests/machine/check-hardening.sh)"
 bash tests/machine/check-hardening.sh
 step "machines: a constant canon, a lossy BEq and a lasso input outside the list are not accepted (tests/machine/review.sh)"
@@ -44,3 +46,7 @@ step "machines: the symmetry audit compares inputs with ==, not their JSON (test
 bash tests/machine/trust/syminputs.sh
 step "machines: scoped instances are audited as the machine captured them (tests/machine/trust/scoped.sh)"
 bash tests/machine/trust/scoped.sh
+step "machines: a step under namespace Std in a project module is refused as implemented_by, trust is by module (tests/machine/trust/namespaced.sh)"
+bash tests/machine/trust/namespaced.sh
+step "machines: a failing, a live and a symmetric machine print byte-identical output at LEANTO_THREADS=1, 3 and default, compiled and interpreted (tests/machine/determinism.sh)"
+bash tests/machine/determinism.sh tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym

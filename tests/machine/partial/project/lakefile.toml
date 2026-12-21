@@ -1,0 +1,12 @@
+name = "partialfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["MachinesPartial"]
+
+[[require]]
+name = "leanto"
+path = "../../../.."
+
+[[lean_lib]]
+name = "MachinesPartial"
+roots = ["Machines.Partial.Helper", "Machines.Partial.Machine"]
