@@ -1,0 +1,12 @@
+name = "shadowfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["MachinesShadow"]
+
+[[require]]
+name = "leanto"
+path = "../../../.."
+
+[[lean_lib]]
+name = "MachinesShadow"
+roots = ["Std.Shadow", "Lean.Shadow", "Leanto.Shadow", "Machines.Shadow.Machine"]
