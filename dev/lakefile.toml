@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
+defaultTargets = ["SmallFixtures", "Examples", "MachineFixtures", "ReviewFixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
 
 [[require]]
 name = "leanto"
@@ -26,6 +26,12 @@ globs = ["Examples", "Examples.+"]
 name = "MachineFixtures"
 srcDir = ".."
 globs = ["tests.fixtures.machine.+"]
+
+# Adversarial statements for `leanto review` (tests/review).
+[[lean_lib]]
+name = "ReviewFixtures"
+srcDir = ".."
+globs = ["tests.fixtures.review.+"]
 
 [[lean_lib]]
 name = "Specs"
