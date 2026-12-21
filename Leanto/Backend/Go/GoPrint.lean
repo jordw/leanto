@@ -1281,3 +1281,5 @@ elab "#small_go " file:str ids:ident+ : command => liftTermElabM <| (withTheRead
 end Leanto.Backend.Go
 
 -- ci rehearsal: a comment
+
+def ciRehearsalMarker : Nat := 0
