@@ -1,0 +1,12 @@
+name = "forgedfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["MachinesForged"]
+
+[[require]]
+name = "leanto"
+path = "../../../.."
+
+[[lean_lib]]
+name = "MachinesForged"
+roots = ["Machines.Forged.Machine"]
