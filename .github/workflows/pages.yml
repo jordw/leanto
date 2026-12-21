@@ -3,12 +3,20 @@
 # apps/billing (.lake/pagesgen), which is not committed: this takes it from the
 # `gen` artifact of the site lane of slow.yml's full suite on main (the
 # per-push test.yml builds nothing), so it needs only Node and tsc, not Lean.
-# It runs after every slow.yml run on main that passed, so the site follows
-# main. By hand, it deploys the newest successful run on main that has a
-# generated tree. It deploys only from main: a run of slow.yml on any other
-# branch, and a dispatch from any other branch, builds nothing.
+# Two ways in:
+#   push        a change to the site's own files deploys in a minute or two, with
+#               the generated code of the newest slow.yml run that passed. Only if
+#               nothing that code depends on has changed since that run; otherwise
+#               it leaves the deploy to that commit's own slow.yml run.
+#   slow.yml    after every run on main that passed, with its generated code.
+# By hand, it does what a push does. It deploys only from main: a run of slow.yml
+# on any other branch, and a dispatch from any other branch, builds nothing.
 name: pages
 on:
+  push:
+    branches: [main]
+    # what the site is built from, besides the generated code
+    paths: ["demo/**", "docs/logo*.svg", "docs/guide.md", "README.md", ".github/workflows/pages.yml"]
   workflow_run:
     workflows: [slow]
     types: [completed]
@@ -23,14 +31,16 @@ permissions:
   actions: read
 
 concurrency:
-  group: pages
+  # a slow.yml run that did not pass deploys nothing (every push to main cancels
+  # one), so it gets a group of its own and cannot cancel a deploy
+  group: pages${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    # a slow.yml run on main that passed, or a dispatch from main
+    # a push to main, a dispatch from main, or a slow.yml run on main that passed
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
         && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
@@ -38,31 +48,34 @@ jobs:
     outputs:
       found: ${{ steps.run.outputs.found }}
     steps:
-      # which run's tree: the triggering one, or the newest with a gen artifact
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0   # to compare with the commit the code was generated from
+      # which run's tree: the triggering one, or the newest that passed and has a
+      # gen artifact, if this commit would generate the same
       - id: run
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          has_gen() { gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=gen" -q '.artifacts[0].id' | grep -q .; }
-          if [ -z "$RUN" ]; then
-            for r in $(gh run list --workflow slow.yml --branch main --status success --limit 20 --json databaseId -q '.[].databaseId'); do
-              if has_gen "$r"; then RUN="$r"; break; fi
-            done
-            SHA="$(gh run view "$RUN" --json headSha -q .headSha 2>/dev/null || true)"
+          skip() { echo "::notice::$1"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          has_gen() { gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=gen" -q '.artifacts[] | select(.expired | not) | .id' | grep -q .; }
+          if [ -n "$RUN" ]; then
+            has_gen "$RUN" || skip "slow.yml run $RUN has no generated tree (not a suite run): nothing to deploy"
+          else
+            while read -r r s; do
+              if has_gen "$r"; then RUN="$r"; SHA="$s"; break; fi
+            done < <(gh run list --workflow slow.yml --branch main --status success --limit 20 --json databaseId,headSha -q '.[] | "\(.databaseId) \(.headSha)"')
+            [ -n "$RUN" ] || skip "no slow.yml run on main has a generated tree: nothing to deploy"
+            # everything counts as an input of the generated code but these
+            changed="$(git diff --name-only "$SHA" HEAD -- . ':!*.md' ':!docs' ':!.github' ':!demo'
+                       git diff --name-only "$SHA" HEAD -- 'demo/*.lean' demo/record)"
+            [ -z "$changed" ] || skip "the generated code may have changed since $SHA ($(echo "$changed" | head -3 | paste -sd ' ' -)): slow.yml deploys this commit when it passes"
           fi
-          if [ -z "$RUN" ] || ! has_gen "$RUN"; then
-            echo "::notice::slow.yml run ${RUN:-(none)} has no generated tree (not a suite run): nothing to deploy"
-            echo "found=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          { echo "found=true"; echo "run=$RUN"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
-      - if: steps.run.outputs.found == 'true'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ steps.run.outputs.sha }}
+          { echo "found=true"; echo "run=$RUN"; } >> "$GITHUB_OUTPUT"
       - name: The generated code (slow.yml's gen artifact)
         if: steps.run.outputs.found == 'true'
         timeout-minutes: 5
@@ -95,7 +108,7 @@ jobs:
     # (build already refuses anything but main; the deploy says it again)
     if: >-
       needs.build.outputs.found == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      ((github.event_name != 'workflow_run' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
