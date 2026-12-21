@@ -22,6 +22,8 @@ step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted 
 bash tests/machine/symmetry.sh
 step "machines: proved symmetry skips the audit; bogus proof names refused (tests/machine/symproved.sh)"
 bash tests/machine/symproved.sh
+step "machines: a stale build output is never imported as the proof module; the machine is refused (tests/machine/symstale.sh)"
+bash tests/machine/symstale.sh
 step "machines: liveness at the bound, mixed SCC and inconclusive-then-failing (tests/machine/boundmore.sh)"
 bash tests/machine/boundmore.sh
 step "machines: compiled steps, the interpreter and the fallback print the same (tests/machine/compiled.sh)"
