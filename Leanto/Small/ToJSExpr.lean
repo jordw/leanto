@@ -1,7 +1,7 @@
 import Leanto.Small.ToJSOps
 /-! An expression `ex` writes evaluates to the term's value. -/
 namespace Leanto.Small.ToJS
-open Leanto.Small
+open Leanto.Small Leanto.Core
 variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 

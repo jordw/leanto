@@ -1,7 +1,7 @@
 import Leanto.Small.ToJSRep
 /-! What the operations' proofs need in every language. -/
 namespace Leanto.Small.ToJS
-open Leanto.Small Correctness.Runtime
+open Leanto.Small Leanto.Core Correctness.Runtime
 
 variable {D : Types}
 variable [Lang]

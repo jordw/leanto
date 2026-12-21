@@ -11,7 +11,7 @@ The types are the ones the printer checks: an option that is not `nil` or the va
 a list is `Rt::Cons` or `nil`, a map `Rt::Node` or `nil`.
 -/
 namespace Leanto.Small.Rb
-open Lean Meta Leanto.Small
+open Lean Meta Leanto.Small Leanto.Core
 open Leanto.Small.Go (cap)
 
 /-- The name of a type parameter, which in RBS starts with a capital. -/

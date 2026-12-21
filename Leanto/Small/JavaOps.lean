@@ -15,7 +15,7 @@ transcribed in `Leanto/Runtime/Java.lean`. A character is an `int`. A number of 
 characters. `javaOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Java
-open Leanto.Small Correctness.Runtime.Java
+open Leanto.Small Leanto.Core Correctness.Runtime.Java
 
 /-! ## The operations -/
 

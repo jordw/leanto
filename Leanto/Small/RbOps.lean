@@ -12,7 +12,7 @@ set_option linter.unusedSectionVars false
 `rbOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Rb
-open Leanto.Small Correctness.Runtime.Ruby
+open Leanto.Small Leanto.Core Correctness.Runtime.Ruby
 
 /-! ## The operations -/
 

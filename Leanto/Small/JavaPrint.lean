@@ -20,7 +20,7 @@ Java that does what the tree means:
 `==` of two boxed numbers would compare objects, so one side is unboxed first (`boxed`).
 -/
 namespace Leanto.Small.Java
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 open Leanto.Small.Go (Data Kind Fact P freeName cap uncap camel labelOf arrOf paren pathKey use tracked says)
 open Leanto.Small.Rb (snake held unknown typeOf called distinct)
 

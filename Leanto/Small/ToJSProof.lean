@@ -10,7 +10,7 @@ set_option linter.unusedSectionVars false
 the JavaScript program gives that value, held as its type says.
 -/
 namespace Leanto.Small.ToJS
-open Leanto.Small
+open Leanto.Small Leanto.Core
 variable [Lang] [JHost]
 variable [LangOK]
 
@@ -797,7 +797,7 @@ theorem ts_ok [Oracle] (hh : HostOK C.D) (h : (toJS C P).isSome = true) {f ps b 
 end Leanto.Small.ToJS
 
 namespace Leanto.Small.ToJS
-open Leanto.Small
+open Leanto.Small Leanto.Core
 
 /-! ## That the whole program translates, one function at a time
 

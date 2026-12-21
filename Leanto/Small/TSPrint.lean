@@ -8,7 +8,7 @@ The text of each form is trusted to be the JavaScript that Leanto/Small/JS.lean 
 (`opText`: that `jop` gives). Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Small.TS
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
 def quote (s : String) : String := (Json.str s).compress
@@ -315,9 +315,9 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
       let ts ← (← dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then tsHostType (← inferType y) mirrors else tsType (← inferType y) mirrors
       return (name, (fs.zip ts).map fun ((f, _), t) => s!"readonly {f}: {t}")
-  -- the JSON codec internals (Leanto.Small.Json.* are types, not API):
+  -- the JSON codec internals (Leanto.Core.Json.* are types, not API):
   -- other helpers are already unexported functions, types should be too
-  let isJson := (c.toString.splitOn ".").take 3 == ["Leanto", "Small", "Json"]
+  let isJson := (c.toString.splitOn ".").take 3 == ["Leanto", "Core", "Json"]
   let exp := if isJson then "" else "export "
   match shapeOf ti with
   | .enum => return s!"{exp}type {n} = {" | ".intercalate (ctors.map (quote ·.1))};\n"

@@ -1,4 +1,4 @@
-import Leanto.Small.Core
+import Leanto.Core.Core
 import Leanto.Bounded
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
@@ -93,7 +93,7 @@ inductive Map (α β : Type) where
   | node (size : Nat) (key : α) (val : β) (left right : Map α β)
   deriving Inhabited
 
-open Small in
+open Core in
 noncomputable instance {α β} [Enc α] [Enc β] : Enc (Map α β) :=
   ⟨fun m => Map.rec (.con 0 []) (fun n k v _ _ l r => .con 1 [enc n, enc k, enc v, l, r]) m⟩
 
@@ -533,7 +533,7 @@ theorem any_iff {p : α → Bool} {s : Set α} : s.any p = true ↔ ∃ x, x ∈
 end Set
 end Leanto
 
-namespace Leanto.Small
+namespace Leanto.Core
 
 /-! ## Lean's list functions as loops -/
 namespace Loop
@@ -921,4 +921,4 @@ def loopEqn : List (Lean.Name × Lean.Name) := [
   (``Array.eraseIdx!, ``Loop.arrEraseBang),
   (``List.takeWhile, ``Loop.takeWhile_eq), (``List.zipWith, ``Loop.zipWith_eq), (``Array.map, ``Loop.arrayMap_eq)]
 
-end Leanto.Small
+end Leanto.Core

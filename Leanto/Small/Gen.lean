@@ -6,7 +6,7 @@ import Leanto.Small.RbSig
 import Leanto.Small.PyPrint
 import Leanto.Small.JavaPrint
 import Leanto.Small.RustPrint
-import Leanto.Small.Json
+import Leanto.Core.Json
 import Leanto.Small.Workflow
 import Leanto.Small.HostTwin
 import Leanto.Small.Schema
@@ -605,12 +605,12 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
       let have_ ← run1 env do return (← synthInstance? (← mkAppM cls #[t])).isSome
       if let .ok true := have_ then return some env
       match ← runCommands env (Elab.Command.withNamespace (mod ++ `json ++ c)
-          (if cls == ``Leanto.EncodeJson then Leanto.Small.Json.Deriving.encode c else Elab.applyDerivingHandlers cls #[c])) with
+          (if cls == ``Leanto.EncodeJson then Leanto.Core.Json.Deriving.encode c else Elab.applyDerivingHandlers cls #[c])) with
       | .ok (env, _) => return some env
       | .error _ => return none
     let some env1 ← derive env ``Leanto.EncodeJson | continue
     env := env1
-    let some env2 ← derive env ``Leanto.Small.FromJson | continue
+    let some env2 ← derive env ``Leanto.Core.FromJson | continue
     env := env2
     let short := Leanto.Small.Schema.codecShort c
     let name := assign.base
@@ -618,7 +618,7 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     let pre := mod ++ `json
     let define : MetaM Environment := do
       let enc ← mkAppOptM ``Leanto.encodeJson #[t, none]
-      let dec ← mkAppOptM ``Leanto.Small.Json.parse #[t, none]
+      let dec ← mkAppOptM ``Leanto.Core.Json.parse #[t, none]
       for (n, v) in [("encode" ++ name, ← etaExpand enc), ("decode" ++ name, ← etaExpand dec)] do
         let v ← instantiateMVars v
         addDecl (.defnDecl { name := .str pre n, levelParams := [], type := ← inferType v, value := v, hints := .abbrev, safety := .safe })
@@ -968,7 +968,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   initSearchPath sysroot sp
   if o.contract.checkBlocks then
     if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
-  let env ← importModules (#[{ module := mod }, { module := `Leanto.Small.Json }, { module := `Leanto.Small.Workflow }] ++
+  let env ← importModules (#[{ module := mod }, { module := `Leanto.Core.Json }, { module := `Leanto.Small.Workflow }] ++
     (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
   -- only this model's own tagged declarations: gen of A does not export
   -- B's operations just because A imports B (models, item 1)

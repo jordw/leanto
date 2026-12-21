@@ -8,7 +8,7 @@ a gen's time, since the proofs work by evaluation. `LEANTO_KERNEL=skip` (`bin/te
 iterating) builds the same theorem but skips the kernel's check; the generated code is the
 same, CI's runs always check, and the gen cache neither serves nor stores it.
 -/
-namespace Leanto.Small.Kernel
+namespace Leanto.Core.Kernel
 open Lean
 
 /-- Add a proved theorem: checked by the kernel, unless `LEANTO_KERNEL=skip`. -/
@@ -18,4 +18,4 @@ def addThm (t : TheoremVal) : CoreM Unit := do
   else
     addDecl (.thmDecl t)
 
-end Leanto.Small.Kernel
+end Leanto.Core.Kernel

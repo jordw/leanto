@@ -1,4 +1,4 @@
-import Leanto.Small.Core
+import Leanto.Core.Core
 import Leanto.Runtime.TS
 import Leanto.Runtime.TSString
 import Leanto.Runtime.Go
@@ -11,6 +11,7 @@ expression or statement), and that `Leanto/Small/TSPrint.lean` writes each form 
 Generated code never changes an object or an array, so a value here has no identity.
 -/
 namespace Leanto.Small
+open Leanto.Core
 
 /-! ## Types, as the code's labels name them -/
 

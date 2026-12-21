@@ -1,4 +1,4 @@
-import Leanto.Small.Strings
+import Leanto.Core.Strings
 import Leanto.Json
 /-!
 # JSON text to Lean values and back
@@ -13,7 +13,7 @@ escaped lone surrogate, a map whose keys are not in order and (unless its type
 can be `null`) a missing field are errors; a field that the type does not
 have is ignored; an error names the place (`$.items[2].qty: expected …, got …`).
 -/
-namespace Leanto.Small
+namespace Leanto.Core
 open Leanto (Key)
 
 /-- A map is its entries in key order. -/
@@ -100,7 +100,7 @@ def stepOf (inside : List (Option (Map String Bool))) (want : JsonWant) (p : Str
     else .wrong (if close then "expected a key or }" else "expected a key")
   | .value close => stepValue inside close p
 
-/-- That the pieces (Leanto/Small/JsonText.lean) are one value; what is wrong otherwise. `inside` is what is
+/-- That the pieces (Leanto/Core/JsonText.lean) are one value; what is wrong otherwise. `inside` is what is
 open around them: an object with the keys it has had, or an array. -/
 def check (inside : List (Option (Map String Bool))) (want : JsonWant) (ps : List String) : Option String :=
   match ps with
@@ -356,7 +356,7 @@ def parse [FromJson α] (text : String) : Except String α :=
     | .ok a => .ok a
     | .error e => .error ("$" ++ e.path ++ ": " ++ e.why)
 
-/-! ## `deriving Leanto.Small.FromJson` -/
+/-! ## `deriving Leanto.Core.FromJson` -/
 namespace Deriving
 open Lean Elab Command Term Meta Parser.Term
 
@@ -380,33 +380,33 @@ def mkBody (iv : InductiveVal) : TermElabM Term := do
     let mut body ← `(Except.ok (@$(mkIdent c):ident $(under ++ fs.map fun (a, _) => ⟨a.raw⟩):term*))
     for (a, n, prop) in fs.reverse do
       body ← match prop with
-        | some p => `(if $a:ident : $p then $body else .error (Leanto.Small.Json.fail $(quote s!"{n} does not hold")))
-        | none => `(match Leanto.Small.Json.field o $(quote (Leanto.EncodeJson.Deriving.key n)) with
+        | some p => `(if $a:ident : $p then $body else .error (Leanto.Core.Json.fail $(quote s!"{n} does not hold")))
+        | none => `(match Leanto.Core.Json.field o $(quote (Leanto.EncodeJson.Deriving.key n)) with
           | .ok $a:ident => $body
           | .error e => .error e)
     return body
   let data ← iv.ctors.anyM fun c => return (← getConstInfoCtor c).numFields > 0
   if isStructure (← getEnv) iv.name then
     let b ← build iv.ctors.head!
-    `(match Leanto.Small.Json.object ts $(quote s!"{Leanto.withArticle type} (an object)") with
+    `(match Leanto.Core.Json.object ts $(quote s!"{Leanto.withArticle type} (an object)") with
       | .error e => .error e
       | .ok o => $b)
   else if !data && iv.numParams == 0 then
-    let mut out ← `(.error (Leanto.Small.Json.expected $one ts))
+    let mut out ← `(.error (Leanto.Core.Json.expected $one ts))
     for c in iv.ctors.reverse do out ← `(if s = $(quote (name c)) then .ok $(mkIdent c) else $out)
-    `(match Leanto.Small.Json.string? ts with
+    `(match Leanto.Core.Json.string? ts with
       | some s => $out
-      | none => .error (Leanto.Small.Json.expected $one ts))
+      | none => .error (Leanto.Core.Json.expected $one ts))
   else
-    let mut out ← `(.error (Leanto.Small.Json.within ".tag" (Leanto.Small.Json.expected $one t)))
+    let mut out ← `(.error (Leanto.Core.Json.within ".tag" (Leanto.Core.Json.expected $one t)))
     for c in iv.ctors.reverse do
       let b ← build c
       out ← `(if s = $(quote (name c)) then $b else $out)
-    `(match Leanto.Small.Json.object ts $(quote s!"{Leanto.withArticle type} (an object with a \"tag\")") with
+    `(match Leanto.Core.Json.object ts $(quote s!"{Leanto.withArticle type} (an object with a \"tag\")") with
       | .error e => .error e
       | .ok o =>
-        let t := (Leanto.Small.Json.lookup "tag" o).getD []
-        let s := (Leanto.Small.Json.string? t).getD ""
+        let t := (Leanto.Core.Json.lookup "tag" o).getD []
+        let s := (Leanto.Core.Json.string? t).getD ""
         $out)
 
 /-- `Leanto.EncodeJson`, as `deriving` it gives, with the text between the values written out. -/
@@ -453,16 +453,16 @@ def handler (names : Array Name) : CommandElabM Bool := do
   for n in names do
     let cmds ← liftTermElabM do
       let some (.inductInfo iv) := (← getEnv).find? n | throwError "{n} is not an inductive type"
-      if iv.isRec || iv.all.length > 1 then throwError "Leanto.Small.FromJson: {n} is a recursive type"
+      if iv.isRec || iv.all.length > 1 then throwError "Leanto.Core.FromJson: {n} is a recursive type"
       let args ← Deriving.mkInductArgNames iv
       let binders := (← Deriving.mkImplicitBinders args) ++ (← Deriving.mkInstImplicitBinders ``FromJson iv args)
       let type ← Deriving.mkInductiveApp iv args
       let f := mkIdent (`_root_ ++ n ++ `readJson)
-      return #[← `(def $f:ident $binders:bracketedBinder* (ts : List String) : Except Leanto.Small.Json.JsonError $type := $(← mkBody iv)),
-        ← `(instance $(mkIdent (`_root_ ++ n ++ `instFromJson)):ident $binders:bracketedBinder* : Leanto.Small.FromJson $type := ⟨$(mkIdent (n ++ `readJson)), false⟩)]
+      return #[← `(def $f:ident $binders:bracketedBinder* (ts : List String) : Except Leanto.Core.Json.JsonError $type := $(← mkBody iv)),
+        ← `(instance $(mkIdent (`_root_ ++ n ++ `instFromJson)):ident $binders:bracketedBinder* : Leanto.Core.FromJson $type := ⟨$(mkIdent (n ++ `readJson)), false⟩)]
     for c in cmds do elabCommand c
   return true
 initialize registerDerivingHandler ``FromJson handler
 end Deriving
 end Json
-end Leanto.Small
+end Leanto.Core

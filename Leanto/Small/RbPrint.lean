@@ -17,7 +17,7 @@ A Ruby method has one scope, so a variable that a block declares gets a name tha
 in scope there has. Types are tracked as for Go, to know which class an object is of.
 -/
 namespace Leanto.Small.Rb
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 open Leanto.Small.Go (Data Kind P tyOf try? freeName cap uncap camel labelOf arrOf paren)
 
 /-! ## Names -/

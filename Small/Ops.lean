@@ -1,6 +1,7 @@
 import Leanto.Small.Translate
 /-! Every operation, reached from ordinary Lean, translated and proved. -/
 namespace Leanto.Small.Test
+open Leanto.Core
 def nats (a b : Nat) : Nat × Nat × Nat × Nat × Nat × Bool × Bool × Bool :=
   (a + b, a - b, a * b, a / b, a % b, decide (a < b), decide (a ≤ b), a == b)
 def ints (a b : Int) : Int × Int × Int × Int × Int × Bool × Bool × Bool :=

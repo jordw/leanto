@@ -15,7 +15,7 @@ Go that does what the tree means:
 Go needs to know types where JavaScript does not, so the printer works them out as it goes.
 -/
 namespace Leanto.Small.Go
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 
 /-! ## Names -/
 

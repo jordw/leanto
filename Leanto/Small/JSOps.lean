@@ -5,7 +5,7 @@ set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-! Each operation's JavaScript gives what the operation gives. -/
 namespace Leanto.Small.ToJS
-open Leanto.Small Correctness.Runtime
+open Leanto.Small Leanto.Core Correctness.Runtime
 attribute [local instance] jsLang
 
 variable {D : Types}

@@ -17,7 +17,7 @@ Python that does what the tree means:
 A function has one scope: each of its variables has a name of its own.
 -/
 namespace Leanto.Small.Py
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 open Leanto.Small.Go (Data Kind P freeName cap uncap camel labelOf arrOf paren)
 open Leanto.Small.Rb (snake constant held unknown typeOf called lines distinct)
 

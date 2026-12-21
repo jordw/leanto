@@ -15,7 +15,7 @@ Proved (no `sorry`, no `native_decide`; core Lean only):
   induction over the explorer's step, `init_wf`, `apply_wf`), and for a
   well-formed `s`, `toExplore (ofExplore s) == s` under the explorer's
   own `BEq` (the nodes via `peerMap_mapOfPeers`, on top of the
-  lookup-after-insert lemmas for `Leanto.Map` in `Leanto/Small/Lib.lean`);
+  lookup-after-insert lemmas for `Leanto.Map` in `Leanto/Core/Lib.lean`);
 * (a) `ofExplore_congr`: `s == t → ofExplore s l = ofExplore t l` for
   states with duplicate-free `sent` and `elections` (uses that
   `packetKey` is injective, `packetKey_inj`, so sorting by it and
@@ -1400,7 +1400,7 @@ theorem nodes_beq_rebuilt (s : State) (h : WF s) :
     show ((s.nodes.toList.map cnodeOf).map nodeOfC) == s.nodes.toList
     rw [List.map_map]
     exact list_beq_map_rebuilt s.nodes.toList (fun n hn => peers_nodup_of_wf h hn)
-  rwa [← Leanto.Small.AsOp.arrEq] at h1
+  rwa [← Leanto.Core.AsOp.arrEq] at h1
 
 theorem foldl_nodeHash_map_rebuilt : ∀ (l : List Node) (k : Nat),
     (∀ n ∈ l, n.peers.Nodup) →
@@ -1465,7 +1465,7 @@ theorem cnodeOf_eq_of_node_beq {a b : Node} (h : (a == b) = true) : cnodeOf a = 
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hid, hterm⟩, hvoted⟩, hlog⟩, hrole⟩, hcommit⟩, hleader⟩, hheard⟩,
     hvotes⟩, hpeers⟩, hnext⟩, hmatch⟩ := h2
   have hlog' : a.log = b.log := by
-    have hlog2 : a.log.toList = b.log.toList := beq_iff_eq.1 (by rw [← Leanto.Small.AsOp.arrEq]; exact hlog)
+    have hlog2 : a.log.toList = b.log.toList := beq_iff_eq.1 (by rw [← Leanto.Core.AsOp.arrEq]; exact hlog)
     have this := hlog2
     exact Array.toList_inj.1 this
   simp only [cnodeOf, beq_iff_eq.1 hid, beq_iff_eq.1 hterm, beq_iff_eq.1 hvoted, hlog',
@@ -1501,7 +1501,7 @@ theorem ofExplore_congr (s t : State) (hs : s.sent.Nodup) (ht : t.sent.Nodup)
     canonElections_eq_of_mem_iff hmem2
   have hnodesMap : s.nodes.toList.map cnodeOf = t.nodes.toList.map cnodeOf := by
     have h2 : (s.nodes.toList == t.nodes.toList) = true := by
-      rw [← Leanto.Small.AsOp.arrEq]; exact hnodes
+      rw [← Leanto.Core.AsOp.arrEq]; exact hnodes
     exact map_cnodeOf_eq_of_beq h2
   simp only [ofExplore, hc1, hc2, hnodesMap, htimeouts, hheartbeats, hrequests, hrestarts]
 

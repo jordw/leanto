@@ -19,7 +19,7 @@ is written is only a matter of what the Rust compiler accepts and of speed:
 * what is inside another value is borrowed, and copied where it has to be owned.
 -/
 namespace Leanto.Small.Rust
-open Lean Meta Leanto.Small Leanto.Small.ToJS
+open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
 open Leanto.Small.Go (Data Kind Fact freeName cap uncap camel labelOf arrOf paren pathKey says)
 open Leanto.Small.Rb (snake held unknown typeOf called distinct)
 

@@ -1,5 +1,5 @@
 import Leanto.Workflow
-import Leanto.Small.Strings
+import Leanto.Core.Strings
 
 /-!
 # A run of a workflow, with its trace
@@ -9,6 +9,7 @@ response. `text` is the run in the format that `leanto replay` reads: the JSON o
 (`text_eq`). `gen` writes the three functions for each `@[leanto]` workflow `w`: `wStart`, `wNext`, `wTrace`.
 -/
 namespace Leanto.Small
+open Leanto.Core
 open Leanto
 
 /-- A run of a workflow so far: perform `step.request`, unless `step` is `done`. -/

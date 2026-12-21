@@ -1,4 +1,5 @@
-import Leanto.Small.Json
+import Leanto.Core.Json
+open Leanto.Core
 /-! The JSON that `gen` writes is that of `deriving Leanto.EncodeJson`, and `FromJson` reads it back. -/
 namespace Leanto.Small.JsonTest
 open Leanto.Small

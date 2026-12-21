@@ -5,7 +5,7 @@ set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-! How values are held: building one, reading a field, and telling constructors apart. -/
 namespace Leanto.Small.ToJS
-open Leanto.Small
+open Leanto.Small Leanto.Core
 variable [Lang] [JHost]
 
 /-- A language whose operations give what the core's do, on values as it holds them. -/

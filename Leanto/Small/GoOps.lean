@@ -13,7 +13,7 @@ Every value is held in one way, so that Go's `==` compares them. `goOK`: each op
 the core's gives.
 -/
 namespace Leanto.Small.Go
-open Leanto.Small RuntimeGo
+open Leanto.Small Leanto.Core RuntimeGo
 
 /-! ## The operations -/
 

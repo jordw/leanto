@@ -1,4 +1,4 @@
-import Leanto.Small.Lib
+import Leanto.Core.Lib
 import Leanto.ImplProofs
 import Leanto.Runtime.TSStringSplit
 set_option linter.deprecated false
@@ -12,7 +12,7 @@ set_option linter.unusedSectionVars false
 `s.toList`: nothing here is an operation. Each equation states that the loop is Lean's own function, for every
 string. A `String.Slice` is its contents: a slice is only ever read through `copy`, so it needs no value of its own.
 -/
-namespace Leanto.Small.Str
+namespace Leanto.Core.Str
 open String Leanto.Impl Leanto.Impl.Proofs
 
 /-! ## The loops -/
@@ -365,4 +365,4 @@ def table : List (Lean.Name × Option Lean.Name × Lean.Name) :=
     (``Slice.toString, [``toString_]), (``String.map, [``map_]), (``String.push, [``push_]), (``String.mk, [``mk_]), (``String.singleton, [``singleton_]),
     (``String.foldl, [``foldl_]), (``Slice.foldl, [``foldlS]), (``Int.repr, [``intRepr])] : List (Lean.Name × List Lean.Name)).flatMap
     fun (f, ts) => ts.map fun t => (f, none, t)
-end Leanto.Small.Str
+end Leanto.Core.Str

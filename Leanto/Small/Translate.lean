@@ -1,7 +1,7 @@
 import Lean
 import Leanto.Attr
-import Leanto.Small.Strings
-import Leanto.Small.Kernel
+import Leanto.Core.Strings
+import Leanto.Core.Kernel
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -16,6 +16,7 @@ code; `prove` walks code and term together, one rule per form. Neither is
 trusted: the kernel checks the theorem.
 -/
 namespace Leanto.Small
+open Leanto.Core
 /-- Progress, to the file that `SMALL_TIME` names: Lean holds a command's own output until it ends. -/
 def smallLog (s : String) : IO Unit := do
   let some f ← IO.getEnv "SMALL_TIME" | return
@@ -303,7 +304,7 @@ def holdsFunctions (t : Expr) : MetaM Bool := do
     return !ds.isEmpty && (← ds.allM fun y => return (← whnf (← inferType y)).isForall)
 
 def primAt (op : Op) (as : List Expr) (inst : Option Expr) : View :=
-  .prim op as (mkAppN (mkConst (`Leanto.Small.Op ++ (opName op ++ "_ok").toName)) (as.toArray ++ inst.toArray))
+  .prim op as (mkAppN (mkConst (`Leanto.Core.Op ++ (opName op ++ "_ok").toName)) (as.toArray ++ inst.toArray))
 
 /-- Array operations: their rules take the element type and its encoding too. -/
 def arrOp? (c : Name) (args : Array Expr) : MetaM (Option View) := do
@@ -768,7 +769,7 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
   let lower (t : String) : String := match t.toList with | c :: cs => String.ofList (c.toLower :: cs) | [] => t
   let base := match f, outer with
     -- library code is named after the function that uses it
-    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Leanto.Small.Loop then s!"{o}_{clean n.toName}" else own env lower f
+    | .str _ n, o :: _ => if f.getRoot ∈ [`List, `Array, `Option, `Nat] || f.getPrefix == `Leanto.Core.Loop then s!"{o}_{clean n.toName}" else own env lower f
     | _, _ => own env lower f
   -- a specialisation's copy is named for the known function it was specialised
   -- to (`applyTwice_inc`, `applyTwice_addK_5`): the `_` keeps one name from
@@ -782,7 +783,7 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
 
 def mkEnc (e : Expr) : MetaM Expr := do
   let t := noId (← inferType e)
-  mkAppOptM ``Leanto.Small.enc #[some t, none, some e]
+  mkAppOptM ``Leanto.Core.enc #[some t, none, some e]
 
 /-- The encoding of a structure or a non-recursive inductive, at given type arguments. -/
 def encInstance (T : Expr) : MetaM Unit := do
@@ -1108,7 +1109,7 @@ partial def tryFoldr (f : Name) (eqn0 : Name) (all caps ys : Array Expr) (result
       let hn ← mkLambdaFVars #[pF] h1
       let hc ← mkLambdaFVars #[xF2, xsF2, pF] h2
       return (hn, hc)
-    let key ← mkAppM ``Leanto.Small.Loop.foldr_of_eq #[gHat, bHat, fHat, hnil, hcons]
+    let key ← mkAppM ``Leanto.Core.Loop.foldr_of_eq #[gHat, bHat, fHat, hnil, hcons]
     let eqnNew ← mkLambdaFVars (caps ++ ys) (mkAppN key #[all[li]!, packVal])
     let rhsNew ← withLocalDeclD `x elemTy fun xF2 => withLocalDeclD `acc resultTy fun accF => do
       let stepLam ← mkLambdaFVars #[xF2, accF] (mkAppN gHat #[xF2, packVal, accF])
@@ -1282,8 +1283,8 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     -- is the value's depth, not a list length.)
     -- library/test code is exempt (its recursion is trusted and
     -- bounded by construction); user modules are checked
-    let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Small.Loop",
-      "Leanto.Small.AsOp", "Leanto.Small.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
+    let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Core.Loop",
+      "Leanto.Core.AsOp", "Leanto.Core.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
     if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
@@ -1380,11 +1381,11 @@ def smaller (t : Expr) : MetaM Expr := do
     if pf.hasSorry then throwError "not shown smaller:{indentExpr t}"
     return pf
 
-partial def E.dbg : E → String
-  | .var x => x | .lit _ => "lit" | .let_ x a b => s!"(let {x} := {a.dbg}; {b.dbg})"
-  | .con t i es => s!"(con {t}.{i} {es.map E.dbg})" | .field _ i e => s!"(field {i} {e.dbg})"
-  | .call f es => s!"(call {f} {es.map E.dbg})" | .prim o es => s!"(prim {opName o} {es.map E.dbg})"
-  | .case _ s arms => s!"(case {s.dbg} {arms.map fun a => a.2.dbg})" | .host f es => s!"(host {f.dbg} {es.map E.dbg})"
+partial def dbgE : E → String
+  | .var x => x | .lit _ => "lit" | .let_ x a b => s!"(let {x} := {dbgE a}; {dbgE b})"
+  | .con t i es => s!"(con {t}.{i} {es.map dbgE})" | .field _ i e => s!"(field {i} {dbgE e})"
+  | .call f es => s!"(call {f} {es.map dbgE})" | .prim o es => s!"(prim {opName o} {es.map dbgE})"
+  | .case _ s arms => s!"(case {dbgE s} {arms.map fun a => dbgE a.2})" | .host f es => s!"(host {dbgE f} {es.map dbgE})"
 
 mutual
 /-- A proof of `Ev P ρ ⌜t⌝ (enc e)`. -/
@@ -1503,7 +1504,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
   | _, _ =>
     let tt := match t with | .var x => s!"var {x}" | .lit _ => "lit" | .let_ .. => "let" | .con .. => "con" | .field .. => "field" | .call f _ => s!"call {f}" | .prim .. => "prim" | .case .. => "case" | .host .. => "host"
     let vt := match v with | .nat _ => "nat" | .str _ => "str" | .int _ => "int" | .let_ .. => "let" | .ctor .. => "ctor" | .prim .. => "prim" | .ite .. => "ite" | .dite .. => "dite" | .cases .. => "cases" | .proj .. => "proj" | .call f _ => s!"call {f}" | .host .. => "host"
-    throwError "the code ({tt}: {t.dbg}) and the term ({vt}) differ at{indentExpr e}"
+    throwError "the code ({tt}: {dbgE t}) and the term ({vt}) differ at{indentExpr e}"
 
 partial def proveCond (c : PCtx) (ρ : Expr) (s : E) (p inst : Expr) : MetaM Expr := do
   if let some (_, b, tt) := p.eq? then

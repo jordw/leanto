@@ -1,4 +1,4 @@
-import Leanto.Small.JsonText
+import Leanto.Core.JsonText
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -10,7 +10,7 @@ A first-order language with a big-step meaning. No function values, no
 assignment, no loops. `Ev P ρ e v`: in program `P` and environment `ρ`, `e`
 evaluates (and so terminates) to `v`.
 -/
-namespace Leanto.Small
+namespace Leanto.Core
 noncomputable section
 
 /-- A value: a number, a string, or a constructor by its index. -/
@@ -353,4 +353,4 @@ theorem Ev.eqTrue [Oracle] {P ρ t} {b : Bool} [Decidable (b = true)] (h : Ev P 
   rw [this]; exact h
 
 end
-end Leanto.Small
+end Leanto.Core

@@ -3,10 +3,10 @@ import Leanto.Json
 # The parts of JSON that each language does with its own string functions
 
 `tokens` cuts JSON text into pieces, and `Leanto.EncodeJson.str` writes a string in quotes. They are
-operations of the core (Leanto/Small/Core.lean): what they do is this Lean, and that each language's own
+operations of the core (Leanto/Core/Core.lean): what they do is this Lean, and that each language's own
 does the same is tested (Small/Vectors.lean).
 -/
-namespace Leanto.Small.Json
+namespace Leanto.Core.Json
 
 def isSpace (c : Char) : Bool := c = ' ' || c = '\n' || c = '\r' || c = '\t'
 def isPunct (c : Char) : Bool := c = ',' || c = ':' || c = '{' || c = '}' || c = '[' || c = ']'
@@ -69,4 +69,4 @@ def tokens (text : String) : List String :=
   | some (.word rev, out) => (String.ofList rev.reverse :: out).reverse
   | _ => ["!"]
 
-end Leanto.Small.Json
+end Leanto.Core.Json

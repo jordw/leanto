@@ -12,7 +12,7 @@ which has no limit; `Leanto/Runtime/Python.lean` has the functions of rt.py that
 compare by their characters. `pyOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Py
-open Leanto.Small Correctness.Runtime.Python
+open Leanto.Small Leanto.Core Correctness.Runtime.Python
 
 /-! ## The operations -/
 

@@ -7,7 +7,7 @@ in Leanto/Small/ToJSProof.lean, once, for every program. `ex` writes a term as o
 `st` writes it as statements. `σ` says what JavaScript reads each core variable, and its type.
 -/
 namespace Leanto.Small.ToJS
-open Leanto.Small
+open Leanto.Small Leanto.Core
 
 abbrev Sub := List (String × (JE × Ty))
 /-- Each function's parameter types and result type. -/

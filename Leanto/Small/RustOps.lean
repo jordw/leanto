@@ -14,7 +14,7 @@ Rust's `==` compares them. Rust compares strings by their UTF-8 bytes, which is 
 characters. `rustOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Rust
-open Leanto.Small Correctness.Runtime.Rust
+open Leanto.Small Leanto.Core Correctness.Runtime.Rust
 open Correctness.Runtime.RustStd (charOfNat charOfNat_correct)
 
 /-! ## The operations -/
