@@ -77,14 +77,35 @@ def reduceTy (t : Expr) : M Expr := do whnfR (← instantiateMVars t)
 /-- `e` as one line of Lean. -/
 def ppS (e : Expr) : M String := do
   let f ← ppExpr e
-  let s := (f.pretty 100000).replace "\n" " "
+  -- a line break and the indentation after it become one space, but only
+  -- outside string and character literals: `"a  b"` keeps both spaces
+  let cs := (f.pretty 100000).toList.toArray
   let mut out := ""
-  let mut prevSpace := false
-  for c in s.toList do
-    if c == ' ' then
-      unless prevSpace do out := out.push c
-      prevSpace := true
-    else out := out.push c; prevSpace := false
+  let mut i := 0
+  let mut inStr := false
+  while i < cs.size do
+    let c := cs[i]!
+    if inStr then
+      out := out.push c
+      if c == '\\' && i + 1 < cs.size then out := out.push cs[i+1]!; i := i + 2; continue
+      if c == '"' then inStr := false
+      i := i + 1
+    else if c == '"' then
+      inStr := true; out := out.push c; i := i + 1
+    else if c == '\'' && (i == 0 || [' ', '(', '[', '{', ',', '⟨'].contains cs[i-1]!) then
+      -- a character literal: 'x' or '\x...' up to its closing quote
+      out := out.push c; i := i + 1
+      while i < cs.size do
+        let d := cs[i]!
+        out := out.push d; i := i + 1
+        if d == '\\' && i < cs.size then out := out.push cs[i]!; i := i + 1
+        else if d == '\'' then break
+    else if c == '\n' then
+      i := i + 1
+      while i < cs.size && cs[i]! == ' ' do i := i + 1
+      unless out.endsWith " " do out := out.push ' '
+    else
+      out := out.push c; i := i + 1
   return out.trimAscii.toString
 
 def userName (n : Name) : String :=

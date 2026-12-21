@@ -122,9 +122,14 @@ structure Doc where
   flat : String
   atomic : Bool
   lines : Array (Nat × String)
+  /-- Whether `flat` begins with the renderer's own English (which may be
+  capitalised at the start of a sentence) rather than with a term, whose
+  identifiers must keep their case: `price` and `Price` are different. -/
+  ownLead : Bool := true
   deriving Inhabited
 
-def Doc.atom (s : String) : Doc := { flat := s, atomic := true, lines := #[(0, s)] }
+/-- A term, or a statement that begins with one: never capitalised. -/
+def Doc.atom (s : String) : Doc := { flat := s, atomic := true, lines := #[(0, s)], ownLead := false }
 
 def Doc.wrap (d : Doc) : String := if d.atomic then d.flat else s!"({d.flat})"
 
@@ -218,7 +223,7 @@ partial def conv : Form → Doc
         #[(0, "then")] ++ indentBy 1 db.best }
   | .iff a b =>
     let da := conv a; let db := conv b
-    { flat := s!"{da.wrap} if and only if {db.wrap}", atomic := false,
+    { flat := s!"{da.wrap} if and only if {db.wrap}", atomic := false, ownLead := !da.atomic || da.ownLead,
       lines := #[(0, "Each of these holds exactly when the other does (if and only if):")] ++ items #[da, db] }
   | f@(.and ..) =>
     let ds := (andList f).map conv
@@ -232,6 +237,7 @@ partial def conv : Form → Doc
     let ds := (orList f).map conv
     if ds.size == 2 then
       { flat := s!"{ds[0]!.wrap} or {ds[1]!.wrap}, or both", atomic := false,
+        ownLead := !ds[0]!.atomic || ds[0]!.ownLead,
         lines := #[(0, "At least one of the following holds (possibly both):")] ++ items ds }
     else
       { flat := "at least one of the following holds: " ++ "; ".intercalate (numbered ds),
@@ -246,7 +252,8 @@ spaces per level). -/
 def english (f : Form) : Array String :=
   let d := conv f
   let ls := d.best
-  let ls := if d.flat.length ≤ lineWidth then #[(0, capitalize d.flat ++ ".")]
+  -- only the renderer's own first word is capitalised: an identifier keeps its case
+  let ls := if d.flat.length ≤ lineWidth then #[(0, (if d.ownLead then capitalize d.flat else d.flat) ++ ".")]
     else ls.mapIdx fun i (n, t) => (n, if i == 0 then t else t)
   ls.map fun (n, t) => "".pushn ' ' (2 * n) ++ t
 

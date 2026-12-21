@@ -133,6 +133,15 @@ namespace Spec
 @[leanto_unproved] def charIn : Prop := ∀ s : String, ',' ∈ s.toList → s.length > 0
 @[leanto_unproved] def pairEq : Prop := ∀ a b : Nat, (a, b) = (b, a)
 
+/-! Identifiers keep their case at the start of a sentence (`price` and
+`Price` differ), and a literal kept as Lean keeps its exact spaces. -/
+def price : Nat := 1
+def Price : Nat := 2
+@[leanto_unproved] def lowerName : Prop := price = 1
+@[leanto_unproved] def upperName : Prop := Price = 1
+@[leanto_unproved] def spacedStr : Prop := ∀ s : String, (if s = "a  b" then 1 else 0) = 1
+@[leanto_unproved] def spacedStr1 : Prop := ∀ s : String, (if s = "a b" then 1 else 0) = 1
+
 /-! A spec defined through another. -/
 @[leanto_unproved] def viaSpec : Prop := leDir ∧ ¬ ltDir
 

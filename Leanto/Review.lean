@@ -96,7 +96,7 @@ def totals (es : Array Entry) : Totals :=
 
 def legend : String :=
   "Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. \
-   The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; \
+   The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; \
    ⟦Lean: …⟧ is Lean the renderer did not read, kept in place."
 
 def Totals.line (t : Totals) : String :=
@@ -139,7 +139,7 @@ def renderMarkdown (es : Array Entry) : String := Id.run do
     if !e.doc.isEmpty then out := out ++ s!"- Author's comment (written by a person, not checked): {e.doc}\n"
     for n in e.notes do out := out ++ s!"- Note: {n}\n"
     out := out ++ "\nEnglish (generated from the Lean below):\n\n```text\n" ++ indent 0 e.english ++ "```\n"
-    out := out ++ "\nLean (what was proved):\n\n```lean\n" ++ e.lean ++ "\n```\n"
+    out := out ++ "\nLean specification:\n\n```lean\n" ++ e.lean ++ "\n```\n"
   return out
 
 def entryJson (e : Entry) : Json :=
