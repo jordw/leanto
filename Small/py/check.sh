@@ -5,10 +5,10 @@ cd "$(dirname "$0")/../.."
 # (in the dev image: tests/lanes/<lane>.sh, or bin/dev bash Small/py/check.sh)
 dev() { (cd dev && "$@"); }
 out=.lake/py-new; mkdir -p $out/gen
-cp Leanto/Small/py/rt.py $out/gen/; touch $out/gen/__init__.py; cp Small/config/pyrightconfig.json $out/
+cp Leanto/Backend/Python/rt.py $out/gen/; touch $out/gen/__init__.py; cp Small/config/pyrightconfig.json $out/
 if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/Small/ShowPy.{trace,olean}  # so that it writes its files again
-  dev lake build Proofs Leanto.Small.PyOps Small.ShowPy > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
+  dev lake build Proofs Leanto.Backend.Python.PyOps Small.ShowPy > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
 bash -c "cd $out && mypy --strict --cache-dir ../mypy-small gen && pyright"
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../Small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }

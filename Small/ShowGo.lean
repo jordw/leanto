@@ -1,4 +1,4 @@
-import Leanto.Small.GoPrint
+import Leanto.Backend.Go.GoPrint
 import Small.Ops
 import Small.Fixtures.Lists
 import Small.Fixtures.Unions

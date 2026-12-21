@@ -1,4 +1,4 @@
-import Leanto.Small.RustPrint
+import Leanto.Backend.Rust.RustPrint
 import Small.Ops
 import Small.Fixtures.Lists
 import Small.Fixtures.Unions

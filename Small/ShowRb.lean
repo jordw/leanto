@@ -1,4 +1,4 @@
-import Leanto.Small.RbSig
+import Leanto.Backend.Ruby.RbSig
 import Small.Ops
 import Small.Fixtures.Lists
 import Small.Fixtures.Unions

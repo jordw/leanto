@@ -1,13 +1,13 @@
 import Leanto.Core.Core
-import Leanto.Runtime.TS
-import Leanto.Runtime.TSString
-import Leanto.Runtime.Go
-import Leanto.Runtime.Rust
+import Leanto.Backend.TypeScript.TS
+import Leanto.Backend.TypeScript.TSString
+import Leanto.Backend.Go.Go
+import Leanto.Backend.Rust.Rust
 /-!
 # The JavaScript that generated code uses, and its meaning
 
 Trusted: that a JavaScript engine does what `JEv` says for these forms (each is one ECMAScript
-expression or statement), and that `Leanto/Small/TSPrint.lean` writes each form as that JavaScript.
+expression or statement), and that `Leanto/Backend/TypeScript/TSPrint.lean` writes each form as that JavaScript.
 Generated code never changes an object or an array, so a value here has no identity.
 -/
 namespace Leanto.Verification
@@ -159,7 +159,7 @@ abbrev JEnv := List (String × J)
 
 /-! ## What the operations do
 
-Each is what `opText` (Leanto/Small/TSPrint.lean) writes. Functions of rt.ts are transcribed here line by
+Each is what `opText` (Leanto/Backend/TypeScript/TSPrint.lean) writes. Functions of rt.ts are transcribed here line by
 line, or are the transcriptions `Correctness/Runtime` already has. -/
 
 open Correctness.Runtime in

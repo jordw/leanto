@@ -1,7 +1,7 @@
 import Lean.Data.Json
 import Leanto.Host
-import Leanto.Backend.RubyConsts
-import Leanto.Backend.GoPaths
+import Leanto.Backend.Ruby.RubyConsts
+import Leanto.Backend.Go.GoPaths
 import Leanto.ModelFiles
 
 /-!

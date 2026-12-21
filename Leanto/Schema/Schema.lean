@@ -1,9 +1,9 @@
-import Leanto.Small.TSPrint
-import Leanto.Small.GoPrint
-import Leanto.Small.RbPrint
-import Leanto.Small.PyPrint
-import Leanto.Small.JavaPrint
-import Leanto.Small.RustPrint
+import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.Go.GoPrint
+import Leanto.Backend.Ruby.RbPrint
+import Leanto.Backend.Python.PyPrint
+import Leanto.Backend.Java.JavaPrint
+import Leanto.Backend.Rust.RustPrint
 
 /-!
 # `--emit-schema`: the generated public interface as JSON
@@ -22,7 +22,7 @@ use), and the function names are the lists the printers return from
 `moduleText` — the schema never re-derives a name the printer chose alone.
 -/
 namespace Leanto.Schema
-open Lean Meta Leanto.Small Leanto.Frontend Leanto.Core
+open Lean Meta Leanto.Backend Leanto.Frontend Leanto.Core
 
 /-- One spec about an operation, as `leanto summary` reports it: its Lean
 name, its doc comment, and its status ("proved", "tested only", …). -/
@@ -98,9 +98,9 @@ def fieldBase (used : List String) (lean : Name) : String :=
 /-- The `names` of a user type in each generated language: the printers' type transforms. -/
 def typeNames (codes : List String) (c : Name) : Json :=
   Json.mkObj (codes.map fun code => (code, Json.str (match code with
-    | "ts" => TS.dataTypeName c
-    | "rb" => Rb.typeName c.getString!
-    | "py" => Py.typeName c.getString!
+    | "ts" => TypeScript.dataTypeName c
+    | "rb" => Ruby.typeName c.getString!
+    | "py" => Python.typeName c.getString!
     | "java" => Java.typeName c.getString!
     | "go" => Go.exported c.getString!
     | _ => Rust.typeName c.getString!)))
@@ -109,8 +109,8 @@ def typeNames (codes : List String) (c : Name) : Json :=
 def fieldNames (codes : List String) (f : String) : Json :=
   Json.mkObj (codes.map fun code => (code, Json.str (match code with
     | "ts" => f
-    | "rb" => Rb.fieldName f
-    | "py" => Py.safe f
+    | "rb" => Ruby.fieldName f
+    | "py" => Python.safe f
     | "java" => Java.safe f
     | "go" => Go.exported f
     | _ => Rust.safe f)))
@@ -119,8 +119,8 @@ def fieldNames (codes : List String) (f : String) : Json :=
 def variantNames (codes : List String) (base : Name) (shapeEnum : Bool) (k : String) : Json :=
   Json.mkObj (codes.map fun code => (code, Json.str (match code with
     | "ts" => k
-    | "rb" => if shapeEnum then Rb.snake k else Rb.constant k
-    | "py" => if shapeEnum then k else Py.typeName base.getString! ++ Rb.constant k
+    | "rb" => if shapeEnum then Ruby.snake k else Ruby.constant k
+    | "py" => if shapeEnum then k else Python.typeName base.getString! ++ Ruby.constant k
     | "java" => if shapeEnum then Java.constant k else Java.ctorName (Java.typeName base.getString!) k
     | "go" => Go.exported base.getString! ++ Go.exported k
     | _ => Rust.variantName k)))
@@ -149,7 +149,7 @@ partial def closeTypes (acc : Array Name) : MetaM (Array Name) := do
         let mut a : Array Name := #[]
         for y in ys.toList.drop iv.numParams do
           let yt ← inferType y
-          unless (← isProp yt) do a ← TS.userTypes yt a
+          unless (← isProp yt) do a ← TypeScript.userTypes yt a
         return a
     return perCtor.foldl (· ++ ·) #[]
   let all := (acc ++ found.foldl (· ++ ·) #[]).toList.eraseDups.toArray.filter (!builtin ·)
@@ -390,8 +390,8 @@ def dependenciesJson (mod : Name) (roots : List Name) : MetaM Json := do
       let mut acc : Array Name := #[]
       for x in xs do
         let t ← inferType x
-        unless (← isProp t) || t.isSort do acc ← TS.userTypes t acc
-      return ← TS.userTypes res acc
+        unless (← isProp t) || t.isSort do acc ← TypeScript.userTypes t acc
+      return ← TypeScript.userTypes res acc
     for t in tys do
       match Leanto.declModel env t with
       | some m => if m != own then tyModels := m :: tyModels
@@ -414,8 +414,8 @@ def schemaJson (mod : Name) (roots : List Name) (pubs : List (String × List (St
     let mut acc : Array Name := #[]
     for x in xs do
       let t ← inferType x
-      unless (← isProp t) || t.isSort do acc ← TS.userTypes t acc
-    acc ← TS.userTypes res acc
+      unless (← isProp t) || t.isSort do acc ← TypeScript.userTypes t acc
+    acc ← TypeScript.userTypes res acc
     return acc
   let types := perRoot.foldl (fun acc a => (acc ++ a).toList.eraseDups.toArray) #[]
   let types ← closeTypes (types.filter (!builtin ·))
