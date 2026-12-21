@@ -71,6 +71,17 @@ generated tree and review the diff: codec names and the schema changed
   with 4 acceptors (59,051 reduced states) checks in about a minute, and
   Raft log replication with a heartbeat tick (74,698 states, 12,456
   reduced) in seconds (`5c1e91f02`).
+- **Specifications in English.** `leanto review <Module>...` shows each
+  spec as English derived mechanically from its elaborated Lean statement
+  (text, `--format markdown` or `json`), beside its proof status from
+  `leanto check` and a rendering status: complete, partial (what it could
+  not read stays as Lean, in place) or unsupported. Grouping, what an
+  `∃` may depend on, and Nat subtraction and division are spelled out.
+  Optional `@[leanto_vocab]` labels are validated when elaborated. The
+  English is not itself checked: the Lean statement is what was proved.
+  Of the repository's 95 specs, 80 (84%) render completely, 14 (15%)
+  partially and 1 (1%) not at all (`10afc9c7d`, `3054bc478`,
+  `115359e36`, `ebfbfd270`).
 
 ### Breaking changes — act on these
 
@@ -153,9 +164,14 @@ generated tree and review the diff: codec names and the schema changed
   and the toolchain, with a stale-object guard (`3eb64bca0`).
 - The demo site lane (`bbbb4594c`) and machine lanes `machines`, `raft`,
   `paxos` (`985c8290f`).
-- `leanto check` warns (stderr, exit unchanged) when a project module's
-  `.olean` is older than one of its imports': after a partial rebuild the
-  machines are checked as last built (`005d32809`, `fe8450ce1`).
+- A machine failure prints a readable trace (each input and state, and
+  where the invariant broke, the machine got stuck, or the run loops)
+  after the unchanged JSON (`1faf429aa`).
+- Each of `leanto check`, `models check`, `models update`, `machines
+  check`, `gen` and the `bin/logic` commands ends with a line saying what
+  it did not check; `docs/guide.md` has a table of what each builds and
+  verifies. The CI workflow `init` writes runs `leanto machines check`
+  (`0a2724c6d`).
 
 ### Changed
 
@@ -165,6 +181,12 @@ generated tree and review the diff: codec names and the schema changed
   `Leanto/Cli`, and the model checker in `Leanto/Machine/` (`import
   Leanto.Machine` is unchanged). Generated code is unchanged apart from
   path comments in the shipped runtimes (`a59ebe040`, `2c1803857`).
+- `init` prints four next steps, generation first, with a runnable
+  example per language; a successful gen prints only its summary
+  (`LEANTO_VERBOSE=1` shows each phase and file) (`4dbcfc7d7`,
+  `1384ed79a`). Model libraries in the lakefile use `globs`, so a
+  `<Model>/Machine.lean` needs no lakefile edit; `init` adds a `Machines`
+  library for `Machines/<Name>/Machine.lean` (`1cd7125f3`, `3921927f1`).
 
 ### Fixed
 
@@ -193,6 +215,14 @@ generated tree and review the diff: codec names and the schema changed
   instead of crashing the check (`49142d474`).
 - A `let` of a host call whose result is unused no longer calls the
   host: Lean drops the call too (`416592329`).
+- `leanto check`, `machines check`, `gen`, `eval`, `explore`, `models`
+  and `replay` checked the last build, not the source: a machine edited
+  without `lake build` was reported OK against its old transition. They
+  now run Lake's build of the modules they read first (about 0.1 s when
+  nothing changed), a source that does not compile fails with Lean's
+  messages, and a module no library builds is refused unless its build
+  is current (`2f053a1af`, `77bc870aa`, `490c43569`).
+- Building leanto prints none of its own warnings (`e57f80e87`).
 
 ### Coverage
 
@@ -227,7 +257,11 @@ The Lean toolchain is unchanged (v4.36.0). In order:
    without `LawfulBEq`, a symmetry reduction without a full `symAudit`,
    and a `native_decide` outside a machine certificate. Fix the Lean and
    run it again.
-6. `leanto explore` is unchanged; `@[leanto_machine]` and `leanto
+6. To check machines, rerun `init` (it turns the model library's
+   `roots` line into `globs`), or add the line `leanto machines check`
+   names. Commands now build what they read, so a separate `lake build`
+   before `leanto check` is no longer needed.
+7. `leanto explore` is unchanged; `@[leanto_machine]` and `leanto
    machines check` are new and optional.
 
 ## [0.8.1] - 2026-12-19
