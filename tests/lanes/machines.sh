@@ -42,3 +42,5 @@ step "machines: the symmetry audit compares inputs with ==, not their JSON (test
 bash tests/machine/trust/syminputs.sh
 step "machines: scoped instances are audited as the machine captured them (tests/machine/trust/scoped.sh)"
 bash tests/machine/trust/scoped.sh
+step "machines: a step under namespace Std in a project module is refused as implemented_by, trust is by module (tests/machine/trust/namespaced.sh)"
+bash tests/machine/trust/namespaced.sh
