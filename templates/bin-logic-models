@@ -9,7 +9,8 @@
 #                     do not commit its output as final — finish with gen
 #   bin/logic check   `leanto models check`: the same checks to a scratch
 #                     folder; fails if a proof is broken or a schema or the
-#                     generated code is stale
+#                     generated code is stale. It does not run machines:
+#                     `leanto machines check` in {{dir}}/ does that
 #   bin/logic eval '<expr>' [<arg.json>|-]...
 #                     prints the Lean value of <expr> (applied to the
 #                     arguments, read from JSON files; - is stdin) as JSON,

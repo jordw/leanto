@@ -1235,6 +1235,12 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         IO.eprintln s!"error: {mod}: cannot write the schema to {f}: {userError e.toString}"; return 1
     | _, _ => pure ()
     for line in proved do IO.eprintln line
+    if o.contract.checkBlocks then
+      IO.println s!"leanto gen --check: compared the contract blocks of {mod} with the committed ones; nothing was written and no machines were run"
+    else if o.contract.proofs.isEmpty then
+      IO.println s!"leanto gen: wrote the generated code for {mod}; no --proofs was given, so no specs/proofs were checked, no contract comments were written, and no machines were run (do not commit this output as final: finish with a proof-checked gen)"
+    else
+      IO.println s!"leanto gen: wrote the generated code for {mod} with contracts from --proofs {", ".intercalate o.contract.proofs} (those specs/proofs were checked); the committed generated code was not compared (leanto models check / gen --check do that) and no machines were run"
     return 0
 
 /-- The options after the targets; a language's own needs that language among `codes`. -/

@@ -815,8 +815,19 @@ unsafe def checkCmd (args : List String) : IO UInt32 := do
     if let .ok e := env0.evalConst Leanto.MachineEntry {} (Leanto.Machine.entryName d) (checkMeta := false) then
       if let some p := e.symmetryProof then proofs := proofs.push p.toName
   let (env, notes) ← importProofModules env0 mods proofs
+  let nMachines := ((Leanto.allMachineDecls env).filter fun d =>
+    mods.contains (Leanto.Specs.moduleOf env d)).size
   let (machineMods, machineCode) ← runMachines mods env notes
   let specCode ← checkSpecsIn mods env machineMods
+  -- the final line says what was and was not run: machines are run only
+  -- in the named modules, never discovered ones (`leanto machines check`)
+  let modList := ", ".intercalate (mods.toList.map toString)
+  -- on stderr: stdout is exactly the machine/spec report (the machine
+  -- tests diff it against Lean's own run of the same checks)
+  if nMachines == 0 then
+    IO.eprintln s!"leanto check: checked the specs/proofs of {modList}; no machines in those modules were run (machines in other modules, e.g. <Model>/Machine.lean under the convention, are not run here: `leanto machines check` discovers them)"
+  else
+    IO.eprintln s!"leanto check: checked the specs/proofs of {modList} and ran {nMachines} machine(s) in those modules; machines in other modules are not run here (`leanto machines check` discovers them)"
   -- a failure (1) outranks inconclusive (3); usage errors exit 2 before this
   return if machineCode == 1 || specCode == 1 then 1 else max machineCode specCode
 

@@ -349,6 +349,19 @@ printed).
 - `leanto model new <Name>` — write a model's three files and its
   lakefile entry, then update it; refuses if the folder exists.
 
+What each command builds and verifies (each ends with a line saying so):
+
+| command | builds | verifies | does not verify |
+| --- | --- | --- | --- |
+| `bin/logic check` (convention) | every model's library | Spec/Proof proofs, schema and generated code against the committed copies (to scratch) | machines |
+| `bin/logic check` (older layout) | the whole Lean project | specs in `Specs/` and `proposals/` proved, and any machines in those named modules | machines in other modules, generated code freshness |
+| `bin/logic gen` | every model's library | proofs (as `models check`), then writes code and `schema.json` | committed-vs-generated freshness (just written), machines |
+| `bin/logic gen-dev` | the rules (`<Model>.Api`) only | nothing beyond translation to the target language | proofs, specs, schemas, machines — do not commit its output as final |
+| `leanto check <Module>...` | (already built) | specs/proofs of the named modules, and the machines in them | machines elsewhere, generated code |
+| `leanto models check` | every model's library | as `bin/logic check` (convention) | machines |
+| `leanto machines check` | the discovered machine modules | the machines (routine tier by default; `--tier extended` adds extended) | specs/proofs, schemas, generated code |
+| the CI workflow `init` generates | as `bin/logic check`, plus the machine modules if any `Machine.lean` is present | proofs, schemas, machines if present, and committed generated code (regenerate and diff) | extended-tier machines |
+
 `leanto init` scaffolds this layout for a new project (existing projects
 keep theirs, and plain `leanto gen` keeps today's no-requirement
 default). In a project without `leanto.toml`, `leanto models` says how

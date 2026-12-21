@@ -317,6 +317,12 @@ def Config.checkScript (c : Config) : String :=
     s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} models check"
   else
     s!"{b} lake -d {shQuote c.dir} build && {b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} check {c.specsDir} proposals {c.proofsDir}"
+/-- `leanto machines check` through the bootstrap, for the CI workflow:
+`check` (models check) does not run machines, so CI would otherwise
+never run a machine a project added. -/
+def Config.machinesScript (c : Config) : String :=
+  let b := c.boot c.check
+  s!"{b} lake -d {shQuote c.dir} exe {c.exe} --root {shQuote c.dir} machines check"
 /-- `npm run -s logic:eval -- '<expr>' [<file.json>...]`: from the host's
 root (no `cd`, so file names are relative to it; the bootstrap pins the
 toolchain by environment). Its build output goes to stderr, so stdout
@@ -374,6 +380,7 @@ def Config.vars (c : Config) (srcLayout : Bool) : List (String × String) :=
    ("lang_name", langName c.lang), ("gen", c.gen), ("gen_dev", c.genDev), ("check", c.check), ("eval", c.eval),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
    ("specs_lib", c.specsLib), ("proofs_lib", c.proofsLib), ("specs_dir", c.specsDir), ("proofs_dir", c.proofsDir),
+   ("machines_check", c.machinesScript),
    ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang), ("toml_opts", c.tomlOpts),
    ("lang_notes", c.notes srcLayout)]
 
@@ -513,10 +520,31 @@ def lakefile (c : Config) : M Unit := do
   let hasLib (n : String) := (old.splitOn s!"[[lean_lib]]\nname = \"{n}\"").length > 1
   let libEntry (n dir : String) : List (String × String) :=
     if hasLib n then [] else [(n, s!"[[lean_lib]]\nname = \"{n}\"\nglobs = [\"{dir}.+\"]\n")]
+  -- an earlier convention run wrote the model library with exactly
+  -- `roots = ["<Name>.Api", "<Name>.Proof", "<Name>.Spec"]`: a
+  -- `<Name>/Machine.lean` added since is then no Lake target. Bring
+  -- that exact line up to the glob the current stanza writes; any
+  -- other roots line is the host's and is left alone (the commands
+  -- that need the module name the exact line to change).
+  if c.convention then
+    let rootsLine := s!"roots = [\"{c.name}.Api\", \"{c.name}.Proof\", \"{c.name}.Spec\"]"
+    if (old.splitOn rootsLine).length == 2 then
+      old := old.replace rootsLine s!"globs = [\"{c.name}.+\"]"
+      note "updated" s!"{c.dir}/lakefile.toml: the {c.name} library now uses globs = [\"{c.name}.+\"] (covers a Machine.lean beside the model)"
+  -- `Machines/<Name>/Machine.lean` (a machine combining models) is no
+  -- model's submodule: its own glob library. Declared in a new lakefile
+  -- (and when completing one) so a Machines folder created later is
+  -- covered with no lakefile edit; in an existing lakefile that covers
+  -- the model already, added only once a Machines folder is there to
+  -- cover (otherwise `leanto machines check` names the exact stanza).
+  let wantMachines := created || !hasLib c.name || (← (c.host / c.dir / "Machines").isDir)
   let wanted : List (String × String) :=
     if c.convention then
       [(c.name, Leanto.ModelFiles.lakeStanza c.name
-        [c.name ++ ".Api", c.name ++ ".Proof", c.name ++ ".Spec"])]
+        [c.name ++ ".Api", c.name ++ ".Proof", c.name ++ ".Spec"])] ++
+      (if wantMachines then
+        [("Machines", "[[lean_lib]]\nname = \"Machines\"\nglobs = [\"Machines.+\"]\n")]
+       else [])
     else
       [(c.name, s!"[[lean_lib]]\nname = \"{c.name}\"\n")] ++
       libEntry c.specsLib c.specsDir ++
@@ -535,7 +563,9 @@ def lakefile (c : Config) : M Unit := do
     | some i =>
       let l := lines[i]!
       let present := quoted l
-      let add := (wanted.map (·.1)).filter fun n => !present.contains n
+      -- the Machines library is declared, not a default target: it is
+      -- built by `leanto machines check` when a machine is present
+      let add := (wanted.map (·.1)).filter fun n => !present.contains n && !(c.convention && n == "Machines")
       if add.isEmpty || !(l.splitOn "]").length > 1 then lines
       else lines.take i ++ [s!"defaultTargets = [{", ".intercalate ((present ++ add).map fun n => s!"\"{n}\"")}]"] ++ lines.drop (i + 1)
     | none => match lines.findIdx? (·.startsWith "name = ") with
@@ -544,7 +574,7 @@ def lakefile (c : Config) : M Unit := do
   let base := "\n".intercalate lines
   if created then
     if c.convention then
-      write p (base ++ "\n" ++ (wanted.map (·.2)).foldl (· ++ ·) "")
+      write p (base ++ "\n" ++ "\n".intercalate (wanted.map (·.2)))
       note "created" rel; return
     else if c.specsLib == "Specs" && c.proofsLib == "Proofs" then
       write p (base ++ (← c.render tLibs))

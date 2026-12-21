@@ -9,7 +9,7 @@
 . tests/lanes/lib.sh
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
   bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh upgrade:upgrade.sh nested:nested.sh:
-  smoke-py:smoke-py.sh: smoke-ts:smoke-ts.sh: smoke-go:smoke-go.sh:"
+  smoke-py:smoke-py.sh: smoke-ts:smoke-ts.sh: smoke-go:smoke-go.sh: machines-discovery:machines-discovery.sh:"
 max="${LEANTO_INIT_JOBS:-4}"
 # the upgrade from the previous release builds that release and this tree in
 # fresh hosts, most of the lane's time, and what it checks moves only when

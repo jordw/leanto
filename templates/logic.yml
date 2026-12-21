@@ -1,5 +1,6 @@
 # Written by leanto init: check the models in {{dir}}/ (leanto models
-# check: every proof, schema and the generated code current).
+# check: every proof, schema and the generated code current), then run
+# the machines, if the project has any (models check does not run them).
 # No Lean setup step: {{dir}}/bootstrap.sh (called by the logic commands
 # below) finds or installs the pinned toolchain from
 # {{dir}}/lean-toolchain into $ELAN_HOME; the cache makes later runs
@@ -24,6 +25,9 @@ jobs:
           key: lake-${{ hashFiles('{{dir}}/lean-toolchain', '{{dir}}/lake-manifest.json', '{{dir}}/bootstrap.sh') }}
       - name: Check the models (proofs, schemas, generated code)
         run: {{check}}
+      - name: Run the machines, if any (models check does not run them)
+        run: |
+          if find {{dir}} -name 'Machine.lean' -not -path '*/.lake/*' | grep -q .; then {{machines_check}}; else echo "logic CI: no Machine.lean under {{dir}}: no machines checked"; fi
       - name: Regenerate {{out}}
         run: {{gen}}
       - name: Generated code matches {{dir}}/

@@ -13,7 +13,9 @@ mirrors it). Read it before changing a rule or a spec.
   by default), and commit the Lean and the regenerated output together.
   `{{check}}` (`leanto models check`) verifies the same to a scratch
   folder and fails if a proof is broken, a schema or the generated code
-  is stale, or an export is outside its model's namespace. While a proof
+  is stale, or an export is outside its model's namespace; it does not
+  run machines — `leanto machines check` in `{{dir}}/` does (routine
+  tier by default). While a proof
   is being repaired, `{{gen_dev}}` regenerates from the rules only so
   host work can continue — finish with `{{gen}}`.
 - A model's public API is its Api.lean's `@[leanto]` declarations, in

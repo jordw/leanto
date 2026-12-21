@@ -321,6 +321,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   -- name filters over the discovered modules.
   let mut mods : List String := discovered
   let mut declFilters : List String := []
+  let mut modsAreModules := true
   unless positional.isEmpty do
     let mut expanded : List String := []
     let mut okAll := true
@@ -334,10 +335,34 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
       -- above already failed): report usage below via no machines
       mods := positional
       declFilters := positional
+      modsAreModules := false
     else declFilters := positional
   if mods.isEmpty then
     IO.eprintln s!"leanto machines check: no machines discovered in {root} (want <Model>/Machine.lean or Machines/<Name>/Machine.lean)"
     return 1
+  -- Build the machine modules first (a stale or missing .olean must not
+  -- be checked as if current), naming the exact lakefile line when no
+  -- library covers a discovered module: a project initialized before
+  -- the glob stanza has `roots = [...Api, ...Proof, ...Spec]` on its
+  -- model library, under which `<Model>.Machine` is no Lake target.
+  if modsAreModules && (← (root / "lakefile.toml").pathExists) then
+    let libs ← Leanto.Cli.ModelsCmd.lakeLibs root
+    let bad := Leanto.Cli.ModelsCmd.uncovered libs mods
+    unless bad.isEmpty do
+      for mod in bad do
+        let pre := (mod.splitOn ".").headD mod
+        if libs.any (·.name == pre) then
+          IO.eprintln s!"leanto machines check: no [[lean_lib]] in {root}/lakefile.toml covers {mod}: add \"{mod}\" to the roots of [[lean_lib]] name = \"{pre}\", or replace its roots line with exactly:\nglobs = [\"{pre}.+\"]"
+        else if mod.startsWith "Machines." then
+          IO.eprintln s!"leanto machines check: no [[lean_lib]] in {root}/lakefile.toml covers {mod}: add exactly:\n[[lean_lib]]\nname = \"Machines\"\nglobs = [\"Machines.+\"]"
+        else
+          IO.eprintln s!"leanto machines check: no [[lean_lib]] in {root}/lakefile.toml covers {mod}: add exactly:\n[[lean_lib]]\nname = \"{pre}\"\nglobs = [\"{pre}.+\"]"
+      return 1
+    let (code, out, err) ← Leanto.Cli.ModelsCmd.runCmd (["lake", "build"] ++ mods) root
+    unless code == 0 do
+      Leanto.Cli.ModelsCmd.showRun out err
+      IO.eprintln s!"leanto machines check: lake build {", ".intercalate mods} failed (exit {code}); fix the build, then rerun"
+      return 1
   let modNames := mods.toArray.map String.toName
   let (sysroot, sp) ← Leanto.Host.setup (some root)
   initSearchPath sysroot sp
@@ -392,6 +417,10 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
         IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (validated by the CLI: the named theorem has type exactly `IsSymmetryOn Good canon` with standard axioms only, so the runtime audit was skipped)"
       else
         IO.println s!"symmetry: {r.job.decl}: {r.symmetry} (proved only where a theorem in the tree discharges `IsSymmetry`/`certifiedBy`; otherwise audited at run time on the visited states)"
+  if tierWanted == "extended" then
+    IO.println "leanto machines check: ran the routine and extended tiers (within each machine's stated bounds); specs/proofs, schemas and generated code were NOT checked here (`leanto models check` / `leanto check` do that)"
+  else
+    IO.println "leanto machines check: ran the routine tier only; extended-tier machines (if any) were NOT run (rerun with --tier extended to include them), and specs/proofs, schemas and generated code were NOT checked here (`leanto models check` / `leanto check` do that)"
   return if failed then 1 else if inconclusive then 3 else 0
 
 unsafe def main : List String → IO UInt32
