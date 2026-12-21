@@ -2,7 +2,7 @@
 # mutants, a host project's model; output against tests/explore/explore.txt)
 # and the assumption kit (leanto-kit); tests/host, a host Lean project
 # requiring leanto by path (build, generate TS and Ruby into tests/host/gen,
-# run them); tests/hardening: the standalone binary refuses a
+# run them); tests/machine/hardening: the standalone binary refuses a
 # lean-toolchain naming another toolchain, and never writes or removes
 # outside --out. (One lane: all of them build in tests/host.)
 . tests/lanes/lib.sh

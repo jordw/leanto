@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strings"
 
-	pricing "leanto.gen/small/fixtures/pricing"
+	pricing "leanto.gen/tests/fixtures/small/fixtures/pricing"
 	rt "leanto.gen/rt"
 )
 

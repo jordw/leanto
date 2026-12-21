@@ -59,7 +59,7 @@ echo "== fuzz: Python"
   "$scratch/cases_with_want.jsonl"
 echo "== fuzz: Ruby"
 ruby tests/fuzz/driver.rb \
-  "$PWD/$gen/pricing/rb/small/fixtures/pricing.rb" \
+  "$PWD/$gen/pricing/rb/tests/fixtures/small/fixtures/pricing.rb" \
   "$PWD/$gen/billing/rb/billing.rb" \
   "$scratch/cases_with_want.jsonl"
 echo "== fuzz: Go (Pricing and Billing, separate binaries: both gens use module leanto.gen)"

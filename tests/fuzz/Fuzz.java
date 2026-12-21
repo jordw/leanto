@@ -33,9 +33,9 @@ public class Fuzz {
       String want = f[f.length - 1];
       String got;
       switch (fn) {
-        case "basisPoints" -> got = "\"" + small.fixtures.Pricing.basisPoints(bi(f[1]), bi(f[2])) + "\"";
-        case "allocate" -> got = encList(small.fixtures.Pricing.allocate(bi(f[1]), list(f[2].isEmpty() ? new String[0] : f[2].split(","))));
-        case "instalments" -> got = encList(small.fixtures.Pricing.instalments(bi(f[1]), bi(f[2])));
+        case "basisPoints" -> got = "\"" + tests.fixtures.small.fixtures.Pricing.basisPoints(bi(f[1]), bi(f[2])) + "\"";
+        case "allocate" -> got = encList(tests.fixtures.small.fixtures.Pricing.allocate(bi(f[1]), list(f[2].isEmpty() ? new String[0] : f[2].split(","))));
+        case "instalments" -> got = encList(tests.fixtures.small.fixtures.Pricing.instalments(bi(f[1]), bi(f[2])));
         case "isLeap" -> got = Boolean.toString(Billing.isLeap(bi(f[1])));
         case "daysInMonth" -> got = "\"" + Billing.daysInMonth(bi(f[1]), bi(f[2])) + "\"";
         case "parseDigits" -> { var v = Billing.parseDigits(f[1]); got = v == null ? "null" : "\"" + v + "\""; }
