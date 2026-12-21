@@ -26,7 +26,7 @@ root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 # demo/<name>/page.html, except the index.
 PAGES = [("index", "All demos"), ("billing", "Billing app"), ("raft", "Raft"), ("paxos", "Paxos"), ("orset", "OR-Set"),
          ("flags", "Feature flags"), ("money", "Money"), ("validators", "Luhn & IBAN"),
-         ("semver", "Semver")]
+         ("semver", "Semver"), ("verification", "Verification")]
 demo = root / "demo"
 loader = (demo / "loader.js").read_text()
 bundle = (root / ".lake/demo/examples.amd.js").read_text()
@@ -100,7 +100,7 @@ for name, _ in PAGES:
     page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
     assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
-    if name == "index":
+    if name in ("index", "verification"):
         page = page.replace("/*HOME*/", (demo / "home.css").read_text() + (demo / "gallery.css").read_text())
         page = page.replace("<!--GALLERY-->", (demo / "gallery.html").read_text())
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))

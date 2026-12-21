@@ -8,14 +8,14 @@
       <path fill="var(--orange)" d="m18 31 4-8 4 8Z"/>
     </svg>leanto
   </a>
-  <nav aria-label="Main"><a href="#explore">Demos</a><a href="#review">Review</a><a href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide ↗</a><a class="git" href="https://github.com/jordw/leanto">GitHub ↗</a></nav>
+  <nav aria-label="Main"><a href="#subset">Subset</a><a href="#explore">Demos</a><a href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide ↗</a><a class="git" href="https://github.com/jordw/leanto">GitHub ↗</a></nav>
 </header>
 <main>
   <section class="hero">
     <div>
       <h1>Verified code<br>generation <em>from Lean</em></h1>
       <p>leanto compiles Lean to TypeScript, Rust, Python, Ruby, Java and Go. For each exported function, leanto proves that the translated function returns the same result as the Lean original under its model of the target language.</p>
-      <div class="actions"><a class="solid" href="#quota">Replay a bug <span>↓</span></a><a href="#start">Get started →</a></div>
+      <div class="actions"><a class="solid" href="#compiler">How it works <span>↓</span></a><a href="#start">Get started →</a></div>
     </div>
     <section id="code" class="code" aria-label="Cart subtotal in Lean and six target languages">
       <div class="row"><span class="tag">Lean</span><a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Cart.lean ↗</a></div>
@@ -25,91 +25,59 @@
     </section>
   </section>
 
-  <section class="lesson" id="quota">
+  <section class="lesson" id="compiler">
     <div class="intro">
-      <div class="eyebrow">01 &nbsp; / &nbsp; Model checking</div>
-      <h2>Exceeding a five-credit limit</h2>
-      <p>Each request costs two credits. The server accepts three requests and charges six credits against a limit of five. Select “Fixed” to see where the server refuses the request.</p>
-      <details><summary>Compare the two functions</summary>
-        <pre>/*SRC:tests/fixtures/machine/MachineHumanTrace.lean::^@\[leanto\] def quotaStep::some \(s \+ 2\)*/</pre>
-        <pre>/*SRC:demo/Quota.lean::^def guardedStep::then some next else none*/</pre>
-        <p>The original always adds two. The fix checks whether the next request would put you over the limit before charging you.</p>
-      </details>
+      <div class="eyebrow">01 &nbsp; / &nbsp; Compilation</div>
+      <h2>From Lean to a module you can import</h2>
+      <p>Mark the functions and types your application uses with <code>@[leanto]</code>. The compiler follows the calls from each exported function and translates the helpers it needs.</p>
+      <p>For the cart above, a TypeScript caller passes an array of line items. The generated module handles the conversion to a Lean list and uses <code>bigint</code> for the subtotal so the arithmetic keeps Lean’s precision.</p>
+      <a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Read the cart example ↗</a>
     </div>
-    <div class="lab">
-      <div class="row"><span class="tag">Credits used · limit 5</span>
-        <div class="toggle"><button id="broken" aria-pressed="true">Original</button><button id="fixed" aria-pressed="false">Fixed</button></div>
-      </div>
-      <input type="hidden" id="trace" value="<!--STEPS-->">
-      <div id="trail" aria-label="Replay steps"></div>
-      <div class="row verdict"><strong id="status" aria-live="polite"></strong>
-        <div class="controls"><button id="back" aria-label="Previous request">←</button><button id="next">Replay ↺</button></div>
-      </div>
-      <details><summary>How leanto found this bug</summary>
-        <p>The checker started at zero credits used and found the shortest sequence that exceeded five. This page replays that sequence against both versions. Lean checked them at build time. The model only covers two-credit requests.</p>
-        <pre><!--GUARD--></pre>
-        <a href="https://github.com/jordw/leanto/blob/main/demo/Quota.lean">Read the replay source ↗</a>
-      </details>
-    </div>
+    <ol class="stages">
+      <li><h3>Lean definitions</h3><p>Lake builds the project. leanto reads the definitions after Lean has resolved names, types and implicit arguments.</p></li>
+      <li><h3>Core language</h3><p>The frontend translates those definitions into a small language shared by all six backends. Its evaluation rules are defined in Lean.</p></li>
+      <li><h3>Target language</h3><p>The backend can turn the cart’s <code>foldl</code> into a loop. It writes the source and a small runtime next to it. The application runs without Lean.</p></li>
+    </ol>
   </section>
 
-  <section class="lesson" id="review">
+  <section class="lesson" id="trust">
     <div class="intro">
-      <div class="eyebrow">02 &nbsp; / &nbsp; Specification review</div>
-      <h2>Expanding a rollout</h2>
-      <p>Raise the rollout from 35% to 50%. More dots turn green, but none of the green ones turn gray. Everyone who had the feature keeps it.</p>
-      <div class="row"><label for="pct">Rollout</label><output id="rate" for="pct"></output></div>
-      <input id="pct" type="range" min="0" max="100" value="35">
-      <div id="users" aria-hidden="true"></div>
-      <p id="count"></p>
-      <p>Each dot represents a user. The slider runs the generated TypeScript for this sample. The proof covers every user ID.</p>
-      <a href="flags.html">Try your own user ID →</a>
+      <div class="eyebrow">02 &nbsp; / &nbsp; Verification</div>
+      <h2>What the compiler proves</h2>
+      <p>For every exported function, leanto builds a proof in two parts. For valid inputs, the core program computes the same result as the Lean definition. A model of the target program then computes the same result as the core program.</p>
+      <p>Lean’s kernel checks both parts. If the proof fails, generation stops.</p>
+      <p>The proof ends at the target model. To check the printers and runtimes, the conformance tests run the emitted code in all six languages and compare the results with Lean’s.</p>
+      <a href="https://github.com/jordw/leanto/tree/main/Leanto/Verification">Translation proofs ↗</a>
     </div>
     <div class="lab">
-      <div class="row"><span class="tag">inRollout</span><strong class="pass">✓ Proved in Lean</strong></div>
-      <div class="views">
-        <button aria-pressed="true" id="tab0">English</button>
-        <button aria-pressed="false" id="tab1">Lean</button>
-        <button aria-pressed="false" id="tab2">Proof</button>
-        <button aria-pressed="false" id="tab3">TypeScript</button>
-      </div>
-      <div class="reading">
-        <blockquote id="view0"><!--RULE--></blockquote>
-        <pre id="view1" hidden>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
-        <pre id="view2" hidden>/*SRC:Proofs/FeatureFlags.lean::^theorem Examples.FeatureFlags.monotone::^  omega*/</pre>
-        <pre id="view3" hidden>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^export function inRollout::^\}*/</pre>
-      </div>
-      <p class="fine"><code>leanto review</code> translates the Lean statement into English. The proof assumes the same bucketing function throughout. Change the hash and a different set of users could get the feature.</p>
+      <h3>What you prove separately</h3>
+      <p>Combining two carts should give the same subtotal as adding their separate totals. This theorem establishes that property for every pair of lists.</p>
+      <pre>/*SRC:Proofs/Cart.lean::^theorem subtotal_append::^  \| cons x xs ih => rw[^\n]+omega*/</pre>
+      <p>A function that always returns zero also satisfies this equation. To rule it out, the cart example proves how each item contributes to the total.</p>
+      <a href="https://github.com/jordw/leanto/blob/main/Proofs/Cart.lean">Read the cart proofs ↗</a>
     </div>
   </section>
-
-  <section class="lesson" id="discount">
+  <section class="lesson" id="subset">
     <div class="intro">
-      <div class="eyebrow">03 &nbsp; / &nbsp; Requirements</div>
-      <h2>Discount calculations</h2>
-      <p>A 20% discount on $50 should bring the price to $40. If the only requirement is that the price can’t increase, $0 and $50 also pass.</p>
-      <a href="https://github.com/jordw/leanto/blob/main/demo/Discount.lean">Read the proofs and counterexamples ↗</a>
+      <div class="eyebrow">03 &nbsp; / &nbsp; Language support</div>
+      <h2>The Lean subset</h2>
+      <p>The restrictions apply to code you generate. You can use Lean’s tactics and libraries in proofs without having to translate the proofs into your application’s language.</p>
+      <p>If leanto encounters an unsupported expression, it reports the location and the reason.</p>
+      <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#write-the-rules">Writing functions for leanto ↗</a>
     </div>
-    <div class="lab">
-      <fieldset>
-        <legend class="tag">Additional requirements</legend>
-        <label><input type="checkbox" id="zero"> At 0% off, charge the original price.</label>
-        <label><input type="checkbox" id="full"> At 100% off, charge nothing.</label>
-      </fieldset>
-      <input type="hidden" id="outcomes" value="<!--OUTCOMES-->">
-      <div aria-live="polite">
-        <div class="row result">Apply the percentage <strong id="out0"></strong></div>
-        <div class="row result">Give everything away <strong id="out1"></strong></div>
-        <div class="row result">Ignore the discount <strong id="out2"></strong></div>
-      </div>
-      <p class="fine">Lean checked these cases when the site was built. Neither rule specifies the price at 20% off.</p>
-    </div>
+    <dl class="subset">
+      <dt>Data</dt><dd>Integers, booleans, strings, structures, nonrecursive variants, pairs, options, lists and arrays. For maps and sets, use <code>Leanto.Map</code> and <code>Leanto.Set</code>.</dd>
+      <dt>Control flow</dt><dd>Use pattern matching, folds and recursion. Rewrite <code>for</code> loops as folds or recursive functions.</dd>
+      <dt>Functions</dt><dd>Export functions with concrete types. leanto can specialize a helper when every call supplies a known function. Host callbacks can take one or two scalar arguments.</dd>
+      <dt>Effects</dt><dd>Keep I/O in the host. Pass the current time or a database result into Lean as a value. For a sequence of requests and responses, use <code>Leanto.Workflow</code>.</dd>
+    </dl>
   </section>
 
   <section id="explore">
     <div class="eyebrow">04 &nbsp; / &nbsp; Live demos</div>
     <h2>Generated TypeScript in the browser</h2>
-    <p>Try changing a subscription halfway through the month or dropping a packet during a leader election.</p>
+    <p>Try the generated modules below, or look at the tools used to check the original Lean.</p>
+    <div class="examples-links"><a href="verification.html#quota">Model checking →</a><a href="verification.html#review">Specification review →</a><a href="verification.html#discount">Discount counterexamples →</a></div>
     <!--GALLERY-->
   </section>
 
@@ -118,91 +86,22 @@
       <div class="eyebrow">05 &nbsp; / &nbsp; Get started</div>
       <h2>TypeScript setup</h2>
       <p>With <code>leanto</code> installed, run these commands in the directory containing <code>package.json</code>.</p>
+      <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">Installation and other languages ↗</a>
+    </div>
+    <div>
       <pre>leanto init --lang ts
 npm run logic:gen</pre>
       <p>Edit the Lean functions in <code>logic/Logic/Api.lean</code>. Run <code>npm run logic:gen</code> again to update <code>src/logic/</code>.</p>
-      <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">Installation and other languages ↗</a>
-    </div>
-    <div id="trust">
-      <h3>Where the proof ends</h3>
-      <p>Lean checks the translation up to a model of the target language. The proof assumes the printer emits the code described by that model and the runtime behaves as expected.</p>
-      <p>To check those assumptions, leanto’s tests run the generated code in all six languages and compare the results with Lean’s.</p>
-      <a href="https://github.com/jordw/leanto#what-is-proved">Proof coverage ↗</a>
     </div>
   </section>
 </main>
 <footer>leanto /*VERSION*/ &nbsp; · &nbsp; Lean /*LEAN*/ <a href="https://github.com/jordw/leanto">Source on GitHub ↗</a></footer>
-<script>/*LOADER*/</script>
-<script>/*BUNDLE*/</script>
 <script>
 (() => {
   const el = id => document.getElementById(id);
-  const traces = JSON.parse(el("trace").value);
-  const last = traces[0].length - 1;
-  let step = last, guard = false;
-  function replay() {
-    const values = traces[Number(guard)];
-    const failed = !guard && step === last;
-    el("broken").setAttribute("aria-pressed", String(!guard));
-    el("fixed").setAttribute("aria-pressed", String(guard));
-    el("trail").replaceChildren();
-    values.forEach((value, i) => {
-      const node = document.createElement("button");
-      node.className = i > step ? "future" : i === step ? (failed ? "fail" : "current") : "";
-      node.textContent = value;
-      node.setAttribute("aria-label", "After " + i + " requests, " + value + " units");
-      node.setAttribute("aria-pressed", String(i === step));
-      node.addEventListener("click", () => { step = i; replay(); el("trail").children[i].focus(); });
-      el("trail").appendChild(node);
-    });
-    el("back").disabled = step === 0;
-    el("next").textContent = step === last ? "Replay ↺" : "Request +2 →";
-    el("status").className = failed ? "fail" : "pass";
-    el("status").textContent = failed ? "Limit exceeded · " + values[step] + " used" :
-      step === last ? "Request refused · " + values[step] + " used" : "Within quota · " + values[step] + " used";
+  for (const id of ["quota", "review", "discount"]) {
+    if (window.location.hash === "#" + id) window.location.replace("verification.html#" + id);
   }
-  el("broken").onclick = () => { guard = false; replay(); };
-  el("fixed").onclick = () => { guard = true; replay(); };
-  el("back").onclick = () => { step = Math.max(0, step - 1); replay(); };
-  el("next").onclick = () => { step = (step + 1) % (last + 1); replay(); };
-  replay();
-
-  const flags = amdRequire("Examples/FeatureFlags");
-  const users = Array.from({length:100}, (_, i) => {
-    const dot = document.createElement("i");
-    el("users").appendChild(dot);
-    return dot;
-  });
-  function rollout() {
-    let total = 0;
-    const pct = BigInt(el("pct").value);
-    users.forEach((dot, i) => {
-      const yes = flags.inRollout("new-checkout", "user-" + (i+1), pct);
-      dot.classList.toggle("in", yes);
-      if (yes) total++;
-    });
-    el("rate").textContent = pct + "%";
-    el("count").textContent = total + " of " + users.length + " sample users have access.";
-  }
-  el("pct").oninput = rollout;
-  rollout();
-  for (let i=0; i<4; i++) el("tab"+i).onclick = () => {
-    for (let j=0; j<4; j++) {
-      el("tab"+j).setAttribute("aria-pressed", String(i === j));
-      el("view"+j).hidden = i !== j;
-    }
-  };
-  const outcomes = JSON.parse(el("outcomes").value);
-  function assess() {
-    outcomes.forEach(([zero, full], i) => {
-      const ok = (!el("zero").checked || zero) && (!el("full").checked || full);
-      el("out"+i).className = ok ? "pass" : "fail";
-      el("out"+i).textContent = ok ? "✓ Allowed" : "✕ Ruled out";
-    });
-  }
-  el("zero").addEventListener("change", assess);
-  el("full").addEventListener("change", assess);
-  assess();
   const targets = Array.from(document.querySelectorAll("#languages button"));
   targets.forEach((button, i) => button.addEventListener("click", () => {
     targets.forEach((target, j) => {

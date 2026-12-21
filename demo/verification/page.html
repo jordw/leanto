@@ -1,0 +1,169 @@
+<title>Verification examples · leanto</title>
+<meta name="description" content="Replay a quota violation, inspect a rollout proof and compare discount specifications.">
+<style>/*HOME*/</style>
+<header>
+  <a class="brand" href="index.html" aria-label="leanto home">
+    <svg width="40" height="34" viewBox="0 0 40 34" aria-hidden="true">
+      <path fill="currentColor" d="M0 31 16 3h5L5 31zm9 0L23 7l16 24H28L22 19l-7 12Z"/>
+      <path fill="var(--orange)" d="m18 31 4-8 4 8Z"/>
+    </svg>leanto
+  </a>
+  <nav aria-label="Main"><a href="index.html">Compiler</a><a href="index.html#explore">Demos</a><a href="https://github.com/jordw/leanto/blob/main/docs/guide.md">Guide ↗</a></nav>
+</header>
+<main>
+  <h1 class="examples-title">Verification examples</h1>
+  <section class="lesson" id="quota">
+    <div class="intro">
+      <div class="eyebrow">01 &nbsp; / &nbsp; Model checking</div>
+      <h2>Exceeding a five-credit limit</h2>
+      <p>Each request costs two credits. The server accepts three requests and charges six credits against a limit of five. Select “Fixed” to see where the server refuses the request.</p>
+      <details><summary>Compare the two functions</summary>
+        <pre>/*SRC:tests/fixtures/machine/MachineHumanTrace.lean::^@\[leanto\] def quotaStep::some \(s \+ 2\)*/</pre>
+        <pre>/*SRC:demo/Quota.lean::^def guardedStep::then some next else none*/</pre>
+        <p>The original always adds two. The fix checks whether the next request would put you over the limit before charging you.</p>
+      </details>
+    </div>
+    <div class="lab">
+      <div class="row"><span class="tag">Credits used · limit 5</span>
+        <div class="toggle"><button id="broken" aria-pressed="true">Original</button><button id="fixed" aria-pressed="false">Fixed</button></div>
+      </div>
+      <input type="hidden" id="trace" value="<!--STEPS-->">
+      <div id="trail" aria-label="Replay steps"></div>
+      <div class="row verdict"><strong id="status" aria-live="polite"></strong>
+        <div class="controls"><button id="back" aria-label="Previous request">←</button><button id="next">Replay ↺</button></div>
+      </div>
+      <details><summary>How leanto found this bug</summary>
+        <p>The checker started at zero credits used and found the shortest sequence that exceeded five. This page replays that sequence against both versions. Lean checked them at build time. The model only covers two-credit requests.</p>
+        <pre><!--GUARD--></pre>
+        <a href="https://github.com/jordw/leanto/blob/main/demo/Quota.lean">Read the replay source ↗</a>
+      </details>
+    </div>
+  </section>
+
+  <section class="lesson" id="review">
+    <div class="intro">
+      <div class="eyebrow">02 &nbsp; / &nbsp; Specification review</div>
+      <h2>Expanding a rollout</h2>
+      <p>Raise the rollout from 35% to 50%. More dots turn green, but none of the green ones turn gray. Everyone who had the feature keeps it.</p>
+      <div class="row"><label for="pct">Rollout</label><output id="rate" for="pct"></output></div>
+      <input id="pct" type="range" min="0" max="100" value="35">
+      <div id="users" aria-hidden="true"></div>
+      <p id="count"></p>
+      <p>Each dot represents a user. The slider runs the generated TypeScript for this sample. The proof covers every user ID.</p>
+      <a href="flags.html">Try your own user ID →</a>
+    </div>
+    <div class="lab">
+      <div class="row"><span class="tag">inRollout</span><strong class="pass">✓ Proved in Lean</strong></div>
+      <div class="views">
+        <button aria-pressed="true" id="tab0">English</button>
+        <button aria-pressed="false" id="tab1">Lean</button>
+        <button aria-pressed="false" id="tab2">Proof</button>
+        <button aria-pressed="false" id="tab3">TypeScript</button>
+      </div>
+      <div class="reading">
+        <blockquote id="view0"><!--RULE--></blockquote>
+        <pre id="view1" hidden>/*SRC:Specs/FeatureFlags.lean::^def monotone::inRollout flag userId q = true*/</pre>
+        <pre id="view2" hidden>/*SRC:Proofs/FeatureFlags.lean::^theorem Examples.FeatureFlags.monotone::^  omega*/</pre>
+        <pre id="view3" hidden>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^export function inRollout::^\}*/</pre>
+      </div>
+      <p class="fine"><code>leanto review</code> translates the Lean statement into English. The proof assumes the same bucketing function throughout. Change the hash and a different set of users could get the feature.</p>
+    </div>
+  </section>
+
+  <section class="lesson" id="discount">
+    <div class="intro">
+      <div class="eyebrow">03 &nbsp; / &nbsp; Requirements</div>
+      <h2>Discount calculations</h2>
+      <p>A 20% discount on $50 should bring the price to $40. If the only requirement is that the price can’t increase, $0 and $50 also pass.</p>
+      <a href="https://github.com/jordw/leanto/blob/main/demo/Discount.lean">Read the proofs and counterexamples ↗</a>
+    </div>
+    <div class="lab">
+      <fieldset>
+        <legend class="tag">Additional requirements</legend>
+        <label><input type="checkbox" id="zero"> At 0% off, charge the original price.</label>
+        <label><input type="checkbox" id="full"> At 100% off, charge nothing.</label>
+      </fieldset>
+      <input type="hidden" id="outcomes" value="<!--OUTCOMES-->">
+      <div aria-live="polite">
+        <div class="row result">Apply the percentage <strong id="out0"></strong></div>
+        <div class="row result">Give everything away <strong id="out1"></strong></div>
+        <div class="row result">Ignore the discount <strong id="out2"></strong></div>
+      </div>
+      <p class="fine">Lean checked these cases when the site was built. Neither rule specifies the price at 20% off.</p>
+    </div>
+  </section>
+</main>
+<footer>leanto /*VERSION*/ &nbsp; · &nbsp; Lean /*LEAN*/ <a href="https://github.com/jordw/leanto">Source on GitHub ↗</a></footer>
+<script>/*LOADER*/</script>
+<script>/*BUNDLE*/</script>
+<script>
+(() => {
+  const el = id => document.getElementById(id);
+  const traces = JSON.parse(el("trace").value);
+  const last = traces[0].length - 1;
+  let step = last, guard = false;
+  function replay() {
+    const values = traces[Number(guard)];
+    const failed = !guard && step === last;
+    el("broken").setAttribute("aria-pressed", String(!guard));
+    el("fixed").setAttribute("aria-pressed", String(guard));
+    el("trail").replaceChildren();
+    values.forEach((value, i) => {
+      const node = document.createElement("button");
+      node.className = i > step ? "future" : i === step ? (failed ? "fail" : "current") : "";
+      node.textContent = value;
+      node.setAttribute("aria-label", "After " + i + " requests, " + value + " units");
+      node.setAttribute("aria-pressed", String(i === step));
+      node.addEventListener("click", () => { step = i; replay(); el("trail").children[i].focus(); });
+      el("trail").appendChild(node);
+    });
+    el("back").disabled = step === 0;
+    el("next").textContent = step === last ? "Replay ↺" : "Request +2 →";
+    el("status").className = failed ? "fail" : "pass";
+    el("status").textContent = failed ? "Limit exceeded · " + values[step] + " used" :
+      step === last ? "Request refused · " + values[step] + " used" : "Within quota · " + values[step] + " used";
+  }
+  el("broken").onclick = () => { guard = false; replay(); };
+  el("fixed").onclick = () => { guard = true; replay(); };
+  el("back").onclick = () => { step = Math.max(0, step - 1); replay(); };
+  el("next").onclick = () => { step = (step + 1) % (last + 1); replay(); };
+  replay();
+
+  const flags = amdRequire("Examples/FeatureFlags");
+  const users = Array.from({length:100}, (_, i) => {
+    const dot = document.createElement("i");
+    el("users").appendChild(dot);
+    return dot;
+  });
+  function rollout() {
+    let total = 0;
+    const pct = BigInt(el("pct").value);
+    users.forEach((dot, i) => {
+      const yes = flags.inRollout("new-checkout", "user-" + (i+1), pct);
+      dot.classList.toggle("in", yes);
+      if (yes) total++;
+    });
+    el("rate").textContent = pct + "%";
+    el("count").textContent = total + " of " + users.length + " sample users have access.";
+  }
+  el("pct").oninput = rollout;
+  rollout();
+  for (let i=0; i<4; i++) el("tab"+i).onclick = () => {
+    for (let j=0; j<4; j++) {
+      el("tab"+j).setAttribute("aria-pressed", String(i === j));
+      el("view"+j).hidden = i !== j;
+    }
+  };
+  const outcomes = JSON.parse(el("outcomes").value);
+  function assess() {
+    outcomes.forEach(([zero, full], i) => {
+      const ok = (!el("zero").checked || zero) && (!el("full").checked || full);
+      el("out"+i).className = ok ? "pass" : "fail";
+      el("out"+i).textContent = ok ? "✓ Allowed" : "✕ Ruled out";
+    });
+  }
+  el("zero").addEventListener("change", assess);
+  el("full").addEventListener("change", assess);
+  assess();
+})();
+</script>
