@@ -44,16 +44,15 @@
 
   <section id="trust">
     <h2>Why you can trust the generated code</h2>
-    <p style="max-width:68ch">leanto itself could have a bug, so it has to prove its work. For every function you export, it gives Lean a proof that the translation returns what your function returns. If Lean rejects the proof, you get an error and no files.</p>
+    <p style="max-width:68ch">leanto could have a bug like any other program, so you don’t have to take its word for it. It gets from your function to a source file in three steps, and each one has to show that the answers stay the same. If any step can’t, you get an error and no file.</p>
     <!--BEAM-->
     <ol class="stages">
-      <li><strong>Your Lean function</strong>The definition you wrote and proved things about.<em>Proved for each function</em></li>
-      <li><strong>A simpler form</strong>The same function in a <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">small language</a> that all six translations start from.<em>Proved once per language</em></li>
-      <li><strong>The program, as a model</strong>Loops, objects and numbers, with <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">what they do</a> written down in Lean.<em>Checked for each function</em></li>
-      <li><strong>The file</strong>The source code that your compiler or interpreter reads.</li>
+      <li><strong>1. Simplify</strong>leanto rewrites your function in a <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">much smaller language</a>. It also writes a proof that both versions always give the same answer, and Lean checks that proof.<em>Proved for every function</em></li>
+      <li><strong>2. Translate</strong>The small version becomes loops, objects and numbers as your language has them. We proved once that this step never changes an answer, whatever the function, based on <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">a description of each language</a>.<em>Proved once, for all functions</em></li>
+      <li><strong>3. Write the file</strong>leanto turns the result into text, reads the text back, and compares the two. This is a check and not a proof, so the beam is dashed here.<em>Checked for every function</em></li>
+      <li><strong>What you get</strong>An ordinary source file that your application calls like any other code.</li>
     </ol>
-    <p style="max-width:68ch;margin-top:30px">The last step is a check, not a proof. leanto reads each function back from the text it is about to save and compares it with the model. If they might differ, it saves nothing.</p>
-    <p style="max-width:68ch">We test that bad translations are caught. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> and expects the proof to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/CheckWritten.lean">Another</a> changes generated files one word at a time and expects the check to refuse them.</p>
+    <p style="max-width:68ch;margin-top:30px">We also make sure that mistakes get caught, by making them on purpose. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/Reject.lean">One test</a> swaps the two branches of an <code>if</code> during step 1, and the proof has to fail. <a href="https://github.com/jordw/leanto/blob/main/tests/fixtures/small/CheckWritten.lean">Another</a> changes one word of the text in step 3, thousands of times over, and the check has to catch every change that matters.</p>
   </section>
 
   <section class="pair" id="limits">
