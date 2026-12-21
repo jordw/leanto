@@ -127,6 +127,16 @@ if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.s
   echo "refused-callback-order: gen accepted a recursion that would call the host in another order"; exit 1
 fi
 grep -q "call a function passed in as a parameter in another order than Lean" "$out/refused-callback-order.log" || { cat "$out/refused-callback-order.log"; exit 1; }
+# the same host call twice on one path is refused (Lean merges equal calls); the same call in two branches is accepted
+(cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbackRepeat) || exit 1
+if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedCallbackRepeat --to ts --out "$out/gen/refused-callback-repeat" > "$out/refused-callback-repeat.log" 2>&1); then
+  echo "refused-callback-repeat: gen accepted a repeated host call"; exit 1
+fi
+for fn in nested sumTwice; do
+  grep -q "RefusedCallbackRepeat.$fn: .*the host function call" "$out/refused-callback-repeat.log" || { echo "refused-callback-repeat: $fn"; cat "$out/refused-callback-repeat.log"; exit 1; }
+done
+grep -q "can run more than once on one path" "$out/refused-callback-repeat.log" && grep -q "Bind the result with .let r :=" "$out/refused-callback-repeat.log" || { echo "refused-callback-repeat: the advice is missing"; exit 1; }
+if grep -q "RefusedCallbackRepeat.branches: " "$out/refused-callback-repeat.log"; then echo "refused-callback-repeat: equal calls in two branches were refused"; cat "$out/refused-callback-repeat.log"; exit 1; fi
 # a function passed in as a parameter may be called, not stored or partly applied
 (cd "$root/dev" && lake build -q tests.fixtures.small.Fixtures.RefusedCallbacks) || exit 1
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.RefusedCallbacks --to ts --out "$out/gen/refused-callbacks" > "$out/refused-callbacks.log" 2>&1); then

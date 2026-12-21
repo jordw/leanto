@@ -44,6 +44,65 @@ open Lean Meta Elab Command
 /-- A call of a function the host passed in occurs in `e`. -/
 def hasHostCall (e : Expr) : Bool := (e.find? fun s => s.isApp && s.getAppFn.isFVar).isSome
 
+/-- The host calls `e` may make on one path, each once, for `checkRepeatedHost`. -/
+partial def hostCallsOnPath (fn : Name) (e : Expr) (once : Bool := true) : MetaM (List Expr) := do
+  let e := e.consumeMData
+  let repeated (c : Expr) : MetaM Unit := throwError "{fn}: the host function call `{c}` can run more than once on one path: Lean may merge equal calls into one, and then the host would be called a different number of times than in the generated code. Bind the result with `let r := {c}` and use `r`"
+  -- `a` then `b` on one path: a call in both runs twice
+  let seq (a b : List Expr) : MetaM (List Expr) := do
+    for c in b do if a.contains c then repeated c
+    return a ++ b
+  let seqs (es : List (List Expr)) : MetaM (List Expr) := es.foldlM seq []
+  -- one of several alternatives runs: a call in two of them runs once
+  let alts (es : List (List Expr)) : List Expr := es.foldl (fun acc l => acc ++ l.filter (!acc.contains ·)) []
+  match e with
+  | .lam n t b bi =>
+    withLocalDecl n bi t fun x => do
+      let cs ← hostCallsOnPath fn (b.instantiate1 x) once
+      let closed := cs.filter (!·.containsFVar x.fvarId!)
+      if !once && !closed.isEmpty then
+        throwError "{fn}: the host function call `{closed.head!}` is inside a function that may run many times, and does not depend on its arguments: Lean may hoist or merge it, and then the host would be called a different number of times. Bind the result with `let r := {closed.head!}` outside it and use `r`"
+      return closed
+  | .letE n t v b _ =>
+    let cv ← hostCallsOnPath fn v once
+    withLetDecl n t v fun x => do
+      let cb ← hostCallsOnPath fn (b.instantiate1 x) once
+      seq cv (cb.filter (!·.containsFVar x.fvarId!))
+  | .proj _ _ x => hostCallsOnPath fn x once
+  | .app .. =>
+    let f := e.getAppFn
+    let args := e.getAppArgs
+    if f.isFVar then
+      let cs ← seqs (← args.toList.mapM (hostCallsOnPath fn · false))
+      seq cs [e]
+    else if let some m ← matchMatcherApp? e then
+      let d ← seqs (← (m.discrs ++ m.remaining).toList.mapM (hostCallsOnPath fn · false))
+      let a ← m.alts.toList.mapM (hostCallsOnPath fn · once)
+      seq d (alts a)
+    else match f.constName?, args.size with
+    | some ``ite, 5 =>
+      let c ← hostCallsOnPath fn args[1]! false
+      seq c (alts [← hostCallsOnPath fn args[3]! once, ← hostCallsOnPath fn args[4]! once])
+    | some ``dite, 5 =>
+      let c ← hostCallsOnPath fn args[1]! false
+      seq c (alts [← hostCallsOnPath fn args[3]! once, ← hostCallsOnPath fn args[4]! once])
+    | some ``cond, 4 =>
+      let c ← hostCallsOnPath fn args[1]! false
+      seq c (alts [← hostCallsOnPath fn args[2]! once, ← hostCallsOnPath fn args[3]! once])
+    | some c, _ =>
+      if isCasesOnRecursor (← getEnv) c || ((← getEnv).find? c).any (fun i => i matches .recInfo _) then
+        if hasHostCall e then
+          throwError "{fn}: a host function is called inside `{c}`, which leanto cannot check for calls that Lean may merge: bind the call's result with `let` first"
+      seqs (← args.toList.mapM (hostCallsOnPath fn · false))
+    | none, _ => seqs ((← hostCallsOnPath fn f false) :: (← args.toList.mapM (hostCallsOnPath fn · false)))
+  | _ => return []
+
+/-- Refuses a definition in which the same host call (the same callback on equal arguments) can run twice on one
+path: Lean's compiler merges equal calls, so it would call the host once where the generated code calls it twice.
+Equal calls in different branches of one `if` or `match` are fine. -/
+def checkRepeatedHost (fn : Name) (rhs : Expr) : MetaM Unit := do
+  if hasHostCall rhs then discard <| hostCallsOnPath fn rhs
+
 /-- `(fun x => b) a` with a call of a host function in `a`, as `let x := a; b`: Lean computes the argument once, and
 the host is called as often as Lean calls it, not once for each place `x` is used. -/
 def betaLet? (e : Expr) : Option Expr :=
@@ -1277,6 +1336,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     let yNames ← dynNames.mapM fun n => fresh n
     let old := (← get).stack
     modify fun s => { s with stack := (f, st, g, caps, ys) :: s.stack }
+    checkRepeatedHost f (norm rhs)
     let code ← withCurrHeartbeats do gen ((caps ++ ys).toList.zip (capNames ++ yNames).toList) (norm rhs)
     modify fun s => { s with stack := old }
     for y in caps ++ ys do regTy (← inferType y)
