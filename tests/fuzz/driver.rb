@@ -6,7 +6,7 @@ require ARGV[0]
 require ARGV[1]
 P = Small::Fixtures::Pricing
 B = Billing
-# Host twins (Leanto/Small/HostTwin.lean): allocate_ takes and returns an
+# Host twins (Leanto/Frontend/HostTwin.lean): allocate_ takes and returns an
 # Array where Lean has a list; instalments returns an Array.
 def enc(v)
   case v

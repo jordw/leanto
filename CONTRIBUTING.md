@@ -24,8 +24,12 @@ Small/check.sh go               # from the host: one language's checks (ts go rb
 | Path | Contents |
 |---|---|
 | `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine.lean` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
-| `Leanto/Small/` | what `leanto gen` runs. `Translate.lean` turns each Lean function into a core (`Core.lean`); `<Lang>Ops.lean` and `<Lang>Print.lean` give each language's operations and printer; `ToJS*.lean` and the `*OK` theorems prove the generated code against the core, checked by the kernel; `Json.lean` and `JsonText.lean` are the codecs, `Workflow.lean` the workflows, `Lib.lean` `Leanto.Map`, `Leanto.Set` and `Leanto.Key` |
-| `Leanto/Runtime/` | Lean models of the shipped runtimes (`Leanto/Small/<lang>/`), quoting them verbatim |
+| `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `Translate.lean` turns each Lean function into a core, `HostTwin.lean` the host twins, `Workflow.lean` the workflows |
+| `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), `Strings.lean`, and `Json.lean`/`JsonText.lean`, the codecs |
+| `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
+| `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
+| `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), its shipped runtime sources, and the Lean models of that runtime quoting them verbatim |
+| `Leanto/Cli/` | the `leanto` commands: `Main.lean` (dispatch), `Gen.lean` (`leanto gen`), `ModelsCmd.lean`, `MachinesCmd.lean`, `SchemaCmd.lean`, `Scaffold.lean` (the `leanto init` scaffolding) |
 | `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `Small/`, the explorer); the root package is only `Leanto` and `leanto` |
 | `Small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
@@ -138,7 +142,7 @@ the end of its log and the log's path.
 Generated code is never committed. `leanto gen` writes it; the lanes
 generate into scratch directories or `.lake/`, and `apps/*/gen` and
 `tests/host/gen` are git-ignored. Never edit it by hand:
-change the generator (`Leanto/Small/`) and regenerate. The checksums of
+change the generator (`Leanto/Frontend/`, `Leanto/Core/`, `Leanto/Backend/<Language>/`) and regenerate. The checksums of
 Lean's own answers for the apps (`apps/*/vectors/SHA256SUMS`) are committed:
 a toolchain bump that changes a result fails `bin/test`.
 
@@ -182,7 +186,7 @@ test to make things pass.
 
 ### Closing a gap
 
-Pick an open issue. Add a minimal fixture, fix it in `Leanto/Small/` so
+Pick an open issue. Add a minimal fixture, fix it in `Leanto/Frontend/`, `Leanto/Core/` or `Leanto/Backend/<Language>/` so
 every language benefits, and say what you learned in the commit message.
 
 ## Specs and proofs

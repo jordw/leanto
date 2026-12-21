@@ -18,7 +18,7 @@ type Case struct {
 	Want json.RawMessage   `json:"want"`
 }
 
-// Host twins (Leanto/Small/HostTwin.lean): Allocate takes and returns a
+// Host twins (Leanto/Frontend/HostTwin.lean): Allocate takes and returns a
 // []rt.Nat where Lean has a list; Instalments returns []rt.Int.
 func natList(xs []string) []rt.Nat {
 	out := make([]rt.Nat, len(xs))

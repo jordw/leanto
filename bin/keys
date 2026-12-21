@@ -74,7 +74,7 @@ outkey() {
 # a --verify run keys it on everything, like the other lanes.
 narrow() {
   case "$1" in
-    init) echo "tests/init init.sh npm templates Leanto/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
+    init) echo "tests/init init.sh npm templates Leanto/Cli/Scaffold.lean Leanto/Host.lean lakefile.toml lean-toolchain bin docker tests/lanes/init.sh tests/lanes/lib.sh tests/lanes/run.sh" ;;
   esac
 }
 # read by no lane (slow.yml runs them)

@@ -20,7 +20,7 @@ leanto generates code that applications run, often for rules that matter
   computed differently, input accepted that Lean rejects. (Wrong output that
   is not exploitable is still a serious bug; report it with the "Wrong
   output" issue template.)
-- **The runtimes** (`Leanto/Small/<lang>/`, copied next to generated code): anything
+- **The runtimes** (`Leanto/Backend/<Language>/`, copied next to generated code): anything
   that lets input crash, hang or exhaust memory in a way the Lean would not,
   or that executes or evaluates input.
 - **Generated code that is unsafe to run on untrusted input**, for example

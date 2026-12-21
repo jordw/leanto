@@ -15,7 +15,7 @@ const F: Record<string, (m: any) => any> = {
   parseDigits: (a) => (x: any) => billing.parseDigits(x),
 };
 const N = (s: any) => BigInt(s);
-// Host twins (Leanto/Small/HostTwin.lean): exported functions take and
+// Host twins (Leanto/Frontend/HostTwin.lean): exported functions take and
 // return host arrays where Lean has lists, so allocate's weights and
 // result (and instalments' result) are plain bigint arrays here.
 const decode: Record<string, (v: any) => any> = {

@@ -56,7 +56,7 @@ name = "leanto-kit"
 srcDir = ".."
 root = "Kit"
 
-# Tests of the compiler (Leanto/Small): its operations, samples and fixtures.
+# Tests of the compiler (the root Small/ tree): its operations, samples and fixtures.
 [[lean_lib]]
 name = "Small"
 srcDir = ".."

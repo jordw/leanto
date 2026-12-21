@@ -7,7 +7,7 @@ import Leanto.Compiled
 # The machines convention: `leanto machines check`
 
 A machine module lives beside the model it checks (`<Model>/Machine.lean`,
-discovered like `Api.lean` finds models, reusing `Leanto.ModelsCmd`'s
+discovered like `Api.lean` finds models, reusing `Leanto.Cli.ModelsCmd`'s
 discovery) or, for one combining models, at `Machines/<Name>/Machine.lean`.
 `leanto machines check` discovers those modules, runs their
 `@[leanto_machine]`/`@[leanto_mutant]` machines (routine tier by default;

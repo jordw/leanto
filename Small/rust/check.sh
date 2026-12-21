@@ -10,7 +10,7 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
   rm -f dev/.lake/build/lib/lean/Small/ShowRust.{trace,olean}  # so that it writes its files again
   dev lake build Proofs Leanto.Backend.Rust.RustOps Small.ShowRust > $out/build.log 2>&1 || { grep -A5 error $out/build.log; exit 1; }
 fi
-cp Leanto/Small/rust/{rt,num}.rs Small/rust/check.rs $out/src/
+cp Leanto/Backend/Rust/{rt,num}.rs Small/rust/check.rs $out/src/
 cp Small/rust/Cargo.toml Small/rust/Cargo.lock $out/
 { echo 'mod num;'; echo 'pub mod rt;'
   for f in $out/src/*.rs; do b=$(basename $f .rs); case $b in num|rt|check|lib) ;; *) echo "pub mod $b;" ;; esac; done; } > $out/src/lib.rs

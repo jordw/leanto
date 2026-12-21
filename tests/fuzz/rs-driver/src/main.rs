@@ -4,7 +4,7 @@ use std::str::FromStr;
 
 fn nat(s: &str) -> pricing::rt::Nat { pricing::rt::Nat::from_str(s).unwrap() }
 fn int(s: &str) -> pricing::rt::Int { pricing::rt::Int::from_str(s).unwrap() }
-// Host twins (Leanto/Small/HostTwin.lean): allocate takes and returns a
+// Host twins (Leanto/Frontend/HostTwin.lean): allocate takes and returns a
 // Vec<Nat> where Lean has a list; instalments returns a Vec<Int>.
 fn nat_vec(xs: &[serde_json::Value]) -> Vec<pricing::rt::Nat> {
     xs.iter().map(|x| nat(x.as_str().unwrap())).collect()
