@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../../.."
 root="$(pwd)"
 out="$(cd "${1:-.lake/small-fixtures}" 2>/dev/null && pwd || { mkdir -p "${1:-.lake/small-fixtures}"; cd "${1:-.lake/small-fixtures}"; pwd; })"
 rm -rf "$out/gen"; mkdir -p "$out/gen"
-(cd dev && lake build -q leanto tests.fixtures.small.Fixtures.NegativeJson tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.OwnKey tests.fixtures.small.Fixtures.Builtins tests.fixtures.small.Fixtures.Trial tests.fixtures.small.Fixtures.Lists tests.fixtures.small.Fixtures.NatRecursion tests.fixtures.small.Fixtures.Foldr tests.fixtures.small.Fixtures.Unions tests.fixtures.small.Fixtures.LocalFns tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Internal tests.fixtures.small.Fixtures.Models.A.Api tests.fixtures.small.Fixtures.NestedOption tests.fixtures.small.Fixtures.NestedOptionCheck.Answers tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers tests.fixtures.small.Fixtures.Callbacks tests.fixtures.small.Fixtures.CallbacksCheck.Answers tests.fixtures.small.Fixtures.CallbacksCountCheck.Answers tests.fixtures.small.Fixtures.CallbacksDead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy tests.fixtures.small.Fixtures.HigherOrder tests.fixtures.small.Fixtures.HigherOrderCheck.Answers)
+(cd dev && lake build -q leanto tests.fixtures.small.Fixtures.NegativeJson tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.OwnKey tests.fixtures.small.Fixtures.Builtins tests.fixtures.small.Fixtures.Trial tests.fixtures.small.Fixtures.Lists tests.fixtures.small.Fixtures.NatRecursion tests.fixtures.small.Fixtures.Foldr tests.fixtures.small.Fixtures.Unions tests.fixtures.small.Fixtures.LocalFns tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Internal tests.fixtures.small.Fixtures.Models.A.Api tests.fixtures.small.Fixtures.NestedOption tests.fixtures.small.Fixtures.NestedOptionCheck.Answers tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.HostTwinsCheck.Answers tests.fixtures.small.Fixtures.Callbacks tests.fixtures.small.Fixtures.CallbacksCheck.Answers tests.fixtures.small.Fixtures.CallbacksCountCheck.Answers tests.fixtures.small.Fixtures.CallbacksOrder tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers tests.fixtures.small.Fixtures.CallbacksDead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers tests.fixtures.small.Fixtures.CallbacksRepr tests.fixtures.small.Fixtures.CallbacksReprCheck.Answers tests.fixtures.machine.MachineCounter tests.fixtures.machine.MachineBuggy tests.fixtures.small.Fixtures.HigherOrder tests.fixtures.small.Fixtures.HigherOrderCheck.Answers)
 gen() { (cd dev && ../bin/slot lake exe leanto --root .. gen "$@" > /dev/null); }
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; done; }
@@ -17,7 +17,7 @@ to() { for l in $langs; do printf -- '--to %s --out %s ' "$l" "$out/gen/$1$l"; d
 # NegativeJson then Pricing then NegativeJson again into one directory (a
 # module's gen keeps the other's files); every other fixture into its own,
 # side by side (bin/slot bounds how many gens run at once)
-solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder Callbacks CallbacksDead"
+solo="Builtins Trial Lists NatRecursion Foldr Unions LocalFns NestedOption HostTwins HigherOrder Callbacks CallbacksOrder CallbacksDead CallbacksRepr"
 pids=""
 ( for m in NegativeJson Pricing NegativeJson; do gen tests.fixtures.small.Fixtures.$m $(to ""); done ) & pids="$pids $!"
 gen tests.fixtures.small.Fixtures.Names $(to names_) --no-codecs & pids="$pids $!"
@@ -86,8 +86,14 @@ bash "$root/tests/fixtures/small/Fixtures/host-run.sh" host_twins tests.fixtures
 bash "$root/tests/fixtures/small/Fixtures/host-run.sh" callbacks tests.fixtures.small.Fixtures.CallbacksCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksCheck/host" "$out/gen" Callbacks_
 # the host is called as often as Lean calls it (the counts are Lean's: CallbacksCountCheck/Answers.lean)
 bash "$root/tests/fixtures/small/Fixtures/host-run.sh" callbacks_count tests.fixtures.small.Fixtures.CallbacksCountCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksCountCheck/host" "$out/gen" Callbacks_
+# the host is called in Lean's order, on the same arguments (CallbacksOrderCheck/Answers.lean)
+bash "$root/tests/fixtures/small/Fixtures/host-run.sh" callbacks_order tests.fixtures.small.Fixtures.CallbacksOrderCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksOrderCheck/host" "$out/gen" CallbacksOrder_
 # a call whose result Lean does not use is not made, and one used on one path is made on that path (CallbacksDeadCheck/Answers.lean)
 bash "$root/tests/fixtures/small/Fixtures/host-run.sh" callbacks_dead tests.fixtures.small.Fixtures.CallbacksDeadCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksDeadCheck/host" "$out/gen" CallbacksDead_
+# every callback type (Nat, Int, UInt8..64, Char, String, Bool) with boundary values, in and out (CallbacksReprCheck/Answers.lean)
+bash "$root/tests/fixtures/small/Fixtures/host-run.sh" callbacks_repr tests.fixtures.small.Fixtures.CallbacksReprCheck.Answers "$root/tests/fixtures/small/Fixtures/CallbacksReprCheck/host" "$out/gen" CallbacksRepr_
+# a result outside each callback type stops the generated code
+bash "$root/tests/fixtures/small/Fixtures/CallbacksReprBadHost/run.sh" "$out/gen" CallbacksRepr_
 # a host that breaks the type of what a callback returns: every language stops with an error
 bash "$root/tests/fixtures/small/Fixtures/CallbacksBadHost/run.sh" "$out/gen" Callbacks_
 # higher-order definitions inside Lean, specialised to the known functions they
