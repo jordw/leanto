@@ -13,12 +13,24 @@
 #   lane      one job per lane that must run (bin/test --verify --lang <lane>)
 #   verdict   every job above succeeded (skipped ones are lanes reused)
 # Triggers:
-#   push      the suite, on every push to main and release-* branches
+#   push      the suite, on every push to main and release-* branches; a push
+#             to main is never cancelled by the next (each gets its verdict)
 #   nightly   the suite
-#   weekly    the release rehearsal (job release), the fuzz run and the latest
-#             published release tag installed (job release-tags)
-#   by hand   workflow_dispatch, choosing `what`: suite, release, release-tags
-#             (with an optional `version`), fuzz, nightly, weekly or all
+#   weekly    Sundays: the suite from scratch (every cache ignored, nothing
+#             saved: it catches a lane key that misses an input), the release
+#             rehearsal (job release), the fuzz run, and the latest published
+#             release tag installed (job release-tags, bin/verify-release)
+#   by hand   workflow_dispatch, choosing `what`:
+#               suite         the suite, with the caches
+#               fresh         the suite from scratch
+#               release       the release path rehearsed without a tag:
+#                             bin/release, then what it packs is checked
+#                             (docs/releasing.md, step 4). Publishes nothing.
+#               release-tags  bin/verify-release on the latest vX.Y.Z tag (or
+#                             `version`): the binary, and a Lake project
+#                             requiring leanto at the tag
+#               fuzz, nightly, weekly (release, fuzz, release-tags), all
+#                             (everything: the suite from scratch and weekly)
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
 name: verify
@@ -27,13 +39,13 @@ on:
     branches: [main, "release-*"]
   schedule:
     - cron: "41 3 * * *"   # nightly, 03:41 UTC: the suite
-    - cron: "41 4 * * 0"   # Sundays, 04:41 UTC: the release checks
+    - cron: "41 4 * * 0"   # Sundays, 04:41 UTC: from scratch, and the release checks
   workflow_dispatch:
     inputs:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, release, release-tags, fuzz, nightly, weekly, all]
+        options: [suite, release, release-tags, fuzz, nightly, weekly, all, fresh]
         default: suite
       version:
         description: "release-tags: version X.Y.Z (empty: latest vX.Y.Z release tag)"
@@ -56,7 +68,7 @@ jobs:
   # arm build (a tag's run reads only its own and the default branch's
   # caches; the x64 cache is the build job's, below). Seconds when current.
   image-arm:
-    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","release","all","fresh"]'), inputs.what)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -74,7 +86,7 @@ jobs:
 
   # The lane keys, and which lanes already have a green result for them.
   plan:
-    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
+    if: github.event_name == 'push' || github.event.schedule == '41 3 * * *' || github.event.schedule == '41 4 * * 0' || contains(fromJSON('["suite","nightly","all","fresh"]'), inputs.what)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,7 +111,7 @@ jobs:
           # Lake builds (Lake itself rebuilds whatever differs, so a near miss
           # restores the nearest older tree)
           LAKE_KEY: ${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'dev/lake-manifest.json', '**/lakefile.toml', '**/*.lean', 'templates/**', 'skills/**', 'Leanto/Backend/**') }}
-          FRESH: "false"
+          FRESH: ${{ github.event.schedule == '41 4 * * 0' || contains(fromJSON('["all","fresh"]'), inputs.what) }}
         run: |
           bin/ci-plan 2> plan.log | tee plan.out
           grep -E '^(hit|miss|lake_key|lake_hit|need_build)=' plan.out >> "$GITHUB_OUTPUT"
