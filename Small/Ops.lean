@@ -1,4 +1,4 @@
-import Leanto.Small.Translate
+import Leanto.Frontend.Translate
 /-! Every operation, reached from ordinary Lean, translated and proved. -/
 namespace Leanto.Small.Test
 open Leanto.Core

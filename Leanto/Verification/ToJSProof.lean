@@ -1,4 +1,4 @@
-import Leanto.Small.ToJSStmt
+import Leanto.Verification.ToJSStmt
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -9,8 +9,8 @@ set_option linter.unusedSectionVars false
 `toJS_ok`: for every core program, if `toJS` gives a program and the core gives a value of a call,
 the JavaScript program gives that value, held as its type says.
 -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 variable [Lang] [JHost]
 variable [LangOK]
 
@@ -794,10 +794,10 @@ theorem ts_ok [Oracle] (hh : HostOK C.D) (h : (toJS C P).isSome = true) {f ps b 
   exact ⟨JP, fn, w, hJ, a⟩
 
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS
 
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 
 /-! ## That the whole program translates, one function at a time
 
@@ -845,4 +845,4 @@ theorem allOf_of_okUpTo {C : Cfg} {names : List String} :
     simp only [okUpTo, Bool.and_eq_true] at hk
     exact ⟨hk.1, allOf_of_okUpTo hk.2 h⟩
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

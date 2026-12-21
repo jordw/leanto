@@ -3,7 +3,7 @@ import Leanto.Small.RbOps
 /-!
 # The same trees to Ruby text, and modules
 
-The trees of Leanto/Small/JS.lean, with Ruby's operations (Leanto/Small/RbOps.lean). The text is trusted to be the
+The trees of Leanto/Verification/JS.lean, with Ruby's operations (Leanto/Small/RbOps.lean). The text is trusted to be the
 Ruby that does what the tree means:
 
 * `null` is `nil`; an object of fields is an instance of a class with a reader for each field;
@@ -17,7 +17,7 @@ A Ruby method has one scope, so a variable that a block declares gets a name tha
 in scope there has. Types are tracked as for Go, to know which class an object is of.
 -/
 namespace Leanto.Small.Rb
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Small.Go (Data Kind P tyOf try? freeName cap uncap camel labelOf arrOf paren)
 
 /-! ## Names -/

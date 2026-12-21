@@ -1,4 +1,4 @@
-import Leanto.Small.ToJSOps
+import Leanto.Verification.ToJSOps
 import Leanto.Runtime.GoStd
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
@@ -13,7 +13,7 @@ Every value is held in one way, so that Go's `==` compares them. `goOK`: each op
 the core's gives.
 -/
 namespace Leanto.Small.Go
-open Leanto.Small Leanto.Core RuntimeGo
+open Leanto.Verification Leanto.Core RuntimeGo
 
 /-! ## The operations -/
 
@@ -191,7 +191,7 @@ theorem ofNat_eq (a : Nat) : (Char.ofNat a).toNat = goCharOfNat (natOf a) := by
 
 /-! ## Each operation's Go gives what the operation gives -/
 
-open Leanto.Small.ToJS
+open Leanto.Verification.ToJS
 section
 attribute [local instance] goLang
 variable {D : Types}

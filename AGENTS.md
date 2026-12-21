@@ -12,7 +12,7 @@ Generated code behaves exactly like the Lean it came from.
   location and a reason. Never generate approximately-right code.
 - Never hand-edit generated code (`*/gen/`, anything leanto writes):
   change the generator (`Leanto/Small/`) and regenerate.
-- A fix in translation (`Leanto/Small/Translate.lean`, `Core.lean`) beats a
+- A fix in translation (`Leanto/Frontend/Translate.lean`, `Core.lean`) beats a
   fix in one printer; add a `Small/Fixtures/` case that runs in all six
   languages.
 

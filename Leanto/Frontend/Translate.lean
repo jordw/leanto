@@ -15,7 +15,7 @@ returns. Two passes over the same view of the Lean term: `gen` writes the
 code; `prove` walks code and term together, one rule per form. Neither is
 trusted: the kernel checks the theorem.
 -/
-namespace Leanto.Small
+namespace Leanto.Frontend
 open Leanto.Core
 /-- Progress, to the file that `SMALL_TIME` names: Lean holds a command's own output until it ends. -/
 def smallLog (s : String) : IO Unit := do
@@ -696,7 +696,7 @@ structure TyInfo where
   deriving Inhabited
 
 structure St where
-  /-- the target has `c ? a : b` (`Leanto.Small.ToJS.Cfg.forms`) -/
+  /-- the target has `c ? a : b` (`Leanto.Verification.ToJS.Cfg.forms`) -/
   forms : Bool := true
   fns : Array Fn := #[]
   /-- being translated: Lean function, static arguments, name, captures, dynamic arguments -/
@@ -1831,4 +1831,4 @@ elab "#small " id:ident : command => liftTermElabM do
   let f ← realizeGlobalConstNoOverloadWithInfo id
   proveAll (f ++ `small) (← translate f) true
 
-end Leanto.Small
+end Leanto.Frontend

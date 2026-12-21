@@ -1,11 +1,11 @@
-import Leanto.Small.ToJSOps
+import Leanto.Verification.ToJSOps
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-! Each operation's JavaScript gives what the operation gives. -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core Correctness.Runtime
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core Correctness.Runtime
 attribute [local instance] jsLang
 
 variable {D : Types}
@@ -316,4 +316,4 @@ theorem jsOK : @LangOK jsLang where
     simp only [jop, Option.some.injEq] at h
     rw [ite_eq_left (by omega)] at h; rw [← h]; rfl
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

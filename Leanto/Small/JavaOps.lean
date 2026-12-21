@@ -15,7 +15,7 @@ transcribed in `Leanto/Runtime/Java.lean`. A character is an `int`. A number of 
 characters. `javaOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Java
-open Leanto.Small Leanto.Core Correctness.Runtime.Java
+open Leanto.Verification Leanto.Core Correctness.Runtime.Java
 
 /-! ## The operations -/
 
@@ -87,7 +87,7 @@ theorem low_bits (w n : Nat) : ((n : Int) % 2 ^ w).toNat = n % 2 ^ w := by
 
 /-! ## Each operation's Java gives what the operation gives -/
 
-open Leanto.Small.ToJS
+open Leanto.Verification.ToJS
 section
 attribute [local instance] javaLang
 variable {D : Types}

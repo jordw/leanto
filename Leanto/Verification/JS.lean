@@ -10,7 +10,7 @@ Trusted: that a JavaScript engine does what `JEv` says for these forms (each is 
 expression or statement), and that `Leanto/Small/TSPrint.lean` writes each form as that JavaScript.
 Generated code never changes an object or an array, so a value here has no identity.
 -/
-namespace Leanto.Small
+namespace Leanto.Verification
 open Leanto.Core
 
 /-! ## Types, as the code's labels name them -/
@@ -316,4 +316,4 @@ inductive Loop [Lang] [JHost] (P : JProg) : JEnv → List JS → J → Prop wher
   | again {ρ b ρ' w} : JSs P ρ b (.cont ρ') → Loop P (pop ρ ρ') b w → Loop P ρ b w
 end
 
-end Leanto.Small
+end Leanto.Verification

@@ -1,7 +1,7 @@
-import Leanto.Small.ToJSExpr
+import Leanto.Verification.ToJSExpr
 /-! Statements: environments, assignments, and how pieces of code fit together. -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 
@@ -308,4 +308,4 @@ theorem assigns_ok {JP ps Ts} {T : String → J} : ∀ (r : List (String × JE))
             · rw [lookup_set_ne e1]; exact hd p' hp' h1 (by simp [e1]; simpa using h2))
         exact ⟨ρ', .set (hev ρ Agree.refl) a, b, by rw [set_length] at c; exact c, d⟩
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

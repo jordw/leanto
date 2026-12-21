@@ -1,5 +1,5 @@
 import Leanto
-/-! Codec-name clashes (Leanto/Small/Gen.lean `json`, Leanto/Small/Schema.lean
+/-! Codec-name clashes (Leanto/Small/Gen.lean `json`, Leanto/Schema/Schema.lean
 `codecFields`): ordinary types whose names spell what a generic instantiation's
 codec name spells without a separator -- `TrailNat` against `Trail Nat`,
 `TrailListNat` against `Trail (List Nat)` -- plus `TrailOfNat`, the ordinary

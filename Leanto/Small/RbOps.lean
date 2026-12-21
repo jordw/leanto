@@ -1,4 +1,4 @@
-import Leanto.Small.ToJSOps
+import Leanto.Verification.ToJSOps
 import Leanto.Runtime.Ruby
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
@@ -12,7 +12,7 @@ set_option linter.unusedSectionVars false
 `rbOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Rb
-open Leanto.Small Leanto.Core Correctness.Runtime.Ruby
+open Leanto.Verification Leanto.Core Correctness.Runtime.Ruby
 
 /-! ## The operations -/
 
@@ -135,7 +135,7 @@ theorem low_bits (w n : Nat) : (HostRbBitAnd (n : Int) (2 ^ w - 1)).toNat = n % 
 
 /-! ## Each operation's Ruby gives what the operation gives -/
 
-open Leanto.Small.ToJS
+open Leanto.Verification.ToJS
 section
 attribute [local instance] rbLang
 variable {D : Types}

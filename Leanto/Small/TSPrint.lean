@@ -1,14 +1,14 @@
-import Leanto.Small.Translate
-import Leanto.Small.ToJSProof
-import Leanto.Small.JSOps
+import Leanto.Frontend.Translate
+import Leanto.Verification.ToJSProof
+import Leanto.Verification.JSOps
 /-!
 # JavaScript trees to TypeScript text, and modules
 
-The text of each form is trusted to be the JavaScript that Leanto/Small/JS.lean gives the meaning of
+The text of each form is trusted to be the JavaScript that Leanto/Verification/JS.lean gives the meaning of
 (`opText`: that `jop` gives). Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Small.TS
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
 def quote (s : String) : String := (Json.str s).compress

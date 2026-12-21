@@ -11,7 +11,7 @@ The types are the ones the printer checks: an option that is not `nil` or the va
 a list is `Rt::Cons` or `nil`, a map `Rt::Node` or `nil`.
 -/
 namespace Leanto.Small.Rb
-open Lean Meta Leanto.Small Leanto.Core
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core
 open Leanto.Small.Go (cap)
 
 /-- The name of a type parameter, which in RBS starts with a capital. -/
@@ -109,7 +109,7 @@ def sigDecl (st : St) (ns : String) (c : Name) (mirrors : List Name := []) (host
   let me := ns ++ "::" ++ n ++ ps
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← _root_.Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then sigHostType st ns (← inferType y) mirrors else sigType st ns (← inferType y) mirrors
+      let ts ← (← _root_.Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then sigHostType st ns (← inferType y) mirrors else sigType st ns (← inferType y) mirrors
       return (name, (fs.zip ts).map fun ((f, _), t) => (fieldName f, t))
   let record (cls : String) (copy : Bool) (fs : List (String × String)) (more : List String) : List String :=
     [s!"class {cls}{ps} < {rtName "Record"}"] ++ indent (more ++

@@ -3,7 +3,7 @@ import Leanto.Small.PyOps
 /-!
 # The same trees to Python text, and modules
 
-The trees of Leanto/Small/JS.lean, with Python's operations (Leanto/Small/PyOps.lean). The text is trusted to be the
+The trees of Leanto/Verification/JS.lean, with Python's operations (Leanto/Small/PyOps.lean). The text is trusted to be the
 Python that does what the tree means:
 
 * `null` is `None`; a list that is not empty is the pair `(head, tail)`; an object of fields is an
@@ -17,7 +17,7 @@ Python that does what the tree means:
 A function has one scope: each of its variables has a name of its own.
 -/
 namespace Leanto.Small.Py
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Small.Go (Data Kind P freeName cap uncap camel labelOf arrOf paren)
 open Leanto.Small.Rb (snake constant held unknown typeOf called lines distinct)
 
@@ -538,7 +538,7 @@ def declType (st : St) (data : List (String × Data)) (c : Name) (mirrors : List
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do pyType (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do pyType (← inferType y) mirrors
       let fs := (((ti.ctors[k]?.map (·.2)).getD []).map (·.1)).map safe
       distinct n fs
       let cs := (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i s!"self.{f}" ty with | some c => refuse s!"{n}.{f}" s!"self.{f}" c | none => []

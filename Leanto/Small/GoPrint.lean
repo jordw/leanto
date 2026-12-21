@@ -3,7 +3,7 @@ import Leanto.Small.GoOps
 /-!
 # The same trees to Go text, and modules
 
-The trees of Leanto/Small/JS.lean, with Go's operations (Leanto/Small/GoOps.lean). The text is trusted to be the
+The trees of Leanto/Verification/JS.lean, with Go's operations (Leanto/Small/GoOps.lean). The text is trusted to be the
 Go that does what the tree means:
 
 * `null` and an object of fields (`Shape.nul`: a list, a map, an option) are `nil` and a pointer;
@@ -15,7 +15,7 @@ Go that does what the tree means:
 Go needs to know types where JavaScript does not, so the printer works them out as it goes.
 -/
 namespace Leanto.Small.Go
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
 /-! ## Names -/
 
@@ -869,7 +869,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   let here := if params.isEmpty then "" else s!"[{ps}]"
   let ctors ← iv.ctors.zip ti.ctors |>.mapM fun (cn, (name, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then goHostType (← inferType y) mirrors else goType (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then goHostType (← inferType y) mirrors else goType (← inferType y) mirrors
       distinct s!"{n}.{name}" (fs.map (exported ·.1))
       return (exported name, (align ((fs.zip ts).map fun ((f, _), t) => (exported f, t))).map (s!"\t{·}\n"))
   let struct (n decl : String) (fs : List String) : String :=

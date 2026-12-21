@@ -174,7 +174,7 @@ A new case goes in files of its own, so parallel branches don't conflict.
 
 If leanto cannot translate something faithfully, it must reject it with a
 location and a reason, never produce approximately-right code. A fix in
-`Leanto/Small/Translate.lean` or the core beats a fix in one language's
+`Leanto/Frontend/Translate.lean` or the core beats a fix in one language's
 printer or operations. `Small/Reject.lean` holds the rejection case that
 exists today: the kernel refuses the proof for code with two arms swapped.
 Don't weaken a check, mark a spec `@[leanto_unproved]` or delete a failing

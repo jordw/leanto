@@ -21,8 +21,8 @@ names are the printers' own transforms (the same functions their declarations
 use), and the function names are the lists the printers return from
 `moduleText` — the schema never re-derives a name the printer chose alone.
 -/
-namespace Leanto.Small.Schema
-open Lean Meta
+namespace Leanto.Schema
+open Lean Meta Leanto.Small Leanto.Frontend Leanto.Core
 
 /-- One spec about an operation, as `leanto summary` reports it: its Lean
 name, its doc comment, and its status ("proved", "tested only", …). -/
@@ -93,7 +93,7 @@ def builtin (c : Name) : Bool :=
 /-- A field's name as the printers compute it from the Lean binder (`Translate.regTy`):
 `clean`, with `tag` and a name already used in the constructor taken by the next free one. -/
 def fieldBase (used : List String) (lean : Name) : String :=
-  Leanto.Small.free (fun x => x == `tag || used.any (·.toName == x)) (Leanto.Small.clean lean)
+  Leanto.Frontend.free (fun x => x == `tag || used.any (·.toName == x)) (Leanto.Frontend.clean lean)
 
 /-- The `names` of a user type in each generated language: the printers' type transforms. -/
 def typeNames (codes : List String) (c : Name) : Json :=
@@ -467,4 +467,4 @@ def schemaText (mod : Name) (roots : List Name) (pubs : List (String × List (St
     MetaM String := do
   return (← schemaJson mod roots pubs guarantees workflows).pretty ++ "\n"
 
-end Leanto.Small.Schema
+end Leanto.Schema

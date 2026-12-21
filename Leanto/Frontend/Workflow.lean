@@ -8,7 +8,7 @@ The host keeps a `WorkflowRun`, performs the request in its `step`, and asks for
 response. `text` is the run in the format that `leanto replay` reads: the JSON of `Leanto.Workflow.trace`
 (`text_eq`). `gen` writes the three functions for each `@[leanto]` workflow `w`: `wStart`, `wNext`, `wTrace`.
 -/
-namespace Leanto.Small
+namespace Leanto.Frontend
 open Leanto.Core
 open Leanto
 
@@ -96,4 +96,4 @@ theorem text_eq (w : Workflow ι σ ρ π α) (name : String) (input : ι) (rs :
   rw [← String.toList_inj]
   simp [EncodeJson.obj, EncodeJson.arr, hk, hm, entries, start, Workflow.steps]
 end WorkflowRun
-end Leanto.Small
+end Leanto.Frontend

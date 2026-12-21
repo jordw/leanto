@@ -1,7 +1,7 @@
-import Leanto.Small.ToJSRep
+import Leanto.Verification.ToJSRep
 /-! What the operations' proofs need in every language. -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core Correctness.Runtime
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core Correctness.Runtime
 
 variable {D : Types}
 variable [Lang]
@@ -187,4 +187,4 @@ theorem sub_mod {a b k : Nat} (hb : b < 2 ^ k) : (((a : Int) - b) % 2 ^ k) = (((
 theorem shr_lt {a w : Nat} (k : Nat) (h : a < 2 ^ w) : a >>> k < 2 ^ w := by
   rw [Nat.shiftRight_eq_div_pow]; exact Nat.lt_of_le_of_lt (Nat.div_le_self _ _) h
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

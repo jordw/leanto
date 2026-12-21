@@ -3,7 +3,7 @@ import Leanto.Small.RustOps
 /-!
 # The same trees to Rust text, and modules
 
-The trees of Leanto/Small/JS.lean, with Rust's operations (Leanto/Small/RustOps.lean). The text is trusted to be the
+The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Small/RustOps.lean). The text is trusted to be the
 Rust that does what the tree means:
 
 * `null` is `None`, or an empty list or map; an object of fields is a struct;
@@ -19,7 +19,7 @@ is written is only a matter of what the Rust compiler accepts and of speed:
 * what is inside another value is borrowed, and copied where it has to be owned.
 -/
 namespace Leanto.Small.Rust
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Small.Go (Data Kind Fact freeName cap uncap camel labelOf arrOf paren pathKey says)
 open Leanto.Small.Rb (snake held unknown typeOf called distinct)
 
@@ -811,7 +811,7 @@ def declType (st : St) (c : Name) (mirrors : List Name := []) (host : Bool := fa
   let ps := if params.isEmpty then "" else s!"<{", ".intercalate params}>"
   let ctors ← (iv.ctors.zip ti.ctors).mapM fun (cn, (k, fs)) => do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then rustHostType (← inferType y) mirrors else rustType (← inferType y) mirrors
       let fs := fs.map fun (f, _) => safe f
       distinct s!"{n}.{k}" fs
       return (variantName k, (fs.zip ts).map fun (f, t) => s!"{f}: {t}")

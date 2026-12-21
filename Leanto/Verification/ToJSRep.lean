@@ -1,11 +1,11 @@
-import Leanto.Small.ToJS
+import Leanto.Verification.ToJS
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
 /-! How values are held: building one, reading a field, and telling constructors apart. -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 variable [Lang] [JHost]
 
 /-- A language whose operations give what the core's do, on values as it holds them. -/
@@ -33,12 +33,12 @@ theorem HostOK.none (D : Types) : @HostOK _ _ ⟨fun _ _ => none⟩ D := by
   intro k τ ts r vs ws v _ _ _ h
   simp at h
 
-theorem _root_.Leanto.Small.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by
+theorem _root_.Leanto.Verification.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by
   induction ts generalizing vs js with
   | nil => cases h; simp
   | cons t ts ih => cases h with | cons _ h => have := ih h; simp; omega
 
-theorem _root_.Leanto.Small.RepL.get {D ts vs js} (h : RepL D ts vs js) : ∀ {i : Nat} {t : Ty}, ts[i]? = some t →
+theorem _root_.Leanto.Verification.RepL.get {D ts vs js} (h : RepL D ts vs js) : ∀ {i : Nat} {t : Ty}, ts[i]? = some t →
     ∃ v j, vs[i]? = some v ∧ js[i]? = some j ∧ Rep D t v j := by
   induction ts generalizing vs js with
   | nil => intro i t hi; simp at hi
@@ -295,4 +295,4 @@ theorem override_ok {l x : String} {ns : List String} {os ws : List J} {es : Lis
         have hne : (p.1 == n) = false := by simp; rintro h; exact hn'.1 (h ▸ this)
         simp [hne]
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

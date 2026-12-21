@@ -1,13 +1,13 @@
-import Leanto.Small.JS
+import Leanto.Verification.JS
 /-!
 # Core to JavaScript
 
 `toJS` gives the JavaScript of a core program, or nothing when a check fails. It is proved right
-in Leanto/Small/ToJSProof.lean, once, for every program. `ex` writes a term as one expression if it can;
+in Leanto/Verification/ToJSProof.lean, once, for every program. `ex` writes a term as one expression if it can;
 `st` writes it as statements. `σ` says what JavaScript reads each core variable, and its type.
 -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 
 abbrev Sub := List (String × (JE × Ty))
 /-- Each function's parameter types and result type. -/
@@ -73,7 +73,7 @@ def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
 /-! ## Expressions -/
 
 /-- Reading `e` twice costs nothing. -/
-def _root_.Leanto.Small.JE.isPath : JE → Bool
+def _root_.Leanto.Verification.JE.isPath : JE → Bool
   | .var _ | .big _ _ | .bool _ | .null => true
   | .mem e _ | .idx e _ => e.isPath
   | _ => false
@@ -447,4 +447,4 @@ def fnsJS (C : Cfg) (fuel : Nat) (names : List String) : Prog → Option JProg
 def toJS (C : Cfg) (P : Prog) : Option JProg :=
   if C.D.all (fun (_, d) => okShape C.D d) then fnsJS C 200 (P.map (·.1)) P else none
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS

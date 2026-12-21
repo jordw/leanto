@@ -7,9 +7,9 @@ import Leanto.Small.PyPrint
 import Leanto.Small.JavaPrint
 import Leanto.Small.RustPrint
 import Leanto.Core.Json
-import Leanto.Small.Workflow
-import Leanto.Small.HostTwin
-import Leanto.Small.Schema
+import Leanto.Frontend.Workflow
+import Leanto.Frontend.HostTwin
+import Leanto.Schema.Schema
 
 /-!
 # `leanto gen <Module> --to <language> --out <dir>`, proved
@@ -19,7 +19,7 @@ Lean to the language; only then is anything written. A function that can't be pr
 its place and why. There is one file for the module, and the runtime.
 -/
 namespace Leanto.Small.Gen
-open Lean Meta
+open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification
 
 /-- A dependency model for cross-model generation: the model and module whose
 generated file this model's file imports, the public operations reached and
@@ -95,7 +95,7 @@ def relParts (fromParts toParts : List String) : String :=
   if ups.isEmpty then "./" ++ "/".intercalate down else "/".intercalate down
 
 def ts : Target where
-  code := "ts"; name := "TypeScript"; imports := `Leanto.Small.TSPrint; lang := ``Leanto.Small.jsLang; ok := ``ToJS.jsOK; suffix := `typescript
+  code := "ts"; name := "TypeScript"; imports := `Leanto.Small.TSPrint; lang := ``Leanto.Verification.jsLang; ok := ``ToJS.jsOK; suffix := `typescript
   files o m st roots := do
     let ext := match o.tsImports with | "js" => ".js" | "bare" => "" | _ => ".ts"
     let rt := (if m.length > 1 then up m else "./") ++ "rt" ++ ext
@@ -218,7 +218,7 @@ through that file, never through its own. -/
 def computeDeps (mod : Name) (roots : List Name) : MetaM (List DepInfo) := do
   let env ← getEnv
   let own := Leanto.targetModel mod
-  let reached ← Leanto.Small.Schema.reachConsts roots
+  let reached ← Leanto.Schema.reachConsts roots
   let moduleOf (n : Name) : Name :=
     ((env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?).getD n
   -- a type is not an operation, tagged `@[leanto]` or not: it comes through
@@ -427,7 +427,7 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
         | none => pure ()
       | _, _ => pure ()
     for ty in dep.types do
-      match objStr (Leanto.Small.Schema.typeNames [t.code] ty) t.code with
+      match objStr (Leanto.Schema.typeNames [t.code] ty) t.code with
       | some host =>
         if (mainText.splitOn host).length > 1 then reps := reps ++ [(host, pfx ++ host)]
         if (mainText.splitOn (host ++ "Core")).length > 1 then reps := reps ++ [(host ++ "Core", pfx ++ host ++ "Core")]
@@ -438,7 +438,7 @@ def replacesFor (t : Target) (o : Opts) (st : St) (idx : Nat) (mainText : String
         | some ti =>
           let shapeEnum := ti.ctors.all (fun c => c.2.isEmpty)
           for (cn, _) in ti.ctors do
-            match objStr (Leanto.Small.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
+            match objStr (Leanto.Schema.variantNames [t.code] ty shapeEnum cn) t.code with
             | some v => if (mainText.splitOn v).length > 1 then reps := reps ++ [(v, pfx ++ v)]
             | none => pure ()
         | none => pure ()
@@ -577,14 +577,14 @@ initialize genWarnings : IO.Ref (Array String) ← IO.mkRef #[]
 /-- `encodeT` and `decodeT` for each type `T` of the signatures of `roots`, as definitions in Lean, with
 what to say of each; a type that JSON does not carry has none. -/
 def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Except String (Environment × List (Name × List String))) := do
-  let types ← match ← run1 env (Leanto.Small.Schema.codecTypes mod roots workflows) with
+  let types ← match ← run1 env (Leanto.Schema.codecTypes mod roots workflows) with
     | .ok ts => pure ts
     | .error e => return .error e
   -- the one codec-name table (Schema.codecTable): names are decided here, in
   -- collection order, and the schema reads the same decisions; a type whose
   -- codec name an earlier type (or a root) already took is refused below,
   -- naming both types, rather than emitting a codec under another's name
-  let assigns ← match ← run1 env (Leanto.Small.Schema.codecTable types (roots.map (·.getString!))) with
+  let assigns ← match ← run1 env (Leanto.Schema.codecTable types (roots.map (·.getString!))) with
     | .ok ts => pure ts
     | .error e => return .error e
   let mut env := env
@@ -612,7 +612,7 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     env := env1
     let some env2 ← derive env ``Leanto.Core.FromJson | continue
     env := env2
-    let short := Leanto.Small.Schema.codecShort c
+    let short := Leanto.Schema.codecShort c
     let name := assign.base
     taken := ("encode" ++ name) :: ("decode" ++ name) :: taken
     let pre := mod ++ `json
@@ -638,9 +638,9 @@ def json (env : Environment) (mod : Name) (roots workflows : List Name) : IO (Ex
     let define : MetaM Environment := do
       let wf := mkConst w
       let as := (← whnf (← inferType wf)).getAppArgs
-      let trace ← withLocalDeclD `run (← mkAppM ``Leanto.Small.WorkflowRun #[as[1]!, as[2]!, as[4]!]) fun run => do
-        mkLambdaFVars #[run] (← mkAppM ``Leanto.Small.WorkflowRun.text #[toExpr w.toString, run])
-      for (n, v) in names.zip [← etaExpand (← mkAppM ``Leanto.Small.WorkflowRun.start #[wf]), ← etaExpand (← mkAppM ``Leanto.Small.WorkflowRun.next #[wf]), trace] do
+      let trace ← withLocalDeclD `run (← mkAppM ``Leanto.Frontend.WorkflowRun #[as[1]!, as[2]!, as[4]!]) fun run => do
+        mkLambdaFVars #[run] (← mkAppM ``Leanto.Frontend.WorkflowRun.text #[toExpr w.toString, run])
+      for (n, v) in names.zip [← etaExpand (← mkAppM ``Leanto.Frontend.WorkflowRun.start #[wf]), ← etaExpand (← mkAppM ``Leanto.Frontend.WorkflowRun.next #[wf]), trace] do
         let v ← instantiateMVars v
         addDecl (.defnDecl { name := .str pre n, levelParams := [], type := ← inferType v, value := v, hints := .abbrev, safety := .safe })
       getEnv
@@ -701,7 +701,7 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
     match ← buildDep targets o jsonEnv sd with
     | .ok b => subBuilds := subBuilds ++ [b]
     | .error e => return .error e
-  let (twEnv, twinOf, twinTypes) ← match ← Leanto.Small.HostTwin.make jsonEnv dep.module (dRoots ++ codecs.map (·.1)) run1 runCommands with
+  let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make jsonEnv dep.module (dRoots ++ codecs.map (·.1)) run1 runCommands with
     | .ok r => pure r
     | .error e => return .error e
   match ← run1 twEnv (build (targets.map (·.1)) { o with deps := subDeps, cross := subBuilds }
@@ -736,7 +736,7 @@ def translated : String := "proved, from the Lean definition to this code; the r
 
 /-- The contract of each of `roots`, from the specs and their proofs, or the exit code. -/
 unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : Leanto.Cli.ContractOptions) :
-    IO (Except UInt32 (List (Name × List String) × List Leanto.Small.Schema.Guarantee)) := do
+    IO (Except UInt32 (List (Name × List String) × List Leanto.Schema.Guarantee)) := do
   if o.proofs.isEmpty then return .ok ([], [])
   let mut fns : Array (Name × String) := #[]
   for r in roots do
@@ -749,7 +749,7 @@ unsafe def contracts (env : Environment) (mod : Name) (roots : List Name) (o : L
   | .ok (cs, docs) =>
     let mut out := []
     let mut all := #[]
-    let mut guarantees : List Leanto.Small.Schema.Guarantee := []
+    let mut guarantees : List Leanto.Schema.Guarantee := []
     for c in cs do
       for s in c.specs.filter (·.position == .result) do
         guarantees := guarantees ++ [⟨c.fn, s.name, docs.getD s.name "", s.statusText,
@@ -803,7 +803,7 @@ structure Cached where
   codecs : Nat
   workflows : List String
   /-- The `--proofs` guarantees `--emit-schema` reports (cached with the proof). -/
-  guarantees : List Leanto.Small.Schema.Guarantee := []
+  guarantees : List Leanto.Schema.Guarantee := []
   /-- What the gen printed as warnings (see `genWarnings`), printed again on a hit. -/
   warnings : List String := []
   deriving Lean.ToJson, Lean.FromJson
@@ -968,7 +968,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
   initSearchPath sysroot sp
   if o.contract.checkBlocks then
     if !o.contract.explored.isEmpty && (← Leanto.Cli.staleRecords o.contract) then return 1
-  let env ← importModules (#[{ module := mod }, { module := `Leanto.Core.Json }, { module := `Leanto.Small.Workflow }] ++
+  let env ← importModules (#[{ module := mod }, { module := `Leanto.Core.Json }, { module := `Leanto.Frontend.Workflow }] ++
     (targets.map fun (t, _) => ({ module := t.imports } : Import)).toArray) {} (trustLevel := 0) (loadExts := true)
   -- only this model's own tagged declarations: gen of A does not export
   -- B's operations just because A imports B (models, item 1)
@@ -1052,7 +1052,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       let (jsonEnv, codecs) ← if o.noCodecs then pure (env, []) else match ← json env mod jsonRoots workflows with
         | .ok r => pure r
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
-      let (twEnv, twinOf, twinTypes) ← match ← Leanto.Small.HostTwin.make jsonEnv mod (roots ++ codecs.map (·.1)) run1 runCommands with
+      let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make jsonEnv mod (roots ++ codecs.map (·.1)) run1 runCommands with
         | .ok r => pure r
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
       match ← run1 twEnv (build (targets.map (·.1)) { o with deps, cross := depBuilds } mod (roots ++ codecs.map (·.1)) (notes ++ codecs) twinOf twinTypes) with
@@ -1097,7 +1097,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
       | none => pure none
       | some _ =>
         let pubs := (targets.map (fun (t, _) => t.code)).zip (results.map (·.2.2))
-        match ← run1 env (Leanto.Small.Schema.schemaText mod (roots.filter (!(← callbackRoots env roots).contains ·)) pubs c.guarantees workflows) with
+        match ← run1 env (Leanto.Schema.schemaText mod (roots.filter (!(← callbackRoots env roots).contains ·)) pubs c.guarantees workflows) with
         | .ok s => pure (some s)
         | .error e => IO.eprintln s!"error: {mod}: {userError e}"; return 1
     let codecsN := c.codecs

@@ -7,7 +7,7 @@ set_option linter.unusedSectionVars false
 /-!
 # The same trees to Java text, and classes
 
-The trees of Leanto/Small/JS.lean, with Java's operations (Leanto/Small/JavaOps.lean). The text is trusted to be the
+The trees of Leanto/Verification/JS.lean, with Java's operations (Leanto/Small/JavaOps.lean). The text is trusted to be the
 Java that does what the tree means:
 
 * `null` is `null`; an object of fields is a record;
@@ -20,7 +20,7 @@ Java that does what the tree means:
 `==` of two boxed numbers would compare objects, so one side is unboxed first (`boxed`).
 -/
 namespace Leanto.Small.Java
-open Lean Meta Leanto.Small Leanto.Core Leanto.Small.ToJS
+open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 open Leanto.Small.Go (Data Kind Fact P freeName cap uncap camel labelOf arrOf paren pathKey use tracked says)
 open Leanto.Small.Rb (snake held unknown typeOf called distinct)
 
@@ -596,7 +596,7 @@ def declType (m : Names) (st : St) (data : List (String × Data)) (c : Name) (mi
     match cs with | a :: r => if r.all (· == a) then a else none | [] => none
   let body (k : Nat) (n shown impl vis : String) (cn : Name) : MetaM (List String) := do
     forallTelescope (← inferType (← mkConstWithFreshMVarLevels cn)) fun ys _ => do
-      let ts ← (← Leanto.Small.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then javaHostType m false mirrors (← inferType y) else javaType m false (← inferType y) mirrors
+      let ts ← (← Leanto.Frontend.dataOf cn (ys.toList.drop iv.numParams)).mapM fun y => do if host then javaHostType m false mirrors (← inferType y) else javaType m false (← inferType y) mirrors
       let fs := (((ti.ctors[k]?.map (·.2)).getD []).map (·.1)).map safe
       distinct n fs
       let cs := if host then [] else (fs.zip ts).zipIdx.flatMap fun ((f, ty), i) => match checked k i f ty with | some c => refuse s!"{shown}.{f}" f c | none => []

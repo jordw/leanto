@@ -12,7 +12,7 @@ which has no limit; `Leanto/Runtime/Python.lean` has the functions of rt.py that
 compare by their characters. `pyOK`: each operation gives what the core's gives.
 -/
 namespace Leanto.Small.Py
-open Leanto.Small Leanto.Core Correctness.Runtime.Python
+open Leanto.Verification Leanto.Core Correctness.Runtime.Python
 
 /-! ## The operations -/
 
@@ -81,7 +81,7 @@ theorem low_bits (w n : Nat) : (HostPyBitAnd (n : Int) (2 ^ w - 1)).toNat = n % 
 
 /-! ## Each operation's Python gives what the operation gives -/
 
-open Leanto.Small.ToJS
+open Leanto.Verification.ToJS
 section
 attribute [local instance] pyLang
 variable {D : Types}

@@ -24,7 +24,7 @@ printed conversion, and is refused if it also uses a type that has a twin.
 -/
 open Lean Meta Elab Command
 
-namespace Leanto.Small.HostTwin
+namespace Leanto.Frontend.HostTwin
 
 /-- Whether `t` holds a list anywhere: in its arguments, or in a field of a type of the
 user's it names (followed through, so a record holding a record holding a list counts). -/
@@ -273,4 +273,4 @@ def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, 
     | .error e => return .error s!"host twins: {e}"
     | .ok (env', _) => return .ok (env', fns, g.types.toList)
 
-end Leanto.Small.HostTwin
+end Leanto.Frontend.HostTwin

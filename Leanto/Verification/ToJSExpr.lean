@@ -1,7 +1,7 @@
-import Leanto.Small.ToJSOps
+import Leanto.Verification.ToJSOps
 /-! An expression `ex` writes evaluates to the term's value. -/
-namespace Leanto.Small.ToJS
-open Leanto.Small Leanto.Core
+namespace Leanto.Verification.ToJS
+open Leanto.Verification Leanto.Core
 variable [Lang] [JHost]
 set_option linter.unusedSectionVars false
 
@@ -270,4 +270,4 @@ theorem con_ok [Oracle] {D l d t c fs P JP u σ ρ jρ es vs js ws} (hok : okSha
     · exact base
   · exact base
 
-end Leanto.Small.ToJS
+end Leanto.Verification.ToJS
