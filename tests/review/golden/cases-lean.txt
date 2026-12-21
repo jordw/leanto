@@ -326,6 +326,13 @@ Review.Spec.localPred
   Lean:
     ∀ (p : Nat → Prop) (n : Nat), p n → p (n + 0)
 
+Review.Spec.lowerName
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:140
+  fee equals 1.
+  Lean:
+    fee = 1
+
 Review.Spec.ltDir
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:38
@@ -506,7 +513,7 @@ Review.Spec.propNotBool
 
 Review.Spec.provedExample
   proof: proved; rendering: complete
-  spec: tests/fixtures/review/Cases.lean:140; proof: Review.provedExample (tests/fixtures/review/Cases.lean:144)
+  spec: tests/fixtures/review/Cases.lean:149; proof: Review.provedExample (tests/fixtures/review/Cases.lean:153)
   For every a (a non-negative integer), a is at most (a + 1).
   Lean:
     ∀ (a : Nat), a ≤ a + 1
@@ -569,6 +576,20 @@ Review.Spec.shadowOuterUse
   Lean:
     ∀ (x : Nat), (∃ y, y > x) → ∀ (x : Nat), x ≥ 0
 
+Review.Spec.spacedStr
+  proof: not proved (tested only); rendering: partial
+  spec: tests/fixtures/review/Cases.lean:142
+  For every s (a string), ⟦Lean: if s = "a  b" then 1 else 0⟧ equals 1.
+  Lean:
+    ∀ (s : String), (if s = "a  b" then 1 else 0) = 1
+
+Review.Spec.spacedStr1
+  proof: not proved (tested only); rendering: partial
+  spec: tests/fixtures/review/Cases.lean:143
+  For every s (a string), ⟦Lean: if s = "a b" then 1 else 0⟧ equals 1.
+  Lean:
+    ∀ (s : String), (if s = "a b" then 1 else 0) = 1
+
 Review.Spec.strLen
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:114
@@ -600,9 +621,16 @@ Review.Spec.twoExists
   Lean:
     ∃ a b, a < b
 
+Review.Spec.upperName
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:141
+  Fee equals 1.
+  Lean:
+    Fee = 1
+
 Review.Spec.viaSpec
   proof: not proved (tested only); rendering: complete
-  spec: tests/fixtures/review/Cases.lean:137
+  spec: tests/fixtures/review/Cases.lean:146
   Both of the following hold:
     (1) for every a (a non-negative integer) and b (a non-negative integer), a is at most b
     (2) It is not the case that:
@@ -634,5 +662,5 @@ Review.Spec.wrapLit
   Lean:
     ∀ (b : UInt8), b ≠ 300
 
-82 specs: 72 complete, 8 partial, 2 unsupported (rendering)
-Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
+86 specs: 74 complete, 10 partial, 2 unsupported (rendering)
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.

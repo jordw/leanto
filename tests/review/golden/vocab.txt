@@ -48,4 +48,4 @@ ReviewVocab.Spec.rolloutMonotone
         «included in the rollout»(«feature flag»: flag; «user»: userId; «rollout percentage»: q «percent») is true
 
 7 specs: 7 complete, 0 partial, 0 unsupported (rendering)
-Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.

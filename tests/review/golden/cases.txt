@@ -238,6 +238,11 @@ Review.Spec.localPred
   For every p (a ⟦Lean type: Nat → Prop⟧) and n (a non-negative integer):
     if p(n) holds, then p(n + 0) holds
 
+Review.Spec.lowerName
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:140
+  fee equals 1.
+
 Review.Spec.ltDir
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:38
@@ -370,7 +375,7 @@ Review.Spec.propNotBool
 
 Review.Spec.provedExample
   proof: proved; rendering: complete
-  spec: tests/fixtures/review/Cases.lean:140; proof: Review.provedExample (tests/fixtures/review/Cases.lean:144)
+  spec: tests/fixtures/review/Cases.lean:149; proof: Review.provedExample (tests/fixtures/review/Cases.lean:153)
   For every a (a non-negative integer), a is at most (a + 1).
 
 Review.Spec.quoteStr
@@ -417,6 +422,16 @@ Review.Spec.shadowOuterUse
       for every x₂ (a non-negative integer), x₂ is at least 0
   note: the Lean statement uses the name x for more than one variable; the inner one is shown as x₂
 
+Review.Spec.spacedStr
+  proof: not proved (tested only); rendering: partial
+  spec: tests/fixtures/review/Cases.lean:142
+  For every s (a string), ⟦Lean: if s = "a  b" then 1 else 0⟧ equals 1.
+
+Review.Spec.spacedStr1
+  proof: not proved (tested only); rendering: partial
+  spec: tests/fixtures/review/Cases.lean:143
+  For every s (a string), ⟦Lean: if s = "a b" then 1 else 0⟧ equals 1.
+
 Review.Spec.strLen
   proof: not proved (tested only); rendering: complete
   spec: tests/fixtures/review/Cases.lean:114
@@ -440,9 +455,14 @@ Review.Spec.twoExists
   There exists a (a non-negative integer, chosen first: it cannot depend on any variable introduced after it) such that
     there exists b (a non-negative integer, whose value may depend on a) such that a is less than b
 
+Review.Spec.upperName
+  proof: not proved (tested only); rendering: complete
+  spec: tests/fixtures/review/Cases.lean:141
+  Fee equals 1.
+
 Review.Spec.viaSpec
   proof: not proved (tested only); rendering: complete
-  spec: tests/fixtures/review/Cases.lean:137
+  spec: tests/fixtures/review/Cases.lean:146
   Both of the following hold:
     (1) for every a (a non-negative integer) and b (a non-negative integer), a is at most b
     (2) It is not the case that:
@@ -466,5 +486,5 @@ Review.Spec.wrapLit
   spec: tests/fixtures/review/Cases.lean:129
   For every b (an UInt8), b does not equal ⟦Lean: 300⟧.
 
-82 specs: 72 complete, 8 partial, 2 unsupported (rendering)
-Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
+86 specs: 74 complete, 10 partial, 2 unsupported (rendering)
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.

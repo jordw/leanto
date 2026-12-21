@@ -1,8 +1,8 @@
 # Specification review
 
-Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is what was proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
 
-82 specs: 72 complete, 8 partial, 2 unsupported (rendering).
+86 specs: 74 complete, 10 partial, 2 unsupported (rendering).
 
 ## `Review.Spec.altThree`
 
@@ -18,7 +18,7 @@ For every x (a non-negative integer):
     for every z (a non-negative integer), (x + y) is at most z
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat), ∃ y, ∀ (z : Nat), x + y ≤ z
@@ -37,7 +37,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   both (it is not the case that a is less than 5) and (it is not the case that b is less than 5)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), ¬a < 5 ∧ ¬b < 5
@@ -56,7 +56,7 @@ For every a (a non-negative integer), b (a non-negative integer) and c (a non-ne
   (both a is less than 5 and b is less than 5) or c is less than 5, or both
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b c : Nat), a < 5 ∧ b < 5 ∨ c < 5
@@ -75,7 +75,7 @@ For every a (a non-negative integer), b (a non-negative integer) and c (a non-ne
   both a is less than 5 and (b is less than 5 or c is less than 5, or both)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b c : Nat), a < 5 ∧ (b < 5 ∨ c < 5)
@@ -94,7 +94,7 @@ For every a (a non-negative integer):
   all of the following hold: (1) a is less than 5; (2) a is less than 6; (3) a is less than 7
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a : Nat), a < 5 ∧ a < 6 ∧ a < 7
@@ -113,7 +113,7 @@ For every l (a list of non-negative integer) and m (a list of non-negative integ
   length((l followed by m)) equals (length(l) + length(m))
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (l m : List Nat), (l ++ m).length = l.length + m.length
@@ -131,7 +131,7 @@ English (generated from the Lean below):
 For every a (a boolean) and b (a boolean), a is false or b is false, or both.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Bool), (a && b) = false
@@ -149,7 +149,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a equals b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), (a == b) = true
@@ -167,7 +167,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), n is less than 10.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), decide (n < 10) = true
@@ -185,7 +185,7 @@ English (generated from the Lean below):
 For every a (a boolean) and b (a boolean), a equals b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Bool), a = b
@@ -203,7 +203,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), small(n) is false.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), small n = false
@@ -221,7 +221,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), if small(n) is true, then n is less than 10.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), small n = true → n < 10
@@ -239,7 +239,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), small(n) is false.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), small n ≠ true
@@ -257,7 +257,7 @@ English (generated from the Lean below):
 For every a (a boolean), a is false.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a : Bool), (!a) = true
@@ -275,7 +275,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), small(n) is false.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), ¬small n = true
@@ -293,7 +293,7 @@ English (generated from the Lean below):
 For every a (a boolean) and b (a boolean), a is true or b is true, or both.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Bool), (a || b) = true
@@ -311,7 +311,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), small(n) is true.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), small n = true
@@ -329,7 +329,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer) and i (an integer), n (taken as an integer) is at most i.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat) (i : Int), ↑n ≤ i
@@ -347,7 +347,7 @@ English (generated from the Lean below):
 For every s (a string), if ',' is a member of toList(s), then length(s) is greater than 0.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (s : String), ',' ∈ s.toList → s.length > 0
@@ -366,7 +366,7 @@ For every x (a non-negative integer) and l (a list of non-negative integer):
   length((x added to the front of l)) is greater than length(l)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat) (l : List Nat), (x :: l).length > l.length
@@ -384,7 +384,7 @@ English (generated from the Lean below):
 ⟦Lean: default⟧ equals 0.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 default = 0
@@ -403,7 +403,7 @@ There exists y (a non-negative integer, chosen first: it cannot depend on any va
   for every x (a non-negative integer), y is greater than x
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∃ y, ∀ (x : Nat), y > x
@@ -423,7 +423,7 @@ There exists x (a non-negative integer, chosen first: it cannot depend on any va
     there exists z (a non-negative integer, whose value may depend on x, y) such that (x + z) equals y
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∃ x, ∀ (y : Nat), ∃ z, x + z = y
@@ -441,7 +441,7 @@ English (generated from the Lean below):
 For every p (a Pt), p.x is at most p.y.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (p : Pt), p.x ≤ p.y
@@ -460,7 +460,7 @@ For every x (a non-negative integer):
   there exists y (a non-negative integer, whose value may depend on x) such that y is greater than x
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat), ∃ y, y > x
@@ -478,7 +478,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a is at least b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a ≥ b
@@ -496,7 +496,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a is greater than b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a > b
@@ -514,7 +514,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), if n is greater than 0 (call this h), then size(n) equals n.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat) (h : n > 0), size n h = n
@@ -535,7 +535,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
     (2) a is at most b or b is at most a, or both
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), (a < b ↔ b > a) ↔ a ≤ b ∨ b ≤ a
@@ -554,7 +554,7 @@ For every p (a non-negative integer), q (a non-negative integer) and r (a non-ne
   if p is at most q, then if q is at most r, then p is at most r
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (p q r : Nat), p ≤ q → q ≤ r → p ≤ r
@@ -573,7 +573,7 @@ For every p (a non-negative integer), q (a non-negative integer) and r (a non-ne
   if (if p is at most q, then q is at most r), then p is at most r
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (p q r : Nat), (p ≤ q → q ≤ r) → p ≤ r
@@ -592,7 +592,7 @@ For every p (a non-negative integer), q (a non-negative integer) and r (a non-ne
   if p is at most q, then if q is at most r, then p is at most r
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (p q r : Nat), p ≤ q → q ≤ r → p ≤ r
@@ -610,7 +610,7 @@ English (generated from the Lean below):
 For every α (a type) and l (a list of α), l equals (l followed by the empty list).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ {α : Type} (l : List α), l = l ++ []
@@ -628,7 +628,7 @@ English (generated from the Lean below):
 For every α (a type), inst (a ⟦Lean type: Inhabited α⟧) and a (a α), a equals a.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (α : Type) [Inhabited α] (a : α), a = a
@@ -646,7 +646,7 @@ English (generated from the Lean below):
 For every a (an integer) and b (an integer), (⟦Lean: a / b⟧ × b) is at most a.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Int), a / b * b ≤ a
@@ -664,7 +664,7 @@ English (generated from the Lean below):
 For every i (an integer), i is greater than (-3).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (i : Int), i > -3
@@ -682,7 +682,7 @@ English (generated from the Lean below):
 For every a (an integer) and b (an integer), ((a - b) + b) equals a.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Int), a - b + b = a
@@ -700,7 +700,7 @@ English (generated from the Lean below):
 For every x (a non-negative integer), ⟦Lean: if x > 3 then 1 else 0⟧ is at most 1.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat), (if x > 3 then 1 else 0) ≤ 1
@@ -719,7 +719,7 @@ For every l (a list of non-negative integer):
   length(map(⟦Lean: fun x => x + 1⟧, l)) equals length(l)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (l : List Nat), (List.map (fun x => x + 1) l).length = l.length
@@ -737,7 +737,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a is at most b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a ≤ b
@@ -755,7 +755,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), b is at most a.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), b ≤ a
@@ -773,7 +773,7 @@ English (generated from the Lean below):
 For every l (a list of non-negative integer), length(l) is greater than 0.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (l : List Nat), l.length > 0
@@ -791,7 +791,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), length([n, n + 1]) equals 2.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), [n, n + 1].length = 2
@@ -810,10 +810,28 @@ For every p (a ⟦Lean type: Nat → Prop⟧) and n (a non-negative integer):
   if p(n) holds, then p(n + 0) holds
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (p : Nat → Prop) (n : Nat), p n → p (n + 0)
+```
+
+## `Review.Spec.lowerName`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:140
+
+English (generated from the Lean below):
+
+```text
+fee equals 1.
+```
+
+Lean specification:
+
+```lean
+fee = 1
 ```
 
 ## `Review.Spec.ltDir`
@@ -828,7 +846,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a is less than b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a < b
@@ -847,7 +865,7 @@ For every o (an optional non-negative integer):
   ⟦Lean: match o with | some v => v | none => 0⟧ is at least 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (o : Option Nat),
@@ -874,7 +892,7 @@ For every l (a list of non-negative integer):
       both x is a member of l and x is greater than 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (l : List Nat), l ≠ [] → ∃ x, x ∈ l ∧ x > 0
@@ -893,7 +911,7 @@ For every l (a list of non-negative integer) and x (a non-negative integer):
   if x is a member of l, then x is greater than 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (l : List Nat) (x : Nat), x ∈ l → x > 0
@@ -912,7 +930,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   ((a divided by b, rounded down; 0 if b is 0) × b) is at most a
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a / b * b ≤ a
@@ -931,7 +949,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   (the remainder of a divided by b; a if b is 0) is less than b
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a % b < b
@@ -949,7 +967,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer), (a ^ 2) is at least a.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a : Nat), a ^ 2 ≥ a
@@ -968,7 +986,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   (a minus b, or 0 if b is greater than a) is at most a
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a - b ≤ a
@@ -987,7 +1005,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   ((a minus b, or 0 if b is greater than a) + b) equals a
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a - b + b = a
@@ -1005,7 +1023,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), a does not equal b.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), a ≠ b
@@ -1023,7 +1041,7 @@ English (generated from the Lean below):
 For every o (an optional non-negative integer), o equals none or o does not equal none, or both.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (o : Option Nat), o = none ∨ o ≠ none
@@ -1042,7 +1060,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   it is not the case that (both a is less than 5 and b is less than 5)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), ¬(a < 5 ∧ b < 5)
@@ -1061,7 +1079,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   it is not the case that a is at most b
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), ¬a ≤ b
@@ -1080,7 +1098,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   it is not the case that (a is less than 5 or b is less than 5, or both)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), ¬(a < 5 ∨ b < 5)
@@ -1098,7 +1116,7 @@ English (generated from the Lean below):
 For every o (an optional non-negative integer), o equals none.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (o : Option Nat), o = none
@@ -1117,7 +1135,7 @@ For every a (a non-negative integer) and b (a non-negative integer):
   (it is not the case that a is less than 5) or (it is not the case that b is less than 5), or both
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), ¬a < 5 ∨ ¬b < 5
@@ -1139,7 +1157,7 @@ For every a (a non-negative integer):
     (3) a is less than 7
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a : Nat), a < 5 ∨ a < 6 ∨ a < 7
@@ -1157,7 +1175,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer) and b (a non-negative integer), (a, b) equals (b, a).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Nat), (a, b) = (b, a)
@@ -1175,7 +1193,7 @@ English (generated from the Lean below):
 For every α (a type) and l (a list of α), length(l) is at least 0.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (α : Type) (l : List α), l.length ≥ 0
@@ -1193,7 +1211,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), if isEven(n) holds, then isEven(n + 2) holds.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), isEven n → isEven (n + 2)
@@ -1212,7 +1230,7 @@ For every cents (a non-negative integer) and percent (a non-negative integer):
   price(cents, percent) is at most cents
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (cents percent : Nat), price cents percent ≤ cents
@@ -1230,7 +1248,7 @@ English (generated from the Lean below):
 For every n (a non-negative integer), n is less than 10.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), n < 10
@@ -1238,9 +1256,9 @@ Lean (what was proved):
 
 ## `Review.Spec.provedExample`
 
-- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:144)
+- Proof: proved (`Review.provedExample`, tests/fixtures/review/Cases.lean:153)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:140
+- Spec: tests/fixtures/review/Cases.lean:149
 
 English (generated from the Lean below):
 
@@ -1248,7 +1266,7 @@ English (generated from the Lean below):
 For every a (a non-negative integer), a is at most (a + 1).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a : Nat), a ≤ a + 1
@@ -1266,7 +1284,7 @@ English (generated from the Lean below):
 For every s (a string), s does not equal "a \"quoted\" word".
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (s : String), s ≠ "a \"quoted\" word"
@@ -1284,7 +1302,7 @@ English (generated from the Lean below):
 For every a (a Rank) and b (a Rank), ⟦Lean: a + b⟧ equals ⟦Lean: b + a⟧.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Rank), a + b = b + a
@@ -1302,7 +1320,7 @@ English (generated from the Lean below):
 For every a (a Rank) and b (a Rank), ⟦Lean: a ≤ b⟧.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (a b : Rank), a ≤ b
@@ -1321,7 +1339,7 @@ For every n (a non-negative integer):
   if n is greater than 0, then both ⟦Lean: Nat.rec True (fun x ih => ih) n⟧ and n is greater than 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), n > 0 → Nat.rec True (fun x ih => ih) n ∧ n > 0
@@ -1341,7 +1359,7 @@ For every x (a non-negative integer):
   there exists x₂ (a non-negative integer, whose value may depend on x) such that x₂ is greater than 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat), ∃ x, x > 0
@@ -1360,7 +1378,7 @@ English (generated from the Lean below):
 For every x (a non-negative integer) and x₂ (a non-negative integer), x₂ is at most x₂.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x x : Nat), x ≤ x
@@ -1383,10 +1401,46 @@ For every x (a non-negative integer):
     for every x₂ (a non-negative integer), x₂ is at least 0
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (x : Nat), (∃ y, y > x) → ∀ (x : Nat), x ≥ 0
+```
+
+## `Review.Spec.spacedStr`
+
+- Proof: not proved (tested only)
+- Rendering: partial
+- Spec: tests/fixtures/review/Cases.lean:142
+
+English (generated from the Lean below):
+
+```text
+For every s (a string), ⟦Lean: if s = "a  b" then 1 else 0⟧ equals 1.
+```
+
+Lean specification:
+
+```lean
+∀ (s : String), (if s = "a  b" then 1 else 0) = 1
+```
+
+## `Review.Spec.spacedStr1`
+
+- Proof: not proved (tested only)
+- Rendering: partial
+- Spec: tests/fixtures/review/Cases.lean:143
+
+English (generated from the Lean below):
+
+```text
+For every s (a string), ⟦Lean: if s = "a b" then 1 else 0⟧ equals 1.
+```
+
+Lean specification:
+
+```lean
+∀ (s : String), (if s = "a b" then 1 else 0) = 1
 ```
 
 ## `Review.Spec.strLen`
@@ -1401,7 +1455,7 @@ English (generated from the Lean below):
 For every s (a string) and t (a string), length((s followed by t)) is at least length(s).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (s t : String), (s ++ t).length ≥ s.length
@@ -1419,7 +1473,7 @@ English (generated from the Lean below):
 For every i (an integer), (i, or 0 if that is negative) is at least natAbs(i).
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (i : Int), i.toNat ≥ i.natAbs
@@ -1439,7 +1493,7 @@ Both of the following hold:
   (2) it is not the case that False (a statement that never holds)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 True ∧ ¬False
@@ -1458,17 +1512,35 @@ There exists a (a non-negative integer, chosen first: it cannot depend on any va
   there exists b (a non-negative integer, whose value may depend on a) such that a is less than b
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∃ a b, a < b
+```
+
+## `Review.Spec.upperName`
+
+- Proof: not proved (tested only)
+- Rendering: complete
+- Spec: tests/fixtures/review/Cases.lean:141
+
+English (generated from the Lean below):
+
+```text
+Fee equals 1.
+```
+
+Lean specification:
+
+```lean
+Fee = 1
 ```
 
 ## `Review.Spec.viaSpec`
 
 - Proof: not proved (tested only)
 - Rendering: complete
-- Spec: tests/fixtures/review/Cases.lean:137
+- Spec: tests/fixtures/review/Cases.lean:146
 - Note: reads through the spec Review.Spec.leDir
 - Note: reads through the spec Review.Spec.ltDir
 
@@ -1481,7 +1553,7 @@ Both of the following hold:
       for every a (a non-negative integer) and b (a non-negative integer), a is less than b
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 leDir ∧ ¬ltDir
@@ -1499,7 +1571,7 @@ English (generated from the Lean below):
 ⟦Lean: Nat.rec True (fun x ih => ih) 2⟧.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 Nat.rec True (fun x ih => ih) 2
@@ -1518,7 +1590,7 @@ For every n (a non-negative integer):
   there exists m (a non-negative integer, whose value may depend on n) such that m equals (n + 1)
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (n : Nat), ∃ m, m = n + 1
@@ -1536,7 +1608,7 @@ English (generated from the Lean below):
 For every b (an UInt8), b does not equal ⟦Lean: 300⟧.
 ```
 
-Lean (what was proved):
+Lean specification:
 
 ```lean
 ∀ (b : UInt8), b ≠ 300
