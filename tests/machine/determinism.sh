@@ -6,6 +6,7 @@
 # is typed here: runs are diffed against each other:
 #   bash tests/machine/determinism.sh
 set -uo pipefail
+export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-determinism.XXXXXX)}"
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-determinism.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
