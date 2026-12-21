@@ -74,7 +74,7 @@ over a `Step` relation whose `deliver` constructor says what the network
 does, as `Specs/Paxos.lean` and `Specs/Raft.lean`'s `Reachable`) or an
 environment hypothesis with none of the words and no kit is not recognised,
 and the spec is listed as the human-owned spec states it. Fixtures for every
-case: Fixtures/ContractKits.lean.
+case: tests/fixtures/machine/ContractKits.lean.
 -/
 
 namespace Leanto.Contract.Kits

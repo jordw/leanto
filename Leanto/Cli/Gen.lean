@@ -463,6 +463,68 @@ def transformFiles (t : Target) (o : Opts) (st : St) (mod : Name) (idx : Nat)
       (path, applyReplaces t.code text reps)
     else (path, text)
 
+/-- `Module.lean:line` of a declaration. -/
+def place (n : Name) : CoreM String := do
+  let env ← getEnv
+  let some m := (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i]? | return ""
+  let file := path (m.components.map (·.toString)) ++ ".lean"
+  let some r ← findDeclarationRanges? n | return s!"{file}: "
+  return s!"{file}:{r.range.pos.line}:{r.range.pos.column + 1}: "
+
+/-- The spelling a root's plain name takes as its public name in `code`: the
+printer's own transform (the base it hands `freeName`, before any renaming
+that would silently give one Lean name another's public name). -/
+def publicSpelling (code plain : String) : String :=
+  match code with
+  | "ts" => plain
+  | "py" => Python.safe plain
+  | "rb" => Ruby.fieldName plain
+  | "go" => Go.exported plain
+  | "java" => Java.safe plain
+  | _ => Rust.safe plain
+
+/-- The spelling of a type `c` in `code`: the printer's own type transform
+(`Schema.typeNames` reads the same functions). -/
+def typeSpelling (code : String) (c : Name) : String :=
+  match code with
+  | "ts" => TypeScript.dataTypeName c
+  | "rb" => Ruby.typeName c.getString!
+  | "py" => Python.typeName c.getString!
+  | "go" => Go.exported c.getString!
+  | "java" => Java.typeName c.getString!
+  | _ => Rust.typeName c.getString!
+
+/-- Refuse a per-language name collision among the exported functions
+(codecs are roots here, so a codec against a root is the same check) or
+among the types: two Lean names that differ can spell one public name in a
+language (`decodeFoo` and `decode_foo` are both `decode_foo` in Python),
+and a printer's silent renaming would leave that name reaching the wrong
+function. Host-twin types are left out: a type and its twin print under
+one spelling and the core under the other, by design. -/
+def checkNameCollisions (t : Target) (st : St) (roots : List Name)
+    (twinTypes : List (Name × Name)) : MetaM Unit := do
+  let mut seen : List (String × Name) := []
+  for r in roots do
+    let some plain := st.plain.find? r | continue
+    let sp := publicSpelling t.code plain
+    match seen.find? (·.1 == sp) with
+    | some (_, other) =>
+      throwError "{← place other}{other} and {← place r}{r}: exported functions are both called {sp} in {t.name}; rename one of them, so one name cannot reach the wrong function"
+    | none => seen := seen ++ [(sp, r)]
+  let twinHeads := twinTypes.flatMap fun (a, b) => [a, b]
+  let mut seenTypes : List (String × Name) := []
+  let mut heads : List Name := []
+  for ti in st.types.toList do
+    let some c := ti.lean.getAppFn.constName? | continue
+    if heads.contains c || twinHeads.contains c || st.omitTypes.contains c ||
+        Leanto.Schema.builtin c then continue
+    heads := heads ++ [c]
+    let sp := typeSpelling t.code c
+    match seenTypes.find? (·.1 == sp) with
+    | some (_, other) =>
+      throwError "{← place other}{other} and {← place c}{c}: types are both called {sp} in {t.name}; rename one of them, so one name cannot mean two types"
+    | none => seenTypes := seenTypes ++ [(sp, c)]
+
 /-- Translate `roots` together, write the text, and prove each of them, for each target. The
 translation, and its proof, depend only on whether the language has `forms`: targets that agree
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
@@ -527,6 +589,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         progress s!"proved to the core in {secs ((← IO.monoMsNow) - t1)}" 
         pure (st, base)
     cores := (t.forms, st, base) :: cores
+    checkNameCollisions t st pubRoots twinTypes
     let t2 ← IO.monoMsNow
     let (files, pub) ← t.files o (mod.components.map (·.toString)) st pubRoots
     let files := if o.deps.isEmpty then files else
@@ -542,14 +605,6 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
     out := out ++ [(st.fns.size, files, pub)]
   return out
-
-/-- `Module.lean:line` of a declaration. -/
-def place (n : Name) : CoreM String := do
-  let env ← getEnv
-  let some m := (env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i]? | return ""
-  let file := path (m.components.map (·.toString)) ++ ".lean"
-  let some r ← findDeclarationRanges? n | return s!"{file}: "
-  return s!"{file}:{r.range.pos.line}:{r.range.pos.column + 1}: "
 
 def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
   let ctx : Core.Context := { fileName := "<leanto>", fileMap := default, maxRecDepth := 50000, maxHeartbeats := 0 }
@@ -839,6 +894,10 @@ partial def samePath (p : String) : IO String := do
   let s := "/" ++ "/".intercalate (← go [] start 0)
   return if System.Platform.isOSX then s.toLower else s
 
+/-- A compiled module's hash: what Lake's `.olean.hash` says, else the `.olean`'s own bytes. -/
+def oleanHash (f : System.FilePath) : IO String :=
+  try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
+
 /-- The cache key: a hash of everything a gen reads (above), or none if this gen is not cached. -/
 def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args : List String) (o : Opts) :
     IO (Option String) := do
@@ -853,7 +912,7 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
   for m in env.header.moduleNames do
     let f ← findOLean m
     if f.toString.startsWith sysroot.toString then continue
-    let h ← try IO.FS.readFile (f.toString ++ ".hash") catch _ => pure (toString (← IO.FS.readBinFile f).hash)
+    let h ← oleanHash f
     a := mixHash a (hash (m, h))
     b := mixHash (hash (h, m)) b
   -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code
@@ -872,6 +931,15 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
           if f.extension == some "lean" then fs := fs.push f
       else if ← d.pathExists then fs := fs.push d
     if fs.isEmpty then return none
+    -- the spec and proof modules themselves, wherever they are built: one in a dependency
+    -- package is not under this project's `lib` above
+    for d in o.contract.proofs do
+      let some mods ← (try some <$> Leanto.Cli.expandModule root d catch _ => pure none) | return none
+      for m in mods do
+        let some f ← (try some <$> findOLean m catch _ => pure none) | return none
+        let h ← oleanHash f
+        a := mixHash a (hash (m, h))
+        b := mixHash (hash (h, m)) b
     for f in fs.qsort (·.toString < ·.toString) do
       let h := hash (f.toString, (← IO.FS.readBinFile f).hash)
       a := mixHash a h

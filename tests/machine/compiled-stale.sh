@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `leanto check`'s compiled cache (Leanto/Compiled.lean) must key on the
+# `leanto check`'s compiled cache (Leanto/Machine/Compiled.lean) must key on the
 # modules' `.olean` and the toolchain, and must refuse a stale object:
 #   bash tests/machine/compiled-stale.sh
 # The expected stdout and exit code are the forced-interpreter run's

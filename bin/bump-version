@@ -41,7 +41,6 @@ bin/bump-version
 tests/init/upgrade.sh
 docs/releasing.md
 proposals/*
-Fixtures/*
 tests/init/run.sh
 tests/release/coverage.sh
 bin/verify-release'

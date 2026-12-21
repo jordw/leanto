@@ -32,8 +32,8 @@ Nothing is an axiom, `sorry` or `native_decide`.
 
 Not modelled, so not proved: string and format functions, the JSON and value
 codecs (the `!` validators such as `n53!`), floats, and the fixed-width
-operators emitted inline by the backend (`Leanto/Backend/Ruby.lean`,
-`sintPrim`), except the wrap expression, quoted from that file. Ruby has no
+operators emitted inline by the backend (`Leanto/Backend/Ruby/RbPrint.lean`),
+except the wrap expression, quoted from that file. Ruby has no
 runtime `nat_pow`, so there is nothing to prove for it.
 -/
 
@@ -67,7 +67,7 @@ def HostRbNulChar : Nat := 0
 def nat_sub(a, b) = a > b ? a - b : 0
 -/
 -- model: generated code also writes this body in place, `a > b ? a - b : 0`, where `a` and
--- `b` are locals or literals (Leanto/Backend/Ruby.lean, `bPrim`): reading a local twice
+-- `b` are locals or literals (Leanto/Backend/Ruby/RbPrint.lean): reading a local twice
 -- gives its value twice, so it is the same `Integer#>` and `Integer#-` on the same values.
 def rb_nat_sub (a b : Int) : Int := if a > b then a - b else 0
 
@@ -188,8 +188,8 @@ theorem rb_char_of_nat_eq (n : Nat) : rb_char_of_nat n = (Char.ofNat n).toNat :=
 /-! ## Fixed width: `sint_div`, `sint_mod`, `sint_shift`, `sint_pow` (Int8 ... Int64)
 
 The runtime's `sint_div` returns the untruncated quotient (`-128 / -1` is
-`128`); the backend wraps it to the width (`Leanto/Backend/Ruby.lean`,
-`sintPrim`, quoted below as `backendWrapRb`). `sint_mod`, `sint_shift` and
+`128`); the backend wraps it to the width (`Leanto/Backend/Ruby/RbPrint.lean`,
+quoted below as `backendWrapRb`). `sint_mod`, `sint_shift` and
 `sint_pow` are exact helpers: `sint_pow` wraps each multiply itself. -/
 
 /- (the old compiler's printer, Leanto/Backend/Ruby.lean, removed 2026-12-17: kept as the definition it was)
@@ -197,10 +197,10 @@ def sWrap (bits : Nat) (ps : List Piece) : List Piece :=
   let half := 2 ^ (bits - 1)
   [.s "((("] ++ ps ++ [.s s!") + {half}) & {mask bits}) - {half}"]
 -/
-/-! ## Inline operators: the printers in `Leanto/Backend/Ruby.lean`
+/-! ## Inline operators: the printers in `Leanto/Backend/Ruby/RbPrint.lean`
 
-`uintPrim` prints each unsigned operation as Ruby integer arithmetic masked to its width
-(`& (2^w - 1)`); `sintPrim` sign-wraps each signed result (`backendWrapRb`, the printer's
+The printer prints each unsigned operation as Ruby integer arithmetic masked to its width
+(`& (2^w - 1)`) and sign-wraps each signed result (`backendWrapRb`, the printer's
 `((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
 H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
 evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in

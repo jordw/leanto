@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `leanto check` runs a machine's step as compiled code (Leanto/Compiled.lean):
+# `leanto check` runs a machine's step as compiled code (Leanto/Machine/Compiled.lean):
 #   bash tests/machine/compiled.sh
 # For each fixture the compiled run, the forced-interpreter run
 # (LEANTO_INTERPRET=1) and the fallback run (no linker available: a note on

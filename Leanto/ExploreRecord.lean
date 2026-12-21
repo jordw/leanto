@@ -173,7 +173,7 @@ def builtMismatch? (module : Name) (src : System.FilePath) : IO (Option String) 
   if built.contains (lakeTextHash (← IO.FS.readFile src)) then return none
   return some s!"{module} was built from another version of {src}: run `lake build` before `leanto explore --record`"
 
-/-- `Fixtures/ContractExplore.lean` → `Fixtures.ContractExplore`. -/
+/-- `tests/fixtures/machine/ExploreFingerprint.lean` → `tests.fixtures.machine.ExploreFingerprint`. -/
 def moduleOfFile (file : String) : Name :=
   ((file.dropSuffix ".lean").toString.splitOn "/").foldl (fun n c => Name.str n c) .anonymous
 

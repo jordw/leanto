@@ -1,0 +1,12 @@
+name = "namespacedfixture"
+version = "0.1.0"
+keywords = []
+defaultTargets = ["MachinesNamespaced"]
+
+[[require]]
+name = "leanto"
+path = "../../../.."
+
+[[lean_lib]]
+name = "MachinesNamespaced"
+roots = ["Machines.Namespaced.Machine"]

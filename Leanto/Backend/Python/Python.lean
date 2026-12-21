@@ -34,7 +34,7 @@ Nothing is an axiom, `sorry` or `native_decide`.
 Not modelled, so not proved: `nat_repr` and `int_repr` (the chunked decimal
 conversion), floats, the JSON codecs, and every function outside the
 arithmetic family. Fixed-width `uint*`/`sint*` operators are emitted inline by
-the backend (`Leanto/Backend/Python.lean`, `uintPrim` and `sintPrim`), not by
+the backend (`Leanto/Backend/Python/PyPrint.lean`), not by
 the runtime: they are not covered here, except the wrap expression that
 `sint_div` and `sint_pow` depend on, which is quoted from the backend.
 -/
@@ -186,17 +186,17 @@ theorem rt_char_of_nat_eq (n : Nat) : rt_char_of_nat n = (Char.ofNat n).toNat :=
 /-! ## Fixed width: `sint_div`, `sint_mod`, `sint_shift`, `sint_pow` (Int8 ... Int64)
 
 The runtime's `sint_div` returns the untruncated quotient (`-128 / -1` is
-`128`); the backend wraps it to the width (`Leanto/Backend/Python.lean`,
-`sintPrim`, quoted below as `backendWrapPy`). `sint_mod`, `sint_shift` and
+`128`); the backend wraps it to the width (`Leanto/Backend/Python/PyPrint.lean`,
+quoted below as `backendWrapPy`). `sint_mod`, `sint_shift` and
 `sint_pow` are exact helpers: `sint_pow` wraps each multiply itself. -/
 
 /- (the old compiler's printer, Leanto/Backend/Python.lean, removed 2026-12-17: kept as the definition it was)
   let wrap (inner : List PyE) : PyE := .cat ([A "((("] ++ inner ++ [A s!") + {half}) & {m}) - {half}"]) 9
 -/
-/-! ## Inline operators: the printers in `Leanto/Backend/Python.lean`
+/-! ## Inline operators: the printers in `Leanto/Backend/Python/PyPrint.lean`
 
-`uintPrim` prints each unsigned operation as Python integer arithmetic masked to its width
-(`& (2^w - 1)`); `sintPrim` sign-wraps each signed result (`backendWrapPy`, the printer's
+The printer prints each unsigned operation as Python integer arithmetic masked to its width
+(`& (2^w - 1)`) and sign-wraps each signed result (`backendWrapPy`, the printer's
 `((e + H) & M) - H`). Each printed form is modelled over the host operations (H2, H4,
 H8-H11) and proved equal to the `UIntN` / `IntN` operation that Lean
 evaluates it with, at widths 8, 16, 32 and 64. The width-generic facts are in
