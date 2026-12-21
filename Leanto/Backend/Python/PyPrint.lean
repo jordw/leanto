@@ -1,5 +1,6 @@
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Python.PyOps
+import Leanto.Backend.Python.PyCheck
 /-!
 # The same trees to Python text, and modules
 
@@ -781,8 +782,9 @@ def mirrorDeclPy (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo)
       ["", "", s!"type {nm} = {" | ".intercalate cs}"]
   | _ => []
 
-/-- The module's text, and each exported function's public name. `Gen`'s schema uses the same list. -/
-def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (String × List (String × String × List String)) := do
+/-- The module's text, and each exported function's public name with how each parameter is passed. `look` sees each function's
+text, without the checks of what other code passes in. -/
+def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.Look := Check.insist "Python" Check.check) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -840,6 +842,8 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
   let shared := pubPlain.filter fun (f, _) => calls.contains f
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("_" ++ n ++ "_unchecked")) else (f, n)
   let convLinesB := convDeclsPy st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsPy st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
+  let types' := ("Bool", (⟨.bool, .bool, "bool", "", boolDef.ctors⟩ : Data)) :: data
+  let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe, cls := classOf, typed := Check.typedBy (text types') types' cfg.S }
   let mut out : List (List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
@@ -855,7 +859,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
       | [] => []
       | [l] => [s!"\"\"\"{l}{if l.endsWith "\"" then " " else ""}\"\"\""]
       | l :: ls => s!"\"\"\"{l}" :: ls ++ ["\"\"\""]
-    let go : P (List (List String)) := do
+    let go : P (List (List String) × List String) := do
       let c ← (fn.params.zip ts).foldlM (fun c (x, t) => return (← declare c x t).1) c
       let body ← stmts c r fn.loop fn.body
       let body := if fn.loop then "while True:" :: inner body else body
@@ -864,7 +868,7 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
       let checks := (ps.zip ts).flatMap fun (p, t) => match check c.types true p t with | some q => refuse s!"{(pub.lookup f.name).getD ""}: {p}" p q | none => []
       let some n := fns.lookup f.name | throw f.name
       match shared.lookup f.name with
-      | some shownAs => return [head n ++ inner body, head shownAs ++ inner (doc ++ checks ++ lines s!"return {call n ps}")]
+      | some shownAs => return ([head n ++ inner body, head shownAs ++ inner (doc ++ checks ++ lines s!"return {call n ps}")], head n ++ inner body)
       | none =>
         if wrappedB.contains f.name then
           let toCoreName (ty : Ty) : String := match ty with
@@ -898,10 +902,12 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") : MetaM (Strin
             | none => (conv, checksC, ret)
           let wrapper := [s!"def {pubN}({", ".intercalate ((ps.zip sigH.1).map fun (p, t) => s!"{p}: {t}")}) -> {sigH.2}:"] ++
             inner (doc ++ conv ++ checksC ++ [s!"return {ret}"])
-          return [head n ++ inner body, wrapper]
-        else return [head n ++ inner ((if isRoot f then doc ++ checks else []) ++ body)]
+          return ([head n ++ inner body, wrapper], head n ++ inner body)
+        else return ([head n ++ inner ((if isRoot f then doc ++ checks else []) ++ body)], head n ++ inner body)
     match go.run {} with
-    | .ok (t, _) => out := out ++ t
+    | .ok ((t, core), _) =>
+      look world f.name fn ("\n".intercalate core)
+      out := out ++ t
     | .error e => throwError "{f.name}: {e}"
   -- the converters something calls (pyright reports the others): each is a `def` and its body
   let convFns : List (String × List String) := convLinesB.foldl (fun acc l =>

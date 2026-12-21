@@ -1,82 +1,75 @@
+import Leanto.Backend.TypeScript.TSCheck
 import Leanto.Frontend.Translate
 import Leanto.Verification.ToJSProof
 import Leanto.Verification.JSOps
 /-!
 # JavaScript trees to TypeScript text, and modules
 
-The text of each form is trusted to be the JavaScript that Leanto/Verification/JS.lean gives the meaning of
-(`opText`: that `jop` gives). Types are only for `tsc`: JavaScript ignores them.
+A function's body becomes a tree of TypeScript's syntax (`expr`, `stmts`), which TSSyntax.lean writes as text and reads
+back: a gen fails if the text doesn't read as that tree. That the tree is the JavaScript that Leanto/Verification/JS.lean
+gives the meaning of (`opX`: that `jop` gives) is trusted. Types are only for `tsc`: JavaScript ignores them.
 -/
 namespace Leanto.Backend.TypeScript
 open Lean Meta Leanto.Frontend Leanto.Verification Leanto.Core Leanto.Verification.ToJS
 
-def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
-def quote (s : String) : String := (Json.str s).compress
+/-- `rt.f`, or a function's own name. -/
+def path (f : String) : X := match f.splitOn "." with | x :: fs => fs.foldl .mem (.id x) | [] => .id f
 
-/-- An operation at printed arguments, and how tightly it binds. -/
-def opText (o : Op) (as : List (String × Nat)) : String × Nat :=
-  let a := as[0]?.getD ("", 9)
-  let b := as[1]?.getD ("", 9)
-  let inf (s : String) (p : Nat) : String × Nat := (s!"{paren p a} {s} {paren (p + 1) b}", p)
-  let call (f : String) : String × Nat := (s!"rt.{f}({", ".intercalate (as.map (·.1))})", 9)
-  let w (f : String) (n : Nat) : String × Nat := call s!"{f}{n}"
+/-- An operation at its arguments. -/
+def opX (o : Op) (as : List X) : X :=
+  let a := as[0]?.getD (.id "")
+  let b := as[1]?.getD (.id "")
+  let global (f : String) (a : X) : X := .call (.id f) [a]
+  let w (f : String) (n : Nat) : X := .call (.mem (.id "rt") s!"{f}{n}") as
   match o with
-  | .natAdd | .intAdd => inf "+" 5
-  | .natMul | .intMul => inf "*" 6
-  | .intSub => inf "-" 5
-  | .strAppend => inf "+" 5
-  | .natLt | .intLt => inf "<" 4
-  | .natLe | .intLe => inf "<=" 4
-  | .natEq | .intEq | .strEq => inf "===" 3
-  | .intOfNat | .charToNat | .uToNat 64 => match o with | .charToNat => (s!"BigInt({a.1})", 9) | _ => a
-  | .uToNat _ => (s!"BigInt({a.1})", 9)
-  | .natRepr => (s!"{paren 9 a}.toString()", 9)
-  | .arrEmpty _ => ("[]", 9)
-  | .arrSize => (s!"BigInt({paren 9 a}.length)", 9)
-  | .arrGet => (s!"{paren 9 a}[Number({b.1})]!", 9)
-  | .arrAppend => (s!"[...{a.1}, ...{b.1}]", 9)
-  | .arrSlice => (s!"{paren 9 a}.slice(Number({b.1}), Number({(as[2]?.getD ("", 9)).1}))", 9)
-  | .arrPush => (s!"[...{a.1}, {b.1}]", 9)
+  | .natAdd | .intAdd | .strAppend => .bin "+" a b
+  | .natMul | .intMul => .bin "*" a b
+  | .intSub => .bin "-" a b
+  | .natLt | .intLt => .bin "<" a b
+  | .natLe | .intLe => .bin "<=" a b
+  | .natEq | .intEq | .strEq => .bin "===" a b
+  | .intOfNat | .uToNat 64 => a
+  | .charToNat | .uToNat _ => global "BigInt" a
+  | .natRepr => .call (.mem a "toString") []
+  | .arrEmpty _ => .arr []
+  | .arrSize => global "BigInt" (.mem a "length")
+  | .arrGet => .bang (.idx a (global "Number" b))
+  | .arrAppend => .arr [.dots a, .dots b]
+  | .arrSlice => .call (.mem a "slice") [global "Number" b, global "Number" (as[2]?.getD (.id ""))]
+  | .arrPush => .arr [.dots a, b]
   | .uOfNat n => w "uOfNat" n | .uAdd n => w "uAdd" n | .uSub n => w "uSub" n | .uMul n => w "uMul" n
   | .uXor n => w "uXor" n | .uShr n => w "uShr" n
-  | o => call (opName o)
+  | o => .call (.mem (.id "rt") (opName o)) as
 
-
-/-- How tightly: 0 `?:`, 1 `||`, 2 `&&`, 3 `===`, 4 `<`, 5 `+`, 6 `*`, 8 `!`, 9 anything closed. -/
-partial def expr (e : JE) : String × Nat :=
-  let list (es : List JE) : String := ", ".intercalate (es.map (expr · |>.1))
-  let field (f : String) (e : JE) : String := let v := (expr e).1; if f == v then f else s!"{f}: {v}"
+partial def expr (e : JE) : X :=
   match e with
-  | .var x => (x, 9)
-  | .big i _ => (s!"{i}n", if i < 0 then 8 else 9)
-  | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 9)
-  | .ncmp o a b =>
-    let (s, p) := match o with | .lt => ("<", 4) | .le => ("<=", 4) | .eq => ("===", 3)
-    (s!"{paren p (expr a)} {s} {paren (p + 1) (expr b)}", p)
-  | .str s => (quote s, 9)
-  | .bool b => (toString b, 9)
-  | .null => ("null", 9)
-  | .obj fs es => if fs.isEmpty then ("{}", 9) else (s!"\{ {", ".intercalate (fs.zipWith field es)} }", 9)
-  | .arr es => (s!"[{list es}]", 9)
-  | .spread b fs es => (s!"\{ ...{paren 9 (expr b)}{String.join (fs.zipWith (fun f e => ", " ++ field f e) es)} }", 9)
-  | .mem e f => (s!"{paren 9 (expr e)}.{f}", 9)
-  | .idx e i => (s!"{paren 9 (expr e)}[{i}]", 9)
-  | .isNull e => (s!"{paren 4 (expr e)} === null", 3)
-  | .eqs e s => (s!"{paren 4 (expr e)} === {quote s}", 3)
-  | .not (.isNull e) => (s!"{paren 4 (expr e)} !== null", 3)
-  | .not (.eqs e s) => (s!"{paren 4 (expr e)} !== {quote s}", 3)
-  | .not (.ncmp .eq a b) | .not (.prim .natEq [a, b]) | .not (.prim .intEq [a, b]) | .not (.prim .strEq [a, b]) =>
-    (s!"{paren 3 (expr a)} !== {paren 4 (expr b)}", 3)
+  | .var x => .id x
+  | .big i _ => if i < 0 then .neg (.big i.natAbs) else .big i.natAbs
+  | .num n char => .num n char
+  | .ncmp o a b => .bin (match o with | .lt => "<" | .le => "<=" | .eq => "===") (expr a) (expr b)
+  | .str s => .str s
+  | .bool b => .bool b
+  | .null => .null
+  | .obj fs es => .obj (fs.zipWith (fun f e => (some f, expr e)) es)
+  | .arr es => .arr (es.map expr)
+  | .spread b fs es => .obj ((none, expr b) :: fs.zipWith (fun f e => (some f, expr e)) es)
+  | .mem e f => .mem (expr e) f
+  | .idx e i => .idx (expr e) (.num i false)
+  | .isNull e => .bin "===" (expr e) .null
+  | .eqs e s => .bin "===" (expr e) (.str s)
+  | .not (.isNull e) => .bin "!==" (expr e) .null
+  | .not (.eqs e s) => .bin "!==" (expr e) (.str s)
+  | .not (.ncmp .eq a b) | .not (.prim .natEq [a, b]) | .not (.prim .intEq [a, b]) | .not (.prim .strEq [a, b]) => .bin "!==" (expr a) (expr b)
   -- of BigInts and whole numbers, `<` and `>=` are each other's opposite
-  | .not (.ncmp .lt a b) | .not (.prim .natLt [a, b]) | .not (.prim .intLt [a, b]) => (s!"{paren 4 (expr a)} >= {paren 5 (expr b)}", 4)
-  | .not (.ncmp .le a b) | .not (.prim .natLe [a, b]) | .not (.prim .intLe [a, b]) => (s!"{paren 4 (expr a)} > {paren 5 (expr b)}", 4)
-  | .not e => (s!"!{paren 8 (expr e)}", 8)
-  | .and a b => (s!"{paren 2 (expr a)} && {paren 3 (expr b)}", 2)
-  | .or a b => (s!"{paren 1 (expr a)} || {paren 2 (expr b)}", 1)
-  | .cond c a b => (s!"{paren 1 (expr c)} ? {paren 0 (expr a)} : {paren 0 (expr b)}", 0)
-  | .call f es => (s!"{f}({list es})", 9)
-  | .host f es => (s!"{paren 9 (expr f)}({list es})", 9)
-  | .prim o es => opText o (es.map expr)
+  | .not (.ncmp .lt a b) | .not (.prim .natLt [a, b]) | .not (.prim .intLt [a, b]) => .bin ">=" (expr a) (expr b)
+  | .not (.ncmp .le a b) | .not (.prim .natLe [a, b]) | .not (.prim .intLe [a, b]) => .bin ">" (expr a) (expr b)
+  | .not e => .not (expr e)
+  | .and a b => .bin "&&" (expr a) (expr b)
+  | .or a b => .bin "||" (expr a) (expr b)
+  | .cond c a b => .cond (expr c) (expr a) (expr b)
+  | .call f es => .call (path f) (es.map expr)
+  | .host f es => .call (expr f) (es.map expr)
+  | .prim o es => opX o (es.map expr)
 
 /-- Without `as const` TypeScript forgets that a pair has two parts, and which tag a value has. -/
 partial def needsConst : JE → Bool
@@ -85,10 +78,10 @@ partial def needsConst : JE → Bool
   | _ => false
 
 /-- An expression that is given a name: the types of its parts are kept as they are written. -/
-partial def named (e : JE) : String × Nat :=
+partial def named (e : JE) : X :=
   match e with
-  | .obj .. | .arr _ | .spread .. => if needsConst e then (s!"{(expr e).1} as const", 4) else expr e
-  | .cond c a b => (s!"{paren 1 (expr c)} ? {paren 0 (named a)} : {paren 0 (named b)}", 0)
+  | .obj .. | .arr _ | .spread .. => if needsConst e then .as (expr e) "const" else expr e
+  | .cond c a b => .cond (expr c) (named a) (named b)
   | e => expr e
 
 /-- `b` always returns, or goes round the loop. -/
@@ -107,10 +100,10 @@ partial def written : JE → Bool
   | .cond _ a b => written a || written b
   | _ => false
 /-- `e`, given a name. `T`: the text of a type that has several constructors somewhere, if it does. -/
-def value (T : Ty → Option String) (t : Option Ty) (e : JE) : String :=
+def value (T : Ty → Option String) (t : Option Ty) (e : JE) : X :=
   match t.bind T with
-  | some ty => if written e then s!"{paren 4 (expr e)} as {ty}" else (expr e).1
-  | none => (named e).1
+  | some ty => if written e then .as (expr e) ty else expr e
+  | none => named e
 
 /-- What the code before has found: `key`, a constructor's name, is `name`, or isn't. TypeScript knows it too, and refuses to
 test it again. -/
@@ -132,52 +125,53 @@ def forget (s : JS) (F : List Fact) : List Fact :=
   F.filter fun f => !xs.any fun x => f.key == x || f.key.startsWith (x ++ ".") || f.key.startsWith (x ++ "[")
 
 mutual
-/-- The lines of some statements. `loop`: they are the end of the loop's body, where `continue` says nothing. -/
-partial def stmts (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) : List JS → List String
+/-- Some statements, as they are written. `last`: they are the end of the loop's body, where `continue` says nothing. -/
+partial def stmts (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) : List JS → List S
   | [] => []
-  | [s] => stmt T Γ F last s
-  | s :: r => stmt T Γ F false s ++ stmts T (match s with | .const x t _ | .decl x t => (x, t) :: Γ | _ => Γ) (forget s F) last r
-partial def stmt (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) (s : JS) : List String :=
-  let inner (b : List String) : List String := b.map ("  " ++ ·)
+  | [s] => stmtS T Γ F last s
+  | s :: r => stmtS T Γ F false s ++ stmts T (match s with | .const x t _ | .decl x t => (x, t) :: Γ | _ => Γ) (forget s F) last r
+partial def stmtS (T : Ty → Option String) (Γ : List (String × Ty)) (F : List Fact) (last : Bool) (s : JS) : List S :=
+  let orElse (F : List Fact) (b : List JS) : Option (List S) := if b.isEmpty then none else some (stmts T Γ F false b)
   match s with
-  | .const x t e => [s!"const {x} = {value T (some t) e};"]
-  | .decl x _ => [s!"let {x};"]
-  | .set x e => [s!"{x} = {value T (Γ.lookup x) e};"]
-  | .ret e => [s!"return {(expr e).1};"]
-  | .cont => if last then [] else ["continue;"]
+  | .const x t e => [.const x (value T (some t) e)]
+  | .decl x _ => [.decl x]
+  | .set x e => [.set x (value T (Γ.lookup x) e)]
+  | .ret e => [.ret (expr e)]
+  | .cont => if last then [] else [.cont]
   | .block b =>
     let names := b.any fun | .const .. | .decl .. => true | _ => false
-    if names then ["{"] ++ inner (stmts T Γ F false b) ++ ["}"] else stmts T Γ F false b
+    if names then [.block (stmts T Γ F false b)] else stmts T Γ F false b
   | .ifS (.eqs k n) a b =>
-    let key := (expr k).1
+    let key := (expr k).text.1
     match told F key n with
-    | some true => stmt T Γ F last (.block a)
-    | some false => stmt T Γ F last (.block b)
-    | none =>
-      [s!"if ({(expr (.eqs k n)).1}) \{"] ++ inner (stmts T Γ (⟨key, n, true⟩ :: F) false a) ++
-        (if b.isEmpty then [] else ["} else {"] ++ inner (stmts T Γ (⟨key, n, false⟩ :: F) false b)) ++ ["}"]
-  | .ifS c a b =>
-    [s!"if ({(expr c).1}) \{"] ++ inner (stmts T Γ F false a) ++ (if b.isEmpty then [] else ["} else {"] ++ inner (stmts T Γ F false b)) ++ ["}"]
+    | some true => stmtS T Γ F last (.block a)
+    | some false => stmtS T Γ F last (.block b)
+    | none => [.ifS (expr (.eqs k n)) (stmts T Γ (⟨key, n, true⟩ :: F) false a) (orElse (⟨key, n, false⟩ :: F) b)]
+  | .ifS c a b => [.ifS (expr c) (stmts T Γ F false a) (orElse F b)]
   | .switch k cs d =>
-    let end_ (b : List JS) : List String := if leaves b then [] else ["break;"]
-    let key := (expr k).1
+    let key := (expr k).text.1
     let dl := stmts T Γ (cs.map (fun (n, _) => ⟨key, n, false⟩) ++ F) false d
     let cs := cs.filter fun (n, _) => told F key n != some false
     -- cases that do what the default does are the default; cases that do the same are written together
-    let cs := (cs.map fun (n, b) => (n, stmts T Γ (⟨key, n, true⟩ :: F) false b, end_ b)).filter (·.2.1 != dl)
+    let cs := (cs.map fun (n, b) => (n, stmts T Γ (⟨key, n, true⟩ :: F) false b, leaves b)).filter (·.2.1 != dl)
     match cs with
     | [] => dl
-    | [(n, b, e)] =>
-      let c := s!"if ({(expr k).1} === {quote n}) \{"
-      if e.isEmpty then [c] ++ inner b ++ ["}"] ++ dl else [c] ++ inner b ++ ["} else {"] ++ inner dl ++ ["}"]
+    | [(n, b, out)] =>
+      let c := X.bin "===" (expr k) (.str n)
+      if out then .ifS c b none :: dl else [.ifS c b (some dl)]
     | _ =>
-      let groups := cs.foldl (init := ([] : List (List String × List String × List String))) fun gs (n, b, e) =>
-        if gs.any (·.2.1 == b) then gs.map fun g => if g.2.1 == b then (g.1 ++ [n], g.2) else g else gs ++ [([n], b, e)]
-      [s!"switch ({(expr k).1}) \{"] ++
-      inner (groups.flatMap fun (ns, b, e) =>
-        (ns.dropLast.map fun n => s!"case {quote n}:") ++ [s!"case {quote ns.getLast!}: \{"] ++ inner (b ++ e) ++ ["}"]) ++
-      inner (["default: {"] ++ inner dl ++ ["}"]) ++ ["}"]
+      let groups := cs.foldl (init := ([] : List (List String × List S))) fun gs (n, b, out) =>
+        let b := if out then b else b ++ [.brk]
+        if gs.any (·.2 == b) then gs.map fun g => if g.2 == b then (g.1 ++ [n], b) else g else gs ++ [([n], b)]
+      [.switch (expr k) groups dl]
 end
+
+/-- A function's text, read back: `head` is its text up to the body. It is an error if it doesn't read as `f`. -/
+def funcText (head : String) (f : Func) : Except String String := do
+  let text := s!"{head} \{\n{"\n".intercalate ((f.body.flatMap S.lines).map ("  " ++ ·))}\n}"
+  match readBack f text with
+  | .ok () => return text
+  | .error e => throw s!"leanto wrote {f.name} as TypeScript that it can't read back, which is a bug in leanto: {e}"
 
 /-! ## Types -/
 
@@ -699,8 +693,8 @@ def mirrorDeclB (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo) 
 
 /-- The TypeScript of a translated program, and each exported function's public name (here
 the core name itself: the wrapper, when there is one, is printed under it). `Gen`'s schema
-uses the same list. -/
-def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String × List (String × String × List String)) := do
+uses the same list. `look` sees each function's text. -/
+def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Look := Check.insist "TypeScript" Check.check) : MetaM (String × List (String × String × List String)) := do
   -- host-shaped boundaries: which records mirror, which exported
   -- functions get wrappers (see the boundary section above)
   let isExp (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
@@ -752,6 +746,11 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
   let several (t : Ty) : Option String := do
     let .data l := t | none
     if deep 8 t then texts.lookup l else none
+  let world : Check.World := {
+    types := ("Bool", ⟨.bool, .bool, "Bool", "", boolDef.ctors⟩) :: cfg.D.map fun (l, d) => (l, ⟨.user, d.shape, l, "", d.ctors⟩)
+    sigs := cfg.S, field := id
+    typed := fun s => (texts.find? fun (_, t) => t.replace " " "" == s).map fun (l, _) => .data l
+    fns := st.fns.toList.map fun f => (f.name, if wrappedB.contains f.name then coreNameOf f.name else f.name) }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"
     let sig ← lambdaTelescope f.lean fun xs b => do
@@ -761,10 +760,12 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
     let body := stmts several Γ [] fn.loop (fn.body.map (fun s => checkHostsJS Γ (renameCallsJS coreRenamesB s)))
-    let body := if fn.loop then ["while (true) {"] ++ body.map ("  " ++ ·) ++ ["}"] else body
+    let body := (if fn.loop then [S.loop body] else body).map S.clear
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {coreNameOf f.name}({psC}): {retC} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
+      let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" ⟨coreNameOf f.name, fn.params, body⟩)
+      look world f.name fn text
+      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
       let toCoreName (ty : Ty) : String := match ty with
         | .data l => if mirrorsB.contains l then s!"__{shortOfB l}FromHost" else s!"__toCore{convKeyB ty}"
         | _ => s!"__toCore{convKeyB ty}"
@@ -781,7 +782,9 @@ def moduleText (st : St) (roots : List Name) (runtime : String) : MetaM (String 
         | none => ret
       out := out ++ s!"{exp}function {f.name}({psH}): {retH} \{ return {ret}; }\n\n"
     else
-      out := out ++ above (starDoc (← fnDoc st roots f)) ++ s!"{exp}function {f.name}({psC}): {retC} \{\n{"\n".intercalate (body.map ("  " ++ ·))}\n}\n\n"
+      let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" ⟨f.name, fn.params, body⟩)
+      look world f.name fn text
+      out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
   -- prune converters nothing references (tsc's noUnusedLocals rejects them)
   let used0B := (convEntriesB.map (·.1)).filter fun n => (out.splitOn (n ++ "(")).length > 1
   let usedB := (List.range (convEntriesB.length + 1)).foldl (fun used _ =>

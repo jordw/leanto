@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbOps
+import Leanto.Backend.Ruby.RbCheck
 /-!
 # The same trees to Ruby text, and modules
 
@@ -647,8 +648,8 @@ def mirrorDeclRb (_st : St) (ti : TyInfo) : List String :=
   | _ => []
 
 /-- The Ruby of a translated program, and the public methods in it: each function that others can call, with the
-name that it has there. -/
-def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") : MetaM (String × List (Fn × String)) := do
+name that it has there. `look` sees each method's text, without the checks of what other code passes in. -/
+def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String := "rt") (look : Check.Look := Check.insist "Ruby" Check.check) : MetaM (String × List (Fn × String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
@@ -693,11 +694,12 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
   let mut shown : List (List String) := []
   let convLinesB := convDeclsRb st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsRb st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let mut hidden : List (List String) := if convLinesB.isEmpty then [] else [convLinesB]
+  let world : Check.World := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns, field := fieldName, cls := classOf, name := fun _ => snake }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name
     let c : Go.Ctx := { types := ("Bool", ⟨.bool, .bool, "", "", boolDef.ctors⟩) :: data, sigs := cfg.S, fns }
     let c := (fn.params.zip ts).foldl (fun c (x, t) => (declare c x t).1) c
-    let text : P (List (List String)) := do
+    let text : P (List (List String) × List String) := do
       let body ← stmts c r (!fn.loop) fn.loop fn.body
       let ps ← fn.params.mapM c.name
       let head (n : String) : String := s!"def {n}" ++ (if ps.isEmpty then "" else s!"({", ".intercalate ps})")
@@ -733,14 +735,16 @@ def moduleTexts (st : St) (roots : List Name) (modName : String) (rt : String :=
             | _, _ => none
           match twin with
           | some (twN, twTs) =>
-            return [whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]]
-          | none => return [whole n [] body, whole pubN (conv ++ checks) [ret]]
-        else return [whole n checks body]
-      | some shownAs => return [whole n [] body, whole shownAs checks [call n ps]]
+            return ([whole n [] body, whole pubN ((ps.zip twTs).map fun (p, t) => check data true p p t) [s!"{twN}({", ".intercalate ps})"]], whole n [] body)
+          | none => return ([whole n [] body, whole pubN (conv ++ checks) [ret]], whole n [] body)
+        else return ([whole n checks body], whole n [] body)
+      | some shownAs => return ([whole n [] body, whole shownAs checks [call n ps]], whole n [] body)
     let doc := comment (← TypeScript.fnDoc st roots f)
-    match text.run {} with
-    | .ok ([t], _) => if isRoot f then shown := shown ++ [doc ++ t] else hidden := hidden ++ [t]
-    | .ok (ts, _) => do shown := shown ++ ts.map (doc ++ ·)
+    let text := text.run {}
+    if let .ok ((_, core), _) := text then look world f.name fn ("\n".intercalate core)
+    match text with
+    | .ok (([t], _), _) => if isRoot f then shown := shown ++ [doc ++ t] else hidden := hidden ++ [t]
+    | .ok ((ts, _), _) => do shown := shown ++ ts.map (doc ++ ·)
     | .error e => throwError "{f.name}: {e}"
   let sep (ls : List (List String)) : List String := [""].intercalate ls
   let fnsText := ["class << self"] ++ inner (sep shown ++ (if hidden.isEmpty then [] else ["", "private", ""] ++ sep hidden)) ++ ["end"]

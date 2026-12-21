@@ -159,7 +159,7 @@ abbrev JEnv := List (String × J)
 
 /-! ## What the operations do
 
-Each is what `opText` (Leanto/Backend/TypeScript/TSPrint.lean) writes. Functions of rt.ts are transcribed here line by
+Each is what `opX` (Leanto/Backend/TypeScript/TSPrint.lean) writes. Functions of rt.ts are transcribed here line by
 line, or are the transcriptions `Correctness/Runtime` already has. -/
 
 open Correctness.Runtime in

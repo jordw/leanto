@@ -20,6 +20,56 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 Written at release, from `git log` since the last tag.
 
+## [0.9.1] - 2026-12-21
+
+`leanto gen` now reads back every function it writes, in all six
+languages, and checks it against the proved code before writing it. This
+release also fixes a TypeScript bug in 0.9.0 that could make generated code
+mean something other than the proved function. Regenerate TypeScript
+output.
+
+### Fixed
+
+- **TypeScript: a comparison in a call's arguments could be read as type
+  arguments.** TypeScript reads `f(a < b, c > (d))` as a call of `a` with
+  the types `b` and `c`, so a proved function could be written as a
+  different program: `tsc` refuses it, but tools that only strip types run
+  it. The printer now writes `!(c <= (d))` there, and the reader refuses
+  such text. Generated TypeScript of the fixtures and examples is unchanged
+  byte for byte; regenerate yours to be sure no function had this shape
+  (`07acf205f`).
+
+### Added
+
+- **The written text is checked against the proved code.** `gen` reads
+  each function's text back in Lean (TypeScript, Rust, Python, Ruby, Java,
+  Go), runs it and the proved target tree on unknown arguments, and
+  requires the results, and the host calls made before them, to agree on
+  every path. If it can't show that they agree, it writes nothing for that
+  model. This covers what the printer decides (patterns, names, merged or
+  dropped branches, flipped tests), not only how it is spelled. All 2879
+  functions of the fixtures and examples pass, in about 0.3 s together
+  (`07acf205f`, `6fef49ece`, `1271862bb`, `429f12967`).
+- What this check covers and leaves out is stated in the README, the guide
+  and the homepage (`691e0ef93`, `2c47f734b`, `3ce2acaef`, `d1b69e7ff`).
+
+### Known limits of the check
+
+- It can refuse a correct function that it can't follow. The error says
+  this is a leanto bug and prints the function: please report it.
+- The check is itself trusted, not proved.
+- It doesn't look at the code that checks and converts arguments, at type
+  declarations, or at Java's number constants.
+- Only TypeScript's reader has been compared with a real parser
+  (TypeScript's own, on the generated samples and 3000 random functions);
+  the readers of the other five languages have not.
+
+### Changed
+
+- A push that changes only the site deploys it at once with the last
+  passing run's generated code; anything else still waits for the full
+  suite (`a41f757dc`).
+
 ## [0.9.0] - 2026-12-21
 
 A model checker. `leanto check` now also runs TLA+-style state machines
