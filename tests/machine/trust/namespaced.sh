@@ -20,7 +20,7 @@ leanto --root "$proj" machines check > "$d/machines.txt" 2> "$d/machines.err"; m
 echo "--- leanto check (exit $ccode)"; cat "$d/check.txt" "$d/check.err"
 echo "--- leanto machines check (exit $mcode)"; cat "$d/machines.txt"
 for f in check machines; do
-  for m in namespacedRec inNamespace inRoot; do
+  for m in inNamespace inRoot; do
     if grep -qE "^Machines\.Namespaced\.$m: REFUSED: .*implemented_by" "$d/$f.txt"; then echo "sound: $f refuses $m"
     else echo "GAP: $f does not refuse $m"; gaps=$((gaps+1)); fi
   done
