@@ -1,7 +1,7 @@
 import Lean
 import Leanto.Cli.Main
 import Leanto.Cli.ModelsCmd
-import Leanto.Compiled
+import Leanto.Machine.Compiled
 
 /-!
 # The machines convention: `leanto machines check`

@@ -1,6 +1,6 @@
 import Lean
 import Leanto.Machine
-import Leanto.MachineTags
+import Leanto.Machine.Tags
 import Leanto.Specs
 
 /-!

@@ -1,12 +1,12 @@
 import Lean
 import Leanto
 import Leanto.Eval
-import Leanto.Compiled
+import Leanto.Machine.Compiled
 import Leanto.Cli.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
 import Leanto.Cli.SchemaCmd
-import Leanto.MachineGate
+import Leanto.Machine.Gate
 
 /-!
 # The `leanto` command line
