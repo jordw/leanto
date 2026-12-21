@@ -754,11 +754,13 @@ def fresh (n : Name) : M String := do
   modify fun s => { s with vars := s.vars.insert x.toName, used := s.used.insert x.toName }
   return x
 
-/-- A function's own name: after its type's, when it belongs to one. -/
+/-- A function's own name: after its type's, when it belongs to one. (`Leanto.Core.Loop`
+functions keep their `Loop_` names: as `Leanto.Small.Loop` they sat under the JS
+`Loop` inductive's name, so this branch named them.) -/
 def own (env : Environment) (lower : String → String) (f : Name) : String :=
   match f with
   | .str p@(.str _ t) n =>
-    if env.find? p matches some (.inductInfo _) then s!"{t}_{clean n.toName}"
+    if env.find? p matches some (.inductInfo _) || p == `Leanto.Core.Loop then s!"{t}_{clean n.toName}"
     else if t.startsWith "instBEq" then s!"{t.drop 7}_{clean n.toName}"
     else if t.startsWith "inst" then s!"{lower (t.drop 4).toString}_{clean n.toName}"
     else clean n.toName
