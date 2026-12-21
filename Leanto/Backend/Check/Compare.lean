@@ -185,6 +185,9 @@ def obj (fs : List (String × Id)) (t : Option Ty := none) : M Id := do
   mk (.obj (fs.mergeSort fun a b => a.1 ≤ b.1)) t
 /-- `e` with other values for some fields. -/
 def spread (e : Id) (fs : List (String × Id)) : M Id := do
+  if let .obj es := ← node e then
+    unless fs.all (fun f => f.1 != "tag" && (es.lookup f.1).isSome) do throw "a field that isn't there"
+    return ← obj (es.map fun (f, x) => (f, (fs.lookup f).getD x)) (← ty? e)
   let [(_, all)] := (← dataAt e).ctors | throw "a copy of no structure"
   unless fs.all (fun f => (all.lookup f.1).isSome) do throw "a field that isn't there"
   obj (← all.mapM fun (f, _) => do match fs.lookup f with | some x => return (f, x) | none => return (f, ← mem e f)) (← ty? e)

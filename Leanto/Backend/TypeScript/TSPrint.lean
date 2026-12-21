@@ -749,6 +749,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Lo
   let world : Check.World := {
     types := ("Bool", ⟨.bool, .bool, "Bool", "", boolDef.ctors⟩) :: cfg.D.map fun (l, d) => (l, ⟨.user, d.shape, l, "", d.ctors⟩)
     sigs := cfg.S, field := id
+    typed := fun s => (texts.find? fun (_, t) => t.replace " " "" == s).map fun (l, _) => .data l
     fns := st.fns.toList.map fun f => (f.name, if wrappedB.contains f.name then coreNameOf f.name else f.name) }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     for p in fn.params do if prog.any (·.1 == p) then throwError "{f.name}: the parameter {p} has a function's name"

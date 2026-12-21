@@ -341,7 +341,13 @@ partial def rest (p : Nat) (a : X) : R X := do
       if o == "<" && typesFollow (.sym "<") 0 ((← get).toks.toList.drop ((← get).at_ + 1)) then fail "comparisons that TypeScript could read as types"
       discard next; rest p (.bin o a (← binary (q + 1)))
     | none => return a
-  | .word "as" => if 4 < p then return a else discard next; type; rest p a
+  | .word "as" =>
+    if 4 < p then return a
+    discard next
+    let i := (← get).at_
+    type
+    let s ← get
+    rest p (.as a (String.join ((s.toks.toList.take s.at_).drop i |>.map fun | .word w | .sym w => w | _ => "?")))
   | _ => return a
 partial def unary : R X := do
   if ← isSym "!" then discard next; return .not (← unary)
@@ -479,7 +485,7 @@ partial def S.clear : S → S
 /-- `text` is the function `f`, or an error. -/
 def readBack (f : Func) (text : String) : Except String Unit := do
   let g ← read text
-  let f := { f with body := f.body.map S.erase }
+  let (f, g) := ({ f with body := f.body.map S.erase }, { g with body := g.body.map S.erase })
   unless g == f do
     let at_ := (f.body.zip g.body).find? fun (a, b) => a != b
     throw s!"reads as another function{match at_ with | some (a, b) => s!"\nwritten: {repr a}\nread: {repr b}" | none => ""}"

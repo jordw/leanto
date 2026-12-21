@@ -25,7 +25,8 @@ partial def ofX (e : X) : E :=
   | .neg e => .un "-" (ofX e) | .not e => .un "!" (ofX e)
   | .bin o a b => .bin (if o == "===" then "==" else if o == "!==" then "!=" else o) (ofX a) (ofX b)
   | .cond c a b => .cond (ofX c) (ofX a) (ofX b)
-  | .as e _ | .bang e => ofX e
+  | .as e t => if t == "const" then ofX e else .cast t (ofX e)
+  | .bang e => ofX e
 /-- `b` never goes on to what is after it. -/
 partial def ends (b : List S) : Bool :=
   match b.getLast? with
@@ -133,9 +134,17 @@ partial def value (ρ : Vals) (e : E) (want : Option Ty) : M Val := do
     | "-" => if isBig tx && isBig ty then op .intSub [x, y] else throw "- of no bigints"
     | "*" => if isBig tx && isBig ty then op .intMul [x, y] else throw "* of no bigints"
     | o => throw s!"the operator {o}"
+  -- (`tsc` checks that the value is of the type)
+  | .cast t a => do
+    match want with
+    | some t => go a (some t)
+    | none => go a ((← readThe World).typed (t.replace " " ""))
   | .obj _ (("...", a) :: fs) => do
     let x ← go a
-    let some ⟨_, .struct, _, _, [(_, all)]⟩ ← shape x | throw "a copy of no structure"
+    let all ← match ← shape x, ← Check.node x.id with
+      | some ⟨_, .struct, _, _, [(_, all)]⟩, _ => pure all
+      | none, .obj _ => pure []
+      | _, _ => throw "a copy of no structure"
     return ⟨← Check.spread x.id (← fs.mapM fun (f, e) => return (f, (← go e (all.lookup f)).id)), x.ty⟩
   | .obj _ fs => do
     if (fs.map (·.1)).contains "..." || (fs.map (·.1)).eraseDups.length != fs.length then throw "an object with a field twice"
