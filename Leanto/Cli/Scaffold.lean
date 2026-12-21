@@ -1289,51 +1289,123 @@ def nextSteps (c : Config) (built : Bool) (names : List String) : IO String := d
   let fns := names.filter (·.front.isLower)
   let tys := names.filter (·.front.isUpper)
   let some3 (xs : List String) := xs.take 3
+  -- the starter example's names: then the example below runs as written
+  let starter := tys.contains "LineItem" && fns.contains "subtotal" && fns.contains "discounted"
   let use := match c.lang with
     | "ts" =>
       let base := if c.convention then c.name ++ "/Api" else c.name
-      let file := s!"{c.out}/{base}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}"
-      let ids := some3 fns ++ (some3 tys).map ("type " ++ ·)
-      -- the specifier is relative to the importing file, not the host's root
-      let eg := if c.out.startsWith "src/" then s!" (from src/index.ts: \"./{(c.out.drop 4).toString}/{base}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\")" else ""
-      s!"import \{ {", ".intercalate ids} } from the path from your file to {file}{eg}; Nat is bigint, Nat53 a number"
+      let ext := if c.tsImports == "bare" then "" else "." ++ c.tsImports
+      let file := s!"{c.out}/{base}{ext}"
+      let eg := if c.out.startsWith "src/" then s!" (from a file in src/: \"./{(c.out.drop 4).toString}/{base}{ext}\")" else ""
+      s!"import \{ {", ".intercalate (some3 fns ++ (some3 tys).map ("type " ++ ·))} } from \"./{file}\"{eg} (the path from your file to {file})"
     | "rb" =>
-      let call := match fns.head? with | some f => s!"; {c.name}.{snakeCase f}(...)" | none => ""
       let path := if c.convention then s!"{snakeCase c.name}/api" else snakeCase c.name
-      s!"require_relative \"{c.out}/{path}\" (relative to your file){call}"
+      s!"require_relative \"{c.out}/{path}\" (relative to your file)"
     | "py" =>
-      let ids := some3 (fns.map snakeCase) ++ some3 tys
       let path := if c.convention then s!".{snakeCase c.name}.api" else s!".{snakeCase c.name}"
+      let ids := some3 (fns.map snakeCase) ++ some3 tys
       s!"from {pyModule c.out sl}{path} import {", ".intercalate ids}"
     | "go" =>
       if c.goInHost then
-        s!"import \"{c.goImport}\" (the runtime: \"{c.goModule}/rt\"); the packages in {c.out}/ are part of your module, so `go build ./...` and `go vet ./...` cover them"
+        s!"import \"{c.goImport}\" (the runtime: \"{c.goModule}/rt\")"
       else
-        s!"module {c.goModule} in {c.out}/: `go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
-    | "rs" => s!"the crate in {c.out}/: add it to Cargo.toml's [dependencies] as a path dependency ({snakeCase c.name} = \{ path = \"{c.out}\" }), then `use {snakeCase c.name}::{snakeCase c.name}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
+        s!"`go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
+    | "rs" =>
+      let krate := if c.convention then "api" else snakeCase c.name
+      let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
+      s!"add {c.out}/ to Cargo.toml as a path dependency ({krate} = \{ path = \"{c.out}\" }), then `use {krate}::{modp}::\{{", ".intercalate (some3 tys ++ some3 (fns.map snakeCase))}}`"
     | _ =>
       let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
         (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
       s!"import {cls}; ({c.out}/ is a source root{if c.out == "src/main/java" then "" else ": pom.xml or build.gradle adds it"})"
+  -- a complete example beside the import, for the starter rules: it runs
+  -- as written (the smoke tests in tests/init/ run the py/ts/go ones)
+  let snippet : Option (String × String × String) := if !starter then none else match c.lang with
+    | "ts" =>
+      let base := if c.convention then c.name ++ "/Api" else c.name
+      let ext := if c.tsImports == "bare" then "" else "." ++ c.tsImports
+      some ("example.ts at the project root", "ts",
+        s!"import \{ discounted, subtotal, type LineItem } from \"./{c.out}/{base}{ext}\";\n" ++
+        "const items: readonly LineItem[] = [\n" ++
+        "  { sku: \"a\", unitCents: 250n, qty: 3n },\n" ++
+        "  { sku: \"b\", unitCents: 99n, qty: 1n },\n" ++
+        "];\n" ++
+        "console.log(discounted(subtotal(items), 10n));")
+    | "rb" =>
+      let path := if c.convention then s!"{snakeCase c.name}/api" else snakeCase c.name
+      let ns := if c.convention then s!"{c.name}::Api" else c.name
+      some ("example.rb at the project root", "ruby",
+        s!"require_relative \"{c.out}/{path}\"\n\n" ++
+        s!"items = [{ns}::LineItem.new(\"a\", 250, 3), {ns}::LineItem.new(\"b\", 99, 1)]\n" ++
+        s!"puts {ns}.discounted({ns}.subtotal(items), 10)")
+    | "py" =>
+      let extra := (fns.filter fun f => f != "subtotal" && f != "discounted").map snakeCase
+      let ids := ", ".intercalate (["LineItem", "subtotal", "discounted"] ++ extra)
+      let modp := pyModule c.out sl ++ (if c.convention then s!".{snakeCase c.name}.api" else s!".{snakeCase c.name}")
+      some ("example.py at the project root", "python",
+        s!"from {modp} import {ids}\n\n" ++
+        "# An Array argument is a tuple: one pair of parentheses, commas between items.\n" ++
+        "items = (LineItem(sku=\"a\", unit_cents=250, qty=3), LineItem(sku=\"b\", unit_cents=99, qty=1))\n" ++
+        "print(discounted(subtotal(items), 10))")
+    | "go" =>
+      let alias := (c.goImport.splitOn "/").getLastD "api"
+      some ("cmd/shop/main.go", "go",
+        "package main\n\n" ++
+        "import \"fmt\"\n" ++
+        s!"import \"{c.goImport}\"\n" ++
+        s!"import \"{c.goModule}/rt\"\n\n" ++
+        "func main() {\n" ++
+        s!"\titems := []{alias}.LineItem\{\n" ++
+        "\t\t{Sku: \"a\", UnitCents: rt.NatOf(250), Qty: rt.NatOf(3)},\n" ++
+        "\t\t{Sku: \"b\", UnitCents: rt.NatOf(99), Qty: rt.NatOf(1)},\n" ++
+        "\t}\n" ++
+        s!"\tfmt.Println({alias}.Discounted({alias}.Subtotal(items), rt.NatOf(10)))\n" ++
+        "}")
+    | "rs" =>
+      let krate := if c.convention then "api" else snakeCase c.name
+      let modp := if c.convention then s!"{snakeCase c.name}::api" else snakeCase c.name
+      some ("src/main.rs in a binary crate that depends on the generated crate by path", "rust",
+        s!"use {krate}::{modp}::\{discounted, subtotal, LineItem};\n" ++
+        s!"use {krate}::rt::Nat;\n\n" ++
+        "fn main() {\n" ++
+        "    let items = vec![\n" ++
+        "        LineItem { sku: \"a\".to_string(), unit_cents: Nat::from(250), qty: Nat::from(3) },\n" ++
+        "        LineItem { sku: \"b\".to_string(), unit_cents: Nat::from(99), qty: Nat::from(1) },\n" ++
+        "    ];\n" ++
+        "    println!(\"{}\", discounted(subtotal(items), Nat::from(10)));\n" ++
+        "}")
+    | _ =>
+      let cls := (if c.javaPackage.isEmpty then "" else c.javaPackage ++ ".") ++
+        (if c.convention then (snakeCase c.name) ++ ".Api" else c.name)
+      some ("Main.java", "java",
+        s!"import {cls};\n" ++
+        "import java.math.BigInteger;\n" ++
+        "import java.util.List;\n\n" ++
+        "public class Main {\n" ++
+        "  public static void main(String[] args) {\n" ++
+        s!"    var items = List.of(new {cls}.LineItem(\"a\", BigInteger.valueOf(250), BigInteger.valueOf(3)),\n" ++
+        s!"        new {cls}.LineItem(\"b\", BigInteger.valueOf(99), BigInteger.valueOf(1)));\n" ++
+        s!"    System.out.println({cls}.discounted({cls}.subtotal(items), BigInteger.valueOf(10)));\n" ++
+        "  }\n" ++
+        "}")
+  let indented (code : String) : String :=
+    "\n".intercalate ((code.splitOn "\n").map fun l => "     " ++ l)
+  let modelFiles := if c.convention then
+      s!"{d}/{c.name}/Api.lean (specs in {d}/{c.name}/Spec.lean, proofs in {d}/{c.name}/Proof.lean)"
+    else s!"{d}/{c.name}.lean (specs in {d}/{c.specsDir}/{c.name}.lean, proofs in {d}/{c.proofsDir}/{c.name}.lean)"
   return "\nNext:\n" ++
     (match c.goOld with
       | some v => s!"  - go.mod says go {v}, and the generated code needs go {Leanto.Backend.Go.goVersion} or later: run `go mod edit -go={Leanto.Backend.Go.goVersion}`.\n"
       | none => "") ++
-    (if built then "" else s!"  - Build and generate: {c.gen}\n") ++
-    s!"  - Use the generated code: {use}\n" ++
-    (if c.convention then
-      s!"  - Edit {d}/{c.name}/Api.lean, then `{c.gen}` regenerates {c.out}/ and {d}/{c.name}/schema.json (it builds every model, checks every proof, and requires a proved spec for every exported function). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ or schema.json by hand. A new model: `leanto model new <Name>` from {d}/.\n" ++
-      s!"  - State what must hold in {d}/{c.name}/Spec.lean, prove it in {d}/{c.name}/Proof.lean; `{c.check}` (models check) checks proofs, schemas and generated code.\n"
-      ++ s!"  - Machines against the model: `{d}/{c.name}/Machine.lean` holds its `@[leanto_machine]` machines (tiers, `@[leanto_mutant]` expected failures, vacuous-trigger rule); `{c.gen}`'s sibling `leanto machines check` discovers and runs them (routine tier by default).\n"
-    else
-      s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/ (it builds the rules, specs and proofs, and writes the approved specs into the generated comments). While a proof is broken, `{c.genDev}` regenerates without contracts - do not commit that as final. Never edit {c.out}/ by hand.\n" ++
-      s!"  - State what must hold in {d}/{c.specsDir}/{c.name}.lean, prove it in {d}/{c.proofsDir}/{c.name}.lean; `{c.check}` checks.\n") ++
-    s!"  - Expected values for your tests, from Lean: `{c.eval} '<expr>' [<arg.json>...]` prints the value as JSON\n" ++
-    s!"    (the generated codecs read it). Guide: \"Golden tests\".\n" ++
-    s!"  - In VS Code, install the \"Lean 4\" extension and open {d}/ to see errors and proof goals as you type.\n" ++
-    s!"  - Commit {d}/ (lake-manifest.json and {stateFile} too), {c.out}/, .gitattributes, .github/workflows/logic.yml,\n" ++
-    s!"    AGENTS.md and CLAUDE.md{if c.lang == "ts" then ", package.json" else ", bin/logic"}, .agents/skills/leanto/ and .claude/skills/leanto/. Coding agents read the leanto block in AGENTS.md/CLAUDE.md and the skill it points to.\n" ++
-    "  - Guide: https://github.com/jordw/leanto/blob/main/docs/guide.md\n"
+    (if built then s!"  1. Generated already by this init; regenerate any time with `{c.gen}`.\n"
+      else s!"  1. Generate the code: `{c.gen}`\n") ++
+    (match snippet with
+      | some (loc, lang, code) =>
+        s!"  2. Use it — {loc} (prints the discounted total):\n     ```{lang}\n" ++ indented code ++ "\n     ```\n"
+      | none => s!"  2. Use the generated code: {use}\n") ++
+    s!"  3. `{c.gen}` builds the rules, specs and proofs and regenerates {c.out}/ (the output to commit); `{c.genDev}` regenerates from the rules alone while a proof is broken — do not commit its output. Never edit {c.out}/ by hand.\n" ++
+    s!"  4. Edit {modelFiles}; `{c.check}` checks the proofs and that the generated code is current. Commit {d}/ (lake-manifest.json and {stateFile} too), {c.out}/, .gitattributes, .github/workflows/logic.yml, AGENTS.md, CLAUDE.md{if c.lang == "ts" then ", package.json" else ", bin/logic"}, .agents/skills/leanto/ and .claude/skills/leanto/.\n" ++
+    "  Guide: https://github.com/jordw/leanto/blob/main/docs/guide.md\n"
 
 def main (args : List String) : IO UInt32 := do
   if args.contains "--help" || args.contains "-h" then IO.println usage; return 0
