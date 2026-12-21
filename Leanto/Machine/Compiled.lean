@@ -234,6 +234,10 @@ the old definitions while the source says otherwise. The same holds for the
 `.olean` an `lake build`-less edit leaves behind. -/
 partial def staleImports (sysroot : FilePath) (mods : Array Name) : IO (Array (Name × Name)) := do
   let mtime (m : Name) : IO (Option (FilePath × IO.FS.SystemTime)) := do
+    -- the project's own modules only: leanto's and the toolchain's are built by
+    -- Lake in their own packages, where an import's `.olean` can be rewritten
+    -- with the same content without rebuilding what imports it
+    if [`Init, `Std, `Lean, `Leanto, `Lake].contains m.getRoot then return none
     let f ← findOLean m
     if f.toString.startsWith sysroot.toString then return none
     return some (f, (← f.metadata).modified)
@@ -261,7 +265,7 @@ def prepare (sysroot : FilePath) (mods : Array Name) : IO Unit := do
     let stale ← staleImports sysroot mods
     unless stale.isEmpty do
       let (m, i) := stale[0]!
-      IO.eprintln s!"leanto check: warning: the build is stale: {m}'s .olean is older than its import {i}'s ({stale.size} such module(s)); it ran against an older {i}, so the machines are checked as last built, not as the source reads: run `lake build`"
+      IO.eprintln s!"leanto check: warning: the build may be stale: {m}'s .olean is older than its import {i}'s ({stale.size} such module(s)); if {i} changed since, the machines are checked as last built, not as the source reads: run `lake build`"
   catch _ => pure ()
   if (← IO.getEnv "LEANTO_INTERPRET") == some "1" then return
   try

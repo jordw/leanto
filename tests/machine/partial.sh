@@ -31,7 +31,7 @@ sed -i 's/def delta : Nat := 1/def delta : Nat := 3/' "$proj/Machines/Partial/He
 (cd "$proj" && lake build Machines.Partial.Helper) > "$d/b2.log" 2>&1 || { echo "FAIL: helper build"; cat "$d/b2.log"; exit 1; }
 run v2
 cat "$d/v2.c.err"
-if grep -F -q "the build is stale: Machines.Partial.Machine's .olean is older than its import Machines.Partial.Helper's" "$d/v2.c.err" "$d/v2.i.err"; then echo "ok: partial rebuild: stale build warned (both runs)"
+if grep -F -q "the build may be stale: Machines.Partial.Machine's .olean is older than its import Machines.Partial.Helper's" "$d/v2.c.err" "$d/v2.i.err"; then echo "ok: partial rebuild: stale build warned (both runs)"
 else echo "GAP: partial rebuild: no stale-build warning"; gaps=$((gaps+1)); fi
 (cd "$proj" && lake build MachinesPartial) > "$d/b3.log" 2>&1 || { echo "FAIL: full build"; cat "$d/b3.log"; exit 1; }
 run v3
