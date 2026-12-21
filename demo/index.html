@@ -28,9 +28,12 @@
   <section class="reference" id="compiler">
     <h2>Compilation</h2>
     <div>
-      <p><code>leanto gen</code> translates <code>@[leanto]</code> definitions and their dependencies from Lake’s build output into a module and a small runtime. Lean is only needed at build time.</p>
       <pre>lake exe leanto gen Logic.Api --to ts --out ../src/logic</pre>
-      <p>In the cart example, the TypeScript backend turns <code>List.foldl</code> into a loop and uses <code>bigint</code> for Lean’s arbitrary-precision <code>Nat</code>.</p>
+      <dl class="subset">
+        <dt>Lean source</dt><dd>The frontend reads <code>@[leanto]</code> definitions and their dependencies from Lake’s build output. The <a href="#subset">supported subset</a> applies to this executable code.</dd>
+        <dt>Core IR</dt><dd>All six backends share a first-order intermediate language. Its <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">evaluation rules</a> are defined in Lean and connect the two stages of the translation proof.</dd>
+        <dt>Generated source and runtime</dt><dd>The backend emits a module and runtime helpers in the target language. In the cart example, TypeScript uses a loop for <code>foldl</code> and <code>bigint</code> for <code>Nat</code>. The application runs without Lean or an IR interpreter.</dd>
+      </dl>
     </div>
   </section>
 
@@ -60,9 +63,9 @@
   </section>
 
   <section class="reference" id="subset">
-    <h2>Lean subset</h2>
+    <h2>Supported Lean subset</h2>
     <div>
-      <p>These restrictions apply to executable code. Proofs can use Lean’s full tactic language.</p>
+      <p>Only executable definitions need to translate. Proofs can use Lean’s full tactic language.</p>
       <dl class="subset">
         <dt>Data</dt><dd><code>Nat</code>, <code>Int</code>, fixed-width unsigned integers, booleans, strings, pairs, options, lists, arrays, structures, nonrecursive inductives, <code>Leanto.Map</code> and <code>Leanto.Set</code>.</dd>
         <dt>Control flow</dt><dd>Pattern matching, folds and recursion. Rewrite <code>for</code> loops as folds or recursive functions.</dd>
