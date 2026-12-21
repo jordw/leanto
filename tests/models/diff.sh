@@ -1,6 +1,6 @@
 #!/bin/bash
 # Models item 5: `leanto schema diff` over schemas generated from fixture
-# variants (Small/Fixtures/Models/E/{Old,New,Added}.lean), plus mutations of
+# variants (tests/fixtures/small/Fixtures/Models/E/{Old,New,Added}.lean), plus mutations of
 # a generated schema for changes Lean cannot vary alone (a generated name,
 # a passing convention, a parameter list).
 #   bash tests/models/diff.sh <scratch>   (from tests/lanes/checks.sh, in /work)
@@ -9,12 +9,12 @@ base="${1:?usage: bash tests/models/diff.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-diff"; rm -rf "$d"; mkdir -p "$d"
 norm() { grep -E '^(incompatible|compatible):' "$1" > "$1.clean" || true; }
-(cd /work/dev && lake build -q Small.Fixtures.Models.E.Old Small.Fixtures.Models.E.New Small.Fixtures.Models.E.Added Small.Fixtures.Models.B.Api Small.Fixtures.Models.B.Proofs)
+(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Models.E.Old tests.fixtures.small.Fixtures.Models.E.New tests.fixtures.small.Fixtures.Models.E.Added tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Proofs)
 for v in Old New Added; do
-  leanto gen Small.Fixtures.Models.E.$v --to ts --out "$d/$v" --emit-schema "$d/$v.json" > "$d/$v.log" 2>&1 ||
+  leanto gen tests.fixtures.small.Fixtures.Models.E.$v --to ts --out "$d/$v" --emit-schema "$d/$v.json" > "$d/$v.log" 2>&1 ||
     { cat "$d/$v.log"; exit 1; }
 done
-leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/b" --emit-schema "$d/b.json" --proofs Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs > "$d/b.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to ts --out "$d/b" --emit-schema "$d/b.json" --proofs tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs > "$d/b.log" 2>&1 ||
   { cat "$d/b.log"; exit 1; }
 step "old -> new: incompatible (removed op/field, changed parameter type), exit 1, incompatible first"
 if leanto schema diff "$d/Old.json" "$d/New.json" > "$d/diff-new.txt" 2>&1; then

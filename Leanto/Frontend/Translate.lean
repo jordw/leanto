@@ -1286,7 +1286,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     -- library/test code is exempt (its recursion is trusted and
     -- bounded by construction); user modules are checked
     let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Core.Loop",
-      "Leanto.Core.AsOp", "Leanto.Core.Json", "Leanto.Small.Test", "Leanto.Small.JsonTest",
+      "Leanto.Core.AsOp", "Leanto.Core.Json", "Small.Test", "Small.JsonTest",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
     if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Liveness under strong fairness (`leanto check`, Leanto/Machine.lean):
 #   bash tests/machine/strong.sh
-# Fixtures.MachineStrong holds lockStrong and lockMixed (pass);
+# tests.fixtures.machine.MachineStrong holds lockStrong and lockMixed (pass);
 # lockWeak, lockStrongF1 and lockStrongF2 are @[leanto_mutant]s of lockStrong that
 # fail `eventuallyDone` with lassos, so the run passes (exit 0);
 # each machine's stdout lines are exactly what Lean itself prints for the
-# same check (tests/machine/StrongAnswers.lean). Fixtures.MachineStrongCert
+# same check (tests/machine/StrongAnswers.lean). tests.fixtures.machine.MachineStrongCert
 # (built here) proves the passes' certificates. Nothing expected is typed here.
 set -euo pipefail
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-strong.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-mod=Fixtures.MachineStrong
-dev_build "$mod" Fixtures.MachineStrongCert
+mod=tests.fixtures.machine.MachineStrong
+dev_build "$mod" tests.fixtures.machine.MachineStrongCert
 (cd dev && lake env lean ../tests/machine/StrongAnswers.lean) > "$d/lean.txt"
 if leanto --root .. check "$mod" > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { bad "exit $code, want 0 (mutants fail as expected)"; cat "$d/cli.txt" "$d/cli.err"; }

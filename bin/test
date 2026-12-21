@@ -2,7 +2,7 @@
 # Run leanto's checks in the dev container, as lanes (tests/lanes/<lane>.sh;
 # each file's header says what it checks):
 #   build     lake build (leanto, dev/, the small core's tests: building
-#             Small.Show* writes the generated samples)
+#             tests.fixtures.small.Show* writes the generated samples)
 #   checks    leanto check of Specs, proposals and Proofs, the runtime
 #             quotes, tests/lean, links, release gates, tests/genout,
 #             bump-version --check
@@ -11,10 +11,10 @@
 #   raft      Raft machines and the canonical Raft machine (tests/machine)
 #   paxos     Paxos under symmetry reduction (tests/machine/paxos-sym.sh)
 #   ts rb py java go rs
-#             one language each (Small/<lang>/check.sh): the generated
+#             one language each (tests/fixtures/small/<lang>/check.sh): the generated
 #             samples compiled and linted, and compared with Lean's answers
-#   fixtures  Small/fixtures.sh: the fixtures in all six languages
-#   host      tests/explore, tests/host, tests/hardening
+#   fixtures  tests/fixtures/small/fixtures.sh: the fixtures in all six languages
+#   host      tests/explore, tests/host, tests/machine/hardening
 #   init      leanto init and init.sh in fresh host projects
 #   apps      apps/billing in all six languages
 #   workflows apps/refund and apps/consent, and leanto replay of their traces

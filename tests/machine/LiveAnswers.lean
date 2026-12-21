@@ -1,4 +1,4 @@
-import Fixtures.MachineMutex
+import tests.fixtures.machine.MachineMutex
 
 /-!
 # Liveness: Lean's own answers for `tests/machine/live.sh`

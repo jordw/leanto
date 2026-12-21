@@ -12,31 +12,31 @@ and rebuilds when `docker/` changes:
 
 ```sh
 bin/dev lake build              # leanto itself (what a host project gets)
-bin/dev --dev lake build        # the examples, specs, proofs and Small/ (dev/)
+bin/dev --dev lake build        # the examples, specs, proofs and tests/fixtures/small/ (dev/)
 bin/test                        # every check, lanes in parallel, the kernel's proof checks skipped
 bin/test --lang ts              # build, then one lane
 bin/test --verify               # every proof checked by the kernel (what CI runs)
-Small/check.sh go               # from the host: one language's checks (ts go rb py java rust fixtures)
+tests/fixtures/small/check.sh go               # from the host: one language's checks (ts go rb py java rust fixtures)
 ```
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine.lean` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
+| `Leanto/` | the compiler and the `leanto` command line (`Main.lean`, `Leanto/Cli/Main.lean`); `Leanto/Machine/` and `Leanto/Cli/MachinesCmd.lean` are the model checker behind `leanto check` and `leanto machines check` |
 | `Leanto/Frontend/` | translation from Lean, what `leanto gen` runs through: `Translate.lean` turns each Lean function into a core, `HostTwin.lean` the host twins, `Workflow.lean` the workflows |
 | `Leanto/Core/` | the core language: `Core.lean` (syntax, semantics, operations), `Kernel.lean`, `Lib.lean` (`Leanto.Map`, `Leanto.Set` and `Leanto.Key`), `Strings.lean`, and `Json.lean`/`JsonText.lean`, the codecs |
 | `Leanto/Verification/` | the JS model (`JS.lean`, semantics of the printed JavaScript) and the `ToJS*.lean` proofs: the `*OK` theorems prove the generated code against the core, checked by the kernel |
 | `Leanto/Schema/` | `Schema.lean`: `--emit-schema`'s public interface as JSON |
 | `Leanto/Backend/<Language>/` | one folder per language (`TypeScript`, `Python`, `Ruby`, `Go`, `Java`, `Rust`): its `<Lang>Ops.lean` and `<Lang>Print.lean` (operations and printer), its shipped runtime sources, and the Lean models of that runtime quoting them verbatim |
 | `Leanto/Cli/` | the `leanto` commands: `Main.lean` (dispatch), `Gen.lean` (`leanto gen`), `ModelsCmd.lean`, `MachinesCmd.lean`, `SchemaCmd.lean`, `Scaffold.lean` (the `leanto init` scaffolding) |
-| `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `Small/`, the explorer); the root package is only `Leanto` and `leanto` |
-| `Small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
+| `dev/` | the Lake package for everything that is not leanto itself (examples, specs, proofs, `tests/fixtures/small/`, the explorer); the root package is only `Leanto` and `leanto` |
+| `tests/fixtures/small/` | the compiler's tests: `Samples/`, `Fixtures/`, `Ops.lean`, `Vectors.lean` and `SampleVectors.lean` (Lean's own answers), `Axioms.lean`, `Reject.lean`, and `<lang>/check.sh` for each language |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money, Validators and others, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be, in all six languages |
 | `apps/refund/`, `apps/consent/` | workflows with effects (`Leanto.Step`) and `leanto replay` of their hosts' traces |
-| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `hardening/`, `links/`, `runtime-quotes/`, `workflows/` |
+| `tests/` | the lanes (`tests/lanes/`), `keys/` (the lane keys), and the smaller suites the lanes run: `lean/`, `host/`, `init/`, `explore/`, `genout/`, `machine/` (the machine checks, their fixtures' projects and the trust and hardening suites), `links/`, `runtime-quotes/`, `workflows/` |
 | `bin/` | `dev` (run anything in the dev container), `test`, `keys` (the lane keys that reuse earlier passes), `bump-version`, and the release scripts |
 | `docs/` | design, findings, limitations and the guides |
 
@@ -46,8 +46,8 @@ Every change must pass `bin/test` before it is pushed. CI runs every proof
 checked by the kernel (`slow.yml`) on each push to main. The `build` lane
 runs first and checks:
 
-- `lake build` of leanto and of `dev/`, including `Small/` (building
-  `Small.Show*` writes the generated samples the language lanes check);
+- `lake build` of leanto and of `dev/`, including `tests/fixtures/small/` (building
+  `tests.fixtures.small.Show*` writes the generated samples the language lanes check);
 - `leanto check Specs proposals Proofs` (every spec proved, no `sorry`,
   standard axioms only; `proposals/` holds proposed specs not yet moved into
   the human-owned `Specs/`, see proposals/README.md) and `leanto summary` of
@@ -64,19 +64,19 @@ Then the other lanes run in parallel, each logging to `.lake/lanes/<lane>.log`:
 
 - `ts rs java go py rb`: one language each. The operations and samples are
   generated, compiled with the language's strictest checks and run against
-  Lean's own answers (`Small/<lang>/check.sh`);
-- `fixtures`: `Small/Fixtures` generated in all six languages and compiled
-  (`Small/fixtures.sh`);
+  Lean's own answers (`tests/fixtures/small/<lang>/check.sh`);
+- `fixtures`: `tests/fixtures/small/Fixtures` generated in all six languages and compiled
+  (`tests/fixtures/small/fixtures.sh`);
 - `apps`: `apps/billing` in all six languages (`apps/billing/run.sh`,
   which generates the six side by side);
 - `workflows`: `apps/refund` and `apps/consent`, each with its own `run.sh`;
 - `host`: bounded exploration (`tests/explore`), a host Lean project that
-  requires leanto by path (`tests/host`) and `tests/hardening`;
+  requires leanto by path (`tests/host`) and `tests/machine/hardening`;
 - `init`: `leanto init` and `init.sh` in fresh host projects (`tests/init`);
 - `machines raft paxos`: the machine tests (`tests/machine`), split by measured time so they run in parallel.
 
-`Small/Axioms.lean` fails the build if a theorem the generated code rests on
-uses an axiom other than Lean's standard three, and `Small/Reject.lean` checks
+`tests/fixtures/small/Axioms.lean` fails the build if a theorem the generated code rests on
+uses an axiom other than Lean's standard three, and `tests/fixtures/small/Reject.lean` checks
 that the kernel refuses a proof for wrong code.
 
 ### CI
@@ -132,7 +132,7 @@ the end of its log and the log's path.
 - `bin/test --update` rewrites the committed expectations (`tests/explore/*.txt`
   and the apps' `vectors/SHA256SUMS`) instead of comparing; review that diff
   before committing it.
-- From the host, `Small/check.sh [ts go rb py java rust fixtures]` runs one
+- From the host, `tests/fixtures/small/check.sh [ts go rb py java rust fixtures]` runs one
   language's checks in the dev container, one after another.
 - Scratch files go to a directory outside the repository (`mktemp -d -t
   leanto-test.XXXXXX`), removed when bin/test exits.
@@ -149,8 +149,8 @@ a toolchain bump that changes a result fails `bin/test`.
 ### Never hand-write an expected value
 
 Expected values come from Lean, never from a person or a model. For the
-operations and the samples, they are computed by `Small/Vectors.lean` and
-`Small/SampleVectors.lean`, which run the Lean functions and print JSON that
+operations and the samples, they are computed by `tests/fixtures/small/Vectors.lean` and
+`tests/fixtures/small/SampleVectors.lean`, which run the Lean functions and print JSON that
 each language's check compares with the generated code's results. In
 `apps/*/vectors/` the same holds. If you are unsure what Lean does, `#eval`
 it.
@@ -159,19 +159,19 @@ it.
 
 A new case goes in files of its own, so parallel branches don't conflict.
 
-1. Write the Lean in a new `Small/Fixtures/<Name>.lean` (see
-   `Small/Fixtures/Pricing.lean`). `Small/` is a library with the glob
-   `Small.+` (`dev/lakefile.toml`), so `lake build Small` builds it without an
+1. Write the Lean in a new `tests/fixtures/small/Fixtures/<Name>.lean` (see
+   `tests/fixtures/small/Fixtures/Pricing.lean`). `tests/fixtures/small/` is a library with the glob
+   `tests.fixtures.small.+` (`dev/lakefile.toml`, library `SmallFixtures`), so `lake build SmallFixtures` builds it without an
    import list.
 2. To have it generated and compiled in all six languages, add it to
-   `Small/fixtures.sh`: its module in the `lake build` line and a `gen` call
+   `tests/fixtures/small/fixtures.sh`: its module in the `lake build` line and a `gen` call
    in the loop. A module that should be generated without codecs follows
    `Names`.
 3. If the result of a function matters, not only that the code compiles, add
-   the call to `Small/Vectors.lean` or `Small/SampleVectors.lean` so Lean
+   the call to `tests/fixtures/small/Vectors.lean` or `tests/fixtures/small/SampleVectors.lean` so Lean
    computes the expected value and each language's check compares it. Never
    type the number yourself.
-4. Run `bin/test --lang fixtures` (or `Small/check.sh fixtures`), and the
+4. Run `bin/test --lang fixtures` (or `tests/fixtures/small/check.sh fixtures`), and the
    language lane you touched.
 
 ### A construct leanto cannot translate
@@ -179,7 +179,7 @@ A new case goes in files of its own, so parallel branches don't conflict.
 If leanto cannot translate something faithfully, it must reject it with a
 location and a reason, never produce approximately-right code. A fix in
 `Leanto/Frontend/Translate.lean` or the core beats a fix in one language's
-printer or operations. `Small/Reject.lean` holds the rejection case that
+printer or operations. `tests/fixtures/small/Reject.lean` holds the rejection case that
 exists today: the kernel refuses the proof for code with two arms swapped.
 Don't weaken a check, mark a spec `@[leanto_unproved]` or delete a failing
 test to make things pass.

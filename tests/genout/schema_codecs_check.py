@@ -1,5 +1,5 @@
 # Regression check for a generic type at several instantiations in the schema
-# (Leanto/Schema/Schema.lean): `leanto gen Small.Fixtures.HostTwins
+# (Leanto/Schema/Schema.lean): `leanto gen tests.fixtures.small.Fixtures.HostTwins
 # --emit-schema` must succeed, the Trail type must carry a `codecs` list (not
 # the single-instantiation `codec` object) with one entry per instantiation,
 # ordered by derived codec name, each naming the generated codec functions in

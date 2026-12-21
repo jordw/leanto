@@ -1,4 +1,4 @@
-import Fixtures.MachineStrong
+import tests.fixtures.machine.MachineStrong
 
 /-!
 # Strong fairness: Lean's own answers for `tests/machine/strong.sh`

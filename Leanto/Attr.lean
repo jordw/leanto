@@ -80,8 +80,8 @@ def exportedDecls (env : Environment) : Array Name :=
 
 A model is a folder of the Lean project: `Placement/Api.lean` and
 `Placement/Internal.lean` are the model `Placement`. A module's folder is
-everything before its last component, so `Small.Fixtures.Models.A.Api` is in
-model `Small.Fixtures.Models.A`. A flat project (one module, `Logic`) is one
+everything before its last component, so `tests.fixtures.small.Fixtures.Models.A.Api` is in
+model `tests.fixtures.small.Fixtures.Models.A`. A flat project (one module, `Logic`) is one
 model: itself. Modules outside any model folder -- a single-component module
 that is not the model `gen` was asked for, and every system module -- are
 shared helpers: no model owns them, and any model may call them. -/

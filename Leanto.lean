@@ -11,5 +11,5 @@ import Leanto.Summary
 import Leanto.Explore
 import Leanto.Core.Lib
 import Leanto.Machine
-import Leanto.MachineTags
-import Leanto.MachineGate
+import Leanto.Machine.Tags
+import Leanto.Machine.Gate

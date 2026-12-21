@@ -17,7 +17,7 @@ def load_pkg(pkg, root):
     return mod
 
 load_pkg("pricinggen", sys.argv[1])
-pricing = importlib.import_module("pricinggen.small.fixtures.pricing")
+pricing = importlib.import_module("pricinggen.tests.fixtures.small.fixtures.pricing")
 load_pkg("billinggen", sys.argv[2])
 billing = importlib.import_module("billinggen.billing")
 # Host twins (Leanto/Frontend/HostTwin.lean): allocate takes and returns a

@@ -4,7 +4,7 @@ require 'json'
 $VERBOSE = nil
 require ARGV[0]
 require ARGV[1]
-P = Small::Fixtures::Pricing
+P = Tests::Fixtures::Small::Fixtures::Pricing
 B = Billing
 # Host twins (Leanto/Frontend/HostTwin.lean): allocate_ takes and returns an
 # Array where Lean has a list; instalments returns an Array.

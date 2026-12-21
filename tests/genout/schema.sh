@@ -21,16 +21,16 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q Small.Fixtures.Pricing Small.Fixtures.Names Small.Fixtures.SchemaNames Small.Fixtures.HostTwins Small.Fixtures.CodecClash)
+(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.SchemaNames tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.CodecClash)
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s/%s ' "$l" "$2" "$l"; done; }
 step "gen Pricing in all six languages with --emit-schema"
-leanto gen Small.Fixtures.Pricing $(to x "$d/pricing") --emit-schema "$d/pricing.json" > "$d/pricing.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Pricing $(to x "$d/pricing") --emit-schema "$d/pricing.json" > "$d/pricing.log" 2>&1 ||
   { cat "$d/pricing.log"; exit 1; }
 step "gen Names (--no-codecs) and SchemaNames in all six languages with --emit-schema"
-leanto gen Small.Fixtures.Names $(to x "$d/names") --no-codecs --emit-schema "$d/names.json" > "$d/names.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Names $(to x "$d/names") --no-codecs --emit-schema "$d/names.json" > "$d/names.log" 2>&1 ||
   { cat "$d/names.log"; exit 1; }
-leanto gen Small.Fixtures.SchemaNames $(to x "$d/schemanames") --emit-schema "$d/schemanames.json" > "$d/schemanames.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.SchemaNames $(to x "$d/schemanames") --emit-schema "$d/schemanames.json" > "$d/schemanames.log" 2>&1 ||
   { cat "$d/schemanames.log"; exit 1; }
 step "the Pricing schema is the committed one (bin/test --update rewrites it)"
 expected=/work/tests/genout/schema-expected.json
@@ -39,19 +39,19 @@ elif ! diff -u "$expected" "$d/pricing.json"; then
   echo "FAIL: the schema differs (bin/test --update rewrites the expected file)" >&2; exit 1
 else echo "ok: the schema matches the committed expected file"; fi
 step "gen HostTwins in all six languages with --emit-schema (a generic type at two instantiations)"
-leanto gen Small.Fixtures.HostTwins $(to x "$d/hosttwins") --emit-schema "$d/hosttwins.json" > "$d/hosttwins.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.HostTwins $(to x "$d/hosttwins") --emit-schema "$d/hosttwins.json" > "$d/hosttwins.log" 2>&1 ||
   { cat "$d/hosttwins.log"; exit 1; }
 step "the HostTwins schema carries both Trail instantiations' codecs and Step's single codec"
 python /work/tests/genout/schema_codecs_check.py "$d/hosttwins.json" "$d/hosttwins"
 step "gen CodecClash in all six languages with --emit-schema (codec names that would clash)"
-leanto gen Small.Fixtures.CodecClash $(to x "$d/codecclash") --emit-schema "$d/codecclash.json" > "$d/codecclash.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.CodecClash $(to x "$d/codecclash") --emit-schema "$d/codecclash.json" > "$d/codecclash.log" 2>&1 ||
   { cat "$d/codecclash.log"; exit 1; }
 grep -qF 'leanto: no JSON functions for Small.Fixtures.CodecClash.Trail Nat: encodeTrailOfNat already taken by Small.Fixtures.CodecClash.TrailOfNat' "$d/codecclash.log" ||
   { echo "FAIL: the CodecClash log does not refuse Trail Nat naming both types"; cat "$d/codecclash.log"; exit 1; }
 step "the CodecClash schema attaches no codec to the wrong type"
 python /work/tests/genout/codec_clash_check.py "$d/codecclash.json" "$d/codecclash"
 step "a gen-cache hit still writes the schema, unchanged"
-leanto gen Small.Fixtures.Pricing $(to x "$d/pricing2") --emit-schema "$d/pricing2.json" > "$d/pricing2.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Pricing $(to x "$d/pricing2") --emit-schema "$d/pricing2.json" > "$d/pricing2.log" 2>&1 ||
   { cat "$d/pricing2.log"; exit 1; }
 grep -q "proved before" "$d/pricing2.log" ||
   { echo "FAIL: the rerun was not a gen-cache hit (see $d/pricing2.log)"; exit 1; }
@@ -62,7 +62,7 @@ step "every schema name is defined by the generated code; refs resolve; pass and
 python /work/tests/genout/schema_check.py "$d"
 step "a TypeScript caller generated from the schema compiles (every name referenced)"
 (cd "$d/pricing/ts" && echo '{"type":"module"}' > package.json &&
-  sed 's#"include".*#"include": ["**/*.ts"]#' /work/Small/config/tsconfig.json > tsconfig.json && tsc -p .)
+  sed 's#"include".*#"include": ["**/*.ts"]#' /work/tests/fixtures/small/config/tsconfig.json > tsconfig.json && tsc -p .)
 step "a Rust caller generated from the schema compiles (every name referenced)"
 (cd "$d/pricing/rs" && cargo check -q --example schema_caller)
 echo "genout-schema: ok"

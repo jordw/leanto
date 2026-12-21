@@ -83,8 +83,8 @@ c 0 "OK: all 3 properties hold" lake exe leanto explore Examples.Explore.Paxos -
 # the fingerprint 0 is not the fingerprint 1 (a bare Nat state: hash 0 = 0):
 # fingerprints and --exact find the same violation, after 2 steps (the old
 # set merged states 0 and 1, so state 2 was never reached)
-c 1 "FAILED: 1 of 1 properties" lake exe leanto explore Fixtures.ExploreFingerprint natCounter
-c 1 "FAILED: 1 of 1 properties" lake exe leanto explore Fixtures.ExploreFingerprint natCounter --exact
+c 1 "FAILED: 1 of 1 properties" lake exe leanto explore tests.fixtures.machine.ExploreFingerprint natCounter
+c 1 "FAILED: 1 of 1 properties" lake exe leanto explore tests.fixtures.machine.ExploreFingerprint natCounter --exact
 cd ..
 
 # A model in a host project (tests/host/Shop/Stock.lean: stock reservations

@@ -24,25 +24,25 @@ cd "$root"
 REQUIRED="build apps workflows rs java ts go py rb fixtures host init paxos checks raft machines site"
 # The paths only one lane reads (a change there reruns that lane alone). A
 # path not listed here is read by every lane, conservatively: the compiler,
-# the runtimes, Small/ (its fixtures feed the generated samples), templates,
+# the runtimes, tests/fixtures/small/ (its fixtures feed the generated samples), templates,
 # bin/, docker/. Keep a path here only if no other lane, and nothing the
 # build lane generates for the others, reads it.
 own() {
   case "$1" in
     apps) echo "apps/billing tests/lanes/apps.sh" ;;
     workflows) echo "apps/refund apps/consent tests/lanes/workflows.sh" ;;
-    fixtures) echo "Small/fixtures.sh tests/lanes/fixtures.sh" ;;
-    ts) echo "Small/ts tests/lanes/ts.sh" ;;
-    py) echo "Small/py tests/lanes/py.sh" ;;
-    rb) echo "Small/rb tests/lanes/rb.sh" ;;
-    go) echo "Small/go tests/lanes/go.sh" ;;
-    java) echo "Small/java tests/lanes/java.sh" ;;
-    rs) echo "Small/rust tests/lanes/rs.sh" ;;
-    host) echo "tests/host tests/explore tests/hardening tests/lanes/host.sh" ;;
+    fixtures) echo "tests/fixtures/small/fixtures.sh tests/lanes/fixtures.sh" ;;
+    ts) echo "tests/fixtures/small/ts tests/lanes/ts.sh" ;;
+    py) echo "tests/fixtures/small/py tests/lanes/py.sh" ;;
+    rb) echo "tests/fixtures/small/rb tests/lanes/rb.sh" ;;
+    go) echo "tests/fixtures/small/go tests/lanes/go.sh" ;;
+    java) echo "tests/fixtures/small/java tests/lanes/java.sh" ;;
+    rs) echo "tests/fixtures/small/rust tests/lanes/rs.sh" ;;
+    host) echo "tests/host tests/explore tests/machine/hardening tests/lanes/host.sh" ;;
     init) echo "tests/init init.sh npm tests/lanes/init.sh" ;;
     site) echo "demo tests/lanes/site.sh" ;;
     checks) echo "tests/runtime-quotes tests/lean tests/links tests/workflows tests/genout tests/lanes/checks.sh" ;;
-    machines) echo "tests/machine/run.sh tests/machine/Answers.lean tests/machine/paxos.sh tests/machine/PaxosAnswers.lean tests/machine/canon-paxos.sh tests/machine/CanonPaxos.lean tests/machine/live.sh tests/machine/LiveAnswers.lean tests/machine/strong.sh tests/machine/StrongAnswers.lean tests/machine/bound.sh tests/machine/BoundAnswers.lean tests/machine/symmetry.sh tests/machine/SymAnswers.lean tests/machine/boundmore.sh tests/machine/BoundMoreAnswers.lean tests/machine/holes.sh tests/machine/HolesAnswers.lean tests/machine/compiled.sh tests/machine/review.sh tests/machine/ReviewAnswers.lean tests/trust tests/lanes/machines.sh" ;;
+    machines) echo "tests/machine/run.sh tests/machine/Answers.lean tests/machine/paxos.sh tests/machine/PaxosAnswers.lean tests/machine/canon-paxos.sh tests/machine/CanonPaxos.lean tests/machine/live.sh tests/machine/LiveAnswers.lean tests/machine/strong.sh tests/machine/StrongAnswers.lean tests/machine/bound.sh tests/machine/BoundAnswers.lean tests/machine/symmetry.sh tests/machine/SymAnswers.lean tests/machine/boundmore.sh tests/machine/BoundMoreAnswers.lean tests/machine/holes.sh tests/machine/HolesAnswers.lean tests/machine/compiled.sh tests/machine/review.sh tests/machine/ReviewAnswers.lean tests/machine/trust tests/machine/project tests/lanes/machines.sh" ;;
     raft) echo "tests/machine/raft.sh tests/machine/RaftAnswers.lean tests/machine/raftlive.sh tests/machine/RaftLiveAnswers.lean tests/machine/canon-raft.sh tests/machine/CanonRaft.lean tests/lanes/raft.sh" ;;
     paxos) echo "tests/machine/paxos-sym.sh tests/machine/PaxosSymAnswers.lean tests/machine/paxos-two.sh tests/machine/PaxosTwoAnswers.lean tests/lanes/paxos.sh" ;;
   esac
@@ -63,8 +63,8 @@ outkey() {
   [ -n "$new" ] || { echo "bin/keys outkey: $lane is not a language lane ($langlanes)" >&2; exit 2; }
   {
     printf '%s\n' "$lane" "$salt"
-    { grep -ho "\"\.\./\.lake/$new/[^\"]*\"" "Small/$show.lean" || true; } | tr -d '"' | sed 's#^\.\./##' | sort -u
-    { find $(own "$lane") "$rt" Small/config Small/$show.lean tests/lanes/lib.sh tests/lanes/run.sh \
+    { grep -ho "\"\.\./\.lake/$new/[^\"]*\"" "tests/fixtures/small/$show.lean" || true; } | tr -d '"' | sed 's#^\.\./##' | sort -u
+    { find $(own "$lane") "$rt" tests/fixtures/small/config tests/fixtures/small/$show.lean tests/lanes/lib.sh tests/lanes/run.sh \
       lean-toolchain .lake/vectors -type f 2>/dev/null || true; } | LC_ALL=C sort
   } | while IFS= read -r f; do
     if [ -f "$f" ]; then printf '%s %s\n' "$f" "$(git hash-object "$f")"; else printf '%s missing\n' "$f"; fi

@@ -32,7 +32,7 @@ done
 
 # everything a lane reads: the key moves, each file on its own
 for f in templates/agents.md Leanto/Core/Core.lean bin/test lakefile.toml apps/billing/vectors/SHA256SUMS \
-         tests/lanes/build.sh Small/rust/Cargo.toml templates/README.md proposals/Consent.lean; do
+         tests/lanes/build.sh tests/fixtures/small/rust/Cargo.toml templates/README.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/keys excluded' but lanes read it"
   echo x >> "$f"; commit "edit $f"

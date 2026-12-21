@@ -7,20 +7,20 @@ set -euo pipefail
 base="${1:?usage: bash tests/models/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs)
-proofs="--proofs Small.Fixtures.Models.B.Specs Small.Fixtures.Models.B.Proofs"
+(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs)
+proofs="--proofs tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs"
 step "gen B beside A, then A with --proofs and --emit-schema"
-leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/a" > "$d/ba.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to ts --out "$d/a" > "$d/ba.log" 2>&1 ||
   { cat "$d/ba.log"; exit 1; }
-leanto gen Small.Fixtures.Models.A.Api --to ts --out "$d/a" $proofs --emit-schema "$d/a.json" > "$d/a.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.A.Api --to ts --out "$d/a" $proofs --emit-schema "$d/a.json" > "$d/a.log" 2>&1 ||
   { cat "$d/a.log"; exit 1; }
 step "gen B with --proofs and --emit-schema"
-leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/b" $proofs --emit-schema "$d/b.json" > "$d/b.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to ts --out "$d/b" $proofs --emit-schema "$d/b.json" > "$d/b.log" 2>&1 ||
   { cat "$d/b.log"; exit 1; }
 step "a gen-cache hit still writes the guarantees"
-leanto gen Small.Fixtures.Models.B.Api --to ts --out "$d/a2" > "$d/ba2.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to ts --out "$d/a2" > "$d/ba2.log" 2>&1 ||
   { cat "$d/ba2.log"; exit 1; }
-leanto gen Small.Fixtures.Models.A.Api --to ts --out "$d/a2" $proofs --emit-schema "$d/a2.json" > "$d/a2.log" 2>&1 ||
+leanto gen tests.fixtures.small.Fixtures.Models.A.Api --to ts --out "$d/a2" $proofs --emit-schema "$d/a2.json" > "$d/a2.log" 2>&1 ||
   { cat "$d/a2.log"; exit 1; }
 python - "$d" <<'PY'
 import json, pathlib, sys
@@ -28,7 +28,7 @@ d = pathlib.Path(sys.argv[1])
 a = json.loads((d / "a.json").read_text())
 a2 = json.loads((d / "a2.json").read_text())
 b = json.loads((d / "b.json").read_text())
-specs_src = pathlib.Path("/work/Small/Fixtures/Models/B/Specs.lean").read_text()
+specs_src = pathlib.Path("/work/tests/fixtures/small/Fixtures/Models/B/Specs.lean").read_text()
 def doc_of(marker):
     i = specs_src.index(marker)
     start = specs_src.rindex("/--", 0, i)
@@ -38,11 +38,11 @@ def doc_of(marker):
 fails = []
 def check(cond, msg):
     if not cond: fails.append(msg)
-check(a["model"] == "Small.Fixtures.Models.A", f"A model is {a.get('model')!r}")
-check(b["model"] == "Small.Fixtures.Models.B", f"B model is {b.get('model')!r}")
+check(a["model"] == "tests.fixtures.small.Fixtures.Models.A", f"A model is {a.get('model')!r}")
+check(b["model"] == "tests.fixtures.small.Fixtures.Models.B", f"B model is {b.get('model')!r}")
 check(a["targets"] == ["ts"], f"A targets {a.get('targets')!r}")
 check(b["dependencies"] == [], f"B dependencies {b.get('dependencies')!r}")
-check(len(a["dependencies"]) == 1 and a["dependencies"][0]["model"] == "Small.Fixtures.Models.B",
+check(len(a["dependencies"]) == 1 and a["dependencies"][0]["model"] == "tests.fixtures.small.Fixtures.Models.B",
       f"A dependencies {a.get('dependencies')!r}")
 ops = a["dependencies"][0]["operations"] if a["dependencies"] else []
 check(ops == ["Small.Fixtures.Models.B.total", "Small.Fixtures.Models.B.bump"], f"A dep ops {ops!r}")

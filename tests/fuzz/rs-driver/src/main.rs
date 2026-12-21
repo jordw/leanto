@@ -1,5 +1,5 @@
 // Differential fuzz driver (Rust): see driver.mts for the protocol.
-use pricing::small::fixtures::pricing as pricing_mod;
+use pricing::tests::fixtures::small::fixtures::pricing as pricing_mod;
 use std::str::FromStr;
 
 fn nat(s: &str) -> pricing::rt::Nat { pricing::rt::Nat::from_str(s).unwrap() }

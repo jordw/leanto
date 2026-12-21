@@ -24,10 +24,10 @@ ok() { echo "ok: $*"; }
 
 build=/work/dev/.lake/build
 cache="$build/leanto-check"
-mod=Fixtures.MachineCounter
-olean="$build/lib/lean/Fixtures/MachineCounter.olean"
-cobj="$build/ir/Fixtures/MachineCounter.c"
-oobj="$build/ir/Fixtures/MachineCounter.c.o.export"
+mod=tests.fixtures.machine.MachineCounter
+olean="$build/lib/lean/tests/fixtures/machine/MachineCounter.olean"
+cobj="$build/ir/tests/fixtures/machine/MachineCounter.c"
+oobj="$build/ir/tests/fixtures/machine/MachineCounter.c.o.export"
 hashfile="$olean.hash"
 saved_hash=""
 restore() {

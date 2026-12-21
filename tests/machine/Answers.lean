@@ -1,5 +1,5 @@
-import Fixtures.MachineCounter
-import Fixtures.MachineBuggy
+import tests.fixtures.machine.MachineCounter
+import tests.fixtures.machine.MachineBuggy
 
 /-!
 # Machines: Lean's own answers for `tests/machine/run.sh`

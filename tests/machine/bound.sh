@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Liveness at the bound (`leanto check`, Leanto/Machine.lean):
 #   bash tests/machine/bound.sh
-# Fixtures.MachineClamped fails `reachesFive` only because of its clamp
+# tests.fixtures.machine.MachineClamped fails `reachesFive` only because of its clamp
 # self-loop at the bound, so it is INCONCLUSIVE (bound) with exit 3;
-# Fixtures.MachineClampedBug also stalls below the bound, so it FAILs
+# tests.fixtures.machine.MachineClampedBug also stalls below the bound, so it FAILs
 # with exit 1. Each machine's stdout and exit code are exactly what Lean
 # itself reports for the same check (tests/machine/BoundAnswers.lean:
 # the text, and ok/inconclusive from which the code is derived).
@@ -15,7 +15,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }
 
-dev_build Fixtures.MachineClamped Fixtures.MachineClampedBug
+dev_build tests.fixtures.machine.MachineClamped tests.fixtures.machine.MachineClampedBug
 (cd dev && lake env lean ../tests/machine/BoundAnswers.lean) > "$d/lean.txt"
 
 section() { # section marker file: lines after the marker, up to the next marker
@@ -41,8 +41,8 @@ run_case() { # run_case key module marker verdict-key
   ok "$key: exit $wantcode, output is Lean's"
 }
 
-run_case clamped Fixtures.MachineClamped '== clamped ==' clamped
-run_case bug Fixtures.MachineClampedBug '== bug ==' bug
+run_case clamped tests.fixtures.machine.MachineClamped '== clamped ==' clamped
+run_case bug tests.fixtures.machine.MachineClampedBug '== bug ==' bug
 
 grep -q 'INCONCLUSIVE (bound)' "$d/clamped.txt" || bad "clamped: no INCONCLUSIVE (bound) printed"
 grep -q 'FAIL liveness "reachesFive"' "$d/bug.txt" || bad "bug: no liveness FAIL printed"

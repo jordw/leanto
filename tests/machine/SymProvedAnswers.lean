@@ -1,4 +1,4 @@
-import Fixtures.MachineSymProved
+import tests.fixtures.machine.MachineSymProved
 
 /-!
 # Proved symmetry: Lean's own answers for `tests/machine/symproved.sh`

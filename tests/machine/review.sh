@@ -11,12 +11,12 @@ set -uo pipefail
 d="$(mktemp -d -t leanto-review.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-dev_build Fixtures.ReviewConstantCanon Fixtures.ReviewLossyBeq Fixtures.ReviewLassoInput \
-  || bad "Fixtures.ReviewLossyBeq / ReviewLassoInput did not build (the refusal or the replay check changed)"
+dev_build tests.fixtures.machine.ReviewConstantCanon tests.fixtures.machine.ReviewLossyBeq tests.fixtures.machine.ReviewLassoInput \
+  || bad "tests.fixtures.machine.ReviewLossyBeq / ReviewLassoInput did not build (the refusal or the replay check changed)"
 (cd dev && lake env lean ../tests/machine/ReviewAnswers.lean) > "$d/lean.txt"
 want="$(sed -n 's/^constCanon truth ok=\(.*\)$/\1/p' "$d/lean.txt")"
 [ -n "$want" ] || bad "Lean printed no answer for constCanon"
-leanto --root .. check Fixtures.ReviewConstantCanon > "$d/c.txt" 2>&1 || true
+leanto --root .. check tests.fixtures.machine.ReviewConstantCanon > "$d/c.txt" 2>&1 || true
 if grep -q ": OK:" "$d/c.txt"; then got=true; else got=false; fi
 [ "$got" = "$want" ] && echo "ok: constCanon verdict $got" || bad "constCanon: leanto check says ok=$got, Lean says ok=$want"
 grep -q 'constCanon: FAIL symmetry audit' "$d/c.txt" || bad "constCanon was not caught by the symmetry audit"

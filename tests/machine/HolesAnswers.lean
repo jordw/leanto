@@ -1,5 +1,5 @@
-import Fixtures.MachineNsGood
-import Fixtures.MachineNsBad
+import tests.fixtures.machine.MachineNsGood
+import tests.fixtures.machine.MachineNsBad
 
 /-!
 # Lean's own answers for `tests/machine/holes.sh`

@@ -36,9 +36,9 @@ step "machines: parallel check (Tasks) identical to sequential at LEANTO_THREADS
 bash tests/machine/parallel.sh "$S"
 step "machines: the machines convention and `leanto machines check` (tests/machine/machines-cmd.sh)"
 bash tests/machine/machines-cmd.sh
-step "machines: the trust gate refuses an unvalidated proof, divergent compiled code, a sorry-built LawfulBEq, a machine that is a mutant, empty vacuous reasons (tests/trust/run.sh)"
-bash tests/trust/run.sh
-step "machines: the symmetry audit compares inputs with ==, not their JSON (tests/trust/syminputs.sh)"
-bash tests/trust/syminputs.sh
-step "machines: scoped instances are audited as the machine captured them (tests/trust/scoped.sh)"
-bash tests/trust/scoped.sh
+step "machines: the trust gate refuses an unvalidated proof, divergent compiled code, a sorry-built LawfulBEq, a machine that is a mutant, empty vacuous reasons (tests/machine/trust/run.sh)"
+bash tests/machine/trust/run.sh
+step "machines: the symmetry audit compares inputs with ==, not their JSON (tests/machine/trust/syminputs.sh)"
+bash tests/machine/trust/syminputs.sh
+step "machines: scoped instances are audited as the machine captured them (tests/machine/trust/scoped.sh)"
+bash tests/machine/trust/scoped.sh

@@ -68,7 +68,7 @@ fi
 if on java; then
   echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
   javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
-    $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../Small/java/Json.java
+    $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/fixtures/small/java/Json.java
   java -cp .lake/conf/jout Conformance vectors/billing.json
 fi
 

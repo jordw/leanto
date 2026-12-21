@@ -1,5 +1,5 @@
-import Fixtures.MachineClamped
-import Fixtures.MachineClampedBug
+import tests.fixtures.machine.MachineClamped
+import tests.fixtures.machine.MachineClampedBug
 
 /-!
 # Liveness at the bound: Lean's own answers for `tests/machine/bound.sh`

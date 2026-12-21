@@ -4,7 +4,7 @@ import Std.Data.HashSet
 
 /-!
 Lean's own answers for `tests/machine/raftlog.sh`, run compiled
-(`lake env lean --run`, as `Small/Vectors.lean` is): at
+(`lake env lean --run`, as `tests/fixtures/small/Vectors.lean` is): at
 `Examples.RaftLogMachine.cfgLog`, the explorer's complete search and
 the plain machine's search are run and compared — `ofExplore` is
 injective on the explorer's visited set, its image is exactly the

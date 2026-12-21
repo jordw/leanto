@@ -28,9 +28,9 @@ def lean_str(s): return json.dumps(s)  # ASCII-only fuzz strings: JSON escapes a
 
 # fn -> (module, arg generators, arg Lean renderers)
 FNS = {
-    "basisPoints": ("Small.Fixtures.Pricing", [nat, nat], [lean_nat, lean_nat]),
-    "allocate": ("Small.Fixtures.Pricing", [nat, nat_list], [lean_nat, lambda xs: lean_list(xs, lean_nat)]),
-    "instalments": ("Small.Fixtures.Pricing", [integer, lambda: rng.choice([0, 1, 2, 3, 4, 5, 7, 10, 12])], [lean_int, lean_nat]),
+    "basisPoints": ("tests.fixtures.small.Fixtures.Pricing", [nat, nat], [lean_nat, lean_nat]),
+    "allocate": ("tests.fixtures.small.Fixtures.Pricing", [nat, nat_list], [lean_nat, lambda xs: lean_list(xs, lean_nat)]),
+    "instalments": ("tests.fixtures.small.Fixtures.Pricing", [integer, lambda: rng.choice([0, 1, 2, 3, 4, 5, 7, 10, 12])], [lean_int, lean_nat]),
     "isLeap": ("Billing.Calendar", [nat], [lean_nat]),
     "daysInMonth": ("Billing.Calendar", [nat, nat], [lean_nat, lean_nat]),
     "parseDigits": ("Billing.Calendar", [lambda: rng.choice([text(), "", "0", "007", "42", "-3", "12a", "9" * 40])], [lean_str]),
