@@ -43,7 +43,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   <header>
     <span class="label">leanto app · generated from <span class="mono">apps/billing/Billing/*.lean</span></span>
     <h1>Billing portal</h1>
-    <p class="lede">A subscription billing app written in Lean: plans and seats, proration, coupons, tax, account credit, invoices, refunds, and retries of failed payments. This page is the host app: it keeps the account, tells it the date, runs the card and shows the result. Every price, line, status and message comes from the generated code.</p>
+    <p class="lede">Change the number of seats halfway through a billing period. The preview shows what the customer owes today and what they’ll pay at renewal. The card and clock are simulated.</p>
   </header>
 
   <div class="grid2">
@@ -87,7 +87,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
           <label class="field">Seats <input id="seats" class="n" type="number" min="1" value="4"></label>
           <label class="field">Coupon <select id="coupon"></select></label>
         </div>
-        <p class="note">The preview runs the generated <code>step</code> with a <code>change</code> event (and <code>applyCoupon</code>, then the next renewal) on a copy of the account; nothing changes until you confirm. Upgrades are charged now, downgrades become account credit, both prorated by day. Coupons apply to renewal invoices.</p>
+        <p class="note">An upgrade costs the difference for the days left in the period. A downgrade gives you that amount in credit. Coupons apply at renewal. The preview leaves the account untouched until you confirm.</p>
         <div class="controls"><button id="confirm" class="primary">Confirm change</button></div>
       </div>
       <div class="preview" id="preview"></div>
@@ -111,25 +111,25 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
       <label class="field">Start date <input id="newDate" class="d" value="2026-01-31" spellcheck="false"></label>
       <button id="restart">Open account</button>
     </div>
-    <p class="note">Jan 31 is the default on purpose: periods end on the anchor day or the month's last day, so this account renews Feb 28, then Mar 31.</p>
+    <p class="note">An account that starts on January 31 renews on February 28, then March 31. A short month doesn’t move the renewal date permanently.</p>
   </section>
 
   <section class="panel proved" aria-label="Proved in Lean">
     <span class="label">What billing promises (<span class="mono">apps/billing/Specs/Billing.lean</span>; proofs in <span class="mono">Proofs/</span>)</span>
     <ul id="specs">
-      <li data-spec="invoiceAddsUp"><span class="tick"></span><span>An invoice adds up: subtotal is the sum of its lines; total is subtotal − discount + tax charged on top.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:30-34*/</span></span></li>
-      <li data-spec="creditConserved"><span class="tick"></span><span>Account credit is conserved: what an invoice uses comes out of it, and a downgrade's credit goes into it.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:45-48*/</span></span></li>
+      <li data-spec="invoiceAddsUp"><span class="tick"></span><span>The subtotal is the sum of the invoice lines. The total subtracts the discount and adds any tax charged on top.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:30-34*/</span></span></li>
+      <li data-spec="creditConserved"><span class="tick"></span><span>The credit balance goes up by the credit from a downgrade and down by the amount applied to invoices.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:45-48*/</span></span></li>
       <li data-spec="prorationBounded"><span class="tick"></span><span>Part of a period never costs more than the whole period.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:59-60*/</span></span></li>
-      <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and straight back the same day costs nothing.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:64-69*/</span></span></li>
+      <li data-spec="noProfitFromSwitchingBack"><span class="tick"></span><span>Switching plans and switching straight back on the same day costs nothing overall.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:64-69*/</span></span></li>
       <li data-spec="refundsNeverExceedPayments"><span class="tick"></span><span>No sequence of events ever refunds more than was paid.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:75-79*/</span></span></li>
-      <li data-spec="dunningEnds"><span class="tick"></span><span>A live subscription has fewer failed payments in a row than cancel it.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:83-87*/</span></span></li>
-      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding is to the nearest: off by at most half.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
+      <li data-spec="dunningEnds"><span class="tick"></span><span>A subscription can’t stay active once consecutive payment failures reach the cancellation threshold.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:83-87*/</span></span></li>
+      <li data-spec="roundsToNearest"><span class="tick"></span><span>Rounding changes the result by at most half a unit.<span class="stmt">/*SRC:apps/billing/Specs/Billing.lean:18-19*/</span></span></li>
     </ul>
   </section>
 
   <section class="panel" aria-label="Source">
     <details>
-      <summary>The plan change in Lean, and the TypeScript leanto generated from it</summary>
+      <summary>Plan changes in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">apps/billing/Billing/Account.lean</span><pre>/*SRC:apps/billing/Billing/Account.lean::^/-- Move a subscription to `plan`::^      \.ok \(\(\{ a with sub := \{ s with plan, seats \} \}\)\.issue \[credit, charge\] false\)*/</pre></div>
         <div class="field"><span class="label">generated: Billing.ts</span><pre>/*SRC:.lake/pagesgen/billing/ts/Billing.ts::^export function Account_changeCore::^export function Account_change\(*/</pre></div>
@@ -138,7 +138,7 @@ tr.lines td { font-family: var(--font-sans); background: var(--soft); }
   </section>
 
   <footer class="foot">
-    <span>In the app's conformance run (<code>apps/billing/run.sh</code>), Lean runs 122 seeded simulations of accounts through years of renewals, plan changes, coupons, refunds and failed payments (two of them 4,000 steps long), and the generated TypeScript, Ruby, Python, Java, Go and Rust must reproduce every invoice, line and message exactly. The TypeScript and Ruby host code in <code>apps/billing/host/</code> (a JSON store and plan-change preview; a nightly renewal job) is tested too.</span>
+    <span><code>apps/billing/run.sh</code> replays 122 account histories in all six languages. Each invoice, line item and message must match Lean’s output. Two histories run for 4,000 steps each.</span>
   </footer>
 </div>
 

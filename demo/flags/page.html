@@ -1,4 +1,4 @@
-<title>Rollout Buckets · leanto</title>
+<title>Feature rollouts · leanto</title>
 <style>
 /*COMMON*/
 .buckets { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
@@ -24,8 +24,8 @@
   <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/FeatureFlags.lean</span></span>
-    <h1>Rollout Buckets</h1>
-    <p class="lede">A percentage rollout puts each user in one of 100 buckets by hashing <code>flag:userId</code> with 32-bit FNV-1a, and admits the buckets below the percentage.</p>
+    <h1>Feature rollouts</h1>
+    <p class="lede">Enter a flag and a user ID. Each pair gets a bucket from 0 to 99. A user in bucket 24 gets the feature at 25%, but not at 24%.</p>
   </header>
 
   <div class="grid2">
@@ -33,14 +33,14 @@
       <span class="label">Look up a user</span>
       <div class="grid2" style="gap:10px">
         <label class="field">Flag <input id="flag" class="wide" value="new-checkout" spellcheck="false"></label>
-        <label class="field">User id <input id="user" class="wide" value="user-42" spellcheck="false"></label>
+        <label class="field">User ID <input id="user" class="wide" value="user-42" spellcheck="false"></label>
       </div>
       <div class="stats">
         <div class="stat"><span class="label">bucket</span><span class="big" id="myBucket">–</span></div>
         <div class="stat"><span class="label">fnv1a</span><span class="v" id="myHash">–</span></div>
         <div class="stat"><span class="label">in rollout?</span><span class="v" id="myIn">–</span></div>
       </div>
-      <p class="note"><code>bucket flag userId = fnv1a (flag ++ ":" ++ userId).toUTF8 % 100</code>. Try a user id with an emoji or accents: the hash runs over the UTF-8 bytes, exactly as Lean's <code>String.toUTF8</code> produces them.</p>
+      <p class="note">The code hashes the UTF-8 bytes of <code>flag:userId</code> with 32-bit FNV-1a, then takes the remainder modulo 100. Try an accented name.</p>
     </section>
 
     <section class="panel" aria-label="Rollout percentage">
@@ -53,9 +53,9 @@
       <div class="stats">
         <div class="stat"><span class="label">sample users in rollout</span><span class="v" id="inCount">–</span></div>
         <div class="stat"><span class="label">added by last change</span><span class="v added" id="addedCount">–</span></div>
-        <div class="stat"><span class="label">removed by raising it</span><span class="v" id="removedCount">0</span></div>
+        <div class="stat"><span class="label">lost access after an increase</span><span class="v" id="removedCount">0</span></div>
       </div>
-      <p class="note">The sample is 1,000 users, <code>user-1</code> to <code>user-1000</code>, bucketed for the flag above. Raising the percentage only ever adds users: that is proved (below), so "removed by raising it" stays at 0.</p>
+      <p class="note">The sample runs from <code>user-1</code> to <code>user-1000</code>. Buckets can hold different numbers of users, so a 25% rollout may reach more or fewer than 250 people.</p>
     </section>
   </div>
 
@@ -81,7 +81,7 @@
 
   <section class="panel" aria-label="Source">
     <details open>
-      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <summary>Rollout logic in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/FeatureFlags.lean</span><pre>/*SRC:Examples/FeatureFlags.lean::^/-- 32-bit FNV-1a::^  bucket flag userId < percent*/</pre></div>
         <div class="field"><span class="label">generated: Examples/FeatureFlags.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/FeatureFlags.ts::^/.. 32-bit FNV-1a::^  return bucket\(flag, userId\) < percent;\n^}*/</pre></div>
@@ -90,7 +90,7 @@
   </section>
 
   <footer class="foot">
-    <span>leanto's conformance tests check the generated code in all six languages against the buckets Lean computes itself.</span>
+    <span>The tests compare the buckets assigned by all six generated implementations with the ones Lean assigns.</span>
   </footer>
 </div>
 

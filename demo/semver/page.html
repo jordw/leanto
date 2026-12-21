@@ -1,4 +1,4 @@
-<title>Semver Playground · leanto</title>
+<title>Semantic versions · leanto</title>
 <style>
 /*COMMON*/
 textarea { resize: vertical; min-height: 15rem; line-height: 1.6; font-size: 13px; }
@@ -24,15 +24,15 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
   <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Semver.lean</span></span>
-    <h1>Semver Playground</h1>
-    <p class="lede">Parse versions against the semver 2.0.0 grammar, sort them by precedence, and test them against npm-style ranges.</p>
+    <h1>Semantic versions</h1>
+    <p class="lede">Which releases match your version range? Enter one version per line to see how they sort and whether the range includes them.</p>
   </header>
 
   <div class="grid2">
     <section class="panel" aria-label="Versions">
       <span class="label">Versions, one per line</span>
       <textarea id="versions" spellcheck="false" aria-label="Versions, one per line"></textarea>
-      <p class="note">The verdict is <code>Version.parse</code>; the hint beside a rejected line is the page's guess at the rule it broke: no leading zeros, exactly <code>MAJOR.MINOR.PATCH</code>, identifiers from <code>[0-9A-Za-z-]</code>.</p>
+      <p class="note"><code>Version.parse</code> decides whether a version is valid. The page suggests a possible cause for each error. Check for missing parts or leading zeros in the major, minor and patch numbers.</p>
     </section>
 
     <div style="display:grid; gap:18px; min-width:0">
@@ -44,10 +44,10 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
         <div class="sets" id="sets"></div>
       </section>
       <section class="panel" aria-label="Limits">
-        <span class="label">What this model does not do</span>
+        <span class="label">How these ranges differ from npm</span>
         <ul class="limits">
-          <li>Full versions only in ranges: no <code>1.2</code>, <code>1.x</code> or <code>*</code> (such a range does not parse, and matches nothing).</li>
-          <li>Pre-releases compare by precedence: npm's extra rule that hides pre-releases of other <code>major.minor.patch</code> tuples is not applied, so with the default range <code>2.0.0-rc.1</code> matches (it ranks below <code>2.0.0</code>), where npm would exclude it.</li>
+          <li>Write all three version numbers. Ranges containing <code>1.2</code>, <code>1.x</code> or <code>*</code> fail to parse and match nothing.</li>
+          <li>The default range includes <code>2.0.0-rc.1</code> because it sorts before <code>2.0.0</code>. npm excludes it under an additional prerelease rule that this model omits.</li>
         </ul>
       </section>
     </div>
@@ -57,7 +57,7 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
     <section class="panel" aria-label="Sorted by precedence">
       <span class="label">Sorted by <span class="mono">Version.compare</span> · shaded = satisfies the range</span>
       <div class="ladder" id="ladder"></div>
-      <p class="note">Versions that differ only in build metadata compare <code>=</code>: precedence ignores <code>+build</code>.</p>
+      <p class="note"><code>1.0.0+build1</code> and <code>1.0.0+build2</code> sort equally because build metadata doesn’t affect precedence.</p>
     </section>
     <section class="panel" aria-label="Parsed">
       <span class="label">Each line: parsed, printed back, matched</span>
@@ -83,7 +83,7 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
 
   <section class="panel" aria-label="Source">
     <details>
-      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <summary>Comparing prerelease identifiers in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/Semver.lean</span><pre>/*SRC:Examples/Semver.lean::^/-- Numeric identifiers rank below::^  \| \.alnum a, \.alnum b => Ord\.compare a b*/</pre></div>
         <div class="field"><span class="label">generated: Examples/Semver.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/Semver.ts::^function Ident_compare::^}*/</pre></div>
@@ -92,7 +92,7 @@ td .why { font-family: var(--font-sans); font-size: 11.5px; color: var(--muted);
   </section>
 
   <footer class="foot">
-    <span>leanto's conformance tests check the generated code in all six languages against Lean's results for parsing, comparing and matching ranges.</span>
+    <span>The tests compare parsing, ordering and range matching in all six languages with Lean’s results.</span>
   </footer>
 </div>
 

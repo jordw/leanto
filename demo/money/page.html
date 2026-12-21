@@ -1,4 +1,4 @@
-<title>Money Format · leanto</title>
+<title>Currency formatting · leanto</title>
 <style>
 /*COMMON*/
 .presets { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -15,8 +15,8 @@ td.res { white-space: nowrap; }
   <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Money.lean</span></span>
-    <h1>Money Format</h1>
-    <p class="lede">Prices in cents, formatted as <code>-$1,234.56</code> and parsed back. The parser accepts exactly what the formatter writes, with or without the thousands separators, and rejects everything else; that is proved in Lean. The generated code uses arbitrary-precision integers, so try an amount past 2⁵³.</p>
+    <h1>Currency formatting</h1>
+    <p class="lede">Enter an amount in cents, then edit the formatted price. Try removing a comma or putting it back in the wrong place. The parser accepts <code>-$1,234.56</code> and <code>-$1234.56</code>.</p>
   </header>
 
   <div class="grid2">
@@ -54,7 +54,7 @@ td.res { white-space: nowrap; }
       <button id="fuzz" class="primary">Check 10,000 random amounts</button>
       <span class="mono" id="fuzzOut"></span>
     </div>
-    <p class="note">For each random amount <code>x</code> (from cents to 30 digits, either sign), the page calls the generated <code>format</code>, then the generated <code>parse</code>, and checks it gets <code>x</code> back. The proof says it always will.</p>
+    <p class="note">For each random amount, the page formats the price and parses it back into cents. The two amounts should match, even for negative values and numbers up to 30 digits long.</p>
     <div class="fuzzlog" id="fuzzLog"></div>
   </section>
 
@@ -70,7 +70,7 @@ td.res { white-space: nowrap; }
 
   <section class="panel" aria-label="Source">
     <details>
-      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <summary>Currency formatting in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/Money.lean</span><pre>/*SRC:Examples/Money.lean::^/-- A separator before every third digit::^termination_by ds\.length*/
 
@@ -87,7 +87,7 @@ td.res { white-space: nowrap; }
   </section>
 
   <footer class="foot">
-    <span>Lean's <code>Int</code> is unbounded, so the generated TypeScript uses <code>bigint</code> throughout; the Ruby, Python, Java, Go and Rust generated from the same file use each language's big integers. All six are checked by leanto's conformance tests against values Lean computes itself.</span>
+    <span>TypeScript uses <code>bigint</code> for Lean’s unbounded integers. Try a number larger than 2⁵³ cents. The tests compare all six languages with Lean’s results.</span>
   </footer>
 </div>
 

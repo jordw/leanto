@@ -1,4 +1,4 @@
-<title>OR-Set Replicas · leanto</title>
+<title>Replicated sets · leanto</title>
 <style>
 /*COMMON*/
 .replicas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -32,8 +32,8 @@
   <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/ORSet.lean</span></span>
-    <h1>OR-Set Replicas</h1>
-    <p class="lede">Three replicas of an observed-remove set, a CRDT. Each replica adds and removes strings on its own and merges other replicas' states whenever you say, in any order. Every add gets a unique tag (replica, counter). A remove tombstones only the adds it has seen, so an add made concurrently elsewhere survives: adds win.</p>
+    <h1>Replicated sets (OR-Set)</h1>
+    <p class="lede">Add the same item on A and B. Remove it on A before the replicas sync, then merge them. The item comes back because A could only remove the copy it knew about.</p>
   </header>
 
   <section class="panel" aria-label="Status">
@@ -42,9 +42,9 @@
       <span><span class="label">same state (tags and tombstones)?</span> <span class="v" id="sameState">–</span></span>
     </div>
     <div class="controls">
-      <button id="sync" class="primary">Merge everyone with everyone</button>
-      <button id="addWins">Script: add wins over a concurrent remove</button>
-      <button id="observed">Script: a remove that saw every add</button>
+      <button id="sync" class="primary">Sync all replicas</button>
+      <button id="addWins">Replay a concurrent add and remove</button>
+      <button id="observed">Replay a remove after sync</button>
       <button id="reset">Reset</button>
     </div>
     <p class="story" id="story" hidden></p>
@@ -59,7 +59,7 @@
     </section>
     <section class="panel" aria-label="How to read a replica">
       <span class="label">Reading a replica</span>
-      <p class="note">Elements are <code>State.elements</code>: the adds not tombstoned. Tags show every add the replica has observed, written <code>elem·A0</code> (made by A, A's counter 0); struck-through tags are tombstones (<code>removed</code>). Merging is the union of both sets, which is why the order and repetition of merges never matter.</p>
+      <p class="note">Each add gets a unique tag. In <code>elem·A0</code>, A identifies the replica and 0 is its counter. A crossed-out tag records a removal. Merging combines both replicas’ tags and removal records.</p>
     </section>
   </div>
 
@@ -75,7 +75,7 @@
 
   <section class="panel" aria-label="Source">
     <details>
-      <summary>The Lean, and the TypeScript leanto generated from it</summary>
+      <summary>Set operations in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/ORSet.lean</span><pre>/*SRC:Examples/ORSet.lean::^/-- The replicated state::^  s\.adds\.any fun x*/</pre></div>
         <div class="field"><span class="label">generated: Examples/ORSet.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/ORSet.ts::^/.. The replicated state::^}*/
@@ -92,7 +92,7 @@
   </section>
 
   <footer class="foot">
-    <span>A <code>Leanto.Set</code> keeps its elements in order in a balanced tree (<code>{ tree }</code> in the generated runtime); this page only reads it, and every change is a generated call.</span>
+    <span>The generated code stores each <code>Leanto.Set</code> in a balanced tree. The page reads the tree to display the elements in order.</span>
   </footer>
 </div>
 
@@ -188,7 +188,7 @@
     merge(1, 0); merge(0, 1);
     const after = [0, 1].map((i) => O.State_contains(reps[i].state, "milk"));
     render();
-    story(`Everyone had <code>milk·A0</code>. Then, without hearing from each other, A added <code>milk</code> again (tag <code>milk·A1</code>) and B removed <code>milk</code>, which tombstoned only <code>milk·A0</code>, the add B had seen (B alone: contains milk = <b>${before}</b>). After A and B merge both ways, <code>milk·A1</code> has no tombstone, so both contain milk: <b>${after.join(", ")}</b>. The add won. C has not merged yet; press “Merge everyone” to converge.`);
+    story(`A added <code>milk</code> again while B removed it. B had seen <code>milk·A0</code> but missed <code>milk·A1</code>. Before the merge, milk was <b>${before ? "on" : "off"}</b> B’s list. After the merge, milk appears on <b>${after.filter(Boolean).length}</b> of the two lists. Select “Sync all replicas” to update C.`);
   });
 
   $("observed").addEventListener("click", () => {
@@ -197,7 +197,7 @@
     remove(1, "eggs"); syncAll();
     const gone = reps.map((r) => O.State_contains(r.state, "eggs"));
     render();
-    story(`A and C each added <code>eggs</code>; everyone merged, so B had seen both adds when it removed <code>eggs</code>. Both tags are tombstoned, and after merging everyone, no replica contains eggs: <b>${gone.join(", ")}</b>. A remove deletes exactly the adds it observed.`);
+    story(`A and C each added <code>eggs</code>. This time B saw both copies before removing them. After syncing, <b>${gone.filter(Boolean).length}</b> of the three lists still contain eggs.`);
   });
 
   reset();

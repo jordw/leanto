@@ -1,4 +1,4 @@
-<title>Paxos Cluster Console · leanto</title>
+<title>Paxos consensus · leanto</title>
 <style>
 /*COMMON*/
 :root { --idle: #a3a3a3; --prep: #c2410c; --acc: #111111; --done: #15803d; --nack: #c81e1e; --val-s: 55%; --val-l: 42%; }
@@ -39,8 +39,8 @@ input#seed { width: 9ch; }
   <!--NAV-->
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Paxos.lean</span></span>
-    <h1>Paxos Cluster Console</h1>
-    <p class="lede">Single-decree Paxos with five nodes, each proposing its own value. Promises, nacks, which value a proposer must adopt, when a value is chosen, and the agreement check all run in the generated code; the page schedules events and draws. Deliver, duplicate or drop any packet, or time a node out to start a competing round: agreement is proved to hold whatever you do.</p>
+    <h1>Paxos consensus</h1>
+    <p class="lede">Five nodes each propose a different value. Pause the simulation and start a competing round by timing out a node. Watch which value the new proposer has to carry forward.</p>
   </header>
 
   <div id="banner" class="banner" hidden></div>
@@ -55,7 +55,7 @@ input#seed { width: 9ch; }
         <span><span class="dot" style="background:var(--done)"></span>knows the chosen value</span>
       </div>
       <div class="statusline" id="status"></div>
-      <p class="note">Dots on the chords are packets in flight, coloured by message. Click one to deliver it.</p>
+      <p class="note">Each dot is a packet. Its color tells you the message type. Click a dot to deliver it.</p>
     </section>
 
     <div style="display:grid; gap:18px; min-width:0">
@@ -86,7 +86,7 @@ input#seed { width: 9ch; }
           <label class="inline" for="seed">Seed <input id="seed" type="number" min="0" value="3"></label>
           <button id="reset">Restart run</button>
         </div>
-        <p class="note">Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file: each step fires a timeout or delivers or drops a random packet. A seed replays the same run.</p>
+        <p class="note">On each step, <code>Cluster.tick</code> triggers a timeout or delivers or drops a packet. Use the same seed to replay the automatic sequence.</p>
       </section>
 
       <section class="panel" aria-label="Checks">
@@ -127,14 +127,14 @@ input#seed { width: 9ch; }
 
   <section class="panel" aria-label="Source">
     <details>
-      <summary>The Lean, and the TypeScript leanto generated from it: which value a proposer must propose</summary>
+      <summary>How a proposer chooses a value in Lean and TypeScript</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/Paxos.lean</span><pre>/*SRC:Examples/Paxos.lean:92-103*/</pre></div>
         <div class="field"><span class="label">generated: Examples/Paxos.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/Paxos.ts::^function pickValue_foldl::^}$(?=\n\nfunction Option_getD2)*/</pre></div>
       </div>
     </details>
     <details>
-      <summary>Handling a promise: wait for a quorum, then start phase 2</summary>
+      <summary>When enough promises arrive to start phase two</summary>
       <div class="grid2">
         <div class="field"><span class="label">Examples/Paxos.lean</span><pre>/*SRC:Examples/Paxos.lean:121-129*/</pre></div>
         <div class="field"><span class="label">generated: Examples/Paxos.ts</span><pre>/*SRC:.lake/pagesgen/ts/Examples/Paxos.ts::^function onPromise\(::^}*/</pre></div>
@@ -143,8 +143,8 @@ input#seed { width: 9ch; }
   </section>
 
   <footer class="foot">
-    <span>leanto's conformance tests check the generated cluster in all six languages against seeded Paxos runs computed by Lean itself.</span>
-    <span>Manual actions step off the seeded schedule. "Copy" delivers a packet and keeps it in flight, which is a duplicate on the wire: the proof covers that too.</span>
+    <span>The tests replay the same seeded runs in all six languages and compare each run with Lean’s result.</span>
+    <span>Manual actions change the sequence. “Copy” delivers a packet and leaves a duplicate in flight. The agreement proof covers duplicate deliveries.</span>
   </footer>
 </div>
 
