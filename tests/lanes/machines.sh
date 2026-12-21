@@ -48,3 +48,5 @@ step "machines: scoped instances are audited as the machine captured them (tests
 bash tests/machine/trust/scoped.sh
 step "machines: a step under namespace Std in a project module is refused as implemented_by, trust is by module (tests/machine/trust/namespaced.sh)"
 bash tests/machine/trust/namespaced.sh
+step "machines: a failing, a live and a symmetric machine print byte-identical output at LEANTO_THREADS=1, 3 and default, compiled and interpreted (tests/machine/determinism.sh)"
+bash tests/machine/determinism.sh tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym
