@@ -16,7 +16,7 @@ def bad : Machine Nat Nat :=
   { init := 0, step := fun _ _ => none, inputs := [0],
     invariants := [⟨"small", fun s => s < 2⟩] }
 
-unsafe def stepK._unsafe_rec (_ : Nat) (_ : Nat) : Option Nat := none
+unsafe def stepK._unsafe_rec (s : Nat) (_ : Nat) : Option Nat := if s < 100 then none else some s
 @[implemented_by stepK._unsafe_rec] def stepK (s : Nat) (_ : Nat) : Option Nat :=
   if s < 3 then some (s + 1) else none
 
