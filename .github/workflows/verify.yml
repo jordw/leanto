@@ -113,14 +113,15 @@ jobs:
           LAKE_KEY: ${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'dev/lake-manifest.json', '**/lakefile.toml', '**/*.lean', 'templates/**', 'skills/**', 'Leanto/Backend/**') }}
           FRESH: ${{ github.event.schedule == '41 4 * * 0' || contains(fromJSON('["all","fresh"]'), inputs.what) }}
         run: |
-          bin/ci-plan 2> plan.log | tee plan.out
-          grep -E '^(hit|miss|lake_key|lake_hit|need_build)=' plan.out >> "$GITHUB_OUTPUT"
+          # (outside the workspace: an untracked file there would be in the keys)
+          bin/ci-plan 2> "$RUNNER_TEMP/plan.log" | tee "$RUNNER_TEMP/plan.out"
+          grep -E '^(hit|miss|lake_key|lake_hit|need_build)=' "$RUNNER_TEMP/plan.out" >> "$GITHUB_OUTPUT"
           echo "fresh=$FRESH" >> "$GITHUB_OUTPUT"
-          cat plan.log
+          cat "$RUNNER_TEMP/plan.log"
           {
             echo "### Plan (from scratch: $FRESH)"
             echo "| lane | key | |"; echo "|---|---|---|"
-            awk '{ print "| " $1 " | `" $2 "` | " $3 " |" }' plan.log
+            awk '{ print "| " $1 " | `" $2 "` | " $3 " |" }' "$RUNNER_TEMP/plan.log"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # A lane with a cached green result for its key passes in seconds, naming
