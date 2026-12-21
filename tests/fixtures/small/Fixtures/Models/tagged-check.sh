@@ -19,7 +19,7 @@ grep -q 'from "../Tagged/Public.ts"' "$work/ts/tests/fixtures/small/Fixtures/Mod
 gen tests.fixtures.small.Fixtures.Models.Field.Read --to ts --out "$work/ts" --emit-schema "$work/field.json" > "$work/schema.log" 2>&1 || { cat "$work/schema.log"; exit 1; }
 node -e '
 const deps = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).dependencies;
-const ok = deps.length === 1 && deps[0].model === "Small.Fixtures.Models.Tagged" && deps[0].operations.length === 0;
+const ok = deps.length === 1 && deps[0].model === "tests.fixtures.small.Fixtures.Models.Tagged" && deps[0].operations.length === 0;
 if (!ok) { console.error("tagged: schema dependencies:", JSON.stringify(deps)); process.exit(1); }
 ' "$work/field.json"
 echo "models tagged: Field takes Tagged's tagged Session through Tagged/Public in six languages; no type listed as an operation"
