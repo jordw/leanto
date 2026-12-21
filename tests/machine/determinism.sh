@@ -4,13 +4,13 @@
 # interpreter, on the Raft and Paxos machines (Examples.PaxosSymmetric is left out: about ten minutes a run), a machine with a violated
 # invariant (a trace), a mutex and a symmetric machine. Nothing expected
 # is typed here: runs are diffed against each other:
-#   bash tests/machine/determinism.sh
+#   bash tests/machine/determinism.sh [Module...]
 set -uo pipefail
 export LEANTO_SCRATCH="${LEANTO_SCRATCH:-$(mktemp -d -t leanto-determinism.XXXXXX)}"
 . tests/lanes/lib.sh
 d="$(mktemp -d -t leanto-determinism.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
-mods="${MODS:-Examples.RaftMachine Examples.RaftLogMachine Examples.PaxosMachine tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym}"
+mods="${*:-Examples.RaftMachine Examples.RaftLogMachine Examples.PaxosMachine tests.fixtures.machine.MachineBuggy tests.fixtures.machine.MachineMutex tests.fixtures.machine.MachineSym}"
 dev_build $mods
 for mod in $mods; do
   ref=""
