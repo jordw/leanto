@@ -16,9 +16,9 @@ def bad : Machine Nat Nat :=
   { init := 0, step := fun _ _ => none, inputs := [0],
     invariants := [⟨"small", fun s => s < 2⟩] }
 
-def stepK (s : Nat) (_ : Nat) : Option Nat := if s < 3 then some (s + 1) else none
 unsafe def stepK._unsafe_rec (_ : Nat) (_ : Nat) : Option Nat := none
-attribute [implemented_by stepK._unsafe_rec] stepK
+@[implemented_by stepK._unsafe_rec] def stepK (s : Nat) (_ : Nat) : Option Nat :=
+  if s < 3 then some (s + 1) else none
 
 @[leanto_machine] def forgedRec : Machine Nat Nat := { bad with step := stepK }
 
@@ -31,6 +31,7 @@ def stepBad (_ : Nat) (_ : Nat) : Option Nat := none
 end Std.Own
 
 namespace Machines.Forged
+open Leanto
 @[leanto_machine] def inNamespace : Machine Nat Nat := { bad with step := Std.Own.stepK }
 @[leanto_machine] def inRoot : Machine Nat Nat := { bad with step := _root_.Std.Own.stepK }
 end Machines.Forged
