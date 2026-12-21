@@ -2,28 +2,82 @@
 
 # leanto
 
-**Verified compilation from Lean to TypeScript, Rust, Python, Ruby, Java
-and Go.** Write your code in [Lean](https://lean-lang.org), prove it or
-model-check it, and call it from any of them. The code you verify is the
-code you compile.
+**Write a rule once in [Lean](https://lean-lang.org), verify it, and call
+it from TypeScript, Rust, Python, Ruby, Java or Go.** Lean is only needed
+at build time.
 
-For each function leanto generates, it also builds
-a proof, checked by Lean, that the generated code computes the same result
-as the Lean definition.
+Start with a decision where a mistake is expensive. Can this customer get
+a refund? Can this account approve a transfer? Should this user see a new
+feature?
 
-It is meant for the small part of an application where a mistake is
-expensive: pricing, refunds, permissions, rollouts, state machines. You
-write that logic in Lean, state the rules it has to follow, and prove
-them. Your application calls the generated code like any other module.
-Lean is only needed at build time.
+An agent can write the Lean code, specifications and proofs. You review
+the rules and their assumptions. When the implementation changes, Lean
+checks the proofs again.
 
-This matters most when the code changes often, for example when a coding
-agent maintains it. The agent can rewrite the implementation, and the
-build fails if the rules you approved no longer hold.
+- [Review the rules in English](#review-the-rules-in-english) to see exactly which cases a specification covers.
+- [Check sequences of events](#check-sequences-of-events) to find a concrete way a rule can fail.
+- [Compile the verified logic](#compile-the-verified-logic) into a module your application imports.
 
-[Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project)
+[Quick start](#quick-start) · [Use it in your project](#using-it-in-your-own-project) · [Guide](docs/guide.md)
 
-## Example
+## Review the rules in English
+
+Suppose an agent changes how you roll out a feature. You want to know
+whether raising the rollout percentage can take the feature away from
+someone who already has it.
+
+`leanto review` reads the [Lean specifications](Specs/FeatureFlags.lean)
+and shows each rule alongside its proof status. Here are two excerpts
+from the rollout example.
+
+```text
+Examples.FeatureFlags.Spec.nobodyAtZero
+  proof: proved; rendering: complete
+  For every flag and userId (strings), inRollout(flag, userId, 0) is false.
+
+Examples.FeatureFlags.Spec.monotone
+  proof: proved; rendering: complete
+  For every flag and userId (strings), and p and q (non-negative integers),
+  if p is at most q and inRollout(flag, userId, p) is true,
+  then inRollout(flag, userId, q) is true.
+```
+
+The second rule gives you the guarantee you asked for. It still allows
+the agent to change the hash function and move users between buckets.
+If assignments must survive an upgrade, ask for that guarantee too.
+
+Lean checks the proof against the Lean statement. The English is generated
+mechanically and can be incomplete. Pieces the renderer cannot translate
+stay visible as `⟦Lean: …⟧`. Use `--lean` to compare the original, or
+`--format markdown` to include both in a pull request.
+
+## Check sequences of events
+
+A quota starts at zero. Each request consumes two units. Usage must never
+exceed five. The [deliberately broken example](tests/fixtures/machine/MachineHumanTrace.lean)
+accepts every request. `leanto check` finds the shortest sequence that
+breaks the rule and prints the steps alongside a JSON trace.
+
+```text
+  Initial state  "0"
+  Input "add2"   "2"
+  Input "add2"   "4"
+  Input "add2"   "6"  ← invariant violated
+```
+
+A machine specifies an initial state, a step function, the inputs to try
+and the properties to check. Mark the step function with `@[leanto]` to
+compile the same transition your model checks.
+
+The checker explores reachable states within the model's bounds and
+declared inputs. It can also check whether progress is inevitable under
+specified fairness assumptions. For larger models such as
+[Paxos](Examples/PaxosSymmetric.lean), symmetry reduction lets it check
+one representative of a group of equivalent states.
+[The guide](docs/guide.md#machines-leanto-check) explains the bounds,
+certificates and how `leanto machines check` discovers machines.
+
+## Compile the verified logic
 
 A storefront and a billing service both compute a cart subtotal. With
 leanto they share one [Lean definition](Examples/Cart.lean). `@[leanto]`
@@ -39,6 +93,8 @@ marks what the application can call.
   items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
 ```
 
+For each exported function, `leanto gen` builds a proof that the
+[target execution model](#what-is-proved) computes the same result as Lean.
 The generated code below is excerpted from `leanto gen` output. Numbers
 have arbitrary precision, as in Lean. Inside, `foldl` becomes a loop over
 a linked list. The exported `subtotal` takes the language's own array or
@@ -46,7 +102,8 @@ list and calls `subtotalHost`: a Lean twin of `subtotal` over arrays,
 which leanto writes, translates and proves with the rest, so the
 conversion is proved too.
 
-**TypeScript**
+<details>
+<summary>TypeScript</summary>
 
 ```ts
 export interface LineItem {
@@ -75,6 +132,8 @@ function subtotalHost(x0: readonly LineItem[]): bigint {
   return subtotalCore(rt.arrToList(x0));
 }
 ```
+
+</details>
 
 <details>
 <summary>Python</summary>
@@ -298,17 +357,13 @@ admits nobody and 100% admits everybody. If someone changes `<` to `≤`,
 the 0% proof fails, because a user in bucket 0 would get the feature, and
 the build stops.
 
-A proof covers only what you stated. If the hash function changes, every
-statement above still holds, but users move between buckets. If
-assignments have to survive such a change, state that the new bucket
-function agrees with the old one, or keep tests for the assignments you
-care about.
-
 ## What to put in Lean
 
 Pure decisions: values in, a decision out. The code that carries out the
 decision, with its I/O, concurrency and authentication, stays in the
-application and keeps its tests.
+application and keeps its tests. An exported function can also call a
+host callback with one or two scalar arguments. The host must supply a
+function that agrees with the Lean one. See the [guide](docs/guide.md).
 
 | Prove in Lean | Test in the application |
 | --- | --- |
@@ -327,6 +382,20 @@ the development image, the examples and `leanto`.
 
 ```sh
 bin/dev --dev lake build -q Examples.Cart Proofs.FeatureFlags leanto
+bin/dev --dev lake exe leanto --root .. review Specs.FeatureFlags Proofs.FeatureFlags
+```
+
+To reproduce the quota trace, run this separate example. It deliberately
+fails three checks and exits with status 1. Look for `withinQuota`.
+
+```sh
+bin/dev --dev lake build -q tests.fixtures.machine.MachineHumanTrace
+bin/dev --dev lake exe leanto --root .. check tests.fixtures.machine.MachineHumanTrace
+```
+
+Generate TypeScript for the cart and the rollout rules with these commands.
+
+```sh
 bin/dev --dev lake exe leanto gen Examples.Cart \
   --to ts --out ../.lake/readme-cart/ts --no-codecs
 bin/dev --dev lake exe leanto gen Examples.FeatureFlags \
@@ -376,7 +445,16 @@ line and the reason.
 
 ## Using it in your own project
 
-Read [init.sh](init.sh), then run it in your project:
+Read [init.sh](init.sh). From your application's root, use a local
+checkout of leanto or the installer for a published release.
+
+**Local checkout** (replace the path with your own)
+
+```sh
+sh /path/to/leanto/init.sh --leanto-path /path/to/leanto
+```
+
+**Release installer** (requires the tag below to be published)
 
 ```sh
 curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.0/init.sh | sh
@@ -392,16 +470,11 @@ build:
   `Spec.lean`, `Proof.lean`), checks every proof, and lists the proved
   specifications in the generated comments. `logic:gen-dev` skips the
   specifications, for when a proof is being repaired; don't commit its
-  output as final. (A project set up before the model convention keeps
-  its `logic/Specs/` layout and the same commands.)
-- In that older layout, proposed specifications go in
-  `logic/proposals/`: they are proved there, and approved when a person
-  moves them into `Specs/`. A model-convention project keeps each
-  model's specs in its `Spec.lean`, proved in its `Proof.lean`.
+  output as final.
 - It installs a skill for coding agents at `.agents/skills/leanto/SKILL.md`
   (mirrored for Claude) and a short block in `AGENTS.md`/`CLAUDE.md`
   pointing to it.
-- It commits `logic/bootstrap.sh`. On a fresh clone, the first
+- Commit the generated `logic/bootstrap.sh`. On a fresh clone, the first
   `logic:check` or `bin/logic check` downloads the pinned, checksummed
   Lean toolchain into `$ELAN_HOME` (default `~/.elan`), asking first on
   a terminal (`LEANTO_BOOTSTRAP_YES=1` or `CI=true` answer yes), and
@@ -409,12 +482,6 @@ build:
 
 Generated code needs no package: gen writes the small runtime it uses
 next to it.
-
-To upgrade a project set up with 0.7, run `leanto init` (or `./init.sh`)
-again. It keeps your Lean sources, specifications and proofs, updates the
-scripts it wrote, adds the `Proposals` library to `lakefile.toml` if it is
-missing, and installs the skill. A skill or script you edited is kept and
-reported; `--force` replaces it.
 
 A good first step: pick one rule you already test, have your agent move
 the decision into Lean while keeping the existing tests, and review the
