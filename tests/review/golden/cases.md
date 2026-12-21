@@ -1,6 +1,6 @@
 # Specification review
 
-Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation; ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
+Reading guide: the English is a deterministic rendering of the elaborated Lean statement; it is not itself checked. The Lean statement is the specification; it is proved only where the proof status says proved. «…» is terminology supplied by a @[leanto_vocab] annotation (rendering "with vocabulary"); ⟦Lean: …⟧ is Lean the renderer did not read, kept in place.
 
 86 specs: 74 complete, 10 partial, 2 unsupported (rendering).
 
@@ -33,8 +33,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  both (it is not the case that a is less than 5) and (it is not the case that b is less than 5)
+For every a and b (non-negative integers), both (it is not the case that a is less than 5) and (it is not the case that b is less than 5).
 ```
 
 Lean specification:
@@ -52,8 +51,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer), b (a non-negative integer) and c (a non-negative integer):
-  (both a is less than 5 and b is less than 5) or c is less than 5, or both
+For every a, b and c (non-negative integers), (both a is less than 5 and b is less than 5) or c is less than 5, or both.
 ```
 
 Lean specification:
@@ -71,8 +69,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer), b (a non-negative integer) and c (a non-negative integer):
-  both a is less than 5 and (b is less than 5 or c is less than 5, or both)
+For every a, b and c (non-negative integers), both a is less than 5 and (b is less than 5 or c is less than 5, or both).
 ```
 
 Lean specification:
@@ -90,8 +87,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer):
-  all of the following hold: (1) a is less than 5; (2) a is less than 6; (3) a is less than 7
+For every a (a non-negative integer), all of the following hold: (1) a is less than 5; (2) a is less than 6; (3) a is less than 7.
 ```
 
 Lean specification:
@@ -109,8 +105,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every l (a list of non-negative integer) and m (a list of non-negative integer):
-  length((l followed by m)) equals (length(l) + length(m))
+For every l and m (lists of non-negative integers), length((l followed by m)) equals (length(l) + length(m)).
 ```
 
 Lean specification:
@@ -128,7 +123,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a boolean) and b (a boolean), a is false or b is false, or both.
+For every a and b (booleans), a is false or b is false, or both.
 ```
 
 Lean specification:
@@ -146,7 +141,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a equals b.
+For every a and b (non-negative integers), a equals b.
 ```
 
 Lean specification:
@@ -182,7 +177,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a boolean) and b (a boolean), a equals b.
+For every a and b (booleans), a equals b.
 ```
 
 Lean specification:
@@ -290,7 +285,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a boolean) and b (a boolean), a is true or b is true, or both.
+For every a and b (booleans), a is true or b is true, or both.
 ```
 
 Lean specification:
@@ -362,8 +357,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every x (a non-negative integer) and l (a list of non-negative integer):
-  length((x added to the front of l)) is greater than length(l)
+For every x (a non-negative integer) and l (a list of non-negative integers), length((x added to the front of l)) is greater than length(l).
 ```
 
 Lean specification:
@@ -399,8 +393,7 @@ default = 0
 English (generated from the Lean below):
 
 ```text
-There exists y (a non-negative integer, chosen first: it cannot depend on any variable introduced after it) such that
-  for every x (a non-negative integer), y is greater than x
+There exists y (a non-negative integer, chosen first: it cannot depend on any variable introduced after it) such that for every x (a non-negative integer), y is greater than x.
 ```
 
 Lean specification:
@@ -456,8 +449,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every x (a non-negative integer):
-  there exists y (a non-negative integer, whose value may depend on x) such that y is greater than x
+For every x (a non-negative integer), there exists y (a non-negative integer, whose value may depend on x) such that y is greater than x.
 ```
 
 Lean specification:
@@ -475,7 +467,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a is at least b.
+For every a and b (non-negative integers), a is at least b.
 ```
 
 Lean specification:
@@ -493,7 +485,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a is greater than b.
+For every a and b (non-negative integers), a is greater than b.
 ```
 
 Lean specification:
@@ -529,10 +521,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  Each of these holds exactly when the other does (if and only if):
-    (1) a is less than b if and only if b is greater than a
-    (2) a is at most b or b is at most a, or both
+For every a and b (non-negative integers), (a is less than b if and only if b is greater than a) if and only if (a is at most b or b is at most a, or both).
 ```
 
 Lean specification:
@@ -550,8 +539,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every p (a non-negative integer), q (a non-negative integer) and r (a non-negative integer):
-  if p is at most q, then if q is at most r, then p is at most r
+For every p, q and r (non-negative integers), if p is at most q and q is at most r, then p is at most r.
 ```
 
 Lean specification:
@@ -569,8 +557,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every p (a non-negative integer), q (a non-negative integer) and r (a non-negative integer):
-  if (if p is at most q, then q is at most r), then p is at most r
+For every p, q and r (non-negative integers), if (if p is at most q, then q is at most r), then p is at most r.
 ```
 
 Lean specification:
@@ -588,8 +575,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every p (a non-negative integer), q (a non-negative integer) and r (a non-negative integer):
-  if p is at most q, then if q is at most r, then p is at most r
+For every p, q and r (non-negative integers), if p is at most q and q is at most r, then p is at most r.
 ```
 
 Lean specification:
@@ -607,7 +593,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every α (a type) and l (a list of α), l equals (l followed by the empty list).
+For every α (a type) and l (a list with elements of type α), l equals (l followed by the empty list).
 ```
 
 Lean specification:
@@ -643,7 +629,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (an integer) and b (an integer), (⟦Lean: a / b⟧ × b) is at most a.
+For every a and b (integers), (⟦Lean: a / b⟧ × b) is at most a.
 ```
 
 Lean specification:
@@ -679,7 +665,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (an integer) and b (an integer), ((a - b) + b) equals a.
+For every a and b (integers), ((a - b) + b) equals a.
 ```
 
 Lean specification:
@@ -715,8 +701,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every l (a list of non-negative integer):
-  length(map(⟦Lean: fun x => x + 1⟧, l)) equals length(l)
+For every l (a list of non-negative integers), length(map(⟦Lean: fun x => x + 1⟧, l)) equals length(l).
 ```
 
 Lean specification:
@@ -734,7 +719,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a is at most b.
+For every a and b (non-negative integers), a is at most b.
 ```
 
 Lean specification:
@@ -752,7 +737,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), b is at most a.
+For every a and b (non-negative integers), b is at most a.
 ```
 
 Lean specification:
@@ -770,7 +755,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every l (a list of non-negative integer), length(l) is greater than 0.
+For every l (a list of non-negative integers), length(l) is greater than 0.
 ```
 
 Lean specification:
@@ -806,8 +791,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every p (a ⟦Lean type: Nat → Prop⟧) and n (a non-negative integer):
-  if p(n) holds, then p(n + 0) holds
+For every p (a ⟦Lean type: Nat → Prop⟧) and n (a non-negative integer), if p(n) holds, then p(n + 0) holds.
 ```
 
 Lean specification:
@@ -843,7 +827,7 @@ fee = 1
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a is less than b.
+For every a and b (non-negative integers), a is less than b.
 ```
 
 Lean specification:
@@ -861,8 +845,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every o (an optional non-negative integer):
-  ⟦Lean: match o with | some v => v | none => 0⟧ is at least 0
+For every o (an optional non-negative integer), ⟦Lean: match o with | some v => v | none => 0⟧ is at least 0.
 ```
 
 Lean specification:
@@ -884,10 +867,9 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every l (a list of non-negative integer):
-  If
-    l does not equal the empty list
-  then
+For every l (a list of non-negative integers):
+  If l does not equal the empty list,
+  then the following holds:
     There exists x (a non-negative integer, whose value may depend on l) such that
       both x is a member of l and x is greater than 0
 ```
@@ -907,8 +889,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every l (a list of non-negative integer) and x (a non-negative integer):
-  if x is a member of l, then x is greater than 0
+For every l (a list of non-negative integers) and x (a non-negative integer), if x is a member of l, then x is greater than 0.
 ```
 
 Lean specification:
@@ -926,8 +907,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  ((a divided by b, rounded down; 0 if b is 0) × b) is at most a
+For every a and b (non-negative integers), ((a divided by b, rounded down; 0 if b is 0) × b) is at most a.
 ```
 
 Lean specification:
@@ -945,8 +925,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  (the remainder of a divided by b; a if b is 0) is less than b
+For every a and b (non-negative integers), (the remainder of a divided by b; a if b is 0) is less than b.
 ```
 
 Lean specification:
@@ -982,8 +961,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  (a minus b, or 0 if b is greater than a) is at most a
+For every a and b (non-negative integers), (a minus b, or 0 if b is greater than a) is at most a.
 ```
 
 Lean specification:
@@ -1001,8 +979,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  ((a minus b, or 0 if b is greater than a) + b) equals a
+For every a and b (non-negative integers), ((a minus b, or 0 if b is greater than a) + b) equals a.
 ```
 
 Lean specification:
@@ -1020,7 +997,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), a does not equal b.
+For every a and b (non-negative integers), a does not equal b.
 ```
 
 Lean specification:
@@ -1056,8 +1033,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  it is not the case that (both a is less than 5 and b is less than 5)
+For every a and b (non-negative integers), it is not the case that (both a is less than 5 and b is less than 5).
 ```
 
 Lean specification:
@@ -1075,8 +1051,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  it is not the case that a is at most b
+For every a and b (non-negative integers), it is not the case that a is at most b.
 ```
 
 Lean specification:
@@ -1094,8 +1069,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  it is not the case that (a is less than 5 or b is less than 5, or both)
+For every a and b (non-negative integers), it is not the case that (a is less than 5 or b is less than 5, or both).
 ```
 
 Lean specification:
@@ -1131,8 +1105,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer):
-  (it is not the case that a is less than 5) or (it is not the case that b is less than 5), or both
+For every a and b (non-negative integers), (it is not the case that a is less than 5) or (it is not the case that b is less than 5), or both.
 ```
 
 Lean specification:
@@ -1150,11 +1123,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer):
-  At least one of the following holds (possibly several):
-    (1) a is less than 5
-    (2) a is less than 6
-    (3) a is less than 7
+For every a (a non-negative integer), at least one of the following holds: (1) a is less than 5; (2) a is less than 6; (3) a is less than 7.
 ```
 
 Lean specification:
@@ -1172,7 +1141,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a non-negative integer) and b (a non-negative integer), (a, b) equals (b, a).
+For every a and b (non-negative integers), (a, b) equals (b, a).
 ```
 
 Lean specification:
@@ -1190,7 +1159,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every α (a type) and l (a list of α), length(l) is at least 0.
+For every α (a type) and l (a list with elements of type α), length(l) is at least 0.
 ```
 
 Lean specification:
@@ -1226,8 +1195,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every cents (a non-negative integer) and percent (a non-negative integer):
-  price(cents, percent) is at most cents
+For every cents and percent (non-negative integers), price(cents, percent) is at most cents.
 ```
 
 Lean specification:
@@ -1299,7 +1267,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a Rank) and b (a Rank), ⟦Lean: a + b⟧ equals ⟦Lean: b + a⟧.
+For every a and b (each a Rank), ⟦Lean: a + b⟧ equals ⟦Lean: b + a⟧.
 ```
 
 Lean specification:
@@ -1317,7 +1285,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every a (a Rank) and b (a Rank), ⟦Lean: a ≤ b⟧.
+For every a and b (each a Rank), ⟦Lean: a ≤ b⟧.
 ```
 
 Lean specification:
@@ -1335,8 +1303,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every n (a non-negative integer):
-  if n is greater than 0, then both ⟦Lean: Nat.rec True (fun x ih => ih) n⟧ and n is greater than 0
+For every n (a non-negative integer), if n is greater than 0, then both ⟦Lean: Nat.rec True (fun x ih => ih) n⟧ and n is greater than 0.
 ```
 
 Lean specification:
@@ -1355,8 +1322,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every x (a non-negative integer):
-  there exists x₂ (a non-negative integer, whose value may depend on x) such that x₂ is greater than 0
+For every x (a non-negative integer), there exists x₂ (a non-negative integer, whose value may depend on x) such that x₂ is greater than 0.
 ```
 
 Lean specification:
@@ -1375,7 +1341,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every x (a non-negative integer) and x₂ (a non-negative integer), x₂ is at most x₂.
+For every x and x₂ (non-negative integers), x₂ is at most x₂.
 ```
 
 Lean specification:
@@ -1395,10 +1361,9 @@ English (generated from the Lean below):
 
 ```text
 For every x (a non-negative integer):
-  If
+  If the following holds:
     there exists y (a non-negative integer, whose value may depend on x) such that y is greater than x
-  then
-    for every x₂ (a non-negative integer), x₂ is at least 0
+  then for every x₂ (a non-negative integer), x₂ is at least 0
 ```
 
 Lean specification:
@@ -1452,7 +1417,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-For every s (a string) and t (a string), length((s followed by t)) is at least length(s).
+For every s and t (strings), length((s followed by t)) is at least length(s).
 ```
 
 Lean specification:
@@ -1488,9 +1453,7 @@ Lean specification:
 English (generated from the Lean below):
 
 ```text
-Both of the following hold:
-  (1) True (a statement that always holds)
-  (2) it is not the case that False (a statement that never holds)
+Both True (a statement that always holds) and (it is not the case that False (a statement that never holds)).
 ```
 
 Lean specification:
@@ -1508,8 +1471,7 @@ True ∧ ¬False
 English (generated from the Lean below):
 
 ```text
-There exists a (a non-negative integer, chosen first: it cannot depend on any variable introduced after it) such that
-  there exists b (a non-negative integer, whose value may depend on a) such that a is less than b
+There exist a and b (non-negative integers, not necessarily different) such that a is less than b.
 ```
 
 Lean specification:
@@ -1548,9 +1510,9 @@ English (generated from the Lean below):
 
 ```text
 Both of the following hold:
-  (1) for every a (a non-negative integer) and b (a non-negative integer), a is at most b
+  (1) for every a and b (non-negative integers), a is at most b
   (2) It is not the case that:
-      for every a (a non-negative integer) and b (a non-negative integer), a is less than b
+      for every a and b (non-negative integers), a is less than b
 ```
 
 Lean specification:
@@ -1586,8 +1548,7 @@ Nat.rec True (fun x ih => ih) 2
 English (generated from the Lean below):
 
 ```text
-For every n (a non-negative integer):
-  there exists m (a non-negative integer, whose value may depend on n) such that m equals (n + 1)
+For every n (a non-negative integer), there exists m (a non-negative integer, whose value may depend on n) such that m equals (n + 1).
 ```
 
 Lean specification:

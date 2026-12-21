@@ -65,6 +65,9 @@ if "--vocab" in sys.argv:
             check(m in supplied, f"{n}: «{m}» is not supplied by an annotation")
         check(bool(s["vocabulary"]) == bool(marked), f"{n}: vocabulary list and marks disagree")
     check(not specs["ReviewVocab.Spec.discountPlain"]["vocabulary"], "discountPlain has no terminology")
+    # the status tells mechanically complete from complete with terminology
+    check(specs["ReviewVocab.Spec.discountPlain"]["rendering"] == "complete" and not specs["ReviewVocab.Spec.discountPlain"]["with_vocabulary"], "discountPlain: complete, no vocabulary")
+    check(specs["ReviewVocab.Spec.discountAtMost"]["rendering"] == "complete" and specs["ReviewVocab.Spec.discountAtMost"]["with_vocabulary"], "discountAtMost: complete, with vocabulary")
     check(specs["ReviewVocab.Spec.discountAtMost"]["vocabulary"] == ["discounted price"], "discountAtMost vocabulary")
     # an argument is shown once per use, labelled in order
     t = eng("ReviewVocab.Spec.discountAtMost")
@@ -81,7 +84,7 @@ elif "--grammar" in sys.argv:
     for n, s in specs.items():
         byText.setdefault(eng(n), set()).add(n[len(P):])
     for text, names in byText.items():
-        check(any(names <= g for g in same), f"read the same, but differ in Lean: {sorted(names)}")
+        check(len(names) == 1 or any(names <= g for g in same), f"read the same, but differ in Lean: {sorted(names)}")
     for g in same:
         check(len({eng(P + x) for x in g}) == 1, f"{sorted(g)} are one statement and must read the same")
     # a hypothesis list is joined with 'and'; a compound hypothesis stays in parentheses
@@ -103,6 +106,8 @@ elif "--grammar" in sys.argv:
     has("notHypChain", "it is not the case that (if a is less than b, then b is at most a)")
     has("andOfImps", "both (if a is less than b, then b is less than c) and a is less than 9")
     has("conclAnd", "if a is less than b and b is less than c, then both a is less than c and a is less than 9")
+    has("conclIff", "then (b is less than c if and only if a is less than c)")
+    has("conclOr", "then (a is less than c or a is less than 9, or both)")
     has("conclForall", "if a is less than 5, then for every b")
     has("namedFirst", "(call this h)"); has("namedLast", "(call this h)")
     # binders: one run per type, never across another type
@@ -116,12 +121,12 @@ elif "--grammar" in sys.argv:
     has("bindersShadow", "x and x₂ (non-negative integers)")
     has("bindersStrings", "flag and userId (strings), and p and q (non-negative integers)")
     # existentials: grouped only when consecutive and of one type; a witness still says what it depends on
-    has("exPair", "there exist a and b", "not necessarily different")
-    has("exTriple", "there exist a, b and c")
+    has("exPair", "here exist a and b", "not necessarily different")
+    has("exTriple", "here exist a, b and c")
     has("exAfterForall", "may depend on x"); has("forallThenExPair", "may depend on c")
     has("exPairThenForall", "cannot depend")
-    lacks("exPairSeparate", "there exist ")
-    lacks("exAroundForall", "there exist ")
+    lacks("exPairSeparate", "here exist ")
+    lacks("exAroundForall", "here exist ")
     has("exAroundForall", "cannot depend", "may depend on a, c")
     # layout: one sentence when it fits, never a lone "If" or "then" line
     check(len(specs[P + "fitsOneSentence"]["english"]) == 1, "fitsOneSentence is one line")

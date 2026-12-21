@@ -46,6 +46,8 @@ namespace Spec
 @[leanto_unproved] def conclAnd : Prop := ∀ a b c : Nat, a < b → b < c → (a < c ∧ a < 9)
 @[leanto_unproved] def andOfImps : Prop := ∀ a b c : Nat, (a < b → b < c) ∧ a < 9
 @[leanto_unproved] def conclIff : Prop := ∀ a b c : Nat, a < b → (b < c ↔ a < c)
+@[leanto_unproved] def conclOr : Prop := ∀ a b c : Nat, a < b → b < c → (a < c ∨ a < 9)
+@[leanto_unproved] def orOfImp : Prop := ∀ a b c : Nat, (a < b → b < c) ∨ a < 9
 @[leanto_unproved] def conclForall : Prop := ∀ a : Nat, a < 5 → ∀ b : Nat, b ≤ a
 @[leanto_unproved] def sameHypTwice : Prop := ∀ a : Nat, a < 5 → a < 5 → a < 6
 @[leanto_unproved] def namedFirst : Prop := ∀ (n : Nat) (h : n > 0), n < 5 → sized n h < 6

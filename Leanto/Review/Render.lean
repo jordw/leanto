@@ -142,6 +142,10 @@ structure Doc where
   capitalised at the start of a sentence) rather than with a term, whose
   identifiers must keep their case: `price` and `Price` are different. -/
   ownLead : Bool := true
+  /-- A connective (`both … and …`, `not`, `if and only if`) with a quantifier
+  inside an operand: the layout reads better than a sentence of nested
+  parentheses, so it is used even where the sentence would fit. -/
+  layoutFirst : Bool := false
   deriving Inhabited
 
 /-- A term, or a statement that begins with one: never capitalised. -/
@@ -158,7 +162,7 @@ def sentenceWidth : Nat := 180
 
 /-- One line when it fits, else the layout. -/
 def Doc.best (d : Doc) : Array (Nat × String) :=
-  if d.flat.length ≤ lineWidth then #[(0, d.flat)] else d.lines
+  if d.flat.length ≤ lineWidth && !d.layoutFirst then #[(0, d.flat)] else d.lines
 
 def capitalize (s : String) : String :=
   match s.toList with
@@ -229,7 +233,7 @@ def bindersText (bs : Array Binder) : String :=
   let runs := runsOfType bs
   if runs.all (·.length == 1) then joinAnd (runs.map runText)
   else match runs.reverse with
-    | last :: (_ :: _ as rest) => ", ".intercalate (rest.reverse.map runText) ++ ", and " ++ runText last
+    | last :: rest@(_ :: _) => ", ".intercalate (rest.reverse.map runText) ++ ", and " ++ runText last
     | [only] => runText only
     | _ => ""
 
@@ -275,7 +279,7 @@ partial def conv : Form → Doc
     let (bs, body) := allChain f
     let head := "for every " ++ bindersText bs
     let bd := conv body
-    { flat := head ++ ", " ++ bd.flat, atomic := false,
+    { flat := head ++ ", " ++ bd.flat, atomic := false, layoutFirst := bd.layoutFirst,
       lines := #[(0, capitalize head ++ ":")] ++ indentBy 1 bd.best }
   | .ex b scope body =>
     let (more, rest) := exRun b.ty body
@@ -296,47 +300,55 @@ partial def conv : Form → Doc
         s!"there exist {joinAnd (bs.toList.map (nameText ·.name))} ({(tyPlural b.ty).getD s!"each {article (tyText b.ty)}"}, not necessarily different{dep}) such that"
       else s!"there exists {nameText b.name} ({article (tyText b.ty)}{dep}) such that"
     let bd := conv rest
-    { flat := binder ++ " " ++ bd.flat, atomic := false,
+    { flat := binder ++ " " ++ bd.flat, atomic := false, layoutFirst := bd.layoutFirst,
       lines := #[(0, capitalize binder)] ++ indentBy 1 bd.best }
   | f@(.imp ..) =>
     let (hs, c) := impChain f
     let ds := hs.map fun (h, a) => (h, conv a)
     let hyps := ds.toList.map fun (h, d) => d.wrap ++ nameNote h
     let dc := conv c
+    -- `if A, then B if and only if C` could be read as `(if A, then B) if and only if C`:
+    -- an `iff` or `or` conclusion keeps its parentheses
+    let dcFlat := match c with | .iff .. | .or .. => dc.wrap | _ => dc.flat
     let head := "if " ++ joinAnd hyps
     let thenLines :=
-      if dc.flat.length ≤ lineWidth then #[(0, "then " ++ dc.flat)]
+      if dcFlat.length ≤ lineWidth then #[(0, "then " ++ dcFlat)]
       else #[(0, "then the following holds:")] ++ indentBy 1 dc.lines
     let hypLines :=
       if head.length + 1 ≤ lineWidth then #[(0, capitalize head ++ ",")]
       else if ds.size == 1 then
         #[(0, "If the following holds" ++ nameNote ds[0]!.1 ++ ":")] ++ indentBy 1 ds[0]!.2.best
       else #[(0, "If all of the following hold:")] ++ items (ds.map fun (h, d) => d.noted h)
-    { flat := head ++ ", then " ++ dc.flat, atomic := false, lines := hypLines ++ thenLines }
+    { flat := head ++ ", then " ++ dcFlat, atomic := false,
+      layoutFirst := dc.layoutFirst || ds.any (·.2.layoutFirst), lines := hypLines ++ thenLines }
   | .iff a b =>
     let da := conv a; let db := conv b
-    { flat := s!"{da.wrap} if and only if {db.wrap}", atomic := false, ownLead := !da.atomic || da.ownLead,
+    { flat := s!"{da.wrap} if and only if {db.wrap}", atomic := false,
+      layoutFirst := hasBinder (.iff a b) || da.layoutFirst || db.layoutFirst, ownLead := !da.atomic || da.ownLead,
       lines := #[(0, "Each of these holds exactly when the other does (if and only if):")] ++ items #[da, db] }
   | f@(.and ..) =>
     let ds := (andList f).map conv
+    let lf := hasBinder f || ds.any (·.layoutFirst)
     if ds.size == 2 then
-      { flat := s!"both {ds[0]!.wrap} and {ds[1]!.wrap}", atomic := false,
+      { flat := s!"both {ds[0]!.wrap} and {ds[1]!.wrap}", atomic := false, layoutFirst := lf,
         lines := #[(0, "Both of the following hold:")] ++ items ds }
     else
       { flat := "all of the following hold: " ++ "; ".intercalate (numbered ds),
-        atomic := false, lines := #[(0, "All of the following hold:")] ++ items ds }
+        atomic := false, layoutFirst := lf, lines := #[(0, "All of the following hold:")] ++ items ds }
   | f@(.or ..) =>
     let ds := (orList f).map conv
+    let lf := hasBinder f || ds.any (·.layoutFirst)
     if ds.size == 2 then
-      { flat := s!"{ds[0]!.wrap} or {ds[1]!.wrap}, or both", atomic := false,
+      { flat := s!"{ds[0]!.wrap} or {ds[1]!.wrap}, or both", atomic := false, layoutFirst := lf,
         ownLead := !ds[0]!.atomic || ds[0]!.ownLead,
         lines := #[(0, "At least one of the following holds (possibly both):")] ++ items ds }
     else
       { flat := "at least one of the following holds: " ++ "; ".intercalate (numbered ds),
-        atomic := false, lines := #[(0, "At least one of the following holds (possibly several):")] ++ items ds }
+        atomic := false, layoutFirst := lf, lines := #[(0, "At least one of the following holds (possibly several):")] ++ items ds }
   | .not a =>
     let d := conv a
     { flat := s!"it is not the case that {d.wrap}", atomic := false,
+      layoutFirst := hasBinder a || d.layoutFirst,
       lines := #[(0, "It is not the case that:")] ++ indentBy 1 d.best }
 
 /-- The English for a statement, one string per line (indentation is two
@@ -345,7 +357,7 @@ def english (f : Form) : Array String :=
   let d := conv f
   let ls := d.best
   -- only the renderer's own first word is capitalised: an identifier keeps its case
-  let ls := if d.flat.length ≤ sentenceWidth then #[(0, (if d.ownLead then capitalize d.flat else d.flat) ++ ".")]
+  let ls := if d.flat.length ≤ sentenceWidth && !d.layoutFirst then #[(0, (if d.ownLead then capitalize d.flat else d.flat) ++ ".")]
     else ls.mapIdx fun i (n, t) => (n, if i == 0 then t else t)
   ls.map fun (n, t) => "".pushn ' ' (2 * n) ++ t
 
