@@ -86,8 +86,8 @@
   <section class="lesson" id="discount">
     <div class="intro">
       <div class="eyebrow">03 &nbsp; / &nbsp; Requirements</div>
-      <h2>Why “never raises the price” is too weak</h2>
-      <p>“A discount must never raise the price.” A function that always returns zero meets that requirement, even for a 0% discount. Which rule would catch it?</p>
+      <h2>Discount calculations</h2>
+      <p>A 20% discount on $50 should bring the price to $40. If the only requirement is that the price can’t increase, $0 and $50 also pass.</p>
       <a href="https://github.com/jordw/leanto/blob/main/demo/Discount.lean">Read the proofs and counterexamples ↗</a>
     </div>
     <div class="lab">
@@ -102,7 +102,7 @@
         <div class="row result">Give everything away <strong id="out1"></strong></div>
         <div class="row result">Ignore the discount <strong id="out2"></strong></div>
       </div>
-      <p class="fine">Lean checked all three functions when we built the site. Even with both rules, a 20% coupon could still give you 90% off.</p>
+      <p class="fine">Lean checked these cases when the site was built. Neither rule specifies the price at 20% off.</p>
     </div>
   </section>
 
@@ -114,19 +114,21 @@
   </section>
 
   <section class="end" id="start">
-    <div><div class="eyebrow">05 &nbsp; / &nbsp; Get started</div><h2>Working with an agent</h2>
-    <p>Your agent can write the Lean and the proofs. Your part is deciding whether the specification says what you meant. Here’s a request you can give it.</p>
-    <div class="prompt">
-      <p id="request">Pick a business rule from our tests and write a proposed Lean specification. Show me the output of leanto review. Give me an example of an implementation that would pass the specification but surprise a customer. Wait for my approval before changing the application.</p>
-      <button id="copy" aria-live="polite">Copy prompt</button>
+    <div>
+      <div class="eyebrow">05 &nbsp; / &nbsp; Get started</div>
+      <h2>TypeScript setup</h2>
+      <p>With <code>leanto</code> installed, run these commands in the directory containing <code>package.json</code>.</p>
+      <pre>leanto init --lang ts
+npm run logic:gen</pre>
+      <p>Edit the Lean functions in <code>logic/Logic/Api.lean</code>. Run <code>npm run logic:gen</code> again to update <code>src/logic/</code>.</p>
+      <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">Installation and other languages ↗</a>
     </div>
-    <p>Once you agree on the rule, have the agent prove the implementation satisfies it and run your existing tests against the generated module.</p>
-    <a class="solid" href="https://github.com/jordw/leanto#using-it-in-your-own-project">Set up a project ↗</a></div>
-    <div id="trust"><h3>What does leanto check?</h3>
-    <p><b>Proofs.</b> Lean checks that a function meets its specification. leanto also proves that a model of the generated program gives the same result as the Lean function.</p>
-    <p><b>Model checks.</b> The checker follows sequences of inputs to find failures like the quota overrun above. Its conclusions apply within the bounds and inputs you chose.</p>
-    <p><b>Conformance tests.</b> Does the emitted code behave like the model? The tests run the generated programs and compare their answers with Lean’s.</p>
-    <a href="https://github.com/jordw/leanto#what-is-proved">Read the trust assumptions ↗</a></div>
+    <div id="trust">
+      <h3>Where the proof ends</h3>
+      <p>Lean checks the translation up to a model of the target language. The proof assumes the printer emits the code described by that model and the runtime behaves as expected.</p>
+      <p>To check those assumptions, leanto’s tests run the generated code in all six languages and compare the results with Lean’s.</p>
+      <a href="https://github.com/jordw/leanto#what-is-proved">Proof coverage ↗</a>
+    </div>
   </section>
 </main>
 <footer>leanto /*VERSION*/ &nbsp; · &nbsp; Lean /*LEAN*/ <a href="https://github.com/jordw/leanto">Source on GitHub ↗</a></footer>
@@ -135,14 +137,6 @@
 <script>
 (() => {
   const el = id => document.getElementById(id);
-  el("copy").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(el("request").textContent);
-      el("copy").textContent = "Copied ✓";
-    } catch {
-      el("copy").textContent = "Select the prompt above to copy it";
-    }
-  });
   const traces = JSON.parse(el("trace").value);
   const last = traces[0].length - 1;
   let step = last, guard = false;

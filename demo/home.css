@@ -125,8 +125,3 @@ nav.demo-gallery .demo-gallery__prompt{font-weight:400;font-size:14px}
 nav.demo-gallery .demo-gallery__title{font-size:18px}
 #trail button:not(:last-child)::after{content:"+2";position:absolute;top:-8px;left:calc(100% + clamp(3px, 2.8vw, 38px));color:var(--muted);font:12px var(--mono)}
 @media(max-width:1020px){#trail button:not(:last-child)::after{display:none}}
-
-.prompt{background:#e8ede3;padding:18px 20px;border-radius:8px}
-.prompt p{color:var(--ink);margin:0 0 10px;user-select:all}
-.prompt button{text-decoration:underline;text-underline-offset:3px}
-.prompt button:hover{color:var(--orange)}
