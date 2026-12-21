@@ -1,4 +1,4 @@
-import Leanto.Cli
+import Leanto.Cli.Main
 import Leanto.Backend.TypeScript.TSPrint
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbPrint

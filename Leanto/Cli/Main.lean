@@ -2,10 +2,10 @@ import Lean
 import Leanto
 import Leanto.Eval
 import Leanto.Compiled
-import Leanto.Scaffold
+import Leanto.Cli.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
-import Leanto.SchemaCmd
+import Leanto.Cli.SchemaCmd
 import Leanto.MachineGate
 
 /-!
@@ -967,8 +967,8 @@ def runWithTimeout (cmd : List String) (env : Array (String × Option String)) (
     IO ChildRun := do
   let (_, outFile) ← IO.FS.createTempFile
   let (_, errFile) ← IO.FS.createTempFile
-  let script := "exec " ++ " ".intercalate (cmd.map Leanto.Scaffold.shQuote) ++
-    s!" >{Leanto.Scaffold.shQuote outFile.toString} 2>{Leanto.Scaffold.shQuote errFile.toString}"
+  let script := "exec " ++ " ".intercalate (cmd.map Leanto.Cli.Scaffold.shQuote) ++
+    s!" >{Leanto.Cli.Scaffold.shQuote outFile.toString} 2>{Leanto.Cli.Scaffold.shQuote errFile.toString}"
   let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script], env := env }
   let mut code : Option UInt32 := none
   let mut timedOut := false
@@ -1098,14 +1098,14 @@ unsafe def run : List String → IO UInt32
     for n in Leanto.exportedDecls env do
       IO.println n
     return 0
-  | "init" :: rest => Leanto.Scaffold.main rest
+  | "init" :: rest => Leanto.Cli.Scaffold.main rest
   | "check" :: rest => checkCmd rest
   | "summary" :: rest => summary rest
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
-  | "schema" :: "diff" :: rest => Leanto.SchemaCmd.diffCmd rest
-  | "api" :: rest => Leanto.SchemaCmd.apiCmd rest
+  | "schema" :: "diff" :: rest => Leanto.Cli.SchemaCmd.diffCmd rest
+  | "api" :: rest => Leanto.Cli.SchemaCmd.apiCmd rest
   | _ => do
     IO.eprintln usage
     return 2

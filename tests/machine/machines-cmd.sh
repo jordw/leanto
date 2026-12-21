@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The machines convention (`leanto machines check`, Leanto/MachinesCmd.lean):
+# The machines convention (`leanto machines check`, Leanto/Cli/MachinesCmd.lean):
 #   bash tests/machine/machines-cmd.sh
 # A small host project (tests/machines/project, a file of its own) with a
 # model folder (`Counter/`, its `Machine.lean` beside `Api.lean`), a

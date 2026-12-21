@@ -1,7 +1,7 @@
 #!/bin/bash
 # Four edges of the schema and of gen's options, each once wrong:
 #   bash tests/genout/audit.sh <scratch>      (from tests/lanes/checks.sh, in /work)
-# 1. `schema diff` (Leanto/SchemaCmd.lean): two fields of one type swapped,
+# 1. `schema diff` (Leanto/Cli/SchemaCmd.lean): two fields of one type swapped,
 #    and a type's JSON codecs gone, are incompatible (exit 1), not exit 0.
 # 2. gen's cache key (Leanto/Cli/Gen.lean): only the path after
 #    --emit-schema is left out, not every argument spelled like it: a schema

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two soundness holes in `leanto check` (Leanto/Cli.lean), closed:
+# Two soundness holes in `leanto check` (Leanto/Cli/Main.lean), closed:
 #   bash tests/machine/holes.sh [<scratch>]      (from tests/lanes/checks.sh, in /work)
 # 1. machines are selected by the module that declares them, not by
 #    declaration-name prefix: one under another namespace is still run

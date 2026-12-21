@@ -42,7 +42,7 @@ if [ -n "$path" ]; then
   done
 fi
 # the path from directory $1 to $2 (both absolute): ../../leanto. leanto init
-# writes the same text (Leanto/Scaffold.lean, relativePath; tests/init/path.sh)
+# writes the same text (Leanto/Cli/Scaffold.lean, relativePath; tests/init/path.sh)
 relpath() {
   awk -v from="$1" -v to="$2" 'function comps(s, arr,   parts, n, i, k) {
       n = split(s, parts, "/"); k = 0

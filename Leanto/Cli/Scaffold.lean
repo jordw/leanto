@@ -41,7 +41,7 @@ Run again at any time. Two kinds of file:
   reported, unless `--force`.
 -/
 
-namespace Leanto.Scaffold
+namespace Leanto.Cli.Scaffold
 open System Lean
 
 def usage : String :=
@@ -79,27 +79,27 @@ what you changed, and remembers the options above (<dir>/.leanto-init.json)."
 
 /-! ## Templates -/
 
-def tLibs : String := include_str "../templates/lakefile-libs.toml"
-def tGitignore : String := include_str "../templates/gitignore"
-def tRoot : String := include_str "../templates/Root.lean"
-def tSpecs : String := include_str "../templates/Specs.lean"
-def tProofs : String := include_str "../templates/Proofs.lean"
-def tWorkflow : String := include_str "../templates/logic.yml"
-def tBinLogic : String := include_str "../templates/bin-logic"
-def tBootstrap : String := include_str "../templates/bootstrap.sh"
-def tAgents : String := include_str "../templates/agents.md"
-def tAgentsModels : String := include_str "../templates/agents-models.md"
-def tModelApi : String := include_str "../templates/ModelApi.lean"
-def tModelSpec : String := include_str "../templates/ModelSpec.lean"
-def tModelProof : String := include_str "../templates/ModelProof.lean"
-def tLeantoToml : String := include_str "../templates/leanto.toml"
-def tBinLogicModels : String := include_str "../templates/bin-logic-models"
-def tTsconfig : String := include_str "../templates/tsconfig.json"
-def tProposalsReadme : String := include_str "../templates/proposals-readme.md"
+def tLibs : String := include_str "../../templates/lakefile-libs.toml"
+def tGitignore : String := include_str "../../templates/gitignore"
+def tRoot : String := include_str "../../templates/Root.lean"
+def tSpecs : String := include_str "../../templates/Specs.lean"
+def tProofs : String := include_str "../../templates/Proofs.lean"
+def tWorkflow : String := include_str "../../templates/logic.yml"
+def tBinLogic : String := include_str "../../templates/bin-logic"
+def tBootstrap : String := include_str "../../templates/bootstrap.sh"
+def tAgents : String := include_str "../../templates/agents.md"
+def tAgentsModels : String := include_str "../../templates/agents-models.md"
+def tModelApi : String := include_str "../../templates/ModelApi.lean"
+def tModelSpec : String := include_str "../../templates/ModelSpec.lean"
+def tModelProof : String := include_str "../../templates/ModelProof.lean"
+def tLeantoToml : String := include_str "../../templates/leanto.toml"
+def tBinLogicModels : String := include_str "../../templates/bin-logic-models"
+def tTsconfig : String := include_str "../../templates/tsconfig.json"
+def tProposalsReadme : String := include_str "../../templates/proposals-readme.md"
 /-- The skill, from its one canonical source in this repository
 (`skills/leanto/SKILL.md`): embedded, so packaged binaries and Lake
 dependencies install the version that ships with the compiler. -/
-def tSkill : String := include_str "../skills/leanto/SKILL.md"
+def tSkill : String := include_str "../../skills/leanto/SKILL.md"
 
 def beginMarker : String := "<!-- leanto:begin (written by leanto init; it replaces this block only with --force) -->"
 def endMarker : String := "<!-- leanto:end -->"
@@ -1444,4 +1444,4 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"\n{r.kept} file(s) kept as they were (above): compare them with what init writes, or rerun with --force."
   return 0
 
-end Leanto.Scaffold
+end Leanto.Cli.Scaffold

@@ -14,7 +14,7 @@ operations, types, targets and guarantees are compatible (exit 0). One change pe
 `leanto api <schema.json>`: each operation's inputs, output, guarantees
 (doc comments) and targets, as plain text.
 -/
-namespace Leanto.SchemaCmd
+namespace Leanto.Cli.SchemaCmd
 
 open Lean
 
@@ -325,4 +325,4 @@ def apiCmd : List String → IO UInt32
     IO.eprintln "usage: leanto api <schema.json>"
     return 2
 
-end Leanto.SchemaCmd
+end Leanto.Cli.SchemaCmd

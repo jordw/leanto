@@ -1,6 +1,6 @@
 import Lean
-import Leanto.Cli
-import Leanto.ModelsCmd
+import Leanto.Cli.Main
+import Leanto.Cli.ModelsCmd
 import Leanto.Compiled
 
 /-!
@@ -26,7 +26,7 @@ The child entry point (`machines --run-one <Module> <Decl>`) is internal:
 it runs one machine and prints its outcome plus a tab-separated result
 line the parent parses. It is not part of the documented interface.
 -/
-namespace Leanto.MachinesCmd
+namespace Leanto.Cli.MachinesCmd
 
 open Lean System
 
@@ -53,7 +53,7 @@ def parseDefaults (text : String) : Defaults := Id.run do
   let mut d : Defaults := {}
   let mut sect := ""
   for raw in text.splitOn "\n" do
-    let line := (Leanto.ModelsCmd.stripComment raw).trimAscii.toString
+    let line := (Leanto.Cli.ModelsCmd.stripComment raw).trimAscii.toString
     if line.startsWith "[" && line.endsWith "]" && line.length > 2 then
       sect := ((line.drop 1).dropEnd 1).toString.trimAscii.toString
     else if sect == "defaults" || sect == "machines" then
@@ -111,7 +111,7 @@ folder (an `Api.lean` folder, as `leanto models` discovers it) holding a
 `Machines/<Name>/Machine.lean`. Sorted, deduplicated module names. -/
 def discoverModules (root : FilePath) : IO (List String) := do
   let mut out : List String := []
-  for m in ← Leanto.ModelsCmd.discover root do
+  for m in ← Leanto.Cli.ModelsCmd.discover root do
     if ← (m.dir / "Machine.lean").pathExists then
       out := out ++ [m.name ++ ".Machine"]
   let md := root / "Machines"
@@ -227,8 +227,8 @@ def spawnJob (exe : String) (root : FilePath) (threads : Nat) (job : Job) : IO R
   let (_, outFile) ← IO.FS.createTempFile
   let (_, errFile) ← IO.FS.createTempFile
   let cmd := [exe, "--root", root.toString, "machines", "--run-one", job.module, job.decl]
-  let script := "exec " ++ " ".intercalate (cmd.map Leanto.Scaffold.shQuote) ++
-    s!" >{Leanto.Scaffold.shQuote outFile.toString} 2>{Leanto.Scaffold.shQuote errFile.toString}"
+  let script := "exec " ++ " ".intercalate (cmd.map Leanto.Cli.Scaffold.shQuote) ++
+    s!" >{Leanto.Cli.Scaffold.shQuote outFile.toString} 2>{Leanto.Cli.Scaffold.shQuote errFile.toString}"
   let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script], env := #[("LEANTO_THREADS", some (toString (max threads 1)))] }
   return { job, outF := outFile, errF := errFile, t0 := ← IO.monoNanosNow,
            poll := child.tryWait, done := child.wait }
@@ -309,7 +309,7 @@ unsafe def runCheck (args : List String) : IO UInt32 := do
   match badUsage with
   | some e => IO.eprintln s!"leanto machines check: {e}\n{usage}"; return 2
   | none => pure ()
-  let root ← match ← Leanto.ModelsCmd.rootAbs with
+  let root ← match ← Leanto.Cli.ModelsCmd.rootAbs with
     | .error e => IO.eprintln e; return 2
     | .ok r => pure r
   let defaults ← loadDefaults root
@@ -405,4 +405,4 @@ unsafe def main : List String → IO UInt32
   | "machines" :: "--help" :: _ => do IO.println usage; return 0
   | _ => do IO.eprintln usage; return 2
 
-end Leanto.MachinesCmd
+end Leanto.Cli.MachinesCmd

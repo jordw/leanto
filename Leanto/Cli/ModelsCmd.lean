@@ -1,5 +1,5 @@
 import Leanto.Cli.Gen
-import Leanto.SchemaCmd
+import Leanto.Cli.SchemaCmd
 import Leanto.ModelFiles
 
 /-!
@@ -16,7 +16,7 @@ subprocess, so each model is generated exactly as plain `gen` would).
 Without `leanto.toml` the commands change nothing and say how to adopt
 the convention; plain `leanto gen` is unaffected.
 -/
-namespace Leanto.ModelsCmd
+namespace Leanto.Cli.ModelsCmd
 
 open Lean System
 
@@ -660,7 +660,7 @@ unsafe def runCheckUpdate (update : Bool) (names : List String) : IO UInt32 := d
       | IO.eprintln (failStep mname "schema" s!"{mname}/schema.json is missing: run `leanto models update`"); cleanup; return 1
     match Json.parse committed, Json.parse newText with
     | .ok cj, .ok nj =>
-      let (bad, good) := Leanto.SchemaCmd.diffSchemas cj nj
+      let (bad, good) := Leanto.Cli.SchemaCmd.diffSchemas cj nj
       unless bad.isEmpty do
         for l in bad do IO.eprintln l
         for l in good do IO.eprintln l
@@ -771,4 +771,4 @@ unsafe def main : List String → IO UInt32
   | ["model", "new", name] => runNew name
   | _ => do IO.eprintln usage; return 2
 
-end Leanto.ModelsCmd
+end Leanto.Cli.ModelsCmd
