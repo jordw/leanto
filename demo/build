@@ -3,7 +3,9 @@
 # generated TypeScript of all examples (.lake/pagesgen/ts, compiled to one AMD
 # file by demo/tsconfig.json) and of apps/billing (.lake/pagesgen/billing/ts,
 # demo/tsconfig.billing.json) and a tiny loader inlined, so each page is a
-# single self-contained file. Usage: demo/build [<out dir>] (default
+# single self-contained file. The site lane runs demo/record to put Lean's
+# machine, review and discount results in the same .lake/pagesgen artifact.
+# Usage: demo/build [<out dir>] (default
 # .lake/site). TSC overrides the compiler (default: tsc, else tsc in the dev
 # image). The generated code is not committed: tests/lanes/site.sh writes it
 # (`leanto gen Examples.<Name> --to ts --out ../.lake/pagesgen/ts` in dev/,
@@ -41,11 +43,34 @@ assert not extra, f"pages not listed in demo/build PAGES: {sorted(extra)}"
 # DEMO_PARTIAL=1 builds the pages that exist (while writing a new one).
 assert not missing or os.environ.get("DEMO_PARTIAL"), f"missing pages: {sorted(missing)}"
 
+import json
+gen = root / ".lake/pagesgen"
+trace, guarded, verdict = map(json.loads, (gen / "quota.jsonl").read_text().splitlines())
+steps = trace["steps"]
+assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
+review = json.loads((gen / "rollout.json").read_text())
+rule = next(r for r in review["specs"] if r["name"] == "Examples.FeatureFlags.Spec.monotone")
+assert rule["proof_status"] == "proved" and rule["rendering"] == "complete"
+readme = (root / "README.md").read_text()
+samples = re.findall(r"<summary>(\w+)</summary>\s*\x60{3}\w+\n(.*?)\x60{3}", readme, re.S)
+assert len(samples) == 6
+claims = {
+    "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
+    "raft": "At most one leader per term, assuming restarts preserve the term, vote and log. A partition can still prevent progress.",
+    "paxos": "No two nodes choose different values. Dropping every message can still prevent a decision.",
+    "orset": "Merge is associative, commutative and idempotent. A concurrent add wins over a remove when the add has a fresh tag.",
+    "flags": "Raising the percentage preserves access for the same flag and user. Changing the hash function can still move users.",
+    "money": "Parsing a formatted amount recovers the original value. Your application chooses the currency and scale.",
+    "validators": "Luhn catches every single-digit substitution. A valid check digit cannot tell you whether an account exists.",
+    "semver": "Version comparison is a total preorder. Version order alone cannot establish API compatibility.",
+}
 def nav(current):
     links = [f'<a class="home" href="index.html">leanto</a>'] + [
         f'<a href="{n}.html"{" aria-current=page" if n == current else ""}>{t}</a>'
         for n, t in PAGES[1:]]
-    return '<nav class="sitenav" aria-label="Demos">' + "".join(links) + "</nav>"
+    return ('<nav class="sitenav" aria-label="Demos">' + "".join(links) + '</nav>'
+            '<aside class="scope"><strong>Proof scope</strong> ' + claims[current] +
+            ' <a href="index.html#trust">How to read this</a></aside>')
 
 def source(m):
     # /*SRC:path*/, /*SRC:path:a-b*/ (lines a..b) or /*SRC:path::START::END*/
@@ -75,7 +100,23 @@ for name, _ in PAGES:
     page = re.sub(r"/\*SRC:([^:*]+)(?::(\d+-\d+)|::([^*]+?)::([^*]+?))?\*/", source, page)
     assert "/*SRC:" not in page, f"{name}: a /*SRC:...*/ marker was not understood (a pattern cannot contain *)"
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
-    page = page.replace("<!--NAV-->", nav(name)).replace("/*COMMON*/", common)
+    if name == "index":
+        page = page.replace("/*HOME*/", (demo / "home.css").read_text() + (demo / "gallery.css").read_text())
+        page = page.replace("<!--GALLERY-->", (demo / "gallery.html").read_text())
+        page = page.replace("<!--RIDGE-->", (demo / "ridge.svg").read_text())
+        page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
+        page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
+        outcomes = json.loads((gen / "discount.json").read_text())
+        page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))
+        page = page.replace("<!--STEPS-->", json.dumps([[int(s["state"]) for s in steps], guarded]))
+        page = page.replace("<!--LANGS-->", "".join(
+            f'<option value="{i}">{lang}</option>' for i, (lang, _) in enumerate(samples)))
+        page = page.replace("<!--SAMPLES-->", "".join(
+            f'<pre id="sample{i}"{"" if i == 0 else " hidden"}>{html.escape(code)}</pre>'
+            for i, (_, code) in enumerate(samples)))
+    else:
+        page = page.replace("<!--NAV-->", nav(name))
+    page = page.replace("/*COMMON*/", common)
     page = page.replace("/*LOADER*/", loader, 1).replace("/*BUNDLE:billing*/", billing, 1).replace("/*BUNDLE*/", bundle, 1)
     if not page.lstrip().lower().startswith("<!doctype"):
         page = ('<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n'

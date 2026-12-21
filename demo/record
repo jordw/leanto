@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Run inside the dev container. Pages receives these alongside the generated TS.
+set -euo pipefail
+cd /work/dev
+out=/work/.lake/pagesgen
+lake build -q tests.fixtures.machine.MachineHumanTrace Proofs.FeatureFlags
+lake env lean ../demo/Quota.lean > "$out/quota.jsonl"
+lake env lean ../demo/Discount.lean > "$out/discount.json"
+lake exe leanto --root .. review Specs.FeatureFlags Proofs.FeatureFlags --format json > "$out/rollout.json"

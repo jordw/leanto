@@ -24,13 +24,14 @@ root = pathlib.Path(sys.argv[1])
 dest = root / ".lake/demo/pages"
 shutil.rmtree(dest, ignore_errors=True); dest.mkdir(parents=True)
 n = 0
-for p in sorted((root / "demo").glob("*/page.html")):
+for p in [root / "demo/index.html", *sorted((root / "demo").glob("*/page.html"))]:
     # the page's own script: the last <script> without a src, after the
     # loader and bundle placeholders
     blocks = re.findall(r"<script>(.*?)</script>", p.read_text(), re.S)
     mine = [b for b in blocks if "/*LOADER*/" not in b and "/*BUNDLE" not in b]
     assert len(mine) == 1, f"{p}: expected one page script, found {len(mine)}"
-    (dest / f"{p.parent.name}.js").write_text(mine[0])
+    name = "index" if p.name == "index.html" else p.parent.name
+    (dest / f"{name}.js").write_text(mine[0])
     n += 1
 print(f"extracted {n} page scripts")
 PY
