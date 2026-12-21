@@ -76,14 +76,6 @@ TRY = {
 }
 demos = "".join(f'<tr><td><a href="{n}.html">{t}</a></td><td>{TRY[n]}</td><td>{claims[n]}</td></tr>'
                 for n, t in PAGES[1:] if n in claims)
-# language, how it holds a Nat, and where its operations are proved
-BACKENDS = [("TypeScript", "bigint", "Verification/JSOps", "jsOK"), ("Python", "int", "Backend/Python/PyOps", "pyOK"),
-            ("Ruby", "Integer", "Backend/Ruby/RbOps", "rbOK"), ("Go", "rt.Nat", "Backend/Go/GoOps", "goOK"),
-            ("Java", "BigInteger", "Backend/Java/JavaOps", "javaOK"), ("Rust", "rt::Nat", "Backend/Rust/RustOps", "rustOK")]
-for _, _, path, ok in BACKENDS:
-    assert f"theorem {ok} : @LangOK" in (root / f"Leanto/{path}.lean").read_text(), f"{path}: no {ok}"
-backends = "".join(f'<tr><td>{l}</td><td><code>{n}</code></td><td><a href="https://github.com/jordw/leanto/blob/main/Leanto/{p}.lean"><code>{ok}</code></a></td></tr>'
-                   for l, n, p, ok in BACKENDS)
 # The mark, from docs/, so the site and the README cannot differ: small in the
 # navigation and as the favicon, full size (its own ground line left out: the
 # page draws one across) in the homepage's camp.
@@ -155,7 +147,7 @@ for name, _ in PAGES:
     page = page.replace("/*VERSION*/", version).replace("/*LEAN*/", lean)
     if name in ("index", "verification"):
         page = page.replace("/*HOME*/", (demo / "home.css").read_text())
-        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos), ("BACKENDS", backends)]:
+        for slot, text in [("LOGO", mark), ("CAMP", camp), ("BEAM", beam()), ("DEMOS", demos)]:
             page = page.replace(f"<!--{slot}-->", text)
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
