@@ -24,5 +24,5 @@ log="$(mktemp)"
 if (cd "$root/dev" && ../bin/slot lake exe leanto --root .. gen tests.fixtures.small.Fixtures.Models.C.Install --to ts --out "$(mktemp -d)" > "$log" 2>&1); then
   fail "gen accepted a cross-model call to B's non-public installFee"
 fi
-grep -q "calls Small.Fixtures.Models.B.installFee, which is not part of Small.Fixtures.Models.B's public API" "$log" || { cat "$log"; fail "no refusal for installFee"; }
+grep -q "calls Small.Fixtures.Models.B.installFee, which is not part of tests.fixtures.small.Fixtures.Models.B's public API" "$log" || { cat "$log"; fail "no refusal for installFee"; }
 echo "models text: strings kept in six languages, RBS names B's types, installFee refused"
