@@ -33,12 +33,12 @@
 
   <section id="trust">
     <h2>What holds it up</h2>
-    <p style="max-width:68ch">On its way to your application a function takes four forms. Where the beam is solid, Lean’s kernel has checked a theorem saying that the two forms agree. The dashed end is not proved. It is tested on sample programs.</p>
+    <p style="max-width:68ch">On its way to your application a function takes four forms. Where the beam is solid, Lean’s kernel has checked a theorem saying that the two forms agree. The dashed end is not a theorem. There, <code>gen</code> reads back each function it wrote and compares it with the model.</p>
     <!--BEAM-->
     <ol class="stages">
       <li><strong>Lean definition</strong>What you wrote, as Lean elaborated it.<em>Proved for each function</em></li>
       <li><strong>Core</strong>A small first-order language with its own <a href="https://github.com/jordw/leanto/blob/main/Leanto/Core/Core.lean">evaluation rules</a>.<em>Proved once per language</em></li>
-      <li><strong>Target model</strong>Statements, loops and objects, with <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">their meaning</a> defined in Lean.<em>Tested, not proved</em></li>
+      <li><strong>Target model</strong>Statements, loops and objects, with <a href="https://github.com/jordw/leanto/blob/main/Leanto/Verification/JS.lean">their meaning</a> defined in Lean.<em>Checked for each function</em></li>
       <li><strong>Source file</strong>What the printer writes and your compiler reads.</li>
     </ol>
   </section>
@@ -103,7 +103,7 @@
       <p>Past that point are the things listed here. They are assumed, and tested by running sample programs in all six languages against answers computed by Lean. Like any Lean proof, all of this also relies on Lean’s kernel. The guide <a href="https://github.com/jordw/leanto/blob/main/docs/guide.md#what-is-trusted">has more</a>.</p>
     </div>
     <ul class="unproved">
-      <li><strong>The printer.</strong> The text it writes is assumed to be the program that was modeled.</li>
+      <li><strong>The check of the printed text.</strong> <code>gen</code> reads each function back and compares it with the model on every path. If they might differ, it writes nothing. The <a href="https://github.com/jordw/leanto/tree/main/Leanto/Backend/Check">checker</a> is ordinary code, not a theorem, and it skips the code that checks and converts arguments.</li>
       <li><strong>The language.</strong> Facts such as how <code>BigInt</code> division rounds are <a href="https://github.com/jordw/leanto/blob/main/Leanto/Backend/TypeScript/HostTS.lean">written out as Lean definitions</a>, and the proofs start from them.</li>
       <li><strong>Some runtime helpers.</strong> Splitting JSON into tokens and quoting strings, for example, are only tested.</li>
       <li><strong>One copy at the edge in two languages.</strong> Java copies a <code>List</code> into the runtime’s array, and Rust moves a <code>Vec</code> into its own.</li>
