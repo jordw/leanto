@@ -24,7 +24,8 @@ grep -q 'from "./src/logic/Logic/Api.js"' "$h/example.ts" \
 (cd "$h" && npm run logic:gen) > "$t/gen.out" 2>&1 || { cat "$t/gen.out"; fail "npm run logic:gen (ts)"; }
 (cd "$h" && tsc example.ts --target es2022 --module nodenext --moduleResolution nodenext --strict --outDir build-example) \
   || fail "tsc example.ts"
-got=$(cd "$h" && node build-example/example.js) || fail "node example.js"
-want=$(cd "$h" && npm run -s logic:eval -- 'discounted (subtotal [⟨"a", 250, 3⟩, ⟨"b", 99, 1⟩]) 10' | tr -d '"')
+got=$(cd "$h" && node build-example/example.js | sed 's/n$//') || fail "node example.js"
+sub=$(cd "$h" && npm run -s logic:eval -- 'subtotal [LineItem.mk "a" 250 3, LineItem.mk "b" 99 1]' | tr -d '"')
+want=$(cd "$h" && npm run -s logic:eval -- "discounted $sub 10" | tr -d '"')
 [ "$got" = "$want" ] || fail "example printed $got, Lean (logic:eval) says $want"
 echo "smoke-ts: init -> logic:gen -> example.ts prints Lean's answer ($want) ok"

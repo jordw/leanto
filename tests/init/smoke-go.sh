@@ -22,6 +22,7 @@ grep -q 'import "example.com/shop/gen/logic/logic/api"' "$h/cmd/shop/main.go" \
   || { cat "$t/init.out" "$h/cmd/shop/main.go"; fail "next steps: example imports the wrong path"; }
 (cd "$h" && bin/logic gen) > "$t/gen.out" 2>&1 || { cat "$t/gen.out"; fail "bin/logic gen (go)"; }
 got=$(cd "$h" && go run ./cmd/shop) || fail "go run ./cmd/shop"
-want=$(cd "$h" && bin/logic eval 'discounted (subtotal [⟨"a", 250, 3⟩, ⟨"b", 99, 1⟩]) 10' | tr -d '"')
+sub=$(cd "$h" && bin/logic eval 'subtotal [LineItem.mk "a" 250 3, LineItem.mk "b" 99 1]' | tr -d '"')
+want=$(cd "$h" && bin/logic eval "discounted $sub 10" | tr -d '"')
 [ "$got" = "$want" ] || fail "example printed $got, Lean (bin/logic eval) says $want"
 echo "smoke-go: init -> bin/logic gen -> cmd/shop prints Lean's answer ($want) ok"
