@@ -28,8 +28,13 @@ def smallLog (s : String) : IO Unit := do
   h.putStrLn s!"{s} [{rss}]"
 /-- Human progress on stderr during a long `gen` (flushed per line):
 stdout stays machine-readable (`eval`), and the generated files are
-unaffected. Mirrors the phase lines `smallLog` writes to SMALL_TIME. -/
+unaffected. Mirrors the phase lines `smallLog` writes to SMALL_TIME.
+Silent unless `LEANTO_VERBOSE` is set (to anything but `0`): a successful
+gen then prints only its one summary line, while errors and warnings stay
+visible. -/
 def progress (s : String) : IO Unit := do
+  if (← IO.getEnv "LEANTO_VERBOSE") == some "0" then return
+  if (← IO.getEnv "LEANTO_VERBOSE").isNone then return
   let h ← IO.getStderr
   h.putStrLn s!"leanto: {s}"
   h.flush

@@ -99,6 +99,8 @@ write several languages in one run: the proofs they share are done once.
 
 Every exported function is translated and **proved** to return what the Lean
 returns, or refused. Nothing is written unless every function is proved. A
+successful gen prints one summary line; set `LEANTO_VERBOSE=1` for the
+per-phase progress lines. A
 refusal names the function, where it is and why:
 
 ```
