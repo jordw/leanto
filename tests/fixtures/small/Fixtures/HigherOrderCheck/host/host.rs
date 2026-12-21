@@ -1,5 +1,5 @@
 use higher_order::rt::Nat;
-use higher_order::small::fixtures::higher_order::{
+use higher_order::tests::fixtures::small::fixtures::higher_order::{
     iterated, iterated_def, nested, with_chosen, with_def, with_lambda, with_partial, with_two,
 };
 

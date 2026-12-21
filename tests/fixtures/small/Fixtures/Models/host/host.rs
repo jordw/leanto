@@ -1,6 +1,6 @@
 use api::rt::Nat;
-use api::small::fixtures::models::a::api::{bumped, score};
-use api::small::fixtures::models::b::api::{total, Decision};
+use api::tests::fixtures::small::fixtures::models::a::api::{bumped, score};
+use api::tests::fixtures::small::fixtures::models::b::api::{total, Decision};
 
 fn main() {
     // One Decision type, from B's API, passed into A's API.

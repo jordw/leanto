@@ -1,5 +1,5 @@
 use nested_option::rt::Nat;
-use nested_option::small::fixtures::nested_option::{code, keep, wrap};
+use nested_option::tests::fixtures::small::fixtures::nested_option::{code, keep, wrap};
 
 fn show(x: &Option<Option<Nat>>) -> String {
     match x {

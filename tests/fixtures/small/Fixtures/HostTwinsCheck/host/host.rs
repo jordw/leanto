@@ -1,6 +1,6 @@
 use host_twins::rt;
 use host_twins::rt::Nat;
-use host_twins::small::fixtures::host_twins::{
+use host_twins::tests::fixtures::small::fixtures::host_twins::{
     advance, begin, encode_step, encode_trail_of_list_nat, encode_trail_of_nat, extend, finish, rows_of, start_trail, trail_rows, trail_sum, Step, Trail,
 };
 

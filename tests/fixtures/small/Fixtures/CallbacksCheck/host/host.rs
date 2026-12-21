@@ -1,5 +1,5 @@
 use callbacks::rt::{Int, Nat};
-use callbacks::small::fixtures::callbacks::{combine, iterate, label, pick, shift, sum_mapped, twice};
+use callbacks::tests::fixtures::small::fixtures::callbacks::{combine, iterate, label, pick, shift, sum_mapped, twice};
 
 // the same functions as Answers.lean's: f x = 3 x + 1, g a b = 10 a + b, even, name n = "n" ++ n, neg x = 7 - x
 fn u(x: &Nat) -> u64 {

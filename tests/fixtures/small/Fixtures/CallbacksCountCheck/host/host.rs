@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
 use callbacks::rt::{Int, Nat};
-use callbacks::small::fixtures::callbacks::{combine, iterate, label, pick, shift, sum_mapped, twice};
+use callbacks::tests::fixtures::small::fixtures::callbacks::{combine, iterate, label, pick, shift, sum_mapped, twice};
 
 // the functions of CallbacksCheck, each counting its calls; the same lines as Answers.lean
 fn u(x: &Nat) -> u64 {
