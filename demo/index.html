@@ -23,8 +23,8 @@
   <section class="lesson" id="quota">
     <div class="intro">
       <div class="eyebrow">01 &nbsp; / &nbsp; Model checking</div>
-      <h2>The third request</h2>
-      <p>You have five credits. Each request costs two. After two requests you still have a credit left. Should the server accept a third?</p>
+      <h2>Exceeding a five-credit limit</h2>
+      <p>Each request costs two credits. The server accepts three requests and charges six credits against a limit of five. Select “Fixed” to see where the server refuses the request.</p>
       <details><summary>Compare the two functions</summary>
         <pre>/*SRC:tests/fixtures/machine/MachineHumanTrace.lean::^@\[leanto\] def quotaStep::some \(s \+ 2\)*/</pre>
         <pre>/*SRC:demo/Quota.lean::^def guardedStep::then some next else none*/</pre>
@@ -133,7 +133,7 @@
     <a class="solid" href="https://github.com/jordw/leanto#using-it-in-your-own-project">Set up a project ↗</a></div>
     <div id="trust"><h3>What does leanto check?</h3>
     <p><b>Proofs.</b> Lean checks that a function meets its specification. leanto also proves that a model of the generated program gives the same result as the Lean function.</p>
-    <p><b>Model checks.</b> The checker follows sequences of inputs to find failures like the third request above. Its conclusions apply within the bounds and inputs you chose.</p>
+    <p><b>Model checks.</b> The checker follows sequences of inputs to find failures like the quota overrun above. Its conclusions apply within the bounds and inputs you chose.</p>
     <p><b>Conformance tests.</b> Does the emitted code behave like the model? The tests run the generated programs and compare their answers with Lean’s.</p>
     <a href="https://github.com/jordw/leanto#what-is-proved">Read the trust assumptions ↗</a></div>
   </section>
