@@ -85,10 +85,10 @@
   <section class="reference" id="start">
     <h2>Project setup</h2>
     <div>
-      <p>After <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">installing leanto</a>, run these commands beside <code>package.json</code>.</p>
-      <pre>leanto init --lang ts
+      <p>With a local checkout of leanto, run these commands beside <code>package.json</code>. The <a href="https://github.com/jordw/leanto#using-it-in-your-own-project">README</a> covers the release installer and other languages.</p>
+      <pre>sh /path/to/leanto/init.sh --leanto-path /path/to/leanto --lang ts
 npm run logic:gen</pre>
-      <p>The starter keeps Lean sources in <code>logic/Logic/</code> and writes TypeScript to <code>src/logic/</code>.</p>
+      <p><code>init.sh</code> offers to install Lean if it is missing, then creates the project. The starter keeps Lean sources in <code>logic/Logic/</code> and writes TypeScript to <code>src/logic/</code>.</p>
     </div>
   </section>
 </main>
