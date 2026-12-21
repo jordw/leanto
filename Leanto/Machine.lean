@@ -2671,10 +2671,20 @@ open Lean Elab Meta Term in
 /-- The entry `@[leanto_machine]` defines for `decl`. -/
 def Machine.entryName (decl : Name) : Name := decl.str "machineEntry"
 
+open Lean in
+/-- The evidence `@[leanto_machine]` records for the `LawfulBEq` instance of
+the state (`false`) or input (`true`) type, at the declaration, for the very
+`BEq` instance the entry captured: a definition whose type is
+`LawfulBEq τ inst` (the trust gate audits exactly these; a machine declared
+where an instance is `scoped` or local must be judged by what it captured,
+not by what the checking environment finds). -/
+def Machine.lawfulName (decl : Name) (input : Bool) : Name :=
+  decl.str (if input then "machineLawfulInput" else "machineLawfulState")
+
 namespace MachineAttr
 open Lean Elab Meta Term
 
-def mkEntry (decl : Name) : TermElabM Expr := do
+def mkEntry (decl : Name) : TermElabM (Expr × Array (Name × Expr × Expr)) := do
   let info ← getConstInfo decl
   let doc := ((← findDocString? (← getEnv) decl).getD "").trimAscii.toString
   let body ← forallTelescopeReducing info.type fun xs body => do
@@ -2696,6 +2706,15 @@ def mkEntry (decl : Name) : TermElabM Expr := do
         (`deriving DecidableEq` gives one; so does `deriving instance LawfulBEq for ...`). \
         The checker's soundness theorems assume it: a BEq that tells states apart wrongly \
         can hide a failing state"
+  -- the evidence for the BEq instances the entry captures (the ones its `check`
+  -- elaborates below, in this same scope): LawfulBEq of that very instance
+  let mut lawful : Array (Name × Expr × Expr) := #[]
+  for (input, ty) in [(false, σ), (true, ι)] do
+    let b? ← try synthInstance? (← mkAppM ``BEq #[ty]) catch _ => pure none
+    if let some b := b? then
+      let l? ← try synthInstance? (← mkAppOptM ``LawfulBEq #[some ty, some b]) catch _ => pure none
+      if let some l := l? then
+        lawful := lawful.push (Machine.lawfulName decl input, ← instantiateMVars (← inferType l), ← instantiateMVars l)
   let stx ← `(({ decl := $(quote decl.toString), description := $(quote doc),
                  run := fun proofChecked => Leanto.Machine.check $(mkCIdent decl) $(quote decl.toString) proofChecked,
                  symmetryProof := Leanto.Machine.provedSymmetry $(mkCIdent decl) } : Leanto.MachineEntry))
@@ -2703,11 +2722,16 @@ def mkEntry (decl : Name) : TermElabM Expr := do
   synthesizeSyntheticMVarsNoPostponing
   let e ← instantiateMVars e
   if e.hasMVar then throwError "@[leanto_machine]: could not elaborate the entry for {decl}"
-  return e
+  if lawful.any fun (_, t, v) => t.hasMVar || v.hasMVar then
+    throwError "@[leanto_machine]: could not elaborate the LawfulBEq evidence for {decl}"
+  return (e, lawful)
 
 def addEntry (decl : Name) : AttrM Unit := do
   if (← getEnv).contains (Machine.entryName decl) then return
-  let value ← (mkEntry decl).run' |>.run'
+  let (value, lawful) ← (mkEntry decl).run' |>.run'
+  for (n, type, v) in lawful do
+    addDecl <| .defnDecl { name := n, levelParams := [], type, value := v,
+                           hints := .opaque, safety := .safe }
   addAndCompile <| .defnDecl { name := Machine.entryName decl, levelParams := [],
                                type := Lean.mkConst ``MachineEntry, value,
                                hints := .opaque, safety := .safe }

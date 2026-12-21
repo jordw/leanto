@@ -40,3 +40,5 @@ step "machines: the trust gate refuses an unvalidated proof, divergent compiled 
 bash tests/trust/run.sh
 step "machines: the symmetry audit compares inputs with ==, not their JSON (tests/trust/syminputs.sh)"
 bash tests/trust/syminputs.sh
+step "machines: scoped instances are audited as the machine captured them (tests/trust/scoped.sh)"
+bash tests/trust/scoped.sh

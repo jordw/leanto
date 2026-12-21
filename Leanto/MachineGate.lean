@@ -20,8 +20,10 @@ the kernel was shown. Before a machine runs, both commands call
   kernel sees, the search runs the compiled code: the two must be the
   same function.
 * **an unsound instance.** The `LawfulBEq` instances for the state and
-  input types, and the `BEq`/`Hashable` instances, must rest on the
-  standard axioms alone (no `sorry`, no axiom of an imported module). A
+* **an unsound instance.** The `LawfulBEq` instances for the state and
+  input types, and the `BEq`/`Hashable` instances, as the machine's entry
+  captured them at its declaration (never looked up again: they may have
+  been `scoped` or local there), must rest on the standard axioms alone (no `sorry`, no axiom of an imported module). A
   `native_decide` axiom is not accepted here: those are for certificate
   theorems (`Cli.exemptTheorems`); an instance has no use for one.
 * **both or neither.** A declaration is a `@[leanto_machine]` or a
@@ -97,30 +99,56 @@ def axiomsOfExpr (e : Expr) : CoreM (Array Name) := do
       unless out.contains a do out := out.push a
   return out
 
-/-- The instances the search and the soundness theorems assume, by label
-(`LawfulBEq` of a `BEq` with none is `False`, a sentinel `refusal` reports). -/
-def instanceTerms (decl : Name) : MetaM (Array (String × Expr)) := do
+/-- The instances the search and the soundness theorems assume, by label,
+exactly as the machine's entry captured them at its declaration (the `BEq`
+and `Hashable` terms its `Machine.check` call is applied to, and the
+`LawfulBEq` evidence `@[leanto_machine]` recorded for those very `BEq`
+terms): never looked up again here, where a `scoped` or local instance may
+be out of scope or another one found. `LawfulBEq` of a `BEq` with no
+recorded evidence is `False`, a sentinel `refusal` reports. `.error`: the
+entry is not in the shape this gate can read, so the machine is refused
+(fail closed). -/
+def instanceTerms (decl : Name) : MetaM (Except String (Array (String × Expr))) := do
   let env ← getEnv
-  let some ci := env.find? decl | return #[]
+  let some ci := env.find? decl | return .ok #[]
   let ty ← whnfR ci.type
-  unless ty.isAppOf ``Leanto.Machine && ty.getAppNumArgs == 2 do return #[]
+  unless ty.isAppOf ``Leanto.Machine && ty.getAppNumArgs == 2 do return .ok #[]
   let σ := ty.getArg! 0
   let ι := ty.getArg! 1
+  let cannot (why : String) : Except String (Array (String × Expr)) :=
+    .error s!"cannot validate the instances the machine's entry captured ({why}): the gate refuses what it cannot read"
+  let some entry := env.find? (Leanto.Machine.entryName decl) | return cannot "it has no entry"
+  let some v := entry.value? | return cannot "its entry has no value"
+  let some app := v.find? fun e => e.isAppOf ``Leanto.Machine.check && e.getAppFn.isConst
+    | return cannot "its entry does not call `Machine.check`"
+  let mut beqs : Array Expr := #[]
+  let mut hashes : Array Expr := #[]
+  for a in app.getAppArgs do
+    if a.hasLooseBVars then continue
+    let t ← whnfR (← inferType a)
+    if t.isAppOf ``BEq then beqs := beqs.push a
+    else if t.isAppOf ``Hashable then hashes := hashes.push a
+  unless beqs.size == 2 && hashes.size == 1 do
+    return cannot "its `Machine.check` call has not exactly the BEq σ, BEq ι and Hashable σ instances"
   let mut out : Array (String × Expr) := #[]
-  for ty in [σ, ι] do
-    let inst? ← try synthInstance? (← mkAppM ``BEq #[ty]) catch _ => pure none
-    match inst? with
-    | none => pure ()
-    | some b =>
-      out := out.push (s!"BEq {ty}", b)
-      let law? ← try synthInstance? (← mkAppOptM ``LawfulBEq #[some ty, some b]) catch _ => pure none
-      match law? with
-      | some l => out := out.push (s!"LawfulBEq {ty}", l)
-      | none => out := out.push (s!"LawfulBEq {ty} (none for the BEq the search uses)", Expr.const ``False [])
-  match (← try synthInstance? (← mkAppM ``Hashable #[σ]) catch _ => pure none) with
-  | some h => out := out.push (s!"Hashable {σ}", h)
-  | none => pure ()
-  return out
+  for (tyk, b, input) in [(σ, beqs[0]!, false), (ι, beqs[1]!, true)] do
+    unless (← whnfR (← inferType b)).getArg! 0 == tyk do
+      return cannot "a BEq instance is for another type than the machine's"
+    out := out.push (s!"BEq {tyk}", b)
+    let nm := Leanto.Machine.lawfulName decl input
+    let lawful? : Option Expr ← match env.find? nm with
+      | some c =>
+        let t ← whnfR c.type
+        if t.isAppOf ``LawfulBEq && t.getAppNumArgs == 2 && t.getArg! 0 == tyk && t.getArg! 1 == b
+        then pure (some (Expr.const nm [])) else pure none
+      | none => pure none
+    match lawful? with
+    | some l => out := out.push (s!"LawfulBEq {tyk}", l)
+    | none => out := out.push (s!"LawfulBEq {tyk} (none for the BEq the search uses)", Expr.const ``False [])
+  unless (← whnfR (← inferType hashes[0]!)).getArg! 0 == σ do
+    return cannot "the Hashable instance is for another type than the state's"
+  out := out.push (s!"Hashable {σ}", hashes[0]!)
+  return .ok out
 
 /-- The reason `decl` (whose entry is `entry`) must be refused, or `none`.
 Checks the compiled/kernel agreement, the instances' axioms and the
@@ -147,7 +175,9 @@ def refusal (env : Environment) (decl : Name) : CoreM (Option String) := do
     if let some why := divergence? env n then
       return some s!"`{n}`, used by the machine, may run other code than the kernel checks: {why}"
   -- instances rest on the standard axioms only
-  let insts ← (instanceTerms decl).run'
+  let insts ← match ← (instanceTerms decl).run' with
+    | .ok insts => pure insts
+    | .error why => return some why
   for (what, inst) in insts do
     if inst.isConstOf ``False then
       return some s!"no `{what}`: the checker's soundness needs a LawfulBEq for the BEq it runs"
