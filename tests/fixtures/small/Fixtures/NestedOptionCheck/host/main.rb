@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/nested_option"
 
-N = Small::Fixtures::NestedOption
+N = Tests::Fixtures::Small::Fixtures::NestedOption
 Some = Leanto::Rt::Some
 
 def show(x)

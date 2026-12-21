@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/host_twins"
 
-H = Small::Fixtures::HostTwins
+H = Tests::Fixtures::Small::Fixtures::HostTwins
 
 def ns(xs) = xs.join(",")
 

@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/callbacks"
 
-C = Small::Fixtures::Callbacks
+C = Tests::Fixtures::Small::Fixtures::Callbacks
 
 # A host that breaks the callback's type. Generated code must stop with an error; returning is the bug.
 def bad(name)

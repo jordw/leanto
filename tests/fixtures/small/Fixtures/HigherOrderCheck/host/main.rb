@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/higher_order"
 
-H = Small::Fixtures::HigherOrder
+H = Tests::Fixtures::Small::Fixtures::HigherOrder
 
 [0, 3, 7].each do |x|
   puts "withDef=#{H.with_def(x)}"

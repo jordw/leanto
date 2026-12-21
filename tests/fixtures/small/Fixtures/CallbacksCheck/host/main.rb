@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/callbacks"
 
-C = Small::Fixtures::Callbacks
+C = Tests::Fixtures::Small::Fixtures::Callbacks
 
 # the same functions as Answers.lean's: f x = 3 x + 1, g a b = 10 a + b, even, name n = "n" ++ n, neg x = 7 - x
 f = ->(x) { 3 * x + 1 }

@@ -1,6 +1,6 @@
 require_relative "tests/fixtures/small/fixtures/callbacks"
 
-C = Small::Fixtures::Callbacks
+C = Tests::Fixtures::Small::Fixtures::Callbacks
 
 # the functions of CallbacksCheck, each counting its calls; the same lines as Answers.lean
 $calls = 0
