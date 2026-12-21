@@ -411,6 +411,15 @@ def lassoAtBound (t : LassoTrace σ ι) : Bool :=
   | none => false
   | some e => (e.state :: t.cycle.map (·.state)).all m.atBound
 
+/-- The human-readable lasso: the stem steps, then the cycle steps,
+marking where the loop starts (the last stem state). An empty cycle
+is a stop there; otherwise the last cycle step is back at that state. -/
+def humanLassoText [EncodeJson σ] [EncodeJson ι] (t : LassoTrace σ ι) : String :=
+  if t.stem.isEmpty then ""
+  else humanStepsText (t.stem ++ t.cycle) (some (t.stem.length - 1))
+    (some (if t.cycle.isEmpty then "the machine stops here (no input is enabled)"
+          else "back at the loop start; this cycle repeats forever"))
+
 /-- The fairness assumed, for messages. -/
 def fairText : String :=
   if m.fair.isEmpty && m.strong.isEmpty then

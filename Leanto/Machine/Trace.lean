@@ -38,6 +38,74 @@ def traceText [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (name : String) (r : Result σ ι) (target : σ) : String :=
   encodeJson (m.traceTo name r target)
 
+/-! ## A human-readable rendering of a trace
+
+Alongside the JSON trace (whose lines keep their exact text and place),
+a failure also prints the same states and inputs as compact one-line
+JSON (the representation the JSON trace already uses), truncated if
+long, one step per line. Long traces elide the middle, keeping the
+first and last steps and any marked step (the last step, a loop start). -/
+
+/-- One line at most `maxChars` characters: newlines and tabs become
+spaces, and an over-long text is cut with a trailing `...`. -/
+def compactText (maxChars : Nat) (s : String) : String :=
+  let chars := s.toList.map fun c => if c == '\n' || c == '\r' || c == '\t' then ' ' else c
+  if chars.length ≤ maxChars then String.ofList chars
+  else String.ofList (chars.take (maxChars - 3)) ++ "..."
+
+/-- A value as the JSON trace prints it, compact on one line. -/
+def compactJson [EncodeJson α] (v : α) : String :=
+  compactText 120 (encodeJson v)
+
+/-- The human-readable steps: `Initial state`, then `Input <input>` per
+step, the state reached, and any note (`← …`) on the loop-start step
+(`loopStart`) or the last step (`finalNote`). Leading blank line, no
+trailing newline; empty when there are no steps. -/
+def humanStepsText [EncodeJson σ] [EncodeJson ι] (entries : List (TraceEntry σ ι))
+    (loopStart : Option Nat) (finalNote : Option String) : String := Id.run do
+  if entries.isEmpty then return ""
+  let n := entries.length
+  let labelOf : Nat → TraceEntry σ ι → String := fun k e =>
+    match k, e.input with
+    | 0, none => "Initial state"
+    | _, some i => "Input " ++ compactJson i
+    | _, none => "Input"
+  let noteOf : Nat → String := fun k =>
+    let notes := (if loopStart == some k then ["loop starts here"] else []) ++
+      (if k + 1 == n then finalNote.toList else [])
+    if notes.isEmpty then "" else "  \u2190 " ++ "; ".intercalate notes
+  let rows := entries.zipIdx.map fun (e, k) => (k, labelOf k e, compactJson e.state, noteOf k)
+  let widest := rows.foldl (fun w r => max w r.2.1.toList.length) 0
+  let width := min (widest + 2) 44
+  let lineOf : (Nat × String × String × String) → String := fun r =>
+    let label := r.2.1
+    let padded := if label.toList.length ≥ width then label ++ "  "
+      else label ++ String.join (List.replicate (width - label.toList.length) " ")
+    "  " ++ padded ++ r.2.2.1 ++ r.2.2.2
+  let specials := loopStart.toList ++ [n - 1]
+  let around := specials.flatMap fun s => [s - 1, s, s + 1]
+  let shown := (List.range n).filter fun k =>
+    n ≤ 24 || k < 8 || n - k ≤ 8 || around.contains k
+  let mut lines : List String := []
+  let mut prev : Option Nat := none
+  for k in shown do
+    match prev with
+    | some p =>
+      if k > p + 1 then lines := lines ++ [s!"  ... ({k - p - 1} step(s) omitted) ..."]
+    | none =>
+      if k > 0 then lines := lines ++ [s!"  ... ({k} step(s) omitted) ..."]
+    prev := some k
+    match rows[k]? with
+    | some r => lines := lines ++ [lineOf r]
+    | none => pure ()
+  return "\n" ++ "\n".intercalate lines
+
+/-- The human-readable trace of `t`, marking its last step with
+`finalNote` (for example `invariant violated`). -/
+def humanTraceText [EncodeJson σ] [EncodeJson ι] (t : Trace σ ι)
+    (finalNote : String) : String :=
+  humanStepsText t.steps none (some finalNote)
+
 /-- Distances to a settled state, by backward search from the settled
 visited states over the bounded model's transitions. Passes repeat until
 one ranks nothing new (more passes would repeat it); lookups go through a
