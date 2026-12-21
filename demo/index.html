@@ -14,10 +14,15 @@
   <section class="hero">
     <div>
       <h1>A verified compiler<br>for <em>Lean</em></h1>
-      <p>leanto compiles Lean to TypeScript, Rust, Python, Ruby, Java and Go. If you prove in Lean that a refund can’t exceed the amount paid, your billing service can use that same function.</p>
+      <p>leanto compiles Lean to TypeScript, Rust, Python, Ruby, Java and Go. Your storefront and billing service can calculate the same subtotal from one Lean function, even if they’re written in different languages.</p>
       <div class="actions"><a class="solid" href="#quota">Replay a bug <span>↓</span></a><a href="#start">Get started →</a></div>
     </div>
-    <figure><!--RIDGE--></figure>
+    <section id="code" class="code" aria-label="Cart subtotal in Lean and six target languages">
+      <div class="row"><span class="tag">Lean</span><a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Cart.lean ↗</a></div>
+      <pre>/*SRC:README.md::^@\[leanto\] def subtotal::^  items\.foldl [^\n]{0,80}$*/</pre>
+      <div id="languages" role="group" aria-label="Generated language"><!--LANGS--></div>
+      <!--SAMPLES-->
+    </section>
   </section>
 
   <section class="lesson" id="quota">
@@ -108,22 +113,8 @@
     <!--GALLERY-->
   </section>
 
-  <section class="lesson" id="code">
-    <div class="intro">
-      <div class="eyebrow">05 &nbsp; / &nbsp; Code generation</div>
-      <h2>Calculating a subtotal</h2>
-      <p>A TypeScript storefront and a Python billing service can calculate the subtotal from the same Lean function. Each imports its own generated module. Neither needs Lean at runtime.</p>
-      <pre>/*SRC:README.md::^@\[leanto\] structure LineItem where::^  items\.foldl [^\n]{0,80}$*/</pre>
-      <a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Read Cart.lean ↗</a>
-    </div>
-    <div class="lab code">
-      <div class="row"><label for="lang" class="tag">Generated excerpt</label><select id="lang"><!--LANGS--></select></div>
-      <!--SAMPLES-->
-    </div>
-  </section>
-
   <section class="end" id="start">
-    <div><div class="eyebrow">06 &nbsp; / &nbsp; Get started</div><h2>Working with an agent</h2>
+    <div><div class="eyebrow">05 &nbsp; / &nbsp; Get started</div><h2>Working with an agent</h2>
     <p>Your agent can write the Lean and the proofs. Your part is deciding whether the specification says what you meant. Here’s a request you can give it.</p>
     <div class="prompt">
       <p id="request">Pick a business rule from our tests and write a proposed Lean specification. Show me the output of leanto review. Give me an example of an implementation that would pass the specification but surprise a customer. Wait for my approval before changing the application.</p>
@@ -218,8 +209,12 @@
   el("zero").addEventListener("change", assess);
   el("full").addEventListener("change", assess);
   assess();
-  el("lang").onchange = () => {
-    for (let i=0; i<6; i++) el("sample"+i).hidden = i !== Number(el("lang").value);
-  };
+  const targets = Array.from(document.querySelectorAll("#languages button"));
+  targets.forEach((button, i) => button.addEventListener("click", () => {
+    targets.forEach((target, j) => {
+      target.setAttribute("aria-pressed", String(i === j));
+      el("sample"+j).hidden = i !== j;
+    });
+  }));
 })();
 </script>

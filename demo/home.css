@@ -16,8 +16,6 @@ nav a,.brand,.actions a,.solid{text-decoration:none}
 .git,.controls button,select{border:1px solid var(--line);padding:7px 13px;border-radius:6px}
 .hero,.lesson,.end{display:grid;align-items:center;grid-template-columns:42% 52%;justify-content:space-between}
 .hero{padding:64px 0 68px}
-figure{margin:0;overflow:hidden;border-radius:6px}
-figure svg{display:block;width:100%;height:auto}
 .eyebrow,.tag,footer{font:600 11px/1.5 var(--mono);letter-spacing:1.15px;text-transform:uppercase}
 .eyebrow{color:var(--orange);margin-bottom:17px}
 .spark{display:inline-block;background:currentColor;width:8px;height:8px;margin-right:5px;border-radius:50%}
@@ -67,11 +65,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;background:#eae
 .reading{min-height:144px}
 blockquote{font-size:25px;line-height:1.32;letter-spacing:-.022em}
 .fine{margin-bottom:0}
-.code{background:var(--ink);color:#f6f7ee;border:none}
-.code .tag{color:#d1dfcd}
-.code pre{max-height:320px;overflow:auto;background:transparent;padding:0;color:#ecedcb;margin-bottom:0;tab-size:2}
-.code select{background:var(--ink)}
-.code select:hover{color:var(--ink)}
+.code{min-width:0;border-radius:10px;background:var(--ink);color:#f6f7ee;padding:20px clamp(14px,2vw,24px)}
+.code .tag,.code a{color:#ecc499;font:13px var(--mono)}
+.code pre{margin:12px 0 0;padding:0;background:transparent;color:#f4f3df;line-height:1.55;tab-size:2}
+.code pre[id]{height:202px;overflow:auto;scrollbar-color:#8aab99 transparent}
+#languages{display:flex;flex-wrap:wrap;gap:2px 14px;margin:18px 0 14px;border-bottom:1px solid #536961}
+#languages button{font-size:13px;color:#c6d6ca;padding:8px 0;border-bottom:2px solid transparent}
+#languages button:hover{color:white}
+#languages [aria-pressed=true]{color:#ffc28d;border-color:currentColor}
+@media(max-width:460px),(min-width:761px) and (max-width:960px){
+  #languages{display:grid;grid-template-columns:repeat(3,1fr)}
+  .code pre{font-size:12px}
+}
 footer{padding:25px 0;border-top:1px solid var(--line);letter-spacing:.4px}
 @media(max-width:930px){
   .hero,.lesson,.end{grid-template-columns:44% 52%}

@@ -103,17 +103,17 @@ for name, _ in PAGES:
     if name == "index":
         page = page.replace("/*HOME*/", (demo / "home.css").read_text() + (demo / "gallery.css").read_text())
         page = page.replace("<!--GALLERY-->", (demo / "gallery.html").read_text())
-        page = page.replace("<!--RIDGE-->", (demo / "ridge.svg").read_text())
         page = page.replace("<!--RULE-->", html.escape(" ".join(rule["english"])))
         page = page.replace("<!--GUARD-->", html.escape(verdict.strip()))
         outcomes = json.loads((gen / "discount.json").read_text())
         page = page.replace("<!--OUTCOMES-->", html.escape(json.dumps(outcomes)))
         page = page.replace("<!--STEPS-->", json.dumps([[int(s["state"]) for s in steps], guarded]))
         page = page.replace("<!--LANGS-->", "".join(
-            f'<option value="{i}">{lang}</option>' for i, (lang, _) in enumerate(samples)))
+            f'<button aria-pressed="{str(i == 0).lower()}" aria-controls="sample{i}">{lang}</button>'
+            for i, (lang, _) in enumerate(samples)))
         page = page.replace("<!--SAMPLES-->", "".join(
-            f'<pre id="sample{i}"{"" if i == 0 else " hidden"}>{html.escape(code)}</pre>'
-            for i, (_, code) in enumerate(samples)))
+            f'<pre id="sample{i}" tabindex="0" aria-label="Generated {lang} excerpt"{"" if i == 0 else " hidden"}>{html.escape(code)}</pre>'
+            for i, (lang, code) in enumerate(samples)))
     else:
         page = page.replace("<!--NAV-->", nav(name))
     page = page.replace("/*COMMON*/", common)
