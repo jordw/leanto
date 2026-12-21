@@ -3,7 +3,7 @@
 #   bash tests/genout/audit.sh <scratch>      (from tests/lanes/checks.sh, in /work)
 # 1. `schema diff` (Leanto/SchemaCmd.lean): two fields of one type swapped,
 #    and a type's JSON codecs gone, are incompatible (exit 1), not exit 0.
-# 2. gen's cache key (Leanto/Small/Gen.lean): only the path after
+# 2. gen's cache key (Leanto/Cli/Gen.lean): only the path after
 #    --emit-schema is left out, not every argument spelled like it: a schema
 #    named `js` must not make `--ts-imports js` and `--ts-imports bare` one key.
 # 3. an --emit-schema path that is a file gen writes (or its manifest), by

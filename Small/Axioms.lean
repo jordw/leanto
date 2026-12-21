@@ -1,4 +1,4 @@
-import Leanto.Small.Gen
+import Leanto.Cli.Gen
 import Leanto.Frontend.Workflow
 /-! The proofs that every generated module rests on use Lean's three standard axioms and no others. -/
 open Lean

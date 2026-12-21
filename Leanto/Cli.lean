@@ -11,7 +11,7 @@ import Leanto.MachineGate
 /-!
 # The `leanto` command line
 
-Every command but `gen`, which is in Leanto/Small/Gen.lean (Main.lean joins them).
+Every command but `gen`, which is in Leanto/Cli/Gen.lean (Main.lean joins them).
 -/
 
 open Lean

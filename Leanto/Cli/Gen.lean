@@ -18,7 +18,7 @@ Every `@[leanto]` function of the module, and of the modules it imports, is tran
 Lean to the language; only then is anything written. A function that can't be proved is an error, with
 its place and why. There is one file for the module, and the runtime.
 -/
-namespace Leanto.Small.Gen
+namespace Leanto.Cli.Gen
 open Lean Meta Leanto.Frontend Leanto.Core Leanto.Verification Leanto.Backend
 
 /-- A dependency model for cross-model generation: the model and module whose
@@ -1215,4 +1215,4 @@ unsafe def main : List String → IO UInt32
     gen ts mod.toName o (codes ++ rest)
   | _ => do IO.eprintln usage; return 2
 
-end Leanto.Small.Gen
+end Leanto.Cli.Gen
