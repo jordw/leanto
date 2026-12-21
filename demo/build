@@ -51,9 +51,15 @@ assert len(steps) == len(guarded) and guarded[-1] == guarded[-2]
 review = json.loads((gen / "rollout.json").read_text())
 rule = next(r for r in review["specs"] if r["name"] == "Examples.FeatureFlags.Spec.monotone")
 assert rule["proof_status"] == "proved" and rule["rendering"] == "complete"
-readme = (root / "README.md").read_text()
-samples = re.findall(r"<summary>(\w+)</summary>\s*\x60{3}\w+\n(.*?)\x60{3}", readme, re.S)
-assert len(samples) == 6
+# The front page's example in each language: from its first function to the end of what leanto wrote
+def sample(path, start, end):
+    text = next((gen / "split").glob(path)).read_text()
+    m = re.search(rf"^[ ]*{start}.*?{end}", text, re.S | re.M)
+    assert m, f"split/{path}: no {start!r} … {end!r}"
+    return textwrap.dedent(m.group(0)).strip("\n")
+samples = [("TypeScript", sample("ts/**/SplitBill.ts", r"/\*\* Split", r"\Z")), ("Python", sample("py/**/split_bill.py", "def _split_core", r"\Z")),
+           ("Ruby", sample("rb/**/split_bill.rb", "# Split", r"def split_host[^\n]*")), ("Go", sample("go/**/splitbill.go", "// Split", r"\Z")),
+           ("Java", sample("java/**/SplitBill.java", r"/\*\* Split", r"\n(?=\}\s*\Z)")), ("Rust", sample("rs/**/split_bill.rs", "/// Split", r"\Z"))]
 claims = {
     "billing": "Refunds stay within payments. The app still has to authenticate the customer and serialize concurrent requests.",
     "raft": "At most one leader per term, assuming restarts preserve the term, vote and log. A partition can still prevent progress.",
@@ -106,7 +112,7 @@ KEYWORDS = ("theorem partial def structure inductive where match with induction 
             "record new throw nil null").split()
 def highlight(m):
     # comments and keywords, in the text of a <pre> that is already escaped
-    pat = r"(/--.*?-/|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
+    pat = r"(/--.*?-/|/\*.*?\*/|&quot;&quot;&quot;.*?&quot;&quot;&quot;|--[^\n]*|//[^\n]*|(?m:^[ ]*# [^\n]*))|(?<![\w.@#&])(" + "|".join(sorted(set(KEYWORDS))) + r")(?![\w;:])"
     text = re.sub(pat, lambda k: f'<span class="{"c" if k.group(1) else "k"}">{k.group(0)}</span>', m.group(2), flags=re.S)
     return m.group(1) + text + m.group(3)
 def nav(current):

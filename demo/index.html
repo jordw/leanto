@@ -15,15 +15,14 @@
   </div></div>
 
   <section id="compiler">
-    <h2>A cart subtotal, in Lean and in your language</h2>
-    <p style="max-width:68ch">On the left is a function written in Lean, with a proof that splitting a cart in two never changes its total. On the right is the code that leanto writes from it.</p>
+    <h2>Split a bill without losing a cent</h2>
+    <p style="max-width:68ch">Split $100 three ways, round each share, and you get $33.33 three times. A cent is gone. This function can’t do that. The theorem under it proves that the shares always add up to the bill, for any amount and any number of people from one up. leanto turns the function into code for your language.</p>
     <div class="panes">
       <div>
-        <div class="bar"><span>You write</span><a href="https://github.com/jordw/leanto/blob/main/Examples/Cart.lean">Examples/Cart.lean</a></div>
-        <pre>/*SRC:README.md::^@\[leanto\] structure LineItem::^  items\.foldl [^\n]{0,80}$*/
+        <div class="bar"><span>You write</span><a href="https://github.com/jordw/leanto/blob/main/Examples/SplitBill.lean">Examples/SplitBill.lean</a></div>
+        <pre>/*SRC:Examples/SplitBill.lean::^@\[leanto\] def split::share\) others$*/
 
--- Proofs/Cart.lean
-/*SRC:Proofs/Cart.lean::^theorem subtotal_append::^  \| cons x xs ih => rw[^\n]+omega*/</pre>
+/*SRC:Examples/SplitBill.lean::^/-- The shares always::Nat\.div_le_self*/</pre>
       </div>
       <div>
         <div class="bar"><span>leanto writes</span><div id="languages" role="group" aria-label="Generated language"><!--LANGS--></div></div>
