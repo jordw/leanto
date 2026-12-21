@@ -2436,12 +2436,12 @@ def inAuditOrbit [BEq σ] [Hashable σ] (s t : σ) : Bool := Id.run do
 /-- The symmetry audit's state-independent first steps: the inputs list is
 closed under every audited map, and `canon` maps `init` into its own orbit
 under the maps. The first violation, described. -/
-def auditPrelude [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) : Option String := Id.run do
-  let names := m.inputs.map encodeJson
+def auditPrelude [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) : Option String := Id.run do
+  -- membership by the input type's `==` (lawful: the gate demands `LawfulBEq ι`),
+  -- never by a printed form: distinct inputs can print alike
   for a in m.symAudit do
-    let mappedInputs := m.inputs.map a.input
-    for (_i, mi) in m.inputs.zip mappedInputs do
-      if !names.contains (encodeJson mi) then
+    for mi in m.inputs.map a.input do
+      if !m.inputs.contains mi then
         return some "the inputs list is not closed under a symmetry"
   if !m.inAuditOrbit m.init (c m.init) then
     return some "`canon` maps a state outside its orbit under the audited symmetries"
@@ -2488,7 +2488,7 @@ touches (`init`, every visited state and every step result from one) into
 that state's own orbit under the maps (`IsSymmetry.canon_rel`): `symAudit`
 must therefore list the whole group, identity included. The first violation,
 described. -/
-def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+def auditSymmetry [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   match m.auditPrelude c with
   | some why => return some why
   | none => pure ()
@@ -2498,7 +2498,7 @@ def auditSymmetry [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visite
 /-- The chunked symmetry audit over an explicit chunking of `visited`:
 the first chunk (in order) whose per-state audit finds a violation
 supplies it, exactly `auditSymmetry`'s first violation. -/
-def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+def auditSymmetryChunked [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ)
     (_visited : List σ) (css : List (List σ)) : Option String :=
   match m.auditPrelude c with
   | some why => some why
@@ -2506,7 +2506,7 @@ def auditSymmetryChunked [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
     let mappedInputsOf := m.symAudit.map (fun a => m.inputs.map a.input)
     parFindMap (fun chunk => parFindMap (m.auditStateViolation c mappedInputsOf) chunk) css
 
-theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ)
+theorem auditSymmetryChunked_eq [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ)
     (visited : List σ) (css : List (List σ)) (hcss : css.flatten = visited) :
     m.auditSymmetryChunked c visited css = m.auditSymmetry c visited := by
   unfold auditSymmetryChunked auditSymmetry
@@ -2519,7 +2519,7 @@ theorem auditSymmetryChunked_eq [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ �
 worker audits its chunk sequentially (per state, as above) and the
 chunk verdicts are merged in order, so the reported violation is
 `auditSymmetry`'s. -/
-def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (visited : List σ) : Option String := Id.run do
+def auditSymmetryPar [BEq σ] [BEq ι] [Hashable σ] (c : σ → σ) (visited : List σ) : Option String := Id.run do
   if parWorkers ≤ 1 then return m.auditSymmetry c visited
   match m.auditPrelude c with
   | some why => return some why
@@ -2533,7 +2533,7 @@ def auditSymmetryPar [BEq σ] [Hashable σ] [EncodeJson ι] (c : σ → σ) (vis
 /-- `check` for a machine with a `canon`: the search, certificates and
 ranking run on the quotient (`quotientBy`); counterexamples are lifted to
 real runs of `m` and re-checked (`liftedTrace`); liveness is refused. -/
-def checkReduced [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ → σ) (name : String) :
+def checkReduced [BEq σ] [BEq ι] [Hashable σ] [EncodeJson σ] [EncodeJson ι] (c : σ → σ) (name : String) :
     Outcome := Id.run do
   let bounded := "bounded model: inputs from the machine's list only"
   let reduced := "symmetry-reduced search"
