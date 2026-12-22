@@ -56,38 +56,47 @@ def agrees (x y : RE) : Bool :=
     | x => match b with | .mk [] (some e) => agrees x e | _ => false
   | .ret b => match x with | .ret a => agrees a b | _ => false
   | .cont => match x with | .cont => true | _ => false
+termination_by structural y
 def agreesL (xs ys : List RE) : Bool :=
   match ys with
   | [] => xs.isEmpty
   | y :: ys => match xs with | x :: xs => agrees x y && agreesL xs ys | [] => false
+termination_by structural ys
 def agreesF (xs ys : List (String × RE)) : Bool :=
   match ys with
   | [] => xs.isEmpty
   | (g, y) :: ys => match xs with | (f, x) :: xs => decide (f = g) && agrees x y && agreesF xs ys | [] => false
+termination_by structural ys
 def agreesO (x y : Option RE) : Bool :=
   match y with
   | none => x.isNone
   | some y => match x with | some x => agrees x y | none => false
+termination_by structural y
 def agreesE (x y : Option B) : Bool :=
   match y with
   | none => x.isNone
   | some y => match x with | some x => agreesB x y | none => false
+termination_by structural y
 def agreesA (xs ys : List (List Pat × RE)) : Bool :=
   match ys with
   | [] => xs.isEmpty
   | (qs, y) :: ys => match xs with | (ps, x) :: xs => patsAgree ps qs && agrees x y && agreesA xs ys | [] => false
+termination_by structural ys
 def agreesB (x y : B) : Bool :=
   match y with | .mk ts f => match x with | .mk ss e => agreesS ss ts && agreesO e f
+termination_by structural y
 def agreesS (xs ys : List St) : Bool :=
   match ys with
   | [] => xs.isEmpty
   | y :: ys => match xs with | x :: xs => agrees1 x y && agreesS xs ys | [] => false
+termination_by structural ys
 def agrees1 (x y : St) : Bool :=
   match y with
   | .letS y u f => match x with | .letS x t e => decide (x = y) && (f.isNone || tyAgrees t u) && agreesO e f | _ => false
   | .letElse q f c => match x with | .letElse p e b => patAgrees p q && agrees e f && agreesB b c | _ => false
   | .assign y f => match x with | .assign x e => decide (x = y) && agrees e f | _ => false
   | .run f => match x with | .run e => agrees e f | _ => false
+termination_by structural y
 end
 
 theorem ty_agrees {t u v} (h : tyAgrees t u = true) : typed t v = typed u v := by

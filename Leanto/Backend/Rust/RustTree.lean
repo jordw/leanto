@@ -155,7 +155,7 @@ def tails : JE → JE × Nat
   | .mem e "tail" => ((tails e).1, (tails e).2 + 1)
   | e => (e, 0)
 
-def base (d : Data) : List String := d.base.splitOn "::"
+def base (d : Data) : List String := if d.base = "rt::Set" then ["rt", "Set"] else [d.base]
 def Cx.ctor (c : Cx) (d : Data) (k : String) : List String := base d ++ [c.variant k]
 /-- A pattern of constructor `k` that names the fields `fs`. -/
 def Cx.pattern (c : Cx) (d : Data) (k : String) (fs : List (String × String)) : Pat :=
@@ -533,19 +533,21 @@ def reads (x : String) : JE → Bool
 def readsL (x : String) : List JE → Bool | [] => false | e :: es => reads x e || readsL x es
 end
 mutual
-/-- Whether statements read `x`, or what is after them does (`after`), before it gets a new value. -/
-def live (x : String) (loop after : Bool) : List JS → Bool
-  | [] => after
-  | s :: ss => match s with
-    | .const y _ e => reads x e || (y != x && live x loop after ss)
-    | .decl y _ => y != x && live x loop after ss
-    | .set y e => reads x e || (y != x && live x loop after ss)
-    | .ret e => reads x e
-    | .cont => loop
-    | .block b => live x loop (live x loop after ss) b
-    | .ifS q a b => reads x q || live x loop (live x loop after ss) a || live x loop (live x loop after ss) b
-    | .switch k cs d => reads x k || liveC x loop (live x loop after ss) cs || live x loop (live x loop after ss) d
-def liveC (x : String) (loop after : Bool) : List (String × List JS) → Bool | [] => false | (_, b) :: cs => live x loop after b || liveC x loop after cs
+/-- Whether a statement reads `x`, or what is after it does (`after`), before it gets a new value. -/
+def live1 (x : String) (loop after : Bool) (s : JS) : Bool := match s with
+  | .const y _ e => reads x e || (y != x && after)
+  | .decl y _ => y != x && after
+  | .set y e => reads x e || (y != x && after)
+  | .ret e => reads x e
+  | .cont => loop
+  | .block b => live x loop after b
+  | .ifS q a b => reads x q || live x loop after a || live x loop after b
+  | .switch k cs d => reads x k || liveC x loop after cs || live x loop after d
+termination_by structural s
+def live (x : String) (loop after : Bool) (b : List JS) : Bool := match b with | [] => after | s :: ss => live1 x loop (live x loop after ss) s
+termination_by structural b
+def liveC (x : String) (loop after : Bool) (cs : List (String × List JS)) : Bool := match cs with | [] => false | (_, b) :: cs => live x loop after b || liveC x loop after cs
+termination_by structural cs
 end
 
 def Cx.declare (c : Cx) (x : String) (t : Ty) : Cx × String :=
