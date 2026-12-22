@@ -15,7 +15,7 @@ and the int64 conversions `SintOfNat`/`SintOfInt`.
 
 Method:
 * Each runtime function is transcribed and quoted verbatim in a source
-  block, inserted from rt.go by line range. tests/correctness/run.sh fails if a
+  block, inserted from rt.go by line range. tests/fixtures/small/quotes.py fails if a
   quote is no longer a substring of rt.go, so the model cannot drift silently.
 * The representation invariant (`GoNat.Ok`, `GoInt.Ok`) says what the runtime
   keeps: a value is in `small` when it fits, and otherwise in `big`, with

@@ -28,6 +28,9 @@ for src in $(grep -rl 'include_str "' Leanto --include='*.lean'); do
   done
 done
 
+step "the runtime functions that the proofs quote"
+"$(command -v python3 || command -v python)" tests/fixtures/small/quotes.py
+
 step "lake build (leanto, then dev/ and the small core's tests)"
 lake build 2>&1 | grep -v '^✔' || true
 lake build > /dev/null

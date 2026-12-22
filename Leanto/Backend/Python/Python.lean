@@ -8,7 +8,7 @@ Model-based: the host's
 operations are explicit *trusted* definitions (`HostPy*`, each marked
 `-- model:` and justified against the Python reference); every runtime
 function is transcribed line by line over them, its source quoted verbatim in
-a source block (tests/correctness/run.sh fails if the quote leaves the
+a source block (tests/fixtures/small/quotes.py fails if the quote leaves the
 file); and a theorem says the transcription equals the Lean primitive it
 stands for (Lean's own operation).
 Nothing is an axiom, `sorry` or `native_decide`.

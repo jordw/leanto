@@ -9,7 +9,7 @@ set_option linter.unusedSectionVars false
 # `Leanto/Backend/TypeScript/rt.ts`: the arithmetic cores equal Lean's primitives (M4)
 
 Each runtime function is transcribed line by line (its source quoted verbatim
-above its definition, checked by `tests/correctness/run.sh`) over the host model
+above its definition, checked by `tests/fixtures/small/quotes.py`) over the host model
 in `Leanto/Backend/TypeScript/HostTS.lean`, whose H-clauses are the trusted part:
 
 * H1 bigint `+ - *` exact; H2 bigint `/` truncates toward zero, `%` takes the

@@ -8,7 +8,7 @@ Model-based, as
 Runtime/Python.lean: the host's operations are explicit *trusted* definitions
 (`HostRb*`, each marked `-- model:` and justified against the Ruby reference);
 every runtime function is transcribed line by line over them, its source
-quoted verbatim in a source block (tests/correctness/run.sh fails if the quote
+quoted verbatim in a source block (tests/fixtures/small/quotes.py fails if the quote
 leaves the file); and a theorem says the transcription equals the Lean
 Lean operation it stands for.
 Nothing is an axiom, `sorry` or `native_decide`.

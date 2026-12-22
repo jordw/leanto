@@ -15,7 +15,7 @@ comparison operators, the conversions the generated Rust calls, and the
 
 Method (as `Go.lean`):
 * Each runtime function is transcribed and quoted verbatim in a source block
-  (checked by tests/correctness/run.sh).
+  (checked by tests/fixtures/small/quotes.py).
 * The representation invariant (`N.Ok`, `Z.Ok`): `Small` holds values that fit
   a `u64` (`i64`), `Big` only values outside. Each operation preserves it and
   denotes Lean's primitive on the values, e.g. `(natAdd a b).val = a.val + b.val`.

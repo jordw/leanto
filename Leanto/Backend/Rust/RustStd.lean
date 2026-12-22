@@ -15,7 +15,7 @@ the division and remainder it left open are proved here), `char_of_nat`, and
 the `List` and ordered-map operations the generated Rust calls.
 
 Each function is quoted verbatim in a source block (checked by
-tests/correctness/run.sh) and transcribed over the host clauses below.
+tests/fixtures/small/quotes.py) and transcribed over the host clauses below.
 
 ## Trusted: host clauses (the `-- model:` definitions of this file)
 

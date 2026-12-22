@@ -15,7 +15,7 @@ primitives (`Map`, `Foldl`, `Filter`, `Any`, `All`, `Head`, `Last`, `HeadD`,
 `Nat.String`, `Int.String`.
 
 Method (as `Go.lean`): each function is quoted verbatim in a source block
-(tests/correctness/run.sh checks the quote against rt.go) and transcribed
+(tests/fixtures/small/quotes.py checks the quote against rt.go) and transcribed
 statement by statement. A Go slice is Lean's `List` (its elements in order), a
 `for i, x := range xs` loop is `goRange` below (a left fold over the elements
 with their indices), a loop that returns early is `goRangeRet`, and the

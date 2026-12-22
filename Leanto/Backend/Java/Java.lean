@@ -10,7 +10,7 @@ set_option linter.unusedSectionVars false
 # `Leanto/Backend/Java/Rt.java`: the arithmetic cores equal Lean's primitives (M4)
 
 Each method is transcribed line by line (its source quoted verbatim above its
-definition, checked by `tests/correctness/run.sh`) over the host model in
+definition, checked by `tests/fixtures/small/quotes.py`) over the host model in
 `Leanto/Backend/Java/HostJava.lean` (J1 to J7) and `HostTS.lean` (H3). The
 trusted part is those H-clauses. Lean's targets: `Nat.sub`, `Nat.div`, `Nat.mod`,
 `Int.ediv`, `Int.emod`, `UInt32`/`UInt8`/`UInt64` division and remainder,
