@@ -876,7 +876,7 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let prog : Prog := st.fns.toList.map fun f => (f.name, f.params, f.code)
   let cfg := TypeScript.cfgOf st
   let some js := toJS cfg prog |
-    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 (prog.map (·.1)) f ps e).isNone
+    let bad := prog.find? fun (f, ps, e) => (fnJS cfg 200 f ps e).isNone
     let badT := cfg.D.filter fun (_, d) => !okShape cfg.D d
     throwError "no Java for {bad.map (·.1)}; types {repr badT}"
   let mut types := #[]

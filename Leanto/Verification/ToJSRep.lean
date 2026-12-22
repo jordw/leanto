@@ -226,7 +226,7 @@ theorem first_ok [LangOK] {D : Types} {l : String} {d : TyDef} {t : Nat} {c : St
             cases h1 with
             | data a b c' =>
               simp only at hs
-              rw [a] at hs
+              rw [typeAt_eq, a] at hs
               simp only at hs
               exact nonnull a (by simpa using hs) (.data a b c')
             | nat => exact LangOK.nat_null _

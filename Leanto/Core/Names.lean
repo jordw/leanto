@@ -1,3 +1,4 @@
+import Lean.ToExpr
 /-!
 # Names, compared by number
 
@@ -8,8 +9,8 @@ long its proof took to check, and the whole grew with the square of the program.
 
 Here a name has a number, and the kernel compares numbers at once. `same`, `has` and `look` are
 `==`, `List.contains` and `List.lookup` by those numbers, equal to them (`same_eq`, `has_eq`,
-`look_eq`); compiled code runs the plain ones. `lookup_at` finds a function by its position, given
-once that the program's names differ.
+`look_eq`); compiled code runs the plain ones. `Tree` finds a name among many without passing the
+others. `lookup_at` finds a function by its position, given once that the program's names differ.
 -/
 namespace Leanto.Core.Names
 
@@ -67,6 +68,56 @@ def look {α : Type} (x : String) : List (String × α) → Option α
 theorem look_eq {α : Type} (x : String) : ∀ l : List (String × α), look x l = l.lookup x
   | [] => rfl
   | (y, a) :: l => by rw [look, List.lookup, same_eq, look_eq x l]; cases x == y <;> rfl
+
+/-! ## A search tree of names -/
+
+/-- Entries by name, in the order of the names' numbers. -/
+inductive Tree (α : Type) where
+  | leaf
+  | node (l : Tree α) (k : Nat) (x : String) (a : α) (r : Tree α)
+  deriving Lean.ToExpr
+
+namespace Tree
+variable {α : Type}
+
+/-- The entry whose name has the number `n`. -/
+def find (n : Nat) : Tree α → Option α
+  | .leaf => none
+  | .node l k _ a r => match Nat.beq n k with
+    | true => some a
+    | false => match Nat.blt n k with
+      | true => find n l
+      | false => find n r
+
+/-- `p` of each entry, and that its number is its name's. -/
+def All (p : String → α → Prop) : Tree α → Prop
+  | .leaf => True
+  | .node l k x a r => (key x = k ∧ p x a) ∧ All p l ∧ All p r
+
+/-- What a name finds is an entry of that name. -/
+theorem find_ok {p : String → α → Prop} {x : String} {a : α} : ∀ {t : Tree α}, t.All p → t.find (key x) = some a → p x a
+  | .leaf, _, h => by simp [find] at h
+  | .node l k y b r, ⟨⟨hk, hp⟩, hl, hr⟩, h => by
+    unfold find at h
+    split at h
+    · rename_i e
+      cases h
+      rw [key_inj (hk.trans (Nat.eq_of_beq_eq_true e).symm)] at hp; exact hp
+    · split at h
+      · exact find_ok hl h
+      · exact find_ok hr h
+
+/-- A list in order, as a tree of the least depth; `n` is at least its length. -/
+def ofSorted : Nat → List (Nat × String × α) → Tree α
+  | 0, _ => .leaf
+  | n + 1, l => match l.drop (l.length / 2) with
+    | [] => .leaf
+    | (k, x, a) :: r => .node (ofSorted n (l.take (l.length / 2))) k x a (ofSorted n r)
+
+def ofList (l : List (String × α)) : Tree α :=
+  ofSorted l.length ((l.map fun (x, a) => (key x, x, a)).mergeSort fun a b => a.1 ≤ b.1)
+
+end Tree
 
 /-! ## A program's functions, by position -/
 

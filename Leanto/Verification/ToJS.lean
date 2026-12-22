@@ -13,6 +13,10 @@ open Leanto.Verification Leanto.Core
 abbrev Sub := List (String × (JE × Ty))
 /-- Each function's parameter types and result type. -/
 abbrev Sigs := List (String × (List Ty × Ty))
+/-- `D.get l`, by the names' numbers: the kernel evaluates this for every value of a type. -/
+def typeAt (D : Types) (l : String) : Option TyDef := if Names.same l "Bool" then some boolDef else Names.look l D
+theorem typeAt_eq (D : Types) (l : String) : typeAt D l = D.get l := by
+  simp only [typeAt, Types.get, Names.same_eq, Names.look_eq, beq_iff_eq]
 
 structure Cfg where
   D : Types
@@ -20,6 +24,24 @@ structure Cfg where
   /-- The language has `c ? a : b` and `{ ...e, f: v }`; without them a choice is statements and a
   copy names every field. -/
   forms : Bool := true
+  /-- `S` and `D` again, to search: the kernel finds a name here without comparing it with every other. -/
+  sigT : Names.Tree (List Ty × Ty) := .ofList S
+  tyT : Names.Tree TyDef := .ofList D
+
+/-- The signature of `f`. -/
+def Cfg.sig (C : Cfg) (f : String) : Option (List Ty × Ty) := C.sigT.find (Names.key f)
+/-- `f` is a function of the program: no variable takes its name. -/
+def Cfg.isFn (C : Cfg) (f : String) : Bool := (C.sig f).isSome
+/-- `C.D.get l` (`TypesOK`). -/
+def Cfg.ty (C : Cfg) (l : String) : Option TyDef := if Names.same l "Bool" then some boolDef else C.tyT.find (Names.key l)
+/-- The search tree of the types holds the types. -/
+def Cfg.TypesOK (C : Cfg) : Prop := C.tyT.All fun l d => C.D.lookup l = some d
+theorem Cfg.ty_ok {C : Cfg} (h : C.TypesOK) {l d} (hl : C.ty l = some d) : C.D.get l = some d := by
+  unfold Cfg.ty at hl; unfold Types.get
+  rw [Names.same_eq] at hl
+  by_cases e : l = "Bool"
+  · simpa [e] using hl
+  · simp only [beq_iff_eq, e, ite_false] at hl ⊢; exact Names.Tree.find_ok h hl
 
 /-! ## Operations: argument types and result type -/
 
@@ -27,14 +49,14 @@ def boolTy : Ty := .data "Bool"
 def width (w : Nat) : Bool := w == 8 || w == 16 || w == 32 || w == 64
 /-- The element type of a list type. -/
 def elemOf (D : Types) (l : String) : Option Ty :=
-  match D.get l with
+  match typeAt D l with
   | some d => match d.ctors with
     | [_, (_, (_, t) :: _)] => if d = listDef t l then some t else none
     | _ => none
   | none => none
 def listOf (D : Types) (t : Ty) : Option Ty :=
   let l := "List<" ++ t.key ++ ">"
-  if D.get l = some (listDef t l) then some (.data l) else none
+  if typeAt D l = some (listDef t l) then some (.data l) else none
 
 def opTy (D : Types) (o : Op) (ts : List Ty) : Option Ty :=
   match o, ts with
@@ -203,13 +225,13 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
     | .var x => σ.lookup x
     | .lit v => litE v
     | .con l t es => do
-      let d ← C.D.get l
+      let d ← C.ty l
       let (c, fs) ← d.ctors[t]?
       let (js, ts) ← exs C n σ es
       if ts = fs.map (·.2) then some (if C.forms then conE σ l d t c (fs.map (·.1)) es js else buildE d.shape t c (fs.map (·.1)) js, .data l)
       else none
     | .field l i e => do
-      let d ← C.D.get l
+      let d ← C.ty l
       match d.ctors with
       | [(_, fs)] =>
         let (f, τ) ← fs[i]?
@@ -221,7 +243,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       let τ ← opTy C.D o ts
       some (mkPrim o js, τ)
     | .call f es => do
-      let (ps, r) ← Names.look f C.S
+      let (ps, r) ← C.sig f
       let (js, ts) ← exs C n σ es
       if ts = ps then some (.call f js, r) else none
     | .host f es => do
@@ -236,7 +258,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       let (j, t) ← ex C n σ a
       if j.isPath then ex C n ((x, (j, t)) :: σ) b else none
     | .case l s arms => do
-      let d ← C.D.get l
+      let d ← C.ty l
       let (j, t) ← ex C n σ s
       if t = .data l then
         match d.ctors, arms with
@@ -271,9 +293,13 @@ inductive K where
 
 def fin (k : K) (e : JE) : JS := match k with | .ret _ => .ret e | .asg x => .set x e
 
-/-- A name not in `u`, from `x`. -/
-def fresh (u : List String) (x : String) : String :=
-  if Names.has u x then ((List.range 1000).map fun i => x ++ Nat.repr (i + 2)).find? (!Names.has u ·) |>.getD x else x
+/-- `x` is in `u`, or `fns` has it: a function of the program. -/
+def taken (fns : String → Bool) (u : List String) (x : String) : Bool := Names.has u x || fns x
+theorem not_taken {fns u x} (h : ¬taken fns u x = true) : x ∉ u := by
+  simp only [taken, Names.has_eq, Bool.or_eq_true, not_or] at h; simpa using h.1
+/-- A name that is not taken, from `x`. -/
+def fresh (fns : String → Bool) (u : List String) (x : String) : String :=
+  if taken fns u x then ((List.range 1000).map fun i => x ++ Nat.repr (i + 2)).find? (!taken fns u ·) |>.getD x else x
 
 mutual
 /-- How big an expression is, to decide whether to write it on one line. -/
@@ -314,30 +340,30 @@ def mentions (p : String) : Nat → JE → Bool
 def isVar (p : String) : JE → Bool | .var x => p == x | _ => false
 /-- `p = e` for each, as if at once, and then the next turn of the loop: one still read by a later
 `e` is kept in a temporary until the end. -/
-def assigns (T : List (String × Ty)) (u : List String) (late : List (String × String)) : List (String × JE) → Option (List JS)
+def assigns (fns : String → Bool) (T : List (String × Ty)) (u : List String) (late : List (String × String)) : List (String × JE) → Option (List JS)
   | [] => some (late.map (fun p => .set p.1 (.var p.2)) ++ [.cont])
   | (p, e) :: r =>
-    if isVar p e then assigns T u late r
+    if isVar p e then assigns fns T u late r
     else if r.any fun q => mentions p 100 q.2 then
-      let t := fresh u (p ++ "_")
-      if Names.has u t then none else (assigns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
-    else (assigns T u late r).map (.set p e :: ·)
+      let t := fresh fns u (p ++ "_")
+      if taken fns u t then none else (assigns fns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
+    else (assigns fns T u late r).map (.set p e :: ·)
 
 /-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. -/
-def bindC (u : List String) (x : String) (r : Option (JE × Ty))
+def bindC (fns : String → Bool) (u : List String) (x : String) (r : Option (JE × Ty))
     (blk : List String → String → Option (List JS × Ty))
     (body : List String → JE → Ty → Option (List JS × Ty)) : Option (List JS × Ty) :=
   match r with
   | some (j, t) =>
     if j.isPath then body u j t
     else
-      let y := fresh u x
-      if Names.has u y then none else do
+      let y := fresh fns u x
+      if taken fns u y then none else do
         let (ss, t') ← body (y :: u) (.var y) t
         some (.const y t j :: ss, t')
   | none =>
-    let y := fresh u x
-    if Names.has u y then none else do
+    let y := fresh fns u x
+    if taken fns u y then none else do
       let (s, t) ← blk (y :: u) y
       let (ss, t') ← body (y :: u) (.var y) t
       some (.decl y t :: .block s :: ss, t')
@@ -356,10 +382,10 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
     let plain := (ex C n σ e).map fun (j, t) => ([fin k j], t)
     match e with
     | .let_ x a b =>
-      bindC u x (ex C n σ a) (fun u y => st C n (.asg y) u σ a) fun u j t => st C n k u ((x, (j, t)) :: σ) b
+      bindC C.isFn u x (ex C n σ a) (fun u y => st C n (.asg y) u σ a) fun u j t => st C n k u ((x, (j, t)) :: σ) b
     | .case l s arms =>
       if isShort (ex C n σ e) k (fun f => tailOf f n e) then plain else do
-      let d ← C.D.get l
+      let d ← C.ty l
       let go := fun (u : List String) (j : JE) (t : Ty) =>
         if t = .data l then
           match d.ctors, arms with
@@ -385,15 +411,15 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
       if d.shape = .bool then
         match ex C n σ s with
         | some (j, t) => go u j t
-        | none => bindC u "c" none (fun u y => st C n (.asg y) u σ s) go
-      else bindC u "m" (ex C n σ s) (fun u y => st C n (.asg y) u σ s) go
+        | none => bindC C.isFn u "c" none (fun u y => st C n (.asg y) u σ s) go
+      else bindC C.isFn u "m" (ex C n σ s) (fun u y => st C n (.asg y) u σ s) go
     | .call f es =>
       match k with
       | .ret (some (g, ps)) =>
         if f = g then do
-          let (pts, r) ← Names.look f C.S
+          let (pts, r) ← C.sig f
           let (js, ts) ← exs C n σ es
-          if ts = pts ∧ js.length = ps.length then (assigns (ps.zip pts) u [] (ps.zip js)).map (·, r) else none
+          if ts = pts ∧ js.length = ps.length then (assigns C.isFn (ps.zip pts) u [] (ps.zip js)).map (·, r) else none
         else plain
       | _ => plain
     | _ => plain
@@ -419,7 +445,7 @@ def okShape (D : Types) (d : TyDef) : Bool :=
   match d.shape, d.ctors with
   | .bool, cs => cs == boolDef.ctors
   | .opt, [(_, []), (_, [(_, t)])] => match t with
-    | .data l => match D.get l with
+    | .data l => match typeAt D l with
       | some d => !(d.shape == .opt || d.shape == .nul)
       | none => false
     | _ => true
@@ -430,22 +456,22 @@ def okShape (D : Types) (d : TyDef) : Bool :=
   | _, _ => false
 
 /-- A function: its parameters, each with the JavaScript name it gets, and its code. -/
-def fnJS (C : Cfg) (fuel : Nat) (names : List String) (f : String) (ps : List String) (e : E) : Option JFn := do
-  let (ts, r) ← Names.look f C.S
+def fnJS (C : Cfg) (fuel : Nat) (f : String) (ps : List String) (e : E) : Option JFn := do
+  let (ts, r) ← C.sig f
   let loop := tailOf f fuel e
   let σ : Sub := ps.zip ((ps.map JE.var).zip ts)
   if ps.length = ts.length ∧ ps.Nodup then
-    let (b, t) ← st C fuel (.ret (if loop then some (f, ps) else none)) (ps ++ names) σ e
+    let (b, t) ← st C fuel (.ret (if loop then some (f, ps) else none)) ps σ e
     if t = r then some ⟨ps, loop, b⟩ else none
   else none
 
-def fnsJS (C : Cfg) (fuel : Nat) (names : List String) : Prog → Option JProg
+def fnsJS (C : Cfg) (fuel : Nat) : Prog → Option JProg
   | [] => some []
   | (f, ps, e) :: P => do
-    let g ← fnJS C fuel names f ps e
-    some ((f, g) :: (← fnsJS C fuel names P))
+    let g ← fnJS C fuel f ps e
+    some ((f, g) :: (← fnsJS C fuel P))
 
 def toJS (C : Cfg) (P : Prog) : Option JProg :=
-  if C.D.all (fun (_, d) => okShape C.D d) then fnsJS C 200 (P.map (·.1)) P else none
+  if C.D.all (fun (_, d) => okShape C.D d) then fnsJS C 200 P else none
 
 end Leanto.Verification.ToJS

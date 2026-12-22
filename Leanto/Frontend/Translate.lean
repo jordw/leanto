@@ -1751,9 +1751,11 @@ partial def callsOf : E → List String
   | .case _ s arms => callsOf s ++ arms.flatMap fun (_, b) => callsOf b
   | .field _ _ s => callsOf s
   | _ => []
+/-- What each function calls. -/
+def callGraph (fns : Array Fn) : Std.HashMap String (List String) :=
+  .ofList (fns.toList.map fun f => (f.name, (callsOf f.code).eraseDups))
 /-- The functions that call each other with `fn`, in order, with `fn`. -/
-partial def groupOf (fns : Array Fn) : Fn → List Fn := fun fn =>
-  let graph : Std.HashMap String (List String) := .ofList (fns.toList.map fun f => (f.name, (callsOf f.code).eraseDups))
+partial def groupOf (graph : Std.HashMap String (List String)) (fns : Array Fn) : Fn → List Fn := fun fn =>
   let reach (f : String) : Std.HashSet String := Id.run do
     let mut seen : Std.HashSet String := {}
     let mut todo := graph.getD f []
@@ -1904,14 +1906,17 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   let mut c : PCtx := { o, P, fns := st.fns, thms := {}, found }
   let mut joint : Std.HashMap String (Name × List Fn × List Expr) := {}
   -- those that call each other wait for the last of them
+  let graph := callGraph st.fns
+  let groups : Std.HashMap String (List Fn) := .ofList (st.fns.toList.map fun fn => (fn.name, groupOf graph st.fns fn))
+  let seen ← IO.mkRef ({} : NameHashSet)
   let order := st.fns.toList.flatMap fun fn =>
-    let g := groupOf st.fns fn
+    let g := groups.getD fn.name [fn]
     if g.length == 1 then [fn] else if g.getLast?.map (·.name) == some fn.name then g else []
   for fn in order do
     -- the limit is for one function, not for the program
     let t0 ← IO.monoMsNow
     let ty ← instantiateMVars (← statement c fn)
-    let group := groupOf st.fns fn
+    let group := groups.getD fn.name [fn]
     if group.length > 1 && !joint.contains fn.name then
       let (pf, gty, μs) ← withCurrHeartbeats do together c group
       let n := base ++ .mkSimple s!"{fn.name}_together"
@@ -1929,10 +1934,8 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
       withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← mkForallFVars #[o] ty, value := ← mkLambdaFVars #[o] pf }
     smallLog s!"{fn.name}: checked in {(← IO.monoMsNow) - t1} ms"
     c := { c with thms := c.thms.insert fn.name (.inl (mkApp (mkConst n) o)) }
-    let axs ← collectAxioms n
-    if let some a := axs.find? (![``propext, ``Classical.choice, ``Quot.sound].contains ·) then
-      throwError "{n} depends on {a}"
-    if log then logInfo m!"proved {n}\n  {ty}\n  axioms: {axs.toList}"
+    if let some a ← Kernel.badAxiom seen n then throwError "{n} depends on {a}"
+    if log then logInfo m!"proved {n}\n  {ty}\n  axioms: {(← collectAxioms n).toList}"
 
 /-- `#small f`: translate `f` and prove the translation. -/
 elab "#small " id:ident : command => liftTermElabM do
