@@ -18,6 +18,9 @@ def keywords : List String :=
   ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally",
    "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"]
 
+def builtins : List String := ["int", "bool", "str", "tuple", "list", "dict", "float", "object", "type", "rt"]
+def ident' : R String := do match ← peek with | .word x => if keywords.contains x then fail "expected a name" else skip1; return x | _ => fail "expected a name"
+
 /-- `is None`, `in (…)`: a comparison too, which can't follow another. -/
 def more (self : Nat → R X) (p : Nat) (a : X) : R (Option X) := do
   if p > 4 then return none
@@ -49,7 +52,14 @@ def grammar : Grammar where
   more := more
   primary self := do
     match ← peek with
-    | .int n _ => skip1; return .int n
+    | .int n _ =>
+      -- `0 <= v <= n`, where nothing else can take a part of it
+      if let (.sym "<=", .word v, .sym "<=", .int m _) := (← peek 1, ← peek 2, ← peek 3, ← peek 4) then
+        let after ← peek 5
+        unless [.sym ")", .sym ",", .sym ":", .word "or", .word "and"].contains after && !keywords.contains v do fail "expected no other comparison"
+        for _ in [0:5] do skip1
+        return .bin "&&" (.bin "<=" (.int n) (.id v)) (.bin "<=" (.id v) (.int m))
+      skip1; return .int n
     | .str s => skip1; return .str s
     | .word "True" => skip1; return .id "True"
     | .word "False" => skip1; return .id "False"
@@ -60,8 +70,25 @@ def grammar : Grammar where
       let [e, c] := ps | fail "expected a value and its classes"
       let cs := match c with | .tup cs => cs | c => [c]
       let names := cs.filterMap X.path?
-      if names.length != cs.length then fail "expected classes"
+      -- (`True` is an instance of `int`: of the classes that Python has, only `type` is asked)
+      if names.isEmpty || names.length != cs.length || names.any builtins.contains then fail "expected classes"
       return .isA e names none
+    | .word "type" =>
+      skip1
+      let [e] ← parts (self 0) ")" | fail "expected a value"
+      eatWord "is"
+      let no ← isWord "not"
+      if no then skip1
+      let c ← self 12
+      let some c := c.path? | fail "expected a class"
+      return if no then .un "!" (.isA e [c] none) else .isA e [c] none
+    | .word "lambda" =>
+      skip1
+      let v ← ident' ; eat ":"
+      return .obj "lambda" [(v, ← self 0)]
+    | .word "rt" =>
+      skip1; eat "."
+      return .id ("rt." ++ (← anyName))
     | .word x => if keywords.contains x then fail "expected a value" else skip1; return .id x
     | .sym "(" =>
       -- `(a)` is `a`, and `(a,)` a tuple
@@ -79,10 +106,6 @@ def grammar : Grammar where
     match ← peek with
     | .sym "." => skip1; return some (.mem a (← anyName))
     | .sym "(" =>
-      -- what a function that was passed in returned, and the text of what is wrong with it if it is no such value (a last comma says nothing)
-      if a == .mem (.id "rt") "host_result" then
-        let e ← inside (do skip1; let e ← self 0; let t ← textTo [")"]; return [e, .str (if t.endsWith " ," then (t.dropEnd 2).toString else t)])
-        return some (.call a e)
       return some (.call a (← parts (self 0) ")"))
     | .sym "[" =>
       let l ← parts (do

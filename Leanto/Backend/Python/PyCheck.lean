@@ -1,5 +1,6 @@
 import Leanto.Backend.Check.Run
 import Leanto.Backend.Python.PyRead
+import Leanto.Backend.Python.PyTree
 /-!
 # Whether generated Python is the program it was written from
 
@@ -17,16 +18,7 @@ def ops : List (String × Op) :=
    ("char_of_nat", .charOfNat), ("arr_set", .arrSet), ("push", .arrPush), ("array", .arrOfList), ("list_of", .arrToList), ("reverse_onto", .listRevAppend)]
 
 /-- What checks a callback's result. (`rt.host_result` refuses the value of which this is true.) -/
-def hostDue (t : Ty) : String :=
-  let of (test what : String) : String := s!", lambda v : {test} , {repr what}"
-  match t with
-  | .nat => of "type ( v ) is not int or v < 0" "an int, not negative"
-  | .int => of "type ( v ) is not int" "an int"
-  | .str => of "rt . bad_str ( v )" "a str without half surrogate pairs"
-  | .char => of "rt . bad_char ( v )" "a character's number"
-  | .u w => of s!"type ( v ) is not int or not 0 <= v <= {2 ^ w - 1}" s!"an int of {w} bits, not negative"
-  | .data "Bool" => of "type ( v ) is not bool" "a bool"
-  | _ => ""
+def hostDue (t : Ty) : String := match Tree.badHost t with | some (q, what) => toString (repr (q, what)) | none => ""
 
 partial def value (ρ : Vals) (e : X) (want : Option Ty) : M Val := do
   if let some v ← logic (value ρ) e want then return v
@@ -87,10 +79,10 @@ partial def value (ρ : Vals) (e : X) (want : Option Ty) : M Val := do
       q ← either q (again t)
     return ⟨q, bool⟩
   | .call (.id "len") [a] => opCall (value ρ) .arrSize [a] want
-  | .call (.mem (.id "rt") "host_result") [e, .str got] => do
+  | .call (.id "rt.host_result") [e, .obj "lambda" [("v", q)], .str what] => do
     let .call f es := e | throw "rt.host_result of no call"
-    hostOf (value ρ) hostDue (← go f) es got
-  | .call (.mem (.id "rt") "reverse") [a] => do let a ← go a want; op .listRevAppend [a, ⟨← mk .null, a.ty⟩] a.ty
+    hostOf (value ρ) hostDue (← go f) es (toString (repr (q, what)))
+  | .call (.id "rt.reverse") [a] => do let a ← go a want; op .listRevAppend [a, ⟨← mk .null, a.ty⟩] a.ty
   | .call f es => do
     let some n := f.path? | hostOf (value ρ) hostDue (← go f) es
     if (ρ.lookup ((n.splitOn ".").headD "")).isSome then return ← hostOf (value ρ) hostDue (← go f) es
