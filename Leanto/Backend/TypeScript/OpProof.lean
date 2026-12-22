@@ -172,6 +172,7 @@ def okOp : Op → Bool
 structure Rt (M : Module) : Prop where
   rt : M.rt = rt
   free : ∀ g ∈ globals, find M.own g = none
+  noFile : ∀ g ∈ globals, M.files.lookup g = none
 /-- `rt` and the language's names are no variables. -/
 def Plain (ρ : Env) : Prop := ∀ x ∈ "rt" :: globals, ρ.lookup x = none
 

@@ -365,6 +365,11 @@ theorem more_eval {n} (H : More n) {M ρ r} (x y : X) (h : X.agrees x y = true) 
       case method a f => exact soon_bind e hr (fun hr => H.eval (X.agrees_refl a) rfl hr) fun v e => soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
       case rt f => exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => H.call e hr
       case own f => exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => H.call e hr
+      case other F f =>
+        refine soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => ?_
+        by_cases he : F.exports.contains f = true
+        · simp only [ite_eq_left he] at e ⊢; exact H.call e hr
+        · simp only [ite_eq_right he] at e; exact absurd e.symm hr
       all_goals exact soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e
     · rw [h1] at e; rw [h2]; dsimp only at e ⊢
       exact soon_bind e hr (fun hr => H.eval hc rfl hr) fun v e => soon_bind e hr (fun hr => H.evals h rfl hr) fun v e => soon_same e

@@ -55,7 +55,7 @@ elab "#file_proofs" : command => liftTermElabM do
 #file_proofs
 
 /-- What the file's `ifOrder` gives, called with the host's functions 0 and 1 and a bigint. -/
-theorem ts (p : Nat → Bool) (f : Nat → Nat) (a : Nat) : Calls ⟨file.file, rt, fns p f⟩ "ifOrder" [.fn 0, .fn 1, .big a] (.big (ifOrder p f a)) := by
+theorem ts (p : Nat → Bool) (f : Nat → Nat) (a : Nat) : Calls (file.file.at (fns p f)) "ifOrder" [.fn 0, .fn 1, .big a] (.big (ifOrder p f a)) := by
   letI : JHost := ⟨ty, fun _ _ _ => none⟩
   obtain ⟨u, ⟨w, hw, s⟩, run⟩ := Small.Fixtures.CallbacksOrder.ifOrder.typescript.file (oracle p f) p f a 0 (fun _ => rfl) 1 (fun _ => rfl) ty (fns p f)
     (holds _ p f _) [.fn 0, .fn 1, .big a]

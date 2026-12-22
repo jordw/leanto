@@ -95,13 +95,17 @@ theorem okCs_lookup {C R cs s b} (h : okCs C R cs = true) (hl : cs.lookup s = so
     · exact ih h.2 hl
 
 /-- `M` is the module that is written of the program `P`; `R`: the names that no variable has. `N`: the functions that this
-is said of, with their names there. They call no others. -/
+is said of, with their names there. They call no others. A function of another file, `g.m`, is one whose calls give there what
+they give in the program. -/
 structure Written [JHost] (N : List (String × String)) (P : JProg) (M : Module) (R : List String) : Prop extends Rt M where
   plain : ∀ x ∈ "rt" :: globals, x ∈ R
   hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, M.host k vs = some v ∧ Same w v
-  fns : ∀ {f n fn}, N.lookup f = some n → P.lookup f = some fn → ∃ g,
+  fns : ∀ {f n fn}, N.lookup f = some n → P.lookup f = some fn → (∃ g,
     n ∈ R ∧ path n = .id n ∧ (∀ x ∈ fn.params, x ∉ R) ∧ okSs ⟨N⟩ R fn.body = true ∧
-    find M.own n = some g ∧ (funcOf ⟨N⟩ (fun _ => some "") [] f fn).agrees g = true ∧ Func.ok M g = true
+    find M.own n = some g ∧ (funcOf ⟨N⟩ (fun _ => some "") [] f fn).agrees g = true ∧ Func.ok M g = true) ∨
+    ∃ g m F, path n = .mem (.id g) m ∧ g ∈ R ∧ g ≠ "rt" ∧ find M.own g = none ∧ M.files.lookup g = some F ∧ F.exports.contains m = true ∧
+      ∀ {ws vs w}, fn.params.length = ws.length → ToJS.Runs P fn ws w → SameAll ws vs →
+        ∃ v, Same w v ∧ Calls { M with own := F.own, files := F.files } m vs v
 
 variable {N : List (String × String)} {P : JProg} {M : Module} {R : List String} {C : Cx}
 theorem Written.isPlain [JHost] (W : Written N P M R) {σ} (h : Clean R σ) : Plain σ := fun x hx => h.none (W.plain x hx)
@@ -347,28 +351,39 @@ theorem sub_does {ρ σ s b o T Γ F last} (sel : SelX C P M ρ σ s b) (ok : ok
 /-! ## Runs -/
 
 theorem name_eq {f n} (h : N.lookup f = some n) : Cx.name ⟨N⟩ f = n := by simp only [Cx.name, Names.look_eq, h, Option.getD_some]
+/-- A call of what is named `n` gives `v`: of the module's function, or of another file's. -/
+def Reaches (M : Module) (R : List String) (n : String) (vs : List Val) (v : Val) : Prop :=
+  (path n = .id n ∧ n ∈ R ∧ (find M.own n).isSome = true ∧ Calls M n vs v) ∨
+  ∃ g m F, path n = .mem (.id g) m ∧ g ∈ R ∧ g ≠ "rt" ∧ find M.own g = none ∧ M.files.lookup g = some F ∧ F.exports.contains m = true ∧
+    Calls { M with own := F.own, files := F.files } m vs v
 /-- A call of a function that is written, from what its body does. -/
-theorem call_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSome = true) (hf : P.lookup f = some fn) (hl : fn.params.length = ws.length) (s : SameAll ws vs)
+theorem call_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSome = true) (hf : P.lookup f = some fn) (hl : fn.params.length = ws.length)
+    (hr : ToJS.Runs P fn ws w) (s : SameAll ws vs)
     (hb : ∀ T Γ, okSs ⟨N⟩ R fn.body = true → Clean R (fn.params.zip vs) →
       ∃ v, Same w v ∧ Runs M (fn.params.zip vs) (funcOf ⟨N⟩ T Γ f fn).body (.ret v)) :
-    ∃ v, Same w v ∧ Calls M (Cx.name ⟨N⟩ f) vs v := by
+    ∃ v, Same w v ∧ Reaches M R (Cx.name ⟨N⟩ f) vs v := by
   obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hn
-  obtain ⟨g, _, _, hps, ok, hg, ha, hok⟩ := W.fns hn hf
-  obtain ⟨v, s', h⟩ := hb _ _ ok (clean_params hps)
-  simp only [Func.agrees, Bool.and_eq_true, decide_eq_true_eq] at ha
-  have hp : fn.params = g.params := ha.1.2
   rw [name_eq hn]
-  exact ⟨v, s', calls hg (by rw [← s.length, ← hp]; exact hl) hok (hp ▸ h.agrees ha.2)⟩
+  rcases W.fns hn hf with ⟨g, hR, hp, hps, ok, hg, ha, hok⟩ | ⟨g, m, F, h1, h2, h3, h4, h5, h6, h7⟩
+  · obtain ⟨v, s', h⟩ := hb _ _ ok (clean_params hps)
+    simp only [Func.agrees, Bool.and_eq_true, decide_eq_true_eq] at ha
+    have hp' : fn.params = g.params := ha.1.2
+    exact ⟨v, s', .inl ⟨hp, hR, by rw [hg]; rfl, calls hg (by rw [← s.length, ← hp']; exact hl) hok (hp' ▸ h.agrees ha.2)⟩⟩
+  · obtain ⟨v, s', h⟩ := h7 hl hr s
+    exact ⟨v, s', .inr ⟨g, m, F, h1, h2, h3, h4, h5, h6, h⟩⟩
 
-theorem call_expr (W : Written N P M R) {C : Cx} (hN : C.names = N) {f fn es σ vs w v} (hn : (N.lookup f).isSome = true) (hf : P.lookup f = some fn) (K : Clean R σ) (hv : EvalsAll M σ (exprs C es) vs)
-    (s : Same w v) (hc : Calls M (Cx.name ⟨N⟩ f) vs v) : Expr1 C M σ (.call f es) w := by
-  obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hn
-  obtain ⟨g, hR, hp, _, _, hg, _⟩ := W.fns hn hf
-  rw [name_eq hn] at hc
-  have e : C.name f = n := by unfold Cx.name; rw [Names.look_eq, hN, hn]; rfl
-  exact .plain s (by
-    simp only [expr, e, hp]
-    exact ev_own (by simp only [callee, K.none hR, hg, Option.isSome_some, ite_true]) hv hc) (by simp only [expr, negate, e, hp]) (by simp only [named])
+theorem call_expr {C : Cx} (hN : C.names = N) {f es σ vs w v} (K : Clean R σ) (hv : EvalsAll M σ (exprs C es) vs)
+    (s : Same w v) (hc : Reaches M R (Cx.name ⟨N⟩ f) vs v) : Expr1 C M σ (.call f es) w := by
+  have e : Cx.name ⟨N⟩ f = C.name f := by unfold Cx.name; rw [hN]
+  rw [e] at hc
+  rcases hc with ⟨hp, hR, hg, hc⟩ | ⟨g, m, F, hp, hR, hrt, hg, hF, he, hc⟩
+  · exact .plain s (by
+      simp only [expr, hp]
+      exact ev_own (by simp only [callee, K.none hR, hg, ite_true]) hv hc) (by simp only [expr, negate, hp]) (by simp only [named])
+  · exact .plain s (by
+      simp only [expr, hp]
+      exact ev_other (by simp only [callee, K.none hR, hrt, hg, hF, Option.isSome_none, Bool.false_eq_true, ite_false]) hv he hc)
+      (by simp only [expr, negate, hp]) (by simp only [named])
 
 mutual
 theorem expr_same (W : Written N P M R) {C : Cx} (hN : C.names = N) {ρ e w} : JEv P ρ e w → okE C e = true → ∀ {σ}, SameF ρ σ → Clean R σ → Expr1 C M σ e w
@@ -485,17 +500,17 @@ theorem expr_same (W : Written N P M R) {C : Cx} (hN : C.names = N) {ρ e w} : J
   | .call (f := f) hs hf hl hp hb, ok, _, E, K => by
     simp only [okE, Bool.and_eq_true, Names.look_eq, hN] at ok
     obtain ⟨vs, s, hv⟩ := (exprs_same W hN hs ok.2 E K).1.all
-    obtain ⟨v, s', hc⟩ := call_same W ok.1 hf hl s fun T Γ okb K' => by
+    obtain ⟨v, s', hc⟩ := call_same W ok.1 hf hl (by unfold ToJS.Runs; simp only [hp, Bool.false_eq_true, ite_false]; exact hb) s fun T Γ okb K' => by
       obtain ⟨_, e, hr⟩ := stmts_same W (C := ⟨N⟩) rfl hb okb (same_params s) K' T Γ [] false holds_nil
       cases e with | ret s' => exact ⟨_, s', by simpa only [funcOf, hp, Bool.false_eq_true, ite_false] using hr.runs⟩
-    exact call_expr W hN ok.1 hf K hv s' hc
+    exact call_expr hN K hv s' hc
   | .callLoop (f := f) hs hf hl hp hb, ok, _, E, K => by
     simp only [okE, Bool.and_eq_true, Names.look_eq, hN] at ok
     obtain ⟨vs, s, hv⟩ := (exprs_same W hN hs ok.2 E K).1.all
-    obtain ⟨v, s', hc⟩ := call_same W ok.1 hf hl s fun T Γ okb K' => by
+    obtain ⟨v, s', hc⟩ := call_same W ok.1 hf hl (by unfold ToJS.Runs; simp only [hp, ite_true]; exact hb) s fun T Γ okb K' => by
       obtain ⟨v, s', h⟩ := loop_same W (C := ⟨N⟩) rfl hb okb (same_params s) K' T Γ
       exact ⟨v, s', by simpa only [funcOf, hp, ite_true] using h⟩
-    exact call_expr W hN ok.1 hf K hv s' hc
+    exact call_expr hN K hv s' hc
   | .host (f := f) (r := r) hf hs hw hr, ok, _, E, K => by
     simp only [okE, Bool.and_eq_true] at ok
     obtain ⟨vs, s, hv⟩ := (exprs_same W hN hs ok.2 E K).1.all
@@ -603,9 +618,9 @@ end
 /-! ## A module -/
 
 /-- A call of a function of the written module gives what the JavaScript tree gives. -/
-theorem calls_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSome = true) (hf : P.lookup f = some fn) (hl : fn.params.length = ws.length)
-    (h : ToJS.Runs P fn ws w) (s : SameAll ws vs) : ∃ v, Same w v ∧ Calls M (Cx.name ⟨N⟩ f) vs v :=
-  call_same W hn hf hl s fun T Γ ok K => by
+theorem calls_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSome = true) (hp : path (Cx.name ⟨N⟩ f) = .id (Cx.name ⟨N⟩ f)) (hf : P.lookup f = some fn) (hl : fn.params.length = ws.length)
+    (h : ToJS.Runs P fn ws w) (s : SameAll ws vs) : ∃ v, Same w v ∧ Calls M (Cx.name ⟨N⟩ f) vs v := by
+  obtain ⟨v, s, h⟩ := call_same W hn hf hl h s fun T Γ ok K => by
     unfold ToJS.Runs at h
     cases hp : fn.loop
     · simp only [hp, Bool.false_eq_true, ite_false] at h
@@ -614,14 +629,17 @@ theorem calls_same (W : Written N P M R) {f fn ws vs w} (hn : (N.lookup f).isSom
     · simp only [hp, ite_true] at h
       obtain ⟨v, s', h⟩ := loop_same W (C := ⟨N⟩) rfl h ok (same_params s) K T Γ
       exact ⟨v, s', by simpa only [funcOf, hp, ite_true] using h⟩
+  rcases h with ⟨_, _, _, h⟩ | ⟨_, _, _, h, _⟩
+  · exact ⟨v, s, h⟩
+  · rw [hp] at h; cases h
 
 /-- From Lean to TypeScript: what `f` gives in the core language, a call of it in the written module gives. -/
 theorem core_to_ts [Oracle] {C : ToJS.Cfg} {Q : Prog} (hT : C.TypesOK) (hh : ToJS.HostOK C.D) (hJ : ToJS.toJS C Q = some P) (W : Written N P M R)
-    {f n ps b ts r xs ws vs v} (hn : N.lookup f = some n) (hf : Q.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hr : RepL C.D ts xs ws)
+    {f n ps b ts r xs ws vs v} (hn : N.lookup f = some n) (hp : path n = .id n) (hf : Q.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hr : RepL C.D ts xs ws)
     (s : SameAll ws vs) (hv : Ev Q (ps.zip xs) b v) : ∃ w u, Rep C.D r v w ∧ Same w u ∧ Calls M n vs u := by
   have := ToJS.jsOK
   obtain ⟨fn, w, a, b, c, d⟩ := ToJS.toJS_ok hT hh hJ hf hS hr hv
-  obtain ⟨u, s, h⟩ := calls_same W (by rw [hn]; rfl) a b c s
+  obtain ⟨u, s, h⟩ := calls_same W (by rw [hn]; rfl) (by rw [name_eq hn]; exact hp) a b c s
   exact ⟨w, u, d, s, by rwa [name_eq hn] at h⟩
 
 end Leanto.Backend.TypeScript

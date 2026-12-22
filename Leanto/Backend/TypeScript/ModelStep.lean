@@ -82,11 +82,14 @@ theorem evf_spread {acc e fs new r} (h : Evals M ρ e (.obj new)) (h' : EvalsF M
 
 /-! ## Calls -/
 
-theorem ev_rt {f g es vs w} (hc : callee M ρ f = .rt g) (h : EvalsAll M ρ es vs) (h' : Calls { M with own := M.rt, rt := [] } g vs w) :
+theorem ev_rt {f g es vs w} (hc : callee M ρ f = .rt g) (h : EvalsAll M ρ es vs) (h' : Calls { M with own := M.rt, rt := [], files := [] } g vs w) :
     Evals M ρ (.call f es) w :=
   .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
 theorem ev_own {f g es vs w} (hc : callee M ρ f = .own g) (h : EvalsAll M ρ es vs) (h' : Calls M g vs w) : Evals M ρ (.call f es) w :=
   .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
+theorem ev_other {f F g es vs w} (hc : callee M ρ f = .other F g) (h : EvalsAll M ρ es vs) (he : F.exports.contains g = true)
+    (h' : Calls { M with own := F.own, files := F.files } g vs w) : Evals M ρ (.call f es) w :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc, he, ite_true]; exact gives_bind h h')
 theorem ev_global {f g es vs w} (hc : callee M ρ f = .global g) (h : EvalsAll M ρ es vs) (h' : (global g vs).Gives w) : Evals M ρ (.call f es) w :=
   .succ (h.mono fun _ h => by simp only [eval, hc]; exact gives_bind h h')
 theorem ev_static {f m g es vs w} (hc : callee M ρ f = .static m g) (h : EvalsAll M ρ es vs) (h' : (static m g vs).Gives w) :

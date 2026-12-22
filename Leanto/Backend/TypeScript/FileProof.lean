@@ -90,8 +90,14 @@ end
 
 /-! ## The check -/
 
+/-- The functions of a file as gen knows them: their names in the program and in the file. -/
+abbrev Names' := List (String × String)
+/-- A file as a module, given the host's functions. -/
+abbrev File.at (F : File) (h : Nat → List Val → Option Val) : Module := ⟨F.own, rt, h, F.files⟩
 /-- The names that no variable has. -/
-def reserved (own : List Func) : List String := "rt" :: globals ++ own.map (·.name)
+def reserved (F : File) : List String := "rt" :: globals ++ F.own.map (·.name) ++ F.files.map (·.1)
+/-- No function or file has a name that means something else. -/
+def File.free (F : File) : Bool := ("rt" :: globals).all fun g => (find F.own g).isNone && (F.files.lookup g).isNone
 /-- `n` is written as a name of the file's own, not `rt.f`. -/
 def isOwn (n : String) : Bool := match path n with | .id m => Names.same m n | _ => false
 theorem isOwn_eq {n} (h : isOwn n = true) : path n = .id n := by
@@ -102,23 +108,30 @@ theorem isOwn_eq {n} (h : isOwn n = true) : path n = .id n := by
 def findN (own : List Func) (n : String) : Option Func := List.find? (fun g => Names.same g.name n) own
 theorem findN_eq (own n) : findN own n = find own n := by
   unfold findN find; congr 1; funext g; rw [Names.same_eq]; rfl
-/-- A function of the program translates, and the translation is, under its name of `N`, the file's function; or it is none that
-this is said of. -/
-def fnWritten (C : ToJS.Cfg) (N : List (String × String)) (own : List Func) (R : List String) (p : String × List String × E) : Bool :=
+/-- A function of the program translates, and the translation is, under its name of `N`, the file's function; or the name is that
+of a function that another file exports, under the name that the program's function has there (`Ns`); or it is none that this is
+said of. -/
+def fnWritten (C : ToJS.Cfg) (N : Names') (Ns : List (String × Names')) (F : File) (R : List String) (p : String × List String × E) : Bool :=
   match ToJS.fnJS C 200 p.1 p.2.1 p.2.2, Names.look p.1 N with
   | none, _ => false
   | some _, none => true
-  | some fn, some n => match findN own n with
-    | some g => isOwn n && Names.has R n && fn.params.all (fun x => !Names.has R x) && okSs ⟨N⟩ R fn.body &&
-      (funcOf ⟨N⟩ (fun _ => some "") [] p.1 fn).agrees g && Func.ok ⟨own, rt, fun _ _ => none⟩ g
-    | none => false
+  | some fn, some n => match path n with
+    | .id _ => match findN F.own n with
+      | some g => isOwn n && Names.has R n && fn.params.all (fun x => !Names.has R x) && okSs ⟨N⟩ R fn.body &&
+        (funcOf ⟨N⟩ (fun _ => some "") [] p.1 fn).agrees g && Func.ok (F.at fun _ _ => none) g
+      | none => false
+    | .mem (.id g) m => match F.files.lookup g, Ns.lookup g with
+      | some F', some N' => Names.has R g && !Names.same g "rt" && (findN F.own g).isNone && F'.exports.contains m && isOwn m &&
+        (match Names.look p.1 N' with | some m' => Names.same m' m | none => false)
+      | _, _ => false
+    | _ => false
 /-- `fnWritten` of the first `k`. -/
-def writtenUpTo (C : ToJS.Cfg) (N : List (String × String)) (own : List Func) (R : List String) : Nat → Prog → Bool
+def writtenUpTo (C : ToJS.Cfg) (N : Names') (Ns : List (String × Names')) (F : File) (R : List String) : Nat → Prog → Bool
   | 0, _ => true
   | _, [] => true
-  | k + 1, p :: l => fnWritten C N own R p && writtenUpTo C N own R k l
-theorem written_upTo {C N own R} : ∀ {k : Nat} {l : Prog}, writtenUpTo C N own R k l = true →
-    (∀ p ∈ l.drop k, fnWritten C N own R p = true) → ∀ p ∈ l, fnWritten C N own R p = true
+  | k + 1, p :: l => fnWritten C N Ns F R p && writtenUpTo C N Ns F R k l
+theorem written_upTo {C N Ns F R} : ∀ {k : Nat} {l : Prog}, writtenUpTo C N Ns F R k l = true →
+    (∀ p ∈ l.drop k, fnWritten C N Ns F R p = true) → ∀ p ∈ l, fnWritten C N Ns F R p = true
   | 0, _, _, h => h
   | _ + 1, [], _, _ => nofun
   | k + 1, p :: l, hk, h => by
@@ -128,11 +141,11 @@ theorem written_upTo {C N own R} : ∀ {k : Nat} {l : Prog}, writtenUpTo C N own
     · exact hk.1
     · exact written_upTo hk.2 h q hq
 
-theorem written_nil {C N own R} : ∀ p ∈ ([] : Prog), fnWritten C N own R p = true := nofun
+theorem written_nil {C N Ns F R} : ∀ p ∈ ([] : Prog), fnWritten C N Ns F R p = true := nofun
 
 /-- So the whole program translates. -/
-theorem written_isSome {C N own R} {P : Prog} (hD : C.D.all (fun (_, d) => ToJS.okShape C.D d) = true)
-    (H : ∀ p ∈ P, fnWritten C N own R p = true) : (ToJS.toJS C P).isSome = true := by
+theorem written_isSome {C N Ns F R} {P : Prog} (hD : C.D.all (fun (_, d) => ToJS.okShape C.D d) = true)
+    (H : ∀ p ∈ P, fnWritten C N Ns F R p = true) : (ToJS.toJS C P).isSome = true := by
   refine ToJS.toJS_isSome_of hD ?_
   clear hD
   induction P with
@@ -157,34 +170,76 @@ theorem fnsJS_lookup {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C 200 
     · rename_i he; cases hl; have := eq_of_beq he; subst this; exact ⟨ps, e, .head _, hg⟩
     · obtain ⟨ps', e', hm, h⟩ := fnsJS_lookup hJ hl; exact ⟨ps', e', .tail _ hm, h⟩
 
-theorem written_of [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {N own} {h : Nat → List Val → Option Val} (hJ : ToJS.toJS C P = some JP)
-    (free : ("rt" :: globals).all (fun g => (find own g).isNone) = true) (H : ∀ p ∈ P, fnWritten C N own (reserved own) p = true)
-    (hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, h k vs = some v ∧ Same w v) :
-    Written N JP ⟨own, rt, h⟩ (reserved own) where
-  rt := rfl
-  free g hg := by simpa using List.all_eq_true.1 free g (.tail _ hg)
-  plain x hx := List.mem_append_left _ hx
-  hosts := hosts
-  fns {f n fn} hn hf := by
-    unfold ToJS.toJS at hJ; split at hJ
-    case isFalse => cases hJ
-    obtain ⟨ps, e, hm, he⟩ := fnsJS_lookup hJ hf
-    have := H _ hm
-    simp only [fnWritten, Names.look_eq, hn, he, findN_eq, Names.has_eq] at this
-    cases hg : find own n with
-    | none => rw [hg] at this; cases this
-    | some g =>
-      rw [hg] at this
-      refine ⟨g, ?_⟩
-      simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq, decide_eq_false_iff_not] at this
-      obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := this
-      exact ⟨h2, isOwn_eq h1, h3, h4, rfl, h5, h6⟩
+mutual
+/-- `F` is a file of the program: each function that `N` names is written there, or in a file that it imports, which is one too. -/
+inductive Linked (C : ToJS.Cfg) (P : Prog) : File → Names' → Prop where
+  | mk {own ex files N Ns} : (File.mk own ex files).free = true → (∀ p ∈ P, fnWritten C N Ns (.mk own ex files) (reserved (.mk own ex files)) p = true) →
+    LinkedAll C P files Ns → Linked C P (.mk own ex files) N
+inductive LinkedAll (C : ToJS.Cfg) (P : Prog) : List (String × File) → List (String × Names') → Prop where
+  | nil : LinkedAll C P [] []
+  | cons {g F N fs Ns} : Linked C P F N → LinkedAll C P fs Ns → LinkedAll C P ((g, F) :: fs) ((g, N) :: Ns)
+end
+
+mutual
+theorem written_of [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {N F} {h : Nat → List Val → Option Val} (hJ : ToJS.toJS C P = some JP)
+    (hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, h k vs = some v ∧ Same w v) (L : Linked C P F N) :
+    Written N JP (F.at h) (reserved F) := by
+  cases L with | @mk own ex files _ Ns free H Ls =>
+  have free g (hg : g ∈ "rt" :: globals) := List.all_eq_true.1 free g hg
+  simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at free
+  exact {
+    rt := rfl
+    free := fun g hg => (free g (.tail _ hg)).1
+    noFile := fun g hg => (free g (.tail _ hg)).2
+    plain := fun x hx => List.mem_append_left _ (List.mem_append_left _ hx)
+    hosts := hosts
+    fns := fun {f n fn} hn hf => by
+      have hJ' := hJ
+      unfold ToJS.toJS at hJ'; split at hJ'
+      case isFalse => cases hJ'
+      obtain ⟨ps, e, hm, he⟩ := fnsJS_lookup hJ' hf
+      have := H _ hm
+      simp only [fnWritten, Names.look_eq, hn, he, findN_eq, Names.has_eq, Names.same_eq] at this
+      split at this
+      · cases hg : find (File.mk own ex files).own n with
+        | none => rw [hg] at this; cases this
+        | some g =>
+          rw [hg] at this
+          simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq, decide_eq_false_iff_not] at this
+          obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := this
+          exact .inl ⟨g, h2, isOwn_eq h1, h3, h4, rfl, h5, h6⟩
+      · rename_i g m hp
+        split at this
+        · rename_i F' N' hF hN
+          simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_true_eq, beq_eq_false_iff_ne, Option.isNone_iff_eq_none] at this
+          obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := this
+          split at h6
+          · rename_i m' hm'
+            have e := eq_of_beq h6; subst e
+            have W := linked_at hJ hosts Ls hF hN
+            refine .inr ⟨g, m', F', hp, h1, h2, h3, hF, by simpa using h4, fun hl hr s => ?_⟩
+            obtain ⟨v, s, c⟩ := calls_same W (by rw [hm']; rfl) (by rw [name_eq hm']; exact isOwn_eq h5) hf hl hr s
+            exact ⟨v, s, by rwa [name_eq hm'] at c⟩
+          · cases h6
+        · cases this
+      · cases this }
+theorem linked_at [JHost] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {fs Ns} {h : Nat → List Val → Option Val} (hJ : ToJS.toJS C P = some JP)
+    (hosts : ∀ {k τ ws vs w}, JHost.host k τ ws = some w → SameAll ws vs → ∃ v, h k vs = some v ∧ Same w v) (L : LinkedAll C P fs Ns)
+    {g F N} (hF : fs.lookup g = some F) (hN : Ns.lookup g = some N) : Written N JP (F.at h) (reserved F) := by
+  cases L with
+  | nil => cases hF
+  | cons l Ls =>
+    simp only [List.lookup] at hF hN
+    split at hF
+    · rename_i e; rw [e] at hN; cases hF; cases hN; exact written_of hJ hosts l
+    · rename_i e; rw [e] at hN; exact linked_at hJ hosts Ls hF hN
+end
 
 /-- From Lean to the file: a call of its function `n` gives what `f` gives. -/
-theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {N own} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D h) (hJ : (ToJS.toJS C P).isSome = true)
-    (free : ("rt" :: globals).all (fun g => (find own g).isNone) = true) (H : ∀ p ∈ P, fnWritten C N own (reserved own) p = true)
-    {f n ps b ts r vs v} (hn : N.lookup f = some n) (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
-    ∀ us, HeldAll C.D ts vs us → ∃ u, Held C.D r v u ∧ Calls ⟨own, rt, h⟩ n us u := by
+theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {N F} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D h) (hJ : (ToJS.toJS C P).isSome = true)
+    (L : Linked C P F N)
+    {f n ps b ts r vs v} (hn : N.lookup f = some n) (ho : isOwn n = true) (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
+    ∀ us, HeldAll C.D ts vs us → ∃ u, Held C.D r v u ∧ Calls (F.at h) n us u := by
   intro us ⟨ws, hr, hs⟩
   classical
   obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.1 hJ
@@ -212,7 +267,7 @@ theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {N own} {h : Nat
       · obtain ⟨u', hu', _, w', hw', sw'⟩ := H us' s'
         rw [@Rep.unique J0 _ _ _ _ _ hw hw']; exact ⟨u', hu', sw'⟩
     exact ⟨e'.choose, dite_eq_left e', Rep.types (J := J0) (J' := J1) rfl (e'.choose_spec.1 ts r vs v ha hf hr he)⟩
-  obtain ⟨w, u, a, b, c⟩ := core_to_ts hT ok hJ (written_of hJ free H hosts) hn hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hs hv
+  obtain ⟨w, u, a, b, c⟩ := core_to_ts hT ok hJ (written_of hJ hosts L) hn (isOwn_eq ho) hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hs hv
   exact ⟨u, ⟨w, Rep.types (J := J1) (J' := J0) rfl a, b⟩, c⟩
 
 /-! ## What the host calls
@@ -221,10 +276,10 @@ An exported function that takes or gives lists is written twice more: as the hos
 (Leanto/Frontend/HostTwin.lean), and under its own name as a call of the twin. -/
 
 /-- `f` takes `k` arguments and is `return t(…)` of them. -/
-def isWrapper (own : List Func) (k : Nat) (f t : String) : Bool :=
-  match findN own f with
-  | some g => Nat.beq g.params.length k && !Names.has g.params t && (findN own t).isSome &&
-      S.sameL g.body [.ret (.call (.id t) (g.params.map .id))] && Func.ok ⟨own, rt, fun _ _ => none⟩ g
+def isWrapper (F : File) (k : Nat) (f t : String) : Bool :=
+  match findN F.own f with
+  | some g => Nat.beq g.params.length k && !Names.has g.params t && (findN F.own t).isSome &&
+      S.sameL g.body [.ret (.call (.id t) (g.params.map .id))] && Func.ok (F.at fun _ _ => none) g
   | none => false
 
 theorem zip_lookup : ∀ {ps : List String} {us : List Val}, distinct ps = true → ∀ p ∈ ps.zip us, (ps.zip us).lookup p.1 = some p.2
@@ -241,11 +296,11 @@ theorem evs_ids {M : Module} {ρ : Env} : ∀ {ps : List String} {us : List Val}
   | [], [], _, _ => evs_nil
   | x :: ps, u :: us, hl, h => evs_cons (ev_id (h (x, u) (.head _))) (evs_ids (by simpa using hl) fun p hp => h p (.tail _ hp))
 
-theorem wrapper_calls {own k f t h us u} (hw : isWrapper own k f t = true) (hk : us.length = k) (hc : Calls ⟨own, rt, h⟩ t us u) :
-    Calls ⟨own, rt, h⟩ f us u := by
+theorem wrapper_calls {F : File} {k f t h us u} (hw : isWrapper F k f t = true) (hk : us.length = k) (hc : Calls (F.at h) t us u) :
+    Calls (F.at h) f us u := by
   unfold isWrapper at hw
   simp only [findN_eq, Names.has_eq] at hw
-  cases hg : find own f with
+  cases hg : find F.own f with
   | none => rw [hg] at hw; cases hw
   | some g =>
     rw [hg] at hw
@@ -263,12 +318,12 @@ theorem wrapper_calls {own k f t h us u} (hw : isWrapper own k f t = true) (hk :
     simp only [callee, this]; rw [ite_eq_left h3]
 
 /-- `isWrapper` of each: how many arguments, the function, and what it calls. -/
-def wrappersOK (own : List Func) (ws : List (Nat × String × String)) : Bool := ws.all fun (k, f, t) => isWrapper own k f t
-theorem wrapper_at {own ws k f t} {i : Nat} (h : wrappersOK own ws = true) (hi : ws[i]? = some (k, f, t)) : isWrapper own k f t = true :=
+def wrappersOK (F : File) (ws : List (Nat × String × String)) : Bool := ws.all fun (k, f, t) => isWrapper F k f t
+theorem wrapper_at {F ws k f t} {i : Nat} (h : wrappersOK F ws = true) (hi : ws[i]? = some (k, f, t)) : isWrapper F k f t = true :=
   List.all_eq_true.1 h _ (List.mem_of_getElem? hi)
 /-- `text_ok` of the twin `n`, for the function `w` that calls it. -/
-theorem wrapped_ok [JHost] {D ts vs own h r v n w} (H : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls ⟨own, rt, h⟩ n us u)
-    (hw : isWrapper own ts.length w n = true) : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls ⟨own, rt, h⟩ w us u := fun us hu =>
+theorem wrapped_ok [JHost] {D ts vs} {F : File} {h r v n w} (H : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) n us u)
+    (hw : isWrapper F ts.length w n = true) : ∀ us, HeldAll D ts vs us → ∃ u, Held D r v u ∧ Calls (F.at h) w us u := fun us hu =>
   let ⟨u, a, b⟩ := H us hu
   ⟨u, a, wrapper_calls hw (by obtain ⟨_, r, s⟩ := hu; rw [← s.length, ← r.length.2, r.length.1]) b⟩
 

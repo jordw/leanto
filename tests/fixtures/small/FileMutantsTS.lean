@@ -20,7 +20,7 @@ elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
   -- (what the host calls is on a line of its own; its body starts after a line's end for `mutants`)
   let calls := (file.splitOn "\n").filter fun l => (l.splitOn "Host(").length > 1 && (l.splitOn "{ return ").length > 1
   let found := readFile file (cfgOf st) st roots
-  let R := reserved found.own
+  let R := reserved found.file
   -- Whether `text`, as the file's function that was `was`, is refused. Its own function decides most; what that lets
   -- through, and one in `few`, is put to the check of the whole file.
   let few := 50
@@ -29,9 +29,9 @@ elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
     if k % few == 0 then whole () else
       let alone := match readFunctions was, readFunctions text with
         | ([g], []), ([g'], []) =>
-          let own := found.own.map fun f => if f.name == g.name then g' else f
+          let F := File.mk (found.own.map fun f => if f.name == g.name then g' else f) found.file.exports []
           match st.fns.toList.find? (fun f => found.names.lookup f.name == some g.name) with
-          | some f => !fnWritten (cfgOf st) found.names own R (f.name, f.params, f.code)
+          | some f => !fnWritten (cfgOf st) found.names [] F R (f.name, f.params, f.code)
           | none => false
         | _, _ => false
       alone || whole ()

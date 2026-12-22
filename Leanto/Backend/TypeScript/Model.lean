@@ -151,11 +151,22 @@ def Env.set (ρ : Env) (x : String) (w : Val) : Env :=
 /-- The variables of a block end with it. -/
 def Env.pop (ρ ρ' : Env) : Env := ρ'.drop (ρ'.length - ρ.length)
 
-/-- A module: its functions, those of the module that it imports as `rt`, and what the host's functions return. -/
+/-- A file that another one imports: its functions, the names of those that it exports, and the files that it imports itself,
+by the names that it gives them. -/
+inductive File where
+  | mk (own : List Func) (exports : List String) (files : List (String × File))
+  deriving Inhabited
+def File.own : File → List Func | .mk o _ _ => o
+def File.exports : File → List String | .mk _ e _ => e
+def File.files : File → List (String × File) | .mk _ _ f => f
+
+/-- A module: its functions, those of the module that it imports as `rt`, what the host's functions return, and the other files
+that it imports, which have the same `rt`. -/
 structure Module where
   own : List Func
   rt : List Func := []
   host : Nat → List Val → Option Val := fun _ _ => Option.none
+  files : List (String × File) := []
 def find (fs : List Func) (f : String) : Option Func := List.find? (fun g => decide (g.name = f)) fs
 def globals : List String := ["BigInt", "Number", "Math", "String", "Array"]
 
@@ -253,10 +264,10 @@ def ownsC (ms : List String) (cs : List (List String × List S)) : Bool :=
   | (_, b) :: cs => ownsAll ms b && ownsC ms cs
 end
 
-/-- `g` declares each name once, and none that is `rt`, a function's or the language's; and it changes no array but its own. -/
+/-- `g` declares each name once, and none that is `rt`, a function's, a file's or the language's; and it changes no array but its own. -/
 def Func.ok (M : Module) (g : Func) : Bool :=
   let ms := changes g.body
-  distinct g.params && inScope (g.params ++ "rt" :: globals ++ M.own.map (·.name)) g.params g.body &&
+  distinct g.params && inScope (g.params ++ "rt" :: globals ++ M.own.map (·.name) ++ M.files.map (·.1)) g.params g.body &&
     (ms.isEmpty || !ms.any g.params.contains && ownsAll ms g.body)
 
 /-! ## Runs -/
@@ -279,9 +290,9 @@ def pickCase (u : List Nat) (cs : List (List String × List S)) (d : List S) : L
   | [] => (d, true)
   | (ns, b) :: cs => if ns.any fun n => decide (TSString.enc n.toList = u) then (b, false) else pickCase u cs d
 
-/-- What `f`, called, is: `g.f` of the language or of `rt`, a method, a function of the module, or one that a variable holds. -/
+/-- What `f`, called, is: `g.f` of the language, of `rt` or of another file, a method, a function of the module, or one that a variable holds. -/
 inductive Callee where
-  | rt (f : String) | static (m f : String) | method (e : X) (f : String) | own (f : String) | global (f : String) | host (k : Nat) | bad
+  | rt (f : String) | static (m f : String) | method (e : X) (f : String) | own (f : String) | global (f : String) | host (k : Nat) | other (F : File) (f : String) | bad
 def callee (M : Module) (ρ : Env) (f : X) : Callee :=
   match f with
   | .id f => match ρ.lookup f with
@@ -290,7 +301,9 @@ def callee (M : Module) (ρ : Env) (f : X) : Callee :=
     | none => if (find M.own f).isSome then .own f else .global f
   | .mem (.id g) f => match ρ.lookup g with
     | some _ => .method (.id g) f
-    | none => if g = "rt" then .rt f else if (find M.own g).isSome then .bad else .static g f
+    | none => if g = "rt" then .rt f else if (find M.own g).isSome then .bad else match M.files.lookup g with
+      | some F => .other F f
+      | none => .static g f
   | .mem e f => .method e f
   | _ => .bad
 
@@ -321,7 +334,8 @@ def eval (n : Nat) (M : Module) (ρ : Env) (e : X) : Res Val :=
     | .idx e i => (eval n M ρ e).bind fun v => (eval n M ρ i).bind fun w => element v w
     | .dots _ => .none
     | .call f es => match callee M ρ f with
-      | .rt f => (evals n M ρ es).bind fun vs => call n { M with own := M.rt, rt := [] } f vs
+      | .rt f => (evals n M ρ es).bind fun vs => call n { M with own := M.rt, rt := [], files := [] } f vs
+      | .other F f => (evals n M ρ es).bind fun vs => if F.exports.contains f then call n { M with own := F.own, files := F.files } f vs else .none
       | .own f => (evals n M ρ es).bind fun vs => call n M f vs
       | .global f => (evals n M ρ es).bind fun vs => global f vs
       | .static m f => (evals n M ρ es).bind fun vs => static m f vs

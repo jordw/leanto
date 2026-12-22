@@ -10,7 +10,7 @@ namespace Leanto.Backend.TypeScript
 open Correctness.Runtime
 
 /-- rt.ts as a module: it imports nothing. `h`: the host's functions, which it calls when it is given one. -/
-abbrev rtModule (h : Nat → List Val → Option Val) : Module := ⟨rt, [], h⟩
+abbrev rtModule (h : Nat → List Val → Option Val) : Module := ⟨rt, [], h, []⟩
 variable {h : Nat → List Val → Option Val}
 
 /-! ## Operators -/

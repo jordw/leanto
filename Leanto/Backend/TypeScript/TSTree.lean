@@ -11,9 +11,12 @@ namespace Leanto.Backend.TypeScript
 open Leanto.Frontend Leanto.Verification Leanto.Core
 attribute [local instance high] Names.dec
 
-/-- `rt.f`, or a function's own name. -/
+/-- A function's own name, or `g.f` for the function `f` of the file `g`. -/
 def path (f : String) : X :=
-  if f.toByteArray.data.toList.any (fun c => Nat.beq c.toNat 46) then match f.splitOn "." with | x :: fs => fs.foldl .mem (.id x) | [] => .id f else .id f
+  let l := f.toByteArray.data.toList.map (·.toNat)
+  let word (l : List Nat) := String.ofList (l.map Char.ofNat)
+  if l.any (Nat.beq · 46) && l.all (Nat.ble · 127) then .mem (.id (word (l.takeWhile fun c => !Nat.beq c 46))) (word ((l.dropWhile fun c => !Nat.beq c 46).drop 1))
+  else .id f
 
 /-- An operation at its arguments. -/
 def opX (o : Op) (as : List X) : X :=
