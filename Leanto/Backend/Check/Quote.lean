@@ -37,6 +37,7 @@ partial def X.quote : X → Expr
   | .isA e cs y => mkApp3 (mkConst ``X.isA) e.quote (toExpr cs) (toExpr y)
   | .cast t e => mkApp2 (mkConst ``X.cast) (toExpr t) e.quote
   | .isNull e => mkApp (mkConst ``X.isNull) e.quote
+  | .cls c => mkApp (mkConst ``X.cls) (mkStrLit c)
 partial def S.quote : S → Expr
   | .decl x t e => mkApp3 (mkConst ``S.decl) (toExpr x) (toExpr t) (opt xT (e.map X.quote))
   | .set x e => mkApp2 (mkConst ``S.set) (toExpr x) e.quote
@@ -54,5 +55,7 @@ partial def S.quote : S → Expr
   | .run e => mkApp (mkConst ``S.run) e.quote
 where body (b : List S) : Expr := list (mkConst ``S) (b.map S.quote)
 def Fun.quote (f : Fun) : Expr := mkApp3 (mkConst ``Fun.mk) (toExpr f.name) (toExpr f.params) (S.quote.body f.body)
+instance : ToExpr X := ⟨X.quote, xT⟩
+instance : ToExpr S := ⟨S.quote, mkConst ``S⟩
 instance : ToExpr Fun := ⟨Fun.quote, mkConst ``Fun⟩
 end Leanto.Backend.Check.Read

@@ -39,6 +39,8 @@ inductive X where
   | isA (e : X) (cls : List String) (y : Option String)
   | cast (ty : String) (e : X)
   | isNull (e : X)
+  /-- a class, as a value -/
+  | cls (c : String)
   deriving BEq, Repr, Inhabited
 inductive S where
   | decl (x ty : String) (e : Option X)
@@ -217,7 +219,7 @@ partial def between {α} (p : R α) (close : String) (acc : List α := []) : R (
 def parts {α} (p : R α) (close : String) : R (List α) := do
   let l ← inside (do skip1; between p close)
   -- (the last bracket may start a line)
-  modify fun s => { s with free := if s.toks[s.at_]!.first then s.at_ else s.free }
+  modify fun s => { s with free := if ((s.toks[s.at_]?.map (·.first)).getD true) then s.at_ else s.free }
   eat close
   return l
 /-- Everything up to the bracket that closes one that has been read, with a space between words. -/
@@ -241,6 +243,8 @@ structure Grammar where
   /-- An operator's name in the tree, and how tightly it binds; those of the levels in `once` can't follow each other. -/
   level : Word → Option (String × Nat)
   once : List Nat
+  /-- words that `more` reads as operators of those levels -/
+  onceToo : Word → Bool := fun _ => false
   /-- what comes before a value, and how tightly what follows it binds -/
   prefixes : Word → Option (String × Nat)
   /-- other forms that go on from a value; the number: how tightly what is due binds -/
@@ -252,7 +256,7 @@ structure Grammar where
 
 mutual
 partial def expr (G : Grammar) (p : Nat := 0) : R X := do
-  let a ← rest G p (← unary G)
+  let a ← rest G p (← unary G p)
   if p == 0 then G.choice (expr G ·) a else return a
 partial def rest (G : Grammar) (p : Nat) (a : X) : R X := do
   if let some a ← G.more (expr G ·) p a then return ← rest G p a
@@ -262,10 +266,14 @@ partial def rest (G : Grammar) (p : Nat) (a : X) : R X := do
   let b ← expr G (q + 1)
   if G.once.contains q then
     if let some (_, q') := G.level (← peek) then if q' == q then fail "expected no other comparison"
+    if G.onceToo (← peek) then fail "expected no other comparison"
   rest G p (.bin o a b)
-partial def unary (G : Grammar) : R X := do
+partial def unary (G : Grammar) (p : Nat) : R X := do
   match G.prefixes (← peek) with
-  | some (o, q) => skip1; return .un o (← expr G q)
+  | some (o, q) =>
+    -- (Python's `not` is no part of what binds tighter)
+    if q < p then fail "expected a value"
+    skip1; return .un o (← expr G q)
   | none => suffixes G (← G.primary (expr G ·))
 partial def suffixes (G : Grammar) (a : X) : R X := do
   match ← G.suffix (expr G ·) a with | some a => suffixes G a | none => return a

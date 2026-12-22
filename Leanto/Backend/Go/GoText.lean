@@ -24,8 +24,6 @@ inductive Part where
   | names (ns : List String)
   /-- anything else, which is code outside of a function -/
   | stray (line : String)
-/-- The name that `s` begins with. -/
-def nameOf (s : String) : String := String.ofList (s.toList.takeWhile fun c => c.isAlphanum || c == '_')
 /-- `a "p"`, or `"p"`. -/
 def importOf (l : String) : Part := match l.splitOn "\"" with
   | [a, p, ""] => if a.isEmpty then .import_ "" p else if a.endsWith " " && nameOf a ++ " " == a then .import_ (nameOf a) p else .stray l
@@ -60,38 +58,6 @@ partial def parts (text : String) : List Part :=
       else .stray l :: go ls
   go (text.splitOn "\n")
 
-/-! ## The packages of a program
-
-A file calls another package's function `f` as `alias.f`: that is one word here, the package's path, `.` and `f`. -/
-
-def named (path x : String) : String := if path.isEmpty then x else path ++ "." ++ x
-/-- `alias.x` as one word, if `alias` is a package's name. -/
-def join (aliases : List (String × String)) (prev : Word) : List Tok → List Tok
-  | a :: d :: b :: ts => match a.w, d.w, b.w with
-    | .word x, .sym ".", .word y => match if prev == .sym "." then none else aliases.lookup x with
-      | some p => { a with w := .word (named p y) } :: join aliases b.w ts
-      | none => a :: d :: join aliases d.w (b :: ts)
-    | _, _, _ => a :: join aliases a.w (d :: b :: ts)
-  | ts => ts
-termination_by ts => ts.length
-/-- The package `x` where `rename x` is another's: a function's names, and those of types. -/
-partial def renameX (g : String → String) : X → X
-  | .id x => .id (g x) | .un o e => .un o (renameX g e) | .bin o a b => .bin o (renameX g a) (renameX g b)
-  | .call f es => .call (renameX g f) (es.map (renameX g)) | .mem e f => .mem (renameX g e) f | .idx e i => .idx (renameX g e) (renameX g i)
-  | .dots e => .dots (renameX g e) | .obj c fs => .obj (g c) (fs.map fun (f, e) => (f, renameX g e))
-  | .isA e cs y => .isA (renameX g e) (cs.map g) y | .cast t e => .cast (g t) (renameX g e) | e => e
-partial def renameS (g : String → String) : S → S
-  | .decl x t e => .decl x t (e.map (renameX g)) | .set x e => .set x (renameX g e) | .setF x f e => .setF x f (renameX g e)
-  | .ret e => .ret (renameX g e) | .cont => .cont | .run e => .run (renameX g e)
-  | .block b => .block (b.map (renameS g)) | .loop b => .loop (b.map (renameS g))
-  | .ifS q a b => .ifS (renameX g q) (a.map (renameS g)) (b.map (renameS g))
-  | .switch e cs d => .switch (renameX g e) (cs.map fun (ls, y, b) => (ls.map (renameX g), y, b.map (renameS g))) (d.map (·.map (renameS g)))
-/-- The variables that statements declare. -/
-partial def declaredIn (ss : List S) : List String := ss.flatMap fun
-  | .decl x _ _ => [x] | .block b | .loop b => declaredIn b
-  | .ifS q a b => (match q with | .isA _ _ (some y) => [y] | _ => []) ++ declaredIn a ++ declaredIn b
-  | .switch _ cs d => cs.flatMap (fun (_, _, b) => declaredIn b) ++ declaredIn (d.getD []) | _ => []
-
 /-- What a file is, whose path is `path` (none: the file that is proved): its functions, the names that it declares, and what isn't as
 gen writes it. `runtime`: rt.go's package. -/
 structure FileOf where
@@ -111,10 +77,10 @@ def readFile (runtime path : String) (packages : List String) (text : String) : 
     | .function t => match read t with | .ok f => (f :: fs, no) | .error e => (fs, s!"{(t.splitOn "\n").headD ""}: {e}" :: no)
     | _ => (fs, no)
   let names := fns.map (·.name) ++ ps.flatMap fun | .names ns => ns | _ => []
-  let g (x : String) : String := if names.contains x then named path x else x
+  let g (x : String) : String := if names.contains x then pathed path x else x
   let taken := names ++ aliases.map (·.1)
   let (ok, no) := fns.partition fun f => !(f.params.map (·.1) ++ declaredIn f.body).any taken.contains
-  { fns := ok.map fun f => { f with name := named path f.name, body := f.body.map (renameS g) }, names := names.map (named path)
+  { fns := ok.map fun f => { f with name := pathed path f.name, body := f.body.map (mapS (renameX g)) }, names := names.map (pathed path)
     not := unread ++ no.map (·.name) ++ badImports ++ twice (imports.map (·.1)) ++ twice names ++ names.filter (reserved.contains ·) ++
       ps.filterMap fun | .stray l => some l | _ => none }
 
@@ -155,7 +121,7 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let mine := main.fns.map (·.name)
   let all := main.fns ++ theirs.flatMap (·.2.fns)
   let at_ := whereIs (all.map (·.name))
-  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) at_ named)
+  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) at_ pathed)
   let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
   let here := w.fns.filter fun (_, n) => mine.contains n
   let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
@@ -163,8 +129,8 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let units := units.map fun u => { u with vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
   -- a type that another file has goes by its path
   let types := w.types.map fun (l, d) => if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
-    match theirs.find? fun (p, f) => f.names.contains (named p d.base) with
-    | some (p, _) => (l, { d with base := named p d.base }) | none => (l, d)
+    match theirs.find? fun (p, f) => f.names.contains (pathed p d.base) with
+    | some (p, _) => (l, { d with base := pathed p d.base }) | none => (l, d)
   let w := { w with types, fns }
   let sp := spellingOf w js units
   let types := Table.of w.types; let sigs := Table.of w.sigs

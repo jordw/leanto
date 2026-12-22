@@ -8,7 +8,7 @@ namespace Leanto.Backend.Check.Read
 
 mutual
 def sameX : X → X → Bool
-  | .id x, .id y | .str x, .str y | .sym x, .sym y => x == y
+  | .id x, .id y | .str x, .str y | .sym x, .sym y | .cls x, .cls y => x == y
   | .int m s, .int n t => m == n && s == t
   | .chr m, .chr n => m == n
   | .un o a, .un p b | .kw o a, .kw p b | .cast o a, .cast p b => o == p && sameX a b
@@ -36,7 +36,7 @@ def sameO : Option X → Option X → Bool | none, none => true | some a, some b
 
 mutual
 theorem sameX_eq : ∀ {a b : X}, sameX a b = true → a = b
-  | .id _, b, h | .str _, b, h | .sym _, b, h | .int .., b, h | .chr _, b, h => by cases b <;> simp_all [sameX]
+  | .id _, b, h | .str _, b, h | .sym _, b, h | .cls _, b, h | .int .., b, h | .chr _, b, h => by cases b <;> simp_all [sameX]
   | .un _ a, b, h | .kw _ a, b, h | .cast _ a, b, h | .mem a _, b, h | .dots a, b, h | .isNull a, b, h | .isA a _ _, b, h => by
     cases b <;> simp only [sameX, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
     simp [sameX_eq (a := a) (by first | exact h | exact h.2), h]

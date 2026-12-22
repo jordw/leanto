@@ -1,5 +1,6 @@
 import Leanto.Backend.Host
 import Leanto.Backend.Check.Compare
+import Leanto.Backend.Check.Quote
 import Leanto.Backend.TypeScript.TSPrint
 /-!
 # From the text of a file to a theorem of each exported function
@@ -55,6 +56,46 @@ partial def Dep.units (P : Prog) (lean : List (Name × String)) (own : String �
     let mine := (pairUp P calls (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))).map (fun (f, n) => (f, name path n)) |>.filter (have_.contains ·.2)
     let theirs := subs.flatMap fun us => (us.head?.map (·.2.fns.list)).getD []
     (path, { own := places at_ have_, fns := .of (mine ++ theirs.filter fun (f, _) => (mine.lookup f).isNone), used }) :: subs.flatten
+
+/-! A file calls another file's function `f` as `alias.f`: that is one word here, the file's path, `.` and `f`. -/
+
+open Check.Read (X S Tok Word)
+/-- The name that `s` begins with. -/
+def nameOf (s : String) : String := String.ofList (s.toList.takeWhile fun c => c.isAlphanum || c == '_')
+def pathed (path x : String) : String := if path.isEmpty then x else path ++ "." ++ x
+/-- `alias.x` as one word, if `alias` is a file's name. -/
+def join (aliases : List (String × String)) (prev : Word) : List Tok → List Tok
+  | a :: d :: b :: ts => match a.w, d.w, b.w with
+    | .word x, .sym ".", .word y => match if prev == .sym "." then none else aliases.lookup x with
+      | some p => { a with w := .word (pathed p y) } :: join aliases b.w ts
+      | none => a :: d :: join aliases d.w (b :: ts)
+    | _, _, _ => a :: join aliases a.w (d :: b :: ts)
+  | ts => ts
+termination_by ts => ts.length
+/-- `f` of every part of an expression, the inner ones first. -/
+partial def mapX (f : X → X) (e : X) : X :=
+  let m := mapX f
+  f <| match e with
+  | .un o e => .un o (m e) | .bin o a b => .bin o (m a) (m b) | .cond q a b => .cond (m q) (m a) (m b)
+  | .call f es => .call (m f) (es.map m) | .mem e f => .mem (m e) f | .idx e i => .idx (m e) (m i) | .slice e i j => .slice (m e) (m i) (m j)
+  | .tup es => .tup (es.map m) | .arr es => .arr (es.map m) | .dots e => .dots (m e) | .kw f e => .kw f (m e) | .new c es => .new c (es.map m)
+  | .obj c fs => .obj c (fs.map fun (f, e) => (f, m e)) | .isA e cs y => .isA (m e) cs y | .cast t e => .cast t (m e) | .isNull e => .isNull (m e)
+  | .id _ | .int .. | .chr _ | .str _ | .sym _ | .cls _ => e
+/-- `g` of the names of functions and types. -/
+def renameX (g : String → String) : X → X := mapX fun
+  | .id x => .id (g x) | .new c es => .new (g c) es | .obj c fs => .obj (g c) fs | .isA e cs y => .isA e (cs.map g) y | .cast t e => .cast (g t) e | .cls c => .cls (g c) | e => e
+/-- `f` of every expression. -/
+partial def mapS (f : X → X) : S → S
+  | .decl x t e => .decl x t (e.map f) | .set x e => .set x (f e) | .setF x g e => .setF x g (f e)
+  | .ret e => .ret (f e) | .cont => .cont | .run e => .run (f e)
+  | .block b => .block (b.map (mapS f)) | .loop b => .loop (b.map (mapS f))
+  | .ifS q a b => .ifS (f q) (a.map (mapS f)) (b.map (mapS f))
+  | .switch e cs d => .switch (f e) (cs.map fun (ls, y, b) => (ls.map f, y, b.map (mapS f))) (d.map (·.map (mapS f)))
+/-- The variables that statements declare, or give a value. -/
+partial def declaredIn (ss : List S) : List String := ss.flatMap fun
+  | .decl x _ _ | .set x _ => [x] | .block b | .loop b => declaredIn b
+  | .ifS q a b => (match q with | .isA _ _ (some y) => [y] | _ => []) ++ declaredIn a ++ declaredIn b
+  | .switch _ cs d => cs.flatMap (fun (_, y, b) => y.toList ++ declaredIn b) ++ declaredIn (d.getD []) | _ => []
 
 /-! ## The program that it is compared with -/
 
@@ -137,6 +178,9 @@ structure Terms where
   /-- the wrappers: the other function, the name that the host calls, and what `areWrappers` has of one: that, and its parts -/
   calls : List (String × String × Expr × Array Expr)
   callsT : Expr
+  /-- what `areWrappers` is given before the functions, from `known` and `W`; and what else `wrapped` asks, by name -/
+  callsWith : Array Expr → Expr → Array Expr := fun _ _ => #[]
+  callsAsk : List Name := []
   /-- what else `textOk` asks about the file, by the names that it has there; from `known` and that the names are right -/
   facts : Array Expr → Expr → List (Name × Expr)
 
@@ -178,10 +222,10 @@ def proveWritten (base kb rb : Name) (C A U : Expr) : MetaM Unit := do
     Kernel.addThm { name := kb ++ `hasJS, levelParams := [], type := tJ, value := mkApp2 lem (mkConst (kb ++ `shapes)) (mkConst (rb ++ `file_written)) }
 
 /-- The exported functions, by the names under which they are called (`pub`), with no theorem in `thms`: each needs its own, or its
-twin's where it is the twin that is called. -/
-def missing (code : Name) (fns : List (String × String)) (st : St) (pub : List (String × String)) (thms : List Name) : List String :=
+twin's where it is the twin that is called. `calls`: those that only call another, which has the function's theorem. -/
+def missing (code : Name) (fns : List (String × String)) (st : St) (pub : List (String × String)) (thms : List Name) (calls : List (String × String) := []) : List String :=
   pub.filterMap fun (f, p) =>
-    let called := if fns.lookup f == some p then some f else st.twins.lookup f
+    let called := if fns.lookup f == some p || calls.any (fun (q, n) => q == p && fns.lookup f == some n) then some f else st.twins.lookup f
     let proved := called.any fun g => st.plain.toList.any fun (l, n) => n == g && thms.contains (l ++ code ++ `file)
     if proved then none else some s!"{p}, which has no theorem"
 
@@ -217,14 +261,15 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   -- the wrappers, all in one: what the names are is worked out once
   let (are, first, others, ok) := L.wrapped
   let calls := T.calls.map (·.2.2.1)
+  let pre := T.callsWith (known.map (·.2)) W
   let mut wraps := []
   if !calls.isEmpty then
-    let mut pf ← thm `wrappers_ok (isTrue (mkApp2 (mkConst are) F (listE T.callsT calls))) refl
+    let mut pf ← thm `wrappers_ok (isTrue (mkAppN (mkConst are) (pre ++ #[F, listE T.callsT calls]))) refl
     let mut rest := calls
     for (n, p, _, x) in T.calls do
       let tl := listE T.callsT (rest.drop 1)
-      wraps := (n, p, mkAppN (mkConst first) (#[F] ++ x ++ #[tl, pf])) :: wraps
-      pf := mkAppN (mkConst others) #[F, rest.head!, tl, pf]
+      wraps := (n, p, mkAppN (mkConst first) (pre ++ #[F] ++ x ++ #[tl, pf])) :: wraps
+      pf := mkAppN (mkConst others) (pre ++ #[F, rest.head!, tl, pf])
       rest := rest.drop 1
   let vals := mkApp (mkConst ``List [0]) (mkConst L.val)
   let S := mkApp (mkConst L.holds) W
@@ -245,6 +290,6 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
         (`hf, x.hf), (`hS, x.hS), (`hg, hg), (`hsig, hsig), (`hv, x.hv)])
       -- of a twin it is said under the name that the host calls
       let some (_, p, hw) := wrappers.find? (·.1 == n) | return some pf
-      return some (← named ok [(`J0, held x.types), (`D, D), (`W, W), (`fns, F), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`t, mkStrLit n), (`hw, hw), (`H, pf)])
+      return some (← named ok <| (file ++ shared ++ [(`hW, hW)]).filter (T.callsAsk.contains ·.1) ++ [(`J0, held x.types), (`D, D), (`W, W), (`fns, F), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`t, mkStrLit n), (`hw, hw), (`H, pf)])
 
 end Leanto.Backend.Text

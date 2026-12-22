@@ -315,7 +315,7 @@ mutual
 /-- Whether `e` mentions the variable `x`. -/
 def uses (x : String) : X → Bool
   | .id y => y == x
-  | .int .. | .chr _ | .str _ | .sym _ => false
+  | .int .. | .chr _ | .str _ | .sym _ | .cls _ => false
   | .un _ e | .mem e _ | .cast _ e | .isNull e | .dots e | .kw _ e | .isA e _ _ => uses x e
   | .bin _ a b | .idx a b => uses x a || uses x b
   | .cond a b c | .slice a b c => uses x a || uses x b || uses x c

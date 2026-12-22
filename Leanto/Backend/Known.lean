@@ -23,6 +23,8 @@ structure Cx (β : Type) where
   fns : Table String
   field : String → String
   variant : String → String
+  /-- the name of a constructor of a type whose constructors hold nothing -/
+  word : String → String := id
   /-- `x`, or `x2`, …: one that isn't in the list -/
   free : List String → String → String
   /-- the variables: in the tree, in the language, and their types -/
