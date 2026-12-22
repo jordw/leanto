@@ -157,7 +157,8 @@ partial def words (L : Lang) (acc : Array Tok) (space first : Bool) (col : Nat) 
           if c == '0' && num.length > 1 then throw "a number that starts with 0"
           pure (num.foldl (fun n d => if d == '_' then n else n * 10 + (d.toNat - 48)) 0, String.ofList (ds.drop num.length))
       unless sfx == "" || L.suffixes.contains sfx do throw s!"a number that ends with {sfx}"
-      if (all.drop ds.length).head? == some '.' && ((all.drop (ds.length + 1)).head?.any Char.isDigit) then throw "a number with a point"
+      -- (`5.` is a number too, but in Ruby)
+      if (all.drop ds.length).head? == some '.' && (!L.ruby || (all.drop (ds.length + 1)).head?.any Char.isDigit) then throw "a number with a point"
       return ← put (.int n sfx) ds.length
     if inWord c then
       let w := all.takeWhile inWord
