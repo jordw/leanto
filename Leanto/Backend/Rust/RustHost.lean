@@ -1,9 +1,9 @@
 import Leanto.Backend.Rust.RustFile
+import Leanto.Backend.Host
 /-!
-# What the host's functions are taken for
+# What a call of a function in a file gives
 
-`Held`: how Rust holds a value of Lean. `HostFns`: the functions that the host passes in give what the theorem takes them to
-give. `text_ok` is what then holds of a file: a call of a function in it gives what the Lean function gives.
+`text_ok`: what the Lean function gives, where the host's functions are what the theorem takes them for (Host.lean).
 -/
 namespace Leanto.Backend.Rust.Tree
 open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
@@ -11,10 +11,6 @@ open Leanto.Backend.Go (Data Kind)
 open Leanto.Backend.Tree
 open Model
 attribute [local instance] rustLang
-
-/-- `u` is how Rust holds the core value `v` of type `τ`. -/
-def Held [JHost] (D : Types) (W : Tree.W) (τ : Ty) (v : V) (u : Val) : Prop := ∃ w, Rep D τ v w ∧ Same W τ w u
-def HeldAll [JHost] (D : Types) (W : Tree.W) (ts : List Ty) (vs : List V) (us : List Val) : Prop := ∃ ws, RepL D ts vs ws ∧ SameL W ts ws us
 
 mutual
 /-- No function, and none inside. -/
@@ -128,64 +124,21 @@ theorem Same.unique {W : Tree.W} (hW : W.ok = true) {t w w' u} (h : Same W t w u
     simp only [isDataL, Bool.and_eq_true] at hu
     rw [ih1 _ h1' hu.1, ih2 _ h2' hu.2]
 
-/-- The host's functions are what the theorem takes them for: where the oracle's `k` answers, Rust can hold the arguments, and
-`h k`, given them, returns the answer. (Of the types that `k` takes: see `HostOK`.) -/
-def HostFns [JHost] [Oracle] (D : Types) (W : Tree.W) (h : Nat → List Val → Option Val) : Prop :=
-  ∀ (k : Nat) (ts : List Ty) (r : Ty) (vs : List V) (v : V) (ws : List J), (JHost.ty k).apply ts = some r → r.isFn = false → RepL D ts vs ws → Oracle.ext k vs = some v →
-    (∃ us, SameL W ts ws us) ∧ ∀ us, SameL W ts ws us → ∃ u, h k us = some u ∧ isData u = true ∧ Held D W r v u
-/-- With no host functions there is nothing to ask. -/
-theorem HostFns.none [JHost] (D : Types) (W h) : @HostFns _ ⟨fun _ _ => Option.none⟩ D W h := by
-  intro _ _ _ _ _ _ _ _ _ e; cases e
-theorem uncurry_apply : ∀ {t : Ty} {ts r}, t.apply ts = some r → r.isFn = false → t.uncurry = (ts, r)
-  | t, [], r, h, hr => by
-    simp only [Ty.apply, Option.some.injEq] at h; subst h
-    cases t <;> first | rfl | cases hr
-  | .fn a r', b :: ts, r, h, hr => by
-    simp only [Ty.apply] at h; split at h
-    · rename_i e; subst e; simp only [Ty.uncurry, uncurry_apply h hr]
-    · cases h
-  | .nat, _ :: _, _, h, _ | .int, _ :: _, _, h, _ | .str, _ :: _, _, h, _ | .char, _ :: _, _, h, _ | .u _, _ :: _, _, h, _ | .arr _, _ :: _, _, h, _ | .data _, _ :: _, _, h, _ => by cases h
+/-- How Rust holds values, where names are as `W` says. -/
+def holds (W : Tree.W) : Holds Val := ⟨Same W, SameL W, isData⟩
 
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_rs`, where nothing
 is left of the proved tree. -/
-theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D W h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : fns.find? (·.name == "Some") = none) (H : ∀ p ∈ P, fnWritten C cx files fns p = true)
+theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : fns.find? (·.name == "Some") = none)
+    (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
-    ∀ us, HeldAll C.D W ts vs us → ∃ u, Held C.D W r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by
+    ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by
   intro us ⟨ws, hr, hs⟩
-  classical
   obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.1 hJ
-  -- `w` is what the host's `k` returns at `ws`, for the oracle and for Rust
-  let Ans (k : Nat) (τ : Ty) (ws : List J) (w : J) : Prop :=
-    (∀ ts r vs v, (J0.ty k).apply ts = some r → r.isFn = false → RepL C.D ts vs ws → Oracle.ext k vs = some v → Rep C.D r v w) ∧
-    ∀ us, SameL W τ.uncurry.1 ws us → ∃ u, h k us = some u ∧ Same W τ.uncurry.2 w u
-  letI J1 : JHost := ⟨J0.ty, fun k τ ws => if e : ∃ w, Ans k τ ws w then some e.choose else none⟩
-  have hosts : HostOk W ⟨fns, h⟩ := by
-    intro k τ ws w vs e s
-    change (if e : ∃ w, Ans k τ ws w then some e.choose else none) = some w at e
-    split at e
-    · rename_i e'; cases e; exact e'.choose_spec.2 vs s
-    · cases e
-  have ok : ToJS.HostOK C.D := by
-    intro k ts r vs ws v ha hf hr he
-    have hr := RepL.types (J := J1) (J' := J0) rfl hr
-    obtain ⟨⟨us, s⟩, H⟩ := hh k ts r vs v ws ha hf hr he
-    obtain ⟨u, hu, hd, w, hw, sw⟩ := H us s
-    have un : (J0.ty k).uncurry = (ts, r) := uncurry_apply ha hf
-    have e' : ∃ w, Ans k (J0.ty k) ws w := by
-      refine ⟨w, fun ts' r' vs' v' ha' hf' hr' he' => ?_, fun us' s' => ?_⟩
-      · have e := un.symm.trans (uncurry_apply ha' hf'); cases e
-        obtain ⟨u', hu', _, w', hw', sw'⟩ := (hh k ts r vs' v' ws ha' hf' hr' he').2 us s
-        rw [hu] at hu'; cases hu'
-        rw [sw.unique hW sw' hd]; exact hw'
-      · have s' : SameL W (J0.ty k).uncurry.1 ws us' := s'
-        rw [un] at s'
-        show ∃ u, h k us' = some u ∧ Same W (J0.ty k).uncurry.2 w u
-        rw [un]
-        obtain ⟨u', hu', _, w', hw', sw'⟩ := H us' s'
-        rw [@Rep.unique _ J0 _ _ _ _ _ hw hw']; exact ⟨u', hu', sw'⟩
-    exact ⟨e'.choose, dite_eq_left e', Rep.types (J := J0) (J' := J1) rfl (e'.choose_spec.1 ts r vs v ha hf hr he)⟩
-  obtain ⟨w, u, a, b, d⟩ := core_to_rs hT ok hJ (file_of hB hJ hN H) hosts hM hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hg hsig hs hv
+  obtain ⟨host, hosted, ok⟩ := hosts (S := holds W) (fun a b d => Same.unique hW a b d) hh
+  letI J1 : JHost := ⟨J0.ty, host⟩
+  obtain ⟨w, u, a, b, d⟩ := core_to_rs (M := ⟨fns, h⟩) hT ok hJ (file_of hB hJ hN H) hosted hM hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hg hsig hs hv
   exact ⟨u, ⟨w, Rep.types (J := J1) (J' := J0) rfl a, b⟩, d⟩
 
 /-! ## What the host calls
@@ -221,12 +174,9 @@ def areWrappers (fns : List Read.Fn) : List (String × String × List Ty × Ty) 
 theorem areWrappers.head {fns f t ts r l} (h : areWrappers fns ((f, t, ts, r) :: l) = true) : isWrapper fns ts r f t = true := (Bool.and_eq_true _ _ ▸ h : _ ∧ _).1
 theorem areWrappers.tail {fns x l} (h : areWrappers fns (x :: l) = true) : areWrappers fns l = true := by
   obtain ⟨f, t, ts, r⟩ := x; exact (Bool.and_eq_true _ _ ▸ h : _ ∧ _).2
-theorem lookup_of_look {α} {l : List (String × α)} {f a} (h : Names.look f l = some a) : l.lookup f = some a := by rwa [Names.look_eq] at h
 
 section
-variable [JHost] {W : Tree.W} {M : Module} {σ : Model.Env}
-omit [JHost] in
-theorem same_names {a b : String} (h : Names.same a b = true) : a = b := by rw [Names.same_eq] at h; exact eq_of_beq h
+variable [J0 : JHost] {W : Tree.W} {M : Module} {σ : Model.Env}
 omit [JHost] in
 theorem passed_ev {e : RE} {x a} (h : passed e = some (x, a)) {v} (hv : σ.lookup x = some v) (ha : a = true → ∃ xs, v = .arr xs) : Evals M σ e v := by
   induction e using passed.induct generalizing x a with
@@ -284,8 +234,8 @@ theorem passedAll_length : ∀ {ps : List String} {ts es}, passedAll ps ts es = 
   | [], _ :: _, _, h | [], [], _ :: _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by simp [passedAll] at h
 /-- What the twin `t` gives, `f` gives. -/
 theorem wrapped_ok {D : Types} {fns : List Read.Fn} {h : Nat → List Val → Option Val} {ts r vs v f t} (hw : isWrapper fns ts r f t = true)
-    (H : ∀ us, HeldAll D W ts vs us → ∃ u, Held D W r v u ∧ Gives (Model.call · ⟨fns, h⟩ t us) u) :
-    ∀ us, HeldAll D W ts vs us → ∃ u, Held D W r v u ∧ Gives (Model.call · ⟨fns, h⟩ f us) u := by
+    (H : ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ t us) u) :
+    ∀ us, AreHeld D (holds W) ts vs us → ∃ u, IsHeld D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ f us) u := by
   intro us hu
   obtain ⟨u, hv, hc⟩ := H us hu
   obtain ⟨ws, _, hs⟩ := hu

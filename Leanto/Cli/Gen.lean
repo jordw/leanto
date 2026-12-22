@@ -108,10 +108,10 @@ partial def tsDeps (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) :
 
 /-- The modules that a crate's file names, by their paths. -/
 def rsPath (m : List String) : List String := "crate" :: m.map (fun s => Rust.safe (Ruby.snake s))
-partial def rsDeps (i : Nat) (bs : List DepBuild) : List Rust.Dep := bs.filterMap fun b => do
+partial def rsDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
   let (_, text) ← (← b.results[i]?).2.1.head?
   let (ns, cs, used) := (b.names.lookup "rs").getD ([], [], [])
-  return .mk (rsPath (b.module.components.map toString)) text ns cs used (rsDeps i b.subs)
+  return .mk (Rust.joined (rsPath (b.module.components.map toString))) text ns cs used (rsDeps i b.subs)
 
 /-- The package that the file of the module `m` is. -/
 def goPackage (o : Opts) (m : List String) : String := s!"{o.goModule}/{path (m.map fun s => s.toLower.replace "_" "")}"
