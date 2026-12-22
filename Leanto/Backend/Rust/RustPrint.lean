@@ -533,6 +533,9 @@ def declare (c : Env) (x : String) (t : Ty) (ref : Bool) (roots : List String :=
     refs := if ref then x :: c.refs else c.refs.filter (· != x)
     roots := (x, roots) :: c.roots }, y)
 
+/-- After `s`, where nothing is known any more of what it gave new values. -/
+def past (c : Env) (s : JS) : Env := { c with go := (sets [s]).foldl (fun g p => g.forget p.1) c.go }
+
 /-- `ss`, and the value `last`. An `if` or a `match` at the end is the value, as RustRead.lean reads it. -/
 def block (ss : List Read.St) (last : Option RE := none) : B :=
   match last, ss.getLast? with
@@ -617,7 +620,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       let (c', _) ← declare c x t false
       let b ← stmts f c' (.gives x) reads [st]
       modify ({ · with temps := saved })
-      let (c, y) ← declare c x t false
+      let (c, y) ← declare (past c st) x t false
       return after (.letS y [] (some (asValue b))) (← stmts f c last later rest)
     else declared f c last later x t (st :: rest)
   | .decl x t :: rest => declared f c last later x t rest
@@ -631,12 +634,12 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
     let s ← value { c with busy := [] } f.ret e
     return if last == .result then gives s else block [.run (.ret s)]
   | .cont :: _ => return block (if last == .round then [] else [.run .cont])
-  | .block b :: rest => return andThen (← stmts f c (last.no !rest.isEmpty) (live f.loop later rest) b) (← stmts f c last later rest)
+  | .block b :: rest => return andThen (← stmts f c (last.no !rest.isEmpty) (live f.loop later rest) b) (← stmts f (past c (.block b)) last later rest)
   | .ifS q a b :: rest => do
     let on := TypeScript.leaves a && b.isEmpty
     let la := last.no !rest.isEmpty
     let reads := live f.loop later rest
-    let more (c : Env) : P B := stmts f c last later rest
+    let more (c : Env) : P B := stmts f (if on then c else past c (.ifS q a b)) last later rest
     let c' := { c with busy := c.pins (live f.loop reads a ++ live f.loop reads b) }
     let q := norm c q
     match ← ctorTest c q with
@@ -696,9 +699,10 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
         pure [([p], b, true)]
       | [n], none => pure [([name data n], other, false)]
       | _, _ => pure [([.wild], other, false)]
+    let alone := arms.isEmpty
     let arms := arms ++ final
-    let more ← stmts f c last later rest
-    if arms.length == 1 then return andThen other more
+    let more ← stmts f (past c (.switch k cs d)) last later rest
+    if alone then return andThen other more
     -- which of two
     if let [(ps, .mk [] (some (.path [a])), false), (_, .mk [] (some (.path [b])), false)] := arms then
       if la != .round && (a, b) == ("true", "false") then return andThen (gives (.isMatch x ps)) more

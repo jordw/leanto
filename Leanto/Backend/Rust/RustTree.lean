@@ -486,7 +486,11 @@ def asValue : B → RE | .mk [] (some e) => e | b => .block b
 
 /-- What comes after some statements: something else, the next round of the loop, the function's end (the last value is
 the result), or the end of what gives a variable its value. -/
-inductive Tail where | more | round | result | gives (x : String) deriving DecidableEq
+inductive Tail where | more | round | result | gives (x : String) (t : Ty) deriving DecidableEq
+/-- The type of `x`, if this is the end of what gives it its value. -/
+def Tail.gave (x : String) : Tail → Option Ty | .gives z t => if z = x then some t else none | _ => none
+/-- Whether a value is what is wanted. -/
+def Tail.value : Tail → Bool | .result | .gives .. => true | _ => false
 def Tail.no (t : Tail) (b : Bool) : Tail := if b then .more else t
 
 mutual
@@ -582,9 +586,10 @@ def settle (on : Cx → JE → Option RE) (c c' : Cx) (seen : List (List String)
       else if (c.known t d e).isSome then settle on c c' (p :: seen) es body
       else match c'.known t d e with
         | none => settle on c c' (p :: seen) es body
-        | some (k, _) => do
+        | some (k, _) => if (ty c e).any (· != t) then none else do
           let (b, pat, names) ← naming c' e k fun c'' => settle on c c'' (p :: seen) es body
-          if names then some (after (.letElse pat (← on c' e) (gives .unreachable)) b) else some b
+          let x ← on c' e
+          some (if names then after (.letElse pat x (gives .unreachable)) b else b)
     | _, _, _ => settle on c c' seen es body
 
 /-- What is written after some statements, where they leave off. -/
@@ -608,77 +613,96 @@ def stConst (c : Cx) (last : Tail) (later : String → Bool) (x : String) (t : T
   some (after (.letS y [] (some s)) (← go c last later rest k))
 /-- `let x = …;`, of a statement that gives `x` its value. -/
 def stGives (c : Cx) (last : Tail) (later : String → Bool) (x : String) (t : Ty) (s : JS) (rest : List JS) (k : Rest) : Option B :=
-  let (c, y) := c.declare x t
+  let (c', y) := c.declare x t
   do
-    let b ← go { c with unset := x :: c.unset } (.gives x) (fun z => live z (f.loop z) (later z) rest) [s] done
-    some (after (.letS y [] (some (asValue b))) (← go c last later rest k))
-def stSet (c : Cx) (last : Tail) (later : String → Bool) (x : String) (e : JE) (rest : List JS) (k : Rest) : Option B := do
-  let (y, t) ← c.vars.lookup x
-  let s ← r c t e
-  if rest.isEmpty && last == .gives x then some (gives s)
-  else some (after (.assign y s) (← go (c.forget x) last later rest k))
+    let b ← go { c' with vars := c.vars, unset := x :: c'.unset } (.gives x t) (fun z => live z (f.loop z) (later z) rest) [s] done
+    some (after (.letS y [] (some (asValue b))) (← go ((c.past s).declare x t).1 last later rest k))
+def stSet (c : Cx) (last : Tail) (later : String → Bool) (x : String) (e : JE) (rest : List JS) (k : Rest) : Option B :=
+  match if rest.isEmpty then last.gave x else none, c.vars.lookup x with
+  | some t, none => do some (gives (← r c t e))
+  | none, some (y, t) => do
+    let s ← r c t e
+    some (after (.assign y s) (← go (c.forget x) last later rest k))
+  | _, _ => none
+/-- `if let p = x a else b`, or `if q a else b` when the pattern names nothing. -/
+def testOf (names : Bool) (p : Pat) (x : RE) (q : Option RE) (a : B) (b : Option B) : Option St :=
+  if names then some (.run (.ifLet p x a b)) else q.map fun q => .run (.ifE q a b)
+/-- `alone`: `a` leaves and there is no `else`, so that the rest is what else there is; `la` and `later'`: what is after `a`. -/
+def ifPlain (alone : Bool) (la : Tail) (later' : String → Bool) (c : Cx) (last : Tail) (later : String → Bool) (q : JE) (a b : List JS) (rest : List JS) (k : Rest) : Option B := do
+  let test ← r c boolTy q
+  let a' ← assuming r go c (la.no alone) later' [(true, q)] a done
+  if alone then some (after (.run (.ifE test a' none)) (← assuming r go c last later [(false, q)] rest k))
+  else some (after (.run (.ifE test a' (orElse (← assuming r go c la later' [(false, q)] b done)))) (← go (c.past (.ifS q a b)) last later rest k))
+/-- `q` tells that the constructor of `e` is `n`. -/
+def ifYes (e : JE) (n : String) (alone : Bool) (la : Tail) (later' : String → Bool) (c : Cx) (last : Tail) (later : String → Bool) (q : JE) (a b : List JS) (rest : List JS) (k : Rest) : Option B := do
+  let x ← on r c e
+  let (a', p, names) ← naming c e n fun c => go c (la.no alone) later' a done
+  if alone then some (after (← testOf names p x (r c boolTy q) a' none) (← assuming r go c last later [(false, q)] rest k))
+  else some (after (← testOf names p x (r c boolTy q) a' (orElse (← assuming r go c la later' [(false, q)] b done))) (← go (c.past (.ifS q a b)) last later rest k))
+/-- `q` tells that it isn't. -/
+def ifNo (e : JE) (n : String) (alone : Bool) (la : Tail) (later' : String → Bool) (c : Cx) (last : Tail) (later : String → Bool) (q : JE) (a b : List JS) (rest : List JS) (k : Rest) : Option B := do
+  let x ← on r c e
+  let a' ← assuming r go c (la.no alone) later' [(true, q)] a done
+  if alone then do
+    let (b', p, names) ← naming c e n fun c => go c last later rest k
+    let test ← r c boolTy q
+    some (after (if names then .letElse p x a' else .run (.ifE test a' none)) b')
+  else do
+    let (b', p, names) ← naming c e n fun c => go c la later' b done
+    some (after (← testOf names p x (r c boolTy (.not q)) b' (orElse a')) (← go (c.past (.ifS q a b)) last later rest k))
 def stIf (c : Cx) (last : Tail) (later : String → Bool) (q : JE) (a b : List JS) (rest : List JS) (k : Rest) : Option B :=
   let alone := TypeScript.leaves a && b.isEmpty
   let la := last.no !rest.isEmpty
   let later' := fun z => live z (f.loop z) (later z) rest
-  let more (c : Cx) : Option B := go (if alone then c else c.past (.ifS q a b)) last later rest k
-  let q := norm c q
-  match c.test q with
-  | some (e, k', true) => do
-    let (a, p, names) ← naming c e k' fun c => go c (la.no alone) later' a done
-    let test (b : Option B) : Option St := do if names then some (.run (.ifLet p (← on r c e) a b)) else some (.run (.ifE (← r c boolTy q) a b))
-    if alone then some (after (← test none) (← assuming r go c last later [(false, q)] rest k))
-    else some (after (← test (orElse (← assuming r go c la later' [(false, q)] b done))) (← more c))
-  | some (e, k', false) => do
-    let a ← assuming r go c (la.no alone) later' [(true, q)] a done
-    let (b', p, names) ← naming c e k' fun c => if alone then more c else go c la later' b done
-    if alone then some (after (← if names then do some (.letElse p (← on r c e) a) else do some (.run (.ifE (← r c boolTy q) a none))) b')
-    else some (after (.run (← if names then do some (.ifLet p (← on r c e) b' (orElse a)) else do some (.ifE (← r c boolTy (norm c (.not q))) b' (orElse a)))) (← more c))
-  | none => do
-    let test ← r c boolTy q
-    let a ← assuming r go c (la.no alone) later' [(true, q)] a done
-    if alone then some (after (.run (.ifE test a none)) (← assuming r go c last later [(false, q)] rest k))
-    else some (after (.run (.ifE test a (orElse (← assuming r go c la later' [(false, q)] b done)))) (← more c))
+  match c.test (norm c q) with
+  | some (e, n, true) => ifYes r go e n alone la later' c last later q a b rest k
+  | some (e, n, false) => ifNo r go e n alone la later' c last later q a b rest k
+  | none => ifPlain r go alone la later' c last later q a b rest k
 /-- An arm of a `match`: its constructor, its patterns, what it does, and whether it names something. -/
 abbrev Arm := String × List Pat × B × Bool
-/-- The arms of a `switch` on what made `e`, or on the constant `e`. -/
-def armsOf (c : Cx) (la : Tail) (later' : String → Bool) (data : Data) (value : Option JE) (cs : List (String × List JS)) : Option (List Arm) :=
-  cs.mapM fun (n, b) => match value with
-    | some e => do let (b, p, names) ← naming c e n fun c => go c la later' b done; some (n, [p], b, names)
-    | none => do some (n, [Pat.path (c.ctor data n)], ← go c la later' b done, false)
+/-- What `key` is a constant or a constructor of; `some`: a constructor. -/
+def keyOf : JE → JE × Option JE | .mem e "tag" => (e, some e) | e => (e, none)
+/-- The arm for `n`, where `b` is to be done. -/
+def armOn (c : Cx) (la : Tail) (later' : String → Bool) (data : Data) (value : Option JE) (n : String) (b : List JS) : Option Arm :=
+  match value with
+  | some e => do let (b, p, names) ← naming c e n fun c => go c la later' b done; some (n, [p], b, names)
+  | none => do some (n, [Pat.path (c.ctor data n)], ← go c la later' b done, false)
+/-- The last arm, for the constructors `others`. -/
+def finalOf (c : Cx) (la : Tail) (later' : String → Bool) (data : Data) (value : Option JE) (other : B) (b : String → List JS) (others : List String) : Option (List (List Pat × B × Bool)) :=
+  match others, value with
+  | [], _ => some []
+  | [n], some _ => do let (_, p, b, _) ← armOn go c la later' data value n (b n); some [(p, b, true)]
+  | [n], none => some [([Pat.path (c.ctor data n)], other, false)]
+  | _, _ => some [([Pat.wild], other, false)]
 /-- What an arm gives: a value, or what a block does. -/
 def armValue (la : Tail) : B → RE
   | .mk [.run (.ret e)] none => .ret e
-  | .mk [] (some e) => if la == .result || (la matches .gives _) then e else .block (.mk [] (some e))
+  | .mk [] (some e) => if la.value then e else .block (.mk [] (some e))
   | b => .block b
-/-- A `match` on `x`, or what is shorter: `other` when it is all there is, and a test when it gives a `bool`. -/
-def matchOf (la : Tail) (x : RE) (other : B) (arms : List (List Pat × B × Bool)) (more : B) : B :=
+/-- A `match` on `x`, or a test when that is what it gives. -/
+def matchOf (la : Tail) (x : RE) (arms : List (List Pat × B × Bool)) (more : B) : B :=
   let whole := after (.run (.matchE x (arms.map fun (ps, b, _) => (ps, armValue la b)))) more
   match arms with
-  | [_] => andThen other more
   | [(ps, .mk [] (some (.path [a])), false), (_, .mk [] (some (.path [b])), false)] =>
     if la != .round && a == "true" && b == "false" then andThen (gives (.isMatch x ps)) more
     else if la != .round && a == "false" && b == "true" then andThen (gives (.un "!" (.isMatch x ps))) more
     else whole
   | _ => whole
 def stSwitch (c : Cx) (last : Tail) (later : String → Bool) (key : JE) (cs : List (String × List JS)) (d : List JS) (rest : List JS) (k : Rest) : Option B := do
+  if ¬ (cs.map (·.1)).Nodup then none else
   let la := last.no !rest.isEmpty
   let later' := fun z => live z (f.loop z) (later z) rest
   let other ← assuming r go c la later' (cs.map fun (n, _) => (false, .eqs key n)) d done
-  let (e, value) := match key with | .mem e "tag" => (e, some e) | e => (e, none)
+  let (e, value) := keyOf key
   let data ← (ty c e).bind c.data
-  let all ← armsOf go c la later' data value cs
+  if cs.any fun (n, _) => !(data.ctors.map (·.1)).contains n then none else
+  let all ← cs.mapM fun (n, b) => armOn go c la later' data value n b
   let x ← on r c e
   let arms := all.filter fun (_, _, b, names) => names || !Model.agreesB b other
-  let others := (data.ctors.map (·.1)).filter fun n => !arms.any (·.1 == n)
-  let final ← match others, value with
-    | [], _ => some []
-    | [n], some e => do
-      let (b, p, _) ← naming c e n fun c => go c la later' ((cs.lookup n).getD d) done
-      some [([p], b, true)]
-    | [n], none => some [([Pat.path (c.ctor data n)], other, false)]
-    | _, _ => some [([Pat.wild], other, false)]
-  some (matchOf la x other (merge (arms.map (·.2)) ++ final) (← go (c.past (.switch key cs d)) last later rest k))
+  let more ← go (c.past (.switch key cs d)) last later rest k
+  if arms.isEmpty then some (andThen other more) else
+  let final ← finalOf go c la later' data value other (fun n => (cs.lookup n).getD d) ((data.ctors.map (·.1)).filter fun n => !arms.any (·.1 == n))
+  some (matchOf la x (merge (arms.map (·.2)) ++ final) more)
 end
 
 mutual
@@ -689,7 +713,7 @@ def sts : Nat → F → Go
   | n + 1, f, c, last, later, ss, k => match ss with
     | [] => k c
     | .const x t e :: rest => if c.has x then none else stConst (ex n) (sts n f) c last later x t e rest k
-    | .decl x t :: s :: rest => if c.has x then none else binding n f { c with unset := x :: c.unset } last later x t s rest k
+    | .decl x t :: s :: rest => if c.has x then none else binding n f true { c.forget x with unset := x :: (c.forget x).unset } last later x t s rest k
     | .decl x t :: rest => if c.has x then none else stLater (sts n f) c last later x t rest k
     | .set x e :: rest => stSet (ex n) (sts n f) c last later x e rest k
     | .ret e :: _ => do
@@ -701,20 +725,23 @@ def sts : Nat → F → Go
     | .ifS q a b :: rest => stIf f (ex n) (sts n f) c last later q a b rest k
     | .switch key cs d :: rest => stSwitch f (ex n) (sts n f) c last later key cs d rest k
 /-- The statement `s`, after which `x` has its value if it can be told; `x` isn't declared in Rust yet. What a block declares
-before that stays for the rest. -/
-def binding : Nat → F → Cx → Tail → (String → Bool) → String → Ty → JS → List JS → Rest → Option B
-  | 0, _, _, _, _, _, _, _, _, _ => none
-  | n + 1, f, c, last, later, x, t, s, rest, k => match s with
+before that stays for the rest. `top`: no such block is around `s`. -/
+def binding : Nat → F → Bool → Cx → Tail → (String → Bool) → String → Ty → JS → List JS → Rest → Option B
+  | 0, _, _, _, _, _, _, _, _, _, _ => none
+  | n + 1, f, top, c, last, later, x, t, s, rest, k =>
+    if (last.gave x).isSome || (c.vars.lookup x).isSome || !c.unset.contains x then none else
+    let other (_ : Unit) := if top then stLater (sts n f) c last later x t (s :: rest) k else none
+    match s with
     | .block b =>
       let ys := b.dropLast.flatMap declares
       match b.getLast? with
       | some s' =>
         if giving x b && !ys.contains x && ys.all (fun y => !live y (f.loop y) (later y) rest) then
-          sts n f c .more (fun z => live z (f.loop z) (later z) (s' :: rest)) b.dropLast fun c => binding n f c last later x t s' rest k
-        else stLater (sts n f) c last later x t (s :: rest) k
-      | none => stLater (sts n f) c last later x t (s :: rest) k
-    | .set y e => if x == y then stConst (ex n) (sts n f) c last later x t e rest k else stLater (sts n f) c last later x t (s :: rest) k
-    | s => if giving1 x s then stGives f (sts n f) c last later x t s rest k else stLater (sts n f) c last later x t (s :: rest) k
+          sts n f c .more (fun z => live z (f.loop z) (later z) (s' :: rest)) b.dropLast fun c => binding n f false c last later x t s' rest k
+        else other ()
+      | none => other ()
+    | .set y e => if x = y then stConst (ex n) (sts n f) c last later x t e rest k else other ()
+    | s => if giving1 x s then stGives f (sts n f) c last later x t s rest k else other ()
 end
 
 /-- A function of type `ts → r`. -/

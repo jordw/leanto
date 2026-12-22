@@ -271,11 +271,11 @@ theorem Since.grow (h : Since W S c0 ρ0 σ0 ρ σ) {new : Model.Env} (hn : ∀ 
   · intro y hy hs; rw [old y hy]; exact h.same' y hy hs
   · intro x y t w a b d; rw [old y (hu _ _ _ a)]; exact h.vals x y t w a b d
 /-- A variable of the proved tree that `c0` doesn't know is declared, or has another value. -/
-theorem Since.own (h : Since W S c0 ρ0 σ0 ρ σ) (hx : x ∉ ρ0.map (·.1)) (hn : (ρ'.map (·.1)).Nodup) (he : ∃ E, ρ'.map (·.1) = E ++ ρ.map (·.1))
+theorem Since.own (h : Since W S c0 ρ0 σ0 ρ σ) (hx : x ∈ ρ0.map (·.1) → x ∈ S) (hn : (ρ'.map (·.1)).Nodup) (he : ∃ E, ρ'.map (·.1) = E ++ ρ.map (·.1))
     (hl : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z) (hx' : c0.vars.lookup x = none) : Since W S c0 ρ0 σ0 ρ' σ := by
   refine { h with ext := ?_, once := hn, same := ?_, vals := ?_ }
   · obtain ⟨E, h1⟩ := h.ext; obtain ⟨F, h2⟩ := he; exact ⟨F ++ E, by rw [h2, h1, List.append_assoc]⟩
-  · intro z hz hS; rw [hl z fun e => hx (e ▸ hz)]; exact h.same z hz hS
+  · intro z hz hS; rw [hl z fun e => by subst e; exact hS (hx hz)]; exact h.same z hz hS
   · intro z y t w a b d; rw [hl z fun e => by subst e; rw [hx'] at a; cases a] at d; exact h.vals z y t w a b d
 /-- A variable has a new value. -/
 theorem Since.set (h : Since W S c0 ρ0 σ0 ρ σ) (hu : Under c0 c) (hs : Ghost W c ρ σ γ) (h0 : ∀ x y t, c0.vars.lookup x = some (y, t) → y ∈ c0.taken)
@@ -404,6 +404,35 @@ theorem ghost_past (hs : Ghost W c ρ σ γ) {s} (h1 : Since W S' c ρ σ ρ1 σ
 theorem past_under {s} : Under c (c.past s) :=
   ⟨fun _ _ h => h, fun _ h => h, fun _ _ h => List.contains_iff_mem.2 (List.mem_filter.1 (List.contains_iff_mem.1 h)).1, fun _ _ _ h h' => by
     rw [show c.vars.lookup _ = _ from h] at h'; cases h'⟩
+
+/-! ## The proved tree forgets variables -/
+
+theorem pop_sub {ρb : JEnv} (h : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) (hn : (ρ.map (·.1)).Nodup) {u : J} (hx : (Verification.pop ρb ρ).lookup x = some u) : ρ.lookup x = some u := by
+  obtain ⟨p1, _, p3⟩ := jpop h hn
+  rw [← p3 x (by rw [← p1]; exact in_vnames.2 (by rw [hx]; rfl))]; exact hx
+theorem look_sub (h : ∀ x u, ρ'.lookup x = some u → ρ.lookup x = some u) : ∀ {p : List String} {u}, look ρ' p = some u → look ρ p = some u
+  | [], _, e => by simp [look] at e
+  | [z], _, e => h z _ e
+  | f :: g :: p, u, e => by
+    rw [look_cons (p := g :: p) (by simp)] at e ⊢
+    obtain ⟨w, h1, h2⟩ := Option.bind_eq_some_iff.1 e
+    rw [look_sub h h1]; exact h2
+theorem State.drop {ρb : JEnv} (hs : State W c ρ σ) (h : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) : State W c (Verification.pop ρb ρ) σ := by
+  obtain ⟨p1, p2, p3⟩ := jpop h hs.once
+  have sub : ∀ x u, (Verification.pop ρb ρ).lookup x = some u → ρ.lookup x = some u := fun x u => pop_sub h hs.once
+  refine { hs with once := p2, only := ?_, vars := ?_, facts := ?_, named := ?_, nots := ?_ }
+  · intro x hx; rw [p1] at hx
+    obtain ⟨E, h⟩ := h; exact hs.only x (by rw [h]; exact List.mem_append_right _ hx)
+  · intro x y t w a b d; exact hs.vars x y t w a b (sub _ _ d)
+  · intro p t k ns a w v d b; exact hs.facts p t k ns a w v d (look_sub sub b)
+  · intro p t k ns a w d b; exact hs.named p t k ns a w d (look_sub sub b)
+  · intro p t k a w v d b; exact hs.nots p t k a w v d (look_sub sub b)
+theorem Since.drop {ρb : JEnv} (hs : Since W S c0 ρ0 σ0 ρ σ) (h : ∃ E, ρ.map (·.1) = E ++ ρb.map (·.1)) (h0 : ∃ E, ρb.map (·.1) = E ++ ρ0.map (·.1)) :
+    Since W S c0 ρ0 σ0 (Verification.pop ρb ρ) σ := by
+  obtain ⟨p1, p2, p3⟩ := jpop h hs.once
+  refine { hs with ext := by rw [p1]; exact h0, once := p2, same := ?_, vals := ?_ }
+  · intro x hx hS; rw [p3 x (by obtain ⟨E, h0⟩ := h0; rw [h0]; exact List.mem_append_right _ hx)]; exact hs.same x hx hS
+  · intro x y t w a b d; exact hs.vals x y t w a b (pop_sub h hs.once d)
 end
 
 end Leanto.Backend.Rust.Tree
