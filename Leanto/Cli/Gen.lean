@@ -6,7 +6,7 @@ import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Ruby.RbSig
 import Leanto.Backend.Python.PyPrint
 import Leanto.Backend.Java.JavaPrint
-import Leanto.Backend.Rust.RustPrint
+import Leanto.Backend.Rust.RustText
 import Leanto.Frontend.HostTwin
 import Leanto.Schema.Schema
 
@@ -37,8 +37,8 @@ structure DepBuild where
   /-- The model it is (for refusal messages). -/
   model : Name := .anonymous
   results : List (Nat × List (String × String) × List (String × String × List String))
-  /-- The names that its TypeScript has the Lean functions under, and what each function there calls. -/
-  names : List (Name × String) × List (String × List String) := ([], [])
+  /-- By target: the names that its file has the Lean functions under, what each function there calls, and what no variable is called. -/
+  names : List (String × List (Name × String) × List (String × List String) × List String) := []
   /-- Its own dependencies' builds: gen compares the whole closure with disk. -/
   subs : List DepBuild := []
 
@@ -103,7 +103,15 @@ def tsImport (o : Opts) (m dm : List String) : String := relParts m.dropLast (dm
 partial def tsDeps (o : Opts) (i : Nat) (m : List String) (bs : List DepBuild) : List TypeScript.Dep := bs.filterMap fun b => do
   let dm := b.module.components.map toString
   let (_, text) ← (← b.results[i]?).2.1.head?
-  return .mk (tsImport o m dm) text b.names.1 b.names.2 (tsDeps o i dm b.subs)
+  let (ns, cs, _) := (b.names.lookup "ts").getD ([], [], [])
+  return .mk (tsImport o m dm) text ns cs (tsDeps o i dm b.subs)
+
+/-- The modules that a crate's file names, by their paths. -/
+def rsPath (m : List String) : List String := "crate" :: m.map (fun s => Rust.safe (Ruby.snake s))
+partial def rsDeps (i : Nat) (bs : List DepBuild) : List Rust.Dep := bs.filterMap fun b => do
+  let (_, text) ← (← b.results[i]?).2.1.head?
+  let (ns, cs, used) := (b.names.lookup "rs").getD ([], [], [])
+  return .mk (rsPath (b.module.components.map toString)) text ns cs used (rsDeps i b.subs)
 
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
@@ -209,7 +217,7 @@ def shared (t : Target) (mod : Name) (out : System.FilePath) (files : List (Stri
     else (p, text)
 
 def rust : Target where
-  code := "rs"; name := "Rust"; imports := `Leanto.Backend.Rust.RustPrint; lang := ``Leanto.Backend.Rust.rustLang; ok := ``Leanto.Backend.Rust.rustOK; suffix := `rust; cfg := Rust.cfgOf; cfgKey := `rust
+  code := "rs"; name := "Rust"; imports := `Leanto.Backend.Rust.RustText; lang := ``Leanto.Backend.Rust.rustLang; ok := ``Leanto.Backend.Rust.rustOK; suffix := `rust; cfg := Rust.cfgOf; cfgKey := `rust
   files _ m st roots := do
     let m := m.map (Rust.safe ∘ Ruby.snake)
     let mods := m.foldr (fun p inside => s!"pub mod {p}" ++ if inside.isEmpty then ";" else s!" \{ {inside} }") ""
@@ -385,7 +393,7 @@ def qualPrefix (code : String) (o : Opts) (dep : DepInfo) : String :=
     let pkg := o.javaPackage ++ dm.dropLast.map fun s => Java.safe s.toLower
     let pkg := if pkg.isEmpty then ["gen"] else pkg
     ".".intercalate pkg ++ "." ++ Java.typeName (dm.getLastD "Api") ++ "."
-  | _ => "crate::" ++ "::".intercalate (dm.map (fun s => Rust.safe (Ruby.snake s))) ++ "::"
+  | _ => "::".intercalate (rsPath dm) ++ "::"
 
 /-- The core name of a public operation in its own model's file (per
 language): the wrapped core (`totalCore`, `_total_core`, `unchecked_total`,
@@ -541,7 +549,7 @@ translation, and its proof, depend only on whether the language has `forms`: tar
 share them, and targets with one `cfgKey` share the kernel's check that the program translates. -/
 def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes : List (Name × List String) := [])
     (twinOf : List (Name × Name) := []) (twinTypes : List (Name × Name) := [])
-    (names : Option (IO.Ref (List (Name × String) × List (String × List String))) := none) :
+    (names : Option (IO.Ref (List (String × List (Name × String) × List (String × List String) × List String))) := none) :
     MetaM (List (Nat × List (String × String) × List (String × String × List String))) := do
   let pubRoots := roots
   let roots := roots ++ twinOf.map (·.2)
@@ -612,14 +620,19 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     smallLog s!"printed {t.name} in {t3 - t2} ms"
     progress s!"proving to {t.name}..."
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
-    if t.code == "ts" then
+    if t.code == "ts" || t.code == "rs" then
       let t4 ← IO.monoMsNow
       let some (_, text) := files.head? | throwError "no file"
+      let i := (ts.findIdx? (·.code == t.code)).getD 0
+      let m := mod.components.map (·.toString)
       if let some r := names then
-        let ns := TypeScript.fileNames st pubRoots
-        r.set (ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
-          ns.filterMap fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c))
-      let (thms, not) ← TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o ((ts.findIdx? (·.code == "ts")).getD 0) (mod.components.map (·.toString)) o.cross) (rt := tsRt o (mod.components.map (·.toString)))
+        let (ns, used) ← if t.code == "ts" then pure (TypeScript.fileNames st pubRoots, []) else do
+          let fns := ((← Rust.worldOf st pubRoots).map (·.fns)).getD []
+          pure (fns.filter fun (f, _) => !st.omitFns.contains f, Rust.keywords ++ fns.map (·.2))
+        r.modify ((t.code, ns.filterMap fun (f, n) => (st.plain.toList.find? (·.2 == f)).map fun (l, _) => (l, n),
+          ns.filterMap (fun (f, n) => (st.fns.toList.find? (·.name == f)).map fun g => (n, (callsOf g.code).map fun c => (ns.lookup c).getD c)), used) :: ·)
+      let (thms, not) ← if t.code == "ts" then TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o i m o.cross) (rt := tsRt o m)
+        else Rust.proveText text (t.cfg st) base st roots pubRoots (pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)) (key := t.cfgKey) (deps := rsDeps i o.cross)
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
       -- a function that isn't as the proofs say is no code to hand out
       unless not.isEmpty && thms.length == roots.length do
@@ -666,7 +679,7 @@ partial def buildDep (targets : List (Target × System.FilePath)) (o : Opts)
   let (twEnv, twinOf, twinTypes) ← match ← Leanto.Frontend.HostTwin.make env dep.module dRoots run1 runCommands with
     | .ok r => pure r
     | .error e => return .error e
-  let names ← IO.mkRef ([], [])
+  let names ← IO.mkRef []
   match ← run1 twEnv (build (targets.map (·.1)) { o with deps := subDeps, cross := subBuilds }
       dep.module dRoots [] twinOf twinTypes (names := some names)) with
   | .ok results => return .ok { module := dep.module, model := dep.model, results, names := ← names.get, subs := subBuilds }

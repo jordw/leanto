@@ -146,10 +146,14 @@ def ident : R String := do
   match ← peek with
   | .word x => if keywords.contains x then fail "expected a name" else skip1; return x
   | _ => fail "expected a name"
-partial def path : R (List String) := do
+partial def segments : R (List String) := do
   let x ← ident
-  if ← isSym "::" then skip1; return x :: (← path)
+  if ← isSym "::" then skip1; return x :: (← segments)
   return [x]
+/-- A path; one from the crate's root starts with `crate`. -/
+def path : R (List String) := do
+  if ← isWord "crate" then skip1; eat "::"; return "crate" :: (← segments)
+  segments
 
 partial def between {α} (p : R α) (close : String) (acc : List α := []) : R (List α) := do
   if ← isSym close then skip1; return acc.reverse

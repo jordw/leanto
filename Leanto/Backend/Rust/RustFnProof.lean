@@ -133,23 +133,57 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
     simp only [Model.block]; rw [show stmts m M _ ss e = _ from hm]
     rcases hq with rfl | ⟨_, rfl⟩ <;> rfl
 
-/-- What the check of a file says: each function of the proved program is there, and agrees with the tree that `fn` writes. -/
-structure File (W : Tree.W) (c : Cx) (P : JProg) (M : Module) : Prop where
+/-- `W` where the functions have the names `fs`: each file of a crate has its own. -/
+def W.names (W : Tree.W) (fs : List (String × String)) : Tree.W := { W with fns := fs }
+omit [JHost] in
+/-- How a value is held isn't a matter of the functions' names. -/
+theorem Same.at {W : Tree.W} (fs) {t w v} (h : Same W t w v) : Same (W.names fs) t w v := by
+  refine Same.rec (motive_1 := fun t w v _ => Same (W.names fs) t w v) (motive_2 := fun ts ws vs _ => SameL (W.names fs) ts ws vs)
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ h
+  · intros; exact .nat
+  · intros; exact .int
+  · intros; exact .str
+  · intro _ h; exact .chr h
+  · intro _ _ h; exact .u h
+  · intros; exact .bool
+  · intros; exact .fn
+  · intro _ _ _ _ h; exact .arr h
+  · intro _ _ a b; exact .nil a b
+  · intro _ _ _ _ _ _ _ _ _ a b c _ _ d e; exact .cons a b c d e
+  · intro _ _ a b; exact .none a b
+  · intro _ _ _ _ _ _ _ _ a b c _ d; exact .some a b c d
+  · intro _ _ a b; exact .leaf a b
+  · intro _ _ _ _ _ _ _ a b c d _ e; exact .node a b c d e
+  · intro _ _ _ _ _ _ a b c d _ e; exact .pair a b c d e
+  · intro _ _ _ a b c d; exact .enum a b c d
+  · intro _ _ _ _ _ _ a b c d _ e; exact .struct a b c d e
+  · intro _ _ _ _ _ _ a b c d _ e; exact .union a b c d e
+  · exact .nil
+  · intro _ _ _ _ _ _ _ _ a b; exact .cons a b
+theorem SameL.at {W : Tree.W} (fs) : ∀ {ts ws vs}, SameL W ts ws vs → SameL (W.names fs) ts ws vs
+  | [], _, _, h => by cases h; exact .nil
+  | _ :: _, _, _, h => by cases h with | cons a b => exact .cons (a.at fs) (SameL.at fs b)
+
+/-- What the check of a crate's files says, where `Fs` has the names of the functions in each: a function of the proved program that
+a file names is there, and agrees with the tree that `fn` writes in the file that has it. -/
+structure File (W : Tree.W) (Fs : List (List (String × String))) (P : JProg) (M : Module) : Prop where
   noSome : M.fns.find? (·.name == "Some") = none
-  fns : ∀ f fn' g ts t, P.lookup f = some fn' → W.fns.lookup f = some g → W.sigs.lookup f = some (ts, t) → fn'.params.Nodup ∧
-    ∃ n tr gf, fn n c g fn' ts t = some tr ∧ M.fns.find? (·.name == g) = some gf ∧ gf.params = tr.params ∧ gf.loop = tr.loop ∧ agreesB tr.body gf.body = true
+  fns : ∀ fs ∈ Fs, ∀ f fn' g ts t, P.lookup f = some fn' → fs.lookup f = some g → W.sigs.lookup f = some (ts, t) → fn'.params.Nodup ∧
+    ∃ fs' ∈ Fs, ∃ c, Base (W.names fs') c ∧ ∃ n tr gf, fn n c g fn' ts t = some tr ∧ M.fns.find? (·.name == g) = some gf ∧ gf.params = tr.params ∧ gf.loop = tr.loop ∧ agreesB tr.body gf.body = true
 /-- Callbacks give what the host's functions do. -/
 def HostOk (W : Tree.W) (M : Module) : Prop :=
   ∀ k τ ws w vs, JHost.host k τ ws = some w → SameL W τ.uncurry.1 ws vs → ∃ v, M.host k vs = some v ∧ Same W τ.uncurry.2 w v
+theorem HostOk.at {W : Tree.W} {M : Module} (h : HostOk W M) (fs) : HostOk (W.names fs) M := fun k τ ws w vs e s =>
+  let ⟨v, a, b⟩ := h k τ ws w vs e (s.at W.fns); ⟨v, a, b.at fs⟩
 /-- Every call that goes `d` deep in the proved program gives the same in the file. -/
-theorem world_ok {P : JProg} (hB : Base W c) (hF : File W c P M) (hH : HostOk W M) : ∀ d, World W (Depth P d) M
-  | 0 => ⟨hF.noSome, fun _ _ _ _ _ _ _ h => h.elim, hH⟩
-  | d + 1 => by
-    refine ⟨hF.noSome, fun f ws w g ts t vs h hg hsig hv => ?_, hH⟩
+theorem world_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) : ∀ d, ∀ fs ∈ Fs, World (W.names fs) (Depth P d) M
+  | 0, fs, _ => ⟨hF.noSome, fun _ _ _ _ _ _ _ h => h.elim, hH.at fs⟩
+  | d + 1, fs, hfs => by
+    refine ⟨hF.noSome, fun f ws w g ts t vs h hg hsig hv => ?_, hH.at fs⟩
     obtain ⟨fn', hP, hr⟩ := h
-    obtain ⟨hn, n, tr, gf, h1, h2, h3, h4, h5⟩ := hF.fns f fn' g ts t hP hg hsig
-    obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok (world_ok hB hF hH d) hB h1 hn hv hr
-    refine ⟨by rw [h2]; rfl, v, ?_, sv⟩
+    obtain ⟨hn, fs', hfs', c, hB, n, tr, gf, h1, h2, h3, h4, h5⟩ := hF.fns fs hfs f fn' g ts t hP hg hsig
+    obtain ⟨hl, v, ⟨m, hm⟩, sv⟩ := fn_ok (world_ok hF hH d fs' hfs') hB h1 hn (hv.at fs') hr
+    refine ⟨by rw [h2]; rfl, v, ?_, sv.at fs⟩
     have : ∃ m, runFn m M gf.loop (gf.params.zip vs).reverse gf.body = some v := by
       rw [h4, h3]; unfold runFn at hm ⊢
       split at hm
@@ -166,7 +200,7 @@ theorem world_ok {P : JProg} (hB : Base W c) (hF : File W c P M) (hH : HostOk W 
     · rw [ite_eq_left hlp]; exact h
     · rw [ite_eq_right hlp]; exact h
 /-- **Every function of the file gives, for every arguments for which the proved program gives something, the same.** -/
-theorem call_ok {P : JProg} (hB : Base W c) (hF : File W c P M) (hH : HostOk W M) {f g ts t d ws w vs} (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, t))
+theorem call_ok {P : JProg} {Fs} (hF : File W Fs P M) (hH : HostOk W M) (hW : W.fns ∈ Fs) {f g ts t d ws w vs} (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, t))
     (hv : SameL W ts ws vs) (h : Depth P d f ws w) : ∃ v, Gives (Model.call · M g vs) v ∧ Same W t w v :=
-  ((world_ok hB hF hH d).call f ws w g ts t vs h hg hsig hv).2
+  ((world_ok hF hH d _ hW).call f ws w g ts t vs h hg hsig hv).2
 end Leanto.Backend.Rust.Tree

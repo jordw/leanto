@@ -147,8 +147,8 @@ theorem uncurry_apply : ∀ {t : Ty} {ts r}, t.apply ts = some r → r.isFn = fa
 
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_rs`, where nothing
 is left of the proved tree. -/
-theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {c : Cx} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D W h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hB : Base W c) (hN : fns.find? (·.name == "Some") = none) (H : ∀ p ∈ P, fnWritten C c fns p = true)
+theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D W h)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : fns.find? (·.name == "Some") = none) (H : ∀ p ∈ P, fnWritten C cx files fns p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, HeldAll C.D W ts vs us → ∃ u, Held C.D W r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by
   intro us ⟨ws, hr, hs⟩
@@ -176,7 +176,7 @@ theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {c : Cx} {W : Tr
       · have e := un.symm.trans (uncurry_apply ha' hf'); cases e
         obtain ⟨u', hu', _, w', hw', sw'⟩ := (hh k ts r vs' v' ws ha' hf' hr' he').2 us s
         rw [hu] at hu'; cases hu'
-        rw [sw.unique hB.ok sw' hd]; exact hw'
+        rw [sw.unique hW sw' hd]; exact hw'
       · have s' : SameL W (J0.ty k).uncurry.1 ws us' := s'
         rw [un] at s'
         show ∃ u, h k us' = some u ∧ Same W (J0.ty k).uncurry.2 w u
@@ -184,7 +184,7 @@ theorem text_ok [J0 : JHost] [Oracle] {C : ToJS.Cfg} {P : Prog} {c : Cx} {W : Tr
         obtain ⟨u', hu', _, w', hw', sw'⟩ := H us' s'
         rw [@Rep.unique _ J0 _ _ _ _ _ hw hw']; exact ⟨u', hu', sw'⟩
     exact ⟨e'.choose, dite_eq_left e', Rep.types (J := J0) (J' := J1) rfl (e'.choose_spec.1 ts r vs v ha hf hr he)⟩
-  obtain ⟨w, u, a, b, d⟩ := core_to_rs hT ok hJ hB (file_of hB.w hJ hN H) hosts hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hg hsig hs hv
+  obtain ⟨w, u, a, b, d⟩ := core_to_rs hT ok hJ (file_of hB hJ hN H) hosts hM hf hS (RepL.types (J := J0) (J' := J1) rfl hr) hg hsig hs hv
   exact ⟨u, ⟨w, Rep.types (J := J1) (J' := J0) rfl a, b⟩, d⟩
 
 /-! ## What the host calls
@@ -213,6 +213,14 @@ def isWrapper (fns : List Read.Fn) (ts : List Ty) (r : Ty) (f t : String) : Bool
     | .mk [] (some (.call (.path [t']) es)) => Names.same t' t && passedAll g.params ts es
     | _ => false
   | _, _ => false
+/-- Each of the wrappers `l` is one: its name, its twin's, and their types. -/
+def areWrappers (fns : List Read.Fn) : List (String × String × List Ty × Ty) → Bool
+  | [] => true
+  | (f, t, ts, r) :: l => isWrapper fns ts r f t && areWrappers fns l
+theorem areWrappers.head {fns f t ts r l} (h : areWrappers fns ((f, t, ts, r) :: l) = true) : isWrapper fns ts r f t = true := (Bool.and_eq_true _ _ ▸ h : _ ∧ _).1
+theorem areWrappers.tail {fns x l} (h : areWrappers fns (x :: l) = true) : areWrappers fns l = true := by
+  obtain ⟨f, t, ts, r⟩ := x; exact (Bool.and_eq_true _ _ ▸ h : _ ∧ _).2
+theorem lookup_of_look {α} {l : List (String × α)} {f a} (h : Names.look f l = some a) : l.lookup f = some a := by rwa [Names.look_eq] at h
 
 section
 variable [JHost] {W : Tree.W} {M : Module} {σ : Model.Env}
