@@ -398,17 +398,18 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
       if let [.mem o _] := es then if (← try? c o) == some t then return ← expr c t o
     if let (.struct, [(_, ts)], some e, true) := (d.shape, d.ctors, copyOf fs es, c.certain) then
       if (← try? c e) == some t then
-        let y ← c.nameFor e
-        modify fun s => { s with temps := y :: s.temps }
         let new := (fs.zip es).filter fun (f, e') => match e' with
           | .mem e'' g => !(f == g && pathKey e == pathKey e'')
           | _ => true
         if new.isEmpty then return ← expr c t e
-        let mut ls := [s!"{y} := {(← expr c t e).1}"]
-        for (f, e) in new do
+        let x := (← expr c t e).1
+        let xs ← new.mapM fun (f, e) => do
           let some t := ts.lookup f | throw s!"{l} has no field {f}"
-          ls := ls ++ (s!"{y}.{exported f} = {(← expr c t e).1}").splitOn "\n"
-        modify fun s => { s with before := s.before ++ ls }
+          return (exported f, (← expr c t e).1)
+        -- (the copy's name is one that none of these used)
+        let y ← c.nameFor e
+        let ls := s!"{y} := {x}" :: xs.flatMap fun (f, x) => (s!"{y}.{f} = {x}").splitOn "\n"
+        modify fun s => { s with before := s.before ++ ls, temps := y :: s.temps }
         return (y, 7)
     match d.shape, d.ctors, es with
     | .union, _, .str k :: es => build (d.ctor k) k (fs.drop 1) es
