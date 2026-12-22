@@ -510,5 +510,3 @@ generated code that gives a different answer from Lean; please use the
 ## License
 
 [MIT](LICENSE).
-
-<!-- ci rehearsal: README-only change -->
