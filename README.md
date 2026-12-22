@@ -459,7 +459,7 @@ sh /path/to/leanto/init.sh --leanto-path /path/to/leanto
 **Release installer** (requires the tag below to be published)
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.1/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.9.2/init.sh | sh
 ```
 
 It creates a Lean project in `logic/` and connects generation to your
