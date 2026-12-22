@@ -188,6 +188,45 @@ theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e 
     simp only [List.mem_filter, beq_iff_eq] at hm
     exact ⟨⟨k, fs, hm.1, hf, fun k1 _ e => by cases e; exact hm.2⟩, nofun⟩
 
+/-! ## What statements give values to -/
+
+mutual
+/-- The variables that statements give new values. -/
+def sets : List JS → List String
+  | [] => []
+  | s :: ss => sets1 s ++ sets ss
+def sets1 : JS → List String
+  | .set x _ => [x]
+  | .block b => sets b
+  | .ifS _ a b => sets a ++ sets b
+  | .switch _ cs d => setsC cs ++ sets d
+  | _ => []
+def setsC : List (String × List JS) → List String | [] => [] | (_, b) :: cs => sets b ++ setsC cs
+end
+mutual
+/-- Whether every way through the statements ends by giving `x` its value, or leaves. -/
+def giving (x : String) : List JS → Bool
+  | [] => false
+  | [s] => giving1 x s
+  | s :: ss => !(sets1 s).contains x && giving x ss
+def giving1 (x : String) : JS → Bool
+  | .set y _ => x == y
+  | .ret _ | .cont => true
+  | .block b => giving x b
+  | .ifS _ a b => giving x a && giving x b
+  | .switch _ cs d => givingC x cs && giving x d
+  | _ => false
+def givingC (x : String) : List (String × List JS) → Bool | [] => true | (_, b) :: cs => giving x b && givingC x cs
+end
+/-- `x` declared, and the name it gets. -/
+def Cx.declare (c : Cx β) (x : String) (t : Ty) : Cx β × String :=
+  let y := c.free c.taken x
+  ({ c.forget x with vars := (x, y, t) :: c.vars, taken := y :: c.taken }, y)
+/-- What is known after `s`: every way through it gives some variables their values. -/
+def Cx.past (c : Cx β) (s : JS) : Cx β :=
+  let other (k : List String) : Bool := !(sets1 s).any fun x => k.getLast? == some x
+  { c with unset := c.unset.filter (fun x => !(giving1 x s && (c.vars.lookup x).isSome)), facts := c.facts.filter (other ·.1), nots := c.nots.filter (other ·.1) }
+
 /-! ## Constructors -/
 
 instance : LawfulBEq Kind where
@@ -250,6 +289,89 @@ theorem look_new {ρ : JEnv} {x w} : ∀ {p : List String}, p.getLast? ≠ some 
     simp only [List.lookup, beq_eq_false_iff_ne.2 h]
   | f :: g :: p, h => by
     rw [look_cons (p := g :: p) (by simp), look_cons (p := g :: p) (by simp), look_new (p := g :: p) (by rwa [List.getLast?_cons_cons] at h)]
+
+/-! ## Variables -/
+
+theorem lookup_mem {α} : ∀ {l : List (String × α)} {k a}, l.lookup k = some a → (k, a) ∈ l
+  | (k', b) :: l, k, a, h => by
+    simp only [List.lookup] at h
+    split at h
+    · rename_i e; cases h; rw [eq_of_beq e]; exact .head _
+    · exact .tail _ (lookup_mem h)
+theorem lookup_of_mem {α} : ∀ {l : List (String × α)} {k a}, (l.map (·.1)).Nodup → (k, a) ∈ l → l.lookup k = some a
+  | (k', b) :: l, k, a, hn, h => by
+    simp only [List.map_cons, List.nodup_cons] at hn
+    rcases List.mem_cons.1 h with e | hm
+    · cases e; simp [List.lookup]
+    · have : (k == k') = false := by
+        simp only [beq_eq_false_iff_ne]; rintro rfl; exact hn.1 (List.mem_map.2 ⟨(k, a), hm, rfl⟩)
+      simp only [List.lookup, this]; exact lookup_of_mem hn.2 hm
+theorem lookup_append {α} {a b : List (String × α)} {x} : (a ++ b).lookup x = (a.lookup x).or (b.lookup x) := by
+  induction a with
+  | nil => rfl
+  | cons p a ih => simp only [List.cons_append, List.lookup]; split <;> simp [ih]
+
+section
+variable {ρ ρ' : JEnv} {x : String} {w : J}
+theorem in_vnames {α} {ρ : List (String × α)} {x} : x ∈ ρ.map (·.1) ↔ (ρ.lookup x).isSome := by
+  constructor
+  · intro h
+    cases e : ρ.lookup x with
+    | some => rfl
+    | none =>
+      rw [List.lookup_eq_none_iff] at e
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h
+      have := e p hp; simp at this
+  · intro h; obtain ⟨v, h⟩ := Option.isSome_iff_exists.1 h; exact List.mem_map_of_mem (f := (·.1)) (lookup_mem h)
+theorem look_none {α} {ρ : List (String × α)} {x} (h : x ∉ ρ.map (·.1)) : ρ.lookup x = none := by
+  cases e : ρ.lookup x with | none => rfl | some => exact absurd (in_vnames.2 (by simp [e])) h
+theorem look_cons_ne {α} {ρ : List (String × α)} {x z : String} {a} (h : z ≠ x) : List.lookup z ((x, a) :: ρ) = ρ.lookup z := by
+  simp only [List.lookup, beq_eq_false_iff_ne.2 h]
+theorem look_cons_eq {α} {ρ : List (String × α)} {x : String} {a} : List.lookup x ((x, a) :: ρ) = some a := by simp [List.lookup]
+theorem look_app {α} {a b : List (String × α)} {z} (h : z ∉ a.map (·.1)) : (a ++ b).lookup z = b.lookup z := by
+  rw [lookup_append, look_none h]; rfl
+theorem jset_look {z} : ∀ {ρ : JEnv}, (ρ.set x w).lookup z = if z = x then (ρ.lookup x).map (fun _ => w) else ρ.lookup z
+  | [] => by simp [JEnv.set]
+  | (a, b) :: ρ => by
+    have ih := jset_look (z := z) (ρ := ρ)
+    unfold JEnv.set; split
+    · rename_i e; subst e; by_cases hz : z = x
+      · subst hz; simp [List.lookup]
+      · rw [look_cons_ne hz, look_cons_ne hz, ite_eq_right hz]
+    · rename_i e
+      by_cases hz : z = a
+      · subst hz; rw [look_cons_eq, look_cons_eq, ite_eq_right (Ne.symm e)]
+      · rw [look_cons_ne hz, look_cons_ne hz, look_cons_ne e, ih]
+theorem jset_names : ∀ {ρ : JEnv}, (ρ.set x w).map (·.1) = ρ.map (·.1)
+  | [] => rfl
+  | (a, b) :: ρ => by unfold JEnv.set; split; · rename_i e; subst e; rfl
+                      · simp only [List.map_cons, jset_names]
+theorem look_root (h : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z) : ∀ {p : List String}, p.getLast? ≠ some x → look ρ' p = look ρ p
+  | [], _ => rfl
+  | [z], hp => h z (by simpa using hp)
+  | f :: g :: p, hp => by
+    rw [look_cons (p := g :: p) (by simp), look_cons (p := g :: p) (by simp), look_root h (p := g :: p) (by rwa [List.getLast?_cons_cons] at hp)]
+theorem look_roots {S : String → Prop} (h : ∀ z, ¬ S z → ρ'.lookup z = ρ.lookup z) : ∀ {p : List String}, (∀ x, p.getLast? = some x → ¬ S x) → look ρ' p = look ρ p
+  | [], _ => rfl
+  | [z], hp => h z (hp z rfl)
+  | f :: g :: p, hp => by
+    rw [look_cons (p := g :: p) (by simp), look_cons (p := g :: p) (by simp), look_roots h (p := g :: p) (by rwa [List.getLast?_cons_cons] at hp)]
+/-- What is left where a block ends, of one that began in `ρ`. -/
+theorem jpop {ρ1 : JEnv} (h : ∃ E, ρ1.map (·.1) = E ++ ρ.map (·.1)) (hn : (ρ1.map (·.1)).Nodup) :
+    (Verification.pop ρ ρ1).map (·.1) = ρ.map (·.1) ∧ ((Verification.pop ρ ρ1).map (·.1)).Nodup ∧ ∀ z ∈ ρ.map (·.1), (Verification.pop ρ ρ1).lookup z = ρ1.lookup z := by
+  obtain ⟨E, h⟩ := h
+  have hl := congrArg List.length h; simp only [List.length_append, List.length_map] at hl
+  have e1 : (Verification.pop ρ ρ1).map (·.1) = ρ.map (·.1) := by
+    simp only [Verification.pop, List.map_drop]; rw [h, show ρ1.length - ρ.length = E.length by omega, List.drop_left]
+  have e2 : ρ1 = ρ1.take (ρ1.length - ρ.length) ++ Verification.pop ρ ρ1 := (List.take_append_drop _ _).symm
+  refine ⟨e1, ?_, fun z hz => ?_⟩
+  · rw [e2, List.map_append] at hn; exact (List.nodup_append.1 hn).2.1
+  · have hz' := hn
+    rw [e2, List.map_append, e1] at hz'
+    have : z ∉ (ρ1.take (ρ1.length - ρ.length)).map (·.1) := fun h => (List.nodup_append.1 hz').2.2 z h z hz rfl
+    conv => rhs; rw [e2]
+    rw [look_app this]
+end
 
 /-! ## What is so -/
 

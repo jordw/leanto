@@ -37,21 +37,6 @@ def W.ok (W : W) : Bool := W.types.all fun (l, d) => W.okData l d && decide (bas
 def W.reserved (W : W) : List String :=
   ["true", "false", "None", "Some"] ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => match base d with | [x] => [x] | _ => []
 
-theorem lookup_mem {α} : ∀ {l : List (String × α)} {k a}, l.lookup k = some a → (k, a) ∈ l
-  | (k', b) :: l, k, a, h => by
-    simp only [List.lookup] at h
-    split at h
-    · rename_i e; cases h; rw [eq_of_beq e]; exact .head _
-    · exact .tail _ (lookup_mem h)
-theorem lookup_of_mem {α} : ∀ {l : List (String × α)} {k a}, (l.map (·.1)).Nodup → (k, a) ∈ l → l.lookup k = some a
-  | (k', b) :: l, k, a, hn, h => by
-    simp only [List.map_cons, List.nodup_cons] at hn
-    rcases List.mem_cons.1 h with e | hm
-    · cases e; simp [List.lookup]
-    · have : (k == k') = false := by
-        simp only [beq_eq_false_iff_ne]; rintro rfl; exact hn.1 (List.mem_map.2 ⟨(k, a), hm, rfl⟩)
-      simp only [List.lookup, this]; exact lookup_of_mem hn.2 hm
-
 /-- What `W.ok` says of a type. -/
 structure Fine (W : W) (t : Ty) (d : Data) : Prop where
   ctors : (d.ctors.map (·.1)).Nodup

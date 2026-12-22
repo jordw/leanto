@@ -135,11 +135,6 @@ theorem name_eq (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, d, 
   exact ⟨t, p, fs, _, ht, hd, hp, hl, rfl, names_ok hs.free⟩
 
 omit [JHost] in
-theorem lookup_append {α} {a b : List (String × α)} {x} : (a ++ b).lookup x = (a.lookup x).or (b.lookup x) := by
-  induction a with
-  | nil => rfl
-  | cons p a ih => simp only [List.cons_append, List.lookup]; split <;> simp [ih]
-omit [JHost] in
 theorem binds_names {ns} : (binds W v ns).map (·.1) = ns.map (·.2) := by simp [binds]
 omit [JHost] in
 theorem binds_none {ns : List (String × String)} {y} (h : y ∉ ns.map (·.2)) : (binds W v ns).lookup y = none := by

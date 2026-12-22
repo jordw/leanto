@@ -365,33 +365,6 @@ def Tail.gave (x : String) : Tail → Option Ty | .gives z t => if z = x then so
 def Tail.value : Tail → Bool | .result | .gives .. => true | _ => false
 def Tail.no (t : Tail) (b : Bool) : Tail := if b then .more else t
 
-mutual
-def sets : List JS → List String
-  | [] => []
-  | s :: ss => sets1 s ++ sets ss
-def sets1 : JS → List String
-  | .set x _ => [x]
-  | .block b => sets b
-  | .ifS _ a b => sets a ++ sets b
-  | .switch _ cs d => setsC cs ++ sets d
-  | _ => []
-def setsC : List (String × List JS) → List String | [] => [] | (_, b) :: cs => sets b ++ setsC cs
-end
-mutual
-/-- Whether every way through the statements ends by giving `x` its value, or leaves. -/
-def giving (x : String) : List JS → Bool
-  | [] => false
-  | [s] => giving1 x s
-  | s :: ss => !(sets1 s).contains x && giving x ss
-def giving1 (x : String) : JS → Bool
-  | .set y _ => x == y
-  | .ret _ | .cont => true
-  | .block b => giving x b
-  | .ifS _ a b => giving x a && giving x b
-  | .switch _ cs d => givingC x cs && giving x d
-  | _ => false
-def givingC (x : String) : List (String × List JS) → Bool | [] => true | (_, b) :: cs => giving x b && givingC x cs
-end
 def declares : JS → List String | .const x .. | .decl x _ => [x] | _ => []
 mutual
 def reads (x : String) : JE → Bool
@@ -422,13 +395,6 @@ def liveC (x : String) (loop after : Bool) (cs : List (String × List JS)) : Boo
 termination_by structural cs
 end
 
-def Cx.declare (c : Cx) (x : String) (t : Ty) : Cx × String :=
-  let y := c.free c.taken x
-  ({ c.forget x with vars := (x, y, t) :: c.vars, taken := y :: c.taken }, y)
-/-- What is known after `s`: every way through it gives some variables their values. -/
-def Cx.past (c : Cx) (s : JS) : Cx :=
-  let other (k : List String) : Bool := !(sets1 s).any fun x => k.getLast? == some x
-  { c with unset := c.unset.filter (fun x => !(giving1 x s && (c.vars.lookup x).isSome)), facts := c.facts.filter (other ·.1), nots := c.nots.filter (other ·.1) }
 
 /-- `r`: the function's type; `loop`: the variables that a loop starts with. -/
 structure F where

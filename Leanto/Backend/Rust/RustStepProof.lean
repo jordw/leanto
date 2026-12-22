@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustScope
+import Leanto.Backend.Branch
 /-!
 # Each kind of statement does what the proved tree's does
 

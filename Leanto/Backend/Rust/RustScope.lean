@@ -18,40 +18,6 @@ variable {W : W} {c c' c0 : Cx} {ρ ρ' ρ0 ρ1 : JEnv} {σ σ' σ0 σ1 : Model.
 
 /-! ## Looking up -/
 
-def vnames (ρ : JEnv) : List String := ρ.map (·.1)
-theorem in_vnames {α} {ρ : List (String × α)} {x} : x ∈ ρ.map (·.1) ↔ (ρ.lookup x).isSome := by
-  constructor
-  · intro h
-    cases e : ρ.lookup x with
-    | some => rfl
-    | none =>
-      rw [List.lookup_eq_none_iff] at e
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h
-      have := e p hp; simp at this
-  · intro h; obtain ⟨v, h⟩ := Option.isSome_iff_exists.1 h; exact List.mem_map_of_mem (f := (·.1)) (lookup_mem h)
-theorem look_none {α} {ρ : List (String × α)} {x} (h : x ∉ ρ.map (·.1)) : ρ.lookup x = none := by
-  cases e : ρ.lookup x with | none => rfl | some => exact absurd (in_vnames.2 (by simp [e])) h
-theorem look_cons_ne {α} {ρ : List (String × α)} {x z : String} {a} (h : z ≠ x) : List.lookup z ((x, a) :: ρ) = ρ.lookup z := by
-  simp only [List.lookup, beq_eq_false_iff_ne.2 h]
-theorem look_cons_eq {α} {ρ : List (String × α)} {x : String} {a} : List.lookup x ((x, a) :: ρ) = some a := by simp [List.lookup]
-theorem look_app {α} {a b : List (String × α)} {z} (h : z ∉ a.map (·.1)) : (a ++ b).lookup z = b.lookup z := by
-  rw [lookup_append, look_none h]; rfl
-theorem jset_look {z} : ∀ {ρ : JEnv}, (ρ.set x w).lookup z = if z = x then (ρ.lookup x).map (fun _ => w) else ρ.lookup z
-  | [] => by simp [JEnv.set]
-  | (a, b) :: ρ => by
-    have ih := jset_look (z := z) (ρ := ρ)
-    unfold JEnv.set; split
-    · rename_i e; subst e; by_cases hz : z = x
-      · subst hz; simp [List.lookup]
-      · rw [look_cons_ne hz, look_cons_ne hz, ite_eq_right hz]
-    · rename_i e
-      by_cases hz : z = a
-      · subst hz; rw [look_cons_eq, look_cons_eq, ite_eq_right (Ne.symm e)]
-      · rw [look_cons_ne hz, look_cons_ne hz, look_cons_ne e, ih]
-theorem jset_names : ∀ {ρ : JEnv}, (ρ.set x w).map (·.1) = ρ.map (·.1)
-  | [] => rfl
-  | (a, b) :: ρ => by unfold JEnv.set; split; · rename_i e; subst e; rfl
-                      · simp only [List.map_cons, jset_names]
 theorem set_look {z} : ∀ {σ : Model.Env}, (Model.set σ y v).lookup z = if z = y then (σ.lookup y).map (fun _ => v) else σ.lookup z
   | [] => by simp [Model.set]
   | (a, b) :: σ => by
@@ -64,31 +30,6 @@ theorem set_look {z} : ∀ {σ : Model.Env}, (Model.set σ y v).lookup z = if z 
       by_cases hz : z = a
       · subst hz; rw [look_cons_eq, look_cons_eq, ite_eq_right e]
       · rw [look_cons_ne hz, look_cons_ne hz, look_cons_ne (Ne.symm e), ih]
-theorem look_root (h : ∀ z, z ≠ x → ρ'.lookup z = ρ.lookup z) : ∀ {p : List String}, p.getLast? ≠ some x → look ρ' p = look ρ p
-  | [], _ => rfl
-  | [z], hp => h z (by simpa using hp)
-  | f :: g :: p, hp => by
-    rw [look_cons (p := g :: p) (by simp), look_cons (p := g :: p) (by simp), look_root h (p := g :: p) (by rwa [List.getLast?_cons_cons] at hp)]
-theorem look_roots {S : String → Prop} (h : ∀ z, ¬ S z → ρ'.lookup z = ρ.lookup z) : ∀ {p : List String}, (∀ x, p.getLast? = some x → ¬ S x) → look ρ' p = look ρ p
-  | [], _ => rfl
-  | [z], hp => h z (hp z rfl)
-  | f :: g :: p, hp => by
-    rw [look_cons (p := g :: p) (by simp), look_cons (p := g :: p) (by simp), look_roots h (p := g :: p) (by rwa [List.getLast?_cons_cons] at hp)]
-/-- What is left where a block ends, of one that began in `ρ`. -/
-theorem jpop {ρ1 : JEnv} (h : ∃ E, ρ1.map (·.1) = E ++ ρ.map (·.1)) (hn : (ρ1.map (·.1)).Nodup) :
-    (Verification.pop ρ ρ1).map (·.1) = ρ.map (·.1) ∧ ((Verification.pop ρ ρ1).map (·.1)).Nodup ∧ ∀ z ∈ ρ.map (·.1), (Verification.pop ρ ρ1).lookup z = ρ1.lookup z := by
-  obtain ⟨E, h⟩ := h
-  have hl := congrArg List.length h; simp only [List.length_append, List.length_map] at hl
-  have e1 : (Verification.pop ρ ρ1).map (·.1) = ρ.map (·.1) := by
-    simp only [Verification.pop, List.map_drop]; rw [h, show ρ1.length - ρ.length = E.length by omega, List.drop_left]
-  have e2 : ρ1 = ρ1.take (ρ1.length - ρ.length) ++ Verification.pop ρ ρ1 := (List.take_append_drop _ _).symm
-  refine ⟨e1, ?_, fun z hz => ?_⟩
-  · rw [e2, List.map_append] at hn; exact (List.nodup_append.1 hn).2.1
-  · have hz' := hn
-    rw [e2, List.map_append, e1] at hz'
-    have : z ∉ (ρ1.take (ρ1.length - ρ.length)).map (·.1) := fun h => (List.nodup_append.1 hz').2.2 z h z hz rfl
-    conv => rhs; rw [e2]
-    rw [look_app this]
 /-- The same in Rust, for names that no new variable has. -/
 theorem rpop {T : List String} (h : ∃ E, names σ1 = E ++ names σ ∧ ∀ y ∈ E, y ∉ T) (hy : y ∈ T) : (Model.pop σ σ1).lookup y = σ1.lookup y := by
   obtain ⟨E, h, hE⟩ := h
