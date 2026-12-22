@@ -15,16 +15,16 @@ fi
 
 # include_str staleness guard: Lake does not rebuild a module when a file
 # it embeds changes (moreDeps does not feed module traces in this Lake
-# version). Touch each embedding source whose included file is newer
-# than its olean, so the build below cannot ship stale templates/runtimes.
+# version), nor when the module is touched: it compares contents. Remove what
+# was built of each embedding module that is older than an included file, so
+# the build below cannot ship stale templates/runtimes, or prove an old rt.ts.
 for src in $(grep -rl 'include_str "' Leanto --include='*.lean'); do
-  mod=$(echo "$src" | sed 's/\.lean$//; s|/|.|g')
-  olean=".lake/build/lib/lean/${mod}.olean"
+  olean=".lake/build/lib/lean/${src%.lean}.olean"
   [ -f "$olean" ] || continue
   for inc in $(grep -o 'include_str "[^"]*"' "$src" | sed 's/include_str "//; s/"$//' | sort -u); do
     dep=$(realpath -m "$(dirname "$src")/$inc")
     rel=${dep#/work/}
-    if [ "$rel" -nt "$olean" ]; then touch "$src"; break; fi
+    if [ "$rel" -nt "$olean" ]; then rm -f "${olean%.olean}".*; break; fi
   done
 done
 
