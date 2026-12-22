@@ -4,6 +4,8 @@ set -euo pipefail
 cd /work/dev
 out=/work/.lake/pagesgen
 lake build -q tests.fixtures.machine.MachineHumanTrace Proofs.FeatureFlags
+lake build -q Examples.SplitBill
+lake exe leanto --root .. gen Examples.SplitBill $(for l in ts py rb go java rs; do printf -- '--to %s --out %s ' $l "$out/split/$l"; done) --no-codecs > /dev/null
 lake env lean ../demo/Quota.lean > "$out/quota.jsonl"
 lake env lean ../demo/Discount.lean > "$out/discount.json"
 lake exe leanto --root .. review Specs.FeatureFlags Proofs.FeatureFlags --format json > "$out/rollout.json"
