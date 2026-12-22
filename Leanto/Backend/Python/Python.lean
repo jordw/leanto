@@ -32,7 +32,7 @@ Nothing is an axiom, `sorry` or `native_decide`.
   exponent: the Python type is `int`, the Lean primitive's is `Nat`).
 
 Not modelled, so not proved: `nat_repr` and `int_repr` (the chunked decimal
-conversion), floats, the JSON codecs, and every function outside the
+conversion), floats, and every function outside the
 arithmetic family. Fixed-width `uint*`/`sint*` operators are emitted inline by
 the backend (`Leanto/Backend/Python/PyPrint.lean`), not by
 the runtime: they are not covered here, except the wrap expression that
@@ -206,8 +206,7 @@ Scope: the operator semantics are modelled. The operand precedences and parenthe
 printer inserts are not modelled: the printed text is taken to parse as the arithmetic it
 stands for. Not covered here: the `sint<s>_to_sint<t>` wrap (`to_sint<t>`), `of_bool`, the
 `sint` `of_nat` / `of_uint` printers (they print the same wrap as `of_int`, which is proved, but
-are not stated separately), the `uint` `to_nat` printer (the identity), floats, repr, and the
-JSON codecs.
+are not stated separately), the `uint` `to_nat` printer (the identity), floats and repr.
 
 -/
 

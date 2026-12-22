@@ -35,15 +35,9 @@ if $update; then (cd apps/consent/vectors && sha256sum consent.json > SHA256SUMS
 elif ! (cd apps/consent/vectors && sha256sum -c --quiet SHA256SUMS); then
   echo "consent: vectors/consent.json is not what vectors/SHA256SUMS says: Lean's results changed (run.sh --update rewrites it)" >&2; exit 1
 fi
-echo "== consent: leanto replay agrees with every vector"
-(cd dev && lake exe leanto --root .. replay ../apps/consent/vectors/consent.json)
 
-echo "== consent: TypeScript (tsc strict; conformance and the host, recording traces)"
+echo "== consent: TypeScript (tsc strict; conformance and the host)"
 tsc -p apps/consent/tsconfig.json
-rm -rf apps/consent/.lake/traces
-CONSENT_TRACES=$PWD/apps/consent/.lake/traces node --test apps/consent/check/*.test.ts apps/consent/host/ts/*.test.ts
-
-echo "== consent: leanto replay of the hosts' traces"
-(cd dev && lake exe leanto --root .. replay ../apps/consent/.lake/traces/*.json)
+node --test apps/consent/check/*.test.ts apps/consent/host/ts/*.test.ts
 
 echo "consent: all checks passed"

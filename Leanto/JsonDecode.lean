@@ -9,10 +9,8 @@ import Leanto.Json
 /-!
 # Reading the JSON encoding back, in Lean
 
-`Leanto.DecodeJson α` reads what `Leanto.EncodeJson α` writes, which is also
-what the generated codecs write in every language. `leanto replay` uses it to
-read a trace recorded by a host (inputs and responses written by the
-generated TypeScript, Ruby or Python codecs) back into Lean values.
+`Leanto.DecodeJson α` reads what `Leanto.EncodeJson α` writes:
+`leanto eval` reads its arguments with it.
 
 ```lean
 inductive Shape where
@@ -23,7 +21,7 @@ inductive Shape where
 #eval Leanto.decodeJsonText (α := Shape) "{\"tag\":\"rect\",\"w\":\"2\",\"h\":\"3\"}"
 ```
 
-It is as strict as the generated decoders: numbers are canonical strings of
+It is strict: numbers are canonical strings of
 digits, a `UIntN` is below `2^N`, a union needs its `"tag"`, and an error
 names the JSON path of the first malformed value
 (`$.items[2].qty: expected a Nat as a string of decimal digits, got the number 3`).
@@ -45,7 +43,7 @@ namespace DecodeJson
 
 def fail (path msg : String) : Except String α := .error s!"{path}: {msg}"
 
-/-- How a JSON value is described in an error: as the generated decoders do. -/
+/-- How a JSON value is described in an error. -/
 def describe : Json → String
   | .null => "null"
   | .bool b => s!"the boolean {b}"
@@ -178,7 +176,7 @@ instance [inst : DecodeJson α] : DecodeJson (Option α) where
 instance [DecodeJson ε] [DecodeJson α] : DecodeJson (Except ε α) where
   decodeJson j path := do
     let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
-    -- exactly one of the two, as every generated decoder
+    -- exactly one of the two
     match o.getObjVal? "ok", o.getObjVal? "error" with
     | .ok v, .error _ => .ok <$> decodeJson v (fieldPath path "ok")
     | .error _, .ok e => .error <$> decodeJson e (fieldPath path "error")
@@ -236,7 +234,7 @@ instance [BEq α] [Hashable α] [DecodeJson α] : DecodeJson (Std.HashSet α) wh
       s := s.insert xs[i]
     return s
 
-/-- `a constructor of T ("a", "b")`, as the generated decoders say it. -/
+/-- `a constructor of T ("a", "b")`. -/
 def ctorsOf (type : String) (ctors : List String) : String :=
   s!"a constructor of {type} ({", ".intercalate (ctors.map EncodeJson.str)})"
 

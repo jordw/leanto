@@ -261,9 +261,8 @@ partial def prim (o : Op) (es : List Id) (t : Option Ty := none) : M Id := do
     out (.u w)
   | .uShr w, [a, _], [_, .lit b _] => do mk (.prim o [a, ← lit (b % w) (.u w)]) (some (.u w))
   | .uOfNat w, _, _ | .uAdd w, _, _ | .uSub w, _, _ | .uMul w, _, _ | .uXor w, _, _ | .uShr w, _, _ => out (.u w)
-  | .strAppend, _, _ | .strOfChars, _, _ | .natRepr, _, _ | .jsonQuote, _, _ => out .str
+  | .strAppend, _, _ | .strOfChars, _, _ | .natRepr, _, _ => out .str
   | .strChars, _, _ => out (.data "List<Char>")
-  | .jsonTokens, _, _ => out (.data "List<String>")
   | .charOfNat, _, _ => out .char
   -- (rustc knows of what type an empty array is)
   | .arrEmpty _, _, _ => mk (.prim (.arrEmpty .nat) []) t

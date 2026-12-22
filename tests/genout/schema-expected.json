@@ -35,22 +35,7 @@
     "java": "Category",
     "go": "Category"},
    "lean": "Small.Fixtures.Pricing.Category",
-   "kind": "enum",
-   "codec":
-   {"encode":
-    {"ts": "encodeCategory",
-     "rs": "encode_category",
-     "rb": "encode_category",
-     "py": "encode_category",
-     "java": "encodeCategory",
-     "go": "EncodeCategory"},
-    "decode":
-    {"ts": "decodeCategory",
-     "rs": "decode_category",
-     "rb": "decode_category",
-     "py": "decode_category",
-     "java": "decodeCategory",
-     "go": "DecodeCategory"}}},
+   "kind": "enum"},
   {"names":
    {"ts": "Item",
     "rs": "Item",
@@ -96,22 +81,7 @@
       "py": "qty",
       "java": "qty",
       "go": "Qty"},
-     "name": "qty"}],
-   "codec":
-   {"encode":
-    {"ts": "encodeItem",
-     "rs": "encode_item",
-     "rb": "encode_item",
-     "py": "encode_item",
-     "java": "encodeItem",
-     "go": "EncodeItem"},
-    "decode":
-    {"ts": "decodeItem",
-     "rs": "decode_item",
-     "rb": "decode_item",
-     "py": "decode_item",
-     "java": "decodeItem",
-     "go": "DecodeItem"}}},
+     "name": "qty"}]},
   {"variants":
    [{"names":
      {"ts": "percent",
@@ -202,22 +172,7 @@
     "java": "Coupon",
     "go": "Coupon"},
    "lean": "Small.Fixtures.Pricing.Coupon",
-   "kind": "union",
-   "codec":
-   {"encode":
-    {"ts": "encodeCoupon",
-     "rs": "encode_coupon",
-     "rb": "encode_coupon",
-     "py": "encode_coupon",
-     "java": "encodeCoupon",
-     "go": "EncodeCoupon"},
-    "decode":
-    {"ts": "decodeCoupon",
-     "rs": "decode_coupon",
-     "rb": "decode_coupon",
-     "py": "decode_coupon",
-     "java": "decodeCoupon",
-     "go": "DecodeCoupon"}}},
+   "kind": "union"},
   {"names":
    {"ts": "Order",
     "rs": "Order",
@@ -263,22 +218,7 @@
       "py": "balance",
       "java": "balance",
       "go": "Balance"},
-     "name": "balance"}],
-   "codec":
-   {"encode":
-    {"ts": "encodeOrder",
-     "rs": "encode_order",
-     "rb": "encode_order",
-     "py": "encode_order",
-     "java": "encodeOrder",
-     "go": "EncodeOrder"},
-    "decode":
-    {"ts": "decodeOrder",
-     "rs": "decode_order",
-     "rb": "decode_order",
-     "py": "decode_order",
-     "java": "decodeOrder",
-     "go": "DecodeOrder"}}},
+     "name": "balance"}]},
   {"variants":
    [{"names":
      {"ts": "empty",
@@ -360,22 +300,7 @@
     "java": "PriceError",
     "go": "PriceError"},
    "lean": "Small.Fixtures.Pricing.PriceError",
-   "kind": "union",
-   "codec":
-   {"encode":
-    {"ts": "encodePriceError",
-     "rs": "encode_price_error",
-     "rb": "encode_price_error",
-     "py": "encode_price_error",
-     "java": "encodePriceError",
-     "go": "EncodePriceError"},
-    "decode":
-    {"ts": "decodePriceError",
-     "rs": "decode_price_error",
-     "rb": "decode_price_error",
-     "py": "decode_price_error",
-     "java": "decodePriceError",
-     "go": "DecodePriceError"}}},
+   "kind": "union"},
   {"names":
    {"ts": "LinePrice",
     "rs": "LinePrice",
@@ -421,22 +346,7 @@
       "py": "tax",
       "java": "tax",
       "go": "Tax"},
-     "name": "tax"}],
-   "codec":
-   {"encode":
-    {"ts": "encodeLinePrice",
-     "rs": "encode_line_price",
-     "rb": "encode_line_price",
-     "py": "encode_line_price",
-     "java": "encodeLinePrice",
-     "go": "EncodeLinePrice"},
-    "decode":
-    {"ts": "decodeLinePrice",
-     "rs": "decode_line_price",
-     "rb": "decode_line_price",
-     "py": "decode_line_price",
-     "java": "decodeLinePrice",
-     "go": "DecodeLinePrice"}}},
+     "name": "tax"}]},
   {"names":
    {"ts": "Quote",
     "rs": "Quote",
@@ -482,22 +392,7 @@
       "py": "to_pay",
       "java": "toPay",
       "go": "ToPay"},
-     "name": "toPay"}],
-   "codec":
-   {"encode":
-    {"ts": "encodeQuote",
-     "rs": "encode_quote",
-     "rb": "encode_quote",
-     "py": "encode_quote",
-     "java": "encodeQuote",
-     "go": "EncodeQuote"},
-    "decode":
-    {"ts": "decodeQuote",
-     "rs": "decode_quote",
-     "rb": "decode_quote",
-     "py": "decode_quote",
-     "java": "decodeQuote",
-     "go": "DecodeQuote"}}}],
+     "name": "toPay"}]}],
  "targets": ["ts", "py", "rb", "go", "java", "rs"],
  "schema": 1,
  "module": "tests.fixtures.small.Fixtures.Pricing",

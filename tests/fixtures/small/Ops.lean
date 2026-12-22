@@ -112,8 +112,6 @@ def text (a b : String) : List String :=
    (a.takeWhile Char.isAlpha).toString, (a.dropWhile Char.isAlpha).toString, a.toUpper, a.toLower, a.push 'x',
    nat? a.toNat?, nat? (a.drop 1).toNat?, (match a.toInt? with | none => "none" | some i => s!"{i}"),
    toString (a.foldl (fun n c => n * 31 + c.toNat) 7), b.intercalate [a, "-", a], s!"{a.length}{yes a.isEmpty}"]
-/-- The pieces of JSON text, and text in quotes. -/
-def json (s : String) : List String × String := (Json.tokens s, Leanto.EncodeJson.str s)
 def splits (a b : String) : List String × List String × List String :=
   (a.splitOn b, (a.split ',').toList.map (·.copy), (a.split Char.isWhitespace).toList.map (·.copy))
 /-- `do` in `Except`, with `throw`. -/
@@ -152,7 +150,6 @@ def depth (s : String) : List Nat := let (d, cs) := open_ (s.length * 2 + 1) s.t
 set_option maxHeartbeats 2000000 in
 #small text
 #small narrow
-#small json
 #small splits
 #small checked
 #small depth

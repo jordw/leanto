@@ -195,7 +195,7 @@ def opCall (value : Value) (o : Op) (es : List X) (want : Option Ty) : M Val := 
     let a ← value a ((← elem want).map .arr)
     op o [a] (want <|> (← elem a.ty).map fun t => .data s!"List<{t.key}>")
   | .strOfChars, [a] => do op o [← value a (some (.data "List<Char>"))]
-  | .strLt, [_, _] | .strChars, [_] | .jsonTokens, [_] | .jsonQuote, [_] => do op o (← es.mapM (value · (some .str)))
+  | .strLt, [_, _] | .strChars, [_] => do op o (← es.mapM (value · (some .str)))
   | .natRepr, [_] | .charOfNat, [_] | .natSub, [_, _] | .natDiv, [_, _] | .natMod, [_, _] => do op o (← es.mapM (value · (some .nat)))
   | .intToNat, [_] | .intDiv, [_, _] | .intMod, [_, _] => do op o (← es.mapM (value · (some .int)))
   | .uShr w, [_, _] | .uXor w, [_, _] | .uAdd w, [_, _] | .uSub w, [_, _] | .uMul w, [_, _] => do op o (← es.mapM (value · (some (.u w))))

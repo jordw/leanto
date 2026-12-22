@@ -215,7 +215,6 @@ fn op(f: &str, a: &[Value]) -> Value {
         "strs" => ops::strs(g(a, 0), s(1)).out(),
         "initials" => ops::initials(g(a, 0)).out(),
         "text" => ops::text(g(a, 0), s(1)).out(),
-        "json" => ops::json(s(0)).out(),
         "splits" => ops::splits(g(a, 0), s(1)).out(),
         "checked" => ops::checked(g(a, 0), &g(a, 1)).out(),
         "narrow" => ops::narrow(g(a, 0)).out(),

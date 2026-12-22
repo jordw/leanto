@@ -4,11 +4,10 @@ import Refund
 # The refund workflow's vectors: Lean's own runs
 
 `lake env lean --run vectors/Vectors.lean > vectors/refund.json` (run.sh).
-Each vector is a trace (`Leanto.Workflow.Trace`, the format the hosts
-record and `leanto replay` reads): an input, and every step the workflow
+Each vector is a trace (`Leanto.Workflow.Trace`): an input, and every step the workflow
 takes when the host gives it these responses. The hosts' conformance tests
 (check/) feed the same responses to the generated code and must get the
-same steps; run.sh also replays every vector with `leanto replay`.
+same steps.
 
 Named scenarios first, then runs against a seeded random world that mostly
 answers each request with a response of the right kind (and sometimes with

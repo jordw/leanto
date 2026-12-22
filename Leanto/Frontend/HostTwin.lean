@@ -17,7 +17,7 @@ type's own name (the core's as `<Name>Core`), and the wrapper of `f` calls `<f>H
 
 A type with parameters whose own fields hold no list (`Option`, `Except`, `Leanto.Step`) is
 mapped through, its arguments' twins in place of its arguments; one whose own fields do
-(`WorkflowRun`) gets a twin with the same parameters. Either is converted where it is used,
+gets a twin with the same parameters. Either is converted where it is used,
 constructor by constructor: a conversion of its own would take its arguments' conversions as
 functions. A recursive or indexed type has no twin; a function that needs one keeps the
 printed conversion, and is refused if it also uses a type that has a twin.
@@ -262,7 +262,7 @@ def make (env : Environment) (mod : Name) (roots : List Name) (run1 : ∀ {α}, 
   | .ok (g, fns) =>
     if fns.isEmpty then return .ok (env, [], [])
     let ns := mod ++ `host
-    -- never compiled (gen translates them), and they call gen's codecs, which have no code
+    -- never compiled (gen translates them)
     let src := #[s!"namespace {ns}", "noncomputable section"] ++ g.cmds ++ #["end", s!"end {ns}"]
     let elab_ : CommandElabM Unit := do
       for s in src do

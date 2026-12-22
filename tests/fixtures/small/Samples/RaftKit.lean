@@ -196,7 +196,7 @@ theorem recover_persistent (n : Node) : Node.recover n.id n.peers n.persistent =
 @[leanto] inductive HostEvent where
   /-- Node `node`'s `step` returned: its persistent state is now `state`, it
   is leader or not, has committed `commit` entries, and returned the packets
-  `outbox`. (Not `out`: the Rust codec's buffer has that name.) -/
+  `outbox`. -/
   | stepped (node : NodeId) (state : Persistent) (leader : Bool) (commit : Nat) (outbox : List Packet)
   /-- The host's storage wrote `state` for `node`. -/
   | stored (node : NodeId) (state : Persistent)

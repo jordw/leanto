@@ -45,10 +45,6 @@ def usage : String :=
        leanto explore <Module> <model> [--<bound> N]... --record <file>
                                                   run every property and write a record
        leanto explore --check <record|dir>...     fail on a record whose source or leanto version changed
-       leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
-                                                  run a trace a host recorded through the Lean
-                                                  workflow; report the first step that differs
-                                                  (exit 1), or that it agrees (exit 0)
        leanto schema diff <old.json> <new.json>  incompatible changes exit 1, additions exit 0
        leanto api <schema.json>                   each operation's inputs, output, guarantees, targets
        leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
@@ -951,94 +947,6 @@ unsafe def explore : List String → IO UInt32
     | [], [e] => go [e.name]
     | [], _ => go ["list"]
 
-/-! ## `leanto replay`: a host's trace against the Lean model (Leanto/Workflow.lean) -/
-
-/-- The longest prefix of `n` that is a module on the search path. -/
-def moduleOf? (n : Name) : IO (Option Name) := do
-  let sp ← searchPathRef.get
-  let mut p := n.getPrefix
-  while !p.isAnonymous do
-    if (← sp.findModuleWithExt "olean" p).isSome then return some p
-    p := p.getPrefix
-  return none
-
-/-- Elaborate `Leanto.Workflow.replayText <wf> "<wf>"` in `env` and evaluate
-it: the replay function of the workflow named `wf`. -/
-unsafe def replayFn (env : Environment) (wf : Name) : IO (Except String (String → Leanto.Workflow.Report)) := do
-  let act : CoreM (Except String (String → Leanto.Workflow.Report)) := do
-    let ty ← `(String → Leanto.Workflow.Report)
-    let stx ← `(Leanto.Workflow.replayText $(mkIdent wf) $(quote wf.toString))
-    let r ← (Elab.Term.TermElabM.run' do
-      try
-        let some _ := (← getEnv).find? wf | return Except.error s!"no declaration {wf}"
-        let t ← Elab.Term.elabType ty
-        let e ← Elab.Term.withoutErrToSorry do
-          let e ← Elab.Term.elabTermEnsuringType stx t
-          Elab.Term.synthesizeSyntheticMVarsNoPostponing
-          instantiateMVars e
-        if e.hasMVar || e.hasSorry then return .error s!"{wf}: cannot elaborate its replay"
-        return .ok (← Meta.evalExpr (String → Leanto.Workflow.Report) t e)
-      catch ex => return .error s!"{wf} is not a Leanto.Workflow whose types have Leanto.EncodeJson and Leanto.DecodeJson instances: {← ex.toMessageData.toString}").run'
-    return r
-  runCore env act
-
-unsafe def replay (args : List String) : IO UInt32 := do
-  let (files, opts) := args.span (!·.startsWith "--")
-  let (wfOpt, modOpt) ← match opts with
-    | [] => pure (none, none)
-    | ["--workflow", w] => pure (some w.toName, none)
-    | ["--module", m] => pure (none, some m.toName)
-    | ["--workflow", w, "--module", m] | ["--module", m, "--workflow", w] => pure (some w.toName, some m.toName)
-    | _ => IO.eprintln usage; return 2
-  if files.isEmpty then IO.eprintln usage; return 2
-  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
-  initSearchPath sysroot sp
-  let mut code : UInt32 := 0
-  -- one environment per module, one replay function per workflow
-  let mut envs : Std.HashMap Name Environment := {}
-  let mut fns : Std.HashMap Name (String → Leanto.Workflow.Report) := {}
-  for file in files do
-    -- a trace, or an array of traces (a vectors file)
-    let text ← try IO.FS.readFile file catch e => IO.eprintln s!"{file}: {e}"; return 2
-    let traces ← match Json.parse text with
-      | .ok (.arr ts) => pure (ts.toList.zipIdx.map fun (t, i) => (s!"{file}[{i}]", t))
-      | .ok t => pure [(file, t)]
-      | .error e => IO.eprintln s!"{file}: not JSON: {e}"; return 2
-    for (label, trace) in traces do
-      let wf ← match wfOpt, trace.getObjVal? "workflow" with
-        | some w, _ => pure w
-        | none, .ok (.str w) => pure w.toName
-        | none, _ => IO.eprintln s!"{label}: no \"workflow\" (the workflow's Lean name): pass --workflow <Name>"; return 2
-      let fn ← match fns[wf]? with
-        | some f => pure f
-        | none =>
-          let some mod ← match modOpt with
-              | some m => pure (some m)
-              | none => moduleOf? wf
-            | IO.eprintln s!"{label}: no module on the search path holds {wf}: pass --module <Module>"; return 2
-          let env ← match envs[mod]? with
-            | some e => pure e
-            | none => do
-              refreshBuild sysroot #[mod]
-              enableInitializersExecution
-              importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
-          envs := envs.insert mod env
-          match ← replayFn env wf with
-          | .ok f => fns := fns.insert wf f; pure f
-          | .error e => IO.eprintln s!"{label}: {e}"; return 2
-      -- `--workflow` overrides the trace's field ): replay
-      -- checks the name the trace gives, so give it the overriding one
-      let trace := match wfOpt, trace with
-        | some w, .obj _ => trace.setObjVal! "workflow" (.str w.toString)
-        | _, _ => trace
-      let r := fn trace.compress
-      IO.print s!"{label}: {r.text}"
-      match r.verdict with
-      | .agrees .. => pure ()
-      | .diverges .. => code := max code 1
-      | .invalid _ => code := 2
-  return code
-
 /-! ## Running a Lean program (`leanto eval`): timeouts and honest deaths -/
 
 /-- What a child Lean program did: the UInt32 Lean's `wait`/`tryWait`
@@ -1103,9 +1011,9 @@ def runLeanFile (file : System.FilePath) (sp : System.SearchPath) (sysroot : Sys
     #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
 
 /-- Whether `text` (a failed program's output) actually mentions a missing
-codec instance, the only case where blaming `EncodeJson`/`DecodeJson` is
+instance, the only case where blaming `EncodeJson`/`DecodeJson` is
 right. A program that died or hung usually says something else entirely. -/
-def mentionsCodec (text : String) : Bool :=
+def mentionsJson (text : String) : Bool :=
   text.contains "EncodeJson" || text.contains "DecodeJson"
 
 /-! ## `leanto eval`: an expression's value, as JSON (Leanto/Eval.lean) -/
@@ -1189,8 +1097,8 @@ unsafe def eval : List String → IO UInt32
         else describeExit out.exitCode
       IO.eprintln s!"leanto eval: {expr}: the Lean program {how}"
       let shown := (out.stdout ++ out.stderr).replace file.toString "<expr>"
-      if mentionsCodec shown then
-        IO.eprintln "leanto eval: the program's output mentions a codec: the value needs \
+      if mentionsJson shown then
+        IO.eprintln "leanto eval: the program's output mentions JSON: the value needs \
           Leanto.EncodeJson, the arguments Leanto.DecodeJson"
       IO.eprint (tailStr 4000 shown)
     return 1
@@ -1210,7 +1118,6 @@ unsafe def run : List String → IO UInt32
   | "review" :: rest => review rest
   | "eval" :: rest => eval rest
   | "explore" :: rest => explore rest
-  | "replay" :: rest => unsafe replay rest
   | "schema" :: "diff" :: rest => Leanto.Cli.SchemaCmd.diffCmd rest
   | "api" :: rest => Leanto.Cli.SchemaCmd.apiCmd rest
   | _ => do

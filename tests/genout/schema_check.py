@@ -17,7 +17,7 @@ def load(p):
 # per-language definition patterns: a type definition, a function definition
 TYPE_DEF = {
     "ts":   r"export (?:interface|type) {n}\b",
-    "py":   r"(?:class {n}\b|type {n} =)",
+    "py":   r"(?:class {n}\b|type {n}\b)",
     "rb":   r"(?:class {n}\b|module {n}\b)",
     "go":   r"type {n}\b",
     "java": r"(?:record {n}\b|enum {n}\b|interface {n}\b)",
@@ -35,7 +35,7 @@ EXT = {"ts": ".ts", "py": ".py", "rb": ".rb", "go": ".go", "java": ".java", "rs"
 # files that are the runtime, not the module: names defined there prove nothing
 RUNTIME = {
     "ts": {"rt.ts"}, "py": {"rt.py"}, "rb": {"rt.rb"},
-    "go": {"rt.go", "num.go", "chars.go", "json.go"},
+    "go": {"rt.go", "num.go", "chars.go"},
     "java": {"Rt.java"}, "rs": {"rt.rs", "num.rs", "lib.rs"},
 }
 
@@ -82,7 +82,7 @@ def check_ty(t, where):
     else:
         bad(f"{where}: type form {k!r} is not in the grammar")
 
-def check_schema(schema, root, expect_codecs):
+def check_schema(schema, root):
     where0 = schema["module"]
     if schema.get("schema") != 1:
         bad(f"{where0}: schema version is {schema.get('schema')!r}, not 1")
@@ -123,15 +123,6 @@ def check_schema(schema, root, expect_codecs):
         for lang, name in t["names"].items():
             if lang in texts and not defined(texts[lang], TYPE_DEF[lang], name):
                 bad(f"{lang}: type {t['lean']} is named {name!r} in the schema but not defined in the generated code")
-        if expect_codecs and "codec" not in t and "codecs" not in t:
-            bad(f"{t['lean']}: has no codec in the schema but codecs were generated")
-        if not expect_codecs and ("codec" in t or "codecs" in t):
-            bad(f"{t['lean']}: has a codec in the schema but --no-codecs was given")
-        for co in [t.get("codec", {})] + t.get("codecs", []):
-            for kind in ("encode", "decode"):
-                for lang, name in co.get(kind, {}).items():
-                    if lang in texts and not defined(texts[lang], FN_DEF[lang], name):
-                        bad(f"{lang}: codec {kind} of {t['lean']} is named {name!r} in the schema but not defined")
         fields = t.get("fields", [])
         for v in t.get("variants", []):
             fields = fields + v.get("fields", [])
@@ -146,10 +137,11 @@ def check_schema(schema, root, expect_codecs):
     return codes
 
 pricing = load(base / "pricing.json")
-check_schema(pricing, base / "pricing", expect_codecs=True)
-check_schema(load(base / "names.json"), base / "names", expect_codecs=False)
+check_schema(pricing, base / "pricing")
+check_schema(load(base / "names.json"), base / "names")
+check_schema(load(base / "hosttwins.json"), base / "hosttwins")
 schemanames = load(base / "schemanames.json")
-check_schema(schemanames, base / "schemanames", expect_codecs=True)
+check_schema(schemanames, base / "schemanames")
 
 # The renamed identifiers, found in the generated code rather than typed
 # here: a schema name that was not renamed (Clone rather than the generated
@@ -164,12 +156,9 @@ for f in schemanames["functions"]:
             bad(f"{f['lean']}({p['name']}): schema says rs pass str but no &str parameter was generated")
 
 # A TypeScript caller generated from the Pricing schema, referencing every
-# function, codec and type name.
+# function and type name.
 ts = pricing
 fn_names = [f["names"]["ts"] for f in ts["functions"]]
-for t in ts["types"]:
-    for kind in ("encode", "decode"):
-        fn_names.append(t["codec"][kind]["ts"])
 ty_names = [t["names"]["ts"] for t in ts["types"]]
 mod = "./" + "/".join(ts["module"].split(".")) + ".ts"
 caller = [f'import {{{", ".join(fn_names)}}} from "{mod}";',
@@ -178,16 +167,13 @@ caller = [f'import {{{", ".join(fn_names)}}} from "{mod}";',
           "export type __SchemaTypeRefs = " + " | ".join(ty_names) + ";\n"]
 (base / "pricing" / "ts" / "caller.ts").write_text("\n".join(caller))
 
-# A Rust caller generated from the schema: every function and codec name
+# A Rust caller generated from the schema: every function name
 # taken as a value, every type name used as a type. The crate is named for
 # the module's last part; its modules nest the module's parts in snake_case.
 def snake(s):
     return re.sub(r"(?<!^)(?=[A-Z])", "_", s).lower()
 parts = [snake(p) for p in ts["module"].split(".")]
 rs_fn = [f["names"]["rs"] for f in ts["functions"]]
-for t in ts["types"]:
-    for kind in ("encode", "decode"):
-        rs_fn.append(t["codec"][kind]["rs"])
 lines = [f"use {parts[-1]}::" + "::".join(parts) + "::*;", "fn main() {"]
 lines += [f"    let _ = {n};" for n in rs_fn]
 lines += [f"    let _: Option<{t['names']['rs']}> = None;" for t in ts["types"]]

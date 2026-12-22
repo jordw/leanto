@@ -1,4 +1,4 @@
-import Leanto.Core.JsonText
+import Lean
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -77,7 +77,7 @@ inductive Op where
   | intAdd | intSub | intMul | intDiv | intMod | intLt | intLe | intEq | intOfNat | intToNat
   | uOfNat (w : Nat) | uToNat (w : Nat) | uAdd (w : Nat) | uSub (w : Nat) | uMul (w : Nat)
   | uXor (w : Nat) | uShr (w : Nat)
-  | strEq | strLt | strAppend | strChars | strOfChars | jsonTokens | jsonQuote | natRepr | charToNat | charOfNat
+  | strEq | strLt | strAppend | strChars | strOfChars | natRepr | charToNat | charOfNat
   | arrEmpty (t : Ty) | arrSize | arrGet | arrSet | arrPush | arrOfList | arrToList | arrAppend | arrSlice
   | listRevAppend
   deriving Repr, DecidableEq, Inhabited
@@ -130,8 +130,6 @@ def Op.run : Op → List V → Option V
   | .strAppend, [.str a, .str b] => some (.str (a ++ b))
   | .strChars, [.str a] => some (enc a.toList)
   | .strOfChars, [v] => v.chars?.map fun cs => .str (String.ofList cs)
-  | .jsonTokens, [.str a] => some (enc (Json.tokens a))
-  | .jsonQuote, [.str a] => some (.str (Leanto.EncodeJson.str a))
   | .natRepr, [.nat a] => some (.str (Nat.repr a))
   | .charToNat, [.nat a] => some (.nat a)
   | .charOfNat, [.nat a] => some (.nat (Char.ofNat a).toNat)
@@ -279,8 +277,6 @@ theorem V.chars?_enc : ∀ cs : List Char, V.chars? (enc cs) = some cs
 theorem Op.strOfChars_ok (cs : List Char) : Op.strOfChars.run [enc cs] = some (enc (String.ofList cs)) := by
   show (V.chars? (enc cs)).map _ = _
   rw [V.chars?_enc]; rfl
-theorem Op.jsonTokens_ok (a : String) : Op.jsonTokens.run [enc a] = some (enc (Json.tokens a)) := rfl
-theorem Op.jsonQuote_ok (a : String) : Op.jsonQuote.run [enc a] = some (enc (Leanto.EncodeJson.str a)) := rfl
 theorem Op.charToNat_ok (c : Char) : Op.charToNat.run [enc c] = some (enc c.toNat) := rfl
 theorem Op.charOfNat_ok (n : Nat) : Op.charOfNat.run [enc n] = some (enc (Char.ofNat n)) := rfl
 

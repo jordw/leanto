@@ -16,7 +16,7 @@ namespace Check
 
 def ops : List (String × Op) :=
   [("natSub", .natSub), ("natDiv", .natDiv), ("natMod", .natMod), ("intDiv", .intDiv), ("intMod", .intMod), ("intToNat", .intToNat), ("strLt", .strLt),
-   ("ofU64", .uToNat 64), ("chars", .strChars), ("string", .strOfChars), ("jsonTokens", .jsonTokens), ("jsonQuote", .jsonQuote), ("charOfNat", .charOfNat),
+   ("ofU64", .uToNat 64), ("chars", .strChars), ("string", .strOfChars), ("charOfNat", .charOfNat),
    ("set", .arrSet), ("push", .arrPush), ("append", .arrAppend), ("slice", .arrSlice), ("array", .arrOfList), ("listOf", .arrToList), ("reverseOnto", .listRevAppend)]
 
 /-- The number that a constant of this name is. -/

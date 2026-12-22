@@ -2,8 +2,7 @@ import tests.fixtures.small.Fixtures.HostTwins
 /-! Lean's own answers for the host twin checks (tests/fixtures/small/Fixtures/host-run.sh): the exported
 functions of `Small.Fixtures.HostTwins` on a `Trail` (a generic structure with a list field of
 its own) and a `Leanto.Step` (a list argument only), on values the hosts build themselves and
-on values the generated functions return, and the JSON text of two of them. Each host prints
-the same lines. -/
+on values the generated functions return. Each host prints the same lines. -/
 open Small.Fixtures.HostTwins
 
 def ns (xs : List Nat) : String := ",".intercalate (xs.map toString)
@@ -33,9 +32,3 @@ def main : IO Unit := do
   IO.println (renderStep (advance (.done [5]) 3))
   IO.println (renderStep (begin []))
   IO.println (ns (finish (.done [1, 2])))
-  IO.println (Leanto.EncodeJson.encodeJson t)
-  IO.println (Leanto.EncodeJson.encodeJson (advance b 9))
-  -- `Trail` has two instantiations in the signatures, so each codec is named
-  -- from its type arguments (`encodeTrailOfNat`, `encodeTrailOfListNat`); the
-  -- values are Lean's, whatever the generated names are
-  IO.println (Leanto.EncodeJson.encodeJson (rowsOf [4, 5]))

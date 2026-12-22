@@ -7,9 +7,8 @@ import Std.Data.TreeSet
 /-!
 # The JSON encoding, in Lean
 
-`Leanto.EncodeJson α` writes a value as JSON text, the encoding that the
-generated codecs read and write (TS: `<Module>.codec.ts`), character for
-character as `JSON.stringify` writes it: no whitespace, fields in
+`Leanto.EncodeJson α` writes a value as JSON text, for `leanto eval` and the
+machine checker's traces, character for character as `JSON.stringify` writes it: no whitespace, fields in
 declaration order, strings escaped as `JSON.stringify` does.
 
 ```lean
@@ -33,10 +32,7 @@ deriving instance Leanto.EncodeJson for LineItem   -- or `deriving Leanto.Encode
   below `n`, a `Vector` of another size, a broken proof field.)
 - `Std.HashMap` is an array of `[key, value]` pairs and `Std.HashSet` an
   array of elements, sorted by the JSON text of the key (code point order),
-  so equal maps give equal text. (Generated code represents `HashSet α` and
-  `HashMap α Unit` alike and encodes both as a set: in Lean, use `HashSet`.)
-
-This is what the TS codecs are tested against (tests/fixtures/small/JsonTest.lean).
+  so equal maps give equal text.
 -/
 
 namespace Leanto
@@ -80,8 +76,7 @@ def floatBitsHex (f : Float) : String :=
 
 /-- `Float` as `"0x"` and the 16 hex digits of its IEEE-754 bits, so a
 value round-trips exactly in every language (`-0`, `±Inf`, NaN's bits,
-subnormals; docs/design.md §3.5, "Float"). The digits are the bits a `#{eval}`
-host reads back with the `floatCodec`s. -/
+subnormals; docs/design.md §3.5, "Float"). -/
 instance : EncodeJson Float := ⟨fun f => str ("0x" ++ floatBitsHex f), false⟩
 
 instance : EncodeJson Nat := ⟨fun n => str (toString n), false⟩
@@ -150,8 +145,7 @@ namespace EncodeJson.Deriving
 open Lean Elab Command Term Meta Deriving
 
 /-- The JSON key of a field: its Lean name as written (`get?`, not escaped
-as `«…»`); `tag` is `tag_` (the discriminant of unions). The generated
-codecs use the same keys. -/
+as `«…»`); `tag` is `tag_` (the discriminant of unions). -/
 def key (n : Name) : String :=
   let s := n.eraseMacroScopes.toString (escape := false)
   if s == "tag" then "tag_" else s

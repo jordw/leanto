@@ -2,7 +2,7 @@ import Leanto
 /-! Generic host twins (Leanto/Frontend/HostTwin.lean): at the boundary lists are the host's arrays,
 and the conversion is written in Lean and proved with the rest.
 
-- `Trail` is a generic structure with a list field of its own (as `Leanto.Frontend.WorkflowRun`):
+- `Trail` is a generic structure with a list field of its own:
   it gets a twin with the same parameter.
 - `Leanto.Step` has no list field of its own, only a list argument (as in the workflow apps): it
   is mapped through, its arguments' twins in place of its arguments.

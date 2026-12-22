@@ -75,54 +75,6 @@ export function strOfChars(cs: List<number>): string {
   for (let l = cs; l !== null; l = l.tail) r += String.fromCodePoint(l.head);
   return r;
 }
-/** The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed. */
-export function jsonTokens(text: string): List<string> {
-  const malformed = { head: "!", tail: null };
-  const out: string[] = [];
-  const n = text.length;
-  for (let i = 0; i < n; ) {
-    const c = text.charCodeAt(i);
-    if (c === 34) {
-      let j = i + 1;
-      let escapes = false;
-      for (let d; (d = text.charCodeAt(j)) !== 34; j++) {
-        if (!(d >= 32)) return malformed; // a control character, or the end
-        if (d === 92) {
-          escapes = true;
-          j++;
-        }
-      }
-      let s = text.slice(i + 1, j);
-      if (escapes) {
-        try {
-          s = JSON.parse(text.slice(i, j + 1)) as string;
-        } catch {
-          return malformed;
-        }
-        if (/[\uD800-\uDFFF]/u.test(s)) return malformed;
-      }
-      out.push('"', s);
-      i = j + 1;
-    } else if (c === 32 || c === 10 || c === 13 || c === 9) i++;
-    else if (jsonPunct(c)) out.push(text[i++]!);
-    else {
-      let j = i + 1;
-      for (let d; j < n && (d = text.charCodeAt(j)) !== 34 && d !== 32 && d !== 10 && d !== 13 && d !== 9 && !jsonPunct(d); ) j++;
-      out.push(text.slice(i, j));
-      i = j;
-    }
-  }
-  let r: List<string> = null;
-  for (let i = out.length - 1; i >= 0; i--) r = { head: out[i]!, tail: r };
-  return r;
-}
-/** `,` `:` `{` `}` `[` `]` */
-function jsonPunct(c: number): boolean {
-  return c === 44 || c === 58 || c === 123 || c === 125 || c === 91 || c === 93;
-}
-export function jsonQuote(s: string): string {
-  return JSON.stringify(s);
-}
 /** Not a character: the character 0. */
 export function charOfNat(n: bigint): number {
   return n < 0xd800n || (n > 0xdfffn && n < 0x110000n) ? Number(n) : 0;

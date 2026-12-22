@@ -13,7 +13,7 @@ namespace Check
 
 def ops : List (String × Op) :=
   [("nat_sub", .natSub), ("nat_div", .natDiv), ("nat_mod", .natMod), ("int_div", .intDiv), ("int_mod", .intMod), ("int_to_nat", .intToNat),
-   ("chars", .strChars), ("string", .strOfChars), ("json_tokens", .jsonTokens), ("json_quote", .jsonQuote), ("nat_repr", .natRepr),
+   ("chars", .strChars), ("string", .strOfChars), ("nat_repr", .natRepr),
    ("char_of_nat", .charOfNat), ("arr_set", .arrSet), ("push", .arrPush), ("array", .arrOfList), ("list_of", .arrToList), ("reverse_onto", .listRevAppend)]
 
 /-- What checks a callback's result. (`rt.host_result` refuses the value of which this is true.) -/

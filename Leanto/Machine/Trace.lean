@@ -25,7 +25,7 @@ def pathTo [BEq σ] [Hashable σ] (r : Result σ ι) (target : σ) : List ι × 
     | none => break
   return (inputs, states)
 
-/-- The trace to `target`, in the replay shape. -/
+/-- The trace to `target`. -/
 def traceTo [BEq σ] [Hashable σ] [EncodeJson σ] [EncodeJson ι]
     (name : String) (r : Result σ ι) (target : σ) : Trace σ ι :=
   let (inputs, states) := m.pathTo r target

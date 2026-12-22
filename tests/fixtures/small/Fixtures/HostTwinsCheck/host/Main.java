@@ -42,8 +42,5 @@ public class Main {
     System.out.println(renderStep(HostTwins.advance(done, n(3))));
     System.out.println(renderStep(HostTwins.begin(List.of())));
     System.out.println(ns(HostTwins.finish(new Step.Done<Rt.Array<String>, BigInteger, Rt.Array<BigInteger>>(Rt.Array.of(n(1), n(2))))));
-    System.out.println(HostTwins.encodeTrailOfNat(t));
-    System.out.println(HostTwins.encodeStep(HostTwins.advance(b, n(9))));
-    System.out.println(HostTwins.encodeTrailOfListNat(HostTwins.rowsOf(List.of(n(4), n(5)))));
   }
 }

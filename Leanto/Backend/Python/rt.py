@@ -7,8 +7,6 @@ the operation of Leanto/Core/Core.lean.
 # pyright: reportUnknownVariableType=false
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, dataclass_transform
@@ -104,35 +102,6 @@ def chars(s: str) -> List[int]:
 
 def string(l: List[int]) -> str:
     return "".join(map(chr, array(l)))
-
-
-# a string and whether it ends, or punctuation, or a run of anything else
-_PIECES = re.compile(r'"([^"\\\x00-\x1f]*(?:\\.[^"\\\x00-\x1f]*)*)("?)|([,:{}\[\]]|[^,:{}\[\]" \n\r\t]+)', re.DOTALL)
-_SURROGATE = re.compile("[\ud800-\udfff]")
-
-
-def json_tokens(text: str) -> List[str]:
-    """The pieces of JSON text (Leanto/Core/JsonText.lean); `["!"]` if a string is malformed."""
-    r: List[str] = None
-    for s, end, piece in reversed(_PIECES.findall(text)):
-        if piece:
-            r = (piece, r)
-            continue
-        if not end:
-            return ("!", None)
-        if "\\" in s:
-            try:
-                s = json.loads(f'"{s}"')
-            except ValueError:
-                return ("!", None)
-            if _SURROGATE.search(s):
-                return ("!", None)
-        r = ('"', (s, r))
-    return r
-
-
-def json_quote(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)
 
 
 def char_of_nat(n: int) -> int:

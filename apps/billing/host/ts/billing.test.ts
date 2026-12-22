@@ -1,9 +1,10 @@
-// The TypeScript host's plumbing: storage round trips through the generated
-// JSON codecs, previews change nothing, errors surface as exceptions.
+// The TypeScript host's plumbing: storage round trips through
+// JSON, previews change nothing, errors surface as exceptions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalog, openAccount, parseDate, taxRates } from "../../gen/ts/Billing.ts";
 import { AccountStore, BillingError, apply, previewChange } from "./billing.ts";
+import { accountFromJson, toJson } from "./account_json.ts";
 
 function day(s: string): bigint {
   const d = parseDate(s);
@@ -25,6 +26,33 @@ test("an account survives the JSON store unchanged", () => {
   const [a] = team();
   store.save(a);
   assert.deepEqual(store.load("acct-1"), a);
+});
+
+test("a stored account that is damaged is an error that says where", () => {
+  const [a] = team();
+  const text = toJson(a);
+  assert.deepEqual(accountFromJson(text), a);
+  const damaged = (from: string, to: string) => {
+    assert.ok(text.includes(from));
+    return () => accountFromJson(text.replace(from, to));
+  };
+  assert.throws(damaged('"currency":"usd"', '"currency":"xyz"'), /account\.currency: expected one of usd/);
+  assert.throws(damaged('"seats":"4"', '"seats":4'), /account\.sub\.seats: expected a natural number/);
+  assert.throws(damaged('"seats":"4"', '"seats":"-4"'), /account\.sub\.seats/);
+  assert.throws(damaged('"seats":"4",', ""), /account\.sub\.seats/);
+  assert.throws(damaged('"kind":"period"', '"kind":"constructor"'), /account\.invoices\[0\]\.lines\[0\]\.kind/);
+});
+
+test("coupons, each with its own fields, survive the JSON store", () => {
+  const [a] = team();
+  for (const kind of [{ tag: "percent", bps: 1500n }, { tag: "amount", cents: 500n }] as const) {
+    for (const duration of [{ tag: "once" }, { tag: "repeating", cycles: 3n }, { tag: "forever" }] as const) {
+      const [b] = apply(a, { tag: "applyCoupon", coupon: { code: "SAVE", kind, duration } });
+      assert.notEqual(b.sub.coupon, null);
+      assert.deepEqual(accountFromJson(toJson(b)), b);
+      assert.throws(() => accountFromJson(toJson(b).replace(`"tag":"${kind.tag}"`, '"tag":"toString"')), /sub\.coupon\.kind\.tag/);
+    }
+  }
 });
 
 test("a preview shows the prorated invoice and changes nothing", () => {

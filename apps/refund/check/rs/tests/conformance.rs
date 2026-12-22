@@ -1,9 +1,9 @@
 //! The generated Rust against Lean's own runs (vectors/refund.json, computed
 //! by vectors/Vectors.lean). Fed Lean's responses, the generated workflow
-//! takes Lean's steps, and the generated `workflow_trace` of the run is Lean's
-//! trace text, byte for byte.
+//! takes Lean's steps: each step, written as Lean writes it, is Lean's text.
 
 use refund::refund::workflow as w;
+use refund::rt::Nat;
 
 const VECTORS: &str = "../../vectors/refund.json";
 
@@ -23,46 +23,144 @@ fn vector_traces() -> Vec<String> {
     traces
 }
 
-fn ok<A>(r: w::Except<String, A>) -> A {
-    match r {
-        w::Except::Ok { a } => a,
-        w::Except::Error { a } => panic!("{a}"),
-    }
-}
-
-/// Runs the generated workflow (`workflow_start`, `workflow_next`) on a
-/// vector's input and responses; returns its trace.
-fn record_trace(line: &str) -> String {
-    let mut run = w::workflow_start(ok(w::decode_refund_request(field(line, "input"))));
+fn check_steps(i: usize, line: &str) {
+    let input = field(line, "input");
+    let mut step = w::start(w::RefundRequest {
+        refund_id: text(input, "refundId"),
+        payment_id: text(input, "paymentId"),
+        amount_cents: nat(input, "amountCents"),
+        reason: text(input, "reason"),
+    });
     let steps = elements(field(line, "steps"));
     for (k, e) in steps.iter().enumerate() {
-        let response = field(e, "response");
-        if response == "null" {
+        assert_eq!(step_json(&step), field(e, "step"), "vector {i}, step {k}");
+        let r = field(e, "response");
+        if r == "null" {
+            assert_eq!(k, steps.len() - 1, "vector {i}: no response to step {k}");
             break;
         }
-        assert!(matches!(run.step, w::Step::Await { .. }), "step {k} is done, but Lean recorded a response after it");
-        run = w::workflow_next(run, ok(w::decode_response(response)));
+        let w::Step::Await { state, .. } = step else { panic!("vector {i}: step {k} is done, but Lean has a response to it") };
+        step = w::resume(state, &response(r));
     }
-    w::workflow_trace(&run)
-}
-
-// Was "resume before start panics": a run only comes from `workflow_start`
-// now. What is left to check is a run that is done: a response changes nothing.
-#[test]
-fn a_response_to_a_done_run_changes_nothing() {
-    let input = ok(w::decode_refund_request(r#"{"refundId":"re_1","paymentId":"pay_1","amountCents":"0","reason":"x"}"#));
-    let run = w::workflow_start(input);
-    assert!(matches!(run.step, w::Step::Done { .. }), "an amount of 0 is rejected at once");
-    let before = w::workflow_trace(&run);
-    assert_eq!(w::workflow_trace(&w::workflow_next(run, w::Response::Notified)), before);
 }
 
 #[test]
-fn traces_are_leans() {
-    let traces = vector_traces();
-    for (i, line) in traces.iter().enumerate() {
-        let got = record_trace(line);
-        assert_eq!(&got, line, "vector {i} differs from Lean's trace text");
+fn steps_are_leans() {
+    for (i, line) in vector_traces().iter().enumerate() {
+        check_steps(i, line);
+    }
+}
+
+// ---- what Lean writes for a value: a number as a string of digits, a constructor's name as the "tag" before its fields ----
+
+fn quoted(s: impl std::fmt::Display) -> String {
+    let s = s.to_string();
+    assert!(!s.contains(|c: char| c < ' ' || c == '"' || c == '\\'), "text that JSON escapes: {s}");
+    format!("\"{s}\"")
+}
+
+fn object(members: &[(&str, String)]) -> String {
+    let members: Vec<String> = members.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
+    format!("{{{}}}", members.join(","))
+}
+
+fn step_json(s: &w::Step<w::State, w::Request, w::Outcome>) -> String {
+    match s {
+        w::Step::Await { state, request } => {
+            object(&[("tag", quoted("await")), ("state", state_json(state)), ("request", request_json(request))])
+        }
+        w::Step::Done { result } => object(&[("tag", quoted("done")), ("result", outcome_json(result))]),
+    }
+}
+
+fn state_json(s: &w::State) -> String {
+    let r = &s.request;
+    let request = object(&[
+        ("refundId", quoted(&r.refund_id)),
+        ("paymentId", quoted(&r.payment_id)),
+        ("amountCents", quoted(&r.amount_cents)),
+        ("reason", quoted(&r.reason)),
+    ]);
+    let waiting = match &s.waiting {
+        w::Waiting::Payment => object(&[("tag", quoted("payment"))]),
+        w::Waiting::Provider { attempt } => object(&[("tag", quoted("provider")), ("attempt", quoted(attempt))]),
+        w::Waiting::Backoff { attempt } => object(&[("tag", quoted("backoff")), ("attempt", quoted(attempt))]),
+        w::Waiting::Record { provider_ref } => object(&[("tag", quoted("record")), ("providerRef", quoted(provider_ref))]),
+        w::Waiting::Notify { outcome } => object(&[("tag", quoted("notify")), ("outcome", outcome_json(outcome))]),
+    };
+    object(&[("request", request), ("customer", quoted(&s.customer)), ("waiting", waiting)])
+}
+
+fn request_json(r: &w::Request) -> String {
+    match r {
+        w::Request::LoadPayment { payment_id } => object(&[("tag", quoted("loadPayment")), ("paymentId", quoted(payment_id))]),
+        w::Request::ProviderRefund { payment_id, amount_cents, idempotency_key } => object(&[
+            ("tag", quoted("providerRefund")),
+            ("paymentId", quoted(payment_id)),
+            ("amountCents", quoted(amount_cents)),
+            ("idempotencyKey", quoted(idempotency_key)),
+        ]),
+        w::Request::Sleep { ms } => object(&[("tag", quoted("sleep")), ("ms", quoted(ms))]),
+        w::Request::RecordRefund { refund_id, payment_id, amount_cents, provider_ref } => object(&[
+            ("tag", quoted("recordRefund")),
+            ("refundId", quoted(refund_id)),
+            ("paymentId", quoted(payment_id)),
+            ("amountCents", quoted(amount_cents)),
+            ("providerRef", quoted(provider_ref)),
+        ]),
+        w::Request::Notify { customer, message } => {
+            object(&[("tag", quoted("notify")), ("customer", quoted(customer)), ("message", quoted(message))])
+        }
+    }
+}
+
+fn outcome_json(o: &w::Outcome) -> String {
+    match o {
+        w::Outcome::Refunded { provider_ref } => object(&[("tag", quoted("refunded")), ("providerRef", quoted(provider_ref))]),
+        w::Outcome::Rejected { reason } => object(&[("tag", quoted("rejected")), ("reason", quoted(reason))]),
+        w::Outcome::Failed { reason } => object(&[("tag", quoted("failed")), ("reason", quoted(reason))]),
+    }
+}
+
+// ---- Lean's responses ----
+
+fn text(object: &str, key: &str) -> String {
+    let raw = field(object, key);
+    let s = raw.trim_matches('"').to_string();
+    assert_eq!(quoted(&s), raw, "not a string");
+    s
+}
+
+fn nat(object: &str, key: &str) -> Nat {
+    Nat::from(text(object, key).parse::<u64>().expect("a number"))
+}
+
+fn response(r: &str) -> w::Response {
+    match text(r, "tag").as_str() {
+        "payment" => {
+            let p = field(r, "payment");
+            let payment = (p != "null").then(|| w::Payment {
+                id: text(p, "id"),
+                customer: text(p, "customer"),
+                amount_cents: nat(p, "amountCents"),
+                refunded_cents: nat(p, "refundedCents"),
+            });
+            w::Response::Payment { payment }
+        }
+        "provider" => w::Response::Provider { result: provider_result(field(r, "result")) },
+        "timerFired" => w::Response::TimerFired,
+        "recorded" => w::Response::Recorded,
+        "notified" => w::Response::Notified,
+        other => panic!("response {other}"),
+    }
+}
+
+fn provider_result(r: &str) -> w::ProviderResult {
+    match text(r, "tag").as_str() {
+        "accepted" => w::ProviderResult::Accepted { ref_: text(r, "ref") },
+        "declined" => w::ProviderResult::Declined { reason: text(r, "reason") },
+        "unavailable" => w::ProviderResult::Unavailable,
+        other => panic!("result {other}"),
     }
 }
 

@@ -182,18 +182,18 @@ rendered "$h"
   raise "subtotal" unless Logic::Api.subtotal(items) == 849
   raise "discounted" unless Logic::Api.discounted(849, 15) == 722 && Logic::Api.discounted(10, 200) == 0') || fail "ruby (rb host)"
 (cd "$h" && bin/logic check) > /dev/null || fail "bin/logic check (rb host)"
-echo "== init: bin/logic eval (rb): Lean's value, as JSON the generated codecs read"
+echo "== init: bin/logic eval (rb): Lean's value, as JSON"
 (cd "$h" && ruby -e '
-  require_relative "lib/logic/logic/api"
-  items = [Logic::Api::LineItem.new("a", 250, 3), Logic::Api::LineItem.new("b", 99, 1)]
-  File.write("items.json", "[" + items.map { Logic::Api.encode_line_item(_1) }.join(",") + "]")') || fail "ruby: encoding items.json"
+  require "json"
+  items = [{ sku: "a", unitCents: "250", qty: "3" }, { sku: "b", unitCents: "99", qty: "1" }]
+  File.write("items.json", JSON.generate(items))') || fail "ruby: writing items.json"
 (cd "$h" && bin/logic eval subtotal items.json) > "$t/rb-eval.json" 2> "$t/rb-eval.err" || { cat "$t/rb-eval.err"; fail "bin/logic eval subtotal items.json"; }
 (cd "$h/lib" && ../bin/logic eval 'discounted (subtotal #[])' - < "$t/rb-eval.json") > "$t/rb-eval2.json" 2> "$t/rb-eval.err" \
   || { cat "$t/rb-eval.err"; fail "bin/logic eval with stdin, from a subdirectory"; }
 (cd "$h" && ruby -e '
   require_relative "lib/logic/logic/api"
   require "json"
-  items = JSON.parse(File.read("items.json")).map { Logic::Api.decode_line_item(JSON.generate(_1)).a }
+  items = JSON.parse(File.read("items.json")).map { |i| Logic::Api::LineItem.new(i["sku"], Integer(i["unitCents"], 10), Integer(i["qty"], 10)) }
   lean = Integer(JSON.parse(File.read(ARGV[0])), 10)
   raise "eval: #{lean} is not what the Ruby computes" unless lean == Logic::Api.subtotal(items)
   lean2 = Integer(JSON.parse(File.read(ARGV[1])), 10)

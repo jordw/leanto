@@ -307,8 +307,6 @@ partial def op (c : Go.Ctx) (t : Ty) (o : Op) (es : List JE) : P Text := do
     return (s!"{paren 8 (← expr c (.u w) a)} >>> {y}", 7)
   | .strChars, [a] => rt "chars" [(.str, a)]
   | .strOfChars, [a] => do rt "string" [(← Go.listL c .char, a)]
-  | .jsonTokens, [a] => rt "jsonTokens" [(.str, a)]
-  | .jsonQuote, [a] => rt "jsonQuote" [(.str, a)]
   | .natRepr, [a] => return (s!"{paren 12 (← expr c .nat a)}.toString()", 12)
   | .charOfNat, [a] => rt "charOfNat" [(.nat, a)]
   | .arrEmpty _, [] => return ("Rt.empty()", 12)

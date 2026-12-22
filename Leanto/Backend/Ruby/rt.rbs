@@ -90,8 +90,5 @@ module Leanto
     def self.array_map: [T, U] (Cons[T]? l) { (T) -> U } -> Array[U]
     def self.reverse: [T] (Cons[T]? l) -> Cons[T]?
     def self.reverse_onto: [T] (Cons[T]? l, Cons[T]? rest) -> Cons[T]?
-    def self.json_tokens: (String text) -> Cons[String]?
-    def self.json_unescape: (String s) -> String?
-    def self.json_quote: (String s) -> String
   end
 end

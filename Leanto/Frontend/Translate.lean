@@ -309,8 +309,6 @@ def op? (c : Name) (args : Array Expr) : MetaM (Option (Op × List Expr)) := do
   | ``Nat.repr => return some (.natRepr, args.toList)
   | ``String.toList => return some (.strChars, args.toList)
   | ``String.ofList => return some (.strOfChars, args.toList)
-  | ``Json.tokens => return some (.jsonTokens, args.toList)
-  | ``Leanto.EncodeJson.str => return some (.jsonQuote, args.toList)
   | ``Char.toNat => return some (.charToNat, args.toList)
   | ``Char.ofNat => return some (.charOfNat, args.toList)
   | _ => return none
@@ -432,8 +430,8 @@ def eqOf (t : Name) : MetaM Name := do
   return n ++ `ok
 
 /-- `e` with its part `a` named first: `let y := a; e[y]`, equal by definition. `a` is found as it is written (`kabstract`
-would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`encodeJson n` is
-`str (toString n)`), that is unfolded first. -/
+would unfold every `++` of a long string to compare it); when an instance or a definition hides it (`toString n` is
+`Nat.repr n`), that is unfolded first. -/
 def nameFirst (e a : Expr) : MetaM Expr := do
   let x := mkFVar (← mkFreshFVarId)
   let mut e' := e
@@ -842,7 +840,7 @@ def freshFn (f : Name) (outer : List String) (hint : String := "") : M String :=
     | _, _ => own env lower f
   -- a specialisation's copy is named for the known function it was specialised
   -- to (`applyTwice_inc`, `applyTwice_addK_5`): the `_` keeps one name from
-  -- spelling another, as in the codec bases in Schema, and `free` below still
+  -- spelling another, and `free` below still
   -- bumps the name when it is taken, so copies never clash
   let base := if hint == "" then base else base ++ "_" ++ hint
   let st ← get
@@ -1357,7 +1355,7 @@ partial def fnFor (f : Name) (st : Array (Option Expr)) (caps dyn : Array Expr) 
     -- library/test code is exempt (its recursion is trusted and
     -- bounded by construction); user modules are checked
     let libraryModule := ["Init.", "Std.", "Leanto.Map", "Leanto.Set", "Leanto.Key", "Leanto.Core.Loop",
-      "Leanto.Core.AsOp", "Leanto.Core.Json", "Small.Test", "Small.JsonTest",
+      "Leanto.Core.AsOp", "Small.Test",
       "List.", "Array.", "String.", "Nat.", "Int.", "Char.", "Bool.", "Option.", "Except."].any (fun p => f.toString.startsWith p)
     if nonTailCall g code true && !libraryModule && sig.1.any (fun t => match t with | .arr _ => true | .data l => l.startsWith "List<" | _ => false) then
       throwError "{f}: recursive call not in tail position (grows the stack per element; generated code would overflow around 100,000 elements{if hasHostCall rhs then "; and a loop from the last element would call a function passed in as a parameter in another order than Lean's" else ""}): rewrite as a fold (`List.foldl (·+·) 0 xs`, `Array.foldl`), or make the recursion tail-recursive with an accumulator" 
