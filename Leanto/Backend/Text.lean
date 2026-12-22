@@ -164,6 +164,14 @@ def proveWritten (base kb rb : Name) (C A U : Expr) : MetaM Unit := do
     Kernel.addThm { name := kb ++ `shapes, levelParams := [], type := tD, value := refl }
     Kernel.addThm { name := kb ++ `hasJS, levelParams := [], type := tJ, value := mkApp2 lem (mkConst (kb ++ `shapes)) (mkConst (rb ++ `file_written)) }
 
+/-- The exported functions, by the names under which they are called (`pub`), with no theorem in `thms`: each needs its own, or its
+twin's where it is the twin that is called. -/
+def missing (code : Name) (fns : List (String × String)) (st : St) (pub : List (String × String)) (thms : List Name) : List String :=
+  pub.filterMap fun (f, p) =>
+    let called := if fns.lookup f == some p then some f else st.twins.lookup f
+    let proved := called.any fun g => st.plain.toList.any fun (l, n) => n == g && thms.contains (l ++ code ++ `file)
+    if proved then none else some s!"{p}, which has no theorem"
+
 /-- The theorems of the roots, about the functions of the file `T`. -/
 def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (roots : List Name) : MetaM (List Name) := do
   let t0 ← IO.monoMsNow

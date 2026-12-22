@@ -646,8 +646,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
         else if t.code == "go" then Go.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := goDeps o i o.cross) (runtime := o.goModule ++ "/rt")
         else Rust.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rsDeps i o.cross)
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
+      let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")
       -- a function that isn't as the proofs say is no code to hand out
-      unless not.isEmpty && thms.length == roots.length do
+      unless not.isEmpty && (t.code == "go" || thms.length == roots.length) do
         throwError "the file isn't what was proved: {", ".intercalate not}"
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"

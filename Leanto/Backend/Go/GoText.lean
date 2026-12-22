@@ -206,6 +206,7 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
       facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
         (`hN, mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true))] }
     cfg base (base ++ key) st roots
-  return (thms, [])
+  -- (a twin that the host has no need of isn't in the file)
+  return (thms, Text.missing `golang w.fns st pub thms)
 
 end Leanto.Backend.Go
