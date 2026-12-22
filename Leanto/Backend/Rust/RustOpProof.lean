@@ -63,7 +63,10 @@ theorem elem_of (hc : c.w = W) (hW : W.ok = true) {u} (h : elemOf c t = some u) 
   simp only [Backend.Tree.elemOf, Option.bind_eq_bind, Option.bind_eq_some_iff, hd] at h
   obtain ⟨d, hd, h⟩ := h
   split at h <;> try cases h
-  rename_i hk; have hk := eq_of_beq hk
+  rename_i hk
+  have hk : d.kind = .list := by
+    simp only [Bool.or_eq_true, beq_iff_eq] at hk
+    exact hk.resolve_right (W.fine hW hd).noChars
   obtain ⟨n, k, u', hc'⟩ := (W.fine hW hd).list hk
   rw [hc'] at h; simp at h; subst h
   exact ⟨d, _, k, hd, hk, hc'⟩

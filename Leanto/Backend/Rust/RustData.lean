@@ -32,7 +32,7 @@ def W.okData (W : W) (l : String) (d : Data) : Bool :=
     | .enum => d.ctors.all fun (k, fs) => fs.isEmpty && isPair (W.ctor d k)
     | .union => d.ctors.all fun (k, fs) => !fs.isEmpty || isPair (W.ctor d k)
     | .opt | .nul => false
-def W.ok (W : W) : Bool := W.types.all fun (l, d) => W.okData l d && decide (base d ≠ ["true"] ∧ base d ≠ ["false"] ∧ base d ≠ ["None"])
+def W.ok (W : W) : Bool := W.types.all fun (l, d) => W.okData l d && decide (base d ≠ ["true"] ∧ base d ≠ ["false"] ∧ base d ≠ ["None"] ∧ d.kind ≠ .chars)
 /-- Names that no variable has: those of functions, and of what is written by one name. -/
 def W.reserved (W : W) : List String :=
   ["true", "false", "None", "Some"] ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => match base d with | [x] => [x] | _ => []
@@ -67,6 +67,7 @@ structure Fine (W : W) (t : Ty) (d : Data) : Prop where
   shape : plain d ↔ d.shape ≠ .nul
   reserved : ∀ x, base d = [x] → x ∈ W.reserved
   plainName : ∀ x, base d = [x] → x ∉ ["true", "false", "None"]
+  noChars : d.kind ≠ .chars
 
 theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : Fine W t d := by
   unfold Tree.W.data at hd; split at hd <;> try cases hd
@@ -74,7 +75,8 @@ theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : F
   have hm := lookup_mem hd
   have h := List.all_eq_true.1 h _ hm
   simp only [Tree.W.okData, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨h1, h0⟩, h2⟩, h3⟩, h4⟩, h6⟩, h5⟩, h7⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨h1, h0⟩, h2⟩, h3⟩, h4⟩, h6⟩, h5⟩, h7a, h7b, h7c, h8⟩ := h
+  have h7 := And.intro h7a (And.intro h7b h7c)
   have hp : plain d → (match d.shape with
     | .bool => true
     | .pair => match d.ctors with | [_] => true | _ => false
@@ -84,7 +86,7 @@ theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : F
     | .opt | .nul => false) = true := by
     intro ⟨p1, p2, p3⟩
     cases hk : d.kind <;> rw [hk] at h5 p1 p2 p3 <;> first | exact h5 | exact absurd rfl p1 | exact absurd rfl p2 | exact absurd rfl p3
-  refine ⟨h2, h3, fun k fs hk => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨h2, h3, fun k fs hk => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have := List.all_eq_true.1 h4 _ hk; simpa [and_assoc] using this
   · intro e; rw [e] at h5; dsimp only at h5; split at h5
     · rename_i n k f hc; exact ⟨n, k, f.1, f.2, hc⟩
@@ -118,6 +120,7 @@ theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : F
     refine List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hm, ?_⟩)
     simp [hx]
   · intro x hx; rw [hx] at h7; simpa using h7
+  · exact h8
 
 /-! ## Fields -/
 

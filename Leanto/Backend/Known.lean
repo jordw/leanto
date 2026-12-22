@@ -57,7 +57,7 @@ def listOf (t : Ty) : Ty := .data ("List<" ++ t.key ++ ">")
 /-- What a list holds. -/
 def elemOf (c : Cx β) (t : Ty) : Option Ty := do
   let d ← c.data t
-  if d.kind == .list then match d.ctors with | [_, (_, (_, t) :: _)] => some t | _ => none else none
+  if d.kind == .list || d.kind == .chars then match d.ctors with | [_, (_, (_, t) :: _)] => some t | _ => none else none
 def arrOf : Ty → Option Ty | .arr t => some t | _ => none
 
 /-- What `e` being `b` says of constructors: those that values have, and have not. -/
@@ -105,6 +105,14 @@ def ty (c : Cx β) (e : JE) : Option Ty :=
     | .arrOfList => match es with | a :: _ => (ty c a).bind (elemOf c) |>.map .arr | [] => none
     | .arrToList => match es with | a :: _ => (ty c a).bind arrOf |>.map listOf | [] => none
     | .natLt | .natLe | .natEq | .intLt | .intLe | .intEq | .strEq | .strLt => some boolTy
+
+/-- What `e` is written for says its type, or that of what it is made of. -/
+def loose : JE → Bool
+  | .str _ | .obj .. | .arr _ | .null | .cond .. | .spread .. => true
+  | .prim o _ => match o with
+    | .arrSet | .arrPush | .arrOfList | .arrToList | .arrAppend | .arrSlice | .listRevAppend => true
+    | _ => false
+  | _ => false
 
 def Cx.learn' (c : Cx β) (b : Bool) (e : JE) : Cx β :=
   let at' (p : JE × String) : Option (List String × Ty × String) := do some (← key p.1, ← ty c p.1, p.2)

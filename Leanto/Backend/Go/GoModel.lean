@@ -146,8 +146,8 @@ def method (v : Val) (m : String) (vs : List Val) : Option Val := match v, vs wi
     else if m = "Lt" then some (.bool (decide (a < b))) else if m = "Le" then some (.bool (decide (a ≤ b))) else none
   | .nat a, [] =>
     if m = "ToInt" then some (.int a) else if m = "String" then some (.str (Nat.repr a)) else if m = "Low64" then some (.u 64 (a % 2 ^ 64))
-    -- (it panics where the number is no `int`; no slice has so many elements)
-    else if m = "Int" then if a < 2 ^ 63 then some (.index a) else none else none
+    -- (an index: it panics where the number is no `int`, and so would the slice, which can't have so many elements)
+    else if m = "Int" then some (.index a) else none
   | .int a, [] => if m = "ToNat" then some (.nat a.toNat) else none
   | .chars cs, [] => if m = "IsEmpty" then some (.bool cs.isEmpty) else match cs with
     | [] => none
@@ -161,7 +161,7 @@ def rt (f : String) (vs : List Val) : Option Val := match vs with
     else if f = "IntOf" then if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then some (.int i) else none else none
   | [.str s] =>
     if f = "NatFromString" then (decimal s.toList).map .nat else if f = "IntFromString" then (signed s.toList).map .int
-    else if f = "StrChars" then some (.chars (s.toList.map (·.toNat))) else if f = "HostStr" ∨ f = "Same" ∨ f = "Some" then one f (.str s) else none
+    else if f = "StrChars" then some (.chars (s.toList.map (·.toNat))) else if f = "HostStr" then some (.str s) else one f (.str s)
   | [.nat n] => if f = "CharOfNat" then some (.chr (Char.ofNat n).toNat) else one f (.nat n)
   | [.u w n] => if f = "NatOf" then if w = 64 then some (.nat n) else none else one f (.u w n)
   | [.chr n] => if f = "HostChar" then if n.isValidChar then some (.chr n) else none else one f (.chr n)

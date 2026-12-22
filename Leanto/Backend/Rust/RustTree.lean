@@ -334,13 +334,6 @@ def exForm (t : Ty) (e : JE) : Option RE := match e with
   | .host .. => none
   | .prim o es => exOp r c t o es
 end
-/-- What `e` is written for says its type, or that of what it is made of. -/
-def loose : JE → Bool
-  | .str _ | .obj .. | .arr _ | .null | .cond .. | .spread .. => true
-  | .prim o _ => match o with
-    | .arrSet | .arrPush | .arrOfList | .arrToList | .arrAppend | .arrSlice | .listRevAppend => true
-    | _ => false
-  | _ => false
 /-- `e`, a value of type `t`. -/
 def ex : Nat → Rec
   | 0 => fun _ _ _ => none
