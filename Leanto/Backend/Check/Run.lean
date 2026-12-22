@@ -267,6 +267,17 @@ partial def assigns : List S → List String
     | .ifS _ a b => assigns a ++ assigns b
     | .switch _ cs d => cs.flatMap (assigns ·.2.2) ++ assigns (d.getD [])
     | _ => []) ++ assigns r
+/-- Those of them that were there before the statements: `own` are the ones declared since. -/
+partial def escaping (own : List String) : List S → List String
+  | [] => []
+  | s :: r =>
+    let own' := match s with | .decl x _ _ => x :: own | _ => own
+    (match s with
+    | .set x _ | .setF x _ _ => if own.contains x then [] else [x]
+    | .block b | .loop b => escaping own b
+    | .ifS _ a b => escaping own a ++ escaping own b
+    | .switch _ cs d => cs.flatMap (escaping own ·.2.2) ++ escaping own (d.getD [])
+    | _ => []) ++ escaping own' r
 partial def X.uses (x : String) (e : X) : Bool :=
   let go := X.uses x
   match e with
@@ -339,7 +350,7 @@ partial def runs (o : Of) (ρ : Vals) (ss : List S) (k : Vals → M T) : M T := 
   | .decl x ty none :: s :: r => do
     let t := (← read).typed ty
     let ρ := (x, ⟨← mk .undef, t⟩) :: ρ
-    if (assigns [s]).any (· == x) && (assigns [s]).all (· == x) then one x t ρ s r else runs o ρ (s :: r) k
+    if (escaping [] [s]).any (· == x) && (escaping [] [s]).all (· == x) then one x t ρ s r else runs o ρ (s :: r) k
   | .decl .. :: [] => k ρ
   | .set x e :: r => do
     let old := ρ.lookup x

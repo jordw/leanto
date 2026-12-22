@@ -920,7 +920,8 @@ def moduleText (st : St) (roots : List Name) (outer : String) (package : String 
   let mut numbers : List String := []
   let types' := ("Bool", (⟨.bool, .bool, "boolean", "", boolDef.ctors⟩ : Data)) :: data
   -- (`long` doesn't say which number of fixed width it holds)
-  let typed (s : String) : Option Ty := if s == "long" || s == "Long" then none else Check.typedBy (text types' false) types' cfg.S s
+  let table := Check.typeTable (text types' false) types' cfg.S
+  let typed (s : String) : Option Ty := if s == "long" || s == "Long" then none else table[s]?
   let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe, cls := classOf, name := fun d k => s!"{d.base}.{constant k}", typed }
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name

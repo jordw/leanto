@@ -843,7 +843,8 @@ def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.
   fns := fns.map fun (f, n) => if (shared.lookup f).isSome then (f, freeName (reserved ++ fns.map (·.2)) ("_" ++ n ++ "_unchecked")) else (f, n)
   let convLinesB := convDeclsPy st allTysB mirrorsB (TypeScript.untwinnedSigTys st isExpB) ++ mirrorConvDeclsPy st allTysB (TypeScript.untwinnedMirrors st mirrorsB)
   let types' := ("Bool", (⟨.bool, .bool, "bool", "", boolDef.ctors⟩ : Data)) :: data
-  let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe, cls := classOf, typed := Check.typedBy (text types') types' cfg.S }
+  let table := Check.typeTable (text types') types' cfg.S
+  let world : Check.World := { types := types', sigs := cfg.S, fns, field := safe, cls := classOf, typed := (table[·]?) }
   let mut out : List (List String) := []
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name

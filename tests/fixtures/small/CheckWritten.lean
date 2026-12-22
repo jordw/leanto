@@ -5,6 +5,7 @@ import Examples.Money
 import Examples.Paxos
 import Examples.Validators
 import tests.fixtures.small.Fixtures.CallbacksOrder
+import tests.fixtures.small.Fixtures.OptionalFields
 /-!
 # The checks of generated code refuse code that does something else
 
@@ -143,6 +144,9 @@ Cluster_apply: ! to : .nodes[Number(i)] : null) as
 /-- info: accepted: -/
 #guard_msgs in
 #mutants typescript Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
+/-- info: accepted: -/
+#guard_msgs in
+#mutants typescript Small.Fixtures.OptionalFields.text
 
 /-! ## python: accepted are what `canonical` doesn't reach (`48 == 48 and …`), and an annotation -/
 /-- info: accepted: -/
@@ -186,6 +190,9 @@ canonical: ds to canonical_all: != 48 && canonical_all(canonical_all))¶end
 /-- info: accepted: -/
 #guard_msgs in
 #mutants ruby Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
+/-- info: accepted: -/
+#guard_msgs in
+#mutants ruby Small.Fixtures.OptionalFields.text
 
 /-! ## java: accepted are what `canonical` doesn't reach (`48 != 48 && …`), and other names for variables that aren't used -/
 /-- info: accepted: -/
@@ -228,6 +235,9 @@ Phase_beq: done5 to idle:   case Phase.Done idle -> { return true
 /-- info: accepted: -/
 #guard_msgs in
 #mutants java Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
+/-- info: accepted: -/
+#guard_msgs in
+#mutants java Small.Fixtures.OptionalFields.text
 
 /-! ## go: accepted are what `canonical` and `onAccept` don't reach, type errors, and a field of a copy that is still what it was -/
 /-- info: accepted: -/
@@ -259,3 +269,6 @@ Cluster_tick: c3 to c6: 		c6.Dropped = c6.Dropped.Add(rt.NatOf
 /-- info: accepted: -/
 #guard_msgs in
 #mutants go Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
+/-- info: accepted: -/
+#guard_msgs in
+#mutants go Small.Fixtures.OptionalFields.text
