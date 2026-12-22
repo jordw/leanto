@@ -66,6 +66,14 @@ theorem up : ∀ n, Up M n
       · exact (ih.ev _ _).map
       · exact (ih.ev _ _).bind fun _ => .refl _
       · exact (ih.evs _ _).bind fun _ => ih.new _ _
+      · exact .refl _
+      · refine (ih.ev _ _).bind fun v => (Le.refl _).bind fun ks => (ih.evs _ _).bind fun us => ?_
+        split
+        · refine (Le.refl _).bind fun c => ?_
+          split
+          · exact (Le.refl _).bind fun _ => ih.new _ _
+          · exact .refl _
+        · exact .refl _
       · exact (ih.ev _ _).bind fun _ => (ih.evs _ _).bind fun _ => .refl _
       · split
         · exact (ih.ev _ _).bind fun _ => (Le.refl _).bind fun _ => (ih.mps _ _ _ _).bind fun _ => .refl _
@@ -124,7 +132,7 @@ theorem up : ∀ n, Up M n
         split; exact ih.sts _ _; exact ih.sts _ _; exact .refl _
       · exact (ih.ev _ _).bind fun _ => (Le.refl _).bind fun _ => ih.sts _ _
       · exact (ih.lp _ _).map
-      · exact .refl _
+      · exact (ih.ev _ _).map
       · exact .refl _
     · intro σ b
       rw [loop.eq_def, loop.eq_def (n + 1 + 1)]; dsimp only
@@ -235,8 +243,39 @@ theorem ev_cast {x t v w} (h : Evals M σ x v) (hw : Dy.cast t v = some w) : Eva
   (h.bind (k := fun _ => Dy.cast t) (.const hw)).succ fun _ => by rw [eval]
 theorem ev_new {t xs vs v} (h : EvalsL M σ xs vs) (hv : Gives (make · M t vs) v) : Evals M σ (.new t xs) v :=
   (Gives.bind h (k := fun n => make n M t) hv).succ fun _ => by rw [eval]
-theorem ev_method {m x xs v vs w} (h : Evals M σ x v) (hs : EvalsL M σ xs vs) (hv : Dy.method v m vs = some w) : Evals M σ (.call (.mem x m) xs) w :=
-  (h.bind (k := fun n v => (evals n M σ xs).bind (Dy.method v m)) (Gives.bind hs (k := fun _ => Dy.method v m) (.const hv))).succ fun _ => by rw [eval]
+theorem ev_cls {c} : Evals M σ (.cls c) (clsVal c) := (Gives.const rfl).succ fun _ => by rw [eval]
+/-- What a method gives: one that calls the function that it is of, or one of the language's. -/
+def callOn (M : Module) (v : Val) (m : String) (vs : List Val) : Option Val := match v with
+  | .fn k => if Dy.applies m then M.host k vs else none
+  | v => Dy.method v m vs
+theorem ev_method {m x xs v vs w} (hm : m ≠ "with") (h : Evals M σ x v) (hs : EvalsL M σ xs vs) (hv : callOn M v m vs = some w) : Evals M σ (.call (.mem x m) xs) w :=
+  (h.bind (k := fun n v => (evals n M σ xs).bind (callOn M v m)) (Gives.bind hs (k := fun _ => callOn M v m) (.const hv))).succ fun _ => by
+    rw [eval]
+    · rfl
+    · intros; exact hm ‹_›
+/-- `e.with(f: …)`, of an object of a class that has it. -/
+theorem ev_copy {x t fs fs0 xs us vs c w} (h : Evals M σ x (.data t fs)) (hc : M.cls t = some c) (hw : c.copies = true) (hn : fs0 ≠ []) (hl : fs0.length = xs.length)
+    (hf : ∀ f ∈ fs0, f ∈ c.params) (hs : EvalsL M σ xs us) (hr : renewed c.params fs (fs0.zip us) = some vs) (hv : Gives (make · M t vs) w) :
+    Evals M σ (.call (.mem x "with") ((fs0.zip xs).map fun p => .kw p.1 p.2)) w := by
+  have key : ∀ {l : List (String × X)}, kwargs (l.map fun p => .kw p.1 p.2) = some l := fun {l} => by
+    induction l with
+    | nil => rfl
+    | cons p l ih => rw [List.map_cons, kwargs, ih]; rfl
+  obtain ⟨f, fs0, rfl⟩ := List.exists_cons_of_ne_nil hn
+  cases xs with
+  | nil => cases hl
+  | cons x1 xs =>
+    have hk := key (l := (f :: fs0).zip (x1 :: xs))
+    have e1 : ((f :: fs0).zip (x1 :: xs)).map (·.1) = f :: fs0 := List.map_fst_zip (by simp at hl; simp [hl])
+    have e2 : ((f :: fs0).zip (x1 :: xs)).map (·.2) = x1 :: xs := List.map_snd_zip (by simp at hl; simp [hl])
+    have ha : (c.copies && (f :: fs0).all c.params.contains) = true := by simpa [hw] using hf
+    refine (h.bind (k := fun n v => (kwargs (((f :: fs0).zip (x1 :: xs)).map fun p => X.kw p.1 p.2)).bind fun ks => (evals n M σ (ks.map (·.2))).bind fun us => match v with
+      | .data t fs => (M.cls t).bind fun c => if c.copies && (ks.map (·.1)).all c.params.contains then (renewed c.params fs ((ks.map (·.1)).zip us)).bind (make n M t) else none
+      | _ => none) ?_).succ fun _ => by rw [List.zip_cons_cons, List.map_cons, eval]; rfl
+    refine (Gives.const hk).bind (k := fun n ks => (evals n M σ (ks.map (·.2))).bind fun us => (M.cls t).bind fun c => if c.copies && (ks.map (·.1)).all c.params.contains then (renewed c.params fs ((ks.map (·.1)).zip us)).bind (make n M t) else none) ?_
+    rw [e1, e2]
+    refine Gives.bind hs (k := fun n us => (M.cls t).bind fun c => if c.copies && (f :: fs0).all c.params.contains then (renewed c.params fs ((f :: fs0).zip us)).bind (make n M t) else none) ?_
+    simp only [hc, Option.bind_some, ha, ite_true, hr]; exact hv
 /-- What calls the name `f` with values. -/
 def callId (n : Nat) (M : Module) (σ : Env) (f : String) (vs : List Val) : Option Val := match σ.lookup f with
   | some (.fn k) => M.host k vs
@@ -244,14 +283,14 @@ def callId (n : Nat) (M : Module) (σ : Env) (f : String) (vs : List Val) : Opti
   | none =>
     if (M.fns.find? (·.name == f)).isSome then call n M f vs
     else if (M.cls f).isSome then make n M f vs
-    else Dy.fn f vs
+    else Dy.fn (isOf M) f vs
 theorem ev_call {f es vs v} (hd : withFn es = none) (h : EvalsL M σ es vs) (hv : Gives (callId · M σ f vs) v) : Evals M σ (.call (.id f) es) v :=
   (Gives.bind h (k := fun n => callId n M σ f) hv).succ fun _ => by rw [eval, hd]; rfl
 omit [Dy] in
 theorem once {α} {f : Nat → Option α} {a : Option α} {r} (h : a = some r) (e : ∀ n, f n = a) : Gives f r := ⟨0, fun n _ => (e n).trans h⟩
 /-- A function of the language, or of its runtime library. -/
 theorem ev_fn {f es vs v} (hd : withFn es = none) (h : EvalsL M σ es vs) (h1 : σ.lookup f = none) (h2 : M.fns.find? (·.name == f) = none) (h3 : M.cls f = none)
-    (hv : Dy.fn f vs = some v) : Evals M σ (.call (.id f) es) v := ev_call hd h (once (a := Dy.fn f vs) hv fun n => by unfold callId; rw [h1]; dsimp only; rw [h2, h3]; rfl)
+    (hv : Dy.fn (isOf M) f vs = some v) : Evals M σ (.call (.id f) es) v := ev_call hd h (once (a := Dy.fn (isOf M) f vs) hv fun n => by unfold callId; rw [h1]; dsimp only; rw [h2, h3]; rfl)
 theorem maps_all {y q} {f : Val → Val} : ∀ {us : List Val}, (∀ u ∈ us, Evals M ((y, u) :: σ) q (f u)) → Gives (maps · M σ y q us) (us.map f)
   | [], _ => (Gives.const rfl).succ fun _ => by rw [maps]; rfl
   | u :: us, h => ((h u (.head _)).bind (k := fun n v => (maps n M σ y q us).map (v :: ·)) (Gives.map (maps_all fun u hu => h u (.tail _ hu)))).succ fun _ => by
@@ -304,6 +343,7 @@ theorem st_none {x ty} : Gives (stmt · M σ (.decl x ty none)) (.next ((x, .uns
 theorem st_set {x e v} (h : Evals M σ e v) : Gives (stmt · M σ (.set x e)) (.next ((x, v) :: σ)) :=
   (Gives.map (k := fun v => Ctl.next ((x, v) :: σ)) h).succ fun _ => by rw [stmt]
 theorem st_ret {e v} (h : Evals M σ e v) : Gives (stmt · M σ (.ret e)) (.ret v) := (Gives.map (k := Ctl.ret) h).succ fun _ => by rw [stmt]
+theorem st_run {e v} (h : Evals M σ e v) : Gives (stmt · M σ (.run e)) (.next σ) := (Gives.map (k := fun _ => Ctl.next σ) h).succ fun _ => by rw [stmt]
 theorem st_cont : Gives (stmt · M σ .cont) (.cont σ) := (Gives.const rfl).succ fun _ => by rw [stmt]
 theorem st_block (h : Gives (stmts · M σ a) r) : Gives (stmt · M σ (.block a)) r := h.succ fun _ => by rw [stmt]
 theorem st_if {q t} (hq : Evals M σ q (.bool t)) (hn : ∀ e ts y, q ≠ .isA e ts (some y)) (h : Gives (stmts · M σ (if t then a else b)) r) : Gives (stmt · M σ (.ifS q a b)) r := by

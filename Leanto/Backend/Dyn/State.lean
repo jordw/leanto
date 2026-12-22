@@ -12,7 +12,7 @@ open Leanto.Backend.Go (Data Kind)
 open Check.Read hiding Lang
 open Leanto.Backend.Tree Leanto.Backend.Dyn
 
-def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.fns, c.sigs⟩
+def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.word, c.fns, c.sigs⟩
 
 variable [Verification.Lang] [JHost] [Hold]
 /-- What the proofs of Known.lean ask of values. -/

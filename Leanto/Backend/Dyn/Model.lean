@@ -61,9 +61,11 @@ class Dy where
   field : Val → String → Option Val
   index : Val → Val → Option Val
   slice : Val → Val → Val → Option Val
-  /-- a function, of the runtime library or the language's own -/
-  fn : String → List Val → Option Val
+  /-- a function, of the runtime library or the language's own; it can ask whether a value is of a class -/
+  fn : (Val → String → Bool) → String → List Val → Option Val
   method : Val → String → List Val → Option Val
+  /-- the methods that call a function that the host passed in -/
+  applies : String → Bool
   /-- the values that a function calls the function on that it is given -/
   parts : String → Val → Option (List Val)
   /-- what it makes of the results -/
@@ -82,6 +84,8 @@ structure Cls where
   params : List String
   inits : List (String × X)
   checks : List S := []
+  /-- it has the method `with`, which makes an object with other values for some of the fields -/
+  copies : Bool := false
 /-- What the files have, and what the functions of the host give. -/
 structure Module where
   fns : List Fun
@@ -98,9 +102,16 @@ def isOf (M : Module) (v : Val) (t : String) : Bool := match v with
 def lambda : X → Option (String × X) | .obj "lambda" [(y, q)] => some (y, q) | _ => none
 /-- Of arguments: a value, and a function that is written out. (What follows is the text of an error.) -/
 def withFn : List X → Option (X × String × X) | x :: f :: _ => (lambda f).map (x, ·) | _ => none
+/-- Arguments that all have names. -/
+def kwargs : List X → Option (List (String × X))
+  | [] => some [] | .kw f e :: es => (kwargs es).map ((f, e) :: ·) | _ => none
+/-- What an object that has `fs` is made with, where `new` are its new values. -/
+def renewed (ps : List String) (fs new : List (String × Val)) : Option (List Val) := ps.mapM fun p => (new.lookup p).or (fs.lookup p)
+/-- A class, as a value. -/
+def clsVal (c : String) : Val := .data "class" [(c, .nil)]
 /-- The case that a `switch` takes. -/
 def isCase (M : Module) (v : Val) : X → Bool
-  | l => match Dy.label l, l with | some u, _ => v == u | none, .id t => isOf M v t | _, _ => false
+  | l => match Dy.label l, l with | some u, _ => v == u | none, .cls t => isOf M v t | _, _ => false
 def caseOf (M : Module) (v : Val) : List (List X × Option String × List S) → Option (List S) → Option (Option String × List S)
   | [], d => d.map (none, ·)
   | (ls, y, b) :: cs, d => if ls.any (isCase M v) then some (y, b) else caseOf M v cs d
@@ -128,7 +139,14 @@ def eval : Nat → Module → Env → X → Option Val
     | .isA e ts none => (eval n M ρ e).map fun v => .bool (ts.any (isOf M v))
     | .cast t e => (eval n M ρ e).bind (Dy.cast t)
     | .new t es => (evals n M ρ es).bind (make n M t)
-    | .call (.mem e m) es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind (Dy.method v m)
+    | .cls c => some (clsVal c)
+    -- `e.with(f: …)`
+    | .call (.mem e "with") (.kw f x :: es) => (eval n M ρ e).bind fun v => (kwargs (.kw f x :: es)).bind fun ks => (evals n M ρ (ks.map (·.2))).bind fun us => match v with
+      | .data t fs => (M.cls t).bind fun c => if c.copies && (ks.map (·.1)).all c.params.contains then (renewed c.params fs ((ks.map (·.1)).zip us)).bind (make n M t) else none
+      | _ => none
+    | .call (.mem e m) es => (eval n M ρ e).bind fun v => (evals n M ρ es).bind fun vs => match v with
+      | .fn k => if Dy.applies m then M.host k vs else none
+      | v => Dy.method v m vs
     | .call (.id f) es => match withFn es with
       | some (x, y, q) => (eval n M ρ x).bind fun v => (Dy.parts f v).bind fun us => (maps n M ρ y q us).bind (Dy.whole f v)
       | none => (evals n M ρ es).bind fun vs => match ρ.lookup f with
@@ -137,7 +155,7 @@ def eval : Nat → Module → Env → X → Option Val
         | none =>
           if (M.fns.find? (·.name == f)).isSome then call n M f vs
           else if (M.cls f).isSome then make n M f vs
-          else Dy.fn f vs
+          else Dy.fn (isOf M) f vs
     | _ => none
 def evals : Nat → Module → Env → List X → Option (List Val)
   | 0, _, _, _ => none
@@ -179,7 +197,8 @@ def stmt : Nat → Module → Env → S → Option Ctl
       | .bool true => stmts n M ρ a | .bool false => stmts n M ρ b | _ => none
     | .switch e cs d => (eval n M ρ e).bind fun v => (caseOf M v cs d).bind fun (y, b) => stmts n M (named y v ρ) b
     | .loop b => (loop n M ρ b).map .ret
-    | .setF .. | .run _ => none
+    | .run e => (eval n M ρ e).map fun _ => .next ρ
+    | .setF .. => none
 /-- `while true`, which only a `return` ends. -/
 def loop : Nat → Module → Env → List S → Option Val
   | 0, _, _, _ => none

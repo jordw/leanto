@@ -70,6 +70,16 @@ theorem At.put (hs : At W R N c ρ σ) (hF : Fit R N) (hN : ∃ t', N.lookup x =
     by_cases e : z = x
     · subst e; rw [hx]; rfl
     · rw [hv z e]; exact hs.only z ((h2 z hz).resolve_left e)
+/-- A variable that has no value yet needn't be written. -/
+theorem At.none (h : At W R N c' ρ' ((y, v) :: σ)) (hc : ∀ z, R z → σ.lookup z = Option.none) (hF : Fit R N) (hy : N.lookup x = some (y, t)) (hu : c'.unset.contains x = true) : At W R N c' ρ' σ := by
+  have hst := h.state
+  refine ⟨⟨hst.w, hst.ok, hc, fun z y' t' w a b d => ?_, hst.knows⟩, h.names, h.once, h.only⟩
+  obtain ⟨u, h1, h2⟩ := hst.vars z y' t' w a b d
+  refine ⟨u, ?_, h2⟩
+  rwa [look_cons_ne] at h1
+  rintro rfl
+  obtain ⟨_, hz⟩ := h.names _ _ _ a
+  rw [hF.apart _ _ _ _ _ hz hy, hu] at b; cases b
 theorem At.learn (hs : At W R N c ρ σ) {e : JE} {b} (h : DEv K ρ e (.bool b)) : At W R N (c.learn b e) ρ σ := by
   obtain ⟨a, _, _⟩ := learn_rest (e := e) (c := c) (b := b)
   exact ⟨learn_ok hs.state h, by rw [a]; exact hs.names, hs.once, by rw [a]; exact hs.only⟩

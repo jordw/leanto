@@ -1,0 +1,190 @@
+import Leanto.Backend.Python.PyLaws
+/-!
+# What a function of the files and a class refuse
+
+The checks of what other code passes in: `bad` is the condition of one. Of a value of its type it is false (`bad_no`), so that no
+check refuses what the theorem is about. That a check refuses all that it should is not said here.
+-/
+namespace Leanto.Backend.Python.Tree
+open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
+open Leanto.Backend.Go (Data Kind)
+open Check.Read hiding Lang
+open Leanto.Backend.Tree Leanto.Backend.Dyn Leanto.Backend.Dyn.Tree Leanto.Backend.Python.Model
+attribute [local instance] pyLang pyDy pyHold
+
+/-- `a or b or …` -/
+def ors (q : X) (qs : List X) : X := qs.foldl (.bin "||") q
+def some? (e : X) : X := .un "!" (.isNull e)
+def lam (q : X) : X := .obj "lambda" [("v", q)]
+/-- The class of a tuple's elements, where that is all that is asked of them. -/
+def classOf? (W : W) (t : Ty) : Option String := match W.data t with | some d => if d.kind = .user ∧ d.shape = .struct then some d.base else none | none => none
+/-- The checks of a tuple's parts: `f` gives that of one. -/
+def partsBad (f : X → Ty → Option X) (e : X) : Nat → List (String × Ty) → List X
+  | _, [] => []
+  | i, (_, t) :: ts => match f (.idx e (.int i)) t with | some q => q :: partsBad f e (i + 1) ts | none => partsBad f e (i + 1) ts
+/-- That `e` is no `t`. `deep`: what is in a list or a tuple is checked too. (What an object holds was checked when it was made.) -/
+def bad (W : W) : Nat → Bool → X → Ty → Option X
+  | 0, _, _, _ => none
+  | n + 1, deep, e, t => match t with
+    | .fn .. => some (.un "!" (.call (.id "callable") [e]))
+    | .arr t =>
+      if !deep then some (.un "!" (.isA e ["tuple"] none)) else
+      if t = .nat then some (rt "bad_nats" [e]) else match classOf? W t with
+        | some b => some (rt "bad_types" [e, .str b])
+        | none => do some (rt "bad_array" [e, lam (← bad W n deep (.id "v") t)])
+    | t => match W.data t with
+      | none => badOne e t
+      | some d => match d.shape, d.ctors with
+        | .bool, _ => badOne e t
+        | .nul, cs => if d.kind = .list then match cs with
+            | [_, (_, (_, u) :: _)] => if deep then do some (rt "bad_list" [e, lam (← bad W n deep (.id "v") u)]) else some (.bin "&&" (some? e) (.un "!" (.isA e ["tuple"] none)))
+            | _ => none
+          else some (.bin "&&" (some? e) (.un "!" (.isA e [d.base] none)))
+        | .opt, [_, (_, [(_, u)])] => do some (.bin "&&" (some? e) (← bad W n deep e u))
+        | .pair, [(_, fs)] => some (ors (.un "!" (.isA e ["tuple"] none)) (.bin "!=" (.call (.id "len") [e]) (.int fs.length) :: partsBad (bad W n deep) e 0 fs))
+        | .enum, cs => some (.un "!" (.call (.id "in") (e :: cs.map fun (k, _) => .str (W.word k))))
+        | .union, cs => some (.un "!" (.isA e (cs.map fun (k, _) => W.ctor d k) none))
+        | .struct, _ => some (.un "!" (.isA e [d.base] none))
+        | _, _ => none
+
+variable [JHost] {W : W} {R : String → Prop} {M : Module} {σ : Dyn.Env} {t u : Ty} {d : Data} {w j k : J} {v a b : Val} {x y q : X} {f : String} {xs : List X} {vs : List Val}
+
+omit [JHost] in
+theorem ors_no : ∀ {qs : List X} {q}, Evals M σ q (.bool false) → (∀ q ∈ qs, Evals M σ q (.bool false)) → Evals M σ (ors q qs) (.bool false)
+  | [], _, h, _ => h
+  | q1 :: qs, _, h, hs => ors_no (qs := qs) (or_no h (hs q1 (.head _))) fun q2 hq => hs q2 (.tail _ hq)
+/-- With each part right, so are the parts. -/
+theorem parts_no {f : X → Ty → Option X} (hx : Evals M σ x (.tup vs)) : ∀ {ts : List (String × Ty)} {js us i},
+    (∀ {e t q w v}, f e t = some q → Evals M σ e v → Same W t w v → Evals M σ q (.bool false)) → SameL W (ts.map (·.2)) js us → (∀ k v, us[k]? = some v → vs[i + k]? = some v) →
+    ∀ q ∈ partsBad f x i ts, Evals M σ q (.bool false)
+  | [], _, _, _, _, _, _ => nofun
+  | (_, t) :: ts, _, _, i, hf, .cons h1 h2, hv => by
+    have rest := parts_no (f := f) hx (i := i + 1) hf h2 (fun k v h => by have := hv (k + 1) v (by simpa using h); rwa [show i + (k + 1) = i + 1 + k by omega] at this)
+    have at_ : Evals M σ (.idx x (.int i)) _ := ev_index hx int_ev ((p_index _ _).trans (hv 0 _ rfl))
+    unfold partsBad; split
+    · rename_i q hq
+      intro q' hm
+      rcases List.mem_cons.1 hm with rfl | hm
+      · exact hf hq at_ h1
+      · exact rest _ hm
+    · exact rest
+omit [JHost] in
+theorem strs_ev : ∀ cs : List (String × List (String × Ty)), EvalsL M σ (cs.map fun (k, _) => X.str (W.word k)) ((cs.map (W.word ·.1)).map Val.str)
+  | [] => evl_nil
+  | _ :: cs => evl_cons ev_str nofun (strs_ev cs)
+theorem heads_of : ∀ vs : List Val, heads (Dyn.Tree.ofItems vs) = (vs, true)
+  | [] => rfl
+  | v :: vs => by show heads (.tup [v, Dyn.Tree.ofItems vs]) = _; rw [heads, heads_of vs]
+theorem no_any {α} (l : List α) : bools? (l.map fun _ => Val.bool false) = some (l.map fun _ => false) := by
+  induction l with | nil => rfl | cons a l ih => simp only [List.map_cons, bools?, ih, Option.map_some]
+theorem no_any' {α} (l : List α) : (l.map fun _ => false).any id = false := by induction l with | nil => rfl | cons a l ih => simpa using ih
+theorem bad_no (hE : Env0 W R M) : ∀ {n deep x t q σ w v}, bad W n deep x t = some q → Free σ → Evals M σ x v → Same W t w v → Evals M σ q (.bool false)
+  | 0, _, _, _, _, _, _, _, h, _, _, _ => by cases h
+  | n + 1, deep, x, t, q, σ, w, v, h, hc, hx, hv => by
+    have ih := @bad_no hE n
+    have args : EvalsL M σ [x] [v] := evl_cons hx (not_dots hx) evl_nil
+    unfold bad at h; split at h
+    · -- a function
+      cases h
+      have : ∃ k, v = .fn k := by cases hv <;> first | exact ⟨_, rfl⟩ | (simp_all [Dyn.W.nullable, Dyn.W.data]; done)
+      obtain ⟨k, rfl⟩ := this
+      exact ev_un (v := .bool true) (fn_free hE hc (by decide) args rfl) rfl
+    · -- a tuple
+      obtain ⟨js, vs, rfl, rfl, sv⟩ := same_arr hv
+      split at h
+      · cases h; exact isn_ok hx rfl
+      · split at h
+        · rename_i e; subst e; cases h
+          refine fn_free hE hc (by decide) args ?_
+          have : vs.all isNat = true := List.all_eq_true.2 fun v hv => by
+            obtain ⟨_, s⟩ := alls_mem sv v hv; obtain ⟨n, rfl, rfl⟩ := same_nat s; exact decide_eq_true (Int.natCast_nonneg n)
+          exact congrArg (fun b => some (Val.bool !b)) this
+        · split at h
+          · rename_i b hb; cases h
+            refine fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (evl_cons ev_str nofun evl_nil)) ?_
+            have : vs.all (typeIs · b) = true := by
+              unfold classOf? at hb; split at hb
+              · rename_i d hd; split at hb <;> cases hb
+                rename_i hk
+                refine List.all_eq_true.2 fun v hv => ?_
+                obtain ⟨_, s⟩ := alls_mem sv v hv
+                obtain ⟨_, _, _, _, hct, sf, _, rfl⟩ := same_struct hE.types s hd hk.2
+                have := hE.named _ (hE.there (.struct hd hk.2 hct))
+                simp only [typeIs, this, beq_self_eq_true, Bool.not_false, Bool.and_self]
+              · cases hb
+            exact congrArg (fun b => some (Val.bool !b)) this
+          · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+            obtain ⟨q, hq, rfl⟩ := h
+            refine ev_with hx (us := vs) rfl (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
+            · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+            · show (bools? _).bind _ = _
+              rw [no_any, Option.bind_some]; simp only [whole, no_any', Bool.or_false]; rfl
+    · split at h
+      · exact one_ok hE hc h hx hv
+      · rename_i d hd
+        have F := W.fine hE.types hd
+        have opt : ∀ {q}, (v ≠ .nil → Evals M σ q (.bool false)) → Evals M σ (.bin "&&" (some? x) q) (.bool false) := fun {q} hq => by
+          have h1 : Evals M σ (some? x) (.bool !(isNil v)) := ev_un (ev_null hx) rfl
+          refine ev_and h1 (fun h => hq fun e => by subst e; cases h) fun _ => rfl
+        split at h
+        · exact one_ok hE hc h hx hv
+        · rename_i _ _ hsh
+          split at h
+          · rename_i hk
+            obtain ⟨n0, k0, u0, hc0⟩ := (F.list hk).2
+            split at h
+            · rename_i u _ hct
+              rw [hc0] at hct; cases hct
+              obtain ⟨js, vs, _, rfl, sv⟩ := list_each hE.types hd hk hc0 hv
+              split at h
+              · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+                obtain ⟨q, hq, rfl⟩ := h
+                refine ev_with hx (us := vs) (by show some (heads _).1 = _; rw [heads_of]) (maps_all (f := fun _ => .bool false) fun u hu => ?_) ?_
+                · obtain ⟨_, s⟩ := alls_mem sv u hu; exact ih hq (free_v hc) (ev_var look_cons_eq (same_held s)) s
+                · show (bools? _).bind _ = _
+                  rw [no_any, Option.bind_some]; simp only [whole, no_any', heads_of]; rfl
+              · cases h
+                refine opt fun hn => isn_ok hx ?_
+                cases vs with
+                | nil => exact absurd rfl hn
+                | cons v vs => rfl
+            · cases h
+          · rename_i hk; cases h
+            refine opt fun hn => isn_ok hx ?_
+            rcases same_boxed hE.types hv hd ⟨hsh, hk⟩ with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, rfl, _⟩
+            · exact absurd rfl hn
+            · simp [isOf]
+        · rename_i u hsh hct
+          simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+          obtain ⟨q, hq, rfl⟩ := h
+          refine opt fun hn => ?_
+          rcases same_opt hE.types hv hd hsh hct with ⟨_, rfl⟩ | ⟨_, s⟩
+          · exact absurd rfl hn
+          · exact ih hq hc hx s
+        · rename_i k0 fs hsh hct; cases h
+          obtain ⟨_, f1, f2, js, vs, hct', sf, _, rfl⟩ := same_pair hE.types hv hd hsh
+          rw [hct] at hct'; cases hct'
+          have hl := SameL.length sf
+          refine ors_no (isn_ok hx rfl) fun q hq => ?_
+          rcases List.mem_cons.1 hq with rfl | hq
+          · refine ev_op ⟨by decide, by decide⟩ (fn_free hE hc (by decide) args rfl) int_ev ?_
+            show some (Val.bool _) = _
+            have := hl.1.trans hl.2; simp at this
+            simp [← this]
+          · exact parts_no (ts := [f1, f2]) hx (fun hq he hv => ih hq hc he hv) sf (fun k v h => by simpa using h) q hq
+        · rename_i _ _ hsh; cases h
+          obtain ⟨s, hs, _, rfl⟩ := same_enum hE.types hv hd hsh
+          refine ev_un (v := .bool true) (fn_free hE hc (by decide) (evl_cons hx (not_dots hx) (strs_ev _)) ?_) rfl
+          show (strs? _).map _ = _
+          rw [strs_ok]
+          obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hs
+          exact congrArg (fun b => some (Val.bool b)) (List.contains_iff_mem.2 (List.mem_map_of_mem (f := (W.word ·.1)) hp))
+        · rename_i _ _ hsh; cases h
+          obtain ⟨k, fs, _, _, hl, _, _, rfl, _⟩ := same_union hE.types hv hd hsh
+          refine isn_ok hx (List.any_eq_true.2 ⟨W.ctor d k, ?_, by simp [isOf]⟩)
+          exact List.mem_map_of_mem (f := fun p : String × List (String × Ty) => W.ctor d p.1) (lookup_mem hl)
+        · rename_i _ _ hsh; cases h
+          obtain ⟨_, _, _, _, _, _, _, rfl⟩ := same_struct hE.types hv hd hsh
+          exact isn_ok hx (by simp [isOf])
+        · cases h
+end Leanto.Backend.Python.Tree

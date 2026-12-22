@@ -21,6 +21,10 @@ abbrev Switch := Rec → Cx → JE → List Arm → List S → Option (List S)
 structure How where
   before : Cx → List JS → Option (List JS)
   switch : Switch
+  /-- whether a variable that has no value yet is written -/
+  declares : Bool := true
+  /-- `if x`, then these, else those -/
+  ifs : X → List S → List S → List S := fun x a b => [.ifS x a b]
 
 section
 variable (r : Rec) (c : Cx)
@@ -38,19 +42,20 @@ def chain (w : Wr) (k : JE) : List Arm → List S → Option (List S)
 end
 
 abbrev Names := List (String × String × Ty)
-/-- `N`: the names and the types of all the variables of the function, which returns a `t`; `c` has those that are declared. `last`: the
+/-- `N`: the names of all the variables of the function, which returns a `t` (the types there are those of its parameters: two that go by
+one name in two places can be of two types); `c` has those that are declared. `last`: the
 statements end a loop's body. -/
 def sts (w : Wr) (h : How) : Nat → Names → Ty → Bool → Cx → List JS → Option (List S)
   | 0, _, _, _, _, _ => none
   | n + 1, N, t, last, c, ss => match (h.before c ss).getD ss with
     | [] => some []
-    | .const x _ e :: b => if c.has x then none else do
+    | .const x t' e :: b => if c.has x then none else do
       let y ← N.lookup x
-      let s ← ex w n c y.2 e
-      some (.set y.1 s :: (← sts w h n N t last { c.forget x with vars := (x, y) :: c.vars } b))
-    | .decl x _ :: b => if c.has x then none else do
+      let s ← ex w n c t' e
+      some (.set y.1 s :: (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars } b))
+    | .decl x t' :: b => if c.has x then none else do
       let y ← N.lookup x
-      some (.decl y.1 "" none :: (← sts w h n N t last { c.forget x with vars := (x, y) :: c.vars, unset := x :: c.unset } b))
+      some ((if h.declares then [.decl y.1 "" none] else []) ++ (← sts w h n N t last { c.forget x with vars := (x, y.1, t') :: c.vars, unset := x :: c.unset } b))
     | .set x e :: b => do
       let y ← c.vars.lookup x
       some (.set y.1 (← ex w n c y.2 e) :: (← sts w h n N t last (c.forget x) b))
@@ -61,8 +66,8 @@ def sts (w : Wr) (h : How) : Nat → Names → Ty → Bool → Cx → List JS �
       let x ← ex w n c boolTy q
       -- (an `if` without an `else` is never the end of a loop's body, for its printer)
       let la := last && b.isEmpty && !a'.isEmpty
-      let s := S.ifS x (← sts w h n N t la (c.learn true q) a) (← sts w h n N t la (c.learn false q) a')
-      some (s :: (← sts w h n N t last (if TypeScript.leaves a && a'.isEmpty then c.learn false q else c.past (.ifS q a a')) b))
+      let s := h.ifs x (← sts w h n N t la (c.learn true q) a) (← sts w h n N t la (c.learn false q) a')
+      some (s ++ (← sts w h n N t last (if TypeScript.leaves a && a'.isEmpty then c.learn false q else c.past (.ifS q a a')) b))
     | .switch k cs d :: b => do
       let la := last && b.isEmpty
       let dl ← sts w h n N t la (cs.foldl (fun c (m, _) => c.learn false (.eqs k m)) c) d

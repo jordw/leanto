@@ -36,6 +36,8 @@ structure W where
   types : Table Data
   field : String → String
   variant : String → String
+  /-- a constructor of a type whose constructors hold nothing -/
+  word : String → String
   fns : Table String
   sigs : Table (List Ty × Ty)
 def W.data (W : W) : Ty → Option Data | .data l => W.types.lookup l | _ => none
@@ -65,7 +67,7 @@ inductive Same (W : W) : Ty → J → Val → Prop where
   | boxed {t d n k fs js vs} : W.data t = some d → boxed d → d.ctors = [n, (k, fs)] → SameL W (fs.map (·.2)) js vs →
       Same W t (.obj ((fs.map (·.1)).zip js)) (.data d.base ((fs.map (W.field ·.1)).zip vs))
   | pair {t d k fs js vs} : W.data t = some d → d.shape = .pair → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs → Same W t (.arr js) (Hold.pair vs)
-  | enum {t d s} : W.data t = some d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Same W t (.str s) (Hold.enum d.base s)
+  | enum {t d s} : W.data t = some d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Same W t (.str s) (Hold.enum d.base (W.word s))
   | struct {t d k fs js vs} : W.data t = some d → d.shape = .struct → d.ctors = [(k, fs)] → SameL W (fs.map (·.2)) js vs →
       Same W t (.obj ((fs.map (·.1)).zip js)) (.data d.base ((fs.map (W.field ·.1)).zip vs))
   | union {t d k fs js vs} : W.data t = some d → d.shape = .union → d.ctors.lookup k = some fs → SameL W (fs.map (·.2)) js vs →
@@ -91,7 +93,7 @@ def W.okData (W : W) (l : String) (d : Data) : Bool :=
     else match d.ctors with | [(_, []), (_, _)] => true | _ => false
   | .pair => match d.ctors with | [(_, [_, _])] => true | _ => false
   | .struct => match d.ctors with | [_] => true | _ => false
-  | .enum => d.ctors.all fun (_, fs) => fs.isEmpty
+  | .enum => (d.ctors.all fun (_, fs) => fs.isEmpty) && decide (d.ctors.map (W.word ·.1)).Nodup
   | .union => true
 def W.okTypes (W : W) : Bool := W.types.list.all fun (l, d) => W.okData l d
 
@@ -109,6 +111,7 @@ structure Fine (W : W) (t : Ty) (d : Data) : Prop where
   pair : d.shape = .pair → ∃ k a b, d.ctors = [(k, [a, b])]
   struct : d.shape = .struct → ∃ k fs, d.ctors = [(k, fs)]
   enum : d.shape = .enum → ∀ k fs, (k, fs) ∈ d.ctors → fs = []
+  words : d.shape = .enum → (d.ctors.map (W.word ·.1)).Nodup
   user : d.shape ≠ .opt → "?none" ∉ d.ctors.map (·.1)
   chars : d.kind ≠ .chars
 
@@ -121,7 +124,7 @@ theorem W.fine {W : Dyn.W} (h : W.okTypes = true) {t d} (hd : W.data t = some d)
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h11⟩, h10⟩, h9⟩ := h
   have hopt : d.kind = .opt ↔ (d.shape = .nul ∨ d.shape = .opt) ∧ d.kind ≠ .list ∧ d.kind ≠ .map := by
     cases e : d.shape <;> cases e' : d.kind <;> simp [e, e'] at h6 ⊢ <;> revert h6 <;> decide
-  refine ⟨h3, h4, ?_, ?_, hopt, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by simpa using h11⟩
+  refine ⟨h3, h4, ?_, ?_, hopt, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by simpa using h11⟩
   · intro k fs hm
     have := List.all_eq_true.1 h5 _ hm
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at this
@@ -155,7 +158,9 @@ theorem W.fine {W : Dyn.W} (h : W.okTypes = true) {t d} (hd : W.data t = some d)
     · rename_i e; exact ⟨_, _, e⟩
     · cases h9
   · intro hs k fs hm; rw [hs] at h9; dsimp only at h9
-    simpa using List.all_eq_true.1 h9 _ hm
+    simpa using List.all_eq_true.1 (Bool.and_eq_true_iff.1 h9).1 _ hm
+  · intro hs; rw [hs] at h9; dsimp only at h9
+    exact of_decide_eq_true (Bool.and_eq_true_iff.1 h9).2
   · intro hs hm
     have : (d.shape == Shape.opt) = false := by revert hs; cases d.shape <;> first | (intro h; exact absurd rfl h) | (intro _; rfl)
     rw [this] at h10; simp at h10; obtain ⟨p, hp, e⟩ := List.mem_map.1 hm; exact h10 p.2 (by rw [← e]; exact hp)
@@ -280,7 +285,7 @@ theorem same_pair (hW : W.okTypes = true) (h : Same W t w v) (hd : W.data t = so
   | some h1 h2 | enum h1 h2 | struct h1 h2 | union h1 h2 => rw [hd] at h1; cases h1; rw [hs] at h2; cases h2
   | _ => cases hd
 theorem same_enum (hW : W.okTypes = true) (h : Same W t w v) (hd : W.data t = some d) (hs : d.shape = .enum) :
-    ∃ s, s ∈ d.ctors.map (·.1) ∧ w = .str s ∧ v = Hold.enum d.base s := by
+    ∃ s, s ∈ d.ctors.map (·.1) ∧ w = .str s ∧ v = Hold.enum d.base (W.word s) := by
   have F := W.fine hW hd
   cases h with
   | null h => rcases (nullable_iff hd).1 h with e | e <;> rw [hs] at e <;> cases e

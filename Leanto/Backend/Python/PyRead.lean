@@ -1,4 +1,5 @@
 import Leanto.Backend.Check.Read
+import Leanto.Backend.Dyn.Model
 /-!
 # Reading generated Python
 
@@ -21,22 +22,43 @@ def keywords : List String :=
 def builtins : List String := ["int", "bool", "str", "tuple", "list", "dict", "float", "object", "type", "rt"]
 def ident' : R String := do match ← peek with | .word x => if keywords.contains x then fail "expected a name" else skip1; return x | _ => fail "expected a name"
 
-/-- `is None`, `in (…)`: a comparison too, which can't follow another. -/
+/-- `(a, b)`, which is due. -/
+def among {α} (p : R α) : R (List α) := do
+  unless ← isSym "(" do fail "expected ("
+  parts p ")"
+/-- `is None`, `in (…)`: a comparison too, which can't follow another; but for `0 <= e <= n`, both of which are asked. -/
 def more (self : Nat → R X) (p : Nat) (a : X) : R (Option X) := do
   if p > 4 then return none
   let alone (x : X) : R (Option X) := do
     if ["==", "!=", "<", "<=", ">", ">="].any ((← peek) == .sym ·) || (← isWord "is") || (← isWord "in") || (← isWord "not") then fail "expected no other comparison"
     return some x
+  if let .int .. := a then if ← isSym "<=" then
+    let start ← get
+    skip1
+    let e ← self 5
+    if ← isSym "<=" then
+      skip1
+      let .int m _ ← self 5 | fail "expected a number"
+      return ← alone (.bin "&&" (.bin "<=" a e) (.bin "<=" e (.int m)))
+    set start
   if ← isWord "is" then
     skip1
     let no ← isWord "not"
     if no then skip1
-    eatWord "None"
-    alone (if no then .un "!" (.isNull a) else .isNull a)
-  else if ← isWord "in" then
+    -- `type(e) is C`
+    let e ← (match a with
+      | .call (.id "type") [e] => do
+        match (← self 5).path? with | some c => return X.isA e [c] none | none => fail "expected a class"
+      | a => do if (← self 5) == .id "None" then return X.isNull a else fail "expected None" : R X)
+    alone (if no then .un "!" e else e)
+  else
+  let no ← isWord "not"
+  if (← isWord "in") || (no && (← isWord "in" 1)) then
     skip1
+    if no then skip1
     let .tup es ← self 5 | fail "expected some names"
-    alone (.call (.id "in") (a :: es))
+    let e := .call (.id "in") (a :: es)
+    alone (if no then .un "!" e else e)
   else return none
 
 def grammar : Grammar where
@@ -48,40 +70,25 @@ def grammar : Grammar where
       | "+" | "-" => some (s, 8) | "*" | "//" | "%" => some (s, 9) | _ => none
     | _ => none
   once := [4]
+  onceToo w := [.word "is", .word "in", .word "not"].contains w
   prefixes | .word "not" => some ("!", 4) | .sym "-" => some ("-", 10) | _ => none
   more := more
   primary self := do
     match ← peek with
-    | .int n _ =>
-      -- `0 <= v <= n`, where nothing else can take a part of it
-      if let (.sym "<=", .word v, .sym "<=", .int m _) := (← peek 1, ← peek 2, ← peek 3, ← peek 4) then
-        let after ← peek 5
-        unless [.sym ")", .sym ",", .sym ":", .word "or", .word "and"].contains after && !keywords.contains v do fail "expected no other comparison"
-        for _ in [0:5] do skip1
-        return .bin "&&" (.bin "<=" (.int n) (.id v)) (.bin "<=" (.id v) (.int m))
-      skip1; return .int n
+    | .int n _ => skip1; return .int n
     | .str s => skip1; return .str s
     | .word "True" => skip1; return .id "True"
     | .word "False" => skip1; return .id "False"
     | .word "None" => skip1; return .id "None"
     | .word "isinstance" =>
       skip1
-      let ps ← parts (self 0) ")"
+      let ps ← among (self 0)
       let [e, c] := ps | fail "expected a value and its classes"
       let cs := match c with | .tup cs => cs | c => [c]
       let names := cs.filterMap X.path?
       -- (`True` is an instance of `int`: of the classes that Python has, only `type` is asked)
       if names.isEmpty || names.length != cs.length || names.any builtins.contains then fail "expected classes"
       return .isA e names none
-    | .word "type" =>
-      skip1
-      let [e] ← parts (self 0) ")" | fail "expected a value"
-      eatWord "is"
-      let no ← isWord "not"
-      if no then skip1
-      let c ← self 12
-      let some c := c.path? | fail "expected a class"
-      return if no then .un "!" (.isA e [c] none) else .isA e [c] none
     | .word "lambda" =>
       skip1
       let v ← ident' ; eat ":"
@@ -98,7 +105,7 @@ def grammar : Grammar where
         let e ← self 0
         if ← isSym "," then skip1; return (e :: (← between (self 0) ")"), true)
         return ([e], false))
-      modify fun s => { s with free := if s.toks[s.at_]!.first then s.at_ else s.free }
+      modify fun s => { s with free := if ((s.toks[s.at_]?.map (·.first)).getD true) then s.at_ else s.free }
       eat ")"
       return match es, comma with | [e], false => e | es, _ => .tup es
     | _ => fail "expected an expression"
@@ -121,6 +128,24 @@ def grammar : Grammar where
     eatWord "else"
     return .cond q a (← self 0)
 
+/-- A type, as text without spaces: names, `C[A, B]`, `A | B`, and in brackets `...`, strings and lists of types. -/
+partial def type (args : Bool := false) : R String := do
+  let one ← match ← peek with
+    | .word "None" => skip1; pure "None"
+    | .word _ => do
+      let x ← dotted grammar
+      if ← isSym "[" then
+        let ps ← parts (type true) "]"
+        if ps.isEmpty then fail "expected a type"
+        pure s!"{x}[{",".intercalate ps}]"
+      else pure x
+    | .sym "..." => if args then skip1; return "..." else fail "expected a type"
+    | .str s => if args then skip1; return s.quote else fail "expected a type"
+    | .sym "[" => if args then return s!"[{",".intercalate (← parts (type true) "]")}]" else fail "expected a type"
+    | _ => fail "expected a type"
+  if ← isSym "|" then skip1; return one ++ "|" ++ (← type)
+  return one
+
 mutual
 /-- The statements that start where the next one does. -/
 partial def block : R (List S) := do
@@ -136,20 +161,22 @@ partial def inner : R (List S) := do
   let outer := (← get).free
   eat ":"
   let t ← tok
-  unless t.first && t.w != .eof && t.col > (← get).toks[outer]!.col do fail "expected statements inside"
+  unless t.first && t.w != .eof && t.col > (((← get).toks[outer]?.map (·.col)).getD 0) do fail "expected statements inside"
   block
 partial def stmt (col : Nat) : R (Option S) := do
   match ← peek with
   | .word "pass" => skip1; return none
   | .word "return" => skip1; return some (.ret (← expr grammar))
   | .word "continue" => skip1; return some .cont
+  -- (a word that no function has)
+  | .word "raise" => skip1; return some (.run (.call (.id "raise") [← expr grammar]))
   | .word "while" => let b ← (do skip1; eatWord "True"; inner); return some (.loop b)
   | .word "if" => return some (← ifS col)
   | .word _ =>
     let x ← ident grammar
     if ← isSym ":" then
       skip1
-      let ty ← typeText ["=", "\n"]
+      let ty ← type
       let e ← if ← isSym "=" then (do skip1; return some (← expr grammar)) else pure none
       return some (.decl x ty e)
     eat "="
@@ -170,12 +197,51 @@ def fn : R Fun := do
   line
   eatWord "def"
   let name ← ident grammar
-  let ps ← parts (do let x ← ident grammar; eat ":"; return (x, ← typeText [",", ")"])) ")"
-  eat "->"; discard <| typeText [":"]
+  let ps ← among (do let x ← ident grammar; eat ":"; return (x, ← type))
+  eat "->"; discard type
   modify fun s => { s with free := 0 }
   let b ← inner
   unless (← tok).w == .eof do fail "expected the end"
   return ⟨name, ps, b⟩
+/-- `type T[A] = …`: its name. -/
+def alias : R String := do
+  line
+  eatWord "type"
+  let name ← ident grammar
+  if ← isSym "[" then discard <| parts (ident grammar) "]"
+  eat "="; discard type
+  unless (← tok).w == .eof do fail "expected the end"
+  return name
+/-- A class with fields, and the checks of what they are made with. -/
+def cls : R Dyn.Cls := do
+  line
+  eatWord "class"
+  let name ← ident grammar
+  if ← isSym "[" then discard <| parts (ident grammar) "]"
+  eat ":"
+  let t ← tok
+  unless t.first && t.col > 0 do fail "expected the class's fields"
+  let mut fields : List String := []
+  let mut checks : List S := []
+  let mut on := true
+  while on do
+    let u ← tok
+    if u.w == .eof then on := false
+    else
+      if u.col != t.col then fail "expected another field"
+      line
+      if u.w == .word "pass" then skip1
+      else if u.w == .word "def" then
+        for w in ["def", "__post_init__"] do eatWord w
+        eat "("; eatWord "self"; eat ")"; eat "->"; eatWord "None"
+        checks ← inner
+        unless (← tok).w == .eof do fail "expected the class's end"
+      else
+        let f ← ident grammar
+        eat ":"; discard type
+        unless (← tok).first || (← tok).w == .eof do fail "expected the end of the field"
+        fields := fields ++ [f]
+  return { name, params := fields, inits := fields.map fun f => (f, .id f), checks }
 def readFn (text : String) : Except String Fun := run lang fn text
 end Read
 end Leanto.Backend.Python

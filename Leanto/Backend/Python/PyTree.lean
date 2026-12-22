@@ -10,33 +10,23 @@ open Leanto.Backend.Go (Data Kind)
 open Check.Read Leanto.Backend.Tree Leanto.Backend.Dyn.Tree
 
 def rt (f : String) (es : List X) : X := .call (.id ("rt." ++ f)) es
-def int (i : Int) : X := if i < 0 then .un "-" (.int i.natAbs) else .int i.natAbs
-def low (w : Nat) (x : X) : X := .bin "&" x (.int (2 ^ w - 1))
-/-- What `rt.host_result` is given to check a `t`: whether `v` is none, and what a `t` is. -/
-def badHost : Ty → Option (X × String)
-  | .nat => some (.bin "||" (.un "!" (.isA (.id "v") ["int"] none)) (.bin "<" (.id "v") (.int 0)), "an int, not negative")
-  | .int => some (.un "!" (.isA (.id "v") ["int"] none), "an int")
-  | .str => some (rt "bad_str" [.id "v"], "a str without half surrogate pairs")
-  | .char => some (rt "bad_char" [.id "v"], "a character's number")
-  | .u w => some (.bin "||" (.un "!" (.isA (.id "v") ["int"] none)) (.un "!" (.bin "&&" (.bin "<=" (.int 0) (.id "v")) (.bin "<=" (.id "v") (.int (2 ^ w - 1))))),
-      s!"an int of {w} bits, not negative")
-  | .data "Bool" => some (.un "!" (.isA (.id "v") ["bool"] none), "a bool")
+/-- That `e` is no `t`, of a type that has no other type in it. -/
+def badOne (e : X) : Ty → Option X
+  | .nat => some (.bin "||" (.un "!" (.isA e ["int"] none)) (.bin "<" e (.int 0)))
+  | .int => some (.un "!" (.isA e ["int"] none))
+  | .str => some (rt "bad_str" [e])
+  | .char => some (rt "bad_char" [e])
+  | .u w => some (.bin "||" (.un "!" (.isA e ["int"] none)) (.un "!" (.bin "&&" (.bin "<=" (.int 0) e) (.bin "<=" e (.int (2 ^ w - 1))))))
+  | .data "Bool" => some (.un "!" (.isA e ["bool"] none))
   | _ => none
+def whatOne : Ty → String
+  | .nat => "an int, not negative" | .int => "an int" | .str => "a str without half surrogate pairs" | .char => "a character's number"
+  | .u w => s!"an int of {w} bits, not negative" | _ => "a bool"
+/-- What `rt.host_result` is given to check a `t`: whether `v` is none, and what a `t` is. -/
+def badHost (t : Ty) : Option (X × String) := (badOne (.id "v") t).map (·, whatOne t)
 
 section
 variable (r : Rec) (c : Cx)
-def two (o : String) (t : Ty) (a b : JE) : Option X := do some (.bin o (← r c t a) (← r c t b))
-def positive : JE → Bool | .big i _ => decide (0 < i) | _ => false
-/-- What a number of `w` bits is shifted by. -/
-def exBy (w : Nat) (b : JE) : Option X := match b with
-  | .prim (.uOfNat v) [.big n true] => if v = w then some (.int (n.toNat % 2 ^ w % w)) else none
-  | b => do some (.bin "&" (← r c (.u w) b) (.int (w - 1)))
-def exOfNat (w : Nat) (e : JE) : Option X := match e with
-  | .big n true => some (.int (n.toNat % 2 ^ w))
-  -- a number of no more bits is the number
-  | .prim (.uToNat v) [a] => do let x ← r c (.u v) a; some (if v ≤ w then x else low w x)
-  | .prim .charToNat [a] => do let x ← r c .char a; some (if 32 ≤ w then x else low w x)
-  | e => do some (low w (← r c .nat e))
 def op (t : Ty) (o : Op) (es : List JE) : Option X :=
   let fn (f : String) (ts : List Ty) (es : List JE) : Option X := do some (rt f (← all (r c) ts es))
   match o, es with
@@ -78,16 +68,11 @@ def op (t : Ty) (o : Op) (es : List JE) : Option X :=
   | .listRevAppend, [a, b] => if (elemOf c t).isNone then none else if b matches .null then fn "reverse" [t] [a] else fn "reverse_onto" [t, t] [a, b]
   | .arrOfList, [.null] => if (arrOf t).isSome then some (rt "array" [.id "None"]) else none
   | .arrOfList, [a] => do
-    let (l, x) ← on r c a
-    if elemOf c l = arrOf t && (arrOf t).isSome then some (rt "array" [x]) else none
+    let u ← arrOf t
+    -- (a list that is written out says nothing of its type)
+    let l := (ty c a).getD (listOf u)
+    if elemOf c l = some u then fn "array" [l] [a] else none
   | .arrToList, [a] => do fn "list_of" [.arr (← elemOf c t)] [a]
-  | _, _ => none
-def unlike (o : Op) (es : List JE) : Option (Option X) := match o, es with
-  | .natEq, [a, b] => some (two r c "!=" .nat a b) | .intEq, [a, b] => some (two r c "!=" .int a b)
-  | .strEq, [a, b] => some (two r c "!=" .str a b)
-  -- of whole numbers, `<` and `>=` are each other's opposite
-  | .natLt, [a, b] => some (two r c ">=" .nat a b) | .intLt, [a, b] => some (two r c ">=" .int a b)
-  | .natLe, [a, b] => some (two r c ">" .nat a b) | .intLe, [a, b] => some (two r c ">" .int a b)
   | _, _ => none
 end
 

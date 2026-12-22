@@ -277,20 +277,17 @@ theorem calls_ok {P : JProg} {Fs} (hF : File wr how W R Fs P M) (L : ∀ fs K, C
 section
 omit [Verification.Lang] [JHost] [Hold]
 variable [Dy]
-/-- A check, which refuses where a condition is so that `bad e t` says is not, where `e` is a `t`: of one of `ps`. -/
-def isCheck (bad : X → Ty → X → Bool) (ps : List (X × Ty)) : S → Bool
-  | .ifS q _ [] => ps.any fun (e, t) => bad e t q
-  | _ => false
-theorem checks_pass {bad ps M σ} (hb : ∀ e t q, (e, t) ∈ ps → bad e t q = true → Evals M σ q (.bool false)) : ∀ {ss : List S}, ss.all (isCheck bad ps) = true → Gives (stmts · M σ ss) (.next σ)
+/-- A check of one of `ps`: `bad e t` says which statements only refuse an `e` that is no `t`. -/
+def isCheck (bad : X → Ty → S → Bool) (ps : List (X × Ty)) (s : S) : Bool := ps.any fun (e, t) => bad e t s
+theorem checks_pass {bad ps M σ} (hb : ∀ e t s, (e, t) ∈ ps → bad e t s = true → Gives (stmt · M σ s) (.next σ)) : ∀ {ss : List S}, ss.all (isCheck bad ps) = true → Gives (stmts · M σ ss) (.next σ)
   | [], _ => ss_nil
   | s :: ss, h => by
     rw [List.all_cons, Bool.and_eq_true] at h
     obtain ⟨h1, h2⟩ := h
-    unfold isCheck at h1; split at h1
-    · obtain ⟨⟨e, t⟩, hm, h1⟩ := List.any_eq_true.1 h1
-      have hq := hb e t _ hm h1
-      exact ss_cons (st_if hq (no_named hq) ss_nil) (checks_pass hb h2)
-    · cases h1
+    obtain ⟨⟨e, t⟩, hm, h1⟩ := List.any_eq_true.1 h1
+    exact ss_cons (hb e t _ hm h1) (checks_pass hb h2)
+/-- One that refuses where a condition is so. -/
+theorem check_if {M σ q a} (h : Evals M σ q (.bool false)) : Gives (stmt · M σ (.ifS q a [])) (.next σ) := st_if h (no_named h) ss_nil
 theorem make_ok {M : Module} {t : String} {c : Cls} {vs us : List Val} (hc : M.cls t = some c) (hl : c.params.length = vs.length) (hi : EvalsL M (c.params.zip vs) (c.inits.map (·.2)) us)
     (hp : Gives (stmts · M [("self", .data t ((c.inits.map (·.1)).zip us))] c.checks) (.next [("self", .data t ((c.inits.map (·.1)).zip us))])) : Gives (make · M t vs) (.data t ((c.inits.map (·.1)).zip us)) := by
   obtain ⟨n, hn⟩ := hi; obtain ⟨m, hm⟩ := hp

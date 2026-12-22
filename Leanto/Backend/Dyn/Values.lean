@@ -75,9 +75,9 @@ theorem same_num {n} (h : Same W t w v) (e : w = .num n) : v = Hold.chr n ∨ �
     | contradiction
     | (rename_i ih e; exact ih e)
     | (rename_i e; cases e; first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
-theorem same_word {s} (h : Same W t w v) (e : w = .str s) : v = .str s ∨ ∃ b, v = Hold.enum b s := by
+theorem same_word {s} (h : Same W t w v) (e : w = .str s) : v = .str s ∨ ∃ b, v = Hold.enum b (W.word s) := by
   revert e
-  refine Same.rec (motive_1 := fun _ w v _ => w = .str s → v = .str s ∨ ∃ b, v = Hold.enum b s) (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
+  refine Same.rec (motive_1 := fun _ w v _ => w = .str s → v = .str s ∨ ∃ b, v = Hold.enum b (W.word s)) (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
   all_goals intros
   all_goals first
     | contradiction
@@ -170,4 +170,36 @@ theorem copied {g : String → String} {ps : String → X} {nx nw} : ∀ {ts : L
       · simp only [List.map_cons, e1, Option.getD_some]; exact .cons e3 a
       · simp only [override, List.map_cons, List.zip_cons_cons, e2, Option.getD_some] at c ⊢; rw [c]
 end
+theorem nodup_inj {α β} {g : α → β} : ∀ {l : List α} {a b}, (l.map g).Nodup → a ∈ l → b ∈ l → g a = g b → a = b
+  | x :: l, a, b, hn, ha, hb, h => by
+    simp only [List.map_cons, List.nodup_cons, List.mem_map, not_exists, not_and] at hn
+    rcases List.mem_cons.1 ha with e1 | ha' <;> rcases List.mem_cons.1 hb with e2 | hb'
+    · rw [e1, e2]
+    · subst e1; exact absurd h.symm (hn.1 _ hb')
+    · subst e2; exact absurd h (hn.1 _ ha')
+    · exact nodup_inj hn.2 ha' hb' h
+/-- What two constructors that hold nothing are written as tells them apart. -/
+theorem enum_inj (hW : W.okTypes = true) (hd : W.data t = some d) (hs : d.shape = .enum) {a b} (ha : a ∈ d.ctors.map (·.1)) (hb : b ∈ d.ctors.map (·.1)) (h : W.word a = W.word b) : a = b := by
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha; obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hb
+  exact congrArg (·.1) (nodup_inj ((W.fine hW hd).words hs) hp hq h)
+/-- Two strings, or constructors that hold nothing, of one type: what they are held as is one where they are. -/
+theorem same_strs (hW : W.okTypes = true) {a b v v'} (h : Same W t (.str a) v) (h' : Same W t (.str b) v') :
+    (v = .str a ∧ v' = .str b) ∨ ∃ n, v = Hold.enum n (W.word a) ∧ v' = Hold.enum n (W.word b) ∧ (W.word a = W.word b → a = b) := by
+  generalize e : J.str a = w at h
+  revert e v'
+  refine Same.rec (motive_1 := fun t w v _ => ∀ {v'}, Same W t (.str b) v' → J.str a = w → (v = .str a ∧ v' = .str b) ∨ ∃ n, v = Hold.enum n (W.word a) ∧ v' = Hold.enum n (W.word b) ∧ (W.word a = W.word b → a = b))
+    (motive_2 := fun _ _ _ _ => True) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ trivial (by intros; trivial) h
+  case refine_2 =>
+    intro t d n k f u w v hd hs hc _ _ ih v' h' e
+    rcases same_opt hW h' hd hs hc with ⟨e, _⟩ | ⟨_, h'⟩
+    · cases e
+    · exact ih h' e
+  case refine_5 =>
+    intro s v' h' e; cases e
+    obtain ⟨_, e, rfl⟩ := same_str h'; cases e; exact .inl ⟨rfl, rfl⟩
+  case refine_14 =>
+    intro t d s hd hs hm v' h' e; cases e
+    obtain ⟨_, hm', e, rfl⟩ := same_enum hW h' hd hs; cases e
+    exact .inr ⟨_, rfl, rfl, enum_inj hW hd hs hm hm'⟩
+  all_goals intros; contradiction
 end Leanto.Backend.Dyn.Tree

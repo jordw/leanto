@@ -1,6 +1,7 @@
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Python.PyOps
-import Leanto.Backend.Python.PyCheck
+import Leanto.Backend.Check.Compare
+import Leanto.Backend.Python.PyRead
 import Leanto.Backend.Python.PyParts
 /-!
 # The same trees to Python text, and modules
@@ -667,7 +668,7 @@ def mirrorDeclPy (st : St) (all : List Ty) (mirrors : List String) (ti : TyInfo)
 
 /-- The module's text, and each exported function's public name with how each parameter is passed. `look` sees each function's
 text, without the checks of what other code passes in. -/
-def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.Look := Check.insist "Python" Check.check) : MetaM (String × List (String × String × List String)) := do
+def moduleText (st : St) (roots : List Name) (rt : String := ".") (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB

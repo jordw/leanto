@@ -114,6 +114,21 @@ end
 
 variable [Verification.Lang] [JHost] [Hold] [Dy]
 
+section
+variable {M : Module} {σ : Env}
+omit [Verification.Lang] [JHost] [Hold] in
+theorem ss_one {s : S} {r} (h : Gives (stmt · M σ s) r) : Gives (stmts · M σ [s]) r := by
+  cases r with
+  | next => exact ss_cons h ss_nil
+  | ret => exact ss_leave h nofun
+  | cont => exact ss_leave h nofun
+omit [Verification.Lang] [JHost] [Hold] in
+/-- A test that names what it finds is no value. -/
+theorem no_named {q v} (h : Evals M σ q v) : ∀ e ts y, q ≠ .isA e ts (some y) := by
+  rintro e ts y rfl
+  obtain ⟨n, h⟩ := h; have h := h (n + 1) (by omega); simp [eval] at h
+end
+
 /-! ## What is asked of a language -/
 
 /-- `h.switch` writes the case that the value of `k` takes. -/
@@ -127,6 +142,7 @@ structure BeforeOk (f : Cx → List JS → Option (List JS)) (W : W) (R : String
 structure HowOk (h : How) (W : W) (R : String → Prop) (K : Calls) (M : Module) : Prop where
   before : BeforeOk h.before W R K
   switch : SwitchOk h.switch W R K M
+  ifs : ∀ {x a b tt σ r}, Evals M σ x (.bool tt) → Gives (stmts · M σ (if tt then a else b)) r → Gives (stmts · M σ (h.ifs x a b)) r := by exact fun h g => ss_one (st_if h (no_named h) g)
 
 /-! ## Each -/
 
@@ -137,21 +153,10 @@ variable {wr : Wr} {how : How} {W : W} {R : String → Prop} {N : Names} {K : Ca
 def Right (W : Dyn.W) (R : String → Prop) (N : Names) (K : Calls) (M : Module) (T : Ty) (last : Bool) (c : Cx) (b : List JS) (ss : List S) : Prop :=
   ∀ ρ σ o, At W R N c ρ σ → DSs K ρ b o → ∃ r, Gives (stmts · M σ ss) r ∧ Ok W R T last c (sets b) (giving · b) ρ o r
 
-omit [Verification.Lang] [JHost] [Hold] in
-theorem ss_one {s : S} {r} (h : Gives (stmt · M σ s) r) : Gives (stmts · M σ [s]) r := by
-  cases r with
-  | next => exact ss_cons h ss_nil
-  | ret => exact ss_leave h nofun
-  | cont => exact ss_leave h nofun
 omit [Verification.Lang] [JHost] [Hold] [Dy] in
 theorem gives_one_value {α} {f : Nat → Option α} {a b : α} (h : Gives f a) (h' : Gives f b) : a = b := by
   obtain ⟨n, h⟩ := h; obtain ⟨m, h'⟩ := h'
   have h := h (max n m) (by omega); rw [h' (max n m) (by omega)] at h; exact (Option.some.inj h).symm
-omit [Verification.Lang] [JHost] [Hold] in
-/-- A test that names what it finds is no value. -/
-theorem no_named {q v} (h : Evals M σ q v) : ∀ e ts y, q ≠ .isA e ts (some y) := by
-  rintro e ts y rfl
-  obtain ⟨n, h⟩ := h; have h := h (n + 1) (by omega); simp [eval] at h
 theorem right_nil : Right W R N K M T last c [] [] := fun _ _ _ hs hd => by
   cases hd; exact ⟨_, ss_nil, .next ⟨⟨[], rfl⟩, hs.once, fun _ _ _ => rfl, hs.state.clear, fun x y t w _ a b d => hs.state.vars x y t w a (b.elim id (by simp [giving])) d⟩⟩
 /-- `s`, in a scope of its own in the proved tree, and `rest`. -/
@@ -203,10 +208,10 @@ theorem put_ok (hs : At W R N c ρ σ) {s : JS} (hF : Fit R N) (hN : ∃ t', N.l
     (hf : c1.facts = (c.forget x).facts) (hn : c1.nots = (c.forget x).nots) (hv : ∀ z, z ≠ x → c1.vars.lookup z = c.vars.lookup z) (hx : c1.vars.lookup x = some (y, t))
     (hu : ∀ z, z ≠ x → c1.unset.contains z = c.unset.contains z) (hval : c1.unset.contains x = false → ∀ w, ρ1.lookup x = some w → Same W t w v)
     (hS : x ∈ ρ.map (·.1) → x ∈ sets1 s ∧ c1.unset.contains x = false ∧ c.vars.lookup x = some (y, t)) (hg : ∀ z, z ≠ x → giving1 z s = true → c.unset.contains z = false)
-    {st : S} (hst : Gives (stmt · M σ st) (.next ((y, v) :: σ))) (hd : DSs K ρ1 rest o) (hm : Right W R N K M T last c1 rest more) :
-    ∃ r, Gives (stmts · M σ (st :: more)) r ∧ Ok W R T last c (sets (s :: rest)) (giving · (s :: rest)) ρ o r := by
-  obtain ⟨r, a, b⟩ := hm _ _ _ (hs.put hF hN hl h1 h2 hw hf hn hv hx (fun z hz h => by rw [← hu z hz]; exact h) hval) hd
-  refine ⟨r, ss_cons hst a, b.back he (fun z hz h => hl z ?_) (fun z hz h => ?_) (fun z p hz h => ?_) (fun z hz h => ?_) fun z hz h => ?_⟩
+    {pre : List S} {σ1 : Env} (hst : Gives (stmts · M σ pre) (.next σ1)) (hσ : At W R N c1 ρ1 ((y, v) :: σ) → At W R N c1 ρ1 σ1) (hd : DSs K ρ1 rest o) (hm : Right W R N K M T last c1 rest more) :
+    ∃ r, Gives (stmts · M σ (pre ++ more)) r ∧ Ok W R T last c (sets (s :: rest)) (giving · (s :: rest)) ρ o r := by
+  obtain ⟨r, a, b⟩ := hm _ _ _ (hσ (hs.put hF hN hl h1 h2 hw hf hn hv hx (fun z hz h => by rw [← hu z hz]; exact h) hval)) hd
+  refine ⟨r, ss_append hst a, b.back he (fun z hz h => hl z ?_) (fun z hz h => ?_) (fun z p hz h => ?_) (fun z hz h => ?_) fun z hz h => ?_⟩
   · rintro rfl; exact h (by simp only [sets, List.mem_append]; exact .inl (hS hz).1)
   · simp only [sets, List.mem_append]; exact .inr h
   · by_cases e : z = x
@@ -285,7 +290,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
     split at h
     · cases h; exact right_nil _ _ _ hs hd
     · -- `const`
-      rename_i x _ e b
+      rename_i x t' e b
       split at h
       · cases h
       rename_i hx
@@ -296,16 +301,16 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
         obtain ⟨v, hv, sv⟩ := ex_ok hs.state hs' hw
         simp only [Cx.has, Bool.or_eq_true, not_or, Bool.not_eq_true] at hx
         have hnew : x ∉ ρ.map (·.1) := fun h => by rw [hs.only x h] at hx; cases hx.1
-        refine put_ok (x := x) (y := y) (t := t) hs hF ⟨t, hy⟩ (fun z hz => look_cons_ne hz) ⟨[x], rfl⟩ (List.nodup_cons.2 ⟨hnew, hs.once⟩) (fun z hz => by simpa using hz) ?_ ?_ ?_
+        refine put_ok (x := x) (y := y) (t := t') hs hF ⟨t, hy⟩ (fun z hz => look_cons_ne hz) ⟨[x], rfl⟩ (List.nodup_cons.2 ⟨hnew, hs.once⟩) (fun z hz => by simpa using hz) ?_ ?_ ?_
           (fun z hz => look_cons_ne hz) look_cons_eq (fun z hz => ?_) (fun _ w' h => by rw [look_cons_eq] at h; cases h; exact sv) (fun h => absurd h hnew) (fun z _ h => by simp [giving1] at h)
-          (st_set hv) hd (ih hm)
+          (ss_one (st_set hv)) id hd (ih hm)
         · rfl
         · rfl
         · rfl
         · simp only [Cx.forget]; rw [Bool.eq_iff_iff]; simp [hz]
       | subRet h | subCont h | subNext h => cases h
     · -- `decl`
-      rename_i x _ b
+      rename_i x t' b
       split at h
       · cases h
       rename_i hx
@@ -315,9 +320,14 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       | decl hd =>
         simp only [Cx.has, Bool.or_eq_true, not_or, Bool.not_eq_true] at hx
         have hnew : x ∉ ρ.map (·.1) := fun h => by rw [hs.only x h] at hx; cases hx.1
-        refine put_ok (x := x) (y := y) (t := t) (v := .unset) hs hF ⟨t, hy⟩ (fun z hz => look_cons_ne hz) ⟨[x], rfl⟩ (List.nodup_cons.2 ⟨hnew, hs.once⟩) (fun z hz => by simpa using hz) ?_ ?_ ?_
+        have hpre : ∃ σ1, Gives (stmts · M σ (if how.declares then [.decl y "" none] else [])) (.next σ1) ∧ ∀ {c1 ρ1}, c1.unset.contains x = true → At W R N c1 ρ1 ((y, .unset) :: σ) → At W R N c1 ρ1 σ1 := by
+          cases how.declares
+          · exact ⟨σ, ss_nil, fun hu h => h.none hs.state.clear hF hy hu⟩
+          · exact ⟨_, ss_one st_none, fun _ h => h⟩
+        obtain ⟨σ1, hpre, hσ⟩ := hpre
+        refine put_ok (x := x) (y := y) (t := t') (v := .unset) hs hF ⟨t, hy⟩ (fun z hz => look_cons_ne hz) ⟨[x], rfl⟩ (List.nodup_cons.2 ⟨hnew, hs.once⟩) (fun z hz => by simpa using hz) ?_ ?_ ?_
           (fun z hz => look_cons_ne hz) look_cons_eq (fun z hz => ?_) (fun h => by simp at h) (fun h => absurd h hnew) (fun z _ h => by simp [giving1] at h)
-          st_none hd (ih hm)
+          hpre (hσ (by simp)) hd (ih hm)
         · rfl
         · rfl
         · rfl
@@ -333,7 +343,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
         have hn := jset_names (ρ := ρ) (x := x) (w := w0)
         refine put_ok (x := x) (y := y) (t := t) hs hF (hs.names _ _ _ hy) (fun z hz => by rw [jset_look, ite_eq_right hz]) ⟨[], by rw [hn]; rfl⟩ (by rw [hn]; exact hs.once) (fun z hz => by rw [hn] at hz; exact .inr hz) ?_ ?_ ?_
           (fun z hz => ?_) ?_ (fun z hz => ?_) (fun _ w' h => ?_) (fun _ => ⟨by simp [sets1], ?_, hy⟩) (fun z hz h => absurd (by simpa [giving1] using h) hz)
-          (st_set hv) hd (ih hm)
+          (ss_one (st_set hv)) id hd (ih hm)
         · rfl
         · rfl
         · rfl
@@ -376,10 +386,10 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
       cases hsel with | @ifS _ _ tt _ _ hq =>
       have hv := bool_does ex_ok hs.state hx hq
       have hl : (last && b.isEmpty && !a'.isEmpty) = true → last = true ∧ more = [] := fun h => lst hm (Bool.and_eq_true_iff.1 h).1
-      have hf : ∃ r, Gives (stmts · M σ [.ifS x a1 a2]) r ∧ Ok W R T (last && b.isEmpty && !a'.isEmpty) c (sets (if tt then a else a')) (giving · (if tt then a else a')) ρ o1 r := by
+      have hf : ∃ r, Gives (stmts · M σ (how.ifs x a1 a2)) r ∧ Ok W R T (last && b.isEmpty && !a'.isEmpty) c (sets (if tt then a else a')) (giving · (if tt then a else a')) ρ o1 r := by
         cases tt
-        · obtain ⟨r, g, k⟩ := ih h2 _ _ _ (hs.learn hq) h3; exact ⟨r, ss_one (st_if hv (no_named hv) g), k.learned⟩
-        · obtain ⟨r, g, k⟩ := ih h1 _ _ _ (hs.learn hq) h3; exact ⟨r, ss_one (st_if hv (no_named hv) g), k.learned⟩
+        · obtain ⟨r, g, k⟩ := ih h2 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hv g, k.learned⟩
+        · obtain ⟨r, g, k⟩ := ih h1 _ _ _ (hs.learn hq) h3; exact ⟨r, hH.ifs hv g, k.learned⟩
       split at hm
       · rename_i hlv
         obtain ⟨hl1, he⟩ := Bool.and_eq_true_iff.1 hlv
@@ -390,7 +400,7 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
           cases tt
           · cases h3; exact ⟨rfl, rfl⟩
           · exact absurd rfl (no_next h3 hl1)
-        refine sub_ok (a := [_]) hs hsel0 hj hf hl l1 (fun x h => by rw [l3]; exact h) (fun ρ' e x _ h => ?_) (fun ρ' σ' e _ _ g => ?_) (ih hm)
+        refine sub_ok hs hsel0 hj hf hl l1 (fun x h => by rw [l3]; exact h) (fun ρ' e x _ h => ?_) (fun ρ' σ' e _ _ g => ?_) (ih hm)
         · simp [giving1, giving] at h
         · obtain ⟨rfl, rfl⟩ := tf e
           have : σ' = σ := by
@@ -398,10 +408,10 @@ theorem sts_ok : ∀ n {last c b ss}, sts wr how n N T last c b = some ss → Ri
             | zero => rw [h2'] at h2; cases h2
             | succ m =>
               have := sts_nil hH.before h2; subst this
-              exact (Ctl.next.inj (gives_one_value g (ss_one (st_if hv (no_named hv) ss_nil))))
+              exact (Ctl.next.inj (gives_one_value g (hH.ifs (tt := false) hv ss_nil)))
           subst this
           rw [show Verification.pop ρ' ρ' = ρ' by simp [Verification.pop]]; exact hs.learn hq
-      · exact past_ok (a := [_]) hs hsel0 hj hf hl (ih hm)
+      · exact past_ok hs hsel0 hj hf hl (ih hm)
     · -- `switch`
       rename_i k cs d b
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h

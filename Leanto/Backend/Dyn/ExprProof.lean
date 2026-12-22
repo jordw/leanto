@@ -40,7 +40,7 @@ structure Laws (wr : Wr) (W : W) (R : String → Prop) (K : Calls) (M : Module) 
   big : ∀ {σ t i}, Clear R σ → Evals M σ (wr.big t i) (.int i)
   chr : ∀ {σ n}, Clear R σ → n.isValidChar → Evals M σ (wr.num .char n) (Hold.chr n)
   u : ∀ {σ w n}, Clear R σ → n < 2 ^ w → Evals M σ (wr.num (.u w) n) (Hold.u w n)
-  enum : ∀ {σ t d s}, Clear R σ → W.data t = some d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Evals M σ (wr.enum d s) (Hold.enum d.base s)
+  enum : ∀ {σ t d s}, Clear R σ → W.data t = some d → d.shape = .enum → s ∈ d.ctors.map (·.1) → Evals M σ (wr.enum d (W.word s)) (Hold.enum d.base (W.word s))
   cell : ∀ {σ} {c : Cx} {t d x y a b n k u j l}, Clear R σ → c.w = W → W.data t = some d → d.kind = .list → d.ctors = [n, (k, [("head", u), ("tail", t)])] →
     Evals M σ x a → Same W u j a → Evals M σ y b → Same W t l b → Evals M σ (wr.cell c d x y) (Hold.cons a b)
   made : ∀ {σ t f fs xs js vs}, Clear R σ → Class W t f fs → EvalsL M σ xs vs → SameL W (fs.map (·.2)) js vs → Evals M σ (wr.made f xs) (.data f ((fs.map (W.field ·.1)).zip vs))
@@ -151,7 +151,7 @@ theorem str_does (hs : State W R c ρ σ) {s} (h : exStr wr c t s = some x) : �
     obtain ⟨he, fs, hl⟩ := he
     rw [hs.data] at hd
     have hm : s ∈ d.ctors.map (·.1) := List.mem_map_of_mem (f := (·.1)) (lookup_mem hl)
-    exact ⟨_, L.enum hs.clear hd he hm, .enum hd he hm⟩
+    exact ⟨_, by rw [show c.word = W.word by rw [← hs.w]; rfl]; exact L.enum hs.clear hd he hm, .enum hd he hm⟩
 theorem is_does (hr : Good W R K M r) (hs : State W R c ρ σ) {s no s'} (h : exIs wr r c e s no = some x) (hw : DEv K ρ e (.str s')) : Evals M σ x (.bool (decide (s' = s) ^^ no)) := by
   simp only [exIs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨p, hp, y, hy, rfl⟩ := h

@@ -83,7 +83,7 @@ def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option X := do
   let (t, x) ← exNum w r c a b; let (u, y) ← exNum w r c b a; w.cmp o no t u x y
 def exStr (t : Ty) (s : String) : Option X := match t with
   | .str => some (.str s)
-  | t => do let d ← c.data t; if d.shape == .enum && (d.ctors.lookup s).isSome then some (w.enum d s) else none
+  | t => do let d ← c.data t; if d.shape == .enum && (d.ctors.lookup s).isSome then some (w.enum d (c.word s)) else none
 def exObj (t : Ty) (fs : List String) (es : List JE) : Option X := do
   let d ← c.data t
   match d.shape, d.ctors, es with
@@ -160,5 +160,34 @@ def ex (w : Wr) : Nat → Rec
     | e => match c.inner t with
       | some u => if loose e || decide (ty c e = some u) then exForm w r c u e else if ty c e = some t then exForm w r c t e else none
       | none => if loose e || decide (ty c e = some t) then exForm w r c t e else none
+
+/-! ## Whole numbers, where all are of one kind -/
+
+def int (i : Int) : X := if i < 0 then .un "-" (.int i.natAbs) else .int i.natAbs
+def low (w : Nat) (x : X) : X := .bin "&" x (.int (2 ^ w - 1))
+section
+variable (r : Rec) (c : Cx)
+/-- An operator between two of one type. -/
+def two (o : String) (t : Ty) (a b : JE) : Option X := do some (.bin o (← r c t a) (← r c t b))
+/-- What a number of `w` bits is shifted by. -/
+def exBy (w : Nat) (b : JE) : Option X := match b with
+  | .prim (.uOfNat v) [.big n true] => if v = w then some (.int (n.toNat % 2 ^ w % w)) else none
+  | b => do some (.bin "&" (← r c (.u w) b) (.int (w - 1)))
+def exOfNat (w : Nat) (e : JE) : Option X := match e with
+  | .big n true => some (.int (n.toNat % 2 ^ w))
+  -- a number of no more bits is the number
+  | .prim (.uToNat v) [a] => do let x ← r c (.u v) a; some (if v ≤ w then x else low w x)
+  | .prim .charToNat [a] => do let x ← r c .char a; some (if 32 ≤ w then x else low w x)
+  | e => do some (low w (← r c .nat e))
+/-- What isn't so, of two whole numbers or strings. -/
+def unlike (o : Op) (es : List JE) : Option (Option X) := match o, es with
+  | .natEq, [a, b] => some (two r c "!=" .nat a b) | .intEq, [a, b] => some (two r c "!=" .int a b)
+  | .strEq, [a, b] => some (two r c "!=" .str a b)
+  -- of whole numbers, `<` and `>=` are each other's opposite
+  | .natLt, [a, b] => some (two r c ">=" .nat a b) | .intLt, [a, b] => some (two r c ">=" .int a b)
+  | .natLe, [a, b] => some (two r c ">" .nat a b) | .intLe, [a, b] => some (two r c ">" .int a b)
+  | _, _ => none
+end
+def positive : JE → Bool | .big i _ => decide (0 < i) | _ => false
 
 end Leanto.Backend.Dyn.Tree
