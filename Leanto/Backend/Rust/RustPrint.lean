@@ -485,7 +485,7 @@ partial def op (c : Env) (t : Ty) (o : Op) (es : List JE) : P R := do
   | .uToNat 64, [a] => return { e := call "Nat::from" [← value c (.u 64) a] }
   | .uToNat w, [a] => return { e := call "Nat::from" [.cast (← value c (.u w) a) "u64"] }
   | .intToNat, [a] => return { e := method (← on .int a) "to_nat" }
-  | .uOfNat w, [.big n _] => return { e := num (n.toNat % 2 ^ w) }
+  | .uOfNat w, [.big n _] => return { e := .int (n.toNat % 2 ^ w) (some w) }
   | .uOfNat w, [.prim (.uToNat v) [x]] => do
     let x ← value c (.u v) x
     return { e := if v == w then x else .cast x s!"u{w}" }
@@ -599,7 +599,7 @@ partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : Lis
       return after (.letS y [] (some s)) (← stmts f c last later rest)
     let s ← value c' t e
     let (c, y) ← declare c x t false
-    let ty ← if e matches .num .. | .prim (.uOfNat _) _ | .null then typeWords (text c.go.types t) else pure []
+    let ty ← if e matches .null then typeWords (text c.go.types t) else pure []
     return after (.letS y ty (some s)) (← stmts f c last later rest)
   | .decl x t :: .block b :: rest => do
     let (pre, fin) := (b.dropLast, b.getLast?.toList)

@@ -67,7 +67,7 @@ def rsop : Op → List J → Option J
   | .arrEmpty _, [] => some (.arr [])
   | .arrSize, [.arr xs] => some (.rnat (natOf xs.length))
   | .arrGet, [.arr xs, .rnat i] => xs[i.val]?
-  | .arrSet, [.arr xs, .rnat i, x] => some (.arr (xs.set i.val x))
+  | .arrSet, [.arr xs, .rnat i, x] => if i.val < xs.length then some (.arr (xs.set i.val x)) else none
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
@@ -336,7 +336,8 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       obtain ⟨i, rfl, rfl⟩ := rep_nat h2
       simp only [Op.run] at hv
       split at hv
-      · cases hv; exact ⟨_, rfl, .arr (by simpa only [(natOf_spec i).2] using replicate_set h4 h3 i)⟩
+      · rename_i hi; cases hv
+        exact ⟨_, ite_eq_left (by rw [(natOf_spec i).2, ← h4.length.2]; exact hi), .arr (by simpa only [(natOf_spec i).2] using replicate_set h4 h3 i)⟩
       · cases hv
     · cases h
   · -- arrPush

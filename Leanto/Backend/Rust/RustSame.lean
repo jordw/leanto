@@ -17,7 +17,9 @@ structure W where
   types : List (String × Data)
   field : String → String
   variant : String → String
-def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant⟩
+  fns : List (String × String)
+  sigs : Sigs
+def Cx.w (c : Cx) : W := ⟨c.types, c.field, c.variant, c.fns, c.sigs⟩
 def W.data (W : W) : Ty → Option Data | .data l => W.types.lookup l | _ => none
 def W.ctor (W : W) (d : Data) (k : String) : List String := base d ++ [W.variant k]
 /-- Held as its fields, with or without a constructor's name. -/

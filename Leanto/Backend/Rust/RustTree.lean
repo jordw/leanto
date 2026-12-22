@@ -53,8 +53,10 @@ def Cx.known (c : Cx) (t : Ty) (d : Data) (e : JE) : Option (String × Option (L
     | [(n, _)] => some (n, none)
     | _ => none
 def listOf (t : Ty) : Ty := .data ("List<" ++ t.key ++ ">")
+/-- What a list holds. -/
 def elemOf (c : Cx) (t : Ty) : Option Ty := do
-  match (← c.data t).ctors with | [_, (_, (_, t) :: _)] => some t | _ => none
+  let d ← c.data t
+  if d.kind == .list then match d.ctors with | [_, (_, (_, t) :: _)] => some t | _ => none else none
 def arrOf : Ty → Option Ty | .arr t => some t | _ => none
 
 /-- What `e` being `b` says of constructors: those that values have, and have not. -/
@@ -195,8 +197,9 @@ def Cx.test (c : Cx) (q : JE) : Option (JE × String × Bool) := do
     | .not (.eqs (.mem e "tag") k) => if (key e).isSome then some (e, k, false) else none
     | _ => none
   let d ← (ty c e).bind c.data
+  let fs ← d.ctors.lookup k
   match d.ctors with
-  | [a, b] => if (d.ctors.lookup k).getD [] matches [] then some (e, if a.1 == k then b.1 else a.1, !yes) else some (e, k, yes)
+  | [a, b] => if fs.isEmpty then some (e, if a.1 == k then b.1 else a.1, !yes) else some (e, k, yes)
   | _ => some (e, k, yes)
 
 /-- Names for the fields of what constructor `k` made at `e`, the names in use, and what is known then. -/
@@ -205,7 +208,7 @@ def Cx.name (c : Cx) (e : JE) (k : String) : Option (List (String × String) × 
   let d ← c.data t
   let p ← key e
   let hint (f : String) : String := if d.kind != .opt then f else match e with | .mem _ g => if g == "val" then "value" else g | _ => "value"
-  let (fs, taken) := ((d.ctors.lookup k).getD []).foldl (init := (([] : List (String × String)), c.taken)) fun (fs, taken) (f, _) =>
+  let (fs, taken) := (← d.ctors.lookup k).foldl (init := (([] : List (String × String)), c.taken)) fun (fs, taken) (f, _) =>
     let y := c.free taken (hint f)
     (fs ++ [(f, y)], y :: taken)
   some (fs, d, { c with facts := (p, t, k, some fs) :: c.facts, taken })
@@ -235,16 +238,22 @@ def strEq (no : Bool) (a b : JE) : Option RE := do
   if b matches .str "" then some (orNot no (.method (← r c .str a) "is_empty" []))
   else some (.bin (if no then "!=" else "==") (← r c .str a) (← r c .str b))
 def tyN (e : JE) : Option Ty := match e with | .num _ false => none | .num _ true => some .char | e => ty c e
-/-- One of two characters, or numbers of fixed width. `t`: the type of both, if they have one; `u64`: they haven't. -/
-def exNum (t : Option Ty) (wide : Bool) (e : JE) : Option RE := match e with
-  | .num n _ => some (if t == some .char && !wide then .chr n else num n)
-  | e => do let x ← r c (← ty c e) e; some (if wide then .cast x "u64" else x)
+/-- One of two characters, or numbers of fixed width, of type `t`; `wide`: as `u64`, for they are of two types. -/
+def exNum (t : Ty) (wide : Bool) (e : JE) : Option RE := match e with
+  | .num n _ =>
+    if wide then if n < 2 ^ 64 then some (num n) else none
+    else match t with | .char => some (.chr n) | .u w => if n < 2 ^ w then some (num n) else none | _ => none
+  | e => do
+    let t ← ty c e
+    let x ← r c t e
+    if wide then match t with | .char => some (.cast x "u64") | .u w => if w ≤ 64 then some (.cast x "u64") else none | _ => none else some x
 def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option RE := do
   let bad : JE → Bool | .num n _ => !decide n.isValidChar | _ => false
-  let t := tyN c a <|> tyN c b
+  let t ← tyN c a <|> tyN c b
+  if (a matches .num ..) && (b matches .num ..) then none else
   let wide := match tyN c a, tyN c b with
     | some ta, some tb => ta != tb || ta == .char && (bad a || bad b)
-    | _, _ => t == some .char && (bad a || bad b)
+    | _, _ => t == .char && (bad a || bad b)
   some (.bin (sign o no) (← exNum r c t wide a) (← exNum r c t wide b))
 def exNull (e : JE) (no : Bool) : Option RE := do
   let t ← ty c e
@@ -254,10 +263,14 @@ def exNull (e : JE) (no : Bool) : Option RE := do
   | .list =>
     if (tails e).2 == 0 then some (orNot no (.method (← r c t e) "is_empty" []))
     else some (orNot no (.method (← r c t (tails e).1) "ends_at" [num (tails e).2]))
-  | _ => some (orNot no (.method (← r c t e) "is_empty" []))
+  | .map => some (orNot no (.method (← r c t e) "is_empty" []))
+  | _ => none
+/-- A constructor of `d` without fields, that a name says. -/
+def Cx.enum (c : Cx) (d : Data) (s : String) : Option RE :=
+  if d.shape == .enum && (d.ctors.lookup s).isSome then some (.path (c.ctor d s)) else none
 def exStr (t : Ty) (s : String) : Option RE := match t with
   | .str => some (.str s)
-  | t => do let d ← c.data t; if d.shape == .enum then some (.path (c.ctor d s)) else none
+  | t => do c.enum (← c.data t) s
 def exEmpty (t : Ty) : Option RE := do
   match (← c.data t).kind with
   | .list => some (call ["rt", "List", "new"] []) | .map => some (call ["rt", "Map", "new"] []) | .opt => some (.path ["None"]) | _ => none
@@ -313,11 +326,12 @@ def exMem (e : JE) (f : String) : Option RE := do
 def exTag (e : JE) (s : String) (no : Bool) : Option RE := do
   let t ← ty c e
   let d ← c.data t
-  if d.kind == .opt then some (.method (← r c t e) (if (d.ctors.head?.map (·.1) == some s) != no then "is_none" else "is_some") [])
+  if (d.ctors.lookup s).isNone then none
+  else if d.kind == .opt then some (.method (← r c t e) (if (d.ctors.head?.map (·.1) == some s) != no then "is_none" else "is_some") [])
   else some (orNot no (.isMatch (← r c t e) [c.pattern d s []]))
 def exIs (e : JE) (s : String) (no : Bool) : Option RE := do
   let t ← ty c e
-  some (.bin (if no then "!=" else "==") (← r c t e) (.path (c.ctor (← c.data t) s)))
+  some (.bin (if no then "!=" else "==") (← r c t e) (← c.enum (← c.data t) s))
 def exNot (e : JE) : Option RE := match e with
   | .isNull e => exNull r c e true
   | .eqs (.mem e "tag") s => exTag r c e s true
@@ -345,15 +359,15 @@ def exCond (t : Ty) (q a b : JE) : Option RE :=
   | none => exIf r c t q a b
 /-- A number whose width its text says. -/
 def exWide (w : Nat) (e : JE) : Option RE := match e with
-  | .prim (.uOfNat _) [.big n _] => some (.int (n.toNat % 2 ^ w) (some w))
+  | .prim (.uOfNat v) [.big n _] => if v = w then some (.int (n.toNat % 2 ^ w) (some w)) else none
   | e => r c (.u w) e
 def exOfNat (w : Nat) (e : JE) : Option RE := match e with
-  | .big n _ => some (num (n.toNat % 2 ^ w))
+  | .big n _ => some (.int (n.toNat % 2 ^ w) (some w))
   | .prim (.uToNat v) [x] => do let x ← r c (.u v) x; some (if v == w then x else .cast x ("u" ++ toString w))
   | .prim .charToNat [x] => do let x := RE.cast (← r c .char x) "u32"; some (if w == 32 then x else .cast x ("u" ++ toString w))
   | a => do some (.method (← r c .nat a) ("to_u" ++ toString w ++ "_wrapping") [])
 def exBy (w : Nat) (e : JE) : Option RE := match e with
-  | .prim (.uOfNat _) [.big n _] => some (num (n.toNat % 2 ^ w % w))
+  | .prim (.uOfNat v) [.big n _] => if v = w then some (num (n.toNat % 2 ^ w % w)) else none
   | e => do some (.bin "&" (← r c (.u w) e) (num (w - 1)))
 def exOp (t : Ty) (o : Op) (es : List JE) : Option RE :=
   let fn (f : String) (ts : List Ty) (es : List JE) : Option RE := do some (rt f (← all (r c) ts es))
@@ -369,35 +383,40 @@ def exOp (t : Ty) (o : Op) (es : List JE) : Option RE :=
   | .strEq, [a, b] => strEq r c false a b
   | .strLt, es => fn "str_lt" [.str, .str] es
   | .strAppend, [a, b] => do some (.bin "+" (← r c .str a) (← r c .str b))
-  | .intOfNat, [.big i _] => r c .int (.big i false)
+  | .intOfNat, [.big i _] => if 0 ≤ i then r c .int (.big i false) else none
   | .intOfNat, [a] => do some (call ["Int", "from"] [← r c .nat a])
   | .charToNat, [a] => do some (call ["Nat", "from"] [.cast (← r c .char a) "u64"])
   | .uToNat w, [a] => do
-    let x ← r c (.u w) a
+    let x ← if width w then r c (.u w) a else none
     some (call ["Nat", "from"] [if w == 64 then x else .cast x "u64"])
   | .intToNat, [a] => do some (.method (← r c .int a) "to_nat" [])
-  | .uOfNat w, [a] => exOfNat r c w a
-  | .uAdd w, [a, b] => do some (.method (← exWide r c w a) "wrapping_add" [← r c (.u w) b])
-  | .uSub w, [a, b] => do some (.method (← exWide r c w a) "wrapping_sub" [← r c (.u w) b])
-  | .uMul w, [a, b] => do some (.method (← exWide r c w a) "wrapping_mul" [← r c (.u w) b])
+  | .uOfNat w, [a] => if width w then exOfNat r c w a else none
+  | .uAdd w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_add" [← r c (.u w) b]) else none
+  | .uSub w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_sub" [← r c (.u w) b]) else none
+  | .uMul w, [a, b] => if width w then do some (.method (← exWide r c w a) "wrapping_mul" [← r c (.u w) b]) else none
   | .uXor w, [a, b] => do some (.bin "^" (← r c (.u w) a) (← r c (.u w) b))
-  | .uShr w, [a, b] => do some (.bin ">>" (← exWide r c w a) (← exBy r c w b))
-  | .strChars, es => fn "chars" [.str] es
-  | .strOfChars, es => fn "string" [listOf .char] es
+  | .uShr w, [a, b] => if width w then do some (.bin ">>" (← exWide r c w a) (← exBy r c w b)) else none
+  | .strChars, es => if elemOf c t = some .char then fn "chars" [.str] es else none
+  | .strOfChars, es => if elemOf c (listOf .char) = some .char then fn "string" [listOf .char] es else none
   | .natRepr, [a] => do some (.method (← r c .nat a) "to_string" [])
   | .charOfNat, es => fn "char_of_nat" [.nat] es
   | .arrEmpty _, [] => some (call ["rt", "Array", "new"] [])
-  | .arrSize, [a] => do some (.method (← on r c a) "size" [])
+  | .arrSize, [a] => do
+    let t ← ty c a
+    if (arrOf t).isSome then some (.method (← r c t a) "size" []) else none
   | .arrGet, [a, i] => do
-    let i ← match i with | .big i _ => some (num i.toNat) | i => do some (rt "index" [← r c .nat i])
-    some (.index (← on r c a) i)
+    let i ← match i with | .big i _ => (if i < 2 ^ 64 then some (num i.toNat) else none) | i => do some (rt "index" [← r c .nat i])
+    let t ← ty c a
+    if (arrOf t).isSome then some (.index (← r c t a) i) else none
   | .arrSet, [a, i, x] => do fn "set" [.nat, ← arrOf t, t] [i, x, a]
   | .arrPush, [a, x] => do fn "push" [← arrOf t, t] [x, a]
-  | .arrAppend, es => fn "append" [t, t] es
-  | .arrSlice, es => fn "slice" [t, .nat, .nat] es
-  | .arrOfList, es => do fn "array" [listOf (← arrOf t)] es
+  | .arrAppend, es => if (arrOf t).isSome then fn "append" [t, t] es else none
+  | .arrSlice, es => if (arrOf t).isSome then fn "slice" [t, .nat, .nat] es else none
+  | .arrOfList, es => do
+    let u ← arrOf t
+    if elemOf c (listOf u) = some u then fn "array" [listOf u] es else none
   | .arrToList, es => do fn "list_of" [.arr (← elemOf c t)] es
-  | .listRevAppend, [a, b] => if b matches .null then fn "reverse" [t] [a] else fn "reverse_onto" [t, t] [a, b]
+  | .listRevAppend, [a, b] => if (elemOf c t).isNone then none else if b matches .null then fn "reverse" [t] [a] else fn "reverse_onto" [t, t] [a, b]
   | _, _ => none
 def exForm (t : Ty) (e : JE) : Option RE := match e with
   | .var x => if c.unset.contains x then none else (c.vars.lookup x).map fun y => .path [y.1]
@@ -424,7 +443,11 @@ def exForm (t : Ty) (e : JE) : Option RE := match e with
   | .or a b => do some (.bin "||" (← r c boolTy a) (← r (c.learn false a) boolTy b))
   | .cond q a b => exCond r c t q a b
   | .call f es => do some (call [← c.fns.lookup f] (← all (r c) (← c.sigs.lookup f).1 es))
-  | .host f _ es => do some (.call (← on r c f) (← all (r c) (← ty c f).uncurry.1 es))
+  | .host (.var f) _ es => do
+    if c.unset.contains f then none
+    let (y, t) ← c.vars.lookup f
+    some (.call (.path [y]) (← all (r c) t.uncurry.1 es))
+  | .host .. => none
   | .prim o es => exOp r c t o es
 end
 /-- What `e` is written for says its type, or that of what it is made of. -/
@@ -521,10 +544,6 @@ def Cx.declare (c : Cx) (x : String) (t : Ty) : Cx × String :=
   ({ c.forget x with vars := (x, y, t) :: c.vars, taken := y :: c.taken }, y)
 /-- What is known after `s`: every way through it gives some variables their values. -/
 def Cx.past (c : Cx) (s : JS) : Cx := { c with unset := c.unset.filter fun x => !giving1 x s }
-/-- The type that a `let` says: only a literal's says what it is. -/
-def letTy (t : Ty) (e : JE) : List String := match t with
-  | .u w => if e matches .num .. | .prim (.uOfNat _) _ then ["u" ++ toString w] else []
-  | _ => []
 
 /-- `r`: the function's type; `loop`: the variables that a loop starts with. -/
 structure F where
@@ -579,7 +598,7 @@ def sts : Nat → F → Cx → Tail → (String → Bool) → List JS → Option
     | .const x t e :: rest => do
       let s ← ex n c t e
       let (c, y) := c.declare x t
-      some (after (.letS y (letTy t e) (some s)) (← sts n f c last later rest))
+      some (after (.letS y [] (some s)) (← sts n f c last later rest))
     | .decl x t :: .block b :: rest =>
       let ys := b.dropLast.flatMap declares
       if giving x b && !ys.contains x && ys.all (fun y => !live y rest) then

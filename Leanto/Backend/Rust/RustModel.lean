@@ -151,8 +151,8 @@ def rt (f : String) (vs : List Val) : Option Val := match vs with
   | [.str s] => if f = "chars" then .some (.list (s.toList.map (.chr ·.toNat))) else Option.none
   | [.nat n] =>
     if f = "char_of_nat" then .some (.chr (Char.ofNat n).toNat)
-    -- (beyond every array if it is too large for a `usize`)
-    else if f = "index" then .some (.u 0 (min n (2 ^ 64 - 1))) else Option.none
+    -- (one that is too large for a `usize` is beyond every array, for none has so many elements)
+    else if f = "index" then .some (.u 0 n) else Option.none
   | [.list xs] =>
     if f = "string" then (chars xs).map fun cs => .str (String.ofList cs)
     else if f = "array" then .some (.arr xs) else if f = "reverse" then .some (.list xs.reverse) else Option.none
