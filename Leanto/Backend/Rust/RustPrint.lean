@@ -395,7 +395,7 @@ partial def value (c : Env) (t : Ty) (e : JE) : P RE := do
   if copy c t then return r.read
   if let .var x := e then
     if r.k == .place && !c.busy.contains x then return r.e
-  return method r.e (if t == .str && r.k == .ref then "to_string" else "clone")
+  return method r.e (if t == .str && r.k == .ref then "to_owned" else "clone")
 
 /-- Arguments, each to be owned or borrowed. One that is owned may use a variable for the last time if no other is
 going to read it, or has borrowed it. -/

@@ -107,9 +107,9 @@ def wrapping (m : String) : Option Nat :=
   else if m = "to_u64_wrapping" then .some 64 else Option.none
 
 def method (v : Val) (m : String) (vs : List Val) : Option Val :=
-  if vs.isEmpty ∧ (m = "clone" ∨ m = "as_ref") then .some v else
+  if vs.isEmpty ∧ (m = "clone" ∨ m = "as_ref" ∨ m = "to_owned") then .some v else
   match v, vs with
-  | .str s, [] => if m = "to_string" ∨ m = "to_owned" then .some v else if m = "is_empty" then .some (.bool s.isEmpty) else Option.none
+  | .str s, [] => if m = "to_string" then .some v else if m = "is_empty" then .some (.bool s.isEmpty) else Option.none
   | .nat n, [] => if m = "to_string" then .some (.str (Nat.repr n)) else (wrapping m).map fun w => .u w (n % 2 ^ w)
   | .int i, [] => if m = "to_nat" then .some (.nat i.toNat) else Option.none
   | .u w a, [b] => match like v b with

@@ -60,7 +60,7 @@ elab "#mutants " ids:ident+ : command => liftTermElabM do
 /-- info: accepted: -/
 #guard_msgs in
 #mutants Examples.Money.format Examples.Money.parse Examples.Money.convertCents Examples.Money.splitCharge
--- (of a `None` that `on_accept` has already ruled out)
+-- (of a `None` that `on_accept` has already ruled out; and of a string, `to_string` is `to_owned`)
 /--
 info: accepted:
 onAccept: n to src: } else { ( src , rt ::
@@ -69,6 +69,7 @@ onAccept: List to Packet: n , rt :: Packet :: new (
 onAccept: List to Some: n , rt :: Some :: new (
 onAccept: new to accepted: rt :: List :: accepted ( ) )
 onAccept: new to on_accept: rt :: List :: on_accept ( ) )
+Cluster_init_foldl: to_owned to to_string: v : "v" . to_string ( ) +
 -/
 #guard_msgs in
 #mutants Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees
