@@ -133,23 +133,50 @@ def liveGraph [BEq σ] [Hashable σ] (r : Result σ ι) : LiveGraph := Id.run do
 def LiveGraph.enabled (g : LiveGraph) (c k : Nat) : Bool :=
   (g.adj[k]!).any fun (_, j) => (g.mem[c]!)[j]!
 
-/-- Strongly connected components of the subgraph on the `act` nodes
-(iterative Tarjan): each node's component number (`n` off `act`) and the
-number of components. A component's number is above those of every
-component it has an edge to. -/
-def LiveGraph.sccs (g : LiveGraph) (act : Array Bool) : Array Nat × Nat := Id.run do
+/-- The arrays of `LiveGraph.sccs`, one slot per node of the graph: made once
+for a whole decomposition and handed from call to call, so that a call costs
+its own nodes and edges, not the graph's. `item[k]` is the last call node `k`
+was in. -/
+structure SccState where
+  item : Array Nat
+  index : Array Nat
+  low : Array Nat
+  onStack : Array Bool
+  ptr : Array Nat
+  comp : Array Nat
+
+def SccState.new (n : Nat) : SccState where
+  item := Array.replicate n 0
+  index := Array.replicate n n
+  low := Array.replicate n 0
+  onStack := Array.replicate n false
+  ptr := Array.replicate n 0
+  comp := Array.replicate n n
+
+/-- Strongly connected components of the subgraph on `nodes` (ascending;
+iterative Tarjan), as call number `it` (above every earlier one, and above
+0). In the state returned, `item[k] == it` says that `k` is one of `nodes`,
+and `comp[k]` is then its component's number; with it, the number of
+components. A component's number is above those of every component it has an
+edge to. -/
+def LiveGraph.sccs (g : LiveGraph) (it : Nat) (nodes : Array Nat) (st : SccState) :
+    SccState × Nat := Id.run do
   let n := g.n
   let adj := g.adj
-  let mut index : Array Nat := Array.replicate n n
-  let mut low : Array Nat := Array.replicate n 0
-  let mut onStack : Array Bool := Array.replicate n false
-  let mut comp : Array Nat := Array.replicate n n
-  let mut ptr : Array Nat := Array.replicate n 0
+  let ⟨item, index, low, onStack, ptr, comp⟩ := st
+  let mut item := item
+  let mut index := index
+  let mut low := low
+  let mut onStack := onStack
+  let mut ptr := ptr
+  let mut comp := comp
+  for k in nodes do
+    item := item.set! k it; index := index.set! k n; ptr := ptr.set! k 0
   let mut counter := 0
   let mut ncomp := 0
   let mut stack : Array Nat := #[]
-  for root in [0:n] do
-    if !act[root]! || index[root]! != n then continue
+  for root in nodes do
+    if index[root]! != n then continue
     index := index.set! root counter; low := low.set! root counter; counter := counter + 1
     stack := stack.push root; onStack := onStack.set! root true
     let mut calls : Array Nat := #[root]
@@ -158,7 +185,7 @@ def LiveGraph.sccs (g : LiveGraph) (act : Array Bool) : Array Nat × Nat := Id.r
       if ptr[v]! < (adj[v]!).size then
         let (w, _) := (adj[v]!)[ptr[v]!]!
         ptr := ptr.modify v (· + 1)
-        if !act[w]! then continue
+        if item[w]! != it then continue
         if index[w]! == n then
           index := index.set! w counter; low := low.set! w counter; counter := counter + 1
           stack := stack.push w; onStack := onStack.set! w true
@@ -179,7 +206,7 @@ def LiveGraph.sccs (g : LiveGraph) (act : Array Bool) : Array Nat × Nat := Id.r
         if !calls.isEmpty then
           let p := calls.back!
           low := low.set! p (min low[p]! low[v]!)
-  return (comp, ncomp)
+  return ({ item, index, low, onStack, ptr, comp }, ncomp)
 
 /-- What the fairness-aware decomposition of the `¬goal` region found.
 `fcomp[k]` numbers the *fair* strongly connected sub-components (see
@@ -205,7 +232,8 @@ children goes to the lower one). For a component `C`:
   vector of `C`) and the rest of `C` is decomposed in turn;
 * otherwise `C` is *fair*: a closed walk through all of it is fair.
 Each cut removes the states enabling a class, so a class is cut at most
-once on a path and the tree has depth at most `strong.length + 1`. With no
+once on a path and the tree has depth at most `strong.length + 1`; the nodes
+listed in the whole work list are at most that many times the region's. With no
 strong class nothing is cut: the fair components are the old weak-fairness
 ones. -/
 def LiveGraph.decompose (g : LiveGraph) (region : Array Bool) : Decomp := Id.run do
@@ -215,15 +243,16 @@ def LiveGraph.decompose (g : LiveGraph) (region : Array Bool) : Decomp := Id.run
   let mut nfair := 0
   let mut vec : Array (List Nat) := Array.replicate n []
   let mut kinds : Array (List Nat × CertKind) := #[]
-  let mut work : Array (List Nat × Array Bool) := #[([], region)]
+  let mut work : Array (List Nat × Array Nat) := #[([], (Array.range n).filter (region[·]!))]
   let mut wi := 0
+  let mut st := SccState.new n
   while wi < work.size do
-    let (p, act) := work[wi]!
+    let (p, nodes) := work[wi]!
     wi := wi + 1
-    let (comp, ncomp) := g.sccs act
+    let (st', ncomp) := g.sccs wi nodes st
+    st := st'
     let mut members : Array (Array Nat) := Array.replicate ncomp #[]
-    for k in [0:n] do
-      if act[k]! then members := members.modify comp[k]! (·.push k)
+    for k in nodes do members := members.modify st.comp[k]! (·.push k)
     for ci in [0:ncomp] do
       let cs := members[ci]!
       let q := p ++ [ci]
@@ -231,7 +260,7 @@ def LiveGraph.decompose (g : LiveGraph) (region : Array Bool) : Decomp := Id.run
       let mut taken : Array Bool := Array.replicate nc false
       for k in cs do
         for (w, j) in g.adj[k]! do
-          if act[w]! && comp[w]! == ci then
+          if st.item[w]! == wi && st.comp[w]! == ci then
             hasEdge := true
             for c in [0:nc] do
               if (g.mem[c]!)[j]! then taken := taken.set! c true
@@ -254,11 +283,11 @@ def LiveGraph.decompose (g : LiveGraph) (region : Array Bool) : Decomp := Id.run
         for k in cs do vec := vec.set! k q
       | some (.sf c) =>
         kinds := kinds.push (q, .sf c)
-        let mut sub : Array Bool := Array.replicate n false
+        let mut sub : Array Nat := #[]
         for k in cs do
           if g.enabled (g.nw + c) k then vec := vec.set! k q
-          else sub := sub.set! k true
-        if cs.any (!g.enabled (g.nw + c) ·) then work := work.push (q, sub)
+          else sub := sub.push k
+        if !sub.isEmpty then work := work.push (q, sub)
   return { nfair, fcomp, vec, kinds }
 
 /-- A fair run violating `l`, as a lasso, if there is one (`none`: `l`

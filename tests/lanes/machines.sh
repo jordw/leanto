@@ -18,6 +18,8 @@ step "machines: human-readable traces beside the JSON counterexamples (tests/mac
 bash tests/machine/human-trace.sh
 step "machines: liveness under strong fairness, with and without (tests/machine/strong.sh)"
 bash tests/machine/strong.sh
+step "machines: the fair decomposition is the plain one's, and its memory follows the graph (tests/machine/decompose.sh)"
+bash tests/machine/decompose.sh
 step "machines: liveness at the bound, INCONCLUSIVE (bound) exit 3 vs a real bug exit 1 (tests/machine/bound.sh)"
 bash tests/machine/bound.sh
 step "machines: symmetry reduction (canon): same verdicts, fewer states, lifted traces (tests/machine/symmetry.sh)"
