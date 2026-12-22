@@ -7,7 +7,7 @@ base="${1:?usage: bash tests/genout/cache-warnings.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-cache-warnings"; rm -rf "$d"; mkdir -p "$d"
 export LEANTO_GEN_CACHE_DIR="$d/cache"
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.CodecClash)
+dev_build tests.fixtures.small.Fixtures.CodecClash
 line='leanto: no JSON functions for Small.Fixtures.CodecClash.Trail Nat: encodeTrailOfNat already taken by Small.Fixtures.CodecClash.TrailOfNat'
 for run in 1 2; do
   leanto gen tests.fixtures.small.Fixtures.CodecClash --to ts --out "$d/out$run" > "$d/gen$run.log" 2>&1 ||

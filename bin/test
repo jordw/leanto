@@ -4,7 +4,7 @@
 #   build     lake build (leanto, dev/, the small core's tests: building
 #             tests.fixtures.small.Show* writes the generated samples)
 #   checks    leanto check of Specs, proposals and Proofs, the runtime
-#             quotes, tests/lean, links, release gates, tests/genout,
+#             quotes, tests/lean, links, release gates, leanto review,
 #             bump-version --check
 #   machines  the machine tests (tests/machine) not in lanes raft/paxos:
 #             exit codes, Paxos, fairness, the bound, symmetry
@@ -16,6 +16,9 @@
 #   fixtures  tests/fixtures/small/fixtures.sh: the fixtures in all six languages
 #   host      tests/explore, tests/host, tests/machine/hardening
 #   init      leanto init and init.sh in fresh host projects
+#   upgrade   a host of the previous release, upgraded (--verify only)
+#   genout    what gen writes and refuses to, its schema and its cache
+#   models    schemas, leanto api, the models convention
 #   apps      apps/billing in all six languages
 #   workflows apps/refund and apps/consent, and leanto replay of their traces
 # build runs first, alone, in one container; then the other lanes run in
@@ -39,7 +42,10 @@
 #                 upgrade from the previous release). --fast is the default.
 #   --no-reuse    run every lane even if an earlier pass can be reused (below)
 #   --no-build-checks
-#                 accepted; the build's checks are the checks lane now
+#                 for CI's lane jobs, which start from the build job's output:
+#                 with --verify, build does not prove the samples again if the
+#                 kernel has checked them, built from exactly these files, and
+#                 leaves out its tests of a stale manifest
 # Reuse: a lane that passed before on this machine with exactly the inputs it
 # reads now (bin/keys lanekey: the files it can see, the dev image, the
 # options) is not run again; the summary says "reused". Passes are kept in
@@ -119,7 +125,7 @@ kernel=skip; [ $verify = 0 ] || kernel=""   # a plain test, not $(... && ...): u
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
   LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
-  ${kernel:+LEANTO_KERNEL=$kernel}
+  ${kernel:+LEANTO_KERNEL=$kernel} ${CI:+LEANTO_STEP_TIMES=1}
   ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
   ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT})
 

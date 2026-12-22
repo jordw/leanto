@@ -9,7 +9,7 @@ base="${1:?usage: bash tests/models/diff.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-diff"; rm -rf "$d"; mkdir -p "$d"
 norm() { grep -E '^(incompatible|compatible):' "$1" > "$1.clean" || true; }
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Models.E.Old tests.fixtures.small.Fixtures.Models.E.New tests.fixtures.small.Fixtures.Models.E.Added tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Proofs)
+dev_build tests.fixtures.small.Fixtures.Models.E.Old tests.fixtures.small.Fixtures.Models.E.New tests.fixtures.small.Fixtures.Models.E.Added tests.fixtures.small.Fixtures.Models.B.Api tests.fixtures.small.Fixtures.Models.B.Proofs
 for v in Old New Added; do
   leanto gen tests.fixtures.small.Fixtures.Models.E.$v --to ts --out "$d/$v" --emit-schema "$d/$v.json" > "$d/$v.log" 2>&1 ||
     { cat "$d/$v.log"; exit 1; }

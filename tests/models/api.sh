@@ -7,7 +7,7 @@ base="${1:?usage: bash tests/models/api.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-api"; rm -rf "$d"; mkdir -p "$d"
 norm() { grep -v '^⚠\|^warning:\|^Hint:\|^Note:\|^\[apply\]\|^$\|declared here' "$1" > "$1.clean" || true; }
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs)
+dev_build tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs
 step "gen A (all six languages, with proofs) and print its api"
 for l in ts py rb go java rs; do
   leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to $l --out "$d/$l" > "$d/b-$l.log" 2>&1 ||

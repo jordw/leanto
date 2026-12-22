@@ -7,7 +7,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/models/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/models-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs)
+dev_build tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs
 proofs="--proofs tests.fixtures.small.Fixtures.Models.B.Specs tests.fixtures.small.Fixtures.Models.B.Proofs"
 step "gen B beside A, then A with --proofs and --emit-schema"
 leanto gen tests.fixtures.small.Fixtures.Models.B.Api --to ts --out "$d/a" > "$d/ba.log" 2>&1 ||

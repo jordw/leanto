@@ -7,7 +7,7 @@
 set -euo pipefail
 . tests/lanes/lib.sh
 d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
-(cd dev && lake build -q tests.fixtures.machine.ConstantExport tests.fixtures.machine.ContractPositionsLib)
+dev_build tests.fixtures.machine.ConstantExport tests.fixtures.machine.ContractPositionsLib
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }

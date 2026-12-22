@@ -120,14 +120,14 @@ jobs:
       fail-fast: false
       matrix:
         # tests/lanes/<lane>.sh
-        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, checks, machines, raft, paxos, site]
+        lane: [apps, workflows, rs, java, ts, go, py, rb, fixtures, host, init, upgrade, checks, genout, models, machines, raft, paxos, site]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # the tags too: init's upgrade suite unpacks the previous release
+          # the tags too: lane upgrade unpacks the previous release
           fetch-depth: 0
-      # init's upgrade suite runs `init.sh --ref main` against this checkout,
+      # the init lanes run `init.sh --ref main` against this checkout,
       # which has a local branch only for the ref it checked out: on a
       # release-* branch there is no refs/heads/main without this
       - name: A local main, as on main itself
@@ -158,11 +158,11 @@ jobs:
             apps/refund/.lake
           key: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-      # build again only regenerates this lane's language (Lake finds
-      # everything built, the vectors are current); the build job ran its checks
+      # --no-build-checks: build here finds everything built, and the samples
+      # that the build job proved from these very files are not proved again
       # every proof checked by the kernel: apps takes about 20 minutes here
       # with a cold cache
-      - run: bin/test --verify --full --lang ${{ matrix.lane }}
+      - run: bin/test --verify --full --no-build-checks --lang ${{ matrix.lane }}
         timeout-minutes: 50
         env:
           LEANTO_LANE_TIMEOUT: "2880"

@@ -21,7 +21,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/schema.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-schema"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.SchemaNames tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.CodecClash)
+dev_build tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.SchemaNames tests.fixtures.small.Fixtures.HostTwins tests.fixtures.small.Fixtures.CodecClash
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s/%s ' "$l" "$2" "$l"; done; }
 step "gen Pricing in all six languages with --emit-schema"
