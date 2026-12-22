@@ -1199,7 +1199,8 @@ def moduleText (st : St) (roots : List Name) (package : String) (goModule : Stri
   let goText (t : Ty) : String := match (Ctx.go { types := types', sigs := cfg.S, fns } t).run {} with | .ok (s, _) => s | .error _ => "?"
   let ctorName (d : Data) (k : String) : String := d.base ++ exported k
   -- (an option's name is that of what it holds)
-  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := Check.typedBy goText types' cfg.S }
+  let table := Check.typeTable goText types' cfg.S
+  let world : Check.World := { types := types'.map fun (l, d) => (l, if d.kind == .opt then { d with base := "rt.Some" } else d), sigs := cfg.S, fns, field := exported, cls := ctorName, name := ctorName, typed := (table[·]?) }
   let idle := st.twins.filterMap fun (o, tw) => if wrappedB.contains o then none else some tw
   for (f, (_, fn)) in (st.fns.toList.zip js).filter (fun (f, _) => !st.omitFns.contains f.name && !idle.contains f.name) do
     let some (ts, r) := cfg.S.lookup f.name | throwError f.name

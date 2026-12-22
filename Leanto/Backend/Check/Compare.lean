@@ -444,6 +444,15 @@ partial def jsets : List JS → List String
   | .ifS _ a b :: r => jsets a ++ jsets b ++ jsets r
   | .switch _ cs d :: r => cs.flatMap (jsets ·.2) ++ jsets d ++ jsets r
   | _ :: r => jsets r
+/-- Those of them that were there before the statements: `own` are the ones declared since. -/
+partial def jescape (own : List String) : List JS → List String
+  | [] => []
+  | .const x _ _ :: r | .decl x _ :: r => jescape (x :: own) r
+  | .set x _ :: r => (if own.contains x then [] else [x]) ++ jescape own r
+  | .block b :: r => jescape own b ++ jescape own r
+  | .ifS _ a b :: r => jescape own a ++ jescape own b ++ jescape own r
+  | .switch _ cs d :: r => cs.flatMap (jescape own ·.2) ++ jescape own d ++ jescape own r
+  | _ :: r => jescape own r
 partial def jrun (args : Nat) (ρ : Vars) (ss : List JS) (k : Vars → M T) : M T := do
   match ss with
   | [] => k ρ
@@ -451,7 +460,7 @@ partial def jrun (args : Nat) (ρ : Vars) (ss : List JS) (k : Vars → M T) : M 
   | .decl x t :: s :: r => do
     -- (nothing is known of it but its type)
     let ρ := (x, ← fresh (some t)) :: ρ
-    if (jsets [s]).all (· == x) then
+    if (jescape [] [s]).all (· == x) then
       return .bind t (← jrun args ρ [s] fun ρ => do leaf .val (← get' ρ x)) fun v => jrun args (put ρ x v) r k
     jrun args ρ (s :: r) k
   | .decl _ _ :: [] => k ρ
@@ -565,11 +574,12 @@ abbrev Look := World → String → JFn → String → MetaM Unit
 def insist (language : String) (check : World → String → JFn → String → Except String Unit) : Look := fun w name f text => do
   if let .error e := check w name f text then
     throwError "leanto wrote {name} as {language} that it can't show to be the proved code, which is a bug in leanto:\n{e}\n{text}"
-/-- The type that a text without spaces says, of those that a module's types and functions have. -/
-def typedBy (text : Ty → String) (types : List (String × Data)) (sigs : Sigs) : String → Option Ty :=
+/-- The types that a module's types and functions have, by their text without spaces. A printer makes this once: the check
+of each declaration looks in it. -/
+def typeTable (text : Ty → String) (types : List (String × Data)) (sigs : Sigs) : Std.HashMap String Ty :=
   let base : List Ty := [.int, .nat, .str, .char, .u 8, .u 16, .u 32, .u 64] ++ types.map fun (l, _) => .data l
   let more := types.flatMap (fun (_, d) => d.ctors.flatMap fun (_, fs) => fs.map (·.2)) ++ sigs.flatMap fun (_, ts, r) => r :: ts
-  let all := ((base ++ more ++ base.map Ty.arr).eraseDups).map fun t => ((text t).replace " " "", t)
-  fun s => all.lookup s
+  -- (of two with one text, the first)
+  (base ++ more ++ base.map Ty.arr).foldl (fun m t => m.insertIfNew ((text t).replace " " "") t) {}
 
 end Leanto.Backend.Check
