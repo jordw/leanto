@@ -70,9 +70,29 @@ name = "SmallFixtures"
 srcDir = ".."
 globs = ["tests.fixtures.small.+"]
 
-# Lean's own answer for tests/machine/paxos-two.sh, compiled: the interpreter
-# takes minutes on that check.
+# Lean's own answers for tests/machine/{paxos-two,paxos-sym,raftlive,raftlog}.sh,
+# compiled: the interpreter takes minutes on them.
 [[lean_exe]]
 name = "paxos-two-answers"
 srcDir = ".."
 root = "tests.machine.PaxosTwoAnswers"
+
+[[lean_exe]]
+name = "paxos-sym-answers"
+srcDir = ".."
+root = "tests.machine.PaxosSymAnswers"
+
+[[lean_exe]]
+name = "raftlive-answers"
+srcDir = ".."
+root = "tests.machine.RaftLiveAnswers"
+
+[[lean_exe]]
+name = "raftlog-answers"
+srcDir = ".."
+root = "tests.machine.RaftLogAnswers"
+
+[[lean_exe]]
+name = "raftlog-heartbeat-answers"
+srcDir = ".."
+root = "tests.machine.RaftLogHeartbeatAnswers"

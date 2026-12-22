@@ -16,9 +16,9 @@ set -euo pipefail
 d="$(mktemp -d -t leanto-raftlog.XXXXXX)"; trap 'rm -rf "$d"' EXIT
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
-(cd dev && lake build -q Examples.RaftLogMachine Examples.RaftLogSymmetry)
-(cd dev && lake env lean --run ../tests/machine/RaftLogAnswers.lean) > "$d/lean.txt"
-(cd dev && lake env lean --run ../tests/machine/RaftLogHeartbeatAnswers.lean) > "$d/lean-h1.txt"
+dev_build Examples.RaftLogMachine Examples.RaftLogSymmetry raftlog-answers raftlog-heartbeat-answers
+(cd dev && ./.lake/build/bin/raftlog-answers) > "$d/lean.txt"
+(cd dev && ./.lake/build/bin/raftlog-heartbeat-answers) > "$d/lean-h1.txt"
 if leanto --root .. check Examples.RaftLogMachine > "$d/cli.txt" 2> "$d/cli.err"; then code=0; else code=$?; fi
 [ "$code" -eq 0 ] || { bad "exit $code, want 0 (the mutant fails grantRequiresUpToDate as expected)"; cat "$d/cli.txt" "$d/cli.err"; }
 grep -q 'raftLog: OK' "$d/cli.txt" || bad "raftLog did not pass"

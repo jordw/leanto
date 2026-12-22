@@ -9,7 +9,7 @@ stdout with the checks' text (the sections between the markers) and
 derives the exit code from the verdicts.
 -/
 
-#eval do
+def main : IO Unit := do
   let eventually := Examples.RaftMachineLive.raftLeaderEventually.check
     "Examples.RaftMachineLive.raftLeaderEventually"
   let uncontested := Examples.RaftMachineLive.raftLeaderUncontested.check

@@ -8,7 +8,7 @@ the CLI's stdout with them and the state counts with each other.
 -/
 
 open Examples.PaxosSymmetric in
-#eval do
+def main : IO Unit := do
   let sym := paxosSym31.check "Examples.PaxosSymmetric.paxosSym31" (proofChecked := true)
   let plain := paxosPlain31.check "plain"
   let mut_ := paxosTwoProposersOwnValue.check "Examples.PaxosSymmetric.paxosTwoProposersOwnValue"
