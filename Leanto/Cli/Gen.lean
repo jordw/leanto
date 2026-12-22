@@ -837,7 +837,9 @@ def userError (s : String) : String :=
 A gen's proved output depends only on what it reads: the leanto binary (the
 translator, the printers and the bundled runtimes, all compiled in), the Lean
 toolchain, the compiled modules it imports (each `.olean`, as Lake's
-`.olean.hash` names it) and its options. `leanto gen` keeps what a successful
+`.olean.hash` names it), those its `--proofs` modules import (the contracts in
+the comments come from them) and its options. No other module of the project is
+in the key, so changing one model does not prove another again. `leanto gen` keeps what a successful
 proof produced under a hash of those, in `.lake/leanto-gen-cache/`, and a gen
 with the same hash writes that again instead of translating and proving: the
 proof already ran on exactly these inputs. Nothing about the output
@@ -907,43 +909,36 @@ def cacheKey (sysroot : System.FilePath) (env : Environment) (mod : Name) (args 
   let kernel := (← IO.getEnv "LEANTO_KERNEL").getD "check"
   if o.contract.checkBlocks || !o.contract.explored.isEmpty then return none
   let exe ← IO.FS.readBinFile (← IO.appPath)
+  -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code does
+  -- not import: brought up to date with their sources first, as `contractsFor` does before it
+  -- imports them, so the key never names an older build of them
+  let root := (← Leanto.Cli.rootRef.get).getD "."
+  let some proofMods ← (try some <$> o.contract.proofs.toArray.flatMapM (Leanto.Cli.expandModule root) catch _ => pure none)
+    | return none
+  unless proofMods.isEmpty do Leanto.Cli.refreshBuild sysroot (#[mod] ++ proofMods)
   let mut a : UInt64 := mixHash exe.hash exe.size.toUInt64
   let mut b : UInt64 := mixHash (hash Lean.githash) (hash (kernel :: toString mod :: args))
-  for m in env.header.moduleNames do
-    let f ← findOLean m
+  -- which modules are listed, not only what they hold: only a listed module's specs count
+  b := mixHash b (hash proofMods.toList)
+  -- what the gen imported and what `contractsFor` will: those modules and all they import,
+  -- directly or not
+  let mut seen : NameSet := {}
+  let mut stack : Array Name := proofMods ++ env.header.moduleNames
+  while let some m := stack.back? do
+    stack := stack.pop
+    if seen.contains m then continue
+    seen := seen.insert m
+    let some f ← (try some <$> findOLean m catch _ => pure none) | return none
     if f.toString.startsWith sysroot.toString then continue
-    let h ← oleanHash f
-    a := mixHash a (hash (m, h))
-    b := mixHash (hash (h, m)) b
-  -- the contracts in the comments come from the specs and proofs (`--proofs`), which the code
-  -- does not import: every module the project has built, and the sources of those named
-  unless o.contract.proofs.isEmpty do
-    let root := (← Leanto.Cli.rootRef.get).getD "."
-    let lib := root / ".lake" / "build" / "lib" / "lean"
-    unless ← lib.isDir do return none
-    let mut fs : Array System.FilePath := #[]
-    for f in ← lib.walkDir do
-      if f.toString.endsWith ".olean.hash" then fs := fs.push f
-    for d in o.contract.proofs do
-      let d : System.FilePath := if System.FilePath.isAbsolute d then d else root / d
-      if ← d.isDir then
-        for f in ← d.walkDir do
-          if f.extension == some "lean" then fs := fs.push f
-      else if ← d.pathExists then fs := fs.push d
-    if fs.isEmpty then return none
-    -- the spec and proof modules themselves, wherever they are built: one in a dependency
-    -- package is not under this project's `lib` above
-    for d in o.contract.proofs do
-      let some mods ← (try some <$> Leanto.Cli.expandModule root d catch _ => pure none) | return none
-      for m in mods do
-        let some f ← (try some <$> findOLean m catch _ => pure none) | return none
-        let h ← oleanHash f
-        a := mixHash a (hash (m, h))
-        b := mixHash (hash (h, m)) b
-    for f in fs.qsort (·.toString < ·.toString) do
-      let h := hash (f.toString, (← IO.FS.readBinFile f).hash)
-      a := mixHash a h
-      b := mixHash h b
+    unless ← f.pathExists do return none
+    -- a module in Lean's module system keeps its proofs and positions in files beside its `.olean`
+    for g in [f, f.addExtension "server", f.addExtension "private"] do
+      if g != f && !(← g.pathExists) then continue
+      let h ← oleanHash g
+      a := mixHash a (hash (m, h))
+      b := mixHash (hash (h, m)) b
+    let (data, _) ← readModuleData f
+    stack := stack ++ data.imports.map (·.module)
   return some s!"{a}-{b}"
 
 /-- The inductive types `t` mentions, transitively through constructors'

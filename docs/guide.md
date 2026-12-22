@@ -134,7 +134,8 @@ replaces and removes only files on that list, and refuses to overwrite a file
 of yours. Don't edit generated files: change the Lean and regenerate.
 
 A repeat `gen` with the same inputs (the leanto binary, the toolchain, the
-imported modules' `.olean` hashes and the options) reuses the proof already
+options, and the `.olean` hashes of the module, the `--proofs` modules and all
+they import) reuses the proof already
 produced, kept in `.lake/leanto-gen-cache/` — same output, same warnings;
 `--check` and `--explored` are not cached. `LEANTO_GEN_CACHE=0` turns the
 cache off; `LEANTO_GEN_CACHE_DIR` puts it elsewhere.

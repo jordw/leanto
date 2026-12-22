@@ -16,7 +16,7 @@ lakefile() { # lakefile <name> <libs...>: requires leanto by path (and $EXTRA_RE
   printf 'name = "%s"\ndefaultTargets = [%s]\n\n[[require]]\nname = "leanto"\npath = "%s"\n%s\n' "$n" "$all" "$root" "${EXTRA_REQUIRE:-}"
   for l in "$@"; do
     case $l in
-      Specs|Proofs) printf '[[lean_lib]]\nname = "%s"\nglobs = ["%s.+"]\n\n' "$l" "$l" ;;
+      Specs|Proofs|Lemmas) printf '[[lean_lib]]\nname = "%s"\nglobs = ["%s.+"]\n\n' "$l" "$l" ;;
       *) printf '[[lean_lib]]\nname = "%s"\n\n' "$l" ;;
     esac
   done
@@ -103,6 +103,48 @@ sed -i 's/dependency first/dependency second/' "$q/Specs/Logic.lean"
 g "$r" "$d/d2.err" gen Logic --to ts --out "$d/d2" "${D[@]}"
 nohit "$d/d2.err" "a spec changed in a dependency package and the old entry was served"
 
+echo "== --proofs: another model's change is a hit; a change to anything the proofs import is not"
+m="$d/two"; logic "$m" "two models"
+mkdir -p "$m/Lemmas"
+printf 'theorem Lemmas.base (n : Nat) : n < n + 1 := Nat.lt_succ_self n\n' > "$m/Lemmas/Base.lean"
+printf 'import Lemmas.Base\ntheorem Lemmas.step (n : Nat) : n < n + 1 := Lemmas.base n\n' > "$m/Lemmas/Step.lean"
+printf 'import Specs.Logic\nimport Lemmas.Step\nnamespace Logic\ntheorem incGrows : Spec.incGrows := by intro n; unfold inc; exact Lemmas.step n\nend Logic\n' > "$m/Proofs/Logic.lean"
+printf 'import Leanto\nnamespace Other\n@[leanto] def twice (n : Nat) : Nat := n + n\nend Other\n' > "$m/Other.lean"
+printf 'import Other\nnamespace Other.Spec\n/-- no less -/\ndef twiceGe : Prop := ∀ n, n ≤ twice n\nend Other.Spec\n' > "$m/Specs/Other.lean"
+printf 'import Specs.Other\nnamespace Other\ntheorem twiceGe : Spec.twiceGe := by intro n; unfold twice; omega\nend Other\n' > "$m/Proofs/Other.lean"
+lakefile two Logic Other Lemmas Specs Proofs > "$m/lakefile.toml"
+(cd "$m" && lake build -q)
+M=(--proofs Specs.Logic Proofs.Logic)
+lib="$m/.lake/build/lib/lean"
+g "$m" "$d/m0.err" gen Logic --to ts --out "$d/m0" "${M[@]}"
+nohit "$d/m0.err" "first gen hit"
+cat "$lib/Other.olean" "$lib/Specs/Other.olean" "$lib/Proofs/Other.olean" > "$d/other.before"
+for f in Other Specs/Other Proofs/Other; do
+  printf 'theorem probe%s : True := trivial\n' "${f%%/*}" >> "$m/$f.lean"
+done
+(cd "$m" && lake build -q)
+if cat "$lib/Other.olean" "$lib/Specs/Other.olean" "$lib/Proofs/Other.olean" | cmp -s - "$d/other.before"; then
+  fail "setup: the other model's build did not change"
+fi
+g "$m" "$d/m1.err" gen Logic --to ts --out "$d/m1" "${M[@]}"
+yeshit "$d/m1.err" "a change to another model, its spec and its proof proved this one again"
+LEANTO_GEN_CACHE=0 g "$m" "$d/m2.err" gen Logic --to ts --out "$d/m2" "${M[@]}"
+diff -r "$d/m1" "$d/m2" || fail "the entry served after another model changed differs from a gen without the cache"
+printf 'theorem Lemmas.probeStep : True := trivial\n' >> "$m/Lemmas/Step.lean"
+(cd "$m" && lake build -q)
+g "$m" "$d/m3.err" gen Logic --to ts --out "$d/m3" "${M[@]}"
+nohit "$d/m3.err" "a module the proof imports changed and the old entry was served"
+printf 'theorem Lemmas.probeBase : True := trivial\n' >> "$m/Lemmas/Base.lean"
+(cd "$m" && lake build -q)
+g "$m" "$d/m4.err" gen Logic --to ts --out "$d/m4" "${M[@]}"
+nohit "$d/m4.err" "a module the proof imports through another changed and the old entry was served"
+# not rebuilt by hand: gen brings the proofs' imports up to date before it looks in the cache
+printf 'theorem Lemmas.probeUnbuilt : True := trivial\n' >> "$m/Lemmas/Base.lean"
+g "$m" "$d/m5.err" gen Logic --to ts --out "$d/m5" "${M[@]}"
+nohit "$d/m5.err" "an indirect import of the proof changed, not yet built, and the old entry was served"
+g "$m" "$d/m6.err" gen Logic --to ts --out "$d/m6" "${M[@]}"
+yeshit "$d/m6.err" "the same inputs were proved again"
+
 echo "== one cache directory, two projects with the same module names and other sources"
 for n in x y; do
   logic "$d/$n" "project $n"; lakefile $n Logic Specs Proofs > "$d/$n/lakefile.toml"
@@ -115,4 +157,4 @@ nohit "$d/y.err" "project y was served project x's entry"
 grep -rq "other" "$d/yo" || fail "project y's output lacks its own function"
 if grep -rq "other" "$d/xo"; then fail "project x's output has y's function"; fi
 
-echo "gen cache audit: kernel mode, options, specs, proofs, imports, dependency packages, shared directory"
+echo "gen cache audit: kernel mode, options, specs, proofs, imports, dependency packages, other models, indirect imports, shared directory"
