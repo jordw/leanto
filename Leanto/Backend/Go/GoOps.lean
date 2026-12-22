@@ -71,7 +71,8 @@ def gop : Op → List J → Option J
   | .arrEmpty _, [] => some (.arr [])
   | .arrSize, [.arr xs] => some (.gnat (natOf xs.length))
   | .arrGet, [.arr xs, .gnat i] => xs[i.val]?
-  | .arrSet, [.arr xs, .gnat i, x] => some (.arr (xs.set i.val x))
+  -- rt.SetAt panics where there is no such element
+  | .arrSet, [.arr xs, .gnat i, x] => if i.val < xs.length then some (.arr (xs.set i.val x)) else none
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
@@ -396,7 +397,11 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       obtain ⟨i, rfl, rfl⟩ := rep_nat h2
       simp only [Op.run] at hv
       split at hv
-      · cases hv; exact ⟨_, rfl, .arr (by simpa only [(natOf_spec i).2] using replicate_set h4 h3 i)⟩
+      · rename_i hi; cases hv
+        have hi' : i < ys.length := by rw [← h4.length.2]; exact hi
+        refine ⟨_, ?_, .arr (replicate_set h4 h3 i)⟩
+        show (if (natOf i).val < _ then some (J.arr (List.set _ (natOf i).val _)) else none) = _
+        rw [(natOf_spec i).2]; exact ite_eq_left hi'
       · cases hv
     · cases h
   · -- arrPush
