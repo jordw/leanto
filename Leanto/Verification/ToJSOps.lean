@@ -76,7 +76,7 @@ theorem replicate_reverse {t : Ty} {xs js} (h : RepL D (List.replicate xs.length
   | cons a xs ih => cases h with | cons h1 h2 => simpa only [List.reverse_cons] using replicate_push (ih h2) h1
 
 theorem list_def {l t} (h : elemOf D l = some t) : D.get l = some (listDef t l) := by
-  unfold elemOf at h
+  unfold elemOf at h; rw [typeAt_eq] at h
   cases hd : D.get l with
   | none => rw [hd] at h; cases h
   | some d =>
@@ -123,7 +123,7 @@ theorem list_rep {l : String} {t : Ty} (hd : D.get l = some (listDef t l)) : ∀
 
 theorem list_of {t τ} (h : listOf D t = some τ) : ∃ l, τ = .data l ∧ D.get l = some (listDef t l) := by
   unfold listOf at h
-  simp only at h
+  simp only [typeAt_eq] at h
   split at h
   · rename_i hd; cases h; exact ⟨_, rfl, hd⟩
   · cases h

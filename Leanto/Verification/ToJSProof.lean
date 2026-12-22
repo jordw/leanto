@@ -97,7 +97,7 @@ theorem fin_ok {D k u jρ j w τ v} (h : Evals JP u jρ j w) (hr : Rep D τ v w)
   | .ret _ => exact ⟨w, hr, .inl (.ret (h _ Agree.refl))⟩
 
 /-- `bindC`: the value of `a` is named, or read where it is, for the rest. -/
-theorem bindC_ok {D k u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : bindC u x r blk body = some (ss, τ))
+theorem bindC_ok {D k fns u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : bindC fns u x r blk body = some (ss, τ))
     (hr : ∀ j t, r = some (j, t) → ∃ w, Evals JP u jρ j w ∧ Rep D t va w)
     (hb : ∀ y s t, y ∉ u → blk (y :: u) y = some (s, t) → Does D JP (.asg y) ((y, .undef) :: jρ) s t va)
     (hc : ∀ u' jρ' j t w ss τ, u ⊆ u' → Agree u jρ jρ' → KOK JP k u' jρ' → body u' j t = some (ss, τ) → Evals JP u' jρ' j w →
@@ -112,8 +112,8 @@ theorem bindC_ok {D k u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : 
       split at h
       · cases h
       · rename_i hf
-        generalize fresh u x = y at *
-        have hy : y ∉ u := by simpa [Names.has_eq] using hf
+        generalize fresh fns u x = y at *
+        have hy : y ∉ u := not_taken hf
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
         obtain ⟨⟨ss', t'⟩, h, e⟩ := h
         cases e
@@ -125,8 +125,8 @@ theorem bindC_ok {D k u jρ x r blk body ss τ va v} (hk : KOK JP k u jρ) (h : 
     split at h
     · cases h
     · rename_i hf
-      generalize fresh u x = y at *
-      have hy : y ∉ u := by simpa [Names.has_eq] using hf
+      generalize fresh fns u x = y at *
+      have hy : y ∉ u := not_taken hf
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨s, t⟩, h1, ⟨ss', t'⟩, h2, e⟩ := h
       cases e
@@ -211,7 +211,7 @@ theorem pick_ok {β} {as : List (String × β)} {c l : String} {a last : β} (hn
 
 /-- The program's functions are their JavaScript. -/
 def ProgOK (C : Cfg) (P : Prog) (JP : JProg) : Prop :=
-  ∀ f ps b, P.lookup f = some (ps, b) → ∃ fn fuel names, JP.lookup f = some fn ∧ fnJS C fuel names f ps b = some fn
+  ∀ f ps b, P.lookup f = some (ps, b) → ∃ fn fuel, JP.lookup f = some fn ∧ fnJS C fuel f ps b = some fn
 
 /-- What holds of a term whose value is `v`. -/
 def Good (C : Cfg) (JP : JProg) (ρ : Env) (e : E) (v : V) : Prop :=
@@ -266,11 +266,11 @@ theorem lookup_zip_none {α} {x : String} : ∀ {ps : List String} {vs : List α
       simp [List.lookup, e, ih hn.2]
 
 /-- A function's body at its arguments, from what holds of its code. -/
-theorem runs_ok {f ps b fn fuel names vs ws v ts r}
-    (hS : C.S.lookup f = some (ts, r)) (hf : JP.lookup f = some fn) (hfn : fnJS C fuel names f ps b = some fn)
+theorem runs_ok {f ps b fn fuel vs ws v ts r}
+    (hS : C.sig f = some (ts, r)) (hf : JP.lookup f = some fn) (hfn : fnJS C fuel f ps b = some fn)
     (hb : Good C JP (ps.zip vs) b v) (hr : RepL C.D ts vs ws) : fn.params.length = ws.length ∧ fn.params = ps ∧ ∃ w, Runs JP fn ws w ∧ Rep C.D r v w := by
   unfold fnJS at hfn
-  simp only [Names.look_eq, hS, Option.bind_eq_bind, Option.bind_some] at hfn
+  simp only [hS, Option.bind_eq_bind, Option.bind_some] at hfn
   split at hfn
   · rename_i hl
     simp only [Option.bind_eq_some_iff] at hfn
@@ -279,7 +279,7 @@ theorem runs_ok {f ps b fn fuel names vs ws v ts r}
     · subst_vars; cases h2
       have hlen := hr.length
       have hpw : ws.length = ps.length := by omega
-      have henv : EnvOK C.D JP (ps ++ names) (ps.zip ((ps.map JE.var).zip ts)) (ps.zip vs) (ps.zip ws) := by
+      have henv : EnvOK C.D JP ps (ps.zip ((ps.map JE.var).zip ts)) (ps.zip vs) (ps.zip ws) := by
         intro x j τ hx
         obtain ⟨rfl, v', w', a, b, c⟩ := env_params hr hl.1 hx
         refine ⟨v', w', a, ?_, c⟩
@@ -289,12 +289,12 @@ theorem runs_ok {f ps b fn fuel names vs ws v ts r}
           have : (ps.zip vs).lookup x = none := by
             exact lookup_zip_none hn
           rw [this] at a; cases a
-        exact .var (by rw [← ha x (List.mem_append_left _ hxp)]; exact b)
+        exact .var (by rw [← ha x hxp]; exact b)
       refine ⟨hpw.symm, rfl, ?_⟩
       by_cases hlp : tailOf f fuel b = true
       · simp only [hlp, ite_true] at h1 hf
-        have hk : KOK JP (.ret (some (f, ps))) (ps ++ names) (ps.zip ws) :=
-          ⟨List.subset_append_left _ _, hl.2, ⟨[], ws, rfl, hpw, by simp⟩, _, hf, rfl, rfl⟩
+        have hk : KOK JP (.ret (some (f, ps))) ps (ps.zip ws) :=
+          ⟨List.Subset.refl _, hl.2, ⟨[], ws, rfl, hpw, by simp⟩, _, hf, rfl, rfl⟩
         obtain ⟨w, hw, h⟩ := hb.2 _ _ _ _ _ _ _ h1 henv hk
         refine ⟨w, ?_, hw⟩
         simp only [Runs, hlp, ite_true]
@@ -336,7 +336,7 @@ theorem plain_ok {ρ e v n k u σ jρ ss τ}
   obtain ⟨w, a, b⟩ := h n u σ jρ j _ h1 he
   exact fin_ok a b
 
-theorem case_ex (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.con t vs)) (ha : arms[t]? = some (xs, b))
+theorem case_ex (hT : C.TypesOK) (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.con t vs)) (ha : arms[t]? = some (xs, b))
     (_hx : xs.length = vs.length) (hb : Good C JP (xs.zip vs ++ ρ) b v) :
     ∀ n u σ jρ j τ, ex C n σ (.case l s arms) = some (j, τ) → EnvOK C.D JP u σ ρ jρ → ∃ w, Evals JP u jρ j w ∧ Rep C.D τ v w := by
   intro n u σ jρ j τ h he
@@ -345,6 +345,7 @@ theorem case_ex (hD : WF C.D) {ρ l s t vs arms xs b v} (h1 : Good C JP ρ s (.c
   | succ n =>
     simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨d, hd, ⟨js, ts⟩, hs, h⟩ := h
+    replace hd := Cfg.ty_ok hT hd
     split at h
     · rename_i hts
       obtain ⟨ws, hw, hr⟩ := h1.1 _ _ _ _ _ _ hs he
@@ -496,9 +497,9 @@ theorem go_ok (hD : WF C.D) {ρ l d t vs v n k u σ jρ j τj ss τ} {arms : Lis
       exact hdo.sub hk hsel _ (.inl rfl)
   · cases h
 
-theorem case_st (hD : WF C.D) {ρ l s t vs v} {arms : List (List String × E)} {xs : List String} {b : E} (h1 : Good C JP ρ s (.con t vs)) (ha : arms[t]? = some (xs, b))
+theorem case_st (hT : C.TypesOK) (hD : WF C.D) {ρ l s t vs v} {arms : List (List String × E)} {xs : List String} {b : E} (h1 : Good C JP ρ s (.con t vs)) (ha : arms[t]? = some (xs, b))
     (hx : xs.length = vs.length) (hb : Good C JP (xs.zip vs ++ ρ) b v) : Good C JP ρ (.case l s arms) v := by
-  have hex := case_ex (C := C) (JP := JP) (l := l) hD h1 ha hx hb
+  have hex := case_ex (C := C) (JP := JP) (l := l) hT hD h1 ha hx hb
   refine ⟨hex, ?_⟩
   intro n k u σ jρ ss τ h he hk
   cases n with
@@ -510,6 +511,7 @@ theorem case_st (hD : WF C.D) {ρ l s t vs v} {arms : List (List String × E)} {
     · simp only [Option.bind_eq_bind] at h
       rw [Option.bind_eq_some_iff] at h
       obtain ⟨d, hd, h⟩ := h
+      replace hd := Cfg.ty_ok hT hd
       split at h
       · split at h
         · rename_i j t' hs
@@ -529,7 +531,7 @@ theorem case_st (hD : WF C.D) {ρ l s t vs v} {arms : List (List String × E)} {
 
 theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es vs) (hf : P.lookup f = some (ps, b))
     (hb : Good C JP (ps.zip vs) b v) : Good C JP ρ (.call f es) v := by
-  obtain ⟨fn, fuel, names, hfn, hjs⟩ := hP f ps b hf
+  obtain ⟨fn, fuel, hfn, hjs⟩ := hP f ps b hf
   have hex : ∀ n u σ jρ j τ, ex C n σ (.call f es) = some (j, τ) → EnvOK C.D JP u σ ρ jρ → ∃ w, Evals JP u jρ j w ∧ Rep C.D τ v w := by
     intro n u σ jρ j τ h he
     cases n with
@@ -537,7 +539,6 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
     | succ n =>
       simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨pts, r⟩, hS, ⟨js, ts⟩, hs, h⟩ := h
-      rw [Names.look_eq] at hS
       split at h
       · subst_vars; cases h
         obtain ⟨ws, hw, hr⟩ := h1 _ _ _ _ _ _ hs he
@@ -561,7 +562,6 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
       · rename_i hfg; subst hfg
         simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
         obtain ⟨⟨pts, r⟩, hS, ⟨js, ts⟩, hs, h⟩ := h
-        rw [Names.look_eq] at hS
         split at h
         · rename_i hcond
           obtain ⟨rfl, hlen⟩ := hcond
@@ -613,7 +613,7 @@ theorem call_ok (hP : ProgOK C P JP) {ρ f es vs ps b v} (h1 : Goods C JP ρ es 
       · exact plain_ok hex h he
     · exact plain_ok hex h he
 
-theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Good C JP ρ e v := by
+theorem main [Oracle] (hT : C.TypesOK) (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e v} (h : Ev P ρ e v) : Good C JP ρ e v := by
   induction h using Ev.rec (motive_2 := fun ρ es vs _ => Goods C JP ρ es vs) with
   | var hx =>
     refine good_of_ex ?_ (fun _ _ _ _ => rfl)
@@ -666,6 +666,7 @@ theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e
     | succ n =>
       simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨d, hd, ⟨c, fs⟩, hc, ⟨js, ts⟩, hs, h⟩ := h
+      replace hd := Cfg.ty_ok hT hd
       split at h
       · rename_i hts; simp only at hts; subst hts; cases h
         obtain ⟨ws, hw, hr⟩ := ih _ _ _ _ _ _ hs he
@@ -682,6 +683,7 @@ theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e
     | succ n =>
       simp only [ex, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨d, hd, h⟩ := h
+      replace hd := Cfg.ty_ok hT hd
       split at h
       · rename_i c' fs' hcs
         simp only [Option.bind_eq_some_iff] at h
@@ -717,7 +719,7 @@ theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e
       obtain ⟨ws, hw, hr⟩ := ih _ _ _ _ _ _ hs he
       obtain ⟨w, a, b⟩ := LangOK.op_ok ht hr hrun
       exact ⟨w, fun ρ' ha => mkPrim_ok (hw ρ' ha) a, b⟩
-  | case _ ha hx _ ih1 ih2 => exact case_st hD ih1 ha hx ih2
+  | case _ ha hx _ ih1 ih2 => exact case_st hT hD ih1 ha hx ih2
   | @host ρ f es k vs v _ _ hx ihf ihs =>
     refine good_of_ex ?_ (fun _ _ _ _ => rfl)
     intro n u σ jρ j τ h he
@@ -756,7 +758,7 @@ theorem main [Oracle] (hD : WF C.D) (hh : HostOK C.D) (hP : ProgOK C P JP) {ρ e
       obtain ⟨ws, a', b'⟩ := ih2 _ _ _ _ _ _ h2 he
       exact ⟨w :: ws, fun ρ' ha => .cons (a ρ' ha) (a' ρ' ha), .cons b b'⟩
 
-theorem fns_ok {fuel names} : ∀ {P : Prog} {JP : JProg}, fnsJS C fuel names P = some JP → ProgOK C P JP := by
+theorem fns_ok {fuel} : ∀ {P : Prog} {JP : JProg}, fnsJS C fuel P = some JP → ProgOK C P JP := by
   intro P
   induction P with
   | nil => intro JP _ f ps b h; simp at h
@@ -770,29 +772,29 @@ theorem fns_ok {fuel names} : ∀ {P : Prog} {JP : JProg}, fnsJS C fuel names P 
     split at hf
     · rename_i he; cases hf
       have : f = g := by simpa using he
-      subst this; exact ⟨fn, fuel, names, rfl, h1⟩
+      subst this; exact ⟨fn, fuel, rfl, h1⟩
     · exact ih h2 f ps' b hf
 
 /-- **The JavaScript `toJS` gives is right**: where the core's call of `f` at `vs` gives `v`, the JavaScript
 function, called with those arguments, returns that value. -/
-theorem toJS_ok [Oracle] (hh : HostOK C.D) (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
+theorem toJS_ok [Oracle] (hT : C.TypesOK) (hh : HostOK C.D) (h : toJS C P = some JP) {f ps b ts r vs ws v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r))
     (hr : RepL C.D ts vs ws) (hv : Ev P (ps.zip vs) b v) :
     ∃ fn w, JP.lookup f = some fn ∧ fn.params.length = ws.length ∧ Runs JP fn ws w ∧ Rep C.D r v w := by
   unfold toJS at h
   split at h
   · rename_i hD
     have hP := fns_ok h
-    obtain ⟨fn, fuel, names, hfn, hjs⟩ := hP f ps b hf
-    obtain ⟨a, _, w, c, d⟩ := runs_ok hS hfn hjs (main (wf_of hD) hh hP hv) hr
+    obtain ⟨fn, fuel, hfn, hjs⟩ := hP f ps b hf
+    obtain ⟨a, _, w, c, d⟩ := runs_ok hS hfn hjs (main hT (wf_of hD) hh hP hv) hr
     exact ⟨fn, w, hfn, a, c, d⟩
   · cases h
 
 /-- `toJS_ok`, for a program whose JavaScript need not be written down: that there is one is a computation. -/
-theorem ts_ok [Oracle] (hh : HostOK C.D) (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.S.lookup f = some (ts, r))
+theorem ts_ok [Oracle] (hT : C.TypesOK) (hh : HostOK C.D) (h : (toJS C P).isSome = true) {f ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r))
     (hv : Ev P (ps.zip vs) b v) {ws} (hr : RepL C.D ts vs ws) :
     ∃ JP fn w, toJS C P = some JP ∧ JP.lookup f = some fn ∧ fn.params.length = ws.length ∧ Runs JP fn ws w ∧ Rep C.D r v w := by
   obtain ⟨JP, hJ⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨fn, w, a⟩ := toJS_ok hh hJ hf hS hr hv
+  obtain ⟨fn, w, a⟩ := toJS_ok hT hh hJ hf hS hr hv
   exact ⟨JP, fn, w, hJ, a⟩
 
 
@@ -808,20 +810,17 @@ one evaluation of every function at once, whose cache it keeps to the end (about
 functions). These split it: one small check per function (`fnOK`), and once that the types have a
 shape the language can hold (`shapesOK`); `toJS_isSome_of` puts them together. -/
 
-/-- The names of a program's functions, as `toJS` passes them. -/
-abbrev fnNames (P : Prog) : List String := P.map (·.1)
-
 /-- That one function translates, as `toJS` translates it. -/
-def fnOK (C : Cfg) (names : List String) (x : String × List String × E) : Prop :=
-  (fnJS C 200 names x.1 x.2.1 x.2.2).isSome = true
+def fnOK (C : Cfg) (x : String × List String × E) : Prop :=
+  (fnJS C 200 x.1 x.2.1 x.2.2).isSome = true
 
 /-- `p` of each element. -/
 def allOf {α : Type} (p : α → Prop) : List α → Prop
   | [] => True
   | a :: l => p a ∧ allOf p l
 
-theorem fnsJS_isSome {C : Cfg} {names : List String} :
-    ∀ {Q : Prog}, allOf (fnOK C names) Q → (fnsJS C 200 names Q).isSome = true
+theorem fnsJS_isSome {C : Cfg} :
+    ∀ {Q : Prog}, allOf (fnOK C) Q → (fnsJS C 200 Q).isSome = true
   | [], _ => rfl
   | (f, ps, e) :: Q, ⟨h, hs⟩ => by
     obtain ⟨g, hg⟩ := Option.isSome_iff_exists.mp h
@@ -829,18 +828,18 @@ theorem fnsJS_isSome {C : Cfg} {names : List String} :
     simp only [fnsJS, hg, hgs, Option.bind_eq_bind, Option.bind_some, Option.isSome_some]
 
 theorem toJS_isSome_of {C : Cfg} {P : Prog} (hD : C.D.all (fun (_, d) => okShape C.D d) = true)
-    (hF : allOf (fnOK C (fnNames P)) P) : (toJS C P).isSome = true := by
+    (hF : allOf (fnOK C) P) : (toJS C P).isSome = true := by
   unfold toJS; rw [if_pos hD]; exact fnsJS_isSome hF
 
 
 /-- That the first `k` functions of `l` translate, as one value the kernel works out. -/
-def okUpTo (C : Cfg) (names : List String) : Nat → Prog → Bool
+def okUpTo (C : Cfg) : Nat → Prog → Bool
   | 0, _ => true
   | _, [] => true
-  | k + 1, (f, ps, e) :: l => (fnJS C 200 names f ps e).isSome && okUpTo C names k l
+  | k + 1, (f, ps, e) :: l => (fnJS C 200 f ps e).isSome && okUpTo C k l
 
-theorem allOf_of_okUpTo {C : Cfg} {names : List String} :
-    ∀ {k : Nat} {l : Prog}, okUpTo C names k l = true → allOf (fnOK C names) (l.drop k) → allOf (fnOK C names) l
+theorem allOf_of_okUpTo {C : Cfg} :
+    ∀ {k : Nat} {l : Prog}, okUpTo C k l = true → allOf (fnOK C) (l.drop k) → allOf (fnOK C) l
   | 0, _, _, h => h
   | _ + 1, [], _, _ => trivial
   | k + 1, (f, ps, e) :: l, hk, h => by
