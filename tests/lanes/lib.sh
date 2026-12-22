@@ -9,8 +9,6 @@
 #   LEANTO_FULL     1: the slow extras too (bin/test --full)
 #   LEANTO_LANES    the lanes of this run (build generates only what they need)
 #   LEANTO_JOBS     how many processes a lane may run at once
-#   LEANTO_BUILD_CHECKS  0: build only builds, and keeps the samples if the kernel
-#                   has checked these very ones (CI's lane jobs: the build job did)
 #   LEANTO_GEN_ALL  1: build generates every language (every lane runs)
 set -euo pipefail
 cd /work

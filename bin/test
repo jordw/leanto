@@ -41,11 +41,6 @@
 #                 also runs what default runs leave out (the init lane's
 #                 upgrade from the previous release). --fast is the default.
 #   --no-reuse    run every lane even if an earlier pass can be reused (below)
-#   --no-build-checks
-#                 for CI's lane jobs, which start from the build job's output:
-#                 with --verify, build does not prove the samples again if the
-#                 kernel has checked them, built from exactly these files, and
-#                 leaves out its tests of a stale manifest
 # Reuse: a lane that passed before on this machine with exactly the inputs it
 # reads now (bin/keys lanekey: the files it can see, the dev image, the
 # options) is not run again; the summary says "reused". Passes are kept in
@@ -76,7 +71,7 @@ without_build() { local w o=""; for w in $1; do [ "$w" = build ] || o="$o $w"; d
 # the lanes a run needs (bin/keys lanes), the longest first, so the
 # slowest lane starts first
 all="$(without_build "$("$root/bin/keys" lanes)")"
-update=0 full=0 lanes="" par="" build_checks=1 reuse=1 verify=0
+update=0 full=0 lanes="" par="" reuse=1 verify=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
@@ -85,7 +80,6 @@ while [ $# -gt 0 ]; do
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
             lanes="$(echo "$2" | tr ',' ' ')"; shift ;;
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;
-    --no-build-checks) build_checks=0 ;;
     --no-reuse) reuse=0 ;;
     --fast) verify=0 ;;
     --verify) verify=1 ;;
@@ -123,7 +117,7 @@ rm -rf "$logs"; mkdir -p "$logs"
 export LEANTO_DEV_MOUNT="$scratch"
 kernel=skip; [ $verify = 0 ] || kernel=""   # a plain test, not $(... && ...): under set -e that would exit
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
-  LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
+  LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
   ${kernel:+LEANTO_KERNEL=$kernel} ${CI:+LEANTO_STEP_TIMES=1}
   ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
@@ -136,7 +130,7 @@ cache="${LEANTO_CACHE:-$HOME/.cache/leanto}/lanes"
 [ $update = 1 ] && reuse=0
 # not the mode: a --verify pass checked more than a default run would, so a
 # default run may reuse it; --verify itself never reuses (cached, below)
-salt="image=$("$root/bin/dev" --image) checks=$build_checks full=$full"
+salt="image=$("$root/bin/dev" --image) full=$full"
 keys="$scratch/keys"; mkdir -p "$keys"
 langs=" $("$root/bin/keys" langlanes) "
 islang() { case "$langs" in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
