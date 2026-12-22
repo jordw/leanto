@@ -29,9 +29,11 @@ partial def stuck (env : Environment) (todo : List Name) (seen : NameSet := {}) 
 run_cmd do
   let env ← getEnv
   -- (that it finds one)
-  if (stuck env [``Leanto.Backend.Go.join]).isEmpty then throwError "well-founded recursion isn't seen"
+  if (stuck env [``Leanto.Backend.Text.join]).isEmpty then throwError "well-founded recursion isn't seen"
   for c in [``Leanto.Backend.Tree.fnWritten, ``Leanto.Backend.Go.Tree.fnAgrees, ``Leanto.Backend.Go.Tree.unit, ``Leanto.Backend.Go.Tree.areWrappers,
-      ``Leanto.Backend.Rust.Tree.fnAgrees, ``Leanto.Backend.Rust.Tree.unit, ``Leanto.Backend.Rust.Tree.areWrappers, ``Leanto.Backend.TypeScript.fnWritten] do
+      ``Leanto.Backend.Rust.Tree.fnAgrees, ``Leanto.Backend.Rust.Tree.unit, ``Leanto.Backend.Rust.Tree.areWrappers, ``Leanto.Backend.TypeScript.fnWritten,
+      ``Leanto.Backend.Dyn.Tree.fnAgrees, ``Leanto.Backend.Dyn.Tree.unit, ``Leanto.Backend.Dyn.Tree.areWrappers, ``Leanto.Backend.Python.Tree.badArg, ``Leanto.Backend.Python.Tree.how,
+      ``Leanto.Backend.Python.Tree.wr, ``Leanto.Backend.Python.Tree.classesOk] do
     unless env.contains c do throwError "no {c}"
     let l := stuck env [c]
     unless l.isEmpty do throwError "{c} uses {l}"

@@ -1,5 +1,4 @@
 import Leanto.Backend.Java.JavaPrint
-import Leanto.Backend.Python.PyPrint
 import Examples.Cart
 import Examples.Money
 import Examples.Paxos
@@ -18,8 +17,7 @@ open Lean Meta Elab Command Leanto.Core Leanto.Verification Leanto.Backend
 
 /-- Each language's check and its printer, which is given what to do with each function. -/
 def languages : List (String × Bool × (Check.World → String → JFn → String → Except String Unit) × (Leanto.Frontend.St → List Name → Check.Look → MetaM Unit)) :=
-  [("python", true, Python.Check.check, fun st roots look => discard <| Python.moduleText st roots (look := look)),
-   ("ruby", true, Ruby.Check.check, fun st roots look => discard <| Ruby.moduleTexts st roots "M" (look := look)),
+  [("ruby", true, Ruby.Check.check, fun st roots look => discard <| Ruby.moduleTexts st roots "M" (look := look)),
    ("java", true, Java.Check.check, fun st roots look => discard <| Java.moduleText st roots "M" (look := look))]
 
 elab "#mutants " lang:ident ids:ident+ : command => liftTermElabM do
@@ -39,26 +37,6 @@ elab "#mutants " lang:ident ids:ident+ : command => liftTermElabM do
         kept.modify ((s!"{name}: {what}: {String.join near}").trimAsciiEnd.toString :: ·)
   if (← refused.get) < 10 * ids.size then throwError "only {← refused.get} refused"
   logInfo ("\n".intercalate (s!"accepted:" :: (← kept.get).reverse))
-
-/-! ## python: accepted are what `canonical` doesn't reach (`48 == 48 and …`), and an annotation -/
-/-- info: accepted: -/
-#guard_msgs in
-#mutants python Examples.Cart.subtotal Examples.Cart.tierPct
-/-- info: accepted: -/
-#guard_msgs in
-#mutants python Examples.Money.format Examples.Money.parse Examples.Money.convertCents Examples.Money.splitCharge
-/--
-info: accepted:
-Cluster_apply: NodeCore to ClusterCore: ¶    m: ClusterCore | None = c
--/
-#guard_msgs in
-#mutants python Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees
-/-- info: accepted: -/
-#guard_msgs in
-#mutants python Examples.Validators.ibanValid Examples.Validators.luhnValid Examples.Validators.parseInt64 Examples.Validators.frameValid
-/-- info: accepted: -/
-#guard_msgs in
-#mutants python Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
 
 /-! ## ruby: accepted are what `canonical` doesn't reach (`48 != 48 && …`) -/
 /-- info: accepted: -/

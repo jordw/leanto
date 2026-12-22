@@ -33,7 +33,7 @@ def unread (lang : String) (ps : Array String) : Array Bool := Id.run do
   let isWord (w : String) : Bool := w != "" && (w.front.isAlphanum || w.front == '_')
   let mut out := #[]
   let mut comment := false
-  let mut declared := false -- after Go's `var x `
+  let mut declared := false -- after Go's `var x `, and Python's `x:`
   let mut depth := 0 -- in type arguments
   for i in List.range ps.size do
     let w := ps[i]!
@@ -51,6 +51,8 @@ def unread (lang : String) (ps : Array String) : Array Bool := Id.run do
     out := out.push (comment || declared || depth > 0 || typed)
     if depth > 0 && w == (if lang == "go" then "]" else ">") then depth := depth - 1
     if comment && w == "/" && at' (i - 1) == "*" then comment := false
+    if lang == "python" && w == ":" && at' (i + 1) == " " && i ≥ 1 && !words.contains (at' (i - 1)) then
+      if at' ((((List.range (i - 1)).reverse.find? fun j => at' j != " ").getD 0)) == "\n" then declared := true
     if lang == "go" && w == " " && i ≥ 3 && at' (i - 3) == "var" then declared := true
   return out
 /-- `ps` with one piece changed, in each way that this knows. -/

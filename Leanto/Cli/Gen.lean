@@ -4,7 +4,7 @@ import Leanto.Backend.TypeScript.Runtime
 import Leanto.Backend.Go.GoText
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Ruby.RbSig
-import Leanto.Backend.Python.PyPrint
+import Leanto.Backend.Python.PyText
 import Leanto.Backend.Java.JavaPrint
 import Leanto.Backend.Rust.RustText
 import Leanto.Frontend.HostTwin
@@ -120,12 +120,20 @@ partial def goDeps (o : Opts) (i : Nat) (bs : List DepBuild) : List Text.Dep := 
   let (ns, cs, used) := (b.names.lookup "go").getD ([], [], [])
   return .mk (goPackage o (b.module.components.map toString)) text ns cs used (goDeps o i b.subs)
 
+/-- The modules that a Python file names, by their paths. -/
+def pyPath (m : List String) : String := ".".intercalate (m.map fun s => Python.safe (Ruby.snake s))
+partial def pyDeps (i : Nat) (bs : List DepBuild) : List Text.Dep := bs.filterMap fun b => do
+  let (_, text) ← (← b.results[i]?).2.1.head?
+  let (ns, cs, used) := (b.names.lookup "py").getD ([], [], [])
+  return .mk (pyPath (b.module.components.map toString)) text ns cs used (pyDeps i b.subs)
+
+/-- The languages whose file's text is proved: the kernel compares it with the trees that the proofs are about. -/
+def proved : List String := ["ts", "rs", "go", "py"]
+
 def ts : Target where
   code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
   files o m st roots := do
     let rt := tsRt o m
-    if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st roots; TypeScript.coreRenames st roots ts ms) then
-      throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let (text, pub) ← TypeScript.moduleText st roots rt
     let depImports := st.deps.map fun (model, dm) =>
       let dparts := dm.components.map toString
@@ -168,7 +176,7 @@ def rb : Target where
       pub.map fun (f, n) => (f.name, n, List.replicate f.sig.1.length "value"))
 
 def py : Target where
-  code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyPrint; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
+  code := "py"; name := "Python"; imports := `Leanto.Backend.Python.PyText; lang := ``Leanto.Backend.Python.pyLang; ok := ``Leanto.Backend.Python.pyOK; suffix := `python
   files _ m st roots := do
     let m := m.map (Python.safe ∘ Ruby.snake)
     let packages := (List.range m.length).map fun n => (path (m.take n ++ ["__init__.py"]), "")
@@ -617,6 +625,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     cores := (t.forms, st, base) :: cores
     checkNameCollisions t st pubRoots twinTypes
     let t2 ← IO.monoMsNow
+    if proved.contains t.code then
+      if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st pubRoots; TypeScript.coreRenames st pubRoots ts ms) then
+        throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let (files, pub) ← t.files o (mod.components.map (·.toString)) st pubRoots
     let files := if o.deps.isEmpty then files else
       transformFiles t o st mod ((ts.findIdx? (·.code == t.code)).getD 0) files
@@ -626,7 +637,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     smallLog s!"printed {t.name} in {t3 - t2} ms"
     progress s!"proving to {t.name}..."
     -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
-    if ["ts", "rs", "go"].contains t.code then
+    if proved.contains t.code then
       let t4 ← IO.monoMsNow
       let some (_, text) := files.head? | throwError "no file"
       let i := (ts.findIdx? (·.code == t.code)).getD 0
@@ -636,6 +647,9 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
           else if t.code == "go" then do
             let w := (← Go.worldOf st pubRoots)
             pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (·.used)).getD [])
+          else if t.code == "py" then do
+            let w := (← Python.worldOf st pubRoots)
+            pure (((w.map (·.fns)).getD []).filter fun (f, _) => !st.omitFns.contains f, (w.map (Python.usedIn · (pub.map fun (_, p, _) => ("", p)))).getD [])
           else do
           let fns := ((← Rust.worldOf st pubRoots).map (·.fns)).getD []
           pure (fns.filter fun (f, _) => !st.omitFns.contains f, Rust.keywords ++ fns.map (·.2))
@@ -644,6 +658,7 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
       let names := pub.filterMap fun (l, n, _) => (st.plain.toList.find? (·.1.toString == l)).map fun (_, f) => (f, n)
       let (thms, not) ← if t.code == "ts" then TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey) (deps := tsDeps o i m o.cross) (rt := tsRt o m)
         else if t.code == "go" then Go.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := goDeps o i o.cross) (runtime := o.goModule ++ "/rt")
+        else if t.code == "py" then Python.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := pyDeps i o.cross) (at_ := pyPath m)
         else Rust.proveText text (t.cfg st) base st roots pubRoots names (key := t.cfgKey) (deps := rsDeps i o.cross)
       smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
       let not := not ++ (pubRoots.filter fun r => !(pub.any (·.1 == r.toString))).map (s!"{·}, which isn't exported")

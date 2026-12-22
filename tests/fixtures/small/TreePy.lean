@@ -4,6 +4,7 @@ import tests.fixtures.small.Ops
 import tests.fixtures.small.Fixtures.Lists
 import tests.fixtures.small.Fixtures.Unions
 import tests.fixtures.small.Fixtures.CallbacksOrder
+import tests.fixtures.small.Fixtures.TypeArguments
 import tests.fixtures.small.Samples.Raft
 import tests.fixtures.small.Samples.RaftKit
 import tests.fixtures.small.Samples.ORSet
@@ -53,4 +54,6 @@ elab "#tree_py " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
 #tree_py Small.Samples.ORSet.run Small.Samples.ORSet.State.elements
 #tree_py Small.Test.nats Small.Test.ints Small.Test.u8 Small.Test.u64 Small.Test.strs Small.Test.arrs Small.Test.stock Small.Test.text Small.Test.splits Small.Test.checked Small.Test.narrow Small.Test.depth Small.Test.notes Small.Test.lists Small.Test.slices Small.Test.bigStock
 #tree_py Small.Fixtures.Unions.cmdSize Small.Fixtures.Unions.cmdTotal Small.Fixtures.Lists.shifted Small.Fixtures.Lists.sumOpt
+-- (a list that is written out for an array)
+#tree_py Small.Fixtures.TypeArguments.inArray
 #tree_py Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
