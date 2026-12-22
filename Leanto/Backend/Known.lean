@@ -1,4 +1,5 @@
 import Leanto.Backend.Data
+import Leanto.Backend.Table
 import Leanto.Verification.JSDepth
 /-!
 # What is known where an expression is
@@ -16,10 +17,10 @@ variable {β : Type}
 
 /-- What names are, and what is known where an expression is. -/
 structure Cx (β : Type) where
-  types : List (String × Data)
-  sigs : Sigs
+  types : Table Data
+  sigs : Table (List Ty × Ty)
   /-- the functions' names, and those of fields and constructors -/
-  fns : List (String × String)
+  fns : Table String
   field : String → String
   variant : String → String
   /-- `x`, or `x2`, …: one that isn't in the list -/

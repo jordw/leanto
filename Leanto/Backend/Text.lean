@@ -42,15 +42,19 @@ partial def pairUp (P : Prog) (calls : List (String × List String)) (known : Li
     | _, _ => []
   let all := new.foldl (fun all (f, n) => if (all.lookup f).isSome then all else all ++ [(f, n)]) known
   if all.length == known.length then all else pairUp P calls all
+/-- Where each of `names` is, as `at_` says of all. -/
+def places (at_ : Table Nat) (names : List String) : Table Nat := .of (names.filterMap fun n => (at_.lookup n).map (n, ·))
+/-- Where each function is. -/
+def whereIs (names : List String) : Table Nat := .of names.zipIdx
 /-- An imported file's names of the program's functions, its own and those of what it imports. `own`: the functions that it has;
 `name`: what one is called, by the file's path. -/
-partial def Dep.units (P : Prog) (lean : List (Name × String)) (own : String → List String) (name : String → String → String) : Dep → List (String × Unit')
+partial def Dep.units (P : Prog) (lean : List (Name × String)) (own : String → List String) (at_ : Table Nat) (name : String → String → String) : Dep → List (String × Unit')
   | .mk path _ ns calls used ds =>
-    let subs := ds.map (·.units P lean own name)
+    let subs := ds.map (·.units P lean own at_ name)
     let have_ := own path
     let mine := (pairUp P calls (lean.filterMap fun (l, f) => (ns.lookup l).map (f, ·))).map (fun (f, n) => (f, name path n)) |>.filter (have_.contains ·.2)
-    let theirs := subs.flatMap fun us => (us.head?.map (·.2.fns)).getD []
-    (path, { own := have_, fns := mine ++ theirs.filter (fun (f, _) => (mine.lookup f).isNone), used }) :: subs.flatten
+    let theirs := subs.flatMap fun us => (us.head?.map (·.2.fns.list)).getD []
+    (path, { own := places at_ have_, fns := .of (mine ++ theirs.filter fun (f, _) => (mine.lookup f).isNone), used }) :: subs.flatten
 
 /-! ## The program that it is compared with -/
 
@@ -78,7 +82,7 @@ def spelling (w : Check.World) (js : JProg) (var : String → String) (more : Li
     return out
   let names := used.toList.mergeSort (· ≤ ·)
   let table (h : String → String) := names.filterMap fun x => if h x == x then none else some (x, h x)
-  ⟨table var, table w.field, table w.variant⟩
+  ⟨table var, .of (table w.field), .of (table w.variant)⟩
 /-- Those that are there more than once. -/
 def twice (xs : List String) : List String := (xs.zipIdx.filterMap fun (x, i) => if (xs.take i).contains x then some s!"{x}, again" else none)
 
@@ -120,8 +124,10 @@ structure Of where
 /-- A file as terms. -/
 structure Terms where
   /-- the names of the program's functions in the file: what `W` says of them -/
-  fns : List (String × String)
+  fns : Table String
   world : Expr
+  /-- the functions' types: what `W` says of them -/
+  sigs : Table (List Ty × Ty)
   /-- what `textOk` knows by a name of its own (`cx`): its type, and what it is -/
   known : List (Name × Expr × Expr)
   /-- the comparison, from those (constants, in their order) and the functions that were read -/
@@ -139,6 +145,13 @@ def listE (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List
 /-- How values are held, given the types of the host's functions: what those return is `HostFns`'s to say. -/
 def held (types : Expr) : Expr := mkApp2 (mkConst ``JHost.mk) types (mkLambda `k .default (mkConst ``Nat) (mkLambda `τ .default (mkConst ``Ty)
   (mkLambda `ws .default (mkApp (mkConst ``List [0]) (mkConst ``J)) (mkApp (mkConst ``Option.none [0]) (mkConst ``J)))))
+
+/-- That `names` differ, which are `out` and the `name` of each of `M`. -/
+def differ (names : List String) (out name M : Expr) : Expr :=
+  let str := mkConst ``String; let t := match M.getAppArgs[0]? with | some t => t | none => str
+  let l := mkApp6 (mkConst ``HAppend.hAppend [0, 0, 0]) (toTypeExpr (List String)) (toTypeExpr (List String)) (toTypeExpr (List String))
+    (mkApp2 (mkConst ``instHAppendOfAppend [0]) (toTypeExpr (List String)) (mkApp (mkConst ``List.instAppend [0]) str)) out (mkApp4 (mkConst ``List.map [0, 0]) t str name M)
+  mkApp4 (mkConst ``Names.nodup_of) l (toExpr (names.map (·.toList))) (rflOf (toTypeExpr (List String)) l) (rflOf (mkConst ``Bool) (mkConst ``Bool.true))
 
 /-- The kernel's comparison, `<rb>.file_written`; and, for all languages with this configuration, that the program translates. -/
 def proveWritten (base kb rb : Name) (C A U : Expr) : MetaM Unit := do
@@ -194,10 +207,10 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let A ← decl `agrees (mkConst ``Agrees) (T.agrees (known.map (·.2)) F)
   let hW ← thm `world_ok (isTrue (mkApp (mkConst L.worldOk) W)) refl
   proveWritten base kb rb C A U
-  smallLog s!"{L.code}: the kernel compared the file ({T.fns.length} functions) in {(← IO.monoMsNow) - t0} ms"
+  smallLog s!"{L.code}: the kernel compared the file ({T.fns.list.length} functions) in {(← IO.monoMsNow) - t0} ms"
   -- what every root's theorem uses, once
   let file := [(`C, C), (`P, P), (`files, U), (`W, W), (`fns, F)] ++ known.toList
-  let tFns := toTypeExpr (List (String × String))
+  let tFns := toTypeExpr (Table String)
   let facts := (`hM, mkApp3 (mkConst ``List.Mem.head [0]) tFns (toExpr T.fns) (toExpr (T.files.drop 1 |>.map (·.fns)))) :: T.facts (known.map (·.2)) hW
   let mut shared := []
   for (n, v) in facts, type in ← asks L.textOk file (facts.map (·.1)) do shared := (n, ← thm n type v) :: shared
@@ -218,17 +231,18 @@ def prove (L : Of) (T : Terms) (cfg : ToJS.Cfg) (base kb : Name) (st : St) (root
   let noHost := mkLambda `k .default (mkConst ``Nat) (mkLambda `vs .default vals (mkApp (mkConst ``Option.none [0]) (mkConst L.val)))
   let lang := mkConst L.lang
   let wrappers := wraps
+  let found {α} [ToExpr α] (a : α) : Expr := let t := toTypeExpr α; rflOf (mkApp (mkConst ``Option [0]) t) (mkApp2 (mkConst ``Option.some [0]) t (toExpr a))
   TypeScript.proveRoots s!"{L.code}.file" (· ++ L.code ++ `file) base st roots
     { ty := mkForall `k .default (mkConst ``Nat) (mkForall `vs .default vals (mkApp (mkConst ``Option [0]) (mkConst L.val)))
       fits := fun o t h => mkAppN (mkConst ``HostFns) #[mkConst L.val, lang, held t, o, D, S, h]
       none := (noHost, mkAppN (mkConst ``HostFns.none) #[mkConst L.val, lang, held TypeScript.noTypes, D, S, noHost]) }
     fun x => do
       let some n := T.fns.lookup x.f.name | return none
-      let str := mkConst ``String
-      let hg := mkAppN (mkConst ``lookup_of_look) #[str, toExpr T.fns, mkStrLit x.f.name, mkStrLit n, mkApp2 (mkConst ``Eq.refl [1]) (mkApp (mkConst ``Option [0]) str) (toExpr (some n))]
+      let some sig := T.sigs.lookup x.f.name | return none
+      let hg := found n; let hsig := found sig
       let pf ← named L.textOk (file ++ shared ++ [(`J0, held x.types), (`O, x.o), (`h, x.host), (`hT, mkConst ((Name.num (kb ++ `types) 0).str "ok")), (`hh, x.fits), (`hJ, mkConst (kb ++ `hasJS)), (`hW, hW),
         (`H, mkConst (rb ++ `file_written)), (`f, mkStrLit x.f.name), (`g, mkStrLit n), (`ps, toExpr x.f.params), (`b, qE x.f.code), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v),
-        (`hf, x.hf), (`hS, x.hS), (`hg, hg), (`hsig, x.hS), (`hv, x.hv)])
+        (`hf, x.hf), (`hS, x.hS), (`hg, hg), (`hsig, hsig), (`hv, x.hv)])
       -- of a twin it is said under the name that the host calls
       let some (_, p, hw) := wrappers.find? (·.1 == n) | return some pf
       return some (← named ok [(`J0, held x.types), (`D, D), (`W, W), (`fns, F), (`h, x.host), (`ts, toExpr x.f.sig.1), (`r, toExpr x.f.sig.2), (`vs, x.vs), (`v, x.v), (`f, mkStrLit p), (`t, mkStrLit n), (`hw, hw), (`H, pf)])

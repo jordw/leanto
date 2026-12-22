@@ -45,9 +45,9 @@ elab "#mutants " ids:ident+ : command => liftTermElabM do
   let refused ← IO.mkRef 0
   let kept ← IO.mkRef ([] : List String)
   discard <| moduleText st roots fun w name f text => do
-    let cx := Tree.unit (Leanto.Backend.Text.spelling w js safe ["value"]) w.types w.sigs
-    let u : Leanto.Backend.Tree.Unit' := { own := w.fns.map (·.2), fns := w.fns, used := Read.keywords ++ w.fns.map (·.2) }
+    let cx := Tree.unit (Leanto.Backend.Text.spelling w js safe ["value"]) (.of w.types) (.of w.sigs)
     let some g := w.fns.lookup name | throwError "{name}: no name"
+    let u : Leanto.Backend.Tree.Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := Read.keywords ++ w.fns.map (·.2) }
     let ok (h : Read.Fn) := Tree.fnAgrees cx [h] u name f g
     let .ok toks := Read.words #[] text.toList | throwError "{name}: words"
     let .ok h := Read.readToks toks | throwError "{name}: not read"

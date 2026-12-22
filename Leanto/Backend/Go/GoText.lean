@@ -129,7 +129,7 @@ def localsOf (used : List String) (f : JFn) (ts : List Ty) : List (String × Str
 
 /-- How the names of the program are written, in files with the variables that `units` say. -/
 def spellingOf (w : Check.World) (js : JProg) (units : List Unit') : Spelling :=
-  let hints := units.flatMap (·.vars.flatMap (·.2.map (·.2.1))) ++ w.types.flatMap fun (_, d) => d.ctors.flatMap (·.2.map (fun (f, _) => uncap (camel f)))
+  let hints := units.flatMap (·.vars.list.flatMap (·.2.map (·.2.1))) ++ w.types.flatMap fun (_, d) => d.ctors.flatMap (·.2.map (fun (f, _) => uncap (camel f)))
   let sp := spelling { w with variant := exported } js stem (["head", "tail"] ++ hints)
   { sp with vars := sp.vars.filter fun (x, _) => (x.toList.getLast?.map Char.isDigit).getD false }
 /-- What a file was found to be, against the program that it is the code of. -/
@@ -153,33 +153,36 @@ def lookAt (runtime text : String) (cfg : ToJS.Cfg) (st : St) (w : Check.World) 
   let main := readFile runtime "" packages text
   let theirs := deps'.map fun d => (d.path, readFile runtime d.path packages d.text)
   let mine := main.fns.map (·.name)
-  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) named)
-  let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns)).getD []
+  let all := main.fns ++ theirs.flatMap (·.2.fns)
+  let at_ := whereIs (all.map (·.name))
+  let units := deps.flatMap (·.units P st.plain.toList (fun p => ((theirs.lookup p).map (·.fns.map (·.name))).getD []) at_ named)
+  let direct := deps.flatMap fun d => ((units.lookup d.path).map (·.fns.list)).getD []
   let here := w.fns.filter fun (_, n) => mine.contains n
   let fns := here ++ direct.filter fun (f, _) => (here.lookup f).isNone
-  let units := { own := mine, fns, used := w.used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
-  let units := units.map fun u => { u with vars := (u.fns.filter (u.own.contains ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1) }
+  let units := { own := places at_ mine, fns := .of fns, used := w.used } :: (units.foldl (fun us u => if us.any (·.1 == u.1) then us else us ++ [u]) []).map (·.2)
+  let units := units.map fun u => { u with vars := .of ((u.fns.list.filter (u.own.has ·.2)).filterMap fun (f, _) => return (f, localsOf u.used (← js.lookup f) (← w.sigs.lookup f).1)) }
   -- a type that another file has goes by its path
   let types := w.types.map fun (l, d) => if d.base.startsWith "rt." || main.names.contains d.base then (l, d) else
     match theirs.find? fun (p, f) => f.names.contains (named p d.base) with
     | some (p, _) => (l, { d with base := named p d.base }) | none => (l, d)
   let w := { w with types, fns }
   let sp := spellingOf w js units
-  let all := main.fns ++ theirs.flatMap (·.2.fns)
+  let types := Table.of w.types; let sigs := Table.of w.sigs
+  let units := units.map fun u => { u with no := .of ((Tree.world sp types u.fns sigs).reserved.eraseDups.map (·, ())) }
   let calls := st.twins.filterMap fun (f, t) => match pub.lookup f, w.fns.lookup t with
     | some p, some n => if Tree.isWrapper all p n then some (p, n) else none
     | _, _ => none
   let known := w.fns.map (·.2) ++ calls.map (·.1)
-  let W := Tree.world sp w.types w.fns w.sigs
+  let W := Tree.world sp types (.of w.fns) sigs
   { own := all, world := w, units, spelling := sp, calls
-    not := main.not ++ theirs.flatMap (·.2.not) ++ ((P.filter fun p => !fnWritten cfg (Tree.fnAgrees (Tree.unit sp w.types w.sigs) all) units p).map (·.1)) ++
+    not := main.not ++ theirs.flatMap (·.2.not) ++ ((P.filter fun p => !fnWritten cfg (Tree.fnAgrees (Tree.unit sp types sigs) all) units p).map (·.1)) ++
       -- a function that the file has no name for, though one of it calls it: of an exported one alone it is asked here
       ((pub.filter fun (f, _) => (w.fns.lookup f).isNone).map (·.1)) ++
       ((pub.filter fun (f, p) => w.fns.lookup f != some p && !calls.any (·.1 == p)).map fun (_, p) => s!"{p}, as the host calls it") ++
       -- a function that is none of the program's
       mine.filter (!known.contains ·) ++
       (if W.field "head" == "Head" && W.field "tail" == "Tail" then [] else ["the names of a list's fields"]) ++
-      ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter fun b => (Tree.findN all b).isSome) }
+      ((w.types.filter fun (l, d) => !W.okData l d).map fun (l, _) => s!"the type {l}") ++ (Tree.builtins.filter fun b => at_.has b) }
 
 /-- What the printer was given. -/
 def worldOf (st : St) (roots : List Name) : MetaM (Option Check.World) := do
@@ -193,18 +196,18 @@ def proveText (text : String) (cfg : ToJS.Cfg) (base : Name) (st : St) (roots pu
   let found := lookAt runtime text cfg st w js pub deps
   unless found.not.isEmpty do return ([], found.not)
   let w := found.world
-  let sp := toExpr found.spelling; let types := toExpr w.types; let sigs := toExpr w.sigs; let fns := toExpr w.fns
-  let str := mkConst ``String
+  let sp := toExpr found.spelling; let types := toExpr (Table.of w.types); let sigs := toExpr (Table.of w.sigs); let fns := toExpr (Table.of w.fns)
+  let str := mkConst ``String; let yes := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true)
   let thms ← Text.prove
     { code := `golang, lang := ``goLang, val := ``Model.Val, holds := ``Tree.holds, world := ``Tree.W, worldOk := ``Tree.W.ok, fn := mkConst ``Fun
       textOk := ``Tree.text_ok, wrapped := (``Tree.areWrappers, ``Tree.areWrappers.head, ``Tree.areWrappers.tail, ``Tree.wrapped_ok) }
-    { fns := w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs]
+    { fns := .of w.fns, world := mkAppN (mkConst ``Tree.world) #[sp, types, fns, sigs], sigs := .of w.sigs
       known := [(`cx, mkForall `u .default (mkConst ``Unit') (mkForall `f .default str (mkConst ``Tree.Cx)), mkAppN (mkConst ``Tree.unit) #[sp, types, sigs])]
       agrees := fun cx F => mkApp2 (mkConst ``Tree.fnAgrees) cx[0]! F
       files := found.units, functions := toExpr found.own
       calls := found.calls.map fun (p, n) => (n, p, toExpr (p, n), #[mkStrLit p, mkStrLit n]), callsT := toTypeExpr (String × String)
-      facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
-        (`hN, mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) (mkConst ``Bool.true))] }
+      facts := fun _ hW => [(`hB, mkAppN (mkConst ``Tree.unit_bases) #[sp, types, fns, sigs, hW, toExpr found.units, yes]), (`hC, mkAppN (mkConst ``Tree.unit_sigs) #[sp, types, fns, sigs]),
+        (`hN, differ (Tree.builtins ++ found.own.map (·.name)) (mkConst ``Tree.builtins) (mkConst ``Fun.name) (toExpr found.own))] }
     cfg base (base ++ key) st roots
   -- (a twin that the host has no need of isn't in the file)
   return (thms, Text.missing `golang w.fns st pub thms)

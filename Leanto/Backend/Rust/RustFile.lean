@@ -13,10 +13,10 @@ open Leanto.Backend.Tree
 open Model
 attribute [local instance] rustLang
 
-def world (s : Spelling) (types : List (String × Data)) (fns : List (String × String)) (sigs : Sigs) : W := ⟨types, spell s.fields, spell s.variants, fns, sigs⟩
+def world (s : Spelling) (types : Table Data) (fns : Table String) (sigs : Table (List Ty × Ty)) : W := ⟨types, named s.fields, named s.variants, fns, sigs⟩
 /-- What is known in the file `u`. -/
-def unit (s : Spelling) (types : List (String × Data)) (sigs : Sigs) (u : Unit') : Cx :=
-  { types, sigs, fns := u.fns, field := spell s.fields, variant := spell s.variants, free := fun l x => freeFrom l (spell s.vars x) (l.length + 1) 1
+def unit (s : Spelling) (types : Table Data) (sigs : Table (List Ty × Ty)) (u : Unit') : Cx :=
+  { types, sigs, fns := u.fns, field := named s.fields, variant := named s.variants, free := fun l x => freeFrom l (spell s.vars x) (l.length + 1) 1
     taken := u.used ++ (world s types u.fns sigs).reserved }
 theorem unit_bases {s : Spelling} {types fns sigs} (h : (world s types fns sigs).ok = true) (u : Unit') : Base ((world s types fns sigs).names u.fns) (unit s types sigs u) where
   w := rfl
@@ -32,24 +32,24 @@ theorem findN_eq (M n) : findN M n = M.find? (·.name == n) := by unfold findN; 
 /-- What is asked of a function of the proved program that a file has: it agrees with the tree that `fn` writes. -/
 def fnAgrees (cx : Unit' → Cx) (M : List Read.Fn) : Agrees := fun u f fn' g =>
   let c := cx u
-  match Names.look f c.sigs with
+  match c.sigs.lookup f with
   | none => false
-  | some (ts, t) => match fn 1000 c g fn' ts t, findN M g with
+  | some (ts, t) => match fn 1000 c g fn' ts t, entry Read.Fn.name M (u.own.lookup g) g with
     | some tr, some gf => decide fn'.params.Nodup && decide (gf.params = tr.params) && gf.loop == tr.loop && agreesB tr.body gf.body
     | _, _ => false
 
 theorem file_of {C : ToJS.Cfg} {P : Prog} {JP : JProg} {cx : Unit' → Cx} {files} {W : Tree.W} {M : Module} (hB : ∀ u, Base (W.names u.fns) (cx u)) (hJ : ToJS.toJS C P = some JP)
-    (hS : M.fns.find? (·.name == "Some") = none) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M := by
-  refine ⟨hS, fun fs hfs f fn' g ts t hf hg hsig => ?_⟩
+    (hS : (["Some"] ++ M.fns.map Read.Fn.name).Nodup) (H : ∀ p ∈ P, fnWritten C (fnAgrees cx M.fns) files p = true) : File W (files.map (·.fns)) JP M := by
+  refine ⟨absent hS _ (.head _), fun fs hfs f fn' g ts t hf hg hsig => ?_⟩
   obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hfs
   obtain ⟨u', hu', _, h⟩ := written_at hJ H hu hf hg
   have e2 : (cx u').sigs = W.sigs := congrArg Tree.W.sigs (hB u').w
-  simp only [fnAgrees, e2, Names.look_eq, hsig, findN_eq] at h
+  simp only [fnAgrees, e2, hsig] at h
   split at h
   · rename_i tr gf h1 h2
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
     obtain ⟨⟨⟨a, b⟩, d⟩, e⟩ := h
-    exact ⟨a, _, List.mem_map_of_mem hu', _, hB u', 1000, tr, gf, h1, h2, b, d, e⟩
+    exact ⟨a, _, List.mem_map_of_mem hu', _, hB u', 1000, tr, gf, h1, entry_eq (List.nodup_append.1 hS).2.1 h2, b, d, e⟩
   · cases h
 
 /-- From Lean to Rust: what `f` gives in the core language, a call of it in the file gives. -/

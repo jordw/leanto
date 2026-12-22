@@ -36,33 +36,36 @@ theorem freeFrom_ok (l x) : ∀ n k, freeFrom l x n k ∉ l
 /-- How names of the program are written: those that aren't as they are. -/
 structure Spelling where
   vars : List (String × String)
-  fields : List (String × String)
-  variants : List (String × String)
+  fields : Table String
+  variants : Table String
 def spell (t : List (String × String)) (x : String) : String := (Names.look x t).getD x
+def named (t : Table String) (x : String) : String := (t.lookup x).getD x
 theorem lookup_of_look {α} {l : List (String × α)} {f a} (h : Names.look f l = some a) : l.lookup f = some a := by rwa [Names.look_eq] at h
 theorem same_names {a b : String} (h : Names.same a b = true) : a = b := by rw [Names.same_eq] at h; exact eq_of_beq h
 
 /-! ## The check -/
 
-/-- A file: the functions that it has, the names there of the program's, whether they are its own or another file's, and the names
-that no variable was given. `vars`: each function's variables, where the check is told them. -/
+/-- A file: the functions that it has, and where each is among all of them; the names there of the program's, whether they are its own
+or another file's; and the names that no variable was given. Where the check is told them, `vars`: each function's variables; and
+`no`: the names that none may have. -/
 structure Unit' where
-  own : List String
-  fns : List (String × String)
+  own : Table Nat
+  fns : Table String
   used : List String
-  vars : List (String × List (String × String × Ty)) := []
+  vars : Table (List (String × String × Ty)) := .empty
+  no : Table Unit := .empty
 /-- `n` is the name of `f` in the file that has it. -/
 def isAt (files : List Unit') (f n : String) : Bool :=
-  files.any fun u => Names.has u.own n && match Names.look f u.fns with | some m => Names.same m n | none => false
+  files.any fun u => u.own.has n && match u.fns.lookup f with | some m => Names.same m n | none => false
 /-- What is asked of a function of the proved program, in the file that has it by a name. -/
 abbrev Agrees := Unit' → String → JFn → String → Bool
 /-- A function of the core program translates, and in each file that names it, the file has it, or another does by the same name. -/
 def fnWritten (C : ToJS.Cfg) (A : Agrees) (files : List Unit') (p : String × List String × E) : Bool :=
   match ToJS.fnJS C 200 p.1 p.2.1 p.2.2 with
   | none => false
-  | some fn' => files.all fun u => match Names.look p.1 u.fns with
+  | some fn' => files.all fun u => match u.fns.lookup p.1 with
     | none => true
-    | some g => if Names.has u.own g then A u p.1 fn' g else isAt files p.1 g
+    | some g => if u.own.has g then A u p.1 fn' g else isAt files p.1 g
 
 theorem fnsJS_lookup [Lang] {C} : ∀ {Q : Prog} {JP : JProg} {f fn}, ToJS.fnsJS C 200 Q = some JP → JP.lookup f = some fn →
     ∃ ps e, (f, ps, e) ∈ Q ∧ ToJS.fnJS C 200 f ps e = some fn
@@ -83,13 +86,13 @@ theorem written_at [Lang] {C : ToJS.Cfg} {P : Prog} {JP : JProg} {A : Agrees} {f
   obtain ⟨ps, e, hm, he⟩ := fnsJS_lookup hJ hf
   have h := H _ hm
   simp only [fnWritten, he, List.all_eq_true] at h
-  have main : ∀ u ∈ files, u.fns.lookup f = some g → Names.has u.own g = true → A u f fn' g = true := fun u hu hg ho => by
-    simpa only [Names.look_eq, hg, ho, ite_true] using h u hu
-  cases ho : Names.has u.own g with
+  have main : ∀ u ∈ files, u.fns.lookup f = some g → u.own.has g = true → A u f fn' g = true := fun u hu hg ho => by
+    simpa only [hg, ho, ite_true] using h u hu
+  cases ho : u.own.has g with
   | true => exact ⟨u, hu, hg, main u hu hg ho⟩
   | false =>
     have h := h u hu
-    simp only [Names.look_eq, hg, ho, Bool.false_eq_true, ite_false, isAt, List.any_eq_true, Bool.and_eq_true] at h
+    simp only [hg, ho, Bool.false_eq_true, ite_false, isAt, List.any_eq_true, Bool.and_eq_true] at h
     obtain ⟨u', hu', h1, h2⟩ := h
     split at h2
     · rename_i m hm; have := same_names h2; subst this; exact ⟨u', hu', hm, main u' hu' hm h1⟩

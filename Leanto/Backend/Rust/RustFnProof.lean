@@ -135,7 +135,7 @@ theorem fn_ok (hM : World W K M) (hB : Base W c) {n name f ts r g} (h : fn n c n
     rcases hq with rfl | ⟨_, rfl⟩ <;> rfl
 
 /-- `W` where the functions have the names `fs`: each file of a crate has its own. -/
-def W.names (W : Tree.W) (fs : List (String × String)) : Tree.W := { W with fns := fs }
+def W.names (W : Tree.W) (fs : Table String) : Tree.W := { W with fns := fs }
 omit [JHost] in
 /-- How a value is held isn't a matter of the functions' names. -/
 theorem Same.at {W : Tree.W} (fs) {t w v} (h : Same W t w v) : Same (W.names fs) t w v := by
@@ -167,7 +167,7 @@ theorem SameL.at {W : Tree.W} (fs) : ∀ {ts ws vs}, SameL W ts ws vs → SameL 
 
 /-- What the check of a crate's files says, where `Fs` has the names of the functions in each: a function of the proved program that
 a file names is there, and agrees with the tree that `fn` writes in the file that has it. -/
-structure File (W : Tree.W) (Fs : List (List (String × String))) (P : JProg) (M : Module) : Prop where
+structure File (W : Tree.W) (Fs : List (Table String)) (P : JProg) (M : Module) : Prop where
   noSome : M.fns.find? (·.name == "Some") = none
   fns : ∀ fs ∈ Fs, ∀ f fn' g ts t, P.lookup f = some fn' → fs.lookup f = some g → W.sigs.lookup f = some (ts, t) → fn'.params.Nodup ∧
     ∃ fs' ∈ Fs, ∃ c, Base (W.names fs') c ∧ ∃ n tr gf, fn n c g fn' ts t = some tr ∧ M.fns.find? (·.name == g) = some gf ∧ gf.params = tr.params ∧ gf.loop = tr.loop ∧ agreesB tr.body gf.body = true

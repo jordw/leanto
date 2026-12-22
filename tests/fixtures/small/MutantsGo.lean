@@ -23,10 +23,11 @@ elab "#mutants_go " ids:ident+ : command => liftTermElabM do
   discard <| moduleText st roots "m" (look := fun w name f text => do
     let some g := w.fns.lookup name | throwError "{name}: no name"
     let some (ts, _) := w.sigs.lookup name | throwError "{name}: no type"
-    let u : Unit' := { own := w.fns.map (·.2), fns := w.fns, used := w.used, vars := [(name, localsOf w.used f ts)] }
+    let u : Unit' := { own := .of [(g, 0)], fns := .of w.fns, used := w.used, vars := .of [(name, localsOf w.used f ts)] }
     let sp := spellingOf w js [u]
+    let u := { u with no := .of ((Tree.world sp (.of w.types) u.fns (.of w.sigs)).reserved.eraseDups.map (·, ())) }
     let ok (text : String) : Bool := match Read.readFn text with
-      | .ok h => Tree.fnAgrees (Tree.unit sp w.types w.sigs) [h] u name f g
+      | .ok h => Tree.fnAgrees (Tree.unit sp (.of w.types) (.of w.sigs)) [h] u name f g
       | .error _ => false
     unless ok text do throwError "{name}: refused as it was written\n{text}"
     let ps := pieces #[] text.toList

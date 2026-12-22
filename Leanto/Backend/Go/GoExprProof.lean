@@ -230,7 +230,7 @@ theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
   obtain ⟨hs₁, hl₁⟩ := hs.step hl h1
   obtain ⟨h3, v, h4, h5⟩ := hM.call _ _ _ _ _ _ _ hk (e1 ▸ hg) (e2 ▸ hsig) sx
   have hn : g ∈ W.reserved := by
-    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (lookup_mem (e1 ▸ hg))))
+    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem (e1 ▸ hg))))
   refine .pure (fun σ' hm => ?_) h5
   have hy := ((hs₁.more (hm.less hl₁)).unbound hn)
   refine ev_call (hx _ hm).dots (hx _ hm) (h4.imp fun n h m hm' => ?_)

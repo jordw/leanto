@@ -29,7 +29,7 @@ elab "#tree_rust " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv 
   discard <| moduleText st roots fun w name f text => do
     let g ← Lean.ofExcept (Read.readFn text)
     n.modify (· + 1)
-    let c : Tree.Cx := { types := w.types, sigs := w.sigs, fns := w.fns, field := w.field, variant := w.variant, free := fun taken x => Leanto.Backend.Go.freeName taken (safe x), taken := keywords ++ w.fns.map (·.2) }
+    let c : Tree.Cx := { types := .of w.types, sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := w.variant, free := fun taken x => Leanto.Backend.Go.freeName taken (safe x), taken := keywords ++ w.fns.map (·.2) }
     let some (ts, r) := w.sigs.lookup name | throwError "{name}"
     match Tree.fn 1000 c g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)

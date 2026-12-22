@@ -35,7 +35,7 @@ elab "#tree_go " ids:ident+ : command => liftTermElabM <| withoutModifyingEnv do
     let free := fun taken (x : String) =>
       let x := match (x.toList.reverse.dropWhile Char.isDigit).reverse with | [] => "x" | cs => String.ofList cs
       freeName (reserved ++ taken) x
-    let c : Tree.Cx := { types := w.types, sigs := w.sigs, fns := w.fns, field := w.field, variant := exported, free, vars := locals, taken := names ++ locals.map (·.2.1) }
+    let c : Tree.Cx := { types := .of w.types, sigs := .of w.sigs, fns := .of w.fns, field := w.field, variant := exported, free, vars := locals, taken := names ++ locals.map (·.2.1) }
     match Tree.fn 1000 c g.name f ts r with
     | none => bad.modify (m!"{name}: no tree\n{text}" :: ·)
     | some t => unless t.params.map (·.1) == g.params.map (·.1) && Model.agreesS t.body g.body do

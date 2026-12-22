@@ -319,7 +319,7 @@ theorem ctor_name (hW : W.ok = true) (hd : W.data t = some d) (hs : d.shape = .e
   · unfold Tree.W.data at hd; split at hd <;> try cases hd
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hk
     simp only [Tree.W.reserved, List.mem_append, List.mem_flatMap]
-    exact .inr ⟨_, lookup_mem hd, by simp only [hs, beq_self_eq_true, ite_true]; exact List.mem_map_of_mem (f := (W.ctor d ·.1)) ha⟩
+    exact .inr ⟨_, Table.mem hd, by simp only [hs, beq_self_eq_true, ite_true]; exact List.mem_map_of_mem (f := (W.ctor d ·.1)) ha⟩
   · have := (W.fine hW hd).own (plain_of hW hd (by rw [hs]; nofun)) (.inl hs) k hk
     simp [isOwn] at this
     simp [global, this]

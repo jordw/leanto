@@ -32,10 +32,10 @@ def W.okData (W : W) (l : String) (d : Data) : Bool :=
     | .enum => d.ctors.all fun (k, fs) => fs.isEmpty && isPair (W.ctor d k)
     | .union => d.ctors.all fun (k, fs) => !fs.isEmpty || isPair (W.ctor d k)
     | .opt | .nul => false
-def W.ok (W : W) : Bool := W.types.all fun (l, d) => W.okData l d && decide (base d ≠ ["true"] ∧ base d ≠ ["false"] ∧ base d ≠ ["None"] ∧ d.kind ≠ .chars)
+def W.ok (W : W) : Bool := W.types.list.all fun (l, d) => W.okData l d && decide (base d ≠ ["true"] ∧ base d ≠ ["false"] ∧ base d ≠ ["None"] ∧ d.kind ≠ .chars)
 /-- Names that no variable has: those of functions, and of what is written by one name. -/
 def W.reserved (W : W) : List String :=
-  ["true", "false", "None", "Some"] ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => match base d with | [x] => [x] | _ => []
+  ["true", "false", "None", "Some"] ++ W.fns.list.map (·.2) ++ W.types.list.flatMap fun (_, d) => match base d with | [x] => [x] | _ => []
 
 /-- What `W.ok` says of a type. -/
 structure Fine (W : W) (t : Ty) (d : Data) : Prop where
@@ -57,7 +57,7 @@ structure Fine (W : W) (t : Ty) (d : Data) : Prop where
 theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : Fine W t d := by
   unfold Tree.W.data at hd; split at hd <;> try cases hd
   rename_i l
-  have hm := lookup_mem hd
+  have hm := Table.mem hd
   have h := List.all_eq_true.1 h _ hm
   simp only [Tree.W.okData, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨h1, h0⟩, h2⟩, h3⟩, h4⟩, h6⟩, h5⟩, h7a, h7b, h7c, h8⟩ := h

@@ -321,7 +321,7 @@ theorem call_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
   have e2 : c.sigs = W.sigs := by rw [← hs.w]; rfl
   obtain ⟨h3, v, h4, h5⟩ := hM.call _ _ _ _ _ _ _ hk (e1 ▸ hg) (e2 ▸ hsig) h2
   have hn := (hs.reserved g (by
-    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (lookup_mem (e1 ▸ hg)))))).2
+    simp only [Tree.W.reserved, List.mem_append]; exact .inl (.inr (List.mem_map_of_mem (f := (·.2)) (Table.mem (e1 ▸ hg)))))).2
   refine ⟨v, ev_step (andL h1 (k := fun n (vs, σ') => (Model.call n M g vs).map (Ctl.val · σ')) ?_) fun _ => ?_, h5⟩
   · obtain ⟨n, h4⟩ := h4; exact ⟨n, fun i hi => by have := h4 i hi; dsimp only at this ⊢; rw [this]; rfl⟩
   · rw [call, eval.eq_def]; simp only [hn, h3, ite_true]

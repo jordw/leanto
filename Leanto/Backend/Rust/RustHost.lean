@@ -130,7 +130,7 @@ def holds (W : Tree.W) : Holds Val := ⟨Same W, SameL W, isData⟩
 /-- A call in a file of the core program's functions, with host functions that are as `HostFns` says: `core_to_rs`, where nothing
 is left of the proved tree. -/
 theorem text_ok [J0 : JHost] [O : Oracle] {C : ToJS.Cfg} {P : Prog} {cx : Unit' → Cx} {files} {W : Tree.W} {fns : List Read.Fn} {h : Nat → List Val → Option Val} (hT : C.TypesOK) (hh : HostFns C.D (holds W) h)
-    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : fns.find? (·.name == "Some") = none)
+    (hJ : (ToJS.toJS C P).isSome = true) (hW : W.ok = true) (hB : ∀ u, Base (W.names u.fns) (cx u)) (hM : W.fns ∈ files.map (·.fns)) (hN : (["Some"] ++ fns.map Read.Fn.name).Nodup)
     (H : ∀ p ∈ P, fnWritten C (fnAgrees cx fns) files p = true)
     {f g ps b ts r vs v} (hf : P.lookup f = some (ps, b)) (hS : C.sig f = some (ts, r)) (hg : W.fns.lookup f = some g) (hsig : W.sigs.lookup f = some (ts, r)) (hv : Ev P (ps.zip vs) b v) :
     ∀ us, AreHeld C.D (holds W) ts vs us → ∃ u, IsHeld C.D (holds W) r v u ∧ Gives (Model.call · ⟨fns, h⟩ g us) u := by

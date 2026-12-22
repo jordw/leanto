@@ -32,7 +32,7 @@ def W.okData (W : W) (l : String) (d : Data) : Bool :=
     | .enum => d.ctors.all fun (k, fs) => fs.isEmpty && isOwn (W.ctor d k)
     | .union => d.ctors.all fun (k, _) => isOwn (W.ctor d k)
     | .opt | .nul => false
-def W.ok (W : W) : Bool := W.field "head" == "Head" && W.field "tail" == "Tail" && W.types.all fun (l, d) => W.okData l d
+def W.ok (W : W) : Bool := W.field "head" == "Head" && W.field "tail" == "Tail" && W.types.list.all fun (l, d) => W.okData l d
 /-- The names, besides those of the file, that code uses: no variable has one. -/
 def builtins : List String :=
   ["uint8", "uint16", "uint32", "uint64", "rune"] ++ (["NatOf", "IntOf", "NatFromString", "IntFromString", "Same", "Some", "HostStr", "HostChar", "StrChars",
@@ -40,7 +40,7 @@ def builtins : List String :=
     "Reverse", "ReverseOnto", "ReverseChars", "ReverseCharsOnto", "StrLt"].map ("rt." ++ ·))
 /-- Names that no variable has. -/
 def W.reserved (W : W) : List String :=
-  ["true", "false", "nil", "_"] ++ builtins ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (W.ctor d ·.1) else []
+  ["true", "false", "nil", "_"] ++ builtins ++ W.fns.list.map (·.2) ++ W.types.list.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (W.ctor d ·.1) else []
 
 /-- What `W.ok` says of a type. -/
 structure Fine (W : W) (t : Ty) (d : Data) : Prop where
@@ -61,7 +61,7 @@ structure Fine (W : W) (t : Ty) (d : Data) : Prop where
 theorem W.fine {W : Tree.W} (h : W.ok = true) {t d} (hd : W.data t = some d) : Fine W t d := by
   unfold Tree.W.data at hd; split at hd <;> try cases hd
   rename_i l
-  have hm := lookup_mem hd
+  have hm := Table.mem hd
   simp only [Tree.W.ok, Bool.and_eq_true] at h
   have h := List.all_eq_true.1 h.2 _ hm
   simp only [Tree.W.okData, Bool.and_eq_true, decide_eq_true_eq] at h
