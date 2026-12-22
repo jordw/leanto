@@ -50,13 +50,15 @@ def isConst : JE → Bool
   | .prim (.uAdd _) [a, b] | .prim (.uSub _) [a, b] | .prim (.uMul _) [a, b] | .prim (.uXor _) [a, b] | .prim (.uShr _) [a, b] => isConst a && isConst b
   | _ => false
 /-- The list made of the head and the tail of one list `e` is `e`. -/
-def rebuilt : List JE → Option JE
-  | [.mem p "head", y] =>
-    let ys := match y with | .obj fs ys => if fs = ["head", "tail"] then rebuilt ys else none | _ => none
-    match ys.getD y with
-    | .mem q "tail" => if (key p).isSome && key p == key q then some p else none
-    | _ => none
+def rebuiltE : JE → Option JE
+  | .obj fs [.mem p "head", y] => if fs = ["head", "tail"] then
+      match (rebuiltE y).getD y with
+      | .mem q "tail" => if (key p).isSome && key p == key q then some p else none
+      | _ => none
+    else none
   | _ => none
+/-- (By recursion on the expression itself: the kernel works this out.) -/
+def rebuilt (es : List JE) : Option JE := rebuiltE (.obj ["head", "tail"] es)
 /-- The value most of whose fields a structure's are, if there is one. -/
 def copyOf (fs : List String) (es : List JE) : Option JE :=
   es.findSome? fun

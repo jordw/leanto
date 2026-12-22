@@ -78,9 +78,17 @@ theorem listy (hW : W.ok = true) (hd : W.data t = some d) (hk : d.kind = .list �
 theorem part_obj {f o} : part f (.obj o) = o.lookup f := rfl
 theorem rebuilt_eq {es p} (h : rebuilt es = some p) : ∃ y q k, es = [.mem p "head", y] ∧ key p = some k ∧ key q = some k ∧
     (y = .mem q "tail" ∨ ∃ ys, y = .obj ["head", "tail"] ys ∧ rebuilt ys = some (.mem q "tail")) := by
-  unfold rebuilt at h; split at h
-  · rename_i p0 y
-    dsimp only at h
+  have inner : ∀ {e z}, rebuiltE e = some z → ∃ ys, e = .obj ["head", "tail"] ys ∧ rebuilt ys = some z := fun {e z} h => by
+    have h' := h
+    unfold rebuiltE at h; split at h
+    · split at h
+      · rename_i hf; subst hf; exact ⟨_, rfl, h'⟩
+      · cases h
+    · cases h
+  unfold rebuilt rebuiltE at h; split at h
+  · rename_i e; cases e
+    rename_i p0 y
+    rw [ite_eq_left rfl] at h
     split at h
     · rename_i q hq
       split at h
@@ -88,15 +96,12 @@ theorem rebuilt_eq {es p} (h : rebuilt es = some p) : ∃ y q k, es = [.mem p "h
         simp only [Bool.and_eq_true, beq_iff_eq] at hk
         obtain ⟨k, hk1⟩ := Option.isSome_iff_exists.1 hk.1
         refine ⟨y, q, k, rfl, hk1, by rw [← hk.2]; exact hk1, ?_⟩
-        split at hq
-        · rename_i fs ys
-          split at hq
-          · rename_i hf; subst hf
-            cases hr : rebuilt ys with
-            | none => rw [hr] at hq; cases hq
-            | some z => rw [hr] at hq; simp at hq; subst hq; exact .inr ⟨_, rfl, hr⟩
-          · cases hq
-        · exact .inl hq
+        cases hr : rebuiltE y with
+        | none => rw [hr] at hq; exact .inl hq
+        | some z =>
+          rw [hr] at hq; simp only [Option.getD_some] at hq; subst hq
+          obtain ⟨ys, rfl, h⟩ := inner hr
+          exact .inr ⟨ys, rfl, h⟩
       · cases h
     · cases h
   · cases h
