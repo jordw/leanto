@@ -1,5 +1,5 @@
 import Leanto.Backend.TypeScript.TSPrint
-import Leanto.Backend.TypeScript.TreeProof
+import Leanto.Backend.TypeScript.FileProof
 /-!
 # One function, from Lean to the text of its TypeScript
 
@@ -25,38 +25,30 @@ elab "written_functions" : term => do
   let (fs, no) := readFunctions (← unsafe evalExpr String (mkConst ``String) (mkConst ``text))
   unless no.isEmpty do throwError "not read: {no}"
   return X.quote.list (mkConst ``Func) (fs.map Func.quote)
-/-- The generated file's functions, with rt.ts. -/
-def ts : Leanto.Backend.TypeScript.Module := ⟨written_functions, rt, fun _ _ => none⟩
+/-- The generated file's functions, … -/
+def own : List Func := written_functions
+/-- … with rt.ts. -/
+def ts : Leanto.Backend.TypeScript.Module := ⟨own, rt, fun _ _ => none⟩
 
-def cfg : ToJS.Cfg := ⟨[], [("share", [.nat, .nat], .nat), ("owes", [.nat, .nat, .nat], .nat)], true⟩
-noncomputable def js : JProg := (ToJS.toJS cfg owes.small.prog).getD []
-theorem js_eq : ToJS.toJS cfg owes.small.prog = some js := by rfl
+def sigs : ToJS.Sigs := [("share", [.nat, .nat], .nat), ("owes", [.nat, .nat, .nat], .nat)]
+elab "sig_tree" : term => return toExpr (Names.Tree.ofList sigs)
+def cfg : ToJS.Cfg := { D := [], S := sigs, sigT := sig_tree, tyT := .leaf }
+def names := [("share", "share"), ("owes", "owes")]
+theorem written : ∀ p ∈ owes.small.prog, fnWritten cfg names own (reserved own) p = true :=
+  written_upTo (k := 2) (by rfl) written_nil
 
-instance : JHost := ⟨fun _ _ _ => none⟩
-theorem ts_written : Written [] js ts ("rt" :: globals ++ ["share", "owes"]) where
-  rt := rfl
-  free := by decide
-  plain := by decide
-  hosts := nofun
-  fns {f fn} hf := by
-    refine ⟨fun _ => none, [], ?_⟩
-    have : (f, fn) ∈ js := by
-      obtain ⟨a, b, h, _⟩ := List.lookup_eq_some_iff.1 hf; rw [h]; simp
-    have hjs : js = [js[0]'(by decide), js[1]'(by decide)] := by rfl
-    rw [hjs] at this
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at this
-    rcases this with h | h <;> cases h <;> exact ⟨by decide, by rfl, by decide, by rfl, by rfl, by rfl⟩
-
+theorem held {n : Nat} {u : Val} (h : Held cfg.D .nat (.nat n) u) : u = .big n := by
+  obtain ⟨_, r, s⟩ := h; cases r; cases s; rfl
 theorem share_ts (total people : Nat) : Calls ts "share" [.big total, .big people] (.big (share total people)) := by
   letI : Oracle := ⟨fun _ _ => none⟩
-  obtain ⟨_, _, r, s, h⟩ := core_to_ts (ToJS.HostOK.none _) js_eq ts_written (f := "share") rfl rfl
-    (.cons .nat (.cons .nat .nil)) (.cons .big (.cons .big .nil)) (owes.small.share _ total people)
-  cases r; cases s; exact h
+  obtain ⟨_, h, c⟩ := text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) (by rfl) written (f := "share") (n := "share") (vs := [.nat total, .nat people]) rfl rfl rfl (owes.small.share _ total people)
+    _ ⟨_, .cons .nat (.cons .nat .nil), .cons .big (.cons .big .nil)⟩
+  cases held h; exact c
 theorem owes_ts (total people i : Nat) : Calls ts "owes" [.big total, .big people, .big i] (.big (owes total people i)) := by
   letI : Oracle := ⟨fun _ _ => none⟩
-  obtain ⟨_, _, r, s, h⟩ := core_to_ts (ToJS.HostOK.none _) js_eq ts_written (f := "owes") rfl rfl
-    (.cons .nat (.cons .nat (.cons .nat .nil))) (.cons .big (.cons .big (.cons .big .nil))) (owes.small.owes _ total people i)
-  cases r; cases s; exact h
+  obtain ⟨_, h, c⟩ := text_ok (C := cfg) trivial (HostFns.none _ _) (by rfl) (by rfl) written (f := "owes") (n := "owes") (vs := [.nat total, .nat people, .nat i]) rfl rfl rfl (owes.small.owes _ total people i)
+    _ ⟨_, .cons .nat (.cons .nat (.cons .nat .nil)), .cons .big (.cons .big (.cons .big .nil))⟩
+  cases held h; exact c
 
 /-- info: 'Small.Custody.owes_ts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms owes_ts

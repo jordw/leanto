@@ -610,8 +610,16 @@ model of each target language. They trust Lean's kernel, and the runtime and
 language to behave as modeled; the project tests the generated code against
 Lean's answers in all six languages to check that.
 
-The text that gen writes is checked, not proved. gen reads the body of each
-function back, runs it on unknown arguments beside the modeled code, and
+For TypeScript the proofs reach the file. gen reads the text it is about to
+write back as syntax trees, and the kernel compares each function with the one
+the proofs are about, running the code of `rt.ts` itself. The theorem is about
+the function your code calls. What stays trusted is the model of JavaScript
+([Model.lean](../Leanto/Backend/TypeScript/Model.lean)) and the reader of the
+text; the tests compare the first with Node and the second with TypeScript's own
+parser. If a function isn't as the proofs say, gen writes nothing.
+
+For the other languages the text that gen writes is checked, not proved. gen
+reads the body of each function back, runs it on unknown arguments beside the modeled code, and
 compares every path: the tests, the results, and the calls of callbacks and how
 their results are checked. If it can't show that the two agree, it writes
 nothing. That check ([Leanto/Backend/Check/](../Leanto/Backend/Check/)) is
@@ -628,8 +636,6 @@ rest, and the public function calls its twin. What stays outside the
 proofs is one step at each end in two languages: Java copies a `List`
 argument into an `Rt.Array` (`Rt.Array.copyOf`, no copy for an
 `Rt.Array`), and Rust moves a `Vec` into an `rt::Array` and back
-(`rt::Array::from`, `rt::into_vec`). A function whose twin can't be made (a
-recursive type holding lists) keeps a printed conversion, outside the
-proofs, and is refused if it also uses a type that has a twin. `Map`/`Set`
+(`rt::Array::from`, `rt::into_vec`). `Map`/`Set`
 values keep their runtime types, and lists inside map keys or values are
-not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them (or pass them on unchanged to a definition that only calls them); the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Its arguments and result must be numbers, characters, strings or booleans. Storing, returning or partly applying a callback, or giving it a list, array, map, set or twin type, is refused; a function with a callback is left out of the JSON codecs and the schema, with a note.
+not converted. An exported function may take function parameters of one or two arguments (callbacks) and only call them (or pass them on unchanged to a definition that only calls them); the host's function must be pure, total and deterministic, and it is called as often as Lean calls it; what it returns is checked (a value of the wrong type is an error, not an answer), and the proofs hold for any host function that agrees with the Lean one. Its arguments and result must be numbers, characters, strings or booleans. Storing, returning or partly applying a callback, or giving it a list, array, map, set or twin type, is refused; a function with a callback is left out of the schema, with a note.

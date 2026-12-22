@@ -9,10 +9,11 @@ functions, so that what they write can be proved to mean what the tree of Leanto
 -/
 namespace Leanto.Backend.TypeScript
 open Leanto.Frontend Leanto.Verification Leanto.Core
+attribute [local instance high] Names.dec
 
 /-- `rt.f`, or a function's own name. -/
 def path (f : String) : X :=
-  if f.toList.contains '.' then match f.splitOn "." with | x :: fs => fs.foldl .mem (.id x) | [] => .id f else .id f
+  if f.toByteArray.data.toList.any (fun c => Nat.beq c.toNat 46) then match f.splitOn "." with | x :: fs => fs.foldl .mem (.id x) | [] => .id f else .id f
 
 /-- An operation at its arguments. -/
 def opX (o : Op) (as : List X) : X :=
@@ -44,7 +45,6 @@ def opX (o : Op) (as : List X) : X :=
   | .intDiv => rt "intDiv" | .intMod => rt "intMod" | .intToNat => rt "intToNat"
   | .strLt => rt "strLt" | .strChars => rt "strChars" | .strOfChars => rt "strOfChars" | .charOfNat => rt "charOfNat"
   | .arrSet => rt "arrSet" | .arrOfList => rt "arrOfList" | .arrToList => rt "arrToList" | .listRevAppend => rt "listRevAppend"
-  | .jsonTokens => rt "jsonTokens" | .jsonQuote => rt "jsonQuote"
 
 /-- `!e`, where `x` is how `e` is written. -/
 def negate (e : JE) (x : X) : X :=
@@ -59,7 +59,7 @@ def negate (e : JE) (x : X) : X :=
 /-- What a function's code is written in: the names that the module's functions are given, where they aren't their own. -/
 structure Cx where
   names : List (String × String) := []
-def Cx.name (C : Cx) (f : String) : String := (C.names.lookup f).getD f
+def Cx.name (C : Cx) (f : String) : String := (Names.look f C.names).getD f
 
 /-- The function of rt.ts that checks what a host's function returned, for each result type that can go wrong. -/
 def hostCheck : Ty → Option String

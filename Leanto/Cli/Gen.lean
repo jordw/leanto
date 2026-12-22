@@ -1,5 +1,5 @@
 import Leanto.Cli.Main
-import Leanto.Backend.TypeScript.TSPrint
+import Leanto.Backend.TypeScript.TextProof
 import Leanto.Backend.TypeScript.Runtime
 import Leanto.Backend.Go.GoPrint
 import Leanto.Backend.Ruby.RbPrint
@@ -93,10 +93,12 @@ def relParts (fromParts toParts : List String) : String :=
   if ups.isEmpty then "./" ++ "/".intercalate down else "/".intercalate down
 
 def ts : Target where
-  code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TSPrint; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
+  code := "ts"; name := "TypeScript"; imports := `Leanto.Backend.TypeScript.TextProof; lang := ``Leanto.Verification.jsLang; ok := ``Leanto.Verification.ToJS.jsOK; suffix := `typescript
   files o m st roots := do
     let ext := match o.tsImports with | "js" => ".js" | "bare" => "" | _ => ".ts"
     let rt := (if m.length > 1 then up m else "./") ++ "rt" ++ ext
+    if let f :: _ := TypeScript.untwinned st (let (ts, ms) := TypeScript.boundary st roots; TypeScript.coreRenames st roots ts ms) then
+      throwError "{f}: its lists can't be converted for the host with a proof (Leanto/Frontend/HostTwin.lean says for which types they can)"
     let (text, pub) ← TypeScript.moduleText st roots rt
     let depImports := st.deps.map fun (model, dm) =>
       let dparts := dm.components.map toString
@@ -596,29 +598,21 @@ def build (ts : List Target) (o : Opts) (mod : Name) (roots : List Name) (notes 
     let t3 ← IO.monoMsNow
     smallLog s!"printed {t.name} in {t3 - t2} ms"
     progress s!"proving to {t.name}..."
+    -- (before the theorems about the tree: they use that the whole program translates, which this check works out as well)
+    if t.code == "ts" then
+      let t4 ← IO.monoMsNow
+      let some (_, text) := files.head? | throwError "no file"
+      let (thms, not) ← TypeScript.proveText text (t.cfg st) base st roots pubRoots (key := t.cfgKey)
+      smallLog s!"proved {thms.length} of {roots.length} functions to the file's text in {(← IO.monoMsNow) - t4} ms; not covered: {", ".intercalate not}"
+      -- a function that isn't as the proofs say is no code to hand out
+      unless not.isEmpty && thms.length == roots.length do
+        throwError "the file isn't what was proved: {", ".intercalate not}"
     let thms ← TypeScript.proveLang t.lang t.ok t.suffix (t.cfg st) base st roots (key := t.cfgKey)
     smallLog s!"proved to {t.name} in {(← IO.monoMsNow) - t3} ms"
     progress s!"proved to {t.name} in {secs ((← IO.monoMsNow) - t3)}" 
     unless thms.length == roots.length do throwError "{roots.length} functions but {thms.length} theorems"
     out := out ++ [(st.fns.size, files, pub)]
   return out
-
-def run1 (env : Environment) (x : MetaM α) : IO (Except String α) := do
-  let ctx : Core.Context := { fileName := "<leanto>", fileMap := default, maxRecDepth := 50000, maxHeartbeats := 0 }
-  let go : MetaM (Except String α) := do
-    try return .ok (← x)
-    catch e => return .error (← e.toMessageData.toString)
-  return (← (go.run' {}).toIO ctx { env }).1
-
-def runCommands (env : Environment) (x : Elab.Command.CommandElabM α) : IO (Except String (Environment × α)) := do
-  let opts := maxRecDepth.set {} 50000
-  match ← ((x.run { fileName := "<leanto>", fileMap := default, snap? := none, cancelTk? := none }).run
-      (Elab.Command.mkState env {} opts)).toIO' with
-  | .error e => return .error (← e.toMessageData.toString)
-  | .ok (a, st) =>
-    for m in st.messages.toList do
-      if m.severity == .error then return .error (← m.data.toString)
-    return .ok (st.env, a)
 
 /-- The roots with a function-typed parameter (a callback). -/
 def callbackRoots (env : Environment) (roots : List Name) : IO (List Name) := do
@@ -1010,7 +1004,7 @@ unsafe def gen (targets : List (Target × System.FilePath)) (mod : Name) (o : Op
         -- which of them it is
         let mut bad := 0
         for r in roots do
-          if let .error e ← run1 env (build [t] o mod [r]) then
+          if let .error e ← run1 twEnv (build [t] { o with deps, cross := depBuilds } mod [r] notes (twinOf.filter (·.1 == r)) twinTypes) then
             bad := bad + 1
             let at_ := match ← run1 env (place r) with | .ok p => p | .error _ => ""
             IO.eprintln s!"{at_}error: {r}: {userError e}"

@@ -157,7 +157,7 @@ structure Module where
   rt : List Func := []
   host : Nat → List Val → Option Val := fun _ _ => Option.none
 def find (fs : List Func) (f : String) : Option Func := List.find? (fun g => decide (g.name = f)) fs
-def globals : List String := ["BigInt", "Number", "Math", "String", "Array", "JSON"]
+def globals : List String := ["BigInt", "Number", "Math", "String", "Array"]
 
 /-! ## Names -/
 

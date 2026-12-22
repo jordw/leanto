@@ -360,7 +360,9 @@ Two separate things:
 The translation proof goes from the Lean definition to a
 [small core language](Leanto/Core/Core.lean) and then to a
 [model of how the target language runs it](Leanto/Verification/ToJSProof.lean),
-for inputs that are valid Lean values. The last step, writing the modeled
+for inputs that are valid Lean values. For TypeScript it goes on to the file:
+the theorem is about the functions that gen writes, running the code of the
+runtime. For the other languages the last step, writing the modeled
 code as text, is checked rather than proved: gen reads the text of each
 function back, compares what it does with the modeled code on every path,
 and writes nothing if it can't show that they agree. That the runtime and

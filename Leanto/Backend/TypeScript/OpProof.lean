@@ -163,9 +163,8 @@ theorem digits_eq (n : Nat) : digits n = TSString.enc (Nat.repr n).toList := by
 
 /-! ## Operations -/
 
-/-- The operations that are proved: all but those that read and write JSON. (There are four widths.) -/
+/-- The operations that are proved: all of them. (There are four widths.) -/
 def okOp : Op → Bool
-  | .jsonTokens | .jsonQuote => false
   | .uOfNat w | .uToNat w | .uAdd w | .uSub w | .uMul w | .uXor w | .uShr w => w == 8 || w == 16 || w == 32 || w == 64
   | _ => true
 
@@ -280,7 +279,6 @@ theorem op_same {o xs ws w es} (hM : Rt M) (hp : Plain ρ) (ho : okOp o = true) 
   have rt2 : ∀ {f x y v u w}, Evals M ρ x v → Evals M ρ y u → Calls (rtModule M.host) f [v, u] w → Evals M ρ (.call (.mem (.id "rt") f) [x, y]) w :=
     fun h h' hc => ev_rts hM hp (evs_cons h (evs_cons h' evs_nil)) hc
   cases o
-  case jsonTokens | jsonQuote => simp only [okOp, Bool.false_eq_true] at ho
   case natAdd | intAdd | natMul | intMul | intSub | natSub | natDiv | natMod | intDiv | intMod | natLt | intLt | natLe | intLe | natEq | intEq =>
     obtain ⟨a, b, rfl⟩ : ∃ a b, ws = [.big a, .big b] := by args hw
     obtain ⟨x, y, _, _, rfl, s1, s2, hx, hy⟩ := ha.two

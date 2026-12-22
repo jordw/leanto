@@ -50,6 +50,13 @@ theorem same_eq (a b : String) : same a b = (a == b) := by
 def sameRun (a b : String) : Bool := a == b
 @[csimp] theorem same_run : @same = @sameRun := by funext a b; exact same_eq a b
 
+/-- Whether two names are one, for `decide (a = b)`: where it is an instance (`attribute [local instance high]`), the kernel
+compares numbers. -/
+@[reducible] def dec (a b : String) : Decidable (a = b) :=
+  match h : same a b with
+  | true => .isTrue (by rw [same_eq] at h; exact eq_of_beq h)
+  | false => .isFalse (by rw [same_eq] at h; exact ne_of_beq_false h)
+
 /-- `u.contains x`. -/
 def has (u : List String) (x : String) : Bool := u.any (same x)
 

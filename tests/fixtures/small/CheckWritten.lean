@@ -9,7 +9,7 @@ import tests.fixtures.small.Fixtures.OptionalFields
 /-!
 # The checks of generated code refuse code that does something else
 
-As CheckRust.lean, for the other languages: each function's text with one word of its body changed, in every way of
+As CheckRust.lean, for the other languages but TypeScript (FileMutantsTS.lean): each function's text with one word of its body changed, in every way of
 `mutants`. The language's check has to refuse all of them, but for those listed, which its compiler or type checker
 refuses, or which are in code that nothing reaches.
 -/
@@ -95,8 +95,7 @@ def mutants (lang : String) (ps : Array String) : List (Nat × String × Array S
 
 /-- Each language's check and its printer, which is given what to do with each function. -/
 def languages : List (String × Bool × (Check.World → String → JFn → String → Except String Unit) × (Leanto.Frontend.St → List Name → Check.Look → MetaM Unit)) :=
-  [("typescript", true, TypeScript.Check.check, fun st roots look => discard <| TypeScript.moduleText st roots "./rt" look),
-   ("python", true, Python.Check.check, fun st roots look => discard <| Python.moduleText st roots (look := look)),
+  [("python", true, Python.Check.check, fun st roots look => discard <| Python.moduleText st roots (look := look)),
    ("ruby", true, Ruby.Check.check, fun st roots look => discard <| Ruby.moduleTexts st roots "M" (look := look)),
    ("java", true, Java.Check.check, fun st roots look => discard <| Java.moduleText st roots "M" (look := look)),
    ("go", false, Go.Check.check, fun st roots look => discard <| Go.moduleText st roots "m" (look := look))]
@@ -118,35 +117,6 @@ elab "#mutants " lang:ident ids:ident+ : command => liftTermElabM do
         kept.modify ((s!"{name}: {what}: {String.join near}").trimAsciiEnd.toString :: ·)
   if (← refused.get) < 10 * ids.size then throwError "only {← refused.get} refused"
   logInfo ("\n".intercalate (s!"accepted:" :: (← kept.get).reverse))
-
-/-! ## typescript: accepted are what `canonical` doesn't reach (`48 !== 48 && …`), and a type error -/
-/-- info: accepted: -/
-#guard_msgs in
-#mutants typescript Examples.Cart.subtotal Examples.Cart.tierPct
-/--
-info: accepted:
-canonical: canonical_all to tail: 48 !== 48 && tail(ds);¶}
-canonical: canonical_all to ds: 48 !== 48 && ds(ds);¶}
-canonical: ds to head: !== 48 && canonical_all(head);¶}
-canonical: ds to canonical_all: !== 48 && canonical_all(canonical_all);¶}
--/
-#guard_msgs in
-#mutants typescript Examples.Money.format Examples.Money.parse Examples.Money.convertCents Examples.Money.splitCharge
-/--
-info: accepted:
-Cluster_apply: ! to : .nodes[Number(i)] : null) as
--/
-#guard_msgs in
-#mutants typescript Examples.Paxos.step Examples.Paxos.simulate Examples.Paxos.Cluster.agrees
-/-- info: accepted: -/
-#guard_msgs in
-#mutants typescript Examples.Validators.ibanValid Examples.Validators.luhnValid Examples.Validators.parseInt64 Examples.Validators.frameValid
-/-- info: accepted: -/
-#guard_msgs in
-#mutants typescript Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
-/-- info: accepted: -/
-#guard_msgs in
-#mutants typescript Small.Fixtures.OptionalFields.text
 
 /-! ## python: accepted are what `canonical` doesn't reach (`48 == 48 and …`), and an annotation -/
 /-- info: accepted: -/

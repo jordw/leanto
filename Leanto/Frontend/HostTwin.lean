@@ -65,6 +65,8 @@ def binderText (n : Name) : String := n.eraseMacroScopes.toString
 partial def tyText (t : Expr) : MetaM String := do
   let t ← instantiateMVars t
   if t.hasLooseBVars then throwError "host twin: a type that depends on a value: {t}"
+  -- a function that the host passes, which is passed on as it is
+  if let .forallE _ a b .default := t then return s!"({← tyText a}) → ({← tyText b})"
   if t.isFVar then
     unless (← inferType t).isSort do throwError "host twin: a type that depends on a value: {t}"
     return binderText (← t.fvarId!.getUserName)
