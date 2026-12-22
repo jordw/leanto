@@ -37,7 +37,7 @@ def matching (e : Id) : Pat → M (Id × (M Vars))
     let (k, _) ← ctorNamed d k
     let of ← if d.shape == .enum then pure e else tag e
     return (← eqs of k, pure [])
-  | .struct [t, k] fs => do
+  | .struct [t, k] fs _ => do
     let (_, d) ← typeNamed t
     let (k, all) ← ctorNamed d k
     unless d.shape == .union do throw s!"a pattern of {t}"
@@ -50,7 +50,7 @@ def matchingAny (e : Id) (ps : List Pat) : M (Id × (M Vars)) := do
   | ps => do
     let mut q ← mk (.bool false) bool
     for p in ps do
-      if p matches .struct _ (_ :: _) | .tuple _ (some _) then throw "names in one of several patterns"
+      if p matches .struct _ (_ :: _) _ | .tuple _ (some _) then throw "names in one of several patterns"
       let (t, _) ← matching e p
       q ← either q (again t)
     return (q, pure [])

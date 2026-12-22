@@ -11,8 +11,8 @@ inductive Pat where
   | wild
   /-- `K`, `T::K`, `None` -/
   | path (p : List String)
-  /-- `T::K { f: x, .. }`: fields and the names they get -/
-  | struct (p : List String) (fs : List (String × String))
+  /-- `T::K { f: x, .. }`: fields and the names they get; `more`: with `..` -/
+  | struct (p : List String) (fs : List (String × String)) (more : Bool)
   /-- `Some(x)`; `_` is no name -/
   | tuple (p : List String) (x : Option String)
   deriving BEq, Repr, Inhabited
@@ -193,7 +193,7 @@ partial def pat : R Pat := do
       let f ← ident
       if ← isSym ":" then skip1; return some (f, ← ident)
       return some (f, f)) "}"
-    return .struct p (fs.filterMap id)
+    return .struct p (fs.filterMap id) (fs.any (·.isNone))
   return .path p
 partial def pats : R (List Pat) := do
   let p ← pat

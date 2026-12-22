@@ -197,7 +197,7 @@ def Pat.run (v : Val) : Pat → Option (Option Env)
     | .some _ => if p = ["None"] then .some Option.none else Option.none
     | .data q _ => .some (if p = q then .some [] else Option.none)
     | _ => Option.none
-  | .struct p fs => match v with
+  | .struct p fs _ => match v with
     | .data q vs => if p = q then (fs.mapM (m := Option) fun (f, x) => (vs.lookup f).map fun v => (x, v)).map Option.some else .some Option.none
     | _ => Option.none
   | .tuple p x => if p ≠ ["Some"] then Option.none else match v with
