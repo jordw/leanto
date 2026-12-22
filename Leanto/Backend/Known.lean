@@ -49,11 +49,17 @@ def Cx.data (c : Cx β) : Ty → Option Data | .data l => c.types.lookup l | _ =
 /-- The constructor that the value at `e`, of type `t`, is known to have. -/
 def Cx.known (c : Cx β) (t : Ty) (d : Data) (e : JE) : Option (String × Option β) := do
   let k ← key e
-  match c.facts.find? fun f => decide (f.1 = k) with
-  | some f => if f.2.1 = t then some f.2.2 else none
+  match c.facts.find? fun f => decide (f.1 = k ∧ f.2.1 = t) with
+  | some f => some f.2.2
   | none => match d.ctors.filter fun (n, _) => !c.nots.any fun f => decide (f = (k, t, n)) with
     | [(n, _)] => some (n, none)
     | _ => none
+/-- The type of the value at `e`, whose type is `t`: of an option that is `null` or the value itself, the value's, where it isn't `null`. -/
+def Cx.narrow (c : Cx β) (e : JE) (t : Ty) : Ty := match c.data t with
+  | some d => match d.shape, d.ctors with
+    | .opt, [_, (k, [(_, u)])] => match c.known t d e with | some (k', _) => if k' = k then u else t | none => t
+    | _, _ => t
+  | none => t
 def listOf (t : Ty) : Ty := .data ("List<" ++ t.key ++ ">")
 /-- What a list holds. -/
 def elemOf (c : Cx β) (t : Ty) : Option Ty := do
@@ -76,7 +82,7 @@ def Cx.forget (c : Cx β) (x : String) : Cx β :=
 /-- The type of `e`, if it is known without knowing what it is for. -/
 def ty (c : Cx β) (e : JE) : Option Ty :=
   match e with
-  | .var x => (c.vars.lookup x).map (·.2)
+  | .var x => (c.vars.lookup x).map fun y => c.narrow (.var x) y.2
   | .big _ nat => some (if nat then .nat else .int)
   | .num .. => some .char
   | .mem e f => do
@@ -84,9 +90,9 @@ def ty (c : Cx β) (e : JE) : Option Ty :=
     let d ← c.data t
     let ts : List (String × List (String × Ty)) := match c.known t d e with | some (k, _) => d.ctors.filter (·.1 == k) | none => d.ctors
     match ts.filterMap fun (_, fs) => fs.lookup f with
-    | t :: r => if r.all (· == t) then some t else none
+    | t :: r => if r.all (· == t) then some (c.narrow (.mem e f) t) else none
     | [] => none
-  | .idx e i => do match (← c.data (← ty c e)).ctors with | [(_, fs)] => (fs[i]?).map (·.2) | _ => none
+  | .idx e i => do match (← c.data (← ty c e)).ctors with | [(_, fs)] => (fs[i]?).map fun f => c.narrow (.idx e i) f.2 | _ => none
   | .call f _ => (c.sigs.lookup f).map (·.2)
   | .host f _ _ => do some (← ty c f).uncurry.2
   | .bool _ | .not _ | .and .. | .or .. | .isNull _ | .eqs .. | .ncmp .. => some boolTy
@@ -115,8 +121,13 @@ def loose : JE → Bool
     | _ => false
   | _ => false
 
+/-- Whether a test for constructor `s` says something of a value of type `t`: of an option that is the value itself, only the test for
+`null` does (another is of the value's own constructors). -/
+def Cx.telling (c : Cx β) (t : Ty) (s : String) : Bool := match c.data t with
+  | some d => d.shape != .opt || decide (d.ctors.head?.map (·.1) = some s) | none => true
 def Cx.learn' (c : Cx β) (b : Bool) (e : JE) : Cx β :=
-  let at' (p : JE × String) : Option (List String × Ty × String) := do some (← key p.1, ← ty c p.1, p.2)
+  let at' (p : JE × String) : Option (List String × Ty × String) := do
+    let k ← key p.1; let t ← ty c p.1; if c.telling t p.2 then some (k, t, p.2) else none
   { c with facts := (says b e).1.filterMap (fun p => (at' p).map fun f => (f.1, f.2.1, f.2.2, none)) ++ c.facts
            nots := (says b e).2.filterMap at' ++ c.nots }
 /-- `e` with the test for an empty option as the test for its constructor, and without tests of literals. -/
@@ -162,16 +173,17 @@ def told (c : Cx β) (b : Bool) (e : JE) : List JE := match e with
   | e => ((says b (norm c e)).1 ++ (says b (norm c e)).2).map (·.1)
 
 /-- What `ty` says of a field. -/
-theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e f) = some u) (ht : ty c e = some t) (hd : c.data t = some d) :
-    (∃ k fs, (k, fs) ∈ d.ctors ∧ fs.lookup f = some u ∧ ∀ k0 ns, c.known t d e = some (k0, ns) → k = k0) ∧
-    (c.known t d e = none → ∀ k fs u', (k, fs) ∈ d.ctors → fs.lookup f = some u' → u' = u) := by
+theorem ty_mem_narrow {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e f) = some u) (ht : ty c e = some t) (hd : c.data t = some d) :
+    ∃ u0, u = c.narrow (.mem e f) u0 ∧ (∃ k fs, (k, fs) ∈ d.ctors ∧ fs.lookup f = some u0 ∧ ∀ k0 ns, c.known t d e = some (k0, ns) → k = k0) ∧
+    (c.known t d e = none → ∀ k fs u', (k, fs) ∈ d.ctors → fs.lookup f = some u' → u' = u0) := by
   rw [ty.eq_def] at h
   simp only [ht, hd, Option.bind_eq_bind, Option.bind_some] at h
   split at h <;> try cases h
   rename_i u0 us hu
   split at h <;> cases h
   rename_i hall
-  have hm : u ∈ (u :: us) := .head _
+  refine ⟨u0, rfl, ?_⟩
+  have hm : u0 ∈ (u0 :: us) := .head _
   rw [← hu] at hm
   simp only [List.mem_filterMap] at hm
   obtain ⟨⟨k, fs⟩, hm, hf⟩ := hm
@@ -179,7 +191,7 @@ theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e 
   | none =>
     rw [hk] at hm hu
     refine ⟨⟨k, fs, hm, hf, nofun⟩, fun _ k' fs' u' hm' hf' => ?_⟩
-    have : u' ∈ (u :: us) := by rw [← hu]; exact List.mem_filterMap.2 ⟨_, hm', hf'⟩
+    have : u' ∈ (u0 :: us) := by rw [← hu]; exact List.mem_filterMap.2 ⟨_, hm', hf'⟩
     rcases List.mem_cons.1 this with rfl | h
     · rfl
     · simpa using List.all_eq_true.1 hall _ h
@@ -188,6 +200,19 @@ theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e 
     rw [hk] at hm
     simp only [List.mem_filter, beq_iff_eq] at hm
     exact ⟨⟨k, fs, hm.1, hf, fun k1 _ e => by cases e; exact hm.2⟩, nofun⟩
+
+/-- Where no option is the value itself, a value's type is known without its constructor. -/
+theorem narrow_eq {c : Cx β} (hn : ∀ t d, c.data t = some d → d.shape ≠ .opt) (e t) : c.narrow e t = t := by
+  unfold Cx.narrow; split
+  · rename_i d hd; split
+    · rename_i h _; exact absurd h (hn _ _ hd)
+    · rfl
+  · rfl
+theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (hn : ∀ t d, c.data t = some d → d.shape ≠ .opt) (h : ty c (.mem e f) = some u) (ht : ty c e = some t) (hd : c.data t = some d) :
+    (∃ k fs, (k, fs) ∈ d.ctors ∧ fs.lookup f = some u ∧ ∀ k0 ns, c.known t d e = some (k0, ns) → k = k0) ∧
+    (c.known t d e = none → ∀ k fs u', (k, fs) ∈ d.ctors → fs.lookup f = some u' → u' = u) := by
+  obtain ⟨u0, rfl, h⟩ := ty_mem_narrow h ht hd
+  rwa [narrow_eq hn]
 
 /-! ## What statements give values to -/
 
@@ -379,7 +404,8 @@ end
 /-- What the proofs ask of values: `T t w` says that `w` is one of type `t`. One with a tag is of a type that has them, and a value has one of
 its type's constructors, and only that. -/
 structure Kinds (data : Ty → Option Data) (T : Ty → J → Prop) : Prop where
-  tag : ∀ {t w d o s}, T t w → data t = some d → w = .obj o → o.lookup "tag" = some s → plain d ∧ d.shape = .union
+  tag : ∀ {t w d o s}, T t w → data t = some d → w = .obj o → o.lookup "tag" = some s →
+    (plain d ∧ d.shape = .union) ∨ d.shape = .opt ∧ d.kind = .opt ∧ ∀ k, s = .str k → d.ctors.head?.map (·.1) ≠ some k
   one : ∀ {t w d}, T t w → data t = some d → tagged d → ∃ k ∈ d.ctors.map (·.1), Is d k w ∧ ∀ k' ∈ d.ctors.map (·.1), Is d k' w → k' = k
 /-- What a `Cx` says of the constructors of values is so. -/
 structure Knows (T : Ty → J → Prop) (c : Cx β) (ρ : JEnv) : Prop where
@@ -409,14 +435,11 @@ theorem Knows.known (hs : Knows T c ρ) (hT : Kinds c.data T) (hd : c.data t = s
   have hl := (key_look he hp).2
   split at hk
   · rename_i f hf
-    split at hk
-    case isFalse => cases hk
-    rename_i e
     have hm := List.mem_of_find?_eq_some hf
     have e' := List.find?_some hf
     obtain ⟨q, t', k', ns'⟩ := f
     cases hk
-    simp at e' e; subst e' e
+    simp at e'; obtain ⟨rfl, rfl⟩ := e'
     exact hs.facts _ _ _ _ hm _ _ hl hd h
   · split at hk <;> cases hk
     rename_i hf
@@ -433,21 +456,26 @@ theorem Knows.known (hs : Knows T c ρ) (hT : Kinds c.data T) (hd : c.data t = s
 
 /-- What a test says of the value that it tests. -/
 theorem Kinds.tests (hT : Kinds c.data T) {e0 s b} (h : Tests K c ρ e0 s b) :
-    ∃ w, DEv K ρ e0 w ∧ ∀ t d, c.data t = some d → T t w → (∀ t', ty c e0 = some t' → t' = t) → tagged d ∧ (b = true ↔ Is d s w) := by
+    ∃ w, DEv K ρ e0 w ∧ ∀ t d, c.data t = some d → T t w → (∀ t', ty c e0 = some t' → t' = t) → (d.shape = .opt → d.ctors.head?.map (·.1) = some s) →
+      tagged d ∧ (b = true ↔ Is d s w) := by
   cases h with
   | tag h =>
     generalize hj : J.bool b = j at h
     cases h with | eqs h => cases h with | mem h ho =>
     cases hj
-    refine ⟨_, h, fun t d hd hv _ => ?_⟩
-    have hu := hT.tag hv hd rfl ho
+    refine ⟨_, h, fun t d hd hv _ hs => ?_⟩
+    rcases hT.tag hv hd rfl ho with hu | ⟨h1, h2, h3⟩
+    case inr =>
+      refine ⟨.inl h2, ?_⟩
+      rw [Is, ite_eq_left h2, hs h1, decide_eq_true_eq]
+      exact ⟨fun e => absurd (hs h1) (h3 _ (by rw [e])), fun h => by cases h.2 rfl⟩
     refine ⟨.inr hu, ?_⟩
     rw [Is, ite_eq_right hu.1.1, decide_eq_true_eq]
     constructor
     · rintro rfl; exact ⟨_, rfl, ho⟩
     · rintro ⟨_, e, h⟩; cases e; rw [ho] at h; cases h; rfl
   | opt h1 h2 h3 h4 h5 =>
-    refine ⟨_, h5, fun t d hd hv ht => ?_⟩
+    refine ⟨_, h5, fun t d hd hv ht _ => ?_⟩
     have := ht _ h1; subst this
     rw [hd] at h2; cases h2
     refine ⟨.inl h3, ?_⟩
@@ -568,10 +596,10 @@ theorem says_means {e : JE} {b} (h : Means K c ρ e (.bool b)) : (∀ p ∈ (say
 
 /-- What a test says of a value at a path. -/
 theorem Kinds.test (hT : Kinds c.data T) {e0 s b p t} (h : Tests K c ρ e0 s b) (hp : key e0 = some p) (ht : ty c e0 = some t) {w d} (hw : look ρ p = some w)
-    (hd : c.data t = some d) (hv : T t w) : b = true ↔ Is d s w := by
+    (hd : c.data t = some d) (hv : T t w) (hl : c.telling t s = true) : b = true ↔ Is d s w := by
   obtain ⟨w', h1, h2⟩ := hT.tests h
   have := (key_look h1 hp).2; rw [hw] at this; cases this
-  exact (h2 t d hd hv (fun t' e => by rw [ht] at e; cases e; rfl)).2
+  exact (h2 t d hd hv (fun t' e => by rw [ht] at e; cases e; rfl) fun e => by simpa [Cx.telling, hd, e] using hl).2
 /-- What a test that gives `b` says is so. -/
 theorem Knows.learn' (hs : Knows T c ρ) (hT : Kinds c.data T) {e b} (h : Means K c ρ e (.bool b)) : Knows T (c.learn' b e) ρ := by
   obtain ⟨h1, h2⟩ := says_means h
@@ -580,16 +608,18 @@ theorem Knows.learn' (hs : Knows T c ρ) (hT : Kinds c.data T) {e b} (h : Means 
     rcases List.mem_append.1 hm with hm | hm
     · simp only [List.mem_filterMap, Option.map_eq_some_iff, Option.bind_eq_bind, Option.bind_eq_some_iff] at hm
       obtain ⟨⟨e0, s⟩, hm', f, ⟨p', hp, t', ht, e'⟩, e⟩ := hm
-      cases e'
+      split at e' <;> cases e'
+      rename_i hl
       cases e
-      exact (hT.test (h1 _ hm') hp ht hw hd hv).1 rfl
+      exact (hT.test (h1 _ hm') hp ht hw hd hv hl).1 rfl
     · exact hs.facts _ _ _ _ hm _ _ hw hd hv
   · intro p t k hm w d hw hd hv
     rcases List.mem_append.1 hm with hm | hm
     · simp only [List.mem_filterMap, Option.bind_eq_bind, Option.bind_eq_some_iff] at hm
       obtain ⟨⟨e0, s⟩, hm', p', hp, t', ht, e⟩ := hm
-      cases e
-      exact fun hi => absurd ((hT.test (h2 _ hm') hp ht hw hd hv).2 hi) (by simp)
+      split at e <;> cases e
+      rename_i hl
+      exact fun hi => absurd ((hT.test (h2 _ hm') hp ht hw hd hv hl).2 hi) (by simp)
     · exact hs.nots _ _ _ hm _ _ hw hd hv
 /-- No name comes from a test. -/
 theorem learn'_named {b p t k n} (h : (p, t, k, some n) ∈ (c.learn' b e).facts) : (p, t, k, some n) ∈ c.facts := by

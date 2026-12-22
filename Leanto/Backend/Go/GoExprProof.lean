@@ -243,7 +243,7 @@ theorem host_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
   rename_i hu
   refine .of fun p hv => ?_
   obtain ⟨y, τ⟩ := p
-  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some]
+  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some, narrow_eq hs.noOpt]
   rw [ty.eq_def] at ht; simp only [hv', Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at ht; subst ht
   cases hf with | var hf =>
   obtain ⟨v0, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hf
@@ -447,7 +447,7 @@ theorem form_does (hq : ∀ c t e, Quiet (r c false t e)) (hM : World W K M) (hr
     refine fun z s' e' => ?_
     obtain ⟨e1, rfl⟩ := of_eq.1 e'
     obtain ⟨⟨y, t'⟩, hv, rfl⟩ := Option.map_eq_some_iff.1 e1
-    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, Option.some.injEq] at this; subst this
+    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, narrow_eq hs.noOpt, Option.some.injEq] at this; subst this
     cases hw with | var hw =>
     obtain ⟨v, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hw
     exact ⟨σ, v, .refl _ _, fun _ hm => ev_var (by rw [hm.lookup (hl _ (hs.used _ _ _ hv).1)]; exact a) b.held, b⟩

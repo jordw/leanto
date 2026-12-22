@@ -70,6 +70,8 @@ structure Out where
   before : List String := []
   /-- names given to copies -/
   temps : List String := []
+  /-- the variables of the tree that have names -/
+  named : List (String × String) := []
 
 abbrev P := StateT Out (Except String)
 def use (x : String) : P Unit := modify fun s => { s with used := x :: s.used }

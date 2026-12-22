@@ -21,7 +21,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) {f u x} (hu : ty c (
   rename_i o
   simp only [exMem, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨t, ht, d, hd, h⟩ := h
-  obtain ⟨⟨k1, fs1, hm1, hf1, hk1⟩, hall⟩ := ty_mem hu ht hd
+  obtain ⟨⟨k1, fs1, hm1, hf1, hk1⟩, hall⟩ := ty_mem hs.noOpt hu ht hd
   rw [hs.data] at hd
   have F := W.fine hs.ok hd
   have get {x} (hx : r c t e = some x) := hr _ _ _ _ _ _ hs hx _ he
@@ -156,7 +156,7 @@ theorem idx_does (hr : Good W K M r) (hs : State W c ρ σ) {i u x} (hu : ty c (
   obtain ⟨d, hd, hu⟩ := hu
   split at hu <;> try cases hu
   rename_i k fs hc
-  simp only [Option.map_eq_some_iff] at hu
+  simp only [Option.map_eq_some_iff, narrow_eq hs.noOpt] at hu
   obtain ⟨⟨f, _⟩, hf, rfl⟩ := hu
   cases hw with
   | arr => cases hd

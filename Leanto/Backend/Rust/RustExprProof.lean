@@ -339,7 +339,7 @@ theorem host_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
   rename_i hu
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
   obtain ⟨⟨y, τ⟩, hv, xs, hx, rfl⟩ := h
-  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some]
+  have hv' : ty c (.var f) = some τ := by rw [ty.eq_def]; simp only [hv, Option.map_some, narrow_eq hs.noOpt]
   rw [ty.eq_def] at ht; simp only [hv', Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at ht; subst ht
   cases hf with | var hf =>
   obtain ⟨v, a, b⟩ := hs.vars _ _ _ _ hv (by simpa using hu) hf
@@ -414,7 +414,7 @@ theorem form_does (hM : World W K M) (hr : Good W K M r) (hs : State W c ρ σ) 
     rename_i hu
     simp only [Option.map_eq_some_iff] at h
     obtain ⟨⟨y, t'⟩, hv, rfl⟩ := h
-    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, Option.some.injEq] at this
+    have := hty rfl; rw [ty.eq_def] at this; simp only [hv, Option.map_some, narrow_eq hs.noOpt, Option.some.injEq] at this
     exact var_does hs hv (by simpa using hu) this.symm w hw
   · rename_i i nat
     have hw := dev nofun nofun

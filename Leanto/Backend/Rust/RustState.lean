@@ -42,6 +42,19 @@ structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
 variable [JHost] {W : W} {K : Calls} {c : Cx} {ρ : JEnv} {σ : Model.Env} {t : Ty} {d : Data} {e : JE} {w : J} {v : Val}
 
 theorem State.data (hs : State W c ρ σ) (t : Ty) : c.data t = W.data t := by rw [← hs.w]; cases t <;> rfl
+/-- No option is the value itself. -/
+theorem State.noOpt (hs : State W c ρ σ) : ∀ t d, c.data t = some d → d.shape ≠ .opt := by
+  intro t d hd e
+  rw [hs.data] at hd
+  have F := W.fine hs.ok hd
+  unfold Tree.W.data at hd; split at hd <;> try cases hd
+  have h := hs.ok
+  simp only [Tree.W.ok, Bool.and_eq_true] at h
+  have h := List.all_eq_true.1 (by first | exact h.2 | exact h) _ (Table.mem hd)
+  simp only [Tree.W.okData, Bool.and_eq_true] at h
+  have hk : plain d := by simp [plain]; have := F.shape; simp_all [plain]
+  revert h; rw [e]; cases hk' : d.kind <;> simp_all [plain]
+
 
 /-- What has a tag is of a type that has them. -/
 theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d) {o s} (hw : w = .obj o) (ho : o.lookup "tag" = some s) :
@@ -78,7 +91,7 @@ theorem tag_tagged (hW : W.ok = true) (h : Same W t w v) (hd : W.data t = some d
 /-- What the proofs of Known.lean ask of values. -/
 def Typed (W : Tree.W) (t : Ty) (w : J) : Prop := ∃ v, Same W t w v
 theorem State.kinds (hs : State W c ρ σ) : Kinds c.data (Typed W) where
-  tag := fun ⟨_, h⟩ hd hw ho => tag_tagged hs.ok h (by rwa [hs.data] at hd) hw ho
+  tag := fun ⟨_, h⟩ hd hw ho => .inl <| tag_tagged hs.ok h (by rwa [hs.data] at hd) hw ho
   one := fun ⟨_, h⟩ hd ht => is_one hs.ok h (by rwa [hs.data] at hd) ht
 theorem State.knows (hs : State W c ρ σ) : Knows (Typed W) c ρ where
   facts := fun p t k ns hm w d hw hd ⟨v, hv⟩ => hs.facts p t k ns hm w v d hw (by rwa [hs.data] at hd) hv
@@ -89,7 +102,7 @@ theorem known_ok (hs : State W c ρ σ) (hd : W.data t = some d) (ht : tagged d)
 theorem tests_ok (hs : State W c ρ σ) {e0 s b} (h : Tests K c ρ e0 s b) :
     ∃ w, DEv K ρ e0 w ∧ ∀ t v d, W.data t = some d → Same W t w v → (∀ t', ty c e0 = some t' → t' = t) → tagged d ∧ (b = true ↔ Is d s w) := by
   obtain ⟨w, h1, h2⟩ := hs.kinds.tests h
-  exact ⟨w, h1, fun t v d hd hv ht => h2 t d (by rwa [hs.data]) ⟨v, hv⟩ ht⟩
+  exact ⟨w, h1, fun t v d hd hv ht => h2 t d (by rwa [hs.data]) ⟨v, hv⟩ ht fun h => absurd h (hs.noOpt t d (by rwa [hs.data]))⟩
 
 /-- What a name is that a pattern gave a field. -/
 theorem named_ok (hs : State W c ρ σ) (hd : W.data t = some d) (he : DEv K ρ e w) {k ns} (hk : c.known t d e = some (k, some ns)) : Named W d σ k w ns := by
@@ -98,14 +111,11 @@ theorem named_ok (hs : State W c ρ σ) (hd : W.data t = some d) (he : DEv K ρ 
   have hl := (key_look he hp).2
   split at hk
   · rename_i f hf
-    split at hk
-    case isFalse => cases hk
-    rename_i e
     have hm := List.mem_of_find?_eq_some hf
     have e' := List.find?_some hf
     obtain ⟨q, t', k', ns'⟩ := f
     cases hk
-    simp at e' e; subst e' e
+    simp at e'; obtain ⟨rfl, rfl⟩ := e'
     exact hs.named _ _ _ _ hm _ _ hl hd
   · split at hk <;> cases hk
 

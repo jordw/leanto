@@ -59,12 +59,10 @@ theorem known_named {k y} (hk : c.known t d e = some (k, some y)) : ∃ p, (p, t
   obtain ⟨p, _, hk⟩ := hk
   split at hk
   · rename_i f hf
-    split at hk
-    case isFalse => cases hk
-    rename_i e
     have hm := List.mem_of_find?_eq_some hf
+    have e := List.find?_some hf
     obtain ⟨q, t', k', y'⟩ := f
-    cases hk; dsimp only at e; subst e
+    cases hk; simp at e; obtain ⟨rfl, rfl⟩ := e
     exact ⟨_, hm⟩
   · split at hk <;> cases hk
 
@@ -91,7 +89,7 @@ theorem operand_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ 
       | some d =>
         rw [hd] at h2; simp at h2
         cases hw with | mem hw ho =>
-        obtain ⟨⟨k1, fs1, hm, hf, _⟩, _⟩ := ty_mem ht hto hdo
+        obtain ⟨⟨k1, fs1, hm, hf, _⟩, _⟩ := ty_mem hs.noOpt ht hto hdo
         rw [hs.data] at hdo hd
         refine (on_does hr hs hl hw).imp fun v ⟨t', h3, h4⟩ => ?_
         rw [hto] at h3; cases h3
@@ -164,7 +162,7 @@ theorem mem_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
   rename_i o
   unfold exMem
   refine .of fun t ht => .of fun d hd => ?_
-  obtain ⟨k1, fs1, hm1, hf1, hk1⟩ := (ty_mem hu ht hd).1
+  obtain ⟨k1, fs1, hm1, hf1, hk1⟩ := (ty_mem hs.noOpt hu ht hd).1
   rw [hs.data] at hd
   have F := W.fine hs.ok hd
   rw [hs.field]
@@ -258,7 +256,7 @@ theorem idx_does (hr : Good W K M r) (hs : State W c ρ σ) (hl : ∀ y ∈ c.ta
   obtain ⟨t, ht, d, hd, hu⟩ := hu
   split at hu <;> try cases hu
   rename_i k fs hc
-  simp only [Option.map_eq_some_iff] at hu
+  simp only [Option.map_eq_some_iff, narrow_eq hs.noOpt] at hu
   obtain ⟨⟨f, _⟩, hf, rfl⟩ := hu
   rw [hs.data] at hd
   unfold exIdx
