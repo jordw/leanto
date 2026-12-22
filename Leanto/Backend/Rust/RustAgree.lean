@@ -3,7 +3,8 @@ import Leanto.Backend.Rust.RustFuel
 # Trees that differ in what doesn't matter
 
 A file has `&`, `*`, `clone`, `as_ref` and `to_owned` where rustc wants them. Values never change, so these give the value
-that they are written of. `agrees` checks that a tree is another one with them, and a tree that agrees gives the same.
+that they are written of. `agrees` checks that a tree is another one with them, and a tree that agrees gives the same. (An arm that is
+long has braces, too.)
 -/
 namespace Leanto.Backend.Rust.Model
 open Read
@@ -20,6 +21,10 @@ def patsAgree : List Pat → List Pat → Bool
   | [], [] => true
   | p :: ps, q :: qs => patAgrees p q && patsAgree ps qs
   | _, _ => false
+
+/-- What `let` says of a type matters for a literal alone. -/
+def tyAgrees (t u : List String) : Bool := decide (t = u) ||
+  t.isEmpty && !["u8", "u16", "u32", "u64", "Nat", "Int"].any fun n => decide (u = [n])
 
 mutual
 /-- `y` is `x`, with references and copies. -/
@@ -45,7 +50,10 @@ def agrees (x y : RE) : Bool :=
   | .ifE q b c => match x with | .ifE p a d => agrees p q && agreesB a b && agreesE d c | _ => false
   | .ifLet q e b c => match x with | .ifLet p f a d => patAgrees p q && agrees f e && agreesB a b && agreesE d c | _ => false
   | .matchE b bs => match x with | .matchE a as => agrees a b && agreesA as bs | _ => false
-  | .block b => match x with | .block a => agreesB a b | _ => false
+  | .block b => match x with
+    | .block a => agreesB a b
+    -- (`{ e }` is `e`)
+    | x => match b with | .mk [] (some e) => agrees x e | _ => false
   | .ret b => match x with | .ret a => agrees a b | _ => false
   | .cont => match x with | .cont => true | _ => false
 def agreesL (xs ys : List RE) : Bool :=
@@ -76,11 +84,19 @@ def agreesS (xs ys : List St) : Bool :=
   | y :: ys => match xs with | x :: xs => agrees1 x y && agreesS xs ys | [] => false
 def agrees1 (x y : St) : Bool :=
   match y with
-  | .letS y u f => match x with | .letS x t e => decide (x = y) && decide (t = u) && agreesO e f | _ => false
+  | .letS y u f => match x with | .letS x t e => decide (x = y) && (f.isNone || tyAgrees t u) && agreesO e f | _ => false
   | .letElse q f c => match x with | .letElse p e b => patAgrees p q && agrees e f && agreesB b c | _ => false
   | .assign y f => match x with | .assign x e => decide (x = y) && agrees e f | _ => false
   | .run f => match x with | .run e => agrees e f | _ => false
 end
+
+theorem ty_agrees {t u v} (h : tyAgrees t u = true) : typed t v = typed u v := by
+  simp only [tyAgrees, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, List.isEmpty_iff] at h
+  rcases h with rfl | ⟨rfl, h⟩
+  · rfl
+  · match u with
+    | [] | _ :: _ :: _ => cases v <;> rfl
+    | [u] => cases v <;> simp_all [typed, width]
 
 /-! ## Patterns -/
 
@@ -298,9 +314,20 @@ theorem eval_agrees (n : Nat) (x y : RE) (h : agrees x y = true) {ρ r} (hr : ev
     · rw [h1] at hr; cases hr
     · rw [h1] at hr; rw [h2]; exact Gives.map hr (eval_agrees n e f ha)
   | n + 1, .block b =>
-    cases x <;> simp only [agrees, Bool.false_eq_true] at h
-    rw [eval] at hr
-    exact (block_agrees n _ b h hr).succ fun _ => by rw [eval]
+    rw [agrees.eq_def] at h; dsimp only at h
+    split at h
+    · rw [eval] at hr
+      exact (block_agrees n _ b h hr).succ fun _ => by rw [eval]
+    · split at h
+      · rename_i e
+        obtain ⟨k, hk⟩ := eval_agrees (n + 1) x e h hr
+        refine ⟨k + 3, fun i hi => ?_⟩
+        obtain ⟨i, rfl⟩ : ∃ j, i = j + 3 := ⟨i - 3, by omega⟩
+        have hk := hk i (by omega); dsimp only at hk ⊢
+        have := (frame i).eval M ρ e
+        rw [hk] at this
+        rw [eval, block, stmts, hk, Option.map_some, leave_same this]
+      · cases h
   | n + 1, .ret b =>
     cases x <;> simp only [agrees, Bool.false_eq_true] at h
     rw [eval] at hr
@@ -349,7 +376,7 @@ theorem stmts_agree (n : Nat) (xs ys : List St) (e f : Option RE) (h : agreesS x
     simp only [agreesS, Bool.and_eq_true] at h
     obtain ⟨h, hs⟩ := h
     cases x <;> simp only [agrees1, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨⟨rfl, rfl⟩, h⟩ := h
+    obtain ⟨⟨rfl, ht⟩, h⟩ := h
     rename_i d
     cases g with
     | none =>
@@ -358,7 +385,8 @@ theorem stmts_agree (n : Nat) (xs ys : List St) (e f : Option RE) (h : agreesS x
       exact (stmts_agree n xs ys e f hs h' hr).succ fun _ => by rw [stmts]
     | some g =>
       cases d <;> simp only [agreesO, Bool.false_eq_true] at h
-      rw [stmts] at hr
+      simp only [Option.isNone_some, Bool.false_or] at ht
+      rw [stmts] at hr; simp only [ty_agrees ht] at hr
       exact (Gives.next hr (eval_agrees n _ g h) fun hr => Gives.bind hr .const (stmts_agree n xs ys e f hs h')).succ fun _ => by rw [stmts]
   | n + 1, x :: xs, .letElse q g c :: ys =>
     simp only [agreesS, Bool.and_eq_true] at h

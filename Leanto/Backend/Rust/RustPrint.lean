@@ -574,9 +574,17 @@ structure Fn' where
   /-- the variables that a loop starts with; none if the body is no loop -/
   loop : List String
 
+/-- The names that `p` declares are free again after it. -/
+def locally {α} (p : P α) : P α := do
+  let saved := (← get).temps
+  let a ← p
+  modify ({ · with temps := saved })
+  return a
+
 mutual
 /-- Some statements. `last`: what comes after them; `later`: the variables that it reads. -/
-partial def stmts (f : Fn') (c : Env) (last : Tail) (later : List String) : List JS → P B
+partial def stmts (f : Fn') (c : Env) (last : Tail) (later : List String) (b : List JS) : P B := locally (stmts' f c last later b)
+partial def stmts' (f : Fn') (c : Env) (last : Tail) (later : List String) : List JS → P B
   | [] => return block []
   | .const x t e :: rest => do
     let reads := live f.loop later rest
