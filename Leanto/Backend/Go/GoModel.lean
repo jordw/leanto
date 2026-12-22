@@ -202,10 +202,12 @@ def global (x : String) : Option Val :=
   if x = "true" then some (.bool true) else if x = "false" then some (.bool false) else if x = "nil" then some .nil else some (.data x [])
 /-- Whether `v` is of one of the types. -/
 def isOf (v : Val) (ts : List String) : Option Bool := match v with | .data t _ => some (ts.contains t) | _ => none
+/-- The type that a case is for. -/
+def labelOf : X → Option String | .id t => some t | _ => none
 /-- The case that a `switch` takes. -/
 def caseOf (v : Val) : List (List X × Option String × List S) → Option (List S) → Option (List S)
   | [], d => d
-  | (ls, _, b) :: cs, d => (isOf v (ls.filterMap fun | .id t => some t | _ => none)).bind fun is => if is then some b else caseOf v cs d
+  | (ls, _, b) :: cs, d => (isOf v (ls.filterMap labelOf)).bind fun is => if is then some b else caseOf v cs d
 
 /-! ## Running -/
 
