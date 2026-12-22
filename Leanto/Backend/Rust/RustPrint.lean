@@ -130,7 +130,7 @@ partial def vars : JE → List String
   | .num .. | .big .. | .str _ | .bool _ | .null => []
   | .ncmp _ a b | .and a b | .or a b => vars a ++ vars b
   | .obj _ es | .arr es | .call _ es | .prim _ es => es.flatMap vars
-  | .host f es => vars f ++ es.flatMap vars
+  | .host f _ es => vars f ++ es.flatMap vars
   | .spread e _ es => vars e ++ es.flatMap vars
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => vars e
   | .cond q a b => vars q ++ vars a ++ vars b
@@ -165,7 +165,7 @@ partial def eats (owns : List (String × List Bool)) (own : Bool) : JE → List 
   | .cond q a b => eats owns false q ++ eats owns own a ++ eats owns own b
   | .call f es => (es.zipIdx).flatMap fun (e, i) => eats owns (((owns.lookup f).getD [])[i]?.getD false) e
   | .prim o es => (es.zipIdx).flatMap fun (e, i) => eats owns ((opOwns o)[i]?.getD false) e
-  | .host _ es => es.flatMap (eats owns true)
+  | .host _ _ es => es.flatMap (eats owns true)
   | .ncmp _ a b | .and a b | .or a b => eats owns false a ++ eats owns false b
   -- a list is given away for what follows its first element
   | .mem e "tail" => eats owns true e
@@ -397,7 +397,7 @@ partial def expr (c : Env) (t : Ty) (e : JE) : P R := do
     let some g := c.go.fns.lookup f | throw s!"no function {f}"
     let own := (c.owns.lookup f).getD []
     return { s := call g (← args c ((ts.zip es).zipIdx.map fun ((t, e), i) => (t, e, own[i]?.getD false || copy c t))) }
-  | .host f es => do
+  | .host f _ es => do
     let ft ← c.type f
     let (ts, _) := ft.uncurry
     let fx ← expr c ft f

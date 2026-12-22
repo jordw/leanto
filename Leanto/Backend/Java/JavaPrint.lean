@@ -200,7 +200,7 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
-  | .host f es => do
+  | .host f _ es => do
     let ft ← Go.tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f

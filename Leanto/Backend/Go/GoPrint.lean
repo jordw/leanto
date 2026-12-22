@@ -130,7 +130,7 @@ partial def tyOf (c : Ctx) : JE → P Ty
     | [(_, fs)] => match fs[i]? with | some (_, t) => pure t | none => throw "pair"
     | _ => throw "not a pair"
   | .call f _ => match c.sigs.lookup f with | some (_, r) => pure r | none => throw s!"no function {f}"
-  | .host f _ => return (← tyOf c f).uncurry.2
+  | .host f _ _ => return (← tyOf c f).uncurry.2
   | .prim o es => do
     match o, es with
     | .natAdd, _ | .natSub, _ | .natMul, _ | .natDiv, _ | .natMod, _ | .intToNat, _ | .uToNat _, _ | .charToNat, _ | .arrSize, _ => pure .nat
@@ -490,7 +490,7 @@ partial def expr (c : Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
     return (s!"{g}({args as})", 7)
-  | .host f es => do
+  | .host f _ es => do
     let ft ← tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f

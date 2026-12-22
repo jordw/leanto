@@ -56,12 +56,16 @@ def negate (e : JE) (x : X) : X :=
   | .ncmp .le _ _, .bin _ a b | .prim .natLe [_, _], .bin _ a b | .prim .intLe [_, _], .bin _ a b => .bin ">" a b
   | _, x => .not x
 
-/-- What a function's code is written in: the names that the module's functions are given, where they aren't their own, and
-the function of rt.ts that checks what the host's function in a variable returns. -/
+/-- What a function's code is written in: the names that the module's functions are given, where they aren't their own. -/
 structure Cx where
   names : List (String × String) := []
-  checks : List (String × String) := []
 def Cx.name (C : Cx) (f : String) : String := (C.names.lookup f).getD f
+
+/-- The function of rt.ts that checks what a host's function returned, for each result type that can go wrong. -/
+def hostCheck : Ty → Option String
+  | .nat => some "hostNat" | .int => some "hostInt" | .str => some "hostStr" | .char => some "hostChar"
+  | .u 8 => some "hostU8" | .u 16 => some "hostU16" | .u 32 => some "hostU32" | .u 64 => some "hostU64"
+  | .data "Bool" => some "hostBool" | _ => none
 
 mutual
 def expr (C : Cx) (e : JE) : X :=
@@ -85,10 +89,10 @@ def expr (C : Cx) (e : JE) : X :=
   | .or a b => .bin "||" (expr C a) (expr C b)
   | .cond c a b => .cond (expr C c) (expr C a) (expr C b)
   | .call f es => .call (path (C.name f)) (exprs C es)
-  | .host f es =>
+  | .host f r es =>
     let call := X.call (expr C f) (exprs C es)
     match f with
-    | .var x => match C.checks.lookup x with
+    | .var _ => match hostCheck r with
       | some c => .call (.mem (.id "rt") c) [call]
       | none => call
     | _ => call

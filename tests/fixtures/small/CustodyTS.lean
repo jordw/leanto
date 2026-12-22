@@ -39,7 +39,7 @@ theorem ts_written : Written [] js ts ("rt" :: globals ++ ["share", "owes"]) whe
   plain := by decide
   hosts := nofun
   fns {f fn} hf := by
-    refine ⟨[], fun _ => none, [], ?_⟩
+    refine ⟨fun _ => none, [], ?_⟩
     have : (f, fn) ∈ js := by
       obtain ⟨a, b, h, _⟩ := List.lookup_eq_some_iff.1 hf; rw [h]; simp
     have hjs : js = [js[0]'(by decide), js[1]'(by decide)] := by rfl

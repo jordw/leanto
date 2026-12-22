@@ -415,7 +415,7 @@ partial def jexpr (ρ : Vars) (e : JE) : M Id := do
   | .cond q a b => do pick (← go q) (go a) (go b)
   | .call f es => do mk (.call f (← es.mapM go)) (((← read).sigs.lookup f).map (·.2))
   | .prim o es => do prim o (← es.mapM go) (match o with | .arrEmpty t => some (.arr t) | _ => none)
-  | .host f es => do let f ← go f; hostCall f (← es.mapM go)
+  | .host f _ es => do let f ← go f; hostCall f (← es.mapM go)
 
 mutual
 /-- `q` as a test, where what is after `&&` runs only if it has to. -/

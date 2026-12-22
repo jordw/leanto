@@ -250,7 +250,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       match tf with
       | .fn _ _ =>
         let r ← tf.apply ts
-        if r.isFn = false then some (.host jf js, r) else none
+        if r.isFn = false then some (.host jf r js, r) else none
       | _ => none
     | .let_ x a b => do
       let (j, t) ← ex C n σ a
@@ -303,7 +303,7 @@ mutual
 /-- How big an expression is, to decide whether to write it on one line. -/
 def size : JE → Nat
   | .obj _ es | .arr es | .call _ es | .prim _ es => 1 + sizes es
-  | .host f es => 1 + size f + sizes es
+  | .host f _ es => 1 + size f + sizes es
   | .spread e _ es => 1 + size e + sizes es
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => 1 + size e
   | .and a b | .or a b | .ncmp _ a b => 1 + size a + size b
@@ -329,7 +329,7 @@ def mentions (p : String) : Nat → JE → Bool
     | .var x => p == x
     | .big _ _ | .str _ | .bool _ | .null | .num _ _ => false
     | .obj _ es | .arr es | .call _ es | .prim _ es => es.any (mentions p n)
-    | .host f es => mentions p n f || es.any (mentions p n)
+    | .host f _ es => mentions p n f || es.any (mentions p n)
     | .spread e _ es => mentions p n e || es.any (mentions p n)
     | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => mentions p n e
     | .and a b | .or a b | .ncmp _ a b => mentions p n a || mentions p n b

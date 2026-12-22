@@ -186,11 +186,6 @@ converts. The conversions are printed runtime code, not part of the
 proved core (see "What is trusted" in the guide). -/
 
 
-/-- The runtime function that checks what a host function returned, for each result type that can go wrong. -/
-def hostCheckB : Ty → Option String
-  | .nat => some "hostNat" | .int => some "hostInt" | .str => some "hostStr" | .char => some "hostChar"
-  | .u w => some s!"hostU{w}" | .data "Bool" => some "hostBool" | _ => none
-
 def shortOfB (l : String) : String :=
   let n := (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
   if reservedTypeNames.contains n then n ++ "_" else n
@@ -538,8 +533,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Lo
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let checks := Γ.filterMap fun (x, t) => if t.isFn then (hostCheckB t.uncurry.2).map (x, ·) else none
-    let g := funcOf ⟨coreRenamesB, checks⟩ several Γ f.name fn
+    let g := funcOf ⟨coreRenamesB⟩ several Γ f.name fn
     let g := { g with body := S.clearL g.body }
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then

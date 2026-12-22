@@ -196,7 +196,7 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P (String × Nat) := do
     let some g := c.fns.lookup f | throw s!"no function {f}"
     let as ← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1
     return (if as.isEmpty then g ++ "()" else call g as, 12)
-  | .host f es => do
+  | .host f _ es => do
     let ft ← Go.tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
@@ -442,7 +442,7 @@ mutual
 /-- The functions that an expression, or a statement, calls. -/
 partial def calledE : JE → List String
   | .call f es => f :: es.flatMap calledE
-  | .host f es => calledE f ++ es.flatMap calledE
+  | .host f _ es => calledE f ++ es.flatMap calledE
   | .obj _ es | .arr es | .prim _ es => es.flatMap calledE
   | .spread e _ es => calledE e ++ es.flatMap calledE
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => calledE e

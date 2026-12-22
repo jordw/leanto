@@ -154,7 +154,7 @@ partial def expr (c : Go.Ctx) (t : Ty) (e : JE) : P Text := do
     let some (ts, _) := c.sigs.lookup f | throw s!"no function {f}"
     let some g := c.fns.lookup f | throw s!"no function {f}"
     return (call g (← (ts.zip es).mapM fun (t, e) => return (← expr c t e).1), 12)
-  | .host f es => do
+  | .host f _ es => do
     let ft ← Go.tyOf c f
     let (ts, _) := ft.uncurry
     let fs ← expr c ft f
@@ -276,7 +276,7 @@ partial def rootOf : JE → Option String
 def kids : JE → List JE
   | .ncmp _ a b | .and a b | .or a b => [a, b]
   | .obj _ es | .arr es | .call _ es | .prim _ es => es
-  | .host f es => f :: es
+  | .host f _ es => f :: es
   | .spread e _ es => e :: es
   | .mem e _ | .idx e _ | .isNull e | .eqs e _ | .not e => [e]
   | .cond c a b => [c, a, b]
@@ -303,7 +303,7 @@ partial def renameE (k n : String) (e : JE) : JE :=
   | .or a b => .or (r a) (r b)
   | .cond q a b => .cond (r q) (r a) (r b)
   | .call f es => .call f (es.map r)
-  | .host f es => .host (r f) (es.map r)
+  | .host f t es => .host (r f) t (es.map r)
   | .prim o es => .prim o (es.map r)
   | e => e
 

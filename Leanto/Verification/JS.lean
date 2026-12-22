@@ -132,8 +132,8 @@ inductive JE where
   | call (f : String) (es : List JE)
   /-- an operation: an operator or a function of rt.ts -/
   | prim (o : Op) (es : List JE)
-  /-- a call of a function the host passed in -/
-  | host (f : JE) (es : List JE)
+  /-- a call of a function the host passed in, which returns an `r` -/
+  | host (f : JE) (r : Ty) (es : List JE)
   deriving Inhabited
 
 inductive JS where
@@ -294,7 +294,8 @@ inductive JEv [Lang] [JHost] (P : JProg) : JEnv → JE → J → Prop where
   | callLoop {ρ f es ws fn w} : JEvs P ρ es ws → P.lookup f = some fn → fn.params.length = ws.length → fn.loop = true →
       Loop P (fn.params.zip ws) fn.body w → JEv P ρ (.call f es) w
   | prim {ρ o es ws w} : JEvs P ρ es ws → Lang.op o ws = some w → JEv P ρ (.prim o es) w
-  | host {ρ f es k τ ws w} : JEv P ρ f (.fn k τ) → JEvs P ρ es ws → JHost.host k τ ws = some w → JEv P ρ (.host f es) w
+  /-- What the host returns is how the language holds some value of its type. -/
+  | host {ρ f r es k τ ws w D v} : JEv P ρ f (.fn k τ) → JEvs P ρ es ws → JHost.host k τ ws = some w → Rep D r v w → JEv P ρ (.host f r es) w
 inductive JEvs [Lang] [JHost] (P : JProg) : JEnv → List JE → List J → Prop where
   | nil {ρ} : JEvs P ρ [] []
   | cons {ρ e es w ws} : JEv P ρ e w → JEvs P ρ es ws → JEvs P ρ (e :: es) (w :: ws)

@@ -739,7 +739,7 @@ theorem main [Oracle] (hT : C.TypesOK) (hD : WF C.D) (hh : HostOK C.D) (hP : Pro
           cases hrf with | fn hk =>
           obtain ⟨w, hw, hrw⟩ := hh k ts _ vs ws v (by rw [hk]; exact h3) hr hrs hx
           rw [hk] at hw
-          exact ⟨w, fun ρ' ha => .host (hwf ρ' ha) (hws ρ' ha) hw, hrw⟩
+          exact ⟨w, fun ρ' ha => .host (hwf ρ' ha) (hws ρ' ha) hw hrw, hrw⟩
         · cases h
       | _ => simp at h
   | nil =>
