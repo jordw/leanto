@@ -2,6 +2,7 @@ import Lean
 import Leanto.Attr
 import Leanto.Core.Strings
 import Leanto.Core.Kernel
+import Leanto.Core.Names
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
@@ -1383,6 +1384,8 @@ structure PCtx where
   /-- the parameters that hold a function the host passed in: the parameter, its number, and that the oracle
   agrees with it there -/
   cb : List (Expr × Expr × Expr) := []
+  /-- that a call finds each function in the program, proved once for all its calls -/
+  found : Std.HashMap String Expr := {}
 
 def tBind : Expr := mkApp2 (mkConst ``Prod [0, 0]) tStr (mkConst ``V)
 def envCons (x : String) (v ρ : Expr) : Expr :=
@@ -1432,6 +1435,10 @@ def cbsOf (c : PCtx) (xs extra : Array Expr) : MetaM PCtx := do
   return { c with cb }
 
 def rflOf (α a : Expr) : Expr := mkApp2 (mkConst ``Eq.refl [1]) α a
+/-- That the program has `f`. -/
+def found (c : PCtx) (f : String) : MetaM Expr := do
+  let some h := c.found[f]? | throwError "no theorem that finds {f}"
+  return h
 def natRfl (n : Nat) : Expr := rflOf (mkConst ``Nat) (mkRawNatLit n)
 
 /-- `Ev.case`, taken at constructor `t` with field values `vs`. -/
@@ -1571,8 +1578,7 @@ partial def prove (c : PCtx) (ρ : Expr) (t : E) (e : Expr) : MetaM Expr := do
     let (hs, vs) ← proves c ρ ts xs
     let body ← proofOf c fn xs
     return mkAppN (mkConst ``Ev.call) #[c.o, c.P, ρ, mkStrLit g, mkL (mkConst ``E) (ts.map qE), vs, qNames fn.params,
-      qE fn.code, ve, hs, rflOf (mkApp (mkConst ``Option [0]) tArm)
-        (mkApp2 (mkConst ``Option.some [0]) tArm (qArm fn.params (qE fn.code))), natRfl xs.length, body]
+      qE fn.code, ve, hs, (← found c g), natRfl xs.length, body]
   | _, _ =>
     let tt := match t with | .var x => s!"var {x}" | .lit _ => "lit" | .let_ .. => "let" | .con .. => "con" | .field .. => "field" | .call f _ => s!"call {f}" | .prim .. => "prim" | .case .. => "case" | .host .. => "host"
     let vt := match v with | .nat _ => "nat" | .str _ => "str" | .int _ => "int" | .let_ .. => "let" | .ctor .. => "ctor" | .prim .. => "prim" | .ite .. => "ite" | .dite .. => "dite" | .cases .. => "cases" | .proj .. => "proj" | .call f _ => s!"call {f}" | .host .. => "host"
@@ -1857,6 +1863,25 @@ def translateAll (fs : List Name) (forms : Bool := true) : MetaM St := do
 
 def translate (f : Name) : MetaM St := translateAll [f]
 
+/-- Adds the theorem `n`: the names of `P`, a constant that is a list of pairs with these names, differ. -/
+def addNames (n : Name) (α P : Expr) (names : List String) : MetaM Unit := do
+  let tP := mkApp2 (mkConst ``Prod [0, 0]) tStr α
+  let l := mkApp4 (mkConst ``List.map [0, 0]) tP tStr (.lam `p tP (mkApp3 (mkConst ``Prod.fst [0, 0]) tStr α (.bvar 0)) .default) P
+  let hn := rflOf (mkApp (mkConst ``List [0]) tStr) l
+  let hd := rflOf (mkConst ``Bool) (mkConst ``Bool.true)
+  withOptions (Elab.async.set · false) do
+    Kernel.addThm { name := n, levelParams := [], type := mkApp2 (mkConst ``List.Nodup [0]) tStr l
+                    value := mkApp4 (mkConst ``Names.nodup_of) l (toExpr (names.map (·.toList))) hn hd }
+
+/-- `P.lookup f = some a`: `(f, a)` is at `i`, and the names of `P` differ (`names`, by `addNames`). -/
+def lookupAt (names : Name) (α P : Expr) (i : Nat) (f : String) (a : Expr) : Expr :=
+  let tP := mkApp2 (mkConst ``Prod [0, 0]) tStr α
+  mkAppN (mkConst ``Names.lookup_at) #[α, P, mkConst names, mkRawNatLit i, mkStrLit f, a,
+    rflOf (mkApp (mkConst ``Option [0]) tP) (mkApp2 (mkConst ``Option.some [0]) tP (mkApp4 (mkConst ``Prod.mk [0, 0]) tStr α (mkStrLit f) a))]
+
+/-- The theorem that `P.lookup` finds the program's `i`th function (`proveAll` adds it). -/
+def foundName (base : Name) (i : Nat) : Name := .num (base ++ `found) i
+
 /-- The program as a constant, and each function's theorem. -/
 def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
   let prog := mkL (mkApp2 (mkConst ``Prod [0, 0]) tStr tArm) <| st.fns.toList.map fun fn =>
@@ -1865,7 +1890,18 @@ def proveAll (base : Name) (st : St) (log : Bool) : MetaM Unit := do
                          hints := .abbrev, safety := .safe }
   -- every theorem is stated for any oracle: `o` is a variable that each one is abstracted over
   withLocalDeclD `o (mkConst ``Oracle) fun o => do
-  let mut c : PCtx := { o, P := mkConst (base ++ `prog), fns := st.fns, thms := {} }
+  let P := mkConst (base ++ `prog)
+  let mut found := {}
+  let t0 ← IO.monoMsNow
+  let names := Name.num (base ++ `names) 0
+  addNames names tArm P (st.fns.toList.map (·.name))
+  for fn in st.fns, i in [0:st.fns.size] do
+    let value := lookupAt names tArm P i fn.name (qArm fn.params (qE fn.code))
+    withOptions (Elab.async.set · false) do
+      Kernel.addThm { name := foundName base i, levelParams := [], type := ← inferType value, value }
+    found := found.insert fn.name (mkConst (foundName base i))
+  smallLog s!"found {st.fns.size} functions in {(← IO.monoMsNow) - t0} ms"
+  let mut c : PCtx := { o, P, fns := st.fns, thms := {}, found }
   let mut joint : Std.HashMap String (Name × List Fn × List Expr) := {}
   -- those that call each other wait for the last of them
   let order := st.fns.toList.flatMap fun fn =>

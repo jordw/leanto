@@ -1,4 +1,5 @@
 import Leanto.Verification.JS
+import Leanto.Core.Names
 /-!
 # Core to JavaScript
 
@@ -220,7 +221,7 @@ def ex (C : Cfg) : Nat → Sub → E → Option (JE × Ty)
       let τ ← opTy C.D o ts
       some (mkPrim o js, τ)
     | .call f es => do
-      let (ps, r) ← C.S.lookup f
+      let (ps, r) ← Names.look f C.S
       let (js, ts) ← exs C n σ es
       if ts = ps then some (.call f js, r) else none
     | .host f es => do
@@ -272,7 +273,7 @@ def fin (k : K) (e : JE) : JS := match k with | .ret _ => .ret e | .asg x => .se
 
 /-- A name not in `u`, from `x`. -/
 def fresh (u : List String) (x : String) : String :=
-  if u.contains x then ((List.range 1000).map fun i => x ++ Nat.repr (i + 2)).find? (!u.contains ·) |>.getD x else x
+  if Names.has u x then ((List.range 1000).map fun i => x ++ Nat.repr (i + 2)).find? (!Names.has u ·) |>.getD x else x
 
 mutual
 /-- How big an expression is, to decide whether to write it on one line. -/
@@ -319,7 +320,7 @@ def assigns (T : List (String × Ty)) (u : List String) (late : List (String × 
     if isVar p e then assigns T u late r
     else if r.any fun q => mentions p 100 q.2 then
       let t := fresh u (p ++ "_")
-      if u.contains t then none else (assigns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
+      if Names.has u t then none else (assigns T (t :: u) (late ++ [(p, t)]) r).map (.const t ((T.lookup p).getD .nat) e :: ·)
     else (assigns T u late r).map (.set p e :: ·)
 
 /-- The value of `a`, as `r` writes it, for `body`: named unless it is a path. -/
@@ -331,12 +332,12 @@ def bindC (u : List String) (x : String) (r : Option (JE × Ty))
     if j.isPath then body u j t
     else
       let y := fresh u x
-      if u.contains y then none else do
+      if Names.has u y then none else do
         let (ss, t') ← body (y :: u) (.var y) t
         some (.const y t j :: ss, t')
   | none =>
     let y := fresh u x
-    if u.contains y then none else do
+    if Names.has u y then none else do
       let (s, t) ← blk (y :: u) y
       let (ss, t') ← body (y :: u) (.var y) t
       some (.decl y t :: .block s :: ss, t')
@@ -390,7 +391,7 @@ def st (C : Cfg) : Nat → K → List String → Sub → E → Option (List JS �
       match k with
       | .ret (some (g, ps)) =>
         if f = g then do
-          let (pts, r) ← C.S.lookup f
+          let (pts, r) ← Names.look f C.S
           let (js, ts) ← exs C n σ es
           if ts = pts ∧ js.length = ps.length then (assigns (ps.zip pts) u [] (ps.zip js)).map (·, r) else none
         else plain
@@ -430,7 +431,7 @@ def okShape (D : Types) (d : TyDef) : Bool :=
 
 /-- A function: its parameters, each with the JavaScript name it gets, and its code. -/
 def fnJS (C : Cfg) (fuel : Nat) (names : List String) (f : String) (ps : List String) (e : E) : Option JFn := do
-  let (ts, r) ← C.S.lookup f
+  let (ts, r) ← Names.look f C.S
   let loop := tailOf f fuel e
   let σ : Sub := ps.zip ((ps.map JE.var).zip ts)
   if ps.length = ts.length ∧ ps.Nodup then

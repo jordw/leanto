@@ -249,7 +249,7 @@ theorem assigns_ok {JP ps Ts} {T : String → J} : ∀ (r : List (String × JE))
           simp only [Option.map_eq_some_iff] at h
           obtain ⟨ss', h, rfl⟩ := h
           generalize fresh u (p ++ "_") = t at *
-          have ht : t ∉ u := by simpa using hfr
+          have ht : t ∉ u := by simpa [Names.has_eq] using hfr
           have htp : t ∉ ps := fun h => ht (hu h)
           obtain ⟨ρ', a, b, c, d⟩ := ih (t :: u) (late ++ [(p, t)]) ((t, T p) :: ρ) ss' h (hf.push htp)
             (fun _ hx => List.mem_cons_of_mem _ (hu hx)) hn.2
