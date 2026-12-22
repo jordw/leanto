@@ -49,34 +49,35 @@ step_limit() {
   echo "$max"
 }
 side_by_side() {
-  local max places out n=0 i what cmd bad="" place
-  max="$(step_limit)"; places="$S/step-places"; mkdir -p "$places"
-  out="$(mktemp -d "$S/steps.XXXXXX")"
-  while IFS='|' read -r what cmd; do
-    [ -n "$cmd" ] || continue
-    n=$((n + 1)); what="${what% }"; echo "$what" > "$out/$n.what"
-    place=""
-    while [ -z "$place" ]; do
-      for i in $(seq "$max"); do
-        exec 9> "$places/$i"
-        if flock -n 9; then place=$i; break; fi
+  local sbs_max sbs_places sbs_dir sbs_n=0 sbs_i sbs_what sbs_cmd sbs_bad="" sbs_place
+  sbs_max="$(step_limit)"; sbs_places="$S/step-places"; mkdir -p "$sbs_places"
+  # (not `out`: a caller may export that name to its steps)
+  sbs_dir="$(mktemp -d "$S/steps.XXXXXX")"
+  while IFS='|' read -r sbs_what sbs_cmd; do
+    [ -n "$sbs_cmd" ] || continue
+    sbs_n=$((sbs_n + 1)); sbs_what="${sbs_what% }"; echo "$sbs_what" > "$sbs_dir/$sbs_n.what"
+    sbs_place=""
+    while [ -z "$sbs_place" ]; do
+      for sbs_i in $(seq "$sbs_max"); do
+        exec 9> "$sbs_places/$sbs_i"
+        if flock -n 9; then sbs_place=$sbs_i; break; fi
       done
-      [ -n "$place" ] || sleep 0.2
+      [ -n "$sbs_place" ] || sleep 0.2
     done
     ( t=$SECONDS st=0
-      bash -c "$cmd" > "$out/$n.log" 2>&1 < /dev/null || st=$?
+      bash -c "$sbs_cmd" > "$sbs_dir/$sbs_n.log" 2>&1 < /dev/null || st=$?
       if [ $st = 0 ]; then
-        { step "$what: passed in $((SECONDS - t))s"; cat "$out/$n.log"; } > "$out/$n.out"; cat "$out/$n.out"
+        { step "$sbs_what: passed in $((SECONDS - t))s"; cat "$sbs_dir/$sbs_n.log"; } > "$sbs_dir/$sbs_n.out"; cat "$sbs_dir/$sbs_n.out"
       fi
-      echo $st > "$out/$n.status" ) &
+      echo $st > "$sbs_dir/$sbs_n.status" ) &
     exec 9>&-
   done
   wait
-  for i in $(seq "$n"); do
-    [ "$(cat "$out/$i.status" 2>/dev/null)" = 0 ] || bad="$bad $i"
+  for sbs_i in $(seq "$sbs_n"); do
+    [ "$(cat "$sbs_dir/$sbs_i.status" 2>/dev/null)" = 0 ] || sbs_bad="$sbs_bad $sbs_i"
   done
-  for i in $bad; do step "$(cat "$out/$i.what"): FAILED, exit $(cat "$out/$i.status" 2>/dev/null)"; cat "$out/$i.log"; done
-  [ -z "$bad" ]
+  for sbs_i in $sbs_bad; do step "$(cat "$sbs_dir/$sbs_i.what"): FAILED, exit $(cat "$sbs_dir/$sbs_i.status" 2>/dev/null)"; cat "$sbs_dir/$sbs_i.log"; done
+  [ -z "$sbs_bad" ]
 }
 # does this run include lane $1?
 has_lane() { case ",${LEANTO_LANES:-}," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
