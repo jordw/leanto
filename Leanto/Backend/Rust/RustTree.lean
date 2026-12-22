@@ -247,14 +247,17 @@ def exNum (t : Ty) (wide : Bool) (e : JE) : Option RE := match e with
     let t ← ty c e
     let x ← r c t e
     if wide then match t with | .char => some (.cast x "u64") | .u w => if w ≤ 64 then some (.cast x "u64") else none | _ => none else some x
-def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option RE := do
+def isNum : JE → Bool | .num .. => true | _ => false
+/-- Whether two numbers, the first of a known type `t`, are compared as `u64`s. -/
+def wideOf (t : Ty) (a b : JE) : Bool :=
   let bad : JE → Bool | .num n _ => !decide n.isValidChar | _ => false
+  match tyN c a, tyN c b with
+  | some ta, some tb => ta != tb || ta == .char && (bad a || bad b)
+  | _, _ => t == .char && (bad a || bad b)
+def exCmp (o : Cmp) (no : Bool) (a b : JE) : Option RE := do
   let t ← tyN c a <|> tyN c b
-  if (a matches .num ..) && (b matches .num ..) then none else
-  let wide := match tyN c a, tyN c b with
-    | some ta, some tb => ta != tb || ta == .char && (bad a || bad b)
-    | _, _ => t == .char && (bad a || bad b)
-  some (.bin (sign o no) (← exNum r c t wide a) (← exNum r c t wide b))
+  if isNum a && isNum b then none else
+  some (.bin (sign o no) (← exNum r c t (wideOf c t a b) a) (← exNum r c t (wideOf c t a b) b))
 def exNull (e : JE) (no : Bool) : Option RE := do
   let t ← ty c e
   let d ← c.data t
