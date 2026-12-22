@@ -22,7 +22,7 @@ partial def ofX (e : X) : E :=
   | .arr es => .arr (es.map ofX) | .dots e => .dots (ofX e)
   | .mem e f => .mem (ofX e) f | .idx e i => .idx (ofX e) (ofX i)
   | .call f es => .call (ofX f) (es.map ofX)
-  | .neg e => .un "-" (ofX e) | .not e => .un "!" (ofX e)
+  | .neg e => .un "-" (ofX e) | .not e => .un "!" (ofX e) | .typeof e => .un "typeof" (ofX e)
   | .bin o a b => .bin (if o == "===" then "==" else if o == "!==" then "!=" else o) (ofX a) (ofX b)
   | .cond c a b => .cond (ofX c) (ofX a) (ofX b)
   -- (on each branch, so that a name given one of two values is still run as a test)
@@ -68,6 +68,7 @@ partial def ofS (s : S) : Except String St :=
       let b ← if b.getLast? == some .brk then pure b.dropLast else if ends b then pure b else throw "a case that goes on to the next"
       return (ns.map .str, none, ← ofB b)
     return .switch (ofX k) cs (some (← ofB d))
+  | .letE .. | .whileS .. | .push .. | .setAt .. => throw "a statement that only rt.ts has"
 /-- A block's names are there from its start, but can't be used before they have a value. -/
 partial def ofB (b : List S) : Except String (List St) := do
   let b ← b.mapM ofS

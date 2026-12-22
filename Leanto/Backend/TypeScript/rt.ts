@@ -38,12 +38,12 @@ export function uSub8(a: number, b: number): number { return (a - b) & 0xff; }
 export function uSub16(a: number, b: number): number { return (a - b) & 0xffff; }
 export function uSub32(a: number, b: number): number { return (a - b) >>> 0; }
 export function uSub64(a: bigint, b: bigint): bigint { return BigInt.asUintN(64, a - b); }
-export function uMul8(a: number, b: number): number { return (a * b) & 0xff; }
+export function uMul8(a: number, b: number): number { return Math.imul(a, b) & 0xff; }
 export function uMul16(a: number, b: number): number { return Math.imul(a, b) & 0xffff; }
 export function uMul32(a: number, b: number): number { return Math.imul(a, b) >>> 0; }
 export function uMul64(a: bigint, b: bigint): bigint { return BigInt.asUintN(64, a * b); }
-export function uXor8(a: number, b: number): number { return a ^ b; }
-export function uXor16(a: number, b: number): number { return a ^ b; }
+export function uXor8(a: number, b: number): number { return (a ^ b) >>> 0; }
+export function uXor16(a: number, b: number): number { return (a ^ b) >>> 0; }
 export function uXor32(a: number, b: number): number { return (a ^ b) >>> 0; }
 export function uXor64(a: bigint, b: bigint): bigint { return a ^ b; }
 export function uShr8(a: number, b: number): number { return a >>> (b & 7); }
@@ -59,20 +59,27 @@ export function strLt(a: string, b: string): boolean {
     const x = a.codePointAt(i)!;
     const y = b.codePointAt(j)!;
     if (x !== y) return x < y;
-    i += x > 0xffff ? 2 : 1;
-    j += y > 0xffff ? 2 : 1;
+    i = i + (x > 0xffff ? 2 : 1);
+    j = j + (y > 0xffff ? 2 : 1);
   }
   return i >= a.length && j < b.length;
 }
 export function strChars(s: string): List<number> {
   let r: List<number> = null;
   const cs = Array.from(s);
-  for (let i = cs.length - 1; i >= 0; i--) r = { head: cs[i]!.codePointAt(0)!, tail: r };
+  let i = cs.length;
+  while (i > 0) {
+    i = i - 1;
+    r = { head: cs[i]!.codePointAt(0)!, tail: r };
+  }
   return r;
 }
 export function strOfChars(cs: List<number>): string {
   let r = "";
-  for (let l = cs; l !== null; l = l.tail) r += String.fromCodePoint(l.head);
+  while (cs !== null) {
+    r = r + String.fromCodePoint(cs.head);
+    cs = cs.tail;
+  }
   return r;
 }
 /** Not a character: the character 0. */
@@ -88,17 +95,27 @@ export function arrSet<A>(xs: readonly A[], i: bigint, x: A): readonly A[] {
 
 export function arrOfList<A>(l: List<A>): readonly A[] {
   const r: A[] = [];
-  for (; l !== null; l = l.tail) r.push(l.head);
+  while (l !== null) {
+    r.push(l.head);
+    l = l.tail;
+  }
   return r;
 }
 /** `xs` backwards, then `ys`. */
 export function listRevAppend<A>(xs: List<A>, ys: List<A>): List<A> {
-  for (; xs !== null; xs = xs.tail) ys = { head: xs.head, tail: ys };
+  while (xs !== null) {
+    ys = { head: xs.head, tail: ys };
+    xs = xs.tail;
+  }
   return ys;
 }
 export function arrToList<A>(xs: readonly A[]): List<A> {
   let r: List<A> = null;
-  for (let i = xs.length - 1; i >= 0; i--) r = { head: xs[i]!, tail: r };
+  let i = xs.length;
+  while (i > 0) {
+    i = i - 1;
+    r = { head: xs[i]!, tail: r };
+  }
   return r;
 }
 
@@ -113,12 +130,19 @@ export interface Set<A> { readonly tree: Map<A, boolean> }
 wrappers around exported functions whose signatures mention `List`. */
 export function listOfArray<A, B>(xs: readonly A[], f: (a: A) => B): List<B> {
   let out: List<B> = null;
-  for (let i = xs.length - 1; i >= 0; i--) out = { head: f(xs[i]!), tail: out };
+  let i = xs.length;
+  while (i > 0) {
+    i = i - 1;
+    out = { head: f(xs[i]!), tail: out };
+  }
   return out;
 }
 export function arrayOfList<A, B>(xs: List<A>, f: (a: A) => B): B[] {
   const out: B[] = [];
-  for (let l = xs; l !== null; l = l.tail) out.push(f(l.head));
+  while (xs !== null) {
+    out.push(f(xs.head));
+    xs = xs.tail;
+  }
   return out;
 }
 
@@ -131,21 +155,21 @@ export function hostInt(v: bigint): bigint { return typeof v === "bigint" ? v : 
 export function hostBool(v: boolean): boolean { return typeof v === "boolean" ? v : hostFail("a boolean", v); }
 export function hostStr(v: string): string {
   if (typeof v !== "string") return hostFail("a string", v);
-  for (let i = 0; i < v.length; i++) {
-    const c = v.charCodeAt(i);
-    if (c < 0xd800 || c > 0xdfff) continue;
-    if (c > 0xdbff || i + 1 >= v.length || (v.charCodeAt(i + 1) & 0xfc00) !== 0xdc00) return hostFail("a string without half surrogate pairs", v);
-    i++;
+  let i = 0;
+  while (i < v.length) {
+    const c = v.codePointAt(i)!;
+    if (c >= 0xd800 && c <= 0xdfff) return hostFail("a string without half surrogate pairs", v);
+    i = i + (c > 0xffff ? 2 : 1);
   }
   return v;
 }
 export function hostChar(v: number): number {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 0x10ffff && (v < 0xd800 || v > 0xdfff) ? v : hostFail("a character's number", v);
 }
-function hostU(bits: number, v: unknown): void {
-  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 2 ** bits - 1) hostFail(`a number of ${bits} bits, not negative`, v);
+function hostU(max: number, v: number): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max ? v : hostFail("a number from 0 to " + String(max), v);
 }
-export function hostU8(v: number): number { hostU(8, v); return v; }
-export function hostU16(v: number): number { hostU(16, v); return v; }
-export function hostU32(v: number): number { hostU(32, v); return v; }
-export function hostU64(v: bigint): bigint { return typeof v === "bigint" && v >= 0n && v < 2n ** 64n ? v : hostFail("a bigint of 64 bits, not negative", v); }
+export function hostU8(v: number): number { return hostU(0xff, v); }
+export function hostU16(v: number): number { return hostU(0xffff, v); }
+export function hostU32(v: number): number { return hostU(0xffffffff, v); }
+export function hostU64(v: bigint): bigint { return typeof v === "bigint" && v >= 0n && v < 0x10000000000000000n ? v : hostFail("a bigint of 64 bits, not negative", v); }

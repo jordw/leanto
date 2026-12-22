@@ -253,6 +253,24 @@ theorem first_ok [LangOK] {D : Types} {l : String} {d : TyDef} {t : Nat} {c : St
     rw [show decide (c = c0) = (t == 0) by rw [Bool.eq_iff_iff]; simp [hinj]] at this
     exact this
 
+theorem changed_sub {l x : String} : ∀ {i0 es ns js}, ((changed l x i0 es ns js).map (·.1)).Sublist ns := by
+  intro i0 es ns
+  induction ns generalizing i0 es with
+  | nil => intro js; cases es <;> simp [changed]
+  | cons n ns ih =>
+    intro js
+    cases es with
+    | nil => simp [changed]
+    | cons e es => cases js with
+      | nil => simp [changed]
+      | cons j js => simp only [changed]; split
+                     · exact .cons _ ih
+                     · exact .cons_cons _ ih
+theorem has_changed {l x : String} {ns os i0 es js} (hn : ns.Nodup) (h : ns.length = os.length) :
+    Has (ns.zip os) ((changed l x i0 es ns js).map (·.1)) := by
+  have e : (ns.zip os).map (·.1) = ns := List.map_fst_zip (by omega)
+  exact ⟨by rw [e]; exact hn, changed_sub.nodup hn, fun f hf => by rw [e]; exact changed_sub.subset hf⟩
+
 /-- What `copyOf` writes: the other value with the changed fields is the whole value. -/
 theorem override_ok {l x : String} {ns : List String} {os ws : List J} {es : List E} {js : List JE} (hn : ns.Nodup)
     (h1 : ns.length = os.length) (h2 : ns.length = ws.length) (h3 : ns.length = es.length) (h4 : ns.length = js.length) :

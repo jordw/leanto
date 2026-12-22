@@ -106,36 +106,36 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
       obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
       exact bin_u (f := fun a b => (a + b) % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ e _ _ => by subst e; simp [jop])
+        (fun _ _ => rfl) (fun _ _ e _ _ => by simp [jop, e]) (fun _ _ e _ _ => by subst e; simp [jop])
     · cases h
   · -- uSub
     split at h
     · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
       obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
       exact bin_u (f := fun a b => (2 ^ _ - b + a) % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ _ hb => by simp only [jop, sub_mod hb, Int.toNat_natCast])
-        (fun _ _ e _ hb => by subst e; simp only [jop, sub_mod hb])
+        (fun _ _ => rfl) (fun _ _ e _ hb => by simp only [jop, e, ite_false, sub_mod hb, Int.toNat_natCast])
+        (fun _ _ e _ hb => by subst e; simp only [jop, ite_true, sub_mod hb])
     · cases h
   · -- uMul
     split at h
     · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
       obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
       exact bin_u (f := fun a b => a * b % 2 ^ _) hw h1 h2 hv (fun _ _ _ _ => Nat.mod_lt _ (Nat.two_pow_pos _))
-        (fun _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ e _ _ => by subst e; simp [jop])
+        (fun _ _ => rfl) (fun _ _ e _ _ => by simp [jop, e]) (fun _ _ e _ _ => by subst e; simp [jop])
     · cases h
   · -- uXor
     split at h
     · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
       obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
       exact bin_u (f := fun a b => a ^^^ b) hw h1 h2 hv (fun _ _ => Nat.xor_lt_two_pow)
-        (fun _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
+        (fun _ _ => rfl) (fun _ _ e _ _ => by simp [jop, e]) (fun _ _ e _ _ => by simp [jop, e])
     · cases h
   · -- uShr
     split at h
     · rename_i hw; cases h; obtain ⟨hw, rfl, rfl⟩ := hw
       obtain ⟨_, _, _, _, rfl, rfl, h1, h2⟩ := repL2 hr
       exact bin_u (f := fun a b => a >>> (b % _)) hw h1 h2 hv (fun _ _ h _ => shr_lt _ h)
-        (fun _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
+        (fun _ _ => rfl) (fun _ _ e _ _ => by simp [jop, e]) (fun _ _ e _ _ => by simp [jop, e])
     · cases h
   iterate 3
     · cases h
@@ -177,7 +177,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
     obtain ⟨a, rfl, rfl⟩ := rep_nat_js h1
     simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, by simpa using .str⟩
+    exact ⟨_, by simp only [jop, Int.natCast_nonneg, ite_true]; rfl, by simpa using .str⟩
   · -- charToNat
     cases h
     obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
@@ -189,7 +189,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     obtain ⟨_, _, rfl, rfl, h1⟩ := repL1 hr
     obtain ⟨a, rfl, rfl⟩ := rep_nat_js h1
     simp only [Op.run, Option.some.injEq] at hv; subst hv
-    refine ⟨_, rfl, ?_⟩
+    refine ⟨_, by simp only [jop, Int.natCast_nonneg, ite_true]; rfl, ?_⟩
     have hv : (Char.ofNat a).toNat = if (a : Int) < 0xD800 ∨ (0xDFFF < (a : Int) ∧ (a : Int) < 0x110000) then (a : Int).toNat else 0 := by
       by_cases hc : a.isValidChar
       · rw [ite_eq_left (by unfold Nat.isValidChar at hc; omega)]; exact TSString.ofNat_val_valid a hc
@@ -224,7 +224,9 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
       obtain ⟨i, rfl, rfl⟩ := rep_nat_js h2
       simp only [Op.run] at hv
       split at hv
-      · cases hv; exact ⟨_, rfl, .arr (by simpa using replicate_set h4 h3 i)⟩
+      · rename_i hi; cases hv
+        have hi' : i < ys.length := by rw [← h4.length.2]; exact hi
+        exact ⟨_, by simp only [jop, Int.toNat_natCast]; exact ite_eq_left ⟨Int.natCast_nonneg _, hi'⟩, .arr (by simpa using replicate_set h4 h3 i)⟩
       · cases hv
     · cases h
   · -- arrPush
@@ -265,7 +267,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     obtain ⟨a, rfl, rfl⟩ := rep_nat_js h2
     obtain ⟨b, rfl, rfl⟩ := rep_nat_js h3
     simp only [Op.run, Option.some.injEq] at hv; subst hv
-    exact ⟨_, rfl, .arr (replicate_take (replicate_drop h4 a) (b - a))⟩
+    exact ⟨_, by simp only [jop, Int.natCast_nonneg, and_self, ite_true]; rfl, .arr (replicate_take (replicate_drop h4 a) (b - a))⟩
   · -- listRevAppend
     split at h
     · rename_i hl; cases h; obtain ⟨rfl, hl⟩ := hl
@@ -299,7 +301,7 @@ theorem jsOK : @LangOK jsLang _ where
   charOfNat {n w} hv h := by
     change jop _ [.big _] = _ at h
     simp only [Nat.isValidChar] at hv
-    simp only [jop, Option.some.injEq] at h
+    simp only [jop, Int.natCast_nonneg, ite_true, Option.some.injEq] at h
     rw [ite_eq_left (by omega)] at h; rw [← h]; rfl
 
 end Leanto.Verification.ToJS

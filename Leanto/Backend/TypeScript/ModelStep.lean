@@ -1,106 +1,221 @@
 import Leanto.Backend.TypeScript.Model
-/-! # One step of a run at a time: what each form gives, from what its parts give -/
+/-!
+# Stepping through the model
+
+What a form gives, from what its parts give, without the fuel.
+-/
 namespace Leanto.Backend.TypeScript
-set_option linter.unusedSimpArgs false
+open Correctness.Runtime
+
+theorem Soon.and {p q : Nat → Prop} : Soon p → Soon q → Soon fun n => p n ∧ q n := fun ⟨n, h⟩ ⟨n', h'⟩ =>
+  ⟨n + n', fun m => ⟨by have := h (m + n'); rwa [show m + n' + n = m + (n + n') by omega] at this,
+    by have := h' (m + n); rwa [show m + n + n' = m + (n + n') by omega] at this⟩⟩
+theorem Soon.mono {p q : Nat → Prop} (h : Soon p) (f : ∀ n, p n → q n) : Soon q := let ⟨n, h⟩ := h; ⟨n, fun m => f _ (h m)⟩
+theorem Soon.succ {p : Nat → Prop} (h : Soon fun n => p (n + 1)) : Soon p := let ⟨n, h⟩ := h; ⟨n + 1, fun m => h m⟩
+theorem Soon.all {p : Nat → Prop} (h : ∀ n, p n) : Soon p := ⟨0, fun _ => h _⟩
+
+theorem gives_ok {α} {a : α} : (Res.ok a).Gives a := .inl rfl
+theorem gives_eq {α} {r : Res α} {a : α} (h : r = .ok a) : r.Gives a := .inl h
+theorem gives_bind {α β} {r : Res α} {f : α → Res β} {a b} (h : r.Gives a) (h' : (f a).Gives b) : (r.bind f).Gives b := by
+  rcases h with rfl | rfl
+  · exact h'
+  · exact .inr rfl
+
+section
 variable {M : Module} {ρ : Env}
 
-/-- A fact that holds from some fuel on, at one larger. -/
-theorem from_ {p : Nat → Prop} {a : Nat} (h : ∀ m, p (m + a)) {b : Nat} (hb : a ≤ b) (m : Nat) : p (m + b) := by
-  have := h (m + (b - a)); rwa [Nat.add_assoc, Nat.sub_add_cancel hb] at this
+theorem ev_id {x v} (h : ρ.lookup x = some v) : Evals M ρ (.id x) v := .succ (.all fun _ => by simp only [eval, h, Res.of]; exact gives_ok)
+theorem ev_big {k} : Evals M ρ (.big k) (.big k) := .succ (.all fun _ => by simp only [eval]; exact gives_ok)
+theorem ev_num {k : Nat} {c} (h : safe k = true) : Evals M ρ (.num k c) (.num k) :=
+  .succ (.all fun _ => by simp only [eval, number, h, ite_true]; exact gives_ok)
+theorem ev_str {s : String} : Evals M ρ (.str s) (.str (TSString.enc s.toList)) := .succ (.all fun _ => by simp only [eval]; exact gives_ok)
+theorem ev_bool {b} : Evals M ρ (.bool b) (.bool b) := .succ (.all fun _ => by simp only [eval]; exact gives_ok)
+theorem ev_null : Evals M ρ .null .null := .succ (.all fun _ => by simp only [eval]; exact gives_ok)
+theorem ev_neg {e i} (h : Evals M ρ e (.big i)) : Evals M ρ (.neg e) (.big (-i)) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_not {e b} (h : Evals M ρ e (.bool b)) : Evals M ρ (.not e) (.bool !b) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_typeof {e v} (h : Evals M ρ e v) : Evals M ρ (.typeof e) (.str (v.type.toList.map (·.toNat))) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_as {e t v} (h : Evals M ρ e v) : Evals M ρ (.as e t) v := .succ (h.mono fun _ h => by simp only [eval]; exact h)
+theorem ev_bang {e v} (h : Evals M ρ e v) : Evals M ρ (.bang e) v := .succ (h.mono fun _ h => by simp only [eval]; exact h)
+theorem ev_op {o a b v w r} (h : Evals M ρ a v) (h' : Evals M ρ b w) (hr : binop o v w = .ok r) (ho : o ≠ "&&") (ho' : o ≠ "||") :
+    Evals M ρ (.bin o a b) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by
+    simp only [eval]; exact gives_bind h (by rw [ite_eq_right ho, ite_eq_right ho']; exact gives_bind h' (gives_eq hr)))
+theorem ev_andF {a b} (h : Evals M ρ a (.bool false)) : Evals M ρ (.bin "&&" a b) (.bool false) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_andT {a b v} (h : Evals M ρ a (.bool true)) (h' : Evals M ρ b v) : Evals M ρ (.bin "&&" a b) v :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval]; exact gives_bind h h')
+theorem ev_orT {a b} (h : Evals M ρ a (.bool true)) : Evals M ρ (.bin "||" a b) (.bool true) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_orF {a b v} (h : Evals M ρ a (.bool false)) (h' : Evals M ρ b v) : Evals M ρ (.bin "||" a b) v :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval]; exact gives_bind h h')
+theorem ev_cond {c a b t v} (h : Evals M ρ c (.bool t)) (h' : Evals M ρ (if t then a else b) v) : Evals M ρ (.cond c a b) v :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval]; exact gives_bind h h')
+theorem ev_condT {c a b v} (h : Evals M ρ c (.bool true)) (h' : Evals M ρ a v) : Evals M ρ (.cond c a b) v := ev_cond h h'
+theorem ev_condF {c a b v} (h : Evals M ρ c (.bool false)) (h' : Evals M ρ b v) : Evals M ρ (.cond c a b) v := ev_cond h h'
+theorem ev_obj {fs r} (h : EvalsF M ρ [] fs r) : Evals M ρ (.obj fs) (.obj r) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_arr {es vs} (h : EvalsAll M ρ es vs) : Evals M ρ (.arr es) (.arr vs) :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h gives_ok)
+theorem ev_mem {e f v w} (h : Evals M ρ e v) (h' : (member v f).Gives w) : Evals M ρ (.mem e f) w :=
+  .succ (h.mono fun _ h => by simp only [eval]; exact gives_bind h h')
+theorem ev_idx {e i v j w} (h : Evals M ρ e v) (hi : Evals M ρ i j) (h' : (element v j).Gives w) : Evals M ρ (.idx e i) w :=
+  .succ ((h.and hi).mono fun _ ⟨h, hi⟩ => by simp only [eval]; exact gives_bind h (gives_bind hi h'))
 
-theorem ev_id {x w} (h : ρ.lookup x = some w) : Evals M ρ (.id x) w := ⟨1, fun m => by simp only [eval, h]⟩
-theorem ev_big {k : Nat} : Evals M ρ (.big k) (.big k) := ⟨1, fun m => by simp only [eval]⟩
-theorem ev_num {k : Nat} {c} (h : safe k = true) : Evals M ρ (.num k c) (.num k) := ⟨1, fun m => by simp only [eval, number, h, ite_true]⟩
-theorem ev_bool {b} : Evals M ρ (.bool b) (.bool b) := ⟨1, fun m => by simp only [eval]⟩
-theorem ev_null : Evals M ρ .null .null := ⟨1, fun m => by simp only [eval]⟩
-theorem ev_neg {e i} : Evals M ρ e (.big i) → Evals M ρ (.neg e) (.big (-i)) := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, eval, h m]⟩
-theorem ev_not {e b} : Evals M ρ e (.bool b) → Evals M ρ (.not e) (.bool !b) := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, eval, h m]⟩
-theorem ev_as {e t w} : Evals M ρ e w → Evals M ρ (.as e t) w := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, eval, h m]⟩
-theorem ev_bin {o a b v w r} (ho : o ≠ "&&") (ho' : o ≠ "||") (hr : binop o v w = some r) :
-    Evals M ρ a v → Evals M ρ b w → Evals M ρ (.bin o a b) r := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, eval, ho, ho', ite_false, from_ (p := fun k => eval k M ρ a = some v) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => eval k M ρ b = some w) h' (Nat.le_max_right n n') m, hr]⟩
-/-- The same, the operands first. -/
-theorem ev_op {o a b v w r} (h : Evals M ρ a v) (h' : Evals M ρ b w) (hr : binop o v w = some r) (ho : o ≠ "&&") (ho' : o ≠ "||") :
-    Evals M ρ (.bin o a b) r := ev_bin ho ho' hr h h'
-theorem ev_andF {a b} : Evals M ρ a (.bool false) → Evals M ρ (.bin "&&" a b) (.bool false) := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, eval, h m, ite_true]⟩
-theorem ev_andT {a b w} : Evals M ρ a (.bool true) → Evals M ρ b w → Evals M ρ (.bin "&&" a b) w := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, eval, ite_true, from_ (p := fun k => eval k M ρ a = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => eval k M ρ b = some w) h' (Nat.le_max_right n n') m]⟩
-theorem ev_orT {a b} : Evals M ρ a (.bool true) → Evals M ρ (.bin "||" a b) (.bool true) := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by
-    have : ("||" : String) ≠ "&&" := by decide
-    simp only [Nat.add_eq, eval, h m, this, ite_true, ite_false]⟩
-theorem ev_orF {a b w} : Evals M ρ a (.bool false) → Evals M ρ b w → Evals M ρ (.bin "||" a b) w := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    have : ("||" : String) ≠ "&&" := by decide
-    simp only [Nat.add_eq, eval, this, ite_true, ite_false, from_ (p := fun k => eval k M ρ a = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => eval k M ρ b = some w) h' (Nat.le_max_right n n') m]⟩
-theorem ev_cond {c a b t w} : Evals M ρ c (.bool t) → Evals M ρ (if t then a else b) w → Evals M ρ (.cond c a b) w := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, eval, from_ (p := fun k => eval k M ρ c = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => eval k M ρ (if t then a else b) = some w) h' (Nat.le_max_right n n') m]⟩
+theorem evs_nil : EvalsAll M ρ [] [] := .succ (.all fun _ => by simp only [evals]; exact gives_ok)
+def X.isDots : X → Bool | .dots _ => true | _ => false
+theorem evs_cons {e es v vs} (h : Evals M ρ e v) (h' : EvalsAll M ρ es vs) : EvalsAll M ρ (e :: es) (v :: vs) :=
+  .succ ((h.and h').mono fun n ⟨h, h'⟩ => by
+    cases e
+    case dots => cases n <;> simp only [eval] at h <;> rcases h with h | h <;> cases h
+    all_goals simp only [evals]; exact gives_bind h (gives_bind h' gives_ok))
+theorem evs_dots {e es xs vs} (h : Evals M ρ e (.arr xs)) (h' : EvalsAll M ρ es vs) : EvalsAll M ρ (.dots e :: es) (xs ++ vs) :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [evals]; exact gives_bind h (gives_bind gives_ok (gives_bind h' gives_ok)))
 
-theorem evs_nil : EvalsAll M ρ [] [] := ⟨1, fun m => by simp only [evals]⟩
-theorem evs_cons {e es w ws} : Evals M ρ e w → EvalsAll M ρ es ws → EvalsAll M ρ (e :: es) (w :: ws) := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, evals, from_ (p := fun k => eval k M ρ e = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => evals k M ρ es = some ws) h' (Nat.le_max_right n n') m]⟩
+theorem evf_nil {acc} : EvalsF M ρ acc [] acc := .succ (.all fun _ => by simp only [evalF]; exact gives_ok)
+theorem evf_field {acc f e fs v r} (h : Evals M ρ e v) (h' : EvalsF M ρ (put acc f v) fs r) : EvalsF M ρ acc ((some f, e) :: fs) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [evalF]; exact gives_bind h h')
+theorem evf_spread {acc e fs new r} (h : Evals M ρ e (.obj new)) (h' : EvalsF M ρ (puts acc new) fs r) : EvalsF M ρ acc ((none, e) :: fs) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [evalF]; exact gives_bind h h')
 
-/-- A call of a function of the module's own. -/
-theorem ev_own {f es ws w} (hf : ρ.lookup f = none) : EvalsAll M ρ es ws → Calls M f ws w → Evals M ρ (.call (.id f) es) w := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, eval, hf, Option.isSome_none, Bool.false_eq_true, ite_false,
-      from_ (p := fun k => evals k M ρ es = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => call k M f ws = some w) h' (Nat.le_max_right n n') m]⟩
-/-- A call of a function of rt.ts: it runs there. -/
-theorem ev_rt {f es ws w} (hf : ρ.lookup "rt" = none) :
-    EvalsAll M ρ es ws → Calls ⟨M.rt, []⟩ f ws w → Evals M ρ (.call (.mem (.id "rt") f) es) w := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, eval, hf, Option.isSome_none, Bool.false_eq_true, ite_false,
-      from_ (p := fun k => evals k M ρ es = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => call k ⟨M.rt, []⟩ f ws = some w) h' (Nat.le_max_right n n') m]⟩
+/-! ## Calls -/
 
-theorem calls {f g vs w} (hf : find M.own f = some g) (hl : g.params.length = vs.length) (ho : g.ok M = true) :
-    Runs M (g.params.zip vs) g.body (.ret w) → Calls M f vs w := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, call, hf, hl, ho, and_self, ite_true, h m]⟩
+theorem ev_rt {f g es vs w} (hc : callee M ρ f = .rt g) (h : EvalsAll M ρ es vs) (h' : Calls { M with own := M.rt, rt := [] } g vs w) :
+    Evals M ρ (.call f es) w :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
+theorem ev_own {f g es vs w} (hc : callee M ρ f = .own g) (h : EvalsAll M ρ es vs) (h' : Calls M g vs w) : Evals M ρ (.call f es) w :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [eval, hc]; exact gives_bind h h')
+theorem ev_global {f g es vs w} (hc : callee M ρ f = .global g) (h : EvalsAll M ρ es vs) (h' : (global g vs).Gives w) : Evals M ρ (.call f es) w :=
+  .succ (h.mono fun _ h => by simp only [eval, hc]; exact gives_bind h h')
+theorem ev_static {f m g es vs w} (hc : callee M ρ f = .static m g) (h : EvalsAll M ρ es vs) (h' : (static m g vs).Gives w) :
+    Evals M ρ (.call f es) w :=
+  .succ (h.mono fun _ h => by simp only [eval, hc]; exact gives_bind h h')
+theorem ev_method {f e g es v vs w} (hc : callee M ρ f = .method e g) (he : Evals M ρ e v) (h : EvalsAll M ρ es vs) (h' : (method v g vs).Gives w) :
+    Evals M ρ (.call f es) w :=
+  .succ ((he.and h).mono fun _ ⟨he, h⟩ => by simp only [eval, hc]; exact gives_bind he (gives_bind h h'))
+theorem ev_host {f k es vs w} (hc : callee M ρ f = .host k) (h : EvalsAll M ρ es vs) (h' : M.host k vs = some w) : Evals M ρ (.call f es) w :=
+  .succ (h.mono fun _ h => by simp only [eval, hc]; exact gives_bind h (by rw [h']; exact gives_ok))
 
-theorem runs_nil : Runs M ρ [] (.next ρ) := ⟨1, fun m => by simp only [run]⟩
-theorem runs_ret {e w ss} : Evals M ρ e w → Runs M ρ (.ret e :: ss) (.ret w) := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, run, h m]⟩
-theorem runs_const {x e w ss r} : Evals M ρ e w → Runs M ((x, w) :: ρ) ss r → Runs M ρ (.const x e :: ss) r := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, run, from_ (p := fun k => eval k M ρ e = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => run k M ((x, w) :: ρ) ss = some r) h' (Nat.le_max_right n n') m]⟩
-theorem runs_decl {x ss r} : Runs M ((x, .undef) :: ρ) ss r → Runs M ρ (.decl x :: ss) r := fun ⟨n, h⟩ =>
-  ⟨n + 1, fun m => by simp only [Nat.add_eq, run, h m]⟩
-theorem runs_set {x e w ss r} : Evals M ρ e w → Runs M (ρ.set x w) ss r → Runs M ρ (.set x e :: ss) r := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 1, fun m => by
-    simp only [Nat.add_eq, run, from_ (p := fun k => eval k M ρ e = _) h (Nat.le_max_left n n') m,
-      from_ (p := fun k => run k M (ρ.set x w) ss = some r) h' (Nat.le_max_right n n') m]⟩
-/-- An `if` whose branch returns. -/
-theorem runs_if_ret {c t a b ss w} : Evals M ρ c (.bool t) → Runs M ρ (if t then a else b.getD []) (.ret w) →
-    Runs M ρ (.ifS c a b :: ss) (.ret w) := fun ⟨n, h⟩ ⟨n', h'⟩ =>
-  ⟨max n n' + 2, fun m => by
-    simp only [show m + (max n n' + 2) = (m + max n n' + 1) + 1 from rfl, Nat.add_eq, run, andThen,
-      from_ (p := fun k => eval k M ρ c = _) h (Nat.le_trans (Nat.le_max_left n n') (Nat.le_succ _)) m,
-      from_ (p := fun k => run k M ρ (if t then a else b.getD []) = some _) h' (Nat.le_max_right n n') m]⟩
-/-- An `if` whose branch goes on to what follows. -/
-theorem runs_if_next {c t a b ss ρ' r} : Evals M ρ c (.bool t) → Runs M ρ (if t then a else b.getD []) (.next ρ') →
-    Runs M (ρ.pop ρ') ss r → Runs M ρ (.ifS c a b :: ss) r := fun ⟨n, h⟩ ⟨n', h'⟩ ⟨n'', h''⟩ =>
-  ⟨max n (max n' n'') + 2, fun m => by
-    have l : n ≤ max n (max n' n'') + 1 := by omega
-    have l' : n' ≤ max n (max n' n'') := by omega
-    have l'' : n'' ≤ max n (max n' n'') := by omega
-    simp only [show m + (max n (max n' n'') + 2) = (m + max n (max n' n'') + 1) + 1 from rfl, Nat.add_eq, run, andThen,
-      from_ (p := fun k => eval k M ρ c = _) h l m,
-      from_ (p := fun k => run k M ρ (if t then a else b.getD []) = some _) h' l' m,
-      from_ (p := fun k => run k M (ρ.pop ρ') ss = some r) h'' l'' m]⟩
+theorem calls {f g vs w} (hf : find M.own f = some g) (hl : g.params.length = vs.length) (ho : g.ok M = true)
+    (h : Runs M (g.params.zip vs) g.body (.ret w)) : Calls M f vs w :=
+  .succ (h.mono fun _ h => by simp only [call, hf, hl, ho, and_self, ite_true]; exact gives_bind h gives_ok)
+
+/-! ## Statements -/
+
+theorem runs_nil : Runs M ρ [] (.next ρ) := .succ (.all fun _ => by simp only [run]; exact gives_ok)
+theorem runs_ret {e w ss} (h : Evals M ρ e w) : Runs M ρ (.ret e :: ss) (.ret w) :=
+  .succ (h.mono fun _ h => by simp only [run]; exact gives_bind h gives_ok)
+theorem runs_cont {ss} : Runs M ρ (.cont :: ss) (.cont ρ) := .succ (.all fun _ => by simp only [run]; exact gives_ok)
+theorem runs_brk {ss} : Runs M ρ (.brk :: ss) (.brk ρ) := .succ (.all fun _ => by simp only [run]; exact gives_ok)
+theorem runs_const {x e w ss r} (h : Evals M ρ e w) (h' : Runs M ((x, w) :: ρ) ss r) : Runs M ρ (.const x e :: ss) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [run]; exact gives_bind h h')
+theorem runs_let {x e w ss r} (h : Evals M ρ e w) (h' : Runs M ((x, w) :: ρ) ss r) : Runs M ρ (.letE x e :: ss) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [run]; exact gives_bind h h')
+theorem runs_decl {x ss r} (h : Runs M ((x, .undef) :: ρ) ss r) : Runs M ρ (.decl x :: ss) r :=
+  .succ (h.mono fun _ h => by simp only [run]; exact h)
+theorem runs_set {x e w ss r} (h : Evals M ρ e w) (h' : Runs M (ρ.set x w) ss r) : Runs M ρ (.set x e :: ss) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by simp only [run]; exact gives_bind h h')
+theorem runs_push {x e xs w ss r} (hx : ρ.lookup x = some (.arr xs)) (h : Evals M ρ e w) (h' : Runs M (ρ.set x (.arr (xs ++ [w]))) ss r) :
+    Runs M ρ (.push x e :: ss) r :=
+  .succ ((h.and h').mono fun _ ⟨h, h'⟩ => by
+    simp only [run, hx, Res.of]; exact gives_bind gives_ok (gives_bind gives_ok (gives_bind h h')))
+theorem runs_setAt {x i e xs} {j : Nat} {w ss r} (hx : ρ.lookup x = some (.arr xs)) (hi : Evals M ρ i (.num j)) (hj : j < xs.length)
+    (h : Evals M ρ e w) (h' : Runs M (ρ.set x (.arr (xs.set j w))) ss r) : Runs M ρ (.setAt x i e :: ss) r :=
+  .succ (((h.and hi).and h').mono fun _ ⟨⟨h, hi⟩, h'⟩ => by
+    simp only [run, hx, Res.of]
+    refine gives_bind gives_ok (gives_bind gives_ok (gives_bind hi (gives_bind h (gives_bind (a := xs[j]) ?_ h'))))
+    simp only [element, Int.toNat_natCast, List.getElem?_eq_getElem hj, Int.natCast_nonneg, ite_true]
+    split; exact gives_ok; exact .inr rfl)
+
+/-- What comes after something that ended as `r` ends as `r'`. -/
+inductive After (M : Module) (ss : List S) : End → End → Prop where
+  | next {σ r} : Runs M σ ss r → After M ss (.next σ) r
+  | ret {w} : After M ss (.ret w) (.ret w)
+  | cont {σ} : After M ss (.cont σ) (.cont σ)
+  | brk {σ} : After M ss (.brk σ) (.brk σ)
+theorem After.soon {ss r r'} (h : After M ss r r') : Soon fun n => (andThen n M r ss).Gives r' := by
+  cases h with
+  | next h => exact .succ (h.mono fun _ h => by simp only [andThen]; exact h)
+  | ret | cont | brk => exact .succ (.all fun _ => by simp only [andThen]; exact gives_ok)
+
+theorem runs_block {b ss r r'} (h : Runs M ρ b r) (h' : After M ss (r.pop ρ) r') : Runs M ρ (.block b :: ss) r' :=
+  .succ ((h.and h'.soon).mono fun _ ⟨h, h'⟩ => by simp only [run]; exact gives_bind h h')
+theorem runs_if {c t a b ss r r'} (hc : Evals M ρ c (.bool t)) (h : Runs M ρ (if t then a else b.getD []) r) (h' : After M ss (r.pop ρ) r') :
+    Runs M ρ (.ifS c a b :: ss) r' :=
+  .succ (((hc.and h).and h'.soon).mono fun _ ⟨⟨hc, h⟩, h'⟩ => by simp only [run]; exact gives_bind hc (gives_bind gives_ok (gives_bind h h')))
+theorem runs_ifT {c a b ss w} (hc : Evals M ρ c (.bool true)) (h : Runs M ρ a (.ret w)) : Runs M ρ (.ifS c a b :: ss) (.ret w) :=
+  runs_if hc h .ret
+theorem pop_self : ρ.pop ρ = ρ := by simp [Env.pop]
+/-- An `if` without an `else`, whose test fails. -/
+theorem runs_ifF {c a ss r} (hc : Evals M ρ c (.bool false)) (h : Runs M ρ ss r) : Runs M ρ (.ifS c a none :: ss) r :=
+  runs_if hc runs_nil (.next (by rw [pop_self]; exact h))
+
+/-- What comes after a `switch` whose statements ended as `r`; `last`: they were the default's. -/
+inductive AfterCase (M : Module) (last : Bool) (ss : List S) : End → End → Prop where
+  | next {σ r} : last = true → Runs M σ ss r → AfterCase M last ss (.next σ) r
+  | brk {σ r} : Runs M σ ss r → AfterCase M last ss (.brk σ) r
+  | ret {w} : AfterCase M last ss (.ret w) (.ret w)
+  | cont {σ} : AfterCase M last ss (.cont σ) (.cont σ)
+theorem runs_switch {k u cs d b last ss r r'} (hk : Evals M ρ k (.str u)) (hp : pickCase u cs d = (b, last)) (h : Runs M ρ b r)
+    (h' : AfterCase M last ss (r.pop ρ) r') : Runs M ρ (.switch k cs d :: ss) r' := by
+  have key {q : Prop} (g : ∀ n, (eval n M ρ k).Gives (.str u) → (run n M ρ b).Gives r → q → (run (n + 1) M ρ (.switch k cs d :: ss)).Gives r')
+      (hq : q) : Runs M ρ (.switch k cs d :: ss) r' := .succ ((hk.and h).mono fun n ⟨a, b⟩ => g n a b hq)
+  generalize hr : r.pop ρ = r1 at h'
+  cases h' with
+  | next hl hs => exact .succ (((hk.and h).and hs).mono fun _ ⟨⟨a, b⟩, c⟩ => by
+      simp only [run]; refine gives_bind a (gives_bind gives_ok ?_); rw [hp]; exact gives_bind b (by rw [hr]; simp only [hl, ite_true]; exact c))
+  | brk hs => exact .succ (((hk.and h).and hs).mono fun _ ⟨⟨a, b⟩, c⟩ => by
+      simp only [run]; refine gives_bind a (gives_bind gives_ok ?_); rw [hp]; exact gives_bind b (by rw [hr]; exact c))
+  | ret | cont => exact key (fun _ a b _ => by
+      simp only [run]; refine gives_bind a (gives_bind gives_ok ?_); rw [hp]; exact gives_bind b (by rw [hr]; exact gives_ok)) trivial
+
+/-- What comes after a turn of the loop `s` that ended as `r`. -/
+inductive Again (M : Module) (s : S) (ss : List S) : End → End → Prop where
+  | next {σ r} : Runs M σ (s :: ss) r → Again M s ss (.next σ) r
+  | cont {σ r} : Runs M σ (s :: ss) r → Again M s ss (.cont σ) r
+  | brk {σ r} : Runs M σ ss r → Again M s ss (.brk σ) r
+  | ret {w} : Again M s ss (.ret w) (.ret w)
+theorem Again.soon {s ss r r'} (h : Again M s ss r r') : Soon fun n => (again n M r s ss).Gives r' := by
+  cases h with
+  | next h | cont h | brk h => exact .succ (h.mono fun _ h => by simp only [again]; exact h)
+  | ret => exact .succ (.all fun _ => by simp only [again]; exact gives_ok)
+theorem runs_loop {b ss r r'} (h : Runs M ρ b r) (h' : Again M (.loop b) ss (r.pop ρ) r') : Runs M ρ (.loop b :: ss) r' :=
+  .succ ((h.and h'.soon).mono fun _ ⟨h, h'⟩ => by simp only [run]; exact gives_bind h h')
+theorem runs_while {c b ss r r'} (hc : Evals M ρ c (.bool true)) (h : Runs M ρ b r) (h' : Again M (.whileS c b) ss (r.pop ρ) r') :
+    Runs M ρ (.whileS c b :: ss) r' :=
+  .succ (((hc.and h).and h'.soon).mono fun _ ⟨⟨hc, h⟩, h'⟩ => by simp only [run]; exact gives_bind hc (gives_bind gives_ok (gives_bind h h')))
+theorem runs_done {c b ss r} (hc : Evals M ρ c (.bool false)) (h : Runs M ρ ss r) : Runs M ρ (.whileS c b :: ss) r :=
+  .succ ((hc.and h).mono fun _ ⟨hc, h⟩ => by simp only [run]; exact gives_bind hc (gives_bind gives_ok h))
+/-! ## Too long
+
+What can give two things reads something too long, and so does everything that it is a part of. -/
+
+theorem long_of {α} {r : Res α} {a b : α} (hn : a ≠ b) (h : r.Gives a) (h' : r.Gives b) : r = .long := by
+  rcases h with rfl | h
+  · rcases h' with h' | h'
+    · cases h'; exact absurd rfl hn
+    · exact h'
+  · exact h
+theorem null_ne : Val.null ≠ Val.undef := by intro h; cases h
+theorem runs_let_long {x e ss r} (h : ∀ v, Evals M ρ e v) : Runs M ρ (.letE x e :: ss) r :=
+  .succ (((h .null).and (h .undef)).mono fun _ ⟨a, b⟩ => by simp only [run, long_of null_ne a b]; exact .inr rfl)
+theorem runs_while_long {c b ss r} (h : ∀ v, Evals M ρ c v) : Runs M ρ (.whileS c b :: ss) r :=
+  .succ (((h .null).and (h .undef)).mono fun _ ⟨x, y⟩ => by simp only [run, long_of null_ne x y]; exact .inr rfl)
+theorem ev_op_long {o a b v w} (ho : o ≠ "&&") (ho' : o ≠ "||") (h : Evals M ρ a v) (h' : ∀ w, Evals M ρ b w) : Evals M ρ (.bin o a b) w :=
+  .succ ((h.and ((h' .null).and (h' .undef))).mono fun _ ⟨h, x, y⟩ => by
+    simp only [eval, long_of null_ne x y]; rcases h with h | h <;> rw [h]
+    · simp only [Res.bind, ite_eq_right ho, ite_eq_right ho']; exact .inr rfl
+    · exact .inr rfl)
+theorem runs_setAt_long {x i e xs j w ss r} (hx : ρ.lookup x = some (.arr xs)) (hi : Evals M ρ i j) (h : Evals M ρ e w)
+    (hj : element (.arr xs) j = .long) : Runs M ρ (.setAt x i e :: ss) r :=
+  .succ ((h.and hi).mono fun _ ⟨h, hi⟩ => by
+    simp only [run, hx, Res.of]
+    refine gives_bind gives_ok (gives_bind gives_ok (gives_bind hi (gives_bind h ?_)))
+    rw [hj]; exact .inr rfl)
+theorem ev_and_long {a b v} (h : ∀ w, Evals M ρ a w) : Evals M ρ (.bin "&&" a b) v :=
+  .succ (((h .null).and (h .undef)).mono fun _ ⟨x, y⟩ => by simp only [eval, long_of null_ne x y]; exact .inr rfl)
+end
 
 end Leanto.Backend.TypeScript

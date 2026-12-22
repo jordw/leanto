@@ -34,6 +34,8 @@ inductive X where
   | cond (c a b : X)
   | as (e : X) (ty : String)
   | bang (e : X)
+  /-- (only in rt.ts) -/
+  | typeof (e : X)
   deriving BEq, Repr, Inhabited
 
 /-- A statement. -/
@@ -50,6 +52,11 @@ inductive S where
   | switch (k : X) (cs : List (List String × List S)) (d : List S)
   /-- `while (true)` -/
   | loop (b : List S)
+  -- (only in rt.ts:) `let x = e;`, `while (c)`, `x.push(e);`, `x[i] = e;`
+  | letE (x : String) (e : X)
+  | whileS (c : X) (b : List S)
+  | push (x : String) (e : X)
+  | setAt (x : String) (i e : X)
   deriving BEq, Repr, Inhabited
 
 /-- What the engine sees: no types and no comments. -/
@@ -63,6 +70,7 @@ partial def X.erase : X → X
   | .call f es => .call f.erase (es.map X.erase)
   | .neg e => .neg e.erase
   | .not e => .not e.erase
+  | .typeof e => .typeof e.erase
   | .bin o a b => .bin o a.erase b.erase
   | .cond c a b => .cond c.erase a.erase b.erase
   | .as e _ | .bang e => e.erase
@@ -75,6 +83,10 @@ partial def S.erase : S → S
   | .ifS c a b => .ifS c.erase (a.map S.erase) (b.map (·.map S.erase))
   | .switch k cs d => .switch k.erase (cs.map fun (ns, b) => (ns, b.map S.erase)) (d.map S.erase)
   | .loop b => .loop (b.map S.erase)
+  | .letE x e => .letE x e.erase
+  | .whileS c b => .whileS c.erase (b.map S.erase)
+  | .push x e => .push x e.erase
+  | .setAt x i e => .setAt x i.erase e.erase
   | s => s
 
 /-! ## Writing -/
@@ -82,35 +94,36 @@ partial def S.erase : S → S
 def paren (want : Nat) (x : String × Nat) : String := if x.2 < want then s!"({x.1})" else x.1
 def quote (s : String) : String := (Lean.Json.str s).compress
 
-/-- How tightly an operator binds: 1 `||`, 2 `&&`, 3 `===`, 4 `<`, 5 `+`, 6 `*`. (`/` and `%` are only in rt.ts.) -/
+/-- How tightly an operator binds. (`^`, `&`, the shifts, `/` and `%` are only in rt.ts.) -/
 def prec : String → Option Nat
-  | "||" => some 1 | "&&" => some 2 | "===" | "!==" => some 3
-  | "<" | "<=" | ">" | ">=" => some 4 | "+" | "-" => some 5 | "*" | "/" | "%" => some 6 | _ => none
+  | "||" => some 1 | "&&" => some 2 | "^" => some 3 | "&" => some 4 | "===" | "!==" => some 5
+  | "<" | "<=" | ">" | ">=" => some 6 | ">>" | ">>>" => some 7 | "+" | "-" => some 8 | "*" | "/" | "%" => some 9 | _ => none
 
-/-- The text, and how tightly it binds: 0 `?:`, then `prec`, 8 `!` and `-`, 9 anything closed. -/
+/-- The text, and how tightly it binds: 0 `?:`, then `prec`, 10 `!` and `-`, 11 anything closed. -/
 partial def X.text : X → String × Nat
-  | .id x => (x, 9)
-  | .big n => (s!"{n}n", 9)
-  | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 9)
-  | .str s => (quote s, 9)
-  | .bool b => (toString b, 9)
-  | .null => ("null", 9)
+  | .id x => (x, 11)
+  | .big n => (s!"{n}n", 11)
+  | .num n char => (if char && 32 ≤ n && n < 127 then s!"{n} /* '{Char.ofNat n}' */" else toString n, 11)
+  | .str s => (quote s, 11)
+  | .bool b => (toString b, 11)
+  | .null => ("null", 11)
   | .obj fs =>
     let field : Option String × X → String
-      | (none, e) => s!"...{paren 9 e.text}"
+      | (none, e) => s!"...{paren 11 e.text}"
       | (some f, e) => let v := e.text.1; if f == v then f else s!"{f}: {v}"
-    (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }", 9)
-  | .arr es => (s!"[{", ".intercalate (es.map (·.text.1))}]", 9)
+    (if fs.isEmpty then "{}" else s!"\{ {", ".intercalate (fs.map field)} }", 11)
+  | .arr es => (s!"[{", ".intercalate (es.map (·.text.1))}]", 11)
   | .dots e => (s!"...{e.text.1}", 0)
-  | .mem e f => (s!"{paren 9 e.text}.{f}", 9)
-  | .idx e i => (s!"{paren 9 e.text}[{i.text.1}]", 9)
-  | .call f es => (s!"{paren 9 f.text}({", ".intercalate (es.map (·.text.1))})", 9)
-  | .neg e => (s!"-{paren 9 e.text}", 8)
-  | .not e => (s!"!{paren 8 e.text}", 8)
+  | .mem e f => (s!"{paren 11 e.text}.{f}", 11)
+  | .idx e i => (s!"{paren 11 e.text}[{i.text.1}]", 11)
+  | .call f es => (s!"{paren 11 f.text}({", ".intercalate (es.map (·.text.1))})", 11)
+  | .neg e => (s!"-{paren 11 e.text}", 10)
+  | .not e => (s!"!{paren 10 e.text}", 10)
+  | .typeof e => (s!"typeof {paren 10 e.text}", 10)
   | .bin o a b => let p := (prec o).getD 0; (s!"{paren p a.text} {o} {paren (p + 1) b.text}", p)
   | .cond c a b => (s!"{paren 1 c.text} ? {a.text.1} : {b.text.1}", 0)
-  | .as e ty => (s!"{paren 4 e.text} as {ty}", 4)
-  | .bang e => (s!"{paren 9 e.text}!", 9)
+  | .as e ty => (s!"{paren 6 e.text} as {ty}", 6)
+  | .bang e => (s!"{paren 11 e.text}!", 11)
 
 partial def S.lines (s : S) : List String :=
   let inner (b : List S) : List String := (b.flatMap S.lines).map ("  " ++ ·)
@@ -130,6 +143,10 @@ partial def S.lines (s : S) : List String :=
       (ns.dropLast.map fun n => s!"  case {quote n}:") ++ [s!"  case {quote (ns.getLastD "")}: \{"] ++ (inner b).map ("  " ++ ·) ++ ["  }"]) ++
     ["  default: {"] ++ (inner d).map ("  " ++ ·) ++ ["  }", "}"]
   | .loop b => ["while (true) {"] ++ inner b ++ ["}"]
+  | .letE x e => [s!"let {x} = {e.text.1};"]
+  | .whileS c b => [s!"while ({c.text.1}) \{"] ++ inner b ++ ["}"]
+  | .push x e => [s!"{x}.push({e.text.1});"]
+  | .setAt x i e => [s!"{x}[{i.text.1}] = {e.text.1};"]
 
 /-! ## Reading: words -/
 
@@ -141,8 +158,8 @@ inductive Tok where
 def syms : List String :=
   [">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
    "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**",
-   "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "!", "=", ":", ".", "?", "|"]
-/-- (`>>` and `>>>` are none of its operators either, but end the types inside types: `closing`.) -/
+   "{", "}", "(", ")", "[", "]", ";", ",", "<", ">", "+", "-", "*", "/", "%", "!", "=", ":", ".", "?", "|", "&", "^"]
+/-- (`>>` and `>>>` also end the types inside types: `closing`.) -/
 def unused : List String :=
   [">>>=", "**=", "<<=", ">>=", "&&=", "||=", "??=", "==", "!=", "??", "?.", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=",
    "^=", "<<", "**"]
@@ -201,6 +218,13 @@ partial def words (acc : Array Tok) : List Char → Except String (Array Tok)
     let (us, r) ← units #[] r
     words (acc.push (.str (← chars [] us.toList))) r
   | c :: r => do
+    if c == '0' && r.head? == some 'x' then
+      let ds := (r.drop 1).takeWhile fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')
+      let rest := r.drop (1 + ds.length)
+      let n := ds.foldl (fun n d => n * 16 + (if d.isDigit then d.toNat - 48 else d.toNat - 87)) 0
+      let (t, rest) := match rest with | 'n' :: rest => (Tok.big n, rest) | rest => (Tok.num n, rest)
+      if ds.isEmpty || 17 < ds.length || rest.head?.any inWord then throw "a number in base 16"
+      return ← words (acc.push t) rest
     if c.isDigit then
       let ds := (c :: r).takeWhile Char.isDigit
       let rest := (c :: r).drop ds.length
@@ -342,7 +366,7 @@ partial def rest (p : Nat) (a : X) : R X := do
       discard next; rest p (.bin o a (← binary (q + 1)))
     | none => return a
   | .word "as" =>
-    if 4 < p then return a
+    if 6 < p then return a
     discard next
     let i := (← get).at_
     type
@@ -352,6 +376,7 @@ partial def rest (p : Nat) (a : X) : R X := do
 partial def unary : R X := do
   if ← isSym "!" then discard next; return .not (← unary)
   if ← isSym "-" then discard next; return .neg (← unary)
+  if ← isWord "typeof" then discard next; return .typeof (← unary)
   suffixes (← primary)
 partial def suffixes (e : X) : R X := do
   match ← peek with
@@ -390,13 +415,19 @@ partial def many {α} (p : R α) (close : String) (acc : List α := []) : R (Lis
   if ← isSym close then discard next; return acc.reverse
   many p close ((← p) :: acc)
 
+/-- `: T`, if it is there. -/
+def typed : R Unit := do if ← isSym ":" then discard next; type
+
 mutual
 partial def body : R (List S) := do eat "{"; many stmt "}"
 partial def stmt : R S := do
   match ← peek with
   | .sym "{" => return .block (← body)
-  | .word "const" => discard next; let x ← varName; eat "="; let e ← cond; eat ";"; return .const x e
-  | .word "let" => discard next; let x ← varName; eat ";"; return .decl x
+  | .word "const" => discard next; let x ← varName; typed; eat "="; let e ← cond; eat ";"; return .const x e
+  | .word "let" =>
+    discard next; let x ← varName; typed
+    if ← isSym "=" then discard next; let e ← cond; eat ";"; return .letE x e
+    eat ";"; return .decl x
   | .word "return" => discard next; let e ← cond; eat ";"; return .ret e
   | .word "continue" => discard next; eat ";"; return .cont
   | .word "break" => discard next; eat ";"; return .brk
@@ -407,7 +438,10 @@ partial def stmt : R S := do
     let a ← body
     if ← isWord "else" then discard next; return .ifS c a (some (← body))
     return .ifS c a none
-  | .word "while" => discard next; eat "("; eatWord "true"; eat ")"; return .loop (← body)
+  | .word "while" =>
+    discard next; eat "("; let c ← cond; eat ")"
+    let b ← body
+    return if c == .bool true then .loop b else .whileS c b
   | .word "switch" =>
     discard next; eat "("; let k ← cond; eat ")"; eat "{"
     let cs ← cases
@@ -415,7 +449,13 @@ partial def stmt : R S := do
     let d ← body
     eat "}"
     return .switch k cs d
-  | .word _ => let x ← varName; eat "="; let e ← cond; eat ";"; return .set x e
+  | .word _ =>
+    let x ← varName
+    if ← isSym "." then
+      discard next; eatWord "push"; eat "("; let e ← cond; eat ")"; eat ";"; return .push x e
+    if ← isSym "[" then
+      discard next; let i ← cond; eat "]"; eat "="; let e ← cond; eat ";"; return .setAt x i e
+    eat "="; let e ← cond; eat ";"; return .set x e
   | _ => fail "expected a statement"
 partial def cases (names : List String := []) : R (List (List String × List S)) := do
   if ← isWord "case" then
@@ -438,6 +478,7 @@ def func : R Func := do
   if ← isWord "export" then discard next
   eatWord "function"
   let name ← varName
+  if ← isSym "<" then discard next; skip [">"]
   eat "("
   let params ← between (do let x ← varName; eat ":"; type; return x) ")"
   eat ":"; type
@@ -450,7 +491,7 @@ def read (text : String) : Except String Func := do (func.run' { toks := ← wor
 
 /-- Whether what `x` starts with could end types, if `<` came before it. -/
 def endsLikeTypes (x : X) : Bool :=
-  match words #[] (paren 5 x.text).toList with | .ok ts => endsTypes (ts[0]?.getD .eof) | .error _ => false
+  match words #[] (paren 7 x.text).toList with | .ok ts => endsTypes (ts[0]?.getD .eof) | .error _ => false
 mutual
 /-- `a > b` as `!(a <= b)`, where `b` starts with what could end types. -/
 def X.noTypes (e : X) : X :=
@@ -467,6 +508,7 @@ def X.noTypes (e : X) : X :=
   | .cond c a b => .cond c.noTypes a.noTypes b.noTypes
   | .as e ty => .as e.noTypes ty
   | .bang e => .bang e.noTypes
+  | .typeof e => .typeof e.noTypes
   | .id x => .id x | .big n => .big n | .num n c => .num n c | .str s => .str s | .bool b => .bool b | .null => .null
 def X.noTypesL : List X → List X | [] => [] | e :: es => e.noTypes :: X.noTypesL es
 def X.noTypesF : List (Option String × X) → List (Option String × X) | [] => [] | (f, e) :: fs => (f, e.noTypes) :: X.noTypesF fs
@@ -488,6 +530,10 @@ def S.clear (s : S) : S :=
   | .ifS c a (some b) => .ifS c.clear (S.clearL a) (some (S.clearL b))
   | .switch k cs d => .switch k.clear (S.clearC cs) (S.clearL d)
   | .loop b => .loop (S.clearL b)
+  | .letE x e => .letE x e.clear
+  | .whileS c b => .whileS c.clear (S.clearL b)
+  | .push x e => .push x e.clear
+  | .setAt x i e => .setAt x i.clear e.clear
   | .decl x => .decl x | .cont => .cont | .brk => .brk
 def S.clearL : List S → List S | [] => [] | s :: ss => s.clear :: S.clearL ss
 def S.clearC : List (List String × List S) → List (List String × List S) | [] => [] | (ns, b) :: cs => (ns, S.clearL b) :: S.clearC cs

@@ -186,73 +186,10 @@ converts. The conversions are printed runtime code, not part of the
 proved core (see "What is trusted" in the guide). -/
 
 
-/-- Rename calls to wrapped ("Core") functions in generated bodies:
-core bodies call the core function, never the boundary wrapper. -/
-partial def renameCallsJE (renames : List (String × String)) : JE → JE
-  | .call f es => .call ((renames.lookup f).getD f) (es.map (renameCallsJE renames))
-  | .obj fs es => .obj fs (es.map (renameCallsJE renames))
-  | .arr es => .arr (es.map (renameCallsJE renames))
-  | .spread e fs es => .spread (renameCallsJE renames e) fs (es.map (renameCallsJE renames))
-  | .mem e f => .mem (renameCallsJE renames e) f
-  | .idx e i => .idx (renameCallsJE renames e) i
-  | .isNull e => .isNull (renameCallsJE renames e)
-  | .eqs e s => .eqs (renameCallsJE renames e) s
-  | .not e => .not (renameCallsJE renames e)
-  | .and a b => .and (renameCallsJE renames a) (renameCallsJE renames b)
-  | .or a b => .or (renameCallsJE renames a) (renameCallsJE renames b)
-  | .cond c a b => .cond (renameCallsJE renames c) (renameCallsJE renames a) (renameCallsJE renames b)
-  | .prim o es => .prim o (es.map (renameCallsJE renames))
-  | .host f es => .host (renameCallsJE renames f) (es.map (renameCallsJE renames))
-  | .ncmp o a b => .ncmp o (renameCallsJE renames a) (renameCallsJE renames b)
-  | e => e
-
 /-- The runtime function that checks what a host function returned, for each result type that can go wrong. -/
 def hostCheckB : Ty → Option String
-  | .nat => some "rt.hostNat" | .int => some "rt.hostInt" | .str => some "rt.hostStr" | .char => some "rt.hostChar"
-  | .u w => some s!"rt.hostU{w}" | .data "Bool" => some "rt.hostBool" | _ => none
-
-/-- Every call of a host function in `e`, wrapped in the check of its result: `cbs` are the parameters that hold one. -/
-partial def checkHostsJE (cbs : List (String × Ty)) : JE → JE
-  | .host f es =>
-    let call := JE.host (checkHostsJE cbs f) (es.map (checkHostsJE cbs))
-    match f with
-    | .var x => match (cbs.lookup x).bind (hostCheckB ·.uncurry.2) with
-      | some c => .call c [call]
-      | none => call
-    | _ => call
-  | .call f es => .call f (es.map (checkHostsJE cbs))
-  | .obj fs es => .obj fs (es.map (checkHostsJE cbs))
-  | .arr es => .arr (es.map (checkHostsJE cbs))
-  | .spread e fs es => .spread (checkHostsJE cbs e) fs (es.map (checkHostsJE cbs))
-  | .mem e f => .mem (checkHostsJE cbs e) f
-  | .idx e i => .idx (checkHostsJE cbs e) i
-  | .isNull e => .isNull (checkHostsJE cbs e)
-  | .eqs e s => .eqs (checkHostsJE cbs e) s
-  | .not e => .not (checkHostsJE cbs e)
-  | .and a b => .and (checkHostsJE cbs a) (checkHostsJE cbs b)
-  | .or a b => .or (checkHostsJE cbs a) (checkHostsJE cbs b)
-  | .cond c a b => .cond (checkHostsJE cbs c) (checkHostsJE cbs a) (checkHostsJE cbs b)
-  | .prim o es => .prim o (es.map (checkHostsJE cbs))
-  | .ncmp o a b => .ncmp o (checkHostsJE cbs a) (checkHostsJE cbs b)
-  | e => e
-
-partial def checkHostsJS (cbs : List (String × Ty)) : JS → JS
-  | .const x t e => .const x t (checkHostsJE cbs e)
-  | .set x e => .set x (checkHostsJE cbs e)
-  | .ret e => .ret (checkHostsJE cbs e)
-  | .block b => .block (b.map (checkHostsJS cbs))
-  | .ifS c a b => .ifS (checkHostsJE cbs c) (a.map (checkHostsJS cbs)) (b.map (checkHostsJS cbs))
-  | .switch k cs d => .switch (checkHostsJE cbs k) (cs.map fun (s, b) => (s, b.map (checkHostsJS cbs))) (d.map (checkHostsJS cbs))
-  | s => s
-
-partial def renameCallsJS (renames : List (String × String)) : JS → JS
-  | .const x t e => .const x t (renameCallsJE renames e)
-  | .set x e => .set x (renameCallsJE renames e)
-  | .ret e => .ret (renameCallsJE renames e)
-  | .block b => .block (b.map (renameCallsJS renames))
-  | .ifS c a b => .ifS (renameCallsJE renames c) (a.map (renameCallsJS renames)) (b.map (renameCallsJS renames))
-  | .switch k cs d => .switch (renameCallsJE renames k) (cs.map fun (s, b) => (s, b.map (renameCallsJS renames))) (d.map (renameCallsJS renames))
-  | s => s
+  | .nat => some "hostNat" | .int => some "hostInt" | .str => some "hostStr" | .char => some "hostChar"
+  | .u w => some s!"hostU{w}" | .data "Bool" => some "hostBool" | _ => none
 
 def shortOfB (l : String) : String :=
   let n := (((l.splitOn "<").headD l).splitOn ".").getLast?.getD l
@@ -601,12 +538,12 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Lo
       return (", ".intercalate ps, ← tsType (← inferType b) mirrorNamesB, ", ".intercalate ph, ← tsHostType (← inferType b) mirrorNamesB)
     let ⟨psC, retC, psH, retH⟩ := sig
     let Γ := fn.params.zip ((cfg.S.lookup f.name).map (·.1) |>.getD [])
-    let body := stmts several Γ [] fn.loop (fn.body.map (fun s => checkHostsJS Γ (renameCallsJS coreRenamesB s)))
-    let body := (if fn.loop then [S.loop body] else body)
-    let body := S.clearL body
+    let checks := Γ.filterMap fun (x, t) => if t.isFn then (hostCheckB t.uncurry.2).map (x, ·) else none
+    let g := funcOf ⟨coreRenamesB, checks⟩ several Γ f.name fn
+    let g := { g with body := S.clearL g.body }
     let exp := if isExp f then "export " else ""
     if wrappedB.contains f.name then
-      let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" ⟨coreNameOf f.name, fn.params, body⟩)
+      let text ← ofExcept (funcText s!"{exp}function {coreNameOf f.name}({psC}): {retC}" g)
       look world f.name fn text
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
       let toCoreName (ty : Ty) : String := match ty with
@@ -625,7 +562,7 @@ def moduleText (st : St) (roots : List Name) (runtime : String) (look : Check.Lo
         | none => ret
       out := out ++ s!"{exp}function {f.name}({psH}): {retH} \{ return {ret}; }\n\n"
     else
-      let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" ⟨f.name, fn.params, body⟩)
+      let text ← ofExcept (funcText s!"{exp}function {f.name}({psC}): {retC}" g)
       look world f.name fn text
       out := out ++ above (starDoc (← fnDoc st roots f)) ++ text ++ "\n\n"
   -- prune converters nothing references (tsc's noUnusedLocals rejects them)

@@ -46,6 +46,7 @@ partial def X.quote : X → Expr
   | .cond c a b => mkApp3 (mkConst ``X.cond) c.quote a.quote b.quote
   | .as e t => mkApp2 (mkConst ``X.as) e.quote (toExpr t)
   | .bang e => mkApp (mkConst ``X.bang) e.quote
+  | .typeof e => mkApp (mkConst ``X.typeof) e.quote
 where
   x := mkConst ``X
   list (t : Expr) (es : List Expr) : Expr := es.foldr (mkApp3 (mkConst ``List.cons [0]) t) (mkApp (mkConst ``List.nil [0]) t)
@@ -63,6 +64,10 @@ partial def S.quote : S → Expr
       (X.quote.list (mkApp2 (mkConst ``Prod [0, 0]) (toTypeExpr (List String)) st)
         (cs.map fun (ns, b) => mkApp4 (mkConst ``Prod.mk [0, 0]) (toTypeExpr (List String)) st (toExpr ns) (ss b))) (ss d)
   | .loop b => mkApp (mkConst ``S.loop) (ss b)
+  | .letE x e => mkApp2 (mkConst ``S.letE) (toExpr x) e.quote
+  | .whileS c b => mkApp2 (mkConst ``S.whileS) c.quote (ss b)
+  | .push x e => mkApp2 (mkConst ``S.push) (toExpr x) e.quote
+  | .setAt x i e => mkApp3 (mkConst ``S.setAt) (toExpr x) i.quote e.quote
 where
   st := mkApp (mkConst ``List [0]) (mkConst ``S)
   ss (b : List S) : Expr := X.quote.list (mkConst ``S) (b.map S.quote)

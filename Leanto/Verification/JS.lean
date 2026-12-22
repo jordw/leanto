@@ -182,6 +182,8 @@ def J.nums? : List J → Option (List Nat)
   | _ => none
 
 open Correctness.Runtime in
+/-- (`none` for what never happens and isn't so: BigInts that aren't negative, and indexes of what is there, are what the
+compiler gives.) -/
 def jop : Op → List J → Option J
   | .natAdd, [.big a, .big b] | .intAdd, [.big a, .big b] => some (.big (a + b))
   | .natMul, [.big a, .big b] | .intMul, [.big a, .big b] => some (.big (a * b))
@@ -201,17 +203,17 @@ def jop : Op → List J → Option J
   | .uToNat w, [.num a] => if w = 64 then none else some (.big a)
   | .uToNat w, [.big a] => if w = 64 then some (.big a) else none
   -- 64 bits: `BigInt.asUintN(64, a + b)`; below, `& 0xff`, `& 0xffff` and `>>> 0` keep the low bits
-  | .uAdd w, [.num a, .num b] => some (.num ((a + b) % 2 ^ w))
-  | .uAdd _, [.big a, .big b] => some (.big ((a + b) % 2 ^ 64))
-  | .uSub w, [.num a, .num b] => some (.num (((a : Int) - b) % 2 ^ w).toNat)
-  | .uSub _, [.big a, .big b] => some (.big ((a - b) % 2 ^ 64))
-  | .uMul w, [.num a, .num b] => some (.num (a * b % 2 ^ w))
-  | .uMul _, [.big a, .big b] => some (.big (a * b % 2 ^ 64))
-  | .uXor _, [.num a, .num b] => some (.num (a ^^^ b))
-  | .uXor _, [.big a, .big b] => some (.big ((a.toNat ^^^ b.toNat : Nat)))
+  | .uAdd w, [.num a, .num b] => if w = 64 then none else some (.num ((a + b) % 2 ^ w))
+  | .uAdd w, [.big a, .big b] => if w = 64 then some (.big ((a + b) % 2 ^ 64)) else none
+  | .uSub w, [.num a, .num b] => if w = 64 then none else some (.num (((a : Int) - b) % 2 ^ w).toNat)
+  | .uSub w, [.big a, .big b] => if w = 64 then some (.big ((a - b) % 2 ^ 64)) else none
+  | .uMul w, [.num a, .num b] => if w = 64 then none else some (.num (a * b % 2 ^ w))
+  | .uMul w, [.big a, .big b] => if w = 64 then some (.big (a * b % 2 ^ 64)) else none
+  | .uXor w, [.num a, .num b] => if w = 64 then none else some (.num (a ^^^ b))
+  | .uXor w, [.big a, .big b] => if w = 64 ∧ 0 ≤ a ∧ 0 ≤ b then some (.big ((a.toNat ^^^ b.toNat : Nat))) else none
   -- `a >>> (b & (w - 1))`
-  | .uShr w, [.num a, .num b] => some (.num (a >>> (b % w)))
-  | .uShr w, [.big a, .big b] => some (.big ((a.toNat >>> (b.toNat % w) : Nat)))
+  | .uShr w, [.num a, .num b] => if w = 64 then none else some (.num (a >>> (b % w)))
+  | .uShr w, [.big a, .big b] => if w = 64 ∧ 0 ≤ a ∧ 0 ≤ b then some (.big ((a.toNat >>> (b.toNat % w) : Nat))) else none
   | .strEq, [.str a, .str b] => some (.bool (decide (a = b)))
   | .strLt, [.str a, .str b] => some (.bool (TSString.stringLt (units a) (units b)))
   | .strAppend, [.str a, .str b] => some (.str (a ++ b))
@@ -221,20 +223,20 @@ def jop : Op → List J → Option J
   | .strOfChars, [l] => do
     let ns ← J.nums? (← l.list?)
     if ns.all fun n => decide n.isValidChar then some (.str (String.ofList (ns.map Char.ofNat))) else none
-  | .natRepr, [.big a] => some (.str (Nat.repr a.toNat))
+  | .natRepr, [.big a] => if 0 ≤ a then some (.str (Nat.repr a.toNat)) else none
   | .charToNat, [.num a] => some (.big a)
-  | .charOfNat, [.big a] => some (.num (if a < 0xD800 ∨ (0xDFFF < a ∧ a < 0x110000) then a.toNat else 0))
+  | .charOfNat, [.big a] => if 0 ≤ a then some (.num (if a < 0xD800 ∨ (0xDFFF < a ∧ a < 0x110000) then a.toNat else 0)) else none
   | .arrEmpty _, [] => some (.arr [])
   | .arrSize, [.arr xs] => some (.big xs.length)
-  | .arrGet, [.arr xs, .big i] => xs[i.toNat]?
-  | .arrSet, [.arr xs, .big i, x] => some (.arr (xs.set i.toNat x))
+  | .arrGet, [.arr xs, .big i] => if 0 ≤ i then xs[i.toNat]? else none
+  | .arrSet, [.arr xs, .big i, x] => if 0 ≤ i ∧ i.toNat < xs.length then some (.arr (xs.set i.toNat x)) else none
   | .arrPush, [.arr xs, x] => some (.arr (xs ++ [x]))
   | .arrOfList, [l] => l.list?.map .arr
   | .arrToList, [.arr xs] => some (jlist xs)
   | .arrAppend, [.arr xs, .arr ys] => some (.arr (xs ++ ys))
   | .listRevAppend, [l, k] => do some (jlist ((← l.list?).reverse ++ (← k.list?)))
   -- `xs.slice(a, b)`, for `a` and `b` not negative
-  | .arrSlice, [.arr xs, .big a, .big b] => some (.arr ((xs.drop a.toNat).take (b.toNat - a.toNat)))
+  | .arrSlice, [.arr xs, .big a, .big b] => if 0 ≤ a ∧ 0 ≤ b then some (.arr ((xs.drop a.toNat).take (b.toNat - a.toNat))) else none
   | _, _ => none
 
 /-- JavaScript: BigInt for Nat, Int and 64 bits, numbers below that. -/
@@ -248,6 +250,9 @@ def jop : Op → List J → Option J
 
 /-- `{ ...o, f: v }` for `f`s that `o` has. -/
 def override (o new : List (String × J)) : List (String × J) := o.map fun p => (p.1, (new.lookup p.1).getD p.2)
+
+/-- `o` has each of the fields `fs`, once. -/
+def Has (o : List (String × J)) (fs : List String) : Prop := (o.map (·.1)).Nodup ∧ fs.Nodup ∧ ∀ f ∈ fs, f ∈ o.map (·.1)
 
 def JEnv.set (ρ : JEnv) (x : String) (w : J) : JEnv :=
   match ρ with
@@ -272,7 +277,8 @@ inductive JEv [Lang] [JHost] (P : JProg) : JEnv → JE → J → Prop where
   | null {ρ} : JEv P ρ .null .null
   | obj {ρ fs es ws} : JEvs P ρ es ws → JEv P ρ (.obj fs es) (.obj (fs.zip ws))
   | arr {ρ es ws} : JEvs P ρ es ws → JEv P ρ (.arr es) (.arr ws)
-  | spread {ρ e o fs es ws} : JEv P ρ e (.obj o) → JEvs P ρ es ws → JEv P ρ (.spread e fs es) (.obj (override o (fs.zip ws)))
+  | spread {ρ e o fs es ws} : JEv P ρ e (.obj o) → Has o fs → JEvs P ρ es ws →
+      JEv P ρ (.spread e fs es) (.obj (override o (fs.zip ws)))
   | mem {ρ e o f w} : JEv P ρ e (.obj o) → o.lookup f = some w → JEv P ρ (.mem e f) w
   | idx {ρ e xs i w} : JEv P ρ e (.arr xs) → xs[i]? = some w → JEv P ρ (.idx e i) w
   | isNull {ρ e w} : JEv P ρ e w → JEv P ρ (.isNull e) (.bool w.isNull)

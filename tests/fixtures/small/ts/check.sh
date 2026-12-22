@@ -19,10 +19,13 @@ node tests/fixtures/small/ts/samples.test.mts $out/samples.json
 # At once: what leanto reads is what TypeScript reads (functions made at random, these files' functions, and rt.ts), and
 # the model that the proofs are about gives what TypeScript gives
 typescript="$(npm root -g)/typescript"
-lean() { local to=$1 file=$2; shift 2; dev lake env lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" || { head -c 2000 "$out/$to"; return 1; }; }
+# (`lake env` once: several at a time can read each other's half-written files)
+leanpath="$(dev lake env printenv LEAN_PATH)"
+lean() { local to=$1 file=$2; shift 2; dev env LEAN_PATH="$leanpath" lean --run "../tests/fixtures/small/$file.lean" "$@" > "$out/$to" || { head -c 2000 "$out/$to"; return 1; }; }
 reads() { node tests/fixtures/small/ts/read.test.mts "$typescript" "$out/$1" "$2"; }
 { lean random.jsonl ReadTS random 3000 && reads random.jsonl 3000; } & a=$!
-{ lean files.jsonl ReadTS files $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!
-{ lean rt.jsonl ReadTS files "$PWD/$out/rt.ts" && reads rt.jsonl 15; } & c=$!
+{ lean files.jsonl ReadTS files of $(ls "$PWD"/$out/*.ts | grep -v /rt.ts) && reads files.jsonl 300; } & b=$!
+{ lean rt.jsonl ReadTS files of "$PWD/$out/rt.ts" && reads rt.jsonl 52; } & c=$!
 { mkdir -p $out/model && cp $out/rt.ts $out/package.json $out/model/ && lean model/model.mts ModelTS 3000 && node $out/model/model.mts; } & d=$!
-failed=0; for p in $a $b $c $d; do wait $p || failed=1; done; exit $failed
+{ lean random-rt.jsonl ReadTS random-rt 1000 && reads random-rt.jsonl 950; } & e=$!
+failed=0; for p in $a $b $c $d $e; do wait $p || failed=1; done; exit $failed

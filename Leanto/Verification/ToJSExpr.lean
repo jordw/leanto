@@ -263,7 +263,7 @@ theorem con_ok [Oracle] {D l d t c fs P JP u σ ρ jρ es vs js ws} (hok : okSha
               · cases hf)
           have e1 := hjx ρ' ha
           simp only [hs, build] at e1 ⊢
-          have := JEv.spread (fs := (changed l x 0 es (fs.map (·.1)) js).map (·.1)) e1 a
+          have := JEv.spread (fs := (changed l x 0 es (fs.map (·.1)) js).map (·.1)) e1 (has_changed hn.1 (by simp; omega)) a
           rw [b] at this; exact this
         · exact base
       · exact base

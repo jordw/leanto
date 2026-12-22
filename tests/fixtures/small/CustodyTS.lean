@@ -26,16 +26,26 @@ elab "written_functions" : term => do
   unless no.isEmpty do throwError "not read: {no}"
   return X.quote.list (mkConst ``Func) (fs.map Func.quote)
 /-- The generated file's functions, with rt.ts. -/
-def ts : Leanto.Backend.TypeScript.Module := ⟨written_functions, rt⟩
+def ts : Leanto.Backend.TypeScript.Module := ⟨written_functions, rt, fun _ _ => none⟩
 
 def cfg : ToJS.Cfg := ⟨[], [("share", [.nat, .nat], .nat), ("owes", [.nat, .nat, .nat], .nat)], true⟩
 noncomputable def js : JProg := (ToJS.toJS cfg owes.small.prog).getD []
 theorem js_eq : ToJS.toJS cfg owes.small.prog = some js := by rfl
 
-theorem ts_written [JHost] : Written js ts ["rt", "share", "owes"] :=
-  written_of (T := fun _ => none) rfl (by decide)
-    ⟨⟨by decide, by rfl, by rfl, by decide, by rfl, [], by rfl, by rfl⟩,
-      ⟨by decide, by rfl, by rfl, by decide, by rfl, [], by rfl, by rfl⟩, trivial⟩
+instance : JHost := ⟨fun _ _ _ => none⟩
+theorem ts_written : Written [] js ts ("rt" :: globals ++ ["share", "owes"]) where
+  rt := rfl
+  free := by decide
+  plain := by decide
+  hosts := nofun
+  fns {f fn} hf := by
+    refine ⟨[], fun _ => none, [], ?_⟩
+    have : (f, fn) ∈ js := by
+      obtain ⟨a, b, h, _⟩ := List.lookup_eq_some_iff.1 hf; rw [h]; simp
+    have hjs : js = [js[0]'(by decide), js[1]'(by decide)] := by rfl
+    rw [hjs] at this
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at this
+    rcases this with h | h <;> cases h <;> exact ⟨by decide, by rfl, by decide, by rfl, by rfl, by rfl⟩
 
 theorem share_ts (total people : Nat) : Calls ts "share" [.big total, .big people] (.big (share total people)) := by
   letI : Oracle := ⟨fun _ _ => none⟩

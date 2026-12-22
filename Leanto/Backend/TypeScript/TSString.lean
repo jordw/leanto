@@ -153,8 +153,8 @@ export function strLt(a: string, b: string): boolean {
     const x = a.codePointAt(i)!;
     const y = b.codePointAt(j)!;
     if (x !== y) return x < y;
-    i += x > 0xffff ? 2 : 1;
-    j += y > 0xffff ? 2 : 1;
+    i = i + (x > 0xffff ? 2 : 1);
+    j = j + (y > 0xffff ? 2 : 1);
   }
   return i >= a.length && j < b.length;
 }
