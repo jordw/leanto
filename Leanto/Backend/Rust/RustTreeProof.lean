@@ -106,12 +106,12 @@ theorem big_does {i nat x} (h : exForm r c (if nat then .nat else .int) (.big i 
     · cases nat
       · exact ⟨.int i, ev_static (evl_one ev_str) (by
           simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true, show ("Int" = "Nat") = False by simp, Bool.false_eq_true]
-          rw [show toString i = i.repr from rfl, Int.toInt?_repr]; rfl), .int⟩
+          rw [signed_repr]; rfl), .int⟩
       · simp at hn
         exact ⟨.nat i.toNat, ev_static (evl_one ev_str) (by
           simp only [static]; simp only [show ("lit" = "from") = False by simp, ite_false, ite_true]
           obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le hn
-          rw [show toString (n : Int) = Nat.repr n from rfl, Nat.toNat?_repr]; rfl), .nat⟩
+          rw [show toString (n : Int) = Nat.repr n from rfl, decimal_repr]; rfl), .nat⟩
 
 /-! ## Arithmetic -/
 

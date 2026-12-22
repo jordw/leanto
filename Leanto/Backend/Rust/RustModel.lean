@@ -139,6 +139,12 @@ def field (v : Val) (f : String) : Option Val := match v with
 /-- `T { f: v, ..e }`: the fields of `e`, some with other values. -/
 def update (fs : List (String × Val)) (new : List (String × Val)) : List (String × Val) := fs.map fun (f, v) => (f, (new.lookup f).getD v)
 
+/-- The number that decimal digits write. -/
+def decimal (ds : List Char) : Option Nat := if ds ≠ [] ∧ ds.all Char.isDigit then .some (Nat.ofDigitChars 10 ds 0) else Option.none
+/-- … after a `-`, if there is one. -/
+def signed : List Char → Option Int
+  | '-' :: ds => (decimal ds).map fun n : Nat => -(n : Int)
+  | ds => (decimal ds).map fun n : Nat => (n : Int)
 def natOf : Val → Option Nat | .nat n => .some n | .lit i => if 0 ≤ i then .some i.toNat else Option.none | _ => Option.none
 /-- The characters of a list. -/
 def chars : List Val → Option (List Char)
@@ -175,7 +181,7 @@ def static (p : List String) (vs : List Val) : Option Val := match p, vs with
       | .lit i => if t = "Nat" then like (.nat 0) v else if t = "Int" then .some (.int i) else Option.none
       | _ => Option.none
     else if f = "lit" then match v with
-      | .str s => if t = "Nat" then s.toNat?.map .nat else if t = "Int" then s.toInt?.map .int else Option.none
+      | .str s => if t = "Nat" then (decimal s.toList).map .nat else if t = "Int" then (signed s.toList).map .int else Option.none
       | _ => Option.none
     else if t = "rt" then rt f vs else Option.none
   | [t, f], vs => if t = "rt" then rt f vs else Option.none
