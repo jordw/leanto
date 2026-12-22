@@ -5,7 +5,6 @@
 # side by side, the longest first: each writes only in a directory of its own,
 # and builds in dev/ under dev_build's lock.
 . tests/lanes/lib.sh
-export S
 side_by_side <<'STEPS'
 check, machines check, gen and eval read the current source: edit, no rebuild, the answer is the rebuilt one's; a compile error fails: the leanto binary (tests/machine/stale-verify.sh) | bash tests/machine/stale-verify.sh standalone
 check, machines check, gen and eval read the current source: edit, no rebuild, the answer is the rebuilt one's; a compile error fails: lake exe leanto (tests/machine/stale-verify.sh) | bash tests/machine/stale-verify.sh lake

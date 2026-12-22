@@ -4,9 +4,10 @@
 # depended on and expects the next gen to prove again ("proved before on these exact inputs"
 # is the cache hit). Host projects of its own in scratch, requiring leanto by path.
 set -euo pipefail
-base="${1:?usage: bash tests/genout/cache-audit.sh <scratch>}"
+base="${1:?usage: bash tests/genout/cache-audit.sh <scratch> [project|proofs|dependency|shared]}"
+part="${2:-all}"   # one part, with a directory and a cache of its own; default: all
 . tests/lanes/lib.sh
-d="$base/genout-cache-audit"; rm -rf "$d"; mkdir -p "$d"
+d="$base/genout-cache-audit-$part"; rm -rf "$d"; mkdir -p "$d"
 root=/work
 fail() { echo "FAIL: $*" >&2; exit 1; }
 hit() { grep -q "proved before on these exact inputs" "$1"; }
@@ -33,11 +34,15 @@ g() { local p=$1 err=$2; shift 2; (cd "$p" && lake exe leanto "$@") > /dev/null 
 nohit() { if hit "$1"; then cat "$1"; fail "$2"; fi; }
 yeshit() { hit "$1" || { cat "$1"; fail "$2"; }; }
 
+export LEANTO_GEN_CACHE_DIR="$d/cache"
+in_part() { [ "$part" = all ] || [ "$part" = "$1" ]; }
+case "$part" in all|project|proofs|dependency|shared) ;; *) fail "no part '$part'" ;; esac
+
+if in_part project; then
 echo "== a project with a model, a spec and a proof"
 p="$d/a"; logic "$p" "the first statement"
 lakefile a Logic Specs Proofs > "$p/lakefile.toml"
 (cd "$p" && lake build -q)
-export LEANTO_GEN_CACHE_DIR="$d/cache"
 P=(--proofs Specs Proofs)
 
 echo "== kernel: an entry written with LEANTO_KERNEL=skip is not served to a gen the kernel checks"
@@ -86,7 +91,9 @@ rm -f "$p"/.lake/build/lib/lean/Logic.olean.hash
 g "$p" "$d/i1.err" gen Logic --to ts --out "$d/i1"
 nohit "$d/i1.err" "an imported module changed (its .olean.hash missing) and the old entry was served"
 grep -rq "dec" "$d/i1" || fail "the gen after the change lacks the new function"
+fi
 
+if in_part dependency; then
 echo "== a model in a dependency package, its spec and proof there too"
 q="$d/dep"; logic "$q" "dependency first"
 lakefile dep Logic Specs Proofs > "$q/lakefile.toml"
@@ -102,7 +109,9 @@ sed -i 's/dependency first/dependency second/' "$q/Specs/Logic.lean"
 (cd "$q" && lake build -q)
 g "$r" "$d/d2.err" gen Logic --to ts --out "$d/d2" "${D[@]}"
 nohit "$d/d2.err" "a spec changed in a dependency package and the old entry was served"
+fi
 
+if in_part proofs; then
 echo "== --proofs: another model's change is a hit; a change to anything the proofs import is not"
 m="$d/two"; logic "$m" "two models"
 mkdir -p "$m/Lemmas"
@@ -144,7 +153,9 @@ g "$m" "$d/m5.err" gen Logic --to ts --out "$d/m5" "${M[@]}"
 nohit "$d/m5.err" "an indirect import of the proof changed, not yet built, and the old entry was served"
 g "$m" "$d/m6.err" gen Logic --to ts --out "$d/m6" "${M[@]}"
 yeshit "$d/m6.err" "the same inputs were proved again"
+fi
 
+if in_part shared; then
 echo "== one cache directory, two projects with the same module names and other sources"
 for n in x y; do
   logic "$d/$n" "project $n"; lakefile $n Logic Specs Proofs > "$d/$n/lakefile.toml"
@@ -156,5 +167,6 @@ g "$d/y" "$d/y.err" gen Logic --to ts --out "$d/yo"
 nohit "$d/y.err" "project y was served project x's entry"
 grep -rq "other" "$d/yo" || fail "project y's output lacks its own function"
 if grep -rq "other" "$d/xo"; then fail "project x's output has y's function"; fi
+fi
 
-echo "gen cache audit: kernel mode, options, specs, proofs, imports, dependency packages, other models, indirect imports, shared directory"
+echo "gen cache audit ($part): kernel mode, options, specs, proofs, imports, dependency packages, other models, indirect imports, shared directory"

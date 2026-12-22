@@ -5,13 +5,14 @@
 # launcher; the first-run journey. (Upgrading a previous release is lane
 # upgrade.) The suites are independent (each in its own scratch directory)
 # and run side by side, the longest first, LEANTO_INIT_JOBS at a time
-# (default 4); each one's output is printed whole when it ends, so the log
+# (default: a quarter of the cores,
+# at least 4); each one's output is printed whole when it ends, so the log
 # reads suite by suite.
 . tests/lanes/lib.sh
 suites="run-a:run.sh:a run-b:run.sh:b workflow:workflow.sh first-run:first-run.sh
   bootstrap:bootstrap.sh npm:npm.sh path:path.sh existing:existing.sh nested:nested.sh:
   smoke-py:smoke-py.sh: smoke-ts:smoke-ts.sh: smoke-go:smoke-go.sh: machines-discovery:machines-discovery.sh:"
-max="${LEANTO_INIT_JOBS:-4}"
+max="${LEANTO_INIT_JOBS:-$((jobs / 4 > 4 ? jobs / 4 : 4))}"
 # every host generates the same starter module: one gen cache for all of them
 # (the key holds everything a gen reads, so a hit is that gen's own output)
 export LEANTO_GEN_CACHE_DIR="$S/gen-cache"

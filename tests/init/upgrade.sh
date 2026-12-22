@@ -6,17 +6,27 @@
 # library, bootstrap.sh and the skill, update the generation scripts
 # to the bootstrap/+proofs forms, and leave gen/check and the host's
 # own code working. Run in the dev image:
-#   bin/dev sh tests/init/upgrade.sh [<dir>]
+#   bin/dev sh tests/init/upgrade.sh [<dir>] [tag|<part>]
+# `tag` unpacks and builds the previous release; the parts then each upgrade a
+# host of their own, so that they can run side by side. Default: all.
 set -eu
 root=$(pwd)
 t="${1:-${TMPDIR:-/tmp}/leanto-init-upgrade-test}"
-rm -rf "$t" && mkdir -p "$t/tag" "$t/ts/src" "$t/py"
+part="${2:-all}"
+in_part() { [ "$part" = all ] || [ "$part" = "$1" ]; }
 fail() { echo "tests/init/upgrade: $*" >&2; exit 1; }
+case "$part" in all|tag|ts|py|git-pinned|own-name|rerun|own-libs|named-libs|no-globs) ;; *) fail "no part '$part'" ;; esac
+if in_part tag; then
+rm -rf "$t" && mkdir -p "$t/tag"
 git archive v0.7.3 | tar -x -C "$t/tag" || fail "extracting v0.7.3"
 [ -f "$t/tag/init.sh" ] || fail "v0.7.3 has no init.sh (?)"
+# built once, here: every host below that requires it by path uses this build
+(cd "$t/tag" && lake build leanto) > "$t/tag.out" 2>&1 || { cat "$t/tag.out"; fail "building v0.7.3"; }
+fi
 
+if in_part ts; then
 echo "== upgrade: a TypeScript host scaffolded by v0.7.3, then this tree's init"
-h="$t/ts"
+h="$t/ts"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
 printf '{"compilerOptions": {"target": "es2022", "module": "nodenext", "moduleResolution": "nodenext", "strict": true}, "include": ["src"]}\n' > "$h/tsconfig.json"
 # the preserved v0.7.3 example under the new compiler: Nat53 values
@@ -50,9 +60,11 @@ rm -rf "$h/build"
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/new-ts2.out" 2>&1 \
   || { cat "$t/new-ts2.out"; fail "second upgraded init (ts)"; }
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Logic.lean")" ] || fail "the second upgrade run changed the host's specs"
+fi
 
+if in_part py; then
 echo "== upgrade: a Python host scaffolded by v0.7.3, then this tree's init"
-h="$t/py"
+h="$t/py"; mkdir -p "$h"
 printf '[project]\nname = "shop"\nversion = "0.1.0"\n' > "$h/pyproject.toml"
 (cd "$h" && sh "$t/tag/init.sh" --yes --leanto-path "$t/tag" --no-build) > "$t/old-py.out" 2>&1 \
   || { cat "$t/old-py.out"; fail "v0.7.3 init (py)"; }
@@ -66,7 +78,9 @@ from logic_gen.logic import discounted
 assert discounted(750, 10) == 675') \
   || fail "the upgraded py host does not run"
 (cd "$h" && bin/logic check) > /dev/null 2>&1 || fail "bin/logic check after upgrade (py)"
+fi
 
+if in_part git-pinned; then
 echo "== upgrade: a git-pinned v0.7.3 host, upgraded with --ref (and the path form above)"
 h="$t/gitpin"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -82,7 +96,9 @@ grep -q 'name = "Proposals"' "$h/logic/lakefile.toml" || fail "git-pinned upgrad
 [ -x "$h/logic/bootstrap.sh" ] || fail "git-pinned upgrade wrote no bootstrap.sh (old init ran?)"
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Logic.lean")" ] || fail "git-pinned upgrade changed the host's specs"
 if grep -q 'rev = "v0.7.3"' "$h/logic/lakefile.toml"; then fail "git-pinned upgrade kept the v0.7.3 rev"; fi
+fi
 
+if in_part own-name; then
 echo "== upgrade: an existing project with its own module name gets no starter files"
 h="$t/shopmod"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -98,7 +114,9 @@ specsum=$(cksum < "$h/logic/Specs/Shop.lean")
 [ ! -e "$h/logic/Proofs/Logic.lean" ] || fail "upgrade wrote starter Proofs/Logic.lean into an existing project"
 [ "$specsum" = "$(cksum < "$h/logic/Specs/Shop.lean")" ] || fail "upgrade changed Specs/Shop.lean"
 grep -q 'Specs/Shop.lean' "$t/new-shop.out" || { cat "$t/new-shop.out"; fail "upgrade does not report the host's own Specs/Shop.lean"; }
+fi
 
+if in_part rerun; then
 echo "== upgrade: plain rerun of a newer init.sh upgrades a tag pin; a sha pin is kept with the command"
 h="$t/plainrerun"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -118,7 +136,9 @@ before=$(cksum < "$h/logic/lakefile.toml")
 grep -q 'keeping your pinned leanto' "$t/new-plain2.out" || { cat "$t/new-plain2.out"; fail "sha-pinned plain rerun does not print the upgrade command"; }
 grep -qF 'sh init.sh --ref main' "$t/new-plain2.out" || fail "sha-pinned message lacks the exact upgrade command"
 [ "$before" = "$(cksum < "$h/logic/lakefile.toml")" ] || fail "plain rerun rewrote a sha pin"
+fi
 
+if in_part own-libs; then
 echo "== upgrade: specs/proofs in differently named libraries are detected and wired"
 h="$t/customlibs"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -144,7 +164,9 @@ rm -rf "$h/src/logic"
 (cd "$h" && npm run logic:gen) > "$t/custom-bare.out" 2>&1 || { cat "$t/custom-bare.out"; fail "regeneration on the custom-libs host"; }
 [ -f "$h/src/logic/Logic.ts" ] || fail "regeneration did not recreate src/logic on the custom-libs host"
 grep -q 'discountNeverRaises' "$h/src/logic/Logic.ts" || fail "custom-libs gen lost the approved contracts"
+fi
 
+if in_part named-libs; then
 echo "== upgrade: obscure library names work via --specs/--proofs"
 h="$t/obscurelibs"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -160,7 +182,9 @@ sed -i 's/"Specs"/"LibA"/; s/"Proofs"/"LibB"/' "$h/logic/lakefile.toml"
   || { cat "$t/new-obscure.out"; fail "upgrade with --specs/--proofs"; }
 grep -qF -- '--proofs LibA LibB' "$h/package.json" || { cat "$h/package.json"; fail "--specs/--proofs not wired into logic:gen"; }
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the obscure-libs host"
+fi
 
+if in_part no-globs; then
 echo "== upgrade: libraries declared without globs (Lake roots them at their name) are detected"
 h="$t/noglobs"; mkdir -p "$h/src"
 printf '{"name": "shop", "private": true, "type": "module"}\n' > "$h/package.json"
@@ -179,7 +203,9 @@ printf 'import AppSpec.Logic\n' > "$h/logic/AppSpec.lean"; printf 'import AppPro
 grep -qF -- '--proofs AppSpec AppProof' "$h/package.json" || { cat "$h/package.json"; fail "no-globs libraries not detected (logic:gen)"; }
 grep -q 'name = "Specs"' "$h/logic/lakefile.toml" && fail "upgrade added an unused Specs library beside AppSpec"
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check on the no-globs host"
+fi
 
+if in_part named-libs; then
 echo "== upgrade: a rerun with --specs/--proofs removes the Specs/Proofs tables an earlier run wrote"
 # the leftovers of an earlier init that did not find LibA/LibB: its
 # Specs/Proofs tables and default targets, for directories that do not exist
@@ -191,5 +217,6 @@ sed -i 's/^defaultTargets = \[\(.*\)\]/defaultTargets = [\1, "Specs", "Proofs"]/
 grep -q 'name = "Specs"\|name = "Proofs"\|"Specs"\|"Proofs"' "$h/logic/lakefile.toml" \
   && { cat "$h/logic/lakefile.toml"; fail "stale Specs/Proofs tables or targets left in the lakefile"; }
 (cd "$h" && npm run logic:check) > /dev/null 2>&1 || fail "logic:check after removing the stale tables"
+fi
 
-echo "upgrade: v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"
+echo "upgrade ($part): v0.7.3 ts+py hosts keep their specs/edits, gain Proposals/bootstrap/skill, and work ok"

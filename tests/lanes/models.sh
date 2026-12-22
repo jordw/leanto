@@ -2,11 +2,21 @@
 # models check` and `update` (tests/models). Split out of lane checks, with
 # lane genout, by measured time.
 . tests/lanes/lib.sh
-step "models: schema model/dependencies/guarantees/targets (tests/models/schema.sh)"
-bash tests/models/schema.sh "$S"
-step "models: schema diff (tests/models/diff.sh)"
-bash tests/models/diff.sh "$S"
-step "models: leanto api (tests/models/api.sh)"
-bash tests/models/api.sh "$S"
-step "models: the convention, leanto.toml and models check/update (tests/models/convention.sh)"
-bash tests/models/convention.sh "$S"
+side_by_side <<'STEPS'
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): update, check, list | bash tests/models/convention.sh "$S" update
+models: schema model/dependencies/guarantees/targets (tests/models/schema.sh) | bash tests/models/schema.sh "$S"
+models: schema diff (tests/models/diff.sh) | bash tests/models/diff.sh "$S"
+models: leanto api (tests/models/api.sh) | bash tests/models/api.sh "$S"
+STEPS
+# each case on a copy of what `update` left
+side_by_side <<'STEPS'
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): stale-schema | bash tests/models/convention.sh "$S" stale-schema
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): edited-code | bash tests/models/convention.sh "$S" edited-code
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): broken-proof | bash tests/models/convention.sh "$S" broken-proof
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): no-spec | bash tests/models/convention.sh "$S" no-spec
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): outside-namespace | bash tests/models/convention.sh "$S" outside-namespace
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): no-lean-lib | bash tests/models/convention.sh "$S" no-lean-lib
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): no-reason | bash tests/models/convention.sh "$S" no-reason
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): model-new | bash tests/models/convention.sh "$S" model-new
+models: the convention, leanto.toml and models check/update (tests/models/convention.sh): no-toml | bash tests/models/convention.sh "$S" no-toml
+STEPS
