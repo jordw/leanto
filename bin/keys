@@ -31,7 +31,7 @@ own() {
   case "$1" in
     apps) echo "apps/billing tests/lanes/apps.sh" ;;
     workflows) echo "apps/refund apps/consent tests/lanes/workflows.sh" ;;
-    fixtures) echo "tests/fixtures/small/fixtures.sh tests/lanes/fixtures.sh" ;;
+    fixtures) echo "tests/fixtures/small/fixtures.sh tests/fixtures/small/refusals.sh tests/lanes/fixtures.sh" ;;
     ts) echo "tests/fixtures/small/ts tests/lanes/ts.sh" ;;
     py) echo "tests/fixtures/small/py tests/lanes/py.sh" ;;
     rb) echo "tests/fixtures/small/rb tests/lanes/rb.sh" ;;

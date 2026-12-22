@@ -6,16 +6,12 @@
 # lean-toolchain naming another toolchain, and never writes or removes
 # outside --out. (One lane: all of them build in tests/host.)
 . tests/lanes/lib.sh
-step "explore (bounded exhaustive exploration: tests/explore/run.sh)"
-sh tests/explore/run.sh > "$S/explore.txt"
+# the last three build in tests/host, one after another
+side_by_side <<'STEPS'
+host project (leanto as a Lake dependency: tests/host/run.sh), the gen cache (tests/host/gencache.sh), hardening (lean-toolchain, --out, module arguments: tests/machine/hardening/run.sh) | set -e; sh tests/host/run.sh; sh tests/host/gencache.sh; sh tests/machine/hardening/run.sh
+explore (bounded exhaustive exploration: tests/explore/run.sh) | sh tests/explore/run.sh > "$S/explore.txt"
+assumption kit (leanto-kit: tests/explore/kit.sh) | sh tests/explore/kit.sh > "$S/kit.txt"
+STEPS
 check "$S/explore.txt" tests/explore/explore.txt
-step "assumption kit (leanto-kit: tests/explore/kit.sh)"
-sh tests/explore/kit.sh > "$S/kit.txt"
 check "$S/kit.txt" tests/explore/kit.txt
 end_snapshots
-step "host project (leanto as a Lake dependency: tests/host/run.sh)"
-sh tests/host/run.sh
-step "the gen cache (tests/host/gencache.sh)"
-sh tests/host/gencache.sh
-step "hardening (lean-toolchain, --out, module arguments: tests/machine/hardening/run.sh)"
-sh tests/machine/hardening/run.sh

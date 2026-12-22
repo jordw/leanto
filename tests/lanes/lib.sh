@@ -14,7 +14,7 @@
 #   LEANTO_GEN_ALL  1: build generates every language (every lane runs)
 set -euo pipefail
 cd /work
-S="${LEANTO_SCRATCH:?run lanes through bin/test}"
+export S="${LEANTO_SCRATCH:?run lanes through bin/test}"   # the steps' commands use it
 update=false; [ "${LEANTO_UPDATE:-}" = 1 ] && update=true
 full=false; [ "${LEANTO_FULL:-}" = 1 ] && full=true
 jobs="${LEANTO_JOBS:-$(nproc)}"
@@ -34,28 +34,42 @@ dev_build() { flock /work/.lake/dev-build.lock sh -c 'cd /work/dev && lake build
 # side_by_side: run independent steps at once, the first ones first, each a
 # line `<what it checks> | <command>` on stdin. A step's output is printed
 # whole when it ends; the failed ones' come last, where tests/lanes/run.sh
-# looks. At most LEANTO_STEPS at once: by default one per core and per 4 GB
-# of memory (the container's cap, if it has one). Only for steps that write
-# nothing another one reads: a step that changes dev/.lake runs by itself.
+# looks. All lanes of a run share one limit, LEANTO_STEPS: by default one per
+# core and per 4 GB of memory (the container's cap, if it has one). A step
+# holds its place by a lock that ends with it, so a step must not call
+# side_by_side itself. Only for steps that write nothing another one reads: a
+# step that changes dev/.lake runs by itself.
+step_limit() {
+  local kb cap max
+  if [ -n "${LEANTO_STEPS:-}" ]; then echo "$LEANTO_STEPS"; return; fi
+  kb="$(awk '/^MemTotal/ {print $2}' /proc/meminfo)"
+  cap="$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)"
+  case "$cap" in ''|*[!0-9]*) ;; *) [ $((cap / 1024)) -ge "$kb" ] || kb=$((cap / 1024)) ;; esac
+  max=$((kb / 4000000)); [ "$max" -le "$jobs" ] || max="$jobs"; [ "$max" -ge 1 ] || max=1
+  echo "$max"
+}
 side_by_side() {
-  local max="${LEANTO_STEPS:-}" kb cap out n=0 i what cmd bad=""
-  if [ -z "$max" ]; then
-    kb="$(awk '/^MemTotal/ {print $2}' /proc/meminfo)"
-    cap="$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)"
-    case "$cap" in ''|*[!0-9]*) ;; *) [ $((cap / 1024)) -ge "$kb" ] || kb=$((cap / 1024)) ;; esac
-    max=$((kb / 4000000)); [ "$max" -le "$jobs" ] || max="$jobs"; [ "$max" -ge 1 ] || max=1
-  fi
+  local max places out n=0 i what cmd bad="" place
+  max="$(step_limit)"; places="$S/step-places"; mkdir -p "$places"
   out="$(mktemp -d "$S/steps.XXXXXX")"
   while IFS='|' read -r what cmd; do
     [ -n "$cmd" ] || continue
     n=$((n + 1)); what="${what% }"; echo "$what" > "$out/$n.what"
-    while [ "$(jobs -rp | wc -l)" -ge "$max" ]; do wait -n || true; done
+    place=""
+    while [ -z "$place" ]; do
+      for i in $(seq "$max"); do
+        exec 9> "$places/$i"
+        if flock -n 9; then place=$i; break; fi
+      done
+      [ -n "$place" ] || sleep 0.2
+    done
     ( t=$SECONDS st=0
       bash -c "$cmd" > "$out/$n.log" 2>&1 < /dev/null || st=$?
       if [ $st = 0 ]; then
         { step "$what: passed in $((SECONDS - t))s"; cat "$out/$n.log"; } > "$out/$n.out"; cat "$out/$n.out"
       fi
       echo $st > "$out/$n.status" ) &
+    exec 9>&-
   done
   wait
   for i in $(seq "$n"); do

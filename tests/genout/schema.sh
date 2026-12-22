@@ -18,23 +18,19 @@ d="$base/genout-schema"; rm -rf "$d"; mkdir -p "$d"
 dev_build tests.fixtures.small.Fixtures.Pricing tests.fixtures.small.Fixtures.Names tests.fixtures.small.Fixtures.SchemaNames tests.fixtures.small.Fixtures.HostTwins
 langs="ts py rb go java rs"
 to() { for l in $langs; do printf -- '--to %s --out %s/%s ' "$l" "$2" "$l"; done; }
-step "gen Pricing in all six languages with --emit-schema"
-leanto gen tests.fixtures.small.Fixtures.Pricing $(to x "$d/pricing") --emit-schema "$d/pricing.json" > "$d/pricing.log" 2>&1 ||
-  { cat "$d/pricing.log"; exit 1; }
-step "gen Names and SchemaNames in all six languages with --emit-schema"
-leanto gen tests.fixtures.small.Fixtures.Names $(to x "$d/names") --emit-schema "$d/names.json" > "$d/names.log" 2>&1 ||
-  { cat "$d/names.log"; exit 1; }
-leanto gen tests.fixtures.small.Fixtures.SchemaNames $(to x "$d/schemanames") --emit-schema "$d/schemanames.json" > "$d/schemanames.log" 2>&1 ||
-  { cat "$d/schemanames.log"; exit 1; }
+step "gen Pricing, Names, SchemaNames and HostTwins (a generic type at two instantiations), each in all six languages with --emit-schema"
+one() { # one <module> <name>
+  leanto gen "tests.fixtures.small.Fixtures.$1" $(to x "$d/$2") --emit-schema "$d/$2.json" > "$d/$2.log" 2>&1 || { cat "$d/$2.log"; exit 1; }
+}
+pids=""
+for m in Pricing:pricing Names:names SchemaNames:schemanames HostTwins:hosttwins; do one "${m%%:*}" "${m#*:}" & pids="$pids $!"; done
+st=0; for p in $pids; do wait "$p" || st=1; done; [ $st = 0 ] || exit 1
 step "the Pricing schema is the committed one (bin/test --update rewrites it)"
 expected=/work/tests/genout/schema-expected.json
 if $update; then cp "$d/pricing.json" "$expected"; echo "rewrote $expected (--update)"
 elif ! diff -u "$expected" "$d/pricing.json"; then
   echo "FAIL: the schema differs (bin/test --update rewrites the expected file)" >&2; exit 1
 else echo "ok: the schema matches the committed expected file"; fi
-step "gen HostTwins in all six languages with --emit-schema (a generic type at two instantiations)"
-leanto gen tests.fixtures.small.Fixtures.HostTwins $(to x "$d/hosttwins") --emit-schema "$d/hosttwins.json" > "$d/hosttwins.log" 2>&1 ||
-  { cat "$d/hosttwins.log"; exit 1; }
 step "a gen-cache hit still writes the schema, unchanged"
 leanto gen tests.fixtures.small.Fixtures.Pricing $(to x "$d/pricing2") --emit-schema "$d/pricing2.json" > "$d/pricing2.log" 2>&1 ||
   { cat "$d/pricing2.log"; exit 1; }
