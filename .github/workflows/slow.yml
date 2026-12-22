@@ -44,17 +44,22 @@ env:
 jobs:
   # The dev image's layer caches, saved on main for release.yml (a tag's run
   # reads only its own and the default branch's caches) and the jobs below.
-  # Seconds when current. x64 is in the default scope.
+  # Seconds when current. x64 is in the default scope, and is also stored whole
+  # for the suite's machine, where reading the layer cache fails (error 400):
+  # ghcr.io, tagged with the git hash of docker/.
   image:
     if: github.event_name == 'push' || contains(fromJSON('["suite","release","all"]'), inputs.what)
     strategy:
       matrix:
         include:
-          - { runner: ubuntu-latest, scope: buildkit }
+          - { runner: ubuntu-latest, scope: buildkit, store: true }
           - { runner: ubuntu-24.04-arm, scope: dev-ubuntu-24.04-arm }
     name: image ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -65,6 +70,25 @@ jobs:
           tags: leanto-dev:ci
           cache-from: type=gha,scope=${{ matrix.scope }}
           cache-to: type=gha,mode=max,scope=${{ matrix.scope }}
+      - name: Is it stored?
+        id: stored
+        if: matrix.store
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image=ghcr.io/${{ github.repository_owner }}/leanto-dev:$(git rev-parse HEAD:docker)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$image" > /dev/null; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Store it
+        if: matrix.store && steps.stored.outputs.yes != 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 10
+        with:
+          context: docker
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.scope }}
+          outputs: type=image,name=${{ steps.stored.outputs.image }},push=true,compression=zstd,force-compression=true
 
   # The full suite: build, then every lane at once, on a 16-core x86 machine
   # started for this one job (label leanto-ci) and gone after it.
@@ -72,6 +96,9 @@ jobs:
     if: github.repository == 'jordw/leanto' && (github.event_name == 'push' || contains(fromJSON('["suite","all"]'), inputs.what))
     runs-on: leanto-ci
     timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -83,15 +110,16 @@ jobs:
       # release-* branch there is no refs/heads/main without this
       - name: A local main, as on main itself
         run: git show-ref -q --verify refs/heads/main || git branch main origin/main
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - name: The dev image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: The dev image (built here if it is not stored yet)
         timeout-minutes: 20
-        with:
-          context: docker
-          tags: leanto-dev:ci
-          load: true
-          cache-from: type=gha,scope=buildkit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image=ghcr.io/${{ github.repository_owner }}/leanto-dev:$(git rev-parse HEAD:docker)
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker pull -q "$image"; then docker tag "$image" "$LEANTO_DEV_IMAGE"
+          else docker build -t "$LEANTO_DEV_IMAGE" docker; fi
+          docker logout ghcr.io
       - run: bin/test --verify
         timeout-minutes: 45
       - if: failure()
