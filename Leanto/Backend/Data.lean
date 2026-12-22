@@ -7,9 +7,13 @@ open Leanto.Core Leanto.Verification Leanto.Verification.ToJS
 
 def cap (s : String) : String := match s.toList with | c :: r => String.ofList (c.toUpper :: r) | [] => s
 def uncap (s : String) : String := match s.toList with | c :: r => String.ofList (c.toLower :: r) | [] => s
+/-- What is between the `_`s. (`splitOn` isn't by structural recursion, so the kernel couldn't work it out.) -/
+def between : List Char → List Char → List String
+  | acc, [] => [String.ofList acc.reverse]
+  | acc, c :: cs => if c = '_' then String.ofList acc.reverse :: between [] cs else between (c :: acc) cs
 /-- `a_bc` as `aBc`. -/
 def camel (s : String) : String :=
-  match (s.splitOn "_").filter (· ≠ "") with
+  match (between [] s.toList).filter (· ≠ "") with
   | a :: r => a ++ String.join (r.map cap)
   | [] => "x"
 /-- A field's or a constructor's name: one other packages can use. -/

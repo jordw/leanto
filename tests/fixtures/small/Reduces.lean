@@ -10,12 +10,16 @@ open Lean Elab Command
 
 namespace Small.Reduces
 
-/-- Those of leanto that `todo` evaluate, by well-founded recursion. -/
+-- of names that are written out it does work out the characters
+example : "a_é".toList = ['a', '_', 'é'] := by decide +kernel
+/-- What the kernel can work out all the same; of the order of strings, only that they are equal is asked. -/
+def known (n : Name) : Bool := (`Nat).isPrefixOf n || [``String.decEq, ``String.ofList, ``String.toList, ``Char.ofNat, ``String.instLinearOrderPackage].contains n
+/-- Those of the functions that `todo` evaluate that are by well-founded recursion. -/
 partial def stuck (env : Environment) (todo : List Name) (seen : NameSet := {}) (out : List Name := []) : List Name :=
   match todo with
   | [] => out
   | n :: todo =>
-    if seen.contains n || !(`Leanto).isPrefixOf n then stuck env todo seen out else
+    if seen.contains n || known n then stuck env todo seen out else
     match env.find? n with
     | some (.defnInfo d) =>
       let used := d.value.getUsedConstants.toList
