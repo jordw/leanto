@@ -192,7 +192,7 @@ theorem ofNat_eq (a : Nat) : (Char.ofNat a).toNat = goCharOfNat (natOf a) := by
 open Leanto.Verification.ToJS
 section
 attribute [local instance] goLang
-variable {D : Types}
+variable [JHost] {D : Types}
 
 theorem bin_u {o : Op} {w v1 v2 j1 j2 v} {f : Nat → Nat → Nat} (_hw : width w = true)
     (h1 : Rep D (.u w) v1 j1) (h2 : Rep D (.u w) v2 j2) (hr : o.run [v1, v2] = some v)
@@ -452,7 +452,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
   · cases h
 
 
-theorem goOK : @LangOK goLang where
+theorem goOK : @LangOK goLang _ where
   nat_null _ := rfl
   int_null _ := rfl
   u_null _ _ := rfl

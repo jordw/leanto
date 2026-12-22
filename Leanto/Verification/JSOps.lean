@@ -8,7 +8,7 @@ namespace Leanto.Verification.ToJS
 open Leanto.Verification Leanto.Core Correctness.Runtime
 attribute [local instance] jsLang
 
-variable {D : Types}
+variable [JHost] {D : Types}
 
 theorem rep_nat_js {v w} (h : Rep D .nat v w) : ∃ n : Nat, v = .nat n ∧ w = .big n := rep_nat h
 theorem rep_int_js {v w} (h : Rep D .int v w) : ∃ n, v = .int n ∧ w = .big n := rep_int h
@@ -279,7 +279,7 @@ theorem op_ok {o ts τ vs js v} (h : opTy D o ts = some τ) (hr : RepL D ts vs j
     · cases h
   · cases h
 
-theorem jsOK : @LangOK jsLang where
+theorem jsOK : @LangOK jsLang _ where
   nat_null _ := rfl
   int_null _ := rfl
   u_null w n := by show J.isNull (if w = 64 then _ else _) = false; split <;> rfl

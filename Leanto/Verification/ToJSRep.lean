@@ -9,7 +9,7 @@ open Leanto.Verification Leanto.Core
 variable [Lang] [JHost]
 
 /-- A language whose operations give what the core's do, on values as it holds them. -/
-class LangOK [Lang] : Prop where
+class LangOK : Prop where
   nat_null : ∀ n, (Lang.nat n).isNull = false
   int_null : ∀ n, (Lang.int n).isNull = false
   u_null : ∀ w n, (Lang.u w n).isNull = false
@@ -22,15 +22,17 @@ class LangOK [Lang] : Prop where
   charOfNat {n : Nat} {w} : n.isValidChar → Lang.op .charOfNat [Lang.nat n] = some w → w = .num n
 
 /-- What the host's functions are to each side. The core's oracle and the language's `host` agree: the host
-function `k`, given arguments that are how the language holds some values, returns how the language holds
-what the oracle returns on those values. (A fact about the host's code; nothing else is assumed of it.) -/
+function `k`, given arguments of the types it takes that are how the language holds some values, returns how the
+language holds what the oracle returns on those values. (A fact about the host's code; nothing else is assumed of
+it. It is about the type that `k` has: no function returns what it does at every type.
+tests/fixtures/small/HostHolds.lean has functions for which it is so.) -/
 def HostOK [Oracle] (D : Types) : Prop :=
-  ∀ k τ ts r vs ws v, τ.apply ts = some r → r.isFn = false → RepL D ts vs ws → Oracle.ext k vs = some v →
-    ∃ w, JHost.host k τ ws = some w ∧ Rep D r v w
+  ∀ k ts r vs ws v, (JHost.ty k).apply ts = some r → r.isFn = false → RepL D ts vs ws → Oracle.ext k vs = some v →
+    ∃ w, JHost.host k (JHost.ty k) ws = some w ∧ Rep D r v w
 
 /-- With no host functions on either side the agreement is empty. -/
 theorem HostOK.none (D : Types) : @HostOK _ _ ⟨fun _ _ => none⟩ D := by
-  intro k τ ts r vs ws v _ _ _ h
+  intro k ts r vs ws v _ _ _ h
   simp at h
 
 theorem _root_.Leanto.Verification.RepL.length {D ts vs js} (h : RepL D ts vs js) : ts.length = vs.length ∧ vs.length = js.length := by

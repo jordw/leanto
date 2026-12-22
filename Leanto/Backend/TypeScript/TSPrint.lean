@@ -874,21 +874,22 @@ def proveLang (lang ok as : Name) (cfg : Cfg) (base : Name) (st : St) (roots : L
       let hasCb ← xs.anyM isCb
       let ea ← mkEnc app
       let finish (o jh hh : Expr) (vs hv : Expr) : Expr :=
-        mkAppN (mkConst ``ts_ok) #[mkConst lang, jh, mkConst ok, C, P, o, mkConst (tyNames.str "ok"), hh, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
+        mkAppN (mkConst ``ts_ok) #[mkConst lang, jh, mkApp (mkConst ok) jh, C, P, o, mkConst (tyNames.str "ok"), hh, mkConst (kb ++ `hasJS), mkStrLit f.name, toExpr f.params, qE f.code, toExpr ts, toExpr r,
           vs, ea, hf, hS, hv]
       if !hasCb then
         let vs := mkL (mkConst ``V) (← xs.toList.mapM mkEnc)
-        let jh := mkApp (mkConst ``JHost.mk) noJ
+        let jh := mkApp2 (mkConst ``JHost.mk) (mkLambda `k .default (mkConst ``Nat) (mkConst ``Ty.nat)) noJ
         let hh := mkAppN (mkConst ``HostOK.none) #[mkConst lang, jh, D]
         return ← mkLambdaFVars xs (finish noO jh hh vs (mkAppN thm (#[noO] ++ xs)))
       withLocalDeclD `o (mkConst ``Oracle) fun o => do
       let c : PCtx := { o, P, fns := #[], thms := {} }
       withCbs c xs fun c extra => do
+      withLocalDeclD `jty (mkForall `k .default (mkConst ``Nat) (mkConst ``Ty)) fun jty => do
       withLocalDeclD `jext tJExt fun jext => do
-      let jh := mkApp (mkConst ``JHost.mk) jext
+      let jh := mkApp2 (mkConst ``JHost.mk) jty jext
       withLocalDeclD `hh (mkAppN (mkConst ``HostOK) #[mkConst lang, jh, o, D]) fun hh => do
         let vs := mkL (mkConst ``V) (← xs.toList.mapM (encC c))
-        mkLambdaFVars (#[o] ++ xs ++ extra ++ #[jext, hh]) (finish o jh hh vs (mkAppN thm (#[o] ++ xs ++ extra)))
+        mkLambdaFVars (#[o] ++ xs ++ extra ++ #[jty, jext, hh]) (finish o jh hh vs (mkAppN thm (#[o] ++ xs ++ extra)))
     let n := l ++ as
     withOptions (Elab.async.set · false) do
       withCurrHeartbeats do Kernel.addThm { name := n, levelParams := [], type := ← inferType pf, value := pf }
