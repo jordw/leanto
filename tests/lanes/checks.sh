@@ -11,8 +11,10 @@ else echo "$out"; exit 1; fi
 leanto --root .. summary Specs proposals Proofs > /dev/null
 step "runtime models (Leanto/Backend/<Language>/): no sorry or axiom, the quoted runtime source current (tests/runtime-quotes/run.sh)"
 bash tests/runtime-quotes/run.sh
-step "Lean-side tests (tests/lean: the JSON decoder and workflow runs)"
-for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
+step "Lean-side tests (tests/lean)"
+# (the longest first)
+{ for f in tests/lean/FileMutantsTS*.lean $(ls tests/lean/*.lean | grep -v /FileMutantsTS); do
+  echo "$f | cd dev && lake env lean /work/$f"; done; } | side_by_side
 step "relative links in tracked markdown (tests/links/check.py)"
 python tests/links/check.py
 step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"

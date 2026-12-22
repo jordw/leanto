@@ -4,9 +4,9 @@ import Examples.Consent
 /-!
 # A TypeScript file with one word changed is not what was proved
 
-As CheckWritten.lean, for the check that the theorems about a whole file rest on (Leanto/Backend/TypeScript/TextProof.lean):
-`readFile` has to say of each changed file that something in it isn't as the proofs say. The files are as gen writes them, with
-the functions that the host calls.
+The command `#file_mutants`, which tests/lean/FileMutantsTS*.lean use: as CheckWritten.lean, for the check that the theorems
+about a whole file rest on (Leanto/Backend/TypeScript/TextProof.lean): `readFile` has to say of each changed file that
+something in it isn't as the proofs say. The files are as gen writes them, with the functions that the host calls.
 -/
 open Lean Meta Elab Command Leanto.Core Leanto.Frontend Leanto.Backend.TypeScript
 
@@ -48,25 +48,3 @@ elab "#file_mutants " ids:ident+ : command => liftTermElabM <| withoutModifyingE
   if (wrong (file ++ "\nfunction extra(x: bigint): bigint {\n  return x;\n}\n")).isEmpty then kept := kept.push "extra"
   if refused < 10 * ids.size then throwError "only {refused} refused"
   logInfo ("\n".intercalate ("accepted:" :: kept.toList))
-
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Examples.Cart.subtotal Examples.Cart.tierPct
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Examples.Consent.decideConsent Examples.Consent.stepPhase
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Small.Fixtures.CallbacksOrder.foldrOrder Small.Fixtures.CallbacksOrder.recList Small.Fixtures.CallbacksOrder.matchOrder
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Small.Fixtures.CallbacksOrder.andOrder Small.Fixtures.CallbacksOrder.argOrder Small.Fixtures.CallbacksOrder.letOrder
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Small.Fixtures.OptionalFields.text
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Examples.Money.format Examples.Money.parse Examples.Money.convertCents Examples.Money.splitCharge
-/-- info: accepted: -/
-#guard_msgs in
-#file_mutants Examples.Validators.ibanValid Examples.Validators.luhnValid Examples.Validators.parseInt64 Examples.Validators.frameValid

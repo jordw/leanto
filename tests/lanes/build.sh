@@ -91,8 +91,6 @@ fi
 
 $again || { step "the stale manifest tests ran in the build job"; exit 0; }
 
-step "site parallel gens under a stale lake manifest (tests/site/stale-manifest.sh)"
+step "the site's and apps/consent's parallel gens under a stale lake manifest (tests/site/stale-manifest.sh, tests/apps/stale-manifest.sh)"
 bash tests/site/stale-manifest.sh
-
-step "apps parallel gens under stale lake manifests (tests/apps/stale-manifest.sh)"
-bash tests/apps/stale-manifest.sh
+bash tests/apps/stale-manifest.sh consent
