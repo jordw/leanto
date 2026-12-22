@@ -52,7 +52,7 @@ def isConst : JE → Bool
 /-- The list made of the head and the tail of one list `e` is `e`. -/
 def rebuilt : List JE → Option JE
   | [.mem p "head", y] =>
-    let ys := match y with | .obj _ ys => rebuilt ys | _ => none
+    let ys := match y with | .obj fs ys => if fs = ["head", "tail"] then rebuilt ys else none | _ => none
     match ys.getD y with
     | .mem q "tail" => if (key p).isSome && key p == key q then some p else none
     | _ => none
@@ -95,17 +95,23 @@ def operand (e : JE) : G X := match e with
 def arith (o : String) (t : Ty) (a b : JE) : G X := do let x ← r c sure t a; let y ← r c sure t b; pure (.bin o x y)
 def calls (m : String) (t : Ty) (a b : JE) : G X := do let x ← r c sure t a; let y ← r c sure t b; pure (meth x m [y])
 def isNum : JE → Bool | .num .. => true | _ => false
+/-- Whether `uint64` has every value. -/
+def narrow : Ty → Bool | .char => true | .u w => decide (w ≤ 64) | _ => false
 /-- One of two characters, or numbers of fixed width; `wide`: as `uint64`, for they are of two types. -/
 def exNum (t : Ty) (wide : Bool) (e : JE) : G X := match e with
-  | .num n _ => pure (if !wide && t == .char then runeOf n else .int n)
-  | e => do let x ← r c sure t e; pure (if wide && t != .u 64 then conv "uint64" x else x)
+  | .num n _ => if wide then (if n < 2 ^ 64 then pure (.int n) else G.none) else pure (if t == .char then runeOf n else .int n)
+  | e => do
+    let x ← r c sure t e
+    if wide && t != .u 64 then (if narrow t then pure (conv "uint64" x) else G.none) else pure x
+/-- Whether `e` is of type `t`, or a number that it holds. -/
+def fits (t : Ty) : JE → Bool
+  | .num n _ => match t with | .u w => decide (n < 2 ^ w) | .char => decide (n < 2 ^ 31) | _ => false
+  | e => decide (ty c e = some t)
 def exCmp (o : Cmp) (no : Bool) (a b : JE) : G X := match a, b with
-  | .num n _, .num m _ => pure (.bin (sign o no) (conv "uint64" (.int n)) (.int m))
+  | .num n _, .num m _ => if n < 2 ^ 64 ∧ m < 2 ^ 64 then pure (.bin (sign o no) (conv "uint64" (.int n)) (.int m)) else G.none
   | a, b => do
-    let max : Ty → Nat | .u w => 2 ^ w | .char => 2 ^ 31 | _ => 0
     let t ← of (ty c (if isNum a then b else a))
-    let fits : JE → Bool | .num n _ => decide (n < max t) | e => decide (ty c e = some t)
-    let same := fits a && fits b
+    let same := fits c t a && fits c t b
     let tb := if isNum a || isNum b then t else ((ty c b).getD t)
     let x ← exNum r c sure t (!same) a; let y ← exNum r c sure tb (!same) b
     pure (.bin (sign o no) x y)
@@ -120,11 +126,13 @@ def exStr (t : Ty) (s : String) : G X := match t with
 /-- The fields `ts` at `es`. -/
 def exFields (ts : List (String × Ty)) (es : List JE) : G (List (String × X)) := do
   let xs ← all (r c sure) (ts.map (·.2)) es; pure ((ts.map (c.field ·.1)).zip xs)
+/-- Whether what a field is given isn't what it is in `e`. -/
+def isNew (e : JE) : String × JE → Bool
+  | (f, .mem e' g) => !(f == g && key e == key e')
+  | _ => true
 /-- `y := e`, and then `y.f = …` for each of the others. -/
 def exCopy (t : Ty) (ts : List (String × Ty)) (fs : List String) (es : List JE) (e : JE) : G X := do
-  let new := (fs.zip es).filter fun (f, e') => match e' with
-    | .mem e'' g => !(f == g && key e == key e'')
-    | _ => true
+  let new := (fs.zip es).filter (isNew e)
   if new.isEmpty then r c sure t e else do
     let x ← r c sure t e
     let ys ← all (r c sure) (new.map fun (f, _) => (ts.lookup f).getD .nat) (new.map (·.2))
@@ -134,7 +142,7 @@ def exCopy (t : Ty) (ts : List (String × Ty)) (fs : List String) (es : List JE)
 /-- The characters of a list that is written out. -/
 def spelled : JE → Option (List JE)
   | .null => some []
-  | .obj _ [x, l] => (spelled l).map (x :: ·)
+  | .obj fs [x, l] => if fs = ["head", "tail"] then (spelled l).map (x :: ·) else none
   | _ => none
 def exObj (t : Ty) (fs : List String) (es : List JE) : G X := do
   let d ← of (c.data t)
@@ -155,7 +163,7 @@ def exObj (t : Ty) (fs : List String) (es : List JE) : G X := do
   | .map, _, [_, (_, ts)] => if fs != ts.map (·.1) then G.none else do let xs ← exFields r c sure ts es; pure (.un "&" (.obj d.base xs))
   | _, .struct, [(_, ts)] => if fs != ts.map (·.1) then G.none else
     match if sure then copyOf fs es else none with
-    | some e => if ty c e == some t then exCopy r c sure t ts fs es e else do let xs ← exFields r c sure ts es; pure (.obj d.base xs)
+    | some e => if ty c e == some t && (key e).isSome && es.length == ts.length then exCopy r c sure t ts fs es e else do let xs ← exFields r c sure ts es; pure (.obj d.base xs)
     | none => do let xs ← exFields r c sure ts es; pure (.obj d.base xs)
   | _, .union, _ => match es with
     | .str k :: es => do
@@ -185,7 +193,8 @@ def exTag (e : JE) (s : String) (no : Bool) : G X := do
   let t ← of (ty c e); let d ← of (c.data t)
   if d.shape != .union || (d.ctors.lookup s).isNone then G.none else
   match c.known t d e with
-  | some (k, _) => pure (orNot no (.id (if k == s then "true" else "false")))
+  -- (what is written of `e` isn't needed: that it can be says that `e` has a value of its type)
+  | some (k, _) => do let _ ← r c false t e; pure (orNot no (.id (if k == s then "true" else "false")))
   | none => do let x ← r c sure t e; pure (orNot no (.isA x [c.ctor d s] none))
 def exIs (e : JE) (s : String) (no : Bool) : G X := do
   let t ← of (ty c e); let x ← r c sure t e; let y ← exStr c t s; pure (.bin (if no then "!=" else "==") x y)
@@ -266,9 +275,9 @@ def exOp (t : Ty) (o : Op) (es : List JE) : G X :=
   | _, _ => G.none
 def exForm (t : Ty) (e : JE) : G X := match e with
   | .var x => if c.unset.contains x then G.none else of ((c.vars.lookup x).map fun y => .id y.1)
-  | .big i true => pure (if i.toNat < 2 ^ 64 then rt "NatOf" [int i] else rt "NatFromString" [.str (toString i)])
+  | .big i true => if i < 0 then G.none else pure (if i.toNat < 2 ^ 64 then rt "NatOf" [int i] else rt "NatFromString" [.str (toString i)])
   | .big i false => pure (if -(2 ^ 63) ≤ i ∧ i < 2 ^ 63 then rt "IntOf" [int i] else rt "IntFromString" [.str (toString i)])
-  | .num n _ => pure (runeOf n)
+  | .num n _ => if n.isValidChar then pure (runeOf n) else G.none
   | .str s => exStr c t s
   | .bool b => pure (.id (if b then "true" else "false"))
   | .null => do let d ← of (c.data t); if d.shape != .nul then G.none else pure (if d.kind == .chars then .obj "rt.Chars" [] else .id "nil")

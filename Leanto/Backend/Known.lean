@@ -137,12 +137,56 @@ def Cx.learn (c : Cx β) (b : Bool) (e : JE) : Cx β := match e with
   | .not e => c.learn (!b) e
   | e => c.learn' b (norm c e)
 
+theorem learn_rest : ∀ {e : JE} {c : Cx β} {b}, (c.learn b e).vars = c.vars ∧ (c.learn b e).taken = c.taken ∧ (c.learn b e).unset = c.unset
+  | .and x y, c, b => by
+    simp only [Cx.learn]; split
+    · obtain ⟨a1, a2, a3⟩ := learn_rest (e := y) (c := c.learn true x) (b := true); obtain ⟨b1, b2, b3⟩ := learn_rest (e := x) (c := c) (b := true)
+      exact ⟨a1.trans b1, a2.trans b2, a3.trans b3⟩
+    · exact ⟨rfl, rfl, rfl⟩
+  | .or x y, c, b => by
+    simp only [Cx.learn]; split
+    · exact ⟨rfl, rfl, rfl⟩
+    · obtain ⟨a1, a2, a3⟩ := learn_rest (e := y) (c := c.learn false x) (b := false); obtain ⟨b1, b2, b3⟩ := learn_rest (e := x) (c := c) (b := false)
+      exact ⟨a1.trans b1, a2.trans b2, a3.trans b3⟩
+  | .not e, c, b => by simp only [Cx.learn]; exact learn_rest (e := e)
+  | .var _, _, _ | .big .., _, _ | .num .., _, _ | .str _, _, _ | .bool _, _, _ | .null, _, _ | .obj .., _, _
+  | .arr _, _, _ | .spread .., _, _ | .mem .., _, _ | .idx .., _, _ | .cond .., _, _ | .call .., _, _
+  | .prim .., _, _ | .host .., _, _ | .isNull _, _, _ | .ncmp .., _, _ | .eqs .., _, _ => ⟨rfl, rfl, rfl⟩
+
 /-- The values of which that says something. -/
 def told (c : Cx β) (b : Bool) (e : JE) : List JE := match e with
   | .and x y => if b then told c b x ++ told c b y else []
   | .or x y => if b then [] else told c b x ++ told c b y
   | .not e => told c (!b) e
   | e => ((says b (norm c e)).1 ++ (says b (norm c e)).2).map (·.1)
+
+/-- What `ty` says of a field. -/
+theorem ty_mem {c : Cx β} {e : JE} {t : Ty} {d : Data} {f u} (h : ty c (.mem e f) = some u) (ht : ty c e = some t) (hd : c.data t = some d) :
+    (∃ k fs, (k, fs) ∈ d.ctors ∧ fs.lookup f = some u ∧ ∀ k0 ns, c.known t d e = some (k0, ns) → k = k0) ∧
+    (c.known t d e = none → ∀ k fs u', (k, fs) ∈ d.ctors → fs.lookup f = some u' → u' = u) := by
+  rw [ty.eq_def] at h
+  simp only [ht, hd, Option.bind_eq_bind, Option.bind_some] at h
+  split at h <;> try cases h
+  rename_i u0 us hu
+  split at h <;> cases h
+  rename_i hall
+  have hm : u ∈ (u :: us) := .head _
+  rw [← hu] at hm
+  simp only [List.mem_filterMap] at hm
+  obtain ⟨⟨k, fs⟩, hm, hf⟩ := hm
+  cases hk : c.known t d e with
+  | none =>
+    rw [hk] at hm hu
+    refine ⟨⟨k, fs, hm, hf, nofun⟩, fun _ k' fs' u' hm' hf' => ?_⟩
+    have : u' ∈ (u :: us) := by rw [← hu]; exact List.mem_filterMap.2 ⟨_, hm', hf'⟩
+    rcases List.mem_cons.1 this with rfl | h
+    · rfl
+    · simpa using List.all_eq_true.1 hall _ h
+  | some kn =>
+    obtain ⟨k0, ns⟩ := kn
+    rw [hk] at hm
+    simp only [List.mem_filter, beq_iff_eq] at hm
+    exact ⟨⟨k, fs, hm.1, hf, fun k1 _ e => by cases e; exact hm.2⟩, nofun⟩
 
 /-! ## Constructors -/
 

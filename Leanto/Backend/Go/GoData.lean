@@ -40,7 +40,7 @@ def builtins : List String :=
     "Reverse", "ReverseOnto", "ReverseChars", "ReverseCharsOnto", "StrLt"].map ("rt." ++ ·))
 /-- Names that no variable has. -/
 def W.reserved (W : W) : List String :=
-  ["true", "false", "nil"] ++ builtins ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (W.ctor d ·.1) else []
+  ["true", "false", "nil", "_"] ++ builtins ++ W.fns.map (·.2) ++ W.types.flatMap fun (_, d) => if d.shape == .enum then d.ctors.map (W.ctor d ·.1) else []
 
 theorem lookup_mem {α} : ∀ {l : List (String × α)} {k a}, l.lookup k = some a → (k, a) ∈ l
   | (k', b) :: l, k, a, h => by

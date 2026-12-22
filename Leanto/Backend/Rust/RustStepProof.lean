@@ -95,22 +95,6 @@ theorem done_normal : ∀ c b, done c = some b → Normal b := fun _ _ h => by c
 /-! ## Knowing more -/
 
 omit [JHost] in
-theorem learn_rest : ∀ {e : JE} {c : Cx} {b}, (c.learn b e).vars = c.vars ∧ (c.learn b e).taken = c.taken ∧ (c.learn b e).unset = c.unset
-  | .and x y, c, b => by
-    simp only [Cx.learn]; split
-    · obtain ⟨a1, a2, a3⟩ := learn_rest (e := y) (c := c.learn true x) (b := true); obtain ⟨b1, b2, b3⟩ := learn_rest (e := x) (c := c) (b := true)
-      exact ⟨a1.trans b1, a2.trans b2, a3.trans b3⟩
-    · exact ⟨rfl, rfl, rfl⟩
-  | .or x y, c, b => by
-    simp only [Cx.learn]; split
-    · exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨a1, a2, a3⟩ := learn_rest (e := y) (c := c.learn false x) (b := false); obtain ⟨b1, b2, b3⟩ := learn_rest (e := x) (c := c) (b := false)
-      exact ⟨a1.trans b1, a2.trans b2, a3.trans b3⟩
-  | .not e, c, b => by simp only [Cx.learn]; exact learn_rest (e := e)
-  | .var _, _, _ | .big .., _, _ | .num .., _, _ | .str _, _, _ | .bool _, _, _ | .null, _, _ | .obj .., _, _
-  | .arr _, _, _ | .spread .., _, _ | .mem .., _, _ | .idx .., _, _ | .cond .., _, _ | .call .., _, _
-  | .prim .., _, _ | .host .., _, _ | .isNull _, _, _ | .ncmp .., _, _ | .eqs .., _, _ => ⟨rfl, rfl, rfl⟩
-omit [JHost] in
 theorem Under.of (h : c'.vars = c.vars ∧ c'.taken = c.taken ∧ c'.unset = c.unset) : Under c c' := by
   obtain ⟨a, b, d⟩ := h
   exact ⟨fun _ _ h => by rw [a]; exact h, fun _ h => by rw [b]; exact h, fun _ _ h => by rw [← d]; exact h, fun _ _ _ h h' => by rw [a, h'] at h; cases h⟩
