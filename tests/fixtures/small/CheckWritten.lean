@@ -9,7 +9,7 @@ import tests.fixtures.small.Fixtures.OptionalFields
 /-!
 # The checks of generated code refuse code that does something else
 
-As CheckRust.lean, for the other languages but TypeScript (FileMutantsTS.lean): each function's text with one word of its body changed, in every way of
+As MutantsRust.lean, for the other languages but TypeScript (FileMutantsTS.lean): each function's text with one word of its body changed, in every way of
 `mutants`. The language's check has to refuse all of them, but for those listed, which its compiler or type checker
 refuses, or which are in code that nothing reaches.
 -/

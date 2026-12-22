@@ -1,4 +1,5 @@
-import Leanto.Backend.Rust.RustCheck
+import Leanto.Backend.Check.Compare
+import Leanto.Backend.Rust.RustRead
 import Leanto.Backend.Rust.RustSyntax
 import Leanto.Backend.Ruby.RbPrint
 import Leanto.Backend.Rust.RustOps
@@ -6,7 +7,7 @@ import Leanto.Backend.Rust.RustOps
 # The same trees to Rust text, and modules
 
 The trees of Leanto/Verification/JS.lean, with Rust's operations (Leanto/Backend/Rust/RustOps.lean). The text is the Rust that
-does what the tree means, which RustCheck.lean checks of every function that a gen writes (the check is trusted, not proved):
+does what the tree means, which gen proves of every file that it writes (RustText.lean):
 
 * `null` is `None`, or an empty list or map; an object of fields is a struct;
 * an object with a `tag` (`Shape.union`) is a variant of an enum, whose fields a pattern names; a
@@ -1067,7 +1068,7 @@ def mirrorConvDeclsRs (st : St) (all : List Ty) (mirrors : List String) : List (
 
 /-- The module's text, and each exported function's public name with how each parameter
 is passed. `Gen`'s schema uses the same list. `look` sees each function's text: the tests look at more. -/
-def moduleText (st : St) (roots : List Name) (look : Check.Look := Check.insist "Rust" Check.check) : MetaM (String × List (String × String × List String)) := do
+def moduleText (st : St) (roots : List Name) (look : Check.Look := fun _ _ _ _ => pure ()) : MetaM (String × List (String × String × List String)) := do
   let isExpB (f : Fn) : Bool := st.plain.toList.any fun (l, n) => n == f.name && roots.contains l
   let expSigTysB : List Ty := st.fns.toList.filter isExpB |>.flatMap fun f => f.sig.1 ++ [f.sig.2]
   let allTysB := TypeScript.walkTysB st expSigTysB
