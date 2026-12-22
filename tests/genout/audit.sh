@@ -14,7 +14,7 @@ set -euo pipefail
 base="${1:?usage: bash tests/genout/audit.sh <scratch>}"
 . tests/lanes/lib.sh
 d="$base/genout-audit"; rm -rf "$d"; mkdir -p "$d"
-(cd /work/dev && lake build -q tests.fixtures.small.Fixtures.Pricing)
+dev_build tests.fixtures.small.Fixtures.Pricing
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok: $*"; }

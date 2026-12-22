@@ -31,6 +31,8 @@ lane() { # lane <name>: run it, record and print its result
   if [ $status = 0 ]; then
     echo "pass $t" > "$logs/$name.status"
     printf 'PASS  %-9s %4ss\n' "$name" "$t"
+    # in CI a passing lane's log is not kept: when each step began
+    [ -z "${LEANTO_STEP_TIMES:-}" ] || grep -E '^== \[[0-9]+s\]' "$logs/$name.log" | sed "s/^/  $name | /"
   else
     echo "fail $t" > "$logs/$name.status"
     local rel="${logs#/work/}" last
