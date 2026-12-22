@@ -93,8 +93,8 @@ that the workflows parse, and `bin/bump-version --check`.
 **Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, which runs on
 every push to main and release-* branches and by hand
 (`gh workflow run slow.yml -f what=suite`), never on the push path. Each run
-is the full suite from nothing, with every proof checked, on one 32-core
-machine rented from Namespace; there is no schedule. A red run on main is fixed
+is the full suite from nothing, with every proof checked, on one 16-core
+machine started for that run; there is no schedule. A red run on main is fixed
 with a new commit. By hand, around a release: the release rehearsal (job `release`, `what=release`: the
 `bin/release` step of [docs/releasing.md](docs/releasing.md) on a fresh
 runner, checking what it packs; it publishes nothing), the random-input tests (job
