@@ -1,4 +1,5 @@
 import Leanto.Backend.Go.GoOps
+import Leanto.Backend.Rust.RustList
 import Leanto.Backend.Rust.RustStd
 set_option linter.deprecated false
 set_option linter.unusedSimpArgs false
