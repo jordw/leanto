@@ -73,7 +73,8 @@ partial def tyText (t : Expr) : MetaM String := do
   match t.getAppFn.constName? with
   | some c =>
     let args ← t.getAppArgs.toList.mapM fun a => do return s!"({← tyText a})"
-    return " ".intercalate (nameText c :: args)
+    -- (`@`: a set's or a map's type also takes the instance for its keys)
+    return " ".intercalate ((if args.isEmpty then nameText c else "@" ++ nameText c) :: args)
   | none => throwError "host twin: a type without a name: {t}"
 
 def docText (n : Name) : MetaM String := do
