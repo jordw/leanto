@@ -1,5 +1,6 @@
 import Leanto.Backend.Go.GoModel
 import Leanto.Backend.Known
+import Leanto.Backend.Check.Same
 import Leanto.Backend.TypeScript.TSTree
 /-!
 # JavaScript trees to trees of Go
@@ -348,33 +349,6 @@ def puts1 (x : String) : S → Bool
 def putsS (x : String) : List S → Bool | [] => false | s :: ss => puts1 x s || putsS x ss
 def putsC (x : String) : List (List X × Option String × List S) → Bool | [] => false | (_, _, b) :: cs => putsS x b || putsC x cs
 end
-mutual
-def sameX : X → X → Bool
-  | .id x, .id y | .str x, .str y | .sym x, .sym y => x == y
-  | .int m s, .int n t => m == n && s == t
-  | .chr m, .chr n => m == n
-  | .un o a, .un p b | .kw o a, .kw p b | .cast o a, .cast p b => o == p && sameX a b
-  | .mem a o, .mem b p => o == p && sameX a b
-  | .bin o a b, .bin p a' b' => o == p && sameX a a' && sameX b b'
-  | .cond a b c, .cond a' b' c' | .slice a b c, .slice a' b' c' => sameX a a' && sameX b b' && sameX c c'
-  | .call f as, .call g bs => sameX f g && sameL as bs
-  | .idx a b, .idx a' b' => sameX a a' && sameX b b'
-  | .tup as, .tup bs | .arr as, .arr bs => sameL as bs
-  | .new c as, .new d bs => c == d && sameL as bs
-  | .dots a, .dots b | .isNull a, .isNull b => sameX a b
-  | .obj c fs, .obj d gs => c == d && sameF fs gs
-  | .isA a ts x, .isA b us y => ts == us && x == y && sameX a b
-  | _, _ => false
-def sameL : List X → List X → Bool
-  | [], [] => true
-  | a :: as, b :: bs => sameX a b && sameL as bs
-  | _, _ => false
-def sameF : List (String × X) → List (String × X) → Bool
-  | [], [] => true
-  | (f, a) :: as, (g, b) :: bs => f == g && sameX a b && sameF as bs
-  | _, _ => false
-end
-def sameO : Option X → Option X → Bool | none, none => true | some a, some b => sameX a b | _, _ => false
 mutual
 def sameS : S → S → Bool
   | .decl x _ e, .decl y _ f => x == y && sameO e f

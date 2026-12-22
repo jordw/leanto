@@ -7,49 +7,6 @@ Cases of a `switch` that do the same are written once.
 namespace Leanto.Backend.Go.Tree
 open Check.Read Model
 
-mutual
-theorem sameX_eq : ∀ {a b : X}, sameX a b = true → a = b
-  | .id _, b, h | .str _, b, h | .sym _, b, h | .int .., b, h | .chr _, b, h => by cases b <;> simp_all [sameX]
-  | .un _ a, b, h | .kw _ a, b, h | .cast _ a, b, h | .mem a _, b, h | .dots a, b, h | .isNull a, b, h | .isA a _ _, b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-    simp [sameX_eq (a := a) (by first | exact h | exact h.2), h]
-  | .bin _ a a', b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-    rw [h.1.1, sameX_eq h.1.2, sameX_eq h.2]
-  | .idx a a', b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, Bool.false_eq_true] at h
-    rw [sameX_eq h.1, sameX_eq h.2]
-  | .cond a a' a'', b, h | .slice a a' a'', b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, Bool.false_eq_true] at h
-    rw [sameX_eq h.1.1, sameX_eq h.1.2, sameX_eq h.2]
-  | .call f as, b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, Bool.false_eq_true] at h
-    rw [sameX_eq h.1, sameL_eq h.2]
-  | .tup as, b, h | .arr as, b, h => by
-    cases b <;> simp only [sameX, Bool.false_eq_true] at h
-    rw [sameL_eq h]
-  | .new _ as, b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-    rw [h.1, sameL_eq h.2]
-  | .obj _ fs, b, h => by
-    cases b <;> simp only [sameX, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-    rw [h.1, sameF_eq h.2]
-theorem sameL_eq : ∀ {as bs : List X}, sameL as bs = true → as = bs
-  | [], bs, h => by cases bs <;> simp_all [sameL]
-  | a :: as, bs, h => by
-    cases bs <;> simp only [sameL, Bool.and_eq_true, Bool.false_eq_true] at h
-    rw [sameX_eq h.1, sameL_eq h.2]
-theorem sameF_eq : ∀ {as bs : List (String × X)}, sameF as bs = true → as = bs
-  | [], bs, h => by cases bs <;> simp_all [sameF]
-  | (f, a) :: as, bs, h => by
-    cases bs <;> simp only [sameF, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-    rw [sameX_eq h.1.2, sameF_eq h.2, h.1.1]
-end
-theorem sameO_eq {a b : Option X} (h : sameO a b = true) : a = b := by
-  cases a <;> cases b <;> simp only [sameO, Bool.false_eq_true] at h
-  · rfl
-  · rw [sameX_eq h]
-
 variable {M : Module}
 /-- What is asked of two cases' bodies. -/
 def Same2 (n : Nat) (M : Module) (a b : List S) : Prop := ∀ σ, stmts n M σ a = stmts n M σ b
