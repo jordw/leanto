@@ -13,4 +13,10 @@ if [ -z "${SMALL_BUILT:-}" ]; then  # (lane build has built it)
 fi
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/ops.json $out/ops.json; else dev lake env lean --run ../tests/fixtures/small/Vectors.lean > $out/ops.json; fi; } || { head -c 2000 $out/ops.json; exit 1; }
 { if [ -n "${SMALL_BUILT:-}" ]; then cp .lake/vectors/samples.json $out/samples.json; else dev lake env lean --run ../tests/fixtures/small/SampleVectors.lean > $out/samples.json; fi; } || { head -c 2000 $out/samples.json; exit 1; }
-bash -c "cd $out && { [ -z \"\$(gofmt -l .)\" ] || { gofmt -d .; exit 1; }; } && go vet ./... && go test -race ./rt && go run ./check ops.json samples.json"
+# At once: the generated code, and that the model that the proofs will be about gives what Go's programs give (functions made at
+# random; a module of its own, for gofmt and vet don't look at it)
+{ bash -c "cd $out && { [ -z \"\$(gofmt -l .)\" ] || { gofmt -d .; exit 1; }; } && go vet ./... && go test -race ./rt && go run ./check ops.json samples.json"; } & a=$!
+{ m=.lake/go-model; mkdir -p $m/rt $m/check && cp Leanto/Backend/Go/rt/{rt,num,chars}.go $m/rt/ && cp $out/go.mod $m/ &&
+  { dev lake env lean --run ../tests/fixtures/small/RandomGo.lean 400 > $m/check/main.go || { head -c 2000 $m/check/main.go; false; }; } &&
+  bash -c "cd $m && go run ./check"; } & b=$!
+failed=0; for p in $a $b; do wait $p || failed=1; done; exit $failed
