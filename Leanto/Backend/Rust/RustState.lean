@@ -69,9 +69,12 @@ structure State (W : W) (c : Cx) (ρ : JEnv) (σ : Model.Env) : Prop where
   w : c.w = W
   ok : W.ok = true
   free : ∀ l x, c.free l x ∉ l
-  taken : ∀ y, (σ.lookup y).isSome → y ∈ c.taken
   reserved : ∀ y ∈ W.reserved, y ∈ c.taken ∧ σ.lookup y = none
   bound : ∀ x y t, c.vars.lookup x = some (y, t) → (σ.lookup y).isSome
+  used : ∀ x y t, c.vars.lookup x = some (y, t) → y ∈ c.taken
+  /-- No variable of the proved tree hides another, and each is declared in Rust or will be. -/
+  once : (ρ.map (·.1)).Nodup
+  only : ∀ x ∈ ρ.map (·.1), c.has x = true
   apart : ∀ x x' y t t', c.vars.lookup x = some (y, t) → c.vars.lookup x' = some (y, t') → x = x'
   /-- The variables of the proved tree and of Rust hold the same values. -/
   vars : ∀ x y t w, c.vars.lookup x = some (y, t) → c.unset.contains x = false → ρ.lookup x = some w → ∃ v, σ.lookup y = some v ∧ Same W t w v

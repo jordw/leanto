@@ -45,10 +45,7 @@ theorem cond_does (hr : Good W K M r) (hs : State W c ρ σ) {q a b x} (h : exCo
       · have hst := name_state hs hn hw0 ht0 s0 tg (hi.2 hu)
         have he : (if yes = true then a else b) = if u = true then a else b := by rw [hu]
         obtain ⟨v, e1, s1⟩ := hr _ _ _ _ _ _ hst ha w (by rw [he]; exact hw')
-        refine ⟨v, ev_ifLet' e0 (pat.1 (hi.2 hu)) (drop_unused e1 fun y hy => ?_), s1⟩
-        cases e : σ.lookup y with
-        | none => rfl
-        | some => exact absurd (hs.taken y (by simp [e])) (n3 y hy).1
+        exact ⟨v, ev_ifLet (r := some _) e0 (pat.1 (hi.2 hu)) (drop_unused e1), s1⟩
       · have hu' : u = !yes := by cases u <;> cases yes <;> simp_all
         have he : (if yes = true then b else a) = if u = true then a else b := by rw [hu']; cases yes <;> rfl
         obtain ⟨v, e1, s1⟩ := hr _ _ _ _ _ _ (learn_ok hs (hu' ▸ hw)) hz w (by rw [he]; exact hw')

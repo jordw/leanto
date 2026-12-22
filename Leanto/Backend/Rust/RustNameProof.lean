@@ -1,4 +1,5 @@
 import Leanto.Backend.Rust.RustOpProof
+import Leanto.Backend.Rust.RustFrame
 /-!
 # `if let`: a test that also names the fields
 
@@ -156,19 +157,14 @@ theorem name_state (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, 
   have old : ∀ y ∈ c.taken, (binds W v ns ++ σ).lookup y = σ.lookup y := by
     intro y hy
     rw [lookup_append, binds_none fun h => (h3 y h).1 hy]; rfl
-  have oldS : ∀ y, (σ.lookup y).isSome → (binds W v ns ++ σ).lookup y = σ.lookup y := fun y h => old y (hs.taken y h)
   have hnk : (ns.map (·.1)).Nodup := h1 ▸ ((W.fine hs.ok hd).names k fs (lookup_mem hl)).1
-  refine { hs with taken := ?_, reserved := ?_, bound := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_ }
-  · intro y hy
-    rw [lookup_append] at hy
-    by_cases hy' : y ∈ ns.map (·.2)
-    · exact (h3 y hy').2
-    · rw [binds_none hy'] at hy; exact h4 _ (hs.taken y hy)
+  refine { hs with reserved := ?_, bound := ?_, used := ?_, vars := ?_, facts := ?_, named := ?_, still := ?_ }
   · intro y hy; have := hs.reserved y hy; exact ⟨h4 _ this.1, by rw [old y this.1]; exact this.2⟩
-  · intro x y t h; have := hs.bound x y t h; rw [oldS y this]; exact this
+  · intro x y t h; have := hs.bound x y t h; rw [old y (hs.used x y t h)]; exact this
+  · intro x y t h; exact h4 _ (hs.used x y t h)
   · intro x y t w h hu hl'
     obtain ⟨v, a, b⟩ := hs.vars x y t w h hu hl'
-    exact ⟨v, by rw [oldS y (by simp [a])]; exact a, b⟩
+    exact ⟨v, by rw [old y (hs.used x y t h)]; exact a, b⟩
   · intro p' t' k' ns' hm w' v' d' hw' hd' hv'
     rcases List.mem_cons.1 hm with e | hm
     · cases e; rw [hlook] at hw'; cases hw'; rw [hd] at hd'; cases hd'; exact hi
@@ -186,90 +182,36 @@ theorem name_state (hs : State W c ρ σ) {k ns c'} (h : c.name e k = some (ns, 
       exact ⟨u, j, _, hf, h5, by rw [lookup_append, binds_get h2 hm]; rfl, h6⟩
     · intro fs' hl' f y hy
       obtain ⟨u, j, v', a1, a2, a3, a4⟩ := hs.named _ _ _ _ hm _ _ hw' hd' fs' hl' f y hy
-      exact ⟨u, j, v', a1, a2, by rw [oldS y (by simp [a3])]; exact a3, a4⟩
+      exact ⟨u, j, v', a1, a2, by rw [old y (hs.still _ _ _ _ hm f y (lookup_mem hy)).1]; exact a3, a4⟩
   · intro p' t' k' ns' hm f y hy
     rcases List.mem_cons.1 hm with e | hm
     · cases e
       have hy := List.mem_map_of_mem (f := (·.2)) hy
-      exact ⟨(h3 _ hy).2, fun x t' h => (h3 _ hy).1 (hs.taken _ (hs.bound _ _ _ h))⟩
+      exact ⟨(h3 _ hy).2, fun x t' h => (h3 _ hy).1 (hs.used _ _ _ h)⟩
     · have := hs.still _ _ _ _ hm f y hy; exact ⟨h4 _ this.1, this.2⟩
 
 /-! ## Names that nothing uses -/
 
 omit [JHost] in
-theorem keep_all {D : List String} : ∀ {σ : Model.Env}, (∀ y ∈ σ.map (·.1), D.contains y = false) → keep D σ = σ
+theorem evals_there {D : List String} {σ σ' : Model.Env} {x v} (hf : Free D (uses · x)) (rel : Rel D σ σ') (h : Evals M σ x v) : Evals M σ' x v := by
+  obtain ⟨n, h⟩ := h; exact ⟨n, fun i hi => there hf rel (h i hi)⟩
+omit [JHost] in
+theorem unused_rel {ns : List (String × String)} {u : String → Bool} : ∀ l : List (String × String), (∀ p ∈ l, p ∈ ns) →
+    Rel ((ns.filter fun f => !u f.2).map (·.2)) (binds W v l) (binds W v (l.filter fun f => u f.2))
   | [], _ => rfl
-  | p :: σ, h => by
-    have h1 := h p.1 (.head _)
-    simp only [keep, List.filter_cons, h1, Bool.not_false, ite_true]
-    exact congrArg _ (keep_all fun y hy => h y (.tail _ hy))
-omit [JHost] in
-theorem in_env {σ : Model.Env} {y} (h : y ∈ σ.map (·.1)) : (σ.lookup y).isSome := by
-  cases e : σ.lookup y with
-  | some => rfl
-  | none =>
-    rw [List.lookup_eq_none_iff] at e
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 h
-    have := e p hp; simp at this
-/-- `x` gives `v` where the names `new` stand as well. -/
-def Within (M : Module) (new σ : Model.Env) (x : RE) (v : Val) : Prop := ∃ n, ∀ i, n ≤ i → ∃ σ1, eval i M (new ++ σ) x = some (.val v σ1) ∧ pop σ σ1 = σ
-omit [JHost] in
-theorem pop_append {a σ : Model.Env} : pop σ (a ++ σ) = σ := by simp [Model.pop]
+  | p :: l, hl => by
+    have ih := unused_rel (u := u) l fun q hq => hl q (.tail _ hq)
+    cases hu : u p.2
+    · have : ((ns.filter fun f => !u f.2).map (·.2)).contains p.2 = true :=
+        List.contains_iff_mem.2 (List.mem_map.2 ⟨p, List.mem_filter.2 ⟨hl p (.head _), by simp [hu]⟩, rfl⟩)
+      rw [List.filter_cons, ite_eq_right (by simp [hu]), Rel, ← ih]
+      simp only [keep, binds, List.map_cons, List.filter_cons, this]; rfl
+    · rw [List.filter_cons, ite_eq_left hu]; exact ih.cons
 /-- The names that `x` doesn't mention may go. -/
-theorem drop_unused {ns : List (String × String)} {x v'} (h : Evals M (binds W v ns ++ σ) x v') (hn : ∀ y ∈ ns.map (·.2), σ.lookup y = none) :
-    Within M (binds W v (ns.filter fun f => uses f.2 x)) σ x v' := by
-  obtain ⟨n, h⟩ := h
-  refine ⟨n, fun i hi => ?_⟩
-  let D := (ns.filter fun f => !uses f.2 x).map (·.2)
-  have mem : ∀ y, D.contains y = true ↔ y ∈ ns.map (·.2) ∧ uses y x = false := by
-    intro y; simp only [D, List.contains_iff_mem, List.mem_map, List.mem_filter, Bool.not_eq_true']
-    constructor
-    · rintro ⟨p, ⟨a, b⟩, rfl⟩; exact ⟨⟨p, a, rfl⟩, b⟩
-    · rintro ⟨⟨p, a, rfl⟩, b⟩; exact ⟨p, ⟨a, b⟩, rfl⟩
-  have hσ : ∀ y ∈ σ.map (·.1), D.contains y = false := by
-    intro y hy; cases e : D.contains y
-    · rfl
-    · have := hn y ((mem y).1 e).1; have h' := in_env hy; rw [this] at h'; cases h'
-  have rel : Rel D (binds W v ns ++ σ) (binds W v (ns.filter fun f => uses f.2 x) ++ σ) := by
-    refine .append ?_ .refl
-    have all : ∀ l : List (String × String), (∀ p ∈ l, p ∈ ns) → keep D (binds W v l) = keep D (binds W v (l.filter fun f => uses f.2 x)) := by
-      intro l; induction l with
-      | nil => intro _; rfl
-      | cons p l ih =>
-        intro hl
-        have ih := ih fun q hq => hl q (.tail _ hq)
-        cases hu : uses p.2 x
-        · have : D.contains p.2 = true := (mem _).2 ⟨List.mem_map_of_mem (f := (·.2)) (hl p (.head _)), hu⟩
-          rw [List.filter_cons, ite_eq_right (by simp [hu]), ← ih]
-          simp only [keep, binds, List.map_cons, List.filter_cons, this]; rfl
-        · rw [List.filter_cons, ite_eq_left hu]
-          simp only [keep, binds, List.map_cons, List.filter_cons] at ih ⊢
-          rw [ih]
-    exact all ns fun _ h => h
-  obtain ⟨r', h1, h2⟩ := (blind M i).eval _ _ x rel (fun y hy => ((mem y).1 hy).2) _ (h i hi)
-  cases h2 with | @val _ _ σ1 h2 =>
-  refine ⟨σ1, h1, ?_⟩
-  have e' : Ext σ σ1 := Ext.append.trans h2.ext'
-  have := Rel.pop (.refl (σ := σ)) h2.rel .append e'
-  rw [pop_append, Rel, keep_all hσ, keep_all] at this
-  · exact this.symm
-  · intro y hy; have hh := names_pop e'; unfold names at hh; rw [hh] at hy; exact hσ y hy
-omit [JHost] in
-theorem ev_ifLet' {p x a b new w} (h : Evals M σ x v) (hr : Pat.run v p = some (some new)) (hw : Within M new σ a w) :
-    Evals M σ (.ifLet p x (one a) (some (one b))) w := by
-  refine ev_step (andV h (k := fun n v σ => (Pat.run v p).bind fun
-      | some new => (Model.block n M (new ++ σ) (one a)).map (·.leave σ) | none => Model.block n M σ (one b)) ?_)
-    fun _ => by rw [eval]; exact next_same fun v _ => congrArg _ (funext fun r => by cases r <;> rfl)
-  obtain ⟨n, hw⟩ := hw
-  refine ⟨n + 2, fun i hi => ?_⟩
-  obtain ⟨i, rfl⟩ : ∃ k, i = k + 2 := ⟨i - 2, by omega⟩
-  obtain ⟨σ1, h1, h2⟩ := hw i (by omega)
-  dsimp only; rw [hr]; dsimp only [Option.bind]
-  rw [one, Model.block, Model.stmts, h1]
-  have : pop σ (pop (new ++ σ) σ1) = σ := by
-    refine Eq.trans ?_ h2
-    simp only [Model.pop, List.drop_drop, List.length_drop, List.length_append]
-    congr 1; omega
-  simp only [Option.map_some, Ctl.leave, this]
+theorem drop_unused {ns : List (String × String)} {x v'} (h : Evals M (binds W v ns ++ σ) x v') :
+    Evals M (binds W v (ns.filter fun f => uses f.2 x) ++ σ) x v' := by
+  refine evals_there (D := (ns.filter fun f => !uses f.2 x).map (·.2)) (fun y hy => ?_) (.append (unused_rel (u := (uses · x)) ns fun _ h => h) .refl) h
+  obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (List.contains_iff_mem.1 hy)
+  simpa using (List.mem_filter.1 hp).2
 
 end Leanto.Backend.Rust.Tree
